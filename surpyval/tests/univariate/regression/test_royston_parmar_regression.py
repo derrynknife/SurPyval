@@ -221,7 +221,7 @@ def test_every_censoring_kind_and_truncation():
     model = RoystonParmarPH.fit(
         x[keep], Z[keep], c=c[keep], tl=np.full(keep.sum(), 0.5)
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.params[-1] > 0
     uni = sp.RoystonParmar.fit(
         x=x[keep],

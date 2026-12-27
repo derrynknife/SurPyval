@@ -2,8 +2,8 @@
 fits it as one: its ``df`` then sums to 1 over the counts (#2236).
 
 The PH, PO, AH and shared frailty regressions fitted the likelihood of a
-continuous life to counts, with no warning. The factories are found by their
-signature, so a new one is asked too.
+continuous life to counts, with no warning. PH and PO now fit the counts.
+The factories are found by their signature, so a new one is asked too.
 """
 
 import inspect
@@ -16,6 +16,7 @@ import pytest
 import surpyval as sp
 from surpyval.tests._helpers import quietly
 from surpyval.univariate.parametric.parametric_fitter import ParametricFitter
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 with warnings.catch_warnings():
     # (the deprecated names)
@@ -57,6 +58,7 @@ FACTORIES = _factories()
 def test_the_factories_are_found():
     assert {
         "Equivalence",
+        "ServiceAgeing",
         "PH",
         "PO",
         "AH",
@@ -93,7 +95,17 @@ def test_a_discrete_baseline_is_refused_or_sums_to_1(factory, dist):
     assert total == pytest.approx(1.0, abs=1e-6)
 
 
-@pytest.mark.parametrize("factory", ["PH", "PO", "AH", "AFT"])
+@pytest.mark.parametrize("factory", ["PH", "PO"])
+@pytest.mark.parametrize("dist", DISCRETE)
+def test_ph_and_po_take_every_life_on_the_counts(factory, dist):
+    if dist in ("Bernoulli", "Binomial", "FixedEventProbability"):
+        with pytest.raises(ValueError, match="not the distribution of a life"):
+            FACTORIES[factory](DISCRETE[dist])
+    else:
+        assert FACTORIES[factory](DISCRETE[dist])._takes_discrete_baseline
+
+
+@pytest.mark.parametrize("factory", ["AH", "AFT"])
 def test_the_refusal_names_a_fit_that_gives_the_model(factory):
     make = FACTORIES[factory]
     with pytest.raises(ValueError, match="DiscreteTimeRegression") as said:
@@ -107,7 +119,7 @@ def test_the_refusal_names_a_fit_that_gives_the_model(factory):
     x = np.minimum(x, 7.0)
     rows = np.column_stack([np.where(c == 0, x - 1, x), x])
     model = quietly(make(sp.Weibull).fit, rows, Z, np.where(c == 0, 2, 1))
-    assert model.maximum == "verified"
+    assert model.maximum in PASSED_CHECKS
 
     def neg_ll(params):
         S = [make(sp.Weibull).sf(t, Z, *params) for t in (x - 1, x)]
@@ -129,7 +141,7 @@ def test_the_refusal_of_a_frailty_names_no_intervals():
     assert "interval" not in str(said.value)
 
 
-@pytest.mark.parametrize("factory", ["PH", "Frailty"])
+@pytest.mark.parametrize("factory", ["AH", "Frailty"])
 def test_the_refusal_says_to_count_from_1(factory):
     # A Poisson count can be 0, which neither fit it names takes
     with pytest.raises(ValueError, match="add 1 to each count"):

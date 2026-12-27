@@ -35,6 +35,7 @@ import pytest
 from scipy.stats import norm
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     Z_TOL,
     check_coverage,
@@ -49,6 +50,28 @@ MODULES = (
     "surpyval/univariate/competing_risks/regression/",
     "surpyval/univariate/regression/_fit_skeleton.py",
     "surpyval/univariate/regression/proportional_hazards/",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_stratified_fine_gray_cif_wald_coverage",
+        "FineGray[strata]",
+        "cb:cif",
+        "wald",
+    ),
+    covers(
+        "test_stratified_common_censoring_fine_gray_cif_wald_coverage",
+        "FineGray[strata]",
+        "cb:cif",
+        "wald",
+        "strata_censoring='common'",
+    ),
+    covers(
+        "test_clustered_fine_gray_cif_wald_coverage",
+        "FineGray[cluster]",
+        "cb:cif",
+        "wald",
+    ),
 )
 
 BETA = np.array([0.7, -0.5])

@@ -15,6 +15,7 @@ from surpyval.univariate.parametric.fitters import (
     identity,
     verify_or_polish,
 )
+from surpyval.univariate.parametric.fitters.concave import life_coordinates
 from surpyval.univariate.parametric.fitters.runaway import (
     search_derivatives,
 )
@@ -28,14 +29,24 @@ from surpyval.utils.covariates import (
     coefficient_floor,
     coefficient_names,
 )
-from surpyval.utils.no_maximum import quiet_maximum_warnings
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    maximum_warnings_quiet,
+    quiet_maximum_warnings,
+    reached,
+)
 from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
-from surpyval.utils.weights import SMALL_EFFECTIVE_SIZE, effective_sample_size
+from surpyval.utils.weights import (
+    SMALL_EFFECTIVE_SIZE,
+    effective_sample_size,
+    few_effective_said_later,
+)
 
 from .._aliasing import (
+    Rows,
     aliased_columns,
     constant_columns,
     fit_columns,
@@ -44,29 +55,152 @@ from .._aliasing import (
 from .._fit_skeleton import (
     FixedWithAliased,
     HazardIdentitiesMixin,
+    SearchVerdict,
     assemble_regression_model,
     canonical_order,
     check_baseline_support,
     check_fixed_and_init,
     covariate_center,
     drop_nonfinite_covariates,
-    finish_search,
+    finish_by_slopes,
+    finished,
     finite_start,
     free_baseline,
     free_coefficients,
+    is_verified,
+    judge_search,
     keep_information,
     make_objective,
     newton_finish,
     one_sided_positions,
+    prove_verdict,
     require_finite_fit,
+    say_verdict,
     uniform_draws,
     verdict_limits,
+    with_the_answer,
+)
+from .._log_age import in_range
+from .._no_maximum import (
+    LIFE_MODELS_HERE,
+    Answer,
+    baseline_start,
+    refusal_wanted,
+    refuse_no_maximum_life,
 )
 from .._regression_fitter import RegressionFitter
 from .._robust import note_source_rows
 from ..parametric_regression_model import ParametricRegressionModel
 from ..regression_data import truncation_window
 from .lifemodel import LifeModel
+
+
+def _on_its_bounds(
+    fitter: Any,
+    data: Any,
+    verdict: Any,
+    search: tuple,
+    params: npt.NDArray,
+    bounds: Any,
+    fixed: dict,
+    phi_param_map: dict,
+) -> list[str]:
+    """The life model's parameters that a fit ended on a bound of
+    (``phi_bounds``), as ``["b >= 0"]``, where that is the best of the values
+    allowed: the likelihood is no lower on the bounds than at ``params``,
+    falls as each parameter comes off its own, and has a zero gradient and
+    curves down in all the others. Empty where it is not so, or for a fit
+    that ``verdict`` finds at a maximum inside them.
+
+    Searched as the log of its distance from the bound, such a parameter
+    runs off to minus infinity, which read as an estimate that is infinite.
+    ``search`` is the objective and the scales of the check
+    (``is_verified``)."""
+    if verdict.maximum in PASSED_CHECKS or verdict.baseline:
+        return []
+    fun, n_obs, floor, one_sided = search
+    k_dist = len(fitter.param_map)
+    names = sorted(phi_param_map, key=phi_param_map.__getitem__)
+    said, held, numbers = [], [], []
+    at = params.copy()
+    inside = []
+    for position, number in free_coefficients(fitter, fixed, phi_param_map):
+        i = k_dist + number
+        for side, bound, way in zip((">=", "<="), bounds[i], (1.0, -1.0)):
+            if bound is None or not np.isfinite(bound):
+                continue
+            size = max(1.0, abs(bound))
+            if abs(params[i] - bound) < 1e-6 * size:
+                said.append(f"{names[number]} {side} {bound:g}")
+                held.append(position)
+                numbers.append(number)
+                inside.append((i, way * 1e-4 * size))
+                at[i] = bound
+    if not said or not set(verdict.runaway) <= set(numbers):
+        return []
+
+    def neg_ll(p: npt.NDArray) -> float:
+        with np.errstate(all="ignore"), ignoring_warnings():
+            value = float(fitter.neg_ll(data, *p))
+        return value if np.isfinite(value) else np.inf
+
+    there = neg_ll(at)
+    if not there <= neg_ll(params) + 1e-9 * max(1.0, abs(there)):
+        return []
+    for i, step in inside:
+        off = at.copy()
+        off[i] += step
+        if neg_ll(off) <= there:
+            return []
+    x = verdict.res.x
+    derivatives = verdict.derivatives or search_derivatives(fun, x)
+    others = is_verified(x, derivatives, n_obs, tuple(held), floor, one_sided)
+    return said if others else []
+
+
+def _or_on_its_bounds(
+    fitter: Any, data: Any, verdict: Any, *args: Any
+) -> tuple[Any, bool]:
+    """``verdict`` and False, or, for a fit that ended on bounds of its life
+    model (:func:`_on_its_bounds`, whose arguments these are), a maximum
+    there and True: the best of the values that the life model allows, with
+    a warning."""
+    on_bounds = _on_its_bounds(fitter, data, verdict, *args)
+    if not on_bounds:
+        return verdict, False
+    _warn_on_its_bounds(on_bounds, fitter.life_model)
+    at_a_bound = verdict._replace(maximum=reached(True), runaway=[], gap=None)
+    return at_a_bound, True
+
+
+def _warn_on_its_bounds(said: list[str], life_model: Any) -> None:
+    """The warning of a fit that ended on bounds of its life model
+    (:func:`_on_its_bounds`), which is one of the user's own: the bounds of
+    the package's are where a life would be 0."""
+    if maximum_warnings_quiet():
+        return
+    names = " and ".join(each.split(" ")[0] for each in said)
+    one = len(said) == 1
+    warnings.warn(
+        "The accelerated life fit ends on {} you gave: {} (phi_bounds of the "
+        "{} life model). The likelihood is higher outside {}, so {} {} the "
+        "best of the values allowed and no estimate of {} own. The fit has "
+        "no standard errors or Wald bounds: use method='lr', which gives the "
+        "range that the data and the bound{} allow. Widen {} if a value "
+        "outside can make sense; if none can, these data go against what the "
+        "life model assumes.".format(
+            "a bound" if one else "bounds",
+            " and ".join(said),
+            life_model.name,
+            "it" if one else "them",
+            names,
+            "is" if one else "are",
+            "its" if one else "their",
+            "" if one else "s",
+            "it" if one else "them",
+        ),
+        stacklevel=caller_stacklevel(),
+    )
 
 
 def _search(
@@ -92,7 +226,8 @@ def _search(
     0), so the answer depended on the path: 1e-4 apart in the parameters
     for one fit with and without an aliased column, once ``c`` was
     searched on its log scale (#634); along such a ridge 1e-10 nats is
-    1e-4 in the parameters."""
+    1e-4 in the parameters. It is then held to the figure of the other
+    regressions (``gain_tol``)."""
     res1 = minimize(fun, x0, method="Nelder-Mead", options={"maxiter": 1000})
     res2 = minimize(fun, res1.x, method="TNC")
     res, verified = verify_or_polish(
@@ -104,12 +239,12 @@ def _search(
             ignoring_warnings(message="Output seems independent"),
         ):
             derivatives = search_derivatives(fun, res.x)
-        if derivatives is not None:
-            res, _ = newton_finish(
+        if derivatives is not None and np.all(np.isfinite(derivatives[0])):
+            res, _, verified = finished(
                 fun, res, derivatives, n_obs, (), floor, one_sided, fine=0.0
             )
-            if not np.all(np.isfinite(derivatives[0])):
-                res = _polish(fun, res, n_obs, floor, one_sided)
+        elif derivatives is not None:
+            res, verified = _polish(fun, res, n_obs, floor, one_sided)
     return res, verified
 
 
@@ -123,7 +258,7 @@ def _polish(
     n_obs: float,
     floor: float | npt.ArrayLike,
     one_sided: tuple[int, ...],
-) -> OptimizeResult:
+) -> tuple[OptimizeResult, bool]:
     """Newton's method on a verified answer ``res`` whose Hessian autograd
     gives as nan, so that :func:`newton_finish` could not take it on: the
     Hessian is then the central difference of the gradient (autograd's,
@@ -137,16 +272,22 @@ def _polish(
     times), the steps stop when the gain Newton's method predicts is
     within the rounding of ``fun``, and the answer is kept only where it
     is still verified (``is_verified``, as for ``newton_finish``); so an
-    answer already at the maximum is returned unchanged."""
+    answer already at the maximum is returned unchanged. With it, whether
+    it is within ``gain_tol`` of the maximum, as ``finished`` says."""
     from autograd import grad as ag_grad
 
-    from .._fit_skeleton import is_verified
+    from .._fit_skeleton import FINISH_FROM, gain_tol, is_verified, rounding_of
 
     gradient = ag_grad(fun)
     x = np.array(res.x, dtype=float)
     f = float(res.fun)
-    eps = float(np.finfo(float).eps)
     steps = 0
+
+    def verified(res: OptimizeResult, within: float) -> bool:
+        x = np.asarray(res.x, dtype=float)
+        at = (_difference_hessian(gradient, x), np.asarray(gradient(x)))
+        return is_verified(x, at, n_obs, (), floor, one_sided, within)
+
     with (
         np.errstate(all="ignore"),
         ignoring_warnings(message="Output seems independent"),
@@ -161,7 +302,7 @@ def _polish(
             except np.linalg.LinAlgError:
                 break
             gain = -0.5 * float(g @ step)
-            if not gain > 64.0 * eps * max(1.0, abs(f)):
+            if not gain > rounding_of(f):
                 break
             moved = None
             t = 1.0
@@ -176,14 +317,12 @@ def _polish(
                 break
             x, f = moved
             steps += 1
-        if not steps:
-            return res
-        at = (_difference_hessian(gradient, x), np.asarray(gradient(x)))
-        if not is_verified(x, at, n_obs, (), floor, one_sided):
-            return res
-    out = copy.copy(res)
-    out.x, out.fun = x, f
-    return out
+        if steps:
+            out = copy.copy(res)
+            out.x, out.fun = x, f
+            if verified(out, FINISH_FROM):
+                res = out
+        return res, verified(res, gain_tol(float(res.fun)))
 
 
 def _difference_hessian(
@@ -207,7 +346,9 @@ class _LevelFitUnusable(ValueError):
     """The distribution fitted at one stress level is no start."""
 
 
-def _level_params(dist: Any, level_data: SurpyvalData) -> npt.NDArray:
+def _level_params(
+    dist: Any, level_data: SurpyvalData, life_of: Callable[[Any], Any]
+) -> npt.NDArray:
     """The parameters of ``dist`` fitted to the rows at one stress level,
     for the fit's default start, or an exception where that fit is no
     start (the caller then starts from the level's mean time).
@@ -215,7 +356,8 @@ def _level_params(dist: Any, level_data: SurpyvalData) -> npt.NDArray:
     The fit is refused where it reaches no verified maximum, where numpy
     meets a floating-point error (an overflow, a division by zero, an
     invalid value) it would otherwise warn of, where its parameters are
-    not finite, and where weights leave the level fewer effective units
+    not finite or its life (``life_of`` its parameters) is infinite or 0,
+    and where weights leave the level fewer effective units
     than :data:`~surpyval.utils.weights.SMALL_EFFECTIVE_SIZE`. These are
     the cases in which the fit used to warn, and every warning was turned
     into an error with ``warnings.filterwarnings("error")``. That filter
@@ -239,12 +381,20 @@ def _level_params(dist: Any, level_data: SurpyvalData) -> npt.NDArray:
         model = dist._fit_from_surpyval_data(level_data)
     params = np.asarray(model.params, dtype=float)
     if getattr(model, "maximum", "verified") not in (
-        "verified",
+        *PASSED_CHECKS,
         "not applicable",
     ):
         raise _LevelFitUnusable(f"the level's fit is {model.maximum!r}")
     if not np.all(np.isfinite(params)):
         raise _LevelFitUnusable("the level's parameters are not finite")
+    # The level's own law can be verified at a life past the largest double,
+    # or below the smallest (a LogNormal's mu of 896, on lives seen only
+    # between two ages): its parameters are finite, and no life model starts
+    # from that life.
+    with np.errstate(all="ignore"):
+        life = life_of(params)
+    if not np.isfinite(life) or life == 0:
+        raise _LevelFitUnusable("the level's life overflows")
     return params
 
 
@@ -388,6 +538,14 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
     def Hf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         return self._at_rows(self.Hf_dist, x, Z, params)
 
+    def _ages_in_range(
+        self, x: npt.NDArray, Z: npt.NDArray, *params: float
+    ) -> npt.NDArray:
+        """``RegressionFitter._ages_in_range``, with the life at each
+        row's stress."""
+        at = self._dist_params_by_row(self._stress_matrix(Z), params)
+        return in_range(str(self.dist.name), x, [], at)
+
     def _at_rows(
         self, f: Callable[..., Boxable], x: Numeric, Z: Numeric, params: tuple
     ) -> Boxable:
@@ -480,6 +638,15 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
 
     def hf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         return self._at_rows(self.hf_dist, x, Z, params)
+
+    def _log_ff_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+        """``log F`` where ``F`` is below the smallest numbers, the
+        distribution's own (``_likelihood.log_window``)."""
+        return self._at_rows(self.dist.log_ff, x, Z, params)
+
+    def _log_df_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+        """The log density there, the distribution's own."""
+        return self._at_rows(self.dist.log_df, x, Z, params)
 
     # sf/ff/df and the log identities come from HazardIdentitiesMixin;
     # Hf and hf above already do the scalar/1-D stress coercion (#261),
@@ -620,6 +787,10 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
         if found is None:
             return ()
         terms, names, intercept = found
+        form = self.life_model._linear_form()
+        if form is not None and form.constant in fixed:
+            # (a constant factor that is held takes nothing in)
+            intercept = False
         terms = np.asarray(terms, dtype=float)
         free = np.array([k for k, nm in enumerate(names) if nm not in fixed])
         if free.size == 0 or not np.all(np.isfinite(terms)):
@@ -631,13 +802,17 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
         else:
             constant = np.all(T == 0, axis=0)
         gram = T.T @ (n[:, None] * T)
-        aliased = free[aliased_columns(gram, T.shape[0], constant)]
+        aliased = free[
+            aliased_columns(
+                gram, Rows(terms[:, free], intercept=bool(intercept)), constant
+            )
+        ]
         if aliased.size == 0:
             return ()
         # A life model linear in the stresses themselves (GeneralLinear)
         # says so in its own words
         how = getattr(self.life_model, "aliasing_reason", None)
-        if how is not None:
+        if how is not None and intercept:
             pass
         elif intercept:
             how = (
@@ -649,12 +824,97 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             )
         else:
             how = (
-                "the {} life model's log-life is linear in the stresses, "
-                "and these are all zero or a linear combination of the "
-                "other columns"
+                "the {} life model is linear in a term of each stress, and "
+                "with its constant held their terms are all zero or a linear "
+                "combination of the other columns' terms"
             )
         warn_aliased(aliased, how.format(self.life_model.name))
         return tuple(names[k] for k in aliased.tolist())
+
+    def _coordinates(self, data: SurpyvalData) -> Callable:
+        """What :func:`prove_verdict` asks for: the coordinates in which
+        the likelihood is concave
+        (:func:`~surpyval.univariate.parametric.fitters.concave.life_coordinates`),
+        of one of the package's own life models."""  # noqa: E501
+        life = self.life_model
+        form = life._linear_form()
+        if form is None or not type(life).__module__.startswith(
+            LIFE_MODELS_HERE
+        ):
+            return lambda params, held: None
+        names = sorted(life.phi_param_map, key=life.phi_param_map.__getitem__)
+        place = self.param_map[self.life_parameter]
+        rows = np.asarray(data.Z, dtype=float)
+        return lambda params, held: life_coordinates(
+            self.dist, place, form, names, rows, data, held
+        )
+
+    def _judge(
+        self,
+        fun: Callable,
+        found: tuple,
+        searcher: Any,
+        data: SurpyvalData,
+        fixed: dict,
+        pmap: dict,
+        maps: tuple[Callable, Callable],
+        free: list[int],
+        scales: tuple,
+    ) -> SearchVerdict:
+        """What the search ``found`` (its answer, whether that is verified,
+        and its start), and the proof that it is the maximum, which can
+        still take the answer there. ``searcher`` is the fitter whose
+        parameters are the search's (a factor of the life as its log),
+        ``maps`` those of :func:`prove_verdict` and ``free`` the positions
+        searched; ``scales`` the rows' number, ``floor`` and ``one_sided``
+        of :func:`judge_search`."""
+        res, verified, start = found
+        n_obs, floor, one_sided = scales
+        verdict = judge_search(
+            fun,
+            res,
+            free_coefficients(self, fixed, pmap),
+            start,
+            n_obs,
+            verified=verified,
+            floor=floor,
+            one_sided=one_sided,
+            baseline=free_baseline(self, fixed),
+        )
+        verdict = prove_verdict(
+            fun,
+            with_the_answer(fun, verdict, data, self, fixed),
+            searcher,
+            self._coordinates(data),
+            data,
+            maps,
+            free,
+        )
+        if verdict.gap is None:
+            return verdict._replace(res=res)
+        if not verified and verdict.derivatives is not None:
+            # An answer that the search did not verify, and so did not
+            # take on to the rounding as it does one that it verified
+            # (:func:`_search`), each parameter in units of no more than one
+            # observation's standard error: that of a sensitivity to the
+            # inverse of a stress in thousandths is far below 1. The answer
+            # is no worse, so the proof holds of it.
+            curvature = np.diag(verdict.derivatives[0])
+            res, derivatives = newton_finish(
+                fun,
+                verdict.res,
+                verdict.derivatives,
+                n_obs,
+                (),
+                np.minimum(floor, np.sqrt(n_obs / np.abs(curvature))),
+                one_sided,
+                fine=0.0,
+            )
+            res, derivatives = finish_by_slopes(
+                fun, res, derivatives, one_sided
+            )
+            return verdict._replace(res=res, derivatives=derivatives)
+        return verdict
 
     def _one_level_message(self, Z: Any, free_phi: list) -> str:
         level = np.unique(Z, axis=0)[0]
@@ -746,8 +1006,9 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             (pseudo) likelihood and ``covariance()``, behind every Wald
             bound, is the robust (sandwich) covariance, as R's
             ``survreg(..., weights = w, robust = TRUE)``; the
-            likelihood-ratio and bootstrap bounds and the information
-            criteria refuse (see :doc:`/Weighted Data`).
+            likelihood-ratio bounds and the information criteria refuse,
+            and the bootstrap bounds resample the units with their
+            weights (see :doc:`/Weighted Data`).
 
         Returns
         -------
@@ -804,7 +1065,7 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
                 )
             if life_model is not self.life_model:
                 return self._with_life_model(life_model).fit(
-                    x, Z_arr, c=c, n=n, t=t, init=init, fixed=fixed
+                    x, Z_arr, c=c, n=n, t=t, init=init, fixed=fixed, w=w
                 )
         rows_given, Z_given = len(data), Z_arr
         data, Z_arr = drop_nonfinite_covariates(data, Z_arr)
@@ -835,16 +1096,26 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             stress_data = []
             params_at_Z = []
 
-            # How do I make this work when there is only one failure per
-            # stress?
-            base_line_dist_init = self.dist._fit_from_surpyval_data(
-                data
-            ).params
+            # The regression warns of few effective units itself, once, and
+            # says what its own search reached: the start's fit does not
+            # (principle 22).
+            with few_effective_said_later(), quiet_maximum_warnings():
+                base_line_dist_init = baseline_start(
+                    self.dist, data, refuse, held, gathers=gathers
+                ).params
 
             for s in np.unique(data.Z, axis=0):
                 mask = (data.Z == s).all(axis=1)
                 try:
-                    params_at_Z.append(_level_params(self.dist, data[mask]))
+                    params_at_Z.append(
+                        _level_params(
+                            self.dist,
+                            data[mask],
+                            lambda p: self.inverse_param_transform(
+                                p[life_parameter_idx]
+                            ),
+                        )
+                    )
                 except Exception:
                     # The mean time at the level is a life: its life
                     # parameter is that life on the parameter's scale
@@ -907,9 +1178,6 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
         }
         check_fixed_and_init(fixed, init, param_map, self.fixed)
 
-        user_init = init is not None and len(np.atleast_1d(init)) > 0
-        init = np.array(init) if user_init else default_init()
-
         if self.baseline != []:
             baseline_model = self.dist._fit_from_surpyval_data(data)
             baseline_fixed = {
@@ -920,6 +1188,22 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
 
         if self.fixed != {}:
             fixed = {**self.fixed, **fixed}
+
+        answer, refuse = Answer(), refusal_wanted()
+        if refuse and n_levels >= len(free_phi):
+            answer = refuse_no_maximum_life(self, data, fixed)
+        data._answer = answer
+        # The law can gather at one age if one life at every stress is one of
+        # the life model's
+        form = self.life_model._linear_form()
+        gathers = (form is None or form.power == 0) and not any(
+            value != 0
+            for name, value in fixed.items()
+            if name != self.life_parameter
+        )
+        held = {k: v for k, v in fixed.items() if k != self.life_parameter}
+        user_init = init is not None and len(np.atleast_1d(init)) > 0
+        init = np.array(init) if user_init else default_init()
 
         # Dynamic or static bounds determination
         if callable(self.life_model.phi_bounds):
@@ -950,15 +1234,18 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
                 # model's own ``phi`` and the natural parameters.
                 searcher = copy.copy(self)
                 searcher.phi = _LifeOfLogScale(self.life_model)
-                on_log_scale = EachParameter(
-                    [
-                        identity if i in log_scale else f
-                        for i, f in enumerate(inv_trans.funcs)
-                    ]
+                natural, to_search = (
+                    EachParameter(
+                        [
+                            identity if i in log_scale else f
+                            for i, f in enumerate(each.funcs)
+                        ]
+                    )
+                    for each in (inv_trans, transform)
                 )
-                fun = make_objective(searcher, data, on_log_scale, const)
             else:
-                fun = make_objective(self, data, inv_trans, const)
+                searcher, natural, to_search = self, inv_trans, transform
+            fun = make_objective(searcher, data, natural, const)
             init = finite_start(
                 fun,
                 init,
@@ -1004,8 +1291,21 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
                         start = default
 
         require_finite_fit(float(res.fun))
-        identifiable = n_levels >= len(free_phi)
-        if not identifiable:
+        verdict = None
+        if n_levels >= len(free_phi):
+            verdict = self._judge(
+                fun,
+                (res, verified, start),
+                searcher,
+                data,
+                fixed,
+                phi_param_map,
+                (to_search, lambda u: natural(const(u))),
+                not_fixed.tolist(),
+                (n_obs, floor, one_sided),
+            )
+            res = verdict.res
+        else:
             # Fewer levels than free life-model parameters: the likelihood
             # is flat along a ridge of them, wherever the search stopped.
             warnings.warn(
@@ -1044,27 +1344,30 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             phi_param_map,
             held,
         )
-        if identifiable:
+        if verdict is not None:
             # One warning for what the search found, as for the other
             # regressions (#392, #555): a life-model parameter that runs
             # off (stress levels with no failures at one end, say), or
             # else a search that did not reach a verified maximum. (A
             # ridge of non-identifiable parameters was said above.)
-            verdict = finish_search(
-                fun,
-                res,
-                free_coefficients(self, fixed, phi_param_map),
-                start,
-                n_obs,
-                verified=verified,
-                what="The accelerated life fit",
-                floor=floor,
-                one_sided=one_sided,
-                baseline=free_baseline(self, fixed),
-                dist=self.dist.name,
-                values=dict(zip(self.param_map, model.params)),
+            verdict, on_bounds = _or_on_its_bounds(
+                self,
+                data,
+                verdict,
+                (fun, n_obs, floor, one_sided),
+                np.asarray(model.params, dtype=float),
+                bounds,
+                fixed,
+                phi_param_map,
+            )
+            say_verdict(
+                verdict,
+                "The accelerated life fit",
+                self.dist.name,
+                dict(zip(self.param_map, model.params)),
             )
             model.maximum = verdict.maximum
+            model.maximum_gap = verdict.gap
             # What ran off, for a bootstrap (#1684): a life model's
             # parameters are not covariate coefficients, so missing
             model._runaway = verdict_limits(
@@ -1077,7 +1380,8 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             # was a numerical Hessian.
             keep_information(
                 model,
-                verdict.no_maximum,
+                # (on a bound the information says nothing of a spread)
+                verdict.no_maximum or on_bounds,
                 verdict.derivatives,
                 inv_trans,
                 const,

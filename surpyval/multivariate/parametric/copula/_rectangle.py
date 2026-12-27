@@ -57,6 +57,7 @@ from scipy.special import gammainccinv, gammaincinv, ndtr, ndtri, stdtr
 from .elliptical import (
     _SMALL_CDF,
     StudentT,
+    _log_t_pdf,
     _normal_cdf2,
     _normal_orthant,
     _t_cdf2,
@@ -66,7 +67,15 @@ from .elliptical import (
 # The outer rule of the three-coordinate integral (a step of 1/12: with
 # 1/8 a nearly singular matrix's probability was off by up to 2e-7; with
 # 1/12 it is within 4e-10 of a rule ten times finer)
-_Z, _ZC, _W = _tanh_sinh(step=1.0 / 12.0)
+_RULE = _tanh_sinh(step=1.0 / 12.0)
+# The rule of a small t rectangle, and of the three-coordinate integral of one,
+# with two coordinates correlated beyond ``_TIED``: where a corner of the
+# rectangle is on the ridge of a correlation near 1 (two lives that nearly
+# tie, one still running), the mass is a sliver at the end of a panel. With
+# 1/12 ``P(X < 0, Y > 0)`` was 2e-4 of itself off at 1 - 1e-8, with 1/32 it is
+# within 1e-9.
+_FINE = _tanh_sinh(step=1.0 / 32.0)
+_TIED = 1.0 - 1e-3
 
 #: Below these degrees of freedom the three-coordinate integral of a t is
 #: split at more points. Without them it was off by up to about 1e-6 of
@@ -155,8 +164,13 @@ def _orthant2(
             if refine and small.any():
                 value[small] = _normal_orthant(a[small], b[small], rho)
     elif refine or max(onp.abs(a).max(), onp.abs(b).max()) > 1e100:
+        # (the further limit itself, not its probability, which rounds to 1
+        # where the limit still cuts off most of a mass as far out)
+        near, further = onp.minimum(a, b), onp.maximum(a, b)
         value = onp.asarray(
-            StudentT._ordered_cdf(stdtr(nu, a), stdtr(nu, b), rho, nu),
+            StudentT._cdf_to(
+                stdtr(nu, near), stdtr(nu, further), further, rho, nu
+            ),
             dtype=float,
         )
     else:
@@ -189,6 +203,8 @@ def _rect2(
     """The mass of each row's rectangle (``lo``, ``hi`` of shape ``(m,
     2)``) under a standard bivariate normal or t with correlation
     ``rho`` (``refine`` as for :func:`_orthant2`)."""
+    if refine and nu is not None:
+        return _small_rect2_t(lo, hi, rho, nu)
     s, v1, v2 = _lower_tail(lo, hi)
     sign = s[:, 0] * s[:, 1]
     out = onp.zeros(lo.shape[0])
@@ -207,6 +223,116 @@ def _rect2(
     return onp.clip(out, 0.0, 1.0)
 
 
+def _small_rect2_t(lo: Any, hi: Any, rho: float, nu: float) -> Any:
+    """:func:`_rect2` for a bivariate t, to its own size however small it
+    is: the integral, over the less likely of the two coordinates on its
+    probability scale, of the other's chance given it, split where that
+    one's conditional median passes a limit. Every term is positive. The
+    four orthants it replaces are differences: a mass far out, or of a
+    narrow interval beside a strong correlation, was their rounding (and a
+    limit whose own tail is below 1e-16 was no limit)."""
+    out = onp.zeros(lo.shape[0])
+    chance = _rect1(lo, hi, nu)
+    second = chance[:, 1] < chance[:, 0]
+    x0 = onp.where(second, lo[:, 1], lo[:, 0])
+    x1 = onp.where(second, hi[:, 1], hi[:, 0])
+    y0 = onp.where(second, lo[:, 0], lo[:, 1])
+    y1 = onp.where(second, hi[:, 0], hi[:, 1])
+    rows = onp.flatnonzero((x1 > x0) & (y1 > y0))
+    # (in blocks, to bound the memory of rows x nodes)
+    for start in range(0, rows.size, 4096):
+        at = rows[start : start + 4096]
+        out[at] = _over_the_first_t(x0[at], x1[at], y0[at], y1[at], rho, nu)
+    return out
+
+
+#: An interval this narrow beside its distance from 0 (or beside 1) has the
+#: density at its middle times its width as its probability, to about the
+#: square of this; the difference of two CDFs has lost as many digits.
+_LEVEL = 1e-5
+
+
+def _chance_t(a: Any, b: Any, width: Any, nu: float) -> Any:
+    """``P(a < Z <= b)`` of a t, with ``width`` the length of the interval,
+    known to more digits than ``b - a`` has."""
+    out = _rect1(a, b, nu)
+    with onp.errstate(invalid="ignore"):
+        size = onp.maximum(1.0, onp.minimum(onp.abs(a), onp.abs(b)))
+        level = width < _LEVEL * size
+        if not level.any():
+            return out
+        middle = (0.5 * a + 0.5 * b)[level]
+    out[level] = onp.exp(_log_t_pdf(nu, middle)) * width[level]
+    return out
+
+
+def _over_the_first_t(
+    x0: Any, x1: Any, y0: Any, y1: Any, rho: float, nu: float
+) -> Any:
+    """``P(x0 < X <= x1, y0 < Y <= y1)`` of a bivariate t, integrated over
+    ``X``."""
+    nodes_z, nodes_zc, nodes_w = _FINE if abs(rho) > _TIED else _RULE
+    s, top, bottom = _lower_tail(x0, x1)
+    r = s * rho
+    with onp.errstate(divide="ignore", invalid="ignore"):
+        kinks = onp.stack([y0 / r, y1 / r, onp.zeros_like(y0)], axis=1)
+    kinks = onp.where(onp.isfinite(kinks), kinks, bottom[:, None])
+    kinks = onp.clip(kinks, bottom[:, None], top[:, None])
+    edges = onp.sort(
+        onp.concatenate([bottom[:, None], kinks, top[:, None]], axis=1), axis=1
+    )
+    e, ec = _cdf(edges, nu), _cdf(-edges, nu)
+    one_less = float(onp.sqrt(_one_minus_square(rho)))
+    total = onp.zeros(x0.size)
+    for p in range(edges.shape[1] - 1):
+        a, b = e[:, p], e[:, p + 1]
+        width = onp.where(a > 0.5, ec[:, p] - ec[:, p + 1], b - a)
+        act = width > 0
+        if not act.any():
+            continue
+        wd = width[act, None]
+        w = onp.clip(a[act, None] + wd * nodes_z[None, :], 1e-300, None)
+        wc = onp.clip(
+            ec[act, p + 1][:, None] + wd * nodes_zc[None, :], 1e-300, 1
+        )
+        x = _quantile(w, wc, nu)
+        size = onp.hypot(x, onp.sqrt(nu)) / onp.sqrt(nu + 1.0) * one_less
+        toward = r[act, None] * x
+        with onp.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            given = _chance_t(
+                (y0[act, None] - toward) / size,
+                (y1[act, None] - toward) / size,
+                (y1 - y0)[act, None] / size,
+                nu + 1.0,
+            )
+        total[act] += width[act] * (onp.nan_to_num(given, nan=0.0) @ nodes_w)
+    # (a narrow interval in ``X`` lost digits in the panels' own widths)
+    whole = _chance_t(x0, x1, x1 - x0, nu)
+    summed = _rect1(x0, x1, nu)
+    return total * onp.divide(
+        whole, summed, out=onp.ones_like(whole), where=summed > 0
+    )
+
+
+def _least_likely_first(lo: Any, hi: Any, corr: Any, nu: float) -> Any:
+    """:func:`_rect3` of a t, refined, with each row's least likely
+    coordinate the one integrated over: over another, the whole of a mass
+    far out lies between two of the rule's nodes."""
+    first = onp.argmin(_rect1(lo, hi, nu), axis=1)
+    out = onp.empty(lo.shape[0])
+    for k in onp.unique(first):
+        rows = first == k
+        turn = [k, *(j for j in range(3) if j != k)]
+        out[rows] = _rect3(
+            lo[onp.ix_(rows, turn)],
+            hi[onp.ix_(rows, turn)],
+            corr[onp.ix_(turn, turn)],
+            nu,
+            True,
+        )
+    return out
+
+
 def _one_minus_square(r: Any) -> Any:
     return (1.0 - onp.abs(r)) * (1.0 + onp.abs(r))
 
@@ -222,6 +348,9 @@ def _rect3(lo: Any, hi: Any, corr: Any, nu: float | None, refine: bool) -> Any:
         onp.clip((corr[1, 2] - r[0] * r[1]) / (s[0] * s[1]), -1.0, 1.0)
     )
     lo0, hi0 = lo[:, 0], hi[:, 0]
+    tied = max(float(onp.abs(r).max()), abs(rho_c), abs(float(corr[1, 2])))
+    fine = refine and nu is not None and tied > _TIED
+    nodes_z, nodes_zc, nodes_w = _FINE if fine else _RULE
     # Where the integrand bends: where a conditional median passes a
     # limit, and where the other two's standardised limits meet (a limit
     # of one equal to a limit of the other, negated if their conditional
@@ -266,8 +395,10 @@ def _rect3(lo: Any, hi: Any, corr: Any, nu: float | None, refine: bool) -> Any:
         if not act.any():
             continue
         wd = width[act, None]
-        w = onp.clip(a[act, None] + wd * _Z[None, :], 1e-300, None)
-        wc = onp.clip(ec[act, p + 1][:, None] + wd * _ZC[None, :], 1e-300, 1)
+        w = onp.clip(a[act, None] + wd * nodes_z[None, :], 1e-300, None)
+        wc = onp.clip(
+            ec[act, p + 1][:, None] + wd * nodes_zc[None, :], 1e-300, 1
+        )
         z = _quantile(w, wc, nu)
         if nu is None:
             g = onp.ones_like(z)
@@ -283,7 +414,7 @@ def _rect3(lo: Any, hi: Any, corr: Any, nu: float | None, refine: bool) -> Any:
             ]
         mass = _rect2(inner[0], inner[1], rho_c, inner_nu, refine)
         mass = onp.nan_to_num(mass, nan=0.0).reshape(z.shape)
-        total[act] += width[act] * (mass @ _W)
+        total[act] += width[act] * (mass @ nodes_w)
     return onp.clip(total, 0.0, 1.0)
 
 
@@ -495,7 +626,13 @@ def rectangle(
         )
     elif k == 3:
         out = _refining(
-            lambda a, b, refine: _rect3(a, b, corr, nu, refine), lo, hi
+            lambda a, b, refine: (
+                _least_likely_first(a, b, corr, nu)
+                if refine and nu is not None
+                else _rect3(a, b, corr, nu, refine)
+            ),
+            lo,
+            hi,
         )
     else:
         out = _rect_lattice(lo, hi, corr, nu, order)

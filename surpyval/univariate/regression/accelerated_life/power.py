@@ -1,7 +1,10 @@
 from autograd import numpy as np
 from numpy import ndarray
 
-from surpyval.univariate.regression.accelerated_life.lifemodel import LifeModel
+from surpyval.univariate.regression.accelerated_life.lifemodel import (
+    LifeModel,
+    LinearForm,
+)
 
 
 class InversePower_(LifeModel):
@@ -56,6 +59,9 @@ class InversePower_(LifeModel):
         n, a = np.polyfit(np.log(Z), np.log(1.0 / life), 1)
         return [np.exp(a), n]
 
+    def _linear_form(self) -> LinearForm:
+        return LinearForm("a", (("n", "log"),), signs=(-1, -1))
+
 
 InversePower = InversePower_()
 
@@ -107,6 +113,9 @@ class Power_(LifeModel):
         Z = Z.flatten()
         n, a = np.polyfit(np.log(Z), np.log(life), 1)
         return [np.exp(a), n]
+
+    def _linear_form(self) -> LinearForm:
+        return LinearForm("a", (("n", "log"),))
 
 
 Power = Power_()

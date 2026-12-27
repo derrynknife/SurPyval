@@ -39,6 +39,7 @@ _BUILT = {
     "EffortClock": lambda: R.EffortClock(
         R.CrowAMSAA, ([4.0, 8.0, 12.0], [1.0, 2.0, 1.0])
     ),
+    "SplineNHPP": lambda: R.SplineNHPP(knots=1),
 }
 
 
@@ -82,7 +83,7 @@ def _fit(fitter, data):
 
 
 def test_every_fitter_is_covered():
-    assert len(FITTERS) == 21
+    assert len(FITTERS) == 27
 
 
 @pytest.mark.parametrize("name", FITTERS)

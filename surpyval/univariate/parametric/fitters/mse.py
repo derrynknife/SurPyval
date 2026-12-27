@@ -1,3 +1,4 @@
+import warnings
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -5,16 +6,31 @@ if TYPE_CHECKING:
     from ..parametric import Parametric
 
 import autograd.numpy as np
+import numpy as onp
 import numpy.typing as npt
-from autograd import hessian, jacobian
+from autograd import hessian
+from autograd.tracer import getval
 
 from surpyval.univariate.nonparametric.fleming_harrington import (
     fleming_harrington,
 )
 from surpyval.univariate.nonparametric.turnbull import turnbull
 from surpyval.utils import xcnt_to_xrd
+from surpyval.utils.no_maximum import (
+    maximum_warnings_quiet,
+    quiet_maximum_warnings,
+)
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
-from . import fallback_minimize, search_floor
+from .._edge_laws import least_squares_limit
+from . import (
+    Gradient,
+    fallback_minimize,
+    nothing_to_search,
+    results_of,
+    search_floor,
+)
+from ._least_squares_starts import deeper_start, limit_family
 
 
 def mse_fun(
@@ -27,10 +43,83 @@ def mse_fun(
     offset: bool,
 ) -> Any:
     params = inv_trans(const(params))
-    if offset:
-        x = x - params[0]
-        params = params[1:]
-    return np.sum((dist.ff(x, *params) - F) ** 2)
+    if not offset:
+        return np.sum((dist.ff(x, *params) - F) ** 2)
+    x = x - params[0]
+    # An offset can lie above the age of a unit still running. The chance
+    # of failure is 0 there, whatever the parameters, and is not asked of
+    # ``ff``: a number gets the 0, but autograd's trace gets the formula
+    # carried on below the support, and the search followed its slope
+    at = getval(x)
+    below = at <= dist.support[0]
+    ff = dist.ff(np.where(below, onp.max(at), x), *params[1:])
+    return np.sum((np.where(below, 0.0, ff) - F) ** 2)
+
+
+def _likelihood_start(model: "Parametric") -> "npt.NDArray | None":
+    """The maximum-likelihood fit to the same data, as a start for the
+    least-squares search; ``None`` where there is none."""
+    try:
+        with ignoring_warnings(), quiet_maximum_warnings():
+            fit = model.dist._fit_from_surpyval_data(
+                model.surv_data, how="MLE"
+            )
+    except (ValueError, ArithmeticError):
+        return None
+    start = model.fitting_info["transform"](np.asarray(fit.params))
+    return start if np.all(np.isfinite(start)) else None
+
+
+#: A law that a family tends to and does not reach: its sum of squares, what
+#: it is, and what to do where no member's sum is below it
+_Limit = tuple[float, str, str]
+
+
+def _lowest_limit(
+    model: "Parametric", x: npt.NDArray, ff: npt.NDArray
+) -> "_Limit | None":
+    """The limit of the family with the least sum of squares; ``None``
+    where none is known, and with a parameter fixed, which keeps a family
+    from its limits."""
+    if len(model.fitting_info["fixed_idx"]):
+        return None
+    dist = model.dist
+    found = []
+    law = least_squares_limit(dist, x, ff)
+    if law is not None:
+        advice = (
+            f"use how='MLE', which says whether these data have a best "
+            f"{dist.name}, or provide more distinct failure times"
+        )
+        found.append((*law, advice))
+    family = limit_family(dist, model.offset, x, ff)
+    if family is not None:
+        found.append(family)
+    return min(found) if found else None
+
+
+def _warn_of_limit(
+    model: "Parametric", params: Any, limit: _Limit, reached: float
+) -> None:
+    """Say that a limit of the family fits the points at least as well as
+    the member the search reached."""
+    if maximum_warnings_quiet():
+        return
+    squares, what, advice = limit
+    name = model.dist.name
+    names = ["gamma"] * bool(model.offset) + list(model.dist.parameter_names)
+    values = ", ".join(
+        f"{parameter} = {float(value):.4g}"
+        for parameter, value in zip(names, params)
+    )
+    warnings.warn(
+        f"No best least-squares fit was found: the {name}'s sum of squares "
+        f"({reached:.6g}) is not below that of the limit in which {what} "
+        f"({squares:.6g}), which no {name} reaches. The reported {values} "
+        f"are where the search stopped; {advice}.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
 
 
 def mse(model: "Parametric") -> Any:
@@ -42,6 +131,21 @@ def mse(model: "Parametric") -> Any:
     This is slightly different in that it fits it to untransformed data on
     the x and y axis. The MPP method fits the curve to the transformed data.
     This is simply fitting a the CDF sigmoid to the nonparametric estimate.
+
+    On few points the sum of squares has more than one valley. A Gumbel
+    fitted to failures at 3, 4, 5 and 19 stopped at 0.0729, in the valley of
+    its start, where another goes down to 0.0162. So a look over the family
+    (``_least_squares_starts.deeper_start``) is made beside the search, which
+    is made again from a lower valley where it finds one.
+
+    The sum of squares can be lowest in a limit that no member reaches. A
+    Weibull fitted to failures at 2, 2 and 4 and a unit withdrawn at 1
+    stopped at 0.0369, where one ever more concentrated at 2 tends to
+    0.0256. So the fit is compared with its family's limits
+    (``_edge_laws.least_squares_limit``, and ``limit_family`` for the
+    families that turn into another one), on the same points: where it is
+    not below them, the search is made once more from the
+    maximum-likelihood fit, and it warns where that is not either.
     """
     dist = model.dist
     x, c, n, t = (
@@ -69,23 +173,47 @@ def mse(model: "Parametric") -> Any:
     F = F[mask]
     x = x[mask]
 
-    jac = jacobian(mse_fun)
+    jac = Gradient(mse_fun)
     hess = hessian(mse_fun)
 
     args = (dist, x, F, inv_trans, const, offset)
+    if len(init) == 0:
+        # Every parameter is fixed: there is no valley to look for either
+        res = nothing_to_search(mse_fun, init, args)
+        return results_of(res, inv_trans(const(res.x)), offset)
+    free = np.delete(
+        np.arange(len(model.bounds)), model.fitting_info["fixed_idx"]
+    )
     res = fallback_minimize(
         mse_fun, init, args, jac, hess, floor=search_floor(model)
     )
 
-    results = {}
-    results["res"] = res
+    # From a lower valley, if a look over the family finds one
+    start = deeper_start(model, x, F, inv_trans(const(res.x)), float(res.fun))
+    if start is not None:
+        start = model.fitting_info["transform"](start)[free]
+        again = fallback_minimize(
+            mse_fun, start, args, jac, hess, floor=search_floor(model)
+        )
+        if again.fun < res.fun or not np.isfinite(res.fun):
+            res = again
+
+    limit = _lowest_limit(model, np.asarray(x), np.asarray(F))
+
+    def beats_limit(res: Any) -> bool:
+        return limit is None or res.fun < limit[0] * (1 - 1e-9)
+
+    if not beats_limit(res) and not offset:
+        start = _likelihood_start(model)
+        if start is not None:
+            again = fallback_minimize(
+                mse_fun, start, args, jac, hess, floor=search_floor(model)
+            )
+            if again.fun < res.fun:
+                res = again
+
     params = inv_trans(const(res.x))
+    if limit is not None and not beats_limit(res):
+        _warn_of_limit(model, params, limit, float(res.fun))
 
-    if offset:
-        results["gamma"] = params[0]
-        results["params"] = params[1:]
-    else:
-        results["gamma"] = 0.0
-        results["params"] = params
-
-    return results
+    return results_of(res, params, offset)

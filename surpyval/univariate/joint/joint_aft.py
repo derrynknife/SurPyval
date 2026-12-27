@@ -6,7 +6,9 @@ place of multiplying its hazard as :func:`~.joint_ph.JointPH`'s do: an
 age at a high reading uses up more than that age of life, and the life
 used is not given back when the reading falls. The data, the path, the
 parameters, the fit and the predictions are those of the proportional
-hazards model; the likelihood's lifetime terms are :mod:`._aft`'s."""
+hazards model; the likelihood's lifetime terms are :mod:`._aft`'s, and
+with failure modes, each with an ageing rate of its own,
+:mod:`._aft_causes`'."""
 
 from __future__ import annotations
 
@@ -26,7 +28,9 @@ class JointAFTFitter(JointPHFitter):
     ``fit_from_df`` are those of the proportional hazards fitter
     (:class:`~surpyval.univariate.joint.joint_ph.JointPHFitter`), and
     return a :class:`~surpyval.univariate.joint.joint_model.JointModel`
-    whose ``survival`` is ``"AFT"``.
+    whose ``survival`` is ``"AFT"``. With failure modes (``e``) each mode
+    has a rate of ageing of its own, and the item's survival is the
+    product of the modes'.
     """
 
     survival = "AFT"

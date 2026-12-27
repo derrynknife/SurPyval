@@ -109,8 +109,8 @@ def sf_diff(
         The scale of the test: "log-log" (the default;
         :math:`\log(-\log S)`), "log", "plain" (the plain difference),
         "arcsine" (:math:`\arcsin\sqrt{S}`) or "logit": the names of
-        ``cb``'s ``bound_type``. "linear" and "arcsine-sqrt", the names
-        until v0.30, still work, with a warning.
+        ``cb``'s ``bound_type``. ("linear" and "arcsine-sqrt", the names
+        until v0.30, were removed in v0.31.)
     alpha_ci : scalar, optional
         Significance level for the interval on the difference (default
         0.05).

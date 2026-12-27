@@ -15,6 +15,7 @@ from surpyval.univariate.competing_risks import (
     CompetingRisksProportionalHazards,
     FineGray,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 CRPH = CompetingRisksProportionalHazards
 
@@ -460,7 +461,14 @@ def test_714_a_separated_cause_says_so_whatever_the_row_order():
     Z = np.array([[0.0], [1.0], [0.0], [0.0]])
     fits = []
     for perm in ([0, 1, 2, 3], [1, 0, 2, 3]):
-        with pytest.warns(UserWarning, match="No finite maximum"):
+        with pytest.raises(
+            NoFiniteMaximumError, match="failure from cause 'b' has the lowest"
+        ):
+            CRPH.fit(x[perm], Z[perm], e[perm])
+        with (
+            pytest.warns(UserWarning, match="No finite maximum"),
+            fit_anyway(),
+        ):
             fits.append(CRPH.fit(x[perm], Z[perm], e[perm]))
     for model in fits:
         assert model.maximum == "no finite maximum"
@@ -486,7 +494,10 @@ def _issue_1602_model(model="Cox"):
     x = np.arange(1.0, 25.0)
     Z = (np.arange(24) % 3 - 1.0)[:, None]
     e = np.array(["a", "b", None] * 8, dtype=object)
-    return CompetingRisksProportionalHazards.fit(x, Z, e, model=model), x, Z, e
+    # (the covariate gives the cause away, so it separates each)
+    with fit_anyway():
+        fit = CompetingRisksProportionalHazards.fit(x, Z, e, model=model)
+    return fit, x, Z, e
 
 
 def test_issue_1602_predictions_check_the_covariates_shape():

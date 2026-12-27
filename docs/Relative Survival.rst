@@ -184,16 +184,16 @@ hazard, which is otherwise constant at 0.15 a year:
     _lo, _hi = model.param_cb("treated", alpha_ci=0.1)
     assert _lo < -0.7 < _hi, (_lo, _hi)
     assert 0.4 < np.exp(model.coef[0]) < 0.6, model.coef
-    assert model.maximum == "verified", model.maximum
+    assert model.maximum == "not proven", model.maximum
 
 The treatment's excess hazard ratio, ``exp(coef)``, is about a half, and
 its 90% interval holds the true coefficient, -0.7. ``breaks=3`` gives the
 baseline three intervals with equal numbers of events (an array of times
 gives them directly); every interval needs events. A covariate that is
 constant, or a combination of the others, is *aliased* (its coefficient
-``nan``, with one warning), and a fit whose likelihood has no finite
-maximum -- an interval with no more events than the population rates
-expect, or a group with no events at all -- says so.
+``nan``, with one warning). A group with no events at all has no finite
+coefficient, and is refused by name. An interval with no more events than the
+population rates expect has no finite rate either, and the fit warns of it.
 
 The model's ``sf``, ``ff``, ``hf``, ``Hf``, ``df`` and ``qf`` are the net
 (excess-only) functions of a unit with covariates ``Z``; ``cb`` bounds

@@ -22,6 +22,12 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.no_maximum import (
+    maximum_entry,
+    reached,
+    restored_maximum,
+    warn_unverified,
+)
 from surpyval.utils.validation import (
     alpha_ci_error,
     ask_for_99_percent,
@@ -383,11 +389,18 @@ def _loc_range(fam: Any, x: Any, T: Any) -> tuple[float, float]:
     return lo, hi
 
 
-def _mle(fam: Any, x: Any, T: Any) -> tuple[float, float, float]:
-    """The marginal maximum likelihood (loc, u, loglik). A shape at the
-    top of its range is returned as ``u = inf``: the likelihood rises to
-    the end, where every source has one rate (no spread)."""
+def _mle(
+    fam: Any, x: Any, T: Any, check: bool = False
+) -> tuple[float, float, float, bool]:
+    """The marginal maximum likelihood (loc, u, loglik), and with ``check``
+    whether it is one: a zero gradient and a likelihood that curves down
+    (``verify_or_polish``), whatever the search says of itself. A shape at
+    the top of its range is returned as ``u = inf``: the likelihood rises to
+    the end, where every source has one rate (no spread) and the best of it
+    is in closed form."""
     from scipy.optimize import minimize
+
+    from surpyval.univariate.parametric.fitters import verify_or_polish
 
     lo, hi = _loc_range(fam, x, T)
     locs = np.linspace(lo, hi, 61)
@@ -421,14 +434,26 @@ def _mle(fam: Any, x: Any, T: Any) -> tuple[float, float, float]:
     )
     if polish.fun < res.fun:
         res = polish
+    at_peak = False
+    if check:
+        polished, at_peak = verify_or_polish(nll, res, x.size, numerical=True)
+        inside = all(a < v < b for v, (a, b) in zip(polished.x, bounds))
+        if at_peak and inside:
+            res = polished
+        at_peak = at_peak and inside
     loc, u = float(res.x[0]), float(res.x[1])
     best = -float(res.fun)
     # the homogeneous end: one rate for all, its own closed-form MLE
     loc_h = float(fam.to_loc(x.sum() / T.sum()))
     ll_h = float(_total_loglik(fam, x, T, loc_h, _LOG_SHAPE_MAX))
-    if u > _LOG_SHAPE_MAX - 1e-3 or ll_h >= best - 1e-9:
-        return loc_h, np.inf, ll_h
-    return loc, u, best
+    # (to the rounding of the likelihood, a difference of log-gammas of the
+    # shapes: at 5e7 it had 1e-5 of its own, and "beat" the end by that)
+    a, b = fam.params(loc, u)
+    size = float(a if fam is _Poisson else a + b)
+    rounding = 16 * np.finfo(float).eps * x.size * size * np.log(size + 2)
+    if u > _LOG_SHAPE_MAX - 1e-3 or ll_h >= best - max(1e-9, rounding):
+        return loc_h, np.inf, ll_h, True
+    return loc, u, best, at_peak
 
 
 def _profile(fam: Any, x: Any, T: Any, loc: float) -> float:
@@ -536,7 +561,7 @@ def _bootstrap_fits(
         xs = fam.simulate(rng, a, b, T)
         if xs.sum() == 0 or (fam is _Binomial and np.all(xs == T)):
             continue
-        lb, ub, _ = _mle(fam, xs, T)
+        lb, ub, *_ = _mle(fam, xs, T)
         locs.append(lb)
         us.append(ub)
     return np.array(locs), np.array(us)
@@ -572,7 +597,7 @@ def pooled_rate(
     method: Literal["Bayes", "MLE"] = "Bayes",
     alpha_ci: float = 0.05,
     min_sources: int = MIN_SOURCES,
-    n_boot: int = 200,
+    n_boot: int = 1000,
     random_state: Any = None,
 ) -> PooledRate:
     r"""
@@ -647,7 +672,7 @@ def pooled_rate(
         side by side (each with its own interval), the one-pot estimate
         and the heterogeneity test, and no population, with a warning.
     n_boot : int, optional
-        The bootstrap refits for ``method="MLE"``. Default 200.
+        The bootstrap refits for ``method="MLE"``. Default 1000.
     random_state : None, int or numpy.random.Generator, optional
         The seed of the bootstrap (``method="MLE"`` only).
 
@@ -849,6 +874,11 @@ class PooledRate:
     common : dict
         Everything in one pot (assumes one rate for all): ``estimate``
         (``sum events / sum exposure``), ``lower``, ``upper`` (Jeffreys).
+    maximum : str
+        Whether ``method="MLE"`` found a maximum of the likelihood:
+        ``"not proven"`` where it passes the checks at the population it
+        reports, and ``"unverified"`` where it does not (it warned);
+        ``"not applicable"`` for ``"Bayes"``, or with no population.
     heterogeneity : dict
         ``chi2``, ``df`` and ``p_value`` of Pearson's test that every
         source has one rate, and ``I2``; ``None`` values with one source.
@@ -873,6 +903,7 @@ class PooledRate:
         self.exposure: npt.NDArray = np.array([])
         self.pooled: bool = False
         self.message: str = ""
+        self.maximum: str = "not applicable"
         self.population_params: dict | None = None
         self.average: dict | None = None
         self.predictive: dict | None = None
@@ -1011,7 +1042,14 @@ class PooledRate:
             est, alo, ahi = (float(v) for v in fam.from_loc(qs))
             out.average = {"estimate": est, "lower": alo, "upper": ahi}
         else:
-            loc, u, ll_hat = _mle(fam, x, T)
+            loc, u, ll_hat, at_peak = _mle(fam, x, T, check=True)
+            out.maximum = reached(at_peak)
+            if not at_peak:
+                warn_unverified(
+                    "The fit of the population of sources (pooled_rate with "
+                    "method='MLE')",
+                    advice="use method='Bayes', which has no search",
+                )
             warn_past_tested(
                 alpha_ci, "lr", instead=ask_for_99_percent, depth=1
             )
@@ -1303,6 +1341,7 @@ class PooledRate:
             "labels": list(self.labels),
             "pooled": bool(self.pooled),
             "message": self.message,
+            **maximum_entry(self.maximum),
             "population_params": to_native(self.population_params),
             "average": to_native(self.average),
             "predictive": to_native(self.predictive),
@@ -1359,6 +1398,10 @@ class PooledRate:
         out.labels = list(d["labels"])
         out.pooled = bool(d["pooled"])
         out.message = d["message"]
+        searched = out.pooled and out.method == "MLE"
+        out.maximum = restored_maximum(
+            d, "unknown" if searched else "not applicable"
+        )
         out.population_params = d["population_params"]
         out.average = d["average"]
         out.predictive = d["predictive"]

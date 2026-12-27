@@ -162,7 +162,7 @@ def _known_path(link, zeta, a, b, alpha, beta, t):
     layout = Layout(2, 0, (0, 1), links=links)
     path = PathFunction(PATH_MODELS["linear"], links)
     theta = {
-        "alpha": alpha,
+        "log_alpha": np.log(alpha),
         "beta": beta,
         "gamma": np.zeros(0),
         "zeta": np.array([zeta]),
@@ -430,7 +430,7 @@ def _fit(name):
 @pytest.mark.parametrize("name", sorted(SIMULATED))
 def test_recovers_a_fleet_simulated_from_each_link(name):
     model = _fit(name)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     truth = dict(
         a=3.0,
         b=1.0,

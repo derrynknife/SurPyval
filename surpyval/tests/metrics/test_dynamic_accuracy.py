@@ -39,6 +39,7 @@ from surpyval.metrics import (
     dynamic_calibration,
 )
 from surpyval.tests.univariate.joint._fleet import fleet, simulate
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 
 class _GivenRisk:
@@ -236,6 +237,35 @@ def test_cross_validation_refits_without_each_group():
         Weibull, data, at=150, horizon=180, cross_validate=2, random_state=5
     )
     np.testing.assert_allclose(c.estimate(), d.estimate())
+
+
+def test_cross_validation_scores_a_fit_without_a_levels_one_failure():
+    # One failure in the second group: the fit to the half without it has
+    # no maximum, and a fit by itself refuses it. It is scored where its
+    # search stopped, with its warning, and the scoring goes on
+    rng = np.random.default_rng(3)
+    x = np.round(10 * rng.weibull(2.0, 40), 2) + 0.1
+    group = np.repeat([0.0, 1.0], 20)
+    c = (x > 14).astype(int)
+    c[21:] = 1
+    c[20] = 0
+    data = SurpyvalData(x, c, group_and_sort=False)
+    data.add_covariates(group[:, None])
+    assert WeibullPH.fit(data).maximum == "verified"
+    without = SurpyvalData(np.delete(x, 20), np.delete(c, 20))
+    without.add_covariates(np.delete(group, 20)[:, None])
+    with pytest.raises(NoFiniteMaximumError):
+        WeibullPH.fit(without)
+    with pytest.warns(UserWarning, match="No finite maximum"):
+        scores = dynamic_brier(
+            WeibullPH,
+            data,
+            at=1.0,
+            horizon=5.0,
+            cross_validate=2,
+            random_state=1,
+        )
+    assert np.isfinite(scores.estimate()).all()
 
 
 def test_landmark_cox_is_a_like_for_like_baseline():

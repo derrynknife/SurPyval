@@ -335,7 +335,7 @@ def test_refusals():
     stratified = sp.CoxPH.fit(x, Z, c=c, strata=(a > 0).astype(int))
     with pytest.raises(ValueError, match="stratified Cox"):
         sp.direct_adjustment(stratified, group=0)
-    with pytest.raises(TypeError, match="fitted regression model"):
+    with pytest.raises(TypeError, match="a Parametric has none"):
         sp.direct_adjustment(sp.Weibull.fit(x, c=c), group=0)
 
 
@@ -381,6 +381,86 @@ def test_another_model_family_gives_curves_without_bounds():
         adjusted.cb(5.0, 1)
     with pytest.raises(ValueError, match="restricted mean"):
         adjusted.rmst(5.0, 1)
+
+
+def _interval(x, c):
+    low = np.floor(x)
+    high = np.where(c == 1, low, low + 1)
+    return np.column_stack([low, high]), np.where(c == 1, 1, 2)
+
+
+#: Regressions with a curve at a covariate and no variance of its average.
+_CURVES_ONLY = {
+    "AdditiveHazards": lambda x, Z, c, n: sp.AdditiveHazards.fit(
+        x, Z, c=c, n=n
+    ),
+    "CoxAalen": lambda x, Z, c, n: sp.CoxAalen.fit(
+        x, Z, c=c, n=n, additive=[1]
+    ),
+    "AalenAdditive": lambda x, Z, c, n: sp.AalenAdditive.fit(x, Z, c=c, n=n),
+    "AalenAdditive, weights": lambda x, Z, c, n: sp.AalenAdditive.fit(
+        x, Z, c=c, w=n.astype(float)
+    ),
+    "BuckleyJames": lambda x, Z, c, n: sp.BuckleyJames.fit(x, Z, c=c, n=n),
+    "RankAFT": lambda x, Z, c, n: sp.RankAFT.fit(x, Z, c=c, n=n),
+    "QuantileRegression": lambda x, Z, c, n: sp.QuantileRegression.fit(
+        x, Z, c=c, n=n, step=0.05
+    ),
+    "IntervalCoxPH": lambda x, Z, c, n: sp.IntervalCoxPH.fit(
+        _interval(x, c)[0], Z, c=_interval(x, c)[1], n=n
+    ),
+    "CoxNPMLEModel": lambda x, Z, c, n: sp.CoxPH.fit(
+        _interval(x, c)[0], Z, c=_interval(x, c)[1], n=n
+    ),
+}
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("family", list(_CURVES_ONLY))
+def test_every_family_with_a_curve_is_averaged(family):
+    # these were refused as having no sf(x, Z)
+    x, c, g, a, _ = _confounded(21, 120)
+    Z = np.column_stack([g, a]).astype(float)
+    n = np.random.default_rng(4).integers(1, 4, x.size)
+    model = _CURVES_ONLY[family](x, Z, c, n)
+    t = np.array([0.5, 2.0, 5.0, 8.0])
+    everyone = Z.copy()
+    everyone[:, 0] = 1.0
+    each = np.array([np.ravel(model.sf(t, row)) for row in everyone])
+    want = np.average(each, axis=0, weights=n)
+    adjusted = sp.direct_adjustment(model, group=0)
+    assert_allclose(adjusted.sf(t, 1.0), want, rtol=1e-10)
+    given = sp.direct_adjustment(model, group=0, Z=Z, w=n)
+    assert_allclose(given.sf(t, 1.0), want, rtol=1e-10)
+    name = type(model).__name__
+    with pytest.raises(ValueError, match=f"of a {name} have no bounds"):
+        adjusted.cb(2.0, 1.0)
+    with pytest.raises(ValueError, match="covariate"):
+        sp.direct_adjustment(model, group=0, Z=np.ones((5, 4)))
+
+
+def test_a_model_from_a_frame_is_averaged_by_name():
+    import pandas as pd
+
+    x, c, g, a, _ = _confounded(22, 120)
+    df = pd.DataFrame({"x": x, "c": c, "supplier": g, "load": a})
+    model = sp.AalenAdditive.fit_from_df(
+        df, "x", Z_cols=["supplier", "load"], c_col="c"
+    )
+    ours = sp.direct_adjustment(model, group="supplier")
+    given = sp.direct_adjustment(model, group="supplier", Z=df)
+    assert_allclose(ours.sf([2.0, 5.0], 1), given.sf([2.0, 5.0], 1))
+    formula = sp.AdditiveHazards.fit_from_df(
+        df, "x", c_col="c", formula="supplier * load"
+    )
+    curves = sp.direct_adjustment(formula, group="supplier", Z=df)
+    want = np.mean(
+        [
+            formula.sf(2.0, df.assign(supplier=1).iloc[[k]])
+            for k in range(len(df))
+        ]
+    )
+    assert_allclose(curves.sf(2.0, 1), want, rtol=1e-10)
 
 
 def test_plot():

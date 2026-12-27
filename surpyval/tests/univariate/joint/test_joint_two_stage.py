@@ -56,7 +56,7 @@ def test_it_is_where_the_joint_fit_starts(monkeypatch):
     start = seen["theta"]
     quick = _quick()
     got = quick._theta()
-    for name in ("mu", "Delta", "L", "sigma", "alpha", "beta", "zeta"):
+    for name in ("mu", "Delta", "L", "sigma", "log_alpha", "beta", "zeta"):
         np.testing.assert_allclose(
             np.asarray(got[name], float),
             np.asarray(start[name], float),

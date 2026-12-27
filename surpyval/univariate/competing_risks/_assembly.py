@@ -416,6 +416,161 @@ def incidence_over_counts(
     return out
 
 
+#: The most counts :func:`integral_over_counts` adds up.
+_MOST_STEPS = 2**20
+
+
+def integral_over_counts(
+    at: npt.NDArray,
+    first: float,
+    stepped: Sequence[Callable[[npt.NDArray], npt.ArrayLike]],
+    rate: Callable[[npt.NDArray], npt.ArrayLike] | None,
+    area: Callable[[npt.NDArray], npt.ArrayLike] | None = None,
+    beyond: Callable[[float], float] | None = None,
+    cuts: npt.ArrayLike = (),
+) -> tuple[npt.NDArray, npt.NDArray]:
+    r"""
+    The integral of :math:`v(t) \prod_j S_j(t)` from the count ``first`` to
+    each of the times ``at`` (``inf`` too), where the survivals ``stepped``
+    of causes on counts hold steady between two of them: the sum
+
+    .. math::
+        \sum_k \prod_j S_j(k) \int_k^{k + 1} v(t)\, dt ,
+
+    the last piece to the time itself. An adaptive rule over the whole range
+    meets a jump at every count, and where there are thousands it was 1e-7
+    out after seconds.
+
+    Parameters
+    ----------
+    at : numpy array
+        The times, none before ``first``.
+    first : float
+        The first count; the others follow one apart.
+    stepped : sequence of callables
+        The survival of each cause on counts.
+    rate : callable or None
+        ``v`` at an array of times: smooth between two counts, but for
+        ``cuts``.
+    area : callable, optional
+        The integral of ``v`` to an array of times: used throughout where
+        there is no ``rate``, else for the pieces with one of ``cuts``.
+    beyond : callable, optional
+        A bound on the integral of ``v`` past a time. Without one ``v``
+        never rises, so that what is left falls at least as fast as the
+        last two pieces do.
+    cuts : array_like, optional
+        Times at which ``v`` jumps or bends, or between which it falls
+        within a count or so. Without an ``area`` the pieces are split
+        there.
+
+    Returns
+    -------
+    tuple of numpy array
+        The integral to each time; and the time it was taken to, short of
+        the time asked for where it takes more than ``_MOST_STEPS`` counts,
+        for the caller to add the rest.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.univariate.competing_risks._assembly import (
+    ...     integral_over_counts,
+    ... )
+    >>> S = lambda x: 0.5 ** np.floor(x)
+    >>> at = np.array([1.5, np.inf])
+    >>> integral_over_counts(at, 0.0, [S], None, lambda t: t)[0]
+    array([1.25, 2.  ])
+    """
+
+    def between(lo: npt.NDArray, hi: npt.NDArray) -> npt.NDArray:
+        out = np.zeros(lo.shape)
+        known = np.full(lo.shape, rate is None)
+        if area is not None:
+            for cut in at_cuts:
+                known |= (lo <= cut) & (cut <= hi)
+            ends = np.concatenate([lo[known], hi[known]])
+            if ends.size:
+                to = np.asarray(area(ends), dtype=float)
+                out[known] = np.diff(to.reshape(2, -1), axis=0)[0]
+        if rate is not None and not known.all():
+            split = at_cuts if area is None else np.empty(0)
+            out[~known] = _area_of_pieces(rate, lo[~known], hi[~known], split)
+        return out
+
+    at_cuts = np.unique(np.asarray(cuts, dtype=float))
+    out = np.zeros(at.shape)
+    reached = np.array(at, dtype=float)
+    todo = np.ones(at.shape, dtype=bool)
+    total, start = 0.0, 0
+    size = _COUNTS
+    while todo.any() and start < _MOST_STEPS:
+        k = first + start + np.arange(size, dtype=float)
+        held = np.ones(size)
+        for survival in stepped:
+            held = held * np.asarray(survival(k), dtype=float).ravel()
+        pieces = held * between(k, k + 1.0)
+        # the integral to each count (added in order, in the same blocks
+        # whatever the times, so that a time has its value on its own)
+        by = np.add.accumulate(np.concatenate([[total], pieces]))
+        here = np.flatnonzero(todo & (at < k[-1] + 1.0))
+        if here.size:
+            j = np.floor(at[here] - k[0]).astype(int)
+            out[here] = by[j] + held[j] * between(k[j], at[here])
+            todo[here] = False
+        total, last = float(by[-1]), float(pieces[-1])
+        start += size
+        size = min(4 * size, 2**14)
+        if beyond is not None:
+            left = held[-1] * beyond(float(k[-1] + 1.0))
+        else:
+            ratio = last / pieces[-2] if pieces[-2] > 0 else 0.0
+            left = last * ratio / (1.0 - ratio) if ratio < 1.0 else np.inf
+        if left <= 1e-17 * total:
+            out[todo] = total
+            todo[:] = False
+    out[todo] = total
+    reached[todo] = first + start
+    return out, reached
+
+
+def _area_of_pieces(
+    rate: Callable[[npt.NDArray], npt.ArrayLike],
+    lo: npt.NDArray,
+    hi: npt.NDArray,
+    cuts: npt.NDArray,
+) -> npt.NDArray:
+    """The integral of ``rate`` over each of the pieces ``(lo, hi)``, split
+    at ``cuts``: by the 21-point Gauss-Kronrod rule, a piece halved while its
+    error is above 1e-13 of the largest piece's (a narrow fall inside one
+    count)."""
+    out = np.zeros(lo.shape)
+    owner = np.arange(lo.size)
+    for cut in cuts:
+        inside = (lo < cut) & (cut < hi)
+        owner = np.concatenate([owner, owner[inside]])
+        end = hi[inside]
+        hi = np.concatenate([np.where(inside, cut, hi), end])
+        lo = np.concatenate([lo, np.full(end.size, cut)])
+    most = 0.0
+    for turn in range(40):
+        x, half = (lo + hi) / 2.0, (hi - lo) / 2.0
+        nodes = x[:, None] + half[:, None] * _PIECE_NODES
+        v = np.asarray(rate(nodes.ravel()), dtype=float).reshape(nodes.shape)
+        v = np.where(np.isfinite(v), v, 0.0)
+        fine = v @ _PIECE_FINE * half
+        error = np.abs(fine - v @ _PIECE_ROUGH * half)
+        most = max(most, float(np.max(np.abs(fine), initial=0.0)))
+        again = (error > 1e-13 * most) & (turn < 39)
+        np.add.at(out, owner[~again], fine[~again])
+        if not again.any():
+            break
+        lo, x, hi = lo[again], x[again], hi[again]
+        owner = np.tile(owner[again], 2)
+        lo, hi = np.concatenate([lo, x]), np.concatenate([x, hi])
+    return out
+
+
 def warn_unsettled_incidence(failed: npt.NDArray, at: Any) -> None:
     """One warning for the points of a call whose incidence integral
     stopped before its target (``failed``), with their count; ``at`` is
@@ -720,6 +875,13 @@ _GK21_NODES = np.array(
     + tuple(-x for x in reversed(_KRONROD_21_NODES[:-1]))
 )
 _GK21_WEIGHTS = _KRONROD_21_WEIGHTS + tuple(reversed(_KRONROD_21_WEIGHTS[:-1]))
+
+
+#: The same for the pieces between two counts, as arrays.
+_PIECE_NODES = _GK21_NODES
+_PIECE_FINE = np.array(_GK21_WEIGHTS)
+_PIECE_ROUGH = np.zeros(21)
+_PIECE_ROUGH[1::2] = _GAUSS_10_WEIGHTS
 
 
 def _nodes(a: npt.NDArray, b: npt.NDArray) -> tuple[Any, Any, Any]:
@@ -1331,7 +1493,6 @@ def checked_sd(
             "its delta-method variance is negative or not finite (the "
             "parameter covariance is not positive definite, or the "
             "function's derivatives overflow there)",
-            stacklevel=caller_stacklevel(),
         )
     return np.sqrt(np.where(bad | ~(var >= 0), np.nan, var))
 

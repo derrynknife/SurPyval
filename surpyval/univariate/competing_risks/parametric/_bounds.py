@@ -116,6 +116,14 @@ def likelihood_region(model: ParametricCompetingRisks) -> LikelihoodRegion:
         LikelihoodRegion,
     )
 
+    if model._joint_state is None and model._ties() is not None:
+        raise ValueError(
+            "method='lr' profiles the likelihood of the data, and where two "
+            "or more causes can fail at the same instant (two causes on "
+            "counts, say) the causes' separate likelihoods, which the fit "
+            "maximises, are not that likelihood. Use method='wald' or "
+            "method='bootstrap'."
+        )
     names = list(model.covariance_names)
     try:
         cov = model.covariance()
@@ -224,6 +232,11 @@ class Refit:
     model: Any
     missing: tuple
     maximum: str
+
+    @property
+    def held_at(self) -> Any:
+        """The model's own."""
+        return getattr(self.model, "held_at", None)
 
 
 def refit_rows(model: ParametricCompetingRisks, counts: npt.NDArray) -> Refit:

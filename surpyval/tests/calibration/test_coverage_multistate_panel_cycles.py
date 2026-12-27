@@ -41,6 +41,7 @@ import numpy as np
 from scipy.stats import norm
 
 from surpyval.multistate import ParametricPanelMultiState, TransitionMatrix
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
@@ -52,6 +53,11 @@ from surpyval.tests.multistate._inspected import NAMES, visits_recovery
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/multistate/",)
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound(
+    "the hazards' parameters, by the reported standard errors: the model has"
+    " no param_cb"
+)
 
 N = 150
 # Each fit takes minutes and holds over 5 GB: the smoke run is one round

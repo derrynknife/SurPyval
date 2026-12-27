@@ -109,7 +109,7 @@ def test_defective_fraction_by_lfp():
         _lfp_neg_ll,
         [[np.log(2.0), np.log(0.7), np.log(0.03 / 0.97)], [1.6, 0.0, -3.0]],
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.lfp_p < 0.5
     assert model.neg_ll() == pytest.approx(ref.fun, abs=1e-3)
 

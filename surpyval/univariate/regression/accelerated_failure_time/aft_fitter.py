@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 
@@ -11,6 +12,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression._penalty_argument import penalty_argument
+from surpyval.utils.distribution_argument import require_distribution
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 
@@ -20,6 +22,7 @@ from .._fit_skeleton import (
     draws_by_row,
     split_log_linear,
 )
+from .._log_age import by_the_log_age, in_range, takes_logs
 from .._regression_fitter import LogLinearRegressionFitter
 from ..kinds import ACCELERATED_FAILURE_TIME
 from ..parametric_regression_model import ParametricRegressionModel
@@ -67,6 +70,10 @@ class AFTFitter(
         followed by the covariate coefficients.
         """
         x, dist_params, phi = split_log_linear(self, x, Z, params)
+        by_log = self._by_the_log_age(x, Z, phi, params)
+        if by_log is not None:
+            law, y, own = by_log
+            return law.Hf(y, *own)
         return self.Hf_dist(phi * x, *dist_params)
 
     def hf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
@@ -75,7 +82,53 @@ class AFTFitter(
         covariates ``Z``; ``params`` as for :meth:`Hf`.
         """
         x, dist_params, phi = split_log_linear(self, x, Z, params)
+        by_log = self._by_the_log_age(x, Z, phi, params)
+        if by_log is not None:
+            law, y, own = by_log
+            return law.hf(y, *own) / x
         return phi * self.hf_dist(phi * x, *dist_params)
+
+    def _log_ff_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+        """``log F`` where ``F`` is below the smallest numbers, from the
+        baseline's own (``_likelihood.log_window``)."""
+        x, dist_params, phi = split_log_linear(self, x, Z, params)
+        by_log = self._by_the_log_age(x, Z, phi, params)
+        if by_log is not None:
+            law, y, own = by_log
+            return law.log_ff(y, *own)
+        return self.dist.log_ff(phi * x, *dist_params)
+
+    def _log_df_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+        """The log density there, from the baseline's own."""
+        x, dist_params, phi = split_log_linear(self, x, Z, params)
+        by_log = self._by_the_log_age(x, Z, phi, params)
+        if by_log is not None:
+            law, y, own = by_log
+            return law.log_df(y, *own) - np.log(x)
+        return self.dist.log_df(phi * x, *dist_params) + anp.log(phi)
+
+    def _by_the_log_age(
+        self, x: Numeric, Z: Numeric, phi: Boxable, params: tuple
+    ) -> tuple[Any, Any, tuple] | None:
+        """:func:`~.._log_age.by_the_log_age` at these rows."""
+
+        def log_phi() -> Boxable:
+            rows = np.atleast_2d(np.asarray(Z, dtype=float))
+            return anp.dot(rows, anp.array(params[self.k_dist :]))
+
+        return by_the_log_age(
+            self.dist, x, phi, log_phi, params[: self.k_dist]
+        )
+
+    def _ages_in_range(
+        self, x: npt.NDArray, Z: npt.NDArray, *params: float
+    ) -> npt.NDArray:
+        """``RegressionFitter._ages_in_range``, of the scaled age."""
+        ages, dist_params, phi = split_log_linear(self, x, Z, params)
+        if takes_logs(self.dist, dist_params):
+            return np.ones(x.shape, dtype=bool)  # (never formed)
+        phi = np.asarray(phi, dtype=float)
+        return in_range(self.dist.name, phi * ages, [phi], dist_params)
 
     def random(
         self,
@@ -121,7 +174,7 @@ class AFTFitter(
 
         return draws_by_row(size, Z, random_state, invert)
 
-    @penalty_argument("_fit_penalised")
+    @penalty_argument("_fit_penalised", groups=True)
     @dataframe_covariates
     @takes_unit
     @accepts_surpyval_data
@@ -185,8 +238,9 @@ class AFTFitter(
             (pseudo) likelihood and ``covariance()``, behind every Wald
             bound, is the robust (sandwich) covariance, as R's
             ``survreg(..., weights = w, robust = TRUE)``; the
-            likelihood-ratio and bootstrap bounds and the information
-            criteria refuse (see :doc:`/Weighted Data`).
+            likelihood-ratio bounds and the information criteria refuse,
+            and the bootstrap bounds resample the units with their
+            weights (see :doc:`/Weighted Data`).
 
         Returns
         -------
@@ -249,4 +303,5 @@ def AFT(distribution: Any) -> AFTFitter:
     >>> model.params.round(3)
     array([9.629, 1.751, 0.473])
     """
+    require_distribution(distribution, "AFT", "AFT({})")
     return AFTFitter(distribution)

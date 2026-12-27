@@ -30,6 +30,7 @@ from surpyval.diagnostics.competing_risks import (
     fine_gray_zph_test,
 )
 from surpyval.tests.reference._data import fixture, values
+from surpyval.utils.no_maximum import fit_anyway
 
 CR = sp.CompetingRisksProportionalHazards
 SOURCE = "r_competing_diagnostics"
@@ -512,7 +513,8 @@ def test_no_finite_maximum_refuses():
     df["z"] = (df["e"] == "a").astype(float)  # separates cause a's events
     df["w"] = rng.normal(size=n)
     for model in ("Cox", "Fine-Gray"):
-        fitted = _fit(df, ["z", "w"], model=model)
+        with fit_anyway():
+            fitted = _fit(df, ["z", "w"], model=model)
         assert fitted.maximum == "no finite maximum"
         with pytest.raises(ValueError, match="Cause 'a': .*finite maximum"):
             fitted.diagnose()

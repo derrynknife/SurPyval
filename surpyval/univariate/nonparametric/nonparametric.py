@@ -19,6 +19,10 @@ from surpyval._bootstrap import (
 from surpyval.distribution import NonParametricDistribution
 from surpyval.serialisation import SerialisableMixin, stamp_schema
 from surpyval.utils.data_summary import data_summary
+from surpyval.utils.quantile_bounds import (
+    NO_BCA_QUANTILE,
+    quantiles_of_bounds,
+)
 from surpyval.utils.record_predict import PredictsRecordsMixin
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.rng import as_generator
@@ -35,6 +39,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._bands import BandsMixin
 from ._scales import SCALES, survival_bound
@@ -235,6 +240,7 @@ def warn_bounds_past_data(
     )
 
 
+@names_its_missing_bounds
 class NonParametric(
     BandsMixin,
     SerialisableMixin,
@@ -610,17 +616,33 @@ class NonParametric(
         if bootstrap is None:
             offered += ("bootstrap",)
         return check_bound_method(
-            self, name, method, offered, lr=why, bootstrap=bootstrap
+            self,
+            name,
+            method,
+            offered,
+            lr=why,
+            bootstrap=bootstrap,
+            bca=(
+                NO_BCA_QUANTILE
+                if name in ("quantile_cb", "median_cb") and bootstrap is None
+                else None
+            ),
         )
 
     def _lr_survival_bounds(
-        self, bound: str, alpha_ci: float, steps: npt.NDArray | None = None
+        self,
+        bound: str,
+        alpha_ci: float,
+        steps: npt.NDArray | None = None,
+        given: float | None = None,
     ) -> npt.NDArray:
         """The empirical-likelihood bounds of the survival function at
         ``self.x``, as ``_R_cb`` lays out Wald's: ``[upper, lower]`` rows
         when two-sided, one row for one side. With ``steps``, only at those
         indices of ``self.x`` (NaN at the others): each is a search over
-        every event before it.
+        every event before it. With ``given``, those of the survival from
+        there on: the likelihood is a product over the event times, and the
+        ones up to ``given`` do not bear on it.
 
         A one-sided bound at ``alpha_ci`` is the end of the two-sided
         interval at ``2 alpha_ci`` (the signed root of the statistic at
@@ -650,6 +672,8 @@ class NonParametric(
             # (by the upper tail: 1 - alpha_ci loses alpha_ci's digits)
             q = chi2.isf(alpha_ci, 1) if two else norm.isf(alpha_ci) ** 2
             r, d = np.asarray(self.r, float), np.asarray(self.d, float)
+            if given is not None:
+                d = np.where(self.x > given, d, 0.0)
             if self.model == "Kaplan-Meier":
                 lower, upper = el.km_bounds(r, d, q, steps)
             else:
@@ -1188,7 +1212,7 @@ class NonParametric(
         bound_type: str = "log-log",
         dist: str = "z",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         r"""
@@ -1248,7 +1272,7 @@ class NonParametric(
             - 'log-log' (the default): on the log(-log) scale,
               :math:`\hat R^{\exp(\pm z \hat\sigma / \log \hat R)}`;
               R's ``conf.type="log-log"``. Within [0, 1]. (Called
-              'exp' until v0.30; that name still works, with a warning.)
+              'exp' until v0.30; that name was removed in v0.31.)
             - 'plain': on the survival itself,
               :math:`\hat R \pm z \hat R \hat\sigma`; R's ``"plain"``
               (called 'normal' until v0.30),
@@ -1362,7 +1386,7 @@ class NonParametric(
             ``with_data=True``).
         n_boot : int, optional
             The number of bootstrap resamples, with ``method='bootstrap'``.
-            Defaults to 200; more give smoother bounds, at a linear cost.
+            Defaults to 1000; more give smoother bounds, at a linear cost.
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``.
             ``None`` (the default) seeds from numpy's global RNG.
@@ -1528,7 +1552,7 @@ class NonParametric(
         bound_type: str,
         dist: str,
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         asked: npt.ArrayLike | None = None,
     ) -> npt.NDArray:
@@ -1636,11 +1660,12 @@ class NonParametric(
         bound_type: str,
         dist: str,
         method: str = "wald",
-        curve: tuple[npt.NDArray, npt.NDArray] | None = None,
+        curve: tuple[npt.NDArray, npt.NDArray | None] | None = None,
+        given: float | None = None,
     ) -> npt.NDArray:
         # ``R_cb`` without the bounds (see ``set_support``). ``curve`` is
         # the survival and the variance of its log at ``self.x`` to bound
-        # in place of the estimate's (``cs_cb``'s window).
+        # in place of the estimate's (``cs_cb``'s window, from ``given``).
         from scipy.stats import norm
 
         self._refuse_weighted_without_variance("cb")
@@ -1702,7 +1727,7 @@ class NonParametric(
                 if interp == "step":
                     at = np.searchsorted(self.x, x, side="right") - 1
                     steps = np.unique(at[at >= 0])
-                R_out = self._lr_survival_bounds(bound, alpha_ci, steps)
+                R_out = self._lr_survival_bounds(bound, alpha_ci, steps, given)
             else:
                 R_out = pointwise_survival_bounds(
                     R,
@@ -1916,7 +1941,7 @@ class NonParametric(
         dist: str = "z",
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         r"""
@@ -1970,7 +1995,7 @@ class NonParametric(
             as ``cb``'s is.
         n_boot : int, optional
             The number of bootstrap resamples, with ``method='bootstrap'``
-            (200).
+            (1000).
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``.
 
@@ -2046,25 +2071,9 @@ class NonParametric(
             dist=dist,
             method=method,
         )
-        lower_sf, upper_sf = bounds[:, 0], bounds[:, 1]
-
-        out = np.empty((p.size, 2))
-        for i, p_i in enumerate(p):
-            if outside[i] or np.isnan(p_i):
-                out[i] = np.nan
-                continue
-            level = 1.0 - p_i
-            # Times enter the interval when the lower survival bound
-            # falls to the level, and leave it once the upper survival
-            # bound falls below the level.
-            in_lower = lower_sf <= level
-            in_upper = upper_sf < level
-            out[i, 0] = (
-                self.x[np.argmax(in_lower)] if in_lower.any() else np.nan
-            )
-            out[i, 1] = (
-                self.x[np.argmax(in_upper)] if in_upper.any() else np.nan
-            )
+        out = quantiles_of_bounds(
+            self.x, bounds[:, 0], bounds[:, 1], np.where(outside, np.nan, p)
+        )
         if bound == "two-sided":
             return out
         return out[:, 0] if bound == "lower" else out[:, 1]
@@ -2075,7 +2084,7 @@ class NonParametric(
         bound: str = "two-sided",
         bound_type: str = "log-log",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray | float:
         r"""
@@ -2107,7 +2116,7 @@ class NonParametric(
             interval of the refits' medians (see :meth:`quantile_cb`).
         n_boot : int, optional
             The number of bootstrap resamples, with ``method='bootstrap'``
-            (200).
+            (1000).
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``.
 
@@ -2326,7 +2335,7 @@ class NonParametric(
         tau: float | None = None,
         alpha_ci: float = 0.05,
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         r"""
@@ -2398,7 +2407,7 @@ class NonParametric(
             Fleming-Harrington estimate and by a model without its data.
         n_boot : int, optional
             The number of bootstrap resamples, with ``method='bootstrap'``
-            (200).
+            (1000).
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``.
 
@@ -2494,7 +2503,7 @@ class NonParametric(
         tau: float | None = None,
         alpha_ci: float = 0.05,
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> dict:
         r"""
@@ -2566,7 +2575,7 @@ class NonParametric(
             Fleming-Harrington estimate and by a model without its data.
         n_boot : int, optional
             The number of bootstrap resamples, with ``method='bootstrap'``
-            (200).
+            (1000).
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``.
 
@@ -2758,7 +2767,7 @@ class NonParametric(
         bound: str = "two-sided",
         on: str = "sf",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         bound_type: str = "log-log",
     ) -> npt.NDArray:
@@ -2799,7 +2808,7 @@ class NonParametric(
             ``'Hf'`` the cumulative hazard over the window,
             :math:`\Delta H`. The bounds on ``'ff'`` are one minus those
             on ``'sf'``, and those on ``'Hf'`` minus their logarithm.
-        method : ('wald', 'bootstrap'), str, optional
+        method : ('wald', 'lr', 'bootstrap'), str, optional
             ``'wald'`` (the default) is :meth:`cb`'s normal interval on
             the scale ``bound_type`` gives, with the variance of
             :math:`\log \hat S(x \mid given)` the window's own: the terms
@@ -2841,12 +2850,18 @@ class NonParametric(
             A weighted Kaplan-Meier, Nelson-Aalen or Fleming-Harrington
             estimate refuses it, as ``cb`` does.
 
-            ``'lr'`` is refused: the empirical-likelihood bound of
-            ``cb`` is built for the survival at one time, not for the
-            ratio of the survival at two.
+            ``'lr'`` is the empirical-likelihood interval of
+            ``cb(method='lr')`` (Thomas and Grunkemeier 1975; Pan and Zhou
+            2002) over the window alone: the likelihood is a product over
+            the failure times, and those up to ``given`` do not bear on the
+            survival from there on. With no censoring it is the binomial
+            likelihood-ratio interval of the units alive at ``given`` that
+            outlive the window. A Turnbull estimate refuses it (the
+            statistic's limit is known at one inspection time, not for a
+            ratio), as does a weighted estimate.
         n_boot : int, optional
             The number of bootstrap refits, with ``method='bootstrap'``.
-            Defaults to 200.
+            Defaults to 1000.
         random_state : int or numpy.random.Generator, optional
             The seed of the bootstrap's resamples.
         bound_type : str, optional
@@ -2886,6 +2901,8 @@ class NonParametric(
         array([0.2128, 0.9121])
         >>> model.cs_cb(3, 3, on="ff").round(4)
         array([0.0879, 0.7872])
+        >>> model.cs_cb(3, 3, method="lr").round(4)
+        array([0.2991, 0.9401])
 
         Before the first failure the bounds are ``cb``'s:
 
@@ -2897,7 +2914,7 @@ class NonParametric(
         The case bootstrap, seeded:
 
         >>> model.cs_cb(3, 3, method="bootstrap", random_state=1).round(4)
-        array([0.2, 1. ])
+        array([0.2192, 1.    ])
 
         References
         ----------
@@ -2921,6 +2938,7 @@ class NonParametric(
         bound_type = self._scale_name("cs_cb", bound_type)
         check_option("bound_type", bound_type, POINTWISE_BOUND_TYPES)
         method = self._check_cs_method(method)
+        warn_past_tested(alpha_ci, method)
         if method == "bootstrap":
             n_boot = check_n_boot(n_boot)
         xs, gs = np.broadcast_arrays(
@@ -2952,8 +2970,9 @@ class NonParametric(
                 as_generator(random_state),
             )
             fits.warn(likelihood=False, advice="treat the bounds as rough")
-        else:
-            ladder = self._weighted_ladder() if self.weighted else None
+        ladder = None
+        if method == "wald" and self.weighted:
+            ladder = self._weighted_ladder()
         # The survival's bounds, [upper, lower] when two-sided (as
         # ``_survival_cb`` gives them, for ``_cb``'s maps below).
         S = np.full((xs.size, 2) if two else xs.size, np.nan)
@@ -2977,11 +2996,19 @@ class NonParametric(
                                 fits.fits, q[read], g, alpha_ci, side
                             )
                         return out
-                    curve = self._window_curve(g, ladder)
+                    curve = self._window_curve(g, ladder, method == "wald")
                     if curve is None:
                         return np.full(q.shape + ((2,) if two else ()), np.nan)
                     return self._R_cb(
-                        q, side, "step", alpha_ci, bound_type, "z", curve=curve
+                        q,
+                        side,
+                        "step",
+                        alpha_ci,
+                        bound_type,
+                        "z",
+                        method,
+                        curve,
+                        g,
                     )
 
                 S[rows] = on_support(support, first, last, ends, window, 1.0)
@@ -2995,30 +3022,25 @@ class NonParametric(
         return out.reshape(shape + ((2,) if two else ()))[()]
 
     def _check_cs_method(self, method: Any) -> str:
-        """``cs_cb``'s ``method`` check: ``'wald'`` or ``'bootstrap'``
-        where the estimate has them (see ``cs_cb``)."""
+        """``cs_cb``'s ``method`` check: ``'wald'``, ``'lr'`` or
+        ``'bootstrap'`` where the estimate has them (see ``cs_cb``)."""
         name = "cs_cb"
         # (None is the default, 'wald', which a Turnbull estimate refuses)
         method = "wald" if method is None else method
-        lr_why = (
-            "the empirical-likelihood bound of cb is built for the survival "
-            "at one time, not for the ratio of the survival at two times"
-        )
         bootstrap = self._bootstrap_unavailable(name, method)
         if self.model != "Turnbull":
-            offered: tuple[str, ...] = ("wald",)
-            use = "method='wald' (the default)"
+            why = self._lr_unavailable()
+            offered: tuple[str, ...] = ("wald",) if why else ("wald", "lr")
             if bootstrap is None:
                 offered += ("bootstrap",)
-                use += ", or method='bootstrap'"
             return check_bound_method(
-                self,
-                name,
-                method,
-                offered,
-                lr=(lr_why, use),
-                bootstrap=bootstrap,
+                self, name, method, offered, lr=why, bootstrap=bootstrap
             )
+        lr_why = (
+            "the likelihood ratio's limit for interval-censored data is known "
+            "for the survival at one inspection time (Banerjee and Wellner "
+            "2001), not for the ratio of the survival at two"
+        )
         wald_why = (
             "on interval-censored data the numbers at risk and of events "
             "are the EM's fractional masses, not counts of units, and a "
@@ -3065,21 +3087,23 @@ class NonParametric(
         )
 
     def _window_curve(
-        self, given: float, ladder: Any = None
-    ) -> tuple[npt.NDArray, npt.NDArray] | None:
+        self, given: float, ladder: Any = None, variance: bool = True
+    ) -> tuple[npt.NDArray, npt.NDArray | None] | None:
         """The conditional survival ``S(t) / S(given)`` at each of the
         estimate's times and the variance of its log, the estimator's
-        variance terms over ``(given, t]`` (1 and 0 up to ``given``); None
-        where the estimate at ``given`` is 0."""
+        variance terms over ``(given, t]`` (1 and 0 up to ``given``; not
+        without ``variance``); None where the estimate at ``given`` is 0."""
         idx = int(np.searchsorted(self.x, given, side="right")) - 1
         R = np.asarray(self.R, dtype=float)
         R_given = 1.0 if idx < 0 else float(R[idx])
         if not R_given > 0:
             return None
+        after = self.x > given
+        if not variance:
+            return np.where(after, R / R_given, 1.0), None
         if getattr(self, "greenwood", None) is None:
             # (the refusal of a model with no variance, as cb's)
             self._R_cb(self.x[:1], "upper", "step", 0.05, "log-log", "z")
-        after = self.x > given
         if ladder is None:
             # Independent increments: the cumulative variance's difference.
             gw = np.asarray(self.greenwood, dtype=float)

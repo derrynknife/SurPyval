@@ -30,7 +30,9 @@ two-stage estimate instead.
 **Rare failures need care.** With no failure at all, or with a covariate
 level that has none, the best estimate of a probability is 0 and the fit
 has no maximum. It refuses then, and says what to use: the exact
-(Clopper-Pearson) bound of ``Bernoulli``, or merging the level with others.
+(Clopper-Pearson) bound of ``Bernoulli``, merging the level with others, or
+``firth=True``, whose estimates are finite whatever the failures
+(`Failures that a covariate separates`_).
 
 **Every kind of bound.** ``cb`` bounds the probability of a failure on a
 demand, the probability that a number of demands all work
@@ -172,15 +174,87 @@ links are nearly the same curve:
     ]
     assert np.allclose(aics, [41.47, 41.21, 41.50], atol=0.01), aics
 
+.. _firth-on-demand:
+
+Failures that a covariate separates
+-----------------------------------
+
+A squib of a new lot never failed in 20 firings, and one of the old lot
+failed 4 times in 20. The likelihood keeps rising as the new lot's
+probability goes to 0, so it has no maximum, and the fit refuses.
+``firth=True`` fits by Firth's penalised likelihood instead (Firth 1993;
+Heinze and Schemper 2002):
+
+.. math::
+
+    \ell^*(\beta) = \ell(\beta) + \tfrac{1}{2} \log |I(\beta)|,
+
+with :math:`I` the Fisher information. The penalty is the log of Jeffreys'
+prior. It falls without limit as a coefficient runs off, so the estimates are
+finite whatever the failures, and it is small beside the likelihood of much
+data.
+
+.. jupyter-execute::
+
+    lots = pd.DataFrame({
+        "new": [0, 1], "failures": [4, 0], "demands": [20, 20],
+    })
+    squibs = surv.BinomialRegression.fit_from_df(
+        lots, Z_cols=["new"], firth=True
+    )
+    squibs
+
+.. jupyter-execute::
+
+    print(squibs.failure_probability([0, 1]))
+    print(squibs.cb([0, 1], method="lr"))
+    print(np.exp(squibs.param_cb("new", method="lr")))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert np.allclose(squibs.failure_probability([0, 1]), [4.5 / 21, 0.5 / 21])
+    odds = np.exp(squibs.param_cb("new", method="lr"))
+    assert odds[1] < 1, odds
+
+For groups like these, with a coefficient each, the logit fit adds a half to
+the failures and a half to the successes of each group, so the new lot's
+estimate is 0.5 in 21. The bounds say that its odds of failing are lower than
+the old lot's, by how much being hardly known.
+
+- **Use** ``method="lr"`` **for the bounds.** After a Firth fit they are the
+  profile of the penalised likelihood. Wald's are symmetric about the
+  estimate, which is far from the truth where a covariate separates the
+  failures. For two groups of 10 and 12 demands, and of 30 and 20, summed
+  over every possible outcome, the nominal 95% ``lr`` bounds on the logit
+  coefficient held the truth 94% to 99.9% of the time, and those on the
+  first group's failure probability 91% to 98%. Wald's 95% bounds on
+  a failure probability of 0.02 with 10 demands held it 82% of the time, and
+  the ``lr`` bounds 98%.
+- **Every link takes it.** Under the logit link the penalty also removes the
+  first-order bias of the maximum-likelihood estimates, and the fit is that
+  of R's ``logistf``. Under the probit and cloglog links it is Jeffreys'
+  prior, which keeps the estimates finite (Kosmidis and Firth 2021) but does
+  not remove that bias.
+- **It is not maximum likelihood,** and the printout says so. It pulls every
+  probability a little towards the middle: towards 1/2 under the logit link.
+  ``aic`` and ``bic`` are refused, as the likelihood is not at its maximum.
+- The penalised likelihood can have more than one maximum. The fit looks for
+  the highest from several starts, and cannot prove that it is:
+  ``model.maximum`` is ``"not proven"``. (A separate, direct search found
+  none higher on 4,500 samples drawn from the model, nor on 3,749 contrived
+  to fit badly.)
+
 What it does not do
 -------------------
 
 - A probability of failing that grows with the time since the item was
   last tested, :math:`q(t) = q_0 + (1 - q_0)(1 - e^{-\lambda t})`, is not
   a link of a linear predictor, and is not fitted here.
-- With separation (a covariate level with no failures) the fit refuses;
-  a penalised (Firth) fit, which gives finite estimates there, is not
-  built.
+- Data with separation (a covariate level with no failures) are refused
+  without ``firth=True`` (`Failures that a covariate separates`_). There is
+  no ridge or lasso penalty.
 - Lives counted in demands or cycles with covariates share this
   likelihood, on rows of one unit and count: see
   :doc:`Discrete-Time Hazard Regression`.
@@ -194,3 +268,13 @@ edition, Chapman and Hall, chapter 4.
 Albert, A. and Anderson, J. A. (1984), "On the existence of maximum
 likelihood estimates in logistic regression models", *Biometrika* 71,
 1-10.
+
+Firth, D. (1993), "Bias reduction of maximum likelihood estimates",
+*Biometrika* 80, 27-38.
+
+Heinze, G. and Schemper, M. (2002), "A solution to the problem of separation
+in logistic regression", *Statistics in Medicine* 21, 2409-2419.
+
+Kosmidis, I. and Firth, D. (2021), "Jeffreys-prior penalty, finiteness and
+shrinkage in binomial-response generalized linear models", *Biometrika* 108,
+71-82.

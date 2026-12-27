@@ -634,7 +634,10 @@ dangerous when the trajectory is short or noisy. ``predict_rul`` instead blends
 the unit's own trend with the population: the population path-parameter
 distribution (next section) is the prior, the unit's measurements are the
 likelihood, and the Gaussian posterior of the unit's path parameters is pushed
-through the threshold crossing by Monte Carlo:
+through the threshold crossing. For the ``Linear``, ``Logarithmic`` and
+``LloydLipow`` paths the crossing time is a ratio of two normal variables, whose
+distribution is known, so the results are calculated; for the other paths, and
+with ``links``, they come from Monte Carlo draws:
 
 .. jupyter-execute::
 
@@ -649,9 +652,9 @@ through the threshold crossing by Monte Carlo:
     print("posterior mean a, b    :", pred.posterior_mean.round(4))
 
 ``pred`` is a :class:`~surpyval.degradation.degradation_analysis.RULPrediction`; ``pred.samples``
-holds the Monte Carlo failure times (``inf`` for draws whose path never reaches
-the threshold, so the median or an interval end is ``inf`` when that many draws
-never fail; ``0`` for draws already past the threshold at the first
+holds Monte Carlo failure times for any path (``inf`` for draws whose path never
+reaches the threshold; the median or an interval end is ``inf`` when that much
+of the posterior never fails; ``0`` for draws already past the threshold at the first
 measurement, which count as failed) and ``posterior_cov`` the posterior covariance. ``alpha_ci`` sets
 the interval level, ``n_samples`` the number of draws, and ``random_state``
 makes the draws reproducible.
@@ -684,6 +687,15 @@ iterated-linearisation (Laplace) approximation for the others. It requires a
 positive ``measurement_var``: if every training unit's path fitted its
 measurements exactly there is no noise model to blend with, and
 ``predict_rul`` says so.
+
+.. note::
+
+    The population is taken as known here: its mean, its spread and the
+    measurement noise are the fit's estimates. With fewer than about twenty
+    units they are not known well, and the interval is too short. Use
+    ``DegradationAnalysis.fit_bayes``, which averages over them too, for the
+    linear, logarithmic and Lloyd-Lipow paths (see "Degradation paths: a small
+    fleet" in :doc:`Bayesian Fitting with SurPyval`).
 
 .. jupyter-execute::
     :hide-code:
@@ -816,8 +828,12 @@ agree to every printed digit:
           round(float(np.sqrt(reml12.measurement_var)), 4))
 
 They differ on unbalanced data and when the unit count is small, where REML is
-preferable. The method used is recorded as ``population_method`` on the fitted
-model. REML requires a positive measurement variance.
+preferable. ``model.maximum`` says whether the REML fit reached a maximum:
+``"not proven"`` where it passes the checks, ``"unverified"``, with a warning,
+where it does not (the life distribution's own fit has its own,
+``model.life_model.maximum``). The method used is recorded as
+``population_method`` on the fitted model. REML requires a positive measurement
+variance.
 
 REML does not always rescue the estimate: where the data hold no evidence of
 some direction of between-unit variation, its maximum is on the boundary of
@@ -890,10 +906,12 @@ follows *deterministically*: a unit with path parameters :math:`\theta` fails
 at the time its path crosses the threshold, i.e. at
 :math:`T(\theta) = \text{inv\_path}(D; \theta)`. So the population failure-time
 distribution is simply the distribution of :math:`T(\theta)` as
-:math:`\theta` ranges over its population. There is rarely a closed form, so
-``induced_life`` evaluates it by **Monte Carlo**: draw many
-:math:`\theta \sim N(\mu, \Sigma)`, push each through ``inv_path``, and collect
-the resulting failure times.
+:math:`\theta` ranges over its population. For the ``Linear``, ``Logarithmic``
+and ``LloydLipow`` paths ``induced_life`` calculates it: the path is past the
+threshold at each of two times with a bivariate normal probability. The other
+paths rarely have a closed form, and there it is evaluated by **Monte Carlo**:
+draw many :math:`\theta \sim N(\mu, \Sigma)`, push each through ``inv_path``,
+and collect the resulting failure times (``samples``, which every result has).
 
 .. jupyter-execute::
 
@@ -921,7 +939,8 @@ the resulting failure times.
 
 The returned ``InducedFailureDistribution`` behaves
 like any other life object — ``sf``, ``ff``, ``qf``, ``mean``, ``median`` and
-``random`` are all there — so you can read life quantiles straight off it:
+``random`` are all there (the last two from the draws) — so you can read life
+quantiles straight off it:
 
 .. jupyter-execute::
 
@@ -946,7 +965,7 @@ two CDFs is the check:
 Close agreement is reassuring; a large gap is a warning that the path model,
 the Gaussian population assumption, the covariance estimate — or the lifetime
 distribution fitted to the pseudo failure times — is off. Here the medians,
-30.3 and 28.7, differ by about 5 %, but the shapes differ more: the induced
+30.3 and 28.6, differ by about 5 %, but the shapes differ more: the induced
 curve starts later and has the longer right tail. That is the path model
 talking. A failure time :math:`(D - a)/b` with a normally distributed rate
 :math:`b` is right-skewed, and the default Weibull (shape near 5) is not. A
@@ -973,7 +992,7 @@ closely than the Weibull, and has the lower AIC:
     :hide-output:
 
     _pseudo, _induced = float(model.qf(0.5)), induced.median()
-    assert round(_pseudo, 1) == 30.3 and round(_induced, 1) == 28.7
+    assert round(_pseudo, 1) == 30.3 and round(_induced, 1) == 28.6
     assert round(100 * (1 - _induced / _pseudo)) == 5       # "about 5 %"
     _q_w, _q_i = model.qf(p), induced.qf(p)
     assert _q_i[0] > _q_w[0] and _q_i[-1] > _q_w[-1]  # later start, longer tail
@@ -982,11 +1001,12 @@ closely than the Weibull, and has the lower AIC:
     assert np.abs(_q_ln - _q_i).sum() < np.abs(_q_w - _q_i).sum()
     assert lognormal_fit.life_model.aic() < model.life_model.aic()
 
-A subtlety the induced distribution surfaces honestly: some draws of
+A subtlety the induced distribution surfaces honestly: some values of
 :math:`\theta` describe paths that **never reach the threshold** (a
 non-increasing slope, say). Those contribute an ``inf`` failure time — a
 defective *"never fails"* mass reported as ``prob_never_fails`` — and once the
-quantiles reach into that mass they, and the ``mean``, become ``inf``. This is
+quantiles reach into that mass they become ``inf``, as the ``mean`` does once
+any draw is in it. This is
 the correct behaviour: if a fraction of the population genuinely never fails,
 the population has no finite mean life. At the other end, a draw whose path is
 already past the threshold at the earliest measurement time crossed it at or
@@ -1053,13 +1073,21 @@ resamples whole units and reruns the whole pipeline:
     model.cb(np.array([500.0, 600.0]), on='sf', method='bootstrap',
              n_boot=100, random_state=0)
 
-Both methods take ``on`` (``"sf"``, ``"ff"`` or ``"Hf"``), ``alpha_ci`` (the
+``quantile_cb`` gives the bounds of the life's quantiles, such as the B10
+life, by the same methods: the times at which the survival's two-stage
+bound is ``1 - p``.
+
+.. jupyter-execute::
+
+    print("B10 life:", model.qf(0.1).round(0), model.quantile_cb(0.1).round(0))
+
+``method="bca"`` gives Efron's BCa interval of the same refits. Every method
+takes ``on`` (``"sf"``, ``"ff"`` or ``"Hf"``), ``alpha_ci`` (the
 total tail probability: a two-sided band has ``alpha_ci / 2`` in each tail, so
 the default is a 95 % band) and ``bound`` (``"two-sided"``, ``"lower"`` or ``"upper"``). The bounds describe
 the *life model*; the stochastic-process and destructive models further down
-have their own uncertainty story (the destructive model offers bootstrap bounds;
-the process models have ``covariance()``, ``cb`` and ``with_params``, under
-"Parameter uncertainty" further down).
+have bounds of their own (the process models' are under "Parameter uncertainty"
+further down).
 
 
 Accelerated degradation testing (covariates)
@@ -1216,7 +1244,7 @@ stress coefficient. ``path_param_link_cov`` holds the unit-to-unit scatter left
 once the stress effect is removed, estimated by the same two-stage or REML
 route as the plain population. The life model is still the covariate
 regression on the pseudo failure times, so ``sf``, ``qf``, ``mean`` and the
-bootstrap bounds all work exactly as above.
+bounds all work exactly as above.
 
 .. jupyter-execute::
     :hide-code:
@@ -1603,9 +1631,9 @@ on the :doc:`Degradation Analysis` page):
      - either
      - ``moments`` needs stepped units; ``reml`` works for any test
    * - ``cb``
-     - bootstrap
-     - bootstrap
-     - bootstrap
+     - Wald or bootstrap
+     - Wald or bootstrap
+     - Wald (``moments`` only) or bootstrap
 
 Stochastic-process degradation models
 -------------------------------------
@@ -1812,8 +1840,9 @@ below). The fitted parameters are ``model.mu`` and ``model.sigma``
 (together, ``model.params``), and ``hf``, ``Hf``, ``df`` and
 ``random(size, random_state=...)`` complete the set of life methods. As for
 every maximum-likelihood fit, ``model.maximum`` says what the fit reached:
-``"verified"`` here (the closed form), ``"unverified"`` (with a warning) for a
-search that stopped short of a verified maximum, and ``"no finite maximum"``
+``"verified"`` here (the closed form), ``"not proven"`` for a search whose
+answer passes the checks of a maximum (with stresses, or another process),
+``"unverified"`` (with a warning) for one that does not, and ``"no finite maximum"``
 for noise-free readings fitted by the Gamma process or the destructive model.
 
 **A baseline.** Suppose the same signal had been read from a healthy level of
@@ -2216,13 +2245,25 @@ bound of the increments' likelihood (a bound on ``sf`` is the extreme of
 ``Hf`` over the likelihood-ratio region, Meeker and Escobar 1998, section
 8.3); ``method="bootstrap"`` and ``"bca"`` resample whole paths, a path drawn
 twice being two units, and refit each resample as the model was fitted. A
-model built with ``with_params`` or restored from a dict keeps no data, and
-offers the Wald bound alone.
+model restored from a dict keeps no data, and offers the Wald bound alone; one
+built with ``with_params`` has no covariance either, and no bounds.
 
 .. jupyter-execute::
 
     print(fitted.param_cb("alpha", method="lr").round(3))
     print(fitted.cb([10.0], on="sf", method="lr").round(3))
+
+``quantile_cb`` and ``mean_cb`` bound the life itself, the quantiles ``qf`` and
+the ``mean``, by the same four kinds. A Wiener process whose drift may be 0, at
+the level asked for, has an upper likelihood-ratio bound of ``inf``: the data
+do not rule out a unit that never comes to the threshold.
+
+.. jupyter-execute::
+
+    print("B10 life :", fitted.qf(0.1).round(2),
+          fitted.quantile_cb(0.1, method="lr").round(2))
+    print("mean life:", round(fitted.mean(), 2),
+          fitted.mean_cb(method="lr").round(2))
 
 Accelerated and step-stress tests
 ---------------------------------
@@ -2455,6 +2496,20 @@ probability depends alone, and map it through the distribution (Meeker
 and Escobar, 1998, sections 21.3 and 21.5): the Wald bound by the delta
 method from the inverse observed information, the likelihood-ratio bound
 as the extreme of :math:`z(t)` over the likelihood-ratio region.
+
+The same four kinds bound the life's quantiles (``quantile_cb``) and mean
+(``mean_cb``), and the location's intercept and slope
+(``param_cb("beta0")`` and ``"beta1"``). The scale (``param_cb("sigma")``)
+has the Wald and likelihood-ratio bounds alone: a resample repeats
+specimens, so its estimate of a spread is too low, and a 90% bootstrap
+interval would hold it 69% of the time with 20 specimens:
+
+.. jupyter-execute::
+
+    print("B10 life:", best.qf(0.1).round(1),
+          best.quantile_cb(0.1, method="lr").round(1))
+    print("slope   :", best.beta[1].round(4),
+          best.param_cb("beta1", method="lr").round(4))
 
 .. jupyter-execute::
     :hide-code:

@@ -6,7 +6,8 @@ from typing import Any
 import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
-from scipy.special import factorial
+from scipy.special import gamma as gamma_func
+from scipy.special import gammaln
 
 from surpyval.univariate.nonparametric import plotting_positions
 from surpyval.univariate.parametric.fitters.closed_form import (
@@ -18,9 +19,11 @@ from surpyval.univariate.parametric.parametric_fitter import (
     OptimisedFitMixin,
     ParametricFitter,
 )
+from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import caller_stacklevel
 
+from .._moments import power_product
 from ._stable import log1mexp, on_support, positive_or_one
 
 
@@ -556,7 +559,14 @@ class Exponential_(OptimisedFitMixin, ParametricFitter):
         >>> Exponential.moment(2, 3)
         np.float64(0.2222222222222222)
         """
-        return factorial(m) / (failure_rate**m)
+        return power_product(
+            gamma_func(m + 1.0),
+            (failure_rate, -m),
+            log_factor=lambda: gammaln(m + 1.0),
+        )
+
+    def _var(self, failure_rate: Any) -> Any:
+        return power_product(1.0, (failure_rate, -2))
 
     def entropy(self, failure_rate: Boxable) -> Boxable:
         r"""
@@ -668,10 +678,10 @@ class Exponential_(OptimisedFitMixin, ParametricFitter):
         else:
             if rr == "y":
                 x_pp = x_pp[:, np.newaxis]
-                failure_rate = np.linalg.lstsq(x_pp, y_pp, rcond=None)[0]
+                failure_rate = finite_lstsq(x_pp, y_pp, rcond=None)[0]
             elif rr == "x":
                 y_pp = y_pp[:, np.newaxis]
-                mttf = np.linalg.lstsq(y_pp, x_pp, rcond=None)[0]
+                mttf = finite_lstsq(y_pp, x_pp, rcond=None)[0]
                 failure_rate = 1.0 / mttf
             return {"params": np.array([failure_rate[0]])}
 

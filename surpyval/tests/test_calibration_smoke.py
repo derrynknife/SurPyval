@@ -471,3 +471,38 @@ def test_a_smoke_run_makes_known_shortfalls_non_strict(monkeypatch, switch):
         "raises": KeyError,
         "reason": "smoke run, not strict: short",
     }
+
+
+def _line_rows(misses, reps=1000):
+    """``[truth, lower, upper]`` of one label, ``misses`` of them missing."""
+    rows = np.tile([0.0, -1.0, 1.0], (reps, 1, 1))
+    rows[:misses, 0, 1] = 0.5
+    return rows
+
+
+def test_a_recorded_line_is_excused_alone_and_strictly(full):
+    """``check_lines``: a line recorded as a miss is an expected failure
+    while it misses as recorded; it fails once it passes or falls further,
+    and it excuses no other line. (At 1000 replicates the rule is 0.95 +-
+    0.031.)"""
+    from surpyval.tests.calibration._functions import check_lines
+
+    recorded = {"a": (0.90, "why it misses")}
+    check_lines(_line_rows(50), ["a"], 0.95)
+    with pytest.raises(AssertionError, match="a .*0.9000"):
+        check_lines(_line_rows(100), ["a"], 0.95)
+    with pytest.raises(pytest.xfail.Exception, match="why it misses"):
+        check_lines(_line_rows(100), ["a"], 0.95, recorded)
+    with pytest.raises(AssertionError, match="now passes"):
+        check_lines(_line_rows(50), ["a"], 0.95, recorded)
+    with pytest.raises(AssertionError, match="recorded: 0.9000"):
+        check_lines(_line_rows(110), ["a"], 0.95, recorded)
+    two = np.concatenate([_line_rows(100), _line_rows(100)], axis=1)
+    with pytest.raises(AssertionError, match="b .*0.9000"):
+        check_lines(two, ["a", "b"], 0.95, recorded)
+
+
+def test_a_smoke_run_compares_no_record(smoke):
+    from surpyval.tests.calibration._functions import check_lines
+
+    check_lines(_line_rows(0, 20), ["a"], 0.95, {"a": (0.90, "why")})

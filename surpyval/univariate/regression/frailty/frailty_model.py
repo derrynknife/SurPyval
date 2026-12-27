@@ -48,9 +48,14 @@ from surpyval.univariate.information_criteria import (
     ic_sample_size,
 )
 from surpyval.utils import is_missing_event
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import loaded_coefficient_names
-from surpyval.utils.linalg import standard_errors_of
-from surpyval.utils.no_maximum import maximum_entry, restored_maximum
+from surpyval.utils.linalg import no_wald_at_an_end, standard_errors_of
+from surpyval.utils.no_maximum import (
+    edge_line,
+    maximum_entry,
+    restored_maximum,
+)
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -65,7 +70,9 @@ from surpyval.utils.validation import (
     no_covariance_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_at_the_limit, wald_needs_a_maximum
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from .._aliasing import aliased_bound
 from .._concordance import ConcordanceMixin
@@ -76,6 +83,7 @@ from .._prediction import (
     paired_probabilities,
     quantiles_by_inversion,
 )
+from .._ran_off import at_its_limit, with_held
 from ..regression_data import (
     check_covariate_width,
     prepare_Z,
@@ -83,6 +91,8 @@ from ..regression_data import (
     serialise_covariate_meta,
 )
 from . import _frailty_bounds
+from ._curve_bounds import CurveBoundsMixin
+from ._entry_interval import ENTRY_SELECTS
 from .families import (
     LAPLACE_FAMILIES,
     frailty_cv2,
@@ -99,10 +109,10 @@ if TYPE_CHECKING:
 def _standard_error(variance: Any) -> np.ndarray:
     """``sqrt`` of a variance, ``nan`` where it is negative.
 
-    With ``theta`` on its boundary at zero the numerical information matrix
-    is barely invertible and a variance can come out negative: the standard
-    error is then unavailable, which ``nan`` says without the
-    invalid-value warning a bare ``sqrt`` would emit.
+    With ``theta`` close to zero the numerical information matrix is barely
+    invertible and a variance can come out negative: the standard error is
+    then unavailable, which ``nan`` says without the invalid-value warning a
+    bare ``sqrt`` would emit.
     """
     variance = np.asarray(variance, dtype=float)
     return np.sqrt(np.where(variance >= 0, variance, np.nan))
@@ -153,7 +163,34 @@ class _SharedFrailty(
         # (``surpyval.utils.no_maximum``), as its warnings say; "unknown"
         # for a model restored from a dict saved without it.
         self.maximum: str = "unknown"
+        # The coefficients found running off, by name, where the fit found
+        # those alone
+        self._ran_off: frozenset = frozenset()
 
+    def _wald_that_stays(self, name: str, given: dict) -> bool:
+        """Which Wald bounds of a fit with no finite maximum do not depend
+        on what ran off (``utils.wald_maximum``; ``regression._ran_off`` has
+        the argument): the coefficients that did not, the frailty's
+        ``theta`` and the baseline's parameters, where every failure has a 0
+        in the columns of those that did."""
+        asked = given.get("name")
+        if name != "param_cb" or not self._ran_off or asked in self._ran_off:
+            return False
+        names = list(self.parameter_names)
+        data = getattr(self, "_fit_data", None)
+        # (a fit with aliased columns keeps the others alone)
+        if data is None or asked not in names:
+            return False
+        if np.shape(data["Z"])[1] != len(names) - self.k_dist - 1:
+            return False
+        columns = [names.index(k) - self.k_dist for k in self._ran_off]
+        rows = {**data, "n": data["n"] if "n" in data else data["w"]}
+        failed = np.asarray(data["Z"])[np.asarray(data["c"]) == 0]
+        # (with failures at other covariates the baseline of Z = 0 ran off)
+        still = bool(np.all(failed[:, columns] == 0))
+        return still and at_its_limit(self, columns, rows)
+
+    @says_its_state
     def covariance(self) -> np.ndarray:
         """The parameters' covariance, in the order of
         ``parameter_names`` (#605). It was an attribute before v0.23.
@@ -174,8 +211,8 @@ class _SharedFrailty(
 
     def _ic_sample_size_from_data(self) -> float:
         # The shared rule (ic_sample_size) on the fitted data, which the
-        # stored weighted counts summarise: a frailty fit takes only
-        # events (c=0) and right-censored rows (c=1).
+        # stored weighted counts summarise: every row that is not
+        # right-censored is one of a known failure.
         n_censored = self.n_obs_weighted - self.n_events_weighted
         return ic_sample_size([0, 1], [self.n_events_weighted, n_censored])
 
@@ -441,6 +478,20 @@ class _SharedFrailty(
         return kendall_tau(self.family, float(self.theta))
 
     @property
+    def _at_edge(self) -> "dict | None":
+        """``theta`` where the fit put it on the end of its range, 0 (one
+        given to the fit is no estimate)."""
+        given = (self.__dict__.get("_fit_data") or {}).get("theta")
+        at_0 = self.theta == 0.0 and given is None
+        return {"theta": 0.0} if at_0 else None
+
+    def _edge_printout(self) -> str:
+        """The printed model's line on a ``theta`` of 0."""
+        if self._at_edge is None or self.penalty is not None:
+            return ""
+        return "\n" + edge_line(self._at_edge)
+
+    @property
     def aliased(self) -> np.ndarray:
         """The columns of ``Z`` whose coefficients the data cannot
         determine (#476): a constant column where the baseline's scale is
@@ -448,6 +499,7 @@ class _SharedFrailty(
         ``beta`` is ``nan`` (R's ``NA``), and predictions take it as 0."""
         return np.flatnonzero(np.isnan(np.asarray(self.beta, dtype=float)))
 
+    @says_its_state
     def standard_errors(self) -> np.ndarray:
         """Wald standard errors of the parameters, an array in the order of
         ``parameter_names`` and of ``covariance()`` (``nan`` where a
@@ -474,13 +526,14 @@ class _SharedFrailty(
         """
         return standard_errors_of(self.covariance())
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: "str | None" = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> np.ndarray:
         """Confidence bound on a named parameter.
@@ -539,7 +592,14 @@ class _SharedFrailty(
             return out
         cov = self.covariance()
         idx = self.parameter_names.index(name)
+        if self._ran_off and wald_at_the_limit():
+            cov = with_held(
+                cov, [self.parameter_names.index(k) for k in self._ran_off]
+            )
         est = self._param_vector()[idx]
+        if name == "theta" and self._at_edge:
+            # (no detectable frailty)
+            return no_wald_at_an_end(name, bound)
         se = float(_standard_error(cov[idx, idx]))
         positive = name == "theta" or (
             idx < self.k_dist and self.dist.bounds[idx][0] == 0
@@ -556,22 +616,14 @@ class _SharedFrailty(
         if positive and name == "theta" and self.family == "positive_stable":
             # theta = 1 - alpha is in (0, 1): its interval on the logit
             # scale stays there (the delta method: se / (theta (1 - theta)))
-            if est <= 0:
-                return np.zeros_like(signs, dtype=float)
             logit = np.log(est / (1.0 - est))
             half = q * se / (est * (1.0 - est))
             return 1.0 / (1.0 + np.exp(-(logit + signs * half)))
         if positive:
-            if est <= 0:
-                # A boundary estimate (theta -> 0: no detectable frailty)
-                # has no log-scale Wald interval; dividing by zero gave
-                # NaN/ZeroDivision (#262).
-                return np.zeros_like(signs, dtype=float)
-            # Near the boundary ``se / est`` is huge (theta ~ 1e-14 on
-            # frailty-free data), and the upper bound really is beyond any
-            # float: ``exp`` of the log-scale half-width is inf, the lower
-            # bound underflows to 0. That is the answer, not an accident,
-            # so the overflow is not reported as one.
+            # Near the boundary ``se / est`` is huge, and the upper bound
+            # really is beyond any float: ``exp`` of the log-scale half-width
+            # is inf, the lower bound underflows to 0. That is the answer,
+            # not an accident, so the overflow is not reported as one.
             with np.errstate(over="ignore"):
                 return est * np.exp(signs * q * se / est)
         return est + signs * q * se
@@ -720,7 +772,7 @@ class _SharedFrailty(
         :meth:`param_cb`, which stay in the parameter's support. Without a
         stored covariance there are no standard errors or intervals
         (``nan``), nor for an aliased coefficient (#476), whose value is
-        ``nan`` too.
+        ``nan`` too, or a ``theta`` of 0, the end of its range.
 
         .. versionchanged:: 0.22
            Returns a ``DataFrame``; it returned the text ``repr`` prints.
@@ -853,7 +905,8 @@ class _SharedFrailty(
         raise NotImplementedError
 
 
-class FrailtyModel(_SharedFrailty):
+@names_its_missing_bounds
+class FrailtyModel(CurveBoundsMixin, _SharedFrailty):
     """A fitted shared-frailty proportional-hazards model.
 
     See :class:`FrailtyFitter` for how one is produced. Prediction methods
@@ -920,8 +973,17 @@ class FrailtyModel(_SharedFrailty):
 
     #: The rows fitted, ``{"x", "c", "w", "Z", "inv"}`` (``Z`` the columns
     #: whose coefficients were estimated, ``inv`` each row's group), for
-    #: ``param_cb(method="lr")``; not saved by :meth:`to_dict`.
+    #: ``param_cb(method="lr")``; not saved by :meth:`to_dict`. Where any
+    #: row has delayed entry or is left- or interval-censored, ``"rows"``
+    #: (``_entry_interval.EntryIntervalRows``) is in place of ``"x"`` and
+    #: ``"c"``.
     _fit_data: "dict | None" = None
+    #: With delayed entry (``tl``), the sampling the fit took it to have:
+    #: ``"groups"`` (a group is in the data because all its units survived
+    #: to entry) or ``"units"`` (the groups are in the data whatever became
+    #: of their units, each row a unit picked among those alive); ``None``
+    #: without. See :meth:`FrailtyFitter.fit`.
+    entry_selects: "str | None" = None
     #: The likelihood-ratio searches of ``param_cb(method="lr")``, with
     #: what they have found, while the parameters stay as they are; not
     #: pickled (``__getstate__``).
@@ -929,13 +991,20 @@ class FrailtyModel(_SharedFrailty):
 
     # -- inference ---------------------------------------------------------
 
+    def _ways_without_wald(self, name: str, given: dict) -> str:
+        """The likelihood-ratio bound (``utils.wald_maximum``), where the
+        model has its data."""
+        kept = getattr(self, "_fit_data", None) is not None
+        return "method='lr'" if kept else ""
+
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: "str | None" = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> np.ndarray:
         """Confidence bound(s) on a named parameter.
@@ -945,7 +1014,9 @@ class FrailtyModel(_SharedFrailty):
         - ``"wald"`` -- from the stored covariance, on a scale chosen from
           the parameter's support (log for the positive baseline
           parameters and ``theta``, natural for the unbounded
-          coefficients) so the interval stays valid.
+          coefficients) so the interval stays valid. ``nan``, with a
+          warning, for a ``theta`` estimated at 0, the end of its range;
+          those of the other parameters take it as known.
         - ``"lr"`` -- the profile-likelihood (likelihood-ratio) interval
           (#617): the values whose profile deviance of the marginal
           likelihood, every other parameter re-fitted, stays below the
@@ -1012,21 +1083,43 @@ class FrailtyModel(_SharedFrailty):
 
         return profile_bounds(self._lr_region(), name, alpha_ci, bound)
 
+    def _covariates_of(self, data: dict) -> np.ndarray:
+        """The covariates of the fit's ``data``, a column for each
+        coefficient (0 where it is aliased, whose column is not kept)."""
+        Z = np.zeros((data["w"].size, self.beta.size))
+        Z[:, np.setdiff1d(np.arange(self.beta.size), self.aliased)] = data["Z"]
+        return Z
+
+    def _concordance_data(self) -> "tuple | None":
+        data = self._fit_data
+        if data is None:
+            return None
+        if "rows" in data:
+            raise ValueError(
+                "Harrell's C ranks times that are exact or right-censored, "
+                "of units followed from the start, and this model was fitted "
+                "to rows with delayed entry (tl) or left- or interval "
+                "censoring; pass x, c and Z to score data."
+            )
+        return data["x"], data["c"], data["w"], self._covariates_of(data)
+
     def _refit(self, rows: np.ndarray, labels: np.ndarray) -> Any:
         from .frailty_fitter import FrailtyFitter
 
         data = self._fit_rows()
-        Z = np.zeros((data["x"].size, self.beta.size))
-        Z[:, np.setdiff1d(np.arange(self.beta.size), self.aliased)] = data["Z"]
+        Z = self._covariates_of(data)
         fitter = FrailtyFitter.create(self.dist, self.family)
+        held = data.get("rows")
         # From the fit's own start, as the model was fitted: a start at an
         # estimate of theta on its edge (0) keeps a refit there.
         return fitter.fit(
-            data["x"][rows],
+            (data["x"] if held is None else held.x)[rows],
             Z[rows] if self.beta.size else None,
-            data["c"][rows],
+            (data["c"] if held is None else held.c)[rows],
             data["w"][rows],
             groups=labels,
+            tl=held.tl[rows] if held and self.entry_selects else None,
+            entry_selects=self.entry_selects if held else None,
         )
 
     def _quantiles(
@@ -1045,6 +1138,20 @@ class FrailtyModel(_SharedFrailty):
             self.dist.support,
             start,
         )
+
+    def _search_covariance(self) -> Any:
+        """The covariance the likelihood-ratio searches take their steps
+        from: that of the fit, and a step of 0.1 in a ``theta`` of 0, which
+        has no variance (without one the search never left ``theta = 0``,
+        and missed a region off it). ``theta`` has no unit, and the bounds
+        found are the same from 0.01 to 10."""
+        cov = self._covariance
+        if cov is None or not np.isnan(cov[-1, -1]):
+            return cov
+        cov = np.array(cov, dtype=float)
+        cov[-1, :] = cov[:, -1] = 0.0
+        cov[-1, -1] = 0.01
+        return cov
 
     def _lr_region(self) -> Any:
         """The likelihood-ratio searches over the marginal likelihood of
@@ -1074,15 +1181,7 @@ class FrailtyModel(_SharedFrailty):
         fitter = FrailtyFitter.create(self.dist, self.family)
 
         def neg_ll(theta: np.ndarray) -> float:
-            return fitter._neg_ll_natural(
-                theta[kept],
-                data["x"],
-                data["c"],
-                data["w"],
-                data["Z"],
-                data["inv"],
-                n_beta,
-            )
+            return fitter._neg_ll_of(theta[kept], data, n_beta)
 
         upper = theta_upper(self.family)
         bounds = [
@@ -1096,7 +1195,7 @@ class FrailtyModel(_SharedFrailty):
             list(self.parameter_names),
             bounds,
             set(aliased.tolist()),
-            self._covariance,
+            self._search_covariance(),
             point,
         )
         if self.family == "inverse_gaussian":
@@ -1106,15 +1205,15 @@ class FrailtyModel(_SharedFrailty):
             stable = FrailtyFitter.create(self.dist, "positive_stable")
 
             def stable_neg_ll(theta: np.ndarray) -> float:
-                return stable._neg_ll_natural(
-                    theta[kept],
-                    data["x"],
-                    data["c"],
-                    data["w"],
-                    data["Z"],
-                    data["inv"],
-                    n_beta,
-                )
+                if "rows" not in data:
+                    return stable._neg_ll_of(theta[kept], data, n_beta)
+                # The integral over an interval's rows is there at index
+                # 1/2 only, which is all the limit asks for. A narrow
+                # interval's probability keeps fewer digits than the
+                # limit's search refines to (1e-12), and it wandered over
+                # the rounding: to 1e-9, more than the limit is read to.
+                at = np.r_[theta[kept][:-1], 0.5]
+                return round(float(stable._neg_ll_of(at, data, n_beta)), 9)
 
             search.dist = StableHalfLimit(
                 stable_neg_ll,
@@ -1148,6 +1247,12 @@ class FrailtyModel(_SharedFrailty):
             f"\nGroups              : {self.n_groups}"
             f"  (observations {self.n_obs}, events {self.n_events})"
         )
+        if self.entry_selects is not None:
+            out += (
+                f"\nDelayed entry       : entry_selects="
+                f"{self.entry_selects!r}, assumed of the sampling:"
+                f"\n                      {ENTRY_SELECTS[self.entry_selects]}"
+            )
         if self.dist is None or not self.parameter_names:
             return out
         table = self.summary()
@@ -1185,7 +1290,7 @@ class FrailtyModel(_SharedFrailty):
             + "\n"
             + block("frailty")
         )
-        return out
+        return out + self._edge_printout()
 
     # -- serialisation -----------------------------------------------------
 
@@ -1213,6 +1318,9 @@ class FrailtyModel(_SharedFrailty):
         }
         if self._covariance is not None:
             out["covariance"] = np.asarray(self._covariance, float).tolist()
+        if self.entry_selects is not None:
+            # (an older reader would drop what the estimates assume)
+            out["entry_selects"] = self.entry_selects
         out.update(self._penalty_entry())
         serialise_covariate_meta(self, out)
         return stamp_schema(out)
@@ -1269,6 +1377,13 @@ class FrailtyModel(_SharedFrailty):
         out.maximum = restored_maximum(model_dict)
         if "covariance" in model_dict:
             out._covariance = np.array(model_dict["covariance"], dtype=float)
+        selects = model_dict.get("entry_selects")
+        if selects is not None and selects not in ENTRY_SELECTS:
+            raise ValueError(
+                "'entry_selects' of a saved frailty model must be 'groups' "
+                f"or 'units'; got {selects!r}."
+            )
+        out.entry_selects = selects
         out._restore_penalty(model_dict)
         restore_covariate_meta(out, model_dict)
         return out

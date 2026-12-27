@@ -31,6 +31,7 @@ import numpy as np
 
 from surpyval import SurpyvalData
 from surpyval.metrics import auc_td, brier_score, dynamic_auc, dynamic_brier
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import (
     Z_TOL,
     check_bias,
@@ -41,6 +42,8 @@ from surpyval.tests.calibration._montecarlo import (
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/metrics/",)
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound("the bias of prediction scores")
 
 LEVELS = np.array([0.0, 1.0, 2.0])
 RATE = 0.15 * np.exp(0.5 * LEVELS)  # event hazard per level

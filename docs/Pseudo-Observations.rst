@@ -168,7 +168,8 @@ What is not covered
   ``tl``.
 - Left and interval censoring are refused.
 - Times past the largest time in the data are refused (the estimate is
-  not defined there), and so is a time with no failures before it.
+  not defined there). A regression, and ``pseudo_rmst``, also refuse a time
+  with no failures by then; ``pseudo_survival`` gives 1 for every unit there.
 - Censoring must not depend on the covariates for the pseudo-values to be
   unbiased; where it does, the regression is biased (Binder, Gerds and
   Andersen 2014 give an inverse-probability weighted version).

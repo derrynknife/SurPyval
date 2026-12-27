@@ -78,6 +78,7 @@ import pytest
 
 import surpyval as sp
 from surpyval.recurrent import HPP
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import check_coverage, smoke_reps
 
 #: The code this study checks: a change to it re-runs the study in
@@ -90,6 +91,63 @@ MODULES = (
     "surpyval/univariate/parametric/discrete_fitter.py",
     "surpyval/recurrent/parametric/",
     "surpyval/recurrent/inference.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_exact_bounds_cover_at_their_level[Exponential[complete]]",
+        "Exponential[complete]",
+        ("param_cb", "quantile_cb:qf", "cb:sf"),
+        "exact",
+    ),
+    covers(
+        "test_exact_bounds_cover_at_their_level[Rayleigh[complete]]",
+        "Rayleigh",
+        ("param_cb", "quantile_cb:qf", "cb:sf"),
+        "exact",
+    ),
+    covers(
+        "test_exact_bounds_cover_at_their_level[Weibull[complete]]",
+        "Weibull[complete]",
+        ("param_cb", "quantile_cb:qf", "cb:sf"),
+        "exact",
+    ),
+    covers(
+        "test_exact_bounds_cover_at_their_level[Normal[complete]]",
+        "Normal",
+        ("param_cb", "quantile_cb:qf", "cb:sf"),
+        "exact",
+    ),
+    covers(
+        "test_exact_bounds_cover_at_their_level[Uniform[complete]]",
+        "Uniform",
+        ("param_cb", "quantile_cb:qf", "cb:sf"),
+        "exact",
+    ),
+    covers(
+        "test_exact_bounds_cover_at_their_level[LogNormal[complete]]",
+        "LogNormal[complete]",
+        ("param_cb", "quantile_cb:qf", "cb:sf"),
+        "exact",
+    ),
+    covers(
+        "test_exact_bounds_cover_at_their_level[Gumbel[complete]]",
+        "Gumbel[complete]",
+        ("param_cb", "quantile_cb:qf", "cb:sf"),
+        "exact",
+    ),
+    covers(
+        "test_exact_bounds_cover_at_their_level[Poisson[complete]]",
+        "Poisson",
+        "param_cb",
+        "exact",
+    ),
+    covers(
+        "test_exact_bounds_cover_at_their_level[HPP[time terminated]]",
+        "HPP",
+        "param_cb",
+        "exact",
+    ),
 )
 
 SEED = 20261210

@@ -54,6 +54,7 @@ import pytest
 from scipy import stats
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     smoke_reps,
@@ -67,6 +68,16 @@ MODULES = (
     "surpyval/univariate/parametric/distributions/normal.py",
     "surpyval/univariate/regression/proportional_hazards/",
     "surpyval/univariate/regression/semi_parametric_regression_model.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_simulation_based_calibration",
+        "CoxPH[bayes]",
+        ("param_cri", "cri:sf"),
+        "credible",
+        "with a proper prior on the baseline",
+    ),
 )
 
 pytestmark = pytest.mark.calibration

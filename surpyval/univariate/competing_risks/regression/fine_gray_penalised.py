@@ -20,11 +20,16 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.univariate.competing_risks.labels import label_mask
+from surpyval.univariate.regression._no_maximum import PENALISE_IT
 from surpyval.univariate.regression._penalised import (
     PenalisedObjective,
     penalised_fit,
 )
-from surpyval.utils.no_maximum import warn_unverified
+from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
+    refuse_if_separated,
+    unpenalised,
+)
+from surpyval.utils.no_maximum import reached, warn_unverified
 
 
 class _Cached:
@@ -66,7 +71,9 @@ def fit_fine_gray_penalised(
         _breslow_baseline,
         _partial_likelihood,
         _risk_set_sums,
+        _said,
         _strata_parts,
+        subdistribution_rows,
     )
 
     is_cause = label_mask(e, cause)
@@ -78,6 +85,15 @@ def fit_fine_gray_penalised(
         x, c, n, is_event, is_competing, strata, common_censoring, tl
     )
     fitted = [part for part in parts if part.sets.times.size]
+    free = unpenalised(penalizer, Z.shape[1])
+    if free.size:
+        # The penalty does not hold these back
+        refuse_if_separated(
+            subdistribution_rows(Z, x, is_event, is_competing, n, strata, tl),
+            PENALISE_IT,
+            kept=free,
+            **_said(cause),
+        )
     p = Z.shape[1]
     # Centred at the count-weighted means, as the unpenalised fit (which
     # changes nothing in the partial likelihood); the penalty's scale is
@@ -136,7 +152,7 @@ def fit_fine_gray_penalised(
         "neg_ll": neg_ll,
         "ic_n": float(n[is_event].sum()),
         "res": res,
-        "maximum": "verified" if res.verified else "unverified",
+        "maximum": reached(res.verified),
         "objective": None,
         "fit_data": {
             "x": x,

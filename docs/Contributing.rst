@@ -180,17 +180,22 @@ through each property that applies to it:
   (``test_aliasing.py``; a model with covariates declares its
   ``coefficients``);
 - that a fit which maximises a likelihood says what it reached
-  (``test_maximum.py``): its model's ``maximum`` is ``"verified"``,
+  (``test_maximum.py``): its model's ``maximum`` is ``"verified"`` (only
+  with a proof, its ``maximum_gap``), ``"not proven"`` (its answer passes the checks),
   ``"local maximum"`` (as good a maximum, of a likelihood known to be
   higher elsewhere), ``"unverified"`` or ``"no finite maximum"``, it
   gives the warning of one of the last two exactly when it is that one, and
-  a verified or local maximum has a zero gradient and
+  one of the first three has a zero gradient and
   a positive-definite Hessian of the likelihood at the reported
-  parameters. **A new likelihood fitter must set** ``maximum``
-  (``surpyval.utils.no_maximum.MAXIMUM_STATES``), from a check of its
-  answer -- ``is_local_minimum``, or ``verify_or_polish`` for a search
+  parameters, or, for an additive hazards fit held on the boundary of its
+  support (it warns so, and its model's ``held_at`` is not ``None``),
+  nothing higher along that boundary. **A new likelihood fitter must
+  set** ``maximum`` (``surpyval.utils.no_maximum.MAXIMUM_STATES``), from a
+  check of its answer -- ``is_local_minimum``, or ``verify_or_polish`` for a search
   whose answer may need polishing -- with ``warn_unverified`` or
-  ``warn_no_maximum`` where it is not a verified maximum, and pass this
+  ``warn_no_maximum`` where it does not pass, and
+  ``surpyval.utils.no_maximum.reached`` for the word (``"not proven"``
+  unless the fitter has a proof or an exact answer), and pass this
   property (a family's likelihood goes in ``SEARCHES`` there; a fit that
   is not a likelihood maximisation is excluded with the reason);
 - that invalid input is refused with a ``ValueError`` naming the
@@ -202,6 +207,19 @@ through each property that applies to it:
   nothing but its registration; an input that is valid for it goes in
   that module's ``EXEMPT`` with the reason, and a refusal it does not
   make yet in ``KNOWN``;
+- that it does not take its search's word for it
+  (``test_stopped_searches.py``): every scipy search of the fit is stopped
+  after one step and says that it succeeded, and what the fit then says of
+  itself has to pass the same check;
+- that every form of data is used or refused with the way out
+  (``test_data_forms.py``, principle 1): the fixture given each letter of
+  the data model and each censoring code it does not hold. A fit that has
+  no argument for a letter refuses it by itself, naming the models in the
+  table ``surpyval/utils/ways_out.py`` for its kind of model; a refusal
+  you write (a censoring code your likelihood has no term for) takes its
+  way out from the same table, ``who_takes("inspected", "regression")``.
+  Where the same model is the right answer the case goes in ``SAME``, and
+  where no model takes the data in ``NO_MODEL``, with the reason;
 - that no raw numpy, scipy or autograd warning escapes the package, and
   each deliberate warning appears once (``test_warnings.py``);
 - that every model spells the model-comparison values alike
@@ -487,9 +505,42 @@ of it, its commit and its date as they are (without ``--into`` every case that
 is not in the cache is dropped):
 ``surpyval/tests/test_bounds_matrix.py`` fails, naming these commands, when a
 case is missing from the JSON or the page is not the JSON's rendering. A
-reference or coverage study is credited only when it is recorded in the
-script's ``REFERENCE_TESTS`` or ``COVERAGE_STUDIES`` (the same test checks each
-recorded test exists): add the entry with the test that adds the reference.
+reference is credited only when it is recorded in the script's
+``REFERENCE_TESTS`` (the same test checks each recorded test exists): add the
+entry with the test that adds the reference. A coverage study says itself what
+it covers (below); ``studies`` marks its cells in the committed JSON and
+renders.
+
+The coverage map
+----------------
+
+:doc:`Coverage Map` says which bounds the registry declares have a calibration
+study, and :file:`surpyval/tests/test_coverage_map.py` keeps it true: it fails
+when a declared bound has neither a study nor a listed exemption. The pieces:
+
+- **Each study declares what it covers**, in ``COVERS`` beside its ``MODULES``
+  (``surpyval/tests/calibration/_covers.py`` says what a declaration claims),
+  or, with ``no_registered_bound``, why it covers none.
+- **The exemptions** are ``surpyval/tests/calibration/coverage_exemptions.json``,
+  one line a case and bound. ``no study yet`` is a gap, written down. ``same
+  bound`` is a bound that is a studied one transformed, end for end, and names
+  it: ``ff`` and ``Hf`` from ``sf``, only where the conformance suite checks
+  that they are (``test_ff_and_Hf_bounds_are_the_sf_bounds_transformed``).
+  There is no third reason: another model, another option or another kind of
+  bound is another study.
+- **The page** is written by ``python scripts/coverage_map.py``, from the
+  registry, the declarations and the exemptions; nothing is fitted.
+
+After a study is added or changed, or the registry declares a new bound:
+
+.. code-block:: bash
+
+    python scripts/coverage_map.py exempt   # the list again; prints what is new
+    python scripts/coverage_map.py          # the page
+    python scripts/bounds_matrix.py studies # the (c) marks of the bounds matrix
+
+Read what ``exempt`` prints as new: each is a bound users are offered whose
+coverage nobody has measured. Say so in the pull request, or write the study.
 
 Mutation testing
 ----------------
@@ -687,14 +738,14 @@ and the publish workflow refuses a run of the reduced set.
        run. About 50 to 55 minutes (estimated)
    * - Pull request into ``main`` that is not a draft (the release)
      - all of the push set, with 3.11 and 3.13 run without the long tests
-       and with a sample of the conformance suite (four parts each; see
+       and with a sample of the conformance suite (eight parts and six; see
        "The 3.11 and 3.13 subsets" below) instead of the two parts; and,
        once the test parts have finished, every calibration study as a
        smoke run and the scenario cards (on 3.12, in jobs that run at
        once). About 1 h 50 min to 2 h 40 min (estimated, waits for
        runners included)
    * - Nightly (11:47 UTC), on ``dev``
-     - the 3.11 and 3.13 four-part sample, then the calibration smoke run.
+     - the larger 3.11 and 3.13 sample, then the calibration smoke run.
        A scheduled run uses ``main``'s copy of the workflow, so the nightly
        run starts only once a release has brought it to ``main``; until
        then the release run is where these run
@@ -765,12 +816,12 @@ times of 17 December the subsets take about 12 test-hours an interpreter
 against about 28 for the whole suite. The first run so split took 1 h 56
 min (the run before, 1 h 52 min), its tests about 25 to 30% slower on every
 interpreter; what would shorten it further is in DECISIONS.md (17 Dec). This
-four-part sample runs on the release and nightly; a push to ``dev`` runs two
+larger sample runs on the release and nightly; a push to ``dev`` runs two
 parts on each of 3.11 and 3.13: of the sample, the conformance tests not
 marked slow and the modules listed in the ``plan`` job's ``QUICK``, those in
 which a 3.11 or 3.13 part has failed and no 3.12 part did (the runs and
 causes are in DECISIONS.md, 19 Dec). Everything those two parts run is in the
-four-part sample too: where the parametrisation the sample chooses is marked
+larger sample too: where the parametrisation the sample chooses is marked
 slow, it keeps the first that is not as well. The tests that failed so are
 also in ``NEVER_SKIP`` in ``scripts/long_tests.py``, which keeps them off the
 list of long tests however long they take. When a test fails so again, add it
@@ -811,6 +862,11 @@ job's limit. Locally:
         --shard-durations=.github/test_durations.json \
         --store-durations=times.json
 
+The parts balanced by the recorded times depend on the interpreter and on
+the packages installed, so run every part in one environment, as CI does. To
+spread a run over machines that differ, leave ``--shard-durations`` out: a
+test's part then depends on its id alone, and no test falls between two parts.
+
 Every change is tested locally by the tests for what it changed, before it is
 pushed:
 
@@ -837,7 +893,7 @@ Calibration studies: weekly in full, a smoke run in the release
 
 Calibration reports; it does not gate releases (the maintainer's
 decision of 15 December 2026, ``DECISIONS.md``). The full studies, about
-20 runner-hours, run weekly on ``main``
+70 runner-hours, run weekly on ``main``
 (``.github/workflows/calibration-weekly.yml``, Saturdays 14:00 UTC, or
 by hand from the Actions tab), in the groups of
 ``.github/calibration_plan.py`` (``studies``: ``all`` but the
@@ -860,7 +916,7 @@ from the latest full results.
 The release pull request, and the nightly run on ``dev``, run every study
 as a **smoke run** (``SURPYVAL_CALIBRATION_SMOKE=1``, or
 ``--calibration-smoke`` locally): the same study, seeds and code at a few
-replicates (20, or fewer where a replicate takes minutes), in about nineteen
+replicates (20, or fewer where a replicate takes minutes), in about twenty
 jobs of minutes each (``calibration_plan.py smoke``), started once the test
 parts have finished so that they do not wait for runners with them. A push
 to ``dev`` does not run it (the maintainer's decision of 19 December 2026):

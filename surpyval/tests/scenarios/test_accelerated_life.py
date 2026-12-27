@@ -168,7 +168,7 @@ def test_step_stress_cumulative_exposure_is_the_mle():
             [np.log(3e4), 5000.0, 1.0],
         ],
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.neg_ll() == pytest.approx(ref.fun, abs=1e-5)
 
 

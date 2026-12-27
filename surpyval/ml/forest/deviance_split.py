@@ -758,7 +758,7 @@ def leaf_mle(data: SurpyvalData, model: str) -> "NDArray | None":
     full: data other than observed and right-censored, a leaf without a
     failure, a Weibull whose shape reaches that wider window, where the
     likelihood may have no finite maximum, or a Weibull with fewer than
-    two distinct failure times, which ``Weibull.fit`` refuses (#462).
+    two distinct failure times, whose leaf is exponential (#462).
     """
     return leaf_mles([data], model)[0]
 

@@ -24,6 +24,7 @@ import warnings
 import numpy as np
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     process_pool,
@@ -36,6 +37,15 @@ MODULES = (
     "surpyval/univariate/regression/_fit_skeleton.py",
     "surpyval/univariate/regression/distributional/",
     "surpyval/univariate/regression/regression_data.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_wald_coverage",
+        "WeibullPromotionTimeCure",
+        ("cb:sf", "param_cb"),
+        "wald",
+    ),
 )
 
 N = 500

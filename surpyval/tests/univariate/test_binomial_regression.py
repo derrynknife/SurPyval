@@ -8,16 +8,20 @@ refusals that say what to do, the bounds' consistency, the bootstrap's
 seed, shapes, and saving.
 """
 
+import itertools
 import pickle
 import warnings
+from fractions import Fraction
 
 import numpy as np
 import pandas as pd
 import pytest
 from numpy.testing import assert_allclose
 
+import surpyval
 import surpyval as sp
 from surpyval import BinomialRegression
+from surpyval.univariate.trials_maximum import separated_columns
 
 Y = np.array([1, 2, 4, 3, 4, 7, 0, 1, 2, 3, 2, 5])
 M = np.array([120, 95, 140, 110, 80, 100, 130, 90, 150, 105, 85, 115])
@@ -445,3 +449,162 @@ def test_issue_1832_lr_one_sided_at_or_below_half_unchanged(
         for b in ("lower", "upper")
     ]
     assert_allclose(got, expected, rtol=1e-9)
+
+
+@pytest.mark.parametrize("link", ["logit", "probit", "cloglog"])
+def test_the_maximum_is_proven_and_what_separates_is_named(link):
+    """The fit is proven to be the maximum. Of three covariates the one
+    whose rows without it had no failures is named, in a refusal of its own
+    kind."""
+    from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+    rng = np.random.default_rng(3)
+    Z = rng.normal(size=(12, 3)).round(2)
+    Z[:, 1] = np.arange(12) % 2
+    m = np.full(12, 40)
+    y = rng.binomial(m, 0.2) + 1
+    model = surpyval.BinomialRegression.fit(y, m, Z, link=link)
+    assert model.maximum == "verified" and 0 <= model.maximum_gap < 1e-12
+    back = surpyval.from_dict(model.to_dict())
+    assert back.maximum == "verified"
+    y[Z[:, 1] == 1] = 0
+    with pytest.raises(NoFiniteMaximumError, match="covariate.s. 'coef_1' "):
+        surpyval.BinomialRegression.fit(y, m, Z, link=link)
+
+
+# -- a separation is proven, or not said --------------------------------------
+
+
+def _one_each(z, y, link="logit"):
+    return BinomialRegression.fit(y, np.ones(len(y)), z, link=link)
+
+
+@pytest.mark.parametrize("link", LINKS)
+@pytest.mark.parametrize("overlap", [1e-6, 1e-8, 1e-9, 1e-12])
+def test_rows_that_overlap_by_a_hair_have_a_maximum(overlap, link):
+    """The dose without a failure is above one that failed, by less than a
+    linear programme can tell: 1e-9 of it was refused as separated. With
+    ``p = P(failure)`` the best slope ``b`` has ``b`` times the overlap
+    small, so the two rows at 2 are as likely as one with a failure in
+    two."""
+    dose = [0, 1, 2 + overlap, 2, 3, 4]
+    model = _one_each(dose, [0, 0, 0, 1, 1, 1], link)
+    assert 5 < model.params[1] < 40
+    assert_allclose(model.log_likelihood, -2 * np.log(2), atol=1e-4)
+    assert_allclose(model.failure_probability([2.0]), 0.5, atol=1e-4)
+
+
+@pytest.mark.parametrize("link", LINKS)
+@pytest.mark.parametrize("gap", [0.0, 1e-12, 1e-9, 1e-6, 1.0])
+def test_separated_rows_are_refused_however_small_the_gap(gap, link):
+    dose = [0, 1, 2, 2 + gap, 3, 4]
+    with pytest.raises(ValueError, match="separate the rows"):
+        _one_each(dose, [0, 0, 0, 1, 1, 1], link)
+
+
+@pytest.mark.parametrize("hair", [0.0, 1e-9])
+def test_a_combination_that_is_no_round_number_separates(hair):
+    """``z1 + z2 / 3`` is 1 at two failures and at a success between them,
+    and tells the others apart; neither column does alone. With the success
+    past the failures by 1e-9 there is a maximum."""
+    z = np.array([[1, 0], [0, 3], [2, -3], [0, 0], [3, -9], [2, 0], [0, 9.0]])
+    y = np.array([0, 1, 1, 0, 0, 1, 1])
+    for k in range(2):
+        assert np.isfinite(_one_each(z[:, k], y).params).all()
+    z[0, 0] += hair
+    if hair:
+        model = _one_each(z, y)
+        assert_allclose(model.params[2] / model.params[1], 1 / 3, rtol=0.2)
+        return
+    for less in (0.0, 1e-9):
+        z[0, 0] -= less
+        with pytest.raises(ValueError, match="separate the rows"):
+            _one_each(z, y)
+
+
+def _null(rows, k):
+    """The direction that the ``rows`` do not move, or ``None`` where they
+    leave none or more than one, in fractions."""
+    M, pivots = [list(r) for r in rows], []
+    for j in range(k):
+        r = len(pivots)
+        at = next((i for i in range(r, len(M)) if M[i][j]), None)
+        if at is None:
+            continue
+        M[r], M[at] = M[at], M[r]
+        M[r] = [v / M[r][j] for v in M[r]]
+        for i in range(len(M)):
+            if i != r:
+                M[i] = [a - M[i][j] * b for a, b in zip(M[i], M[r])]
+        pivots.append(j)
+    free = [j for j in range(k) if j not in pivots]
+    if len(free) != 1:
+        return None
+    d = [Fraction(int(j == free[0])) for j in range(k)]
+    for i, j in enumerate(pivots):
+        d[j] = -M[i][free[0]]
+    return d
+
+
+def _exactly_separated(y, m, Z):
+    """Albert and Anderson's condition, tried on every extreme direction."""
+    X = [[Fraction(1), *(Fraction(repr(float(v))) for v in z)] for z in Z]
+    sides = [1 if a == 0 else -1 if a == b else 0 for a, b in zip(y, m)]
+    for rows in itertools.combinations(X, len(X[0]) - 1):
+        d = _null(rows, len(X[0]))
+        if d is None:
+            continue
+        moves = [sum(a * b for a, b in zip(x, d)) for x in X]
+        for way in (1, -1):
+            if any(moves) and all(
+                v == 0 if s == 0 else v * way * s <= 0
+                for v, s in zip(moves, sides)
+            ):
+                return True
+    return False
+
+
+def test_no_sample_is_called_wrongly():
+    """400 small samples whose rows tie, or nearly do: exactly those that
+    are separated are said to be."""
+    called, there = [], []
+    for seed in range(400):
+        rng = np.random.default_rng([20261225, 51, seed])
+        n, p = int(rng.integers(4, 9)), int(rng.integers(1, 4))
+        hair = rng.integers(-2, 3, (n, p)) * (rng.random((n, p)) < 0.4)
+        Z = rng.integers(0, 4, (n, p)) + 10.0 ** -rng.integers(7, 13) * hair
+        Z = np.round(Z, 13)
+        X = np.c_[np.ones(n), np.round(Z)]
+        if np.linalg.matrix_rank(X) <= p:
+            continue
+        m = rng.integers(1, 3, n)
+        score = Z @ (rng.integers(-2, 3, p) + rng.choice([0, 1 / 3], p))
+        y = np.where(score > np.median(score), m, 0)
+        y = np.where(rng.random(n) < 0.2, rng.integers(0, m + 1), y)
+        if not y.any() or np.all(y == m):
+            continue
+        found = separated_columns(y * 1.0, m * 1.0, Z, np.zeros(n))
+        called.append(found is not None)
+        there.append(_exactly_separated(y, m, Z))
+    called, there = np.array(called), np.array(there)
+    assert min(there.sum(), (~there).sum()) > 50
+    np.testing.assert_array_equal(called, there)
+
+
+@pytest.mark.parametrize(
+    "y, z",
+    [
+        ([0, 1, 1, 0, 1, 0], [[2, -1], [2, -1 + 2e-16]] + [[3, -2]] * 4),
+        (
+            [0, 1, 1, 0, 1, 1],
+            [[1, 0], [3, -2], [2, -1], [0, 1], [3, -2 + 4e-16], [0, 1]],
+        ),
+    ],
+)
+def test_a_separation_by_the_last_digit_is_found(y, z):
+    """Rows on the line ``z1 + z2 = 1`` but for one, a hair above it, that
+    failed: the sum separates them. What a direction raises was summed in
+    doubles, which lost the hair."""
+    y, m, z = np.array(y, dtype=float), np.ones(6), np.array(z, dtype=float)
+    assert _exactly_separated(y, m, z)
+    assert separated_columns(y, m, z, np.zeros(6)).tolist() == [0, 1]

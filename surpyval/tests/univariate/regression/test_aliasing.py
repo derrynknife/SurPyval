@@ -25,6 +25,7 @@ from surpyval.univariate.competing_risks import (
     CompetingRisksProportionalHazards,
     FineGray,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 COLS = ["fin", "age", "race", "wexp", "mar", "paro", "prio"]
 
@@ -217,7 +218,8 @@ def test_fine_gray_and_competing_risks():
 
 def test_frailty():
     # The constant column took -0.49 from the scale (1.00 -> 0.63), with a
-    # "No finite maximum" warning.
+    # "No finite maximum" warning. (The groups are no more than labels, so
+    # theta is 0 and the fit says so: with the column and without.)
     rng = np.random.default_rng(0)
     n = 200
     Z = rng.normal(size=(n, 2))
@@ -227,7 +229,9 @@ def test_frailty():
     model, messages, _ = _fit(
         lambda: sp.WeibullFrailty.fit(x, Z=np.c_[Z, np.ones(n)], groups=groups)
     )
-    assert len(messages) == 1 and messages[0].startswith(_aliased(2))
+    said = [m for m in messages if "theta is estimated at its bound" not in m]
+    assert len(messages) == 2
+    assert len(said) == 1 and said[0].startswith(_aliased(2))
     np.testing.assert_allclose(model.dist_params, ref.dist_params, rtol=1e-5)
     np.testing.assert_allclose(model.beta[:2], ref.beta, rtol=1e-5)
     assert np.isnan(model.beta[2])
@@ -526,6 +530,12 @@ def test_cox_aliases_a_constant_column_on_separated_data():
     # It gave the constant column a coefficient of 3.1e14 and an all-NaN
     # baseline, with about ten raw numpy warnings.
     with pytest.warns(UserWarning, match=r"column\(s\) 2 of Z cannot"):
+        with pytest.raises(NoFiniteMaximumError, match="column 0 of Z"):
+            sp.CoxPH.fit(**_SEPARATED, center=True)
+    with (
+        pytest.warns(UserWarning, match=r"column\(s\) 2 of Z cannot"),
+        fit_anyway(),
+    ):
         model = sp.CoxPH.fit(**_SEPARATED, center=True)
     assert np.isnan(model.beta[2]) and np.isnan(model.p_values[2])
     assert np.isfinite(model.sf([5.0], [[0.5, 1.5, 1.0]])).all()
@@ -591,11 +601,9 @@ def test_cox_a_level_with_only_censored_rows_runs_off_in_any_order(order):
             "z0": [0.1, -0.3, 0.4, 0.0, 0.2],
         }
     ).iloc[order]
-    with pytest.warns(UserWarning, match=r"coefficient\(s\) \[1\] grow"):
-        model = sp.CoxPH.fit_from_df(
-            df, x_col="x", c_col="c", formula="z0 + C(g)"
-        )
-    assert model.maximum == "no finite maximum"
+    message = r"the coefficient of 'C\(g\)\[T.b\]' runs off to -infinity"
+    with pytest.raises(NoFiniteMaximumError, match=message):
+        sp.CoxPH.fit_from_df(df, x_col="x", c_col="c", formula="z0 + C(g)")
 
 
 @pytest.mark.parametrize("value", [1.0, 2000.0])
@@ -665,7 +673,11 @@ def test_cox_aliases_a_column_of_zeros():
 
 def test_cox_on_separated_data_warns_once_without_the_constant_column():
     data = dict(_SEPARATED, Z=_SEPARATED["Z"][:, :2])
-    with warnings.catch_warnings(record=True) as caught:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(NoFiniteMaximumError):
+            sp.CoxPH.fit(**data)
+    with warnings.catch_warnings(record=True) as caught, fit_anyway():
         warnings.simplefilter("always")
         # The coefficients run off far enough that the baseline at Z = 0
         # underflows (the default refuses that, #463); at the covariate

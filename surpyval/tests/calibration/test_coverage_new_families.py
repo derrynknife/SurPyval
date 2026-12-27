@@ -45,6 +45,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     process_pool,
@@ -58,6 +59,33 @@ MODULES = (
     "surpyval/univariate/parametric/distributions/generalized_f.py",
     "surpyval/univariate/parametric/distributions/gompertz.py",
     "surpyval/univariate/parametric/distributions/inverse_gaussian.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    *(
+        covers(
+            f"test_wald_coverage[{name}]",
+            name,
+            ("cb:sf", "quantile_cb:qf", "mean_cb", "param_cb"),
+            "wald",
+        )
+        for name in ("Gompertz", "InverseGaussian")
+    ),
+    *(
+        covers(
+            f"test_likelihood_ratio_coverage[{name}]", name, "param_cb", "lr"
+        )
+        for name in ("Gompertz", "InverseGaussian", "GeneralizedF")
+    ),
+    # (its parameters' check fails first, as recorded: the study compares
+    # none of its other bounds with the truth)
+    covers(
+        "test_wald_coverage[GeneralizedF]",
+        "GeneralizedF",
+        "param_cb",
+        "wald",
+        "a recorded shortfall",
+    ),
 )
 
 N = 200

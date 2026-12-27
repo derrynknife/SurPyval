@@ -28,6 +28,7 @@ import numpy as np
 
 import surpyval as sp
 from surpyval.degradation import DegradationAnalysis
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     check_rate,
@@ -40,6 +41,22 @@ from surpyval.tests.calibration._montecarlo import (
 MODULES = (
     "surpyval/degradation/",
     "surpyval/univariate/parametric/distributions/weibull.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_two_stage_band_coverage",
+        "DegradationAnalysis[linear]",
+        "cb:sf",
+        "wald",
+    ),
+    covers(
+        "test_predict_rul_interval_coverage",
+        "DegradationAnalysis[linear]",
+        "predict_rul",
+        "default",
+        "the interval of the failure time",
+    ),
 )
 
 

@@ -7,6 +7,7 @@ import numpy as onp
 import numpy.typing as npt
 from autograd.extend import defvjp, primitive
 from autograd.tracer import getval
+from scipy.optimize import minimize_scalar
 from scipy.special import exp1
 
 from surpyval.univariate.parametric.parametric_fitter import (
@@ -15,7 +16,13 @@ from surpyval.univariate.parametric.parametric_fitter import (
     OptimisedFitMixin,
     ParametricFitter,
 )
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    estimates_only_active,
+    warn_local_maximum,
+)
 from surpyval.utils.surpyval_data import SurpyvalData
+from surpyval.utils.warnings import ignoring_warnings
 
 from ._quantile import broadcast_values
 from ._stable import log1mexp, on_support, positive_or_one
@@ -139,6 +146,113 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         rate = events / total if total > 0 else 1.0
         scale = total / float(n.sum()) if total > 0 else 1.0
         return onp.array([1.0 / scale, rate / 2.0])
+
+    @staticmethod
+    def _has_limit_at_0(data: SurpyvalData) -> bool:
+        """Whether the likelihood has a finite limit as the rate falls to 0:
+        every unit that failed is in a window that ends. (A failure in one
+        that does not has no chance there.)"""
+        ends = onp.isfinite(data.tr)
+        return bool(onp.any(ends) and onp.all(ends | (data.c == 1)))
+
+    def _alternative_base_starts(
+        self, data: SurpyvalData, offset: bool
+    ) -> list[npt.NDArray]:
+        r"""The exponential member (``shape = 0``), fitted to the data, as a
+        second start on right-truncated data.
+
+        Where every failure is in a window that ends, the likelihood has a
+        finite limit as the rate falls to 0: the density inside a window
+        tends to one of :math:`e^{a x}`, and a search from a growing hazard
+        can cross to that edge and stop. With the best :math:`a` negative,
+        and every window ending, the limit is an exponential of rate
+        :math:`|a|` in the windows, which is a member too: there is a
+        maximum, and from that member the search only rises above the limit.
+        Of 200 random samples 20 were said to have none, and two stopped at
+        a lower peak near the edge. With the best :math:`a` positive no
+        exponential fits the data best, and there is no such start."""
+        if offset or not self._has_limit_at_0(data):
+            return []
+        from surpyval.univariate.parametric import Exponential
+
+        try:
+            with ignoring_warnings(), onp.errstate(all="ignore"):
+                fit = Exponential._fit_from_surpyval_data(data, how="MLE")
+        except (ValueError, ArithmeticError):
+            return []
+        if fit.maximum not in PASSED_CHECKS:
+            return []
+        return [onp.array([0.0, float(fit.params[0])])]
+
+    def _warn_if_below_a_limit(
+        self, surv_data: SurpyvalData, results: dict
+    ) -> bool:
+        """Warn when the fit is a local maximum, and members next to the
+        limit as the rate falls to 0 (``_alternative_base_starts``) are more
+        likely: one in 1,500 of the fits to random right-truncated samples.
+        The estimates stay as they are."""
+        params = onp.asarray(results.get("params", []), dtype=float)
+        neg_ll = results.get("_neg_ll", onp.nan)
+        if (
+            # (a bootstrap's refit does not use what the check changes)
+            estimates_only_active()
+            or not self._has_limit_at_0(surv_data)
+            or not onp.isfinite(neg_ll)
+            or not onp.all(onp.isfinite(params))
+            or (results.get("gamma") or 0.0) != 0.0
+        ):
+            return False
+        extra = (0.0, results.get("f0", 0.0), results.get("lfp_p", 1.0))
+        # The shapes, and a rate of nothing, in units of the last window
+        far = float(onp.max(surv_data.tr[onp.isfinite(surv_data.tr)]))
+        rate = 1e-9 / far
+
+        def next_to_it(shape: float) -> float:
+            value = float(
+                self._neg_ll_func(
+                    surv_data, shape, rate, *extra, hr=results.get("hr", 1.0)
+                )
+            )
+            return value if onp.isfinite(value) else onp.inf
+
+        with ignoring_warnings(), onp.errstate(all="ignore"):
+            shapes = onp.linspace(-40.0, 40.0, 81) / far
+            values = [next_to_it(shape) for shape in shapes]
+            k = int(onp.argmin(values))
+            if not onp.isfinite(values[k]):
+                return False
+            best = minimize_scalar(
+                next_to_it,
+                bounds=(shapes[max(k - 1, 0)], shapes[min(k + 1, 80)]),
+                method="bounded",
+                options={"xatol": 1e-9 / far},
+            )
+        limit, shape = min(
+            (float(best.fun), float(best.x)), (values[k], shapes[k])
+        )
+        if not limit < neg_ll - 1e-9 * max(1.0, abs(neg_ll)):
+            return False
+        warn_local_maximum(
+            "the Gompertz likelihood is higher in its limit as the rate "
+            "falls to 0"
+            + self._limit_at_0(["rate"])
+            + f" (shape = {shape:.4g}; log-likelihood {-limit:.10g} against "
+            f"{-neg_ll:.10g}), a limit that no Gompertz reaches",
+            "The reported parameters are of a lower peak, and so are their "
+            "standard errors and bounds",
+            "the units say little of the level of the hazard, as each was "
+            "seen because it failed in time: add units that were not "
+            "truncated, which show it",
+        )
+        return True
+
+    def _limit_at_0(self, falling: list[str]) -> str:
+        if falling != ["rate"]:
+            return super()._limit_at_0(falling)
+        return (
+            ", where the density inside each unit's window is proportional "
+            "to exp(shape x)"
+        )
 
     @staticmethod
     def _Hf(x: Boxable, shape: Boxable, rate: Boxable) -> Boxable:
@@ -510,7 +624,9 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
             return 1.0
         if a == 0:
             # the exponential's m! / b^m
-            return float(onp.prod(onp.arange(1, m + 1))) / b**m
+            from .exponential import Exponential
+
+            return float(Exponential.moment(m, b))
         # on a log axis around the median, where the integrand is smooth
         med = float(self.qf(0.5, a, b))
 

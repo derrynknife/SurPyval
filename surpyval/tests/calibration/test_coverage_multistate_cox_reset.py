@@ -30,6 +30,7 @@ import warnings
 import numpy as np
 
 from surpyval.multistate import MultiStateProportionalHazards, TransitionMatrix
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
@@ -40,6 +41,15 @@ from surpyval.tests.calibration._montecarlo import (
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/multistate/",)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_bootstrap_bounds_on_the_reset_clock",
+        "MultiStateProportionalHazards[reset]",
+        "cb:occupancy",
+        "bootstrap",
+    ),
+)
 
 N = 200
 # A replicate (a fit and 200 bootstrap refits) takes about 40 seconds

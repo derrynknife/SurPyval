@@ -24,6 +24,13 @@ from surpyval.utils.ids import plain_ids
 # the old name and the two new ones, one meaning.
 MEASUREMENT_PARTS = ("markers", "m", "measurements")
 
+#: What to do with a reading that is not a number, for the refusals of one.
+LEFT_OUT = (
+    "leave out a reading that was not taken, but not one below a limit of "
+    "detection: a fit without those, or with the limit in their place, is "
+    "biased (see 'Readings below a limit' in the chapter on joint models)"
+)
+
 
 def _plural(k: int, word: str) -> str:
     return f"{k} {word}" + ("" if k == 1 else "s")
@@ -66,7 +73,7 @@ def _value(unit: Any, name: Any, x: float, value: Any) -> float:
     ):
         raise ValueError(
             f"{_where(unit, name)}: the reading at {x:g} must be one finite "
-            f"number; got {value!r} (leave a reading not taken out)."
+            f"number; got {value!r}; {LEFT_OUT}."
         )
     return number
 
@@ -373,7 +380,7 @@ class Measurements:
                     + _rows(blank)
                     + ": a reading needs its unit, time, value"
                     + (" and measurement" if m_name_col is not None else "")
-                    + "; leave a reading not taken out of the frame."
+                    + f"; {LEFT_OUT}."
                 )
         store: dict = {}
         seen: dict = {}
@@ -628,8 +635,9 @@ class Measurements:
     def _for_units(self, ids: Any, windows: dict | None = None) -> Any:
         """The readings of the units ``ids`` (in that order); with
         ``windows`` (``{i: (start, end)}``, a unit whose observation a
-        reshape moved), a moved unit keeps the readings inside its new
-        window, as the old markers did. None where no unit is left."""
+        reshape moved; ``start`` is ``-inf`` where its entry did not move),
+        a moved unit keeps the readings inside its new window, as the old
+        markers did. None where no unit is left."""
         wanted = list(dict.fromkeys(ids))
         windows = windows or {}
         store = {}
@@ -838,7 +846,13 @@ class MeasurementsMixin:
             )
         before = _windows(self)
         after = _windows(out)
-        moved = {i: w for i, w in after.items() if before.get(i) != w}
+        moved = {}
+        for i, (start, end) in after.items():
+            was = before.get(i)
+            if was != (start, end):
+                # (readings from before an entry that stays, stay)
+                stays = was is not None and was[0] == start
+                moved[i] = (-np.inf if stays else start, end)
         out._m = m._for_units(out.ids, moved)
         return out
 

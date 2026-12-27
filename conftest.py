@@ -441,6 +441,13 @@ SHARED_BY_PARAMETER = (
     # parts made them again in each worker, about 270 s a run
     # (estimated).
     "surpyval/tests/test_json_serialisation.py",
+    # The Bayesian studies: a scenario's intervals of functions are read
+    # off the fits its parameters' test makes (cached in the process).
+    "surpyval/tests/calibration/test_coverage_laplace_families.py",
+    "surpyval/tests/calibration/test_coverage_laplace_regression.py",
+    "surpyval/tests/calibration/test_coverage_mixture_cure_bayes.py",
+    "surpyval/tests/calibration/test_sbc_bayes.py",
+    "surpyval/tests/calibration/test_sbc_recurrent_bayes.py",
 )
 
 # Modules whose tests share a module-scoped fixture that takes long to
@@ -455,6 +462,8 @@ SHARED_BY_PARAMETER = (
 # and univariate/joint/test_joint_edge_bounds.py, whose tests are long
 # themselves (DECISIONS.md, 18 Dec 2026).
 SHARED_BY_MODULE = (
+    # ``run``: 300 Bayesian fits, read by both its tests.
+    "surpyval/tests/calibration/test_sbc_competing_risks_bayes.py",
     # ``bend_varying``: 113 s (CI), 7 builds: about 680 s.
     "surpyval/tests/univariate/joint/test_joint_spline.py",
     # ``pair``: about 190 s (CI), 5 builds: about 760 s.

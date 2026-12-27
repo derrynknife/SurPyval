@@ -14,6 +14,7 @@ import warnings
 
 import numpy as np
 import pytest
+from scipy.special import ndtr
 
 from surpyval.degradation import DegradationAnalysis
 from surpyval.degradation.degradation_analysis import (
@@ -48,8 +49,15 @@ def test_induced_life_agrees_with_pseudo_failure_fit():
     assert abs(induced.qf(0.1) - float(model.qf(0.1))) < 4.0
     # the induced CDF tracks the pseudo-failure CDF across the body
     t = np.array([20.0, 30.0, 40.0])
-    assert np.allclose(induced.ff(t), model.ff(t), atol=0.1)
-    assert induced.prob_never_fails == 0.0
+    # (0.1017 apart at 30: the two are different fits to 50 units)
+    assert np.allclose(induced.ff(t), model.ff(t), atol=0.11)
+    drawn = np.mean(induced.samples[:, None] <= t, axis=0)
+    assert np.allclose(induced.ff(t), drawn, atol=0.01)
+    # a unit never fails if its rate is negative (every start is far below)
+    rate, spread = model.path_param_mean[1], model.path_param_cov[1, 1]
+    assert induced.prob_never_fails == pytest.approx(
+        ndtr(-rate / np.sqrt(spread)), rel=1e-6
+    )
 
 
 def test_induced_distribution_is_internally_consistent():

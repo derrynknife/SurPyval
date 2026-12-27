@@ -1,6 +1,9 @@
 """The likelihood-ratio and bootstrap bounds of a fitted
 :class:`~surpyval.univariate.parametric.RoystonParmarModel`
-(``cb(method="lr")``, ``"bootstrap"`` and ``"bca"``).
+(``cb(method="lr")``, ``"bootstrap"`` and ``"bca"``), and every bound on its
+quantiles, mean and coefficients (``quantile_cb``, ``mean_cb``,
+``param_cb``), over the same likelihood and refits
+(:mod:`surpyval._function_bounds`).
 
 The model's ``sf`` at ``x`` is a decreasing function of its linear
 predictor ``eta(x) = B(log x) gamma`` on every scale (Royston & Parmar
@@ -25,12 +28,23 @@ event, say) is left out and counted.
 
 from __future__ import annotations
 
+import copy
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
 
 from surpyval._bootstrap import Resample, Resampling
+from surpyval._function_bounds import (
+    LOG,
+    PLAIN,
+    Scale,
+    Source,
+    function_bounds,
+    life_scale,
+    over_refits,
+    past_a_mean,
+)
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval.univariate._refit_bounds import RefitBounds
 
@@ -122,6 +136,20 @@ def _resampling(model: RoystonParmarModel) -> Resampling:
     return Resampling(data.n, refit)
 
 
+def refit_bounds(model: RoystonParmarModel) -> RefitBounds:
+    """The case bootstrap of ``model``, kept while its coefficients are as
+    they are."""
+    _data(model, "Bootstrap")
+    point = np.asarray(model.params, dtype=float)
+    rb = model.__dict__.get("_refit_bounds")
+    if rb is None or rb.point != point.tobytes():
+        rb = RefitBounds(
+            lambda: _resampling(model), point, alternative="method='lr'"
+        )
+        model.__dict__["_refit_bounds"] = rb
+    return rb
+
+
 def boot_eta(
     model: RoystonParmarModel,
     basis: npt.NDArray,
@@ -133,14 +161,7 @@ def boot_eta(
 ) -> npt.NDArray:
     """The ``kind`` interval of the refits' ``eta = basis @ gamma``, with
     the one warning about the refits."""
-    _data(model, "Bootstrap")
-    point = np.asarray(model.params, dtype=float)
-    rb = model.__dict__.get("_refit_bounds")
-    if rb is None or rb.point != point.tobytes():
-        rb = RefitBounds(
-            lambda: _resampling(model), point, alternative="method='lr'"
-        )
-        model.__dict__["_refit_bounds"] = rb
+    rb = refit_bounds(model)
     fits = rb.refits(n_boot, random_state)
     fits.warn(
         advice="treat the bounds as rough, and compare them with "
@@ -153,3 +174,93 @@ def boot_eta(
     return rb.interval(
         kind, value, value(model), alpha_ci, bound, n_boot, random_state, fits
     )
+
+
+def _bounds_of(
+    model: RoystonParmarModel,
+    value: Any,
+    size: int,
+    scale: Scale,
+    how: tuple,
+    names: list[str],
+    past: Any = None,
+) -> npt.NDArray:
+    """The ``method`` bounds of ``size`` values, ``value(model, at)``, and
+    ``past`` in the same form
+    (:func:`~surpyval._function_bounds.function_bounds`)."""
+    method, alpha_ci, bound, n_boot, random_state = how
+
+    def read(of: Any) -> Any:
+        def values(theta: npt.NDArray, at: npt.NDArray) -> npt.NDArray:
+            # (not with_params, which refuses a spline that falls between
+            # two events: the likelihood allows one, and so do cb's bounds)
+            other = copy.copy(model)
+            other.params = theta
+            return np.asarray(of(other, at), dtype=float)
+
+        return values
+
+    return function_bounds(
+        Source(
+            np.asarray(model.params, dtype=float),
+            model.covariance,
+            lambda: region(model),
+            over_refits(
+                lambda: refit_bounds(model),
+                lambda refit: np.asarray(refit.params, dtype=float),
+            ),
+        ),
+        read(value),
+        size,
+        scale,
+        method,
+        alpha_ci,
+        bound,
+        n_boot,
+        random_state,
+        names,
+        None if past is None else read(past),
+    )
+
+
+def quantile_cb(
+    model: RoystonParmarModel, p: npt.NDArray, *how: Any
+) -> npt.NDArray:
+    """``quantile_cb``: on the log of the time."""
+    return _bounds_of(
+        model,
+        lambda m, at: m.qf(p[at]),
+        p.size,
+        LOG,
+        how,
+        names=[f"p = {v:g}" for v in p],
+    )
+
+
+def mean_cb(model: RoystonParmarModel, *how: Any) -> npt.NDArray:
+    """``mean_cb``: on the log of the mean, or on a scale that an infinite
+    mean (a tail as heavy as ``1 / t``) is an ordinary point of."""
+    return _bounds_of(
+        model,
+        lambda m, at: [m.mean()],
+        1,
+        life_scale(how[0], 0.0, float(model.qf(0.5))),
+        how,
+        names=["the mean"],
+        past=lambda m, at: [past_a_mean(m.Hf)],
+    )
+
+
+def param_cb(model: RoystonParmarModel, name: str, *how: Any) -> npt.NDArray:
+    """``param_cb``: a coefficient's profile for ``"lr"``, and its bounds as
+    they are (a coefficient can be of either sign) for the others."""
+    method, alpha_ci, bound = how[:3]
+    if method == "lr":
+        return np.asarray(
+            profile_bounds(region(model), name, alpha_ci, bound), dtype=float
+        )
+    k = model.parameter_names.index(name)
+    out = _bounds_of(
+        model, lambda m, at: [m.params[k]], 1, PLAIN, how, names=[name]
+    )
+    return np.atleast_1d(out[0])

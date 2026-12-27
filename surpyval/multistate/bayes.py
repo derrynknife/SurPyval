@@ -35,6 +35,7 @@ from surpyval.serialisation import (
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import check_alpha_ci, check_option
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The joint draws behind every prediction (``BayesianMultiState.draws``
 #: by default).
@@ -52,85 +53,43 @@ def _levels(alpha_ci: float, bound: str) -> list[float]:
     return [alpha_ci] if bound == "lower" else [1 - alpha_ci]
 
 
-class BayesianMultiState(SerialisableMixin):
-    """
-    A Bayesian parametric multi-state model
-    (``ParametricMultiState.fit_bayes``): a distribution for each
-    transition's hazard, each with its own posterior.
+class StatePredictions:
+    """The predictions of a multi-state model from joint draws of every
+    transition's parameters: the state occupation and transition
+    probabilities and the expected time in a state, their means over the
+    draws and credible intervals. What a fit gives them is ``mle`` (whose
+    equations are solved at each draw), ``transitions``, ``clock``,
+    ``_cache`` and ``_draw_models``; a fit whose draws carry weights
+    overrides ``_average`` and ``_quantile``."""
 
-    The likelihood is a product of one factor per transition, so with
-    priors stated a transition at a time their posteriors are
-    independent, and each is the
-    :class:`~surpyval.bayes.BayesianParametric` of its transition's
-    spells, in ``models``. The state occupation probabilities, the
-    transition probabilities and the expected time in a state come from
-    ``draws`` joint draws (one from each transition's posterior, fixed
-    seed): a prediction for a new unit is their mean, and a credible
-    interval their quantiles.
+    mle: Any
+    transitions: Any
+    clock: str
+    _cache: dict
 
-    Attributes
-    ----------
-    models : dict
-        Each transition's Bayesian fit, by ``(from, to)``.
-    transitions : TransitionMatrix
-        The states and the allowed transitions.
-    mle : ParametricMultiState
-        The maximum-likelihood fit to the same spells, whose start, data
-        and solver the predictions use.
-    draws : int
-        How many joint draws a prediction uses (1,000 by default). More
-        is slower in proportion: each draw solves the model's equations.
+    def _draw_models(self) -> list:
+        """The transitions' ordinary models, one list a joint draw."""
+        raise NotImplementedError
 
-    Examples
-    --------
-    >>> import surpyval as sp
-    >>> from surpyval.multistate import ParametricMultiState
-    >>> model = ParametricMultiState.fit_bayes(
-    ...     x=[2, 5, 3, 4, 6, 1, 7, 3, 8, 2], e=["ill", "dead", "dead",
-    ...     None, "ill", "dead", None, "ill", None, "dead"],
-    ...     state=["healthy", "ill", "healthy", "healthy", "healthy",
-    ...     "ill", "ill", "healthy", "ill", "healthy"],
-    ...     tl=[0, 2, 0, 0, 0, 0, 6, 0, 3, 0], dist=sp.Exponential,
-    ... )
-    >>> sorted(model.models)
-    [('healthy', 'dead'), ('healthy', 'ill'), ('ill', 'dead')]
-    >>> lo, hi = model.occupancy_cri(4.0, "dead")
-    >>> bool(lo < model.occupancy(4.0, "dead") < hi)
-    True
-    """
+    def _solver(self) -> Any:
+        """The model whose equations are solved at each draw, on its own
+        grid."""
+        return self.mle
 
-    model_tag = "BayesianMultiState"
+    def _average(self, values: npt.NDArray) -> npt.NDArray:
+        """The mean over the draws (the first axis)."""
+        out: npt.NDArray = np.mean(values, axis=0)
+        return out
 
-    def __init__(self, models: dict, mle: Any) -> None:
-        self.mle = mle
-        self.transitions = mle.transitions
-        self.models = {
-            pair: models[pair] for pair in self.transitions.transitions
-        }
-        self.clock = mle.clock
-        self.method = {k: m.method for k, m in self.models.items()}
-        self.draws = DRAWS
-        self._cache: dict = {}
-        self._joint: tuple | None = None
+    def _quantile(self, values: npt.NDArray, level: float) -> npt.NDArray:
+        """The ``level`` point over the draws (the first axis)."""
+        out: npt.NDArray = np.quantile(values, level, axis=0)
+        return out
 
     @property
     def states(self) -> tuple:
         """The states, in order."""
         return self.transitions.states
-
-    # -- joint draws ----------------------------------------------------------
-
-    def _draw_models(self) -> list:
-        """``draws`` lists of the transitions' ordinary models, one list
-        a joint draw."""
-        if self._joint is None or self._joint[0] != self.draws:
-            per = [
-                fit.draw_models(self.draws, random_state=SEED + h)
-                for h, fit in enumerate(self.models.values())
-            ]
-            self._joint = (self.draws, [list(r) for r in zip(*per)])
-            self._cache = {}
-        return self._joint[1]
 
     def _values(
         self,
@@ -145,14 +104,15 @@ class BayesianMultiState(SerialisableMixin):
         time in it (``"los"``) at the times ``x``, under each joint draw
         (for a regression, at the covariate row ``z``); and the mask of
         the times at or after ``s``."""
-        mle = self.mle
+        mle = self._solver()
         z = np.zeros(0) if z is None else np.asarray(z, dtype=float)
         s = mle._start(s)
         p0 = mle._p0(s, from_state)
         flat = np.asarray(x, dtype=float).ravel()
         ok = np.isfinite(flat) & (flat >= s)
         K = self.transitions.n_states
-        out = np.full((self.draws, flat.size, K), np.nan)
+        draws = self._draw_models()
+        out = np.full((len(draws), flat.size, K), np.nan)
         if not ok.any():
             return out, ok
         uniq, inverse = np.unique(flat[ok], return_inverse=True)
@@ -163,7 +123,6 @@ class BayesianMultiState(SerialisableMixin):
             tuple(uniq.tolist()),
             tuple(z.tolist()),
         )
-        draws = self._draw_models()
         if key not in self._cache:
             if self.clock == "forward":
                 # (the solver's grid set by the fitted model, as for its
@@ -196,10 +155,10 @@ class BayesianMultiState(SerialisableMixin):
         )
         v = vals[:, :, b]
         if levels is None:
-            out = np.mean(v, axis=0)
+            out = self._average(v)
             out[~ok] = np.nan
             return out
-        q = np.stack([np.quantile(v, lv, axis=0) for lv in levels], axis=-1)
+        q = np.stack([self._quantile(v, lv) for lv in levels], axis=-1)
         q[~ok] = np.nan
         return q if len(levels) == 2 else q[:, 0]
 
@@ -280,11 +239,88 @@ class BayesianMultiState(SerialisableMixin):
         K = self.transitions.n_states
         xs = np.asarray(x, dtype=float)
         rows = [
-            self._values("P", xs.ravel(), s, self.states[a])[0].mean(axis=0)
+            self._average(self._values("P", xs.ravel(), s, self.states[a])[0])
             for a in range(K)
         ]
         out = np.stack(rows, axis=1)  # (m, K from, K to)
         return out.reshape(xs.shape + (K, K))
+
+
+@names_its_missing_bounds
+class BayesianMultiState(StatePredictions, SerialisableMixin):
+    """
+    A Bayesian parametric multi-state model
+    (``ParametricMultiState.fit_bayes``): a distribution for each
+    transition's hazard, each with its own posterior.
+
+    The likelihood is a product of one factor per transition, so with
+    priors stated a transition at a time their posteriors are
+    independent, and each is the
+    :class:`~surpyval.bayes.BayesianParametric` of its transition's
+    spells, in ``models``. The state occupation probabilities, the
+    transition probabilities and the expected time in a state come from
+    ``draws`` joint draws (one from each transition's posterior, fixed
+    seed): a prediction for a new unit is their mean, and a credible
+    interval their quantiles.
+
+    Attributes
+    ----------
+    models : dict
+        Each transition's Bayesian fit, by ``(from, to)``.
+    transitions : TransitionMatrix
+        The states and the allowed transitions.
+    mle : ParametricMultiState
+        The maximum-likelihood fit to the same spells, whose start, data
+        and solver the predictions use.
+    draws : int
+        How many joint draws a prediction uses (1,000 by default). More
+        is slower in proportion: each draw solves the model's equations.
+
+    Examples
+    --------
+    >>> import surpyval as sp
+    >>> from surpyval.multistate import ParametricMultiState
+    >>> model = ParametricMultiState.fit_bayes(
+    ...     x=[2, 5, 3, 4, 6, 1, 7, 3, 8, 2], e=["ill", "dead", "dead",
+    ...     None, "ill", "dead", None, "ill", None, "dead"],
+    ...     state=["healthy", "ill", "healthy", "healthy", "healthy",
+    ...     "ill", "ill", "healthy", "ill", "healthy"],
+    ...     tl=[0, 2, 0, 0, 0, 0, 6, 0, 3, 0], dist=sp.Exponential,
+    ... )
+    >>> sorted(model.models)
+    [('healthy', 'dead'), ('healthy', 'ill'), ('ill', 'dead')]
+    >>> lo, hi = model.occupancy_cri(4.0, "dead")
+    >>> bool(lo < model.occupancy(4.0, "dead") < hi)
+    True
+    """
+
+    model_tag = "BayesianMultiState"
+
+    def __init__(self, models: dict, mle: Any) -> None:
+        self.mle = mle
+        self.transitions = mle.transitions
+        self.models = {
+            pair: models[pair] for pair in self.transitions.transitions
+        }
+        self.clock = mle.clock
+        self.method = {k: m.method for k, m in self.models.items()}
+        self.draws = DRAWS
+        self._cache: dict = {}
+        self._joint: tuple | None = None
+
+    # -- joint draws ----------------------------------------------------------
+
+    def _draw_models(self) -> list:
+        """``draws`` lists of the transitions' ordinary models, one list
+        a joint draw."""
+        if self._joint is None or self._joint[0] != self.draws:
+            per = [
+                fit.draw_models(self.draws, random_state=SEED + h)
+                for h, fit in enumerate(self.models.values())
+            ]
+            self._joint = (self.draws, [list(r) for r in zip(*per)])
+            self._cache = {}
+        return self._joint[1]
 
     def param_cri(
         self,
@@ -449,38 +485,9 @@ def fit(
     return BayesianMultiState(models, mle)
 
 
-class BayesianMultiStateRegression(BayesianMultiState):
-    """
-    A Bayesian parametric multi-state regression
-    (``ParametricMultiStateRegression.fit_bayes``): a regression for
-    each transition's hazard, each with its own posterior.
-
-    The likelihood is a product of one factor per transition, so with
-    priors stated a transition at a time their posteriors are
-    independent, and each is the :class:`~surpyval.bayes.BayesianRegression`
-    of its transition's spells and covariates, in ``models``. The
-    predictions are for one covariate row ``Z`` per call: the state
-    occupation probabilities, the transition probabilities and the
-    expected time in a state come from ``draws`` joint draws (one from
-    each transition's posterior, fixed seed) solved at that row through
-    the fitted model's own equations; a prediction for a new unit is
-    their mean, a credible interval their quantiles.
-
-    Examples
-    --------
-    >>> from surpyval import ExponentialPH
-    >>> from surpyval.datasets import load_mgus2
-    >>> from surpyval.multistate import ParametricMultiStateRegression
-    >>> df = load_mgus2(spells=True).iloc[::4]
-    >>> model = ParametricMultiStateRegression.fit_bayes(
-    ...     df["x"], df[["male"]], df["e"], df["state"], tl=df["tl"],
-    ...     i=df["id"], model=ExponentialPH)
-    >>> lo, hi = model.occupancy_cri(120.0, [1], "death")
-    >>> bool(lo < model.occupancy(120.0, [1], "death") < hi)
-    True
-    """
-
-    model_tag = "BayesianMultiStateRegression"
+class StateRegressionPredictions(StatePredictions):
+    """:class:`StatePredictions` of a regression, at one covariate row
+    ``Z`` a call."""
 
     def _z(self, Z: Any) -> npt.NDArray:
         z: npt.NDArray = self.mle._z(Z)
@@ -580,11 +587,50 @@ class BayesianMultiStateRegression(BayesianMultiState):
         K = self.transitions.n_states
         xs = np.asarray(x, dtype=float)
         rows = [
-            self._values("P", xs.ravel(), s, self.states[a], z)[0].mean(axis=0)
+            self._average(
+                self._values("P", xs.ravel(), s, self.states[a], z)[0]
+            )
             for a in range(K)
         ]
         out = np.stack(rows, axis=1)
         return out.reshape(xs.shape + (K, K))
+
+
+@names_its_missing_bounds
+class BayesianMultiStateRegression(
+    StateRegressionPredictions, BayesianMultiState
+):
+    """
+    A Bayesian parametric multi-state regression
+    (``ParametricMultiStateRegression.fit_bayes``): a regression for
+    each transition's hazard, each with its own posterior.
+
+    The likelihood is a product of one factor per transition, so with
+    priors stated a transition at a time their posteriors are
+    independent, and each is the :class:`~surpyval.bayes.BayesianRegression`
+    of its transition's spells and covariates, in ``models``. The
+    predictions are for one covariate row ``Z`` per call: the state
+    occupation probabilities, the transition probabilities and the
+    expected time in a state come from ``draws`` joint draws (one from
+    each transition's posterior, fixed seed) solved at that row through
+    the fitted model's own equations; a prediction for a new unit is
+    their mean, a credible interval their quantiles.
+
+    Examples
+    --------
+    >>> from surpyval import ExponentialPH
+    >>> from surpyval.datasets import load_mgus2
+    >>> from surpyval.multistate import ParametricMultiStateRegression
+    >>> df = load_mgus2(spells=True).iloc[::4]
+    >>> model = ParametricMultiStateRegression.fit_bayes(
+    ...     df["x"], df[["male"]], df["e"], df["state"], tl=df["tl"],
+    ...     i=df["id"], model=ExponentialPH)
+    >>> lo, hi = model.occupancy_cri(120.0, [1], "death")
+    >>> bool(lo < model.occupancy(120.0, [1], "death") < hi)
+    True
+    """
+
+    model_tag = "BayesianMultiStateRegression"
 
     def to_dict(self) -> dict:
         """A strict-JSON dictionary: the maximum-likelihood fit and each

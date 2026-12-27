@@ -27,6 +27,7 @@ from surpyval.recurrent.nonparametric.mcf import (
     NonParametricCounting,
     _lawless_nadeau_var,
     _observation_origin,
+    set_jackknife,
 )
 from surpyval.serialisation import (
     Codec,
@@ -49,6 +50,7 @@ from surpyval.utils.event_history_data import (
     refuses_unmodelled_data,
 )
 from surpyval.utils.model_data import RecurrentData
+from surpyval.utils.no_bayes import STEP_FUNCTION, refuses_fit_bayes
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
     notes_text,
@@ -65,6 +67,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     unknown_cause_error,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 
 def _cause_model(data: Any, cause: Any) -> Any:
@@ -83,6 +86,7 @@ def _cause_model(data: Any, cause: Any) -> Any:
     model.var = _lawless_nadeau_var(
         data, x, r, d, counted=label_mask(data.e, cause)
     )
+    set_jackknife(model, data, counted=label_mask(data.e, cause))
     model.origin = _observation_origin(data)
     # Its bootstrap resamples the items of the whole data, and refits
     # this cause's curve to each resample.
@@ -112,6 +116,65 @@ def _labels(labels: list) -> list:
     return [label_from_native(v) for v in labels]
 
 
+def plotting_axes(ax: Any) -> Any:
+    """``ax``, or the current axes where it is ``None``."""
+    if ax is None:
+        import matplotlib.pyplot as plt
+
+        ax = plt.gcf().gca()
+    return ax
+
+
+def plot_cause(
+    ax: Any, x: np.ndarray, mcf: np.ndarray, cb: Any, cause: Any
+) -> None:
+    """One cause's MCF as a step line on ``ax``, with its two-sided bounds
+    ``cb`` (or ``None``) in its colour."""
+    (line,) = ax.step(
+        x,
+        mcf,
+        where="post",
+        label=str(cause),
+        color=plotting.next_color(ax),
+        linewidth=plotting.LINE_WIDTH if plotting.theme_enabled() else None,
+    )
+    if cb is None:
+        return
+    if plotting.theme_enabled():
+        ax.fill_between(
+            x,
+            cb[:, 0],
+            cb[:, 1],
+            step="post",
+            color=line.get_color(),
+            alpha=plotting.BAND_ALPHA,
+            linewidth=0,
+        )
+    else:
+        ax.step(
+            x,
+            cb,
+            where="post",
+            color=line.get_color(),
+            linestyle="--",
+            linewidth=0.8,
+        )
+
+
+def finish_cause_plot(ax: Any, model: Any) -> Any:
+    """The legend and labels of a plot of ``model``'s causes' MCFs."""
+    plotting.style_axes(ax)
+    plotting.style_legend(ax, title="Cause")
+    label_axes(ax, getattr(model, "unit", None), "Mean cumulative function")
+    return ax
+
+
+@refuses_fit_bayes(
+    "CauseSpecificMCF",
+    STEP_FUNCTION,
+    "Use CauseSpecificNHPP.fit_bayes.",
+)
+@names_its_missing_bounds
 class CauseSpecificMCF(SerialisableMixin):
     """
     Cause-specific Mean Cumulative Function for a recurrent process with
@@ -143,6 +206,9 @@ class CauseSpecificMCF(SerialisableMixin):
     >>> model.mcf([4, 10], "seal")
     array([1.5, 2. ])
     """
+
+    #: ``tr`` is an argument of the fits only to be refused where finite
+    _refuses_right_truncation = True
 
     # What the fit made of the data it was given (from a SurpyvalData:
     # how the terminal flags a were read), shown by the repr; empty
@@ -267,8 +333,10 @@ class CauseSpecificMCF(SerialisableMixin):
         """Confidence bounds on the cause-specific MCF for the event type
         ``event``; ``kwargs`` are those of
         ``NonParametricCounting.mcf_cb``, and so is ``method``:
-        ``'wald'`` (the default) is its normal-approximation interval
-        with the cause's Lawless-Nadeau robust variance; ``'bootstrap'``
+        ``'wald'`` (the default) is its Wald interval, by default with the
+        cause's jackknife variance and Student's t on its count, from the
+        risk sets and the cause's own steps (``variance='robust'``: the
+        Lawless-Nadeau variance with the normal quantile); ``'bootstrap'``
         the case bootstrap's percentile interval, the items (with all
         their rows, of every cause) drawn with replacement and the
         cause's MCF refitted to each resample (Cook and Lawless 2007,
@@ -314,50 +382,17 @@ class CauseSpecificMCF(SerialisableMixin):
 
         With ``plot_bounds`` each cause's pointwise two-sided
         ``1 - alpha_ci`` bounds are drawn as dashed steps in the colour of
-        its MCF. The arguments are keyword only.
+        its MCF, where they are known (see
+        :meth:`NonParametricCounting.mcf_cb`). The arguments are keyword
+        only.
         """
         check_alpha_ci(alpha_ci)
-        if ax is None:
-            import matplotlib.pyplot as plt
-
-            ax = plt.gcf().gca()
+        ax = plotting_axes(ax)
         for cause in self.event_types:
             model = self.models[cause]
-            (line,) = ax.step(
-                model.x,
-                model.mcf_hat,
-                where="post",
-                label=str(cause),
-                color=plotting.next_color(ax),
-                linewidth=(
-                    plotting.LINE_WIDTH if plotting.theme_enabled() else None
-                ),
-            )
-            if plot_bounds and model.var is not None:
-                cb = model.mcf_cb(model.x, alpha_ci=alpha_ci)
-                if plotting.theme_enabled():
-                    ax.fill_between(
-                        model.x,
-                        cb[:, 0],
-                        cb[:, 1],
-                        step="post",
-                        color=line.get_color(),
-                        alpha=plotting.BAND_ALPHA,
-                        linewidth=0,
-                    )
-                else:
-                    ax.step(
-                        model.x,
-                        cb,
-                        where="post",
-                        color=line.get_color(),
-                        linestyle="--",
-                        linewidth=0.8,
-                    )
-        plotting.style_axes(ax)
-        plotting.style_legend(ax, title="Cause")
-        label_axes(ax, getattr(self, "unit", None), "Mean cumulative function")
-        return ax
+            cb = model._drawn_bounds(alpha_ci) if plot_bounds else None
+            plot_cause(ax, model.x, model.mcf_hat, cb, cause)
+        return finish_cause_plot(ax, self)
 
     #: Removed in v0.30: ``fit`` takes the data object itself.
     fit_from_recurrent_data = RemovedName("call fit(data)", "0.30")
@@ -431,10 +466,9 @@ class CauseSpecificMCF(SerialisableMixin):
             is shared across causes, so a delayed entry shrinks the risk set
             for every cause until the item enters at ``tl``.
         tr : array like or scalar, optional
-            Right-truncation time of each item, given like ``tl``: the end of
-            its observation
-            window. The item stays in the (shared) at-risk set up to ``tr``,
-            exactly as if it had an end-of-observation (``c=1``) row there.
+            Accepted for a uniform interface; a finite value (right
+            truncation) is refused: give the end of an item's observation
+            as a ``c=1`` row.
 
         Returns
         -------

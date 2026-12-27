@@ -28,7 +28,7 @@ def test_633_interval_starts_do_not_cap_the_offset():
     # though the likelihood rises to -896.85 at gamma = 5.2.
     xl, xr, c = _inspected_weibull()
     model = _quiet(surv.Weibull.fit, xl=xl, xr=xr, c=c, offset=True)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.gamma > 5.0
     assert model.neg_ll() < 896.86
 
@@ -90,7 +90,7 @@ def test_632_an_interior_offset_maximum_is_found_on_interval_data():
         lfp=True,
         zi=True,
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert abs(model.gamma - 4.2765) < 1e-3
     assert model.neg_ll() < 746.453
 

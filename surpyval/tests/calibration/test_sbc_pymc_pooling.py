@@ -35,6 +35,7 @@ from scipy import stats
 
 import surpyval as sp
 from surpyval.tests.bayes import kit
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     smoke_reps,
@@ -47,6 +48,8 @@ MODULES = (
     "surpyval/pymc/",
     "surpyval/univariate/parametric/distributions/weibull.py",
 )
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound("a posterior sampled in PyMC")
 
 pytestmark = pytest.mark.calibration
 

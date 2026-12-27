@@ -15,6 +15,7 @@ from autograd import grad
 
 from surpyval import GeneralizedF, LogNormal
 from surpyval.univariate.parametric.fitters import mle
+from surpyval.utils.wald_maximum import wald_as_computed
 
 _P = [1e-10, 1e-12, 1e-15, 1e-20, 1e-30, 1e-100, 1e-200, 1e-320]
 
@@ -135,17 +136,22 @@ def test_a_fit_run_to_the_limit_stops_where_p_still_counts(run_to_the_limit):
     assert 0 < model.neg_ll() - limit.neg_ll() < 0.04
 
 
-def test_its_wald_bounds_are_the_lognormals(run_to_the_limit):
-    # The Hessian was singular where the search ended, and none was given
+def test_its_covariance_is_the_lognormals(run_to_the_limit):
+    # The Hessian was singular where the search ended, and none was given.
+    # (What the Wald bounds would be, but for the rule of
+    # ``utils.wald_maximum``: fit the simpler law for them.)
     model, limit = run_to_the_limit
+    with wald_as_computed():
+        quantile, sf = model.quantile_cb([0.1, 0.9]), model.cb([2.0])
+        params = {name: model.param_cb(name) for name in ("mu", "sigma")}
     np.testing.assert_allclose(
-        model.quantile_cb([0.1, 0.9]), limit.quantile_cb([0.1, 0.9]), rtol=1e-3
+        quantile, limit.quantile_cb([0.1, 0.9]), rtol=1e-3
     )
-    for name in ("mu", "sigma"):
-        np.testing.assert_allclose(
-            model.param_cb(name), limit.param_cb(name), rtol=1e-3
-        )
-    np.testing.assert_allclose(model.cb([2.0]), limit.cb([2.0]), atol=1e-3)
+    for name, found in params.items():
+        np.testing.assert_allclose(found, limit.param_cb(name), rtol=1e-3)
+    np.testing.assert_allclose(sf, limit.cb([2.0]), atol=1e-3)
+    with pytest.warns(UserWarning, match="no finite maximum"):
+        assert np.isnan(model.quantile_cb([0.1, 0.9])).all()
 
 
 def test_its_likelihood_ratio_bounds_are_the_regions(run_to_the_limit):

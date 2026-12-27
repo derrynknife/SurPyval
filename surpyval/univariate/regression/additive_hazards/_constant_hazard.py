@@ -25,9 +25,10 @@ from scipy.optimize import minimize
 
 from surpyval._likelihood_ratio.check import reports, warn_unsettled
 from surpyval._likelihood_ratio.search import critical_value, signed_side
+from surpyval.utils.linalg import finite_svd
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
-from .._likelihood_ratio import lr_search
+from .._likelihood_ratio import lr_search, says_on_the_boundary
 
 
 def restricted_mean(h: npt.NDArray, tau: npt.NDArray) -> npt.NDArray:
@@ -85,7 +86,7 @@ def _reaches_0(search: Any, row: npt.NDArray, crit: float) -> bool:
         return False
     start = params[free] - root @ along * (slope @ params) / size
     # (the directions at right angles to ``along`` keep the hazard at 0)
-    others = root @ np.linalg.svd(along.reshape(1, -1))[2][1:].T
+    others = root @ finite_svd(along.reshape(1, -1))[2][1:].T
     least = search.neg_ll(params)
 
     def drop(v: npt.NDArray) -> float:
@@ -107,6 +108,7 @@ def _reaches_0(search: Any, row: npt.NDArray, crit: float) -> bool:
     return False
 
 
+@says_on_the_boundary
 @reports
 def constant_hazard_rmst_lr(
     model: Any,

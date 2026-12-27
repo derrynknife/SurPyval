@@ -43,7 +43,9 @@ def test_the_emission_at_a_far_logit_is_0_and_1(fitted, logit):
     q = expit(logit)
     np.testing.assert_allclose(E[r, o], q, rtol=1e-14, atol=0)
     np.testing.assert_allclose(E[r, r], expit(-logit), rtol=1e-14, atol=0)
-    np.testing.assert_allclose(dE[0, r, o], q * (1 - q), rtol=1e-13, atol=0)
+    # (1 - q written so that it is not 0 where q is 1 but for exp(-logit))
+    want = q * expit(-logit)
+    np.testing.assert_allclose(dE[0, r, o], want, rtol=1e-13, atol=0)
 
 
 @pytest.mark.parametrize("logit", FAR)

@@ -27,6 +27,7 @@ from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.univariate.regression._likelihood_ratio import (
     LikelihoodRegion,
 )
+from surpyval.utils.no_maximum import fit_anyway
 
 #: Exponential data: ``d`` failures in total time on test ``T``.
 _X = np.array([0.4, 1.1, 1.9, 2.3, 3.8, 5.0, 6.2, 9.7])
@@ -462,8 +463,9 @@ def test_a_ray_with_no_deviance_on_the_way_has_no_crossing():
     c = [0, 0, 0, 1, 0, 0, 0, 1, 0, 0]
     tl = [32.24, 39.47, 56.52, 48.36, 41.82, 35.33, 53.45, 48.91, 32.45, 20.17]
     with warnings.catch_warnings():
-        warnings.simplefilter("ignore")  # (no finite maximum)
-        model = sp.LogNormal.fit(x, c=c, tl=tl)
+        warnings.simplefilter("ignore")
+        with fit_anyway():  # (refused otherwise: there is no maximum)
+            model = sp.LogNormal.fit(x, c=c, tl=tl)
         got = model.cb([57.94], alpha_ci=0.2, bound="upper", method="lr")
     # (the largest sf over the region: the likelihood written out with
     # scipy.stats, on a grid and then polished)

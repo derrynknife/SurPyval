@@ -312,7 +312,7 @@ def test_630_kijima_ii_likelihood_keeps_the_gaps_of_aged_items():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = GeneralizedRenewal.fit(x, i, c, kijima="ii")
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.q == pytest.approx(0.954, abs=1e-3)
     far = -model._neg_ll(np.array([611.0, 88.5, 1.04]))
     assert far < model.log_likelihood - 5
@@ -587,7 +587,7 @@ def test_728_gradient_search_where_written_and_bounds_reached():
         warnings.simplefilter("error")
         kijima = GeneralizedRenewal.fit(x, i, c)
         ara = ARA.fit(x, i, c, m=2)
-    assert kijima.maximum == ara.maximum == "verified"
+    assert kijima.maximum == ara.maximum == "not proven"
     assert kijima.q < 1e-12 and ara.rho > 1 - 1e-12
     # The perfect-repair maximum: a Weibull renewal process
     assert kijima.log_likelihood == pytest.approx(-12.5054426749, abs=1e-8)
@@ -794,7 +794,7 @@ def test_746_cox_lewis_beta_in_its_own_units():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = ARI.fit(x, i, c, baseline=CoxLewis, m=1)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.rho < 1e-10
     assert model.log_likelihood == pytest.approx(-2329.17357703663, abs=1e-6)
 

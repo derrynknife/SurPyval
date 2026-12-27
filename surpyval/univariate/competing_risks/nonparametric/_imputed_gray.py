@@ -35,6 +35,7 @@ from surpyval.univariate.competing_risks.nonparametric.gray_test import (
     score_and_variance,
 )
 from surpyval.utils import is_missing_event
+from surpyval.utils.linalg import finite_pinv
 
 
 def _groups(group: Any, N: int) -> tuple[npt.NDArray, list]:
@@ -219,7 +220,7 @@ def imputed_gray_test(
     Vbar = np.mean(Vs, axis=0)
     B = np.atleast_2d(np.cov(np.array(Us).T, ddof=1))
     q = K - 1
-    Vinv = np.linalg.pinv(Vbar)
+    Vinv = finite_pinv(Vbar)
     r = float((1.0 + 1.0 / M) * np.trace(B @ Vinv) / q)
     stat = float(Ubar @ Vinv @ Ubar) / (1.0 + r)
     if r <= 1e-12:

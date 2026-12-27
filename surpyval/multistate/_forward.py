@@ -21,6 +21,11 @@ expansion,
 :math:`A(b) - A(a)` the matrix of the transitions' cumulative hazard
 increments (the integral of :math:`Q`, exactly), :math:`c_1, c_2` the
 two Gauss-Legendre points of the interval and :math:`[X, Y] = XY - YX`.
+Where a transition has masses of its own (the counts of a distribution
+on counts, a mass at 0, an exact time) the solution steps over each
+such instant with :math:`I + dA` (:mod:`surpyval.multistate._jumps`), and
+:math:`A` here is what is left between them.
+
 It is exact where the hazards are constant (or proportional to each
 other) on the interval, and otherwise in error by
 :math:`O(\delta^5)`. Working with cumulative hazards keeps every step
@@ -50,7 +55,7 @@ import numpy.typing as npt
 from scipy.linalg import expm
 
 from surpyval.multistate._core import with_diagonal
-from surpyval.multistate._hazards import refuse_undefined
+from surpyval.multistate._hazards import is_signed, refuse_undefined
 
 #: The default accuracy of :math:`P(s, t)`: the largest absolute error of
 #: a row (the sum of the absolute errors of its elements).
@@ -61,11 +66,7 @@ MAX_NODES = 2**16
 # The largest cumulative hazard increment a step's generator takes (a
 # larger one, an infinite one included, is held at it). It only keeps
 # the increments' part of the matrix exponential's argument finite (the
-# Magnus term is not capped): scipy's scaling and squaring (Al-Mohy &
-# Higham 2009) is accurate to rounding in norm for increments to 1e38
-# against mpmath at 80 digits, and nan from 1e40 (numpy 2.5.3, scipy
-# 1.18.1), so
-# 1e30 leaves eight decades of margin. A cap must not be small: holding
+# Magnus term is not capped). A cap must not be small: holding
 # a rate's increment at it changes the chances of the paths through its
 # state (about rate / increment), not only of staying, and the old cap
 # of 700 gave a wrong likelihood wherever a step's increment passed it
@@ -79,16 +80,95 @@ def _generators(
     to: npt.NDArray,
     k: int,
     cap: float = _CERTAIN,
+    signed: bool = False,
 ) -> npt.NDArray:
     """``(m, K, K)``: the increments ``dH`` (``(m, n_transitions)``) as
     the matrices of the transitions, minus their row sums on the
-    diagonal."""
+    diagonal; one below 0 is rounding, but for ``signed`` ones."""
     A = np.zeros((dH.shape[0], k, k))
-    A[:, frm, to] = np.clip(dH, 0.0, cap)
+    A[:, frm, to] = np.clip(dH, -cap if signed else 0.0, cap)
     return with_diagonal(A)
 
 
+#: Below this (the maximum absolute row sum) a matrix is exponentiated by
+#: its series to the 8th power, whose remainder is under 0.05^9 / 9! = 6e-18
+_SERIES = 0.05
+
+
+def _exponentials(A: npt.NDArray) -> npt.NDArray:
+    """``expm`` of each of a stack of matrices: by the series, in stacked
+    multiplications, where a matrix is small (the steps of a fine grid are),
+    and by ``scipy`` elsewhere."""
+    if A.ndim != 3 or A.shape[0] == 0:
+        return expm(A)
+    with np.errstate(invalid="ignore"):
+        small = np.abs(A).sum(axis=2).max(axis=1) <= _SERIES
+    if not small.any():
+        return expm(A)
+    out = np.empty_like(A)
+    B = A[small]
+    identity = np.eye(A.shape[1])
+    # (in four multiplications, as Paterson and Stockmeyer group them)
+    B2 = B @ B
+    B4 = B2 @ B2
+    low = identity + B + B2 @ (identity / 2.0 + B / 6.0)
+    high = identity / 24.0 + B / 120.0 + B2 / 720.0 + B2 @ (B / 5040.0)
+    high = high + B4 / 40320.0
+    out[small] = low + B4 @ high
+    if not small.all():
+        out[~small] = expm(A[~small])
+    return out
+
+
+#: The largest norm of a step's generator that scipy's ``expm`` takes. Its
+#: error is about the rounding times the norm wherever units go back and
+#: forth between states (1e-9 at 1e7, 1e-5 at 1e11): past the accuracy of a
+#: step, which no halving of the step then cures, as the halves have the
+#: error between them.
+_EXPM_MAX_NORM = 1e3
+
+
+def exponential(omega: npt.NDArray) -> npt.NDArray:
+    """``(m, K, K)``: the exponentials of the matrices ``omega``, whose rows
+    sum to 0, right at any norm.
+
+    A large one is scaled down by a power of 2 and squared back, each row
+    divided by its sum, which is 1, at every squaring: that takes off the
+    rounding, which would otherwise double each time (as
+    :func:`~surpyval.multistate._generator.transition_matrix` does for
+    constant rates; a step's generator can also have elements below 0, of
+    the commutator, off the diagonal)."""
+    with np.errstate(invalid="ignore", over="ignore"):
+        norm = np.abs(omega).sum(axis=-1).max(axis=-1, initial=0.0)
+        far = np.flatnonzero((norm > _EXPM_MAX_NORM) & (norm < np.inf))
+    if far.size == 0:
+        return _exponentials(omega)
+    out = np.empty(omega.shape)
+    near = np.setdiff1d(np.arange(norm.size), far)
+    if near.size:
+        out[near] = _exponentials(omega[near])
+    squarings = np.frexp(norm[far])[1]
+    # (the most squarings first, so that those still to do are a slice)
+    order = np.argsort(-squarings, kind="stable")
+    far, squarings = far[order], squarings[order]
+    P = _exponentials(np.ldexp(omega[far], -squarings[:, None, None]))
+    for j in range(int(squarings[0])):
+        p = P[: int(np.count_nonzero(squarings > j))]
+        p[:] = p @ p
+        total = p.sum(axis=-1, keepdims=True)
+        # (a sum far from 1 is no rounding: elements below 0 that grow)
+        p /= np.where(np.abs(total - 1.0) < 0.5, total, 1.0)
+    out[far] = P
+    return out
+
+
 Hazards = Callable[[npt.NDArray, bool], npt.NDArray]
+#: The most that the commutator of a step may take from the rates out of a
+#: state: what its "probabilities" can be above 1, relative. On a grid
+#: refined to an accuracy it is far below (under 1e-5 at 1e-9); on one
+#: planned for other hazards the step is of the second order in place of the
+#: fourth where this holds it.
+_MOST_BELOW = 0.05
 _GAUSS = np.sqrt(3.0) / 6.0
 _MAGNUS = np.sqrt(3.0) / 12.0
 
@@ -116,7 +196,8 @@ def _step(
     c = 0.5 * (a + b)
     r1 = _checked(cumhaz, c - _GAUSS * d, True)
     r2 = _checked(cumhaz, c + _GAUSS * d, True)
-    return _step_values(d, r1, r2, Ha, Hb, frm, to, k)
+    signed = is_signed(cumhaz)
+    return _step_values(d, r1, r2, Ha, Hb, frm, to, k, signed)
 
 
 def gauss_points(
@@ -138,17 +219,48 @@ def _step_values(
     frm: npt.NDArray,
     to: npt.NDArray,
     k: int,
+    signed: bool = False,
 ) -> npt.NDArray:
     """:func:`_step` from the hazards ``r1``, ``r2`` at the
     :func:`gauss_points` of intervals of lengths ``d``."""
-    q1 = _generators(r1, frm, to, k, np.inf)
-    q2 = _generators(r2, frm, to, k, np.inf)
+    q1 = _generators(r1, frm, to, k, np.inf, signed)
+    q2 = _generators(r2, frm, to, k, np.inf, signed)
     # (P' = P Q multiplies on the right, so the commutator is [Q(c1),
     # Q(c2)], the transpose of the usual Y' = A Y's [A(c2), A(c1)])
-    comm = q1 @ q2 - q2 @ q1
-    omega = _generators(Hb - Ha, frm, to, k)
-    omega = omega + (_MAGNUS * d**2)[:, None, None] * comm
-    return expm(omega)
+    with np.errstate(over="ignore", invalid="ignore"):
+        # (past the largest number the increment is nan, and said so)
+        omega = _generators(Hb - Ha, frm, to, k, signed=signed)
+        comm = (_MAGNUS * d**2)[:, None, None] * (q1 @ q2 - q2 @ q1)
+        # (a generator with elements below 0 off its diagonal has
+        # "probabilities" that grow: over a step far too long for its
+        # hazards, a likelihood without a limit)
+        below = np.minimum(comm, 0.0)
+        below[:, np.arange(k), np.arange(k)] = 0.0
+        most = -below.sum(axis=-1).min(axis=-1, initial=0.0)
+        held = np.flatnonzero(~(most <= _MOST_BELOW))
+        comm[held] *= (_MOST_BELOW / most[held])[:, None, None]
+    # (one past the largest number is left out)
+    comm[held[~np.isfinite(most[held])]] = 0.0
+    return exponential(omega + comm)
+
+
+def _two_steps(
+    cumhaz: Hazards,
+    nodes: npt.NDArray,
+    H: npt.NDArray,
+    frm: npt.NDArray,
+    to: npt.NDArray,
+    k: int,
+) -> npt.NDArray:
+    """For each interval between ``nodes``: its step over its two
+    halves."""
+    a, b = nodes[:-1], nodes[1:]
+    mid = 0.5 * (a + b)
+    Hm = _checked(cumhaz, mid)
+    out: npt.NDArray = _step(cumhaz, a, mid, H[:-1], Hm, frm, to, k) @ _step(
+        cumhaz, mid, b, Hm, H[1:], frm, to, k
+    )
+    return out
 
 
 def _halves(
@@ -162,26 +274,37 @@ def _halves(
     """For each interval between ``nodes``: its step over its two halves,
     and that step's difference from the one-step value (the maximum
     absolute row sum)."""
-    a, b = nodes[:-1], nodes[1:]
-    mid = 0.5 * (a + b)
-    Hm = _checked(cumhaz, mid)
-    one = _step(cumhaz, a, b, H[:-1], H[1:], frm, to, k)
-    two = _step(cumhaz, a, mid, H[:-1], Hm, frm, to, k) @ _step(
-        cumhaz, mid, b, Hm, H[1:], frm, to, k
-    )
+    one = _step(cumhaz, nodes[:-1], nodes[1:], H[:-1], H[1:], frm, to, k)
+    two = _two_steps(cumhaz, nodes, H, frm, to, k)
     diff = np.abs(one - two).sum(axis=2).max(axis=1)
     return two, diff
 
 
-def _product(steps: npt.NDArray, k: int) -> npt.NDArray:
+def _product(
+    steps: npt.NDArray, k: int, first: npt.NDArray | None = None
+) -> npt.NDArray:
     """``(m, K, K)``: the running products of ``steps`` (``(m - 1, K,
-    K)``), starting from the identity."""
+    K)``), starting from ``first`` (the identity)."""
+    P = np.eye(k) if first is None else first
     out = np.empty((steps.shape[0] + 1, k, k))
-    P = np.eye(k)
     out[0] = P
-    for j in range(steps.shape[0]):
-        P = P @ steps[j]
-        out[j + 1] = P
+    out[1:] = P @ _prefixes(steps)
+    return out
+
+
+def _prefixes(steps: npt.NDArray) -> npt.NDArray:
+    """``steps[0] @ ... @ steps[j]`` for each ``j``, by pairs: the prefixes
+    of the products of each pair give every other one, and one more stacked
+    multiplication the rest, so that a grid of thousands of steps is a few
+    dozen calls of ``matmul``, not one each."""
+    m = steps.shape[0]
+    if m < 2:
+        return steps.copy()
+    pairs = _prefixes(steps[0 : m - 1 : 2] @ steps[1::2])
+    out = np.empty_like(steps)
+    out[0] = steps[0]
+    out[1::2] = pairs
+    out[2::2] = pairs[: (m - 1) // 2] @ steps[2::2]
     return out
 
 
@@ -194,6 +317,7 @@ def _refine(
     to: npt.NDArray,
     k: int,
     floor: float = 0.0,
+    limit: int = MAX_NODES,
 ) -> npt.NDArray:
     """``nodes`` with every interval halved until its two halves agree
     with its one step to ``tol * length / scale`` (or to ``floor``, where
@@ -201,32 +325,61 @@ def _refine(
     shape below 1 at 0, the difference falls little faster than the
     length, and the relative rule alone would halve it to the limit of
     the grid). Each interval's fate depends only on itself, so a node set
-    holds the same points however far it reaches."""
+    holds the same points however far it reaches, short of
+    :data:`MAX_NODES`: a warning says where they do not reach the
+    accuracy."""
+    nodes, left, worst = refine(
+        cumhaz, nodes, scale, tol, frm, to, k, floor, limit
+    )
+    if left > 0:
+        from surpyval.utils.warnings import caller_stacklevel
+
+        warnings.warn(
+            "The transition probabilities did not reach their accuracy "
+            f"({tol:g} per row) within {MAX_NODES} grid points: the "
+            f"largest step error is {left:.3g}, between "
+            f"t = {nodes[worst]:g} and {nodes[worst + 1]:g}. A hazard "
+            "changes very fast there (a fitted shape far from 1, say); "
+            "the probabilities nearby are less accurate.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+    return nodes
+
+
+def refine(
+    cumhaz: Hazards,
+    nodes: npt.NDArray,
+    scale: float,
+    tol: float,
+    frm: npt.NDArray,
+    to: npt.NDArray,
+    k: int,
+    floor: float,
+    most: int,
+) -> tuple[npt.NDArray, float, int]:
+    """``(nodes, left, worst)``: :func:`_refine` within ``most`` nodes, the
+    largest error of a step it leaves above its tolerance (0 where it
+    leaves none) and that step's interval."""
     while True:
         H = _checked(cumhaz, nodes)
         _, diff = _halves(cumhaz, nodes, H, frm, to, k)
         bad = (diff > tol * np.diff(nodes) / scale) & (diff > floor)
         if not np.any(bad):
-            return nodes
+            return nodes, 0.0, 0
         a, b = nodes[:-1][bad], nodes[1:][bad]
         mid = 0.5 * (a + b)
         # (an interval can halve only so far in floating point)
         ok = (mid > a) & (mid < b)
-        if not np.any(ok) or nodes.size + int(ok.sum()) > MAX_NODES:
-            from surpyval.utils.warnings import caller_stacklevel
-
-            worst = int(np.argmax(diff))
-            warnings.warn(
-                "The transition probabilities did not reach their accuracy "
-                f"({tol:g} per row) within {MAX_NODES} grid points: the "
-                f"largest step error is {float(diff[worst]):.3g}, between "
-                f"t = {nodes[worst]:g} and {nodes[worst + 1]:g}. A hazard "
-                "changes very fast there (a fitted shape far from 1, say); "
-                "the probabilities nearby are less accurate.",
-                UserWarning,
-                stacklevel=caller_stacklevel(),
-            )
-            return nodes
+        room = most - nodes.size
+        if not np.any(ok) or room <= 0:
+            worst = int(np.argmax(np.where(bad, diff, 0.0)))
+            return nodes, float(diff[worst]), worst
+        if int(ok.sum()) > room:
+            # (the worst of them first)
+            by = np.where(ok, diff[bad], -1.0)
+            ok = np.zeros(ok.size, dtype=bool)
+            ok[np.argsort(-by, kind="stable")[:room]] = True
         nodes = np.sort(np.concatenate([nodes, mid[ok]]))
 
 
@@ -235,12 +388,14 @@ class Plan:
     """Where the product integral is taken for :math:`P(s, t)` at some
     times: a grid from ``s`` (``nodes``), and for each time its last
     node at or before it and the nodes of the partial step from there
-    (``tails``, ``None`` where the time is a node)."""
+    (``tails``, ``None`` where the time is a node). ``atoms`` are the
+    nodes with a mass, stepped over with the hazards' ``jumps``."""
 
     nodes: npt.NDArray
     times: npt.NDArray
     last: npt.NDArray
     tails: list
+    atoms: npt.NDArray
 
 
 def plan(
@@ -253,6 +408,7 @@ def plan(
     k: int,
     tol: float = DEFAULT_TOL,
     breaks: npt.ArrayLike = (),
+    floor: float = 0.0,
 ) -> Plan:
     """
     The grid of :math:`P(s, t)` at ``times`` (unique, all at or after
@@ -272,6 +428,8 @@ def plan(
     time. ``breaks`` are times where a hazard may jump or be infinite
     (the start of a distribution's support), made nodes: the error
     estimate holds only where the hazards are smooth in an interval.
+    ``floor`` is a step's error that is always small enough (see
+    :func:`_refine`).
     """
     times = np.asarray(times, dtype=float)
     end = float(times.max()) if times.size else s
@@ -284,7 +442,9 @@ def plan(
             for lo, hi in zip(reach[:-1], reach[1:])
         ]
     )
-    breaks = np.asarray(breaks, dtype=float).ravel()
+    jumps = getattr(cumhaz, "jumps", None)
+    atoms = np.empty(0) if jumps is None else jumps.times(s, end)
+    breaks = np.concatenate([np.asarray(breaks, dtype=float).ravel(), atoms])
     breaks = breaks[(breaks > s) & (breaks < start[-1])]
     nodes = _refine(
         cumhaz,
@@ -294,6 +454,8 @@ def plan(
         frm,
         to,
         k,
+        floor,
+        MAX_NODES + atoms.size,
     )
     last = np.searchsorted(nodes, times, side="right") - 1
     tails: list = []
@@ -303,10 +465,32 @@ def plan(
         else:
             tails.append(
                 _refine(
-                    cumhaz, np.array([nodes[j], t]), scale, tol, frm, to, k
+                    cumhaz,
+                    np.array([nodes[j], t]),
+                    scale,
+                    tol,
+                    frm,
+                    to,
+                    k,
+                    floor,
                 )
             )
-    return Plan(nodes=nodes, times=times, last=last, tails=tails)
+    return Plan(nodes=nodes, times=times, last=last, tails=tails, atoms=atoms)
+
+
+def _masses(
+    cumhaz: Hazards, grid: Plan, nodes: npt.NDArray, k: int
+) -> tuple[npt.NDArray, dict]:
+    """The matrix of the mass at the first of ``nodes`` (the identity
+    without one), and those of the later ones by the position of the node
+    in ``nodes``."""
+    jumps = getattr(cumhaz, "jumps", None)
+    atoms = grid.atoms[grid.atoms <= nodes[-1]]
+    if jumps is None or atoms.size == 0:
+        return np.eye(k), {}
+    at = np.searchsorted(nodes, atoms)
+    found = dict(zip(at.tolist(), jumps.matrices(atoms)))
+    return found.pop(0, np.eye(k)), found
 
 
 def evaluate(
@@ -324,21 +508,54 @@ def evaluate(
     if grid.times.size == 0:
         return out
     top = int(grid.last.max()) + 1
-    nodes = grid.nodes[:top]
-    if nodes.size > 1:
-        H = _checked(cumhaz, nodes)
-        steps, _ = _halves(cumhaz, nodes, H, frm, to, k)
-        P = _product(steps, k)
-    else:
-        P = np.eye(k)[None]
+    # (the grid's intervals and every partial step's in one evaluation of
+    # the hazards)
+    pieces = [grid.nodes[:top]] + [t for t in grid.tails if t is not None]
+    steps = _pieces_steps(cumhaz, pieces, frm, to, k)
+    first, masses = _masses(cumhaz, grid, grid.nodes[:top], k)
+    for j, M in masses.items():
+        steps[0][j - 1] = steps[0][j - 1] @ M
+    P = _product(steps[0], k, first)
+    tails = iter(steps[1:])
     for n, (j, tail) in enumerate(zip(grid.last, grid.tails)):
-        if tail is None:
-            out[n] = P[j]
-            continue
-        H = _checked(cumhaz, tail)
-        steps, _ = _halves(cumhaz, tail, H, frm, to, k)
-        out[n] = P[j] @ _chain(steps)
+        out[n] = P[j] if tail is None else P[j] @ _chain(next(tails))
     return out
+
+
+def _pieces_steps(
+    cumhaz: Hazards,
+    pieces: list,
+    frm: npt.NDArray,
+    to: npt.NDArray,
+    k: int,
+) -> list:
+    """:func:`_two_steps` of each of the ``pieces`` (sets of nodes), the
+    hazards of all of them evaluated together: a model's functions cost
+    much the same for one time as for hundreds."""
+    a = np.concatenate([t[:-1] for t in pieces])
+    b = np.concatenate([t[1:] for t in pieces])
+    if a.size == 0:
+        return [np.empty((0, k, k)) for _ in pieces]
+    mid = 0.5 * (a + b)
+    m = a.size
+    H = _checked(cumhaz, np.concatenate([a, mid, b]))
+    Ha, Hm, Hb = H[:m], H[m : 2 * m], H[2 * m :]
+    lo, hi = np.concatenate([a, mid]), np.concatenate([mid, b])
+    c1, c2 = gauss_points(lo, hi)
+    r = _checked(cumhaz, np.concatenate([c1, c2]), True)
+    half = _step_values(
+        hi - lo,
+        r[: 2 * m],
+        r[2 * m :],
+        np.concatenate([Ha, Hm]),
+        np.concatenate([Hm, Hb]),
+        frm,
+        to,
+        k,
+        is_signed(cumhaz),
+    )
+    both = half[:m] @ half[m:]
+    return np.split(both, np.cumsum([t.size - 1 for t in pieces])[:-1])
 
 
 def _chain(steps: npt.NDArray) -> npt.NDArray:
@@ -355,11 +572,13 @@ def _simpson(
     frm: npt.NDArray,
     to: npt.NDArray,
     k: int,
+    masses: dict | None = None,
 ) -> tuple[npt.NDArray, npt.NDArray]:
     """From :math:`P` at ``nodes[0]`` (``P0``): :math:`P` at every node
     and the integral of :math:`P` from ``nodes[0]`` to each, by
     Simpson's rule on each interval (its middle reached by the first
-    half of its step)."""
+    half of its step). ``masses`` are the matrices of the masses at the
+    nodes, taken after the interval ending there is integrated."""
     a, b = nodes[:-1], nodes[1:]
     mid = 0.5 * (a + b)
     H = _checked(cumhaz, nodes)
@@ -375,6 +594,8 @@ def _simpson(
         area[j + 1] = area[j] + (b[j] - a[j]) / 6.0 * (
             P[j] + 4.0 * Pm + P[j + 1]
         )
+        if masses and j + 1 in masses:
+            P[j + 1] = P[j + 1] @ masses[j + 1]
     return P, area
 
 
@@ -395,10 +616,11 @@ def integrate(
         return out
     top = int(grid.last.max()) + 1
     nodes = grid.nodes[:top]
+    first, masses = _masses(cumhaz, grid, nodes, k)
     if nodes.size > 1:
-        P, area = _simpson(cumhaz, nodes, np.eye(k), frm, to, k)
+        P, area = _simpson(cumhaz, nodes, first, frm, to, k, masses)
     else:
-        P, area = np.eye(k)[None], np.zeros((1, k, k))
+        P, area = first[None], np.zeros((1, k, k))
     for n, (j, tail) in enumerate(zip(grid.last, grid.tails)):
         if tail is None:
             out[n] = area[j]

@@ -35,6 +35,8 @@ from surpyval.utils import is_missing_event, refuse_time_values
 from surpyval.utils.deprecation import ambiguous_item_ids
 from surpyval.utils.recurrent_data import takes_terminal_column
 from surpyval.utils.units import takes_unit
+from surpyval.utils.ways_out import MEANING, kind_of, who_takes
+from surpyval.utils.weights import refuse_unsupported_weights
 
 
 class fitter_method:
@@ -98,8 +100,12 @@ def frame_column(
 
     A name that is not a column raises a ``ValueError`` naming the
     argument and the columns there are; ``time=True`` also refuses
-    durations and dates (#480).
+    durations and dates (#480). Two names in a list are the ends of a
+    range, read as a two-column array.
     """
+    if isinstance(name, list) and len(name) == 2:
+        ends = [frame_column(df, k, arg, time) for k in name]
+        return np.column_stack(ends)
     if name not in df.columns:
         raise ValueError(
             f"{arg}={name!r} is not a column of the DataFrame; its columns "
@@ -253,10 +259,19 @@ def call_fit(
     takes_any = any(p.kind is p.VAR_KEYWORD for p in params.values())
     for key in arrays:
         if params and not takes_any and key not in params:
+            if key == "w":
+                raise refuse_unsupported_weights(
+                    fitter, method, arg_names.get(key, key)
+                )
             raise ValueError(
                 f"{_fitter_name(fitter)}.{method} takes no `{key}`, so "
                 f"{method}_from_df cannot use the column given as "
-                f"`{arg_names.get(key, key)}`"
+                f"`{arg_names.get(key, key)}`. "
+                + (
+                    who_takes(key, kind_of(params.keys()))
+                    if key in MEANING
+                    else ""
+                )
             )
     for key in fit_options:
         if key in arrays:
@@ -442,6 +457,10 @@ class UnivariateDataFrameMixin:
         =========================
         Distribution        : Weibull
         Fitted by           : MLE
+        Maximum             : local. With an offset the likelihood has no
+                              highest point. These are the sensible estimates,
+                              and nothing is wrong with your data. how="MPS"
+                              has a highest point, where the data allow it.
         Data                : 389 units: 389 events at 10 unique times
         Offset (gamma)      : 39.76557772434183
         Parameters          :
@@ -997,6 +1016,12 @@ class RecurrentRegressionDataFrameMixin:
         """
         refuse_recurrent_column_names(fit_options, "Z")
         return fit_from_columns(self, locals())
+
+
+class RecurrentRegressionBayesDataFrameMixin:
+    """``fit_bayes_from_df`` for a recurrent-event regression with a
+    ``fit_bayes``: the columns of an event log, read as
+    :meth:`RecurrentRegressionDataFrameMixin.fit_from_df` reads them."""
 
     @fitter_method
     @ambiguous_item_ids(

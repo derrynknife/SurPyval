@@ -25,12 +25,21 @@ failure times, the earliest observed), not with the package's
 simulators.
 """
 
+import functools
+
 import numpy as np
 import pytest
 from scipy import stats
 
 import surpyval as sp
 from surpyval.tests.bayes import kit
+from surpyval.tests.calibration._covers import covers
+from surpyval.tests.calibration._credible import (
+    ALPHA,
+    check_functions,
+    curve,
+    intervals,
+)
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     smoke_reps,
@@ -45,6 +54,21 @@ MODULES = (
     "surpyval/univariate/competing_risks/parametric/",
     "surpyval/univariate/parametric/distributions/lognormal.py",
     "surpyval/univariate/parametric/distributions/weibull.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_incidence_and_b10_intervals_hold_their_level",
+        "ParametricCompetingRisks[bayes]",
+        ("cri:cif", "quantile_cri:qf"),
+        "credible",
+    ),
+    covers(
+        "test_credible_intervals_of_functions",
+        "ParametricCompetingRisks[bayes]",
+        ("cri:sf", "cri:ff", "param_cri"),
+        "credible",
+    ),
 )
 
 pytestmark = pytest.mark.calibration
@@ -83,6 +107,31 @@ def _simulate(truth, rng):
     return x, e.astype(object)
 
 
+#: The credible intervals of functions kept from the run's fits
+#: (_credible.py).
+FUNCTIONS: list = []
+
+
+def _function_answers(truth):
+    """The all-cause survival and failure probability at ``AT``, and each
+    cause's parameters."""
+    H = sum((AT / a) ** b for a, b in truth.values())
+    answers = {
+        "sf": (float(np.exp(-H)), curve("sf", AT, None)),
+        "ff": (float(-np.expm1(-H)), curve("ff", AT, None)),
+    }
+    for cause, values in truth.items():
+        for p, value in zip(("alpha", "beta"), values):
+            answers[f"{cause} {p}"] = (
+                value,
+                lambda m, cause=cause, p=p: m.param_cri(
+                    cause, p, alpha_ci=ALPHA
+                ),
+            )
+    return answers
+
+
+@functools.cache
 def run(reps=REPS, seed=SEED):
     """The PIT values of the checked quantities, by name."""
     priors = _priors()
@@ -106,6 +155,7 @@ def run(reps=REPS, seed=SEED):
         pits["b10"].append(
             float(np.mean(model.quantile_draws(0.1) < exact.qf(0.1)))
         )
+        FUNCTIONS.append(intervals(model, _function_answers(truth)))
     return {k: np.asarray(v) for k, v in pits.items()}, refused
 
 
@@ -131,3 +181,9 @@ def test_incidence_and_b10_intervals_hold_their_level():
         if p < kit.KS_LEVEL:
             problems.append(f"{name}: PIT not uniform (KS p {p:.2g})")
     assert not problems, problems
+
+
+def test_credible_intervals_of_functions():
+    """``cri`` and ``param_cri`` of the same fits (_credible.py)."""
+    run()
+    check_functions("ParametricCompetingRisks", FUNCTIONS)

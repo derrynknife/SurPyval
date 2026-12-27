@@ -341,6 +341,7 @@ OBJECTIVES = {
         lambda case: _regression(fitted(case))
     ),
     "surpyval.univariate.regression.FrailtyModel": _spied,
+    "surpyval.CompetingRisksFrailty": _spied,
     "surpyval.univariate.competing_risks.regression.fine_gray"
     ".FineGrayModel": _spied,
     "surpyval.univariate.regression.SemiParametricRegressionModel": (

@@ -276,7 +276,11 @@ def test_additive_hazards_warns_on_positivity_boundary():
     c = np.r_[np.zeros(61), np.ones(30)]
     with pytest.warns(UserWarning, match="positivity boundary"):
         model = sp.ExponentialAH.fit(x, Z, c=c)
-    assert model.maximum == "unverified"
+    # It is the maximum all the same, and proven: one failure in the 1501
+    # units of time that the group was watched for (that failure's hazard
+    # is above 0: a zero gradient)
+    assert model.maximum == "verified" and model.held_at is None
+    assert model.params.sum() == pytest.approx(1 / 1501, rel=1e-3)
 
 
 def test_additive_hazards_warns_on_the_support_boundary():
@@ -288,11 +292,13 @@ def test_additive_hazards_warns_on_the_support_boundary():
     Z = np.random.binomial(1, 0.5, 300).reshape(-1, 1).astype(float)
     x = Weibull.random(300, 10, 2) * np.exp(1.5 * Z[:, 0])
     with pytest.warns(
-        UserWarning,
-        match="boundary of the model's support.*may have stopped short of it",
-    ):
+        UserWarning, match="boundary of the model's support"
+    ) as said:
         model = WeibullAH.fit(x, Z)
-    assert model.maximum == "unverified"
+    # It is the maximum on that boundary (#2190), so nothing says that it
+    # may be short of it
+    assert not any("stopped short" in str(w.message) for w in said)
+    assert model.maximum == "not proven" and model.held_at in x
     H = np.ravel(model.model.Hf(x, Z, *model.params))
     assert H.min() >= 0 and H.min() < 1e-6
 

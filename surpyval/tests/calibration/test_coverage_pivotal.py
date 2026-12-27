@@ -29,6 +29,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     process_pool,
@@ -38,6 +39,15 @@ from surpyval.tests.calibration._montecarlo import (
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/univariate/parametric/distributions/weibull.py",)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_pivotal_bounds_cover",
+        "Weibull[MPP]",
+        ("param_cb", "quantile_cb:qf", "cb:sf"),
+        "pivotal",
+    ),
+)
 
 REPS = smoke_reps(1000)
 SEED = 13112026

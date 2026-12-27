@@ -2,7 +2,9 @@
 
 import itertools
 import warnings
+from collections import Counter
 from decimal import Decimal, localcontext
+from fractions import Fraction
 from types import SimpleNamespace
 
 import autograd.numpy as anp
@@ -392,7 +394,7 @@ def test_fit_recovers_the_rates():
     model = Hypoexponential.fit(x, stages=2)
     assert isinstance(model, Parametric)
     assert model.k == 2
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     se = model.standard_errors()
     assert np.all(np.abs(model.params - [0.5, 2.0]) < 3 * se)
     assert model.params[0] < model.params[1]
@@ -405,7 +407,7 @@ def test_fit_with_censoring_and_truncation_is_a_maximum():
     c = (x > 8).astype(int)
     x = np.minimum(x, 8)
     model = Hypoexponential.fit(x, c, tl=0.5, stages=2)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     data = SurpyvalData(x, c, tl=0.5)
     best = _neg_ll(model, data)
     for step in ([1, 0], [0, 1], [1, 1], [1, -1]):
@@ -419,7 +421,7 @@ def test_fit_with_censoring_and_truncation_is_a_maximum():
 def test_erlang_data_give_equal_rates():
     x = Gamma.random(200, 3, 1.0, random_state=2)
     model = Hypoexponential.fit(x, stages=3)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     rates = model.params
     assert np.all(np.diff(rates) >= 0)
     assert np.ptp(rates) < 1e-2 * rates.mean()
@@ -1043,3 +1045,95 @@ def test_2043_a_point_is_the_same_alone_and_among_others():
             function = getattr(Hypoexponential, name)
             alone = [function(t, *rates) for t in x]
             np.testing.assert_array_equal(function(x, *rates), alone)
+
+
+# -- far past the end of the life (#2269) -------------------------------------
+
+
+def _from_exact_fractions(x, rates):
+    """The functions at ``x`` from the partial fractions of the transform
+    ``prod_j r_j / (s + r_j)``, whose coefficients, repeated rates' too, are
+    exact rational numbers: a stage rate ``a`` that comes ``p`` times gives
+    ``c_i / (s + a)^i`` for ``i`` to ``p``. Only the exponentials and logs
+    are rounded, to 300 digits."""
+    count = Counter(Fraction(float(r)) for r in rates)
+    x, least = Fraction(float(x)), min(count)
+    with localcontext() as context:
+        context.prec = 300
+        context.Emin, context.Emax = -(10**17), 10**17
+
+        def decimal(v):
+            return Decimal(v.numerator) / Decimal(v.denominator)
+
+        f = R = Decimal(0)
+        for a, p in count.items():
+            # the Taylor series of the other rates' factors at s = -a
+            series = [a**p] + [Fraction(0)] * (p - 1)
+            for b in (b for b in count.elements() if b != a):
+                factor = [b / (b - a) * (-1 / (b - a)) ** n for n in range(p)]
+                series = [
+                    sum(series[i] * factor[n - i] for i in range(n + 1))
+                    for n in range(p)
+                ]
+            power = [Fraction(1)]
+            for j in range(1, p):
+                power.append(power[-1] * x / j)
+            density = survival = Fraction(0)
+            for i in range(1, p + 1):
+                c = series[p - i]
+                density += c * power[i - 1]
+                survival += c * sum(power[j] / a ** (i - j) for j in range(i))
+            e = (-decimal((a - least) * x)).exp()
+            f, R = f + e * decimal(density), R + e * decimal(survival)
+        shared = decimal(least * x)
+        return {
+            "hf": float(f / R),
+            "Hf": float(shared - R.ln()),
+            "log_df": float(f.ln() - shared),
+        }
+
+
+@pytest.mark.parametrize(
+    "rates, times",
+    [
+        # three slow stages: the entries grow as x^2, and were nan once that
+        # passed the largest double; the hazard was off from 1e13 (0.15% at
+        # 1e17), and 1 for 0.001 at 1e20
+        ([1.0, 1.0, 1.0, 1000.0], [1e6, 1e13, 1e18, 1e155, 1e200, 1e308]),
+        ([1.0, 1.0, 1.0, 0.001], [1e6, 1e13, 1e17, 1e20, 1e308]),
+        # the issue's rates
+        ([1.0, 1.0, 1000.0, 1000.0], [1e2, 1e18, 1e19, 1e300]),
+        # many stages: nan, or a cumulative hazard of 34 for 5e7, from some
+        # hundreds of mean lives
+        ([1.0] * 50, [5e4, 5e7, 1e12, 1e25]),
+        ([1.0] * 100, [3e4, 5e4, 1e5, 1e18]),
+        # slow and fast stages in turn, and a slow one next to others
+        ([0.3, 7.0, 0.3] * 10, [1e4, 1e9, 1e16, 1e40]),
+        ([0.5] * 22 + [0.5 * (1 + 2.0**-30)] * 3, [1e4, 1e9, 1e16, 1e40]),
+    ],
+)
+def test_issue_2269_far_past_the_end_of_the_life(rates, times):
+    x = np.array(times)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = {
+            fn: getattr(Hypoexponential, fn)(x, *rates)
+            for fn in ("sf", "ff", "df", "hf", "Hf", "log_ff", "log_df")
+        }
+    exact = [_from_exact_fractions(t, rates) for t in times]
+    for fn in ("hf", "Hf", "log_df"):
+        want = np.array([values[fn] for values in exact])
+        assert np.allclose(got[fn], want, rtol=1e-13, atol=0), fn
+    gone = got["Hf"] > 800
+    assert gone[1:].all()
+    assert (got["sf"][gone] == 0).all() and (got["df"][gone] == 0).all()
+    assert (got["ff"][gone] == 1).all() and (got["log_ff"][gone] == 0).all()
+
+
+def test_issue_2269_the_mean_residual_life_far_out():
+    # once it is in the last of its slowest stages, that one's mean and those
+    # of the stages after it; nan before with 50 stages from 1e6 mean lives
+    for rates, want in (([1.0] * 50, 1.0), ([1.0, 1.0, 0.001], 1000.0)):
+        model = Hypoexponential.from_params(rates)
+        got = model.mrl(np.array([1e17, 1e18, 1e25, 1e200, 1e307]))
+        assert np.allclose(got, want, rtol=1e-12, atol=0)

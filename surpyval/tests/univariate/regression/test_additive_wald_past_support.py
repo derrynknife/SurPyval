@@ -406,7 +406,8 @@ def test_an_adjusted_curve_over_a_negative_hazard_is_nan(adjusted, on):
     # (a time at which every row has a survival keeps its number)
     late = no_warnings(getattr(adjusted, on), LATE, 0.0)
     assert np.isfinite(late).all()
-    np.testing.assert_array_equal(out[3:], late)
+    # (to rounding: a sum over more times at once can end a digit apart)
+    np.testing.assert_allclose(out[3:], late, rtol=1e-13)
 
 
 @pytest.mark.parametrize("name", ["WeibullAH", "NormalAH", "ExponentialAH"])

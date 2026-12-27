@@ -14,7 +14,8 @@ This module holds the two probability vectors and their search scales
 multinomial-logit scale against its diagonal, :math:`\eta_{ro} =
 \log(e_{ro} / e_{rr})`, a probability held at a given value taken out
 of its row first; and the estimated initial probabilities on the
-multinomial-logit scale against the first of them. The likelihood (the
+multinomial-logit scale against the first of them. Covariates can act on
+the logits of both (:mod:`._hidden_covariates`). The likelihood (the
 forward algorithm) is in :mod:`surpyval.multistate.panel`.
 """
 
@@ -28,6 +29,12 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.multistate._hidden_covariates import (
+    NO_EFFECTS,
+    Effects,
+    pair_label,
+    softmax_rows,
+)
 from surpyval.multistate.transitions import TransitionMatrix
 
 
@@ -67,6 +74,9 @@ def held_rest(values: Any) -> tuple[float, float]:
 #: diagonal, an initial probability's against the reference state's)
 #: beyond this has run off: the probability is going to 0 or to 1.
 RUNAWAY_LOGIT = 14.0
+#: The logit at which a probability is held on an end of its range: the
+#: exponential of minus it is 0.
+END_LOGIT = 1000.0
 #: Where the search starts each estimated misclassification probability.
 START_PROBABILITY = 0.1
 #: A logit beyond which the softmax is scaled down (_scaled_exp). Below
@@ -99,7 +109,7 @@ ESTIMATE = "estimate"
 
 
 def _pair_name(tm: TransitionMatrix, r: int, o: int) -> str:
-    return f"{tm.states[r]} recorded as {tm.states[o]}: probability"
+    return f"{pair_label(tm, (r, o))}: probability"
 
 
 def _initial_name(tm: TransitionMatrix, r: int) -> str:
@@ -286,9 +296,13 @@ class Hidden:
     probabilities of a hidden Markov model, with their search scales.
 
     The search vector ``eta`` holds the estimated misclassification
-    probabilities' logits (in the order of ``pairs``), then the logits
-    of the estimated initial probabilities but the first. The reported
-    parameters are the probabilities themselves, in that order."""
+    probabilities' logits (in the order of ``pairs``), then the
+    coefficients of the covariates that act on them (``effects``), on
+    their search scale, then the logits of the estimated initial
+    probabilities but the first, then the coefficients on those
+    (``initial_effects``). The reported parameters are the probabilities
+    themselves (at ``Z = 0``) and the coefficients per unit of each
+    covariate, in that order."""
 
     def __init__(
         self,
@@ -297,6 +311,8 @@ class Hidden:
         held: npt.NDArray,
         initial: npt.NDArray,
         initial_free: Any = (),
+        effects: Effects = NO_EFFECTS,
+        initial_effects: Effects = NO_EFFECTS,
     ):
         self.tm = tm
         self.K = K = tm.n_states
@@ -308,7 +324,12 @@ class Hidden:
         self.initial_given = np.asarray(initial, dtype=float)
         self.initial_free = np.asarray(initial_free, dtype=np.intp)
         self.n_pi = max(int(self.initial_free.size) - 1, 0)
-        self.n = self.n_e + self.n_pi
+        self.effects = effects
+        # (the emissions' part of the search vector: logits, coefficients)
+        self.n_emit = self.n_e + effects.n
+        self.initial_effects = initial_effects
+        self.n_init = self.n_pi + initial_effects.n
+        self.n = self.n_emit + self.n_init
         # which true state each reading can come from: (K true, K read)
         possible = np.eye(K, dtype=bool)
         for (r, o), value in zip(self.pairs, self.held):
@@ -338,20 +359,173 @@ class Hidden:
         if states.size < 2:
             given = np.zeros(self.K)
             given[states] = 1.0
-            return Hidden(self.tm, self.pairs, self.held, given, ())
-        return Hidden(self.tm, self.pairs, self.held, np.zeros(self.K), states)
+            return self._with(given, ())
+        return self._with(np.zeros(self.K), states)
+
+    def _with(
+        self,
+        initial: Any,
+        initial_free: Any,
+        effects: Effects | None = None,
+        initial_effects: Effects | None = None,
+    ) -> Hidden:
+        return Hidden(
+            self.tm,
+            self.pairs,
+            self.held,
+            initial,
+            initial_free,
+            self.effects if effects is None else effects,
+            (
+                self.initial_effects
+                if initial_effects is None
+                else initial_effects
+            ),
+        )
+
+    @property
+    def free_pairs(self) -> list:
+        """The pairs ``(true, recorded)`` whose probability is
+        estimated."""
+        return [self.pairs[k] for k in self.free]
+
+    @property
+    def initial_states(self) -> list:
+        """The states whose initial probability has a logit (every
+        estimated one but the first, the reference)."""
+        return [int(r) for r in self.initial_free[1:]]
+
+    def informs(self, read: npt.NDArray, r: int) -> npt.NDArray:
+        """Which rows (``read`` the recorded state, or -1 where a row
+        states the true one) can be a reading of the true state ``r``:
+        those that say something of its misclassification
+        probabilities."""
+        read = np.asarray(read)
+        return (read >= 0) & self.possible[r, read]
+
+    def with_effects_fitted(
+        self, Z: npt.NDArray, read: npt.NDArray, firsts: npt.NDArray
+    ) -> tuple[Hidden, dict, dict]:
+        """The model with the coefficients the rows ``Z`` can estimate
+        (``firsts`` each unit's first), and the columns they cannot, by
+        pair and by state (``Effects.fitted_to``)."""
+        effects, aliased = self.effects.fitted_to(
+            self.free_pairs, Z, lambda pair: self.informs(read, pair[0])
+        )
+        initial, aliased_initial = self.initial_effects.fitted_to(
+            self.initial_states, Z, lambda state: firsts
+        )
+        fitted = self._with(
+            self.initial_given, self.initial_free, effects, initial
+        )
+        return fitted, aliased, aliased_initial
+
+    def run_offs(
+        self, Z: npt.NDArray, read: npt.NDArray, starts: tuple
+    ) -> list[tuple]:
+        r"""The directions of the search vector along which no unit's
+        likelihood falls, as covariates separate the readings: ``(key,
+        columns of Z, direction)``, ``key`` the pair or the initial state.
+
+        A unit's likelihood is a sum over its paths of true states of
+        products of probabilities. The chance :math:`e_{ro}(z)` of a row
+        recorded as ``o`` in state ``r`` rises with its logit, and that of
+        every other reading of ``r`` falls, on any path; the rest does not
+        move. So a direction that moves the logit at no row recorded as
+        ``o`` down, and at no other that could be a reading of ``r`` up,
+        lowers no term of any unit's likelihood. Of an initial probability
+        the same holds with the units that can only have started in the
+        state, those that cannot, and those that might have, whose logit
+        may not move. Whether it raises a unit's likelihood is for the
+        caller to see (``PanelMultiState._fit``).
+
+        ``read`` are the readings of the rows ``Z``, and ``starts`` the
+        units' first rows with the states each could have been in there, a
+        mask a row."""
+        from surpyval.univariate.trials_maximum import separating_line
+
+        out = []
+        sets = (
+            (self.effects, self.free_pairs, 0, self.n_e),
+            (
+                self.initial_effects,
+                self.initial_states,
+                self.n_emit,
+                self.n_emit + self.n_pi,
+            ),
+        )
+        first, own = starts
+        for effects, keys, base, coefs in sets:
+            for k, key in enumerate(keys):
+                mine = np.flatnonzero(effects.on == k)
+                if mine.size == 0:
+                    continue
+                cols = effects.col[mine]
+                if isinstance(key, tuple):
+                    rows = self.informs(read, key[0])
+                    X = Z[rows][:, cols]
+                    up = read[rows] == key[1]
+                    down = ~up
+                else:
+                    X = Z[first][:, cols]
+                    can = own[:, key]
+                    others = np.delete(own, key, axis=1).any(axis=1)
+                    up, down = can, others
+                if not (up.any() and down.any()):
+                    continue
+                line = separating_line(X, up, down)
+                if line is None:
+                    continue
+                a, g = line
+                d = np.zeros(self.n)
+                d[base + k] = a + float(g @ effects.mean[mine])
+                d[coefs + mine] = g * effects.sd[mine]
+                out.append((key, cols[g != 0], d))
+        return out
+
+    def aliased_effects(self) -> list[tuple]:
+        """The ``(pair or state, column of Z)`` of each coefficient on a
+        probability that was asked for and could not be estimated."""
+        return self.effects.aliased(
+            self.free_pairs
+        ) + self.initial_effects.aliased(self.initial_states)
+
+    def effect_names(self) -> list[str]:
+        """The names of the coefficients on the misclassification
+        probabilities."""
+        return self.effects.names(self.free_pairs, self.tm)
+
+    def initial_probability_names(self) -> list[str]:
+        """The names of the estimated initial probabilities."""
+        return [_initial_name(self.tm, r) for r in self.initial_states]
+
+    def initial_effect_names(self) -> list[str]:
+        """The names of the coefficients on the initial probabilities."""
+        return self.initial_effects.names(self.initial_states, self.tm)
 
     def names(self) -> list[str]:
         tm = self.tm
         out = [_pair_name(tm, *self.pairs[k]) for k in self.free]
-        out += [_initial_name(tm, r) for r in self.initial_free[1:]]
+        out += self.effect_names()
+        out += self.initial_probability_names()
+        out += self.initial_effect_names()
+        return out
+
+    def is_probability(self) -> npt.NDArray:
+        """Which of the reported parameters are probabilities (the others
+        are coefficients)."""
+        out = np.ones(self.n, dtype=bool)
+        out[self.n_e : self.n_emit] = False
+        out[self.n_emit + self.n_pi :] = False
         return out
 
     # -- the probabilities and their derivatives ----------------------------
 
     def emission(self, eta: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
         """``E`` (K true, K recorded) and ``dE`` (n_e, K, K), its
-        derivatives by the estimated probabilities' logits."""
+        derivatives by the estimated probabilities' logits ``eta`` (where
+        covariates act on them, those of one visit; :meth:`_by_state`
+        takes many)."""
         K = self.K
         E = np.eye(K)
         dE = np.zeros((self.n_e, K, K))
@@ -372,12 +546,68 @@ class Hidden:
                 o = self.pairs[k][1]
                 E[r, o] = rest * w[a] / denom
                 dE[where[a], r, r] = -rest * w[a] * s / denom**2
+                # (its distance from 1 as the sum of the others: where it is
+                # 1 but for them, 1 - p has none of their digits)
+                left = s + float(np.sum(np.delete(w, a)))
                 for b in range(len(free)):
-                    dE[where[b], r, o] = rest * (
-                        (w[a] / denom if a == b else 0.0)
-                        - w[a] * w[b] / denom**2
-                    )
+                    by = left if a == b else -w[b]
+                    dE[where[b], r, o] = rest * w[a] * by / denom**2
         return E, dE
+
+    def _by_state(self, eta_e: npt.NDArray, V: npt.NDArray) -> Any:
+        """For each true state with pairs, and visits with covariates
+        ``V`` (``Effects.standardise``): the state ``r``, its row of the
+        misclassification matrix at each visit ``(n, K)``, the logits of
+        that row (positions among the estimated ones) and the derivatives
+        of the row by them ``(n, m, K)``."""
+        logits = self.effects.logits(eta_e[: self.n_e], eta_e[self.n_e :], V)
+        n = V.shape[0]
+        for r, fixed, free, where in self._rows:
+            row = np.zeros((n, self.K))
+            for k in fixed:
+                row[:, self.pairs[k][1]] = self.held[k]
+            rest, _ = held_rest([self.held[k] for k in fixed])
+            p0, p, dp = softmax_rows(logits[:, where])
+            row[:, r] = rest * p0
+            d = np.zeros((n, len(free), self.K))
+            d[:, :, r] = -rest * p0[:, None] * p
+            for a, k in enumerate(free):
+                o = self.pairs[k][1]
+                row[:, o] = rest * p[:, a]
+                d[:, :, o] = rest * dp[:, :, a]
+            yield r, row, where, d
+
+    def emission_at(
+        self, eta_e: npt.NDArray, Z: npt.NDArray
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The misclassification matrix at each covariate row of ``Z``,
+        ``(n, K, K)``, and its derivatives by the emissions' part of the
+        search vector, ``(n, n_emit, K, K)``."""
+        V = self.effects.standardise(Z)
+        n, K = V.shape[0], self.K
+        E = np.broadcast_to(np.eye(K), (n, K, K)).copy()
+        dE = np.zeros((n, self.n_e, K, K))
+        for r, row, where, d in self._by_state(eta_e, V):
+            E[:, r] = row
+            dE[:, where, r] = d
+        return E, self.effects.by_coefficient(dE, V)
+
+    def emission_of(
+        self, eta_e: npt.NDArray, V: npt.NDArray, read: npt.NDArray
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The probability of each visit's reading ``read`` given each
+        true state, ``(n, K)``, at the visits' own covariates ``V``, and
+        its derivatives by the emissions' part of the search vector,
+        ``(n, n_emit, K)``."""
+        n = read.size
+        at = np.arange(n)
+        out = np.zeros((n, self.K))
+        out[at, read] = 1.0
+        d = np.zeros((n, self.n_e, self.K))
+        for r, row, where, d_row in self._by_state(eta_e, V):
+            out[:, r] = row[at, read]
+            d[:, where, r] = d_row[at, :, read]
+        return out, self.effects.by_coefficient(d, V)
 
     def initial(self, eta: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
         """``pi`` (K) and ``dpi`` (n_pi, K), its derivatives by the
@@ -395,34 +625,83 @@ class Hidden:
         dpi = np.zeros((self.n_pi, K))
         for j in range(self.n_pi):
             d = -p * p[j + 1]
-            d[j + 1] += p[j + 1]
+            # (as in emission)
+            d[j + 1] = p[j + 1] * np.sum(np.delete(p, j + 1))
             dpi[j, f] = d
         return pi, dpi
 
+    def initial_of(
+        self, eta: npt.NDArray, V: npt.NDArray
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The initial probabilities of units whose first visits have the
+        covariates ``V`` (``Effects.standardise``), ``(n, K)``, and their
+        derivatives by the initial probabilities' part of the search
+        vector, ``(n, n_init, K)``."""
+        n, f = V.shape[0], self.initial_free
+        effects = self.initial_effects
+        p0, p, dp = softmax_rows(
+            effects.logits(eta[: self.n_pi], eta[self.n_pi :], V)
+        )
+        pi = np.zeros((n, self.K))
+        pi[:, f[0]], pi[:, f[1:]] = p0, p
+        d = np.zeros((n, self.n_pi, self.K))
+        d[:, :, f[0]] = -p0[:, None] * p
+        d[:, :, f[1:]] = dp
+        return pi, effects.by_coefficient(d, V)
+
+    def _initial_at_0(
+        self, eta: npt.NDArray
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """:meth:`initial_of` at ``Z = 0``, for one unit."""
+        if not self.initial_effects.n:
+            return self.initial(eta)
+        Z = np.zeros((1, len(self.initial_effects.columns)))
+        pi, dpi = self.initial_of(eta, self.initial_effects.standardise(Z))
+        return pi[0], dpi[0]
+
     def split(self, eta: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
-        return eta[: self.n_e], eta[self.n_e :]
+        return eta[: self.n_emit], eta[self.n_emit :]
+
+    def _emission_at_0(
+        self, eta_e: npt.NDArray
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The misclassification matrix at ``Z = 0``, and its derivatives
+        by the emissions' part of the search vector."""
+        if not self.effects.n:
+            return self.emission(eta_e)
+        E, dE = self.emission_at(
+            eta_e, np.zeros((1, len(self.effects.columns)))
+        )
+        return E[0], dE[0]
 
     def reported(self, eta: npt.NDArray) -> npt.NDArray:
-        """The reported parameters: each estimated probability."""
+        """The reported parameters: each estimated probability (at ``Z =
+        0``), and each coefficient per unit of its covariate."""
         eta_e, eta_pi = self.split(np.asarray(eta, dtype=float))
-        E, _ = self.emission(eta_e)
-        pi, _ = self.initial(eta_pi)
+        E, _ = self._emission_at_0(eta_e)
+        pi, _ = self._initial_at_0(eta_pi)
         return np.r_[
             [E[self.pairs[k]] for k in self.free],
+            eta_e[self.n_e :] / self.effects.sd,
             pi[self.initial_free[1:]],
+            eta_pi[self.n_pi :] / self.initial_effects.sd,
         ].astype(float)
 
     def jacobian(self, eta: npt.NDArray) -> npt.NDArray:
         """d reported / d eta, ``(n, n)``."""
         eta_e, eta_pi = self.split(np.asarray(eta, dtype=float))
-        _, dE = self.emission(eta_e)
-        _, dpi = self.initial(eta_pi)
+        _, dE = self._emission_at_0(eta_e)
+        _, dpi = self._initial_at_0(eta_pi)
         J = np.zeros((self.n, self.n))
         for j, k in enumerate(self.free):
             r, o = self.pairs[k]
-            J[j, : self.n_e] = dE[:, r, o]
+            J[j, : self.n_emit] = dE[:, r, o]
+        g = np.arange(self.n_e, self.n_emit)
+        J[g, g] = 1.0 / self.effects.sd
         for j, r in enumerate(self.initial_free[1:]):
-            J[self.n_e + j, self.n_e :] = dpi[:, r]
+            J[self.n_emit + j, self.n_emit :] = dpi[:, r]
+        h = np.arange(self.n_emit + self.n_pi, self.n)
+        J[h, h] = 1.0 / self.initial_effects.sd
         return J
 
     def eta_of(self, values: npt.NDArray) -> npt.NDArray:
@@ -430,8 +709,9 @@ class Hidden:
         (refused where they are not inside their ranges)."""
         values = np.asarray(values, dtype=float)
         names = self.names()
-        if np.any(~(values > 0.0)) or np.any(~(values < 1.0)):
-            k = int(np.flatnonzero(~((values > 0.0) & (values < 1.0)))[0])
+        outside = ~((values > 0.0) & (values < 1.0)) & self.is_probability()
+        if np.any(outside):
+            k = int(np.flatnonzero(outside)[0])
             raise ValueError(
                 f"The parameter {names[k]!r} is a probability and must be "
                 f"between 0 and 1 (exclusive); got {values[k]:g}."
@@ -448,8 +728,13 @@ class Hidden:
                     "the probability of a correct reading above 0."
                 )
             eta[where] = np.log(values[where] / diag)
+        if self.effects.n:
+            # (from Z = 0 to the centre the search is about)
+            beta, on = values[self.n_e : self.n_emit], self.effects.on
+            eta[self.n_e : self.n_emit] = beta * self.effects.sd
+            np.add.at(eta, on, beta * self.effects.mean)
         if self.n_pi:
-            p = values[self.n_e :]
+            p = values[self.n_emit : self.n_emit + self.n_pi]
             ref = 1.0 - float(p.sum())
             if ref <= 0.0:
                 raise ValueError(
@@ -457,14 +742,20 @@ class Hidden:
                     "they must leave the probability of "
                     f"{self.tm.states[self.initial_free[0]]!r} above 0."
                 )
-            eta[self.n_e :] = np.log(p / ref)
+            eta[self.n_emit : self.n_emit + self.n_pi] = np.log(p / ref)
+        if self.initial_effects.n:
+            on = self.n_emit + self.initial_effects.on
+            beta = values[self.n_emit + self.n_pi :]
+            eta[self.n_emit + self.n_pi :] = beta * self.initial_effects.sd
+            np.add.at(eta, on, beta * self.initial_effects.mean)
         return eta
 
     def start(self, first: npt.NDArray) -> npt.NDArray:
         """Where the search starts: each estimated misclassification
         probability at :data:`START_PROBABILITY` of what its row's held
         ones leave (less where a row estimates many), and the initial
-        probabilities at the shares ``first`` (K) of the first rows."""
+        probabilities at the shares ``first`` (K) of the first rows. Every
+        coefficient starts at 0."""
         eta = np.zeros(self.n)
         for _, _, free, where in self._rows:
             share = min(START_PROBABILITY, 0.5 / max(len(free), 1))
@@ -472,23 +763,133 @@ class Hidden:
         if self.n_pi:
             f = self.initial_free
             counts = np.asarray(first, dtype=float)[f] + 0.5
-            eta[self.n_e :] = np.log(counts[1:] / counts[0])
+            eta[self.n_emit : self.n_emit + self.n_pi] = np.log(
+                counts[1:] / counts[0]
+            )
         return eta
 
-    def runaway(self, eta: npt.NDArray) -> list[str]:
-        """The names of what has run off to 0 or 1."""
+    def _softmaxes(self) -> list[tuple]:
+        """Each set of estimated probabilities that no covariate acts on
+        (a true state's readings, the initial states): the name of the one
+        without a logit, the places of the others' in the search vector, and
+        their names."""
+        tm, out = self.tm, []
+        if not self.effects.n:
+            for r, _, free, where in self._rows:
+                if free:
+                    own = f"{tm.states[r]} recorded as {tm.states[r]}"
+                    names = [_pair_name(tm, *self.pairs[k]) for k in free]
+                    out.append((f"{own}: probability", where, names))
+        if self.n_pi and not self.initial_effects.n:
+            first, *others = [_initial_name(tm, r) for r in self.initial_free]
+            where = self.n_emit + np.arange(self.n_pi)
+            out.append((first, where, others))
+        return out
+
+    def at_the_ends(self, eta: npt.NDArray) -> tuple:
+        """``eta`` with each probability that has run off to 0 or 1, and that
+        no covariate acts on, held there: the search vector, and the ends by
+        the probabilities' names."""
+        out, ends = np.array(eta, dtype=float), {}
+        for first, where, names in self._softmaxes():
+            logits = np.r_[0.0, out[where]]
+            logits -= np.max(logits)
+            gone = logits < -RUNAWAY_LOGIT
+            if not np.any(gone):
+                continue
+            if gone[0]:
+                # (the others against the largest of them, which is held)
+                out[where] = END_LOGIT + logits[1:]
+            out[where[gone[1:]]] = -END_LOGIT
+            alone = np.sum(~gone) == 1
+            if gone[0] and not alone:
+                ends[first] = 0.0
+            for name, at_0 in zip(names, gone[1:]):
+                if at_0 or (gone[0] and alone):
+                    ends[name] = 0.0 if at_0 else 1.0
+        return out, ends
+
+    def by_an_effect(self, names: list[str]) -> list[str]:
+        """Those of the probabilities ``names`` (:meth:`runaway`) that a
+        covariate acts on: it is its coefficient that has run off then."""
+        return [
+            name
+            for name in names
+            if (
+                self.initial_effects.n
+                if name.endswith(": initial probability")
+                else self.effects.n
+            )
+        ]
+
+    def beside(self, j: int) -> npt.NDArray:
+        """The places of the logits of the set of the one at ``j``."""
+        for _, where, _ in self._softmaxes():
+            if j in where:
+                return np.asarray(where)
+        return np.array([j])
+
+    def room(self, j: int) -> float:
+        """The most that the probability with the logit at ``j`` can be: what
+        those held at a value in its set leave."""
+        for _, fixed, _, where in self._rows:
+            if j in where:
+                return held_rest([self.held[k] for k in fixed])[0]
+        return 1.0
+
+    def anchors(self, eta: npt.NDArray) -> dict:
+        """Where the probability without a logit is held at 0
+        (:meth:`at_the_ends`): the place of the logit held in its stead, and
+        those of all the logits of its set."""
+        out = {}
+        for _, where, _ in self._softmaxes():
+            top = int(where[int(np.argmax(eta[where]))])
+            if eta[top] >= END_LOGIT:
+                out[top] = where
+        return out
+
+    def runaway(
+        self,
+        eta: npt.NDArray,
+        Z: npt.NDArray,
+        read: npt.NDArray,
+        firsts: npt.NDArray,
+    ) -> list[str]:
+        """The names of what has run off to 0 or 1. Where covariates act
+        on the misclassification probabilities, for some of the readings
+        ``read`` of the data (:meth:`informs`), at their covariates
+        ``Z``, as an intensity's is looked for over the gaps; where they
+        act on the initial ones, for some unit's first visit (the rows
+        ``firsts``)."""
         eta_e, eta_pi = self.split(np.asarray(eta, dtype=float))
         tm = self.tm
         out = []
+        logits = eta_e[None, : self.n_e]
+        if self.effects.n:
+            logits = self.effects.logits(
+                logits[0], eta_e[self.n_e :], self.effects.standardise(Z)
+            )
         for r, _, free, where in self._rows:
+            mine = logits[:, where]
+            if self.effects.n:
+                mine = mine[self.informs(read, r)]
+            if not (free and mine.shape[0]):
+                continue
             for a, k in enumerate(free):
-                if eta_e[where[a]] < -RUNAWAY_LOGIT:
+                if np.min(mine[:, a]) < -RUNAWAY_LOGIT:
                     out.append(_pair_name(tm, *self.pairs[k]))
-            if free and np.max(eta_e[where]) > RUNAWAY_LOGIT:
+            if np.max(mine) > RUNAWAY_LOGIT:
                 out.append(
                     f"{tm.states[r]} recorded as {tm.states[r]} (a "
                     "correct reading): probability"
                 )
+        if self.initial_effects.n:
+            effects = self.initial_effects
+            V = effects.standardise(Z[firsts])
+            mine = effects.logits(eta_pi[: self.n_pi], eta_pi[self.n_pi :], V)
+            # (each at its furthest over the units)
+            at = np.argmax(np.abs(mine), axis=0)
+            eta_pi = mine[at, np.arange(self.n_pi)]
         for j, r in enumerate(self.initial_free[1:]):
             if abs(eta_pi[j]) > RUNAWAY_LOGIT:
                 out.append(
@@ -517,6 +918,16 @@ class Hidden:
             "initial_estimated": [
                 to_native(states[r]) for r in self.initial_free
             ],
+            **(
+                {"misclassification_covariates": self.effects.to_dict()}
+                if self.effects.asked
+                else {}
+            ),
+            **(
+                {"initial_covariates": self.initial_effects.to_dict()}
+                if self.initial_effects.asked
+                else {}
+            ),
         }
 
     @classmethod
@@ -536,7 +947,21 @@ class Hidden:
         free = [
             tm.index(label_from_native(st)) for st in d["initial_estimated"]
         ]
-        return cls(tm, pairs, held, d["initial_probabilities"], free)
+        effects = Effects.from_dict(
+            d.get("misclassification_covariates"), d["covariate_names"]
+        )
+        initial_effects = Effects.from_dict(
+            d.get("initial_covariates"), d["covariate_names"]
+        )
+        return cls(
+            tm,
+            pairs,
+            held,
+            d["initial_probabilities"],
+            free,
+            effects,
+            initial_effects,
+        )
 
 
 def emissions(
@@ -546,9 +971,9 @@ def emissions(
     truth: npt.NDArray,
 ) -> tuple[npt.NDArray, npt.NDArray | None]:
     """Each row's probability given each true state, ``(n, K)``, and its
-    derivatives ``(n, n_e, K)``: column ``read`` of ``E`` for a row that
-    is a reading, and the mask ``truth`` for a row that states the true
-    state (``read < 0``)."""
+    derivatives ``(n, n_e, K)``: column ``read`` of ``E`` (the same for
+    every row) for a row that is a reading, and the mask ``truth`` for a
+    row that states the true state (``read < 0``)."""
     is_read = read >= 0
     out = truth.copy()
     out[is_read] = E.T[read[is_read]]
@@ -556,4 +981,22 @@ def emissions(
         return out, None
     d = np.zeros((read.size, dE.shape[0], E.shape[0]))
     d[is_read] = dE.transpose(2, 0, 1)[read[is_read]]
+    return out, d
+
+
+def emissions_by_row(
+    hidden: Hidden,
+    eta_e: npt.NDArray,
+    V: npt.NDArray,
+    read: npt.NDArray,
+    truth: npt.NDArray,
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """:func:`emissions` where covariates act on the misclassification
+    probabilities: each row's from its own covariates ``V``."""
+    is_read = read >= 0
+    out = truth.copy()
+    d = np.zeros((read.size, hidden.n_emit, hidden.K))
+    out[is_read], d[is_read] = hidden.emission_of(
+        eta_e, V[is_read], read[is_read]
+    )
     return out, d

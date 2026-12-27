@@ -55,9 +55,10 @@ _WITH_PARAMS = [
         "CompetingRisks",
         "NonParametricCounting",
         "CauseSpecificMCF",
+        "TerminalMCF",
         "CauseSpecificNHPP",
+        "CauseSpecificPanelCountMCF",
         "DegradationModel",
-        "DestructiveDegradationModel",
         "InducedFailureDistribution",
     }
     and hasattr(fitted(case), "params")

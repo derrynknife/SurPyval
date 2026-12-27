@@ -3,8 +3,8 @@ Testing Effort and Change Points
 
 Two ways to fit an intensity model to testing that was not steady. Each
 wraps any of the intensity models (``GoelOkumoto``, ``YamadaDelayedS``,
-``InflectionS``, ``MusaOkumoto``, ``CrowAMSAA``, ``Duane``, ``CoxLewis``,
-``HPP``) and is itself a fitter, whose ``fit`` takes the model's data
+``InflectionS``, ``MusaOkumoto``, ``RayleighDefects``, ``CrowAMSAA``,
+``Duane``, ``CoxLewis``, ``HPP``; not ``SplineNHPP``) and is itself a fitter, whose ``fit`` takes the model's data
 and returns a
 :doc:`ParametricRecurrenceModel <parametric_recurrence_model>` with
 every answer in time.

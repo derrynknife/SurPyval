@@ -16,6 +16,8 @@ import surpyval as sp
 from surpyval.recurrent import (
     ARA,
     ARI,
+    HPP,
+    CoxLewis,
     CrowAMSAA,
     GeneralizedOneRenewal,
     GeneralizedRenewal,
@@ -179,10 +181,12 @@ def _future_count(model, failures, now, horizon, rng):
 
 
 @pytest.mark.parametrize("key", list(FAMILIES))
-def test_615_forecast_simulates_each_unit_from_its_state(key):
+def test_615_forecast_starts_each_unit_from_its_state(key):
     model = _fitted(key)
-    result = sp.forecast(model, horizon=[5.0, 15.0], random_state=1)
-    assert result.simulations == 1000
+    # (at the fitted parameters, calculated)
+    result = sp.forecast(model, horizon=[5.0, 15.0], uncertainty=None)
+    assert result.simulations is None
+    assert not result.expected_simulated
     assert list(result.units) == list(model.data.item_ids)
     rng = np.random.default_rng(2)
     reps = 1500
@@ -193,7 +197,7 @@ def test_615_forecast_simulates_each_unit_from_its_state(key):
                 for _ in range(reps)
             ]
         )
-        se = np.sqrt(by_definition.var() / reps + by_definition.var() / 1000)
+        se = np.sqrt(by_definition.var() / reps)
         assert abs(result.per_unit[k, 1] - by_definition.mean()) < 4.5 * se
     # The chance of a failure within the horizon is the exact one.
     np.testing.assert_allclose(
@@ -219,6 +223,7 @@ def test_615_new_units_and_limits():
         horizon=[5.0],
         limit=[100.0, 12.0, 30.0],
         random_state=3,
+        uncertainty=None,
     )
     np.testing.assert_allclose(
         result.probability[:, 0],
@@ -229,13 +234,11 @@ def test_615_new_units_and_limits():
         ],
     )
     assert result.per_unit[2, 0] == 0
-    # A new unit's simulated future is the model's own simulation from new.
+    # A new unit's expected number is the model's own from new.
     again = sp.forecast(
-        model, age=[0.0], horizon=[40.0], items=4000, random_state=4
+        model, age=[0.0], horizon=[40.0], random_state=4, uncertainty=None
     )
-    assert again.per_unit[0, 0] == pytest.approx(
-        model.mcf(40.0, items=4000, random_state=5), rel=0.05
-    )
+    assert again.per_unit[0, 0] == pytest.approx(model.mcf(40.0), rel=1e-4)
 
 
 def test_615_renewal_forecast_input_errors():
@@ -273,3 +276,68 @@ def test_615_memory_from_units_histories(m):
         assert memory.value(np.array([k]))[0] == pytest.approx(
             np.sum(0.6 ** np.arange(recent.size) * recent)
         )
+
+
+# -- a unit that never fails again ------------------------------------------
+
+
+@pytest.mark.parametrize("m", [1, 2, np.inf])
+def test_the_chance_that_an_ari_unit_never_fails_again(m):
+    """Under a falling baseline a repair can take off more than the
+    intensity that is left: the unit then fails no more. With a power law
+    of shape below 1 the time at which that happens is a closed form."""
+    alpha, beta, rho = 10.0, 0.7, 0.4
+    model = ARI.from_params([alpha, beta], rho, m=m)
+    state = {"failures": [[3.0, 8.0], []], "now": [9.0, 9.0]}
+
+    def rate(t):
+        return beta / alpha * (t / alpha) ** (beta - 1.0)
+
+    terms = 1 if m == 1 else 2
+    taken = rho * sum(
+        (1 - rho) ** j * rate([8.0, 3.0][j]) for j in range(terms)
+    )
+    stop = max(alpha * (taken * alpha / beta) ** (1.0 / (beta - 1.0)), 9.0)
+    grown = (stop / alpha) ** beta - (9.0 / alpha) ** beta
+    never = np.exp(-(grown - taken * (stop - 9.0)))
+    far = [1e4, 1e12, 1e200, np.inf]
+    found = model.next_failure_sf(far, states=model.states(**state))
+    np.testing.assert_allclose(found[0], never, rtol=1e-12)
+    # (no failure, nothing taken off: it is sure to fail)
+    assert found[1, -1] == 0.0
+    late = model.next_failure_qf(
+        1.0 - never + np.array([-0.01, 0.01]), states=model.states(**state)
+    )
+    assert np.isfinite(late[0, 0]) and late[0, 1] == np.inf
+
+
+def test_a_baseline_that_ends_or_is_taken_off_whole():
+    # A Cox-Lewis intensity exp(-1 - t / 10) has 10 exp(-1 - t / 10) to come
+    model = ARI.from_params([-1.0, -0.1], 0.0, baseline=CoxLewis)
+    states = model.states(failures=[[3.0]], now=[9.0])
+    found = model.next_failure_sf([1e3, np.inf], states=states)
+    left = np.exp(-10.0 * np.exp(-1.9))
+    np.testing.assert_allclose(found, [[left, left]], rtol=1e-12)
+    # A constant intensity, all of it taken off by a repair, or half
+    for rho, never in ((1.0, 1.0), (0.5, 0.0)):
+        model = ARI.from_params([0.2], rho, baseline=HPP)
+        states = model.states(failures=[[3.0]], now=[9.0])
+        assert model.next_failure_sf(np.inf, states=states) == [never]
+
+
+@pytest.mark.parametrize(
+    "family, params, repair, options",
+    [
+        (ARI, [10.0, 1.7], 0.4, {}),
+        (ARA, [10.0, 0.7], 0.4, {"m": 2}),
+        (GeneralizedRenewal, [10.0, 0.7], 0.4, {}),
+        (GeneralizedRenewal, [10.0, 1.7], 1.4, {"kijima": "ii"}),
+        (GeneralizedRenewal, [0.0, 10.0], 0.4, {"dist": sp.Uniform}),
+        (GeneralizedOneRenewal, [2.0, 0.7], 0.1, {"dist": sp.LogNormal}),
+    ],
+)
+def test_every_other_unit_is_sure_to_fail(family, params, repair, options):
+    model = family.from_params(params, repair, **options)
+    states = model.states(failures=[[3.0, 8.0], []], now=[9.0, 2.0])
+    found = model.next_failure_sf([1.0, np.inf], states=states)
+    assert np.all(found[:, 0] > 0.0) and np.all(found[:, 1] == 0.0)

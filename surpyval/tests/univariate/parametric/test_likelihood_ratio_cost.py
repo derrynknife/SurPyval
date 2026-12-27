@@ -938,3 +938,35 @@ def test_the_budget_catches_a_lost_lean_path(monkeypatch):
     )
     level = _LEVELS.index((0.05, "two-sided"))
     assert asked["full"] > 1.5 * _WORK["weibull-param"][level][0]
+
+
+def test_no_end_is_looked_for_where_the_likelihood_is_rounding(monkeypatch):
+    # Zeros beside lives entered late (#2043): sigma has no upper end, and
+    # its deviance levels off at 3.728, for 3.841. The walk on the lower of
+    # two fits went on to a sigma of 2e7 and a mu of -5e14, and looked for a
+    # root among the last digits: 83,000 likelihoods, most of a minute
+    from surpyval.univariate.parametric._likelihood_ratio_extended import (
+        ExtendedProblem,
+    )
+
+    x = [13.67, 6.19, 12.46, 8.21, 11.2, 25.79, 5.04, 7.63, 5.58, 21.95]
+    x += [16.66, 33.9, 15.57, 0, 0]
+    tl = [4.73] * 13 + [-np.inf] * 2
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        # (the share is given: without it these data are refused, as nothing
+        # speaks against a share of 1)
+        model = sp.LogNormal.fit(x, tl=tl, zi=True, fixed={"f0": 0.9})
+    count = [0]
+    neg_ll = ExtendedProblem.full_neg_ll
+
+    def counted(self, theta):
+        count[0] += 1
+        return neg_ll(self, theta)
+
+    monkeypatch.setattr(ExtendedProblem, "full_neg_ll", counted)
+    with pytest.warns(RuntimeWarning, match="has no upper end"):
+        found = model.param_cb("sigma", method="lr", alpha_ci=0.05)
+    assert found[0] == pytest.approx(0.447714, rel=1e-5)
+    assert found[1] == np.inf
+    assert count[0] < 30_000

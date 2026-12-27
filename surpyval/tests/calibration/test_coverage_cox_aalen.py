@@ -21,6 +21,7 @@ were fixed before the first run.
 import numpy as np
 
 from surpyval import CoxAalen
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
@@ -30,6 +31,15 @@ from surpyval.tests.calibration._montecarlo import (
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/univariate/regression/cox_aalen/",)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_cox_aalen_bias_and_coverage",
+        "CoxAalen",
+        ("param_cb", "cumulative_coefficients_cb"),
+        "wald",
+    ),
+)
 
 N = 400
 REPS = smoke_reps(1000)

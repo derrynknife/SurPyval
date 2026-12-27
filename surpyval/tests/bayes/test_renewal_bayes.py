@@ -35,8 +35,19 @@ from scipy import stats
 from scipy.special import logsumexp
 
 import surpyval as sp
-from surpyval.recurrent import ARA, ARI, GeneralizedRenewal
-from surpyval.recurrent.renewal.bayes import BayesianRenewal, RenewalTarget
+from surpyval.recurrent import (
+    ARA,
+    ARI,
+    GeneralizedOneRenewal,
+    GeneralizedRenewal,
+)
+from surpyval.recurrent.renewal import _posterior_counts
+from surpyval.recurrent.renewal._settling import NotResolved
+from surpyval.recurrent.renewal.bayes import (
+    BayesianRenewal,
+    RenewalTarget,
+    SimulatedCount,
+)
 
 PERFECT = "perfect repair (as good as new)"
 MINIMAL = "minimal repair (as bad as old)"
@@ -77,6 +88,8 @@ def at_end():
         (ARA, [10.0, 2.5], 0.7, {"m": 2}),
         (ARA, [10.0, 2.5], 0.6, {"m": np.inf}),
         (ARI, [5.0, 1.8], 0.4, {"m": 2}),
+        (GeneralizedOneRenewal, [10.0, 2.5], 0.1, {}),
+        (GeneralizedOneRenewal, [10.0, 2.5], -0.1, {}),
     ],
 )
 def test_rows_likelihood_is_the_fitters(fitter, params, r, kw):
@@ -85,8 +98,8 @@ def test_rows_likelihood_is_the_fitters(fitter, params, r, kw):
     assert target._vector
     rng = np.random.default_rng(3)
     theta = target.estimates() * np.exp(0.2 * rng.standard_normal((50, 3)))
-    high = target.bounds[0][1]
-    theta[:, 0] = np.clip(theta[:, 0], 1e-3, 0.999 if high else None)
+    low, high = target.bounds[0]
+    theta[:, 0] = np.clip(theta[:, 0], low + 1e-3, 0.999 if high else None)
     fast = target.log_lik(theta)
     slow = np.array([-target.neg_ll(t) for t in theta])
     ok = np.isfinite(slow)
@@ -209,6 +222,7 @@ def test_the_grid_reaches_into_the_tail_at_the_end(at_end):
         (GeneralizedRenewal, [10.0, 2.5], 0.5, {"kijima": "ii"}),
         (ARA, [10.0, 2.5], 0.7, {"m": 2}),
         (ARI, [5.0, 1.8], 0.4, {"m": 2}),
+        (GeneralizedOneRenewal, [10.0, 2.5], 0.1, {}),
     ],
 )
 def test_next_failure_is_the_models_at_each_point(fitter, params, r, kw):
@@ -239,6 +253,34 @@ def test_next_failure_is_the_models_at_each_point(fitter, params, r, kw):
         )
     lo, hi = np.moveaxis(model.next_failure_cri(4.0), -1, 0)
     assert np.all((lo < sf[:, 2]) & (sf[:, 2] < hi))
+
+
+def test_a_unit_that_may_never_fail_again():
+    # (a falling baseline: a repair can take off all that is left of it)
+    x, i, c = _data(ARI, [1.0, 0.6], 0.5, 40.0, 12, 2)
+    model = ARI.fit_bayes(x, i, c=c)
+    points, weights = model.posterior.points, model.posterior.weights
+    states = model.mle._states()
+    never = model.next_failure_sf([1e12, 1e200, np.inf])
+    np.testing.assert_allclose(never[:, 1], never[:, 2], rtol=1e-12)
+    rows = model._sf_rows(np.array([np.inf]), None)[:, :, 0]
+    for k in np.argsort(weights)[-4:]:
+        at = model.target.with_params(points[k])
+        own = at._state_of(None, states.failures, states.now)
+        np.testing.assert_allclose(
+            rows[k], at.next_failure_sf(np.inf, states=own), atol=1e-12
+        )
+    ever = 1.0 - never[:, 2]
+    assert np.all((ever > 0.0) & (ever < 1.0))
+    # (a quantile is infinite for the units less likely than it to fail)
+    level = 0.9 * float(ever.max())
+    late = model.next_failure_qf([level, 0.5 + 0.5 * float(ever.max())])
+    np.testing.assert_array_equal(np.isinf(late[:, 0]), ever < level)
+    assert np.all(np.isinf(late[:, 1]))
+    unit = int(np.argmax(ever))
+    assert 1.0 - model.next_failure_sf(late[unit, 0])[unit] == (
+        pytest.approx(level, rel=1e-6)
+    )
 
 
 def test_count_is_reproducible_and_sums_the_units(at_end):
@@ -482,3 +524,180 @@ def test_a_refinement_past_the_points_budget_goes_to_the_worse_axis():
     assert ns * mz**2 <= POINTS_MAX
     # the slices the worse: they grow first, as before
     assert lattice.refined(0.0125, 0.0051, 0.005)[0] == 241
+
+
+# -- the expected count, averaged over the posterior --------------------
+
+
+class _Cloud:
+    """20,000 points of a posterior, their weights uneven: the life's
+    parameters on a long bent ridge, along which its cumulative hazard at 20
+    stays about 3."""
+
+    def __init__(self):
+        rng = np.random.default_rng(1)
+        z = rng.normal(size=(20_000, 3))
+        r = stats.norm.cdf(z[:, 0])
+        beta = np.exp(0.4 * z[:, 1])
+        alpha = 20.0 / (3.0 * np.exp(0.3 * z[:, 2])) ** (1.0 / beta)
+        self.points = np.column_stack([r, alpha, beta])
+        w = rng.gamma(1.0, size=len(z))
+        self.weights = w / w.sum()
+
+
+def test_the_average_is_that_over_every_point(at_end):
+    # A count that is quick to find at every point, for the check
+    cloud, times = _Cloud(), np.array([2.0, 10.0, 30.0])
+
+    def solve(theta):
+        r, alpha, beta = theta
+        return (times / alpha) ** beta * (0.3 + r**beta)
+
+    truth = cloud.weights @ np.array([solve(t) for t in cloud.points])
+    points = _posterior_counts.Points(at_end.target, cloud, 30.0)
+    asked = []
+
+    def counted(theta):
+        asked.append(theta)
+        return solve(theta)
+
+    for seed in (0, 1):
+        asked.clear()
+        found, error = _posterior_counts.average(points, counted, 3, seed)
+        assert error <= _posterior_counts.TOL
+        np.testing.assert_allclose(found, truth, rtol=4 * error)
+        assert len(asked) <= _posterior_counts.MOST + _posterior_counts.MORE
+
+
+@pytest.mark.parametrize("name", ["ARA 1", "ARA 2", "Kijima I", "ARI 1", "G1"])
+def test_mcf_is_the_average_of_simulated_systems(name):
+    fit = {
+        "ARA 1": lambda: ARA.fit_bayes(*AT_END[:2], c=AT_END[2]),
+        "ARA 2": lambda: ARA.fit_bayes(*INSIDE[:2], c=INSIDE[2], m=2),
+        "Kijima I": lambda: GeneralizedRenewal.fit_bayes(
+            *INSIDE[:2], c=INSIDE[2]
+        ),
+        "ARI 1": lambda: ARI.fit_bayes(*INSIDE[:2], c=INSIDE[2]),
+        # (its gaps cannot shrink: the mean would be infinite)
+        "G1": lambda: GeneralizedOneRenewal.fit_bayes(
+            *INSIDE[:2], c=INSIDE[2], priors={"q": sp.prior.uniform(0, 1)}
+        ),
+    }[name]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = fit()
+    x = np.array([5.0, 20.0, 60.0])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        found = model.mcf(x)
+    drawn = model.count(x, age=[0.0], draws=4000, random_state=2, items=1)
+    assert drawn.draws == 4000
+    assert np.all(np.abs(found - drawn.mean) < 4 * drawn.mean_se)
+
+
+def test_mcf_options_and_shapes(at_end):
+    x = np.array([[20.0, -1.0, np.nan], [0.0, np.inf, 5.0]])
+    found = at_end.mcf(x)
+    assert found.shape == (2, 3) and np.isnan(found[0, 2])
+    assert found[0, 1] == found[1, 0] == 0 and found[1, 1] == np.inf
+    assert 0 < found[1, 2] < found[0, 0]
+    assert at_end.mcf([]).shape == (0,)
+    # Given a size or a seed it simulates
+    drawn = at_end.mcf([5.0, 20.0], draws=500, items=2)
+    assert np.array_equal(
+        drawn, at_end.mcf([5.0, 20.0], draws=500, items=2, random_state=0)
+    )
+    assert not np.array_equal(drawn, found[[1, 0], [2, 0]])
+    assert at_end._simulated_sizes(None, None) == (10_000, 1)
+    assert at_end._simulated_sizes(400, None) == (400, 25)
+    assert at_end._simulated_sizes(None, 20) == (500, 20)
+    assert at_end._simulated_sizes(3, 7) == (3, 7)
+    with pytest.raises(ValueError, match="takes no draws"):
+        at_end.mcf(5.0, method="exact", draws=10)
+    with pytest.raises(ValueError, match="'method' must be one of"):
+        at_end.mcf(5.0, method="corrected")
+    with pytest.raises(ValueError, match="items must be a whole number"):
+        at_end.mcf(5.0, items=0)
+
+
+def test_an_average_that_is_not_found_is_simulated(at_end, monkeypatch):
+    def unsettled(*args):
+        raise NotResolved
+
+    monkeypatch.setattr(_posterior_counts, "count_at", unsettled)
+    with pytest.warns(UserWarning, match="simulated instead, with 10000"):
+        found = at_end.mcf([5.0, 20.0])
+    assert np.array_equal(found, at_end.mcf([5.0, 20.0], random_state=0))
+    with pytest.raises(ValueError, match="method='simulation'"):
+        at_end.mcf([5.0, 20.0], method="exact")
+
+
+# -- infinitely many failures --------------------
+
+
+def test_a_posterior_that_lets_failures_pile_up():
+    # Gaps that shrink under a wear-out life: Kijima II with q above 1
+    x = np.array([8.0, 13.0, 16.0, 18.0, 19.0, 7.0, 13.0, 17.0, 19.0])
+    i, c = np.repeat([1, 2], [5, 4]), np.array([0, 0, 0, 0, 1, 0, 0, 0, 1])
+    life = {
+        "alpha": sp.LogNormal.from_params([np.log(10.0), 0.2]),
+        "beta": sp.LogNormal.from_params([np.log(3.0), 0.1]),
+    }
+    model = GeneralizedRenewal.fit_bayes(x, i, c=c, kijima="ii", priors=life)
+    assert model.posterior.weights[model.posterior.points[:, 0] > 1].sum() > 0
+    with pytest.warns(UserWarning, match="some of the posterior") as caught:
+        found = model.mcf([0.0, 5.0, 25.0])
+    assert found[0] == 0 and np.all(found[1:] == np.inf)
+    said = str(caught[0].message)
+    assert "is above 1" in said and "infinite at 2 of the times" in said
+    new = model.count([5.0, 25.0], age=[0.0])
+    assert f"{new.finite_mean[1]:.4g}" in said
+    assert np.all(new.mean == np.inf) and np.all(new.unit_means == np.inf)
+    assert np.all(np.isfinite(new.finite_mean)) and 0 < new.infinite[1] < 1
+    chance = new.pmf(np.arange(1000)).sum(axis=1)
+    np.testing.assert_allclose(chance, 1 - new.infinite, atol=1e-12)
+    assert new.quantile(1 - 0.5 * new.infinite[1])[1] == np.inf
+    assert "if finite" in repr(new) and "P(infinitely many)" in repr(new)
+    # A prior that rules it out makes the expected number finite
+    model = GeneralizedRenewal.fit_bayes(
+        x, i, c=c, kijima="ii", priors={**life, "q": sp.prior.uniform(0, 1)}
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert np.isfinite(model.mcf(25.0))
+    after = model.count(5.0, draws=100)
+    assert np.isfinite(after.mean) and after.mean == after.finite_mean
+    assert after.infinite == 0 and "finite" not in repr(after)
+
+
+def test_the_count_of_futures_that_ran_away():
+    totals = np.array([[1.0, 2.0], [np.inf, 3.0], [np.inf, np.inf]])
+    count = SimulatedCount(totals, np.array([np.inf]), 5.0)
+    assert count.mean == np.inf == count.sd and count.finite_mean == 2.0
+    assert count.infinite == 0.5 and count.cdf(3) == 0.5
+    assert count.cdf(100) == 0.5 and count.cdf(np.inf) == 1.0
+    assert count.quantile([0.5, 0.6]).tolist() == [3.0, np.inf]
+    every = SimulatedCount(np.full((3, 2), np.inf), np.array([np.inf]), 5.0)
+    assert every.infinite == 1 and np.isnan(every.finite_mean)
+    assert every.quantile(0.01) == np.inf and every.pmf(0) == 0
+    assert "mean inf, 90%" in repr(every)
+
+
+@pytest.mark.parametrize("tails", [[], [(-1.0, 1.0)]])
+def test_slices_that_their_check_does_not_see_are_not_passed(tails):
+    # A ridge narrower than a cell: the first lattice has a line of points on
+    # it, and the second, half a cell away, none. Their summaries, a number
+    # and none, were taken for equal, an error of 0
+    from surpyval.bayes.engines.grid import GridError, lattice_quantile
+    from surpyval.recurrent.renewal.bayes import sliced_grid
+
+    def work(u):
+        u = np.atleast_2d(u)
+        on_it = np.abs(u[:, 1]) < 1e-3
+        return np.where(on_it, -0.5 * np.sum(u**2, axis=1), -np.inf)
+
+    def summary(u, w, shape):
+        return lattice_quantile(u, w, [0.025, 0.5, 0.975], shape).T
+
+    with pytest.raises(GridError, match="one has no point in the posterior"):
+        sliced_grid(work, [np.zeros(2)], summary, tails=tails)

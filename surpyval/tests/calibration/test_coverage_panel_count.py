@@ -42,6 +42,7 @@ import numpy as np
 import pytest
 
 from surpyval.recurrent import PanelCountMCF, PanelCountRegression
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     process_pool,
@@ -51,6 +52,22 @@ from surpyval.tests.calibration._montecarlo import (
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/recurrent/panel_count.py",)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_mcf_bootstrap_coverage",
+        "PanelCountMCF",
+        "mcf_cb:mcf",
+        "bootstrap",
+    ),
+    covers(
+        "test_regression_bootstrap_coverage",
+        "PanelCountRegression",
+        "param_cb",
+        "bootstrap",
+        "the coefficient",
+    ),
+)
 
 N = 150
 REPS = smoke_reps(300)

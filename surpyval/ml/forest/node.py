@@ -22,6 +22,7 @@ from surpyval.ml.forest.turnbull_score_split import turnbull_score_split
 from surpyval.serialisation import to_native
 from surpyval.univariate.competing_risks.labels import label_from_native
 from surpyval.univariate.parametric import NeverOccurs
+from surpyval.univariate.parametric._fit_inputs import too_few_distinct
 from surpyval.utils.surpyval_data import SurpyvalData
 
 
@@ -277,7 +278,16 @@ class TerminalNode(Node):
         # crash the whole forest, so fall back to progressively simpler
         # fits -- staying within the parametric family: Weibull ->
         # Exponential (a Weibull with shape fixed at 1) -> the crude rate.
-        if self.kind == "weibull" and n_failures > 1:
+        #
+        # One distinct failure time goes straight to the exponential. A
+        # Weibull can have a maximum there (failures at 2 and units still
+        # running at 3 and 4), but its shape then rests on the running
+        # units alone: too little to read a leaf's from.
+        if (
+            self.kind == "weibull"
+            and n_failures > 1
+            and too_few_distinct(self.data, 2) is None
+        ):
             params = leaf_mle(self.data, "weibull")
             if params is not None:
                 return Weibull.from_params(params)

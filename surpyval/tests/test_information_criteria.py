@@ -31,6 +31,7 @@ from surpyval.univariate.parametric.royston_parmar import RoystonParmar
 from surpyval.univariate.regression.parametric_regression_model import (
     ParametricRegressionModel,
 )
+from surpyval.utils.no_maximum import fit_anyway
 
 N = 80
 
@@ -305,7 +306,9 @@ def test_copula_counts_rows_with_a_failure(clayton_sample):
 def test_copula_no_failure_falls_back_to_rows(clayton_sample):
     X, margins = clayton_sample
     c = np.ones_like(X, dtype=int)
-    with warnings.catch_warnings():
+    # (rows censored in both series alone have no best theta: refused, but
+    # for a caller that fits them anyway)
+    with fit_anyway(), warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = Clayton.fit(X, c=c, margins=margins)
     assert model.bic() == pytest.approx(

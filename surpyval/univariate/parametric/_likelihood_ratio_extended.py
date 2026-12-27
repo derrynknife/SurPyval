@@ -50,7 +50,10 @@ from surpyval._likelihood_ratio.search import LRCoord as _LRCoord
 from surpyval._likelihood_ratio.search import LRPath as _LRPath
 from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
+from surpyval.univariate.parametric._lr_other_fit import ByPlace, further_side
 from surpyval.univariate.parametric._lr_share_start import ShareStartSearch
+from surpyval.utils.no_maximum import state_of_checks
+from surpyval.utils.share_window import FEW_DIGITS, log_alive
 from surpyval.utils.validation import BOUNDS, CB_ON, check_option
 from surpyval.utils.warnings import (
     caller_stacklevel,
@@ -187,6 +190,21 @@ _RIDGES: dict[str, tuple[Callable, Callable, tuple[Callable, Callable]]] = {
         )
         for name in ("Weibull", "LogLogistic")
     },
+}
+
+#: The same for every family whose scale and shape say the place and the
+#: spread of the lives; an ExpoWeibull's do with its third parameter held.
+_PLACES = {**_RIDGES, "ExpoWeibull": _RIDGES["Weibull"]}
+
+#: For each family whose density at its origin goes from 0 to infinity as a
+#: shape falls: the parameter that says which, and its value, from the core
+#: parameters, where the density there is finite and positive, as an
+#: Exponential's (``ExtendedLikelihoodRatio._lr_finite_at_origin``).
+_FINITE_AT_ORIGIN: dict[str, tuple[int, Callable[..., float]]] = {
+    "Weibull": (1, lambda alpha, beta: 1.0),
+    "LogLogistic": (1, lambda alpha, beta: 1.0),
+    "Gamma": (0, lambda alpha, beta: 1.0),
+    "ExpoWeibull": (2, lambda alpha, beta, mu: 1.0 / beta),
 }
 
 
@@ -385,13 +403,26 @@ class _QuickLikelihood:
                     log_sf = fns["log_sf"](dist, x, *core)
                     ll = ll + onp.sum(n * (onp.log1p(-0.0) + log_sf))
                 else:
-                    F = fns["ff"](dist, x, *core)
-                    ll = ll + onp.sum(n * onp.log(1 - 0.0 - (p - 0.0) * F))
+                    alive = 1 - 0.0 - (p - 0.0) * fns["ff"](dist, x, *core)
+                    ll = ll + onp.sum(n * self._log_alive(alive, x, core, p))
             if self.left is not None:
                 x, n = self.left
                 log_ff = fns["log_ff"](dist, self._held(x - gamma), *core)
                 ll = ll + (onp.sum(n * log_ff) + n.sum() * onp.log(p))
         return ll
+
+    def _log_alive(
+        self, alive: npt.NDArray, x: npt.NDArray, core: npt.NDArray, p: Any
+    ) -> npt.NDArray:
+        """The log of ``alive``, the share of units alive at ``x``."""
+        few = alive < FEW_DIGITS
+        if not few.any():
+            return onp.log(alive)
+
+        def log_sf(at: npt.NDArray) -> npt.NDArray:
+            return self.fns["log_sf"](self.dist, at, *core)
+
+        return log_alive(alive, few, log_sf, x, False, 0.0, p)
 
     def _held(self, x: npt.NDArray) -> npt.NDArray:
         """A censored time held at the support's lower edge
@@ -1134,7 +1165,9 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         before = self.__dict__.get("_lr_offset_cap")
         cap = None
         if self._ends_before_corner(crit):
-            cap = cast(tuple, self._lr_offset_pass())[1]
+            # (the first of the profile's humps that is above the level)
+            humps = self.__dict__["_lr_offset_humps"]
+            cap = next(at for top, at in humps if top > crit)
         self.__dict__["_lr_offset_cap"] = cap
         try:
             yield
@@ -1167,10 +1200,13 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         Solved at gaps to the first failure that shrink by ``exp(-1)``,
         each from the ones before, until the deviance has fallen to half
         its highest, at a gap below the range of the data (further out, on
-        the ridge of a fit that ran off, it is level but for noise), or no
-        double lies between; the highest is then refined. ``None`` for a
-        model with no such corner, or where a profile on the way could not
-        be solved."""
+        the ridge of a fit that ran off, it is level but for noise), and is
+        on the way to the corner (``_lr_unguarded``), or no double
+        lies between. Each highest point before such a fall is refined, and
+        kept (``_lr_offset_humps``). Where the doubles end first, the profile
+        goes on rising to the height that ``_lr_finite_at_origin`` finds.
+        ``None`` for a model with no such corner, or where a profile on the
+        way could not be solved."""
         if "_lr_offset_pass_kept" not in self.__dict__:
             # (none while it is being found: ``_lr_key`` asks)
             self.__dict__["_lr_offset_pass_kept"] = None
@@ -1215,32 +1251,169 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
 
         steps = [float(onp.log(gap))]
         devs = [0.0]
+        humps: list[tuple[float, float]] = []
+        first = 0
+
+        def hump() -> tuple[float, float] | None:
+            """The highest deviance since the last hump, refined, and the
+            offset there; ``None`` where it has not risen since."""
+            k = first + int(onp.argmax(devs[first:]))
+            if k == first:
+                return None
+            top, at = devs[k], steps[k]
+            if k < len(steps) - 1:
+                found = minimize_scalar(
+                    lambda v: -deviance(float(v)),
+                    bounds=(steps[k + 1], steps[k - 1]),
+                    method="bounded",
+                    options={"xatol": 1e-3},
+                )
+                if onp.isfinite(found.fun) and -found.fun > top:
+                    top, at = float(-found.fun), float(found.x)
+            return top, hi - float(onp.exp(at))
+
         while True:
             step = steps[-1] - _LR_PASS_STEP
             near = float(onp.exp(step))
             if near < 4.0 * float(onp.spacing(abs(hi))):
+                last = hump()
+                own = self._lr_unguarded(steps[-1], path)
+                if own is not None and own[2]:
+                    top = 2.0 * (self._lr_finite_at_origin(own[0]) - nll_hat)
+                    if last is None or top > last[0]:
+                        last = top, hi - float(onp.exp(steps[-1]))
                 break
             dev = deviance(step)
+            if dev == onp.inf:
+                # Refused from every start: no fit there, or each of them
+                # better than the reported one, on the way to the corner
+                own = self._lr_unguarded(step, path)
+                if own is not None:
+                    dev = 2.0 * (own[1] - nll_hat)
             if onp.isnan(dev):
                 return None
             steps.append(step)
             devs.append(dev)
-            if near < spread and dev < 0.5 * max(devs):
-                break
-        k = int(onp.argmax(devs))
-        if k == 0:
+            if near < spread and dev < 0.5 * max(devs[first:]):
+                last = hump()
+                own = self._lr_unguarded(step, path)
+                if own is None or not own[2]:
+                    if own is not None and last is None and not humps:
+                        # Down to the corner from the estimate itself
+                        last = 0.0, hi - near
+                    break
+                # (not on the way down to the corner: it rises again)
+                if last is not None:
+                    humps.append(last)
+                first = len(devs) - 1
+        if last is not None:
+            humps.append(last)
+        self.__dict__["_lr_offset_humps"] = humps
+        return max(humps) if humps else None
+
+    def _lr_unguarded(
+        self, log_gap: float, path: _LRPath
+    ) -> tuple[npt.NDArray, float, bool] | None:
+        """The best fit with the offset ``exp(log_gap)`` below the first
+        failure, by the model's own likelihood, with no guard above the
+        fit's; its negative log-likelihood; and whether the density at the
+        origin of its shape is 0: the likelihood is then not yet on the way
+        up to the corner, where it is unbounded. ``None`` for a family not
+        known here (``_FINITE_AT_ORIGIN``) or whose shape is held.
+
+        A deviance that falls again on the way to the first failure need not
+        be that way up: with lives entered late it has a hump next to the
+        entry time (1.28 on 190 lives, and 5.7 further on)."""
+        entry = _FINITE_AT_ORIGIN.get(self.dist.name)
+        if entry is None:
             return None
-        top, at = devs[k], steps[k]
-        if k < len(steps) - 1:
-            found = minimize_scalar(
-                lambda v: -deviance(float(v)),
-                bounds=(steps[k + 1], steps[k - 1]),
-                method="bounded",
-                options={"xatol": 1e-3},
+        k, value = entry
+        j, shape = cast(int, self._gamma_idx), self._core_idx[k]
+        free = [
+            i
+            for i in range(len(self.params))
+            if i != j and i not in self._held
+        ]
+        if shape not in free:
+            return None
+        coords, _ = self._lr_coords()
+        phi = onp.array(self.params, dtype=float)
+        if path.u:
+            last = zip(free, path.u[-1], strict=True)
+            phi[free] = [coords[i].from_u(u) for i, u in last]
+        phi[j] = float(self._bounds[j][1]) - float(onp.exp(log_gap))
+        found = []
+        for times in (1.0, 0.8):
+            start = phi.copy()
+            if times < 1.0:
+                start[shape] = times * value(*phi[self._core_idx])
+            found.append(self._lr_solved_from(start, free))
+        best, nll = min(found, key=lambda one: one[1])
+        above = best[shape] > value(*best[self._core_idx])
+        return best, nll, bool(above)
+
+    def _lr_solved_from(
+        self,
+        start: npt.NDArray,
+        free: list[int],
+        held: Callable[[npt.NDArray], npt.NDArray] | None = None,
+    ) -> tuple[npt.NDArray, float]:
+        """The least negative log-likelihood, the model's own, over the
+        parameters ``free``, searched for from ``start``, and where it is;
+        ``held`` sets the others from a point."""
+        coords, limits = self._lr_coords()
+        full = self._lr_problem().full_neg_ll
+
+        def at(u: npt.NDArray) -> npt.NDArray:
+            phi = start.copy()
+            phi[free] = [coords[i].from_u(v) for i, v in zip(free, u)]
+            return phi if held is None else held(phi)
+
+        def nll(u: npt.NDArray) -> float:
+            found = float(full(at(u)))
+            return found if onp.isfinite(found) else onp.inf
+
+        u = onp.array([coords[i].to_u(start[i]) for i in free])
+        with np.errstate(all="ignore"), ignoring_warnings():
+            if not free:
+                return at(u), nll(u)
+            found = minimize(
+                nll,
+                u,
+                method="Nelder-Mead",
+                bounds=self._lr_box(
+                    [coords[i] for i in free], [limits[i] for i in free]
+                ),
+                options={"xatol": 1e-7, "fatol": 1e-9, "maxiter": 4000},
             )
-            if onp.isfinite(found.fun) and -found.fun > top:
-                top, at = float(-found.fun), float(found.x)
-        return top, hi - float(onp.exp(at))
+        return at(found.x), float(found.fun)
+
+    def _lr_finite_at_origin(self, above: npt.NDArray) -> float:
+        """The least negative log-likelihood with the offset on the first
+        failure and a density there that is finite and positive (a Weibull
+        of shape 1, an Exponential), searched for from ``above``, a fit whose
+        shape is still above that one at the last double before the failure.
+
+        The unbounded corner is past that shape. With a gap ``d`` to the
+        first failure a shape of ``1 + e`` costs ``e * log(1 / d)``, so the
+        profile's shape falls to 1 as ``d`` does, but with 190 failures not
+        before a gap of about ``exp(-40)``, which no double holds. Its
+        deviance rises until then: the last one read is short of the level
+        that reaches the corner (3.82 for 3.90 on 190 lives, with 3.84 asked
+        for, whose region was taken to be every shape and scale)."""
+        k, value = _FINITE_AT_ORIGIN[self.dist.name]
+        shape = self._core_idx[k]
+
+        def through(phi: npt.NDArray) -> npt.NDArray:
+            phi[shape] = value(*phi[self._core_idx])
+            return phi
+
+        free = [
+            i
+            for i in range(len(self.params))
+            if i not in (self._gamma_idx, shape) and i not in self._held
+        ]
+        return self._lr_solved_from(above, free, through)[1]
 
     # -- the parameters' sides -------------------------------------------
     def _edge_deviance(self, idx: int) -> float:
@@ -1693,7 +1866,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         at_edge = value in (coord.lo, coord.hi) or not onp.isfinite(value)
         if onp.isnan(value) or (at_edge and not twice):
             return
-        if self.model.maximum == "local maximum":
+        if state_of_checks(self.model) == "local maximum":
             return  # ``_warn_may_be_short`` warns of every bound of the fit
         warned = (
             key in self.__dict__.get("_lr_above", {})
@@ -2082,6 +2255,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 # is lost there as this one is)
                 value = self._lr_lower_side(idx, crit, direction, value)
             value = self._tail_side(idx, crit, direction, value)
+            value = self._past_the_crossing(idx, crit, direction, value)
             # (only now: an interrupted call leaves it to the next)
             settled[key] = True
             return value
@@ -2359,7 +2533,14 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         where the two fits are near in deviance it read the one at one step
         and the other at the next, and its root-finder met a jump: a
         LogLogistic's upper bound on its scale was left open at 15.17 where
-        the region ends at 18.53."""
+        the region ends at 18.53.
+
+        It goes no further than where the likelihood is rounding
+        (``_lr_is_rounding``): no crossing can be shown there. A
+        zero-inflated LogNormal's ``sigma`` of 2e7 goes with a ``mu`` of
+        -5e14, and most of a minute went on a root in that, which was not
+        kept. (That another parameter has run off is no reason to stop: a
+        Weibull's ``alpha`` of 3e13 has all its digits.)"""
         coords, _ = self._lr_coords()
         coord: _LRCoord = coords[idx]
         nll_hat = self._lr_reference_nll()
@@ -2373,6 +2554,8 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             nll = self._profile_neg_ll(idx, at, path=path)
             dev = float(2.0 * (nll - nll_hat))
             if onp.isfinite(dev) and path.w:
+                if self._lr_is_rounding(idx, path):
+                    return onp.nan
                 low = self._lr_lower_branch(idx, at, dev, path.u[-1])
                 if low is not None:
                     path.add(w, *low[1])
@@ -2402,7 +2585,9 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                     *sorted((w, ahead)),
                     xtol=1e-9,
                 )
-            except ValueError:  # (an end solved again, on the other fit)
+            except (
+                ValueError
+            ):  # (an end solved again on the other fit, or nan)
                 return value
             if abs(deviance(root) - crit) > _LR_RESOLVED:
                 return value
@@ -2420,6 +2605,28 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         self.__dict__.setdefault("_lr_sides", {})[key] = found
         self._lr_keep_points(idx, key, coord, path, crit, nll_hat)
         return found
+
+    def _lr_is_rounding(self, idx: int, path: _LRPath) -> bool:
+        """Whether the likelihood at the last point of ``path``, a profile
+        of parameter ``idx``, is rounding: a few units in the last place of
+        one of the distribution's own parameters move the deviance by more
+        than a crossing is solved to."""
+        coords, _ = self._lr_coords()
+        free = [
+            j for j in range(len(coords)) if j != idx and j not in self._held
+        ]
+        theta = onp.array(self.params, dtype=float)
+        theta[idx] = coords[idx].from_u(path.w[-1])
+        theta[free] = [coords[j].from_u(v) for j, v in zip(free, path.u[-1])]
+        here = float(self._lr_neg_ll(theta))
+        for j in self._core_idx:
+            for units in (-4.0, 4.0):
+                moved = theta.copy()
+                moved[j] += units * onp.spacing(abs(theta[j]))
+                by = 2.0 * abs(float(self._lr_neg_ll(moved)) - here)
+                if not by <= _LR_RESOLVED:
+                    return True
+        return False
 
     def _lr_refit_by_size(self, idx: int, path: _LRPath) -> float:
         """The negative log-likelihood at the last point of ``path``, a
@@ -2506,11 +2713,25 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         them (``_corner_side``), and the deviance there is noise
         (``_lr_walk``'s *Resolution*); the walk had got within the corner
         gap of ``_lr_corner`` before it, which is where the offset's
-        interval ends."""
-        if not (onp.isnan(value) and idx == self._gamma_idx and direction > 0):
+        interval ends. And wherever it ends short of there at a level whose
+        region is known to reach the corner (``_lr_offset_pass``): a wall
+        that it took for a crossing, at 80% and not at 95%, or on one
+        processor and not on the next."""
+        if idx != self._gamma_idx or not direction > 0:
             return value
         hi = self._bounds[idx][1]
         key = self._lr_key(idx, crit, direction)
+        between = self._lr_offset_pass()
+        if between is not None and crit >= between[0] and value < hi:
+            nll = self._lr_unguarded(float(onp.log(hi - value)), _LRPath())
+            if nll is not None and nll[1] < self._lr_reference_nll():
+                self.__dict__.setdefault("_lr_above", {})[key] = float(value)
+            for kept in ("_lr_unresolved", "_lr_open"):
+                self.__dict__.get(kept, {}).pop(key, None)
+            self.__dict__["_lr_sides"][key] = float(hi)
+            return float(hi)
+        if not onp.isnan(value):
+            return value
         unresolved = self.__dict__.get("_lr_unresolved", {})
         beyond = unresolved.get(key)
         if hi is None or beyond is None:
@@ -2706,6 +2927,69 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                     return self._side_is_edge(idx, crit, direction)
         return value
 
+    def _past_the_crossing(
+        self, idx: int, crit: float, direction: Any, value: float
+    ) -> float:
+        """A side that ends on a crossing ``value``, or further out where
+        another fit of the other parameters is still in the region past it
+        (``_lr_other_fit``): a limited-failure LogNormal's offset ended at
+        15.70, for minus infinity, and an ExpoWeibull's shape at 90,500, for
+        infinity, lost to rounding.
+
+        Not the sides of the scale and the shape where the region reaches
+        the corner, which are told by that. On the way to a power law past
+        the entry (``_TAILS``) the location runs off with the square of the
+        spread, and a double has no share close enough to 1: a side there
+        that goes on past its crossing is left open."""
+        coords, _ = self._lr_coords()
+        ridge = _PLACES.get(self.dist.name)
+        if (
+            ridge is None
+            or self._gamma_idx is None
+            or self._held
+            or idx not in (self._gamma_idx, *self._core_idx[:2])
+            or (idx == self._gamma_idx and direction > 0)
+            or not onp.isfinite(value)
+            or value == coords[idx].edge(direction)
+            or self._lr_offset_reach() is None
+            or (idx != self._gamma_idx and self._lr_corner(crit))
+        ):
+            return value
+        tail = _TAILS.get(self.dist.name)
+        on_tail = (
+            tail is not None
+            and idx != self._gamma_idx
+            and direction * tail[self._core_idx.index(idx)][0] > 0
+            and bool(onp.isfinite(onp.asarray(self.surv_data.tl)).any())
+        )
+        end, points, reached = further_side(
+            ByPlace(self, idx, ridge),
+            crit,
+            float(direction),
+            float(value),
+            _LR_LEVEL_GAPS[1],
+            _LR_RESOLVED,
+            ends=not on_tail,
+        )
+        if end is None:
+            return value
+        key = self._lr_key(idx, crit, direction)
+        for kept in (
+            "_lr_open",
+            "_lr_unresolved",
+            "_lr_rejected",
+            "_lr_rejected_why",
+            "_lr_param_checked",
+        ):
+            self.__dict__.get(kept, {}).pop(key, None)
+        self.__dict__.setdefault("_lr_sides", {})[key] = end
+        self.__dict__.setdefault("_lr_points", {}).setdefault(key, []).extend(
+            points
+        )
+        if reached is not None:
+            self.__dict__.setdefault("_lr_open", {})[key] = reached
+        return end
+
     def _tail_side(
         self, idx: int, crit: float, direction: Any, value: float
     ) -> float:
@@ -2862,6 +3146,11 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             def deviance(v: npt.NDArray) -> float:
                 at = theta(v)
                 if not onp.isfinite(at).all():
+                    return onp.inf
+                # (a scale of 2e-323 has two binary digits: the members next
+                # to it are far apart, and none may be near the best)
+                size = abs(at[self._core_idx])
+                if ((size > 0) & (size < onp.finfo(float).tiny)).any():
                     return onp.inf
                 if not lost(at) < most:
                     return onp.inf

@@ -30,6 +30,7 @@ from surpyval.test_planning.rate_ratio import (
     _rate_ratio_power as rate_ratio_power,
 )
 from surpyval.test_planning.rate_ratio import expected_power
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     simulate_intervention,
@@ -47,6 +48,11 @@ MODULES = (
     "surpyval/test_planning/",
     "surpyval/univariate/competing_risks/nonparametric/",
     "surpyval/univariate/nonparametric/logrank.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound(
+    "the size and the power of tests, and the interval of an intervention's "
+    "rate ratio, which is a test's"
 )
 
 ALPHA = 0.05

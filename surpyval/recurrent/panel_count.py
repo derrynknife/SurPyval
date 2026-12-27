@@ -57,9 +57,15 @@ from surpyval.univariate.regression._aliasing import (
     fit_columns,
     warn_aliased,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import coefficient_names
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.linalg import percentile_bounds
+from surpyval.utils.no_bayes import (
+    NO_FINITE_BASELINE,
+    STEP_FUNCTION,
+    refuses_fit_bayes,
+)
 from surpyval.utils.no_maximum import quiet_maximum_warnings, warn_no_maximum
 from surpyval.utils.recurrent_utils import item_label
 from surpyval.utils.removed_names import removed_value
@@ -71,14 +77,16 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
 )
+from surpyval.utils.wald_maximum import wald_by_name_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 __all__ = ["PanelCountMCF", "PanelCountRegression"]
 
 #: The estimators: maximum pseudo-likelihood and maximum likelihood.
-_HOW = ("pseudo", "MLE")
+HOW = ("pseudo", "MLE")
 #: The interpolations of the mean function between inspection times.
-_INTERP = ("step", "linear")
+INTERP = ("step", "linear")
 
 # The EM (self-consistency) iteration of the likelihood estimators.
 _EM_TOL = 1e-10
@@ -123,6 +131,19 @@ _MCF_NO_WALD = (
     "method='bootstrap' (the default; with continuously distributed "
     "inspection times its validity is not established, Kosorok 2008)",
 )
+#: Why a resample's proportional means refit is left out.
+DEGENERATE_RESAMPLE = (
+    "a covariate took one value, or no events were counted, in the resample"
+)
+#: Why neither has a likelihood-ratio bound.
+_COEF_NO_LR = (
+    "no likelihood-ratio limit is known for these step-function "
+    "(pseudo-)likelihood estimators (Wellner and Zhang 2007)"
+)
+_MCF_NO_LR = (
+    "no likelihood-ratio limit is known for these step-function "
+    "(pseudo-)likelihood estimators (Wellner and Zhang 2000, 2007)"
+)
 
 
 class PanelCountConvergenceWarning(UserWarning):
@@ -132,7 +153,7 @@ class PanelCountConvergenceWarning(UserWarning):
 # ---------------------------------------------------------------------------
 # Data
 # ---------------------------------------------------------------------------
-class _Panel:
+class Panel:
     """Validated panel counts, sorted by unit and then by time.
 
     ``x`` the inspection times, ``n`` the counts since the previous
@@ -205,7 +226,7 @@ class _Panel:
     def n_units(self) -> int:
         return len(self.ids)
 
-    def resampling(self, refit: Callable[[_Panel], Any]) -> Resampling:
+    def resampling(self, refit: Callable[[Panel], Any]) -> Resampling:
         """The case bootstrap of the panel: its units drawn with
         replacement, each with all its rows, and ``refit`` given the
         resampled panel."""
@@ -215,7 +236,7 @@ class _Panel:
             units=self.unit,
         )
 
-    def resampled(self, pick: npt.NDArray) -> _Panel:
+    def resampled(self, pick: npt.NDArray) -> Panel:
         """The panel of the units ``pick`` (with repeats)."""
         m = self.n_units
         counts = np.bincount(self.unit, minlength=m)
@@ -225,16 +246,14 @@ class _Panel:
         )
         unit = np.repeat(np.arange(m), counts[pick])
         Z = None if self.Z is None else self.Z[pick]
-        return _Panel(self.x[rows], self.n[rows], unit, np.arange(m), Z, False)
+        return Panel(self.x[rows], self.n[rows], unit, np.arange(m), Z, False)
 
 
-def _panel_data(
-    x: npt.ArrayLike,
-    i: npt.ArrayLike | None,
-    n: npt.ArrayLike,
-    Z: npt.ArrayLike | None = None,
-) -> _Panel:
-    """Check and sort panel counts (see :meth:`PanelCountMCF.fit`)."""
+def panel_rows(
+    x: npt.ArrayLike, i: npt.ArrayLike | None, n: npt.ArrayLike
+) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray, npt.NDArray]:
+    """The checked times and counts of the rows as given, the distinct
+    unit ids and the index of each row's unit in them."""
     x_arr = numeric_array(x, "x")
     if x_arr.ndim != 1 or x_arr.size == 0:
         raise ValueError(
@@ -274,7 +293,6 @@ def _panel_data(
             "of events found at each inspection, a count, not a weight "
             "(these models take no weights)."
         )
-    ids_given = i is not None
     if i is None:
         i_arr = np.zeros(rows, dtype=int)
     else:
@@ -296,8 +314,52 @@ def _panel_data(
                 "Unit ids 'i' must not be missing (None or NaN) or infinite."
             )
     ids, unit = np.unique(i_arr, return_inverse=True)
-    unit = unit.ravel()
+    return x_arr, n_arr, ids, unit.ravel()
+
+
+def unit_covariates(
+    Z: npt.ArrayLike, unit: npt.NDArray, order: npt.NDArray, ids: npt.NDArray
+) -> npt.NDArray:
+    """The checked covariates, one row per unit: ``unit`` the unit of each
+    row as given, ``order`` the rows' order by unit and then time."""
+    rows = unit.size
+    Z_arr = np.asarray(Z, dtype=float)
+    if Z_arr.ndim == 1:
+        Z_arr = Z_arr.reshape(-1, 1)
+    if Z_arr.ndim != 2 or Z_arr.shape[0] != rows:
+        raise ValueError(
+            "Z must have one row of covariates per row of x ({} "
+            "rows); got shape {}.".format(rows, np.shape(Z))
+        )
+    if not np.isfinite(Z_arr).all():
+        raise ValueError(
+            "Covariates 'Z' must be finite (no NaN or inf): leave out "
+            "the units with a missing value, or give one."
+        )
+    Z_arr, unit = Z_arr[order], unit[order]
+    first = np.r_[True, unit[1:] != unit[:-1]]
+    Z_units = Z_arr[first]
+    if np.any(Z_arr != Z_units[unit]):
+        k = int(np.flatnonzero(np.any(Z_arr != Z_units[unit], axis=1))[0])
+        raise ValueError(
+            "Unit {} has covariates that change between its rows: "
+            "the proportional means model takes one covariate value "
+            "per unit (time-varying covariates are not "
+            "supported).".format(item_label(ids[unit[k]]))
+        )
+    return Z_units
+
+
+def panel_data(
+    x: npt.ArrayLike,
+    i: npt.ArrayLike | None,
+    n: npt.ArrayLike,
+    Z: npt.ArrayLike | None = None,
+) -> Panel:
+    """Check and sort panel counts (see :meth:`PanelCountMCF.fit`)."""
+    x_arr, n_arr, ids, unit = panel_rows(x, i, n)
     order = np.lexsort((x_arr, unit))
+    given = unit
     x_arr, n_arr, unit = x_arr[order], n_arr[order], unit[order]
     same = (unit[1:] == unit[:-1]) & (x_arr[1:] == x_arr[:-1])
     if np.any(same):
@@ -307,33 +369,8 @@ def _panel_data(
             "inspection, with the count since the previous one (add the "
             "two counts).".format(item_label(ids[unit[k]]), x_arr[k])
         )
-    Z_units = None
-    if Z is not None:
-        Z_arr = np.asarray(Z, dtype=float)
-        if Z_arr.ndim == 1:
-            Z_arr = Z_arr.reshape(-1, 1)
-        if Z_arr.ndim != 2 or Z_arr.shape[0] != rows:
-            raise ValueError(
-                "Z must have one row of covariates per row of x ({} "
-                "rows); got shape {}.".format(rows, np.shape(Z))
-            )
-        if not np.isfinite(Z_arr).all():
-            raise ValueError(
-                "Covariates 'Z' must be finite (no NaN or inf): leave out "
-                "the units with a missing value, or give one."
-            )
-        Z_arr = Z_arr[order]
-        first = np.r_[True, unit[1:] != unit[:-1]]
-        Z_units = Z_arr[first]
-        if np.any(Z_arr != Z_units[unit]):
-            k = int(np.flatnonzero(np.any(Z_arr != Z_units[unit], axis=1))[0])
-            raise ValueError(
-                "Unit {} has covariates that change between its rows: "
-                "the proportional means model takes one covariate value "
-                "per unit (time-varying covariates are not "
-                "supported).".format(item_label(ids[unit[k]]))
-            )
-    return _Panel(x_arr, n_arr, unit, ids, Z_units, ids_given)
+    Z_units = None if Z is None else unit_covariates(Z, given, order, ids)
+    return Panel(x_arr, n_arr, unit, ids, Z_units, i is not None)
 
 
 #: The refusal of a SurpyvalData by the panel-count models' ``fit``.
@@ -354,7 +391,7 @@ _refuses_data = refuses_surpyval_data_with(_REFUSAL)
 # ---------------------------------------------------------------------------
 # Estimators
 # ---------------------------------------------------------------------------
-def _pseudo_mean(panel: _Panel, w_row: npt.NDArray) -> npt.NDArray:
+def _pseudo_mean(panel: Panel, w_row: npt.NDArray) -> npt.NDArray:
     """The maximum pseudo-likelihood mean function at the grid: the
     weighted isotonic regression of the cumulative counts (each row
     weighted by its unit's ``exp(beta' Z)``, ``w_row``)."""
@@ -365,7 +402,7 @@ def _pseudo_mean(panel: _Panel, w_row: npt.NDArray) -> npt.NDArray:
 
 
 def _pseudo_loglik(
-    panel: _Panel, lam: npt.NDArray, eta_row: npt.NDArray
+    panel: Panel, lam: npt.NDArray, eta_row: npt.NDArray
 ) -> float:
     """The log pseudo-likelihood, the Poisson likelihood of each
     cumulative count taken as if independent of the others."""
@@ -377,7 +414,7 @@ def _pseudo_loglik(
 
 
 def _likelihood_parts(
-    panel: _Panel,
+    panel: Panel,
 ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
     """The rows with a positive count (the only ones whose cells the
     likelihood's log term reads): their counts and cell ranges on the
@@ -386,7 +423,7 @@ def _likelihood_parts(
 
 
 def _full_loglik(
-    panel: _Panel,
+    panel: Panel,
     delta: npt.NDArray,
     w_unit: npt.NDArray,
     parts: tuple[npt.NDArray, npt.NDArray, npt.NDArray],
@@ -524,7 +561,7 @@ def _epsilon_active(
 
 
 def _projected_newton(
-    panel: _Panel,
+    panel: Panel,
     delta: npt.NDArray,
     w_unit: npt.NDArray,
     R: npt.NDArray,
@@ -578,7 +615,7 @@ def _projected_newton(
 
 
 def _icm(
-    panel: _Panel,
+    panel: Panel,
     delta: npt.NDArray,
     w_unit: npt.NDArray,
     R: npt.NDArray,
@@ -640,7 +677,7 @@ def _icm(
 
 
 def _full_mean(
-    panel: _Panel,
+    panel: Panel,
     w_unit: npt.NDArray,
     start: npt.NDArray | None = None,
     tol: float = _EM_TOL,
@@ -724,7 +761,7 @@ def _full_mean(
     return delta, False
 
 
-def _warn_unconverged(what: str) -> None:
+def warn_unconverged(what: str) -> None:
     warnings.warn(
         "{} did not converge in {} iterations of the self-consistency "
         "algorithm; the estimate returned is the last iterate. Use "
@@ -736,7 +773,7 @@ def _warn_unconverged(what: str) -> None:
 
 
 def _nonparametric_mean(
-    panel: _Panel,
+    panel: Panel,
     how: str,
     near: tuple[npt.NDArray, npt.NDArray] | None = None,
     tol: float = _EM_TOL,
@@ -750,7 +787,7 @@ def _nonparametric_mean(
         return _pseudo_mean(panel, ones[panel.unit]), True
     start = None
     if near is not None:
-        lam = _step_lookup(near[0], near[1], panel.grid[panel.rel], "step")
+        lam = step_lookup(near[0], near[1], panel.grid[panel.rel], "step")
         lam = np.where(np.isfinite(lam), lam, near[1][-1])
         start = np.diff(np.r_[0.0, np.maximum.accumulate(lam)])
     delta, ok = _full_mean(panel, ones, start, tol)
@@ -763,7 +800,7 @@ def _aliased(Z: npt.NDArray) -> npt.NDArray:
     (the baseline's scale absorbs it) or one that is a linear combination
     of the others; the later of two collinear columns, as in R."""
     Zc = Z - Z.mean(axis=0)
-    aliased = aliased_columns(Zc.T @ Zc, Z.shape[0], constant_columns(Z))
+    aliased = aliased_columns(Zc.T @ Zc, Z, constant_columns(Z))
     if aliased.size:
         warn_aliased(
             aliased,
@@ -774,123 +811,99 @@ def _aliased(Z: npt.NDArray) -> npt.NDArray:
     return aliased
 
 
-def _runoff_direction(panel: _Panel) -> npt.NDArray | None:
-    """A direction ``d`` of the coefficients (in the units of the panel's
-    covariates, the largest component 1 in size) along which the
-    proportional means likelihoods keep increasing without bound, or
-    ``None`` where they have a finite maximum; from the data alone, so
-    that the verdict does not depend on where a search stopped (as
-    ``cox_separation.runoff_direction`` decides it for a Cox fit, #392).
+def _compared(panel: Panel, Z: npt.NDArray, how: str = "pseudo") -> tuple:
+    """The inspections as ``univariate.regression._baseline_runoff``
+    compares them, with the covariates ``Z`` of each: a unit with a count
+    above 0 by an inspection is held at its mean there, one with none may
+    only fall below it, and is compared from the first inspection that found
+    an event. A unit that never counted one enters the likelihood of the
+    counts between inspections (``how="MLE"``) by its mean at its last
+    inspection alone, whose condition implies those of the others."""
+    from surpyval.univariate.regression._baseline_runoff import curve_rows
 
-    Along ``beta + s d``, with the baseline at each inspection time ``t_k``
-    scaled by ``exp(s g_k)``, each inspection's term of the
-    pseudo-likelihood (a Poisson term in the unit's cumulative count)
-    tends to ``s`` times ``N (g_k + d'z) - [the expected count's rate]``.
-    It stays bounded only if ``g_k + d'z <= 0`` at every inspection, with
-    equality where the cumulative count ``N`` is positive, and ``g`` is
-    non-decreasing (the mean function is); a direction meeting these and
-    strictly below 0 at some inspection raises the likelihood without
-    bound, as the expected counts there shrink to 0 while every other
-    term holds. The pseudo-likelihood is jointly concave in the log mean
-    function and ``beta``, so such a direction exists exactly when its
-    maximum is not finite. Inspection times before the first positive
-    cumulative count are left out (the mean function's estimate is 0
-    there whatever ``beta`` is). The likelihood of the interval counts
-    leads to the same conditions (a unit's mean function is held level
-    from its first event on, at most level before it), so one rule serves
-    both ``how`` methods.
+    at = panel.hi + 1
+    ran = at
+    if how == "MLE":
+        last = np.r_[panel.unit[1:] != panel.unit[:-1], True]
+        ran = np.where((panel.total[panel.unit] > 0) | last, at, 0)
+    return curve_rows(np.where(panel.N > 0, at, 0), ran, Z)
+
+
+def _runoff_direction(panel: Panel) -> npt.NDArray | None:
+    """A direction ``d`` of the coefficients (in the units of the panel's
+    covariates, the largest component 1 in size) along which, the mean
+    function moving with them, neither likelihood of the proportional means
+    model (``how``) ever falls, or ``None`` where none is proven; from the
+    data alone, so that the verdict does not depend on where a search
+    stopped. The proof is in ``univariate.regression._baseline_runoff``:
+    each inspection's term of the pseudo-likelihood, ``N log m - m`` in the
+    unit's mean count ``m``, stays where it is or rises, and so does the
+    likelihood of the counts between inspections.
 
     The typical case is a covariate (or level) whose units count no
     events: every unit with events has the largest ``d'z``. With unit
     inspection schedules that differ, units with no events by a time
     while others have them can separate in the same way, as a Cox
-    partial likelihood does.
-
-    The direction is found by a linear programme in ``(g, d)`` (each
-    covariate centred and scaled to unit spread, ``|d_i| <= 1``)
-    maximising the total gap ``-(g_k + d'z)`` over the inspections.
-    """
-    from scipy import sparse
-    from scipy.optimize import linprog
+    partial likelihood does."""
+    from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
+        proven_runoff,
+    )
 
     assert panel.Z is not None
-    Z = panel.Z
-    p = Z.shape[1]
-    scale = (Z - Z.mean(axis=0)).std(axis=0)
-    scale[~(scale > 0)] = 1.0
-    Zs = (Z - Z.mean(axis=0)) / scale
-    positive = panel.N > 0
-    if p == 0 or not np.any(positive):
-        return None
-    first = int(panel.hi[positive].min())
-    rows = np.flatnonzero(panel.hi >= first)
-    K = panel.grid.size - first
-    k = panel.hi[rows] - first
-    m = rows.size
-    # Each inspection's row of the constraint: e_k for g, z for d
-    A = sparse.hstack(
-        [
-            sparse.csr_matrix((np.ones(m), (np.arange(m), k)), shape=(m, K)),
-            sparse.csr_matrix(Zs[panel.unit[rows]]),
-        ]
-    ).tocsr()
-    eq = positive[rows]
-    # The mean function is non-decreasing: g_k - g_{k+1} <= 0
-    mono = sparse.hstack(
-        [
-            sparse.eye(K - 1, K) - sparse.eye(K - 1, K, k=1),
-            sparse.csr_matrix((K - 1, p)),
-        ]
-    )
-    A_ub = sparse.vstack([A[~eq], mono]).tocsr()
-    cost = np.asarray(A.sum(axis=0)).ravel()
-    res = linprog(
-        cost,
-        A_ub=A_ub,
-        b_ub=np.zeros(A_ub.shape[0]),
-        A_eq=A[eq],
-        b_eq=np.zeros(int(eq.sum())),
-        bounds=[(None, None)] * K + [(-1.0, 1.0)] * p,
-        method="highs",
-    )
-    if res.status != 0:
-        return None
-    d = np.asarray(res.x[K:], dtype=float)
-    d[np.abs(d) < 1e-9] = 0.0
-    if not np.any(d):
-        return None
-    # Check the direction against the data (as Cox's cutting planes are
-    # checked), with g the least non-decreasing scaling that the
-    # inspections with events fix (g_k = -d'z there), which leaves the
-    # most room below: those inspections level, every other at or below
-    # its time's g, and some clearly below.
-    v = Zs[panel.unit[rows]] @ d
-    tol = 1e-7 * max(1.0, float(np.abs(v).max()))
-    fixed = np.full(K, -np.inf)
-    np.maximum.at(fixed, k[eq], -v[eq])
-    g = np.maximum.accumulate(fixed)
-    gap = -(g[k] + v)
-    if np.any(gap < -tol) or np.any(np.abs(gap[eq]) > tol):
-        return None
-    if not gap.max() > 1e3 * tol:
-        return None
-    direction = d / scale
-    return direction / np.abs(direction).max()
+    rows, _ = _compared(panel, panel.Z[panel.unit])
+    x, compared, c, n, tl, strata = rows
+    found = proven_runoff(x, compared, c, n, tl, strata, "kp")
+    return None if found is None else found[0]
 
 
-def _warn_runoff(direction: npt.NDArray, kept: npt.NDArray, how: str) -> None:
+def _refuse_runoff(
+    panel: Panel, kept: npt.NDArray, p: int, how: str, of: str = ""
+) -> None:
+    """Refuse the ``panel`` where the coefficients are proven to run off
+    with the mean function (:func:`_runoff_direction`). ``kept`` are the
+    columns, of ``p``, that the panel's covariates are, and ``of`` as for
+    :func:`_warn_runoff`."""
+    from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
+        LEAVE_OUT,
+        refuse_if_separated,
+    )
+
+    assert panel.Z is not None
+    Z = np.zeros((panel.unit.size, p))
+    Z[:, kept] = panel.Z[panel.unit]
+    rows, rises = _compared(panel, Z, how)
+    refuse_if_separated(
+        rows,
+        f"{LEAVE_OUT}. {'CauseSpecific' if of else ''}PanelCountMCF gives "
+        "the mean count of each group without a coefficient.",
+        "kp",
+        kept,
+        rises=rises,
+        what=(
+            "the pseudo-likelihood" if how == "pseudo" else "the likelihood"
+        ),
+        event=f"every unit that had counted an event{of} by some inspection",
+        among="the units inspected then or later",
+    )
+
+
+def _warn_runoff(
+    direction: npt.NDArray, kept: npt.NDArray, how: str, of: str = ""
+) -> None:
     """The one warning of a proportional means fit whose likelihood has no
-    finite maximum along ``direction`` (over the ``kept`` columns)."""
+    finite maximum along ``direction`` (over the ``kept`` columns). ``of``
+    says which fit, where a model makes several (" of cause 'a'")."""
     moving = np.flatnonzero(direction != 0)
     signs = sorted({"+inf" if direction[j] > 0 else "-inf" for j in moving})
     which = describe_columns(kept[moving])
     what = (
-        "the {} keeps increasing as the coefficient(s) of covariate "
+        "the {}{} keeps increasing as the coefficient(s) of covariate "
         "column(s) {} run off to {} (one covariate, or a combination of "
         "them, separates the units that counted events from those that "
         "did not, as a covariate level whose units counted none does), "
         "so the estimate is infinite".format(
             "pseudo-likelihood" if how == "pseudo" else "likelihood",
+            of,
             which,
             " or ".join(signs),
         )
@@ -906,7 +919,7 @@ def _warn_runoff(direction: npt.NDArray, kept: npt.NDArray, how: str) -> None:
 
 
 def _regression_fit(
-    panel: _Panel,
+    panel: Panel,
     how: str,
     init: npt.NDArray | None = None,
     near: tuple[npt.NDArray, npt.NDArray] | None = None,
@@ -938,7 +951,7 @@ def _regression_fit(
     else:
         start = None
         if near is not None and init is not None:
-            lam = _step_lookup(near[0], near[1], panel.grid[panel.rel], "step")
+            lam = step_lookup(near[0], near[1], panel.grid[panel.rel], "step")
             lam = np.where(np.isfinite(lam), lam, near[1][-1])
             lam = np.maximum.accumulate(lam) * np.exp(float(zbar @ init))
             start = np.diff(np.r_[0.0, lam])
@@ -949,8 +962,9 @@ def _regression_fit(
     return beta, lam0, ok
 
 
+@np.errstate(all="ignore")
 def _pseudo_regression(
-    panel: _Panel, Zs: npt.NDArray, b0: npt.NDArray
+    panel: Panel, Zs: npt.NDArray, b0: npt.NDArray
 ) -> tuple[npt.NDArray, npt.NDArray, bool]:
     def negll(b: npt.NDArray) -> tuple[float, npt.NDArray]:
         eta = Zs @ b
@@ -971,7 +985,7 @@ def _pseudo_regression(
 
 
 def _joint_newton(
-    panel: _Panel,
+    panel: Panel,
     Zs: npt.NDArray,
     delta: npt.NDArray,
     b: npt.NDArray,
@@ -1053,7 +1067,7 @@ def _joint_newton(
 
 
 def _likelihood_regression(
-    panel: _Panel,
+    panel: Panel,
     Zs: npt.NDArray,
     b0: npt.NDArray,
     start: npt.NDArray | None = None,
@@ -1106,7 +1120,7 @@ def _likelihood_regression(
     return b, panel.expand(np.cumsum(delta)), converged
 
 
-def _step_lookup(
+def step_lookup(
     grid: npt.NDArray, values: npt.NDArray, x: npt.NDArray, interp: str
 ) -> npt.NDArray:
     """The mean function (``values`` at ``grid``, from 0 at time 0) at
@@ -1130,7 +1144,7 @@ def _step_lookup(
 def _columns_read(
     grid: npt.NDArray, x: npt.NDArray, interp: str
 ) -> npt.NDArray:
-    """Which values at ``grid`` ``_step_lookup`` reads for ``x``: none for
+    """Which values at ``grid`` ``step_lookup`` reads for ``x``: none for
     a time where it gives NaN, or 0 before the first inspection."""
     at = x[(x >= 0) & (x <= grid[-1])]
     before = np.searchsorted(grid, at, side="right") - 1
@@ -1143,7 +1157,7 @@ def _columns_read(
     return read
 
 
-def _boot_bounds(
+def boot_bounds(
     draws: npt.NDArray, alpha_ci: float, bound: str, read: npt.NDArray
 ) -> npt.NDArray:
     """Percentile bootstrap bounds of each column of ``draws``, leaving
@@ -1164,7 +1178,44 @@ def _boot_bounds(
     return out
 
 
-def _check_boot_args(n_boot: Any) -> None:
+def check_curve_bound(
+    model: Any, name: str, method: Any, bound: Any, interp: Any, alpha_ci: Any
+) -> None:
+    """The checks of a bound on a mean function, ``model.name``: the
+    percentile bootstrap is the one kind offered."""
+    check_bound_method(
+        model,
+        name,
+        method,
+        ("bootstrap",),
+        wald=_MCF_NO_WALD,
+        lr=_MCF_NO_LR,
+    )
+    check_option("bound", bound, BOUNDS)
+    check_option("interp", interp, INTERP)
+    check_alpha_ci(alpha_ci)
+
+
+def curve_bounds(
+    grid: npt.NDArray,
+    draws: npt.NDArray,
+    x: npt.ArrayLike,
+    alpha_ci: float,
+    bound: str,
+    interp: str,
+) -> npt.NDArray:
+    """Percentile bounds at ``x`` on a mean function whose refits at the
+    inspection times ``grid`` are the rows of ``draws``."""
+    q = np.atleast_1d(np.asarray(x, dtype=float))
+    read = _columns_read(grid, q, interp)
+    at_grid = boot_bounds(draws, alpha_ci, bound, read)
+    # The bounds as functions of time, as the estimate is
+    vals = at_grid.T if bound == "two-sided" else at_grid
+    out = step_lookup(grid, vals, q, interp)
+    return out.T if bound == "two-sided" else out
+
+
+def check_boot_args(n_boot: Any) -> None:
     if (
         isinstance(n_boot, bool)
         or not isinstance(n_boot, (int, np.integer))
@@ -1177,7 +1228,7 @@ def _check_boot_args(n_boot: Any) -> None:
         )
 
 
-def _data_dict(panel: _Panel, x: Any, i: Any, n: Any) -> dict:
+def _data_dict(panel: Panel, x: Any, i: Any, n: Any) -> dict:
     return {
         "x": np.asarray(x, dtype=float).tolist(),
         "i": None if i is None else [to_native(v) for v in np.asarray(i)],
@@ -1188,6 +1239,13 @@ def _data_dict(panel: _Panel, x: Any, i: Any, n: Any) -> dict:
 # ---------------------------------------------------------------------------
 # Non-parametric
 # ---------------------------------------------------------------------------
+@refuses_fit_bayes(
+    "PanelCountMCF",
+    STEP_FUNCTION,
+    "Use the fit_bayes of an intensity model, which takes counts between "
+    "inspections: CrowAMSAA.fit_bayes, say.",
+)
+@names_its_missing_bounds
 class PanelCountMCF(SerialisableMixin):
     r"""
     The non-parametric mean cumulative function (MCF) from panel counts:
@@ -1250,7 +1308,7 @@ class PanelCountMCF(SerialisableMixin):
     mcf_hat: npt.NDArray
     #: Whether the likelihood estimator's iteration converged.
     converged: bool
-    _panel: _Panel
+    _panel: Panel
     _raw: dict
     _boot: dict
 
@@ -1302,16 +1360,16 @@ class PanelCountMCF(SerialisableMixin):
         >>> model.mcf([2, 5, 10]).round(4)
         array([0.6667, 1.    , 3.    ])
         """
-        check_option("how", how, _HOW)
-        panel = _panel_data(x, i, n)
+        check_option("how", how, HOW)
+        panel = panel_data(x, i, n)
         out = cls._from_panel(panel, how)
         out._raw = {"x": x, "i": i, "n": n}
         if not out.converged:
-            _warn_unconverged("The likelihood estimate of the MCF")
+            warn_unconverged("The likelihood estimate of the MCF")
         return out
 
     @classmethod
-    def _from_panel(cls, panel: _Panel, how: str) -> PanelCountMCF:
+    def _from_panel(cls, panel: Panel, how: str) -> PanelCountMCF:
         out = cls()
         out.how = how
         out._panel = panel
@@ -1372,9 +1430,9 @@ class PanelCountMCF(SerialisableMixin):
             The mean function at each ``x``; NaN before 0 and after the
             last inspection, where the data say nothing.
         """
-        check_option("interp", interp, _INTERP)
+        check_option("interp", interp, INTERP)
         q = np.atleast_1d(np.asarray(x, dtype=float))
-        return _step_lookup(self.x, self.mcf_hat, q, interp)
+        return step_lookup(self.x, self.mcf_hat, q, interp)
 
     def bootstrap(
         self, n_boot: int = 1000, random_state: Any = None
@@ -1387,19 +1445,13 @@ class PanelCountMCF(SerialisableMixin):
         A seed (``random_state``) caches the resamples, so the bounds at
         other times or levels reuse them.
         """
-        _check_boot_args(n_boot)
-        key = (int(n_boot), _seed_key(random_state))
+        check_boot_args(n_boot)
+        key = (int(n_boot), seed_key(random_state))
         if key[1] is not None and key in self._boot:
             return self._boot[key]
 
-        def refit(panel: _Panel) -> npt.NDArray:
-            lam, _ = _nonparametric_mean(
-                panel, self.how, (self.x, self.mcf_hat), _BOOT_TOL
-            )
-            return _step_lookup(panel.grid, lam, self.x, "step")
-
         fits = bootstrap_draws(
-            self._panel.resampling(refit), None, n_boot, random_state
+            self._panel.resampling(self._refit), None, n_boot, random_state
         )
         fits.warn(likelihood=False, advice="treat the bounds as rough")
         draws = np.full((n_boot, self.x.size), np.nan)
@@ -1409,7 +1461,16 @@ class PanelCountMCF(SerialisableMixin):
             self._boot[key] = draws
         return draws
 
+    def _refit(self, panel: Panel) -> npt.NDArray:
+        """The estimate at the model's times, refitted to a resample's
+        ``panel``."""
+        lam, _ = _nonparametric_mean(
+            panel, self.how, (self.x, self.mcf_hat), _BOOT_TOL
+        )
+        return step_lookup(panel.grid, lam, self.x, "step")
+
     @keeps_query_shape
+    @wald_by_name_needs_a_maximum
     def mcf_cb(
         self,
         x: npt.ArrayLike,
@@ -1466,29 +1527,10 @@ class PanelCountMCF(SerialisableMixin):
         >>> model.mcf_cb([5], n_boot=200, random_state=1).shape
         (1, 2)
         """
-        check_bound_method(
-            self,
-            "mcf_cb",
-            method,
-            ("bootstrap",),
-            wald=_MCF_NO_WALD,
-            lr=(
-                "no likelihood-ratio limit is known for these step-"
-                "function (pseudo-)likelihood estimators (Wellner and "
-                "Zhang 2000, 2007)"
-            ),
-        )
-        check_option("bound", bound, BOUNDS)
-        check_option("interp", interp, _INTERP)
         check_alpha_ci(alpha_ci)
+        check_curve_bound(self, "mcf_cb", method, bound, interp, alpha_ci)
         draws = self.bootstrap(n_boot, random_state)
-        q = np.atleast_1d(np.asarray(x, dtype=float))
-        read = _columns_read(self.x, q, interp)
-        at_grid = _boot_bounds(draws, alpha_ci, bound, read)
-        # The bounds as functions of time, as the estimate is
-        vals = at_grid.T if bound == "two-sided" else at_grid
-        out = _step_lookup(self.x, vals, q, interp)
-        return out.T if bound == "two-sided" else out
+        return curve_bounds(self.x, draws, x, alpha_ci, bound, interp)
 
     # -- serialisation ------------------------------------------------------
 
@@ -1529,7 +1571,7 @@ class PanelCountMCF(SerialisableMixin):
         )
 
 
-def _seed_key(random_state: Any) -> Any:
+def seed_key(random_state: Any) -> Any:
     """A hashable key for a reproducible seed, ``None`` for anything that
     is not one (``None``, a Generator): those are not cached."""
     if isinstance(random_state, (int, np.integer)) and not isinstance(
@@ -1542,6 +1584,13 @@ def _seed_key(random_state: Any) -> Any:
 # ---------------------------------------------------------------------------
 # Regression
 # ---------------------------------------------------------------------------
+@refuses_fit_bayes(
+    "PanelCountRegression",
+    NO_FINITE_BASELINE,
+    "Use ProportionalIntensityNHPP.fit_bayes, which has a parametric "
+    "baseline and takes counts between inspections.",
+)
+@names_its_missing_bounds
 class PanelCountRegression(SerialisableMixin):
     r"""
     The proportional means model for panel counts: the expected number of
@@ -1608,7 +1657,7 @@ class PanelCountRegression(SerialisableMixin):
     #: The covariates' column names, where ``fit_from_df`` gave them.
     feature_names: list[str] | None = None
     _kept: npt.NDArray
-    _panel: _Panel
+    _panel: Panel
     _raw: dict
     _boot: dict
 
@@ -1664,13 +1713,27 @@ class PanelCountRegression(SerialisableMixin):
         >>> model.params.round(4)
         array([0.1823])
         """
-        check_option("how", how, _HOW)
+        check_option("how", how, HOW)
         if Z is None:
             raise ValueError(
                 "Z is required: the covariates of each row. Without "
                 "covariates use PanelCountMCF."
             )
-        panel = _panel_data(x, i, n, Z)
+        panel = panel_data(x, i, n, Z)
+        out = cls._fit_checked(panel, how, init)
+        out._raw = {"x": x, "i": i, "n": n, "Z": Z}
+        return out
+
+    @classmethod
+    def _fit_checked(
+        cls,
+        panel: Panel,
+        how: str,
+        init: npt.ArrayLike | None,
+        of: str = "",
+    ) -> PanelCountRegression:
+        """The fit to a checked panel, with what it warns of and refuses;
+        ``of`` names the fit in a warning (" of cause 'a'")."""
         assert panel.Z is not None
         p = panel.Z.shape[1]
         init_arr = None
@@ -1683,8 +1746,8 @@ class PanelCountRegression(SerialisableMixin):
                 )
         if panel.total.sum() == 0:
             raise ValueError(
-                "No events were counted at any inspection, so the "
-                "covariate effects cannot be estimated."
+                "No events{} were counted at any inspection, so the "
+                "covariate effects cannot be estimated.".format(of)
             )
         aliased = _aliased(panel.Z)
         kept = np.setdiff1d(np.arange(p), aliased)
@@ -1692,7 +1755,9 @@ class PanelCountRegression(SerialisableMixin):
             raise ValueError(
                 "No covariate in Z can be estimated (each is constant over "
                 "the units or a combination of the others). Without "
-                "covariates use PanelCountMCF."
+                "covariates use {}PanelCountMCF.".format(
+                    "CauseSpecific" if of else ""
+                )
             )
         if aliased.size:
             panel.Z = panel.Z[:, kept]
@@ -1700,27 +1765,28 @@ class PanelCountRegression(SerialisableMixin):
                 init_arr = init_arr[kept]
         if init_arr is not None:
             init_arr = np.nan_to_num(init_arr)
+        _refuse_runoff(panel, kept, p, how, of)
         out = cls._from_panel(panel, how, init_arr)
         out.aliased = aliased
         out._kept = kept
         out.params = expand(out.params, kept, p)
         out.feature_names = fit_columns()
-        out._raw = {"x": x, "i": i, "n": n, "Z": Z}
         runoff = _runoff_direction(panel)
         if runoff is not None:
             # No finite maximum: wherever the search stopped (the
             # pseudo-likelihood's gradient vanishes along the run-off, so
             # it would report convergence), the fit has not converged
             out.converged = False
-            _warn_runoff(runoff, kept, how)
+            _warn_runoff(runoff, kept, how, of)
         elif not out.converged:
             warnings.warn(
-                "The proportional means fit did not reach a point where "
+                "The proportional means fit{} did not reach a point where "
                 "the gradient of the profile {} is zero; the coefficients "
                 "returned are the best point found. Check for a covariate "
                 "that separates units with and without events, or try "
                 "another init.".format(
-                    "pseudo-likelihood" if how == "pseudo" else "likelihood"
+                    of,
+                    "pseudo-likelihood" if how == "pseudo" else "likelihood",
                 ),
                 PanelCountConvergenceWarning,
                 stacklevel=caller_stacklevel(),
@@ -1729,7 +1795,7 @@ class PanelCountRegression(SerialisableMixin):
 
     @classmethod
     def _from_panel(
-        cls, panel: _Panel, how: str, init: npt.NDArray | None = None
+        cls, panel: Panel, how: str, init: npt.NDArray | None = None
     ) -> PanelCountRegression:
         out = cls()
         out.how = how
@@ -1800,9 +1866,9 @@ class PanelCountRegression(SerialisableMixin):
         and after the last inspection. ``interp`` as for
         :meth:`PanelCountMCF.mcf`.
         """
-        check_option("interp", interp, _INTERP)
+        check_option("interp", interp, INTERP)
         q = np.atleast_1d(np.asarray(x, dtype=float))
-        return _step_lookup(self.x, self.baseline_hat, q, interp)
+        return step_lookup(self.x, self.baseline_hat, q, interp)
 
     @keeps_query_shape
     def mcf(
@@ -1813,11 +1879,11 @@ class PanelCountRegression(SerialisableMixin):
         ``Z`` (one value per covariate): :math:`\\Lambda_0(x) e^{\\beta'
         Z}`.
         """
-        check_option("interp", interp, _INTERP)
+        check_option("interp", interp, INTERP)
         q = np.atleast_1d(np.asarray(x, dtype=float))
         # An aliased coefficient is taken as 0
         ratio = np.exp(float(self._Z(Z) @ np.nan_to_num(self.params)))
-        return _step_lookup(self.x, self.baseline_hat, q, interp) * ratio
+        return step_lookup(self.x, self.baseline_hat, q, interp) * ratio
 
     def bootstrap(
         self, n_boot: int = 1000, random_state: Any = None
@@ -1828,35 +1894,14 @@ class PanelCountRegression(SerialisableMixin):
         baseline mean function at the inspection times ``x`` (NaN beyond
         a resample's last inspection). A seed caches them.
         """
-        _check_boot_args(n_boot)
-        key = (int(n_boot), _seed_key(random_state))
+        check_boot_args(n_boot)
+        key = (int(n_boot), seed_key(random_state))
         if key[1] is not None and key in self._boot:
             return self._boot[key]
         kept = self._kept
 
-        def refit(panel: _Panel) -> tuple:
-            assert panel.Z is not None
-            centred = panel.Z - panel.Z.mean(axis=0)
-            if (
-                panel.total.sum() == 0
-                or np.any(np.all(centred == 0, axis=0))
-                or np.linalg.matrix_rank(centred) < panel.Z.shape[1]
-            ):
-                raise ValueError(
-                    "a covariate took one value, or no events were "
-                    "counted, in the resample"
-                )
-            beta, lam0, _ = _regression_fit(
-                panel,
-                self.how,
-                self.params[kept],
-                (self.x, self.baseline_hat),
-                _BOOT_TOL,
-            )
-            return beta, _step_lookup(panel.grid, lam0, self.x, "step")
-
         fits = bootstrap_draws(
-            self._panel.resampling(refit), None, n_boot, random_state
+            self._panel.resampling(self._refit), None, n_boot, random_state
         )
         betas = np.full((n_boot, self.n_covariates), np.nan)
         base = np.full((n_boot, self.x.size), np.nan)
@@ -1873,6 +1918,26 @@ class PanelCountRegression(SerialisableMixin):
             self._boot[key] = out
         return out
 
+    def _refit(self, panel: Panel) -> tuple[npt.NDArray, npt.NDArray]:
+        """The estimable coefficients and the baseline at the model's
+        times, refitted to a resample's ``panel``."""
+        assert panel.Z is not None
+        centred = panel.Z - panel.Z.mean(axis=0)
+        if (
+            panel.total.sum() == 0
+            or np.any(np.all(centred == 0, axis=0))
+            or np.linalg.matrix_rank(centred) < panel.Z.shape[1]
+        ):
+            raise ValueError(DEGENERATE_RESAMPLE)
+        beta, lam0, _ = _regression_fit(
+            panel,
+            self.how,
+            self.params[self._kept],
+            (self.x, self.baseline_hat),
+            _BOOT_TOL,
+        )
+        return beta, step_lookup(panel.grid, lam0, self.x, "step")
+
     @property
     def parameter_names(self) -> list[str]:
         """The names of ``params``: each covariate's column (from
@@ -1883,6 +1948,7 @@ class PanelCountRegression(SerialisableMixin):
         """Every coefficient is unbounded."""
         return [(None, None)] * self.n_covariates
 
+    @says_its_state
     def standard_errors(
         self, n_boot: int = 1000, random_state: Any = None
     ) -> npt.NDArray:
@@ -1894,7 +1960,11 @@ class PanelCountRegression(SerialisableMixin):
         that are not Poisson. :meth:`bootstrap` gives the refits, for
         their covariance.
         """
-        betas, _ = self.bootstrap(n_boot, random_state)
+        return self._spread(self.bootstrap(n_boot, random_state)[0])
+
+    def _spread(self, betas: npt.NDArray) -> npt.NDArray:
+        """The standard deviation of each coefficient's refits ``betas``,
+        ``nan`` where it is aliased."""
         out = np.full(self.n_covariates, np.nan)
         for k in self._kept:
             col = betas[:, k]
@@ -1903,6 +1973,7 @@ class PanelCountRegression(SerialisableMixin):
                 out[k] = float(np.std(col, ddof=1))
         return out
 
+    @wald_by_name_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -1979,16 +2050,12 @@ class PanelCountRegression(SerialisableMixin):
             method,
             ("bootstrap",),
             wald=_COEF_NO_WALD,
-            lr=(
-                "no likelihood-ratio limit is known for these step-"
-                "function (pseudo-)likelihood estimators (Wellner and "
-                "Zhang 2007)"
-            ),
+            lr=_COEF_NO_LR,
         )
 
         def check() -> None:
             # (what the refits refuse, with none drawn)
-            _check_boot_args(n_boot)
+            check_boot_args(n_boot)
             check_seed(random_state)
 
         aliased = aliased_bound(self, name, bound, check)
@@ -2009,6 +2076,7 @@ class PanelCountRegression(SerialisableMixin):
         return np.asarray(percentile_bounds(col, alpha_ci, bound))
 
     @keeps_query_shape
+    @wald_by_name_needs_a_maximum
     def mcf_cb(
         self,
         x: npt.ArrayLike,
@@ -2034,31 +2102,13 @@ class PanelCountRegression(SerialisableMixin):
         for these estimators) are refused, with a ``ValueError`` that says
         what to use instead.
         """
-        check_bound_method(
-            self,
-            "mcf_cb",
-            method,
-            ("bootstrap",),
-            wald=_MCF_NO_WALD,
-            lr=(
-                "no likelihood-ratio limit is known for these step-"
-                "function (pseudo-)likelihood estimators (Wellner and "
-                "Zhang 2000, 2007)"
-            ),
-        )
-        check_option("bound", bound, BOUNDS)
-        check_option("interp", interp, _INTERP)
         check_alpha_ci(alpha_ci)
+        check_curve_bound(self, "mcf_cb", method, bound, interp, alpha_ci)
         z = self._Z(Z)
         betas, base = self.bootstrap(n_boot, random_state)
         # An aliased coefficient is taken as 0
         draws = base * np.exp(np.nan_to_num(betas) @ z)[:, None]
-        q = np.atleast_1d(np.asarray(x, dtype=float))
-        read = _columns_read(self.x, q, interp)
-        at_grid = _boot_bounds(draws, alpha_ci, bound, read)
-        vals = at_grid.T if bound == "two-sided" else at_grid
-        out = _step_lookup(self.x, vals, q, interp)
-        return out.T if bound == "two-sided" else out
+        return curve_bounds(self.x, draws, x, alpha_ci, bound, interp)
 
     # -- serialisation ------------------------------------------------------
 

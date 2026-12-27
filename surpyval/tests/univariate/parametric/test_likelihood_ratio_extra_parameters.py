@@ -19,6 +19,8 @@ from scipy.optimize import minimize
 from scipy.special import ndtri
 
 import surpyval as sp
+from surpyval.univariate.parametric.fitters import mle as mle_module
+from surpyval.utils.no_maximum import quiet_maximum_warnings
 
 CRIT = ndtri(0.975) ** 2  # two-sided 95%
 
@@ -247,7 +249,8 @@ def test_a_proportion_estimated_at_or_near_one_moves_in_the_other_bounds(
     x = failures + [end] * survivors
     c = [0] * len(failures) + [1] * survivors
     model = sp.Weibull.fit(x, c=c, lfp=True)
-    assert 0.997 < model.lfp_p < 1
+    # (exactly 1 where that is the best value, since the fit is set there)
+    assert 0.997 < model.lfp_p <= 1
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         bounds = model.param_cb("beta", alpha_ci=alpha_ci, method="lr")
@@ -256,11 +259,30 @@ def test_a_proportion_estimated_at_or_near_one_moves_in_the_other_bounds(
         assert dev == pytest.approx(ndtri(1 - alpha_ci / 2) ** 2, abs=1e-5)
 
 
-def test_a_proportion_at_one_moves_where_one_is_better_than_the_fit():
-    # The fit stops 1.5e-6 short of an lfp_p of 1, where the deviance is
+@pytest.mark.parametrize("at_the_end", [False, True])
+def test_a_proportion_at_one_moves_where_one_is_better_than_the_fit(
+    at_the_end, monkeypatch
+):
+    # A search stops 1.5e-6 short of an lfp_p of 1, where the deviance is
     # 6.8e-6 lower: more than the searches' likelihood allows below the
     # fit (it is nan there), so the rise to 1 was not known. The bounds
     # were at deviances of 1.19, 2.28 and 5.25, with a warning (#2026).
+    # The fit now sets such a proportion at 1; where that is withheld the
+    # bounds are right all the same.
+    if not at_the_end:
+        monkeypatch.setattr(
+            mle_module, "_at_the_ends", lambda model, fun, search: (search, ())
+        )
+        # (a proof would take it to 1 too)
+        monkeypatch.setattr(
+            mle_module,
+            "_prove_with_shares",
+            lambda model, fun, hess_at, search, on_an_end: (
+                search,
+                None,
+                on_an_end,
+            ),
+        )
     failures = np.array(
         [2.44, 3.46, 3.48, 4.84, 4.87, 5.02, 5.49, 5.98]
         + [6.09, 6.45, 6.51, 6.78, 6.94, 7.0, 7.19, 7.64]
@@ -278,7 +300,8 @@ def test_a_proportion_at_one_moves_where_one_is_better_than_the_fit():
         )
 
     better = model.neg_ll() - neg_ll(model.params[0], 1.0)
-    assert 2e-6 < better < 1e-5
+    assert better == 0 if at_the_end else 2e-6 < better < 1e-5
+    assert (model.lfp_p == 1) == at_the_end
     for alpha_ci in (0.2, 0.05, 0.01):
         with warnings.catch_warnings():
             warnings.simplefilter("error")
@@ -678,7 +701,7 @@ def test_a_lognormal_offset_profile_falls_to_its_better_normal_limit():
         ("Gamma", 1, -0.498),
         ("LogNormal", 1, -0.375),
         ("LogNormal", 2, -0.341),
-        ("LogLogistic", 4, -0.005),
+        ("LogLogistic", 4, 0.0006),
     ],
 )
 def test_an_offset_fit_beaten_by_its_limit_has_a_lower_bound_of_minus_inf(
@@ -694,8 +717,10 @@ def test_an_offset_fit_beaten_by_its_limit_has_a_lower_bound_of_minus_inf(
     # ``limit`` is the deviance on arm64 macOS; where the offset search
     # stops on the flat valley depends on the platform's last digits
     # (-0.389 for LogNormal seed 1 and -0.515 for Gamma on x86-64 Linux),
-    # so only its sign is checked: the limit fits better.
-    assert d_lim < 0 and limit < 0
+    # so only its sign is checked: the limit fits better. (The LogLogistic
+    # has a maximum near -400, 0.0003 better than the Logistic, which the
+    # search used to stop short of. The bound is the same.)
+    assert np.sign(d_lim) == np.sign(limit) and d_lim < 1e-3
     for alpha_ci in (0.01, 0.05, 0.2):
         assert _lower(model, alpha_ci) == (-np.inf, [])
 
@@ -929,10 +954,12 @@ def test_a_two_parameter_fit_off_its_maximum_has_no_bound_at_one_half(bound):
     # Counts less spread than a Poisson's: the NegativeBinomial stops short
     # of its Poisson limit, 0.0014 in deviance from it, so at a one-sided
     # level of one half the fit is outside the region. The search returned
-    # the fit itself there, with no warning (#1998's review).
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
+    # the fit itself there, with no warning (#1998's review). The user's own
+    # fit to these counts is refused; one made for a caller that reads its
+    # ``maximum`` is made.
+    with quiet_maximum_warnings():
         model = sp.NegativeBinomial.fit([4, 5, 5, 6, 5, 4, 5, 6])
+    assert model.maximum == "no finite maximum"
     ask = {"alpha_ci": 0.5, "bound": bound, "method": "lr"}
     with pytest.warns(RuntimeWarning, match="not the maximum"):
         model.param_cb("p", **ask)
@@ -993,7 +1020,7 @@ def test_the_refusals_route_gives_a_bound(family):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         mps = getattr(sp, family).fit(_UNBOUNDED_X, how="MPS", offset=True)
-        got = mps.param_cb("gamma", method="bootstrap")
+        got = mps.param_cb("gamma", method="bootstrap", n_boot=200)
     assert np.all(np.isfinite(got)) and got[0] < mps.gamma
 
 

@@ -86,7 +86,13 @@ from typing import Any
 import numpy as np
 
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    fit_anyway,
+    state_of_checks,
+)
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.weights import refuse_weighted_diagnosis
 
 from ._shared import _covariate_kind, _draw_form, _fmt, _gap, _note
 from .cox import INFLUENCE_LIMIT
@@ -248,7 +254,7 @@ def _refit(ctx: Context, candidate: str) -> tuple[float, str, str]:
     data = b.data
     fitter = getattr(surpyval, candidate + "Distributional")
     try:
-        with np.errstate(all="ignore"), ignoring_warnings():
+        with np.errstate(all="ignore"), ignoring_warnings(), fit_anyway():
             fitted = fitter.fit(
                 data.x,
                 b.raw,
@@ -266,7 +272,7 @@ def _refit(ctx: Context, candidate: str) -> tuple[float, str, str]:
             "failed",
             text[0][:100] if text else type(error).__name__,
         )
-    if fitted.maximum != "verified" or not np.isfinite(aic):
+    if state_of_checks(fitted) not in PASSED_CHECKS or not np.isfinite(aic):
         return aic, "set aside", f"not a verified maximum ({fitted.maximum})"
     return aic, "ranked", ""
 
@@ -668,17 +674,7 @@ def _validate(model: Any) -> None:
     # A penalised fit has no p-values; the message is the one its
     # covariance and bounds give.
     refuse_if_penalised(model)
-    if getattr(model, "weighted", False):
-        from surpyval.utils.weights import LR_WHY, refuse_weighted
-
-        raise refuse_weighted(
-            "diagnose()",
-            LR_WHY + ", and a weighted fit's AIC cannot be compared with "
-            "another model's",
-            "Use diagnose() on the fit without w to check the distribution "
-            "and the covariates' form, and summary() (with the robust "
-            "covariance of the weighted fit) for the weighted estimates.",
-        )
+    refuse_weighted_diagnosis(model)
     if model.maximum == "no finite maximum":
         raise ValueError(
             "diagnose() needs a fit with a finite maximum, and this one has "
@@ -689,7 +685,7 @@ def _validate(model: Any) -> None:
             "separating covariate, or take it off a parameter "
             "(covariates=), and refit."
         )
-    if model.maximum != "verified":
+    if state_of_checks(model) not in PASSED_CHECKS:
         raise ValueError(
             "diagnose() needs a fit at a verified maximum of its likelihood "
             "(its tests compare it with larger models), and this one's "

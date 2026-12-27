@@ -10,8 +10,8 @@ estimator accepts arbitrary combinations of observed, censored, and truncated
 data** through one consistent input convention (the "xcnt" data model). Fit a
 model, then call `sf`/`ff`/`hf`/`Hf`/`df`/`qf` on it.
 
-This skill describes SurPyval 0.35. Check the installed version with
-`surpyval.__version__`; a note marked **0.22** to **0.35** says the release
+This skill describes SurPyval 0.36. Check the installed version with
+`surpyval.__version__`; a note marked **0.22** to **0.36** says the release
 whose behaviour it describes, which earlier versions do not share.
 Import as `import surpyval` (commonly `import surpyval as sp`). Every code
 block below runs as written (`surpyval/tests/test_skill.py` executes them).
@@ -48,13 +48,16 @@ always `random_state`, bootstrap sizes `n_boot`, times `x` and probabilities
 `conf.type` names everywhere: `"log-log"` (the default of the non-parametric,
 Cox, competing-risks and multi-state curves), `"log"` (the MCF's default),
 `"plain"`, `"logit"`, `"arcsine"`; `"exp"` and `"normal"` are refused since
-0.31. A model's coefficient bounds are `param_cb` (Buckley-James and quantile
+0.31. The additive hazards models (`AalenAdditive`, `CoxAalen`,
+`AdditiveHazards`) default to their own `"mixed"` (upper end of the survival
+from log, lower end from log-log, held where the estimate is near 1). A
+model's coefficient bounds are `param_cb` (Buckley-James and quantile
 regression too; `bootstrap_ci` is removed in 0.31), and `diagnose`,
 `compare_concordance`, `compare_predictions` and `calibration_curve` take
 `alpha_ci`.
 
 Likelihood-ratio bounds are tested from 80% to 99% (`alpha_ci` 0.2 to 0.01);
-**0.35:** past that they warn. When a bound warns, or a decision rests on it,
+**0.35:** above 99% they warn. When a bound warns, or a decision rests on it,
 check it: `model.bound_check("beta")` for a parameter, `on="sf"`,
 `"quantile"`, `"mean"`, ... for a function (parametric distributions and
 regressions; `Z=` for the covariate row), and `model.coverage_check(10)`
@@ -138,7 +141,7 @@ location/threshold `gamma`, e.g. 3-parameter Weibull), `zi=True`
 `fixed={"beta": 2}` (hold parameters), `init=[...]`. For `how="MPP"`,
 `heuristic` picks the plotting positions (`"Nelson-Aalen"` default), with
 `rr`, `on_d_is_0` and `turnbull_estimator`; only MPP reads these four, and
-passing one with another `how` warns (it is ignored; refused from 0.31). An
+another `how` refuses them. An
 MPP fit's bounds are `method="pivotal"` on `cb`/`quantile_cb`/`param_cb`
 (exact for complete or type II samples; Weibull, LogNormal, LogLogistic,
 Normal, Logistic, Gumbel, GumbelLEV, Exponential). `model.rba()` gives an
@@ -149,10 +152,13 @@ MLE fit's small-sample (reduced bias) adjusted Weibull shape or (log)normal
 
 **When the data cannot identify the model.** A univariate MLE refuses data
 whose likelihood has no finite maximum (e.g. every failure at one time) with a
-`ValueError`. Regression, frailty, Fine-Gray, copula, mixture and degradation
-fits instead warn "No finite maximum: ..." and return what they reached; treat
-the reported values as meaningless and follow the advice in the warning (the
-Beta4 recommends `how="MPS"`). **0.22:** the Uniform's MLE refuses censored
+`ValueError`. So do the regressions, frailty, Cox-type and Fine-Gray fits where
+a covariate separates the events (a group in which nothing failed): the message
+names the covariate and what to do (`CoxPH.fit(..., firth=True)`,
+`penalizer=0.1`, `fit_bayes`). Mixture, degradation and most copula fits, and
+any fit that cannot tell beforehand, instead warn "No finite maximum: ..." and
+return what they reached; treat the reported values as meaningless and follow
+the advice in the warning (the Beta4 recommends `how="MPS"`). **0.22:** the Uniform's MLE refuses censored
 data; use `how="MPS"`, `"MPP"` or `"MSE"` for it.
 
 ### DataFrame entry
@@ -219,11 +225,18 @@ Renewal / imperfect-repair models: `GeneralizedRenewal`,
 was removed in v0.23); each refuses the other kind with an error naming the
 right fitter. Their `params` is the repair parameter (`q` or
 `rho`) followed by the distribution's parameters, named by `parameter_names`.
+With covariates fixed for each item: `ProportionalIntensityRenewal.fit(x, Z, i,
+c, kijima="i")`, `ProportionalIntensityARA.fit(x, Z, i, c, m=1)`,
+`ProportionalIntensityARI.fit(x, Z, i, c, m=1, baseline=CrowAMSAA)` and
+`ProportionalIntensityG1Renewal.fit(x, Z, i, c)`; `model.mcf(x, [z])`,
+`model.count(duration, [z])` and the simulations take one item's `Z`. A group
+of items with no failure, or no item watched after a failure, is refused
+(`NoFiniteMaximumError`, a `ValueError`).
 
-(Sub-namespaces like `surpyval.recurrent`, `surpyval.degradation`,
-`surpyval.multivariate`, `surpyval.ml` are **not** auto-imported by
-`import surpyval` — import them explicitly. `sp.CrowAMSAA` raises an
-`AttributeError` that names the subpackage.)
+(`sp.recurrent`, `sp.degradation` and `sp.ml` come with `import surpyval`, and
+so do most fitters of the first two by name (`sp.CrowAMSAA`).
+`surpyval.multivariate`, `surpyval.torch` and `surpyval.pymc` do **not**:
+import them explicitly. `sp.Gumbel` is the distribution, not the copula.)
 
 ## Choosing a model — what to reach for and why
 
@@ -297,7 +310,10 @@ silently wrong numbers, not errors.
   `1` outcome is `sf(0)` (or `params[0]`, or **0.23:** `model.p`), not `sf(1)`.
   Bound the probability with `model.param_cb("p")`: exact Clopper-Pearson by
   default (`method="wald"` or `"lr"` as options), and it works with zero
-  failures (the success-run bound). **0.23:** `Binomial.fit(x, n_trials=[...])`
+  failures (the success-run bound). **0.36:** the distributions on counts hold
+  steady between whole counts: `sf(2.5) == sf(2)`, and `df(2.5)`, `hf(2.5)` are 0
+  (Geometric, NegativeBinomial, DiscreteWeibull, BetaGeometric and `Discretize`
+  gave a smooth curve before). **0.23:** `Binomial.fit(x, n_trials=[...])`
   takes one number of trials per row (batches of different sizes).
 - Unsure → `fit_best(...)` picks by AIC, then confirm with the probability plot.
 - Add `offset=True` for a failure-free threshold (3-parameter / minimum-life),
@@ -334,18 +350,18 @@ silently wrong numbers, not errors.
 | **Non-parametric plot** | `sp.plot_nonparametric` | One or more fitted non-parametric models (a list, or `{label: model}` for groups) on one axes: `sf`/`ff`/`Hf`, `cb` or `band`, censor ticks, `quantiles=0.5` median lines and a number-at-risk table (`at_risk_rows="all"`); returns `fig`, `ax`, `counts`, `quantiles`. The table alone, no matplotlib: `sp.at_risk_table(models, times=, rows=, counts=)` |
 | **Tests** | `sp.logrank`, `sp.pairwise_logrank`, `sp.interval_logrank` (interval-censored data), `sp.maxcombo_logrank` (non-proportional hazards), `sp.trend_logrank` (ordered groups), `sp.permutation_logrank` (exact / Monte Carlo p-value), `sp.maxstat_logrank` (cut-point of a continuous covariate, search-corrected p-value), `sp.sf_diff`, `model.likelihood_ratio_test()`, `sp.gray_test` (interval-censored rows too, by multiple imputation), `surpyval.recurrent.laplace` / `mil_hdbk_189c` | k-sample (weighted, stratified) log-rank; Gray's test for cumulative incidences; recurrent trend tests |
 | **Regression (parametric)** | `sp.<Dist><Kind>` or `sp.AFT/PH/PO/AH(dist)` | AFT, PH (proportional hazards), PO (proportional odds), AH (additive hazards). E.g. `sp.WeibullPH`, `sp.LogNormalAFT`. Fit with `(x, Z, c, n, t)`; predict `sf(x, Z)`; `params` named by `parameter_names`. |
-| **Semi-parametric** | `sp.CoxPH` | Cox proportional hazards (Efron ties by default, with the matching Efron baseline); also `CoxPH.fit_tvc` / `fit_tvc_from_df` for time-varying covariates. `CoxPH.fit` also takes left/interval-censored rows (`c=-1`, `c=2`, `[left, right]` pairs), right truncation `tr` and causes `e` (cause-specific hazards): exact/right data (with `tl`) keep the partial likelihood; anything else is the full likelihood with NPMLE baselines (`CoxNPMLEModel`, `estimator == "NPMLE"`; `cif(x, Z, event)`, `param_cb` wald/lr/bootstrap, bootstrap `cb`). `sp.BuckleyJames` (AFT), `sp.RankAFT` (rank-based AFT, `rank_weights="gehan"` or `"logrank"`; induced-smoothing sandwich SEs, so `summary()` / Wald `param_cb` need no bootstrap; positive `beta` = shorter life, as `BuckleyJames`), `sp.QuantileRegression` (censored quantile regression: `coefficients(tau)`, `qf(0.1, Z)` for a B10 by covariates, bootstrap `quantile_cb` / `bootstrap_ci`; `method="peng-huang"` or `"portnoy"`; coefficients on log time, positive = longer life), `sp.AdditiveHazards` (Lin–Ying), `sp.CoxAalen` (Cox-Aalen: `additive=[cols]` add to the hazard with time-varying cumulative effects, `cumulative_coefficients(t)`; the rest are hazard ratios, `summary()`; none additive = `CoxPH` Breslow, all = `AalenAdditive`), `sp.ProportionalOdds` (NPMLE; positive `beta` = longer life, as in `PO`). `CoxPH.fit_case_cohort(x, Z, subcohort=, cohort_size=, c=, method=)` fits a case-cohort sample (Prentice default, Self-Prentice, Lin-Ying, Barlow, Borgan I/II with `sampling_strata`; design-based covariance as R's `cch`), `CoxPH.fit_nested_case_control(Z, case, sets)` a matched nested case-control sample (conditional logistic, R's `clogit`; no baseline, curves refuse). `sp.IntervalCoxPH` takes interval-, left- and right-censored rows (`x` as `[left, right]` pairs, `c=2`): Cox PH with an NPMLE baseline on the Turnbull intervals (icenReg's `ic_sp`); `param_cb` Wald (profile likelihood), `"lr"`, `"bootstrap"`; no `cb` on curves. |
+| **Semi-parametric** | `sp.CoxPH` | Cox proportional hazards (Efron ties by default, with the matching Efron baseline); also `CoxPH.fit_tvc` / `fit_tvc_from_df` for time-varying covariates. `CoxPH.fit` also takes left/interval-censored rows (`c=-1`, `c=2`, `[left, right]` pairs), right truncation `tr` and causes `e` (cause-specific hazards): exact/right data (with `tl`) keep the partial likelihood; anything else is the full likelihood with NPMLE baselines (`CoxNPMLEModel`, `estimator == "NPMLE"`; `cif(x, Z, event)`, `param_cb` wald/lr/bootstrap, bootstrap `cb`). `sp.BuckleyJames` (AFT), `sp.RankAFT` (rank-based AFT, `rank_weights="gehan"` or `"logrank"`; induced-smoothing sandwich SEs, so `summary()` / Wald `param_cb` need no bootstrap; positive `beta` = shorter life, as `BuckleyJames`), `sp.QuantileRegression` (censored quantile regression: `coefficients(tau)`, `qf(0.1, Z)` for a B10 by covariates, bootstrap `quantile_cb` / `param_cb`; `method="peng-huang"` or `"portnoy"`; coefficients on log time, positive = longer life), `sp.AdditiveHazards` (Lin–Ying), `sp.CoxAalen` (Cox-Aalen: `additive=[cols]` add to the hazard with time-varying cumulative effects, `cumulative_coefficients(t)`; the rest are hazard ratios, `summary()`; none additive = `CoxPH` Breslow, all = `AalenAdditive`), `sp.ProportionalOdds` (NPMLE; positive `beta` = longer life, as in `PO`). `CoxPH.fit_case_cohort(x, Z, subcohort=, cohort_size=, c=, method=)` fits a case-cohort sample (Prentice default, Self-Prentice, Lin-Ying, Barlow, Borgan I/II with `sampling_strata`; design-based covariance as R's `cch`; curves and their Wald bounds `cb`, which count the sampling of the subcohort), `CoxPH.fit_nested_case_control(Z, case, sets, x=, at_risk=)` a matched nested case-control sample (conditional logistic, R's `clogit`; `x` each set's event time and `at_risk` the cohort's risk-set size then give the baseline, curves and `cb`; without them the curves refuse). `sp.IntervalCoxPH` takes interval-, left- and right-censored rows (`x` as `[left, right]` pairs, `c=2`): Cox PH with an NPMLE baseline on the Turnbull intervals (icenReg's `ic_sp`); `param_cb` Wald (profile likelihood), `"lr"`, `"bootstrap"`; `cb` on curves by bootstrap only. |
 | **Time-varying covariates** | `sp.StepSchedule`, `sp.CovariatePath` | Evaluate a fitted regression along a covariate path with `sf_tvc` / `Hf_tvc`; `CovariatePath.from_points` / `from_callable` (**0.22**) for ramps and cycles; item records with a `CovariatePath` as `time_varying_covariates` are fitted on it (cut into steps, halved until the fit stops moving: `model.path_steps`; `path.to_steps(t_max, steps)` gives the steps) |
-| **Frailty** | `sp.WeibullFrailty`, ..., `sp.CoxFrailty` | Shared gamma frailty PH (`family="lognormal"` for a log-normal frailty); `params` = baseline, coefficients, `theta` |
+| **Frailty** | `sp.WeibullFrailty`, ..., `sp.CoxFrailty` | Shared gamma frailty PH (log-normal: `sp.Frailty(sp.Weibull, family="lognormal")`, `CoxFrailty.fit(..., family="lognormal")`); `params` = baseline, coefficients, `theta` |
 | **Mixed-effects Cox** | `sp.CoxMixedEffects`, `sp.RandomEffect` | R's `coxme`: Gaussian random effects on the log hazard, nested/crossed groups and correlated random slopes; `fit(x, Z, c, groups=)` or `random_effects=[RandomEffect(g, slopes=[0])]`; `fit_from_df(..., random_effects="(1 + trt \| centre)")`; `variance_components()`, `variance_cb()`, `lr_test()`, `random_effects`; `sf(x, Z, group=, marginal=)` |
-| **Competing risks** | `surpyval.univariate.competing_risks` | `CompetingRisks` (nonparametric CIF: Aalen-Johansen for exact times; with left/interval-censored rows the NPMLE, `estimator == "NPMLE"`, masked causes with `masked="include"`, bootstrap `cb(n_boot=, random_state=)`), `ParametricCompetingRisks` (takes interval-censored rows too), `FineGray` (subdistribution regression), `CompetingRisksProportionalHazards`, `ParametricCompetingRisksRegression` (a parametric regression per cause, `model=WeibullPH` or `{cause: fitter}`: `cif(x, Z, event)` past the data, `probability_of_cause(Z, event)`, `cb`) |
-| **Recurrent events** | `surpyval.recurrent` | `NonParametricCounting` (MCF), NHPP/HPP intensity fits (`CrowAMSAA`, `Duane`, `CoxLewis`, `HPP`), software reliability growth NHPPs (`GoelOkumoto`, `YamadaDelayedS`, `InflectionS`, `MusaOkumoto`: failure times, or counts per test period as `c=2` rows `[start, end]` with `n`; data with no growth are refused, naming `HPP`/`CrowAMSAA`), the release questions on any fitted NHPP (`remaining_faults(t)` for a finite-fault model, `next_failure_sf(x, age=)` = reliability over a mission, `time_to_intensity(target)`, `time_to_reliability(target, x)`, each with `_cb` bounds; an upper time bound may be `inf`; refusals say why; `release_time(test_cost, fix_cost, field_cost, life=, reliability=, mission=)` -> dict with `time`, `cost`, `band`, and `release_time_cb(..., method="wald"|"parametric_bootstrap"|"bootstrap")`: `"parametric_bootstrap"` simulates from the fit, `"bootstrap"` resamples the systems of a fleet; every NHPP bound also takes `method="parametric_bootstrap"`, one system included), the Jelinski-Moranda fault-count model (`JelinskiMoranda.fit(times)` or `fit(gaps, gaps=True)`, a `c=1` row for the end of testing; whole-number `N`, `remaining_faults()`, `current_rate()`, likelihood-ratio (default) or `method="wald"` `param_cb` / `remaining_faults_cb` / `current_rate_cb` / `mtbf_cb`, the LR upper bound on `N` can be `inf`; one campaign has no case bootstrap, but `method="parametric_bootstrap"` simulates campaigns from the fit; refuses data with no growth), the Littlewood-Verrall model (`LittlewoodVerrall.fit(times)` or `fit(gaps, gaps=True, psi="linear"|"quadratic")`: `next_failure_sf(x)`, `next_failure_qf(0.5)`, `current_rate_qf(p)`, `param_cb(name, method="lr"|"wald"|"parametric_bootstrap")` on `alpha`, `beta0`, `beta1`, likelihood ratio the default for `alpha`; refuses gaps with no extra scatter), `compare_predictions(times, [GoelOkumoto, MusaOkumoto, CrowAMSAA, JelinskiMoranda, ...], start=10)` (one-step-ahead predictions scored: prequential likelihood, u-plot, y-plot; `.summary()`, `.verdict`, `.best`, `.plot("u")`), testing that was not steady (`EffortClock(GoelOkumoto, (period_ends, effort_per_period)).fit(...)` runs any intensity model on tester hours or test cases in place of time; `ChangePoint(GoelOkumoto, tau=t).fit(...)` multiplies its rates by `ratio` (last of `params`) from `t` on, and with no `tau` estimates it from one system's failure times: `model.change_point["tau"]`, `change_point_cb(model)`, `change_point_test(model, n_boot=99, random_state=)` -> dict with `p_value`; steady failures either side of the change are refused, naming `ChangePoint(HPP)`), defects by development phase (`RayleighDefects.fit(**phases_to_data(counts, lengths=None))`; `expected_events(start, end)` / `expected_events_cb` for a later phase, `remaining_faults(t)` for the field), renewal / imperfect repair (`GeneralizedRenewal`, `GeneralizedOneRenewal`, `ARA`, `ARI`; `param_cb(name, method="wald"|"lr"|"bootstrap"|"parametric_bootstrap")`, Wald `nan` for a restoration parameter on its edge; one system has no case bootstrap), proportional-intensity regression (`ProportionalIntensityHPP` / `NHPP`; `fit_tvc` / `fit_tvc_timeline` for covariates that change over time, then `cif_tvc` / `iif_tvc` / `cb_tvc` along a `StepSchedule`), semi-parametric recurrent regression with robust (cluster-by-item) standard errors (`AndersenGill`, `PrenticeWilliamsPeterson(time_scale="total"|"gap")`, `WeiLinWeissfeld`; `fit(x, Z, i=, c=)` or start-stop `fit_tvc(i, xl, xr, c, Z)`; `summary()`, `cif(x, Z, stratum=)`, robust `cif_cb(x, Z, stratum=)`; `time_terminated_simulation_data(T, Z, items=, random_state=)` draws histories from the step baselines, AG and PWP only; refit draws with `tie_method="breslow"`), cause-specific MCF/NHPP, cause-specific regression (`CauseSpecificProportionalIntensity.fit(x, Z, i=, c=, e=, baseline=)`: each failure mode its own baseline and coefficients; `coefficients()` for the rate ratio of each covariate on each mode, `cif(x, Z, event)`, `total_cif(x, Z)` and their `_cb` bounds; `CauseSpecificAndersenGill.fit(x, Z, i=, c=, e=)` the same with an Andersen-Gill model per mode, robust standard errors with each unit a cluster), panel counts (events only counted at each unit's own inspections, `n` the count since the last one, 0 allowed: `PanelCountMCF.fit(x, n, i=, how="MLE"|"pseudo")` for the MCF, `PanelCountRegression.fit(x, Z, n, i=, how="pseudo"|"MLE")` for proportional means, which warns "No finite maximum" and sets `converged=False` when a covariate separates the units with events from those without; bootstrap `mcf_cb` / `param_cb`), joint frailty model of recurrences and a dependent terminal event (`JointFrailty.fit(x, Z, i=, c=, terminal=, time_scale="calendar"|"gap", family="gamma"|"lognormal")`: `terminal=1` on the closing `c=1` row where the terminal event (scrapping, death) ended the history; `theta`, `alpha`, `frailty_tests()`, `frailties`, `mcf` / `sf` with `_cb` bounds, `random(size, Z, end=)`), shared frailty for a fleet whose units differ more than Poisson (`CrowAMSAA.fit(x, i, c, frailty="gamma"|"lognormal", cluster={item: cluster})`, also `Duane`, `CoxLewis`, `ProportionalIntensityNHPP`: a `SharedFrailtyModel` with `theta`, `frailty_test()`, `frailties()`, `cif`/`mcf(x, frailty=u)` with `_cb` bounds, `forecast(horizon)` whose intervals carry the frailty), trend/GoF diagnostics |
-| **Degradation & RUL** | `surpyval.degradation` | `DegradationAnalysis` (path models via `PATH_MODELS`: linear, exponential, power, ...; `SplinePath.natural(df=3)` or `SplinePath(knots=[...], boundary=(lo, hi))` for a curve that bends as no formula does, parameters `level`, `rate`, `s1`...), stochastic processes `WienerProcess`/`GammaProcess`, `InducedFailureDistribution` (Lu–Meeker), `ProcessRUL` |
-| **Joint models** | `sp.WeibullJointPH`, `sp.JointPH`, `sp.WeibullJointAFT`, `sp.JointAFT` | A marker read repeatedly plus a lifetime: a degradation path (any `PathModel`; `SplinePath.natural(df=3)` for a fleet curve that bends, each item its own `level` and `rate`; name bends in `varying` for items that bend differently: each bend its own random-effect block by default) with random effects, Weibull PH in its current value, its slope or the area under it (`link="value"`, `"slope"`, `"cumulative"`, or a list; `sp.WeibullJointPH.compare_links(data)` fits each link to the same data and ranks them: `.table` (with `reads_as` words and nested `lr_p_value`), `.best` (the simpler of links within 2 AIC), `.verdict` in plain words, `.likelihood_ratio_tests()`, `.to_dict()`; `lag=200.0` makes the hazard at age t follow the path at max(t - 200, 0), fixed not estimated, compare lags by `aic()`; with the cumulative link, `weight=("exponential", 0.5)` makes older exposure count for less (exp(-u/0.5) at u ago) and `weight=("window", 1.0)` counts only the last 1.0 of it, fixed not estimated, compare by `aic()`); or accelerated (`JointAFT`: the path's value or slope speeds up the item's ageing, life used not given back; `"cumulative"` refused; `model.survival` is `"PH"` or `"AFT"`); covariates per part (`hazard_covariates`, `path_covariates`); any number of path parameters varying between items (`varying=`; each item's integral on the full 7-point grid by default up to five, or `integration="pruned"` for a slightly smaller grid; `integration="laplace"` is Laplace's approximation with no grid, the default beyond five and much faster at four or five, accurate where items have many readings, warning where over 15% have three or fewer, and refusing truncated items: `model.integration`; a four-parameter grid fit takes minutes; `random_effects="diagonal"` or blocks such as `[("a", "b"), ("c",)]` leaves out the correlations between them, kept as `model.random_effects_structure`); `marker_unit=` (or a `Measurements` with `units=`) and `unit=` name what each effect is per (`model.effect_units`: `cumulative_effect` per `(mm/s)·years`); competing failure modes with `JointPH` (the data's event types, `e=` / `e_col=`: per-mode `"bearing: alpha"`, `"bearing: marker_effect"`, ...; `model.causes`; `shared=["marker_effect"]` for a parameter in common and `model.likelihood_ratio_test(shared_model)`; `sf` is of any mode; every failure needs its mode; not with `JointAFT` or two-stage); all censoring and truncation; `sf/ff/cb(x, Z, markers=, given=)` (`cb(method="wald"|"lr"|"bootstrap"|"bca")`; `param_cb(name, method=...)` the same kinds; the likelihood ratio is refused for two-stage fits and for a parameter held on its edge) and `predict(...)` (dynamic prediction: `hf`, `remaining_life`, `marker`, `random`) |
+| **Competing risks** | `surpyval.univariate.competing_risks` | `CompetingRisks` (nonparametric CIF: Aalen-Johansen for exact times; with left/interval-censored rows the NPMLE, `estimator == "NPMLE"`, masked causes with `masked="include"`, bootstrap `cb(n_boot=, random_state=)`), `ParametricCompetingRisks` (takes interval-censored rows too), `FineGray` (subdistribution regression), `CompetingRisksProportionalHazards`, `ParametricCompetingRisksRegression` (a parametric regression per cause, `model=WeibullPH` or `{cause: fitter}`: `cif(x, Z, event)` past the data, `probability_of_cause(Z, event)`, `cb`; takes `c=-1` / `c=2` rows too, the causes then fitted jointly), `DiscreteTimeCompetingRisks` (lives in whole counts: `fit(x, Z, e, link="cloglog"|"logit", baseline="free"|"constant"|"log")`, `cif(x, Z, event)`, `hf(x, Z, event)`, every bound; not a binomial regression per cause) |
+| **Recurrent events** | `surpyval.recurrent` | `NonParametricCounting` (MCF), `TerminalMCF` (Ghosh-Lin MCF where a terminal event such as scrapping or death ends some histories: `fit(x, i, c, terminal)`, the arrays `JointFrailty` takes; `mcf_diff(a, b)` compares two), `GhoshLin` (regression on that mean, `mu(t|Z) = mu0(t) exp(beta'Z)`: `fit(x, Z, i=, c=, terminal=)`, robust `param_cb` / `mcf_cb`, Wald or `method="bootstrap"`; no `tl`), NHPP/HPP intensity fits (`CrowAMSAA`, `Duane`, `CoxLewis`, `HPP`), `SplineNHPP(knots=2)` for a rate that falls and rises again (a spline for the log cumulative intensity; an instance to `.fit`, also as `baseline=`; `SplineNHPP.compare(x, i, c)` lists the AIC by number of knots), software reliability growth NHPPs (`GoelOkumoto`, `YamadaDelayedS`, `InflectionS`, `MusaOkumoto`: failure times, or counts per test period as `c=2` rows `[start, end]` with `n`; data with no growth are refused, naming `HPP`/`CrowAMSAA`), the release questions on any fitted NHPP (`remaining_faults(t)` for a finite-fault model, `next_failure_sf(x, age=)` = reliability over a mission, `time_to_intensity(target)`, `time_to_reliability(target, x)`, each with `_cb` bounds; an upper time bound may be `inf`; refusals say why; `release_time(test_cost, fix_cost, field_cost, life=, reliability=, mission=)` -> dict with `time`, `cost`, `band`, and `release_time_cb(..., method="wald"|"parametric_bootstrap"|"bootstrap")`: `"parametric_bootstrap"` simulates from the fit, `"bootstrap"` resamples the systems of a fleet; every NHPP bound also takes `method="parametric_bootstrap"`, one system included), the Jelinski-Moranda fault-count model (`JelinskiMoranda.fit(times)` or `fit(gaps, gaps=True)`, a `c=1` row for the end of testing; whole-number `N`, `remaining_faults()`, `current_rate()`, likelihood-ratio (default) or `method="wald"` `param_cb` / `remaining_faults_cb` / `current_rate_cb` / `mtbf_cb`, the LR upper bound on `N` can be `inf`; one campaign has no case bootstrap, but `method="parametric_bootstrap"` simulates campaigns from the fit; refuses data with no growth), the Littlewood-Verrall model (`LittlewoodVerrall.fit(times)` or `fit(gaps, gaps=True, psi="linear"|"quadratic")`: `next_failure_sf(x)`, `next_failure_qf(0.5)`, `current_rate_qf(p)`, `param_cb(name, method="lr"|"wald"|"parametric_bootstrap")` on `alpha`, `beta0`, `beta1`, likelihood ratio the default for `alpha`; refuses gaps with no extra scatter), `compare_predictions(times, [GoelOkumoto, MusaOkumoto, CrowAMSAA, JelinskiMoranda, ...], start=10)` (one-step-ahead predictions scored: prequential likelihood, u-plot, y-plot; `.summary()`, `.verdict`, `.best`, `.plot("u")`), testing that was not steady (`EffortClock(GoelOkumoto, (period_ends, effort_per_period)).fit(...)` runs any intensity model on tester hours or test cases in place of time; `ChangePoint(GoelOkumoto, tau=t).fit(...)` multiplies its rates by `ratio` (last of `params`) from `t` on, and with no `tau` estimates it from one system's failure times: `model.change_point["tau"]`, `change_point_cb(model)`, `change_point_test(model, n_boot=99, random_state=)` -> dict with `p_value`; steady failures either side of the change are refused, naming `ChangePoint(HPP)`), defects by development phase (`RayleighDefects.fit(**phases_to_data(counts, lengths=None))`; `expected_events(start, end)` / `expected_events_cb` for a later phase, `remaining_faults(t)` for the field), renewal / imperfect repair (`GeneralizedRenewal`, `GeneralizedOneRenewal`, `ARA`, `ARI`; `param_cb(name, method="wald"|"lr"|"bootstrap"|"parametric_bootstrap")`, Wald `nan` for a restoration parameter on its edge; one system has no case bootstrap; `mcf(x)` is calculated for all of them with a continuous life (any `m`), and simulated for a Kijima or `ARA` model of a discrete one, or when asked (`method="exact"|"simulation"|"corrected"`, `items=`, `random_state=`; `"corrected"`, only when asked for, is a simulation with its noise reduced; not for G1), with `count(duration)` (a new unit's first `duration`; `.mean`, `.pmf(k)`, `.cdf(k)`, `.quantile(p)`, `.interval()`, `.infinite`, `.finite_mean`; an array gives several periods); where infinitely many failures fit in a finite time (G1 with `q < 0`, Kijima II with `q > 1` and a hazard that keeps rising) `mcf` gives `inf` with a warning, `asymptote(p=0.5)` is the time by which that has happened to a new unit with probability `p` (`inf` where it cannot) and `infinite_from` the earliest it can, a `forecast` has `infinite` and `finite_expected`, and for G1 `infinite_count_test(horizon=, random_state=)` tests `q < 0`), proportional-intensity regression (`ProportionalIntensityHPP` / `NHPP`; `fit_tvc` / `fit_tvc_timeline` for covariates that change over time, then `cif_tvc` / `iif_tvc` / `cb_tvc` along a `StepSchedule`), semi-parametric recurrent regression with robust (cluster-by-item) standard errors (`AndersenGill`, `PrenticeWilliamsPeterson` (`fit(..., time_scale="total"|"gap")`), `WeiLinWeissfeld`; `fit(x, Z, i=, c=)` or start-stop `fit_tvc(i, xl, xr, c, Z)`; `summary()`, `cif(x, Z, stratum=)`, robust `cif_cb(x, Z, stratum=)`; `time_terminated_simulation_data(T, Z, items=, random_state=)` draws histories from the step baselines, AG and PWP only; refit draws with `tie_method="breslow"`), the Andersen-Gill model with a frailty per item (`RecurrentCoxFrailty.fit(x, Z, i=, c=, tl=, cluster=, family="gamma"|"lognormal")` or `fit_tvc(i, xl, xr, c, Z)`: `theta`, `frailty_test()`, `frailties()`, `cif(x, Z, frailty=u)`, `cif_cb` Wald/bootstrap/bca, `param_cb` also `method="lr"`), cause-specific MCF/NHPP, cause-specific regression (`CauseSpecificProportionalIntensity.fit(x, Z, i=, c=, e=, baseline=)`: each failure mode its own baseline and coefficients; `coefficients()` for the rate ratio of each covariate on each mode, `cif(x, Z, event)`, `total_cif(x, Z)` and their `_cb` bounds; `CauseSpecificAndersenGill.fit(x, Z, i=, c=, e=)` the same with an Andersen-Gill model per mode, robust standard errors with each unit a cluster; `CauseSpecificFrailty.fit(x, Z=None, i=, c=, e=, baseline=)` the parametric one with one gamma frailty per item on every mode: `theta`, `frailty_test()`, `cif(x, Z, event)` for the population, `item=` a fitted item, `frailty=expected_frailty(age, n_events)` an item with a history, `correlation(x, Z, event, other)` (never negative), `forecast(horizon, event=)`, `_cb` bounds Wald/lr/bootstrap/bca), panel counts (events only counted at each unit's own inspections, `n` the count since the last one, 0 allowed: `PanelCountMCF.fit(x, n, i=, how="MLE"|"pseudo")` for the MCF, `PanelCountRegression.fit(x, Z, n, i=, how="pseudo"|"MLE")` for proportional means, which refuses a covariate that separates the units with events from those without; bootstrap `mcf_cb` / `param_cb`; counts split by failure mode, one row per inspection and cause with `e`: `CauseSpecificPanelCountMCF.fit(x, n, i=, e=)` with `mcf(x, event)` / `total_mcf(x)` and `CauseSpecificPanelCountRegression.fit(x, Z, n, i=, e=)` with `cif(x, Z, event)` / `total_cif(x, Z)` / `coefficients()`, `_cb` bounds that resample units with all their causes; an inspection with no row for a cause is refused unless `unlisted="zero"`, one row with `n=0` and `e=None` says nothing was found), joint frailty model of recurrences and a dependent terminal event (`JointFrailty.fit(x, Z, i=, c=, terminal=, time_scale="calendar"|"gap", family="gamma"|"lognormal")`: `terminal=1` on the closing `c=1` row where the terminal event (scrapping, death) ended the history; `theta`, `alpha`, `frailty_tests()`, `frailties`, `mcf` / `sf` with `_cb` bounds, `random(size, Z, end=)`), shared frailty for a fleet whose units differ more than Poisson (`CrowAMSAA.fit(x, i, c, frailty="gamma"|"lognormal", cluster={item: cluster})`, also `Duane`, `CoxLewis`, `ProportionalIntensityNHPP`: a `SharedFrailtyModel` with `theta`, `frailty_test()`, `frailties()`, `cif`/`mcf(x, frailty=u)` with `_cb` bounds, `forecast(horizon)` whose intervals carry the frailty and, for a gamma frailty, the fit's uncertainty: a repairable fleet's `surpyval.forecast` carries it by default, `uncertainty=None` takes the parameters as known; with `cluster=` and `nested=True`, gamma only, each item has its own frailty within its cluster's: a `NestedFrailtyModel` with `theta_cluster`, `theta_item`, `frailties(of="item"|"cluster")`, `forecast(horizon, units=[...])`), trend/GoF diagnostics |
+| **Degradation & RUL** | `surpyval.degradation` | `DegradationAnalysis` (path models via `PATH_MODELS`: linear, exponential, power, ...; `SplinePath.natural(df=3)` or `SplinePath(knots=[...], boundary=(lo, hi))` for a curve that bends as no formula does, parameters `level`, `rate`, `s1`...), stochastic processes `WienerProcess`/`GammaProcess`, `InducedFailureDistribution` (Lu–Meeker), `ProcessRUL`; with fewer than about twenty units `DegradationAnalysis.fit_bayes(x, y, i, threshold=...)` (linear, logarithmic, lloyd-lipow paths) for `predict_rul` / `ff` / `quantile_cri` that carry what a small fleet leaves unknown, `priors=sp.prior.from_model(earlier_fleet_fit_bayes)` |
+| **Joint models** | `sp.WeibullJointPH`, `sp.JointPH`, `sp.WeibullJointAFT`, `sp.JointAFT` | A marker read repeatedly plus a lifetime: a degradation path (any `PathModel`; `SplinePath.natural(df=3)` for a fleet curve that bends, each item its own `level` and `rate`; name bends in `varying` for items that bend differently: each bend its own random-effect block by default) with random effects, Weibull PH in its current value, its slope or the area under it (`link="value"`, `"slope"`, `"cumulative"`, or a list; `sp.WeibullJointPH.compare_links(data)` fits each link to the same data and ranks them: `.table` (with `reads_as` words and nested `lr_p_value`), `.best` (the simpler of links within 2 AIC), `.verdict` in plain words, `.likelihood_ratio_tests()`, `.to_dict()`; `lag=200.0` makes the hazard at age t follow the path at max(t - 200, 0), fixed not estimated, compare lags by `aic()`; with the cumulative link, `weight=("exponential", 0.5)` makes older exposure count for less (exp(-u/0.5) at u ago) and `weight=("window", 1.0)` counts only the last 1.0 of it, fixed not estimated, compare by `aic()`); or accelerated (`JointAFT`: the path's value or slope speeds up the item's ageing, life used not given back; `"cumulative"` refused; `model.survival` is `"PH"` or `"AFT"`); covariates per part (`hazard_covariates`, `path_covariates`); any number of path parameters varying between items (`varying=`; each item's integral on the full 7-point grid by default up to five, or `integration="pruned"` for a slightly smaller grid; `integration="laplace"` is Laplace's approximation with no grid, the default beyond five and much faster at four or five, accurate where items have many readings, warning where over 15% have three or fewer, and refusing truncated items: `model.integration`; a four-parameter grid fit takes minutes; `random_effects="diagonal"` or blocks such as `[("a", "b"), ("c",)]` leaves out the correlations between them, kept as `model.random_effects_structure`); `marker_unit=` (or a `Measurements` with `units=`) and `unit=` name what each effect is per (`model.effect_units`: `cumulative_effect` per `(mm/s)·years`); competing failure modes (the data's event types, `e=` / `e_col=`: per-mode `"bearing: alpha"`, `"bearing: marker_effect"`, ...; `model.causes`; `shared=["marker_effect"]` for a parameter in common and `model.likelihood_ratio_test(shared_model)`; `sf` is of any mode; a failure of unknown mode has `None`; `JointAFT` gives each mode an effective age of its own; `how="two-stage"` takes modes where every failure is at a known age by a known mode); all censoring and truncation; `sf/ff/cb(x, Z, markers=, given=)` (`cb(method="wald"|"lr"|"bootstrap"|"bca")`; `param_cb(name, method=...)` the same kinds; the likelihood ratio is refused for two-stage fits and for a parameter held on its edge) and `predict(...)` (dynamic prediction: `hf`, `remaining_life`, `marker`, `random`) |
 | **Landmarking** | `sp.landmark`, `sp.LandmarkCox`, `sp.landmark_kaplan_meier` | Dynamic prediction (the chance of the event by `s + w` for a unit event-free at `s`, given `Z(s)`) without a model of the covariates' paths: `landmark(life, at, horizon)` gives the units at risk at each landmark with covariates as known then (a `SurpyvalData`, stacked over landmarks); `LandmarkCox.fit(life, at=[...], horizon=w)` a Cox model or supermodel (stratified or pooled baseline, effects polynomial in the landmark) with robust standard errors clustered on the unit; `predict(s, Z)`, `cb`, `table`, `beta(s)` |
-| **Multivariate** | `surpyval.multivariate` | Bivariate copulas: `Clayton`, `Frank`, `Gumbel`, `Joe`, `AMH`, `Gaussian`, `StudentT`, `Independence` (with rotations). `Gaussian` and `StudentT` also take three or more series (a correlation matrix; `structure="unstructured"` or `"exchangeable"`). `Vine` (C- or D-vine of bivariate pair-copulas, families by AIC; right/left/interval censoring in any series, closed form at the vine's ends and quadrature elsewhere, so keep the most-censored series at the ends of `order` (the default does) and expect a row with two censored series away from the ends to be slow, three is refused; no truncation; no joint sf/cdf: estimate from `random`). `MultivariateSurpyvalData`: x/c/n/t with D >= 2 columns and optional axis `names`; the model decides what the columns mean and says how many it takes (`n_axes`; copulas 2, Gaussian, Student-t and vines 2 or more). Bounds: Wald `param_cb`/`cb` (parametric margins), `kendall_tau_cb`/`spearman_rho_cb`; with `KaplanMeier` margins on complete untied data `param_cb` uses the rank-based covariance, and otherwise (and for `cb`) pass `method="bootstrap"` (case bootstrap; `n_boot`, `random_state`) |
+| **Multivariate** | `surpyval.multivariate` | Bivariate copulas: `Clayton`, `Frank`, `Gumbel`, `Joe`, `AMH`, `Gaussian`, `StudentT`, `Independence` (with rotations). `Gaussian` and `StudentT` also take three or more series (a correlation matrix; `structure="unstructured"` or `"exchangeable"`). `Clayton`, `Gumbel`, `Frank` and `Joe` take three to ten (one `theta` for every pair, positive dependence only, no rotation; any censoring or truncation). `Vine` (C- or D-vine of bivariate pair-copulas, families by AIC; right/left/interval censoring in any series, closed form at the vine's ends and quadrature elsewhere, so keep the most-censored series at the ends of `order` (the default does) and expect a row with two censored series away from the ends to be slow, three is refused; no truncation; no joint sf/cdf: estimate from `random`). `MultivariateSurpyvalData`: x/c/n/t with D >= 2 columns and optional axis `names`; the model decides what the columns mean and says how many it takes (`n_axes`; copulas 2, Gaussian, Student-t and vines 2 or more, Clayton, Gumbel, Frank and Joe 2 to 10). Bounds: Wald `param_cb`/`cb` (parametric margins), `kendall_tau_cb`/`spearman_rho_cb`; with `KaplanMeier` margins on complete untied data `param_cb` uses the rank-based covariance, and otherwise (and for `cb`) pass `method="bootstrap"` (case bootstrap; `n_boot`, `random_state`). `CopulaRegression.fit(x, Z=[Z1, Z2], copula=Clayton, margins=[sp.WeibullPH, sp.WeibullPH])`: two series whose margins are PH/AFT/PO regressions, and optionally `Z_dependence` for the copula's parameter; `sf`/`cdf`/`pdf` are joint, `margins[d]` marginal, `sf_given_failure`/`sf_given_survival` conditional |
 | **Mixtures** | `sp.MixtureModel.fit(x, dist=..., m=...)` | EM mixture of a base family |
-| **Relative survival** | `sp.RateTable`, `sp.RelativeSurvival`, `sp.ExcessHazard` | Survival beyond a population's own hazards, read from a rate table (`RateTable(rates, ages, years=)`, a dict of rates per stratum; `from_df`): net survival by Pohar Perme (default) or Ederer II (`RelativeSurvival.fit(x, c, rate_table=, age=, year=, stratum=, method=)`; `sf`/`ff`/`Hf`, `cb` with `bound_type="log"` or `"normal"`, `table`), and excess hazard regression `lambda_P(t) + lambda_0(t) exp(beta'Z)` with a piecewise-constant baseline (`ExcessHazard.fit(x, Z, c, rate_table=, age=, breaks=)`; `summary`, `param_cb`, `cb`, net `sf`/`hf`/`qf`/`random`, `observed_sf`). Exact and right-censored rows only; net survival can exceed 1 |
+| **Relative survival** | `sp.RateTable`, `sp.RelativeSurvival`, `sp.ExcessHazard` | Survival beyond a population's own hazards, read from a rate table (`RateTable(rates, ages, years=)`, a dict of rates per stratum; `from_df`): net survival by Pohar Perme (default) or Ederer II (`RelativeSurvival.fit(x, c, rate_table=, age=, year=, stratum=, method=)`; `sf`/`ff`/`Hf`, `cb` with `bound_type="log"` or `"plain"`, `table`), and excess hazard regression `lambda_P(t) + lambda_0(t) exp(beta'Z)` with a piecewise-constant baseline (`ExcessHazard.fit(x, Z, c, rate_table=, age=, breaks=)`; `summary`, `param_cb`, `cb`, net `sf`/`hf`/`qf`/`random`, `observed_sf`). Exact and right-censored rows only; net survival can exceed 1 |
 | **Model validation** | `surpyval.metrics` | `brier_score`, `integrated_brier_score`, `auc_td` (each a number or `(times, values)` that carries `se`, `lower`, `upper`), `concordance_index` (carries `se`, `ci`), `gonen_heller_concordance(cox)` (a PH model's concordance from its linear predictors, no censoring weights; or `Z=, beta=, cov=`), `royston_d(x, c, risk)` (D with `se`, `ci`, and R²_D as `r2`), `score_predictions` (several metrics and models, with paired comparisons), `survival_probability`; `e=`/`cause=` score one cause's predicted CIF with competing risks; dynamic predictions made at an age (joint models, `LandmarkCox`, age-only baselines): `dynamic_auc` / `dynamic_brier` / `dynamic_calibration(model_or_dict, data, at=, horizon=, cross_validate=k)` |
 | **Trees and forests** | `surpyval.ml` | `SurvivalTree`, `RandomSurvivalForest` (full data model; coupled `kind="weibull"/"exponential"/"non-parametric"`); `SurvivalTree.fit(..., e=causes)` / `RandomSurvivalForest.fit(..., e=causes)` grow competing-risks trees: `cif(x, Z, event)`, `total_cif`; the forest's `oob_log_likelihood(event=)`, `feature_importances(event=)` judge the causes |
 
@@ -380,13 +396,19 @@ Regression predictions take the covariate vector as the second argument:
 `model.sf(x, Z)`, `model.ff(x, Z)`, `model.hf(x, Z)`, etc.
 
 A penalty is an argument of the fit (since 0.30): `fit(x, Z, penalizer=0.1,
-l1_ratio=0.5)` for ridge/lasso/elastic net on any PH, AFT, PO, Cox,
-Fine-Gray, frailty, distributional or recurrent regression (and `fit_tvc`,
-`fit_tvc_timeline`), `CoxPH.fit(x, Z, firth=True)` for Firth's penalty.
-The `fit_penalised`, `fit_tvc_penalised`, `fit_tvc_timeline_penalised` and
-`fit_firth` methods warn until 0.31. A penalised model has no standard
-errors or bounds; `penalty_path(CoxPH.fit, x, Z, ...)` picks the penalty by
-AIC/BIC (`adaptive=True` for the adaptive lasso). Many covariates:
+l1_ratio=0.5)` for ridge/lasso/elastic net on any PH, AFT, PO or Cox
+regression (also in `fit_tvc`, `fit_tvc_timeline`), Fine-Gray, parametric
+frailty, distributional and `ProportionalIntensityHPP`;
+`CoxPH.fit(x, Z, firth=True)` for Firth's penalty (the `fit_penalised` and
+`fit_firth` methods are gone). A penalised model has no standard errors or
+bounds (a Firth fit has); `penalty_path(CoxPH.fit, x, Z, ...)` picks the penalty by
+AIC/BIC (`adaptive=True` for the adaptive lasso). `penalty_groups=` (one label per
+column, or `{"supplier": ["supplier_B", "supplier_C"]}` by name for a
+DataFrame `Z`) keeps or drops a category's columns together (the group lasso;
+an `l1_ratio` below 1 adds a ridge part), for `CoxPH`, the parametric
+PH/AFT/PO and Royston-Parmar fits. `fit_from_df` takes the same arguments;
+with a `formula`, `penalty_groups="terms"` makes each term (a category) a
+group. Many covariates:
 `sure_screening(CoxPH.fit, x, Z, c=c)` keeps the strongest by marginal
 partial likelihood; `stability_selection(CoxPH.fit, x, Z, c=c, q=5,
 cutoff=0.75, random_state=1)` gives selection frequencies over halves and a
@@ -415,9 +437,14 @@ br = sp.WeibullPH.fit_bayes(x, Z, c, priors={"coef_0": sp.Normal.from_params([0.
 # Laplace engine; unnamed coefs: Normal(0, 2.5/sd), stated; importance=True reweights
 br.param_cri("coef_0"); br.sf(5, [[1.0]]); br.quantile_cri(0.1, [[1.0]])
 # Cox: piecewise-constant baseline (gamma priors on its heights, integrated out);
-# defaults reproduce the Breslow partial likelihood; held after the last time, as CoxPH.fit
+# defaults reproduce CoxPH.fit's partial likelihood (Efron ties; tie_method="breslow"); held after the last time
 bc = sp.CoxPH.fit_bayes(x, Z, c, priors={"coef_0": sp.Normal.from_params([0.5, 0.2])})
 bc.hazard_ratios(); bc.cri(5, [[1.0]]); bc.baseline()   # strata=, tl=, breakpoints=, baseline_prior=
+# States seen at visits, and one-campaign software models: a prior on every (JM: N, LV: alpha)
+# parameter the data cannot settle is required; a poor posterior approximation is refused
+jm = sp.recurrent.JelinskiMoranda.fit_bayes(
+    [3, 8, 12, 20, 25, 33, 41, 47, 58, 70, 81, 99], priors={"N": sp.prior.between(12, 40)})
+jm.remaining_faults_cri(); jm.next_failure_sf(20)
 b.loo(); b.waic()   # compare Bayesian fits: sp.bayes.compare({"a": b, ...}), not aic
 
 # Distributional regression: covariates on every parameter (shape too)
@@ -430,12 +457,13 @@ rc = np.random.default_rng(0); lot = rc.binomial(1, 0.5, 400)
 ever = rc.random(400) < np.where(lot == 1, 0.6, 0.3)
 tc = np.where(ever, 100 * rc.weibull(2.0, 400), 500.0)   # the rest still running at 500
 cm = sp.WeibullMixtureCure.fit(tc, lot, c=(~ever).astype(int))
-cm.cure_probability([1]); cm.sf(100, [1], susceptible=True)   # the latency alone
+cm.cure_probability([1]); cm.cure_probability_cb([1], method="lr"); cm.sf(100, [1], susceptible=True)   # the latency alone
 cm.cure_given_survival(100, [1])       # P(never fails | still running at 100)
 # Promotion-time cure: a ceiling on the cumulative hazard, S = exp(-theta F0(t));
 # covariates on theta (log link) by default, so exp(coef) is a hazard ratio
 pm = sp.WeibullPromotionTimeCure.fit(tc, lot, c=(~ever).astype(int))
 pm.cure_probability([1])               # exp(-theta(z))
+pm.distribution_at([1])                # its one-sample law, sp.PromotionTime(sp.Weibull)
 
 # Equivalent time scale: one life on a main clock (hours) and a subordinate
 # second clock (starts) read at the same moments, T = hours + k * starts.
@@ -454,6 +482,25 @@ starts = sp.SecondaryClock(rate * hrs, tl=0.1 * rate * hrs, name="starts")
 sp.WeibullEquivalence.fit(hrs, starts, tl=0.1 * hrs)   # clocks ('x1', 'starts')
 # DataFrame: x_col/xl_col/xr_col, c_col, n_col, tl_col + x2_col (or
 # x2l_col/x2r_col), tl2_col, x2_name. Not a MultivariateSurpyvalData (refused).
+# Covariates speed both clocks (AFT): every prediction and bound then takes Z=
+hot = np.tile([0, 1], 150)
+eh = sp.WeibullEquivalence.fit(hrs / (1 + 0.5 * hot), rate * hrs / (1 + 0.5 * hot), Z=hot)
+np.exp(eh.coefficients); eh.qf_at_usage(0.1, 0.1, Z=[1]); eh.at_usage(0.1, Z=[1]).mean()
+
+# Service intervals: a life that ages faster the longer since its last service
+# (grease, an oil change); a service resets the rate of ageing, not the age.
+# services: each item's service times, as ages of the item ([] for none)
+sv = sp.WeibullServiceAgeing.from_params([3000, 2.5, 0.004])   # rate exp(b s)
+gap = np.repeat([100, 200, 400], 50)
+age = sv.random(150, gap, random_state=1)
+done = [np.arange(g, a, g) for g, a in zip(gap, age)]
+sm = sp.WeibullServiceAgeing.fit(age, done)   # c, n, tl; rate="power", fixed={"p": 1}
+sm.rate_share          # near 1: learned from the servicing; low: from the assumed family
+sm.rate_score_test()   # does the time since a service matter, whatever the life?
+sm.mean_at_interval([100, 400]); sm.interval_effect(100, than=400)
+sm.interval_effect_cb(100, than=400); sm.at_interval(200).cb(1500, method="lr")
+sm.with_services([150, 420]).sf(750)   # services at given ages
+# a log with a row per service and the item's end last: fit_timeline(i, x, c)
 
 # Zero inflated: some units fail at time 0 (dead on arrival, x = 0, c = 0);
 # covariates on who arrives dead (f0) and on the life of the rest
@@ -489,12 +536,45 @@ pr.sources; pr.heterogeneity; pr.update(2, 1000)  # shrunk; own data
 br = sp.BinomialRegression.fit([1, 2, 4, 3, 4, 7], [120, 95, 140, 110, 80, 100],
                                [20, 25, 30, 35, 40, 45], link="cloglog")
 br.failure_probability(50); br.cb(50, demands=10, on="reliability", method="lr")
+# A group with no failure (separation) is refused; Firth's penalty fits it:
+sp.BinomialRegression.fit([0, 4], [20, 20], [0, 1], firth=True).cb(0, method="lr")
 # Lives counted in whole units (landings, cycles, shots) with covariates:
 # hazard per count, link "cloglog" (grouped PH, default), "logit", "probit";
 # baseline "free" (Kaplan-Meier without Z), "constant" (geometric) or "log":
 dt = sp.DiscreteTimeRegression.fit([3, 5, 2, 8, 4, 6, 1, 7], [1, 0, 1, 0, 1, 0, 1, 0],
                                    c=[0, 0, 0, 1, 0, 0, 0, 1], tl=0, baseline="log")
 dt.sf(4, [1]); dt.hf(4, [1]); dt.cb(4, [1], method="lr")  # also "bootstrap", "bca"
+# 0.36: several causes of failure, fitted together (link "cloglog" or "logit"):
+dtc = sp.DiscreteTimeCompetingRisks.fit(
+    [3, 5, 2, 8, 4, 6, 1, 7], [1, 0, 1, 0, 1, 0, 1, 0],
+    ["wear", "wear", "cut", None, "wear", "cut", "wear", None],
+    baseline="constant")
+dtc.cif(4, [1], "wear"); dtc.cb(4, [1], "wear", method="lr"); dtc.hf(4, [1], "cut")
+# 0.36: competing risks of units in groups, one gamma frailty per group on every cause:
+crf = sp.CompetingRisksFrailty.fit(
+    [2, 5, 3, 8, 1, 2, 9, 6, 4, 7, 12, 10], None,
+    ["a", "b", "a", None, "a", "b", "b", None, "a", "b", None, "a"],
+    groups=[1, 1, 1, 1, 2, 2, 3, 3, 3, 4, 4, 4])
+crf.cif(5, event="a")           # population (frailty integrated out)
+crf.cif(5, event="a", group=1)  # a fitted group; frailty=1.5 for a given value
+crf.param_cb("theta", method="lr")  # also "wald", "bootstrap", "bca"; and cb(...)
+# Units moving between states, and back, the state known on every count (states
+# seen only at visits: PanelMultiState). clock="forward" (Markov) or "reset".
+dms = sp.DiscreteTimeMultiState.fit(
+    x=[2, 6, 3, 4, 5, 7, 6, 2, 5], Z=[0, 0, 1, 1, 1, 0, 0, 1, 1],
+    e=["ill", "dead", "ill", None, "dead", None, "dead", "ill", "dead"],
+    state=["up", "ill", "up", "ill", "up", "up", "up", "up", "ill"],
+    tl=[0, 2, 0, 3, 0, 0, 0, 0, 2], i=[1, 1, 2, 2, 3, 4, 5, 6, 6],
+    baseline="constant")
+dms.transition_probabilities(6, [0]); dms.cb(6, [0], "dead", method="lr")
+dms.length_of_stay(6, [0], "ill"); dms.probability_of_reaching(6, [0], "ill")
+# 0.36: covariates that change over the counts, start-stop rows (xl, xr]: count k
+# takes the row with xl < k <= xr; then sf_tvc / Hf_tvc / cb_tvc along a path.
+dtv = sp.DiscreteTimeRegression.fit_tvc(
+    i=[0, 0, 1, 2, 2, 3, 4, 5], xl=[0, 2, 0, 0, 1, 0, 0, 0],
+    xr=[2, 5, 3, 1, 4, 6, 2, 5], c=[1, 0, 0, 1, 0, 1, 0, 1],
+    Z=[0, 1, 0, 0, 1, 0, 1, 1], baseline="constant")
+dtv.sf_tvc([2, 5], [[0], [1]], xl=[0, 2]); dtv.cb_tvc(5, [[0], [1]], xl=[0, 2])
 # Relative survival: net survival beyond a population's own rates (a rate
 # table by attained age, and calendar year and stratum where given; ages,
 # years, times and rates in one unit). The cause of death is not needed.
@@ -516,10 +596,11 @@ eh.summary(); eh.sf(5, [1]); eh.observed_sf(5, [1], age=70, stratum="F")
   draws one line per unit (swimmer plot): late entry, failures, censoring,
   intervals, counts, item rows, event types; returns the Axes.
 - **Weights:** `SurpyvalData(..., w=)`, `from_dataframe(..., w_col=)` and
-  `fit_from_df(..., w_col=)` (not Cox's yet). Scaling `w` changes nothing.
-  Refused with weights: `method="lr"`/`"bootstrap"` bounds, `band`,
-  `cb(method='bootstrap')`, `how` other than MLE, `aic`/`bic`/`aic_c`, `fit_best`,
-  and for Cox strata, exact ties, residuals and `diagnose()`.
+  `fit_from_df(..., w_col=)`. Scaling `w` changes nothing.
+  Refused with weights: `method="lr"` bounds, `band`, `how` other than MLE,
+  `aic`/`bic`/`aic_c`, `fit_best`, and for Cox strata, exact ties, residuals and
+  `diagnose()`. Bootstrap bounds work for the parametric distributions and
+  regressions, and are refused for Kaplan-Meier, Nelson-Aalen and Cox.
   `Turnbull.fit(..., w=)` is the reverse: its Wald `cb` refuses and its bounds
   are `cb(x, method='bootstrap', random_state=seed)` (the weighted case bootstrap).
   Weighted models save as schema 4 (0.26 and older refuse them; weighted

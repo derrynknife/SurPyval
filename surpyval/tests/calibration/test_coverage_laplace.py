@@ -28,6 +28,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     smoke_reps,
@@ -51,6 +52,16 @@ MODULES = (
     "surpyval/univariate/parametric/distributions/loglogistic.py",
     "surpyval/univariate/parametric/distributions/lognormal.py",
     "surpyval/univariate/parametric/distributions/weibull.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_laplace_coverage",
+        "Weibull[bayes]",
+        ("param_cri", "quantile_cri:qf"),
+        "credible",
+        "the Laplace engine",
+    ),
 )
 
 pytestmark = pytest.mark.calibration

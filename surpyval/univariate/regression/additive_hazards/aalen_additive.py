@@ -84,6 +84,7 @@ from surpyval.utils.validation import (
     check_option,
     refuse_unused_bootstrap_options,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds
 from surpyval.utils.weights import (
     check_weights,
     effective_sample_size,
@@ -107,11 +108,16 @@ from .._prediction import (
     step_quantiles,
     unique_rows,
 )
+from .._risk_set_least_squares import RiskSetLeastSquares, from_the_middle
 from .._summary import coefficient_names, coefficient_table
 from ..proportional_hazards._cox_bootstrap import (
     coefficient_draws,
     curve_draws,
     on_scale,
+)
+from ..proportional_hazards._curve_variance import (
+    ADDITIVE_BOUND_TYPES,
+    survival_bounds,
 )
 from ..regression_data import (
     NoLikelihoodMixin,
@@ -129,6 +135,11 @@ BASELINE = "baseline"
 _BOUNDS = ("two-sided", "lower", "upper")
 _ON = ("sf", "R", "ff", "F", "Hf")
 _ON_ALIASES = {"R": "sf", "F": "ff"}
+
+
+#: How far below its running maximum, relative to it (or to 1, if larger), an
+#: estimated cumulative hazard has to be to have fallen.
+_LEVEL = 1e-10
 
 
 def _validate(
@@ -185,72 +196,24 @@ def _check_penalty(penalizer: Any) -> float:
     return value
 
 
-def risk_set_sums(
-    x: npt.NDArray,
-    tl: npt.NDArray,
-    values: npt.NDArray,
-    times: npt.NDArray,
-) -> npt.NDArray:
-    """The sums of ``values`` over the rows at risk at each of ``times``:
-    entered before it (``tl < t``) and not yet out (``x >= t``)."""
-
-    def summed(keys: npt.NDArray) -> npt.NDArray:
-        # The sum of the values over the rows with key >= each time, as
-        # sums from the last row back: a difference of running totals
-        # would leave rounding noise where few rows remain, and that
-        # noise made a singular X'YX (one unit at risk) look invertible.
-        order = np.argsort(keys)
-        tail = np.cumsum(values[order][::-1], 0)[::-1]
-        tail = np.concatenate([tail, np.zeros((1,) + values.shape[1:])])
-        return tail[np.searchsorted(keys[order], times, "left")]
-
-    return summed(x) - summed(tl)
-
-
 def _estimate(
     x: npt.NDArray,
     c: npt.NDArray,
     n: npt.NDArray,
     tl: npt.NDArray,
-    X: npt.NDArray,
+    Z: npt.NDArray,
     penalty: npt.NDArray,
     w: npt.NDArray | None = None,
-) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray, list]:
-    """The event times, the increments ``dB`` and the increments of the
-    covariance of ``B`` at them, and the inverses ``(X'YX + P)^{-1}``,
-    to the first event time at which ``X'YX + P`` is singular. With
-    weights ``w`` each row counts ``n w`` (``Y`` and ``dN`` both), and the
-    increments of the covariance are not used (see
+) -> tuple[RiskSetLeastSquares, npt.NDArray, npt.NDArray]:
+    """The least-squares fit at each event time, to the first at which
+    ``X'YX + P`` is singular (``RiskSetLeastSquares``, in the covariates' own
+    units), the increments ``dB`` there and the increments of the covariance
+    of ``B``. With weights ``w`` each row counts ``n w`` (``Y`` and ``dN``
+    both), and the increments of the covariance are not used (see
     :func:`_robust_covariance`)."""
-    q = X.shape[1]
-    events = c == 0
-    times = np.unique(x[events])
-    if w is not None:
-        n = n * w
-    XX = n[:, None, None] * X[:, :, None] * X[:, None, :]
-    S2 = risk_set_sums(x, tl, XX, times)
-    bucket = np.searchsorted(times, x[events])
-    E1 = np.zeros((times.size, q))
-    np.add.at(E1, bucket, (n[events])[:, None] * X[events])
-    E2 = np.zeros((times.size, q, q))
-    np.add.at(E2, bucket, XX[events])
-    P = np.diag(penalty)
-    dB, dC, inverses = [], [], []
-    for k in range(times.size):
-        A = S2[k] + P
-        if np.linalg.matrix_rank(A) < q:
-            break
-        inv = np.linalg.inv(A)
-        dB.append(inv @ E1[k])
-        dC.append(inv @ E2[k] @ inv)
-        inverses.append(inv)
-    kept = len(dB)
-    return (
-        times[:kept],
-        np.reshape(dB, (kept, q)),
-        np.reshape(dC, (kept, q, q)),
-        inverses,
-    )
+    m = n if w is None else n * w
+    at_risk = RiskSetLeastSquares(x, tl, m, Z, np.unique(x[c == 0]), penalty)
+    return (at_risk, *at_risk.increments(x, c, m))
 
 
 def _robust_covariance(
@@ -259,10 +222,8 @@ def _robust_covariance(
     n: npt.NDArray,
     w: npt.NDArray,
     tl: npt.NDArray,
-    X: npt.NDArray,
-    times: npt.NDArray,
+    at_risk: RiskSetLeastSquares,
     dB: npt.NDArray,
-    inverses: list,
 ) -> npt.NDArray:
     r"""The robust covariance of ``B`` at each event time of a weighted
     fit: ``sum_i n_i psi_i(t) psi_i(t)'``, with each unit's influence
@@ -274,16 +235,17 @@ def _robust_covariance(
     its martingale residuals mapped as the increments of ``B`` are (R's
     ``timereg::aalen(..., weights = w, robust = 1)``, ``robvar.cum``).
     The weights cancel between ``w_i`` and the inverse, so the covariance
-    does not depend on their scale."""
-    q = X.shape[1]
+    does not depend on their scale. (In the units of ``at_risk``, as
+    ``dB``.)"""
+    q = at_risk.U.shape[1]
     psi = np.zeros((x.size, q))
     event = c == 0
-    out = np.zeros((times.size, q, q))
-    for k, t in enumerate(times):
+    out = np.zeros((at_risk.times.size, q, q))
+    for k, t in enumerate(at_risk.times):
         rows = np.flatnonzero((tl < t) & (x >= t))
-        Xr = X[rows]
-        residual = (event[rows] & (x[rows] == t)) - Xr @ dB[k]
-        psi[rows] += (w[rows] * residual)[:, None] * (Xr @ inverses[k].T)
+        residual = (event[rows] & (x[rows] == t)) - at_risk.U[rows] @ dB[k]
+        added = at_risk.influence(k, rows)
+        psi[rows] += (w[rows] * residual)[:, None] * added
         V = (n[:, None] * psi).T @ psi
         out[k] = 0.5 * (V + V.T)
     return out
@@ -304,6 +266,7 @@ def _default_bandwidth(times: npt.NDArray) -> float:
     return max(1.06 * spread * max(times.size, 2) ** (-1 / 5), 1e-12)
 
 
+@names_its_missing_bounds
 class AalenAdditiveModel(
     DiagnoseMixin,
     ConditionalSurvivalMixin,
@@ -365,6 +328,13 @@ class AalenAdditiveModel(
     #: The covariance matrix of each row of ``B``, ``(len(x), 1 + p, 1 +
     #: p)``, for the bounds on a unit's prediction.
     _B_cov: npt.NDArray
+    #: Where predictions are taken from, if some covariate is far from 0
+    #: for its range: that one's median (0 for the others), ``B`` there
+    #: (its first column is then the cumulative hazard of a unit there, not
+    #: at 0) and its covariance.
+    _middle: npt.NDArray | None = None
+    _B_middle: npt.NDArray | None = None
+    _B_cov_middle: npt.NDArray | None = None
     #: The ridge penalty the fit took (0 for none).
     penalizer: float = 0.0
     #: The name of ``penalizer`` before v0.27, removed in v0.28.
@@ -374,6 +344,8 @@ class AalenAdditiveModel(
     #: The rows fitted ``(x, c, n, tl, Z)``, for ``concordance`` and the
     #: resampling tests; not saved.
     _fit_data: tuple | None = None
+    #: Their weights, where the fit had them; not saved.
+    _fit_weights: npt.NDArray | None = None
     #: Where the fit stopped before the last event time (``X'YX``
     #: singular beyond it: too few units at risk to separate the
     #: covariates), else ``nan``; every prediction beyond it is ``nan``.
@@ -440,6 +412,26 @@ class AalenAdditiveModel(
     def _coefficients(self) -> npt.NDArray:
         """``B`` with an aliased column as 0."""
         return np.where(np.isnan(self.B), 0.0, self.B)
+
+    def _design(self, rows: npt.NDArray) -> npt.NDArray:
+        """The design rows ``[1, Z]`` taken from the middle of the covariates
+        that are far from 0 (:attr:`_middle`), for :meth:`_curves`. From 0
+        the digits that tell one unit from another are lost: with a date in
+        days, all after the sixth."""
+        if self._middle is None:
+            return rows
+        return np.column_stack([rows[:, 0], rows[:, 1:] - self._middle])
+
+    def _curves(self) -> tuple[npt.NDArray, npt.NDArray]:
+        """The curves that predictions are made of, and their covariance,
+        for :meth:`_design`'s rows, an aliased column as 0."""
+        B, cov = self.B, self._B_cov
+        if self._B_middle is not None and self._B_cov_middle is not None:
+            B, cov = self._B_middle, self._B_cov_middle
+        return (
+            np.where(np.isnan(B), 0.0, B),
+            np.where(np.isnan(cov), 0.0, cov),
+        )
 
     def __repr__(self) -> str:
         out = (
@@ -575,7 +567,7 @@ class AalenAdditiveModel(
         (Efron 1981; Davison and Hinkley 1997, sections 3.5 and 5.2; for
         this model, Martinussen and Scheike 2006, section 5.3), the units
         drawn and the model refitted as for :meth:`cb`'s
-        (``n_boot`` resamples, 200 if left out, seeded by
+        (``n_boot`` resamples, 1000 if left out, seeded by
         ``random_state``): the bounds at each time are the ``alpha_ci /
         2`` and ``1 - alpha_ci / 2`` levels of the refits' ``B_j`` there,
         each the ``(n_boot + 1) p``-th smallest. A refit's value is
@@ -606,7 +598,7 @@ class AalenAdditiveModel(
             The kind of bound, as above. Default ``'wald'``.
         n_boot : int, optional
             The number of bootstrap resamples, with ``method='bootstrap'``
-            (200 if left out); refused with the Wald bound.
+            (1000 if left out); refused with the Wald bound.
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``;
             refused with the Wald bound.
@@ -674,7 +666,7 @@ class AalenAdditiveModel(
         """``cumulative_coefficients_cb(method='bootstrap')`` (see
         :meth:`cumulative_coefficients_cb`)."""
         assert self._fit_data is not None
-        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        n_boot = check_n_boot(1000 if n_boot is None else n_boot)
         # Past the model's last time B holds its value there.
         q = np.minimum(t, float(np.max(self._fit_data[0])))
         # (a term is a column of B: the baseline, then each covariate)
@@ -758,8 +750,13 @@ class AalenAdditiveModel(
         )
 
     def _smoothed(
-        self, t: npt.NDArray, bandwidth: float | None
+        self,
+        t: npt.NDArray,
+        bandwidth: float | None,
+        B: npt.NDArray | None = None,
     ) -> npt.NDArray:
+        """The kernel-smoothed slopes of ``B`` (the model's by default)."""
+        B = self.B if B is None else B
         if bandwidth is None:
             bandwidth = _default_bandwidth(self.x)
         else:
@@ -773,12 +770,13 @@ class AalenAdditiveModel(
                     "got {!r}.".format(bandwidth)
                 )
             bandwidth = bw
-        dB = np.diff(
-            np.concatenate([np.zeros((1, self.B.shape[1])), self.B]), axis=0
-        )
+        dB = np.diff(np.concatenate([np.zeros((1, B.shape[1])), B]), axis=0)
+        # (each distinct time once, sorted: a row of a matrix product can
+        # differ in its last digit by where it stands among the others)
+        t, which = np.unique(t, return_inverse=True)
         u = (t[:, None] - self.x[None, :]) / bandwidth
         with np.errstate(invalid="ignore"):
-            return _epanechnikov(u) @ dB / bandwidth
+            return (_epanechnikov(u) @ dB / bandwidth)[which.ravel()]
 
     # -- prediction ---------------------------------------------------------
 
@@ -787,15 +785,16 @@ class AalenAdditiveModel(
     ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray, npt.NDArray]:
         """``(H*, H, rows, x)`` at the times ``x``: the estimate ``H(x | Z) =
         B_0(x) + B(x)'Z``, its running maximum from 0 (floored at 0), the
-        cumulative hazard the model predicts with, and the design rows,
-        paired with ``x``, and the times, one per row."""
+        cumulative hazard the model predicts with, and the design rows
+        (:meth:`_design`), paired with ``x``, and the times, one per
+        row."""
         rows = self._rows(Z)
         check_paired_rows(x.size, rows.shape[0], grid=False)
         if x.size == 1 and rows.shape[0] > 1:
             # One time for every row
             x = np.repeat(x, rows.shape[0])
         rows = np.broadcast_to(rows, (x.size, rows.shape[1]))
-        B = self._coefficients()
+        rows, (B, _) = self._design(rows), self._curves()
         idx = self._index(x)
         uniq, which = unique_rows(rows)
         if B.shape[0] == 0 or x.size == 0:
@@ -812,6 +811,10 @@ class AalenAdditiveModel(
         # Nothing happens at or before time 0.
         H_star = np.where(x <= 0, 0.0, H_star)
         return H_star, H, rows, x
+
+    def _covariate_width(self) -> int:
+        """The number of covariate columns the predictions take."""
+        return int(self.B.shape[1]) - 1
 
     @keeps_query_shape
     def Hf(self, x: npt.ArrayLike, Z: Any) -> npt.NDArray:
@@ -866,13 +869,13 @@ class AalenAdditiveModel(
         H_star, H, rows, x = self._cumulative_hazard(x, Z)
         if self.B.shape[0] == 0:
             return np.where(np.isnan(H_star), np.nan, 0.0)
-        b = np.where(np.isnan(self.B[0]), 0.0, 1.0) * self._smoothed(
-            x, bandwidth
-        )
-        b = np.where(np.isnan(b), 0.0, b)
-        rate = np.sum(b * rows, axis=1)
+        b = self._smoothed(x, bandwidth, self._curves()[0])
+        rate = np.sum(np.where(np.isnan(b), 0.0, b) * rows, axis=1)
         with np.errstate(invalid="ignore"):
-            rate = np.where((rate < 0) | (H < H_star), 0.0, rate)
+            # (an estimate that stays level is below its maximum by its last
+            # digit half the time, and is not held)
+            held = H_star - H > _LEVEL * np.maximum(H_star, 1.0)
+            rate = np.where((rate < 0) | held, 0.0, rate)
         rate = np.where((x > self.x[-1]) | (x <= 0), 0.0, rate)
         rate = np.where(self._beyond(x), np.nan, rate)
         return np.where(np.isnan(H_star), np.nan, rate)
@@ -966,16 +969,19 @@ class AalenAdditiveModel(
         method: str = "wald",
         n_boot: int | None = None,
         random_state: Any = None,
+        bound_type: str = "mixed",
     ) -> npt.NDArray:
         """
         Pointwise confidence bounds on a unit's predicted ``sf``, ``ff``
         or ``Hf``. The standard error of ``H(x | Z) = B_0(x) + B(x)'Z`` is
         ``sqrt(X' C(x) X)``, ``X = [1, Z]`` and ``C`` the optional-variation
         covariance of ``B`` (the robust covariance for a fit with weights
-        ``w``); the bound is a Wald bound on ``log H`` about
-        the predicted ``Hf``, so that ``H`` stays positive and ``sf`` in
-        ``(0, 1]``, and ``sf`` and ``ff`` are taken from it. Where the
-        predicted ``Hf`` is 0 (before the first event) both bounds are 0.
+        ``w``); the bound is a Wald bound about the predicted ``Hf`` on the
+        scale ``bound_type``, inside ``[0, 1]`` for ``sf`` and ``ff``, which
+        are taken from it. Before the first event both bounds are 0. Where
+        the estimate has not risen above 0 since, those of ``Hf`` are from 0
+        to ``e z`` standard errors (``z`` of them by ``"log-log"`` and
+        ``"log"``).
 
         ``method='bootstrap'`` is the case bootstrap's percentile interval
         instead (Efron 1981; Efron and Tibshirani 1993, ch. 13; for this
@@ -1016,10 +1022,17 @@ class AalenAdditiveModel(
             The kind of bound, as above. Default ``'wald'``.
         n_boot : int, optional
             The number of bootstrap resamples, with ``method='bootstrap'``
-            (200 if left out); refused with the Wald bound.
+            (1000 if left out); refused with the Wald bound.
         random_state : int or numpy.random.Generator, optional
             The seed of the resampling, with ``method='bootstrap'``;
             refused with the Wald bound.
+        bound_type : {'mixed', 'log-log', 'log', 'plain'}, optional
+            The scale of the Wald bound. ``'log-log'`` bounds ``log H``,
+            ``'log'`` bounds ``H`` and ``'plain'`` the survival; ``'mixed'``
+            (the default) takes the survival's upper end from ``'log'`` and
+            its lower end from ``'log-log'``, held where the estimate is below
+            ``z`` standard errors, as log-log's own then falls to 0.
+            It does not apply to the bootstrap.
 
         Returns
         -------
@@ -1031,6 +1044,7 @@ class AalenAdditiveModel(
         check_option("on", on, _ON)
         on = _ON_ALIASES.get(on, on)
         check_option("bound", bound, _BOUNDS)
+        check_option("bound_type", bound_type, ADDITIVE_BOUND_TYPES)
         method = self._check_cb_method(method)
         if method == "bootstrap":
             return self._bootstrap_cb(
@@ -1044,17 +1058,13 @@ class AalenAdditiveModel(
         if t.size != x_arr.size:
             shape = t.shape
         se = self._H_se(t, rows)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            ratio = np.where(H_star > 0, se / H_star, 0.0)
-        if bound == "two-sided":
-            z = norm.isf(alpha_ci / 2)
-            lo, hi = H_star * np.exp(-z * ratio), H_star * np.exp(z * ratio)
-        else:
+        z = norm.isf(alpha_ci / 2 if bound == "two-sided" else alpha_ci)
+        lo, hi = survival_bounds(H_star, se, z, bound_type)
+        if bound != "two-sided":
             # The side of H that gives the side asked for: sf falls as H
             # rises, so a lower bound on sf is an upper bound on H.
-            z = norm.isf(alpha_ci)
             up = (bound == "upper") != (on == "sf")
-            lo = hi = H_star * np.exp((z if up else -z) * ratio)
+            lo = hi = hi if up else lo
         out = _from_H(lo, hi, on, bound)
         if bound == "two-sided":
             return out.reshape(shape + (2,))
@@ -1132,7 +1142,7 @@ class AalenAdditiveModel(
     ) -> npt.NDArray:
         """``cb(method='bootstrap')`` (see :meth:`cb`)."""
         assert self._fit_data is not None
-        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        n_boot = check_n_boot(1000 if n_boot is None else n_boot)
         x_arr = np.asarray(x, dtype=float)
         shape = x_arr.shape
         t = np.atleast_1d(x_arr).ravel()
@@ -1176,7 +1186,7 @@ class AalenAdditiveModel(
         idx = self._index(t)
         if self.B.shape[0] == 0:
             return np.zeros(t.shape)
-        C = np.where(np.isnan(self._B_cov), 0.0, self._B_cov)
+        _, C = self._curves()
         C_at = C[np.clip(idx, 0, None)]
         var = np.einsum("ij,ijk,ik->i", rows, C_at, rows)
         var = np.where(idx >= 0, var, 0.0)
@@ -1332,7 +1342,9 @@ class AalenAdditiveModel(
         table.loc[np.isnan(self.B[0]) if self.B.size else [], :] = np.nan
         return table
 
-    def _resampled(self, n_sim: int, rng: np.random.Generator) -> npt.NDArray:
+    def _resampled(
+        self, n_sim: int, rng: np.random.Generator, middle: bool = False
+    ) -> npt.NDArray:
         """``n_sim`` draws of the resampled process ``W(t)`` at the event
         times: each unit's events, mapped as the increments of ``B`` are
         (``(X'YX + P)^{-1} X_i dN_i``), times a standard normal draw (a
@@ -1344,22 +1356,29 @@ class AalenAdditiveModel(
         nearly vanish where the risk set is small, and the draws then
         understate the variance there (most of all at the last event
         time, which anchors the statistics), so that the test rejected a
-        constant effect far too often with a few hundred units."""
+        constant effect far too often with a few hundred units.
+
+        With ``middle`` those of the curves that predictions are made of
+        (:meth:`_curves`)."""
         x, c, n, tl, Z = self._fit_data  # type: ignore[misc]
-        X = np.column_stack([np.ones(x.size), Z])
-        kept = np.r_[0, 1 + np.setdiff1d(np.arange(Z.shape[1]), self.aliased)]
-        X = X[:, kept]
-        # The inverses of the fit, recomputed with its penalty.
+        columns = np.setdiff1d(np.arange(Z.shape[1]), self.aliased)
+        kept = np.r_[0, 1 + columns]
+        # The least squares of the fit again, with its penalty.
         penalty = self._penalty_vector(Z)[kept]
-        _, _, _, inverses = _estimate(x, c, n, tl, X, penalty)
+        at_risk, _, _ = _estimate(x, c, n, tl, Z[:, columns], penalty)
         G = rng.standard_normal((n_sim, x.size)) * np.sqrt(n)[None, :]
         W = np.zeros((n_sim, self.x.size, self.B.shape[1]))
         running = np.zeros((n_sim, kept.size))
         event = c == 0
         for k, t in enumerate(self.x):
-            dN = (event & (x == t)).astype(float)
-            running = running + ((G * dN[None, :]) @ X) @ inverses[k].T
+            rows = np.flatnonzero(event & (x == t))
+            running = running + G[:, rows] @ at_risk.influence(k, rows)
             W[:, k, kept] = running
+        W[:, :, kept] = W[:, :, kept] @ at_risk.units.back.T
+        if not middle and self._middle is not None:
+            # (a draw of B_0 is that of the curve at the middle, less the
+            # rest of the way to 0)
+            W[:, :, 0] -= W[:, :, 1:] @ self._middle
         return W
 
     def _penalty_vector(self, Z: npt.NDArray) -> npt.NDArray:
@@ -1462,9 +1481,12 @@ class AalenAdditiveModel(
     # -- concordance --------------------------------------------------------
 
     def _concordance_risk(self, x: npt.NDArray, Z: Any) -> npt.NDArray:
-        rows = self._rows(Z)
-        last = self._coefficients()[-1] if self.B.shape[0] else 0.0
-        return np.broadcast_to(rows @ np.atleast_1d(last), x.shape)
+        # The mean cumulative hazard over the ages of failure. At the last
+        # of them alone it is mostly the noise of the last few units at
+        # risk, and could rank the units backwards.
+        rows, (B, _) = self._design(self._rows(Z)), self._curves()
+        mean = B.mean(axis=0) if self.B.shape[0] else 0.0
+        return np.broadcast_to(rows @ np.atleast_1d(mean), x.shape)
 
     def _concordance_data(self) -> tuple | None:
         if self._fit_data is None:
@@ -1477,7 +1499,8 @@ class AalenAdditiveModel(
     _model_tag = "AalenAdditiveModel"
     _model_kind = "an Aalen additive model"
     _dict_notes = """
-        The event times, ``B``, its variances and covariances, the
+        The event times, ``B``, its variances and covariances (and, with a
+        covariate far from 0, those about its median, ``middle``), the
         penalty, the aliased columns and the covariates' names (or
         formula). Every prediction and bound round-trips exactly; the
         fitted rows, which :meth:`constant_effects_test` and
@@ -1489,6 +1512,9 @@ class AalenAdditiveModel(
         Field("B_var", ARRAY),
         Field("B_cov", ARRAY, attr="_B_cov"),
         Field("n_terms", INT, get=lambda model: model.B.shape[1]),
+        Field("middle", ARRAY, attr="_middle", optional=True),
+        Field("B_middle", ARRAY, attr="_B_middle", optional=True),
+        Field("B_cov_middle", ARRAY, attr="_B_cov_middle", optional=True),
         # "coef_penalty" is the key of a dict written before v0.27.
         Field("penalizer", FLOAT, default=0.0, old_keys=("coef_penalty",)),
         Field("aliased", INTS, attr="_aliased", get=lambda m: m.aliased),
@@ -1506,6 +1532,10 @@ class AalenAdditiveModel(
         values["B"] = values["B"].reshape(k, q)
         values["B_var"] = values["B_var"].reshape(k, q)
         values["_B_cov"] = values["_B_cov"].reshape(k, q, q)
+        if values.get("_middle") is not None:
+            values["_B_middle"] = values["_B_middle"].reshape(k, q)
+            cov = values["_B_cov_middle"]
+            values["_B_cov_middle"] = cov.reshape(k, q, q)
         return cls()
 
 
@@ -1577,7 +1607,7 @@ def _aliased(Z: npt.NDArray, n: npt.NDArray) -> npt.NDArray:
     total = float(n.sum())
     Zc = Z - (n @ Z) / total
     gram = (n[:, None] * Zc).T @ Zc
-    return aliased_columns(gram, Z.shape[0], constant_columns(Z))
+    return aliased_columns(gram, Z, constant_columns(Z))
 
 
 @refuses_fit_bayes(
@@ -1639,7 +1669,9 @@ class AalenAdditive_(FitterRepr):
             combination of the others is aliased: its column of ``B`` is
             ``nan`` (``model.aliased`` lists it), the others are those of
             the fit without it, predictions take it as 0, and one warning
-            names it.
+            names it. A power of a covariate far from 0 for its range (the
+            square of a date) is so nearly a line that it can be taken for
+            one: subtract a constant first.
         c : array like, optional
             Censoring flags: 0 observed (an event), 1 right censored.
             Defaults to all observed. Left and interval censored data are
@@ -1671,7 +1703,9 @@ class AalenAdditive_(FitterRepr):
             martingale residuals, R's ``timereg::aalen(..., weights = w,
             robust = 1)``), which does not depend on the weights' scale.
             :meth:`~AalenAdditiveModel.constant_effects_test` refuses a
-            weighted fit. Defaults to no weights.
+            weighted fit. The hazards have no digits left where weights of
+            units at risk together are 1e18 or more apart. Defaults to no
+            weights.
 
         Returns
         -------
@@ -1717,24 +1751,35 @@ class AalenAdditive_(FitterRepr):
             )
         kept_cols = np.setdiff1d(np.arange(p), aliased)
         kept = np.r_[0, 1 + kept_cols].astype(int)
-        X = np.column_stack([np.ones(x.size), Z])[:, kept]
         penalty = _penalties(Z, n, penalty_value, w_arr)[kept]
-        times, dB, dC, inverses = _estimate(x, c, n, tl, X, penalty, w_arr)
+        at_risk, dB, dC = _estimate(
+            x, c, n, tl, Z[:, kept_cols], penalty, w_arr
+        )
+        times, units = at_risk.times, at_risk.units
         k = times.size
-        B = np.full((k, p + 1), np.nan)
-        B[:, kept] = np.cumsum(dB, axis=0)
-        C = np.full((k, p + 1, p + 1), np.nan)
         if w_arr is None:
-            C[np.ix_(np.arange(k), kept, kept)] = np.cumsum(dC, axis=0)
+            cov = np.cumsum(dC, axis=0)
         else:
-            C[np.ix_(np.arange(k), kept, kept)] = _robust_covariance(
-                x, c, n, w_arr, tl, X, times, dB, inverses
-            )
+            cov = _robust_covariance(x, c, n, w_arr, tl, at_risk, dB)
+
+        def curves(back: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+            # From the covariates' own units to others
+            B = np.full((k, p + 1), np.nan)
+            B[:, kept] = np.cumsum(dB, axis=0) @ back.T
+            C = np.full((k, p + 1, p + 1), np.nan)
+            C[np.ix_(np.arange(k), kept, kept)] = back @ cov @ back.T
+            return B, C
+
         model = AalenAdditiveModel()
         model.x = times
-        model.B = B
-        model.B_var = np.diagonal(C, axis1=1, axis2=2).copy()
-        model._B_cov = C
+        model.B, model._B_cov = curves(
+            from_the_middle(units.centre) @ units.back
+        )
+        model.B_var = np.diagonal(model._B_cov, axis1=1, axis2=2).copy()
+        if units.centre.any():
+            model._middle = np.zeros(p)
+            model._middle[kept_cols] = units.centre
+            model._B_middle, model._B_cov_middle = curves(units.back)
         model.penalizer = penalty_value
         model._aliased = aliased
         model._fit_data = (x, c, n, tl, Z)
@@ -1750,6 +1795,7 @@ class AalenAdditive_(FitterRepr):
         )
         if w_arr is not None:
             model.weighted = True
+            model._fit_weights = w_arr
             model.effective_n = effective_sample_size(n, w_arr)
             warn_if_few_effective(n, w_arr)
         return model

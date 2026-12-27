@@ -178,7 +178,7 @@ def test_recovers_the_weibull_hazards(clock):
     truth = np.concatenate([PARS[p] for p in TM.transitions])
     z = (model.params - truth) / model.standard_errors()
     assert np.all(np.abs(z) < 3), z
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
 
 
 def test_joint_fit_covariance_and_criteria():
@@ -224,7 +224,7 @@ def test_regression_with_interval_censored_moves():
         )
     assert model._joint is not None
     assert model.covariance().shape == (9, 9)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     table = model.summary()
     assert list(table.index.get_level_values(0).unique()) == list(
         TM.transition_names()

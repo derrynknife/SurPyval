@@ -1,4 +1,5 @@
 import math
+from collections.abc import Callable
 from typing import Any
 
 import autograd.numpy as np
@@ -6,11 +7,12 @@ import numpy as onp
 import numpy.typing as npt
 from autograd.extend import defvjp, primitive
 from autograd.numpy.numpy_vjps import unbroadcast_f
-from autograd.tracer import isbox
+from autograd.tracer import getval, isbox
 
 from surpyval.recurrent.parametric.counting_process import Boxable
 from surpyval.utils.fitter import singleton_fitter
 
+from ._no_best_fit import log_linear_edge
 from .nhpp_fitter import NHPPFitter
 
 
@@ -84,11 +86,24 @@ class CoxLewis(NHPPFitter):
         # is 0/0 at beta = 0 and loses digits for a tiny beta.
         alpha = params[0]
         beta = params[1]
-        if not any(map(isbox, (x, alpha, beta))):
+        if not isbox(x):
             x = onp.asarray(x, dtype=float)
-            return onp.exp(alpha) * _expm1_over_value(beta, x)
-        # Traced: differentiable by autograd (#760)
-        return np.exp(alpha) * _expm1_over(beta, x)
+        traced = any(map(isbox, (x, alpha, beta)))
+        # (as an autograd primitive where it is traced, #760)
+        over: Callable = _expm1_over if traced else _expm1_over_value
+        late = onp.asarray(getval(beta) * getval(x) > _LATE)
+        if not late.any():
+            return np.exp(alpha) * over(beta, x)
+        # Events that come late in the time watched have an alpha of -1800
+        # and a beta x of 1800: exp(alpha) is 0 and exp(beta x) infinite,
+        # and their product about 1. There from the other end, ``exp(alpha
+        # + beta x) * (1 - exp(-beta x)) / beta``
+        near, far = np.where(late, 0.0, x), np.where(late, x, 0.0)
+        return np.where(
+            late,
+            np.exp(np.where(late, alpha + beta * far, 0.0)) * over(-beta, far),
+            np.exp(alpha) * over(beta, near),
+        )
 
     def iif(self, x: Boxable, *params: Boxable) -> Boxable:
         alpha = params[0]
@@ -108,6 +123,11 @@ class CoxLewis(NHPPFitter):
         # asymptote are never reached: return inf rather than log of a
         # non-positive number. log1p and the beta -> 0 limit
         # ``N exp(-alpha)`` keep a tiny or zero beta exact.
+        if getval(alpha) < -_LATE and getval(beta) > 0:
+            # (exp(-alpha) can be infinite)
+            with np.errstate(divide="ignore"):
+                log_arg = np.log(np.asarray(N, dtype=float)) + np.log(beta)
+            return np.logaddexp(0.0, log_arg - alpha) / beta
         scaled = np.asarray(N, dtype=float) * np.exp(-alpha)
         arg = scaled * beta
         reached = arg > -1.0
@@ -119,6 +139,14 @@ class CoxLewis(NHPPFitter):
                 np.log1p(safe_arg) / np.where(beta == 0, 1.0, beta),
             )
         return np.where(reached, ratio, np.inf)
+
+    _shape_parameter = "beta"
+    _sooner = "beta falls without bound"
+    _curve_edges = ("one time", "level", "last")
+    _log_intensity_line = "time"
+
+    def _likelihood_edge(self, s: dict) -> str | None:
+        return log_linear_edge(s)
 
     def _search_units(self, data: Any) -> npt.NDArray:
         """``alpha`` is a log, of unit 1, and ``beta`` a rate per unit
@@ -138,6 +166,11 @@ class CoxLewis(NHPPFitter):
         if span > 0 and mcf_hat[-1] > 0:
             return np.array([np.log(mcf_hat[-1] / span), 0.0])
         return self.parameter_initialiser(data.x)
+
+
+#: The ``beta x`` (and ``-alpha``) beyond which the exponentials of the two
+#: are not taken apart.
+_LATE = 300.0
 
 
 def search_units(t: npt.ArrayLike) -> list:

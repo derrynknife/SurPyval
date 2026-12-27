@@ -1,6 +1,7 @@
 """The likelihood-ratio and bootstrap bounds of a fitted
 :class:`~surpyval.MixtureModel` (``method="lr"``, ``"bootstrap"`` and
-``"bca"`` on ``cb``, ``param_cb`` and ``quantile_cb``).
+``"bca"`` on ``cb``, ``param_cb`` and ``quantile_cb``), and every bound on
+its conditional survival and mean (``cs_cb``, ``mean_cb``).
 
 **Likelihood ratio.** The profile-likelihood bound at level ``alpha_ci``
 on a quantity ``psi`` of the parameters is
@@ -55,6 +56,15 @@ from scipy.optimize import linear_sum_assignment
 from scipy.special import expit, logsumexp
 
 from surpyval._bootstrap import Resample, Resampling
+from surpyval._function_bounds import (
+    FROM_HAZARD,
+    Scale,
+    Source,
+    function_bounds,
+    life_scale,
+    over_refits,
+    past_a_mean,
+)
 from surpyval._likelihood_ratio.check import bound_as_asked
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval.univariate._refit_bounds import RefitBounds
@@ -96,6 +106,29 @@ def _split(model: MixtureModel, theta: npt.NDArray) -> tuple:
     return w, np.reshape(theta[: m * k], (m, k))
 
 
+def _point(model: MixtureModel) -> npt.NDArray:
+    """The coordinates of the region (:func:`_split`) of a mixture's own
+    parameters and weights."""
+    with np.errstate(divide="ignore"):
+        logits = np.log(model.w[:-1]) - np.log(model.w[-1])
+    return np.r_[np.ravel(model.params), logits].astype(float)
+
+
+def _covariance(model: MixtureModel) -> npt.NDArray:
+    """The covariance in those coordinates: that of the fit's own, carried
+    over by the delta method. Refused where the fit has none."""
+    from autograd import jacobian
+    from autograd import numpy as anp
+
+    def ours(u: Any) -> Any:
+        _, params = model._unpack(u)
+        return anp.concatenate([anp.ravel(params), u[: model.m - 1]])
+
+    packed = model._pack(model.w, model.params)
+    jac = np.asarray(jacobian(ours)(packed), dtype=float)
+    return jac @ model._theta_covariance() @ jac.T
+
+
 def _region(model: MixtureModel) -> Any:
     """The likelihood-ratio searches over the mixture's likelihood
     (``LikelihoodRegion``), kept while its parameters are as they are."""
@@ -104,9 +137,7 @@ def _region(model: MixtureModel) -> Any:
     )
 
     m = model.m
-    with np.errstate(divide="ignore"):
-        logits = np.log(model.w[:-1]) - np.log(model.w[-1])
-    theta = np.r_[np.ravel(model.params), logits].astype(float)
+    theta = _point(model)
     point = theta.tobytes()
     kept = model.__dict__.get("_lr_search")
     if kept is not None and kept.point == point:
@@ -114,20 +145,9 @@ def _region(model: MixtureModel) -> Any:
     names = [
         f"{name}_{i}" for i in range(m) for name in model.dist.parameter_names
     ] + [f"log_w_{j}" for j in range(m - 1)]
-    # The Wald covariance in these coordinates, the scale the searches
-    # start from: that of the fit's coordinates carried over by the
-    # delta method (none where the fit has none).
+    # (the scale the searches start from)
     try:
-        from autograd import jacobian
-        from autograd import numpy as anp
-
-        def ours(u: Any) -> Any:
-            _, params = model._unpack(u)
-            return anp.concatenate([anp.ravel(params), u[: m - 1]])
-
-        packed = model._pack(model.w, model.params)
-        jac = np.asarray(jacobian(ours)(packed), dtype=float)
-        cov = jac @ model._theta_covariance() @ jac.T
+        cov = _covariance(model)
     except (ValueError, np.linalg.LinAlgError):
         cov = None
 
@@ -272,6 +292,96 @@ def lr_quantile_cb(
     if shift:
         cb = lower + np.exp(cb)
     return cb if bound == "two-sided" else cb[:, 0]
+
+
+# -- any function of the mixture ------------------------------------------
+
+
+def _bounds_of(
+    model: MixtureModel,
+    value: Any,
+    size: int,
+    scale: Scale,
+    how: tuple,
+    names: list[str],
+    past: Any = None,
+) -> npt.NDArray:
+    """The ``method`` bounds of ``size`` values, ``value(mixture, at)``
+    (:func:`~surpyval._function_bounds.function_bounds`, whose ``past`` is
+    given in the same form)."""
+    method, alpha_ci, bound, n_boot, random_state = how
+    if method != "wald":
+        kind = "likelihood-ratio" if method == "lr" else "bootstrap"
+        _check(model, kind)
+
+    def read(of: Any) -> Any:
+        def values(what: Any, at: npt.NDArray) -> npt.NDArray:
+            # (coordinates, or a refit)
+            mixture = what
+            if isinstance(what, np.ndarray):
+                w, params = _split(model, what)
+                mixture = type(model).from_params(model.dist, params, w)
+            return np.asarray(of(mixture, at), dtype=float)
+
+        return values
+
+    return function_bounds(
+        Source(
+            _point(model),
+            lambda: _covariance(model),
+            lambda: _region(model),
+            over_refits(lambda: refit_bounds(model), lambda refit: refit),
+        ),
+        read(value),
+        size,
+        scale,
+        method,
+        alpha_ci,
+        bound,
+        n_boot,
+        random_state,
+        names,
+        None if past is None else read(past),
+    )
+
+
+def cs_cb(
+    model: MixtureModel,
+    more: npt.NDArray,
+    age: npt.NDArray,
+    on: str,
+    *how: Any,
+) -> npt.NDArray:
+    """``cs_cb``: the bounds of the cumulative hazard between ``age`` and
+    ``age + more``, mapped to ``on``."""
+
+    def value(mixture: Any, at: npt.NDArray) -> npt.NDArray:
+        ends = np.concatenate([age[at] + more[at], age[at]])
+        H = np.asarray(mixture.Hf(ends), dtype=float).reshape(2, -1)
+        return H[0] - H[1]
+
+    names = [f"time {v:g} from {a:g}" for v, a in zip(more, age)]
+    return _bounds_of(
+        model, value, more.size, FROM_HAZARD[on], how, names=names
+    )
+
+
+def mean_cb(model: MixtureModel, *how: Any) -> npt.NDArray:
+    """``mean_cb``: on the log of the mean, or on a scale that an infinite
+    mean (a component with too heavy a tail) is an ordinary point of."""
+
+    def value(mixture: Any, at: npt.NDArray) -> npt.NDArray:
+        return np.array([float(mixture.mean())])
+
+    def past(mixture: Any, at: npt.NDArray) -> npt.NDArray:
+        return np.array([past_a_mean(mixture.Hf)])
+
+    start = float(model.dist.support[0])
+    typical = float(model.qf(0.5))
+    scale = life_scale(how[0], start, typical)
+    return _bounds_of(
+        model, value, 1, scale, how, names=["the mean"], past=past
+    )
 
 
 # -- bootstrap ------------------------------------------------------------

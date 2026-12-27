@@ -104,7 +104,7 @@ def test_the_knots_are_those_of_ns(model):
 
 
 def test_the_spline_joint_model_agrees_with_jm(model):
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     estimates = dict(zip(model.parameter_names, model.params))
     se = dict(zip(model.parameter_names, model.standard_errors()))
     # JM's curve as SurPyval's parameters: its values at whole years on

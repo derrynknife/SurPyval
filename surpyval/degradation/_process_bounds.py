@@ -1,6 +1,7 @@
 """The likelihood-ratio and bootstrap bounds of the Wiener and gamma
 process models (``param_cb`` and ``cb`` with ``method="lr"``,
-``"bootstrap"`` and ``"bca"``).
+``"bootstrap"`` and ``"bca"``), and every kind of bound on the quantiles
+and the mean of the first-passage time (``quantile_cb``, ``mean_cb``).
 
 **Likelihood ratio.** The profile-likelihood bound at level ``alpha_ci``
 on a quantity ``psi`` of the parameters is ``{psi : 2[l_hat - sup{l :
@@ -27,6 +28,7 @@ through ``surpyval._bootstrap``.
 
 from __future__ import annotations
 
+import warnings
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -36,6 +38,7 @@ from surpyval._bootstrap import Resample, Resampling
 from surpyval._likelihood_ratio.check import bound_as_asked
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval.univariate._refit_bounds import RefitBounds
+from surpyval.utils.warnings import caller_stacklevel
 
 if TYPE_CHECKING:
     from .process_models import FirstPassageProcessModel
@@ -196,6 +199,27 @@ def refit_bounds(model: FirstPassageProcessModel) -> RefitBounds:
     return out
 
 
+#: The fewest units the path bootstrap is not warned of.
+ENOUGH_UNITS = 10
+
+
+def warn_few_units(model: FirstPassageProcessModel) -> None:
+    """Warn that a bootstrap of whole paths has few of them to draw."""
+    _, args = _check(model, "Bootstrap", "_fit_call")
+    units = np.unique(np.asarray(args["i"])).size
+    if units >= ENOUGH_UNITS:
+        return
+    warnings.warn(
+        f"The bootstrap draws whole units, and there are {units}: with so few "
+        "its bounds are too narrow. In simulation a 90% interval of the B10 "
+        "life held it 69% to 80% of the time with 4 units and 79% to 83% "
+        "with 8, against 87% to 88% with 20. method='lr' or method='wald', "
+        "which use every reading, held it 88% to 90% with 8.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
 def boot(
     model: FirstPassageProcessModel,
     kind: str,
@@ -209,10 +233,66 @@ def boot(
     value at the model, with the one warning about the refits."""
     rb = refit_bounds(model)
     fits = rb.refits(n_boot, random_state)
+    warn_few_units(model)
     fits.warn(
         advice="treat the bounds as rough, and compare them with "
         "method='lr', which needs no refits"
     )
     return rb.interval(
         kind, value, value(model), alpha_ci, bound, n_boot, random_state, fits
+    )
+
+
+# -- the quantiles and the mean --------------------------------------------
+
+
+def life_bounds(
+    model: FirstPassageProcessModel,
+    value: Any,
+    size: int,
+    method: str,
+    alpha_ci: float,
+    bound: str,
+    n_boot: Any,
+    random_state: Any,
+    names: list,
+) -> npt.NDArray:
+    """The ``method`` bounds of ``size`` times of the first passage,
+    ``value(model)`` at any parameters
+    (:mod:`surpyval._function_bounds`). A time that some parameters make
+    infinite (a drift of 0, or away from the threshold) is bounded on a
+    scale where that is an end like any other."""
+    from surpyval._function_bounds import (
+        Source,
+        function_bounds,
+        over_refits,
+        time_scale,
+    )
+
+    with np.errstate(all="ignore"):
+        hat = np.ravel(np.asarray(value(model), dtype=float))
+    if method in ("bootstrap", "bca"):
+        warn_few_units(model)
+
+    def at_values(theta: npt.NDArray, at: npt.NDArray) -> npt.NDArray:
+        return np.ravel(value(model._with_estimates(theta)))[at]
+
+    return function_bounds(
+        Source(
+            model._estimates(),
+            model.covariance,
+            lambda: region(model),
+            over_refits(
+                lambda: refit_bounds(model), lambda fit: fit._estimates()
+            ),
+        ),
+        at_values,
+        size,
+        time_scale(method, hat),
+        method,
+        alpha_ci,
+        bound,
+        n_boot,
+        random_state,
+        names,
     )

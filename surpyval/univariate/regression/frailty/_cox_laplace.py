@@ -45,7 +45,11 @@ from autograd import elementwise_grad, grad, jacobian
 from scipy.optimize import minimize_scalar
 
 from surpyval.utils.data_summary import data_summary
-from surpyval.utils.no_maximum import warn_no_maximum, warn_unverified
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    warn_no_maximum,
+    warn_unverified,
+)
 from surpyval.utils.warnings import caller_stacklevel
 
 from .._aliasing import expand
@@ -262,6 +266,25 @@ def _check_ties(
         )
 
 
+def warn_cox_boundary(family: str, n_groups: int) -> None:
+    """Say that a Cox frailty's ``theta`` is on its boundary 0, and what that
+    means for its inference."""
+    warnings.warn(
+        "The {} frailty's theta is estimated at its boundary 0: the {} "
+        "groups differ no more than the Cox model without frailty "
+        "allows, so the fit is that model (every frailty 1). theta has "
+        "no Wald standard error or interval there (nan), and those of the "
+        "coefficients take it as known; use method='lr', whose interval "
+        "starts at 0. Test theta = 0 "
+        "by twice log_likelihood - log_likelihood_no_frailty, whose null "
+        "distribution on the boundary is a 50:50 mixture of 0 and "
+        "chi-square(1) (Self and Liang 1987): halve chi-square(1)'s "
+        "p-value.".format(family.replace("_", " "), n_groups),
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
 def laplace_cox_frailty(
     x: npt.NDArray,
     Zfull: npt.NDArray,
@@ -350,19 +373,8 @@ def laplace_cox_frailty(
     if not monotone:
         cov = _information(em, family, theta_hat, beta, log_u, estimated)
     if boundary:
-        warnings.warn(
-            "The {} frailty's theta is estimated at its boundary 0: the {} "
-            "groups differ no more than the Cox model without frailty "
-            "allows, so the fit is that model (every frailty 1). theta has "
-            "no Wald standard error or interval there (nan); test theta = 0 "
-            "by twice log_likelihood - log_likelihood_no_frailty, whose null "
-            "distribution on the boundary is a 50:50 mixture of 0 and "
-            "chi-square(1) (Self and Liang 1987): halve chi-square(1)'s "
-            "p-value.".format(family.replace("_", " "), n_groups),
-            UserWarning,
-            stacklevel=caller_stacklevel(),
-        )
-    if em.not_converged and maximum == "verified":
+        warn_cox_boundary(family, n_groups)
+    if em.not_converged and maximum in PASSED_CHECKS:
         maximum = "unverified"
         warn_unverified(
             "The Cox frailty fit",

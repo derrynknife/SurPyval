@@ -12,7 +12,9 @@ versions), with penalised fits beside them (``fit(..., penalizer=...)`` for ridg
 lasso and elastic net; ``fit(..., firth=True)`` for Firth's penalty, which keeps the
 estimates finite where a covariate separates the events from the
 survivors); ``fit(..., time_interaction=)`` gives a covariate a coefficient
-that changes with time, :math:`\beta + \gamma g(t)`. The theory is in
+that changes with time, :math:`\beta + \gamma g(t)`. Given left- or
+interval-censored rows, or right truncation (``tr``), ``fit`` maximises the full
+likelihood instead, and returns the `Full-likelihood fit`_ below. The theory is in
 :doc:`../regression analysis` and worked
 examples are in :doc:`../Regression Modelling with SurPyval`.
 
@@ -42,6 +44,15 @@ older interval-oriented ``predict_tvc`` returns the survival at the baseline
 jump times along a subject's ``(xl, xr]`` intervals.
 
 .. autoclass:: surpyval.univariate.regression.semi_parametric_regression_model.SemiParametricRegressionModel
+   :members:
+
+Full-likelihood fit
+-------------------
+
+The model returned by ``CoxPH.fit`` for left- or interval-censored rows and
+for right truncation, with or without causes (``e=``).
+
+.. autoclass:: surpyval.univariate.regression.proportional_hazards.cox_npmle.CoxNPMLEModel
    :members:
 
 Time-varying coefficients

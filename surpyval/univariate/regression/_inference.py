@@ -14,12 +14,14 @@ from typing import TYPE_CHECKING, Any
 
 import autograd.numpy as np
 import numpy.typing as npt
+from autograd import hessian, jacobian
 from scipy.special import ndtri
 
 from surpyval.univariate._quantile_at_share import (
     Share,
     warn_quantile_at_share,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.linalg import (
     bound_signs,
     cb_link,
@@ -43,10 +45,13 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_at_the_limit, wald_needs_a_maximum
 from surpyval.utils.warnings import warn_no_covariance
 
 from ._aliasing import aliased_bound
-from ._bounds import logit_sf_bound
+from ._bounds import logit_sf_bound, logit_transformed_cb
+from ._count_life import count_quantile_cb, is_discrete
+from ._ran_off import failures_at
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -103,6 +108,9 @@ class InferenceMixin:
         _lr_searches: list | None
         _bootstrap_refits: dict | None
         is_tvc: bool
+        _ran_off: frozenset
+
+        def _columns_of(self, coefficients: list[int]) -> set[int]: ...
 
         @property
         def parameter_names(self) -> list: ...
@@ -139,7 +147,6 @@ class InferenceMixin:
             x: npt.ArrayLike,
             Z: npt.NDArray,
             valid: Any = True,
-            stacklevel: int = 4,
         ) -> npt.NDArray | None: ...
 
         def _rounded_below_0(
@@ -196,6 +203,7 @@ class InferenceMixin:
         if method == "lr":
             raise refuse_lr()
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         Approximate covariance matrix of the fitted parameters, ordered to
@@ -221,6 +229,9 @@ class InferenceMixin:
         if restored is not None:
             return restored
         self._check_inference()
+        limit = self._limit_state()
+        if limit is not None:
+            return limit[3]
         _, _, cov = self._inference_state()
         if self._fit_centring is not None:
             J = self._fit_centring[2]
@@ -240,6 +251,9 @@ class InferenceMixin:
         a model that reports its baseline at 0 (#463), where the
         coefficients and the baseline are not nearly collinear, else the
         model's own."""
+        limit = self._limit_state()
+        if limit is not None:
+            return limit[:3]
         restored = self._restored_covariance
         if restored is not None:
             state = self._restored_inference
@@ -259,26 +273,80 @@ class InferenceMixin:
         p_hat = np.asarray(params, dtype=float)
         return p_hat, center, self._observed_covariance(p_hat, center)
 
+    def _limit_state(self) -> tuple | None:
+        """:meth:`_inference_state` for the bounds that stay of a fit whose
+        coefficients ``_ran_off`` ran off (``_ran_off``), and
+        :meth:`covariance` with it: ``(params, center, covariance,
+        covariance at Z = 0)``; ``None`` for any other bound. The
+        information of what ran off falls to 0, and a numerical one is
+        rounding that spoils the others' (a standard error of almost 0 has
+        been seen). So it is held here, with the
+        baseline at the covariates of the units that failed, where nothing
+        else moves with it: what is left is the information of the units that
+        are left. ``None`` where the baseline cannot be put there."""
+        from ._fit_skeleton import origin_entry
+
+        if not self._ran_off or not wald_at_the_limit():
+            return None
+        names = list(self.parameter_names)
+        k = self.k_dist
+        off = [i for i, name in enumerate(names) if name in self._ran_off]
+        columns = sorted(self._columns_of([i for i in off if i >= k]))
+        data = self.data
+        failed = failures_at(columns, data.Z, data.c)
+        if failed is None:
+            return None
+        raw = np.asarray(self._eval_params(), dtype=float)
+        at: Any = self.center
+        params, entry = raw, origin_entry(self.kind, self.distribution)
+        if entry is not None and self._fit_centring is not None:
+            params, at = self._fit_centring[:2]
+        at = np.zeros(np.shape(data.Z)[1]) if at is None else np.array(at)
+        to, back = at.astype(float), np.eye(len(names))
+        to[columns] = failed
+        if entry is None:
+            if np.any(to != at):
+                return None
+        else:
+
+            def moved(p: npt.NDArray, by: npt.NDArray) -> npt.NDArray:
+                return np.concatenate(
+                    [np.array(entry[1](p[:k], np.dot(p[k:], by))), p[k:]]
+                )
+
+            params = moved(np.asarray(params, dtype=float), at - to)
+            home = np.zeros(to.size) if self.center is None else self.center
+            back = jacobian(lambda p: moved(p, to - home))(params)
+        cov = self._observed_covariance(
+            params, to, tuple(names[i] for i in off if i >= k)
+        )
+        return params, to, cov, back @ cov @ back.T
+
     def _observed_covariance(
-        self, p_hat: npt.NDArray, center: npt.NDArray | None
+        self,
+        p_hat: npt.NDArray,
+        center: npt.NDArray | None,
+        known: tuple = (),
     ) -> npt.NDArray:
         """The inverse of the Hessian of the negative log-likelihood at
         ``p_hat``, the baseline at ``center``: the exact one the fit kept
         (``_information``) if it was computed at that point, else a
         numerical one. A covariance computed is kept, and returned (as a
-        copy) while the point is the same."""
+        copy) while the point is the same. The parameters named in
+        ``known`` are held at their values, as the fixed ones are."""
         point = self._covariance_point(p_hat, center)
         cached = self._covariance_cache
-        if cached is not None and _same_point(cached[0], point):
+        same = cached is not None and _same_point(cached[0], point)
+        if cached is not None and same and not known:
             return cached[1].copy()
         names = self.parameter_names
-        held = self._held()
+        held = self._held() | set(known)
         free = [i for i, nm in enumerate(names) if nm not in held]
         n = len(names)
         cov = np.zeros((n, n))
         if not free:
             return cov
-        cov_free = self._inverse_information(p_hat, center, free)
+        cov_free = self._inverse_information(p_hat, center, free, bool(known))
         if cov_free is None:
             warn_no_covariance()
             return np.full((n, n), np.nan)
@@ -286,23 +354,32 @@ class InferenceMixin:
         data = getattr(self, "data", None)
         if getattr(data, "w", None) is not None:
             cov = self._robust_covariance(p_hat, center, free, cov)
-        self._covariance_cache = (point, cov.copy())
+        if not known:
+            self._covariance_cache = (point, cov.copy())
         return cov
 
     def _inverse_information(
-        self, p_hat: npt.NDArray, center: npt.NDArray | None, free: list
+        self,
+        p_hat: npt.NDArray,
+        center: npt.NDArray | None,
+        free: list,
+        exact: bool = False,
     ) -> npt.NDArray | None:
         """The inverse of the Hessian of the negative log-likelihood (the
         weighted one, for a fit with weights) in the ``free`` parameters
         at ``p_hat``, the baseline at ``center``: the exact Hessian the
         fit kept (``_information``) if it was computed at that point, else
-        a numerical one. None where it is not finite or not invertible."""
+        a numerical one; with ``exact``, that of autograd in ``free``, where
+        it has one. None where it is not finite or not invertible."""
         point = self._covariance_point(p_hat, center)
         step = self._hessian_step(p_hat)[free]
         info = self._information
-        if info is not None and _same_point(info[0], point):
+        H: Any = None
+        if exact:
+            H = self._exact_information(p_hat, center, free)
+        elif info is not None and _same_point(info[0], point):
             H = info[1]
-        else:
+        if H is None:
             H = self._numerical_information(p_hat, center, free, step)
         if not np.all(np.isfinite(H)):
             return None
@@ -381,6 +458,19 @@ class InferenceMixin:
             tuple(sorted(self.fixed)),
         )
 
+    def _exact_information(
+        self, p_hat: npt.NDArray, center: npt.NDArray | None, free: list
+    ) -> npt.NDArray | None:
+        """The Hessian of :meth:`_numerical_information` by autograd, or
+        ``None`` where it cannot take it."""
+        neg_ll = self._neg_ll_in(p_hat, center, free)
+        with np.errstate(all="ignore"):
+            try:
+                H = np.asarray(hessian(neg_ll)(p_hat[free]), dtype=float)
+            except (TypeError, ValueError, NotImplementedError):
+                return None
+        return H if np.all(np.isfinite(H)) else None
+
     def _numerical_information(
         self,
         p_hat: npt.NDArray,
@@ -390,18 +480,30 @@ class InferenceMixin:
     ) -> npt.NDArray:
         """The numerical Hessian of the negative log-likelihood in the free
         parameters at ``p_hat``, the baseline at ``center``."""
+        neg_ll = self._neg_ll_in(p_hat, center, free)
+        return numerical_hessian(neg_ll, p_hat[free], step)
+
+    def _neg_ll_in(
+        self, p_hat: npt.NDArray, center: npt.NDArray | None, free: list
+    ) -> Any:
+        """The negative log-likelihood as a function of the ``free``
+        parameters, the others at ``p_hat`` and the baseline at
+        ``center``."""
         data = self.data
         if center is not None and np.any(center):
             from ._fit_skeleton import centred_copy
 
             data = centred_copy(data, center)
+        where = {i: j for j, i in enumerate(free)}
 
-        def neg_ll_free(free_vals: npt.NDArray) -> float:
-            full = p_hat.copy()
-            full[free] = free_vals
+        def neg_ll_free(free_vals: npt.NDArray) -> Any:
+            full = [
+                free_vals[where[i]] if i in where else p_hat[i]
+                for i in range(len(p_hat))
+            ]
             return self.model.neg_ll(data, *full)
 
-        return numerical_hessian(neg_ll_free, p_hat[free], step)
+        return neg_ll_free
 
     def _parameter_bounds(self) -> list:
         """``(lower, upper)`` for every entry of ``params``: the
@@ -470,6 +572,7 @@ class InferenceMixin:
         near = plain < h * np.maximum(np.abs(p_hat), 1e-2)
         return np.where(near, np.minimum(step, plain), step)
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """
         Standard errors of the fitted parameters (square roots of the diagonal
@@ -588,13 +691,14 @@ class InferenceMixin:
 
         return robust_inference_state(self, cluster)  # type: ignore[arg-type]
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         robust: bool = False,
         cluster: npt.ArrayLike | None = None,
@@ -662,7 +766,7 @@ class InferenceMixin:
             as for the univariate models (#655).
         n_boot : int, optional
             The number of bootstrap refits (``method='bootstrap'`` or
-            ``'bca'`` only). Default 200.
+            ``'bca'`` only). Default 1000.
         random_state : None, int or numpy.random.Generator, optional
             The seed of the bootstrap (``method='bootstrap'`` or
             ``'bca'`` only), as for :meth:`cb`.
@@ -774,6 +878,7 @@ class InferenceMixin:
                 _cluster_labels(self, cluster)  # type: ignore[arg-type]
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -782,7 +887,7 @@ class InferenceMixin:
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         robust: bool = False,
         cluster: npt.ArrayLike | None = None,
@@ -800,10 +905,12 @@ class InferenceMixin:
         was on the logit before v0.22). Each keeps ``sf`` in ``(0, 1)``,
         and is formed from the cumulative hazard so the ``Hf`` bound has
         no ceiling where ``sf`` underflows. ``hf``/``df`` use a log-scale
-        bound (so they stay positive). On an additive hazards model one
-        warning counts the covariate rows at which the Wald bound can reach
-        parameters whose failure rate ``h_0(x) + beta'Z`` is negative,
-        where the model is not a distribution: it is approximate there.
+        bound (so they stay positive), or a logit-scale one on a discrete
+        baseline, where they are probabilities. On an additive hazards
+        model one warning counts the covariate rows at which the Wald bound
+        can reach parameters whose failure rate ``h_0(x) + beta'Z`` is
+        negative, where the model is not a distribution: it is approximate
+        there.
 
         ``method="lr"`` gives the likelihood-ratio bound instead, as for
         the univariate models' ``cb(method="lr")``: at each ``x`` and row
@@ -875,7 +982,7 @@ class InferenceMixin:
             ``'likelihood-ratio'`` or ``'profile'``).
         n_boot : int, optional
             The number of bootstrap refits (``method='bootstrap'`` or
-            ``'bca'`` only). Default 200; a bound at a 5% tail is steadier
+            ``'bca'`` only). Default 1000; a bound at a 5% tail is steadier
             with 1000 or more.
         random_state : None, int or numpy.random.Generator, optional
             The seed of the bootstrap (``method='bootstrap'`` or
@@ -933,7 +1040,6 @@ class InferenceMixin:
                 x,
                 self._centred(self._prepare_Z(Z)),
                 np.asarray(x) >= self.distribution.support[0],
-                stacklevel=4,
             )
         if method != "wald":
             if lr:
@@ -968,9 +1074,13 @@ class InferenceMixin:
             se = delta_method_se(
                 lambda p: fn(x, Zp, *p), params, cov, scale_free=True
             )
-            out = _nan_outside(
-                log_transformed_cb(est, se, alpha_ci, bound), outside
+            # (a discrete life's hazard and mass are probabilities)
+            transformed = (
+                logit_transformed_cb
+                if is_discrete(self.distribution)
+                else log_transformed_cb
             )
+            out = _nan_outside(transformed(est, se, alpha_ci, bound), outside)
             self._warn_wald_past_support(
                 "cb",
                 rows,
@@ -1029,6 +1139,7 @@ class InferenceMixin:
         return out
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def quantile_cb(
         self,
         p: npt.ArrayLike,
@@ -1036,7 +1147,7 @@ class InferenceMixin:
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         robust: bool = False,
         cluster: npt.ArrayLike | None = None,
@@ -1082,10 +1193,13 @@ class InferenceMixin:
             ``'bootstrap'`` is the percentile interval of the quantile
             over the case bootstrap refits of :meth:`cb`, and ``'bca'``
             the BCa interval of the same refits' quantiles, as there;
-            both need the data.
+            both need the data. On a discrete baseline the bound is, by
+            every method, the first count at which the end of :meth:`cb`'s
+            band on ``ff`` reaches ``p``, as for the discrete
+            distributions.
         n_boot : int, optional
             The number of bootstrap refits (``method='bootstrap'`` or
-            ``'bca'`` only). Default 200.
+            ``'bca'`` only). Default 1000.
         random_state : None, int or numpy.random.Generator, optional
             The seed of the bootstrap (``method='bootstrap'`` or
             ``'bca'`` only), as for :meth:`cb`.
@@ -1196,6 +1310,19 @@ class InferenceMixin:
         from ._likelihood_ratio import quantile_cb_lr
 
         lr = method == "lr"
+        if is_discrete(self.distribution):
+            return count_quantile_cb(
+                self,
+                probs,
+                rows,
+                bound,
+                alpha_ci=alpha_ci,
+                method=method,
+                n_boot=n_boot,
+                random_state=random_state,
+                robust=robust,
+                cluster=cluster,
+            )
         t_hat = np.asarray(self.qf(probs, rows), dtype=float).reshape(-1)
         if lr:
             instead = function_advice(

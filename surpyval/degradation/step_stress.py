@@ -29,7 +29,9 @@ estimates ``gamma``:
   likelihood of ``gamma`` is then maximised directly.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 import numpy as np
@@ -220,6 +222,7 @@ def _foce(
     max_outer: int,
     tol: float,
     reml: "bool | None" = None,
+    check: bool = False,
 ) -> tuple[npt.NDArray, _Population, float, bool]:
     """
     The Lindstrom-Bates FOCE alternation on the accelerated clock.
@@ -235,7 +238,8 @@ def _foce(
     log-likelihood -- the profile objective for ``g``.
 
     Returns ``(g, state, objective, converged)`` with ``objective`` the last
-    step's negative log-likelihood.
+    step's negative log-likelihood; with ``check``, ``converged`` says that
+    the last step's answer is a maximum, by the check of its own.
     """
     p = state.theta.shape[1]
     g = np.array(g, dtype=float)
@@ -288,16 +292,16 @@ def _foce(
             w_list.append(w)
             jac_list.append(jac)
 
-        fixed, cov_new, sigma2_new, inner_ok, objective = (
-            reml_estimate_woodbury(
-                w_list,
-                jac_list,
-                state.cov,
-                state.sigma2,
-                a_mat_list=a_list,
-                reml=reml,
-            )
+        step = partial(
+            reml_estimate_woodbury,
+            w_list,
+            jac_list,
+            state.cov,
+            state.sigma2,
+            a_mat_list=a_list,
+            reml=reml,
         )
+        fixed, cov_new, sigma2_new, inner_ok, objective = step(check=False)
         mean_new = fixed[:p]
         g_new = g
         if free_clock:
@@ -329,8 +333,47 @@ def _foce(
         g = g_new
         state.mean, state.cov, state.sigma2 = mean_new, cov_new, sigma2_new
         if float(np.max(changes)) < tol:
+            if check:
+                inner_ok = step(check=True)[3]
             return g, state, objective, bool(inner_ok)
     return g, state, objective, False
+
+
+#: The rise of the profile at which :func:`_at_the_top` has stepped far
+#: enough to see it past the error of the fits at a given ``g``, and how far
+#: the profile's highest point may be above the answer, in log-likelihood.
+_SEEN, _SHORT = 0.02, 1e-3
+
+
+def _at_the_top(
+    profile: Callable[[npt.NDArray], float], g: npt.NDArray, step: float
+) -> bool:
+    """Whether the negative log-likelihood ``profile`` has a minimum at
+    ``g``: along each coefficient it rises both ways, and the parabola
+    through the three points has its lowest within ``_SHORT`` of ``g``'s
+    value. The steps, from ``step``, are as long as it takes to see it
+    rise, since each value has the error of a population fitted at a given
+    ``g``: too much for a gradient by small differences."""
+    here = profile(g)
+    if not np.isfinite(here):
+        return False
+    for j in range(g.size):
+        h = step
+        for _ in range(12):
+            move = np.zeros(g.size)
+            move[j] = h
+            down, up = profile(g - move) - here, profile(g + move) - here
+            if not (np.isfinite(down) and np.isfinite(up)):
+                h /= 3.0
+            elif max(down, up) < _SEEN:
+                h *= 2.0
+            else:
+                break
+        else:
+            return False
+        if min(down, up) <= 0 or (up - down) ** 2 > 8 * _SHORT * (up + down):
+            return False
+    return True
 
 
 def mixed_model_estimate(
@@ -391,7 +434,6 @@ def mixed_model_estimate(
         return objective
 
     span = _span(units)
-    converged = False
     if g.size == 1:
         h = 0.05 / span
         try:
@@ -403,7 +445,7 @@ def mixed_model_estimate(
                 options={"xtol": 1e-5},
             )
             if np.isfinite(res.fun):
-                g, converged = np.array([res.x]), bool(res.success)
+                g = np.array([res.x])
         except ValueError:
             pass
     else:
@@ -419,7 +461,9 @@ def mixed_model_estimate(
                 "maxiter": 2_000,
             },
         )
-        g, converged = np.asarray(res.x, dtype=float), bool(res.success)
+        g = np.asarray(res.x, dtype=float)
+    # (whatever the search says of itself)
+    converged = _at_the_top(profile, g, 0.05 / span)
 
     # the population at the estimate, by REML as for any other fit
     _, final, _, pop_ok = _foce(
@@ -431,5 +475,6 @@ def mixed_model_estimate(
         max_outer=100,
         tol=1e-6,
         reml=True,
+        check=True,
     )
     return g, converged, (final.mean, final.cov, final.sigma2, pop_ok)

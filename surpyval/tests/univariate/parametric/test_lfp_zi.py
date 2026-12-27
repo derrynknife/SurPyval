@@ -481,7 +481,7 @@ def test_579_lfp_on_interval_counts_moves_p_off_its_bound():
     data = _monthly_counts(months, counts, (~returned).sum())
     model = no_warnings(Weibull.fit, **data, lfp=True)
     near = Weibull.fit(**data, lfp=True, init=[2.0, 0.7, 0.05])
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.neg_ll() <= near.neg_ll() + 1e-6
     assert model.neg_ll() == pytest.approx(5002.2097, abs=1e-3)
     assert model.lfp_p == pytest.approx(0.0592, abs=1e-3)
@@ -496,7 +496,7 @@ def test_579_p_on_its_bound_is_a_maximum_there():
     data = _monthly_counts([1, 3, 8, 16, 23, 24], [5, 2, 1, 1, 1, 1], 489)
     model = no_warnings(Weibull.fit, **data, lfp=True)
     assert model.lfp_p == 1.0
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     for p in (0.999, 0.9, 0.5):
         profile = Weibull.fit(**data, lfp=True, fixed={"lfp_p": p})
         assert profile.neg_ll() > model.neg_ll()

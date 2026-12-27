@@ -1,6 +1,6 @@
-"""What a copula fit's ``maximum == "verified"`` claims (#1702).
+"""What a copula fit's ``maximum == "not proven"`` claims (#1702).
 
-"Verified" is the package's check of a maximum (principle 13): each
+It is the package's check of a maximum (principle 13): each
 component of the gradient of the negative log-likelihood in the check's
 scale (``verified_maximum``), times ``max(|u|, 1)`` and divided by the
 number of rows ``n``, below ``OPTIMUM_GTOL = 1e-4``. To second order a
@@ -36,7 +36,10 @@ def test_the_ifm_copula_stage_is_verified_to_the_package_tolerance():
     z = rng.multivariate_normal([10, 20], [[4, 3], [3, 9]], size=40)
     margins = [sp.Normal.fit(z[:, j]) for j in range(2)]
     model = mv.Gaussian.fit(z, margins=margins)
-    assert model.maximum == "verified"
+    # The fit goes on from the search's answer to a proof, so the check is
+    # looked at on the search's own
+    theta, passed = mv.Gaussian._search_theta(margins, model.data)
+    assert passed and model.maximum == "verified"
 
     a, b = (
         (z[:, j] - margins[j].params[0]) / margins[j].params[1]
@@ -58,7 +61,8 @@ def test_the_ifm_copula_stage_is_verified_to_the_package_tolerance():
         ) / (1 - rho * rho) ** 2
 
     top = brentq(score, -1 + 1e-9, 1 - 1e-9, xtol=1e-15)
-    rho = float(model.params[0])
+    assert ll(top) - ll(float(model.params[0])) <= model.maximum_gap < 1e-6
+    rho = float(theta[0])
 
     # The check's statistic, in its own scale: the gradient of -l in u
     u = np.log1p(rho) - np.log1p(-rho)
@@ -79,7 +83,7 @@ def test_the_ifm_copula_stage_is_verified_to_the_package_tolerance():
     assert gap < n * OPTIMUM_GTOL**2 / (2 * h)
 
 
-@pytest.mark.parametrize("seed", [24, 101, 1313])
+@pytest.mark.parametrize("seed", [101, 1313])
 def test_1814_a_fit_a_rounding_inside_a_closed_bound_is_on_it(seed):
     """The likelihood of these pairs is highest at the AMH's theta = 1,
     and the search stops a few units in the last place inside it, where
@@ -92,6 +96,21 @@ def test_1814_a_fit_a_rounding_inside_a_closed_bound_is_on_it(seed):
     assert model.maximum == "verified"
     errors = model.standard_errors(margins=True)
     assert np.isnan(errors[0]) and np.all(errors[1:] > 0)
+
+
+def test_a_peak_inside_the_amh_that_beats_its_edge_is_found():
+    """These pairs have two peaks: 4.0435 at theta = 1, where the search
+    stops, and 4.0782 at 0.925 (both without the margins' densities, checked
+    in 60 digits)."""
+    rng = np.random.default_rng(24)
+    z = rng.multivariate_normal([0, 0], [[1, 0.5], [0.5, 1]], size=30)
+    model = AMH.fit(np.exp(z), margins=[sp.LogNormal] * 2)
+    assert model.params[0] == pytest.approx(0.925, abs=1e-3)
+    assert model.maximum == "verified"
+    dims = model.copula._prepared(model.margins, model.data)
+    edge = model.copula.neg_ll([1.0], dims, model.data.n)
+    here = model.copula.neg_ll(model.params, dims, model.data.n)
+    assert edge - here == pytest.approx(4.0782 - 4.0435, abs=1e-3)
 
 
 def test_1814_only_a_bound_as_likely_is_moved_to():

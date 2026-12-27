@@ -10,6 +10,8 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.linalg import finite_pinv
+
 from .logrank import (
     _NOT_RIGHT_CENSORED,
     _checked_inputs,
@@ -397,7 +399,7 @@ def permutation_logrank(
             0.0, 0, None if k > 2 else 0.0, 1.0, 0.0, 1.0,
             "exact", 1, U_dict, label, strata=n_strata,
         )  # fmt: skip
-    inverse = np.linalg.pinv(cov)
+    inverse = finite_pinv(cov)
 
     def statistic_of(T: npt.NDArray) -> npt.NDArray:
         d = T - mean

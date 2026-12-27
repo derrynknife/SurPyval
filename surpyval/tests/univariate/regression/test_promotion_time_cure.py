@@ -32,6 +32,7 @@ import surpyval as sp
 from surpyval.univariate.regression.distributional.promotion_time import (
     PromotionTimeDistribution,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 REF = (
     Path(__file__).resolve().parents[2]
@@ -183,13 +184,19 @@ def test_limit_of_no_cure_is_the_uncured_distribution():
 def test_no_plateau_warns_and_reaches_the_weibull_ph_fit():
     """Follow-up stopped well inside the lives (no cure in the truth, no
     plateau): theta runs off, the cure fraction to 0, with the warning
-    that it is not identified; the fit is then WeibullPH's."""
+    that it is not identified; the fit is then WeibullPH's. Such data are
+    refused, naming that model, unless they are fitted all the same."""
     rng = np.random.default_rng(3)
     n = 300
     z = rng.normal(size=n)
     t = 100 * rng.weibull(1.5, n) * np.exp(-0.3 * z)
     x, c = np.minimum(t, 60.0), (t > 60).astype(int)
-    with pytest.warns(UserWarning, match="cure fraction is not identified"):
+    with pytest.raises(NoFiniteMaximumError, match=r"Fit that \(WeibullPH\)"):
+        sp.WeibullPromotionTimeCure.fit(x, z, c=c)
+    with (
+        fit_anyway(),
+        pytest.warns(UserWarning, match="cure fraction is not identified"),
+    ):
         model = sp.WeibullPromotionTimeCure.fit(x, z, c=c)
     assert model.maximum == "no finite maximum"
     with warnings.catch_warnings():
@@ -258,7 +265,9 @@ def test_every_listed_f0_fits(data):
     x, c, Z = data
     for name in ("LogNormal", "LogLogistic", "Gamma", "Exponential"):
         m = getattr(sp, name + "PromotionTimeCure").fit(x, Z, c=c)
-        assert m.maximum == "verified", name
+        # (no proof is known for the LogLogistic)
+        proven = name != "LogLogistic"
+        assert m.maximum == ("verified" if proven else "not proven"), name
         # The cure fraction is a property of the data's plateau, near
         # whatever F0
         assert (
@@ -281,9 +290,16 @@ def test_refusals():
         sp.PromotionTimeCure("Weibull")
 
 
-def test_distribution_at_refuses(model):
-    with pytest.raises(ValueError, match="no univariate distribution"):
-        model.distribution_at([0.0, 0.0])
+def test_distribution_at(model):
+    at = model.distribution_at([1.0, 0.3])
+    assert at.dist.name == "PromotionTime(Weibull)"
+    t = np.array([0.0, 2.0, 15.0, 90.0])
+    np.testing.assert_allclose(at.sf(t), model.sf(t, [1.0, 0.3]), rtol=1e-12)
+    np.testing.assert_allclose(
+        np.exp(-at.params[-1]), model.cure_probability([1.0, 0.3]), rtol=1e-12
+    )
+    with pytest.raises(ValueError, match="one covariate row"):
+        model.distribution_at([[0.0, 0.0], [1.0, 0.0]])
 
 
 def test_likelihood_ratio_test_against_no_covariates(data, model):
@@ -372,13 +388,11 @@ def test_against_flexsurvcure():
         np.testing.assert_allclose(
             m.cure_probability(rows), r["cure"], rtol=0, atol=1e-5
         )
-        # Wald bounds on theta(z) at the rows, through exp(-theta)
-        theta_cb = m.param_cb("theta", Z=rows)
         np.testing.assert_allclose(
-            np.exp(-theta_cb[:, 1]), r["cure_lower"], rtol=0, atol=1e-5
-        )
-        np.testing.assert_allclose(
-            np.exp(-theta_cb[:, 0]), r["cure_upper"], rtol=0, atol=1e-5
+            m.cure_probability_cb(rows),
+            np.column_stack([r["cure_lower"], r["cure_upper"]]),
+            rtol=0,
+            atol=1e-5,
         )
 
 

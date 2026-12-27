@@ -37,7 +37,9 @@ time, as before.
 percentile interval: the units drawn with replacement and the model
 refitted to each resample with the same ``penalizer``. A refit that
 stops earlier than the model has no value after its own stop, and is
-left out of the interval there. There is no likelihood-ratio bound: the
+left out of the interval there. The Wald bounds of ``cb`` are on the scale
+``bound_type``, whose default, ``"mixed"``, is these models' own (see
+:doc:`additive_band_scale`). There is no likelihood-ratio bound: the
 estimates are least-squares ones, not maximum-likelihood ones.
 
 .. autoclass:: surpyval.univariate.regression.additive_hazards.aalen_additive.AalenAdditive_

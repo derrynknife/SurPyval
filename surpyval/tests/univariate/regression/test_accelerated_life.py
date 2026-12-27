@@ -46,6 +46,7 @@ from surpyval.univariate.regression._fit_skeleton import newton_gain
 from surpyval.univariate.regression.accelerated_life.accelerated_life import (
     _LIFE_PARAM_MAP,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 
 def test_life_param_map_names_a_real_parameter():
@@ -385,10 +386,14 @@ def test_accelerated_life_and_gamma_frailty_accept_ragged_x():
         x, Z=[1, 1, 1, 2, 2, 2, 3, 3, 3], c=c
     )
     assert np.all(np.isfinite(model.params))
-    # The frailty likelihood has no interval term, so an interval row is
-    # refused by name; the ragged form itself no longer crashes.
-    with pytest.raises(ValueError, match="right-censored"):
-        GammaFrailty.fit(x, groups=[0, 0, 0, 0, 0, 1, 1, 1, 1], c=c)
+    # The frailty fit reads the ragged form as the two columns it stands for.
+    groups = [0, 0, 0, 0, 0, 1, 1, 1, 1]
+    ragged = GammaFrailty.fit(x, groups=groups, c=c)
+    ends = np.array([xi if isinstance(xi, list) else [xi, xi] for xi in x])
+    np.testing.assert_allclose(
+        ragged.dist_params,
+        GammaFrailty.fit(ends, groups=groups, c=c).dist_params,
+    )
     exact = [10, 11, 12, 9, 20, 30, 14, 15, 16, 3]
     two_col = np.column_stack([exact, exact])
     groups = [0] * 5 + [1] * 5
@@ -418,13 +423,21 @@ def _separated_stress_data():
 def test_555_separated_stresses_warn_no_finite_maximum_once(life_model):
     # The life-model parameters ran off (Power's n to 17, a to 3e-22)
     # silently, or with the unverified-maximum warning (InversePower).
-    # They now warn as the other regressions do, once, at the caller.
+    # Such data are refused before the search, and where the fit is wanted
+    # all the same it warns as the other regressions do, once, at the caller.
     x, stress, c = _separated_stress_data()
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        warnings.filterwarnings("ignore", message=_BELOW_200_KELVIN)
+        with pytest.raises(NoFiniteMaximumError, match="life-model param"):
+            AcceleratedLife(Weibull, life_model).fit(x, Z=stress, c=c)
+    assert not w
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
         # ExponentialLifeModel on a stress that is not a temperature (#654)
         warnings.filterwarnings("ignore", message=_BELOW_200_KELVIN)
-        AcceleratedLife(Weibull, life_model).fit(x, Z=stress, c=c)
+        with fit_anyway():
+            AcceleratedLife(Weibull, life_model).fit(x, Z=stress, c=c)
     assert len(w) == 1, [str(a.message) for a in w]
     assert str(w[0].message).startswith(
         "No finite maximum: the likelihood keeps increasing as "
@@ -614,7 +627,8 @@ def test_746_the_fit_does_not_depend_on_the_row_order(seed):
     # as the PH, AFT and PO fits do (#728), so it is the same to the last
     # digit in any order. Before, on small random designs like these, the
     # answers moved with the order by up to 1e-7 where verified, and by 5%
-    # where a level with only censored rows ran off (seed 3).
+    # where a level with only censored rows ran off (seed 3, whose data are
+    # otherwise refused).
     rng = np.random.default_rng(seed)
     dist = (Weibull, LogNormal, Exponential)[seed % 3]
     life_model = (Power, ExponentialLifeModel)[seed // 3]
@@ -629,7 +643,7 @@ def test_746_the_fit_does_not_depend_on_the_row_order(seed):
     n = rng.integers(1, 4, 10)
     fits = []
     for order in (np.arange(10), rng.permutation(10)):
-        with warnings.catch_warnings(record=True) as w:
+        with warnings.catch_warnings(record=True) as w, fit_anyway():
             warnings.simplefilter("always")
             model = AcceleratedLife(dist, life_model).fit(
                 x[order], Z=Z[order], c=c[order], n=n[order]
@@ -1040,3 +1054,28 @@ def test_mean_cb_lr_of_an_exponential_is_t_over_its_hf_bound():
     np.testing.assert_allclose(lr, 5.0 / H[:, ::-1], rtol=1e-6)
     assert np.all(lr[:, 0] < model.mean([[0], [1]]))
     assert np.all(model.mean([[0], [1]]) < lr[:, 1])
+
+
+def test_a_level_whose_own_law_runs_past_the_largest_number():
+    # The default start fits the law at each stress alone. Between two ages,
+    # the level at stress 1 is best described by a LogNormal with mu near
+    # 896 (its density there is nearly a power of time): finite parameters,
+    # verified, and a life of exp(896), which overflows. The fit then had no
+    # start ("not finite at the initial parameter values"), although 0.35
+    # fitted this sample, where the level's own search stopped at mu 151.
+    rng = np.random.default_rng(0)
+    s = np.repeat([1.0, 2.0, 3.0], 20)
+    x = 30 / s * rng.weibull(2, 60)
+    seen = (x > 2) & (x < 40)
+    x, Z = x[seen], s[seen][:, None]
+    level = surpyval.LogNormal.fit(x[Z[:, 0] == 1], tl=2.0, tr=40.0)
+    assert level.params[0] > np.log(np.finfo(float).max)
+    fitter = surpyval.AcceleratedLife(
+        surpyval.LogNormal, surpyval.life_models.Power
+    )
+    model = fitter.fit(x, Z, tl=2.0, tr=40.0)
+    assert model.maximum == "verified"
+    # 0.35's estimates
+    np.testing.assert_allclose(
+        model.params, [1, 0.59798, 27.1847, -1.15426], rtol=1e-4
+    )

@@ -133,17 +133,62 @@ def test_groups_beside_rows_of_unknown_order_are_refused():
     assert "constructor" not in str(said.value)
 
 
+@pytest.mark.parametrize("z", [{}, {"Z": None}], ids=["left out", "None"])
+def test_no_covariates_where_they_may_be_left_out(z):
+    # Z=None is a fit of these models: a SurpyvalData without covariates
+    # was refused for having none
+    e = np.array(["wear", "leak"])[np.arange(N) % 2]
+    fit = sp.CompetingRisksFrailty.fit
+    arrays = quietly(fit, LIVES, None, e, groups=GROUPS)
+    data = quietly(fit, SurpyvalData(LIVES, e=e), groups=GROUPS, **z)
+    np.testing.assert_allclose(data.params, arrays.params, rtol=1e-9)
+    # A fit that needs covariates still says so
+    with pytest.raises(TypeError, match="needs covariates"):
+        sp.CoxPH.fit(SurpyvalData(LIVES), **z)
+
+
+def test_the_rows_that_carry_on_a_stay():
+    # carry_on is one per row and is matched to them by the multi-state
+    # fits: stays split in two, the second row carrying the first on
+    rng = np.random.default_rng(8)
+    x, tl, s, e, i, carry_on = [], [], [], [], [], []
+    for unit in range(60):
+        cut, end = 1 + rng.integers(1, 4), 5 + rng.integers(1, 6)
+        x += [cut, end, end + rng.integers(1, 6)]
+        tl += [0, cut, end]
+        s += ["up", "up", "down"]
+        e += [None, "down", "dead" if unit % 3 else None]
+        i += [unit] * 3
+        carry_on += [False, True, False]
+    options = dict(Z=None, baseline="log", clock="reset")
+    fit = sp.DiscreteTimeMultiState.fit
+    whole = quietly(fit, x, e=e, state=s, tl=tl, i=i, **options)
+    options["carry_on"] = carry_on
+    arrays = quietly(fit, x, e=e, state=s, tl=tl, i=i, **options)
+    data = quietly(fit, SurpyvalData(x, tl=tl, e=e, s=s, i=i), **options)
+    for state in ("up", "down"):
+        np.testing.assert_allclose(
+            data.models[state].params, arrays.models[state].params, rtol=1e-9
+        )
+    # ... and the option says something here
+    assert not np.allclose(
+        whole.models["up"].params, arrays.models["up"].params
+    )
+
+
 #: The arguments of the fits that are not one per row of the data
 NOT_PER_ROW = set("""
-    additive alpha_ci carry_on center clock cls covariates df dist em event
-    exclude family firth fixed hazard_covariates heuristic how hr importance
-    include init integration knots l1_ratio lfp links m marker_reference
-    marker_unit masked max_iter method metric model offset on_d_is_0 options
-    path_covariates penalizer points priors profile proportional_baselines
-    rank_weights reached return_table rr scale self set_lower_limit shared
-    stages standardise step strata_censoring theta tie_method
-    time_interaction time_varying_covariates tol transitions
-    turnbull_algorithm turnbull_estimator unit variance zi
+    additive alpha_ci baseline baseline_prior baseline_strength breakpoints
+    carry_on center clock cls covariates df dist distribution em entry_selects
+    event exclude family firth fixed hazard_covariates heuristic how hr
+    importance include init integration knots l1_ratio lfp link links m
+    marker_reference marker_unit masked max_iter method metric model offset
+    on_d_is_0 options path_covariates penalizer penalty_groups points priors
+    profile proportional_baselines rank_weights reached return_table rr scale
+    self set_lower_limit shared stages standardise step strata_censoring theta
+    tie_method time_interaction
+    time_varying_covariates tol transitions turnbull_algorithm
+    turnbull_estimator unit variance zi
     """.split())
 
 

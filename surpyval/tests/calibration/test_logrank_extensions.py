@@ -22,6 +22,7 @@ Seeds, sample sizes and tolerances were fixed before the first run.
 import numpy as np
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     smoke_reps,
@@ -37,6 +38,8 @@ MODULES = (
     "surpyval/univariate/nonparametric/logrank_trend.py",
     "surpyval/univariate/nonparametric/maxstat.py",
 )
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound("the size or the power of a test")
 
 ALPHA = 0.05
 

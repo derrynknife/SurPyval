@@ -25,6 +25,7 @@ from scipy.optimize import minimize
 from scipy.stats import norm
 
 from surpyval import GeneralizedF
+from surpyval.tests._helpers import quietly
 
 TRUE = [2.0, 0.5, 0.5, 1.0]
 CRIT = 3.841458820694124  # chi-squared(1) at 0.95
@@ -229,7 +230,7 @@ def test_fit_does_not_warn_at_an_interior_maximum():
         warnings.simplefilter("always")
         model = GeneralizedF.fit(x, c=c)
     assert not [w for w in caught if "maximum" in str(w.message)]
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     y = np.median(np.log(x))
     ll_limit = _best_asymmetric_laplace_ll(
         x, c, [[model.params[0], 0.0, 0.0], [y, 0.5, 1.0], [y, 1.0, 0.0]]
@@ -315,7 +316,7 @@ def test_bootstrap_refits_skip_the_limit_check():
         warnings.simplefilter("ignore")
         with estimates_only():
             model = GeneralizedF.fit(x, c=c)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     calls = []
     original = GeneralizedF._ridge_limits
 
@@ -475,7 +476,7 @@ def test_a_side_past_its_budget_is_searched_from_the_fit(outside, monkeypatch):
     # side on its own: the next bound has all of its budget. (It was nan,
     # where the search from the fit finds a bound, if a short one.)
     model = outside[0]
-    searches = model._lr_searches()
+    searches = model._lr_searches()._lr_of_functions()
     crit = 0.7083263008007940
     inside = searches._lr_inside(crit)
     ask = dict(alpha_ci=0.2, bound="lower", method="lr")
@@ -502,14 +503,132 @@ def test_a_region_past_its_budget_is_searched_from_the_fit(
 
 def test_a_limit_with_an_end_is_not_searched_from():
     # the limit's rate above mu runs off (a power law up to the longest
-    # life): from inside, a bound on a quantile took 22 minutes
+    # life): from inside, a bound on a quantile took 22 minutes. The search
+    # from the fit finds nothing. The laws of the limit that the level
+    # allows, searched on their own, reach 0.2728 (a deviance of 0.4548 by a
+    # search written apart from it, for the critical value of 0.4549)
     rng = np.random.default_rng(0)
     x = np.round(np.exp(rng.laplace(1, 0.5, 15)), 3)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = GeneralizedF.fit(x)
-    with pytest.warns(RuntimeWarning, match="nan where nothing was found"):
+    with pytest.warns(RuntimeWarning, match="rejects the fit itself"):
         bound = model.quantile_cb(
             0.1, alpha_ci=0.25, bound="lower", method="lr"
         )
-    assert np.isnan(np.ravel(bound)).all()
+    assert float(bound) == pytest.approx(0.2728, abs=1e-4)
+
+
+@pytest.mark.slow
+def test_a_bound_from_a_fit_on_its_way_to_the_generalised_gamma():
+    """20 lives, 4 of them below a detection limit. The fit runs to P = 0. It
+    was taken as far as P = 1e-12, 2e-5 more likely than at 2e-4, and the
+    search from there ended at 0.0620, where the profile deviance is 3.55."""
+    x = [2.85] * 4 + [3.13, 3.24, 3.31, 3.37, 3.63, 3.77, 4.23, 4.43, 4.54]
+    x += [5.01, 5.23, 5.75, 5.91, 6.04, 6.66, 8.98]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = GeneralizedF.fit(x, c=[-1] * 4 + [0] * 16)
+        lower, upper = model.cb([5.9295], on="sf", method="lr")[0]
+    # (by a profile search of its own, both at 3.8415)
+    assert lower == pytest.approx(0.05915, abs=2e-4)
+    assert upper == pytest.approx(0.33149, abs=2e-4)
+
+
+@pytest.mark.slow
+def test_a_bound_from_a_fit_that_stopped_further_on_its_way():
+    """The same lives, and the fit where it stops on processors without
+    AVX-512: at P = 2.7e-8 and not at 2.3e-4. The lower end was 0.0620."""
+    x = [2.85] * 4 + [3.13, 3.24, 3.31, 3.37, 3.63, 3.77, 4.23, 4.43, 4.54]
+    x += [5.01, 5.23, 5.75, 5.91, 6.04, 6.66, 8.98]
+    params = [1.44295096, 0.399747809, 0.306152604, 2.67422105e-8]
+    model = _at_the_edge(x, [-1] * 4 + [0] * 16, params)
+    found = quietly(model.cb, [5.9295], on="sf", method="lr")
+    np.testing.assert_allclose(found[0], (0.05915, 0.33149), atol=2e-4)
+
+
+#: Small samples whose fit runs to P = 0: the times, their codes, where the
+#: fit ended, the time asked, and the ends of its survival by a profile search
+#: of its own (each at a deviance of 3.8415)
+AT_THE_EDGE = {
+    "11 lives, 2 below a detection limit": (
+        [14.42, 20.73, 13.04, 11.22, 7.68, 28.23]
+        + [8.92, 20.75, 33.11, 22.27, 7.68],
+        [0, 0, 0, 0, -1, 0, 0, 0, 0, 0, -1],
+        [3.49983069, 1.39937325e-3, 680.316238, 8.945e-174],
+        25.25,
+        (0.05302, 0.40805),
+    ),
+    "13 lives, 1 still running": (
+        [4.78, 3.15, 1.45, 3.12, 4.58, 4.74, 3.93]
+        + [4.62, 7.03, 5.35, 3.85, 4.71, 6.07],
+        [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+        [1.64037214, 0.259184859, 1.25788303, 1.038e-16],
+        5.494,
+        (0.04872, 0.52279),
+    ),
+}
+
+
+def _at_the_edge(x, c, params):
+    """The fit, at the place where the search ended on one machine: it is
+    level in P there, so how far P falls is up to the rounding."""
+    model = quietly(GeneralizedF.fit, x, c=c)
+    model.params = np.array(params)
+    model._neg_ll = float(
+        GeneralizedF._neg_ll_func(model.surv_data, *params, 0.0, 0.0, 1.0)
+    )
+    return model
+
+
+@pytest.mark.parametrize("case", AT_THE_EDGE)
+@pytest.mark.parametrize("inside", [{}, {3: 1e9}], ids=["none", "less likely"])
+def test_a_functions_searches_start_where_p_is_told_from_0(
+    monkeypatch, case, inside
+):
+    """P is searched as its distance from a point below 0. With that point
+    46,350 or 1.6 away a P of 1e-11 or 1e-16 rounded to 0, where there is no
+    likelihood, so that no search from the fit took a step. (Where the fit is
+    less likely further in, or no such P is named.)"""
+    monkeypatch.setattr(type(GeneralizedF), "_LR_INSIDE_THE_EDGE", inside)
+    x, c, params, *_ = AT_THE_EDGE[case]
+    searches = _at_the_edge(x, c, params)._lr_searches()
+    coord = searches._lr_coords()[0][3]
+    assert coord.from_u(coord.to_u(params[3])) == 0.0
+    start = searches._lr_of_functions()
+    assert start.params.tolist() == [*params[:3], 1e-8]
+    at = start._lr_coords()[0][3]
+    assert at.from_u(at.to_u(1e-8)) == pytest.approx(1e-8, rel=0.01)
+    assert start._lr_neg_ll(start.params) == pytest.approx(
+        searches._lr_neg_ll(searches.params), abs=1e-7
+    )
+    # A parameter's bound is still walked to from the fit
+    assert searches.params.tolist() == params
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("case", AT_THE_EDGE)
+def test_a_bound_from_a_fit_at_the_edge_of_p(case):
+    """It was nan, with a warning that every search had failed."""
+    x, c, params, at, ends = AT_THE_EDGE[case]
+    model = _at_the_edge(x, c, params)
+    found = quietly(model.cb, [at], on="sf", method="lr")
+    np.testing.assert_allclose(found[0], ends, rtol=1e-3)
+
+
+@pytest.mark.parametrize(
+    "P, start",
+    [(6.33164695e-10, 1e-3), (2e-6, 1e-3), (2e-3, 2e-3), (0.3, 0.3)],
+)
+def test_searches_start_further_in_than_a_p_beside_0(P, start):
+    """The first is where the fit ended. How near 0 that is is up to the
+    rounding, and searches from beside it can end short."""
+    x = [6.93, 12.19, 1.9, 1.73, 2.41, 2.8, 4.83, 1.09, 10.72, 11.64]
+    x += [5.33, 0.45, 5.67, 2.59, 2.55, 1.64, 2.86, 1.73]
+    params = [1.23592639, 0.839383256, 0.214385693, P]
+    searches = _at_the_edge(x, [0] * 18, params)._lr_searches()
+    found = searches._lr_of_functions()
+    assert (found is searches) == (start == P)
+    assert found.params.tolist() == [*params[:3], start]
+    # A parameter's bound is still walked to from the fit
+    assert searches.params.tolist() == params

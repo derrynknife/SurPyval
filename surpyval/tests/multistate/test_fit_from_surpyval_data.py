@@ -22,6 +22,7 @@ from surpyval.multistate import (
     TransitionMatrix,
 )
 from surpyval.univariate.competing_risks import ParametricCompetingRisks
+from surpyval.utils.no_maximum import fit_anyway
 
 TM = TransitionMatrix.illness_death(("mgus", "pcm", "death"))
 TIMES = [12.0, 60.0, 120.0]
@@ -365,8 +366,10 @@ def test_interval_and_left_censored_rows_are_refused(cls, Z, opts):
         with pytest.raises(ValueError, match=r"Rows 5 are left censored"):
             cls.fit(left, **opts)
     else:
-        # (as the move in (0, 6] of x = [-inf, 6] in the arrays)
-        model = cls.fit(left, **opts)
+        # (as the move in (0, 6] of x = [-inf, 6] in the arrays; the
+        # transition to ill has no best coefficient, and is fitted anyway)
+        with fit_anyway():
+            model = cls.fit(left, **opts)
         assert np.isfinite(model.log_likelihood)
 
 

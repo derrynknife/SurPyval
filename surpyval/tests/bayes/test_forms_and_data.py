@@ -421,8 +421,9 @@ def test_flat_still_refused_with_no_failures_anywhere():
     ids=["omitted", "explicit", "alpha-explicit", "beta-explicit"],
 )
 def test_every_parameter_flat_needs_a_verified_maximum(priors):
+    # (the failure is after every other unit: no Weibull fits best)
     with pytest.raises(ValueError, match="Every parameter has no prior"):
-        sp.Weibull.fit_bayes([1.0, 2.0, 2.0], c=[0, 1, 1], priors=priors)
+        sp.Weibull.fit_bayes([3.0, 2.0, 2.0], c=[0, 1, 1], priors=priors)
 
 
 def test_explicit_flat_fits_where_the_data_determine_it():

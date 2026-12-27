@@ -38,6 +38,7 @@ from surpyval.multistate import (
     ParametricMultiState,
     ParametricMultiStateRegression,
 )
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     process_pool,
@@ -56,6 +57,21 @@ MODULES = (
     "surpyval/univariate/regression/proportional_hazards/",
     "surpyval/univariate/regression/regression_data.py",
     "surpyval/univariate/regression/tvc_fit.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_coverage_of_the_occupancy_bounds",
+        "ParametricMultiState",
+        "cb:occupancy",
+        "wald",
+    ),
+    covers(
+        "test_coverage_of_the_regression_occupancy_bounds",
+        "ParametricMultiStateRegression",
+        "cb:occupancy",
+        "wald",
+    ),
 )
 
 N = 300

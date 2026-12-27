@@ -8,15 +8,23 @@ checks of its inputs and its initial guesses are in ``_fit_inputs``
 from __future__ import annotations
 
 import warnings
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from numbers import Number
 from typing import TYPE_CHECKING, Any
 
 import autograd.numpy as np
 import numpy.typing as npt
+from autograd.tracer import getval
 
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    estimates_only_active,
+    forget_no_maximum,
     maximum_warnings_quiet,
+    no_maximum_said,
+    reached,
+    warn_local_maximum,
+    warn_nearly_level,
     warn_no_maximum,
     warn_unverified,
 )
@@ -27,17 +35,20 @@ from surpyval.utils.surpyval_data import (
     refuses_what_fit_cannot_take,
 )
 from surpyval.utils.units import takes_unit
-from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._fit_inputs import FitInputsMixin, normalise_how
+from ._start_stop import joined_rows
 from .fitters import bounds_convert
+from .fitters._truncated_maximum import far_out
 from .fitters.closed_form import closed_form_results
-from .fitters.mle import mle, offset_limit_fits
+from .fitters.mle import better_offset_limit, mle, offset_limit_fits, one_fit
 from .fitters.mom import mom
 from .fitters.mpp import mpp, mpp_from_ecfd
 from .fitters.mps import mps
 from .fitters.mps import offset_start as mps_offset_start
 from .fitters.mse import mse
+from .fitters.no_ceiling import offset_has_no_ceiling
 from .parametric import Parametric
 
 
@@ -162,6 +173,15 @@ def refuse_mpp_only_options(name: str, how: str, **given: Any) -> None:
         f"plotting), and how='{how}' would ignore {pronoun}: drop "
         f"{dropped}, or fit with how='MPP'."
     )
+
+
+#: What is said of an answer that the checks at it take for a maximum,
+#: where the likelihood is concave and the proof of one fails
+#: (``fitters.concave``).
+_UNPROVEN = (
+    "for this family and these data a maximum can be proven where there "
+    "is one, and here it could not be"
+)
 
 
 #: How far an ECDF given to ``fit_from_ecdf`` may fall between neighbouring
@@ -316,8 +336,22 @@ class OptimisedFitMixin(FitInputsMixin):
         # distribution, so survivor/CDF terms are renormalised exactly
         # like the spacings (previously they were left unconditioned,
         # biasing every truncated + censored fit, #268).
-        Dr = (F_tr - self.ff(x[c == 1], *params)) / denom
-        Dl = (self.ff(x[c == -1], *params) - F_tl) / denom
+        #
+        # An offset can lie above the age of a unit still running, whose
+        # shifted age is then below the support: its chance of failure is
+        # 0. ``ff`` gives that for a number, but in autograd's trace an
+        # Exponential's or a Rayleigh's (or a custom distribution's) is
+        # the formula carried on below the support, and the search
+        # followed its value and its slope.
+        def by(at: Any) -> Any:
+            below = getval(at) < self.support[0]
+            if not np.any(below):
+                return self.ff(at, *params)
+            inside = np.where(below, np.max(getval(x_obs)), at)
+            return np.where(below, 0.0, self.ff(inside, *params))
+
+        Dr = (F_tr - by(x[c == 1])) / denom
+        Dl = (by(x[c == -1]) - F_tl) / denom
 
         # Cheng-Amin sum form: one log-spacing per distinct observed
         # value (plus the two boundary spacings), (n - 1) conditional
@@ -514,8 +548,9 @@ class OptimisedFitMixin(FitInputsMixin):
             weighted (pseudo) likelihood, and ``covariance()`` -- and with
             it every Wald bound -- is the robust (sandwich) covariance, as
             R's ``survreg(..., weights = w, robust = TRUE)``. MLE only;
-            the likelihood-ratio and bootstrap bounds, ``aic``, ``bic``
-            and ``aic_c`` refuse (see :doc:`/Weighted Data`).
+            the likelihood-ratio bounds, ``aic``, ``bic`` and ``aic_c``
+            refuse, and the bootstrap bounds resample the units with
+            their weights (see :doc:`/Weighted Data`).
 
         hr : float, optional
             A known hazard ratio of the data: the data come from the
@@ -750,6 +785,52 @@ class OptimisedFitMixin(FitInputsMixin):
         keep = (np.asarray(non_parametric_model.d) > 0) & np.isfinite(x)
         return self.fit_from_ecdf(x[keep], F[keep])
 
+    def _other_starts(
+        self,
+        model: Parametric,
+        results: dict,
+        init: npt.ArrayLike | None,
+        fixed: dict[str, float] | None,
+        options: tuple[bool, bool, bool],
+        heuristic: str,
+    ) -> list:
+        """The starts a likelihood is searched from again, after ``results``
+        from the first, which are not proven to be the maximum (nothing is
+        left to look for once they are: ``fitters.concave``); ``options``
+        are the fit's ``offset``, ``zi`` and ``lfp``.
+
+        Some likelihoods have more than one optimum, and the default start
+        can lead to the worse one: a limited failure population (p and the
+        failure distribution trade off), or a custom distribution whose
+        default start is a grid choice. With a default start, the optimiser is
+        also run from the alternatives each offers, and the best likelihood
+        is kept.
+
+        A start the user gave is followed by the default start (``[]``), so
+        a poor ``init`` cannot hand back a worse model than no ``init``
+        would have: from a start far from the maximum the search can stall
+        on a plateau where the likelihood only looks level (#427) -- a
+        NegativeBinomial started at r = 4e6 stops in the Poisson limit, 1.2
+        below the maximum, at a point with a zero gradient. Where that is
+        still not a verified maximum (see ``mle``), the default's
+        alternatives are tried too."""
+        from surpyval.utils.refits import warm_starts_on
+
+        user_init = init is not None and len(np.atleast_1d(init)) > 0
+        verified = results.get("_verified", False)
+        starts: list = []
+        # A warm start (``utils.refits.warm_starts``) that reached a
+        # verified maximum is not searched from the default too.
+        if user_init and not (warm_starts_on() and verified):
+            starts = [[]]
+        if not user_init or not verified:
+            starts += self._with_fixed(
+                self._alternative_starts(model.surv_data, *options, heuristic),
+                model,
+                fixed,
+            )
+        return starts
+
     #: Removed in v0.30: ``fit`` takes the data object itself.
     fit_from_surpyval_data = RemovedName("call fit(data)", "0.30")
 
@@ -816,6 +897,27 @@ turnbull_estimator, hr
 
             check_weighted_fit(surv_data, how)
         x, c, n, t = surv_data.x, surv_data.c, surv_data.n, surv_data.t
+        joined = joined_rows(self, surv_data, offset) if how == "MLE" else None
+        if joined is not None:
+            # Start-stop rows: the same likelihood, without a window. The
+            # model keeps the data as given.
+            model = self._fit_from_surpyval_data(
+                joined,
+                how,
+                offset,
+                zi,
+                lfp,
+                fixed,
+                heuristic,
+                init,
+                rr,
+                on_d_is_0,
+                turnbull_estimator,
+                hr,
+            )
+            model.data = {"x": x, "c": c, "n": n, "t": t}
+            model.surv_data = surv_data
+            return model
         # Clamp the truncation values to the (possibly finite) support edges
         tl, tr = self._clamp_truncation_to_support(t, offset)
 
@@ -829,6 +931,7 @@ turnbull_estimator, hr
             fixed,
             heuristic,
             turnbull_estimator,
+            hr,
         )
 
         # Passed checks
@@ -856,67 +959,13 @@ turnbull_estimator, hr
             )
         )
 
-        if results is None:
-            results = self._fit_numerically(
-                model,
-                fitting_info,
-                surv_data,
-                tl,
-                tr,
-                how,
-                offset,
-                zi,
-                lfp,
-                fixed,
-                heuristic,
-                init,
-                rr,
-                on_d_is_0,
-                turnbull_estimator,
-            )
-            # Some likelihoods have more than one optimum, and the default
-            # start can lead to the worse one: a limited failure population
-            # (p and the failure distribution trade off), or a custom
-            # distribution whose default start is a grid choice. With a
-            # default start, the optimiser is also run from the
-            # alternatives each offers, and the best likelihood is kept.
-            #
-            # A start the user gave is followed by the default start
-            # (``[]``), so a poor ``init`` cannot hand back a worse model
-            # than no ``init`` would have: from a start far from the
-            # maximum the search can stall on a plateau where the
-            # likelihood only looks level (#427) -- a NegativeBinomial
-            # started at r = 4e6 stops in the Poisson limit, 1.2 below the
-            # maximum, at a point with a zero gradient. Where that is
-            # still not a verified maximum (see ``mle``), the default's
-            # alternatives are tried too.
-            user_init = init is not None and len(np.atleast_1d(init)) > 0
-            starts: list = []
-            from surpyval.utils.refits import warm_starts_on
-
-            # A warm start (``utils.refits.warm_starts``) that reached a
-            # verified maximum is not searched from the default too.
-            warm = warm_starts_on() and results.get("_verified", False)
-            if how == "MLE" and user_init and not warm:
-                starts = [[]]
-            if how == "MLE":
-                if not user_init or not results["_verified"]:
-                    starts += self._with_fixed(
-                        self._alternative_starts(
-                            surv_data, offset, zi, lfp, heuristic
-                        ),
-                        model,
-                        fixed,
-                    )
-
-            def from_start(start: Any) -> tuple[dict, dict]:
-                alt_model = Parametric(self, how, data, offset, lfp, zi)
-                alt_model.hr = hr
-                alt_model.surv_data = surv_data
-                alt_info: dict = {}
-                alt = self._fit_numerically(
-                    alt_model,
-                    alt_info,
+        # (what a family's proof keeps across the starts of this fit, and
+        # no longer: ``fitters.mle.one_fit``)
+        with one_fit():
+            if results is None:
+                results = self._fit_numerically(
+                    model,
+                    fitting_info,
                     surv_data,
                     tl,
                     tr,
@@ -926,27 +975,62 @@ turnbull_estimator, hr
                     lfp,
                     fixed,
                     heuristic,
-                    start,
+                    init,
                     rr,
                     on_d_is_0,
                     turnbull_estimator,
                 )
-                return alt, alt_info
+                proven = results.get("_proven", False)
+                starts: list = []
+                if how == "MLE" and not proven:
+                    starts = self._other_starts(
+                        model,
+                        results,
+                        init,
+                        fixed,
+                        (offset, zi, lfp),
+                        heuristic,
+                    )
 
-            for start in starts:
-                results = self._better_fit(model, results, *from_start(start))
-            # A parameter left on a bound of its range (a ``p`` of 1) where
-            # the likelihood rises off it is searched once more, from the
-            # middle of its range (``_OnBounds.off``): in its own units the
-            # search cannot leave the bound, where the parameter no longer
-            # moves the likelihood (#579).
-            off_bound = results.get("_off_bound")
-            if how == "MLE" and not fixed and off_bound is not None:
-                results = self._better_fit(
-                    model, results, *from_start(off_bound)
+                def from_start(start: Any) -> tuple[dict, dict]:
+                    alt_model = Parametric(self, how, data, offset, lfp, zi)
+                    alt_model.hr = hr
+                    alt_model.surv_data = surv_data
+                    alt_info: dict = {}
+                    alt = self._fit_numerically(
+                        alt_model,
+                        alt_info,
+                        surv_data,
+                        tl,
+                        tr,
+                        how,
+                        offset,
+                        zi,
+                        lfp,
+                        fixed,
+                        heuristic,
+                        start,
+                        rr,
+                        on_d_is_0,
+                        turnbull_estimator,
+                    )
+                    return alt, alt_info
+
+                for start in starts:
+                    results = self._better_fit(
+                        model, results, *from_start(start)
+                    )
+                results = self._from_above(
+                    model,
+                    results,
+                    (offset, zi, lfp, fixed),
+                    from_start if how == "MLE" and not proven else None,
                 )
-        else:
-            model.fitting_info = fitting_info
+                results = self._searched_again(
+                    model, results, fixed, from_start
+                )
+            else:
+                model.fitting_info = fitting_info
 
         # Only the answer kept speaks: a start that failed and was beaten
         # by another says nothing. A maximum-likelihood answer that is not
@@ -972,23 +1056,33 @@ turnbull_estimator, hr
         )
         results.pop("_verified", None)
         results.pop("_off_bound", None)
+        results.pop("_higher_peak", None)
         # What the fit reached, recorded as ``model.maximum`` so that a
         # caller (``fit_best``) need not read it from the warnings; it
         # follows them exactly. An answer with nothing to verify (a closed
         # form, a Uniform's extreme observations) is a maximum.
-        maximum = (
-            "unverified" if warning is not None or unverified else "verified"
+        maximum = reached(
+            warning is None and not unverified,
+            proven=results.get("maximum_gap") is not None,
         )
+        # None of what follows is asked of an answer proven to be the
+        # maximum (``fitters.concave``): the likelihood has one, there.
+        seeks = how == "MLE" and not results.pop("_proven", False)
+        forget_no_maximum()
+        if how == "MLE" and not seeks and maximum == "verified":
+            # (a proven maximum can still be all but level along a line)
+            self._warn_if_nearly_level(results)
+        unproven = results.pop("_unproven", False)
         # A family whose likelihood can be highest in a limit of its
         # parameters says so instead (one warning per fit).
         if (
-            how == "MLE"
-            and not fixed
+            seeks
+            and (not fixed or self._limit_takes_fixed)
             # (with the hazard ratio known at fit time, which a family
             # comparing the fit with a limit must hold too)
             and self._warn_if_at_limit(
                 surv_data,
-                {**results, "hr": hr, "offset": offset},
+                {**results, "hr": hr, "offset": offset, "fixed": fixed or {}},
                 zi,
                 lfp,
             )
@@ -1000,7 +1094,7 @@ turnbull_estimator, hr
         # intervals), where the likelihood rises along a flat ridge
         # towards a spike there, which a search can stop on and verify.
         if (
-            how == "MLE"
+            seeks
             and not fixed
             and maximum != "no finite maximum"
             and self._warn_if_abutting(surv_data, results, offset, zi, lfp)
@@ -1011,7 +1105,7 @@ turnbull_estimator, hr
         # So does an offset fit that ran its offset onto the first
         # failure, whatever the family (#487).
         if (
-            how == "MLE"
+            seeks
             and offset
             and self._warn_if_offset_at_limit(
                 surv_data, results, model.fitting_info, zi, lfp
@@ -1046,6 +1140,7 @@ turnbull_estimator, hr
                 )
             )
             told = {**results, "falling": bool(falling), "limit_fits": fits}
+            told["without_share"] = bool(lfp) and results["lfp_p"] == 1
             self._warn_runaway(surv_data, runaway, told, offset, by_limit)
             warning = None
             unverified = False
@@ -1053,24 +1148,48 @@ turnbull_estimator, hr
         # A maximum the search verified can be a lower one, with a limit
         # of the family above it.
         if (
-            how == "MLE"
+            seeks
             and not fixed
-            and maximum == "verified"
-            and self._warn_if_below_a_limit(surv_data, {**results, "hr": hr})
+            and maximum in PASSED_CHECKS
+            and (
+                self._warn_if_below_a_limit(surv_data, {**results, "hr": hr})
+                or self._warn_if_below_offset_limit(model, results)
+            )
         ):
             maximum = "local maximum"
+        # Where the likelihood is concave a maximum can be proven, so an
+        # answer without a proof is not called one, whatever its gradient
+        denied = unproven and maximum in PASSED_CHECKS
+        unverified = unverified or denied
+        maximum, reason = (
+            ("unverified", _UNPROVEN) if denied else (maximum, reason)
+        )
+        # With an offset the likelihood can have no highest point, whatever
+        # the data: the peak found is the estimate, and a local maximum
+        model._no_highest_point = (
+            how == "MLE"
+            and bool(offset)
+            and maximum in PASSED_CHECKS
+            and offset_has_no_ceiling(self, surv_data, fixed, zi)
+        )
+        maximum = "local maximum" if model._no_highest_point else maximum
         if warning is not None and not maximum_warnings_quiet():
             warnings.warn(warning, stacklevel=caller_stacklevel())
-        if unverified:
-            warn_unverified("The maximum-likelihood search", reason)
+        plain = seeks and not (offset or zi or lfp or fixed)
+        if unverified or (plain and maximum in PASSED_CHECKS and not warning):
+            self._warn_of_search(surv_data, results, unverified, reason, plain)
         # Only maximum likelihood seeks a maximum of the likelihood
         model.maximum = maximum if how == "MLE" else "not applicable"
+        # (nothing is proven of an answer that is not the maximum)
+        gap = results.get("maximum_gap")
+        results["maximum_gap"] = gap if model.maximum == "verified" else None
         # The parameters the search found running off, each nan
         # (``fitters.mle._runaway_limits``): a bootstrap reads such a
         # refit's parameters there (#1684).
         model._runaway = (
             dict(limits) if model.maximum == "no finite maximum" else {}
         )
+        model._no_maximum_said = no_maximum_said()
 
         for k, v in results.items():
             setattr(model, k, v)
@@ -1148,6 +1267,55 @@ turnbull_estimator, hr
 
         return model
 
+    def _from_above(
+        self,
+        model: Parametric,
+        results: dict,
+        options: tuple,
+        from_start: Callable[[Any], tuple[dict, dict]] | None,
+    ) -> dict:
+        """``results``, or those of a search from a member the family knows
+        to be more likely (``_start_above_fit``), where that ends higher;
+        none without ``from_start`` (not maximum likelihood, or an answer
+        proven to be the maximum)."""
+        if from_start is None:
+            return results
+        above = self._start_above_fit(model.surv_data, results, options)
+        if above is None:
+            return results
+        with ignoring_warnings():
+            found = from_start(above)
+        return self._better_fit(model, results, *found)
+
+    def _searched_again(
+        self,
+        model: Parametric,
+        results: dict,
+        fixed: dict | None,
+        from_start: Callable[[Any], tuple[dict, dict]],
+    ) -> dict:
+        """``results``, or those of one more search from where a
+        maximum-likelihood fit itself says that the likelihood is higher.
+
+        A parameter left on a bound of its range (a ``p`` of 1) where the
+        likelihood rises off it is searched from the middle of its range
+        (``_OnBounds.off``): in its own units the search cannot leave the
+        bound, where the parameter no longer moves the likelihood (#579).
+
+        An offset fit on lives entered late is searched from a member that
+        is more likely, with its offset on the other side of an entry time:
+        the likelihood can have a peak on each (``fitters._offset_peaks``,
+        #2043)."""
+        for name in ("_off_bound", "_higher_peak"):
+            start = results.get(name)
+            if start is None or (fixed and name == "_off_bound"):
+                continue
+            # (numpy's own say nothing of the answer; the fit's come with it)
+            with ignoring_warnings():
+                found = from_start(start)
+            results = self._better_fit(model, results, *found)
+        return results
+
     @staticmethod
     def _with_fixed(
         starts: list, model: Parametric, fixed: dict | None
@@ -1183,7 +1351,11 @@ turnbull_estimator, hr
         running off (``_runaway``), whatever their likelihoods: a runaway's
         likelihood is a value on the way to a supremum, which can be
         infinite (an offset run onto the first failure, #622), and the
-        maximum-likelihood estimate is the maximum where there is one."""
+        maximum-likelihood estimate is the maximum where there is one. For
+        the same reason an answer proven to be the maximum is kept."""
+        if alt.get("_proven") and not results.get("_proven"):
+            model.fitting_info = alt_info
+            return alt
         if bool(results.get("_runaway")) != bool(alt.get("_runaway")):
             verified = results if not results.get("_runaway") else alt
             if verified.get("_verified", False):
@@ -1192,7 +1364,16 @@ turnbull_estimator, hr
                 return verified
         best = results.get("_neg_ll", np.inf)
         value = alt.get("_neg_ll", np.inf)
-        if np.isfinite(value) and value < best - 1e-9 * max(1.0, abs(value)):
+        margin = 1e-9 * max(1.0, abs(value))
+        if (
+            results.get("_falling_to_0")
+            and alt.get("_verified", False)
+            and not alt.get("_falling_to_0")
+        ):
+            # The other search says that no member is as likely as a limit,
+            # and one that is as likely shows that it is not so.
+            margin = -margin
+        if np.isfinite(value) and value < best - margin:
             model.fitting_info = alt_info
             return alt
         return results
@@ -1206,8 +1387,37 @@ turnbull_estimator, hr
         next to 0). None of the positions ``held`` is moved."""
         return None
 
+    def _warn_of_search(
+        self,
+        surv_data: SurpyvalData,
+        results: dict,
+        unverified: bool,
+        reason: str | None,
+        plain: bool,
+    ) -> None:
+        """Warn of an answer that did not pass the checks of a maximum
+        (``unverified``, for ``reason``), and of one that did far from the
+        maximum that the rows are known to have, which only a ``plain`` fit
+        is asked for (``_truncated_maximum.far_out``)."""
+        search = "The maximum-likelihood search"
+        if unverified:
+            known = far_out(self, surv_data) if plain else {}
+            warn_unverified(search, reason, **known)
+            return
+        known = far_out(self, surv_data, -float(results["_neg_ll"]))
+        if known:
+            warn_nearly_level(search, **known)
+
     def _warn_of_level(self, results: dict, fixed: dict) -> None:
         """Say that a fit was moved by ``_off_level``."""
+
+    #: Whether the likelihood can be nearly level at its maximum, so that a
+    #: fit is taken all the way to the top (``fitters.mle._to_the_top``).
+    _can_be_level = False
+
+    #: Whether ``_warn_if_at_limit`` is asked of a fit with parameters held
+    #: too, which its ``results`` then give as ``fixed``.
+    _limit_takes_fixed = False
 
     def _warn_if_at_limit(
         self,
@@ -1231,6 +1441,33 @@ turnbull_estimator, hr
         its members reaches, has a higher likelihood. By default a family
         has no such limit (see ``ExpoWeibull``)."""
         return False
+
+    def _warn_if_below_offset_limit(self, model: Any, results: dict) -> bool:
+        """Warn, and return ``True``, when a fit with an offset stopped at a
+        peak that is lower than the law its family tends to as the offset
+        runs to minus infinity (``_offset_limit_family``): on lives past a
+        window's start, a LogLogistic's beside the first failure was up to
+        1.2 below the Logistic, and said "verified". (A bootstrap's refits
+        are not asked: their estimates are used whatever they reached.)"""
+        if not model.offset or estimates_only_active():
+            return False
+        limit = better_offset_limit(model, results["_neg_ll"])
+        if limit is None:
+            return False
+        name = limit.dist.name
+        warn_local_maximum(
+            f"the {self.name} likelihood is higher in its limit as the "
+            f"offset runs to minus infinity, a {name}, which no {self.name} "
+            f"reaches (log-likelihood {-limit._neg_ll:.7g} against "
+            f"{-results['_neg_ll']:.7g})",
+            "The standard errors and the Wald bounds describe the "
+            "likelihood around the reported parameters only, and a "
+            "likelihood-ratio bound can leave out values that the limit "
+            "allows",
+            f"compare the fit with that of surpyval.{name}, or fit without "
+            "the offset",
+        )
+        return True
 
     def _at_unbounded_edge(
         self, surv_data: SurpyvalData, values: dict
@@ -1350,6 +1587,11 @@ turnbull_estimator, hr
         )
         family = self._offset_limit_family() if offset else None
         limit = family if results.get("limit_fits", True) else None
+        if results.get("without_share", False):
+            how_found += (
+                " (the limited share lfp_p is 1 there, so this is the fit "
+                "without `lfp=True`)"
+            )
         if family is not None:
             # The likelihood-ratio bounds are measured from the limit's
             # fit where it is the supremum (``ExtendedLikelihoodRatio

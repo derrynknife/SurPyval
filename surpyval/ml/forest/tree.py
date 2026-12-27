@@ -46,11 +46,20 @@ from surpyval.univariate.regression.regression_data import (
 )
 from surpyval.utils import check_covariate_rows, finite_covariate_mask
 from surpyval.utils.dataframe import RegressionDataFrameMixin
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import check_paired_rows, flatten_query
-from surpyval.utils.surpyval_data import SurpyvalData
+from surpyval.utils.surpyval_data import (
+    SurpyvalData,
+    refuses_surpyval_data_with,
+)
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option, option_error
+from surpyval.utils.ways_out import (
+    names_its_missing_bounds,
+    refuses_arguments,
+    who_takes,
+)
 
 Random = np.random.Generator | np.random.RandomState
 
@@ -233,7 +242,8 @@ def parse_causes(
     if np.isfinite(np.asarray(data.t[:, 1], dtype=float)).any():
         raise ValueError(
             f"A {model} grown with causes (e) does not take right truncation "
-            "(tr), as the competing-risks estimates do not: leave it out."
+            "(tr), as the competing-risks estimates do not. "
+            + who_takes("tr", "causes-regression")
         )
     failed = c == 0
     masked = int(sum(v is None for v in e[failed]))
@@ -297,6 +307,12 @@ def parse_causes(
     return causes, split, event
 
 
+@refuses_fit_bayes(
+    "SurvivalTree",
+    "a tree is grown by splitting, not by maximising a likelihood",
+    "Use CoxPH.fit_bayes or WeibullPH.fit_bayes.",
+)
+@names_its_missing_bounds
 class SurvivalTree(
     PartialDependenceMixin, RegressionDataFrameMixin, SerialisableMixin
 ):
@@ -474,7 +490,16 @@ class SurvivalTree(
         )
 
     @classmethod
+    @refuses_arguments(
+        penalizer="A tree has no coefficients to penalise: keep it small by "
+        "max_depth, min_leaf_samples and min_leaf_failures."
+    )
     @takes_unit
+    @refuses_surpyval_data_with(
+        "SurvivalTree.fit takes arrays, not a SurpyvalData: pass x=data.x, "
+        "Z=data.Z, c=data.c, n=data.n and t=data.t (and e=data.e where it "
+        "holds causes)."
+    )
     def fit(
         cls,
         x: ArrayLike | None = None,

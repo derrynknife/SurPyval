@@ -38,6 +38,12 @@ The cumulative incidence of cause :math:`k` at covariates :math:`Z` is
 
 and the causes' incidences sum to the all-cause failure probability
 :math:`1 - S(t \\mid Z)`.
+
+A left- or interval-censored row (a unit found failed from a known cause
+at an inspection, some time since the one before) contributes
+:math:`\\mathrm{CIF}_k(b \\mid Z) - \\mathrm{CIF}_k(a \\mid Z)`, which holds
+every cause's parameters at once, so with such rows the causes are fitted
+together (see :meth:`ParametricCompetingRisksRegression.fit`).
 """
 
 from __future__ import annotations
@@ -86,6 +92,7 @@ from surpyval.univariate.regression._aliasing import (
     warn_collected,
 )
 from surpyval.univariate.regression._closed_form_qf import closed_form_times
+from surpyval.univariate.regression._count_life import refuse_on_counts
 from surpyval.univariate.regression.kinds import (
     ACCELERATED_LIFE,
     ADDITIVE_HAZARD,
@@ -95,13 +102,36 @@ from surpyval.univariate.regression.parametric_regression_model import (
 )
 from surpyval.univariate.regression.regression_data import (
     DataFrameRegressionMixin,
+    check_finite_event_times,
     restore_covariate_meta,
     serialise_covariate_meta,
 )
+from surpyval.utils import check_c_and_e, check_e_and_x, xcnt_handler
 from surpyval.utils._value_method import value_method
-from surpyval.utils.dataframe import cause_column, fit_from_columns
+from surpyval.utils.covariance_state import says_its_state
+from surpyval.utils.covariates import (
+    check_covariate_rows,
+    finite_covariate_mask,
+)
+from surpyval.utils.data_formats import resolve_cr_censoring
+from surpyval.utils.dataframe import (
+    cause_column,
+    check_columns,
+    exact_or_range_frame,
+    fit_from_columns,
+    frame_column,
+    read_column,
+    require_frame,
+)
 from surpyval.utils.linalg import standard_errors_of
-from surpyval.utils.no_maximum import combined_maximum, estimates_only
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    combined_gap,
+    combined_held,
+    combined_maximum,
+    estimates_only,
+    refused_in,
+)
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import (
     check_paired_rows,
@@ -116,12 +146,18 @@ from surpyval.utils.validation import (
     check_alpha_ci,
     check_bound_method,
     check_option,
+    no_covariance_error,
     unknown_cause_error,
     validate_cif_event,
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import (
+    stays_in_every_part,
+    wald_needs_a_maximum,
+)
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ..parametric._bounds import (
     Refit,
@@ -133,6 +169,9 @@ from ..parametric._bounds import (
     refits,
     sure_by_ff,
 )
+from ..parametric.parametric_competing_risks import check_some_cause
+from . import _interval_likelihood as joint
+from ._life_bounds import RegressionLifeBoundsMixin
 from .competing_risks_proportional_hazard import _entry_or_none
 from .fine_gray import _validated
 
@@ -141,6 +180,92 @@ if TYPE_CHECKING:
 
 _CB_ON = ("cif", "sf", "ff", "Hf", "R", "F")
 _CB_METHODS = ("wald", "lr", "bootstrap", "bca")
+
+
+def _window_flags(x: Any, e: Any, c: Any, n: Any, tl: Any) -> Any:
+    """The times and censoring flags of data with a left- or
+    interval-censored row, or ``None`` where no row is one. Flags not
+    given are derived from the times, as every fit derives them (``[xl,
+    xr]`` is 2, or -1 with no lower end), and a row with no cause that is
+    no window is censored."""
+    if c is not None:
+        try:
+            flags = np.asarray(c, dtype=float)
+        except (TypeError, ValueError):
+            return None
+        return (x, c) if np.isin(flags, (-1, 2)).any() else None
+    try:
+        with ignoring_warnings():
+            x, derived, _, _ = xcnt_handler(
+                x, None, n, tl=tl, group_and_sort=False
+            )
+            _, by_cause = resolve_cr_censoring(e, None)
+    except (TypeError, ValueError, IndexError):
+        return None  # (the ordinary checks say what is wrong)
+    if not np.isin(derived, (-1, 2)).any() or by_cause.size != derived.size:
+        return None
+    return x, np.where((by_cause == 1) & (derived == 0), 1, derived)
+
+
+def _times_column(df: Any, value: Any, argument: str) -> npt.NDArray:
+    """The times of ``fit_from_df``: the column ``x_col``, or the ``[xl,
+    xr]`` rows of a pair of them, a blank end an open one."""
+    if isinstance(value, str) or not isinstance(value, list):
+        return read_column(df, value, argument)
+    lower, upper = (
+        np.asarray(frame_column(df, name, arg, time=True), dtype=float)
+        for name, arg in zip(value, ("xl_col", "xr_col"))
+    )
+    return np.column_stack(
+        [
+            np.where(np.isnan(lower), -np.inf, lower),
+            np.where(np.isnan(upper), np.inf, upper),
+        ]
+    )
+
+
+def _validated_windows(
+    x: Any, Z: Any, e: Any, c: Any, n: Any, tl: Any
+) -> tuple[
+    npt.NDArray,
+    npt.NDArray,
+    npt.NDArray,
+    npt.NDArray,
+    npt.NDArray,
+    npt.NDArray | None,
+]:
+    """The checked ``(x, Z, e, c, n, tl)`` of data with left- or
+    interval-censored rows, ``x`` its ``[xl, xr]`` rows: read as the exact
+    and right-censored rows are (:func:`~.fine_gray._validated`), with a
+    failure in a window allowed to have no cause."""
+    if tl is not None and np.ndim(tl) == 2:
+        raise ValueError(
+            "ParametricCompetingRisksRegression takes left truncation "
+            "(delayed entry) only, as a one-dimensional `tl` of entry "
+            "times, one per row. Pass the entry times alone, tl=entry."
+        )
+    e, c = resolve_cr_censoring(e, c, x)
+    x, c, n, t = xcnt_handler(x, c, n, tl=tl, group_and_sort=False)
+    x, c, n = (np.asarray(a, dtype=float) for a in (x, c, n))
+    if x.ndim == 1:
+        x = np.column_stack([x, x])
+    check_e_and_x(e, x[:, 0])
+    Z = np.asarray(Z, dtype=float)
+    if Z.ndim == 1:
+        Z = Z.reshape(-1, 1)
+    elif Z.ndim != 2:
+        raise ValueError("Covariate matrix must be two dimensional")
+    check_covariate_rows(Z, x.shape[0])
+    entry = np.asarray(t, dtype=float)[:, 0]
+    keep = finite_covariate_mask(Z)
+    x, Z, e, c, n, entry = (a[keep] for a in (x, Z, e, c, n, entry))
+    # (a window needs no cause: masked as censored for the check of the
+    # others, which refuses an exact failure without one)
+    nameless = np.array([v is None for v in e], dtype=bool)
+    window = (c == -1) | (c == 2)
+    e = check_c_and_e(np.where(window & nameless, 1, c), e)
+    check_finite_event_times(x[:, 0], np.where(window, 1, c))
+    return x, Z, e, c, n, entry if np.isfinite(entry).any() else None
 
 
 def _cause_fitters(model: Any, causes: list) -> dict:
@@ -162,11 +287,18 @@ def _cause_fitters(model: Any, causes: list) -> dict:
             raise ValueError(
                 "`model` must be a parametric regression fitter, such as "
                 "WeibullPH, ExponentialPH, WeibullAFT, LogNormalAFT or "
-                "LogLogisticPO (for every cause, or one per cause in a "
+                "LogNormalPO (for every cause, or one per cause in a "
                 "dict); got {!r} for cause {!r}. For a semi-parametric "
                 "(Cox) model of each cause use "
                 "CompetingRisksProportionalHazards.".format(fitter, k)
             )
+        refuse_on_counts(
+            getattr(fitter, "dist", None),
+            f"Competing risks regression (cause {k!r})",
+            "two causes can tie at a count, and the incidence of each is a "
+            "sum over the counts, where this model integrates. Use a "
+            "continuous baseline, such as WeibullPH.",
+        )
     return fitters
 
 
@@ -185,8 +317,13 @@ def _cause_inits(init: Any, causes: list) -> dict:
     return {k: init for k in causes}
 
 
+@names_its_missing_bounds
 class ParametricCompetingRisksRegression(
-    SummedCriteriaMixin, ParameterBoundsMixin, DiagnoseMixin, SerialisableMixin
+    RegressionLifeBoundsMixin,
+    SummedCriteriaMixin,
+    ParameterBoundsMixin,
+    DiagnoseMixin,
+    SerialisableMixin,
 ):
     """
     A parametric competing-risks regression: one parametric regression
@@ -220,6 +357,19 @@ class ParametricCompetingRisksRegression(
     # by ``(n_boot, random_state)`` for an integer seed). Not saved by
     # ``to_dict``.
     _fit_rows: dict | None = None
+    # The joint fit of data with left- or interval-censored rows: its
+    # covariance (``None`` where the Hessian was not positive definite),
+    # negative log-likelihood, parameter count and BIC sample size; and
+    # its likelihood, for the likelihood-ratio bounds (not saved by
+    # ``to_dict``). ``None`` for a model fitted a cause at a time.
+    _joint: dict | None = None
+    _joint_likelihood: Any = None
+
+    @property
+    def _fitted_jointly(self) -> bool:
+        """Whether the causes were fitted together (left- or
+        interval-censored rows)."""
+        return self._joint is not None
 
     # -- covariate metadata, shared with the causes' models ---------------
 
@@ -266,7 +416,12 @@ class ParametricCompetingRisksRegression(
         the causes and each cause's regression model (its own
         ``to_dict``, with its parameter covariance), and the covariates'
         names and formula. The reloaded model reproduces every
-        prediction, and its Wald bounds and summary.
+        prediction, and its Wald bounds and summary. A model fitted to
+        left- or interval-censored rows also stores its joint fit under
+        ``"joint"`` (the covariance over every cause's parameters, the
+        negative log-likelihood, the number of parameters and the BIC's
+        sample size), and is stamped schema 8, which an older SurPyval
+        refuses rather than load it without the terms between causes.
 
         Examples
         --------
@@ -290,6 +445,17 @@ class ParametricCompetingRisksRegression(
             "causes": to_native(list(self.causes)),
             "models": [self.models[cause].to_dict() for cause in self.causes],
         }
+        if self._joint is not None:
+            fitted = {
+                "neg_ll": float(self._joint["neg_ll"]),
+                "k": int(self._joint["k"]),
+                "n": float(self._joint["n"]),
+            }
+            if self._joint["covariance"] is not None:
+                fitted["covariance"] = np.asarray(
+                    self._joint["covariance"], dtype=float
+                ).tolist()
+            out["joint"] = fitted
         serialise_covariate_meta(self, out)
         return stamp_schema(out)
 
@@ -308,6 +474,17 @@ class ParametricCompetingRisksRegression(
             cause: ParametricRegressionModel.from_dict(sub)
             for cause, sub in zip(out.causes, model_dict["models"])
         }
+        fitted = model_dict.get("joint")
+        if fitted is not None:
+            cov = fitted.get("covariance")
+            out._joint = {
+                "covariance": (
+                    None if cov is None else np.array(cov, dtype=float)
+                ),
+                "neg_ll": float(fitted["neg_ll"]),
+                "k": int(fitted["k"]),
+                "n": float(fitted["n"]),
+            }
         restore_covariate_meta(out, model_dict)
         return out
 
@@ -876,19 +1053,33 @@ class ParametricCompetingRisksRegression(
         )
 
     @value_method
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The covariance of the parameter estimates, named by
         ``covariance_names``: block-diagonal, each block one cause's own
         ``models[cause].covariance()``. The blocks between causes are
         zero, exactly: the likelihood factorises over the causes, so
-        their estimates are asymptotically independent.
+        their estimates are asymptotically independent. With left- or
+        interval-censored rows it does not: the causes are fitted jointly
+        (see :meth:`fit`), and the covariance is the inverse of the joint
+        Hessian, with the terms between causes; each cause's own
+        ``covariance()`` is then its block of it.
         """
+        if self._joint is not None:
+            cov = self._joint["covariance"]
+            if cov is None:
+                raise no_covariance_error(
+                    "the joint fit's Hessian was not positive definite at "
+                    "its optimum"
+                )
+            return np.array(cov, dtype=float)
         return block_diagonal(
             [self.models[k].covariance() for k in self.causes]
         )
 
     @value_method
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """The standard errors of the estimates, the square roots of the
         diagonal of :meth:`covariance`."""
@@ -952,6 +1143,7 @@ class ParametricCompetingRisksRegression(
         out = copy.copy(self)
         # (no data: no rows to resample, and no refits of them)
         out._fit_rows = None
+        out._joint = out._joint_likelihood = None
         out.__dict__.pop("_boot_refits", None)
         out.models = {}
         start = 0
@@ -964,6 +1156,18 @@ class ParametricCompetingRisksRegression(
 
     # -- confidence bounds --------------------------------------------------
 
+    def _wald_that_stays(self, name: str, given: dict) -> Any:
+        """Which Wald bounds of a fit with no finite maximum do not depend
+        on what ran off (``utils.wald_maximum``): as the causes' own models
+        say, the one cause's for a net function and every cause's for the
+        others, which are functions of them all."""
+        event, on = given.get("event"), given.get("on", "cif")
+        if event is not None and on != "cif" and event in self.models:
+            return stays_in_every_part([self.models[event]], name, given)
+        parts = [self.models[k] for k in self.causes]
+        return stays_in_every_part(parts, name, given)
+
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -973,7 +1177,7 @@ class ParametricCompetingRisksRegression(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         r"""
@@ -990,7 +1194,9 @@ class ParametricCompetingRisksRegression(
         - the all-cause ``sf``, ``ff`` and ``Hf`` share one bound, on the
           log of the all-cause cumulative hazard. The causes' estimates
           are independent, so :math:`\mathrm{Var}\,H = \sum_k
-          \mathrm{Var}\,H_k`, each from its cause's gradient;
+          \mathrm{Var}\,H_k`, each from its cause's gradient (after a
+          joint fit they are not, and the gradient is over every cause's
+          parameters with the joint covariance);
         - the cumulative incidence on the logit scale. It depends on
           every cause's parameters through an integral, so its gradient
           is taken by central differences on ``covariance_names`` (each
@@ -1000,14 +1206,18 @@ class ParametricCompetingRisksRegression(
           functions of that cause's parameters alone: the bound is the
           cause's own ``models[k].cb``, by every method (the likelihood
           factorises, so its profile over the model's likelihood is over
-          its parameters alone).
+          its parameters alone). After a fit to left- or
+          interval-censored rows the Wald bound is from the cause's block
+          of the joint covariance, and the others profile or refit the
+          joint likelihood.
 
         ``method="lr"`` is the profile-likelihood bound (Cox & Hinkley
         1974 §9.3; Meeker & Escobar 1998 §8.3): the values whose profile
         deviance over every cause's parameters is within the chi-squared
         critical value with one degree of freedom (``z ** 2`` for one
         side), over the product of the causes' regression likelihoods
-        (Kalbfleisch & Prentice 2002 §8.2), searched on the logit of the
+        (Kalbfleisch & Prentice 2002 §8.2; the joint likelihood of a fit
+        to left- or interval-censored rows), searched on the logit of the
         cumulative incidence and the log of the cumulative hazard. With
         one cause it is the cause's own bound.
 
@@ -1018,6 +1228,9 @@ class ParametricCompetingRisksRegression(
         ``method="wald"``. It is much slower where a cause's quantile has
         no formula (a baseline such as the ``ExpoWeibull``, whose
         incidence takes a tenth of a second to a few seconds a step).
+        Where every cause is additive on an Exponential baseline
+        (``ExponentialAH``) the region is convex and the bound is found on
+        its edge exactly, with a cause that never failed in a group too.
 
         ``method="bootstrap"`` is the percentile interval over ``n_boot``
         case-bootstrap refits (Efron & Tibshirani 1993 ch. 13; Davison &
@@ -1035,6 +1248,9 @@ class ParametricCompetingRisksRegression(
         (every cause refitted with each unit left out, once per row of
         count ``n``, standing for its ``n`` units). A cause's net function
         is its own model's, as above.
+
+        After a fit to left- or interval-censored rows a refit takes from
+        a fraction of a second to a few seconds.
 
         These need the data, which ``from_dict`` does not restore; a
         model without them refuses, naming ``method="wald"``.
@@ -1094,7 +1310,8 @@ class ParametricCompetingRisksRegression(
         warn_past_tested(alpha_ci, method)
         if event is not None:
             self._check_event(event)
-        if on != "cif" and event is not None:
+        by_joint = self._joint is not None and method != "wald"
+        if on != "cif" and event is not None and not by_joint:
             # A net function: the cause's own model and its own bounds. (A
             # likelihood-ratio warning names what this model offers, not
             # the cause model's bound_check.)
@@ -1123,15 +1340,30 @@ class ParametricCompetingRisksRegression(
             # refuses it as a documented gap; a net function above is its
             # cause's own model's, which refuses for itself)
             method = self._bound_method("cb", method)
+        stuck = False
         if method == "lr":
+            from ._constant_hazards import (
+                constant_hazards,
+                stuck_on_the_boundary,
+            )
+
+            constant = constant_hazards(self)
+            stuck = constant is None and stuck_on_the_boundary(self)
             # (a model without its likelihood refuses before any time)
-            region = self._lr_region()
+            region = None if constant or stuck else self._lr_region()
         elif method in ("bootstrap", "bca"):
             check_rows(self, method)
         flat, restore = flatten_query(x)
         t, rows = self._pairs(flat, Z)
         if method != "wald" and t.size == 0:
             return restore(np.empty((0, 2) if bound == "two-sided" else (0,)))
+        if stuck:
+            width = (2,) if bound == "two-sided" else ()
+            return restore(np.full((t.size, *width), np.nan))
+        if method == "lr" and constant is not None:
+            return restore(
+                constant._bounds(t, rows, event, on, alpha_ci, bound)
+            )
         if method == "lr":
             return restore(
                 self._cb_lr(t, rows, event, on, alpha_ci, bound, region)
@@ -1193,7 +1425,16 @@ class ParametricCompetingRisksRegression(
         regression likelihoods (each with the other causes' failures
         right censored; it factorises, Kalbfleisch & Prentice 2002
         §8.2), each as its own likelihood-ratio bounds search it
-        (``lr_search``), with the parameters it holds held."""
+        (``lr_search``), with the parameters it holds held; or the joint
+        likelihood of a fit to left- or interval-censored rows."""
+        if self._joint is not None:
+            if self._joint_likelihood is None:
+                raise no_data_error(
+                    "lr",
+                    "a model restored with from_dict does not keep them",
+                    self,
+                )
+            return joint.region(self._joint_likelihood)
         from surpyval.univariate.regression._likelihood_ratio import (
             lr_search,
         )
@@ -1245,8 +1486,17 @@ class ParametricCompetingRisksRegression(
         assert rows is not None
         x, Z, e, c, n, tl = rows["rows"]
         keep = counts > 0
-        present = ordered_labels(e[keep & (c == 0)])
+        present = ordered_labels(e[keep & (c != 1)])
         missing = tuple(k for k in self.causes if k not in present)
+        nameless = np.array([v is None for v in e], dtype=bool) & (c != 1)
+        if missing and (nameless & keep).any():
+            # A failure of unknown cause in a window depends on every
+            # cause's hazard there, so a cause with no failure of its own
+            # is not at its limit of 0: left out, and counted.
+            raise NoFiniteMaximumError(
+                f"the resample has no failure of cause(s) {list(missing)} "
+                "but has failures of unknown cause"
+            )
         if len(missing) == len(self.causes):
             return Refit(None, missing, "no finite maximum")
         init = rows["init"]
@@ -1280,8 +1530,9 @@ class ParametricCompetingRisksRegression(
         region: Any,
     ) -> npt.NDArray:
         """The likelihood-ratio bound at each (time, row) pair on cause
-        ``event``'s cumulative incidence or the all-cause ``sf``, ``ff``
-        or ``Hf`` (:func:`lr_curve`): see :meth:`cb`."""
+        ``event``'s cumulative incidence, or on the all-cause
+        (``event=None``) or, after a joint fit, a cause's net ``sf``,
+        ``ff`` or ``Hf`` (:func:`lr_curve`): see :meth:`cb`."""
         if on == "cif":
             est = np.asarray(self.cif(t, rows, event), dtype=float)
             if len(self.causes) == 1:
@@ -1300,13 +1551,15 @@ class ParametricCompetingRisksRegression(
                 return float(np.ravel(F)[0])
 
         else:
-            est = np.asarray(self.Hf(t, rows), dtype=float)
+            est = np.asarray(self.Hf(t, rows, event), dtype=float)
 
             def value_at(m: Any, j: int) -> float:
-                return float(np.ravel(m.Hf(t[j : j + 1], rows[j : j + 1]))[0])
+                H = m.Hf(t[j : j + 1], rows[j : j + 1], event)
+                return float(np.ravel(H)[0])
 
+        likelihood = self._joint_likelihood
         return lr_curve(
-            self,
+            self if likelihood is None else joint.Searched(self, likelihood),
             region,
             on,
             est,
@@ -1347,7 +1600,7 @@ class ParametricCompetingRisksRegression(
         if on == "cif":
             est = self.cif(t, rows, event)
         else:
-            est = getattr(self, on)(t, rows)
+            est = getattr(self, on)(t, rows, event)
 
         def value(fit: Refit) -> Any:
             m = fit.model
@@ -1359,8 +1612,8 @@ class ParametricCompetingRisksRegression(
                 )
             H = (
                 np.zeros(t.shape)
-                if m is None
-                else np.asarray(m.Hf(t, rows), dtype=float)
+                if m is None or event in fit.missing
+                else np.asarray(m.Hf(t, rows, event), dtype=float)
             )
             return {"sf": np.exp(-H), "ff": -np.expm1(-H), "Hf": H}[on]
 
@@ -1397,8 +1650,18 @@ class ParametricCompetingRisksRegression(
         bound: str,
     ) -> npt.NDArray:
         """The Wald bound on the all-cause ``sf``, ``ff`` or ``Hf``: one
-        bound on ``log H``, ``Var H`` the sum of the causes'."""
+        bound on ``log H``, ``Var H`` the sum of the causes' (over the
+        joint covariance where the causes were fitted together)."""
         H = np.asarray(self.Hf(t, rows), dtype=float)
+        if self._joint is not None:
+
+            def H_all(values: npt.NDArray) -> npt.NDArray:
+                with ignoring_warnings():
+                    rebuilt = self.with_params(values)
+                    return np.asarray(rebuilt.Hf(t, rows), dtype=float)
+
+            var = delta_variance(H_all, *self._joint_estimates(), t.size)
+            return wald_all_cause_bound(H, var, t, on, alpha_ci, bound)
         var = np.zeros(t.shape)
         for k in self.causes:
             model = self.models[k]
@@ -1413,6 +1676,14 @@ class ParametricCompetingRisksRegression(
                 H_of, np.ravel(model._estimates()), cov, t.size
             )
         return wald_all_cause_bound(H, var, t, on, alpha_ci, bound)
+
+    def _joint_estimates(self) -> tuple[npt.NDArray, npt.NDArray]:
+        """The joint fit's parameters and covariance for its Wald bounds,
+        a coefficient that was not estimated (aliased) at the 0 every
+        prediction takes it as, with no variance."""
+        return np.nan_to_num(self._estimates()), np.nan_to_num(
+            self.covariance()
+        )
 
     def _cb_cif(
         self,
@@ -1432,7 +1703,10 @@ class ParametricCompetingRisksRegression(
                 rebuilt = self.with_params(values)
                 return np.asarray(rebuilt.cif(t, rows, event), dtype=float)
 
-        var = delta_variance(cif_of, self._estimates(), cov, t.size)
+        values = self._estimates()
+        if self._joint is not None:
+            values, cov = self._joint_estimates()
+        var = delta_variance(cif_of, values, cov, t.size)
         return wald_cif_bound(F, var, t, alpha_ci, bound)
 
     # -- goodness of fit (the likelihood factorises over causes) ----------
@@ -1442,17 +1716,44 @@ class ParametricCompetingRisksRegression(
         """What the causes' fits reached, one of ``MAXIMUM_STATES``
         (``surpyval.utils.no_maximum``): the worst of the causes' own
         ``maximum``, since the likelihood is maximised a cause at a
-        time."""
+        time; with left- or interval-censored rows, what the joint fit
+        reached, which every cause's model carries."""
         return combined_maximum(
             getattr(self.models[k], "maximum", "unknown") for k in self.causes
         )
+
+    def neg_ll(self) -> float:
+        """The negative log-likelihood of the whole model: the sum over
+        the causes' fits, or the joint fit's where there are left- or
+        interval-censored rows."""
+        if self._joint is not None:
+            return float(self._joint["neg_ll"])
+        return super().neg_ll()
+
+    @property
+    def maximum_gap(self) -> "float | None":
+        """The most the log-likelihood can be below its maximum, where
+        that is proven of every cause's fit (:attr:`maximum`
+        ``"verified"``); otherwise ``None``."""
+        if self._joint is not None:
+            return None
+        return combined_gap(self._parts())
+
+    @property
+    def held_at(self) -> dict | None:
+        """The causes whose fit an observation holds on the boundary of its
+        support, each with the time of that observation (its own model's
+        ``held_at``): additive hazards ones; ``None`` where none is."""
+        return combined_held((k, self.models[k]) for k in self.causes)
 
     def _parts(self) -> list:
         return [self.models[k] for k in self.causes]
 
     def _ic_terms(self) -> tuple[int, float]:
         # The parameters estimated over every cause, and the failures of
-        # every cause.
+        # every cause (in a window or not).
+        if self._joint is not None:
+            return int(self._joint["k"]), float(self._joint["n"])
         return summed_ic_terms([self.models[k] for k in self.causes])
 
     # -- construction -----------------------------------------------------
@@ -1479,7 +1780,9 @@ class ParametricCompetingRisksRegression(
         Parameters
         ----------
         x : array_like
-            Failure or censoring times.
+            Failure or censoring times; for an interval-censored row, its
+            ``[xl, xr]`` (a row of two values, as every SurPyval fit takes
+            it).
         Z : array_like or DataFrame
             Covariate matrix, one row per observation. Rows with a
             missing (``NaN``) or infinite covariate are dropped, with a
@@ -1489,11 +1792,14 @@ class ParametricCompetingRisksRegression(
             sorted order in ``causes``; ``None`` (or ``NaN``) for a
             right-censored observation.
         c : array_like, optional
-            Censoring flags: 0 a failure, 1 right-censored. Derived from
-            ``e`` if not given (a missing cause is censored). Left and
-            interval censoring are refused: with failures found at
-            inspections and no covariates, use
-            ``ParametricCompetingRisks``.
+            Censoring flags: 0 a failure at ``x``, 1 right censored, -1
+            left censored (found failed from its cause at ``x``, at some
+            time before, or since ``tl``), 2 interval censored (failed
+            from its cause in ``(xl, xr]``). Derived from ``e`` and the
+            times if not given (a missing cause is censored). A left- or
+            interval-censored row may have no cause (a unit found failed,
+            its cause not recorded). With any such row the causes are
+            fitted jointly (see Notes).
         n : array_like, optional
             Counts of each row. Default 1.
         tl : array_like or float, optional
@@ -1527,6 +1833,33 @@ class ParametricCompetingRisksRegression(
         factorises over the causes; it does not assume that the causes
         are independent.
 
+        Left and interval censoring do not factorise. A unit found failed
+        from cause :math:`k` in :math:`(x_l, x_r]` contributes
+        :math:`\\{\\mathrm{CIF}_k(x_r \\mid Z) - \\mathrm{CIF}_k(x_l \\mid
+        Z)\\} / S(t_l \\mid Z)`, an integral of the all-cause survival (a
+        left-censored row is the window from its entry ``tl``, or from the
+        start), and one whose cause was not recorded the probability of a
+        failure of any cause there, :math:`\\{S(x_l \\mid Z) - S(x_r \\mid
+        Z)\\} / S(t_l \\mid Z)`, which assumes that whether a cause goes
+        unrecorded does not depend on which cause it was. So with any such
+        row the causes are fitted together, over every cause's parameters
+        at once, by maximum likelihood; the integral is taken by
+        Gauss-Legendre quadrature. The covariance is the inverse of the
+        joint Hessian, with terms between causes, and each model in
+        ``models`` carries its parameters and its block of it, but not the
+        data: use this model's ``neg_ll``, ``aic``, and
+        likelihood-ratio and bootstrap bounds (``cb(x, Z, event=k,
+        on="sf", method="lr")``), not the cause's. This is built for the
+        proportional hazards, accelerated failure time, proportional odds
+        and accelerated life regressions on a continuous distribution;
+        another regression (an additive hazard, a spline baseline) is
+        refused with such rows.
+
+        Data proven to have no best fit are refused
+        (``NoFiniteMaximumError``, a ``ValueError``), naming the cause: a
+        covariate that separates its failures from all the other units,
+        say.
+
         Examples
         --------
         Two causes: the covariate shortens the time to cause ``a`` and
@@ -1556,10 +1889,27 @@ class ParametricCompetingRisksRegression(
         ... )
         >>> mixed.cif(10, [[0], [1]], "a").round(4)
         array([0.4212, 0.6892])
+
+        The same failures found at inspections every 4 time units, each
+        known only to be in the window ``[xl, xr]`` since the last one:
+
+        >>> hi = 4 * np.ceil(x / 4)
+        >>> found = ParametricCompetingRisksRegression.fit(
+        ...     np.column_stack([hi - 4, hi]), Z, e, c=np.full(200, 2)
+        ... )
+        >>> found.models["a"].params.round(2)
+        array([11.09,  1.89,  0.96])
+        >>> found.cif(10, [[0], [1]], "a").round(3)
+        array([0.436, 0.7  ])
         """
-        x, Z, e, c, n, _, tl = _validated(
-            x, Z, e, c, n, None, _entry_or_none(tl)
-        )
+        tl = _entry_or_none(tl)
+        found = _window_flags(x, e, c, n, tl)
+        if found is None:
+            x, Z, e, c, n, _, tl = _validated(x, Z, e, c, n, None, tl)
+        else:
+            x, Z, e, c, n, tl = _validated_windows(
+                found[0], Z, e, found[1], n, tl
+            )
         out = cls._fit_arrays(x, Z, e, c, n, tl, model, init)
         # The rows, for the bootstrap's resamples (not saved by to_dict).
         out._fit_rows = {
@@ -1583,7 +1933,12 @@ class ParametricCompetingRisksRegression(
         init: Any,
     ) -> ParametricCompetingRisksRegression:
         """The fit of :meth:`fit` to checked rows: each cause's model in
-        turn."""
+        turn, or jointly with left- or interval-censored rows."""
+        if ((c == -1) | (c == 2)).any():
+            return cls._fit_joint(x, Z, e, c, n, tl, model, init)
+        if x.ndim == 2:
+            # (a resample that drew none of the windows)
+            x = x[:, 0]
         causes = ordered_labels(e)
         if not causes:
             raise ValueError("No observed events: every row is censored.")
@@ -1596,7 +1951,7 @@ class ParametricCompetingRisksRegression(
             # other cause, like a censoring, is right-censored for it.
             c_k = np.where(label_mask(e, k) & (c == 0), 0, 1)
             extra = {} if tl is None else {"tl": tl}
-            with collect_aliased() as aliased:
+            with collect_aliased() as aliased, refused_in(f"cause {k!r}"):
                 models[k] = fitters[k].fit(
                     x, Z, c=c_k, n=n, init=inits[k], **extra
                 )
@@ -1608,7 +1963,42 @@ class ParametricCompetingRisksRegression(
         return out
 
     @classmethod
+    def _fit_joint(
+        cls,
+        x: npt.NDArray,
+        Z: npt.NDArray,
+        e: npt.NDArray,
+        c: npt.NDArray,
+        n: npt.NDArray,
+        tl: npt.NDArray | None,
+        model: Any,
+        init: Any,
+    ) -> ParametricCompetingRisksRegression:
+        """The fit of data with left- or interval-censored rows: every
+        cause's parameters at once (see the Notes of :meth:`fit`)."""
+        causes = ordered_labels(e)
+        check_some_cause(causes, c)
+        fitters = _cause_fitters(model, causes)
+        inits = _cause_inits(init, causes)
+        with collect_aliased() as aliased:
+            begun = joint.starts(causes, fitters, inits, x, Z, e, c, n, tl)
+        warn_collected(aliased, "in the fit of each cause")
+        found = joint.fit(begun, x, Z, e, c, n, tl)
+        out = cls()
+        out.causes = causes
+        out.models = found.models
+        out._joint = {
+            "covariance": found.covariance,
+            "neg_ll": found.neg_ll,
+            "k": found.k,
+            "n": found.n_ic,
+        }
+        out._joint_likelihood = found.data
+        return out
+
+    @classmethod
     @takes_unit
+    @accepts_surpyval_data
     def fit_bayes(
         cls,
         x: npt.ArrayLike,
@@ -1636,10 +2026,14 @@ class ParametricCompetingRisksRegression(
         Nothing else is fitted: the result combines the causes' fits,
         for one covariate row at a time.
 
+        Left- and interval-censored rows are refused: they tie the causes
+        together, so the posteriors are not a cause at a time.
+
         Parameters
         ----------
         x, Z, e, c, n, tl, model
-            The data and the regressions, as for :meth:`fit`.
+            The data and the regressions, as for :meth:`fit`, with exact
+            and right-censored rows only.
         priors : optional
             One set of priors for every cause (as the fitter's
             ``fit_bayes`` takes them: ``{"coef_0": ..., "beta": ...}``),
@@ -1677,6 +2071,17 @@ class ParametricCompetingRisksRegression(
         """
         from surpyval.univariate.competing_risks.regression import bayes
 
+        if _window_flags(x, e, c, n, _entry_or_none(tl)) is not None:
+            raise ValueError(
+                "fit_bayes does not take left- or interval-censored rows "
+                "(c = -1 or 2): it fits each cause's posterior on its own, "
+                "and such rows tie the causes together. Use "
+                "ParametricCompetingRisksRegression.fit, which fits the "
+                "causes jointly by maximum likelihood, with Wald, "
+                "likelihood-ratio and bootstrap bounds; or, without "
+                "covariates, ParametricCompetingRisks.fit_bayes, which "
+                "takes them."
+            )
         return bayes.fit(
             cls,
             x,
@@ -1696,7 +2101,7 @@ class ParametricCompetingRisksRegression(
     def fit_from_df(
         cls,
         df: Any,
-        x_col: str,
+        x_col: str | None,
         e_col: str,
         Z_cols: str | list[str] | None = None,
         c_col: str | None = None,
@@ -1705,6 +2110,8 @@ class ParametricCompetingRisksRegression(
         formula: str | None = None,
         model: Any = WeibullPH,
         init: Any = None,
+        xl_col: str | None = None,
+        xr_col: str | None = None,
     ) -> ParametricCompetingRisksRegression:
         """
         Fit the model from the columns of a :class:`pandas.DataFrame`.
@@ -1714,7 +2121,8 @@ class ParametricCompetingRisksRegression(
         df : pandas.DataFrame
             The data.
         x_col : str
-            Column of failure or censoring times.
+            Column of failure or censoring times; ``None`` where the times
+            are given as windows, by ``xl_col`` and ``xr_col``.
         e_col : str
             Column of the causes; a blank (``None`` / ``NaN``) cell for a
             censored row.
@@ -1729,6 +2137,15 @@ class ParametricCompetingRisksRegression(
             Mutually exclusive with ``Z_cols``.
         model, init
             As for :meth:`fit`.
+        xl_col, xr_col : str, optional
+            In place of ``x_col``: the columns of each row's lower and
+            upper time, ``[xl, xr]`` in :meth:`fit` (equal for a failure
+            or censoring at one time; a blank lower end is a row left
+            censored at the upper one, a blank upper end one right
+            censored at the lower one). Given with ``x_col``, each row is
+            an exact time in ``x_col`` (``xl_col`` and ``xr_col`` blank)
+            or a window in these (``x_col`` blank); a row giving both is
+            left out, with a warning.
 
         Returns
         -------
@@ -1761,10 +2178,29 @@ class ParametricCompetingRisksRegression(
         >>> model.cif(np.full(3, 5.0), new, "wear").round(4)
         array([0.2844, 0.5163, 0.1903])
         """
+        arguments = dict(locals())
+        for name in ("xl_col", "xr_col"):
+            del arguments[name]
+        if xl_col is not None or xr_col is not None:
+            df = require_frame(df)
+            check_columns(df, x_col=x_col, xl_col=xl_col, xr_col=xr_col)
+            df, x_col, xl_col, xr_col = exact_or_range_frame(
+                df, x_col, xl_col, xr_col, c_col, blank_is_infinite=True
+            )
+            if xl_col is None or xr_col is None:
+                raise ValueError(
+                    "Give the times as x_col, or as both xl_col and xr_col "
+                    "(with x_col=None)."
+                )
+            arguments.update(df=df, x_col=[xl_col, xr_col])
+        elif x_col is None:
+            raise ValueError(
+                "Give the times: x_col, or xl_col and xr_col for windows."
+            )
         return fit_from_columns(
             cls,
-            locals(),
-            read={"e_col": cause_column},
+            arguments,
+            read={"e_col": cause_column, "x_col": _times_column},
             design=True,
             drop_missing=True,
         )

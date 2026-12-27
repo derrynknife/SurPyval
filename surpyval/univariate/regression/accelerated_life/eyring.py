@@ -1,7 +1,10 @@
 from autograd import numpy as np
 from numpy import ndarray
 
-from surpyval.univariate.regression.accelerated_life.lifemodel import LifeModel
+from surpyval.univariate.regression.accelerated_life.lifemodel import (
+    LifeModel,
+    LinearForm,
+)
 
 
 class Eyring_(LifeModel):
@@ -56,6 +59,9 @@ class Eyring_(LifeModel):
         a, c = np.polyfit(1.0 / Z, np.log(life) + np.log(Z), 1)
         return [a, -c]
 
+    def _linear_form(self) -> LinearForm:
+        return LinearForm("b", (("a", "inverse"),), power=-1, signs=(-1, 1))
+
 
 Eyring = Eyring_()
 
@@ -106,6 +112,9 @@ class InverseEyring_(LifeModel):
         Z = Z.flatten()
         a, c = np.polyfit(1.0 / Z, np.log(1.0 / life) + np.log(Z), 1)
         return [a, -c]
+
+    def _linear_form(self) -> LinearForm:
+        return LinearForm("c", (("a", "inverse"),), power=1, signs=(1, -1))
 
 
 InverseEyring = InverseEyring_()

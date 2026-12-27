@@ -9,6 +9,7 @@ from surpyval.univariate.parametric import (
     Normal,
     Weibull,
 )
+from surpyval.utils.distribution_argument import require_distribution
 
 from .aalen_additive import AalenAdditive, AalenAdditiveModel
 from .additive_hazards import AdditiveHazards, AdditiveHazardsModel
@@ -44,6 +45,7 @@ def AH(distribution: Any) -> AdditiveHazardsFitter:
     >>> model.params.round(3)
     array([9.332, 1.851, 0.086])
     """
+    require_distribution(distribution, "AH", "AH({})")
     return AdditiveHazardsFitter.create(distribution)
 
 

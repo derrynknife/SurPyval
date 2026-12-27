@@ -2,6 +2,7 @@
 integrals of the hazard over age are split there where the path names
 the age in ``breaks``, as a spline's knots are."""
 
+import dataclasses
 import warnings
 
 import numpy as np
@@ -12,6 +13,7 @@ from surpyval import JointPH, Weibull
 from surpyval.degradation.path_models import PathModel
 from surpyval.tests.univariate.joint._fleet import simulate_path
 from surpyval.univariate.joint import _likelihood as lk
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 KNEE = 365.0
 
@@ -55,7 +57,7 @@ def _cumhaz(path_model, lag=0.0, lo=None):
         "Delta": np.zeros((3, 0)),
         "L": np.array([[0.5]]),
         "sigma": 0.4,
-        "alpha": ALPHA,
+        "log_alpha": np.log(ALPHA),
         "beta": BETA,
         "gamma": np.zeros(0),
         "zeta": np.array([EFFECT]),
@@ -133,7 +135,7 @@ def test_a_fleet_on_a_kinked_path_fits():
         model = JointPH(Weibull, NamedHinge(), varying=("a", "b")).fit(
             data, marker_reference=CENTRE
         )
-    assert model.maximum == "verified", [str(w.message) for w in caught]
+    assert model.maximum == "not proven", [str(w.message) for w in caught]
     names = list(model.parameter_names)
     k = names.index("marker_effect")
     z = (model.params[k] - EFFECT) / model.standard_errors()[k]
@@ -161,6 +163,44 @@ def test_an_unnamed_kink_is_warned_of_at_the_fit():
                 data, marker_reference=CENTRE
             )
         assert not [w for w in caught if "loses accuracy" in str(w.message)]
+
+
+def test_a_fit_along_an_unnamed_kink_says_how_far_off_it_is():
+    # Splitting the integral gains little at a kink, so it stops early: the
+    # fit is that of the path that names it, but not known well enough to
+    # pass its checks
+    data = simulate_path(
+        NamedHinge(),
+        [3.0, 0.5 / 365, 2.0 / 365],
+        [0.5, 0.3 / 365, 0.0],
+        0.4,
+        n=40,
+        seed=4,
+    )
+
+    def fitted(path):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            model = JointPH(Weibull, path, varying=("a", "b")).fit(
+                data, marker_reference=CENTRE
+            )
+        return model, " ".join(str(w.message) for w in caught)
+
+    named, said = fitted(NamedHinge())
+    assert named.maximum in PASSED_CHECKS and not said
+    unnamed, said = fitted(Hinge())
+    assert unnamed.maximum == "unverified"
+    assert "known no better than to" in said and "('breaks')" in said
+    assert unnamed.neg_ll() == pytest.approx(named.neg_ll(), abs=1e-2)
+    gap = (unnamed.params - named.params) / named.standard_errors()
+    assert np.max(np.abs(gap)) < 1e-2
+    # What is not known is judged item by item: a thousand times as many of
+    # them are searched all the same
+    lik, arrays = unnamed._likelihood_model(), unnamed._fit_data.arrays
+    many = dataclasses.replace(arrays, w=1000.0 * arrays.w)
+    theta = {k: np.asarray(v, float) for k, v in unnamed._theta().items()}
+    _, _, placed = lk.settled_nodes(theta, lik, many, (None, None))
+    assert placed.error > lk.AGE_LOST and not placed.lost
 
 
 class Smooth(PathModel):

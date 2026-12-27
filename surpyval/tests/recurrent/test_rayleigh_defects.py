@@ -132,7 +132,7 @@ def test_fit_solves_its_likelihood_equations():
     c = np.sqrt(1 / (2 * s))
     total = n.sum() / -np.expm1(-s * 25.0)
     model = RayleighDefects.fit(**phases_to_data(COUNTS))
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     gap = np.abs(model.params - [total, c])
     assert np.all(gap < 1e-3 * model.standard_errors()), gap
     np.testing.assert_allclose(model.params, [total, c], rtol=2e-4)

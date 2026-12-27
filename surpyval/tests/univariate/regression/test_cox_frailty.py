@@ -19,6 +19,7 @@ import surpyval as sp
 from surpyval import CoxFrailty, CoxPH
 from surpyval.datasets import load_kidney
 from surpyval.tests.reference._data import reference
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 
 def _kidney(extra=False):
@@ -267,12 +268,15 @@ def test_invalid_options_raise_value_errors():
         CoxFrailty.fit(x, Z=Z, c=np.where(c == 1, -1, 0), groups=g)
 
 
-def test_monotone_likelihood_warns_once():
+def test_monotone_likelihood_is_refused():
     # A covariate that is 1 on exactly the censored rows: no finite
-    # maximum, said once (CoxPH's warning), not a stream of warnings.
+    # maximum, whatever the frailties; and said once if it is fitted all
+    # the same (CoxPH's warning), not a stream of warnings.
     x, c, Z, g = _simulate(7)
     Z = np.column_stack([Z, c.astype(float)])
-    with warnings.catch_warnings(record=True) as caught:
+    with pytest.raises(NoFiniteMaximumError, match="whatever the frailties"):
+        CoxFrailty.fit(x, Z=Z, c=c, groups=g)
+    with warnings.catch_warnings(record=True) as caught, fit_anyway():
         warnings.simplefilter("always")
         CoxFrailty.fit(x, Z=Z, c=c, groups=g)
     messages = [str(w.message) for w in caught]
@@ -436,7 +440,7 @@ def test_newton_is_off_where_the_partial_likelihood_has_no_maximum():
     x = np.arange(1.0, 41.0)
     Z = (x < 20).astype(float)
     groups = np.repeat(np.arange(10), 4)
-    with warnings.catch_warnings():
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         model = CoxFrailty.fit(x, Z=Z, groups=groups)
     assert model.maximum == "no finite maximum"
@@ -504,7 +508,7 @@ def test_run_off_fit_takes_the_information_in_logs(monkeypatch):
         return original(self, eta)
 
     monkeypatch.setattr(cl.CoxInformation, "_in_logs", spy)
-    with warnings.catch_warnings(record=True) as caught:
+    with warnings.catch_warnings(record=True) as caught, fit_anyway():
         warnings.simplefilter("always")
         model = CoxFrailty.fit(x, Z=Z, c=c, groups=g, theta=0.5)
     assert [w.category for w in caught] == [UserWarning]
@@ -518,7 +522,7 @@ def test_run_off_fit_takes_the_information_in_logs(monkeypatch):
     monkeypatch.setattr(
         cf._CoxFrailtyEM, "_schur_covariance", lambda *args: None
     )
-    with warnings.catch_warnings():
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         dense = CoxFrailty.fit(x, Z=Z, c=c, groups=g, theta=0.5)
     np.testing.assert_allclose(se[1], dense.standard_errors()[1], rtol=1e-8)

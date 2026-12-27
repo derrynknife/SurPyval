@@ -42,6 +42,7 @@ from surpyval.univariate.information_criteria import (
 )
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.utils import is_missing_event
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import (
     check_covariate_rows,
     coefficient_names,
@@ -50,11 +51,15 @@ from surpyval.utils.covariates import (
 from surpyval.utils.data_formats import xcnt_handler
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import check_columns
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    combined_maximum,
     maximum_entry,
+    reached,
     restored_maximum,
     warn_no_maximum,
     warn_unverified,
@@ -76,7 +81,9 @@ from surpyval.utils.validation import (
     no_covariance_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 from .._aliasing import aliased_bound, expand, fit_columns
 from .._fit_skeleton import covariate_center
@@ -91,6 +98,7 @@ from ..proportional_hazards.cox_likelihood import (
     strata_labels,
 )
 from ..proportional_hazards.cox_ph import CoxPH
+from ..proportional_hazards.cox_separation import LEAVE_OUT, refused_as
 from ..regression_data import (
     FrameDesign,
     check_covariate_width,
@@ -102,6 +110,7 @@ from ..semi_parametric_regression_model import (
     SemiParametricRegressionModel,
     hazard_steps,
 )
+from ._cox_curve_bounds import MixedEffectsCurvesMixin
 from ._mixed_cox import SD_MAX, MixedCoxEngine, Solution, TermDesign
 from .families import lognormal_log_integral
 
@@ -112,9 +121,11 @@ _ORIGIN_HINT = (
 _NO_RANDOM = (
     "random() is not available for a mixed-effects Cox model: its baseline "
     "is a step function that stops at the last event time. Draw from a "
-    "parametric frailty model of the same data instead, "
-    "Frailty(Weibull, family='lognormal').fit(...).random(...), or from "
-    "CoxPH."
+    "regression without the random effects, fitted to the same data: "
+    "WeibullPH.fit(x, Z, c).random(size, Z), or CoxPH.fit(x, Z, "
+    "c).random(size, Z), whose draws past the last event time are inf. A "
+    "group's own lives are its predicted quantiles at random "
+    "probabilities, qf(p, Z, group=group), nan past that time."
 )
 
 
@@ -643,9 +654,7 @@ def _prepare(
     if not np.all(np.isin(c, (0, 1))):
         raise ValueError(
             "The mixed-effects Cox model supports only observed (c=0) and "
-            "right-censored (c=1) rows; fit interval or left-censored "
-            "data with a parametric frailty model, "
-            "Frailty(Weibull, family='lognormal')."
+            "right-censored (c=1) rows. " + who_takes("inspected", "frailty")
         )
     x = np.asarray(x_h, dtype=float)
     if x.ndim == 2:
@@ -862,10 +871,21 @@ def _fit(
     p_all = Zfull.shape[1]
     tl_cox = tl if data.truncated else None
     strata_arg = None if data.strata is None else data.strata
-    maximum = "verified"
+    # (a proof of the Cox fit's maximum is none of this model's)
+    maximum = reached(True)
     cox = None
     if p_all:
-        with collecting_warnings() as caught:
+        ways = (
+            f"{LEAVE_OUT}; or keep it with CoxPH.fit(..., firth=True) or "
+            "CoxPH.fit(..., penalizer=0.1), which have no random effects."
+        )
+        with (
+            collecting_warnings() as caught,
+            refused_as(
+                ways,
+                what="the partial likelihood, whatever the random effects,",
+            ),
+        ):
             cox = CoxPH.fit(
                 x,
                 Zfull,
@@ -876,7 +896,7 @@ def _fit(
                 strata=strata_arg,
                 center=True,
             )
-        maximum = cox.maximum
+        maximum = combined_maximum([cox.maximum, maximum])
         for caught_warning in caught:
             warnings.warn(
                 str(caught_warning.message),
@@ -921,7 +941,9 @@ def _fit(
                 "variances with variance=",
             )
     sol = engine.solve(psi, beta0)
-    if (engine.not_converged and not sol.converged) and maximum == "verified":
+    if (
+        engine.not_converged and not sol.converged
+    ) and maximum in PASSED_CHECKS:
         maximum = "unverified"
         warn_unverified(
             "The mixed-effects Cox fit",
@@ -1060,7 +1082,9 @@ def _term_record(
 # -- the model ------------------------------------------------------------
 
 
+@names_its_missing_bounds
 class CoxMixedEffectsModel(
+    MixedEffectsCurvesMixin,
     ConditionalSurvivalMixin,
     InformationCriteriaMixin,
     DiagnoseMixin,
@@ -1194,6 +1218,7 @@ class CoxMixedEffectsModel(
         coefficients)."""
         return np.flatnonzero(np.isnan(np.asarray(self.beta, dtype=float)))
 
+    @says_its_state
     def covariance(self) -> np.ndarray:
         """The fixed coefficients' covariance, in the order of
         ``parameter_names``: the fixed block of the inverse of the
@@ -1203,6 +1228,7 @@ class CoxMixedEffectsModel(
             raise no_covariance_error()
         return np.asarray(self._covariance)
 
+    @says_its_state
     def standard_errors(self) -> np.ndarray:
         """The fixed coefficients' Wald standard errors."""
         return standard_errors_of(self.covariance())
@@ -1217,13 +1243,14 @@ class CoxMixedEffectsModel(
             se = np.sqrt(np.diag(self._covariance))
             return 2 * norm.sf(np.abs(self.beta / se))
 
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: "str | None" = None,
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> np.ndarray:
         """The bound on a fixed coefficient, by name; the variance
@@ -1890,7 +1917,7 @@ class CoxMixedEffectsModel(
 
     def random(self, *args: Any, **kwargs: Any) -> Any:
         """Refused: see the message."""
-        raise NotImplementedError(_NO_RANDOM)
+        raise NotAvailable(_NO_RANDOM)
 
     # -- printout and serialisation ------------------------------------------
 
@@ -2145,7 +2172,7 @@ def lognormal_cox_frailty(
         if curvature > 0:
             theta_var = float(theta_hat**2 / curvature)
         engine.solve(psi, beta0)
-    if not sol.converged and maximum == "verified":
+    if not sol.converged and maximum in PASSED_CHECKS:
         maximum = "unverified"
         warn_unverified(
             "The log-normal Cox frailty fit",

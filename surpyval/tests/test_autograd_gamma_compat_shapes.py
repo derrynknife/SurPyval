@@ -253,6 +253,32 @@ def test_the_second_shape_derivatives_of_log_q_at_a_small_shape(
 
 
 @pytest.mark.parametrize(
+    "a, x, in_shape, mixed",
+    [
+        # mpmath, 80 digits
+        (1e-12, 0.5, -0.9001060611767788, 1.2130613194263438),
+        (1e-7, 0.3, -1.1442706754384626, 2.4693942066914816),
+        (1e-3, 1e-6, -1.6425312018582416, 999999.0019975015),
+        (1e-3, 0.8, -0.6295442983600145, 0.5624073594459928),
+        (0.0168, 2.5, -0.08946050188204838, 0.03451944476260621),
+        (0.09, 9.0, -9.603080984295283e-05, 2.1637802615691102e-05),
+        (0.09, 12.0, -4.174726668494175e-06, 8.465043824135517e-07),
+        (0.05, 30.0, -3.1530804362911395e-14, 4.538506854743074e-15),
+    ],
+)
+def test_the_second_shape_derivatives_of_log_p_at_a_small_shape(
+    a, x, in_shape, mixed
+):
+    # Differences until #2043: nan below 2e-7, and up to 1e-8 off above
+    first = grad(gammaincln, 0)
+    assert grad(first, 0)(a, x) == pytest.approx(in_shape, rel=1e-9)
+    assert grad(first, 1)(a, x) == pytest.approx(mixed, rel=1e-13)
+    # (and among rows of ordinary shapes)
+    many = grad(lambda v: anp.sum(first(v[0], x) + first(v[1], x)))
+    assert many(np.array([a, 0.7]))[0] == grad(first, 0)(a, x)
+
+
+@pytest.mark.parametrize(
     "shape, curvature", [(1e-3, 1.5431496463789), (1e-5, 1.5425629679743)]
 )
 def test_a_truncated_gammas_curvature_at_a_small_shape(shape, curvature):
@@ -343,7 +369,7 @@ def test_the_covariance_of_a_doubly_truncated_gamma():
     )
     x = x[(x > tl) & (x < tr)]
     model = Gamma.fit(x, tl=tl, tr=tr)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     exact = variance_of_the_shape(model, window_neg_ll(x, tl, tr))
     assert model.covariance()[0, 0] == pytest.approx(exact, rel=1e-3)
 
@@ -358,7 +384,7 @@ def test_the_covariance_of_a_truncated_gamma_with_a_large_shape(low):
     tr = shape + shape**0.5
     x = x[(x > tl) & (x < tr)]
     model = Gamma.fit(x, tr=tr, **({"tl": tl} if low else {}))
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     exact = variance_of_the_shape(model, window_neg_ll(x, tl, tr))
     assert model.covariance()[0, 0] == pytest.approx(exact, rel=3e-3)
 

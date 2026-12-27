@@ -327,7 +327,7 @@ OFFSET_DATA = np.round(10 + surv.Weibull.random(30, 20, 3, random_state=1), 2)
 
 def test_falls_out_for_an_offset_and_an_mpp_fit():
     offset = surv.Weibull.fit(OFFSET_DATA, offset=True)
-    assert offset.maximum == "verified"
+    assert offset.maximum == "local maximum"
     with pytest.warns(UserWarning) as caught:
         check = offset.coverage_check([25.0], n_sim=10, random_state=4)
     # the model's own Wald bound says it holds the offset at its

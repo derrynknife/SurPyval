@@ -1,3 +1,6 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from copy import copy
 from typing import TYPE_CHECKING, Any
 
@@ -14,7 +17,81 @@ from surpyval.univariate.nonparametric.plotting_positions import (
     plotting_positions,
 )
 from surpyval.univariate.parametric.fitters import offset_step
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.validation import check_option
+
+#: Set while another fit reads its starting point off a probability plot.
+_STARTING_POINT: ContextVar[bool] = ContextVar(
+    "surpyval_mpp_starting_point", default=False
+)
+
+
+@contextmanager
+def starting_point() -> Iterator[None]:
+    """While another method's fit takes its starting point from a
+    probability plot (``_parameter_initialiser``): a plot of too few
+    points to fix the line then gives the fallback of :func:`_rr_fit`, a
+    usable place to start from, where the user's own ``how="MPP"`` fit is
+    refused (:func:`_refuse_too_few_points`).
+
+    Examples
+    --------
+    >>> from surpyval import Weibull
+    >>> from surpyval.univariate.parametric.fitters.mpp import starting_point
+    >>> with starting_point():
+    ...     Weibull.fit([10, 10, 10], how="MPP").params
+    array([10.,  1.])
+    """
+    token = _STARTING_POINT.set(True)
+    try:
+        yield
+    finally:
+        _STARTING_POINT.reset(token)
+
+
+def _refuse_too_few_points(
+    dist: Any,
+    plotted: npt.ArrayLike,
+    offset: bool = False,
+    failures: int = 0,
+    heuristic: str | None = None,
+) -> None:
+    """Refuse a probability plot with fewer distinct times ``plotted``
+    than the parameters it is to give (the offset is one). A line through
+    one point has any slope, and with an offset to choose as well a
+    two-parameter family's plot is exactly straight for every offset
+    below two points, so the parameters would be made up: a single
+    failure time gave a Weibull a shape of 1 without a word. ``failures``
+    is the number of distinct failure times, some of which ``heuristic``
+    may have put at a probability of 0 or 1, which the plot cannot show."""
+    if _STARTING_POINT.get():
+        return
+    times = np.unique(np.asarray(plotted, dtype=float))
+    needed = dist.k + int(bool(offset))
+    if times.size >= needed:
+        return
+    names = [*dist.parameter_names, *(["gamma"] if offset else [])]
+    where = ", ".join(f"{t:g}" for t in times)
+    message = (
+        f"A probability plot cannot fit {dist.name}'s {needed} parameters "
+        f"({', '.join(map(str, names))}): it needs failures at {needed} or "
+        f"more distinct times, and has {times.size or 'none'}"
+        + (f" (at {where})" if times.size else "")
+        + ", through which many lines pass equally well. "
+    )
+    if failures >= needed:
+        message += (
+            f"The data have {failures} distinct failure times, but "
+            f"heuristic={heuristic!r} puts the others at a probability of "
+            "0 or 1, which the plot cannot show: use another, such as the "
+            "default 'Nelson-Aalen'."
+        )
+    else:
+        message += "Provide failures at more distinct times, " + (
+            "fit without the offset, " if offset else ""
+        )
+        message += "or hold a parameter with how='MLE' and `fixed=`."
+    raise NoFiniteMaximumError(message)
 
 
 def _rr_fit(a: npt.NDArray, b: npt.NDArray) -> Any:
@@ -22,7 +99,11 @@ def _rr_fit(a: npt.NDArray, b: npt.NDArray) -> Any:
     Least-squares line of ``b`` on ``a``, guarding the degenerate case.
 
     A probability plot needs at least two distinct abscissae to have a
-    slope. With fewer -- a single observation, or a sample whose values
+    slope. The user's own fit is refused with fewer
+    (:func:`_refuse_too_few_points`); what follows is for the plots that
+    other fits start from (:func:`starting_point`).
+
+    With fewer -- a single observation, or a sample whose values
     are all tied -- ``polyfit`` is rank deficient and returns a nan
     slope. That nan is not caught anywhere: it becomes the seed for the
     maximum likelihood fit, which then starts at nan, produces a nan
@@ -80,7 +161,9 @@ def mpp_from_ecfd(
 
     with np.errstate(all="ignore"):
         y_pp = dist.mpp_y_transform(y_pp)
-        x_pp = dist.mpp_x_transform(x_pp)
+        x_ = x_pp
+        x_pp = dist.mpp_x_transform(x_)
+        _refuse_too_few_points(dist, x_[np.isfinite(x_pp)])
         params = _rr_fit(x_pp, y_pp)
 
     params = np.array(dist.unpack_rr(params, "y"))
@@ -115,6 +198,12 @@ def mpp(model: "Parametric") -> dict[str, Any]:
     check_option("rr", rr, ("x", "y"))
 
     if hasattr(dist, "mpp"):
+        if offset:
+            x_, _, d, _ = plotting_positions(
+                x=x, c=c, n=n, t=t, heuristic=heuristic
+            )
+            seen = x_[np.isfinite(x_) & (on_d_is_0 | (d > 0))]
+            _refuse_too_few_points(dist, seen, offset)
         results = dist.mpp(
             x,
             c,
@@ -181,6 +270,12 @@ def mpp(model: "Parametric") -> dict[str, Any]:
     y_pp = y_[mask]
     x_pp = x_[mask]
     y_pp = dist.mpp_y_transform(y_pp)
+
+    with np.errstate(all="ignore"):
+        shown = bool(offset) | np.isfinite(dist.mpp_x_transform(x_pp))
+    _refuse_too_few_points(
+        dist, x_pp[shown], offset, np.unique(x_).size, heuristic
+    )
 
     if offset:
         # Below the first plotted failure, and below every other seen

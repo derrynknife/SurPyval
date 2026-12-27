@@ -3,6 +3,8 @@ parameters that are alike are parted (``SplitStartSearch``)."""
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import numpy.typing as npt
 
@@ -26,15 +28,24 @@ class SplitStartSearch(EdgeStartSearch):
     has 0.60864 (#1993). There is no slope either where a stage takes no
     time, its rate having run off, and the family says how to bring it back.
 
+    On truncated data a family can give members far from the point as well
+    (``dist._lr_far_members``), where another fit about as good goes further:
+    the 95% lower bound on a survival of 120 draws of a ``Beta4`` was 0.492,
+    of fits with an end of the support near the data, where those with it
+    further off reach 0.470 (#2043).
+
     Once a side has its answer, it is searched for again from the estimate
     and from that answer with the two parted, then from what that finds,
     until it finds no more. Each end so found is a point of the region, and
     is the bound where it is beyond the answer.
     """
 
+    #: Whether the members to start again from are far ones
+    _far = False
+
     def solve_side(self, direction: float) -> float:
         answer = super().solve_side(direction)
-        splits = getattr(getattr(self.model, "dist", None), "_lr_splits", None)
+        splits = self._other_members()
         if splits is None or not np.isfinite(answer):
             return answer
         starts = [self.u_hat]
@@ -59,6 +70,19 @@ class SplitStartSearch(EdgeStartSearch):
         self.known.append(end)
         return self.settle(direction, end[0])
 
+    def _other_members(self) -> Any:
+        """The function of the parameters that gives the members to start
+        again from, or ``None``."""
+        dist = getattr(self.model, "dist", None)
+        splits = getattr(dist, "_lr_splits", None)
+        far = getattr(dist, "_lr_far_members", None)
+        self._far = (
+            splits is None
+            and far is not None
+            and self.model._lr_problem().truncated()
+        )
+        return far if self._far else splits
+
     @staticmethod
     def _beyond(
         direction: float, end: tuple[float, npt.NDArray], answer: float
@@ -70,22 +94,40 @@ class SplitStartSearch(EdgeStartSearch):
     def _end_from(
         self, direction: float, u: npt.NDArray, theta: npt.NDArray
     ) -> tuple[float, npt.NDArray] | None:
-        """The extreme that the search from ``theta``, the parameters at
-        ``u`` parted, finds, and where, or ``None``. (The start is brought
-        back towards ``u``, a point of the region, until it is one.)"""
+        """The extreme that the search from ``theta``, a member that the
+        family gives for the parameters at ``u``, finds, and where, or
+        ``None``. (The start is brought back towards ``u``, a point of the
+        region, until it is one. A member far off is started from as it is
+        as well: from an answer on the boundary the whole way to it can be
+        outside the region, by 2e-6 to 0.003, and there was no start.)"""
         to = [c.to_u(theta[j]) for c, j in zip(self.free_coords, self.free)]
-        start = self.model._lr_start(np.array(to), self.box)
+        member = self.model._lr_start(np.array(to), self.box)
+        start = member
+        starts = []
         for _ in range(10):
             if self.dev_u(start) <= self.crit:
+                starts.append(start)
                 break
             start = 0.5 * (start + u)
-        else:
-            return None
+        if self._far and start is not member and self.dev_u(member) < np.inf:
+            starts.append(member)
+        ends = [
+            end
+            for at in starts
+            if (end := self._extreme_from(direction, at)) is not None
+        ]
+        return max(ends, key=lambda end: direction * end[0], default=None)
+
+    def _extreme_from(
+        self, direction: float, start: npt.NDArray
+    ) -> tuple[float, npt.NDArray] | None:
+        """The extreme that the search from ``start`` finds, a point of the
+        region, and where, or ``None``."""
         x = self.extreme(direction, start, self.crit)
         if x is not None and not self.dev_u(x) <= self.crit:
             outside = x
             x = self.back_onto_boundary(outside, self.crit)
-            if x is None:
+            if x is None and self.dev_u(start) <= self.crit:
                 x = self.onto_boundary(start, outside, self.crit)
         if x is None or not np.isfinite(self.psi_u(x)):
             return None

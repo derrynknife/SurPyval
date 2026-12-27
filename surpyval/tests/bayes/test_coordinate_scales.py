@@ -22,7 +22,10 @@ tolerance moves ``log sf`` in proportion to ``|log sf|``, so a value of
 of its log, from the peak search's last digits.
 """
 
+import json
+
 import numpy as np
+import pandas as pd
 import pytest
 
 import surpyval as sp
@@ -137,9 +140,9 @@ def _non_centred(seed, mean):
     return x * np.exp(-0.3 * (z1 - mean) - 0.4 * z0), z1, z0
 
 
-#: The (seed, mean) designs a Weibull PH fit refuses for overflowing on
-#: the user's scale, as test_a_posterior_that_overflows_on_the_users_
-#: scale_is_refused pins.
+#: The (seed, mean) designs whose Weibull PH baseline at covariates of 0
+#: some of the posterior's points cannot hold: test_a_baseline_past_the_
+#: largest_number_is_held_at_the_means.
 _OVERFLOWS = {(seed, 1000.0) for seed in (460211, 460212, 460214, 460215)}
 
 
@@ -158,11 +161,9 @@ def test_a_covariates_origin_does_not_change_the_posterior(seed, fitter, mean):
     Rule (fixed before this run, after the predictions were moved to the
     covariates' means): the coefficient's interval, ``sf`` at t = 10 at
     the covariate's mean and its interval within 1e-5 relative, at every
-    mean, for all six designs; a refusal only where it is pinned
-    (``_OVERFLOWS``)."""
+    mean, for all six designs, those held at the means
+    (``_OVERFLOWS``) included."""
     x, z1, z0 = _non_centred(seed, mean)
-    if (seed, mean) in _OVERFLOWS and fitter is sp.WeibullPH:
-        return
     fits = []
     for z in (z1, z1 - z1.mean()):
         model = quietly(fitter.fit_bayes, x, np.column_stack([z, z0]))
@@ -178,12 +179,143 @@ def test_a_covariates_origin_does_not_change_the_posterior(seed, fitter, mean):
         np.testing.assert_allclose(got, ref, rtol=1e-5)
 
 
-def test_a_covariate_too_far_from_0_for_the_fit_is_refused_by_it():
+FAR = 1e4
+#: (test_a_covariates_origin_does_not_change_the_posterior's)
+RULE = 1e-5
+
+
+@pytest.fixture(scope="module")
+def far():
+    """A fit whose maximum-likelihood baseline at 0 cannot be held either,
+    and the same with the covariates less the means."""
+    x, z1, z0 = _non_centred(460210, FAR)
+    Z = np.column_stack([z1, z0])
+    model = quietly(sp.WeibullPH.fit_bayes, x, Z)
+    return x, Z, model, quietly(sp.WeibullPH.fit_bayes, x, Z - Z.mean(axis=0))
+
+
+def test_every_prediction_of_a_baseline_held_at_the_means(far):
+    x, Z, model, centred = far
+    t, q = np.array([3.0, 10.0]), Z[:2]
+    qc = q - Z.mean(axis=0)
+    for name in ("sf", "ff", "df", "hf", "Hf"):
+        np.testing.assert_allclose(
+            getattr(model, name)(t, q), getattr(centred, name)(t, qc), RULE
+        )
+        np.testing.assert_allclose(
+            model.cri(t, q, on=name), centred.cri(t, qc, on=name), RULE
+        )
+    np.testing.assert_allclose(
+        model.qf([0.1, 0.5], q), centred.qf([0.1, 0.5], qc), RULE
+    )
+    np.testing.assert_allclose(
+        model.quantile_cri(0.1, q[:1]), centred.quantile_cri(0.1, qc[:1]), RULE
+    )
+    lives, rows = model.random(4, q, random_state=1)
+    np.testing.assert_allclose(
+        lives, centred.random(4, qc, random_state=1)[0], RULE
+    )
+    np.testing.assert_array_equal(
+        np.unique(rows, axis=0), np.unique(q, axis=0)
+    )
+    # and through the ordinary models it gives out
+    np.testing.assert_allclose(
+        model.function_cri(lambda m: m.sf(10.0, q[:1])),
+        centred.function_cri(lambda m: m.sf(10.0, qc[:1])),
+        RULE,
+    )
+    plug = model.at_params()
+    medians = [model.posterior.quantile("alpha_at_means", 0.5)]
+    np.testing.assert_allclose(
+        plug.sf(t, q),
+        centred.mle.with_params([*medians, *model.params[1:]]).sf(t, qc),
+        RULE,
+    )
+    np.testing.assert_allclose(model.mle.sf(t, q), centred.mle.sf(t, qc), RULE)
+    np.testing.assert_allclose(model.loo().elpd, centred.loo().elpd, RULE)
+    again = sp.from_dict(json.loads(json.dumps(model.to_dict())))
+    np.testing.assert_array_equal(again.sf(t, q), model.sf(t, q))
+    with pytest.raises(ValueError, match="alpha_at_means"):
+        again.param_cri("alpha")
+
+
+def test_what_a_baseline_held_at_the_means_reports(far):
+    x, Z, model, centred = far
+    # (off the draws, as a fit with its baseline at 0 reads them; the
+    # centred fit's are its normal's)
+    for name, own in (("coef_0", "coef_0"), ("alpha", "alpha_at_means")):
+        post = centred.posterior
+        column = post.points[:, post.parameter_names.index(name)]
+        np.testing.assert_allclose(
+            model.param_cri(own), post.wquantile(column, [0.025, 0.975]), RULE
+        )
+    said = model.summary()
+    assert "alpha is the baseline's at covariates of 0" in said
+    (row,) = [s for s in said.splitlines() if s.startswith("  alpha_at_means")]
+    middle = model.posterior.quantile("alpha_at_means", 0.5)
+    assert float(row.split()[1]) == pytest.approx(middle, rel=1e-3)
+    assert float(row.split()[-1]) == pytest.approx(
+        centred.mle.params[0], rel=1e-3
+    )
+    assert sorted(model.compare().table) == ["beta", "coef_0", "coef_1"]
+    # it compares with another fit of the same rows, and only of them
+    other = quietly(sp.LogNormalAFT.fit_bayes, x, Z)
+    quietly(sp.bayes.compare, [model, other])
+    with pytest.raises(ValueError):
+        quietly(sp.bayes.compare, [model, centred])
+    # as a prior, the parameters that have a number
+    belief = {"coef_0": model.as_prior(param="coef_0")}
+    quietly(sp.WeibullPH.fit_bayes, x, Z, priors=belief)
+    with pytest.raises(ValueError, match="name the other parameters"):
+        model.as_prior()
+
+
+def test_a_belief_about_a_baseline_that_has_no_number():
     # at a mean of 1e4 the maximum-likelihood fit itself refuses, and
-    # the Bayesian fit with it, saying so
-    x, z1, z0 = _non_centred(460210, 1e4)
+    # the Bayesian fit with it where a prior or a value is of that baseline
+    x, z1, z0 = _non_centred(460210, FAR)
+    Z = np.column_stack([z1, z0])
+    prior = {"alpha": sp.prior.around(10, between=(5, 20))}
     with pytest.raises(ValueError, match="maximum-likelihood fit"):
-        quietly(sp.WeibullPH.fit_bayes, x, np.column_stack([z1, z0]))
+        quietly(sp.WeibullPH.fit_bayes, x, Z, priors=prior)
+    # held at a value at 0 it is there, and the fit with it
+    model = quietly(sp.WeibullPH.fit_bayes, x, Z, fixed={"alpha": 10.0})
+    assert model.center is None and model.params[0] == 10.0
+    # (a prior on another parameter is no matter)
+    prior = {"beta": sp.prior.around(1.5, between=(1, 2))}
+    model = quietly(sp.WeibullPH.fit_bayes, x, Z, priors=prior)
+    assert model.center is not None
+
+
+def test_a_far_covariate_from_a_dataframe():
+    x, z1, z0 = _non_centred(460210, FAR)
+    df = pd.DataFrame({"t": x, "year": z1, "new": z0})
+    model = quietly(
+        sp.WeibullPH.fit_bayes_from_df, df, x_col="t", Z_cols=["year", "new"]
+    )
+    plain = quietly(sp.WeibullPH.fit_bayes, x, np.column_stack([z1, z0]))
+    assert model.parameter_names == ["alpha", "beta", "year", "new"]
+    np.testing.assert_allclose(
+        model.sf(10.0, df[["year", "new"]].iloc[:3]),
+        plain.sf(10.0, np.column_stack([z1, z0])[:3]),
+        1e-12,
+    )
+
+
+def test_a_rate_too_small_to_hold_is_held_at_the_means():
+    # (the draws' rates at 0 are e^{-beta' 1000}: some rounded to 0, and
+    # their predictions were lost)
+    x, z1, z0 = _non_centred(460210, 2500.0)
+    fits = [
+        quietly(sp.ExponentialPH.fit_bayes, x, np.column_stack([z, z0]))
+        for z in (z1, z1 - z1.mean())
+    ]
+    assert fits[0].center is not None
+    np.testing.assert_allclose(
+        fits[0].cri(10.0, [[z1.mean(), 0.5]]),
+        fits[1].cri(10.0, [[0.0, 0.5]]),
+        1e-5,
+    )
 
 
 @pytest.mark.parametrize("mean", [50.0, 1000.0])
@@ -195,30 +327,33 @@ def test_the_laplace_normal_at_the_means_has_the_exact_curvature(seed, mean):
     standard deviations), for the six seeded designs at a covariate
     mean of 50 and of 1000 (strongly correlated in the parameters' own
     coordinates: their correlation matrix's smallest eigenvalue about
-    3e-7), where the fit is not refused for overflowing on the user's
-    scale (a refusal added after the first run; then the test checks
-    the refusal's advice instead)."""
+    3e-7), those whose baseline is held at the means included."""
     from surpyval.bayes.regression import RegressionTarget
     from surpyval.bayes.result import bind, log_posterior
 
     x, z1, z0 = _non_centred(seed, mean)
-    try:
-        model = quietly(sp.WeibullPH.fit_bayes, x, np.column_stack([z1, z0]))
-    except ValueError as e:
-        # (at 1000, four of the six overflow on the user's scale and are
-        # refused: test_a_posterior_that_overflows_on_the_users_scale_...)
-        assert mean >= 1000 and "Centre the covariates" in str(e), e
-        return
-    working = model.diagnostics["working_normal"]
+    model = quietly(sp.WeibullPH.fit_bayes, x, np.column_stack([z1, z0]))
+    held = (seed, mean) in _OVERFLOWS
+    assert (model.center is not None) == held
+    if held:
+        # (its engine's normal is that of the fit to the covariates less
+        # their means, in the parameters there)
+        Z = np.column_stack([z1, z0]) - model.center
+        model = quietly(sp.WeibullPH.fit_bayes, x, Z)
+    working = (
+        model.posterior.normal if held else model.diagnostics["working_normal"]
+    )
     mode = np.asarray(working["mean"])
     sd = np.sqrt(np.diag(np.asarray(working["cov"])))
-    target = RegressionTarget(model.mle)
+    target = model.target if held else RegressionTarget(model.mle)
     bound, _ = bind(target, None)
     log_post = log_posterior(target, bound)
     rp = target.reparam(bound)
 
     def in_u(u):
         u = np.atleast_2d(u)
+        if rp is None:
+            return log_post(u)
         return log_post(rp.inverse(u)) + rp.log_det(u)
 
     d = mode.size
@@ -275,8 +410,8 @@ def test_a_well_conditioned_design_is_not_refused():
 
 
 #: The location-scale AFT designs refused at a covariate mean of 1000 for
-#: overflowing on the user's scale (``mu = mu_c e^{beta' zbar}``), as
-#: test_a_location_scale_aft_that_overflows_is_refused pins.
+#: overflowing on the user's scale (``mu = mu_c e^{beta' zbar}``), and
+#: since held at the means.
 _AFT_OVERFLOWS = {
     (460214, "LogisticAFT"),
     (460215, "NormalAFT"),
@@ -286,11 +421,15 @@ _AFT_OVERFLOWS = {
 
 
 @pytest.mark.parametrize("seed, name", sorted(_AFT_OVERFLOWS))
-def test_a_location_scale_aft_that_overflows_is_refused(seed, name):
-    # 1 to 13 of 1024 points have an infinite mu at covariates of 0
+def test_a_location_scale_aft_that_overflows_is_held(seed, name):
+    # 1 to 13 of 1024 points have an infinite mu at covariates of 0, and
+    # sigma with it
     x, z1, z0 = _non_centred(seed, 1000.0)
-    with pytest.raises(ValueError, match="Centre the covariates"):
-        quietly(getattr(sp, name).fit_bayes, x, np.column_stack([z1, z0]))
+    Z = np.column_stack([z1, z0])
+    model = quietly(getattr(sp, name).fit_bayes, x, Z)
+    assert np.isnan(model.params).tolist() == [True, True, False, False]
+    with pytest.raises(ValueError, match="sigma_at_means"):
+        model.param_cri("sigma")
 
 
 @pytest.mark.parametrize("mean", [50.0, 1000.0])
@@ -309,14 +448,9 @@ def test_the_default_location_prior_is_flat_at_the_means(seed, fitter, mean):
     interval [0.603, 1.367] where the centred fit's is [0.146, 0.476]).
     Rule (fixed before the run): with the covariate centred or near
     ``mean``, the coefficient's interval, ``sf`` at t = 10 at the
-    covariate's mean and its interval within 1e-5 relative; a refusal
-    only where it is pinned (``_AFT_OVERFLOWS``)."""
+    covariate's mean and its interval within 1e-5 relative, those held
+    at the means (``_AFT_OVERFLOWS``) included."""
     x, z1, z0 = _non_centred(seed, mean)
-    name = {sp.NormalAFT: "NormalAFT", sp.GumbelAFT: "GumbelAFT"}.get(
-        fitter, "LogisticAFT"
-    )
-    if mean >= 1000 and (seed, name) in _AFT_OVERFLOWS:
-        return
     fits = []
     for z in (z1, z1 - z1.mean()):
         model = quietly(fitter.fit_bayes, x, np.column_stack([z, z0]))
@@ -377,17 +511,22 @@ def test_the_prior_data_conflict_check_follows_the_unit_of_time(
 
 
 @pytest.mark.parametrize("seed", sorted(seed for seed, _ in _OVERFLOWS))
-def test_a_posterior_that_overflows_on_the_users_scale_is_refused(seed):
+def test_a_baseline_past_the_largest_number_is_held_at_the_means(seed):
     # At a covariate mean of 1000 the baseline at a covariate of 0 is
     # alpha e^{beta' zbar / shape}: for these four designs 1 to 3 of the
     # 1024 points overflow to an infinite alpha (for seed 460215, 248 of
-    # 4000 draws, which gave an sf interval reaching 1), so the fit is
-    # refused, saying to centre the covariates. (The posterior at the
-    # covariates' means is right; only the user's baseline at 0 cannot
-    # be held: a follow-up.)
+    # 4000 draws, which gave an sf interval reaching 1). The posterior is
+    # held at the covariates' means, where nothing overflows; alpha alone
+    # has no number. (That the rest is unchanged:
+    # test_a_covariates_origin_does_not_change_the_posterior.)
     x, z1, z0 = _non_centred(seed, 1000.0)
-    with pytest.raises(ValueError, match="Centre the covariates"):
-        quietly(sp.WeibullPH.fit_bayes, x, np.column_stack([z1, z0]))
+    with pytest.warns(UserWarning, match="Every prediction is unchanged"):
+        model = sp.WeibullPH.fit_bayes(x, np.column_stack([z1, z0]))
+    np.testing.assert_allclose(model.center, [z1.mean(), 0.5])
+    assert model.parameter_names == ["alpha", "beta", "coef_0", "coef_1"]
+    assert np.isnan(model.params[0]) and np.all(np.isfinite(model.params[1:]))
+    with pytest.raises(ValueError, match="'alpha_at_means' is the baseline"):
+        model.param_cri("alpha")
 
 
 def test_a_scale_far_from_the_posteriors_is_searched_again():

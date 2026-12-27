@@ -84,9 +84,9 @@ from ._shared import _fmt
 from .registry import AdviceRule, Check, Context, Family, Panel, register
 
 #: The bootstrap resamples behind the Cramer-von Mises p-value when
-#: ``diagnose()`` is not given ``n_boot``: 99, so that the p-value is a
-#: multiple of 0.01.
-N_BOOT = 99
+#: ``diagnose()`` is not given ``n_boot``: 999, so that the p-value is a
+#: multiple of 0.001.
+N_BOOT = 999
 
 _LAPLACE = "Laplace"
 _MIL = "MIL-HDBK-189C"
@@ -106,6 +106,12 @@ _RENEWAL_FITTERS = {
     "G1 Renewal": "GeneralizedOneRenewal",
     "ARA Renewal": "ARA",
     "ARI Recurrence": "ARI",
+    "Proportional Intensity Generalized Renewal": (
+        "ProportionalIntensityRenewal"
+    ),
+    "Proportional Intensity ARA Renewal": "ProportionalIntensityARA",
+    "Proportional Intensity ARI Recurrence": "ProportionalIntensityARI",
+    "Proportional Intensity G1 Renewal": "ProportionalIntensityG1Renewal",
 }
 
 
@@ -132,6 +138,12 @@ def _is_pi(model: Any) -> bool:
     )
 
     return isinstance(model, ProportionalIntensityModel)
+
+
+def _has_covariates(model: Any) -> bool:
+    """Whether the model has covariates: a proportional intensity, or an
+    imperfect-repair model with covariates."""
+    return hasattr(model, "coeffs")
 
 
 def _constant_rate(model: Any) -> bool:
@@ -456,7 +468,7 @@ def _cvm(ctx: Context) -> Any:
 
 def _fit_rows(ctx: Context) -> list[dict]:
     res, caught = _cvm(ctx)
-    covariates = tuple(ctx.names) if _is_pi(ctx.model) else ()
+    covariates = tuple(ctx.names) if _has_covariates(ctx.model) else ()
     test = "Cramer-von Mises, parametric bootstrap"
     if isinstance(res, str):
         return [
@@ -600,7 +612,7 @@ def _between_rows(ctx: Context) -> list[dict]:
             "row); the data have {}.".format(n_items)
         )
         return []
-    covariates = tuple(ctx.names) if _is_pi(ctx.model) else ()
+    covariates = tuple(ctx.names) if _has_covariates(ctx.model) else ()
     test = "Pearson dispersion test of the item counts"
     p = res["p_value"]
     if not math.isfinite(p):
@@ -981,11 +993,16 @@ def _renewal_not_ruled_out(row: Any, ctx: Context) -> str:
 
 
 def _renewal_no_trend(row: Any, ctx: Context) -> str:
+    constant = (
+        "ProportionalIntensityHPP.fit"
+        if _has_covariates(ctx.model)
+        else "HPP.fit"
+    )
     return (
         "No test finds a trend in the rate of failures: the repairs may "
         "be as good as new. The repair rows test that directly "
         "(repair_test()); with exponential times between failures the "
-        "process is a constant rate, HPP.fit."
+        "process is a constant rate, {}.".format(constant)
     )
 
 
@@ -1108,6 +1125,22 @@ def _ari_minimal(row: Any, ctx: Context) -> str:
     )
 
 
+def _ari_minimal_z(row: Any, ctx: Context) -> str:
+    own = _INTENSITY_FITTERS.get(ctx.model.model.dist.name, "CrowAMSAA")
+    fitter = (
+        "ProportionalIntensityHPP.fit(x, Z, ...)"
+        if own == "HPP"
+        else f"ProportionalIntensityNHPP.fit(x, Z, ..., baseline={own})"
+    )
+    return (
+        "The data are consistent with minimal repair (rho = 0, as bad as "
+        "old): a Poisson process with proportional intensities on the "
+        "baseline intensity alone, {}, with one parameter fewer.".format(
+            fitter
+        )
+    )
+
+
 def _repair_is(which: str) -> Any:
     def when(row: Any, ctx: Context) -> bool:
         return row.get("_which") == which and math.isfinite(row["p"])
@@ -1115,8 +1148,82 @@ def _repair_is(which: str) -> Any:
     return when
 
 
+def _perfect_repair_z(row: Any, ctx: Context) -> str:
+    model = ctx.model
+    return (
+        "The data are consistent with perfect repair ({} = {:g}, as good "
+        "as new): a renewal process, whose times between failures follow "
+        "the one lifetime distribution with proportional hazards. It is "
+        "PH({}).fit on the times between failures with each item's "
+        "covariates, with one parameter fewer.".format(
+            model._restoration_param_name,
+            _repair_values(model)["perfect"],
+            model.model.dist.name,
+        )
+    )
+
+
+def _minimal_repair_z(row: Any, ctx: Context) -> str:
+    model = ctx.model
+    return (
+        "The data are consistent with minimal repair ({} = {:g}, as bad "
+        "as old): a non-homogeneous Poisson process with proportional "
+        "intensities whose baseline cumulative intensity is the lifetime "
+        "distribution's cumulative hazard -- for a Weibull lifetime "
+        "ProportionalIntensityNHPP.fit(x, Z, ..., baseline=CrowAMSAA) -- "
+        "with one parameter fewer.".format(
+            model._restoration_param_name, _repair_values(model)["minimal"]
+        )
+    )
+
+
+def _renewal_misfit_z(row: Any, ctx: Context) -> str:
+    return (
+        "The event times depart from the fitted {} (the Cramer-von Mises "
+        "test; see d.plot('fit')). Try another lifetime distribution "
+        "(ProportionalIntensityRenewal.fit(..., dist=...)), the other "
+        "Kijima type (kijima='ii'), a longer memory "
+        "(ProportionalIntensityARA.fit(..., m=...)), another repair model "
+        "(ProportionalIntensityARI.fit with a baseline=, "
+        "ProportionalIntensityG1Renewal.fit), or covariates in Z that are "
+        "missing or enter in another form. Compare the fits with "
+        "aic().".format(_process(ctx.model))
+    )
+
+
+def _no_trend_rule(covariates: bool) -> Any:
+    """Whether a trend row belongs to a report in which no test finds a
+    trend, for a model with (or without) covariates."""
+
+    def when(row: Any, ctx: Context) -> bool:
+        return (
+            _row_test(row) in (_LAPLACE, _MIL)
+            and _no_trend(ctx)
+            and _has_covariates(ctx.model) == covariates
+        )
+
+    return when
+
+
+def _repair_rule(which: str, covariates: bool) -> Any:
+    """Whether a row finds ``which`` repair, for a virtual-age model with
+    (or without) covariates."""
+
+    def when(row: Any, ctx: Context) -> bool:
+        return (
+            _repair_is(which)(row, ctx)
+            and not _ari(ctx)
+            and _has_covariates(ctx.model) == covariates
+        )
+
+    return when
+
+
 def _ari(ctx: Context) -> bool:
-    return getattr(ctx.model, "kind", None) == "ARI Recurrence"
+    return getattr(ctx.model, "kind", None) in (
+        "ARI Recurrence",
+        "Proportional Intensity ARI Recurrence",
+    )
 
 
 def _ari_baseline(fitter: str) -> Any:
@@ -1124,6 +1231,7 @@ def _ari_baseline(fitter: str) -> Any:
         return (
             _repair_is("minimal")(row, ctx)
             and _ari(ctx)
+            and not _has_covariates(ctx.model)
             and _INTENSITY_FITTERS.get(ctx.model.model.dist.name) == fitter
         )
 
@@ -1131,9 +1239,10 @@ def _ari_baseline(fitter: str) -> Any:
 
 
 def _covariate_names(model: Any) -> list[str]:
-    """The covariates of a proportional-intensity model, as its
-    ``summary()`` names its coefficients; none for the others."""
-    if _is_pi(model):
+    """The covariates of a proportional-intensity model or of an
+    imperfect-repair model with covariates, as its ``summary()`` names its
+    coefficients; none for the others."""
+    if _has_covariates(model):
         return list(model._coefficient_names())
     return []
 
@@ -1263,24 +1372,42 @@ IMPERFECT_REPAIR = register(
                 "trend",
                 _renewal_no_trend,
                 ("repair_test", "HPP.fit"),
-                when=lambda row, ctx: _row_test(row) in (_LAPLACE, _MIL)
-                and _no_trend(ctx),
+                when=_no_trend_rule(covariates=False),
+                on=("warn",),
+            ),
+            AdviceRule(
+                "trend",
+                _renewal_no_trend,
+                ("repair_test", "ProportionalIntensityHPP.fit"),
+                when=_no_trend_rule(covariates=True),
                 on=("warn",),
             ),
             AdviceRule(
                 "repair",
                 _perfect_repair,
                 ("SurpyvalData.to_gaps",),
-                when=lambda row, ctx: _repair_is("perfect")(row, ctx)
-                and not _ari(ctx),
+                when=_repair_rule("perfect", covariates=False),
+                on=("warn",),
+            ),
+            AdviceRule(
+                "repair",
+                _perfect_repair_z,
+                ("PH",),
+                when=_repair_rule("perfect", covariates=True),
                 on=("warn",),
             ),
             AdviceRule(
                 "repair",
                 _minimal_repair,
                 ("CrowAMSAA.fit",),
-                when=lambda row, ctx: _repair_is("minimal")(row, ctx)
-                and not _ari(ctx),
+                when=_repair_rule("minimal", covariates=False),
+                on=("warn",),
+            ),
+            AdviceRule(
+                "repair",
+                _minimal_repair_z,
+                ("ProportionalIntensityNHPP.fit(baseline=)",),
+                when=_repair_rule("minimal", covariates=True),
                 on=("warn",),
             ),
             *(
@@ -1294,6 +1421,18 @@ IMPERFECT_REPAIR = register(
                 for fitter in _INTENSITY_FITTERS.values()
             ),
             AdviceRule(
+                "repair",
+                _ari_minimal_z,
+                (
+                    "ProportionalIntensityNHPP.fit(baseline=)",
+                    "ProportionalIntensityHPP.fit",
+                ),
+                when=lambda row, ctx: _repair_is("minimal")(row, ctx)
+                and _ari(ctx)
+                and _has_covariates(ctx.model),
+                on=("warn",),
+            ),
+            AdviceRule(
                 "fit",
                 _renewal_misfit,
                 (
@@ -1304,6 +1443,20 @@ IMPERFECT_REPAIR = register(
                     "GeneralizedOneRenewal.fit",
                     "aic",
                 ),
+                when=lambda row, ctx: not _has_covariates(ctx.model),
+            ),
+            AdviceRule(
+                "fit",
+                _renewal_misfit_z,
+                (
+                    "ProportionalIntensityRenewal.fit(dist=)",
+                    "ProportionalIntensityRenewal.fit(kijima=)",
+                    "ProportionalIntensityARA.fit(m=)",
+                    "ProportionalIntensityARI.fit(baseline=)",
+                    "ProportionalIntensityG1Renewal.fit",
+                    "aic",
+                ),
+                when=lambda row, ctx: _has_covariates(ctx.model),
             ),
         ),
         notes=_notes,

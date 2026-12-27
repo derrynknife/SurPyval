@@ -1,0 +1,192 @@
+"""A fit of the parametric panel models ends, whatever the hazards run to,
+and says what it reached.
+
+Two things made it run on. The matrix exponential lost accuracy in
+proportion to the rates where units go back and forth between two states,
+and the grid of the likelihood was halved, from 36 nodes to 39,183, in
+search of an accuracy it could not have. And a step far too long for its
+hazards had "probabilities" above 1, so that the search climbed a likelihood
+that the data do not have."""
+
+import warnings
+
+import numpy as np
+import pytest
+
+from surpyval import Weibull, WeibullPH
+from surpyval.multistate import (
+    ParametricPanelMultiState,
+    ParametricPanelMultiStateRegression,
+    _forward,
+)
+from surpyval.multistate._generator import transition_matrix
+from surpyval.multistate._panel_likelihood import ForwardPanelLikelihood
+from surpyval.tests.conformance.registry import CASE_BY_NAME
+from surpyval.utils.no_maximum import fit_anyway
+
+
+def _generator(rates, frm, to, k):
+    return _forward._generators(np.asarray(rates, float), frm, to, k)
+
+
+@pytest.mark.parametrize("size", [1e2, 1e5, 1e8, 1e12, 1e20, 1e29])
+def test_the_exponential_of_two_states_is_its_closed_form(size):
+    # P(0 -> 0) = (b + a exp(-(a + b))) / (a + b)
+    frm, to = np.array([0, 1]), np.array([1, 0])
+    a, b = size * np.array([0.7, 0.37]), size * np.array([0.2, 1.1])
+    P = _forward.exponential(_generator(np.c_[a, b], frm, to, 2))
+    left = np.exp(-(a + b))
+    stay = (b + a * left) / (a + b), (a + b * left) / (a + b)
+    # (scipy's is off by about 1e-16 times the rate: all of it at 1e20)
+    np.testing.assert_allclose(P[:, 0, 0], stay[0], rtol=1e-13)
+    np.testing.assert_allclose(P[:, 1, 1], stay[1], rtol=1e-13)
+    np.testing.assert_allclose(P.sum(axis=2), 1.0, rtol=1e-13)
+
+
+def test_the_exponential_is_that_of_constant_rates():
+    # ``transition_matrix`` takes the rates alone, and never subtracts.
+    rng = np.random.default_rng(8)
+    frm, to = np.nonzero(~np.eye(4, dtype=bool))
+    frm, to = frm[frm < 3], to[frm < 3]  # (the last state is for ever)
+    rates = 10.0 ** rng.uniform(-3, 0, (40, frm.size))
+    rates *= 10.0 ** rng.integers(0, 25, (40, 1))
+    rates[:, to == 3] = rng.uniform(0.1, 1.0, (40, 3))
+    want, _ = transition_matrix(rates, frm, to, 4)
+    got = _forward.exponential(_generator(rates, frm, to, 4))
+    np.testing.assert_allclose(got, want, rtol=1e-11, atol=1e-300)
+
+
+def test_an_ordinary_exponential_is_scipy_s():
+    from scipy.linalg import expm
+
+    rng = np.random.default_rng(9)
+    frm, to = np.nonzero(~np.eye(3, dtype=bool))
+    omega = _generator(rng.uniform(0, 40, (30, frm.size)), frm, to, 3)
+    np.testing.assert_array_equal(_forward.exponential(omega), expm(omega))
+
+
+def test_a_step_too_long_for_its_hazards_is_a_chain():
+    """Rates that change a thousandfold within a step, some past the largest
+    number: every element between 0 and 1, but for the little that the
+    commutator may take."""
+    rng = np.random.default_rng(10)
+    frm, to = np.array([0, 0, 1, 1]), np.array([1, 2, 0, 2])
+    n = 300
+    r1 = 10.0 ** rng.uniform(-3, 8, (n, 4))
+    r2 = r1 * 10.0 ** rng.uniform(0, 3, (n, 4))
+    r2[:3, 0] = 1e200, 1e305, np.inf
+    P = _forward._step_values(
+        np.ones(n), r1, r2, np.zeros((n, 4)), 0.5 * (r1 + r2), frm, to, 3
+    )
+    assert np.isfinite(P).all()
+    np.testing.assert_allclose(P.sum(axis=2), 1.0, rtol=1e-9)
+    assert P.min() > -0.06 and P.max() < 1.06
+
+
+def test_a_grid_within_its_nodes_halves_the_worst_first():
+    # (units going back and forth, at hazards that change in time)
+    frm, to = np.array([0, 1]), np.array([1, 0])
+
+    def H(t, rate):
+        t = np.asarray(t, dtype=float)
+        return np.c_[6 * t**5, 6 * t] if rate else np.c_[t**6, 3 * t**2]
+
+    start, asked = np.linspace(0.0, 2.0, 5), (2.0, 1e-9, frm, to, 2, 0.0)
+    whole, left, _ = _forward.refine(H, start, *asked, 10_000)
+    assert left == 0.0
+    few, left, worst = _forward.refine(H, start, *asked, 40)
+    assert few.size == 40 < whole.size and np.isin(few, whole).all()
+    assert left > 1e-9 and np.isin(start, few).all()
+    # (no step of it is worse than the one it names)
+    _, diff = _forward._halves(H, few, H(few, False), frm, to, 2)
+    assert diff.max() == left == diff[worst]
+
+
+def _resampled(name, rng, times):
+    """The case's data with its subjects drawn again, the last of ``times``
+    draws."""
+    data = CASE_BY_NAME[name].data()
+    i = np.asarray(data["i"])
+    units = np.unique(i)
+    for _ in range(times):
+        drawn = rng.choice(units, units.size)
+    rows = [np.flatnonzero(i == u) for u in drawn]
+    at = np.concatenate(rows)
+    out = {
+        k: np.asarray(v)[at] if np.shape(v)[:1] == i.shape else v
+        for k, v in data.items()
+    }
+    return {
+        **out,
+        "i": np.repeat(np.arange(len(rows)), [r.size for r in rows]),
+    }
+
+
+@pytest.fixture
+def counted(monkeypatch):
+    """``[evaluations, most nodes]`` of the likelihoods taken."""
+    seen = [0, 0]
+    taken = ForwardPanelLikelihood.neg_ll
+
+    def neg_ll(self, models):
+        seen[0] += 1
+        seen[1] = max(seen[1], self.nodes.size)
+        return taken(self, models)
+
+    monkeypatch.setattr(ForwardPanelLikelihood, "neg_ll", neg_ll)
+    return seen
+
+
+def test_a_coefficient_that_runs_off_does_not_need_a_finer_grid(counted):
+    # At a covariate of 1 the rates between healthy and ill run off, to 1e7
+    # and on. Constant hazards need no node but the visits' times. (39,183,
+    # at 0.2 s an evaluation: it had not ended after nine minutes.)
+    data = _resampled(
+        "ParametricPanelMultiStateRegression", np.random.default_rng(0), 6
+    )
+    with warnings.catch_warnings(), fit_anyway():
+        warnings.simplefilter("ignore")
+        model = CASE_BY_NAME["ParametricPanelMultiStateRegression"].fit(data)
+    assert counted[1] <= 40 and counted[0] < 2000
+    assert model.maximum in ("not proven", "no finite maximum")
+    assert model.neg_ll() == pytest.approx(35.288768, abs=2e-5)
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+def test_the_likelihood_climbed_is_one(counted):
+    # (it went to -20 on the way, and the fit to a likelihood of 0)
+    data = _resampled(
+        "ParametricPanelMultiStateRegression",
+        np.random.default_rng([77, 3]),
+        1,
+    )
+    with fit_anyway():
+        model = ParametricPanelMultiStateRegression.fit(
+            **data, model=WeibullPH
+        )
+    assert counted[1] <= 3 * 1365
+    assert 25.0 < model.neg_ll() < 32.0
+    assert model.maximum in ("unverified", "no finite maximum")
+
+
+def test_a_fit_whose_grid_is_held_says_so():
+    data = _resampled(
+        "ParametricPanelMultiState", np.random.default_rng([77, 5]), 1
+    )
+    with pytest.warns(UserWarning, match="change so fast.*visit more often"):
+        model = ParametricPanelMultiState.fit(**data, dist=Weibull)
+    assert model.maximum == "unverified"
+
+
+def test_a_wald_bound_past_the_largest_number_is_infinite():
+    # (a rate that the visits hardly tell: numpy's overflow was the user's)
+    from surpyval.utils.linalg import wald_bound_on_support
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = wald_bound_on_support(1e-3, 1e4, 0.0, None, 0.05, "two-sided")
+        flipped = wald_bound_on_support(
+            -1e-3, 1e4, None, 0.0, 0.05, "two-sided"
+        )
+    assert got.tolist() == [0.0, np.inf]
+    assert flipped.tolist() == [-np.inf, 0.0]

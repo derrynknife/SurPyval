@@ -26,6 +26,7 @@ import warnings
 import numpy as np
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     process_pool,
@@ -39,6 +40,22 @@ MODULES = (
     "surpyval/diagnostics/",
     "surpyval/univariate/competing_risks/parametric/",
     "surpyval/univariate/parametric/distributions/weibull.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_wald_coverage_with_inspection_data",
+        "ParametricCompetingRisks[interval]",
+        ("cb:cif", "cb:sf"),
+        "wald",
+    ),
+    covers(
+        "test_lr_net_coverage_with_inspection_data",
+        "ParametricCompetingRisks[interval]",
+        "cb:sf",
+        "lr",
+        "the net survival of each cause",
+    ),
 )
 
 N = 300

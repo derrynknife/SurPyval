@@ -9,6 +9,7 @@ from surpyval.univariate.parametric import (
     Normal,
     Weibull,
 )
+from surpyval.utils.distribution_argument import require_distribution
 
 from .cox_npmle import CoxNPMLEModel
 from .cox_ph import CoxPH
@@ -44,7 +45,22 @@ def PH(distribution: Any) -> ProportionalHazardsFitter:
     >>> model = PH(Weibull).fit(x, Z=Z)
     >>> model.params.round(3)
     array([9.629, 1.751, 0.829])
+
+    A discrete baseline, for lives in whole counts: each failure has the
+    probability ``S(k - 1 | Z) - S(k | Z)``.
+
+    >>> from surpyval import DiscreteWeibull
+    >>> rng = np.random.default_rng(1)
+    >>> Z = rng.integers(0, 2, 300)
+    >>> H = -np.log(rng.random(300)) * np.exp(-0.6 * Z)
+    >>> k = np.ceil((H / -np.log(0.9)) ** (1 / 1.4))
+    >>> model = PH(DiscreteWeibull).fit(k, Z=Z)
+    >>> model.params.round(3)
+    array([0.919, 1.494, 0.615])
+    >>> float(model.df(np.arange(1, 200), Z=[1]).sum().round(6))
+    1.0
     """
+    require_distribution(distribution, "PH", "PH({})")
     return ProportionalHazardsFitter.create(distribution)
 
 

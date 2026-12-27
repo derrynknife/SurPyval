@@ -27,8 +27,15 @@ from scipy.integrate import quad
 import surpyval as sp
 from surpyval._bootstrap import percentile_interval
 from surpyval._likelihood_ratio import engine
-from surpyval.tests._helpers import lift_weibull_ah_lr_gap, quietly
+from surpyval.tests._helpers import (
+    lift_weibull_ah_lr_gap,
+    quietly,
+    search_from_the_estimate,
+)
 from surpyval.tests.conformance.registry import CASE_BY_NAME
+from surpyval.tests.univariate.regression import (
+    test_additive_hazards_boundary as boundary,
+)
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.univariate.regression import _bootstrap, _prediction
 
@@ -547,24 +554,33 @@ def _let_nan_stop_a_search(monkeypatch):
     )
 
 
+def _stopped_short(monkeypatch):
+    """LogNormalAH's centred fit, short of the maximum on the boundary of
+    its support. (The searches from the maximum itself were not seen to meet
+    a nan likelihood.)"""
+    boundary.stop_at_the_support_boundary(monkeypatch)
+    return _fit.__wrapped__("LogNormalAH", True)
+
+
 def test_a_line_that_meets_nan_does_not_stop_the_search(monkeypatch):
-    # LogNormalAH's centred fit ends on the boundary of the support, and
+    # LogNormalAH's centred fit ended on the boundary of the support, and
     # the root finder of a search met a nan likelihood: the bound was nan.
     # The search goes on without that line (#2078), and says that what it
     # finds is short. (The model refuses these bounds: the search is every
     # baseline's.)
     lift_weibull_ah_lr_gap(monkeypatch)
-    model, row = _fit.__wrapped__("LogNormalAH", True), [0.0, 1.0]
+    model, row = _stopped_short(monkeypatch), [0.0, 1.0]
     got, said = _said(lambda: model.cb(8.0, row, method="lr"))
-    assert np.all(np.isfinite(got)) and len(said) == 1
+    assert np.all(np.isfinite(got)) and len(said) == 2
     assert "not confirmed as the region's extreme" in said[0]
+    assert "boundary of its support" in said[1]
 
 
 def test_the_solvers_error_does_not_come_out(monkeypatch):
     # The same fit, with the search that stopped there
     lift_weibull_ah_lr_gap(monkeypatch)
     _let_nan_stop_a_search(monkeypatch)
-    model, row = _fit.__wrapped__("LogNormalAH", True), [0.0, 1.0]
+    model, row = _stopped_short(monkeypatch), [0.0, 1.0]
     # x = 2 is outside the support at the estimate: nan, not searched
     got, said = _said(lambda: model.cb(2.0, row, method="lr"))
     assert np.all(np.isnan(got)) and len(said) == 1
@@ -586,7 +602,7 @@ def test_the_solvers_error_does_not_come_out(monkeypatch):
 def test_a_search_that_stops_leaves_the_others_as_they_are(monkeypatch):
     lift_weibull_ah_lr_gap(monkeypatch)
     _let_nan_stop_a_search(monkeypatch)
-    model, row = _fit.__wrapped__("LogNormalAH", True), [0.0, 1.0]
+    model, row = _stopped_short(monkeypatch), [0.0, 1.0]
     got = quietly(model.cb, [2.0, 5.0, 8.0], row, method="lr")
     assert np.all(np.isnan(got[[0, 2]]))
     np.testing.assert_array_equal(
@@ -617,6 +633,7 @@ def test_the_fallback_reports_each_query_at_its_own_place(monkeypatch):
         lo, hi = np.array([-0.5 - i]), np.array([-0.1 - i])
         return lo, hi, [], ([(0, 1.0)] if i == 3 else [])
 
+    search_from_the_estimate(monkeypatch)
     monkeypatch.setattr(lr.RegressionLikelihoodRatio, "_lr_band", band)
     model = _fit("ExponentialAH")
     got, said = _said(
@@ -646,7 +663,9 @@ def test_another_error_of_a_search_is_not_swallowed(monkeypatch):
     def fails(*args, **kwargs):
         raise ValueError("another fault")
 
+    search_from_the_estimate(monkeypatch)
     monkeypatch.setattr(RegressionLikelihoodRatio, "_lr_band", fails)
+    _fit("ExponentialAH")._lr_searches = None  # (what it has kept)
     with pytest.raises(ValueError, match="another fault"):
         quietly(_fit("ExponentialAH").cb, 5.0, [0.0, 1.8], method="lr")
 
@@ -728,9 +747,13 @@ def test_a_support_warning_names_a_ph_model_that_serves(dist):
     got, said = _said(lambda: ph.sf([0.5, 5.0, 12.0], row))
     assert np.all((got >= 0) & (got <= 1))
     assert not [s for s in said if "support" in s]
-    # and a restricted mean at every row and horizon of the data
+    # and a restricted mean at every row and horizon of the data, with its
+    # Wald bound, which is nan of a fit with no finite maximum
+    ran_off = ph.maximum == "no finite maximum"
     for z in ([0.0, 1.0], [0.0, -0.5]):
-        assert np.all(np.isfinite(quietly(ph.rmst_cb, [5.0, 12.0], z)))
+        assert np.all(np.isfinite(quietly(ph.rmst, 12.0, z)["rmst"]))
+        wald = quietly(ph.rmst_cb, [5.0, 12.0], z)
+        assert np.all(np.isnan(wald) if ran_off else np.isfinite(wald))
 
 
 @pytest.mark.parametrize("dist", sorted(PH_NAMES))

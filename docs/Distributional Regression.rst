@@ -344,6 +344,19 @@ finite maximum (for example a group whose failures all fall at one time,
 whose shape then grows without bound) give a "No finite maximum"
 warning.
 
+With a covariate on the scale or the shape, the likelihood often has no
+highest point at all: it can rise without limit as the spread of the lives
+falls to 0 at one end of the covariate, where the line of the locations
+passes through one or two of the failures. That is no sensible model, and the
+fit reports the usual estimates, at the peak away from it. For the
+``Weibull``, ``LogNormal``, ``LogLogistic``, ``Normal``, ``Logistic``,
+``Gumbel`` and ``GumbelLEV``, SurPyval says when this is so: ``model.maximum``
+is then ``"local maximum"``, and the printout says why (or ``"no finite
+maximum"``, with a warning, where the search itself ran off that way). With one
+covariate that is known for failures at known ages and units still running.
+With more it is asked of failures at known ages alone, and most such cases are
+found. Other fits of this kind say ``"not proven"``.
+
 Smooth terms
 ------------
 

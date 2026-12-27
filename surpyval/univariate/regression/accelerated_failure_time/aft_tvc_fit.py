@@ -39,7 +39,7 @@ information (#555), not a finite-difference Hessian of
 from __future__ import annotations
 
 import functools
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import Any
 
 import autograd.numpy as np
@@ -52,11 +52,15 @@ from surpyval.univariate.parametric.fitters import bounds_convert
 from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
     penalty_argument,
+    penalty_from_df,
 )
 from surpyval.utils.covariates import (
     coefficient_floor,
 )
+from surpyval.utils.no_maximum import reached
+from surpyval.utils.no_maximum_proof import rows_of
 from surpyval.utils.surpyval_data import SurpyvalData
+from surpyval.utils.ways_out import refuses_other_letters
 
 from ..kinds import ACCELERATED_FAILURE_TIME
 from ..parametric_regression_model import ParametricRegressionModel
@@ -246,7 +250,17 @@ from .._fit_skeleton import (  # noqa: E402
     keep_information,
     one_sided_positions,
     optimise_nm_tnc,
+    origin_entry,
     say_verdict,
+)
+from .._no_maximum import (  # noqa: E402
+    COVARIATES,
+    PENALISED,
+    UNPENALISED,
+    Words,
+    baseline_start,
+    refusal_wanted,
+    refuse_separated,
 )
 
 
@@ -258,7 +272,8 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
     accumulated-age likelihood rather than a reshape-and-refit.
     """
 
-    @penalty_argument("_fit_tvc_penalised")
+    @refuses_other_letters()
+    @penalty_argument("_fit_tvc_penalised", groups=True)
     def fit_tvc(
         self,
         i: npt.ArrayLike,
@@ -329,6 +344,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         standardise: bool = True,
         tol: float = 1e-10,
         w: npt.ArrayLike | float | None = None,
+        penalty_groups: Any = None,
     ) -> ParametricRegressionModel:
         """
         Fit the accelerated failure time model to start-stop
@@ -352,7 +368,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         i, xl, xr, c, Z, n : array_like
             As for :meth:`fit_tvc` (each subject's rows tile its follow-up
             from 0).
-        penalizer, l1_ratio, standardise, tol
+        penalizer, l1_ratio, standardise, tol, penalty_groups
             As for ``fit_penalised``.
         w : None
             Weights are refused: :meth:`fit_tvc` takes none either.
@@ -402,6 +418,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
             l1_ratio,
             standardise,
             tol,
+            penalty_groups,
         )
         mark_tvc_fit(model, start_stop_rows(ident, tl, x, c_a, Z_a, n_a))
         return model
@@ -424,6 +441,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         standardise: bool = True,
         tol: float = 1e-10,
         w: npt.ArrayLike | float | None = None,
+        penalty_groups: Any = None,
     ) -> ParametricRegressionModel:
         """
         :meth:`fit_tvc_timeline` with a ridge, lasso or elastic-net
@@ -435,7 +453,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         ----------
         i, x, Z, c, n : array_like
             As for :meth:`fit_tvc_timeline`.
-        penalizer, l1_ratio, standardise, tol, w
+        penalizer, l1_ratio, standardise, tol, penalty_groups, w
             As for :meth:`fit_tvc_penalised`.
 
         Returns
@@ -458,9 +476,10 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
             standardise=standardise,
             tol=tol,
             w=w,
+            penalty_groups=penalty_groups,
         )
 
-    @penalty_argument("_fit_tvc_timeline_penalised")
+    @penalty_argument("_fit_tvc_timeline_penalised", groups=True)
     def fit_tvc_timeline(
         self,
         i: npt.ArrayLike,
@@ -484,6 +503,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
             i2, xl, xr, c2, Z2, n=n2, fixed=fixed, center=center
         )
 
+    @penalty_from_df
     def fit_tvc_from_df(
         self,
         df: Any,
@@ -505,6 +525,8 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         ``formula`` and its encoding) are recorded on the model, so it
         predicts from a DataFrame with the same design. ``fixed`` and
         ``center`` are as for :meth:`fit_tvc`.
+        ``penalizer``, ``l1_ratio``, ``standardise`` and
+        ``penalty_groups`` give a penalty, as for :meth:`fit_from_df`.
         """
         from surpyval.utils.dataframe import as_pandas as _as_pandas
 
@@ -520,6 +542,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
             center=center,
         )
 
+    @penalty_from_df
     def fit_tvc_timeline_from_df(
         self,
         df: Any,
@@ -544,6 +567,8 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         the ``formula`` and its encoding). ``fixed`` and ``center`` are as
         for :meth:`fit_tvc`. The timeline is the same data as its
         start-stop rows, so the fit is that of :meth:`fit_tvc_from_df`.
+        ``penalizer``, ``l1_ratio``, ``standardise`` and
+        ``penalty_groups`` give a penalty, as for :meth:`fit_from_df`.
 
         Examples
         --------
@@ -595,6 +620,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         l1_ratio: Any,
         standardise: Any,
         tol: float,
+        penalty_groups: Any = None,
     ) -> ParametricRegressionModel:
         """The penalised fit of :meth:`fit_tvc_penalised` on the rows
         ``handle_tvc`` checked."""
@@ -605,6 +631,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         from surpyval.utils.no_maximum import warn_unverified
 
         from .._penalised import PenalisedObjective, penalised_fit
+        from ..proportional_hazards.cox_separation import unpenalised
         from ..tvc_fit import subject_units
         from .aft_fitter import AFTTVCFitter
 
@@ -631,8 +658,14 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         init_data = SurpyvalData(
             grp["exit"], grp["term_c"], None, None, group_and_sort=False
         )
+        if refusal_wanted():
+            free = set(unpenalised(penalizer, p))
+            held = {key for key, j in phi_param_map.items() if j not in free}
+            self._refuse_no_maximum(grp, Z, held, phi_param_map, UNPENALISED)
         with numpy.errstate(all="ignore"):
-            ps = self.dist._fit_from_surpyval_data(init_data).params
+            ps = baseline_start(
+                self.dist, init_data, refusal_wanted(), words=PENALISED
+            ).params
         start = numpy.asarray(
             transform(numpy.array([*ps, *numpy.zeros(p)])), dtype=float
         )
@@ -669,6 +702,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
                 l1_ratio,
                 standardise,
                 tol,
+                penalty_groups,
             )
         res, scale = fit.result, fit.penalty.scale
         params = numpy.array(inv_trans(const(res.x)), dtype=float)
@@ -704,7 +738,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         )
         model.is_tvc = True
         model.penalty = fit.penalty
-        model.maximum = "verified" if res.verified else "unverified"
+        model.maximum = reached(res.verified)
         if not res.verified:
             warn_unverified("The penalised fit")
         model.n_subjects = int(grp["n_subjects"])
@@ -712,6 +746,48 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
             numpy.where(grp["event"], 0, 1), grp["weight"]
         )
         return model
+
+    def _refuse_no_maximum(
+        self,
+        grp: dict,
+        Z: npt.NDArray,
+        fixed: Collection[str],
+        pmap: dict,
+        words: Words = COVARIATES,
+    ) -> None:
+        """Refuse subjects whose covariates ``Z`` separate those that failed
+        from those still running (``regression/_no_maximum.py``).
+
+        A subject's accelerated age is a sum over its episodes, each the
+        larger the higher its linear predictor. So a direction that leaves
+        every episode of the subjects that failed still, and moves none of
+        the others' up, never lowers the likelihood: it is that of the
+        episodes, each as a unit of its own. (Of a subject that failed and
+        whose other episodes alone move, nothing is known.)"""
+        if numpy.any(grp["entry_widths"] != 0):
+            # Entered before 0, at an age that moves with the covariates
+            return
+        sizes = numpy.diff(numpy.append(grp["starts"], len(Z)))
+        failed = numpy.repeat(grp["event"], sizes)
+        weight = numpy.repeat(grp["weight"], sizes) * (grp["widths"] > 0)
+        names = sorted(pmap, key=pmap.__getitem__)
+        free = [j for j, name in enumerate(names) if name not in fixed]
+        entry = origin_entry(ACCELERATED_FAILURE_TIME, self.dist)
+        dist_names = list(self.param_map)
+        constant = entry is not None and not any(
+            dist_names[k] in fixed for k in entry[0]
+        )
+        refuse_separated(
+            rows_of(
+                numpy.ones(len(Z)),
+                numpy.where(failed, 1.0, numpy.inf),
+                Z[:, free],
+                weight,
+            ),
+            constant,
+            [names[j] for j in free],
+            words,
+        )
 
     def _fit_tvc_arrays(
         self,
@@ -744,7 +820,13 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         # A column the data cannot determine is held at 0 and reported as
         # nan, with one warning, as by the ordinary fit (#476).
         fixed = alias_coefficients(
-            self, ACCELERATED_FAILURE_TIME, Z, n, fixed, phi_param_map
+            self,
+            ACCELERATED_FAILURE_TIME,
+            Z,
+            n,
+            fixed,
+            phi_param_map,
+            center=center,
         )
 
         # Centred on the interval rows' means, as the ordinary AFT fit
@@ -760,21 +842,24 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         like = AFTTVCFitter(self.dist)
         like._tvc = {**grp, "Zep": Z - mean}
 
-        # Initial values: a plain distribution fit to the subject exit times,
-        # regression coefficients at zero.
-        init_data = SurpyvalData(
-            grp["exit"], grp["term_c"], None, None, group_and_sort=False
-        )
-        ps = self.dist._fit_from_surpyval_data(init_data).params
-        init = np.array([*ps, *np.zeros(p)])
-
         bounds = (*self.bounds, *(((None, None),) * p))
         param_map = {
             **self.param_map,
             **{k: v + self.k_dist for k, v in phi_param_map.items()},
         }
-
         check_fixed_and_init(fixed, None, param_map)
+
+        # Initial values: a plain distribution fit to the subject exit times,
+        # regression coefficients at zero.
+        init_data = SurpyvalData(
+            grp["exit"], grp["term_c"], None, None, group_and_sort=False
+        )
+        refuse = refusal_wanted()
+        if refuse:
+            self._refuse_no_maximum(grp, Z - mean, fixed, phi_param_map)
+        ps = baseline_start(self.dist, init_data, refuse, fixed).params
+        init = np.array([*ps, *np.zeros(p)])
+
         transform, inv_trans, const, fixed_idx, not_fixed = bounds_convert(
             grp["exit"], bounds, fixed, param_map
         )

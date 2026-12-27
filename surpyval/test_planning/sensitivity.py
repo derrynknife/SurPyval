@@ -44,6 +44,7 @@ from scipy import optimize, special, stats
 
 from surpyval.test_planning._checks import check_positive
 from surpyval.test_planning._serialise import dataclass_dict
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 # The distributions of the threshold stress each function takes, by name:
@@ -155,19 +156,24 @@ def _no_overlap(x: np.ndarray, y: np.ndarray, log: bool) -> str | None:
 def _fit(
     x: np.ndarray, y: np.ndarray, n: np.ndarray, fitter: Any
 ) -> tuple[Any, str | None]:
-    """``fitter`` fitted to the thresholds, and why it has no finite
-    maximum (None if it has one)."""
+    """``fitter`` fitted to the thresholds, or None, and why it has no
+    finite maximum (None if it has one)."""
     c = np.where(y == 1, -1, 1)
-    with ignoring_warnings():
-        model = fitter.fit(x=x, c=c, n=n)
-    if getattr(model, "maximum", "verified") == "no finite maximum":
-        return model, (
-            "the responses are not more frequent at the higher stresses "
-            "(the fitted spread runs off to infinity): a share responding "
-            "that does not rise with the stress, which no distribution of "
-            "a threshold gives. Check that response is 1 for a response"
-        )
-    return model, None
+    try:
+        with ignoring_warnings():
+            model = fitter.fit(x=x, c=c, n=n)
+        if getattr(model, "maximum", "verified") != "no finite maximum":
+            return model, None
+    except NoFiniteMaximumError:
+        pass
+    # The stresses overlap here (``_no_overlap``), so what is left is a
+    # mean stress of the responses no higher than the others'
+    return None, (
+        "the responses are not more frequent at the higher stresses "
+        "(the fitted spread runs off to infinity): a share responding "
+        "that does not rise with the stress, which no distribution of "
+        "a threshold gives. Check that response is 1 for a response"
+    )
 
 
 #: Why a sensitivity fit refuses the case bootstrap's bounds (the
@@ -210,10 +216,19 @@ def sensitivity_fit(
     as the case bootstrap assumes. The likelihood does not depend on
     such a rule (it depends on the data only through the responses at the
     stresses tested), so the Wald and likelihood-ratio bounds can be
-    computed; their level is asymptotic. A parametric bootstrap that
-    re-runs the design's rule is not built. For go/no-go data at
-    stresses fixed in advance, fit the distribution to the censored
-    thresholds directly, as above, for its bootstrap.
+    computed; their level is asymptotic.
+
+    A parametric bootstrap (each unit's response redrawn at its recorded
+    stress from the fit, and refitted) is not offered either, because it
+    errs on the unsafe side. The fitted spread is too small in a small
+    test, and refits to data drawn from it repeat that. In simulations of
+    28 to 100 units, at fixed stresses and up-and-down, its 95% interval
+    held the stress at which 99.9% respond 86 to 92% of the time, and that
+    stress lay above the upper bound in 8 to 14% of the tests, where 2.5%
+    is meant; the likelihood-ratio interval held it 93.5 to 96% of the
+    time. For go/no-go data at stresses fixed in advance, the distribution
+    fitted to the censored thresholds directly, as above, has the case
+    bootstrap.
 
     Parameters
     ----------

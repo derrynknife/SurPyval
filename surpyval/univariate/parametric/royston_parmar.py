@@ -1,9 +1,13 @@
 import numpy.typing as npt
 
 from surpyval._parameter_bounds import ParameterBoundsMixin
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.validation import check_bound_method, warn_past_tested
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 
 from . import _royston_bounds
+from ._maximum_exists import failure_ranges, range_in_words
+from ._residual_means import ResidualMeansMixin
 
 """
 Royston-Parmar flexible parametric survival models.
@@ -29,7 +33,8 @@ with ``s`` a restricted cubic spline. The link ``g`` chooses the family:
 * ``scale="normal"`` -- :math:`g = \\Phi^{-1}(1 - S)`, a probit flexible model
   (no internal knots is exactly a log-normal).
 
-Knots are placed at quantiles of the uncensored (event) log-times: the boundary
+Knots are placed at quantiles of the uncensored (event) log-times,
+events that share a time all counted: the boundary
 knots at their extremes, the internal knots at equally-spaced centiles. Beyond
 the boundary knots the spline is linear (the "restricted" part), so the model
 extrapolates with a Weibull-like tail. The number of knots -- set through
@@ -42,9 +47,15 @@ right-truncation. Right-censored contribute ``log S``, left-censored
 each observation's contribution by ``S(t_l) - S(t_r)``.
 """
 
+import contextlib
+from collections.abc import Callable, Iterator
+from contextvars import ContextVar
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
+import autograd.numpy as anp
 import numpy as np
+from autograd.tracer import getval
 from scipy.optimize import minimize
 from scipy.special import ndtri as _ndtri
 
@@ -61,6 +72,12 @@ from surpyval.univariate.information_criteria import (
     ic_sample_size,
 )
 from surpyval.univariate.parametric.fitters import is_local_minimum
+from surpyval.univariate.parametric.fitters.concave import (
+    flat_of,
+    prove_in,
+    spline_coordinates,
+)
+from surpyval.univariate.parametric.parametric_fitter import log1mexp
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import (
@@ -70,6 +87,12 @@ from surpyval.utils.linalg import (
     standard_errors_of,
 )
 from surpyval.utils.no_maximum import (
+    UNPROVEN,
+    NoFiniteMaximumError,
+    estimates_only_active,
+    fitted_anyway,
+    maximum_warnings_quiet,
+    reached,
     warn_unverified,
 )
 from surpyval.utils.numeric import solve_bracketed
@@ -86,6 +109,7 @@ from surpyval.utils.validation import (
     option_error,
     warn_outside_unit_interval,
 )
+from surpyval.utils.ways_out import refuses_other_letters
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -108,11 +132,29 @@ def rcs_deriv(x: np.ndarray, knots: np.ndarray) -> np.ndarray:
     return natural_cubic_basis(x, knots, deriv=1, form="durrleman-simon")
 
 
-def place_knots(x_events: np.ndarray, n_internal: int) -> np.ndarray:
-    """Boundary + internal knots at quantiles of the event log-times."""
+def place_knots(
+    x_events: npt.ArrayLike,
+    n_internal: int,
+    n: "npt.ArrayLike | None" = None,
+) -> np.ndarray:
+    """Boundary + internal knots at equally spaced quantiles of the event
+    log-times, each counted ``n`` times (once): events that share a time
+    count as many times as there are of them, as in flexsurv."""
     lx = np.log(np.asarray(x_events, dtype=float))
     qs = np.linspace(0.0, 1.0, n_internal + 2)
-    return np.quantile(lx, qs)
+    if n is None:
+        return np.quantile(lx, qs)
+    # The quantiles of the times written out n times each, without writing
+    # them out
+    order = np.argsort(lx, kind="stable")
+    lx, last = lx[order], np.cumsum(np.asarray(n)[order])
+    at = qs * (last[-1] - 1)
+    low = np.floor(at)
+    below = lx[np.searchsorted(last, low, side="right")]
+    above = lx[
+        np.searchsorted(last, np.minimum(low + 1, last[-1] - 1), side="right")
+    ]
+    return below + (at - low) * (above - below)
 
 
 def check_knots(knots: Any) -> np.ndarray:
@@ -151,28 +193,63 @@ def check_knots(knots: Any) -> np.ndarray:
 
 def _scale_terms(eta: np.ndarray, scale: str) -> tuple[Any, ...]:
     """``(log S, log(-dS/deta))`` at linear predictor ``eta`` for a scale."""
-    from scipy.stats import norm
-
     if scale == "hazard":
-        log_S = -np.exp(eta)
+        log_S = -anp.exp(eta)
         return log_S, eta + log_S
     if scale == "odds":
-        log_S = -np.logaddexp(0.0, eta)  # log(1 / (1 + e^eta))
+        log_S = -anp.logaddexp(0.0, eta)  # log(1 / (1 + e^eta))
         log_1mS = eta + log_S  # log(e^eta / (1 + e^eta))
         return log_S, log_S + log_1mS
     if scale == "normal":
+        # (scipy.stats is not loaded until it is needed)
+        from autograd.scipy.stats import norm
+
         return norm.logsf(eta), norm.logpdf(eta)
     raise option_error("scale", scale, SCALES)
 
 
-def _sf_from_eta(eta: np.ndarray, scale: str) -> np.ndarray:
-    from scipy.stats import norm
-
+def _sf_from_eta(eta: np.ndarray, scale: str) -> Any:
     if scale == "hazard":
-        return np.exp(-np.exp(eta))
+        return anp.exp(-anp.exp(eta))
     if scale == "odds":
-        return 1.0 / (1.0 + np.exp(eta))
+        return 1.0 / (1.0 + anp.exp(eta))
+    from autograd.scipy.stats import norm
+
     return norm.sf(eta)
+
+
+def _log_ff_from_eta(eta: np.ndarray, scale: str) -> Any:
+    """``log F``, to the digits of a double however small ``F`` is."""
+    if scale == "hazard":
+        # log(1 - e^-H) from H = e^eta, which is eta itself far down
+        far = eta < -40.0
+        return anp.where(far, eta, log1mexp(anp.exp(anp.where(far, 0, eta))))
+    if scale == "odds":
+        return -anp.logaddexp(0.0, -eta)
+    from autograd.scipy.stats import norm
+
+    return norm.logcdf(eta)
+
+
+def _log_between(low: np.ndarray, high: np.ndarray, scale: str) -> Any:
+    """``log(S(low) - S(high))`` of the linear predictors ``low`` below
+    ``high``, both finite, from the logs of the tail the two are in: their
+    difference loses its digits, and then is 0, where both are next to 1."""
+    down = np.asarray(_sf_from_eta(getval(low), scale)) > 0.5
+    # (each form only sees the rows it is for, for autograd's sake)
+    parts: Any = 0.0
+    for rows, log_of in (
+        (down, lambda eta: _log_ff_from_eta(eta, scale)),
+        (~down, lambda eta: _scale_terms(eta, scale)[0]),
+    ):
+        if rows.any():
+            ends = log_of(low[rows]), log_of(high[rows])
+            most, least = ends[::-1] if rows is down else ends
+            part = most + log1mexp(most - least)
+            place = np.zeros((rows.size, int(rows.sum())))
+            place[np.flatnonzero(rows), np.arange(part.size)] = 1.0
+            parts = parts + anp.dot(place, part)
+    return parts
 
 
 def _eta_of_probability(p: npt.NDArray, scale: str) -> npt.NDArray:
@@ -184,24 +261,6 @@ def _eta_of_probability(p: npt.NDArray, scale: str) -> npt.NDArray:
     if scale == "odds":
         return np.log(p) - np.log1p(-p)
     return _ndtri(p)
-
-
-def _sf_at(
-    times: np.ndarray, knots: np.ndarray, gamma: np.ndarray, scale: str
-) -> npt.NDArray:
-    """Survival at arbitrary times, with the boundary conventions the
-    censoring/truncation likelihoods need: ``S = 1`` at times ``<= 0`` (and
-    ``-inf``) and ``S = 0`` at ``+inf``. Finite positive times go through the
-    spline as usual.
-    """
-    times = np.asarray(times, dtype=float)
-    out = np.empty(times.shape, dtype=float)
-    pos = np.isfinite(times) & (times > 0.0)
-    if np.any(pos):
-        eta = rcs_basis(np.log(times[pos]), knots) @ gamma
-        out[pos] = _sf_from_eta(eta, scale)
-    out[~pos] = np.where(np.isposinf(times[~pos]), 0.0, 1.0)
-    return out
 
 
 #: The link scale's functions under the names other packages import
@@ -242,8 +301,87 @@ def _lowest_slope(knots: np.ndarray, gamma: np.ndarray) -> tuple[float, float]:
     return lowest, where
 
 
+def falls(
+    knots: np.ndarray, gamma: np.ndarray
+) -> tuple[float, float, str] | None:
+    """Whether the spline's coefficients ``gamma`` are no survival
+    distribution, by its lowest slope in log time (:func:`_lowest_slope`,
+    exact): ``(slope, time, what the cumulative hazard does there)``, or
+    ``None`` where they are one. The spline must not fall anywhere, and must
+    rise beyond both boundary knots. The one rule of ``with_params`` and of
+    the fits; covariates that shift the spline leave its slope."""
+    lowest, where = _lowest_slope(knots, gamma)
+    at_end = where in (knots[0], knots[-1])
+    if lowest < 0 or (at_end and lowest <= 0):
+        does = "decrease" if lowest < 0 else "stop rising"
+        return lowest, float(np.exp(where)), does
+    return None
+
+
+class FallingCurveError(ValueError):
+    """A spline fit whose best coefficients are no survival distribution, or
+    of no cumulative intensity (``SplineNHPP``): ``neg_ll`` is their negative
+    log-likelihood, where it is known."""
+
+    neg_ll: float = np.nan
+
+
+_FALLING_ALLOWED: ContextVar[bool] = ContextVar(
+    "surpyval_falling_spline_allowed", default=False
+)
+
+
+@contextlib.contextmanager
+def falling_curve_allowed() -> Iterator[None]:
+    """Inside, a spline fit whose best coefficients are no survival
+    distribution is returned, its ``maximum`` ``"unverified"``, instead of
+    refused: for a caller that only starts a search of its own from it (a
+    regression, a Bayesian fit)."""
+    token = _FALLING_ALLOWED.set(True)
+    try:
+        yield
+    finally:
+        _FALLING_ALLOWED.reset(token)
+
+
+def refuse_falling(
+    knots: np.ndarray, gamma: np.ndarray, neg_ll: float, given: bool | None
+) -> bool:
+    """Refuse a fit at ``gamma`` where it is no survival distribution
+    (:func:`falls`), advising a smaller ``df``, or other ``knots`` where
+    they were ``given``. Inside :func:`falling_curve_allowed` nothing is
+    refused: returns whether it falls."""
+    found = falls(knots, gamma)
+    if found is None:
+        return False
+    if _FALLING_ALLOWED.get():
+        return True
+    slope, time, does = found
+    fewer = (
+        "Give fewer or other knots, further from that time"
+        if given
+        else "Fit with a smaller df (df=1 has no internal knot and cannot "
+        "fall)"
+    )
+    # (the first 120 characters are the same for every such fit, so that a
+    # bootstrap counts its refits refused for this as one cause)
+    error = FallingCurveError(
+        "The spline that fits these data best is not a survival "
+        "distribution: its survival curve would rise with time in places. "
+        f"Its cumulative hazard would {does} at time {time:.4g} (the "
+        f"spline's slope in log time is {slope:.3g} there): the likelihood "
+        "holds the curve up at the failures only, not between them. The "
+        f"spline has more knots than the data support. {fewer}."
+    )
+    error.neg_ll = float(neg_ll)
+    raise error
+
+
 class RoystonParmarModel(
-    ParameterBoundsMixin, InformationCriteriaMixin, SerialisableMixin
+    ResidualMeansMixin,
+    ParameterBoundsMixin,
+    InformationCriteriaMixin,
+    SerialisableMixin,
 ):
     """A fitted Royston-Parmar flexible parametric model.
 
@@ -251,7 +389,7 @@ class RoystonParmarModel(
     link ``scale``, and (for a maximum-likelihood fit) the coefficient
     covariance for confidence bounds. Exposes the usual distribution surface:
     :meth:`sf`, :meth:`ff`, :meth:`hf`, :meth:`Hf`, :meth:`df`, :meth:`qf`,
-    :meth:`random`, :meth:`mean`, and :meth:`cb`.
+    :meth:`random`, :meth:`mean`, :meth:`mrl`, :meth:`rmst` and :meth:`cb`.
 
     Examples
     --------
@@ -265,7 +403,7 @@ class RoystonParmarModel(
     >>> x, c = df["week"].values, 1 - df["arrest"].values
     >>> model = RoystonParmar.fit(x, c=c, df=2)
     >>> model.params.round(4)
-    array([-6.9934,  1.5755,  0.0377])
+    array([-6.965 ,  1.5595,  0.0405])
     >>> model.sf([20, 52]).round(4)
     array([0.9182, 0.7365])
     >>> model.cb([20, 52]).round(4)
@@ -289,6 +427,9 @@ class RoystonParmarModel(
         # (``surpyval.utils.no_maximum``), as its warnings say; "unknown"
         # for a model restored from a dict saved without it.
         self.maximum = "unknown"
+        # The most that the log-likelihood can be below its maximum, where
+        # that is proven (``maximum`` is then "verified")
+        self.maximum_gap: "float | None" = None
         # The negative log-likelihood of the spline coefficients the fit
         # minimised; not saved.
         self._objective: Any = None
@@ -394,7 +535,7 @@ class RoystonParmarModel(
         True
         >>> other = model.with_params([-7.0, 1.6, 0.04])
         >>> other.sf([20, 52]).round(4)
-        array([0.9138, 0.7215])
+        array([0.9112, 0.706 ])
         """
         names = self.covariance_names
         try:
@@ -415,9 +556,8 @@ class RoystonParmarModel(
                 f"'params' must be finite; got {values.tolist()}."
             )
         knots = np.array(self.knots, dtype=float)
-        lowest, where = _lowest_slope(knots, values)
-        at_end = where in (knots[0], knots[-1])
-        if lowest < 0 or (at_end and lowest <= 0):
+        found = falls(knots, values)
+        if found is not None:
             raise ValueError(
                 "These coefficients are not a survival distribution: the "
                 "spline's slope in log time is {:.3g} at time {:.4g} (it "
@@ -425,11 +565,7 @@ class RoystonParmarModel(
                 "knots), so the cumulative hazard would {} there. Leave "
                 "this draw out (and count it); if many draws are left out, "
                 "the spline has more knots than the data support: fit with "
-                "a smaller df.".format(
-                    lowest,
-                    float(np.exp(where)),
-                    "decrease" if lowest < 0 else "stop rising",
-                )
+                "a smaller df.".format(*found)
             )
         out = type(self)()
         out.scale = self.scale
@@ -469,7 +605,7 @@ class RoystonParmarModel(
     def sf(self, x: Any) -> np.ndarray:
         """Survival function at ``x``: 1 at and before time 0 (the spline
         is in ``log x``, which does not exist there, so this came back nan)
-        and 0 at infinity, as in the likelihood (see ``_sf_at``)."""
+        and 0 at infinity, as in the likelihood."""
         x = np.asarray(x, dtype=float)
         with np.errstate(all="ignore"):
             out = _sf_from_eta(self._eta(x), self.scale)
@@ -622,16 +758,91 @@ class RoystonParmarModel(
             u = as_generator(random_state).uniform(0, 1, size)
         return self.qf(u)
 
-    def mean(self) -> float:
+    def mean(self, tau: "float | None" = None) -> float:
         """Mean life, by integrating the survival function; infinite where
-        that falls no faster than ``1 / t``."""
+        that falls no faster than ``1 / t``. With a horizon ``tau`` it is
+        the mean of the life up to it, the estimate of :meth:`rmst`
+        alone."""
         from surpyval.univariate.regression.tvc_path import integrate_life
 
+        if tau is not None:
+            t = self._rmst_horizons(tau, "mean")
+            return float(self._rmst_values(t)[0])
         return integrate_life(self.sf, 0.0, self.Hf)
+
+    @keeps_query_shape
+    def mrl(self, x: Any) -> np.ndarray:
+        r"""
+        The mean residual life at the ages ``x``, the expected remaining
+        life of a unit that has reached one,
+        :math:`\int_x^\infty S(u)\, du / S(x)`: the :meth:`mean` at age 0,
+        and infinite where that is. Like it, it takes the survival to 0
+        along the straight line past the last event.
+
+        Examples
+        --------
+        >>> from surpyval import RoystonParmar, Weibull
+        >>> x = Weibull.random(200, 10, 2, random_state=1)
+        >>> model = RoystonParmar.fit(x, df=2)
+        >>> model.mrl([0, 5, 10]).round(1)
+        array([9. , 5.4, 3.8])
+
+        See Also
+        --------
+        mrl_cb : confidence bounds on it.
+        """
+        from surpyval.univariate.regression.tvc_path import integrate_life
+
+        def log_sf(t: np.ndarray) -> np.ndarray:
+            with np.errstate(all="ignore"):
+                out = _scale_terms(self._eta(t), self.scale)[0]
+            return np.where(t <= 0.0, 0.0, out)
+
+        def left(age: float) -> float:
+            here = float(log_sf(np.array([age]))[0])
+            if not np.isfinite(here):
+                return np.nan
+            return integrate_life(
+                lambda more: np.exp(log_sf(age + more) - here),
+                0.0,
+                lambda more: here - log_sf(age + more),
+            )
+
+        ages = np.atleast_1d(np.asarray(x, dtype=float)).ravel()
+        return np.array(
+            [
+                (
+                    left(max(age, 0.0)) + max(-age, 0.0)
+                    if np.isfinite(age)
+                    else np.nan
+                )
+                for age in ages
+            ]
+        )
+
+    def _rmst_values(self, taus: np.ndarray) -> np.ndarray:
+        """The restricted means at ``taus``, the area under ``sf`` to each
+        on panels graded towards 0."""
+        from surpyval.univariate.regression.tvc_path import integrate_to
+
+        return np.array([integrate_to(self.sf, tau) for tau in taus])
+
+    def _bounds_of(self, *asked: Any) -> np.ndarray:
+        """:func:`._royston_bounds._bounds_of` of this model."""
+        return _royston_bounds._bounds_of(self, *asked)
+
+    def _times(self) -> Any:
+        return None if self._data is None else self._data.x
+
+    def _asked_bound(
+        self, name: str, method: Any, alpha_ci: float, bound: str
+    ) -> str:
+        return self._bound_kind(name, method, alpha_ci, bound, depth=2)
 
     # -- confidence bounds -------------------------------------------------
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cb(
         self,
         x: Any,
@@ -639,7 +850,7 @@ class RoystonParmarModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> np.ndarray:
         """Confidence bound on a function, via the linear predictor.
@@ -673,7 +884,7 @@ class RoystonParmarModel(
         method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
             The kind of bound, as above. Default ``'wald'``.
         n_boot : int, optional
-            The number of bootstrap refits. Default 200.
+            The number of bootstrap refits. Default 1000.
         random_state : int or numpy Generator, optional
             The seed of the bootstrap's resamples.
         """
@@ -741,6 +952,172 @@ class RoystonParmarModel(
         with np.errstate(divide="ignore"):  # inf where a bound is 0
             return 0.0 - np.log(band[:, ::-1] if band.ndim == 2 else band)
 
+    def _bound_kind(
+        self,
+        name: str,
+        method: Any,
+        alpha_ci: float,
+        bound: str,
+        depth: int = 1,
+    ) -> str:
+        """The checks of a bound method, and its ``method``; ``depth`` is
+        ``warn_past_tested``'s."""
+        method = check_bound_method(
+            self, name, method, ("wald", "lr", "bootstrap", "bca")
+        )
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method, depth=depth)
+        return method
+
+    @keeps_query_shape
+    @wald_needs_a_maximum
+    def quantile_cb(
+        self,
+        p: npt.ArrayLike,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> np.ndarray:
+        """
+        Confidence bounds on the quantile :meth:`qf` at each probability
+        ``p`` (the B10 life at ``p=0.1``), on the log of the time.
+
+        - ``method="wald"`` (the default): the delta method, from
+          :meth:`covariance`.
+        - ``"lr"``: the likelihood-ratio bound, the earliest and latest
+          quantile over the coefficients that the data do not reject.
+        - ``"bootstrap"`` and ``"bca"``: the percentile and BCa intervals
+          of the quantiles of the refits, as for :meth:`cb`.
+
+        Past the last event the spline is a straight line in log time, so
+        a quantile there rests on that line as well as on the data.
+
+        Parameters
+        ----------
+        p : array like or scalar
+            The probabilities of failure; the bounds are ``nan`` at 0 and
+            1, whose times are 0 and infinite, and, with a warning, outside
+            them.
+        alpha_ci : float, optional
+            The total tail probability of the bound(s). Default 0.05.
+        bound : {'two-sided', 'lower', 'upper'}, optional
+            Two-sided bounds are ``[lower, upper]`` on the last axis.
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+            As above.
+        n_boot, random_state : optional
+            The number of the bootstrap's refits (default 1000) and their
+            seed.
+
+        Examples
+        --------
+        >>> from surpyval import RoystonParmar, Weibull
+        >>> x = Weibull.random(200, 10, 2, random_state=1)
+        >>> model = RoystonParmar.fit(x, df=2)
+        >>> model.quantile_cb([0.1, 0.5]).round(2)
+        array([[3.05, 4.17],
+               [7.72, 9.13]])
+        >>> model.quantile_cb(0.1, bound="lower", method="lr").round(2)
+        np.float64(3.07)
+        """
+        from surpyval._function_bounds import within_one
+
+        check_alpha_ci(alpha_ci)
+        method = self._bound_kind("quantile_cb", method, alpha_ci, bound)
+        return _royston_bounds.quantile_cb(
+            self,
+            within_one(p),
+            method,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+        )
+
+    @wald_needs_a_maximum
+    def mean_cb(
+        self,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> Any:
+        """
+        Confidence bounds on the :meth:`mean` life. The arguments are those
+        of :meth:`quantile_cb`.
+
+        The mean takes the survival to 0 along the straight line past the
+        last event, so where many units outlast the data it rests on that
+        line: a quantile inside the data, such as the median, does not. A
+        mean that is infinite (on ``scale="odds"``, a survival that falls
+        no faster than ``1 / t``) has no Wald bound: ``nan``, with a
+        warning; ``"lr"`` and the bootstraps give its lower bound where the
+        data allow a finite one.
+
+        Returns
+        -------
+        numpy array or float
+            ``[lower, upper]``, or the one bound asked for.
+
+        Examples
+        --------
+        >>> from surpyval import RoystonParmar, Weibull
+        >>> x = Weibull.random(200, 10, 2, random_state=1)
+        >>> model = RoystonParmar.fit(x, df=2)
+        >>> model.mean_cb().round(2)
+        array([8.38, 9.64])
+        """
+        check_alpha_ci(alpha_ci)
+        method = self._bound_kind("mean_cb", method, alpha_ci, bound)
+        return _royston_bounds.mean_cb(
+            self, method, alpha_ci, bound, n_boot, random_state
+        )[0]
+
+    @wald_needs_a_maximum
+    def param_cb(
+        self,
+        name: str,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> np.ndarray:
+        """
+        Confidence bounds on one of the spline's coefficients, by its
+        ``name`` in :attr:`parameter_names`. With ``df=1`` and
+        ``scale="hazard"`` the model is a Weibull and ``gamma_1`` its shape;
+        with more knots a coefficient is a part of a curve, and
+        :meth:`cb` bounds the curve itself. The other arguments are those of
+        :meth:`quantile_cb`.
+
+        Returns
+        -------
+        numpy array
+            ``[lower, upper]``, or the one bound, ``[value]``.
+
+        Examples
+        --------
+        >>> from surpyval import RoystonParmar, Weibull
+        >>> x = Weibull.random(200, 10, 2, random_state=1)
+        >>> model = RoystonParmar.fit(x, df=1)
+        >>> model.param_cb("gamma_1").round(3)
+        array([1.857, 2.297])
+        """
+        check_alpha_ci(alpha_ci)
+        if name not in self.parameter_names:
+            raise ValueError(
+                f"Unknown parameter {name!r}; expected one of "
+                f"{self.parameter_names}"
+            )
+        method = self._bound_kind("param_cb", method, alpha_ci, bound)
+        return _royston_bounds.param_cb(
+            self, name, method, alpha_ci, bound, n_boot, random_state
+        )
+
     # -- information criteria (InformationCriteriaMixin) -------------------
     # neg_ll(), log_likelihood, aic(), aic_c() and bic(), the last two with
     # the sample size every SurPyval BIC uses (``_ic_n``, from the data at
@@ -750,6 +1127,7 @@ class RoystonParmarModel(
     def k(self) -> int:  # type: ignore[override]
         return len(self.params)
 
+    @says_its_state
     def covariance(self) -> np.ndarray:
         """The spline coefficients' covariance, in the order of ``params``
         (#605). It was an attribute before v0.23.
@@ -765,6 +1143,7 @@ class RoystonParmarModel(
             raise no_covariance_error()
         return np.asarray(self._covariance)
 
+    @says_its_state
     def standard_errors(self) -> np.ndarray:
         """The spline coefficients' standard errors, the square roots of
         the diagonal of ``covariance()`` in the order of ``params``
@@ -878,6 +1257,25 @@ class RoystonParmarModel(
             self._ic_n = ic_sample_size([0], [self.n_events], n_rows=self.n)
 
 
+def _window_kinds(
+    low: npt.NDArray, high: npt.NDArray, n: npt.NDArray
+) -> "list[tuple]":
+    """The windows that cut off some lives, by which ends they have: the
+    ages at which they open and close (``None`` for no such end) and the
+    units seen through them."""
+    opens, closes = low > 0, np.isfinite(high)
+    kinds = (
+        (opens & ~closes, True, False),
+        (~opens & closes, False, True),
+        (opens & closes, True, True),
+    )
+    return [
+        (low[at] if start else None, high[at] if end else None, n[at])
+        for at, start, end in kinds
+        if at.any()
+    ]
+
+
 class _SplineNegLL:
     """The negative log-likelihood of the spline coefficients ``g``.
 
@@ -916,21 +1314,27 @@ class _SplineNegLL:
             eta = B_o @ g
             sp = Bd_o @ g
             _, log_negdS = _scale_terms(eta, scale)
-            ll += np.sum(n_o * (log_negdS + np.log(sp) - lx_o))
+            ll = ll + anp.sum(n_o * (log_negdS + anp.log(sp) - lx_o))
         if B_r is not None:  # right-censored: log S
             log_S_r, _ = _scale_terms(B_r @ g, scale)
-            ll += np.sum(n_r * log_S_r)
+            ll = ll + anp.sum(n_r * log_S_r)
         if B_l is not None:  # left-censored: log F = log(1 - S)
-            log_S_l, _ = _scale_terms(B_l @ g, scale)
-            ll += np.sum(n_l * np.log1p(-np.exp(log_S_l)))
+            ll = ll + anp.sum(n_l * _log_ff_from_eta(B_l @ g, scale))
         if B_il is not None:  # interval-censored: log(S(l) - S(r))
-            S_il = _sf_from_eta(B_il @ g, scale)
-            S_ir = _sf_from_eta(B_ir @ g, scale)
-            ll += np.sum(n_i * np.log(S_il - S_ir))
+            ll = ll + anp.sum(n_i * _log_between(B_il @ g, B_ir @ g, scale))
         if x_tl.size:  # truncation: divide by P(entry <= T <= exit)
-            S_tl = _sf_at(x_tl, knots, g, scale)
-            S_tr = _sf_at(x_tr, knots, g, scale)
-            ll -= np.sum(n_t * np.log(S_tl - S_tr))
+            for low, high, n in _window_kinds(x_tl, x_tr, n_t):
+                ends: list[Any] = [
+                    None if x is None else rcs_basis(np.log(x), knots) @ g
+                    for x in (low, high)
+                ]
+                if ends[1] is None:
+                    log_p = _scale_terms(ends[0], scale)[0]
+                elif ends[0] is None:
+                    log_p = _log_ff_from_eta(ends[1], scale)
+                else:
+                    log_p = _log_between(ends[0], ends[1], scale)
+                ll = ll - anp.sum(n * log_p)
         return -ll
 
 
@@ -960,6 +1364,137 @@ def spline_objective(data: Any, knots: npt.NDArray, scale: str) -> Any:
         (B_il, B_ir, n_i),
         (x_tl, x_tr, n_t),
     )
+
+
+def _refuse_gathered(data: Any) -> None:
+    """Refuse data that one failure time explains: every row's range holds
+    it. The straight lines in log time are among the splines: the Weibulls
+    on the hazard scale, the LogLogistics on the odds scale, the LogNormals
+    on the normal one, whose refusal this is. As the line through 0 at that
+    age steepens every unit's probability rises to 1 (given its window,
+    where it was seen through one), or, of an exact failure there, without
+    limit, so no coefficients have the highest likelihood. (Not where the
+    caller reads what the fit
+    reached from the model, or keeps such a refit at its limit.)"""
+    if fitted_anyway() or maximum_warnings_quiet() or estimates_only_active():
+        return
+    rows = failure_ranges(
+        SimpleNamespace(discrete=False, support=(0.0, np.inf)), data
+    )
+    if not rows.start.size:
+        return
+    last, first = float(np.max(rows.start)), float(np.min(rows.end))
+    exact = bool(np.any(rows.start == rows.end))
+    if not (last < first or (exact and last == first)):
+        return
+    span = range_in_words(last, first, "time") if last < first else f"{last:g}"
+    raise NoFiniteMaximumError(
+        "The Royston-Parmar likelihood has no maximum on this data: a single "
+        f"failure time ({span}) is consistent with every observation, so a "
+        "spline that rises ever more steeply there explains the data ever "
+        "better. Provide observations that disagree about when the failures "
+        "happened: units still running at an age (c=1) by which others had "
+        "failed."
+    )
+
+
+def _prove(
+    neg_ll: Any,
+    data: Any,
+    knots: npt.NDArray,
+    scale: str,
+    gamma: npt.NDArray,
+    covariance: "npt.NDArray | None",
+) -> "tuple[npt.NDArray, float | None, bool]":
+    """The coefficients ``gamma`` that a search ended at, taken to the
+    maximum of the likelihood where they are short of it; the most that
+    they can be below it, where that is proven; and whether a proof was to
+    be had, the likelihood being concave (``concave.spline_coordinates``),
+    and failed. (None is tried for a refit whose estimates alone are
+    used.)"""
+    if estimates_only_active():
+        return gamma, None, False
+    known = spline_coordinates(knots, scale, data, gamma, {})
+    if known is None:
+        return gamma, None, False
+    found = prove_in(
+        neg_ll,
+        (known.to, known.back, known.positive),
+        flat_of(gamma.size, []),
+        gamma,
+        covariance,
+    )
+    if found is None or not found[0].holds:
+        return gamma, None, True
+    proof, there = found
+    return there if proof.moved else gamma, proof.short_by, False
+
+
+def _best_rising(
+    neg_ll: Callable[[npt.NDArray], Any], knots: npt.NDArray, gamma: Any
+) -> Any:
+    """The best point found by a search that keeps to the coefficients that
+    are survival distributions, for a fit whose search ended at ``gamma``,
+    which is none: from the model with no internal knot, and from the last
+    such point on the way from it to ``gamma``. Where it is at least as
+    good as ``gamma`` that search had stopped short."""
+
+    def kept(g: npt.NDArray) -> float:
+        if falls(knots, g) is not None:
+            return np.inf
+        value = float(neg_ll(g))
+        return value if np.isfinite(value) else np.inf
+
+    def search(start: npt.NDArray) -> Any:
+        found = minimize(
+            kept,
+            start,
+            method="Nelder-Mead",
+            options={"maxiter": 20000, "xatol": 1e-9, "fatol": 1e-9},
+        )
+        polish = minimize(neg_ll, found.x, method="BFGS")
+        better = np.isfinite(polish.fun) and polish.fun <= found.fun
+        return polish if better and falls(knots, polish.x) is None else found
+
+    line = minimize(
+        lambda two: kept(np.r_[two, np.zeros(knots.size - 2)]),
+        [0.0, 1.0],
+        method="Nelder-Mead",
+        options={"maxiter": 20000, "xatol": 1e-9, "fatol": 1e-9},
+    )
+    straight = np.r_[line.x, np.zeros(knots.size - 2)]
+    share = 1.0
+    while share > 1e-6 and not np.isfinite(
+        kept(straight + share * (gamma - straight))
+    ):
+        share *= 0.9
+    starts = [straight, straight + share * (gamma - straight)]
+    return min((search(s) for s in starts), key=lambda r: r.fun)
+
+
+def _judge(
+    neg_ll: Callable[[npt.NDArray], Any], gamma: npt.NDArray, n_obs: float
+) -> tuple[npt.NDArray, bool]:
+    """``(information, verified)`` at the coefficients ``gamma``."""
+    with np.errstate(all="ignore"):
+        steps = 1e-05 * np.maximum(np.abs(gamma), 1.0)
+        # In steps found from the likelihood's own curvature: the
+        # intercept moves by ``-gamma_1 log k`` when the times are
+        # multiplied by ``k``, and in the fixed steps the spline
+        # coefficients' standard errors moved by 8e-4 between times
+        # in hours and in seconds.
+        information = scale_free_hessian(neg_ll, gamma, fallback_step=steps)
+        # Accepted as a maximum only where it is one: the gradient ~0
+        # and the information (the Hessian the covariance inverts)
+        # positive definite, per observation (principle 13).
+        verified = is_local_minimum(
+            neg_ll,
+            lambda g: numerical_gradient(neg_ll, g, 1e-2 * steps),
+            lambda g: information,
+            gamma,
+            obj_scale=max(n_obs, 1.0),
+        )
+    return information, bool(verified)
 
 
 class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
@@ -1037,6 +1572,16 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
             boundary knots), overriding the quantile-based default. They
             are sorted (the spline parameters follow the sorted knots) and
             must be finite and distinct.
+
+        Raises
+        ------
+        ValueError
+            Among the refusals of the data: where the coefficients that
+            fit best are not a survival distribution. The likelihood holds
+            the spline's slope above 0 at the failures only, so with many
+            knots for few failures the best curve can fall between them,
+            and the survival would rise with time there. The message says
+            when; fit with a smaller ``df``, or other ``knots``.
         """
         check_option("scale", scale, SCALES)
 
@@ -1082,13 +1627,18 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
                 "not identifiable."
             )
 
+        _refuse_gathered(data)
+
         # Knots go on the exactly-observed event log-times when there are any,
         # else on whatever finite failure information the data provide.
-        event_times = x_o
+        event_times, times_each = x_o, n_o
         if event_times.size == 0:
             event_times = np.concatenate([x_il, x_ir, x_l])
-            event_times = event_times[np.isfinite(event_times)]
+            times_each = np.concatenate([n_i, n_i, n_l])
+            finite = np.isfinite(event_times)
+            event_times, times_each = event_times[finite], times_each[finite]
 
+        given = knots is not None
         if knots is None:
             n_internal = max(int(df) - 1, 0)
             n_distinct = np.unique(event_times).size
@@ -1100,7 +1650,7 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
                     "Reduce df (df=1 fits a two-parameter model with no "
                     "internal knots) or pass explicit knots."
                 )
-            knots = place_knots(event_times, n_internal)
+            knots = place_knots(event_times, n_internal, times_each)
         else:
             knots = check_knots(knots)
         if np.unique(knots).size != len(knots):
@@ -1137,37 +1687,47 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
                 "(check truncation bounds and df)."
             )
         gamma = res.x
-
-        covariance = None
         n_obs = float(n_o.sum() + n_r.sum() + n_l.sum() + n_i.sum())
-        with np.errstate(all="ignore"):
-            steps = 1e-05 * np.maximum(np.abs(gamma), 1.0)
-            # In steps found from the likelihood's own curvature: the
-            # intercept moves by ``-gamma_1 log k`` when the times are
-            # multiplied by ``k``, and in the fixed steps the spline
-            # coefficients' standard errors moved by 8e-4 between times
-            # in hours and in seconds.
-            information = scale_free_hessian(
-                neg_ll, gamma, fallback_step=steps
-            )
+        information, verified = _judge(neg_ll, gamma, n_obs)
+        if (
+            falls(knots, gamma) is not None
+            and not _FALLING_ALLOWED.get()
+            and (data.x_tl.size or not verified)
+        ):
+            # Is it the best point that falls, or a search that stopped
+            # short of one that does not? (Without truncation the
+            # log-likelihood is concave on every scale: a verified maximum
+            # is the only one, and there is nothing to look for.)
+            with np.errstate(all="ignore"):
+                rising = _best_rising(neg_ll, knots, gamma)
+            if rising.fun <= res.fun:
+                res, gamma = rising, rising.x
+                information, verified = _judge(neg_ll, gamma, n_obs)
+        falling = refuse_falling(knots, gamma, float(res.fun), given)
+
+        def inverse(information: npt.NDArray) -> "npt.NDArray | None":
+            """The covariance, or ``None`` for none."""
             try:
-                cov = np.linalg.inv(information)
-                if np.all(np.isfinite(cov)):
-                    covariance = cov
+                with np.errstate(all="ignore"):
+                    cov = np.linalg.inv(information)
             except np.linalg.LinAlgError:
-                covariance = None
-            # Accepted as a maximum only where it is one: the gradient ~0
-            # and the information (the Hessian the covariance inverts)
-            # positive definite, per observation (principle 13).
-            verified = is_local_minimum(
-                neg_ll,
-                lambda g: numerical_gradient(neg_ll, g, 1e-2 * steps),
-                lambda g: information,
-                gamma,
-                obj_scale=max(n_obs, 1.0),
+                return None
+            return cov if np.isfinite(cov).all() else None
+
+        covariance, gap, denied = inverse(information), None, False
+        if not falling:
+            with np.errstate(all="ignore"):
+                gamma, gap, denied = _prove(
+                    neg_ll, data, knots, scale, res.x, covariance
+                )
+            if gamma is not res.x:
+                information, verified = _judge(neg_ll, gamma, n_obs)
+                covariance = inverse(information)
+        if gap is None and (denied or not verified):
+            verified = False
+            warn_unverified(
+                "The Royston-Parmar fit", UNPROVEN if denied else ""
             )
-        if not verified:
-            warn_unverified("The Royston-Parmar fit")
 
         model = RoystonParmarModel()
         model.scale = scale
@@ -1178,9 +1738,12 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
             round(float(n_o.sum() + n_r.sum() + n_l.sum() + n_i.sum()))
         )
         model.n_events = int(round(float(n_o.sum())))
-        model._neg_ll = float(res.fun)
+        model._neg_ll = float(res.fun if gamma is res.x else neg_ll(gamma))
         model._ic_n = ic_sample_size(data.c, data.n)
-        model.maximum = "verified" if verified else "unverified"
+        model.maximum = reached(
+            verified and not falling, proven=gap is not None
+        )
+        model.maximum_gap = gap
         model._objective = neg_ll
         # The data, for the likelihood-ratio and bootstrap bounds (not
         # saved by to_dict)
@@ -1316,6 +1879,7 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
             method=method,
         )
 
+    @refuses_other_letters()
     def fit_bayes_from_df(
         self,
         df: Any,

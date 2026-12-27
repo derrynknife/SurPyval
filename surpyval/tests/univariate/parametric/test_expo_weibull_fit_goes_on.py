@@ -37,7 +37,7 @@ def test_a_fit_goes_on_to_the_maximum_on_the_ridge():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = sp.ExpoWeibull.fit(X, c=C)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     stopped = _log_likelihood(
         1.85770005399546e-10, 0.11090943738715918, 797922.0865444905
     )
@@ -65,7 +65,7 @@ def test_a_fit_that_verified_a_maximum_is_not_searched_again(monkeypatch):
     monkeypatch.setattr(ExpoWeibull_, "_best_on_the_ridge", never)
     rng = np.random.default_rng(1)
     x = np.round(10 * rng.weibull(1.5, 60), 3)
-    assert sp.ExpoWeibull.fit(x).maximum == "verified"
+    assert sp.ExpoWeibull.fit(x).maximum == "not proven"
     # nor one that ran off to the power law, the other limit
     x = [14.58, 9.25, 6.87, 9.03, 8.61, 12.1, 13.78, 4.29]
     with pytest.warns(UserWarning, match="No finite maximum"):

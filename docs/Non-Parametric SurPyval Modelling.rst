@@ -27,7 +27,7 @@ method that takes data in the xcnt format described in :doc:`Types of Data`:
 - ``n``: the number of items with each value (defaults to 1 each);
 - ``t``: a 2-D array of ``[left, right]`` truncation limits, or equivalently ``tl`` and ``tr`` (scalars apply to every value).
 
-There are five more, optional, arguments: ``set_lower_limit`` (see `Starting the curve at zero`_),
+There are more, optional, arguments: ``w``, sampling weights (see :doc:`Weighted Data`), ``set_lower_limit`` (see `Starting the curve at zero`_),
 and, for the ``Turnbull`` estimator only, ``turnbull_estimator``, ``tol``, ``max_iter`` and
 ``turnbull_algorithm`` (the EM-ICM without truncation and the EM with it, by default; see
 `Arbitrarily Truncated and Censored Data`_). The other estimators
@@ -313,7 +313,7 @@ Likelihood-ratio (empirical-likelihood) bounds
     print('likelihood ratio:', model.cb([3, 6], method='lr').round(4))
     print('median interval:', model.median_cb(method='lr'))
 
-Before the first event both bounds are 1; where the Kaplan-Meier estimate is 0 the lower bound is 0. A weighted estimate refuses ``method='lr'``: its empirical likelihood is not defined. The bounds of the mean and the restricted mean have no likelihood-ratio form here yet.
+Before the first event both bounds are 1; where the Kaplan-Meier estimate is 0 the lower bound is 0. A weighted estimate refuses ``method='lr'``: its empirical likelihood is not defined. ``mean_cb`` and ``rmst`` take ``method='lr'`` on a Kaplan-Meier estimate.
 
 .. jupyter-execute::
     :hide-code:
@@ -601,7 +601,7 @@ failure probability or of the cumulative hazard (the survival band mapped throug
 ``on='Hf'`` takes the ``'arcsine'`` and ``'log-log'`` scales, Bie, Borgan and Liestøl's bands of
 the cumulative hazard). ``method='bootstrap'`` is the Hall-Wellner band with a bootstrap critical
 value (Akritas, 1986): ``n_boot`` resamples (1000 by default) and ``random_state``, the rest as
-above; for the equal-precision shape use ``method='nair'``, as the bootstrap is not offered with it. ``cb(method='bootstrap')`` takes ``n_boot`` (200 resamples), ``random_state``, ``alpha_ci``, a
+above; for the equal-precision shape use ``method='nair'``, as the bootstrap is not offered with it. ``cb(method='bootstrap')`` takes ``n_boot`` (1000 resamples), ``random_state``, ``alpha_ci``, a
 one-sided ``bound``, ``on`` (the bounds on ``'ff'`` and ``'Hf'`` are those on ``'sf'`` mapped,
 as the percentile interval respects monotone maps) and ``interp``; like the Wald bounds it is
 ``nan`` outside the range of the data unless the model has a support (``set_support``).

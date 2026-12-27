@@ -93,7 +93,7 @@ chance of being defective.
     :hide-output:
 
     _p = dict(zip(model.parameter_names, model.params))
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert round(_p["lfp_p"], 2) == 0.39, _p
     assert round(_p["lfp_p_late_lot"], 1) == 1.1, _p
     assert round(np.exp(_p["lfp_p_late_lot"]), 1) == 2.9, _p
@@ -286,6 +286,54 @@ failures are still arriving, the data cannot tell "30% never fail" from
 "30% have not failed *yet*", and the fitted cure probability is a guess
 that depends on the latency distribution chosen. No model can fix that.
 
+A small example shows why. Of 40 units on test 14 failed, ever closer
+together, and the test stopped at hour 12 with 26 still running. Are those 26
+units that never fail, or only units whose time had not come? A plain Weibull, in
+which every unit fails in the end, explains them all: failures were coming
+faster and faster when the test stopped. So a cured share adds nothing, the
+best one is 0, and the fit says so rather than give a number:
+
+.. jupyter-execute::
+
+    failed = [2, 4, 6, 7, 8, 9, 9.5, 10, 10.4, 10.8, 11.1, 11.4, 11.7, 11.9]
+    x = np.r_[failed, np.full(26, 12.0)]
+    c = np.r_[np.zeros(14), np.ones(26)].astype(int)
+    nothing = np.zeros((40, 0))  # no covariates
+    try:
+        sp.WeibullMixtureCure.fit(x, nothing, c=c)
+    except ValueError as error:
+        print(error)
+
+The check behind that is a sum. Under the best plain fit, take each running
+unit's odds of having failed by its age, :math:`F/S`, and add them up. A
+cured share fits better only if the sum is *above* the number of failures:
+the plain fit then expects more failures among the units still running than
+the failures seen can account for.
+
+.. jupyter-execute::
+
+    def odds(x, c):
+        plain = sp.Weibull.fit(x, c)
+        running = x[c == 1]
+        return float((plain.ff(running) / plain.sf(running)).sum())
+
+    print("stopped at 12:", round(odds(x, c), 1), "against 14 failures")
+    x[c == 1] = 30.0  # the same failures, and nothing more until 30
+    print("stopped at 30:", round(odds(x, c), 1), "against 14 failures")
+    model_30 = sp.WeibullMixtureCure.fit(x, nothing, c=c)
+    print("share that can fail:", round(model_30.params[2], 2))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert odds(x, c) > 14 > odds(np.minimum(x, 12.0), c)
+    assert model_30.maximum == "verified"
+    assert round(model_30.params[2], 2) == 0.35
+
+If a longer follow-up is out of reach, a cured share has to come from
+elsewhere: give it a prior (:doc:`Bayesian Fitting with SurPyval`).
+
 Two checks:
 
 - **Look at the Kaplan-Meier curve.** It should be flat at the end, with
@@ -306,10 +354,50 @@ Two checks:
     assert model.follow_up()["sufficient"]
 
 When the data have no plateau at all, the likelihood has no maximum
-inside the model: the susceptible probability runs to 1. The fit then
-warns "No finite maximum", naming ``lfp_p``, and says to fit the latency
-alone; ``model.maximum`` is ``"no finite maximum"``. Take the warning at
-its word.
+inside the model: the susceptible probability runs to 1, for every unit
+or for those of one group. Where that can be proven the fit refuses
+(``NoFiniteMaximumError``), names the group, and says to fit the latency
+alone; elsewhere it warns "No finite maximum", naming ``lfp_p``, and
+``model.maximum`` is ``"no finite maximum"``. It can be proven for a
+Weibull, LogNormal, Gamma or Exponential latency on failures and units
+still running whose covariates only name groups (see `Is it the best
+fit?`_).
+
+The fit also refuses data in which
+
+- every unit failed, or a covariate separates the units that failed from
+  those that did not, as a group in which none failed does;
+- the covariates of the latency reproduce every failure age exactly, as
+  with one failure age in each group. The latency then tightens around
+  those ages without end, however many units were still running: they
+  count as ones that never fail. (An Exponential cannot.)
+
+Units that were each looked at once, failed by then or not, at a few ages say
+no more than the share that had failed at each. Where the model has more
+parameters than there are such looks (a group at an age counts once) and
+reaches the shares, many fits are equally good, and the fit refuses with "No
+single best fit". Look at units at more ages, or fix a parameter.
+
+Is it the best fit?
+-------------------
+
+``model.maximum`` says ``"verified"`` where the fit is *proven* to be the
+highest point of the likelihood, over every value of the parameters, to
+within ``model.maximum_gap`` (at most 1e-6). That needs a Weibull,
+LogNormal, Gamma or Exponential latency, failures at known ages and units
+still running, all watched from the start, and covariates that only name
+groups: a 0/1 column, or the columns of a factor, on the share alone or on
+the share and the latency's life. With such covariates the likelihood has
+one peak (for a Weibull, one at each shape, and every shape is covered).
+
+With a covariate that is a number, such as a load, the likelihood can have
+two peaks, and nothing seen at one of them tells that it is the lower. The
+fit then searches from several starts, keeps the highest peak it finds and
+says ``"not proven"``. The likelihood can also be higher still where the
+coefficients of ``lfp_p`` run off and the share switches between none and
+all at some value of the covariate. The fit keeps the peak inside, calls it
+a ``"local maximum"`` and warns: with few failures, leave the covariate off
+``lfp_p`` or make groups of its values.
 
 The model
 ---------
@@ -419,10 +507,10 @@ ExpoWeibull. Covariates on F0's parameters as well are given with
 ``covariates={"theta": [...], "alpha": [...]}``. The model shares
 everything else with the mixture model: the bounds (Wald,
 likelihood-ratio, bootstrap), ``follow_up()``, ``cure_given_survival``,
-``susceptible=True``, the warning when follow-up shows no plateau (then
-:math:`\theta` runs to infinity, the cure fraction to 0, and the fit is
-the uncured model's: a Weibull F0 gives ``WeibullPH``'s fit), and the
-saved form.
+``susceptible=True``, the refusal (or, where it cannot be proven, the
+warning) when follow-up shows no plateau (then :math:`\theta` runs to
+infinity and the cure fraction to 0, and the model to fit is the uncured
+one: ``WeibullPH`` for a Weibull F0), and the saved form.
 
 It is checked against a likelihood written out independently and
 maximised by a general optimiser, against ``WeibullPH`` in the limit of
@@ -452,16 +540,65 @@ plateau does well; expect wide intervals, and compare with the
 log-logistic) the cure fraction rests on extrapolating F0 beyond the end
 of follow-up: check ``follow_up()``, and compare F0s by AIC.
 
-**A bound on the cure fraction.** The cure fraction at a row is
-:math:`e^{-\theta(z)}`, decreasing in :math:`\theta`, so its bounds are
-those of :math:`\theta` at the row mapped through it, the ends swapped:
+**A bound on the cure fraction.** Both cure models have
+``cure_probability_cb``, with a row for each row of covariates:
 
 .. code:: python
 
-    lo, hi = model.param_cb("theta", Z=[[1.0, 0.0]])[0]
-    cure_lower, cure_upper = np.exp(-hi), np.exp(-lo)
+    model.cure_probability_cb([[1.0, 0.0]])               # Wald
+    model.cure_probability_cb([[1.0, 0.0]], method="lr")  # or "bootstrap", "bca"
 
-(``method="lr"`` or ``"bootstrap"`` work the same way.)
+The cure fraction, :math:`e^{-\theta(z)}` here and :math:`1 - \pi(z)` in
+the mixture model, falls as :math:`\theta` or :math:`\pi` rises, so its
+lower bound is that parameter's upper bound at the row
+(``param_cb("theta", Z=...)``) taken through the function, and the other way
+round.
+
+**Prefer** ``method="lr"`` **unless the units were followed well past the last
+failures.** Where failures are still arriving when the study ends, the share
+is read from the shape of the fitted curve, and the Wald bound is too sure of
+it. In a study of the coverage (300 units followed to the median life, a
+share of 0.3), nominal 95% Wald bounds held the share in 81% of
+promotion-time fits, and in 37% of mixture-cure ones, 43% of which had no
+Wald bound at all; the likelihood-ratio bounds held it in 96% and 97%.
+Followed past every life, both kinds held it in 95%. ``cure_probability_cb``
+warns where more than 15% of the failures came in the last fifth of the
+study, but where the hazard does not rise a study can end too early without
+showing it.
+
+**One sample.** Without covariates the model is a distribution of its own,
+``PromotionTime(F0)``, fitted like any other, and ``distribution_at(z)``
+gives one for a unit with covariates :math:`z`:
+
+.. code:: python
+
+    law = sp.PromotionTime(sp.Weibull)
+    law.fit(x, c=c)                      # alpha, beta, theta
+    model.distribution_at([1.0, 0.0])    # a PromotionTime(Weibull) model
+
+For one sample, ``Weibull.fit(x, c=c, lfp=True)`` gives much the same curve,
+and is the one to use unless the hidden causes are the point. It is not the
+same model: with the same :math:`F_0`, no promotion-time curve is a
+limited-failure one. The Exponential is the exception that needs nothing
+new: :math:`\exp\{-\theta(1 - e^{-\lambda t})\}` is a ``Gompertz`` with
+shape :math:`-\lambda` and rate :math:`\lambda\theta`, which is what
+``distribution_at`` returns for it.
+
+Known limits
+------------
+
+- Too short a follow-up is refused with a proof for a Weibull, LogNormal,
+  Gamma or Exponential latency whose covariates only name groups. For a
+  LogLogistic, with late entry, with left or interval censored units, or
+  with a covariate that is a number, the fit can only warn.
+- In the same cases ``model.maximum`` is ``"not proven"`` at best.
+- Next to the edge of the rule above, within rounding, whether there is a best
+  fit cannot be told: the fit goes through, with a cured share near 0, and
+  ``model.maximum`` is ``"not proven"``.
+- A promotion-time cure with a LogNormal latency just past that edge has its
+  best fit at a ``theta`` too large for the search to reach. The fit then
+  stops short of it, by very little in the likelihood, and ``model.maximum``
+  is ``"not proven"``.
 
 What is not built
 -----------------

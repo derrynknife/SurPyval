@@ -59,11 +59,14 @@ from typing import Any
 import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
+from autograd import grad
 from autograd import hessian as _ag_hessian
 from autograd.extend import defvjp, primitive
 from autograd.tracer import getval
 from numpy.typing import ArrayLike
 
+from surpyval._likelihood_ratio.search import central_gradient
+from surpyval.forecasting import FIT_BY_DEFAULT
 from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent.inference import (
     LikelihoodInferenceMixin,
@@ -71,13 +74,22 @@ from surpyval.recurrent.inference import (
 )
 from surpyval.recurrent.joint_frailty import (
     _is_maximum,
-    _minimise,
     log_frailty_integral,
+    minimise,
+)
+from surpyval.recurrent.parametric.spline_nhpp import event_times
+from surpyval.recurrent.regression._separation import (
+    no_maximum,
+    refuse_or_flag,
+    watched_of,
 )
 from surpyval.recurrent.regression.proportional_intensity import (
     alias_covariates,
 )
-from surpyval.recurrent.serialisation import intensity_dist_by_name
+from surpyval.recurrent.serialisation import (
+    intensity_dist_by_name,
+    saved_dist,
+)
 from surpyval.serialisation import (
     SerialisableMixin,
     dict_numbers,
@@ -94,9 +106,12 @@ from surpyval.univariate.regression.frailty.families import (
     whole_counts,
 )
 from surpyval.utils.covariates import coefficient_names
+from surpyval.utils.linalg import no_wald_at_an_end
 from surpyval.utils.model_data import RecurrentData
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     maximum_entry,
+    reached,
     restored_maximum,
     warn_unverified,
 )
@@ -108,7 +123,9 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 __all__ = [
     "SharedFrailtyModel",
@@ -120,7 +137,7 @@ FAMILIES = ("gamma", "lognormal", "inverse_gaussian", "positive_stable")
 BOUNDS = ("two-sided", "lower", "upper")
 #: Below this the frailty variance is taken as 0 (the model without
 #: frailty): the two differ by less than ``theta`` times the score there.
-_THETA_ZERO = 1e-12
+THETA_ZERO = 1e-12
 
 
 # ---------------------------------------------------------------------------
@@ -182,7 +199,7 @@ def mixed_poisson_log_moment(
         np.asarray(D, dtype=float), np.asarray(A, dtype=float)
     )
     theta = float(theta)
-    if not theta >= _THETA_ZERO:
+    if not theta >= THETA_ZERO:
         # (a nan theta gives nan)
         return -1.0 * Av + 0.0 * Dv + 0.0 * theta
     if family in LAPLACE_FAMILIES:
@@ -231,7 +248,7 @@ def frailty_moments(
     """
     n = np.asarray(n, dtype=float)
     A = np.asarray(A, dtype=float)
-    if theta < _THETA_ZERO:
+    if theta < THETA_ZERO:
         return np.ones(n.shape), np.zeros(n.shape)
     if family == "gamma":
         shape, rate = n + 1.0 / theta, A + 1.0 / theta
@@ -242,7 +259,7 @@ def frailty_moments(
     return m1, np.maximum(m2 - m1**2, 0.0)
 
 
-def _frailty_quantiles(
+def frailty_quantiles(
     n: npt.NDArray,
     A: npt.NDArray,
     theta: float,
@@ -254,7 +271,7 @@ def _frailty_quantiles(
     n = np.asarray(n, dtype=float).reshape(-1)
     A = np.asarray(A, dtype=float).reshape(-1)
     out = np.ones((n.size, len(probs)))
-    if theta < _THETA_ZERO:
+    if theta < THETA_ZERO:
         return out
     if family == "gamma":
         from scipy.stats import gamma
@@ -323,6 +340,22 @@ defvjp(
 )
 
 
+def _refuse_missing(pairs: Any) -> None:
+    """Refuse an item whose cluster is missing (``None`` or ``nan``)."""
+    missing = [
+        item
+        for item, label in pairs
+        if label is None or bool(np.all(label != label))
+    ]
+    if missing:
+        named = ", ".join(item_label(m) for m in dict.fromkeys(missing[:5]))
+        raise ValueError(
+            f"'cluster' is missing (None or nan) for item {named}: name the "
+            "cluster of every item, one of its own for an item that shares "
+            "with no other, or leave out the item's rows."
+        )
+
+
 def cluster_of_items(
     cluster: Any, items: Any, n_rows: int, how: str
 ) -> dict | None:
@@ -358,7 +391,9 @@ def cluster_of_items(
     if cluster is None:
         return None
     if isinstance(cluster, Mapping):
-        return dict(cluster)
+        out = dict(cluster)
+        _refuse_missing(out.items())
+        return out
     labels = np.asarray(cluster, dtype=object).reshape(-1)
     if items is None or labels.size != n_rows:
         raise ValueError(
@@ -368,8 +403,10 @@ def cluster_of_items(
             + ("." if items is not None else " and no i.")
             + how
         )
-    out: dict = {}
-    for item, label in zip(np.asarray(items, dtype=object).tolist(), labels):
+    out = {}
+    rows = list(zip(np.asarray(items, dtype=object).tolist(), labels))
+    _refuse_missing(rows)
+    for item, label in rows:
         if item in out and out[item] != label:
             raise ValueError(
                 f"'cluster' changes within item {item_label(item)} "
@@ -471,6 +508,10 @@ class _Likelihood:
     ``[*baseline, theta, *coefficients]``, differentiable by autograd. A
     class rather than a closure, so that a fitted model pickles."""
 
+    #: How many frailty variances stand between the baseline's parameters
+    #: and the coefficients
+    n_frailty = 1
+
     def __init__(
         self, dist: Any, layout: _Layout, Z: npt.NDArray, family: str
     ) -> None:
@@ -500,7 +541,7 @@ class _Likelihood:
         base = [params[j] for j in range(self.k)]
         p = self.Z.shape[1]
         if p:
-            eta = anp.dot(self.Z, params[self.k + 1 :])
+            eta = anp.dot(self.Z, params[self.k + self.n_frailty :])
             weight = anp.exp(eta)
         else:
             eta = 0.0 * d.x
@@ -520,7 +561,7 @@ class _Likelihood:
         const, A = self.parts(params)
         d = self.layout
         tv = float(getval(theta))
-        if not tv >= _THETA_ZERO:
+        if not tv >= THETA_ZERO:
             ll = const - anp.sum(A) + 0.0 * theta
         elif self.family in LAPLACE_FAMILIES:
             ll = const + anp.sum(
@@ -558,6 +599,28 @@ class _FloatLikelihood:
     def __call__(self, params: Any) -> float:
         with np.errstate(all="ignore"):
             return float(self.lik(np.asarray(params, dtype=float)))
+
+
+class _LikelihoodGradient:
+    """The gradient of a log-normal frailty's negative log-likelihood at a
+    plain array, by autograd: what the likelihood-ratio searches take in
+    place of differences (the frailty integral is most of a likelihood, and
+    differences cost one or two of it for each parameter). The integral's
+    nodes are held, which is its own derivative to the rule's accuracy
+    (``log_frailty_integral``). Below a ``theta`` of 1e-3 it is differences:
+    there the density's terms in ``1 / theta`` cancel, and the likelihood at
+    ``theta`` of 0 has no ``theta`` in it. A class, as
+    ``_FloatLikelihood`` is."""
+
+    def __init__(self, lik: _Likelihood) -> None:
+        self.lik = lik
+
+    def __call__(self, params: Any) -> npt.NDArray:
+        at = np.asarray(params, dtype=float)
+        with np.errstate(all="ignore"):
+            if not at[self.lik.k] >= 1e-3:
+                return central_gradient(_FloatLikelihood(self.lik), at)
+            return np.asarray(grad(self.lik)(at), dtype=float)
 
 
 class _Search:
@@ -644,8 +707,9 @@ def fit_shared_frailty(
         The baseline intensity (``CrowAMSAA``, ``Duane``, ``CoxLewis``).
     data : EventHistoryData
         The event history, with ``Z`` for a regression.
-    family : {'gamma', 'lognormal'}
-        The frailty distribution.
+    family : str
+        The frailty distribution: ``'gamma'``, ``'lognormal'``,
+        ``'inverse_gaussian'`` or ``'positive_stable'``.
     cluster : mapping or array_like, optional
         Each item's cluster, ``{item: cluster}`` or one label per row of
         the data; by default each item is its own cluster.
@@ -681,6 +745,7 @@ def fit_shared_frailty(
     """
     check_option("frailty", family, FAMILIES)
     validate_nhpp_data(data, dist)
+    dist = dist._for_events(event_times(data))
     of_item = cluster_of_items(
         cluster,
         getattr(data, "i", None),
@@ -707,6 +772,15 @@ def fit_shared_frailty(
     kept = np.setdiff1d(np.arange(p), aliased)
     q = kept.size
     Zk = layout.Z[:, kept]
+    ran_off = q > 0 and refuse_or_flag(
+        no_maximum(
+            dist,
+            watched_of(data),
+            kept,
+            names or [f"coef_{j}" for j in range(p)],
+            frailty=True,
+        )
+    )
     # Each coefficient searched in its covariate's own scale
     sd = Zk.std(axis=0) if q else np.ones(0)
     sd = np.where(sd > 0, sd, 1.0)
@@ -722,8 +796,16 @@ def fit_shared_frailty(
     # The model without frailty, from the baseline's own fit
     null = _Search(lik_s, bounds, units, no_frailty=True)
     start = np.r_[_baseline_start(data, dist), 0.0, np.zeros(q)]
-    res0 = _minimise(null, null.search(start))
+    res0 = minimise(null, null.search(start))
     null_nat = np.asarray(getval(null.natural(res0.x)), dtype=float)
+    others = dist._other_peaks(data) if dist._is_flat(null_nat[:k]) else []
+    for other in others:
+        # (a spline whose search ran off: is a peak elsewhere higher?)
+        with np.errstate(all="ignore"):
+            again = minimise(null, null.search(np.r_[other, 0.0, np.zeros(q)]))
+        if np.isfinite(again.fun) and again.fun < res0.fun:
+            res0 = again
+            null_nat = np.asarray(getval(null.natural(res0.x)), dtype=float)
     ll_null = -float(res0.fun)
     if not np.isfinite(ll_null) or res0.fun >= 1e300:
         raise ValueError(
@@ -747,6 +829,7 @@ def fit_shared_frailty(
         starts.append(s)
     if abs(np.log(moment / 0.5)) < np.log(2.0):
         starts.pop()
+    starts += [np.r_[other, moment, np.zeros(q)] for other in others]
     if init is not None:
         given = np.asarray(init, dtype=float).reshape(-1)
         if given.size != k + 1 + p:
@@ -774,7 +857,7 @@ def fit_shared_frailty(
             u0 = search.search(s)
         if not np.all(np.isfinite(u0)):
             continue
-        res = _minimise(search, u0)
+        res = minimise(search, u0)
         if best is None or (np.isfinite(res.fun) and res.fun < best.fun):
             best = res
     std = null_nat.copy()
@@ -802,6 +885,8 @@ def fit_shared_frailty(
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
+    if not ran_off:
+        ran_off = dist._ran_to_its_limit(std[:k], verified)
     params = np.full(k + 1 + p, np.nan)
     params[: k + 1] = std[: k + 1]
     params[k + 1 + kept] = std[k + 1 :] / sd
@@ -814,8 +899,8 @@ def fit_shared_frailty(
     out.regression = bool(regression)
     out.feature_names = names
     out.how = "MLE"
-    out.maximum = "verified" if verified else "unverified"
-    if not verified:
+    out.maximum = "no finite maximum" if ran_off else reached(verified)
+    if not verified and not ran_off:
         warn_unverified("The shared-frailty fit")
     lik = _Likelihood(dist, layout, layout.Z, family)
     out.data = data
@@ -827,6 +912,9 @@ def fit_shared_frailty(
     ].astype(bool)
     out._n_obs = n_obs
     out._ll_null = ll_null
+    out._null_params = np.full(k + 1 + p, np.nan)
+    out._null_params[: k + 1] = null_nat[: k + 1]
+    out._null_params[k + 1 + kept] = null_nat[k + 1 :] / sd
     out.cluster_ids = list(layout.labels)
     out.cluster_events = layout.n_events.copy()
     out.cluster_exposure = lik.exposure(np.nan_to_num(params, nan=0.0))
@@ -844,21 +932,26 @@ def _coefficients(model: Any) -> npt.NDArray:
     return np.asarray(model.coeffs, dtype=float)
 
 
+@names_its_missing_bounds
 class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
     """
     A fitted shared-frailty Poisson process: the result of
-    ``fit(..., frailty="gamma")`` (or ``"lognormal"``) of ``CrowAMSAA``,
-    ``Duane``, ``CoxLewis`` and ``ProportionalIntensityNHPP``.
+    ``fit(..., frailty="gamma")`` (or ``"lognormal"``,
+    ``"inverse_gaussian"``, ``"positive_stable"``) of ``CrowAMSAA`` and
+    the other NHPP models and of ``ProportionalIntensityNHPP``.
 
     Each cluster (a unit by default, or the units ``cluster=`` groups)
     has an unobserved frailty ``u`` that multiplies its intensity,
     ``u lambda_0(t) exp(beta' Z)``; ``theta`` is the variance of ``u``
-    (of ``log u`` for the log-normal frailty), 0 where the clusters
+    (of ``log u`` for the log-normal frailty; one less the index of a
+    positive stable one), 0 where the clusters
     differ no more than Poisson counts do.
 
     Predictions are either for the population of clusters
     (``frailty=None``: the frailty averaged over its distribution, whose
-    mean is 1 for the gamma and ``exp(theta / 2)`` for the log-normal) or
+    mean is 1 for the gamma and the inverse Gaussian, ``exp(theta / 2)``
+    for the log-normal and infinite for the positive stable, which
+    refuses it) or
     for a cluster of known frailty (``frailty=u``; :meth:`frailties`
     gives each fitted cluster's estimate). :meth:`cif` and :meth:`mcf`
     are the expected number of events by an age (the same function here,
@@ -881,13 +974,16 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         The parameters, named by ``parameter_names``: the baseline's,
         ``theta``, then the coefficients (``nan`` where aliased).
     family : str
-        ``"gamma"`` or ``"lognormal"``.
+        ``"gamma"``, ``"lognormal"``, ``"inverse_gaussian"`` or
+        ``"positive_stable"``.
     dist : CountingProcess
         The baseline intensity.
     cluster_ids : list
         The clusters, in the order of :meth:`frailties`.
     maximum : str
-        ``"verified"`` where the fit reached a verified maximum.
+        ``"not proven"`` where the fit's answer passed the checks of a
+        maximum (it has no proof that no other fits better), otherwise
+        ``"unverified"``.
 
     Examples
     --------
@@ -926,6 +1022,8 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
     _held: npt.NDArray
     _lik: _Likelihood
     _ll_null: float
+    #: The fit without frailty (``theta`` 0)
+    _null_params: npt.NDArray
     _item_cluster: dict
     #: What ``fit(data)`` made of the data's terminal flags ``a`` (empty
     #: from arrays); not serialised.
@@ -939,29 +1037,39 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         state.pop("_cov_cache", None)
         return state
 
+    #: The frailty variances, between the baseline's parameters and the
+    #: coefficients
+    _frailty_names: tuple[str, ...] = ("theta",)
+
     # -- names and parts ----------------------------------------------------
     @property
     def _k(self) -> int:
         return len(self.dist.parameter_names)
 
+    @property
+    def _at(self) -> int:
+        """Where the coefficients start among the parameters."""
+        return self._k + len(self._frailty_names)
+
     def _coefficient_names(self) -> list[str]:
         return coefficient_names(
             self.n_covariates,
             self.feature_names,
-            [*self.dist.parameter_names, "theta"],
+            [*self.dist.parameter_names, *self._frailty_names],
         )
 
     def _parameter_names(self) -> list[str]:
         return [
             *self.dist.parameter_names,
-            "theta",
+            *self._frailty_names,
             *self._coefficient_names(),
         ]
 
     def _parameter_bounds(self) -> list:
         return [
             *self.dist.bounds,
-            (0, 1) if self.family == "positive_stable" else (0, None),
+            *[(0, 1) if self.family == "positive_stable" else (0, None)]
+            * len(self._frailty_names),
             *[(None, None)] * self.n_covariates,
         ]
 
@@ -986,7 +1094,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
     def coeffs(self) -> npt.NDArray:
         """The covariates' coefficients (``nan`` where aliased); empty
         without covariates."""
-        return self.params[self._k + 1 :].copy()
+        return self.params[self._at :].copy()
 
     @property
     def aliased(self) -> npt.NDArray:
@@ -998,7 +1106,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         """The names of the aliased columns' coefficients (for
         ``param_cb``: they follow the baseline parameters and theta)."""
         names = self.parameter_names
-        return [names[self._k + 1 + j] for j in self.aliased.tolist()]
+        return [names[self._at + j] for j in self.aliased.tolist()]
 
     @property
     def mean_frailty(self) -> float:
@@ -1094,7 +1202,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             value = np.asarray(
                 getattr(self.dist, name)(at, *base), dtype=float
             )
-            phi = np.exp(Zr @ params[k + 1 :]) if Zr.shape[1] else 1.0
+            phi = np.exp(Zr @ params[self._at :]) if Zr.shape[1] else 1.0
             if (
                 u is None
                 and self.family == "positive_stable"
@@ -1271,7 +1379,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         region = getattr(self, "_lr_region", None)
         if region is None:
             held = set(
-                (self._k + 1 + np.flatnonzero(np.isnan(self.coeffs))).tolist()
+                (self._at + np.flatnonzero(np.isnan(self.coeffs))).tolist()
             )
             cov, _ = self._covariance_matrix()
             region = LikelihoodRegion(
@@ -1281,6 +1389,16 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
                 self._parameter_bounds(),
                 held,
                 cov,
+                # (the families with a closed form or a Laplace
+                # approximation are cheap by differences)
+                neg_ll_grad=(
+                    _LikelihoodGradient(self._lik)
+                    if self.family == "lognormal"
+                    # (a fit that is no maximum is searched by differences,
+                    # as the joint frailty model's is)
+                    and self.maximum in PASSED_CHECKS
+                    else None
+                ),
             )
             if self.family == "inverse_gaussian":
                 # Its limit as theta grows (``StableHalfLimit``)
@@ -1499,6 +1617,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         return out
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cif_cb(
         self,
         x: ArrayLike,
@@ -1584,6 +1703,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def iif_cb(
         self,
         x: ArrayLike,
@@ -1666,6 +1786,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def mcf_cb(
         self,
         x: ArrayLike,
@@ -1798,6 +1919,12 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         elif method != "lr":
             check_refits(n_boot, random_state)
 
+    def _ways_without_wald(self, name: str, given: dict) -> str:
+        """The likelihood-ratio bound (``utils.wald_maximum``), where the
+        model has the data for it."""
+        return "method='lr'" if hasattr(self, "_neg_ll") else ""
+
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -1899,10 +2026,11 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             return aliased
         if method == "wald":
             self._check_inference()
+            if self.params[idx] == 0 and not self._estimated()[idx]:
+                # (a theta at the end of its range)
+                return no_wald_at_an_end(name, bound)
             if not self._estimated()[idx]:
-                return np.array(
-                    [np.nan, np.nan] if bound == "two-sided" else [np.nan]
-                )
+                return np.full(2 if bound == "two-sided" else 1, np.nan)
             return super().param_cb(name, alpha_ci, bound)
         if method == "lr":
             return profile_bounds(self._region(), name, alpha_ci, bound)
@@ -2028,7 +2156,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         n = np.asarray(self.cluster_events, dtype=float)
         A = np.asarray(self.cluster_exposure, dtype=float)
         mean, _ = frailty_moments(n, A, self.theta, self.family)
-        ends = _frailty_quantiles(
+        ends = frailty_quantiles(
             n, A, self.theta, self.family, (alpha_ci / 2, 1 - alpha_ci / 2)
         )
         level = f"{100 * (1 - alpha_ci):g}%"
@@ -2051,6 +2179,8 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         cluster: ArrayLike | None = None,
         limit: ArrayLike | None = None,
         alpha_ci: float = 0.05,
+        *,
+        uncertainty: str | None = FIT_BY_DEFAULT,
     ) -> Any:
         """
         Forecast the number of failures over the time ahead, with
@@ -2063,12 +2193,16 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         negative binomial). With ``age`` the units are new ones of the
         population, each its own cluster unless ``cluster`` groups them;
         a label of a fitted cluster stands for that cluster, with its
-        history. The interval is that of the count at the fitted
-        parameters, wider than a Poisson one by the frailty's spread. It
-        does not carry the parameters' uncertainty: for one new unit
-        that hardly matters, but a 95% interval for the fitted fleet's
-        total held 90% in the calibration study (the Poisson interval
-        of the fit without frailty held 82%).
+        history. The interval is wider than a Poisson one by the
+        frailty's spread and, for a gamma frailty, by default carries the
+        parameters' uncertainty too: a 95% interval for the fitted
+        fleet's total held 95% in the calibration study, 90% with
+        ``uncertainty=None`` (the parameters taken as known) and 82% for
+        the Poisson interval of the fit without frailty.
+
+        A forecast is for a fleet over calendar periods; ``count``, on the
+        models that have it, gives the distribution of the number of
+        events in a period.
 
         Parameters
         ----------
@@ -2086,6 +2220,12 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             An age past which a unit's failures are not counted.
         alpha_ci : float, optional
             The prediction intervals' significance level. Default 0.05.
+        uncertainty : {'fit', None}, optional
+            ``'fit'`` (the default): the intervals carry the fitted
+            parameters' uncertainty too, for a gamma frailty (any other
+            family gives the range at the fitted parameters, with a
+            warning); ``None``: the parameters are taken as known (see
+            :func:`surpyval.forecast`). Keyword only.
 
         Returns
         -------
@@ -2103,10 +2243,11 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         >>> i = np.repeat(np.arange(1, 7), counts + 1)
         >>> c = (x == 60).astype(int)
         >>> model = CrowAMSAA.fit(x, i, c, frailty="gamma")
-        >>> ahead = model.forecast(30.0)
+        >>> ahead = model.forecast(30.0, uncertainty=None)
         >>> plain = CrowAMSAA.fit(x, i, c)
         >>> import surpyval
-        >>> poisson = surpyval.forecast(plain, horizon=30.0)
+        >>> poisson = surpyval.forecast(plain, horizon=30.0,
+        ...                             uncertainty=None)
         >>> bool(ahead.variance[0] > poisson.variance[0])
         True
         """
@@ -2121,6 +2262,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             limit=limit,
             alpha_ci=alpha_ci,
             cluster=cluster,
+            uncertainty=uncertainty,
         )
 
     # -- saving and showing --------------------------------------------------
@@ -2158,7 +2300,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         ids = self.cluster_ids
         out = {
             "model": "SharedFrailtyModel",
-            "baseline": self.dist.name,
+            "baseline": saved_dist(self.dist),
             "family": self.family,
             "how": getattr(self, "how", "MLE"),
             "params": np.asarray(self.params, dtype=float).tolist(),
@@ -2270,7 +2412,8 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         lines = [
             title,
             "=" * len(title),
-            f"Process             : {self.dist.name}",
+            f"Process             : {self.dist.name}"
+            + getattr(self.dist, "_printed_note", ""),
             f"Frailty             : {self.family}",
             "Fitted by           : MLE",
             "Parameters          :",

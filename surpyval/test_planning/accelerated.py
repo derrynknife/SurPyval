@@ -40,6 +40,7 @@ from surpyval.test_planning.estimation import (
     SimulatedPrecision,
     _simulated,
 )
+from surpyval.utils.no_maximum import fit_anyway
 from surpyval.utils.rng import as_generator
 from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
@@ -209,7 +210,7 @@ class AcceleratedTestPlan:
             if np.sum(c == 0) < 3:
                 unusable += 1
                 continue
-            with ignoring_warnings():
+            with ignoring_warnings(), fit_anyway():
                 fitted = surpyval.AcceleratedLife(fitter, model).fit(x, Z, c=c)
             value = fitted.qf(self.p, self.use_stress)
             logs.append(float(np.log(np.asarray(value).item())))
@@ -758,7 +759,10 @@ def _allocation(
             f"allocation must give a share for each of the {k} levels, "
             f"got {len(shares)}."
         )
-    if min(shares) <= 0 or abs(sum(shares) - 1.0) > 1e-9:
+    # (written so that a missing share, nan, is refused too)
+    if not (
+        all(share > 0 for share in shares) and abs(sum(shares) - 1.0) <= 1e-9
+    ):
         raise ValueError(
             f"allocation must be positive shares summing to 1, got "
             f"{allocation!r}."

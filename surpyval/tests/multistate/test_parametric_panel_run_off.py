@@ -109,7 +109,7 @@ def test_a_hidden_transition_with_an_interior_maximum_is_not_flagged():
         lambda: fit(**d, transitions=tm, dist=Exponential)
     )
     assert observed_moves(model._panel)[0] == 0
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model._joint.run_off == ()
     assert not _no_maximum(messages)
     assert 0.3 < model.models[("A", "B")].params[0] < 0.8
@@ -164,7 +164,7 @@ def test_a_well_posed_fit_is_untouched(monkeypatch):
     d, _ = _illness_death(25, 13, q=(0.04, 0.08, 0.5))
     kw = dict(transitions=ID, dist=Exponential)
     model, messages = _caught(lambda: fit(**d, **kw))
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model._joint.run_off == ()
     assert not _no_maximum(messages)
     monkeypatch.setattr(

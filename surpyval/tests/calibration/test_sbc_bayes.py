@@ -34,6 +34,7 @@ units; LogNormal, Gamma and LogLogistic with 30% Type I censoring; and the
 Exponential with a Gamma prior (the closed form) with 30% censoring.
 """
 
+import functools
 import warnings
 
 import numpy as np
@@ -42,6 +43,17 @@ from scipy import stats
 
 import surpyval as sp
 from surpyval.bayes.prior import NormalOnScale
+from surpyval.tests.calibration._covers import covers
+from surpyval.tests.calibration._credible import (
+    ALPHA,
+    CURVES,
+)
+from surpyval.tests.calibration._credible import REPS as FUNCTION_REPS
+from surpyval.tests.calibration._credible import (
+    check_functions,
+    intervals,
+    life_answers,
+)
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     smoke_reps,
@@ -57,6 +69,33 @@ MODULES = (
     "surpyval/univariate/parametric/distributions/loglogistic.py",
     "surpyval/univariate/parametric/distributions/lognormal.py",
     "surpyval/univariate/parametric/distributions/weibull.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_simulation_based_calibration",
+        "Weibull[bayes]",
+        ("param_cri", "quantile_cri:qf"),
+        "credible",
+    ),
+    covers(
+        "test_simulation_based_calibration_closed_form",
+        "Exponential[bayes]",
+        ("param_cri", "quantile_cri:qf"),
+        "credible",
+    ),
+    covers(
+        "test_credible_intervals_of_functions[Weibull 30% censored]",
+        "Weibull[bayes]",
+        (*CURVES, "mean_cri"),
+        "credible",
+    ),
+    covers(
+        "test_credible_intervals_of_functions_closed_form",
+        "Exponential[bayes]",
+        (*CURVES, "mean_cri"),
+        "credible",
+    ),
 )
 
 pytestmark = pytest.mark.calibration
@@ -204,6 +243,26 @@ SCENARIOS = {
 EXPONENTIAL_PRIOR = (3.0, 300.0)
 
 
+#: The credible intervals of functions kept from a run's first fits
+#: (_credible.py), by the scenario's model.
+FUNCTIONS: dict = {}
+
+
+def _function_answers(dist, theta, centre):
+    """The life's functions at the prior's central median, and its mean."""
+    if dist is sp.Exponential:
+        rate = theta[0]
+        t, mean = np.log(2) / centre[0], 1 / rate
+        answers = life_answers(lambda t: rate * t, t)
+    else:
+        a, b = theta
+        t, mean = centre[0] * np.log(2) ** (1 / centre[1]), dist.mean(a, b)
+        answers = life_answers(lambda t: (t / a) ** b, t)
+    answers["mean"] = (float(mean), lambda m: m.mean_cri(alpha_ci=ALPHA))
+    return answers
+
+
+@functools.cache
 def _ranks(dist, priors_key, simulate, n):
     names = list(dist.parameter_names) + ["B10"]
     ranks = {k: [] for k in names}
@@ -236,6 +295,10 @@ def _ranks(dist, priors_key, simulate, n):
             0.1, *[draws[:, cols.index(p)] for p in dist.parameter_names]
         )
         ranks["B10"].append(int(np.sum(b10 < dist.qf(0.1, *theta))))
+        if (dist, simulate) in WITH_FUNCTIONS and r < FUNCTION_REPS:
+            FUNCTIONS.setdefault(dist, []).append(
+                intervals(model, _function_answers(dist, theta, centre))
+            )
     return ranks, refused
 
 
@@ -312,11 +375,30 @@ def test_simulation_based_calibration(label):
     _check(label, ranks, refused)
 
 
+def _censored(d, t, n, r, c):
+    return _type_one(d, t, n, 0.3, r, c)
+
+
+#: The (model, design) pairs whose intervals of functions are kept.
+WITH_FUNCTIONS = (
+    (sp.Weibull, SCENARIOS["Weibull 30% censored"][2]),
+    (sp.Exponential, _censored),
+)
+
+
 def test_simulation_based_calibration_closed_form():
-    ranks, refused = _ranks(
-        sp.Exponential,
-        None,
-        lambda d, t, n, r, c: _type_one(d, t, n, 0.3, r, c),
-        20,
-    )
+    ranks, refused = _ranks(sp.Exponential, None, _censored, 20)
     _check("Exponential (Gamma prior) 30% censored", ranks, refused)
+
+
+@pytest.mark.parametrize("label", ["Weibull 30% censored"])
+def test_credible_intervals_of_functions(label):
+    """``cri`` and ``mean_cri`` of the same fits (_credible.py)."""
+    dist, key, simulate, n = SCENARIOS[label]
+    _ranks(dist, key, simulate, n)
+    check_functions("Weibull", FUNCTIONS[sp.Weibull])
+
+
+def test_credible_intervals_of_functions_closed_form():
+    _ranks(sp.Exponential, None, _censored, 20)
+    check_functions("Exponential", FUNCTIONS[sp.Exponential])

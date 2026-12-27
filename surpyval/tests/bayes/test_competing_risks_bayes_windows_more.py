@@ -174,7 +174,7 @@ def test_the_mle_takes_unknown_windows():
     estimates (they say the units failed in the window), and dropping
     them is not the same fit."""
     m = _quiet(ParametricCompetingRisks.fit, X, E, c=C, dist=sp.Exponential)
-    assert m.models["a"].maximum == "verified"
+    assert m.models["a"].maximum == "not proven"
     keep = [i for i in range(len(X)) if not (E[i] is None and C[i] != 1)]
     dropped = _quiet(
         ParametricCompetingRisks.fit,

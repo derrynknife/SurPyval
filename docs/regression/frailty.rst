@@ -38,9 +38,9 @@ by adaptive Gauss-Hermite quadrature with 30 nodes (accurate to about
 :math:`10^{-10}` in each group's log-likelihood for :math:`\theta \le
 1`, :math:`10^{-7}` at 2 and :math:`10^{-5}` at 5). ``frailty_variance``
 (the variance of the frailty scaled to mean 1) and ``kendall_tau`` put the
-two families on one scale. Only
-observed and right-censored data are supported, and at least two groups
-are needed; a row with a missing group label (``None``, ``NaN``) is dropped,
+two families on one scale. Rows may be exact, right-, left- or
+interval-censored, with or without delayed entry (see `Delayed entry, and
+left and interval censoring`_). At least two groups are needed; a row with a missing group label (``None``, ``NaN``) is dropped,
 with a warning, and a missing ``group=`` at prediction gives ``nan``. The fitted model predicts the *marginal* (population) curve
 by default, or the curve conditional on an observed group's posterior
 frailty (``group=``) or on a given frailty (``frailty=``). Like the
@@ -81,6 +81,82 @@ partial likelihood but chooses :math:`\theta` by a different rule (an
 approximate REML rather than maximum likelihood); at the same
 :math:`\theta` (``theta=``) the two fits agree.
 
+Delayed entry, and left and interval censoring
+----------------------------------------------
+
+``fit`` takes ``tl``, the time each row came under observation, and rows
+that are left-censored (``c=-1``) or interval-censored (``c=2``, or an
+``x`` of ``[left, right]`` pairs); ``fit_from_df`` takes ``tl_col``,
+``xl_col`` and ``xr_col``. These belong to the parametric baselines:
+``CoxFrailty`` takes exact and right-censored rows only.
+
+**Delayed entry.** The units that reach their entry are the less frail
+ones. What that says of the groups depends on how they came to be in the
+data, which the data cannot show, so ``entry_selects`` states it, beside
+``tl``. With :math:`H_i(t) = e^{\beta' Z_i} H_0(t)` and :math:`A = \sum_i
+H_i(t_{L,i})`:
+
+``entry_selects="groups"`` (the default)
+    A group is in the data, with the units it has, because all of them had
+    survived to entry (pairs of twins both alive at enrolment). Such groups
+    are less frail than the population, and the likelihood is divided by
+    the probability of the group's survival, the frailty's Laplace
+    transform at :math:`A`:
+
+    .. math::
+        L_g = \frac{E\big[\prod_i L_i(u)\big]}{E\big[e^{-uA}\big]}
+
+``entry_selects="units"``
+    The groups are in the data whatever became of their units (every
+    hospital of a region), and each row is a unit picked among those alive
+    at its entry. The groups' frailties are the population's, and each row
+    is divided by its own survival given the frailty, which counts the time
+    at risk only, as a Cox model's risk sets do:
+
+    .. math::
+        L_g = E\Big[\prod_i \frac{L_i(u)}{e^{-u H_i(t_{L,i})}}\Big]
+
+Without a frailty the two are the same. With one they are far apart, and a
+fit under the wrong one says nothing of it: in simulations with ``theta``
+0.6 and entries up to the baseline's scale (10), ``"groups"`` on units picked
+among survivors gave a scale of 6 to 8 and a ``theta`` near 0.4, and
+``"units"`` on groups kept for their survival a scale of 13. The model
+prints which it was fitted with, and keeps it as ``model.entry_selects``.
+
+Two kinds of row belong to neither. *Units known to have failed before
+entry* must not be left out of their group: give each as a left-censored row
+at the time it was due to enter, and give no row a ``tl``; the groups are
+then whole. *Successive stretches of one unit's life* are not separate rows
+under ``"groups"``: its survival to the second stretch is already the first
+one's censoring, and would be divided out twice.
+
+**Left and interval censoring.** An event known to lie in :math:`(l, r]` has
+the probability :math:`e^{-uH(l)} - e^{-uH(r)}` given the frailty (a
+left-censored row is an interval from its entry, or from 0). The product of
+:math:`m` of them expands into :math:`2^m` Laplace transforms of alternating
+sign, which cancel, so the mean over the frailty is computed by quadrature
+over :math:`\log u` instead. Its error in a group's log-likelihood is below
+:math:`10^{-11}`, relative or absolute (:math:`10^{-10}` for the log-normal
+frailty), against 30 and more digits, in groups of up to 300 such rows (40
+for the log-normal). A fit takes several times as long as one to exact times, and
+likelihood-ratio bounds up to a minute or so.
+
+.. code:: python
+
+    # Units inspected at 4, 8, 12, ...: each failed between two inspections
+    pairs = np.column_stack([last_seen_working, found_failed])
+    model = WeibullFrailty.fit(pairs, Z=Z, groups=site, tl=joined,
+                              entry_selects="units")
+
+The bounds, the penalised fit, the predictions and
+``surpyval.diagnostics.frailty.zero_variance_test`` use every row. Not
+available for these rows, each a ``ValueError`` that says what to use:
+
+- left- and interval-censored rows with ``family="positive_stable"``, whose
+  density has no closed form to integrate over (delayed entry is taken);
+- ``fit_bayes``, whose posterior is built on exact and right-censored rows;
+- ``model.diagnose()``, whose residuals and refits are too.
+
 Inverse Gaussian and positive stable frailties
 ----------------------------------------------
 
@@ -89,7 +165,8 @@ groups' event times hang together early and late in their lives. Two
 more families are offered, with the parametric baselines (``Frailty(dist,
 family=...)``), with the Cox baseline (``CoxFrailty.fit(...,
 family=...)``) and for repairable units (``frailty=`` on ``CrowAMSAA``,
-``Duane``, ``CoxLewis`` and ``ProportionalIntensityNHPP``).
+``Duane``, ``CoxLewis``, ``ProportionalIntensityNHPP`` and the other models
+of :doc:`/counting/shared_frailty`).
 
 * ``family="inverse_gaussian"``: the frailty has mean 1 and variance
   :math:`\theta`, as the gamma's, but a heavier right tail (at variance

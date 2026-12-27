@@ -216,7 +216,7 @@ def unit_interval_data():
 def beta4_interior_data():
     """60 quantiles of 2 + 3 Beta(6, 6), rounded: a Beta4 fit with both
     ends outside the data and both shapes above 2, a local maximum of the
-    likelihood (Smith 1985; ``maximum == "verified"``), where
+    likelihood (Smith 1985; ``maximum == "not proven"``), where
     ``unit_interval_data``'s fit has none (#1862). Two of them are counted
     twice (the counts property needs counts); ``test_beta4_no_maximum.py``
     takes each once."""
@@ -253,6 +253,55 @@ def reg_data():
     return {"x": x, "Z": np.column_stack([z0, z1]), "c": c, "n": n}
 
 
+def case_cohort_data():
+    """A cohort of 60 units of ``reg_data``'s kind, 40 of them censored:
+    the subcohort, a third of it, and every case."""
+    N = 60
+    z0 = np.tile([0.0, 1.0], N // 2)
+    z1 = np.round(np.linspace(-1.0, 1.0, N), 3)
+    life = quantiles(N, 1.0, 2.0)[scramble(N)]
+    t = np.round(10.0 * np.exp(-0.5 * z0 + 0.3 * z1) * life, 3)
+    c = (np.arange(N) % 3 > 0).astype(int)
+    x = np.where(c == 1, np.round(0.8 * t, 3), t)
+    sub = np.arange(N) // 2 % 3 == 0
+    # One of the subcohort outlives every case: somebody stands for the
+    # cohort at the last death, so the curve has bounds to the end
+    x[np.flatnonzero(sub & (c == 1))[0]] = np.ceil(x.max()) + 1.0
+    keep = sub | (c == 0)
+    return {
+        "x": x[keep],
+        "Z": np.column_stack([z0, z1])[keep],
+        "c": c[keep],
+        "subcohort": sub[keep],
+        "cohort_size": N,
+    }
+
+
+def nested_case_control_data():
+    """Every case of the cohort of 30 of ``reg_data`` with two others at
+    risk (every one there is, late), and the risk sets' sizes."""
+    d = reg_data()
+    unit, case, sets, size = [], [], [], []
+    for s, i in enumerate(np.flatnonzero(d["c"] == 0)):
+        at = np.flatnonzero(d["x"] >= d["x"][i])
+        rest = at[at != i]
+        if not rest.size:
+            continue
+        drawn = rest[scramble(rest.size)[:2]]
+        unit += [i, *drawn]
+        case += [1] + [0] * drawn.size
+        sets += [s] * (1 + drawn.size)
+        size += [at.size] * (1 + drawn.size)
+    first = dict(zip(sets[::-1], unit[::-1]))
+    return {
+        "Z": d["Z"][unit],
+        "case": np.array(case),
+        "sets": np.array(sets),
+        "x": np.array([d["x"][first[s]] for s in sets]),
+        "at_risk": np.array(size),
+    }
+
+
 def discrete_reg_data():
     """``reg_data``'s lives counted in whole units, ``ceil(x / 2)``: counts
     1 to 9, no failure on count 5 and every unit at risk failing on count
@@ -266,6 +315,14 @@ def discrete_reg_data():
 #: Counts at which ``DiscreteTimeRegression`` is queried (one past the
 #: data, where a free baseline's curve holds).
 X_DREG = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 7.0, 8.0, 12.0])
+
+
+def discrete_cr_data():
+    """``cr_data``'s lives counted in whole units, ``ceil(x / 4)``, with
+    its causes and covariate. For ``DiscreteTimeCompetingRisks``."""
+    d = cr_data(True)
+    d["x"] = np.ceil(d["x"] / 4.0)
+    return d
 
 
 def tail_censored_reg_data():
@@ -352,6 +409,44 @@ def equivalence_data():
     return {"x": x, "x2": np.round(rate * x, 3), "c": c, "n": n}
 
 
+def equivalence_covariate_data():
+    """``equivalence_data`` with two covariates: ``z0``, 1 on every other
+    pair of units (so that it is not a rate of use), whose lives are a
+    third shorter for it, and ``z1``, which rises evenly from -1 to 1 down
+    the rows, without effect."""
+    data = equivalence_data()
+    m = N_EQUIVALENCE
+    z0 = (np.arange(m) // 4 % 2).astype(float)
+    z1 = np.round(np.linspace(-1.0, 1.0, m), 3)
+    pace = np.where(z0 == 1, 1.5, 1.0)
+    x = np.round(data["x"] / pace, 3)
+    x2 = np.round(data["x2"] / pace, 3)
+    return {**data, "x": x, "x2": x2, "Z": np.column_stack([z0, z1])}
+
+
+def service_data():
+    """40 items that age ``exp(0.25 s)`` times as fast a time ``s`` after a
+    service, each serviced at an interval of its own (1, 2, 4 or 7) or, the
+    last of every ten, never; every fifth still running at half its life,
+    and two rows counted twice. ``services`` is an object array of each
+    row's service times."""
+    m = N_EQUIVALENCE
+    gap = np.tile([1.0, 2.0, 4.0, 7.0, 1.0, 2.0, 4.0, 7.0, 2.0, 40.0], 4)
+    aged = quantiles(m, 14.0, 2.5)[scramble(m)]
+    # the age whose effective age that is: whole intervals, and the rest
+    each = np.expm1(0.25 * gap) / 0.25
+    done = np.floor(aged / each)
+    x = done * gap + np.log1p(0.25 * (aged - done * each)) / 0.25
+    c = (np.arange(m) % 5 == 4).astype(int)
+    x = np.round(np.where(c == 1, x / 2.0, x), 3)
+    services = np.empty(m, dtype=object)
+    for j in range(m):
+        services[j] = np.arange(gap[j], x[j], gap[j])
+    n = np.ones(m, int)
+    n[[3, 11]] = 2
+    return {"x": x, "services": services, "c": c, "n": n}
+
+
 def zi_reg_data():
     """60 rows for the zero-inflated regressions: the regression
     fixture's covariates and lives, where 1 unit in 10 with ``z0 = 0``
@@ -405,6 +500,29 @@ def grouped_reg_data():
     return d
 
 
+def entry_grouped_reg_data():
+    """``grouped_reg_data`` with a delayed entry on every third row, and
+    every fifth event known only to be before its time."""
+    d = grouped_reg_data()
+    row = np.arange(d["x"].size)
+    d["tl"] = np.where(row % 3 == 1, np.round(0.3 * d["x"], 3), 0.0)
+    d["c"] = np.where((d["c"] == 0) & (row % 5 == 0), -1, d["c"])
+    return d
+
+
+def interval_grouped_reg_data():
+    """``grouped_reg_data`` with every other event known only to lie in an
+    interval about its time, a fifth of it either way."""
+    d = grouped_reg_data()
+    x, row = d["x"], np.arange(d["x"].size)
+    seen = (d["c"] == 0) & (row % 2 == 0)
+    d["x"] = np.column_stack(
+        [np.where(seen, 0.8 * x, x), np.where(seen, 1.2 * x, x)]
+    )
+    d["c"] = np.where(seen, 2, d["c"])
+    return d
+
+
 def stratified_reg_data():
     d = reg_data()
     d["strata"] = np.repeat([0, 1], N_REG // 2)
@@ -446,6 +564,23 @@ def cr_data(with_Z=False):
     d = {"x": x, "e": e, "n": n}
     if with_Z:
         d["Z"] = np.tile([0.0, 1.0, 1.0], size // 3)[scramble(size)][:, None]
+    return d
+
+
+def grouped_cr_data():
+    """``cr_data``'s rows with a covariate, in six groups of four, whose
+    lives are alike enough for a frailty variance above 0."""
+    d = cr_data(True)
+    d["groups"] = np.argsort(np.argsort(d["x"])) // 4
+    d["groups"][::3] = np.arange(8) % 6
+    return d
+
+
+def entry_grouped_cr_data():
+    """``grouped_cr_data`` with a delayed entry on every third row."""
+    d = grouped_cr_data()
+    late = np.arange(d["x"].size) % 3 == 1
+    d["tl"] = np.where(late, np.round(0.3 * d["x"], 3), 0.0)
     return d
 
 
@@ -519,12 +654,13 @@ def scattered_campaign_data():
     return {"x": x, "c": c}
 
 
-def frailty_recurrent_data(with_Z=False):
+def frailty_recurrent_data(
+    with_Z=False, counts=(1, 2, 2, 3, 4, 5, 7, 8, 10, 12)
+):
     """Ten repairable items watched to 60, with 1 to 12 failures each
     (more spread than Poisson counts have, so a frailty is estimated):
     item k's j-th of n failures at ``60 ((j + 0.5 + 0.3 frac(0.618 k j))
     / (n + 0.6)) ** 0.8``, rounded to 3 places."""
-    counts = [1, 2, 2, 3, 4, 5, 7, 8, 10, 12]
     x, i, c, Z = [], [], [], []
     for k, n in enumerate(counts):
         j = np.arange(n)
@@ -542,6 +678,26 @@ def frailty_recurrent_data(with_Z=False):
     }
     if with_Z:
         d["Z"] = np.array(Z)[:, None]
+    return d
+
+
+def frailty_recurrent_marked_data():
+    """``frailty_recurrent_data`` with its covariate and two event types:
+    every third event of the fleet is of type ``b``."""
+    d = frailty_recurrent_data(True)
+    kinds = np.full(d["x"].size, None, dtype=object)
+    events = np.flatnonzero(d["c"] == 0)
+    kinds[events] = np.where(np.arange(events.size) % 3 == 1, "b", "a")
+    return {**d, "e": kinds}
+
+
+def nested_recurrent_data(with_Z=False):
+    """As :func:`frailty_recurrent_data`, fifteen items on five sites: the
+    sites differ, and so do the items of each, so both variances of a
+    nested frailty are estimated."""
+    counts = (1, 4, 0, 3, 9, 2, 12, 5, 21, 4, 1, 7, 26, 9, 15)
+    d = frailty_recurrent_data(with_Z, counts)
+    d["cluster"] = (d["i"] - 1) // 3
     return d
 
 
@@ -767,6 +923,18 @@ def copula_data():
     return {"x": np.round(np.column_stack([x1, x2]), 3), "n": n}
 
 
+def copula_covariate_data():
+    """``copula_data`` with two covariates of the units: a load and a
+    group (``Z_COP``: one row of them for each series)."""
+    return {
+        **copula_data(),
+        "load": np.tile([0.0, 1.5, -1.0, 0.5, 1.0], 4),
+        "group": np.repeat([0.0, 1.0, 0.0, 1.0], 5),
+    }
+
+
+Z_COP = [[0.5], [1.0]]
+
 X_COP = np.array(
     [[2.0, 1.0], [5.0, 2.0], [8.0, 3.0], [10.0, 5.0], [14.0, 7.0], [3.0, 6.0]]
 )
@@ -854,6 +1022,26 @@ def ms_data(with_Z=False):
     }
     if with_Z:
         d["Z"] = np.array([[r[5]] for r in rows], dtype=float)
+    return d
+
+
+def ms_count_data(twice=False):
+    """``ms_data`` with its covariate and its times counted in whole units,
+    rounded up; ``twice``, the ten units and ten more, a count later in
+    every move and with the covariate turned round (``1 - z``): enough for
+    a baseline parameter for every count."""
+    d = ms_data(True)
+    d.update(x=np.ceil(d["x"]), tl=np.ceil(d["tl"]))
+    if twice:
+        x, tl = d["x"], d["tl"]
+        for name, more in (
+            ("x", x + 1),
+            ("tl", np.where(tl > 0, tl + 1, 0.0)),
+            ("Z", 1.0 - d["Z"]),
+        ):
+            d[name] = np.concatenate([d[name], more])
+        for name in ("e", "state", "n"):
+            d[name] = np.concatenate([d[name], d[name]])
     return d
 
 
@@ -947,6 +1135,12 @@ def joint_frailty_data():
         "c": np.array(c),
         "terminal": np.array(term),
     }
+
+
+def terminal_mcf_data():
+    """The joint frailty fixture's units without their covariate."""
+    d = joint_frailty_data()
+    return {k: v for k, v in d.items() if k != "Z"}
 
 
 X_JF = np.array([1.0, 3.0, 6.0, 9.0, 12.0, 14.0])
@@ -1171,12 +1365,13 @@ _PANEL_MISCLASSIFIED = (
 _PANEL_CODES = {"H": "healthy", "I": "ill", "D": "dead", "A": "alive"}
 
 
-def panel_misclassified_data(with_Z=False):
+def panel_misclassified_data(with_Z=False, on_probabilities=False):
     """Visits of 120 units in an illness-death model with recovery whose
     living states can be misread, with exactly timed deaths and last
     visits that saw only "alive". "ill recorded as healthy" is held at
     0.2 and "healthy recorded as ill" estimated, with the first states'
-    probabilities."""
+    probabilities. With ``on_probabilities`` the covariate acts on
+    both."""
     x, s, i, z = [], [], [], []
     for unit, (times, seen) in enumerate(_PANEL_MISCLASSIFIED):
         for t, code in zip(times.split(), seen):
@@ -1202,6 +1397,9 @@ def panel_misclassified_data(with_Z=False):
     }
     if with_Z:
         d["Z"] = np.array(z)[:, None]
+    if on_probabilities:
+        d["misclassification_covariates"] = {("healthy", "ill"): 0}
+        d["initial_covariates"] = 0
     return d
 
 
@@ -1217,6 +1415,17 @@ def panel_count_data(with_Z=False):
             :, None
         ]
     return d
+
+
+def panel_causes_data(with_Z=False):
+    """:func:`panel_count_data`'s counts as cause ``a``'s, and as many of a
+    cause ``b`` at the same inspections."""
+    d = panel_count_data(with_Z)
+    b = np.array([0.0, 1, 1, 1, 0, 2, 1, 1, 0, 1, 1, 0, 1])
+    out = {k: np.concatenate([d[k], d[k]]) for k in d if k != "n"}
+    out["n"] = np.concatenate([d["n"], b])
+    out["e"] = np.repeat(np.array(["a", "b"], dtype=object), b.size)
+    return out
 
 
 # ---------------------------------------------------------------------------

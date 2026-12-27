@@ -30,6 +30,11 @@ from surpyval.tests._helpers import finite_difference_covariance, no_warnings
 from surpyval.univariate.regression.accelerated_failure_time import (
     aft_tvc_fit,
 )
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    fit_anyway,
+)
 
 
 def _plain_data(seed=0, n=400):
@@ -317,16 +322,66 @@ def _two_interval_data(seed, n, no_events_level=False):
 def test_555_a_level_with_no_events_warns_once(name):
     # The time-varying AFT fit had no runaway check: the coefficient of a
     # level with no events stopped at -9.4 (Weibull) or -6.8 (LogNormal)
-    # in silence. It now warns as the ordinary fit does.
-    with warnings.catch_warnings(record=True) as w:
+    # in silence. Such data are refused before the search, and where the
+    # fit is wanted all the same it warns as the ordinary fit does.
+    data = _two_interval_data(0, 60, True)
+    with pytest.raises(NoFiniteMaximumError, match="'coef_1' grows"):
+        no_warnings(getattr(sp, name).fit_tvc, *data)
+    with warnings.catch_warnings(record=True) as w, fit_anyway():
         warnings.simplefilter("always")
-        getattr(sp, name).fit_tvc(*_two_interval_data(0, 60, True))
+        getattr(sp, name).fit_tvc(*data)
     assert len(w) == 1, [str(a.message) for a in w]
     assert str(w[0].message).startswith(
         "No finite maximum: the likelihood keeps increasing as "
         "coefficient(s) [1]"
     )
     assert w[0].filename == __file__
+
+
+def _stepped_up(failed_after):
+    """Subjects whose stress steps from 0 to 1 half way through, and their
+    failures: of those that step up, ``failed_after`` of them."""
+    rng = np.random.default_rng(2)
+    n, steps = 40, np.arange(40) % 2 == 1
+    T = np.round(10 * rng.weibull(2.0, n), 1) + 0.5
+    c = (T > 12).astype(int)
+    c[np.flatnonzero(steps)[failed_after:]] = 1
+    return (
+        np.repeat(np.arange(n), 2),
+        np.column_stack([0 * T, T / 2]).ravel(),
+        np.column_stack([T / 2, T]).ravel(),
+        np.column_stack([np.ones(n, int), c]).ravel(),
+        np.column_stack([0.0 * steps, steps]).ravel()[:, None],
+    )
+
+
+@pytest.mark.parametrize(
+    "name", ["WeibullAFT", "LogNormalAFT", "GammaAFT", "NormalAFT"]
+)
+def test_a_step_after_which_nothing_failed_is_refused(name):
+    # The accelerated age is a sum over the episodes, and those at the
+    # higher stress are all of subjects still running
+    fitter = getattr(sp, name)
+    data = _stepped_up(0)
+    with pytest.raises(NoFiniteMaximumError, match="'coef_0' grows"):
+        no_warnings(fitter.fit_tvc, *data)
+    # from any baseline, at a lower and lower effect
+    with fit_anyway(), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = fitter.fit_tvc(*data)
+    for scale in (0.8, 1.3):
+        baseline = np.asarray(model.params[:-1]) * scale
+        values = [
+            float(model.model.neg_ll(model.data, *baseline, -move))
+            for move in (0.0, 0.5, 1.0, 2.0, 4.0)
+        ]
+        assert np.all(np.diff(values) < 0)
+    # with failures after the step, or the effect given, there is a maximum
+    assert (
+        no_warnings(fitter.fit_tvc, *_stepped_up(8)).maximum in PASSED_CHECKS
+    )
+    given = no_warnings(fitter.fit_tvc, *data, fixed={"coef_0": -1.0})
+    assert given.maximum in PASSED_CHECKS
 
 
 @pytest.mark.parametrize("center", [False, True])

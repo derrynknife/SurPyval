@@ -252,7 +252,8 @@ def lattice_quantile(
         # of cells leaves no ripple where the points are in rows.)
         once = _spread_quantiles(vk[:, j], half, wj, q)
         twice = _spread_quantiles(vk[:, j], 2.0 * half, wj, q)
-        with np.errstate(invalid="ignore"):
+        # (within 4 times of the end of double precision it is infinite)
+        with np.errstate(over="ignore", invalid="ignore"):
             out[j] = np.where(
                 np.isfinite(once) & np.isfinite(twice),
                 (4 * once - twice) / 3,
@@ -384,6 +385,7 @@ def find_mode(
     log_post: LogPost,
     starts: list[npt.NDArray],
     scale: npt.ArrayLike | None = None,
+    gradient: Callable[[npt.NDArray], npt.NDArray] | None = None,
 ) -> tuple[npt.NDArray, npt.NDArray, float]:
     """The peak of ``log_post`` from the best of ``starts``, with the
     covariance of the normal approximation there (the inverse of minus
@@ -397,7 +399,9 @@ def find_mode(
     gradient and step tolerances below are absolute, and in the
     coordinates' own units such a coordinate's gradient is below them
     long before its peak. The peak and the covariance are returned in
-    the coordinates' own units.
+    the coordinates' own units. ``gradient(x)``, where given, is the
+    gradient of ``log_post`` at one point, taken in place of central
+    differences.
 
     Examples
     --------
@@ -418,7 +422,7 @@ def find_mode(
     """
     unit = None if scale is None else np.asarray(scale, dtype=float).ravel()
     if unit is not None:
-        found = _scaled_search(log_post, starts, unit)
+        found = _scaled_search(log_post, starts, unit, gradient)
         # A scale is a guess (a maximum-likelihood standard error, which
         # means nothing where the estimate ran off towards infinity):
         # where the posterior's own curvature where the search stopped is
@@ -429,7 +433,7 @@ def find_mode(
         with np.errstate(all="ignore"):
             ratio = np.abs(np.log(own / unit))
         if np.any(np.isfinite(ratio) & (ratio > np.log(SCALE_MISMATCH))):
-            again = _scaled_search(log_post, [found[0]], own)
+            again = _scaled_search(log_post, [found[0]], own, gradient)
             if again[2] >= found[2]:
                 return again
         return found
@@ -439,7 +443,11 @@ def find_mode(
         return -v if np.isfinite(v) else 1e300
 
     def grad(x: npt.NDArray) -> npt.NDArray:
-        g = -_vector_gradient(log_post, x, 1e-6)
+        g = -(
+            _vector_gradient(log_post, x, 1e-6)
+            if gradient is None
+            else np.asarray(gradient(x), dtype=float)
+        )
         return np.where(np.isfinite(g), g, 0.0)
 
     best: tuple[float, npt.NDArray] | None = None
@@ -487,13 +495,19 @@ def find_mode(
 
 
 def _scaled_search(
-    log_post: LogPost, starts: list[npt.NDArray], unit: npt.NDArray
+    log_post: LogPost,
+    starts: list[npt.NDArray],
+    unit: npt.NDArray,
+    gradient: Callable[[npt.NDArray], npt.NDArray] | None = None,
 ) -> tuple[npt.NDArray, npt.NDArray, float]:
     """:func:`find_mode` in the coordinates divided by ``unit``, the peak
     and covariance carried back to the coordinates' own units."""
     u_mode, u_cov, value = find_mode(
         lambda u: log_post(np.atleast_2d(u) * unit),
         [np.asarray(s, dtype=float) / unit for s in starts],
+        gradient=(
+            None if gradient is None else lambda u: gradient(u * unit) * unit
+        ),
     )
     cov: npt.NDArray = u_cov * unit[:, None] * unit[None, :]
     return u_mode * unit, cov, value
@@ -719,16 +733,25 @@ def run_grid(
         ua, phia, size_a, la = fit_to_cuts(u, step, phi, lp)
         ub, _, phib, lpb = evaluate(True)
         ub, phib, size_b, lb = fit_to_cuts(ub, step, phib, lpb)
-        wa = np.exp(la - logsumexp(la))
-        wb = np.exp(lb - logsumexp(lb))
+        with np.errstate(invalid="ignore"):
+            wa = np.exp(la - logsumexp(la))
+            wb = np.exp(lb - logsumexp(lb))
         one = (1,) + tuple(int(v) for v in m)
         sa = np.asarray(summary(phia, wa, one), dtype=float)
         sb = np.asarray(summary(phib, wb, one), dtype=float)
-        width = np.abs(0.5 * (sa[2] + sb[2]) - 0.5 * (sa[0] + sb[0]))
-        width = np.where(width > 0, width, 1.0)
-        rel = np.abs(sa - sb) / width
+        # (a quantity past double precision, a rate at covariates of 0 that
+        # are a million away, is infinite by both grids: it is not compared,
+        # and the target says so of it)
+        with np.errstate(over="ignore", invalid="ignore"):
+            width = np.abs(0.5 * (sa[2] + sb[2]) - 0.5 * (sa[0] + sb[0]))
+            width = np.where(width > 0, width, 1.0)
+            rel = np.abs(sa - sb) / width
         rel = np.where(np.isfinite(rel), rel, 0.0)
         err = float(rel.max()) if rel.size else 0.0
+        if not (np.isfinite(la).any() and np.isfinite(lb).any()):
+            # (a ridge that one grid lies along and the other misses: no
+            # comparison, which is not one that found no difference)
+            err = np.inf
         checks = {"difference": err}
         # The answer is the two grids together; half their difference is
         # its error estimate, which must be within ``tol``.
@@ -742,6 +765,15 @@ def run_grid(
         if 0.5 * err > tol and (
             refinements >= max_refinements or np.all(m >= m_max)
         ):
+            if np.isinf(err):
+                raise GridError(
+                    "The grid could not be checked: of two grids of "
+                    f"{' x '.join(str(int(v)) for v in m)} points, offset by "
+                    "half a cell, one has no point in the posterior, a ridge "
+                    "narrower than a cell. Centre the covariates, give the "
+                    "parameters with long tails a prior, or use "
+                    "method='laplace' for an approximation."
+                )
             raise GridError(
                 f"The grid did not reach its accuracy: the summaries of two "
                 f"grids of {' x '.join(str(int(v)) for v in m)} points, "

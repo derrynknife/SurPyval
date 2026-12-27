@@ -298,7 +298,11 @@ def margin_rows(margin: Any, dimension: tuple) -> npt.NDArray:
     has it: the density for an observed entry, the survival for a
     right-censored one, the CDF for a left-censored one, the mass of the
     interval for an interval-censored one, each divided by the mass of
-    the row's truncation window."""
+    the row's truncation window. (A margin that depends on covariates, in
+    ``_regression_engine.py``, gives its rows itself.)"""
+    own = getattr(margin, "row_log_likelihoods", None)
+    if own is not None:
+        return onp.asarray(own(dimension), dtype=float)
     x, c, xl, xr, tl, tr = dimension
     x = onp.asarray(x, dtype=float)
     c = onp.asarray(c, dtype=int)
@@ -563,12 +567,10 @@ def jacobian(
 
 
 # -- rank-based margins ---------------------------------------------------
-def rank_pseudo_observations(
-    model: Any,
-) -> tuple[npt.NDArray, npt.NDArray] | str:
-    """The pseudo-observations ``(u, v)`` of a fit whose covariance is the
-    rank-based one (see the module docstring), or the reason, as text,
-    that it is not: a margin that is parametric or was passed already
+def rank_pseudo_observations(model: Any) -> npt.NDArray | str:
+    """The pseudo-observations of a fit whose covariance is the rank-based
+    one (see the module docstring), a column per series, or the reason, as
+    text, that it is not: a margin that is parametric or was passed already
     fitted, incomplete data, tied values, or margins that are not the
     empirical CDF."""
     data = model.data
@@ -592,7 +594,7 @@ def rank_pseudo_observations(
     x = onp.asarray(data.x, dtype=float)
     n_rows = x.shape[0]
     out = []
-    for d in range(2):
+    for d in range(x.shape[1]):
         column = x[:, d]
         if onp.unique(column).size != n_rows:
             tied = n_rows - onp.unique(column).size
@@ -612,15 +614,16 @@ def rank_pseudo_observations(
                 "`KaplanMeier` margins for the ranks)"
             )
         out.append(ranks / (n_rows + 1.0))
-    return out[0], out[1]
+    return onp.column_stack(out)
 
 
 def pseudo_likelihood_covariance(
-    layout: ParameterLayout, u: npt.NDArray, v: npt.NDArray
+    layout: ParameterLayout, U: npt.NDArray
 ) -> tuple[npt.NDArray, bool]:
     """``(covariance, ok)``: Genest, Ghoudi and Rivest's covariance of the
     copula parameters that maximise the pseudo-likelihood of the scaled
-    ranks ``u`` and ``v`` (see the module docstring), and whether it could
+    ranks ``U``, a column per series (see the module docstring; the sum
+    over the margins runs over as many as there are), and whether it could
     be formed (where not, the estimated block is ``nan``). ``layout`` is
     of a model with no parametric margin: the copula's parameters alone."""
     copula = layout.copula
@@ -632,14 +635,25 @@ def pseudo_likelihood_covariance(
     cov[:, boundary] = onp.nan
     if free.size == 0:
         return cov, True
-    n_rows = u.size
+    n_rows = U.shape[0]
 
-    def log_density(
-        vector: npt.NDArray, uu: npt.NDArray = u, vv: npt.NDArray = v
-    ) -> npt.NDArray:
+    def log_density(vector: npt.NDArray, at: npt.NDArray = U) -> npt.NDArray:
+        # (a family of two series takes them apart)
+        points = tuple(at.T) if copula.n_axes == 2 else (at,)
         with onp.errstate(all="ignore"):
-            density = onp.asarray(copula.pdf(uu, vv, *vector), dtype=float)
-            return onp.log(onp.clip(density, _LOG_FLOOR, None))
+            density = onp.asarray(copula.pdf(*points, *vector), dtype=float)
+            out = onp.log(onp.clip(density, _LOG_FLOOR, None))
+            lost = ~(density > _LOG_FLOOR)
+            if lost.any():
+                logs = None
+                if copula.n_axes == 2:
+                    ends = [(w[lost],) * 3 for w in points]
+                    logs = copula._log_factor(0, 0, *ends, vector)
+                elif hasattr(copula, "_log_pdf"):
+                    logs = copula._log_pdf(at[lost], vector)
+                if logs is not None:
+                    out[lost] = onp.where(onp.isfinite(logs), logs, out[lost])
+            return out
 
     weights = onp.ones(n_rows)
     f = _neg_ll_in(log_density, layout.values, free, weights)
@@ -651,23 +665,21 @@ def pseudo_likelihood_covariance(
     )
     inverse = _scaled_inverse(hessian, step[free])
 
-    def scores(uu: npt.NDArray, vv: npt.NDArray) -> npt.NDArray:
+    def scores(at: npt.NDArray) -> npt.NDArray:
         return _row_scores(
-            lambda vector: log_density(vector, uu, vv),
+            lambda vector: log_density(vector, at),
             layout.values,
             free,
             step,
         )
 
-    influence = scores(u, v)
-    for axis, w in enumerate((u, v)):
+    influence = scores(U)
+    for axis, w in enumerate(U.T):
         h = _H * onp.minimum(w, 1.0 - w)
-        up, down = w + h, w - h
-        if axis == 0:
-            change = scores(up, v) - scores(down, v)
-        else:
-            change = scores(u, up) - scores(u, down)
-        slope = change / (2.0 * h)[:, None]
+        up, down = U.copy(), U.copy()
+        up[:, axis] += h
+        down[:, axis] -= h
+        slope = (scores(up) - scores(down)) / (2.0 * h)[:, None]
         # W_i: the mean of the slopes of the rows ranked at or above i
         order = onp.argsort(w)
         above = onp.cumsum(slope[order][::-1], axis=0)[::-1] / n_rows

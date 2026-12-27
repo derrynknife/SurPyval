@@ -60,8 +60,10 @@ from surpyval.utils.validation import (
     BOUNDS,
     check_bound_method,
     check_option,
+    warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 #: The whole numbers of faults past which a profile is read from its
 #: limit: the likelihood there is within 1e-9 of the constant rate's.
@@ -211,12 +213,22 @@ def _from_data(
             + ", which it has no place for. To fit without them, use "
             + "data.without("
             + ", ".join(repr(name) for _, name in held)
-            + ")."
+            + "). "
+            + " ".join(
+                who_takes(letter, "recurrent")
+                for letter, has in (
+                    ("Z", data.Z is not None),
+                    ("e", data.e is not None),
+                    ("tl", bool(np.isfinite(data.tl).any())),
+                    ("tr", bool(np.isfinite(data.tr).any())),
+                )
+                if has
+            )
         )
     x = np.asarray(data.x, dtype=float)
     if x.ndim != 1 or np.any(np.asarray(data.n) != 1):
         raise ValueError(
-            "The Jelinski-Moranda model takes each failure's time: the "
+            f"The {model} model takes each failure's time: the "
             "SurpyvalData has interval rows or counts above 1. For "
             "failures counted in periods fit GoelOkumoto."
         )
@@ -226,6 +238,13 @@ def _from_data(
 def _campaign(x: ArrayLike, c: ArrayLike | None, gaps: bool) -> tuple:
     """Read one campaign: ``(statistics, failure times, end of test)``."""
     values = numeric_array(x, "x")
+    if values.ndim == 2 and values.shape[1] == 2:
+        raise ValueError(
+            "x holds pairs [left, right], failures counted in periods "
+            "(c = 2), and this model takes each failure's own time. Fit "
+            "GoelOkumoto to them, or another intensity model such as "
+            "CrowAMSAA."
+        )
     if values.ndim != 1 or values.size == 0:
         raise ValueError(
             "x must be one campaign's failure times (or, with gaps=True, "
@@ -428,7 +447,8 @@ class JelinskiMoranda(FitterRepr):
         model.T = T
         model.K = stats.K
         model.how = "MLE"
-        model.maximum = "verified"
+        # (the best whole number of faults, with the best rate for it)
+        model.maximum, model.maximum_gap = "verified", 0.0
         model.x = failures
         # (the design: tested to a c = 1 row, or to the last failure)
         model._ended = c is not None and bool(np.any(np.asarray(c) == 1))
@@ -469,6 +489,96 @@ class JelinskiMoranda(FitterRepr):
         14
         """
         return fit_from_columns(self, locals())
+
+    @takes_unit
+    @accepts_recurrent_surpyval_data
+    def fit_bayes(
+        self,
+        x: ArrayLike,
+        c: ArrayLike | None = None,
+        *,
+        gaps: bool = False,
+        priors: Any = None,
+        method: str = "auto",
+    ) -> Any:
+        """
+        Fit the model to one test campaign by Bayes' rule: priors on
+        ``N`` and ``phi`` times the likelihood :meth:`fit` maximises.
+
+        The data say little about how many faults there are in all, so
+        the maximum-likelihood ``N`` often has an upper bound of ``inf``,
+        or no value. With what is believed of ``N`` beforehand stated as a
+        prior, the posterior answers in every case, data with no growth
+        among them, and is exact: a sum over the whole numbers of faults,
+        with the rate integrated at each.
+
+        Parameters
+        ----------
+        x, c, gaps
+            The campaign, as for :meth:`fit`.
+        priors : dict
+            ``{"N": ..., "phi": ...}``. **N needs a proper prior**, on any
+            data: as ``N`` grows with ``phi`` falling the likelihood
+            tends to a constant, so without one the posterior would have
+            no finite mass, and the fit is refused. A density on ``N`` is
+            read at the whole numbers (those of at least the failures
+            found). ``phi`` given none is flat on its log, with which the
+            posterior is proper.
+        method : ('auto', 'grid'), str, optional
+            Both are the exact posterior.
+
+        Returns
+        -------
+        surpyval.recurrent.software.bayes.BayesianJelinskiMoranda
+            With ``remaining_faults_cri``, ``remaining_faults_cdf``,
+            ``next_failure_sf`` and its ``cri``, ``current_rate_cri``,
+            ``param_cri``, ``waic``, ``loo`` and ``ppc``.
+
+        Examples
+        --------
+        Between 12 and 40 faults, it was believed before the test:
+
+        >>> import surpyval as sp
+        >>> from surpyval.recurrent import JelinskiMoranda
+        >>> x = [3, 8, 12, 20, 25, 33, 41, 47, 58, 70, 81, 99]
+        >>> model = JelinskiMoranda.fit_bayes(
+        ...     x, priors={"N": sp.prior.between(12, 40)})
+        >>> model.remaining_faults(), model.remaining_faults_cri()
+        (9, array([ 1., 30.]))
+        """
+        from surpyval.recurrent.software.bayes import fit_jelinski_moranda
+
+        return fit_jelinski_moranda(
+            x, c, gaps=gaps, priors=priors, method=method
+        )
+
+    @takes_unit
+    def fit_bayes_from_df(
+        self,
+        df: Any,
+        x_col: str = "x",
+        c_col: str | None = None,
+        *,
+        gaps: bool = False,
+        priors: Any = None,
+        method: str = "auto",
+    ) -> Any:
+        """
+        :meth:`fit_bayes` on one campaign held in a
+        ``pandas.DataFrame``, the columns as for :meth:`fit_from_df`.
+
+        Examples
+        --------
+        >>> import pandas as pd
+        >>> import surpyval as sp
+        >>> from surpyval.recurrent import JelinskiMoranda
+        >>> df = pd.DataFrame({"day": [3, 8, 12, 20, 25, 33, 41, 47, 58]})
+        >>> model = JelinskiMoranda.fit_bayes_from_df(
+        ...     df, x_col="day", priors={"N": sp.prior.between(9, 30)})
+        >>> model.n
+        9
+        """
+        return fit_from_columns(self, locals(), "fit_bayes")
 
     @takes_unit
     def from_params(
@@ -560,6 +670,7 @@ def _no_growth(stats: _Campaign, failures: np.ndarray) -> str:
     )
 
 
+@names_its_missing_bounds
 class JelinskiMorandaModel(SerialisableMixin):
     """
     A fitted Jelinski-Moranda model: ``N`` faults in all, each found at
@@ -614,6 +725,8 @@ class JelinskiMorandaModel(SerialisableMixin):
     #: the whole numbers, so ``"verified"``; ``"not applicable"`` for a
     #: model built from its parameters.
     maximum: str = "not applicable"
+    #: The most the log-likelihood can be below its maximum: 0 for a fit
+    maximum_gap: "float | None" = None
 
     dist: Any
     N: int
@@ -778,6 +891,151 @@ class JelinskiMorandaModel(SerialisableMixin):
         rate = self.current_rate()
         return float(np.inf) if rate == 0 else 1.0 / rate
 
+    def next_failure_mean(self) -> float:
+        """
+        The mean time to the next failure, :math:`1 / (\\phi (N - n))`
+        before the last fault is found, and ``inf`` after it (no fault
+        left): :meth:`mtbf`, by the name the other models use.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import JelinskiMoranda
+        >>> JelinskiMoranda.from_params([20, 0.01], n=15).next_failure_mean()
+        20.0
+        >>> JelinskiMoranda.from_params([20, 0.01], n=20).next_failure_mean()
+        inf
+        """
+        return self.mtbf()
+
+    def next_failure_mean_cb(
+        self,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "lr",
+        *,
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> Any:
+        """
+        Confidence bounds on :meth:`next_failure_mean`: :meth:`mtbf_cb`,
+        by the name the other models use (its arguments and methods). A
+        time is a life: the lower bound is the cautious one, and the upper
+        bound is ``inf`` where no fault left is inside the bounds.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import JelinskiMoranda
+        >>> x = [3, 8, 12, 20, 25, 33, 41, 47, 58, 70, 81, 99]
+        >>> model = JelinskiMoranda.fit(x)
+        >>> model.next_failure_mean_cb(bound="lower").round(2)
+        np.float64(6.78)
+        """
+        check_alpha_ci(alpha_ci)
+        # (mtbf_cb, called from here, leaves the warning to its caller,
+        # which refuses a wrong method or side first)
+        self._check_method(method, "next_failure_mean_cb")
+        check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
+        return self.mtbf_cb(
+            alpha_ci,
+            bound,
+            method,
+            n_boot=n_boot,
+            random_state=random_state,
+        )
+
+    def next_failure(
+        self,
+        within: float | None = None,
+        quantiles: ArrayLike = (0.1, 0.5, 0.9),
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "lr",
+        *,
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> dict:
+        """
+        What the model says of the next failure, as plain data: the
+        dictionary of ``ParametricRecurrenceModel.next_failure``'s units,
+        for the one campaign. The time to the next failure is exponential
+        at the rate :meth:`current_rate`, so each quantile is
+        :math:`-\\log(1 - p)` times :meth:`mtbf`, and its bounds are those
+        of :meth:`mtbf_cb` (``method``, ``'lr'`` by default), scaled.
+
+        The bounds are two-sided by default (95%), each as ``[lower,
+        upper]``. With ``bound="lower"`` the times are lower bounds and
+        the chance of a failure within ``within`` an upper bound;
+        ``"upper"`` gives the other side. The chance of no
+        further failure is 1 once every fault is found, else 0.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import JelinskiMoranda
+        >>> x = [3, 8, 12, 20, 25, 33, 41, 47, 58, 70, 81, 99]
+        >>> answer = JelinskiMoranda.fit(x).next_failure(
+        ...     within=10.0, quantiles=[0.5], alpha_ci=0.1, bound="lower"
+        ... )
+        >>> round(answer["mean"], 2), round(answer["mean_bound"], 2)
+        (22.06, 8.29)
+        """
+        check_alpha_ci(alpha_ci)
+        self._check_method(method, "next_failure")
+        check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
+        probs = np.atleast_1d(np.asarray(quantiles, dtype=float)).reshape(-1)
+        outside = warn_outside_unit_interval(probs, "next_failure")
+        probs = np.where(outside, np.nan, probs)
+        mean = self.mtbf()
+        cb = np.asarray(
+            self.mtbf_cb(
+                alpha_ci,
+                bound,
+                method,
+                n_boot=n_boot,
+                random_state=random_state,
+            ),
+            dtype=float,
+        )
+        with np.errstate(invalid="ignore"):
+            level = -np.log1p(-probs)
+
+        def plain(value: Any) -> Any:
+            array = np.asarray(value, dtype=float)
+            return array.tolist() if array.ndim else float(array)
+
+        def time(m: Any, h: float) -> Any:
+            # (a time of 0 asked of an infinite mean is 0)
+            with np.errstate(invalid="ignore"):
+                return np.where(h == 0, 0.0, h * np.asarray(m, dtype=float))
+
+        out: dict[str, Any] = {}
+        out["within"] = None if within is None else float(within)
+        out["p_within"] = None
+        out["p_within_bound"] = None
+        if within is not None:
+            ahead = float(within)
+            with np.errstate(divide="ignore"):
+                out["p_within"] = float(-np.expm1(-ahead / mean))
+                # the chance falls as the mean rises: its sides swap
+                chance = -np.expm1(-ahead / cb)
+            out["p_within_bound"] = plain(
+                chance[::-1] if chance.ndim else chance
+            )
+        out["quantiles"] = {
+            float(p): float(time(mean, h)) for p, h in zip(probs, level)
+        }
+        out["quantile_bounds"] = {
+            float(p): plain(time(cb, h)) for p, h in zip(probs, level)
+        }
+        out["mean"] = float(mean)
+        out["mean_bound"] = plain(cb)
+        out["p_no_further_failure"] = 1.0 if self.N == self.n else 0.0
+        out["alpha_ci"] = float(alpha_ci)
+        out["bound"] = bound
+        out["method"] = method
+        return out
+
     def next_failure_sf(self, x: ArrayLike) -> np.ndarray:
         """
         The chance that the software runs a further ``x`` without a
@@ -797,7 +1055,11 @@ class JelinskiMorandaModel(SerialisableMixin):
                 "x is time ahead of now, so it cannot be negative; got "
                 "{}".format(values[values < 0][:5])
             )
-        return np.exp(-self.current_rate() * values)
+        rate = self.current_rate()
+        # (no fault left: no failure, however long the time)
+        if not rate:
+            return np.where(np.isnan(values), np.nan, 1.0)
+        return np.exp(-rate * values)
 
     def cif(self, x: ArrayLike) -> np.ndarray:
         """
@@ -1001,7 +1263,6 @@ class JelinskiMorandaModel(SerialisableMixin):
             wald_undefined,
             warn_wald_undefined,
         )
-        from surpyval.utils.warnings import caller_stacklevel
 
         method, quantity = what
         g = np.asarray(gradient, dtype=float)
@@ -1011,7 +1272,6 @@ class JelinskiMorandaModel(SerialisableMixin):
             warn_wald_undefined(
                 quantity,
                 reason,
-                stacklevel=caller_stacklevel(),
                 advice="method='lr' (the default) needs no variance",
             )
             return np.full(2 if bound == "two-sided" else 1, np.nan)
@@ -1468,6 +1728,60 @@ class JelinskiMorandaModel(SerialisableMixin):
         return self._wald(
             self.phi * left, [self.phi, left], 0.0, alpha_ci, bound, what
         )
+
+    def next_failure_sf_cb(
+        self,
+        x: ArrayLike,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "lr",
+        *,
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> np.ndarray:
+        """
+        Confidence bounds on :meth:`next_failure_sf`, the chance of a
+        further ``x`` without a failure: ``exp(-r x)`` at the bounds ``r``
+        of :meth:`current_rate_cb` (by any method), the sides swapped, as
+        the chance falls where the rate rises. The upper bound is 1 where
+        no fault left is inside the bounds.
+
+        Two-sided bounds put ``[lower, upper]`` on the last axis.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import JelinskiMoranda
+        >>> x = [3, 8, 12, 20, 25, 33, 41, 47, 58, 70, 81, 99]
+        >>> model = JelinskiMoranda.fit(x)
+        >>> model.next_failure_sf_cb([5.0, 20.0], bound="lower").round(3)
+        array([0.478, 0.052])
+        """
+        check_alpha_ci(alpha_ci)
+        method = self._check_method(method, "next_failure_sf_cb")
+        check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
+        ahead = np.asarray(x, dtype=float)
+        self.next_failure_sf(ahead)  # (refuses a time before now)
+        swapped = {"lower": "upper", "upper": "lower"}.get(bound, bound)
+        what = ("next_failure_sf_cb", "the chance of no further failure")
+        if method == "wald":
+            rate = self._sided_array(
+                self._rate_wald(alpha_ci, swapped, what), swapped
+            )
+        else:
+            rate = self.current_rate_cb(
+                alpha_ci,
+                swapped,
+                method,
+                n_boot=n_boot,
+                random_state=random_state,
+            )
+        ends = np.atleast_1d(np.asarray(rate, dtype=float))[::-1]
+        with np.errstate(invalid="ignore"):
+            out = np.exp(-ends * ahead[..., None])
+        # (at x = 0 nothing has had time to fail)
+        out = np.where(ahead[..., None] == 0, 1.0, out)
+        return out if bound == "two-sided" else out[..., 0]
 
     def mtbf_cb(
         self,

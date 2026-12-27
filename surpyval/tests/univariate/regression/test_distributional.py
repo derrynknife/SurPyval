@@ -37,6 +37,7 @@ import surpyval as sp
 from surpyval import Distributional, WeibullDistributional
 from surpyval.tests._helpers import rossi_with_censoring
 from surpyval.univariate.regression.tvc_schedule import StepSchedule
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 COLS = ["fin", "age", "prio"]
 
@@ -104,7 +105,7 @@ def _load_data(n=300, seed=3):
 
 def test_weibull_matches_flexsurv():
     model = _rossi()
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.parameter_names == [
         "alpha",
         "beta",
@@ -131,7 +132,7 @@ def test_lognormal_is_flexsurvs_model():
     # At flexsurv's estimates the likelihood is flexsurv's; flexsurv's
     # optimiser stopped short of the maximum, which this fit reaches.
     model = _rossi(sp.LogNormalDistributional)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     e = FLEXSURV_LNORM["est"]
     # Ours from R's: the meanlog coefficients negated
     at_flexsurv = [e[0], np.exp(e[1]), *(-np.asarray(e[2:5])), *e[5:]]
@@ -204,7 +205,9 @@ def test_covariates_on_the_scale_alone_are_the_aft_model(dist, aft, parameter):
     model = Distributional(distribution).fit(
         x, Z, c=c, covariates={parameter: [0, 1]}
     )
-    assert model.maximum == "verified"
+    # (a Gamma has no proof with units still running, a Rayleigh none at all)
+    unproven = dist in ("Gamma", "Rayleigh")
+    assert model.maximum == ("not proven" if unproven else "verified")
     np.testing.assert_allclose(model.neg_ll(), plain.neg_ll(), rtol=1e-9)
     k = model.k_dist
     np.testing.assert_allclose(model.params[:k], plain.params[:k], rtol=1e-5)
@@ -295,7 +298,7 @@ def test_every_censoring_and_truncation():
     tl = np.where(rng.uniform(size=x.size) < 0.3, 0.2 * x, 0.0)
     for dist in ("Weibull", "LogNormal", "Gamma"):
         model = Distributional(getattr(sp, dist)).fit(xx, load, c=c, tl=tl)
-        assert model.maximum == "verified"
+        assert model.maximum == "not proven"
         ll = _by_hand(model, xx, c, load.reshape(-1, 1), tl)
         np.testing.assert_allclose(-model.neg_ll(), ll, rtol=1e-10)
 
@@ -325,7 +328,7 @@ def test_covariate_origin_and_scale():
     # Scale: the coefficients divide, nothing else moves
     for factor in (1e-6, 731.0):
         scaled = WeibullDistributional.fit(x, load * factor)
-        assert scaled.maximum == "verified"
+        assert scaled.maximum == "not proven"
         np.testing.assert_allclose(
             scaled.params[2:] * factor, model.params[2:], rtol=1e-5
         )
@@ -382,10 +385,10 @@ def test_a_starved_search_is_not_silent():
         model = WeibullDistributional.fit(
             x, load, init=[1e6, 1e-3, 30.0, -30.0]
         )
-    if model.maximum != "verified":
+    if model.maximum not in PASSED_CHECKS:
         assert caught
     ref = WeibullDistributional.fit(x, load)
-    if model.maximum == "verified":
+    if model.maximum in PASSED_CHECKS:
         np.testing.assert_allclose(model.params, ref.params, rtol=1e-5)
 
 
@@ -508,7 +511,7 @@ def test_spline_terms_save_and_predict():
         x_col="x",
         formulas={"alpha": "load", "beta": "bs(load, df=3)"},
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert len(model.covariate_positions[1]) == 3
     query = pd.DataFrame({"load": [0.2, 0.5, 0.8]})
     restored = sp.from_dict(model.to_dict())
@@ -584,7 +587,7 @@ def test_three_parameters_and_proportions():
     x = sp.ExpoWeibull.random(400, 10, 1.5, 2.0, random_state=rng)
     x = x * np.exp(-0.4 * z)
     model = Distributional(sp.ExpoWeibull).fit(x, z, covariates={"alpha": [0]})
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.parameter_names == ["alpha", "beta", "mu", "alpha_coef_0"]
     # The scale divided by e^0.4: a shorter life, a positive coefficient
     np.testing.assert_allclose(model.params[3], 0.4, atol=0.15)
@@ -592,7 +595,7 @@ def test_three_parameters_and_proportions():
     # is a later value, so its coefficient has the negative sign
     p = rng.beta(2.0 * np.exp(0.5 * z), 3.0)
     beta = Distributional(sp.Beta).fit(p, z, covariates={"alpha": [0]})
-    assert beta.maximum == "verified"
+    assert beta.maximum == "not proven"
     np.testing.assert_allclose(beta.params[2], -0.5, atol=0.25)
 
 

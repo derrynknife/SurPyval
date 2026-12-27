@@ -24,6 +24,7 @@ from surpyval.univariate.regression.proportional_hazards.case_cohort import (
     CaseCohortModel,
     NestedCaseControlModel,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 DATA = Path(__file__).resolve().parents[2] / "reference" / "data"
 REF = json.loads((DATA / "case_cohort_r.json").read_text())
@@ -250,8 +251,6 @@ def test_refuses_what_a_pseudo_likelihood_cannot_give():
         model.compute_residuals,
         model.diagnose,
         model.robust_covariance,
-        model.to_dict,
-        lambda: model.cb([100.0], Z[0]),
         lambda: model.log_likelihood,
     ):
         with pytest.raises(ValueError, match="case-cohort sample"):
@@ -432,3 +431,81 @@ def test_nested_case_control_refuses_missing_covariates():
         CoxPH.fit_nested_case_control(
             Zs, [1, 0, 0, 1, 0, 0], [1, 1, 1, 2, 2, 2]
         )
+
+
+@pytest.mark.parametrize(
+    "method", ["prentice", "self-prentice", "lin-ying", "barlow"]
+)
+def test_two_case_times_a_rounding_apart_change_nothing(method):
+    """Only the order of the times counts. The cases from outside the
+    subcohort entered half the smallest gap between event times before
+    their own, a gap that is lost to rounding for 0.3 and 0.1 * 3: every
+    case then left its own risk set."""
+    rng = np.random.default_rng(31)
+    n = 160
+    z = rng.normal(size=n)
+    x = 0.5 + np.round(3 * rng.weibull(1.5, n) * np.exp(-z / 3), 3)
+    c = (rng.uniform(size=n) < 0.6).astype(int)
+    sub = rng.uniform(size=n) < 0.35
+    sub[np.argmax(x)] = True
+    keep = sub | (c == 0)
+    x, z, c, sub = x[keep], z[keep], c[keep], sub[keep]
+    first, second = np.flatnonzero((c == 0) & ~sub)[:2]
+
+    def fit(gap):
+        t = x.copy()
+        t[first], t[second] = 0.3, 0.3 + gap
+        return CoxPH.fit_case_cohort(
+            t, z, subcohort=sub, cohort_size=n, c=c, method=method
+        )
+
+    rounding = 0.1 * 3 - 0.3
+    assert 0 < rounding < 1e-16
+    close, apart = fit(rounding), fit(0.1)
+    np.testing.assert_allclose(close.beta, apart.beta, rtol=1e-12)
+    np.testing.assert_allclose(
+        close.standard_errors(), apart.standard_errors(), rtol=1e-12
+    )
+
+
+#: Two cases from outside the subcohort at 1, and the subcohort's members,
+#: all with the covariate at 1, until 3.
+_ALL_ONES = (
+    [1, 1, 3, 3, 3],
+    [[1], [0], [1], [1], [1]],
+    [False, False, True, True, True],
+    30,
+)
+
+
+def test_prentice_without_self_prentices_estimate_has_no_standard_error():
+    """Its variance is taken there. Prentice's own maximum is at minus log
+    4: it was refused as if it had none."""
+    with pytest.warns(UserWarning, match="taken at the Self-Prentice"):
+        model = CoxPH.fit_case_cohort(
+            *_ALL_ONES,
+            c=[0, 0, 1, 1, 1],
+            method="prentice",
+            tie_method="breslow",
+        )
+    assert model.maximum == "verified"
+    np.testing.assert_allclose(model.beta, [-np.log(4)], rtol=1e-9)
+    assert np.all(np.isnan(model.standard_errors()))
+    with pytest.raises(NoFiniteMaximumError, match="No finite maximum"):
+        CoxPH.fit_case_cohort(
+            *_ALL_ONES, c=[0, 0, 1, 1, 1], method="self-prentice"
+        )
+
+
+def test_a_fit_that_runs_off_is_not_told_that_a_column_is_constant():
+    """The cases have higher and lower values than the subcohort, more of
+    them higher: Self-Prentice's pseudo-likelihood, whose risk sets are
+    without the case, rises for ever."""
+    x = [1, 2, 3, 4, 4, 4]
+    Z = np.array([[5.0], [4.0], [-1.0], [0.0], [1.0], [0.5]])
+    sub = [False, False, False, True, True, True]
+    data = dict(subcohort=sub, cohort_size=30, c=[0, 0, 0, 1, 1, 1])
+    with pytest.raises(ValueError, match="level to rounding"):
+        CoxPH.fit_case_cohort(x, Z, method="self-prentice", **data)
+    with pytest.raises(ValueError, match="column is constant"):
+        CoxPH.fit_case_cohort(x, 0 * Z + 2, method="barlow", **data)

@@ -1,7 +1,10 @@
 from autograd import numpy as np
 from numpy import ndarray
 
-from surpyval.univariate.regression.accelerated_life.lifemodel import LifeModel
+from surpyval.univariate.regression.accelerated_life.lifemodel import (
+    LifeModel,
+    LinearForm,
+)
 
 
 class InverseExponential_(LifeModel):
@@ -53,6 +56,9 @@ class InverseExponential_(LifeModel):
         Z = Z.flatten()
         a, b = np.polyfit(1.0 / Z, np.log(1.0 / life), 1)
         return [a, np.exp(b)]
+
+    def _linear_form(self) -> LinearForm:
+        return LinearForm("b", (("a", "inverse"),), signs=(-1, -1))
 
 
 InverseExponential = InverseExponential_()
@@ -120,6 +126,9 @@ class ExponentialLifeModel_(LifeModel):
         Z = Z.flatten()
         a, b = np.polyfit(1.0 / Z, np.log(life), 1)
         return [a, np.exp(b)]
+
+    def _linear_form(self) -> LinearForm:
+        return LinearForm("b", (("a", "inverse"),))
 
 
 ExponentialLifeModel = ExponentialLifeModel_()

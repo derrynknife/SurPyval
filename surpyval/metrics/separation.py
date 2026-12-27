@@ -19,13 +19,22 @@ with :math:`e^{\\eta_j}` with probability
 needs no event times, so unlike Harrell's C it does not depend on how
 much of the follow-up was censored, and it needs no censoring weights as
 Uno's C does. A pair with equal scores counts one half, as R's
-``CPE::phcpe`` and ``survival::royston`` count it. It holds only as far as
+``CPE::phcpe`` and ``survival::royston`` count it; with few distinct
+scores (one covariate of a few levels) that pulls :math:`K` towards 1/2,
+and ``ties="exclude"`` averages over the pairs with different scores
+instead: the probability, given that the model tells two subjects apart,
+that it has them the right way round. It holds only as far as
 the proportional hazards model does: check that first. The standard
 error is Gönen and Heller's asymptotic one, from a smoothed version of
 :math:`K` (each indicator replaced by a normal CDF of bandwidth
 :math:`h = \\tfrac12 \\mathrm{sd}(\\eta)\\, n^{-1/3}`), with a term for
 the variance of :math:`\\hat\\beta`, as ``CPE::phcpe(..., CPE.SE = TRUE)``
-computes it.
+computes it. With tied pairs excluded, :math:`K` is a ratio of two means
+over pairs, and the standard error is the ratio's by the delta method
+(SurPyval's own derivation, checked by simulation, not ``CPE``'s): each
+subject's influence on the ratio, and the same term for
+:math:`\\hat\\beta`. No smoothing is needed, the pairs at the kink of
+:math:`|\\eta_i - \\eta_j|` being left out.
 
 **Royston and Sauerbrei's D** (2004) is the prognostic separation of the
 score: rank the subjects by :math:`\\eta`, turn the ranks into expected
@@ -52,6 +61,10 @@ Gönen, M. and Heller, G. (2005), "Concordance probability and
 discriminatory power in proportional hazards regression", Biometrika
 92(4), 965-970.
 
+Heller, G. and Mo, Q. (2016), "Estimating the concordance probability in a
+survival analysis with a discrete number of risk groups", Lifetime Data
+Analysis 22(2), 263-279.
+
 Royston, P. and Sauerbrei, W. (2004), "A new measure of prognostic
 separation in survival data", Statistics in Medicine 23(5), 723-748.
 """
@@ -71,6 +84,7 @@ from surpyval.metrics.concordance import (
     _finite,
     _interval,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.validation import check_option, validate_1d
 
 __all__ = [
@@ -125,6 +139,10 @@ class GonenHellerConcordance(float):
         n^{-1/3}`.
     n : int
         The number of subjects.
+    untied_pairs : int or None
+        With ``ties="exclude"`` and some pairs tied, how many were not,
+        the pairs averaged over (``smoothed`` and ``bandwidth`` are then
+        ``nan``); else ``None``.
 
     Examples
     --------
@@ -147,6 +165,7 @@ class GonenHellerConcordance(float):
         smoothed: float,
         bandwidth: float,
         n: int,
+        untied_pairs: int | None = None,
     ) -> None:
         self.estimate = float(estimate)
         self.se = float(se)
@@ -156,6 +175,7 @@ class GonenHellerConcordance(float):
         self.smoothed = float(smoothed)
         self.bandwidth = float(bandwidth)
         self.n = n
+        self.untied_pairs = untied_pairs
 
     def __repr__(self) -> str:
         return float.__repr__(self)
@@ -179,6 +199,12 @@ class GonenHellerConcordance(float):
             + "\n{:<17}: ".format(f"{level:g}% CI")
             + f"({self.ci[0]:.6g}, {self.ci[1]:.6g})"
             + f"\nSubjects         : {self.n}"
+            + (
+                ""
+                if self.untied_pairs is None
+                else f"\nUntied pairs     : {self.untied_pairs} of "
+                f"{self.n * (self.n - 1) // 2} (tied ones left out)"
+            )
         )
 
     def to_dict(self) -> dict:
@@ -193,6 +219,7 @@ class GonenHellerConcordance(float):
             "smoothed": _finite(self.smoothed),
             "bandwidth": _finite(self.bandwidth),
             "n": self.n,
+            "untied_pairs": self.untied_pairs,
         }
 
 
@@ -433,6 +460,50 @@ def _gh_sums(eta: npt.NDArray, h: float) -> dict:
     }
 
 
+def _score_groups(eta: npt.NDArray, size: float) -> npt.NDArray:
+    """A code for each distinct score. Rounding can make the scores of
+    equal rows differ in the last digits, by a few units in the last place
+    of ``size``, the largest sum of the terms' sizes: sorted, a score
+    within ``1e-13 size`` of the one before it is tied with it."""
+    order = np.argsort(eta, kind="stable")
+    apart = np.diff(eta[order]) > 1e-13 * size
+    code = np.empty(eta.size, dtype=int)
+    code[order] = np.concatenate([[0], np.cumsum(apart)])
+    return code
+
+
+def _untied(
+    eta: npt.NDArray, rows: npt.NDArray, b: npt.NDArray, V: npt.NDArray
+) -> tuple[float, float, int]:
+    """``(K, its standard error, the untied pairs)``: Gönen and Heller's
+    mean over the pairs with different scores.
+
+    With ``p_ij = 1 / (1 + exp(-|eta_i - eta_j|))`` over the ``T`` untied
+    pairs, ``K = sum p_ij / T``, a ratio of U-statistics. Subject ``i``
+    moves it by ``psi_i = sum_j (p_ij - K) / T`` (over its untied ``j``),
+    so sampling the subjects gives ``sum psi_i^2``, and the coefficients
+    add ``g' V g``, ``g = sum p (1 - p) sign(eta_i - eta_j) (Z_i - Z_j) /
+    T``."""
+    n = eta.size
+    code = _score_groups(eta, float((np.abs(rows) @ np.abs(b)).max()))
+    step = max(1, _BLOCK_PAIRS // n)
+    total, count, pull = np.empty(n), np.empty(n), np.empty(n)
+    for start in range(0, n, step):
+        stop = min(n, start + step)
+        d = eta[start:stop, None] - eta[None, :]
+        apart = code[start:stop, None] != code[None, :]
+        p = expit(np.abs(d))
+        total[start:stop] = np.where(apart, p, 0.0).sum(axis=1)
+        count[start:stop] = apart.sum(axis=1)
+        slope = p * (1.0 - p) * np.sign(d)
+        pull[start:stop] = np.where(apart, slope, 0.0).sum(axis=1)
+    pairs = float(count.sum()) / 2.0
+    K = float(total.sum()) / 2.0 / pairs
+    psi = (total - K * count) / pairs
+    g = pull @ rows / pairs
+    return K, float(np.sqrt(psi @ psi + g @ V @ g)), int(pairs)
+
+
 def gonen_heller_concordance(
     model: Any = None,
     Z: Any = None,
@@ -441,6 +512,7 @@ def gonen_heller_concordance(
     cov: npt.ArrayLike | None = None,
     alpha_ci: float = 0.05,
     ci_method: str = "normal",
+    ties: str = "half",
 ) -> GonenHellerConcordance:
     r"""Gönen and Heller's concordance probability of a proportional
     hazards model, with its asymptotic standard error.
@@ -477,6 +549,11 @@ def gonen_heller_concordance(
     ci_method : {"normal", "logit"}, optional
         Keyword only: the interval on the probability scale (default) or
         on the log-odds scale mapped back, which stays inside (0, 1).
+    ties : {"half", "exclude"}, optional
+        Keyword only: a pair of equal scores counts one half (the default,
+        as ``CPE::phcpe(fit)``), or is left out (the estimate of
+        ``phcpe(fit, out.ties = TRUE)``; Heller and Mo 2016 discuss it).
+        With no tied pair the two are the same.
 
     Returns
     -------
@@ -484,7 +561,9 @@ def gonen_heller_concordance(
         The estimate, a ``float``, carrying ``se``, ``ci`` and the
         smoothed estimate the standard error is worked out from. The
         estimate and standard error are those of R's
-        ``CPE::phcpe(fit, CPE.SE = TRUE)``.
+        ``CPE::phcpe(fit, CPE.SE = TRUE)``; with tied pairs excluded the
+        standard error is SurPyval's own (see
+        :mod:`surpyval.metrics.separation`), and nothing is smoothed.
 
     Raises
     ------
@@ -514,7 +593,18 @@ def gonen_heller_concordance(
     >>> res = gonen_heller_concordance(cox)
     >>> round(res, 4), round(res.se, 4)
     (0.6243, 0.0212)
+
+    A score of three or four levels ties most pairs:
+
+    >>> ecog = sp.CoxPH.fit_from_df(
+    ...     lung, x_col="time", c_col="censored", Z_cols=["ph.ecog"]
+    ... )
+    >>> round(gonen_heller_concordance(ecog), 4)
+    0.5873
+    >>> round(gonen_heller_concordance(ecog, ties="exclude"), 4)
+    0.6387
     """
+    check_option("ties", ties, ("half", "exclude"))
     _check_alpha(alpha_ci)
     check_option("ci_method", ci_method, CI_METHODS)
     if model is not None:
@@ -547,8 +637,14 @@ def gonen_heller_concordance(
             "tie: the concordance probability is 1/2 and has no standard "
             "error. Score subjects whose covariates differ."
         )
-    s = _gh_sums(eta, h)
     pairs = n * (n - 1.0)
+    if ties == "exclude":
+        K, error, untied = _untied(eta, rows, b, V)
+        if untied < pairs / 2:
+            return GonenHellerConcordance(
+                K, error, alpha_ci, ci_method, np.nan, np.nan, n, untied
+            )
+    s = _gh_sums(eta, h)
     estimate = (s["raw"] - 0.5 * n) / pairs
     # The sums over unordered pairs i < j, in Gönen and Heller's terms.
     a = 0.5 * (s["smooth"] - 0.5 * n) / n
@@ -711,7 +807,17 @@ def royston_d(
             "one: D is 0 by definition. Score subjects that differ."
         )
     q = _normal_scores(s, tie_tol)
-    fit = CoxPH.fit(x_arr, q.reshape(-1, 1), c=c_arr)
+    try:
+        fit = CoxPH.fit(x_arr, q.reshape(-1, 1), c=c_arr)
+    except NoFiniteMaximumError:
+        raise NoFiniteMaximumError(
+            "D has no finite value on these data: each subject that has the "
+            "event has the highest score (or each has the lowest) of all "
+            "those still at risk, so the score separates them completely and "
+            "the log hazard ratio that D is made of grows without bound. "
+            "Compare such scores with surpyval.metrics.concordance_index, "
+            "which is 1 (or 0) here, or score more subjects."
+        ) from None
     b = float(np.asarray(fit.beta, dtype=float)[0])
     se = float(np.sqrt(fit.covariance()[0, 0]))
     return RoystonD(KAPPA * b, KAPPA * se, alpha_ci, x_arr.size, events)

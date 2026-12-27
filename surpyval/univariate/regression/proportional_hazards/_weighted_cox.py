@@ -24,7 +24,18 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.linalg import finite_pinv
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.window_sums import WindowSums
+
+#: The widest spread of the linear predictor over the rows at which the
+#: risks, taken over the largest, are all normal numbers with some to
+#: spare.
+_SPREAD = 600.0
+
+#: The most that a step of :func:`newton` moves the linear predictors of two
+#: rows apart: a hazard ratio of e^50.
+_REACH = 50.0
 
 
 class WeightedCox:
@@ -75,20 +86,20 @@ class WeightedCox:
         # risk at t_j for tl < t_j <= x.
         self.last = np.searchsorted(self.times, self.x, side="right")
         self.first = np.searchsorted(self.times, self.tl, side="right")
+        # With late entries the sums are taken over each risk set itself,
+        # never as a difference of two larger ones
+        self.windows = (
+            WindowSums(self.first, self.last, k) if self.first.any() else None
+        )
 
     def _risk_sums(self, values: npt.NDArray) -> npt.NDArray:
         """``sum`` of ``values`` (one row per data row, any trailing
         shape) over the risk set at each event time."""
-        k = self.times.size
-        shape = (k + 1,) + values.shape[1:]
-        out = np.zeros(shape)
+        if self.windows is not None:
+            return self.windows.by_time(values)
+        out = np.zeros((self.times.size + 1,) + values.shape[1:])
         np.add.at(out, self.last, values)
-        leave = np.cumsum(out[::-1], axis=0)[::-1][1:]  # x >= t_j
-        inn = np.zeros(shape)
-        np.add.at(inn, self.first, values)
-        entered = np.cumsum(inn[::-1], axis=0)[::-1][1:]  # tl >= t_j
-        # Rows with x >= t_j, less those not yet entered (tl >= t_j)
-        return leave - entered
+        return np.cumsum(out[::-1], axis=0)[::-1][1:]  # x >= t_j
 
     def _death_sums(self, values: npt.NDArray) -> npt.NDArray:
         k = self.times.size
@@ -171,6 +182,47 @@ class WeightedCox:
             )
         return ll, score, info
 
+    def prove(
+        self,
+        beta: npt.NDArray,
+        score: npt.NDArray,
+        info: npt.NDArray,
+        weight: float = 1.0,
+    ) -> "tuple[npt.NDArray, npt.NDArray, npt.NDArray, float | None]":
+        """``(beta, score, information, gap)``: the maximum near where the
+        search stopped, and the most that the log-likelihood can be below
+        its maximum there, where that is proven (``gap`` is ``None``, and
+        the rest as given, where it is not). The weights, none negative,
+        are fixed, so the partial likelihood is concave, as the unweighted
+        one (:func:`~surpyval.univariate.regression.proportional_hazards.cox_ph.prove_partial_maximum`).
+        There is no proof where the risks are so far apart that those of a
+        risk set can be below the least normal number. ``weight`` is the
+        mean of the sampling weights, whose size decides nothing."""  # noqa: E501
+        from .cox_ph import prove_partial_maximum
+
+        def negative(b: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+            with np.errstate(invalid="ignore", over="ignore"):
+                eta = self.Z @ b
+                if not np.ptp(eta) <= _SPREAD:
+                    return np.full_like(score, np.nan), np.full_like(
+                        info, np.nan
+                    )
+            _, slope, curvature = self.derivatives(b)
+            return -slope, curvature
+
+        with np.errstate(invalid="ignore", over="ignore"):
+            if not np.ptp(self.Z @ beta) <= _SPREAD:
+                return beta, score, info, None
+        found, slope, curvature, gap = prove_partial_maximum(
+            negative,
+            (beta, -score, info),
+            self.Z,
+            ("efron" if self.efron else "breslow", 1.0),
+            float(self.d_w.sum()),
+            weight,
+        )
+        return found, -slope, curvature, gap
+
     def neg_ll(self, beta: npt.ArrayLike) -> float:
         """The negative weighted partial log-likelihood at ``beta``."""
         return -self.derivatives(np.asarray(beta, dtype=float))[0]
@@ -211,8 +263,6 @@ class WeightedCox:
             e0[j] = ((1 - f) * h).sum()
             e1[j] = (((1 - f) * h)[:, None] * mean).sum(axis=0)
             zbar[j] = mean.mean(axis=0)
-        C0 = np.concatenate([[0.0], np.cumsum(c0)])
-        C1 = np.vstack([np.zeros((1, p)), np.cumsum(c1, axis=0)])
         # Event times strictly before each row's exit, from its entry
         own = (self.event_index < k) & (
             self.times[np.minimum(self.event_index, k - 1)] == self.x
@@ -220,8 +270,12 @@ class WeightedCox:
         before = np.where(own, self.event_index, self.last)
         start = self.first
         before = np.maximum(before, start)
-        H0 = C0[before] - C0[start]
-        H1 = C1[before] - C1[start]
+        if self.windows is None:
+            H0 = np.concatenate([[0.0], np.cumsum(c0)])[before]
+            H1 = np.vstack([np.zeros((1, p)), np.cumsum(c1, axis=0)])[before]
+        else:
+            held = WindowSums(start, before, k)
+            H0, H1 = held.by_row(c0), held.by_row(c1)
         # The row's own event time, if it is at risk there
         j_own = np.minimum(self.event_index, k - 1)
         at_own = own & (start <= self.event_index)
@@ -277,7 +331,11 @@ def newton(
 ) -> tuple[npt.NDArray, bool, int]:
     """Newton-Raphson with step halving on the weighted partial likelihood,
     from 0, stopping when a step is at most ``tol`` standard errors long
-    (as the unweighted fit): ``(beta, converged, iterations)``."""
+    (as the unweighted fit): ``(beta, converged, iterations)``. No step
+    moves the rows' linear predictors apart by more than ``_REACH``: far out
+    the likelihood is a straight line, and a step made there from what is
+    left of its information went to where there is none. Where that is only
+    rounding, and the step would go down, it is up the slope."""
     beta = np.zeros(p)
     ll, score, info = lik.derivatives(beta)
     for it in range(1, max_iter + 1):
@@ -286,6 +344,12 @@ def newton(
         except np.linalg.LinAlgError:
             return beta, False, it
         length = float(np.sqrt(abs(step @ info @ step)))
+        with np.errstate(invalid="ignore", over="ignore"):
+            if step @ score < 0:
+                step, length = score * _REACH, np.inf
+            reach = float(np.ptp(lik.Z @ step))
+        if reach > _REACH:
+            step = step * (_REACH / reach)
         trial = beta + step
         for _ in range(30):
             ll_t, score_t, info_t = lik.derivatives(trial)
@@ -369,6 +433,7 @@ def fit_weighted_cox(
     cluster, and ``robust_covariance()`` does so by default."""
     from surpyval.utils.weights import (
         effective_sample_size,
+        mean_weight,
         warn_if_few_effective,
     )
 
@@ -389,7 +454,9 @@ def fit_weighted_cox(
     )
     from .cox_separation import (
         FAR,
+        LEAVE_OUT,
         information_collapsed,
+        refuse_if_separated,
         runoff_direction,
     )
 
@@ -431,9 +498,16 @@ def fit_weighted_cox(
     # The columns running off to infinity, where the partial likelihood
     # has no finite maximum (empty where it has one)
     off = np.zeros(0, dtype=int)
+    gap: "float | None" = 0.0
     if kept.size:
         beta_k, converged, iters = newton(lik, kept.size, tol)
         ll, score, info = lik.derivatives(beta_k)
+        proven, _, _, gap = lik.prove(
+            beta_k, score, info, mean_weight(n, w_arr)
+        )
+        if gap is not None and not np.array_equal(proven, beta_k):
+            beta_k = proven
+            ll, score, info = lik.derivatives(beta_k)
         # The search can stop on a step that is short in standard errors
         # while the coefficients run off, as the information collapses
         # with them: the data then say whether the likelihood has a
@@ -445,10 +519,18 @@ def fit_weighted_cox(
         info_kept = info_at_start[np.ix_(kept, kept)]
         if (
             not converged
+            or gap is None
             or far
             or information_collapsed(info, info_kept)
             or _diverged_columns(info, info_kept).size
         ):
+            refuse_if_separated(
+                (x, Z, c, n, tl, None),
+                f"{LEAVE_OUT}; or keep it with a penalty, penalizer=0.1, "
+                "which takes the weights too.",
+                tie_method,
+                kept,
+            )
             found = runoff_direction(x, Z[:, kept], c, n, tl, None, tie_method)
             if found is not None:
                 direction, alone = found
@@ -469,7 +551,7 @@ def fit_weighted_cox(
                     "singular: a covariate column is constant or a "
                     "combination of the others. Drop it and fit again."
                 ) from None
-            bread = np.linalg.pinv(info)
+            bread = finite_pinv(info)
     else:
         # Nothing estimated: every column aliased
         beta_k, converged, iters = np.zeros(0), True, 0
@@ -478,8 +560,9 @@ def fit_weighted_cox(
     if off.size:
         # Said by the warning above; and a runaway coefficient has no
         # standard error (as the unweighted fit's)
+        converged, gap = False, None
+    elif gap is None:
         converged = False
-    elif not converged:
         import warnings
 
         warnings.warn(
@@ -518,8 +601,9 @@ def fit_weighted_cox(
     model.maximum = (
         "no finite maximum"
         if off.size
-        else ("verified" if converged else "unverified")
+        else ("verified" if gap is not None else "unverified")
     )
+    model.maximum_gap = gap
     model.beta = beta.copy()
     model.params = beta.copy()
     model._fit_data = {

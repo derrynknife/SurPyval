@@ -27,6 +27,12 @@ import inspect
 from collections.abc import Callable
 from typing import Any, TypeVar
 
+from surpyval.utils.ways_out import (
+    in_bayesian_words,
+    refuse_other_letters,
+    takes_ranges,
+)
+
 __all__ = [
     "normalise_unit",
     "same_unit",
@@ -280,6 +286,9 @@ def takes_unit(method: Callable[..., R]) -> Callable[..., R]:
     it is."""
     if getattr(method, "_takes_unit", False):
         return method
+    # (every public ``fit`` has this wrapper, so it is also where one with
+    # no ``xl`` and ``xr`` is given them)
+    method = takes_ranges(method)
     signature = inspect.signature(method)
     if "unit" in signature.parameters:
         return method
@@ -287,10 +296,20 @@ def takes_unit(method: Callable[..., R]) -> Callable[..., R]:
     # Every public ``fit`` has this wrapper, so it is also where a ``w``
     # given to a fit that takes no weights is refused, with a ValueError
     # saying what to use (principle 2), not Python's TypeError.
-    weight_arg = {"fit": "w", "fit_from_df": "w_col"}.get(method.__name__)
-    if weight_arg in signature.parameters or any(
+    weight_arg = {
+        "fit": "w",
+        "fit_from_df": "w_col",
+        "fit_bayes": "w",
+        "fit_bayes_from_df": "w_col",
+    }.get(method.__name__)
+    any_keyword = any(
         p.kind is inspect.Parameter.VAR_KEYWORD
         for p in signature.parameters.values()
+    )
+    # (the other keywords of a fit_from_df are its fit's options, and a
+    # column is none of them)
+    if weight_arg in signature.parameters or (
+        any_keyword and weight_arg != "w_col"
     ):
         weight_arg = None
 
@@ -311,8 +330,14 @@ def takes_unit(method: Callable[..., R]) -> Callable[..., R]:
         if name not in signature.parameters
     ]
 
+    # ... and any other letter of the data model the fit does not take
+    # (principle 1), with the models that take it.
+    check_letters = refuse_other_letters(method)
+    bayesian = method.__name__.startswith("fit_bayes")
+
     @functools.wraps(method)
     def wrapper(*args: Any, unit: Any = None, **kwargs: Any) -> R:
+        check_letters(args, kwargs)
         given = [name for name in clock_args if name in kwargs]
         if given:
             raise _refuse_second_clock(
@@ -322,10 +347,17 @@ def takes_unit(method: Callable[..., R]) -> Callable[..., R]:
             from surpyval.utils.weights import refuse_unsupported_weights
 
             raise refuse_unsupported_weights(
-                args[0] if args else None, method.__qualname__, weight_arg
+                args[0] if args else None,
+                method.__qualname__,
+                weight_arg,
+                module=method.__module__,
             )
         canonical = normalise_unit(unit)
-        model = method(*args, **kwargs)
+        if bayesian:
+            with in_bayesian_words():
+                model = method(*args, **kwargs)
+        else:
+            model = method(*args, **kwargs)
         if canonical is not None and model is not None:
             held = getattr(model, "unit", None)
             if held is not None and not same_unit(held, canonical):

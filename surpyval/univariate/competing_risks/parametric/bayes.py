@@ -49,6 +49,7 @@ from surpyval.univariate.competing_risks.labels import (
     label_mask,
     ordered_labels,
 )
+from surpyval.utils.distribution_argument import require_distribution
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
     check_alpha_ci,
@@ -57,6 +58,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
 )
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 #: The joint draws behind every credible interval of a combination.
 DRAWS = 4000
@@ -98,6 +100,7 @@ def _shape(values: npt.NDArray, levels: list[float], shape: tuple) -> Any:
     return np.stack(out, axis=-1) if len(out) == 2 else out[0]
 
 
+@names_its_missing_bounds
 class BayesianCompetingRisks(SerialisableMixin):
     """
     A Bayesian parametric competing-risks model
@@ -1058,6 +1061,7 @@ def fit(
     for k in causes:
         c_k = np.where(label_mask(e, k) & (c == 0), 0, 1).astype(int)
         d = dist[k] if isinstance(dist, dict) else dist
+        require_distribution(d, "ParametricCompetingRisks.fit_bayes")
         extra = {"t": t} if truncated else {}
         try:
             models[k] = labelled(
@@ -1178,6 +1182,8 @@ def fit_joint(
                 "one for every cause {}.".format(missing, causes)
             )
     dists = [dist[k] if isinstance(dist, dict) else dist for k in causes]
+    for one in dists:
+        require_distribution(one, "ParametricCompetingRisks.fit_bayes")
     own = split_priors(priors, causes)
     mle = None
     try:

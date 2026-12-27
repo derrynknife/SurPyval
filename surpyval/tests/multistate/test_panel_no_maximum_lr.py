@@ -186,8 +186,9 @@ def _illness_deviance(direct):
 def test_an_intensity_at_0_keeps_its_bounds():
     model = _quiet(PanelMultiState.fit, **VISITS, transitions=ILLNESS)
     refit = PanelMultiState.fit(**VISITS, transitions=ILLNESS[:2])
-    assert model.maximum == "no finite maximum"
-    assert refit.maximum == "verified"
+    assert model.maximum == "not proven"
+    assert model.params[2] == 0.0
+    assert refit.maximum == "not proven"
     for form, m in _forms(model).items():
         with warnings.catch_warnings():
             warnings.simplefilter("error")
@@ -297,36 +298,54 @@ def _refusal(model):
     return str(e.value)
 
 
-def test_a_misclassification_probability_at_0_refuses():
+def test_a_misclassification_probability_at_0_keeps_the_bounds():
     # The fit with 'healthy' and 'ill' exchanged is as likely, and the
     # lower bound on 'healthy -> ill' was that of 'ill -> healthy', with
-    # no warning. The remedy named gives a fit with its own bounds.
+    # no warning: the region is that of the readings that are more often
+    # right than wrong.
     model = _true_states(25)
-    assert model.maximum == "no finite maximum"
-    for form, m in _forms(model).items():
-        said = _refusal(m)
-        assert PAIR in said, form
-        assert REMEDY not in said and INITIAL not in said, form
+    assert model.maximum == "not proven"
     refit = _true_states(25, misclassified=False)
-    assert refit.maximum == "verified"
+    assert refit.maximum == "not proven"
+    np.testing.assert_allclose(model.params[:4], refit.params, rtol=1e-6)
     low, high = refit.param_cb("healthy -> ill: intensity", method="lr")
-    assert 0 < low < refit.params[0] < high
+    for form, m in _forms(model).items():
+        # (the probabilities can only widen what the visits allow)
+        got = m.param_cb("healthy -> ill: intensity", method="lr")
+        assert 0.5 * low < got[0] <= low * (1 + 1e-6), form
+        assert high * (1 - 1e-6) <= got[1] < 1.5 * high, form
 
 
-def test_the_remedy_is_for_what_ran_off():
-    # Only the misclassification probabilities run off: leaving a
-    # transition out would not give the fit a maximum.
-    model = _true_states(40, covariate=True)
-    assert model.maximum == "no finite maximum"
-    said = _refusal(model)
+def test_a_fit_saved_with_a_probability_run_off_refuses():
+    # Saved before a probability at 0 was told from one that runs off, with
+    # its logits where the search left them.
+    d = _true_states(25).to_dict()
+    del d["_at_edge"]
+    d["maximum"] = "no finite maximum"
+    d["theta"][4:6] = [-20.0, -21.0]
+    said = _refusal(PanelMultiState.from_dict(d))
     assert PAIR in said
     assert REMEDY not in said and INITIAL not in said
 
-    # A covariate's effect too, an initial probability alone, and all.
+
+def test_the_remedy_is_for_what_ran_off():
+    # The misclassification probabilities are 0, the end of their range:
+    # nothing runs off, and no remedy is wanted.
+    model = _true_states(40, covariate=True)
+    assert model.maximum == "not proven"
+    assert model.params[8] == model.params[9] == 0.0
+
+    # A covariate's effect runs off, beside probabilities at 0, and beside an
+    # initial one at 0 too: the effect's remedy alone gives the fit a
+    # maximum. (With none, as a fit was saved before the ends were told
+    # apart, a probability's own.)
     P, theta = model._layout.P, model._theta.copy()
+    theta[P : P + 2] = -20.0
+    model.maximum, model._at_edge = "no finite maximum", None
     assert model.parameter_names[-1].endswith("initial probability")
     for effect, pair, initial in (
         (True, True, False),
+        (False, True, False),
         (False, False, True),
         (True, True, True),
     ):
@@ -340,8 +359,8 @@ def test_the_remedy_is_for_what_ran_off():
         model._theta = changed
         said = _refusal(model)
         assert (REMEDY in said) == effect, said
-        assert (PAIR in said) == pair, said
-        assert (INITIAL in said) == initial, said
+        assert (PAIR in said) == (pair and not effect), said
+        assert (INITIAL in said) == (initial and not effect), said
 
 
 def test_the_remedy_names_a_move_that_runs_off_for_one_group():
@@ -357,8 +376,8 @@ def test_the_remedy_names_a_move_that_runs_off_for_one_group():
     assert np.all(np.abs(model._theta[H:P]) < 25.0)
     for form, m in _forms(model).items():
         said = _refusal(m)
-        assert PAIR in said and REMEDY in said, (form, said)
-    # Leaving the pairs out alone does not give the fit a maximum.
+        assert REMEDY in said and PAIR not in said, (form, said)
+    # Leaving the pairs out does not give the fit a maximum.
     refit = _true_states(60, covariate=True, misclassified=False, never=True)
     assert refit.maximum == "no finite maximum"
     assert REMEDY in _refusal(refit)
@@ -372,7 +391,7 @@ def test_a_fit_with_a_maximum_keeps_its_likelihood_ratio_bounds():
         i=[1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4],
         transitions=[("ok", "worn"), ("worn", "failed")],
     )  # fmt: skip
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     for m in _forms(model).values():
         out = m.param_cb("ok -> worn: intensity", method="lr")
         assert np.all(np.isfinite(out)) and out[0] < out[1]

@@ -3,6 +3,7 @@ its readings so far and that it is still running (#891)."""
 
 from __future__ import annotations
 
+import functools
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -17,8 +18,10 @@ from surpyval.utils.validation import (
     check_option,
     warn_outside_unit_interval,
 )
+from surpyval.utils.ways_out import refuses_arguments
 
 if TYPE_CHECKING:  # pragma: no cover
+    from ._never import Forever
     from .joint_model import JointModel
 
 #: The ages ``qf`` first looks at: the age now plus these multiples of
@@ -26,6 +29,9 @@ if TYPE_CHECKING:  # pragma: no cover
 _GRID = np.logspace(-6.0, 3.0, 91)
 #: The place of the scale itself.
 _SCALE = 60
+#: The ages past those, for an item that fails in the end but is still
+#: running at the last of them.
+_FAR_GRID = np.logspace(3.0, 30.0, 109)
 #: Newton steps of ``qf``, and the log-survival they stop within
 #: (relative, with a floor at the survival's own rounding).
 _STEPS = 30
@@ -178,54 +184,90 @@ class DynamicPrediction:
 
     # -- the failure age ---------------------------------------------------
 
-    def _log_sf_hf(self, x: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+    def _log_sf_hf(
+        self, x: npt.NDArray, hazard: bool = True
+    ) -> tuple[npt.NDArray, npt.NDArray]:
         """``log sf`` and ``log hf`` at the flat ages ``x``: 0 and
-        ``-inf`` up to ``age``, ``nan`` for ``nan`` (and every age where
-        a covariate is missing)."""
+        ``-inf`` before ``age``, 0 and the log hazard an instant later at
+        it, ``nan`` for ``nan`` (and every age where a covariate is
+        missing). At an infinite age ``log sf`` is the log of the chance of
+        never failing, and ``log hf`` ``-inf``. ``hazard`` false: ``log
+        hf`` is not worked out, which takes about half the time, and is not
+        to be used."""
         x = np.asarray(x, dtype=float)
         log_sf = np.where(np.isnan(x), np.nan, 0.0)
         log_hf = np.where(np.isnan(x), np.nan, -np.inf)
         if self._missing:
             return np.full(x.shape, np.nan), np.full(x.shape, np.nan)
         after = np.isfinite(x) & (x > self.age)
-        # an infinite age: survival 0 there
-        log_sf = np.where(np.isposinf(x), -np.inf, log_sf)
+        forever = np.isposinf(x)
+        if forever.any():
+            log_sf[forever] = self._log_never
         if after.any():
             s, h = self.model._conditional(
-                x[after], self.covariates, self._ages, self._values, self.age
+                x[after],
+                self.covariates,
+                self._ages,
+                self._values,
+                self.age,
+                hazard,
+                lambda: self._forever,
             )
-            log_sf[after], log_hf[after] = s, h
+            log_sf[after], log_hf[after] = s, np.nan if h is None else h
+        now = x == self.age
+        if hazard and now.any():
+            log_hf[now] = self.model._log_hazard_now(
+                self.covariates, self._ages, self._values, self.age
+            )
         return log_sf, log_hf
+
+    @functools.cached_property
+    def _forever(self) -> Forever:
+        """The item in the end (:meth:`JointModel._at_infinity`)."""
+        return self.model._at_infinity(
+            self.covariates, self._ages, self._values, self.age
+        )
+
+    @property
+    def _log_never(self) -> float:
+        """The log of the chance that the item never fails (``-inf`` where
+        it fails in the end), its survival at an infinite age."""
+        return self._forever.never()
 
     @keeps_query_shape
     def sf(self, x: npt.ArrayLike) -> npt.NDArray:
         """``P(T > x | T > age, readings)``: the probability the item is
-        still running at age ``x`` (1 up to ``age``)."""
-        return np.exp(self._log_sf_hf(np.asarray(x, dtype=float))[0])
+        still running at age ``x`` (1 up to ``age``). At an infinite age,
+        the chance that it never fails: 0, but where its path can carry the
+        marker away from failure for good."""
+        return np.exp(self._log_sf_hf(np.asarray(x, dtype=float), False)[0])
 
     @keeps_query_shape
     def ff(self, x: npt.ArrayLike) -> npt.NDArray:
         """The probability the item has failed by age ``x``, given it was
         running at ``age``: ``1 - sf(x)`` (0 up to ``age``)."""
-        return -np.expm1(self._log_sf_hf(np.asarray(x, dtype=float))[0])
+        return -np.expm1(self._log_sf_hf(np.asarray(x, dtype=float), False)[0])
 
     @keeps_query_shape
     def Hf(self, x: npt.ArrayLike) -> npt.NDArray:
         """The cumulative hazard from ``age`` to ``x``, ``-log sf(x)``."""
-        return 0.0 - self._log_sf_hf(np.asarray(x, dtype=float))[0]
+        return 0.0 - self._log_sf_hf(np.asarray(x, dtype=float), False)[0]
 
     @keeps_query_shape
     def hf(self, x: npt.ArrayLike) -> npt.NDArray:
         """The item's hazard at age ``x`` given its readings and that it
         reached ``x``: the hazard at ``x`` averaged over its path
         parameters' distribution given the readings and survival to
-        ``x`` (0 up to ``age``, where the item is known to be running)."""
+        ``x``. At ``age`` itself, now, it is the hazard an instant later (at
+        age 0 it can be 0 or ``inf``, as ``Weibull.hf(0)``). It is 0 before
+        ``age``, when the item is known to have been running."""
         return np.exp(self._log_sf_hf(np.asarray(x, dtype=float))[1])
 
     @keeps_query_shape
     def df(self, x: npt.ArrayLike) -> npt.NDArray:
         """The density of the failure age at ``x`` given the readings and
-        survival to ``age``: ``hf(x) sf(x)`` (0 up to ``age``)."""
+        survival to ``age``: ``hf(x) sf(x)``, so ``hf(age)`` at ``age``
+        itself, and 0 before it."""
         log_sf, log_hf = self._log_sf_hf(np.asarray(x, dtype=float))
         return np.exp(log_sf + log_hf)
 
@@ -251,12 +293,28 @@ class DynamicPrediction:
 
     def _solve(self, target: npt.NDArray) -> npt.NDArray:
         """The ages at which ``log sf`` falls to ``target`` (each below
-        0): bracketed on a grid of ages, then by Newton steps on ``log
-        sf``, whose derivative is ``-hf``, kept inside the bracket
-        (bisection where a step leaves it)."""
+        0), ``inf`` where it does not: a chance of failing that the item
+        does not reach by the last age of the grid is looked for past it
+        only where it is within its chance of ever failing."""
+        out = self._solve_on(target, _GRID, _SCALE)
+        beyond = np.flatnonzero(np.isinf(out))
+        if beyond.size:
+            beyond = beyond[target[beyond] > self._log_never]
+        if beyond.size:
+            out[beyond] = self._solve_on(target[beyond], _FAR_GRID, 0)
+        return out
+
+    def _solve_on(
+        self, target: npt.NDArray, multiples: npt.NDArray, first: int
+    ) -> npt.NDArray:
+        """The ages at which ``log sf`` falls to ``target``, ``inf`` where
+        that is past the last of the ages ``multiples`` of ``alpha`` from
+        now: bracketed on them, from the place ``first``, then by Newton
+        steps on ``log sf``, whose derivative is ``-hf``, kept inside the
+        bracket (bisection where a step leaves it)."""
         u = self.age
         alpha = self.model._scale()
-        grid = u + alpha * _GRID
+        grid = u + alpha * multiples
         # the first grid age at or below each target, by halving: from the
         # scale, and only past it from the last age, as the integrals there
         # take the longest
@@ -264,14 +322,15 @@ class DynamicPrediction:
         k_lo = np.full(target.size, -1)
         k_hi = np.full(target.size, grid.size)
         never = np.zeros(target.size, dtype=bool)
-        ask = np.full(target.size, _SCALE)
+        ask = np.full(target.size, first)
         while True:
             open_ = (k_hi - k_lo > 1) & ~never
             if not open_.any():
                 break
             new = np.setdiff1d(ask[open_], list(known))
             if new.size:
-                known.update(zip(new.tolist(), self._log_sf_hf(grid[new])[0]))
+                found = self._log_sf_hf(grid[new], hazard=False)[0]
+                known.update(zip(new.tolist(), found))
             value = np.array([known[int(j)] for j in ask])
             below = value <= target
             never |= open_ & ~below & (ask == grid.size - 1)
@@ -329,15 +388,16 @@ class DynamicPrediction:
         added to its age now. A path whose varying parameters can carry
         the marker away from failure (a straight line whose slope may be
         negative, say) leaves a chance, however small, that the item never
-        fails, and then the mean is infinite: where the survival is still
-        above 1e-12 a thousand ``alpha`` past ``u`` (the end of
-        :meth:`qf`'s search), ``mean()`` returns ``inf`` and warns,
-        giving that chance; ``mean(tau)`` and :meth:`qf` are finite there.
+        fails, and then the mean is infinite: where that chance,
+        ``sf(inf)``, is above 1e-12, ``mean()`` returns ``inf`` and warns,
+        giving it; ``mean(tau)`` and :meth:`qf` are finite there.
 
         The integral is taken on ``t = u + a e^w`` (``a`` the model's
         ``alpha``) by Simpson's rule in ``w`` (steps of at most 1/32 from
         ``e^w = 1e-12``), stopping where the survival has fallen below
-        1e-17. ``nan`` where a covariate is missing.
+        1e-17 or what is left adds nothing. ``nan`` where a covariate is
+        missing, and with a warning where the item fails in the end but may
+        take more than 1e30 times ``alpha`` to.
 
         Parameters
         ----------
@@ -377,30 +437,53 @@ class DynamicPrediction:
         w_all = np.linspace(w_lo, w_hi, n + 1)
         h = float(w_all[1] - w_all[0])
         floor = np.log(1e-17)
+        never = 0.0
         if tau is None:
             # (first: with a survival that levels off no other age matters)
-            last = self._log_sf_hf(np.array([u + a * np.exp(w_hi)]))[0][0]
+            far = np.array([u + a * np.exp(w_hi)])
+            last = self._log_sf_hf(far, hazard=False)[0][0]
             if last > np.log(1e-12):
-                warnings.warn(
-                    "The mean failure age is infinite: the item's survival "
-                    f"levels off at about {np.exp(last):.3g} (it is "
-                    f"still that a thousand alpha, {1e3 * a:g}, past the "
-                    "age now), the chance that its path never brings it "
-                    "to fail. Give tau for the restricted mean to an age, "
-                    "or use qf for the quantiles.",
-                    UserWarning,
-                    stacklevel=caller_stacklevel(),
-                )
-                return float("inf")
+                never = float(np.exp(self._log_never))
+                if never > 1e-12:
+                    warnings.warn(
+                        "The mean failure age is infinite: the item's "
+                        f"survival levels off at about {never:.3g}, the "
+                        "chance that its path never brings it to fail. Give "
+                        "tau for the restricted mean to an age, or use qf "
+                        "for the quantiles.",
+                        UserWarning,
+                        stacklevel=caller_stacklevel(),
+                    )
+                    return float("inf")
+                # it fails in the end, but may take many times alpha to: to
+                # where what is left adds nothing, however small the
+                # survival is by then
+                floor = -np.inf
+                w_all = w_lo + h * np.arange(int(np.log(1e42) / h) + 1)
         parts = []
+        so_far = 0.0
         # in blocks, stopping once the survival is below the floor: ages
         # far past it are not asked about
         for first in range(0, w_all.size, 128):
             w = w_all[first : first + 128]
-            log_sf, _ = self._log_sf_hf(u + a * np.exp(w))
-            parts.append(np.exp(log_sf + w) * a)
-            if log_sf[-1] < floor:
+            log_sf, _ = self._log_sf_hf(u + a * np.exp(w), hazard=False)
+            parts.append((np.exp(log_sf + w) - never * np.exp(w)) * a)
+            so_far += float(np.sum(parts[-1]))
+            if log_sf[-1] < floor or parts[-1][-1] < 1e-15 * so_far:
                 break
+        else:
+            if tau is None and last > np.log(1e-12):
+                warnings.warn(
+                    "The mean failure age could not be worked out (nan): "
+                    "the item fails in the end, but the items like it "
+                    "differ so much in their hazard that it may take more "
+                    f"than 1e30 times alpha, {a:g}. Give tau for the "
+                    "restricted mean to an age, or use qf for the "
+                    "quantiles.",
+                    UserWarning,
+                    stacklevel=caller_stacklevel(),
+                )
+                return float("nan")
         terms = np.concatenate(parts)
         if terms.size % 2 == 0:
             # (stopped past the floor: what is left is below it)
@@ -434,22 +517,9 @@ class DynamicPrediction:
 
     def _cif_all(self, x: npt.NDArray) -> npt.NDArray:
         """Every mode's chance of failing by it by each age of the flat
-        ``x``, ``(n_modes, x.size)``: 0 up to ``age``, ``nan`` at
-        ``nan`` and ``inf`` (and every age where a covariate is
-        missing)."""
-        n_modes = len(self.modes or [])
-        out = np.zeros((n_modes, x.size))
-        out[:, ~np.isfinite(x)] = np.nan
-        if self._missing:
-            return np.full(out.shape, np.nan)
-        Z, markers, given = self._args
-        f, after, _ = self.model._log_cif_function(x, Z, markers, given)
-        if after.any():
-            est = self.model._estimated
-            params = np.asarray(self.model.params, dtype=float)[est]
-            with np.errstate(all="ignore"):
-                out[:, after] = np.exp(np.asarray(f(params), dtype=float))
-        return out
+        ``x``, ``(n_modes, x.size)``: 0 up to ``age``, ``nan`` for ``nan``
+        (and every age where a covariate is missing)."""
+        return self.model._cif_values(x, *self._args)
 
     @keeps_query_shape
     def cif(self, x: npt.ArrayLike, mode: Any = None) -> npt.NDArray:
@@ -458,9 +528,8 @@ class DynamicPrediction:
         age ``x``, given its readings so far and that it was running at
         ``age`` (0 up to ``age``): the mode's cumulative incidence from
         now. ``mode=None`` is the chance of failing by any mode, ``ff``.
-        The modes' chances and ``sf`` add to 1 at every age. ``nan`` at
-        an infinite age (use a late finite one for the chance of ever
-        failing by the mode).
+        The modes' chances and ``sf`` add to 1 at every age. At an
+        infinite age it is the chance of ever failing by the mode.
 
         It is the expectation, over the item's path parameters given its
         readings and its survival to ``age``, of the chance of failing by
@@ -492,6 +561,10 @@ class DynamicPrediction:
 
     # -- uncertainty -------------------------------------------------------
 
+    @refuses_arguments(
+        method="The bounds are Wald's, by the delta method. For others, draw "
+        "parameters from covariance() and predict with with_params(params)."
+    )
     def cb(
         self,
         x: npt.ArrayLike,
@@ -585,8 +658,8 @@ class DynamicPrediction:
         """The mean of the item's true (noise-free) marker at ages ``x``,
         given its readings and survival to ``age``: its smoothed path up
         to ``age``, and beyond it the path projected (not conditioned on
-        surviving to ``x``). With several markers, of the marker
-        ``name`` (given every marker's readings)."""
+        surviving to ``x``). The ages are finite, 0 or more. With several
+        markers, of the marker ``name`` (given every marker's readings)."""
         x_arr = np.asarray(x, dtype=float)
         mean, _ = self._moments(x_arr, name)
         return mean.reshape(x_arr.shape)[()]
@@ -631,6 +704,16 @@ class DynamicPrediction:
     ) -> tuple[npt.NDArray, npt.NDArray]:
         name = self._marker_name(name)
         flat = np.atleast_1d(x).ravel()
+        if np.any(flat < 0):
+            raise ValueError(
+                f"'x' holds the age {flat[flat < 0][0]:g}: an item's marker "
+                "starts at age 0. Give ages of 0 or more."
+            )
+        if np.any(np.isposinf(flat)):
+            raise ValueError(
+                "'x' holds an infinite age, where a marker need not settle "
+                "on a value. Give finite ages."
+            )
         if self._missing:
             return np.full(flat.shape, np.nan), np.full(flat.shape, np.nan)
         safe = np.where(np.isfinite(flat), flat, 0.0)

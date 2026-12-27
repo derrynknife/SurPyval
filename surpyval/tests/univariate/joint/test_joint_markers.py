@@ -117,7 +117,7 @@ def test_one_marker_is_the_single_marker_fit(one):
         several.standard_errors(), single.standard_errors(), rtol=1e-8
     )
     assert several.neg_ll() == pytest.approx(single.neg_ll(), rel=1e-12)
-    assert several.maximum == single.maximum == "verified"
+    assert several.maximum == single.maximum == "not proven"
     readings = {0.0: 3.0, 60.0: 3.4, 120.0: 3.9}
     np.testing.assert_allclose(
         several.sf([150, 300], markers={"vibration": readings}, given=120),
@@ -128,7 +128,7 @@ def test_one_marker_is_the_single_marker_fit(one):
 
 def test_an_unlinked_uncorrelated_marker_is_a_separate_mixed_model(reduced):
     _, two, vibration = reduced
-    assert two.maximum == vibration.maximum == "verified"
+    assert two.maximum == vibration.maximum == "not proven"
     got = dict(zip(two.parameter_names, two.params))
     # the first marker and the survival part: the single-marker fit's
     for name, value in zip(vibration.parameter_names, vibration.params):
@@ -155,7 +155,7 @@ def test_an_unlinked_uncorrelated_marker_is_a_separate_mixed_model(reduced):
 
 def test_two_markers_recover_their_effects(pair):
     _, model = pair
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     got = dict(zip(model.parameter_names, model.params))
     se = dict(zip(model.parameter_names, model.standard_errors()))
     # the truth (_multi_fleet.TRUTH) within 3 standard errors
@@ -354,7 +354,7 @@ def test_the_accelerated_part_takes_several_markers():
     fitter = JointAFT(Weibull, paths, varying=["vibration.a", "temperature.a"])
     model = fitter.fit(x, c=c, markers=m)
     assert model.survival == "AFT"
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     effects = dict(zip(model.parameter_names, model.params))
     # both markers age the items faster (the fleet's hazard rises in both)
     assert effects["vibration.marker_effect"] > 0

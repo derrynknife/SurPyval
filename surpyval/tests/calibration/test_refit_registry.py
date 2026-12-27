@@ -62,13 +62,15 @@ RoystonParmar) one to two minutes each: five to six minutes with
 import math
 import warnings
 import zlib
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
 import pytest
 
+from surpyval.recurrent import SplineNHPP
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import (
     Z_TOL,
     check_bias,
@@ -89,6 +91,11 @@ MODULES = (
     "surpyval/multistate/",
     "surpyval/recurrent/",
     "surpyval/univariate/",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound(
+    "each model's parameters recovered from its own data, not an interval's "
+    "coverage"
 )
 
 CASE_BY_NAME = reg.CASE_BY_NAME
@@ -142,7 +149,11 @@ def check_curve(
 
 
 def check_params(
-    estimates: np.ndarray, truth: np.ndarray, label: str, slack: float
+    estimates: np.ndarray,
+    truth: np.ndarray,
+    label: str,
+    slack: float,
+    recorded: Mapping[str, tuple[float, str]] | None = None,
 ) -> None:
     """``check_bias`` for the parameters that vary between refits; a
     parameter held fixed by the model (the unit scale of an accelerated
@@ -159,7 +170,13 @@ def check_params(
             label, k, est[0, k], truth[k]
         )
     if (~fixed).any():
-        check_bias(est[:, ~fixed], truth[~fixed], label, slack=slack)
+        check_bias(
+            est[:, ~fixed],
+            truth[~fixed],
+            label,
+            slack=slack,
+            recorded=recorded,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -192,6 +209,13 @@ class Plan:
     curve_slack: float = 0.02
     note: str = ""
     xfail: str = ""
+    # The model simulated from, given the fixture's fit (the default).
+    truth: Callable[[Any], Any] | None = None
+    # The refit of one data set, given the truth too, when it is not the
+    # case's own fit.
+    fit: Callable[[Any, dict], Any] | None = None
+    # Lines of the parameters' check known to miss (``check_bias``).
+    recorded: Mapping[str, tuple[float, str]] | None = None
 
 
 def _censor(t: np.ndarray, t1: np.ndarray, t2: np.ndarray) -> dict:
@@ -422,7 +446,9 @@ def _inverse(S, scale, step=False, size=6000):
             return np.where(
                 k < s.size, grid[np.minimum(k, s.size - 1)], np.inf
             )
-        return np.interp(u, s[::-1], grid[::-1])
+        t = np.interp(u, s[::-1], grid[::-1])
+        # A curve held above 0 is never at or below a smaller u
+        return np.where(np.asarray(u) < s[-1], np.inf, t)
 
     return inv
 
@@ -582,6 +608,77 @@ def _interpolated_residuals_curve(case, truth, grid):
     )
 
 
+def _interpolated_hazard(case, model, t, row, kw=None):
+    """``sf`` of a Cox model at one row with its cumulative hazard
+    interpolated linearly between its jumps (from 0 at time 0; held after
+    the last). Every row's cumulative hazard is the baseline's times a
+    constant, so this is a Cox model still, with the fit's coefficients
+    and a continuous baseline: data drawn from it have no ties, on which
+    the likelihoods of a sampled cohort differ."""
+    d = case.data()
+    x = np.asarray(d["x"], dtype=float)
+    events = np.unique(x[np.asarray(d["c"]) == 0] if "c" in d else x)
+    H = -np.log(_sf_at(case, model, events, row, kw))
+    return np.exp(-np.interp(t, np.r_[0.0, events], np.r_[0.0, H]))
+
+
+def _interpolated_hazard_curve(case, truth, grid):
+    """The true curve of the draws of :func:`_interpolated_hazard`, in
+    :func:`default_curve`'s order of rows."""
+    return np.concatenate(
+        [_interpolated_hazard(case, truth, grid, row) for row in _z_rows(case)]
+    )
+
+
+def _case_cohort(case, truth, n):
+    """A cohort of about ``n`` units from the fitted Cox model, of which a
+    third (the fixture's share) at random are the subcohort; the fit is
+    given the subcohort and every case."""
+    cohort = _regression(own_random=False, sf=_interpolated_hazard)
+    whole = cohort(case, truth, n)
+
+    def draw(rng):
+        d = whole(rng)
+        size = d["x"].size
+        sub = np.zeros(size, dtype=bool)
+        sub[rng.choice(size, size // 3, replace=False)] = True
+        keep = sub | (d["c"] == 0)
+        out = {key: value[keep] for key, value in d.items()}
+        return {**out, "subcohort": sub[keep], "cohort_size": size}
+
+    return draw
+
+
+def _nested_case_control(case, truth, n):
+    """A cohort of about ``n`` units from the fitted Cox model, of which
+    the fit is given each case with two others (as the fixture's) drawn at
+    random from those at risk at its time, and how many were at risk."""
+    cohort = _regression(own_random=False, sf=_interpolated_hazard)
+    whole = cohort(case, truth, n)
+
+    def draw(rng):
+        d = whole(rng)
+        x, unit, sets, size = d["x"], [], [], []
+        for s, i in enumerate(np.flatnonzero(d["c"] == 0)):
+            at = np.flatnonzero(x >= x[i])
+            others = at[at != i]
+            own = [i, *rng.choice(others, min(2, others.size), False)]
+            unit += own
+            sets += [s] * len(own)
+            size += [at.size] * len(own)
+        labels = np.array(sets)
+        first = np.r_[True, np.diff(labels) > 0]
+        return {
+            "Z": d["Z"][unit],
+            "case": first.astype(int),
+            "sets": labels,
+            "x": x[unit][first][labels],
+            "at_risk": np.array(size),
+        }
+
+    return draw
+
+
 def _positive_additive_rows(truth, Z):
     # An additive-hazards model is a distribution only where its hazard
     # h0(t) + beta'Z stays positive (documented; the registry excludes
@@ -723,23 +820,31 @@ def _pcr_inspected(case, truth, n):
 
     def draw(rng):
         d = base(rng)
-        t = d["x"]
-        failed = np.array([v is not None for v in d["e"]])
-        found = failed & (rng.uniform(size=n) < 1 / 3)
-        # (lo, hi] holds t
-        lo = (np.ceil(t / step) - 1) * step
-        hi = lo + step
-        left = found & (lo <= 0)
-        x = np.column_stack(
-            [
-                np.where(found & ~left, lo, np.where(left, hi, t)),
-                np.where(found, hi, t),
-            ]
-        )
-        c = np.where(found, np.where(left, -1, 2), np.where(failed, 0, 1))
-        return {"x": x, "c": c, "e": d["e"]}
+        return {
+            **_inspected_rows(rng, d["x"], d["e"], step),
+            "e": d["e"],
+        }
 
     return draw
+
+
+def _inspected_rows(rng, t, e, step) -> dict:
+    """The rows ``x`` and ``c`` of failures and censorings at ``t`` where a
+    third of the failures are found at inspections ``step`` apart."""
+    failed = np.array([v is not None for v in e])
+    found = failed & (rng.uniform(size=t.size) < 1 / 3)
+    # (lo, hi] holds t
+    lo = (np.ceil(t / step) - 1) * step
+    hi = lo + step
+    left = found & (lo <= 0)
+    x = np.column_stack(
+        [
+            np.where(found & ~left, lo, np.where(left, hi, t)),
+            np.where(found, hi, t),
+        ]
+    )
+    c = np.where(found, np.where(left, -1, 2), np.where(failed, 0, 1))
+    return {"x": x, "c": c}
 
 
 def _cr_step(case, truth) -> float:
@@ -822,6 +927,48 @@ def _pcrr(case, truth, n):
         return {"x": np.where(out, cens, t[0]), "e": e, **design}
 
     return draw
+
+
+def _pcrr_inspected(case, truth, n):
+    """:func:`_pcrr` with a third of the failures found at inspections, as
+    in :func:`_pcr_inspected`, the inspections the same at every covariate
+    row: a third of the smallest all-cause median among the rows apart."""
+    base = _pcrr(case, truth, n)
+    rows = np.unique(_design(case, n)["Z"], axis=0)
+    step = float(np.min(truth.qf(0.5, rows))) / 3.0
+
+    def draw(rng):
+        d = base(rng)
+        return {**d, **_inspected_rows(rng, d["x"], d["e"], step)}
+
+    return draw
+
+
+# --- moves between states on a clock that counts -----------------------------
+def _state_paths(case, truth, n):
+    # The model's own sampler: n units' paths from count 0 to 12, a
+    # quarter of them at each of four covariate values, starting as the
+    # fixture's units do.
+    rows = np.array([[0.0], [0.25], [0.5], [1.0]])
+
+    def draw(rng):
+        d = truth.random(n // 4, rows, 12, 0, random_state=rng)
+        return {**d, "transitions": list(truth.transitions.transitions)}
+
+    return draw
+
+
+def _state_paths_curve(case, model, grid):
+    """The matrices of transition probabilities, at two covariate rows."""
+    order = [model.states.index(s) for s in case.events]
+    return np.concatenate(
+        [
+            model.transition_probabilities(grid, [z], 0)[:, order][
+                :, :, order
+            ].ravel()
+            for z in (0.0, 1.0)
+        ]
+    )
 
 
 def _pcr_params(model):
@@ -1005,6 +1152,22 @@ def _mcf_curve(items):
     return curve
 
 
+def _mcf_regression_curve(items):
+    # ... and with covariates, at each of the grid's covariate rows.
+    def curve(case, model, grid):
+        return np.concatenate(
+            [
+                np.asarray(
+                    model.mcf(grid, z, items=items, random_state=1),
+                    dtype=float,
+                )
+                for z in _z_rows(case)
+            ]
+        )
+
+    return curve
+
+
 def _cause_nhpp_params(model):
     return np.concatenate([model.models[e].params for e in model.event_types])
 
@@ -1134,6 +1297,22 @@ def _copula_params_except(name):
     return params
 
 
+def _copula_regression(case, truth, n):
+    """Pairs at a load and a group drawn for each unit, the dependence's
+    covariate the load, as in the fixture."""
+
+    def draw(rng):
+        load = np.round(rng.normal(size=n), 1)
+        group = rng.binomial(1, 0.5, n).astype(float)
+        options = {"Z": [load[:, None], group[:, None]]}
+        if "Z_dependence" in case.call_kwargs:
+            options["Z_dependence"] = load[:, None]
+        x = truth.random(n, **options, random_state=rng)
+        return {"x": x, "load": load, "group": group}
+
+    return draw
+
+
 def _copula_grid(case, truth, data):
     # Pairs of the margins' quartiles and median.
     q = np.quantile(data["x"], [0.25, 0.5, 0.75], axis=0)
@@ -1162,7 +1341,7 @@ def default_curve(case, model, grid):
     the case's covariate rows for a covariate model."""
     face = case.interface
     if face == reg.BIVARIATE:
-        return np.asarray(model.sf(grid), dtype=float)
+        return np.asarray(model.sf(grid, **case.call_kwargs), dtype=float)
     if face in (reg.COUNTING, reg.COUNTING_REGRESSION):
         fname = "mcf" if "mcf" in case.functions else "cif"
     elif face in (reg.CAUSES, reg.COUNTING_CAUSES):
@@ -1277,6 +1456,9 @@ for _base in ("Weibull", "Exponential", "Gamma", "LogNormal"):
         PLANS[f"{_base}[{_variant}]"] = Plan(
             _uni_random_data, 300, 60, params=_parametric_params
         )
+PLANS["PromotionTime(Weibull)"] = Plan(
+    _uni_random_data, 300, 60, params=_parametric_params
+)
 # A threshold (offset) where the density is positive or has a shape
 # below 2 is an endpoint too (Smith 1985): Exponential and Weibull with
 # the fixture's shape of 1.79. Gamma (shape 4) and LogNormal are regular.
@@ -1384,6 +1566,14 @@ PLANS["DiscreteTimeRegression[logit,constant]"] = Plan(
     _REG_REPS,
     params=lambda m: np.asarray(m.params, dtype=float),
 )
+for _kind in ("PH", "PO"):
+    # A discrete baseline: lives in whole counts, by the model's own random
+    PLANS[f"{_kind}[DiscreteWeibull]"] = Plan(
+        _regression(own_random=True),
+        _REG_N,
+        _REG_REPS,
+        params=lambda m: np.asarray(m.params, dtype=float),
+    )
 for _base in reg.DISTRIBUTIONAL_BASELINES:
     # The model's own random: each row's distribution's quantile function
     PLANS[_base + "Distributional"] = Plan(
@@ -1447,6 +1637,61 @@ for _base in reg.CURE_LATENCIES:
         _REG_REPS,
         params=lambda m: np.asarray(m.params, dtype=float),
     )
+
+
+def _equivalence_covariates_draw(case, truth, n):
+    # As _equivalence_draw, with a row of the fixture's covariates to each
+    # unit.
+    d = case.data()
+    rates = np.asarray(d["x2"], dtype=float) / np.asarray(d["x"], dtype=float)
+    rows = np.asarray(d["Z"], dtype=float)
+
+    def draw(rng):
+        rate, Z = rng.choice(rates, n), rows[rng.integers(0, len(rows), n)]
+        t = [truth.random(n, rate, random_state=rng, Z=Z)[0] for _ in "abc"]
+        out = _censor(*np.vstack(t))
+        out["x2"], out["Z"] = rate * out["x"], Z
+        return out
+
+    return draw
+
+
+PLANS["WeibullEquivalence[covariates]"] = Plan(
+    _equivalence_covariates_draw,
+    _REG_N,
+    _REG_REPS,
+    params=lambda m: np.asarray(m.params, dtype=float),
+)
+
+
+def _service_draw(case, truth, n):
+    # The model's own random, at intervals between services drawn from
+    # 1, 2, 4 and 7, as the fixture's; censored by two further lives at the
+    # same interval, and serviced up to then.
+    def draw(rng):
+        gap = rng.choice([1.0, 2.0, 4.0, 7.0], n)
+        t = np.vstack([truth.random(n, gap, random_state=rng) for _ in "abc"])
+        out = _censor(*t)
+        out["services"] = [np.arange(g, x, g) for g, x in zip(gap, out["x"])]
+        return out
+
+    return draw
+
+
+for _base in reg.CURE_LATENCIES:
+    PLANS[_base + "ServiceAgeing"] = Plan(
+        _service_draw,
+        _REG_N,
+        _REG_REPS,
+        params=lambda m: np.asarray(m.params, dtype=float),
+    )
+PLANS["WeibullServiceAgeing[power]"] = Plan(
+    _service_draw,
+    _REG_N,
+    _REG_REPS,
+    # (p is held)
+    params=lambda m: np.asarray(m.params[:-1], dtype=float),
+)
 for _lm in reg.LIFE_MODELS + reg.DUAL_LIFE_MODELS + ("GeneralLogLinear",):
     PLANS[f"WeibullAL[{_lm}]"] = Plan(
         _regression(own_random=True),
@@ -1489,6 +1734,24 @@ for _name in ("CoxPH", "CoxPH[strata]"):
         _REG_REPS,
         note=_SEMI,
     )
+# Cox fits to a sample of a cohort: a cohort of 900 drawn from the fit and
+# sampled as the fixture was, so the coefficients are what is estimated
+# (their only recovery from simulated samples; the coverage of the curves'
+# bounds is calibration/test_coverage_cox_sampled.py's).
+for _name, _sample in (
+    ("CoxPH[case-cohort]", _case_cohort),
+    ("CoxPH[nested case-control]", _nested_case_control),
+):
+    PLANS[_name] = Plan(
+        _sample,
+        900,
+        _REG_REPS,
+        params=lambda m: np.asarray(m.params, dtype=float),
+        truth_curve=_interpolated_hazard_curve,
+        note="a cohort drawn with the cumulative hazard interpolated "
+        "linearly between its jumps, a Cox model with a continuous "
+        "baseline (see _interpolated_hazard), and then sampled",
+    )
 # The residual-Kaplan-Meier AFT models: drawn from the fixture's fit with
 # its residual distribution made continuous (see _interpolated_residuals).
 for _name in ("BuckleyJames", "RankAFT", "RankAFT[logrank]"):
@@ -1530,8 +1793,34 @@ PLANS["ParametricCompetingRisks"] = Plan(_pcr, 300, 60, params=_pcr_params)
 PLANS["ParametricCompetingRisksRegression"] = Plan(
     _pcrr, 300, 60, params=_pcr_params
 )
+# (one covariate and a free baseline: as DiscreteTimeRegression above, only
+# the covariate coefficients are held to the bias rule)
+PLANS["DiscreteTimeCompetingRisks"] = Plan(
+    _pcrr, 300, 60, params=lambda m: np.asarray(m.beta, dtype=float).ravel()
+)
+PLANS["DiscreteTimeCompetingRisks[logit,constant]"] = Plan(
+    _pcrr, 300, 60, params=lambda m: np.asarray(m.params, dtype=float)
+)
+for _name in ("", "[logit,log,reset]"):
+    PLANS["DiscreteTimeMultiState" + _name] = Plan(
+        _state_paths,
+        300,
+        60,
+        params=lambda m: np.asarray(m.params, dtype=float),
+        curve=_state_paths_curve,
+    )
+PLANS["DiscreteTimeMultiState[free]"] = Plan(
+    _state_paths,
+    300,
+    60,
+    params=lambda m: np.asarray(m.betas, dtype=float).ravel(),
+    curve=_state_paths_curve,
+)
 PLANS["ParametricCompetingRisks[interval]"] = Plan(
     _pcr_inspected, 300, 60, params=_pcr_params
+)
+PLANS["ParametricCompetingRisksRegression[interval]"] = Plan(
+    _pcrr_inspected, 300, 60, params=_pcr_params
 )
 PLANS["CompetingRisks[interval]"] = Plan(
     _cr_inspected,
@@ -1568,6 +1857,19 @@ for _name in (
     PLANS[_name] = Plan(
         _recurrent_own, 40, 100, params=lambda m: np.asarray(m.params)
     )
+# A spline's coefficients mean the same thing only on the same knots, and a
+# fit places its own at its data's failures. Compared across knots they
+# were off by 1.4 and 1.5 standard deviations (200 replicates), and by 0.15
+# at most with the knots held (400).
+PLANS["SplineNHPP"] = Plan(
+    _recurrent_own,
+    40,
+    100,
+    params=lambda m: np.asarray(m.params),
+    fit=lambda truth, d: SplineNHPP(knots=truth.dist.knots).fit(**d),
+    note="each refit is given the simulated model's knots, on which its "
+    "coefficients depend",
+)
 for _name in ("ProportionalIntensityHPP", "ProportionalIntensityNHPP"):
     PLANS[_name] = Plan(_pi_own, 42, 60, params=lambda m: np.asarray(m._mle))
 
@@ -1668,6 +1970,65 @@ PLANS["GeneralizedOneRenewal"] = Plan(
     params=_renewal_params(boundary=False),
     curve=_mcf_curve(N_MCF),
 )
+# The fixture's restoration is on its boundary, as the plain models' is,
+# and is left out. The others share some of its bias: over 150 replicates
+# of this design beta's standardised bias was 0.37 with q fitted (0.85
+# where q was above 0) and 0.16 with q held at the true 0, the small-
+# sample bias of a Weibull shape.
+for _name in (
+    "ProportionalIntensityRenewal",
+    "ProportionalIntensityRenewal[kijima ii]",
+    "ProportionalIntensityARA",
+):
+    PLANS[_name] = Plan(
+        _pi_own,
+        42,
+        30,
+        params=_renewal_params(boundary=True),
+        curve=_mcf_regression_curve(N_MCF),
+        note=_AT_BOUND.format("q = 0, rho = 1"),
+    )
+# Known misses (the maintainer, 26 Dec 2026; DECISIONS.md).
+_SHAPE_BIAS = (
+    "A small-sample bias with the restoration on its edge: over 900 "
+    "replicates of other seeds {}, a shape of 2.18 for 2.13; the draws of "
+    "this seed land above it"
+)
+for _name, _was, _over in (
+    ("ProportionalIntensityRenewal", 0.8348, "0.37"),
+    ("ProportionalIntensityRenewal[kijima ii]", 0.9075, "0.40"),
+):
+    PLANS[_name] = replace(
+        PLANS[_name],
+        recorded={
+            f"{_name} standardised bias [1]": (
+                _was,
+                _SHAPE_BIAS.format(_over),
+            )
+        },
+    )
+
+
+def _at(params):
+    # The fixture's model at chosen parameters.
+    return lambda model: model.with_params(params)
+
+
+# The ARI and G1 regressions are simulated from a repair chosen well inside
+# its range, not the fixture's (rho = 1), and are held to it.
+for _name, _truth in (
+    ("ProportionalIntensityARI", [0.5, 15.0, 2.0, 0.5]),
+    ("ProportionalIntensityG1Renewal", [0.1, 15.0, 2.0, 0.5]),
+):
+    PLANS[_name] = Plan(
+        _pi_own,
+        42,
+        30,
+        params=lambda model: np.asarray(model.params, dtype=float),
+        curve=_mcf_regression_curve(N_MCF),
+        truth=_at(_truth),
+        note="simulated from a chosen repair inside its range",
+    )
 PLANS["NonParametricCounting"] = Plan(
     _superposed,
     40,
@@ -1765,6 +2126,14 @@ for _name in (
     PLANS[_name] = Plan(
         _copula, 300, 60, params=_copula_params, grid=_copula_grid
     )
+for _name in ("CopulaRegression", "CopulaRegression[dependence]"):
+    PLANS[_name] = Plan(
+        _copula_regression,
+        300,
+        60,
+        params=lambda model: model.params,
+        grid=_copula_grid,
+    )
 _COPULA_EDGE = (
     "the fixture's {} is {}, {}: it is not held to the bias rule (its "
     "estimate piles up at the edge), the other parameters and the margins "
@@ -1791,10 +2160,29 @@ PLANS["StudentTCopula"] = Plan(
     grid=_copula_grid,
     note=_COPULA_EDGE.format("nu", "1.3e14", "the Gaussian limit (nu -> inf)"),
 )
-for _name in ("GaussianCopula[D=3]", "GaussianCopula[D=3,exchangeable]"):
+for _name in (
+    "GaussianCopula[D=3]",
+    "GaussianCopula[D=3,exchangeable]",
+    "ClaytonCopula[D=3]",
+    "GumbelCopula[D=3]",
+    "FrankCopula[D=3]",
+    "JoeCopula[D=3]",
+):
     PLANS[_name] = Plan(
         _copula, 300, 60, params=_copula_params, grid=_copula_grid_nd
     )
+
+# A known miss (the maintainer, 26 Dec 2026; DECISIONS.md)
+PLANS["FrankCopula[D=3]"] = replace(
+    PLANS["FrankCopula[D=3]"],
+    recorded={
+        "FrankCopula[D=3] standardised bias [2]": (
+            0.5982,
+            "The draws of this seed: over 1,200 replicates of another it is "
+            "0.10, the small-sample bias of a Weibull shape",
+        )
+    },
+)
 
 
 def _vine_curve(case, model, grid):
@@ -1881,6 +2269,14 @@ EXCLUDED: dict[str, str] = {
         "bounds (#1639)",
     ),
     **dict.fromkeys(
+        ("WeibullFrailty[entry]", "WeibullFrailty[interval]"),
+        "the fixture's frailty variance is 0, on its boundary, where the "
+        "plans' draws have no groups, and delayed entry is drawn with the "
+        "frailty: univariate/regression/test_frailty_entry_interval.py "
+        "simulates groups with a frailty, under each sampling and with "
+        "inspections, and checks the recovery of the parameters",
+    ),
+    **dict.fromkeys(
         ("RelativeSurvival", "ExcessHazard"),
         "the plans draw lifetimes from the model alone, and relative "
         "survival data need each unit's population death time too, drawn "
@@ -1889,13 +2285,20 @@ EXCLUDED: dict[str, str] = {
         "and tests/univariate/test_relative_survival.py",
     ),
     **dict.fromkeys(
-        ("PanelCountMCF", "PanelCountRegression"),
+        (
+            "PanelCountMCF",
+            "PanelCountRegression",
+            "CauseSpecificPanelCountMCF",
+            "CauseSpecificPanelCountRegression",
+        ),
         "no simulation from the model: the mean function is a step "
         "function with no shape beyond the inspection times and the model "
         "does not say how counts vary about the mean. Recovery from "
         "simulated (mixed Poisson) panel counts is tested in "
         "tests/recurrent/test_panel_count.py and the bounds' coverage in "
-        "calibration/test_coverage_panel_count.py",
+        "calibration/test_coverage_panel_count.py (by cause: "
+        "test_cause_specific_panel_count.py and "
+        "test_coverage_panel_count_causes.py)",
     ),
     "IntervalCoxPH": "its fixture is interval censored, and the "
     "regression plans draw exact and right-censored times, which would "
@@ -1982,7 +2385,12 @@ EXCLUDED: dict[str, str] = {
         "calibration study (calibration/test_sbc_recurrent_bayes.py)",
     ),
     **dict.fromkeys(
-        ("GeneralizedRenewal[bayes]", "ARA[bayes]", "ARI[bayes]"),
+        (
+            "GeneralizedRenewal[bayes]",
+            "GeneralizedOneRenewal[bayes]",
+            "ARA[bayes]",
+            "ARI[bayes]",
+        ),
         "a posterior, not a point estimate to recover: its calibration, "
         "with truths piled against perfect repair, is the simulation-based "
         "calibration study (calibration/test_sbc_renewal_bayes.py)",
@@ -2031,6 +2439,21 @@ EXCLUDED: dict[str, str] = {
         "credible intervals is the calibration study "
         "calibration/test_coverage_laplace_regression.py",
     ),
+    **dict.fromkeys(
+        (
+            "JelinskiMoranda[bayes]",
+            "LittlewoodVerrall[bayes]",
+            "ParametricPanelMultiState[bayes]",
+            "ParametricPanelMultiStateRegression[bayes]",
+        ),
+        "a posterior, not a point estimate to recover: its calibration is "
+        "the simulation-based calibration study "
+        "(calibration/test_sbc_region_bayes.py)",
+    ),
+    "DegradationAnalysis[bayes]": "a posterior, not a point estimate to "
+    "recover: the coverage of its credible intervals on simulated fleets "
+    "is the calibration study "
+    "calibration/test_coverage_degradation_bayes.py",
     **{
         case: "a posterior, not a point estimate to recover: the fit is "
         "compared with the grid engine's exact posterior on small data in "
@@ -2104,6 +2527,10 @@ EXCLUDED: dict[str, str] = {
         "with known margins and checks the coverage of the bounds on the "
         "joint survival against the copula's closed form",
     ),
+    "BivariateTurnbull": "no simulation from the model: the estimate is "
+    "masses on rectangles, with no place in them, and has no random(). "
+    "multivariate/test_bivariate_turnbull.py draws inspected pairs from a "
+    "copula and checks the estimate against the copula's joint survival",
     "WeibullJointPH[markers]": "a lifetime with readings of two markers "
     "along it, which a model draw does not give: recovery of fleets "
     "simulated with two markers is in "
@@ -2176,12 +2603,15 @@ EXCLUDED: dict[str, str] = {
         (
             "PanelMultiState[misclassification]",
             "PanelMultiStateRegression[misclassification]",
+            "PanelMultiStateRegression[misclassification_covariates]",
         ),
         "misread states seen only at visits, a history which a model draw "
         "does not give (no simulator of visit schedules, paths or "
         "readings): recovery of the intensities and the probabilities "
         "from simulated panels is tested in "
-        "tests/multistate/test_panel_misclassification.py, and the "
+        "tests/multistate/test_panel_misclassification.py and "
+        "test_panel_misclassification_covariates.py and "
+        "test_panel_initial_covariates.py, and the "
         "coverage of their bounds in "
         "calibration/test_coverage_multistate_panel_misclassification.py",
     ),
@@ -2201,11 +2631,53 @@ EXCLUDED: dict[str, str] = {
         "test of no frailty; recovery with covariates is in "
         "recurrent/test_shared_frailty.py",
     ),
+    "ProportionalIntensityNHPP[frailty=gamma,nested]": "a fleet whose "
+    "clusters and items each have a frailty, which a model draw does not "
+    "give (the model has no simulator): recurrent/test_nested_frailty.py "
+    "simulates fleets from the definition and checks the recovery of every "
+    "parameter, the coefficient among them; the coverage of the bounds is "
+    "studied without covariates, in "
+    "calibration/test_coverage_nested_frailty.py",
+    "CrowAMSAA[frailty=gamma,nested]": "a fleet whose items and clusters "
+    "each have a frailty, which a model draw does not give (the model has "
+    "no simulator): its own study, "
+    "calibration/test_coverage_nested_frailty.py, simulates fleets from "
+    "the definition and checks the parameters' bias and coverage",
+    **dict.fromkeys(
+        ("CompetingRisksFrailty", "CompetingRisksFrailty[entry]"),
+        "groups which each have a frailty, which a model draw does not give "
+        "(the model has no simulator): univariate/competing_risks/"
+        "test_competing_risks_frailty.py simulates groups from the "
+        "definition, delayed entry among them, and checks the recovery of "
+        "every parameter",
+    ),
+    "CauseSpecificFrailty": "items which each have a frailty, which a model "
+    "draw does not give (the model has no simulator): its own study, "
+    "calibration/test_coverage_cause_frailty.py, simulates items from the "
+    "definition and checks the parameters' bias, the bounds' coverage and "
+    "the size of the test of no frailty",
+    **dict.fromkeys(
+        ("RecurrentCoxFrailty", "RecurrentCoxFrailty[lognormal]"),
+        "items which each have a frailty, which a model draw does not give "
+        "(the model has no simulator): recurrent/test_recurrent_cox_frailty"
+        ".py simulates items from the definition, late entry among them, "
+        "and checks the recovery of the parameters and the baseline and "
+        "the size of the test of no frailty",
+    ),
     "CrowAMSAA[frailty=inverse_gaussian]": "a fleet whose units each have "
     "a frailty, which a model draw does not give (the model has no "
     "simulator): calibration/test_coverage_laplace_frailty.py simulates "
     "fleets with inverse Gaussian and positive stable frailties from the "
     "definition and checks the parameters' recovery and coverage",
+    "TerminalMCF": "recurrent events and a terminal event per unit, which "
+    "a non-parametric mean cannot draw: recurrent/test_terminal_mcf.py "
+    "simulates units with a known mean and checks the bias, the variance "
+    "and the coverage of the bounds",
+    "GhoshLin": "recurrent events and a terminal event per unit, which a "
+    "semi-parametric mean cannot draw: its own study, "
+    "calibration/test_coverage_ghosh_lin.py, simulates units for which "
+    "the proportional means model holds and checks the coverage of the "
+    "coefficients and of the mean",
     "JointFrailty": "recurrent events and a terminal event per unit, "
     "which a model draw of one function does not give: its own study, "
     "calibration/test_coverage_joint_frailty.py, simulates units with "
@@ -2253,6 +2725,10 @@ EXCLUDED: dict[str, str] = {
     "fleet simulated with two modes is in "
     "univariate/joint/test_joint_causes.py, and the parameters' bias and "
     "coverage in calibration/test_coverage_joint_causes.py",
+    "WeibullJointAFT[causes]": "a lifetime with marker readings along it "
+    "and a failure mode, which a model draw does not give: recovery of "
+    "fleets simulated with two modes, each ageing at a rate of its own, is "
+    "in univariate/joint/test_joint_aft_causes.py",
     "JelinskiMoranda": "one test campaign a fit, with no simulator on the "
     "model, and a campaign that shows no growth has no finite estimate of "
     "N (the fit refuses it), which the plans count as a failed refit: "
@@ -2304,6 +2780,8 @@ def test_refit(name):
     case, plan = CASE_BY_NAME[name], PLANS[name]
     plan = replace(plan, reps=smoke_reps(plan.reps))
     truth = reg.fitted(case)
+    if plan.truth is not None:
+        truth = plan.truth(truth)
     seed = zlib.crc32(name.encode())
     state = np.random.get_state()
     # The package's samplers draw from the global stream; seed it too.
@@ -2322,7 +2800,9 @@ def test_refit(name):
                 if r:
                     data = draw(rng)
                 try:
-                    model = case.fit(data)
+                    model = (
+                        plan.fit(truth, data) if plan.fit else case.fit(data)
+                    )
                 except Exception as error:  # a refit that fails is a finding
                     failures.append(repr(error))
                     continue
@@ -2343,9 +2823,19 @@ def test_refit(name):
         check_rate(len(failures), plan.reps, 0.01, label, 0.0, "upper")
     else:
         assert len(failures) <= plan.reps // 100, failures[:3]
+    # (a recorded miss ends the test, so the curve is checked before it)
+    if plan.recorded:
+        check_curve(np.array(curves), true_curve, name, plan.curve_slack)
     if plan.params is not None:
-        check_params(np.array(estimates), plan.params(truth), name, plan.slack)
-    check_curve(np.array(curves), true_curve, name, plan.curve_slack)
+        check_params(
+            np.array(estimates),
+            plan.params(truth),
+            name,
+            plan.slack,
+            plan.recorded,
+        )
+    if not plan.recorded:
+        check_curve(np.array(curves), true_curve, name, plan.curve_slack)
 
 
 @pytest.mark.parametrize("name", [f"{base}AH" for base in _REAL_LINE])

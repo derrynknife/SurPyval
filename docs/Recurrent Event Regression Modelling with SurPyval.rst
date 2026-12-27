@@ -279,6 +279,45 @@ within the precision that thirty motors allow of the true 2.0 and 2.7.
 
     assert np.isclose(duane.aic(), fleet.aic(), atol=0.01)
 
+A group in which nothing happened
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+If no item of some group had an event, no rate ratio is the best: the
+smaller it is, the better it fits, without end. The same goes for any mix of
+the covariates that separates the events from the time watched without one,
+and for a baseline whose shape runs off once the covariates are allowed for
+(every event at the very end of its group's record, say). Such data are
+refused before the search, naming the covariates:
+
+.. jupyter-execute::
+
+    quiet = dict(x=[4, 7, 10, 10, 10, 10], i=[1, 1, 1, 2, 3, 4],
+                 c=[0, 0, 1, 1, 1, 1], Z=[[1.0]] * 4 + [[0.0]] * 2)
+    try:
+        ProportionalIntensityHPP.fit(**quiet)
+    except ValueError as err:
+        print(err)
+
+A prior on the coefficient says how large an effect can reasonably be, and
+gives an answer:
+
+.. jupyter-execute::
+
+    import surpyval
+
+    model = ProportionalIntensityHPP.fit_bayes(
+        **quiet, priors={"coef_0": surpyval.prior.between(-2, 2)})
+    print("rate ratio, 95% interval:",
+          np.exp(model.param_cri("coef_0")).round(1))
+
+With exact event times this is decided for the ``HPP``, ``CrowAMSAA``,
+``Duane`` and ``CoxLewis`` baselines, and with counts over intervals for the
+``HPP``. For others a refusal says that the covariates run off, and data that
+are not refused can still have no maximum. Right-truncated data are left to
+the fit. For covariates that change over time (below) each stretch of one
+value counts as time watched, so a value that was only ever held while
+nothing happened is refused too.
+
 Prediction and simulation
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -308,9 +347,11 @@ covariates is not the average of the items' curves. ``plot_bounds`` and
 
     fleet.plot()
 
-The model can also simulate items with given covariates. ``mcf(x, Z)`` estimates
-the MCF by simulation (which, for these Poisson models, reproduces ``cif`` up
-to simulation noise), and ``time_terminated_simulation(T, Z, items)``,
+``mcf(x, Z)`` is the expected number of events of one item, which for these
+Poisson models is ``cif`` itself. The model can also simulate items with given
+covariates. With ``items`` or ``random_state``, ``mcf`` averages over simulated
+items instead, a check on the simulation, and
+``time_terminated_simulation(T, Z, items)``,
 ``count_terminated_simulation(events, Z, items)`` and their ``..._data``
 versions work as for the models without covariates. Their ``Z`` is one item's
 covariate vector, so a missing (``nan``) value in it raises a ``ValueError``
@@ -365,6 +406,128 @@ fitted data and likelihood are not stored, so re-fit for the likelihood
     restored = surpyval.from_dict(fleet.to_dict())
     print(np.allclose(restored.cif(40, z), fleet.cif(40, z)))
     print(np.allclose(restored.cif_cb(40, z), fleet.cif_cb(40, z)))
+
+Imperfect repair with covariates
+--------------------------------
+
+The proportional-intensity models above assume minimal repair: a repair
+leaves the item as old as it was. Where repairs do better than that,
+``ProportionalIntensityRenewal`` (Kijima I and II) and
+``ProportionalIntensityARA`` estimate how good they are and the covariates'
+effects together. Here 40 pumps are repaired at each failure and watched to
+30 months; half of them carry an abrasive liquid, which doubles the
+intensity, and each repair takes away 60% of the age gained since the last
+one (``q = 0.4``):
+
+.. jupyter-execute::
+
+    import numpy as np
+    from surpyval.recurrent import ProportionalIntensityRenewal
+
+    truth = ProportionalIntensityRenewal.from_params(
+        [10.0, 2.0], [np.log(2)], q=0.4
+    )
+    parts = [
+        truth.time_terminated_simulation_data(
+            30.0, [z], items=20, random_state=1 + z
+        )
+        for z in (0, 1)
+    ]
+    age = np.concatenate([d.x for d in parts])
+    closed = np.concatenate([d.c for d in parts])
+    pump = np.concatenate([d.i + 100 * k for k, d in enumerate(parts)])
+    abrasive = np.repeat([0.0, 1.0], [len(d.x) for d in parts])
+
+    pumps = ProportionalIntensityRenewal.fit(age, abrasive, pump, closed)
+    print(pumps)
+
+``exp`` of the coefficient is the ratio of the intensities of two items of
+the same virtual age. ``pumps.param_cb("coef_0", method="lr")`` gives its
+likelihood-ratio bounds. ``mcf`` is the expected number of failures of a new
+item with given covariates, and ``count`` the chance of each number of them:
+
+.. jupyter-execute::
+
+    for z in (0, 1):
+        print(z, pumps.mcf([10, 20, 30], [z]).round(2),
+              "P(none in 5 months) =", pumps.count(5, [z]).pmf(0).round(2))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    for _z in (0, 1):
+        _sim = pumps.mcf([10, 20, 30], [_z], items=4000, random_state=1)
+        assert np.allclose(pumps.mcf([10, 20, 30], [_z]), _sim, rtol=0.05)
+        assert np.isclose(
+            pumps.count(5, [_z]).pmf(0),
+            pumps.next_failure_sf(5.0, states=pumps.states([0.0], Z=[_z]))[0],
+        )
+
+They are calculated, as for the models without covariates, for both Kijima
+types, for any memory of the reduction models below, and for G1. Where the
+expected number is infinite ``mcf`` is ``inf``, with a warning, and
+``asymptote(Z)`` is the time by which half the units of those covariates have
+had their failures pile up.
+
+``ProportionalIntensityARA.fit(x, Z, i, c, m=2)`` is the same for the
+arithmetic reduction of age.
+
+Two more models take covariates the same way. ``ProportionalIntensityARI``
+is the arithmetic reduction of intensity: each repair takes a share ``rho``
+of the past intensities off a ``baseline`` intensity, and the covariates
+multiply what is left. ``ProportionalIntensityG1Renewal`` is the G1
+(geometric) process, whose times between failures grow or shrink by the
+factor ``1 + q`` from one to the next, with a proportional hazard on each:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import (
+        ProportionalIntensityARI,
+        ProportionalIntensityG1Renewal,
+    )
+
+    for fitter in (ProportionalIntensityARI, ProportionalIntensityG1Renewal):
+        other = fitter.fit(x, Z, i, c)
+        print(other.summary().round(3))
+        print("AIC:", round(other.aic(), 1))
+
+In the G1 process ``exp`` of the coefficient is the hazard ratio of the gap
+under way, for two items with as many failures so far and as long since the
+last. It is not the ratio of their numbers of failures: with a Weibull
+baseline of shape ``k``, one more unit of the covariate multiplies every gap
+by ``exp(-coefficient / k)``.
+
+Data that cannot give an estimate are refused before the search, with the
+reason and what to do: a group of items with no failure (its coefficient
+would run off), no item watched after a failure (nothing shows what a repair
+does), or times between failures that the covariates explain to the last
+digit. A fit's ``maximum`` is ``"not proven"`` where it passed its checks: the
+search found no better point, and there is no proof that none exists. The G1
+process with a Weibull or Exponential life has one, and says
+``"verified"``: it is a proportional hazards regression of the times between
+failures, with the number of failures before each as one more covariate.
+
+.. jupyter-execute::
+
+    watched = dict(x=[4, 9, 12, 5, 12, 12, 12], i=[1, 1, 1, 2, 2, 3, 4],
+                   c=[0, 0, 1, 0, 1, 1, 1], Z=[1, 1, 1, 1, 1, 0, 0])
+    try:
+        ProportionalIntensityRenewal.fit(**watched)
+    except ValueError as err:
+        print(err)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert pumps.maximum == "not proven" and other.maximum == "verified"
+
+In all four models the covariates are fixed for each item, and the repair
+parameter is the same for every item. To see whether it differs between
+groups of items, fit each group separately and compare the sum of the fits'
+log-likelihoods with that of one fit to all of them. There is no Bayesian fit
+with covariates.
 
 Model checking
 --------------
@@ -800,7 +963,7 @@ A model fitted this way is an ordinary proportional-intensity model. The
 fixed-covariate predictions (``cif``, ``iif``, ``inv_cif``, ``cif_cb``,
 ``iif_cb``) answer for an item held at one covariate setting for its whole
 life; ``summary``, ``standard_errors``, ``param_cb``, ``covariance``,
-``aic`` and ``bic`` work as before; simulation and ``mcf`` simulate an item
+``aic`` and ``bic`` work as before; simulation and ``mcf`` are of an item
 at one fixed covariate vector; and ``to_dict`` / ``from_dict`` keep every
 prediction, the ones along a schedule included.
 
@@ -1231,15 +1394,140 @@ says what to use instead:
   xl=[age], given=age)``, with bounds from ``total_cb_tvc``; one mode's
   forecast with its prediction interval is ``surpyval.forecast(
   modes.models["seal"], age, horizon, Z=Z)``.
-- ``growth``, and the MTBF methods (``mtbf``, ``total_mtbf`` and their
-  bounds): read each mode's trend parameter from ``summary()``, and take the
-  reciprocal of ``iif`` / ``total_iif`` and of their bounds.
+- ``growth``: read each mode's trend parameter from ``summary()``.
 - **Counts of failures** between inspections (``c = 2``) and right
   truncation: a count carries no mode per failure. Fit each mode's own counts
   with the single-mode regression.
-- Only the Wald (delta-method) bounds are offered, as on the single-mode
-  models; there is no penalised fit, and the ``_from_df`` forms take
+- There is no penalised fit, and the ``_from_df`` forms take
   ``Z_cols`` only (no ``formula``).
+
+Machines that are good or bad as a whole: a frailty on every mode
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The model above takes the modes of one pump to be independent once its
+covariates are known. Often they are not: a badly installed pump leaks *and*
+trips, and what is known of one mode says something of the other.
+``CauseSpecificFrailty`` gives each item one unseen multiplier of **every**
+mode's intensity, its *frailty*: gamma distributed with mean 1 and a variance
+``theta`` estimated with the baselines and coefficients. ``theta = 0`` is the
+model above.
+
+We give 60 pumps such a multiplier (``theta = 0.7``), on the seal failures and
+trips of the last example:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import CauseSpecificFrailty
+
+    rng_u = np.random.default_rng(7)
+    multiplier = rng_u.gamma(1 / 0.7, 0.7, 60)
+    rows_u = []
+    for pump in range(60):
+        abrasive = float(pump % 2)
+        for mode, (alpha, beta, coef) in truth.items():
+            expected = (months / alpha) ** beta * np.exp(coef * abrasive)
+            count = rng_u.poisson(multiplier[pump] * expected)
+            times = months * rng_u.uniform(size=count) ** (1 / beta)
+            rows_u += [(pump, t, 0, mode, abrasive) for t in np.sort(times)]
+        rows_u.append((pump, months, 1, None, abrasive))
+    log_u = pd.DataFrame(
+        rows_u, columns=["pump", "month", "c", "mode", "abrasive"])
+
+    shared_fit = CauseSpecificFrailty.fit_from_df(
+        log_u, x_col="month", Z_cols="abrasive", e_col="mode",
+        i_col="pump", c_col="c", baseline=CrowAMSAA,
+    )
+    print(shared_fit)
+    print(shared_fit.frailty_test())
+
+``frailty_test()`` is the likelihood-ratio test of ``theta = 0``. As 0 is the
+edge of what ``theta`` can be, its p-value is half the usual one. Where the
+estimate itself is 0 the fit warns and is the model without the frailty.
+Without the frailty the intervals are too short, as the failures of one pump
+are taken for so many independent ones:
+
+.. jupyter-execute::
+
+    without = CauseSpecificProportionalIntensity.fit_from_df(
+        log_u, x_col="month", Z_cols="abrasive", e_col="mode",
+        i_col="pump", c_col="c", baseline=CrowAMSAA,
+    )
+    for fitted in (without, shared_fit):
+        print(type(fitted).__name__)
+        print(fitted.coefficients()[["coef", "se(coef)"]].round(3))
+
+**Which pump is a prediction for?** ``cif(x, Z, event)`` and ``total_cif(x,
+Z)`` (and the rates ``iif`` and ``total_iif``) are the *population's* by
+default: averaged over the frailty, for a pump of which nothing is known. With
+``item=`` they are a fitted pump's, at the frailty its history of both modes
+gives it, and with ``frailty=`` those of a pump of that frailty. For a pump
+not in the fit, ``expected_frailty`` turns its own history into one:
+
+.. jupyter-execute::
+
+    worst = shared_fit.frailties()["frailty"].idxmax()
+    print(shared_fit.frailties().loc[[worst]].round(2))
+    Zw = [worst % 2]
+    print("seal failures by month 48, population:",
+          shared_fit.cif(months, Zw, "seal").round(2))
+    print("seal failures by month 48, that pump :",
+          shared_fit.cif(months, Zw, "seal", item=worst).round(2))
+
+    # another pump: 14 failures of either mode in its first 24 months
+    u_new = shared_fit.expected_frailty(24, 14, Z=[0])
+    print("its frailty:", u_new.round(2), "; seal failures by month 48:",
+          shared_fit.cif(months, [0], "seal", frailty=u_new).round(2))
+
+``forecast(horizon, event=)`` counts the failures ahead of the fitted pumps,
+each from its own history, or of new ones (``age=``), with prediction
+intervals that carry the frailty and the fitted parameters' uncertainty
+(``uncertainty=None`` takes them as exact).
+
+**How the modes go together** is ``correlation(x, Z, event, other)``: the
+correlation, over pumps alike in their covariates, of their numbers of failures
+of two modes by age ``x``.
+
+.. jupyter-execute::
+
+    print(shared_fit.correlation([12, 48], [0], "seal", "trip").round(2))
+    print(shared_fit.correlation_cb(48, [0], "seal", "trip").round(2))
+
+It cannot be negative, and that is the model, not the data: one multiplier
+raises every mode or lowers every mode, and by the same factor. Two things
+are therefore worth a look. Modes that go *against* each other (a pump prone
+to one is spared the other) push ``theta`` towards 0. And modes whose rates
+vary by different amounts are given one ``theta`` between them; fit each mode
+alone to compare:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import ProportionalIntensityNHPP
+
+    for mode in ("seal", "trip"):
+        own = log_u[(log_u["mode"] == mode) | (log_u["c"] == 1)]
+        alone = ProportionalIntensityNHPP.fit(
+            own["month"], own["abrasive"], i=own["pump"], c=own["c"],
+            baseline=CrowAMSAA, frailty="gamma")
+        print(mode, "alone:", round(alone.theta, 2),
+              alone.param_cb("theta").round(2))
+
+A random effect of each mode, with a correlation of its own that could be
+negative, is not built. Bounds (``cif_cb``, ``iif_cb``, their totals,
+``correlation_cb``, ``param_cb``) are Wald by default, ``method="lr"`` by the
+likelihood ratio, or ``"bootstrap"`` and ``"bca"`` by refits to resampled
+pumps. The full description is in :doc:`counting/cause_specific_frailty`.
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert shared_fit.maximum == "not proven"
+    _lo, _hi = shared_fit.param_cb("theta")
+    assert _lo < 0.7 < _hi
+    assert shared_fit.frailty_test()["p"].iloc[0] < 0.001
+    assert (shared_fit.coefficients()["se(coef)"].to_numpy()
+            > without.coefficients()["se(coef)"].to_numpy()).all()
+    assert u_new > 1.2
 
 Without a baseline shape: Andersen-Gill, Prentice-Williams-Peterson and Wei-Lin-Weissfeld
 ------------------------------------------------------------------------------------------
@@ -1542,7 +1830,66 @@ a refusal or an absent method rather than a wrong answer:
   likelihood needs each event's time. ``ProportionalIntensityNHPP`` takes
   them.
 - **Weights** and **penalised** fits.
-- **Several failure modes**: ``CauseSpecificAndersenGill``, below.
+- **Several failure modes**: ``CauseSpecificAndersenGill``, below (and,
+  for counts at inspections split by mode,
+  ``CauseSpecificPanelCountRegression``).
+
+How much the items differ: a frailty
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The trucks above were given a hidden factor on their breakdown rate, of
+variance 0.6. ``AndersenGill`` widens its standard errors for it;
+``RecurrentCoxFrailty`` estimates it, with the baseline still unspecified:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import RecurrentCoxFrailty
+
+    frail = RecurrentCoxFrailty.fit_from_df(
+        fleet_log, x_col="month", Z_cols="dusty", i_col="truck", c_col="c"
+    )
+    frail
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _lower, _upper = frail.param_cb("theta")
+    assert _lower < 0.6 < _upper, (_lower, _upper)
+    _lower, _upper = frail.param_cb("dusty")
+    assert _lower < 0.5 < _upper, (_lower, _upper)
+    assert frail.frailty_test()["p"].iloc[0] < 1e-6
+
+``frailty_test()`` is the likelihood-ratio test of no difference between the
+trucks, and ``frailties()`` predicts each truck's own factor, with an
+interval: here the three worst trucks.
+
+.. jupyter-execute::
+
+    print(frail.frailty_test().round(4))
+    frail.frailties().sort_values("frailty").tail(3).round(2)
+
+``cif(x, Z)`` is the mean for the population, and ``cif(x, Z, frailty=u)``
+that of a truck whose factor is ``u``. ``cif_cb`` gives bounds on either,
+and ``param_cb`` on the parameters, by ``method="wald"``, ``"bootstrap"``
+or ``"bca"`` (whole trucks resampled); ``param_cb`` also by
+``method="lr"``:
+
+.. jupyter-execute::
+
+    worst = frail.frailties()["frailty"].max()
+    print("a dusty truck by 24 months:", frail.cif(24, [1]).round(1),
+          frail.cif_cb(24, [1]).round(1))
+    print("the worst truck's factor:  ", frail.cif(24, [1], frailty=worst).round(1))
+    print("theta, likelihood ratio:   ", frail.param_cb("theta", method="lr").round(2))
+
+``family="lognormal"`` changes the distribution, ``cluster={item:
+cluster}`` lets the items of one site share a factor, ``tl=`` takes the age
+at which each item came under observation, and ``fit_tvc`` takes start-stop
+rows. There are no left-censored or counted (``c = 2``) failures, weights,
+strata or simulated histories, and no likelihood-ratio bound on the curve.
+``ProportionalIntensityNHPP.fit(..., frailty="gamma")`` is the same model
+with a parametric baseline, which can forecast.
 
 Several failure modes without a baseline shape
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1629,9 +1976,9 @@ step baseline), ``time_terminated_simulation`` their mean cumulative
 function; ``aic`` and ``bic`` are from the summed partial
 log-likelihoods; ``to_dict`` keeps the coefficients, the covariances and
 every curve, and, as for a restored ``AndersenGill`` model, the robust
-bounds on the curves need the data and are refused after a restore. There
-are no likelihood-ratio or bootstrap bounds (the baselines have no
-likelihood; refit to the pumps drawn with replacement for a bootstrap),
+bounds on the curves need the data and are refused after a restore.
+``method="bootstrap"`` resamples whole pumps for them. There are no
+likelihood-ratio bounds (the baselines have no likelihood),
 no forecasts beyond the last failure, and no counted failures (``c = 2``):
 use ``CauseSpecificProportionalIntensity`` for those. The fits are checked
 against R's ``coxph(Surv(start, stop, event == k) ~ ... + cluster(id))``
@@ -1720,6 +2067,49 @@ predicted frailty (``model.frailties``):
     print(worst, round(model.frailties[worst], 2),
           model.sf(10.0, [1.0], frailty=model.frailties[worst]).round(3))
 
+How many repairs, without a model of the scrapping
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+If the question is only how many repairs pumps on each duty need, scrapping
+included, ``GhoshLin`` answers it with no form for the baseline or the
+frailty. Its coefficient is the log of the ratio of the mean numbers of
+repairs, and it takes the same rows:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import AndersenGill, GhoshLin
+
+    means = GhoshLin.fit(**pumps)
+    print(means)
+    rates = AndersenGill.fit(pumps["x"], pumps["Z"], i=pumps["i"], c=pumps["c"])
+    print("ratio of the mean repairs           :", np.exp(means.params).round(2))
+    print("ratio of the rates while in service :", np.exp(rates.params).round(2))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert round(float(np.exp(means.params[0])), 2) == 1.86
+    assert round(float(np.exp(rates.params[0])), 2) == 1.98
+
+Pumps on harsh duty are repaired about 1.9 times as often as the others,
+over their lives. While in service the ratio of the rates is a little
+higher, and some of it is lost to their being scrapped sooner. The mean by an
+age, with bounds:
+
+.. jupyter-execute::
+
+    print(means.mcf(10.0, [[0.0], [1.0]]).round(2))
+    print(means.mcf_cb(10.0, [[0.0], [1.0]]).round(2))
+
+``method="bootstrap"`` and ``"bca"`` resample whole pumps, here and in
+``param_cb``. There is no likelihood, so there are no likelihood-ratio
+bounds, ``aic`` or simulated histories; the mean is not known past the last
+observed age; covariates must be fixed for a pump; and pumps that come under
+observation late (``tl``) are refused, naming ``TerminalMCF`` and
+``JointFrailty``, which take them. The weights use one estimate of when
+observation ends for all the pumps, so it must not depend on the duty.
+
 Hospital readmissions
 ~~~~~~~~~~~~~~~~~~~~~
 
@@ -1760,7 +2150,7 @@ rate, for patients of equal frailty. The patients differ a good deal
 Not available yet, each refused with a message rather than answered
 wrongly: ``mcf`` on the gap time scale (simulate with ``random``),
 delayed entry on the gap time scale, left- and interval-censored counts,
-covariates that change over time, and spline baselines.
+and covariates that change over time.
 
 See :doc:`Recurrent Event Regression Analysis` for the theory and references
 behind these models.

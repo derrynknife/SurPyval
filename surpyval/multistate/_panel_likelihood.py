@@ -37,6 +37,16 @@ from surpyval.multistate.transitions import TransitionMatrix
 
 _PANEL, _EXACT, _ENTRY = 0, 1, 2
 
+#: The most nodes of a fit's grids together, and what each covariate
+#: pattern's may have in any case (or twice its visits' times, where they
+#: are more). A fit to data that bound its hazards takes some hundreds;
+#: where the visits do not tell how fast units go back and forth between
+#: two states the rates grow without end, and with them the nodes of the
+#: accuracy asked for: an evaluation would take seconds, of a likelihood
+#: that has no maximum there.
+MOST_NODES = 2**12
+_OF_A_PATTERN = 2**10
+
 # The rule for a new state's entry time in a gap, and the coarser one for
 # the entry times of states passed through unseen (nested inside it).
 _F, _FR, _W = tanh_sinh()
@@ -253,11 +263,13 @@ class ForwardPanelLikelihood:
         self.n_patterns = int(self.pattern.max(initial=0)) + 1
         self.grids = [np.unique(x)]
         self.nodes = self.grids[0]
+        self.left = 0.0
 
     def plan(self, models: list) -> None:
         """Fix the grids: every visit time (of the gaps with the pattern,
         where there are several), and the nodes the refinement adds
-        between them at ``models``."""
+        between them at ``models``, within :data:`MOST_NODES`: ``left``
+        is the largest error of a step that this leaves above ``tol``."""
         from surpyval.multistate import _forward
 
         pdata = self.pdata
@@ -274,6 +286,7 @@ class ForwardPanelLikelihood:
         self.gap_a = np.zeros(ends.size, dtype=np.intp)
         self.gap_b = np.zeros(ends.size, dtype=np.intp)
         self.grids, self.levels = [], []
+        self.left = 0.0
         for p in range(self.n_patterns):
             sel = self.gap_pattern == p
             if self.n_patterns == 1:
@@ -289,7 +302,7 @@ class ForwardPanelLikelihood:
             ]
             start = np.unique(np.concatenate([times, breaks]))
             if start.size > 1:
-                start = _forward._refine(
+                start, left, _ = _forward.refine(
                     self.hazards(models, p),
                     start,
                     self.scale,
@@ -300,7 +313,13 @@ class ForwardPanelLikelihood:
                     # (a floor far below tol: next to a hazard infinite at
                     # 0 the intervals stop halving there)
                     floor=self.tol * 1e-4,
+                    most=max(
+                        MOST_NODES // self.n_patterns,
+                        _OF_A_PATTERN,
+                        2 * start.size,
+                    ),
                 )
+                self.left = max(self.left, left)
             self.grids.append(start)
             self.gap_a[sel] = np.searchsorted(start, x[ends[sel] - 1])
             self.gap_b[sel] = np.searchsorted(start, x[ends[sel]])
@@ -463,7 +482,10 @@ class ForwardPanelLikelihood:
             M[ex] = np.exp(-out)[:, :, None] * R * obs[ex][:, None, :]
         return M
 
-    def neg_ll(self, models: list) -> float:
+    def _terms(self, models: list) -> Any:
+        """``(units, log factors)`` of the units' first gaps, their
+        second, and so on (``None`` for factors that are not all
+        positive, where it stops)."""
         pdata, K = self.pdata, self.K
         M = np.zeros((self.gap_row.size, K, K))
         values = None if self.batched is None else self._values(models)
@@ -474,17 +496,38 @@ class ForwardPanelLikelihood:
                     models, p, g, None if values is None else values[p]
                 )
         alpha = pdata.obs[self.first].astype(float)
-        total = 0.0
         for j in range(1, int(self.gap_ordinal.max(initial=0)) + 1):
             g = np.flatnonzero(self.gap_ordinal == j)
             u = self.gap_unit[g]
             new = np.einsum("uk,ukl->ul", alpha[u], M[g])
             sc = new.sum(axis=1)
             if not np.all(sc > 0) or not np.all(np.isfinite(sc)):
-                return np.inf
-            total += float(np.sum(np.log(sc)))
+                yield u, None
+                return
+            yield u, np.log(sc)
             alpha[u] = new / sc[:, None]
+
+    def neg_ll(self, models: list) -> float:
+        total = 0.0
+        for _, terms in self._terms(models):
+            if terms is None:
+                return np.inf
+            total += float(np.sum(terms))
         return -total
+
+    def unit_log_lik(self, models: list) -> npt.NDArray:
+        """The log-likelihood of each distinct unit's visits (every unit
+        here), whose sum, by :meth:`unit_counts`, is minus
+        :meth:`neg_ll`."""
+        out = np.zeros(int(self.first.sum()))
+        for u, terms in self._terms(models):
+            if terms is None:
+                return np.full(out.size, -np.inf)
+            out[u] += terms
+        return out
+
+    def unit_counts(self) -> npt.NDArray:
+        return np.ones(int(self.first.sum()))
 
 
 # ---------------------------------------------------------------------------
@@ -1021,7 +1064,8 @@ class ResetPanelLikelihood:
                         found[start + row - lo] = left_out
         return sorted(found.items())
 
-    def neg_ll(self, models: list) -> float:
+    def _terms(self, models: list) -> Any:
+        """Each distinct history's log-likelihood."""
         ev = getattr(self, "_ev", None)
         if ev is None:
             # (the hazards asked for do not depend on the parameters:
@@ -1032,10 +1076,23 @@ class ResetPanelLikelihood:
             self._ev = ev
         with np.errstate(all="ignore"):
             ev.evaluate(models, self.hazard, self.batched)
-            total = 0.0
-            for lo, hi, starts in self.histories:
-                value = self._unit(ev, lo, hi)
-                if not np.isfinite(value):
-                    return np.inf
-                total += len(starts) * value
+            for lo, hi, _ in self.histories:
+                yield self._unit(ev, lo, hi)
+
+    def neg_ll(self, models: list) -> float:
+        total = 0.0
+        for (_, _, starts), value in zip(self.histories, self._terms(models)):
+            if not np.isfinite(value):
+                return np.inf
+            total += len(starts) * value
         return -total
+
+    def unit_log_lik(self, models: list) -> npt.NDArray:
+        """The log-likelihood of each distinct history (the units with the
+        same visits share one), whose sum, by :meth:`unit_counts`, is
+        minus :meth:`neg_ll`."""
+        return np.array([float(v) for v in self._terms(models)])
+
+    def unit_counts(self) -> npt.NDArray:
+        """How many units have each distinct history."""
+        return np.array([len(starts) for _, _, starts in self.histories])

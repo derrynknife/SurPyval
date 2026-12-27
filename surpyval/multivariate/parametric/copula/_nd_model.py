@@ -13,14 +13,20 @@ from surpyval.utils.validation import (
     no_covariance_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 
 from .copula_model import _U_CLIP, CopulaModel
 
 
+class _NoCorrelation(ValueError, AttributeError):
+    """The correlation matrix of a family that has none was asked for: an
+    ``AttributeError`` too, so that ``hasattr`` says ``False``."""
+
+
 class MultivariateCopulaModel(CopulaModel):
     """A fitted copula of three or more series with their margins:
-    what ``Gaussian.fit`` and ``StudentT.fit`` return for data with more
-    than two axes.
+    what ``Gaussian.fit``, ``StudentT.fit`` and the Clayton, Gumbel, Frank
+    and Joe copulas' return for data with more than two axes.
 
     It is a :class:`CopulaModel` -- the same parameters, likelihood,
     information criteria, covariance, bounds and saved form -- whose
@@ -68,7 +74,7 @@ class MultivariateCopulaModel(CopulaModel):
         """The correlation matrix of an elliptical (Gaussian or
         Student-t) copula."""
         if not hasattr(self.copula, "correlation"):
-            raise ValueError(
+            raise _NoCorrelation(
                 f"The {self.copula.name} copula has no correlation matrix; "
                 "kendall_tau() gives each pair's rank correlation."
             )
@@ -247,6 +253,7 @@ class MultivariateCopulaModel(CopulaModel):
         return X.reshape(shape + (self.n_axes,))
 
     # -- bounds -----------------------------------------------------------
+    @wald_needs_a_maximum
     def cb(
         self,
         x: npt.ArrayLike,
@@ -254,7 +261,7 @@ class MultivariateCopulaModel(CopulaModel):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """Confidence bounds on the joint ``sf`` or ``ff``, as
@@ -325,6 +332,17 @@ def restored_family(model_dict: dict) -> Any:
             name[len("Multivariate") :],
             int(model_dict["axes"]),
             model_dict.get("structure", "unstructured"),
+        )
+    if name in (
+        "MultivariateClayton",
+        "MultivariateGumbel",
+        "MultivariateFrank",
+        "MultivariateJoe",
+    ):
+        from . import archimedean_nd
+
+        return archimedean_nd.for_axes(
+            name[len("Multivariate") :], int(model_dict["axes"])
         )
     if name == "Vine":
         from .vine import restored

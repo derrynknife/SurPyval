@@ -37,9 +37,12 @@ import numpy.typing as npt
 from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
     penalty_argument,
+    penalty_from_df,
 )
+from surpyval.utils.ways_out import refuses_other_letters
 
 from ._aliasing import covariate_columns
+from ._count_life import warn_entry_at_first_count
 from .regression_data import design_matrix_from_df
 
 if TYPE_CHECKING:
@@ -123,8 +126,11 @@ def _entered_at(fitter: Any, tl: npt.NDArray) -> npt.NDArray:
     entry at or before the start of its support is no truncation there.
     For one defined below 0 (Normal, Gumbel, Logistic) an entry at 0
     conditions on surviving to 0; followed since -inf, the subject's
-    first covariate holds since then."""
+    first covariate holds since then. A baseline that counts from 0
+    (Poisson) is another, with -1 its entry before any count: a warning
+    counts the entries at 0."""
     support_lo = float(fitter.support[0])
+    warn_entry_at_first_count(getattr(fitter, "dist", None), tl)
     if support_lo > -np.inf:
         return np.where(tl <= support_lo, -np.inf, tl)
     return tl
@@ -204,7 +210,8 @@ class TVCFitMixin:
     ``fit(x, Z, c, n, t, ...)`` method that accepts truncation ``t`` as a
     ``[tl, tr]`` matrix."""
 
-    @penalty_argument("_fit_tvc_penalised")
+    @refuses_other_letters()
+    @penalty_argument("_fit_tvc_penalised", groups=True)
     def fit_tvc(
         self,
         i: npt.ArrayLike,
@@ -340,6 +347,7 @@ class TVCFitMixin:
         standardise: bool = True,
         tol: float = 1e-10,
         w: npt.ArrayLike | float | None = None,
+        penalty_groups: Any = None,
     ) -> ParametricRegressionModel:
         """
         Fit the model to time-varying covariates in start-stop format (as
@@ -368,7 +376,7 @@ class TVCFitMixin:
         ----------
         i, xl, xr, c, Z, n : array_like
             As for :meth:`fit_tvc`.
-        penalizer, l1_ratio, standardise, tol
+        penalizer, l1_ratio, standardise, tol, penalty_groups
             As for ``fit_penalised``.
         w : None
             Weights are refused here: give them to ``fit_penalised`` on
@@ -449,6 +457,7 @@ class TVCFitMixin:
             standardise,
             tol,
             units=units,
+            penalty_groups=penalty_groups,
         )
         mark_tvc_fit(model, given)
         _count_subjects(model, first, counts, n_arr)
@@ -472,6 +481,7 @@ class TVCFitMixin:
         standardise: bool = True,
         tol: float = 1e-10,
         w: npt.ArrayLike | float | None = None,
+        penalty_groups: Any = None,
     ) -> ParametricRegressionModel:
         """
         :meth:`fit_tvc_timeline` with a ridge, lasso or elastic-net
@@ -483,7 +493,7 @@ class TVCFitMixin:
         ----------
         i, x, Z, c, n : array_like
             As for :meth:`fit_tvc_timeline`.
-        penalizer, l1_ratio, standardise, tol, w
+        penalizer, l1_ratio, standardise, tol, penalty_groups, w
             As for :meth:`fit_tvc_penalised`.
 
         Returns
@@ -506,9 +516,10 @@ class TVCFitMixin:
             standardise=standardise,
             tol=tol,
             w=w,
+            penalty_groups=penalty_groups,
         )
 
-    @penalty_argument("_fit_tvc_timeline_penalised")
+    @penalty_argument("_fit_tvc_timeline_penalised", groups=True)
     def fit_tvc_timeline(
         self,
         i: npt.ArrayLike,
@@ -557,6 +568,7 @@ class TVCFitMixin:
         i_ss, xl, xr, c_ss, Z_ss, n_ss = handle_tvc_timeline(i, x, Z, c, n)
         return self.fit_tvc(i_ss, xl, xr, c_ss, Z_ss, n_ss, **kwargs)
 
+    @penalty_from_df
     def fit_tvc_from_df(
         self,
         df: pd.DataFrame,
@@ -579,7 +591,9 @@ class TVCFitMixin:
         columns; give exactly one. The model records ``feature_names``
         (and the ``formula`` and its encoding), so it predicts from a
         DataFrame with the same design. Other keyword arguments go to
-        ``fit`` (``init``, ``fixed``, ``center``). Returns the fitted
+        ``fit`` (``init``, ``fixed``, ``center``); ``penalizer``,
+        ``l1_ratio``, ``standardise`` and ``penalty_groups`` give a
+        penalty, as for :meth:`fit_from_df`. Returns the fitted
         ``ParametricRegressionModel``.
 
         Examples
@@ -613,6 +627,7 @@ class TVCFitMixin:
             **kwargs,
         )
 
+    @penalty_from_df
     def fit_tvc_timeline_from_df(
         self,
         df: pd.DataFrame,
@@ -632,7 +647,9 @@ class TVCFitMixin:
         instead (pass ``Z_cols=None``) ``formula``, as for
         :meth:`fit_tvc_from_df`; the model records ``feature_names`` (and
         the ``formula`` and its encoding). Other keyword arguments go to
-        ``fit`` (``init``, ``fixed``, ``center``). Returns the fitted
+        ``fit`` (``init``, ``fixed``, ``center``); ``penalizer``,
+        ``l1_ratio``, ``standardise`` and ``penalty_groups`` give a
+        penalty, as for :meth:`fit_from_df`. Returns the fitted
         ``ParametricRegressionModel``.
         """
         from surpyval.utils.dataframe import as_pandas as _as_pandas

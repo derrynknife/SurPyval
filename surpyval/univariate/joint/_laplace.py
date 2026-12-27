@@ -69,6 +69,9 @@ STEP = 0.01
 SHIFT = 0.02
 #: The most stencil points evaluated at once while placing (memory).
 CHUNK = 200_000
+#: The points times pieces of the age integral that the integrand is evaluated
+#: at at once, at most (:func:`_values`).
+AT_ONCE = 200_000
 
 
 @functools.lru_cache(maxsize=None)
@@ -102,13 +105,12 @@ def stencil(q: int) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
 
 @dataclass
 class LaplaceNodes:
-    """An item's stencil, placed: the points ``b`` ``(N, K, q)`` in the
-    varying parameters, the mode ``(N, q)`` at their centre, the
-    coordinates' factor ``root`` ``(N, q, q)`` (``b = mode + root z``),
+    """An item's stencil, placed: the mode ``(N, q)`` at the centre of its
+    points, the coordinates' factor ``root`` ``(N, q, q)`` (a point is
+    ``mode + root z``, :func:`_points`),
     the implicit-function term's ``c`` ``(N, q)`` (module docstring),
     and the curvature ``A`` ``(N, q, q)`` in ``z`` where it was placed."""
 
-    b: npt.NDArray
     mode: npt.NDArray
     root: npt.NDArray
     c: npt.NDArray
@@ -141,15 +143,43 @@ def _values(
     theta: dict,
     model: Any,
     arrays: Any,
-    b: Any,
+    mode: npt.NDArray,
+    root: npt.NDArray,
+    z: npt.NDArray,
     t: npt.NDArray,
     d: npt.NDArray,
     readings: bool,
     upper: npt.NDArray | None,
 ) -> Any:
-    """The log integrand at the points ``b`` ``(N, K, q)``."""
-    from ._likelihood import log_integrand
+    """The log integrand ``(N, K)`` at the points ``z`` ``(K, q)`` of each
+    item's own coordinates (:func:`_points`), as many items at a
+    time as :data:`AT_ONCE` takes, which bounds the memory (#2266). What is
+    then made of the values is made of all of them together: differences of
+    them over :data:`STEP` squared make their rounding, and that of the
+    products they enter, ten thousand times larger."""
+    from ._likelihood import age_pieces, log_integrand
 
+    n = len(mode)
+    size = max(1, AT_ONCE // (len(z) * age_pieces(model.path)))
+    if n > size:
+        return anp.concatenate(
+            [
+                _values(
+                    theta,
+                    model,
+                    arrays.take(rows),
+                    mode[rows],
+                    root[rows],
+                    z,
+                    t[rows],
+                    d[rows],
+                    readings,
+                    None if upper is None else upper[rows],
+                )
+                for rows in (slice(lo, lo + size) for lo in range(0, n, size))
+            ]
+        )
+    b = _points(mode, root, z)
     zero = np.zeros(b.shape[:2])
     return log_integrand(
         theta, model, arrays, (b, zero), t, d, readings, upper
@@ -196,7 +226,6 @@ def laplace_nodes(
     N, q = mode.shape
     Z, _, _ = stencil(q)
     K = len(Z)
-    b = _points(mode, root, STEP * Z)
 
     def curvature_at(centres: npt.NDArray) -> npt.NDArray:
         """``A`` with the stencil centred at ``centres`` ``(M, q)`` in
@@ -208,7 +237,9 @@ def laplace_nodes(
                 theta,
                 model,
                 arrays,
-                _points(mode, root, z),
+                mode,
+                root,
+                z,
                 t,
                 d,
                 readings,
@@ -245,7 +276,7 @@ def laplace_nodes(
                 c[:, j] = (
                     -0.5 * (ld[:, 2 * k] - ld[:, 2 * k + 1]) / (2.0 * SHIFT)
                 )
-    return LaplaceNodes(b=b, mode=mode, root=root, c=c, curvature=A)
+    return LaplaceNodes(mode=mode, root=root, c=c, curvature=A)
 
 
 def log_integrals(
@@ -264,8 +295,19 @@ def log_integrals(
     was placed for. ``nan`` where an item's curvature is not positive
     definite."""
     q = nodes.mode.shape[1]
-    _, Cg, Ch = stencil(q)
-    G = _values(theta, model, arrays, nodes.b, t, d, readings, upper)
+    Z, Cg, Ch = stencil(q)
+    G = _values(
+        theta,
+        model,
+        arrays,
+        nodes.mode,
+        nodes.root,
+        STEP * Z,
+        t,
+        d,
+        readings,
+        upper,
+    )
     gamma = anp.dot(G, Cg.T)
     second = anp.dot(G, Ch.T)
     # Cholesky factor of A = -g'' and the forward substitutions of gamma

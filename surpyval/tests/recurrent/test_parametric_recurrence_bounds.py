@@ -15,7 +15,7 @@ import pickle
 
 import numpy as np
 import pytest
-from scipy.optimize import brentq, minimize_scalar
+from scipy.optimize import brentq, minimize, minimize_scalar
 from scipy.stats import chi2
 
 from surpyval.recurrent import HPP, CrowAMSAA, GoelOkumoto
@@ -371,7 +371,18 @@ def test_change_point_bounds_hold_an_estimated_tau():
     estimated = ChangePoint(GoelOkumoto).fit(d.x, c=d.c)
     tau = estimated.change_point["tau"]
     given = ChangePoint(GoelOkumoto, tau=tau).fit(d.x, c=d.c)
-    np.testing.assert_allclose(given.params, estimated.params, rtol=1e-6)
+    # (Two searches: the estimate's ends within 1e-6 of the maximum, here a
+    # simplex search's taken as far as the likelihood has digits; the given
+    # one's stops a little short of it.)
+    peak = minimize(
+        lambda z: float(given._neg_ll(np.exp(z))),
+        np.log(given.params),
+        method="Nelder-Mead",
+        options={"xatol": 1e-10, "fatol": 1e-13, "maxiter": 5000},
+    )
+    np.testing.assert_allclose(estimated.params, np.exp(peak.x), rtol=1e-6)
+    fitted = estimated._neg_ll(estimated.params)
+    assert fitted <= given._neg_ll(given.params) < fitted + 1e-8
     for name in estimated.parameter_names:
         np.testing.assert_allclose(
             estimated.param_cb(name, method="lr"),

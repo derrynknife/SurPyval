@@ -4,7 +4,8 @@
 :class:`~surpyval.univariate.parametric.optimised_fit.OptimisedFitMixin`
 inherits, holds what ``fit`` does before it searches: refusing data and
 options it cannot fit (``_validate_fit_inputs``, with the identifiability
-and point-mass checks), and the initial guesses the searches start from
+and point-mass checks and the tests of ``_maximum_exists``), and the
+initial guesses the searches start from
 (``_initial_guess`` and the alternative starts).
 """
 
@@ -17,14 +18,35 @@ import numpy.typing as npt
 
 import surpyval
 from surpyval.utils.aliases import canonical_name
-from surpyval.utils.no_maximum import NoFiniteMaximumError, warn_no_maximum
+from surpyval.utils.errors import NotAvailable
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    fitted_anyway,
+    maximum_warnings_quiet,
+    quiet_maximum_warnings,
+    warn_no_maximum,
+    zeros_alone_refusal,
+)
 from surpyval.utils.numeric import unique_pairs
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.validation import check_option
+from surpyval.utils.warnings import ignoring_warnings
 
 from ..nonparametric import plotting_positions as pp
 from ..nonparametric._heuristics import canonical_heuristic
+from ._maximum_exists import (
+    covered,
+    limit_to_beat,
+    position_is_fixed,
+    read_data,
+)
 from .fitters import offset_step
+from .fitters._truncated_maximum import (
+    own_end_proves_none,
+    windows_decide,
+    windows_prove_none,
+)
+from .fitters.share_proof import split_zeros, zero_share, zeros_alone
 from .parametric import Parametric
 
 # The families whose likelihood grows without bound as they concentrate
@@ -165,6 +187,38 @@ def _row_sets(
     return lower, upper, c
 
 
+def too_few_distinct(
+    surv_data: SurpyvalData, n_free: int, plain: bool = True
+) -> int | None:
+    """How many distinct failures the rows locate, where that is fewer
+    than ``n_free``, else ``None``. What locates a failure is an exact
+    value, a left censored one or an interval; data with none, which are
+    refused for that, give ``None``.
+
+    Left and right censored rows only (current-status data, such as
+    go/no-go responses to a stress) are enough for two parameters where a
+    unit right censored above one left censored disagrees with every
+    single failure time: the spread is then bounded away from 0, with
+    one distinct left censored value too. That holds for a ``plain`` fit,
+    one with no offset, limited failure population or zero inflation."""
+    # A right censored row with a finite ``tr`` is an interval, and
+    # locates a failure as one (#559)
+    lo, hi, c = _rows_as_read(surv_data)
+    informative = c != 1
+    if not informative.any():
+        return None
+    distinct = unique_pairs(lo[informative], hi[informative])[0].size
+    if distinct >= n_free or (
+        n_free == 2
+        and plain
+        and (c[informative] == -1).all()
+        and (c == 1).any()
+        and lo[c == 1].max() > lo[c == -1].min()
+    ):
+        return None
+    return int(distinct)
+
+
 PARA_METHODS = ["MPP", "MLE", "MPS", "MSE", "MOM"]
 
 
@@ -197,12 +251,15 @@ def _check_mps_data(surv_data: SurpyvalData) -> None:
 
     if (surv_data.tl[0] != surv_data.tl).any():
         raise ValueError(
-            "Left truncated value can only be single number when using MPS"
+            "Left truncated value can only be single number when using MPS: "
+            "one tl for every row. Use how='MLE', which takes one per row."
         )
 
     if (surv_data.tr[0] != surv_data.tr).any():
         raise ValueError(
-            "Right truncated value can only be single number when using " "MPS"
+            "Right truncated value can only be single number when using "
+            "MPS: one tr for every row. Use how='MLE', which takes one per "
+            "row."
         )
 
 
@@ -222,6 +279,10 @@ class FitInputsMixin:
         discrete: bool
         supports_mpp: bool
 
+        def _fit_from_surpyval_data(
+            self, surv_data: SurpyvalData, how: str = "MLE"
+        ) -> Parametric: ...
+
         def _parameter_initialiser(
             self, data: SurpyvalData, offset: bool = False
         ) -> npt.NDArray: ...
@@ -235,18 +296,18 @@ class FitInputsMixin:
         fixed: dict[str, float] | None,
     ) -> Any:
         """
-        Reject data that cannot pin down the free parameters.
+        Reject data with too few distinct failures for the free
+        parameters, for the methods and models whose data are not read
+        for a maximum (``_refuse_without_maximum``).
 
         A right censored observation says only "later than this", so it
         constrains a fitted curve without locating a point on it. What
         locates a point is an exact observation, a left censored one, or
-        an interval. Fewer *distinct* such values than there are free
-        parameters and the likelihood has a flat direction: for a
-        Weibull on a tied sample it is unbounded, since a spike of
-        arbitrary height can sit on the repeated value, and the reported
-        answer is wherever the optimiser happened to stop: three tied
-        observations at 10 would return ``beta = 512`` with
-        ``success=True`` and no warning.
+        an interval. With fewer *distinct* such values than free
+        parameters there may be no best fit, and the reported answer is
+        then wherever the optimiser happened to stop. The count does not
+        decide it: a likelihood can have a maximum with one distinct
+        failure, and none with two.
 
         The count is of *free* parameters, not of the distribution's
         parameters, so fixing one buys back a degree of freedom: a
@@ -264,42 +325,96 @@ class FitInputsMixin:
         if n_free <= 0:
             return
 
-        # A right censored row with a finite ``tr`` is an interval, and
-        # locates a failure as one (#559)
-        lo, hi, c = _rows_as_read(surv_data)
-        informative = c != 1
-        if not informative.any():
-            return
-        distinct = unique_pairs(lo[informative], hi[informative])[0].size
-
-        # Left and right censored rows only (current-status data, such
-        # as go/no-go responses to a stress), where a unit right censored
-        # above one left censored disagrees with every single failure
-        # time: the spread is bounded away from 0, and a location-scale
-        # fit (the probit and logit fits) has its maximum even with one
-        # distinct left censored value.
-        if (
-            distinct < n_free
-            and n_free == 2
-            and not offset
-            and not lfp
-            and not zi
-            and (c[informative] == -1).all()
-            and (c == 1).any()
-            and lo[c == 1].max() > lo[c == -1].min()
-        ):
-            return
-
-        if distinct < n_free:
+        distinct = too_few_distinct(
+            surv_data, n_free, plain=not (offset or lfp or zi)
+        )
+        if distinct is not None:
             raise NoFiniteMaximumError(
                 f"{self.name} has {n_free} free parameter(s) but the data "
                 f"contains only {distinct} distinct non-right-censored "
-                f"value(s). The likelihood has a flat (or unbounded) "
-                f"direction, so no unique fit exists. Provide more "
-                f"distinct observations, fix a parameter with "
-                f"`fixed=`, or choose a distribution with fewer "
+                f"value(s), too few to pin that many parameters down. "
+                f"Provide more distinct observations, fix a parameter "
+                f"with `fixed=`, or choose a distribution with fewer "
                 f"parameters."
             )
+
+    def _refuse_without_maximum(
+        self,
+        surv_data: SurpyvalData,
+        offset: bool,
+        lfp: bool,
+        zi: bool,
+        fixed: dict[str, float] | None,
+        hr: float,
+    ) -> None:
+        """Refuse, before any search, data that are proven to leave the
+        likelihood without a maximum, for the families and options whose
+        data can be read for one (``_maximum_exists.read_data``, which has
+        the tests and their proofs, or ``fitters._truncated_maximum`` for a
+        plain fit to truncated data). A fit whose caller reads its
+        ``maximum`` (a bootstrap's refit), or asks for one all the same
+        (``fit_anyway``), is made where it runs to a simpler law, and is
+        held to it afterwards (``_warn_if_limit_not_beaten``)."""
+        answer = read_data(self, surv_data, offset, lfp, zi, fixed, hr)
+        if answer is None and not (offset or lfp or zi or fixed):
+            answer = windows_prove_none(self, surv_data, hr)
+        if answer is None or answer.refusal is None:
+            return
+        wanted = maximum_warnings_quiet() or fitted_anyway()
+        if answer.limit is None or not wanted:
+            raise NoFiniteMaximumError(answer.refusal)
+
+    def _warn_if_limit_not_beaten(
+        self, surv_data: SurpyvalData, results: dict, zi: bool, lfp: bool
+    ) -> bool:
+        """Warn, and return ``True``, when the data do not prove that
+        there is a maximum and the fit is no better than the simpler law
+        it could run to (``_maximum_exists.limit_to_beat``): a law that
+        no member of the family reaches, so the fit is not the maximum,
+        though a search can stop next to it, or at a lower peak, and
+        verify that. A Beta fitted to a unit found failed by 0.2 and
+        others working at 0.1 and 0.4 came back so."""
+        held = results.get("offset") or {"f0", "lfp_p"} & set(
+            results.get("fixed") or {}
+        )
+        if zi and not held and zeros_alone(surv_data):
+            # (a refit whose caller reads its ``maximum``: the user's own
+            # fit was refused)
+            warn_no_maximum(
+                "every unit but the zeros entered late, so nothing in the "
+                "data speaks against a share f0 of 1",
+                "The reported f0 is where the search stopped",
+                "give the share with `fixed={'f0': ...}`",
+            )
+            return True
+        limit = limit_to_beat(
+            self,
+            surv_data,
+            bool(results.get("offset")),
+            lfp,
+            zi,
+            hr=float(results.get("hr", 1.0)),
+        )
+        ll = -float(results.get("_neg_ll", np.nan))
+        if limit is None or not np.isfinite(ll) or limit.beaten_by(ll):
+            return False
+        warn_no_maximum(
+            f"the {self.name} likelihood is no higher anywhere the search "
+            f"went (log-likelihood {ll:.7g}) than in the limit where the "
+            f"distribution tends to {limit.what} (log-likelihood "
+            f"{limit.log_likelihood:.7g}), which no {self.name} reaches",
+            f"The reported {self._reached(results)}{limit.reported}",
+            limit.advice,
+        )
+        return True
+
+    def _reached(self, results: dict) -> str:
+        """The parameters a search stopped at, in words."""
+        params = np.atleast_1d(np.asarray(results.get("params", [])))
+        return ", ".join(
+            f"{name} = {value:.4g}"
+            for name, value in zip(self.parameter_names, params)
+        )
 
     def _check_has_maximum(
         self,
@@ -439,7 +554,13 @@ class FitInputsMixin:
         the argument, the caller does not check a fit with ``fixed``
         parameters, and an offset fit of these families on such data is
         refused by ``_check_has_maximum`` before it starts.
+
+        A family whose data were read before the fit without settling the
+        question is held to its limit instead
+        (``_warn_if_limit_not_beaten``).
         """
+        if self._warn_if_limit_not_beaten(surv_data, results, zi, lfp):
+            return True
         if zi or lfp or canonical_name(self) not in _ONE_SIDED_FAMILIES:
             return False
         lower, upper, _ = _row_sets(surv_data)
@@ -452,11 +573,7 @@ class FitInputsMixin:
             side, kind, edge, way = "below", "left", "bottom", "earlier"
         else:
             return False
-        params = np.atleast_1d(np.asarray(results.get("params", [])))
-        reached = ", ".join(
-            f"{name} = {value:.4g}"
-            for name, value in zip(self.parameter_names, params)
-        )
+        reached = self._reached(results)
         warn_no_maximum(
             f"no observation bounds a failure from {side} (every row is "
             f"{kind} censored, or an interval reaching the {edge} of its "
@@ -553,11 +670,7 @@ class FitInputsMixin:
             ll = -float(results.get("_neg_ll", np.inf))
         if np.isfinite(ll) and ll > limit + 1e-6 * max(1.0, abs(limit)):
             return False
-        params = np.atleast_1d(np.asarray(results.get("params", [])))
-        reached = ", ".join(
-            f"{name} = {value:.4g}"
-            for name, value in zip(self.parameter_names, params)
-        )
+        reached = self._reached(results)
         share = below / (below + above)
         warn_no_maximum(
             f"every observation's interval ends at {t:g}, starts there or "
@@ -584,6 +697,7 @@ class FitInputsMixin:
         fixed: dict[str, float] | None,
         heuristic: str,
         turnbull_estimator: str,
+        hr: float = 1.0,
     ) -> Any:
         # (imported here: ``turnbull`` imports the fitters)
         from surpyval.univariate.nonparametric.turnbull import (
@@ -595,8 +709,30 @@ class FitInputsMixin:
         # value was ignored where it was not used (principle 2).
         check_turnbull_estimator(turnbull_estimator)
         self._check_offset_and_grid(surv_data, offset)
+        # A count of distinct values is not the question for a maximum
+        # likelihood fit whose data can be read for a maximum: they are,
+        # once they are known to lie in the support
+        # (Truncated data are also read with ``lfp`` or ``zi`` where they
+        # settle a maximum, and then prove nothing against a plain fit)
+        read = how == "MLE" and bool(
+            covered(self, surv_data, offset, lfp, zi, fixed, hr)
+            or windows_decide(self, surv_data, offset, lfp, zi, fixed)
+        )
+        # Probability plotting is exempt. It is a regression through the
+        # plotting positions, not a likelihood maximisation, and counts the
+        # points it plots itself (``fitters.mpp._refuse_too_few_points``).
+        # It is also how several distributions seed themselves, and that
+        # internal call does not carry the caller's ``fixed``, so checking
+        # it would reject well posed fits.
+        if how != "MPP" and not read:
+            self._check_identifiable(surv_data, offset, lfp, zi, fixed)
+        if how == "MLE" and not read:
+            self._check_has_maximum(surv_data, offset, lfp, zi, fixed)
         self._check_method(surv_data, how, offset, lfp, zi, fixed)
-        self._check_censoring_for_method(surv_data, how, heuristic)
+        # (rows that are all left, or all right, censored are read too
+        # where the position alone is fixed)
+        if not (read and position_is_fixed(self, fixed)):
+            self._check_censoring_for_method(surv_data, how, heuristic)
 
         if (
             (heuristic == "Turnbull")
@@ -627,6 +763,18 @@ class FitInputsMixin:
 
         if how == "MPS":
             _check_mps_data(surv_data)
+        if read:
+            self._refuse_without_maximum(surv_data, offset, lfp, zi, fixed, hr)
+        elif how == "MLE" and not (zi or fixed):
+            refusal = own_end_proves_none(self, surv_data, offset, lfp, hr)
+            if refusal is not None:
+                raise NoFiniteMaximumError(refusal)
+        # (with an offset the fit is made: its likelihood-ratio bounds hold
+        # though the best share is 1)
+        given = offset or {"f0", "lfp_p"} & set(fixed or {})
+        if how == "MLE" and zi and not given:
+            if zeros_alone(surv_data) and not maximum_warnings_quiet():
+                raise NoFiniteMaximumError(zeros_alone_refusal(self.name))
 
         return heuristic
 
@@ -643,8 +791,11 @@ class FitInputsMixin:
         # Beta on an arbitrary ``[a, b]`` interval.
         offsettable = (self.support[0] == 0) and np.isinf(self.support[1])
         if offset and not offsettable:
-            detail = f"{self.name} distribution cannot be offset"
-            raise ValueError(detail)
+            raise ValueError(
+                f"{self.name} distribution cannot be offset: an offset moves "
+                "the start of a distribution on [0, inf). Leave offset out, "
+                "or subtract a known start from the data."
+            )
 
         # A discrete distribution's mass sits on the integers, and its
         # likelihood reads the data as integer counts: shifting it by a
@@ -681,10 +832,12 @@ class FitInputsMixin:
         """Refuse probability plotting for a distribution with no
         straight-line probability plot."""
         if not self.supports_mpp:
+            # (spacings are of continuous times)
+            spacings = "" if self.discrete else " 'MPS',"
             detail = (
                 f"{self.name} distribution does not work"
-                " with probability plot fitting; use how='MLE', 'MSE' or"
-                " 'MOM' instead"
+                f" with probability plot fitting; use how='MLE',{spacings}"
+                " 'MSE' or 'MOM' instead"
             )
             raise ValueError(detail)
 
@@ -698,17 +851,6 @@ class FitInputsMixin:
         fixed: dict[str, float] | None,
     ) -> None:
         """Whether ``how`` (and the model options) can fit this data."""
-        # Probability plotting is exempt. It is a regression through the
-        # plotting positions, not a likelihood maximisation, so it has no
-        # unbounded direction to fall into and always returns finite
-        # parameters. It is also how several distributions seed
-        # themselves, and that internal call does not carry the caller's
-        # ``fixed``, so checking it would reject well posed fits.
-        if how != "MPP":
-            self._check_identifiable(surv_data, offset, lfp, zi, fixed)
-        if how == "MLE":
-            self._check_has_maximum(surv_data, offset, lfp, zi, fixed)
-
         if fixed and how == "MPP":
             detail = (
                 "Probability plotting (MPP) does not support"
@@ -731,11 +873,17 @@ class FitInputsMixin:
             raise ValueError(detail)
 
         if np.isfinite(surv_data.t).any() and how == "MSE":
-            detail = "Mean square error doesn't yet support truncation"
-            raise NotImplementedError(detail)
+            detail = (
+                "Mean square error doesn't yet support truncation (t, tl, "
+                "tr). Use how='MLE', which does."
+            )
+            raise NotAvailable(detail)
 
         if np.isfinite(surv_data.t).any() and how == "MOM":
-            detail = "Method of moments doesn't support truncation"
+            detail = (
+                "Method of moments doesn't support truncation (t, tl, tr). "
+                "Use how='MLE', which does."
+            )
             raise ValueError(detail)
 
         if (lfp or zi) and (how != "MLE"):
@@ -787,10 +935,20 @@ class FitInputsMixin:
             )
 
         if only_left:
-            raise NoFiniteMaximumError("Cannot have only left censored data")
+            raise NoFiniteMaximumError(
+                "Cannot have only left censored data: with no unit known to "
+                "have lasted past any time the likelihood has no maximum (it "
+                "keeps rising as the distribution moves down below every "
+                "observation). Provide observations that give a lower limit "
+                "to some failure: exact failure times, intervals, or units "
+                "still working (right censored, c = 1)"
+            )
 
         if surpyval.utils.check_no_censoring(surv_data.c) and (how == "MOM"):
-            raise ValueError("Method of moments doesn't support censoring")
+            raise ValueError(
+                "Method of moments doesn't support censoring (c). Use "
+                "how='MLE', which does."
+            )
 
         if (
             (surpyval.utils.no_left_or_int(surv_data.c))
@@ -799,7 +957,8 @@ class FitInputsMixin:
         ):
             detail = (
                 "Probability plotting estimation with left or "
-                "interval censoring only works with Turnbull heuristic"
+                "interval censoring (c = -1 or 2) only works with Turnbull "
+                "heuristic: heuristic='Turnbull', or use how='MLE'"
             )
             raise ValueError(detail)
 
@@ -998,6 +1157,12 @@ class FitInputsMixin:
         x_init[c_init == -1] = (x_init[c_init == -1] + x.min()) / 2
         c_init[c_init == -1] = 0
 
+        # Units still running and nothing else can be fitted where the
+        # position is fixed (``_maximum_exists``). A start needs failures:
+        # it is seeded as if each had failed when last seen.
+        if (c_init == 1).all():
+            c_init = np.zeros_like(c_init)
+
         # check if the one support is -inf or inf and the other is
         # finite. If it isn't, then the distribution cannot be offset.
         # i.e if both finite or both infinite, then cannot be offset,
@@ -1013,6 +1178,19 @@ class FitInputsMixin:
                         imputed_data(x_init, c_init, n_init)
                     )
                 )
+            failed = np.unique(x_init[c_init == 0])
+            wide = np.ptp(x_init)
+            if (
+                np.all(np.isinf(self.support))
+                and failed.size == 1
+                and wide > 0
+            ):
+                # A line through one point has any slope, and the scale was 1
+                # whatever the unit of the ages: a Gumbel in units of 1e6
+                # was not fitted at all
+                at = (failed[0] - init[0]) / init[1]
+                init[1] = wide / 2.0
+                init[0] = failed[0] - at * init[1]
         else:
             with np.errstate(all="ignore"):
                 # Remove x where x is out of support
@@ -1141,6 +1319,35 @@ class FitInputsMixin:
         ``_parameter_initialiser`` by default."""
         return self._parameter_initialiser(data)
 
+    def _start_above_fit(
+        self,
+        surv_data: SurpyvalData,
+        results: dict,
+        options: tuple,
+    ) -> npt.NDArray | None:
+        """A start for the distribution's own parameters that the family
+        knows to be more likely than the maximum-likelihood fit
+        ``results`` (``_neg_ll``), searched from once more; ``None`` by
+        default. ``options`` are the fit's ``(offset, zi, lfp, fixed)``."""
+        return None
+
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
+        """How far below the highest likelihood over every parameter value
+        the fit ``params`` (the distribution's own, with no offset, share
+        or fixed parameter) is at most, by a proof of the family's own,
+        where it is no more than ``PROVEN_WITHIN``; ``None`` where there is
+        none (the default) or it does not show that. The answer is then
+        proven to be the maximum (``fitters.mle``). ``memo`` is a dict for
+        the rest of this fit (``fitters.mle.one_fit``; ``None`` outside one),
+        for what the proof learnt of the data, keyed by them."""
+        return None
+
+    def _warn_if_nearly_level(self, results: dict) -> None:
+        """Warn of a maximum, a proven one too, that the data hardly
+        determine; nothing by default."""
+
     def _alternative_base_starts(
         self, data: SurpyvalData, offset: bool
     ) -> list[npt.NDArray]:
@@ -1163,7 +1370,9 @@ class FitInputsMixin:
         Complete alternative starting vectors for a maximum-likelihood fit:
         the distribution's own alternatives, with the default's ``p`` /
         ``f0`` seeds appended, and for a limited failure population a start
-        from the failures alone.
+        from the failures alone and one from the fit without it. With zeros
+        too, where they split off the likelihood, the start from the
+        failures is that of the other units, and ``f0`` the zeros' share.
         """
         bases = self._alternative_base_starts(surv_data, offset)
         starts: list = []
@@ -1178,7 +1387,40 @@ class FitInputsMixin:
             failures = self._lfp_failures_start(surv_data, offset)
             if failures is not None:
                 starts.append(failures)
+            whole = None if offset else self._lfp_whole_start(surv_data)
+            if whole is not None:
+                starts.append(whole)
+        split = split_zeros(surv_data) if lfp and zi and not offset else None
+        if split is not None:
+            failures = self._lfp_failures_start(split.rest, False)
+            if failures is not None:
+                f0 = zero_share(split, 0.0)[0]
+                f0 = float(np.clip(f0, 1e-3, 0.999))
+                p = f0 + (1.0 - f0) * failures[-1]
+                starts.append(np.array([*failures[:-1], p, f0]))
         return starts
+
+    def _lfp_whole_start(self, surv_data: SurpyvalData) -> npt.NDArray | None:
+        """
+        A limited-failure-population starting point where all of the units
+        can fail: the fit without the limited share, with ``p`` next to 1.
+        Only for data with no exact failure that are read for a maximum,
+        where the likelihood stays finite as the distribution flattens: the
+        search can go that way from the other starts, past a maximum that
+        is at ``p = 1``. ``None`` where that fit has no maximum.
+        """
+        if np.any(np.asarray(surv_data.c) == 0) or not covered(
+            self, surv_data, lfp=True
+        ):
+            return None
+        try:
+            with ignoring_warnings(), quiet_maximum_warnings():
+                fit = self._fit_from_surpyval_data(surv_data, how="MLE")
+        except (ValueError, ArithmeticError):
+            return None
+        if fit.maximum == "no finite maximum":
+            return None
+        return np.append(np.asarray(fit.params, dtype=float), 0.999)
 
     def _lfp_failures_start(
         self, surv_data: SurpyvalData, offset: bool

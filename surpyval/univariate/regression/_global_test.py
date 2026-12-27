@@ -146,6 +146,7 @@ def parametric_likelihood_ratio_test(
         # on the regression's own knots and scale, the model nested in it
         # (the univariate fit's default knots are placed differently).
         from surpyval.univariate.parametric.royston_parmar import (
+            FallingCurveError,
             RoystonParmar,
         )
 
@@ -158,19 +159,30 @@ def parametric_likelihood_ratio_test(
                 "twice the difference is chi-squared on the difference in "
                 "the number of parameters.".format(sorted(fixed))
             )
-        null = RoystonParmar.fit(
-            x=data.x,
-            c=data.c,
-            n=data.n,
-            t=data.t,
-            knots=dist.knots,
-            scale=dist.scale,
-        )
+        try:
+            null = RoystonParmar.fit(
+                x=data.x,
+                c=data.c,
+                n=data.n,
+                t=data.t,
+                knots=dist.knots,
+                scale=dist.scale,
+            )
+        except FallingCurveError as error:
+            raise ValueError(
+                "likelihood_ratio_test compares this regression with the "
+                "same spline without covariates, whose fit is refused on "
+                f"these data. {error}"
+            ) from None
     else:
         null = dist.fit(  # type: ignore[attr-defined]
             x=data.x, c=data.c, n=data.n, t=data.t, **kwargs
         )
     k_null = len(model.distribution_param_map) - len(fixed)
-    return lr_test_result(
+    result = lr_test_result(
         -float(model.neg_ll()), -float(null.neg_ll()), model.k - k_null
     )
+    from .additive_hazards._boundary import warn_ratio_on_the_boundary
+
+    warn_ratio_on_the_boundary([("", model)], test=True)
+    return result

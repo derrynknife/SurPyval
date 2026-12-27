@@ -20,6 +20,7 @@ from surpyval.univariate.regression.proportional_hazards.cox_firth import (
 from surpyval.univariate.regression.semi_parametric_regression_model import (
     SemiParametricRegressionModel,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 from ...reference._data import fixture
 
@@ -36,14 +37,9 @@ def _lung():
 
 def test_ordinary_fit_names_fit_firth_on_separation():
     x, Z, c = _separation()
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
+    message = r"^No finite maximum.*CoxPH.fit\(..., firth=True\)"
+    with pytest.raises(NoFiniteMaximumError, match=message):
         sp.CoxPH.fit(x, Z, c=c, tie_method="breslow")
-    messages = [str(w.message) for w in caught]
-    assert any(
-        m.startswith("No finite maximum") and "CoxPH.fit(..., firth=True)" in m
-        for m in messages
-    ), messages
 
 
 def test_firth_is_finite_under_separation_without_warning():
@@ -51,7 +47,7 @@ def test_firth_is_finite_under_separation_without_warning():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = sp.CoxPH.fit(x, Z, c=c, firth=True)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert np.all(np.isfinite(model.params))
     assert np.all(np.isfinite(model.firth.lower))
     assert np.all(np.isfinite(model.firth.upper))
@@ -83,7 +79,7 @@ def test_penalised_score_is_zero_at_the_estimate_with_strata():
     ]
     assert_allclose(score, numeric, rtol=1e-6, atol=1e-7)
     model = sp.CoxPH.fit(x, Z, c=c, n=n, tl=tl, strata=strata, firth=True)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.is_stratified
     assert np.all(model.firth.lower < model.params)
     assert np.all(model.params < model.firth.upper)

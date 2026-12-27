@@ -12,6 +12,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.ids import plain_ids
+from surpyval.utils.ways_out import who_takes
 
 
 def check_landmarks(at: Any, horizon: Any) -> tuple[npt.NDArray, float]:
@@ -63,7 +64,7 @@ class Lives:
             raise ValueError(
                 "Landmarking needs each unit's time observed or right "
                 "censored (c = 0 or 1); this data has left or interval "
-                "censored units."
+                "censored units. " + who_takes("inspected", "regression")
             )
         if not np.isfinite(x[c == 0]).all():
             # (an infinite exact time was an event at every landmark)
@@ -75,18 +76,27 @@ class Lives:
         if np.isfinite(np.asarray(life.tr, dtype=float)).any():
             raise ValueError(
                 "Landmarking takes no right truncation (tr); this data has "
-                "right truncated units."
+                "right truncated units. " + who_takes("tr", "regression")
             )
         if getattr(life, "w", None) is not None:
             raise ValueError(
                 "Landmarking with weights (w) is not built: refit without "
-                "them."
+                "them. CoxPH and WeibullPH take weights, without landmarks."
             )
         if getattr(life, "e", None) is not None:
             raise ValueError(
                 "Landmarking with event types (competing risks) is not "
                 "built: give the data of one event (drop e, with the other "
-                "events as censored)."
+                "events as censored). Without landmarks, "
+                + who_takes("e", "regression")
+            )
+        states = getattr(life, "s", None)
+        if states is not None and len(set(states.tolist())) > 1:
+            # (they were pooled as if in one state, in silence)
+            raise ValueError(
+                "Landmarking takes data in one state (s); this data's rows "
+                "are in more than one: data[data.s == state] keeps the "
+                "stays in one. " + who_takes("s", "regression")
             )
         rows_n = x.size
         ids = life.ids if life.ids is not None else list(range(rows_n))

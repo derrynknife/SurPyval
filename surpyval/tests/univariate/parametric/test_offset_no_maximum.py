@@ -212,7 +212,7 @@ def test_616_an_interior_offset_fit_does_not_warn_after_the_first_rung():
     x = 40.0 + sp.Weibull.random(30, 60.0, 4.0, random_state=rng)
     model, rec = _fit(sp.Weibull, x=x)
     assert not rec
-    assert model.maximum == "verified"
+    assert model.maximum == "local maximum"
 
 
 @pytest.mark.parametrize(
@@ -381,7 +381,7 @@ def test_627_a_flat_maximum_just_above_the_normal_is_not_a_runaway(dist):
     x = _location_sample(sp.Normal, 6)
     model, rec = _fit(dist, x=x)
     assert not rec, [str(w.message)[:60] for w in rec]
-    assert model.maximum == "verified"
+    assert model.maximum == "local maximum"
     normal = sp.Normal.fit(x).neg_ll()
     assert model.neg_ll() < normal - 0.01
     assert -300 < model.gamma < x.min()
@@ -395,6 +395,27 @@ def test_627_a_runaway_still_runs_where_nothing_beats_the_limit():
     assert len(rec) == 1, [str(w.message)[:60] for w in rec]
     assert "approaches a Normal distribution" in str(rec[0].message)
     assert model.maximum == "no finite maximum"
+
+
+def test_a_maximum_that_the_search_has_not_reached_is_looked_for():
+    # Fifteen points from a Normal: the search stopped on its way, at an
+    # offset of -19, where it fits worse than the Normal, and was called a
+    # runaway. Its maximum is near -222, 0.0016 better than the Normal
+    # (the profile over the offset, in closed form).
+    x = np.random.default_rng([20261225, 620, 8])
+    x = x.normal(100, 5, int(x.choice([15, 40, 150])))
+
+    def profile(gamma):
+        logs = np.log(x - gamma)
+        spread = np.log(2 * np.pi * np.e * logs.var())
+        return logs.sum() + x.size * spread / 2
+
+    best = min(profile(g) for g in np.linspace(-400, -100, 61))
+    assert best < sp.Normal.fit(x).neg_ll() - 0.0015
+    model, rec = _fit(sp.LogNormal, x=x)
+    assert not rec, [str(w.message)[:60] for w in rec]
+    assert model.maximum == "local maximum"
+    assert model.neg_ll() < best + 1e-6
 
 
 def test_627_the_comparison_with_the_limit_has_a_tolerance():
@@ -551,7 +572,7 @@ def test_issue_2043_an_ordinary_zero_inflated_offset_fit_is_verified():
         warnings.simplefilter("error")
         model = sp.Weibull.fit([0.0] * 3 + lives, offset=True, zi=True)
         plain = sp.Weibull.fit(lives, offset=True)
-    assert model.maximum == "verified"
+    assert model.maximum == "local maximum"
     assert model.gamma == pytest.approx(plain.gamma, rel=1e-4)
 
 
@@ -575,7 +596,7 @@ def test_2043_an_offset_fits_verdict_does_not_depend_on_where_0_is(dist, kind):
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             fits.append(dist.fit(x + shift, offset=True, **moved))
-    assert [m.maximum for m in fits] == ["verified"] * 2
+    assert [m.maximum for m in fits] == ["not proven"] * 2
     assert fits[1].gamma + 45 == pytest.approx(fits[0].gamma, abs=1e-4)
 
 

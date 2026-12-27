@@ -323,7 +323,7 @@ def test_560_truncated_fit_is_a_verified_maximum(kind):
         explicit = sp.MixtureModel.fit(
             xl=xl, xr=xr, c=ci, t=t, dist=sp.Weibull
         )
-    assert coded.maximum == explicit.maximum == "verified"
+    assert coded.maximum == explicit.maximum == "local maximum"
     # Both are verified maxima of a flat likelihood: they agree to 5e-7
     # here and 1.1e-6 on other CPUs (they differed by 1.8e-5 before #560).
     np.testing.assert_allclose(coded.params, explicit.params, rtol=1e-5)
@@ -453,7 +453,7 @@ def test_650_an_ordinary_mixture_is_still_verified():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         mm = surv.MixtureModel(surv.Weibull, 2).fit(x)
-    assert mm.maximum == "verified"
+    assert mm.maximum == "local maximum"
 
 
 # -- hf, qf and the Wald inference (#651) ----------------------------------

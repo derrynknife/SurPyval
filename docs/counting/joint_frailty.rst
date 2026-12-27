@@ -12,6 +12,19 @@ the last event. The theory is on :doc:`/Recurrent Event Regression
 Analysis`, with worked examples on :doc:`/Recurrent Event Regression
 Modelling with SurPyval`.
 
+A recurrent rate that falls and rises again is no power law.
+``JointFrailty.fit(..., baseline=SplineNHPP(knots=2))`` gives the recurrent
+part the spline of :doc:`SplineNHPP <spline_nhpp>` in its place, on the unit's
+age; the terminal hazard stays Weibull. The spline's coefficients are then the
+first parameters, in the place of ``recurrent_scale`` and ``recurrent_shape``.
+
+Data in which a group of units has no recurrent event, or no terminal one,
+have no best fit: the likelihood keeps rising as that part's coefficient falls.
+They are refused (``NoFiniteMaximumError``), naming the part and the covariate;
+merge the group with another, or leave the covariate out. Where a group without
+a terminal event entered late (``tl``) this is not proven, and the fit warns
+instead.
+
 The fitter
 ----------
 

@@ -24,9 +24,9 @@ from __future__ import annotations
 import copy
 import inspect
 import warnings
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from contextlib import contextmanager
-from typing import Any
+from typing import Any, overload
 
 import numpy as np
 import numpy.typing as npt
@@ -81,6 +81,49 @@ def effective_sample_size(n: npt.ArrayLike, w: npt.ArrayLike) -> float:
     n_arr = np.asarray(n, dtype=float)
     w_arr = np.asarray(w, dtype=float)
     return float(np.sum(n_arr * w_arr) ** 2 / np.sum(n_arr * w_arr**2))
+
+
+def mean_weight(n: npt.ArrayLike, w: npt.ArrayLike | None) -> float:
+    """The mean weight of the units of rows counted ``n`` and weighted
+    ``w``, ``sum n w / sum n``; 1 without weights (``w=None``)."""
+    if w is None:
+        return 1.0
+    n = np.asarray(n, dtype=float)
+    return float(np.sum(n * np.asarray(w, dtype=float)) / np.sum(n))
+
+
+@overload
+def as_weighted(
+    value: float, n: npt.ArrayLike, w: npt.ArrayLike | None
+) -> float: ...
+
+
+@overload
+def as_weighted(
+    value: None, n: npt.ArrayLike, w: npt.ArrayLike | None
+) -> None: ...
+
+
+def as_weighted(
+    value: float | None, n: npt.ArrayLike, w: npt.ArrayLike | None
+) -> float | None:
+    """A log-likelihood, or a difference of two, of the weights scaled to a
+    mean of 1, as it is with the weights ``w`` as given: what a model
+    reports (``neg_ll()``, as R's ``survreg``, and ``maximum_gap``).
+    ``None`` stays ``None``.
+
+    A fit is searched, and proven, with the scaled weights
+    (``SurpyvalData.likelihood_weights``): the size of the weights says
+    nothing of the data, so it must not decide what is said of the fit.
+    Every model states its numbers through here.
+
+    Examples
+    --------
+    >>> from surpyval.utils.weights import as_weighted
+    >>> as_weighted(0.25, [1, 3], [10.0, 50.0]), as_weighted(0.25, [1], None)
+    (10.0, 0.25)
+    """
+    return None if value is None else float(value) * mean_weight(n, w)
 
 
 def warn_if_few_effective(n: npt.ArrayLike, w: npt.ArrayLike) -> None:
@@ -172,7 +215,7 @@ TAKES_WEIGHTS = (
     "KaplanMeier, NelsonAalen, FlemingHarrington, Turnbull, the parametric "
     "distributions (Weibull.fit and the others, by maximum likelihood), "
     "the parametric regressions (WeibullPH, WeibullAFT, ...) and CoxPH, "
-    "with their penalised fits (fit_penalised), distributional regression "
+    "with their penalised fits (penalizer=), distributional regression "
     "(WeibullDistributional, ...), RoystonParmarPH and RoystonParmarPO, "
     "AalenAdditive, CompetingRisks (the Aalen-Johansen cumulative "
     "incidence), FineGray and CompetingRisksProportionalHazards"
@@ -180,7 +223,10 @@ TAKES_WEIGHTS = (
 
 
 def refuse_unsupported_weights(
-    owner: Any, qualname: str = "fit", argument: str = "w"
+    owner: Any,
+    qualname: str = "fit",
+    argument: str = "w",
+    module: str | None = None,
 ) -> WeightedRefusal:
     """The refusal of ``w=`` by the ``fit`` of ``owner`` (a fitter, or
     its class), which takes no weights: a ``ValueError`` naming ``w``, the
@@ -188,7 +234,8 @@ def refuse_unsupported_weights(
     ``TypeError`` for an unexpected keyword (principle 2). ``qualname``,
     the method's, names the fitter where ``owner`` is not one (the first
     argument of a fit called on its class), and ``argument`` is the one
-    refused (``w``, or ``w_col`` of a ``fit_from_df``).
+    refused (``w``, or ``w_col`` of a ``fit_from_df``), and ``module`` the
+    method's module, where ``owner`` may not be the fitter.
 
     Examples
     --------
@@ -199,39 +246,57 @@ def refuse_unsupported_weights(
     ...     print(str(error)[:47])
     BuckleyJames.fit does not take weights (w) yet:
     """
-    if hasattr(owner, "fit"):
-        cls = owner if isinstance(owner, type) else type(owner)
-        name = cls.__name__.rstrip("_")
-    else:
-        owner = None
-        name = (qualname.rsplit(".", 1)[0] or "This model").rstrip("_")
-    if name.endswith(("Fitter", "Regression")):
-        # A class behind several public fitters (WeibullDistributional,
-        # RoystonParmarPH, ...): the instance's own name says which.
-        given = getattr(owner, "name", None)
-        if isinstance(given, str) and given.isidentifier():
-            name = given
-        else:
-            name = name.removesuffix("Fitter")
+    from surpyval.utils.ways_out import SAMPLED, public_name
+
+    name = public_name(owner, qualname)
     method = qualname.rsplit(".", 1)[-1]
     fit = getattr(owner, "fit", None)
-    if method != "fit" and fit is not None:
+    takes: Collection[str] = ()
+    if fit is not None:
         try:
-            fit_takes_w = "w" in inspect.signature(fit).parameters
+            takes = inspect.signature(fit).parameters
         except (TypeError, ValueError):
-            fit_takes_w = False
-        if fit_takes_w:
+            pass
+    # (a fit with no counts of its own is not sent to them, nor one of
+    # events of units, whose counts are those of a range of time: told by
+    # its arguments, or by the method's module where the owner is not the
+    # fitter, a fit that takes the data first)
+    recurrent = "i" in takes and not {"s", "state", "y"} & set(takes)
+    recurrent = recurrent or any(
+        str(where).startswith("surpyval.recurrent")
+        for where in (getattr(owner, "__module__", ""), module or "")
+    )
+    counts = " (identical units can be given as counts, n)"
+    counts = counts if "n" in takes or not takes else ""
+    if method != "fit" and fit is not None:
+        weighted = "w" in takes and not getattr(
+            owner, "_refuses_weights", False
+        )
+        if weighted and method in SAMPLED:
+            return WeightedRefusal(
+                f"{name}.{method} does not take weights ({argument}): the "
+                "weights of a sampled cohort follow from how it was drawn. "
+                f"For the whole cohort, with weights of your own, use "
+                f"{name}.fit(x, Z, c=c, w=w)."
+            )
+        if weighted and method.endswith("_from_df"):
             return WeightedRefusal(
                 f"{name}.{method} does not take weights ({argument}) yet, "
                 f"but {name}.fit does: pass the columns as arrays, "
                 f"{name}.fit(..., w=df[{argument}])."
             )
+    if recurrent:
+        return WeightedRefusal(
+            f"{name}.{method} does not take weights ({argument}) yet: no "
+            f"model of repeated events does. Fit it without {argument}, or "
+            "give the time to each unit's first event to a model of one life "
+            f"that takes w: {TAKES_WEIGHTS}."
+        )
     return WeightedRefusal(
         f"{name}.{method} does not take weights ({argument}) yet: weighted "
         f"fitting is not built for this model. Fit it without "
-        f"{argument} (identical units can be given as counts, n), or, for "
-        f"weighted data, use one of the models that take w: "
-        f"{TAKES_WEIGHTS}."
+        f"{argument}{counts}, or, for weighted data, use one of the models "
+        f"that take w: {TAKES_WEIGHTS}."
     )
 
 
@@ -255,6 +320,28 @@ def refuse_lr(what: str = "A likelihood-ratio bound") -> WeightedRefusal:
 
 def refuse_bootstrap(what: str = "A bootstrap bound") -> WeightedRefusal:
     return refuse_weighted(what, BOOT_WHY, USE_WALD)
+
+
+def refuse_weighted_diagnosis(model: Any) -> None:
+    """Refuse the ``diagnose()`` of a model fitted with weights: its tests
+    compare the fit's likelihood with other fits', which a weighted
+    pseudo-likelihood does not allow (against refits without the weights,
+    each p value was 0). A model with no distribution has checks of its
+    own, which refuse the weights themselves."""
+    if not getattr(model, "weighted", False) or not (
+        hasattr(model, "distribution") or hasattr(model, "dist")
+    ):
+        return
+    regression = "Z" in inspect.signature(model.sf).parameters
+    form = " and the covariates' form" if regression else ""
+    raise refuse_weighted(
+        "diagnose()",
+        LR_WHY + ", and a weighted fit's AIC cannot be compared with another "
+        "model's",
+        "Use diagnose() on the fit without w to check the distribution"
+        f"{form}, as a guide only, and param_cb(name) (with the robust "
+        "covariance of the weighted fit) for the weighted estimates.",
+    )
 
 
 def refuse_information_criterion(name: str) -> WeightedRefusal:

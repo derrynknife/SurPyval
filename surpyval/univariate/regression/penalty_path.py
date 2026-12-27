@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.no_maximum import PASSED_CHECKS, NoFiniteMaximumError
 from surpyval.utils.warnings import ignoring_warnings
 
 if TYPE_CHECKING:
@@ -63,6 +64,11 @@ class PenaltyPath:
         which the criteria count), negative log-likelihood (the partial
         likelihood for a Cox model) and its ``aic()`` and ``bic()``
         (``nan`` for weighted fits, whose criteria are refused).
+    groups : tuple or None
+        With ``penalty_groups``, the label of each column's group (``None``
+        for a column on its own); ``None`` without.
+    nonzero_groups : ndarray or None
+        With ``penalty_groups``, the number of groups not at 0 in each fit.
     weighted : bool
         Whether the fits were weighted (``w``).
     likelihood : bool
@@ -99,6 +105,12 @@ class PenaltyPath:
         )
         self.effective_df = np.array(
             [m.penalty.effective_df for m in models], dtype=float
+        )
+        self.groups: tuple | None = models[0].penalty.groups
+        self.nonzero_groups: npt.NDArray | None = (
+            None
+            if self.groups is None
+            else np.array([np.sum(m.penalty.group_norms > 0) for m in models])
         )
         from .regression_data import NoLikelihoodMixin
 
@@ -164,11 +176,12 @@ class PenaltyPath:
         """
         One row per penalty: the ``penalizer``, the ``effective_df``, the
         number of ``nonzero`` coefficients, ``neg_ll``, ``aic`` and
-        ``bic``.
+        ``bic``; with ``penalty_groups``, the number of ``nonzero_groups``
+        too.
         """
         import pandas as pd
 
-        return pd.DataFrame(
+        table = pd.DataFrame(
             {
                 "penalizer": self.penalizers,
                 "effective_df": self.effective_df,
@@ -178,6 +191,9 @@ class PenaltyPath:
                 "bic": self.bic,
             }
         )
+        if self.nonzero_groups is not None:
+            table.insert(3, "nonzero_groups", self.nonzero_groups)
+        return table
 
     def _index(self, criterion: str) -> int:
         from surpyval.utils.validation import check_option
@@ -309,29 +325,48 @@ def _adaptive_weights(
     """The adaptive lasso's penalty factors, ``1 / |b_j s_j|**power``:
     ``b`` the initial coefficients (``adaptive``: ``True`` for the fit at
     ``penalizer=0``, a penalised model, or an array) and ``s`` the scale
-    the fit divides each column by (1 without standardisation)."""
+    the fit divides each column by (1 without standardisation). With
+    ``penalty_groups`` in ``kwargs``, each group's factor is
+    ``1 / |gamma_g|**power``, the length of its initial coefficients as the
+    penalty measures it (:class:`~surpyval.univariate.regression.\
+_penalised.Penalty`'s ``group_norms``)."""
     if not (np.isfinite(power) and power > 0):
         raise ValueError(
             "`adaptive_power` must be a finite value above 0; got "
             "{!r}.".format(power)
         )
     if adaptive is True:
-        initial = fit_penalised(*args, penalizer=0.0, **kwargs)
-        if getattr(initial, "maximum", "verified") != "verified" or not (
+        instead = (
+            "Give a ridge fit instead, adaptive=fit(..., penalizer=0.1, "
+            "l1_ratio=0), or an array of initial coefficients."
+        )
+        try:
+            initial = fit_penalised(*args, penalizer=0.0, **kwargs)
+        except NoFiniteMaximumError as refusal:
+            raise NoFiniteMaximumError(
+                "adaptive=True takes the unpenalised fit's coefficients as "
+                "the initial estimates, and that fit has no maximum: the "
+                f"covariates separate the data. {instead}"
+            ) from refusal
+        if getattr(
+            initial, "maximum", "verified"
+        ) not in PASSED_CHECKS or not (
             np.all(np.isfinite(initial._penalised_coefficients()[1]))
         ):
             raise ValueError(
                 "adaptive=True takes the unpenalised fit's coefficients as "
                 "the initial estimates, and that fit has no verified "
                 "maximum (maximum={!r}): with more covariates than the "
-                "data support, or separation, it does not exist. Give a "
-                "ridge fit instead, adaptive=fit(..., penalizer=0.1, "
-                "l1_ratio=0), or an array of initial coefficients.".format(
-                    getattr(initial, "maximum", None)
+                "data support, or separation, it does not exist. {}".format(
+                    getattr(initial, "maximum", None), instead
                 )
             )
     else:
         initial = adaptive
+    if kwargs.get("penalty_groups") is not None:
+        return _adaptive_group_weights(
+            initial, kwargs["penalty_groups"], power
+        )
     if getattr(initial, "penalty", None) is not None:
         b = np.asarray(initial._penalised_coefficients()[1], dtype=float)
     elif hasattr(initial, "params"):
@@ -373,11 +408,51 @@ def _adaptive_weights(
     return 1.0 / np.abs(b * scale) ** float(power)
 
 
+def _adaptive_group_weights(
+    initial: Any, penalty_groups: Any, power: float
+) -> npt.NDArray:
+    """:func:`_adaptive_weights` with ``penalty_groups``: one factor per
+    column, the same within a group."""
+    from ._aliasing import formula_terms
+    from ._group_penalty import group_columns, resolve_groups
+
+    penalty = getattr(initial, "penalty", None)
+    names = getattr(initial, "feature_names", None)
+    terms = formula_terms(names, getattr(initial, "_model_spec", None))
+    if (
+        penalty is None
+        or penalty.groups is None
+        or penalty.groups
+        != resolve_groups(penalty_groups, len(penalty.groups), names, terms)
+    ):
+        raise ValueError(
+            "With `penalty_groups`, `adaptive` takes True (the fit at "
+            "penalizer=0) or a model fitted with the same `penalty_groups`: "
+            "a group's factor is one over the length of its coefficients "
+            "(`penalty.group_norms`), which only such a fit has. Give one of "
+            "those, or your own factors as `penalty_factor`, the same for "
+            "the columns of a group."
+        )
+    norms = np.asarray(penalty.group_norms, dtype=float)
+    groups = group_columns(penalty.groups)
+    out = np.empty(len(penalty.groups))
+    for columns, size in zip(groups, norms):
+        if not (np.isfinite(size) and size > 0):
+            raise ValueError(
+                "The adaptive group lasso needs every group's initial "
+                "coefficients not all 0; those of columns {} are. Leave "
+                "the group out of `Z`, or start from a fit that keeps "
+                "it.".format(columns.tolist())
+            )
+        out[columns] = 1.0 / size ** float(power)
+    return out
+
+
 def penalty_path(
     fit_penalised: Callable[..., Any],
     *args: Any,
     penalizers: npt.ArrayLike | None = None,
-    l1_ratio: float = 0.0,
+    l1_ratio: float | None = None,
     n_penalties: int = 20,
     min_ratio: float = 1e-3,
     penalty_factor: npt.ArrayLike | None = None,
@@ -391,7 +466,10 @@ def penalty_path(
 
     ``fit_penalised`` is any fit that takes a ``penalizer`` (``CoxPH.fit``,
     ``WeibullAFT.fit``, ``CoxPH.fit_tvc``, ``ProportionalIntensityHPP.fit``,
-    ...; the ``fit_penalised`` methods, deprecated in v0.30, still work);
+    ...; the ``fit_penalised`` methods were removed in v0.31);
+    a ``fit_from_df`` with its columns works as well
+    (``penalty_groups="terms"`` then groups the columns of each term of its
+    ``formula``);
     ``args`` and ``kwargs`` are passed to it (the data, ``standardise``,
     ``tie_method``, ...), with each penalty of the path as its
     ``penalizer``. Every fit starts afresh, so each is the same model the
@@ -417,6 +495,7 @@ def penalty_path(
         first.
     l1_ratio : float, optional
         The ``l1_ratio`` of every fit: 0 (ridge, the default) to 1 (lasso).
+        With ``penalty_groups`` the default is 1, the group lasso.
     n_penalties : int, optional
         The number of penalties of the default path. Default 20.
     min_ratio : float, optional
@@ -425,7 +504,8 @@ def penalty_path(
     penalty_factor : array_like, optional
         One factor per covariate column, multiplying the penalty for that
         column's coefficient (0 leaves it unpenalised), as glmnet's
-        ``penalty.factor``. Default 1 for every column.
+        ``penalty.factor``. Default 1 for every column. With
+        ``penalty_groups``, the same for the columns of one group.
     adaptive : bool, model or array_like, optional
         The adaptive lasso (Zou 2006; Zhang and Lu 2007 for the Cox
         model): each column's penalty is multiplied by ``1 /
@@ -439,7 +519,11 @@ def penalty_path(
         others. With ``standardise=True`` (the fit's default) the weights
         are of the standardised coefficients, ``1 / |b_j s_j|``, so the
         path does not depend on the covariates' units. They multiply any
-        ``penalty_factor``. Use ``l1_ratio=1``.
+        ``penalty_factor``. Use ``l1_ratio=1``. With ``penalty_groups``
+        (an argument of the fit) a group's penalty is multiplied by one
+        over the length of its initial coefficients, as the penalty
+        measures it, to ``adaptive_power``; ``adaptive`` is then ``True``
+        or a model fitted with the same groups.
     adaptive_power : float, optional
         The power of the adaptive weights, :math:`\\gamma`, above 0.
         Default 1.
@@ -474,6 +558,8 @@ def penalty_path(
             "penalties as `penalizers` (or leave them to the default "
             "path)."
         )
+    if l1_ratio is None:
+        l1_ratio = 0.0 if kwargs.get("penalty_groups") is None else 1.0
     a = float(l1_ratio)
     factor = None if penalty_factor is None else np.asarray(penalty_factor)
     if factor is not None and (

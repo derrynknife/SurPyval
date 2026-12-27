@@ -11,8 +11,14 @@ from surpyval.recurrent.inference import (
     LikelihoodInferenceMixin,
     check_alpha_ci,
 )
-from surpyval.recurrent.serialisation import intensity_dist_by_name
-from surpyval.recurrent.simulation import RecurrenceSimulationMixin
+from surpyval.recurrent.serialisation import (
+    intensity_dist_by_name,
+    saved_dist,
+)
+from surpyval.recurrent.simulation import (
+    SIMULATED_HISTORIES,
+    RecurrenceSimulationMixin,
+)
 from surpyval.serialisation import (
     ARRAY,
     LIST,
@@ -21,6 +27,7 @@ from surpyval.serialisation import (
     SerialisableMixin,
 )
 from surpyval.univariate.regression._aliasing import (
+    Rows,
     aliased_columns,
     constant_columns,
     not_estimated_bound,
@@ -34,6 +41,7 @@ from surpyval.univariate.regression.regression_data import (
     check_covariate_width,
     named_covariates,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import coefficient_names
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
 from surpyval.utils.model_data import RecurrentData, event_data
@@ -52,6 +60,8 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._tvc_evaluation import TVCEvaluationMixin, refuse_schedule
 
@@ -79,7 +89,9 @@ def alias_covariates(Z: ArrayLike, intercept: bool) -> np.ndarray:
     else:
         Zc = Z
         constant = np.all(Z == 0, axis=0)
-    aliased = aliased_columns(Zc.T @ Zc, Z.shape[0], constant)
+    aliased = aliased_columns(
+        Zc.T @ Zc, Rows(Z, intercept=bool(intercept)), constant
+    )
     if aliased.size:
         warn_aliased(
             aliased,
@@ -95,6 +107,7 @@ def alias_covariates(Z: ArrayLike, intercept: bool) -> np.ndarray:
     return aliased
 
 
+@names_its_missing_bounds
 class ProportionalIntensityModel(
     ParameterBoundsMixin,
     TVCEvaluationMixin,
@@ -179,11 +192,19 @@ class ProportionalIntensityModel(
     is_tvc: bool = False
     _tvc_fit_rows: dict
     n_items: int
+    #: The covariates at which the baseline is held, where the model was
+    #: fitted to covariates less them (a Bayesian fit's at their means,
+    #: where the baseline at 0 has no number): its predictions take the
+    #: covariates as they are, less ``center``. ``None``: at 0.
+    center: "np.ndarray | None" = None
     #: What the fit reached, one of ``MAXIMUM_STATES``
     #: (``surpyval.utils.no_maximum``), as its warnings say; ``"not
     #: applicable"`` for a model built from its parameters, ``"unknown"``
     #: for one restored from a dict saved without it.
     maximum: str = "not applicable"
+    #: The most the log-likelihood can be below its maximum, where that is
+    #: proven; otherwise ``None``.
+    maximum_gap: "float | None" = None
     #: The covariates' column names (``fit_from_df`` or a DataFrame
     #: ``Z``), which name the coefficients (#614); ``None`` for an array
     #: ``Z``, whose coefficients are ``coef_0``, ``coef_1``, ...
@@ -198,7 +219,8 @@ class ProportionalIntensityModel(
             + "\nParameterization    : {parameterization}"
         ).format(kind=self.kind, parameterization=self.parameterization)
 
-        out += f"\nHazard Rate Model   : {self.dist.name}\n"
+        out += f"\nHazard Rate Model   : {self.dist.name}"
+        out += getattr(self.dist, "_printed_note", "") + "\n"
 
         out = out + "Base Rate Parameters:\n"
         for i, p in zip(self._rate_names, self.params):
@@ -230,7 +252,7 @@ class ProportionalIntensityModel(
     _fields = (
         Field("kind"),
         Field("parameterization"),
-        Field("dist", get=lambda model: model.dist.name),
+        Field("dist", get=lambda model: saved_dist(model.dist)),
         Field("param_names", LIST, attr="_rate_names"),
         Field("params", ARRAY),
         Field("coeffs", ARRAY),
@@ -284,6 +306,7 @@ class ProportionalIntensityModel(
             return penalised_k
         return super()._ic_k()
 
+    @says_its_state
     def covariance(self) -> np.ndarray:
         """The parameters' covariance (see the likelihood-inference
         mixin); a penalised fit (``fit_penalised``) has none, and raises
@@ -337,7 +360,12 @@ class ProportionalIntensityModel(
         check_covariate_width(rows, [str(name) for name in names])
         n_rows = covariate_rows(rows, p).shape[0]
         check_paired_rows(np.size(x), n_rows, grid=False)
-        return one_value_per_row(Z, p)
+        out = one_value_per_row(Z, p)
+        # (read by models that borrow these methods without the attribute)
+        center = getattr(self, "center", None)
+        if center is None:
+            return out
+        return np.asarray(out, dtype=float) - center
 
     @keeps_query_shape
     def cif(self, x: ArrayLike, Z: ArrayLike) -> np.ndarray:
@@ -544,7 +572,7 @@ class ProportionalIntensityModel(
         )
 
     def cramer_von_mises(
-        self, n_boot: int = 200, random_state: "int | None" = None
+        self, n_boot: int = 1000, random_state: "int | None" = None
     ) -> Any:
         """
         Cramer-von Mises goodness-of-fit test of the fitted proportional-
@@ -564,7 +592,7 @@ class ProportionalIntensityModel(
         ----------
 
         n_boot: int, optional
-            Number of bootstrap replicates for the p-value. Default is 200.
+            Number of bootstrap replicates for the p-value. Default is 1000.
         random_state: int or numpy.random.Generator, optional
             Seed for a reproducible p-value.
 
@@ -594,6 +622,7 @@ class ProportionalIntensityModel(
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def cif_cb(
         self,
         x: ArrayLike,
@@ -667,6 +696,7 @@ class ProportionalIntensityModel(
         return self._delta_cb("cif", x, Z, alpha_ci, bound)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def iif_cb(
         self,
         x: ArrayLike,
@@ -856,6 +886,12 @@ class ProportionalIntensityModel(
             method == "bca",
         )
 
+    def _ways_without_wald(self, name: str, given: dict) -> str:
+        """The likelihood-ratio bound (``utils.wald_maximum``), where the
+        model has the data for it."""
+        return "method='lr'" if hasattr(self, "_neg_ll") else ""
+
+    @wald_needs_a_maximum
     def param_cb(
         self,
         name: str,
@@ -1129,6 +1165,9 @@ class ProportionalIntensityModel(
                 "Z has a missing (NaN) value; it is one unit's covariate "
                 "vector, so every value is needed to simulate its events."
             )
+        center = getattr(self, "center", None)
+        if center is not None:
+            return Z_arr - center
         return Z_arr
 
     def _cif_args(self) -> tuple:
@@ -1182,7 +1221,7 @@ class ProportionalIntensityModel(
         T: float,
         Z: ArrayLike,
         items: int = 1,
-        tol: float = 1e-8,
+        tol: "float | None" = None,
         max_events: int = 10_000,
         random_state: "int | None" = None,
     ) -> Any:
@@ -1200,8 +1239,11 @@ class ProportionalIntensityModel(
         items: int, optional
             Number of items (or sequences) to simulate. Default is 1.
         tol: float, optional
-            Interarrival times below this value end a sequence early (a
-            possible asymptote). Default is 1e-8.
+            End a sequence at its first interarrival time below this value,
+            in the model's time unit. By default a sequence is ended early
+            only where its events pile up towards a time below T (a possible
+            asymptote): where 50 of them in a row have not moved the time at
+            all in double precision.
         max_events: int, optional
             Hard per-sequence event cap that guarantees termination.
             Default is 10000.
@@ -1218,9 +1260,10 @@ class ProportionalIntensityModel(
         --------
 
         A sequence is ended early at its last event, which is kept as an
-        observed event (no censoring row at ``T``), if an interarrival time
-        falls below ``tol`` or it reaches ``max_events`` before T. A warning
-        is raised in either case.
+        observed event (no censoring row at ``T``), if its events pile up
+        (or an interarrival time falls below ``tol``, where one is given) or
+        it reaches ``max_events`` before T. A warning is raised in either
+        case.
         """
         self._sim_Z = self._unit_covariates(Z)
         return super().time_terminated_simulation(
@@ -1258,7 +1301,7 @@ class ProportionalIntensityModel(
         T: float,
         Z: ArrayLike,
         items: int = 1,
-        tol: float = 1e-8,
+        tol: "float | None" = None,
         max_events: int = 10_000,
         random_state: "int | None" = None,
     ) -> Any:
@@ -1284,23 +1327,80 @@ class ProportionalIntensityModel(
         self,
         x: ArrayLike,
         Z: ArrayLike,
-        items: int = 1000,
+        items: "int | None" = None,
         random_state: "int | None" = None,
+        *,
+        method: "str | None" = None,
     ) -> Any:
         """
-        Estimate the mean cumulative function at ``x`` for covariates ``Z`` by
-        simulating ``items`` time-terminated sequences out to ``max(x)``.
+        The mean cumulative function (MCF): the expected number of events by
+        ``x`` of a unit with covariates ``Z``.
 
-        ``Z`` is one unit's covariate vector, so a missing (NaN) value in it
-        raises a ``ValueError``, as it does for the simulation methods,
-        instead of simulating every sequence to ``max_events``.
+        The events are a Poisson process, whose expected number is its
+        cumulative intensity, so it is :meth:`cif` at ``Z``, with nothing
+        simulated. Giving ``items`` or ``random_state`` asks for an average
+        over simulated histories instead, a check on the simulation.
+
+        Parameters
+        ----------
+
+        x : array_like
+            Times at which to evaluate the MCF.
+        Z : array_like
+            One unit's covariate vector. A missing (NaN) value in it raises
+            a ``ValueError``, as it does for the simulation methods.
+        items : int, optional
+            Number of histories to simulate, 10,000 if not given.
+        random_state : int or numpy.random.Generator, optional
+            Seed for a reproducible simulation.
+        method : {"exact", "simulation"}, optional
+            If not given, ``"exact"`` unless ``items`` or ``random_state``
+            is given.
+
+        Returns
+        -------
+
+        numpy.ndarray
+            The MCF at each value of ``x``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval.recurrent import CrowAMSAA, ProportionalIntensityNHPP
+        >>> x = [9, 14, 18, 20, 7, 12, 16, 19, 20, 5, 9, 13, 16, 18, 20]
+        >>> i = np.repeat([1, 2, 3], [4, 5, 6])
+        >>> c = np.isin(np.arange(15), [3, 8, 14]).astype(int)
+        >>> Z = (i == 3).astype(float).reshape(-1, 1)
+        >>> model = ProportionalIntensityNHPP.fit(
+        ...     x, Z, i=i, c=c, baseline=CrowAMSAA
+        ... )
+        >>> model.mcf([10, 20], [1.0]).round(4)
+        array([1.2614, 5.    ])
         """
-        self._sim_Z = self._unit_covariates(Z)
+        Z_unit = self._unit_covariates(Z)
+        simulating = items is not None or random_state is not None
+        if method is not None:
+            check_option("method", method, ("exact", "simulation"))
+            if method == "exact" and simulating:
+                raise ValueError(
+                    "method='exact' simulates nothing, so it takes no items "
+                    "or random_state: leave them out, or use "
+                    "method='simulation'."
+                )
+            simulating = method == "simulation"
         x = np.atleast_1d(np.asarray(x, dtype=float))
         if x.size == 0:
-            # Nothing to simulate to (the horizon is the largest time).
             return np.empty(0)
+        if not simulating:
+            flat = x.ravel()
+            return self.cif(flat, np.tile(Z_unit, (flat.size, 1))).reshape(
+                x.shape
+            )
+        self._sim_Z = Z_unit
         np_model = self.time_terminated_simulation(
-            float(x.max()), Z, items=items, random_state=random_state
+            float(x.max()),
+            Z,
+            items=SIMULATED_HISTORIES if items is None else items,
+            random_state=random_state,
         )
         return np_model.mcf(x)

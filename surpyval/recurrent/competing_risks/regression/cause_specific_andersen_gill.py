@@ -69,6 +69,7 @@ from surpyval.univariate.regression._aliasing import (
     dataframe_covariates,
     warn_collected,
 )
+from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.dataframe import (
     check_columns,
     frame_column,
@@ -76,7 +77,11 @@ from surpyval.utils.dataframe import (
 )
 from surpyval.utils.deprecation import ambiguous_item_ids
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
-from surpyval.utils.no_maximum import combined_maximum
+from surpyval.utils.no_maximum import (
+    combined_gap,
+    combined_maximum,
+    refused_in,
+)
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
     notes_text,
@@ -95,7 +100,13 @@ from surpyval.utils.validation import (
     refuse_unused_bootstrap_options,
     unknown_cause_error,
 )
+from surpyval.utils.wald_maximum import (
+    stays_in_every_part,
+    wald_is_nan,
+    wald_needs_a_maximum,
+)
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 _NAME = "CauseSpecificAndersenGill"
 
@@ -168,6 +179,7 @@ def _bounds(
     "parametric form, or ProportionalIntensityNHPP.fit_bayes on one "
     "cause's events for its covariates' effects.",
 )
+@names_its_missing_bounds
 class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
     """
     Recurrent events of several types (failure modes) with covariates and
@@ -299,9 +311,16 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
                     raise ValueError(
                         f"Event type {cause!r} has no events left to fit."
                     )
-                models[cause] = fit_layout(
-                    ANDERSEN_GILL, rows, None, tie_method, tol, center, names
-                )
+                with refused_in(f"event type {cause!r}"):
+                    models[cause] = fit_layout(
+                        ANDERSEN_GILL,
+                        rows,
+                        None,
+                        tie_method,
+                        tol,
+                        center,
+                        names,
+                    )
                 items[cause] = pd.factorize(rows["i"], sort=False)[1]
         warn_collected(aliased, "in the fit of each event type")
         out = cls()
@@ -684,6 +703,13 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         )
 
     @property
+    def maximum_gap(self) -> "float | None":
+        """The most the log-likelihood can be below its maximum, where
+        that is proven of every type's fit (:attr:`maximum`
+        ``"verified"``); otherwise ``None``."""
+        return combined_gap(self.models[k] for k in self.event_types)
+
+    @property
     def aliased(self) -> npt.NDArray:
         """The columns of ``Z`` whose coefficients the data cannot
         determine in some event type's fit (``nan`` in that type's
@@ -769,6 +795,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         out[:, missing] = np.nan
         return out
 
+    @says_its_state
     def covariance(self) -> npt.NDArray:
         """
         The robust covariance of every type's coefficients together, each
@@ -800,6 +827,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         """
         return np.array(self._joint, dtype=float)
 
+    @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """
         The robust standard errors of every type's coefficients, in the
@@ -940,6 +968,17 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
             total = value if total is None else total + value
         return total
 
+    def _wald_that_stays(self, name: str, given: dict) -> Any:
+        """Which Wald bounds of a fit with no finite maximum do not depend
+        on what ran off (``utils.wald_maximum``): those of one type whose
+        own fit has one, as each type is fitted alone."""
+        event = given.get("event")
+        parts = self.event_types if event is None else [event]
+        return stays_in_every_part(
+            [self.models[k] for k in parts if k in self.models], name, given
+        )
+
+    @wald_needs_a_maximum
     def cif_cb(
         self,
         x: npt.ArrayLike,
@@ -980,7 +1019,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
             has no likelihood for a likelihood-ratio bound, which is
             refused.
         n_boot, random_state : optional
-            The number of resamples (200 if left out) and their seed, with
+            The number of resamples (1000 if left out) and their seed, with
             ``method='bootstrap'``; refused with the Wald bound.
 
         Examples
@@ -1046,6 +1085,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         return H, labels, scaled, np.isnan(tq + log_risk)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def total_cif_cb(
         self,
         x: npt.ArrayLike,
@@ -1076,7 +1116,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         ``method='bootstrap'`` is the case bootstrap's percentile interval
         (Efron and Tibshirani 1993, ch. 13; Davison and Hinkley 1997,
         section 3.8): the items, each with all of its rows, are drawn
-        with replacement ``n_boot`` times (200 if left out, seeded by
+        with replacement ``n_boot`` times (1000 if left out, seeded by
         ``random_state``), every type's model is refitted to the same
         resample, so the dependence between the types within an item is
         kept, and the bounds at each time are the levels of the refits'
@@ -1162,7 +1202,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
             last_time,
         )
 
-        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        n_boot = check_n_boot(1000 if n_boot is None else n_boot)
         causes = list(self.event_types)
         models = [self.models[k] for k in causes]
         # The items, coded across the types (each type's model codes its
@@ -1202,6 +1242,8 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         p = rows.shape[1]
         # (the robust bound is refused with an aliased column)
         alternative = None if self.aliased.size else "method='wald'"
+        if alternative and wald_is_nan():
+            alternative = "a fit without the covariate that runs off"
         draws = curve_draws(
             Resampling(counts, refit, units=units.ravel()),
             q,

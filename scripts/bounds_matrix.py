@@ -39,14 +39,15 @@ by call):
 ``build``
     joins the calls with what the registry declares
     (``registry_bound_methods.py`` and each case's swept ``Bound``\\ s),
-    the evidence recorded by hand (:data:`REFERENCE_TESTS`,
-    :data:`COVERAGE_STUDIES` and the plain families' study's own
-    declarations) and the decisions of ``DECISIONS.md`` that close a bound
-    (:data:`CLOSED_BY_DECISION`), classifies every cell, and writes
-    ``docs/_data/bounds_matrix.json`` and the page. ``--commit`` names the
-    ``dev`` commit the data are given as of (on a branch, ``HEAD`` is not
-    ``dev``'s). The commits the calls were made on are recorded with them
-    (:func:`_emit`), as a cache can hold calls of several.
+    the evidence (the references recorded by hand in
+    :data:`REFERENCE_TESTS`, and the coverage studies' own declarations,
+    :func:`coverage_studies`) and the decisions of ``DECISIONS.md`` that
+    close a bound (:data:`CLOSED_BY_DECISION`), classifies every cell, and
+    writes ``docs/_data/bounds_matrix.json`` and the page. ``--commit``
+    names the ``dev`` commit the data are given as of (on a branch,
+    ``HEAD`` is not ``dev``'s). The commits the calls were made on are
+    recorded with them (:func:`_emit`), as a cache can hold calls of
+    several.
 ``annotate``
     marks every offered cell of the committed JSON with whether a user can
     check its coverage on their own fit (``coverage_check``; ``"check"``
@@ -59,6 +60,11 @@ by call):
     ``--into`` puts the cases of the cache into the committed JSON and
     leaves the others as they are: for a new case, or a few whose cells
     changed.
+``studies``
+    marks the offered cells of the committed JSON that a coverage study
+    declares (``COVERS`` in ``surpyval/tests/calibration``), and renders:
+    after a study is added or its declaration changed. ``build`` does the
+    same.
 ``render``
     writes ``docs/Bounds Matrix.rst`` from the JSON alone (the lists, the
     totals and the survey's view are derived here). ``--check`` renders
@@ -100,6 +106,29 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
+# The package beside the script, not an installed one: an editable install
+# of another checkout would otherwise answer every call (its cache then
+# records this checkout's commit for that other code).
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+
+def _check_package() -> None:
+    """Refuse to run on a ``surpyval`` that is not the one beside the
+    script."""
+    import surpyval
+
+    found = Path(surpyval.__file__).resolve().parent
+    if found != (ROOT / "surpyval").resolve():
+        raise SystemExit(
+            f"scripts/bounds_matrix.py imported surpyval from {found}, not "
+            f"from the checkout it belongs to ({ROOT / 'surpyval'}): its "
+            "calls would be of other code, recorded as this checkout's "
+            f"commit. Run it with PYTHONPATH={ROOT}, or from a checkout "
+            "whose own package is the one installed."
+        )
+
+
 JSON_PATH = ROOT / "docs" / "_data" / "bounds_matrix.json"
 PAGE_PATH = ROOT / "docs" / "Bounds Matrix.rst"
 TESTS = ROOT / "surpyval" / "tests"
@@ -221,8 +250,10 @@ def _call_once(case, spec, model, fname, event, part, kwargs, whole=False):
         x = T._query(case, spec)
         if spec.on:
             kw["on"] = fname
-        if "stratum" in case.call_kwargs:
-            kw.setdefault("stratum", case.call_kwargs["stratum"])
+        kw = {**T._given(case, model, spec.method), **kw}
+        # (a copula regression's covariates are one set a series)
+        if "Z_dependence" in case.call_kwargs:
+            kw.setdefault("Z_dependence", case.call_kwargs["Z_dependence"])
         x = np.asarray(x)
         k = len(x) // 2
         args = [x if whole else x[k]]
@@ -246,6 +277,7 @@ def _call_once(case, spec, model, fname, event, part, kwargs, whole=False):
         if hasattr(out, "select_dtypes"):  # a table of bounds
             return out.select_dtypes("number").to_numpy(dtype=float)
         return out
+    kw = {**T._given(case, model, spec.method), **kw}
     out = method(*spec.query[0], **kw)
     if spec.kind == "rul":
         return out.rul_interval
@@ -1278,10 +1310,14 @@ FAMILIES = (
 )
 FAMILY = {
     "EquivalenceModel": "parametric univariate",
+    "ServiceAgeingModel": "parametric univariate",
     "InstantlyOccurs": "parametric univariate",
     "MixtureModel": "parametric univariate",
     "NeverOccurs": "parametric univariate",
     "Parametric": "parametric univariate",
+    "CompetingRisksFrailty": "multistate / competing risks",
+    "DiscreteTimeCompetingRisksModel": "multistate / competing risks",
+    "DiscreteTimeMultiState": "multistate / competing risks",
     "DiscreteTimeRegressionModel": "regression",
     "DistributionalRegressionModel": "regression",
     "ExcessHazard": "regression",
@@ -1303,21 +1339,31 @@ FAMILY = {
     "QuantileRegressionModel": "semi-parametric",
     "RankAFTModel": "semi-parametric",
     "SemiParametricRegressionModel": "semi-parametric",
+    "CaseCohortModel": "semi-parametric",
+    "NestedCaseControlModel": "semi-parametric",
     "CauseSpecificAndersenGill": "recurrent",
+    "CauseSpecificFrailty": "recurrent",
     "CauseSpecificMCF": "recurrent",
+    "CauseSpecificPanelCountMCF": "recurrent",
+    "CauseSpecificPanelCountRegression": "recurrent",
     "CauseSpecificNHPP": "recurrent",
     "CauseSpecificProportionalIntensity": "recurrent",
     "JelinskiMorandaModel": "recurrent",
+    "GhoshLinModel": "recurrent",
     "JointFrailtyModel": "recurrent",
     "LittlewoodVerrallModel": "recurrent",
+    "NestedFrailtyModel": "recurrent",
     "NonParametricCounting": "recurrent",
     "PanelCountMCF": "recurrent",
     "PanelCountRegression": "recurrent",
     "ParametricRecurrenceModel": "recurrent",
     "ProportionalIntensityModel": "recurrent",
+    "RecurrentCoxFrailtyModel": "recurrent",
     "RecurrentCoxModel": "recurrent",
     "RenewalModel": "recurrent",
+    "RenewalRegressionModel": "recurrent",
     "SharedFrailtyModel": "recurrent",
+    "TerminalMCF": "recurrent",
     "CompetingRisks": "multistate / competing risks",
     "CompetingRisksProportionalHazards": "multistate / competing risks",
     "FineGrayModel": "multistate / competing risks",
@@ -1332,7 +1378,9 @@ FAMILY = {
     "ParametricPanelMultiState": "multistate / competing risks",
     "ParametricPanelMultiStateRegression": "multistate / competing risks",
     "BivariateNonParametric": "copulas / multivariate",
+    "BivariateTurnbullModel": "copulas / multivariate",
     "CopulaModel": "copulas / multivariate",
+    "CopulaRegressionModel": "copulas / multivariate",
     "DegradationModel": "degradation",
     "DestructiveDegradationModel": "degradation",
     "GammaProcessModel": "degradation",
@@ -1343,9 +1391,13 @@ FAMILY = {
     "BayesianCompetingRisksRegression": "Bayesian",
     "BayesianCox": "Bayesian",
     "BayesianFrailty": "Bayesian",
+    "BayesianJelinskiMoranda": "Bayesian",
+    "BayesianLittlewoodVerrall": "Bayesian",
     "BayesianMixtureCure": "Bayesian",
     "BayesianMultiState": "Bayesian",
     "BayesianMultiStateRegression": "Bayesian",
+    "BayesianPanelMultiState": "Bayesian",
+    "BayesianPanelMultiStateRegression": "Bayesian",
     "BayesianParametric": "Bayesian",
     "BayesianProportionalIntensity": "Bayesian",
     "BayesianRecurrence": "Bayesian",
@@ -1378,12 +1430,18 @@ NOT_PARAMETRIC = {
     "CompetingRisks": "non-parametric",
     "MultiState": "non-parametric",
     "CauseSpecificMCF": "non-parametric",
+    "CauseSpecificPanelCountMCF": "non-parametric",
     "NonParametricCounting": "non-parametric",
+    "TerminalMCF": "non-parametric",
     "PanelCountMCF": "non-parametric",
     "BivariateNonParametric": "non-parametric",
+    "BivariateTurnbullModel": "non-parametric",
     "RelativeSurvival": "non-parametric",
     "CauseSpecificAndersenGill": "semi-parametric",
+    "RecurrentCoxFrailtyModel": "semi-parametric",
+    "CauseSpecificPanelCountRegression": "semi-parametric",
     "RecurrentCoxModel": "semi-parametric",
+    "GhoshLinModel": "semi-parametric",
     "PanelCountRegression": "semi-parametric",
     "FineGrayModel": "semi-parametric",
     "MultiStateProportionalHazards": "semi-parametric",
@@ -1603,6 +1661,17 @@ _OFFSET_LR = (
 #: the case before it was added. A nan with no warning, or with other
 #: words, stays unexplained.
 DOCUMENTED_NAN: dict[tuple[str, str, str], tuple[str, str]] = {
+    # a mean infinite at the estimate (a falling Cox-Lewis intensity) but
+    # finite at other parameters: no value for the delta method to work
+    # from, so the Wald bounds are nan, as a likelihood-ratio bound is
+    # where its function is not finite at the estimate
+    ("CoxLewis", "next_failure_mean_cb", "wald"): (
+        "ParametricRecurrenceModel.next_failure_mean_cb's docstring (where "
+        "the mean is infinite at the estimate but finite elsewhere, the "
+        "Wald bounds are nan: use method='lr')",
+        r"The mean time to the next failure is infinite at the estimate "
+        r"for \d+ of the \d+ units, but finite at other parameters",
+    ),
     # the AMH copula's theta on the edge of its support (-1, 1)
     **{
         ("AMHCopula", fn, "wald"): (
@@ -1627,6 +1696,18 @@ DOCUMENTED_NAN: dict[tuple[str, str, str], tuple[str, str]] = {
         )
         for case in ("StudentTCopula", "StudentTCopula[D=3]")
     },
+    # a free baseline at counts where no unit was at risk of a move
+    **{
+        ("DiscreteTimeMultiState[free]", fn, "lr"): (
+            "DiscreteTimeMultiState.cb's docstring (with a free baseline, a "
+            "probability that relies on a count on which no unit was at risk "
+            "of a move has no bound of any kind: nan, with a warning)",
+            r"\d+ of the \d+ predictions \(from count \d+\) give a chance of "
+            r"up to \S+ to a state on a count where no unit was at risk of "
+            r"leaving it",
+        )
+        for fn in ("cb", "length_of_stay_cb", "probability_of_reaching_cb")
+    },
     # the restoration parameter at the edge of its range: its variance
     # from the inverse information is not finite
     ("ARA", "param_cb", "wald"): (
@@ -1645,6 +1726,38 @@ DOCUMENTED_NAN: dict[tuple[str, str, str], tuple[str, str]] = {
         _RESTORATION_DOC,
         _WALD_PD.format(name="q"),
     ),
+    **{
+        (name, "param_cb", "wald"): (_RESTORATION_DOC, _WALD_PD.format(name=q))
+        for name, q in (
+            ("ProportionalIntensityRenewal", "q"),
+            ("ProportionalIntensityRenewal[kijima ii]", "q"),
+            ("ProportionalIntensityARA", "rho"),
+            ("ProportionalIntensityARI", "rho"),
+        )
+    },
+    # and so has the next failure of a unit that has failed: its state
+    # depends on that parameter
+    **{
+        (case, function, "wald"): (
+            "docs/Recurrent Event Modelling with SurPyval.rst (where the "
+            "restoration parameter is on the edge of its range the Wald "
+            "bound is nan, with a warning: use method='lr')",
+            r"The Wald bound of \d+ of \d+ values .*is undefined, and nan: "
+            r"the variance of the estimate, from the inverse of the "
+            r"information, is not positive there",
+        )
+        for case in (
+            "ARA",
+            "ARI",
+            "GeneralizedRenewal",
+            "GeneralizedRenewal[kijima ii]",
+            "ProportionalIntensityRenewal",
+            "ProportionalIntensityRenewal[kijima ii]",
+            "ProportionalIntensityARA",
+            "ProportionalIntensityARI",
+        )
+        for function in ("next_failure_sf_cb", "next_failure_qf_cb")
+    },
     ("Weibull[offset]", "*", "lr"): _OFFSET_LR,
     ("Gamma[offset]", "*", "lr"): _OFFSET_LR,
 }
@@ -1912,6 +2025,31 @@ for _fn in ("expected_events_cb", "next_failure_sf_cb"):
         _T + "recurrent/test_growth_answers.py::"
         "test_lr_bounds_on_an_hpp_are_the_rate_intervals_ends",
     )
+# the time to the next failure: an HPP's at the ends of Garwood's
+# interval, and Crow-AMSAA's delta method written out
+_NEXT = _T + "recurrent/test_next_failure_bounds.py::"
+for _fn in ("next_failure_qf_cb", "next_failure_mean_cb"):
+    _ref(
+        "HPP",
+        _fn,
+        None,
+        "exact",
+        _NEXT + "test_an_hpp_s_exact_bounds_are_garwood_s",
+    )
+_ref(
+    "CrowAMSAA",
+    "next_failure_qf_cb",
+    None,
+    "wald",
+    _NEXT + "test_the_wald_quantile_bounds_invert_the_delta_method",
+)
+_ref(
+    "CrowAMSAA",
+    "next_failure_mean_cb",
+    None,
+    "wald",
+    _NEXT + "test_the_wald_mean_bounds_are_the_delta_method_on_its_log",
+)
 # the degradation processes' profiles in closed form
 _ref(
     "WienerProcess",
@@ -2166,572 +2304,18 @@ _ref(
 
 _C = _T + "calibration/"
 
-#: (case, bound function, target, kind) -> the calibration study that
-#: measures its coverage, as the study declares it (its model, function
-#: and method in ``docs/_data/coverage_design.csv``, written from the
-#: study's code). ``test_coverage_plain_families`` declares its own in
-#: code and is read from there (:func:`_plain_family_studies`).
-COVERAGE_STUDIES: dict[tuple[str, str, Any, str], str] = {}
 
+def coverage_studies():
+    """(case, bound function, target, kind) -> the calibration studies
+    that measure its coverage: each says itself what it covers, in
+    ``COVERS`` (``surpyval/tests/calibration/_covers.py``). A cell cites
+    one of them; the docs' Coverage Map lists them all."""
+    from surpyval.tests.calibration._covers import declared_studies
 
-def _cov(cases, functions, kind, node):
-    for case in cases if isinstance(cases, tuple) else (cases,):
-        for function, target in functions:
-            COVERAGE_STUDIES[(case, function, target, kind)] = _C + node
-
-
-_SF = ("cb", "sf")
-_PARAM = ("param_cb", None)
-_Q = ("quantile_cb", "qf")
-for _d in ("Weibull", "LogNormal"):
-    _cov(
-        _d,
-        (_PARAM, _SF, _Q),
-        "bootstrap",
-        f"test_coverage_bootstrap.py::test_bootstrap_coverage[{_d}-100]",
-    )
-    _cov(
-        _d,
-        (_PARAM, _SF, _Q),
-        "bca",
-        f"test_coverage_bootstrap.py::test_bca_coverage[{_d}-30]",
-    )
-    _cov(
-        _d,
-        (_PARAM, _SF, _Q, ("mean_cb", None)),
-        "wald",
-        f"test_coverage_parametric.py::test_wald_coverage[{_d}]",
-    )
-    _cov(
-        _d,
-        (_PARAM, _SF),
-        "lr",
-        f"test_coverage_parametric.py::test_likelihood_ratio_coverage[{_d}]",
-    )
-for _d in ("Gompertz", "InverseGaussian"):
-    _cov(
-        _d,
-        (_SF, _Q, ("mean_cb", None), _PARAM),
-        "wald",
-        f"test_coverage_new_families.py::test_wald_coverage[{_d}]",
-    )
-    _cov(
-        _d,
-        (_PARAM,),
-        "lr",
-        f"test_coverage_new_families.py::test_likelihood_ratio_coverage[{_d}]",
-    )
-_cov(
-    "GeneralizedGamma",
-    (_SF, _Q, ("mean_cb", None), _PARAM),
-    "wald",
-    "test_coverage_generalized_gamma.py::test_wald_coverage",
-)
-_cov(
-    "GeneralizedGamma",
-    (_PARAM,),
-    "lr",
-    "test_coverage_generalized_gamma.py::test_likelihood_ratio_coverage",
-)
-for _case, _id in (
-    ("Exponential[complete]", "Exponential[complete]"),
-    ("Rayleigh", "Rayleigh[complete]"),
-    ("Weibull[complete]", "Weibull[complete]"),
-    ("Normal", "Normal[complete]"),
-    ("Uniform", "Uniform[complete]"),
-    ("LogNormal[complete]", "LogNormal[complete]"),
-    ("Gumbel[complete]", "Gumbel[complete]"),
-):
-    _cov(
-        _case,
-        (_PARAM, _Q, _SF),
-        "exact",
-        "test_coverage_exact.py::test_exact_bounds_cover_at_their_level"
-        f"[{_id}]",
-    )
-_cov(
-    ("Poisson", "HPP"),
-    (_PARAM,),
-    "exact",
-    "test_coverage_exact.py::test_exact_bounds_cover_at_their_level",
-)
-_cov(
-    ("Weibull[MPP]",),
-    (_Q, _SF),
-    "pivotal",
-    "test_coverage_pivotal.py::test_pivotal_bounds_cover",
-)
-_X = "test_coverage_extra_parameters.py::"
-_cov(
-    ("Weibull[lfp]", "Weibull[zi]", "Weibull[offset]"),
-    (_PARAM, _SF),
-    "lr",
-    _X + "test_likelihood_ratio_coverage",
-)
-_cov(
-    ("Weibull[lfp]", "Weibull[zi]"),
-    (_PARAM, _SF, _Q),
-    "bootstrap",
-    _X + "test_bootstrap_coverage",
-)
-_cov(
-    ("Weibull[lfp]", "LogNormal[lfp]"),
-    (_PARAM, _SF, _Q),
-    "bca",
-    _X + "test_bca_coverage",
-)
-_D = "test_coverage_distributional.py::"
-_cov(
-    "WeibullDistributional",
-    (_SF, _PARAM),
-    "wald",
-    _D + "test_wald_coverage_weibull_scale_and_shape",
-)
-_cov(
-    "WeibullDistributional",
-    (_PARAM,),
-    "lr",
-    _D + "test_likelihood_ratio_coverage_of_the_coefficients",
-)
-_cov(
-    "WeibullDistributional",
-    (_PARAM,),
-    "bootstrap",
-    _D + "test_bootstrap_coverage_of_the_shape_coefficient",
-)
-_cov(
-    "LogNormalDistributional",
-    (_PARAM,),
-    "wald",
-    _D + "test_wald_coverage_lognormal_location_and_spread",
-)
-_cov(
-    "WeibullEquivalence",
-    (_PARAM,),
-    "wald",
-    "test_coverage_equivalence.py::test_coverage_and_bias_of_k",
-)
-_cov(
-    "WeibullEquivalence",
-    (_PARAM,),
-    "lr",
-    "test_coverage_equivalence.py::test_coverage_and_bias_of_k",
-)
-_cov(
-    "RelativeSurvival",
-    (_SF,),
-    "wald",
-    "test_coverage_relative_survival.py::test_relative_survival_coverage",
-)
-_cov(
-    "ExcessHazard",
-    (_PARAM,),
-    "wald",
-    "test_coverage_relative_survival.py::test_relative_survival_coverage",
-)
-_cov(
-    "WeibullZeroInflated",
-    (_SF, _PARAM),
-    "wald",
-    "test_coverage_zero_inflated.py::test_wald_coverage_two_stage",
-)
-_cov(
-    "WeibullMixtureCure",
-    (_SF, _PARAM),
-    "wald",
-    "test_coverage_mixture_cure.py::test_wald_coverage_of_both_parts",
-)
-_cov(
-    "WeibullPromotionTimeCure",
-    (_SF, _PARAM),
-    "wald",
-    "test_coverage_promotion_time_cure.py::test_wald_coverage",
-)
-_cov(
-    "PanelCountMCF",
-    (("mcf_cb", "*"),),
-    "bootstrap",
-    "test_coverage_panel_count.py::test_mcf_bootstrap_coverage",
-)
-_cov(
-    "PanelCountRegression",
-    (_PARAM,),
-    "bootstrap",
-    "test_coverage_panel_count.py::test_regression_bootstrap_coverage",
-)
-_cov(
-    "Dabrowska",
-    (_SF,),
-    "wald",
-    "test_coverage_dabrowska.py::test_dabrowska_wald_coverage",
-)
-_cov(
-    "Dabrowska",
-    (_SF,),
-    "bootstrap",
-    "test_coverage_dabrowska.py::test_dabrowska_bootstrap_coverage",
-)
-_cov(
-    "Dabrowska[prentice-cai]",
-    (_SF,),
-    "wald",
-    "test_coverage_dabrowska_pc_ly.py::test_prentice_cai_wald_coverage",
-)
-_cov(
-    "Dabrowska[lin-ying]",
-    (_SF,),
-    "wald",
-    "test_coverage_dabrowska_pc_ly.py::test_lin_ying_wald_coverage",
-)
-for _c in ("Clayton", "Gumbel", "Frank", "Gaussian", "Joe", "AMH", "StudentT"):
-    _cov(
-        f"{_c}Copula",
-        (_PARAM, _SF),
-        "wald",
-        f"test_coverage_copula.py::test_copula_bound_coverage[{_c}-IFM]",
-    )
-_cov(
-    "ClaytonCopula[margins=KaplanMeier]",
-    (_PARAM,),
-    "wald",
-    "test_coverage_copula.py::test_rank_based_bound_coverage",
-)
-_cov(
-    "ClaytonCopula[margins=KaplanMeier]",
-    (_PARAM, _SF),
-    "bootstrap",
-    "test_coverage_copula.py::test_case_bootstrap_coverage_censored",
-)
-_cov(
-    (
-        "GaussianCopula[D=3]",
-        "GaussianCopula[D=3,exchangeable]",
-        "StudentTCopula[D=3]",
-    ),
-    (_PARAM, _SF),
-    "wald",
-    "test_coverage_copula_nd.py::test_copula_of_three_series_bound_coverage",
-)
-_cov(
-    "VineCopula[D=3,censored]",
-    (_PARAM,),
-    "wald",
-    "test_coverage_vine_censored.py::"
-    "test_vine_censored_in_its_ends_bound_coverage",
-)
-_NP = "test_coverage_nonparametric.py::"
-for _d in ("KaplanMeier", "NelsonAalen", "FlemingHarrington"):
-    _cov(_d, (_SF,), "wald", _NP + f"test_pointwise_coverage[{_d}]")
-    _cov(
-        _d,
-        (_SF,),
-        "lr",
-        _NP + f"test_pointwise_coverage_empirical_likelihood[{_d}]",
-    )
-_cov(
-    "Turnbull",
-    (_SF,),
-    "lr",
-    _NP + "test_current_status_coverage_empirical_likelihood",
-)
-_cov(
-    "KaplanMeier",
-    (("band", "sf"),),
-    "hall-wellner",
-    _NP + "test_band_coverage[hall-wellner]",
-)
-_cov(
-    "KaplanMeier", (("band", "sf"),), "nair", _NP + "test_band_coverage[nair]"
-)
-_cov(
-    "KaplanMeier",
-    (("band", "sf"),),
-    "bootstrap",
-    _NP + "test_bootstrap_band_coverage[100]",
-)
-_cov(
-    "CompetingRisks[Kaplan-Meier]",
-    (("cb", "cif"),),
-    "wald",
-    _NP + "test_competing_risks_cif_coverage",
-)
-_cov(
-    "CompetingRisks[Kaplan-Meier]",
-    (("rmtl", None),),
-    "wald",
-    _NP + "test_competing_risks_rmtl_coverage",
-)
-_cov(
-    "ParametricCompetingRisks",
-    (("rmtl", None),),
-    "wald",
-    _NP + "test_parametric_competing_risks_rmtl_coverage",
-)
-_RC = "test_coverage_recurrent.py::"
-for _d in ("CrowAMSAA", "CoxLewis", "GoelOkumoto", "MusaOkumoto"):
-    _cov(
-        _d,
-        (("cif_cb", "*"), ("iif_cb", "*"), _PARAM),
-        "wald",
-        _RC + f"test_nhpp_cif_cb_and_param_cb[{_d}]",
-    )
-_cov("Duane", (_PARAM,), "wald", _RC + "test_duane_param_cb_in_hours")
-_cov(
-    "CauseSpecificNHPP",
-    (("total_cif_cb", "*"), ("total_iif_cb", "*")),
-    "wald",
-    _RC + "test_cause_specific_total_bounds",
-)
-_cov(
-    "CrowAMSAA",
-    (("mtbf_cb", "*"),),
-    "exact",
-    _RC + "test_578_crow_demonstrated_mtbf_bounds",
-)
-_cov(
-    "AalenAdditive",
-    (("cumulative_coefficients_cb", None),),
-    "wald",
-    "test_coverage_aalen.py::test_aalen_bias_and_coverage",
-)
-_cov(
-    "CoxAalen",
-    (_PARAM, ("cumulative_coefficients_cb", None)),
-    "wald",
-    "test_coverage_cox_aalen.py::test_cox_aalen_bias_and_coverage",
-)
-_cov(
-    "ParametricCompetingRisks[interval]",
-    (("cb", "cif"), _SF),
-    "wald",
-    "test_coverage_competing_risks_interval.py::"
-    "test_wald_coverage_with_inspection_data",
-)
-_cov(
-    "IntervalCoxPH",
-    (_PARAM,),
-    "wald",
-    "test_coverage_interval_cox.py::test_wald_coverage",
-)
-_cov(
-    "IntervalCoxPH",
-    (_PARAM,),
-    "lr",
-    "test_coverage_interval_cox.py::test_likelihood_ratio_coverage",
-)
-_cov(
-    ("ParametricMultiState",),
-    (("cb", "occupancy"),),
-    "wald",
-    "test_coverage_multistate_parametric.py::"
-    "test_coverage_of_the_occupancy_bounds",
-)
-_cov(
-    "ParametricMultiStateRegression",
-    (("cb", "occupancy"),),
-    "wald",
-    "test_coverage_multistate_parametric.py::"
-    "test_coverage_of_the_regression_occupancy_bounds",
-)
-_cov(
-    "ParametricMultiState[reset]",
-    (("cb", "occupancy"), ("length_of_stay_cb", "*")),
-    "wald",
-    "test_coverage_semimarkov.py::"
-    "test_coverage_of_occupancy_and_length_of_stay_bounds",
-)
-_cov(
-    "FineGray[tl]",
-    (("cb", "cif"),),
-    "wald",
-    "test_coverage_fine_gray_entry.py::"
-    "test_fine_gray_entry_cif_wald_coverage",
-)
-_cov(
-    "FineGray[tl]",
-    (("cb", "cif"),),
-    "bootstrap",
-    "test_coverage_fine_gray_entry.py::"
-    "test_fine_gray_entry_cif_bootstrap_coverage",
-)
-_cov(
-    "DegradationAnalysis[linear]",
-    (_SF,),
-    "wald",
-    "test_coverage_degradation.py::test_two_stage_band_coverage",
-)
-_LF = "test_coverage_laplace_frailty.py::"
-_cov(
-    "WeibullFrailty[inverse_gaussian]",
-    (_PARAM,),
-    "wald",
-    _LF + "test_parametric_inverse_gaussian",
-)
-_cov(
-    "WeibullFrailty[positive_stable]",
-    (_PARAM,),
-    "wald",
-    _LF + "test_parametric_positive_stable",
-)
-_cov(
-    "CoxFrailty[inverse_gaussian]",
-    (_PARAM,),
-    "wald",
-    _LF + "test_cox_inverse_gaussian",
-)
-_cov(
-    "CoxFrailty[positive_stable]",
-    (_PARAM,),
-    "wald",
-    _LF + "test_cox_positive_stable",
-)
-_cov(
-    "CrowAMSAA[frailty=inverse_gaussian]",
-    (_PARAM,),
-    "wald",
-    _LF + "test_recurrent_inverse_gaussian",
-)
-_cov(
-    "CrowAMSAA[frailty=gamma]",
-    (_PARAM, ("cif_cb", "*")),
-    "wald",
-    "test_coverage_shared_frailty.py::test_gamma_recovery_and_coverage",
-)
-_cov(
-    "CrowAMSAA[frailty=gamma]",
-    (_PARAM,),
-    "lr",
-    "test_coverage_shared_frailty.py::test_gamma_recovery_and_coverage",
-)
-_RG = "test_coverage_regression.py::"
-_cov(
-    "FineGray",
-    (("cb", "cif"),),
-    "wald",
-    _RG + "test_fine_gray_cif_wald_coverage",
-)
-_cov(
-    "FineGray",
-    (("cb", "cif"),),
-    "bootstrap",
-    _RG + "test_fine_gray_cif_bootstrap_coverage",
-)
-_cov(
-    "ProportionalOdds",
-    (_PARAM,),
-    "wald",
-    _RG + "test_proportional_odds_coefficient_coverage",
-)
-for _d in (
-    "WeibullPH",
-    "WeibullAFT",
-    "LogNormalAFT",
-    "WeibullPO",
-    "WeibullAH",
-):
-    _cov(
-        _d,
-        (_PARAM,),
-        "wald",
-        _RG + f"test_parametric_regression_param_cb[{_d}]",
-    )
-_cov(
-    ("RankAFT", "RankAFT[logrank]"),
-    (_PARAM,),
-    "wald",
-    "test_coverage_rank_aft.py::test_rank_aft_bias_and_coverage",
-)
-_cov(
-    "PanelMultiState",
-    (_PARAM, ("cb", "occupancy"), ("sojourn_cb", None)),
-    "wald",
-    "test_coverage_multistate_panel.py::"
-    "test_coverage_of_the_panel_model_bounds",
-)
-_cov(
-    "PanelMultiState[misclassification]",
-    (_PARAM, ("cb", "occupancy"), ("sojourn_cb", None)),
-    "wald",
-    "test_coverage_multistate_panel_misclassification.py::"
-    "test_coverage_of_the_misclassification_model_bounds",
-)
-_cov(
-    "GoelOkumoto",
-    tuple(
-        (f, "*")
-        for f in (
-            "remaining_faults_cb",
-            "next_failure_sf_cb",
-            "time_to_intensity_cb",
-            "time_to_reliability_cb",
-            "release_time_cb",
-        )
-    ),
-    "wald",
-    "test_coverage_growth_answers.py::test_growth_answers_coverage",
-)
-_cov(
-    "CoxMixedEffects",
-    (_PARAM,),
-    "wald",
-    "test_coverage_cox_mixed_effects.py::"
-    "test_coverage_of_the_coefficient_and_the_variance",
-)
-_cov(
-    "LandmarkCox",
-    (("cb", "ff"),),
-    "wald",
-    "test_coverage_landmark.py::test_coverage_of_the_robust_intervals",
-)
-
-
-def _plain_family_studies():
-    """The cells ``test_coverage_plain_families`` studies, read from its
-    own declarations (``_studies``, ``_targets``, ``BCA_STUDIES``,
-    ``PROBABILITY_METHODS``)."""
-    import importlib
-
-    module = importlib.import_module(
-        "surpyval.tests.calibration.test_coverage_plain_families"
-    )
-    node = _C + "test_coverage_plain_families.py::"
-    names = {
-        "wald": "test_wald_coverage",
-        "lr": "test_likelihood_ratio_coverage",
-        "bootstrap": "test_bootstrap_coverage",
-        "bca": "test_bca_coverage",
+    return {
+        key: [f"{_C}{module}.py::{study.test}" for module, study in studies]
+        for key, studies in declared_studies().items()
     }
-    studies = [tuple(s) for s in module._studies()]
-    studies += [(n, d, "bca") for n, d in module.BCA_STUDIES]
-    out = {}
-    for name, data, method in studies:
-        cases = [name] + ([f"{name}[complete]"] if data == "complete" else [])
-        for label in module._targets(name, method):
-            head = label.split("@")[0]
-            if head.startswith("param:"):
-                key = ("param_cb", None)
-            elif head in module.ON:
-                key = ("cb", head)
-            else:
-                key = {
-                    "quantile": ("quantile_cb", "qf"),
-                    "mean": ("mean_cb", None),
-                    "cs": ("cs_cb", None),
-                    "rmst": ("rmst_cb", None),
-                    "mrl": ("mrl_cb", "mrl"),
-                }[head]
-            for case in cases:
-                out.setdefault(
-                    (case, *key, method),
-                    node + f"{names[method]}[{name}-{data}]",
-                )
-    for name in module.PROBABILITY:
-        for method in module.PROBABILITY_METHODS:
-            out.setdefault(
-                (name, "param_cb", None, method),
-                node + f"test_probability_models[{name}]",
-            )
-    return out
 
 
 def evidence_for(case, function, target, kind, coverage):
@@ -2745,7 +2329,8 @@ def evidence_for(case, function, target, kind, coverage):
             (case, function, "*", kind),
         ):
             if key in table:
-                return label, table[key]
+                node = table[key]
+                return label, node if isinstance(node, str) else node[0]
     return None, None
 
 
@@ -3021,7 +2606,7 @@ class _Builder:
         self.cache = cache
         self.T = test_options
         self.decisions = _decisions(ROOT / "DECISIONS.md")
-        self.coverage = {**_plain_family_studies(), **COVERAGE_STUDIES}
+        self.coverage = coverage_studies()
         self.reasons: list[str] = list(into["reasons"])
         self._reason_id = {text: i for i, text in enumerate(self.reasons)}
         #: refusals by design that DECISIONS.md may close, for review
@@ -3387,12 +2972,12 @@ def build(args):
             if case["case"] not in builder.cache
             for row in case["rows"]
         }
-    # every evidence entry names a row of the matrix (a misspelt case or
-    # target would credit nothing, silently)
-    tables = {**REFERENCE_TESTS, **COVERAGE_STUDIES}
+    # every recorded reference names a row of the matrix (a misspelt case
+    # or target would credit nothing, silently; the studies' declarations
+    # are checked by surpyval/tests/test_coverage_map.py)
     stray = sorted(
         str(key)
-        for key in tables
+        for key in REFERENCE_TESTS
         if (key[0], key[1]) not in {(c, f) for c, f, _ in builder.rows_seen}
         or (
             key[2] != "*" and (key[0], key[1], key[2]) not in builder.rows_seen
@@ -3400,7 +2985,7 @@ def build(args):
     )
     if stray:
         raise SystemExit(
-            "evidence entries that match no row of the matrix: "
+            "REFERENCE_TESTS entries that match no row of the matrix: "
             + "; ".join(stray)
         )
     made_on = _made_on(builder.cache)
@@ -4144,6 +3729,38 @@ def annotate(path):
     print(f"wrote {path.relative_to(ROOT)}")
 
 
+def annotate_studies(data, coverage):
+    """Mark the offered cells of ``data`` (the JSON's) that a study in
+    ``coverage`` covers, and unmark the others; a cell with a reference
+    keeps it, and so does one whose study still covers it. Returns the
+    data."""
+    sources = data["sources"]
+    ids = {node: i for i, node in enumerate(sources)}
+    for case in data["cases"]:
+        for row in case["rows"]:
+            for kind, cell in row["cells"].items():
+                if cell["state"] != OFFERED:
+                    continue
+                if cell.get("evidence") == "reference":
+                    continue
+                key = (case["case"], row["function"], row["target"], kind)
+                studies = coverage.get(key, [])
+                cited = cell.get("source")
+                if cited is not None and sources[cited] in studies:
+                    continue
+                cell.pop("evidence", None)
+                cell.pop("source", None)
+                if not studies:
+                    continue
+                node = studies[0]
+                if node not in ids:
+                    ids[node] = len(sources)
+                    sources.append(node)
+                cell["evidence"] = "coverage"
+                cell["source"] = ids[node]
+    return data
+
+
 def has_checks(data):
     """Whether the data mark the cells a user can check (built after the
     coverage check's column was added)."""
@@ -4428,8 +4045,7 @@ SYMBOLS = (
     (
         "c",
         "(after a symbol) a coverage study is recorded: a calibration "
-        "study declares it (COVERAGE_STUDIES, or the plain families' "
-        "study's own declarations)",
+        "study declares it",
     ),
     ("·", "not a kind this function takes"),
 )
@@ -4630,10 +4246,11 @@ def render(data):
         'others can show either way. "Still running at the limit" depends '
         "on the machine and its load: the same call can finish under the "
         f"limit elsewhere. {_not_timed_alone(data)} "
-        "The evidence marks (r, c) are recorded by hand, in the script's "
-        "``REFERENCE_TESTS`` and ``COVERAGE_STUDIES``, and are filled in "
-        "as references are added: a cell with none says that none is "
-        "recorded, not that none exists."
+        "The references (r) are recorded by hand, in the script's "
+        "``REFERENCE_TESTS``, and are filled in as they are added: a cell "
+        "with none says that none is recorded, not that none exists. The "
+        "coverage studies (c) say themselves what they cover, and "
+        ":doc:`Coverage Map` lists them by bound."
     )
     add("")
     add("Legend")
@@ -4861,9 +4478,9 @@ def _render_lists(data, add):
     add("-----------------------------------")
     add("")
     add(
-        "An offered kind with no entry in ``REFERENCE_TESTS`` or "
-        "``COVERAGE_STUDIES``: no test or study is recorded for it yet. "
-        "The tables are filled in by hand as each reference is opened and "
+        "An offered kind with no entry in ``REFERENCE_TESTS`` that no "
+        "coverage study declares: none is recorded for it yet. The table of "
+        "references is filled in by hand as each is opened and "
         "confirmed, so this list is an upper bound on what lacks one. By "
         "model class, each function and kind with its number of cases."
     )
@@ -5158,6 +4775,7 @@ def check():
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    _check_package()
     workers = {
         "_worker": lambda a: probe_case(a[0], a[1], float(a[2])),
         "_extras": lambda a: extras_case(a[0], a[1], float(a[2])),
@@ -5241,6 +4859,11 @@ def main(argv=None):
         "and render",
     )
     sub.add_parser(
+        "studies",
+        help="mark in the JSON the cells a coverage study declares, "
+        "and render",
+    )
+    sub.add_parser(
         "survey", help="print the survey's view (a row a model class)"
     )
     args = parser.parse_args(argv)
@@ -5264,6 +4887,11 @@ def main(argv=None):
     elif args.step == "annotate":
         annotate(JSON_PATH)
         PAGE_PATH.write_text(render(json.loads(JSON_PATH.read_text())))
+    elif args.step == "studies":
+        data = json.loads(JSON_PATH.read_text())
+        annotate_studies(data, coverage_studies())
+        JSON_PATH.write_text(dump(data))
+        PAGE_PATH.write_text(render(data))
     elif args.step == "survey":
         data = json.loads(JSON_PATH.read_text())
         print(json.dumps(survey_view(data), indent=1))

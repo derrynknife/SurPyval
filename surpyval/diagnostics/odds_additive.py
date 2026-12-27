@@ -88,8 +88,13 @@ from typing import Any
 import numpy as np
 from scipy.stats import chi2, norm
 
+from surpyval.univariate.regression._risk_set_least_squares import (
+    RiskSetLeastSquares,
+    from_the_middle,
+)
 from surpyval.utils.aliases import canonical_name
-from surpyval.utils.no_maximum import AT_A_MAXIMUM
+from surpyval.utils.errors import NotAvailable
+from surpyval.utils.no_maximum import ordinary_maximum
 from surpyval.utils.warnings import ignoring_warnings
 
 from ._shared import _covariate_kind, _fmt
@@ -327,7 +332,7 @@ def _fit_split(
         )
     if (
         _is_parametric(model)
-        and fit.maximum not in AT_A_MAXIMUM
+        and not ordinary_maximum(fit)
         and _UNVERIFIED not in ctx.notes
     ):
         ctx.notes.append(_UNVERIFIED)
@@ -335,9 +340,9 @@ def _fit_split(
 
 
 _UNVERIFIED = (
-    "A parametric refit behind the trend tests did not reach a verified "
-    "maximum (as the additive hazards fits often end on the boundary of "
-    "their support); its likelihood-ratio test is approximate."
+    "A parametric refit behind the trend tests did not reach an ordinary "
+    "maximum (additive hazards fits often end on the boundary of their "
+    "support); its likelihood-ratio test is approximate."
 )
 
 
@@ -736,39 +741,15 @@ def aalen_cumulative_coefficients(
     c = np.zeros(x.size, int) if c is None else np.asarray(c, dtype=int)
     n = np.ones(x.size) if n is None else np.asarray(n, dtype=float)
     tl = np.full(x.size, -np.inf) if tl is None else np.asarray(tl, float)
-    X = np.column_stack([np.ones(x.size), Z])
-    q = X.shape[1]
-    events = c == 0
-    times = np.unique(x[events])
-    XX = n[:, None, None] * X[:, :, None] * X[:, None, :]
-
-    def summed(keys: np.ndarray, values: np.ndarray) -> np.ndarray:
-        # sum of values over the rows with key >= each time
-        order = np.argsort(keys)
-        total = np.concatenate(
-            [np.zeros((1,) + values.shape[1:]), np.cumsum(values[order], 0)]
-        )
-        return total[-1] - total[np.searchsorted(keys[order], times, "left")]
-
-    # at risk at t: entered before t (tl < t) and not yet out (x >= t)
-    S2 = summed(x, XX) - summed(tl, XX)
-    bucket = np.searchsorted(times, x[events])
-    E1 = np.zeros((times.size, q))
-    np.add.at(E1, bucket, (n[events])[:, None] * X[events])
-    E2 = np.zeros((times.size, q, q))
-    np.add.at(E2, bucket, XX[events])
-    dB, dV = [], []
-    for k in range(times.size):
-        if np.linalg.matrix_rank(S2[k]) < q:
-            break
-        inv = np.linalg.inv(S2[k])
-        dB.append(inv @ E1[k])
-        dV.append(np.diag(inv @ E2[k] @ inv))
-    kept = len(dB)
+    at_risk = RiskSetLeastSquares(x, tl, n, Z, np.unique(x[c == 0]))
+    dB, dC = at_risk.increments(x, c, n)
+    units = at_risk.units
+    back = from_the_middle(units.centre) @ units.back
+    cov = back @ np.cumsum(dC, axis=0) @ back.T
     return {
-        "time": times[:kept],
-        "cum": np.cumsum(np.reshape(dB, (kept, q)), axis=0),
-        "var": np.cumsum(np.reshape(dV, (kept, q)), axis=0),
+        "time": at_risk.times,
+        "cum": np.cumsum(dB, axis=0) @ back.T,
+        "var": np.diagonal(cov, axis1=1, axis2=2).copy(),
     }
 
 
@@ -843,6 +824,11 @@ _CENSORED_INSTEAD = (
 
 def _validate(model: Any) -> None:
     label = "ProportionalOdds" if _is_po(model) else "AdditiveHazards"
+    from surpyval.univariate.regression._penalised import refuse_if_penalised
+
+    # A penalised fit has no p-values, and these checks are all tests; the
+    # message is the one its covariance gives.
+    refuse_if_penalised(model)
     if _is_parametric(model):
         label = "this model"
         if getattr(model, "data", None) is None or getattr(
@@ -855,7 +841,7 @@ def _validate(model: Any) -> None:
             )
         c = np.asarray(model.data.c)
         if np.any((c == -1) | (c == 2)):
-            raise NotImplementedError(
+            raise NotAvailable(
                 "diagnose() does not check a parametric proportional odds "
                 "or additive hazards model fitted to left- or "
                 "interval-censored data: its trend tests split each row's "
@@ -864,21 +850,13 @@ def _validate(model: Any) -> None:
             )
         t = np.asarray(model.data.t, dtype=float)
         if np.any(np.isfinite(t[:, 1])):
-            raise NotImplementedError(
+            raise NotAvailable(
                 "diagnose() does not check a parametric proportional odds "
                 "or additive hazards model fitted to right-truncated data "
                 "(a finite tr): its trend tests split each row at the cut "
                 "times, which a right-truncated row cannot be split by. "
                 + _CENSORED_INSTEAD
             )
-    else:
-        from surpyval.univariate.regression._penalised import (
-            refuse_if_penalised,
-        )
-
-        # A penalised semi-parametric fit has no p-values; the message is
-        # the one its covariance gives.
-        refuse_if_penalised(model)
     if not _is_parametric(model) and getattr(model, "_fit_data", None) is None:
         raise ValueError(
             "diagnose() needs the data the model was fitted to, which a "

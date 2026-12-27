@@ -116,6 +116,43 @@ def test_cure_fraction_posterior(fitted):
     )
 
 
+@pytest.mark.parametrize(
+    "fitter",
+    [
+        sp.MixtureCure(sp.Weibull, covariates={"alpha": [1]}),
+        sp.MixtureCure(sp.Weibull),
+        sp.MixtureCure(sp.Weibull, incidence="probit"),
+        sp.MixtureCure(sp.Weibull, incidence="cloglog"),
+        sp.PromotionTimeCure(sp.Weibull),
+        sp.ZeroInflated(sp.Weibull),
+    ],
+    ids=["latency-only", "logit", "probit", "cloglog", "theta", "f0"],
+)
+def test_the_share_at_all_draws_is_that_of_each(fitter):
+    # Computed at once; it was a model built at each draw, 0.1 to 0.3 s a
+    # call
+    x, Z, c, life = _cure(40.0)
+    rng = np.random.default_rng(9)
+    Z = np.column_stack([Z, rng.normal(size=len(x))])
+    share = "cure"
+    if fitter.name.endswith("ZeroInflated"):
+        share = "doa"
+        x, c = np.where(rng.random(len(x)) < 0.2, 0.0, life), None
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = fitter.fit_bayes(x, Z, c)
+    row = [[1.0, -0.7]]
+    each = [
+        getattr(model.mle.with_params(p), f"{share}_probability")(row)
+        for p in model._draws()
+    ]
+    np.testing.assert_allclose(
+        getattr(model, f"_{share}_draws")(row), each, rtol=1e-12
+    )
+    with pytest.raises(ValueError, match="one covariate row"):
+        getattr(model, f"{share}_cri")(Z[:2])
+
+
 def test_poor_follow_up_warns():
     x, Z, c, _ = _cure(6.0)
     assert (

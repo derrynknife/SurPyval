@@ -213,7 +213,7 @@ def test_royston_parmar_is_the_family_on_the_spline(fitter, l1_ratio):
         x, Z, c=c, penalizer=0.05, l1_ratio=l1_ratio
     )
     np.testing.assert_array_equal(model.params, direct.params)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.penalty.effective_df == direct.penalty.effective_df
     if l1_ratio == 1.0:
         assert np.any(model.params[-4:] == 0)
@@ -269,7 +269,7 @@ def test_fit_tvc_penalised_counts_subjects_as_glmnet_rescaled(setting):
     model = CoxPH.fit_tvc(
         i, start, stop, c, Z, penalizer=lam, l1_ratio=alpha, tie_method=ties
     )
-    assert model.is_tvc and model.maximum == "verified"
+    assert model.is_tvc and model.maximum == "not proven"
     ref = np.asarray(GLMNET_TVC_SUBJECTS[setting])
     np.testing.assert_array_equal(model.params == 0, ref == 0)
     np.testing.assert_allclose(model.params, ref, rtol=1e-6, atol=1e-10)
@@ -395,7 +395,7 @@ def test_cause_specific_cox_matches_glmnet_per_cause(setting):
     model = CompetingRisksProportionalHazards.fit(
         x, Z, e, penalizer=lam, l1_ratio=alpha, tie_method=ties
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     for cause, row in model.event_idx_map.items():
         ref = np.asarray(GLMNET_CAUSES[(ties, lam, alpha, cause)])
         got = model.betas[row]
@@ -445,7 +445,7 @@ def test_hpp_matches_glmnet_poisson(setting):
     model = ProportionalIntensityHPP.fit(
         x, Z, i=np.arange(x.size), c=c, penalizer=lam, l1_ratio=alpha
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     intercept, ref = GLMNET_HPP[setting]
     ref = np.asarray(ref)
     np.testing.assert_allclose(np.log(model.params[0]), intercept, rtol=1e-6)
@@ -520,7 +520,7 @@ def test_distributional_on_the_scale_is_weibull_aft(l1_ratio):
         covariates={"alpha": [0, 1, 2]},
     )
     aft = WeibullAFT.fit(x, Z, c=c, penalizer=0.05, l1_ratio=l1_ratio)
-    assert model.maximum == aft.maximum == "verified"
+    assert model.maximum == aft.maximum == "not proven"
     np.testing.assert_allclose(model.params[:2], aft.params[:2], rtol=1e-7)
     np.testing.assert_array_equal(model.params[2:] == 0, aft.params[2:] == 0)
     np.testing.assert_allclose(
@@ -570,7 +570,7 @@ def test_distributional_optimality_conditions_per_parameter_penalty():
     x, Z, c = _distributional_data()
     lam = {"alpha": 0.02, "beta": 0.1}
     model = WeibullDistributional.fit(x, Z, c=c, penalizer=lam, l1_ratio=1.0)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     np.testing.assert_array_equal(
         model.penalty.penalizer, [0.02, 0.02, 0.02, 0.1, 0.1, 0.1]
     )

@@ -1,7 +1,11 @@
 from autograd import numpy as np
 from numpy import ndarray
 
-from surpyval.univariate.regression.accelerated_life.lifemodel import LifeModel
+from surpyval.univariate.regression.accelerated_life.lifemodel import (
+    LifeModel,
+    LinearForm,
+)
+from surpyval.utils.linalg import finite_lstsq
 
 
 class DualExponential_(LifeModel):
@@ -101,7 +105,7 @@ class DualExponential_(LifeModel):
         A = np.atleast_2d(Z)
         A = 1.0 / np.hstack([np.ones(Z.shape[0]).reshape(-1, 1), Z])
         y = np.log(life)
-        c, a, b = np.linalg.lstsq(A, y, rcond=None)[0]
+        c, a, b = finite_lstsq(A, y, rcond=None)[0]
         return [a, b, np.exp(c)]
 
     def _stress_terms(
@@ -109,6 +113,9 @@ class DualExponential_(LifeModel):
     ) -> "tuple[ndarray, tuple[str, ...], bool] | None":
         # log L = log c + a / s1 + b / s2
         return 1.0 / np.atleast_2d(Z), ("a", "b"), True
+
+    def _linear_form(self) -> LinearForm:
+        return LinearForm("c", (("a", "inverse"), ("b", "inverse")))
 
 
 DualExponential = DualExponential_()

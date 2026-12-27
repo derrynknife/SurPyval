@@ -2,10 +2,12 @@
 ``likelihood_ratio_test()``."""
 
 import numpy as np
+import pandas as pd
 import pytest
 
 import surpyval as sp
 from surpyval.datasets import load_rossi_static
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 SEVEN = ["fin", "age", "race", "wexp", "mar", "paro", "prio"]
 
@@ -382,3 +384,49 @@ def test_royston_parmar_lrt_with_a_fixed_spline_coefficient_is_refused(rossi):
     with pytest.raises(ValueError, match="held fixed") as err:
         model.likelihood_ratio_test()
     assert "log_likelihood" in str(err.value)
+
+
+@pytest.mark.parametrize("name", ["WeibullPH", "LogNormalAFT", "WeibullPO"])
+def test_a_group_with_no_failure_has_its_limit_for_a_statistic(name):
+    # Data in which nothing failed in one of three groups are refused, so
+    # there is no model to test. Fitted all the same, the likelihood is at
+    # its limit: that of the other two groups, as the third's units are then
+    # sure to be running
+    rng = np.random.default_rng(4)
+    group = np.repeat([0, 1, 2], 20)
+    life = 10 * rng.weibull(2.0, 60) * np.array([1.0, 1.4, 1.0])[group]
+    x, c = np.minimum(life, 9.0), (life > 9.0).astype(int)
+    x[group == 2], c[group == 2] = 9.0, 1
+    Z = np.column_stack([group == 1, group == 2]).astype(float)
+    fitter, others = getattr(sp, name), group != 2
+    with pytest.raises(NoFiniteMaximumError, match="'coef_1' grows"):
+        fitter.fit(x, Z, c=c)
+    with fit_anyway(), pytest.warns(UserWarning, match="No finite maximum"):
+        model = fitter.fit(x, Z, c=c)
+    found = model.likelihood_ratio_test()
+    limit = fitter.fit(x[others], Z[others, :1], c=c[others])
+    null = model.distribution.fit(x, c)
+    by_hand = 2 * (limit.log_likelihood - null.log_likelihood)
+    assert found["statistic"] == pytest.approx(by_hand, abs=1e-4)
+    assert found["df"] == 2
+
+
+def test_one_parameters_covariates_of_a_fit_from_a_frame():
+    # The null fit was asked to hold beta_load, a name that a fit of the
+    # bare matrix does not have
+    rng = np.random.default_rng(3)
+    load, heat = rng.uniform(0, 1, (2, 60))
+    x = 10 * np.exp(-0.5 * load) * rng.weibull(1.2 * np.exp(load))
+    df = pd.DataFrame({"x": x, "load": load, "heat": heat})
+    fitter = sp.WeibullDistributional
+    named = fitter.fit_from_df(
+        df, x_col="x", Z_cols=["load", "heat"], fixed={"alpha_heat": 0.0}
+    )
+    plain = fitter.fit(
+        x, df[["load", "heat"]].to_numpy(), fixed={"alpha_coef_1": 0.0}
+    )
+    for parameter, k in (("alpha", 1), ("beta", 2)):
+        got = named.likelihood_ratio_test(parameter=parameter)
+        want = plain.likelihood_ratio_test(parameter=parameter)
+        assert got["df"] == want["df"] == k
+        assert got["statistic"] == pytest.approx(want["statistic"], abs=1e-6)

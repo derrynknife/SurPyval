@@ -36,6 +36,7 @@ from scipy import stats
 import surpyval as sp
 from surpyval.degradation import GammaProcess
 from surpyval.tests.bayes import kit
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     process_pool,
@@ -48,6 +49,10 @@ from surpyval.tests.calibration._montecarlo import (
 MODULES = (
     "surpyval/degradation/",
     "surpyval/univariate/parametric/distributions/lognormal.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound(
+    "the Bayesian gamma process fit, which is not a registry case"
 )
 
 pytestmark = pytest.mark.calibration

@@ -94,7 +94,7 @@ def _fit(lam):
 
 def test_the_stalled_lasso_fit_reaches_its_minimum():
     model = _fit(STALLED)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     x, Z, c = _rossi()
     f, theta = _objective(model, x, Z, c)
     # The objective the model reports is its own, and below the stall.
@@ -120,7 +120,7 @@ def test_the_objective_falls_as_the_penalty_falls():
     values = []
     for lam in lams:
         model = _fit(lam)
-        assert model.maximum == "verified"
+        assert model.maximum == "not proven"
         f, theta = _objective(model, x, Z, c)
         values.append(f(theta))
     # Largest penalty first: each next value is no larger.

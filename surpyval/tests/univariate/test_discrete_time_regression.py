@@ -239,7 +239,10 @@ def test_lr_bound_on_log_H_is_the_linear_profile_where_they_agree():
 def test_lr_bound_holds_the_deviance_at_its_critical_value():
     from scipy import stats
 
-    from surpyval.univariate.binomial_regression import _log_likelihood
+    from surpyval.univariate.binomial_regression import (
+        _log_likelihood,
+        score_and_information,
+    )
     from surpyval.univariate.discrete_time_regression import _held
 
     m = DiscreteTimeRegression.fit(X, Z, C, baseline="log")
@@ -252,7 +255,13 @@ def test_lr_bound_holds_the_deviance_at_its_critical_value():
     lo, hi = np.log(m.cb(4.0, Z[5], on="Hf", method="lr"))
     crit = stats.norm.ppf(0.975) ** 2
     for t in (lo, hi):
-        b, ll = _held(d.y, d.m, d.X, m.link, g, t, m._bs)
+        b, ll = _held(
+            lambda b: _log_likelihood(d.y, d.m, m.link, d.X @ b),
+            lambda b: score_and_information(d.y, d.m, d.X, m.link, d.X @ b),
+            g,
+            t,
+            m._bs,
+        )
         assert abs(g(b)[0] - t) < 1e-10
         assert_allclose(2 * (m.log_likelihood - ll), crit, rtol=1e-7)
         assert ll == _log_likelihood(d.y, d.m, m.link, d.X @ b)
@@ -278,7 +287,8 @@ def test_bootstrap_is_seeded_and_counts_open_refits():
     """The same seed gives the same refits: the same bounds, and one
     warning each counting the same refits with no finite maximum (16
     units, a binary covariate: a resample can leave a level without a
-    failure)."""
+    failure). Of a fourth the search stalls 4e-11 below the maximum, which
+    the proof of it settles."""
     m = DiscreteTimeRegression.fit(X, Z, C)
     kw = {"method": "bootstrap", "n_boot": 30, "random_state": 4}
     with warnings.catch_warnings(record=True) as caught:
@@ -291,8 +301,8 @@ def test_bootstrap_is_seeded_and_counts_open_refits():
         str(w.message) for w in caught if "did not reach" in str(w.message)
     ]
     assert len(said) == 3 and len(set(said)) == 1
-    assert said[0].startswith("4 of the 30 bootstrap refits did not reach")
-    assert "4 with no finite maximum, kept" in said[0]
+    assert said[0].startswith("3 of the 30 bootstrap refits did not reach")
+    assert "3 with no finite maximum, kept" in said[0]
     assert a[0] <= m.sf(3, Z[0]) <= a[1]
     assert pc[0] < m.beta[0] < pc[1]
     with pytest.raises(ValueError, match="n_boot"):
@@ -481,7 +491,7 @@ def test_the_hazard_with_no_failure_was_0_632():
     m = DiscreteTimeRegression.fit(
         [1, 2, 3, 4, 5, 6], c=[1, 0, 1, 1, 1, 1], baseline="constant"
     )
-    kw = dict(method="bootstrap", random_state=1)
+    kw = dict(method="bootstrap", n_boot=200, random_state=1)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         lo, hi = m.cb(2, on="hf", **kw)
@@ -585,7 +595,7 @@ def test_fit_from_df_names_and_formula():
     assert_allclose(
         m.sf(3, df[["heavy", "load"]].iloc[:2]), m.sf(3, Z[:2]), rtol=1e-12
     )
-    with pytest.raises(ValueError, match="c_col names the column"):
+    with pytest.raises(ValueError, match="c_col='cc' is not a column"):
         DiscreteTimeRegression.fit_from_df(df, x_col="landings", c_col="cc")
 
 
@@ -766,3 +776,34 @@ def test_bca_contract():
     assert_allclose(two, np.column_stack([lower, upper]), rtol=0)
     with pytest.raises(ValueError, match="no exact bound"):
         m.param_cb("coef_1", method="exact")
+
+
+def test_the_probit_log_baseline_at_infinity():
+    """``Phi(a + g log k)`` with ``g < 0`` falls faster than any power of
+    ``k``, so its sum converges and the survival does not reach 0; the
+    limit is not worked out (``nan``) rather than given as 0."""
+    x = np.array([1] * 30 + [2] * 14 + [3] * 8 + [4] * 5 + [9] * 43)
+    c = np.array([0] * 57 + [1] * 43)
+    m = DiscreteTimeRegression.fit(x, c=c, link="probit", baseline="log")
+    assert -1 < m.params[1] < 0
+    far = m.sf([1e4, 1e5, 1e6])
+    assert np.ptp(far) < 1e-3 and far[-1] > 0.1
+    assert np.isnan(m.sf(np.inf))
+
+
+@pytest.mark.parametrize("baseline", ["constant", "free"])
+def test_covariates_that_overlap_by_a_hair_have_a_maximum(baseline):
+    """Six units at one count: the third survived at a covariate above one
+    that failed by 1e-9, which was refused as separated. As much below it,
+    there is none."""
+    x, c = np.ones(6), [1, 1, 1, 0, 0, 0]
+    model = DiscreteTimeRegression.fit(
+        x, [0, 1, 2 + 1e-9, 2, 3, 4], c, baseline=baseline, link="logit"
+    )
+    assert 5 < model.beta[0] < 40
+    np.testing.assert_allclose(model.log_likelihood, -2 * np.log(2), atol=1e-4)
+    for gap in (0.0, 1e-9):
+        with pytest.raises(ValueError, match="separate the units"):
+            DiscreteTimeRegression.fit(
+                x, [0, 1, 2 - gap, 2, 3, 4], c, baseline=baseline
+            )

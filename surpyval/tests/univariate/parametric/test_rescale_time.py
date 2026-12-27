@@ -115,9 +115,10 @@ def test_bounds_of_every_kind_are_the_refits(plain):
                 rtol=1e-6,
                 err_msg=method,
             )
+        kw = dict(on="sf", method="bootstrap", n_boot=200, random_state=7)
         np.testing.assert_allclose(
-            new.cb(T, on="sf", method="bootstrap", random_state=7),
-            ref.cb(T, on="sf", method="bootstrap", random_state=7),
+            new.cb(T, **kw),
+            ref.cb(T, **kw),
             rtol=1e-6,
         )
         np.testing.assert_allclose(

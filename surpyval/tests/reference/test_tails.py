@@ -237,6 +237,128 @@ def test_accuracy_in_the_tails(key):
     )
 
 
+# ``PromotionTime(F0)``: ``exp(-theta F0(t))``, every function of which is an
+# exact one of F0's, whose 50-digit values are in the file.
+PROMOTION_F0 = sorted(
+    {name for name, _, _ in GROUPS}
+    & {
+        "Weibull",
+        "Gamma",
+        "LogNormal",
+        "LogLogistic",
+        "Rayleigh",
+        "InverseGaussian",
+        "BirnbaumSaunders",
+        "GeneralizedGamma",
+        "ExpoWeibull",
+    }
+)
+#: The ceilings: next to nobody fails, half do, next to nobody is left (a
+#: share of 2e-22 that never fails), and a share below the smallest double.
+THETAS = (1e-6, 0.7, 50.0, 1e3)
+
+
+def _promotion_truth(mp, theta, F, f, log_f, sF, sf, s_log_f):
+    """(value, sensitivity) of each function of the promotion-time law from
+    F0's ``ff``, ``df`` and ``log_df``, and the sensitivities of those."""
+    H, sH = theta * F, theta * (F + sF)
+    h, sh = theta * f, theta * (f + sf)
+    S, P = mp.exp(-H), -mp.expm1(-H)
+    out = {
+        "Hf": (H, sH),
+        "hf": (h, sh),
+        "sf": (S, S * sH),
+        "ff": (P, S * sH),
+        "log_sf": (-H, sH),
+        "log_ff": (
+            (mp.log1p(-S) if H > 1 else mp.log(P), S * sH / P)
+            if P
+            else (-mp.inf, 0)
+        ),
+        "log_df": (mp.log(theta) + log_f - H, 1 + s_log_f + sH),
+    }
+    if not mp.isinf(h):
+        out["df"] = (h * S, S * (sh + h * sH))
+    else:
+        out["df"] = (h, 0)
+    return out
+
+
+@pytest.mark.parametrize("theta", THETAS)
+@pytest.mark.parametrize("name", PROMOTION_F0)
+def test_promotion_time_in_the_tails(name, theta):
+    mp = pytest.importorskip("mpmath").mp.clone()
+    mp.dps = 50
+    law = distributions.PromotionTime(getattr(distributions, name))
+    names, exact = _functions(), mp.mpf(theta)
+    failures, checked = [], 0
+
+    def check(fn, got, value, sens, where):
+        text = mp.nstr(value, 25)
+        problem = _problem(fn, float(got), text, mp.nstr(sens, 5), False)
+        if problem:
+            failures.append(f"{fn} at {where}: {problem}: {got!r}, {text}")
+
+    for case in _content()["cases"]:
+        if case["dist"] != name:
+            continue
+        params = [*case["params"], theta]
+        with warnings.catch_warnings(), np.errstate(all="ignore"):
+            warnings.simplefilter("ignore")
+            x = np.asarray(case["x"], dtype=float)
+            ours = {
+                fn: np.asarray(getattr(law, fn)(x, *params)) for fn in names
+            }
+        for i, (values, sens) in enumerate(zip(case["values"], case["sens"])):
+            at = {fn: mp.mpf(v) for fn, v in zip(names, values)}
+            by = {fn: mp.mpf(v) for fn, v in zip(names, sens)}
+            truth = _promotion_truth(
+                mp,
+                exact,
+                *(at[fn] for fn in ("ff", "df", "log_df")),
+                *(by[fn] for fn in ("ff", "df", "log_df")),
+            )
+            for fn, (value, s) in truth.items():
+                check(fn, ours[fn][i], value, s, (params, case["x"][i]))
+                checked += 1
+        # The quantiles: F0's at u is the law's at 1 - exp(-theta u). The
+        # file's sensitivity is to F0's parameters; that to the probability
+        # and to theta is u / f0 at the quantile, for a rounding of u and
+        # ``moved`` for one of the point
+        for u, value, s in zip(
+            case["qf"]["u"], case["qf"]["value"], case["qf"]["sens"]
+        ):
+            H = exact * mp.mpf(u)
+            with np.errstate(all="ignore"):
+                f0 = getattr(distributions, name).df(
+                    float(value), *case["params"]
+                )
+            density = mp.mpf(float(f0)) if 0 < f0 < np.inf else mp.inf
+            for fn, point, moved in (
+                ("qf", -mp.expm1(-H), mp.expm1(H) / H if H else mp.mpf(1)),
+                ("isf", mp.exp(-H), 1 / H if H else mp.mpf(1)),
+            ):
+                # (Left out: a point next to the ceiling, or to 0 or 1, where
+                # writing it as a double moves u by a part of 1 - u, and so
+                # may ask for another quantile, or for none)
+                if not TINY < float(point) < 1 or ULPS * EPS * moved * mp.mpf(
+                    u
+                ) > 1e-6 * (1 - mp.mpf(u)):
+                    continue
+                with np.errstate(all="ignore"):
+                    got = getattr(law, fn)(float(point), *params)
+                check(
+                    fn,
+                    got,
+                    mp.mpf(value),
+                    mp.mpf(s) + (1 + moved) * mp.mpf(u) / density,
+                    (params, float(point)),
+                )
+                checked += 1
+    assert checked > 100
+    assert not failures, f"{len(failures)} of {checked}; {failures[:3]}"
+
+
 def test_every_known_failure_is_a_group():
     assert set(KNOWN_FAILURES) <= set(GROUPS)
     assert NON_STRICT <= set(KNOWN_FAILURES)

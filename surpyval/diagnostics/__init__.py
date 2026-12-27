@@ -43,7 +43,7 @@ regressions (:mod:`.distributional`) and Aalen's additive hazards model
 (:mod:`.aalen_additive`), with the
 calibration check (:mod:`.calibration`, #881) in the Cox and PH/AFT
 families. A model with none (Buckley-James, for one)
-refuses with ``NotImplementedError``, saying what to check it with
+refuses with a ``ValueError``, saying what to check it with
 meanwhile (:data:`.registry.PENDING`); so does a model with neither.
 Some models of a built family are refused for good, with the alternative
 named in the refusal: a discrete distribution, a distribution whose
@@ -100,7 +100,7 @@ to copy. The steps:
    - ``validate(model)``: raise, with a message that names the fix, for
      a model of the family the checks cannot handle (restored without
      its data, no finite maximum, an option not supported yet, a kind of
-     model the checks do not cover by design -- ``NotImplementedError``
+     model the checks do not cover by design -- ``NotAvailable``,
      saying what to do instead for the last two; a message names no issue
      number, and a permanent refusal does not say "not yet").
    - ``notes(ctx)``: the notes every report of the family carries (what

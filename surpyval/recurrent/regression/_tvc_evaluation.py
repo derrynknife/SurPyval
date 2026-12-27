@@ -26,6 +26,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.recurrent.inference import check_alpha_ci
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import BOUNDS, check_option
@@ -91,7 +92,7 @@ class TVCEvaluationMixin:
         else:
             schedule = as_step_schedule(Z, xl)
         if isinstance(schedule, CovariatePath):
-            raise NotImplementedError(
+            raise NotAvailable(
                 "Z is a CovariatePath (a covariate that changes "
                 "continuously): the proportional-intensity models follow "
                 "step schedules only. Approximate the path by a "

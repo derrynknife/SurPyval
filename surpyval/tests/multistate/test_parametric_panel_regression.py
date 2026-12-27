@@ -105,7 +105,7 @@ def test_exponential_ph_is_panel_multistate_regression(small, clock):
         model = ParametricPanelMultiStateRegression.fit(
             transitions=TM, model=ExponentialPH, clock=clock, **small
         )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.covariate_names == ["male", "w"]
     assert_allclose(model.log_likelihood, markov.log_likelihood, rtol=1e-10)
     rates = [float(m.params[0]) for m in model._models()]
@@ -294,7 +294,7 @@ def test_recovers_the_weibull_ph_hazards(clock):
         model = ParametricPanelMultiStateRegression.fit(
             transitions=TM, clock=clock, **d
         )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     truth = np.concatenate([[*PARS[p], *BETAS[p]] for p in TM.transitions])
     z = (model.params - truth) / model.standard_errors()
     assert np.all(np.abs(z) < 3), z

@@ -145,8 +145,9 @@ def coordinate(
 #: What a refit that cannot be judged says (:class:`NotKnown`).
 NO_DIGITS = (
     "the likelihood of the truncated or interval-censored rows cannot be "
-    "computed there: the probability of a row's window is a difference that "
-    "has lost its digits, so whether the value is allowed is not known"
+    "computed there: the probability of a row's window is below the "
+    "smallest number there is, or a difference that has lost its digits, so "
+    "whether the value is allowed is not known"
 )
 
 
@@ -1136,9 +1137,12 @@ def _window_error(
 
 def rows_error(model: Any, data: Any, theta: npt.NDArray) -> float:
     """:func:`_window_error` of a regression: how far off its negative
-    log-likelihood of ``data`` can be at ``theta``. Its likelihood takes a
-    window as the difference of two values of ``ff``, whichever is the
-    smaller."""
+    log-likelihood of ``data`` can be at ``theta``, by the form its
+    likelihood takes each window in (``_likelihood.log_window``)."""
+    from surpyval.univariate.regression._likelihood import (
+        model_log_window_error,
+    )
+
     total = 0.0
     for low, high, n, Z in (
         (data.x_tl, data.x_tr, data.n_t, data.Z_t),
@@ -1147,13 +1151,11 @@ def rows_error(model: Any, data: Any, theta: npt.NDArray) -> float:
         both = np.isfinite(low) & np.isfinite(high)
         if not both.any():
             continue
-        with ignoring_warnings(), np.errstate(all="ignore"):
-            F0, F1 = (
-                np.asarray(model.ff(v[both], Z[both], *theta), dtype=float)
-                for v in (low, high)
+        with ignoring_warnings():
+            off = model_log_window_error(
+                model, low[both], high[both], Z[both], *theta
             )
-            lost = 4.0 * np.finfo(float).eps * F1 / np.abs(F1 - F0)
-        total += float(np.sum(np.asarray(n)[both] * lost))
+        total += float(np.sum(np.asarray(n)[both] * off))
     return total if total >= 0 else np.inf
 
 

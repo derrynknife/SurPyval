@@ -31,7 +31,8 @@ from surpyval.utils.event_history_data import (
     refuses_unmodelled_data,
 )
 from surpyval.utils.fitter import singleton_fitter
-from surpyval.utils.no_maximum import warn_unverified
+from surpyval.utils.maximum_proof import concave_state
+from surpyval.utils.no_maximum import reached, warn_unverified
 from surpyval.utils.pickling import Rebuilt
 from surpyval.utils.recurrent_data import accepts_recurrent_surpyval_data
 from surpyval.utils.recurrent_utils import handle_xicn, validate_nhpp_data
@@ -343,7 +344,14 @@ class HPP(BayesFitMixin, CountingProcess):
                 neg_ll, jac, hess, res.x, obj_scale=max(float(n_obs), 1.0)
             )
         )
-        out.maximum = "verified" if verified else "unverified"
+        out.maximum = reached(verified)
+        split = data.split_for_nhpp_likelihood()
+        if verified and not (split["sel_to"].size or split["gap_to"].size):
+            # The events times the log of the rate, less the rate times the
+            # time watched: concave in the log of the rate
+            out.maximum, out.maximum_gap = concave_state(
+                lambda log_rate: -jac(log_rate), res.x, hess(res.x)
+            )
         if not verified:
             warn_unverified("The HPP fit")
 
@@ -414,8 +422,10 @@ class HPP(BayesFitMixin, CountingProcess):
             ids (``np.unique(i)``; read per row when there are as many rows
             as items).
         tr : array_like or scalar, optional
-            Right truncation time of each item, given like ``tl``; the
-            observation window closes there, as a ``c=1`` row would close it.
+            Right truncation time of each item, given like ``tl``: the item
+            is in the data because it had failed by then, and its likelihood
+            is divided by the chance of that. It is not the end of the
+            item's observation, which is a ``c=1`` row.
         init : array_like, optional
             Initial parameter estimates for the optimization.
         windows : dict, optional

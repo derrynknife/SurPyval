@@ -764,7 +764,7 @@ def _theta_pci(model):
 
 def test_pci_shared_hand_likelihood_is_the_models(pci_shared):
     model, d, _ = pci_shared
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.parameter_names[3] == "z0"
     assert model.parameter_names[4].endswith("period [2.5, inf)")
     np.testing.assert_allclose(

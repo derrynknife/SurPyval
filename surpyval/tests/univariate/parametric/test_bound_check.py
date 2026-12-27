@@ -589,7 +589,7 @@ def _weighted():
         ),
         (lambda: surv.WeibullPH.fit(X, Z), "gamma", "unknown parameter"),
         # (what the bound itself refuses, in its own words)
-        (lambda: surv.WeibullAH.fit(X, Z), "beta", "no likelihood-ratio"),
+        (lambda: surv.GammaAH.fit(X, Z), "beta", "no likelihood-ratio"),
     ],
 )
 def test_a_model_it_cannot_check_is_refused(make, x, words):

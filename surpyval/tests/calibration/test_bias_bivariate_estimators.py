@@ -23,6 +23,7 @@ is in ``tests/multivariate/test_bivariate_estimators.py``.
 import numpy as np
 import pytest
 
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import smoke_reps, smoke_run
 from surpyval.tests.multivariate.test_bivariate_estimators import (
     ESTIMATORS,
@@ -38,6 +39,8 @@ MODULES = (
     "surpyval/univariate/nonparametric/nonparametric_fitter.py",
     "surpyval/univariate/parametric/distributions/weibull.py",
 )
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound("the bias of the estimates")
 
 
 @pytest.mark.parametrize("N", [200, 400])

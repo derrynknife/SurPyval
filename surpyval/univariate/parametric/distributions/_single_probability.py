@@ -26,7 +26,9 @@ from surpyval.univariate.parametric.parametric_fitter import (
     reject_structural_params,
 )
 from surpyval.utils.shapes import numeric_array
+from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.units import takes_unit
+from surpyval.utils.ways_out import refuses_arguments
 
 from ..parametric import Parametric
 
@@ -104,7 +106,16 @@ class SingleProbabilityMixin:
         U = uniform_draws(size, random_state)
         return (U <= p).astype(int)
 
+    @refuses_arguments(
+        how="The estimate is the proportion of events, which is the maximum "
+        "likelihood estimate and the only one there is."
+    )
     @takes_unit
+    @refuses_surpyval_data_with(
+        "The fit of an event's probability takes arrays, not a SurpyvalData, "
+        "whose x is a time: give x the outcomes (0 or 1) and n how many "
+        "times each was seen."
+    )
     def fit(
         self, x: npt.ArrayLike, n: npt.NDArray | None = None
     ) -> Parametric:
@@ -150,8 +161,9 @@ class SingleProbabilityMixin:
         n_arr = np.ones_like(x_arr) if n is None else _outcome_counts(n, x_arr)
 
         model = Parametric(self, "MLE", None, False, False, False)
-        # The proportion is the exact maximum
-        model.maximum = "verified"
+        # The proportion is the maximum: the log-likelihood is concave in
+        # it, and highest there over 0 to 1, the ends included
+        model.maximum, model.maximum_gap = "verified", 0.0
         p = (x_arr * n_arr).sum() / n_arr.sum()
         model.params = np.array([p])
         # The bounds on p are computed from these (#580).
@@ -178,7 +190,7 @@ class SingleProbabilityMixin:
         alpha_ci: float,
         bound: str,
         method: str | None,
-        n_boot: Any = 200,
+        n_boot: Any = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
         """``model.param_cb`` for the probability (#580); see
@@ -415,7 +427,7 @@ def probability_bounds(
     bound: str = "two-sided",
     method: str | None = None,
     name: str = "p",
-    n_boot: Any = 200,
+    n_boot: Any = 1000,
     random_state: Any = None,
 ) -> npt.NDArray:
     r"""
@@ -485,7 +497,7 @@ def probability_bounds(
         reason = wald_undefined(p_hat, var, 0, 1)
         if reason is not None:
             # -> probability_bounds -> _probability_cb -> param_cb -> caller
-            warn_wald_undefined(param_name(name), reason, stacklevel=4)
+            warn_wald_undefined(param_name(name), reason)
             return np.full(signs.shape, np.nan)
         return wald_bound_on_support(p_hat, var, 0, 1, alpha_ci, bound, name)
 

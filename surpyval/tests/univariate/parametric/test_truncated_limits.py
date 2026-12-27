@@ -18,6 +18,11 @@ from surpyval.univariate.parametric.fitters._truncated_limits import (
     exponential_limit,
     past_the_family,
 )
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    fit_anyway,
+)
 
 GUMBEL = {
     "x": [-2.758365, -2.459589, -2.459589, -3.419851, -2.459589, -2.459589]
@@ -63,7 +68,10 @@ def fitted(dist, **data):
 
 
 def test_a_gumbel_on_its_way_to_a_constant_rate_says_so():
-    model, said = fitted(sp.Gumbel, **GUMBEL)
+    with pytest.raises(NoFiniteMaximumError, match="every unit entered late"):
+        sp.Gumbel.fit(**GUMBEL)
+    with fit_anyway():
+        model, said = fitted(sp.Gumbel, **GUMBEL)
     assert model.maximum == "no finite maximum"
     assert len(said) == 1 and said[0].startswith("No finite maximum")
     assert "as mu (" in said[0] and "sigma (" in said[0]
@@ -169,7 +177,7 @@ def test_a_gamma_short_of_a_maximum_above_the_law_goes_to_it():
     tl, tr = np.quantile(x, [rng.uniform(0.02, 0.4), rng.uniform(0.6, 0.97)])
     x = x[(x > tl) & (x < tr)][:n]
     model, said = fitted(sp.Gamma, x=x, tl=tl, tr=tr)
-    assert model.maximum == "verified" and said == []
+    assert model.maximum == "not proven" and said == []
     limit = exponential_limit(model.surv_data, True)[0]
     assert model.neg_ll() < limit
     # From where the old search stopped, the way on is to the maximum: by
@@ -257,7 +265,7 @@ def test_a_birnbaum_saunders_goes_to_the_maximum_above_the_limit():
     )
     x = np.round(x[(x > 8) & (x < 90)], 2)
     model, said = fitted(sp.BirnbaumSaunders, x=x, tl=8, tr=90)
-    assert model.maximum == "verified" and said == []
+    assert model.maximum == "not proven" and said == []
     np.testing.assert_allclose(model.params, [5.166, 4.560], rtol=1e-3)
     limit = birnbaum_saunders_limit(model.surv_data)[0]
     assert model.neg_ll() < limit - 0.04
@@ -279,7 +287,7 @@ def test_a_birnbaum_saunders_above_its_limits_goes_to_the_higher_peak():
     x = [65.488, 191.125, 1.871, 42.093, 5.654, 191.125, 191.125, 44.556]
     c = [0, 1, 0, 0, 0, 1, 1, 0]
     model, said = fitted(sp.BirnbaumSaunders, x=x, c=c, tl=1.021)
-    assert model.maximum == "verified" and said == []
+    assert model.maximum == "not proven" and said == []
     np.testing.assert_allclose(model.params, [7.12, 5.80], rtol=2e-3)
 
     def neg_ll(alpha, beta):
@@ -305,7 +313,7 @@ def test_a_higher_peak_at_five_times_the_alpha_is_found():
     x += [1.172, 4.883, 2.493, 9.984, 5.788, 11.822, 1.338, 33.001, 7.959]
     x += [4.528, 1.426, 0.252, 1.495, 4.95, 40.354, 2.403]
     model, said = fitted(sp.BirnbaumSaunders, x=x, tr=53.11460997)
-    assert model.maximum == "verified" and said == []
+    assert model.maximum == "not proven" and said == []
     # (the first peak is at alpha 1.562, beta 4.734)
     first = model.dist._neg_ll_func(
         model.surv_data, 1.562, 4.734, 0.0, 0.0, 1.0
@@ -344,12 +352,12 @@ def test_an_ordinary_truncated_fit_says_nothing(name):
     x = dist.qf(p, *params.get(name, (50.0, 5.0)))
     low, high = float(x[20]), float(x[190])
     model, said = fitted(dist, x=x[21:], tl=low)
-    assert model.maximum == "verified" and said == []
+    assert model.maximum in PASSED_CHECKS and said == []
     if name == "Gamma":  # (whose limit needs an end on the right)
         for ends in ({"tr": high}, {"tl": low, "tr": high}):
             seen = x[21:190] if "tl" in ends else x[:190]
             model, said = fitted(dist, x=seen, **ends)
-            assert model.maximum == "verified" and said == []
+            assert model.maximum == "not proven" and said == []
 
 
 def test_there_is_no_limit_without_the_truncation_it_needs():

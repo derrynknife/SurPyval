@@ -23,6 +23,7 @@ import surpyval as surv
 from surpyval._likelihood_ratio import check as after_search
 from surpyval.tests._helpers import fresh_conformance_fit
 from surpyval.univariate.parametric import _bound_check, _function_check
+from surpyval.univariate.regression._likelihood import model_log_window
 
 X = np.array([2.9, 4.4, 5.8, 6.7, 8.1, 9.0, 10.4, 11.9, 13.6, 17.2])
 C = np.array([0, 0, 1, 0, 0, 0, 1, 0, 0, 1])
@@ -511,7 +512,7 @@ def test_a_model_it_cannot_check_is_refused():
     with pytest.raises(ValueError, match=r"weights w.*cb\(method='wald'\)"):
         weighted.bound_check(8.0, on="sf")
     with pytest.raises(ValueError, match="no likelihood-ratio"):
-        surv.WeibullAH.fit(X, Z).bound_check(8.0, on="sf", Z=[1.0])
+        surv.GammaAH.fit(X, Z).bound_check(8.0, on="sf", Z=[1.0])
 
 
 # -- the result ---------------------------------------------------------------
@@ -641,7 +642,9 @@ def test_issue_2043_a_regressions_windows_without_their_digits():
     # With the quantile held far out every life is long past its window, whose
     # probability, a difference of two values of ff that are 1 to the last
     # digit, was taken as the smallest number there is: a "better fit", by
-    # 1,336 in the drop.
+    # 1,336 in the drop. Such a refit was then refused, as its likelihood was
+    # not known. The likelihood now takes such a window from the survival
+    # function, and is right wherever the refits go.
     x = [5.413, 26.348, 6.311, 7.156, 8.864, 1.67, 7.091, 5.369, 5.19]
     x += [12.248, 21.364, 5.901, 4.299, 5.397, 25.767, 5.828, 12.677]
     x += [6.791, 5.771, 6.568, 2.71]
@@ -682,9 +685,14 @@ def test_issue_2043_a_regressions_windows_without_their_digits():
         assert exact(theta) == pytest.approx(held.neg_ll, abs=1e-4)
         assert not held.verified and held.neg_ll > base
     # A coefficient held far out, by the ordinary fit: 28,091 in the drop
+    # once, and refused after that
     refits = _bound_check._regression_problem(model, "coef_0")
-    with pytest.raises(ValueError, match="has lost its digits"):
-        refits.fit(10.0, None)
+    with warnings.catch_warnings():
+        # (no finite maximum with it there: sigma runs on)
+        warnings.simplefilter("ignore")
+        far = refits.fit(10.0, None)
+    assert far.neg_ll() == pytest.approx(exact(far.params), abs=1e-8)
+    assert far.neg_ll() > base
     assert refits.fit(0.0, None).neg_ll() > base
     # And with nothing left to fit
     mu, sigma, beta = model.params
@@ -692,15 +700,64 @@ def test_issue_2043_a_regressions_windows_without_their_digits():
         x, Z, tl=tl, tr=tr, fixed={"mu": mu, "sigma": sigma}
     )
     refits = _bound_check._regression_problem(alone, "coef_0")
-    with pytest.raises(ValueError, match="has lost its digits"):
-        refits.fit(10.0, None)
+    at = (mu, sigma, 10.0)
+    assert refits.fit(10.0, None).neg_ll() == pytest.approx(
+        exact(at), rel=1e-10
+    )
+    assert exact(at) > base + 100
     assert refits.fit(beta, None).neg_ll() == pytest.approx(base, abs=1e-6)
 
 
+def test_a_regressions_window_below_the_smallest_number():
+    # The last unit's hazard ratio is exp(-760) with the coefficient at -95:
+    # its probability of failing in the window it was seen in is out of a
+    # double's range, and so is what its log would be taken of. The same
+    # floor stood for that and for its probability of failing after 5.1,
+    # where it was last seen, and the two cancelled.
+    x = np.array([3.1, 5.4, 2.2, 7.9, 4.6, 6.3, 3.8, 5.1])
+    c = np.array([0, 0, 0, 0, 0, 0, 0, 1])
+    z = np.array([0.4, -0.8, 1.1, -0.3, 0.9, -1.2, 0.2, 8.0])
+    tl, tr = 1.0, 12.0
+    model = surv.ExponentialPH.fit(x, z[:, None], c=c, tl=tl, tr=tr)
+
+    def exact(log_rate, beta):
+        log_h = log_rate + beta * z
+        h = np.exp(log_h)
+
+        def window(low):
+            # (from ``low`` to ``tr``; h times its width where that is tiny)
+            width = h * (tr - low)
+            few = width < 1e-12
+            gone = np.log(-np.expm1(-np.where(few, 1.0, width)))
+            return -h * low + np.where(few, log_h + np.log(tr - low), gone)
+
+        rows = np.where(c == 0, log_h - h * x, window(x)) - window(tl)
+        return -rows.sum()
+
+    def by_the_model(log_rate, beta):
+        return model.model.neg_ll(model.data, np.exp(log_rate), beta)
+
+    # (the rates leave the unit with z = -1.2 one of about 0.1)
+    fitted = np.log(model.params[0]), model.params[1]
+    for at in (fitted, (-74.0, -60.0)):
+        assert by_the_model(*at) == pytest.approx(exact(*at), abs=1e-9)
+    at = (-116.0, -95.0)
+    off = np.log(11.0 / 6.9)
+    assert exact(*at) - by_the_model(*at) == pytest.approx(off, abs=1e-9)
+    refits = _bound_check._regression_problem(model, "coef_0")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        refits.fit(-60.0, None)
+        with pytest.raises(ValueError, match="has lost its digits"):
+            refits.fit(-95.0, None)
+
+
 def test_issue_2043_an_error_that_cannot_change_the_verdict(monkeypatch):
-    # With alpha held at 1e6 the likelihood of these 46 truncated lives can
+    # With alpha held at 1e6 the likelihood of these 46 truncated lives could
     # be off by 9e-5, and its drop of 4.8997 is 1.7 from the 6.635 allowed:
-    # inside, whatever the error.
+    # inside, whatever the error. (It is known to 1e-10 now that a window
+    # above the median is taken from the survival function; the error it had
+    # is put in the place of today's.)
     r = np.random.default_rng([34, 2])
     p, n = int(r.integers(1, 4)), int(r.integers(25, 90))
     rows = np.round(r.normal(size=(6 * n, p)), 3)
@@ -716,8 +773,8 @@ def test_issue_2043_an_error_that_cannot_change_the_verdict(monkeypatch):
     model = surv.WeibullPO.fit(x, rows, tl=tl, tr=tr)
     held = surv.WeibullPO.fit(x, rows, tl=tl, tr=tr, fixed={"alpha": 1e6})
     at = held._eval_params()
-    error = _function_check.rows_error(model.model, model.data, at)
-    assert 1e-5 < error < 1e-3
+    assert _function_check.rows_error(model.model, model.data, at) < 1e-10
+    error = 9e-5
 
     def exact(theta):
         # (sf is 1 / (1 + odds), so a window is a difference of odds, taken
@@ -739,6 +796,11 @@ def test_issue_2043_an_error_that_cannot_change_the_verdict(monkeypatch):
     problem = _bound_check._regression_problem(model, "alpha")
     base = model.neg_ll()
     problem.margins.levels = (base, base + 6.634897 / 2)
+    fit = problem.fit(1e6, None)
+    assert fit.neg_ll() == pytest.approx(exact(fit.params), abs=1e-8)
+    monkeypatch.setattr(
+        _bound_check, "rows_error", lambda m, d, at: 9e-5 * (at[0] > 1e5)
+    )
     fit = problem.fit(1e6, None)
     assert 2 * (fit.neg_ll() - base) == pytest.approx(drop, abs=1e-3)
     assert drop == pytest.approx(4.8997, abs=1e-3)
@@ -768,21 +830,25 @@ def test_issue_2043_the_error_of_a_regressions_windows():
         theta = np.array([alpha, 1.0, 0.0])
         return _function_check.rows_error(model.model, data, theta)
 
-    def true(alpha):
+    def off(alpha):
         # (the rows' windows are exp(-a / alpha) - exp(-b / alpha))
-        ends = [(1.0, 9.0)] * 7 + [(4.0, 5.0), (5.0, 7.0)]
-        out = 0.0
-        for a, b in ends:
-            known = -a / alpha + np.log(-np.expm1(-(b - a) / alpha))
-            F = -np.expm1(-np.array([a, b]) / alpha)
-            out += abs(np.log(F[1] - F[0]) - known)
-        return out
+        ends = np.array([(1.0, 9.0)] * 7 + [(4.0, 5.0), (5.0, 7.0)])
+        a, b = ends.T
+        known = -a / alpha + np.log(-np.expm1(-(b - a) / alpha))
+        got = model_log_window(
+            model.model, a, b, np.zeros((9, 1)), alpha, 1.0, 0.0
+        )
+        return np.abs(got - known).sum()
 
-    assert error(5.0) < 1e-13
-    for alpha in (0.4, 0.2, 0.15, 0.13):
-        assert true(alpha) <= error(alpha)
-    assert error(0.13) > 1e-5 > error(0.4)
-    assert not error(0.02) < np.inf
+    # It was the error of the difference of two values of ff, above the
+    # median too: 1e-5 at an alpha of 0.13, and all of the digits at 0.02
+    for alpha in (5.0, 0.4, 0.2, 0.15, 0.13, 0.02, 1e-3):
+        assert off(alpha) <= 1e-13 / alpha
+        assert error(alpha) < 1e-10
+    # A hazard ratio of exp(-800) leaves the windows of the rows with Z = 1
+    # no probability in a double, nor a log of one: not known
+    theta = np.array([5.0, 1.0, -800.0])
+    assert _function_check.rows_error(model.model, data, theta) == np.inf
 
 
 # -- a likelihood with two peaks ----------------------------------------------

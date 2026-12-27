@@ -73,12 +73,13 @@ Continuous lifetime distributions.
    univariate/rayleigh
    univariate/beta
    univariate/beta4
+   univariate/promotion_time
 
 Discrete Distribution Classes
 -----------------------------
 
-Discrete lifetimes on the positive integers, for cycle- or
-demand-counted data. All accept the same censoring and truncation
+Discrete lifetimes on the positive integers (``Poisson`` and ``Binomial``
+start at 0), for cycle- or demand-counted data. All accept the same censoring and truncation
 formats as the continuous distributions.
 
 .. toctree::
@@ -162,3 +163,16 @@ clock (starts) read at the same moments, combined into one age
    :maxdepth: 1
 
    univariate/equivalence
+
+Service Intervals
+-----------------
+
+A life that ages faster the longer since its last service, where a service
+resets the rate of ageing and not the age. The data are univariate (``x``,
+``c``, ``n``, ``tl``), plus each item's service times. See
+:doc:`Service Intervals` for the guide.
+
+.. toctree::
+   :maxdepth: 1
+
+   univariate/service_ageing

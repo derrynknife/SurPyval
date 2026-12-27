@@ -292,7 +292,8 @@ def test_the_fit_maximises_an_independent_likelihood(name):
     fitter, kwargs = BASELINES[name]
     d = _mixed_rows()
     model = _fit(fitter, d, **kwargs)
-    assert model.maximum == "verified"
+    # (counts over intervals leave only the constant rate a proof)
+    assert model.maximum == ("verified" if name == "HPP" else "not proven")
     oracle = _oracle(d, name)
     fitted = np.r_[model.params, model.coeffs]
     # The same likelihood value, constants included ...
@@ -529,7 +530,8 @@ def test_a_change_of_time_unit_rescales_time_only(name, bounds):
     d = _mixed_rows()
     ref = _fit(fitter, d, **kwargs)
     model = _fit(fitter, {**d, "xl": d["xl"] * k, "xr": d["xr"] * k}, **kwargs)
-    assert model.maximum == "verified"
+    # (counts over intervals leave only the constant rate a proof)
+    assert model.maximum == ("verified" if name == "HPP" else "not proven")
     np.testing.assert_allclose(model.coeffs, ref.coeffs, rtol=1e-4, atol=1e-6)
     # Each exactly timed failure's density is per unit of time.
     exact = int((d["c"] == 0).sum())
@@ -978,7 +980,8 @@ def test_a_round_trip_keeps_every_prediction(name):
         np.testing.assert_array_equal(got, want)
     assert restored.feature_names == ["load", "dust"]
     assert restored.parameter_names == model.parameter_names
-    assert restored.maximum == "verified"
+    # (counts over intervals leave only the constant rate a proof)
+    assert restored.maximum == ("verified" if name == "HPP" else "not proven")
     np.testing.assert_array_equal(restored.params, model.params)
     assert surpyval.from_json(model.to_json()).to_dict() == model.to_dict()
     # A restored model keeps the covariance, so the Wald bounds, but no

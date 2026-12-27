@@ -55,7 +55,7 @@ HISTORY_PARTS = {
 
 def _rebuild(record: Any, fields: dict) -> Any:
     if fields.get("markers"):
-        fields["markers"] = _readings_inside(fields)
+        fields["markers"] = _readings_inside(fields, record.left_truncation)
     return type(record)(record.id, **fields)
 
 
@@ -67,16 +67,17 @@ _OUTCOMES = (
 )
 
 
-def _readings_inside(fields: dict) -> dict | None:
+def _readings_inside(fields: dict, entry: Any) -> dict | None:
     """A lifetime's marker readings that are inside the observation its
     ``fields`` give: a reshape that moves its window (``censor_at``,
     ``enter_at``, ``for_event_type``) keeps the readings taken inside the
-    new one, as what was seen there, and drops the rest."""
+    new one, as what was seen there, and drops the rest. Those from before
+    its ``entry`` go only where that moves."""
     outcome = next(name for name in _OUTCOMES if name in fields)
     value = fields[outcome]
     end = float(value[1]) if outcome == "interval_censored" else float(value)
     start = fields.get("left_truncation")
-    start = 0.0 if start is None else float(start)
+    start = -np.inf if start is None or start == entry else float(start)
     kept = {
         age: reading
         for age, reading in fields["markers"].items()

@@ -22,14 +22,15 @@ integrates out in closed form,
 with posterior frailty ``(D + 1/theta) / (H + 1/theta)``. A log-normal
 frailty (``family="lognormal"``: ``u = exp(w)``, ``w ~ N(0, theta)``) has no
 closed form; its integral is computed by adaptive Gauss-Hermite quadrature
-(``families.py``). Only observed (``c = 0``) and right-censored (``c = 1``)
-data are supported -- the integral relies on that split. The ordinary
-parametric MLE is not touched; this module maximises its own marginal
-likelihood on a fresh optimiser.
+(``families.py``). Rows with delayed entry (``tl``), and left- and
+interval-censored ones (``c = -1`` and ``2``), have the likelihood of
+``_entry_interval.py``. The ordinary parametric MLE is not touched; this
+module maximises its own marginal likelihood on a fresh optimiser.
 """
 
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
 
@@ -47,6 +48,7 @@ from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
     penalty_argument,
+    penalty_from_df,
 )
 from surpyval.utils import (
     check_covariate_rows,
@@ -54,12 +56,20 @@ from surpyval.utils import (
     xcnt_handler,
 )
 from surpyval.utils.covariates import coefficient_floor, coefficient_names
-from surpyval.utils.dataframe import check_columns, fit_from_columns
+from surpyval.utils.dataframe import (
+    as_pandas,
+    check_columns,
+    exact_or_range_frame,
+    fit_from_columns,
+)
 from surpyval.utils.fitter_repr import FitterRepr, baseline_name
 from surpyval.utils.linalg import curvature_scales, numerical_hessian
+from surpyval.utils.no_maximum import PASSED_CHECKS
+from surpyval.utils.no_maximum_proof import rows_of
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import refuses_other_letters, who_takes
 
 from .._aliasing import expand, fit_columns
 from .._discrete_baseline import refuse_discrete_baseline
@@ -70,11 +80,23 @@ from .._fit_skeleton import (
     finish_search,
     natural_information,
     optimise_ph,
+    origin_entry,
     require_finite_fit,
+)
+from .._no_maximum import (
+    FRAILTY,
+    baseline_start,
+    refusal_wanted,
+    refuse_separated,
 )
 from ..kinds import PROPORTIONAL_HAZARD
 from ..proportional_hazards.cox_likelihood import strata_labels
-from ..regression_data import FrameDesign
+from ..regression_data import FrameDesign, regression_times
+from ._entry_interval import (
+    EntryIntervalRows,
+    check_entry_selects,
+    check_interval_family,
+)
 from .families import (
     LAPLACE_FAMILIES,
     check_family,
@@ -241,6 +263,36 @@ _EPS = float(np.finfo(float).eps)
 group_frailty_ll = _group_frailty_ll
 
 
+def _natural_covariance(
+    nll_nat: Callable, nat: npt.NDArray, exact: "npt.NDArray | None"
+) -> "npt.NDArray | None":
+    """The covariance of the natural parameters: the inverse of the ``exact``
+    information, or of a numerical one where there is none; ``None`` where it
+    has no finite inverse."""
+    with np.errstate(all="ignore"):
+        try:
+            if exact is not None:
+                Hmat = exact
+            else:
+                # The baseline's and the coefficients' steps are a
+                # thousandth of their scale in the likelihood, not a
+                # fraction of each parameter floored at 1: an
+                # exponential baseline's rate of 2.4e-5 (times in
+                # seconds) was stepped by 40% of itself, and its
+                # standard error was 37% off the one in hours. The
+                # frailty variance has no unit and keeps its step.
+                steps = 1e-5 * np.maximum(np.abs(nat), 1.0)
+                scales = curvature_scales(nll_nat, nat)
+                usable = np.isfinite(scales) & (scales > 0)
+                usable[-1] = False
+                steps = np.where(usable, 1e-3 * scales, steps)
+                Hmat = numerical_hessian(nll_nat, nat, step=steps)
+            cov = np.linalg.inv(Hmat)
+        except np.linalg.LinAlgError:
+            return None
+    return cov if np.all(np.isfinite(cov)) else None
+
+
 def _held_covariance(
     nll_nat: Callable, nat: npt.NDArray
 ) -> "npt.NDArray | None":
@@ -283,7 +335,9 @@ def _warn_boundary(family: str, n_groups: int) -> None:
         "The {} frailty's theta is estimated at its boundary 0: the {} "
         "groups differ no more than the model without frailty allows, so "
         "the fit is that model (every frailty 1). theta has no Wald "
-        "standard error or interval there (nan); test theta = 0 by the "
+        "standard error or interval there (nan), and those of the other "
+        "parameters take it as known; use method='lr', whose interval "
+        "starts at 0. Test theta = 0 by the "
         "likelihood ratio against the fit without frailty, whose null "
         "distribution on the boundary is a 50:50 mixture of 0 and "
         "chi-square(1) (Self and Liang 1987): halve chi-square(1)'s "
@@ -371,6 +425,130 @@ _NUMPY = SimpleNamespace(
 _AUTOGRAD = SimpleNamespace(np=anp, gammaln=_ad_gammaln, group_sum=_group_sum)
 
 
+#: The parts of the fit that another shared-frailty model takes (the
+#: competing-risks one, :mod:`surpyval.univariate.competing_risks.regression.
+#: shared_frailty`), under the names it imports: the likelihood's
+#: functions, and what a frailty variance on its boundary 0 needs.
+NUMPY_OPS, AUTOGRAD_OPS = _NUMPY, _AUTOGRAD
+settle_on_zero_variance = _settle_on_zero_variance
+at_zero_variance = _at_zero_variance
+held_covariance = _held_covariance
+warn_boundary = _warn_boundary
+
+
+class _EntryIntervalData(dict):
+    """The ``_fit_data`` of rows with delayed entry or left- or
+    interval-censoring: it has no ``x`` and ``c``, and asking for them (as
+    code that knows only exact and right-censored rows does) says why."""
+
+    def __missing__(self, key: str) -> Any:
+        raise ValueError(
+            "This frailty model was fitted to rows with delayed entry (tl) "
+            "or left- or interval censoring, which this use of its data "
+            f"(its {key!r}) does not take: it reads exact and "
+            "right-censored rows only."
+        )
+
+
+@dataclass
+class GroupedRows:
+    """The checked rows of a shared-frailty fit (:func:`grouped_rows`)."""
+
+    #: The times, or ``N x 2`` interval ends where a row is
+    #: interval-censored
+    x: npt.NDArray
+    Z: "npt.NDArray | None"
+    c: npt.NDArray
+    #: The counts
+    w: npt.NDArray
+    #: The distinct groups, and each row's index into them
+    labels: npt.NDArray
+    inv: npt.NDArray
+    #: Each row's entry, ``None`` where no row has one
+    tl: "npt.NDArray | None"
+    #: What survival to entry selected, ``"groups"`` or ``"units"``;
+    #: ``None`` for a fit given no ``tl``
+    entry_selects: "str | None" = None
+    #: Each row's position in the data as given (what a caller holds
+    #: beside the rows, such as their causes, is put in their order by it)
+    given: Any = None
+
+    def surpyval_data(self) -> SurpyvalData:
+        """The rows without their groups, in the same order."""
+        return SurpyvalData(
+            self.x, self.c, self.w, self.truncation(), group_and_sort=False
+        )
+
+    def truncation(self) -> "npt.NDArray | None":
+        """Each row's window, ``N x 2``; ``None`` where no row has one."""
+        if self.tl is None:
+            return None
+        return np.column_stack([self.tl, np.full(self.tl.size, np.inf)])
+
+    def ends(self, start: float) -> tuple[npt.NDArray, npt.NDArray]:
+        """The ages between which each row's unit failed, for the refusal of
+        covariates that separate the units (``refuse_separated``), whose
+        ages start at ``start``: equal for a failure, infinite above for a
+        unit still running, and minus infinite below for one found failed
+        (by the first inspection after it entered, if it entered late).
+
+        The refusal needs a group's likelihood to rise when a unit still
+        running lives longer, or one found failed lives shorter. Given the
+        group's frailty ``u`` it does, whatever ``u`` is, and so does its
+        average over ``u``: the unit's factor is ``exp(-u H(x))`` or ``1 -
+        exp(-u H(x))``, with ``H(x) - H(tl)`` for ``H(x)`` where
+        ``entry_selects`` is ``"units"``. Where it is ``"groups"`` the
+        group is divided by its chance of being kept, the average of its
+        survival to entry. A longer life of a unit that entered late raises
+        that too, and the likelihood can fall: such data can have a maximum
+        with the units separated. So those units are given here as failures
+        at one age, which may not move."""
+        x = self.x if self.x.ndim == 2 else np.column_stack([self.x] * 2)
+        low, high = x[:, 0], np.where(self.c == 1, np.inf, x[:, 1])
+        found = self.c == -1
+        if self.tl is not None:
+            found = found | ((self.c == 2) & (low <= self.tl))
+        low = np.where(found, -np.inf, low)
+        if self.tl is not None and self.entry_selects == "groups":
+            late = self.tl > start
+            low, high = np.where(late, x[:, 1], low), np.where(
+                late, x[:, 1], high
+            )
+        return low, high
+
+    def fit_data(self, Z: npt.NDArray, support: tuple, family: str) -> dict:
+        """What a fit needs of the rows (:meth:`FrailtyFitter._neg_ll_of`)
+        and its model keeps of them (``_fit_data``), with the covariates
+        ``Z``: the arrays ``x`` and ``c`` for exact and right-censored
+        rows, and in their place the ``rows`` of ``_entry_interval`` where
+        any has delayed entry or is left- or interval-censored, so that
+        nothing reads the times without them."""
+        data = {"w": self.w, "Z": Z, "inv": self.inv}
+        censored = bool(np.isin(self.c, (-1, 2)).any())
+        if censored:
+            check_interval_family(family)
+        if not censored and (
+            self.tl is None or not np.any(self.tl > support[0])
+        ):
+            x = self.x if self.x.ndim == 1 else self.x[:, 0]
+            return {"x": x, "c": self.c, **data}
+        x, tl = self.x, self.tl
+        if x.ndim == 1:
+            x = np.column_stack([x, x])
+        if tl is None:
+            tl = np.full(self.c.size, -np.inf)
+        rows = EntryIntervalRows(
+            x,
+            self.c,
+            self.w,
+            tl,
+            self.inv,
+            support,
+            by_unit=self.entry_selects == "units",
+        )
+        return _EntryIntervalData(rows=rows, **data)
+
+
 def grouped_data(x: Any, Z: Any, c: Any, n: Any, groups: Any) -> tuple[
     npt.NDArray,
     "npt.NDArray | None",
@@ -379,37 +557,56 @@ def grouped_data(x: Any, Z: Any, c: Any, n: Any, groups: Any) -> tuple[
     npt.NDArray,
     npt.NDArray,
 ]:
-    """The data of a shared-frailty fit, checked: ``(x, Z, c, w, labels,
-    inv)``, with ``Z`` ``None`` when not given, ``w`` the counts, and
-    ``labels`` the distinct groups and ``inv`` each row's index into them.
+    """The data of a shared-frailty fit that takes exact (c=0) and
+    right-censored (c=1) rows only, checked (:func:`grouped_rows`): ``(x,
+    Z, c, w, labels, inv)``, with ``Z`` ``None`` when not given, ``w`` the
+    counts, and ``labels`` the distinct groups and ``inv`` each row's index
+    into them."""
+    rows = grouped_rows(x, Z, c, n, groups, exact_only=True)
+    return rows.x, rows.Z, rows.c, rows.w, rows.labels, rows.inv
 
-    Only observed (c=0) and right-censored (c=1) rows are taken. Rows with
-    a missing or infinite covariate, or a missing group label, are dropped
-    with a warning; at least one event and two groups are required.
+
+def grouped_rows(
+    x: Any,
+    Z: Any,
+    c: Any,
+    n: Any,
+    groups: Any,
+    tl: Any = None,
+    entry_selects: Any = None,
+    exact_only: bool = False,
+) -> GroupedRows:
+    """The data of a shared-frailty fit, checked. Rows with a missing or
+    infinite covariate, or a missing group label, are dropped with a
+    warning; at least one failure and two groups are required.
+    ``exact_only`` refuses left- and interval-censored rows.
 
     The rows are returned sorted by every column (time, censoring,
-    covariates, group and count, as ``canonical_order`` sorts), the order
-    the fit runs in, so that it is the same to the last digit whatever
-    order they are given in, as for the other parametric regressions
-    (#746).
+    covariates, group and count, as ``canonical_order`` sorts, and entry),
+    the order the fit runs in, so that it is the same to the last digit
+    whatever order they are given in, as for the other parametric
+    regressions (#746).
     """
+    entry_selects = check_entry_selects(entry_selects, tl)
     # Through the data handler first, in the caller's row order: the
     # documented ragged form ``[10, [11, 13], ...]`` is not a
     # rectangular array, and ``np.asarray(x, dtype=float)`` on it raised
     # a raw numpy error.
-    x_h, c_h, n_h, _ = xcnt_handler(x, c, n, group_and_sort=False)
+    x_h, c_h, n_h, t_h = xcnt_handler(x, c, n, tl=tl, group_and_sort=False)
     c = np.asarray(c_h, dtype=int).ravel()
-    if not np.all(np.isin(c, (0, 1))):
+    if exact_only and not np.all(np.isin(c, (0, 1))):
         raise ValueError(
             "Frailty fitting supports only observed (c=0) and "
-            "right-censored (c=1) data."
+            "right-censored (c=1) data. " + who_takes("inspected", "frailty")
         )
     x = np.asarray(x_h, dtype=float)
-    if x.ndim == 2:
+    if x.ndim == 2 and not np.any(c == 2):
         # Two columns with no interval row: xl == xr on every row.
         x = x[:, 0]
     n_obs = x.shape[0]
     w = np.asarray(n_h, dtype=float).ravel()
+    entry = np.asarray(t_h, dtype=float)[:, 0]
+    given = np.arange(n_obs)
     if groups is None:
         raise ValueError("'groups' (a cluster label per row) is required.")
     # Read element by element: a ``None`` label in an array of numbers
@@ -432,8 +629,8 @@ def grouped_data(x: Any, Z: Any, c: Any, n: Any, groups: Any) -> tuple[
         check_covariate_rows(Zm, n_obs)
         keep = finite_covariate_mask(Zm)
         if not keep.all():
-            x, c, w, groups, missing, Zm = (
-                a[keep] for a in (x, c, w, groups, missing, Zm)
+            x, c, w, entry, groups, missing, Zm, given = (
+                a[keep] for a in (x, c, w, entry, groups, missing, Zm, given)
             )
             n_obs = x.shape[0]
     if missing.any():
@@ -452,13 +649,20 @@ def grouped_data(x: Any, Z: Any, c: Any, n: Any, groups: Any) -> tuple[
             stacklevel=caller_stacklevel(),
         )
         keep = ~missing
-        x, c, w, groups = (a[keep] for a in (x, c, w, groups))
+        x, c, w, entry, groups, given = (
+            a[keep] for a in (x, c, w, entry, groups, given)
+        )
         if Z is not None:
             Zm = Zm[keep]
         n_obs = x.shape[0]
 
-    if int((c == 0).sum()) == 0:
-        raise ValueError("At least one event (c=0) is required.")
+    if np.all(c == 1):
+        raise ValueError(
+            "At least one event (c=0) is required."
+            if exact_only
+            else "Every row is right-censored: at least one event (c=0), or "
+            "one known to have happened (c=-1 or 2), is required."
+        )
 
     labels, inv = np.unique(groups, return_inverse=True)
     n_groups = labels.shape[0]
@@ -469,13 +673,34 @@ def grouped_data(x: Any, Z: Any, c: Any, n: Any, groups: Any) -> tuple[
         )
 
     # (``canonical_order``'s keys, the group by its place among the
-    # sorted labels, ``inv``, after the covariates, and the count last)
+    # sorted labels, ``inv``, after the covariates, and the count, then
+    # the entry, last)
     columns = np.column_stack([Zm, inv]) if Z is not None else inv[:, None]
-    order = np.lexsort([w, *columns.T[::-1].astype(float), c, x])
-    x, c, w, inv = (a[order] for a in (x, c, w, inv))
-    if Z is not None:
-        Zm = Zm[order]
-    return x, (Zm if Z is not None else None), c, w, labels, inv
+    times = [x] if x.ndim == 1 else [x[:, 1], x[:, 0]]
+    order = np.lexsort([entry, w, *columns.T[::-1].astype(float), c, *times])
+    x, c, w, entry, inv = (a[order] for a in (x, c, w, entry, inv))
+    return GroupedRows(
+        x,
+        Zm[order] if Z is not None else None,
+        c,
+        w,
+        labels,
+        inv,
+        entry if np.any(np.isfinite(entry)) else None,
+        entry_selects,
+        given[order],
+    )
+
+
+def _refuse_bayes_rows(name: str, what: str, given: str) -> ValueError:
+    """The refusal of a Bayesian fit to rows its likelihood lacks, which
+    ``fit`` is ``given`` as an argument."""
+    return ValueError(
+        f"{name} does not take {what}. The maximum-likelihood fit, "
+        f"fit(..., {given}=...), does, and param_cb(method='lr') bounds its "
+        "parameters; this posterior is built on the likelihood of exact and "
+        "right-censored rows."
+    )
 
 
 class FrailtyFitter(FitterRepr):
@@ -542,6 +767,75 @@ class FrailtyFitter(FitterRepr):
         ll = ll + xp.sum(_group_frailty_ll(D, H, theta, ops, self.family))
         return -ll
 
+    def _neg_ll_of(
+        self,
+        nat: npt.NDArray,
+        data: Mapping[str, Any],
+        n_beta: int,
+        ops: Any = None,
+    ) -> Any:
+        """The marginal negative log-likelihood in natural parameters of
+        the rows ``data`` (``GroupedRows.fit_data``), of every kind."""
+        rows = data.get("rows")
+        if rows is None:
+            return self._neg_ll_natural(
+                nat,
+                data["x"],
+                data["c"],
+                data["w"],
+                data["Z"],
+                data["inv"],
+                n_beta,
+                ops,
+            )
+        return rows.neg_ll(*self._model_of(nat, data, n_beta, ops))
+
+    def _model_of(
+        self,
+        nat: npt.NDArray,
+        data: Mapping[str, Any],
+        n_beta: int,
+        ops: Any = None,
+    ) -> tuple:
+        """The arguments of ``EntryIntervalRows``'s methods."""
+        ops = ops or _NUMPY
+        theta = nat[-1]
+        beta = nat[self.k_dist : self.k_dist + n_beta]
+        size = data["w"].size
+        eta = (
+            ops.np.exp(ops.np.dot(data["Z"], beta))
+            if n_beta
+            else np.ones(size)
+        )
+
+        def term(D: npt.NDArray, H: Any) -> Any:
+            return _group_frailty_ll(D, H, theta, ops, self.family)
+
+        params = nat[: self.k_dist]
+        return self.dist, params, eta, theta, self.family, term, ops
+
+    def _posterior_frailties(
+        self, nat: npt.NDArray, data: Mapping[str, Any], n_beta: int
+    ) -> npt.NDArray:
+        """Each group's posterior (empirical-Bayes) mean frailty."""
+        rows = data.get("rows")
+        if rows is not None:
+            return rows.posterior_mean(*self._model_of(nat, data, n_beta))
+        x, c, w, inv = (data[k] for k in ("x", "c", "w", "inv"))
+        beta, theta = nat[self.k_dist : self.k_dist + n_beta], float(nat[-1])
+        H0 = self.dist.Hf(x, *nat[: self.k_dist])
+        eta = np.exp(data["Z"] @ beta) if n_beta else np.ones_like(x)
+        n_groups = int(inv.max()) + 1
+        D = np.bincount(inv, weights=w * (c == 0), minlength=n_groups)
+        H = np.bincount(inv, weights=w * eta * H0, minlength=n_groups)
+        if self.family == "lognormal":
+            return lognormal_posterior_mean(D, H, theta)
+        if self.family in LAPLACE_FAMILIES:
+            return posterior_mean(self.family, D, H, theta)
+        # (D + 1/theta) / (H + 1/theta), written to stay finite (and
+        # tend to 1) as theta -> 0
+        return (1.0 + D * theta) / (1.0 + H * theta)
+
     # -- fit ---------------------------------------------------------------
 
     @penalty_argument("_fit_penalised")
@@ -556,21 +850,27 @@ class FrailtyFitter(FitterRepr):
         n: Any = None,
         groups: Any = None,
         init: Any = None,
+        tl: Any = None,
+        entry_selects: "str | None" = None,
     ) -> FrailtyModel:
         """Fit the shared-frailty model.
 
         Parameters
         ----------
         x : array_like
-            Observed times.
+            Observed times; an interval-censored row is a pair ``[left,
+            right]``.
         Z : array_like, optional
             Covariates ``(n_obs, p)``. Omit for a frailty model with no
             covariates (a pure random-effects survival model). Rows with a
             missing or infinite covariate are dropped (with their group
             labels), with a warning.
         c : array_like, optional
-            Censoring flags: ``0`` event, ``1`` right-censored (the only two
-            supported). Defaults to all events.
+            Censoring flags: ``0`` event, ``1`` right-censored, ``-1``
+            left-censored (the event was before ``x``), ``2``
+            interval-censored. Defaults to all events (and interval
+            censoring for a row whose ``x`` is a pair). The positive stable
+            frailty takes 0 and 1 only.
         n : array_like, optional
             Observation weights / counts. Defaults to 1.
         groups : array_like
@@ -579,6 +879,58 @@ class FrailtyFitter(FitterRepr):
             dropped, with a warning.
         init : array_like, optional
             Optional initial natural parameters ``[*dist, *beta, theta]``.
+        tl : array_like or float, optional
+            Delayed entry (left truncation): the time each row came under
+            observation, ``-inf`` (or 0) for a row followed from the start.
+        entry_selects : {'groups', 'units'}, optional
+            How the rows with delayed entry were sampled, which the data
+            cannot show and the estimates depend on (see Notes). ``"groups"``
+            (the default with ``tl``): a group is in the data because all
+            its units had survived to entry. ``"units"``: the groups are
+            in the data whatever became of their units, and each row is a
+            unit picked among those alive at its ``tl``. Refused without
+            ``tl``. The model keeps it (``model.entry_selects``) and
+            prints it.
+
+        Notes
+        -----
+        **What delayed entry assumes.** Units that reach ``tl`` are the
+        less frail ones, and what that says of the groups depends on how
+        they came to be in the data. ``entry_selects`` states it; a fit
+        under the wrong one is wrong, the baseline most of all, and nothing
+        in the data shows it.
+
+        - ``"groups"``: a group is in the data, with these units, because
+          every one of them had survived to its ``tl`` (pairs of twins both
+          alive at enrolment). Such groups are less frail than the
+          population. Each group's likelihood is divided by the probability
+          that all its rows were at risk at entry. Used for data of the
+          other kind, it puts the baseline hazard too high and ``theta``
+          too low.
+        - ``"units"``: the groups are in the data however many of their
+          units had failed (every hospital of a region), and each row is
+          a unit picked among those alive at its ``tl``. The groups'
+          frailties are the population's. Each row is divided by its own
+          survival to ``tl`` given the frailty, which counts only the time
+          at risk, as a Cox model's risk sets do. Used for data of the
+          other kind, it puts the baseline hazard too low.
+
+        Two kinds of row belong to neither:
+
+        - units of the group known to have failed before the entry time.
+          Do not leave them out: give each as a left-censored row (``c =
+          -1`` at that time), and no row a ``tl``. The group is then whole.
+        - several rows that are successive stretches of one unit's life.
+          With ``"groups"`` the unit's survival to the second stretch, which
+          is already the first one's censoring, would be divided out twice.
+
+        **Data with no best fit.** A covariate that separates the failures
+        from the units still running is refused (``NoFiniteMaximumError``,
+        a ``ValueError``): the likelihood keeps increasing as its
+        coefficient grows. With ``"groups"`` a unit that entered late does
+        not count towards that, since a larger coefficient also makes it
+        less likely that its group was kept, and the likelihood can have a
+        maximum.
 
         Returns
         -------
@@ -603,17 +955,26 @@ class FrailtyFitter(FitterRepr):
         >>> model = WeibullFrailty.fit(x, Z=Z, groups=groups)
         >>> model.beta.round(3), round(model.theta, 3)
         (array([0.399]), 0.432)
+
+        The same units, inspected every 4 time units: each failure is known
+        to lie between two inspections.
+
+        >>> left = 4 * np.floor(x / 4)
+        >>> pairs = np.column_stack([left, left + 4])
+        >>> seen = WeibullFrailty.fit(pairs, Z=Z, groups=groups)
+        >>> seen.beta.round(3), round(seen.theta, 3)
+        (array([0.332]), 0.487)
         """
-        x, Zm, c, w, labels, inv = grouped_data(x, Z, c, n, groups)
+        rows = grouped_rows(x, Z, c, n, groups, tl, entry_selects)
+        Zm, c, w = rows.Z, rows.c, rows.w
+        labels, inv = rows.labels, rows.inv
         if self.family in LAPLACE_FAMILIES:
             # (refused here, before the search, rather than inside it)
             whole_counts(np.bincount(inv, weights=w * (c == 0)), self.family)
         # The times inside the baseline's support, as for the other
         # parametric regressions (#565)
-        check_baseline_support(
-            self, SurpyvalData(x, c, w, None, group_and_sort=False)
-        )
-        n_obs = x.shape[0]
+        check_baseline_support(self, rows.surpyval_data())
+        n_obs = c.shape[0]
         n_groups = labels.shape[0]
         Zc = np.zeros((n_obs, 0)) if Zm is None else Zm
         n_beta = Zc.shape[1]
@@ -646,11 +1007,25 @@ class FrailtyFitter(FitterRepr):
         if len(aliased):
             Zc = Zc[:, kept]
             n_beta = kept.size
+        data = rows.fit_data(Zc, self.dist.support, self.family)
 
+        refuse = refusal_wanted()
+        if refuse and n_beta:
+            start = self.dist.support[0]
+            refuse_separated(
+                rows_of(*rows.ends(start), Zc, w, start=start),
+                origin_entry(PROPORTIONAL_HAZARD, self.dist) is not None,
+                [coefs[j] for j in kept],
+            )
         to_unc, to_nat = _make_transforms(self.dist, self.k_dist, self.family)
 
         if init is None:
-            base = self.dist.fit(x=x, c=c, n=w).params
+            alone = SurpyvalData(
+                rows.x, c, w, rows.truncation(), group_and_sort=True
+            )
+            base = baseline_start(
+                self.dist, alone, refuse, words=FRAILTY
+            ).params
             init_nat = np.concatenate(
                 [np.asarray(base, float), np.zeros(n_beta), [0.5]]
             )
@@ -675,14 +1050,11 @@ class FrailtyFitter(FitterRepr):
                 )
 
         def obj_unc(u: npt.NDArray) -> float:
-            nat = to_nat(u, n_beta)
-            return self._neg_ll_natural(nat, x, c, w, Zc, inv, n_beta)
+            return self._neg_ll_of(to_nat(u, n_beta), data, n_beta)
 
         def obj_traced(u: npt.NDArray) -> Any:
             nat = to_nat(u, n_beta, _AUTOGRAD)
-            return self._neg_ll_natural(
-                nat, x, c, w, Zc, inv, n_beta, _AUTOGRAD
-            )
+            return self._neg_ll_of(nat, data, n_beta, _AUTOGRAD)
 
         u0 = to_unc(init_nat, n_beta)
         # Each coefficient searched and judged in its own covariate's
@@ -762,68 +1134,43 @@ class FrailtyFitter(FitterRepr):
         beta = nat[self.k_dist : self.k_dist + n_beta]
         theta = float(nat[-1])
 
-        # Posterior (empirical-Bayes) frailty per group.
-        H0 = self.dist.Hf(x, *dist_params)
-        eta = np.exp(Zc @ beta) if n_beta else np.ones_like(x)
-        D = np.bincount(inv, weights=w * (c == 0), minlength=n_groups)
-        H = np.bincount(inv, weights=w * eta * H0, minlength=n_groups)
-        if self.family == "lognormal":
-            post = lognormal_posterior_mean(D, H, theta)
-        elif self.family in LAPLACE_FAMILIES:
-            post = posterior_mean(self.family, D, H, theta)
-        else:
-            # (D + 1/theta) / (H + 1/theta), written to stay finite (and
-            # tend to 1) as theta -> 0
-            post = (1.0 + D * theta) / (1.0 + H * theta)
+        post = self._posterior_frailties(nat, data, n_beta)
 
         # Covariance of the natural parameters: the inverse of the exact
         # Hessian the check computed (#392), converted from the search
         # space; a numerical one where there is none (no maximum, or a
-        # Hessian that is not positive definite, as with the variance at
-        # its limit of 0).
+        # Hessian that is not positive definite).
         parameter_names = list(self.dist.parameter_names)
         parameter_names += [coefs[j] for j in kept] if len(aliased) else coefs
         parameter_names += ["theta"]
 
         def nll_nat(v: npt.NDArray) -> float:
-            return self._neg_ll_natural(v, x, c, w, Zc, inv, n_beta)
+            return self._neg_ll_of(v, data, n_beta)
 
-        exact = None
-        if not no_maximum:
-            exact = natural_information(
-                derivatives, lambda u: to_nat(u, n_beta, _AUTOGRAD), res.x
-            )
         covariance = None
-        with np.errstate(all="ignore"):
-            try:
-                if exact is not None:
-                    Hmat = exact
-                else:
-                    # The baseline's and the coefficients' steps are a
-                    # thousandth of their scale in the likelihood, not a
-                    # fraction of each parameter floored at 1: an
-                    # exponential baseline's rate of 2.4e-5 (times in
-                    # seconds) was stepped by 40% of itself, and its
-                    # standard error was 37% off the one in hours. The
-                    # frailty variance has no unit and keeps its step: on
-                    # its boundary, 0, its variance is not a Wald one and
-                    # is a function of that step.
-                    steps = 1e-5 * np.maximum(np.abs(nat), 1.0)
-                    scales = curvature_scales(nll_nat, nat)
-                    usable = np.isfinite(scales) & (scales > 0)
-                    usable[-1] = False
-                    steps = np.where(usable, 1e-3 * scales, steps)
-                    Hmat = numerical_hessian(nll_nat, nat, step=steps)
-                cov = np.linalg.inv(Hmat)
-                if np.all(np.isfinite(cov)):
-                    covariance = cov
-            except np.linalg.LinAlgError:
-                covariance = None
-        if held and self.family in LAPLACE_FAMILIES:
+        if not held:
+            covariance = _natural_covariance(
+                nll_nat,
+                nat,
+                (
+                    None
+                    if no_maximum
+                    else natural_information(
+                        derivatives,
+                        lambda u: to_nat(u, n_beta, _AUTOGRAD),
+                        res.x,
+                    )
+                ),
+            )
+        if held:
+            # The end of theta's range itself, not where the search stopped
+            # short of it: the other parameters' covariance with it known.
+            # (That of theta, near 0, was a function of the step.)
             theta = 0.0
             post = np.ones(n_groups)
             covariance = _held_covariance(nll_nat, nat)
-            _warn_boundary(self.family, n_groups)
+            if verdict.maximum in PASSED_CHECKS:
+                _warn_boundary(self.family, n_groups)
 
         if len(aliased):
             # Back to one entry per column of Z, nan where aliased.
@@ -855,16 +1202,24 @@ class FrailtyFitter(FitterRepr):
         model.parameter_names = parameter_names
         model.k = len(parameter_names) - len(aliased)
         model.n_obs = n_obs
-        model.n_events = int((c == 0).sum())
-        model.n_events_weighted = float(w[c == 0].sum())
+        model.n_events = int((c != 1).sum())
+        model.n_events_weighted = float(w[c != 1].sum())
         model.n_obs_weighted = float(w.sum())
         model.n_groups = n_groups
         model._neg_ll = float(res.fun)
         model.maximum = verdict.maximum
+        # (the frailty's variance, or the baseline, is no covariate's: with
+        # it nothing is known to be still)
+        model._ran_off = frozenset(
+            coefs[j] for j in verdict.runaway if not verdict.baseline
+        )
         # (the columns of Z whose coefficients were estimated)
-        model._fit_data = {"x": x, "c": c, "w": w, "Z": Zc, "inv": inv}
+        model._fit_data = data
+        model.entry_selects = rows.entry_selects
         return model
 
+    @refuses_other_letters()
+    @accepts_surpyval_data
     def fit_bayes(
         self,
         x: Any,
@@ -921,8 +1276,10 @@ class FrailtyFitter(FitterRepr):
         Parameters
         ----------
         x, Z, c, n, groups
-            The data, as for :meth:`fit`: exact and right-censored
-            times, a group label per row, covariates or none.
+            The data, as for :meth:`fit`, but only exact and
+            right-censored times (delayed entry and left- or
+            interval-censored rows are refused): a group label per row,
+            covariates or none.
         priors : dict, joint prior or list, optional
             A prior for each parameter it names: the baseline's
             (``alpha``, ``beta`` for a Weibull), the coefficients
@@ -992,6 +1349,8 @@ class FrailtyFitter(FitterRepr):
                     "posterior's peak starts from the maximum-likelihood "
                     "fit."
                 )
+            if key in ("tl", "tr", "t", "entry_selects"):
+                raise _refuse_bayes_rows(name, f"delayed entry ({key})", "tl")
             raise ValueError(
                 f"{name} does not take {key}. It takes the data (x, Z, c, "
                 "n, groups), priors, method and importance."
@@ -999,6 +1358,17 @@ class FrailtyFitter(FitterRepr):
         from surpyval.bayes.regression import refuse_time_varying
 
         refuse_time_varying(Z)
+        # (the data as fit reads it, so any form it comes in is seen)
+        held = x.surpyval_data() if hasattr(x, "surpyval_data") else x
+        flags, entry = getattr(held, "c", None), getattr(held, "tl", None)
+        if not isinstance(held, SurpyvalData):
+            flags = xcnt_handler(held, c, n, group_and_sort=False)[1]
+        if np.isin(np.asarray(flags), (-1, 2)).any():
+            raise _refuse_bayes_rows(
+                name, "left- or interval-censored rows (c = -1 or 2)", "c"
+            )
+        if entry is not None and np.any(entry > self.dist.support[0]):
+            raise _refuse_bayes_rows(name, "delayed entry (tl)", "tl")
         return _fit(
             self,
             x,
@@ -1011,6 +1381,7 @@ class FrailtyFitter(FitterRepr):
             method=method,
         )
 
+    @refuses_other_letters()
     def fit_bayes_from_df(
         self,
         df: pd.DataFrame,
@@ -1105,6 +1476,8 @@ class FrailtyFitter(FitterRepr):
         standardise: bool = True,
         tol: float = 1e-10,
         w: Any = None,
+        tl: Any = None,
+        entry_selects: "str | None" = None,
     ) -> FrailtyModel:
         """Fit the shared-frailty model with a ridge, lasso or elastic-net
         penalty on the coefficients (the baseline's parameters and the
@@ -1143,7 +1516,7 @@ class FrailtyFitter(FitterRepr):
 
         Parameters
         ----------
-        x, Z, c, n, groups
+        x, Z, c, n, groups, tl, entry_selects
             As for :meth:`fit`; ``Z`` is required (with no covariates
             there is nothing to penalise: use :meth:`fit`).
         penalizer : float or array_like, optional
@@ -1197,24 +1570,34 @@ class FrailtyFitter(FitterRepr):
             )
         if Z is None:
             raise ValueError(
-                "fit_penalised penalises the coefficients of Z, and no Z was "
-                "given; fit a frailty model without covariates with fit."
+                "The penalty is on the coefficients of Z, and no Z was given: "
+                "leave penalizer out of a fit without covariates."
             )
         return fit_frailty_penalised(
-            self, x, Z, c, n, groups, penalizer, l1_ratio, standardise, tol
+            self,
+            grouped_rows(x, Z, c, n, groups, tl, entry_selects),
+            penalizer,
+            l1_ratio,
+            standardise,
+            tol,
         )
 
+    @penalty_from_df
     @takes_unit
     def fit_from_df(
         self,
         df: pd.DataFrame,
-        x_col: str,
-        group_col: str,
+        x_col: "str | None" = None,
+        group_col: "str | None" = None,
         Z_cols: "str | list[str] | None" = None,
         c_col: "str | None" = None,
         n_col: "str | None" = None,
         formula: "str | None" = None,
         init: Any = None,
+        tl_col: "str | float | None" = None,
+        xl_col: "str | None" = None,
+        xr_col: "str | None" = None,
+        entry_selects: "str | None" = None,
     ) -> FrailtyModel:
         """Fit from a :class:`pandas.DataFrame` naming the columns.
 
@@ -1227,11 +1610,12 @@ class FrailtyFitter(FitterRepr):
         ----------
         df : DataFrame
             The data.
-        x_col : str
-            The column of times.
+        x_col : str, optional
+            The column of times; not needed where ``xl_col`` and ``xr_col``
+            are given.
         group_col : str
-            The column of group (cluster) labels; rows with a missing label
-            are dropped, with a warning.
+            The column of group (cluster) labels, required; rows with a
+            missing label are dropped, with a warning.
         Z_cols : str or list of str, optional
             The covariate columns.
         c_col, n_col : str, optional
@@ -1241,15 +1625,74 @@ class FrailtyFitter(FitterRepr):
             ``Z_cols``.
         init : array_like, optional
             As for :meth:`fit`.
+        tl_col : str or float, optional
+            The column of entry times (delayed entry), or one time for
+            every row.
+        xl_col, xr_col : str, optional
+            The columns of the ends of interval-censored rows: every row's
+            (equal ends for an exact time, an infinite one for one-sided
+            censoring), or, with ``x_col``, those of the rows whose
+            ``x_col`` is blank.
+        entry_selects : {'groups', 'units'}, optional
+            How the rows with delayed entry were sampled, as for
+            :meth:`fit`; with ``tl_col`` only.
 
         Returns
         -------
         FrailtyModel
             The fitted model.
         """
+        if group_col is None:
+            raise ValueError(
+                "group_col is required: name the column of group (cluster) "
+                "labels."
+            )
+        if xl_col is not None or xr_col is not None or x_col is None:
+            return self._fit_from_interval_columns(
+                df,
+                (x_col, xl_col, xr_col),
+                {"group_col": group_col, "c_col": c_col},
+                n_col=n_col,
+                tl_col=tl_col,
+                Z_cols=Z_cols,
+                formula=formula,
+                init=init,
+                entry_selects=entry_selects,
+            )
+        del xl_col, xr_col
         return fit_from_columns(
             self,
             locals(),
+            to={"group_col": "groups"},
+            design=True,
+            optional=True,
+        )
+
+    def _fit_from_interval_columns(
+        self,
+        df: Any,
+        times: tuple,
+        columns: dict,
+        **others: Any,
+    ) -> FrailtyModel:
+        """:meth:`fit_from_df` with the interval ends in two columns: the
+        times read as every regression's ``fit_from_df`` reads them."""
+        x_col, xl_col, xr_col = times
+        frame, *where = exact_or_range_frame(
+            as_pandas(df), x_col, xl_col, xr_col, columns["c_col"]
+        )
+        times_of = regression_times(frame, *where)
+        arguments = {
+            "self": self,
+            "df": frame,
+            "x_col": where[0] or where[1],
+            **columns,
+            **others,
+        }
+        return fit_from_columns(
+            self,
+            arguments,
+            read={"x_col": lambda *_: times_of},
             to={"group_col": "groups"},
             design=True,
             optional=True,

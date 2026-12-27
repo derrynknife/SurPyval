@@ -8,7 +8,9 @@ and every opt-in group is skipped.
 """
 
 import importlib.util
+import inspect
 import sys
+import types
 
 import pytest
 
@@ -31,6 +33,50 @@ collect_ignore = [
 ]
 
 
+# (pytest marks its class final, for type checkers alone)
+class _PatchedAndPutBack(pytest.MonkeyPatch):  # type: ignore[misc]
+    """pytest's ``monkeypatch``, leaving nothing on a patched instance.
+
+    ``setattr(Gamma, "Hf", f)`` puts ``f`` on the one ``Gamma`` that every
+    test shares, over its class's method. pytest puts back what ``getattr``
+    gave, the bound method, *on the instance*: a function of its own that
+    was not there before. The values are the same, but in every later test
+    of the worker a patch of the class no longer reaches the instance, and
+    code that asks whether an instance has functions of its own takes
+    another path. Here what an instance only had from its class is taken off
+    it again."""
+
+    def setattr(self, target, name, *value, **raising):
+        if value and _is_from_the_class(target, name):
+            self.setitem(vars(target), name, value[0])
+        else:
+            super().setattr(target, name, *value, **raising)
+
+
+def _is_from_the_class(target, name) -> bool:
+    """Whether ``target`` is an instance that has ``name`` from its class
+    alone, and would keep a value of its own in its ``__dict__`` (which one
+    set through a property is not)."""
+    if isinstance(target, (type, types.ModuleType)):
+        return False
+    kind = type(target)
+    return (
+        name not in getattr(target, "__dict__", {name: None})
+        and hasattr(kind, name)
+        and not hasattr(inspect.getattr_static(kind, name, None), "__set__")
+    )
+
+
+@pytest.fixture
+def monkeypatch():
+    """pytest's fixture of the same name, with ``_PatchedAndPutBack``. (So
+    is its ``monkeypatch.context()``; ``pytest.MonkeyPatch.context()`` is
+    pytest's own, and not for a method of a shared instance.)"""
+    patch = _PatchedAndPutBack()
+    yield patch
+    patch.undo()
+
+
 @pytest.fixture(autouse=True)
 def _fresh_incomplete_beta_memos():
     """Start every test with the incomplete beta's memos empty
@@ -42,6 +88,19 @@ def _fresh_incomplete_beta_memos():
 
     _clear_memos()
     yield
+
+
+@pytest.fixture(autouse=True)
+def _small_diagnostic_bootstraps(monkeypatch):
+    """Give ``diagnose()`` without ``n_boot`` the resamples it made before
+    v0.36, 200 and 99, in place of 1000 and 999: the suite calls it several
+    hundred times, for its rows and wording and not for the last digit of
+    a p-value. ``test_sampling_defaults`` leaves this out and checks what a
+    user gets."""
+    from surpyval.diagnostics import recurrent, univariate
+
+    monkeypatch.setattr(univariate, "DEFAULT_N_BOOT", 200)
+    monkeypatch.setattr(recurrent, "N_BOOT", 99)
 
 
 @pytest.fixture(autouse=True)

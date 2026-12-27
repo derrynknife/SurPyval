@@ -28,6 +28,7 @@ import warnings
 import numpy as np
 
 from surpyval import SurpyvalData, WeibullJointPH
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     check_rate,
@@ -42,6 +43,7 @@ from surpyval.tests.univariate.joint._fleet import (
     simulate_causes,
 )
 from surpyval.univariate.joint import JointModel
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -49,6 +51,11 @@ MODULES = (
     "surpyval/univariate/joint/",
     "surpyval/univariate/regression/accelerated_failure_time/",
     "surpyval/univariate/regression/proportional_hazards/",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound(
+    "the bound on a running item's prediction (predict(...).cb), which is "
+    "not the fitted model's"
 )
 
 UNITS = 300
@@ -118,7 +125,7 @@ def check(runs, label="joint cif"):
     target = runs[0]["truth"]
     # the truth's chance is the same in every replicate
     assert np.allclose([r["truth"] for r in runs], target, rtol=1e-12)
-    verified = np.mean([r["maximum"] == "verified" for r in runs])
+    verified = np.mean([r["maximum"] in PASSED_CHECKS for r in runs])
     lower = np.array([r["lower"] for r in runs])
     upper = np.array([r["upper"] for r in runs])
     inside = np.mean((lower <= target) & (target <= upper), axis=0)

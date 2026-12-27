@@ -202,3 +202,57 @@ def test_patterns_and_the_tolerance(tables):
     # 300 replicates at 95% and a slack of 0.01: the printed 0.0477
     assert round(tables.tolerance_of(0.95, 300, 0.01), 4) == 0.0477
     assert round(tables.tolerance_of(0.95, 1000, 0.01), 4) == 0.0307
+
+
+def test_one_design_row_names_each_of_a_studys_lines(tables):
+    """``{rest}`` is what the ``*`` ending the design's label matched."""
+    row = {"test": "test_every_function[WeibullPH]", "label": "WeibullPH mean"}
+    assert tables._fill("bound: {rest}", row, "WeibullPH *") == "bound: mean"
+    # no closing ``*``, or more than one: nothing to name
+    assert tables._fill("bound: {rest}", row, "WeibullPH mean") == "bound: "
+    assert tables._fill("bound: {rest}", row, "*PH *") == "bound: "
+
+
+def test_each_default_bound_line_has_a_design_row(tables):
+    """The lines of the studies of the default bounds, as printed, each
+    find a row of the design whose tolerance is the one printed."""
+    design = tables.read_csv(
+        str(SCRIPT.parents[1] / "docs" / "_data" / "coverage_design.csv")
+    )
+    printed = {
+        (
+            "test_coverage_everyday_curves",
+            "test_stratified_cox_survival_curve",
+            "CoxPH stratum 1 sf(6)",
+        ): (0.95, 1000, "cb: stratum 1 sf(6) at Z = (1, 0.5)"),
+        (
+            "test_coverage_regression_functions",
+            "test_every_function[WeibullAL[Power]]",
+            "WeibullAL[Power] param_cb a",
+        ): (0.95, 1000, "param_cb a"),
+        (
+            "test_coverage_degradation_processes",
+            "test_process_bounds[lr-GammaProcess]",
+            "GammaProcess lr sf(200)",
+        ): (0.95, 500, "sf(200)"),
+        (
+            "test_sbc_recurrent_bayes",
+            "test_credible_intervals_of_functions[hpp]",
+            "HPP mtbf_cri",
+        ): (0.90, 300, "mtbf_cri"),
+    }
+    for (file, test, label), (level, reps, quantity) in printed.items():
+        row = {
+            "file": file,
+            "test": test,
+            "label": label,
+            "cell": "0",
+            "form": "target",
+            "target": str(level),
+            "observed": str(level),
+            "tolerance": f"{tables.tolerance_of(level, reps, 0.01):.4f}",
+        }
+        sections, missing, wrong = tables.build([row], design)
+        assert not missing and not wrong
+        (table,) = [t for part in sections.values() for t in part.values()]
+        assert table.rows[0]["quantity"] == quantity

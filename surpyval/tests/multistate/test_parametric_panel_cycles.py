@@ -185,7 +185,13 @@ def test_exponential_agreement_with_panel_multistate_grows_with_the_bound(
     shrinking), and the fit warns where the omission is above the
     tolerance. (What each gap's omission is, exactly, is the Dyson-series
     test above.)"""
-    markov = PanelMultiState.fit(transitions=TM, **recovery)
+    with warnings.catch_warnings():
+        # (healthy -> dead is 0, the end of its range, and is said to be)
+        warnings.filterwarnings("ignore", "The estimate of 'healthy -> dead'")
+        markov = PanelMultiState.fit(transitions=TM, **recovery)
+    rates = np.asarray(markov.params)
+    moved = rates > 0
+    assert moved.sum() == 3 and rates[1] == 0
     gaps, params, errors = [], [], []
     for K in (1, 2, 3):
         with warnings.catch_warnings(record=True) as caught:
@@ -203,7 +209,7 @@ def test_exponential_agreement_with_panel_multistate_grows_with_the_bound(
         assert len(table) == model.n_obs
         assert model.truncation_error == table["omitted"].max()
         gaps.append(markov.log_likelihood - model.log_likelihood)
-        params.append(np.max(np.abs(model.params / markov.params - 1)))
+        params.append(np.max(np.abs(model.params[moved] / rates[moved] - 1)))
         errors.append(model.truncation_error)
         assert gaps[-1] > 0
     assert gaps[0] > gaps[1] > gaps[2]
@@ -213,6 +219,8 @@ def test_exponential_agreement_with_panel_multistate_grows_with_the_bound(
     # Markov fit's intensities on these data, gaps of 1 with rates up to
     # 0.45 a unit of time)
     assert params[2] < 2e-2
+    # (and with room for the moves through ill, none is left to it)
+    assert model.params[1] < 1e-6
 
 
 def test_a_progressive_model_counts_every_path():

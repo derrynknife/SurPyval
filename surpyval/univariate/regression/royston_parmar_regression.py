@@ -45,12 +45,15 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.univariate.parametric.royston_parmar import (
     SCALES,
+    FallingCurveError,
     RoystonParmar,
     RoystonParmarModel,
     check_knots,
+    falling_curve_allowed,
     place_knots,
     rcs_basis,
     rcs_deriv,
+    refuse_falling,
 )
 from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
@@ -58,9 +61,12 @@ from surpyval.univariate.regression._penalty_argument import (
 )
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import fixed_order_dot
+from surpyval.utils.no_maximum import estimates_only
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
+from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import refuses_other_letters
 
 from ._aliasing import dataframe_covariates
 from .parametric_regression_model import ParametricRegressionModel
@@ -206,15 +212,25 @@ class SplineBaseline(ParametricFitter):
     ) -> Any:
         """The univariate Royston-Parmar fit on these knots: the start of
         a regression fit."""
-        model = RoystonParmar.fit(
-            x=data.x,
-            c=data.c,
-            n=data.n,
-            t=data.t,
-            knots=self.knots,
-            scale=self.scale,
-        )
+        # (only a start: the regression's own best baseline need not fall
+        # where the one without covariates does)
+        with falling_curve_allowed(), estimates_only():
+            model = RoystonParmar.fit(
+                x=data.x,
+                c=data.c,
+                n=data.n,
+                t=data.t,
+                knots=self.knots,
+                scale=self.scale,
+            )
         return SimpleNamespace(params=np.asarray(model.params, dtype=float))
+
+    def check_fitted(self, params: npt.NDArray, neg_ll: float) -> None:
+        """Refuse a regression whose fitted baseline ``params`` are no
+        survival distribution. The covariates shift the spline and leave
+        its slope, so the baseline's check is every row's, covariates that
+        vary with time included."""
+        refuse_falling(self.knots, params, neg_ll, self.knots_given)
 
     def _parameter_initialiser(
         self, data: SurpyvalData, offset: bool = False
@@ -389,7 +405,7 @@ class RoystonParmarRegression(FitterRepr, DataFrameRegressionMixin):
         baseline = SplineBaseline(knots, self.scale, knots_given)
         return (PH if self.scale == "hazard" else PO)(baseline)
 
-    @penalty_argument("_fit_penalised")
+    @penalty_argument("_fit_penalised", groups=True)
     @dataframe_covariates
     @takes_unit
     @accepts_surpyval_data
@@ -455,10 +471,33 @@ class RoystonParmarRegression(FitterRepr, DataFrameRegressionMixin):
         knots = self.knots
         if knots is None:
             knots = regression_knots(x, Z, c, n, t, self.df)
-        return self.family(knots, self.knots is not None).fit(
-            x, Z, c=c, n=n, t=t, init=init, fixed=fixed, center=center, w=w
-        )
+        family = self.family(knots, self.knots is not None)
+        options: dict[str, Any] = {"c": c, "n": n, "t": t, "fixed": fixed}
+        options.update(center=center, w=w)
+        try:
+            return family.fit(x, Z, init=init, **options)
+        except FallingCurveError as error:
+            if fixed:
+                raise
+            # Did the search stop short of a baseline that does not fall?
+            # Once more, from the model with no internal knot
+            ends = np.asarray(knots, dtype=float)[[0, -1]]
+            try:
+                with ignoring_warnings():
+                    line = self.family(ends, True).fit(x, Z, **options)
+                    start = np.asarray(line.params, dtype=float)
+                    start = np.where(np.isnan(start), 0.0, start)
+                    bends = np.zeros(np.size(knots) - 2)
+                    start = np.r_[start[:2], bends, start[2:]]
+                    model = family.fit(x, Z, init=start, **options)
+            except ValueError:
+                raise error from None
+            if model.neg_ll() > error.neg_ll:
+                raise error from None
+            return model
 
+    @refuses_other_letters()
+    @accepts_surpyval_data
     def fit_bayes(
         self,
         x: npt.ArrayLike,
@@ -556,22 +595,26 @@ class RoystonParmarRegression(FitterRepr, DataFrameRegressionMixin):
         """
         from surpyval.bayes.regression import fit as _fit
 
-        return _fit(
-            self,
-            x,
-            Z,
-            c,
-            n,
-            t,
-            priors=priors,
-            fixed=fixed,
-            tl=tl,
-            tr=tr,
-            importance=importance,
-            method=method,
-            **options,
-        )
+        # (the posterior is on the survival curves alone; the maximum it
+        # starts from need not be one)
+        with falling_curve_allowed():
+            return _fit(
+                self,
+                x,
+                Z,
+                c,
+                n,
+                t,
+                priors=priors,
+                fixed=fixed,
+                tl=tl,
+                tr=tr,
+                importance=importance,
+                method=method,
+                **options,
+            )
 
+    @refuses_other_letters()
     def fit_bayes_from_df(
         self,
         df: Any,
@@ -608,28 +651,29 @@ class RoystonParmarRegression(FitterRepr, DataFrameRegressionMixin):
         from surpyval.bayes.regression import fit_from_df as _fit_from_df
         from surpyval.utils.dataframe import as_pandas as _as_pandas
 
-        return _fit_from_df(
-            self,
-            _as_pandas(df),
-            priors=priors,
-            importance=importance,
-            method=method,
-            x_col=x_col,
-            Z_cols=Z_cols,
-            c_col=c_col,
-            n_col=n_col,
-            **{
-                k: v
-                for k, v in (
-                    ("xl_col", xl_col),
-                    ("xr_col", xr_col),
-                    ("tl_col", tl_col),
-                    ("tr_col", tr_col),
-                )
-                if v is not None
-            },
-            **columns,
-        )
+        with falling_curve_allowed():
+            return _fit_from_df(
+                self,
+                _as_pandas(df),
+                priors=priors,
+                importance=importance,
+                method=method,
+                x_col=x_col,
+                Z_cols=Z_cols,
+                c_col=c_col,
+                n_col=n_col,
+                **{
+                    k: v
+                    for k, v in (
+                        ("xl_col", xl_col),
+                        ("xr_col", xr_col),
+                        ("tl_col", tl_col),
+                        ("tr_col", tr_col),
+                    )
+                    if v is not None
+                },
+                **columns,
+            )
 
     fit_penalised = penalised_entry(
         "_fit_penalised",
@@ -653,6 +697,7 @@ class RoystonParmarRegression(FitterRepr, DataFrameRegressionMixin):
         tr: npt.ArrayLike | None = None,
         tol: float = 1e-10,
         w: npt.ArrayLike | float | None = None,
+        penalty_groups: Any = None,
     ) -> ParametricRegressionModel:
         """
         Fit with a ridge, lasso or elastic-net penalty on the covariate
@@ -667,7 +712,7 @@ class RoystonParmarRegression(FitterRepr, DataFrameRegressionMixin):
         ----------
         x, Z, c, n, t, tl, tr : array_like
             As for :meth:`fit`.
-        penalizer, l1_ratio, standardise, tol, w
+        penalizer, l1_ratio, standardise, tol, penalty_groups, w
             As for ``WeibullPH.fit_penalised`` (weights ``w`` are
             refused).
 
@@ -706,6 +751,7 @@ class RoystonParmarRegression(FitterRepr, DataFrameRegressionMixin):
             l1_ratio=l1_ratio,
             standardise=standardise,
             tol=tol,
+            penalty_groups=penalty_groups,
         )
 
 

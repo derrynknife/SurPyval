@@ -34,7 +34,9 @@ from surpyval.recurrent.competing_risks.parametric.cause_specific_nhpp import (
     CauseSpecificNHPP,
     cause_rows,
     event_labels,
+    naming_the_cause,
     parameter_interval,
+    refuse_no_cause,
 )
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.recurrent.parametric import HPP, Duane
@@ -43,6 +45,7 @@ from surpyval.recurrent.parametric.parametric_recurrence import (
     OPPOSITE_BOUND,
     ParametricRecurrenceModel,
 )
+from surpyval.recurrent.parametric.spline_nhpp import refuse_spline
 from surpyval.recurrent.regression.hpp_proportional_intensity import (
     ProportionalIntensityHPP,
 )
@@ -84,13 +87,15 @@ from surpyval.utils.dataframe import (
     refuse_recurrent_column_names,
 )
 from surpyval.utils.deprecation import ambiguous_item_ids
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.event_history_data import (
     accepts_event_history_data,
     refuses_unmodelled_data,
 )
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
 from surpyval.utils.model_data import RecurrentData
-from surpyval.utils.no_maximum import combined_maximum
+from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
+from surpyval.utils.no_maximum import combined_gap, combined_maximum
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
     notes_text,
@@ -110,7 +115,12 @@ from surpyval.utils.validation import (
     unknown_cause_error,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import (
+    stays_in_every_part,
+    wald_needs_a_maximum,
+)
 from surpyval.utils.warnings import caller_stacklevel, warn_no_covariance
+from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 _NAME = "CauseSpecificProportionalIntensity"
 
@@ -166,7 +176,7 @@ def _not_available(name: str) -> Callable[..., Any]:
     instead = _NOT_AVAILABLE[name].format(name=name + "()")
 
     def refuse(self: Any, *args: Any, **kwargs: Any) -> Any:
-        raise NotImplementedError(
+        raise NotAvailable(
             f"{name}() is not available on a {_NAME} model yet. {instead}"
         )
 
@@ -174,7 +184,7 @@ def _not_available(name: str) -> Callable[..., Any]:
     refuse.__qualname__ = f"{_NAME}.{name}"
     refuse.__doc__ = (
         f"Not available on this model yet: raises a "
-        f"``NotImplementedError`` that says what to use instead. "
+        f"``ValueError`` that says what to use instead. "
         f"{instead}\n\n"
         "        Examples\n"
         "        --------\n"
@@ -194,7 +204,7 @@ def _not_available(name: str) -> Callable[..., Any]:
         "        ... )\n"
         "        >>> try:\n"
         f"        ...     model.{name}()\n"
-        "        ... except NotImplementedError as error:\n"
+        "        ... except ValueError as error:\n"
         f"        ...     print(str(error)[:{len(name) + 19}])\n"
         f"        {name}() is not available\n"
     )
@@ -206,6 +216,7 @@ def _fitter(baseline: Any) -> tuple[Any, dict]:
     the baseline to it."""
     if isinstance(baseline, type(HPP)):
         return ProportionalIntensityHPP, {}
+    refuse_spline(baseline, "CauseSpecificProportionalIntensity")
     if not isinstance(baseline, CountingProcess):
         raise ValueError(
             "baseline must be an intensity model from surpyval.recurrent "
@@ -250,6 +261,13 @@ class _TimeVaryingFrame(ProportionalIntensityTVCFitMixin):
 _FRAME = _TimeVaryingFrame()
 
 
+@refuses_fit_bayes(
+    "CauseSpecificProportionalIntensity",
+    NO_TARGET,
+    "Use ProportionalIntensityNHPP.fit_bayes on the events of one cause at "
+    "a time: the causes have likelihoods of their own.",
+)
+@names_its_missing_bounds
 class CauseSpecificProportionalIntensity(
     SummedCriteriaMixin, SerialisableMixin
 ):
@@ -356,6 +374,9 @@ class CauseSpecificProportionalIntensity(
     ...          - (4 * np.log(10) + 2 * model.neg_ll())) < 1e-12)
     True
     """
+
+    #: ``tr`` is an argument of the fits only to be refused where finite
+    _refuses_right_truncation = True
 
     # What the fit made of the data it was given (from a SurpyvalData:
     # how the terminal flags a were read), shown by the repr; empty
@@ -469,8 +490,10 @@ class CauseSpecificProportionalIntensity(
         if unsupported:
             raise ValueError(
                 f"{_NAME} takes exact events (c=0) and end-of-observation "
-                f"rows (c=1) only; c has the code(s) {unsupported}."
+                f"rows (c=1) only; c has the code(s) {unsupported}. "
+                + who_takes("inspected", "recurrent-causes-regression")
             )
+        refuse_no_cause(data, baseline)
         windows = {
             item: CauseSpecificNHPP._item_window(data, item)
             for item in data.ids
@@ -489,9 +512,10 @@ class CauseSpecificProportionalIntensity(
                     tl=ctl,
                     Z=np.array([Z_of[item] for item in ci]),
                 )
-                models[cause] = fitter._fit_from_recurrent_data(
-                    cause_data, init=init, **options
-                )
+                with naming_the_cause(cause):
+                    models[cause] = fitter._fit_from_recurrent_data(
+                        cause_data, init=init, **options
+                    )
         warn_collected(aliased, "in the fit of each event type")
         out = cls._assemble(data.event_types, models, baseline)
         out.data = data
@@ -822,15 +846,16 @@ class CauseSpecificProportionalIntensity(
         with collect_aliased() as aliased:
             for cause in event_types:
                 ends_in_cause = failed & label_mask(marks, cause)
-                models[cause] = fitter.fit_tvc(
-                    ident,
-                    xl,
-                    xr,
-                    np.where(ends_in_cause, 0, 1),
-                    Z,
-                    init=init,
-                    **options,
-                )
+                with naming_the_cause(cause):
+                    models[cause] = fitter.fit_tvc(
+                        ident,
+                        xl,
+                        xr,
+                        np.where(ends_in_cause, 0, 1),
+                        Z,
+                        init=init,
+                        **options,
+                    )
         warn_collected(aliased, "in the fit of each event type")
         out = cls._assemble(event_types, models, baseline)
         out.is_tvc = True
@@ -1069,6 +1094,13 @@ class CauseSpecificProportionalIntensity(
             getattr(self.models[k], "maximum", "unknown")
             for k in self.event_types
         )
+
+    @property
+    def maximum_gap(self) -> "float | None":
+        """The most the log-likelihood can be below its maximum, where
+        that is proven of every type's fit (:attr:`maximum`
+        ``"verified"``); otherwise ``None``."""
+        return combined_gap(self.models[k] for k in self.event_types)
 
     @property
     def aliased(self) -> np.ndarray:
@@ -1900,6 +1932,23 @@ class CauseSpecificProportionalIntensity(
             x, Z, xl, given, on, (event,), alpha_ci, bound
         )
 
+    def _ways_without_wald(self, name: str, given: dict) -> str:
+        """The likelihood-ratio bound (``utils.wald_maximum``), where every
+        type's model has its data."""
+        kept = all(hasattr(m, "_neg_ll") for m in self.models.values())
+        return "method='lr'" if kept else ""
+
+    def _wald_that_stays(self, name: str, given: dict) -> Any:
+        """Which Wald bounds of a fit with no finite maximum do not depend
+        on what ran off (``utils.wald_maximum``): those of one type whose
+        own fit has one, as each type is fitted alone."""
+        event = given.get("event")
+        parts = self.event_types if event is None else [event]
+        return stays_in_every_part(
+            [self.models[k] for k in parts if k in self.models], name, given
+        )
+
+    @wald_needs_a_maximum
     def cif_cb(
         self,
         x: ArrayLike,
@@ -1977,6 +2026,7 @@ class CauseSpecificProportionalIntensity(
             return self.models[event].cif_cb(x, Z, alpha_ci, bound)
         return self._saved_fixed_cb(x, "cif", Z, event, alpha_ci, bound)
 
+    @wald_needs_a_maximum
     def iif_cb(
         self,
         x: ArrayLike,
@@ -2031,6 +2081,7 @@ class CauseSpecificProportionalIntensity(
             return self.models[event].iif_cb(x, Z, alpha_ci, bound)
         return self._saved_fixed_cb(x, "iif", Z, event, alpha_ci, bound)
 
+    @wald_needs_a_maximum
     def cb_tvc(
         self,
         x: ArrayLike,
@@ -2101,6 +2152,7 @@ class CauseSpecificProportionalIntensity(
         )
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def total_cif_cb(
         self,
         x: ArrayLike,
@@ -2180,6 +2232,7 @@ class CauseSpecificProportionalIntensity(
         return self._fixed_cb("cif", x, Z, self.event_types, alpha_ci, bound)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def total_iif_cb(
         self,
         x: ArrayLike,
@@ -2257,6 +2310,7 @@ class CauseSpecificProportionalIntensity(
         with np.errstate(divide="ignore"):
             return 1.0 / np.asarray(self.iif(x, Z, event), dtype=float)
 
+    @wald_needs_a_maximum
     def mtbf_cb(
         self,
         x: ArrayLike,
@@ -2341,6 +2395,7 @@ class CauseSpecificProportionalIntensity(
             return 1.0 / np.asarray(self.total_iif(x, Z), dtype=float)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def total_mtbf_cb(
         self,
         x: ArrayLike,
@@ -2393,6 +2448,7 @@ class CauseSpecificProportionalIntensity(
         return ParametricRecurrenceModel._reciprocal_cb(cb, bound)
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def total_cb_tvc(
         self,
         x: ArrayLike,

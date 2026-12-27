@@ -38,18 +38,17 @@ _BACK = 0.5
 #: model can still be fitted from.
 _REACH = 20.0
 #: How much higher in log-likelihood a peak must be to be told of.
-_HIGHER = 0.01
+HIGHER = 0.01
 
 
 def in_logs(fitter: Any, data: Any, *params: Any) -> Any:
     """The negative log-likelihood of a regression ``fitter`` at ``params``
     on ``data``, as ``regression_neg_ll`` but for the probability of a
-    window, or of a censoring interval, with two ends. That takes it as a
-    difference of two values of ``ff``, which is 0 to rounding far in the
-    upper tail, and a floor then stands for it: 1,580 too high on 16 lives
-    at a point that the searches here go to and the fits do not. Here it is
-    ``log sf(low) + log(1 - sf(high) / sf(low))``, exact at both ends of
-    the distribution as ``log_sf`` is."""
+    window, or of a censoring interval, with two ends. That takes it from
+    ``ff`` up to the median and from ``log_sf`` above it. Here it is
+    ``log sf(low) + log(1 - sf(high) / sf(low))`` everywhere: exact at both
+    ends of the distribution as ``log_sf`` is, and one formula all the way
+    along a search that goes far from the data."""
 
     def window(low: Any, high: Any, Z: Any) -> Any:
         # (an end that is missing stands in as another row's, so that
@@ -99,7 +98,7 @@ def higher_peak(
     logs: tuple[int, ...],
 ) -> tuple[npt.NDArray, float] | None:
     """A point where the negative log-likelihood ``fun`` is lower, by more
-    than ``_HIGHER``, than at its verified minimum ``x``, and by how much;
+    than ``HIGHER``, than at its verified minimum ``x``, and by how much;
     ``None`` where none is found. ``hess`` is its Hessian there. ``coefs``
     are the positions of the coefficients in ``x``, each with its
     covariate's standard deviation, and ``logs`` those of the parameters
@@ -163,7 +162,7 @@ def higher_peak(
             raise _Ended
         if np.max(np.abs(scale @ z)) > _REACH and reached:
             raise _Ended
-        if value < f_x - _HIGHER:
+        if value < f_x - HIGHER:
             reached[:] = [(np.array(z), f_x - value)]
 
     best = None

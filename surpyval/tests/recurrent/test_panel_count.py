@@ -19,6 +19,7 @@ from surpyval.recurrent import (
     ProportionalIntensityNHPP,
 )
 from surpyval.recurrent import panel_count as pc
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 X = [2, 5, 9, 3, 8, 4, 6, 10, 3, 7]
 N = [1, 0, 2, 1, 2, 0, 2, 1, 0, 1]
@@ -126,7 +127,7 @@ def _small_panel(seed):
 def test_likelihood_mcf_agrees_with_a_general_optimiser(seed):
     x, n, i = _small_panel(seed)
     model = PanelCountMCF.fit(x, n, i=i)
-    panel = pc._panel_data(x, i, n)
+    panel = pc.panel_data(x, i, n)
     parts = pc._likelihood_parts(panel)
     ones = np.ones(panel.n_units)
 
@@ -149,7 +150,7 @@ def test_likelihood_mcf_agrees_with_a_general_optimiser(seed):
 
 def test_likelihood_mcf_does_not_depend_on_the_start():
     x, n, i = _small_panel(7)
-    panel = pc._panel_data(x, i, n)
+    panel = pc.panel_data(x, i, n)
     ones = np.ones(panel.n_units)
     a, ok_a = pc._full_mean(panel, ones)
     rng = np.random.default_rng(0)
@@ -220,11 +221,14 @@ def _no_maximum(caught):
     [(X, [1, 1, 1, 0, 0, 1, 1, 1, 0, 0], SEP_N, I), TIME_SEP],
     ids=["level-with-no-events", "in-time"],
 )
-def test_regression_with_no_finite_maximum_warns_and_is_not_converged(
-    how, data
-):
+def test_regression_with_no_finite_maximum_is_refused(how, data):
     x, z, n, i = data
-    with warnings.catch_warnings(record=True) as caught:
+    message = r"coefficient of column 0 of Z runs off to \+infinity"
+    with pytest.raises(NoFiniteMaximumError, match=message):
+        PanelCountRegression.fit(x, z, n, i=i, how=how)
+    # And where such a fit is wanted all the same, it warns and is not
+    # converged
+    with warnings.catch_warnings(record=True) as caught, fit_anyway():
         warnings.simplefilter("always")
         model = PanelCountRegression.fit(x, z, n, i=i, how=how)
     found = _no_maximum(caught)
@@ -246,13 +250,45 @@ def test_runoff_direction_finds_a_combination():
     unit = np.repeat(np.arange(6), 2)
     x = np.tile([2.0, 5.0], 6)
     n = np.where(np.repeat(z[:, 1] - z[:, 0] == 1, 2), 1.0, 0.0)
-    panel = pc._panel_data(x, unit, n, z[unit])
+    panel = pc.panel_data(x, unit, n, z[unit])
     for k in range(2):
-        alone = pc._panel_data(x, unit, n, z[unit][:, [k]])
+        alone = pc.panel_data(x, unit, n, z[unit][:, [k]])
         assert pc._runoff_direction(alone) is None
     d = pc._runoff_direction(panel)
     assert d is not None
     np.testing.assert_allclose(d / d[1], [-1.0, 1.0], atol=1e-6)
+
+
+@pytest.mark.parametrize("how", ["pseudo", "MLE"])
+@pytest.mark.parametrize("hair", [1e-8, 1e-9, 0.0, -1e-9])
+def test_units_that_overlap_by_a_hair_have_a_maximum(hair, how):
+    """A unit without events lies past those with events by ``hair``, or
+    does not (then nothing holds the coefficient). At 1e-8 and below the
+    first was said to have no maximum too."""
+    z = np.array([1.0, 1.0, 0.0, 0.0, 1.0 + hair])
+    data = dict(x=[5.0] * 5, Z=z, n=[2, 1, 0, 0, 0], i=range(5), how=how)
+    if hair <= 0:
+        with pytest.raises(NoFiniteMaximumError, match="keeps increasing"):
+            PanelCountRegression.fit(**data)
+    with warnings.catch_warnings(record=True) as caught, fit_anyway():
+        warnings.simplefilter("always")
+        PanelCountRegression.fit(**data)
+    assert len(_no_maximum(caught)) == (hair <= 0)
+    assert not [w for w in caught if w.category is RuntimeWarning]
+
+
+@pytest.mark.parametrize("hair", [0.0, 1e-9])
+def test_a_runoff_direction_that_is_no_round_number(hair):
+    # Units with events have z0 + z1 / 3 = 1, the others less, but one that
+    # is past them by a hair
+    z = np.array([[1, 0], [0, 3], [2, -3], [0, 0], [0.5, 1], [-1, 6 + hair]])
+    n = np.array([1.0, 2, 1, 0, 0, 0])
+    panel = pc.panel_data(np.full(6, 4.0), np.arange(6), n, z)
+    d = pc._runoff_direction(panel)
+    if hair:
+        assert d is None
+    else:
+        np.testing.assert_allclose(d, [1.0, 1 / 3], rtol=1e-12)
 
 
 def test_a_large_finite_estimate_is_not_a_runoff():
@@ -297,7 +333,7 @@ def test_the_separation_check_leaves_an_ordinary_fit_unchanged(
 
 
 def test_a_saved_separated_fit_reloads_without_warning():
-    with warnings.catch_warnings():
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         model = PanelCountRegression.fit(
             X, [1, 1, 1, 0, 0, 1, 1, 1, 0, 0], SEP_N, i=I

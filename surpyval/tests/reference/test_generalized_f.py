@@ -64,6 +64,32 @@ def test_functions_match_flexsurv():
         assert_allclose(mine[good], theirs[good], rtol=1e-10)
 
 
+def _mp_beta_tail(a, b, c, rest):
+    """The regularised incomplete beta function at c = 1 - rest, for c
+    below its mean: the continued fraction DLMF 8.17.22 by Lentz's
+    method, which needs of the order of sqrt(max(a, b)) terms there."""
+    tiny = mp.mpf(10) ** (-3 * mp.mp.dps)
+    f, C, D = tiny, tiny, mp.mpf(0)
+    for k in range(100_000):
+        if k == 0:
+            d = mp.mpf(1)
+        elif k % 2:
+            m = (k - 1) // 2
+            d = -(a + m) * (a + b + m) * c / ((a + 2 * m) * (a + 2 * m + 1))
+        else:
+            m = k // 2
+            d = m * (b - m) * c / ((a + 2 * m - 1) * (a + 2 * m))
+        D = 1 / (1 + d * D)
+        C = 1 + d / C
+        f *= C * D
+        if abs(C * D - 1) < mp.mpf(10) ** (3 - mp.mp.dps):
+            break
+    else:
+        raise ArithmeticError("the continued fraction did not converge")
+    logs = mp.loggamma(a + b) - mp.loggamma(a + 1) - mp.loggamma(b)
+    return f * mp.exp(logs + a * mp.log(c) + b * mp.log(rest))
+
+
 def _mp_log_sf(x, mu, sigma, Q, P):
     mp.mp.dps = 50
     x, mu, sigma, Q, P = (mp.mpf(v) for v in (x, mu, sigma, Q, P))
@@ -71,8 +97,12 @@ def _mp_log_sf(x, mu, sigma, Q, P):
     d = mp.sqrt(tmp)
     s1, s2 = 2 / (tmp + Q * d), 2 / (tmp - Q * d)
     z = d * (mp.log(x) - mu) / sigma
-    c = s2 / (s2 + s1 * mp.exp(z))
-    return float(mp.log(mp.betainc(s2, s1, 0, c, regularized=True)))
+    lower, upper = s2 / (s2 + s1 * mp.exp(z)), s1 / (s1 + s2 * mp.exp(-z))
+    # The share below ``lower``, by whichever tail is the smaller (mpmath
+    # 1.3's own betainc does not converge at shapes of 1e4).
+    if lower * (s1 + s2) <= s2:
+        return float(mp.log(_mp_beta_tail(s2, s1, lower, upper)))
+    return float(mp.log1p(-_mp_beta_tail(s1, s2, upper, lower)))
 
 
 @pytest.mark.parametrize(
@@ -218,4 +248,4 @@ def test_an_interior_fit_is_not_flagged():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = GF.fit(x)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"

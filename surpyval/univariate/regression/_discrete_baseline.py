@@ -3,8 +3,9 @@
 Their likelihood is a continuous life's: a failure at ``x`` counts as the
 density ``h(x | Z) exp(-H(x | Z))``. The probability of a discrete life of
 ``k`` is ``S(k - 1 | Z) - S(k | Z)``, so a fit on a discrete baseline
-maximised the wrong likelihood, in silence (#2236). A family that comes to
-fit one sets ``RegressionFitter._takes_discrete_baseline``.
+maximised the wrong likelihood, in silence (#2236). A family that fits one
+sets ``RegressionFitter._takes_discrete_baseline``, as proportional hazards
+and proportional odds do (``_count_life.py``).
 """
 
 from __future__ import annotations

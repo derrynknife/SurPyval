@@ -12,6 +12,7 @@ from scipy.special import log_ndtr
 from scipy.stats import chi2
 
 import surpyval as sp
+from surpyval._likelihood_ratio import precision
 from surpyval.univariate import _lr_one_half
 from surpyval.univariate._lr_outline import (
     RegionOutline,
@@ -20,6 +21,7 @@ from surpyval.univariate._lr_outline import (
 )
 from surpyval.univariate.regression._likelihood_ratio import (
     LikelihoodRegion,
+    RegressionLikelihoodRatio,
     lr_search,
 )
 
@@ -36,6 +38,18 @@ SIXTY += [1.501465, 1.768182, 4.867485, 0.2973951, 0.2317096, 0.09661213]
 SIXTY += [1.048728, 0.2236949, 0.5418456, 1.193529, 1.42225, 2.256873]
 SIXTY += [0.9459686, 3.982508, 0.4282804, 0.2103, 4.362039, 1.172566]
 SIXTY += [0.9947401, 0.2975231, 1.542595, 11.54217, 6.848583]
+
+
+LR = {"method": "lr"}
+
+
+def without_its_own_look(monkeypatch):
+    """A regression's quantiles from here on as for a model whose region is
+    not looked at in coordinates of its own (``_linear_region.py``: a Gamma
+    baseline's)."""
+    monkeypatch.setattr(
+        RegressionLikelihoodRatio, "_straight_region", lambda self, crit: None
+    )
 
 
 def silent(ask):
@@ -144,7 +158,7 @@ def test_issue_2100_a_second_piece_on_sixty_lives():
     assert np.allclose(bound, [1.130551, 2.787356], rtol=1e-6)
 
 
-def test_issue_2100_a_shape_with_no_lower_end():
+def test_issue_2100_a_shape_with_no_lower_end(monkeypatch):
     # (0.00665, where alpha ran out of doubles: the profile is level at
     # 2.69 from there down)
     x = [67.2741, 67.2741, 67.2741, 66.71703, 62.71986, 67.2741, 59.69459]
@@ -153,6 +167,17 @@ def test_issue_2100_a_shape_with_no_lower_end():
     bound = silent(lambda: model.param_cb("beta", method="lr"))
     assert bound[0] == 0.0
     assert np.isclose(bound[1], 40.686736, rtol=1e-6)
+
+    # One whose profile still climbs at 50 digits is not known to be open:
+    # 2.69 where the doubles read a crossing, and 0.05 more for each unit of
+    # the log of beta from there
+    def climbs(neg_ll, theta, *args):
+        return 2.69 + 0.05 * (np.log(0.00637) - np.log(theta[1]))
+
+    monkeypatch.setattr(precision, "deviance_at", climbs)
+    model = sp.Weibull.fit(x, c=[1, 1, 1, 0, 0, 1, 0, 1, 1], tl=52.60166)
+    with pytest.warns(RuntimeWarning, match="'beta' has no lower end that"):
+        model.param_cb("beta", method="lr")
 
 
 def test_a_bound_does_not_depend_on_what_was_asked_before():
@@ -429,7 +454,7 @@ def test_a_function_has_no_end_only_where_it_grows_and_the_region_goes_on():
     assert np.isclose(far, 50.0 * np.sqrt(crit), rtol=1e-6)
 
 
-def test_a_regression_quantile_with_no_upper_end():
+def test_a_regression_quantile_with_no_upper_end(monkeypatch):
     # Held at 10, 1e4, 1e17 and 1e65, the quantile's deviance is 6.10, 5.09,
     # 4.28 and 4.17 (the odds of each window worked out without a
     # difference), below 6.63. The bound was 1.58e17, with no warning.
@@ -446,18 +471,22 @@ def test_a_regression_quantile_with_no_upper_end():
     k = np.flatnonzero((x > tl + 1e-3) & (x < tr - 1e-3))[:n]
     model = sp.WeibullPO.fit(x[k], Z[k], tl=tl[k], tr=tr[k])
     z = np.round(Z[k].mean(0), 2)
-    # (its profile is not followed far enough to say so without a warning)
+    # The lower end is 0: the deviance is 5.06 at 0.0436, where the search
+    # stopped, and at 1e-12, with both coefficients run off together.
+    bound = silent(lambda: model.quantile_cb(0.1, z, alpha_ci=0.01, **LR))
+    assert bound.tolist() == [0.0, np.inf]
+    # Without a look of its own (another baseline's), its profile is not
+    # followed far enough to say so without a warning
+    without_its_own_look(monkeypatch)
     with pytest.warns(RuntimeWarning, match="confirmed as the region"):
-        lower, upper = model.quantile_cb(0.1, z, alpha_ci=0.01, method="lr")
-    # (The lower end is 0: the deviance is 5.06 at 0.0436, where the search
-    # stops, and at 1e-12, with both coefficients run off together.)
+        lower, upper = model.quantile_cb(0.1, z, alpha_ci=0.01, **LR)
     assert lower <= 0.04364
     assert upper == np.inf
 
 
 def test_a_regressions_windows_lose_their_digits_near_1():
-    # a regression's likelihood takes a window from `ff` alone: both ends
-    # near 1 leave it few digits, however small `sf` is there
+    # a regression's bounds judge a window by `ff` alone: both ends near 1
+    # leave it few digits, however small `sf` is there
     low, high = np.array([1 - 1e-13]), np.array([1 - 1e-15])
     one = np.ones(1)
     assert not subtraction_lost(low, high, 1 - low, 1 - high, one)
@@ -565,6 +594,7 @@ def test_a_huge_end_of_a_truncated_regression_says_it_may_be_none(
     model = sp.LogNormalAFT.fit(x, np.c_[z], tl=tl, tr=tr)
     # (an ordinary end says nothing)
     silent(lambda: model.quantile_cb(0.1, [-0.2], alpha_ci=0.2, method="lr"))
+    without_its_own_look(monkeypatch)
     monkeypatch.setattr(
         RegionValleys, "beyond", lambda *_: ((-np.inf, True), (35.98752, True))
     )
@@ -724,7 +754,13 @@ def test_a_far_end_looked_at_again_is_not_said_to_be_none(
     monkeypatch.setattr(
         lr.RegressionLikelihoodRatio,
         "quantiles",
-        lambda self, p, rows, t_hat, *_: (t_hat, t_hat * np.exp(out), [], []),
+        lambda self, p, rows, t_hat, *_: (
+            t_hat,
+            t_hat * np.exp(out),
+            [],
+            [],
+            [],
+        ),
     )
     if not closed:
         monkeypatch.setattr(lr, "_closed_quantile", lambda model: None)
@@ -768,12 +804,24 @@ def test_no_end_is_not_said_in_silence_where_it_was_not_seen():
     assert lower == (-np.inf, False)
 
 
-def test_a_climb_that_met_lost_digits_is_not_settled():
+def test_a_climb_that_met_lost_digits_is_not_settled(monkeypatch):
     # There is no upper end: held at 42.4 the drop is 0.976 of the critical
     # value, and 0.972 at 1e15. It was 42.4 with no warning
     model, z = narrow_windows(9030)
+    bound = silent(lambda: model.quantile_cb(0.5, z, alpha_ci=0.01, **LR))
+    np.testing.assert_allclose(bound, [1.998236, np.inf], rtol=1e-5)
+    # (without a look of its own, by the climb)
+    without_its_own_look(monkeypatch)
     with pytest.warns(RuntimeWarning, match="confirmed as the region"):
-        model.quantile_cb(0.5, z, alpha_ci=0.01, method="lr")
+        model.quantile_cb(0.5, z, alpha_ci=0.01, **LR)
+
+
+def test_a_far_lower_end_that_a_look_of_its_own_finds():
+    # The end near 1e-7 of the test above: 0.94 of the critical value at
+    # 1e-6, and 1.03 at 1e-8
+    model, z = narrow_windows(9002)
+    bound = silent(lambda: model.quantile_cb(0.1, z, alpha_ci=0.01, **LR))
+    np.testing.assert_allclose(bound, [5.21916e-8, np.inf], rtol=1e-4)
 
 
 def test_a_far_valley_is_climbed_from_too():

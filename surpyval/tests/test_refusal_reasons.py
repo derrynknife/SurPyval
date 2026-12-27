@@ -15,7 +15,7 @@ import pytest
 import surpyval as sp
 from surpyval.datasets import load_mgus2
 from surpyval.multistate import MultiStateProportionalHazards, TransitionMatrix
-from surpyval.recurrent import PanelCountMCF, PanelCountRegression
+from surpyval.recurrent import GhoshLin, PanelCountMCF, PanelCountRegression
 
 
 @lru_cache(maxsize=None)
@@ -53,10 +53,10 @@ def quantile():
     return sp.QuantileRegression.fit(x, z, c=c)
 
 
-def weibull_ah():
+def gamma_ah():
     from surpyval.tests._helpers import fresh_conformance_fit
 
-    return fresh_conformance_fit("WeibullAH")
+    return fresh_conformance_fit("GammaAH")
 
 
 def interval_cr():
@@ -80,6 +80,16 @@ def panel_mcf():
 def panel_regression():
     Z = [0, 0, 0, 1, 1, 1, 1, 1, 0, 0]
     return PanelCountRegression.fit(_PANEL["x"], Z, _PANEL["n"], i=_PANEL["i"])
+
+
+def ghosh_lin():
+    return GhoshLin.fit(
+        [2, 5, 6, 3, 8, 4, 5, 3, 6, 9],
+        [0, 0, 0, 0, 0, 1, 1, 1, 1, 1],
+        i=[1, 1, 1, 2, 2, 4, 4, 5, 5, 6],
+        c=[0, 0, 1, 0, 1, 0, 1, 0, 1, 1],
+        terminal={1: 1, 2: 0, 4: 1, 5: 1, 6: 0},
+    )
 
 
 def msph_reset():
@@ -169,6 +179,20 @@ CASES = {
         {"method": "lr"},
         {"method": "bootstrap", **B},
     ),
+    "GhoshLin param_cb lr": (
+        ghosh_lin,
+        lambda m, k: m.param_cb(m.parameter_names[0], **k),
+        ("estimating equation", "no likelihood", "method='bootstrap'"),
+        {"method": "lr"},
+        {"method": "wald"},
+    ),
+    "GhoshLin mcf_cb lr": (
+        ghosh_lin,
+        lambda m, k: m.mcf_cb([5], [1], **k),
+        ("estimating equation", "no likelihood", "method='bootstrap'"),
+        {"method": "lr"},
+        {"method": "wald"},
+    ),
     "MSPH reset cb wald": (
         msph_reset,
         lambda m, k: m.cb(120, [1], "pcm", from_state="mgus", **k),
@@ -183,10 +207,10 @@ CASES = {
         {"method": "wald"},
         {"method": "bootstrap", **B},
     ),
-    "WeibullAH cb lr": (
-        weibull_ah,
+    "GammaAH cb lr": (
+        gamma_ah,
         lambda m, k: m.cb(2.0, [[0.0, 1.8]], on="hf", **k),
-        ("second optimum", "7\\.8% short"),
+        ("second piece", "23% and 15% short"),
         {"method": "lr"},
         {"method": "bootstrap", **B},
     ),

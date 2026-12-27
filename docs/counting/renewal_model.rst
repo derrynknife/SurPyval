@@ -6,10 +6,15 @@ The fitted-model object returned by the renewal / virtual-age fitters
 by their ``from_params``. It holds the fitted lifetime
 distribution (``model``, a :doc:`Parametric <../univariate/parametric_class>`
 model; for ``ARI`` the baseline intensity model) and the restoration
-parameter (``q`` or ``rho``), and provides the simulation
-(``count_terminated_simulation``, ``time_terminated_simulation``, and
-``mcf`` and ``plot``, which are estimated by simulation because these
-processes have no closed-form intensity), inference (``standard_errors``,
+parameter (``q`` or ``rho``), and provides the expected number of events
+(``mcf`` and ``plot``: these processes have no closed-form intensity, so it is
+calculated numerically), the probability of
+each number of events (``count``), the time past which the expected number is
+infinite (``infinite_from``), the time at which a unit's failures pile up
+(``asymptote``), for a ``GeneralizedOneRenewal`` the test of
+whether it is (``infinite_count_test``), the
+simulations (``count_terminated_simulation``,
+``time_terminated_simulation``), inference (``standard_errors``,
 ``param_cb``) and diagnostic (``residuals``, ``trend_test``,
 ``cramer_von_mises``) behaviour, and the prediction of each unit's next
 failures from its own history (``unit_states``, ``next_failure_sf``,
@@ -19,3 +24,11 @@ the units over a horizon).
 .. autoclass:: surpyval.recurrent.renewal.renewal_model.RenewalModel
    :members:
    :inherited-members:
+
+.. autoclass:: surpyval.recurrent.renewal.event_counts.NewUnitCount
+   :members:
+   :inherited-members:
+
+.. autoclass:: surpyval.recurrent.renewal.event_counts.InfiniteCountTestResult
+
+.. autoclass:: surpyval.recurrent.renewal.event_counts.GapTrendResult

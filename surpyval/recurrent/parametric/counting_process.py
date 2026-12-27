@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -68,6 +69,38 @@ class CountingProcess(FitterRepr, RecurrentDataFrameMixin, ABC):
     #: on it then has an intercept, so a constant covariate column is
     #: aliased (#502). False unless a model says so.
     has_scale: bool = False
+
+    def _for_events(self, times: npt.NDArray) -> "CountingProcess":
+        """The process to fit to data with events at ``times``: itself,
+        unless something of it is placed by the data (``SplineNHPP``'s
+        knots)."""
+        return self
+
+    def _warn_beyond(self, latest: npt.ArrayLike) -> None:
+        """Say what a forecast to the ages ``latest`` rests on, where that
+        is not the process fitted as a whole (``SplineNHPP`` past its last
+        knot)."""
+
+    #: What a printed model adds of its process: a line, or nothing.
+    _printed_note: str = ""
+
+    def _is_flat(self, params: npt.NDArray) -> bool:
+        """Whether the parameters are on their way to a limit that no
+        parameters reach (``SplineNHPP``)."""
+        return False
+
+    def _other_peaks(self, data: Any) -> list:
+        """More parameters to search from where a search over this baseline
+        ended on its way to that limit (``SplineNHPP``)."""
+        return []
+
+    def _ran_to_its_limit(self, params: npt.NDArray, passed: bool) -> bool:
+        """Whether another model's search over this baseline ended on its way
+        to a limit of the process that no parameters reach, which is then
+        warned of (``SplineNHPP``); refused where it stopped at the edge of
+        the parameters that are of a process. ``passed`` says whether it
+        passed the checks of a maximum."""
+        return False
 
     @abstractmethod
     def iif(self, x: Boxable, *params: Boxable) -> Boxable:

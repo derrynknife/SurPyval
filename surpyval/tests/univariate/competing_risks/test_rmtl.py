@@ -72,8 +72,10 @@ def test_refusals_name_the_argument():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         weighted = sp.CompetingRisks.fit(X, E, w=np.linspace(0.5, 2, 10))
-    with pytest.raises(ValueError, match="weights"):
-        weighted.rmtl("a")
+    for method in ("wald", "bootstrap"):
+        # (the bootstrap's refusal said to use "wald", refused too)
+        with pytest.raises(ValueError, match="pseudo_cif"):
+            weighted.rmtl("a", method=method)
 
 
 def test_rmtl_survives_a_round_trip():

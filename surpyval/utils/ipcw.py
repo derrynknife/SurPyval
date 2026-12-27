@@ -24,6 +24,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.validation import check_option
+from surpyval.utils.window_sums import at_risk_counts
 
 
 def censoring_survival(
@@ -115,53 +116,32 @@ def censoring_factors(
         n = np.ones(x.size)
     # A nan time is at risk at no time (every comparison with it is false).
     n = np.where(np.isnan(x), 0.0, np.asarray(n, dtype=float))
-    # The counts at each distinct time, and those at or after it as a
-    # suffix sum: O(N log N), where a sum over the rows at each time was
-    # O(N x times), a minute at 1e5 rows (#517). Exact for integer counts,
-    # so G is unchanged.
+    # The counts of those who stay at each distinct time, and are not
+    # censored there: those of the later times as a suffix sum, O(N log N),
+    # where a sum over the rows at each time was O(N x times), a minute at
+    # 1e5 rows (#517), and of them only the rows that have entered.
     times, inv = np.unique(x, return_inverse=True)
     cens_here = np.bincount(inv, np.where(censored, n, 0.0), times.size)
-    at_or_after = np.cumsum(np.bincount(inv, n, times.size)[::-1])[::-1]
-    if ties == "events_first":
-        after = np.append(at_or_after[1:], 0.0)
-        at_risk = after + cens_here
+    if tl is None:
+        here = np.bincount(inv, n, times.size)
+        stay = np.append(np.cumsum(here[::-1])[::-1][1:], 0.0)
     else:
-        at_risk = at_or_after
-    if tl is not None:
-        # Less the rows that have not entered by each time (their own
-        # times are later, so they are among those counted).
-        at_risk = at_risk - not_entered(tl, n, times)
-        rows = np.where(n > 0, 1.0, 0.0)
-        rows_at_risk = np.cumsum(np.bincount(inv, rows, times.size)[::-1])[
-            ::-1
-        ]
-        if ties == "events_first":
-            rows_at_risk = np.append(rows_at_risk[1:], 0.0) + np.bincount(
-                inv, np.where(censored, rows, 0.0), times.size
-            )
-        rows_at_risk = rows_at_risk - not_entered(tl, rows, times)
-        rows_censored = np.bincount(
-            inv, np.where(censored, rows, 0.0), times.size
+        first = np.searchsorted(times, np.asarray(tl, float), side="right")
+        stay = at_risk_counts(first, inv, n, times.size)
+    if ties == "censoring_first":
+        stay = stay + np.bincount(inv, np.where(censored, 0.0, n), times.size)
+    at_risk = stay + cens_here
+    whole = bool(np.all(n == np.floor(n)))
+    with np.errstate(invalid="ignore"):
+        # (as one less a share it is rounding where those censored weigh by
+        # far the most; of whole counts it else keeps the bits it always had)
+        factor = np.where(
+            whole & (stay > 1e-3 * at_risk),
+            1.0 - cens_here / at_risk,
+            stay / at_risk,
         )
-        emptied = (rows_censored > 0) & (rows_censored == rows_at_risk)
     # A time nobody is at risk at leaves G as it is.
-    factor = 1.0 - np.divide(
-        cens_here, at_risk, out=np.zeros(times.size), where=at_risk > 0
-    )
-    if tl is not None:
-        factor = np.where(emptied, 0.0, factor)
-    return times, factor
-
-
-def not_entered(
-    tl: npt.NDArray, n: npt.NDArray, times: npt.NDArray
-) -> npt.NDArray:
-    """The count of the rows with ``tl >= t`` at each of ``times``
-    (sorted): those that have not entered by ``t``."""
-    tl = np.asarray(tl, dtype=float)
-    order = np.argsort(tl, kind="stable")
-    later = np.append(np.cumsum(n[order][::-1])[::-1], 0.0)
-    return later[np.searchsorted(tl[order], times, side="left")]
+    return times, np.where(at_risk > 0, factor, 1.0)
 
 
 def entry_distribution(
@@ -228,21 +208,14 @@ def entry_factors(
         n = np.ones(x.size)
     n = np.where(np.isnan(x), 0.0, np.asarray(n, dtype=float))
     times, inv = np.unique(tl, return_inverse=True)
-    x_order = np.argsort(x, kind="stable")
-    x_sorted = x[x_order]
-
-    def spanning(counts: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
-        # Those entering at each time, and those that entered before it
-        # and are still under observation: tl < s < x.
-        here = np.bincount(inv, counts, times.size)
-        before = np.concatenate([[0.0], np.cumsum(here)[:-1]])
-        gone = np.concatenate([[0.0], np.cumsum(counts[x_order])])[
-            np.searchsorted(x_sorted, times, side="right")
-        ]
-        return here, before - gone
-
-    here, earlier = spanning(n)
-    _, rows_earlier = spanning(np.where(n > 0, 1.0, 0.0))
+    here = np.bincount(inv, n, times.size)
+    # Those that entered before each time and are still under observation:
+    # tl < s < x
+    last = np.searchsorted(times, x, side="left")
+    earlier, rows_earlier = (
+        at_risk_counts(inv + 1, last, counts, times.size)
+        for counts in (n, np.where(n > 0, 1.0, 0.0))
+    )
     at_risk = here + earlier
     factor = np.divide(
         earlier, at_risk, out=np.ones(times.size), where=at_risk > 0

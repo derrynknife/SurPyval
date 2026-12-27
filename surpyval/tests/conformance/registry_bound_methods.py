@@ -28,6 +28,14 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "cif_cb": ("bootstrap",),
         "total_cif_cb": ("bootstrap",),
     },
+    "CauseSpecificFrailty": {
+        "cif_cb": ("lr", "bootstrap", "bca"),
+        "iif_cb": ("lr", "bootstrap", "bca"),
+        "total_cif_cb": ("bootstrap", "bca"),
+        "total_iif_cb": ("lr", "bootstrap", "bca"),
+        "correlation_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+    },
     "CompetingRisks": {
         "cb": ("bootstrap",),
         "rmtl": ("bootstrap",),
@@ -35,23 +43,57 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     "CoxAalenModel": {
         "cb": ("bootstrap",),
         "param_cb": ("bootstrap",),
+        "quantile_cb": ("bootstrap",),
     },
     "CopulaModel": {
         "kendall_tau_cb": ("bootstrap", "bca"),
         "spearman_rho_cb": ("bootstrap", "bca"),
+    },
+    "CopulaRegressionModel": {
+        "kendall_tau_cb": ("lr", "bootstrap", "bca"),
+        "spearman_rho_cb": ("lr", "bootstrap", "bca"),
+    },
+    "CompetingRisksFrailty": {
+        "cb": ("bca",),
+        "param_cb": ("bca",),
+        "quantile_cb": ("bootstrap", "bca"),
+        "iif_cb": ("bootstrap", "bca"),
+    },
+    "DiscreteTimeCompetingRisksModel": {
+        "cb": ("bca",),
+        "iif_cb": ("bca",),
+        "param_cb": ("bca",),
+    },
+    "DiscreteTimeMultiState": {
+        "cb": ("bca",),
+        "length_of_stay_cb": ("bca",),
+        "param_cb": ("bca",),
+        "probability_of_reaching_cb": ("bca",),
     },
     "DiscreteTimeRegressionModel": {
         "cb": ("bca",),
         "param_cb": ("bca",),
     },
     "CoxFrailtyModel": {
+        "cb": ("bca",),
+        "kendall_tau_cb": ("lr", "bootstrap", "bca"),
         "param_cb": ("wald", "bca"),
     },
     "CoxMixedEffectsModel": {
+        "cb": ("bca",),
         "param_cb": ("wald", "bca"),
     },
+    "AdditiveHazardsModel": {
+        "cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap",),
+    },
     "FrailtyModel": {
+        "cb": ("bootstrap", "bca"),
+        "cs_cb": ("bootstrap", "bca"),
+        "kendall_tau_cb": ("lr", "bootstrap", "bca"),
         "param_cb": ("bca",),
+        "quantile_cb": ("bootstrap", "bca"),
     },
     "ProportionalOddsModel": {
         "param_cb": ("bca",),
@@ -67,28 +109,55 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
     "JointModel": {
         "cb": ("lr", "bootstrap", "bca"),
         "param_cb": ("lr", "bootstrap", "bca"),
+        "quantile_cb": ("lr", "bootstrap", "bca"),
     },
     "ExcessHazard": {
         "cb": ("bca",),
         "param_cb": ("bca",),
     },
+    "GhoshLinModel": {
+        "mcf_cb": ("bca",),
+        "param_cb": ("bca",),
+    },
+    "RecurrentCoxFrailtyModel": {
+        "cif_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+    },
     "RecurrentCoxModel": {
         "cif_cb": ("bootstrap",),
+        "param_cb": ("bootstrap", "bca"),
     },
     "RelativeSurvival": {
         "cb": ("bootstrap",),
     },
     "SemiParametricRegressionModel": {
         "cb": ("bootstrap",),
+        "param_cb": ("bca",),
     },
     "RoystonParmarModel": {
         "cb": ("bca",),
+        **{
+            method: ("bootstrap", "bca")
+            for method in ("quantile_cb", "mean_cb", "param_cb")
+        },
+        "mrl_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
     "EquivalenceModel": {
         "cb": ("wald", "bca"),
         "cb_at_usage": ("wald", "bca"),
         "param_cb": ("wald", "bca"),
         "quantile_cb_at_usage": ("bca",),
+        "mean_cb_at_usage": ("bootstrap", "bca"),
+    },
+    "ServiceAgeingModel": {
+        "cb": ("wald", "bca"),
+        "param_cb": ("wald", "bca"),
+        "cb_at_interval": ("wald", "bca"),
+        "quantile_cb_at_interval": ("wald", "bca"),
+        "mean_cb_at_interval": ("wald", "bca"),
+        "interval_effect_cb": ("wald", "bca"),
+        "ageing_rate_cb": ("wald", "bca"),
     },
     "LandmarkCox": {
         "cb": ("bootstrap",),
@@ -97,9 +166,31 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "cb": ("bca",),
         "param_cb": ("wald", "bca"),
         "quantile_cb": ("bca",),
+        "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
+        "mrl_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
-    "GammaProcessModel": {"cb": ("bca",), "param_cb": ("bca",)},
-    "WienerProcessModel": {"cb": ("bca",), "param_cb": ("bca",)},
+    **{
+        model: {
+            "cb": ("bca",),
+            "mean_cb": ("bootstrap", "bca"),
+            "param_cb": ("bca",),
+            "quantile_cb": ("bootstrap", "bca"),
+        }
+        for model in ("GammaProcessModel", "WienerProcessModel")
+    },
+    "DegradationModel": {
+        "quantile_cb": ("bca",),
+    },
+    "FineGrayModel": {
+        "param_cb": ("bootstrap", "bca"),
+    },
+    "DestructiveDegradationModel": {
+        "mean_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
+    },
     "Parametric": {
         "cb": ("lr", "bootstrap", "bca"),
         "cs_cb": ("lr", "bootstrap", "bca"),
@@ -123,27 +214,32 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "sojourn_cb": ("lr", "bootstrap", "bca"),
     },
     "ParametricCompetingRisks": {
-        "cb": ("lr", "bootstrap", "bca"),
-        "rmtl": ("lr", "bootstrap", "bca"),
+        method: ("lr", "bootstrap", "bca")
+        for method in ("cb", "rmtl", "quantile_cb", "mean_cb", "iif_cb")
     },
     "ParametricCompetingRisksRegression": {
-        "cb": ("lr", "bootstrap", "bca"),
+        method: ("lr", "bootstrap", "bca")
+        for method in ("cb", "quantile_cb", "mean_cb", "iif_cb")
     },
     "ParametricMultiState": {
         "cb": ("lr", "bootstrap", "bca"),
         "length_of_stay_cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("bca",),
     },
     "ParametricMultiStateRegression": {
         "cb": ("lr", "bootstrap", "bca"),
         "length_of_stay_cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("bca",),
     },
     "ParametricPanelMultiState": {
         "cb": ("lr", "bootstrap", "bca"),
         "length_of_stay_cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("lr", "bootstrap", "bca"),
     },
     "ParametricPanelMultiStateRegression": {
         "cb": ("lr", "bootstrap", "bca"),
         "length_of_stay_cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("lr", "bootstrap", "bca"),
     },
     # The likelihood ratio and the case bootstrap over the systems
     # (#1634), swept on CrowAMSAA and GoelOkumoto, and the parametric
@@ -162,6 +258,9 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
             "time_to_intensity_cb",
             "time_to_reliability_cb",
             "release_time_cb",
+            # the time to the next failure
+            "next_failure_qf_cb",
+            "next_failure_mean_cb",
         )
     },
     # One campaign: the parametric bootstrap (#1730), campaigns simulated
@@ -173,12 +272,34 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
             "remaining_faults_cb",
             "current_rate_cb",
             "mtbf_cb",
+            "next_failure_sf_cb",
+            "next_failure_mean_cb",
         )
     },
-    "LittlewoodVerrallModel": {"param_cb": ("parametric_bootstrap",)},
+    "LittlewoodVerrallModel": {
+        method: ("parametric_bootstrap",)
+        for method in (
+            "param_cb",
+            "current_rate_cb",
+            "mtbf_cb",
+            "next_failure_sf_cb",
+            "next_failure_qf_cb",
+            "next_failure_mean_cb",
+        )
+    },
     # The case bootstrap over the systems (#1634), and the parametric
     # bootstrap (#1730).
-    "RenewalModel": {"param_cb": ("bootstrap", "bca", "parametric_bootstrap")},
+    **{
+        model: {
+            method: ("bootstrap", "bca", "parametric_bootstrap")
+            for method in (
+                "param_cb",
+                "next_failure_sf_cb",
+                "next_failure_qf_cb",
+            )
+        }
+        for model in ("RenewalModel", "RenewalRegressionModel")
+    },
     # The likelihood ratio and the case bootstrap over the systems
     # (#1634), each type's and the totals', and the parametric bootstrap
     # (#1730).
@@ -216,6 +337,12 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "mcf_cb": ("lr", "bootstrap", "bca"),
         "param_cb": ("bootstrap", "bca"),
     },
+    "NestedFrailtyModel": {
+        "cif_cb": ("lr", "bootstrap", "bca"),
+        "iif_cb": ("lr", "bootstrap", "bca"),
+        "mcf_cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+    },
     "JointFrailtyModel": {
         "cif_cb": ("lr", "bootstrap", "bca"),
         "iif_cb": ("lr", "bootstrap", "bca"),
@@ -234,6 +361,12 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
 }
 
 ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
+    "CompetingRisksProportionalHazards[Cox]": {
+        "param_cb": ("lr", "bootstrap", "bca"),
+    },
+    "CompetingRisksProportionalHazards[Fine-Gray]": {
+        "param_cb": ("bootstrap", "bca"),
+    },
     "Bernoulli": {
         "param_cb": ("bootstrap", "bca"),
     },
@@ -282,6 +415,11 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "mrl_cb": ("lr", "bootstrap", "bca"),
         "param_cb": ("lr", "bootstrap", "bca"),
         "quantile_cb": ("lr", "bootstrap", "bca"),
+    },
+    "PromotionTime(Weibull)": {
+        "cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
     },
     "ExpoWeibull": {
         "cb": ("bootstrap", "bca"),
@@ -466,16 +604,8 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "quantile_cb": ("bootstrap", "bca"),
         "rmst_cb": ("bootstrap", "bca"),
     },
-    # Likelihood-ratio bounds refused as a documented gap: the region can
-    # hold a second optimum at a large shape, where the search can stop
-    # short with no warning (maintainer, 19 Dec 2026); the bootstrap stays.
     "WeibullAH": {
-        "cb": ("bootstrap", "bca"),
         "cs_cb": ("bootstrap", "bca"),
-        "mean_cb": ("bootstrap", "bca"),
-        "param_cb": ("bootstrap", "bca"),
-        "quantile_cb": ("bootstrap", "bca"),
-        "rmst_cb": ("bootstrap", "bca"),
     },
     "WeibullAL[PowerExponential]": {
         "cs_cb": ("bootstrap", "bca"),

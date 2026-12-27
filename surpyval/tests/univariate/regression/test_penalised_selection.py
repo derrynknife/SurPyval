@@ -36,7 +36,8 @@ from surpyval import (
     sure_screening,
 )
 from surpyval.datasets import load_rossi_static
-from surpyval.univariate.regression.screening import default_d
+from surpyval.univariate.regression._r_concave import largest_tail
+from surpyval.univariate.regression.screening import _iterated, default_d
 from surpyval.univariate.regression.stability_selection import (
     pfer_bound,
     stabsel_parameters,
@@ -166,6 +167,89 @@ def test_screening_refusals_and_warnings():
     assert s.kept[0] == "sep"
 
 
+def _masked(seed, p=12, N=120):
+    """Covariates 3 and 9 matter with opposite signs and are correlated so
+    that covariate 3 has no marginal effect to speak of."""
+    rng = np.random.default_rng(seed)
+    Z = rng.normal(size=(N, p))
+    Z[:, 9] = 0.8 * Z[:, 3] + 0.6 * Z[:, 9]
+    x = rng.exponential(np.exp(-(2 * Z[:, 3] - 2.5 * Z[:, 9])))
+    return x, Z
+
+
+def test_iterated_screening_follows_its_steps():
+    """Each round against the steps done by hand: the marginal ranking, the
+    lasso chosen by BIC, the likelihoods given the kept set."""
+    x, Z = _masked(1)
+    d = 5
+    s = sure_screening(CoxPH.fit, x, Z, d=d, iterate=True, adaptive=True)
+    one = sure_screening(CoxPH.fit, x, Z, d=d)
+    np.testing.assert_array_equal(s.utility, one.utility)
+    kept, joined = [], [int(j) for j in one.order[: 2 * d // 3]]
+    for row in s.iterations:
+        assert row["added"] == [f"coef_{j}" for j in joined]
+        cols = sorted(kept + joined)
+        path = penalty_path(
+            CoxPH.fit, x, Z[:, cols], l1_ratio=1, adaptive=True
+        )
+        beta = path.best("bic").params
+        kept = [j for j, b in zip(cols, beta) if b != 0]
+        assert row["kept"] == [f"coef_{j}" for j in kept]
+        assert row["penalizer"] == path.best_penalizer("bic")
+        rest = [j for j in range(Z.shape[1]) if j not in kept]
+        gain = [-CoxPH.fit(x, Z[:, [*kept, j]]).neg_ll() for j in rest]
+        best = np.argsort(-np.array(gain), kind="stable")[: d - len(kept)]
+        joined = [rest[k] for k in best]
+    assert sorted(s.kept_index) == kept and s.d == len(kept) <= d
+    assert s.table()["kept"].sum() == s.d
+    assert "Iterated" in repr(s) and s.stopped in ("full", "repeated")
+
+
+def test_iterated_screening_finds_a_masked_covariate():
+    # (ten seeds, fixed before the result was seen)
+    once = again = 0
+    for seed in range(10):
+        x, Z = _masked(100 + seed)
+        once += {3, 9} <= set(sure_screening(CoxPH.fit, x, Z, d=3).kept_index)
+        s = sure_screening(CoxPH.fit, x, Z, d=3, iterate=True)
+        again += {3, 9} <= set(s.kept_index)
+    assert again == 10 and once < 5
+
+
+def test_iterated_screening_stops():
+    names = list("abcdef")
+    u = np.array([6.0, 5.0, 4.0, 3.0, 2.0, 1.0])
+
+    def gains(base, others):
+        return u[others]
+
+    # The penalised fit always leaves column 0 alone: a set seen before
+    out = _iterated(u, 4, gains, lambda cols: ([0], 1.0), 10, names)
+    assert out[0] == [0] and out[2] == "repeated" and len(out[1]) == 2
+    assert out[1][0]["added"] == ["a", "b"]  # floor(2 * 4 / 3)
+    assert out[1][1]["added"] == ["b", "c", "d"]
+    # It keeps everything: full
+    out = _iterated(u, 4, gains, lambda cols: (cols, 1.0), 10, names)
+    assert out[0] == [0, 1, 2, 3] and out[2] == "full"
+    # It keeps nothing, twice
+    out = _iterated(u, 4, gains, lambda cols: ([], 1.0), 10, names)
+    assert out[0] == [] and out[2] == "repeated"
+    out = _iterated(u, 4, gains, lambda cols: ([0], 1.0), 1, names)
+    assert out[2] == "max_iter"
+
+
+def test_iterated_screening_refusals():
+    x, Z = _masked(1)
+    for kw, match in (
+        ({"utility": "correlation"}, "utility='likelihood'"),
+        ({"l1_ratio": 0}, "`l1_ratio`"),
+        ({"criterion": "cv"}, "criterion"),
+        ({"max_iter": 0}, "`max_iter`"),
+    ):
+        with pytest.raises(ValueError, match=match):
+            sure_screening(CoxPH.fit, x, Z, iterate=True, **kw)
+
+
 # -- stability selection: the bounds ------------------------------------------
 
 
@@ -234,6 +318,129 @@ def test_the_third_parameter_follows_from_two_as_stabs():
         stabsel_parameters(10, 9, 0.6, None, "unimodal", 5)
     with pytest.raises(ValueError, match="q of at most p / sqrt"):
         stabsel_parameters(10, 6, None, 2.0, "unimodal", 50)
+
+
+def _tail_by_search(theta, t, B, r, rng):
+    """The largest ``P(X >= t / B)`` over r-concave mass functions with
+    mean at most ``theta``, by a search over every convex ``f^r`` (a sum of
+    a constant, a slope either way and a hinge at each point, all with
+    weights of at least 0), from several starts."""
+    from scipy.optimize import minimize
+
+    mean, best = theta * B, 0.0
+    for h in range(t, B + 1):
+        i = np.arange(h + 1.0)
+        parts = [np.ones(h + 1), i, h - i]
+        parts += [np.maximum(i - k, 0) for k in range(1, h)]
+        parts = np.array(parts)
+
+        def mass(w, parts=parts):
+            # (scaled to 1 at its mode, so that no power overflows)
+            g = np.exp(w) @ parts
+            f = (g / g.min()) ** (1 / r)
+            return f / f.sum()
+
+        def miss(w, i=i, mass=mass):
+            f = mass(w)
+            return -f[t:].sum() + 50 * max(0.0, i @ f - mean)
+
+        for _ in range(4):
+            w = rng.normal(-1, 3, len(parts))
+            for _ in range(2):
+                w = minimize(
+                    miss,
+                    w,
+                    method="Nelder-Mead",
+                    options={"maxiter": 6000, "xatol": 1e-9, "fatol": 1e-12},
+                ).x
+            f = mass(w)
+            if i @ f <= mean * (1 + 1e-9):
+                best = max(best, float(f[t:].sum()))
+    return best
+
+
+@pytest.mark.parametrize(
+    "B, t, theta, r",
+    [
+        (3, 2, 0.2, -0.5),
+        (4, 3, 0.1, -0.5),
+        (4, 3, 0.3, -0.25),
+        (5, 4, 0.05, -0.5),
+        (4, 2, 0.25, -0.5),
+        (5, 3, 0.15, -0.5),
+        (6, 4, 0.2, -0.25),
+    ],
+)
+def test_the_r_concave_tail_is_the_largest(B, t, theta, r):
+    """No r-concave distribution found by a free search has a larger tail
+    than ``largest_tail``, and the search gets there (beyond twice the
+    mean: nearer it ``largest_tail`` gives no bound but 1)."""
+    ours = largest_tail(theta, t, B, r)
+    free = _tail_by_search(theta, t, B, r, np.random.default_rng(1))
+    assert free <= ours * (1 + 1e-6)
+    if t > math.ceil(round(2 * theta * B, 9)):
+        assert free == pytest.approx(ours, rel=1e-3)
+    else:
+        assert ours == 1.0
+
+
+def test_r_concave_bound_is_between_no_noise_and_unimodal():
+    p, B = 200, 50
+    for q in (5, 10, 25):
+        bounds = [
+            pfer_bound(q, p, k / 100, "r-concave", B) for k in range(52, 101)
+        ]
+        assert np.all(np.diff(bounds) <= 0)  # a higher cutoff, fewer
+        for cutoff in (0.6, 0.75, 0.9, 1.0):
+            assert (
+                0
+                < pfer_bound(q, p, cutoff, "r-concave", B)
+                < pfer_bound(q, p, cutoff, "unimodal", B)
+            )
+    # Nothing is bounded where a subsample can take half the covariates
+    assert pfer_bound(p, p, 0.9, "r-concave", B) == p
+
+
+def test_r_concave_tail_near_the_mean_is_not_bounded():
+    """A law that rises first can hold more at a tail near the mean than
+    the falling ones searched: (0.02, 0.98) on 0 and 1/7 is r-concave with
+    mean 0.14. No bound but 1 is given up to twice the mean."""
+    assert largest_tail(0.14, 1, 7, -0.5) == 1.0
+    assert largest_tail(0.14, 2, 7, -0.5) == 1.0
+    assert largest_tail(0.14, 3, 7, -0.5) < 1.0
+    # Nor for a q near half of p at a cutoff near 1/2 (it gave 8.79 for 9
+    # of 20 at 0.51), where only p bounds the count
+    assert pfer_bound(9, 20, 0.51, "r-concave", 50) == 20
+    # The bound that assumes nothing is never the smaller
+    for q in range(1, 20):
+        for cutoff in (0.51, 0.6, 0.75, 0.9):
+            plain = min(20, pfer_bound(q, 20, cutoff, "none", 50))
+            ours = pfer_bound(q, 20, cutoff, "r-concave", 50)
+            assert ours <= plain * (1 + 1e-12)
+
+
+def test_r_concave_third_parameter():
+    p, B = 200, 50
+    q, c, bound = stabsel_parameters(p, None, 0.75, 1.0, "r-concave", B)
+    assert bound == pfer_bound(q, p, 0.75, "r-concave", B) <= 1
+    assert pfer_bound(q + 1, p, 0.75, "r-concave", B) > 1
+    q, c, bound = stabsel_parameters(p, 10, None, 0.2, "r-concave", B)
+    assert bound == pfer_bound(10, p, c, "r-concave", B) <= 0.2
+    assert pfer_bound(10, p, c - 0.01, "r-concave", B) > 0.2
+    with pytest.raises(ValueError, match="No cutoff keeps"):
+        stabsel_parameters(p, 150, None, 0.5, "r-concave", B)
+    with pytest.raises(ValueError, match="No q of at least 1"):
+        stabsel_parameters(3, None, 0.51, 1e-3, "r-concave", B)
+
+
+def test_r_concave_changes_the_bound_and_not_the_selection():
+    x, Z = _simulated()
+    kw = {"q": 2, "cutoff": 0.8, "n_subsamples": 6, "random_state": 1}
+    plain = stability_selection(CoxPH.fit, x, Z, **kw)
+    other = stability_selection(CoxPH.fit, x, Z, assumption="r-concave", **kw)
+    np.testing.assert_array_equal(plain.frequencies, other.frequencies)
+    assert other.pfer == pfer_bound(2, 10, 0.8, "r-concave", 3)
+    assert "r-concave" in repr(other)
 
 
 # -- stability selection: the subsamples and the selections -----------------
@@ -386,7 +593,17 @@ def test_stability_selection_refusals():
         stability_selection(CoxPH.fit, x, Z, q=2, cutoff=0.8, sampling="x")
     with pytest.raises(ValueError, match="assumption"):
         stability_selection(
-            CoxPH.fit, x, Z, q=2, cutoff=0.8, assumption="r-concave"
+            CoxPH.fit, x, Z, q=2, cutoff=0.8, assumption="log-concave"
+        )
+    with pytest.raises(ValueError, match="r-concave bound holds for compl"):
+        stability_selection(
+            CoxPH.fit,
+            x,
+            Z,
+            q=2,
+            cutoff=0.8,
+            sampling="halves",
+            assumption="r-concave",
         )
     with pytest.raises(ValueError, match="l1_ratio"):
         stability_selection(CoxPH.fit, x, Z, q=2, cutoff=0.8, l1_ratio=0)

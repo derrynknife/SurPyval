@@ -26,16 +26,24 @@ At a given offset it has one peak in the rate, so the rates that the level
 allows are those between two roots. Every end of a bound is then an extreme
 over the offset alone. It is looked for between each entry time and the
 next, and on the part below them all by its limit there.
+
+With zero inflation, and every window opening after 0 (or none), the
+likelihood is this one times that of the share at 0, and the extremes are
+over that share as well (``ZeroInflatedRegion``). A limited share, with an
+end to every window, is in no part of the likelihood, and any goes with the
+rates and offsets that the lives allow (``LimitedShareRegion``).
 """
 
 from __future__ import annotations
 
 import warnings
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 import numpy.typing as npt
+from scipy.optimize import brentq, minimize_scalar
 
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -53,6 +61,10 @@ _TERMS = 300_000
 _LOW, _HIGH = -36.0, 40.0
 #: How far, relative to it, the log-likelihood here may be from the fit's.
 _SAME = 1e-7
+#: The two ends of a range, the least and the greatest.
+_BOTH = (-1.0, 1.0)
+#: How many shares of zeros are looked at before the best is refined.
+_SHARES_OF_ZEROS = 17
 
 
 def _log1mexp(z: npt.NDArray) -> npt.NDArray:
@@ -222,6 +234,8 @@ class OffsetRegion:
         #: of the rate where that is held; ``r`` is the units' own rate
         self.hr = 1.0
         self.held: float | None = None
+        #: The one offset there is, of a model with none to fit
+        self.only: npt.NDArray | None = None
         self._within: dict[float, Any] = {}
         self._peaks: dict[bytes, tuple[npt.NDArray, npt.NDArray]] = {}
 
@@ -353,6 +367,10 @@ class OffsetRegion:
         return self._within[drop]
 
     def _pieces(self, drop: float) -> tuple[list[npt.NDArray], float] | None:
+        if self.only is not None:
+            most = float(self.peak(self.only)[1][0])
+            self.best = most, float(self.only[0])
+            return [self.only], max(most, self.fitted) - drop
         g = self.offsets()
         height = self.peak(g)[1]
         # (each piece of the region has a peak: every one is looked for)
@@ -398,6 +416,250 @@ class OffsetRegion:
         offset reaches: the rate is then without end, the time from the
         offset to the end coming to 0 as fast."""
         return not self.reached and bool(piece[-1] == self.offsets()[-1])
+
+
+class ZeroInflatedRegion:
+    """The region of a model with a share ``f0`` of zeros beside the lives.
+
+    A unit whose window opens after 0 has ``1 - f0`` in its likelihood and
+    in its window's probability alike, so the share is only in that of the
+    zeros and of the units with no window. The log-likelihood is ``lives``'s
+    (an ``OffsetRegion``, of the offset and the rate) plus::
+
+        zeros * log(f0)  +  whole * log(1 - f0)
+
+    with ``whole`` the number of units with no window that are not zeros.
+    What a share leaves of the drop that the level allows is the lives'."""
+
+    def __init__(
+        self, lives: OffsetRegion, zeros: float, whole: float
+    ) -> None:
+        self.lives, self.zeros, self.whole = lives, zeros, whole
+        self.held: float | None = None
+        n = zeros + whole
+        #: The best share (any will do where nothing depends on it)
+        self.share = zeros / n if n > 0 else 0.0
+        self.within = lives.within
+
+    def log_share(self, f0: float) -> float:
+        """The part of the log-likelihood that is the share's."""
+        out = self.zeros * np.log(f0) if self.zeros else 0.0
+        return float(out + (self.whole * np.log1p(-f0) if self.whole else 0))
+
+    def shares(self, drop: float) -> tuple[float, float]:
+        """The least and the greatest share that ``drop`` allows."""
+        if self.held is not None:
+            return self.held, self.held
+        least = self.log_share(self.share) - drop
+
+        def over(f0: float) -> float:
+            return self.log_share(f0) - least
+
+        low, high = 0.0, 1.0
+        if self.zeros:
+            # (the other term is no more than 0)
+            low = float(np.exp(least / self.zeros))
+        if self.whole:
+            high = float(-np.expm1(least / self.whole))
+        if self.zeros and self.whole:
+            low = brentq(over, low, self.share, xtol=1e-15)
+            high = brentq(over, self.share, high, xtol=1e-15)
+        return low, high
+
+    def bounds(
+        self, kind: str, at: Any, drop: float
+    ) -> tuple[float, float] | None:
+        """``bounds`` for this region; ``None`` too before 0, where the
+        zeros are still to come, and for lives in more than one piece."""
+        if at is not None and np.isnan(float(at)):
+            return np.nan, np.nan
+        timed = kind in ("sf", "ff", "Hf", "hf", "df", "mrl")
+        if timed and (at < 0 or (at == 0 and kind in ("hf", "df"))):
+            return None
+        if kind == "f0":
+            return self.shares(drop)
+        if kind in ("gamma", "failure_rate", "hf", "mrl"):
+            # (the lives' alone, and the best share leaves them the most)
+            return bounds(self.lives, kind, at, drop)
+        if kind not in ("sf", "ff", "Hf", "df", "mean", "qf"):
+            return None
+        allowed = self.lives.within(drop)
+        if allowed is None or len(allowed[0]) > 1:
+            return None
+        if kind == "qf" and not 0 <= float(at) < 1:
+            return None
+        low, high = self.shares(drop)
+        # The quantile is 0 up to the share, and jumps there to the lives'
+        parts = [(low, high, False)]
+        if kind == "qf":
+            p, parts = float(at), []
+            if low < p or low == p == 0.0:
+                parts.append((low, min(p, high), True))
+            if high >= p:
+                parts.append((max(low, p), high, False))
+        offsets = allowed[0][0]
+        found = [self._over(kind, at, drop, part, offsets) for part in parts]
+        return min(one[0] for one in found), max(one[1] for one in found)
+
+    def _over(
+        self,
+        kind: str,
+        at: Any,
+        drop: float,
+        part: tuple[float, float, bool],
+        offsets: npt.NDArray,
+    ) -> tuple[float, float]:
+        """``bounds`` over the shares from ``part[0]`` to ``part[1]``, and
+        the ``offsets`` of the lives' region."""
+        low, high, past = part
+        best = self.log_share(self.share) if self.held is None else 0.0
+
+        def ends(f0: float, sides: tuple[float, ...] = _BOTH) -> npt.NDArray:
+            if f0 >= 1.0:
+                # (the share's limit: every unit is a zero)
+                full = {"ff": 1.0, "Hf": np.inf}.get(kind, 0.0)
+                return np.array([full, full])
+            left = drop
+            if self.held is None:
+                left -= best - self.log_share(f0)
+            left = max(left, 0.0)
+            return self._at_share(kind, at, f0, left, past, sides)
+
+        grid = self._grid(kind, at, drop, low, high, offsets)
+        values = np.array([ends(f0) for f0 in grid])
+        # (the lives keep what they find: of the grid alone, not of the
+        # shares on the way to each end, which are never asked for again)
+        kept = dict(self.lives._within), dict(self.lives._peaks)
+        out = []
+        for j, side in enumerate(_BOTH):
+            heights = side * values[:, j]
+            heights = np.where(np.isnan(heights), -np.inf, heights)
+            k = int(np.argmax(heights))
+            top = float(heights[k])
+            if np.isfinite(top) and len(grid) > 1:
+
+                def short(f0: float, j: int = j, side: float = side) -> float:
+                    value = -side * float(ends(f0, (side,))[j])
+                    return np.inf if np.isnan(value) else value
+
+                near = grid[max(k - 1, 0)], grid[min(k + 1, len(grid) - 1)]
+                refined = minimize_scalar(
+                    short,
+                    bounds=near,
+                    method="bounded",
+                    options={"xatol": 1e-6 * (high - low)},
+                )
+                top = max(top, -float(refined.fun))
+            out.append(side * top)
+        self.lives._within, self.lives._peaks = kept
+        return out[0], out[1]
+
+    def _grid(
+        self,
+        kind: str,
+        at: Any,
+        drop: float,
+        low: float,
+        high: float,
+        g: npt.NDArray,
+    ) -> npt.NDArray:
+        """The shares looked at from ``low`` to ``high``. A part of the
+        lives' region where the value is another (the offsets below every
+        entry, or up to the time asked for) may be open to a few of them
+        only, next to the best, and is looked at by itself."""
+        grids = [np.linspace(low, high, _SHARES_OF_ZEROS)]
+        lives, parts = self.lives, []
+        if lives.flat is not None:
+            parts.append(lives.flat)
+        if kind not in ("qf", "mean"):
+            parts.append(float(at) - lives.top)
+        heights = lives.peak(g)[1]
+        for upto in parts if self.held is None else []:
+            here = lives.peak(np.array([min(upto, g[-1])]))[1][0]
+            here = np.max(heights[g <= upto], initial=here)
+            left = drop - (max(lives.best[0], lives.fitted) - float(here))
+            left -= 1e-9 * (1.0 + drop)
+            if 0 < left < drop:
+                grids.append(np.linspace(*self.shares(left), _SHARES_OF_ZEROS))
+        grid = np.unique(np.concatenate(grids))
+        return grid[(grid >= low) & (grid <= high)]
+
+    def _at_share(
+        self,
+        kind: str,
+        at: Any,
+        f0: float,
+        left: float,
+        past: bool,
+        sides: tuple[float, ...],
+    ) -> npt.NDArray:
+        """The least and the greatest value (of ``sides``) at the share
+        ``f0``, with a drop of ``left`` for the lives; ``past``, for a
+        quantile, where its probability is past the share."""
+
+        def lives(at: Any, kind: str = kind) -> npt.NDArray:
+            found = bounds(self.lives, kind, at, left, sides)
+            return np.array([np.nan, np.nan] if found is None else found)
+
+        if kind != "qf":
+            own = lives(at)
+            if kind == "ff":
+                return f0 + (1.0 - f0) * own
+            if kind == "Hf":
+                return own - np.log1p(-f0)
+            return (1.0 - f0) * own
+        # It is the lives' quantile where that is above 0. Where they can
+        # fail before 0, the zeros come after those that do
+        p, alive = float(at), 1.0 - f0
+        before = np.full(2, np.inf)
+        if p < alive:
+            before = lives(p / alive)
+        out = np.minimum(before, 0.0)
+        if past:
+            out = np.maximum(out, lives(min((p - f0) / alive, p)))
+        return out
+
+
+class LimitedShareRegion:
+    """The region of a model of which a share ``p`` ever fails, where the
+    window of every unit has an end: each was seen because it failed in it,
+    ``p`` is in the likelihood and in the window's probability alike, and
+    any share above 0 is allowed at any level. With a share of 1 a function
+    is that of the ``lives`` (an ``OffsetRegion``); its other end is that of
+    a share next to 0, with no failure."""
+
+    #: The end of each function with no failure: its side, and the value
+    _NONE = {
+        "sf": (1, 1.0),
+        "ff": (0, 0.0),
+        "Hf": (0, 0.0),
+        "hf": (0, 0.0),
+        "df": (0, 0.0),
+        "qf": (1, np.inf),
+        "mean": (1, np.inf),
+        "mrl": (1, np.inf),
+    }
+
+    def __init__(self, lives: OffsetRegion) -> None:
+        self.lives = lives
+        self.within = lives.within
+
+    def bounds(
+        self, kind: str, at: Any, drop: float
+    ) -> tuple[float, float] | None:
+        """``bounds`` for this region."""
+        if kind == "lfp_p":
+            return 0.0, 1.0
+        found = bounds(self.lives, kind, at, drop)
+        if found is None or kind not in self._NONE or np.isnan(found).any():
+            return found
+        if kind == "qf" and float(at) == 0:
+            # (where the lives start, whatever share of them fails)
+            return found
+        side, value = self._NONE[kind]
+        ends = list(found)
+        ends[side] = value
+        return ends[0], ends[1]
 
 
 def _functions(
@@ -469,19 +731,36 @@ def _at_the_top(kind: str, time: float | None) -> tuple[float, ...]:
     return (ends[kind],)
 
 
+#: The region of the model's likelihood, one of the three.
+Region = OffsetRegion | ZeroInflatedRegion | LimitedShareRegion
+
+
 def bounds(
-    region: OffsetRegion, kind: str, at: Any, drop: float
+    region: Region,
+    kind: str,
+    at: Any,
+    drop: float,
+    sides: tuple[float, ...] = _BOTH,
 ) -> tuple[float, float] | None:
     """The least and the greatest value of the function ``kind`` at ``at``
     over the offsets and rates whose log-likelihood is no more than
-    ``drop`` below the greatest; ``None`` for a function not known here."""
+    ``drop`` below the greatest; ``None`` for a function not known here.
+    Of ``sides``, -1 is the least and 1 the greatest: one that is not asked
+    for is ``nan`` (of a region in one piece)."""
+    if not isinstance(region, OffsetRegion):
+        return region.bounds(kind, at, drop)
     if at is not None and np.isnan(float(at)):
         return np.nan, np.nan
     allowed = region.within(drop)
     if allowed is None:
         return None
     pieces, least = allowed
-    ranges = [_range(region, piece, least, kind, at) for piece in pieces]
+    if len(pieces) > 1:
+        # (which of them join is told from both ends)
+        sides = _BOTH
+    ranges = [
+        _range(region, piece, least, kind, at, sides) for piece in pieces
+    ]
     if any(one is None for one in ranges):
         return None
     low, high = ranges[0]  # type: ignore[misc]
@@ -502,6 +781,7 @@ def _range(
     least: float,
     kind: str,
     at: Any,
+    sides: tuple[float, ...] = _BOTH,
 ) -> tuple[float, float] | None:
     """``bounds`` over the piece ``offsets`` of the region alone."""
     shift = region.top
@@ -538,7 +818,10 @@ def _range(
 
     ends = []
     size = region.hr if kind == "failure_rate" else 1.0
-    for side in (-1.0, 1.0):
+    for side in _BOTH:
+        if side not in sides:
+            ends.append(np.nan)
+            continue
 
         def height(g: npt.NDArray, side: float = side) -> npt.NDArray:
             here = side * values(g)
@@ -551,37 +834,42 @@ def _range(
     return ends[0], ends[1]
 
 
-def warn_left_out(region: OffsetRegion, model: Any, drop: float) -> None:
+def warn_left_out(region: Region, model: Any, drop: float) -> None:
     """Warn that the level leaves the fit itself out: it stopped short of
     the greatest likelihood, which the bounds are measured from
     (``OffsetRegion.within`` has found it), by more than ``drop``."""
-    top, at = region.best
-    short = top + float(model._neg_ll)
+    short = float(model._neg_ll)
+    if isinstance(region, ZeroInflatedRegion):
+        share = region.share if region.held is None else region.held
+        short += region.log_share(share)
+    lives = region if isinstance(region, OffsetRegion) else region.lives
+    top, at = lives.best
+    short += top
     if short <= drop:
         return
-    rate = float(np.exp(region.peak(np.array([at]))[0][0])) / region.hr
+    rate = float(np.exp(lives.peak(np.array([at]))[0][0])) / lives.hr
     warnings.warn(
         "The fit stopped short of the greatest likelihood, by more than this "
         f"level allows (a deviance of {2 * short:.4g} for {2 * drop:.4g}). "
         "The likelihood-ratio bound is measured from there, a gamma of "
-        f"{at + region.top:.6g} and a failure_rate of {rate:.6g}, and can "
+        f"{at + lives.top:.6g} and a failure_rate of {rate:.6g}, and can "
         "leave the estimate out. Fit again from those values with init=.",
         RuntimeWarning,
         stacklevel=caller_stacklevel(),
     )
 
 
-def offset_region(model: Any) -> OffsetRegion | None:
-    """The region of a fitted offset ``Exponential`` ``model``, kept;
+def offset_region(model: Any) -> Region | None:
+    """The region of a fitted ``Exponential`` ``model`` with an offset, kept;
     ``None`` for one it does not hold for: lives without truncation (whose
-    ends the searches find), a limited failure population, zero inflation, a
-    held offset, and where the likelihood here is not the fit's."""
-    if (
-        not model.offset
-        or model.lfp
-        or model.zi
-        or model._is_fixed_param("gamma")
-    ):
+    ends the searches find), a limited share or zero inflation whose
+    likelihood does not part (``_without_zeros``), a held offset, and where
+    the likelihood here is not the fit's. And of one with a limited share
+    whose likelihood does not have it, with no offset too."""
+    limited = model.lfp and not model.zi and _share_is_free(model)
+    if not (model.offset or limited) or (model.lfp and not limited):
+        return None
+    if model.offset and model._is_fixed_param("gamma"):
         return None
     data = model.surv_data
     t = np.asarray(data.t, dtype=float)
@@ -597,11 +885,55 @@ def offset_region(model: Any) -> OffsetRegion | None:
     return kept[1]
 
 
-def _region_of(model: Any) -> OffsetRegion | None:
+def _share_is_free(model: Any) -> bool:
+    """Whether the limited share of ``model`` is in no part of its
+    likelihood (``LimitedShareRegion``): the window of every unit has an end,
+    and the share is not held. A known hazard ratio does not leave it so."""
+    ends = np.asarray(model.surv_data.t, dtype=float)[:, 1]
+    held = model._is_fixed_param(model.lfp_name)
+    return bool(np.isfinite(ends).all()) and not held and model.hr == 1
+
+
+def _without_zeros(model: Any) -> tuple[Any, float, float] | None:
+    """The data of a zero-inflated ``model`` without its zeros, with how many
+    of those there are and how many of the rest have no window; ``None``
+    where a window, or what is known of a life, can hold the zeros' mass
+    with others: the likelihood is then not one of the share times one of
+    the lives. A known hazard ratio changes the share as well."""
+    data = model.surv_data
+    x, c = np.asarray(data.x, dtype=float), np.asarray(data.c)
+    n, t = np.asarray(data.n, dtype=float), np.asarray(data.t, dtype=float)
+    if model.hr != 1:
+        return None
+    first = x if x.ndim == 1 else x[:, 0]
+    whole = np.isneginf(t[:, 0]) & np.isposinf(t[:, 1])
+    after = t[:, 0] > 0
+    zero = (c == 0) & (first == 0)
+    parts = np.where(
+        c == -1, after, (c == 0) | ((c == 1) & (first >= 0)) | (first > 0)
+    )
+    if not (np.where(zero, whole, parts & (whole | after))).all():
+        return None
+    lives = ~zero
+    rest = SimpleNamespace(x=x[lives], c=c[lives], n=n[lives], t=t[lives])
+    if not np.isfinite(rest.t).any():
+        return None
+    return rest, float(n[zero].sum()), float(n[lives & whole].sum())
+
+
+def _region_of(model: Any) -> Region | None:
+    data, counts = model.surv_data, (0.0, 0.0)
+    if model.zi:
+        found = _without_zeros(model)
+        if found is None:
+            return None
+        data, counts = found[0], found[1:]
     with np.errstate(all="ignore"):
-        region = OffsetRegion(model.surv_data)
+        region = OffsetRegion(data)
         if not np.isfinite(region.top):
             return None
+        if not model.offset:
+            region.only, region.flat = np.array([-region.top]), None
         region.hr = float(model.hr)
         rate = np.log(np.asarray(model.params[:1], dtype=float) * region.hr)
         if model._is_fixed_param("failure_rate"):
@@ -610,6 +942,15 @@ def _region_of(model: Any) -> OffsetRegion | None:
             np.array([float(model.gamma) - region.top]), rate
         )[0]
     region.fitted = float(here)
+    out: Region = region
+    if model.lfp:
+        out = LimitedShareRegion(region)
+    if model.zi:
+        out = ZeroInflatedRegion(region, *counts)
+        with np.errstate(all="ignore"):
+            here += out.log_share(float(model.f0))
+        if model._is_fixed_param("f0"):
+            out.held = float(model.f0)
     nll = float(model._neg_ll)
     same = abs(here + nll) <= _SAME * max(1.0, abs(nll))
-    return region if same else None
+    return out if same else None

@@ -52,7 +52,7 @@ def _known_line(links, zetas, a, b, alpha, beta, t, centre=0.0):
     links = tuple(links)
     path = PathFunction(PATH_MODELS["linear"], links)
     theta = {
-        "alpha": alpha,
+        "log_alpha": np.log(alpha),
         "beta": beta,
         "gamma": np.zeros(0),
         "zeta": np.asarray(zetas, dtype=float),
@@ -368,7 +368,7 @@ def test_a_constant_marker_is_the_proportional_hazards_model():
     data = _levels()
     ph = JointPH(Weibull, LevelPath()).fit(data, marker_reference=4.0)
     aft = JointAFT(Weibull, LevelPath()).fit(data, marker_reference=4.0)
-    assert ph.maximum == aft.maximum == "verified"
+    assert ph.maximum == aft.maximum == "not proven"
     assert aft.parameter_names == ph.parameter_names
     assert aft.neg_ll() == pytest.approx(ph.neg_ll(), rel=1e-9, abs=1e-6)
     p_ph = dict(zip(ph.parameter_names, ph.params))
@@ -418,7 +418,7 @@ def _fit(name):
 @pytest.mark.parametrize("name", sorted(SIMULATED))
 def test_recovers_a_fleet_simulated_from_the_model(name):
     model = _fit(name)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.survival == "AFT"
     spec = SIMULATED[name]
     truth = dict(

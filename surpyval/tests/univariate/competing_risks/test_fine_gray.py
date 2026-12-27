@@ -20,6 +20,7 @@ from surpyval.univariate.competing_risks import (
     FineGray,
 )
 from surpyval.univariate.competing_risks.regression import fine_gray
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 
 def _simulate_fine_gray(N, seed, beta=(0.7, -0.4), p=0.5, cens_scale=3.0):
@@ -342,7 +343,12 @@ def test_746_fine_gray_finds_a_run_off_along_a_combination(order):
     # raised "SVD did not converge" on its nan Hessian; the data decide,
     # with CoxPH's exact test on the subdistribution risk sets
     x, Z, e = (a[order] for a in _COMBINATION)
-    with pytest.warns(UserWarning, match="proportion 0.25 : -1") as w:
+    with pytest.raises(NoFiniteMaximumError, match="proportion 0.25 : -1"):
+        FineGray.fit(x, Z, e, event="a")
+    with (
+        pytest.warns(UserWarning, match="proportion 0.25 : -1") as w,
+        fit_anyway(),
+    ):
         model = FineGray.fit(x, Z, e, event="a", center=True)
     assert len(w) == 1
     assert model.maximum == "no finite maximum"
@@ -395,7 +401,10 @@ def test_760_objective_far_along_a_run_off_is_quiet_and_right():
     from autograd import grad, hessian
 
     x, Z, e = _COMBINATION
-    with pytest.warns(UserWarning, match="proportion 0.25 : -1"):
+    with (
+        pytest.warns(UserWarning, match="proportion 0.25 : -1"),
+        fit_anyway(),
+    ):
         model = FineGray.fit(x, Z, e, event="a", center=True)
     objective = model._objective
     d = np.array([0.25, -1.0])
@@ -434,7 +443,7 @@ def test_760_run_off_baseline_is_quiet():
     Z = rng.normal(size=(40, 2))
     Z = Z[np.argsort(-(Z @ np.array([1.0, -0.6])))]
     e = np.array(["a"] * 15 + ["b"] * 10 + [None] * 15, dtype=object)
-    with pytest.warns(UserWarning) as record:
+    with pytest.warns(UserWarning) as record, fit_anyway():
         model = FineGray.fit(np.arange(1.0, 41), Z, e, event="a", center=True)
     assert [w.category for w in record] == [UserWarning]
     assert model.maximum == "no finite maximum"
@@ -1099,8 +1108,10 @@ def test_wald_refusals_say_what_to_use():
     x, Z, e = _wald_data(n=150)
     model = FineGray.fit(x, Z, e, event=1)
     restored = type(model).from_dict(model.to_dict())
-    with pytest.raises(ValueError, match="from_dict.*bootstrap"):
-        restored.cb(1.0, [0.0, 0.0], method="wald")
+    # (it named the bootstrap, which needs the rows too)
+    for method in ("wald", "bootstrap"):
+        with pytest.raises(ValueError, match="from_dict.*refit"):
+            restored.cb(1.0, [0.0, 0.0], method=method)
 
 
 def _design(kind, x):

@@ -35,7 +35,7 @@ CASES = {
 @pytest.fixture(scope="module")
 def model():
     out = sp.ExpoWeibull.fit(X)
-    assert out.maximum == "verified"
+    assert out.maximum == "not proven"
     return out
 
 
@@ -152,7 +152,7 @@ def test_a_zero_inflated_fit_ends_before_the_gap_too(name):
     # of the lives alone. It went over the gap in silence
     side, _, end, _ = CASES[name]
     model = sp.ExpoWeibull.fit([0.0, 0.0, 0.0, *X], zi=True)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     found, (text,) = _bound(model, name, alpha_ci=0.2)
     assert found[side] == pytest.approx(end, rel=1e-5)
     call = re.search(r"bound_check\(.*?\]\)", text).group()

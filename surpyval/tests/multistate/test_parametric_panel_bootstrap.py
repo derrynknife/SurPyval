@@ -32,6 +32,7 @@ from surpyval.multistate import (
     TransitionMatrix,
 )
 from surpyval.multistate.parametric_panel import observed_moves
+from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.rng import as_generator
 
 TWO = TransitionMatrix([("alive", "dead")])
@@ -281,7 +282,7 @@ def test_a_runaway_refit_enters_the_bound_at_its_limit():
     draws, short, runaway = [], 0, 0
     for drawn in _draws(20, n_boot, seed):
         m = _quiet(lambda: fit(**_rows_of(d, drawn), **kw))
-        short += m.maximum != "verified"
+        short += m.maximum not in PASSED_CHECKS
         if observed_moves(m._panel)[h] == 0:
             assert m.maximum == "no finite maximum"
         if m.maximum == "no finite maximum":

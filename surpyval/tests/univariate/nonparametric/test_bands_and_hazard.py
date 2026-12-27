@@ -3,6 +3,7 @@ import warnings
 
 import numpy as np
 import pytest
+from scipy import linalg
 from scipy.stats import kstwobign, norm
 
 import surpyval
@@ -999,6 +1000,74 @@ def test_equal_precision_probability_over_a_very_short_range(c):
     p = _equal_precision_stays_below(c, 1.0, np.exp(S))
     lost = norm.pdf(c) * np.sqrt(2 * S / np.pi)
     assert p == pytest.approx(norm.cdf(c) - lost, abs=S)
+
+
+@pytest.mark.parametrize(
+    "log_ratio, c, two_sided, exact",
+    [
+        (0.5, 0.5, True, 0.0302883547261224156),
+        (0.5, 3.0, True, 0.988363615784933374),
+        (4.4, 1.5, True, 0.18135815110297419),
+        (20.0, 3.0, True, 0.781856175891887747),
+        (56.0, 3.0, True, 0.508079226837039141),
+        (56.0, 5.0, True, 0.999600901806225889),
+        (0.5, -2.0, False, 0.00410462252663449133),
+        (0.5, 1.5, False, 0.836140738778641482),
+        (4.4, 3.0, False, 0.971193423759038028),
+        (20.0, 1.5, False, 0.105584855075692728),
+        (56.0, 1.5, False, 0.00246796851039211831),
+        (56.0, 5.0, False, 0.999800435905993488),
+    ],
+)
+def test_equal_precision_probability_against_the_exact_series(
+    log_ratio, c, two_sided, exact
+):
+    # #2281: mpmath, 30 digits, from the eigenfunctions themselves. For one
+    # side they are parabolic cylinder functions, and P is the sum over the
+    # roots nu of D_nu(-c) = 0 of
+    #     phi(c) D_{nu - 1}(-c) / (-nu dD_nu(-c) / dnu) e^{-nu S / 2};
+    # for two sides, with u_nu(y) = 1F1(-nu / 2, 1 / 2, y^2 / 2), over those
+    # of u_nu(c) = 0 of
+    #     2 phi(c) u_nu'(c) / (nu^2 du_nu(c) / dnu) e^{-nu S / 2}.
+    from surpyval.univariate.nonparametric._bands import (
+        _equal_precision_stays_below,
+    )
+
+    p = _equal_precision_stays_below(c, 1.0, np.exp(log_ratio), two_sided)
+    assert abs(p - exact) < 1e-13
+
+
+def test_equal_precision_probability_at_0_is_slepians():
+    # #2281: arcsin(sqrt(t_l / t_u)) / pi (Slepian 1962), over every range.
+    from surpyval.univariate.nonparametric._bands import (
+        _equal_precision_stays_below,
+    )
+
+    ratios = np.exp(np.concatenate([np.logspace(-9, 0, 10), [5, 20, 56]]))
+    p = [_equal_precision_stays_below(0.0, 1.0, r) for r in ratios]
+    exact = np.arcsin(1 / np.sqrt(ratios)) / np.pi
+    np.testing.assert_allclose(p, exact, rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize("two_sided", [False, True])
+def test_equal_precision_eigenproblem_is_one_that_blas_does_not_thread(
+    monkeypatch, two_sided
+):
+    # #2281: OpenBLAS shares scipy's generalised eigh between threads at any
+    # size, and an ordinary one past 64 or by divide and conquer from about
+    # 50. On a busy machine one value then took a second, not a millisecond.
+    from surpyval.univariate.nonparametric import _bands
+
+    calls = []
+    known = linalg.eigh
+
+    def watched(a, b=None, **options):
+        calls.append((len(a), b is None, options.get("driver")))
+        return known(a, b, **options)
+
+    monkeypatch.setattr(linalg, "eigh", watched)
+    _bands._equal_precision_stays_below(2.0, 0.1, 9.0, two_sided)
+    assert calls == [(64, True, "ev")]
 
 
 def test_equal_precision_basis_is_shared_by_a_root_search():

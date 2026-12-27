@@ -932,9 +932,9 @@ class ParametricBootstrap:
         ``len(models) == n_boot - failed``.
     no_estimate : int
         Of the ``failed``, the resamples whose likelihood has no maximum
-        at all (no failures, or fewer distinct failure times than
-        parameters), which the fit refuses; the bounds leave them out
-        too, and say how many.
+        at all (no failures, or one failure time that explains every
+        row, say), which the fit refuses; the bounds leave them out too,
+        and say how many.
     no_maximum : int
         The kept refits whose likelihood had no finite maximum (kept with
         their own estimates here; ``param_cb`` reads the parameters

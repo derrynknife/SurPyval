@@ -158,15 +158,16 @@ so on.
    * - Multi-state models
      - Units that move between several states (healthy, ill, dead;
        working, degraded, failed): Aalen-Johansen transition and state
-       occupation probabilities with delayed entry, and a Cox model of
-       each transition with the probabilities it predicts.
+       occupation probabilities with delayed entry, a Cox model of
+       each transition with the probabilities it predicts, and a
+       discrete-time model for states recorded on every count.
      - :doc:`Multi-State Models`
    * - Recurrent events
      - Events that happen again and again to the same unit (a repairable
        item that keeps failing, a patient with repeated admissions): the
        mean cumulative
        function, homogeneous and non-homogeneous Poisson processes
-       (Crow-AMSAA, Duane, Cox-Lewis), software reliability growth
+       (Crow-AMSAA, Duane, Cox-Lewis, a spline), software reliability growth
        (Goel-Okumoto, the S-shaped models, Musa-Okumoto), imperfect repair (Kijima, G1, ARA,
        ARI), trend tests, proportional-intensity regression (parametric,
        and the Andersen-Gill, Prentice-Williams-Peterson and
@@ -185,8 +186,11 @@ so on.
      - :doc:`Degradation Analysis` /
        :doc:`Degradation Modelling with SurPyval`
    * - Multivariate
-     - Dependent lifetimes joined by a copula (Clayton, Frank, Gumbel,
-       Gaussian, independence), with censored and truncated margins.
+     - Dependent lifetimes joined by a copula (Clayton, Frank, Gumbel, Joe,
+       Ali-Mikhail-Haq, Gaussian, Student's t, independence), with censored
+       and truncated margins; vines for more than two series, covariates on
+       the dependence, and non-parametric estimates of a pair's joint
+       survival.
      - :doc:`Multivariate Analysis` /
        :doc:`Multivariate Modelling with SurPyval`
    * - Test planning
@@ -395,6 +399,7 @@ Contents:
    Distributional Regression
    Mixture-Cure Regression
    Equivalent Time Scales
+   Service Intervals
    Zero-Inflated Regression
    Interval-Censored Cox Regression
    Case-Cohort and Nested Case-Control
@@ -427,6 +432,7 @@ Contents:
    Trusting a Bound
    Coverage
    Bounds Matrix
+   Coverage Map
    changelog
    Deprecation Policy
 

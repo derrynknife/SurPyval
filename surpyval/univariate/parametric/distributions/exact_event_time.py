@@ -12,10 +12,19 @@ from surpyval.univariate.parametric.parametric_fitter import (
     reject_structural_params,
 )
 from surpyval.utils.data_formats import xcnt_handler
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
+from surpyval.utils.ways_out import refuses_arguments
 
 from ..parametric import Parametric
+
+#: What to do with a truncation bound, given as tl, tr or t.
+_AS_CHECKS = (
+    "It takes no truncation: give each bound as the check it is, c=1 at the "
+    "left bound (the event had not yet happened) and c=-1 at the right bound "
+    "(it already had)."
+)
 
 
 class ExactEventTime_(ParametricFitter):
@@ -78,7 +87,7 @@ class ExactEventTime_(ParametricFitter):
     # ``sf``, ``ff``, ``Hf`` and ``qf`` are all well defined here and
     # are unaffected.
     def df(self, x: Numeric, T: Boxable) -> npt.NDArray:
-        raise NotImplementedError(
+        raise NotAvailable(
             "ExactEventTime has no density: all of its probability is a "
             "point mass at T, so the density is a Dirac delta rather than "
             "a function of x. Use sf, ff or Hf, which are step functions "
@@ -86,11 +95,11 @@ class ExactEventTime_(ParametricFitter):
         )
 
     def hf(self, x: Numeric, T: Boxable) -> npt.NDArray:
-        raise NotImplementedError(
+        raise NotAvailable(
             "ExactEventTime has no hazard rate: its density is a Dirac "
             "delta at T and its survival is zero from T onwards, so the "
-            "ratio is undefined at and after the event. Hf is well "
-            "defined -- it steps from 0 to infinity at T."
+            "ratio is undefined at and after the event. Use Hf, which is "
+            "well defined -- it steps from 0 to infinity at T."
         )
 
     def Hf(self, x: Numeric, T: Boxable) -> npt.NDArray:
@@ -151,6 +160,9 @@ class ExactEventTime_(ParametricFitter):
         """
         return T**m
 
+    def _var(self, T: Any) -> Any:
+        return 0.0 * T
+
     def random(  # type: ignore[override]
         self,
         size: int | tuple[int, ...],
@@ -168,6 +180,7 @@ class ExactEventTime_(ParametricFitter):
     # so there is no wider fit above this one. The event time is
     # bracketed exactly by the censoring bounds, so there is nothing
     # for how, offset, zi or lfp to do.
+    @refuses_arguments(tl=_AS_CHECKS, tr=_AS_CHECKS)
     @takes_unit
     @accepts_surpyval_data
     def fit(
@@ -198,7 +211,10 @@ class ExactEventTime_(ParametricFitter):
             Counts, accepted for the common signature (they do not change
             the estimate).
         t : array like, optional
-            Truncation, accepted for the common signature and ignored.
+            Truncation, in the common signature; a finite bound is
+            refused. A unit watched from ``tl`` is a "not yet" check at
+            ``tl``, and one in the data because its event had happened by
+            ``tr`` an "already" check at ``tr``: give each as a row.
 
         Returns
         -------
@@ -215,15 +231,21 @@ class ExactEventTime_(ParametricFitter):
 
         if 0 in c:
             raise ValueError(
-                "Fully observed observations in the data (c == 0). If you \
-                have this data you know the failure time. Use `from_params` \
-                method instead"
+                "Fully observed observations in the data (c == 0). If you "
+                "have this data you know the failure time. Use the "
+                "`from_params` method instead."
             )
 
         if 2 in c:
-            raise NotImplementedError(
-                "Exact failure time estimation not implemented for interval \
-                censored data"
+            raise NotAvailable(
+                "ExactEventTime.fit does not take interval-censored data "
+                "(c=2). Give each interval as the two checks it is: a row at "
+                "its left end with c=1 (not yet happened) and a row at its "
+                "right end with c=-1 (already happened)."
+            )
+        if np.isfinite(t).any():
+            raise ValueError(
+                f"ExactEventTime.fit does not take t. {_AS_CHECKS}"
             )
 
         # The estimator needs both a right-censored bound (below T) and a
@@ -252,8 +274,9 @@ class ExactEventTime_(ParametricFitter):
         T = (max_r + min_l) / 2.0
 
         model = Parametric(self, "MLE", None, False, False, False)
-        # The likelihood is at its maximum across the whole bracket
-        model.maximum = "verified"
+        # The likelihood is 1, as large as it can be, across the whole
+        # bracket
+        model.maximum, model.maximum_gap = "verified", 0.0
         model.params = np.array([T])
         self._set_support(model, False)
         return model

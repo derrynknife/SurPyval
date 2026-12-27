@@ -32,14 +32,17 @@ import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd import hessian, value_and_grad
+from scipy.linalg import block_diag
 from scipy.optimize import minimize
 
-from surpyval.utils.linalg import psd_floor
+from surpyval.utils.linalg import finite_lstsq, finite_pinv, psd_floor
 from surpyval.utils.warnings import ignoring_warnings
 
 from ._likelihood import (
     JointArrays,
+    Layout,
     Model,
+    PathFunction,
     _path_params,
     lifetime_functions,
     modes,
@@ -118,15 +121,15 @@ def pooled_spline_fits(
     for X, y in designs:
         A, B = X[:, V], X[:, C]
         # the residual maker of the item's varying columns
-        M = np.eye(len(y)) - A @ np.linalg.pinv(A)
+        M = np.eye(len(y)) - A @ finite_pinv(A)
         lhs += B.T @ M @ B
         rhs += B.T @ M @ y
-    common = np.linalg.lstsq(lhs, rhs, rcond=None)[0]
+    common = finite_lstsq(lhs, rhs, rcond=None)[0]
     fits, jacs = [], []
     rss, n_read = 0.0, 0
     for X, y in designs:
         A, B = X[:, V], X[:, C]
-        own = np.linalg.lstsq(A, y - B @ common, rcond=None)[0]
+        own = finite_lstsq(A, y - B @ common, rcond=None)[0]
         theta = np.zeros(P)
         theta[V], theta[C] = own, common
         r = y - X @ theta
@@ -172,7 +175,7 @@ def marker_start(
     for j in range(layout.P):
         cols = np.flatnonzero(layout.shifts[j])
         X = np.column_stack([np.ones(len(items)), Z[items][:, cols]])
-        coef, *_ = np.linalg.lstsq(
+        coef, *_ = finite_lstsq(
             X * weights[:, None], fits[:, j] * weights, rcond=None
         )
         mu[j] = coef[0]
@@ -228,8 +231,18 @@ def settled_marker_start(
     which the means and the covariates' shifts of the varying parameters
     (least squares), their spread and the noise are taken again. A
     common parameter stays at its median."""
-    layout = model.layout
     path_model = model.path.model
+    # The marker's part alone: no effect of it on a hazard, nor failure modes
+    path = PathFunction(path_model, ())
+    layout = replace(
+        model.layout,
+        links=(),
+        n_causes=1,
+        survival="PH",
+        shared_beta=False,
+        shared_hazard=None,
+        shared_links=None,
+    )
     _, fits, _, sigma2 = per_item_fits(path_model, ages, values)
     V = list(layout.varying)
     w = arrays.w
@@ -242,7 +255,7 @@ def settled_marker_start(
         "Delta": np.zeros((layout.P, layout.p)),
         "L": np.diag(size),
         "sigma": float(np.sqrt(sigma2)),
-        "alpha": 1.0,
+        "log_alpha": 0.0,
         "beta": 1.0,
         "gamma": np.zeros(layout.p),
         "zeta": np.zeros(layout.n_links),
@@ -253,9 +266,7 @@ def settled_marker_start(
     for _ in range(_SETTLE_ROUNDS):
         try:
             with np.errstate(all="ignore"):
-                b, root = modes(
-                    theta, layout, model.path, arrays, zero, zero, model.centre
-                )
+                b, root = modes(theta, layout, path, arrays, zero, zero, 0.0)
         except np.linalg.LinAlgError:
             break
         cov = np.einsum("nij,nkj->nik", root, root)
@@ -266,7 +277,7 @@ def settled_marker_start(
             cols = np.flatnonzero(layout.shifts[j])
             X = np.column_stack([np.ones(len(w)), Z[:, cols]])
             root_w = np.sqrt(w)
-            coef, *_ = np.linalg.lstsq(
+            coef, *_ = finite_lstsq(
                 X * root_w[:, None], b[:, k] * root_w, rcond=None
             )
             new_mu[j] = coef[0]
@@ -316,20 +327,28 @@ def settled_marker_start(
 #: maximum: a step of at most this many standard errors is left.
 _STAGE_TWO_GTOL = 1e-3
 
+#: The most Newton steps from where stage two's search stopped to there.
+_STAGE_TWO_STEPS = 5
 
-def survival_start(model: Model, arrays: JointArrays, theta: dict) -> dict:
-    """``theta`` (the marker part filled in) with the survival part --
-    the Weibull ``alpha`` and ``beta``, ``gamma`` and the marker's effect
-    ``zeta`` -- from the fit with each item's path taken as its most
-    likely one given its readings: its lifetime given that path, from
-    its entry age. With several causes (competing failure modes), each
-    cause's from that fit of its own failures, the other causes'
-    censored (an item found failed by another cause as still running
-    when last seen working), and a parameter the causes share at its
-    mean over them."""
+
+#: A search for a start that takes the Weibull's ``log alpha`` or ``log beta``
+#: as far as this from 0 has run off.
+_LARGEST_LOG = 300.0
+
+
+def each_mode(model: Model, arrays: JointArrays) -> list:
+    """``(model, arrays)`` of each failure mode alone: the model of one
+    mode, and the items as that mode sees them, a failure by another mode
+    an item still running at that age. (Given its path an item's likelihood
+    is a product of one factor a mode, each of these, where it failed at a
+    known age by a known mode or is still running, and the modes have no
+    parameter in common. The start of the joint fit takes it for the other
+    kinds of item too: one found failed by another mode as still running
+    when last seen working, and one that is in the data because it failed by
+    some age as there for a failure by its own mode only. For another mode
+    it would be one that is still running, given that it fails: the less
+    that mode's hazard the likelier, and its fit ran off to none.)"""
     layout = model.layout
-    if layout.n_causes == 1:
-        return _plug_in_fit(model, arrays, theta)[0]
     single = Model(
         replace(
             layout,
@@ -342,7 +361,7 @@ def survival_start(model: Model, arrays: JointArrays, theta: dict) -> dict:
         model.centre,
         model.integration,
     )
-    found = []
+    out = []
     for k in range(layout.n_causes):
         mine = arrays.e == k
         other = ~mine & np.isfinite(arrays.U)
@@ -351,13 +370,24 @@ def survival_start(model: Model, arrays: JointArrays, theta: dict) -> dict:
         }
         fields["d"] = np.where(mine, arrays.d, 0.0)
         fields["U"] = np.where(other, np.inf, arrays.U)
+        fields["Rt"] = np.where(mine, arrays.Rt, np.inf)
         fields["e"] = np.full(len(arrays.w), -1, dtype=int)
-        # found failed by another cause before it was ever seen working:
-        # nothing about this cause
-        own = JointArrays(**fields).take(~(other & (arrays.T <= 0)))
-        found.append(_plug_in_fit(single, own, theta)[0])
+        # found failed by another mode before it was ever seen working:
+        # nothing about this one
+        out.append(
+            (
+                single,
+                JointArrays(**fields).take(~(other & (arrays.T <= 0))),
+            )
+        )
+    return out
+
+
+def _joined_modes(layout: Any, found: list) -> dict:
+    """The parameters ``found`` of each mode's own fit as those of the model
+    of every mode, a parameter the modes share at its mean over them."""
     out = dict(found[0])
-    out["alpha"] = np.array([float(th["alpha"]) for th in found])
+    out["log_alpha"] = np.array([float(th["log_alpha"]) for th in found])
     log_beta = np.log([float(th["beta"]) for th in found])
     gamma = np.array([np.asarray(th["gamma"], dtype=float) for th in found])
     zeta = np.array([np.asarray(th["zeta"], dtype=float) for th in found])
@@ -371,6 +401,78 @@ def survival_start(model: Model, arrays: JointArrays, theta: dict) -> dict:
     return out
 
 
+def refuse_what_ties_modes(model: Model, arrays: JointArrays) -> None:
+    """Refuse a two-stage fit of failure modes whose second stage is not a
+    fit of each mode by itself (:func:`each_mode`): an item found failed
+    between two ages or before one (the chance of a mode in an interval
+    depends on the others' hazards there), one of unknown mode (a sum over
+    the modes), one known of only because it failed by some mode, or a
+    parameter the modes share."""
+    layout = model.layout
+    if layout.n_causes == 1:
+        return
+    found = np.isfinite(arrays.U)
+    kinds = (
+        (found, "failed in an interval or before an age"),
+        (
+            (arrays.d > 0) & ~found & (arrays.e < 0),
+            "failed of an unknown mode",
+        ),
+        (np.isfinite(arrays.Rt), "are right truncated (tr)"),
+    )
+    said = [
+        f"{float(np.sum(arrays.w[rows])):g} item(s) {what}"
+        for rows, what in kinds
+        if rows.any()
+    ]
+    if (
+        layout.shared_beta
+        or np.any(layout.shared_hazard)
+        or np.any(layout.shared_links)
+    ):
+        said.append("the modes share a parameter (shared=)")
+    if said:
+        raise ValueError(
+            "The two-stage estimate of failure modes fits each mode by "
+            "itself, the other modes' failures as items still running. That "
+            "is right only for failures at known ages by known modes, items "
+            "still running and modes with nothing in common, and here "
+            f"{' and '.join(said)}. Fit the joint likelihood, which takes "
+            "them: how='MLE'."
+        )
+
+
+def survival_start(
+    model: Model,
+    arrays: JointArrays,
+    theta: dict,
+    plain: bool = False,
+    covariates: bool = True,
+) -> dict:
+    """``theta`` (the marker part filled in) with the survival part --
+    the Weibull ``alpha`` and ``beta``, ``gamma`` and the marker's effect
+    ``zeta`` -- from the fit with each item's path taken as its most
+    likely one given its readings: its lifetime given that path, from
+    its entry age. With several causes (competing failure modes), each
+    cause's from that fit of its own failures, the other causes'
+    censored (an item found failed by another cause as still running
+    when last seen working), and a parameter the causes share at its
+    mean over them. ``plain``: the lifetimes' own Weibull regression
+    instead, with no effect of the marker (:func:`_lifetimes_alone`), nor,
+    without ``covariates``, of those."""
+    layout = model.layout
+
+    def fitted(model: Model, arrays: JointArrays) -> dict:
+        if plain:
+            return _lifetimes_alone(model.layout, arrays, theta, covariates)
+        return _plug_in_fit(model, arrays, theta)[0]
+
+    if layout.n_causes == 1:
+        return fitted(model, arrays)
+    found = [fitted(single, own) for single, own in each_mode(model, arrays)]
+    return _joined_modes(layout, found)
+
+
 def survival_stage(
     model: Model, arrays: JointArrays, theta: dict
 ) -> tuple[dict, npt.NDArray | None, str | None]:
@@ -382,19 +484,71 @@ def survival_stage(
     of :meth:`Layout.pack`), the inverse Hessian of the plug-in
     likelihood, which takes each item's predicted path as known (``None``
     where it is not positive definite); and why the search is not a
-    verified maximum of that likelihood (``None`` where it is)."""
+    verified maximum of that likelihood (``None`` where it is). With
+    several failure modes, each mode's own (:func:`each_mode`), the
+    covariance 0 between them."""
+    layout = model.layout
+    if layout.n_causes > 1:
+        each = [
+            survival_stage(single, own, theta)
+            for single, own in each_mode(model, arrays)
+        ]
+        covs = [cov for _, cov, _ in each]
+        reasons = [
+            f"mode {k + 1} of {len(each)}: {reason}"
+            for k, (_, _, reason) in enumerate(each)
+            if reason is not None
+        ]
+        return (
+            _joined_modes(layout, [out for out, _, _ in each]),
+            (
+                None
+                if any(cov is None for cov in covs)
+                else block_diag(*[np.asarray(cov) for cov in covs])
+            ),
+            "; ".join(reasons) or None,
+        )
     out, objective, v, scales, finite = _plug_in_fit(model, arrays, theta)
     if not finite:
         return out, None, "the search did not reach a finite point"
     total = float(np.sum(arrays.w))
-    with ignoring_warnings(), np.errstate(all="ignore"):
-        _, grad = value_and_grad(objective)(v)
-        H = np.asarray(hessian(objective)(v), dtype=float) * total
-    grad = np.asarray(grad, dtype=float) * total
+    # the effects were searched in units of their spread over the items
+    to_u = np.concatenate([np.ones(v.size - scales.size), scales])
+    for step in range(_STAGE_TWO_STEPS + 1):
+        with ignoring_warnings(), np.errstate(all="ignore"):
+            value, grad = value_and_grad(objective)(v)
+            H = np.asarray(hessian(objective)(v), dtype=float) * total
+        grad = np.asarray(grad, dtype=float) * total
+        cov_v, why = _inverse_information(H)
+        if cov_v is None:
+            return out, None, why
+        cov = cov_v * np.outer(to_u, to_u)
+        if np.max(np.abs(grad) * np.sqrt(np.diag(cov_v))) < _STAGE_TWO_GTOL:
+            return out, cov, None
+        # The search stops on the slope a unit of weight, which for a mode
+        # few of the items failed by is short of its peak: Newton's steps
+        trial = v - cov_v @ grad
+        with ignoring_warnings(), np.errstate(all="ignore"):
+            better = float(objective(trial)) <= float(value)
+        if step == _STAGE_TWO_STEPS or not better:
+            break
+        v = trial
+        k = v.size - 2 - scales.size
+        gamma = np.zeros(layout.p)
+        gamma[layout.hazard] = v[2 : 2 + k]
+        out = dict(out, gamma=gamma, zeta=v[2 + k :] * scales)
+        out["log_alpha"], out["beta"] = float(v[0]), float(np.exp(v[1]))
+    return out, cov, "the gradient is not zero there"
+
+
+def _inverse_information(
+    H: npt.NDArray,
+) -> tuple[npt.NDArray | None, str | None]:
+    """The inverse of the Hessian ``H``, judged and inverted in each
+    parameter's own scale, or ``None`` and why it has none."""
     H = 0.5 * (H + H.T)
     if not np.all(np.isfinite(H)):
-        return out, None, "the Hessian could not be evaluated there"
-    # judged and inverted in each parameter's own scale
+        return None, "the Hessian could not be evaluated there"
     diag = np.diag(H)
     ok = diag > 0
     size = np.where(ok, 1.0 / np.sqrt(np.where(ok, diag, 1.0)), 1.0)
@@ -404,15 +558,129 @@ def survival_stage(
     except np.linalg.LinAlgError:
         positive = False
     if not positive:
-        return out, None, "the Hessian is not positive definite there"
-    cov_v = np.linalg.inv(scaled) * np.outer(size, size)
-    sd = np.sqrt(np.diag(cov_v))
-    # the effects were searched in units of their spread over the items
-    to_u = np.concatenate([np.ones(v.size - scales.size), scales])
-    cov = cov_v * np.outer(to_u, to_u)
-    if not np.max(np.abs(grad) * sd) < _STAGE_TWO_GTOL:
-        return out, cov, "the gradient is not zero there"
-    return out, cov, None
+        return None, "the Hessian is not positive definite there"
+    return np.linalg.inv(scaled) * np.outer(size, size), None
+
+
+#: The most steps of :func:`_lifetimes_alone`, and what its last one gains
+#: in the log-likelihood.
+_ALONE_STEPS = 200
+_ALONE_TOL = 1e-10
+
+
+def _lifetimes_alone(
+    layout: Layout, arrays: JointArrays, theta: dict, covariates: bool = True
+) -> dict:
+    """``theta`` with the survival part of the Weibull regression of the
+    lifetimes on the hazard's covariates (on none, without ``covariates``),
+    with no effect of the marker: the joint likelihood with ``zeta`` at 0 has
+    its maximum there.
+
+    ``log H(t) = k (log t - m) + a + g z`` is linear in ``k``, ``a`` and
+    ``g``, and the log-likelihood of exact, censored and interval-censored
+    lifetimes is concave in them. So Newton's steps go to its maximum from
+    anywhere, however large the shape ``k``: they double it at most. (In
+    ``log alpha`` and ``log beta`` a search stalls on the way to a shape of
+    1,000.)"""
+    used = np.asarray(layout.hazard, dtype=bool) & covariates
+    X = arrays.Z[:, used]
+    interval, late = np.isfinite(arrays.U), np.isfinite(arrays.Rt)
+    entered = arrays.L > 0
+    last = np.where(interval, arrays.U, arrays.T)
+    seen = last > 0
+    middle = float(np.average(np.log(last[seen]), weights=arrays.w[seen]))
+
+    def log_age(t: npt.NDArray) -> npt.NDArray:
+        # (far below any where there is none)
+        some = np.isfinite(t) & (t > 0)
+        return np.where(some, np.log(np.where(some, t, 1.0)) - middle, -1e6)
+
+    # each age's row of (k, a, g), whose product with them is log H there
+    rows = [
+        np.column_stack([log_age(t), np.ones(len(X)), X])
+        for t in (arrays.T, arrays.U, arrays.L, arrays.Rt)
+    ]
+    at_T, at_U, at_L, at_R = rows
+    w = arrays.w
+    died = w * arrays.d
+
+    def parts(v: npt.NDArray) -> tuple:
+        """The negative log-likelihood at ``v``, its gradient and Hessian."""
+        if np.max(at_T @ v) > _LARGEST_LOG:
+            # (no one lives through such a hazard. Of an item that came late
+            # it would cancel that to its entry, both held at the largest,
+            # and a search ran off there)
+            return np.inf, np.zeros(v.size), np.zeros((v.size, v.size))
+        H_T, H_U, H_L, H_R = (
+            np.exp(np.minimum(row @ v, _LARGEST_LOG)) for row in rows
+        )
+        value = np.sum(w * (H_T - np.where(entered, H_L, 0.0)))
+        value -= np.sum(died * (np.log(v[0]) + at_T @ v))
+        grad = -(at_T.T @ died)
+        grad[0] -= np.sum(died) / v[0]
+        curve = np.zeros((v.size, v.size))
+        curve[0, 0] = np.sum(died) / v[0] ** 2
+
+        def add(share: npt.NDArray, row: npt.NDArray) -> None:
+            grad[:] += row.T @ share
+            curve[:] += (row * share[:, None]).T @ row
+
+        add(w * H_T, at_T)
+        add(np.where(entered, -w * H_L, 0.0), at_L)
+        # the chance of failing between two ages, of an item found failed,
+        # and of one that is there because it failed by the second
+        for some, sign, lo, hi, first, last in (
+            (interval, 1.0, at_T, at_U, H_T, H_U),
+            (late, -1.0, at_L, at_R, np.where(entered, H_L, 0.0), H_R),
+        ):
+            if some.any():
+                between = np.where(some, last - first, 1.0)
+                value -= sign * np.sum(
+                    np.where(some, w * np.log(-np.expm1(-between)), 0.0)
+                )
+                slope = np.where(some, sign * w / np.expm1(between), 0.0)
+                add(-slope * last, hi)
+                add(slope * first, lo)
+                change = last[:, None] * hi - first[:, None] * lo
+                bend = -slope / np.expm1(-between)
+                curve += (change * bend[:, None]).T @ change
+        return value, grad, curve
+
+    v = np.zeros(2 + X.shape[1])
+    v[0] = 1.0
+    with np.errstate(all="ignore"):
+        value, grad, curve = parts(v)
+        for _ in range(_ALONE_STEPS):
+            if not np.all(np.isfinite(curve)):
+                break
+            # (each eigenvalue by its size: with truncated items the likelihood
+            # may curve up)
+            own = 1.0 / np.sqrt(np.maximum(np.abs(np.diag(curve)), 1e-300))
+            each, ways = np.linalg.eigh(curve * np.outer(own, own))
+            each = np.maximum(np.abs(each), 1e-15)
+            step = -own * (ways @ ((ways.T @ (own * grad)) / each))
+            to_gain, size, gained = -float(grad @ step), 1.0, 0.0
+            while size > 1e-10 and not gained > 0:
+                at = v + size * step
+                if at[0] > 0:
+                    ahead = parts(at)
+                    if ahead[0] <= value - 1e-4 * size * to_gain:
+                        gained = value - ahead[0]
+                        v, (value, grad, curve) = at, ahead
+                size /= 2
+            if not gained > _ALONE_TOL:
+                break
+    beta = float(v[0])
+    gamma = np.zeros(layout.p)
+    # (an accelerated model's covariates act on the age)
+    gamma[used] = v[2:] / (beta if layout.survival == "AFT" else 1.0)
+    return dict(
+        theta,
+        log_alpha=middle - float(v[1]) / beta,
+        beta=beta,
+        gamma=gamma,
+        zeta=np.zeros(layout.n_links),
+    )
 
 
 def _plug_in_fit(model: Model, arrays: JointArrays, theta: dict) -> tuple:
@@ -420,10 +688,13 @@ def _plug_in_fit(model: Model, arrays: JointArrays, theta: dict) -> tuple:
     in: ``(theta, objective, v, scales, finite)``: the search's objective
     (the negative log-likelihood a unit of weight) and its answer ``v``
     (``log alpha``, ``log beta``, the hazard's coefficients, then the
-    effects divided by ``scales``), and whether that answer was finite
-    (else ``v`` is the search's start)."""
+    effects divided by ``scales``), and whether that answer was finite and
+    in range (else ``v`` is the search's start)."""
     from surpyval import Weibull
 
+    # (this search places no nodes, where the split is chosen: enough of it
+    # for a shape of 100, or a hazard that changes by up to e^200)
+    model = model.split(2)
     layout = model.layout
     log_cumhaz, log_event, log_fails_between = lifetime_functions(layout)
     p = layout.p
@@ -440,14 +711,14 @@ def _plug_in_fit(model: Model, arrays: JointArrays, theta: dict) -> tuple:
     c = np.where(arrays.d > 0, 0, np.where(left, -1, np.where(interval, 2, 1)))
     with ignoring_warnings(), np.errstate(all="ignore"):
         try:
-            plain = Weibull.fit(
+            own = Weibull.fit(
                 x,
                 c=c,
                 n=arrays.w,
                 tl=arrays.L,
                 tr=arrays.Rt,
             )
-            alpha, beta = (float(v) for v in plain.params)
+            alpha, beta = (float(v) for v in own.params)
         except Exception:
             alpha, beta = float(np.mean(arrays.T)), 1.0
     if not (np.isfinite(alpha) and np.isfinite(beta)):
@@ -455,7 +726,7 @@ def _plug_in_fit(model: Model, arrays: JointArrays, theta: dict) -> tuple:
     n_links = layout.n_links
     trial = dict(
         theta,
-        alpha=alpha,
+        log_alpha=np.log(alpha),
         beta=beta,
         gamma=np.zeros(p),
         zeta=np.zeros(n_links),
@@ -495,7 +766,7 @@ def _plug_in_fit(model: Model, arrays: JointArrays, theta: dict) -> tuple:
 
     def objective(v: Any) -> Any:
         th = dict(trial)
-        th["alpha"], th["beta"] = anp.exp(v[0]), anp.exp(v[1])
+        th["log_alpha"], th["beta"] = v[0], anp.exp(v[1])
         th["gamma"] = layout._gamma(v[2 : 2 + k])
         th["zeta"] = v[2 + k :] * scales
         H_T = anp.exp(
@@ -544,12 +815,20 @@ def _plug_in_fit(model: Model, arrays: JointArrays, theta: dict) -> tuple:
     v0 = np.concatenate([[np.log(alpha), np.log(beta)], np.zeros(k + n_links)])
     with ignoring_warnings(), np.errstate(all="ignore"):
         result = minimize(
-            value_and_grad(objective), v0, jac=True, method="BFGS"
+            value_and_grad(objective),
+            v0,
+            jac=True,
+            method="BFGS",
         )
-    finite = bool(np.all(np.isfinite(result.x)))
+    # (a marker that explains the lifetimes by itself can take the shape
+    # towards 0 and alpha with it, past the smallest number there is)
+    finite = bool(
+        np.all(np.isfinite(result.x))
+        and np.all(np.abs(result.x[:2]) < _LARGEST_LOG)
+    )
     v = result.x if finite else v0
     out = dict(trial)
-    out["alpha"], out["beta"] = float(np.exp(v[0])), float(np.exp(v[1]))
+    out["log_alpha"], out["beta"] = float(v[0]), float(np.exp(v[1]))
     gamma = np.zeros(p)
     gamma[layout.hazard] = v[2 : 2 + k]
     out["gamma"], out["zeta"] = gamma, v[2 + k :] * scales

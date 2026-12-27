@@ -75,6 +75,41 @@ def test_density_is_hazard_times_survival(case):
         )
 
 
+@pytest.mark.parametrize(
+    "case",
+    cases_for(
+        "between_counts", needs=("sf",), where=lambda c: not c.continuous
+    ),
+)
+def test_nothing_fails_between_two_counts(case):
+    model = fitted(case)
+    k = np.unique(np.asarray(case.x, dtype=float).ravel())
+    k = np.concatenate([[k[0] - 1.0], k])
+    counts = np.arange(0.0, k[-1] + 1.0)
+    for z in _z_rows(case):
+        # just after a count, half-way, and just before the next
+        for between in (
+            np.nextafter(k, np.inf),
+            k + 0.5,
+            np.nextafter(k + 1.0, -np.inf),
+        ):
+            for fname in ("sf", "ff", "Hf"):
+                if case.has(fname):
+                    np.testing.assert_array_equal(
+                        _values(case, model, fname, between, z),
+                        _values(case, model, fname, k, z),
+                        err_msg=f"{fname} at {between}",
+                    )
+            for fname in ("df", "hf"):
+                if case.has(fname):
+                    none = _values(case, model, fname, between, z)
+                    assert np.all(none == 0), f"{fname} at {between}: {none}"
+        if case.has("df"):
+            mass = _values(case, model, "df", counts, z)
+            ff = _values(case, model, "ff", counts, z)
+            np.testing.assert_allclose(np.cumsum(mass), ff, atol=1e-9)
+
+
 @pytest.mark.parametrize("case", cases_for("qf_ff", needs=("qf", "ff")))
 def test_quantile_inverts_cdf(case):
     model = fitted(case)

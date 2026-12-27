@@ -209,3 +209,45 @@ def test_a_dropped_row_drops_its_weight(data):
 def test_bad_weights_are_refused_by_name(data, w, match):
     with pytest.raises(ValueError, match=match):
         _fit(data, w=w)
+
+
+def test_a_group_that_enters_late_changes_nothing_before():
+    """However much it weighs: the rows at risk were summed as all that had
+    not left, less those still to enter, which left rounding."""
+    r = np.random.default_rng(12)
+    x, z = np.sort(r.uniform(1, 4, 20)), r.normal(size=(40, 1))
+    w = r.uniform(0.5, 2, 40)
+    alone = sp.AalenAdditive.fit(x, z[:20], w=w[:20])
+    both = sp.AalenAdditive.fit(
+        np.r_[x, x + 5],
+        z,
+        tl=np.repeat([0.0, 5.0], 20),
+        w=w * np.repeat([1.0, 1e15], 20),
+    )
+    k = len(alone.B)
+    assert k > 15
+    assert_allclose(both.B[:k], alone.B, rtol=1e-9)
+    assert_allclose(both.x[:k], alone.x)
+
+
+def test_one_unit_at_risk_at_the_first_event_estimates_nothing():
+    """The first failure, at 0.2, has nobody beside it: a baseline and a
+    slope cannot both be had of one unit. The fit gave both from there on,
+    0.995 and -0.039 made of rounding."""
+    x = [4.6, 2.5, 2.8, 4.1, 0.2, 5.0]
+    entry = [2.8, 0.2, 0.8, 2.1, 0.0, 0.4]
+    z = np.array([[1.93], [-1.65], [-0.69], [-1.21], [-0.1], [0.32]])
+    model = sp.AalenAdditive.fit(x, z, tl=entry)
+    assert model.B.shape[0] == 0
+
+
+def test_cox_aalen_sums_the_rows_at_risk_on_their_own():
+    """Its weights hold exp(beta'Z) as well."""
+    from surpyval.univariate.regression._risk_set_least_squares import (
+        risk_set_sums,
+    )
+
+    x, tl = np.array([1.0, 2.0, 3.0, 9.0]), np.array([0.0, 0.0, 0.0, 5.0])
+    values = np.array([0.1, 0.2, 0.4, 1e18])
+    sums = risk_set_sums(x, tl, np.array([1.0, 2.0, 3.0, 9.0]))(values)
+    assert_allclose(sums, [0.7, 0.6, 0.4, 1e18], rtol=1e-15)

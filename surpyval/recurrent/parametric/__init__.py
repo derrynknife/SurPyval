@@ -16,4 +16,5 @@ from .inflection_s import InflectionS
 from .musa_okumoto import MusaOkumoto
 from .parametric_recurrence import ParametricRecurrenceModel
 from .rayleigh_defects import RayleighDefects
+from .spline_nhpp import SplineNHPP
 from .yamada_delayed_s import YamadaDelayedS

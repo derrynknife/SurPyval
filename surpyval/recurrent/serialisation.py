@@ -12,15 +12,32 @@ an explicit name map here.
 """
 
 
-def intensity_dist_by_name(name: str) -> Any:
+def saved_dist(dist: Any) -> Any:
+    """What a saved model holds of its intensity model ``dist``: its name,
+    or for one with settings of its own (``SplineNHPP``'s knots) a dict of
+    them, which :func:`intensity_dist_by_name` reads."""
+    if getattr(dist, "name", None) == "Spline NHPP":
+        return dist.to_spec()
+    return dist.name
+
+
+def intensity_dist_by_name(name: Any) -> Any:
     """
-    Resolve a recurrence intensity model from its display ``name``.
+    Resolve a recurrence intensity model from its display ``name`` (or what
+    :func:`saved_dist` wrote of one with settings).
 
     Restricted to the known intensity models so an untrusted dict cannot
     resolve an arbitrary attribute.
     """
     import surpyval.recurrent as recurrent
 
+    if isinstance(name, dict):
+        if name.get("kind") != "SplineNHPP":
+            raise ValueError(
+                f"Unknown recurrence intensity model {name.get('kind')!r}; "
+                "expected 'SplineNHPP'"
+            )
+        return recurrent.SplineNHPP(name["knots"])
     mapping = {
         "Homogeneous Poisson Process": recurrent.HPP,
         "Crow-AMSAA": recurrent.CrowAMSAA,

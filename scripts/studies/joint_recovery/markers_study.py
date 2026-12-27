@@ -20,7 +20,11 @@ Carlo error) and the interval's coverage over the verified fits.
 
 Writes ``results_markers.jsonl`` (one fit a line; a rerun skips the seeds
 there) and ``summary_markers.json`` here. ``PROCS=<n>`` sets the worker
-processes (default 2).
+processes (default 2; a fit of 800 items needs about 6 GB).
+``SEEDS=3250-3299`` fits only those, so that a run can be shared between
+machines: join the lines of their files into one, and run the script again
+for the summary, which is written only once every fit is there. A fit
+counts where it passed its checks (``no_maximum.PASSED_CHECKS``).
 
 The rerun at 800 items (``ITEMS=800``; design fixed 26 Nov 2026, before
 it ran): the same fleets four times the size, 200 of them (seeds 3200 to
@@ -42,6 +46,8 @@ from multiprocessing import Pool
 
 import numpy as np
 
+from surpyval.utils.no_maximum import PASSED_CHECKS
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ITEMS = int(os.environ.get("ITEMS", "200"))
 if ITEMS not in (200, 800):
@@ -49,6 +55,7 @@ if ITEMS not in (200, 800):
 SEED0 = 3000 if ITEMS == 200 else 3200
 REPS = int(sys.argv[1]) if len(sys.argv) > 1 else 200
 PROCS = int(os.environ.get("PROCS", "2"))
+_SEEDS = [int(s) for s in os.environ.get("SEEDS", "").split("-") if s]
 TAG = "" if ITEMS == 200 else f"_n{ITEMS}"
 RESULTS = os.path.join(HERE, f"results_markers{TAG}.jsonl")
 SUMMARY = os.path.join(HERE, f"summary_markers{TAG}.json")
@@ -101,7 +108,7 @@ def one(seed: int) -> dict:
 
 def summarise(rows: list) -> dict:
     true = truth()
-    good = [r for r in rows if r.get("maximum") == "verified"]
+    good = [r for r in rows if r.get("maximum") in PASSED_CHECKS]
     out: dict = {
         "design": __doc__.split("\n\n")[1 if ITEMS == 200 else 4],
         "items": ITEMS,
@@ -139,13 +146,19 @@ def main() -> None:
             for line in handle:
                 row = json.loads(line)
                 done[row["seed"]] = row
-    seeds = [s for s in range(SEED0, SEED0 + REPS) if s not in done]
-    with Pool(PROCS) as pool, open(RESULTS, "a") as handle:
+    every = range(SEED0, SEED0 + REPS)
+    share = range(_SEEDS[0], _SEEDS[-1] + 1) if _SEEDS else every
+    seeds = [s for s in share if s not in done]
+    with Pool(PROCS, maxtasksperchild=1) as pool, open(RESULTS, "a") as handle:
         for row in pool.imap_unordered(one, seeds):
             done[row["seed"]] = row
             handle.write(json.dumps(row) + "\n")
             handle.flush()
             print(row["seed"], row.get("maximum"), row.get("seconds"))
+    left = [s for s in every if s not in done]
+    if left:
+        print(f"{len(left)} fits are still to come: no summary yet.")
+        return
     rows = [done[s] for s in sorted(done)]
     summary = summarise(rows)
     with open(SUMMARY, "w") as handle:

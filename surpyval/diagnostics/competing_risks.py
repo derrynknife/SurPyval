@@ -125,6 +125,7 @@ from surpyval.univariate.competing_risks.regression.fine_gray_diagnostics import
     fine_gray_martingale_residuals,
     fine_gray_zph_test,
 )
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.warnings import ignoring_warnings
 
 from . import cox as _cox
@@ -1679,7 +1680,7 @@ def _validate_parametric(model: Any) -> None:
     if not models:
         raise _restored("ParametricCompetingRisks model")
     if getattr(model, "_fitted_jointly", False):
-        raise NotImplementedError(
+        raise NotAvailable(
             "diagnose() does not yet check a ParametricCompetingRisks model "
             "fitted to left- or interval-censored rows (c = -1 or 2). Its "
             "causes are fitted together and keep no data of their own, and "
@@ -1696,7 +1697,7 @@ def _validate_parametric(model: Any) -> None:
     for cause, cause_model in models.items():
         if not isinstance(cause_model, Parametric):
             raise _relabel(
-                NotImplementedError(
+                NotAvailable(
                     "diagnose() checks each cause's fitted distribution, and "
                     "this cause's model is a {} (assembled with "
                     "from_fitted). Diagnose it on its own where it has "

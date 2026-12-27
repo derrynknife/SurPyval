@@ -167,9 +167,11 @@ def test_rotated_model_round_trips_and_says_so():
 
 def test_perfect_dependence_warning_follows_the_rotation():
     x1 = 10.0 * (-np.log1p(-(np.arange(1, 21) - 0.3) / 20.4)) ** 0.5
-    counter = np.column_stack([x1, 100.0 - x1])
+    # (a Weibull(10, 2)'s F at x1 is a Weibull(5, 2)'s 1 - F at x2)
+    x2 = 5.0 * (-np.log(-np.expm1(-((x1 / 10.0) ** 2)))) ** 0.5
+    margins = [Weibull.from_params([10, 2]), Weibull.from_params([5, 2])]
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        Clayton.fit(counter, margins=[Weibull, Weibull], rotation=90)
+        Clayton.fit(np.column_stack([x1, x2]), margins=margins, rotation=90)
     assert len(caught) == 1
     assert "perfectly discordant" in str(caught[0].message)

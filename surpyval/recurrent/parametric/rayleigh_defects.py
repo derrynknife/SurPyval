@@ -67,6 +67,8 @@ class RayleighDefects(GrowthNHPPFitter):
     _limit_name = "an intensity that rises in proportion to time"
     _no_estimate = "the total number of defects K"
     _edge = "K and c grow without bound"
+    _shape_parameter = "c"
+    _sooner = "c falls to 0"
     total_parameter = "K"
 
     def __init__(self) -> None:

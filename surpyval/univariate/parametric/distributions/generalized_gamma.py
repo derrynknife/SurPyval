@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import warnings
+from math import comb, factorial
 from typing import Any
 
 import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd.scipy.special import gammaln as agammaln
+from autograd.scipy.special import polygamma
 from autograd.tracer import getval
 from scipy.special import gammainccinv, gammaincinv, gammaln
 
@@ -18,13 +21,24 @@ from surpyval.univariate.parametric.parametric_fitter import (
 from surpyval.utils import normal as norm
 from surpyval.utils.autograd_gamma_compat import gammainccln as agammainccln
 from surpyval.utils.autograd_gamma_compat import gammaincln as agammaincln
+from surpyval.utils.no_maximum import (
+    estimates_only_active,
+    maximum_warnings_quiet,
+    quiet_maximum_warnings,
+    warn_local_maximum,
+)
 from surpyval.utils.surpyval_data import SurpyvalData
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from . import _temme
+from ._cut_off_laws import best_cut_off_law
 from ._quantile import broadcast_values
 from ._stable import log1mexp, on_support, positive_or_one, power_at_zero
 
 _LOG_SQRT_2PI = float(0.5 * onp.log(2.0 * onp.pi))
+#: Past this ``|Q w|`` the density is taken without the square of it, which
+#: overflows from 1.3e154 on.
+_FAR_S = 1e100
 #: Below this ln u the gamma variable u underflows (e^-700 ~ 1e-304).
 _LOG_U_TINY = -700.0
 
@@ -78,7 +92,7 @@ def _phi(r: Boxable) -> Boxable:
     if np.all(small):
         return series
     rl = np.where(small, 1.0, r)
-    direct = ((1.0 + rl) * np.log1p(rl) - rl) / rl**2
+    direct = ((1.0 + rl) * np.log1p(rl) - rl) / rl / rl
     return np.where(small, series, direct)
 
 
@@ -92,8 +106,22 @@ def _log_g(w: Boxable, Q: Boxable) -> Boxable:
     written as :math:`-\ln\sqrt{2\pi} - \operatorname{stirlerr}(q) - w^2
     h(Qw)`: the terms of size :math:`q \ln q` cancel exactly, so it is
     finite and smooth through :math:`Q = 0`, where it is the standard
-    normal's."""
-    return -_LOG_SQRT_2PI - _stirlerr(Q * Q) - (w * w) * _temme.h(Q * w)
+    normal's. Past ``_FAR_S`` the square of :math:`Qw` that :math:`h` is
+    divided by overflows, and the last term was 0 where it is the largest:
+    there it is :math:`q(e^{Qw} - 1 - Qw)` as it stands."""
+    s = Q * w
+    far = onp.abs(getval(s)) > _FAR_S
+    if not onp.any(far):
+        return -_LOG_SQRT_2PI - _stirlerr(Q * Q) - (w * w) * _temme.h(s)
+    w_n, s_n = np.where(far, 0.0, w), np.where(far, 0.0, s)
+    lost = onp.isinf(getval(s))
+    held = far & ~lost
+    s_f, Q_f = np.where(held, s, 0.0), np.where(held, Q, 1.0)
+    with onp.errstate(over="ignore"):
+        beyond = (np.expm1(s_f) - s_f) / Q_f / Q_f
+    fallen = np.where(far, beyond, (w_n * w_n) * _temme.h(s_n))
+    fallen = np.where(lost, onp.inf, fallen)
+    return -_LOG_SQRT_2PI - _stirlerr(Q * Q) - fallen
 
 
 def _log_tails(w: Boxable, Q: Boxable) -> tuple[Boxable, Boxable]:
@@ -365,12 +393,13 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
         self.supports_mpp = False
 
     def _offset_limit_family(self) -> Any:
-        """The ``Normal``: as the offset runs to -inf the shifted
-        lognormal, a member of the family, tends to a Normal (see
-        ``OptimisedFitMixin._offset_limit_family``)."""
-        from surpyval.univariate.parametric import Normal
-
-        return Normal
+        """The log-gamma law of the times themselves (``_LogGamma``), at
+        any ``Q``: as the offset runs to -inf, the log of a time past it is
+        ever closer to a line in the time (see
+        ``OptimisedFitMixin._offset_limit_family``). The Normal is the one
+        of them at ``Q = 0``, and an offset fit can be above it and below
+        the best of them."""
+        return _LogGamma
 
     def _runaway_advice(
         self, runaway: list[str], values: dict, offset: bool = False
@@ -380,6 +409,16 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
         to c U^(sigma Q): for Q -> inf the power law F = (x/c)^(1/(sigma
         Q)) up to c, which ends at the largest observation, and for Q ->
         -inf its mirror, a support that starts at c."""
+        if offset:
+            # (whether or not Q, which that law has too, is told to run off
+            # with gamma: on some processors it is)
+            return (
+                "the data do not support an offset: as gamma runs to -inf "
+                f"the {self.name} approaches a log-gamma distribution of the "
+                "times themselves, which fits these data at least as well as "
+                f"any {self.name} the search reached: "
+                f"{_LogGamma.offset_advice}"
+            )
         if "Q" in runaway and values["Q"] > 0:
             return (
                 "as Q grows the GeneralizedGamma approaches a power law "
@@ -392,9 +431,82 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
             return (
                 "as Q falls the GeneralizedGamma approaches a distribution "
                 "whose support starts at the smallest observation: the data "
-                "look bounded below; compare an offset fit (offset=True)"
+                "look bounded below"
+                + (
+                    ""  # (the fit has an offset already)
+                    if values.get("gamma")
+                    else "; compare an offset fit (offset=True)"
+                )
             )
         return super()._runaway_advice(runaway, values, offset)
+
+    #: Along a line on which Q runs off with sigma Q held the likelihood can
+    #: be nearly level: a fit is taken all the way to its top
+    #: (``fitters.mle._to_the_top``).
+    _can_be_level = True
+
+    #: How many times its own size (or 1) the standard error of Q is before
+    #: a fit says that the data do not determine the parameters.
+    _MOST_OF_Q = 10.0
+
+    def _warn_if_below_a_limit(
+        self, surv_data: SurpyvalData, results: dict
+    ) -> bool:
+        """Warn, and return ``True``, when the fit is a local maximum, and
+        the likelihood is higher in a limit of the family: a law cut off at
+        one end, as Q runs off (``_cut_off_laws``), or with an offset, the
+        log-gamma law as it runs to -inf (``_offset_limit_family``).
+
+        A maximum can also be next to a limit, and nearly level: this warns,
+        and returns ``False``, where the standard error of Q is
+        ``_MOST_OF_Q`` times Q (#2043).
+
+        Data close to a power law put it there, most of all in intervals:
+        Q can grow without end, with sigma Q held, and the likelihood
+        changes by less than 1e-5. The standard errors are right there, as
+        the fit is taken all the way to the top (``_can_be_level``): on 48
+        such samples within 0.3% of those at the maximum found with 50
+        digits, where they were 0.1 to 244 times Q. They are of an estimate
+        that the data hardly choose."""
+        if warn_if_below_a_limit(self, surv_data, results):
+            return True
+        self._warn_if_nearly_level(results)
+        return False
+
+    def _warn_if_nearly_level(self, results: dict) -> None:
+        """Warn where the standard error of Q is more than ``_MOST_OF_Q``
+        times Q (``_warn_if_below_a_limit``): of any maximum, a proven one
+        too."""
+        cov = results.get("_covariance")
+        if (
+            estimates_only_active()
+            or maximum_warnings_quiet()
+            or cov is None
+            or not onp.all(onp.isfinite(results["params"]))
+        ):
+            return
+        Q = float(results["params"][2])
+        variance = float(onp.asarray(cov, dtype=float)[2, 2])
+        most = self._MOST_OF_Q * max(1.0, abs(Q))
+        if 0 < variance <= most * most:
+            return
+        size = (
+            f"has a standard error of {onp.sqrt(variance):.2g}"
+            if variance > 0
+            else "has no standard error that can be computed"
+        )
+        warnings.warn(
+            "The data do not determine the parameters of this "
+            f"GeneralizedGamma: Q = {Q:.4g} {size}, and the likelihood is "
+            "nearly level along a line on which mu, sigma and Q change "
+            "together. Their estimates and Wald bounds mean little; use the "
+            "bounds on a function inside the range of the data (cb, "
+            "quantile_cb), which hardly depend on where on that line the fit "
+            "is, or compare a family with fewer parameters "
+            "(surpyval.fit_best).",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
 
     def _parameter_initialiser(
         self, data: SurpyvalData, offset: bool = False
@@ -405,7 +517,7 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
         # its maximum is closed form or a fast search.
         from surpyval.univariate.parametric import LogNormal
 
-        with onp.errstate(all="ignore"):
+        with onp.errstate(all="ignore"), ignoring_warnings():
             ln = LogNormal._fit_from_surpyval_data(data, how="MLE")
         mu, sigma = (float(v) for v in ln.params)
         if not (onp.isfinite(mu) and onp.isfinite(sigma) and sigma > 0):
@@ -428,7 +540,8 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
         from surpyval.univariate.parametric import Weibull
 
         try:
-            with onp.errstate(all="ignore"):
+            # (its own warnings say nothing of the GeneralizedGamma's answer)
+            with onp.errstate(all="ignore"), ignoring_warnings():
                 wb = Weibull._fit_from_surpyval_data(data, how="MLE")
             alpha, beta = (float(v) for v in wb.params)
         except Exception:
@@ -436,6 +549,82 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
         if not (alpha > 0 and beta > 0 and onp.isfinite(alpha * beta)):
             return []
         return [onp.array([onp.log(alpha), 1.0 / beta, 1.0])]
+
+    def _start_above_fit(
+        self,
+        surv_data: SurpyvalData,
+        results: dict,
+        options: tuple,
+    ) -> npt.NDArray | None:
+        """On failures at known ages, the member that the proof of whether
+        there is a maximum found (``_generalized_gamma_maximum``), where it
+        is more likely than the fit. On ages close together for their size
+        the searches from the LogNormal and the Weibull can stop below it:
+        seven failures near 1.7e9 ended at -13.1236, against -12.9015 at
+        the member (the second reading)."""
+        offset, zi, lfp, fixed = options
+        rows = None if offset or zi or lfp or fixed else self._ages(surv_data)
+        if rows is None:
+            return None
+        from surpyval.univariate.parametric._generalized_gamma_maximum import (
+            decide,
+        )
+
+        found = decide(rows.start, rows.weight)
+        if found.exists is False or found.member is None:
+            return None
+        member = onp.array(found.member, dtype=float)
+        with onp.errstate(all="ignore"):
+            value = float(
+                onp.sum(rows.weight * self.log_df(rows.start, *member))
+            )
+        fit = -float(results.get("_neg_ll", onp.inf))
+        if not (value > fit + 1e-9 * max(1.0, abs(value))):
+            return None
+        return member
+
+    def _ages(self, surv_data: SurpyvalData) -> Any:
+        """The rows as ``Ranges`` where they are failures at known ages (at
+        two ages or more), unweighted and without windows; else ``None``:
+        what ``_generalized_gamma_maximum`` reads."""
+        from surpyval.univariate.parametric._maximum_exists import (
+            failure_ranges,
+        )
+
+        if (
+            surv_data.weighted
+            or onp.isfinite(onp.asarray(surv_data.t, dtype=float)).any()
+        ):
+            return None
+        rows = failure_ranges(self, surv_data)
+        if (
+            not len(rows.start)
+            or not onp.all(rows.start == rows.end)
+            or len(rows.start) != len(surv_data.x)
+            or onp.ptp(rows.start) == 0
+        ):
+            return None
+        return rows
+
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
+        """On failures at known ages, how far below the maximum the fit
+        ``params`` is at most, where it is shown to be within
+        ``PROVEN_WITHIN`` of it: the ceiling of the proof of whether there
+        is one (``_generalized_gamma_maximum.gap``)."""
+        rows = self._ages(surv_data)
+        if rows is None:
+            return None
+        from surpyval.univariate.parametric._generalized_gamma_maximum import (
+            gap,
+        )
+        from surpyval.utils.maximum_proof import PROVEN_WITHIN
+
+        mu, sigma, Q = (float(v) for v in params)
+        return gap(
+            rows.start, rows.weight, (mu, sigma, Q), PROVEN_WITHIN, memo=memo
+        )
 
     @staticmethod
     def _w(x: Numeric, mu: Boxable, sigma: Boxable) -> tuple:
@@ -812,12 +1001,39 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
         z = Q * Q
         log_e = (
             m * mu
-            + (m * sigma) ** 2 * _phi(r_ok)
+            + (m * sigma) * ((m * sigma) * _phi(r_ok))
             - 0.5 * np.log1p(r_ok)
             + _stirlerr(z / (1.0 + r_ok))
             - _stirlerr(z)
         )
         return np.where(exists, np.exp(log_e), np.inf)
+
+    def _var(self, mu: Any, sigma: Any, Q: Any) -> Any:
+        # The second moment's share 1 - e^-D, D its log less twice the
+        # mean's. With r = sigma |Q| small that is a difference of nearly
+        # equal numbers, and its Taylor series is taken: the cumulants of
+        # the log time, a_k sigma^k Q^(k - 2) / (k (k - 1)) in size, with
+        # a_k = |polygamma(k - 1, q)| q^(k - 1) / (k - 2)! and q = Q^-2.
+        mu, sigma, Q = (onp.asarray(v, dtype=float) for v in (mu, sigma, Q))
+        r = sigma * Q
+        exists = r > -0.5
+        r = onp.where(exists, r, 0.0)
+        with onp.errstate(all="ignore"):
+            q = onp.minimum(1.0 / (Q * Q), 1e15)
+            series: Any = 0.0
+            for k in range(16, 1, -1):
+                a = polygamma(k - 1, q) * q ** (k - 1) / factorial(k - 2)
+                a = onp.where(q < 1e15, onp.abs(a), 1.0)
+                series = series * r + (-1) ** k * a * (2.0**k - 2) / (
+                    k * (k - 1)
+                )
+            log_2 = onp.log(self.moment(2, 0.0, sigma, Q))
+            log_1 = onp.log(self.moment(1, 0.0, sigma, Q))
+            direct = log_2 - 2.0 * log_1
+            D = onp.where(onp.abs(r) < 0.03, series * sigma**2, direct)
+            out = onp.exp(2.0 * mu + 2.0 * log_1 + D) * -onp.expm1(-D)
+            out = onp.where(D > 700.0, self.moment(2, mu, sigma, Q), out)
+        return onp.where(exists, out, onp.inf)[()]
 
     def mean(self, mu: Boxable, sigma: Boxable, Q: Boxable) -> Boxable:
         r"""
@@ -852,3 +1068,256 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
 
 
 GeneralizedGamma: GeneralizedGamma_ = GeneralizedGamma_("GeneralizedGamma")
+
+
+class _LogGamma_(GeneralizedGamma_):
+    r"""The law of the log of a GeneralizedGamma time, on the time itself:
+    :math:`w = (x - \mu) / \sigma` in place of :math:`(\ln x - \mu) /
+    \sigma`, for any real ``x``. It is a Normal at ``Q = 0``, the smallest
+    extreme value law (``Gumbel``) at 1 and the largest (``GumbelLEV``) at
+    -1.
+
+    What an offset GeneralizedGamma tends to as its offset runs to -inf: far
+    past the offset ``-G``, :math:`\ln(x + G) = \ln G + x / G` to first
+    order. Private: it is no model of the package's, but the GeneralizedGamma
+    of ``exp((x - m) / s)`` for any ``m`` and ``s``."""
+
+    _time_roles = ("time", "time", "shape")
+
+    #: How to fit it, for the warnings of an offset fit that it is above
+    offset_advice = (
+        "fit it as surpyval.GeneralizedGamma.fit(np.exp((x - m) / s)), with "
+        "m and s about the mean and the spread of the times, or compare "
+        "surpyval.Normal, Gumbel and GumbelLEV"
+    )
+
+    def __init__(self, name: str) -> None:
+        super().__init__(name)
+        self.support = (-np.inf, np.inf)
+
+    def _offset_limit_family(self) -> Any:
+        return None
+
+    def _start_above_fit(
+        self,
+        surv_data: SurpyvalData,
+        results: dict,
+        options: tuple,
+    ) -> npt.NDArray | None:
+        return None
+
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
+        return None
+
+    def _warn_if_below_a_limit(
+        self, surv_data: SurpyvalData, results: dict
+    ) -> bool:
+        return False
+
+    def _parameter_initialiser(
+        self, data: SurpyvalData, offset: bool = False
+    ) -> npt.NDArray:
+        # The Normal member of the family, fitted to the data
+        from surpyval.univariate.parametric import Normal
+
+        with onp.errstate(all="ignore"):
+            fit = Normal._fit_from_surpyval_data(data, how="MLE")
+        return onp.array([*(float(v) for v in fit.params), 0.0])
+
+    def _alternative_base_starts(
+        self, data: SurpyvalData, offset: bool
+    ) -> list[npt.NDArray]:
+        # From the Normal alone: with the Gumbel and the GumbelLEV as well
+        # (Q = 1 and -1), at three times the cost, 70 of 70 random samples
+        # with a maximum had the same one
+        return []
+
+    @staticmethod
+    def _w(x: Numeric, mu: Boxable, sigma: Boxable) -> tuple:
+        """The standardised time ``(x - mu) / sigma``, infinite times
+        replaced by ``mu`` (for :meth:`_edges` to overwrite), and the 1 that
+        is the time's own Jacobian."""
+        finite = onp.isfinite(onp.asarray(getval(x), dtype=float))
+        if onp.all(finite):
+            return (x - mu) / sigma, 1.0
+        at = np.where(finite, x, 0.0)
+        return np.where(finite, (at - mu) / sigma, 0.0), 1.0
+
+    @staticmethod
+    def _edges(x: Numeric, inside: Boxable, at_zero: Any, at_inf: Any) -> Any:
+        """``inside``, and its limits at x = -inf (``at_zero``) and inf."""
+        value = onp.asarray(getval(x), dtype=float)
+        if not onp.any(onp.isinf(value)):
+            return inside
+        low, high = (v() if callable(v) else v for v in (at_zero, at_inf))
+        inside = np.where(onp.isneginf(value), low, inside)
+        return np.where(onp.isposinf(value), high, inside)
+
+    @staticmethod
+    def _at_zero(mu: Boxable, sigma: Boxable, Q: Boxable) -> tuple:
+        """The density and its log at x = -inf."""
+        return 0.0, -np.inf
+
+    @staticmethod
+    def _hf_at_inf(mu: Boxable, sigma: Boxable, Q: Boxable) -> Boxable:
+        r"""The hazard's limit as :math:`x \to \infty`: infinite for
+        :math:`Q \ge 0`, and the rate :math:`1 / (|Q| \sigma)` of the
+        exponential upper tail below."""
+        Q_neg = np.where(Q < 0, Q, -1.0)
+        return np.where(Q < 0, -1.0 / (Q_neg * sigma), np.inf)
+
+    def qf(
+        self, u: Numeric, mu: Boxable, sigma: Boxable, Q: Boxable
+    ) -> Boxable:
+        u, mu_, sigma_, Q_ = broadcast_values(u, mu, sigma, Q)
+        return mu_ + sigma_ * _std_quantile(u, 1.0 - u, Q_)
+
+    def isf(
+        self, s: Numeric, mu: Boxable, sigma: Boxable, Q: Boxable
+    ) -> Boxable:
+        s, mu_, sigma_, Q_ = broadcast_values(s, mu, sigma, Q)
+        return mu_ + sigma_ * _std_quantile(1.0 - s, s, Q_)
+
+    def moment(
+        self, m: int, mu: Boxable, sigma: Boxable, Q: Boxable
+    ) -> Boxable:
+        r"""The raw moment :math:`E[X^m]`, from the cumulants: those of
+        :math:`w` are :math:`(\psi(q) - \ln q) / Q` and
+        :math:`\psi^{(r - 1)}(q) / Q^r`, :math:`q = Q^{-2}`."""
+        near = np.abs(Q) < 1e-3
+        Q_far = np.where(near, 1.0, Q)
+        q = Q_far**-2
+        # (their series next to the Normal)
+        cumulants = [
+            np.where(
+                near,
+                -Q / 2.0 - Q**3 / 12.0,
+                (polygamma(0, q) - np.log(q)) / Q_far,
+            ),
+            np.where(near, 1.0 + Q**2 / 2.0, polygamma(1, q) / Q_far**2),
+        ]
+        for r in range(3, m + 1):
+            cumulants.append(
+                np.where(
+                    near,
+                    (-1.0) ** r * float(factorial(r - 2)) * Q ** (r - 2),
+                    polygamma(r - 1, q) / Q_far**r,
+                )
+            )
+        cumulants = [k * sigma ** (r + 1) for r, k in enumerate(cumulants)]
+        cumulants[0] = cumulants[0] + mu
+        moments = [1.0]
+        for r in range(1, m + 1):
+            moments.append(
+                sum(
+                    comb(r - 1, j - 1) * cumulants[j - 1] * moments[r - j]
+                    for j in range(1, r + 1)
+                )
+            )
+        return moments[m]
+
+    def mpp_x_transform(self, x: npt.NDArray) -> Boxable:
+        return x
+
+
+_LogGamma: _LogGamma_ = _LogGamma_("log-gamma")
+
+
+def warn_if_below_a_limit(
+    dist: Any, surv_data: SurpyvalData, results: dict
+) -> bool:
+    """Warn, and return ``True``, when the ``results`` of a fit of ``dist``
+    (a GeneralizedGamma, or the GeneralizedF that contains it) are a local
+    maximum: a law that the family tends to is more likely.
+
+    Without an offset, that is the best law cut off at one end
+    (``_cut_off_laws``), on the logs of the times: of 167 verified fits to
+    random samples of 5 to 40 units, 40 were below it, by up to 2.0. With
+    one, it is the best log-gamma law of the times (``_LogGamma``) or law cut
+    off at one end, on the times themselves: a search from the data's side
+    was verified at an offset of 59.1 on 38 lives, 0.0056 below the law of
+    ``Q`` -0.85, and above the Normal."""
+    if estimates_only_active():
+        # A bootstrap's refit does not use what the check changes
+        return False
+    neg_ll = results.get("_neg_ll")
+    if (
+        neg_ll is None
+        or not onp.isfinite(neg_ll)
+        or results.get("hr", 1.0) != 1
+        or results.get("f0", 0.0) != 0
+        or results.get("lfp_p", 1.0) != 1
+    ):
+        return False
+    offset = (results.get("gamma") or 0.0) != 0.0
+
+    def above(value: float) -> bool:
+        return value > -neg_ll + 1e-9 * max(1.0, abs(neg_ll))
+
+    consequence = (
+        "The standard errors and the Wald bounds describe the likelihood "
+        "around the reported parameters only, and a likelihood-ratio bound "
+        "can leave out values that the limit allows"
+    )
+    law = best_cut_off_law(surv_data, logs=not offset)
+    limit = _log_gamma_fit(surv_data) if offset else None
+    if limit is not None and above(-float(limit._neg_ll)):
+        # (whatever its own search made of it: any member of it will do)
+        if law is None or -float(limit._neg_ll) >= law.log_likelihood:
+            mu, sigma, Q = (float(v) for v in limit.params)
+            warn_local_maximum(
+                f"the {dist.name} likelihood is higher in its limit as gamma "
+                "runs to -inf, the log-gamma distribution of the times "
+                f"themselves (mu = {mu:.6g}, sigma = {sigma:.4g}, Q = "
+                f"{Q:.4g}; log-likelihood {-limit._neg_ll:.7g} against "
+                f"{-neg_ll:.7g}), which no {dist.name} reaches",
+                consequence,
+                "the data do not support an offset, and that law fits them "
+                f"better: {_LogGamma.offset_advice}",
+            )
+            return True
+    if law is None or not above(law.log_likelihood):
+        return False
+    cut = float(onp.exp(law.cut)) if not offset else law.cut
+    way = "falls to -inf" if law.side > 0 else "runs to inf"
+    which = "from" if law.side > 0 else "up to"
+    if offset:
+        way = f"gamma runs to -inf and Q {way}"
+        form = "1 - F" if law.side > 0 else "F"
+        named = "an exponential law"
+        shape = f"{form} = exp(-{law.rate:.4g} * abs(x - c))"
+        advice = "fit surpyval.Exponential with offset=True"
+    else:
+        way = f"Q {way}, sigma * Q held"
+        named = "a Pareto law" if law.side > 0 else "a power law"
+        ratio = "1 - F = (c / x)" if law.side > 0 else "F = (x / c)"
+        shape = f"{ratio}**{law.rate:.4g}"
+        advice = "compare an offset fit (offset=True)"
+    if law.side < 0:
+        advice = "compare a family with an upper limit"
+    warn_local_maximum(
+        f"the {dist.name} likelihood is higher in its limit as {way}, "
+        f"{named} {which} c = {cut:.6g} ({shape}; log-likelihood "
+        f"{law.log_likelihood:.7g} against {-neg_ll:.7g}), which no "
+        f"{dist.name} reaches",
+        consequence,
+        f"the data look bounded {'below' if law.side > 0 else 'above'}: "
+        f"{advice}, or one with fewer parameters, such as surpyval.Weibull",
+    )
+    return True
+
+
+def _log_gamma_fit(surv_data: SurpyvalData) -> Any:
+    """The best log-gamma law of the times, or ``None``."""
+    with (
+        ignoring_warnings(),
+        quiet_maximum_warnings(),
+        onp.errstate(all="ignore"),
+    ):
+        try:
+            limit = _LogGamma._fit_from_surpyval_data(surv_data)
+        except (ValueError, ArithmeticError):
+            return None
+    return limit if onp.isfinite(limit._neg_ll) else None

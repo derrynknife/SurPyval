@@ -33,7 +33,13 @@ import pandas as pd
 import pytest
 
 import surpyval
-from surpyval import JointPH, Measurements, Weibull, WeibullJointPH
+from surpyval import (
+    JointAFT,
+    JointPH,
+    Measurements,
+    Weibull,
+    WeibullJointPH,
+)
 from surpyval.degradation import LinearPath
 from surpyval.tests.univariate.joint._fleet import (
     CENTRE,
@@ -48,7 +54,7 @@ from surpyval.tests.univariate.joint._multi_fleet import (
     simulate,
     simulate_causes,
 )
-from surpyval.univariate.joint import JointModel
+from surpyval.univariate.joint import JointModel, _markers, joint_ph
 from surpyval.univariate.joint.joint_ph import search_space
 
 PATHS = {"vibration": LinearPath, "temperature": LinearPath}
@@ -167,7 +173,7 @@ def test_one_marker_as_a_dict_is_the_one_marker_model_of_modes():
     assert several.parameter_names == [
         _as_one_marker(n) for n in single.parameter_names
     ]
-    assert several.maximum == single.maximum == "verified"
+    assert several.maximum == single.maximum == "not proven"
     np.testing.assert_allclose(several.params, single.params, rtol=1e-9)
     np.testing.assert_allclose(
         several.standard_errors(), single.standard_errors(), rtol=1e-6
@@ -242,6 +248,124 @@ def test_a_mode_no_marker_follows_factors_out():
     assert float(f(u)) == pytest.approx(float(g(v)) - seal_ll, rel=1e-10)
 
 
+# -- right truncation ---------------------------------------------------------
+
+
+def _late(n=80, seed=6):
+    """Items every second failure of which is known of only because it
+    failed by half as long again as it lasted."""
+    data = _data(n, seed)
+    failed = np.flatnonzero(data["c"] == 0)[::2]
+    data["tr"] = np.full(n, np.inf)
+    data["tr"][failed] = 1.5 * data["x"][failed]
+    return data
+
+
+def _by_grid(model, data, points=161):
+    """The negative log-likelihood of right-truncated ``data`` by a dense
+    grid over the two starts that vary, 8 standard deviations each way, and
+    Gauss and Legendre's rule in age, from the model's parameters alone."""
+    p = dict(zip(model.parameter_names, model.params))
+    z, dz = np.linspace(-8.0, 8.0, points, retstep=True)
+    z0, z1 = (v.ravel() for v in np.meshgrid(z, z, indexing="ij"))
+    level = {
+        "vibration": p["vibration.a"] + p["sd_vibration.a"] * z0,
+        "temperature": p["temperature.a"] + p["sd_temperature.a"] * z1,
+    }
+    log_prior = -(z0**2 + z1**2) / 2 + np.log(dz**2 / (2 * np.pi))
+    v, dv = np.polynomial.legendre.leggauss(60)
+    v, dv = (v + 1) / 2, dv / 2
+
+    def hazard(cause, t):
+        alpha, beta = p[f"{cause}: alpha"], p[f"{cause}: beta"]
+        log_h = np.log(beta / alpha * (t / alpha) ** (beta - 1))
+        for marker, start in level.items():
+            m = start + p[f"{marker}.b"] * t - REFERENCE[marker]
+            log_h = log_h + p[f"{cause}: {marker}.marker_effect"] * m
+        return np.exp(log_h)
+
+    def cumulative(t):
+        # (points close together at age 0, where a hazard may be steep)
+        return sum(
+            w * 4 * t * u**3 * hazard(cause, t * u**4)
+            for u, w in zip(v, dv)
+            for cause in model.causes
+        )
+
+    out = 0.0
+    for k, readings in enumerate(data["markers"]):
+        log_w = log_prior - cumulative(data["x"][k])
+        if data["c"][k] == 0:
+            log_w = log_w + np.log(hazard(data["e"][k], data["x"][k]))
+        for marker, its in readings.items():
+            sd = p[f"{marker}.sd_noise"]
+            for age, y in its.items():
+                m = level[marker] + p[f"{marker}.b"] * age
+                log_w = log_w - ((y - m) / sd) ** 2 / 2
+                log_w = log_w - np.log(sd * np.sqrt(2 * np.pi))
+        out -= np.log(np.sum(np.exp(log_w - log_w.max()))) + log_w.max()
+        if np.isfinite(data["tr"][k]):
+            failed = -np.expm1(-cumulative(data["tr"][k]))
+            out += np.log(np.sum(np.exp(log_prior) * failed))
+    return out
+
+
+def test_failures_seen_only_by_an_age_are_fitted():
+    # A mode's own start took another mode's failure for an item still
+    # running that is there because it fails: the less this mode's hazard
+    # the likelier that is, and the start ran off: to an effect of 5,040
+    # and a log-likelihood 6,500 below this fit's
+    data = _late()
+    fitter = _fitter(varying={"vibration": ["a"], "temperature": ["a"]})
+    model = fitter.fit(**data, marker_reference=REFERENCE)
+    assert model.maximum == "not proven"
+    assert model.neg_ll() == pytest.approx(_by_grid(model, data), abs=1e-3)
+    lik, arrays, _ = joint_ph.likelihood_parts(model, **data)
+    late = np.isfinite(data["tr"])
+    assert late.sum() > 10
+    for k, (_, own) in enumerate(_markers.each_mode(lik, arrays)):
+        mine = data["e"] == model.causes[k]
+        np.testing.assert_array_equal(np.isfinite(own.Rt), late & mine)
+
+
+@pytest.mark.parametrize("modes", [False, True], ids=["one", "modes"])
+@pytest.mark.parametrize("markers", [1, 2])
+@pytest.mark.parametrize("family", [JointPH, JointAFT])
+def test_the_second_start_leads_to_the_same_fit(
+    monkeypatch, family, markers, modes
+):
+    # Where the first start has no likelihood the marker's part is taken
+    # again, more robustly: with several markers, or several modes, that
+    # asked for the effect of a marker, or of a mode, it had none of
+    data = _data(60, 5)
+    if not modes:
+        del data["e"]
+    names = ["vibration", "temperature"][:markers]
+    data["markers"] = [{k: m[k] for k in names} for m in data["markers"]]
+    paths, varying = {k: LinearPath for k in names}, {k: ["a"] for k in names}
+    reference = {k: REFERENCE[k] for k in names}
+    if markers == 1:
+        data["markers"] = [m["vibration"] for m in data["markers"]]
+        paths, varying = LinearPath, ["a"]
+        reference = REFERENCE["vibration"]
+    fitter = family(Weibull, paths, varying=varying)
+    model = fitter.fit(**data, marker_reference=reference)
+    first, tries = joint_ph._from_the_lifetimes, []
+
+    def fails_once(*args):
+        tries.append(args)
+        if len(tries) == 1:
+            raise joint_ph._NoStart
+        return first(*args)
+
+    monkeypatch.setattr(joint_ph, "_from_the_lifetimes", fails_once)
+    again = fitter.fit(**data, marker_reference=reference)
+    assert len(tries) == 2
+    assert again.neg_ll() == pytest.approx(model.neg_ll(), abs=1e-6)
+    away = (again.params - model.params) / model.standard_errors()
+    assert np.max(np.abs(away)) < 0.01
+
+
 # -- the fit -----------------------------------------------------------------
 
 
@@ -262,7 +386,7 @@ def test_recovers_each_modes_effect_of_each_marker():
     model = JointPH(Weibull, PATHS).fit(
         x, c=c, e=np.array(e, object), markers=m, marker_reference=REFERENCE
     )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.causes == ["bearing", "seal"]
     names = [n for n in model.parameter_names if not n.startswith("corr_")]
     where = [model.parameter_names.index(n) for n in names]
@@ -284,7 +408,7 @@ def test_a_shared_effect_is_nested_and_tested():
         marker_reference=REFERENCE,
         shared=["beta", "vibration.marker_effect"],
     )
-    assert one.maximum == "verified"
+    assert one.maximum == "not proven"
     assert one.shared == ("beta", "vibration.marker_effect")
     assert one.parameter_names[-6:] == [
         "bearing: alpha",
@@ -473,7 +597,7 @@ def test_a_lag_and_a_weight_by_marker_take_modes():
         weight={"temperature": ("window", 180.0)},
     )
     model = fitter.fit(**data)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.causes == ["bearing", "seal"]
     assert "seal: temperature.cumulative_effect" in model.parameter_names
     parts = list(dict.fromkeys(model.summary().index.get_level_values(0)))
@@ -508,14 +632,27 @@ def test_compare_links_of_one_marker_takes_modes():
     assert "seal: temperature.marker_effect" in slope.parameter_names
 
 
-def test_what_the_fit_of_modes_cannot_take_is_refused():
-    from surpyval import JointAFT
-
-    data = _data(60, seed=5)
-    with pytest.raises(ValueError, match="JointAFT.*JointPH"):
-        JointAFT(Weibull, PATHS).fit(**data)
-    with pytest.raises(ValueError, match="two-stage.*how='MLE'"):
-        _fitter().fit(**data, how="two-stage")
+def test_two_stages_fit_each_mode_by_itself():
+    # the second stage of a mode is that of the model without modes to the
+    # same items, the other mode's failures as items still running
+    data = _data(150, seed=5)
+    both = _fitter().fit(**data, how="two-stage")
+    names = both.parameter_names
+    got = dict(zip(names, zip(both.params, both.standard_errors())))
+    for mode in ("bearing", "seal"):
+        own = dict(data, c=np.where(data["e"] == mode, 0, 1))
+        del own["e"]
+        alone = _fitter().fit(**own, how="two-stage")
+        se = alone.standard_errors()
+        for k, name in enumerate(alone.parameter_names):
+            if name in names:
+                want = (alone.params[k], se[k])
+                np.testing.assert_allclose(got[name], want, rtol=1e-12)
+            else:
+                want = (alone.params[k], se[k])
+                np.testing.assert_allclose(
+                    got[f"{mode}: {name}"], want, rtol=1e-9
+                )
 
 
 def test_an_unknown_mode_is_the_sum_of_the_known_ones():

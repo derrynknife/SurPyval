@@ -22,7 +22,7 @@ import functools
 import inspect
 import warnings
 from collections.abc import Callable, Iterator
-from typing import Any, TypeVar
+from typing import Any, NamedTuple, TypeVar
 
 import numpy as np
 import numpy.typing as npt
@@ -37,6 +37,11 @@ _COLUMNS: contextvars.ContextVar = contextvars.ContextVar(
     "surpyval_covariate_columns", default=(None, ())
 )
 
+#: ``{term: its columns' names}`` of the formula of the fit in progress.
+_TERMS: contextvars.ContextVar = contextvars.ContextVar(
+    "surpyval_formula_terms", default=None
+)
+
 #: Where set (a list), :func:`warn_aliased` records ``(columns, how)``
 #: there instead of warning: a model fitted as several fits of the same
 #: covariates (one per cause) warns once, for all of them.
@@ -45,6 +50,13 @@ _COLLECT: contextvars.ContextVar = contextvars.ContextVar(
 )
 
 _EPS = float(np.finfo(float).eps)
+#: How many times the last digits of the numbers it is found from a
+#: remainder can be, and be their rounding: some for the numbers as given (a
+#: sum rounded once or twice) and some for the arithmetic here.
+_DIGITS = 16.0
+#: The least eigenvalue of the scaled information that a fit can solve with:
+#: its inverse keeps two digits.
+_SOLVED = 100.0 * _EPS
 
 F = TypeVar("F", bound=Callable[..., Any])
 
@@ -89,10 +101,34 @@ def covariate_columns(
         if Z_arr.ndim == 2 and Z_arr.shape[0] > 0:
             quiet = tuple(np.flatnonzero(np.all(Z_arr == 0, axis=0)))
     token = _COLUMNS.set((None if names is None else list(names), quiet))
+    terms = _TERMS.set(formula_terms(names, model_spec))
     try:
         yield
     finally:
+        _TERMS.reset(terms)
         _COLUMNS.reset(token)
+
+
+def formula_terms(
+    names: "list[str] | None", model_spec: Any
+) -> "dict[str, list[str]] | None":
+    """The columns each term of a formula has among ``names`` (a category's
+    are one per level but one), or ``None`` without a formula."""
+    structure = getattr(model_spec, "structure", None)
+    if names is None or structure is None:
+        return None
+    known = {str(name) for name in names}
+    terms = {
+        str(term): [str(c) for c in columns if str(c) in known]
+        for term, _, columns in structure
+    }
+    return {term: columns for term, columns in terms.items() if columns}
+
+
+def fit_terms() -> "dict[str, list[str]] | None":
+    """The terms of the formula of the fit in progress, each with the names
+    of its columns, or ``None`` where it has no formula."""
+    return _TERMS.get()
 
 
 def fit_columns() -> "list[str] | None":
@@ -147,16 +183,34 @@ def dataframe_covariates(fit: F) -> F:
     return wrapper  # type: ignore[return-value]
 
 
+def _last_digits(Z: npt.NDArray) -> npt.NDArray:
+    """What a last digit of each column of ``Z`` is, as a share of its size:
+    that of a double, or of a single where the numbers are singles
+    (``float32``, made doubles since). A copy in other units is then a
+    combination only to a single's rounding. Any number of few binary digits
+    is a single too: a year, the square of one given in halves or quarters,
+    and a reading in 128ths of a degree are exact and stay doubles."""
+    few = np.all(16.0 * Z == np.round(16.0 * Z), axis=0)
+    # (four of a single's 24 binary digits unused in every number: rounding to
+    # one uses them all)
+    with np.errstate(all="ignore"):
+        grid = 2.0 ** (20.0 - np.ceil(np.log2(np.max(np.abs(Z), axis=0))))
+        few |= np.all(grid * Z == np.round(grid * Z), axis=0)
+    with np.errstate(over="ignore"):
+        single = np.all(Z == Z.astype(np.float32), axis=0) & ~few
+    return np.where(single, float(np.finfo(np.float32).eps), _EPS)
+
+
 def constant_columns(
     Z: npt.ArrayLike, groups: "npt.ArrayLike | None" = None
 ) -> npt.NDArray:
     """Mask of the columns of ``Z`` that are constant within every group
     of ``groups`` (the whole of ``Z`` when ``None``), to rounding: their
-    range in each group is within ``N * eps`` of their largest magnitude,
-    ``N`` the number of rows, the error of forming a mean of them."""
+    range in each group is within a few of the last digits of their largest
+    magnitude, however many rows there are."""
     Z = np.atleast_2d(np.asarray(Z, dtype=float))
     size = np.max(np.abs(Z), axis=0) if Z.size else np.zeros(Z.shape[1])
-    tol = max(Z.shape[0], 1) * _EPS * size
+    tol = _DIGITS * _EPS * size
     if groups is None:
         return (
             np.ptp(Z, axis=0) <= tol if Z.size else np.ones(Z.shape[1], bool)
@@ -168,31 +222,122 @@ def constant_columns(
     return out
 
 
+class Rows(NamedTuple):
+    """The covariate rows that an information matrix is summed from
+    (:func:`aliased_columns`)."""
+
+    #: The covariates as given: their size says what their last digit is.
+    Z: npt.NDArray
+    #: The group of each row, where the model has an intercept in each (a
+    #: baseline for each stratum, say); one for them all where ``None``.
+    groups: "npt.NDArray | None" = None
+    #: Whether there is an intercept at all.
+    intercept: bool = True
+    #: Columns of the model's own, which come before those of ``Z``.
+    beside: "npt.NDArray | None" = None
+
+
+def _less_group_means(
+    Z: npt.NDArray, groups: "npt.NDArray | None"
+) -> npt.NDArray:
+    """``Z`` less the mean of each group, taken from one of its rows first,
+    so that rows that are alike are left with exactly the same."""
+    if groups is None:
+        away = Z - Z[0]
+        return away - away.mean(axis=0)
+    _, first, at = np.unique(groups, return_index=True, return_inverse=True)
+    at = np.ravel(at)
+    away = Z - Z[first[at]]
+    size = np.bincount(at)
+    for j in range(Z.shape[1]):
+        away[:, j] -= (np.bincount(at, weights=away[:, j]) / size)[at]
+    return away
+
+
+class _Residuals:
+    """The columns of ``rows`` at ``at``, taken in order, each asked whether
+    it adds to those kept before it (:meth:`adds`)."""
+
+    def __init__(self, rows: Rows, at: npt.NDArray) -> None:
+        Z = np.asarray(rows.Z, dtype=float)[:, at]
+        self.first = 0
+        if rows.beside is not None:
+            self.first = rows.beside.shape[1]
+            Z = np.column_stack([rows.beside, Z])
+        # What a last digit of each column is
+        self.size = np.max(np.abs(Z), axis=0) * _last_digits(Z)
+        self.C = _less_group_means(Z, rows.groups) if rows.intercept else Z
+        self.Q = np.zeros((len(Z), 0))
+        self.R = np.zeros((0, 0))
+        self.sizes = np.zeros(0)
+        for j in range(self.first):
+            self._adds(j)
+
+    def adds(self, k: int) -> bool:
+        """Whether column ``k`` is more than a combination of the columns
+        kept so far, which it then joins."""
+        return self._adds(self.first + k)
+
+    def _adds(self, j: int) -> bool:
+        column = self.C[:, j]
+        left, on = column, np.zeros(self.Q.shape[1])
+        for _ in range(2):
+            # (twice: the first leaves a share of the column's own rounding)
+            step = self.Q.T @ left
+            left, on = left - self.Q @ step, on + step
+        by = np.linalg.solve(self.R, on) if on.size else on
+        # Each entry is known to its last digit, and so is that of each
+        # column it is made of, times the share it has in it
+        rounding = float(self.size[j] + np.abs(by) @ self.sizes)
+        if not np.max(np.abs(left)) > _DIGITS * rounding:
+            return False
+        length = float(np.linalg.norm(left))
+        self.Q = np.column_stack([self.Q, left / length])
+        self.R = np.block(
+            [[self.R, on[:, None]], [np.zeros((1, on.size)), length]]
+        )
+        self.sizes = np.append(self.sizes, self.size[j])
+        return True
+
+
 def aliased_columns(
     gram: npt.ArrayLike,
-    n_rows: int,
+    rows: "Rows | npt.NDArray",
     constant: npt.NDArray,
     spread: "npt.ArrayLike | None" = None,
 ) -> npt.NDArray:
     """The indices of the aliased columns.
 
     ``gram`` is the ``p x p`` information the fit has about the
-    coefficients, a sum of ``n_rows`` rows' outer products: the Gram
-    matrix of the centred covariates for a parametric model, the
-    risk-set covariance summed over the event times (the information at
-    ``beta = 0``) for Cox. ``constant`` marks the columns aliased outright
+    coefficients: the Gram matrix of the centred covariates for a
+    parametric model, the risk-set covariance summed over the event times
+    (the information at ``beta = 0``) for Cox. ``rows`` are the covariates
+    it is summed from, as given (:class:`Rows`; an array alone is of a model
+    with one intercept). ``constant`` marks the columns aliased outright
     (:func:`constant_columns`). The others are scaled by their ``spread``
     (default the diagonal of ``gram``) so that the units of a column do
     not matter, and then taken in order, each kept only if it adds to
-    the rank of the columns kept before it.
+    the columns kept before it.
 
-    The rank is ``numpy.linalg.matrix_rank``'s: an eigenvalue at or below
-    ``S.max() * max(M, N) * eps`` is rounding, with ``N`` the number of
-    rows summed into the matrix (the error of forming it), not a
-    threshold chosen for the data.
+    Whether it does is asked of the rows. In ``gram`` they are squared, and
+    half the digits are lost: the cube of a year is 2e-6 of itself away
+    from a combination of the year and its square, and 5e-12 there. So the
+    column is a combination of the others where what they leave of it, row
+    by row, is no more than the last digits of the numbers it was found
+    from (:class:`_Residuals`), whatever the number of rows. ``gram`` has
+    its say too, as a fit solves with it: a column whose addition leaves its
+    least eigenvalue below ``_SOLVED`` cannot be told from a combination
+    by the fit (a fifth power of a year), unless those before had left it
+    there, nor can one that varies only
+    where the likelihood does not look.
+
+    The rows are asked only where ``gram`` is near singular, or a column is
+    so far from 0 that its last digit is not small beside its spread.
     """
     gram = np.atleast_2d(np.asarray(gram, dtype=float))
     constant = np.asarray(constant, dtype=bool)
+    if not isinstance(rows, Rows):
+        rows = Rows(rows)
     p = gram.shape[0]
     rest = np.flatnonzero(~constant)
     if rest.size == 0:
@@ -214,14 +359,34 @@ def aliased_columns(
     top = float(eig[-1])
     if top <= 0:
         return np.array(sorted(aliased + rest.tolist()), dtype=int)
-    tol = top * max(G.shape[0], int(n_rows)) * _EPS
-    if eig[0] > tol:
+    Z = np.asarray(rows.Z, dtype=float)[:, rest]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        digit = float(
+            np.max(
+                np.max(np.abs(Z), axis=0) / np.std(Z, axis=0) * _last_digits(Z)
+            )
+        )
+    # The most that rounding can leave of a zero eigenvalue: of the sums,
+    # and of the rows themselves
+    doubt = max(_SOLVED, len(Z) * _EPS, rest.size * (_DIGITS * digit) ** 2)
+    # (``spread`` can be far more than ``gram`` sees, as with strata at very
+    # different levels: ``top`` is then far below 1, and the rounding is not)
+    if eig[0] > max(top, 1.0) * doubt:
         return np.array(sorted(aliased), dtype=int)
+    residuals = _Residuals(rows, rest)
     kept: list[int] = []
+    before = top
     for k in range(rest.size):
         trial = kept + [k]
-        if np.min(np.linalg.eigvalsh(G[np.ix_(trial, trial)])) > tol:
-            kept = trial
+        least = float(np.min(np.linalg.eigvalsh(G[np.ix_(trial, trial)])))
+        # The least eigenvalue falls a little with any column. Where those
+        # before left it near the limit, one that hardly moves it is not the
+        # one to blame
+        solved = least > min(
+            top * _SOLVED, max(before / 2, top * _SOLVED / 10)
+        )
+        if solved and residuals.adds(k):
+            kept, before = trial, least
         else:
             aliased.append(int(rest[k]))
     return np.array(sorted(aliased), dtype=int)

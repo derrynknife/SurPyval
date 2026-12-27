@@ -89,10 +89,9 @@ def _defined_tests(path):
     return names
 
 
-def test_every_recorded_reference_and_study_exists(matrix):
+def test_every_recorded_reference_exists(matrix):
     # (read, not run: a node id whose test is renamed or removed fails)
     nodes = set(matrix.REFERENCE_TESTS.values())
-    nodes |= set(matrix.COVERAGE_STUDIES.values())
     missing = []
     for node in sorted(nodes):
         path, _, name = node.partition("::")
@@ -100,11 +99,34 @@ def test_every_recorded_reference_and_study_exists(matrix):
         file = ROOT / path
         if not file.exists() or name not in _defined_tests(file):
             missing.append(node)
-    assert not missing, (
-        "REFERENCE_TESTS / COVERAGE_STUDIES name tests that do not exist: "
-        f"{missing}"
-    )
+    assert (
+        not missing
+    ), f"REFERENCE_TESTS name tests that do not exist: {missing}"
     assert len(matrix.REFERENCE_TESTS) >= 40
+
+
+def test_the_coverage_marks_are_the_studies_declarations(matrix, data):
+    """A cell is marked (c) where a study declares it, by the first."""
+    marked = {}
+    for case in data["cases"]:
+        for row in case["rows"]:
+            for kind, cell in row["cells"].items():
+                if cell.get("evidence") == "coverage":
+                    key = (case["case"], row["function"], row["target"], kind)
+                    marked[key] = data["sources"][cell["source"]]
+    again = json.loads(json.dumps(data))
+    matrix.annotate_studies(again, matrix.coverage_studies())
+    assert (
+        again["cases"] == data["cases"]
+    ), "a study's COVERS changed: run python scripts/bounds_matrix.py studies"
+    assert len(marked) > 700
+    matrix.annotate_studies(again, {})
+    assert not any(
+        cell.get("evidence") == "coverage"
+        for case in again["cases"]
+        for row in case["rows"]
+        for cell in row["cells"].values()
+    )
 
 
 #: Refusals and the class the rule gives them (the review's examples, and
@@ -554,7 +576,7 @@ def test_build_marks_what_a_user_can_check(
         matrix, "_load_cache", lambda cache: {n: None for n in cases}
     )
     monkeypatch.setattr(matrix, "REFERENCE_TESTS", {})
-    monkeypatch.setattr(matrix, "COVERAGE_STUDIES", {})
+    monkeypatch.setattr(matrix, "coverage_studies", dict)
     out = tmp_path / "bm.json"
     monkeypatch.setattr(matrix, "JSON_PATH", out)
     monkeypatch.setattr(matrix, "ROOT", tmp_path)
@@ -624,7 +646,7 @@ def test_build_into_puts_its_cases_into_the_committed_data(
     }
     monkeypatch.setattr(matrix, "_load_cache", lambda _: {"Weibull": called})
     monkeypatch.setattr(matrix, "REFERENCE_TESTS", {})
-    monkeypatch.setattr(matrix, "COVERAGE_STUDIES", {})
+    monkeypatch.setattr(matrix, "coverage_studies", dict)
     args = argparse.Namespace(
         cache="unused", timeout=60.0, commit="", date="", into=True
     )
@@ -876,6 +898,7 @@ def test_a_documented_cell_counts_with_the_refusals_by_design(matrix, data):
     row = next(
         r for r in small["cases"][0]["rows"] if r["function"] == "param_cb"
     )
+    small["cases"][0]["rows"] = [row]
     # (the cell as it is without its DOCUMENTED_NAN entry)
     row["cells"]["wald"] = {
         "state": matrix.UNEXPLAINED,
@@ -1028,6 +1051,7 @@ def test_a_documented_parameter_merges_as_a_refused_one(matrix, data):
         r for r in small["cases"][0]["rows"] if r["function"] == "param_cb"
     )
     target["cells"]["wald"] = cell
+    small["cases"][0]["rows"] = [target]
     lists = matrix._lists(small)
     assert [(i["case"], i["cell"]) for i in lists["documented"]] == [
         ("ARA", m.OFFERED)

@@ -23,6 +23,7 @@ from surpyval.recurrent import (
     CauseSpecificProportionalIntensity,
     ProportionalIntensityHPP,
 )
+from surpyval.recurrent.parametric._no_best_fit import run_offs_kept
 
 CRIT = chi2.ppf(0.95, 1)
 
@@ -250,9 +251,12 @@ def test_pi_tvc_bootstrap_refits_the_resampled_rows():
     rates = []
     for drawn in _draws(4, 20, 2):
         rows, ids = _rows(i, drawn)
-        refit = ProportionalIntensityHPP.fit_tvc(
-            ids, xl[rows], xr[rows], c[rows], Z[rows]
-        )
+        # (in 4 of the 20 no event has one of the values of Z: a fit to
+        # them is refused, and the bootstrap counts where it runs off to)
+        with run_offs_kept():
+            refit = ProportionalIntensityHPP.fit_tvc(
+                ids, xl[rows], xr[rows], c[rows], Z[rows]
+            )
         rates.append(refit._mle[0])
     got = model.param_cb(
         "lambda", method="bootstrap", n_boot=20, random_state=2
@@ -266,7 +270,9 @@ def test_cause_specific_pi_total_bootstrap_refits_the_whole_model():
     # Systems 1-2 have Z = 0, 3-4 Z = 1. A resample of Z = 1 systems alone
     # is left out (its covariate constant, not 0); one of Z = 0 systems
     # alone has no coefficient, so it defines the total at Z = 0 and not
-    # at Z = 1. A type with no event in a resample adds 0.
+    # at Z = 1. A type with no event in a resample adds 0. In 5 a type has
+    # none at one Z: a fit to them is refused, and the bootstrap counts
+    # where it runs off to.
     from surpyval._bootstrap import percentile_interval
 
     model = CauseSpecificProportionalIntensity.fit(
@@ -279,7 +285,7 @@ def test_cause_specific_pi_total_bootstrap_refits_the_whole_model():
         if np.all(drawn >= 2):
             continue
         rows, ids = _rows(i, drawn)
-        with warnings.catch_warnings():
+        with warnings.catch_warnings(), run_offs_kept():
             warnings.simplefilter("ignore")
             refit = CauseSpecificProportionalIntensity.fit(
                 x[rows], Z[rows], i=ids, c=c[rows], e=e[rows], baseline=HPP

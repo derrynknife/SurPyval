@@ -105,9 +105,10 @@ def _exit_times(
                 "lie between them"
                 if intervals
                 else "; a move known only to lie between two times "
-                "(interval censored) is taken by ParametricMultiState and "
-                "ParametricMultiStateRegression, with 'x' as two columns "
-                "[xl, xr]"
+                "(interval censored) is taken, by maximum likelihood, by "
+                "ParametricMultiState.fit and "
+                "ParametricMultiStateRegression.fit, with 'x' as two "
+                "columns [xl, xr]"
             )
             + f"; got shape {x.shape}."
         )

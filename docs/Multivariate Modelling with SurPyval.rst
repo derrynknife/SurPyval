@@ -16,7 +16,8 @@ is a ready-made object (like ``surpyval.Weibull``)
 with two ways to create a model: ``fit`` to data, or ``from_params`` for a
 known parameter. Both return a
 :class:`~surpyval.multivariate.parametric.copula.copula_model.CopulaModel`.
-Models are bivariate: exactly two series.
+Most of this page is about two series; ``More than two lifetimes`` below is
+about three or more.
 
 .. note::
 
@@ -153,10 +154,10 @@ row. Data with one value per row is a ``SurpyvalData``, and is refused here.
 The data does not say what its columns are; the **model** does. A copula
 reads them as correlated series (the two bearings of a shaft). Each
 fitter says how many axes it takes in ``n_axes`` and refuses data with any
-other number: the Clayton, Frank, Gumbel, Joe and AMH copulas take two
-series and refuse three plainly, rather than fit two of them. The Gaussian
-and Student-t copulas take two or more (see "More than two lifetimes"
-below).
+other number: the AMH copula takes two series and refuses three plainly,
+rather than fit two of them. The Gaussian and Student-t copulas take two or
+more, and the Clayton, Frank, Gumbel and Joe two to ten (see "More than two
+lifetimes" below).
 
 One life read on two clocks is not multivariate data. A part that wears
 on a main clock (hours) and a subordinate one (starts, landings) has one
@@ -387,15 +388,16 @@ Gaussian copula second.
     assert sorted(_ll, key=_ll.get)[-2:] == ["Gaussian", "Frank"], _ll
     assert abs(_neg["Frank"].params[0] + 5) < 0.25
 
-The other limit is perfect dependence. When the rows observed in both series
-are perfectly concordant (Kendall's tau of 1: one lifetime an increasing
-function of the other, the comonotone copula), no Clayton, Gumbel, Frank or
-Gaussian copula with a finite parameter matches them; the families reach that
-copula only as their parameter runs off to its limit. The likelihood then
-keeps increasing, or peaks only where the fitted margins stop mapping one
-series exactly onto the other, and the parameter the search returns means
-nothing. The fit says so with a ``UserWarning`` (and Frank and Gaussian do the
-same for perfectly discordant data):
+The other limit is perfect dependence. Where every row observed in both series
+has the same probability in each (one lifetime is an increasing function of
+the other, and the margins map one onto the other: the comonotone copula), no
+Clayton, Gumbel, Frank or Gaussian copula with a finite parameter matches
+them; the families reach that copula only as their parameter runs off to its
+limit. The likelihood then keeps increasing, and the parameter the search
+returns means nothing. The fit says so with a ``UserWarning``, or refuses the
+data where the probabilities are equal to the last digit, as with
+``KaplanMeier`` margins (and Frank and
+Gaussian do the same for perfectly discordant data):
 
 .. jupyter-execute::
 
@@ -413,6 +415,12 @@ same for perfectly discordant data):
 
     assert len(caught) == 1
     assert str(caught[0].message).startswith("No finite maximum")
+
+Rows in one order are not enough for that: any two are, in that order or in the
+other, and a few of them among censored rows say little. The likelihood then
+has a maximum like any other. Where *all* the data could lie on one curve and
+the margins were fitted to them, the fit has a maximum too, but one that may
+say only how nearly those margins follow the curve, and a warning says that.
 
 Joint extremes in both tails: the Student-t copula
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -621,7 +629,63 @@ What a fit of more than two series takes:
   Student-t) use the same lattice rule, to about :math:`3 \times
   10^{-6}`.
 
-The other families (Clayton, Frank, Gumbel, Joe, AMH) take two series.
+One parameter for every pair: Clayton, Gumbel, Frank and Joe
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Components that share an environment, or the members of a matched set, often
+have the same dependence between any two of them, and it is often stronger
+among early failures or among late ones, which a Gaussian copula cannot say.
+Given three to ten series the ``Clayton``, ``Gumbel``, ``Frank`` and ``Joe``
+fitters fit their exchangeable copula,
+
+.. math::
+    C(u_1, \dots, u_D) = \psi\left(\psi^{-1}(u_1) + \dots +
+    \psi^{-1}(u_D)\right), \qquad u_j = F_j(x_j),
+
+with :math:`\psi` the bivariate family's generator and one ``theta``. Any two
+of the series have the bivariate copula with that ``theta``, so
+``kendall_tau()`` has the same value for every pair, and
+``kendall_tau_cb`` bounds it. The three components above, fitted with each:
+
+.. jupyter-execute::
+
+    from surpyval.multivariate import Clayton, Frank, Gumbel, Joe
+
+    shared = Clayton.from_params([1.5], [pump, motor, seal])
+    lives = shared.random(400, random_state=7)
+    c4 = (lives > 1200.0).astype(int)
+    x4 = np.minimum(lives, 1200.0)
+    for family in (Clayton, Frank, Gumbel, Joe):
+        fit4 = family.fit(x4, c=c4, margins=three)
+        print("%-8s theta = %.2f, tau = %.2f, AIC %.1f" % (
+            family.name, fit4.params[0], fit4.kendall_tau()[0, 1], fit4.aic()))
+    clayton3 = Clayton.fit(x4, c=c4, margins=three)
+    print("95% bound on tau:", np.round(clayton3.kendall_tau_cb(), 3))
+    print("all three survive 500 h: %.4f" % clayton3.sf(mission))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert abs(clayton3.params[0] - 1.5) < 3 * clayton3.standard_errors()[0]
+    assert clayton3.aic() < Frank.fit(x4, c=c4, margins=three).aic()
+
+- **Censoring and truncation** of any kind, in any number of the series, are
+  closed forms: a generator's derivatives (one for each observed series) at
+  sums of :math:`\psi^{-1}(u_j)`, summed over the subsets of the right- and
+  interval-censored series. The derivatives come from recurrences of positive
+  terms and the sums, where they would cancel, from a series of positive
+  terms, so a log-likelihood is within about :math:`10^{-6}` (and usually
+  :math:`10^{-12}`) of high-precision arithmetic from near independence to a
+  Kendall's tau of 0.98, up to ten series.
+- **Range.** ``theta`` is above 0 for the Clayton and the Frank and at least 1
+  for the Gumbel and Joe: positive dependence only. For negatively dependent
+  series use the Gaussian copula.
+- The tails are the bivariate families': lower for the Clayton, upper for the
+  Gumbel and Joe, neither for the Frank. A rotation is of two series only, and
+  is refused for more; a vine joins rotated pairs. The AMH takes two series.
+- The dependence cannot differ between pairs: compare the AIC with the
+  unstructured Gaussian's, or with a vine's.
 
 Vines: a family per pair
 ~~~~~~~~~~~~~~~~~~~~~~~~
@@ -640,7 +704,7 @@ maximum likelihood:
 
 .. jupyter-execute::
 
-    from surpyval.multivariate import Clayton, Frank, Gumbel, Vine
+    from surpyval.multivariate import Vine
 
     drawn = Vine.from_params(
         [3.0, 2.0, 2.0],
@@ -1109,9 +1173,8 @@ measures, and a correlated sampler. Points are given as rows ``[x1, x2]``:
 
 ``ff`` is an alias of ``cdf``. For Clayton the lower tail-dependence
 coefficient is :math:`2^{-1/\theta} \approx 0.71` and the upper one is zero.
-Spearman's rho is estimated by simulation for the Clayton and Gumbel copulas
-(closed forms are used for Frank, Gaussian and Independence), so for those
-two treat its third decimal place with caution.
+Spearman's rho is worked out by numerical integration for the Clayton and
+Gumbel copulas (closed forms are used for Frank, Gaussian and Independence).
 
 .. jupyter-execute::
     :hide-code:
@@ -1274,7 +1337,7 @@ error of its level.
 Every fitted copula model also has the **case bootstrap**,
 ``method="bootstrap"`` on ``covariance``, ``standard_errors``,
 ``param_cb``, ``cb`` and the dependence measures' bounds, with ``n_boot``
-(200) and ``random_state``: the units are resampled with replacement and
+(1,000) and ``random_state``: the units are resampled with replacement and
 the whole fit, margins and copula, is done again on each resample; the
 bounds are the percentile intervals of the refits. It is the bound where
 the rank-based covariance does not apply, which the default call then
@@ -1546,6 +1609,148 @@ And a model of a custom family cannot be restored with ``from_dict``, which
 rebuilds a copula from its name and so only knows the built-in families.
 
 
+Copulas with covariates
+-----------------------
+
+Two lives of one unit often share what drives them: a load, a treatment, a
+supplier. Fitted without it, that shared cause looks like dependence between
+the two parts. ``CopulaRegression`` gives each series its own univariate
+regression, proportional hazards, accelerated failure time or proportional
+odds, and joins the two by a copula for the dependence the covariates leave:
+
+.. jupyter-execute::
+
+    import numpy as np
+    from surpyval import WeibullPH, WeibullAFT
+    from surpyval.multivariate import Clayton, CopulaRegression, Frank
+
+    rng = np.random.default_rng(3)
+    N = 400
+    load = rng.normal(size=N)
+    size = rng.binomial(1, 0.5, N)
+    # a pair (u, v) from a Clayton copula with theta = 2
+    e = rng.exponential(size=(N, 2)) / rng.gamma(0.5, 1.0, (N, 1))
+    H = -np.log1p(-((1 + e) ** -0.5))
+    lives = np.column_stack([
+        10 * (H[:, 0] * np.exp(-0.7 * load)) ** (1 / 2.0),
+        15 * (H[:, 1] * np.exp(-0.7 * load - 0.5 * size)) ** (1 / 1.5),
+    ])
+    stop = rng.uniform(5, 40, (N, 1))
+    c_pairs = (lives > stop).astype(int)
+    pairs = np.minimum(lives, stop)
+
+    both = CopulaRegression.fit(
+        pairs,
+        Z=[load[:, None], np.column_stack([load, size])],
+        c=c_pairs,
+        copula=Clayton,
+        margins=[WeibullPH, WeibullPH],
+    )
+    print(both)
+    print(both.parameter_names)
+    print("load on the first:", both.param_cb("margin 0: coef_0"))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert both.maximum == "not proven"
+    _lo, _hi = both.param_cb("margin 0: coef_0")
+    assert _lo < 0.7 < _hi
+
+``Z=[Z1, Z2]`` says which covariates act on which series. A covariate the two
+share is given in both, and has a coefficient in each; a series with none has
+``None``, and a distribution (``Weibull``) as its margin. Every coefficient
+means what it means in its univariate regression: here log hazard ratios for
+the part itself, not for parts with the same frailty, as they would be in
+``SharedFrailty``. The regressions and the copula are fitted together by
+maximum likelihood; ``how="IFM"`` fits each regression alone and then the
+dependence, with standard errors that account for the first stage. Any pair of
+censoring codes and truncation windows is taken, as in a copula with no
+covariates. A series that was not observed for a unit is right censored at 0,
+which says nothing of it.
+
+Without the load, the same data look more dependent than they are:
+
+.. jupyter-execute::
+
+    from surpyval import Weibull
+
+    ignored = Clayton.fit(
+        pairs, c=c_pairs, margins=[Weibull, Weibull], how="MLE"
+    )
+    print("Kendall's tau, load in the margins:", round(both.kendall_tau(), 3))
+    print("Kendall's tau, load left out:", round(ignored.kendall_tau(), 3))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert ignored.kendall_tau() > both.kendall_tau()
+
+Predictions say what they are of. ``sf``, ``cdf`` and ``pdf`` are of the
+**pair**, given the covariates; ``margins[d]`` is the regression of one
+series, whatever the other does; ``sf_given_failure`` and
+``sf_given_survival`` are of one series **given** the other:
+
+.. jupyter-execute::
+
+    at = [[1.0], [1.0, 0.0]]          # the load is 1, the size 0
+    print("both survive:", both.sf([5, 8], Z=at))
+    print("the first survives:", both.margins[0].sf(5, [1.0]))
+    print("the first survives 5, the second having failed at 8:",
+          both.sf_given_failure([5, 8], given_dim=1, Z=at))
+    print("the first survives 5, the second alive at 8:",
+          both.sf_given_survival([5, 8], given_dim=1, Z=at))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _s = float(np.ravel(both.sf([5, 8], Z=at))[0])
+    _m = float(np.ravel(both.margins[1].sf(8, [1.0, 0.0]))[0])
+    _c = float(np.ravel(both.sf_given_survival([5, 8], given_dim=1, Z=at))[0])
+    assert abs(_s / _m - _c) < 1e-10
+
+The dependence can follow covariates as well (``Z_dependence``). The linear
+predictor gives the family's own parameter through a link that keeps it in
+its range (see :class:`~surpyval.multivariate.parametric.copula.copula_regression.CopulaRegression`):
+the logarithm for the Clayton's ``theta``, none for the Frank's, the inverse
+hyperbolic tangent for the Gaussian's ``rho``:
+
+.. jupyter-execute::
+
+    follows = CopulaRegression.fit(
+        pairs,
+        Z=[load[:, None], np.column_stack([load, size])],
+        c=c_pairs,
+        copula=Clayton,
+        margins=[WeibullPH, WeibullPH],
+        Z_dependence=size[:, None],
+    )
+    print(follows.parameter_names[:2], np.round(follows.params[:2], 3))
+    print("95% bound on the size's effect:", follows.param_cb("dependence: coef_0"))
+    print("Kendall's tau for each size:",
+          follows.kendall_tau(Z_dependence=[[0], [1]]))
+    print("AIC: one dependence %.1f, one for each size %.1f"
+          % (both.aic(), follows.aic()))
+
+Bounds are as for a copula: ``param_cb``, ``cb`` (on the joint ``sf`` and
+``ff``), ``kendall_tau_cb`` and ``spearman_rho_cb`` (at each row of
+``Z_dependence``, where the dependence follows covariates) by the Wald method,
+or with ``method="lr"``, ``"bootstrap"`` or ``"bca"``. The likelihood-ratio
+bounds need the ``"MLE"`` fit. The survival of one series given the other's
+life has an estimate and no bound. A copula
+regression takes two series and a family with one parameter: the Student-t, a
+vine and more than two series are refused.
+
+.. note::
+
+    A Clayton, Gumbel, Joe or AMH dependence near independence is near an end
+    of the family's range, and its Wald bound is then not to be trusted: use
+    ``method="lr"``. The Frank and the Gaussian have independence inside
+    their range.
+
 Joint survival without a copula: Dabrowska's estimator
 ------------------------------------------------------
 
@@ -1624,9 +1829,10 @@ samples; that is a known property of the estimator and fades as the sample
 grows. Where no unit is at risk in both series (past the data in both
 directions) the estimate is 0, as in R's ``mhazard``, with which it agrees to
 1e-15 (``scripts/reference/reference_r_mhazard_dabrowska.R``). It takes right
-censoring only, and two series: for left or interval censoring or truncation
-use a copula with parametric margins, and for three or more series a Gaussian
-or Student-t copula or a vine.
+censoring only, and two series: for left or interval censoring use
+``BivariateTurnbull`` (below) or a copula with parametric margins, for
+truncation the copula, and for three or more series one of
+the copulas of "More than two lifetimes" or a vine.
 
 Two other estimators: Prentice-Cai and Lin-Ying
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1757,3 +1963,117 @@ assuming a family. ``kendall_tau_cb()`` gives the case-bootstrap bound.
 In that simulation, the mean of each estimator's tau given both fail by
 (12, 25) was 0.493 to 0.500 against a true 0.500. The cross-ratio surface
 (another local measure of dependence, which needs smoothing) is not offered.
+
+When the lifetimes are only seen at inspections
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Often neither lifetime is seen to end: an inspection finds a part failed that
+was working at the one before. Each pair then lies somewhere in a rectangle,
+between two inspections in each series.
+:class:`~surpyval.multivariate.BivariateTurnbull` estimates the joint survival
+from such pairs, and from any mixture of exact, left, right and interval
+censored lifetimes, with no family chosen: it is to two lifetimes what
+``Turnbull`` is to one.
+
+In plain words: probability is put only where as many of the units'
+rectangles as possible overlap, since moving it there from anywhere else can
+only make the data more likely; and the amounts are those that make the data
+most likely. The formula: with :math:`B_i` the rectangle of row :math:`i`
+and :math:`n_i` its count, the estimate maximises
+
+.. math::
+    \sum_i n_i \log P(B_i)
+
+over every distribution :math:`P`. The places are the *maximal
+intersections* of the rectangles (Betensky and Finkelstein, 1999; Gentleman
+and Vandal, 2002), and the amounts solve a concave problem.
+
+.. jupyter-execute::
+
+    from surpyval.multivariate import BivariateTurnbull
+
+    rng = np.random.default_rng(21)
+    T = truth.random(200, random_state=22)
+    # Four inspections of each unit, at its own times, and none after
+    visits = np.sort(rng.uniform(0, 20, (200, 4)), axis=1)
+    visits = np.column_stack([np.zeros(200), visits, np.full(200, np.inf)])
+    k = (visits[:, None, :] < T[:, :, None]).sum(axis=2)
+    xl = np.take_along_axis(visits, k - 1, axis=1)
+    xr = np.take_along_axis(visits, k, axis=1)
+    c = np.where(np.isinf(xr), 1, 2)
+
+    seen = BivariateTurnbull.fit(xl, c=c, xl=xl, xr=xr)
+    print(seen)
+    pts = np.array([[4.0, 2.0], [8.0, 4.0], [12.0, 7.0]])
+    print("estimate:", seen.sf(pts).round(3))
+    print("truth   :", truth.sf(pts).round(3))
+    print("first lifetime past 8:", seen.margins[0].sf(8.0).round(3))
+
+``maximum`` says how the answer was checked. For any probabilities the
+derivatives of the likelihood give a limit on how much higher it could be
+anywhere. The fit works it out for the ones it reports, for all the units
+together and with the rounding of the calculation in it, and calls them
+``"verified"`` when it is at most 0.000001: it is then ``maximum_gap``.
+
+**What the data leave open.** The estimate is not one curve, in two ways:
+
+- *where in its rectangle a probability lies* is never known, as for
+  ``Turnbull``. ``sf`` counts it at the upper end, as ``Turnbull`` does,
+  which is the highest of the curves the probabilities allow;
+- *the probabilities themselves* can be free, which cannot happen with one
+  lifetime. Take two units whose rectangles are horizontal bars and two whose
+  rectangles are vertical ones: the four crossings can share the probability
+  in many ways that give each bar its half. ``unique`` is then ``False``, the
+  fit warns, and the ones reported (``mass``) are the centre of the set, which
+  does not depend on the order of the data or on a starting point.
+
+``sf_range`` gives the least and the greatest joint survival over all of it,
+and ``mass_range`` each rectangle's least and greatest probability. Read them
+beside ``sf``; neither is a confidence bound. The four bars:
+
+.. jupyter-execute::
+
+    import warnings
+
+    bar_l = np.array([[0.0, 0.0], [0.0, 2.0], [0.0, 0.0], [2.0, 0.0]])
+    bar_r = np.array([[3.0, 1.0], [3.0, 3.0], [1.0, 3.0], [3.0, 3.0]])
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        bars = BivariateTurnbull.fit(bar_l, c=2, xl=bar_l, xr=bar_r)
+    print("Warning:", said[0].message)
+    print("mass      :", bars.mass.round(3))
+    print("mass range:", bars.mass_range().round(3).tolist())
+    print("sf(1, 1)  :", bars.sf([1.0, 1.0]).round(3),
+          "of", bars.sf_range([1.0, 1.0]).round(3))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert seen.maximum == bars.maximum == "verified"
+    assert seen.unique and not bars.unique
+    assert np.allclose(bars.sf_range([1.0, 1.0]), [0, 0.5])
+    assert np.allclose(bars.mass, 0.25)
+
+``cb(pts)`` gives bootstrap bounds: the units are resampled, each with both
+its lifetimes, and the lower end is read from the refits' lowest curves and
+the upper from their highest, so that they allow for where the probability
+lies too. Treat them as a guide. The bootstrap of this kind of estimate is
+known to be inconsistent for one lifetime seen at a single inspection (Sen
+and Xu, 2015), and nothing is known for two; there is no Wald or
+likelihood-ratio bound, for the same want of theory.
+
+**Exact times and right censoring.** With nothing censored it is the fraction
+of units that outlived both times, as Dabrowska's. With right censoring alone
+use ``Dabrowska``: a unit seen to fail in one series and censored in the other
+is a line, not a rectangle; in continuous data no other unit shares that
+line, so nothing says where along it the probability lies, and the estimate
+does not approach the truth however many units there are (van der Laan, 1996).
+The fit warns and names ``Dabrowska``. Where the same happens beside interval
+censoring, give the exact times as short intervals. Truncation is refused (a
+copula takes it), and no Kendall's tau is offered: the order of two units
+whose rectangles overlap is not known.
+
+The fit takes a few hundred units in under a second and 600 in a few seconds;
+the number of rectangles, and so the time, grows faster than the number of
+units.

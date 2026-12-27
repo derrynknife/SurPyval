@@ -33,6 +33,9 @@ from surpyval._bootstrap import (
 )
 from surpyval.tests.conformance.registry import CASES
 from surpyval.tests.conformance.registry_families import fitted
+from surpyval.tests.univariate.regression import (
+    test_additive_hazards_boundary as boundary,
+)
 from surpyval.univariate.regression import _bootstrap
 from surpyval.utils.no_maximum import BootstrapRefitWarning
 
@@ -171,16 +174,25 @@ def _centred(name):
         return getattr(sp, name).fit(**case.data(), center=True)
 
 
+def _just_inside(model):
+    """The row ``[0, z]`` at which ``beta'(Z - center)`` is 5.56e-4: the
+    mean is defined at the estimate, and not at many refits. (Row [0, 1.8]
+    of NormalAH before #2190 moved the fit.)"""
+    b, mid = np.asarray(model.params[2:]), np.asarray(model.center)
+    return np.array([0.0, mid[1] + (5.56e-4 + b[0] * mid[0]) / b[1]])
+
+
 # Rows of the centred fits where the mean is defined at the estimate
-# (beta'(Z - center) >= 0); at NormalAH's, 5 of the 12 refits have none.
-CENTRED_ROWS = [("NormalAH", [0.0, 1.8]), ("GumbelAH", [1.0, 1.5])]
+# (beta'(Z - center) >= 0); at NormalAH's some of the 12 refits have none.
+CENTRED_ROWS = [("NormalAH", None), ("GumbelAH", [1.0, 1.5])]
 
 
 @pytest.mark.parametrize("name, z", CENTRED_ROWS)
 def test_a_centred_refits_mean_is_read_at_its_own_baseline_point(name, z):
     # Each refit centres its covariates at its own resample's mean: its
     # mean is at beta'(Z - its center), not the estimate's.
-    model, z = _centred(name), np.asarray(z)
+    model = _centred(name)
+    z = _just_inside(model) if z is None else np.asarray(z)
     assert np.isfinite(model.mean(z))
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -214,11 +226,15 @@ def test_a_centred_refits_mean_is_read_at_its_own_baseline_point(name, z):
 
 
 @pytest.mark.parametrize("method", ["bootstrap", "bca"])
-def test_past_half_the_refusal_names_the_restricted_mean(method):
-    # NormalAH centred at Z = [0, 1.8]: mean() is defined, but more than
-    # half of 60 refits have no mean there. The likelihood-ratio bound on
-    # this mean is refused and a centred fit's Wald bound is unreliable,
-    # so the refusal names rmst_cb alone.
+def test_past_half_the_refusal_names_the_restricted_mean(method, monkeypatch):
+    # NormalAH centred at Z = [0, 1.8], the fit and its refits as they stop
+    # where they meet the boundary of the support (#2190; at the maxima no
+    # more than half were seen to lack a mean where the estimate has one):
+    # mean() is defined, but more than half of 60 refits have no mean
+    # there. The likelihood-ratio bound on this mean is refused and a
+    # centred fit's Wald bound is unreliable, so the refusal names rmst_cb
+    # alone.
+    boundary.stop_at_the_support_boundary(monkeypatch)
     model, z, n_boot = _centred("NormalAH"), np.array([0.0, 1.8]), 60
     assert np.isfinite(model.mean(z))
     fits = _bootstrap.refits(model, n_boot, SEED)

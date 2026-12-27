@@ -35,6 +35,9 @@ import numpy.typing as npt
 
 from ._weighted_cox import WeightedCox
 
+#: The scales of an additive hazards model's Wald bounds, the default first.
+ADDITIVE_BOUND_TYPES = ("mixed", "log-log", "log", "plain")
+
 
 def curve_components(
     x: npt.NDArray,
@@ -128,11 +131,28 @@ def cumulative_hazard_se(
     # (R's survfit takes coef as 0 and its variance as 0).
     cov = np.where(np.isnan(covariance), 0.0, covariance)
     quad = np.einsum("ij,jk,ik->i", q, cov, q)
+    if "C" in parts:
+        # The covariance of the baseline with the coefficients, 0 but
+        # where a sample of the cohort was drawn (``_sampled_curves``)
+        quad = quad + 2.0 * np.sum(q * parts["C"][at], axis=1)
+    var = V + quad
+    if "N" in parts:
+        # Barlow's case-cohort variance, held to at least a whole
+        # cohort's (``_sampled_curves.case_cohort_parts``)
+        cohort = parts["V1"][at] + np.einsum("ij,jk,ik->i", q, parts["N"], q)
+        squares = np.einsum("ij,jk,ik->i", q, cov, q) + parts["V0"][at]
+        squares = squares + 2.0 * np.sum(q * parts["C0"][at], axis=1)
+        var = np.maximum(var, np.minimum(cohort, squares))
     with np.errstate(over="ignore", invalid="ignore"):
-        var = np.exp(2.0 * log_risk) * (V + quad)
+        var = np.exp(2.0 * log_risk) * var
         se = np.sqrt(np.maximum(var, 0.0))
     se = np.where(before, 0.0, se)
     return np.where(np.isnan(t + log_risk), np.nan, se)
+
+
+#: An estimate this many of its standard errors above 0, or fewer, is at 0:
+#: what is left is rounding.
+_AT_0 = 1e-10
 
 
 def survival_bounds(
@@ -146,15 +166,34 @@ def survival_bounds(
     ``survfit`` ``conf.type``: ``"log"`` (``log S +- z se``, the upper
     survival bound at most 1), ``"log-log"`` (``log H +- z se / H``) or
     ``"plain"`` (``S +- z S se``, inside [0, 1]). Where ``se`` is 0 both
-    are ``H``, as in R."""
+    are ``H``, as in R.
+
+    ``"mixed"``, the default of the additive hazards models, takes
+    ``H_lower``, the survival's upper end, from ``"log"``, and ``H_upper``,
+    its lower end, from ``"log-log"``: neither alone holds the survival at both
+    ends. ``H exp(z se / H)`` is least at ``H = z se``, where it is ``e z
+    se``, and grows without limit as ``H`` falls to 0; ``"mixed"`` keeps the
+    least there, so that its ``H_upper`` never rises as the estimate falls
+    (``scripts/studies/additive_band_scale_3.py``, where it is ``"held"``).
+
+    An additive model's estimate can fall below 0, and its prediction is then
+    0 with a standard error. ``log H`` has no bound there: the ``"log-log"``
+    bounds are those of ``"log"``, 0 and ``z se``. (They were both 0, or 0 and
+    infinity where rounding left ``H`` just above 0.)"""
     with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
         if bound_type == "log":
             lo = np.maximum(H - z * se, 0.0)
             hi = H + z * se
-        elif bound_type == "log-log":
+        elif bound_type in ("log-log", "mixed"):
             ratio = np.where(H > 0, se / H, 0.0)
-            lo = H * np.exp(-z * ratio)
             hi = H * np.exp(z * ratio)
+            if bound_type == "mixed":
+                lo = np.maximum(H - z * se, 0.0)
+                hi = np.where(H <= z * se, np.e * z * se, hi)
+            else:
+                at_0 = H <= _AT_0 * se
+                lo = np.where(at_0, 0.0, H * np.exp(-z * ratio))
+                hi = np.where(at_0, z * se, hi)
         else:  # plain
             S = np.exp(-H)
             S_hi = np.minimum(S + z * S * se, 1.0)

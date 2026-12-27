@@ -29,10 +29,12 @@ from surpyval.tests._helpers import (
     PAST_TESTED,
     fresh_conformance_fit,
     lift_weibull_ah_lr_gap,
+    search_from_the_estimate,
 )
 from surpyval.univariate.parametric._likelihood_ratio_extended import (
     FarFitSearch,
 )
+from surpyval.univariate.parametric.fitters import mle
 from surpyval.univariate.parametric.parametric import Parametric
 
 _UNCONFIRMED = "is not confirmed as the region's extreme"
@@ -171,10 +173,39 @@ def _offset_exponential_extreme(model, crit, objective):
 @pytest.fixture
 def first_search_alone(monkeypatch):
     """An offset model's bounds as the shared search gives them, without
-    the second search of a side that the check did not confirm."""
+    the second search of a side that the check did not confirm; and of a
+    fit whose offset is where its search stops, 1e-6 below the first
+    failure, from which the shared search stops short. (From the first
+    failure itself, where the fit now puts it, it does not:
+    ``test_from_the_first_failure_itself_the_first_search_gets_there``.)"""
     monkeypatch.setattr(
         FarFitSearch, "_along_the_offset", lambda self, side, answer: answer
     )
+    monkeypatch.setattr(
+        mle, "_at_the_ends", lambda model, fun, search: (search, ())
+    )
+
+
+def test_from_the_first_failure_itself_the_first_search_gets_there(
+    monkeypatch,
+):
+    """The two short bounds below, of the fit as it is: at the ends that
+    the independent profile gives, with no second search."""
+    monkeypatch.setattr(
+        FarFitSearch, "_along_the_offset", lambda self, side, answer: answer
+    )
+    model = fresh_conformance_fit("Exponential[offset]")
+    assert model.gamma == np.min(model.data["x"])
+    out, messages = _call(
+        lambda: model.cb([9.0], on="sf", alpha_ci=0.05, method="lr")
+    )
+    assert float(np.ravel(out)[0]) == pytest.approx(0.681673945539, rel=1e-8)
+    assert not messages
+    out, messages = _call(
+        lambda: model.quantile_cb([0.5], alpha_ci=0.01, method="lr")
+    )
+    assert float(np.ravel(out)[0]) == pytest.approx(10.0274091005, rel=1e-8)
+    assert not messages
 
 
 def test_offset_exponential_sf_lower_at_95_percent_warns(first_search_alone):
@@ -754,6 +785,7 @@ def test_the_check_finds_a_planted_short_bound_on_a_models_support():
     x = np.asarray(model.data.x, dtype=float)[:4]
     Z = np.asarray(model.data.Z, dtype=float)[:4]
     with pytest.MonkeyPatch.context() as mp:
+        search_from_the_estimate(mp)
         mp.setattr(_PsiBoundSearch, "_checked", plant)
         _call(lambda: model.cb(x, Z, on="sf", alpha_ci=0.05, method="lr"))
     assert len(found) == 16
@@ -852,6 +884,7 @@ def test_a_probe_step_off_the_support_is_taken_back_onto_it():
     x = np.asarray(model.data.x, dtype=float)[:4]
     Z = np.asarray(model.data.Z, dtype=float)[:4]
     with pytest.MonkeyPatch.context() as mp:
+        search_from_the_estimate(mp)
         mp.setattr(_PsiBoundSearch, "_checked", step_off)
         _call(lambda: model.cb(x, Z, on="sf", alpha_ci=0.05, method="lr"))
     assert len(restored) >= 2

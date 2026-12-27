@@ -237,6 +237,20 @@ def at_models(model: Any, fitted: Any) -> Any:
     return out
 
 
+def stuck_on_the_boundary(model: Any) -> bool:
+    """Whether a transition is an additive hazards fit on the boundary of its
+    support, from which the search of :func:`likelihood_region` does not get
+    away, with a warning (``warn_no_search_from_the_boundary``). Transitions
+    fitted together do not hold their data, so they are not judged."""
+    from surpyval.univariate.regression.additive_hazards._boundary import (
+        warn_no_search_from_the_boundary,
+    )
+
+    names = model.transitions.transition_names()
+    named = [(f"of {name}", m) for name, m in zip(names, model._models())]
+    return warn_no_search_from_the_boundary(named, "transition")
+
+
 def likelihood_region(model: Any) -> Any:
     """The model's likelihood over every transition's parameters, in the
     order of ``covariance_names``, as a ``LikelihoodRegion``: the joint
@@ -251,6 +265,14 @@ def likelihood_region(model: Any) -> Any:
         lr_search,
     )
 
+    if model._joint is None and model._ties():
+        raise ValueError(
+            "method='lr' profiles the likelihood of the data, and where "
+            "two or more ways out of a state can be taken at the same "
+            "instant (two transitions on counts, say) the transitions' "
+            "separate likelihoods, which the fit maximises, are not "
+            "that likelihood. Use method='wald' or method='bootstrap'."
+        )
     names = list(model.covariance_names)
     models = model._models()
     try:
@@ -349,6 +371,7 @@ class Refit:
     def __init__(self, model: Any, maximum: str) -> None:
         self.model = model
         self.maximum = maximum
+        self.held_at = getattr(model, "held_at", None)
 
 
 def panel_resample(pdata: Any, drawn: npt.NDArray) -> Any:
@@ -568,6 +591,53 @@ def logit_bounds(
     return out if bound == "two-sided" else out[:, 0]
 
 
+def _warn_no_value(lost: int, n_refits: int, alternative: str | None) -> None:
+    """Warn that ``lost`` of the bootstrap's refits have no value at some
+    of the times: a hazard of theirs goes from almost 0 to past the largest
+    float within an instant."""
+    import warnings
+
+    from surpyval._bootstrap import NO_REFITS
+    from surpyval.utils.warnings import caller_stacklevel
+
+    warnings.warn(
+        f"{lost} of the {n_refits} bootstrap refits have no value at some of "
+        "the queried times: the hazard of a transition goes from almost 0 to "
+        "past the largest number a float holds within an instant in them (in "
+        "their resample, nearly every such move came at the same time). The "
+        "bounds there are from the other refits, and nan where more than half "
+        f"have none: compare them with {alternative or NO_REFITS}.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
+def _warn_absent(
+    names: Any, absent: int, n_refits: int, alternative: str | None
+) -> None:
+    """Warn that ``absent`` of the bootstrap's refits have no value of the
+    parameter ``names``, their transition's hazard being 0."""
+    import warnings
+
+    from surpyval._bootstrap import NO_REFITS
+    from surpyval.utils.warnings import caller_stacklevel
+
+    use = (
+        f"compare them with {alternative}"
+        if alternative
+        else f"use {NO_REFITS}"
+    )
+    warnings.warn(
+        f"{absent} of the {n_refits} bootstrap refits put the hazard of the "
+        f"transition of {', '.join(map(repr, names))} at 0 (their subjects "
+        "made none of its moves, or none the fit needs), where the parameter "
+        "has no value. The bounds are from the other "
+        f"{n_refits - absent}, conditional on such a move being seen: {use}.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
 def bootstrap_bounds(
     model: Any,
     est: npt.NDArray,
@@ -577,6 +647,8 @@ def bootstrap_bounds(
     n_boot: Any,
     random_state: Any,
     method: str = "bootstrap",
+    nan_skip: bool = False,
+    names: Any = None,
 ) -> npt.NDArray:
     """The percentile bound over the refits of ``value_of(m)``: the values
     at every point of ``model`` with a refit's transition models
@@ -585,12 +657,13 @@ def bootstrap_bounds(
     interval of the same refits, its acceleration from the jackknife over
     the same units (each subject left out once; without ``i``, each row
     of count ``n`` once, standing for its ``n`` units), its refits kept
-    on the model with the bootstrap's."""
+    on the model with the bootstrap's. With ``nan_skip`` a refit that has
+    no value of one of the ``names`` is left out of its bound, and counted;
+    past half of the refits the bound is refused."""
     from surpyval._bootstrap import percentile_interval
+    from surpyval.multistate._support import is_additive
 
     found = refits(model, n_boot, random_state)
-    # (a refit whose hazard runs to 0 is the model without it: its limit)
-    found.warn(advice=refit_advice(model), at_limit=True)
 
     def value(fit: Any) -> npt.NDArray:
         m = None if fit.model is None else at_models(model, fit.model)
@@ -601,10 +674,32 @@ def bootstrap_bounds(
         for b, fit in enumerate(found.fits):
             draws[b] = value(fit)
     alternative = no_refits_alternative(model)
+    # (a refit whose hazard runs to 0 is the model without it: its limit;
+    # one with no value there is left out, and said on its own)
+    absent = int(np.sum(np.isnan(draws).any(axis=1))) if nan_skip else 0
+    there = replace(found, no_maximum=max(found.no_maximum - absent, 0))
+    there.warn(advice=refit_advice(model), at_limit=True)
+    if absent:
+        _warn_absent(names, absent, len(found.fits), alternative)
+    # (nor has a refit a value past an instant its hazard leaps in; one
+    # outside the support of an additive hazard makes the bound nan)
+    if not nan_skip and not any(map(is_additive, model._models())):
+        lost = np.isnan(draws) & ~np.isnan(est)
+        nan_skip = bool(lost.any())
+        if nan_skip:
+            _warn_no_value(
+                int(np.sum(lost.any(axis=1))), len(found.fits), alternative
+            )
     if method == "bootstrap":
         return np.asarray(
             percentile_interval(
-                draws, alpha_ci, bound, est, alternative=alternative
+                draws,
+                alpha_ci,
+                bound,
+                est,
+                nan_skip=nan_skip,
+                names=names,
+                alternative=alternative,
             )
         )
     from surpyval._bootstrap import (

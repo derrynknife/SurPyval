@@ -18,12 +18,19 @@ Accessed as a package, mirroring ``surpyval.recurrent``::
     model.random(1000)
 """
 
-from .nonparametric import BivariateNonParametric, Dabrowska
+from .nonparametric import (
+    BivariateNonParametric,
+    BivariateTurnbull,
+    BivariateTurnbullModel,
+    Dabrowska,
+)
 from .parametric import (
     AMH,
     Clayton,
     Copula,
     CopulaModel,
+    CopulaRegression,
+    CopulaRegressionModel,
     Frank,
     Gaussian,
     Gumbel,
@@ -37,6 +44,8 @@ from .parametric import (
 __all__ = [
     "Copula",
     "CopulaModel",
+    "CopulaRegression",
+    "CopulaRegressionModel",
     "MultivariateSurpyvalData",
     "Independence",
     "Clayton",
@@ -49,4 +58,6 @@ __all__ = [
     "Vine",
     "Dabrowska",
     "BivariateNonParametric",
+    "BivariateTurnbull",
+    "BivariateTurnbullModel",
 ]

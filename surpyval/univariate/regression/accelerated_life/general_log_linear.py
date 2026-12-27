@@ -3,7 +3,11 @@ from collections.abc import Sequence
 from autograd import numpy as np
 from numpy import ndarray
 
-from surpyval.univariate.regression.accelerated_life.lifemodel import LifeModel
+from surpyval.univariate.regression.accelerated_life.lifemodel import (
+    LifeModel,
+    LinearForm,
+)
+from surpyval.utils.linalg import finite_lstsq
 
 
 class GeneralLogLinear_(LifeModel):
@@ -103,7 +107,7 @@ class GeneralLogLinear_(LifeModel):
         # constant or collinear; the fit holds those aliased at 0).
         Z = np.atleast_2d(Z)
         A = np.hstack([np.ones((Z.shape[0], 1)), Z])
-        coef = np.linalg.lstsq(A, np.log(life), rcond=None)[0]
+        coef = finite_lstsq(A, np.log(life), rcond=None)[0]
         return [float(np.exp(coef[0])), *coef[1:].tolist()]
 
     def _stress_terms(
@@ -116,6 +120,10 @@ class GeneralLogLinear_(LifeModel):
             return None
         names = tuple(self.coefficient_columns())
         return Z, names, True
+
+    def _linear_form(self) -> LinearForm:
+        names = self.coefficient_columns()
+        return LinearForm("c", tuple((name, "as it is") for name in names))
 
 
 GeneralLogLinear = GeneralLogLinear_()

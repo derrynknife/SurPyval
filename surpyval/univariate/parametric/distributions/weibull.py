@@ -7,7 +7,13 @@ import numpy as onp
 import numpy.typing as npt
 from numpy import euler_gamma
 from scipy.special import gamma as gamma_func
+from scipy.special import gammaln
 
+from surpyval.univariate.parametric.distributions._mp_limits import (
+    mp_exp,
+    mp_log_value,
+)
+from surpyval.univariate.parametric.fitters.mpp import starting_point
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -16,6 +22,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 
+from .._moments import gamma_variance, power_product
 from .._residual_life import upper_gamma_scaled
 from ._stable import (
     log1mexp,
@@ -23,6 +30,7 @@ from ._stable import (
     on_support,
     positive_or_one,
     power_at_zero,
+    ratio_power,
 )
 
 
@@ -105,9 +113,10 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
             # offset (``_offset_seed``). The plot's own offset fit, whose
             # offset was then replaced, was not one distribution (#622).
             return self._offset_seed(data)
-        mpp_model = self._fit_from_surpyval_data(
-            data, how="MPP", heuristic="Nelson-Aalen"
-        )
+        with starting_point():
+            mpp_model = self._fit_from_surpyval_data(
+                data, how="MPP", heuristic="Nelson-Aalen"
+            )
         return np.asarray(mpp_model.params, dtype=float)
 
     def sf(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
@@ -143,7 +152,7 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         array([9.87730216e-01, 8.20754808e-01, 3.67879441e-01, 4.24047953e-02,
                4.45617596e-04])
         """
-        return np.exp(-((x / alpha) ** beta))
+        return np.exp(-ratio_power(x, alpha, beta))
 
     def ff(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""
@@ -179,7 +188,7 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         """
         # np.expm1 is accurate for small values of x while being the
         # same as np.exp for large values
-        return -np.expm1(-((x / alpha) ** beta))
+        return -np.expm1(-ratio_power(x, alpha, beta))
 
     def df(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""
@@ -218,8 +227,8 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         # At x = 0 with beta < 1, 0 ** (beta - 1) is inf: the density
         # really is unbounded there.
         with np.errstate(divide="ignore"):
-            power = (x / alpha) ** (beta - 1)
-        sf = np.exp(-((x / alpha) ** beta))
+            power = ratio_power(x, alpha, beta - 1)
+        sf = np.exp(-ratio_power(x, alpha, beta))
         # Far in the tail the power overflows where sf is 0: the density
         # is 0 there, not inf * 0 (#561)
         return (beta / alpha) * np.where(sf == 0, 0.0, power) * sf
@@ -260,7 +269,7 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         # At x = 0 with beta < 1, 0 ** (beta - 1) is inf: the hazard
         # really is unbounded there.
         with np.errstate(divide="ignore"):
-            return (beta / alpha) * (x / alpha) ** (beta - 1)
+            return (beta / alpha) * ratio_power(x, alpha, beta - 1)
 
     def Hf(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""
@@ -294,7 +303,7 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         >>> Weibull.Hf(x, 3, 4)
         array([0.01234568, 0.19753086, 1.        , 3.16049383, 7.71604938])
         """
-        return (x / alpha) ** beta
+        return ratio_power(x, alpha, beta)
 
     def qf(self, u: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""
@@ -383,7 +392,7 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         >>> Weibull.mean(3, 4)
         np.float64(2.7192074311664314)
         """
-        return alpha * gamma_func(1 + 1.0 / beta)
+        return self.moment(1, alpha, beta)
 
     def moment(self, m: int, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""
@@ -415,7 +424,13 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         >>> Weibull.moment(2, 3, 4)
         np.float64(7.976042329074821)
         """
-        return alpha**m * gamma_func(1 + m / beta)
+        k = 1 + m / beta
+        return power_product(
+            gamma_func(k), (alpha, m), log_factor=lambda: gammaln(k)
+        )
+
+    def _var(self, alpha: Any, beta: Any) -> Any:
+        return gamma_variance(alpha, 1.0 / beta)
 
     def entropy(self, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""
@@ -444,7 +459,7 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
             x_pos = np.where(at_inf, 1.0, x_pos)
         log_scale = np.log(beta) - np.log(alpha)
         with np.errstate(over="ignore"):
-            t = (x_pos / alpha) ** beta
+            t = ratio_power(x_pos, alpha, beta)
         inside = log_scale + (beta - 1) * log_ratio(x_pos, alpha) - t
         if np.any(at_inf):
             inside = np.where(at_inf, -np.inf, inside)
@@ -460,18 +475,19 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         from surpyval._likelihood_ratio.precision import mpmath
 
         log_r = mpmath.log(x) - mpmath.log(alpha)
-        return (
+        return mp_log_value(
             mpmath.log(beta)
             - mpmath.log(alpha)
             + (beta - 1) * log_r
-            - mpmath.exp(beta * log_r)
+            - mp_exp(beta * log_r)
         )
 
     @staticmethod
     def _mp_log_sf(x: Any, alpha: Any, beta: Any) -> Any:
         from surpyval._likelihood_ratio.precision import mpmath
 
-        return -mpmath.exp(beta * (mpmath.log(x) - mpmath.log(alpha)))
+        z = mp_exp(beta * (mpmath.log(x) - mpmath.log(alpha)))
+        return mp_log_value(-z)
 
     @classmethod
     def _mp_log_ff(cls, x: Any, alpha: Any, beta: Any) -> Any:
@@ -480,7 +496,7 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         return mpmath.log(-mpmath.expm1(cls._mp_log_sf(x, alpha, beta)))
 
     def log_sf(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
-        return -((x / alpha) ** beta)
+        return -ratio_power(x, alpha, beta)
 
     def log_ff(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
         # log(1 - e^-t) from t and log t: exact where F rounds to 1 (the
@@ -489,7 +505,7 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         x_pos = positive_or_one(x)
         log_t = beta * log_ratio(x_pos, alpha)
         with np.errstate(over="ignore"):
-            t = (x_pos / alpha) ** beta
+            t = ratio_power(x_pos, alpha, beta)
         log_ff, _ = log1mexp(t, log_t)
         return on_support(x, log_ff, -np.inf)
 

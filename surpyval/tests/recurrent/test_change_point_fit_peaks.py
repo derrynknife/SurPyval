@@ -48,7 +48,7 @@ def test_the_fit_is_at_the_higher_peak(tau, counts, better, before):
         model = ChangePoint(CoxLewis, tau=tau).fit(
             periods, c=[2] * 5, n=counts.tolist()
         )
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.log_likelihood == pytest.approx(there, abs=1e-5)
     assert model.log_likelihood >= there
     np.testing.assert_allclose(model.params, better, atol=2e-3)
@@ -129,7 +129,7 @@ def test_an_inflection_s_is_climbed_from_the_best_places():
     times = [6.47, 7.11, 14.22, 18.23, 27.38, 29.3, 29.46, 39.73, 42.82]
     times += [44.27, 45.61, 46.38, 48.32, 53.94, 57.39, 60.0]
     model = ChangePoint(InflectionS, tau=25.0).fit(times, c=[0] * 15 + [1])
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert -model._neg_ll(np.array(model.params)) == pytest.approx(
         -35.0421885, abs=1e-6
     )

@@ -12,6 +12,8 @@ reference (a randomised quasi-Monte Carlo rule, accurate to about 1e-7
 at the settings used).
 """
 
+import itertools
+
 import numpy as np
 import pytest
 from scipy.integrate import simpson
@@ -403,9 +405,7 @@ def test_three_coordinates_of_a_nearly_singular_matrix(monkeypatch, nu):
     ]
     ours = [rectangle(lo, hi, corr, nu) for corr, lo, hi in cases]
     fine = _tanh_sinh(step=1.0 / 128.0, reach=4.5)
-    monkeypatch.setattr(_rectangle, "_Z", fine[0])
-    monkeypatch.setattr(_rectangle, "_ZC", fine[1])
-    monkeypatch.setattr(_rectangle, "_W", fine[2])
+    monkeypatch.setattr(_rectangle, "_RULE", fine)
     for (corr, lo, hi), got in zip(cases, ours):
         assert np.linalg.eigvalsh(corr)[0] < 2e-3
         ref = rectangle(lo, hi, corr, nu)
@@ -583,3 +583,73 @@ def test_issue_2043_the_series_order_does_not_matter(nu):
             lo[:, order], hi[:, order], corr[np.ix_(order, order)], nu
         )
         np.testing.assert_allclose(other, first, rtol=1e-8)
+
+
+# -- a t rectangle far out ---------------------------------------------------
+#: ``(lo, hi, rho, nu, probability)``: integrals at 30 digits (mpmath) of the
+#: first coordinate's density by the other's chance given it.
+FAR_T = [
+    # the second limit's own tail is below the rounding of 1
+    ([1e5, -np.inf], [np.inf, 1000.0], 0.5, 14.0, 2.4495693769e-65),
+    # a narrow interval past a limit it is correlated with
+    (
+        [-82.47666289, 574.70490641],
+        [np.inf, 575.24343683],
+        -0.79309708,
+        11.13,
+        2.2735849566e-31,
+    ),
+]
+
+
+@pytest.mark.parametrize("lo, hi, rho, nu, exact", FAR_T)
+def test_a_t_rectangle_far_out_keeps_its_digits(lo, hi, rho, nu, exact):
+    corr = np.array([[1.0, rho], [rho, 1.0]])
+    for turn in ([0, 1], [1, 0]):
+        found = rectangle([np.array(lo)[turn]], [np.array(hi)[turn]], corr, nu)
+        assert found[0] == pytest.approx(exact, rel=1e-8)
+
+
+def test_three_t_coordinates_far_out_whatever_their_order():
+    """A coordinate 1e4 out among others, integrated over: where another
+    is, the mass falls between the rule's nodes."""
+    corr = np.array([[1.0, 0.95, -0.4], [0.95, 1.0, -0.3], [-0.4, -0.3, 1.0]])
+    lo = np.array([-np.inf, 1e4, 2e3])
+    hi = np.array([9.8e3, 1.1e4, np.inf])
+    values = []
+    for turn in itertools.permutations(range(3)):
+        turn = list(turn)
+        out = rectangle([lo[turn]], [hi[turn]], corr[np.ix_(turn, turn)], 6.0)
+        values.append(out[0])
+    assert 0 < values[0] < 1e-20
+    np.testing.assert_allclose(values, values[0], rtol=1e-8)
+
+
+@pytest.mark.parametrize("w", [1e-6, 1e-8, 1e-10, 1e-12])
+def test_a_narrow_t_interval_beside_a_far_one(w):
+    """The probability is a multiple of the width: 2.75664e-16 of it (mpmath,
+    the second reader's). From two CDFs it was 14% off at 1e-10, and 0 at
+    1e-12."""
+    corr = [[1.0, 0.5], [0.5, 1.0]]
+    found = rectangle([[-1e8, -w]], [[-1e5, w]], corr, 2.0)[0]
+    assert found == pytest.approx(2.75664e-16 * w, rel=5e-6)
+
+
+@pytest.mark.parametrize("nu", [0.6, 3.0, 10.0])
+@pytest.mark.parametrize("apart", [1e-2, 1e-4, 1e-6, 1e-8])
+def test_two_t_coordinates_that_nearly_tie(apart, nu):
+    """``P(X < 0, Y > 0)`` is ``acos(rho) / (2 pi)`` for every ``nu``: a
+    sliver beside the ridge of a correlation near 1. One of three
+    coordinates more, and all above 0, is a sum of three such angles."""
+    rho = 1.0 - apart
+    angle = np.arctan2(np.sqrt(apart * (1.0 + rho)), rho)
+    found = rectangle(
+        [[-np.inf, 0.0]], [[0.0, np.inf]], [[1.0, rho], [rho, 1.0]], nu
+    )
+    assert found[0] == pytest.approx(angle / (2 * np.pi), rel=1e-7)
+    corr = np.array([[1, -rho, 0.3], [-rho, 1, -0.3], [0.3, -0.3, 1]])
+    found = rectangle([[0.0] * 3], [[np.inf] * 3], corr, nu)[0]
+    # (the spherical triangle of the three angles, the other two of which
+    # add up to pi)
+    exact = angle / (4 * np.pi)
+    assert found == pytest.approx(exact, rel=1e-7)

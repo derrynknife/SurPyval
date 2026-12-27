@@ -27,9 +27,58 @@ import numpy.typing as npt
 from scipy.special import expit, log_ndtr, ndtr, ndtri, ndtri_exp
 
 from surpyval.utils.validation import BOUNDS, option_error
-from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 # -- guarded linear algebra ------------------------------------------------
+
+
+def _only_finite(m: Any) -> None:
+    if not np.all(np.isfinite(m)):
+        raise np.linalg.LinAlgError(
+            "The matrix has an entry that is infinite or not a number."
+        )
+
+
+def finite_pinv(m: Any, *args: Any, **kwargs: Any) -> npt.NDArray:
+    """
+    ``numpy.linalg.pinv(m, ...)``, raising ``LinAlgError`` at once where
+    ``m`` has an entry that is infinite or ``nan``. LAPACK's search for the
+    singular vectors of such a matrix mostly ends in that error too, but
+    for 20 of 500 random ones of three or more rows it never returned, and
+    it cannot be interrupted (numpy 2.5.3 with OpenBLAS). With one or two
+    rows the answer depends on the version: numpy 2.5.3 gives zeros, which
+    as a covariance would say that the estimate is exact, and 2.5.5 raises.
+    The package calls this, ``finite_lstsq`` and ``finite_svd`` in place of
+    numpy's own; singular values alone (``matrix_rank``, ``cond``,
+    ``compute_uv=False``) do not hang.
+
+    Examples
+    --------
+    >>> from surpyval.utils.linalg import finite_pinv
+    >>> finite_pinv([[2.0, 0.0], [0.0, 4.0]])
+    array([[0.5 , 0.  ],
+           [0.  , 0.25]])
+    """
+    _only_finite(m)
+    return np.linalg.pinv(m, *args, **kwargs)
+
+
+def finite_lstsq(m: Any, b: Any, *args: Any, **kwargs: Any) -> Any:
+    """
+    ``numpy.linalg.lstsq(m, b, ...)``, raising ``LinAlgError`` at once
+    where :func:`finite_pinv` does.
+    """
+    _only_finite(m)
+    return np.linalg.lstsq(m, b, *args, **kwargs)
+
+
+def finite_svd(m: Any, *args: Any, **kwargs: Any) -> Any:
+    """
+    ``numpy.linalg.svd(m, ...)``, raising ``LinAlgError`` at once where
+    :func:`finite_pinv` does.
+    """
+    _only_finite(m)
+    return np.linalg.svd(m, *args, **kwargs)
 
 
 def safe_inv(m: npt.NDArray) -> npt.NDArray:
@@ -45,7 +94,27 @@ def safe_inv(m: npt.NDArray) -> npt.NDArray:
             raise np.linalg.LinAlgError
         return out
     except np.linalg.LinAlgError:
-        return np.linalg.pinv(m)
+        return finite_pinv(m)
+
+
+#: The curvature, of the most a parameter has by itself, that is rounding
+#: error in a direction where there is none (up to about 1e-14 is seen).
+_NO_CURVATURE = 1e-13
+
+
+def curves_up(H: npt.ArrayLike) -> bool:
+    """Whether the Hessian ``H`` is positive definite by more than its
+    rounding, each parameter measured in its own scale. Where a function is
+    flat in some direction the least eigenvalue is rounding error, and its
+    sign depends on the processor."""
+    H = np.asarray(H, dtype=float)
+    diag = np.diag(H)
+    if not (np.all(np.isfinite(H)) and np.all(diag > 0)):
+        return False
+    size = np.sqrt(diag)
+    scaled = H / size[:, None] / size[None, :]
+    least = np.linalg.eigvalsh(0.5 * (scaled + scaled.T))[0]
+    return bool(least > _NO_CURVATURE)
 
 
 def fixed_order_dot(B: Any, g: Any) -> Any:
@@ -104,7 +173,7 @@ def safe_quadform(V: npt.NDArray, u: npt.NDArray) -> float:
     try:
         return float(u @ np.linalg.solve(V, u))
     except np.linalg.LinAlgError:
-        return float(u @ np.linalg.pinv(V) @ u)
+        return float(u @ finite_pinv(V) @ u)
 
 
 # -- finite differences ----------------------------------------------------
@@ -751,7 +820,7 @@ _WALD_ADVICE = (
 
 
 def warn_wald_undefined(
-    what: str, reason: str, stacklevel: int = 3, advice: "str | None" = None
+    what: str, reason: str, advice: "str | None" = None
 ) -> None:
     """The one warning a Wald bound that does not exist gives (#411):
     the bound on ``what`` is undefined because of ``reason``. ``advice``
@@ -761,8 +830,34 @@ def warn_wald_undefined(
         f"The Wald confidence bound on {what} is undefined: {reason}. "
         f"nan is returned; {_WALD_ADVICE if advice is None else advice}.",
         RuntimeWarning,
-        stacklevel=stacklevel + 1,
+        stacklevel=caller_stacklevel(),
     )
+
+
+def no_wald_at_an_end(
+    name: str, bound: str = "two-sided", end: float = 0.0
+) -> npt.NDArray:
+    """The Wald bound on the parameter ``name`` whose estimate is the ``end``
+    of its range: ``nan``, with the one warning. No scale has an interval
+    there, and one of the end alone would say that it is known.
+
+    Examples
+    --------
+    >>> import warnings
+    >>> from surpyval.utils.linalg import no_wald_at_an_end
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter("always")
+    ...     no_wald_at_an_end("theta")
+    array([nan, nan])
+    >>> str(caught[0].message)[-67:]
+    "nan is returned; use method='lr', whose interval starts at the end."
+    """
+    warn_wald_undefined(
+        param_name(name),
+        f"its estimate, {end:g}, is the end of its range",
+        advice="use method='lr', whose interval starts at the end",
+    )
+    return np.full(2 if bound == "two-sided" else 1, np.nan)
 
 
 def param_name(name: "str | None") -> str:
@@ -806,26 +901,26 @@ def wald_bound_on_support(
     reason = wald_undefined(p_hat, var, lower, upper)
     if reason is not None:
         # wald_bound_on_support -> param_cb -> the caller
-        warn_wald_undefined(
-            param_name(name), reason, stacklevel=3, advice=advice
-        )
+        warn_wald_undefined(param_name(name), reason, advice=advice)
         return np.full(signs.shape, np.nan)
     offsets = signs * norm.ppf(1.0 - alpha) * np.sqrt(var)
 
-    if lower is not None and upper is not None:
-        # Bounds on the generalised logit keep the result in (lower,
-        # upper).
-        width = upper - lower
-        frac = (p_hat - lower) / width
-        u_hat = np.log(frac / (1.0 - frac))
-        du = offsets / (width * frac * (1.0 - frac))
-        return lower + width / (1.0 + np.exp(-(u_hat + du)))
-    elif lower is not None:
-        # Bounds on log(p - lower) keep the result above ``lower``.
-        return lower + (p_hat - lower) * np.exp(offsets / (p_hat - lower))
-    elif upper is not None:
-        # Bounds on log(upper - p) keep the result below ``upper``.
-        return upper - (upper - p_hat) * np.exp(-offsets / (upper - p_hat))
+    # (a bound past the largest number is infinite)
+    with np.errstate(over="ignore"):
+        if lower is not None and upper is not None:
+            # Bounds on the generalised logit keep the result in (lower,
+            # upper).
+            width = upper - lower
+            frac = (p_hat - lower) / width
+            u_hat = np.log(frac / (1.0 - frac))
+            du = offsets / (width * frac * (1.0 - frac))
+            return lower + width / (1.0 + np.exp(-(u_hat + du)))
+        elif lower is not None:
+            # Bounds on log(p - lower) keep the result above ``lower``.
+            return lower + (p_hat - lower) * np.exp(offsets / (p_hat - lower))
+        elif upper is not None:
+            # Bounds on log(upper - p) keep the result below ``upper``.
+            return upper - (upper - p_hat) * np.exp(-offsets / (upper - p_hat))
     return p_hat + offsets
 
 

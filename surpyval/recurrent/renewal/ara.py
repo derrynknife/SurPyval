@@ -25,6 +25,7 @@ from surpyval.recurrent.renewal.renewal_model import (
     conditional_gaps,
     discount_weight_derivatives,
     event_positions,
+    hazard_gained,
     rows_by_position,
 )
 from surpyval.utils.deprecation import ambiguous_item_ids
@@ -204,8 +205,10 @@ class ARA(RenewalBayesMixin, RenewalFitMixin):
     ``repair_test()``, the likelihood-ratio tests of the fit against
     perfect repair (``rho = 1``) and minimal repair (``rho = 0``).
 
-    Like the other renewal models there is no closed-form intensity, so the
-    cumulative intensity is obtained by simulation (see ``mcf`` and ``plot``).
+    Like the other renewal models there is no closed-form intensity. The
+    expected number of events (``mcf`` and ``plot``) is calculated
+    numerically for ``m = 1`` and ``m = inf``, and simulated for the other
+    memories.
 
     Examples
     --------
@@ -288,13 +291,7 @@ class ARA(RenewalBayesMixin, RenewalFitMixin):
         """
         interarrival = data.get_interarrival_times()
         virtual_ages = ARAVirtualAges(data.x, data.i, model.m)(model.rho)
-        x_new = interarrival + virtual_ages
-        # H(0) = 0 exactly, but some distributions take log(0) on the way.
-        with np.errstate(divide="ignore"):
-            return np.asarray(
-                model.model.Hf(x_new) - model.model.Hf(virtual_ages),
-                dtype=float,
-            )
+        return hazard_gained(model.model, virtual_ages, interarrival)
 
     def _refit(self, model: Any, data: Any) -> Any:
         """Refit this model family on ``data`` with the same lifetime
@@ -321,6 +318,12 @@ class ARA(RenewalBayesMixin, RenewalFitMixin):
 
         # The ages a rho leaves, for the fallback starts (``_aged_starts``)
         negll_func.virtual_ages = virtual_ages_at  # type: ignore
+        # What the likelihood with covariates is built from
+        # (``renewal_regression``)
+        negll_func.ages_and_slopes = (  # type: ignore
+            virtual_ages_at.ages_and_slopes
+        )
+        negll_func.log_likelihood = log_likelihood  # type: ignore
         terms = lifetime_derivatives(dist)
         if terms is not None:
 
@@ -382,6 +385,7 @@ class ARA(RenewalBayesMixin, RenewalFitMixin):
         # Delayed entry: as new at entry (#615).
         data = measure_from_entry(data, type(self).__name__)
         validate_renewal_times(data, dist, type(self).__name__)
+        self._refuse_unseen_repair(data, type(self).__name__, "rho")
 
         neg_ll = self.create_negll_func(data, dist, m)
         dist_params0 = self._default_start(

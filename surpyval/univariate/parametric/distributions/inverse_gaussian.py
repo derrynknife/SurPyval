@@ -17,8 +17,10 @@ from surpyval.utils import normal as norm
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
+from .._moments import power_product, ratio
 from ._quantile import broadcast_values
 from ._stable import _erfcx, log1mexp, on_support, positive_or_one
+from .lognormal import lognormal_start
 
 _LOG_2PI = float(onp.log(2.0 * onp.pi))
 _SQRT_HALF_PI = float(onp.sqrt(onp.pi / 2.0))
@@ -226,15 +228,7 @@ class InverseGaussian_(OptimisedFitMixin, ParametricFitter):
         if offset:
             return self._offset_seed(data)
         # The lognormal fitted to the data, matched in mean and variance
-        from surpyval.univariate.parametric import LogNormal
-
-        with onp.errstate(all="ignore"):
-            m, s = (
-                float(v)
-                for v in LogNormal._fit_from_surpyval_data(
-                    data, how="MLE"
-                ).params
-            )
+        m, s = lognormal_start(data)
         mean = onp.exp(m + s * s / 2.0)
         var = onp.expm1(s * s) * mean**2
         if not (onp.isfinite(mean) and onp.isfinite(var) and var > 0):
@@ -680,9 +674,17 @@ class InverseGaussian_(OptimisedFitMixin, ParametricFitter):
             return 1.0 + 0.0 * mu
         total: Any = 0.0
         for k in range(m):
-            coef = factorial(m - 1 + k) / (factorial(k) * factorial(m - 1 - k))
-            total = total + coef * (mu / (2.0 * lam)) ** k
-        return mu**m * total
+            coef, log_coef = ratio(
+                factorial(m - 1 + k),
+                factorial(k) * factorial(m - 1 - k) * 2**k,
+            )
+            total = total + power_product(
+                coef, (mu, m + k), (lam, -k), log_factor=log_coef
+            )
+        return total
+
+    def _var(self, mu: Any, lam: Any) -> Any:
+        return power_product(1.0, (mu, 3), (lam, -1))
 
     def mpp_x_transform(self, x: npt.NDArray) -> Boxable:
         return np.log(x)

@@ -68,11 +68,16 @@ def test_alpha_ci_sets_the_level():
     # alpha_ci is the total tail probability: the default 0.05 gives the
     # 95% bounds the default confidence=0.95 gave, and the plots label it.
     mcf = _mcf()
+    # (by 5 each of the three items has had one event, so the items show no
+    # spread to tell a bound from)
+    with pytest.warns(UserWarning, match="nan at 1 of the 3 time"):
+        assert np.isnan(mcf.mcf_cb(GRID)[0]).all()
+    grid = GRID[1:]
     np.testing.assert_allclose(
-        mcf.mcf_cb(GRID), mcf.mcf_cb(GRID, alpha_ci=0.05)
+        mcf.mcf_cb(grid), mcf.mcf_cb(grid, alpha_ci=0.05)
     )
-    wide = mcf.mcf_cb(GRID, alpha_ci=0.01)
-    narrow = mcf.mcf_cb(GRID, alpha_ci=0.2)
+    wide = mcf.mcf_cb(grid, alpha_ci=0.01)
+    narrow = mcf.mcf_cb(grid, alpha_ci=0.2)
     assert np.all(wide[:, 0] <= narrow[:, 0])
     assert np.all(wide[:, 1] >= narrow[:, 1])
     _, ax = plt.subplots()

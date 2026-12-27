@@ -1,7 +1,11 @@
 from autograd import numpy as np
 from numpy import ndarray
 
-from surpyval.univariate.regression.accelerated_life.lifemodel import LifeModel
+from surpyval.univariate.regression.accelerated_life.lifemodel import (
+    LifeModel,
+    LinearForm,
+)
+from surpyval.utils.linalg import finite_lstsq
 
 
 class DualPower_(LifeModel):
@@ -58,7 +62,7 @@ class DualPower_(LifeModel):
         A = np.atleast_2d(Z)
         A = np.hstack([np.ones(Z.shape[0]).reshape(-1, 1), np.log(Z)])
         y = np.log(life)
-        c, m, n = np.linalg.lstsq(A, y, rcond=None)[0]
+        c, m, n = finite_lstsq(A, y, rcond=None)[0]
         return [np.exp(c), m, n]
 
     def _stress_terms(
@@ -66,6 +70,9 @@ class DualPower_(LifeModel):
     ) -> "tuple[ndarray, tuple[str, ...], bool] | None":
         # log L = log c + m log s1 + n log s2
         return np.log(np.atleast_2d(Z)), ("m", "n"), True
+
+    def _linear_form(self) -> LinearForm:
+        return LinearForm("c", (("m", "log"), ("n", "log")))
 
 
 DualPower = DualPower_()

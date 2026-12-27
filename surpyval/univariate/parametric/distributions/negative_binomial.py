@@ -11,6 +11,10 @@ from surpyval.univariate.parametric.discrete_fitter import (
     DiscreteParametricFitter,
     stirling2_numbers,
 )
+from surpyval.univariate.parametric.distributions._mp_limits import (
+    mp_beyond,
+    mp_log_value,
+)
 from surpyval.univariate.parametric.parametric import draw_state
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
@@ -35,6 +39,25 @@ from surpyval.utils.warnings import ignoring_warnings
 from ._discrete_tails import refine_quantile
 from .gamma import _hazard_over_rate
 from .poisson import Poisson, Poisson_
+
+
+def _mp_log_tails_at_huge_r(x: Any, r: Any, p: Any) -> tuple:
+    """The logs of ``F(x) = I_p(r, x)`` and ``S(x)`` at 50 digits at an
+    ``r`` past what mpmath's ``betainc`` can take (``mp_beyond``). At 50
+    digits ``p`` is then 1, or ``r (1 - p)`` is past 1e500: every failure
+    is at 1, or none is as early as ``x``, and ``F`` is its last term,
+    ``p^r (r (1 - p))^(x - 1) / Gamma(x)``."""
+    from surpyval._likelihood_ratio.precision import mpmath
+
+    if p == 1:
+        return mpmath.mpf(0), mpmath.ninf
+    k = mpmath.floor(x)
+    log_f = mp_log_value(
+        r * mpmath.log(p)
+        + (k - 1) * (mpmath.log(r) + mpmath.log1p(-p))
+        - mpmath.loggamma(k)
+    )
+    return log_f, mpmath.mpf(0)
 
 
 class NegativeBinomial_(OptimisedFitMixin, DiscreteParametricFitter):
@@ -361,6 +384,9 @@ class NegativeBinomial_(OptimisedFitMixin, DiscreteParametricFitter):
         ]
         return float(sum(comb(m, j) * raw_y[j] for j in range(m + 1)))
 
+    def _var(self, r: Any, p: Any) -> Any:
+        return r * ((1.0 - p) / p) / p
+
     def random(  # type: ignore[override]
         self,
         size: int | tuple[int, ...],
@@ -431,7 +457,7 @@ class NegativeBinomial_(OptimisedFitMixin, DiscreteParametricFitter):
 
         if x < 1:
             return mpmath.ninf
-        return (
+        return mp_log_value(
             mpmath.loggamma(x - 1 + r)
             - mpmath.loggamma(r)
             - mpmath.loggamma(x)
@@ -446,6 +472,8 @@ class NegativeBinomial_(OptimisedFitMixin, DiscreteParametricFitter):
 
         if x < 1:
             return mpmath.ninf
+        if mp_beyond(r):
+            return _mp_log_tails_at_huge_r(x, r, p)[0]
         return mpmath.log(mpmath.betainc(r, x, 0, p, regularized=True))
 
     @staticmethod
@@ -454,6 +482,8 @@ class NegativeBinomial_(OptimisedFitMixin, DiscreteParametricFitter):
 
         if x < 1:
             return mpmath.mpf(0)
+        if mp_beyond(r):
+            return _mp_log_tails_at_huge_r(x, r, p)[1]
         return mpmath.log(mpmath.betainc(r, x, p, 1, regularized=True))
 
     def log_sf(self, x: Numeric, r: Boxable, p: Boxable) -> Boxable:

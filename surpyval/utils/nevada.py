@@ -578,6 +578,10 @@ class NevadaTable:
         (:attr:`age`) and survivors (:attr:`survivors`). The returns given
         only as totals have already happened, so they are not forecast.
 
+        A forecast is for a fleet over calendar periods; ``count``, on the
+        models that have it, gives the distribution of the number of
+        events in a period.
+
         Parameters
         ----------
         model : fitted model

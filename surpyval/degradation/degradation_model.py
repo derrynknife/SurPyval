@@ -19,6 +19,7 @@ import numpy.typing as npt
 from scipy.integrate import quad
 
 from surpyval import plotting
+from surpyval._function_bounds import within_one
 from surpyval.serialisation import (
     SerialisableMixin,
     require_model_tag,
@@ -30,8 +31,10 @@ from surpyval.univariate.regression.parametric_regression_model import (
 )
 from surpyval.univariate.regression.tvc_schedule import StepSchedule
 from surpyval.utils.linalg import psd_precision, psd_root
+from surpyval.utils.no_maximum import maximum_entry, restored_maximum
+from surpyval.utils.quantile_bounds import inverted_curve
 from surpyval.utils.rng import as_generator
-from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.shapes import check_paired_rows, keeps_query_shape
 from surpyval.utils.units import axis_label
 from surpyval.utils.validation import (
     BOUNDS,
@@ -43,6 +46,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._bounds import (
     analytic_cb,
@@ -56,6 +60,7 @@ from ._clock import (
     covariates_by_name,
     stress_row,
 )
+from ._linear_passage import LinearPassage, linear_passage
 from ._measurements import validate_xy
 from .path_models import (
     PathModel,
@@ -198,6 +203,7 @@ def _quantiles(samples: npt.NDArray, q: list[float]) -> npt.NDArray:
     return np.where(out > finite.max(), np.inf, out)
 
 
+@names_its_missing_bounds
 class DegradationModel(SerialisableMixin):
     """
     A fitted degradation analysis model.
@@ -335,6 +341,15 @@ class DegradationModel(SerialisableMixin):
         a crossing extrapolated past its last reading, not seen within
         its readings. The summary counts them. ``None`` for a clock model
         restored from a dictionary saved before the flag was kept.
+    maximum : str
+        Whether the population fit, the likelihood that this model itself
+        maximises, reached a maximum: ``"not proven"`` where it passes the
+        checks at the point it reports, ``"unverified"`` where it does not
+        (it warned), and ``"not applicable"`` with
+        ``population_method="moments"``, which maximises none. For a path
+        that is not linear in its parameters it is the likelihood of the
+        last linearisation. The life distribution's own fit has its own:
+        ``life_model.maximum``.
 
     Examples
     --------
@@ -394,6 +409,7 @@ class DegradationModel(SerialisableMixin):
     censored_units: list | None
     censored_at: dict | None
     extrapolated: npt.NDArray | None
+    maximum: str
     # Recorded after construction so the bootstrap bounds can rerun the fit.
     _distribution: Any
     _how: str
@@ -429,7 +445,9 @@ class DegradationModel(SerialisableMixin):
         censored_units: list | None = None,
         censored_at: dict | None = None,
         extrapolated: npt.ArrayLike | None = None,
+        maximum: str = "unknown",
     ) -> None:
+        self.maximum = maximum
         self.x = x
         self.y = y
         self.i = i
@@ -557,6 +575,7 @@ class DegradationModel(SerialisableMixin):
                 ),
                 **self._clock_dict(),
                 **self._running_dict(),
+                **maximum_entry(self.maximum),
                 # only for a model fitted with named covariates, so other
                 # dicts are unchanged (an older reader ignores the key)
                 **({} if self.Z_cols is None else {"Z_cols": self.Z_cols}),
@@ -659,6 +678,14 @@ class DegradationModel(SerialisableMixin):
                 }
             ),
             extrapolated=model_dict.get("extrapolated"),
+            maximum=restored_maximum(
+                model_dict,
+                (
+                    "unknown"
+                    if model_dict["population_method"] == "reml"
+                    else "not applicable"
+                ),
+            ),
         )
         if out.extrapolated is None and out.acceleration is None:
             # saved before the flag was kept: a failure time past the
@@ -1140,10 +1167,20 @@ class DegradationModel(SerialisableMixin):
         a prior, the new unit's measurements as the likelihood (with
         the pooled ``measurement_var`` as the noise variance), and the
         Gaussian posterior of the unit's path parameters is pushed
-        through the threshold crossing by Monte Carlo. The posterior
+        through the threshold crossing. The posterior
         is exact (conjugate) for path models that are linear in their
         parameters, and an iterated-linearisation (Laplace)
         approximation otherwise.
+
+        For the ``Linear``, ``Logarithmic`` and ``LloydLipow`` paths
+        (without ``links``) the failure time's distribution is known, and
+        the medians, intervals and probabilities are calculated from it.
+        For the others they are those of ``n_samples`` Monte Carlo draws.
+
+        The population is taken as known, at its estimates. With few
+        units it is not, and the interval is too short:
+        ``DegradationAnalysis.fit_bayes`` gives one that averages over the
+        population too.
 
         Compared to :meth:`predict_failure_time`, this shrinks short
         or noisy trajectories toward the population instead of
@@ -1187,8 +1224,8 @@ class DegradationModel(SerialisableMixin):
             intervals, between 0 and 1. Defaults to 0.05 (95%
             intervals).
         n_samples : int, optional
-            Number of Monte Carlo posterior samples (at least one).
-            Defaults to 10,000.
+            Number of Monte Carlo posterior samples (at least one), the
+            result's ``samples``. Defaults to 10,000.
         random_state : int or numpy.random.Generator, optional
             Seed or generator for reproducible sampling. ``None`` (the default)
             seeds from numpy's global RNG, so ``np.random.seed`` controls it.
@@ -1219,7 +1256,7 @@ class DegradationModel(SerialisableMixin):
         >>> round(pred.failure_time), round(pred.rul)
         (1473, 1173)
         >>> [round(v) for v in pred.failure_time_interval]
-        [1395, 1562]
+        [1394, 1563]
         """
         check_alpha_ci(alpha_ci)
         # a numerically-zero variance (exact path fits) makes the
@@ -1303,21 +1340,44 @@ class DegradationModel(SerialisableMixin):
 
         age = float(x_arr.max())
         quantiles = [0.5, alpha_ci / 2.0, 1.0 - alpha_ci / 2.0]
-        ft_med, ft_lower, ft_upper = _quantiles(failure_times, quantiles)
-        rul_samples = failure_times - age
-        rul_med, rul_lower, rul_upper = _quantiles(rul_samples, quantiles)
+        # (a unit read only at time 0 has no reading that finds it failed)
+        law = (
+            self._exact_passage(posterior_mean, posterior_cov)
+            if linked is None and (path_x > 0).any()
+            else None
+        )
+        if law is None:
+            at_quantiles = _quantiles(failure_times, quantiles)
+            prob_failed = float((failure_times <= age).mean())
+            prob_never_fails = float(never.mean())
+        else:
+            at_quantiles = law.qf(quantiles)
+            if clock is not None:
+                at_quantiles = clock.calendar(at_quantiles)
+            prob_failed = float(law.ff([float(path_x.max())])[0])
+            prob_never_fails = law.never
+        ft_med, ft_lower, ft_upper = at_quantiles
 
         return RULPrediction(
             failure_time=float(ft_med),
             failure_time_interval=(float(ft_lower), float(ft_upper)),
-            rul=float(rul_med),
-            rul_interval=(float(rul_lower), float(rul_upper)),
-            prob_failed=float((failure_times <= age).mean()),
-            prob_never_fails=float(never.mean()),
+            rul=float(ft_med - age),
+            rul_interval=(float(ft_lower - age), float(ft_upper - age)),
+            prob_failed=prob_failed,
+            prob_never_fails=prob_never_fails,
             posterior_mean=posterior_mean,
             posterior_cov=posterior_cov,
             alpha_ci=alpha_ci,
             samples=failure_times,
+        )
+
+    def _exact_passage(
+        self, mean: npt.NDArray, cov: npt.NDArray
+    ) -> LinearPassage | None:
+        """The failure time's exact law (on the path's clock) for normal
+        path parameters, or ``None`` where there is none."""
+        return linear_passage(
+            self.path_model, mean, cov, self.threshold, self._failure_side
         )
 
     def _path_posterior(
@@ -1569,12 +1629,18 @@ class DegradationModel(SerialisableMixin):
     ) -> InducedFailureDistribution:
         """
         The population failure-time distribution induced by the path model
-        (the Lu-Meeker approach), as a Monte-Carlo diagnostic complement to the
+        (the Lu-Meeker approach), as a diagnostic complement to the
         pseudo-failure-time ``life_model``.
 
         Path parameters are drawn from the fitted population distribution
         ``theta ~ N(path_param_mean, path_param_cov)`` and each draw is pushed
         through the path model's ``inv_path(threshold)`` to a failure time.
+        For the ``Linear``, ``Logarithmic`` and ``LloydLipow`` paths
+        (without ``links``, and at a constant stress) that time's
+        distribution is known, and the result's ``ff``, ``sf``, ``qf``,
+        ``median`` and ``prob_never_fails`` are calculated from it, not from
+        the draws.
+
         This derives the population life directly from the path model, rather
         than via each unit's noisy extrapolated failure time. Overlaying the
         returned distribution's ``ff`` on this model's own ``ff`` is a check
@@ -1585,7 +1651,7 @@ class DegradationModel(SerialisableMixin):
         (:meth:`induced_cb`). Its number differs from this one: it is at
         the maximum-likelihood fit of the readings (here, the model's own
         moment or REML estimates), and it is the probability of being past
-        the threshold at a time (here, of first passage, by simulation);
+        the threshold at a time (here, of first passage);
         the two estimands agree for a path that does not come back from
         the failed side.
 
@@ -1613,7 +1679,7 @@ class DegradationModel(SerialisableMixin):
         Returns
         -------
         InducedFailureDistribution
-            The Monte-Carlo induced failure-time distribution.
+            The induced failure-time distribution.
 
         Examples
         --------
@@ -1631,7 +1697,7 @@ class DegradationModel(SerialisableMixin):
         >>> induced = model.induced_life(random_state=0)
         >>> round(induced.median()), round(float(model.qf(0.5)))
         (1452, 1472)
-        >>> induced.prob_never_fails
+        >>> round(induced.prob_never_fails, 6)
         0.0
         """
         if self._is_clock:
@@ -1662,8 +1728,9 @@ class DegradationModel(SerialisableMixin):
             theta = linked.to_natural(theta)
 
         t = self._induced_times(theta)
+        law = self._exact_passage(mean, cov) if linked is None else None
         return InducedFailureDistribution(
-            t, self.threshold, self.path_model.name, stress=stress
+            t, self.threshold, self.path_model.name, stress=stress, law=law
         )
 
     @keeps_query_shape
@@ -1691,7 +1758,7 @@ class DegradationModel(SerialisableMixin):
         which ``F`` depends: Verbeke & Molenberghs 2000, section 6.2), so
         :meth:`induced_cb` bounds this estimate.
 
-        :meth:`induced_life` is the same idea by simulation, and gives a
+        :meth:`induced_life` is the same idea for any path, and gives a
         different number for two reasons: another estimator (it draws from
         the model's own population estimates, by moments or REML, where
         this is the maximum-likelihood fit) and another estimand (first
@@ -1744,7 +1811,7 @@ class DegradationModel(SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "lr",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: int | None = None,
     ) -> npt.NDArray:
         """
@@ -1792,7 +1859,7 @@ class DegradationModel(SerialisableMixin):
             The kind of bound, above. Default ``'lr'``.
         n_boot : int, optional
             Bootstrap resamples (``method='bootstrap'`` or ``'bca'``).
-            Default 200.
+            Default 1000.
         random_state : int or numpy.random.Generator, optional
             Seed or generator for the bootstrap resampling. ``None`` (the
             default) seeds from numpy's global RNG.
@@ -1875,11 +1942,17 @@ class DegradationModel(SerialisableMixin):
         root = psd_root(np.asarray(self.path_param_cov, dtype=float))
         theta = mean + rng.standard_normal((n_samples, mean.size)) @ root.T
         tau = self._induced_times(theta)
+        # at a constant stress the clock runs at one rate
+        law = None
+        if clock.rate is not None:
+            law = self._exact_passage(mean, np.asarray(self.path_param_cov))
         return InducedFailureDistribution(
             clock.inverse(tau),
             self.threshold,
             self.path_model.name,
             stress=stress,
+            law=law,
+            rate=1.0 if clock.rate is None else float(clock.rate),
         )
 
     def _reg_qf(self, p: npt.ArrayLike, Z: Any) -> npt.NDArray:
@@ -2010,7 +2083,7 @@ class DegradationModel(SerialisableMixin):
           and the path fits, and the clock's own uncertainty is the last
           block. Derived for ``population_method="moments"`` (the profile
           least-squares clock); a ``"reml"`` model raises
-          ``NotImplementedError`` and points to the bootstrap.
+          a ``ValueError`` and points to the bootstrap.
         """
         return life_parameter_covariance(self, method=method)
 
@@ -2023,7 +2096,7 @@ class DegradationModel(SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: int | None = None,
     ) -> npt.NDArray:
         r"""
@@ -2079,7 +2152,7 @@ class DegradationModel(SerialisableMixin):
             supports the bootstrap ones only.
         n_boot : int, optional
             Bootstrap resamples (``method='bootstrap'`` or ``'bca'``).
-            Default 200.
+            Default 1000.
         random_state : int or numpy.random.Generator, optional
             Seed or generator for the bootstrap resampling. ``None`` (the
             default) seeds from numpy's global RNG, so ``np.random.seed``
@@ -2093,26 +2166,7 @@ class DegradationModel(SerialisableMixin):
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
-        refuse_analytic("DegradationModel.cb", method)
-        method = check_bound_method(
-            self,
-            "cb",
-            method,
-            ("wald", "bootstrap", "bca"),
-            lr=(
-                "the life model is fitted to pseudo failure times, a "
-                "two-stage estimator with no joint likelihood to profile "
-                "(Meeker & Escobar 1998, ch. 13, approximate degradation "
-                "analysis); a likelihood-ratio "
-                "bound of the life fit alone treats them as observed and is "
-                "too narrow",
-                "method='bootstrap', which reruns both stages, or the "
-                "default Wald bound with its two-stage correction; for a "
-                "path linear in its parameters fitted without stress, "
-                "induced_cb bounds the failure probability induced by the "
-                "path model by likelihood ratio",
-            ),
-        )
+        method = self._bound_kind("cb", method)
         if self._is_clock:
             self._clock(Z)  # validates the stress
             Z = self._covariates(Z)
@@ -2131,6 +2185,158 @@ class DegradationModel(SerialisableMixin):
             Z=Z,
             kind=method,
         )
+
+    def _bound_kind(self, name: str, method: Any) -> str:
+        """The kind of bound asked of the bound method ``name``; the
+        likelihood ratio is refused, with the reason."""
+        refuse_analytic(f"DegradationModel.{name}", method)
+        return check_bound_method(
+            self,
+            name,
+            method,
+            ("wald", "bootstrap", "bca"),
+            lr=(
+                "the life model is fitted to pseudo failure times, a "
+                "two-stage estimator with no joint likelihood to profile "
+                "(Meeker & Escobar 1998, ch. 13, approximate degradation "
+                "analysis); a likelihood-ratio "
+                "bound of the life fit alone treats them as observed and is "
+                "too narrow",
+                "method='bootstrap', which reruns both stages, or the "
+                "default Wald bound with its two-stage correction; for a "
+                "path linear in its parameters fitted without stress, "
+                "induced_cb bounds the failure probability induced by the "
+                "path model by likelihood ratio",
+            ),
+        )
+
+    def quantile_cb(
+        self,
+        p: npt.ArrayLike,
+        Z: Any = None,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: int | None = None,
+    ) -> npt.NDArray:
+        """
+        Confidence bounds on the quantiles :meth:`qf` of the life (the B10
+        life at ``p=0.1``), which carry the error of both stages, as
+        :meth:`cb` does.
+
+        ``method="wald"`` (the default) reads them from :meth:`cb`'s
+        two-stage bounds on the survival function: the times at which the
+        bound on it is ``1 - p``. An upper end is ``inf`` where that bound
+        never falls so far. ``method="bootstrap"`` and ``"bca"`` are the
+        percentile and BCa intervals of the quantiles of the refits, both
+        stages rerun on each resample of the units.
+
+        Parameters
+        ----------
+        p : array like or scalar
+            The probabilities of failure; the bounds are ``nan`` at 0 and
+            1, whose times are the ends of the support, and, with a
+            warning, outside them.
+        Z : array like, optional
+            The stress, as for :meth:`qf`: one row for every ``p``, or a
+            row for each.
+        alpha_ci, bound, method, n_boot, random_state
+            As for :meth:`cb`.
+
+        Returns
+        -------
+        numpy array
+            The bounds, one for each ``p``, with ``[lower, upper]`` on a
+            last axis for a two-sided bound.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval import DegradationAnalysis
+        >>> rng = np.random.default_rng(1)
+        >>> x = np.tile([0.0, 100.0, 200.0, 300.0], 12)
+        >>> unit = np.repeat(np.arange(12), 4)
+        >>> start, rate = rng.normal(5, 1, 12), rng.normal(0.1, 0.02, 12)
+        >>> y = start[unit] + rate[unit] * x
+        >>> model = DegradationAnalysis.fit(
+        ...     x, y + rng.normal(0, 0.5, 48), unit, threshold=60.0
+        ... )
+        >>> model.qf([0.1, 0.5]).round(0)
+        array([467., 565.])
+        >>> model.quantile_cb([0.1, 0.5]).round(0)
+        array([[369., 514.],
+               [512., 599.]])
+        """
+        check_option("bound", bound, BOUNDS)
+        check_alpha_ci(alpha_ci)
+        method = self._bound_kind("quantile_cb", method)
+        if self._is_clock:
+            self._clock(Z)  # validates the stress
+            Z = self._covariates(Z)
+        else:
+            Z = self._predict_Z(Z)
+        shape = np.shape(p)
+        u = within_one(p)
+        rows = [Z]
+        if self.is_accelerated and not self._is_clock:
+            rows = list(np.atleast_2d(np.asarray(Z, dtype=float)))
+            check_paired_rows(u.size, len(rows), grid=False, at="probability")
+        if len(rows) > 1 and u.size == 1:
+            u, shape = np.repeat(u, len(rows)), (len(rows),)
+        if method != "wald":
+            out = np.full(
+                u.shape + ((2,) if bound == "two-sided" else ()), np.nan
+            )
+            ok = np.isfinite(u)
+            if ok.any():
+                paired = Z if len(rows) == 1 else np.asarray(rows)[ok]
+                out[ok] = bootstrap_cb(
+                    self,
+                    u[ok],
+                    "qf",
+                    alpha_ci,
+                    bound,
+                    n_boot,
+                    random_state,
+                    Z=paired,
+                    kind=method,
+                )
+            return out.reshape(shape + out.shape[1:])[()]
+        life = self.life_model
+        dist = life.dist if isinstance(life, Parametric) else life.distribution
+        start = float(dist.support[0]) + float(
+            getattr(life, "gamma", 0.0) or 0.0
+        )
+        ends = []
+        for k in range(len(rows)):
+            row = rows[k]
+            some = u if len(rows) == 1 else u[k : k + 1]
+            at = (some,) if row is None else (some, row)
+            middle = np.ravel(self.qf(*at))
+            half = float(np.ravel(self.qf(0.5, *at[1:]))[0])
+
+            def sf_bound(
+                t: float, side: str, level: float, row: Any = row
+            ) -> float:
+                return float(
+                    np.ravel(analytic_cb(self, t, "sf", level, side, Z=row))[0]
+                )
+
+            typical = half - start if np.isfinite(start) else abs(half)
+            ends.append(
+                inverted_curve(
+                    sf_bound,
+                    middle,
+                    some,
+                    start,
+                    typical if np.isfinite(typical) and typical > 0 else 1.0,
+                    alpha_ci,
+                    bound,
+                )
+            )
+        found = np.concatenate(ends)
+        return found.reshape(shape + found.shape[1:])[()]
 
     def plot(self, ax: Any = None) -> Any:
         """

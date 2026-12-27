@@ -4,7 +4,6 @@ import functools
 import inspect
 import types
 from collections.abc import Callable
-from math import comb
 from typing import TYPE_CHECKING, Any
 
 import autograd.numpy as np
@@ -15,7 +14,11 @@ from autograd.numpy.numpy_boxes import ArrayBox
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.shapes import numeric_array
-from surpyval.utils.share_window import FEW_DIGITS, log_share_of_window
+from surpyval.utils.share_window import (
+    FEW_DIGITS,
+    log_alive,
+    log_share_of_window,
+)
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
@@ -23,6 +26,7 @@ from surpyval.utils.validation import (
     all_in_unit_interval,
     warn_outside_unit_interval,
 )
+from surpyval.utils.ways_out import refuses_other_letters
 
 # The estimation machinery lives in ``optimised_fit`` and ``_fit_inputs``;
 # its public names are importable from here as they always were.
@@ -31,6 +35,7 @@ from ._fit_inputs import (  # noqa: F401
     OutsideSupportError,
     normalise_how,
 )
+from ._moments import central_variance, shifted_moment
 from ._residual_life import continuous_mrl, discrete_mrl
 from .optimised_fit import METHOD_FUNC_DICT, OptimisedFitMixin  # noqa: F401
 from .parametric import Parametric, uniform_draws
@@ -135,7 +140,7 @@ _OUTSIDE_SUPPORT: dict[str, tuple[float, float]] = {
 _TINY = float(np.finfo(float).tiny)
 
 
-def _raw(value: Any) -> Any:
+def unboxed(value: Any) -> Any:
     """``value`` with any autograd box removed (a plain float or array)."""
     while isinstance(value, ArrayBox):
         value = value._value
@@ -246,6 +251,54 @@ def _support_guarded(
     # point inside the support itself (``_array_inputs``).
     guarded._inside = fn  # type: ignore[attr-defined]
     return guarded
+
+
+# What a distribution on counts has between two of them: ``df``, ``hf`` and
+# ``log_df`` are those of no failure, and the others hold (``None``) their
+# value at the count below.
+_BETWEEN_COUNTS: dict[str, float | None] = {
+    "sf": None,
+    "ff": None,
+    "Hf": None,
+    "log_sf": None,
+    "log_ff": None,
+    "df": 0.0,
+    "hf": 0.0,
+    "log_df": -np.inf,
+}
+
+
+def _held_between_counts(
+    fn: Callable[..., Any], between: float | None
+) -> Callable[..., Any]:
+    """Wrap the function of a distribution on counts so that between two
+    whole counts it is what it is there: nothing fails between them, so
+    ``sf(2.5)`` is ``sf(2)`` and ``df(2.5)`` is 0 (``between``; ``None``
+    for a function that holds its value at the count below).
+
+    The formulas are those of a whole count, and most run on smoothly
+    between two: a Geometric's ``sf(0.5)`` was 0.84 where every unit still
+    runs, and a continuous cause competing with it had 17% too few
+    failures. The count below is ``floor``'s, so ``2.9999999999999996`` is
+    2, and an age below 0 is below the first count. Whole counts take the
+    unwrapped path untouched."""
+
+    @functools.wraps(fn)
+    def held(self: ParametricFitter, x: Any, *params: Any) -> Any:
+        # (a floor has no derivative: nothing differentiates a count)
+        if isinstance(x, ArrayBox):
+            return fn(self, x, *params)
+        below = onp.floor(x)
+        whole = below == x
+        if onp.all(whole):
+            return fn(self, x, *params)
+        out = fn(self, below, *params)
+        if between is not None:
+            out = np.where(whole, out, between)
+        return out[()] if isinstance(out, np.ndarray) else out
+
+    held._held_between_counts = True  # type: ignore[attr-defined]
+    return held
 
 
 # Python's own numbers, as a query is given
@@ -393,7 +446,54 @@ def _array_inputs(fn: Callable[..., Any]) -> Callable[..., Any]:
     return wrapped
 
 
-def _log1mexp(d: Any) -> Any:
+#: The functions of the parameters alone that ``_number_inputs`` wraps.
+_SUMMARIES = ("mean", "moment", "entropy")
+
+
+def _number_inputs(fn: Callable[..., Any]) -> Callable[..., Any]:
+    """Wrap a distribution's mean, moment or entropy so that no Python number
+    among its parameters is too large for it (#2043). The power of one that
+    is past the doubles raises, where numpy's is infinite, and the answer is
+    then infinite or found another way: the formula is evaluated again with
+    numpy's numbers. All other calls are the formula's own, to the type of
+    the answer. An overflow or a division by zero in numpy is not warned
+    about, as in ``_array_inputs``."""
+    # (the arguments that are not parameters: self, and a moment's order)
+    names = list(inspect.signature(fn).parameters)
+    keep = 2 if fn.__name__ == "moment" else 1
+    not_parameters = names[:keep]
+
+    def number(value: Any) -> Any:
+        return onp.float64(value) if type(value) in _NUMBERS else value
+
+    def held(value: Any) -> Any:
+        # (numpy has no logarithm of a whole number past its integers)
+        large = type(value) is int and abs(value) > 2**53
+        return float(value) if large else value
+
+    @functools.wraps(fn)
+    def wrapped(*args: Any, **kwargs: Any) -> Any:
+        def with_each(each: Callable[[Any], Any]) -> Any:
+            return fn(
+                *args[:keep],
+                *map(each, args[keep:]),
+                **{
+                    k: v if k in not_parameters else each(v)
+                    for k, v in kwargs.items()
+                },
+            )
+
+        with np.errstate(over="ignore", divide="ignore"):
+            try:
+                return with_each(held)
+            except (OverflowError, ZeroDivisionError):
+                return with_each(number)
+
+    wrapped._number_inputs = True  # type: ignore[attr-defined]
+    return wrapped
+
+
+def log1mexp(d: Any) -> Any:
     """``log(1 - exp(-d))`` for ``d >= 0``, exact at both ends: through
     ``expm1`` below ``log 2`` and ``log1p`` above it (Maechler, 2012). Each
     branch sees only arguments it is finite on, for autograd's sake; ``d =
@@ -649,6 +749,10 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
     # validation and callers branch on the trait.
     discrete: bool = False
 
+    # Whether that mass is on the whole counts of a time, between which the
+    # functions hold steady (``_held_between_counts``).
+    _on_counts: bool = False
+
     #: The ``repr``: ``Weibull: parametric fitter`` (#614).
     fitter_kind = "parametric fitter"
 
@@ -695,8 +799,9 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
     def __init_subclass__(cls, **kwargs: Any) -> None:
         # Every continuous distribution's own sf, ff, df, hf, Hf and log
         # functions are guarded outside its support (see
-        # ``_support_guarded``). The discrete ones guard their integer
-        # supports themselves, as their docstrings describe.
+        # ``_support_guarded``). The discrete ones guard the ends of their
+        # integer supports themselves, as their docstrings describe, and
+        # hold steady between two counts (``_held_between_counts``).
         super().__init_subclass__(**kwargs)
         # Innermost, surpyval's own formulas run on plain numpy where
         # nothing is being differentiated (``_untraced_plain``).
@@ -712,12 +817,25 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
                 fn = cls.__dict__.get(name)
                 if callable(fn) and not getattr(fn, "_support_guarded", False):
                     setattr(cls, name, _support_guarded(fn, below, above))
+        elif cls._on_counts:
+            for name, between in _BETWEEN_COUNTS.items():
+                fn = cls.__dict__.get(name)
+                if callable(fn) and not getattr(
+                    fn, "_held_between_counts", False
+                ):
+                    setattr(cls, name, _held_between_counts(fn, between))
         # Then every distribution's functions take lists and NaNs (see
         # ``_array_inputs``), outermost, so the guard sees an array.
         for name in _QUERY_FUNCTIONS:
             fn = cls.__dict__.get(name)
             if callable(fn) and not getattr(fn, "_array_inputs", False):
                 setattr(cls, name, _array_inputs(fn))
+        for name in _SUMMARIES:
+            fn = cls.__dict__.get(name)
+            if isinstance(fn, types.FunctionType) and not hasattr(
+                fn, "_number_inputs"
+            ):
+                setattr(cls, name, _number_inputs(fn))
 
     def _support_edges(self, *params: Any) -> tuple[float, float]:
         """The support ``(lower, upper)`` at ``params``: the declared one,
@@ -726,9 +844,9 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         the 4-parameter Beta)."""
         lo, hi = (float(v) for v in self.support)
         if lo != lo:  # NaN
-            lo = float(_raw(params[self.support_param_index[0]]))
+            lo = float(unboxed(params[self.support_param_index[0]]))
         if hi != hi:
-            hi = float(_raw(params[self.support_param_index[1]]))
+            hi = float(unboxed(params[self.support_param_index[1]]))
         return lo, hi
 
     @property
@@ -1096,16 +1214,27 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         *dist_params, gamma, f0, p = params
         early = x < 0
         x = self._shifted_censored(x, gamma)
-        if _raw(f0) != 0 and np.any(early):
+        if unboxed(f0) != 0 and np.any(early):
             # (the mass at 0 is still ahead of a unit seen before 0)
             F = self.ff(x, *dist_params)
             mass = np.where(early, 0.0, 1.0)
-            return np.sum(n * np.log1p(-(f0 * mass + (p - f0) * F)))
-        if p == 1:
+            dead = f0 * mass + (p - f0) * F
+            few = unboxed(1.0 - dead) < FEW_DIGITS
+            if not np.any(few):
+                return np.sum(n * np.log1p(-dead))
+            alive = 1.0 - dead
+        elif p == 1:
             return np.sum(n * (np.log1p(-f0) + self.log_sf(x, *dist_params)))
         else:
-            F = self.ff(x, *dist_params)
-            return np.sum(n * np.log(1 - f0 - (p - f0) * F))
+            alive = 1 - f0 - (p - f0) * self.ff(x, *dist_params)
+            few = unboxed(alive) < FEW_DIGITS
+            if not np.any(few):
+                return np.sum(n * np.log(alive))
+
+        def log_sf(at: Any) -> Any:
+            return self.log_sf(at, *dist_params)
+
+        return np.sum(n * log_alive(alive, few, log_sf, x, early, f0, p))
 
     @_check_x_not_empty
     def ll_left_censored(
@@ -1215,11 +1344,11 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         if not self.discrete:
             edge, top = self._support_edges(*dist_params)
             if np.isfinite(edge):
-                lo_evaluated = lo_finite & (xl - _raw(gamma) > edge)
+                lo_evaluated = lo_finite & (xl - unboxed(gamma) > edge)
                 # Inside the support, should no bound be left to stand in
                 stand_in = (
                     0.5 * (edge + top) if np.isfinite(top) else edge + 1.0
-                ) + float(_raw(gamma))
+                ) + float(unboxed(gamma))
 
         # ``xl`` and ``xr`` are data, never traced, so this substitution
         # is invisible to autograd -- it only changes what the CDF is
@@ -1298,10 +1427,8 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         # with a share, truncated on both sides, had a deviance of 0.53
         # for 37 far from the data, and the searches took that for a
         # better fit; a window that is 0 makes the likelihood infinite.
-        if self.discrete:
-            return np.log(window)
-        if _raw(f0) != 0 or _raw(p) != 1:
-            few = _raw(window) < np.maximum(FEW_DIGITS * _raw(upper), _TINY)
+        few = unboxed(window) < np.maximum(FEW_DIGITS * unboxed(upper), _TINY)
+        if unboxed(f0) != 0 or unboxed(p) != 1:
             if not np.any(few):
                 return np.log(window)
             # (one of these windows stands in for each of the others)
@@ -1322,14 +1449,18 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         # ``log S(l) + log(1 - S(r) / S(l))``, exact however small S is.
         # Each form is evaluated only where it is used (a stand-in
         # elsewhere), so the other cannot put a NaN into the gradient.
-        upper_tail = lo_finite & (_raw(lower) > 0.5)
+        # (A discrete distribution's only where digits are lost: it is the
+        # slower of the two there, for a few rows as a rule.)
+        upper_tail = lo_finite & (unboxed(lower) > 0.5)
+        if self.discrete:
+            upper_tail = upper_tail & few
         # In the lower tail the difference keeps its digits, but the CDFs
         # themselves underflow: a window below the smallest normal float
         # has lost them, and at 0 its log is -inf (a truncation window
         # whose log is then -inf - -inf, NaN). There it is taken in log
         # space from ``log_ff``, ``log F(r) + log(1 - F(l) / F(r))``
         # (#594). Only such windows: elsewhere nothing changes.
-        lower_tail = hi_finite & ~upper_tail & (_raw(window) < _TINY)
+        lower_tail = hi_finite & ~upper_tail & (unboxed(window) < _TINY)
         if np.any(lower_tail):
             return self._log_windows(
                 xl_safe - gamma,
@@ -1353,7 +1484,7 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             ),
             -np.inf,
         )
-        tail = log_sl + _log1mexp(np.maximum(log_sl - log_sr, 0.0))
+        tail = log_sl + log1mexp(np.maximum(log_sl - log_sr, 0.0))
         body = np.log(np.where(upper_tail, 1.0, window))
         return np.where(upper_tail, tail, body)
 
@@ -1379,7 +1510,7 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         # A stand-in for the rows outside the tail, taken off the traced
         # bounds: with an offset they carry ``gamma``, and ``float`` of
         # a traced value raised a TypeError mid-search (#622)
-        in_low = float(_raw(xr)[lower_tail][0])
+        in_low = float(unboxed(xr)[lower_tail][0])
         log_fr = log_ff(np.where(lower_tail, xr, in_low), *dist_params)
         with_l = lower_tail & lo_evaluated
         log_fl = np.where(
@@ -1387,16 +1518,16 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             log_ff(np.where(with_l, xl, in_low), *dist_params),
             -np.inf,
         )
-        low = lower_tail & np.isfinite(_raw(log_fr))
+        low = lower_tail & np.isfinite(unboxed(log_fr))
         d = np.where(low, log_fr - log_fl, 1.0)
         out = np.where(
             low,
-            np.where(low, log_fr, 0.0) + _log1mexp(np.maximum(d, 0.0)),
+            np.where(low, log_fr, 0.0) + log1mexp(np.maximum(d, 0.0)),
             np.log(np.where(upper_tail | low, 1.0, window)),
         )
         if not np.any(upper_tail):
             return out
-        in_tail = float(_raw(xl)[upper_tail][0])
+        in_tail = float(unboxed(xl)[upper_tail][0])
         log_sl = log_sf(np.where(upper_tail, xl, in_tail), *dist_params)
         log_sr = np.where(
             upper_tail & hi_finite,
@@ -1405,7 +1536,7 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             ),
             -np.inf,
         )
-        tail = log_sl + _log1mexp(np.maximum(log_sl - log_sr, 0.0))
+        tail = log_sl + log1mexp(np.maximum(log_sl - log_sr, 0.0))
         return np.where(upper_tail, tail, out)
 
     def _log_likelihood(
@@ -1441,23 +1572,36 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         its hazard ratio: ``log(1 - f0 [mass] - (p - f0) F(y - gamma))``,
         with the zero-inflation mass ``f0`` counted where ``mass`` is
         true. From ``log_sf`` where ``p = 1``, precise in the upper
-        tail; a continuous distribution's time is held at its support's
-        lower edge, where ``R`` is 1."""
+        tail, and where so few are alive that 1 less that has lost its
+        digits (``log_alive``); a continuous distribution's time is held at
+        its support's lower edge, where ``R`` is 1."""
         gamma, f0, p = extra
         y = y - gamma
         if not self.discrete:
             lo = float(self.support[0])
             if np.isfinite(lo):
                 y = np.maximum(y, lo)
-        if _raw(p) == 1 and _raw(f0) == 0:
+        if unboxed(p) == 1 and unboxed(f0) == 0:
             return self.log_sf(y, *dist_params)
-        if _raw(p) == 1:
+        if unboxed(p) == 1:
             return np.where(
                 mass,
                 np.log1p(-f0) + self.log_sf(y, *dist_params),
                 np.log1p(-(1 - f0) * self.ff(y, *dist_params)),
             )
-        return np.log1p(-(f0 * mass + (p - f0) * self.ff(y, *dist_params)))
+        dead = f0 * mass + (p - f0) * self.ff(y, *dist_params)
+        few = unboxed(1.0 - dead) < FEW_DIGITS
+        if not np.any(few):
+            return np.log1p(-dead)
+        return log_alive(
+            1.0 - dead,
+            few,
+            lambda at: self.log_sf(at, *dist_params),
+            y,
+            ~np.asarray(mass, dtype=bool),
+            f0,
+            p,
+        )
 
     def _log_windows_hr(
         self,
@@ -1490,8 +1634,26 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             self._log_sf_mix(xr_safe, dist_params, extra, xr >= 0),
             -np.inf,
         )
-        d = hr * np.maximum(log_l - log_r, 0.0)
-        return hr * log_l + _log1mexp(d)
+        d = np.maximum(log_l - log_r, 0.0)
+        # With a share or zeros ``R`` ends at the units that never fail, and
+        # far out ``d`` is the difference of two logs that share their
+        # digits. There it is taken from the window's own probability, the
+        # share ``q`` of ``R(l)``: ``1 - (1 - q) ** hr`` is
+        # ``hr q (1 - (hr - 1) q / 2)`` for so small a ``q``.
+        few = unboxed(d) < FEW_DIGITS
+        if np.any(few) and (unboxed(extra[1]) != 0 or unboxed(extra[2]) != 1):
+            log_window = self._window_log_probs(
+                self._window_inputs(xl, xr, extra[0], dist_params),
+                dist_params,
+                extra,
+                (self.ff, self.log_sf, self.log_ff),
+            )
+            log_q = log_window - log_l
+            near = hr * log_l + np.log(hr) + log_q
+            near = near - 0.5 * (hr - 1.0) * np.exp(log_q)
+            out = hr * log_l + log1mexp(hr * np.where(few, 1.0, d))
+            return np.where(few, near, out)
+        return hr * log_l + log1mexp(hr * d)
 
     def _log_likelihood_hr(
         self, data: SurpyvalData, params: tuple, hr: float
@@ -1516,10 +1678,10 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
                     * self._log_windows_hr(x - 1.0, x, dist_params, extra, hr)
                 )
             else:
-                at0 = (x == 0) if _raw(f0) != 0 else np.zeros(len(x), bool)
+                at0 = (x == 0) if unboxed(f0) != 0 else np.zeros(len(x), bool)
                 if np.any(at0):
                     alive = 1.0
-                    if _raw(gamma) < 0:
+                    if unboxed(gamma) < 0:
                         # (some have failed before the mass)
                         F = self.ff(np.array([0.0]) - gamma, *dist_params)[0]
                         alive = 1.0 - (p - f0) * F
@@ -1547,7 +1709,7 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         x, n = data.x_l, data.n_l
         if len(n):
             log_r = self._log_sf_mix(x, dist_params, extra, x >= 0)
-            ll = ll + np.sum(n * _log1mexp(-hr * log_r))
+            ll = ll + np.sum(n * log1mexp(-hr * log_r))
         if len(data.n_i):
             ll = ll + np.sum(
                 data.n_i
@@ -1585,9 +1747,7 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             base = [1.0] + [
                 float(self._moment(k, *params)) for k in range(1, n + 1)
             ]
-            return sum(
-                comb(n, k) * gamma ** (n - k) * base[k] for k in range(n + 1)
-            )
+            return shifted_moment(gamma, base)
         if hasattr(self, "moment"):
             return self.moment(n, *params)
 
@@ -1595,6 +1755,11 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             return x**n * self.df(x, *params)
 
         return quad(fun, *self.support)[0]
+
+    def _var(self, *params: Any) -> Any:
+        """The variance: a family's own closed form, or here
+        :func:`._moments.central_variance`."""
+        return central_variance(self, params)
 
     def _set_support(self, model: Any, offset: bool) -> Any:
         """Resolve and assign the fitted model's support interval.
@@ -1828,6 +1993,7 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         self._check_params(params)
         return model
 
+    @refuses_other_letters()
     def fit_bayes(
         self,
         x: Any = None,
@@ -1935,6 +2101,7 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             importance=importance,
         )
 
+    @refuses_other_letters()
     def fit_bayes_from_df(
         self,
         df: Any,

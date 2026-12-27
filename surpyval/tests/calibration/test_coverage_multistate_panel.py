@@ -25,6 +25,7 @@ import numpy as np
 from scipy.linalg import expm
 
 from surpyval.multistate import PanelMultiState
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     process_pool,
@@ -34,6 +35,15 @@ from surpyval.tests.calibration._montecarlo import (
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/multistate/",)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_coverage_of_the_panel_model_bounds",
+        "PanelMultiState",
+        ("param_cb", "cb:occupancy", "sojourn_cb"),
+        "wald",
+    ),
+)
 
 N = 200
 REPS = smoke_reps(400)

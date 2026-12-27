@@ -41,6 +41,7 @@ _BUILT = {
     "EffortClock": lambda: R.EffortClock(
         R.CrowAMSAA, ([4.0, 8.0, 12.0], [1.0, 2.0, 1.0])
     ),
+    "SplineNHPP": lambda: R.SplineNHPP(knots=1),
 }
 
 
@@ -61,7 +62,7 @@ def _outcome(call):
 
 
 def test_every_recurrent_fitter_is_checked():
-    assert len(FITTERS) == 21
+    assert len(FITTERS) == 27
 
 
 @pytest.mark.parametrize("kind", list(DATA))

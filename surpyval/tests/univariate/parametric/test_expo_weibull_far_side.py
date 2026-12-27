@@ -117,7 +117,7 @@ def _reference(data, on, at, side, least):
 def test_a_bound_reaches_the_far_side_of_the_region(name):
     data, on, at, side, was, reaches = CASES[name]
     model = _fit(data)
-    said = {"verified": name, "local maximum": name}
+    said = {"verified": "not proven", "local maximum": name}
     assert model.maximum == said.get(name, "no finite maximum")
     least = model.neg_ll() if "c" in data else _law_neg_ll(data)
     assert _reference(data, on, at, side, least) == pytest.approx(

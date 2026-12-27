@@ -24,6 +24,8 @@ import numpy as onp
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.validation import warn_outside_unit_interval
 
+from ._moments import _WIDE, variance_about
+
 #: The log of the smallest survival probability a float holds with all
 #: its digits: below it ``exp(log_r0)`` loses them, then is 0.
 _LOG_TINY = float(onp.log(onp.finfo(float).tiny))
@@ -460,8 +462,17 @@ def var(model: Any, defective: bool) -> float:
     same = same_family(model)
     if same is not None:
         return same.var(defective=defective)
-    m1 = mean(model, defective)
-    return float(moment(model, 2, defective) - m1**2)
+    m1, m2 = mean(model, defective), moment(model, 2, defective)
+    if not onp.isfinite(m2) or m2 - m1**2 >= _WIDE * m2:
+        return float(m2 - m1**2)
+    # (a life so narrow beside its mean that the difference loses its digits)
+    return variance_about(
+        model.sf,
+        model.ff,
+        model.qf,
+        model.isf,
+        model.df if model.dist.discrete else None,
+    )
 
 
 def entropy(model: Any) -> float:

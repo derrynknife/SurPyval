@@ -207,8 +207,8 @@ def test_the_upper_side_goes_on_from_another_corner(monkeypatch):
     held, corners = module._held, module.DiscreteTimeRegressionModel
     others = corners._other_corners
 
-    def missing(y, m, X, link, g, t, start):
-        b, ll = held(y, m, X, link, g, t, start)
+    def missing(ll_of, fisher, g, t, start):
+        b, ll = held(ll_of, fisher, g, t, start)
         gone = not seen and t > short
         return b, ll - 1e3 * (t - short) if gone else ll
 
@@ -232,10 +232,10 @@ def test_a_side_not_solved_warns_where_it_is_asked_for(monkeypatch):
     short = np.log(model.Hf(5, z)) + 0.1
     held = module._held
 
-    def failing(y, m, X, link, g, t, start):
+    def failing(ll_of, fisher, g, t, start):
         if t > short:
             return start, -np.inf
-        return held(y, m, X, link, g, t, start)
+        return held(ll_of, fisher, g, t, start)
 
     monkeypatch.setattr(module, "_held", failing)
     ask = {"method": "lr", "alpha_ci": 0.1}

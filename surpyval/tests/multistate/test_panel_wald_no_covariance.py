@@ -129,7 +129,7 @@ def test_1960_each_wald_bound_with_no_covariance_warns_once(name):
 @pytest.mark.parametrize("name", CASE_NAMES)
 def test_1960_a_fit_with_a_maximum_names_simplifying_only(name):
     fit = _fixture(name)
-    assert fit.maximum == "verified"
+    assert fit.maximum == "not proven"
     model = _without_covariance(fit)
     for label, call in _wald_calls(model)[:3]:
         out, why, caught = _caught(call)
@@ -279,7 +279,7 @@ def _patched_fit(monkeypatch, value):
             warnings.simplefilter("ignore")
             fit = PanelMultiState.fit(**_DOCTEST_DATA)
     np.testing.assert_array_equal(fit._theta, theta_hat)
-    assert fit.maximum == "verified"
+    assert fit.maximum == "not proven"
     assert fit._cov_theta is None
     return fit
 

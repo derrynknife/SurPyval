@@ -104,7 +104,9 @@ def test_621_a_continuous_stress_fits_every_baseline(dist):
         model = sp.AcceleratedLife(dist, sp.life_models.GeneralLogLinear).fit(
             x, Z3, c=c
         )
-    assert model.maximum == "verified"
+    # (the likelihood of the other four is not concave with these lives)
+    proven = dist in (sp.Weibull, sp.LogNormal, sp.Exponential)
+    assert model.maximum == ("verified" if proven else "not proven")
     assert model.reg_model.n_stresses == 3
 
 

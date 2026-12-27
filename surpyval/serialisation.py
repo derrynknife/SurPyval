@@ -50,6 +50,12 @@ _TAGGED_MODELS: dict[str, str] = {
     "SemiParametricRegressionModel": (
         "surpyval.univariate.regression.semi_parametric_regression_model"
     ),
+    "CaseCohortModel": (
+        "surpyval.univariate.regression.proportional_hazards.case_cohort"
+    ),
+    "NestedCaseControlModel": (
+        "surpyval.univariate.regression.proportional_hazards.case_cohort"
+    ),
     "FrailtyModel": ("surpyval.univariate.regression.frailty.frailty_model"),
     "CoxFrailtyModel": ("surpyval.univariate.regression.frailty.cox_frailty"),
     "CoxMixedEffectsModel": (
@@ -102,18 +108,24 @@ _TAGGED_MODELS: dict[str, str] = {
     "BayesianRecurrence": "surpyval.recurrent.bayes",
     "BayesianProportionalIntensity": "surpyval.recurrent.bayes",
     "BayesianCauseSpecific": "surpyval.recurrent.bayes",
+    "BayesianJelinskiMoranda": "surpyval.recurrent.software.bayes",
+    "BayesianLittlewoodVerrall": "surpyval.recurrent.software.bayes",
     "BayesianRenewal": "surpyval.recurrent.renewal.bayes",
+    "BayesianDegradation": "surpyval.degradation.path_bayes",
     "BayesianProcessModel": "surpyval.degradation.bayes",
     "BayesianCompetingRisks": (
         "surpyval.univariate.competing_risks.parametric.bayes"
     ),
     "BayesianMultiState": "surpyval.multistate.bayes",
     "BayesianMultiStateRegression": "surpyval.multistate.bayes",
+    "BayesianPanelMultiState": "surpyval.multistate.panel_bayes",
+    "BayesianPanelMultiStateRegression": "surpyval.multistate.panel_bayes",
     "BayesianCompetingRisksRegression": (
         "surpyval.univariate.competing_risks.regression.bayes"
     ),
     "JointModel": "surpyval.univariate.joint.joint_model",
     "EquivalenceModel": "surpyval.univariate.equivalence",
+    "ServiceAgeingModel": "surpyval.univariate.service_ageing",
     "RoystonParmarModel": ("surpyval.univariate.parametric.royston_parmar"),
     "FineGrayModel": (
         "surpyval.univariate.competing_risks.regression.fine_gray"
@@ -137,6 +149,7 @@ _TAGGED_MODELS: dict[str, str] = {
     "RelativeSurvival": "surpyval.univariate.relative.net_survival",
     "ExcessHazard": "surpyval.univariate.relative.excess_hazard",
     "RateTable": "surpyval.univariate.relative.rate_table",
+    "DiscreteTimeMultiState": "surpyval.multistate.discrete_time",
     "MultiState": "surpyval.multistate.nonparametric",
     "MultiStateProportionalHazards": "surpyval.multistate.regression",
     "PanelMultiState": "surpyval.multistate.panel",
@@ -153,6 +166,14 @@ _TAGGED_MODELS: dict[str, str] = {
     "CauseSpecificNHPP": (
         "surpyval.recurrent.competing_risks.parametric.cause_specific_nhpp"
     ),
+    "CauseSpecificPanelCountMCF": (
+        "surpyval.recurrent.competing_risks.nonparametric"
+        ".cause_specific_panel_count_mcf"
+    ),
+    "CauseSpecificPanelCountRegression": (
+        "surpyval.recurrent.competing_risks.regression"
+        ".cause_specific_panel_count_regression"
+    ),
     "CauseSpecificProportionalIntensity": (
         "surpyval.recurrent.competing_risks.regression"
         ".cause_specific_proportional_intensity"
@@ -161,11 +182,22 @@ _TAGGED_MODELS: dict[str, str] = {
         "surpyval.recurrent.competing_risks.regression"
         ".cause_specific_andersen_gill"
     ),
+    "CauseSpecificFrailty": (
+        "surpyval.recurrent.competing_risks.regression"
+        ".cause_specific_frailty"
+    ),
     "NonParametricCounting": "surpyval.recurrent.nonparametric.mcf",
+    "TerminalMCF": "surpyval.recurrent.nonparametric.terminal_mcf",
     "DiscreteGrowthModel": "surpyval.recurrent.discrete_growth",
     "BinomialRegressionModel": "surpyval.univariate.binomial_regression",
     "DiscreteTimeRegressionModel": (
         "surpyval.univariate.discrete_time_regression"
+    ),
+    "CompetingRisksFrailty": (
+        "surpyval.univariate.competing_risks.regression.shared_frailty"
+    ),
+    "DiscreteTimeCompetingRisksModel": (
+        "surpyval.univariate.competing_risks.regression.discrete_time_causes"
     ),
     "JelinskiMorandaModel": "surpyval.recurrent.software.jelinski_moranda",
     "JointFrailtyModel": "surpyval.recurrent.joint_frailty",
@@ -173,6 +205,7 @@ _TAGGED_MODELS: dict[str, str] = {
         "surpyval.recurrent.software.littlewood_verrall"
     ),
     "SharedFrailtyModel": "surpyval.recurrent.shared_frailty",
+    "NestedFrailtyModel": "surpyval.recurrent.nested_frailty",
     "PanelCountMCF": "surpyval.recurrent.panel_count",
     "PanelCountRegression": "surpyval.recurrent.panel_count",
     "ParametricRecurrenceModel": (
@@ -181,8 +214,15 @@ _TAGGED_MODELS: dict[str, str] = {
     "ProportionalIntensityModel": (
         "surpyval.recurrent.regression.proportional_intensity"
     ),
+    "GhoshLinModel": "surpyval.recurrent.regression.ghosh_lin",
     "RecurrentCoxModel": "surpyval.recurrent.regression.recurrent_cox",
+    "RecurrentCoxFrailtyModel": (
+        "surpyval.recurrent.regression.recurrent_cox_frailty"
+    ),
     "RenewalModel": "surpyval.recurrent.renewal.renewal_model",
+    "RenewalRegressionModel": (
+        "surpyval.recurrent.renewal.renewal_regression"
+    ),
     "DegradationModel": "surpyval.degradation.degradation_model",
     "InducedFailureDistribution": "surpyval.degradation.rul",
     "WienerProcessModel": "surpyval.degradation.process_models",
@@ -219,9 +259,17 @@ _PARAMETERIZATIONS: dict[str, tuple[str, str]] = {
         "surpyval.multivariate.parametric.copula.copula_model",
         "CopulaModel",
     ),
+    "copula-regression": (
+        "surpyval.multivariate.parametric.copula.copula_regression_model",
+        "CopulaRegressionModel",
+    ),
     "bivariate-non-parametric": (
         "surpyval.multivariate.nonparametric.dabrowska",
         "BivariateNonParametric",
+    ),
+    "bivariate-turnbull": (
+        "surpyval.multivariate.nonparametric.bivariate_turnbull",
+        "BivariateTurnbullModel",
     ),
 }
 
@@ -319,7 +367,45 @@ _PARAMETERIZATIONS: dict[str, tuple[str, str]] = {
 # logits) for nothing it knows, and fail at its first prediction with a
 # shape error rather than ask for an upgrade. Every other document keeps
 # the schema it had.
-SCHEMA_VERSION = 7
+#
+# Schema 8 is the layout of v0.36, which a v0.35 reader (schema 7)
+# refuses. It is needed by a Bayesian Cox fit with Efron's ties on data
+# with tied failures (its target's ``"efron_steps": true``): a v0.35
+# reader would ignore the entry and draw the baseline, and any new
+# likelihood, with Breslow's ties.
+# And by a discrete-time hazard regression fitted by
+# ``fit_tvc`` (``"tvc_subject_ids"``): a v0.35 reader would ignore the
+# entry and resample the rows of one unit as units of their own, too
+# narrow or too wide a bootstrap bound.
+# It is needed too by a ParametricCompetingRisksRegression fitted jointly
+# (left- or interval-censored rows): its ``"joint"`` entry holds the
+# covariance over every cause's parameters and the joint likelihood, which
+# a reader of schema 7 would silently drop, bounding the incidences
+# without the terms between causes.
+# And by a FrailtyModel fitted with delayed entry (``"entry_selects"``):
+# its estimates assume how the units were sampled, which a reader of
+# schema 7 would drop, and print the model as one of units followed from
+# the start.
+# And by a panel multi-state model with covariates on its
+# misclassification or initial probabilities (a
+# ``"misclassification_covariates"`` or ``"initial_covariates"`` entry): a
+# schema-7 reader would ignore the entry and read the coefficients in the
+# fitted vector as initial probabilities' logits.
+# And by a regression fitted with a group penalty (a ``"penalty"`` with
+# ``"groups"``): a reader of schema 7 would drop the groups and report the
+# penalty as an elastic net's on each column.
+# And by a parametric regression on a discrete baseline, fitted by the
+# probability of each count (``"counts_likelihood"``, #2236): SurPyval 0.34
+# and before saved one fitted by a continuous life's density, wrong, under
+# an older schema, which is refused at the load.
+# And by a binomial regression fitted by Firth's penalised likelihood
+# (``"firth"``): a reader of schema 7 would take its estimates for the
+# maximum-likelihood ones and bound them by the unpenalised profile.
+# And by a Cox-Aalen model whose multiplicative covariates are so far from 0
+# that no float holds its curves there (``"middle_only"``): a reader of
+# schema 7 would take them for 0, and predict that nothing ever fails.
+# Every other document keeps the schema it had.
+SCHEMA_VERSION = 8
 
 # The schema of a document that needs more than schema 1 but is not
 # weighted.
@@ -342,6 +428,12 @@ _SCHEMA_SIGNED = 4
 # ``"joint"`` entry): v0.27's schema 4.
 _SCHEMA_JOINT = 4
 
+# The schema of a jointly fitted ParametricCompetingRisksRegression.
+_SCHEMA_JOINT_REGRESSION = 8
+
+# The schema of a frailty model fitted with delayed entry.
+_SCHEMA_ENTRY_FRAILTY = 8
+
 # The schema of data with states (``"s"``): v0.27's schema 4.
 _SCHEMA_STATES = 4
 
@@ -363,6 +455,20 @@ _SCHEMA_ACCELERATED_JOINT = 5
 _SCHEMA_SPLINE_PATH = 6
 # A panel multi-state model with misclassified states (schema 7).
 _SCHEMA_HIDDEN_PANEL = 7
+# A Bayesian Cox fit with Efron's ties on tied failures (schema 8).
+_SCHEMA_EFRON_BAYES = 8
+# A discrete-time hazard regression fitted by ``fit_tvc`` (schema 8).
+SCHEMA_UNIT_ROWS = 8
+# A binomial regression fitted by Firth's penalised likelihood (schema 8).
+SCHEMA_FIRTH_TRIALS = 8
+# The same with covariates on the misclassification or initial
+# probabilities (schema 8).
+_SCHEMA_HIDDEN_COVARIATES = 8
+# A parametric regression on a discrete baseline (schema 8).
+SCHEMA_COUNTS_LIKELIHOOD = 8
+
+# A Cox-Aalen model with no curves at covariates of 0 (schema 8).
+SCHEMA_CURVES_AT_THE_MIDDLE = 8
 
 # The most path parameters a v0.28 joint model may vary between items.
 _MAX_VARYING_V028 = 3
@@ -854,6 +960,28 @@ def required_schema(model_dict: dict, stamped: bool = False) -> int:
     """
     stamped_versions: list = []
     dicts = _nested_dicts(model_dict, stamped_versions if stamped else None)
+    if _SCHEMA_EFRON_BAYES in stamped_versions or any(
+        _is_efron_bayes(d) for d in dicts
+    ):
+        return _SCHEMA_EFRON_BAYES
+    if _SCHEMA_JOINT_REGRESSION in stamped_versions or any(
+        _is_joint_regression(d)
+        or _has_grouped_penalty(d)
+        or d.get("counts_likelihood") is True
+        for d in dicts
+    ):
+        return _SCHEMA_JOINT_REGRESSION
+    if any(_is_entry_frailty(d) for d in dicts):
+        return _SCHEMA_ENTRY_FRAILTY
+    if _SCHEMA_HIDDEN_COVARIATES in stamped_versions or any(
+        _is_hidden_panel(d)
+        and any(
+            d.get(key) is not None
+            for key in ("misclassification_covariates", "initial_covariates")
+        )
+        for d in dicts
+    ):
+        return _SCHEMA_HIDDEN_COVARIATES
     if _SCHEMA_HIDDEN_PANEL in stamped_versions or any(
         _is_hidden_panel(d) for d in dicts
     ):
@@ -898,6 +1026,20 @@ def required_schema(model_dict: dict, stamped: bool = False) -> int:
         )
         else _SCHEMA_WITHOUT_NON_FINITE
     )
+
+
+def _is_efron_bayes(d: dict) -> bool:
+    """Whether ``d`` is the target of a Bayesian Cox fit whose tied
+    failures have Efron's steps (``"efron_steps"``), which a v0.35 reader
+    would read with Breslow's ties: schema 8."""
+    return d.get("target") == "cox" and d.get("efron_steps") is True
+
+
+def _has_grouped_penalty(d: dict) -> bool:
+    """Whether ``d`` is a regression fitted with ``penalty_groups`` (which a
+    v0.35 reader would drop, reading a penalty on each column): schema 8."""
+    penalty = d.get("penalty")
+    return isinstance(penalty, dict) and "groups" in penalty
 
 
 def _is_hidden_panel(d: dict) -> bool:
@@ -972,6 +1114,23 @@ def _is_joint(d: dict) -> bool:
     return (
         d.get("model") == "ParametricCompetingRisks"
         and d.get("joint") is not None
+    )
+
+
+def _is_joint_regression(d: dict) -> bool:
+    """Whether ``d`` is a ParametricCompetingRisksRegression fitted
+    jointly (its ``"joint"`` entry): schema 8."""
+    return (
+        d.get("model") == "ParametricCompetingRisksRegression"
+        and d.get("joint") is not None
+    )
+
+
+def _is_entry_frailty(d: dict) -> bool:
+    """Whether ``d`` is a frailty model fitted with delayed entry (its
+    ``"entry_selects"``): schema 8."""
+    return (
+        d.get("model") == "FrailtyModel" and d.get("entry_selects") is not None
     )
 
 
@@ -1701,9 +1860,10 @@ class Maximum(Entry):
     """The ``"maximum"`` a likelihood fit reached
     (:func:`~surpyval.utils.no_maximum.maximum_entry`): left out where it
     is ``"unknown"``, and read as ``default`` from a dictionary saved
-    before it was stored."""
+    before it was stored; with the most that the log-likelihood can be
+    below its maximum, ``"maximum_gap"``, where that is proven."""
 
-    keys = ("maximum",)
+    keys = ("maximum", "maximum_gap")
 
     def __init__(self, default: str = "unknown") -> None:
         self.default = default
@@ -1711,12 +1871,16 @@ class Maximum(Entry):
     def write(self, model: Any, out: dict) -> None:
         from surpyval.utils.no_maximum import maximum_entry
 
-        out.update(maximum_entry(model.maximum))
+        gap = getattr(model, "maximum_gap", None)
+        out.update(maximum_entry(model.maximum, gap))
 
     def read(self, model_dict: dict, values: dict[str, Any]) -> None:
-        from surpyval.utils.no_maximum import restored_maximum
+        from surpyval.utils.no_maximum import restored_gap, restored_maximum
 
         values["maximum"] = restored_maximum(model_dict, self.default)
+        gap = restored_gap(model_dict)
+        if gap is not None:
+            values["maximum_gap"] = gap
 
 
 class Weighted(Entry):

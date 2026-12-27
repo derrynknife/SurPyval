@@ -148,8 +148,8 @@ The MCF function is the non-parametric estimator of the number of events that
 will occur up to x. So once we fit a model we can then estimate the expected
 number of events that will occur up to time x by using the MCF function.
 
-SurPyval attaches the Lawless-Nadeau robust variance to :math:`\hat{M}`
-[LawlessNadeau1995]_. Write :math:`\delta_k(t)` for whether item :math:`k` is
+The variance of :math:`\hat{M}` has to allow for items that differ in their
+rates. The Lawless-Nadeau robust variance [LawlessNadeau1995]_ does. Write :math:`\delta_k(t)` for whether item :math:`k` is
 at risk at :math:`t`, :math:`n_k(t)` for its events there and
 :math:`\hat{m}(t) = d(t)/r(t)` for the MCF's jump. Then
 
@@ -165,13 +165,20 @@ step, and those deviations reinforce each other; the variance includes that
 within-item covariance, so it stays honest when items differ in their rates
 and does not assume the events form a Poisson process. (A per-step variance
 that squares each step on its own misses this and can be several times too
-small.) With a single item there is nothing to compare the item with, and the
-variance is zero.
+small.) With few items it is itself too small. So SurPyval's confidence bounds
+use the jackknife variance by default, each item left out in turn, which allows
+for the same differences; ``variance="robust"`` asks for the one above. With a
+single item there is nothing to compare the item with, and the bounds are
+``nan``.
 
-By default the confidence bounds are computed on the log scale,
-:math:`\hat{M} \exp(\pm z \sqrt{\widehat{\text{Var}}} / \hat{M})`, so that
-the bounds cannot go below zero; ``bound_type="plain"`` gives the plain
-:math:`\hat{M} \pm z \sqrt{\widehat{\text{Var}}}`. These are *pointwise*
+By default the bounds are computed on the log scale,
+:math:`\hat{M} \exp(\pm t \sqrt{\widehat{\text{Var}}} / \hat{M})`, so that
+they cannot go below zero, with :math:`t` Student's t quantile on the count
+of the items still watched at that age (Bell and McCaffrey's, from the risk
+sets: the items less one where every item is watched; the normal quantile
+for ``variance="robust"``);
+``bound_type="plain"`` gives the plain
+:math:`\hat{M} \pm t \sqrt{\widehat{\text{Var}}}`. These are *pointwise*
 bounds: each one covers the MCF at a single time, not the whole curve at once.
 
 Non-Parametric estimation for recurrent events has the same limitations as does
@@ -210,6 +217,53 @@ SurPyval uses it only for an MCF built directly from ``(x, r, d)`` arrays
 (``NonParametricCounting.from_xrd``), which do not record which item had each
 event.
 
+Histories a Terminal Event Can End
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+If a unit's history ends in an event after which no recurrence is possible --
+scrapping, death -- the estimate above treats that end as censoring, and is
+the mean for units on which it never acts. With :math:`D` the time of the
+terminal event, the mean number of events units actually have is
+
+.. math::
+
+    \mu(t) = E[N(\min(t, D))] = \int_0^t S(u-) \, dR(u)
+
+where :math:`S` is the survival function of :math:`D` and :math:`dR(u)` the
+rate of events at :math:`u` among units still without the terminal event.
+Ghosh and Lin (2000) estimate it (``TerminalMCF``) with the Kaplan-Meier
+estimate of :math:`S` and :math:`d\hat{R}(u) = dN(u) / Y(u)`, the events
+over the units at risk. Nothing is assumed about how the two kinds of event
+depend on each other; the *other* ends of observation must be independent of
+both. At a tied time the recurrent events come first, then the terminal
+events, then the ends of observation.
+
+The variance is the sum over the units of their squared influences on the
+estimate, :math:`\sum_i \hat{\psi}_i(t)^2`, with
+
+.. math::
+
+    \hat{\psi}_i(t) = \int_0^t \frac{\hat{S}(u-)}{Y(u)}
+    \left(dN_i(u) - Y_i(u) \, d\hat{R}(u)\right)
+    - \int_0^t \left[\int_0^{u-}
+    \frac{dD_i(v) - Y_i(v) \, dD(v) / Y(v)}{Y(v) - dD(v)}\right]
+    d\hat{\mu}(u),
+
+:math:`D_i` counting unit :math:`i`'s terminal event and :math:`D` all of
+them. The first term is the unit's recurrent events less those expected; the
+second its part in the estimate of :math:`S`. Three special cases show what
+the estimate is: with no terminal events it is the plain MCF with the
+Lawless-Nadeau variance; with no censoring it is the mean count per unit,
+with the variance of a mean; and where the "recurrent" event is one that
+itself ends the unit, it is the Aalen-Johansen cumulative incidence of that
+event.
+
+Reference: Ghosh, D. and Lin, D. Y. (2000), "Nonparametric analysis of
+recurrent events and death", Biometrics 56, 554-562.
+
+``mcf_diff`` compares two groups' curves, and ``GhoshLin`` is the regression
+on the same mean (:doc:`Recurrent Event Regression Analysis`).
+
 Parametric Recurrent Event Models
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -223,12 +277,15 @@ The Homogeneous Poisson Process is one where the rate of events is constant over
 This is the simplest model. A Non-Homogeneous Poisson Process is one where the
 rate of events is not constant over time.
 
-SurPyval has a series of available Non-Homogeneous Poisson Process models available
-for use. These are:
+This page describes the general Non-Homogeneous Poisson Process models:
 
     - Duane
     - Cox-Lewis
     - Crow-AMSAA
+    - a spline
+
+Those made for faults being found and fixed (Goel-Okumoto, Musa-Okumoto and
+others) are on the :doc:`Software Reliability Growth` page.
 
 The key point is that each of these is a parametric representation of the
 intensity of the process — a formula for :math:`\lambda(t)` with a small number
@@ -321,6 +378,22 @@ When :math:`\beta < 0` the cumulative intensity levels off at
 events in total, and ``inv_cif`` returns ``inf`` for counts beyond that
 asymptote.
 
+Spline
+^^^^^^
+
+.. math::
+
+    \log \Lambda(t) = \gamma_0 + \gamma_1 u + \sum_j \gamma_{j+1} v_j(u),
+    \qquad u = \log t .
+
+The power law is a straight line for :math:`\log \Lambda` in :math:`\log t`.
+``SplineNHPP`` bends that line at a few knots, with the restricted cubic
+spline that Royston and Parmar use for the log cumulative hazard of a single
+lifetime. The rate can then fall and rise again. The curve is only a
+cumulative intensity where it rises, so a fit that falls anywhere is refused.
+When every system is watched from time 0 the log-likelihood is concave in the
+coefficients, so a peak of it is the maximum.
+
 Parametric recurrent event models can be estimated in similar ways to single event
 survival analysis. That is, we can use a simple mean square error estimation
 or, more powerfully, we can use maximum likelihood estimation. The latter is
@@ -409,8 +482,10 @@ each repair depends on the full history of the item:
   Entry`_). Gapped observation windows are rejected;
 - the event times must be **exact**, with an optional right-censored row at the
   end of observation (``c=1``); interval and left censoring are not supported;
-- the models have no closed-form mean cumulative function, so SurPyval computes
-  the MCF, and the curve shown by ``plot``, by Monte Carlo simulation.
+- the models have no closed-form mean cumulative function, so SurPyval solves
+  an equation for the MCF, and the curve shown by ``plot``, numerically where
+  there is one, and simulates where there is not (see
+  `The Expected Number of Events under Imperfect Repair`_).
 
 Generalised Renewal Process
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -567,6 +642,43 @@ change in life is fixed by the *number* of repairs, not by how long the item
 has been running, so G1 suits processes that improve or degrade step by step
 with each intervention.
 
+**The expected number of events.** After its first event a G1 process is a copy
+of itself stretched by :math:`r = 1 + q`. So the expected number of events
+by :math:`x`, :math:`M(x)`, satisfies one equation that covers every event:
+
+.. math::
+
+    M(x) = F(x) + \int_{0}^{x} M\!\left(\frac{x - y}{r}\right) dF(y),
+    \qquad r \ge 1,
+
+where :math:`F` is the CDF of the lifetime, whatever its distribution. The time
+of event :math:`n` has CDF :math:`F_n`, with :math:`F_1 = F` and
+
+.. math::
+
+    F_{n+1}(x) = \int_{0}^{x} F_n(x - y)\, dF(y / r^n), \qquad r > 0,
+
+and the probability of exactly :math:`n` events by :math:`x` is
+:math:`F_n(x) - F_{n+1}(x)` (:math:`1 - F(x)` for none). SurPyval solves both
+numerically, to about :math:`10^{-6}`, using only :math:`F`.
+
+**When the expected number is infinite.** With :math:`q < 0` the gaps
+shrink geometrically, and their total, :math:`S_\infty = \sum_k r^k X_k`, is
+finite: infinitely many events pile up before a finite time, of mean
+:math:`E[X] / (-q)`. Every :math:`F_n(x)` is at least
+:math:`P(S_\infty \le x)`, so wherever that is above 0 the sum
+:math:`M(x) = \sum_n F_n(x)` is infinite. For a lifetime that can be
+arbitrarily short that is every :math:`x > 0`; for one of at least :math:`g`
+it is every :math:`x` above :math:`g / (-q)`. With :math:`q \ge 0` the expected
+number is always finite. It is finite at any :math:`q`, too, if some lifetimes
+never end (a Gompertz with a negative shape), as such a gap stops the events.
+The probabilities of each number of events are finite at any :math:`q`.
+
+This is a property of the model carried forward, not of the data: any
+real record has a finite number of events. It says that gaps cannot go on
+shrinking by a constant factor for ever, so predictions near the pile-up time
+are the model's, not the data's.
+
 Arithmetic Reduction of Age and Intensity (ARA/ARI)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -646,6 +758,129 @@ wear" (:math:`m = 1`) up to "every repair reaches back over the whole history"
 (:math:`m = \infty`). A practical approach is to fit a few values and compare
 their information criteria, as shown on the how-to page.
 
+The Expected Number of Events under Imperfect Repair
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The expected number of events :math:`M(x)` of a Kijima, ARA or ARI model can be
+calculated where one number holds all that the history says about the next gap.
+
+**The time of the last failure** (Kijima I, and memory :math:`m = 1`). Let
+:math:`S_s(t)` be the chance of no failure over :math:`(s, t]` after a failure
+at :math:`s`: with :math:`H` the lifetime's cumulative hazard,
+:math:`\exp(-[H(t - s + qs) - H(qs)])` for Kijima I (for ARA, with
+:math:`q = 1 - \rho`), and for ARI
+:math:`\exp(-[\Lambda_0(t) - \Lambda_0(s) - \rho \lambda_0(s)(t - s)])`. Some
+failure has happened by :math:`t` exactly when there is a last one, so
+
+.. math::
+
+    \int_{0}^{t} S_s(t)\, dM(s) = 1 - S_0(t),
+
+which SurPyval solves for :math:`M`. The probability of exactly :math:`n` events
+by :math:`t` is the same integral against the distribution of the time of the
+:math:`n`-th (:math:`S_0(t)` for none).
+
+**The virtual age** (Kijima II, and ARA with :math:`m = \infty`). The expected
+number of failures in the next :math:`t` from age :math:`v`, :math:`U(t, v)`,
+obeys
+
+.. math::
+
+    \frac{\partial U}{\partial t} = \frac{\partial U}{\partial v}
+    + h(v) \left[1 + U(t, qv) - U(t, v)\right], \qquad U(0, v) = 0,
+
+and :math:`M(x) = U(x, 0)`. Where repairs make a unit older (:math:`q > 1`) its age
+can span any number of powers of ten, and the grid over it is then even in the
+logarithm of the age, as far as the hazard still changes.
+
+**The time and the intensity reduction** (ARI with :math:`m = \infty`). After a
+failure at :math:`t` the reduction :math:`c` becomes
+:math:`c + \rho(\lambda_0(t) - c)`; SurPyval follows the distribution of
+:math:`c / \lambda_0(t)`, which stays between 0 and 1.
+
+**The last few failure times** (ARA and ARI with a finite memory
+:math:`m \ge 2`). No equation for the count alone holds, and a grid over
+:math:`m` times is out of reach. SurPyval cuts time into cells of at most one
+expected failure, and holds the failures expected in each as weighted points: a
+time, the reduction in force after it, and the older failures the repairs still
+remember. Every point sends its next failure, with its exact probability, into
+each later cell. What arrives in a cell is replaced by a few of its points,
+reweighted to have the same moments (Tchakaloff's theorem says that as many
+points as moments are enough, with weights that are not negative [LiLy2012]_).
+The moments kept are those of the terms that can still move the count by more
+than a threshold, which is lowered until the count settles. The same points,
+kept apart by the number of the failure, give the probability of each count.
+They also give the rate at which failures come at the end of a cell, and how
+fast it changes, so a long list of times (a plot) is read off a smooth curve
+through the cells, checked in the middle of each. The probabilities of each
+count come the same way where the state is one number and the time (Kijima II,
+and ARA and ARI with :math:`m = \infty`): each point carries that number, or its
+logarithm where repairs make a unit older.
+
+A forecast uses the points for every repair, from each unit's own state (for G1
+each carries the stretch of its gap). They give the probability of each number
+of failures of a unit by each horizon, and, started from the points that stand
+for it at the end of one period, in the next. The units are independent, so the
+fleet's count has the distribution of their sum, which gives its variance and
+its prediction limits with the parameters taken as known (``uncertainty=None``;
+by default the limits carry the fit's uncertainty, read off simulated futures).
+
+The first three are refined until they change by no more than :math:`10^{-6}`
+(relative, above a count of 1), and the last until it changes by no more than
+:math:`2 \times 10^{-5}`. A long memory with weak repairs (:math:`m = 10`,
+:math:`\rho = 0.1`) can stop short of that, with a warning that gives the last
+change.
+
+Where a falling ARI baseline drops below the reduction in force, the intensity
+is taken as 0: the system does not fail again. The simulations and the
+predictions of a unit's next failure do the same, so its chance of never
+failing again is above 0, and a simulation to a number of failures is refused.
+
+**Less noise from a simulation.** Let a simulated system have :math:`N`
+failures by :math:`x` and have been exposed to a cumulative intensity
+:math:`L` along its own path. For any of these models :math:`E[N - L] = 0`, so
+:math:`N - b(N - L)` has the mean of :math:`N` whatever :math:`b`, and the least
+variance with :math:`b = \mathrm{Cov}(N, N - L) / \mathrm{Var}(N - L)`.
+``mcf(x, method="corrected")`` estimates :math:`b` at each time from the
+simulated systems.
+
+**When the expected number is infinite.** With :math:`q \le 1`, or
+:math:`\rho` in :math:`[0, 1]`, a repair never adds age, and the expected number
+is finite if the lifetime can be arbitrarily long. So there are two ways for it
+to be infinite:
+
+- Kijima II with :math:`q > 1` multiplies the age at every repair. If the
+  hazard rises as a power of the age, or faster (a Weibull with
+  :math:`\beta > 1`, a Normal), the gaps shrink geometrically, infinitely many
+  fit in a finite time, and :math:`M(x)` is infinite as soon as a failure is
+  possible. If the hazard falls or levels off (an Exponential, Gamma or
+  LogNormal) it is finite. Kijima I with :math:`q > 1` does not run away: its
+  age is at most :math:`q` times the time.
+- If the lifetime has a longest value :math:`b` (a Uniform, a Beta) and the
+  repairs leave the age growing with time, it reaches :math:`b`, and the
+  failures pile up towards that time: :math:`b / q` for Kijima I, and
+  :math:`b / (1 - \rho)^m` for ARA. This happens at any :math:`q > 0`.
+
+``model.infinite_from`` gives the time from which :math:`M(x)` is infinite, for
+these and for G1, and ``model.asymptote(p)`` the time by which a unit has run away
+with probability :math:`p`. For G1 that is a quantile of :math:`S_\infty`, with
+the mean :math:`E[X] / (-q)` and the variance
+:math:`\mathrm{Var}[X] / (1 - (1 + q)^2)`; under Kijima II it is found from the
+probability of infinitely many failures.
+
+The probability of each number of failures is finite in both, and is calculated
+in the same way. Under Kijima II with :math:`q > 1` some units run away and some
+do not. One that is by now far older than its gaps are long hardly ages over the
+next: its gaps are exponential, with the means :math:`1 / h(q^k v)` from an age
+:math:`v`. So such a point is taken off the march, and the number of its further
+failures by :math:`x`, and the probability of infinitely many, are those of a
+sum of exponentials with those means, tabulated once over the ages. Under G1
+with :math:`q < 0` a unit that has just failed is a new one on a faster clock, so
+one table of the :math:`F_n` gives what is to come after a unit's next failure
+from any state. What the probabilities of the finite numbers lack of 1 is the
+probability of infinitely many. (In a later period, infinitely many failures
+before it count as infinitely many in it.)
+
 The Geometric Process
 ~~~~~~~~~~~~~~~~~~~~~
 
@@ -689,8 +924,7 @@ models. It does not produce a likelihood, so the likelihood-based inference
 fit. The HPP has no MSE option: its maximum-likelihood estimate is already
 the simple ratio of events to exposure. For the
 renewal models the complication is that the MCF has no closed form, so an MSE
-fit would need a Monte Carlo simulation for each set of parameters. This can
-get quite time consuming and expensive; SurPyval fits the renewal models by
+fit would have to calculate it numerically at each set of parameters. SurPyval fits the renewal models by
 maximum likelihood only.
 
 Maximum Likelihood Estimation also provides an excellent way to estimate
@@ -848,16 +1082,22 @@ Two different questions are easily confused when forecasting:
    before :math:`t_1`, so a *prediction interval* for the count comes from
    the Poisson quantiles. This interval does not shrink to zero width, however
    much data you have. Plugging in the fitted :math:`\hat{\Lambda}` ignores
-   the parameter uncertainty, so with little data it is somewhat too narrow.
+   the parameter uncertainty, so with little data, or far ahead, it is too
+   narrow.
 
 :func:`surpyval.forecast` gives both for a fleet: each unit's expected count
-from its current age, :math:`\Lambda(a + h) - \Lambda(a)`, and the Poisson
-prediction interval of the fleet's count. For the renewal models the future
-count depends on the item's history, so there is no simple formula: each
-unit's state at the end of its history -- its virtual age now, or for ARI the
-intensity reduction in force -- gives the distribution of its next failure in
-closed form (``next_failure_sf``), and ``forecast`` simulates each unit's
-future from that state for the expected counts and their interval.
+from its current age, :math:`\Lambda(a + h) - \Lambda(a)`, and a prediction
+interval of the fleet's count that carries the parameter uncertainty too: the
+count is Poisson given its mean, and the mean's logarithm normal about its
+estimate, with its delta-method standard error (``uncertainty=None`` gives the
+plain Poisson interval). For the renewal models the future count depends on
+the item's history, so there is no simple formula: each unit's state at the
+end of its history -- its virtual age now, or for ARI the intensity reduction
+in force -- gives the distribution of its next failure in closed form
+(``next_failure_sf``). ``forecast`` calculates the expected counts from that
+state, and reads the interval off futures simulated from it at parameters
+drawn from the fit (with ``uncertainty=None`` it calculates the interval at
+the fitted parameters).
 
 Truncation and Delayed Entry
 ----------------------------
@@ -1109,8 +1349,8 @@ because an event of one type does not remove the item from observation, an
 event of another type can still follow it, so no adjustment for the other
 causes is needed.
 
-Each cause-specific MCF carries the Lawless-Nadeau robust variance (see
-`Non-Parametric - Mean Cumulative Function`_) of that cause's events: an event
+Each cause-specific MCF carries the same variance as the overall one (see
+`Non-Parametric - Mean Cumulative Function`_), of that cause's events: an event
 of another cause counts as a non-event, while the item stays in the shared
 risk set. So its confidence bounds, like the overall MCF's, allow for items
 differing in their rates of that cause.
@@ -1233,6 +1473,17 @@ and asymptotically normal without the Poisson assumption; their standard
 errors and intervals come from the same bootstrap of units. The
 pseudo-likelihood is R ``spef``'s ``"MPL"`` method.
 
+**Counts by cause.** Where each count is split by cause, both likelihoods
+of all the counts are a sum of one term per cause, so each cause's mean
+function :math:`\Lambda_k(t) = E[N_k(t)]` (and, with covariates, its
+:math:`\beta_k`) is estimated from its own counts alone, and consistently
+whatever the dependence between the causes. The counts of one unit's
+causes are correlated, so the variance of the total is not the sum of the
+causes': its bounds resample units with all of their causes together. The
+sum of the causes' estimates is the estimate from the summed counts where
+all units are inspected at the same times, and not in general: isotonic
+regression is not linear.
+
 **Parametric models.** A parametric mean function (Crow-AMSAA, Cox-Lewis,
 ...) is fitted to panel counts by the grouped-count likelihood of the
 previous section: give each inspection interval as ``[t_{i,j-1}, t_{ij}]``
@@ -1248,6 +1499,10 @@ the :doc:`Recurrent Event Regression Analysis` and
 
 References
 ----------
+
+.. [LiLy2012] Litterer, C. and Lyons, T., 2012. High order recombination and
+   an application to cubature on Wiener space. *The Annals of Applied
+   Probability*, 22(4), pp.1301-1327.
 
 .. [Doyen2004] Doyen, L. and Gaudoin, O., 2004. Classes of imperfect repair
    models based on reduction of failure intensity or virtual age. *Reliability

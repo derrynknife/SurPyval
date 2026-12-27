@@ -19,6 +19,7 @@ import numpy as np
 
 import surpyval as sp
 from surpyval.multivariate import Gaussian
+from surpyval.tests.calibration._covers import no_registered_bound
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -26,6 +27,8 @@ MODULES = (
     "surpyval/multivariate/parametric/copula/",
     "surpyval/univariate/parametric/distributions/weibull.py",
 )
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound("the parameters recovered on one data set")
 
 
 def test_the_fit_recovers_the_correlations_of_late_entrants():

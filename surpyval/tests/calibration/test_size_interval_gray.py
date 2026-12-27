@@ -19,6 +19,7 @@ import warnings
 import numpy as np
 
 from surpyval import gray_test
+from surpyval.tests.calibration._covers import no_registered_bound
 from surpyval.tests.calibration._montecarlo import (
     check_rate,
     process_pool,
@@ -29,6 +30,8 @@ from surpyval.tests.calibration._montecarlo import (
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/univariate/competing_risks/nonparametric/",)
+#: The bounds this study covers (_covers.py).
+COVERS = no_registered_bound("the size or the power of a test")
 
 N_GROUP = 100
 REPS = smoke_reps(300)

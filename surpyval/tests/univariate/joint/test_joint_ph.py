@@ -79,7 +79,7 @@ def _small():
 
 def test_recovers_the_fleet():
     model = _model()
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     truth = _truth(model)
     se = model.standard_errors()
     # every parameter within 3 standard errors of the truth
@@ -93,7 +93,7 @@ def test_recovers_covariates_in_both_parts_and_late_entry():
     data = fleet(300, seed=1, gamma=0.5, delta=-0.4, entry=True)
     assert np.isfinite(data.tl).sum() > 100
     model = WeibullJointPH.fit(data)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.parameter_names == [
         "a",
         "a_z",
@@ -648,7 +648,7 @@ def test_recovers_an_exponential_path():
         ExponentialPath, [3.0, 0.0008], [0.4, 0.0003], 0.3, n=300, seed=3
     )
     model = JointPH(Weibull, ExponentialPath).fit(data, marker_reference=4.0)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.parameter_names == [
         "a",
         "b",
@@ -708,7 +708,7 @@ def _log_rate_model():
 
 def test_recovers_a_path_with_its_rate_on_a_log_link():
     model = _log_rate_model()
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     # the path's own names: the log-linked rate, its spread and its
     # correlation are on the log scale, and named so
     assert model.parameter_names == list(LOG_RATE)
@@ -774,7 +774,7 @@ def test_recovers_a_quadratic_path_with_a_common_curvature():
     )
     fitter = JointPH(Weibull, QuadraticPath, varying=("a", "b"))
     model = fitter.fit(data, marker_reference=4.0)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.parameter_names == [
         "a",
         "b",
@@ -832,7 +832,7 @@ def test_a_path_model_of_ones_own():
     items, _ = simulate(n=80, seed=5)
     data = SurpyvalData.from_items(items)
     model = JointPH(Weibull, root).fit(data)
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert model.summary().index[0] == (
         "path: Square-root (path(t; a, b))",
         "a",

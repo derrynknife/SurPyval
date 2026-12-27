@@ -340,12 +340,11 @@ def test_weighted_model_refuses_the_bootstrap_naming_wald():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")  # the few effective units
         model = CompetingRisks.fit(X, E, w=np.linspace(1, 2, len(X)))
-    for call in (
-        lambda: model.cb(Q, "a", method="bootstrap"),
-        lambda: model.rmtl("a", tau=6, method="bootstrap"),
-    ):
-        with pytest.raises(WeightedRefusal, match="method='wald'"):
-            call()
+    with pytest.raises(WeightedRefusal, match="method='wald'"):
+        model.cb(Q, "a", method="bootstrap")
+    # (the time lost has no Wald bound with weights either)
+    with pytest.raises(WeightedRefusal, match="pseudo_cif"):
+        model.rmtl("a", tau=6, method="bootstrap")
     # The default (None) is the Wald bound, which a weighted fit has.
     assert model.cb(Q, "a", method=None).shape == (Q.size, 2)
 

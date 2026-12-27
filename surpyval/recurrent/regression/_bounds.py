@@ -35,6 +35,7 @@ from surpyval.recurrent.parametric._bounds import (
 )
 from surpyval.recurrent.parametric._bounds import simulation as prm_simulation
 from surpyval.recurrent.parametric._bounds import system_codes
+from surpyval.recurrent.parametric._no_best_fit import run_offs_kept
 
 
 def region(model: Any) -> Any:
@@ -215,9 +216,8 @@ def _tvc_resampling(model: Any, empty: bool = False) -> Resampling:
             return None
         n = rows.get("n")
         Z = np.asarray(rows["Z"])[pick]
-        return checked(
-            model,
-            fitter.fit_tvc(
+        with run_offs_kept():
+            fit = fitter.fit_tvc(
                 ids,
                 np.asarray(rows["xl"])[pick],
                 np.asarray(rows["xr"])[pick],
@@ -225,9 +225,8 @@ def _tvc_resampling(model: Any, empty: bool = False) -> Resampling:
                 Z,
                 None if n is None else np.asarray(n)[pick],
                 **options,
-            ),
-            Z,
-        )
+            )
+        return checked(model, fit, Z)
 
     return Resampling(np.ones(codes.size, dtype=int), refit, units=codes)
 

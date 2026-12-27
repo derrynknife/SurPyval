@@ -94,7 +94,7 @@ unit's: the starts have none of their own. Fit the combined clock;
     :hide-code:
     :hide-output:
 
-    assert model.maximum == "verified"
+    assert model.maximum == "not proven"
     assert round(model.k, 1) == 18.4, model.k
     _lo, _hi = model.param_cb("k")
     assert (round(_lo, 1), round(_hi, 1)) == (14.2, 23.7), (_lo, _hi)
@@ -113,8 +113,8 @@ How to read it:
   data cannot tell starts from no effect, and hours alone may do.
 - ``alpha`` and ``beta`` are the Weibull scale (in equivalent hours) and
   shape on the combined clock.
-- **Bounds.** ``param_cb``, ``cb``, ``cb_at_usage`` and
-  ``quantile_cb_at_usage`` are Wald by default (the delta method over
+- **Bounds.** ``param_cb``, ``cb``, ``cb_at_usage``,
+  ``quantile_cb_at_usage`` and ``mean_cb_at_usage`` are Wald by default (the delta method over
   every parameter, :math:`k` included). ``method="lr"`` gives the
   profile-likelihood bound instead (any parameter by its profile; a
   function, such as the survival or a life along a usage path, by its
@@ -214,7 +214,7 @@ the two inspections. The same fleet, inspected every 500 hours:
     :hide-code:
     :hide-output:
 
-    assert inspected.maximum == "verified"
+    assert inspected.maximum == "not proven"
     _lo, _hi = inspected.param_cb("k")
     assert _lo < 20 < _hi, (_lo, _hi)
 
@@ -263,8 +263,8 @@ The life at one duty, as a plain life model
 
 ``model.at_usage(rate)`` binds one rate and gives the life of a unit used
 at it as an ordinary life model in hours: its ``sf``, ``ff``, ``df``,
-``hf``, ``Hf``, ``qf``, ``random``, ``mean``, ``rmst``, ``cb`` and
-``quantile_cb`` take hours only, each the model's ``*_at_usage`` at that
+``hf``, ``Hf``, ``qf``, ``random``, ``mean``, ``rmst``, ``cb``,
+``quantile_cb`` and ``mean_cb`` take hours only, each the model's ``*_at_usage`` at that
 rate. ``rate`` is in the model's own units: the second clock's units per
 unit of the first, here starts per hour. A unit at that rate ages
 ``1 + k rate`` equivalent hours per hour (``life.acceleration``). Hand it
@@ -295,6 +295,65 @@ numbers across models, and its bounds carry the uncertainty in
 It is a view on the model: save the model (``model.to_dict()``) and the
 rate.
 
+Units that differ in more than their use
+----------------------------------------
+
+Units also differ in make, site or fuel. Give those as covariates, ``Z`` (or
+``Z_cols`` or a ``formula`` from a DataFrame). A covariate speeds up both
+clocks alike, as in an accelerated failure time model: with coefficient
+:math:`\beta` a unit ages :math:`e^{\beta z}` times as fast,
+:math:`T = (h + k s)\,e^{\beta z}`. :math:`k` is still what one start is
+worth in hours.
+
+Another fleet, simulated so that burning heavy oil ages a turbine 1.5 times
+as fast and a start is worth 20 hours:
+
+.. jupyter-execute::
+
+    rng = np.random.default_rng(7)
+    n = 300
+    rate = rng.choice([0.01, 0.05, 0.3], n)
+    oil = rng.choice(["gas", "heavy oil"], n)
+    pace = np.where(oil == "heavy oil", 1.5, 1.0)
+    life = 30000 * rng.weibull(2.5, n) / (1 + 20 * rate) / pace
+    seen = rng.uniform(5000, 25000, n)
+    fleet = pd.DataFrame(
+        {
+            "hours": np.minimum(life, seen).round(),
+            "starts": (rate * np.minimum(life, seen)).round(),
+            "c": np.where(life < seen, 0, 1),
+            "fuel": oil,
+        }
+    )
+    fuelled = sp.WeibullEquivalence.fit_from_df(
+        fleet, x_col="hours", x2_col="starts", c_col="c", formula="fuel"
+    )
+    print(fuelled)
+    print("heavy oil:", np.exp(fuelled.coefficients).round(2), "times as fast,",
+          np.exp(fuelled.param_cb("fuel[T.heavy oil]")).round(2))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert fuelled.maximum == "not proven"
+    _lo, _hi = np.exp(fuelled.param_cb("fuel[T.heavy oil]"))
+    assert _lo < 1.5 < _hi
+    assert fuelled.param_cb("k")[0] < 20 < fuelled.param_cb("k")[1]
+
+Every prediction and bound then needs the covariates of the unit it is for,
+``Z=``, one row for all the ages asked for or one row each:
+
+.. jupyter-execute::
+
+    burning = pd.DataFrame({"fuel": ["gas", "heavy oil"]})
+    fuelled.qf_at_usage([0.1, 0.1], 0.3, Z=burning).round(0)
+
+:math:`k` is now learned from units with the *same* covariates that use the
+clocks at different rates. A column for each duty would leave none to
+compare, where every unit of a duty makes the same number of starts per
+hour: the fit refuses such covariates and says why.
+
 What the model assumes, and its limits
 --------------------------------------
 
@@ -303,7 +362,9 @@ What the model assumes, and its limits
   (its starts divided by its hours). A unit that ran base load for years
   and then switched to peaking has the right totals, but the model
   places its starts evenly over its life. If duties change a lot over a
-  unit's life, the estimate of :math:`k` is an average.
+  unit's life, the estimate of :math:`k` is an average. (Where the second
+  clock counts services that slow the ageing down again, and you know when
+  they were made, :doc:`Service Intervals` uses the times themselves.)
 - **The two clocks add.** Wear from a start is the same whatever the
   unit's age, and does not interact with the running hours.
 - **The clocks' order.** :math:`k` is measured in units of the first

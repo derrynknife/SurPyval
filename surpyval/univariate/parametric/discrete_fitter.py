@@ -13,7 +13,11 @@ This class is now the single home for that distinction.
 A discrete distribution here is one whose mass sits on integers: ``df``
 is the probability mass function ``P(T = k)`` (not a density), ``hf`` is
 the discrete hazard ``P(T = k) / R(k - 1)``, and the survival ``sf(k)``
-is ``P(T > k)``.
+is ``P(T > k)``. A unit that ran past 2 cycles runs until the third, so
+between two counts ``sf``, ``ff`` and ``Hf`` hold steady at the count below
+and ``df`` and ``hf`` are 0. Each distribution's formulas need only be right
+at whole counts: ``ParametricFitter.__init_subclass__`` sees to the ages
+between.
 """
 
 from math import comb
@@ -63,6 +67,8 @@ class DiscreteParametricFitter(ParametricFitter):
 
     - ``discrete`` is ``True`` (``ParametricFitter`` declares ``False``),
       so callers can branch on the trait instead of keeping a list.
+    - Nothing fails between two whole counts: ``sf``, ``ff`` and ``Hf`` of
+      2.5 are those of 2, and ``df`` and ``hf`` are 0 there.
     - Probability plotting (``how="MPP"``) is rejected: it assumes a
       continuous, invertible CDF.
     - Maximum product of spacings (``how="MPS"``) is rejected: spacings
@@ -89,9 +95,12 @@ class DiscreteParametricFitter(ParametricFitter):
     array([2.4])
     >>> model.sf([2]).round(4)
     array([0.4303])
+    >>> model.sf([2, 2.5, 3]).round(4), model.df([2, 2.5]).round(4)
+    (array([0.4303, 0.4303, 0.2213]), array([0.2613, 0.    ]))
     """
 
     discrete: bool = True
+    _on_counts: bool = True
     fitter_kind = "discrete parametric fitter"
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:

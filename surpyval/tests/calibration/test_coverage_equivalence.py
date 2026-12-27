@@ -24,6 +24,7 @@ import warnings
 import numpy as np
 
 import surpyval as sp
+from surpyval.tests.calibration._covers import covers
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
@@ -37,6 +38,22 @@ MODULES = (
     "surpyval/_likelihood_ratio/",
     "surpyval/univariate/equivalence.py",
     "surpyval/univariate/_equivalence_bounds.py",
+)
+#: The bounds this study covers (_covers.py).
+COVERS = (
+    covers(
+        "test_coverage_and_bias_of_k",
+        "WeibullEquivalence",
+        ("param_cb", "cb_at_usage", "quantile_cb_at_usage"),
+        "wald",
+    ),
+    covers(
+        "test_coverage_and_bias_of_k",
+        "WeibullEquivalence",
+        "param_cb",
+        "lr",
+        "the parameter k",
+    ),
 )
 
 N = 300

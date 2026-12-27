@@ -32,6 +32,7 @@ from surpyval.utils.validation import (
     warn_outside_unit_interval,
     warn_past_tested,
 )
+from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 
@@ -389,7 +390,10 @@ def times_at_hazard(
     exp(-H_target)`` as the caller has it, which the inversion takes as
     it is."""
     from ._closed_form_qf import closed_form_times
+    from ._count_life import count_quantiles, is_discrete
 
+    if is_discrete(model.distribution):
+        return count_quantiles(model, params, rows, H_target, p)
     H_target = np.asarray(H_target, dtype=float)
     rows = np.asarray(rows, dtype=float)
     out = closed_form_times(model.model, params, rows, H_target)
@@ -680,6 +684,7 @@ class RestrictedMeanMixin:
     _refuse_weighted_method: Callable[..., None]
     _is_additive: Callable[..., bool]
     _has_center: Callable[..., bool]
+    center: Any
 
     def _rmst_tau(self, tau: Any, what: str) -> npt.NDArray:
         """The horizons as a flat array: the largest observed time where
@@ -885,8 +890,17 @@ class RestrictedMeanMixin:
         callers say so."""
         from scipy.integrate import quad_vec
 
+        from ._count_life import count_means, is_discrete
+
         out = np.full(taus.shape, np.nan)
         ok = ~np.isnan(taus) & np.all(np.isfinite(rows_c), axis=1)
+        if is_discrete(self.distribution):
+            out[ok] = count_means(
+                lambda k, row: self.model.sf(k, row, *params),
+                rows_c[ok],
+                taus[ok],
+            )
+            return out
         # (nothing to integrate: a quadrature of 0 alone has no relative
         # error to reach, and does not end)
         out[ok & (taus == 0)] = 0.0
@@ -971,6 +985,7 @@ class RestrictedMeanMixin:
         out = np.where(np.isnan(value)[:, None], np.nan, out)
         return out if bound == "two-sided" else out[:, 0]
 
+    @wald_needs_a_maximum
     def rmst(
         self,
         tau: float | None,
@@ -1093,6 +1108,7 @@ class RestrictedMeanMixin:
         return undefined
 
     @keeps_query_shape
+    @wald_needs_a_maximum
     def rmst_cb(
         self,
         tau: npt.ArrayLike | None,
@@ -1100,7 +1116,7 @@ class RestrictedMeanMixin:
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         robust: bool = False,
         cluster: npt.ArrayLike | None = None,
@@ -1149,7 +1165,7 @@ class RestrictedMeanMixin:
         n_boot : int, optional
             The number of bootstrap refits (``method='bootstrap'`` or
             ``'bca'`` only).
-            Default 200.
+            Default 1000.
         random_state : None, int or numpy.random.Generator, optional
             The seed of the bootstrap (``method='bootstrap'`` or
             ``'bca'`` only), as for :meth:`cb`.
@@ -1600,12 +1616,20 @@ class RestrictedMeanMixin:
         ``m`` each row's median at ``params`` (so the integrand's scale
         is the row's own); ``S = 1`` below the support's start. A row
         alone, and the rows that quadrature does not suit, are integrated
-        one by one, as :meth:`mean` is (:meth:`_mean_to_infinity`)."""
+        one by one, as :meth:`mean` is (:meth:`_mean_to_infinity`). On a
+        discrete baseline the sum of ``S`` over the counts."""
         from scipy.integrate import quad_vec
+
+        from ._count_life import count_means, is_discrete
 
         out = np.full(rows_c.shape[0], np.nan)
         ok = np.all(np.isfinite(rows_c), axis=1)
         if not ok.any():
+            return out
+        if is_discrete(self.distribution):
+            out[ok] = count_means(
+                lambda k, row: self.model.sf(k, row, *params), rows_c[ok]
+            )
             return out
         r_ok = rows_c[ok]
         lower = float(self.distribution.support[0])
@@ -1786,13 +1810,14 @@ class RestrictedMeanMixin:
             lo = np.where(above, lo, mid)
         return np.exp(0.5 * (lo + hi))
 
+    @wald_needs_a_maximum
     def mean_cb(
         self,
         Z: Any,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         robust: bool = False,
         cluster: npt.ArrayLike | None = None,
@@ -1839,7 +1864,7 @@ class RestrictedMeanMixin:
         n_boot : int, optional
             The number of bootstrap refits (``method='bootstrap'`` or
             ``'bca'`` only).
-            Default 200.
+            Default 1000.
         random_state : None, int or numpy.random.Generator, optional
             The seed of the bootstrap (``method='bootstrap'`` or
             ``'bca'`` only).
@@ -1917,8 +1942,18 @@ class RestrictedMeanMixin:
                 self, "mean", None, alpha_ci, bound, rows
             )
             warn_past_tested(alpha_ci, method, lambda: instead)
+            asked = rows
+            if self._is_additive():
+                # (a row with no mean at the estimate has none to bound)
+                params, center = self._eval_params(), self.center
+                mean = self._additive_mean(rows, params, center)
+                asked = np.where(np.isnan(mean)[:, None], np.nan, rows)
             with bound_as_asked(instead=instead):
-                out = mean_cb_lr(self, rows, alpha_ci, bound)
+                out = mean_cb_lr(self, asked, alpha_ci, bound)
+            if self._is_additive():
+                out = self._undefined_mean_bounds(
+                    rows, mean, params, center, out, method
+                )
         elif method in ("bootstrap", "bca"):
             from ._bootstrap import function_bounds, refits
 
@@ -2054,9 +2089,10 @@ class RestrictedMeanMixin:
         params: npt.NDArray,
         center: Any,
         out: npt.NDArray,
+        method: str = "wald",
     ) -> npt.NDArray:
-        """The Wald ``mean_cb`` of an additive hazards model, ``out``,
-        with a ``nan`` bound at each covariate row whose mean is not
+        """The ``mean_cb`` of an additive hazards model by ``method``,
+        ``out``, with a ``nan`` bound at each covariate row whose mean is not
         defined at the estimate ``params`` (:meth:`mean` is ``nan``: the
         additive hazard turns negative somewhere, so the model is no
         distribution there), said in one warning (principle 13), as the
@@ -2087,12 +2123,12 @@ class RestrictedMeanMixin:
                 "limit".format(ph_model_named(self.distribution))
             )
         warnings.warn(
-            "mean_cb(method='wald'): the mean is not defined at the "
+            "mean_cb(method={!r}): the mean is not defined at the "
             "estimate at {} of the {} covariate rows (mean() is nan there: "
             "the additive hazard h_0(x) + {} turns negative somewhere, so "
             "the model is not a distribution at those rows), so the bound "
             "is nan there; {}.".format(
-                int(own.sum()), rows.shape[0], bz, instead
+                method, int(own.sum()), rows.shape[0], bz, instead
             ),
             RuntimeWarning,
             stacklevel=caller_stacklevel(),
@@ -2388,6 +2424,7 @@ class RestrictedMeanMixin:
             stacklevel=caller_stacklevel(),
         )
 
+    @wald_needs_a_maximum
     def rmst_diff(
         self,
         tau: float | None,
@@ -2609,6 +2646,7 @@ class ConditionalBoundsMixin:
             )
         return np.where(np.isinf(start), np.nan, end - start)
 
+    @wald_needs_a_maximum
     def cs_cb(
         self,
         x: npt.ArrayLike,
@@ -2618,7 +2656,7 @@ class ConditionalBoundsMixin:
         bound: str = "two-sided",
         on: str = "sf",
         method: str = "wald",
-        n_boot: int = 200,
+        n_boot: int = 1000,
         random_state: Any = None,
         robust: bool = False,
         cluster: npt.ArrayLike | None = None,
@@ -2756,7 +2794,11 @@ class ConditionalBoundsMixin:
 
             def value(p: npt.NDArray, center: Any = None) -> npt.NDArray:
                 rows_c = np.asarray(self._centred(rows, center), float)
-                return self._window_H(xs, gs, rows_c, p)
+                H = self._window_H(xs, gs, rows_c, p)
+                # An additive refit's hazard can be negative at the row,
+                # where it is no distribution: as in every other bound, no
+                # more survive the window than enter it.
+                return np.maximum(H, 0.0) if additive else H
 
             out = function_bounds(
                 self, fits, value, on, alpha_ci, bound, method

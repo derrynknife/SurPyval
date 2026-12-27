@@ -41,20 +41,43 @@ The defaults, and Cox's model as their limit
   ``eps`` goes to 0: flat on the log of the height, as every positive
   parameter given no prior is. An interval with no failure then drops
   out of the marginal likelihood (its height is 0, the limit of its
-  posterior), and what is left is Cox's partial likelihood with
-  Breslow's ties, exactly. With the default priors the posterior of
-  ``beta`` is therefore the partial likelihood times the coefficients'
-  priors, and the posterior mean of the baseline's cumulative hazard
-  given ``beta`` is Breslow's estimate. Nothing depends on the unit of
-  time or on a covariate's origin.
-- **Ties** are Breslow's, as the marginal likelihood gives them: the
-  textbook construction. Efron's are not yet offered (an extension for
-  a later version); ``tie_method`` is refused, naming
-  ``CoxPH.fit(..., tie_method="efron")`` for the maximum-likelihood
-  fit.
+  posterior), and what is left is Cox's partial likelihood, exactly.
+  With the default priors the posterior of ``beta`` is therefore the
+  partial likelihood times the coefficients' priors, and the posterior
+  mean of the baseline's cumulative hazard given ``beta`` is the
+  baseline ``CoxPH.fit`` gives at ``beta``. Nothing depends on the unit
+  of time or on a covariate's origin.
+
+Ties
+----
+The formula above, one height for an interval's ``d`` tied failures, is
+the textbook construction, and its partial likelihood is Breslow's
+(``tie_method="breslow"``). The default is Efron's, as ``CoxPH.fit``'s
+is: an interval with ``m`` tied failures is cut into ``m`` equal steps,
+one failure in each, and the tied units' weight at risk falls by an
+equal share from step to step (each of them is taken to have failed
+before step ``l`` with probability ``l / m``). With ``w`` the interval's
+length, ``S_R`` the risk set's sum of ``n exp(beta'z)`` and ``S_D`` the
+tied failures', step ``l = 0, ..., m - 1`` has its own height, a prior
+``Gamma(a_j / m, b_j)`` on its part ``h_l`` of the interval's (so that
+the interval's, their sum, keeps the prior ``Gamma(a_j, b_j)``), and
+
+.. math::
+    h_l | \\beta \\sim \\Gamma\\big(a_j / m + 1,
+    \\; b_j + w (S_R - \\tfrac{l}{m} S_D)\\big)
+
+With no prior on the heights, integrating the steps out leaves the
+product of ``1 / (S_R - (l / m) S_D)``: Efron's partial likelihood,
+exactly, and the baseline's mean given ``beta`` is the sum of those
+terms, Efron's estimate. Everything stays in closed form, and with no
+tied failures the two are the same fit. Efron's is an approximation for
+times grouped by rounding, not the likelihood of a model that generates
+ties, here as in ``CoxPH.fit``; so is Breslow's on this grid.
 
 ``breakpoints=`` gives another grid (the model is then a
-piecewise-exponential one, with the time at risk counted exactly), and
+piecewise-exponential one, with the time at risk counted exactly up to
+each unit's own time, whether or not others fail then: it has no ties to
+handle, and ``tie_method`` is refused with it), and
 ``baseline_prior=`` a proper gamma process centred on a guess ``H*`` of
 the baseline's cumulative hazard: an interval's cumulative hazard is
 ``Gamma(c dH*, c)``, with ``c`` (``baseline_strength``) the number of
@@ -82,6 +105,9 @@ References
 - Kalbfleisch, J. D. (1978). Non-parametric Bayesian analysis of
   survival time data. Journal of the Royal Statistical Society, Series
   B, 40(2), 214-221.
+- Efron, B. (1977). The efficiency of Cox's likelihood function for
+  censored data. Journal of the American Statistical Association,
+  72(359), 557-565.
 - Ibrahim, J. G., Chen, M.-H. and Sinha, D. (2001). Bayesian Survival
   Analysis. Springer. Chapter 3, semiparametric models: the
   piecewise-constant hazard and the gamma process.
@@ -106,6 +132,7 @@ from surpyval.bayes.regression import (
 )
 from surpyval.bayes.result import BayesianResult, fit_target, interval_levels
 from surpyval.bayes.target import Target, register_target
+from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -114,6 +141,8 @@ from surpyval.utils.shapes import (
 )
 from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.window_sums import WindowSums
 
 #: The seed of the joint draws of the coefficients and the heights that
 #: the predictive functions and intervals are formed from (as the
@@ -131,23 +160,22 @@ MIN_DRAWS = 256
 #: The rows of ``exp(beta'z)`` formed at once (coefficient points times
 #: units).
 _CHUNK = 4e6
+#: The least share of the units not yet gone that those at risk may be, by
+#: weight, for their sum to be taken as a difference.
+_KEPT = 1e-6
 _ON = ("sf", "ff", "Hf")
+#: The tie methods of the default grid.
+TIES = ("efron", "breslow")
 
 _REFUSED = {
     "w": _NOT_HERE["w"],
-    "penalizer": _NOT_HERE["penalizer"].replace(
-        "fit_penalised gives", "fit(..., penalizer=) gives"
-    ),
+    "penalizer": _NOT_HERE["penalizer"],
     "l1_ratio": "a penalty (use fit(..., penalizer=, l1_ratio=) for the "
     "penalised maximum partial likelihood fit, or a prior on the "
     "coefficients)",
     "init": _NOT_HERE["init"],
     "fixed": "fixed (hold a coefficient with its prior: "
     "priors={'coef_0': surpyval.prior.fixed(value)})",
-    "tie_method": "Efron's ties are not yet offered for fit_bayes, which "
-    "takes Breslow's: what the gamma process's marginal likelihood gives "
-    "on the default grid (Kalbfleisch 1978). For Efron's ties in the "
-    'maximum-likelihood fit, use CoxPH.fit(..., tie_method="efron")',
     "center": "centring (the fit is centred on the covariates' means "
     "inside, and every prediction is at the covariates asked for; "
     "baseline(Z=...) gives the baseline at any covariates)",
@@ -197,9 +225,35 @@ def refuse_options(what: str, options: dict) -> None:
     if options:
         raise ValueError(
             f"{what} does not take {', '.join(sorted(options))}. It takes "
-            "the data (x, Z, c, n, tl, strata), priors, breakpoints, "
-            "baseline_prior, baseline_strength, method and importance."
+            "the data (x, Z, c, n, tl, strata), priors, tie_method, "
+            "breakpoints, baseline_prior, baseline_strength, method and "
+            "importance."
         )
+
+
+def _ties(tie_method: Any, breakpoints: Any) -> str | None:
+    """The ties of a fit: Efron's unless Breslow's are asked for, and
+    ``None`` with ``breakpoints``, where there are none to handle and
+    asking for either is refused."""
+    if tie_method is None:
+        return "efron" if breakpoints is None else None
+    if not isinstance(tie_method, str) or tie_method not in TIES:
+        raise ValueError(
+            "tie_method must be 'efron' (the default, as in CoxPH.fit) or "
+            f"'breslow' for fit_bayes; got {tie_method!r}. For the exact "
+            "and Kalbfleisch-Prentice likelihoods use the "
+            'maximum-likelihood fit, CoxPH.fit(..., tie_method="exact").'
+        )
+    if breakpoints is not None:
+        raise ValueError(
+            f"tie_method={tie_method!r} was given with breakpoints. On "
+            "those cuts the model is a piecewise-exponential one, whose "
+            "likelihood counts each unit's time at risk up to its own "
+            "time: it has no tie problem, so there is nothing for "
+            "tie_method to choose. Leave tie_method out, or leave "
+            "breakpoints out for Cox's model."
+        )
+    return tie_method
 
 
 def _refuse_censoring(x: Any, c: Any) -> None:
@@ -245,6 +299,21 @@ class Stratum:
     a, b : numpy.ndarray
         The gamma prior of each height (at covariates of 0); 0 and 0 for
         the default, flat on the log of the height.
+    efron : bool, optional
+        Efron's ties: an interval with ``m`` tied failures has a height
+        for each of ``m`` steps, whose sum is the interval's (see
+        :mod:`surpyval.bayes.cox`). Needs a cut at every time in the
+        rows. By default one height for each interval.
+
+    Attributes
+    ----------
+    split : bool
+        Whether any interval has more than one step.
+    of : numpy.ndarray
+        The interval of each step.
+    shape, prior_shape : numpy.ndarray
+        Each step's posterior shape given the coefficients (``A`` where
+        no interval is split), and its prior's.
 
     Examples
     --------
@@ -259,6 +328,18 @@ class Stratum:
     array([1., 0., 1.])
     >>> np.exp(s.log_exposure(np.zeros((1, 1)))[0])
     array([3., 2., 1.])
+
+    With two of them failing together at 3, Efron's second step has half
+    of their weight at risk:
+
+    >>> tied = Stratum(None, np.array([1.0, 3.0, 3.0]), np.zeros(3, int),
+    ...                np.ones(3), np.zeros(3), np.zeros((3, 1)),
+    ...                np.array([0.0, 1.0, 3.0]), np.zeros(2), np.zeros(2),
+    ...                efron=True)
+    >>> tied.of
+    array([0, 1, 1])
+    >>> tied.log_rates(np.zeros((1, 1)), 0.0).round(3) + 0.0
+    array([[1.099, 1.386, 0.693]])
     """
 
     def __init__(
@@ -272,6 +353,7 @@ class Stratum:
         cuts: npt.NDArray,
         a: npt.NDArray,
         b: npt.NDArray,
+        efron: bool = False,
     ) -> None:
         self.label = label
         self.x = np.asarray(x, dtype=float)
@@ -313,10 +395,21 @@ class Stratum:
         self._after_entry = np.searchsorted(
             -enter[self._late], -np.arange(G), side="left"
         )
+        # Where a sum less that of the rows still to enter is all but
+        # rounding, the rows at risk are summed on their own
+        self._risk_sums = (
+            WindowSums(enter, leave, G) if self._late.size else None
+        )
         #: Where each interval starts on the fine grid (the same grid
         #: where the cuts are every time in the data).
         self._starts = np.searchsorted(fine, self.cuts[:-1])
         self._same = G == J
+        if efron and not self._same:
+            raise ValueError(
+                "Efron's ties need a cut at every time in the rows "
+                "(breakpoints=None)."
+            )
+        self._split(at, np.flatnonzero(event), efron)
         #: The key of this stratum's stream of gamma draws: its own rows
         #: as places on its grid (where each enters and leaves, its
         #: code, and the count at each), sorted. So its draws depend
@@ -337,46 +430,142 @@ class Stratum:
             zlib.crc32(places.astype(np.int64).tobytes() + counts.tobytes())
         )
 
+    def _split(self, at: npt.NDArray, rows: npt.NDArray, efron: bool) -> None:
+        """Cut each interval with ``m`` tied failures into Efron's ``m``
+        steps (one step for every other interval, and for every interval
+        with Breslow's ties); ``at`` is the interval of each failed row
+        in ``rows``."""
+        J = self.d.size
+        m = np.ones(J, dtype=int)
+        if efron:
+            m = np.maximum(np.round(self.d), 1.0).astype(int)
+        #: The steps of each interval, and where its first is.
+        self.m = m
+        self.first = np.cumsum(m) - m
+        self.of = np.repeat(np.arange(J), m)
+        self.split = self.of.size > J
+        self.prior_shape = self.a[self.of] / m[self.of]
+        self.shape = self.A[self.of] / m[self.of]
+        if not self.split:
+            return
+        # the split intervals' steps, the interval of each among the
+        # split ones, and the share of the tied weight gone by it; and
+        # the tied rows, by interval
+        self._tied = tied = np.flatnonzero(m > 1)
+        self._tied_steps = np.flatnonzero(m[self.of] > 1)
+        of = self.of[self._tied_steps]
+        self._tied_of = np.searchsorted(tied, of)
+        self._gone = (self._tied_steps - self.first[of]) / m[of]
+        mine = np.isin(at, tied)
+        order = np.argsort(at[mine], kind="stable")
+        self._tied_rows = rows[mine][order]
+        self._tied_first = np.searchsorted(at[mine][order], tied)
+        self._tied_widths = self.widths[tied]
+
+    def by_interval(self, steps: npt.NDArray) -> npt.NDArray:
+        """A quantity of each step (the last axis) summed over the steps
+        of each interval."""
+        if not self.split:
+            return steps
+        out: npt.NDArray = np.add.reduceat(steps, self.first, axis=-1)
+        return out
+
     def log_exposure(self, beta: npt.NDArray) -> npt.NDArray:
         """The log of the time at risk in each interval at rows of
         coefficients, each unit's weighted by its count and
         ``exp(beta'(z - centre))``: ``(N, p) -> (N, J)``; ``-inf`` for
         an interval no unit is at risk in."""
+        return self._log_exposure(beta)[0]
+
+    def _log_exposure(
+        self, beta: npt.NDArray
+    ) -> tuple[npt.NDArray, npt.NDArray | None]:
+        """:meth:`log_exposure`, and in the same way the part of it that
+        is the tied failures', in each interval Efron's ties split
+        (``None`` where they split none)."""
         beta = np.atleast_2d(np.asarray(beta, dtype=float))
         N, J = len(beta), self.widths.size
         out = np.empty((N, J))
+        fell = np.empty((N, self._tied_widths.size)) if self.split else None
         step = max(1, int(_CHUNK // max(len(self.x), 1)))
         for lo in range(0, N, step):
             eta = beta[lo : lo + step] @ self.Zc.T
             top = eta.max(axis=1, keepdims=True)
             w = self.n * np.exp(eta - top)
             zero = np.zeros((len(w), 1))
-            risk = np.concatenate(
+            risk = staying = np.concatenate(
                 [zero, np.cumsum(w[:, self._by_exit], axis=1)], axis=1
             )[:, self._after_exit]
-            if self._late.size:
+            if self._risk_sums is not None:
                 risk = (
-                    risk
+                    staying
                     - np.concatenate(
                         [zero, np.cumsum(w[:, self._late], axis=1)], axis=1
                     )[:, self._after_entry]
                 )
+                if np.any(risk < _KEPT * staying):
+                    risk = self._risk_sums.by_time(w.T).T
             time = np.maximum(risk, 0.0) * self._fine_widths
             if not self._same:
                 time = np.add.reduceat(time, self._starts, axis=1)
             with np.errstate(divide="ignore"):
                 out[lo : lo + step] = top + np.log(time)
-        return out
+                if fell is not None:
+                    tied = np.add.reduceat(
+                        w[:, self._tied_rows], self._tied_first, axis=1
+                    )
+                    fell[lo : lo + step] = top + np.log(
+                        tied * self._tied_widths
+                    )
+        return out, fell
+
+    def _first_rates(
+        self, beta: npt.NDArray, shift: npt.NDArray
+    ) -> tuple[npt.NDArray, npt.NDArray | None]:
+        """The log of the rate of each interval's gamma posterior, or of
+        its first step's, ``(N, J)``; and what the log falls by at each
+        step of the intervals Efron's ties split (``None`` where they
+        split none): the rate at step ``l`` is ``1 - (l / m) share`` of
+        the first's, ``share`` the tied units' share of it."""
+        shift = np.asarray(shift, dtype=float).reshape(-1, 1)
+        exposure, fell = self._log_exposure(beta)
+        first = np.logaddexp(self.log_b - shift, exposure)
+        if fell is None:
+            return first, None
+        # (the units that fail are at risk: a share of at most 1,
+        # whatever the rounding)
+        share = np.exp(np.minimum(fell - first[:, self._tied], 0.0))
+        return first, np.log1p(-self._gone * share[:, self._tied_of])
 
     def log_rates(self, beta: npt.NDArray, shift: npt.NDArray) -> npt.NDArray:
-        """The log of the rate of each height's gamma posterior given
-        rows of coefficients, for the height of a unit at the fit's
-        centre: ``log(b_j e^{-shift} + E_j)``, ``shift = beta'centre``
-        per row."""
-        shift = np.asarray(shift, dtype=float).reshape(-1, 1)
-        out: npt.NDArray = np.logaddexp(
-            self.log_b - shift, self.log_exposure(beta)
-        )
+        """The log of the rate of each step's gamma posterior given
+        rows of coefficients (an interval has one step, its height, but
+        where Efron's ties split it), for the height of a unit at the
+        fit's centre: ``log(b_j e^{-shift} + E_j)``, ``shift =
+        beta'centre`` per row."""
+        first, falls = self._first_rates(beta, shift)
+        if falls is None:
+            return first
+        out: npt.NDArray = first[:, self.of]
+        out[:, self._tied_steps] += falls
+        return out
+
+    def weighed_log_rates(
+        self, beta: npt.NDArray, shift: npt.NDArray
+    ) -> npt.NDArray:
+        """The sum over the steps of the posterior's shape times the log
+        of its rate, one for each row of coefficients."""
+        use = self.A > 0
+        out = np.empty(len(beta))
+        # (in pieces where intervals are split: there are as many steps
+        # as failures, for each of the grid engine's points)
+        size = max(1, int(_CHUNK // self.of.size) if self.split else len(out))
+        for lo in range(0, len(out), size):
+            at = slice(lo, lo + size)
+            first, falls = self._first_rates(beta[at], shift[at])
+            out[at] = first[:, use] @ self.A[use]
+            if falls is not None:
+                out[at] += falls @ self.shape[self._tied_steps]
         return out
 
 
@@ -773,7 +962,7 @@ class CoxTarget(Target):
     Parameters
     ----------
     mle : SemiParametricRegressionModel
-        ``CoxPH.fit(..., tie_method="breslow")`` on the same data: the
+        ``CoxPH.fit`` on the same data, with the same ties: the
         coefficients' names, the search's start and the comparison in
         the summary.
     rows : dict
@@ -786,11 +975,15 @@ class CoxTarget(Target):
     said : dict
         ``grid`` and ``heights``: the grid and the prior on its heights
         in words.
+    tie_method : {'efron', 'breslow'} or None, optional
+        How the grid's intervals take tied failures; ``None`` for a grid
+        of breakpoints, which has no ties to handle. Default
+        ``'breslow'`` (every fit saved before there was a choice).
 
     Examples
     --------
     With the defaults the marginal likelihood is Cox's partial
-    likelihood with Breslow's ties, up to a constant:
+    likelihood with Efron's ties, up to a constant:
 
     >>> import numpy as np
     >>> import surpyval as sp
@@ -798,7 +991,7 @@ class CoxTarget(Target):
     >>> Z = rng.normal(size=(40, 1))
     >>> x = np.ceil(rng.exponential(10.0 * np.exp(-0.5 * Z[:, 0])))
     >>> target = sp.CoxPH.fit_bayes(x, Z).target
-    >>> cox = sp.CoxPH.fit(x, Z, tie_method="breslow")
+    >>> cox = sp.CoxPH.fit(x, Z)
     >>> at = np.array([[0.0], [0.3], [cox.params[0]]])
     >>> partial = np.array([-cox.neg_ll_of(b - 0.0) for b in at])
     >>> gap = target.log_lik(at) - partial
@@ -818,8 +1011,10 @@ class CoxTarget(Target):
         labels: list | None,
         grids: list[dict],
         said: dict,
+        tie_method: str | None = "breslow",
     ) -> None:
         self.mle = mle
+        self.tie_method = tie_method
         self.dist = _FAMILY
         self.names = list(mle.parameter_names)
         self.bounds = [(None, None)] * len(self.names)
@@ -853,6 +1048,7 @@ class CoxTarget(Target):
                     grid["cuts"],
                     grid["a"],
                     grid["b"],
+                    efron=tie_method == "efron",
                 )
             )
         _distinct(self.strata)
@@ -869,11 +1065,14 @@ class CoxTarget(Target):
         )
         const = 0.0
         for s in self.strata:
-            const += float(np.sum(gammaln(s.A[s.A > 0])))
-            given = s.a > 0
-            const += float(
-                np.sum(s.a[given] * s.log_b[given] - gammaln(s.a[given]))
-            )
+            const += float(np.sum(gammaln(s.shape[s.shape > 0])))
+            a, log_b = s.prior_shape, s.log_b[s.of]
+            given = a > 0
+            const += float(np.sum(a[given] * log_b[given] - gammaln(a[given])))
+            if s.split:
+                # each step is an m-th of its interval, so the rate its
+                # failure is seen at is m times its part of the height
+                const += float(np.sum(np.log(s.m[s.of])))
         self._const = const
 
     # -- the likelihood -----------------------------------------------------
@@ -885,8 +1084,7 @@ class CoxTarget(Target):
             out = theta @ self._events - shift * self._prior_shape
             out = out + self._const
             for s in self.strata:
-                use = s.A > 0
-                out = out - s.log_rates(theta, shift)[:, use] @ s.A[use]
+                out = out - s.weighed_log_rates(theta, shift)
         return np.where(np.isnan(out), -np.inf, out)
 
     def neg_ll(self, theta: npt.NDArray) -> float:
@@ -899,10 +1097,12 @@ class CoxTarget(Target):
     def heights(self, theta: npt.NDArray, k: int = 0) -> tuple:
         """``(shape, log_rate)`` of the gamma posterior of stratum
         ``k``'s heights given rows of coefficients, for a unit at the
-        fit's centre: ``(J,)`` and ``(N, J)``."""
+        fit's centre: ``(J,)`` and ``(N, J)``, or with Efron's ties one
+        for each step (the height of an interval is the sum of its
+        steps': ``Stratum.by_interval``)."""
         theta = np.atleast_2d(np.asarray(theta, dtype=float))
         s = self.strata[k]
-        return s.A, s.log_rates(theta, theta @ self.center)
+        return s.shape, s.log_rates(theta, theta @ self.center)
 
     def prepare_Z(self, Z: Any) -> npt.NDArray:
         """Covariates as the fit reads them (a DataFrame's columns by
@@ -919,7 +1119,7 @@ class CoxTarget(Target):
             shape, log_rate = self.heights(theta, k)
             with np.errstate(all="ignore"):
                 mean = np.where(shape > 0, shape * np.exp(-log_rate[0]), 0.0)
-            baselines[s.label] = (s.cuts, mean)
+            baselines[s.label] = (s.cuts, s.by_interval(mean))
         return PiecewiseExponentialPH(
             theta, self.center, baselines, self.prepare_Z
         )
@@ -955,7 +1155,7 @@ class CoxTarget(Target):
         has a maximum: where it has none (a coefficient that runs off),
         the posterior has no finite mass along it."""
         improper = bound.improper_names
-        if improper and self.maximum() != "verified":
+        if improper and self.maximum() not in PASSED_CHECKS:
             raise ValueError(
                 f"{', '.join(improper)} "
                 f"{'has' if len(improper) == 1 else 'have'} a flat prior, "
@@ -1000,6 +1200,10 @@ class CoxTarget(Target):
                 for s in self.strata
             ],
             "said": dict(self.said),
+            "tie_method": self.tie_method,
+            # (a reader that does not know tie_method takes Breslow's
+            # ties: wrong only where Efron's split an interval)
+            "efron_steps": any(s.split for s in self.strata),
         }
 
     @classmethod
@@ -1009,7 +1213,14 @@ class CoxTarget(Target):
         with ignoring_warnings():
             mle = surpyval.from_dict(d["mle"])
         labels = list(mle.strata_labels) if d.get("stratified") else None
-        return cls(mle, d["rows"], labels, d["grids"], d.get("said", {}))
+        return cls(
+            mle,
+            d["rows"],
+            labels,
+            d["grids"],
+            d.get("said", {}),
+            d.get("tie_method", "breslow"),
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -1053,7 +1264,8 @@ def from_mle(
     method: str = "auto",
 ) -> BayesianCox:
     """The Bayesian fit of the Cox model ``mle`` was fitted for (by
-    ``CoxPH.fit(..., tie_method="breslow")``); see ``CoxPH.fit_bayes``.
+    ``CoxPH.fit``), with its ties, Efron's or Breslow's; see
+    ``CoxPH.fit_bayes``.
 
     Examples
     --------
@@ -1063,7 +1275,7 @@ def from_mle(
     >>> rng = np.random.default_rng(3)
     >>> Z = rng.normal(size=(40, 1))
     >>> x = rng.exponential(10.0 * np.exp(-0.5 * Z[:, 0]))
-    >>> model = from_mle(sp.CoxPH.fit(x, Z, tie_method="breslow"))
+    >>> model = from_mle(sp.CoxPH.fit(x, Z))
     >>> type(model).__name__, model.method
     ('BayesianCox', 'grid')
     """
@@ -1071,6 +1283,7 @@ def from_mle(
         "partial likelihood"
     ) or not hasattr(mle, "_fit_data"):
         raise ValueError(_CENSORING)
+    ties = _ties(mle.tie_method, None) if breakpoints is None else None
     aliased = np.flatnonzero(np.isnan(np.asarray(mle.params, dtype=float)))
     if aliased.size:
         names = list(mle.parameter_names)
@@ -1147,7 +1360,12 @@ def from_mle(
             "of Gamma(eps, eps))"
         )
     target = CoxTarget(
-        mle, rows, labels, grids, {"grid": grid_said, "heights": heights_said}
+        mle,
+        rows,
+        labels,
+        grids,
+        {"grid": grid_said, "heights": heights_said},
+        ties,
     )
     model: BayesianCox = fit_target(
         target,
@@ -1198,6 +1416,7 @@ def fit(
     *,
     strata: Any = None,
     priors: Any = None,
+    tie_method: str | None = None,
     breakpoints: Any = None,
     baseline_prior: Any = None,
     baseline_strength: float = 1.0,
@@ -1212,12 +1431,16 @@ def fit(
         # a covariate path as an array of rows by times by covariates
         refuse_time_varying({})
     _refuse_censoring(x, c)
+    ties = _ties(tie_method, breakpoints) or "breslow"
     mle = _mle(
         fitter,
-        lambda: fitter.fit(
-            x, Z, c, n, tl=tl, strata=strata, tie_method="breslow"
-        ),
+        lambda: fitter.fit(x, Z, c, n, tl=tl, strata=strata, tie_method=ties),
     )
+    if mle.feature_names is None:
+        # (a SurpyvalData's covariate names)
+        from surpyval.univariate.regression._aliasing import fit_columns
+
+        mle.feature_names = fit_columns()
     return from_mle(
         mle,
         priors,
@@ -1234,6 +1457,7 @@ def fit_from_df(
     df: Any,
     *,
     priors: Any = None,
+    tie_method: str | None = None,
     breakpoints: Any = None,
     baseline_prior: Any = None,
     baseline_strength: float = 1.0,
@@ -1251,13 +1475,11 @@ def fit_from_df(
         "tr_col": "tr",
         "e_col": "e",
         "time_interaction": "time_interaction",
-        "tie_method": "tie_method",
         "center": "center",
         "masked": "masked",
     }
     for k, name in refused.items():
-        # (tie_method of any value: Efron's ties are not yet offered)
-        if columns.get(k) is not None or (k == "tie_method" and k in columns):
+        if columns.get(k) is not None:
             refuse_options("fit_bayes_from_df", {name: 1})
         columns.pop(k, None)
     if columns.get("xl_col") is not None or columns.get("xr_col") is not None:
@@ -1270,14 +1492,16 @@ def fit_from_df(
         raise ValueError(
             f"fit_bayes_from_df does not take {', '.join(sorted(extra))}. "
             "It takes the columns x_col, Z_cols (or formula), c_col, "
-            "n_col, tl_col and strata_col, and priors, breakpoints, "
-            "baseline_prior, baseline_strength, method and importance."
+            "n_col, tl_col and strata_col, and priors, tie_method, "
+            "breakpoints, baseline_prior, baseline_strength, method and "
+            "importance."
         )
     c_col = columns.get("c_col")
     if c_col is not None and c_col in df:
         _refuse_censoring(None, df[c_col].to_numpy())
+    ties = _ties(tie_method, breakpoints) or "breslow"
     mle = _mle(
-        fitter, lambda: fitter.fit_from_df(df, tie_method="breslow", **columns)
+        fitter, lambda: fitter.fit_from_df(df, tie_method=ties, **columns)
     )
     return from_mle(
         mle,
@@ -1293,6 +1517,7 @@ def fit_from_df(
 # ---------------------------------------------------------------------------
 # The result
 # ---------------------------------------------------------------------------
+@names_its_missing_bounds
 class BayesianCox(BayesianResult):
     """
     A Bayesian fit of the Cox proportional hazards model
@@ -1304,8 +1529,8 @@ class BayesianCox(BayesianResult):
     the marginal likelihood (the baseline integrated out in closed
     form); the baseline is exact gamma draws given draws of the
     coefficients (:mod:`surpyval.bayes.cox`). With the default priors
-    the coefficients' posterior is Cox's partial likelihood (Breslow's
-    ties) times their priors.
+    the coefficients' posterior is Cox's partial likelihood (Efron's
+    ties, or Breslow's) times their priors.
 
     Attributes
     ----------
@@ -1320,7 +1545,11 @@ class BayesianCox(BayesianResult):
     default_priors : dict
         The priors SurPyval chose (none was given), in words.
     mle : SemiParametricRegressionModel
-        ``CoxPH.fit(..., tie_method="breslow")`` on the same data.
+        ``CoxPH.fit`` on the same data, with the same ties (with
+        ``breakpoints``, which have none to handle, Breslow's).
+    tie_method : str or None
+        ``"efron"`` or ``"breslow"``; ``None`` for a fit with
+        ``breakpoints``.
     method : str
         The engine that carried the coefficients: ``"grid"`` (one to
         three of them: exact, to the stated integration error) or
@@ -1374,6 +1603,7 @@ class BayesianCox(BayesianResult):
         self.is_stratified = target.labels is not None
         self.strata_labels = target.labels
         self.center = target.center
+        self.tie_method = target.tie_method
         if not target.baseline_proper and "log_evidence" in self.diagnostics:
             # (the default prior on the heights is improper: the
             # marginal likelihood is known up to a constant only)
@@ -1418,12 +1648,17 @@ class BayesianCox(BayesianResult):
         lattice, exactly; the Laplace engine's draws), or the joint
         draws' coefficients where those points times a grid's intervals
         would not fit in memory; and, for each stratum, one over the
-        rate of each height's gamma posterior at every point."""
+        rate of each step's gamma posterior at every point (an
+        interval's height is one step, but where Efron's ties split
+        it)."""
         if self._mean_cache is None:
             beta, w = self._points()
-            cells = max(s.widths.size for s in self.target.strata)
+            cells = max(s.of.size for s in self.target.strata)
             if len(beta) * cells > DRAW_CELLS:
-                beta = self._joint()["beta"]
+                # (the joint draws are independent, so the first of them
+                # are a sample too)
+                keep = int(max(MIN_DRAWS, DRAW_CELLS // cells))
+                beta = self._joint()["beta"][:keep]
                 w = np.full(len(beta), 1.0 / len(beta))
             scale = []
             for k, s in enumerate(self.target.strata):
@@ -1445,8 +1680,9 @@ class BayesianCox(BayesianResult):
         height is gamma, so the mean of ``exp(-s height length)`` over
         it is ``(1 + s length / rate) ** -shape`` in closed form (``s``
         the row's ``exp(beta'z)``): the product of those over the
-        intervals up to ``x``, averaged over the coefficients. After
-        the last cut it holds its value there."""
+        intervals up to ``x`` (over the steps of each, where Efron's
+        ties split it), averaged over the coefficients. After the last
+        cut it holds its value there."""
         mean = self._mean_points()
         s = self.target.strata[k]
         cuts, J = s.cuts, s.widths.size
@@ -1461,24 +1697,39 @@ class BayesianCox(BayesianResult):
             scale = mean["scale"][k]
 
             def over(length: Any, cols: Any) -> npt.NDArray:
+                """The log of each interval ``cols``'s term, over
+                ``length`` of it."""
+                if s.split:
+                    m = s.m[cols]
+                    first = np.cumsum(m) - m
+                    steps = np.repeat(s.first[cols] - first, m)
+                    steps = steps + np.arange(steps.size)
+                    length = np.repeat(length, m)
+                else:
+                    steps = cols
                 reach = np.where(
-                    (length > 0) & (scale[:, cols] > 0),
-                    risk * length * scale[:, cols],
+                    (length > 0) & (scale[:, steps] > 0),
+                    risk * length * scale[:, steps],
                     0.0,
                 )
-                full: npt.NDArray = s.A[cols] * np.log1p(reach)
+                full: npt.NDArray = s.shape[steps] * np.log1p(reach)
+                if s.split:
+                    full = np.add.reduceat(full, first, axis=1)
                 return full
 
             whole = np.concatenate(
                 [
                     np.zeros((len(risk), 1)),
-                    np.cumsum(over(s.widths, slice(None)), axis=1),
+                    np.cumsum(over(s.widths, np.arange(J)), axis=1),
                 ],
                 axis=1,
             )
             j = np.clip(np.searchsorted(cuts, t, side="right") - 1, 0, J - 1)
             part = np.clip(t - cuts[j], 0.0, s.widths[j])
-            total = whole[:, j] + over(part, j)
+            total = whole[:, j]
+            inner = part > 0
+            if inner.any():
+                total[:, inner] += over(part[inner], j[inner])
             values = (np.exp(-total) * mean["w"][:, None]).sum(axis=0)
             # (no hazard up to a time at any point: survival is 1
             # there, exactly, not the weights' sum)
@@ -1519,15 +1770,33 @@ class BayesianCox(BayesianResult):
         cuts given rows of coefficients, ``(N, J + 1)``: each height a
         gamma draw from its posterior given the row."""
         s = self.target.strata[k]
+        if s.split:
+            # (in pieces: only the intervals' sums are kept. The draws
+            # are the same however they are cut)
+            size = max(1, int(_CHUNK // s.of.size))
+            pieces = [
+                self._height_draws(beta[lo : lo + size], k, rng)
+                for lo in range(0, max(len(beta), 1), size)
+            ]
+            steps = np.concatenate(pieces)
+        else:
+            steps = self._height_draws(beta, k, rng)
+        return np.concatenate(
+            [np.zeros((len(steps), 1)), np.cumsum(steps, axis=1)], axis=1
+        )
+
+    def _height_draws(self, beta: npt.NDArray, k: int, rng: Any) -> Any:
+        """Draws of the hazard over each interval of stratum ``k``'s
+        grid (its height times its length) given rows of
+        coefficients."""
+        s = self.target.strata[k]
         shape, log_rate = self.target.heights(beta, k)
         unit = rng.standard_gamma(np.broadcast_to(shape, log_rate.shape))
         with np.errstate(all="ignore"):
             steps = np.where(
-                shape > 0, unit * np.exp(-log_rate) * s.widths, 0.0
+                shape > 0, unit * np.exp(-log_rate) * s.widths[s.of], 0.0
             )
-        return np.concatenate(
-            [np.zeros((len(steps), 1)), np.cumsum(steps, axis=1)], axis=1
-        )
+        return s.by_interval(steps)
 
     def _stratum(self, stratum: Any) -> int | None:
         """The position of ``stratum`` among the fit's; ``None`` for a
@@ -2108,7 +2377,7 @@ class BayesianCox(BayesianResult):
             # the mean in closed form given the coefficients (a gamma's
             # mean, shape over rate), averaged over them
             at = np.exp(mean["beta"] @ (row[0] - self.center))
-            steps = s.A * s.widths * mean["scale"][k]
+            steps = s.by_interval(s.shape * s.widths[s.of] * mean["scale"][k])
             exact = np.cumsum(
                 np.where(steps > 0, at[:, None] * steps, 0.0), axis=1
             )
@@ -2126,7 +2395,8 @@ class BayesianCox(BayesianResult):
     def at_params(self) -> PiecewiseExponentialPH:
         """The plug-in model: the coefficients at their posterior
         medians, and each height at its posterior mean given them (with
-        the default priors, Breslow's estimate at those coefficients).
+        the default priors, the baseline ``CoxPH.fit`` gives at those
+        coefficients, Efron's or Breslow's).
 
         Examples
         --------
@@ -2340,9 +2610,11 @@ class BayesianCox(BayesianResult):
         True
         """
         check_alpha_ci(alpha_ci)
+        # (the comparison's ties are the fit's own)
+        ties = str(self.mle.tie_method).capitalize()
         lines = [
             (
-                line.replace("max. lik.", "max. partial lik. (Breslow)")
+                line.replace("max. lik.", f"max. partial lik. ({ties})")
                 if line.startswith("Posterior")
                 else line
             )
