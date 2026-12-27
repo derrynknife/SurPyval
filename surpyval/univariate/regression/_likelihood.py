@@ -171,8 +171,14 @@ def _log_window_from_sf(
     gap = at_low - np.where(none, 0.0, log_sf(high, rows))
     narrow = ~none & (narrow | _few(gap, at_low))
     if narrow.any():
+        plain = getattr(functions, "plain", None)
         across = _across(
-            low[narrow], high[narrow], rows[narrow], functions("hf"), start
+            low[narrow],
+            high[narrow],
+            rows[narrow],
+            functions("hf"),
+            start,
+            None if plain is None else plain("hf"),
         )
         gap = _put(across, narrow, gap)
     return at_low + log1mexp(np.where(none, 1.0, gap))
@@ -190,6 +196,7 @@ def _across(
     rows: npt.NDArray,
     rate: AtRows,
     start: float,
+    plain: AtRows | None = None,
 ) -> Boxable:
     """What a hazard ``rate`` gathers across windows that hold next to
     none of the units: the rate in the middle times the width. Such a
@@ -213,7 +220,7 @@ def _across(
     else:
         middle, width = low + 0.5 * (high - low), high - low
     return where_it_changes(
-        rate(middle, rows) * width, low, high, rows, rate, by_log
+        rate(middle, rows) * width, low, high, rows, rate, by_log, plain
     )
 
 
@@ -255,8 +262,14 @@ def _log_lower_window(
     gap = at_high - _put(log_ff(low[both], rows[both]), both, floor)
     narrow = both & _few(gap, at_high)
     if narrow.any():
+        plain = getattr(functions, "plain", None)
         across = _across(
-            low[narrow], high[narrow], rows[narrow], reversed_hazard, start
+            low[narrow],
+            high[narrow],
+            rows[narrow],
+            reversed_hazard,
+            start,
+            None if plain is None else _reversed_hazard(plain),
         )
         gap = _put(across, narrow, gap)
     inside = log1mexp(np.where(both, gap, 1.0))
@@ -408,22 +421,31 @@ def model_log_window(
     own = getattr(model, "_log_window", None)
     if own is not None:
         return own(low, high, Z, *params)
-    functions = _at_rows(model, Z, params)
+    functions = _AtRows(model, Z, params)
     return log_window(low, high, functions, support_start(model))
 
 
-def _at_rows(
-    model: Any, Z: npt.NDArray, params: tuple[Boxable, ...]
-) -> Functions:
+class _AtRows:
     """``model``'s functions by name, each at the rows of ``Z`` asked."""
 
-    def named(name: str) -> AtRows:
+    def __init__(self, model: Any, Z: npt.NDArray, params: tuple) -> None:
+        self.model, self.Z, self.params = model, Z, params
+
+    def __call__(self, name: str) -> AtRows:
+        model, Z, params = self.model, self.Z, self.params
         if name in OWN_FORMS and not has_own(model.dist, OWN_FORMS[name]):
             raise AttributeError(name)
         fn = getattr(model, name)
         return lambda x, rows: fn(x, Z[rows], *params)
 
-    return named
+    @property
+    def plain(self) -> "_AtRows | None":
+        """The same at the parameters without autograd's boxes; ``None``
+        where they have none."""
+        bare = tuple(unboxed(p) for p in self.params)
+        if all(p is q for p, q in zip(self.params, bare)):
+            return None
+        return _AtRows(self.model, self.Z, bare)
 
 
 def model_log_window_error(
@@ -438,7 +460,7 @@ def model_log_window_error(
     own = getattr(model, "_log_window_error", None)
     if own is not None:
         return own(low, high, Z, *params)
-    functions = _at_rows(model, Z, params)
+    functions = _AtRows(model, Z, params)
     off = log_window_error(low, high, functions, support_start(model))
     in_range = getattr(model, "_ages_in_range", None)
     if in_range is None:
@@ -452,7 +474,7 @@ def model_log_ff(
 ) -> Boxable:
     """``log F`` of a regression ``model`` at ``x``, one age for each row of
     ``Z``, however far down the lower tail (:func:`_deep_log_ff`)."""
-    log_ff = _deep_log_ff(_at_rows(model, Z, params))
+    log_ff = _deep_log_ff(_AtRows(model, Z, params))
     return log_ff(x, onp.arange(onp.shape(x)[0]))
 
 
@@ -576,7 +598,7 @@ def tail_is_known(
             )
             # (a log below any float's was not taken of ``ff``)
             by_log = onp.isfinite(log_p) & (log_p < _LOG_LEAST)
-            if _has_far(_at_rows(model, Z, params)):
+            if _has_far(_AtRows(model, Z, params)):
                 by_log = onp.isfinite(log_p)
             steps = onp.finfo(float).smallest_subnormal
             if not onp.all((p >= _TINY) | by_log | (steps <= within * p)):
@@ -654,7 +676,7 @@ def _steep_windows(
         return None
     own = [unboxed(v) for v in params]
 
-    of = _at_rows(model, data.Z_t, tuple(own))
+    of = _AtRows(model, data.Z_t, tuple(own))
 
     late = onp.asarray(data.x_tl > support_start(model))
     every = onp.ones(len(late), dtype=bool)
@@ -664,21 +686,12 @@ def _steep_windows(
     return ways if ways.any() else None
 
 
-def _neg_ll_given_windows(
-    model: Any,
-    data: SurpyvalData,
-    ways: npt.NDArray,
-    params: tuple[Boxable, ...],
-    inside: Any,
-) -> Boxable:
-    """:func:`regression_neg_ll` with the rows that their windows' ``ways``
-    take given those windows. ``inside`` are the log
-    chances of all windows."""
-    of = _at_rows(model, data.Z_t, params)
+def _life(of: _AtRows) -> Life:
+    """A model's life from its functions."""
 
     def hf(x: npt.NDArray, rows: npt.NDArray) -> Boxable:
         # (not every model has one of its own)
-        if getattr(model, "hf", None) is None:
+        if getattr(of.model, "hf", None) is None:
             return np.exp(of("log_df")(x, rows) - of("log_sf")(x, rows))
         return of("hf")(x, rows)
 
@@ -693,7 +706,23 @@ def _neg_ll_given_windows(
         kept = of("log_df")(x[~lost], rows[~lost])
         return _put(kept, ~lost, _put(far, lost, onp.zeros(len(x))))
 
-    life = Life(log_df, of("log_sf"), _deep_log_ff(of), hf)
+    return Life(log_df, of("log_sf"), _deep_log_ff(of), hf)
+
+
+def _neg_ll_given_windows(
+    model: Any,
+    data: SurpyvalData,
+    ways: npt.NDArray,
+    params: tuple[Boxable, ...],
+    inside: Any,
+) -> Boxable:
+    """:func:`regression_neg_ll` with the rows that their windows' ``ways``
+    take given those windows. ``inside`` are the log
+    chances of all windows."""
+    of = _AtRows(model, data.Z_t, params)
+    life = _life(of)
+    if of.plain is not None:
+        life = life._replace(plain=_life(of.plain))
     ll = ll_given_windows(data, ways, life, support_start(model))
     rest: Any = without(data, ways)
     if not len(rest.truncated_mask):
