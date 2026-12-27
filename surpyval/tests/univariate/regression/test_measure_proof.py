@@ -184,9 +184,10 @@ TWO_ROOTS = (
 def test_buckley_james_equations_with_no_root():
     x, z, c = NO_ROOT
     assert _roots(x, z, c) == []
-    model = sp.BuckleyJames.fit(x, np.array(z, dtype=float)[:, None], c=c)
-    # (the cycle's middle, which the fit says that it converged to)
-    assert model.converged
+    with pytest.warns(UserWarning, match="did not converge"):
+        model = sp.BuckleyJames.fit(x, np.array(z, dtype=float)[:, None], c=c)
+    # (the middle of a cycle, which solves nothing)
+    assert not model.converged
     found = root_beside(model)
     assert not found.there
     assert found.away > 0.01

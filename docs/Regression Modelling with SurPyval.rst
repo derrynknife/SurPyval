@@ -1590,11 +1590,14 @@ negative of the slope in the equation above).
     model = BuckleyJames.fit(x=x_bj, Z=Z_bj, c=c_bj)
     model
 
-The ``Converged`` line reports whether the iteration reached a fixed point
-(``model.converged`` and ``model.n_iter``); the estimator can settle into a
-two-point cycle, which surpyval detects and averages, and a fit that has not
-converged within ``max_iter`` iterations (default 100, with step tolerance
-``tol=1e-5``) warns. The coefficients are ``model.beta`` (also ``model.coef``).
+The ``Converged`` line reports whether the iteration came to a solution of its
+equations (``model.converged`` and ``model.n_iter``). They need not have one:
+the imputed values jump where two residuals change places, and the iteration
+can then go round a cycle. ``converged`` is then ``False``, and a warning says how
+far apart the values of the cycle are, also for the standard error. ``False`` with
+no warning: the values are less than 0.01 standard errors apart. Of two values the middle is reported. A
+fit that still moves after ``max_iter`` iterations (default 100, with step
+tolerance ``tol=1e-5``) warns too. The coefficients are ``model.beta`` (also ``model.coef``).
 Only observed and right-censored data with positive times are accepted.
 
 .. jupyter-execute::
