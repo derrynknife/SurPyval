@@ -233,7 +233,7 @@ One sample, by maximum likelihood
      - Enough, *argued*
      - Open
      - Open
-     - At the fit; on request: the same with more different ages, *written, not read*: :doc:`Theorem 4 </proofs/logistic_peaks>`, :doc:`Theorem 5 </proofs/logistic_peaks>`, :doc:`Theorem 6 </proofs/logistic_peaks>`, :doc:`Theorem 7 </proofs/logistic_peaks>`, :doc:`Theorem 8 </proofs/logistic_peaks>` (any rows in any windows, up to about 1,000 different ages, where the ceiling over all the other laws comes out below the fit)
+     - At the fit; on request: the same with more different ages, *proven*: :doc:`Theorem 4 </proofs/logistic_peaks>`, :doc:`Theorem 5 </proofs/logistic_peaks>`, :doc:`Theorem 6 </proofs/logistic_peaks>`, :doc:`Theorem 7 </proofs/logistic_peaks>`, :doc:`Theorem 8 </proofs/logistic_peaks>` (any rows in any windows, up to about 1,000 different ages, where the ceiling over all the other laws comes out below the fit)
      - ``univariate/parametric/fitters/_logistic_ceiling.py``, ``univariate/parametric/fitters/_logistic_peaks.py``, ``univariate/parametric/fitters/_truncated_maximum.py``, :doc:`Parametric Estimation`
    * - DiscreteWeibull
      - With truncation, any censoring

@@ -33,7 +33,7 @@ _READ = {
     "proofs/growth_covariates": "1-3",
     "proofs/larger_families": "1-14; Lemma 1-7",
     "proofs/limited_share": "1-9; Lemma 1-2",
-    "proofs/logistic_peaks": "1-3; Lemma 1",
+    "proofs/logistic_peaks": "1-8; Lemma 1",
     "proofs/multistate": "1-24; Lemma 1-2",
     "proofs/nonparametric": "1-28; Lemma 1",
     "proofs/number_of_peaks": "1-4; Lemma 1-3",
