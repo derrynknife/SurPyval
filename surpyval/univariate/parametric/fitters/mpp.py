@@ -18,6 +18,7 @@ from surpyval.univariate.nonparametric.plotting_positions import (
 )
 from surpyval.univariate.parametric.fitters import offset_step
 from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.rows_as_read import rows_as_read
 from surpyval.utils.validation import check_option
 
 #: Set while another fit reads its starting point off a probability plot.
@@ -134,17 +135,16 @@ def _rr_fit(a: npt.NDArray, b: npt.NDArray) -> Any:
     return np.array([1.0, intercept])
 
 
-def _offset_cap(x: npt.NDArray, c: npt.NDArray) -> float:
+def _offset_cap(x: npt.NDArray, c: npt.NDArray, t: Any = None) -> float:
     """The value an MPP offset must stay below.
 
     Every row whose failure has been seen -- exact, left censored, or an
     interval -- must lie above the offset, or the fitted model gives it no
     probability (a density or window probability of zero, an infinite
-    negative log-likelihood). A right-censored row may sit below it.
+    negative log-likelihood). A right-censored row may sit below it, unless
+    it is known to fail by its right truncation.
     """
-    x = np.asarray(x, dtype=float)
-    c = np.asarray(c)
-    upper = x[:, 1] if x.ndim == 2 else x
+    _, upper, c = rows_as_read(x, c, t)
     seen = upper[(c != 1) & np.isfinite(upper)]
     return float(np.min(seen)) if seen.size else np.inf
 
@@ -216,7 +216,7 @@ def mpp(model: "Parametric") -> dict[str, Any]:
         )
         results["params"] = np.atleast_1d(results["params"])
         results.setdefault("gamma", 0.0)
-        cap = _offset_cap(x, c)
+        cap = _offset_cap(x, c, t)
         if offset and not results["gamma"] < cap:
             # The regression intercept alone places the offset, and it
             # can land past the first failure (an Exponential fit to data
@@ -280,7 +280,7 @@ def mpp(model: "Parametric") -> dict[str, Any]:
     if offset:
         # Below the first plotted failure, and below every other seen
         # failure too (see ``_offset_cap``).
-        x_min = min(np.min(x_pp), _offset_cap(x, c))
+        x_min = min(np.min(x_pp), _offset_cap(x, c, t))
         # The offset is searched as ``u``, the log of its distance below
         # ``x_min`` in the data's own unit (see ``offset_step``). It was
         # the log of the distance in absolute units, so the search always

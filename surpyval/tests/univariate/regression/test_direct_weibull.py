@@ -54,6 +54,13 @@ def test_a_fit_is_what_the_search_found(model, rows, monkeypatch):
         found, before = fit(), searched_for(monkeypatch, fit)
         assert found.optimizer == "direct" and before.optimizer is None
         assert found.maximum == before.maximum == "verified"
+        # (each names the theorem that its gap is from)
+        assert found.maximum_check().theorem == (
+            "proofs/weibull_direct_regressions: Theorem 3"
+        )
+        assert before.maximum_check().theorem == (
+            "proofs/regressions: Theorem 5"
+        )
         assert found.maximum_gap <= 1e-10
         assert found.neg_ll() <= before.neg_ll() + 1e-10
         np.testing.assert_allclose(found.params, before.params, rtol=1e-4)
