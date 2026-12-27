@@ -416,6 +416,42 @@ v0.37 (unreleased)
   higher maximum. Some truncated fits that stopped 1e-6 to 3e-5 short of the highest
   log-likelihood now reach it.
 - ``lfp=True`` warns that every share is equally likely where every unit has a ``tr``.
+- **Multi-state models fitted to inspections say when a law has run off.**
+  ``PanelMultiState`` is fitted again from slower rates where its search comes to transition
+  rates without end, and can end higher; where nothing better is found, ``maximum`` is ``"no
+  finite maximum"``, with a warning that names the moves (#2379).
+  ``ParametricPanelMultiState`` without covariates tells of a law that runs off to a move at
+  the start of the clock, or never: the warning names the transition, the chance and what to
+  fit instead. These fits said ``"not proven"`` or ``"unverified"``.
+- ``ParametricPanelMultiState`` on the forward clock sees a law whose hazard leaps between
+  two visits. Such a fit could stop short of a higher end, and in rare cases reported a
+  log-likelihood that was off (by 0.0015 in one of 60 small data sets, without a warning). A
+  fit whose first search ends in doubt is searched once more from another start: small data
+  sets can take up to three times as long, a few four to seven times, and rarely more.
+- ``ParametricCompetingRisks`` with left- or interval-censored rows is searched again from
+  ordinary slopes where a cause's law runs off, and can end higher. Where nothing better is
+  found, ``maximum`` is ``"no finite maximum"``, with a warning that names the cause, the
+  age or the chance, and the distribution to fit instead; its estimates mean nothing. Some
+  of these data were refused, with "whether there is one is not known"; they are fitted now,
+  with that warning (#2383).
+- **Parametric competing risks with failures found in a window** gave an infinite ``neg_ll``
+  and no bounds, with a warning, where a unit had entered long after most others had failed
+  and was found failed; ``fit_bayes`` refused such data and blamed the priors. The fit works
+  now, with covariates or without, and so does ``fit_bayes`` without covariates.
+- Competing risks: ``cif`` of ``ParametricCompetingRisks``, of its regression and of the
+  shared frailty is right where causes have shapes near 0. Failures at ages too small for a
+  floating-point number were counted as if no other cause had started, so that the causes
+  could add up to more than all failures, or to more than 1; by an infinite time
+  (``probability_of_cause``) they added up to too little (#2396).
+- **Turnbull's bounds were too narrow where units were withdrawn early** and other rows are
+  ranges or units found failed (``c = 2`` or ``-1``), without truncation. The variance
+  shared a withdrawn unit out as failures at later ages; it now counts the unit at risk up
+  to the age it was last seen at. With 60 lives and 60% withdrawn early the 95% bounds held
+  the survival in 79 to 86% of samples, and now in 90 to 96%. This is every bound and
+  standard error made from the variance, those of ``mean_cb``, ``median_cb``,
+  ``quantile_cb``, ``rmst``, ``sf_diff`` and ``rmst_diff`` among them. Estimates do not
+  change, nor bounds where nobody is withdrawn. Bounds of such data are worth working out
+  again (#2452).
 
 v0.36 (27 December 2026)
 ------------------------

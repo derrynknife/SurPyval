@@ -6702,6 +6702,10 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | A limited share that cancels, where every unit has a `tr`, is fitted with a warning and not refused. | proposed | Every share is equally likely; the life itself is well determined. | done |
 | A Gompertz is fitted to one failure age only where a best answer is proven to exist or the search ends at a peak. | proposed | The count of failures alone does not say whether there is an answer. | done |
 | A user's own distribution is told of touching ranges only where its search stopped level with that limit. | proposed | The theorem is about our formulas; the search is about theirs. | done |
+| A further start of a multi-state or competing-risks fit moves the fit only to an ordinary peak, or where a best answer is proven to exist. One run-off is never exchanged for another. | proposed | A higher place on the way to a limit is not an answer. | done |
+| The second search has a limit on its work. A fit whose second search is cut short keeps what its first search earned. | proposed | It could take many times as long as the fit. | done |
+| Competing-risks data that were refused with "whether there is one is not known" are fitted, with a warning that names the cause and the distribution to fit instead. | proposed | Data are refused only on a proof. | done |
+| Turnbull's variance uses the observed counts for all data. A range or a unit found failed is spread as the estimate has it, a withdrawn unit is not. | proposed | The expected counts gave 95% bounds that held the survival in 79 to 86% of samples where many units were withdrawn early (#2452). | done |
 
 ### Data without a best answer: what is refused and what is kept (27 Dec 2026)
 
