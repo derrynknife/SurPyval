@@ -34,6 +34,8 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import log_ndtr, ndtri_exp
 
+from surpyval.univariate.parametric.parametric_fitter import log1mexp
+
 Array = npt.NDArray
 
 #: The ages, from the start of a cause's life, its line is read off at, the
@@ -138,12 +140,10 @@ def _scales(power: float) -> list[tuple[Callable, Callable]]:
         out.insert(
             0,
             (
-                lambda H: np.log(
-                    -np.log(-np.expm1(np.log(-np.expm1(-H)) / power))
-                ),
-                lambda y: -np.log(
-                    -np.expm1(power * np.log(-np.expm1(-np.exp(y))))
-                ),
+                # (``log1mexp``: the difference from 1 keeps its digits
+                # where the probability is small and where it is near 1)
+                lambda H: np.log(-log1mexp(-log1mexp(H) / power)),
+                lambda y: -log1mexp(-power * log1mexp(np.exp(y))),
             ),
         )
     return out
