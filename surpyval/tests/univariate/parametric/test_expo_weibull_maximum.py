@@ -484,3 +484,28 @@ def test_a_search_higher_on_the_same_slope_still_ran_off():
     assert model.maximum == "no finite maximum"
     assert len(said) == 1
     assert str(said[0].message).startswith("No finite maximum found: ")
+
+
+@pytest.mark.parametrize(
+    "ran_off, first, second, kept",
+    [
+        (["mu"], (1, 0.1, 1e9), (1, 0.01, 1e17), True),
+        (["mu"], (1, 9, 1e-3), (1, 90, 1e-9), True),
+        (["beta", "mu"], (1, 0.1, 1e9), (1, 0.01, 1e17), True),
+        # not from one end to the other, nor back, nor one of the two alone
+        (["mu"], (1, 0.1, 0.0156), (1, 0.1, 4.5e30), False),
+        (["mu"], (1, 0.1, 1e9), (1, 0.1, 1e-17), False),
+        (["mu"], (1, 0.1, 1e9), (1, 0.1, 1e5), False),
+        (["beta", "mu"], (1, 0.1, 1e9), (1, 0.2, 1e17), False),
+        # (of alpha, which has a unit, nothing is said)
+        (["alpha"], (1e-3, 1, 1), (1e-9, 1, 1), False),
+    ],
+)
+def test_only_the_same_way_and_further(ran_off, first, second, kept):
+    ended = {"params": np.array(first, dtype=float), "_runaway": ran_off}
+    found = {"params": np.array(second, dtype=float), "_runaway": []}
+    EW._still_runs_off(ended, found)
+    assert found["_runaway"] == (ran_off if kept else [])
+    arrived = {**found, "_runaway": [], "_verified": True}
+    EW._still_runs_off(ended, arrived)
+    assert arrived["_runaway"] == []

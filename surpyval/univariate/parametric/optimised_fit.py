@@ -1437,20 +1437,29 @@ turnbull_estimator, hr
         self._still_runs_off(results, found)
         return self._better_fit(model, results, found, info)
 
+    #: The shapes, positive numbers without a unit, in which a search that
+    #: goes on from one that ran off can be told to have gone further
+    #: (:meth:`_still_runs_off`): none by default.
+    _RUNS_OFF_IN: tuple[str, ...] = ()
+
     def _still_runs_off(self, results: dict, found: dict) -> None:
         """Say of ``found`` that the parameters ran off that did in
         ``results``, where it is a search that did not arrive and has them
-        further out: it stopped higher on the same slope."""
+        further out on the same side of 1: it stopped higher on the same
+        slope. (Of a parameter with a unit no value says how far out it
+        is.)"""
         names = results.get("_runaway") or []
         if not names or found.get("_verified") or found.get("_runaway"):
             return
-        out = []
-        for ended in (results, found):
-            named = dict(zip(self.parameter_names, ended["params"]))
-            if not all(named.get(name, 0.0) > 0 for name in names):
-                return
-            out.append(np.abs([np.log(named[name]) for name in names]))
-        if np.all(out[1] >= out[0]):
+        if not set(names) <= set(self._RUNS_OFF_IN):
+            return
+        at = [self.parameter_names.index(name) for name in names]
+        first, second = (
+            np.log(np.asarray(ended["params"], dtype=float)[at])
+            for ended in (results, found)
+        )
+        same_side = first * second > 0
+        if np.all(same_side & (np.abs(second) > np.abs(first))):
             for key in ("_runaway", "_runaway_limits", "_runaway_by_limit"):
                 if key in results:
                     found[key] = results[key]
