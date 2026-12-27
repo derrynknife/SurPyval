@@ -41,6 +41,9 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 | A ceiling for all shapes from `B` on: that of other, worse rows at `B`. | Any rows without a failure at a known age, any truncation | `ceiling_from_worse_rows` | `CeilingEnds.lean` |
 | A ceiling for all shapes from `B` on: two closed bounds. | Failures at known ages with any other rows, any truncation, if some row ends early and another starts late | `ceiling_large_shapes` | `CeilingEnds.lean` |
 | **A ceiling for a normal law** over a strip of spreads, for all means at once: the value in the middle, the rise along a line of means, and what a mean off that line adds. These are the numbers SurPyval works out, from integrals at the middle of the strip. | Any rows, any truncation; a strip that goes on to the spread without end asks that no stretch without an end has an exponent that rises that way | `normal_ceiling_over_strip` | `NormalStrip.lean` |
+| The same for all spreads up to `s0`, without a failure at a known age: the ceiling of other, worse rows at `s0`. | Any rows without a failure at a known age, any truncation | `normal_ceiling_from_worse_rows` | `NormalEnds.lean` |
+| For all spreads up to `s0`, with failures at known ages: two closed bounds. | Any rows, any truncation, if some row ends early and another starts late, and known ages lie inside their windows | `normal_ceiling_small_spreads` | `NormalEnds.lean` |
+| For all spreads from `1 / t` up: a sum of one number for each row, which depends on the mean over the spread only. | Any rows, any truncation; ages moved and scaled to lie from 0 to 1 | `normal_ceiling_large_spreads` | `NormalLevel.lean` |
 | Two ends and the strips between them leave no Weibull out. | Any rows | `walk_covers` | `CeilingEnds.lean` |
 | On complete data the best shape is the one root above 0 of `P(b)`, a sum over the failures, and there is one best Weibull. | Failures at known ages, watched from the start, with counts or weights, at two different ages | `complete_best_iff`, `complete_best_unique`, `shapeP_root` | `CompleteWeibull.lean` |
 | Newton's steps on `P` from any shape that is not below the best one never pass it, never rise, and go to it. So they need no check. | The same | `newton_from_above`, `shapeP_bend` | `CompleteWeibull.lean` |
@@ -112,7 +115,7 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 - Of the probability plots: whatever is about chance (that the bounds from the pivot are exact, and that the line goes to the truth), how many peaks there are over
   the offset for more than three ages, that a fit in hand has the best offset, and the offset of an Exponential or a Rayleigh (Theorems 3, 29 and 31 of `other_measures.rst`, Lemma D, the second
   half of 27, and the paragraph after Theorem 1).
-- The ceiling for a Gompertz (its strips at shapes from 0 down, and Theorem 12) and for a normal law (Theorems 13 to 15 of `counting_peaks.rst`). A Gumbel is a
+- The ceiling for a Gompertz (its strips at shapes from 0 down, and Theorem 12 of `counting_peaks.rst`). A Gumbel is a
   Weibull on `exp(y)`. A GumbelLEV is one with the ages turned round; but then a failure at the end of its window is one at the start of it, which the
   theorems do not allow (`Row.Legal`).
 - How many peaks one curve has, for given data. `three_peaks` shows three, not that there are no more, and `best_of_200` that no other
@@ -120,6 +123,8 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 - How high the limits of `ph_best_iff_reaches_every_limit` are, for given data, and a condition on the rows alone. Each is the likelihood of a smaller problem that has to be
   solved. Of `truncated_regressions.rst` Corollaries 5, 7, 10 and 11 (b) and (c), Theorem 15 (c), and the second and third part of Corollary 9 are not in Lean, nor that the
   edge has one best law.
+- Of the ceiling for a normal law: Theorem 13 for a regression (the theorems are for one mean); that the integrals which SurPyval takes, by a Gauss rule and cut where the integrand is
+  small, are the ones named, within what it allows for; that moving and scaling the ages adds a constant; and that the highest value of the sum of `LineRow.level` over `c` is found by chords.
 - Which Weibull regressions with right truncation have one curve beyond the shapes of the middle rule. `two_best_at_one_shape` shows that not
   all have.
 - When a LogNormal has a best answer with right truncation, or with units found failed or ranges; and that it has one peak at most (Theorem 8a of `truncated.rst`).
@@ -203,6 +208,9 @@ shape and `log k` the log of the hazard at the log age 0. (The code moves and sc
 - `SurpyvalProofs/StripCeiling.lean`, `moments_ceiling`: Theorem 13 for a sum of logs of such integrals, with weights of either sign.
 - `SurpyvalProofs/NormalStrip.lean`, `normal_ceiling_over_strip`: **Theorem 13 for a normal law with one mean**, for the likelihood of `NormalRegression.lean`, with rows that share a window put together
   (`Merged`), and the strip that starts at `1 / sigma^2 = 0`, which Theorem 15 (a) needs.
+- `SurpyvalProofs/NormalEnds.lean`: **Theorem 14**, the small spreads: (a) `normal_ceiling_from_worse_rows`, (b) `normal_ceiling_small_spreads`. The second half of each is the mirror image of the first (`LineRow.flip`).
+- `SurpyvalProofs/NormalLevel.lean`: **Theorem 15**, the large spreads. (b) is `normal_ceiling_large_spreads`. (a) is `normal_drop` (rows without a known age may be left out) and then
+  `normal_ceiling_over_strip` on a strip that starts at 0.
 - `SurpyvalProofs/UnitsStrip.lean`, `units_strip`: such a strip for the 200 units, with the numbers it asks for.
 - `SurpyvalProofs/BestOf200.lean`, `best_of_200`: **the best answer of the 200 units is proven, not only found.** The shapes up to 1/40 and
   from 3 are done by hand, and 61 strips do the rest but for 0.89 to 0.92. No program is believed. It takes two minutes and 5 GB, so

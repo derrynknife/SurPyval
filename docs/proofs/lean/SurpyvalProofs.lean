@@ -58,3 +58,5 @@ import SurpyvalProofs.MovedLaw
 import SurpyvalProofs.MovedCumulants
 import SurpyvalProofs.StripCeiling
 import SurpyvalProofs.NormalStrip
+import SurpyvalProofs.NormalEnds
+import SurpyvalProofs.NormalLevel
