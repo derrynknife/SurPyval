@@ -32,24 +32,24 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 110
+     - 118
      - 0
-     - 88
+     - 80
      - 98
    * - How many peaks?
-     - 82
+     - 90
      - 0
      - 12
-     - 202
+     - 194
    * - Does a climb with halved steps reach it?
      - 47
      - 0
      - 7
      - 242
    * - Is the fit in hand it?
-     - 94
+     - 102
      - 0
-     - 94
+     - 86
      - 108
 
 One sample, by maximum likelihood
@@ -1517,10 +1517,10 @@ Recurrent events
    * - ``AndersenGill``, ``PrenticeWilliamsPeterson``, ``WeiLinWeissfeld``, ``CauseSpecificAndersenGill``
      - Any that they take
      - Partial likelihood
-     - Exact condition, *argued*
+     - Exact condition, *proven*: :doc:`Theorem 2 </proofs/cox>`, :doc:`Theorem 4 </proofs/cox>`
+     - One, or a whole line, plane or space of values that are equally good, where some combination of the covariates tells nothing, *proven*: :doc:`Theorem 2 </proofs/cox>`, :doc:`Theorem 4 </proofs/cox>`
      - Open
-     - Open
-     - At the fit, *argued*
+     - At the fit, *proven*: :doc:`Theorem 7 </proofs/cox>`, :doc:`Theorem 8 </proofs/cox>`
      - ``univariate/regression/proportional_hazards/cox_ph.py``, ``utils/maximum_check.py``, :doc:`Parametric Estimation`
    * - ``GhoshLin``
      - Any that it takes
@@ -1659,7 +1659,7 @@ Recurrent events
 
 - **AndersenGill, PrenticeWilliamsPeterson, WeiLinWeissfeld, CauseSpecificAndersenGill** (Any that they take)
 
-  - *Exactly when:* (*argued*) What ``CoxPH`` needs, of the start-stop rows.
+  - *Exactly when:* (*proven*: :doc:`Theorem 2 </proofs/cox>`, :doc:`Theorem 4 </proofs/cox>`) What ``CoxPH`` needs, of the start-stop rows.
 
 - **GeneralizedOneRenewal, ProportionalIntensityG1Renewal** (A Weibull, Exponential or Rayleigh life; without covariates also a LogNormal or LogLogistic)
 
@@ -1724,15 +1724,15 @@ Competing risks and multi-state
      - Exact condition, *proven*: :doc:`Theorem 4 </proofs/cox>`
      - One, or a whole line, plane or space of values that are equally good, where some combination of the covariates tells nothing, *proven*: :doc:`Theorem 4 </proofs/cox>`
      - Open
-     - At the fit, *proven*: :doc:`Theorem 7 </proofs/cox>`
+     - At the fit, *proven*: :doc:`Theorem 7 </proofs/cox>`, :doc:`Theorem 8 </proofs/cox>`
      - ``univariate/competing_risks/regression/fine_gray.py``, ``utils/maximum_check.py``, :doc:`Parametric Estimation`
    * - ``MultiStateProportionalHazards``
      - Any that it takes
      - Partial likelihood
-     - Exact condition, *argued*
+     - Exact condition, *proven*: :doc:`Theorem 2 </proofs/cox>`, :doc:`Theorem 4 </proofs/cox>`
+     - One, or a whole line, plane or space of values that are equally good, where some combination of the covariates tells nothing, *proven*: :doc:`Theorem 2 </proofs/cox>`, :doc:`Theorem 4 </proofs/cox>`
      - Open
-     - Open
-     - At the fit, *argued*
+     - At the fit, *proven*: :doc:`Theorem 7 </proofs/cox>`, :doc:`Theorem 8 </proofs/cox>`
      - ``univariate/regression/proportional_hazards/cox_ph.py``, :doc:`Parametric Estimation`
    * - ``DiscreteTimeCompetingRisks``, ``DiscreteTimeMultiState``
      - Any that they take
@@ -1775,7 +1775,7 @@ Competing risks and multi-state
 
 - **MultiStateProportionalHazards** (Any that it takes)
 
-  - *Exactly when:* (*argued*) What ``CoxPH`` needs, of the stacked transitions.
+  - *Exactly when:* (*proven*: :doc:`Theorem 2 </proofs/cox>`, :doc:`Theorem 4 </proofs/cox>`) What ``CoxPH`` needs, of the stacked transitions.
 
 Copulas and other multivariate models
 -------------------------------------

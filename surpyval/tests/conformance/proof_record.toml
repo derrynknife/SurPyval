@@ -2633,6 +2633,13 @@ cases = [
 ]
 needs = "What ``CoxPH`` needs, of the start-stop rows."
 needs_is = "exact"
+peaks = "one"
+peaks_on = "or a whole line, plane or space of values that are equally good, where some combination of the covariates tells nothing"
+
+[row.proofs]
+existence = ["proofs/cox: Theorem 2", "proofs/cox: Theorem 4"]
+peaks = ["proofs/cox: Theorem 2", "proofs/cox: Theorem 4"]
+fit = ["proofs/cox: Theorem 7", "proofs/cox: Theorem 8"]
 
 [[row]]
 section = "Recurrent events"
@@ -2845,7 +2852,7 @@ peaks_on = "or a whole line, plane or space of values that are equally good, whe
 [row.proofs]
 existence = ["proofs/cox: Theorem 4"]
 peaks = ["proofs/cox: Theorem 4"]
-fit = ["proofs/cox: Theorem 7"]
+fit = ["proofs/cox: Theorem 7", "proofs/cox: Theorem 8"]
 
 [[row]]
 section = "Competing risks and multi-state"
@@ -2865,6 +2872,13 @@ cases = [
 ]
 needs = "What ``CoxPH`` needs, of the stacked transitions."
 needs_is = "exact"
+peaks = "one"
+peaks_on = "or a whole line, plane or space of values that are equally good, where some combination of the covariates tells nothing"
+
+[row.proofs]
+existence = ["proofs/cox: Theorem 2", "proofs/cox: Theorem 4"]
+peaks = ["proofs/cox: Theorem 2", "proofs/cox: Theorem 4"]
+fit = ["proofs/cox: Theorem 7", "proofs/cox: Theorem 8"]
 
 [[row]]
 section = "Competing risks and multi-state"
