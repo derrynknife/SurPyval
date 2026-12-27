@@ -625,8 +625,9 @@ def better_answer(
     ``params`` or stopped below a limit: from the same shape with the units
     that became rare back among the data, and from short of the best limit
     where only some failures are rare, if that is higher (:func:`rare_groups`);
-    and from the middle of the data at a few shapes (``_SHAPES``). A search that passes through rare failures finds the likelihood all but
-    level there, whichever way it then rises, and stops.
+    and from the middle of the data at a few shapes (``_SHAPES``). A search
+    that passes through rare failures finds the likelihood all but level
+    there, whichever way it then rises, and stops.
 
     The climbs are in coordinates that no unit has a part in, and in a
     likelihood that is not taken from differences of numbers that agree in
