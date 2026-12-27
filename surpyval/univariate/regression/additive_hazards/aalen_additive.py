@@ -317,6 +317,8 @@ class AalenAdditiveModel(
     array([0.697, 0.772])
     """
 
+    _optimises = "estimating equations"
+
     #: The event times at which ``B`` is estimated.
     x: npt.NDArray
     #: The cumulative regression functions at ``x``, ``(len(x), 1 + p)``:

@@ -274,7 +274,7 @@ def test_wiener_realistic_fit_quantiles_and_rul() -> None:
 
 
 def test_wiener_noise_free_is_refused() -> None:
-    with pytest.raises(ValueError, match="sigma is 0"):
+    with pytest.raises(ValueError, match="noise-free"):
         WienerProcess.fit([0, 1, 2, 3], [0, 1, 2, 3], [1, 1, 1, 1], 10.0)
     with pytest.raises(ValueError, match="sigma must be positive"):
         WienerProcessModel(1.0, 0.0, 10.0)
@@ -520,11 +520,15 @@ def test_564_every_process_fit_records_a_verified_maximum():
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             model = fit()
-        # (without stresses the Wiener process has an exact answer)
-        state = "verified" if name == "wiener" else "not proven"
+        # (the two gamma likelihoods with a stress, or with increments of 0,
+        # are proven on request alone, or not at all)
+        proven = ("wiener", "wiener Z", "gamma")
+        state = "verified" if name in proven else "not proven"
         assert model.maximum == state, name
         restored = type(model).from_dict(model.to_dict())
         assert restored.maximum == state, name
+        assert restored.maximum_gap == model.maximum_gap
+        assert (model.maximum_gap is not None) == (state == "verified")
     built = GammaProcessModel(2.0, 4.0, 10.0)
     assert built.maximum == "not applicable"
     assert GammaProcessModel.from_dict(built.to_dict()).maximum == (
@@ -538,20 +542,27 @@ def test_564_every_process_fit_records_a_verified_maximum():
 def test_564_noise_free_gamma_has_no_finite_maximum():
     x = np.tile(np.arange(0, 11.0), 3)
     i = np.repeat(np.arange(3), 11)
+    # 0.3 * 3 is 0.8999999999999999: noise-free but for the last digit, which
+    # is no proof. (Readings that are so exactly are refused:
+    # test_process_maximum.py.)
+    y = 0.3 * x
     with pytest.warns(UserWarning, match="No finite maximum") as caught:
-        model = GammaProcess.fit(x, 0.5 * x, i, threshold=10.0)
+        model = GammaProcess.fit(x, y, i, threshold=10.0)
     assert model.maximum == "no finite maximum" and len(caught) == 1
     Z = np.where(i == 0, 0.0, 1.0)
     with pytest.warns(UserWarning, match="No finite maximum") as caught:
-        stressed = GammaProcess.fit(x, 0.5 * x, i, threshold=10.0, Z=Z)
+        stressed = GammaProcess.fit(x, y, i, threshold=10.0, Z=Z)
     assert stressed.maximum == "no finite maximum" and len(caught) == 1
 
 
 @pytest.mark.parametrize("fitter", [WienerProcess, GammaProcess])
 def test_564_an_unverified_process_fit_says_so(fitter, monkeypatch):
     import surpyval.degradation._maximum as maximum_module
+    from surpyval.degradation import process_models as process_module
 
     x, y, i, Z = _stressed_gamma()
+    # (no peak next to the answer, and none by the checks)
+    monkeypatch.setattr(process_module, "settle", lambda *args: None)
     monkeypatch.setattr(
         maximum_module, "verify_or_polish", lambda f, r, n, **k: (r, False)
     )

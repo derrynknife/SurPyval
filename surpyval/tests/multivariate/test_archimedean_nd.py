@@ -614,13 +614,13 @@ def test_perfect_dependence():
     comonotone[:, 2] = x + 3
     with pytest.warns(UserWarning, match="in the same order in every one"):
         model = Clayton.fit(comonotone, margins=[sp.Weibull] * 3)
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     # one such pair of three has a maximum: one theta serves them all
     X = Clayton.from_params([2.0], MARGINS).random(100, random_state=7)
     X[:, 1] = 2 * X[:, 0]
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        assert Clayton.fit(X, margins=[sp.Weibull] * 3).maximum == "not proven"
+        assert Clayton.fit(X, margins=[sp.Weibull] * 3).maximum == "verified"
 
 
 def test_the_data_object_and_counts():

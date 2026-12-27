@@ -74,6 +74,7 @@ from .._aliasing import (
     fit_columns,
 )
 from .._fit_skeleton import covariate_center
+from .._log_age import name_of_ours, shown_name
 from .._no_maximum import (
     COVARIATES,
     UNPENALISED,
@@ -287,18 +288,17 @@ def _check_latency(latency: Any) -> None:
         ParametricFitter,
     )
 
-    name = getattr(latency, "name", None)
     if not isinstance(latency, ParametricFitter):
         raise ValueError(
             "ZeroInflated takes the latency's distribution (Weibull, "
             "LogNormal, ...); got {!r}.".format(latency)
         )
-    if canonical_name(latency) not in LATENCIES:
+    if name_of_ours(latency) not in LATENCIES:
         raise ValueError(
             "Zero-inflated regression is not available with a {} latency: "
             "the time to failure of the units that work is one of {} "
             "(lifetimes on the positive half-line).".format(
-                name, ", ".join(LATENCIES)
+                shown_name(latency), ", ".join(LATENCIES)
             )
         )
 

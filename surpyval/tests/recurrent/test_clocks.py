@@ -255,7 +255,7 @@ def test_effort_recovery_from_simulated_data():
         )
     )
     model = clock._fit_from_recurrent_data(d)
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     z = (model.params - truth) / model.standard_errors()
     assert np.all(np.abs(z) < 3.0), z
     assert model.aic() < GoelOkumoto._fit_from_recurrent_data(d).aic()
@@ -516,7 +516,7 @@ def test_change_point_recovery_with_tau_given(changed_data):
     model = ChangePoint(GoelOkumoto, tau=40.0)._fit_from_recurrent_data(
         changed_data
     )
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     z = (model.params - [80.0, 0.006, 4.0]) / model.standard_errors()
     assert np.all(np.abs(z) < 3.0), z
 

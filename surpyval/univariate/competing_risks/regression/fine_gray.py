@@ -2463,6 +2463,8 @@ class FineGrayModel(
     of model.
     """
 
+    _optimises = "partial likelihood"
+
     #: The cause of interest the subdistribution hazard is of.
     cause: Any
     #: The coefficients (``beta``, the log subdistribution hazard

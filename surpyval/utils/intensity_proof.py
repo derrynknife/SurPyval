@@ -230,7 +230,16 @@ def beyond_a_float(dist: Any, beyond: bool) -> "dict[str, str]":
     of the process ``dist`` that is not proven, more than of any other: of a
     Duane process whose best ``b`` no float holds (``beyond``;
     :func:`held_by_the_model`), an age to the power of minus the shape."""
-    if not beyond or _process_of(dist) is not duane_coordinates:
+    process = _process_of(dist) if beyond else None
+    if process is crow_amsaa_coordinates:
+        return {
+            "reason": "its best alpha, the age by which one event is "
+            "expected, is smaller than any number that can be stored, as the "
+            "shape is next to 0",
+            "advice": "fit Duane instead, the same law, whose parameters hold "
+            "it",
+        }
+    if process is not duane_coordinates:
         return {}
     return {
         "reason": "its b, an age to the power of minus the shape, is too "
