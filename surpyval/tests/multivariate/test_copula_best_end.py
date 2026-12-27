@@ -8,7 +8,15 @@ import numpy as np
 import pytest
 
 import surpyval as surv
-from surpyval.multivariate import AMH, Clayton, Frank, Gumbel, Joe, StudentT
+from surpyval.multivariate import (
+    AMH,
+    Clayton,
+    CopulaRegression,
+    Frank,
+    Gumbel,
+    Joe,
+    StudentT,
+)
 from surpyval.multivariate.parametric.copula.copula import RotatedCopula
 
 WEIBULLS = [surv.Weibull, surv.Weibull]
@@ -153,3 +161,23 @@ def test_what_the_look_along_the_range_takes():
     # (a search that ended beside the end, past the peak)
     past = _higher(AMH, lambda x: peak(x, 0.967), 0.999999999)
     assert past == pytest.approx([0.967], abs=1e-6)
+
+
+@pytest.mark.parametrize("how", ["IFM", "MLE"])
+def test_a_regression_goes_there_too(how):
+    """Started on either side of the dip."""
+    fits = [
+        CopulaRegression.fit(
+            TWO_PLACES,
+            Z=[None, None],
+            copula=AMH,
+            margins=WEIBULLS,
+            how=how,
+            init=init,
+        )
+        for init in (None, 0.5, 0.95)
+    ]
+    assert [m.params[0] for m in fits] == [1.0] * 3
+    alone = AMH.fit(TWO_PLACES, margins=WEIBULLS, how=how)
+    for model in fits:
+        assert model.neg_ll() == pytest.approx(alone.neg_ll(), abs=1e-6)
