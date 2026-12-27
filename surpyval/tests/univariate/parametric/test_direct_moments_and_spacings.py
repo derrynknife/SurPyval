@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval._bootstrap import Resampling, bootstrap_draws
 from surpyval.univariate.parametric.distributions.weibull import Weibull_
 from surpyval.univariate.parametric.fitters import (
     direct_moments_and_spacings as direct,
@@ -448,3 +449,15 @@ def test_such_a_fit_is_no_prior():
     model = sp.Weibull.fit([4.0, 7.0, 9.0, 12.0, 15.0], how="MPS")
     with pytest.raises(ValueError, match="maximum is 'not applicable'"):
         sp.prior.from_model(model)
+
+
+def test_such_refits_are_not_counted_as_on_a_boundary():
+    x = np.array([4.0, 7.0, 9.0, 12.0, 15.0])
+
+    def refit(resample):
+        kept = resample.counts > 0
+        return sp.Weibull.fit(x[kept], n=resample.counts[kept], how="MPS")
+
+    draws = bootstrap_draws(Resampling(np.ones(5), refit), None, 5, 1)
+    assert [fit.maximum for fit in draws.fits] == ["verified"] * 5
+    assert draws.held == 0
