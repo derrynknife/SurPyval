@@ -51,7 +51,12 @@ import numpy as onp
 import numpy.typing as npt
 from scipy.special import gammaln
 
-from surpyval.utils.no_maximum import warn_no_maximum
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    fitted_anyway,
+    no_maximum_refusal,
+    warn_no_maximum,
+)
 from surpyval.utils.rng import as_generator
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel
@@ -846,6 +851,56 @@ class ArchimedeanCopulaND(Copula):
         """
         self._refuse_rotation(rotation)
         return self
+
+    def _proven(
+        self, margin_models: list, data: Any, theta: npt.NDArray
+    ) -> tuple[npt.NDArray, float | None]:
+        """As the bivariate families', where no series is right or interval
+        censored or truncated, and the proof takes a small part of the fit's
+        time (``_proof_nd.prove``)."""
+        from . import _proof_nd
+
+        dims = self._prepared(margin_models, data)
+        found = _proof_nd.prove(
+            self, dims, data.n, float(theta[0]), times=_proof_nd.AT_A_FIT
+        )
+        return onp.array([found.theta]), found.short_by
+
+    def _refuse_if_it_runs_off(self, margin_models: list, data: Any) -> None:
+        """Refuse data on which, with these margins, the likelihood is proven
+        to have no maximum (``_proof_nd.runs_off``, ``_powers``)."""
+        from . import _powers, _proof_nd
+
+        if fitted_anyway():
+            return
+        dims = self._prepared(margin_models, data)
+        way = _proof_nd.runs_off(_proof_nd.groups_of(dims, data.n))
+        if way is None and _powers.total(dims, data.n) > 0:
+            way = "unbounded"
+        if way is None:
+            return
+        if way == "unbounded":
+            why = (
+                "in each row observed in more than one series the margins "
+                "give all of those the same probability, so the likelihood "
+                f"grows without bound as {self.dependence_limits[1]}"
+            )
+        else:
+            why = (
+                "no row is observed in more than one series, and every row is "
+                "likeliest where they are all in exactly the same order, "
+                f"which no {self.name} copula has: the likelihood keeps "
+                f"rising as {self.dependence_limits[1]}"
+            )
+        raise NoFiniteMaximumError(
+            no_maximum_refusal(
+                f"{self.name} copula",
+                why,
+                "Model the series as functions of one of them if they are; "
+                "otherwise provide rows, observed in two or more of the "
+                "series, that are not in that order",
+            )
+        )
 
     def _pair_views(self, data: Any) -> list:
         from .elliptical_nd import _pair_view

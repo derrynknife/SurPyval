@@ -21,7 +21,9 @@ fit uses the solver, the baseline move and the labels too.
 from __future__ import annotations
 
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 
 import numpy as np
@@ -1213,6 +1215,88 @@ _EXACT_DROP = 60.0
 _EXACT_COARSE_STEP = 0.1
 _EXACT_NODES = 401
 
+#: While a proof of the maximum is made (:func:`slope_errors`): a list to
+#: which each exact-ties term adds the most that the integration can put
+#: each part of its slope wrong. ``None`` otherwise, and nothing is
+#: worked out.
+_SLOPE_ERRORS: ContextVar["list[npt.NDArray] | None"] = ContextVar(
+    "cox_exact_slope_errors", default=None
+)
+
+
+@contextmanager
+def slope_errors() -> Iterator["list[npt.NDArray]"]:
+    """A list that fills with the bounds on the integration's error in the
+    slope, one for each exact-ties term worked out inside the ``with``:
+    their sum bounds the error of the whole slope. No value of the
+    likelihood is changed."""
+    found: list[npt.NDArray] = []
+    token = _SLOPE_ERRORS.set(found)
+    try:
+        yield found
+    finally:
+        _SLOPE_ERRORS.reset(token)
+
+
+def trapezoid_error(d: int, step: float) -> float:
+    """The most that the trapezoid rule over the whole line, with this
+    ``step`` between its points, can be off for the exact-ties integral of
+    ``d`` deaths, as a share of the integral::
+
+        2 cos(a)^-(d + 1) / (exp(2 pi a / step) - 1)
+
+    for any ``a`` between 0 and ``pi / 2`` (Theorem 10 of
+    ``docs/proofs/semiparametric.rst``). Each value of ``a`` gives a
+    bound, and the lowest of 200 is returned.
+
+    Examples
+    --------
+    >>> from surpyval.univariate.regression.proportional_hazards import (
+    ...     cox_likelihood,
+    ... )
+    >>> cox_likelihood.trapezoid_error(2, 0.06) < 1e-50
+    True
+    >>> cox_likelihood.trapezoid_error(2, 6.0) > 1
+    True
+    """
+    a = np.linspace(0.005, 1.0, 200) * (np.pi / 2 - 0.005)
+    turns = 2 * np.pi * a / step
+    # log(e^t - 1), written not to overflow
+    log_error = (
+        np.log(2.0)
+        - (d + 1) * np.log(np.cos(a))
+        - turns
+        - np.log(-np.expm1(-turns))
+    )
+    return float(np.exp(min(log_error.min(), 700.0)))
+
+
+def _exact_mean_error(
+    d: int, nodes: npt.NDArray, g: npt.NDArray, total: float
+) -> float:
+    """The most that a mean of a quantity between 0 and 1 over the
+    exact-ties integrand can be off, taken by the trapezoid rule at
+    ``nodes``, where the integrand's log is ``g`` and its sum, as a share
+    of its largest value there, ``total``.
+
+    What the rule leaves out beyond an end is bounded by concavity: ``g``
+    falls on at least as steeply as from its highest node to that end. A
+    share ``e`` in both the integral and the quantity's is at most ``2 e /
+    (1 - e)`` in the mean."""
+    step = float(nodes[1] - nodes[0])
+    top = int(np.argmax(g))
+    left = 0.0
+    for end in (0, -1):
+        fall = float(g[top] - g[end])
+        away = abs(float(nodes[top] - nodes[end]))
+        if not fall > 0:
+            return np.inf
+        left += np.exp(-fall) * away / fall
+    left /= step * total
+    line = trapezoid_error(d, step)
+    share = line + left * (1 + line)
+    return 2 * share / (1 - share) if share < 1 else np.inf
+
 
 def _exact_tie_term(
     eta_d: npt.NDArray,
@@ -1310,6 +1394,11 @@ def _exact_tie_term(
     )
     prob = weight / total
     mean_dg = prob @ dg
+    errors = _SLOPE_ERRORS.get()
+    if errors is not None:
+        errors.append(
+            _exact_mean_error(d, nodes, g, total) * np.abs(Zc).sum(axis=0)
+        )
     hess = (
         np.einsum("n,npq->pq", prob, d2g)
         + np.einsum("n,np,nq->pq", prob, dg, dg)

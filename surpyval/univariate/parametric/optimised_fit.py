@@ -1036,15 +1036,7 @@ turnbull_estimator, hr
             else:
                 model.fitting_info = fitting_info
 
-        # Data proven to leave an offset fit no peak at all (told after the
-        # search, as the proof can take longer than one that finds a peak)
-        no_peak = results.pop("_no_peak", None)
-        if no_peak is not None and not (
-            maximum_warnings_quiet() or fitted_anyway()
-        ):
-            raise NoFiniteMaximumError(
-                no_peak_refusal(self, surv_data, no_peak)
-            )
+        self._refuse_without_a_peak(surv_data, results.pop("_no_peak", None))
 
         # Only the answer kept speaks: a start that failed and was beaten
         # by another says nothing. A maximum-likelihood answer that is not
@@ -1670,6 +1662,16 @@ turnbull_estimator, hr
                 runaway, values, offset and limit is not None
             ),
         )
+
+    def _refuse_without_a_peak(
+        self, surv_data: SurpyvalData, no_peak: Any
+    ) -> None:
+        """Refuse data proven to leave an offset fit no peak at all (after
+        the search, as the proof can take longer than one that finds a
+        peak)."""
+        if no_peak is None or maximum_warnings_quiet() or fitted_anyway():
+            return
+        raise NoFiniteMaximumError(no_peak_refusal(self, surv_data, no_peak))
 
     def _best_is_farther_out(self, surv_data: SurpyvalData) -> bool:
         """Whether the likelihood of a Gamma or an InverseGaussian with an

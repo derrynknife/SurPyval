@@ -69,7 +69,12 @@ _TERMS = 20_000
 
 
 def _between(low: Array, high: Array, margin: Array) -> Iv:
-    return Iv(low * (1.0 - margin), high * (1.0 + margin) + 1e-300)
+    """From computed sums of terms that are not below 0. One that overflows
+    says nothing: of that sum it is known that it is not below 0, and no
+    more (its terms can have overflowed on the way, times 0 even)."""
+    low = np.where(np.isfinite(low), low * (1.0 - margin) - 1e-300, 0.0)
+    high = high * (1.0 + margin) + 1e-300
+    return Iv(np.maximum(low, 0.0), np.where(np.isnan(high), np.inf, high))
 
 
 def _less_than(x: Iv, top: "float | Array") -> Iv:
@@ -102,7 +107,7 @@ _REACH = 600.0
 def _gamma_series(a: Array, x: Array) -> tuple[Iv, Iv, Iv]:
     """The sum, and the two weighted means, for ``x <= a + 600``."""
     c = 1.0 / a
-    h, g = 1.0 / a, 1.0 / a**2
+    h, g = 1.0 / a, 1.0 / a / a
     total, first, second = c.copy(), c * h, c * (h * h + g)
     n = 0
     while n < _TERMS:
@@ -200,31 +205,46 @@ def _gamma_upper_integrals(a: Array, x: Array) -> list[Iv]:
     tall = 0.5 * (_RHO - 1.0 / _RHO)
     u0 = half[..., None] * (middles - wide)
     u1 = half[..., None] * (middles + wide)
-    turn = np.cos(half * tall)[..., None]
-    xt = x[..., None] * turn
-    top = np.clip(np.log(a[..., None] / xt), u0, u1)
-    most = np.exp(a[..., None] * top - xt * np.exp(top) + x[..., None]) * (
-        1.0 + 1e-6
-    )
+    # (the cosine of b is at least 1 - b^2 / 2, and b at most 1.11)
+    lost = 0.5 * np.square(half * tall)[..., None]
+    x_, a_ = x[..., None], a[..., None]
+    xt = x_ * (1.0 - lost)
+    top = np.clip(np.log(a_ / xt), u0, u1)
+    near = np.abs(top)
+    # a top - xt e^top + x, with what the rounding of its parts can take
+    # away, and of the place where it is highest
+    slack = 16.0 * _U * (near * (a_ + x_ * np.exp(near)) + x_ * lost)
+    slack = slack + 1e-30 * x_ + 1e-6
+    most = np.exp(a_ * top - xt * np.expm1(top) + x_ * lost + slack)
     rule = 64.0 / 15.0 * 1.02 * _RHO**-30 * half
     # The rest: from the end on the exponent falls faster than its slope there
-    fall = x * np.exp(end) - a
-    last = np.exp(a * end - x * np.expm1(end)) * (1.0 + 1e-6)
+    grown_end = x * np.expm1(end)
+    fall = slope + grown_end
+    slack = 16.0 * _U * (a * end + (1.0 + end) * (x * end + grown_end)) + 1e-6
+    last = np.exp(a * end - grown_end + slack)
     out = []
+    terms, reach = f, np.ones_like(end)
     for k in range(3):
-        terms = f * w**k
+        if k:
+            terms = terms * w
+            reach = reach * (end + half * (wide + tall))
         total = half * np.sum(terms, axis=-1)
         error = half * np.sum(terms * off, axis=-1)
-        reach = (end + half * (wide + tall)) ** k
         error = error + rule * reach * np.sum(most, axis=-1)
         rest = [
             1.0 / fall,
-            end / fall + 1.0 / fall**2,
-            end**2 / fall + 2.0 * end / fall**2 + 2.0 / fall**3,
+            end / fall + 1.0 / fall / fall,
+            end * end / fall
+            + 2.0 * end / fall / fall
+            + 2.0 / fall / fall / fall,
         ][k]
-        low = (total - 1.01 * error) * (1.0 - 1e-15)
-        high = (total + 1.01 * error + 1.01 * last * rest) * (1.0 + 1e-15)
-        out.append(Iv(np.maximum(low, 0.0), high))
+        out.append(
+            _between(
+                total - 1.01 * error,
+                total + 1.01 * error + 1.01 * last * rest,
+                np.asarray(1e-15),
+            )
+        )
     return out
 
 
@@ -414,7 +434,17 @@ def _beta_series(
             sums[j] += c * term
         if n % 8 == 0:
             most = np.maximum(ratio, x)
-            if np.all((most < 1.0) & (c <= 1e-18 * total * (1.0 - most) ** 3)):
+            if np.all(
+                (most < 1.0)
+                & (
+                    c
+                    <= 1e-18
+                    * total
+                    * (1.0 - most)
+                    * (1.0 - most)
+                    * (1.0 - most)
+                )
+            ):
                 break
     most = np.maximum(ratio, x) * (1.0 + 1e-12)
     with np.errstate(all="ignore"):
@@ -486,14 +516,20 @@ def _beta_squares(
     return whole / F
 
 
-def _beta_lower(a: Array, b: Array, x: Array, xc: Array) -> _Cut:
-    a, b, x, xc = np.broadcast_arrays(a, b, x, xc)
+def _beta_lower(
+    a: Array, b: Array, x: Array, xc: Array, near: "Array | None" = None
+) -> _Cut:
+    """``xc`` is ``1 - x``, and so is ``near``, where given: the one that the
+    series at ``x`` takes, if it is to be off to the other side."""
+    a, b, x, xc, near = np.broadcast_arrays(
+        a, b, x, xc, xc if near is None else near
+    )
     direct = x * (a + b + 2.0) <= a + 1.0
     direct = direct | (x <= 0.5) & (x * (a + b) <= a)
     parts: list[_Cut] = []
     if np.any(direct):
         p, q = np.where(direct, a, 1.0), np.where(direct, b, 1.0)
-        y, yc = np.where(direct, x, 0.5), np.where(direct, xc, 0.5)
+        y, yc = np.where(direct, x, 0.5), np.where(direct, near, 0.5)
         part, rate, means = _beta_series(p, q, y, yc)
         parts.append(_Cut(part - _log_beta(Iv(p), Iv(q)), rate, means))
     if not np.all(direct):
@@ -569,11 +605,15 @@ def log_betainc(a: Any, b: Any, x: Any, xc: Any = None) -> Any:
     a0, a1, b0, b1 = (np.where(ok, e, 1.0) for e in (a0, a1, b0, b1))
     x0, x1, c0, c1 = (np.where(ok, e, 0.5) for e in (x0, x1, c0, c1))
     order = min((k.order for k in (a, b, x) if isinstance(k, Jet)), default=0)
-    # (1 - x is off by its last place at most, which moves the probability
-    # and the means by the slopes there: a point is taken as the range that
-    # holds it)
+    # 1 - x at either end of x, rounded down and up. The probability is x^a
+    # (1 - x)^b F(x) / a, which rises with a 1 - x that is too large, or 1
+    # less the other tail, which then falls: so each corner takes the one or
+    # the other, by the series that it is worked out with.
+    under = np.maximum(c0, (1.0 - Iv(x0)).lo)
+    above = np.minimum(c1, (1.0 - Iv(x1)).hi)
     log_p = _corner(
-        _beta_lower(a1, b0, x0, c1).log_p, _beta_lower(a0, b1, x1, c0).log_p
+        _beta_lower(a1, b0, x0, c1, under).log_p,
+        _beta_lower(a0, b1, x1, c0, above).log_p,
     )
     if not order:
         return chain_of([a, b, x], _in_domain(ok, [log_p])[0], [], {})

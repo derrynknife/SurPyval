@@ -75,7 +75,13 @@ from surpyval.utils.distribution_argument import require_distribution
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import finite_lstsq, percentile_bounds
 from surpyval.utils.no_bayes import refuses_fit_bayes
-from surpyval.utils.no_maximum import warn_no_maximum
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    estimates_only_active,
+    no_maximum_refusal,
+    reached,
+    warn_no_maximum,
+)
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
@@ -89,7 +95,8 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 
-from ._maximum import verified_search
+from ._destructive_proof import MANY, exists, verify
+from ._maximum import refusal_wanted, verified_search
 from ._measurements import validate_xy
 
 
@@ -189,6 +196,69 @@ def _warn_if_noise_free(model: Any, x: npt.NDArray) -> bool:
     return True
 
 
+def _refusal(
+    dist: Any, transform: str, x: npt.NDArray, y: npt.NDArray, c: npt.NDArray
+) -> "tuple[str, NoFiniteMaximumError] | None":
+    """Why there is no maximum with this ``transform``, where that is proven
+    (``_destructive_proof``): in a word, and the error to raise."""
+    found, why = exists(dist, transform, _TRANSFORMS[transform][0](x), x, y, c)
+    if found is not False and why not in MANY:
+        return None
+    path = f"beta0 + beta1*{_TRANSFORMS[transform][1]}"
+    wrong = "has no maximum"
+    if why == "law":
+        said = (
+            f"every exact measurement lies on one path, {path} (noise-free "
+            "readings), and no censored one speaks against it, so the "
+            "likelihood keeps rising as the scale sigma tends to its limit"
+        )
+        advice = (
+            "The degradation is deterministic, every unit crossing the "
+            "threshold at the same time: model it as such, or provide the "
+            "readings with more digits if they were rounded"
+        )
+    elif why == "one time":
+        wrong = "has no single best answer"
+        said = (
+            "every unit was measured at the same time, so every path "
+            f"{path} through the same level there fits equally well"
+        )
+        advice = "Provide measurements at a second time"
+    elif why == "path":
+        said = (
+            f"the censored measurements let the path {path} run off: ever "
+            "higher or steeper paths lower no measurement's probability and "
+            "raise some"
+        )
+        advice = (
+            "Provide exact measurements (c = 0) at more times, or check that "
+            "c = 1 marks the measurements that are above y and c = -1 those "
+            "that are below it"
+        )
+    elif why == "level":
+        wrong = "has no single best answer"
+        said = (
+            "every measurement is censored, at levels that lie on one path "
+            f"{path}, so for every scale sigma there is a path that fits "
+            "equally well"
+        )
+        advice = "Provide exact measurements (c = 0)"
+    else:
+        said = (
+            "every measurement is censored, and the chance that one is below "
+            "its level does not rise with the level"
+        )
+        advice = (
+            "Provide exact measurements (c = 0), or check that c = 1 marks "
+            "the measurements that are above y and c = -1 those below it"
+        )
+    return why, NoFiniteMaximumError(
+        no_maximum_refusal(
+            "destructive degradation", said, advice, wrong=wrong
+        )
+    )
+
+
 def _name(distribution: Any) -> str:
     return distribution.name
 
@@ -224,9 +294,10 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
     ``random``) plus the fitted *degradation* distribution over time
     (``degradation_quantile``). The fitted parameters
     are the location intercept and slope ``beta`` and the scale ``sigma``;
-    ``maximum`` says what the fit reached (``"not proven"``, ``"unverified"``
-    or ``"no finite maximum"``; ``"not applicable"`` for a model built
-    from its parameters).
+    ``maximum`` says what the fit reached (``"verified"``, with how far it
+    can be below the maximum in ``maximum_gap``, ``"not proven"``,
+    ``"unverified"`` or ``"no finite maximum"``; ``"not applicable"`` for a
+    model built from its parameters).
 
     Examples
     --------
@@ -278,6 +349,9 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         # from its parameters, "unknown" for one restored from a dict saved
         # without it (#564).
         self.maximum = "not applicable"
+        #: The most that the log-likelihood can be above the fit's, where
+        #: that is proven (``maximum == "verified"``)
+        self.maximum_gap: float | None = None
 
     def __getstate__(self) -> dict:
         # The kept likelihood-ratio search holds a closure over the data;
@@ -289,6 +363,17 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
 
     def __setstate__(self, state: dict) -> None:
         self.__dict__.update(state)
+        # (a pickle written before it was kept)
+        self.__dict__.setdefault("maximum_gap", None)
+
+    def _maximum_exists(self) -> tuple[bool | None, str]:
+        """Whether the likelihood that this model was fitted by has a
+        highest point (``_destructive_proof``): ``True``; ``False``, proven,
+        with the reason; or ``None``, not known, with what is missing."""
+        if self.data is None:
+            return None, "restored without its data"
+        x, y, c = (np.asarray(self.data[key]) for key in ("x", "y", "c"))
+        return exists(self.distribution, self.transform, self._phi(x), x, y, c)
 
     # -- degradation distribution over time -------------------------------
 
@@ -1132,18 +1217,29 @@ class DestructiveDegradation_(FitterRepr):
             ``ff``, ...) give the probability of having crossed
             ``threshold`` by each time.
 
+        Raises
+        ------
+        NoFiniteMaximumError
+            (A ``ValueError``.) The measurements are proven to leave the
+            likelihood without a maximum: they all lie on one path
+            (noise-free readings), or were all made at one time, or the
+            censored ones let the path run off.
+
         Warns
         -----
         UserWarning
             "No finite maximum" when every measurement lies on the fitted
-            path (noise-free readings): the fitted spread is then 0 to the
+            path but for rounding: the fitted spread is then 0 to the
             precision of the fit, and ``sigma`` is meaningless; the model's
-            ``maximum`` is ``"no finite maximum"``. Otherwise the answer is
-            checked as a maximum (a zero gradient and a positive-definite
-            Hessian of the likelihood in ``(beta0, beta1, log sigma)``);
-            one that is not warns that the fit "did not reach a verified
-            maximum", and ``maximum`` is ``"unverified"`` (``"not proven"``
-            when it is).
+            ``maximum`` is ``"no finite maximum"``. Otherwise, with a
+            Normal, LogNormal, Logistic, Gumbel or GumbelLEV response (and
+            a Weibull or LogLogistic one measured at two times), the answer
+            is proven to be the maximum, and ``maximum`` is ``"verified"``.
+            Any other is checked as one (a zero gradient and a
+            positive-definite Hessian of the likelihood in ``(beta0, beta1,
+            log sigma)``): ``maximum`` is ``"not proven"``, or
+            ``"unverified"`` with a warning that the fit "did not reach a
+            verified maximum".
 
         Examples
         --------
@@ -1207,6 +1303,11 @@ class DestructiveDegradation_(FitterRepr):
                 "response".format(dist.name)
             )
 
+        wanted = refusal_wanted()
+        if wanted and np.unique(x).size < 2:
+            none = _refusal(dist, "linear", x, y, c)
+            if none is not None:
+                raise none[1]
         if direction == "auto":
             # Direction from the sign of the (raw-time) trend in the data.
             obs = c == 0
@@ -1219,12 +1320,20 @@ class DestructiveDegradation_(FitterRepr):
             )
 
         if transform == "best":
+            refused = []
             scores = {}
             fits = {}
             n = x.shape[0]
             for name in _TRANSFORMS:
                 if not _transform_ok(name, x):
                     continue  # e.g. log(t) or 1/t with a time of zero
+                none = _refusal(dist, name, x, y, c) if wanted else None
+                if none is not None:
+                    if none[0] == "law":
+                        # it fits better than any other transform can
+                        raise none[1]
+                    refused.append(none[1])
+                    continue
                 try:
                     beta, sigma, nll, res, fun = self._fit_one(
                         dist, name, x, y, c
@@ -1240,6 +1349,8 @@ class DestructiveDegradation_(FitterRepr):
                 )
                 scores[name] = aicc
                 fits[name] = (beta, sigma, nll, res, fun)
+            if refused and not fits:
+                raise refused[0]
             if not fits:
                 raise RuntimeError("no time transform could be fit")
             best = min(scores, key=lambda k: scores[k])
@@ -1257,6 +1368,9 @@ class DestructiveDegradation_(FitterRepr):
                     "another transform or drop the non-positive "
                     "times".format(transform, _TRANSFORMS[transform][1])
                 )
+            none = _refusal(dist, transform, x, y, c) if wanted else None
+            if none is not None:
+                raise none[1]
             beta, sigma, nll, res, fun = self._fit_one(
                 dist, transform, x, y, c
             )
@@ -1281,14 +1395,29 @@ class DestructiveDegradation_(FitterRepr):
             return model
         # what the search reached, checked as a maximum (#564), in the
         # space it searched: (beta0, beta1, log sigma)
-        v, maximum = verified_search(
-            fun, res, x.shape[0], "The destructive degradation fit"
-        )
+        v, maximum, gap = self._verified(dist, transform, (x, y, c), fun, res)
         if not np.array_equal(v, res.x):
             # polished to a better point
             model = build(v[:2], float(np.exp(v[2])), float(fun(v)))
-        model.maximum = maximum
+        model.maximum, model.maximum_gap = maximum, gap
         return model
+
+    def _verified(
+        self, dist: Any, transform: str, data: tuple, fun: Any, res: Any
+    ) -> tuple[npt.NDArray, str, float | None]:
+        """What the search reached: its answer, or a higher point next to
+        it, its ``maximum``, and its ``maximum_gap`` where it is proven."""
+        x, y, c = data
+        if not estimates_only_active():
+            phi = _TRANSFORMS[transform][0](x)
+            with np.errstate(all="ignore"):
+                proven = verify(dist, phi, y, c, res.x)
+            if proven is not None:
+                return proven[0], reached(True, proven=True), proven[1]
+        v, maximum = verified_search(
+            fun, res, x.shape[0], "The destructive degradation fit"
+        )
+        return v, maximum, None
 
 
 #: Singleton fitter -- call ``DestructiveDegradation.fit(...)``.

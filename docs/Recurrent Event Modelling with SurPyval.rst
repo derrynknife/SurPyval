@@ -2200,6 +2200,16 @@ repairs damage done since the last event. We could then use this model, via the
 non-parametric simulations of it, to estimate the number of events up to a
 given time.
 
+.. note::
+
+    On some data a Kijima model has no best fit. For the times of Kaminskiy and
+    Krivtsov used below (``load_g1_kaminskiy_krivtsov()``), the Kijima-II
+    log-likelihood nears -44.53 as ``q`` runs off and reaches it nowhere. The
+    fit is kept at its ordinary peak, perfect repair with -45.99, its
+    ``maximum`` is ``"local maximum"``, and a warning says which limit fits
+    better. Kijima I has a best fit to the same data, at ``q = 17.0`` with
+    -45.26. :doc:`proofs/repair` says exactly when there is one.
+
 .. jupyter-execute::
     :hide-code:
     :hide-output:

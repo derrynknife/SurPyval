@@ -71,7 +71,7 @@ def _starve_al(monkeypatch):
     monkeypatch.setattr(
         parameter_substitution,
         "prove_verdict",
-        lambda fun, verdict, *a: verdict,
+        lambda fun, verdict, *a, **k: verdict,
     )
 
 
@@ -107,7 +107,7 @@ def _starve_ladder(monkeypatch):
     monkeypatch.setattr(_fit_skeleton, "walk_profile", lambda *a, **k: None)
     # and the proof of the maximum, whose Newton steps would as well
     monkeypatch.setattr(
-        _fit_skeleton, "prove_verdict", lambda fun, verdict, *a: verdict
+        _fit_skeleton, "prove_verdict", lambda fun, verdict, *a, **k: verdict
     )
 
 

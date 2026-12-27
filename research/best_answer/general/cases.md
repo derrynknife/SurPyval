@@ -175,3 +175,20 @@ at random points of it, and the ceilings for what is outside with it at random
 points outside in `beta`. On 12 Kijima and 8 frailty samples (4,440 points in the
 charts): each value is in its chart's range (or below it, for the two ceilings of
 the Kijima strip), and nothing outside comes within 4.7 of its ceiling.
+
+## Counting the peaks (theorem 7)
+
+`python count_peaks.py`. "Proof" is what the ceiling took for the same data.
+The likelihoods with two parameters; every count was complete.
+
+| case | boxes | seconds | peaks | of points with zero slope |
+|---|---|---|---|---|
+| Weibull, 60 rows | 186 | 0.06 | 1 | 1 |
+| Cauchy, 5 rows | 4,329 | 0.4 | 1 | 1 |
+| Kijima I, 1e-3 < q < 1 (6 samples; proof 817 to 2,456 for all q) | 1,349 to 2,657 | 0.4 to 1.1 | 0 or 1 | 0 to 2 |
+| Kijima I, q > 1 (the same 6) | 5,074 to 15,869 | 1.8 to 5.1 | 0 or 1 | 0 or 1 |
+
+Samples 1 and 2 have two peaks, one on each side of q = 1 (as new), with a
+saddle between them. In sample 3 there is a saddle and no peak: its highest
+point is on the edge q = 0, or next to it, which the count leaves out.
+The far chart ends at its q, not at infinity: the count is for the region.

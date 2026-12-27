@@ -287,6 +287,9 @@ def _warn_if_rho_at_bound(
     nll_independent = copula.neg_ll(independent, dims, data.n)
     if not nll_edge <= nll < nll_independent:
         return False
+    if copula._has_a_highest_point(dims, data.n, theta):
+        # (it is closer to the bound than the doubles tell apart)
+        return False
     bound, kind, relation = (
         ("1", "comonotone", "increasing")
         if s > 0
