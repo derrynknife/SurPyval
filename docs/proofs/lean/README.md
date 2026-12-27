@@ -198,7 +198,7 @@ A strip that is cut for too long ends the count: "a strip could not be settled",
 
 Outside the theorem, at the version that was read:
 
-- **A GumbelLEV with a known age at the end of its window.** Theorem 16 does not hold for `T` as the code takes it. For failures at -0.5 (1,000, in the data because they came by -0.5) and units running at -0.0195 (2,046), found failed at 0 (119,808), and found failed at 0.5, seen only from 0 on (1,056), `none_above` says that
+- **A GumbelLEV with a known age at the end of its window.** Theorem 16 does not hold for `T` as the code takes it. For failures at -0.5 (1,000, in the data because they came by -0.5) units still running at -0.0195 (2,046), units found failed by 0 (119,808), and units still running at 0.5, in the data because they were running at 0 (1,056), `none_above` says that
   there is no level point from `b = 196` on. There is a peak near 206.
 - The ages: their logs, scaled and rounded, are taken for the data.
 - Whether the peaks that a fit *lists* are those that were counted. The theorem gives the number alone.
