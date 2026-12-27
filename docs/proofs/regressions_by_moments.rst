@@ -111,6 +111,9 @@ r_i e^{-t u_i' v} (u_i' v)^2 \ge e^{-Kt}` for :math:`t \ge 0`, and :math:`q'(0) 
 :math:`\tau \le - \log(1 - s) / K`. And :math:`|u_i' (\theta^* - \theta)| \le K \tau`.
 :math:`\blacksquare`
 
+Bounds such as this one and those of the next theorem are known for convex functions whose third
+slope is held by their second. They are written out here for this function, with its numbers.
+
 **Theorem 3.** (Newton's steps arrive.) *Take from any start the steps*
 :math:`\theta + t d`, :math:`d = - A^{-1} g`, *with* :math:`t = 1`, *halved until*
 :math:`Q` *has gone down by at least* :math:`\frac14 t \lambda^2`. *Then*

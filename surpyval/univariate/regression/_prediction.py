@@ -1206,7 +1206,7 @@ class RestrictedMeanMixin:
         method = bound_method(self, "rmst_cb", method, bca=True)
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
-        self._check_inference()
+        self._check_inference(method)
         check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         t, rows = self._rmst_pairs(tau, Z, "rmst_cb")
@@ -1916,7 +1916,7 @@ class RestrictedMeanMixin:
         method = bound_method(self, "mean_cb", method, bca=True)
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
-        self._check_inference()
+        self._check_inference(method)
         check_option("bound", bound, BOUNDS)
         rows = np.asarray(
             covariate_rows(self._prepare_Z(Z), self._n_covariates()),
@@ -2765,7 +2765,7 @@ class ConditionalBoundsMixin:
         check_option("on", on, ("sf", "ff", "Hf"))
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
-        self._check_inference()
+        self._check_inference(method)
         check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         xs, gs, rows, shape = self._window_pairs(x, given, Z)

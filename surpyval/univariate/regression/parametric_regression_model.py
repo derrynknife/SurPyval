@@ -454,6 +454,10 @@ class ParametricRegressionModel(
     _ran_off: frozenset = frozenset()
     #: What the warning of a fit with no finite maximum advised.
     _no_maximum_said: str | None = None
+    #: How the model was fitted: ``"MLE"``, maximum likelihood; ``"MOM"``,
+    #: moments; or ``"MPS"``, the coefficients by moments and the baseline by
+    #: product of spacings (#2423).
+    how: str = "MLE"
     #: Whether the model was fitted with weights ``w``: its covariance is
     #: the robust (sandwich) one, its bootstrap bounds resample the units
     #: with their weights, and the likelihood-ratio bounds and the
@@ -463,6 +467,12 @@ class ParametricRegressionModel(
     effective_n: float | None = None
     # The information criteria's sample size ``_ic_n`` and their caches
     # ``_aic``, ``_bic``, ``_aic_c`` are InformationCriteriaMixin's.
+
+    @property
+    def _by_moments(self) -> bool:
+        """Whether the fit was by moments or spacings: it has no bound but
+        the bootstrap's, and no test."""
+        return self.how != "MLE"
 
     def __getstate__(self) -> dict:
         # The likelihood-ratio searches, with the regions and bounds they
@@ -616,6 +626,8 @@ class ParametricRegressionModel(
         if hasattr(self, "_neg_ll"):
             out["_neg_ll"] = float(self._neg_ll)
         out.update(maximum_entry(self.maximum, self.maximum_gap))
+        if self._by_moments:
+            out["how"] = self.how
         out.update(held_entry(self.held_at))
         out.update(self._penalty_entry())
         # The sample size of bic() and aic_c(), which the restored model,
@@ -894,6 +906,7 @@ class ParametricRegressionModel(
             out._neg_ll = float(model_dict["_neg_ll"])
         out.maximum = restored_maximum(model_dict)
         out.maximum_gap = restored_gap(model_dict)
+        out.how = str(model_dict.get("how", "MLE"))
         out.held_at = restored_held(model_dict)
         out._restore_penalty(model_dict)
         # Dicts written before "ic_n" existed carry no sample size, and
@@ -1022,6 +1035,10 @@ class ParametricRegressionModel(
         on a baseline on the whole line, whose mean has no
         likelihood-ratio bound at all: ``mean_cb`` gives that refusal,
         which names the Wald bound, as before."""
+        if self._by_moments:
+            from ._moment_fit import no_likelihood_bounds
+
+            return no_likelihood_bounds(self)
         if not self._is_additive():
             return None
         kind = _baseline_kind(self.distribution)
@@ -1390,10 +1407,14 @@ class ParametricRegressionModel(
             # A model built by with_params was not fitted
             method=(
                 "given parameters"
-                if self.maximum == "not applicable"
-                else "MLE"
+                if self.maximum == "not applicable" and not self._by_moments
+                else self.how
             ),
         )
+        if self.how == "MPS":
+            from ._moment_fit import coefficients_by
+
+            out += "\nCoefficients by     : " + coefficients_by(self)
         if self._no_highest_point:
             out += (
                 "\nMaximum             : local. The likelihood has no "
@@ -1479,8 +1500,9 @@ class ParametricRegressionModel(
         out += "\nBaseline            : {} parameters".format(
             self.distribution.name
         )
+        wald = "" if self._by_moments else "; Wald 95% intervals"
         if "baseline" in parts:
-            out += "; Wald 95% intervals\n" + block("baseline")
+            out += wald + "\n" + block("baseline")
         if self.life_parameter is not None:
             # Replaced by the life model, not fitted (#489).
             out += "\n    {}: {}".format(
@@ -1493,9 +1515,15 @@ class ParametricRegressionModel(
             out += self._activation_line()
         if "coefficients" in parts:
             meaning = self._exp_meaning()
-            out += "\nCoefficients        : {}Wald 95% intervals\n".format(
-                f"exp(coef) is {meaning}; " if meaning else ""
+            said = f"exp(coef) is {meaning}" if meaning else ""
+            out += "\nCoefficients        : {}\n".format(
+                (said + wald).removeprefix("; ")
             ) + coefficient_repr(table.loc["coefficients"])
+        if self._by_moments:
+            out += (
+                "\nBounds              : by the bootstrap alone, as "
+                "param_cb(..., method='bootstrap')"
+            )
         return out
 
     def _concordance_risk(self, x: npt.NDArray, Z: Any) -> npt.NDArray:
@@ -2876,6 +2904,7 @@ class ParametricRegressionModel(
         "_covariance_cache",
         "_lr_searches",
         "_bootstrap_refits",
+        "how",
         "penalty",
         "weighted",
         "effective_n",
@@ -3041,7 +3070,8 @@ class ParametricRegressionModel(
             Axes to draw on; a new one is created if not provided.
         plot_bounds : bool, optional
             Whether to draw the confidence band around the fitted survival
-            curve. Default True.
+            curve. Default True. A fit by ``how="MOM"`` or ``"MPS"`` has
+            none: its bounds are by the bootstrap (``cb``).
         alpha_ci : float, optional
             Total tail probability of the band. Default 0.05.
         """
@@ -3058,7 +3088,7 @@ class ParametricRegressionModel(
 
         Z_mean = np.asarray(self.data.Z).mean(axis=0)
         band = None
-        if plot_bounds:
+        if plot_bounds and not self._by_moments:
             band = self.cb(x_plot, Z_mean, on="sf", alpha_ci=alpha_ci)
         plotting.observed_and_fitted(
             ax,

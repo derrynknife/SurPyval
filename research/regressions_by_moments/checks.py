@@ -98,8 +98,7 @@ def explained(rng):
         moved = x * np.exp(1e-9 * rng.normal(size=n))
         found = direct.moment_coefficients(moved, Z, np.ones(n))
         wrong += found.explained
-        fit = direct.by_moments(found, np.ones(n))
-        near += fit is None
+        near += direct.weibull_by_moments(found, np.ones(n)) is None
     print("explained and not seen:", missed, "; moved by 1e-9 and refused:")
     print("  ", wrong, near)
 
@@ -114,11 +113,11 @@ def baseline(rng):
         x, Z, k = sample(rng, int(rng.integers(5, 80)), 2, 1.7)
         found = direct.moment_coefficients(x, Z, k)
         r = np.exp(found.log_ratio)
-        one = direct.by_moments(found, k)
+        one = direct.weibull_by_moments(found, k)
         two = direct.by_spacings(found, k, sp.Weibull)
         for how, fit in (("MOM", one), ("MPS", two)):
             by = sp.Weibull.fit(r, n=k.astype(int), how=how).params
-            worst[how] = max(worst[how], abs(by[1] / fit.beta - 1))
+            worst[how] = max(worst[how], abs(by[1] / fit.params[1] - 1))
     print("shape against the one-sample fit of the ratios:", worst)
 
 
@@ -194,28 +193,29 @@ def units(rng):
             direct.moment_coefficients(*a, k)
             for a in ((x, Z), (by * x, Z), (x, Z @ B.T + h))
         ]
-        for i, fits in enumerate(
-            (
-                [direct.by_moments(f, k) for f in found],
-                [direct.by_spacings(f, k, sp.Weibull) for f in found],
-            )
+        for i, second in enumerate(
+            (direct.weibull_by_moments, direct.by_spacings)
         ):
+            fits = []
+            for f in found:
+                scale, beta = second(f, k, sp.Weibull).params
+                fits.append(
+                    (scale * np.exp(f.theta[0]), beta, -f.theta[1:]),
+                )
             a, b, c = fits
-            d = np.linalg.solve(B.T, a.coefficients)
+            d = np.linalg.solve(B.T, a[2])
             off = [
-                abs(b.alpha / a.alpha / by - 1),
-                abs(b.beta / a.beta - 1),
-                np.max(np.abs(b.coefficients / a.coefficients - 1)),
-                abs(c.alpha / a.alpha / np.exp(d @ h) - 1),
-                abs(c.beta / a.beta - 1),
-                np.max(np.abs(c.coefficients / d - 1)),
+                abs(b[0] / a[0] / by - 1),
+                abs(b[1] / a[1] - 1),
+                np.max(np.abs(b[2] / a[2] - 1)),
+                abs(c[0] / a[0] / np.exp(d @ h) - 1),
+                abs(c[1] / a[1] - 1),
+                np.max(np.abs(c[2] / d - 1)),
             ]
             worst[i] = max(worst[i], *off)
             z, at = Z[:5], x[:5]
-            H1 = sp.WeibullAFT.Hf(at, z, a.alpha, a.beta, *a.coefficients)
-            H2 = sp.WeibullPH.Hf(
-                at, z, a.alpha, a.beta, *(a.beta * a.coefficients)
-            )
+            H1 = sp.WeibullAFT.Hf(at, z, *a[:2], *a[2])
+            H2 = sp.WeibullPH.Hf(at, z, *a[:2], *(a[1] * a[2]))
             worst[2] = max(worst[2], np.max(np.abs(H1 / H2 - 1)))
     print("other units, by moments and by spacings, off by:", worst[:2])
     print("the two models' hazards apart by:", worst[2])
