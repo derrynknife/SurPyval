@@ -21,6 +21,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
+
 _LOG2 = math.log(2.0)
 _HALF_LOG_2PI = 0.5 * math.log(2.0 * math.pi)
 _SQRT2 = math.sqrt(2.0)
@@ -38,6 +40,13 @@ class Family:
     log_sf: Callable[..., Any]
     log_ff: Callable[..., Any]
     centre: Callable[..., Any]
+
+
+def negated(pt: Any, truth: Any) -> Any:
+    """Whether ``truth`` is false. Not ``~truth``: where pytensor 2 finds no
+    C compiler it may work that out on Python's own ``True``, to -2, which
+    counts as true."""
+    return pt.eq(truth, np.array(False))
 
 
 def log1mexp(pt: Any, d: Any) -> Any:
@@ -100,20 +109,31 @@ EXPONENTIAL = Family(
 def _gompertz_h(pt: Any, x: Any, a: Any, b: Any) -> Any:
     y = a * x
     small = pt.abs(y) < 1e-3
-    ys = pt.switch(small, y, 0.0)
+    # (stand-ins that are not 0, for the reason given at ``_gg_stirlerr``)
+    ys = pt.switch(small, y, 5e-4)
     series = 1.0 + ys * (
         1.0 / 2 + ys * (1.0 / 6 + ys * (1.0 / 24 + ys * (1.0 / 120)))
     )
     a_l = pt.switch(small, 1.0, a)
-    x_l = pt.switch(small, 0.0, x)
+    x_l = pt.switch(small, 1.0, x)
     return pt.switch(small, b * x * series, b / a_l * pt.expm1(a_l * x_l))
+
+
+def _gompertz_centre(pt: Any, a: Any, b: Any) -> Any:
+    """Where ``H`` is ``log 2``, the median: ``H(1 / b)`` overflows for a
+    steep hazard. A hazard that falls so fast that there may be no median
+    has ``H`` below ``log 2``, and above 0, at the exponential's."""
+    y = _LOG2 * a / b
+    curved = (y > 1e-6) | ((y < -1e-6) & (y > -0.5))
+    y_c = pt.switch(curved, y, 1.0)
+    return _LOG2 / b * pt.switch(curved, pt.log1p(y_c) / y_c, 1.0)
 
 
 GOMPERTZ = Family(
     log_df=lambda pt, x, a, b: pt.log(b) + a * x - _gompertz_h(pt, x, a, b),
     log_sf=lambda pt, x, a, b: -_gompertz_h(pt, x, a, b),
     log_ff=lambda pt, x, a, b: log1mexp(pt, -_gompertz_h(pt, x, a, b)),
-    centre=lambda pt, a, b: 1.0 / b,
+    centre=_gompertz_centre,
 )
 
 
@@ -393,7 +413,8 @@ def _gg_tails(pt: Any, x: Any, mu: Any, sigma: Any, Q: Any) -> Any:
     zeta = w_t * r_t
     upper = zeta >= 0
     sign = pt.switch(upper, 1.0, -1.0)
-    bracket = 0.5 * pt.erfcx(pt.abs(zeta)) + sign * Q_t * _gg_temme_sum(
+    # (not ``abs``, whose slope is 0 at an age of exactly ``exp(mu)``)
+    bracket = 0.5 * pt.erfcx(sign * zeta) + sign * Q_t * _gg_temme_sum(
         pt, y_t * r_t * _SQRT2, Q_t
     ) / math.sqrt(2.0 * math.pi)
     small_t = -(w_t * w_t) * h_t + pt.log(bracket)

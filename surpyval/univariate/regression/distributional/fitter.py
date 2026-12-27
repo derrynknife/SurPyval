@@ -470,10 +470,10 @@ class DistributionalFitter(
         whether there is a maximum is then a matter of rounding."""
         return False
 
-    def _say_verdict(self, verdict: Any, values: dict) -> None:
+    def _say_verdict(self, verdict: Any, values: dict, data: Any) -> None:
         """The one warning of a search that did not end at a verified
-        maximum."""
-        say_verdict(verdict, dist=self.dist.name, values=values)
+        maximum, for the ``data`` fitted."""
+        say_verdict(verdict, dist=self.dist.name, values=values, data=data)
 
     def _model_class(self) -> Any:
         """The class of the model a fit returns."""
@@ -1099,7 +1099,7 @@ class DistributionalFitter(
         mark_weighted(model, data)
         forget_no_maximum()
         self._say_verdict(
-            verdict, dict(zip(self.parameter_names, model.params))
+            verdict, dict(zip(self.parameter_names, model.params)), data
         )
         model._no_maximum_said = no_maximum_said()
         if higher is not None:

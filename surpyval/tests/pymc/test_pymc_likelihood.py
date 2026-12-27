@@ -337,3 +337,16 @@ def test_generalized_gamma_through_the_lognormal():
                 - _surpyval_ll(dist, arrays, down)
             ) / (2 * h)
             assert grad[i] == pytest.approx(fd, rel=1e-5, abs=1e-6)
+
+
+@pytest.mark.parametrize("c, sign", [(1, 1.0), (-1, -1.0)])
+def test_the_slope_of_a_generalized_gamma_at_its_centre(c, sign):
+    """At an age of exactly exp(mu), next to a LogNormal: it was 0 in mu.
+    With Q = 0 it is that of log(1 - Phi(-mu / sigma)), 2 phi(0) / sigma."""
+    mu = pt.dscalar("mu")
+    term = log_likelihood(
+        sp.GeneralizedGamma, x=[1.0], c=[c], mu=mu, sigma=0.5, Q=0.0
+    )
+    slope = pytensor.function([mu], pytensor.grad(term, mu))
+    right = sign * 2.0 / np.sqrt(2.0 * np.pi) / 0.5
+    assert float(slope(0.0)) == pytest.approx(right, rel=1e-10)
