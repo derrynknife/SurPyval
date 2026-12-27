@@ -1,0 +1,892 @@
+DIFFERS  | Beta4 | L | ll at the same parameters -37.128439 / -37.128439; fit [ 0.23982  0.31194  1.7     13.8      0.     ] / [ 0.44329  1.31479  1.7     15.81379  0.     ]
+DIFFERS  | Beta4 | R | ll at the same parameters -68.299883 / -68.299883; fit [ 1.29429  0.94143  2.24162 14.26092  0.     ] / [ 2.64167  3.09135  1.10403 18.88494  0.     ]
+DIFFERS  | Equivalence(Exponential) | L | fit [  0.17127   0.       73.58392 -73.58392   0.70997] / [  0.15066   0.       82.42652 -82.42652   0.73984]
+DIFFERS  | Equivalence(Gamma) | L | fit [  3.79949   0.50636   0.       70.66449 -70.66449] / [  3.79949   0.50636   0.       74.12416 -74.12416]
+DIFFERS  | Equivalence(LogLogistic) | L | fit [  6.33401   2.80925   0.       72.6169  -72.6169 ] / [  6.99712   3.17674   0.       76.28161 -76.28161]
+DIFFERS  | Equivalence(LogNormal) | L | fit [  1.78064   0.60863   0.       71.84908 -71.84908] / [  1.88122   0.55268   0.       75.86513 -75.86513]
+DIFFERS  | Equivalence(Weibull) | L | fit [  7.87589   1.96544   0.       69.25225 -69.25225] / [  8.479     2.29343   0.       72.95066 -72.95066]
+DIFFERS  | GeneralizedF | R | ll at the same parameters -70.348187 / -70.348187; fit [ 2.64393  0.03631 13.90565  0.1      0.     ] / [2.44246 0.26902 1.63702 0.      0.     ]
+DIFFERS  | PromotionTime(Gamma) | L | fit [2.31444000e+00 1.62000000e-03 5.60089848e+04 1.62000000e-03
+DIFFERS  | PromotionTime(Gamma) | R | fit [2.9754600e+00 1.9500000e-03 6.2242174e+05 1.9500000e-03 6.2242174e+05] / [2.97540000e+00 1.93000000e-03 6.33158287e+05 1.93000000e-03
+DIFFERS  | PromotionTime(LogNormal) | L | fit [1.79607500e+01 2.66317000e+00 7.18068493e+08 7.18068493e+08
+DIFFERS  | PromotionTime(LogNormal) | R | fit [1.81651300e+01 2.35556000e+00 1.04734268e+11 1.04734268e+11
+DIFFERS  | PromotionTime(Weibull) | L | fit [ 213.32971    2.30609 1706.55417    2.30609 1706.55417] / [ 209.15682    2.30624 1630.42968    2.30624 1630.42968]
+DIFFERS  | PromotionTime(Weibull) | L | fit [3.03568670e+02 2.17825000e+00 2.55816227e+03 2.17825000e+00
+DIFFERS  | PromotionTime(Weibull) | R | fit [ 139.65389    2.96614 2130.84052    2.96614 2130.84052] / [ 140.94575    2.96545 2185.79097    2.96545 2185.79097]
+DIFFERS  | PromotionTime(Weibull) | R | fit [ 140.98972    2.88949 1823.05652    2.88949 1823.05652] / [ 137.4007     2.89091 1697.79713    2.89091 1697.79713]
+DIFFERS  | PromotionTimeCure(Gamma) | L | fit [ 2.24813000e+00  0.00000000e+00  1.50219372e+45 -4.10580000e-01
+DIFFERS  | PromotionTimeCure(Gamma) | R | fit [ 3.10165000e+00  0.00000000e+00  1.43426133e+42 -8.47140000e-01
+DIFFERS  | PromotionTimeCure(LogLogistic) | L | fit [ 2.31640156e+06  2.24813000e+00  2.22626289e+12 -4.10580000e-01
+DIFFERS  | PromotionTimeCure(LogLogistic) | R | fit [ 3.05934881e+04  3.10164000e+00  9.49639879e+10 -8.47140000e-01
+DIFFERS  | PromotionTimeCure(LogNormal) | L | fit [ 3.79881800e+002  1.29731800e+001  1.23340735e+186 -4.10300000e-001
+DIFFERS  | PromotionTimeCure(LogNormal) | R | fit [ 1.37731660e+02  6.62132000e+00  5.24965131e+92 -8.46270000e-01
+DIFFERS  | PromotionTimeCure(Weibull) | R | fit [ 4.59941637e+04  3.10165000e+00  3.36364098e+11 -8.47140000e-01
+DIFFERS  | RandomSurvivalForest oob | L | fit [-0.05319 -0.07583 -2.05985] / [-0.08941 -0.05405 -2.05985]
+DIFFERS  | ServiceAgeing(Exponential) | L | fit [ 5.738000e-02  1.876600e-01  6.768548e+01 -6.768548e+01  8.915800e-01] / [ 3.931000e-02  2.288700e-01  7.246282e+01 -7.246282e+01  9.244000e-01]
+DIFFERS  | ServiceAgeing(Gamma) | L | fit [ 6.348000e-01  2.311000e-02  2.601100e-01  6.752494e+01 -6.752494e+01] / [  1.42456   0.08113   0.16994  72.30069 -72.30069]
+DIFFERS  | ServiceAgeing(LogLogistic) | L | fit [ 40.63461   0.73824   0.51925  68.77528 -68.77528] / [ 30.08998   1.15057   0.36227  73.47682 -73.47682]
+DIFFERS  | ServiceAgeing(LogNormal) | L | fit [  3.56037   2.16916   0.49558  68.02339 -68.02339] / [  3.38237   1.48312   0.36611  72.69132 -72.69132]
+DIFFERS  | ServiceAgeing(Weibull) | L | fit [ 29.43928   0.69824   0.29978  67.55746 -67.55746] / [ 15.22365   1.40976   0.12924  72.2702  -72.2702 ]
+DIFFERS  | Turnbull cb | R | fit [1.      1.      0.7342  0.99848 0.7373 ] / [1.      1.      0.69465 0.99871 0.6812 ]
+DIFFERS  | Weibull aic | R | fit [158.2262  158.74794 160.7424 ] / [158.2262  158.58984 161.39324]
+DIFFERS  | Weibull boot | L | fit [0.92252 0.99729 0.83217 0.98839 0.71928] / [0.90291 0.99773 0.81432 0.98937 0.71348]
+DIFFERS  | Weibull boot | R | fit [0.97723 0.99955 0.93688 0.99739 0.87224] / [0.97769 0.99934 0.93933 0.99616 0.87407]
+DIFFERS  | Weibull plotdata | R | fit [8.812600e-01 3.581238e+01 1.074000e-02 9.998600e-01 2.000000e-02] / [8.812600e-01 3.581238e+01 1.074000e-02 9.998600e-01 2.000000e-02]
+DIFFERS  | WeibullAFT boot | L | fit [0.90666 0.99763 0.80741 0.99075 0.68917] / [0.89414 0.99213 0.80272 0.97478 0.70136]
+DIFFERS  | WeibullAFT boot | R | fit [0.97775 0.99957 0.93832 0.99768 0.87534] / [0.97995 0.99957 0.94257 0.99768 0.88113]
+DIFFERS  | WeibullJointAFT joint | R | fit [ 1.96363  0.24212  0.3457   0.44475 -0.7187 ] / [ 1.95804  0.24901  0.16857  0.10392 -1.     ]
+DIFFERS  | WeibullJointPH joint | R | fit [ 1.96367  0.24216  0.34571  0.44476 -0.71872] / [ 1.95796  0.24925  0.16769  0.10537 -1.     ]
+DIFFERS  | WeibullPH boot | L | fit [0.90666 0.99763 0.80741 0.99075 0.68917] / [0.89414 0.99213 0.80272 0.97478 0.70136]
+DIFFERS  | WeibullPH boot | R | fit [0.97775 0.99957 0.93832 0.99768 0.87534] / [0.97995 0.99957 0.94257 0.99768 0.88114]
+DIFFERS  | WeibullPH diagnose | L | fit [ 0.00353  0.00353  0.40923  2.46772 -0.38288] / [ 0.11507  0.11507  0.40923  2.46772 -0.38288]
+DIFFERS  | WeibullPH diagnose | R | fit [ 0.26662  0.26662  0.35945  2.72594 -1.26202] / [ 1.01142  1.01142  0.35945  2.72594 -1.26202]
+DIFFERS  | get_plot_data / MPP plot | R | fit [8.812600e-01 3.581238e+01 1.074000e-02 9.998600e-01 2.000000e-02] / [8.812600e-01 3.581238e+01 1.074000e-02 9.998600e-01 2.000000e-02]
+DIFFERS  | ml.SurvivalTree | L | fit [0.92249 0.84416 0.75068 0.64961 0.5476 ] / [0.84803 0.73129 0.61069 0.4957  0.39209]
+holds    |    torch beside fit's own likelihood (Exponential) | L | fit differs by 0.0e+00
+holds    |    torch beside fit's own likelihood (Exponential) | R | fit differs by 3.0e-16
+holds    |    torch beside fit's own likelihood (Gamma) | L | fit differs by 1.9e-16
+holds    |    torch beside fit's own likelihood (Gamma) | R | fit differs by 1.7e-16
+holds    |    torch beside fit's own likelihood (Gompertz) | L | fit differs by 5.6e-16
+holds    |    torch beside fit's own likelihood (Gompertz) | R | fit differs by 3.1e-16
+holds    |    torch beside fit's own likelihood (Gumbel) | L | fit differs by 1.9e-16
+holds    |    torch beside fit's own likelihood (Gumbel) | R | fit differs by 0.0e+00
+holds    |    torch beside fit's own likelihood (LogLogistic) | L | fit differs by 0.0e+00
+holds    |    torch beside fit's own likelihood (LogLogistic) | R | fit differs by 0.0e+00
+holds    |    torch beside fit's own likelihood (LogNormal) | L | fit differs by 1.9e-16
+holds    |    torch beside fit's own likelihood (LogNormal) | R | fit differs by 0.0e+00
+holds    |    torch beside fit's own likelihood (Logistic) | L | fit differs by 0.0e+00
+holds    |    torch beside fit's own likelihood (Logistic) | R | fit differs by 0.0e+00
+holds    |    torch beside fit's own likelihood (Normal) | L | fit differs by 0.0e+00
+holds    |    torch beside fit's own likelihood (Normal) | R | fit differs by 0.0e+00
+holds    |    torch beside fit's own likelihood (Rayleigh) | L | fit differs by 0.0e+00
+holds    |    torch beside fit's own likelihood (Rayleigh) | R | fit differs by 1.8e-16
+holds    |    torch beside fit's own likelihood (Weibull) | L | fit differs by 3.8e-16
+holds    |    torch beside fit's own likelihood (Weibull) | R | fit differs by 0.0e+00
+holds    | AFT(Exponential) | L | ll at the same parameters -74.544096 / -74.544096; fit differs by 9.7e-09
+holds    | AFT(Exponential) | R | ll at the same parameters -86.173471 / -86.173471; fit differs by 2.4e-08
+holds    | AFT(Gamma) | L | ll at the same parameters -66.632947 / -66.632947; fit differs by 2.8e-10
+holds    | AFT(Gamma) | R | ll at the same parameters -69.35718 / -69.35718; fit differs by 3.5e-10
+holds    | AFT(Gompertz) | L | ll at the same parameters -66.538748 / -66.538748; fit differs by 4.9e-10
+holds    | AFT(Gompertz) | R | ll at the same parameters -70.497178 / -70.497178; fit differs by 1.1e-10
+holds    | AFT(Gumbel) | L | ll at the same parameters -68.427111 / -68.427111; fit differs by 2.0e-10
+holds    | AFT(Gumbel) | R | ll at the same parameters -72.038617 / -72.038617; fit differs by 4.1e-12
+holds    | AFT(LogLogistic) | L | ll at the same parameters -67.789341 / -67.789341; fit differs by 9.0e-13
+holds    | AFT(LogLogistic) | R | ll at the same parameters -69.783645 / -69.783645; fit differs by 2.6e-11
+holds    | AFT(LogNormal) center | L | ll at the same parameters -67.473972 / -67.473972; fit differs by 9.5e-10
+holds    | AFT(LogNormal) center | R | ll at the same parameters -70.374149 / -70.374149; fit differs by 2.6e-10
+holds    | AFT(LogNormal) fixed | L | ll at the same parameters -81.087522 / -81.087522; fit differs by 1.3e-11
+holds    | AFT(LogNormal) fixed | R | ll at the same parameters -90.878164 / -90.878164; fit differs by 8.3e-13
+holds    | AFT(LogNormal) penalised | L | ll at the same parameters -67.475738 / -67.475738; fit differs by 3.4e-16
+holds    | AFT(LogNormal) penalised | R | ll at the same parameters -70.375502 / -70.375502; fit differs by 2.1e-15
+holds    | AFT(LogNormal) w= | L | ll at the same parameters -66.714215 / -66.714215; fit differs by 1.1e-11
+holds    | AFT(LogNormal) w= | R | ll at the same parameters -68.031112 / -68.031112; fit differs by 3.2e-11
+holds    | AFT(LogNormal) | L | ll at the same parameters -67.473972 / -67.473972; fit differs by 9.5e-10
+holds    | AFT(LogNormal) | R | ll at the same parameters -70.374149 / -70.374149; fit differs by 2.6e-10
+holds    | AFT(Normal) | L | ll at the same parameters -66.75466 / -66.75466; fit differs by 6.5e-11
+holds    | AFT(Normal) | R | ll at the same parameters -69.420573 / -69.420573; fit differs by 1.7e-09
+holds    | AFT(Weibull) | L | ll at the same parameters -66.168847 / -66.168847; fit differs by 1.5e-12
+holds    | AFT(Weibull) | R | ll at the same parameters -68.867742 / -68.867742; fit differs by 4.0e-12
+holds    | AH(Exponential) | L | ll at the same parameters -74.544096 / -74.544096; fit differs by 9.6e-07
+holds    | AH(Exponential) | R | ll at the same parameters -86.173471 / -86.173471; fit differs by 3.6e-07
+holds    | AH(Gamma) | L | ll at the same parameters -66.611228 / -66.611228; fit differs by 1.1e-07
+holds    | AH(Gamma) | R | ll at the same parameters -71.454495 / -71.454495; fit differs by 3.1e-11
+holds    | AH(Gompertz) | L | ll at the same parameters -65.038965 / -65.038965; fit differs by 5.2e-09
+holds    | AH(Gompertz) | R | ll at the same parameters -70.371817 / -70.371817; fit differs by 3.6e-08
+holds    | AH(Gumbel) | L | ll at the same parameters -68.166967 / -68.166967; fit differs by 4.5e-08
+holds    | AH(Gumbel) | R | ll at the same parameters -72.899679 / -72.899679; fit differs by 4.5e-07
+holds    | AH(LogLogistic) | L | ll at the same parameters -68.915593 / -68.915593; fit differs by 2.8e-10
+holds    | AH(LogLogistic) | R | ll at the same parameters -72.572289 / -72.572289; fit differs by 6.3e-08
+holds    | AH(LogNormal) | L | ll at the same parameters -68.347176 / -68.347176; fit differs by 4.4e-11
+holds    | AH(LogNormal) | R | ll at the same parameters -72.491376 / -72.491376; fit differs by 1.7e-09
+holds    | AH(Normal) | L | ll at the same parameters -65.861341 / -65.861341; fit differs by 5.0e-07
+holds    | AH(Normal) | R | ll at the same parameters -70.666987 / -70.666987; fit differs by 4.1e-10
+holds    | AH(Weibull) | L | ll at the same parameters -65.599985 / -65.599985; fit differs by 9.1e-08
+holds    | AH(Weibull) | R | ll at the same parameters -70.679641 / -70.679641; fit differs by 1.9e-07
+holds    | AcceleratedLife(LogNormal,Exponential) | L | ll at the same parameters -67.473972 / -67.473972; fit differs by 9.8e-08
+holds    | AcceleratedLife(LogNormal,Exponential) | R | ll at the same parameters -70.374149 / -70.374149; fit differs by 2.5e-07
+holds    | AcceleratedLife(LogNormal,Eyring) | L | ll at the same parameters -67.473972 / -67.473972; fit differs by 6.6e-08
+holds    | AcceleratedLife(LogNormal,Eyring) | R | ll at the same parameters -70.374149 / -70.374149; fit differs by 1.6e-08
+holds    | AcceleratedLife(LogNormal,InverseExponential) | L | ll at the same parameters -67.473972 / -67.473972; fit differs by 9.1e-08
+holds    | AcceleratedLife(LogNormal,InverseExponential) | R | ll at the same parameters -70.374149 / -70.374149; fit differs by 2.3e-07
+holds    | AcceleratedLife(LogNormal,InversePower) | L | ll at the same parameters -67.473972 / -67.473972; fit differs by 2.4e-12
+holds    | AcceleratedLife(LogNormal,InversePower) | R | ll at the same parameters -70.374149 / -70.374149; fit differs by 2.3e-11
+holds    | AcceleratedLife(LogNormal,Linear) | L | ll at the same parameters -67.473972 / -67.473972; fit differs by 1.0e-12
+holds    | AcceleratedLife(LogNormal,Linear) | R | ll at the same parameters -70.374149 / -70.374149; fit differs by 8.7e-12
+holds    | AcceleratedLife(LogNormal,Power) | L | ll at the same parameters -67.473972 / -67.473972; fit differs by 7.8e-14
+holds    | AcceleratedLife(LogNormal,Power) | R | ll at the same parameters -70.374149 / -70.374149; fit differs by 1.4e-12
+holds    | AcceleratedLife(Normal,Exponential) | L | ll at the same parameters -66.001611 / -66.001611; fit differs by 1.4e-07
+holds    | AcceleratedLife(Normal,Exponential) | R | ll at the same parameters -69.158279 / -69.158279; fit differs by 3.0e-07
+holds    | AcceleratedLife(Normal,Eyring) | L | ll at the same parameters -66.001611 / -66.001611; fit differs by 8.6e-08
+holds    | AcceleratedLife(Normal,Eyring) | R | ll at the same parameters -69.158279 / -69.158279; fit differs by 2.5e-08
+holds    | AcceleratedLife(Normal,InverseExponential) | L | ll at the same parameters -66.001611 / -66.001611; fit differs by 8.5e-08
+holds    | AcceleratedLife(Normal,InverseExponential) | R | ll at the same parameters -69.158279 / -69.158279; fit differs by 2.4e-07
+holds    | AcceleratedLife(Normal,InversePower) | L | ll at the same parameters -66.001611 / -66.001611; fit differs by 5.8e-12
+holds    | AcceleratedLife(Normal,InversePower) | R | ll at the same parameters -69.158279 / -69.158279; fit differs by 1.1e-11
+holds    | AcceleratedLife(Normal,Linear) | L | ll at the same parameters -66.001611 / -66.001611; fit differs by 7.3e-12
+holds    | AcceleratedLife(Normal,Linear) | R | ll at the same parameters -69.158279 / -69.158279; fit differs by 2.1e-12
+holds    | AcceleratedLife(Normal,Power) | L | ll at the same parameters -66.001611 / -66.001611; fit differs by 5.5e-14
+holds    | AcceleratedLife(Normal,Power) | R | ll at the same parameters -69.158279 / -69.158279; fit differs by 7.2e-13
+holds    | AcceleratedLife(Weibull,Exponential) | L | ll at the same parameters -66.168847 / -66.168847; fit differs by 1.7e-07
+holds    | AcceleratedLife(Weibull,Exponential) | R | ll at the same parameters -68.867742 / -68.867742; fit differs by 2.9e-07
+holds    | AcceleratedLife(Weibull,Eyring) | L | ll at the same parameters -66.168847 / -66.168847; fit differs by 2.8e-08
+holds    | AcceleratedLife(Weibull,Eyring) | R | ll at the same parameters -68.867742 / -68.867742; fit differs by 3.1e-08
+holds    | AcceleratedLife(Weibull,InverseExponential) | L | ll at the same parameters -66.168847 / -66.168847; fit differs by 1.7e-07
+holds    | AcceleratedLife(Weibull,InverseExponential) | R | ll at the same parameters -68.867742 / -68.867742; fit differs by 1.5e-07
+holds    | AcceleratedLife(Weibull,InversePower) | L | ll at the same parameters -66.168847 / -66.168847; fit differs by 2.4e-10
+holds    | AcceleratedLife(Weibull,InversePower) | R | ll at the same parameters -68.867742 / -68.867742; fit differs by 1.7e-11
+holds    | AcceleratedLife(Weibull,Linear) | L | ll at the same parameters -66.168847 / -66.168847; fit differs by 1.9e-12
+holds    | AcceleratedLife(Weibull,Linear) | R | ll at the same parameters -68.867742 / -68.867742; fit differs by 4.1e-12
+holds    | AcceleratedLife(Weibull,Power) | L | ll at the same parameters -66.168847 / -66.168847; fit differs by 1.5e-10
+holds    | AcceleratedLife(Weibull,Power) | R | ll at the same parameters -68.867742 / -68.867742; fit differs by 1.3e-12
+holds    | Beta | L | ll at the same parameters 6.702408 / 6.702408; fit differs by 0.0e+00
+holds    | Beta | R | ll at the same parameters 13.188746 / 13.188746; fit differs by 0.0e+00
+holds    | BetaGeometric | L | ll at the same parameters -73.634475 / -73.634475; fit differs by 0.0e+00
+holds    | BetaGeometric | R | ll at the same parameters -85.77829 / -85.77829; fit differs by 7.3e-07
+holds    | BirnbaumSaunders | L | ll at the same parameters -68.638484 / -68.638484; fit differs by 1.9e-07
+holds    | BirnbaumSaunders | R | ll at the same parameters -72.516575 / -72.516575; fit differs by 1.1e-07
+holds    | CoxLewis (count by x since entry) | L | fit differs by 6.1e-05
+holds    | CoxPH bounds | L | fit differs by 0.0e+00
+holds    | CoxPH bounds | R | fit differs by 7.6e-13
+holds    | CoxPH cb | L | fit differs by 0.0e+00
+holds    | CoxPH cb | R | fit differs by 1.1e-11
+holds    | CoxPH | L | fit differs by 0.0e+00
+holds    | CoxPH | R | fit differs by 2.0e-16
+holds    | CoxPH | R | fit differs by 7.8e-16
+holds    | CrowAMSAA (count by x since entry) | L | fit differs by 2.6e-06
+holds    | CustomDistribution | L | fit differs by 0.0e+00
+holds    | CustomDistribution | R | fit differs by 3.1e-07
+holds    | DiscreteWeibull | L | ll at the same parameters -66.163339 / -66.163339; fit differs by 0.0e+00
+holds    | DiscreteWeibull | R | ll at the same parameters -71.560575 / -71.560575; fit differs by 0.0e+00
+holds    | Discretize(LogNormal) | L | fit differs by 3.1e-07
+holds    | Discretize(LogNormal) | R | fit differs by 2.4e-07
+holds    | Discretize(Weibull) | L | fit differs by 3.9e-07
+holds    | Discretize(Weibull) | R | fit differs by 1.9e-07
+holds    | Distributional(Exponential) | L | fit differs by 9.7e-09
+holds    | Distributional(Exponential) | R | fit differs by 2.4e-08
+holds    | Distributional(Gamma) | L | fit differs by 1.8e-09
+holds    | Distributional(Gamma) | R | fit differs by 2.5e-09
+holds    | Distributional(Gompertz) | L | fit differs by 9.5e-11
+holds    | Distributional(Gompertz) | R | fit differs by 8.2e-11
+holds    | Distributional(Gumbel) | L | fit differs by 1.3e-11
+holds    | Distributional(Gumbel) | R | fit differs by 1.9e-11
+holds    | Distributional(LogLogistic) | L | fit differs by 7.3e-12
+holds    | Distributional(LogLogistic) | R | fit differs by 2.2e-09
+holds    | Distributional(LogNormal) | L | fit differs by 4.5e-09
+holds    | Distributional(LogNormal) | R | fit differs by 3.5e-11
+holds    | Distributional(Normal) | L | fit differs by 6.5e-11
+holds    | Distributional(Normal) | R | fit differs by 1.7e-09
+holds    | Distributional(Weibull) | L | fit differs by 1.3e-09
+holds    | Distributional(Weibull) | R | fit differs by 1.0e-10
+holds    | Duane (count by x since entry) | L | fit differs by 2.1e-05
+holds    | ExpoWeibull | L | ll at the same parameters -66.466046 / -66.466046; fit differs by 2.9e-07
+holds    | ExpoWeibull | R | ll at the same parameters -70.674899 / -70.674899; fit differs by 1.2e-06
+holds    | Exponential MPP Turnbull | L | fit differs by 3.5e-16
+holds    | Exponential MPP Turnbull | R | fit differs by 8.8e-10
+holds    | Exponential fixed | L | ll at the same parameters -77.225357 / -77.225357; fit differs by 0.0e+00
+holds    | Exponential fixed | R | ll at the same parameters -86.342152 / -86.342152; fit differs by 0.0e+00
+holds    | Exponential hr=0.5 | L | ll at the same parameters -74.609997 / -74.609997; fit differs by 7.4e-09
+holds    | Exponential hr=0.5 | R | ll at the same parameters -86.335996 / -86.335996; fit differs by 1.4e-07
+holds    | Exponential lfp | L | ll at the same parameters -74.609997 / -74.609997; fit differs by 3.1e-13
+holds    | Exponential lfp | R | ll at the same parameters -86.335996 / -86.335996; fit differs by 4.8e-14
+holds    | Exponential offset | L | ll at the same parameters -69.251391 / -69.251391; fit differs by 9.6e-07
+holds    | Exponential offset | R | ll at the same parameters -75.077906 / -75.077906; fit differs by 5.0e-07
+holds    | Exponential one window for all, how=MLE  | L | fit differs by 1.8e-06
+holds    | Exponential one window for all, how=MLE  | R | fit differs by 6.5e-07
+holds    | Exponential one window for all, how=MPP {'heuristic': 'Turnbull'} | L | fit differs by 3.4e-14
+holds    | Exponential one window for all, how=MPP {'heuristic': 'Turnbull'} | R | fit differs by 1.6e-07
+holds    | Exponential zi | L | ll at the same parameters -83.403623 / -83.403623; fit differs by 9.2e-08
+holds    | Exponential zi | R | ll at the same parameters -96.950195 / -96.950195; fit differs by 3.9e-07
+holds    | Exponential zi+lfp | L | ll at the same parameters -83.403623 / -83.403623; fit differs by 9.4e-12
+holds    | Exponential zi+lfp | R | ll at the same parameters -96.950195 / -96.950195; fit differs by 3.4e-13
+holds    | Exponential | L | ll at the same parameters -74.609997 / -74.609997; fit differs by 3.8e-07
+holds    | Exponential | R | ll at the same parameters -86.335996 / -86.335996; fit differs by 5.1e-07
+holds    | Exponential.fit_bayes | L | fit differs by 1.5e-11
+holds    | Exponential.fit_bayes | R | fit differs by 3.3e-11
+holds    | ExponentialPH.fit_bayes | L | fit differs by 5.2e-09
+holds    | ExponentialPH.fit_bayes | R | fit differs by 1.6e-09
+holds    | Frailty(Exponential) | L | fit differs by 4.6e-08
+holds    | Frailty(Gamma) | L | fit differs by 1.7e-09
+holds    | Frailty(Gompertz) | L | fit differs by 5.7e-12
+holds    | Frailty(Gumbel) | L | fit differs by 1.6e-13
+holds    | Frailty(LogLogistic) | L | fit differs by 1.1e-10
+holds    | Frailty(LogNormal) | L | fit differs by 5.0e-10
+holds    | Frailty(Normal) | L | fit differs by 1.5e-09
+holds    | Frailty(Weibull) | L | fit differs by 1.6e-09
+holds    | Galton | L | ll at the same parameters -68.784762 / -68.784762; fit differs by 8.7e-08
+holds    | Galton | R | ll at the same parameters -72.492665 / -72.492665; fit differs by 1.2e-07
+holds    | Gamma fixed | L | ll at the same parameters -81.296937 / -81.296937; fit differs by 6.0e-12
+holds    | Gamma fixed | R | ll at the same parameters -82.757466 / -82.757466; fit differs by 2.1e-10
+holds    | Gamma hr=0.5 | L | ll at the same parameters -67.670098 / -67.670098; fit differs by 1.1e-08
+holds    | Gamma hr=0.5 | R | ll at the same parameters -71.681756 / -71.681756; fit differs by 2.2e-07
+holds    | Gamma lfp | L | ll at the same parameters -67.495857 / -67.495857; fit differs by 1.9e-11
+holds    | Gamma lfp | R | ll at the same parameters -71.477323 / -71.477323; fit differs by 4.0e-11
+holds    | Gamma offset | L | ll at the same parameters -67.256139 / -67.256139; fit differs by 3.8e-05
+holds    | Gamma offset | R | ll at the same parameters -71.427281 / -71.427281; fit differs by 1.4e-05
+holds    | Gamma | L | ll at the same parameters -67.495857 / -67.495857; fit differs by 3.4e-07
+holds    | Gamma | R | ll at the same parameters -71.477323 / -71.477323; fit differs by 5.2e-08
+holds    | Gamma.fit_bayes | L | fit differs by 1.9e-09
+holds    | Gamma.fit_bayes | R | fit differs by 1.1e-10
+holds    | Gauss | L | ll at the same parameters -67.338868 / -67.338868; fit differs by 2.1e-07
+holds    | Gauss | R | ll at the same parameters -71.757076 / -71.757076; fit differs by 2.3e-07
+holds    | GeneralizedF | L | ll at the same parameters -66.475396 / -66.475396; fit differs by 3.8e-05
+holds    | GeneralizedGamma | L | ll at the same parameters -66.475396 / -66.475396; fit differs by 9.7e-07
+holds    | GeneralizedGamma | R | ll at the same parameters -70.696016 / -70.696016; fit differs by 3.6e-06
+holds    | Geometric | L | ll at the same parameters -73.634405 / -73.634405; fit differs by 2.2e-07
+holds    | Geometric | R | ll at the same parameters -85.77811 / -85.77811; fit differs by 3.4e-07
+holds    | GoelOkumoto (count by x since entry) | L | fit differs by 4.3e-05
+holds    | Gompertz | L | ll at the same parameters -66.79951 / -66.79951; fit differs by 4.0e-08
+holds    | Gompertz | R | ll at the same parameters -71.90967 / -71.90967; fit differs by 2.5e-08
+holds    | Gumbel MPP Turnbull | L | fit differs by 0.0e+00
+holds    | Gumbel MPP Turnbull | R | fit differs by 1.9e-10
+holds    | Gumbel fixed | L | ll at the same parameters -86.863993 / -86.863993; fit differs by 4.9e-09
+holds    | Gumbel fixed | R | ll at the same parameters -82.316344 / -82.316344; fit differs by 4.9e-10
+holds    | Gumbel hr=0.5 | L | ll at the same parameters -68.741197 / -68.741197; fit differs by 6.6e-08
+holds    | Gumbel hr=0.5 | R | ll at the same parameters -73.710597 / -73.710597; fit differs by 3.0e-08
+holds    | Gumbel lfp | L | ll at the same parameters -68.741197 / -68.741197; fit differs by 6.3e-13
+holds    | Gumbel lfp | R | ll at the same parameters -73.710597 / -73.710597; fit differs by 7.7e-14
+holds    | Gumbel one window for all, how=MLE  | L | fit differs by 9.7e-08
+holds    | Gumbel one window for all, how=MLE  | R | fit differs by 1.1e-07
+holds    | Gumbel one window for all, how=MPP {'heuristic': 'Turnbull'} | L | fit differs by 3.8e-14
+holds    | Gumbel one window for all, how=MPP {'heuristic': 'Turnbull'} | R | fit differs by 4.1e-08
+holds    | Gumbel | L | ll at the same parameters -68.741197 / -68.741197; fit differs by 9.6e-09
+holds    | Gumbel | R | ll at the same parameters -73.710597 / -73.710597; fit differs by 9.5e-08
+holds    | Gumbel.fit_bayes | L | fit differs by 9.8e-11
+holds    | Gumbel.fit_bayes | R | fit differs by 7.6e-11
+holds    | GumbelLEV | L | ll at the same parameters -67.860085 / -67.860085; fit differs by 3.4e-07
+holds    | GumbelLEV | R | ll at the same parameters -72.013727 / -72.013727; fit differs by 1.3e-07
+holds    | HPP (count by x since entry) | L | fit differs by 0.0e+00
+holds    | Hypoexponential | L | fit differs by 6.6e-07
+holds    | Hypoexponential | R | fit differs by 1.2e-06
+holds    | IntervalCoxPH | L | fit differs by 1.1e-14
+holds    | InverseGaussian | L | ll at the same parameters -68.908874 / -68.908874; fit differs by 7.5e-08
+holds    | InverseGaussian | R | ll at the same parameters -72.680822 / -72.680822; fit differs by 4.1e-07
+holds    | LogLogistic | L | ll at the same parameters -69.273462 / -69.273462; fit differs by 4.1e-08
+holds    | LogLogistic | R | ll at the same parameters -72.605784 / -72.605784; fit differs by 3.7e-07
+holds    | LogNormal MPP Turnbull | L | fit differs by 0.0e+00
+holds    | LogNormal MPP Turnbull | R | fit differs by 3.3e-10
+holds    | LogNormal fixed | L | ll at the same parameters -85.597067 / -85.597067; fit differs by 2.2e-07
+holds    | LogNormal fixed | R | ll at the same parameters -96.348005 / -96.348005; fit differs by 4.1e-09
+holds    | LogNormal hr=0.5 | L | ll at the same parameters -69.209104 / -69.209104; fit differs by 1.3e-07
+holds    | LogNormal hr=0.5 | R | ll at the same parameters -72.959543 / -72.959543; fit differs by 1.9e-07
+holds    | LogNormal lfp | L | ll at the same parameters -68.784762 / -68.784762; fit differs by 0.0e+00
+holds    | LogNormal lfp | R | ll at the same parameters -72.492665 / -72.492665; fit differs by 2.9e-13
+holds    | LogNormal offset | L | ll at the same parameters -67.278179 / -67.278179; fit differs by 5.7e-07
+holds    | LogNormal offset | R | ll at the same parameters -71.540643 / -71.540643; fit differs by 1.5e-07
+holds    | LogNormal one window for all, how=MLE  | L | fit differs by 1.5e-07
+holds    | LogNormal one window for all, how=MLE  | R | fit differs by 1.6e-07
+holds    | LogNormal one window for all, how=MPP {'heuristic': 'Turnbull'} | L | fit differs by 1.8e-14
+holds    | LogNormal one window for all, how=MPP {'heuristic': 'Turnbull'} | R | fit differs by 6.3e-08
+holds    | LogNormal zi | L | ll at the same parameters -77.232102 / -77.232102; fit differs by 3.0e-07
+holds    | LogNormal zi | R | ll at the same parameters -84.593446 / -84.593446; fit differs by 1.2e-07
+holds    | LogNormal zi+lfp | L | ll at the same parameters -77.232102 / -77.232102; fit differs by 4.3e-12
+holds    | LogNormal zi+lfp | R | ll at the same parameters -84.593446 / -84.593446; fit differs by 1.2e-12
+holds    | LogNormal | L | ll at the same parameters -68.784762 / -68.784762; fit differs by 8.7e-08
+holds    | LogNormal | R | ll at the same parameters -72.492665 / -72.492665; fit differs by 1.2e-07
+holds    | LogNormal.fit_bayes | L | fit differs by 2.0e-11
+holds    | LogNormal.fit_bayes | R | fit differs by 2.2e-11
+holds    | LogNormalAFT bound_check | L | fit differs by 4.0e-09
+holds    | LogNormalAFT bound_check | R | fit differs by 1.3e-10
+holds    | LogNormalAFT diagnose (statistics) | L | fit differs by 6.9e-14
+holds    | LogNormalAFT diagnose (statistics) | R | fit differs by 7.3e-14
+holds    | LogNormalAFT profile lr of sf | L | fit differs by 1.7e-15
+holds    | LogNormalAFT profile lr of sf | R | fit differs by 1.1e-15
+holds    | LogNormalAFT.fit_bayes | L | fit differs by 4.2e-09
+holds    | LogNormalAFT.fit_bayes | R | fit differs by 5.1e-09
+holds    | Logistic | L | ll at the same parameters -67.949815 / -67.949815; fit differs by 5.0e-08
+holds    | Logistic | R | ll at the same parameters -72.950997 / -72.950997; fit differs by 2.7e-07
+holds    | MixtureCure(Exponential) cured units | L | fit differs by 9.6e-11
+holds    | MixtureCure(Exponential) cured units | R | fit differs by 8.1e-11
+holds    | MixtureCure(Exponential) | L | fit differs by 2.2e-10
+holds    | MixtureCure(Exponential) | R | fit differs by 2.4e-11
+holds    | MixtureCure(Gamma) cured units | L | fit differs by 5.3e-08
+holds    | MixtureCure(Gamma) cured units | R | fit differs by 6.9e-11
+holds    | MixtureCure(Gamma) | L | fit differs by 9.6e-08
+holds    | MixtureCure(Gamma) | R | fit differs by 1.4e-05
+holds    | MixtureCure(LogLogistic) cured units | L | fit differs by 5.1e-08
+holds    | MixtureCure(LogLogistic) cured units | R | fit differs by 2.5e-12
+holds    | MixtureCure(LogLogistic) | L | fit differs by 4.3e-10
+holds    | MixtureCure(LogLogistic) | R | fit differs by 2.5e-10
+holds    | MixtureCure(LogNormal) cured units | L | fit differs by 8.7e-10
+holds    | MixtureCure(LogNormal) cured units | R | fit differs by 2.1e-11
+holds    | MixtureCure(LogNormal) | L | fit differs by 9.2e-11
+holds    | MixtureCure(LogNormal) | R | fit differs by 3.4e-09
+holds    | MixtureCure(Weibull) cured units | L | fit differs by 2.8e-08
+holds    | MixtureCure(Weibull) cured units | R | fit differs by 6.9e-10
+holds    | MixtureCure(Weibull) | L | fit differs by 8.0e-10
+holds    | MixtureCure(Weibull) | R | fit differs by 1.6e-08
+holds    | MixtureModel(Exponential) | L | fit differs by 4.9e-08
+holds    | MixtureModel(Exponential) | R | fit differs by 1.2e-08
+holds    | MixtureModel(Gumbel) | L | fit differs by 1.7e-06
+holds    | MixtureModel(Gumbel) | R | fit differs by 2.2e-06
+holds    | MixtureModel(LogNormal) | L | fit differs by 4.8e-07
+holds    | MixtureModel(LogNormal) | R | fit differs by 6.1e-06
+holds    | MixtureModel(Weibull) | L | fit differs by 3.0e-06
+holds    | MixtureModel(Weibull) | R | fit differs by 2.0e-06
+holds    | MusaOkumoto (count by x since entry) | L | fit differs by 4.5e-05
+holds    | NegativeBinomial | L | ll at the same parameters -66.622616 / -66.622616; fit differs by 1.3e-06
+holds    | NegativeBinomial | R | ll at the same parameters -72.007542 / -72.007542; fit differs by 1.6e-06
+holds    | Normal | L | ll at the same parameters -67.338868 / -67.338868; fit differs by 2.1e-07
+holds    | Normal | R | ll at the same parameters -71.757076 / -71.757076; fit differs by 2.3e-07
+holds    | PH(Exponential) | L | ll at the same parameters -74.544096 / -74.544096; fit differs by 9.7e-09
+holds    | PH(Exponential) | R | ll at the same parameters -86.173471 / -86.173471; fit differs by 2.4e-08
+holds    | PH(Gamma) | L | ll at the same parameters -67.074379 / -67.074379; fit differs by 2.5e-12
+holds    | PH(Gamma) | R | ll at the same parameters -70.085691 / -70.085691; fit differs by 1.9e-11
+holds    | PH(Gompertz) | L | ll at the same parameters -66.125161 / -66.125161; fit differs by 3.7e-08
+holds    | PH(Gompertz) | R | ll at the same parameters -69.785051 / -69.785051; fit differs by 1.4e-10
+holds    | PH(Gumbel) | L | ll at the same parameters -67.972631 / -67.972631; fit differs by 2.1e-12
+holds    | PH(Gumbel) | R | ll at the same parameters -71.347695 / -71.347695; fit differs by 4.0e-10
+holds    | PH(LogLogistic) | L | ll at the same parameters -69.227939 / -69.227939; fit differs by 1.3e-09
+holds    | PH(LogLogistic) | R | ll at the same parameters -72.033126 / -72.033126; fit differs by 4.7e-11
+holds    | PH(LogNormal) | L | ll at the same parameters -68.520005 / -68.520005; fit differs by 5.8e-11
+holds    | PH(LogNormal) | R | ll at the same parameters -71.480574 / -71.480574; fit differs by 1.3e-09
+holds    | PH(Normal) | L | ll at the same parameters -66.625317 / -66.625317; fit differs by 6.2e-11
+holds    | PH(Normal) | R | ll at the same parameters -69.590516 / -69.590516; fit differs by 2.4e-11
+holds    | PH(Weibull) center | L | ll at the same parameters -66.168847 / -66.168847; fit differs by 6.2e-12
+holds    | PH(Weibull) center | R | ll at the same parameters -68.867742 / -68.867742; fit differs by 1.8e-12
+holds    | PH(Weibull) fixed | L | ll at the same parameters -69.405091 / -69.405091; fit differs by 9.8e-11
+holds    | PH(Weibull) fixed | R | ll at the same parameters -78.455991 / -78.455991; fit differs by 1.2e-12
+holds    | PH(Weibull) penalised | L | ll at the same parameters -66.176052 / -66.176052; fit differs by 2.1e-15
+holds    | PH(Weibull) penalised | R | ll at the same parameters -68.905065 / -68.905065; fit differs by 1.5e-16
+holds    | PH(Weibull) w= | L | ll at the same parameters -65.694709 / -65.694709; fit differs by 6.3e-12
+holds    | PH(Weibull) w= | R | ll at the same parameters -66.987103 / -66.987103; fit differs by 7.0e-11
+holds    | PH(Weibull) | L | ll at the same parameters -66.168847 / -66.168847; fit differs by 6.2e-12
+holds    | PH(Weibull) | R | ll at the same parameters -68.867742 / -68.867742; fit differs by 1.8e-12
+holds    | PO(Exponential) | L | ll at the same parameters -71.264604 / -71.264604; fit differs by 3.3e-10
+holds    | PO(Exponential) | R | ll at the same parameters -82.160365 / -82.160365; fit differs by 2.2e-10
+holds    | PO(Gamma) | L | ll at the same parameters -65.440781 / -65.440781; fit differs by 7.6e-11
+holds    | PO(Gamma) | R | ll at the same parameters -67.892891 / -67.892891; fit differs by 3.2e-11
+holds    | PO(Gompertz) | L | ll at the same parameters -65.409087 / -65.409087; fit differs by 1.4e-10
+holds    | PO(Gompertz) | R | ll at the same parameters -69.349871 / -69.349871; fit differs by 1.0e-10
+holds    | PO(Gumbel) | L | ll at the same parameters -67.771215 / -67.771215; fit differs by 6.1e-13
+holds    | PO(Gumbel) | R | ll at the same parameters -71.571684 / -71.571684; fit differs by 5.3e-10
+holds    | PO(LogLogistic) | L | ll at the same parameters -67.789341 / -67.789341; fit differs by 3.3e-12
+holds    | PO(LogLogistic) | R | ll at the same parameters -69.783645 / -69.783645; fit differs by 7.7e-10
+holds    | PO(LogNormal) | L | ll at the same parameters -66.515727 / -66.515727; fit differs by 1.5e-09
+holds    | PO(LogNormal) | R | ll at the same parameters -68.791281 / -68.791281; fit differs by 5.0e-10
+holds    | PO(Normal) | L | ll at the same parameters -65.884979 / -65.884979; fit differs by 1.3e-10
+holds    | PO(Normal) | R | ll at the same parameters -68.652116 / -68.652116; fit differs by 1.3e-12
+holds    | PO(Weibull) | L | ll at the same parameters -65.057648 / -65.057648; fit differs by 6.6e-11
+holds    | PO(Weibull) | R | ll at the same parameters -67.704581 / -67.704581; fit differs by 1.7e-10
+holds    | ParametricCompetingRisks bounds | L | fit differs by 3.8e-16
+holds    | ParametricCompetingRisks(Exponential) | L | fit differs by 0.0e+00
+holds    | ParametricCompetingRisks(Gamma) | L | fit differs by 8.3e-15
+holds    | ParametricCompetingRisks(LogNormal) | L | fit differs by 1.3e-15
+holds    | ParametricCompetingRisks(Weibull) | L | fit differs by 4.4e-16
+holds    | ParametricCompetingRisks, some causes unknown | L | fit differs by 1.7e-16
+holds    | ParametricCompetingRisks.fit_bayes | L | fit differs by 8.4e-14
+holds    | ParametricCompetingRisksRegression AFT | L | fit differs by 4.1e-15
+holds    | ParametricCompetingRisksRegression | L | fit differs by 1.6e-15
+holds    | ParametricCompetingRisksRegression | L | fit differs by 2.4e-15
+holds    | ParametricCompetingRisksRegression, some causes unknown | L | fit differs by 6.6e-16
+holds    | ParametricMultiState reset clock | L | fit differs by 0.0e+00
+holds    | ParametricMultiState(Exponential) | L | fit differs by 0.0e+00
+holds    | ParametricMultiState(LogNormal) | L | fit differs by 0.0e+00
+holds    | ParametricMultiState(Weibull) | L | fit differs by 0.0e+00
+holds    | Poisson | L | ll at the same parameters -68.459985 / -68.459985; fit differs by 2.5e-09
+holds    | Poisson | R | ll at the same parameters -73.119363 / -73.119363; fit differs by 2.0e-07
+holds    | PromotionTime(Weibull) cured units | L | fit differs by 9.0e-07
+holds    | PromotionTime(Weibull) cured units | R | fit differs by 1.2e-06
+holds    | PromotionTimeCure(Exponential) cured units | L | fit differs by 2.0e-07
+holds    | PromotionTimeCure(Exponential) cured units | R | fit differs by 4.9e-08
+holds    | PromotionTimeCure(Exponential) | L | fit differs by 1.3e-08
+holds    | PromotionTimeCure(Exponential) | R | fit differs by 1.7e-07
+holds    | PromotionTimeCure(Gamma) cured units | L | fit differs by 4.5e-10
+holds    | PromotionTimeCure(Gamma) cured units | R | fit differs by 1.1e-09
+holds    | PromotionTimeCure(LogLogistic) cured units | L | fit differs by 1.0e-09
+holds    | PromotionTimeCure(LogLogistic) cured units | R | fit differs by 6.2e-13
+holds    | PromotionTimeCure(LogNormal) cured units | L | fit differs by 1.4e-09
+holds    | PromotionTimeCure(LogNormal) cured units | R | fit differs by 1.3e-13
+holds    | PromotionTimeCure(Weibull) cured units | L | fit differs by 2.0e-09
+holds    | PromotionTimeCure(Weibull) cured units | R | fit differs by 5.1e-13
+holds    | PromotionTimeCure(Weibull) | L | fit differs by 8.7e-08
+holds    | Rayleigh MPP Turnbull | L | fit differs by 0.0e+00
+holds    | Rayleigh MPP Turnbull | R | fit differs by 2.5e-10
+holds    | Rayleigh fixed | L | ll at the same parameters -296.89049 / -296.89049; fit differs by 0.0e+00
+holds    | Rayleigh fixed | R | ll at the same parameters -430.93742 / -430.93742; fit differs by 0.0e+00
+holds    | Rayleigh hr=0.5 | L | ll at the same parameters -66.899541 / -66.899541; fit differs by 1.6e-09
+holds    | Rayleigh hr=0.5 | R | ll at the same parameters -73.189777 / -73.189777; fit differs by 2.7e-08
+holds    | Rayleigh lfp | L | ll at the same parameters -66.899541 / -66.899541; fit differs by 1.5e-16
+holds    | Rayleigh lfp | R | ll at the same parameters -73.189777 / -73.189777; fit differs by 2.4e-13
+holds    | Rayleigh offset | L | ll at the same parameters -66.774393 / -66.774393; fit differs by 1.3e-05
+holds    | Rayleigh offset | R | ll at the same parameters -70.701567 / -70.701567; fit differs by 2.3e-06
+holds    | Rayleigh | L | ll at the same parameters -66.899541 / -66.899541; fit differs by 4.7e-10
+holds    | Rayleigh | R | ll at the same parameters -73.189777 / -73.189777; fit differs by 6.1e-08
+holds    | RoystonParmar odds | L | fit differs by 0.0e+00
+holds    | RoystonParmar odds | R | fit differs by 0.0e+00
+holds    | RoystonParmar | L | fit differs by 0.0e+00
+holds    | RoystonParmar | R | fit differs by 0.0e+00
+holds    | RoystonParmar.fit_bayes | L | fit differs by 4.8e-09
+holds    | RoystonParmar.fit_bayes | R | fit differs by 1.8e-09
+holds    | RoystonParmarPH | L | fit differs by 7.8e-14
+holds    | RoystonParmarPH | R | fit differs by 0.0e+00
+holds    | RoystonParmarPH.fit_bayes | L | fit differs by 1.6e-08
+holds    | RoystonParmarPH.fit_bayes | R | fit differs by 0.0e+00
+holds    | RoystonParmarPO | L | fit differs by 1.2e-14
+holds    | RoystonParmarPO | R | fit differs by 0.0e+00
+holds    | SurvivalTree kind=exponential greedy random | L | fit differs by 1.6e-06
+holds    | SurvivalTree kind=exponential greedy random | R | fit differs by 1.2e-08
+holds    | SurvivalTree kind=exponential greedy searched | L | fit differs by 5.2e-07
+holds    | SurvivalTree kind=exponential greedy searched | R | fit differs by 3.5e-07
+holds    | SurvivalTree kind=non-parametric greedy random | L | fit differs by 7.6e-14
+holds    | SurvivalTree kind=non-parametric greedy random | R | fit differs by 6.3e-16
+holds    | SurvivalTree kind=non-parametric greedy searched | L | fit differs by 0.0e+00
+holds    | SurvivalTree kind=non-parametric greedy searched | R | fit differs by 0.0e+00
+holds    | SurvivalTree kind=weibull greedy random | L | fit differs by 4.3e-07
+holds    | SurvivalTree kind=weibull greedy random | R | fit differs by 5.8e-07
+holds    | SurvivalTree kind=weibull greedy searched | L | fit differs by 2.7e-07
+holds    | SurvivalTree kind=weibull greedy searched | R | fit differs by 3.0e-07
+holds    | Turnbull Kaplan-Meier | L | fit differs by 6.0e-16
+holds    | Turnbull Kaplan-Meier | R | fit differs by 6.5e-16
+holds    | Turnbull Nelson-Aalen | L | fit differs by 4.2e-16
+holds    | Turnbull Nelson-Aalen | R | fit differs by 6.1e-16
+holds    | Turnbull cb | L | fit differs by 4.8e-15
+holds    | Turnbull | L | fit differs by 4.3e-16
+holds    | Turnbull | R | fit differs by 6.4e-16
+holds    | Uniform one window for all, how=MPP {'heuristic': 'Turnbull'} | L | fit differs by 1.7e-15
+holds    | Uniform one window for all, how=MPP {'heuristic': 'Turnbull'} | R | fit differs by 9.7e-09
+holds    | Weibull MPP Turnbull | L | fit differs by 3.5e-16
+holds    | Weibull MPP Turnbull | R | fit differs by 1.3e-10
+holds    | Weibull aic | L | fit differs by 1.1e-14
+holds    | Weibull bound_check | L | fit differs by 1.7e-07
+holds    | Weibull bound_check | R | fit differs by 1.5e-07
+holds    | Weibull cb_lr | L | fit differs by 5.2e-14
+holds    | Weibull cb_lr | R | fit differs by 5.3e-14
+holds    | Weibull cb_wald | L | fit differs by 2.8e-07
+holds    | Weibull cb_wald | R | fit differs by 7.0e-07
+holds    | Weibull diagnose (statistics) | L | fit differs by 1.4e-10
+holds    | Weibull diagnose (statistics) | R | fit differs by 7.7e-12
+holds    | Weibull diagnose | L | fit differs by 1.4e-10
+holds    | Weibull diagnose | R | fit differs by 7.7e-12
+holds    | Weibull fixed | L | ll at the same parameters -67.73949 / -67.73949; fit differs by 7.4e-08
+holds    | Weibull fixed | R | ll at the same parameters -75.455847 / -75.455847; fit differs by 1.8e-07
+holds    | Weibull hr=0.5 | L | ll at the same parameters -66.778512 / -66.778512; fit differs by 1.0e-07
+holds    | Weibull hr=0.5 | R | ll at the same parameters -70.828408 / -70.828408; fit differs by 1.9e-07
+holds    | Weibull info | L | fit differs by 4.7e-07
+holds    | Weibull info | R | fit differs by 5.3e-06
+holds    | Weibull lfp cured units | L | fit differs by 1.4e-06
+holds    | Weibull lfp cured units | R | fit differs by 1.5e-13
+holds    | Weibull lfp | L | ll at the same parameters -66.778512 / -66.778512; fit differs by 7.1e-14
+holds    | Weibull lfp | R | ll at the same parameters -70.828408 / -70.828408; fit differs by 6.8e-15
+holds    | Weibull likelihood_contour | L | fit differs by 1.7e-07
+holds    | Weibull likelihood_contour | R | fit differs by 2.2e-07
+holds    | Weibull llat | L | fit differs by 0.0e+00
+holds    | Weibull llat | R | fit differs by 0.0e+00
+holds    | Weibull maxcheck | L | fit differs by 0.0e+00
+holds    | Weibull maxcheck | R | fit differs by 0.0e+00
+holds    | Weibull offset lfp | L | fit differs by 8.6e-13
+holds    | Weibull offset lfp | R | fit differs by 4.3e-12
+holds    | Weibull offset | L | ll at the same parameters -66.771634 / -66.771634; fit differs by 1.3e-04
+holds    | Weibull offset | R | ll at the same parameters -70.60005 / -70.60005; fit differs by 1.6e-05
+holds    | Weibull one window for all, how=MLE  | L | fit differs by 4.6e-08
+holds    | Weibull one window for all, how=MLE  | R | fit differs by 2.0e-07
+holds    | Weibull one window for all, how=MPP {'heuristic': 'Turnbull'} | L | fit differs by 3.6e-14
+holds    | Weibull one window for all, how=MPP {'heuristic': 'Turnbull'} | R | fit differs by 3.5e-08
+holds    | Weibull param_lr | L | fit differs by 7.7e-14
+holds    | Weibull param_lr | R | fit differs by 1.6e-13
+holds    | Weibull plotdata | L | fit differs by 9.2e-07
+holds    | Weibull profile lr of sf | L | fit differs by 5.2e-14
+holds    | Weibull profile lr of sf | R | fit differs by 5.3e-14
+holds    | Weibull rescaled | L | fit differs by 5.7e-12
+holds    | Weibull rescaled | R | fit differs by 3.3e-13
+holds    | Weibull saved | L | fit differs by 1.1e-14
+holds    | Weibull saved | R | fit differs by 2.4e-14
+holds    | Weibull zi | L | ll at the same parameters -75.142279 / -75.142279; fit differs by 1.6e-07
+holds    | Weibull zi | R | ll at the same parameters -82.729815 / -82.729815; fit differs by 2.2e-06
+holds    | Weibull zi+lfp | L | ll at the same parameters -75.142279 / -75.142279; fit differs by 2.4e-13
+holds    | Weibull zi+lfp | R | ll at the same parameters -82.729815 / -82.729815; fit differs by 9.5e-13
+holds    | Weibull | L | ll at the same parameters -66.778512 / -66.778512; fit differs by 2.1e-08
+holds    | Weibull | R | ll at the same parameters -70.828408 / -70.828408; fit differs by 1.4e-08
+holds    | Weibull.fit_bayes fixed | L | fit differs by 6.2e-16
+holds    | Weibull.fit_bayes fixed | R | fit differs by 2.4e-15
+holds    | Weibull.fit_bayes laplace | L | fit differs by 2.4e-08
+holds    | Weibull.fit_bayes laplace | R | fit differs by 6.5e-09
+holds    | Weibull.fit_bayes | L | fit differs by 2.3e-11
+holds    | Weibull.fit_bayes | R | fit differs by 9.1e-11
+holds    | WeibullAFT bound_check | L | fit differs by 4.9e-12
+holds    | WeibullAFT bound_check | R | fit differs by 7.5e-10
+holds    | WeibullAFT cb | L | fit differs by 1.0e-10
+holds    | WeibullAFT cb | R | fit differs by 7.3e-10
+holds    | WeibullAFT cb_lr | L | fit differs by 1.8e-14
+holds    | WeibullAFT cb_lr | R | fit differs by 3.4e-14
+holds    | WeibullAFT diagnose | L | fit differs by 9.5e-14
+holds    | WeibullAFT diagnose | R | fit differs by 8.9e-14
+holds    | WeibullAFT lrt | L | fit differs by 1.1e-12
+holds    | WeibullAFT lrt | R | fit differs by 2.4e-12
+holds    | WeibullAFT profile lr of sf | L | fit differs by 1.1e-15
+holds    | WeibullAFT profile lr of sf | R | fit differs by 8.6e-16
+holds    | WeibullAFT robust | L | fit differs by 6.4e-11
+holds    | WeibullAFT robust | R | fit differs by 8.5e-09
+holds    | WeibullAFT summary | L | fit differs by 1.6e-11
+holds    | WeibullAFT summary | R | fit differs by 3.3e-09
+holds    | WeibullAFT.fit_bayes | L | fit differs by 2.0e-09
+holds    | WeibullAFT.fit_bayes | R | fit differs by 1.4e-08
+holds    | WeibullAH.fit_bayes | L | fit differs by 4.7e-05
+holds    | WeibullDistributional.fit_bayes | L | fit differs by 2.4e-08
+holds    | WeibullDistributional.fit_bayes | R | fit differs by 2.7e-10
+holds    | WeibullJointAFT joint | L | fit differs by 0.0e+00
+holds    | WeibullJointPH joint | L | fit differs by 0.0e+00
+holds    | WeibullMixtureCure.fit_bayes | L | fit differs by 9.5e-09
+holds    | WeibullMixtureCure.fit_bayes | R | fit differs by 1.8e-08
+holds    | WeibullPH bound_check | L | fit differs by 1.0e-10
+holds    | WeibullPH bound_check | R | fit differs by 4.4e-07
+holds    | WeibullPH cb | L | fit differs by 1.1e-09
+holds    | WeibullPH cb | R | fit differs by 5.6e-08
+holds    | WeibullPH cb_lr | L | fit differs by 1.0e-13
+holds    | WeibullPH cb_lr | R | fit differs by 1.0e-13
+holds    | WeibullPH lrt | L | fit differs by 9.5e-13
+holds    | WeibullPH lrt | R | fit differs by 2.2e-12
+holds    | WeibullPH profile lr of sf | L | fit differs by 8.1e-15
+holds    | WeibullPH profile lr of sf | R | fit differs by 2.8e-15
+holds    | WeibullPH robust | L | fit differs by 4.8e-09
+holds    | WeibullPH robust | R | fit differs by 6.6e-07
+holds    | WeibullPH summary | L | fit differs by 1.4e-09
+holds    | WeibullPH summary | R | fit differs by 2.1e-06
+holds    | WeibullPH.fit_bayes | L | fit differs by 4.0e-09
+holds    | WeibullPH.fit_bayes | R | fit differs by 1.7e-08
+holds    | WeibullPO.fit_bayes | L | fit differs by 9.2e-10
+holds    | WeibullPO.fit_bayes | R | fit differs by 1.1e-09
+holds    | ZeroInflated(Exponential) | L | fit differs by 4.0e-12
+holds    | ZeroInflated(Exponential) | R | fit differs by 1.7e-13
+holds    | ZeroInflated(Gamma) with zeros | L | fit differs by 1.1e-07
+holds    | ZeroInflated(Gamma) with zeros | R | fit differs by 4.5e-05
+holds    | ZeroInflated(Gamma) | L | fit differs by 2.2e-10
+holds    | ZeroInflated(Gamma) | R | fit differs by 4.8e-09
+holds    | ZeroInflated(LogLogistic) | L | fit differs by 4.5e-12
+holds    | ZeroInflated(LogLogistic) | R | fit differs by 2.1e-12
+holds    | ZeroInflated(LogNormal) | L | fit differs by 3.3e-13
+holds    | ZeroInflated(LogNormal) | R | fit differs by 2.0e-14
+holds    | ZeroInflated(Weibull) with zeros | L | fit differs by 7.2e-07
+holds    | ZeroInflated(Weibull) with zeros | R | fit differs by 3.5e-05
+holds    | ZeroInflated(Weibull) | L | fit differs by 1.3e-12
+holds    | ZeroInflated(Weibull) | R | fit differs by 1.4e-11
+holds    | fit_best | L | fit differs by 1.7e-07
+holds    | fit_best | R | fit differs by 1.1e-07
+holds    | get_plot_data / MPP plot | L | fit differs by 9.2e-07
+holds    | log_likelihood_fn(Exponential) | L | fit differs by 0.0e+00
+holds    | log_likelihood_fn(Exponential) | R | fit differs by 0.0e+00
+holds    | log_likelihood_fn(Gamma) | L | fit differs by 1.9e-16
+holds    | log_likelihood_fn(Gamma) | R | fit differs by 0.0e+00
+holds    | log_likelihood_fn(Gumbel) | L | fit differs by 0.0e+00
+holds    | log_likelihood_fn(Gumbel) | R | fit differs by 0.0e+00
+holds    | log_likelihood_fn(LogNormal) | L | fit differs by 0.0e+00
+holds    | log_likelihood_fn(LogNormal) | R | fit differs by 0.0e+00
+holds    | log_likelihood_fn(Weibull) | L | fit differs by 1.9e-16
+holds    | log_likelihood_fn(Weibull) | R | fit differs by 0.0e+00
+holds    | ml.RandomSurvivalForest | L | fit differs by 2.5e-07
+holds    | ml.RandomSurvivalForest | R | fit differs by 8.3e-08
+holds    | ml.SurvivalTree | R | fit differs by 6.1e-08
+holds    | pit_values | L | fit differs by 7.3e-07
+holds    | pit_values | R | fit differs by 1.1e-06
+holds    | pymc log_likelihood(Exponential) | L | fit differs by 0.0e+00
+holds    | pymc log_likelihood(Exponential) | R | fit differs by 3.0e-16
+holds    | pymc log_likelihood(Gamma) | L | fit differs by 0.0e+00
+holds    | pymc log_likelihood(Gamma) | R | fit differs by 1.7e-16
+holds    | pymc log_likelihood(Gumbel) | L | fit differs by 1.9e-16
+holds    | pymc log_likelihood(Gumbel) | R | fit differs by 1.6e-16
+holds    | pymc log_likelihood(LogLogistic) | L | fit differs by 1.8e-16
+holds    | pymc log_likelihood(LogLogistic) | R | fit differs by 0.0e+00
+holds    | pymc log_likelihood(LogNormal) | L | fit differs by 0.0e+00
+holds    | pymc log_likelihood(LogNormal) | R | fit differs by 0.0e+00
+holds    | pymc log_likelihood(Normal) | L | fit differs by 0.0e+00
+holds    | pymc log_likelihood(Normal) | R | fit differs by 1.7e-16
+holds    | pymc log_likelihood(Weibull) | L | fit differs by 0.0e+00
+holds    | pymc log_likelihood(Weibull) | R | fit differs by 0.0e+00
+holds    | pymc log_likelihood(WeibullPH) | L | fit differs by 0.0e+00
+holds    | pymc log_likelihood(WeibullPH) | R | fit differs by 0.0e+00
+holds    | pymc mixture(Weibull) | L | fit differs by 0.0e+00
+holds    | pymc mixture(Weibull) | R | fit differs by 0.0e+00
+holds    | torch nll(Exponential) | L | fit differs by 0.0e+00
+holds    | torch nll(Exponential) | R | fit differs by 0.0e+00
+holds    | torch nll(Gamma) | L | fit differs by 0.0e+00
+holds    | torch nll(Gamma) | R | fit differs by 0.0e+00
+holds    | torch nll(Gompertz) | L | fit differs by 0.0e+00
+holds    | torch nll(Gompertz) | R | fit differs by 0.0e+00
+holds    | torch nll(Gumbel) | L | fit differs by 0.0e+00
+holds    | torch nll(Gumbel) | R | fit differs by 0.0e+00
+holds    | torch nll(LogLogistic) | L | fit differs by 0.0e+00
+holds    | torch nll(LogLogistic) | R | fit differs by 0.0e+00
+holds    | torch nll(LogNormal) | L | fit differs by 0.0e+00
+holds    | torch nll(LogNormal) | R | fit differs by 0.0e+00
+holds    | torch nll(Logistic) | L | fit differs by 0.0e+00
+holds    | torch nll(Logistic) | R | fit differs by 0.0e+00
+holds    | torch nll(Normal) | L | fit differs by 0.0e+00
+holds    | torch nll(Normal) | R | fit differs by 0.0e+00
+holds    | torch nll(Rayleigh) | L | fit differs by 0.0e+00
+holds    | torch nll(Rayleigh) | R | fit differs by 0.0e+00
+holds    | torch nll(Weibull) mixture | L | fit differs by 0.0e+00
+holds    | torch nll(Weibull) mixture | R | fit differs by 0.0e+00
+holds    | torch nll(Weibull) | L | fit differs by 0.0e+00
+holds    | torch nll(Weibull) | R | fit differs by 0.0e+00
+holds    | weibayes / tail: Weibull.fit(fixed beta) cb | L | fit differs by 6.1e-15
+holds    | weibayes / tail: Weibull.fit(fixed beta) cb | R | fit differs by 5.7e-15
+refuses  |    torch beside fit's own likelihood (GumbelLEV) | L | ValueError: nll has no torch likelihood for GumbelLEV. It supports Weibull, Exponential, LogNormal, Gamma, LogLogistic, Normal, Gumbel, Logistic, Rayleigh, Gompertz
+refuses  |    torch beside fit's own likelihood (GumbelLEV) | R | ValueError: nll has no torch likelihood for GumbelLEV. It supports Weibull, Exponential, LogNormal, Gamma, LogLogistic, Normal, Gumbel, Logistic, Rayleigh, Gompertz
+refuses  | ARA (count by x since entry) | L | ValueError: ARA only supports exact (c=0) and right-censored (c=1) observations; received unsupported censoring code(s) [-1]. Interval (c=2) and left (c=-1) censoring are not supported
+refuses  | ARI (count by x since entry) | L | ValueError: ARI only supports exact (c=0) and right-censored (c=1) observations; received unsupported censoring code(s) [-1]. Interval (c=2) and left (c=-1) censoring are not supported
+refuses  | AalenAdditive | L | ValueError: Aalen's additive model supports only observed (c=0) and right-censored (c=1) data; for left or interval censored data fit a parametric additive hazards model (e.g. surpyval.WeibullAH).
+refuses  | ChangePoint (count by x since entry) | L | TypeError: NHPPFitter.fit() missing 1 required positional argument: 'self'
+refuses  | CompetingRisks | L | ValueError: Delayed entry (tl) is not taken with left- or interval-censored rows: the non-parametric maximum-likelihood estimate of such rows is built without truncation. Fit ParametricCompetingRisk
+refuses  | CompetingRisksFrailty | L | ValueError: CompetingRisksFrailty takes exact (c=0) and right-censored (c=1) rows, not left- or interval-censored ones (c = -1 or 2): the chance of failing from a cause in a window is an inte
+refuses  | CompetingRisksProportionalHazards Fine-Gray | L | ValueError: Left- or interval-censored rows (c = -1 or 2) are not supported here: FineGray and CompetingRisksProportionalHazards take exact and right-censored rows only.
+refuses  | CompetingRisksProportionalHazards | L | ValueError: Left- or interval-censored rows (c = -1 or 2) are not supported here: FineGray and CompetingRisksProportionalHazards take exact and right-censored rows only. With cova
+refuses  | CoxAalen | L | ValueError: The Cox-Aalen model supports only observed (c=0) and right-censored (c=1) data; for left or interval censored data fit CoxPH (whose full-likelihood route takes them) or a parametric regression
+refuses  | CoxMixedEffects | L | ValueError: The mixed-effects Cox model supports only observed (c=0) and right-censored (c=1) rows. WeibullFrailty and the other parametric frailty fits take left- and interval-censored times (c = 
+refuses  | CoxPH diagnose | L | AttributeError: 'CoxNPMLEModel' object has no attribute 'diagnose'
+refuses  | CoxPH diagnose | R | AttributeError: 'CoxNPMLEModel' object has no attribute 'diagnose'
+refuses  | CoxPH w= | L | ValueError: CoxPH takes 'w' with exact and right-censored data only (the partial likelihood); with left- or interval-censored rows or right truncation ('tr') the fit is by the full likelihood, which has n
+refuses  | CoxPH w= | R | ValueError: CoxPH takes 'w' with exact and right-censored data only (the partial likelihood); with left- or interval-censored rows or right truncation ('tr') the fit is by the full likelihood, which has n
+refuses  | CoxPH.fit_bayes | L | ValueError: CoxPH.fit_bayes takes observed (c=0) and right-censored (c=1) times, with delayed entry tl: its likelihood counts the time each unit was at risk in each interval, which a left-censored 
+refuses  | CoxPH.fit_bayes | R | ValueError: fit_bayes does not take tr: right truncation (use a parametric fitter's fit_bayes, such as WeibullPH.fit_bayes(x, Z, c, tr=...), or CoxPH.fit(..., tr=) for the maximum-likelihood fit).
+refuses  | DiscreteTimeCompetingRisks | L | ValueError: Left- and interval-censored counts (c = -1 or 2, or a two-column x) are not taken: their likelihood is not a product of trials, one per count. Fit surpyval.ParametricCompetin
+refuses  | DiscreteTimeCompetingRisks | R | ValueError: Right truncation (a finite tr) is not taken: the likelihood of a life seen only if it failed by tr divides by F(tr), which is not a product of trials, one per count. Fit the 
+refuses  | DiscreteTimeRegression logit | L | ValueError: baseline must be one of ('free', 'constant', 'log'), got 'linear': 'free' gives each count its own hazard, 'constant' one hazard for every count (a geometric life), 'log' a
+refuses  | DiscreteTimeRegression logit | R | ValueError: baseline must be one of ('free', 'constant', 'log'), got 'linear': 'free' gives each count its own hazard, 'constant' one hazard for every count (a geometric life), 'log' a
+refuses  | DiscreteTimeRegression | L | ValueError: Left- and interval-censored counts (c = -1 or 2, or a two-column x) are not taken: their likelihood, S(l) - S(r), is not a product of Bernoulli trials. For the grouped proportion
+refuses  | DiscreteTimeRegression | R | ValueError: Right truncation (a finite tr) is not taken: the likelihood of a life seen only if it failed by tr divides by F(tr), which is not a product of Bernoulli trials. Fit the units wit
+refuses  | Equivalence(Exponential) | L | ValueError: x2, the second clock's reading at each row's x, is needed beside x: an array, or SecondaryClock(values, tl=..., name=...).
+refuses  | Equivalence(Exponential) | R | ValueError: x2, the second clock's reading at each row's x, is needed beside x: an array, or SecondaryClock(values, tl=..., name=...).
+refuses  | Equivalence(Gamma) | L | ValueError: x2, the second clock's reading at each row's x, is needed beside x: an array, or SecondaryClock(values, tl=..., name=...).
+refuses  | Equivalence(Gamma) | R | ValueError: x2, the second clock's reading at each row's x, is needed beside x: an array, or SecondaryClock(values, tl=..., name=...).
+refuses  | Equivalence(LogLogistic) | L | ValueError: x2, the second clock's reading at each row's x, is needed beside x: an array, or SecondaryClock(values, tl=..., name=...).
+refuses  | Equivalence(LogLogistic) | R | ValueError: x2, the second clock's reading at each row's x, is needed beside x: an array, or SecondaryClock(values, tl=..., name=...).
+refuses  | Equivalence(LogNormal) | L | ValueError: x2, the second clock's reading at each row's x, is needed beside x: an array, or SecondaryClock(values, tl=..., name=...).
+refuses  | Equivalence(LogNormal) | R | ValueError: x2, the second clock's reading at each row's x, is needed beside x: an array, or SecondaryClock(values, tl=..., name=...).
+refuses  | Equivalence(Weibull) | L | ValueError: x2, the second clock's reading at each row's x, is needed beside x: an array, or SecondaryClock(values, tl=..., name=...).
+refuses  | Equivalence(Weibull) | R | ValueError: x2, the second clock's reading at each row's x, is needed beside x: an array, or SecondaryClock(values, tl=..., name=...).
+refuses  | Exponential MOM | L | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Exponential MOM | R | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Exponential MPP | L | ValueError: Probability plotting estimation with left or interval censoring (c = -1 or 2) only works with Turnbull heuristic: heuristic='Turnbull', or use how='MLE'
+refuses  | Exponential MPP | R | ValueError: Right truncated data (tr) can only be used with 'Turnbull' estimator (heuristic='Turnbull' in a fit), or fitted by how='MLE'
+refuses  | Exponential MPS | L | ValueError: Left truncated value can only be single number when using MPS: one tl for every row. Use how='MLE', which takes one per row.
+refuses  | Exponential MPS | R | ValueError: Left truncated value can only be single number when using MPS: one tl for every row. Use how='MLE', which takes one per row.
+refuses  | Exponential MSE | L | NotAvailable: Mean square error doesn't yet support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Exponential MSE | R | NotAvailable: Mean square error doesn't yet support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Exponential one window for all, how=MOM  | L | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Exponential one window for all, how=MOM  | R | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Exponential one window for all, how=MPP  | L | ValueError: Probability plotting estimation with left or interval censoring (c = -1 or 2) only works with Turnbull heuristic: heuristic='Turnbull', or use how='MLE'
+refuses  | Exponential one window for all, how=MPP  | R | ValueError: Right truncated data (tr) can only be used with 'Turnbull' estimator (heuristic='Turnbull' in a fit), or fitted by how='MLE'
+refuses  | Exponential one window for all, how=MSE  | L | NotAvailable: Mean square error doesn't yet support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Exponential one window for all, how=MSE  | R | NotAvailable: Mean square error doesn't yet support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Exponential.fit_bayes | L | ValueError: A Bayesian fit has credible intervals: use param_cri(name).
+refuses  | Exponential.fit_bayes | R | ValueError: A Bayesian fit has credible intervals: use param_cri(name).
+refuses  | FineGray | L | ValueError: Left- or interval-censored rows (c = -1 or 2) are not supported here: FineGray and CompetingRisksProportionalHazards take exact and right-censored rows only. With covariates, fit the cause-spe
+refuses  | FlemingHarrington | L | ValueError: Fleming-Harrington can't handle left (c=-1) data; use Turnbull, which can (surpyval.Turnbull.fit takes the same arguments).
+refuses  | FlemingHarrington | R | ValueError: Fleming-Harrington can't handle right-truncated (tr) data; use Turnbull, which can (surpyval.Turnbull.fit takes the same arguments).
+refuses  | Frailty(Exponential) | R | ValueError: ExponentialFrailty.fit does not take tr (right truncation). No frailty fit takes right truncation (tr). Without the frailty, WeibullPH, WeibullAFT and CoxPH do.
+refuses  | Frailty(Gamma) | R | ValueError: GammaFrailty.fit does not take tr (right truncation). No frailty fit takes right truncation (tr). Without the frailty, WeibullPH, WeibullAFT and CoxPH do.
+refuses  | Frailty(Gompertz) | R | ValueError: GompertzFrailty.fit does not take tr (right truncation). No frailty fit takes right truncation (tr). Without the frailty, WeibullPH, WeibullAFT and CoxPH do.
+refuses  | Frailty(Gumbel) | R | ValueError: GumbelFrailty.fit does not take tr (right truncation). No frailty fit takes right truncation (tr). Without the frailty, WeibullPH, WeibullAFT and CoxPH do.
+refuses  | Frailty(LogLogistic) | R | ValueError: LogLogisticFrailty.fit does not take tr (right truncation). No frailty fit takes right truncation (tr). Without the frailty, WeibullPH, WeibullAFT and CoxPH do.
+refuses  | Frailty(LogNormal) | R | ValueError: LogNormalFrailty.fit does not take tr (right truncation). No frailty fit takes right truncation (tr). Without the frailty, WeibullPH, WeibullAFT and CoxPH do.
+refuses  | Frailty(Normal) | R | ValueError: NormalFrailty.fit does not take tr (right truncation). No frailty fit takes right truncation (tr). Without the frailty, WeibullPH, WeibullAFT and CoxPH do.
+refuses  | Frailty(Weibull) | R | ValueError: WeibullFrailty.fit does not take tr (right truncation). No frailty fit takes right truncation (tr). Without the frailty, WeibullPH, WeibullAFT and CoxPH do.
+refuses  | Gamma MOM | L | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Gamma MOM | R | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Gamma MPP Turnbull | L | ValueError: Gamma distribution does not work with probability plot fitting; use how='MLE', 'MPS', 'MSE' or 'MOM' instead
+refuses  | Gamma MPP Turnbull | R | ValueError: Gamma distribution does not work with probability plot fitting; use how='MLE', 'MPS', 'MSE' or 'MOM' instead
+refuses  | Gamma MPP | L | ValueError: Gamma distribution does not work with probability plot fitting; use how='MLE', 'MPS', 'MSE' or 'MOM' instead
+refuses  | Gamma MPP | R | ValueError: Gamma distribution does not work with probability plot fitting; use how='MLE', 'MPS', 'MSE' or 'MOM' instead
+refuses  | Gamma MPS | L | ValueError: Left truncated value can only be single number when using MPS: one tl for every row. Use how='MLE', which takes one per row.
+refuses  | Gamma MPS | R | ValueError: Left truncated value can only be single number when using MPS: one tl for every row. Use how='MLE', which takes one per row.
+refuses  | Gamma MSE | L | NotAvailable: Mean square error doesn't yet support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Gamma MSE | R | NotAvailable: Mean square error doesn't yet support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Gamma.fit_bayes | L | ValueError: A Bayesian fit has credible intervals: use param_cri(name).
+refuses  | Gamma.fit_bayes | R | ValueError: A Bayesian fit has credible intervals: use param_cri(name).
+refuses  | GeneralizedOneRenewal (count by x since entry) | L | ValueError: GeneralizedOneRenewal only supports exact (c=0) and right-censored (c=1) observations; received unsupported censoring code(s) [-1]. Interval (c=2) and lef
+refuses  | GeneralizedRenewal (count by x since entry) | L | ValueError: GeneralizedRenewal only supports exact (c=0) and right-censored (c=1) observations; received unsupported censoring code(s) [-1]. Interval (c=2) and left (c=-
+refuses  | GhoshLin (count by x since entry) | L | TypeError: GhoshLin.fit() missing 1 required positional argument: 'Z'
+refuses  | Gumbel MOM | L | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Gumbel MOM | R | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Gumbel MPP | L | ValueError: Probability plotting estimation with left or interval censoring (c = -1 or 2) only works with Turnbull heuristic: heuristic='Turnbull', or use how='MLE'
+refuses  | Gumbel MPP | R | ValueError: Right truncated data (tr) can only be used with 'Turnbull' estimator (heuristic='Turnbull' in a fit), or fitted by how='MLE'
+refuses  | Gumbel MPS | L | ValueError: Left truncated value can only be single number when using MPS: one tl for every row. Use how='MLE', which takes one per row.
+refuses  | Gumbel MPS | R | ValueError: Left truncated value can only be single number when using MPS: one tl for every row. Use how='MLE', which takes one per row.
+refuses  | Gumbel MSE | L | NotAvailable: Mean square error doesn't yet support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Gumbel MSE | R | NotAvailable: Mean square error doesn't yet support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Gumbel offset | L | ValueError: Gumbel distribution cannot be offset: an offset moves the start of a distribution on [0, inf). Leave offset out, or subtract a known start from the data.
+refuses  | Gumbel offset | R | ValueError: Gumbel distribution cannot be offset: an offset moves the start of a distribution on [0, inf). Leave offset out, or subtract a known start from the data.
+refuses  | Gumbel one window for all, how=MOM  | L | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Gumbel one window for all, how=MOM  | R | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Gumbel one window for all, how=MPP  | L | ValueError: Probability plotting estimation with left or interval censoring (c = -1 or 2) only works with Turnbull heuristic: heuristic='Turnbull', or use how='MLE'
+refuses  | Gumbel one window for all, how=MPP  | R | ValueError: Right truncated data (tr) can only be used with 'Turnbull' estimator (heuristic='Turnbull' in a fit), or fitted by how='MLE'
+refuses  | Gumbel one window for all, how=MSE  | L | NotAvailable: Mean square error doesn't yet support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Gumbel one window for all, how=MSE  | R | NotAvailable: Mean square error doesn't yet support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Gumbel.fit_bayes | L | ValueError: A Bayesian fit has credible intervals: use param_cri(name).
+refuses  | Gumbel.fit_bayes | R | ValueError: A Bayesian fit has credible intervals: use param_cri(name).
+refuses  | Hypoexponential | L | ValueError: Hypoexponential.fit needs stages, the number of exponential stages in series (one rate each), e.g. Hypoexponential.fit(x, stages=2); compare the AIC of fits with different numbers to ch
+refuses  | Hypoexponential | R | ValueError: Hypoexponential.fit needs stages, the number of exponential stages in series (one rate each), e.g. Hypoexponential.fit(x, stages=2); compare the AIC of fits with different numbers to ch
+refuses  | KaplanMeier | L | ValueError: Kaplan-Meier can't handle left (c=-1) data; use Turnbull, which can (surpyval.Turnbull.fit takes the same arguments).
+refuses  | KaplanMeier | R | ValueError: Kaplan-Meier can't handle right-truncated (tr) data; use Turnbull, which can (surpyval.Turnbull.fit takes the same arguments).
+refuses  | KaplanMeier.fit_bayes | L | ValueError: A non-parametric estimate has no fit_bayes: it estimates a step function, which has no fixed, finite set of parameters for the Bayesian engines (closed form, grid, Laplace) to put
+refuses  | KaplanMeier.fit_bayes | R | ValueError: A non-parametric estimate has no fit_bayes: it estimates a step function, which has no fixed, finite set of parameters for the Bayesian engines (closed form, grid, Laplace) to put
+refuses  | LogNormal MOM | L | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | LogNormal MOM | R | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | LogNormal MPP | L | ValueError: Probability plotting estimation with left or interval censoring (c = -1 or 2) only works with Turnbull heuristic: heuristic='Turnbull', or use how='MLE'
+refuses  | LogNormal MPP | R | ValueError: Right truncated data (tr) can only be used with 'Turnbull' estimator (heuristic='Turnbull' in a fit), or fitted by how='MLE'
+refuses  | LogNormal MPS | L | ValueError: Left truncated value can only be single number when using MPS: one tl for every row. Use how='MLE', which takes one per row.
+refuses  | LogNormal MPS | R | ValueError: Left truncated value can only be single number when using MPS: one tl for every row. Use how='MLE', which takes one per row.
+refuses  | LogNormal MSE | L | NotAvailable: Mean square error doesn't yet support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | LogNormal MSE | R | NotAvailable: Mean square error doesn't yet support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | LogNormal one window for all, how=MOM  | L | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | LogNormal one window for all, how=MOM  | R | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | LogNormal one window for all, how=MPP  | L | ValueError: Probability plotting estimation with left or interval censoring (c = -1 or 2) only works with Turnbull heuristic: heuristic='Turnbull', or use how='MLE'
+refuses  | LogNormal one window for all, how=MPP  | R | ValueError: Right truncated data (tr) can only be used with 'Turnbull' estimator (heuristic='Turnbull' in a fit), or fitted by how='MLE'
+refuses  | LogNormal one window for all, how=MSE  | L | NotAvailable: Mean square error doesn't yet support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | LogNormal one window for all, how=MSE  | R | NotAvailable: Mean square error doesn't yet support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | LogNormal.fit_bayes | L | ValueError: A Bayesian fit has credible intervals: use param_cri(name).
+refuses  | LogNormal.fit_bayes | R | ValueError: A Bayesian fit has credible intervals: use param_cri(name).
+refuses  | MixtureModel.fit_bayes | L | ValueError: A mixture has no fit_bayes: its likelihood is the same whichever component is called the first, so the posterior has a peak for every numbering of the components (label switching
+refuses  | MixtureModel.fit_bayes | R | ValueError: A mixture has no fit_bayes: its likelihood is the same whichever component is called the first, so the posterior has a peak for every numbering of the components (label switching
+refuses  | NelsonAalen | L | ValueError: Nelson-Aalen can't handle left (c=-1) data; use Turnbull, which can (surpyval.Turnbull.fit takes the same arguments).
+refuses  | NelsonAalen | R | ValueError: Nelson-Aalen can't handle right-truncated (tr) data; use Turnbull, which can (surpyval.Turnbull.fit takes the same arguments).
+refuses  | NonParametricCounting (count by x since entry) | L | ValueError: NonParametricCounting does not support left-censored (c=-1) observations yet. CrowAMSAA, HPP and the other intensity models take counts of events before a
+refuses  | ParametricCompetingRisks bounds | R | ValueError: ParametricCompetingRisks.fit does not take tr (right truncation). No competing risks fit without covariates takes right truncation (tr). With covariates CoxPH does: fit(
+refuses  | ParametricCompetingRisks how=MPP | L | ValueError: A missing event type (None / NaN) is allowed only for a censored observation (c = 1) or a failure found in a window from an unknown cause (c = -1 or 2), and every censo
+refuses  | ParametricCompetingRisks how=MPP | L | ValueError: how='MPP': data with left- or interval-censored rows (c = -1 or 2) are fitted by maximum likelihood over every cause at once; use how='MLE'.
+refuses  | ParametricCompetingRisks how=MPS | L | ValueError: A missing event type (None / NaN) is allowed only for a censored observation (c = 1) or a failure found in a window from an unknown cause (c = -1 or 2), and every censo
+refuses  | ParametricCompetingRisks how=MPS | L | ValueError: how='MPS': data with left- or interval-censored rows (c = -1 or 2) are fitted by maximum likelihood over every cause at once; use how='MLE'.
+refuses  | ParametricCompetingRisks how=MSE | L | ValueError: A missing event type (None / NaN) is allowed only for a censored observation (c = 1) or a failure found in a window from an unknown cause (c = -1 or 2), and every censo
+refuses  | ParametricCompetingRisks how=MSE | L | ValueError: how='MSE': data with left- or interval-censored rows (c = -1 or 2) are fitted by maximum likelihood over every cause at once; use how='MLE'.
+refuses  | ParametricCompetingRisks | L | ValueError: A missing event type (None / NaN) is allowed only for a censored observation (c = 1) or a failure found in a window from an unknown cause (c = -1 or 2), and every censored obse
+refuses  | ParametricCompetingRisks(Exponential) | L | ValueError: A missing event type (None / NaN) is allowed only for a censored observation (c = 1) or a failure found in a window from an unknown cause (c = -1 or 2), and every 
+refuses  | ParametricCompetingRisks(Gamma) | L | ValueError: A missing event type (None / NaN) is allowed only for a censored observation (c = 1) or a failure found in a window from an unknown cause (c = -1 or 2), and every censor
+refuses  | ParametricCompetingRisks(LogNormal) | L | ValueError: A missing event type (None / NaN) is allowed only for a censored observation (c = 1) or a failure found in a window from an unknown cause (c = -1 or 2), and every ce
+refuses  | ParametricCompetingRisks.fit_bayes | R | ValueError: ParametricCompetingRisks.fit_bayes does not take tr (right truncation). No competing risks fit without covariates takes right truncation (tr). With covariates CoxPH d
+refuses  | ParametricMultiState reset clock | R | ValueError: Right truncation (tr) is taken on the forward clock only: on the reset clock the chance of reaching 'dead' by the cut-off needs the renewal equations solved within the 
+refuses  | ParametricMultiState | L | ValueError: no c argument: left censored spells cannot be said
+refuses  | ParametricMultiState | R | ValueError: Right truncation ('tr') is of units (seen only if they reached a state by a cut-off), so 'i' (the unit of each row) is needed.
+refuses  | ParametricMultiState(Exponential) | R | ValueError: Unit 1 is right truncated at 13.1 (seen only because it reached 'dead' by then), but its spells do not reach that state by then: correct its cut-off or its spells, or 
+refuses  | ParametricMultiState(LogNormal) | R | ValueError: Unit 1 is right truncated at 13.1 (seen only because it reached 'dead' by then), but its spells do not reach that state by then: correct its cut-off or its spells, or th
+refuses  | ParametricMultiState(Weibull) | R | ValueError: Unit 1 is right truncated at 13.1 (seen only because it reached 'dead' by then), but its spells do not reach that state by then: correct its cut-off or its spells, or the 
+refuses  | ParametricMultiStateRegression | L | TypeError: ParametricMultiStateRegression.occupancy() got multiple values for argument 'Z'
+refuses  | ParametricMultiStateRegression | R | ValueError: Unit 1 is right truncated at 13.1 (seen only because it reached 'dead' by then), but its spells do not reach that state by then: correct its cut-off or its spells, or the
+refuses  | PromotionTime(Gamma) | L | ValueError: PromotionTime(Gamma).fit does not take Z (covariates). WeibullPH, WeibullAFT and CoxPH take covariates.
+refuses  | PromotionTime(Gamma) | R | ValueError: PromotionTime(Gamma).fit does not take Z (covariates). WeibullPH, WeibullAFT and CoxPH take covariates.
+refuses  | PromotionTime(LogLogistic) | L | ValueError: PromotionTime(LogLogistic).fit does not take Z (covariates). WeibullPH, WeibullAFT and CoxPH take covariates.
+refuses  | PromotionTime(LogLogistic) | R | ValueError: PromotionTime(LogLogistic).fit does not take Z (covariates). WeibullPH, WeibullAFT and CoxPH take covariates.
+refuses  | PromotionTime(LogNormal) | L | ValueError: PromotionTime(LogNormal).fit does not take Z (covariates). WeibullPH, WeibullAFT and CoxPH take covariates.
+refuses  | PromotionTime(LogNormal) | R | ValueError: PromotionTime(LogNormal).fit does not take Z (covariates). WeibullPH, WeibullAFT and CoxPH take covariates.
+refuses  | PromotionTime(Weibull) | L | ValueError: PromotionTime(Weibull).fit does not take Z (covariates). WeibullPH, WeibullAFT and CoxPH take covariates.
+refuses  | PromotionTime(Weibull) | R | ValueError: PromotionTime(Weibull).fit does not take Z (covariates). WeibullPH, WeibullAFT and CoxPH take covariates.
+refuses  | ProportionalOdds | L | ValueError: ProportionalOdds supports only observed (c=0) and right-censored (c=1) observations, with optional left truncation (`tl`); its baseline jumps at the event times, so it has no term for 
+refuses  | Rayleigh MOM | L | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Rayleigh MOM | R | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Rayleigh MPP | L | ValueError: Probability plotting estimation with left or interval censoring (c = -1 or 2) only works with Turnbull heuristic: heuristic='Turnbull', or use how='MLE'
+refuses  | Rayleigh MPP | R | ValueError: Right truncated data (tr) can only be used with 'Turnbull' estimator (heuristic='Turnbull' in a fit), or fitted by how='MLE'
+refuses  | Rayleigh MPS | L | ValueError: Left truncated value can only be single number when using MPS: one tl for every row. Use how='MLE', which takes one per row.
+refuses  | Rayleigh MPS | R | ValueError: Left truncated value can only be single number when using MPS: one tl for every row. Use how='MLE', which takes one per row.
+refuses  | Rayleigh MSE | L | NotAvailable: Mean square error doesn't yet support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Rayleigh MSE | R | NotAvailable: Mean square error doesn't yet support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | ServiceAgeing | L | ValueError: Items 21, 27, 29 have services after their end, x: a service is one made while the item was in use. Drop those times, or check x. (An item that was replaced starts again as an item of its
+refuses  | ServiceAgeing(Exponential) | L | ValueError: ExponentialServiceAgeing.fit does not take Z (covariates). WeibullPH, WeibullAFT and CoxPH take covariates.
+refuses  | ServiceAgeing(Exponential) | R | ValueError: ExponentialServiceAgeing.fit does not take tr (right truncation), Z (covariates). Weibull and the other distributions (by maximum likelihood) and Turnbull take right truncati
+refuses  | ServiceAgeing(Gamma) | L | ValueError: GammaServiceAgeing.fit does not take Z (covariates). WeibullPH, WeibullAFT and CoxPH take covariates.
+refuses  | ServiceAgeing(Gamma) | R | ValueError: GammaServiceAgeing.fit does not take tr (right truncation), Z (covariates). Weibull and the other distributions (by maximum likelihood) and Turnbull take right truncation (tr). Wei
+refuses  | ServiceAgeing(LogLogistic) | L | ValueError: LogLogisticServiceAgeing.fit does not take Z (covariates). WeibullPH, WeibullAFT and CoxPH take covariates.
+refuses  | ServiceAgeing(LogLogistic) | R | ValueError: LogLogisticServiceAgeing.fit does not take tr (right truncation), Z (covariates). Weibull and the other distributions (by maximum likelihood) and Turnbull take right truncati
+refuses  | ServiceAgeing(LogNormal) | L | ValueError: LogNormalServiceAgeing.fit does not take Z (covariates). WeibullPH, WeibullAFT and CoxPH take covariates.
+refuses  | ServiceAgeing(LogNormal) | R | ValueError: LogNormalServiceAgeing.fit does not take tr (right truncation), Z (covariates). Weibull and the other distributions (by maximum likelihood) and Turnbull take right truncation (
+refuses  | ServiceAgeing(Weibull) | L | ValueError: WeibullServiceAgeing.fit does not take Z (covariates). WeibullPH, WeibullAFT and CoxPH take covariates.
+refuses  | ServiceAgeing(Weibull) | R | ValueError: WeibullServiceAgeing.fit does not take tr (right truncation), Z (covariates). Weibull and the other distributions (by maximum likelihood) and Turnbull take right truncation (tr).
+refuses  | SurvivalTree kind=exponential conditional random | L | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) picks
+refuses  | SurvivalTree kind=exponential conditional random | R | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) picks
+refuses  | SurvivalTree kind=exponential conditional searched | L | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) pic
+refuses  | SurvivalTree kind=exponential conditional searched | R | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) pic
+refuses  | SurvivalTree kind=kaplan-meier conditional random | L | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) pick
+refuses  | SurvivalTree kind=kaplan-meier conditional random | R | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) pick
+refuses  | SurvivalTree kind=kaplan-meier conditional searched | L | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) pi
+refuses  | SurvivalTree kind=kaplan-meier conditional searched | R | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) pi
+refuses  | SurvivalTree kind=kaplan-meier greedy random | L | ValueError: 'kind' must be one of 'weibull', 'exponential' or 'non-parametric'; got 'kaplan-meier'. Case does not matter, and '_' may stand for '-'.
+refuses  | SurvivalTree kind=kaplan-meier greedy random | R | ValueError: 'kind' must be one of 'weibull', 'exponential' or 'non-parametric'; got 'kaplan-meier'. Case does not matter, and '_' may stand for '-'.
+refuses  | SurvivalTree kind=kaplan-meier greedy searched | L | ValueError: 'kind' must be one of 'weibull', 'exponential' or 'non-parametric'; got 'kaplan-meier'. Case does not matter, and '_' may stand for '-'.
+refuses  | SurvivalTree kind=kaplan-meier greedy searched | R | ValueError: 'kind' must be one of 'weibull', 'exponential' or 'non-parametric'; got 'kaplan-meier'. Case does not matter, and '_' may stand for '-'.
+refuses  | SurvivalTree kind=nelson-aalen conditional random | L | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) pick
+refuses  | SurvivalTree kind=nelson-aalen conditional random | R | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) pick
+refuses  | SurvivalTree kind=nelson-aalen conditional searched | L | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) pi
+refuses  | SurvivalTree kind=nelson-aalen conditional searched | R | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) pi
+refuses  | SurvivalTree kind=nelson-aalen greedy random | L | ValueError: 'kind' must be one of 'weibull', 'exponential' or 'non-parametric'; got 'nelson-aalen'. Case does not matter, and '_' may stand for '-'.
+refuses  | SurvivalTree kind=nelson-aalen greedy random | R | ValueError: 'kind' must be one of 'weibull', 'exponential' or 'non-parametric'; got 'nelson-aalen'. Case does not matter, and '_' may stand for '-'.
+refuses  | SurvivalTree kind=nelson-aalen greedy searched | L | ValueError: 'kind' must be one of 'weibull', 'exponential' or 'non-parametric'; got 'nelson-aalen'. Case does not matter, and '_' may stand for '-'.
+refuses  | SurvivalTree kind=nelson-aalen greedy searched | R | ValueError: 'kind' must be one of 'weibull', 'exponential' or 'non-parametric'; got 'nelson-aalen'. Case does not matter, and '_' may stand for '-'.
+refuses  | SurvivalTree kind=non-parametric conditional random | L | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) pi
+refuses  | SurvivalTree kind=non-parametric conditional random | R | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) pi
+refuses  | SurvivalTree kind=non-parametric conditional searched | L | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) 
+refuses  | SurvivalTree kind=non-parametric conditional searched | R | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) 
+refuses  | SurvivalTree kind=turnbull conditional random | L | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) picks th
+refuses  | SurvivalTree kind=turnbull conditional random | R | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) picks th
+refuses  | SurvivalTree kind=turnbull conditional searched | L | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) picks 
+refuses  | SurvivalTree kind=turnbull conditional searched | R | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) picks 
+refuses  | SurvivalTree kind=turnbull greedy random | L | ValueError: 'kind' must be one of 'weibull', 'exponential' or 'non-parametric'; got 'turnbull'. Case does not matter, and '_' may stand for '-'.
+refuses  | SurvivalTree kind=turnbull greedy random | R | ValueError: 'kind' must be one of 'weibull', 'exponential' or 'non-parametric'; got 'turnbull'. Case does not matter, and '_' may stand for '-'.
+refuses  | SurvivalTree kind=turnbull greedy searched | L | ValueError: 'kind' must be one of 'weibull', 'exponential' or 'non-parametric'; got 'turnbull'. Case does not matter, and '_' may stand for '-'.
+refuses  | SurvivalTree kind=turnbull greedy searched | R | ValueError: 'kind' must be one of 'weibull', 'exponential' or 'non-parametric'; got 'turnbull'. Case does not matter, and '_' may stand for '-'.
+refuses  | SurvivalTree kind=weibull conditional random | L | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) picks the
+refuses  | SurvivalTree kind=weibull conditional random | R | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) picks the
+refuses  | SurvivalTree kind=weibull conditional searched | L | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) picks t
+refuses  | SurvivalTree kind=weibull conditional searched | R | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) picks t
+refuses  | Turnbull diagnose | L | AttributeError: 'NonParametric' object has no attribute 'diagnose'
+refuses  | Turnbull diagnose | R | AttributeError: 'NonParametric' object has no attribute 'diagnose'
+refuses  | Turnbull.fit_bayes | L | ValueError: A non-parametric estimate has no fit_bayes: it estimates a step function, which has no fixed, finite set of parameters for the Bayesian engines (closed form, grid, Laplace) to put pr
+refuses  | Turnbull.fit_bayes | R | ValueError: A non-parametric estimate has no fit_bayes: it estimates a step function, which has no fixed, finite set of parameters for the Bayesian engines (closed form, grid, Laplace) to put pr
+refuses  | Uniform one window for all, how=MLE  | L | ValueError: Uniform distribution MLE does not support censored observations: its estimates sit on the edge of the data, where the likelihood gives no usable measure of their un
+refuses  | Uniform one window for all, how=MLE  | R | ValueError: Uniform distribution MLE does not support censored observations: its estimates sit on the edge of the data, where the likelihood gives no usable measure of their un
+refuses  | Uniform one window for all, how=MOM  | L | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Uniform one window for all, how=MOM  | R | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Uniform one window for all, how=MPP  | L | ValueError: Probability plotting estimation with left or interval censoring (c = -1 or 2) only works with Turnbull heuristic: heuristic='Turnbull', or use how='MLE'
+refuses  | Uniform one window for all, how=MPP  | R | ValueError: Right truncated data (tr) can only be used with 'Turnbull' estimator (heuristic='Turnbull' in a fit), or fitted by how='MLE'
+refuses  | Uniform one window for all, how=MSE  | L | NotAvailable: Mean square error doesn't yet support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Uniform one window for all, how=MSE  | R | NotAvailable: Mean square error doesn't yet support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Uniform | L | ValueError: Uniform distribution MLE does not support censored observations: its estimates sit on the edge of the data, where the likelihood gives no usable measure of their uncertainty. Fit with how='MPS'
+refuses  | Uniform | R | ValueError: Uniform distribution MLE does not support censored observations: its estimates sit on the edge of the data, where the likelihood gives no usable measure of their uncertainty. Fit with how='MPS'
+refuses  | Weibull MOM | L | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Weibull MOM | R | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Weibull MPP | L | ValueError: Probability plotting estimation with left or interval censoring (c = -1 or 2) only works with Turnbull heuristic: heuristic='Turnbull', or use how='MLE'
+refuses  | Weibull MPP | R | ValueError: Right truncated data (tr) can only be used with 'Turnbull' estimator (heuristic='Turnbull' in a fit), or fitted by how='MLE'
+refuses  | Weibull MPS | L | ValueError: Left truncated value can only be single number when using MPS: one tl for every row. Use how='MLE', which takes one per row.
+refuses  | Weibull MPS | R | ValueError: Left truncated value can only be single number when using MPS: one tl for every row. Use how='MLE', which takes one per row.
+refuses  | Weibull MSE | L | NotAvailable: Mean square error doesn't yet support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Weibull MSE | R | NotAvailable: Mean square error doesn't yet support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Weibull bound_check | L | ValueError: x: name the parameter whose bound to check, one of ['alpha', 'beta']; got None.
+refuses  | Weibull bound_check | R | ValueError: x: name the parameter whose bound to check, one of ['alpha', 'beta']; got None.
+refuses  | Weibull contour | L | ValueError: 'alpha_ci' must be strictly between 0 and 1; got 'alpha' (expected a number, e.g. 0.05)
+refuses  | Weibull contour | R | ValueError: 'alpha_ci' must be strictly between 0 and 1; got 'alpha' (expected a number, e.g. 0.05)
+refuses  | Weibull coverage | L | ValueError: coverage_check does not yet reproduce left- or interval-censored data: their inspection times are a design the data do not record. To check a coverage there, simulate data sets with mo
+refuses  | Weibull coverage | R | ValueError: coverage_check does not yet reproduce truncated data: how units entered the study is a design the data do not record. To check a coverage there, simulate data sets with model.random (o
+refuses  | Weibull one window for all, how=MOM  | L | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Weibull one window for all, how=MOM  | R | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Weibull one window for all, how=MPP  | L | ValueError: Probability plotting estimation with left or interval censoring (c = -1 or 2) only works with Turnbull heuristic: heuristic='Turnbull', or use how='MLE'
+refuses  | Weibull one window for all, how=MPP  | R | ValueError: Right truncated data (tr) can only be used with 'Turnbull' estimator (heuristic='Turnbull' in a fit), or fitted by how='MLE'
+refuses  | Weibull one window for all, how=MSE  | L | NotAvailable: Mean square error doesn't yet support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Weibull one window for all, how=MSE  | R | NotAvailable: Mean square error doesn't yet support truncation (t, tl, tr). Use how='MLE', which does.
+refuses  | Weibull.fit_bayes lfp | L | ValueError: The posterior does not fall away from its peak, so it has no finite mass: the data alone do not determine alpha, beta, lfp_p, which have no prior (flat). Give alpha, beta, lfp_p a
+refuses  | Weibull.fit_bayes lfp | R | ValueError: The posterior does not fall away from its peak, so it has no finite mass: the data alone do not determine alpha, beta, lfp_p, which have no prior (flat). Give alpha, beta, lfp_p a
+refuses  | Weibull.fit_bayes | L | ValueError: A Bayesian fit has credible intervals: use param_cri(name).
+refuses  | Weibull.fit_bayes | R | ValueError: A Bayesian fit has credible intervals: use param_cri(name).
+refuses  | WeibullAFT bound_check | L | ValueError: x: name the parameter whose bound to check, one of ['alpha', 'beta', 'coef_0']; got None.
+refuses  | WeibullAFT bound_check | R | ValueError: x: name the parameter whose bound to check, one of ['alpha', 'beta', 'coef_0']; got None.
+refuses  | WeibullAFT concordance | L | ValueError: concordance ranks units by which of them failed first, and 13 of the 40 rows this model was fitted to are left- or interval-censored (c = -1 or 2), for which that is not always k
+refuses  | WeibullAH.fit_bayes | R | ValueError: The posterior of this additive hazards fit peaks on the edge of the model's support (the hazard, h0 + beta'Z, is 0 at a row of the data), so no normal approximation can be made ther
+refuses  | WeibullEquivalence | L | ValueError: tl was given for 12 units but the secondary clock has no entry reading: set SecondaryClock(..., tl=...), each unit's reading on it when it entered observation.
+refuses  | WeibullEquivalence | R | ValueError: Rows [1, 5, 9, 13, 17] are right truncated (a finite tr, or a finite upper bound in t): the two-clock fit takes late entry only. On one clock, Weibull and the other distributions (by
+refuses  | WeibullFrailty.fit_bayes | L | ValueError: WeibullFrailty.fit_bayes does not take delayed entry (tl). The maximum-likelihood fit, fit(..., tl=...), does, and param_cb(method='lr') bounds its parameters; this posterior i
+refuses  | WeibullFrailty.fit_bayes | R | ValueError: WeibullFrailty.fit_bayes does not take tr (right truncation). No frailty fit takes right truncation (tr). Without the frailty, WeibullPH, WeibullAFT and CoxPH do. (By their fit
+refuses  | WeibullJointAFT two-stage | L | ValueError: A two-stage fit has no neg_ll(): its two stages (the paths from the readings, then the lifetimes with each item's predicted path taken as known) have no likelihood of the whol
+refuses  | WeibullJointAFT two-stage | R | ValueError: A two-stage fit has no neg_ll(): its two stages (the paths from the readings, then the lifetimes with each item's predicted path taken as known) have no likelihood of the whol
+refuses  | WeibullJointPH two-stage | L | ValueError: A two-stage fit has no neg_ll(): its two stages (the paths from the readings, then the lifetimes with each item's predicted path taken as known) have no likelihood of the whole
+refuses  | WeibullJointPH two-stage | R | ValueError: A two-stage fit has no neg_ll(): its two stages (the paths from the readings, then the lifetimes with each item's predicted path taken as known) have no likelihood of the whole
+refuses  | WeibullPH bound_check | L | ValueError: x: name the parameter whose bound to check, one of ['alpha', 'beta', 'coef_0']; got None.
+refuses  | WeibullPH bound_check | R | ValueError: x: name the parameter whose bound to check, one of ['alpha', 'beta', 'coef_0']; got None.
+refuses  | WeibullPH concordance | L | ValueError: concordance ranks units by which of them failed first, and 13 of the 40 rows this model was fitted to are left- or interval-censored (c = -1 or 2), for which that is not always kn
+refuses  | d_calibration(model) | L | ValueError: model= needs 'x', each case's time
+refuses  | d_calibration(model) | R | ValueError: model= needs 'x', each case's time
+refuses  | d_calibration(x, F) | L | ValueError: 'c' must be 0 (outcome) or 1 (right censored); left and interval censoring are not supported by D-calibration
+refuses  | interval_logrank | L | ValueError: interval_logrank does not take truncated data ('tl'): the permutation test needs every unit to be exchangeable, which delayed entry or right truncation breaks. For exact and right cens
+refuses  | interval_logrank | R | ValueError: interval_logrank does not take truncated data ('tl'): the permutation test needs every unit to be exchangeable, which delayed entry or right truncation breaks. For exact and right cens
+refuses  | life_table | L | ValueError: life_table counts events and right censorings in each interval; the data has left (c=-1) or interval (c=2) censored rows, whose event times are not known to fall in one interval. Estimate th
+refuses  | logrank | L | ValueError: Log-rank test can only be used with observed and right censored data; for left or interval censored data use surpyval.interval_logrank(x, Z, c, ...)
+refuses  | penalty_path | L | TypeError: 'ProportionalHazardsFitter' object is not callable
+refuses  | penalty_path | R | TypeError: 'ProportionalHazardsFitter' object is not callable
+refuses  | person_years | L | ValueError: 12 rows are left (c=-1) or interval (c=2) censored; person_years ends each unit's exposure at its event or censoring time, and puts the event in the band it is in then, so it needs those t
+refuses  | pseudo_survival | L | ValueError: Pseudo-observations are not available with delayed entry ('tl'): the leave-one-out estimate of a left-truncated sample does not give pseudo-values with the right expectation. Leave out 
+refuses  | torch nll(GumbelLEV) | L | ValueError: nll has no torch likelihood for GumbelLEV. It supports Weibull, Exponential, LogNormal, Gamma, LogLogistic, Normal, Gumbel, Logistic, Rayleigh, Gompertz, InverseGaussian, Generaliz
+refuses  | torch nll(GumbelLEV) | R | ValueError: nll has no torch likelihood for GumbelLEV. It supports Weibull, Exponential, LogNormal, Gamma, LogLogistic, Normal, Gumbel, Logistic, Rayleigh, Gompertz, InverseGaussian, Generaliz
