@@ -551,6 +551,11 @@ PAGE = "Proofs That a Fit Has a Solution: "
             lambda: sp.Weibull.fit([5, 7, 9], c=[1, 0, 0], tl=[0, 5, 0]),
             PAGE + "Theorems 5 and 6",
         ),
+        # a ceiling over every other law
+        (
+            lambda: sp.Weibull.fit(X, tl=1),
+            "proofs/counting_peaks: Theorems 10a, 10b and 11",
+        ),
         # what the page does not cover
         (lambda: sp.Exponential.fit(X, tl=1), ""),
         (lambda: sp.Weibull.fit(X, fixed={"beta": 2.0}), ""),
@@ -567,9 +572,13 @@ def test_a_proven_fit_names_its_theorem(fit, theorem):
     assert bool(answer.theorem) == bool(theorem)
     text = repr(answer)
     if theorem:
-        assert f", proven\nA best one exists: yes, proven ({PAGE}The" in text
+        # (the ceiling is for the best one; that there is one is by the rows)
+        there_is = (
+            f"proven ({PAGE}The" if theorem.startswith(PAGE) else "argued:"
+        )
+        assert f", proven\nA best one exists: yes, {there_is}" in text
         assert f"Theorem          : {answer.theorem}\n" in text
-        assert "argued" not in text
+        assert ("argued" in text) is (not theorem.startswith(PAGE))
     else:
         said = "argued: the proof is not written out yet\n"
         assert text.count(said) == 2 and "proven" not in text

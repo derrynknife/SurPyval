@@ -131,6 +131,10 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
     ),
     ProofEntry(
         "Parametric",
+        check="surpyval.univariate.parametric._existence:curve_check",
+    ),
+    ProofEntry(
+        "Parametric",
         exists="surpyval.univariate.parametric.fitters.windowed_check"
         ":exists_in_windows",
         check="surpyval.univariate.parametric.fitters.windowed_check"

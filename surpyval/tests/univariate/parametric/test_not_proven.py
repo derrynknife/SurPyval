@@ -46,7 +46,7 @@ UNIT = np.random.default_rng([13, 2]).beta(2.0, 3.0, 60)
         (sp.Weibull, LIVES, CENSORED, {"lfp": True, "tl": 0.5}),
         (sp.Gompertz, LIVES, CENSORED, {"lfp": True}),
         # ... and with a window on data that have a proof without one
-        (sp.Weibull, LIVES, None, {"tr": 40.0}),
+        (sp.Gamma, LIVES, None, {"tr": 40.0}),
         (sp.LogLogistic, LIVES, None, {"tl": 0.5}),
     ],
 )
