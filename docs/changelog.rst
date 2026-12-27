@@ -95,6 +95,18 @@ v0.37 (unreleased)
 
 **Changed.**
 
+- The lowest versions that SurPyval installs beside are ones that work: ``autograd>=1.9``,
+  ``pint>=0.24.4``, ``pandas>=2.2.2`` and ``formulaic>=1.2.1``. With ``autograd`` 1.8 the
+  frailty fits of recurrent events stopped with a ``TypeError``, ``pint`` 0.24 to 0.24.3
+  could not be imported in a fresh environment, ``pandas`` 2.2.0 and 2.2.1 cannot be
+  installed beside ``numpy`` 2, and ``formulaic`` 1.2.0 beside pandas 3 read a column of
+  text as numbers: words stopped the fit, and digits gave another model without a word.
+  If you have pandas 3 with ``formulaic`` 1.2.0, update ``formulaic`` and fit again (#2445).
+- On pandas before 3.1, a formula refuses a recode of a pandas ``"string"`` column by
+  ``map``, ``apply`` or ``transform`` with a function that gives words, and on pandas 2 by
+  ``case_when`` (``site.case_when([(site == "c", "b")])``), as it does on pandas 3.1. It was
+  coded as categories, and the fit was right: enter it as ``C(...)`` for the same fit. The
+  error names the term to write (#2446).
 - ``"verified"`` means that the most any other values can be better by was worked out for
   that fit. The argument behind that is a written theorem for some models, and for others
   still to be written out: the record says which. The notes of 0.36 say that "verified" now
@@ -260,6 +272,15 @@ v0.37 (unreleased)
 
 **Fixed.**
 
+- **A text column recoded in a formula is read alike on every pandas.** A pandas
+  ``"string"`` column of numbers is read as numbers. Some recodes of the column itself were
+  read as categories instead, without a word: a fit with other coefficients and another
+  meaning. They are ``map``, ``apply`` and ``transform`` with a function that gives text (on
+  pandas before 3.1) or that gives numbers and leaves a value missing (there, and on
+  pandas 3.1 without ``pyarrow``), and ``case_when`` with text (on pandas 2). **Fit again**
+  if you used one of these. To have categories, enter the recode as ``C(...)``. A model
+  saved with such categories predicts as it was fitted, on newer pandas too, where it could
+  give wrong predictions. A ``case_when`` recode read as numbers can be saved (#2446).
 - **A regression on truncated data no longer calls its best fit a lower peak.** With a
   window that opens at 0 and a shape under 1, 0.36 could warn that the log-likelihood is
   1e+10 higher elsewhere, and ``model.maximum`` said ``"local maximum"``. The estimates
