@@ -81,6 +81,18 @@ def finite_covariate_mask(Z: npt.ArrayLike) -> npt.NDArray:
     return finite
 
 
+def read_formula(source: Any, df: Any, **kwargs: Any) -> Any:
+    """The model matrix ``formulaic`` gives for a ``Formula`` or a
+    ``ModelSpec`` on ``df``: every formula is read here, so that the text
+    of a pandas ``"string"`` column is read alike on pandas 2 and 3
+    (:mod:`surpyval.utils.pandas_string_compat`, #2446)."""
+    from surpyval.utils.pandas_string_compat import formula_frame
+
+    # (named, as formulaic knows a frame by its class)
+    kwargs.setdefault("materializer", "pandas")
+    return source.get_model_matrix(formula_frame(df), **kwargs)
+
+
 def formula_model_matrix(source: Any, df: Any, **kwargs: Any) -> Any:
     """Materialise a formula (or a fitted ``ModelSpec``) against ``df``
     with one row per row of ``df``.
@@ -106,6 +118,7 @@ def formula_model_matrix(source: Any, df: Any, **kwargs: Any) -> Any:
     )
 
     from surpyval.univariate.regression.regression_data import (
+        categories_kept,
         record_empty_levels,
         refuse_empty_levels,
         refuse_unknown_levels,
@@ -116,15 +129,16 @@ def formula_model_matrix(source: Any, df: Any, **kwargs: Any) -> Any:
 
     def materialise() -> Any:
         if isinstance(source, str):
-            return Formula(source).get_model_matrix(positional, **kwargs)
+            return read_formula(Formula(source), positional, **kwargs)
         # On a copy of the fitted state: ``formulaic`` writes to it as it
         # reads the data, before it finds that they do not fit, and a
         # failed prediction left the model unable to make another.
         own = source.update(
             transform_state=copy.deepcopy(source.transform_state),
             encoder_state=copy.deepcopy(source.encoder_state),
+            formula=categories_kept(source, positional),
         )
-        return own.get_model_matrix(positional, **kwargs)
+        return read_formula(own, positional, **kwargs)
 
     # The levels are checked here, before ``formulaic`` sees the data,
     # wherever they can be: for a fitted spec, each term that codes a

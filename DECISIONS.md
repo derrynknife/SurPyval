@@ -16,6 +16,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-26
 
+### The lowest versions of the packages SurPyval needs (27 Dec 2026, #2445)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The lower bounds are the first versions that work together: `autograd>=1.9`, `pint>=0.24.4`, `pandas>=2.2.2`. pandas 2 stays supported: what it does differently is handled in the code (`utils/pandas_string_compat.py`, #2446). | proposed | Found by running tests at the lowest versions, which no CI job does. `numpy` 2.0.0 and `scipy` 1.13.0 work and stay. `pandas>=3` would shut out everyone on pandas 2. | done |
+
 ### The weekly calibration run with v0.36's studies (26 Dec 2026)
 
 | Decision | By | Reason | Status |

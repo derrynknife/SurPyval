@@ -21,16 +21,16 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 dependencies = [
-    "autograd>=1.8",
+    "autograd>=1.9",
     "numpy>=2.0,<3",
     "scipy>=1.13",
-    "pandas>=2.2",
+    "pandas>=2.2.2",
     "matplotlib>=3.10",
     "formulaic>=1.2",
     "numdifftools>=0.9.42",
     "joblib",
     # The units= label (#845), imported only when a unit is given
-    "pint>=0.24",
+    "pint>=0.24.4",
 ]
 
 [project.optional-dependencies]
