@@ -60,6 +60,7 @@ from surpyval.utils.aliases import is_own
 from surpyval.utils.covariates import (
     coefficient_floor,
     coefficient_names,
+    in_age_units,
 )
 from surpyval.utils.fitter_repr import FitterRepr, baseline_name
 from surpyval.utils.linalg import finite_pinv
@@ -4391,6 +4392,25 @@ def _say_on_bounds(on_bounds: "list[str]", fitter: Any) -> None:
         )
 
 
+def _search_units(
+    fitter: Any, data: Any, coefs: list, free: list, log_linear: bool
+) -> npt.NDArray:
+    """The floor of each of the ``free`` parameters' units in the search."""
+    # Each coefficient searched and judged in its own covariate's units
+    # (#577); a custom ``phi``'s parameters need not be one per column.
+    floor = (
+        coefficient_floor(len(free), coefs, data.Z)
+        if log_linear
+        else np.ones(len(free))
+    )
+    # And a Gompertz's shape in the ages' (#2373), but for right-truncated
+    # data, whose likelihood can have two peaks (#2385): there the unit can
+    # decide which of them the search comes to.
+    if not np.any(np.isfinite(np.asarray(data.t, dtype=float)[:, 1])):
+        floor = in_age_units(floor, fitter.dist, free, data.x)
+    return floor
+
+
 def fit_log_linear(
     fitter: Any,
     x: npt.ArrayLike,
@@ -4455,11 +4475,8 @@ def fit_log_linear(
     ) = prep
 
     coefs = free_coefficients(fitter, fixed, pmap)
-    # Each coefficient searched and judged in its own covariate's units
-    # (#577); a custom ``phi``'s parameters need not be one per column.
-    floor = (
-        coefficient_floor(len(init_t), coefs, data.Z) if log_linear else 1.0
-    )
+    searched_for = free_parameters(fitter, fixed, pmap)
+    floor = _search_units(fitter, data, coefs, searched_for, log_linear)
     with np.errstate(all="ignore"):
 
         fun = make_objective(fitter, data, inv_trans, const)

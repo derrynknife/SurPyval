@@ -117,6 +117,12 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
     # (per unit of time).
     _time_roles = ("rate", "rate")
 
+    #: Whether a fit to right-truncated data looks for the higher of two
+    #: peaks (#2385). One that a regression starts from does not
+    #: (``baseline_start``): with covariates the other can be the higher.
+    #: Nor does it use the ages' unit (``search_floor``).
+    _looks_for_both = True
+
     def __init__(self, name: str) -> None:
         super().__init__(
             name=name,
@@ -191,6 +197,48 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         if fit.maximum not in PASSED_CHECKS:
             return []
         return [onp.array([0.0, float(fit.params[0])])]
+
+    def _searched_again(
+        self,
+        model: Any,
+        results: dict,
+        fixed: "dict | None",
+        from_start: Any,
+    ) -> dict:
+        """As every family's, and on right-truncated data from a falling
+        hazard too, a shape of minus one over the mean age.
+
+        The likelihood of such data can have two peaks, one with a shape near
+        0 and one with a clearly negative shape, either the higher (#2385),
+        and the other starts can all lead to the one near 0. Only an ordinary
+        peak found so is taken, never a search that ran off."""
+        results = super()._searched_again(model, results, fixed, from_start)
+        data = model.surv_data
+        if (
+            not self._looks_for_both
+            or model.method != "MLE"
+            or model.offset
+            or results.get("_proven", False)
+            or not self._has_limit_at_0(data)
+        ):
+            return results
+        with ignoring_warnings(), onp.errstate(all="ignore"):
+            start = onp.array(
+                self._initial_guess(
+                    data, False, model.zi, model.lfp, "Nelson-Aalen"
+                ),
+                dtype=float,
+            )
+            start[1] = start[0]
+            start[0] = -start[0]
+            for falling in self._with_fixed([start], model, fixed):
+                found, how = from_start(falling)
+                off = ("_runaway", "_falling_to_0", "_placed")
+                if found.get("_verified", False) and not any(
+                    found.get(name) for name in off
+                ):
+                    results = self._better_fit(model, results, found, how)
+        return results
 
     def _window_limit_above(
         self, surv_data: SurpyvalData, results: dict
