@@ -890,21 +890,28 @@ def _log_lik_of(
         # log(1 - S(T_hi) / S(T_lo)); S(0) = 1 where the window opens at 0
         i = d.i_int
         lo = (d.h_lo[i] + k * d.s_lo[i]) * pace_int
-        pos = lo > 0
-        safe = anp.where(pos, lo, 1.0)
-        lsf_lo = anp.where(pos, dist.log_sf(safe, *theta), 0.0)
+        lsf_lo = _log_sf_from_zero(dist, lo, theta)
         lsf_hi = dist.log_sf(T[i], *theta)
         ll = ll + anp.sum(
             d.n[i] * (lsf_lo + anp.log(-anp.expm1(lsf_hi - lsf_lo)))
         )
     if d.i_tl.size:
         Tl = (d.hl[d.i_tl] + k * d.sl[d.i_tl]) * pace_tl
-        pos = Tl > 0
-        safe = anp.where(pos, Tl, 1.0)
-        ll = ll - anp.sum(
-            d.n[d.i_tl] * anp.where(pos, dist.log_sf(safe, *theta), 0.0)
-        )
+        ll = ll - anp.sum(d.n[d.i_tl] * _log_sf_from_zero(dist, Tl, theta))
     return ll
+
+
+def _log_sf_from_zero(dist: Any, T: Any, theta: Any) -> Any:
+    """``dist.log_sf`` at combined ages that can be 0, where it is 0.
+
+    At ``k = 0`` an age read as 0 on the first clock and not on the second is
+    0, and moves with ``k``. An Exponential's log survival is a straight line
+    from there, so that it is taken as it is: its slope counts. The others'
+    derivatives there can be infinite or ``nan``, and are left out."""
+    if canonical_name(dist) == "Exponential":
+        return dist.log_sf(T, *theta)
+    pos = T > 0
+    return anp.where(pos, dist.log_sf(anp.where(pos, T, 1.0), *theta), 0.0)
 
 
 def _profile(dist: Any, d: _Data, k: float) -> tuple[float, np.ndarray]:
