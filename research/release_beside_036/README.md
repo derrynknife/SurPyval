@@ -20,3 +20,10 @@ gone, a fit that takes much longer.
 
 A file's name up to its first dot says what is in it (`one`, `reg`). A fit that
 takes more than 90 seconds is ended.
+
+- `bounds.py FIRST LAST OUT`: for the fits by maximum likelihood, the standard
+  errors, the Wald and likelihood-ratio bounds and what else a model answers
+  (covariance, mean, survival, AIC and BIC). `bounds.py cmp RELEASE.. -- NEW..`
+  lists what raises now, is missing now, takes much longer, or differs by more
+  than 1% at the same estimates.
+- `look.py SEED..`: one call, its fit and what it says.

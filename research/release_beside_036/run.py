@@ -30,8 +30,20 @@ def fitter(which, name, kind):
         base, life = name.split()
         import surpyval.life_models as life_models
 
-        return sp.AcceleratedLife(getattr(sp, base), getattr(life_models, life))
-    if kind in ("PH", "AFT", "PO", "AH", "Distributional", "MixtureCure", "PromotionTimeCure", "ZeroInflated", "Frailty"):
+        return sp.AcceleratedLife(
+            getattr(sp, base), getattr(life_models, life)
+        )
+    if kind in (
+        "PH",
+        "AFT",
+        "PO",
+        "AH",
+        "Distributional",
+        "MixtureCure",
+        "PromotionTimeCure",
+        "ZeroInflated",
+        "Frailty",
+    ):
         found = getattr(sp, name + kind, None)
         if found is None and kind != "Frailty":
             found = getattr(sp, kind)(getattr(sp, name))
@@ -40,8 +52,13 @@ def fitter(which, name, kind):
 
 
 def arrays(call, dist, which):
-    out = {k: np.array(v) if isinstance(v, list) else v for k, v in call.items()}
-    names = list(getattr(dist, "parameter_names", None) or getattr(getattr(dist, "dist", None), "parameter_names", []))
+    out = {
+        k: np.array(v) if isinstance(v, list) else v for k, v in call.items()
+    }
+    names = list(
+        getattr(dist, "parameter_names", None)
+        or getattr(getattr(dist, "dist", None), "parameter_names", [])
+    )
     if "fixed" in out:
         out["fixed"] = {names[-1] if names else "beta": out["fixed"]}
     if "init" in out:
@@ -62,12 +79,30 @@ def error(e):
     ours = [f for f in traceback.extract_tb(e.__traceback__)]
     last = ours[-1]
     mine = [f for f in ours if "surpyval" in f.filename][-1:]
-    where = lambda f: f.filename.split("site-packages/")[-1].split("surpyval/", 1)[-1] + ":" + f.name
-    return dict(error=type(e).__name__, bases=[b.__name__ for b in type(e).__mro__[1:4]], text=str(e)[:500], raised=where(last), inside="surpyval" in last.filename, ours=where(mine[0]) if mine else None)
+    where = (
+        lambda f: f.filename.split("site-packages/")[-1].split("surpyval/", 1)[
+            -1
+        ]
+        + ":"
+        + f.name
+    )
+    return dict(
+        error=type(e).__name__,
+        bases=[b.__name__ for b in type(e).__mro__[1:4]],
+        text=str(e)[:500],
+        raised=where(last),
+        inside="surpyval" in last.filename,
+        ours=where(mine[0]) if mine else None,
+    )
 
 
 if __name__ == "__main__":
-    which, first, last, out = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), open(sys.argv[4], "w")
+    which, first, last, out = (
+        sys.argv[1],
+        int(sys.argv[2]),
+        int(sys.argv[3]),
+        open(sys.argv[4], "w"),
+    )
     make = {"one": one, "reg": reg}[which]
     for seed in range(first, last):
         name, kind, call = make(seed)
@@ -85,12 +120,39 @@ if __name__ == "__main__":
                     continue
                 m = d.fit(**arrays(call, d, which))
                 took = time.time() - start
-                texts = [v.category.__name__ + ": " + str(v.message)[:300] for v in said if not issubclass(v.category, DeprecationWarning)]
-                params = np.ravel(np.asarray(getattr(m, "params", getattr(m, "beta", [])), float)).tolist()
+                texts = [
+                    v.category.__name__ + ": " + str(v.message)[:300]
+                    for v in said
+                    if not issubclass(v.category, DeprecationWarning)
+                ]
+                params = np.ravel(
+                    np.asarray(
+                        getattr(m, "params", getattr(m, "beta", [])), float
+                    )
+                ).tolist()
                 f = getattr(getattr(m, "res", None), "fun", None)
-                rec = dict(maximum=str(getattr(m, "maximum", None)), exists=str(getattr(m, "maximum_exists", None)), params=params, ll=number(lambda: -m.neg_ll()), fun=number(lambda: f) if f is not None else None, extra=[number(lambda: getattr(m, q)) if hasattr(m, q) else None for q in ("gamma", "lfp_p", "f0")], warned=texts)
+                rec = dict(
+                    maximum=str(getattr(m, "maximum", None)),
+                    exists=str(getattr(m, "maximum_exists", None)),
+                    params=params,
+                    ll=number(lambda: -m.neg_ll()),
+                    fun=number(lambda: f) if f is not None else None,
+                    extra=[
+                        (
+                            number(lambda: getattr(m, q))
+                            if hasattr(m, q)
+                            else None
+                        )
+                        for q in ("gamma", "lfp_p", "f0")
+                    ],
+                    warned=texts,
+                )
                 if which == "one":
-                    q = float(np.ravel(m.qf(0.4))[0]) if hasattr(m, "qf") else 1.0
+                    q = (
+                        float(np.ravel(m.qf(0.4))[0])
+                        if hasattr(m, "qf")
+                        else 1.0
+                    )
                     rec["sf"] = number(lambda: m.sf([q]))
                     rec["cb"] = number(lambda: m.cb([q]))
                 rec["text"] = number(lambda: len(repr(m)))
