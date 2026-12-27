@@ -371,6 +371,12 @@ One sample
 
 .. include:: solution_tables/with.inc
 
+With a window, the ceiling for a Weibull, Gumbel, GumbelLEV or Gompertz takes
+longer with more different rows. The fit works it out up to about 80 different
+rows for a Weibull and a Gumbel, and about 30 for a GumbelLEV and a Gompertz;
+the exact number depends on the data. With more, the fit says ``"not proven"``
+and ``model.maximum_check()`` works it out on request.
+
 .. include:: solution_tables/options.inc
 
 .. include:: solution_tables/methods.inc
