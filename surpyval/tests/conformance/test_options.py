@@ -56,6 +56,7 @@ from surpyval.tests.conformance.checks import (
     RULES,
     check_valid,
 )
+from surpyval.tests.conformance.kept import Kept, kept_searches
 from surpyval.tests.conformance.registry import (
     ALPHAS,
     BIVARIATE,
@@ -1805,7 +1806,9 @@ class _Probe:
         # for the unit's three probe tests, which run one after another
         # in a worker under --dist loadgroup, so they share the refits a
         # bound keeps, as on the shared fit before.)
-        self.model, self.engines = _probe_fit(case, name)
+        self.model, self.engines, self.kept, self.cut = _probe_fit(case, name)
+        # (a test that has put something in a bootstrap's way asks it anew)
+        self.anew = False
         self.params = inspect.signature(getattr(self.model, name)).parameters
         self.specs = [spec for spec in case.bounds if spec.method == name]
         self.base = self.specs[0]
@@ -1872,6 +1875,14 @@ class _Probe:
         if self.unrouted or kind in self.own:
             with _time_limit(_PROBE_SECONDS):
                 return self.run(spec)
+        # A bootstrap still running at the limit draws the same refits from
+        # the same seed when it is asked the same again, and is waited out
+        # once. (Not a search: it goes on from what the model kept of it, and
+        # some that one test left are finished by the next.)
+        asked = (how, self.side, self.alpha, id(self.model))
+        resampled = ENGINE_OF_KIND.get(kind) in _DRAWING_ENGINES
+        if resampled and asked in self.cut and not self.anew:
+            raise _StillComputing()
         # Every call under the limit, as on dev: a bootstrap is computed
         # (five refits), a bound computed in place (Wald, exact, ...) runs
         # to its end, and a spelling of either that is still running at
@@ -1882,6 +1893,9 @@ class _Probe:
             try:
                 with _time_limit(_PROBE_SECONDS):
                     return self.run(spec)
+            except _StillComputing:
+                self.cut.add(asked)
+                raise
             finally:
                 self.engines[kind] = {engine for engine, _ in reached}
 
@@ -1915,9 +1929,18 @@ class _Probe:
         return set(self.engines.get(how, ()))
 
     def real(self, how):
-        """The call outside the routing, under the time limit."""
-        with _time_limit(_PROBE_SECONDS):
-            return self.run(self.spec(how))
+        """The call outside the routing, under the time limit: all of the
+        bound method, but that a search asked again what it was asked
+        before, under another name, gives the answer it gave
+        (``kept.kept_searches``)."""
+        return self.searched(self.spec(how))
+
+    def searched(self, spec):
+        """:meth:`real` for a ``spec`` made elsewhere."""
+        # (the limit inside: its alarm must not come while the block puts
+        # the searches back)
+        with kept_searches(self.kept), _time_limit(_PROBE_SECONDS):
+            return self.run(spec)
 
     def other(self, function):
         # Another method a refusal names: there (an AttributeError
@@ -1947,12 +1970,13 @@ _PROBE_FIT: dict = {}
 
 
 def _probe_fit(case, name):
-    """The unit's fit for its probes, and the engines each kind's last
-    call reached: kept for the last unit only."""
+    """The unit's fit for its probes, the engines each kind's last call
+    reached, the answers of its searches and the calls stopped at the time
+    limit: kept for the last unit only."""
     key = (case.name, name)
     if key not in _PROBE_FIT:
         _PROBE_FIT.clear()
-        _PROBE_FIT[key] = (fresh_fit(case), {})
+        _PROBE_FIT[key] = (fresh_fit(case), {}, Kept(), set())
     return _PROBE_FIT[key]
 
 
@@ -2344,6 +2368,7 @@ def test_cb_method_bootstrap_resamples_the_data(case, name, monkeypatch):
         named.append(text or "")
         return text
 
+    probe.anew = True
     monkeypatch.setattr(Simulation, "draw", simulated)
     monkeypatch.setattr(_bootstrap, "_warn_one_sided", read)
     monkeypatch.setattr(Refits, "warn", failed)
@@ -3256,8 +3281,7 @@ def test_cb_method_every_spelling_gives_the_kind_itself(case, name):
             return probe.call(None, default_spec(explicit_none))
 
         def real_default(explicit_none):
-            with _time_limit(_PROBE_SECONDS):
-                return probe.run(default_spec(explicit_none))
+            return probe.searched(default_spec(explicit_none))
 
         omitted = _outcome(call_default, False)
         none = _outcome(call_default, True)
