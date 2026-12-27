@@ -56,6 +56,8 @@ class Life(NamedTuple):
     log_sf: AtRows
     log_ff: AtRows
     hf: AtRows
+    #: The same at parameters without autograd's boxes, where there are any
+    plain: Any = None
 
 
 class Ages(NamedTuple):
@@ -140,7 +142,7 @@ def parts_given_window(
     opens, closes, entry, end = ages
     log = life.log_sf if way == ALIVE else life.log_ff
 
-    def rate(x: npt.NDArray, by: npt.NDArray) -> Any:
+    def rate(x: npt.NDArray, by: npt.NDArray, life: Life = life) -> Any:
         """The hazard, or the rate at which the chance to have failed grows:
         the difference of the logs of the density and of that chance or,
         where those are huge, the slope of the second."""
@@ -153,6 +155,9 @@ def parts_given_window(
             return plain
         slope = _slope(lambda ages: life.log_ff(ages, by[far]), x[far])
         return np.where(far, slope[onp.cumsum(far) - 1], plain)
+
+    def plain(x: npt.NDArray, by: npt.NDArray) -> Any:
+        return rate(x, by, life.plain or life)
 
     def gap(
         near: npt.NDArray, far: npt.NDArray, by: npt.NDArray, beyond: Any
@@ -172,9 +177,22 @@ def parts_given_window(
                 onp.minimum(near, far)[few],
                 onp.maximum(near, far)[few],
             )
-            middle, width = low + 0.5 * (high - low), high - low
+            # (a hazard of lives that start at 0 is smoother in ``log t``,
+            # and takes fewer pieces there)
+            by_log = start >= 0 and bool((low > 0).all())
+            if by_log:
+                middle = onp.sqrt(low) * onp.sqrt(high)
+                width = middle * onp.log1p((high - low) / low)
+            else:
+                middle, width = low + 0.5 * (high - low), high - low
             across = where_it_changes(
-                rate(middle, by[few]) * width, low, high, by[few], rate, False
+                rate(middle, by[few]) * width,
+                low,
+                high,
+                by[few],
+                rate,
+                by_log,
+                plain,
             )
             out = np.where(few, across[onp.cumsum(few) - 1], out)
         return out
