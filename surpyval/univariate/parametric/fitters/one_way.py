@@ -39,8 +39,8 @@ _FEW, _FURTHEST = 10.0, 8.0
 #: 100 running units to a failure, and on samples built to be hard 55 with
 #: 10,000 and 184 with 80 million
 _STEPS = 1000
-#: After a step shorter than this, as a share of the shape, the next would be of
-#: the size of its square: the bound on the gap says what is left
+#: After a step shorter than this, as a share of the shape, the next would be
+#: of the size of its square: the bound on the gap says what is left
 _SHORT = 1e-9
 
 #: The families, with what each asks of the data, whether its ages are taken
