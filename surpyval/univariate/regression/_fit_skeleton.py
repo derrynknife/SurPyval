@@ -2283,24 +2283,31 @@ def _only_needed(
     the others searched again, and is named unless the likelihood comes to the
     same. (Where it goes higher than the search did, it has no limit that the
     search had reached, and where that stopped says nothing of the
-    coefficient.)"""
+    coefficient.)
+
+    Where that is so of several, they are held together as well: one can run
+    off in the place of another (two covariates, neither of which is 0 for any
+    unit that survived), and then which of them did is of the search. If the
+    likelihood does not come to the same without them all, each that takes it
+    there without the rest of them is named; or all are, if none does."""
     if not (verdict.no_maximum and verdict.runaway and verdict.baseline):
         return verdict
     at = np.asarray(verdict.res.x, dtype=float)
     begun = np.zeros(at.size) if start is None else np.asarray(start, float)
     unit = np.broadcast_to(np.asarray(floor, dtype=float), at.shape)
     ended = float(verdict.res.fun)
-    still: "list[int]" = []
-    needed = []
-    for pos, number in coefs:
-        if number not in verdict.runaway:
-            continue
-        held = _best_with(fun, [*still, pos], begun, at, n_obs, unit)
-        if abs(held - ended) <= _AS_HIGH:
-            still.append(pos)
-        else:
-            needed.append(number)
-    return verdict._replace(runaway=needed)
+
+    def level(held: "list[int]") -> bool:
+        """Whether the likelihood comes to the same with ``held`` at 0."""
+        there = _best_with(fun, held, begun, at, n_obs, unit)
+        return abs(there - ended) <= _AS_HIGH
+
+    ran = [(pos, k) for pos, k in coefs if k in verdict.runaway]
+    spare = [pos for pos, _ in ran if level([pos])]
+    if len(spare) > 1 and not level(spare):
+        carry = [pos for pos in spare if level([q for q in spare if q != pos])]
+        spare = [pos for pos in spare if carry and pos not in carry]
+    return verdict._replace(runaway=[k for pos, k in ran if pos not in spare])
 
 
 def _best_with(

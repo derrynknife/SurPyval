@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval.degradation._bounds import _at_its_limit
+from surpyval.degradation._bounds import _at_its_limit, _only_way_off
 from surpyval.utils.no_maximum import fit_anyway
 
 X = np.array([4.0, 5.5, 7.0, 8.0, 10.0, 6.0, 6.0, 6.0, 6.0])
@@ -76,6 +76,48 @@ def test_any_other_refit_is_read_as_it_is(name):
     for life in fits:
         assert _at_its_limit(life, np.ones(life._n_covariates())) is None
     assert _at_its_limit(sp.Weibull.fit(X, c=C), None) is None
+
+
+@pytest.mark.parametrize("order", [[0, 1], [1, 0]])
+@pytest.mark.parametrize("name", MODELS)
+def test_a_covariate_with_a_stand_in_has_no_known_limit(name, order):
+    # No unit that survived has a 0 in either column, so that either
+    # coefficient can run off and the other stay: which one a search took
+    # differs by model and by processor, and a unit with one of the two alone
+    # has no limit.
+    both = np.column_stack([GROUP, np.r_[np.zeros(5), 2.0, 1, 2, 1]])
+    life = _life(MODELS[name], both[:, order])
+    assert life.maximum == "no finite maximum"
+    rows = [[1.0, 1.0], [1.0, 0.5], [1.0, 0.0], [0.0, 1.0]]
+    assert _at_its_limit(life, rows) is None
+    # Whichever is named, and to whichever side
+    for column in (0, 1):
+        for end in (-np.inf, np.inf):
+            life._runaway = {life.k_dist + column: end}
+            assert _at_its_limit(life, rows) is None
+
+
+def test_the_only_way_off_is_read_from_the_data():
+    others = np.r_[np.zeros(5), 2.0, 1, 2, 1]
+    both = np.column_stack([GROUP, others])
+    # Beside a covariate that the failures differ in, there is one way
+    apart = np.r_[1.0, 0, 1, 1, 0, 1, 0, 1, 0]
+    assert _only_way_off(0, np.column_stack([GROUP, apart]), C)
+    assert _only_way_off(0, GROUP[:, None], C)
+    assert not _only_way_off(0, both, C) and not _only_way_off(1, both, C)
+    # With a unit that has the first covariate alone the first has to go,
+    # but the second is free to go with it
+    alone = both.copy()
+    alone[-1, 1] = 0.0
+    assert not _only_way_off(0, alone, C)
+    # Units found failed go the other way: with both kinds off 0 on one side
+    # there is no way at all along the column
+    found = C.copy()
+    found[-1] = -1
+    assert not _only_way_off(0, GROUP[:, None], found)
+    assert _only_way_off(0, GROUP[:, None], -C)
+    # An interval has a side for each end
+    assert not _only_way_off(0, GROUP[:, None], 2 * C)
 
 
 def test_a_verdict_that_lacks_the_baseline_is_not_trusted():

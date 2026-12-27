@@ -1533,6 +1533,57 @@ def test_a_coefficient_that_need_not_run_off_is_not_named(fitter):
     assert "survivors" not in said
 
 
+@pytest.mark.parametrize("order", [[0, 1], [1, 0]])
+def test_of_two_that_can_stand_in_for_each_other_both_are_named(order):
+    """Neither covariate is 0 for any of the units still running: either
+    coefficient can run off with the other held. Held one after the other,
+    the later alone was named, whichever that was."""
+    Z = np.column_stack(
+        [np.repeat([0.0, 1.0], [5, 4]), np.r_[np.zeros(5), 2.0, 1, 2, 1]]
+    )[:, order]
+    x = [4.0, 5.5, 7.0, 8.0, 10.0, 6.0, 6.0, 6.0, 6.0]
+    with fit_anyway(), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.LogNormalAFT.fit(x, Z=Z, c=[0] * 5 + [1] * 4)
+    assert model.maximum == "no finite maximum"
+    assert model._runaway == {2: -np.inf, 3: -np.inf}
+
+
+@pytest.mark.parametrize(
+    "limits, named",
+    [
+        # Either of the first two takes it there; the third need not
+        (lambda b: b[0] + b[1], [0, 1]),
+        # The first has to, and one of the other two
+        (lambda b: anp.minimum(b[0], b[1] + b[2]), [0, 1, 2]),
+        # The first alone
+        (lambda b: b[0], [0]),
+        # None: the baseline does it
+        (lambda b: 0.0 * b[0] + 40.0, []),
+        # Any two of the three
+        (
+            lambda b: anp.minimum(
+                b[0] + b[1], anp.minimum(b[1] + b[2], b[0] + b[2])
+            ),
+            [0, 1, 2],
+        ),
+    ],
+)
+@pytest.mark.parametrize("order", [[0, 1, 2], [2, 0, 1], [2, 1, 0]])
+def test_which_are_named_does_not_depend_on_their_order(limits, named, order):
+    def fun(p):
+        return anp.exp(-limits(p[1:][anp.argsort(np.array(order))]))
+
+    at = np.full(4, 30.0)
+    res = OptimizeResult(x=at, fun=float(fun(at)))
+    seen = skeleton.SearchVerdict(
+        res, "no finite maximum", None, [0, 1, 2], ("alpha",)
+    )
+    coefs = [(1, 0), (2, 1), (3, 2)]
+    got = skeleton._only_needed(fun, seen, coefs, np.zeros(4), 1.0, 1.0)
+    assert sorted(order[k] for k in got.runaway) == named
+
+
 def test_units_that_idled_before_they_failed_are_no_survivors():
     """Eight units, idle for a while (z = 1) and then run until each failed.
     Idling did not age them, so its coefficient runs off; the rows that end
