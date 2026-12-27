@@ -1035,7 +1035,7 @@ class ParametricRegressionModel(
         on a baseline on the whole line, whose mean has no
         likelihood-ratio bound at all: ``mean_cb`` gives that refusal,
         which names the Wald bound, as before."""
-        if self._by_moments:
+        if getattr(self, "_by_moments", False):
             from ._moment_fit import no_likelihood_bounds
 
             return no_likelihood_bounds(self)
