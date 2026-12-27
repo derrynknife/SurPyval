@@ -77,8 +77,32 @@ def silent_rows(
     >>> silent_rows(data, sp.Normal).any()
     np.False_
     """
-    x, c = np.asarray(data.x, dtype=float), np.asarray(data.c)
-    entry, closes = np.asarray(data.t, dtype=float).T
+    return says_nothing(data.x, data.c, data.t, dist, offset, zi)
+
+
+def says_nothing(
+    x: npt.ArrayLike,
+    c: npt.ArrayLike,
+    t: npt.ArrayLike,
+    dist: Any = None,
+    offset: bool = False,
+    zi: bool = False,
+    start: "float | None" = None,
+) -> npt.NDArray:
+    """:func:`silent_rows` of the rows ``x``, ``c`` and ``t``. Without a law
+    ``dist`` a row says nothing where its range is as wide as its window, or
+    reaches back to a ``start`` before which nothing fails, whatever the
+    curve.
+
+    Examples
+    --------
+    >>> from surpyval.utils.silent_rows import says_nothing
+    >>> x, c = [[2, 6], [2, 5], [4, 4]], [2, 2, 1]
+    >>> says_nothing(x, c, [[2, 6], [2, 6], [0, float("inf")]])
+    array([ True, False, False])
+    """
+    x, c = np.asarray(x, dtype=float), np.asarray(c)
+    entry, closes = np.asarray(t, dtype=float).T
     lead = x if x.ndim == 1 else x[:, 0]
     trail = x if x.ndim == 1 else x[:, -1]
     low = np.where(c == -1, -np.inf, lead)
@@ -88,7 +112,8 @@ def silent_rows(
     # (all of it the package's own: a regression that a user wrote can have a
     # hazard of its own making at the start)
     known = is_own(dist) and not offset
-    start = _start_of(dist) if known else -np.inf
+    if start is None:
+        start = _start_of(dist) if known else -np.inf
     if getattr(law, "discrete", False):
         from_start = (low < start) | (low == -np.inf)
         # (what an interval says of its own lower end is not relied on)
@@ -99,6 +124,35 @@ def silent_rows(
     if zi:
         filled = filled & ~((c == 1) & (low == 0))
     return (c != 0) & (low < high) & filled & (high >= closes)
+
+
+def rows_that_tell(
+    dist: Any,
+    rows: "tuple[Any, Any, Any, Any]",
+    offset: bool = False,
+    zi: bool = False,
+) -> "tuple[Any, Any, Any, Any]":
+    """The rows ``(x, c, n, t)`` without those that say nothing about the
+    parameters of ``dist`` (:func:`silent_rows`), for what ranks the units:
+    plotting positions, in which each unit counts. All of them where none
+    says anything.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import surpyval as sp
+    >>> from surpyval.utils.silent_rows import rows_that_tell
+    >>> data = sp.SurpyvalData([0, 2, 5], c=[1, 0, 1], n=[30, 1, 1])
+    >>> x, c, n, t = rows_that_tell(sp.Weibull, data.to_xcnt())
+    >>> x, c, n
+    (array([2., 5.]), array([0, 1]), array([1, 1]))
+    """
+    x, c, n, t = rows
+    silent = says_nothing(x, c, t, dist, offset, zi)
+    if not np.any(silent) or np.all(silent):
+        return rows
+    x, c, n, t = (np.asarray(row)[~silent] for row in rows)
+    return x, c, n, t
 
 
 def telling(

@@ -57,6 +57,7 @@ from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.rng import as_generator
 from surpyval.utils.rows_as_read import rows_as_read
 from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.silent_rows import silent_rows
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import axis_label, normalise_unit, takes_unit
 from surpyval.utils.validation import (
@@ -346,7 +347,12 @@ class MixtureModel(
     def _ic_sample_size_from_data(self) -> float:
         if self.data is None:
             raise ValueError("Must have been fit with data")
-        return ic_sample_size(self.data.c, self.data.n, t=self.data.t)
+        return ic_sample_size(
+            self.data.c,
+            self.data.n,
+            t=self.data.t,
+            silent=silent_rows(self.data, self.dist),
+        )
 
     @property
     def log_likelihood(self) -> float:

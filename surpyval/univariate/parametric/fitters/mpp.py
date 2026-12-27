@@ -26,6 +26,7 @@ from surpyval.utils.no_maximum import (
     maximum_warnings_quiet,
 )
 from surpyval.utils.rows_as_read import rows_as_read
+from surpyval.utils.silent_rows import rows_that_tell
 from surpyval.utils.validation import check_option
 
 #: Set while another fit reads its starting point off a probability plot.
@@ -296,11 +297,17 @@ def mpp(model: "Parametric") -> dict[str, Any]:
     the line of best fit.
     """
     dist = model.dist
-    x, c, n, t = (
-        model.data["x"],
-        model.data["c"],
-        model.data["n"],
-        model.data["t"],
+    # (each unit counts in the ranks, so one that says nothing is left out)
+    x, c, n, t = rows_that_tell(
+        dist,
+        (
+            model.data["x"],
+            model.data["c"],
+            model.data["n"],
+            model.data["t"],
+        ),
+        model.offset,
+        model.zi,
     )
 
     heuristic = model.fitting_info["heuristic"]

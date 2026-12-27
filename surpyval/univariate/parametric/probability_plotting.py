@@ -23,6 +23,7 @@ from surpyval.univariate.nonparametric.plotting_positions import (
     plotting_positions,
 )
 from surpyval.utils.numeric import _round_vals
+from surpyval.utils.silent_rows import rows_that_tell
 from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -148,11 +149,20 @@ def probability_plot_data(
     plot that wants to mark them.
     """
     if w is None:
+        # (without the units that say nothing, as the fit's are)
+        codes = np.zeros(len(x), dtype=int) if c is None else c
+        x_told, c_told, n_told, t_told = rows_that_tell(
+            dist,
+            (x, codes, n, t),
+            offset=gamma != 0,
+            # (one running at 0 tells of the share that fails there)
+            zi=np.ndim(x) == 1 and np.any((x == 0) & (codes == 0)),
+        )
         x_, r, d, F = plotting_positions(
-            x=x,
-            c=c,
-            n=n,
-            t=t,
+            x=x_told,
+            c=c_told,
+            n=n_told,
+            t=t_told,
             heuristic=heuristic,
         )
     else:
