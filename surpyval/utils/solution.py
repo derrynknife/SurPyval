@@ -274,7 +274,8 @@ class Solution:
       Status             : verified
       Best answer exists : yes, argued
       Within             : 1e-06 of the best log-likelihood
-      Optima             : 3 found, and there can be more
+      Optima             : 3 found, and there can be more: count_optima() \
+counts them
     The next has a relative likelihood of 0.50: compare() sets them side by \
 side.
     >>> table = model.solution.compare(at=100)
@@ -348,7 +349,13 @@ side.
         """How many optima there are, and how sure that is.
 
         The number that a search finds is not the number there are: it can miss
-        one. So the answer says how it is known.
+        one. So the answer says how it is known. For a Weibull, Gumbel or
+        GumbelLEV on truncated data they are counted here, by a method that
+        misses none and is too slow for every fit: a second or so for 1,000
+        rows, and at most some 20 s, after which it gives up.
+        One that the fit's search had missed is then listed in ``optima``, and
+        is in :meth:`compare`; where the data do not rule it out a warning
+        says so, once. The model remembers the count, also when it is saved.
 
         Returns
         -------
@@ -370,11 +377,14 @@ side.
         >>> model.solution.count_optima().how
         'exactly'
 
-        The same ages of units that are only in the data because they failed
-        by 20. A search found one optimum, and no theorem says that it is
-        alone:
+        Ranges, and units seen only from some age on. A search found one
+        optimum, and no theorem says that it is alone:
 
-        >>> print(surv.Weibull.fit(x, tr=20).solution.count_optima())
+        >>> late = [[4, 9], [7, 7], [9, 9], [12, 30], [15, 15]]
+        >>> model = surv.LogNormal.fit(
+        ...     late, c=[2, 1, 0, 2, 0], tl=[2, 3, 3, 0, 3]
+        ... )
+        >>> print(model.solution.count_optima())
         at least 1 found
         """
         if self.measure is None:

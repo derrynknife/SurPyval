@@ -22,7 +22,8 @@ A fit can be proven the best without a count: by a ceiling on the ridge, for all
 Normal and the LogNormal).
 
 The page says when there is a ridge (Theorem 1), for which families and rows (Theorem 2 and the table), and how a count is proven for one set of
-data (Theorems 4 and 5), with a script that does it for failures and running units.
+data (Theorems 4 and 5), with a script that does it for failures and running units, and for all rows (Theorems 16 to 18), as
+``model.solution.count_optima()`` does it.
 
 Other pages are named here by their files in ``docs/proofs``. Not all of them are merged at the
 time of writing.
@@ -482,7 +483,7 @@ different signs give a ceiling over the whole line. With the ages in units of 20
 an upper end to their window, and as it goes to infinity, by those still running; evenly in :math:`b`, which is bounded there. So it has a highest value on the closed strip. That is above both lines, so it is inside. The
 curve :math:`\ell^*` is analytic on the strip and not level, so its highest point is a peak. Theorem 1. :math:`\blacksquare`
 
-That there are *no more* than three is **not proven**: Theorem 4 has no ends for these rows.
+That there are *no more* than three follows from Theorems 16 to 18.
 
 No limit
 --------
@@ -864,6 +865,152 @@ share its work, so many failures seen through one window cost no more than one.)
 
 **For a regression** Theorem 13 holds as it is written. Theorems 14 and 15 are for one mean. Ends for several values of the covariates are **not proven**.
 
+The count for all rows
+----------------------
+
+Theorem 5 counts for failures and running units. Here is the count for *all rows in all windows*, for the Weibull, the Gumbel and the GumbelLEV. The steps between two ends are as there, with
+enclosures of the slopes in the place of the formulas of Theorem 4 (Theorem 18). What is new is the two ends (Theorems 16 and 17).
+
+The hazard is :math:`k e^{b y}`, :math:`b > 0`, on the log :math:`y` of the age for the Weibull, the age for the Gumbel and minus the age for the GumbelLEV, with starts and ends exchanged there. A row :math:`i` of the weight :math:`n > 0`
+says that a unit failed in :math:`(p, q]`, or just at :math:`p = q` (*exact*, :math:`p > l`), in the data because it did in :math:`(l, r]`, with :math:`l \le p \le q \le r`. A unit still running has :math:`q = r`, the end of its window or
+:math:`\infty`. The rows that say nothing (:math:`p = l`, :math:`q = r`) are left out. A row is *known to have failed* if :math:`q < \infty`. For a stretch :math:`J` let :math:`z_J = k \int_J e^{b y} dy` and :math:`m_J` the mean of
+:math:`y` in it under :math:`e^{b y}`; :math:`z_0, z_1, z_2` and :math:`m_0, m_1, m_2` are those of :math:`(l, p]`, :math:`(p, q]` and :math:`(l, r]`. As before :math:`\eta(z) = z / (e^z - 1)`, which falls from 1 to 0. :math:`\Lambda(x) = k
+e^{b x} / b`.
+
+*Slopes with the hazard at one age held.* With :math:`c = \log k` and any number :math:`\tau` put
+
+.. math::
+
+    F_\tau = \ell_b - \tau \, \ell_c = \sum n \left[ - z_0 (m_0 - \tau) + \epsilon (p - \tau) + \eta(z_1) (m_1 - \tau) - \eta(z_2) (m_2 - \tau) \right] , \qquad
+    \ell_c = \sum n \left[ - z_0 + \epsilon + \eta(z_1) - \eta(z_2) \right] ,
+
+:math:`\epsilon = 1` for an exact failure, whose term with :math:`z_1` is left out, and 0 for others; a stretch without an end has :math:`\eta = 0`. (The slope of :math:`\log z_J` in :math:`b` is :math:`m_J`.) *At a point where both slopes are zero,*
+:math:`F_\tau = 0` *for every* :math:`\tau`. So there is none where :math:`\ell_c \ne 0`, or :math:`F_\tau \ne 0` for some :math:`\tau`, which can be chosen anew at each point.
+
+These are used below. (i) :math:`\eta(z) \ge 1 - z / 2`, and :math:`\eta(z) = \frac{z / 2}{\sinh(z / 2)} e^{- z / 2} \le e^{- z / 2}`. (ii) For a stretch from :math:`a` to :math:`e`, :math:`m = e - \frac1b + \frac{d}{e^{b d} - 1}` with :math:`d = e - a`, the last term 0 for
+:math:`a = - \infty`. So :math:`e - \frac1b \le m \le e`. (iii) :math:`\int_{- \infty}^p (\tau - y) \, k e^{b y} dy = \Lambda(p) (\tau - p + \frac1b)`. (iv) A row known to have failed adds at least 0 to :math:`\ell_c + \sum n z_0`, as :math:`z_1 \le
+z_2`, and at most :math:`n`; a unit still running with :math:`r = \infty` adds 0.
+
+**Theorem 16.** *(Large* :math:`b`.) *Let* :math:`P` *be the largest* :math:`p` *of the rows with* :math:`p > l`, *and let some row have* :math:`q < P` *and* :math:`q < r`. *Let* :math:`N` *be the weight of the rows known to have failed, and with* :math:`B > 0`
+
+.. math:: w^* = \frac{N}{\sum_{p = P > l} n \left( 1 - e^{- B (P - l)} \right)} , \qquad g = \min \{ q - P : P < q < \infty \} \; (\infty \text{ if there is none}) , \qquad \omega = e^{- B g / 2} .
+
+*Let* :math:`B (r - P) > 1` *for each finite* :math:`r > P`. *For a row known to have failed in a window that ends, and a number* :math:`\eta_0`, *put*
+
+.. math::
+
+    \rho(\eta_0) = \begin{cases} - \eta_0 \left( r - q - \frac1B \right) & q < r , \; r - q \ge \frac1B \\ \frac1B - (r - q) & q < r , \; r - q < \frac1B \\ (q - p) / (e^{B (q - p)} - 1) & q = r , \text{ not exact} \\
+    \frac1B & q = r , \text{ exact} \end{cases}
+
+*with 1 in the place of* :math:`\eta_0` *for an exact failure. Suppose that*
+
+*(a)*
+
+.. math::
+
+    w^* \sum_{p > l} n \, e^{- B (P - p)} \left( P - p + \tfrac1B \right) + \sum_{P < q < \infty} n \, (q - P) \, e^{- \zeta / 2} - \sum_{q \le P < r} n \, \eta_0 \, (P - q) + \sum_{q \le r \le P} n \, \rho(\eta_0) \; < \; 0 ,
+
+*with* :math:`\eta_0 = \eta(w^* e^{- B (P - q)})`, *or 1 for an exact failure, and* :math:`\zeta = e^{B (q - P - g / 2)} (1 - e^{- B (q - p)})`; *and (b), if* :math:`g < \infty`, *one of these two holds, T being the largest of P and all finite q and r:*
+
+.. math::
+
+    \sum_{r = \infty , \, \text{exact}} n + \eta(\omega) \sum_{r = \infty, \, q \le P , \, \text{not exact}} n \; > \; \omega \sum_{p > l} n , \qquad \text{or} \qquad \omega \sum_{p > l} n \, e^{- B (P - p)} \left( T - p + \tfrac1B \right) +
+    \sum_{q \le r < \infty} n \, \rho(\eta_1) \; < \; 0 ,
+
+*with* :math:`\eta_1 = \eta(\omega)` *for* :math:`q \le P` *and 0 for* :math:`q > P`. *Then the two slopes of the log-likelihood are zero together at no point with* :math:`b \ge B`. *And there is such a* :math:`B`.
+
+*Proof.* Let :math:`b \ge B` and both slopes be zero at :math:`(b, k)`. Put :math:`w = \Lambda(P)`. By :math:`\ell_c = 0` and (iv) :math:`\sum n z_0 \le N`. The rows with :math:`p = P > l` have :math:`z_0 = w (1 - e^{- b (P - l)})`. So :math:`w \le w^*`.
+
+*The case* :math:`w \ge e^{- b g / 2}`, *or* :math:`g = \infty`. Take :math:`\tau = P`. By (iii) the terms with :math:`z_0` add at most :math:`\sum n \Lambda(p) (P - p + \frac1b)`, and :math:`\Lambda(p) = w e^{- b (P - p)}`. Take the others row by row, for rows known to have failed.
+
+- :math:`P < q < \infty`: :math:`\eta(z_1) (m_1 - P) \le \eta(z_1) (q - P)`, and :math:`z_1 = w e^{b (q - P)} (1 - e^{- b (q - p)}) \ge \zeta`. Use (i). Its window, if it ends, ends at :math:`r > P`, and :math:`m_2 \ge r - \frac1b > P`: that term is below 0.
+- :math:`q \le P < r`: the window adds at most 0 in the same way. :math:`\eta(z_1)(m_1 - P) \le - \eta(z_1) (P - q)`, and :math:`z_1 \le \Lambda(q) \le w^* e^{- b (P - q)}`. An exact failure adds :math:`- (P - p)`.
+- :math:`q \le r \le P`: :math:`\eta(z_1) (m_1 - P) - \eta(z_2) (m_2 - P) = \eta(z_1) (m_1 - m_2) - (\eta(z_1) - \eta(z_2)) (P - m_2) \le \eta(z_1) (m_1 - m_2)`, as :math:`m_2 \le P`. For :math:`q < r`, :math:`m_1 - m_2 \le q - r + \frac1b`, and for :math:`q = r` it is at most :math:`d / (e^{b d} - 1)`
+  with :math:`d = q - p`, both by (ii). An exact failure has :math:`- (P - p) + \eta(z_2) (P - m_2) \le - (P - p) + P - r + \frac1b`. That is :math:`\rho` with :math:`b` for :math:`B`.
+
+A unit still running with :math:`r = \infty` has only its :math:`z_0`; in a window that ends it is a row with :math:`q = r`. So :math:`F_P` is at most the left side of (a), with :math:`b` in the place of :math:`B` (and in :math:`w^*`). Each term of that does not rise in :math:`b`: :math:`x e^{- b x}`, :math:`1 / b`, :math:`d / (e^{b d} - 1)` and :math:`w^*` fall, :math:`\zeta` and
+:math:`\eta_0` rise, and :math:`\rho` falls through its first two cases. So :math:`F_P < 0`.
+
+*The case* :math:`w < e^{- b g / 2}`. Then :math:`w < \omega`. Every :math:`z_0 \le \Lambda(p) \le w`. A range with :math:`q \le P` has :math:`z_1 \le w`. If the first inequality of (b) holds, :math:`\ell_c > 0` by (iv): an exact failure in a window without an end adds :math:`n`, a range there with :math:`q \le P` at least :math:`n \eta(\omega)`. If the
+second does, take :math:`\tau = T`. The terms with :math:`z_0` are as before, with :math:`T - p`. In a window without an end a row known to have failed adds at most 0, as :math:`m_1 \le q \le T`. In one that ends, with :math:`m_2 \le T`, all is as in the third point above with :math:`T` for :math:`P`, for an exact failure
+:math:`- (T - p) + \eta(z_2) (T - m_2) \le p - r + \frac1b`. So :math:`F_T < 0`. The terms do not rise in :math:`b`, as before.
+
+*There is such a B.* As :math:`B \to \infty`, :math:`w^*` tends to a number and :math:`\omega \to 0`. In (a) all terms above 0 tend to 0 (:math:`\zeta \to \infty` as :math:`q - P \ge g`), and :math:`\eta_0 \to 1` for :math:`q < P`. The row with :math:`q < P`, :math:`q < r` adds in the end no more than :math:`- n (P - q)` or
+:math:`- n (r - q)`, up to a term that goes to 0. In (b), if that row has :math:`r = \infty`, the left side of the first inequality is at least near :math:`n` and the right side goes to 0. If it has :math:`r < \infty`, the second sum tends to at most :math:`- n (r - q)`. :math:`\blacksquare`
+
+The hypothesis is that *no one age explains every row*. If one does, the likelihood tends to a limit as :math:`b \to \infty` at a fixed :math:`\Lambda` there, and its slope to 0: no end is shown for such rows.
+
+**Theorem 17.** *(Small* :math:`b`.) *Let some row have* :math:`l = - \infty` *and* :math:`p > - \infty`; *call these* :math:`R`. *Let* :math:`B |y| \le \frac12` *for every finite end y in the data, and with* :math:`x^+ = \max(x, 0)`, :math:`x^- = \max(-x, 0)` *put*
+
+.. math:: u^* = \frac{N}{\sum_R n \, e^{- B p^-}} .
+
+*Give each row the sum of those of these numbers whose description it meets (it can meet more than one): (1) for a row of R,* :math:`u^* e^{B p^+} B |p|` *for having run to p, and for a row with* :math:`- \infty < l < p`, :math:`u^* B (p - l) e^{B p^+} (1 + B |p|)`; *(2) for* :math:`l = - \infty` *and* :math:`r < \infty`, :math:`B |r|`; *(3) for* :math:`p = - \infty` *and* :math:`q < \infty`, :math:`B |q|`;
+*(4) for a row known to have failed in a window with* :math:`l` *and* :math:`r` *finite,* :math:`B (r - l)`; *(5) for a row with* :math:`p > - \infty` *known to have failed that is not of the kind (4), exact:* :math:`- (1 - B |p|)`, *and not exact:*
+
+.. math:: - \left( 1 - \tfrac12 z \right) \left( 1 - B \max(|p|, |q|) \right) , \qquad z = u^* B (q - p) \, e^{B q^+} < 2 .
+
+*If the sum over all rows of* :math:`n` *times these numbers is below 0, the two slopes are zero together at no point with* :math:`0 < b \le B`. *There is such a B if and only if some row is of the kind (5).*
+
+*Proof.* Let both be zero at :math:`(b, k)`, :math:`b \le B`, and put :math:`u = k / b = \Lambda(0)`. By :math:`\ell_c = 0` and (iv) :math:`\sum_R n \Lambda(p) \le N`, and :math:`\Lambda(p) = u e^{b p} \ge u e^{- B p^-}`. So :math:`u \le u^*`. The slope in :math:`\log b` with :math:`u` held is :math:`G = b \, \ell_b + \ell_c = 0`. In it each :math:`z_J` has the slope of its log
+:math:`s_J = 1 + b \, m_J`; for a stretch from :math:`- \infty` to :math:`e` that is :math:`b e` by (ii). An exact failure adds :math:`1 + b p`. It is shown that each row adds at least minus its number.
+
+(1) For :math:`R`, :math:`- z_0 s_0 = - \Lambda(p) \, b p`. For :math:`l > - \infty`, :math:`z_0 = u (e^{b p} - e^{b l}) \le u b (p - l) e^{b p^+}` and :math:`0 \le s_0 \le 1 + b p^+`. (2) and (3): :math:`0 \le \eta \le 1`, and :math:`s = b r` or :math:`b q`. (5) There is no window with two ends here, and that of a row with :math:`l = - \infty` is in (2). The exact failure is
+clear. For a range :math:`z_1 \le u b (q - p) e^{b q^+} \le z`, (i), and :math:`s_1 \ge 1 - b \max(|p|, |q|) > 0`. (4) With :math:`s_1 \ge 0` and :math:`\eta(z_1) \ge \eta(z_2)`, :math:`\eta(z_1) s_1 - \eta(z_2) s_2 \ge \eta(z_2) (s_1 - s_2) \ge - b (r - l)`, as both means are in the window; and :math:`1 + b p - \eta(z_2) s_2
+\ge b (p - m_2)` for an exact failure.
+
+The numbers do not fall as :math:`B` grows, so :math:`G > 0` at every :math:`b \le B`. As :math:`B \to 0` those of (1) to (4) go to 0 and those of (5) to :math:`-1`. :math:`\blacksquare`
+
+*Where every window starts somewhere* (:math:`l > - \infty` in every row) all is smooth at :math:`b = 0`, and the count begins there. *Not covered* are rows of which none is of :math:`R` though some have :math:`l = - \infty`, and those without a row of the kind (5): units looked at once, say, and others known only within windows with two ends. There the likelihood has
+a limit as :math:`b \to 0`, and the sign of its slope is a question of the next order in :math:`b`.
+
+**Theorem 18.** *(A strip.) Let* :math:`[b_1, b_2]` *be a strip,* :math:`m` *in it,* :math:`c(b) = c_0 + \varphi (b - m)` *any line for* :math:`\log k`, *and* :math:`x = k / e^{c(b)}`.
+
+*(a) Let* :math:`|\ell_c| \le s` *on the line, and* :math:`- \ell_{xx} \ge \mu > 0` *for* :math:`|x - 1| \le f`, *all over the strip, with* :math:`f < 1` *and* :math:`\delta = s / \mu \le f`. *Then at each b of the strip there is a best k, with* :math:`|x - 1| \le \delta`.
+
+*(b) Let* :math:`D = \ell_b + \varphi \, \ell_c`, *and let the ranges Q and C hold the second derivative of* :math:`\ell` *along the line's direction* :math:`(1, \varphi)` *and the derivative of D in c, at all b of the strip and all x with* :math:`|x - 1| \le \delta`. *Then the slope of the curve is, all over the strip, in*
+
+.. math:: D(m, c_0) + [b_1 - m, b_2 - m] \; Q + \left[ - \tfrac{\delta}{1 - \delta} , \; \delta \right] C ,
+
+*and the slope of that in* :math:`Q + \left[ 0, \; \max C^2 / ((1 - \delta)^2 \mu) \right]`.
+
+*(c) Let* :math:`[b_0, B]` *be cut into strips, each of one of these kinds: (1) no point of it has both slopes zero; (2) the first range of (b) does not hold 0; (3) the second does not, and the first, for the strip that is its one end alone, does not at either end. Let there be no point with both slopes zero for* :math:`0 < b < b_0` *or* :math:`b > B`. *Then the
+likelihood has exactly as many peaks as there are strips of the third kind with a slope above 0 at the left end and below 0 at the right.*
+
+*(d) Let every row known to have failed have a window that ends. A strip is of the kind (1) if all over it*
+
+.. math:: \sigma = \sum n \left( \tfrac12 E_2 - \tfrac12 E_1 - E_0 \right) < 0 , \qquad E_J = \int_J e^{b y} dy , \; E_1 = 0 \text{ for an exact failure, and } E_1 = E_2 = 0 \text{ for a unit with } r = \infty ,
+
+*or if for some* :math:`K > 0`, *which may be a multiple of* :math:`e^{- \varphi b}`, *all over it* :math:`\ell_c < 0` *at* :math:`k = K`, *and* :math:`F_\tau \ne 0`, *for some one* :math:`\tau`, *for all k with* :math:`0 < k \le K`.
+
+*Proof.* (a) At a given :math:`b`, :math:`\ell` is concave in :math:`x` (Theorem 2), with the slope :math:`\ell_c` at :math:`x = 1`. Going up the slope by :math:`t \le f`, it has fallen by :math:`\mu t` at least. So it changes its sign within :math:`s / \mu`, and as :math:`f < 1` that is at a :math:`k > 0`.
+
+(b) At the best :math:`k`, :math:`\ell_c = 0`, so the slope of the curve, :math:`\ell_b` there (Theorem 1), is :math:`D`. From :math:`(m, c_0)` go along the line to :math:`b`: :math:`D` changes by the second derivative along it. Then go in :math:`c` to the best: by :math:`\log x`, which is between :math:`\log (1 - \delta) \ge - \delta / (1 - \delta)` and :math:`\log(1 + \delta) \le
+\delta`. All the points passed have :math:`|x - 1| \le \delta`. The second derivative of the curve is :math:`\ell_{bb} - \ell_{bc}^2 / \ell_{cc}` (Theorem 1), which is the same in the coordinates :math:`(b, c - \varphi b)`: :math:`Q - C^2 / \ell_{cc}`. At the best :math:`k`, where :math:`\ell_x = 0`, :math:`\ell_{cc} = x^2 \ell_{xx} \le - (1 - \delta)^2 \mu`.
+
+(c) A peak of the likelihood, which is smooth, has both slopes zero. So it is in a strip of the third kind. There every :math:`b` has a best :math:`k`, by (a), and the points with both slopes zero are those of the curve's slope (Theorem 1). It is strictly monotone, and not 0 at the ends: one zero if the signs differ, and none if not. A zero at which it falls is a peak and one at
+which it rises is none (Theorem 1 (b)). Two strips share no zero, as none is at an end.
+
+(d) By Theorem 2 :math:`\ell` is concave in :math:`k > 0`. There are as many rows with a :math:`\log z_1` or a :math:`\log k` as with a :math:`\log z_2`, so :math:`\ell` is smooth in :math:`k` down to 0, with the slope :math:`\sigma` there: :math:`\log(1 - e^{- k E}) = \log k + \log E - \frac12 k E + \ldots`. If :math:`\sigma < 0` the slope in :math:`k` is below 0 at every
+:math:`k > 0`. In the other case it is below 0 from :math:`K` on, by concavity, and up to :math:`K` it is :math:`F_\tau` that is not 0. :math:`\blacksquare`
+
+*How the steps are checked.* The ranges are those of the ceiling (Theorems 10a and 10b), with outward rounding: :math:`Q` and :math:`C` are its :math:`D'` and :math:`S'`, and :math:`\mu` its :math:`\mu`, over the :math:`k` between as well. A strip of no kind is cut in two. The cutting can go on without end: where the slope of the curve and the slope of that are both 0 somewhere, where the best :math:`k` at a peak is
+next to 0 (then (a) does not reach it, and (d) cannot hold), or where a zero lies on a cut. It stops at a limit of the work, and the answer is *not known*, never another number. The sums of Theorems 16 and 17 are worked out in plain numbers, and called below 0 only by :math:`10^{-9}` of the size of all their terms.
+
+*The data of Theorem 7 have exactly three peaks,* and those on their strips: the shape at them is 0.90575, 0.12885 and 4.5777. **That rests on a computation** (``surpyval/univariate/parametric/fitters/_curve_count.py``), of some 0.2 s.
+
+**Theorem 19.** *(One parameter.) For an Exponential let* :math:`u = x`, *and for a Rayleigh* :math:`u = x^2`, *so that the cumulative hazard is* :math:`\theta u`. *On any rows in any windows that say something, the likelihood has one peak at most. It has one, and that is the best answer, if and only
+if both of these hold:*
+
+1. *some row has* :math:`p > l`;
+2. *a unit known to have failed has* :math:`r = \infty`, *or*
+
+   .. math:: \sum_{r < \infty} n \left( \frac{l + r}{2} - \frac{p + q}{2} \right) - \sum_{r = \infty} n \, (p - l) > 0 ,
+
+*all ends being values of* :math:`u`.
+
+*Proof.* The law of :math:`T = -u` is as in Theorem 2 (b), with :math:`\eta = \theta` and no other parameter. So the log-likelihood is strictly concave in :math:`\theta`, or linear and not level. Then it has one highest point if its slope is above 0 as :math:`\theta \to 0` and below 0 as :math:`\theta \to \infty`, and none if
+not. The two limits of the slope are worked out after Theorem 3: :math:`- \sum n (p - l)` as :math:`\theta \to \infty`, and as :math:`\theta \to 0` infinity where a unit is known to have failed in a window without an end, and else the sum above. :math:`\blacksquare`
+
 What a list of pieces has to hold
 ---------------------------------
 
@@ -890,8 +1037,8 @@ stretch rises with :math:`b`; so their ranges follow from ends, and those of pro
 What is open
 ------------
 
-- *Units found failed, intervals and running units in a window that ends,* for the Weibull and the Gompertz. Theorems 1 and 2 hold for them. Their slopes are not of the form in Theorem 4,
-  and ends :math:`b_0, b_1` are **not proven**.
+- *A Gompertz with units found failed, intervals or running units in a window that ends.* Theorems 1, 2, 16 and 18 hold for it, with :math:`b` of any sign in the last. An end on the side of :math:`b < 0` is **not
+  proven**, as it is not for a Weibull on the rows that Theorem 17 leaves out, or on rows that one age explains.
 - *The Normal, the LogNormal and the Gamma.* Theorems 1 and 2 hold, and steps can be checked in the same way with Theorem 1 (c). What is missing is the like of Theorem 4 (b): a proven end on each
   side beyond which the curve has no zero.
 - Whether a Weibull can have two peaks on failures with one right truncation, or on failures through any windows: **not known**.
