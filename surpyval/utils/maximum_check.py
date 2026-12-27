@@ -68,6 +68,7 @@ import numpy as np
 
 from surpyval.utils.aliases import is_own
 from surpyval.utils.errors import NotAvailable
+from surpyval.utils.no_maximum import STOPPED_SHORT
 from surpyval.utils.theorems import is_quoting, is_read
 
 #: What a fit can optimise, or solve, with the words for it.
@@ -343,6 +344,9 @@ def _grounds(theorem: str) -> str:
     return "argued: the proof is not written out yet"
 
 
+#: In place of the better parameters of an answer that was read back
+_NOT_KEPT = "not kept with the saved model"
+
 #: The answers that say of the fit itself what it is.
 SETTLED = ("proven", "peak", "root")
 #: Those that only estimating equations have, and those that they do not.
@@ -370,6 +374,8 @@ class MaximumCheck:
         - ``"exists"``: it is shown that some parameter values are the
           best, but not that the fit's are.
         - ``"beaten"``: ``params`` are better than the fit's, by ``by``.
+          Without ``params``, better ones are shown to exist, by ``by`` or
+          more, and cannot be named in the model's own parameters.
         - ``"none"``: it is shown that no parameter values are the best:
           others are always better.
         - ``"not known"``: none of these, and ``why`` says what is in the
@@ -382,10 +388,13 @@ class MaximumCheck:
         With ``"proven"``, the most that any parameter values can be better
         by, in the units of ``measure``.
     by : float or None
-        With ``"beaten"``, how much better ``params`` are.
+        With ``"beaten"``, how much better ``params`` are; without
+        ``params``, how much better others are at least.
     params : object
         With ``"beaten"``, the better parameters, in the order of the
         model's own; by part, a dictionary, for a model fitted in parts.
+        ``None`` where they are not named (of a part too). A saved model
+        does not keep them: read back, the words that say so are here.
     distance : float or None
         With ``"peak"`` and ``"root"``, the most that any estimate can be
         from it, in standard errors, where that is known.
@@ -505,10 +514,18 @@ class MaximumCheck:
         why: str = "",
         exists: "bool | None" = None,
     ) -> "MaximumCheck":
-        """``params`` are better than the fit's by ``by``."""
+        """``params`` are better than the fit's by ``by``. Where better ones
+        are shown to exist but cannot be named, ``params`` is ``None``, ``by``
+        is the least that they are better by, and ``why`` says how that is
+        known."""
         if not by > 0:
             raise ValueError(
                 f"by must be above 0, how much better params are; got {by!r}."
+            )
+        if params is None and not why:
+            raise ValueError(
+                "why must say how it is known that better parameters exist, "
+                "where params does not name them."
             )
         return cls("beaten", exists, by=float(by), params=params, why=why)
 
@@ -528,14 +545,20 @@ class MaximumCheck:
         if self.status == "proven" and self.maximum_exists is None:
             # (short of the best by no more than that, if there is one)
             answer = "no other values are better by more than the gap"
+        unnamed = self.status == "beaten" and self.params is None
+        if unnamed:
+            answer = "better parameter values than the fit's exist"
         if self.gap is not None:
             answer += f", within {self.gap:.3g}"
         if self.by is not None:
-            answer += f", by {self.by:.6g}"
+            answer += f", by {self.by:.6g}" + (" or more" if unnamed else "")
         if self.distance is not None:
             answer += f", within {self.distance:.3g} standard errors"
-        if self.status not in ("beaten", "not known"):
+        if unnamed or self.status not in ("beaten", "not known"):
+            # (better parameters that are named can be tried)
             answer += f", {_grounds(self.theorem)}"
+        if unnamed:
+            answer += "; they are not named"
         if self.status == "exists" and _STOPPED_SHORT in self.why:
             answer += "; this fit stopped short of it"
         elif self.status == "exists":
@@ -950,6 +973,11 @@ _STOPPED_SHORT = (
     "this fit stopped short of it, at the limit of its parameters: try "
     "another start (init)"
 )
+_UNBEATEN = (
+    "this fit ended at a limit of the family, and no other start that it "
+    "tried ended higher: the best may be hardly better than the limit, or "
+    "was not found"
+)
 _TWO_MEASURES = "its parts were fitted by different measures"
 _CHANGED = (
     "the parameters were changed after the fit, and what was found is not "
@@ -1031,7 +1059,12 @@ def maximum_check(model: Any) -> MaximumCheck:
             "Please report it, with the data."
         )
     answer = _agreed(answer, known)
-    if answer.status == "exists" and model.maximum == "no finite maximum":
+    short = getattr(model, "_stopped_short", "")
+    if answer.status == "exists" and short == "unbeaten":
+        answer = replace(answer, why=_both(_UNBEATEN, answer.why))
+    elif answer.status == "exists" and (
+        short or model.maximum == "no finite maximum"
+    ):
         answer = replace(answer, why=_both(_STOPPED_SHORT, answer.why))
     return replace(answer, measure=measure)
 
@@ -1218,7 +1251,7 @@ def check_parts(model: Any) -> MaximumCheck:
         )
     checks = {name: maximum_check(part) for name, part in parts.items()}
     answer = _checked_parts(checks)
-    if answer.status in ("not known", "beaten"):
+    if answer.status == "not known":
         return answer
     # those of the parts that the answer is about
     of = {k: c for k, c in checks.items() if c.status == answer.status}
@@ -1259,8 +1292,10 @@ def _checked_parts(checks: "dict[Any, MaximumCheck]") -> MaximumCheck:
         return MaximumCheck.root("each part is at a root of its equations")
     if "beaten" in found:
         better = {k: c for k, c in checks.items() if c.status == "beaten"}
+        params = {name: check.params for name, check in better.items()}
+        named_ones = any(value is not None for value in params.values())
         return MaximumCheck.beaten(
-            {name: check.params for name, check in better.items()},
+            params if named_ones else None,
             sum(float(check.by or 0.0) for check in better.values()),
             named("beaten"),
             exists=every,
@@ -1318,6 +1353,10 @@ def existence_entry(model: Any) -> dict:
             and (value != "" or field.name == "exists_theorem")
             and field.name not in ("params", "measure")
         }
+        if proof.params is not None:
+            out["maximum_check"]["params"] = _NOT_KEPT
+    if short := getattr(model, "_stopped_short", ""):
+        out["stopped_short"] = short
     try:
         known = existence(model)
     except Exception:
@@ -1366,6 +1405,8 @@ def _read_check(entry: Any) -> MaximumCheck:
     settled = {"exists": True, "root": True, "none": False}
     if status in settled and exists is not settled[status]:
         raise refuse(f"says {status!r} and maximum_exists {exists!r}")
+    if entry.get("params") not in (None, _NOT_KEPT):
+        raise refuse(f"can say of params only that they are {_NOT_KEPT!r}")
     names = ("why", "region", "theorem")
     texts = {name: entry.get(name, "") for name in names}
     there_is = entry.get("exists_theorem")
@@ -1379,6 +1420,7 @@ def _read_check(entry: Any) -> MaximumCheck:
         gap=entry.get("gap"),
         by=entry.get("by"),
         distance=entry.get("distance"),
+        params=entry.get("params"),
         exists_theorem=there_is,
         **texts,
     )
@@ -1395,8 +1437,16 @@ def restore_existence(model: Any, model_dict: dict) -> None:
         )
     proof = model_dict.get("maximum_check")
     check = None if proof is None else _read_check(proof)
+    short = model_dict.get("stopped_short", "")
+    if short and short not in STOPPED_SHORT:
+        raise ValueError(
+            f"The serialised 'stopped_short' must be one of "
+            f"{list(STOPPED_SHORT)}; got {short!r}."
+        )
     try:
         model._read_back = True
+        if short:
+            model._stopped_short = short
         if check is not None:
             model._proof = check
         if exists is not None:

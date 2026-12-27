@@ -17,8 +17,13 @@ from surpyval.recurrent import LloydLipow
 from surpyval.serialisation import SerialisableMixin
 from surpyval.tests.conformance.registry import CASES, fitted
 from surpyval.univariate.competing_risks import ParametricCompetingRisks
+from surpyval.univariate.parametric import optimised_fit
 from surpyval.univariate.parametric._maximum_exists import limit_to_beat
 from surpyval.univariate.parametric.distributions.weibull import Weibull_
+from surpyval.univariate.parametric.fitters._truncated_maximum import (
+    best_limit,
+    likelihood_at,
+)
 from surpyval.univariate.regression._fit_skeleton import LogLinearPhi
 from surpyval.univariate.regression.accelerated_life.power import Power_
 from surpyval.univariate.regression.proportional_hazards.proportional_hazards_fitter import (  # noqa: E501
@@ -255,6 +260,48 @@ def test_better_parameters_have_to_be_better():
         MaximumCheck.beaten([1, 2], 0.0)
 
 
+@pytest.mark.filterwarnings("ignore::UserWarning")
+def test_better_parameters_need_not_be_named(plugged):
+    """That there are better ones can be shown where they have no name in the
+    model's own parameters. It is a claim, so it says on what grounds."""
+    with pytest.raises(ValueError, match="why must say"):
+        MaximumCheck.beaten(None, 0.3)
+    better = MaximumCheck.beaten(None, 0.3, "a law nearby is better")
+    model = not_proven()
+    for said in (None, True):
+        plugged(said, better)
+        answer = model.maximum_check()
+        assert (answer.status, answer.params, answer.by) == (
+            "beaten",
+            None,
+            0.3,
+        )
+        assert answer.maximum_exists is said
+        text = repr(answer)
+        assert "better parameter values than the fit's exist, by 0.3" in text
+        assert "argued" in text and "they are not named" in text
+        assert "Better parameters:" not in text
+    # with them, nothing has to be argued
+    named = repr(MaximumCheck.beaten([1, 2], 0.3))
+    assert "not named" not in named and "argued" not in named
+    # saved with a model, and of a model in parts
+    model._proof = better
+    again = sp.from_dict(json.loads(model.to_json()))
+    assert again._proof == better
+    # (parameters that were named are not kept, and that is what is said)
+    model._proof = MaximumCheck.beaten([1, 2], 0.3)
+    once = sp.from_dict(json.loads(model.to_json()))
+    twice = sp.from_dict(json.loads(once.to_json()))
+    for each in (once, twice):
+        text = repr(each._proof)
+        assert "Better parameters: not kept with the saved model" in text
+        assert "not named" not in text and "argued" not in text
+    parts = {"a": better, "b": MaximumCheck.beaten([1, 2], 0.5)}
+    both = mc._checked_parts(parts)
+    assert both.params == {"a": None, "b": [1, 2]} and both.by == 0.8
+    assert mc._checked_parts({"a": better}).params is None
+
+
 def test_a_saved_answer_of_another_kind_is_refused():
     saved = {**not_proven().to_dict(), "maximum_exists": "yes"}
     with pytest.raises(ValueError, match="'maximum_exists' must be"):
@@ -382,6 +429,7 @@ def test_a_proof_is_of_the_parameters_that_were_proven():
         {"status": "peak", "maximum_exists": False},
         {"status": "peak", "distance": "near"},
         {"status": "beaten"},
+        {"status": "beaten", "by": 0.3, "params": [1, 2]},
         {"status": "none", "maximum_exists": True},
         {"status": "root"},
         {"status": "proven", "maximum_exists": True, "gap": 0.0, "why": 3},
@@ -1003,6 +1051,25 @@ def test_a_law_that_inherits_an_answer_is_not_proven_by_it(name):
         assert ("proven" in repr(model.maximum_check())) <= ours
 
 
+@pytest.mark.parametrize("what", ["law", "parameters"])
+def test_a_fit_changed_by_hand_is_not_saved_as_verified(what):
+    """What was proven is not about the law, or the parameters, that the
+    dictionary has."""
+    model = sp.Weibull.fit(X)
+    before = model.to_dict()
+    assert before["maximum"] == "verified" and "maximum_gap" in before
+    if what == "law":
+        model.dist = _users(sp.Weibull)
+    else:
+        model.params = [1.0, 9.0]
+    saved = model.to_dict()
+    assert saved["maximum"] == "not proven" and "maximum_gap" not in saved
+    assert model.maximum_check().status != "proven"
+    # (that there is a best answer is about the data and the law alone)
+    assert saved.get("maximum_exists") is model.maximum_exists
+    assert model.maximum_exists is (None if what == "law" else True)
+
+
 # Ten units with a covariate, and one beside it that the data cannot tell
 T = [4, 7, 9, 12, 15, 20, 3, 8, 11, 6]
 T_C = [0, 0, 1, 0, 0, 1, 0, 0, 0, 1]
@@ -1090,6 +1157,132 @@ def test_every_fitter_tells_a_class_of_the_users_own_apart():
         if not issubclass(kind, (ToldApart, SerialisableMixin))
     }
     assert left == NOT_TOLD_APART
+
+
+#: A chance of failure that hardly rises with age: the best Gompertz is
+#: above a constant one by less than a double can tell
+LEVEL = {"x": [27, 28, 29], "c": [1, -1, 1], "n": [7, 32, 28]}
+#: The default start ends in the Geometric limit, 2e-4 below the best
+SHORT = {
+    "x": [2, 9, 15, 16, 20, 27],
+    "c": [1, 0, 0, 1, 0, 1],
+    "n": [1, 23, 1, 7, 7, 34],
+}
+
+
+def test_no_fit_denies_a_best_answer_that_is_shown_to_exist():
+    with pytest.warns(UserWarning, match="There is a best answer") as said:
+        model = sp.Gompertz.fit(**LEVEL)
+    assert len(said) == 1 and "No finite maximum" not in str(said[0].message)
+    assert "no other start that was tried" in str(said[0].message)
+    assert model.maximum == "unverified" and model.maximum_exists is True
+    assert "no other start that it tried" in model.maximum_check().why
+    # its curvature is no better than that of one with no finite maximum
+    again = sp.from_dict(json.loads(json.dumps(model.to_dict())))
+    for each in (model, copy.deepcopy(model), again):
+        assert each.maximum == "unverified" and each.maximum_exists is True
+        with pytest.warns(UserWarning, match="did not reach the maximum"):
+            assert np.isnan(each.param_cb("rate")).all()
+    saved = {**model.to_dict(), "stopped_short": "by a mile"}
+    with pytest.raises(ValueError, match="'stopped_short' must be one of"):
+        sp.from_dict(saved)
+    # (a refit whose caller reads its label ends as it did)
+    with quiet_maximum_warnings():
+        assert sp.Gompertz.fit(**LEVEL).maximum == "no finite maximum"
+
+
+def test_a_best_answer_that_exists_is_looked_for_from_other_starts():
+    with quiet_maximum_warnings():
+        stopped = sp.BetaGeometric.fit(**SHORT)
+    assert stopped.maximum == "no finite maximum"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.BetaGeometric.fit(**SHORT)
+    assert model.maximum == "not proven" and model.maximum_exists is True
+    assert model.neg_ll() < stopped.neg_ll() - 1e-4
+
+
+def test_the_best_is_looked_for_by_the_data_too():
+    """The search ends at a shape of -18625, 0.30 below the best, and no
+    start about that is of use."""
+    ages, n = [27, 23, 2, 1, 6, 16], [33, 28, 34, 21, 25, 1]
+    model = sp.Gompertz.fit(ages, c=[1, 1, -1, 1, 1, -1], n=n)
+    assert model.maximum == "not proven"
+    assert model.neg_ll() == pytest.approx(78.9931, abs=1e-4)
+    assert model.params == pytest.approx([-2.28266, 0.65833], rel=1e-3)
+
+
+def test_a_likelihood_that_is_rounding_is_no_better_answer(monkeypatch):
+    """Seen through a window far from it, a narrow Gumbel's chance is 0 / 0
+    in doubles, and its log-likelihood came out at 0: it is -297."""
+    ages = {"x": [3, 3, 4, 20], "c": [1, -1, -1, -1], "tl": [0, 0, 0, 18]}
+    ages["n"] = [11, 33, 13, 11]
+    # (nothing shows a best answer: the fit is 0.0017 below the law that the
+    # family tends to, if 0.0006 above it by its own rounded likelihood)
+    with pytest.warns(UserWarning, match="No finite maximum"):
+        model = sp.Gumbel.fit(**ages)
+    assert model.maximum == "no finite maximum"
+    assert model.maximum_exists is None
+
+    # and were there one, the search from other starts would not take the 0
+    def yes(self):
+        self.answer = True
+        return True
+
+    monkeypatch.setattr(optimised_fit._BestExists, "__call__", yes)
+    with pytest.warns(UserWarning, match="stopped short of it") as said:
+        model = sp.Gumbel.fit(**ages)
+    assert model.maximum == "unverified"
+    assert model.neg_ll() == pytest.approx(24.74, abs=0.01)
+    # (what it names is a little nearer to the limit, and below it)
+    named = json.loads(str(said[0].message).partition("near init=")[2][:-1])
+    data = sp.SurpyvalData(**ages)
+    reached, higher = (
+        likelihood_at(sp.Gumbel, data, at) for at in (model.params, named)
+    )
+    assert reached < higher < best_limit(sp.Gumbel, data).log_likelihood
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize("name", ["Logistic", "GumbelLEV", "Normal", "Gumbel"])
+def test_the_search_from_other_starts_takes_every_kind_of_row(
+    name, monkeypatch
+):
+    """The family's own start is of failures at known ages alone: a Logistic
+    refused left censored rows, and a Normal data without a failure at a
+    known age, in place of the fit."""
+
+    def yes(self):
+        self.answer = True
+        return True
+
+    monkeypatch.setattr(optimised_fit._BestExists, "__call__", yes)
+    law = getattr(sp, name)
+    for data in (
+        dict(x=[3, 3, 4, 20], c=[1, -1, -1, -1], tl=[0, 0, 0, 18]),
+        dict(x=[5, 6, 9, 2], c=[1, 1, 1, -1], tl=[4, 4, 8, 0]),
+    ):
+        assert law.fit(**data).maximum == "unverified"
+    ranges = [[3, 5], [4, 9], [2, 2], [8, 8]]
+    for c in ([2, 2, 1, -1], [2, 2, 0, 1], [2, 2, -1, -1]):
+        starts = law._starts_by_data(sp.SurpyvalData(ranges, c))
+        assert len(starts) == 9 and np.isfinite(starts).all()
+
+
+def test_a_higher_fit_that_fails_its_checks_says_that_it_stopped_short(
+    monkeypatch,
+):
+    monkeypatch.setattr(optimised_fit, "PASSED_CHECKS", ())
+    with pytest.warns(UserWarning, match="this fit stopped short") as said:
+        model = sp.BetaGeometric.fit(**SHORT)
+    assert model.maximum == "unverified"
+    named = str(said[0].message).partition("near init=")[2].rstrip(".")
+    monkeypatch.undo()
+    better = sp.BetaGeometric.fit(**SHORT, init=json.loads(named))
+    assert better.maximum == "not proven"
+    assert better.neg_ll() < model.neg_ll() - 1e-4
+    assert model.to_dict()["stopped_short"] == "short"
+    assert "stopped short of it" in model.maximum_check().why
 
 
 def _own(name):
