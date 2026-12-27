@@ -483,26 +483,29 @@ cases = [
 
 [[row]]
 section = "One sample, by maximum likelihood"
-models = "Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull"
+models = "Weibull, Gumbel, GumbelLEV"
 data = "With truncation, any censoring"
 measure = "likelihood"
 exists = "tested"
 exists_on = "where the rows do not settle it, the fit has to beat the simpler laws"
+peaks = "no limit"
+peaks_on = "on units found failed or still running, with windows shut at both ends among them"
 proven = "some"
-on = "Weibull and Gumbel: failures and right censored rows, with left truncation; Normal and LogNormal: failures, truncated on either side, or failures and right censored rows, with left truncation"
+on = "any rows in any windows, up to about 100 different rows (50 for a GumbelLEV), where the ceiling over all the other laws comes out below the fit"
+on_request = "the same with more different rows"
 where = [
+    "univariate/parametric/fitters/_curve_ceiling.py",
     "univariate/parametric/fitters/_truncated_maximum.py",
     "univariate/parametric/fitters/one_peak.py",
     "univariate/parametric/fitters/concave.py",
     "Parametric Estimation",
 ]
 cases = ["Weibull[xcnt]"]
-examples = ["sp.Weibull.fit(X, tl=1)", "sp.LogNormal.fit(X, c=C, tl=1)", "sp.Logistic.fit(X, tl=1)"]
+examples = ["sp.Weibull.fit(X, tl=1)", "sp.Gumbel.fit(X, c=C, tl=1)", "sp.GumbelLEV.fit(X, tl=1, tr=30)"]
 needs = "Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. (An interval that starts where its own window does only says that the unit failed by its end, and one that ends where its window does only that it was running at its start.) A GumbelLEV also needs that no failure is at the end of its own window, or that enough other units outweigh it. Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to."
 needs_is = "enough"
-none_where = "One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running; or, for a GumbelLEV, a failure at the end of its own window raises the likelihood without limit; or, for a Weibull, LogNormal, Normal and Gumbel with every unit entered late, the failures come too early: with y the age (its log for the first two) and l its value at entry, their mean y is below sum(y^2 - l^2) / (2 sum(y - l)) over all the units."
+none_where = "One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running; or, for a GumbelLEV, a failure at the end of its own window raises the likelihood without limit; or, for a Weibull and a Gumbel with every unit entered late, the failures come too early: with y the age (its log for a Weibull) and l its value at entry, their mean y is below sum(y^2 - l^2) / (2 sum(y - l)) over all the units."
 just_enough = [
-    "sp.LogNormal.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])",
     "sp.Weibull.fit([6, 6, 3, 2, 2, 4, 5], c=[-1, -1, -1, 1, 1, 1, 1], tl=[0] * 6 + [1])",
     "sp.Weibull.fit([[3, 3], [2, 2], [3, 3], [2, 8]], c=[-1, -1, -1, 2], n=[3, 1, 2, 3], tl=[0, 0, 0, 1], tr=[8, 6, 6, float('inf')])",
 ]
@@ -512,6 +515,42 @@ just_short = [
     "sp.GumbelLEV.fit([2, 5, 6], tr=[2, float('inf'), float('inf')])",
 ]
 
+[row.proofs]
+peaks = ["proofs/counting_peaks: Theorem 8"]
+fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11"]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "LogNormal, LogLogistic, Normal, Logistic, DiscreteWeibull"
+data = "With truncation, any censoring"
+measure = "likelihood"
+exists = "tested"
+exists_on = "where the rows do not settle it, the fit has to beat the simpler laws"
+peaks = "no limit"
+peaks_on = "for the LogNormal and the Normal, on units found failed or still running, with windows shut at both ends among them"
+proven = "some"
+on = "Normal and LogNormal: failures, truncated on either side, or failures and right censored rows, with left truncation"
+where = [
+    "univariate/parametric/fitters/_truncated_maximum.py",
+    "univariate/parametric/fitters/one_peak.py",
+    "univariate/parametric/fitters/concave.py",
+    "Parametric Estimation",
+]
+examples = ["sp.LogNormal.fit(X, c=C, tl=1)", "sp.Logistic.fit(X, tl=1)"]
+needs = "Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. (An interval that starts where its own window does only says that the unit failed by its end, and one that ends where its window does only that it was running at its start.) Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to."
+needs_is = "enough"
+none_where = "One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running; or, for a LogNormal and a Normal with every unit entered late, the failures come too early: with y the age (its log for a LogNormal) and l its value at entry, their mean y is below sum(y^2 - l^2) / (2 sum(y - l)) over all the units."
+just_enough = [
+    "sp.LogNormal.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])",
+]
+just_short = [
+    "sp.LogNormal.fit([2.1, 9, 9, 9], c=[0, 1, 1, 1], tl=[2] * 4)",
+    "sp.Logistic.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])",
+]
+
+[row.proofs]
+peaks = ["proofs/counting_peaks: Theorem 8"]
+
 [[row]]
 section = "One sample, by maximum likelihood"
 models = "Gompertz"
@@ -519,14 +558,19 @@ data = "With truncation"
 measure = "likelihood"
 exists = "when proven"
 proven = "some"
-on = "failures and right censored rows, with left truncation"
+on = "failures and right censored rows, with left truncation; any other rows in any windows, up to about 50 different rows, where the ceiling over all the other laws comes out below the fit"
+on_request = "the same with more different rows"
 where = [
+    "univariate/parametric/fitters/_curve_ceiling.py",
     "univariate/parametric/fitters/concave.py",
     "Parametric Estimation",
 ]
 examples = ["sp.Gompertz.fit(X, tl=1)"]
 counted = "with a right truncation, unless some unit without one, running after its entry, is known to have failed by a later age"
 counted_fits = ["sp.Gompertz.fit(X, tl=1, tr=30)"]
+
+[row.proofs]
+fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -1147,6 +1191,25 @@ just_short = ["sp.RoystonParmarPH.fit([4, 7, 9, 11, 13], Z=[[0], [0], [0], [0], 
 
 [[row]]
 section = "Parametric regression"
+models = "``LogNormalPH``, ``PH(LogLogistic)``"
+data = "Any"
+measure = "likelihood"
+exists = "not known"
+exists_on = "data shown to have none are refused"
+peaks = "more than one"
+peaks_on = "with the baseline's ``sigma`` or ``beta`` held (``fixed``), on failures alone"
+proven = "no"
+where = ["univariate/regression/_no_maximum.py"]
+cases = ["LogNormalPH"]
+examples = ["sp.PH(sp.LogLogistic).fit(X, Z=Z)"]
+none_where = "There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say."
+just_short = ["sp.LogNormalPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])"]
+
+[row.proofs]
+peaks = ["proofs/ph_one_curve: Theorem 10"]
+
+[[row]]
+section = "Parametric regression"
 models = "The other proportional hazards, accelerated failure time and proportional odds models"
 data = "Any"
 measure = "likelihood"
@@ -1155,7 +1218,6 @@ exists_on = "data shown to have none are refused"
 proven = "no"
 where = ["univariate/regression/_no_maximum.py"]
 cases = [
-    "LogNormalPH",
     "GammaPH",
     "NormalPH",
     "LogisticPH",
@@ -1171,7 +1233,7 @@ cases = [
     "PO[DiscreteWeibull]",
 ]
 none_where = "There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say."
-just_short = ["sp.LogNormalPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])"]
+just_short = ["sp.GammaPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])"]
 
 [[row]]
 section = "Parametric regression"
@@ -2415,11 +2477,29 @@ cells.both = {failures = "proven", running = "proven", mixed = "proven", inspect
 
 [[line]]
 table = "with"
-models = "Weibull, Gumbel"
-families = ["Weibull", "Gumbel"]
-cells.left = {failures = "mostly tested, proven", running = "mostly tested, proven", mixed = "mostly tested", inspected = "mostly tested"}
-cells.right = {failures = "mostly tested", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
-cells.both = {failures = "mostly tested", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
+models = "Weibull, Gumbel, GumbelLEV"
+families = ["Weibull", "Gumbel", "GumbelLEV"]
+cells.left = {failures = "mostly tested, proven", running = "mostly tested, proven", mixed = "mostly tested, proven", inspected = "mostly tested, proven"}
+cells.right = {failures = "mostly tested, proven", running = "mostly tested, proven", mixed = "mostly tested, proven", inspected = "mostly tested, proven"}
+cells.both = {failures = "mostly tested, proven", running = "mostly tested, proven", mixed = "mostly tested, proven", inspected = "mostly tested, proven"}
+
+[line.proofs.left]
+failures = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11"]}
+running = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11"]}
+mixed = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11"]}
+inspected = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11"]}
+
+[line.proofs.right]
+failures = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11"]}
+running = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11"]}
+mixed = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11"]}
+inspected = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11"]}
+
+[line.proofs.both]
+failures = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11"]}
+running = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11"]}
+mixed = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11"]}
+inspected = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11"]}
 
 [[line]]
 table = "with"
@@ -2431,8 +2511,8 @@ cells.both = {failures = "mostly tested, proven", running = "mostly tested", mix
 
 [[line]]
 table = "with"
-models = "LogLogistic, Logistic, GumbelLEV, DiscreteWeibull"
-families = ["LogLogistic", "Logistic", "GumbelLEV", "DiscreteWeibull"]
+models = "LogLogistic, Logistic, DiscreteWeibull"
+families = ["LogLogistic", "Logistic", "DiscreteWeibull"]
 cells.left = {failures = "mostly tested", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
 cells.right = {failures = "mostly tested", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
 cells.both = {failures = "mostly tested", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
@@ -2441,9 +2521,27 @@ cells.both = {failures = "mostly tested", running = "mostly tested", mixed = "mo
 table = "with"
 models = "Gompertz"
 families = ["Gompertz"]
-cells.left = {failures = "proven", running = "proven", mixed = "open", inspected = "open"}
-cells.right = {failures = "open", running = "open", mixed = "open", inspected = "open"}
-cells.both = {failures = "open", running = "open", mixed = "open", inspected = "open"}
+cells.left = {failures = "proven", running = "proven", mixed = "proven", inspected = "proven"}
+cells.right = {failures = "proven", running = "proven", mixed = "proven", inspected = "proven"}
+cells.both = {failures = "proven", running = "proven", mixed = "proven", inspected = "proven"}
+
+[line.proofs.left]
+failures = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12"]}
+running = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12"]}
+mixed = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12"]}
+inspected = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12"]}
+
+[line.proofs.right]
+failures = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12"]}
+running = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12"]}
+mixed = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12"]}
+inspected = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12"]}
+
+[line.proofs.both]
+failures = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12"]}
+running = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12"]}
+mixed = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12"]}
+inspected = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12"]}
 
 [[line]]
 table = "with"
