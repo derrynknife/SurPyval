@@ -93,6 +93,7 @@ from . import _other_peaks as _peaks
 from ._likelihood_ratio import LikelihoodRatioMixin
 from ._lr_constant_chance import infinite_ends
 from ._moments import shifted_moment
+from ._peak_table import ComparesPeaksMixin, number_to_save
 from ._residual_means import horizons, refuse_discrete
 from .probability_plotting import (
     adjust_heuristic,
@@ -831,6 +832,7 @@ def _crossing_out(
 class Parametric(
     ParameterBoundsMixin,
     LikelihoodRatioMixin,
+    ComparesPeaksMixin,
     InformationCriteriaMixin,
     DiagnoseMixin,
     SerialisableMixin,
@@ -905,9 +907,14 @@ class Parametric(
         one peak is not proven, with every parameter free and no option. An
         empty list says that none is known, not that there is none. The fit
         warns of a peak that the data cannot tell from its own. To compare
-        what the two say of a quantity, ask a model of the other's
-        parameters: ``surv.Weibull.from_params(model.other_peaks[0].params)
-        .sf(100)`` beside ``model.sf(100)``.
+        what they say of the life, call :meth:`compare_peaks`; for anything
+        else ask a model of the other's parameters:
+        ``surv.Weibull.from_params(model.other_peaks[0].params)``.
+    n_peaks : int or None
+        How many peaks of the likelihood are known, the fit's own included:
+        1 where a theorem says that there is one at most, else 1 and the
+        ``other_peaks`` that a search found. ``None`` where nothing has
+        looked. :meth:`peak_count` says how sure the number is.
     hess_inv : ndarray
         The inverse Hessian of the negative log-likelihood at the fitted
         parameters, the distribution's parameters' block (the curvature
@@ -1216,6 +1223,8 @@ class Parametric(
         out.maximum = restored_maximum(model_dict, out.maximum)
         out.maximum_gap = restored_gap(model_dict)
         out._other_peaks = _peaks.from_entry(model_dict)
+        out._n_peaks = model_dict.get("n_peaks")
+        out._peaks_of = np.array(out.params, dtype=float)
         out._no_highest_point = bool(model_dict.get("no_highest_point"))
         # Whether the fit had no maximum, so that the bounds of a model
         # restored without its data refuse (#1862); a dict written before
@@ -1362,7 +1371,8 @@ class Parametric(
         # the same model, so it needs no newer schema.
         out["maximum"] = self.maximum
         out.update(gap_entry(self.maximum_gap))
-        out.update(_peaks.to_entry(self._other_peaks))
+        number = number_to_save(self, with_data)
+        out.update(_peaks.to_entry(self._other_peaks, number))
         out.update(
             {"no_highest_point": True} if self._no_highest_point else {}
         )
@@ -1902,6 +1912,7 @@ class Parametric(
             peak._replace(params=rescale.moved(peak.params, roles, d)[0])
             for peak in self._other_peaks
         )
+        out._peaks_of = np.array(params, dtype=float)
         if self.offset:
             out.gamma = float(self.gamma) / d
             upper = out.bounds[out.param_map["gamma"]][1]
