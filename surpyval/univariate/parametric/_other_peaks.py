@@ -116,7 +116,8 @@ def warn_of_a_near_one(
         f"well. The fit is the better, {in_words(names, params)}; the "
     )
     where = f"has another peak at {in_words(names, at(first))}, whose log"
-    if model.method == "MPS":
+    # (a regression, with no ``method``, has them of its likelihood alone)
+    if getattr(model, "method", "MLE") == "MPS":
         warnings.warn(
             f"{two}product of spacings {where} is only {first.below:.3g} "
             f"lower{also}. A likelihood ratio as small would not tell the two "
