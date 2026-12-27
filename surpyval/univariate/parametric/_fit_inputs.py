@@ -197,6 +197,101 @@ def _row_sets(
     return lower, upper, c
 
 
+def best_step(surv_data: SurpyvalData) -> float:
+    """The highest log-likelihood that a fit with a limited share tends to as
+    its law gathers at one age: a share ``w`` fails there, the others never.
+    No failure is at a known age here.
+
+    By an age the share failed is 0, or ``w`` from the step on, and 1 is
+    reached at infinity only. So each row's chance is ``w``, ``1 - w``, 1 or 0,
+    the same for every step between two of the ages in the data, and the best
+    ``w`` is the share of the rows of the first two kinds that failed. A
+    window that ends before the step, or that starts after it and ends, holds
+    next to nothing of the law, and that at its end next to the step: a row
+    that reaches this end is certain. Where rows meet at the age itself the law
+    can be split there (:func:`_split_step`).
+
+    (Not counted: a share that tends to 1 as the law gathers, so that those
+    that never fail are weighed against the law's tail beyond a late entry.
+    The value is then too low.)"""
+    xl, xr, c = _rows_as_read(surv_data)
+    tl = np.asarray(surv_data.tl, dtype=float)
+    tr = np.asarray(surv_data.tr, dtype=float)
+    n = np.asarray(surv_data._likelihood_counts(), dtype=float)
+    low = np.maximum(np.where(c == -1, -np.inf, xl), tl)
+    high = np.minimum(np.where(c == 1, np.inf, xr), tr)
+    ages = np.unique(np.concatenate([low, high, tl, tr]))
+    best = -np.inf
+    for age in ages[ages > -np.inf]:
+        # (0 before the step, 1 from it on, 2 at infinity)
+        by_low, by_high, by_tl, by_tr = (
+            (v >= age) * 1 + np.isposinf(v) for v in (low, high, tl, tr)
+        )
+        after = (by_tl == 1) & (by_tr == 1) & (low == tl)
+        before = (by_tr == 0) & (high == tr)
+        if np.any((by_low == by_high) & ~(after | before)):
+            continue
+        whole = (by_tl == 0) & (by_tr == 2)
+        fails = float(np.sum(n[whole & (by_low == 0) & (by_high == 1)]))
+        runs = float(np.sum(n[whole & (by_low == 1)]))
+        kinds = [v for v in (fails, runs) if v > 0]
+        best = max(best, sum(v * np.log(v / (fails + runs)) for v in kinds))
+    ends = np.array([low, high, tl, tr])
+    for age in ages[np.isfinite(ages)]:
+        # (a row alone at the age is best served by all or nothing there)
+        if np.sum(np.any(ends == age, axis=0)) > 1:
+            best = max(best, _split_step(ends, n, age))
+    return float(best)
+
+
+def _split_step(ends: npt.NDArray, n: npt.NDArray, age: float) -> float:
+    """The highest log-likelihood of the laws of :func:`best_step` that gather
+    at ``age`` with a part of the share just before it and the rest just after
+    it, as they can where their place tends to it as fast as their spread to
+    0.
+
+    A unit fails before, after, or never. A row, and its window, holds one of
+    the three, two that follow each other, all, or none. ``ends`` are the
+    lower and upper ends of the rows, and of their windows. (Without
+    windows ``_edge_laws.one_step`` has it in closed form.)"""
+    from scipy.optimize import minimize
+    from scipy.special import logsumexp
+
+    # (how many of the three are over by each end)
+    over = (ends >= age) * 1 + (ends > age) + np.isposinf(ends)
+    low, high, first, last = over
+    none = low == high
+    # (a window without any of them, and a row that reaches its nearer end)
+    sure = (first == last) & np.where(
+        last == 0, ends[1] == ends[3], ends[0] == ends[2]
+    )
+    if np.any(none & ~sure):
+        return -np.inf
+    if np.all(none):
+        return 0.0
+    kinds, of = np.unique(over[:, ~none], axis=1, return_inverse=True)
+    weight = np.bincount(np.ravel(of), n[~none], kinds.shape[1])
+    three = np.arange(3)[:, None]
+    held = (three >= kinds[0]) & (three < kinds[1])
+    seen = (three >= kinds[2]) & (three < kinds[3])
+
+    def fall(odds: npt.NDArray) -> tuple[float, npt.NDArray]:
+        logs = np.array([*odds, 0.0])[:, None]
+        value, slope = 0.0, np.zeros(3)
+        for cells, sign in ((held, -1.0), (seen, 1.0)):
+            among = np.where(cells, logs, -np.inf)
+            total = logsumexp(among, axis=0)
+            value += sign * float(weight @ total)
+            slope += sign * (np.exp(among - total) @ weight)
+        return value, slope[:2]
+
+    starts = [(0.0, 0.0), (3.0, 0.0), (-3.0, 0.0), (0.0, 3.0), (0.0, -3.0)]
+    ask: dict = dict(jac=True, method="L-BFGS-B", bounds=[(-60, 60)] * 2)
+    ask["options"] = {"ftol": 1e-15, "gtol": 1e-10}
+    found = [minimize(fall, start, **ask).fun for start in starts]
+    return -float(min(found))
+
+
 def too_few_distinct(
     surv_data: SurpyvalData, n_free: int, plain: bool = True
 ) -> int | None:
@@ -533,7 +628,9 @@ class FitInputsMixin:
         """After the search of a maximum-likelihood fit: the law above it,
         where it ended at an ordinary peak, which is kept as a local maximum
         (:meth:`_limit_above`). Where it did not, data proven to have no
-        maximum are refused."""
+        maximum are refused. (And so is one below a step where nothing else
+        reads the data: :meth:`_refuse_below_a_step`.)"""
+        self._refuse_below_a_step(surv_data, results, told)
         answer, at_a_peak = self._limit_above(surv_data, results, told)
         if answer is None or at_a_peak:
             return None if answer is None else answer.limit
@@ -557,6 +654,45 @@ class FitInputsMixin:
             "The standard errors and the bounds describe the likelihood "
             "around the reported parameters only",
             limit.advice or "compare the fit with another distribution's",
+        )
+        return True
+
+    def _warn_if_below_a_step(
+        self, surv_data: SurpyvalData, results: dict, told: dict
+    ) -> bool:
+        """Warn, and return ``True``, where a fit with a limited share, of
+        units only found failed or still running, is below a share that fails
+        at one age (:func:`best_step`)."""
+        c = np.asarray(surv_data.c)
+        if not told["lfp"] or told["zi"] or told["offset"] or np.any(c == 0):
+            return False
+        gathers = _POINT_MASS_FAMILIES | {"InverseGaussian", "Gompertz"}
+        if canonical_name(self) not in gathers or not is_own(self):
+            return False
+        at = -float(results["_neg_ll"])
+        step = best_step(surv_data) if np.any(c == 1) else -np.inf
+        if not step > at + 1e-6:
+            return False
+        what = "one under which a share of the units fails at one age"
+        return self._warn_of_a_limit_above(LimitLaw(step, what), results)
+
+    def _warn_of_a_run_off_above(
+        self, ran_off: "tuple[float, list[str]] | None", results: dict
+    ) -> bool:
+        """Warn, and return ``True``, where the fit is at a peak below what a
+        search reached on which parameters ran off (``ran_off``: that
+        log-likelihood, and their names)."""
+        at = -float(results["_neg_ll"])
+        if ran_off is None or not ran_off[0] > at + 1e-6:
+            return False
+        warn_local_maximum(
+            f"the {self.name} likelihood is higher where "
+            f"{' and '.join(ran_off[1])} "
+            f"run{'s' if len(ran_off[1]) == 1 else ''} off (log-likelihood "
+            f"{ran_off[0]:.7g} against {at:.7g}), with no maximum found there",
+            "The standard errors and the bounds describe the likelihood "
+            "around the reported parameters only",
+            "compare the fit with another distribution's",
         )
         return True
 
@@ -637,18 +773,75 @@ class FitInputsMixin:
                     "up to it. Check that tr, or leave the row out."
                 )
         if region is not None:
-            raise NoFiniteMaximumError(
-                f"The {self.name} likelihood has no maximum on this data: "
-                f"a single failure time {region} is consistent with every "
-                f"observation, so a distribution ever more concentrated "
-                f"there explains the data ever better, and the fit would "
-                f"run off to a degenerate spike. Provide observations "
-                f"that disagree about when the failures happened, or fix "
-                f"a parameter with `fixed=`."
-            )
+            raise NoFiniteMaximumError(self._one_time_words(region))
+        # (a step whose every row is certain cannot be beaten)
+        region = self._share_at_one_time(surv_data, offset, lfp)
+        if region is not None and best_step(surv_data) >= -1e-9:
+            raise NoFiniteMaximumError(self._one_time_words(region))
+
+    def _one_time_words(self, region: str) -> str:
+        return (
+            f"The {self.name} likelihood has no maximum on this data: "
+            f"a single failure time {region} is consistent with every "
+            f"observation, so a distribution ever more concentrated "
+            f"there explains the data ever better, and the fit would "
+            f"run off to a degenerate spike. Provide observations "
+            f"that disagree about when the failures happened, or fix "
+            f"a parameter with `fixed=`."
+        )
+
+    def _share_at_one_time(
+        self, surv_data: SurpyvalData, offset: bool, lfp: bool
+    ) -> str | None:
+        """The time that explains every unit that failed, where a limited
+        share explains those still running and no failure is at a known age. A
+        member that tells the running units apart can be likelier than a share
+        that fails at that time (#2348), and only such a one is given
+        (:meth:`_refuse_below_a_step`)."""
+        if not lfp or self._point_mass_region(surv_data, offset, lfp):
+            return None
+        return self._point_mass_region(surv_data, offset, lfp, chances=True)
+
+    def _unread_share(
+        self, surv_data: SurpyvalData, offset: bool = False, hr: float = 1.0
+    ) -> str | None:
+        """:meth:`_share_at_one_time` of a fit with a limited share, on data
+        that nothing else reads."""
+        options = (offset, True, False, None)
+        if covered(self, surv_data, *options, hr):
+            return None
+        if windows_decide(self, surv_data, *options):
+            return None
+        return self._share_at_one_time(surv_data, offset, True)
+
+    def _refuse_below_a_step(
+        self, surv_data: SurpyvalData, results: dict, told: dict
+    ) -> None:
+        """Refuse a fit with a limited share, on data that one failure time
+        explains (:meth:`_share_at_one_time`) and that nothing else reads, but
+        an ordinary peak above every step (:func:`best_step`). A fit above
+        them that is no peak is on its way to another limit: an ExpoWeibull's
+        to a power law that stops at an age."""
+        if not told["lfp"] or told["zi"]:
+            return
+        region = self._unread_share(surv_data, told["offset"], told["hr"])
+        if region is None:
+            return
+        above = -float(results["_neg_ll"]) - best_step(surv_data)
+        params, share = results["params"], float(results["lfp_p"])
+        kept = above > 1e-6 and (
+            bool(told["offset"])
+            or is_ordinary_peak(self, surv_data, params, 0.0, share, 1.0)
+        )
+        if not kept:
+            raise NoFiniteMaximumError(self._one_time_words(region))
 
     def _point_mass_region(
-        self, surv_data: SurpyvalData, offset: bool, lfp: bool
+        self,
+        surv_data: SurpyvalData,
+        offset: bool,
+        lfp: bool,
+        chances: bool = False,
     ) -> str | None:
         """Where a single failure time consistent with every row of the
         data lies, if this family can concentrate its mass there; else
@@ -670,8 +863,9 @@ class FitInputsMixin:
         censored rows are explained by the units that never fail, so they
         are left out. An exact failure at that time leaves the likelihood
         without a limit; with none, that time is only sure to be the best
-        where no unit is still running. Only the families that approach a point
-        mass anywhere in their support are checked (``_POINT_MASS_FAMILIES``,
+        where no unit is still running (``chances`` gives it all the same).
+        Only the families that approach a point mass anywhere in their support
+        are checked (``_POINT_MASS_FAMILIES``,
         and any scale family given an offset); a one-parameter family such
         as the Exponential has a maximum on such data.
 
@@ -700,7 +894,7 @@ class FitInputsMixin:
             kept = c != 1
             running = not np.all(kept)
             lower, upper, c = lower[kept], upper[kept], c[kept]
-            if running and not np.any(c == 0):
+            if running and not np.any(c == 0) and not chances:
                 # (units found failed by an age, or within an interval, have
                 # chances: a law at the one time is likely, and a member that
                 # tells the running units apart can be likelier, #2348)
