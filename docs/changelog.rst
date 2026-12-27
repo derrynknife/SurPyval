@@ -13,6 +13,13 @@ v0.37 (unreleased)
   The search for a second peak also no longer lets numpy's ``RuntimeWarning`` out (#2391).
 - A proportional hazards fit with a link and limits of your own could run for ever where
   one group has no failures; it now ends, with a warning (#2397).
+- **Regressions with a Gompertz baseline could be wrong in 0.36 on data truncated on both
+  sides.** Where the hazard falls steeply and units were seen only because they failed in a
+  late window, the estimates and the log-likelihood of a proportional hazards, accelerated
+  failure time, proportional odds, additive hazards or distributional fit could be off,
+  mostly without a warning, and the log-likelihood could be impossibly high. Data with
+  units still running, or only found failed, are most at risk. The fault is new in 0.36:
+  **fit again** if you fitted such data with it (#2401).
 
 v0.36 (27 December 2026)
 ------------------------
