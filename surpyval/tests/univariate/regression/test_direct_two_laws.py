@@ -135,3 +135,24 @@ def test_saved_and_restored(name):
     np.testing.assert_array_equal(model.params, again.params)
     assert again.how == "MPS"
     assert "least squares on the log ages" in repr(again)
+
+
+def test_a_count_far_above_the_others():
+    """A million units at one age leave a spread in which another age has a
+    chance of 0 to the digits: the refusal spoke of an optimiser."""
+    x, Z, _ = _sample(8, size=12)
+    n = np.ones(12, dtype=int)
+    n[3] = 10**6
+    with pytest.raises(ValueError, match="one count far above the others"):
+        sp.LogNormalAFT.fit(x, Z, n=n, how="MOM")
+
+
+def test_a_difference_of_restricted_means_has_a_way_out():
+    x, Z, _ = _sample(9)
+    model = sp.LogNormalAFT.fit(x, Z, how="MPS")
+    with pytest.raises(ValueError, match="ask param_cb, rmst_cb"):
+        model.rmst_diff(3.0, [0, 0], [1, 0])
+    low, high = np.ravel(
+        model.rmst_cb(3.0, [0, 0], method="bootstrap", random_state=1)
+    )
+    assert 0 < low < high < 3

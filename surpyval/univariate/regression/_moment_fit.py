@@ -184,8 +184,8 @@ def _check_data(where: str, how: str, data: "SurpyvalData") -> None:
             where,
             how,
             f"needs every age of failure, and {n[c != 0].sum():g} of the "
-            f"{n.sum():g} units are censored: the mean of the ages is not "
-            "known then. Use how='MLE', which takes them.",
+            f"{n.sum():g} units are censored: the moments of the ages are "
+            "not known then. Use how='MLE', which takes them.",
         )
     t = np.asarray(data.t, dtype=float)
     # (nobody fails before 0, so a window from there says nothing)
@@ -265,6 +265,15 @@ def fit_by_moments(
 
     with np.errstate(all="ignore"):
         neg_ll = float(fitter.neg_ll(data, *params))
+    if not np.isfinite(neg_ll):
+        raise _refuse(
+            where,
+            how,
+            "found its answer, and by it some unit's age has a chance that is "
+            "0 to the digits of the computer: one age is too far from the "
+            "others, or one count far above the others makes the spread too "
+            "small. Check that age and the counts n.",
+        )
     model = assemble_regression_model(
         fitter,
         kind,
@@ -363,7 +372,7 @@ def refuse_unless_by_likelihood(model: Any, what: str = "") -> None:
     what = what or "its standard errors, p-values and tests"
     raise ValueError(
         f"This model has no {what.removeprefix('its ')}: {why}. For a bound "
-        f"use {use}."
+        f"ask param_cb, rmst_cb or another of its cb methods for {use}."
     )
 
 
