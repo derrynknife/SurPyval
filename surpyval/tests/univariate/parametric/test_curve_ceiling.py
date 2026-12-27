@@ -91,13 +91,15 @@ def test_nothing_beyond_an_end_is_above_its_bound(name, seed):
     side = cc.side_of(curve)
     shown = 0
     for b in (6.0, 60.0, 900.0):
-        bounds = [(cc._above(side, b), np.geomspace(b, 300 * b, 40))]
+        bounds = [(cc.ceiling_from(side, b), np.geomspace(b, 300 * b, 40))]
         if name == "Gompertz":
             low = cc._falling(cc.side_of(curve, -1), b)
             bounds.append((low, -np.geomspace(b, 300 * b, 40)))
         else:
             v = 3.0 / b
-            bounds.append((cc._below(side, v), np.geomspace(1e-7 * v, v, 40)))
+            bounds.append(
+                (cc.ceiling_to(side, v), np.geomspace(1e-7 * v, v, 40))
+            )
         for bound, at in bounds:
             shown += np.isfinite(bound)
             assert bound >= np.max(oc.follow(curve, at).value)
@@ -109,8 +111,8 @@ def test_what_a_better_k_adds_is_by_the_curvature_in_k():
     curve = _curve("Weibull", _sample("Weibull", 2))
     side, b, c = cc.side_of(curve), 2.0, 0.3
     kinds = (side.before, side.across, side.window)
-    at = [cc._known_at(one, np.array([[b]])) for one in kinds]
-    sizes = [cc._sizes(one.log + Iv(np.array([[c]]))) for one in at]
+    at = [cc.known_at(one, np.array([[b]])) for one in kinds]
+    sizes = [cc.sizes_of(one.log + Iv(np.array([[c]]))) for one in at]
     for far in (1e-3, 0.3, 1.0, 5.0):
         least = cc._bend_in_k(side, sizes, np.array([far]))[0]
         with mp.workdps(40):

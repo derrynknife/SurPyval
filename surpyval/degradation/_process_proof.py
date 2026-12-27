@@ -980,8 +980,9 @@ def gamma_exists(
     others): ``(True, "")``, or ``(True, "zero")`` where only a zero
     increment, longer than the clock of the others allows, holds it;
     ``(False, why)``,
-    proven in exact arithmetic (``"noise-free"``, or ``"still"``: the clock
-    stops at the stresses of some zero increments); or ``(None, why)``."""
+    proven in exact arithmetic (``"noise-free"``, or ``"noise-free above 0"``
+    beside increments of 0, or ``"still"``: the clock stops at the stresses
+    of some zero increments); or ``(None, why)``."""
     pos = ~zero
     if not _rates_are_finite(dt[pos], dy[pos]):
         return None, _TOO_LARGE
@@ -1002,7 +1003,7 @@ def gamma_exists(
     near = nearly_noise_free(dt[pos], dy[pos], None if Z is None else Z[pos])
     if near:
         if _noise_free(exact(), Z, zero, resolution):
-            return False, "noise-free"
+            return False, "noise-free above 0" if zero.any() else "noise-free"
         if Z is None and _noise_free(exact(), None, zero, np.inf):
             # a zero increment is expected above the resolution
             return True, "zero"

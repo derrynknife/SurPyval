@@ -42,6 +42,7 @@ from surpyval.univariate.parametric.fitters.concave import (
     regression_coordinates,
     spline_coordinates,
 )
+from surpyval.univariate.parametric.fitters.direct_shape import DIRECT
 from surpyval.univariate.parametric.fitters.runaway import (  # noqa: F401
     LOG_MAX,
     at_rest,
@@ -60,6 +61,7 @@ from surpyval.utils.aliases import is_own
 from surpyval.utils.covariates import (
     coefficient_floor,
     coefficient_names,
+    in_age_units,
 )
 from surpyval.utils.fitter_repr import FitterRepr, baseline_name
 from surpyval.utils.linalg import finite_pinv
@@ -79,6 +81,7 @@ from surpyval.utils.no_maximum import (
 )
 from surpyval.utils.numeric import solve_bracketed
 from surpyval.utils.rng import as_generator
+from surpyval.utils.rows_as_read import known_to_have_failed
 from surpyval.utils.silent_rows import telling
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
@@ -101,6 +104,7 @@ from ._covered import (
     rises_without_limit,
 )
 from ._covering import shown_to_exist
+from ._direct_weibull import solve
 from ._every_peak import (
     Peaks,
     Top,
@@ -136,6 +140,7 @@ from ._no_maximum import (
     refuse_no_maximum,
 )
 from ._ran_off import names_of
+from ._rare_groups import RareGroups, as_failures_become_rare
 from ._robust import note_source_rows
 from ._second_peak import HIGHER, higher_peak, in_logs, is_truncated
 from ._user_bounds import (
@@ -1185,6 +1190,7 @@ def prepare_regression_fit(
     center: bool = False,
     w: "npt.ArrayLike | float | None" = None,
     absorbs: "Callable[[SurpyvalData, dict], bool] | None" = None,
+    solved: bool = False,
 ) -> tuple[SurpyvalData, tuple]:
     """Common head of every parametric-regression ``fit``.
 
@@ -1204,7 +1210,9 @@ def prepare_regression_fit(
 
     ``absorbs(data, fixed)`` says, for a family that needs it, whether the
     baseline takes in a constant among the covariates
-    (:func:`alias_coefficients`).
+    (:func:`alias_coefficients`). With ``solved`` the fit is that of the
+    likelihood alone, and is worked out here where it needs no search
+    (:func:`_without_a_search`): ``data._direct``, which is then the start.
     """
     data = SurpyvalData(x, c, n, t, group_and_sort=False, w=w)
     # A one-dimensional Z is a single covariate (one value per row), as
@@ -1339,9 +1347,28 @@ def prepare_regression_fit(
                 answer = Answer(exists=asked().exists)
     data._answer = answer
 
+    transform, inv_trans, const, fixed_idx, not_fixed = bounds_convert(
+        data.x, bounds, fixed, param_map
+    )
+    data._direct = direct = (
+        _without_a_search(
+            kind or "",
+            fitter,
+            data,
+            fixed,
+            (transform, inv_trans, const),
+            free_parameters(fitter, fixed, pmap),
+        )
+        if solved and nothing_bounded(phi_bounds, Z_data)
+        else None
+    )
     user_init = init is not None and len(np.atleast_1d(init)) > 0
     if not user_init:
-        init = default_init()
+        init = (
+            default_init()
+            if direct is None
+            else inv_trans(const(direct.res.x))
+        )
     elif centring is None or not centring.maps_back:
         init = np.array(init)
     else:
@@ -1354,9 +1381,6 @@ def prepare_regression_fit(
     # cannot move)
     start = np.asarray(init, dtype=float)
     init = off_the_limits(start, bounds, fitter.k_dist, Z_data)
-    transform, inv_trans, const, fixed_idx, not_fixed = bounds_convert(
-        data.x, bounds, fixed, param_map
-    )
     with np.errstate(all="ignore"):
         init_t = transform(init)[not_fixed]
     init_t = finite_start(
@@ -1621,6 +1645,7 @@ def assemble_regression_model(
     model.dist_params = np.array(params_arr[: fitter.k_dist])
     model.phi_params = np.array(params_arr[fitter.k_dist :])
     model.res = res
+    model.optimizer = getattr(res, "optimizer", None)
     model._neg_ll = float(res.fun) if neg_ll is None else neg_ll
     model.fixed = {k: v for k, v in fixed.items() if k not in aliased}
     model.k_dist = fitter.k_dist
@@ -1787,7 +1812,11 @@ def has_survivors(data: Any) -> bool:
     """Whether any unit of ``data`` was still running at the end of its
     watch: with none, no covariate separates the failures from the rest.
     (``True`` where the data are not at hand.)"""
-    return data is None or bool(np.any(np.asarray(data.c) == 1))
+    if data is None:
+        return True
+    # (the rows of a frailty fit have no right truncation, and so no ``t``)
+    t = getattr(data, "t", None)
+    return not np.all(known_to_have_failed(data.c, t))
 
 
 #: What it says where units that are in the data only because they failed by
@@ -1834,16 +1863,19 @@ def _no_maximum_message(
     # unit that failed of another cause did survive this one.)
     says = NO_MAXIMUM_WHAT if survivors else NO_MAXIMUM_RISES
     what = says.format(verdict.runaway)
-    if not verdict.baseline:
+    ran_off = verdict.reason == _RAN_OFF
+    if not verdict.baseline and not ran_off:
         return what, NO_MAXIMUM_ADVICE
     values = values or {}
-    ran_off = verdict.reason == _RAN_OFF
     named = ", ".join(
         f"{name} ({float(values[name]):.4g})" if name in values else name
         for name in verdict.baseline
     )
     if ran_off:
         named = f"the {dist or 'distribution'} baseline's {named}"
+        if verdict.runaway:
+            coefs = f"coefficient(s) {verdict.runaway}"
+            named = f"{coefs} and {named}" if verdict.baseline else coefs
         return _RAN_OFF.format(named), _BELOW_A_LAW_ADVICE
     one = len(verdict.baseline) == 1
     clause = NO_MAXIMUM_BASELINE_WHAT.format(
@@ -2995,6 +3027,9 @@ def with_the_answer(
     family is, and the data do not settle whether one of the family is
     better (``answer.to_beat``), a fit no higher than that limit is not a
     maximum."""
+    if verdict.gap is not None:
+        # (a fit solved without a search, proven to be the maximum)
+        return verdict
     words = LIFE if hasattr(fitter, "life_model") else COVARIATES
     verdict = unless_level(fun, verdict, data, fitter.dist, words)
     answer = getattr(data, "_answer", None)
@@ -3051,6 +3086,13 @@ _BELOW_A_LAW = (
     "a law that the {} baseline only tends to, and none of the family is, is "
     "{:.3g} higher in log-likelihood"
 )
+#: The same, where the law is one of a regression, with failures that are rare
+#: without limit at some covariates and not at others.
+_BELOW_A_LAW_OF_GROUPS = (
+    "a law that the regression with the {} baseline only tends to, as "
+    "failures become rare without limit at some covariates and not at others, "
+    "is {:.3g} higher in log-likelihood"
+)
 _BELOW_A_LAW_CONSEQUENCE = (
     "The estimates, their standard errors and their bounds are of the fit's "
     "own peak, and these data tell hardly anything of the baseline's scale"
@@ -3064,12 +3106,18 @@ _BELOW_A_LAW_ADVICE = (
 _ON_THE_WAY = 1e-6
 
 
+def _no_bounds(bounds: "Sequence[tuple[Any, Any]]") -> bool:
+    """Whether no coefficient is kept on one side of a number."""
+    return all(low is None and high is None for low, high in bounds)
+
+
 def held_to_a_limit(
     verdict: SearchVerdict,
     data: SurpyvalData,
     fitter: Any,
     fixed: dict,
     coefficient_bounds: "Sequence[tuple[Any, Any]]" = (),
+    groups: "Callable[[], RareGroups | None] | None" = None,
 ) -> SearchVerdict:
     """``verdict`` on a fit of truncated data that passed the checks, held to
     the laws that its baseline tends to as its parameters run off (#2400). The
@@ -3083,7 +3131,13 @@ def held_to_a_limit(
 
     Nothing is said where the law may be out of reach: with a parameter of the
     baseline held, a coefficient held at another value than 0, or
-    ``coefficient_bounds`` that leave out 0."""
+    ``coefficient_bounds`` that leave out 0.
+
+    With coefficients other than 0 the scale can run off at some covariates
+    alone, and some baselines run off to laws of their own: ``groups`` gives
+    the best such law (:mod:`~surpyval.univariate.regression._rare_groups`),
+    and the fit is held to it where it is the higher. It is asked for only
+    where nothing is held and no coefficient has bounds."""
     if verdict.maximum not in PASSED_CHECKS or verdict.gap is not None:
         return verdict
     if any(value != 0 for value in fixed.values()) or any(
@@ -3096,15 +3150,30 @@ def held_to_a_limit(
     ):
         return verdict
     limit = best_limit(fitter.dist, data)
-    if limit is None or limit.passed or limit.kind not in ("flat", "power"):
-        return verdict
+    if limit is not None and (
+        limit.passed
+        or limit.kind not in ("flat", "power")
+        or not np.isfinite(limit.log_likelihood)
+    ):
+        limit = None
+    some = None
+    if groups is not None and not fixed and _no_bounds(coefficient_bounds):
+        some = groups()
+        if some is not None and (
+            limit is None or limit.beaten_by(some.limit.log_likelihood)
+        ):
+            limit = some.limit
+        else:
+            some = None
     value = -float(verdict.res.fun)
-    if not np.isfinite(limit.log_likelihood) or limit.beaten_by(value):
+    if limit is None or limit.beaten_by(value):
         return verdict
     name = getattr(fitter.dist, "name", "")
     below = limit.log_likelihood - value
     if below > _ON_THE_WAY * max(1.0, abs(value)):
-        reason = _BELOW_A_LAW.format(name, as_weighted(below, data.n, data.w))
+        in_groups = some is not None and bool(some.coefficients)
+        words = _BELOW_A_LAW_OF_GROUPS if in_groups else _BELOW_A_LAW
+        reason = words.format(name, as_weighted(below, data.n, data.w))
         return verdict._replace(maximum="local maximum", reason=reason)
     with ignoring_warnings():
         try:
@@ -3120,6 +3189,13 @@ def held_to_a_limit(
     if verdict.exists:
         return verdict._replace(maximum="unverified")
     names = [name for _, name in free_baseline(fitter, fixed)]
+    if some is not None:
+        return verdict._replace(
+            maximum="no finite maximum",
+            runaway=list(some.coefficients),
+            baseline=tuple(names[i] for i in some.baseline),
+            reason=_RAN_OFF,
+        )
     return verdict._replace(
         maximum="no finite maximum",
         baseline=tuple(names[i] for i in runs_off(fitter.dist, limit)),
@@ -3437,6 +3513,7 @@ def keep_information(
     t: npt.ArrayLike,
     centring: "Centring | None",
     on_bounds: bool = False,
+    solved: "tuple[npt.NDArray, npt.NDArray] | None" = None,
 ) -> None:
     """Give ``model`` the exact observed information of its fit: the
     natural-space Hessian of the free parameters (:func:`natural_information`)
@@ -3449,8 +3526,10 @@ def keep_information(
     (``no_maximum``), whose covariance stays as it was, nor where those
     parameters are not exactly the ones the model computes its covariance
     at. A fit that ends ``on_bounds`` of its coefficients has none that says
-    anything of a spread: ``nan``."""
-    if (no_maximum or derivatives is None) and not on_bounds:
+    anything of a spread: ``nan``. A fit ``solved`` without a search has the
+    information itself, and its inverse."""
+    unknown = derivatives is None and solved is None
+    if (no_maximum or unknown) and not on_bounds:
         return
     names = model.parameter_names
     held = model._held()
@@ -3467,6 +3546,13 @@ def keep_information(
     with np.errstate(all="ignore"):
         at = np.asarray(inv_trans(const(t)), dtype=float)
     if not np.array_equal(at, np.asarray(p_hat, dtype=float)):
+        return
+    if solved is not None:
+        model._information = (
+            model._covariance_point(p_hat, center),
+            solved[0],
+        )
+        model._solved_covariance = solved[1]
         return
     H_p = natural_information(
         derivatives, lambda u: inv_trans(const(u))[free], t
@@ -4372,6 +4458,20 @@ class _Seen(NamedTuple):
         )
         return verdict, init_t, peaks
 
+    def rare_groups(
+        self, verdict: SearchVerdict, peaks: "Peaks | None"
+    ) -> "Callable[[], RareGroups | None] | None":
+        """What gives the limits near ``verdict`` as failures become rare at
+        some covariates; ``None`` where ``peaks`` are those of a curve: with
+        every peak it has its ends too (the two of :meth:`again` are of no
+        curve, and have no ``highest``)."""
+        if peaks is not None and np.isfinite(peaks.highest):
+            return None
+        there = np.asarray(self.natural(verdict.res.x), dtype=float)
+        return lambda: as_failures_become_rare(
+            self.kind, self.fitter.dist, self.data, there
+        )
+
     def start(self, params: npt.NDArray) -> npt.NDArray:
         """The point of the search at the fit's ``params``."""
         free = free_parameters(self.fitter, self.fixed, self.pmap)
@@ -4501,6 +4601,69 @@ def _say_on_bounds(on_bounds: "list[str]", fitter: Any) -> None:
         )
 
 
+def _search_units(
+    fitter: Any, data: Any, coefs: list, free: list, log_linear: bool
+) -> npt.NDArray:
+    """The floor of each of the ``free`` parameters' units in the search."""
+    # Each coefficient searched and judged in its own covariate's units
+    # (#577); a custom ``phi``'s parameters need not be one per column.
+    floor = (
+        coefficient_floor(len(free), coefs, data.Z)
+        if log_linear
+        else np.ones(len(free))
+    )
+    # And a Gompertz's shape in the ages' (#2373), but for right-truncated
+    # data, whose likelihood can have two peaks (#2385): there the unit can
+    # decide which of them the search comes to.
+    if not np.any(np.isfinite(np.asarray(data.t, dtype=float)[:, 1])):
+        floor = in_age_units(floor, fitter.dist, free, data.x)
+    return floor
+
+
+def _without_a_search(
+    kind: str,
+    fitter: Any,
+    data: SurpyvalData,
+    fixed: dict,
+    maps: "tuple[Callable, Callable, Callable]",
+    free: "list[int]",
+) -> "SearchVerdict | None":
+    """The answer of a fit whose likelihood is solved by Newton's steps
+    (``_direct_weibull``), proven to be the maximum; ``None`` for any other
+    fit, and where the likelihood there is not what the solution says: some
+    function of the family was replaced. ``maps`` are the ``transform``,
+    ``inv_trans`` and ``const`` of the search, and ``free`` the positions of
+    the parameters searched: a coefficient that is not is of a covariate that
+    the others say already, and 0."""
+    if not set(fixed) <= set(getattr(fixed, "aliased", ())):
+        return None
+    transform, inv_trans, const = maps
+    k = fitter.k_dist
+    found = solve(kind, fitter.dist, data, [i - k for i in free if i >= k])
+    if found is None:
+        return None
+    with np.errstate(all="ignore"):
+        x = np.asarray(transform(found.params), dtype=float)[free]
+        if not np.all(np.isfinite(x)):
+            return None
+        value = float(make_objective(fitter, data, inv_trans, const)(x))
+    size = max(abs(value), float(np.sum(data.n)), 1.0)
+    if not (np.isfinite(value) and abs(value - found.neg_ll) <= 1e-8 * size):
+        return None
+    res = OptimizeResult(
+        x=x,
+        fun=value,
+        success=True,
+        status=0,
+        message="Newton's steps ended at the one peak of the likelihood.",
+        nit=found.evaluations - 1,
+        nfev=found.evaluations,
+        optimizer=DIRECT,
+        solved=(found.information, found.covariance),
+    )
+    return SearchVerdict(res, "verified", None, [], (), found.gap)
+
+
 def fit_log_linear(
     fitter: Any,
     x: npt.ArrayLike,
@@ -4552,6 +4715,7 @@ def fit_log_linear(
         kind=kind if log_linear else None,
         center=center,
         w=w,
+        solved=log_linear,
     )
     (
         init_t,
@@ -4565,11 +4729,8 @@ def fit_log_linear(
     ) = prep
 
     coefs = free_coefficients(fitter, fixed, pmap)
-    # Each coefficient searched and judged in its own covariate's units
-    # (#577); a custom ``phi``'s parameters need not be one per column.
-    floor = (
-        coefficient_floor(len(init_t), coefs, data.Z) if log_linear else 1.0
-    )
+    searched_for = free_parameters(fitter, fixed, pmap)
+    floor = _search_units(fitter, data, coefs, searched_for, log_linear)
     with np.errstate(all="ignore"):
 
         fun = make_objective(fitter, data, inv_trans, const)
@@ -4632,10 +4793,12 @@ def fit_log_linear(
             return far_start(kind, fitter.dist, data, began[: fitter.k_dist])
 
         inside = getattr(data, "_inside", None)
-        if inside is None:
-            verdict = searched(init_t)
-        else:
-            verdict, init_t = _from_inside(fun, searched, transform, inside)
+        direct = getattr(data, "_direct", None)
+        verdict, init_t = (
+            (direct or searched(init_t), init_t)
+            if direct is not None or inside is None
+            else _from_inside(fun, searched, transform, inside)
+        )
         verdict, init_t = _searched_twice(
             fitter,
             data,
@@ -4670,7 +4833,7 @@ def fit_log_linear(
                     verdict,
                     init_t,
                 )
-        if ridge and init is None and inside is None:
+        if direct is None and ridge and init is None and inside is None:
             far = law()
             if far is not None:
                 verdict, init_t, better = _searched_again(
@@ -4757,7 +4920,7 @@ def fit_log_linear(
             among_the_data if odds else lambda: None,
         )
         peaks = None
-        if log_linear and (unlimited or inside_them):
+        if log_linear and direct is None and (unlimited or inside_them):
             verdict = proven(verdict)
             if unlimited:
                 verdict, init_t, peaks = seen.highest(
@@ -4769,7 +4932,12 @@ def fit_log_linear(
                 )
             # (of the answer that is kept)
             verdict = held_to_a_limit(
-                verdict, data, fitter, fixed, bounds[fitter.k_dist :]
+                verdict,
+                data,
+                fitter,
+                fixed,
+                bounds[fitter.k_dist :],
+                seen.rare_groups(verdict, peaks),
             )
         if (
             ridge
@@ -4884,5 +5052,6 @@ def fit_log_linear(
         res.x,
         centring,
         bool(on_bounds),
+        getattr(res, "solved", None),
     )
     return model

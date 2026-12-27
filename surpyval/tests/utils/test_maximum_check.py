@@ -209,7 +209,7 @@ def test_a_model_without_its_data_says_so(plugged):
     "model",
     [
         lambda: sp.Weibull.from_params([10, 2]),
-        lambda: sp.KaplanMeier.fit(X),
+        lambda: sp.NelsonAalen.fit(X),
     ],
 )
 def test_a_model_with_nothing_to_maximise_refuses(model):
@@ -862,9 +862,14 @@ def test_a_law_of_the_users_own_is_not_refused_by_its_name(options):
 
 @pytest.mark.filterwarnings("ignore::UserWarning")
 def test_a_label_alone_does_not_say_that_there_is_none():
-    model = sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])
+    x, Z = [4, 5, 6, 9], [[1], [1], [1], [0]]
+    model = sp.WeibullAH.fit(x, Z=Z, center=True)
     assert model.maximum == "local maximum"
     assert model.maximum_exists is None
+    # (without the centring a theorem covers it, tried in fractions)
+    answer = sp.WeibullAH.fit(x, Z=Z).maximum_check()
+    assert answer.maximum_exists is False
+    assert "additive_distributional: Theorem A11" in repr(answer)
     # an offset's comes from comparing the ages
     x = [11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0]
     assert sp.Weibull.fit(x, offset=True).maximum_exists is False

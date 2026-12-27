@@ -188,10 +188,13 @@ def test_serialisation_round_trip_arrays():
     assert restored.frailties == m.frailties
 
 
-def test_guard_single_group():
+def test_a_single_group_has_no_frailty():
+    """It was refused, though its likelihood has a maximum: without a
+    frailty, always."""
     x, c, Z, groups = _sim(seed=9, G=1, per=20)
-    with pytest.raises(ValueError, match="two groups"):
-        WeibullFrailty.fit(x=x, Z=Z, c=c, groups=groups)
+    with pytest.warns(UserWarning, match="one group says nothing"):
+        model = WeibullFrailty.fit(x=x, Z=Z, c=c, groups=groups)
+    assert model.theta == 0 and model.maximum == "verified"
 
 
 def test_guard_unsupported_censoring():

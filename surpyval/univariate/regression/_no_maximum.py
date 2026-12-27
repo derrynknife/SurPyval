@@ -591,7 +591,8 @@ PENALISED_DISTRIBUTION = Words(
 )
 #: A frailty fit, which holds none either.
 FRAILTY = Words(
-    give="use a baseline with no shape of its own, such as the Exponential"
+    give="use a baseline with no shape of its own, such as the Exponential",
+    hold="use a baseline with no shape of its own, such as the Exponential",
 )
 #: A regression whose fit takes no penalty.
 NO_PENALTY = Words(
@@ -666,6 +667,7 @@ def refuse_separated(
     names: list[str],
     words: Words = COVARIATES,
     windows: bool = False,
+    law: str = "",
 ) -> None:
     """Refuse data in which the covariates of one of a model's parameters
     separate the units (:class:`NoFiniteMaximumError`), for a model whose
@@ -678,10 +680,15 @@ def refuse_separated(
     not known to hold for units seen through windows, and nothing is said of
     them, unless ``windows``: the predictor then moves every age of a unit by
     the same amount, on a scale on which the law has a log-concave density
-    (a proportional hazards model's)."""
+    (a proportional hazards model's).
+
+    ``law`` names a law whose spread is free too, of the log of the age (a
+    Weibull): the direction may then move it with the coefficients. Without
+    windows only."""
     if windows or not rows.windows:
-        proof = prove(rows, Model(constant, spread=False))
-        _refuse(proof, names, "", rows, words)
+        free = bool(law) and not rows.windows
+        proof = prove(rows, Model(constant, spread=free))
+        _refuse(proof, names, law, rows, words)
 
 
 def refuse_unlimited_rate(
@@ -1275,6 +1282,11 @@ def baseline_start(
     at one age. Where some units never fail (``cured``) those still running
     say nothing against it, whatever their ages, where a failure's age is
     known."""
+    if getattr(dist, "_looks_for_both", False) and np.any(
+        np.isfinite(np.asarray(data.t, dtype=float)[:, 1])
+    ):
+        dist = copy.copy(dist)
+        dist._looks_for_both = False
     fit = dist._fit_from_surpyval_data
     own = getattr(dist, "param_map", {})
     held = {key: v for key, v in (held or {}).items() if key in own}
@@ -1356,3 +1368,11 @@ def fit_to_the_ages(dist: Any, data: Any, held: dict | None = None) -> Any:
         ages = np.concatenate([x, x, x - step, x + step])
     spread = SurpyvalData(ages, None, None, None, group_and_sort=True)
     return fit(spread, fixed=held) if held else fit(spread)
+
+
+#: For the models of other packages that read their data by the same proofs
+one_age_message, run_off_message, refuse_proven = (
+    _at_one_age,
+    _message,
+    _refuse,
+)
