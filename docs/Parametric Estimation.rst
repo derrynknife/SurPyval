@@ -1022,10 +1022,10 @@ worth knowing what they are, because they explain the warnings you may see.
    own first. ``solution.count_optima()`` says how sure the number is:
    ``exactly 1, proven`` by a theorem that it names, or ``at least 3 found`` by
    a search, which can miss one. Where there are several,
-   ``solution.compare(at=[50, 100])`` is a table with a row for each: its
+   ``solution.compare(at=[50, 100])`` is a table with a column for each: its
    parameters, how far its log-likelihood is below the fit's, whether it is
    inside the 95% likelihood region, and its B10, median, mean and survival at
-   those ages. If the rows inside the region differ in what you need, the data
+   those ages. If those inside the region differ in what you need, the data
    do not settle it. The relative likelihood in the table is not the
    probability that an optimum is the right one.
 

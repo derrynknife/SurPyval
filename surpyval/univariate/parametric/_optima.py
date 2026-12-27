@@ -251,11 +251,11 @@ def compared(model: Any, at: "npt.ArrayLike | None") -> "pd.DataFrame":
         one = model if k == 0 else model.dist.from_params(list(peak.params))
         row = dict(zip(model.parameter_names, map(float, peak.params)))
         row.update(model.extras if k == 0 else {})
-        row["log_likelihood"] = top - peak.below
-        row["below"] = peak.below
-        row["relative_likelihood"] = float(np.exp(-peak.below))
+        row["log_likelihood"] = top - peak.below_best
+        row["below_best"] = peak.below_best
+        row["relative_likelihood"] = float(np.exp(-peak.below_best))
         # (with sampling weights the likelihood has no such region)
-        inside = None if model.weighted else 2.0 * peak.below < region
+        inside = None if model.weighted else 2.0 * peak.below_best < region
         row["in_95_region"] = pd.NA if inside is None else inside
         with np.errstate(all="ignore"):
             row["B10"] = _number(lambda: one.qf(0.1))
@@ -264,9 +264,9 @@ def compared(model: Any, at: "npt.ArrayLike | None") -> "pd.DataFrame":
             for name, age in ages:
                 row[name] = _number(lambda: one.sf(age))
         rows.append(row)
-    index = pd.Index(["fit", *range(2, len(rows) + 1)], name="optimum")
-    table = pd.DataFrame(rows, index=index)
-    return table.astype({"in_95_region": "boolean"})
+    names = pd.Index(["fit", *range(2, len(rows) + 1)], name="optimum")
+    table = pd.DataFrame(dict(zip(names, rows)), index=list(rows[0]))
+    return table.set_axis(names, axis="columns")
 
 
 def _ages(at: "npt.ArrayLike | None") -> "list[tuple[str, float]]":

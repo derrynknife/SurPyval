@@ -14,12 +14,17 @@ from surpyval.tests.univariate.parametric.test_every_peak import (
     _quietly,
 )
 from surpyval.univariate.parametric import _optima as table
+from surpyval.utils import maximum_check
 from surpyval.utils.maximum_check import measure_of
 from surpyval.utils.theorems import is_read
 
 X = [4, 7, 9, 12, 15]
 SOME = {"c": [0, 0, 1, 0, 1]}
 LATE = {"tl": [0, 3, 3, 0, 3]}
+
+
+def _row(found, name):
+    return found.loc[name].to_numpy(dtype=float)
 
 
 @pytest.fixture(scope="module")
@@ -29,17 +34,18 @@ def three():
 
 def test_the_three_peaks_side_by_side(three):
     found = three.solution.compare(at=[100, 5.5])
-    assert list(found.index) == ["fit", 2, 3]
-    assert list(found.columns) == [
-        *("alpha", "beta", "log_likelihood", "below"),
+    assert list(found.columns) == ["fit", 2, 3]
+    assert found.columns.name == "optimum"
+    assert list(found.index) == [
+        *("alpha", "beta", "log_likelihood", "below_best"),
         *("relative_likelihood", "in_95_region", "B10", "median", "mean"),
         *("sf(100)", "sf(5.5)"),
     ]
     # (every number from its formula, at the parameters that are listed)
-    a, b = found["alpha"].to_numpy(), found["beta"].to_numpy()
+    a, b = _row(found, "alpha"), _row(found, "beta")
     np.testing.assert_allclose(a, [36.233, 679.47, 11.236], rtol=1e-4)
     np.testing.assert_allclose(b, [0.90575, 0.12885, 4.5777], rtol=1e-4)
-    below = found["below"].to_numpy()
+    below = _row(found, "below_best")
     np.testing.assert_allclose(below, [0, 0.69035, 4.82048], atol=1e-4)
     expected = {
         "log_likelihood": -three.neg_ll() - below,
@@ -51,29 +57,30 @@ def test_the_three_peaks_side_by_side(three):
         "sf(5.5)": np.exp(-((5.5 / a) ** b)),
     }
     for name, values in expected.items():
-        np.testing.assert_allclose(found[name], values, rtol=1e-9, atol=1e-300)
+        row = _row(found, name)
+        np.testing.assert_allclose(row, values, rtol=1e-9, atol=1e-300)
     # (5.99 / 2 is what two parameters allow)
-    assert list(found["in_95_region"]) == [True, True, False]
+    assert list(found.loc["in_95_region"]) == [True, True, False]
 
 
 @pytest.mark.parametrize("K, R, N", [(3, 40, 2000), (5, 40, 5000)])
 def test_as_many_as_were_built_are_counted(K, R, N):
     model = _quietly(sp.Weibull.fit, **_built(K, R, N))
-    assert model.solution.n_optima == K == len(model.solution.compare())
+    assert model.solution.n_optima == K == model.solution.compare().shape[1]
 
 
 def test_a_fit_with_one_peak_has_one_row():
     model = sp.Weibull.fit(X, **SOME)
     found = model.solution.compare()
-    assert list(found.index) == ["fit"]
-    assert found.loc["fit", "below"] == 0
-    assert found.loc["fit", "relative_likelihood"] == 1
-    assert found.loc["fit", "mean"] == pytest.approx(model.mean())
+    assert list(found.columns) == ["fit"]
+    assert found.loc["below_best", "fit"] == 0
+    assert found.loc["relative_likelihood", "fit"] == 1
+    assert found.loc["mean", "fit"] == pytest.approx(model.mean())
 
 
 def test_every_estimate_has_a_column():
     model = _quietly(sp.Weibull.fit, [*X, 16, 16], c=[0] * 5 + [1, 1], lfp=1)
-    row = model.solution.compare().loc["fit"]
+    row = model.solution.compare()["fit"]
     assert row["lfp_p"] == model.lfp_p < 1
     # (some never fail)
     assert row["mean"] == np.inf
@@ -82,7 +89,7 @@ def test_every_estimate_has_a_column():
 def test_no_region_with_sampling_weights():
     model = sp.Weibull.fit(X, w=[1.0, 2.0, 1.0, 0.5, 1.0])
     found = model.solution.compare()
-    assert found["in_95_region"].isna().all()
+    assert found.loc["in_95_region"].isna().all()
 
 
 @pytest.mark.parametrize("at", ["old", [[1, 2], [3, 4]], [1, np.nan]])
@@ -196,10 +203,10 @@ def test_the_number_is_saved(three):
         back.solution.n_optima == 3
         and str(back.solution.count_optima()) == "at least 3 found"
     )
-    columns = ["alpha", "beta", "below", "mean", "sf(100)"]
+    rows = ["alpha", "beta", "below_best", "mean", "sf(100)"]
     np.testing.assert_allclose(
-        back.solution.compare(100)[columns],
-        three.solution.compare(100)[columns],
+        back.solution.compare(100).loc[rows].astype(float),
+        three.solution.compare(100).loc[rows].astype(float),
     )
     # one known by its rows alone, saved with them and without
     model = sp.Weibull.fit(X)
@@ -219,9 +226,10 @@ def test_in_another_unit(three):
     days = three.rescale_time(24.0)
     assert days.solution.n_optima == 3
     one, other = three.solution.compare(48), days.solution.compare(2)
-    np.testing.assert_allclose(other["mean"] * 24, one["mean"])
-    np.testing.assert_allclose(other["sf(2)"], one["sf(48)"])
-    np.testing.assert_allclose(other["below"], one["below"])
+    np.testing.assert_allclose(_row(other, "mean") * 24, _row(one, "mean"))
+    np.testing.assert_allclose(_row(other, "sf(2)"), _row(one, "sf(48)"))
+    below = _row(other, "below_best"), _row(one, "below_best")
+    np.testing.assert_allclose(*below)
 
 
 def test_nothing_is_said_of_parameters_that_were_changed(three):
@@ -306,10 +314,35 @@ def test_the_print(three):
     lines = str(three.solution).splitlines()
     assert lines[1:3] == [
         "  Status             : verified",
-        "  Best answer exists : yes",
+        "  Best answer exists : yes, argued",
     ]
     assert lines[-2].endswith("3 found, and there can be more")
     assert lines[-1].startswith("The next is 0.69 below the fit: compare()")
     assert "1, and no more by a theorem" in str(sp.Weibull.fit(X).solution)
     ran_off = _quietly(sp.Weibull.fit, X, offset=True)
     assert "ended at none" in str(ran_off.solution)
+
+
+def test_that_there_is_a_best_is_called_proven_only_when_read(monkeypatch):
+    solution = sp.Weibull.fit(X).solution
+    assert "Best answer exists : yes, proven" in str(solution)
+    monkeypatch.setattr(maximum_check, "is_read", lambda text: False)
+    assert "Best answer exists : yes, written, not read yet" in str(solution)
+
+
+@pytest.mark.parametrize(
+    "name, how, status",
+    [
+        ("Weibull", "MPP", "worked out directly, no search"),
+        ("Gamma", "MOM", "worked out directly, no search"),
+        ("Weibull", "MPS", "found by a search (BFGS), which settled"),
+        ("Weibull", "MOM", "found by a search (BFGS), which settled"),
+    ],
+)
+def test_a_fit_by_another_measure_says_how_it_was_found(name, how, status):
+    said = getattr(sp, name).fit(X, how=how).solution
+    assert said.status == "not applicable"
+    lines = str(said).splitlines()
+    assert lines[0] == f"Solution of a fit by {how}"
+    assert lines[1] == f"  Status             : {status}"
+    assert "exists" not in str(said)
