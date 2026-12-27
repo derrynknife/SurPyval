@@ -50,7 +50,7 @@ from surpyval.univariate.parametric.fitters.concave import (
     in_the_set,
     regression_coordinates,
 )
-from surpyval.utils.aliases import canonical_name
+from surpyval.utils.aliases import canonical_name, is_own
 from surpyval.utils.linalg import finite_svd
 from surpyval.utils.maximum_proof import (
     PROVEN_WITHIN,
@@ -451,7 +451,10 @@ def _of_group(words: str, bound: Any, found: Groups, group: _Group) -> str:
 
 
 def refuse(bound: Any, data: Any, held: dict) -> None:
-    """Refuse data in which some group is proven to have no best answer."""
+    """Refuse data in which some group is proven to have no best answer (by a
+    likelihood of ours: a user's own class or law can have any)."""
+    if not is_own(bound):
+        return
     found = existence(bound, data, held)
     if found.exists is False:
         raise NoFiniteMaximumError(found.reason)

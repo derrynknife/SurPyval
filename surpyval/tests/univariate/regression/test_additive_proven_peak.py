@@ -246,16 +246,20 @@ def test_a_gompertz_over_every_shape(growth):
     found = model.maximum_check()
     assert found.status == "proven" and found.maximum_exists is True
     assert found.gap <= 1e-6 and found.theorem == theorem
-    # The parameters of a shape, where that is the higher one
+    # The parameters of the peak, where that is the higher one
     rows = _peak.rows_from_0(model)
     worse = SimpleNamespace(
-        data=model.data, _neg_ll=model._neg_ll + 0.5, params=model.params
+        model=model.model,
+        data=model.data,
+        _neg_ll=model._neg_ll + 0.5,
+        params=model.params,
     )
     for s in (model.params[0], model.params[0] + 0.01):
         better = _peak._better(worse, rows, s)
         a, b, beta = better.params
         h = b * np.exp(a * x) + beta * Z[:, 0]
         H = b * np.expm1(a * x) / a + x * beta * Z[:, 0]
-        assert a == s and np.all(h > 0) and np.all(H > 0)
+        assert a == pytest.approx(model.params[0], abs=1e-3)
+        assert np.all(h > 0) and np.all(H > 0)
         there = np.sum(np.log(h[c == 0])) - np.sum(H)
         assert there + worse._neg_ll == pytest.approx(better.by, abs=1e-6)
