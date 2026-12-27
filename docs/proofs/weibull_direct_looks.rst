@@ -6,15 +6,16 @@ The Weibull Shape Without a Search
 *In plain words.* The best Weibull for failures at known ages, with or without units still running, is found by solving one equation for the shape. Can the answer be written down instead?
 
 - **Not with** :math:`+, -, \times, /` **and roots.** With failures at three different ages or more no such formula in the logs of the ages gives the best shape, whatever constants are in it (Theorems 1 and 2).
-- **As a sum, yes.** The best shape is a convergent sum, whose terms are made of weighted power sums of the log ages. From the right one of some places known beforehand twenty terms are enough for *every* complete sample (Theorem 4), and from any
-  place there is a sum that converges (Theorem 5).
-- **And a search is not needed.** One exponential for each age, a number of passes over the data that is known before the first, and a formula: the result is within :math:`10^{-15}` of the best shape, in
+- **As a sum, yes.** The best shape is a convergent sum, whose terms are made of weighted power sums of the log ages. From the right one of some places known beforehand twenty terms are enough for *every* complete sample (Theorem 4), and for a complete sample there is a sum that converges from any
+  place, though it is no way to work (Theorem 5).
+- **As a product, faster.** From such a place each further factor doubles or triples the number of right digits, for all data (Theorem 6). From a plain start it can jump to and fro for ever. If two ends are kept it cannot, and the number of looks has a bound (Theorem 7).
+- **And a search is not needed.** One exponential for each age, a number of passes over the data that is known before the first, and a formula: but for the rounding of the computer the result is within :math:`10^{-15}` of the best shape, in
   parts of itself, for *every* complete sample (Theorem 3). There is no condition on the data and nothing to wait for.
 
 The equation
 ------------
 
-At the log ages :math:`y_1 < \dots < y_k`, :math:`k \ge 2`, there are :math:`n_i > 0` units, :math:`r_i \ge 0` of them failed there and the others still running. :math:`N = \sum n_i`,
+At the log ages :math:`y_1 < \dots < y_k`, :math:`k \ge 2`, there are :math:`n_i` units, a whole number above 0, :math:`r_i \ge 0` of them failed there and the others still running. :math:`N = \sum n_i`,
 :math:`r = \sum r_i \ge 1`, and :math:`u_i = y_i - \sum r_l y_l / r`, the log age less the mean one of the failures. :math:`M = \max u_i`. We ask that :math:`M > 0`: some unit is
 older than the mean of the failures. (If not, all failures are at the greatest age, and there is no best shape.) With the scale at its best the slope of the log-likelihood in the shape :math:`b` is :math:`- r \, G(b)`,
 
@@ -123,7 +124,7 @@ as :math:`s^a e^{-s}` is highest at :math:`s = a`, and :math:`a! \ge \sqrt{2 \pi
 
 *The numbers 8 and 16.* Any others do: the error is of the order of :math:`q^{-(d + 1)}`. With 16 and 12 it is below :math:`4 \cdot 10^{-16} N / r`, with one look more and four sums fewer.
 
-*What it is good for.* It is not a faster way. Newton's steps from a good start need four or five exponentials for each age and few sums, and take less time. What it has is that the work is known beforehand, that every sample is covered, and that the result needs no test.
+*What it is good for.* It is not a faster way. Newton's steps from a good start mostly need four to six exponentials for each age and few sums, and take less time. What it has is that the work is known beforehand, that every sample is covered, and that, but for rounding, the result needs no test.
 
 The answer as a sum
 -------------------
@@ -138,7 +139,7 @@ Let :math:`\nu = N / r`, which is 1 for a complete sample. Take now :math:`b_j =
 
 .. math:: b^* = b_j \left( 1 + X + a_2 X^2 + a_3 X^3 + \dots \right) , \qquad a_2 = - c_2 , \quad a_3 = 2 c_2^2 - c_3 , \quad \dots ,
 
-*where* :math:`\sum a_l X^l`, :math:`a_1 = 1`, *is the inverse of the power series* :math:`\delta + c_2 \delta^2 + c_3 \delta^3 + \dots` *The sum converges for all data with* :math:`M > 0`, *and what is left after* :math:`L` *terms with* :math:`X` *is at most*
+*where* :math:`\sum a_l X^l`, :math:`a_1 = 1`, *is the inverse of the power series* :math:`\delta + c_2 \delta^2 + c_3 \delta^3 + \dots` *The sum converges for all data with* :math:`M > 0`, *and what is left after* :math:`L` *terms with* :math:`X`, *in parts of* :math:`b_j`, *is at most*
 :math:`0.21 \cdot 0.19^{L + 1}`: *less than* :math:`2 \cdot 10^{-16}` *for* :math:`L = 20`.
 
 *Proof.* Let :math:`E` be the mean under the weights :math:`n_i e^{v_i}`, and :math:`\varphi(\delta) = E[((1 + \delta) v - 1) e^{\delta v}]`, an entire function. By (1) :math:`b^* = (1 + \delta^*) b_j` with :math:`\varphi(\delta^*) = 0`. Its slope is
@@ -174,7 +175,7 @@ So :math:`\eta < 0.949` at :math:`t = \rho := 1 / (6 \nu V)`. :math:`\eta` is co
 :math:`\delta^* \le 1 / (64 \nu V) = \frac{6}{64} \rho`, inside the disc. By (2) :math:`X = \psi(\delta^*) \le \frac{6}{64} \rho \, (1 + 0.475 \cdot \frac{6}{64}) < 0.0980 \rho < 0.19 R`. So the sum converges at :math:`X`, to the one root in the disc, which is :math:`\delta^*`. What is left after :math:`L` terms is at most
 :math:`\rho \sum_{l > L} 0.19^l \le \frac16 \cdot 0.19^{L+1} / 0.81`. :math:`\blacksquare`
 
-*In words.* With :math:`X` alone this is one step of Newton's, and each further term adds a power to what is left. The place is chosen so that the whole sum converges, at a rate that is the same for all data. The looks for the place are as in Theorem 3, on a grid eight times as fine: three or four more of them for a complete sample. The numbers 64 and 20 are
+*In words.* With :math:`X` alone this is one step of Newton's, and each further term adds a power to what is left. The place is chosen so that the whole sum converges, at a rate that is the same for all data. The looks for the place are as in Theorem 3, on a grid eight times as fine: at most three more of them for a complete sample. The numbers 64 and 20 are
 what the proof needs, and are more than most samples do.
 
 *An example, for a pocket calculator.* Failures at 12, 25, 31, 47 and 60. The mean of the logs is 3.4164524 and :math:`M = \log 60 - 3.4164524 = 0.6778922`. The best shape is between the places :math:`j = 64` and :math:`j = 110`, as :math:`64 B = 109.9`. Halving finds :math:`j = 97`: the sum in (1) is below 0 there and
@@ -249,7 +250,80 @@ The best shape is 2.2428277232, and the scale :math:`(\sum x_i^b / 5)^{1/b} = 39
 :math:`w(0) = 0`, :math:`w(1) = 1`. For :math:`|t| \le 1` the number :math:`z = 1 - g t` has :math:`e^{-a} \le |z| < 2` and :math:`|\arg z| < \pi / 2`. So :math:`- \log 2 / a < \text{Re} \, w \le 1` and :math:`|\text{Im} \, w| < \pi / (2 a)`. For a large enough :math:`a` all :math:`h(0)(1 - w(t))` are in that neighbourhood, and as it is open and the disc closed this is true on a somewhat larger disc. So
 :math:`s(h(0)(1 - w(t)))` is analytic there, its power series converges geometrically at :math:`t = 1`, and its value there is :math:`s(0)`. The first :math:`l` terms of the series of :math:`s` about :math:`h(0)` need the first :math:`l` of :math:`h` about 0, which need the slopes of :math:`K` at :math:`b_0` up to the order :math:`l + 1`. :math:`\blacksquare`
 
-How large :math:`a_0` is depends on how far from the real line :math:`h'` has its zeros and :math:`K'` its zeros and poles. **Not proven:** a bound for it from the data. With units still running :math:`K'` can be below 0 at small :math:`b`, and the theorem holds for the :math:`b_0` with :math:`K'(b_0) > 0`, by the same proof.
+*It says that there is such a sum, and is not a way to work.* :math:`a_0` is not known beforehand, and the larger :math:`a` is, the nearer :math:`g` is to 1 and the slower the sum, very soon hopelessly. How large :math:`a_0` is depends on how far from the real line :math:`h'` has its zeros and :math:`K'` its zeros and poles. **Not proven:** a bound for it from the data. With units still running :math:`K'` can be below 0 at small :math:`b`, and the theorem holds for the :math:`b_0` with :math:`K'(b_0) > 0`, by the same proof.
+
+The answer as a product
+-----------------------
+
+In :math:`s = \log b` a step is a factor on :math:`b`. Let :math:`m = K'(b)`, and where :math:`m > 0`
+
+.. math:: h = \log (b m) , \qquad h' = 1 + g , \quad g = \frac{b K''}{m} , \qquad h'' = g + \frac{b^2 K'''}{m} - g^2 ,
+
+the slopes in :math:`s`. The best shape is where :math:`h = 0`. Newton's step and Halley's are the factors
+
+.. math:: F = \left( \frac{1}{b m} \right)^{1 / (1 + g)} , \qquad F = \exp \left( - \frac{2 h h'}{2 h'^2 - h h''} \right) ,
+
+and with either :math:`b^* = b_0 F_1 F_2 F_3 \cdots` where the product converges. After any factor Lemma 1 (b) says how far it is: :math:`| b / b^* - 1 | \le | b m - 1 |`.
+
+**Theorem 6.** *Let* :math:`b_0 = b_j` *be the place of Theorem 4 on a grid with* :math:`Q \ge 128 \nu`. *Then both products converge to* :math:`b^*`, *for all data with* :math:`M > 0`. *After one, two, three and four factors* :math:`| \log (b / b^*) |` *is at most*
+
+- :math:`7 \cdot 10^{-4}`, :math:`6 \cdot 10^{-6}`, :math:`4 \cdot 10^{-10}` *and* :math:`2 \cdot 10^{-18}` *with Newton's factors, and*
+- :math:`2 \cdot 10^{-3}`, :math:`2 \cdot 10^{-5}`, :math:`2 \cdot 10^{-11}` *and* :math:`10^{-28}` *with Halley's.*
+
+*Proof.* Let now :math:`E` be the mean under the weights at :math:`b^*`, :math:`w_i = b^* u_i`, :math:`V = b^* M > 1` and :math:`\rho = 1 / (6 \nu V)`. At :math:`b = (1 + \delta) b^*`
+
+.. math:: b m = 1 + \frac{\Phi(\delta)}{A(\delta)} , \qquad \Phi = E[((1 + \delta) w - 1) e^{\delta w}] , \quad A = E[e^{\delta w}] .
+
+:math:`E w = 1`, so :math:`\Phi(0) = 0`, and :math:`\mu := E w^2 \ge 1`. Take complex :math:`\delta` and write :math:`\kappa = |\delta| / \rho \le \frac12`.
+
+*i. Four bounds.* Step ii of Theorem 4, with :math:`\mu \ge 1` in the place of 0.91, gives :math:`\eta(\rho) < 0.379 + 0.519 = 0.898`, so :math:`|\Phi / \mu - \delta| \le 0.449 \kappa |\delta|`. In the same way :math:`|A - 1| \le E[e^{|\delta| |w|} - 1]`, which is convex in :math:`|\delta|` and at :math:`\rho` at most
+:math:`e^{1/6} - 1 + \nu \rho \, \sup_s s e^{-5s/6} < 0.182 + 0.074`; so :math:`|A - 1| \le 0.256 \kappa`. By step i there, :math:`\mu \le 0.542 \nu + V (1 + 0.368 \nu) \le 1.91 \nu V`, so :math:`\mu \rho < 0.319`. With :math:`x = \Phi / A` these give :math:`|x| \le 1.405 \, \mu |\delta| \le 0.449 \kappa < 0.225`.
+
+*ii. h is nearly* :math:`\mu s`. :math:`|x / \mu - \delta| \le |\Phi / \mu - \delta| / |A| + |\delta| \, |1 / A - 1| \le (0.449 + 0.256) \kappa |\delta| / 0.872 \le 0.809 \kappa |\delta|`, and :math:`|\log (1 + x) - x| \le |x|^2 / (2 (1 - |x|)) \le 0.408 \, \mu \kappa |\delta|`. So :math:`h = \log(1 + x)` is analytic there, and
+:math:`|h / \mu - \delta| \le 1.217 \kappa |\delta|`. Let :math:`s = \log (b / b^*)`, so :math:`\delta = e^s - 1`. For :math:`|s| \le 0.48 \rho`, which is at most 0.08, :math:`|\delta| \le 1.0412 |s|` and :math:`|\delta - s| \le 0.53 |s|^2 \le 0.089 |s|^2 / \rho`. So
+
+.. math:: f(s) := \frac{h}{\mu} = s + s^2 q(s) , \qquad |q| \le \frac{1.41}{\rho} \quad \text{for } |s| \le 0.48 \rho .
+
+Neither factor changes when :math:`h` is divided by :math:`\mu`. Measure :math:`s` in units of :math:`\rho` from here on, and let :math:`\theta = |s|`.
+
+*iii. Newton's factor* takes :math:`s` to :math:`s - f / f' = s^2 (q + s q') / f'`, with :math:`f' = 1 + s (2 q + s q')` and, by Cauchy's bound, :math:`|q'| \le 1.41 / (0.48 - \theta)`. For :math:`\theta \le 0.05` :math:`\theta / (0.48 - \theta) < 0.117`, so the new :math:`\theta` is at most :math:`1.41 \cdot 1.117 \, \theta^2 / (1 - 1.41 \cdot 0.05 \cdot 2.117) < 1.86 \, \theta^2`.
+
+*iv. Halley's factor* is Newton's step for :math:`f_2 = f / \sqrt{f'}`. For :math:`\theta \le 0.16` :math:`|f' - 1| \le 1.41 \cdot 0.16 \cdot 2.5 = 0.564`, so :math:`f_2` is analytic there, and :math:`|1 / \sqrt{f'} - 1| \le 0.436^{-1/2} - 1 < 0.515`. So :math:`|f_2 - s| \le |f - s| \cdot 1.515 + 0.16 \cdot 0.515 \le 0.138`. With :math:`f = s + q_0 s^2 + \dots` is :math:`f_2 = (s + q_0 s^2)(1 - q_0 s) + \dots`, which has no term in
+:math:`s^2`. So by Schwarz's lemma :math:`f_2 = s + s^3 p(s)`, :math:`|p| \le 0.138 / 0.16^3 < 33.7`. The step takes :math:`s` to :math:`s^3 (2 p + s p') / f_2'`, :math:`f_2' = 1 + s^2 (3 p + s p')`, :math:`|p'| \le 33.7 / (0.16 - \theta)`. For :math:`\theta \le 0.0473` :math:`\theta / (0.16 - \theta) < 0.42`, and the new :math:`\theta` is at most
+:math:`33.7 \cdot 2.42 \, \theta^3 / (1 - 0.0473^2 \cdot 33.7 \cdot 3.42) < 110 \, \theta^3`. For :math:`\theta \le 0.012` it is at most :math:`72 \, \theta^3`, in the same way.
+
+*v. The start.* :math:`b_j \le b^* \le (1 + 1/j) b_j`, :math:`j \ge 128 \nu \, b_j M`, and :math:`V \le (1 + \frac{1}{128}) b_j M`. So at the start :math:`\theta \le 6 \nu V / j \le \frac{6}{128} (1 + \frac{1}{128}) < 0.0473`. Newton's factors give 0.0042, :math:`3.3 \cdot 10^{-5}`, :math:`2.1 \cdot 10^{-9}` and :math:`8.3 \cdot 10^{-18}`, and Halley's 0.0117, :math:`1.2 \cdot 10^{-4}`, :math:`1.1 \cdot 10^{-10}` and :math:`10^{-28}`.
+:math:`|\log (b / b^*)| = \rho \theta \le \theta / 6`. From then on each new :math:`\theta` is less than a hundredth of the last. :math:`\blacksquare`
+
+For the example above, from :math:`b_j = 2.2357906`, one factor of Newton's gives 2.2428248 and two 2.24282772322; one of Halley's gives 2.2428277215. The best shape is 2.24282772322.
+
+**A start that is not safe.** On most data the product converges from the plain start :math:`b_0 = \min \{ 1.28255 / \text{sd}(u) , \; (1 + \log (N / n_M)) / M \}` too, which needs no grid. *Not on all.* Take 10,000 failures: one at the log age -10, 9,998 at 0 and one at 0.1, that is the ages 0.000045, 1 and 1.105. In units of :math:`1 / M`
+Newton's factors give 1.295, 81.7, 1.00, 88.3, 1.00, 88.3 and so on, and Halley's 1.295, 41.0, 1.00, 56.2, 1.00, 56.2 (by computation, to 50 digits). With 400 failures, one at :math:`e^{-1}`, 398 at 1 and one at :math:`e^{0.05}`, Newton's go to and fro between 1.018 and 14.2, and Halley's converge.
+Below :math:`b^*` :math:`m` is close to the level of the many, above it to :math:`M`, and in both places :math:`h' \approx 1`: a step goes to one over the level it is at, and that is far on the other side each time.
+
+**Theorem 7.** (Any start, with two ends.) *Keep two numbers* :math:`l < b^* \le c`, *at first* :math:`l = 1 / M` *and* :math:`c = B / M`. *Start at any* :math:`b` *between them. At each look put* :math:`b` *in the place of* :math:`l` *if* :math:`b m \le 1`, *and else in that of* :math:`c`. *If* :math:`|b m - 1| \le 1 / (128 \nu B)`, *go on with the factors alone,
+Newton's or Halley's. If not, the next* :math:`b` *is that of a factor if* :math:`m > 0`, *if it is between* :math:`l` *and* :math:`c`, *and if* :math:`|b m - 1|` *is at most half of what it was at the last look at which a factor was taken; and else it is* :math:`\sqrt{l c}`. *For all data with* :math:`M > 0` *the factors go on alone after at most*
+
+.. math:: 3 + \log_2 (128 \, \nu B^2) + \log_2 (384 \, \nu^2 B^3 \log B)
+
+*looks, and then the bounds of Theorem 6 hold for them.*
+
+*Proof.* :math:`b m - 1` has the sign of :math:`G`, which rises, so :math:`l` and :math:`c` stay on their sides, and all :math:`b` are between them. Let :math:`\varepsilon = 1 / (128 \nu B)`, and count the looks with :math:`|b m - 1| > \varepsilon`.
+
+*Those followed by a factor.* At the first, :math:`0 < b m \le b M \le B`, so :math:`|b m - 1| \le B`. It is at least halved from each to the next. So there are at most :math:`1 + \log_2 (B / \varepsilon)`.
+
+*Those followed by a mean.* The look at :math:`\sqrt{l c}` moves one end there, so :math:`\log (c / l)` is at least halved. It was :math:`\log B` at first. With :math:`v = b u` the slope of :math:`b m` in :math:`\log b` is :math:`b m + \text{Var} \, v \le B + 0.542 \nu + B (B + 0.368 \nu) \le 3 \nu B^2`, by the bounds of step i of Theorem 4, which hold for every :math:`b`, with
+:math:`b m \le b M \le B`. So after :math:`k` means :math:`|b m - 1| \le 3 \nu B^2 \, 2^{-k} \log B`. This is above :math:`\varepsilon` only for :math:`k < \log_2 (3 \nu B^2 \log B / \varepsilon)`, so there are at most :math:`1 + \log_2 (3 \nu B^2 \log B / \varepsilon)`. With the look that ends it this is the number.
+
+*Then* :math:`|b / b^* - 1| \le \varepsilon` by Lemma 1 (b), so :math:`|\log (b / b^*)| \le 1 / (127 \nu B)`. In the units of Theorem 6 that is :math:`\theta \le 6 \nu V / (127 \nu B) \le 6 / 127 < 0.0473`, as :math:`V \le B`, and steps iii to v of its proof go on from there. :math:`\blacksquare`
+
+For a thousand complete failures at different ages the number is 31, and 37 for a million. Most samples need three or four looks in all.
+
+*Units still running.* There :math:`m` can be 0 or below at a small :math:`b`, where :math:`h` is not defined. That is always below :math:`b^*`, as :math:`m` rises and is :math:`1 / b^*` there. Theorem 7 takes the mean then; at the places of Theorem 6 it does not happen; and it does not happen from any start at or above :math:`b^*`, as :math:`B / M`.
+
+*Steps that go one way,* from above :math:`b^*` down to it, are a product as well, with every factor between 0 and 1.
+
+*Weibull data without scatter.* If the sums are means over the law of a Weibull itself, with the shape :math:`\beta`, :math:`b m = T(b / \beta)` with :math:`T(z) = z \, (\psi(1 + z) + \gamma)`, :math:`\psi` the digamma function and :math:`\gamma` Euler's number, and :math:`T(1) = 1`. So one factor, :math:`1 / T^{-1}(b m)`, is enough for them from any :math:`b`.
 
 Rounding
 --------

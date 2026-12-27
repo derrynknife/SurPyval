@@ -1,4 +1,4 @@
-"""Theorems 4 and 5 of docs/proofs/weibull_direct_looks.rst: the best shape as
+"""Theorem 4 of docs/proofs/weibull_direct_looks.rst: the best shape as
 a sum. A look for mistakes, not a proof.
 
     python series.py

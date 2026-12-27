@@ -13,7 +13,22 @@ with failures alone and with units still running, 3 to 3,000 units each.
   five and rounding after eight. X / R was 0.181 at most, where the proof has
   0.19, and M_2 0.990 at least, where it has 0.91.
 
-Theorem 5 (from any place, with the map) was not tried here.
+- `product.py` (Theorems 6 and 7), at 50 digits, 500 samples of 3 to 120 units
+  and four hard ones. From the grid the largest errors on any sample are 9e-6,
+  1e-11 and 4e-23 after one, two and three factors of Newton's, and 2e-8 and
+  7e-25 after one and two of Halley's; the proof has 7e-4, 6e-6, 4e-10 and
+  2e-3, 2e-5. With two ends, from the plain start to 1e-25: at most 6 looks
+  with Newton's factors and 4 with Halley's, and on the hard ones:
+
+  | failures (one early, the others at 1, one late) | Newton | Halley |
+  |---|---|---|
+  | 10,000: e^-10 and e^0.1 (without ends: never) | 11 | 7 |
+  | 400: e^-1 and e^0.05 (without ends: Newton never) | 10 | 6 |
+  | 1,000,000: e^-100 and e^0.01 | 12 | 9 |
+  | 100,000,000: e^-300 and e^1 | 3 | 2 |
+
+Theorem 5 (from any place, with the map) was not tried here. The reader of the
+page tried it: it is slow, and with a too small `a` it goes wrong.
 
 Time, one run each in numpy, microseconds:
 
