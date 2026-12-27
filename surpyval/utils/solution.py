@@ -113,6 +113,8 @@ class HasOptima:
     _optima_of: "npt.NDArray | None" = None
     #: A number that was proven, and is remembered
     _optima_proven: "OptimaCount | None" = None
+    #: Whether a count showed that the fit is at none of its optima
+    _fit_at_none: bool = False
     #: Whether the parameters were set by hand before the model was saved
     _was_changed: bool = False
 
@@ -147,11 +149,17 @@ class HasOptima:
         return self._n_optima if known is None else known.number
 
     def _other_optima(self) -> "list[Optimum]":
-        return [Optimum(peak.params, peak.below) for peak in self._other_peaks]
+        # (from the fit, or where that is at none from the best of them)
+        best = 0.0
+        if self._fit_at_none:
+            best = min((p.below for p in self._other_peaks), default=0.0)
+        return [Optimum(p.params, p.below - best) for p in self._other_peaks]
 
     def _optima_in_words(self) -> str:
         """The number, for a print."""
         known = self._remembered()
+        if self._fit_at_none and known is not None:
+            return f"{known.how} {known.number}, proven; the fit is at none"
         if self._one_optimum_by() or (known is not None and known.number == 1):
             return "1, and no more by a theorem"
         if known is not None:
@@ -178,6 +186,8 @@ class HasOptima:
             entry["optima"] = {"number": number, "how": known.how}
             if known.theorem:
                 entry["optima"]["theorem"] = known.theorem
+            if self._fit_at_none:
+                entry["optima"]["fit_at_none"] = True
         if self._other_peaks:
             entry["other_peaks"] = [
                 {
@@ -198,6 +208,7 @@ class HasOptima:
             self._was_changed = True
             return
         self._n_optima = int(entry["number"])
+        self._fit_at_none = bool(entry.get("fit_at_none"))
         if entry.get("theorem"):
             self._optima_proven = OptimaCount(
                 self._n_optima,
@@ -244,7 +255,8 @@ class Solution:
         The optima that are known, the fit's own first and then the others,
         the highest first: the ``params`` of each, and how far its
         log-likelihood is ``below_best``, the fit's. Empty
-        where the fit ended at none.
+        where the fit ended at none, but for those that ``count_optima()`` has
+        found since: ``below_best`` is then from the best of them.
     n_optima : int or None
         How many are known. It is 1 where a theorem says that there is one at
         most, and else as many as were found; there can then be more.
@@ -336,8 +348,10 @@ side.
             # (a model of several parts, or with no list of its parameters)
             return None
         others = getattr(self._model, "_other_optima", None)
-        first = Optimum(np.array(own, dtype=float), 0.0)
-        return [first, *(others() if others is not None else [])]
+        others = others() if others is not None else []
+        if getattr(self._model, "_fit_at_none", False):
+            return others
+        return [Optimum(np.array(own, dtype=float), 0.0), *others]
 
     @property
     def n_optima(self) -> "int | None":

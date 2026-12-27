@@ -376,30 +376,54 @@ def none_below(curve: Curve, b: float) -> bool:
 # ---------------------
 
 
-def _is_on(strip: "tuple[float, float]", b: float) -> bool:
-    """Whether a peak found at ``b`` is the one on the ``strip``: a strip is
-    short, and what a search found is near its peak."""
-    low, high = strip
-    room = 0.02 * high
-    return low - room < b < high + room
+def places(
+    curve: Curve, counted: Counted, near: "list[float]"
+) -> "list[int | None]":
+    """For each of the peaks found at ``near`` the number of the strip in
+    ``counted`` whose peak it is, or ``None`` where that is not shown. It is
+    where the slope of the curve is above 0 a little before it and below 0 a
+    little after it, by the enclosures that the strips are settled by, and just
+    one strip is there: each such change was counted."""
+    side, out = side_of(curve), []
+    for b in near:
+        place = None
+        for room in _ROOMS:
+            at = np.array([b * (1.0 - room), b * (1.0 + room)])
+            slope = slopes_over(side, at, at).slope
+            if slope.lo[0] > 0 and slope.hi[1] < 0:
+                there = [
+                    k
+                    for k, (low, high) in enumerate(counted.strips)
+                    if low < at[1] and at[0] < high
+                ]
+                place = there[0] if len(there) == 1 else None
+                break
+        out.append(place)
+    return out
 
 
-def are_those(counted: Counted, near: "list[float]") -> bool:
-    """Whether the peaks at ``near`` are those that were ``counted``, each
-    once."""
-    of_each = [[b for b in near if _is_on(s, b)] for s in counted.strips]
-    return len(near) == len(of_each) and all(of_each)
+#: How far to each side of a peak that was found, as a share of its ``b``, its
+#: slope is asked for
+_ROOMS = (1e-6, 1e-5, 1e-4, 1e-3, 1e-2)
+
+
+def is_at_none(curve: Curve, b: float) -> bool:
+    """Whether the curve is shown to have no level point within 1 % of
+    ``b``."""
+    lo, hi = np.array([0.99 * b]), np.array([1.01 * b])
+    slope = slopes_over(side_of(curve), lo, hi).slope
+    return bool(slope.lo[0] > 0 or slope.hi[0] < 0)
 
 
 def missing(
-    curve: Curve, counted: Counted, near: "list[float]"
+    curve: Curve, counted: Counted, found: "list[int | None]"
 ) -> "list[Array]":
-    """The family's parameters at the peaks that were ``counted`` and are at
-    none of ``near``, those that a search found: where the slope of the curve
-    changes its sign on a strip that holds one peak."""
+    """The family's parameters at the peaks that were ``counted`` and are none
+    of those ``found`` (:func:`places`): where the slope of the curve changes
+    its sign on a strip that holds one peak."""
     side, out = side_of(curve), []
-    for low, high in counted.strips:
-        if any(_is_on((low, high), b) for b in near):
+    for k, (low, high) in enumerate(counted.strips):
+        if k in found:
             continue
         for _ in range(60):
             middle = 0.5 * (low + high)

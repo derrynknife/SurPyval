@@ -402,21 +402,13 @@ def test_a_count_that_lists_fewer_than_it_found_is_not_exact(monkeypatch):
 
 
 def test_a_list_longer_than_the_count_is_not_called_known(monkeypatch):
-    model = _quietly(sp.Weibull.fit, **SHOULDER)
-    if model.solution.n_optima == 1:
-        # one peak that is there, listed twice
-        real = table.missing
-        monkeypatch.setattr(table, "missing", lambda *args: 2 * real(*args))
-        monkeypatch.setattr(
-            table, "_add_those_missed", lambda m, new: _listed(m, new)
-        )
-        count = model.solution.count_optima()
-        assert (count.number, count.how) == (None, "not known")
-        assert "3 are listed, and a count gives 2" in count.why
-
-
-def _listed(model, new):
-    model._n_optima = 1 + len(new)
+    model = _quietly(sp.Weibull.fit, **THREE)
+    # one peak that is there, listed twice
+    model._other_peaks = (*model._other_peaks, model._other_peaks[0])
+    model._n_optima = 4
+    count = model.solution.count_optima()
+    assert (count.number, count.how) == (None, "not known")
+    assert "4 are listed, and a count gives 3" in count.why
 
 
 #: A failure at the end of its own window: the start of it, turned round
@@ -439,28 +431,59 @@ def test_a_failure_at_the_end_of_its_window_is_not_counted():
     assert model.solution.count_optima().how != "exactly"
 
 
-def test_as_many_as_were_counted_but_elsewhere_is_not_exact():
-    """A fit that ended at no peak is not the one that was counted."""
-    data = {"x": [4, 7, 9, 12, 15], "tr": 20}
-    model = _quietly(sp.Weibull.fit, **data)
-    assert model.solution.count_optima()[:2] == (1, "exactly")
+ONE = {"x": [4, 7, 9, 12, 15], "tr": 20}
+
+
+def _moved(params, data=ONE):
+    """A fit that is put at the ``params``, as one that ended there."""
     model = _quietly(sp.Weibull.fit, **data)
     model.maximum, model.maximum_gap = "unverified", None
     model._proven_params = None
-    model.params = np.array([14.0, 1.2])
+    model.params = np.array(params)
     at = (*model.params, 0.0, 0.0, 1.0)
     model._neg_ll = float(model.dist._neg_ll_func(model.surv_data, *at))
     model._optima_of = model.params
     model._other_peaks, model._n_optima = (), 1
-    with pytest.warns(UserWarning, match="not at the best optimum"):
-        count = model.solution.count_optima()
-    assert (count.number, count.how) == (None, "not known")
-    assert "2 are listed, and a count gives 1" in count.why
+    return model
 
 
-def test_the_places_are_compared_and_not_only_the_numbers():
-    counted = cc.Counted(2, "", 0, ((1.0, 1.1), (3.0, 3.1)))
-    assert cc.are_those(counted, [3.05, 1.0])
-    assert not cc.are_those(counted, [1.0, 1.05])
-    assert not cc.are_those(counted, [1.0, 2.0])
-    assert not cc.are_those(counted, [1.0, 3.0, 3.05])
+def test_a_fit_that_ended_at_no_peak_is_none_of_the_optima():
+    """As many as were counted are listed then, and it is not that one: at
+    another shape, or at the peak's shape and another scale."""
+    best = _quietly(sp.Weibull.fit, **ONE)
+    assert best.solution.count_optima()[:2] == (1, "exactly")
+    for params in ([14.0, 1.2], [14.0, best.params[1]]):
+        model = _moved(params)
+        with pytest.warns(UserWarning, match="not at the best optimum"):
+            count = model.solution.count_optima()
+        assert count[:2] == (1, "exactly")
+        assert "the fit is at none of them" in count.why
+        back = type(model).from_dict(model.to_dict())
+        for one in (model, back):
+            said = one.solution
+            assert said.status == "unverified" and said.n_optima == 1
+            (peak,) = said.optima
+            np.testing.assert_allclose(peak.params, best.params, rtol=1e-4)
+            assert peak.below_best == 0.0
+            assert "exactly 1, proven; the fit is at none" in str(said)
+        found = model.solution.compare(at=9)
+        assert list(found.columns) == [1]
+        known = best.solution.compare(at=9)["fit"].astype(float)
+        np.testing.assert_allclose(found[1].astype(float), known, rtol=1e-4)
+        days = model.rescale_time(2.0).solution.optima[0].params
+        np.testing.assert_allclose(days, best.params / [2, 1], rtol=1e-4)
+
+
+def test_each_peak_found_is_shown_to_be_a_counted_one():
+    curve = _curve(**THREE)
+    near = [oc.member_at(curve, top.params)[0] for top in oc.every_peak(curve)]
+    counted = cc.count(curve, near, MOST)
+    assert counted.number == 3
+    assert sorted(cc.places(curve, counted, near)) == [0, 1, 2]
+    # (within what a search is off by, and not further)
+    off = [b * (1 + 3e-4) for b in near]
+    assert None not in cc.places(curve, counted, off)
+    far = [b * 1.1 for b in near]
+    assert cc.places(curve, counted, far) == [None] * 3
+    assert all(cc.is_at_none(curve, b) for b in far)
+    assert not any(cc.is_at_none(curve, b) for b in near)

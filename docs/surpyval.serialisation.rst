@@ -326,7 +326,8 @@ Keys any model writes when they apply
        ``theorem``, where it is proven. Not written where the data are saved
        too and the rows say it again. For parameters that were changed after
        the fit ``number`` is ``null`` and ``how`` is ``"changed"``: nothing is
-       then said of their optima. SurPyval 0.36 and earlier ignore it.
+       then said of their optima. ``fit_at_none`` is ``true`` where a count
+       showed that the fit is at none of them. SurPyval 0.36 and earlier ignore it.
    * - ``no_highest_point``
      - A fit with an offset, a mixture, or a ``ChangePoint`` fit that
        estimated ``tau``, whose ``maximum`` is ``"local maximum"`` because

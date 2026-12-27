@@ -26,8 +26,8 @@ from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.weights import mean_weight
 
 from ._other_peaks import _LEVEL, OtherPeak, warn_of_a_near_one
-from .fitters._curve_count import FAMILIES, are_those, count, missing
-from .fitters._one_curve import curve_of, member_at
+from .fitters._curve_count import FAMILIES, count, is_at_none, missing, places
+from .fitters._one_curve import curve_of, follow, member_at, params_at
 from .fitters._truncated_maximum import rows_of, truncated_rows
 
 if TYPE_CHECKING:
@@ -192,33 +192,51 @@ def _counted(model: Any, found: int) -> OptimaCount:
         return known
     if counted.number is None:
         return known._replace(why=f"they could not be counted: {counted.why}")
-    missed = missing(curve, counted, near)
+    where = places(curve, counted, near)
+    lost = where[0] is None and is_at_none(curve, near[0])
+    if lost or _is_below(model, curve, near[0]):
+        # (then it is none of the optima, and the others are all there are)
+        model._fit_at_none = True
+        where = where[1:]
+    missed = missing(curve, counted, where)
     if missed:
         _add_those_missed(model, missed)
-        near += [member_at(curve, params)[0] for params in missed]
-    found = model._n_optima
+    found = len(where) + len(missed)
+    if model._fit_at_none:
+        model._n_optima = found
     if found < counted.number:
         why = f"a count gives {counted.number}, and not all were reached"
         return OptimaCount(found, "at least", why)
-    if found > counted.number or not are_those(counted, near):
+    if None in where or found > counted.number:
         why = f"{found} are listed, and a count gives {counted.number}"
         if found == counted.number:
-            why += ", which are not all the same"
+            why += ", which are not shown to be the same"
         return OptimaCount(None, "not known", why)
     if not is_read(_COUNT):
         return known._replace(
             why=f"a count gives {counted.number}, by an argument that nobody "
             f"else has read yet ({_COUNT})"
         )
-    done = OptimaCount(
-        found,
-        "exactly",
-        "every point at which the slopes are zero was counted",
-        _COUNT,
-    )
+    why = "every point at which the slopes are zero was counted"
+    if model._fit_at_none:
+        why += ", and the fit is at none of them"
+    done = OptimaCount(found, "exactly", why, _COUNT)
     # (remembered, and saved)
     model._optima_proven, model._not_counted = done, False
     return done
+
+
+def _is_below(model: Any, curve: Any, b: float) -> bool:
+    """Whether the fit is below the ``curve`` at its own ``b``, by more than a
+    search leaves: every peak is on the curve."""
+    data, dist = model.surv_data, model.dist
+    best = params_at(curve, b, float(follow(curve, b).log_k[0]))
+    with np.errstate(all="ignore"):
+        here, there = (
+            -float(dist._neg_ll_func(data, *at, 0.0, 0.0, 1.0))
+            for at in (model.params, best)
+        )
+    return there - here > 1e-6 * max(1.0, abs(there))
 
 
 def can_be_counted(model: Any) -> bool:
@@ -248,7 +266,9 @@ def _add_those_missed(model: Any, missed: "list[npt.NDArray]") -> None:
     model._other_peaks, model._n_optima = tuple(found), 1 + len(found)
     if new and new[0].below < -_BETTER * max(1.0, abs(top)):
         # (a fit that was proven the best has none)
-        model.maximum, model.maximum_gap = "local maximum", None
+        at_none = model._fit_at_none
+        model.maximum = "unverified" if at_none else "local maximum"
+        model.maximum_gap = None
         _say_better(model, new[0])
         return
     warn_of_a_near_one(model, tuple(new))
@@ -372,12 +392,17 @@ def compared(model: Any, at: "npt.ArrayLike | None") -> "pd.DataFrame":
     except ValueError:
         # (a model that was saved without its data, in another unit)
         top = np.nan
+    at_none = model._fit_at_none
+    if at_none:
+        # (the first is the best of the optima, and not the fit)
+        top -= min(peak.below for peak in model._other_peaks)
     region = float(chdtri(len(model.params), 1.0 - _LEVEL))
     rows = []
     for k, peak in enumerate(peaks):
-        one = model if k == 0 else model.dist.from_params(list(peak.params))
+        own = k == 0 and not at_none
+        one = model if own else model.dist.from_params(list(peak.params))
         row = dict(zip(model.parameter_names, map(float, peak.params)))
-        row.update(model.extras if k == 0 else {})
+        row.update(model.extras if own else {})
         row["log_likelihood"] = top - peak.below_best
         row["relative_likelihood"] = float(np.exp(-peak.below_best))
         row["below_best"] = peak.below_best
@@ -391,7 +416,8 @@ def compared(model: Any, at: "npt.ArrayLike | None") -> "pd.DataFrame":
             for name, age in ages:
                 row[name] = _number(lambda: one.sf(age))
         rows.append(row)
-    names = pd.Index(["fit", *range(2, len(rows) + 1)], name="optimum")
+    first = 1 if at_none else "fit"
+    names = pd.Index([first, *range(2, len(rows) + 1)], name="optimum")
     table = pd.DataFrame(dict(zip(names, rows)), index=list(rows[0]))
     return table.set_axis(names, axis="columns")
 
