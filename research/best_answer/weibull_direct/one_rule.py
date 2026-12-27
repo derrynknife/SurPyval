@@ -172,3 +172,19 @@ if __name__ == "__main__":
         n = np.r_[np.ones(r), 10 ** g.uniform(0, 6, 3)]
         some.append(Watched(x, np.arange(r + 3) < r, n=n))
     told("few failed, up to a million running", some)
+    some = []
+    while len(some) < 400:
+        k = int(g.integers(3, 12))
+        x = g.weibull(g.choice([0.5, 1, 3]), k)
+        entry = x * g.uniform(0, 1, k) ** g.choice([1, 0.01])
+        entry[: int(g.integers(1, 3))] = 0
+        n = np.where(entry > 0, np.round(10 ** g.uniform(0, 7, k)), 1)
+        failed = g.random(k) < 0.6
+        n[failed] = np.minimum(n[failed], 5)
+        if failed.any():
+            one = Watched(x, failed, entry, n)
+            if one.ends() is not None:
+                some.append(one)
+    looks = np.array([(late_rule(v)[1], one_rule(v)[1]) for v in some])
+    print("few from the start, up to 1e7 late: median", np.median(looks, 0))
+    print("    most", looks.max(0), "(Theorem 4, Theorem 5)")

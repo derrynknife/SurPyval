@@ -61,6 +61,9 @@ late entry, 400 samples of each of 21 kinds, and four hard ones:
 The rule of Theorem 5 took at most three looks more than the product on any one
 sample, and mostly none. With late entry (3,500 samples, some or all late, or
 none) it took 3 to 4 in the median and 6 at most.
+With one or two units from the start and up to 1e7 late (400 samples) it took 5 in
+the median and 10 at most, and the rule of Theorem 4 9 and 15; the reader of the
+page had up to 26 with that one, to q <= 1/4, from the ends as well.
 
 ## Any rows and windows (`weibull_direct_any.rst`)
 

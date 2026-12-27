@@ -4,8 +4,8 @@ The Weibull Shape With Late Entry
 =================================
 
 *In plain words.* Units can come under watch when they already have some age. For failures at known ages and units still running, with any ages of entry, the best Weibull shape is again found by one equation. It says something plain: *weight every moment of watched time, on the log scale, by*
-:math:`e^{b t}`; *the best shape is the one at which the mean of the watched log age is the mean log age of the failures* (Theorem 1). One look at the data at any shape tells how far off it is (Theorem 2), three to five steps from a place that is near enough give all digits (Theorem 3),
-and such a place is found in a number of looks known beforehand (Theorems 4 and 5). One rule serves for data with and without late entry. That is so for all data.
+:math:`e^{b t}`; *the best shape is the one at which the mean of the watched log age is the mean log age of the failures* (Theorem 1). One look at the data at any shape tells how far off it is (Theorem 2), three to five steps from a place that is near enough give all digits but for rounding (Theorem 3),
+and such a place is found in a number of looks known beforehand (Theorems 4 and 5). One rule serves for data with and without late entry. That is so for all data that have a best shape; by Theorem 1 the others are known beforehand.
 
 "The first page" is ``weibull_direct_looks``.
 
@@ -83,7 +83,7 @@ For by Lemma 1 the log changes by at most :math:`R |b' - b| + 3 | \log (b' / b) 
 
 :math:`F'(b_{i+1}) \ge e^{-q} F'(b_i)`, and :math:`k(b_{i+1}) \le k / (1 - q / 6)`, as :math:`b_{i+1} \ge (1 - q / 6) b_i`. So :math:`q_{i+1} \le e^q (e^q - 1 - q) / (1 - q/6)`. That over :math:`q^2` rises with :math:`q` and is below 0.73 at :math:`\frac14`. The rest is Theorem 2. :math:`\blacksquare`
 
-*As a product.* :math:`b^* = b_0 \prod_i (1 - F(b_i) / (b_i F'(b_i)))`. For :math:`b^*` near 0, which only happens if all entered late, a sum is the better picture, and :math:`k = R` does not see it.
+*As a product.* :math:`b^* = b_0 \prod_i (1 - F(b_i) / (b_i F'(b_i)))`. For a :math:`b^*` at or beside 0 with all units late a sum is the better picture, and :math:`k = R` does not see it.
 
 A place that is near enough
 ---------------------------
@@ -132,7 +132,7 @@ for Newton's is it proven here how fast it gets better.
 
 *In numbers.* A thousand failures from the start with :math:`R = 8` and :math:`c = 3`, :math:`l = 1/8` have :math:`h = 9`: at most 20 looks, and then five steps at the most. Such a bound is for the worst of all data. By computation, on 4,400 samples of 2 to 400 units, with late entry for none, some or all of them, with two groups, and with one failure a
 thousand times later or a million times earlier, from the middle of the range, :math:`q \le \frac14` came after 2 to 4 looks in the median and 11 at most with Theorem 4. With Theorem 5, :math:`J = 10` and the proposals named, from the plain start :math:`\min \{ 1.28255 / \text{sd}(u), (1 + \log (N / n_M)) / M \}` moved into the range, 3 to 4 looks in the median and 6 at most were enough on 3,500 other such samples for :math:`|b F| \le 10^{-12}`
-(:math:`|F|` if all entered late).
+(:math:`|F|` if all entered late). The hardest data tried have few units from the start and up to :math:`10^7` late ones: there it was 5 in the median and 10 at most with Theorem 5, on 400 samples, and up to 26 with Theorem 4.
 
 *An answer can be checked by itself.* However a shape was found, Theorem 2 says from one look how far it is from the best one. It needs :math:`R`, and nothing of the search.
 
