@@ -27,6 +27,9 @@ pass, on this branch: copy them from there.
 | #2360 after growth, repair | `tests/recurrent/`: `test_growth_checks.py::test_what_is_fitted_is_the_likelihood_of_the_theorems`, `test_growth_proof.py::test_what_is_not_judged`, `test_change_point_region.py::test_a_base_model_of_the_users_own_says_what_it_is`, `test_repair_proof.py::test_nothing_is_claimed_for_a_law_of_the_users_own` | a process of the user's gets a `cif` of its own: an unchanged class counts as ours | #2360 |
 | truncated and gompertz-hazard-since-entry (whichever is second) | `tests/univariate/parametric/test_gompertz_since_entry.py::test_the_example_of_the_issue` | the likelihood is checked at the issue's parameters; the fit is refused | ever steeper laws about 4.9, the one exact failure, explain every row: proofs/truncated |
 | truncated and gamma-beta (whichever is second) | `tests/univariate/parametric/test_gompertz_proof.py::test_an_ordinary_peak_is_kept_where_no_best_member_is_known` | `maximum_exists` is `False`, `"local maximum"`, one warning, the same parameters; renamed | Theorem 16 of proofs/truncated: these data have no best Gompertz |
+| every-peak-on-one-curve and truncated (whichever is second) | `tests/univariate/parametric/test_every_peak.py::test_a_likelihood_next_to_1_is_no_peak` | refused with `NoFiniteMaximumError` | any age after 114.67 and up to 130.61 explains every row: proofs/truncated |
+| the same | `tests/univariate/parametric/test_curve_ceiling.py::test_a_fit_on_its_way_to_a_limit_is_not_called_proven` | the check is `"none"` | truncated proves that these data have no best answer |
+| the same | `tests/utils/test_maximum_check.py::test_a_proven_fit_names_its_theorem`, the truncated Weibull | that there is a best one is proven too, by Theorem 7 of proofs/truncated: no "argued" | truncated |
 | gompertz-frailty-any-unit and regressions (whichever is second) | `tests/univariate/regression/test_gompertz_any_unit.py::test_a_regression[PH-...]` | `"verified"` in every unit | regressions proves the plain Gompertz PH fit |
 | #2360 after equivalence | `tests/univariate/test_profile_proof.py::test_nothing_is_claimed_of_another_life_by_the_same_name` | refused with `ValueError` ("Weibull (changed)") | #2360: a changed law is no longer the family of its name, and both models need a law whose scale the clock can stretch |
 | #2360 after regressions, multistate | the doctests of `name_of_ours` (`regression/_log_age.py`) and `own_name` (`utils/aliases.py`) | the class `Mine` changes `Hf` | #2360 |
@@ -92,6 +95,17 @@ Not in the list: failures of one branch by itself, which its author has.
   reach. It asks `_rate_across.where_it_changes` too
   (`test_since_entry.py::test_a_hazard_that_falls_much_after_the_entry`). In
   `regression/_likelihood.py` both imports stay.
+- the record (fc00b553c) with truncated, `_existence.py`, `one_sample_exists`,
+  and `fitters/windowed_check.py`, `_of_the_plain_fit`: both compare the fit with
+  its limit by `likelihood_at`, which keeps its digits. The record mends the
+  first only, and truncated asks the second right after it.
+- every-peak-on-one-curve with truncated and gamma-beta, `utils/maximum_check.py`:
+  `curve_check` is an entry of its own, after the family's; `fitters/mle.py`: the
+  peak on the curve goes before the one over the valley or the entry, and does
+  not wipe it out where there is none; `_one_curve.py` and `_existence.py` ask
+  `known_class`; the record's rows are joined by `fix_ep.py`, `fix_ep2.py`.
+- #2360 with repair, `renewal/_no_maximum.py`, `life_of`: by `is_own`, not by the
+  type; `g1_shortfall` stays gone (repair has it elsewhere).
 - complexity: `_covered_windows` is taken out of `covered`, and `_check_weights`
   out of `_fit_from_surpyval_data`, and `_search_units` out of
   `fit_log_linear`, to keep flake8's limit of 25.
