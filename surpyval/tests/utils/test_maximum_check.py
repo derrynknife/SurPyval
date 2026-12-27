@@ -599,14 +599,22 @@ PAGE = "Proofs That a Fit Has a Solution: "
             lambda: sp.Weibull.fit([5, 7, 9], c=[1, 0, 0], tl=[0, 5, 0]),
             PAGE + "Theorems 5 and 6",
         ),
-        # a ceiling over every other law
+        # the one equation for the shape
         (
             lambda: sp.Weibull.fit(X, tl=1),
+            "proofs/weibull_direct_late: Theorems 1 and 2",
+        ),
+        (
+            lambda: sp.Weibull.fit([0, *X], zi=True),
+            "proofs/weibull_direct_late: Theorems 1, 2 and 7",
+        ),
+        # a ceiling over every other law
+        (
+            lambda: sp.Weibull.fit(X, tl=1, tr=30),
             "proofs/counting_peaks: Theorems 10a, 10b and 11",
         ),
         # what the pages do not cover
         (lambda: sp.Weibull.fit(X, fixed={"beta": 2.0}), ""),
-        (lambda: sp.Weibull.fit([0, *X], zi=True), ""),
         (lambda: sp.Exponential.fit(X), ""),
         (lambda: sp.CoxPH.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]]), ""),
     ],
@@ -950,7 +958,7 @@ def test_the_list_of_those_read_is_spelled_out():
         assert f"{page}: Theorem {name}" in theorems.READ
     assert "proofs/additive_distributional: Theorem E1" not in theorems.READ
     assert "proofs/semiparametric: Lemma C" in theorems.READ
-    assert "proofs/multistate: Theorem 25" not in theorems.READ
+    assert "proofs/multistate: Theorem 27" not in theorems.READ
     assert theorems.QUOTING <= theorems.READ
 
 

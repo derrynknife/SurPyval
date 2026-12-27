@@ -570,3 +570,25 @@ def test_a_regression_starts_from_a_searched_fit(monkeypatch):
     np.testing.assert_array_equal(
         started.params, sp.Weibull.fit(x, c=c).params
     )
+
+
+@pytest.mark.parametrize(
+    "family, options, theorems",
+    [
+        ("Weibull", {"tl": 1}, "Theorems 1 and 2"),
+        ("Gumbel", {"tl": [0, 3, 3, 0, 3]}, "Theorems 1 and 2"),
+        ("GumbelLEV", {"tr": 30}, "Theorems 1 and 2"),
+        ("Gompertz", {}, "Theorems 2 and 6"),
+        ("Gompertz", {"tl": 1}, "Theorems 2 and 6"),
+        ("Weibull", {"zi": True}, "Theorems 1, 2 and 7"),
+        ("Gompertz", {"zi": True}, "Theorems 2, 6 and 7"),
+    ],
+)
+def test_a_direct_fit_names_the_theorems_that_it_rests_on(
+    family, options, theorems
+):
+    x = [4, 7, 9, 12, 15] + [0] * bool(options.get("zi"))
+    model = getattr(sp, family).fit(x, **options)
+    assert model.optimizer == "direct" and model.maximum == "verified"
+    page = "proofs/weibull_direct_late"
+    assert model.maximum_check().theorem == f"{page}: {theorems}"
