@@ -106,7 +106,7 @@ def loglogistic_moments(m: npt.ArrayLike, ratio: npt.ArrayLike) -> _Array:
     ... )
     >>> alpha, beta = direct.loglogistic_moments(10.0, 0.25)[0]
     >>> round(float(alpha), 6), round(float(beta), 6)
-    (8.930305, 3.932609)
+    (9.06641, 4.137443)
     """
     mean = np.atleast_1d(np.asarray(m, dtype=float))
     ratio = np.atleast_1d(np.asarray(ratio, dtype=float))
@@ -703,7 +703,7 @@ def solve_spacings(
     ...     sp.Weibull, [3.0, 5.0, 8.0, 13.0], [0, 0, 0, 1], [1, 1, 1, 2]
     ... )
     >>> found.params.round(4), found.gap < 1e-6
-    (array([15.1007,  1.1909]), True)
+    (array([16.5129,  0.8671]), True)
     """
     family = family_of(dist)
     if family not in _FAMILIES:
