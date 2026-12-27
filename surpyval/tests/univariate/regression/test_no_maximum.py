@@ -1454,3 +1454,51 @@ def test_no_survivors_are_named_where_every_unit_failed(running):
         [0], (), "Weibull", survivors=skeleton.has_survivors(data)
     )
     assert ("survivors" in clause[0]) == running
+
+
+@pytest.mark.parametrize("family", ["additive", "distributional", "frailty"])
+def test_no_family_names_survivors_where_there_are_none(family):
+    """As for the hazards and lives above: the sentence is chosen in one
+    place, from the data that each family fitted."""
+    group = np.repeat([0.0, 1.0], 10)[:, None]
+    late = {
+        "x": [11] * 9 + [1000] + [22] * 9 + [2000],
+        "Z": group,
+        "tl": np.repeat([10.0, 20.0], 10),
+    }
+    if family == "additive":
+        # (one group known only to have failed by its first inspection)
+        fit, data = sp.LogNormalAH.fit, {
+            "x": [[0, 1], [0, 2], [0, 3], [4, 5], [6, 7], [7, 9]],
+            "Z": np.array([1.0, 1, 1, 0, 0, 0])[:, None],
+        }
+    elif family == "distributional":
+        fit, data = sp.Distributional(sp.LogNormal).fit, late
+    else:
+        pairs = np.arange(20) // 2
+        fit, data = sp.LogNormalFrailty.fit, {**late, "groups": pairs}
+    with pytest.warns(UserWarning, match="No finite maximum") as caught:
+        model = fit(**data)
+    assert model.maximum == "no finite maximum"
+    said = " ".join(str(w.message) for w in caught)
+    assert "grow without bound" in said
+    assert "survivors" not in said
+
+
+def test_units_that_idled_before_they_failed_are_no_survivors():
+    """Eight units, idle for a while (z = 1) and then run until each failed.
+    Idling did not age them, so its coefficient runs off; the rows that end
+    with a unit still whole are stretches of a life, and not survivors."""
+    idle = np.array([3, 40, 11, 90, 25, 60, 7, 130])
+    ran = np.array([5, 9, 7, 12, 8, 6, 10, 11])
+    with pytest.warns(UserWarning, match="No finite maximum") as caught:
+        sp.WeibullAFT.fit_tvc(
+            i=np.repeat(np.arange(8), 2),
+            xl=np.c_[0 * idle, idle].ravel(),
+            xr=np.c_[idle, idle + ran].ravel(),
+            c=np.tile([1, 0], 8),
+            Z=np.tile([1.0, 0.0], 8)[:, None],
+        )
+    said = str(caught[0].message)
+    assert "coefficient(s) [0] grow without bound" in said
+    assert "survivors" not in said

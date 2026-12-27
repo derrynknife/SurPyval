@@ -18,7 +18,7 @@ from collections.abc import Callable
 from typing import Any
 
 import autograd.numpy as np
-from autograd.extend import defvjp, primitive
+from autograd.extend import defjvp, defvjp, primitive
 from autograd.tracer import getval, isbox
 from scipy.special import erfcx as _sc_erfcx
 
@@ -155,14 +155,55 @@ def log1mexp(r: Boxable, log_r: Boxable) -> tuple[Boxable, Boxable]:
     return value, ratio
 
 
+@primitive
+def _logistic_times(g: Boxable, z: Boxable) -> Boxable:
+    """``g`` times the logistic function of ``z``, step for step as autograd
+    took it from the formula of :func:`softplus`, whose derivative it is: the
+    searches of a GeneralizedF beside its limit, where the terms are 1e8
+    times their sum, end elsewhere if its last bits change."""
+    size = np.abs(z)
+    e = np.exp(-size)
+    whole = g * np.where(z > 0, 1.0, np.where(z == 0, 0.5, 0.0))
+    # (z over its size, and not its sign, which rounds otherwise)
+    return whole - g / (1.0 + e) * e * z / np.where(size > 0, size, 1.0)
+
+
+def _logistic_slope(z: Boxable) -> Boxable:
+    """The slope of the logistic function."""
+    return _logistic_times(_logistic_times(1.0, z), -z)
+
+
+defvjp(
+    _logistic_times,
+    lambda ans, g, z: lambda h: _logistic_times(h, z),
+    lambda ans, g, z: lambda h: h * g * _logistic_slope(z),
+)
+defjvp(
+    _logistic_times,
+    lambda h, ans, g, z: _logistic_times(h, z),
+    lambda h, ans, g, z: h * g * _logistic_slope(z),
+)
+
+
+@primitive
 def softplus(z: Boxable) -> Boxable:
     r"""
     :math:`\log(1 + e^{z})`, without overflow for large :math:`z` and
     without rounding to 0 for very negative :math:`z` (where it is
     :math:`e^{z}`). ``-softplus(-z)`` is the log of the logistic function
     :math:`1 / (1 + e^{-z})`.
+
+    Its derivative is that function, and is given to autograd: taken through
+    the ``abs`` and the ``maximum`` of the formula the second derivative was
+    0, not 1/4, at :math:`z = 0`, an age at the very middle of a logistic
+    law, and lost its digits beside it (#2364).
     """
     return np.maximum(z, 0.0) + np.log1p(np.exp(-np.abs(z)))
+
+
+# (forward mode too, which the bounds take their gradients by)
+defvjp(softplus, lambda ans, z: lambda g: _logistic_times(g, z))
+defjvp(softplus, lambda g, ans, z: _logistic_times(g, z))
 
 
 @primitive

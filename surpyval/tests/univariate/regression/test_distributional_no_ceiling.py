@@ -328,12 +328,7 @@ def test_fits_of_two_covariates():
     assert min(said["no finite maximum"], said["not proven"]) >= 1
 
 
-@pytest.mark.parametrize(
-    "name, seed", [("Logistic", [52, 277]), ("Logistic", [61, 382])]
-)
-def test_a_search_lost_to_rounding_is_unverified(name, seed):
-    # One row of many units: the curvature at the top is lost to rounding, and
-    # the search does not arrive, but there is a maximum
+def _one_row_of_many(seed):
     rng = np.random.default_rng(seed)
     n = int(rng.integers(5, 15))
     z = rng.normal(size=n).round(2)
@@ -341,8 +336,23 @@ def test_a_search_lost_to_rounding_is_unverified(name, seed):
     count = np.ones(n, dtype=int)
     count[int(rng.integers(n))] = int(10 ** rng.uniform(0, 6))
     assert _way_up(x, z, np.zeros(n, dtype=int), count) is None
+    return x, z[:, None], count
+
+
+def test_a_search_lost_to_rounding_is_unverified():
+    # One row of many units: the curvature at the top is lost to rounding, and
+    # the search does not arrive, but there is a maximum
+    x, Z, count = _one_row_of_many([61, 382])
     with pytest.warns(UserWarning, match="did not reach a verified maximum"):
-        model = sp.Distributional(getattr(sp, name)).fit(
-            x, z[:, None], n=count
-        )
+        model = sp.Distributional(sp.Logistic).fit(x, Z, n=count)
     assert model.maximum == "unverified"
+
+
+def test_a_search_that_was_lost_to_rounding_arrives():
+    # The same, but here the search arrives since the logistic law's second
+    # derivative is given and not taken through its formula's kinks (#2364).
+    # It stopped at a log-likelihood of 65.28, "unverified"
+    x, Z, count = _one_row_of_many([52, 277])
+    model = sp.Distributional(sp.Logistic).fit(x, Z, n=count)
+    assert model.maximum == "not proven"
+    assert model.log_likelihood == pytest.approx(66.680239, abs=1e-5)
