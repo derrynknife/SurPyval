@@ -47,6 +47,13 @@ WALK_EFOLDS = 1500.0
 #: to be called a run to the limit where the walk ends before the
 #: representable range does (the likelihood cannot be computed further).
 FEWEST_EFOLDS = 7.0
+#: The step below which a walk is at an edge: it would come nearer to it for
+#: ever, in steps ever smaller (#2397). Where the profile cannot be computed
+#: past it, that is an end as any other; where a point past it is known and
+#: the profile lower there, it does not rise all the way, and nothing is said.
+#: Nor is it of a walk that has used up the most points.
+SMALLEST_STEP = FIRST_STEP / 64.0
+MOST_POINTS = 200
 #: Newton steps on the other parameters at each point of the profile, and
 #: the gain (per unit of the objective) their quadratic model must promise
 #: for another.
@@ -290,7 +297,8 @@ def walk_profile(
     profile rises; each point's search starts from the line along the
     profile through the last (its tangent, or the line through the last
     two points), and a step after which the profile falls is halved before
-    the fall is taken as a maximum passed. ``one_sided`` are the positions
+    the fall is taken as a maximum passed. A walk that comes to an
+    edge (``SMALLEST_STEP``) ends there. ``one_sided`` are the positions
     of all the parameters with one bound and ``floor`` each parameter's
     least unit (as for ``runaways_in_units``), for naming the parameters
     that run off with ``j``."""
@@ -338,8 +346,14 @@ def walk_profile(
         return ProfileVerdict("interior", OptimizeResult(x=y, fun=f))
     s = min(lower, key=lambda s: sides[s][1])
     points = [here, sides[s]]
-    step = FIRST_STEP
+    step, past = FIRST_STEP, None
     while abs(points[-1][0] - w0) < WALK_EFOLDS:
+        if len(points) >= MOST_POINTS:
+            return None
+        if step < SMALLEST_STEP:
+            if past is not None and s * (past[0] - points[-1][0]) > 0.0:
+                return None
+            break
         step *= 2.0
         w = points[-1][0] + s * step
         if not np.isfinite(from_log(w)):
@@ -361,6 +375,7 @@ def walk_profile(
             # A maximum passed
             f, y = _bracket_minimum(point, points[-2], points[-1], risen)
             return ProfileVerdict("interior", OptimizeResult(x=y, fun=f))
+        past = risen or past
         points.append(found)
     else:
         return _run_off(points, j, one_sided, floors, tol)
