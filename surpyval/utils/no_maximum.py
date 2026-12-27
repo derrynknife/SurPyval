@@ -27,6 +27,7 @@ its own words.
 import contextlib
 import contextvars
 import math
+import re
 import warnings
 from collections.abc import Iterable, Iterator
 from typing import Any
@@ -668,6 +669,39 @@ def warn_no_maximum(what: str, consequence: str, advice: str) -> None:
     )
 
 
+def reason_of(said: str) -> str:
+    """The reason alone in what is said of data, or of a fit, without a
+    maximum: not what it leads with, nor its advice.
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum import reason_of
+    >>> reason_of("It has no maximum on this data: all failed at 1. Stop.")
+    'all failed at 1'
+    """
+    said = said.partition("on this data: ")[2] or said
+    said = said.removeprefix("No finite maximum: ")
+    return re.split(r"\.\s+(?=[A-Z])", said)[0].rstrip(".")
+
+
+def warn_as_of_ours(
+    ours: str, known: str, name: str, what: str = "distribution"
+) -> None:
+    """Warn of a fit by a class of the user's own, ``name``, of what is
+    ``known`` of SurPyval's behind it, ``ours``, on the data. A proof is
+    about ours alone, so nothing is claimed of theirs, and the fit is made.
+    Nothing is given inside :func:`quiet_maximum_warnings`."""
+    if _QUIET.get():
+        return
+    warnings.warn(
+        f"With SurPyval's {ours} {known}. Whether {name}, a {what} of your "
+        "own, has a maximum is not known; the reported parameters may mean "
+        "nothing.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
 def warn_local_maximum(what: str, consequence: str, advice: str) -> None:
     """Warn that a fit's answer is a maximum, but that a limit of the
     family, which none of its members reaches, has a higher likelihood.
@@ -792,6 +826,9 @@ class NoFiniteMaximumError(ValueError):
     free parameters. A ``ValueError``, so that code catching that still
     catches it; a bootstrap tells such a resample from a refit that
     failed for another reason by it.
+
+    "Proof Record" in the documentation says, for each model, what the data
+    need for there to be a maximum.
 
     Examples
     --------

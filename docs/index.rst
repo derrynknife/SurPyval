@@ -437,6 +437,7 @@ Contents:
    Coverage
    Bounds Matrix
    Coverage Map
+   Proof Record
    changelog
    Deprecation Policy
 

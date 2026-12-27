@@ -303,6 +303,39 @@ def mean_time_decides(fitter: Any, data: EventHistoryData) -> bool:
     return exact_history(s) is not None or one_watch(s)
 
 
+def growth_exists(model: Any) -> bool | tuple[bool, str] | None:
+    """Whether the likelihood that a Goel-Okumoto, delayed S-shaped or
+    Rayleigh ``model`` was fitted by has a highest value, for
+    ``maximum_exists``: with exact event times it is concave, and it has one
+    exactly where the failures come earlier, on average, than the limit
+    would put them. (As ``b`` grows it falls without end, but where every
+    event is at the earliest time watched.) ``None`` for any other.
+
+    Examples
+    --------
+    >>> from surpyval.recurrent import GoelOkumoto
+    >>> from surpyval.recurrent.parametric.software_growth import (
+    ...     growth_exists,
+    ... )
+    >>> growth_exists(GoelOkumoto.fit([1, 2, 3, 10]))[0]
+    True
+    """
+    fitter, data = model.dist, getattr(model, "_event_data", None)
+    concave = ("GoelOkumoto", "YamadaDelayedS", "RayleighDefects")
+    if type(fitter).__name__ not in concave or data is None:
+        return None
+    history = exact_history(fitter._on_clock(data.split_for_nhpp_likelihood()))
+    means = fitter._mean_times(data)
+    if history is None or means is None:
+        return None
+    start, _, events = history
+    if not events.max() > start.min():
+        return None
+    if means[0] < means[1]:
+        return True, "the failures come earlier than the limit would put them"
+    return False, fitter._no_growth(*means)
+
+
 def refuse_late(fitter: Any, data: EventHistoryData) -> None:
     """Refuse data whose failures come no earlier, on average, than the
     limit of the growth model ``fitter`` would put them, where that

@@ -20,7 +20,7 @@ decision of 15 December 2026; `DECISIONS.md`).
 
 `.github/workflows/calibration-weekly.yml` runs every study at its full
 size every Saturday at 14:00 UTC (and by hand from the Actions tab),
-about 25 runner-hours, in the plan's `studies` groups (`all` but the
+about 70 runner-hours, in the plan's `studies` groups (`all` but the
 weekly-only groups, whose correctness tests run on `dev` so that they
 run before a release). Each job's summary
 lists every check's line and the pooled coverage; the logs are kept for

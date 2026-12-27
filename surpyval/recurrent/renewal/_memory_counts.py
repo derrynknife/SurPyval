@@ -31,6 +31,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from functools import cached_property, lru_cache
+from itertools import combinations
 
 import numpy as np
 from scipy.interpolate import BPoly
@@ -58,6 +59,11 @@ LEVELS = (
 TOL = 2e-5
 #: The same for the chances of the numbers where units can run away.
 AWAY_TOL = 1e-4
+#: The answers whose spread is the error where no refinement settles a count.
+#: (Of 174 runs of a repaired Uniform the last answer was further off than the
+#: largest of the last three moves in 5%, than the spread of the last four
+#: answers in 1%, and than that of five in none.)
+_LAST = 5
 #: The most moments kept at once, and the most where an ARI baseline falls
 #: (which takes more of them, for fewer failures): past it a refinement is
 #: not made. The time it takes grows with their cube.
@@ -784,7 +790,7 @@ class MemoryCount:
         """
         least, nodes = LEVELS[level]
         first = self._state(now, failures) if start is None else start
-        b = self._first_cell(first, now, float(times[-1]), nodes)
+        b = opening = self._first_cell(first, now, float(times[-1]), nodes)
         a = now
         held = [first]  # (by the number of failures, if so asked)
         found = np.zeros((len(times), 1))
@@ -800,6 +806,8 @@ class MemoryCount:
                 b = end
             elif b > a + 0.7 * (end - a):
                 b = a + 0.5 * (end - a)
+            if b <= a < end:
+                raise NotResolved
             cell = self._cell(held, a, b, least, nodes)
             if cell is None:
                 b = a + 0.4 * (b - a)
@@ -847,7 +855,9 @@ class MemoryCount:
             if len(held[0][3]) > 2000 or by_number:
                 held = [self._living(source, b) for source in held]
             total = max(float(gained.sum()), 1e-300)
-            b = a + min(0.9 * _MOST / total * width, a - now)
+            # (one of the times can be the start itself)
+            grown = min(0.9 * _MOST / total * width, a - now)
+            b = a + grown if a > now else opening
         return found if by_number else found[:, 0]
 
     def chances(
@@ -952,11 +962,14 @@ class MemoryCount:
         a, width = b, b
         here = [count, *self._slopes(held, a)]
         tried = 0
+        # (a cell reaches a little further where that is the end, unless one
+        # to the end has just been too wide)
+        reach = 1.2
         while a < last:
             tried += 1
             if tried > len(times) / 3 or not np.all(np.isfinite(here)):
                 return None
-            b = last if a + 1.2 * width >= last else a + width
+            b = last if a + reach * width >= last else a + width
             c = 0.5 * (a + b)
             half = step(held, a, c)
             whole = None if half is None else step(half[0], c, b)
@@ -977,7 +990,7 @@ class MemoryCount:
             ) / max(middle[0], 1.0)
             grow = 0.9 * (16.0 * close / max(miss, 1e-300)) ** (1 / 6)
             if grow < 0.9:
-                width = (b - a) * max(grow, 0.2)
+                width, reach = (b - a) * max(grow, 0.2), 1.0
                 continue
             inside = (times > a) & (times <= b)
             curve = BPoly.from_derivatives([a, c, b], [here, middle, end])
@@ -986,7 +999,7 @@ class MemoryCount:
             if end[0] > _MOST_FAILURES:
                 raise NotResolved
             width = (b - a) * min(grow, 2.0, 1.8 * _MOST / gained)
-            held, here, a = whole[0], end, b
+            held, here, a, reach = whole[0], end, b, 1.2
             width = min(width, a)
         return found
 
@@ -1302,7 +1315,7 @@ def settled(
 
     Where three refinements or more do not settle it, the error does not fall
     like that (a life with a corner leaves 1e-4 or so at every level, up or
-    down): it is then how far any of the last three moved it."""
+    down): it is then how far apart the last ``_LAST`` answers lie."""
     tol = max(tol, TOL)
     start = 1
     try:
@@ -1311,7 +1324,7 @@ def settled(
         start = 0
         found = solve(start)
     change = before = np.inf
-    steps: list[float] = []
+    seen = [found]
     for level in range(start + 1, len(LEVELS)):
         try:
             finer = solve(level)
@@ -1322,9 +1335,11 @@ def settled(
         if change <= tol and np.isfinite(before):
             return finer, change
         found, before = finer, moved
-        steps.append(moved)
-    if len(steps) > 2:
-        change = max(change, *steps[-3:])
+        seen.append(finer)
+    if len(seen) > 3:
+        change = max(
+            change, *(_apart(a, b) for a, b in combinations(seen[-_LAST:], 2))
+        )
     if start and np.isinf(change):
         # (none finer could be reached: the one before it is the check)
         change = _apart(found, solve(start - 1))
