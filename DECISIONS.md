@@ -6697,6 +6697,7 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Regressions, joint models, renewal processes, spacings and Bayesian fits still start from a searched one-sample fit. | proposed | Where a likelihood runs off, the last digits of the start decide what the fit says. | done |
 | A fit moves from an ordinary peak only to a higher ordinary peak, or where a best answer is proven to exist. The peak that is left is listed and, where it is close, told of. | proposed | A higher place on the way to a limit is not an answer. | done |
 | Every peak is looked for at each fit and each bootstrap refit; that nothing is higher is proven at a fit up to about 100 different rows, and on request above that. | proposed | The search costs about a fifth of a fit, the proof more with each row. | done |
+| Turnbull's variance uses the observed counts for all data. A range or a unit found failed is spread as the estimate has it, a withdrawn unit is not. | proposed | The expected counts gave 95% bounds that held the survival in 79 to 86% of samples where many units were withdrawn early (#2452). | done |
 
 ### Data without a best answer: what is refused and what is kept (27 Dec 2026)
 

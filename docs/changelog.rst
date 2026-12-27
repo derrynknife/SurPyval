@@ -389,6 +389,15 @@ v0.37 (unreleased)
 - Where one line explains every row of truncated data, a fit no longer warns that the
   log-likelihood is higher at parameters where only rounding made it so: such a warning
   could say "15.7 higher" where it is really far lower.
+- **Turnbull's bounds were too narrow where units were withdrawn early** and other rows are
+  ranges or units found failed (``c = 2`` or ``-1``), without truncation. The variance
+  shared a withdrawn unit out as failures at later ages; it now counts the unit at risk up
+  to the age it was last seen at. With 60 lives and 60% withdrawn early the 95% bounds held
+  the survival in 79 to 86% of samples, and now in 90 to 96%. This is every bound and
+  standard error made from the variance, those of ``mean_cb``, ``median_cb``,
+  ``quantile_cb``, ``rmst``, ``sf_diff`` and ``rmst_diff`` among them. Estimates do not
+  change, nor bounds where nobody is withdrawn. Bounds of such data are worth working out
+  again (#2452).
 
 v0.36 (27 December 2026)
 ------------------------
