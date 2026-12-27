@@ -182,6 +182,9 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
   (`ph_best_iff_one_from_start`). If every unit came late, the likelihood has to be as high somewhere as at the best law whose hazard is
   constant in the log of the age (`ph_best_iff_reaches_edge`), and it is if it rises from there (`ph_best_of_rises`). Those laws and that rise are the
   limits as the shape goes to 0 (`edgeAny_is_limit`, `slopeAny_is_slope`). It does not say how many peaks there are.
+- `SurpyvalProofs/RightTruncation.lean`: steps on one row, at a held shape, for right truncation. As the rate goes to 0 the slope of a row tends to
+  the middle of its window less the middle of what is known (`row_starts`), and a failure in a window without an end becomes ever less likely
+  (`row_open_low`). As the rate grows a row known to have been alive at some age loses (`row_high`). The theorem they are for is not here.
 
 As a check of the definitions, and no part of a proof, the conditions were worked out in Python and compared with what SurPyval's `fit`
 does. It refused exactly the data that have no best answer by these theorems, on 300 random samples for `LateEntry.lean`, 400 for
