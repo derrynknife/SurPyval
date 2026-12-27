@@ -55,7 +55,7 @@ from surpyval.utils import (
     check_covariate_rows,
     finite_covariate_mask,
 )
-from surpyval.utils.aliases import canonical_name
+from surpyval.utils.aliases import canonical_name, is_own
 from surpyval.utils.covariates import (
     coefficient_floor,
     coefficient_names,
@@ -830,6 +830,7 @@ class Centring:
         baseline: "tuple[str, ...]" = (),
         names: "tuple[str, ...]" = (),
         verified: bool = True,
+        ours: bool = True,
     ) -> "tuple[npt.NDArray, npt.NDArray, npt.NDArray | None]":
         """``(params, center, jacobian)`` of the fitted model.
 
@@ -847,7 +848,9 @@ class Centring:
         where it found any: the refusal then says that there is no finite
         maximum (:class:`NoFiniteMaximumError`; #634, #714), not to move
         the covariates. ``verified`` says whether the search reached a
-        maximum at all: where it did not, the refusal says that first.
+        maximum at all: where it did not, the refusal says that first. Of a
+        model of the user's own (not ``ours``) nothing is proven, and that
+        its search ran off is a plain ``ValueError``.
 
         The refusal names the baseline's parameters by ``names`` (the
         family's, in order). It quotes them where the fit ran, at the
@@ -933,7 +936,7 @@ class Centring:
             what, advice = _runaway_clause(
                 runaway, baseline, dist_name, at_means
             )
-            raise NoFiniteMaximumError(
+            raise (NoFiniteMaximumError if ours else ValueError)(
                 f"No finite maximum: the search found the likelihood "
                 f"increasing as {what}. {where} Fit with center=True to have "
                 "the model at the covariate means, with a warning saying so, "
@@ -1523,6 +1526,7 @@ def assemble_regression_model(
             baseline,
             tuple(getattr(fitter, "parameter_names", ())[: centring.k_dist]),
             verified,
+            is_own(fitter),
         )
         if J is not None:
             fit_centring = (params_c, centring.center, J)
