@@ -500,7 +500,7 @@ class MultivariateSurpyvalData:
         >>> from surpyval.multivariate import MultivariateSurpyvalData
         >>> data = MultivariateSurpyvalData(
         ...     [[3.0, 5.0], [1.0, 2.0]],
-        ...     c=[[-1, 0], [-1, 0]],
+        ...     c=[[-1, -1], [0, 0]],
         ...     t=[[[2.5, 9.0], [0.5, 9.0]], [[-np.inf, 9.0], [0.5, 9.0]]],
         ... )
         >>> _, c, xl, xr, _, _ = data.dimension(0)
