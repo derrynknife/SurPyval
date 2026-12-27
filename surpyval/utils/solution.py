@@ -600,9 +600,9 @@ side.
         if proof is not None:
             return STATUSES[proof.status]
         how = getattr(self._model, "optimizer", None)
-        if self.measure == "MOM" and how == "direct":
-            name = self._model.dist.name
-            return f"the one {name} with the sample's mean and variance"
+        special = getattr(self._model, "_answer_in_words", str)()
+        if special:
+            return special
         if self.measure == "MPP" and getattr(self._model, "offset", False):
             return "a line worked out directly, its offset found by a search"
         if self.measure == "MPP" or how == "closed-form":

@@ -146,6 +146,7 @@ def test_it_is_the_same_in_another_unit_and_when_read_back(read, how, number):
         assert one.maximum_check().status == "proven"
         assert one.maximum_check().theorem == count.theorem
         assert "1, and no more by a theorem" in str(one.solution)
+        assert how == "MPS" or "the one Weibull with" in str(one.solution)
     back = sp.from_dict(model.to_dict(with_data=False)).solution
     assert back.count_optima()[:2] == (1, "exactly")
 

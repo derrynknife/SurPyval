@@ -26,6 +26,7 @@ from surpyval.utils.theorems import is_read, theorems_in
 from ._existence import (
     _DIRECT_PAGE,
     has_a_window,
+    moments_check,
     moments_match,
     theorem_of_spacings,
 )
@@ -322,8 +323,20 @@ def _number(value: Callable[[], Any]) -> float:
 class HasOptimaMixin(HasOptima):
     """What ``model.solution`` asks a one-sample fit of its optima."""
 
+    if TYPE_CHECKING:
+        dist: Any
+
     def _one_optimum_by(self) -> str:
         return "" if self.maximum == _RAN_OFF else one_at_most(self)
+
+    def _answer_in_words(self) -> str:
+        """What a fit by moments is, where just one member has them."""
+        if measure_of(self) != "MOM" or not only_own_laws(self):
+            return ""
+        if moments_check(self).status != "proven":
+            return ""
+        name = self.dist.name
+        return f"the one {name} with the sample's mean and variance"
 
     def _known_optima(self) -> OptimaCount:
         return known_of(self)
