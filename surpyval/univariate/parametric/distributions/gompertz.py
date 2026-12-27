@@ -192,12 +192,13 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
             return []
         return [onp.array([0.0, float(fit.params[0])])]
 
-    def _warn_if_below_a_window_limit(
+    def _window_limit_above(
         self, surv_data: SurpyvalData, results: dict
-    ) -> bool:
-        """The comparison of a plain fit to truncated data with the best of
-        the laws that a Gompertz tends to in windows
-        (``windowed_gompertz.limit_to_beat``)."""
+    ) -> Any:
+        """The best of the laws that a Gompertz tends to in windows
+        (``windowed_gompertz.limit_to_beat``), where a plain fit to truncated
+        data is below it, and whether there is proven to be no maximum;
+        ``None`` where it is not."""
         plain = (
             (results.get("gamma") or 0.0) == 0.0
             and (results.get("f0") or 0.0) == 0.0
@@ -205,7 +206,7 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
             and results.get("hr", 1.0) == 1.0
         )
         if not plain or estimates_only_active() or not is_own(self):
-            return False
+            return None
         # (imported here: the fitters import the distributions' package)
         from surpyval.univariate.parametric.fitters.windowed_gompertz import (
             gompertz_has_maximum,
@@ -215,15 +216,25 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         limit = limit_to_beat(self, surv_data)
         value = -float(results.get("_neg_ll", onp.nan))
         if limit is None or not onp.isfinite(value):
-            return False
+            return None
         level = 1e-6 * max(1.0, abs(limit.log_likelihood))
         if not limit.log_likelihood > value + level:
-            return False
-        none = gompertz_has_maximum(surv_data)[0] is False
+            return None
+        return limit, gompertz_has_maximum(surv_data)[0] is False
+
+    def _warn_of_a_window_limit(
+        self, results: dict, limit: Any, none: bool
+    ) -> bool:
+        """Say that a fit is below ``limit``, and with ``none`` that there is
+        no maximum (:meth:`_window_limit_above`)."""
+        value = -float(results["_neg_ll"])
+        # (what the sums round by is counted in the limit's favour)
+        top = limit.log_likelihood
+        top = 0.0 if abs(top) < 1e-9 else top
         known = "the likelihood has no maximum on this data: it"
         warn_local_maximum(
             f"{known if none else 'the likelihood'} is higher towards "
-            f"{limit.what} (log-likelihood {limit.log_likelihood:.7g} against "
+            f"{limit.what} (log-likelihood {top:.7g} against "
             f"{value:.7g} here), which no {self.name} reaches",
             "The standard errors and the bounds describe the likelihood "
             "around the reported parameters only",
@@ -234,23 +245,33 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
     def _warn_if_below_a_limit(
         self, surv_data: SurpyvalData, results: dict
     ) -> bool:
-        """The limit as the rate falls to 0 is told in words of its own; then
-        any other that truncated data are proven to have; and where neither
-        speaks, members with ever steeper hazards that were met. One of them
-        only."""
-        return (
-            self._warn_if_below_the_limit_at_0(surv_data, results)
-            or self._warn_if_below_a_window_limit(surv_data, results)
-            or self._warn_of_steeper(surv_data, results)
-        )
+        """One warning: of the best law that the family tends to in the
+        windows, where there is proven to be no maximum or no other limit is
+        as high; of the limit as the rate falls to 0 in words of its own,
+        where that is it; and where neither speaks, of members with ever
+        steeper hazards that were met."""
+        found = self._window_limit_above(surv_data, results)
+        if found is not None and found[1]:
+            return self._warn_of_a_window_limit(results, *found)
+        above = -onp.inf if found is None else found[0].log_likelihood
+        if self._warn_if_below_the_limit_at_0(surv_data, results, above):
+            return True
+        if found is not None:
+            return self._warn_of_a_window_limit(results, *found)
+        return self._warn_of_steeper(surv_data, results)
 
     def _warn_if_below_the_limit_at_0(
-        self, surv_data: SurpyvalData, results: dict
+        self,
+        surv_data: SurpyvalData,
+        results: dict,
+        above: float = -onp.inf,
     ) -> bool:
         """Warn when the fit is a local maximum, and members next to the
         limit as the rate falls to 0 (``_alternative_base_starts``) are more
         likely: one in 1,500 of the fits to random right-truncated samples.
-        The estimates stay as they are."""
+        The estimates stay as they are. Not where a limit ``above`` is
+        higher still: this one is looked for at shapes up to 40 over the last
+        window only."""
         params = onp.asarray(results.get("params", []), dtype=float)
         neg_ll = results.get("_neg_ll", onp.nan)
         if (
@@ -291,6 +312,8 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
             (float(best.fun), float(best.x)), (values[k], shapes[k])
         )
         if not limit < neg_ll - 1e-9 * max(1.0, abs(neg_ll)):
+            return False
+        if above > -limit + 1e-6 * max(1.0, abs(above)):
             return False
         warn_local_maximum(
             "the Gompertz likelihood is higher in its limit as the rate "
