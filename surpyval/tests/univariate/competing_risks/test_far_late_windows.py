@@ -107,6 +107,36 @@ def test_a_late_unit_against_60_digits(row, theta):
     assert slopes == pytest.approx(by, rel=1e-10, abs=1e-10)
 
 
+def test_a_far_unit_beside_windows_with_nodes_at_tiny_ages():
+    """Those have the logs of their weights, a line for each window: the far
+    unit's is left out of them too."""
+    theta = np.array([1.0, 0.004, 0.5, 30.0])
+    n = np.ones(4)
+    x = np.array([[0.4, 0.4], [0.5, 0.5], [0.3, 0.6], [60.5, 60.5]])
+    c, tl = np.array([-1, 0, 2, -1]), np.array([0.0, 0.0, 0.0, 60.0])
+    e = np.array(["A", "B", "A", "A"], dtype=object)
+    dists = [sp.Weibull, sp.Weibull]
+
+    def neg_ll(rows):
+        t = np.column_stack([tl, np.full(4, np.inf)])[rows]
+        data = joint.prepare(
+            ["A", "B"], dists, x[rows], c[rows], n[rows], e[rows], t
+        )
+        data.adapt(theta)
+        assert any(cause.by_log for cause in data.rows)
+        return joint.neg_ll(theta, data)
+
+    # (the far one is sure to fail at once, and of its cause but for the
+    # share of the hazards at 60)
+    rates = [
+        shape / life * (60.0 / life) ** (shape - 1)
+        for life, shape in (theta[:2], theta[2:])
+    ]
+    far = -np.log(rates[0] / (rates[0] + rates[1]))
+    together, alone = neg_ll(np.arange(4)), neg_ll(np.arange(3))
+    assert together == pytest.approx(alone + far, rel=1e-10)
+
+
 @pytest.mark.parametrize("dist", ["Weibull", "Gumbel"])
 def test_a_fit_with_a_late_unit(dist):
     """A unit found failed from a cause not known says nothing there."""
