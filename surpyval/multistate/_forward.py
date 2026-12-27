@@ -169,6 +169,8 @@ Hazards = Callable[[npt.NDArray, bool], npt.NDArray]
 #: planned for other hazards the step is of the second order in place of the
 #: fourth where this holds it.
 _MOST_BELOW = 0.05
+#: What the rows of a step's commutator may sum to by rounding.
+_LOST = 1e-6
 _GAUSS = np.sqrt(3.0) / 6.0
 _MAGNUS = np.sqrt(3.0) / 12.0
 
@@ -231,6 +233,10 @@ def _step_values(
         # (past the largest number the increment is nan, and said so)
         omega = _generators(Hb - Ha, frm, to, k, signed=signed)
         comm = (_MAGNUS * d**2)[:, None, None] * (q1 @ q2 - q2 @ q1)
+        # (its rows sum to 0, but for rounding: where the hazards are so large
+        # that this is all there is of it, or past the largest number, it is
+        # left out)
+        off = np.abs(comm.sum(axis=-1)).max(axis=-1, initial=0.0)
         # (a generator with elements below 0 off its diagonal has
         # "probabilities" that grow: over a step far too long for its
         # hazards, a likelihood without a limit)
@@ -239,8 +245,7 @@ def _step_values(
         most = -below.sum(axis=-1).min(axis=-1, initial=0.0)
         held = np.flatnonzero(~(most <= _MOST_BELOW))
         comm[held] *= (_MOST_BELOW / most[held])[:, None, None]
-    # (one past the largest number is left out)
-    comm[held[~np.isfinite(most[held])]] = 0.0
+    comm[~(off <= _LOST)] = 0.0
     return exponential(omega + comm)
 
 
@@ -347,6 +352,11 @@ def _refine(
     return nodes
 
 
+#: The errors that are halved together where the nodes do not suffice: those
+#: of this much of the largest, or more.
+_FIRST = 0.01
+
+
 def refine(
     cumhaz: Hazards,
     nodes: npt.NDArray,
@@ -360,7 +370,10 @@ def refine(
 ) -> tuple[npt.NDArray, float, int]:
     """``(nodes, left, worst)``: :func:`_refine` within ``most`` nodes, the
     largest error of a step it leaves above its tolerance (0 where it
-    leaves none) and that step's interval."""
+    leaves none) and that step's interval. Where the nodes do not suffice
+    they are given again, to the largest errors first: else a leap can take
+    them all, for errors that are next to nothing."""
+    first, by_size = nodes, False
     while True:
         H = _checked(cumhaz, nodes)
         _, diff = _halves(cumhaz, nodes, H, frm, to, k)
@@ -371,7 +384,12 @@ def refine(
         mid = 0.5 * (a + b)
         # (an interval can halve only so far in floating point)
         ok = (mid > a) & (mid < b)
+        if by_size:
+            ok &= diff[bad] >= _FIRST * np.max(diff[bad][ok], initial=0.0)
         room = most - nodes.size
+        if not by_size and int(ok.sum()) > room:
+            nodes, by_size = first, True
+            continue
         if not np.any(ok) or room <= 0:
             worst = int(np.argmax(np.where(bad, diff, 0.0)))
             return nodes, float(diff[worst]), worst
