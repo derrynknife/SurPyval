@@ -13,8 +13,8 @@ stratifies, and the penalised fits.
 
 *What is known.* For failures at different ages the condition is Jacobsen's
 (*Existence and Unicity of MLEs in Discrete Exponential Family Distributions*,
-Scandinavian Journal of Statistics 16, 1989). It is quoted, as two conditions that are those of Theorems 2 and 3
-together, in section 3.1 of H. Ye, X. Zhang and H. Zhou, *A Modern Theory for
+Scandinavian Journal of Statistics 16, 1989). It is quoted, as two conditions that are the two halves of Theorem 2
+(only 0 is level, and only 0 never falls), in section 3.1 of H. Ye, X. Zhang and H. Zhou, *A Modern Theory for
 High-dimensional Cox Regression Models*, `arXiv:2204.01161
 <https://arxiv.org/abs/2204.01161>`_. Jacobsen's paper itself was not at hand.
 That the likelihood runs off where a covariate separates the failures is known as
@@ -81,7 +81,8 @@ with every :math:`c_k > 0` and :math:`a_{ki} > 0`. For Breslow there is one
 :math:`k` and :math:`a_i = w_i`. For Efron :math:`k = 0, \ldots, m - 1`,
 :math:`c_k` is the mean weight of the deaths, and :math:`a_{ki}` is :math:`w_i`
 for a survivor and :math:`(1 - k / m) w_i > 0` for a death. Weights are above 0
-(the code refuses one that is not), and are 1 if none are given.
+(the code refuses one that is not), and are 1 if none are given. The theorems hold with
+strata and weights together, which the code does not take together.
 
 *Kalbfleisch and Prentice's ties.*
 
@@ -343,19 +344,21 @@ the risk set named. The proofs of Theorems 1 and 2 used nothing else. For
 ``CoxAalen``: a concave function with a continuous slope is highest exactly where the
 slope is 0. :math:`\blacksquare`
 
-A case that is not in its own risk set
---------------------------------------
+A case that can be missing from its own risk set
+------------------------------------------------
 
 Self-Prentice's pseudo-likelihood compares each case with the subcohort at risk at its
-age, of which it is not counted as one. ``borgan-i`` does the same with weights by
-stratum. For case :math:`i` let :math:`Q_i` be the subcohort at risk, never empty. Then
+age. A case from the subcohort is one of these. A case from outside it is not, and is in
+no risk set at all. ``borgan-i`` does the same with weights by stratum. For case
+:math:`i` let :math:`Q_i` be the subcohort at risk. The code refuses data where one is
+empty. Then
 
 .. math::
 
     \ell = \sum_i \left( \eta_i - \log \sum_{k \in Q_i} a_k e^{\eta_k} \right) ,
 
-and a term can rise without end: the case's :math:`v_i` can be above all of
-:math:`Q_i`. So one case can gain what another loses, and it is the sum that decides.
+and the term of a case from outside can rise without end: its :math:`v_i` can be above
+all of :math:`Q_i`. So one case can gain what another loses, and it is the sum that decides.
 Let
 
 .. math::
@@ -424,8 +427,8 @@ cohort of 40:
      - 1
      - 1
 
-The last row adds up to 0, so the likelihood rises for ever, though one case is below
-two units of the subcohort.
+The last row adds up to 0, so the likelihood rises for ever, though one case is
+below three units of the subcohort.
 
 A penalty
 ---------
@@ -563,8 +566,7 @@ all are one number. So :math:`s(d) \ge A(d)`, and :math:`s(d) = A(d)` only if
 :math:`A(d) \ge 0`, those with :math:`s(d) > 0` are therefore exactly those outside
 :math:`L`. A linear programme makes :math:`s` as large as it can be where
 :math:`A(d) \ge 0`, and data are refused only on a direction that meets both in
-fractions. For the eight units above both fits without the case in its risk set are
-refused. The fit by ``prentice`` has a best answer, 0.467. Its standard error is taken at
+fractions. For the eight units above both are refused. The fit by ``prentice`` has a best answer, 0.467. Its standard error is taken at
 the Self-Prentice answer, and as there is none it is ``nan``, with a warning.
 
 *The ceiling* (``maximum_proof.log_sum_exp_shortfall``). It is the number of Theorem 7.
