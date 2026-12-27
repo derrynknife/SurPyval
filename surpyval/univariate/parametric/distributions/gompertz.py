@@ -17,6 +17,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
     OptimisedFitMixin,
     ParametricFitter,
 )
+from surpyval.utils.aliases import is_own
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     estimates_only_active,
@@ -171,8 +172,14 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         maximum, and from that member the search only rises above the limit.
         Of 200 random samples 20 were said to have none, and two stopped at
         a lower peak near the edge. With the best :math:`a` positive no
-        exponential fits the data best, and there is no such start."""
-        if offset or not self._has_limit_at_0(data):
+        exponential fits the data best, and there is no such start.
+
+        Where only some of the windows end there is no such limit, but there
+        can still be two peaks, the higher with a hazard that falls: of 200
+        random samples with a few such windows the search from a growing
+        hazard stopped at the lower in two, and this start finds the higher
+        in one of them, by 0.44."""
+        if offset or not onp.isfinite(data.tr).any():
             return []
         from surpyval.univariate.parametric import Exponential
 
@@ -185,16 +192,64 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
             return []
         return [onp.array([0.0, float(fit.params[0])])]
 
+    def _warn_if_below_a_window_limit(
+        self, surv_data: SurpyvalData, results: dict
+    ) -> bool:
+        """The comparison of a plain fit to truncated data with the best of
+        the laws that a Gompertz tends to in windows
+        (``windowed_gompertz.limit_to_beat``)."""
+        plain = (
+            (results.get("gamma") or 0.0) == 0.0
+            and (results.get("f0") or 0.0) == 0.0
+            and results.get("lfp_p", 1.0) == 1.0
+            and results.get("hr", 1.0) == 1.0
+        )
+        if not plain or estimates_only_active() or not is_own(self):
+            return False
+        # (imported here: the fitters import the distributions' package)
+        from surpyval.univariate.parametric.fitters.windowed_gompertz import (
+            gompertz_has_maximum,
+            limit_to_beat,
+        )
+
+        limit = limit_to_beat(self, surv_data)
+        value = -float(results.get("_neg_ll", onp.nan))
+        if limit is None or not onp.isfinite(value):
+            return False
+        level = 1e-6 * max(1.0, abs(limit.log_likelihood))
+        if not limit.log_likelihood > value + level:
+            return False
+        none = gompertz_has_maximum(surv_data)[0] is False
+        known = "the likelihood has no maximum on this data: it"
+        warn_local_maximum(
+            f"{known if none else 'the likelihood'} is higher towards "
+            f"{limit.what} (log-likelihood {limit.log_likelihood:.7g} against "
+            f"{value:.7g} here), which no {self.name} reaches",
+            "The standard errors and the bounds describe the likelihood "
+            "around the reported parameters only",
+            limit.advice,
+        )
+        return True
+
     def _warn_if_below_a_limit(
+        self, surv_data: SurpyvalData, results: dict
+    ) -> bool:
+        """The limit as the rate falls to 0 is told in words of its own; then
+        any other that truncated data have, and last members with ever steeper
+        hazards that are higher all the way (``_warn_of_steeper``)."""
+        return (
+            self._warn_if_below_the_limit_at_0(surv_data, results)
+            or self._warn_if_below_a_window_limit(surv_data, results)
+            or self._warn_of_steeper(surv_data, results)
+        )
+
+    def _warn_if_below_the_limit_at_0(
         self, surv_data: SurpyvalData, results: dict
     ) -> bool:
         """Warn when the fit is a local maximum, and members next to the
         limit as the rate falls to 0 (``_alternative_base_starts``) are more
         likely: one in 1,500 of the fits to random right-truncated samples.
-        The estimates stay as they are. Or members with ever steeper hazards,
-        on truncated data (``_warn_of_steeper``)."""
-        if self._warn_of_steeper(surv_data, results):
-            return True
+        The estimates stay as they are."""
         params = onp.asarray(results.get("params", []), dtype=float)
         neg_ll = results.get("_neg_ll", onp.nan)
         if (

@@ -556,7 +556,8 @@ PAGE = "Proofs That a Fit Has a Solution: "
             lambda: sp.Weibull.fit(X, tl=1),
             "proofs/counting_peaks: Theorems 10a, 10b and 11",
         ),
-        # what the pages do not cover
+        # what the page does not cover
+        (lambda: sp.Exponential.fit(X, tl=1), ""),
         (lambda: sp.Weibull.fit(X, fixed={"beta": 2.0}), ""),
         (lambda: sp.Weibull.fit([0, *X], zi=True), ""),
         (lambda: sp.Exponential.fit(X), ""),
@@ -1155,6 +1156,9 @@ LAWS = [
 @pytest.mark.parametrize("which", NONE_OR_DOUBT)
 @pytest.mark.parametrize("name", LAWS)
 def test_a_users_own_law_is_never_silent_where_ours_is_not(name, which, share):
+    """("MLE Failed" counts: it says that the numbers are where the search
+    began, and so no estimate.)"""
+
     def outcome(law):
         data = {k: np.array(v, float) for k, v in NONE_OR_DOUBT[which].items()}
         for key in {"x", "tl", "tr"} & set(data):
@@ -1166,7 +1170,8 @@ def test_a_users_own_law_is_never_silent_where_ours_is_not(name, which, share):
             except ValueError as refusal:
                 return None, type(refusal), str(refusal)
         texts = [str(w.message) for w in said]
-        told = [t for t in texts if "maximum" in t]
+        failed = "MLE Failed; returning the optimiser's starting point"
+        told = [t for t in texts if "maximum" in t or t.startswith(failed)]
         return model, None, " ".join(told)
 
     _, refused, said = outcome(getattr(sp, name))
