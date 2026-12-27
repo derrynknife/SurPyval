@@ -51,13 +51,17 @@ from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.validation import ask_for_99_percent, warn_past_tested
 from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 
+from ._change_point_proof import no_best_change, prove_change
 from ._change_point_search import ChangeTimes, failures
+from ._no_best_fit import run_offs_are_kept
+from ._rising_change_proof import likelier_change, rises_first
 from .hpp import HPP
 from .nhpp_fitter import NHPPFitter
 from .software_growth import (
     LIMIT_MARGIN,
     GrowthNHPPFitter,
     _power_law_limit,
+    _warn_at_the_limit,
     fit_against_limits,
     limit_centroids,
     refuse_late,
@@ -662,11 +666,16 @@ class ChangePoint(_ClockFitter):
     failures, their ``log_likelihood`` and the log-likelihood with no
     change, ``None`` where the model has no fit without one).
 
-    With ``tau`` estimated, ``maximum`` is ``"verified"`` for a constant
-    rate (``HPP``), whose estimate is proven the best, and ``"not
-    proven"`` for the other models: the best that a search of every stretch
-    has found. For ``MusaOkumoto``, ``CrowAMSAA`` and ``Duane`` it is
-    ``"local maximum"``, as their likelihood has no highest point where
+    With ``tau`` estimated, ``maximum`` is ``"verified"`` for ``HPP`` (a
+    constant rate) and ``"not proven"`` for ``GoelOkumoto``, ``CoxLewis``,
+    ``YamadaDelayedS``, ``RayleighDefects`` and ``InflectionS``: the best that
+    a search of every stretch has found. For all of these but the last
+    ``maximum_check()`` proves the estimate the best of all parameters and of
+    all times that leave 3 failures on each side, which takes about as long as
+    the fit. (With ``tau`` given, the fits of the first two are proven as they
+    are made, and the next two on request.) For ``MusaOkumoto``,
+    ``CrowAMSAA`` and ``Duane`` it is ``"local maximum"``, as their
+    likelihood has no highest point where
     ``tau`` is unknown, whatever the data: it rises without limit for a
     change just before a failure as ``ratio`` goes to infinity, a burst at
     that instant. The estimate is the best peak with a ``ratio`` below
@@ -836,30 +845,78 @@ class ChangePoint(_ClockFitter):
             best = max(best, -float(min(res.fun, loss(start))))
         return best
 
-    def _check_beats_limit(self, data: Any, model: Any) -> None:
-        """Refuse a fit that does not beat the model's limit, as the
-        growth models do: the search then ran to the edge of the
-        parameters, and stopped anywhere."""
+    def _check_beats_limit(
+        self, data: Any, model: Any, ends: Any = None
+    ) -> None:
+        """Refuse a fit that does not beat the model's limit where no change
+        is proven to be as likely as that, and warn elsewhere: the search
+        then ran to the edge of the parameters, and stopped anywhere. ``ends``
+        are the stretches that an estimated ``tau`` was chosen from."""
         if not isinstance(self.base, GrowthNHPPFitter):
             return
         if not self.base._limit_powers():
             return
         limit = self._limit_log_likelihood(data, float(model.params[-1]))
+        if model.maximum_gap is not None:
+            return
         if _log_likelihood(model) > limit + LIMIT_MARGIN:
+            return
+        named = f"{self.base._limit_name} on each side of the change at tau = "
+        named += f"{self._tau():g}, at different levels"
+        constant = self.base._limit_powers() == (1,)
+        if not run_offs_are_kept() and not no_best_change(
+            self.base, data, ends, None if ends is not None else self._tau()
+        ):
+            model.maximum = "no finite maximum"
+            advice = "test for longer, until the failures slow"
+            if constant:
+                advice = (
+                    "fit ChangePoint(HPP, tau=...), a constant rate that "
+                    f"changes at tau, or {advice}"
+                )
+            _warn_at_the_limit(self, named, advice)
             return
         raise NoFiniteMaximumError(
             self.base._no_growth(None, None)
-            + " (With the change at tau = {:g}: the limit is {} on each "
-            "side of it, at different levels.{})".format(
-                self._tau(),
-                self.base._limit_name,
-                (
-                    " ChangePoint(HPP, tau=...) fits that: a constant "
-                    "rate that changes at tau."
-                    if self.base._limit_powers() == (1,)
-                    else ""
-                ),
+            + f" (With a change the limit is {named}."
+            + (
+                " ChangePoint(HPP, tau=...) fits that: a constant rate that "
+                "changes at tau."
+                if constant
+                else ""
             )
+            + ")"
+        )
+
+    def _check_no_burst(self, s: dict) -> None:
+        """Refuse a ``CoxLewis`` on one system whose failures up to ``tau``
+        are all at ``tau``. With ``b = v p / (tau - s)`` its log-likelihood
+        rises as ``n1 log(v)`` with ``v``: a rate that rises to a burst at that
+        instant (docs/proofs/growth.rst)."""
+        from ._change_point_region import _kind
+
+        x, tau = onp.asarray(s["x_o"], dtype=float), self._tau()
+        if (
+            _kind(self.base) != "CoxLewis"
+            or onp.size(s["n_i"])
+            or onp.size(s["n_left"])
+            or onp.size(s["sel_to"])
+            or onp.size(s["gap_to"])
+            or x.min() < tau
+        ):
+            return
+        starts = onp.concatenate([s["x_o_prev"], s["x_right_prev"]])
+        ends = onp.concatenate([s["x_o"], s["x_right"]])
+        if onp.sum(ends - starts) > ends.max() - starts.min() + 1e-9 * tau:
+            # (more than one system)
+            return
+        raise NoFiniteMaximumError(
+            f"The {self.name} model has no maximum-likelihood fit to these "
+            f"data: every failure up to tau = {tau:g} is at tau itself, so "
+            "the likelihood rises without limit as beta grows, a burst of "
+            "failures at that instant. Put the change before them (tau="
+            "numpy.nextafter(tau, 0) counts them after it) if there are "
+            "earlier failures, or fit CoxLewis or ChangePoint(HPP, tau=...)."
         )
 
     def _check_identified(self, data: Any, how: str = "MLE") -> None:
@@ -878,6 +935,8 @@ class ChangePoint(_ClockFitter):
             before += int(onp.sum(n[onp.asarray(lo, dtype=float) < tau]))
             after += int(onp.sum(n[onp.asarray(hi, dtype=float) > tau]))
         if before and after:
+            if how == "MLE" and not run_offs_are_kept():
+                self._check_no_burst(s)
             return
         last = max(
             (float(onp.max(s[k])) for k in _TIME_KEYS if onp.size(s[k])),
@@ -900,6 +959,22 @@ class ChangePoint(_ClockFitter):
                 self.base.name,
             )
         )
+
+    def _ceiling_of(self, data: Any, params: Any) -> tuple | None:
+        """As the base class's, at this ``tau`` (``_change_point_proof``)."""
+        value = -float(self.create_negll_func(data)(params))
+        tau = self._tau()
+        if rises_first(self.base):
+            # (its proof is made on request; here only a better curve is
+            # looked for)
+            better = likelier_change(self.base, data, value, tau)
+            return None if better is None else (None, better)
+        found = prove_change(
+            self.base, data, value, tau=tau, fit=(tau, params)
+        )
+        if found is None or found[1] is None:
+            return found
+        return None, found[1][1]
 
     def _at_the_higher_peak(self, data: Any, fit: Any, init: Any) -> Any:
         """The maximum likelihood fit ``fit(data, "MLE", init)``, or where
@@ -1049,7 +1124,14 @@ def _estimate_tau(base: Any, data: Any, init: Any) -> Any:
         chosen,
         data,
         lambda: chosen._fitted(data, "MLE", params, searched=True),
+        search.stretches,
     )
+    if not search._closed:
+        # (its gap is that at this time alone: of all times it is
+        # maximum_check() that gives one)
+        model.maximum_gap = None
+        if model.maximum == "verified":
+            model.maximum = reached(True)
     if model.maximum in PASSED_CHECKS and model.maximum_gap is None:
         # (at this tau; that no other time has a higher peak is not proven,
         # and for some models it is known that there is no highest)
@@ -1067,7 +1149,9 @@ def _estimate_tau(base: Any, data: Any, init: Any) -> Any:
     return model
 
 
-def _checked_against_limit(fitter: Any, data: Any, fit: Any) -> Any:
+def _checked_against_limit(
+    fitter: Any, data: Any, fit: Any, ends: Any = None
+) -> Any:
     """``fit()``'s model, refused where it does not beat the model's
     limit (:meth:`ChangePoint._check_beats_limit`). The fit's warnings
     are held until the check passes: where it refuses, the search ran to
@@ -1076,8 +1160,12 @@ def _checked_against_limit(fitter: Any, data: Any, fit: Any) -> Any:
     search stopped) would only repeat it."""
     with collecting_warnings() as caught:
         model = fit()
-    fitter._check_beats_limit(data, model)
+    fitter._check_beats_limit(data, model, ends)
     for w in caught:
+        if model.maximum == "no finite maximum" and (
+            "did not reach a verified maximum" in str(w.message)
+        ):
+            continue  # (what the check has said of it is more)
         warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     return model
 
