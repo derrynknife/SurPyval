@@ -2890,12 +2890,13 @@ class ParametricRegressionModel(
 
         On truncated data a likelihood can have more than one. They are
         looked for along the shape or spread in the regressions that have
-        one best value of the other parameters at each: a Weibull in proportional
-        hazards or accelerated failure time and a Gumbel in proportional
-        hazards where no unit is in the data only because it failed by some
-        age, or where the covariates only name groups, one for each
-        coefficient and one more; and a LogNormal in accelerated failure
-        time, and a Normal or LogNormal accelerated life model, on any data.
+        one best value of the other parameters at each: a Weibull in
+        proportional hazards or accelerated failure time and a Gumbel in
+        proportional hazards where no unit is in the data only because it
+        failed by some age, or where the covariates only name groups, one
+        for each coefficient and one more; and a LogNormal in accelerated
+        failure time, and a Normal or LogNormal accelerated life model, on
+        any data.
 
         The list has every peak that the search reached: an empty one means
         that no other is known, not that there is none. The search can fail,
