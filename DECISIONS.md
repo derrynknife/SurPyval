@@ -6722,6 +6722,10 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | "No best answer" is said of additive hazards only where exact arithmetic shows it. | proposed | Rounding alone can make a rise. | done |
 | A `WeibullPH` or `WeibullAFT` fit without truncation, a penalty, fixed parameters or limits on coefficients is solved directly, and `init` is then not used. | proposed | Its likelihood is concave in (shape, shape times the linear predictor), so there is one peak at most and the same answer from any start, with a proven gap. | done |
 | A unit still running at `x` with a finite right truncation `tr` is a failure in `(x, tr]` wherever failures are counted. Printed counts, plots and `concordance()` go by the codes that the user gave. | proposed | It is in the data only because it failed by `tr`, and the likelihood reads it so. The same data given as intervals must give the same answers. | done |
+| A fit by spacings, least squares, a plot or moments says that there is no best answer only where a theorem says so, and where a computed number decides it, only far beyond that number's rounding. Closer than that it says "not known". | proposed | The same rule as for the likelihood. | done |
+| Fits by least squares and by spacings warn where there is no best answer and are not refused for it. Too few distinct failures are refused, but for data proven to have a best answer; a whole line of equally good answers is refused. | proposed | These measures have a limit at worst; the likelihood can grow without one. | done |
+| Estimating equations have roots, not maxima: "root", "not a root" or "not known". | proposed | Nothing is maximised. | done |
+| `BuckleyJames` has converged only where its coefficients solve the equations. Its estimate is reported unchanged where they do not. | proposed | The iteration can go back and forth for ever; the middle of the cycle is what is commonly reported (#2428). | done |
 
 ### Data without a best answer: what is refused and what is kept (27 Dec 2026)
 
