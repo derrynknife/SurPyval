@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.univariate.parametric._other_peaks import OtherPeak
 from surpyval.univariate.parametric.fitters import mps as mps_module
 from surpyval.univariate.parametric.fitters import (
     spacings_in_a_window as windowed,
@@ -67,10 +68,60 @@ def test_what_is_not_looked_for_is_searched():
         assert model.optimizer != "every peak"
 
 
-def test_a_window_with_no_best_answer_warns_as_before():
-    with pytest.warns(UserWarning, match="did not reach a verified"):
-        model = sp.Normal.fit(X, how="MPS", tl=2.0, tr=20.0)
+@pytest.mark.parametrize("law", ["Gumbel", "GumbelLEV", "Normal", "Logistic"])
+def test_a_product_with_no_highest_point_says_so(law):
+    """The GumbelLEV of these ages ran off in silence (#2425)."""
+    dist = getattr(sp, law)
+    with pytest.warns(UserWarning) as said:
+        model = dist.fit(X, how="MPS", tl=2.0, tr=20.0)
+    assert len(said) == 1
+    message = str(said[0].message)
+    assert message.startswith("No finite maximum: ")
+    assert "product of spacings keeps increasing" in message
+    assert model.maximum == "no finite maximum"
+    assert model.maximum_gap is None and model.other_peaks == []
+    again = sp.from_dict(model.to_dict())
+    assert again.maximum == "no finite maximum"
+    with pytest.warns(UserWarning, match="product of spacings has no finite"):
+        model.cb(5.0, method="bootstrap", n_boot=10, random_state=1)
+
+
+def test_a_peak_above_the_limit_is_not_said_to_run_off(monkeypatch):
+    """Whatever the likelihood's search says of the made up rows."""
+    monkeypatch.setattr(
+        mps_module,
+        "solve_in_a_window",
+        lambda *args: windowed.Windowed(
+            np.full(2, np.nan), -11.3, None, (), "a law"
+        ),
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.Weibull.fit(X, how="MPS", tl=2.0, tr=20.0)
     assert model.maximum == "not applicable"
+
+
+def test_a_near_second_peak_is_told_in_the_words_of_the_measure(monkeypatch):
+    real = mps_module.solve_in_a_window
+
+    def two(below):
+        other = OtherPeak(np.array([20.0, 0.5]), below)
+        return lambda *args: real(*args)._replace(other_peaks=(other,))
+
+    monkeypatch.setattr(mps_module, "solve_in_a_window", two(1.5))
+    with pytest.warns(UserWarning) as said:
+        model = sp.Weibull.fit(X, how="MPS", tl=2.0)
+    assert len(said) == 1
+    message = str(said[0].message)
+    assert "the product of spacings has another peak at alpha = 20" in message
+    assert "whose log is only 1.5 lower" in message
+    assert "likelihood region" not in message
+    assert [peak.below for peak in model.other_peaks] == [1.5]
+    # (the likelihood's rule: a fall of 3 in the log is far enough)
+    monkeypatch.setattr(mps_module, "solve_in_a_window", two(3.0))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        sp.Weibull.fit(X, how="MPS", tl=2.0)
 
 
 def test_a_bootstrap_only_searches(monkeypatch):

@@ -104,11 +104,25 @@ def warn_of_a_near_one(model: Any) -> None:
         if not more
         else f" ({more} more {'is' if more == 1 else 'are'} as near)"
     )
-    warnings.warn(
+    two = (
         f"The data fit two sets of {model.dist.name} parameters nearly as "
         f"well. The fit is the better, {in_words(names, model.params)}; the "
-        f"likelihood has another peak at {in_words(names, first.params)}, "
-        f"whose log-likelihood is only {first.below:.3g} lower{also}. That is "
+    )
+    where = f"has another peak at {in_words(names, first.params)}, whose log"
+    if model.method == "MPS":
+        warnings.warn(
+            f"{two}product of spacings {where} is only {first.below:.3g} "
+            f"lower{also}. A likelihood ratio as small would not tell the two "
+            f"apart at {_LEVEL:.0%}. A bootstrap's refits can end at either: "
+            "see model.other_peaks, and compare what both say of the "
+            "quantity you need.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+        return
+    warnings.warn(
+        f"{two}likelihood {where}-likelihood is only {first.below:.3g} "
+        f"lower{also}. That is "
         f"inside the {_LEVEL:.0%} likelihood region of the parameters, so the "
         "data do not rule it out. Standard errors, Wald bounds and one "
         "likelihood-ratio bound describe the fit's own peak alone: see "
