@@ -553,3 +553,31 @@ def test_separated_data_and_a_limit_far_away_are_told(dist, limit):
         warnings.simplefilter("error")
         model = fitter.fit(X, Z=Z, c=[0] * 5 + [1] * 3)
     assert model.maximum in ("verified", "not proven")
+
+
+@pytest.mark.parametrize("dist", ["Exponential", "Weibull"])
+@pytest.mark.parametrize("apart", [1e-3, 1e-4])
+def test_a_long_thin_peak_far_inside_the_limits_stays_one(dist, apart):
+    """Two covariates that nearly agree have coefficients of thousands with
+    standard errors to match, and make up for each other: a peak all the same,
+    that of the fit without limits, and not a likelihood that is level."""
+    rng = np.random.default_rng(2380)
+    z = rng.normal(size=60)
+    Z = np.c_[z, z + apart * rng.normal(size=60)]
+    x = 10 * rng.weibull(1.5, 60) * np.exp(-0.4 * z) + 0.1
+    law = getattr(sp, dist)
+    free = sp.PH(law).fit(x, Z=Z)
+    k = free.k_dist
+    limit = 100 * np.max(np.abs(free.params[k:]))
+    fitter = sp.ProportionalHazardsFitter(
+        "limited",
+        law,
+        LogLinearPhi.phi,
+        "mine",
+        phi_bounds=((-limit, limit),) * 2,
+        phi_param_map={"beta_0": 0, "beta_1": 1},
+        phi_init=lambda Z: np.zeros(2),
+    )
+    model = fitter.fit(x, Z=Z)
+    assert model.neg_ll() == pytest.approx(free.neg_ll(), rel=1e-9)
+    assert model.maximum in ("verified", "not proven")
