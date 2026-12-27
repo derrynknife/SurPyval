@@ -65,6 +65,21 @@ v0.37 (unreleased)
   are no better than that limit, except where the scale runs off in one group alone (#2400).
 - A ``Beta`` with a limited share (``lfp=True``) refused data in which a unit failed in a
   range that ends at 1, where the other failures share one age. They are fitted.
+- **Data next to the edge of having no best fit are fitted.** Whether data leave a best fit
+  is often the sign of one number: how much later the units found failed were looked at than
+  those still running, or how far the counts vary beyond a Poisson's. Within rounding of 0
+  it was taken for a no, and data that have a best fit were refused with a
+  ``NoFiniteMaximumError``. Now they are refused only where it is surely a no. Whole counts
+  are compared exactly, and ages to their last place, so that a tie is one in every unit.
+  Where neither settles it the fit is made, and says ``"no finite maximum"`` if it is no
+  better than the simpler law that it runs to. No data that could be fitted are refused.
+  This is for the one-sample families, and for a limited share (``lfp=True``) of units that
+  were each looked at once (#2353).
+- ``ParametricPanelMultiState`` (forward clock): ``neg_ll``, and what is built on it, is now
+  that of the estimates; on small samples with a steep second hazard it could be off, by up
+  to 0.005 in the samples tried. The estimates hardly move, and ``fit_bayes`` no longer stops
+  on such data. A fit whose likelihood is 0 at its estimates, or cannot be settled there, now
+  says so (#2357).
 
 v0.36 (27 December 2026)
 ------------------------
