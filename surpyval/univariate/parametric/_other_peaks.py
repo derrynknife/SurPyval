@@ -19,6 +19,7 @@ from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.weights import mean_weight
 
 from .fitters._one_curve import Top, others
+from .fitters._truncated_limits import higher
 
 #: The level of the region that a peak is told of within, at the fit.
 _LEVEL = 0.95
@@ -40,15 +41,30 @@ class OtherPeak(NamedTuple):
     below: float
 
 
-def other_peaks_of(
-    dist: Any, model: Any, results: dict
+def keep_peaks(dist: Any, model: Any, results: dict) -> None:
+    """Keep on ``model`` the peaks that its fit found: the others, and how many
+    there are with its own (``_n_optima``): ``None`` where nobody has looked
+    for them, or the fit is at none of those found."""
+    peaks: "list[Top]" = results.pop("_peaks", None) or []
+    out = _other_peaks_of(dist, model, results, peaks)
+    model._other_peaks = out
+    level = -float(results.get("_neg_ll", np.nan))
+    looked = bool(out) or (
+        len(peaks) == 1 and not higher(-peaks[0].log_likelihood, -level)
+    )
+    if looked and model.maximum != "no finite maximum":
+        model._n_optima = 1 + len(out)
+    model._optima_of = np.array(results["params"], dtype=float)
+
+
+def _other_peaks_of(
+    dist: Any, model: Any, results: dict, peaks: "list[Top]"
 ) -> "tuple[OtherPeak, ...]":
-    """The peaks found (``results["_peaks"]``, taken out) that the fit of
+    """The ``peaks`` found that the fit of
     ``results`` is not at; none where it has no maximum. How far they are below
     it is by the package's own log-likelihood, with the weights as given, as
     ``neg_ll()`` is. One that is no lower is not listed: the fit is no peak
     above it."""
-    peaks: "list[Top]" = results.pop("_peaks", None) or []
     if len(peaks) < 2 or model.maximum == "no finite maximum":
         return ()
     data, level = model.surv_data, -float(results["_neg_ll"])
@@ -67,17 +83,6 @@ def in_words(names: Any, params: Any) -> str:
     return ", ".join(f"{k} = {v:.4g}" for k, v in zip(names, params))
 
 
-def to_entry(peaks: "tuple[OtherPeak, ...]") -> dict:
-    """The entry of a saved model: none where there is no other peak."""
-    if not peaks:
-        return {}
-    saved = [
-        {"params": np.asarray(p.params).tolist(), "below": float(p.below)}
-        for p in peaks
-    ]
-    return {"other_peaks": saved}
-
-
 def from_entry(model_dict: dict) -> "tuple[OtherPeak, ...]":
     """The peaks of a saved model."""
     return tuple(
@@ -91,17 +96,19 @@ def warn_of_a_near_one(
     names: "Any | None" = None,
     params: "Any | None" = None,
     at: "Callable[[OtherPeak], Any]" = lambda peak: peak.params,
+    peaks: "tuple[OtherPeak, ...] | None" = None,
 ) -> None:
-    """Warn of the highest of the other peaks where the data cannot tell it
-    from the fit's: within the likelihood-ratio region of all the parameters
-    at 95 %. A regression gives its ``names``, its ``params`` and those ``at``
-    a peak, in their order."""
-    if not model.other_peaks or maximum_warnings_quiet():
+    """Warn of the highest of the other peaks (or of ``peaks``, some of them)
+    where the data cannot tell it from the fit's: within the likelihood-ratio
+    region of all the parameters at 95 %. A regression gives its ``names``,
+    its ``params`` and those ``at`` a peak, in their order."""
+    peaks = model._other_peaks if peaks is None else peaks
+    if not peaks or maximum_warnings_quiet():
         return
     names = model.dist.parameter_names if names is None else names
     params = model.params if params is None else params
     region = float(chdtri(len(names), 1.0 - _LEVEL))
-    near = [p for p in model.other_peaks if 2.0 * p.below < region]
+    near = [p for p in peaks if 2.0 * p.below < region]
     if not near:
         return
     first = near[0]
@@ -118,9 +125,8 @@ def warn_of_a_near_one(
         f"whose log-likelihood is only {first.below:.3g} lower{also}. That is "
         f"inside the {_LEVEL:.0%} likelihood region of the parameters, so the "
         "data do not rule it out. Standard errors, Wald bounds and one "
-        "likelihood-ratio bound describe the fit's own peak alone: see "
-        "model.other_peaks, and compare what both say of the quantity you "
-        "need.",
+        "likelihood-ratio bound describe the fit's own peak alone: "
+        "model.solution.compare() sets what each peak says side by side.",
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
