@@ -326,8 +326,8 @@ def test_a_step_past_the_largest_number_does_not_stop_the_fit():
 
 
 def test_the_hessian_past_what_a_law_can_be():
-    """At the largest number itself, whatever a search's last digits: the
-    standard error of that scale is not a number, or infinite."""
+    """At the largest number itself, whatever a search's last digits: no
+    standard error, for the shape beside that scale neither."""
     from surpyval.multistate._truncation import _conditional_cov
 
     class Joint:
@@ -344,5 +344,4 @@ def test_the_hessian_past_what_a_law_can_be():
     held = np.array([False, False, True, True])
     with np.errstate(all="ignore"):
         cov = _conditional_cov(Joint, held, neg_ll)
-    assert not np.isfinite(cov[0, 0])
-    assert np.all(np.isnan(cov[2:, 2:]))
+    assert np.all(np.isnan(cov))

@@ -487,8 +487,8 @@ def _conditional_cov(joint: Any, boundary: npt.NDArray, neg_ll: Any) -> Any:
     of the numerical Hessian of ``neg_ll`` in them alone (on the joint
     fit's unconstrained scale, mapped back), the ``boundary`` ones held
     at their estimates; ``nan`` for every entry that involves a boundary
-    parameter (all ``nan`` where the Hessian is not positive definite,
-    or without ``neg_ll``)."""
+    parameter (all ``nan`` where the Hessian is not positive definite or
+    cannot be taken, or without ``neg_ll``)."""
     from surpyval.multistate._joint import Packer
     from surpyval.utils.linalg import numerical_hessian
 
@@ -510,8 +510,10 @@ def _conditional_cov(joint: Any, boundary: npt.NDArray, neg_ll: Any) -> Any:
             with np.errstate(all="ignore"):
                 value = float(neg_ll(pack.rebuild(pack.from_search(t))))
         except (ValueError, FloatingPointError, ZeroDivisionError):
-            # (a parameter that has run off: a step past the largest number)
-            return 1e300
+            # (a parameter that has run off: a step past the largest number.
+            # Nothing is known there: a high value would have it known
+            # exactly, and the others' standard errors too small)
+            return np.nan
         return value if np.isfinite(value) else 1e300
 
     sub = theta[keep]
