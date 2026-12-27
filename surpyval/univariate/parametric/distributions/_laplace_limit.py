@@ -397,6 +397,13 @@ class LaplaceRegion:
         the members next to its laws."""
         return [self.extremes(lambda *law: psi(self.member(*law)))]
 
+    def ranges_of(self, j: int) -> list[tuple[float, float]]:
+        """The ranges in it of ``mu`` (``j`` 0) and ``sigma`` (1). None of
+        ``Q``, which at a given law is as far off as ``P`` is."""
+        if j == 0:
+            return self.ranges_of_mu
+        return self.ranges(lambda theta: float(theta[1])) if j == 1 else []
+
     def extremes(
         self, psi: Callable[[float, float, float], float]
     ) -> tuple[float, float]:

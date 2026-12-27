@@ -26,6 +26,7 @@ from typing import Any
 import numpy as np
 
 from surpyval.multistate._data import SpellData
+from surpyval.utils.aliases import is_own, ours_behind
 
 
 def _times(data: SpellData, lik: Any, h: int, just_after: bool) -> Any:
@@ -92,7 +93,10 @@ def refuse_one_time(
     """Refuse, before any search, data in which one of the transitions
     ``together`` (positions) has a move at a known time that every row of
     the transition allows: the likelihood has no upper limit."""
-    from surpyval.utils.no_maximum import NoFiniteMaximumError
+    from surpyval.utils.no_maximum import (
+        NoFiniteMaximumError,
+        warn_as_of_ours,
+    )
 
     names = data.tm.transition_names()
     for h in together:
@@ -102,16 +106,27 @@ def refuse_one_time(
         times = _times(data, lik, h, just_after=True)
         if times is None or not np.any(times.c == 0):
             continue
-        region = dist._point_mass_region(times, False, False)
+        ours = ours_behind(dist)
+        if ours is None:
+            continue
+        region = ours._point_mass_region(times, False, False)
         if region is None:
             continue
         at = float(times.x[times.c == 0].min())
+        reason = (
+            f"a single time, {at:g}, at which the move {names[h]!r} was "
+            "made, is consistent with every spell in the state it leaves, "
+            f"so a {ours.name} distribution ever more concentrated there "
+            "explains the data ever better"
+        )
+        if not is_own(dist):
+            # (the proof is about ours)
+            known = f"the likelihood has no maximum on this data: {reason}"
+            warn_as_of_ours(ours.name, known, dist.name)
+            continue
         raise NoFiniteMaximumError(
-            f"The likelihood has no maximum on this data: a single time, "
-            f"{at:g}, at which the move {names[h]!r} was made, is "
-            "consistent with every spell in the state it leaves, so a "
-            f"{dist.name} distribution ever more concentrated there "
-            "explains the data ever better, and the fit would run off to a "
+            f"The likelihood has no maximum on this data: {reason}, and the "
+            "fit would run off to a "
             "degenerate spike. Provide spells that disagree about when the "
             "move happens, or use a distribution with one parameter "
             "(Exponential) for it."
@@ -130,7 +145,8 @@ def one_time(data: SpellData, lik: Any, fitters: list, together: Any) -> list:
             continue
         if (
             dist._point_mass_region(times, False, False) is not None
-            or dist._abutting_limit(times, False) is not None
+            or is_own(dist)
+            and dist._abutting_limit(times, False) is not None
         ):
             found.append(int(h))
     return found
