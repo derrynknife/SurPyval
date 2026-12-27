@@ -49,6 +49,7 @@ from ._maximum_exists import (
 from .fitters import offset_step
 from .fitters._truncated_maximum import (
     best_limit,
+    best_with_spread_held,
     likelihood_at,
 )
 from .fitters._truncated_maximum import limit_to_beat as truncated_limit
@@ -1567,8 +1568,23 @@ class FitInputsMixin:
         """A start for the distribution's own parameters that the family
         knows to be more likely than the maximum-likelihood fit
         ``results`` (``_neg_ll``), searched from once more; ``None`` by
-        default. ``options`` are the fit's ``(offset, zi, lfp, fixed)``."""
-        return None
+        default. ``options`` are the fit's ``(offset, zi, lfp, fixed)``.
+
+        For a Logistic and a LogLogistic with the spread held, on units that
+        all entered at one age, the best place is known (the refusal of such
+        data names a spread to hold), and a search can stop on the level
+        ground beside it."""
+        offset, zi, lfp, fixed = options
+        others = offset or zi or lfp
+        if others or set(fixed or {}) != set(self.parameter_names[1:]):
+            return None
+        best = best_with_spread_held(self, surv_data, results["params"])
+        if best is None or not np.all(np.isfinite(best)):
+            return None
+        there = likelihood_at(self, surv_data, best)
+        level = 1e-9 * max(1.0, abs(there))
+        reached = -float(results["_neg_ll"])
+        return best if there > reached + level else None
 
     def _ceiling_above_fit(
         self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None

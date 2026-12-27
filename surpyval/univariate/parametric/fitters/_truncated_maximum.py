@@ -1213,6 +1213,68 @@ def failures_came(rows: Rows, logs: bool) -> str:
 _ONE_ENTRY = ("Logistic_", "LogLogistic_")
 
 
+def _entered_at_one(rows: Rows) -> bool:
+    """Whether the rows are failures at known ages and running units, one
+    failure at least, that all entered at one age and in no window that
+    ends."""
+    ran = np.isfinite(rows.start) & (rows.exact | np.isinf(rows.end))
+    return bool(
+        rows.exact.any()
+        and ran.all()
+        and np.isfinite(rows.tl).all()
+        and np.isinf(rows.tr).all()
+        and np.ptp(rows.tl) == 0
+    )
+
+
+def _since_entry(rows: Rows, logs: bool) -> npt.NDArray:
+    """The times from the entry, of the logs of the ages with ``logs`` (from
+    the ages' own differences, as in :func:`failures_came`)."""
+    since = rows.start - rows.tl
+    return np.log1p(since / rows.tl) if logs else since
+
+
+def best_with_spread_held(
+    dist: Any, data: Any, params: npt.ArrayLike
+) -> npt.NDArray | None:
+    """The best member of a Logistic or a LogLogistic with the spread of
+    ``params``, on failures and running units that all entered at one age;
+    ``None`` for other data, and where that spread has no best member.
+
+    With the slope ``a`` held and a failure counted twice, the chances to
+    live on from the entry to where each unit was last seen sum to the number
+    of units at the best place, and at no other (step 1 of Theorem 7a of
+    ``docs/proofs/truncated.rst``): the sum falls as ``c``, the log odds to
+    have failed by the entry, rises. There is one just where ``a`` is above
+    the slope that :func:`one_entry_came` gives. A search can stop short of
+    it where ``c`` is large and the likelihood nearly level."""
+    behind = _law_behind(dist)
+    rows = truncated_rows(dist, data) if behind in _ONE_ENTRY else None
+    if rows is None or not _entered_at_one(rows):
+        return None
+    logs = _FAMILIES[behind][1]
+    slope = 1.0 / place_and_spread(dist, params)[1]
+    if not 0 < slope < np.inf:
+        return None
+    gone = slope * _since_entry(rows, logs)
+    twice = rows.n * np.where(rows.exact, 2.0, 1.0)
+    units = float(np.sum(rows.n))
+
+    def over(c: float) -> float:
+        lasts = -np.logaddexp(log_expit(-c), log_expit(c) + gone)
+        return float(np.sum(twice * np.exp(lasts)) / units - 1.0)
+
+    # (past 36 a double cannot tell the chance to have failed from 1)
+    low, high = -1.0, 36.0
+    while over(low) < 0 and low > -1e6:
+        low *= 2.0
+    if not over(low) > 0 > over(high):
+        return None
+    c = float(brentq(over, low, high))
+    entry = float(np.log(rows.tl[0]) if logs else rows.tl[0])
+    return _params_at(dist, entry - c / slope, 1.0 / slope)
+
+
 def one_entry_came(rows: Rows, logs: bool) -> tuple[str, float]:
     r"""For a Logistic, or a LogLogistic with ``logs``, on exact failures and
     running units that all entered at one age: ``"early"`` where the
@@ -1229,19 +1291,10 @@ def one_entry_came(rows: Rows, logs: bool) -> tuple[str, float]:
     is above that (Theorem 7a of ``docs/proofs/truncated.rst``), which is
     ``W(H)`` below the number of units. It says nothing with a known hazard
     ratio."""
-    ran = np.isfinite(rows.start) & (rows.exact | np.isinf(rows.end))
-    if not (
-        rows.exact.any()
-        and ran.all()
-        and np.isfinite(rows.tl).all()
-        and np.isinf(rows.tr).all()
-        and np.ptp(rows.tl) == 0
-    ):
+    if not _entered_at_one(rows):
         return "", np.nan
-    t, size = rows.start - rows.tl, float(np.max(np.abs(rows.start)))
-    if logs:
-        # (from the ages' own differences, as in failures_came)
-        t, size = np.log1p(t / rows.tl), 1.0
+    t = _since_entry(rows, logs)
+    size = 1.0 if logs else float(np.max(np.abs(rows.start)))
     units, twice = np.sum(rows.n), rows.n * np.where(rows.exact, 2.0, 1.0)
     best = np.sum(rows.n[rows.exact]) / np.sum(rows.n * t)
 

@@ -194,3 +194,80 @@ def test_next_to_the_edge_the_side_is_right_or_not_told(logs):
                 else:
                     assert abs(off) < 1e-5 or entry > 1e5
     assert told > 100
+
+
+#: The best alpha at a beta, for failures at 10.1, 10.2 and 10.4 and a unit
+#: running at 60 that all entered at 10
+ALPHAS = {
+    20.0: 8.852851153361911,
+    22.0: 9.354826053442716,
+    30.0: 9.959483924177503,
+}
+
+
+@pytest.mark.parametrize("name", ["Logistic", "LogLogistic"])
+def test_a_fit_with_the_spread_held_ends_at_the_best_place(name):
+    """The refusal sends a user there. The search stopped on level ground at
+    alpha 3.743 with beta held at 20, 0.0043 below the best at 8.853, and
+    said that there is none. The best places are from 40 digits. The ground is
+    so level there that 1e-9 in the likelihood is 2.5e-5 in the place."""
+    dist, x, tl = getattr(sp, name), np.array([10.1, 10.2, 10.4, 60]), 10.0
+    if name == "Logistic":
+        x, tl = np.log(x), np.log(tl)
+    data = dict(x=x, c=[0, 0, 0, 1], tl=tl)
+    with pytest.raises(NoFiniteMaximumError, match="at a value"):
+        dist.fit(**data)
+    for beta, alpha in ALPHAS.items():
+        held = {"beta": beta} if name == "LogLogistic" else {"sigma": 1 / beta}
+        model = quietly(dist, **data, fixed=held)
+        assert model.maximum == "not proven"
+        place = np.log(alpha)
+        reached = model.params[0]
+        reached = np.log(reached) if name == "LogLogistic" else reached
+        assert reached == pytest.approx(place, abs=1e-4)
+        exact = [alpha if name == "LogLogistic" else place, model.params[1]]
+        best, own = (
+            tm.likelihood_at(dist, model.surv_data, at)
+            for at in (exact, model.params)
+        )
+        assert own == pytest.approx(best, abs=1e-8)
+
+
+def test_the_advice_of_every_refusal_gives_a_fit():
+    refused = 0
+    for seed in range(60):
+        rng = np.random.default_rng([2028, seed])
+        size = int(rng.integers(2, 9))
+        t = np.round(rng.weibull(rng.choice([0.4, 0.7, 1]), size) + 0.01, 3)
+        c = (rng.random(size) < rng.choice([0, 0.4])).astype(int)
+        c[0] = 0
+        for dist, x in (
+            (sp.Logistic, 10 + t),
+            (sp.LogLogistic, 10 * np.exp(t / 3)),
+        ):
+            try:
+                quietly(dist, x=x, c=c, tl=10.0)
+                continue
+            except NoFiniteMaximumError as e:
+                said = str(e).split(" at a value ")
+            if len(said) == 1:  # (one age explains every row)
+                continue
+            held = {dist.parameter_names[1]: float(said[1].split()[1])}
+            model = quietly(dist, x=x, c=c, tl=10.0, fixed=held)
+            assert model.maximum == "not proven"
+            refused += 1
+    assert refused >= 20
+
+
+def test_a_best_place_is_only_known_where_there_is_one():
+    data = sp.SurpyvalData([2.5, 3, 4, 9], tl=2)
+    edge = tm.one_entry_came(tm.truncated_rows(sp.Logistic, data), False)[1]
+    held = [0.0, 1 / (1.01 * edge)]
+    best = tm.best_with_spread_held(sp.Logistic, data, held)
+    assert best[1] == pytest.approx(held[1])
+    held = [0.0, 1 / (0.99 * edge)]
+    assert tm.best_with_spread_held(sp.Logistic, data, held) is None
+    # two entry ages, or another family
+    two = sp.SurpyvalData([2.5, 3, 4, 9], tl=[2, 2, 2, 1])
+    assert tm.best_with_spread_held(sp.Logistic, two, [0.0, 0.1]) is None
+    assert tm.best_with_spread_held(sp.Normal, data, [0.0, 0.1]) is None
