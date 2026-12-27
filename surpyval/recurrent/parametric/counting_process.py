@@ -8,7 +8,7 @@ from autograd.numpy.numpy_boxes import ArrayBox
 from surpyval.utils.dataframe import RecurrentDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.numeric import solve_increasing
-from surpyval.utils.own_law import drop_formulas, formula, own_law
+from surpyval.utils.own_law import ALaw, drop_formulas, formula, own_law
 
 # The NHPP likelihoods differentiate these functions with autograd, so a
 # parameter (and hence any value computed from one) may be a plain array,
@@ -38,7 +38,7 @@ _FORMULAS = (
 )
 
 
-class CountingProcess(FitterRepr, RecurrentDataFrameMixin, ABC):
+class CountingProcess(ALaw, FitterRepr, RecurrentDataFrameMixin, ABC):
     """
     Abstract base class for parametric counting-process intensity models.
 
@@ -92,12 +92,18 @@ class CountingProcess(FitterRepr, RecurrentDataFrameMixin, ABC):
     #: aliased (#502). False unless a model says so.
     has_scale: bool = False
 
+    _functions_of_the_law = _LAW
+
     #: The process whose exact bounds hold for this one: ``"HPP"``,
     #: ``"CrowAMSAA"``, or ``None``.
     _exact_bounds_of: str | None = None
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
+        cls._settle_the_law()
+
+    @classmethod
+    def _finish_the_law(cls) -> None:
         drop_formulas(cls, _LAW, _FORMULAS, cls._general_methods)
 
     @classmethod

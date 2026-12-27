@@ -7,6 +7,11 @@ its own law is then not true of the new one: an estimate in closed form, a
 likelihood-ratio region, a proof that some data have no best fit. Such a
 subclass gets the general method in the place of each (#2360). One that
 changes nothing of the law keeps them, and so does one that brings its own.
+
+Nor does it take over the rest of the law itself. A fit reads the logarithms
+(``log_sf``, ``log_ff``, ``log_df``), and one that changes ``Hf`` and ``hf``
+had those of the family, and was fitted as the family (#2360).
+:func:`settle_law` makes what such a class does not define from what it does.
 """
 
 import inspect
@@ -14,6 +19,12 @@ import sys
 from collections.abc import Callable, Iterable
 from functools import lru_cache
 from typing import Any
+
+import autograd.numpy as np
+from autograd import elementwise_grad
+from autograd.tracer import isbox
+
+from surpyval.utils.warnings import ignoring_warnings
 
 
 def _ours(kind: type) -> bool:
@@ -55,6 +66,7 @@ def formula(obj: Any, law: Iterable[str], name: str) -> Any:
     made for has been changed since: :func:`drop_formulas` sees the classes
     as they are made, and this a function of ``law`` that was put on the
     object itself, or on a class of the user's, afterwards."""
+    settled(obj)
     held = getattr(obj, "__dict__", {})
     if name not in held and (
         not frozenset(law).isdisjoint(held)
@@ -74,13 +86,16 @@ def own_law(obj: Any, law: Iterable[str]) -> bool:
     """Whether the law of ``obj`` is not that of a class of the package: a
     class of the user's, or the object itself, has a function of ``law``, or
     another support or range of a parameter."""
+    return functions_changed(obj, law) or ranges_changed(obj)
+
+
+def functions_changed(obj: Any, law: Iterable[str]) -> bool:
+    """Whether a class of the user's, or the object itself, has a function of
+    ``law``."""
+    settled(obj)
     law = frozenset(law)
     held = getattr(obj, "__dict__", {})
-    return (
-        not law.isdisjoint(held)
-        or changes_law(type(obj), law)
-        or ranges_changed(obj)
-    )
+    return not law.isdisjoint(held) or changes_law(type(obj), law)
 
 
 def drop_formulas(
@@ -122,6 +137,8 @@ _OF_ANY_CLASS = frozenset(
         *("__abstractmethods__", "_abc_impl", "__orig_bases__"),
         # (a copy, or a pickle, of an object writes this one)
         "__slotnames__",
+        # (and ``ALaw``, of any class)
+        *("_law_as_made", "_made_of_the_law"),
         *("__init__", "__repr__", "__str__"),
     }
 )
@@ -328,3 +345,400 @@ def law_unchanged(obj: Any) -> bool:
         )
         for name, value in held.items()
     )
+
+
+#: The functions of a law that say how many are left, and those that say how
+#: many fail: one of the first settles a law, one of the second alone does
+#: not. In the order in which the others are made from them.
+LEFT = ("Hf", "log_sf", "sf", "ff", "log_ff")
+FAILING = ("hf", "log_hf", "log_df", "df")
+_PROCESS = (("cif",), ("iif", "log_iif"))
+
+_SAYS = {
+    "Hf": "says how many are left",
+    "cif": "says how many events are expected",
+}
+
+
+def written(cls: type, law: Iterable[str]) -> "frozenset[str]":
+    """The functions ``law`` that the user wrote in ``cls`` itself, less what
+    :func:`settle_law` made there; one put on the class since is theirs."""
+    made = vars(cls).get("_made_of_the_law", {})
+    return frozenset(
+        name
+        for name in law
+        if name in vars(cls) and made.get(name) is not vars(cls)[name]
+    )
+
+
+def settle_law(cls: type, law: Iterable[str]) -> "dict[str, Any]":
+    """What the user's class ``cls`` is to have of the functions ``law`` in
+    the place of those that it would take over from the family although they
+    are not of its law: each made from the ones that it, or a class of the
+    user's that it is built on, defines. ``{}`` for a class that changes
+    nothing, or whose parent is settled already.
+
+    What is left (``Hf``, ``sf``, ...), or the expected number of events of a
+    process, settles the law; its slope gives the
+    hazard where none is defined. A hazard or a density alone does not, and
+    each of the others then says so, and what to define, when it is asked."""
+    law = frozenset(law)
+    process = "cif" in law
+    lefts, fails = _PROCESS if process else (LEFT, FAILING)
+    levels = []
+    for kind in cls.__mro__:
+        if _ours(kind):
+            break
+        levels.append((kind, written(kind, law)))
+    first = next((kind for kind, names in levels if names), None)
+    if first is None or (
+        first is not cls and "_made_of_the_law" in vars(first)
+    ):
+        return {}
+
+    def newest(which: "tuple[str, ...]") -> "tuple[int, list[str]]":
+        for at, (_, names) in enumerate(levels):
+            if names.intersection(which):
+                return at, [name for name in which if name in names]
+        return len(levels), []
+
+    at, left = newest(lefts)
+    since, failing = newest(fails)
+    if since > at:
+        # (that of an older law, before this one changed what is left)
+        failing = []
+    here = levels[0][1]
+    return {
+        name: (_of_a_process if process else _of_the_others)(
+            name, left, failing
+        )
+        for name in (*lefts, *fails)
+        if name in law and name != "log_hf" and name not in here
+        if name not in (*left, *failing)
+    }
+
+
+def _of_the_others(name: str, left: "list[str]", failing: "list[str]") -> Any:
+    """The function ``name`` of a law, made from the first of those that are
+    ``left`` and the first of the ``failing`` ones."""
+    if not left:
+        return _not_settled(name, failing, "Hf")
+    source, rate = left[0], failing[0] if failing else ""
+
+    def Hf(self: Any, x: Any, *params: Any) -> Any:
+        value = getattr(self, source)(x, *params)
+        if source == "log_sf":
+            return -value
+        if source == "sf":
+            return -np.log(value)
+        return -np.log1p(-(value if source == "ff" else np.exp(value)))
+
+    def log_sf(self: Any, x: Any, *params: Any) -> Any:
+        return -self.Hf(x, *params)
+
+    def sf(self: Any, x: Any, *params: Any) -> Any:
+        return np.exp(-self.Hf(x, *params))
+
+    def ff(self: Any, x: Any, *params: Any) -> Any:
+        return -np.expm1(-self.Hf(x, *params))
+
+    def log_ff(self: Any, x: Any, *params: Any) -> Any:
+        return np.log(self.ff(x, *params))
+
+    def before(self: Any, x: Any, *params: Any) -> Any:
+        """The cumulative hazard that a hazard at ``x`` comes on top of."""
+        if not self.discrete:
+            return self.Hf(x, *params)
+        # (of a count: that to the count before it)
+        start = x - 1.0 <= self.support[0]
+        held = self.Hf(np.where(start, x, x - 1.0), *params)
+        return np.where(start, 0.0, held)
+
+    def hf(self: Any, x: Any, *params: Any) -> Any:
+        if rate == "log_hf":
+            return np.exp(self.log_hf(x, *params))
+        if rate == "log_df":
+            return np.exp(self.log_df(x, *params) + before(self, x, *params))
+        if rate == "df":
+            return self.df(x, *params) * np.exp(before(self, x, *params))
+        if self.discrete:
+            step = self.Hf(x, *params) - before(self, x, *params)
+            return -np.expm1(-step)
+        return _slope(self, "Hf", "hf", x, params)
+
+    def df(self: Any, x: Any, *params: Any) -> Any:
+        return np.exp(self.log_df(x, *params))
+
+    def log_df(self: Any, x: Any, *params: Any) -> Any:
+        if rate == "df":
+            return np.log(self.df(x, *params))
+        if rate == "log_hf":
+            log_h = self.log_hf(x, *params)
+        else:
+            log_h = np.log(self.hf(x, *params))
+        H = before(self, x, *params)
+        gone = H == np.inf
+        if not np.any(gone):
+            return log_h - H
+        return np.where(gone, -np.inf, log_h - H)
+
+    made = (Hf, log_sf, sf, ff, log_ff, hf, df, log_df)
+    return next(each for each in made if each.__name__ == name)
+
+
+def _numbers(value: Any) -> Any:
+    while isbox(value):
+        value = value._value
+    return value
+
+
+def _slope(law: Any, whole: str, rate: str, x: Any, params: Any) -> Any:
+    """The slope of the function ``whole`` of ``law`` at ``x``, by autograd;
+    refused where the function is not written so that it can be found."""
+    function = getattr(law, whole)
+    x = x * 1.0 if isbox(x) else np.asarray(x, dtype=float)
+    unknown = ValueError(
+        f"The {rate} of {law.name} is the slope of its {whole}, which could "
+        f"not be found. Write {whole} with autograd.numpy in the place of "
+        f"numpy, or define def {rate}(self, x, *params) too."
+    )
+    with ignoring_warnings():
+        try:
+            slope = elementwise_grad(function)(x, *params)
+        except (TypeError, NotImplementedError) as error:
+            raise unknown from error
+    found = _numbers(slope)
+    if np.asarray(found).dtype.kind != "f":
+        raise unknown
+    if np.size(found) and not np.any(found):
+        # (a function that autograd does not see through has a slope of 0)
+        at, given = _numbers(x), [_numbers(p) for p in params]
+        step = function(at, *given) - function(at * (1 - 1e-6), *given)
+        if np.any(np.isfinite(step) & (step != 0)):
+            raise unknown
+    return slope
+
+
+#: How near a function of the user's has to be to the family's for the law to
+#: be the same (relative; of a logarithm, absolute where that is below 1).
+_AGREES = 1e-6
+
+
+def _differs(
+    law: Any, made: Any, name: str, x: Any, params: Any
+) -> "str | None":
+    """Where the function ``name`` of ``law``, which the user wrote, is not
+    that of the family (``made``, an object of it), in words; ``None`` where
+    it is the same at the ages ``x`` that are
+    asked for and the parameters ``params``, and at the ages by which 10%,
+    50% and 90% have failed at those (of a process, at half of ``x``). Only
+    ages at which the family has a cumulative hazard of 1e-8 to 30 are
+    compared: beyond them a steadier formula is not the same to rounding."""
+    x = np.asarray(_numbers(x), dtype=float)
+    given = [_numbers(p) for p in params]
+    process = hasattr(made, "cif")
+    with np.errstate(all="ignore"), ignoring_warnings():
+        if process:
+            ages = [x, x / 2]
+        else:
+            ages = [x, *(made.qf(np.full(x.shape, q), *given) for q in _AT)]
+        for age in ages:
+            whole = (made.cif if process else made.Hf)(age, *given)
+            theirs = getattr(law, name)(age, *given)
+            if hasattr(made, name):
+                ours = getattr(made, name)(age, *given)
+            else:
+                ours = np.log(made.hf(age, *given))
+            size = np.abs(ours)
+            if name.startswith("log"):
+                size = np.maximum(size, 1.0)
+            asked = (whole > 1e-8) & (process | (whole < 30))
+            asked = asked & np.isfinite(ours)
+            off = asked & ~(np.abs(theirs - ours) <= _AGREES * size)
+            if np.any(off):
+                at, one, other = (
+                    np.broadcast_to(v, np.shape(off))[off].flat[0]
+                    for v in (age, theirs, ours)
+                )
+                return (
+                    f"{name} at {float(at):.6g} is {float(one):.6g}, and the "
+                    f"family's {float(other):.6g}"
+                )
+    return None
+
+
+_AT = (0.1, 0.5, 0.9)
+
+
+def _not_settled(name: str, failing: "list[str]", needed: str) -> Any:
+    """The function ``name`` where the ones that the user wrote, ``failing``,
+    do not settle the law: the family's where theirs are the family's too,
+    written in another way, and refused where they are not."""
+
+    def of_the_family(self: Any, x: Any, *params: Any) -> Any:
+        made = _as_made(family_of(self))
+        try:
+            where = [
+                _differs(self, made, theirs, x, params)
+                for theirs in (() if made is None else failing)
+            ]
+        except TypeError:  # (it has other parameters)
+            where = ["it has other parameters"]
+        if made is not None and not any(where):
+            return getattr(made, name)(x, *params)
+        found = "".join([f": {w}" for w in where if w][:1])
+        called = " and ".join(failing)
+        raise ValueError(
+            f"The law of {self.name} has its own {called}, and nothing that "
+            f"{_SAYS[needed]}, so its {name} is not known (that of the "
+            f"family does not go with it{found}). Define def "
+            f"{needed}(self, x, *params) too; where that is still the "
+            f"family's, let it return super().{needed}(x, *params)."
+        )
+
+    of_the_family.__name__ = name
+    return of_the_family
+
+
+def _of_a_process(name: str, left: "list[str]", failing: "list[str]") -> Any:
+    """The function ``name`` of a process, as :func:`_of_the_others`."""
+    if not left and name == "cif":
+        return _not_settled(name, failing, "cif")
+
+    def iif(self: Any, x: Any, *params: Any) -> Any:
+        if "log_iif" in failing:
+            return np.exp(self.log_iif(x, *params))
+        return _slope(self, "cif", "iif", x, params)
+
+    def log_iif(self: Any, x: Any, *params: Any) -> Any:
+        return np.log(self.iif(x, *params))
+
+    return iif if name == "iif" else log_iif
+
+
+def _put_on(function: Callable) -> Callable:
+    """``function``, which was put on an object and takes no ``self``, as a
+    method of its class."""
+
+    # (without functools.wraps: what looks behind a wrapper would find the
+    # function that takes no ``self``)
+    def method(self: Any, x: Any, *params: Any, **kwargs: Any) -> Any:
+        return function(x, *params, **kwargs)
+
+    method.__doc__ = getattr(function, "__doc__", None)
+    vars(method)["_was_put_on"] = function
+    return method
+
+
+def _with_functions(kind: type, functions: "dict[str, Callable]") -> type:
+    """The class ``kind`` with ``functions`` of the user's own law."""
+    made: dict[str, Any] = {n: _put_on(f) for n, f in functions.items()}
+    made.update(
+        __module__="changed",
+        __reduce_ex__=_taken_apart,
+        _functions_put_on=(kind, functions),
+    )
+    return type(kind.__name__, (kind,), made)
+
+
+def _taken_apart(self: Any, protocol: Any) -> Any:
+    # (its class is no module's: it is made again)
+    return _of_a_changed_object, (*self._functions_put_on, vars(self))
+
+
+def _of_a_changed_object(
+    kind: type, functions: "dict[str, Callable]", state: dict
+) -> Any:
+    law: Any = object.__new__(_with_functions(kind, functions))
+    vars(law).update(state)
+    return law
+
+
+def settled(obj: Any) -> None:
+    """Have ``obj``, where it is a law, take in the functions that were put
+    on its class since that was made. Asked before a law is used."""
+    if isinstance(obj, ALaw):
+        obj._whole()
+
+
+class ALaw:
+    """A base for the distributions and the processes: what keeps the law of
+    a user's class, or of an object with functions of the user's put on it,
+    in one piece (:func:`settle_law`)."""
+
+    #: The names of the functions that are the law.
+    _functions_of_the_law: "tuple[str, ...]" = ()
+
+    #: The class that an object had, and the functions of its law that were
+    #: put on it since (``__setattr__``); ``None`` where there are none.
+    _functions_put_on: "tuple[type, dict[str, Callable]] | None" = None
+
+    @classmethod
+    def _settle_the_law(cls) -> None:
+        """What a new class is given of its own; for one of the user's again
+        where a function of its law was put on the class since."""
+        law = cls._functions_of_the_law
+        theirs = written(cls, law)
+        for name in vars(cls).get("_made_of_the_law", {}):
+            if name not in theirs and name in vars(cls):
+                delattr(cls, name)
+        made = settle_law(cls, law)
+        for name, function in made.items():
+            setattr(cls, name, function)
+        cls._finish_the_law()
+        if not _ours(cls):
+            own = {name: vars(cls)[name] for name in law if name in vars(cls)}
+            vars_made = {name: own[name] for name in made}
+            setattr(cls, "_law_as_made", own)
+            setattr(cls, "_made_of_the_law", vars_made)
+
+    @classmethod
+    def _finish_the_law(cls) -> None:
+        """What else a class is given once its functions are there."""
+
+    def _whole(self) -> None:
+        """Settle the law again where a function of it was put on the class
+        of the user's since that was made."""
+        law = self._functions_of_the_law
+        for kind in reversed(type(self).__mro__):
+            as_made = vars(kind).get("_law_as_made")
+            if as_made is not None and any(
+                vars(kind).get(name) is not as_made.get(name) for name in law
+            ):
+                kind._settle_the_law()  # type: ignore[attr-defined]
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        """Set an attribute. A function of the law that is put on an object,
+        in the place of its class's, makes the object one of a class of its
+        own, as if the user had written that: the rest of its law, and what
+        is found from it, are then its own too (#2360)."""
+        if name not in self._functions_of_the_law or not callable(value):
+            super().__setattr__(name, value)
+            return
+        kind, functions = self._functions_put_on or (type(self), {})
+        if getattr(value, "__self__", None) is self:
+            # (what it had there before is put back, as a patch does)
+            before = getattr(value.__func__, "_was_put_on", None)
+            if before is None:
+                functions = {n: f for n, f in functions.items() if n != name}
+                self._put(kind, functions)
+                return
+            value = before
+        self._put(kind, {**functions, name: value})
+
+    def __delattr__(self, name: str) -> None:
+        kind, functions = self._functions_put_on or (type(self), {})
+        if name not in functions:
+            super().__delattr__(name)
+            return
+        self._put(kind, {n: f for n, f in functions.items() if n != name})
+
+    def _put(self, kind: type, functions: "dict[str, Callable]") -> None:
+        """Make the object one of ``kind`` with ``functions`` of its own."""
+        self.__class__ = (
+            _with_functions(kind, functions) if functions else kind
+        )
+        self._law_was_put()
+
+    def _law_was_put(self) -> None:
+        """What an object does when its law is changed."""

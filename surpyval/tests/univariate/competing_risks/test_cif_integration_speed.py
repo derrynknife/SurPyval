@@ -196,13 +196,23 @@ def _instance_override():
             "decorated subclass",
             lambda: _DecoratedWeibull("W").from_params([10.0, 1.5]),
         ),
-        ("set on the instance", _instance_override),
     ],
 )
 def test_any_other_cause_takes_its_own_functions(kind, build):
     model = build()
     for name in ("qf", "sf"):
         assert pcr._formula(model, name) == getattr(model, name), kind
+
+
+def test_a_cause_with_functions_put_on_its_distribution_takes_those():
+    # (they are of the class that the object has then, whose formula is the
+    # user's)
+    model, p = _instance_override(), np.array([0.1, 0.5, 0.9])
+    x = np.array([1.0, 10.0, 40.0])
+    assert pcr._formula(model, "sf")(x).tolist() == [1.0] * 3
+    assert model.sf(x).tolist() == [1.0] * 3
+    assert pcr._formula(model, "qf")(p).tolist() == [0.0] * 3
+    assert model.qf(p).tolist() == [0.0] * 3
 
 
 # Times unsorted, repeated, at 0, in the far tail and infinite.

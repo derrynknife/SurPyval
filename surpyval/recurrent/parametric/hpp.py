@@ -7,6 +7,7 @@ from typing import Any
 import numpy as np
 from autograd import hessian, jacobian
 from autograd import numpy as anp
+from autograd.tracer import isbox
 from numpy.typing import ArrayLike
 from scipy.optimize import minimize, root
 
@@ -171,7 +172,7 @@ class HPP(BayesFitMixin, CountingProcess):
         ndarray
             The CIF values at specified x.
         """
-        return rate * np.array(x)
+        return rate * (x if isbox(x) else np.array(x))
 
     def inv_cif(self, cif: Boxable, rate: Boxable) -> Boxable:
         """

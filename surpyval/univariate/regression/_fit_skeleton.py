@@ -84,6 +84,7 @@ from surpyval.utils.no_maximum import (
     warn_unverified,
 )
 from surpyval.utils.numeric import solve_bracketed
+from surpyval.utils.own_law import settled
 from surpyval.utils.rng import as_generator
 from surpyval.utils.silent_rows import telling
 from surpyval.utils.surpyval_data import SurpyvalData
@@ -372,6 +373,7 @@ def mirror_distribution(fitter: Any, distribution: Any) -> None:
     verbatim. The ``*_dist`` method aliases stay with each family: which
     ones it needs depends on which identities it implements.
     """
+    settled(distribution)
     fitter.dist = distribution
     fitter.k_dist = len(distribution.parameter_names)
     fitter.bounds = distribution.bounds

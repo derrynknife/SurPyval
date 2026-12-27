@@ -53,12 +53,22 @@ def canonical_name(dist: Any) -> Any:
     else its ``name`` (``None`` when it has none). A name that is an alias
     (``"Gauss"``, ``"Galton"``, matched without regard to case) gives the
     canonical name (``"Normal"``, ``"LogNormal"``), any other name itself.
+
+    What is known of a distribution is kept by this name. One whose functions
+    were changed after it was made still has the ``name`` of SurPyval's, and
+    gives ``"Weibull (changed)"``, as one of a class with changed functions
+    is named when it is made.
     """
     if not isinstance(dist, str):
         canon = getattr(dist, "canonical_name", None)
-        if isinstance(canon, str):
-            return canon
-        return getattr(dist, "name", None)
+        if not isinstance(canon, str):
+            return getattr(dist, "name", None)
+        family = _name_of(family_of(dist))
+        if family is not None and canon == family:
+            changed = getattr(dist, "_functions_changed", None)
+            if changed is not None and changed():
+                return f"{canon} (changed)"
+        return canon
     return _LOWER.get(dist.lower(), dist)
 
 
@@ -127,7 +137,7 @@ def family_name(dist: Any) -> str:
     >>> canonical_name(Mine("Mine")), family_name(Mine("Mine"))
     ('Mine', 'Weibull')
     """
-    return _name_of(family_of(dist)) or canonical_name(dist) or ""
+    return str(_name_of(family_of(dist)) or canonical_name(dist) or "")
 
 
 def name_of_the_family(dist: Any) -> "str | None":
