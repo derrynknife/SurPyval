@@ -103,7 +103,7 @@ measure might not have it.
 
 **Theorem 5.** (Moments.) *The Weibull and the LogLogistic with the mean and the variance of the ages cost a number of operations in proportion to* :math:`n`, *and a fixed number more that depends on* :math:`\varepsilon` *alone: five steps for a Weibull and four for a LogLogistic for* :math:`\varepsilon = 10^{-16}`, *and* :math:`O(\log \log (1 / \varepsilon))` *in general.*
 
-*Proof.* The mean and then the variance, from the ages less their mean, are two sums over the rows. The steps of Theorems 1 and 3 of ``direct_moments_and_spacings`` use these two numbers and no age. They leave at most :math:`\frac12 , \frac16 , \frac1{66} , \dots` with :math:`e_{k+1} \le e_k^2 / (2 - e_k) \le e_k^2`, and :math:`0.216, \dots` with :math:`\delta_{k+1} \le \delta_k^2 / 3`, whatever the ages are. :math:`\blacksquare`
+*Proof.* The mean and then the variance, from the ages less their mean, are two sums over the rows. The steps of Theorems 1 and 3 of ``direct_moments_and_spacings`` use these two numbers and no age. At their start, and then after each step, they are off by at most :math:`\frac12 , \frac16 , \frac1{66} , \dots` with :math:`e_{k+1} \le e_k^2 / (2 - e_k) \le e_k^2`, and :math:`0.216, \dots` with :math:`\delta_{k+1} \le \delta_k^2 / 3`, whatever the ages are. :math:`\blacksquare`
 
 (The Weibull's need the log of the gamma function and its slope, the LogLogistic's a sum that is cut after a number of terms in proportion to the digits. If its terms are counted that is :math:`O(\log (1 / \varepsilon))` for each step, or one cotangent.)
 
