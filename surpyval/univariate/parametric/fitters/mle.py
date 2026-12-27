@@ -2252,7 +2252,7 @@ def _prove_with_shares(
         _covariance_at(model, hess_at, x, core),
         {
             i - start: v
-            for i, v in _held_values(model).items()
+            for i, v in held_values(model).items()
             if start <= i < start + k
         },
         bool(model.zi) and names["f0"] in info["fixed_idx"],
@@ -2330,7 +2330,7 @@ def _concave_in(model: "Parametric") -> "Coordinates | None":
     if known is None or model.lfp or model.zi:
         return None
     data, start = known
-    held = _held_values(model)
+    held = held_values(model)
     held = {i - start: v for i, v in held.items() if i >= start}
     return coordinates_with_ratio(model.dist, data, held, model.hr)
 
@@ -2342,12 +2342,12 @@ def _known_offset(model: "Parametric") -> "tuple[Any, int] | None":
     ``None`` where it is estimated."""
     if not model.offset:
         return model.surv_data, 0
-    gamma = _held_values(model).get(0)
+    gamma = held_values(model).get(0)
     data = None if gamma is None else seen_from(model.surv_data, gamma)
     return None if data is None else (data, 1)
 
 
-def _held_values(model: "Parametric") -> "dict[int, float]":
+def held_values(model: "Parametric") -> "dict[int, float]":
     """The parameters the user fixed: ``{position: value}``."""
     info = model.fitting_info
     held = info["fixed_idx"]
@@ -2373,7 +2373,7 @@ def _prove(
     so flat that it took it for a run-off, Newton's method takes it the
     rest of the way, and the proof is of where that ends."""
     info = model.fitting_info
-    held = _held_values(model)
+    held = held_values(model)
     seen = _known_offset(model)
     if seen is None:
         return search, None

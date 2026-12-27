@@ -229,6 +229,17 @@ def split_log_linear(
     return x, params[:k], fitter._phi(Z, *params[k:])
 
 
+def log_of_multiplier(phi: Boxable, Z: Numeric, coefs: Any) -> Boxable:
+    """``log(phi)`` of the log-linear ``phi`` at the rows ``Z``: below the
+    smallest normal float, where ``phi`` has few digits left or is 0, it is
+    the linear predictor itself."""
+    lost = onp.asarray(phi < onp.finfo(float).tiny)
+    if not lost.any():
+        return np.log(phi)
+    line = np.dot(np.atleast_2d(np.asarray(Z, dtype=float)), np.array(coefs))
+    return np.where(lost, line, np.log(np.where(lost, 1.0, phi)))
+
+
 def make_objective(
     fitter: Any, data: SurpyvalData, inv_trans: Callable, const: Callable
 ) -> Callable:
@@ -1168,6 +1179,35 @@ def check_baseline_support(fitter: Any, data: SurpyvalData) -> None:
         check(data, every_row=True)
 
 
+def regression_rows(
+    fitter: Any,
+    x: npt.ArrayLike,
+    Z: npt.ArrayLike,
+    c: "npt.ArrayLike | None",
+    n: "npt.ArrayLike | None",
+    t: "npt.ArrayLike | None",
+    w: "npt.ArrayLike | float | None",
+) -> SurpyvalData:
+    """The rows of a fit with their covariates, in their one order, those
+    with a missing covariate left out (with a warning)."""
+    data = SurpyvalData(x, c, n, t, group_and_sort=False, w=w)
+    # A one-dimensional Z is a single covariate (one value per row), as
+    # the Cox, accelerated-life and other fitters already read it.
+    Z_in = Z if hasattr(Z, "ndim") else np.asarray(Z)
+    if getattr(Z_in, "ndim", 2) == 1:
+        Z = np.asarray(Z_in).reshape(-1, 1)
+    rows_given, Z_given = len(data), Z
+    data, Z = drop_nonfinite_covariates(data, Z)
+    order = canonical_order(data, Z)
+    if np.any(order != np.arange(order.size)):
+        data, Z = data[order], Z[order]
+    data.add_covariates(Z)
+    note_source_rows(data, rows_given, Z_given, order)
+    # After the rows with a missing covariate are dropped (principle 3)
+    check_baseline_support(fitter, data)
+    return data
+
+
 def prepare_regression_fit(
     fitter: Any,
     x: npt.ArrayLike,
@@ -1208,21 +1248,7 @@ def prepare_regression_fit(
     likelihood alone, and is worked out here where it needs no search
     (:func:`_without_a_search`): ``data._direct``, which is then the start.
     """
-    data = SurpyvalData(x, c, n, t, group_and_sort=False, w=w)
-    # A one-dimensional Z is a single covariate (one value per row), as
-    # the Cox, accelerated-life and other fitters already read it.
-    Z_in = Z if hasattr(Z, "ndim") else np.asarray(Z)
-    if getattr(Z_in, "ndim", 2) == 1:
-        Z = np.asarray(Z_in).reshape(-1, 1)
-    rows_given, Z_given = len(data), Z
-    data, Z = drop_nonfinite_covariates(data, Z)
-    order = canonical_order(data, Z)
-    if np.any(order != np.arange(order.size)):
-        data, Z = data[order], Z[order]
-    data.add_covariates(Z)
-    note_source_rows(data, rows_given, Z_given, order)
-    # After the rows with a missing covariate are dropped (principle 3)
-    check_baseline_support(fitter, data)
+    data = regression_rows(fitter, x, Z, c, n, t, w)
 
     fixed = {} if fixed is None else fixed
     Z_data = np.asarray(data.Z)

@@ -252,7 +252,7 @@ The same model, in a third parameterisation:
     _p = dict(zip(aft.parameter_names, aft.params))
     assert round(np.log(_p["alpha"]), 4) == 6.2749, _p
     assert round(1 / _p["beta"], 4) == 0.7541, _p
-    assert round(_p["sex"], 5) == -0.38208, _p
+    assert round(_p["sex"], 6) == -0.382085, _p
     assert round(_p["age"], 5) == 0.01226, _p
 
 Flexible parametric models: ``flexsurvspline``
