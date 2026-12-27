@@ -1,0 +1,10 @@
+# Fits by spacings and by moments: what they say is proven
+
+Trials beside the product of spacings and the moment equations worked out again in 40 to 80 digits (mpmath). Seeds are fixed.
+Run each with `PYTHONPATH` set to the tree to test; `inf2.py` and `own.py` need `high.py` beside them.
+
+- `sp.py PART OF`: 1,400 one-sample fits by spacings; is every "verified" within 1e-6 of the best?
+- `spd.py`, `slow.py`: the answers and the times of the same fits, to compare two trees.
+- `own2.py N`, `wown.py N`: regressions, and the same models with one number moved.
+- `inf.py`, `inf2.py`: data where the product of spacings over the coefficients too has no best answer.
+- `own21.py`: a user's own laws, aliased covariates, few units, times.
