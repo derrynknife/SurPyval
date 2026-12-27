@@ -362,7 +362,7 @@ OF_TEN = {
 
 
 @pytest.mark.parametrize("name", list(OF_TEN))
-def test_every_family_has_its_slopes_under_jax_2426(name):
+def test_every_family_has_its_slopes_under_jax_2434(name):
     # 1 - exp(d) with d next to 0 had a slope of NaN there
     jax = pytest.importorskip("jax")
     pytest.importorskip("pymc")
@@ -392,3 +392,36 @@ def test_every_family_has_its_slopes_under_jax_2426(name):
             found = by_jax(*at)
             right = slopes(*at)
             np.testing.assert_allclose(found, right, rtol=1e-6, atol=1e-30)
+
+
+LOG1MEXP = [
+    (-1e-300, (-690.7755278982137, -9.999999999999999e299)),
+    (-1e-20, (-46.051701859880914, -1e20)),
+    (-1e-08, (-18.420680748952364, -99999999.5)),
+    (-0.6931471805599452, (-0.6931471805599454, -1.0000000000000002)),
+    (-0.6931471805599454, (-0.6931471805599452, -0.9999999999999998)),
+    (-0.6, (-0.7958703683463196, -1.216369215160871)),
+    (-0.8, (-0.5966176791889755, -0.8159662209160942)),
+    (-30.0, (-9.357622968840613e-14, -9.357622968841051e-14)),
+]
+
+
+def test_log1mexp_next_to_0_2434():
+    # against mpmath, at 50 digits: d = -H, the value and its slope in d
+    from surpyval.pymc._logp import log1mexp
+
+    d = pt.dscalar("d")
+    value = log1mexp(pt, d)
+    of = pytensor.function([d], [value, pytensor.grad(value, d)])
+    for at, right in LOG1MEXP:
+        np.testing.assert_allclose(of(at), right, rtol=1e-14)
+    jax = pytest.importorskip("jax")
+    pytest.importorskip("pymc")
+    from pymc.sampling.jax import get_jaxified_graph
+
+    jax.config.update("jax_enable_x64", True)
+    graph = get_jaxified_graph([d], [value])
+    by_jax = jax.value_and_grad(lambda v: graph(v)[0])
+    for at, right in LOG1MEXP:
+        found = by_jax(np.asarray(at, dtype=float))
+        np.testing.assert_allclose(found, right, rtol=1e-14)

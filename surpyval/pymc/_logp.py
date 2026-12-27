@@ -249,27 +249,32 @@ def _still() -> Any:
     return import_module("surpyval.pymc._still").still
 
 
-def _gamma_p(pt: Any, a: Any, y: Any) -> Any:
-    """The regularised lower incomplete gamma ``P(a, y)``.
+def _gamma_pq(pt: Any, a: Any, y: Any) -> Any:
+    """The regularised incomplete gamma functions ``(P(a, y), Q(a, y))``.
 
-    The pytensor of PyMC 5 has its slope in ``a`` wrong in the tails, and NaN
-    from a shape of about 700 (pytensor's issue 2579, mended since). There
-    the slope is a difference of the sixth order of the smaller of P and Q,
-    good to 1e-9."""
+    Q has its value from ``gammaincc`` (exact in the upper tail) and its
+    derivative from ``-P(a, y)``'s: pytensor's derivative of ``gammaincc`` in
+    ``a`` was off by about 0.2% where ``P`` is near 1, that of ``gammainc``
+    was not, and ``dQ = -dP``.
+
+    The pytensor of PyMC 5 has the slope of both in ``a`` wrong in the tails,
+    and NaN from a shape of a few hundred (pytensor's issue 2579, mended
+    since). There the slope is a difference of the sixth order of the smaller
+    of the two, good to 1e-9."""
     from importlib import import_module
 
+    still = _still()
     if hasattr(import_module("pytensor.scalar.math"), "_gammainc_grad_series"):
-        return pt.gammainc(a, y)
+        p = pt.gammainc(a, y)
+        return p, still(pt.gammaincc(a, y)) + still(p) - p
     # (given as it is, and not as an op with a gradient of its own: PyMC
     # puts what is inside such an op in its place before it differentiates)
-    still = _still()
     a_, y_ = still(a), still(y)
     safe = pt.switch(y_ > 0, y_, 1.0)
     # a step of a hundredth of the scale on which log P changes
     apart = pt.switch(y_ > 0, pt.abs(pt.log(safe) - pt.log(a_)), 0.0)
     step = 0.01 / (1.0 / a_ + 1.0 / pt.sqrt(a_) + apart)
-    p: Any = 0.0
-    q: Any = 0.0
+    p, q = 0.0, 0.0
     for k, weight in ((1, 45.0), (2, -9.0), (3, 1.0)):
         up, down = a_ + k * step, a_ - k * step
         p = p + weight * (pt.gammainc(up, y_) - pt.gammainc(down, y_))
@@ -278,34 +283,27 @@ def _gamma_p(pt: Any, a: Any, y: Any) -> Any:
     by_y = pt.switch(
         y_ > 0, pt.exp((a_ - 1.0) * pt.log(safe) - y_ - pt.gammaln(a_)), 0.0
     )
-    # The last term and its slope are 0, and its second derivative is NaN: the
-    # second derivatives are not here, and would be wrong without a word.
-    unknown = pt.abs(a - a_) ** 1.5 + pt.abs(y - y_) ** 1.5
-    return (
-        still(pt.gammainc(a_, y_))
-        + still(by_a) * (a - a_)
+    # 0, with the slopes of P. The last two terms and their slopes are 0, and
+    # their second derivatives NaN: those of P are not here, and would be
+    # wrong without a word.
+    change = (
+        still(by_a) * (a - a_)
         + still(by_y) * (y - y_)
-        + unknown
+        + pt.abs(a - a_) ** 1.5
+        + pt.abs(y - y_) ** 1.5
     )
-
-
-def _gamma_q(pt: Any, a: Any, y: Any) -> Any:
-    """The regularised upper incomplete gamma ``Q(a, y)``, its value from
-    ``gammaincc`` (exact in the upper tail) and its derivative from
-    ``-P(a, y)``'s: pytensor's derivative of ``gammaincc`` in ``a`` is
-    off by about 0.2% where ``P`` is near 1, that of ``gammainc`` is
-    not, and ``dQ = -dP``."""
-    still = _still()
-    p = _gamma_p(pt, a, y)
-    return still(pt.gammaincc(a, y)) + still(p) - p
+    return (
+        still(pt.gammainc(a_, y_)) + change,
+        still(pt.gammaincc(a_, y_)) - change,
+    )
 
 
 #: How far below 1 the bound ``exp(-_FAR)`` on a tail's probability is where
 #: its log is worked out as one. (A double is 0 below ``exp(-745)``, but the
 #: slopes of ``gammainc`` in the shape are wrong long before that in the
 #: pytensor of PyMC 5. The nodes have the log and its slopes to 1e-12 here.)
-_FAR = 15.0
-_LAGUERRE = 14
+_FAR = 30.0
+_LAGUERRE = 10
 
 
 def _log_gamma_tails(pt: Any, a: Any, y: Any) -> Any:
@@ -325,8 +323,8 @@ def _log_gamma_tails(pt: Any, a: Any, y: Any) -> Any:
     far = y_ - a_ - a_ * (pt.log(y_) - pt.log(a_)) > _FAR
     # by the incomplete gamma functions (at (1, 1) on the other rows)
     a_n, y_n = pt.switch(far, 1.0, a), pt.switch(far, 1.0, y)
-    log_p = pt.log(_gamma_p(pt, a_n, y_n))
-    log_q = pt.log(_gamma_q(pt, a_n, y_n))
+    p, q = _gamma_pq(pt, a_n, y_n)
+    log_p, log_q = pt.log(p), pt.log(q)
     # far out (Q(1, 600) on the other rows)
     a_f, y_f = pt.switch(far, a_, 1.0), pt.switch(far, y_, 600.0)
     above = y_f > a_f
