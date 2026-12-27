@@ -27,8 +27,8 @@ v0.37 (unreleased)
   interval-censored rows and ``ProportionalOdds`` say ``"verified"`` where the likelihood
   can have one peak only. With intervals and late entry it can have two: the fit now looks
   for a higher one, which takes longer and **can change an estimate, to a likelier one**.
-- **The Cox partial likelihood has a page of proofs:** exactly when it has a best answer, and
-  one only, for every way of handling ties, with strata, late entry, counts and weights,
+- **The Cox partial likelihood has a page of proofs:** exactly when it has a best answer,
+  and one only, for every way of handling ties, with strata, late entry, counts and weights,
   and for the fits that use it (case-cohort, matched sets, competing risks, Fine-Gray,
   recurrent events, penalised). The answers of ``CoxPH`` do not change.
 - **Degradation.** ``GammaProcess``, ``WienerProcess`` and ``DestructiveDegradation`` can
@@ -111,8 +111,8 @@ v0.37 (unreleased)
   saved model has a new key for it, ``stopped_short``.
 - A model whose parameters were changed by hand after the fit is no longer saved as
   ``"verified"``.
-- ``maximum_check()`` of a fit by ``how="MPS"``, ``"MSE"``, ``"MPP"`` or ``"MOM"`` names what
-  the method optimised, and never a theorem about the likelihood.
+- ``maximum_check()`` of a fit by ``how="MPS"``, ``"MSE"``, ``"MPP"`` or ``"MOM"`` names
+  what the method optimised, and never a theorem about the likelihood.
 - **"local maximum" where the likelihood has no upper limit, but an ordinary peak near the
   data.** The estimates are that peak, as before, and ``maximum_exists`` is ``False``.
   With few rows, the covariates of a proportional hazards fit can set apart the units that
@@ -298,17 +298,18 @@ v0.37 (unreleased)
   the tail was infinite or ``nan``, and so were the slopes of the whole batch. The slopes of
   a ``Gamma`` were also ``nan`` for a unit exactly at the mode, where the shape is above
   19.5. ``surpyval.pymc`` still has the first of these (#2399).
-- **A fit with a** ``Logistic`` **or** ``LogLogistic`` **law and an age at its very middle could
-  end "unverified", or short of its peak.** The curvature of the likelihood was wrong where
-  an age equals the law's middle (``mu``, ``alpha``) to the last digit, and lost its digits
-  just beside it. Such a fit can now be "not proven" in place of "unverified", and one of a
-  ``Distributional(Logistic)`` reaches a higher likelihood (#2364).
+- **A fit with a** ``Logistic`` **or** ``LogLogistic`` **law and an age at its very middle
+  could end "unverified", or short of its peak.** The curvature of the likelihood was wrong
+  where an age equals the law's middle (``mu``, ``alpha``) to the last digit, and lost its
+  digits just beside it. Such a fit can now be "not proven" in place of "unverified", and
+  one of a ``Distributional(Logistic)`` reaches a higher likelihood (#2364).
 - The bounds on ``sf``, ``ff``, ``Hf`` and ``hf`` of a ``GeneralizedGamma`` whose ``Q`` is
   within 0.1 of 0 had no width, or too little, at an age of exactly ``exp(mu)`` (the median,
-  at ``Q = 0``): the slope in ``mu`` was taken as 0 there. The fits themselves were right and
-  need not be run again; ask such a bound again. The losses of ``surpyval.torch`` and the
-  likelihoods of ``surpyval.pymc`` had the same slope wrong for a unit running or found
-  failed at that age, and a ``GeneralizedF`` its slopes in ``Q`` at exactly ``Q = 0`` (#2416).
+  at ``Q = 0``): the slope in ``mu`` was taken as 0 there. The fits themselves were right
+  and need not be run again; ask such a bound again. The losses of ``surpyval.torch`` and
+  the likelihoods of ``surpyval.pymc`` had the same slope wrong for a unit running or found
+  failed at that age, and a ``GeneralizedF`` its slopes in ``Q`` at exactly ``Q = 0``
+  (#2416).
 - ``ParametricCompetingRisks.fit_bayes``: the likelihood of a failure found in a window is
   right too at parameters where another cause comes long before it; it was too small there.
   Such parameters are far from what most data support, and the results of ordinary fits stay
@@ -338,9 +339,9 @@ v0.37 (unreleased)
   survivors or from units still running.
 - An accelerated failure time fit with covariates that change (``fit_tvc``), on data without
   a best fit and with covariates far from 0, was refused with "The baseline at Z = 0 cannot
-  be represented" and the advice to use ``center=True``, which gives a model but no best fit.
-  The refusal, now a ``NoFiniteMaximumError``, says first that there is no finite maximum and
-  which coefficients or parameters run off.
+  be represented" and the advice to use ``center=True``, which gives a model but no best
+  fit. The refusal, now a ``NoFiniteMaximumError``, says first that there is no finite
+  maximum and which coefficients or parameters run off.
 - A ``Beta`` with a limited share (``lfp=True``) refused data in which a unit failed in a
   range that ends at 1, where the other failures share one age. They are fitted.
 - **Data next to the edge of having no best fit are fitted.** Whether data leave a best fit
@@ -355,9 +356,9 @@ v0.37 (unreleased)
   were each looked at once (#2353).
 - ``ParametricPanelMultiState`` (forward clock): ``neg_ll``, and what is built on it, is now
   that of the estimates; on small samples with a steep second hazard it could be off, by up
-  to 0.005 in the samples tried. The estimates hardly move, and ``fit_bayes`` no longer stops
-  on such data. A fit whose likelihood is 0 at its estimates, or cannot be settled there, now
-  says so (#2357).
+  to 0.005 in the samples tried. The estimates hardly move, and ``fit_bayes`` no longer
+  stops on such data. A fit whose likelihood is 0 at its estimates, or cannot be settled
+  there, now says so (#2357).
 - **GammaProcess on very precise readings.** The search stopped at ``alpha`` = 1e6 and
   said "no finite maximum"; it now goes on to the best answer. The standard errors were
   too small from an ``alpha`` of about 1e5 on, up to many times: **fit again** if yours
@@ -456,6 +457,68 @@ v0.37 (unreleased)
   ``quantile_cb``, ``rmst``, ``sf_diff`` and ``rmst_diff`` among them. Estimates do not
   change, nor bounds where nobody is withdrawn. Bounds of such data are worth working out
   again (#2452).
+- **A shared frailty fit could stop at the lower of two peaks.** The peaks are now compared,
+  so an estimate can change, to a higher likelihood; on very small data the higher peak can
+  be at a large variance, with very different coefficients. The variance is no longer
+  searched up to 100 only, and a fit with one above 100 warns (#2347).
+- A parametric frailty fit that ended at a variance of 0 could miss a higher peak at a large
+  variance, and said that the groups do not differ. With up to 400 rows, where the fit is
+  not proven to be the best, it searches once more from a large variance and keeps the
+  higher peak; for more rows ``maximum_check()`` does so (#2372).
+- **Where every group entered late** (``tl``, ``entry_selects="groups"``) a parametric
+  frailty fit could follow the likelihood to hazards without end, past an ordinary peak and
+  without a warning. It now looks for that peak and reports it. Where the likelihood is
+  higher without end, the fit is a ``"local maximum"`` with a warning, and its
+  likelihood-ratio bounds are refused; with no such peak it is labelled ``"no finite
+  maximum"``. With a Weibull or an Exponential baseline such a fit takes about 1.5 times as
+  long (#2362).
+- A frailty fit to very large groups that entered late could stop far from the best point,
+  less likely than the model without a frailty. It is now compared with that model and goes
+  on from it where that is better (#2368).
+- **A frailty fit is proven to be the best one** (``"verified"``, no other parameters better
+  by more than 1e-6) for a gamma frailty with a Weibull or an Exponential baseline and up to
+  400 rows, and for a ``CoxFrailty`` where no frailty is best; for other laws, units
+  inspected and larger data ``maximum_check()`` can prove it. ``maximum_exists`` says where
+  the data are shown to have a best fit.
+- Where the failures of every group are together at the end of its watch, a frailty fit with
+  a Weibull baseline has no best answer. An ordinary peak is kept as a ``"local maximum"``,
+  with a warning; without one the data are refused. Covariates that explain the order of all
+  the ages are refused, as by ``WeibullPH``. One group is fitted without a frailty, with a
+  warning, in place of an error.
+- A frailty fit at a ``"local maximum"`` says so in its printout, and its likelihood-ratio
+  bounds are refused, as there is no highest point to take them from: use ``method="wald"``.
+  ``covariance()`` and ``standard_errors()`` of the competing risks models warn where the
+  fit is not at a maximum.
+- **Recurrent events with a frailty are proven to be the best fit** as they are fitted, over
+  every variance: ``CrowAMSAA``, ``Duane``, ``CoxLewis`` and ``ProportionalIntensityNHPP``
+  with a gamma, log-normal or inverse Gaussian frailty and ``CauseSpecificFrailty``, with up
+  to 100 clusters (gamma), 25 (log-normal) or 8 (inverse Gaussian). ``maximum_check()``
+  proves a shared frailty with more clusters on request, a ``RecurrentCoxFrailty`` whose
+  ``theta`` was estimated, and a nested frailty.
+- Recurrent events that are all at the very end of their own cluster's watch, as where each
+  inspection finds the failures and ends the record, can have no best fit. An ordinary peak
+  is kept as a ``"local maximum"``, with the reason in a warning; without one the data are
+  refused. They were fitted with values that had run off, mostly shapes in the hundreds or
+  thousands, and said ``"unverified"``.
+- An inverse Gaussian frailty of recurrent events can come out much larger than before:
+  where systems had one event at most, at the end of the watch, the fit stopped at a
+  variance of 0, with a warning. It now finds the higher point, which can be at a variance
+  of 50 or 200 for a gain of a few hundredths in the log-likelihood: such data hardly tell
+  the variance. ``RecurrentCoxFrailty`` looks for ``theta`` up to 1e8 and not 100, and a
+  power law on systems watched late no longer stops with a shape near 0 where a better fit
+  is there (#2347).
+- ``pooled_rate(..., kind="probability", method="MLE")`` refuses sources that each had only
+  events or none, both kinds among them, and one with two trials or more: the spread between
+  them has no best value.
+- **A Gompertz is fitted alike in any unit of age.** A ``Frailty(Gompertz)``, with a
+  ``penalizer`` too, and ``Gompertz`` with ``how="MPS"`` could stop short on ages in the
+  thousands or below 1, with a warning: in one sample ``theta`` was 0.10 where it is 0.58.
+  ``PH``, ``AFT``, ``PO`` and ``AH`` with a Gompertz could say ``"unverified"`` of such ages
+  at the right point. Where nine tenths of the ages or more are above three quarters of the
+  greatest, most such fits are as they were (#2373, #2374).
+- **The higher of two peaks of a right-truncated Gompertz** is found in nearly every sample;
+  which one was reported depended on the unit of age, without a word. ``PH``, ``AFT``,
+  ``PO`` and ``AH`` with a Gompertz can still stop at the lower one on such data (#2385).
 
 v0.36 (27 December 2026)
 ------------------------
