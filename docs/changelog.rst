@@ -48,13 +48,14 @@ v0.37 (unreleased)
   a fit does by itself.
 - **Reliability growth models are proven the best at each fit.** The likelihood fits of
   ``GoelOkumoto``, ``YamadaDelayedS``, ``RayleighDefects``, ``MusaOkumoto``,
-  ``LittlewoodVerrall`` and ``LloydLipow``, and those of ``CrowAMSAA``, ``Duane`` and
-  ``CoxLewis`` by counts, are ``"verified"`` where they are the best and
+  ``LittlewoodVerrall`` and ``LloydLipow``, those of ``CrowAMSAA``, ``Duane`` and
+  ``CoxLewis`` by counts, and those of a ``ChangePoint`` of ``GoelOkumoto`` or
+  ``CoxLewis`` with a given time, are ``"verified"`` where they are the best and
   ``maximum_exists`` is ``True``; they were ``"not proven"``. ``maximum_check()`` does the
-  same on request, in up to about ten seconds, for ``InflectionS``, ``CrowAMSAADiscrete``
-  and a ``ChangePoint`` with an estimated time of ``CoxLewis``, ``GoelOkumoto``,
-  ``YamadaDelayedS`` or ``RayleighDefects``. Right truncated data are not covered. The
-  proofs are on a page of their own.
+  same on request, in up to about ten seconds, for ``InflectionS``, ``CrowAMSAADiscrete``,
+  a ``ChangePoint`` of ``YamadaDelayedS`` or ``RayleighDefects``, and one of
+  ``GoelOkumoto`` or ``CoxLewis`` with an estimated time. Right truncated data are not
+  covered. The proofs are on a page of their own.
 - ``JelinskiMoranda`` takes one failure, where it came before the end of the test.
 
 **Changed.**

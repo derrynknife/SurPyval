@@ -6712,4 +6712,4 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | A proof is made at every fit where it takes less than about a fifth of the fit's time; else `maximum_check()` makes it. | proposed | Fits should not become slow. | done |
 | Theorems and formulas on a family are used only for SurPyval's own class (`is_own`), never by a distribution's name. | proposed | A user's law of the same name need not obey them (#2358, #2371). | done |
 | A least-squares growth fit is refused only where it is proven that no curve is closer than the model's limit. Else it is given and warns. | proposed | Least squares has no likelihood that runs off, so only a proof says that there is nothing to find. | done |
-| An estimated change point, an `InflectionS` and a `CrowAMSAADiscrete` are proven on request, not at each fit. | proposed | The proof takes as long as the fit, or some seconds. | done |
+| A `ChangePoint` with an estimated time, or of `YamadaDelayedS` or `RayleighDefects`, an `InflectionS` and a `CrowAMSAADiscrete` are proven on request, not at each fit. | proposed | The proof takes as long as the fit, or some seconds. | done |
