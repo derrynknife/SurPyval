@@ -2468,6 +2468,10 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
         Turnbull estimator is
         fitted and its (possibly fractional) numbers at risk and deaths are
         returned; the ``estimator`` parameter is used only in that case.
+        Those are the estimate's expected counts, with the units still
+        running shared out as later failures: they give its curve, but not
+        a variance, which they make too small (``cb`` of ``Turnbull.fit``
+        has the counts that do).
 
         Parameters
         ----------
