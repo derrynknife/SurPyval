@@ -10,6 +10,7 @@ A climb gives only a value that `L*` is at least. That is enough to say "this fi
 
 ## Only the corners need a look
 
+The argument is Lemma 21 of the page.
 If a second way has more inequalities as equalities than a first, and agrees with it elsewhere, the first way's limit is a limit of the second's: run further along.
 So the best limit is on the ways to which no equality can be added:
 
@@ -46,3 +47,8 @@ Merge rows with the same covariates and ends first. Try every choice of `p` rows
 - 866 random data sets, `t1.py` with the seeds 11 to 14 (250 draws each; 134 skipped). In two of them, seed 14, draws 40 and 115, the search from 14 plain starts ended below the
   best limit. In both that is the limit of a rule, at a shape without end. Longer climbs (`two.py`) come to it: -4.11977719891 at the shape 259, and -2.24934057848 at 393, equal to the limits to 11 digits. None goes above.
 - Corollary 9: 118 of 118 (`c9.py`, seed 909).
+- Theorems 19 and 20: `nl.py`, seeds 1 and 2 for each law, 420 s each. Logistic 368 data sets compared, normal 367. No member above the best limit was found out at the edge of the search. In six logistic ones the 16 starts ended below the
+  best limit; in all six it is the limit of a rule, and members along that way come to it (`below_six.py`), as they do in 201 more with a rule.
+- Corollary 12 in the package 0.36: `LogNormalAFT` refuses and names the reason; `AFT(LogLogistic)` stops at -71.8172174 with a "No finite maximum" warning, the limit -7.90812 in ages being -71.8172174 (`ex3.py`, `ex4.py`). `PO(LogLogistic)` warns as well, but gives as a reason that
+  the covariate separates the events from the survivors, which is not so here: every unit failed.
+- Lemma 21 for the logistic tail ways: 1,270 data sets (`corn_l.py`, seeds 41 to 44), the best corner is the best way in all.
