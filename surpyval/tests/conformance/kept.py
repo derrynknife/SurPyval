@@ -14,6 +14,13 @@ its code and by what it closes over (:func:`token`), so a name that led to
 another function, level, side or time is searched for itself. All that the
 bound method does before the search and with its answer runs every time.
 
+So the names compared read one answer, and that a search gives the same
+answer each time it is made is checked apart: with ``again``, one asked
+before is made once more. (Where it differs, a third time: a first search can
+differ in its last bit from the next ones, which find what it left on the
+model. The two after it must be the same.) What fails is put in
+:attr:`Kept.differed`, which the test of the spellings reads.
+
 A search stopped, or one that raised, is not kept.
 """
 
@@ -82,6 +89,8 @@ class Kept:
     def __init__(self):
         self.answers: dict = {}
         self.held: list = []
+        #: The answers of the searches that gave two, asked the same
+        self.differed: list = []
 
 
 def _classes(base):
@@ -92,7 +101,7 @@ def _classes(base):
     return out
 
 
-def _entry(owner, original, kept):
+def _entry(owner, original, kept, again):
     @functools.wraps(original)
     def entry(self, *args, unsettled=None, **kwargs):
         # (``unsettled`` is told: the sides that did not settle are added to
@@ -100,11 +109,22 @@ def _entry(owner, original, kept):
         params = np.asarray(self.params, dtype=float)
         question = (self, params, args, kwargs, unsettled is None)
         key = (owner, token(question, kept.held))
-        if key not in kept.answers:
+
+        def made():
             sides: set = set()
             told = {} if unsettled is None else {"unsettled": sides}
             answer = original(self, *args, **kwargs, **told)
-            kept.answers[key] = (tuple(answer), frozenset(sides))
+            return tuple(answer), frozenset(sides)
+
+        if key not in kept.answers:
+            kept.answers[key] = made()
+        elif again:
+            second = made()
+            if not _same(kept.answers[key], second):
+                third = made()
+                if not _same(second, third):
+                    kept.differed.append((second, third))
+            kept.answers[key] = second
         answer, sides = kept.answers[key]
         if unsettled is not None:
             unsettled |= sides
@@ -113,11 +133,17 @@ def _entry(owner, original, kept):
     return entry
 
 
+def _same(one, other):
+    """Whether two answers are the same to the last bit."""
+    return token(one[0], []) == token(other[0], []) and one[1] == other[1]
+
+
 @contextlib.contextmanager
-def kept_searches(kept):
+def kept_searches(kept, again=False):
     """Within the block, the searches for the likelihood-ratio bounds of a
     function (``LikelihoodRatioSearches._cb_lr_psi_bounds``, and each
-    class's own) read ``kept`` first, and add to it."""
+    class's own) read ``kept`` first, and add to it; with ``again``, one that
+    is there is made anew and compared (see the module's docstring)."""
     from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 
     name = "_cb_lr_psi_bounds"
@@ -127,7 +153,7 @@ def kept_searches(kept):
         if name in cls.__dict__
     ]
     for cls, original in owners:
-        setattr(cls, name, _entry(cls, original, kept))
+        setattr(cls, name, _entry(cls, original, kept, again))
     try:
         yield
     finally:

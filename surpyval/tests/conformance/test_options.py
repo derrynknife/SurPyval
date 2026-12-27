@@ -56,7 +56,7 @@ from surpyval.tests.conformance.checks import (
     RULES,
     check_valid,
 )
-from surpyval.tests.conformance.kept import Kept, kept_searches
+from surpyval.tests.conformance.kept import Kept, kept_searches, token
 from surpyval.tests.conformance.registry import (
     ALPHAS,
     BIVARIATE,
@@ -1879,8 +1879,11 @@ class _Probe:
         # the same seed when it is asked the same again, and is waited out
         # once. (Not a search: it goes on from what the model kept of it, and
         # some that one test left are finished by the next.)
-        asked = (how, self.side, self.alpha, id(self.model))
+        # (the call's arguments too: ``None`` is asked with the default's
+        # refits, and with a few of them)
         resampled = ENGINE_OF_KIND.get(kind) in _DRAWING_ENGINES
+        question = (how, self.side, self.alpha, self.model, spec.kwargs)
+        asked = token(question, self.kept.held) if resampled else None
         if resampled and asked in self.cut and not self.anew:
             raise _StillComputing()
         # Every call under the limit, as on dev: a bootstrap is computed
@@ -1894,7 +1897,8 @@ class _Probe:
                 with _time_limit(_PROBE_SECONDS):
                     return self.run(spec)
             except _StillComputing:
-                self.cut.add(asked)
+                if resampled:
+                    self.cut.add(asked)
                 raise
             finally:
                 self.engines[kind] = {engine for engine, _ in reached}
@@ -1935,11 +1939,16 @@ class _Probe:
         (``kept.kept_searches``)."""
         return self.searched(self.spec(how))
 
-    def searched(self, spec):
+    def real_again(self, how):
+        """:meth:`real`, with every search made anew, and compared with what
+        it gave before (``Kept.differed``)."""
+        return self.searched(self.spec(how), again=True)
+
+    def searched(self, spec, again=False):
         """:meth:`real` for a ``spec`` made elsewhere."""
         # (the limit inside: its alarm must not come while the block puts
         # the searches back)
-        with kept_searches(self.kept), _time_limit(_PROBE_SECONDS):
+        with kept_searches(self.kept, again), _time_limit(_PROBE_SECONDS):
             return self.run(spec)
 
     def other(self, function):
@@ -2950,7 +2959,7 @@ def _spelling_refusal_problem(kind, spelling, expected, got):
 
 
 def spelling_problems(
-    call, kinds, not_compared=None, unfinished=None, refused=()
+    call, kinds, not_compared=None, unfinished=None, refused=(), again=None
 ):
     """What is wrong with the other spellings of ``kinds`` (the values a
     bound method gives bounds for): each must give exactly what the kind
@@ -2962,6 +2971,9 @@ def spelling_problems(
     the value before reading it (``if method == "lr"`` ahead of
     ``check_bound_method``) gives the wrong kind of bound under another
     name.
+
+    ``again`` is the call that asks the kind the second time, where that is
+    another than ``call``.
 
     A kind whose own call does not finish within the time limit has
     nothing to compare against: it is appended to ``unfinished``. A
@@ -2984,7 +2996,7 @@ def spelling_problems(
             unfinished.append(kind)
             continue
         began = time.perf_counter()
-        expected = _outcome(call, kind)
+        expected = _outcome(again or call, kind)
         took = time.perf_counter() - began
         if expected is None:
             unfinished.append(kind)
@@ -3259,11 +3271,20 @@ def test_cb_method_every_spelling_gives_the_kind_itself(case, name):
     # A kind the routing stops at its engine is compared by its engine and
     # arguments above; what the method does with the engine's answer is
     # compared here, by value, from real calls under the time limit, as on
-    # dev: each spelling makes its own search (one the model kept from the
-    # kind's call is read again, as a second call of the kind reads it)
+    # dev. The kind asked the second time makes its searches anew, which must
+    # give what they gave; a spelling that asks a search the same reads that
+    # answer, and one that asks another makes its own
     problems += spelling_problems(
-        probe.real, _routed_kinds(probe, kinds), not_compared, unfinished
+        probe.real,
+        _routed_kinds(probe, kinds),
+        not_compared,
+        unfinished,
+        again=probe.real_again,
     )
+    problems += [
+        f"a search asked the same twice gave {second} and {third}"
+        for second, third in probe.kept.differed
+    ]
     # None is the default: where the signature's default is a value
     # ("wald"), method=None gives what leaving it out does (a method that
     # passes None to a check offering another value first would run that
