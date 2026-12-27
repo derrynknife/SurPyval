@@ -6,7 +6,7 @@ import SurpyvalProofs.LateLook
 Latent times, one for each cause, independent and Weibull with the same shape `b` and a rate of its own, `lam j`; what is seen is the first of them and its cause, or that the unit was still running. Units may come under watch at any age (late entry).
 This is the model of D. Kundu, D. Mitra and A. Ganguly, "Analysis of left truncated and right censored competing risks data" (arXiv 2008.07966, 2020), section 3, for any number of causes.
 
-There the log-likelihood with the rates taken out, `p(b) = m log b - m log w2(b) + b w1`, is shown to have one peak if `d(b) ≥ 0` for every `b`. **No condition is needed**: `p` is strictly concave for all data
+There the log-likelihood with the rates taken out, `p(b) = m log b - m log w2(b) + b w1`, is shown to have one peak, and there is a best answer, if `d(b) ≥ 0` for every `b`. That can never hold if all units came late: `d` is then below 0 near 0. **For one peak no condition is needed**: `p` is strictly concave for all data
 (`causes_profile_concave`), as `w2(b) / b` is the integral of `t ↦ exp (b t)` over the time under watch, on the log of the age. So there is one best answer at most (`causes_one_best`).
 It is that of the plain Weibull on the same ages, whatever the causes, with its rate shared out by the numbers of failures (`causes_best_iff`). When there is one is therefore known as well: `best_iff_from_start` and `best_iff_late` in `LateEntry.lean`.
 -/

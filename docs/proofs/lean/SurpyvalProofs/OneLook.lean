@@ -253,7 +253,7 @@ theorem SlowBend.step (hq : lookSize F F1 k b ≤ 1 / 4) :
     refine k2.trans (le_of_eq ?_); ring
   exact le_of_mul_le_mul_right (g1.trans g2) w
 
-/-- **Theorem 3.** From `q ≤ 1/4` Newton's steps stay in `I` and go to a root. The bounds of the first five `q` are the page's. -/
+/-- **Theorem 3.** From `q ≤ 1/4` Newton's steps stay in `I` and go to a root. The bounds of the first five `q` are the page's or a little wider: from the third on the page has `1.8e-6`, `2.4e-12` and `5e-24`. -/
 theorem SlowBend.steps (hq : lookSize F F1 k b ≤ 1 / 4) (hk0 : ∃ K, 0 < K ∧ ∀ x ∈ I, K ≤ k x) (hroot : ∀ r ∈ I, ∀ r' ∈ I, F r = 0 → F r' = 0 → r = r') :
     ∃ r ∈ I, F r = 0 ∧ Tendsto (fun i => (fun b => b - F b / F1 b)^[i] b) atTop (𝓝 r) ∧
       (∀ i, |(fun b => b - F b / F1 b)^[i] b - r| ≤ 1.39 * lookSize F F1 k ((fun b => b - F b / F1 b)^[i] b) / k ((fun b => b - F b / F1 b)^[i] b)) ∧

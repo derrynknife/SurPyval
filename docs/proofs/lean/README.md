@@ -307,8 +307,8 @@ shape and `log k` the log of the hazard at the log age 0. (The code moves and sc
 - `SurpyvalProofs/OneLook.lean`: Theorems 2 and 3 of `weibull_direct_late.rst`, for any rising function whose curvature is at most `k` times its slope (`SlowBend`).
 - `SurpyvalProofs/TiltedMean.lean`: the mean of a variable under weights `e^(b X)`, for any measure. Lemma 1 of that page (`third_bounded`, `third_tail`) and Theorem 6.
 - `SurpyvalProofs/GompertzRows.lean`: Theorem 6 for the rows of a Gompertz, with SurPyval's `Hf`, `sf` and `df`.
-- `SurpyvalProofs/SharedShape.lean`: the model of Kundu, Mitra and Ganguly (arXiv 2008.07966), whose Theorem 1 has one best answer under a condition on the data. The condition is not needed. When there is one is `best_iff_from_start` and
-  `best_iff_late` in `LateEntry.lean`: with all units late there can be none.
+- `SurpyvalProofs/SharedShape.lean`: the model of Kundu, Mitra and Ganguly (arXiv 2008.07966), whose Theorem 1 has one best answer under a condition on the data, which can never hold when
+  every unit entered late. For one peak none is needed, and exactly when there is a best answer is `best_iff_from_start` and `best_iff_late` in `LateEntry.lean`: with all units late there can be none.
 - `SurpyvalProofs/LateLook.lean`: Theorem 1 (a) and (b) of that page, and Theorems 2 and 3 for its rows. Theorem 1 (c) is `best_iff_from_start` and `best_iff_late` in `LateEntry.lean`. Theorems 7 to 9 are not in Lean.
 - `SurpyvalProofs/LateSearch.lean`: Theorems 4 and 5 of that page (Theorem 4 is `J = 0`). `Hunt.next` is one look, as the page has the rule.
 - `SurpyvalProofs/LateEnds.lean`: Lemma 2 of that page. With it the whole rule of the search is covered, from the first two ends to the last step, but for the arithmetic of a computer.
