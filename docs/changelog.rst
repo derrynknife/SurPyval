@@ -26,6 +26,12 @@ v0.37 (unreleased)
   the ages at which they would have failed. A 90% interval of a Weibull shape held 46% of
   the time on samples that end at the fifth of ten failures. Fits with the default
   ``on_d_is_0=False`` give the same bounds as before (#2406).
+- **A regression whose scale runs off warns again.** Where units are in the data only
+  because they failed by some age, a small sample can fit better and better as the scale
+  grows without limit. In 0.36 most such proportional hazards, accelerated failure time and
+  proportional odds fits returned a scale of any size without a warning; 0.35 warned. Fits
+  with a Weibull, LogLogistic, Gumbel, Logistic or LogNormal baseline warn again when they
+  are no better than that limit, except where the scale runs off in one group alone (#2400).
 
 v0.36 (27 December 2026)
 ------------------------
