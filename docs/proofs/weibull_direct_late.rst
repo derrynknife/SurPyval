@@ -5,8 +5,9 @@ The Weibull Shape With Late Entry
 
 *In plain words.* Units can come under watch when they already have some age. For failures at known ages and units still running, with any ages of entry, the best Weibull shape is again found by one equation. It says something plain: *weight every moment of watched time, on the log scale, by*
 :math:`e^{b t}`; *the best shape is the one at which the mean of the watched log age is the mean log age of the failures* (Theorem 1). One look at the data at any shape tells how far off it is (Theorem 2), three to five steps from a place that is near enough give all digits but for rounding (Theorem 3),
-and such a place is found in a number of looks known beforehand (Theorems 4 and 5). One rule serves for data with and without late entry.
-The same holds for a Gompertz and for some processes of repairable systems (Theorem 6). Zeros split off (Theorem 7), and with all running units at one age it can be read from the plain fit whether a limited share says anything (Theorems 8 and 9). That is so for all data that have a best shape; by Theorem 1 the others are known beforehand.
+and such a place is found in a number of looks known beforehand (Theorems 4 and 5). One rule serves for data with and without late entry. That is so for all data that have a best shape; by Theorem 1 the others are known beforehand.
+
+The same holds for a Gompertz and for some processes of repairable systems (Theorem 6). Zeros split off (Theorem 7), and with all running units at one age it can be read from the plain fit whether a limited share says anything (Theorems 8 and 9).
 
 "The first page" is ``weibull_direct_looks``.
 
