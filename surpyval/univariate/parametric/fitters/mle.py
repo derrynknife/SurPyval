@@ -24,7 +24,10 @@ from surpyval.univariate.parametric.fitters import (
 from surpyval.univariate.parametric.fitters._curve_ceiling import (
     ceiling_above,
 )
-from surpyval.univariate.parametric.fitters._logistic_peaks import ages_of
+from surpyval.univariate.parametric.fitters._logistic_peaks import (
+    ages_of,
+    top_beside,
+)
 from surpyval.univariate.parametric.fitters._offset_peaks import (
     held_minimum,
     higher_peak,
@@ -2511,6 +2514,39 @@ def _ceiling_on_the_curve(
     return proof.gap
 
 
+def _to_the_top_beside(
+    model: "Parametric", fun: Callable[..., Any], search: _Search
+) -> _Search | None:
+    """``search`` moved to the top of the peak that it ended beside, for a
+    Logistic or a LogLogistic, or ``None`` where that is no higher: with 1e5
+    units and more it can end 1e-3 short, which is next to nothing of the
+    log-likelihood and too much for a proof."""
+    neg_ll = float(search.res.fun)
+    if (
+        not (_ONE_FIT.get() or {}).get("asked")
+        or estimates_only_active()
+        or not _is_plain(model)
+        or search.runaway
+        or search.falling
+        or not np.isfinite(neg_ll)
+        or ages_of(model.dist, model.surv_data) is None
+    ):
+        return None
+    params = model.fitting_info["inv_trans"](
+        model.fitting_info["const"](search.res.x)
+    )
+    top = top_beside(model.dist, model.surv_data, params)
+    if top is None:
+        return None
+    x = np.asarray(model.fitting_info["transform"](top), dtype=float)
+    value = float(fun(x, *_PLAIN)) if np.all(np.isfinite(x)) else np.inf
+    if not value < neg_ll:
+        return None
+    res = OptimizeResult(search.res)
+    res.x, res.fun = x, value
+    return search._replace(res=res)
+
+
 def _higher_on_the_curve(
     model: "Parametric",
     search: _Search,
@@ -2604,6 +2640,11 @@ def mle(model: "Parametric") -> Any:
             ceiling = _family_ceiling(model, search)
             if ceiling is None:
                 ceiling = _ceiling_on_the_curve(model, search)
+            if ceiling is None:
+                nearer = _to_the_top_beside(model, fun, search)
+                if nearer is not None:
+                    ceiling = _ceiling_on_the_curve(model, nearer)
+                    search = search if ceiling is None else nearer
             if ceiling is not None:
                 res = OptimizeResult(search.res)
                 res.success = True

@@ -10,6 +10,7 @@ import pytest
 import surpyval as sp
 from surpyval.univariate.parametric.fitters import _logistic_ceiling as lc
 from surpyval.univariate.parametric.fitters import _logistic_peaks as lp
+from surpyval.univariate.parametric.fitters import mle
 
 inf = np.inf
 
@@ -226,6 +227,22 @@ def test_only_the_fit_that_was_asked_for_is_proven(name, monkeypatch):
     # A bound or a printout of the fit asks for neither again
     _, *made = during(lambda: (model.cb([5.0], method="lr"), repr(model)))
     assert made == [0, 0]
+
+
+def test_a_fit_that_ends_short_of_its_top_is_taken_there(monkeypatch):
+    # With 86,000 units the search ends 2.4e-6 short: too far for a proof
+    data = {
+        "x": [1.5, 1.8, 1.6, 49.1],
+        "n": [1151, 25501, 56489, 3001],
+        "tl": [1.2, 0.6, 1.1, 28.4],
+    }
+    model = sp.LogLogistic.fit(**data)
+    assert model.maximum == "verified"
+    monkeypatch.setattr(mle, "_to_the_top_beside", lambda *args: None)
+    short = sp.LogLogistic.fit(**data)
+    assert short.maximum == "not proven"
+    assert 1e-6 < short.neg_ll() - model.neg_ll() < 1e-5
+    np.testing.assert_allclose(short.params, model.params, rtol=1e-4)
 
 
 def test_a_failure_at_the_very_end_of_its_window():
