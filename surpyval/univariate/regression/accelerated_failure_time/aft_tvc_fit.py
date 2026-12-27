@@ -925,6 +925,10 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
             fixed,
             centring=centring,
             raw_neg_ll=raw_neg_ll,
+            # (what the search found, for a refusal of the move to Z = 0)
+            runaway=verdict.runaway,
+            baseline=verdict.baseline,
+            verified=verdict.maximum != "unverified",
         )
         model.is_tvc = True
         # One warning for what the search found, as for the ordinary fit
