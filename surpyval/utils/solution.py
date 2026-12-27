@@ -117,6 +117,8 @@ class HasOptima:
     _optima_of: "npt.NDArray | None" = None
     #: A number that was proven, and is remembered
     _optima_proven: "OptimaCount | None" = None
+    #: Whether the parameters were set by hand before the model was saved
+    _was_changed: bool = False
 
     if TYPE_CHECKING:
         params: Any
@@ -131,7 +133,8 @@ class HasOptima:
 
     def _is_as_fitted(self) -> bool:
         kept = self._optima_of
-        return kept is None or same_parameters(kept, self.params)
+        same = kept is None or same_parameters(kept, self.params)
+        return same and not self._was_changed
 
     def _count_optima(self) -> OptimaCount:
         return self._known_optima()
@@ -161,15 +164,21 @@ class HasOptima:
 
     def _optima_to_save(self, again: bool = False) -> dict:
         """The entries of a saved model: the number that is known, with how,
-        and the other optima. Nothing where the parameters were changed, nor of
-        a theorem that can be asked ``again``, as the data are saved too."""
-        number = self._number_of_optima() if self._is_as_fitted() else None
+        and the other optima. Of parameters that were changed just that they
+        were. Nothing of a theorem that can be asked ``again``, as the data
+        are saved too, nor where a proof fails: a good model is saved whatever
+        a proof does."""
+        if changed(self) or not self._is_as_fitted():
+            return {"optima": {"number": None, "how": "changed"}}
+        try:
+            number, known = self._number_of_optima(), self._known_optima()
+        except Exception:
+            return {}
         if number is None:
             return {}
         asked_again = again and bool(self._one_optimum_by())
         entry: dict[str, Any] = {}
         if self._n_optima is not None or not asked_again:
-            known = self._known_optima()
             entry["optima"] = {"number": number, "how": known.how}
             if known.theorem:
                 entry["optima"]["theorem"] = known.theorem
@@ -188,6 +197,9 @@ class HasOptima:
         self._optima_of = np.array(self.params, dtype=float)
         entry = model_dict.get("optima")
         if not entry:
+            return
+        if entry["number"] is None:
+            self._was_changed = True
             return
         self._n_optima = int(entry["number"])
         if entry.get("theorem"):
