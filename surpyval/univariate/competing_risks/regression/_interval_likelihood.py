@@ -95,6 +95,7 @@ from .._given_entry import CauseLife, Rows, far_rows, ll_of
 from ..parametric._interval_likelihood import (
     GL_W,
     GL_X,
+    LADDER,
     LEFT_OUT,
     PANEL_BASE,
     PANEL_RTOL,
@@ -502,19 +503,33 @@ class JointRegression:
         """The age the nodes of each of cause ``i``'s windows are to start
         from, 0 where they can start from 0: where too much of the window's
         integral is at ages at which a cause's hazard is no number."""
-        win = np.repeat(np.arange(w.n.size), w.counts)
-        seen = np.isfinite(w.log_w)
-        for cause, at, p in zip(self.causes, w.at, params):
-            rate = np.exp(np.asarray(cause.log_df(at.safe, at.Z, p), float))
-            # (H is computed from x / scale, which may be 0 where x is not)
-            H = np.asarray(at.H(cause, p), dtype=float)
-            known = np.isfinite(rate) & ((H > 0) | (rate * w.U < 1e-300))
-            # (a cause that starts at a later age has no hazard there)
-            seen &= known | ~at.mask
-        smallest = np.full(w.n.size, np.inf)
-        np.minimum.at(smallest, win[seen], w.U[seen])
-        smallest = np.minimum(smallest, w.b)
         own = self.causes[i]
+        win = np.repeat(np.arange(w.n.size), w.counts)
+
+        def usable(ages: npt.NDArray, at: list) -> npt.NDArray:
+            """Which of the ``ages``, ``at`` as the causes see them, have
+            a hazard that is a number for every cause."""
+            log_f = own.log_df(at[i].safe, at[i].Z, params[i])
+            out = np.isfinite(np.asarray(log_f, dtype=float))
+            for cause, seen, p in zip(self.causes, at, params):
+                log_f = cause.log_df(seen.safe, seen.Z, p)
+                rate = np.exp(np.asarray(log_f, dtype=float))
+                # (H is computed from x / scale, 0 where x may not be)
+                H = np.asarray(seen.H(cause, p), dtype=float)
+                known = np.isfinite(rate) & ((H > 0) | (rate * ages < 1e-300))
+                # (a cause that starts at a later age has no hazard there)
+                out &= known | ~seen.mask
+            return out
+
+        seen = np.isfinite(w.log_w) & usable(w.U, w.at)
+        smallest = np.array(w.b)
+        np.minimum.at(smallest, win[seen], w.U[seen])
+        # (every node may be at an age that rounds to 0: on the ladder too)
+        lost = np.unique(win[~seen & ~(w.a[win] > own.lo)])
+        ages = (w.b[lost][:, None] * LADDER).ravel()
+        rows = np.repeat(lost, LADDER.size)
+        on = usable(ages, [_At.of(c, ages, w.Z[rows]) for c in self.causes])
+        np.minimum.at(smallest, rows[on], ages[on])
         Z = own.rows(w.Z)
         before = -np.expm1(-_numeric_H(own, smallest, Z, params[i]))
         whole = -np.expm1(-_numeric_H(own, w.b, Z, params[i]))
