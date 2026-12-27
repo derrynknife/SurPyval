@@ -283,8 +283,8 @@ def _starts_elsewhere(
     return out
 
 
-#: How many of the starts by the data are searched from: the most likely
-_BY_THE_DATA = 2
+#: How many other starts are searched from, at most: the most likely
+_OTHER_STARTS = 5
 
 
 class OptimisedFitMixin(FitInputsMixin):
@@ -1407,10 +1407,11 @@ turnbull_estimator, hr
         heuristic: str,
         hr: float,
     ) -> tuple[bool, Parametric | None, list[float]]:
-        """Whether a better one was looked for, and the best that was found:
-        a fit from another start than that of ``results``, which ended at a
-        limit of the family though there is shown to be a best answer. It is
-        higher than that, and comes with the ``init`` that is at it. (Seen
+        """Whether a better fit was looked for, and what was found: the first
+        from another start that is higher than ``results`` and passes its
+        checks, else the highest, with the ``init`` that is at it.
+        ``results`` ended at a limit of the family though there is shown to
+        be a best answer. (Seen
         through windows the likelihood of a law far from the data can be
         rounding alone. It is worked out with care,
         ``_truncated_maximum.likelihood_at``, and nothing is looked for where
@@ -1446,15 +1447,17 @@ turnbull_estimator, hr
         best += 1e-7 * max(1.0, abs(best))
         with ignoring_warnings(), quiet_maximum_warnings():
             starts = _starts_elsewhere(params, self.bounds, surv_data.x)
-            # (where the search ended can be far from anything the data say)
-            near_data = [] if offset else self._starts_by_data(surv_data)
-            # (no offset, none that failed at 0, and all can fail)
-            by_data = [
-                (float(self._neg_ll_func(surv_data, *p, 0, 0, 1, hr=hr)), k, p)
-                for k, p in enumerate(near_data)
-            ]
-            by_data = sorted(v for v in by_data if np.isfinite(v[0]))
-            starts += [start for *_, start in by_data[:_BY_THE_DATA]]
+            if not offset:
+                # (where the search ended can be far from anything the data
+                # say. No offset, none that failed at 0, and all can fail)
+                starts += self._starts_by_data(surv_data)
+                heights = [
+                    float(self._neg_ll_func(surv_data, *p, 0, 0, 1, hr=hr))
+                    for p in starts
+                ]
+                order = np.argsort(np.nan_to_num(heights, nan=np.inf))
+                starts = [starts[k] for k in order]
+            starts = starts[:_OTHER_STARTS]
             for start in starts:
                 try:
                     other = fit(init=[*before, *start, *after])
@@ -1466,6 +1469,8 @@ turnbull_estimator, hr
                     at = [other.gamma] * offset + [*other.params]
                     at += [other.lfp_p] * lfp + [other.f0] * zi
                     near = at
+                    if other.maximum in PASSED_CHECKS:
+                        break
         return True, found, near
 
     def _from_above(
