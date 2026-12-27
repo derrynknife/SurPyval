@@ -23,3 +23,12 @@ No part has to be left out. One short lemma; the easier of the two.
 - between two: -log of the integral of phi from l to r. Needed: a split into parts
   that are none below 0, as in Lemma 2 (not found yet; without one the rows give
   no curvature and a fit of looks alone gets no bound).
+
+# Also after 0.37: ages near the smallest doubles
+
+    sp.GumbelLEV.fit([1.49564749e-285, 2.89101445e-285], [-1, 0], n=[2, 3])
+
+ends in a raw LinAlgError from the start ("SVD did not converge"). Where the
+start is not worked out, `1.0 / b**2` in `_covariance`
+(fitters/direct_shape.py) overflows for a scale below about 1e-155. A refusal
+that says to give the ages in another unit is enough.
