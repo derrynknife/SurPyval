@@ -77,6 +77,13 @@ the three-peak data and where two peaks nearly meet.
 entry (40 samples) to 8e-7 of itself and the right sign each time; CoxLewis,
 GoelOkumoto, YamadaDelayedS and RayleighDefects (one system, 30 samples each) to
 the tolerance of their searches; ExponentialPH with one covariate to 4e-6; zeros
-beside a Weibull to 2e-6. The condition of Theorems 8 and 9 for a Weibull told
+beside a Weibull to 2e-6. The condition of Theorem 8 for a Weibull told
 rightly on 226 samples whether anything beats the plain fit, by searches from
-nine starts.
+nine starts. That was luck: `second_peak.py` has samples where it is wrong.
+
+`second_peak.py`: a Weibull with a limited share and all running units at one
+age can have the plain fit as a peak and a better one with p < 1 (11 failures at
+90, one at 39, 100 running at 100). It needs one failure or a few far below the
+others. The package finds the better one on the five samples tried. Among 20,000
+random samples at each of 47 shares failed, two peaks in up to 0.7 % of them, up
+to r/N = 0.90; never two with p < 1.

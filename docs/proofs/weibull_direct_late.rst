@@ -7,7 +7,7 @@ The Weibull Shape With Late Entry
 :math:`e^{b t}`; *the best shape is the one at which the mean of the watched log age is the mean log age of the failures* (Theorem 1). One look at the data at any shape tells how far off it is (Theorem 2), three to five steps from a place that is near enough give all digits but for rounding (Theorem 3),
 and such a place is found in a number of looks known beforehand (Theorems 4 and 5). One rule serves for data with and without late entry. That is so for all data that have a best shape; by Theorem 1 the others are known beforehand.
 
-The same holds for a Gompertz and for some processes of repairable systems (Theorem 6). Zeros split off (Theorem 7), and with all running units at one age it can be read from the plain fit whether a limited share says anything (Theorems 8 and 9).
+The same holds for a Gompertz and for some processes of repairable systems (Theorem 6). Zeros split off (Theorem 7), and with all running units at one age it can be read from the plain fit, for seven families, whether a limited share says anything (Theorem 8). For a Weibull it can not: the plain fit can be a peak and another with a share below 1 be better (Theorem 9 and the example after it).
 
 "The first page" is ``weibull_direct_looks``.
 
@@ -210,9 +210,9 @@ alone, given that they failed by :math:`T`.
 (d) If (6) is false the slope in :math:`p` at :math:`(\theta_1, 1)` is 0 or above, and that in :math:`\theta` is 0. By Theorem 5 of ``limited_share``, which is for these families in this case, such a member is the only highest point. If (6) is true the best has :math:`p < 1` by (c), so :math:`p F_\theta(T) = r / N` by (a), and :math:`\ell = B(r/N) + L_R` near it, so the slope of :math:`L_R` is 0 there.
 :math:`L_R` has no other such place, being strictly concave in the numbers :math:`\theta` of that page. :math:`\blacksquare`
 
-In words: *fit the plain law. If it expects no more failures by* :math:`T` *than there were, the limited share is 1 and adds nothing. If it expects more, the share is below 1.*
+In words, for the families of (d): *fit the plain law. If it expects no more failures by* :math:`T` *than there were, the limited share is 1 and adds nothing. If it expects more, the share is below 1.*
 
-**Theorem 9.** (The Weibull.) *Let there be failures at two different ages, all running units at* :math:`T`, *and let* :math:`b_1` *be the shape of the plain fit. Its chance of failure by* :math:`T` *is* :math:`1 - e^{-c_1}`, :math:`c_1 = r / (\sum_f (x_f / T)^{b_1} + m)`. *(a) A peak with* :math:`p = 1` *is there exactly if* :math:`1 - e^{-c_1} \le r / N`, *and it is the plain fit. (b) If* :math:`r / N \ge 1 - e^{-3} = 0.9503` *there is one peak
+**Theorem 9.** (The Weibull.) *Let there be failures at two different ages, all running units at* :math:`T`, *and let* :math:`b_1` *be the shape of the plain fit. Its chance of failure by* :math:`T` *is* :math:`1 - e^{-c_1}`, :math:`c_1 = r / (\sum_f (x_f / T)^{b_1} + m)`. *(a) A peak with* :math:`p = 1` *is there exactly if* :math:`1 - e^{-c_1} \le r / N`, *and it is the plain fit. (b) If* :math:`r / N \ge 1 - e^{-3} = 0.9502` *there is one peak
 in all: that one, or if* :math:`1 - e^{-c_1} > r / N` *one with* :math:`p < 1`.
 
 *Proof.* Let :math:`t = \log (x / T) \le 0`, :math:`c` the cumulative hazard at :math:`T`, and :math:`\sigma(b) = \sum_f e^{b t_f}`. The plain log-likelihood is :math:`P(b, c) = r \log (b c) + b \sum t_f - c \, (\sigma(b) + m)`, and :math:`L_R = P + m c - r \log (1 - e^{-c})`. By Theorem 8 (a) the best over :math:`p` is :math:`P` for :math:`c \le c_0 := - \log (1 - r/N)`, and :math:`B(r/N) + L_R` for :math:`c \ge c_0`. The two and their slopes agree at
@@ -224,7 +224,12 @@ infinity, with :math:`p = 1` on the curve for :math:`b \le b_0` and :math:`p < 1
 (b) :math:`c_0 \ge 3`. Beyond :math:`b_0` the height is that of failures with one right truncation, on which :math:`c \ge 3`: there its slope falls at each of its zeros (``counting_peaks``, Theorem 9). So once at 0 or below it is below 0 from there on. If :math:`b_1 \le b_0` the slope at :math:`b_0` is at most 0, and there is no peak beyond. If :math:`b_1 > b_0` it is above 0 at :math:`b_0`, and there is one zero beyond at most, a peak. There is one, as the height goes to minus infinity with
 :math:`b \to \infty`: it is at most :math:`B(r/N) + \max_c L_R`, and :math:`L_R \le r \log (b c) + b \sum t_f - c \sigma(b) + r \max(0, - \log(1 - e^{-c}))`, whose highest value over :math:`c \ge c_0` is at most :math:`r \log b + b (\sum t_f - r \max t_f)` and a number, and the bracket is below 0 with two different ages. :math:`\blacksquare`
 
-**Not known:** for a Weibull with a smaller share failed, whether there can be a second peak, with :math:`p < 1`, beside or instead of the plain fit. It would be one of the failures alone with one right truncation. If (6) is false and :math:`L_R` has no peak with :math:`F(T) \ge r / N`, the plain fit is the best, by the proof above. By computation the plain fit was the best exactly where (6) is false on 226 samples of 5 to 60 units.
+**With fewer failed there can be two peaks, and the one with** :math:`p < 1` **can be the better.** Eleven failures at 90, one at 39, and 100 units still running at :math:`T = 100`. The plain fit has the shape 5.912 and the scale 144.53, with :math:`F(T) = 0.107126`, which is a little below :math:`r / N = 12 / 112 = 0.107143`: (6) is false, and by Theorem 9 (a) it is a peak, with the log-likelihood -82.3878. But the shape 12.640 and the scale 90.048 with
+:math:`p = 0.10969` have -82.1502 (both worked out in 50 digits; anyone can put the second in and see that it is more likely than the plain fit, which by Theorem 1 is the best with :math:`p = 1`). So for a Weibull (6) is enough for :math:`p < 1`, but not needed. The failures seen are mostly close together and one is far below: a steep law for a few of the units, or a flatter one for all, whose failures are for the most part still to come.
+
+*What to do for a Weibull,* unless :math:`r / N \ge 0.9503` (a little above :math:`1 - e^{-3}`): look for both. The plain fit counts if (6) is false; the failures alone, with a right truncation at :math:`T`, give the others, those of their peaks with :math:`F(T) > r / N`, each with :math:`p = \frac rN / F(T)`. The highest is the best answer, by the proof above.
+
+*By computation,* on 20,000 made-up samples with failures at two to four ages for each of 47 shares :math:`r / N`: the two peaks came up in under 1 in 100 of them, at shares up to 0.90, and in most of those the one with :math:`p < 1` was the better. **Not proven:** that there are never two peaks with :math:`p < 1`; none was found.
 
 What is not here
 ----------------
