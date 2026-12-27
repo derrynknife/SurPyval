@@ -254,7 +254,7 @@ def _mixture_term(
                 for part in ([g.row for g in by], [g.rest for g in by])
             )
             taken_terms = pt.set_subtensor(
-                pt.zeros(len(seen.index))[at], (own - rest)[:-1]
+                pt.zeros(len(seen.places))[at], (own - rest)[:-1]
             )
 
     def rows_of(k: int) -> Any:

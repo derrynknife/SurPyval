@@ -422,10 +422,10 @@ def _sum_rows(
     off: Any = None
     seen = windowed(data, support)
     if seen is not None:
-        given = given_window(pt, family, seen, _take(theta, seen.index))
+        given = given_window(pt, family, seen, _take(theta, seen.places))
         if given is not None:
             off = rows_off(pt, seen, given.taken, rows=len(data.c))
-            n = np.asarray(data.n, dtype=float)[seen.index]
+            n = np.asarray(data.n, dtype=float)[seen.places]
             total = pt.sum(n * (given.row - given.rest))
     for mask, xs, ns, fn in (
         (data.mask_o, data.x_o, data.n_o, family.log_df),

@@ -34,7 +34,7 @@ class Windowed(NamedTuple):
     exact failure's age) and failed by ``closes``, in the window from
     ``entry`` to ``end``: ``-inf`` or ``inf`` where that is no bound."""
 
-    index: np.ndarray
+    places: np.ndarray
     exact: np.ndarray
     opens: np.ndarray
     closes: np.ndarray
@@ -87,7 +87,7 @@ def windowed(data: Any, support: tuple) -> Windowed | None:
 
 def rows_off(pt: Any, seen: Windowed, taken: Any, rows: int) -> Any:
     """Which of all ``rows`` are ``taken`` given their windows."""
-    return pt.set_subtensor(pt.zeros(rows, dtype=bool)[seen.index], taken)
+    return pt.set_subtensor(pt.zeros(rows, dtype=bool)[seen.places], taken)
 
 
 def at_rows(
@@ -127,7 +127,7 @@ def given_window(pt: Any, family: Family, seen: Windowed, p: list) -> Any:
     Every row costs the log chance of its window's edge, with no gradient.
     The rest is worked out for the rows that are taken alone, as a rule
     none."""
-    size = len(seen.index)
+    size = len(seen.places)
 
     def side(
         log: Any, edge: np.ndarray, other: np.ndarray, allowed: Any
