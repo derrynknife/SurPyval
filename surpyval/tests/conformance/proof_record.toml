@@ -2035,6 +2035,38 @@ just_short = [
     "sp.CoxPH.fit([1, 2, 3, 4], Z=[[1], [1], [0], [0]])",
     "sp.CoxPH.fit([2, 2, 5, 6], [[3], [2], [1], [0]], c=[0, 0, 1, 1], tie_method='exact')",
 ]
+peaks = "one"
+peaks_on = "or a whole line, plane or space of values that are equally good, where some combination of the covariates tells nothing"
+
+[row.proofs]
+existence = ["proofs/cox: Theorem 2"]
+peaks = ["proofs/cox: Theorem 2"]
+fit = ["proofs/cox: Theorem 7", "proofs/cox: Theorem 8"]
+
+[[row]]
+section = "Semi-parametric regression"
+models = "``CoxPH`` with a ridge, lasso or elastic-net penalty (``penalizer``)"
+data = "Any that it takes"
+measure = "partial likelihood"
+exists = "not known"
+exists_on = "the condition is on the page; the model does not say of itself that it is met"
+proven = "no"
+where = [
+    "univariate/regression/proportional_hazards/cox_penalised.py",
+    "proofs/cox",
+]
+examples = [
+    "sp.CoxPH.fit([1, 2, 3, 4], Z=[[1], [1], [0], [0]], penalizer=0.1)",
+    "sp.CoxPH.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]], penalizer=0.1, l1_ratio=1.0)",
+]
+needs = "Where every column is penalised, nothing: there always is a best answer. Where some are not (a ``penalizer`` of 0), what ``CoxPH`` needs, of the combinations of those columns alone."
+needs_is = "exact"
+peaks = "one"
+peaks_on = "with some ridge on every penalised column, and no combination of the others that tells nothing; with a lasso alone there can be a whole segment of values that are equally good, as for a column given twice, and without such a combination there is one with a lasso too"
+
+[row.proofs]
+existence = ["proofs/cox: Theorem 6"]
+peaks = ["proofs/cox: Theorem 6"]
 
 [[row]]
 section = "Semi-parametric regression"
@@ -2042,15 +2074,28 @@ models = "``CoxPH.fit_case_cohort``, with any of its methods, and ``fit_nested_c
 data = "Any that they take"
 measure = "partial likelihood"
 exists = "when proven"
+exists_on = "data shown to have none are refused"
 proven = "yes"
 where = [
+    "univariate/regression/proportional_hazards/case_cohort.py",
+    "univariate/regression/proportional_hazards/_case_cohort_exists.py",
     "utils/maximum_proof.py",
+    "proofs/cox",
     "Parametric Estimation",
 ]
 cases = [
     "CoxPH[case-cohort]",
     "CoxPH[nested case-control]",
 ]
+needs = "What ``CoxPH`` needs, of the sampled units at risk. With ``self-prentice`` and ``borgan-i``: no combination of the covariates by which the cases together gain at least as much as they lose, each measured from the highest of the subcohort at risk with it, unless that combination tells nothing."
+needs_is = "exact"
+peaks = "one"
+peaks_on = "or a whole line, plane or space of values that are equally good, where some combination of the covariates tells nothing"
+
+[row.proofs]
+existence = ["proofs/cox: Theorem 4", "proofs/cox: Theorem 5"]
+peaks = ["proofs/cox: Theorem 4", "proofs/cox: Theorem 5"]
+fit = ["proofs/cox: Theorem 7"]
 
 [[row]]
 section = "Semi-parametric regression"
@@ -2735,6 +2780,13 @@ cases = [
 ]
 needs = "What ``CoxPH`` needs, of the start-stop rows."
 needs_is = "exact"
+peaks = "one"
+peaks_on = "or a whole line, plane or space of values that are equally good, where some combination of the covariates tells nothing"
+
+[row.proofs]
+existence = ["proofs/cox: Theorem 2", "proofs/cox: Theorem 4"]
+peaks = ["proofs/cox: Theorem 2", "proofs/cox: Theorem 4"]
+fit = ["proofs/cox: Theorem 7", "proofs/cox: Theorem 8"]
 
 [[row]]
 section = "Recurrent events"
@@ -2941,6 +2993,13 @@ needs = "What ``CoxPH`` needs, of each cause. For ``FineGray`` the units that fa
 needs_is = "exact"
 just_enough = ['sp.FineGray.fit([1, 2, 3, 4], [[0], [1], [0], [1]], ["a", "a", "a", "b"], event="a")']
 just_short = ['sp.FineGray.fit([1, 2, 3, 4], [[1], [1], [0], [0]], ["a", "a", "b", "b"], event="a")']
+peaks = "one"
+peaks_on = "or a whole line, plane or space of values that are equally good, where some combination of the covariates tells nothing"
+
+[row.proofs]
+existence = ["proofs/cox: Theorem 4"]
+peaks = ["proofs/cox: Theorem 4"]
+fit = ["proofs/cox: Theorem 7", "proofs/cox: Theorem 8"]
 
 [[row]]
 section = "Competing risks and multi-state"
@@ -2960,6 +3019,13 @@ cases = [
 ]
 needs = "What ``CoxPH`` needs, of the stacked transitions."
 needs_is = "exact"
+peaks = "one"
+peaks_on = "or a whole line, plane or space of values that are equally good, where some combination of the covariates tells nothing"
+
+[row.proofs]
+existence = ["proofs/cox: Theorem 2", "proofs/cox: Theorem 4"]
+peaks = ["proofs/cox: Theorem 2", "proofs/cox: Theorem 4"]
+fit = ["proofs/cox: Theorem 7", "proofs/cox: Theorem 8"]
 
 [[row]]
 section = "Competing risks and multi-state"
@@ -4118,14 +4184,14 @@ state = "Condition checked, fit argued"
 [[line]]
 table = "covariates"
 models = "``CoxPH``, any ties, strata, late entry and weights; ``CompetingRisksProportionalHazards``, ``FineGray``, ``MultiStateProportionalHazards``, ``AndersenGill`` and the other stacked models"
-needs = "An event, and no combination of the covariates for which, at every event time, those that fail have the largest value of all at risk, and some other unit once a smaller one. (With exact or Kalbfleisch-Prentice ties: each that fails has a value at least that of every unit that survives it.) *Exact, argued.*"
-state = "Condition checked, fit argued"
+needs = "An event, and no combination of the covariates for which, at every event time, those that fail have the largest value of all at risk, and some other unit once a smaller one. (With exact or Kalbfleisch-Prentice ties: each that fails has a value at least that of every unit that survives it.) *Exact* ([[proofs/cox: Theorem 2; proofs/cox: Theorem 4]])."
+state = "Condition checked, fit shown to be the best ([[proofs/cox: Theorem 7; proofs/cox: Theorem 8]])"
 
 [[line]]
 table = "covariates"
 models = "``CoxPH.fit_case_cohort`` and ``fit_nested_case_control``"
-needs = "As for ``CoxPH``, but not worked out in advance"
-state = "Fit argued"
+needs = "As for ``CoxPH`` ([[proofs/cox: Theorem 4]]). With ``self-prentice`` and ``borgan-i``, no combination of the covariates by which the cases together gain at least as much as they lose, each measured from the highest of the subcohort at risk with it, unless the combination tells nothing ([[proofs/cox: Theorem 5]]). Not worked out in advance"
+state = "Data shown to have no best answer are refused. Fit shown to be the best ([[proofs/cox: Theorem 7]])"
 
 [[line]]
 table = "covariates"
