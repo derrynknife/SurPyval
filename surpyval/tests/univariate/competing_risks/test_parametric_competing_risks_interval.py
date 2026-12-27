@@ -500,6 +500,42 @@ def test_a_search_from_next_to_at_once_or_never_is_not_kept():
     assert model.neg_ll() < 16.8409
 
 
+# Thousands of units, nearly all of whose failures were found at the first
+# inspection: ages, the windows of a's and of b's failures, how many of each,
+# and how many were running at the last age.
+MANY = {
+    "Weibull": (
+        [0, 3.5382, 7.0763, 17.6908, 35.3815, 106.1445, 353.8151],
+        ([0, 1, 2, 3, 4, 5], [0, 2, 3, 4, 5]),
+        ([834, 2, 3, 2, 5, 4], [3780, 3, 2, 2, 4], 1487),
+    ),
+    "LogNormal": (
+        [0, 6.3, 12.7, 31.7, 63.4, 190.1, 633.7],
+        ([0, 1, 2, 4, 5], [0, 5]),
+        ([1930, 1, 1, 1, 1], [1452, 2], 823),
+    ),
+}
+
+
+@pytest.mark.parametrize("law", MANY)
+def test_a_peak_of_thousands_of_flat_lives_is_not_taken_for_a_ridge(law):
+    # At the peak rounding keeps each step at about 1e-10: twenty of them,
+    # twice, were taken for a way along a ridge, and it was "unverified".
+    ages, (a, b), (n_a, n_b, running) = MANY[law]
+    x = [[ages[i], ages[i + 1]] for i in a + b] + [[ages[-1]] * 2]
+    e = ["a"] * len(a) + ["b"] * len(b) + [None]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = ParametricCompetingRisks.fit(
+            x,
+            e,
+            c=[2] * len(a + b) + [1],
+            n=n_a + n_b + [running],
+            dist=getattr(sp, law),
+        )
+    assert model.maximum == "not proven"
+
+
 def test_a_fit_that_spreads_out_without_end_has_its_likelihood():
     x = [[0, 3], [6, 9], [0, 3], [0, 3], [3, 6], [0, 3], [3, 6]]
     with warnings.catch_warnings():

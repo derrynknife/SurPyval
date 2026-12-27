@@ -804,8 +804,10 @@ def _search(
                 return u, True
             last = size
         else:
-            # (20 steps are far more than a peak needs)
-            unsettled.append(last)
+            # (20 steps are far more than the way to a peak needs. At one,
+            # with thousands of units, rounding keeps them short but not 0)
+            if last > RIDGE_STEP:
+                unsettled.append(last)
         return u, flat and len(unsettled) > 1
 
     theta = np.asarray(init, dtype=float)
