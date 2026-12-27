@@ -2,6 +2,8 @@
 ``docs/proofs/counting_peaks.rst``, Theorems 16 to 19): each bound by itself,
 and the counts."""
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -266,9 +268,12 @@ SHOULDER = {
 def test_a_peak_that_was_missed_is_listed_once_it_is_counted():
     model = _quietly(sp.Weibull.fit, **SHOULDER)
     solution = model.solution
-    before = solution.n_optima
-    solution.count_optima()
-    assert before <= solution.n_optima == 2 == solution.compare().shape[1]
+    if solution.n_optima == 1:
+        # (the search may learn to find it)
+        with pytest.warns(UserWarning, match="nearly as well") as said:
+            solution.count_optima()
+        assert len(said) == 1 and "beta = 0.2849" in str(said[0].message)
+    assert solution.n_optima == 2 == solution.compare().shape[1]
     other = solution.optima[1]
     np.testing.assert_allclose(other.params, [31.442, 0.28492], rtol=1e-4)
     assert other.below_best == pytest.approx(1.3738, abs=1e-3)
@@ -281,7 +286,20 @@ def test_a_peak_that_was_missed_is_listed_once_it_is_counted():
     for turn in np.linspace(0, 2 * np.pi, 16, endpoint=False):
         near = a * np.exp(0.03 * np.cos(turn)), b * (1 + 0.03 * np.sin(turn))
         assert ll(*near) < ll(a, b)
-    # Counted again, nothing is added, and it is saved
-    solution.count_optima()
+    # Counted again, nothing is added or said, and it is saved
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        solution.count_optima()
     back = type(model).from_dict(model.to_dict())
     assert solution.n_optima == back.solution.n_optima == 2
+
+
+def test_a_missed_peak_that_the_data_rule_out_is_not_warned_of():
+    model = _quietly(sp.Weibull.fit, **THREE)
+    # (as if the search had found the two that are near)
+    model._other_peaks, model._n_optima = model._other_peaks[:1], 2
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model.solution.count_optima()
+    assert model.solution.n_optima == 3
+    assert model.solution.optima[2].below_best == pytest.approx(4.8205, 1e-3)

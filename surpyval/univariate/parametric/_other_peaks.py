@@ -104,15 +104,18 @@ def from_entry(model_dict: dict) -> "tuple[OtherPeak, ...]":
     )
 
 
-def warn_of_a_near_one(model: Any) -> None:
-    """Warn of the highest of the other peaks where the data cannot tell it
-    from the fit's: within the likelihood-ratio region of all the parameters
-    at 95 %."""
-    if not model.other_peaks or maximum_warnings_quiet():
+def warn_of_a_near_one(
+    model: Any, peaks: "tuple[OtherPeak, ...] | None" = None
+) -> None:
+    """Warn of the highest of the other peaks (or of ``peaks``, some of them)
+    where the data cannot tell it from the fit's: within the likelihood-ratio
+    region of all the parameters at 95 %."""
+    peaks = model._other_peaks if peaks is None else peaks
+    if not peaks or maximum_warnings_quiet():
         return
     names = model.dist.parameter_names
     region = float(chdtri(len(names), 1.0 - _LEVEL))
-    near = [p for p in model.other_peaks if 2.0 * p.below < region]
+    near = [p for p in peaks if 2.0 * p.below < region]
     if not near:
         return
     first = near[0]

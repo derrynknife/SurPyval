@@ -391,7 +391,8 @@ def missing(
             middle = 0.5 * (low + high)
             if not low < middle < high:
                 break
-            slope = slopes_over(side, [middle], [middle]).slope
+            at = np.array([middle])
+            slope = slopes_over(side, at, at).slope
             if slope.lo[0] + slope.hi[0] > 0:
                 low = middle
             else:

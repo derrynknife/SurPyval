@@ -23,7 +23,7 @@ from surpyval.utils.solution import OptimaCount, Optimum
 from surpyval.utils.theorems import is_read
 from surpyval.utils.weights import mean_weight
 
-from ._other_peaks import _LEVEL, OtherPeak
+from ._other_peaks import _LEVEL, OtherPeak, warn_of_a_near_one
 from .fitters._curve_count import count, missing
 from .fitters._one_curve import curve_of, member_at
 from .fitters._truncated_maximum import rows_of, truncated_rows
@@ -228,18 +228,21 @@ def _counted(model: Any, found: int) -> OptimaCount:
 
 def _add_those_missed(model: Any, missed: "list[npt.NDArray]") -> None:
     """List the peaks that a count found and the fit's search ``missed`` with
-    the others of ``model``. How far each is below the fit is by the package's
+    the others of ``model``, and warn of one that the data do not rule out, as
+    the fit does of those that it finds. How far each is below the fit is by the package's
     own log-likelihood, as for those."""
     data, dist = model.surv_data, model.dist
     top = -float(model.neg_ll())
     unit = mean_weight(data.n, data.w)
-    found = list(model._other_peaks)
+    new = []
     with np.errstate(all="ignore"):
         for params in missed:
             own = -float(dist._neg_ll_func(data, *params, 0.0, 0.0, 1.0))
-            found.append(OtherPeak(params, top - own * unit))
-    model._other_peaks = tuple(sorted(found, key=lambda one: one.below))
-    model._n_optima = 1 + len(found)
+            new.append(OtherPeak(params, top - own * unit))
+    new.sort(key=lambda one: one.below)
+    found = sorted([*model._other_peaks, *new], key=lambda one: one.below)
+    model._other_peaks, model._n_optima = tuple(found), 1 + len(found)
+    warn_of_a_near_one(model, tuple(new))
 
 
 def _together(one: str, other: str) -> str:

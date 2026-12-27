@@ -228,7 +228,8 @@ class Solution:
         misses none and is too slow for every fit: a second or so for 1,000
         rows, and at most some 20 s, after which it gives up.
         One that the fit's search had missed is then listed in ``optima``, and
-        is in :meth:`compare`.
+        is in :meth:`compare`; where the data do not rule it out a warning
+        says so, once.
 
         Returns
         -------
