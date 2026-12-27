@@ -184,7 +184,7 @@ This is to say that the method of moments solution for the parameter of the expo
     assert np.isclose(surv.Exponential.fit(x, how='MOM').params[0],
                       1 / x.mean())
 
-This is an easy result. When we extend to other distributions with more than one parameter, we need one equation per unknown: a distribution with :math:`k` free parameters is matched on its first :math:`k` moments, and an offset adds one more parameter and so one more moment. Such simple analytical solutions are not always available. A few distributions have them -- the Uniform, Beta, Gamma and Beta-Geometric solve their moment equations in closed form, and SurPyval uses those solutions directly when there is no offset and nothing is fixed; an offset LogNormal matches its mean, variance and skewness in closed form too -- but in general numeric optimisation is needed. SurPyval uses numeric optimisation to compute the parameters for these distributions.
+This is an easy result. When we extend to other distributions with more than one parameter, we need one equation per unknown: a distribution with :math:`k` free parameters is matched on its first :math:`k` moments, and an offset adds one more parameter and so one more moment. Such simple analytical solutions are not always available. A few distributions have them -- the Uniform, Beta, Gamma and Beta-Geometric solve their moment equations in closed form, and SurPyval uses those solutions directly when there is no offset and nothing is fixed; an offset LogNormal matches its mean, variance and skewness in closed form too -- but in general numeric optimisation is needed. SurPyval uses numeric optimisation to compute the parameters for these distributions. For a Weibull and a LogLogistic, with no offset and nothing fixed, that is not a search but one equation for the shape, solved to the last digit in a fixed number of steps whatever the data are (``model.optimizer`` is ``"direct"``).
 
 One closed form is SurPyval's own choice and worth knowing about: for the
 LogNormal, ``how='MOM'`` matches the mean and variance of :math:`\ln x`, not
@@ -1266,7 +1266,8 @@ worth knowing what they are, because they explain the warnings you may see.
    is not verifiably a maximum)
    or ``'no finite maximum'`` (it warned "No finite maximum"); a fit
    by another method, or a model built with ``from_params``, has
-   ``'not applicable'``. ``fit_best`` reads it to set such fits aside.
+   ``'not applicable'`` (a fit by spacings that is proven to have the highest
+   product of them has ``'verified'``). ``fit_best`` reads it to set such fits aside.
 6. **Proof.** For the common families the fit is then proven to be the
    maximum, over every parameter value there is (`Proof of the maximum`_).
    A fit that is more than :math:`10^{-6}` short of it in log-likelihood is
@@ -2076,7 +2077,15 @@ Turnbull heuristic). Spacings are increments of a continuous CDF, so MPS is not
 available for discrete distributions. And MPS has no likelihood curvature to
 offer, so the bounds of an MPS fit are the case bootstrap's
 (``method='bootstrap'`` or ``'bca'``); its ``neg_ll`` and
-information criteria are still available. The objective is minimised with
+information criteria are still available.
+
+For a Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel or GumbelLEV
+without an offset, a window or a fixed parameter there is no search. The log of
+the product has one peak, and curves down everywhere on the way to it, so that
+Newton's steps lead there from any start. ``model.optimizer`` is then
+``"direct"``, ``model.maximum`` is ``"verified"``, and ``model.maximum_gap`` is
+the most by which the log of the product can be higher at any other parameters.
+For any other fit the objective is minimised with
 BFGS with the automatic gradient, on the rescaled search described in
 :ref:`numerical-mle`, escalating to Newton-CG and then to the
 derivative-free Nelder-Mead if needed; if that too fails,

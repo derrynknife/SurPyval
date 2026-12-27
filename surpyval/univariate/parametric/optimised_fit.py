@@ -1178,10 +1178,14 @@ turnbull_estimator, hr
         plain = seeks and not (offset or zi or lfp or fixed)
         if unverified or (plain and maximum in PASSED_CHECKS and not warning):
             self._warn_of_search(surv_data, results, unverified, reason, plain)
-        # Only maximum likelihood seeks a maximum of the likelihood
-        model.maximum = maximum if how == "MLE" else "not applicable"
-        # (nothing is proven of an answer that is not the maximum)
+        # Only maximum likelihood seeks a maximum of the likelihood; one of
+        # the product of spacings is said where it is proven
         gap = results.get("maximum_gap")
+        of_spacings = how == "MPS" and gap is not None
+        model.maximum = (
+            maximum if how == "MLE" or of_spacings else "not applicable"
+        )
+        # (nothing is proven of an answer that is not the maximum)
         results["maximum_gap"] = gap if model.maximum == "verified" else None
         # The parameters the search found running off, each nan
         # (``fitters.mle._runaway_limits``): a bootstrap reads such a

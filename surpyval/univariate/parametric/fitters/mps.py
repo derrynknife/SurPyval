@@ -8,8 +8,10 @@ if TYPE_CHECKING:
 import autograd.numpy as np
 import numpy.typing as npt
 from autograd import hessian
+from scipy.optimize import OptimizeResult
 
 from surpyval.utils.no_maximum import (
+    estimates_only_active,
     quiet_maximum_warnings,
     warn_no_maximum,
 )
@@ -25,6 +27,8 @@ from . import (
     search_floor,
 )
 from ._least_squares_starts import laws_over
+from .direct_moments_and_spacings import same_chances, solve_spacings
+from .direct_shape import DIRECT
 
 
 def _shifted_window(dist: Any, tl: Any, tr: Any, gamma: Any) -> tuple:
@@ -413,6 +417,53 @@ class _RunsOff:
         )
 
 
+def _without_a_search(model: "Parametric") -> "dict | None":
+    """What a plain fit returns where the product of spacings has a direct
+    solution (``fitters.direct_moments_and_spacings``), with how far below the
+    highest its log can be; ``None`` for any other fit, and where the family's
+    own product of spacings is not what the solution says: some function of
+    the family was replaced."""
+    info, dist = model.fitting_info, model.dist
+    s0, s1 = dist.support
+    window = model.tl > s0 or model.tr < s1
+    if model.offset or window or len(info["fixed_idx"]):
+        return None
+    x, c, n = model.data["x"], model.data["c"], model.data["n"]
+    # (in a bootstrap's refits only the estimates are used)
+    found = solve_spacings(dist, x, c, n, proven=not estimates_only_active())
+    if found is None:
+        return None
+    total = float(np.sum(n))
+    with np.errstate(all="ignore"):
+        at = np.asarray(info["transform"](found.params), dtype=float)
+        own = -total * float(
+            dist.neg_mean_D(x, c, n, -np.inf, np.inf, *found.params)
+        )
+    if not np.all(np.isfinite(at)):
+        return None
+    size = max(abs(found.log_product), total)
+    off = abs(own - found.log_product)
+    # (its chances are differences, which can round to 0 between ages that all
+    # but agree, and far out in a tail)
+    if found.rounding > 0.1:
+        same = same_chances(dist, found.params, x)
+    else:
+        same = off <= 1e-8 * size + found.rounding
+    if not same:
+        return None
+    res = OptimizeResult(
+        x=at,
+        success=True,
+        status=0,
+        fun=-found.log_product / total,
+        message="The one highest product of spacings was found.",
+        nit=found.evaluations - 1,
+        nfev=found.evaluations,
+        optimizer=DIRECT,
+    )
+    return {**results_of(res, found.params, False), "maximum_gap": found.gap}
+
+
 def mps(model: "Parametric") -> Any:
     """
     MPS: Maximum Product Spacing
@@ -426,6 +477,10 @@ def mps(model: "Parametric") -> Any:
     that is not verifiably an optimum warns, as "No finite maximum" where
     a parameter runs off (#630).
     """
+
+    direct = _without_a_search(model)
+    if direct is not None:
+        return direct
 
     dist = model.dist
     x, c, n = model.data["x"], model.data["c"], model.data["n"]
