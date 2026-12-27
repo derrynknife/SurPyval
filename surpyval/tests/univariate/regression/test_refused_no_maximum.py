@@ -798,8 +798,9 @@ def test_none_is_called_running_where_every_unit_failed(dist, running):
     with pytest.raises(NoFiniteMaximumError) as info:
         getattr(sp, dist).fit(x, Z=Z, c=c)
     said = str(info.value)
-    assert ("from the units still running" in said) == running
-    assert ("every unit of a group was found failed" in said) != running
+    # (the one that runs in the other group is not what is separated)
+    assert "from the units still running" not in said
+    assert "every unit of a group was found failed" in said
 
 
 @pytest.mark.parametrize("running", [False, True])
@@ -849,3 +850,47 @@ def test_ranges_that_start_with_their_window_are_said_to_be_open():
     with pytest.raises(NoFiniteMaximumError) as info:
         sp.WeibullPH.fit(x=[[1, 6], [1, 2], [1, 6]], Z=one["Z"], c=[2] * 3)
     assert "window" not in str(info.value)
+
+
+def _said(fitter, **data):
+    with pytest.raises(NoFiniteMaximumError) as info:
+        fitter.fit(**data)
+    return str(info.value)
+
+
+def test_a_group_found_failed_is_not_separated_from_running_units():
+    """All of group 1 were found failed. Group 0 has failures and a unit still
+    running, which nothing moves: the reason named that one."""
+    Z = np.array([1.0, 1, 1, 0, 0, 0, 0])[:, None]
+    c = [-1, -1, -1, 0, 0, 0, 1]
+    said = _said(sp.WeibullPH, x=[1, 2, 3, 4, 6, 7, 9], Z=Z, c=c)
+    assert "every unit of a group was found failed" in said
+    assert "still running" not in said
+    # ... and where nothing failed in group 1 it is the reason
+    said = _said(sp.WeibullPH, x=[1, 2, 3, 4, 6, 7, 9], Z=Z, c=[1] * 3 + c[3:])
+    assert "separates the failures from the units still running" in said
+
+
+def test_a_failure_whose_range_ends_with_its_window_is_not_running():
+    """Known to have failed after 3 and before its window closed at 8: the
+    likelihood gains as it lives longer, but it did fail."""
+    Z = np.array([1.0, 1, 0, 0, 0])[:, None]
+    x = [[3, 8], [4, 8], [2, 2], [5, 5], [6, 6]]
+    said = _said(sp.WeibullPH, x=x, Z=Z, c=[2, 2, 0, 0, 0], tr=[8] * 5)
+    assert "coefficient of 'coef_0' grows without bound" in said
+    assert "still running" not in said and "found failed" not in said
+    # ... and with nothing else in the data
+    said = _said(sp.WeibullPH, x=x[:2], Z=[[0.0], [1.0]], c=[2, 2], tr=[8, 8])
+    assert "no unit failed" not in said
+    assert "no unit is known to have failed" in said and "(tl, tr)" in said
+
+
+def test_a_running_unit_and_a_range_open_at_its_window():
+    """The one unit still running lived past 7, the ranges lie before it; that
+    from 2 to 6 fills its window and says nothing."""
+    x = [[2, 6], [5, 9], [7, 7]]
+    Z = np.array([[0.0], [1], [1]])
+    said = _said(
+        sp.WeibullPH, x=x, Z=Z, c=[2, 2, 1], tl=[2, 1, 1], tr=[6, 30, 30]
+    )
+    assert "counting a range as open at an end that it shares" in said

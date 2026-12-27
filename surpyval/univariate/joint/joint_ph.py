@@ -617,7 +617,9 @@ class JointPHFitter(FitterRepr):
         under observation late (``left_truncation``) or be in the data
         only because they failed by an age (``right_truncation``): the
         likelihood is then that of an item that reached its entry age and
-        failed by its right truncation, over the population's paths. A
+        failed by its right truncation, over the population's paths. (An
+        item still running at ``x`` with a right truncation ``tr`` failed
+        between the two: it is read as the interval ``(x, tr]``.) A
         covariate the data cannot determine (a constant, or a combination
         of others) is aliased: its coefficients are ``nan``, with one
         warning.
@@ -1768,10 +1770,13 @@ def _lifetimes(records: list) -> tuple:
     (the lower end of an interval: a left censored item's entry age, else
     0), the event flag, the upper end of an interval (``inf`` for
     none), the entry age (0 for none) and the right truncation (``inf``
-    for none)."""
+    for none). An item still running with a right truncation is in the
+    data because it failed by then: between the two ages, an interval
+    whose upper end is the truncation."""
     T, d, U, L, Rt = [], [], [], [], []
     for r in records:
         entry = 0.0 if r.left_truncation is None else r.left_truncation
+        end = np.inf if r.right_truncation is None else r.right_truncation
         if r.outcome == "interval_censored":
             T.append(float(r.value[0]))
             U.append(float(r.value[1]))
@@ -1781,10 +1786,10 @@ def _lifetimes(records: list) -> tuple:
             U.append(float(r.value))
         else:
             T.append(float(r.value))
-            U.append(np.inf)
+            U.append(end if r.outcome == "right_censored" else np.inf)
         d.append(r.outcome == "observed")
         L.append(entry)
-        Rt.append(np.inf if r.right_truncation is None else r.right_truncation)
+        Rt.append(end)
     return (
         np.array(T, dtype=float),
         np.array(d, dtype=float),
