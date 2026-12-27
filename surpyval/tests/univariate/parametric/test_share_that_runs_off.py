@@ -10,7 +10,9 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.univariate.parametric._edge_laws import one_step
 from surpyval.univariate.parametric._fit_inputs import best_step
+from surpyval.univariate.parametric._maximum_exists import failure_ranges
 from surpyval.univariate.parametric.optimised_fit import _kept_below
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
@@ -342,3 +344,19 @@ def test_rows_at_the_age_of_the_step_by_counting():
     by_hand = 3 * np.log(1 / 4) + 9 * np.log(3 / 4)
     by_hand += 6 * np.log(3 / 4) + 2 * np.log(1 / 4)
     assert best_step(data) == pytest.approx(by_hand, abs=1e-6)
+
+
+def test_the_best_step_without_windows_is_the_one_in_closed_form():
+    r = np.random.default_rng([20261227, 8])
+    seen = 0
+    for _ in range(150):
+        size = int(r.integers(2, 7))
+        x, c = r.integers(3, 8, size) * 1.0, r.choice([-1, 1], size)
+        if np.all(c == c[0]):
+            continue
+        data = sp.SurpyvalData(x, c=c, n=r.integers(1, 9, size))
+        step = one_step(failure_ranges(sp.Gamma, data), 1e-12)
+        by_ages = -INF if step is None else step.log_likelihood
+        assert best_step(data) == pytest.approx(by_ages, abs=1e-7)
+        seen += np.isfinite(by_ages)
+    assert seen > 50

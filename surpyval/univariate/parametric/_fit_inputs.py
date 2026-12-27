@@ -245,7 +245,8 @@ def _split_step(ends: npt.NDArray, n: npt.NDArray, age: float) -> float:
 
     A unit fails before, after, or never. A row, and its window, holds one of
     the three, two that follow each other, all, or none. ``ends`` are the
-    lower and upper ends of the rows, and of their windows."""
+    lower and upper ends of the rows, and of their windows. (Without
+    windows ``_edge_laws.one_step`` has it in closed form.)"""
     from scipy.optimize import minimize
     from scipy.special import logsumexp
 
@@ -278,12 +279,9 @@ def _split_step(ends: npt.NDArray, n: npt.NDArray, age: float) -> float:
         return value, slope[:2]
 
     starts = [(0.0, 0.0), (3.0, 0.0), (-3.0, 0.0), (0.0, 3.0), (0.0, -3.0)]
-    found = [
-        minimize(
-            fall, start, jac=True, method="L-BFGS-B", bounds=[(-60, 60)] * 2
-        ).fun
-        for start in starts
-    ]
+    ask: dict = dict(jac=True, method="L-BFGS-B", bounds=[(-60, 60)] * 2)
+    ask["options"] = {"ftol": 1e-15, "gtol": 1e-10}
+    found = [minimize(fall, start, **ask).fun for start in starts]
     return -float(min(found))
 
 
