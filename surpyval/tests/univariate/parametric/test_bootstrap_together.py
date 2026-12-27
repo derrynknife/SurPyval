@@ -116,6 +116,8 @@ def test_a_model_is_fitted_when_it_is_asked_for(monkeypatch):
     assert len(fitted) == 30
     assert boot.models[-1] is boot.models[29]
     assert [m is refit for m in boot.models[2:5]] == [False, True, False]
+    # (it was a list)
+    assert (boot.models + [refit])[-1] is ([refit] + boot.models)[0]
 
 
 def test_they_can_be_pickled_and_written():

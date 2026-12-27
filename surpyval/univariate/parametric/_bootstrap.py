@@ -357,6 +357,12 @@ class _Models(Sequence):
     def __repr__(self) -> str:
         return repr(list(self))
 
+    def __add__(self, other: Any) -> list:
+        return list(self) + list(other)
+
+    def __radd__(self, other: Any) -> list:
+        return list(other) + list(self)
+
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, (list, _Models)):
             return NotImplemented
@@ -394,6 +400,7 @@ def _solved_together(
             axis=0,
             return_inverse=True,
         )
+        where = where.reshape(-1)  # (numpy 2.0.0 gives a column)
         found = solve_many(model.dist, x, c, counts, t)
         for i in np.flatnonzero(np.all(counts == rows["n"], axis=1)):
             if not own:
@@ -1025,9 +1032,10 @@ class ParametricBootstrap:
     models : sequence of Parametric
         The refitted models, one per kept refit, each fitted with the
         model's own options (offset, ``lfp``, ``zi``, fixed parameters).
-        Where ``params`` could be worked out without them (a Weibull or a
-        Gumbel on failures and running units) each is fitted when it is
-        first looked at; ``list(boot.models)`` fits them all.
+        Where ``params`` could be worked out without them (a Weibull, a
+        Gumbel or a Gompertz on failures and running units, watched from the
+        start or from a later age on) each is fitted when it is first looked
+        at; ``list(boot.models)`` fits them all.
     params : numpy array
         ``(n_kept, len(names))``: each kept refit's parameters in the
         order of ``names``, the model's ``covariance_names``, so
