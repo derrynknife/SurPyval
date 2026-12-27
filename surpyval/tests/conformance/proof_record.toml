@@ -4344,14 +4344,17 @@ peaks = "one"
 existence = [
     "proofs/regressions_by_moments: Theorem 1",
     "proofs/regressions_by_moments: Theorem 4",
+    "proofs/regressions_by_moments: Theorem 7",
 ]
 peaks = [
     "proofs/regressions_by_moments: Theorem 1",
     "proofs/regressions_by_moments: Theorem 4",
+    "proofs/regressions_by_moments: Theorem 7",
 ]
 fit = [
     "proofs/regressions_by_moments: Theorem 2",
     "proofs/regressions_by_moments: Theorem 4",
+    "proofs/regressions_by_moments: Theorem 7",
     "proofs/direct_moments_and_spacings: Theorem 2",
 ]
 
@@ -4381,10 +4384,12 @@ peaks = "one"
 [row.proofs]
 existence = [
     "proofs/regressions_by_moments: Theorem 1",
+    "proofs/regressions_by_moments: Theorem 4",
     "proofs/regressions_by_moments_two_laws: Theorem 1",
 ]
 peaks = [
     "proofs/regressions_by_moments: Theorem 1",
+    "proofs/regressions_by_moments: Theorem 4",
     "proofs/regressions_by_moments_two_laws: Theorem 1",
 ]
 fit = [
@@ -4445,10 +4450,12 @@ just_short = [
 existence = [
     "proofs/regressions_by_moments: Theorem 1",
     "proofs/regressions_by_moments: Theorem 5",
+    "proofs/regressions_by_moments: Theorem 7",
 ]
 fit = [
     "proofs/regressions_by_moments: Theorem 2",
     "proofs/regressions_by_moments: Theorem 5",
+    "proofs/regressions_by_moments: Theorem 7",
     "proofs/other_measures: Theorem 6",
 ]
 

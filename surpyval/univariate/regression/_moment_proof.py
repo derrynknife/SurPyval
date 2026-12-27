@@ -59,7 +59,7 @@ _THEOREMS = {
         f"{_WEIBULL}: Theorems 2 and 5; {_SPACINGS}",
     ),
     ("LogLogistic_", "MOM"): (
-        f"{_WEIBULL}: Theorem 1; {_TWO}: Theorem 1",
+        f"{_WEIBULL}: Theorems 1 and 4; {_TWO}: Theorem 1",
         f"{_WEIBULL}: Theorem 2; {_TWO}: Theorem 1; {_ONE_SAMPLE}: Theorem 4",
     ),
     ("LogLogistic_", "MPS"): (
@@ -72,6 +72,10 @@ _THEOREMS = {
     ),
     ("LogNormal_", "MOM"): ("", ""),
 }
+
+#: That a Weibull by proportional hazards is the same model as one by
+#: accelerated lives, and so is its answer
+_SAME_MODEL = f"{_WEIBULL}: Theorem 7"
 
 #: How far the model's log middle ages can be from those of the solution and
 #: be said to be them, and so the moments. They come out at 1e-15 to 1e-12
@@ -95,9 +99,9 @@ def _again(model: Any) -> "_Again | str":
     if data is None or getattr(model, "_restored", False):
         return "the model does not carry the data of its fit"
     law = law_of(model.model, model.how)
-    if law is None:
+    if law is None or (family_of(model.dist), model.how) not in _THEOREMS:
         return "SurPyval has no proof for this family by this method"
-    free = np.isfinite(np.asarray(model.phi_params, dtype=float))
+    free = np.isfinite(_split(model)[1])
     x, n = np.asarray(data.x, dtype=float), np.asarray(data.n, dtype=float)
     t = np.asarray(data.t, dtype=float)
     plain = x.ndim == 1 and np.all(np.asarray(data.c) == 0) and np.all(x > 0)
@@ -127,7 +131,7 @@ def moment_fit_exists(model: Any) -> Existence:
     again = _again(model)
     if isinstance(again, str):
         return Existence(None, again)
-    by = _THEOREMS[family_of(model.dist), model.how][0]
+    by = _theorems(model)[0]
     if again.found.explained:
         return Existence(False, "the covariates explain every age", by)
     return Existence(
@@ -170,16 +174,15 @@ def check_moment_fit(model: Any) -> MaximumCheck:
     # coefficients: they carry it from its place to the mean covariates
     found = again.found
     at = found.log_middle + float((_centre(model) - found.middle) @ slopes)
-    params = np.asarray(model.dist_params, dtype=float)
-    own = again.law.moved(params, -at)
+    own = again.law.moved(_split(model)[0], -at)
     region = ""
     if model.how == "MOM":
         gap = away**2 + _moments_apart(model.dist, own, again)
         if not gap <= _AT_THE_SOLUTION**2:
             return exists
         why = (
-            f"every fitted mean is that of the one solution to {away:.1g} of "
-            "itself, and the baseline has the moments of the data"
+            "every fitted mean is that of the one solution, and the spread is "
+            f"that of the data, to {np.sqrt(2.0 * gap):.1g} of themselves"
         )
     else:
         by = _short_by(model.dist, own, again)
@@ -191,17 +194,31 @@ def check_moment_fit(model: Any) -> MaximumCheck:
             "no other baseline has a higher product of spacings (other "
             "coefficients can have)"
         )
-    fit = _THEOREMS[family_of(model.dist), model.how][1]
     return replace(
         MaximumCheck.proven(gap, why),
-        theorem=fit,
+        theorem=_theorems(model)[1],
         region=region,
         exists_theorem=known.theorem,
     )
 
 
+def _theorems(model: Any) -> "tuple[str, str]":
+    """The theorems of :data:`_THEOREMS` for ``model``."""
+    exists, fit = _THEOREMS[family_of(model.dist), model.how]
+    if model.kind == PROPORTIONAL_HAZARD:
+        exists, fit = f"{exists}; {_SAME_MODEL}", f"{fit}; {_SAME_MODEL}"
+    return exists, fit
+
+
+def _split(model: Any) -> "tuple[npt.NDArray, npt.NDArray]":
+    """The baseline's parameters and the coefficients, of those that the
+    model predicts with."""
+    params = np.asarray(model.params, dtype=float)
+    return params[: model.k_dist], params[model.k_dist :]
+
+
 def _free(model: Any) -> npt.NDArray:
-    return np.isfinite(np.asarray(model.phi_params, dtype=float))
+    return np.isfinite(_split(model)[1])
 
 
 def _centre(model: Any) -> npt.NDArray:
@@ -215,10 +232,11 @@ def _centre(model: Any) -> npt.NDArray:
 
 def _slopes(model: Any, again: _Again) -> npt.NDArray:
     """The model's coefficients as those of the log of a middle age."""
-    slopes = np.asarray(model.phi_params, dtype=float)[_free(model)]
+    baseline, coefficients = _split(model)
+    slopes = coefficients[_free(model)]
     if model.kind == PROPORTIONAL_HAZARD:
         assert again.law.hazards is not None
-        slopes = slopes / again.law.hazards(np.asarray(model.dist_params))
+        slopes = slopes / again.law.hazards(baseline)
     # (SurPyval's sign is that of a shorter life)
     return -slopes
 

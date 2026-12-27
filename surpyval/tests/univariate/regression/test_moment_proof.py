@@ -97,16 +97,36 @@ def test_other_coefficients_can_space_the_ages_better(name):
     assert max(other) > best
 
 
-@pytest.mark.parametrize("part", ["phi_params", "dist_params"])
+@pytest.mark.parametrize("in_place", [False, True])
 @EVERY
-def test_parameters_that_are_not_the_answer_are_not_proven(name, how, part):
+def test_a_model_that_was_changed_is_not_proven(name, how, in_place):
+    """It is ``params`` that a model predicts with."""
     model = FITTERS[name].fit(X, Z, how=how)
-    moved = copy.deepcopy(model)
-    setattr(moved, part, np.asarray(getattr(model, part)) * 1.001)
-    found = moved.maximum_check()
-    assert found.status != "proven"
-    assert proof.check_moment_fit(moved).status == "exists"
+    before = np.ravel(model.sf(3.0, [[1.0]]))[0]
+    for i in range(3):
+        moved = copy.deepcopy(model)
+        if in_place:
+            moved.params[i] *= 1.001
+        else:
+            moved.params = moved.params * np.where(np.arange(3) == i, 1.001, 1)
+        assert np.ravel(moved.sf(3.0, [[1.0]]))[0] != before
+        assert moved.maximum_check().status != "proven"
+        assert proof.check_moment_fit(moved).status == "exists"
     assert model.maximum_check().status == "proven"
+
+
+@EVERY
+def test_the_theorems_of_the_laws(name, how):
+    found = FITTERS[name].fit(X, Z, how=how).maximum_check()
+    for by in (found.theorem, found.exists_theorem):
+        # a Weibull's hazards are proportional where its lives are
+        # accelerated: the one fit is the other's
+        same = "proofs/regressions_by_moments: Theorem 7"
+        assert (same in theorems_in(by)) == (name == "WeibullPH")
+    if (name, how) == ("LogLogisticAFT", "MOM"):
+        # (none exactly where the covariates explain every age)
+        needs = "proofs/regressions_by_moments: Theorem 4"
+        assert needs in theorems_in(found.exists_theorem)
 
 
 @EVERY
@@ -163,6 +183,8 @@ def test_a_law_of_the_users_own(how):
     model.dist = Own("Weibull")
     found = model.maximum_check()
     assert (found.status, found.maximum_exists) == ("not known", None)
+    assert proof.moment_fit_exists(model).exists is None
+    assert proof.check_moment_fit(model).status == "not known"
 
 
 @EVERY
