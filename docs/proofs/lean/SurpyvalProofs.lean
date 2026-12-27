@@ -61,3 +61,5 @@ import SurpyvalProofs.NormalStrip
 import SurpyvalProofs.NormalEnds
 import SurpyvalProofs.NormalLevel
 import SurpyvalProofs.GompertzStrip
+import SurpyvalProofs.LogisticPath
+import SurpyvalProofs.LogisticEntry
