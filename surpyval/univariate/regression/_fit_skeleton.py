@@ -4305,6 +4305,19 @@ class _Seen(NamedTuple):
         )
         return verdict, init_t, peaks
 
+    def rare_groups(
+        self, verdict: SearchVerdict, peaks: "Peaks | None"
+    ) -> "Callable[[], RareGroups | None] | None":
+        """What gives the limits near ``verdict`` as failures become rare at
+        some covariates; ``None`` where ``peaks`` are known: a curve that has
+        every peak has its ends too."""
+        if peaks is not None:
+            return None
+        there = np.asarray(self.natural(verdict.res.x), dtype=float)
+        return lambda: as_failures_become_rare(
+            self.kind, self.fitter.dist, self.data, there
+        )
+
     def start(self, params: npt.NDArray) -> npt.NDArray:
         """The point of the search at the fit's ``params``."""
         free = free_parameters(self.fitter, self.fixed, self.pmap)
@@ -4689,11 +4702,6 @@ def fit_log_linear(
                         with_the_answer(fun, higher, data, fitter, fixed)
                     ),
                 )
-
-            def near_limits() -> "RareGroups | None":
-                there = np.asarray(inv_trans(const(verdict.res.x)), float)
-                return as_failures_become_rare(kind, fitter.dist, data, there)
-
             # (of the answer that is kept)
             verdict = held_to_a_limit(
                 verdict,
@@ -4701,8 +4709,7 @@ def fit_log_linear(
                 fitter,
                 fixed,
                 bounds[fitter.k_dist :],
-                # (a curve that has every peak has its ends too)
-                near_limits if peaks is None else None,
+                seen.rare_groups(verdict, peaks),
             )
         if (
             ridge

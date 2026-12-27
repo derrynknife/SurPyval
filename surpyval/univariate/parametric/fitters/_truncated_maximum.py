@@ -1684,3 +1684,12 @@ def member_above(
     place = middle - wide * first[1] / first[0]
     params = _params_at(dist, float(place), float(wide / first[0]))
     return params if np.isfinite(params).all() else None
+
+
+# -- what the regressions take of this (``regression/_rare_groups.py``) -------
+
+FAMILIES, ROUNDING = _FAMILIES, _ROUNDING
+law_behind = _law_behind
+log_length = _log_length
+member_terms = _member_terms
+scaled_rows = _scaled

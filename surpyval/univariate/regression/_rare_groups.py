@@ -34,17 +34,17 @@ import numpy.typing as npt
 from scipy.optimize import minimize
 
 from surpyval.univariate.parametric.fitters._truncated_maximum import (
-    _FAMILIES,
-    _ROUNDING,
+    FAMILIES,
+    ROUNDING,
     Limit,
     Rows,
     Spans,
-    _law_behind,
-    _log_length,
-    _member_terms,
-    _scaled,
+    law_behind,
+    log_length,
+    member_terms,
     place_and_spread,
     rows_that_say,
+    scaled_rows,
     truncated_rows,
 )
 
@@ -157,8 +157,8 @@ def _cut_to_the_windows(
     """Each row's log-likelihood under a density that rises as ``exp(h y)``,
     or ``falls`` as ``exp(-h y)``, inside its window."""
     away = spans.late if falls else spans.early
-    inside = np.where(rows.exact, 0.0, _log_length(h, spans.across))
-    return inside - h * away - _log_length(h, spans.window)
+    inside = np.where(rows.exact, 0.0, log_length(h, spans.across))
+    return inside - h * away - log_length(h, spans.window)
 
 
 #: What a likelihood that is no number, or has a row that cannot be, reads as.
@@ -207,7 +207,7 @@ class _LimitOf:
             if len(self.rows.n):
                 z = self.on @ u[:-1]
                 z = z + _STEP * np.array([0.0, 1.0, -1.0, 0.0, 0.0])[:, None]
-                terms = self.rows.n * _member_terms(
+                terms = self.rows.n * member_terms(
                     self.law, self.rows, self.spans, -z / np.exp(q), np.exp(-q)
                 )
                 total += float(np.sum(terms[0]))
@@ -237,10 +237,10 @@ def rare_groups(
     covariates that act in another way."""
     # (an Exponential is a Weibull whose shape is held at 1)
     held = type(dist).__name__ == "Exponential_"
-    behind = "Weibull_" if held else _law_behind(dist)
+    behind = "Weibull_" if held else law_behind(dist)
     if not behind or getattr(dist, "discrete", False):
         return None
-    law, logs = _FAMILIES[behind][:2]
+    law, logs = FAMILIES[behind][:2]
     needs_logs = _MOVES.get((kind, law))
     if needs_logs is None or (needs_logs and not logs):
         return None
@@ -258,7 +258,7 @@ def rare_groups(
     corners = _corners(_asked(law, rows, Z, at))
     if not len(corners):
         return None
-    scaled, spans, middle, wide, density = _scaled(rows, logs)
+    scaled, spans, middle, wide, density = scaled_rows(rows, logs)
     if not wide > 0:
         return None
     # The fit, as z = predictor + exp(q) y on the scaled ages
@@ -306,7 +306,7 @@ def rare_groups(
     own = np.linalg.solve(back, best)
     moved = np.abs(own) * np.max(np.abs(columns), axis=0)
     off = moved > 1e-6 * np.max(moved)
-    rounding = _ROUNDING * float(np.sum(rows.n))
+    rounding = ROUNDING * float(np.sum(rows.n))
     return RareGroups(
         Limit(density - reached, "rare", rounding=rounding),
         tuple(int(j) for j in np.flatnonzero(off[1:])),
@@ -347,7 +347,7 @@ def all_rare(
     name = type(dist).__name__
     known = _RARE_LAWS.get(name)
     stretched = kind == ACCELERATED_FAILURE_TIME
-    if known is None or (name in _FAMILIES and not stretched):
+    if known is None or (name in FAMILIES and not stretched):
         return None
     logs, falls, runs = known
     rows = truncated_rows(dist, data)
@@ -364,11 +364,11 @@ def all_rare(
     ):
         return None
     Z = np.asarray(data.Z, dtype=float)[rows_that_say(dist, data)][windows]
-    scaled, spans, _, wide, density = _scaled(rows.where(windows), logs)
+    scaled, spans, _, wide, density = scaled_rows(rows.where(windows), logs)
     if not wide > 0:
         return None
     n, params = scaled.n, np.asarray(params, dtype=float)
-    rounding = _ROUNDING * float(np.sum(n))
+    rounding = ROUNDING * float(np.sum(n))
 
     moves = Z if stretched and not logs else np.zeros((len(Z), 0))
     spread = np.std(moves, axis=0) if moves.size else np.ones(0)
@@ -474,5 +474,5 @@ def rarer_hazards(
         value = float(np.sum(rows.n * np.log(share)))
     if not np.isfinite(value):
         return None
-    rounding = 1e2 * _ROUNDING * float(np.sum(rows.n))
+    rounding = 1e2 * ROUNDING * float(np.sum(rows.n))
     return RareGroups(Limit(value, "rare", rounding=rounding), (), (runs,))
