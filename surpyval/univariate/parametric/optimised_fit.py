@@ -44,12 +44,13 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._fit_inputs import FitInputsMixin, normalise_how
-from ._other_peaks import other_peaks_of, warn_of_a_near_one
+from ._other_peaks import keep_peaks, warn_of_a_near_one
 from ._start_stop import joined_rows
 from .fitters import bounds_convert
 from .fitters._truncated_maximum import far_out, likelihood_at
 from .fitters.closed_form import closed_form_results
 from .fitters.mle import (
+    MLE_FAILED,
     asked_for,
     better_offset_limit,
     mle,
@@ -1262,13 +1263,15 @@ turnbull_estimator, hr
         # A distribution of the user's own is told what is known of ours
         # (whether a search so near a limit passes its checks can hang on the
         # last digits: one that did not has its own warning, and this in its
-        # place only where it stopped level with the limit)
+        # place only where it stopped level with the limit. A search that came
+        # to nothing, and is back at its start, says only that: it has both)
         passed = maximum in PASSED_CHECKS and warning is None
+        alone = not passed and warning != MLE_FAILED
         if (
             how == "MLE"
             and (passed or maximum == "unverified")
             and self._warn_as_of_ours(
-                surv_data, results, offset, lfp, zi, fixed, hr, not passed
+                surv_data, results, offset, lfp, zi, fixed, hr, alone
             )
         ):
             warning = None
@@ -1301,7 +1304,7 @@ turnbull_estimator, hr
         # (nothing is proven of an answer that is not the maximum)
         gap = results.get("maximum_gap")
         results["maximum_gap"] = gap if model.maximum == "verified" else None
-        model._other_peaks = other_peaks_of(self, model, results)
+        keep_peaks(self, model, results)
         # The parameters the search found running off, each nan
         # (``fitters.mle._runaway_limits``): a bootstrap reads such a
         # refit's parameters there (#1684).

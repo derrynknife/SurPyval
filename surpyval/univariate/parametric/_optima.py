@@ -1,0 +1,475 @@
+"""The optima of the likelihood that a one-sample fit maximised, for its
+``model.solution`` (``surpyval.utils.solution``): how many there are, as far as
+that is known, and what each says of the life.
+
+A number is known in two ways, which are kept apart: a theorem says that there
+is one peak at most; or a search found that many, which says nothing of
+others, and is never called the number there are."""
+
+import warnings
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+import numpy.typing as npt
+from scipy.special import chdtri
+
+from surpyval.utils.maximum_check import (
+    asked,
+    existence,
+    only_own_laws,
+)
+from surpyval.utils.no_maximum import maximum_warnings_quiet
+from surpyval.utils.solution import HasOptima, OptimaCount
+from surpyval.utils.theorems import is_read
+from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.weights import mean_weight
+
+from ._other_peaks import _LEVEL, OtherPeak, warn_of_a_near_one
+from .fitters._curve_count import FAMILIES, count, is_at_none, missing, places
+from .fitters._one_curve import curve_of, follow, member_at, params_at
+from .fitters._truncated_maximum import rows_of, truncated_rows
+
+if TYPE_CHECKING:
+    import pandas as pd
+
+#: The states of a fit that is at no peak, or not by its likelihood
+_NO_PEAK = ("not applicable", "no finite maximum")
+
+_FIRST = "Proofs That a Fit Has a Solution"
+_TRUNCATED = "proofs/truncated"
+_GAMMA = "proofs/gamma_beta_gompertz"
+_COUNTING = "proofs/counting_peaks"
+
+#: At most one best rate
+_ONE_RATE = f"{_COUNTING}: Theorem 2"
+
+#: The families that are a location and a scale with a strictly log-concave
+#: density, on the age or on its log
+_PLACE_AND_SPREAD = (
+    "Weibull_",
+    "LogNormal_",
+    "LogLogistic_",
+    "Normal_",
+    "Logistic_",
+    "Gumbel_",
+    "GumbelLEV_",
+)
+
+
+def _is_plain(model: Any) -> bool:
+    """Whether every parameter is free and there is no option."""
+    options = model.offset or model.lfp or model.zi or model.hr != 1
+    return not options and not model._user_fixed_idx()
+
+
+def one_at_most(model: Any) -> str:
+    """The theorem by which the likelihood that ``model`` was fitted by has one
+    peak at most, whatever the numbers in the data; ``""`` where none is known
+    for its family and the kinds of its rows.
+
+    Examples
+    --------
+    Failures and units still running, some of them in the data only because
+    they were alive at 3; and failures that are there only because they came
+    by 20:
+
+    >>> import surpyval as surv
+    >>> from surpyval.univariate.parametric._optima import one_at_most
+    >>> x, c = [4, 7, 9, 12, 15], [0, 0, 1, 0, 1]
+    >>> one_at_most(surv.Weibull.fit(x, c=c, tl=[0, 3, 3, 0, 3]))
+    'proofs/truncated: Theorem 7'
+    >>> one_at_most(surv.Weibull.fit(x, tr=20))
+    ''
+    """
+    if not _is_plain(model) or not only_own_laws(model) or model.data is None:
+        return ""
+    name = type(model.dist).__name__
+    model._ensure_surv_data()
+    data = model.surv_data
+    found = _by_the_rows(name, model.dist, data)
+    return found if is_read(found) else ""
+
+
+def _by_the_rows(name: str, dist: Any, data: Any) -> str:
+    """:func:`one_at_most` for a family by name, from the kinds of the rows."""
+    rows = rows_of(data, dist.support, bool(dist.discrete))
+    if not len(rows.n):
+        return ""
+    if name in ("Exponential_", "Rayleigh_"):
+        # (its one parameter is the second of that theorem: it holds at every
+        # value of a first one that there is not)
+        return _ONE_RATE
+    exact, n = rows.exact, np.asarray(rows.n, dtype=float)
+    late, shut = np.isfinite(rows.tl), np.isfinite(rows.tr)
+    if name in _PLACE_AND_SPREAD and truncated_rows(dist, data) is None:
+        # (strictly concave with a known age, or two different ones)
+        ages = np.concatenate([rows.start, rows.end])
+        two = len(np.unique(ages[np.isfinite(ages)])) > 1
+        return f"{_FIRST}: Theorem 1" if two or np.any(exact) else ""
+    if not np.any(exact) or np.any(exact & ~(rows.start > rows.tl)):
+        return ""
+    if np.all(exact) and len(np.unique(rows.start)) > 1:
+        if name in ("Normal_", "LogNormal_"):
+            return f"{_TRUNCATED}: Theorem 8"
+        if name == "Beta_" and not np.any(late | shut):
+            return f"{_GAMMA}: Theorem 7"
+    if np.any(shut):
+        return ""
+    if np.all(exact | np.isposinf(rows.end)):
+        if name in _WITH_RUNNING:
+            return _WITH_RUNNING[name]
+        if name == "InverseGaussian_" and not np.any(late):
+            return f"{_GAMMA}: Theorem 7"
+    if name == "Gamma_" and not np.any(late):
+        if np.sum(n[exact]) >= np.sum(n[~exact]):
+            return f"{_GAMMA}: Theorem 7"
+    return ""
+
+
+#: For failures at known ages and units still running, seen late or not
+_WITH_RUNNING = {
+    "Weibull_": f"{_TRUNCATED}: Theorem 7",
+    "Gumbel_": f"{_TRUNCATED}: Theorem 7",
+    "Normal_": f"{_TRUNCATED}: Theorem 8a",
+    "LogNormal_": f"{_TRUNCATED}: Theorem 8a",
+    "Gompertz_": f"{_GAMMA}: Theorem 7",
+}
+
+
+def known_of(model: Any) -> OptimaCount:
+    """What is known at once of the number of optima, of a fit that ended at
+    one."""
+    if model.maximum in _NO_PEAK:
+        # (what follows is about the likelihood)
+        return OptimaCount(None, "not known", _not_known(model))
+    theorem = one_at_most(model)
+    if theorem:
+        there = _that_there_is_one(model, theorem)
+        if there:
+            return OptimaCount(
+                1,
+                "exactly",
+                "there is a best answer, and one peak at most",
+                _together(theorem, there),
+            )
+        return OptimaCount(
+            1,
+            "at most",
+            "whether there is a best answer is not proven of these data",
+            theorem,
+        )
+    remembered = model._remembered()
+    if remembered is not None:
+        return remembered
+    if model._n_optima is None:
+        return OptimaCount(None, "not known", _not_known(model))
+    why = "a search found them, and it can miss one"
+    return OptimaCount(model._n_optima, "at least", why)
+
+
+#: The most work, in strips times rows, for a count: some 20 s
+_WORK = 2_000_000
+#: What a count on the one curve of a family rests on
+_COUNT = f"{_COUNTING}: Theorems 1, 2, 16, 17 and 18"
+
+
+def _counted(model: Any, found: int) -> OptimaCount:
+    """The count for a fit whose search ``found`` that many peaks."""
+    known = OptimaCount(found, "at least", "a search can miss one")
+    if not can_be_counted(model):
+        return known
+    curve = curve_of(model.dist, model.surv_data)
+    if curve is None:
+        return known
+    # (until it is done: the print does not send a user to it again)
+    model._not_counted = True
+    peaks = [model.params, *(peak.params for peak in model._other_peaks)]
+    near = [member_at(curve, params)[0] for params in peaks]
+    try:
+        counted = count(curve, near, _WORK)
+    except (ArithmeticError, ValueError):
+        return known
+    if counted.number is None:
+        return known._replace(why=f"they could not be counted: {counted.why}")
+    where = places(curve, counted, near)
+    lost = where[0] is None and is_at_none(curve, near[0])
+    if lost or _is_below(model, curve, near[0]):
+        # (then it is none of the optima, and the others are all there are)
+        model._fit_at_none = True
+        where = where[1:]
+    missed = missing(curve, counted, where)
+    if missed:
+        _add_those_missed(model, missed)
+    found = len(where) + len(missed)
+    if model._fit_at_none:
+        model._n_optima = found
+    if found < counted.number:
+        why = f"a count gives {counted.number}, and not all were reached"
+        return OptimaCount(found, "at least", why)
+    if None in where or found > counted.number:
+        why = f"{found} are listed, and a count gives {counted.number}"
+        if found == counted.number:
+            why += ", which are not shown to be the same"
+        return OptimaCount(None, "not known", why)
+    if not is_read(_COUNT):
+        return known._replace(
+            why=f"a count gives {counted.number}, by an argument that nobody "
+            f"else has read yet ({_COUNT})"
+        )
+    why = "every point at which the slopes are zero was counted"
+    if model._fit_at_none:
+        why += ", and the fit is at none of them"
+    done = OptimaCount(found, "exactly", why, _COUNT)
+    # (remembered, and saved)
+    model._optima_proven, model._not_counted = done, False
+    return done
+
+
+def _is_below(model: Any, curve: Any, b: float) -> bool:
+    """Whether the fit is below the ``curve`` at its own ``b``, by more than a
+    search leaves: every peak is on the curve."""
+    data, dist = model.surv_data, model.dist
+    best = params_at(curve, b, float(follow(curve, b).log_k[0]))
+    with np.errstate(all="ignore"):
+        here, there = (
+            -float(dist._neg_ll_func(data, *at, 0.0, 0.0, 1.0))
+            for at in (model.params, best)
+        )
+    return there - here > 1e-6 * max(1.0, abs(there))
+
+
+def can_be_counted(model: Any) -> bool:
+    """Whether there is an exact count for the family and the options of
+    ``model``, and the data to make it on."""
+    if model.data is None or not _is_plain(model) or not only_own_laws(model):
+        return False
+    model._ensure_surv_data()
+    return type(model.dist).__name__ in FAMILIES
+
+
+def _add_those_missed(model: Any, missed: "list[npt.NDArray]") -> None:
+    """List the peaks that a count found and the fit's search ``missed`` with
+    the others of ``model``, and warn of one that the data do not rule out, as
+    the fit does of those that it finds. How far each is below the fit is by
+    the package's own log-likelihood, as for those."""
+    data, dist = model.surv_data, model.dist
+    top = -float(model.neg_ll())
+    unit = mean_weight(data.n, data.w)
+    new = []
+    with np.errstate(all="ignore"):
+        for params in missed:
+            own = -float(dist._neg_ll_func(data, *params, 0.0, 0.0, 1.0))
+            new.append(OtherPeak(params, top - own * unit))
+    new.sort(key=lambda one: one.below)
+    found = sorted([*model._other_peaks, *new], key=lambda one: one.below)
+    model._other_peaks, model._n_optima = tuple(found), 1 + len(found)
+    if new and new[0].below < -_BETTER * max(1.0, abs(top)):
+        # (a fit that was proven the best has none)
+        at_none = model._fit_at_none
+        model.maximum = "unverified" if at_none else "local maximum"
+        model.maximum_gap = None
+        _say_better(model, new[0])
+        return
+    warn_of_a_near_one(model, tuple(new))
+
+
+#: The least by which another log-likelihood is higher, as a share of its size
+_BETTER = 1e-9
+
+
+def _say_better(model: Any, peak: OtherPeak) -> None:
+    """Warn that the count found a better optimum than the fit's."""
+    if maximum_warnings_quiet():
+        return
+    init = ", ".join(f"{float(v):.6g}" for v in peak.params)
+    warnings.warn(
+        "The fit is not at the best optimum: the count found one whose "
+        f"log-likelihood is {-peak.below:.3g} higher. Fit again with "
+        f"init=[{init}] to reach it.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
+def _together(one: str, other: str) -> str:
+    """The names of two theorems as one, the page named once if it is the
+    same."""
+    if one == other:
+        return one
+    (page, first), (again, second) = one.split(": "), other.split(": ")
+    if page != again:
+        return f"{one}; {other}"
+    numbers = f"{first} {second}".replace("Theorems", "").replace(
+        "Theorem", ""
+    )
+    every = numbers.replace(",", " ").replace(" and ", " ").split()
+    return f"{page}: Theorems {', '.join(every[:-1])} and {every[-1]}"
+
+
+def _one_rate_has_a_best(model: Any) -> bool:
+    """Whether an Exponential or a Rayleigh has a best answer
+    (``proofs/counting_peaks``, Theorem 19): by the kinds of the rows, or by a
+    sum that is above 0 by more than rounding."""
+    data, dist = model.surv_data, model.dist
+    rows = rows_of(data, dist.support)
+    power = 1 if type(dist).__name__ == "Exponential_" else 2
+    p, q, l, r = (
+        np.maximum(v, 0.0) ** power
+        for v in (rows.start, rows.end, rows.tl, rows.tr)
+    )
+    if not np.any(p > l):
+        return False
+    shut = np.isfinite(r)
+    if np.any(np.isfinite(q) & ~shut):
+        return True
+    n = np.asarray(rows.n, dtype=float)
+    terms = np.concatenate(
+        [
+            0.5 * n[shut] * ((l + r)[shut] - (p + q)[shut]),
+            -n[~shut] * (p - l)[~shut],
+        ]
+    )
+    ages = float(np.sum(n[shut] * r[shut]) + np.sum((n * p)[~shut]))
+    return bool(np.sum(terms) > 1e-9 * ages)
+
+
+def _late_entry_has_a_best(model: Any) -> bool:
+    """Whether a Weibull or a Gumbel on failures at known ages and running
+    units, seen late or not, has a best answer (``proofs/truncated``, Theorem
+    7): not where one age explains every row, and else where some unit was
+    watched from the start, or the mean age at failure is above the middle of
+    the time watched, by more than rounding."""
+    data, dist = model.surv_data, model.dist
+    rows = rows_of(data, dist.support)
+    start, tl = rows.start, rows.tl
+    last = float(np.max(start))
+    if np.all(start[rows.exact] == last):
+        return False
+    if np.any(np.isneginf(tl)):
+        return True
+    if type(dist).__name__ == "Weibull_":
+        start, tl = np.log(start), np.log(tl)
+    # (from an age among them, so that no digits are lost)
+    start, tl = start - np.min(tl), tl - np.min(tl)
+    n, d = rows.n, rows.n * rows.exact
+    middle = np.sum(n * (start**2 - tl**2)) / (2.0 * np.sum(n * (start - tl)))
+    mean = np.sum(d * start) / np.sum(d)
+    return bool(mean - middle > 1e-9 * np.max(start))
+
+
+def _that_there_is_one(model: Any, theorem: str) -> str:
+    """The theorem by which the likelihood, which has one peak at most by
+    ``theorem``, has a best value; ``""`` where none is known, or read."""
+    if theorem == _WITH_RUNNING["Weibull_"] and _late_entry_has_a_best(model):
+        return theorem
+    if theorem == _ONE_RATE and _one_rate_has_a_best(model):
+        there = f"{_COUNTING}: Theorem 19"
+        return there if is_read(there) else ""
+    known = existence(model)
+    if known.exists is not True:
+        return ""
+    theorem = known.theorem or asked(model).theorem
+    return theorem if is_read(theorem) else ""
+
+
+def _not_known(model: Any) -> str:
+    if model.maximum == "not applicable":
+        return "others are looked for in a fit by maximum likelihood alone"
+    if model.data is None and model._read_back:
+        return "the model was saved without its data"
+    return "no search for others is made for this family and these data"
+
+
+def compared(model: Any, at: "npt.ArrayLike | None") -> "pd.DataFrame":
+    """``model.solution.compare(at)``."""
+    import pandas as pd
+
+    ages = _ages(at)
+    peaks = model.solution.optima
+    try:
+        top = -float(model.neg_ll())
+    except ValueError:
+        # (a model that was saved without its data, in another unit)
+        top = np.nan
+    at_none = model._fit_at_none
+    if at_none:
+        # (the first is the best of the optima, and not the fit)
+        top -= min(peak.below for peak in model._other_peaks)
+    region = float(chdtri(len(model.params), 1.0 - _LEVEL))
+    rows = []
+    for k, peak in enumerate(peaks):
+        own = k == 0 and not at_none
+        one = model if own else model.dist.from_params(list(peak.params))
+        row = dict(zip(model.parameter_names, map(float, peak.params)))
+        row.update(model.extras if own else {})
+        row["log_likelihood"] = top - peak.below_best
+        row["relative_likelihood"] = float(np.exp(-peak.below_best))
+        row["below_best"] = peak.below_best
+        # (with sampling weights the likelihood has no such region)
+        inside = None if model.weighted else 2.0 * peak.below_best < region
+        row["in_95_region"] = pd.NA if inside is None else inside
+        with np.errstate(all="ignore"):
+            row["B10"] = _number(lambda: one.qf(0.1))
+            row["median"] = _number(lambda: one.qf(0.5))
+            row["mean"] = _number(one.mean)
+            for name, age in ages:
+                row[name] = _number(lambda: one.sf(age))
+        rows.append(row)
+    first = 1 if at_none else "fit"
+    names = pd.Index([first, *range(2, len(rows) + 1)], name="optimum")
+    table = pd.DataFrame(dict(zip(names, rows)), index=list(rows[0]))
+    return table.set_axis(names, axis="columns")
+
+
+def _ages(at: "npt.ArrayLike | None") -> "list[tuple[str, float]]":
+    """The names of the columns for the ages ``at``, and the ages."""
+    if at is None:
+        return []
+    try:
+        ages = np.atleast_1d(np.asarray(at, dtype=float))
+    except (TypeError, ValueError):
+        ages = np.array([np.nan])
+    if ages.ndim != 1 or np.any(np.isnan(ages)):
+        raise ValueError(
+            "`at` is an age, or a list of ages, at which to compare the "
+            f"survival of the optima, such as at=[50, 100]; got {at!r}."
+        )
+    return [(f"sf({age:.15g})", float(age)) for age in dict.fromkeys(ages)]
+
+
+def _number(value: Callable[[], Any]) -> float:
+    """A number that a model gives, and ``nan`` where it has none."""
+    try:
+        return float(np.asarray(value(), dtype=float).reshape(-1)[0])
+    except ValueError:
+        return np.nan
+
+
+class HasOptimaMixin(HasOptima):
+    """What ``model.solution`` asks a one-sample fit of its optima."""
+
+    def _one_optimum_by(self) -> str:
+        return "" if self.maximum in _NO_PEAK else one_at_most(self)
+
+    #: Whether a count was tried and did not end
+    _not_counted: bool = False
+
+    def _known_optima(self) -> OptimaCount:
+        return known_of(self)
+
+    def _count_optima(self) -> OptimaCount:
+        known = known_of(self)
+        if known.how != "at least":
+            return known
+        return _counted(self, int(known.number or 1))
+
+    def _optima_in_words(self) -> str:
+        said = super()._optima_in_words()
+        more = said.endswith("there can be more")
+        if more and can_be_counted(self) and not self._not_counted:
+            said += ": count_optima() counts them"
+        return said
+
+    def _compare_optima(self, at: "npt.ArrayLike | None") -> "pd.DataFrame":
+        return compared(self, at)

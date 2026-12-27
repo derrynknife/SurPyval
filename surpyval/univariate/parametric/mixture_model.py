@@ -74,6 +74,14 @@ from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from . import _mixture_bounds, _mixture_starts
 from ._residual_means import ResidualMeansMixin
+from ._since_entry import (
+    ALIVE,
+    FAILED,
+    Ages,
+    Life,
+    added_up,
+    parts_given_window,
+)
 from .probability_plotting import (
     adjust_heuristic,
     draw_probability_plot,
@@ -980,8 +988,12 @@ class MixtureModel(
                 windows = ag_logsumexp(log_win, axis=0)
                 lost = self._windows_lost(getval(rows), getval(windows))
                 if lost.any():
-                    rows = np.where(lost, LOG_FLOOR, rows - windows)
-                    return -np.sum(self.data.n * rows)
+                    rows = np.where(lost, 0.0, rows - windows)
+                    given = self._given_windows(lost, w, params)
+                    return -(
+                        np.sum(self.data.n * rows)
+                        + np.sum(self.data.n[lost] * given)
+                    )
                 ll = ll - np.sum(self.data.n * windows)
         return -ll
 
@@ -998,11 +1010,100 @@ class MixtureModel(
         back with a log-likelihood of 0 to 7e23 at parameters like 1e17, one
         of them after eight minutes. The row counts as the floor alone.
 
+        (Unless a unit can do what it did given its window, by
+        :meth:`_given_windows`, which then has its likelihood.)
+
         Only from where a window is within a hundredth of the floor: short
         of it the difference is still a penalty (100 or more a unit), which
         no search takes for an answer."""
         unexplained = rows <= LOG_FLOOR * (1.0 - 1e-9)
         return unexplained & (windows < 0.99 * LOG_FLOOR)
+
+    def _given_windows(
+        self, lost: npt.NDArray, w: npt.NDArray, params: Any
+    ) -> Any:
+        """The log-likelihood of each row in ``lost`` given its window, where
+        both have next to no chance under every component: of a unit that
+        entered long after the others failed, say, and was found failed
+        (``_since_entry``). The log chance ``a_i`` of the window's edge under
+        a component is a huge number there. Only its distance to the largest
+        of them enters: with ``b_i`` the row's and ``e_i`` the window's log
+        chance given the edge, the row's is ``sum w_i exp(a_i + b_i)`` over
+        ``sum w_i exp(a_i + e_i)``. ``LOG_FLOOR`` where it has none so
+        either."""
+        data = self.data
+        at = onp.flatnonzero(lost)
+        x, c = data.x[at], data.c[at]
+        low, high = (x, x) if x.ndim == 1 else x.T
+        entry, end = data.t[at].T
+        exact = c == 0
+        ages = Ages(
+            onp.where(c == -1, entry, low),
+            onp.where(c == 1, end, high),
+            entry,
+            end,
+        )
+        dist, start = self.dist, float(self.dist.support[0])
+        start = start if onp.isfinite(start) else -onp.inf
+
+        def life(i: int) -> Life:
+            own = [params[i][j] for j in range(dist.k)]
+
+            def of(name: str) -> Callable[..., Any]:
+                return lambda x, _: getattr(dist, name)(x, *own)
+
+            return Life(of("log_df"), of("log_sf"), of("log_ff"), of("hf"))
+
+        def edges(name: str, by: npt.NDArray, some: npt.NDArray) -> Any:
+            """The log chance of the edge under each component, 0 where the
+            window has none."""
+            safe = onp.where(some, by, by[some][0]) if some.any() else None
+            if safe is None:
+                return onp.zeros((self.m, at.size))
+            return np.array(
+                [
+                    np.where(some, getattr(life(i), name)(safe, at), 0.0)
+                    for i in range(self.m)
+                ]
+            )
+
+        out: Any = onp.full(at.size, LOG_FLOOR)
+        taken = onp.zeros(at.size, dtype=bool)
+        for way, name, by, some in (
+            (ALIVE, "log_sf", entry, onp.isfinite(entry) & (entry > start)),
+            (FAILED, "log_ff", end, onp.isfinite(end)),
+        ):
+            chances = edges(name, by, some & ~taken)
+            top = onp.argmax(getval(chances), axis=0)
+            columns = onp.arange(at.size)
+            # (next to none under all of them, as the window is lost: with a
+            # weight as small as 1e-300 the largest is not above this)
+            here = onp.max(getval(chances), axis=0) < 0.5 * LOG_FLOOR
+            here = here & some & ~taken & onp.isfinite(getval(chances)).any(0)
+            if not here.any():
+                continue
+            taken = taken | here
+            k = onp.flatnonzero(here)
+            apart = chances - chances[top, columns]
+            rows, windows = [], []
+            for i in range(self.m):
+                row, window = parts_given_window(
+                    life(i),
+                    Ages(*(v[k] for v in ages)),
+                    k,
+                    exact[k],
+                    way,
+                    start,
+                )
+                weight = np.log(w[i]) + np.maximum(apart[i][k], LOG_FLOOR)
+                rows.append(weight + added_up(row, k.size, LOG_FLOOR))
+                windows.append(weight + added_up(window, k.size, LOG_FLOOR))
+            value = ag_logsumexp(np.array(rows), axis=0)
+            value = value - ag_logsumexp(np.array(windows), axis=0)
+            value = np.where(onp.isfinite(getval(value)), value, LOG_FLOOR)
+            value = np.maximum(value, LOG_FLOOR)
+            out = np.where(here, value[onp.cumsum(here) - 1], out)
+        return out
 
     def _Q(self, params: Any) -> Any:
         """EM M-step objective: the (negative) expected complete-data
@@ -1749,6 +1850,11 @@ class MixtureModel(
                 ]
             )
         rows = floored.all(axis=0) & (data.n > 0)
+        if rows.any() and self._truncated:
+            # (nor one that is likely given its window)
+            with np.errstate(all="ignore"):
+                given = self._given_windows(rows, self.w, self.params)
+            rows[np.flatnonzero(rows)[np.asarray(given) > LOG_FLOOR]] = False
         if not rows.any():
             return
         count, units = int(rows.sum()), int(data.n[rows].sum())
