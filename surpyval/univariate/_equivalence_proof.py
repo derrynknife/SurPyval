@@ -691,12 +691,10 @@ class _Group(NamedTuple):
     as readings of the two clocks."""
 
     exact: _Array
-    #: Rows whose age is at or above theirs, and at or below
+    #: Rows whose age is at or above theirs, and at or below. (One found
+    #: failed after its entry is in the second alone: an age before does too)
     above: _Array
     below: _Array
-    #: What the clocks ran from entry to where a row was found failed. Those
-    #: rows are not in ``above``: whatever is before the entry does as well
-    widths: _Array
 
 
 def _rank(X: _Array) -> int:
@@ -731,7 +729,6 @@ def _groups(d: Any) -> list[_Group] | None:
                 np.concatenate(
                     [end[here & (d.c == -1)], end[here & (d.c == 2)]]
                 ),
-                (end - start)[here & found],
             )
         )
     return out
@@ -754,11 +751,6 @@ def _agrees(group: _Group, k: Fraction | None, strictly: bool) -> bool:
     """Whether at ``k`` one age above 0 suits every row of the group,
     ``strictly`` inside each row's range or at an end of it. In fractions, for
     the rows that doubles do not settle."""
-    if any(
-        not _exactly(row, k) > 0 for row in np.unique(group.widths, axis=0)
-    ):
-        # (found failed after no time at all on the clocks at this k)
-        return False
     if len(group.exact):
         at = {_exactly(row, k) for row in group.exact}
         if len(at) > 1:

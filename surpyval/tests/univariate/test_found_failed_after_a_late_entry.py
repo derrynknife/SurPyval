@@ -182,3 +182,65 @@ def test_its_chance_goes_to_one_as_the_life_closes_on_an_earlier_age(life):
         gap = dist.log_sf(9.0, *params) - dist.log_sf(6.0, *params)
         said.append(float(np.exp(gap)))
     assert said[0] >= said[1] >= said[2] and said[2] < 1e-12
+
+
+#: Three failures of one reading on the second clock, one running before it,
+#: and one found failed after an entry from which that clock did not run on
+STILL = [
+    ([1.0, 2, 4, 3, 1], [5.0, 5, 5, 6, 2], 1.0, 6.0),
+    ([1.0, 2, 4, 3, 1], [5.0, 5, 5, 5, 2], 1.0, 5.0),
+]
+
+
+@pytest.mark.parametrize(
+    "life", ["Weibull", "LogNormal", "LogLogistic", "Gamma"]
+)
+@pytest.mark.parametrize("h, s, hl, sl", STILL)
+def test_a_clock_that_did_not_run_on_does_not_save_it(life, h, s, hl, sl):
+    """Proposition 2 at the ends: k to infinity, and with the clocks exchanged
+    k to 0."""
+    c, late = [0, 0, 0, -1, 1], np.array([0, 0, 0, 1.0, 0])
+    fitter = sp.Equivalence(getattr(sp, life))
+    for x, y, xl, yl in ((h, s, hl, sl), (s, h, sl, hl)):
+        with pytest.raises(NoFiniteMaximumError, match="no upper limit"):
+            fitter.fit(
+                x, sp.SecondaryClock(y, tl=yl * late), c=c, tl=xl * late
+            )
+
+
+def test_there_is_no_limit_there():
+    """In 60 digits, along the path of the proof: 3 log 10 a decade."""
+    mp = pytest.importorskip("mpmath")
+    h, s, hl, sl = STILL[0]
+    with mp.workdps(60):
+
+        def value(k):
+            k = mp.mpf(k)
+            scale, total = 5 * k, mp.mpf(0)
+
+            def H(a, b):
+                return ((a + k * b) / scale) ** k
+
+            for a, b in zip(h[:3], s[:3]):
+                age = a + k * b
+                total += mp.log(k / age * (1 + k * b / a)) + mp.log(H(a, b))
+                total -= H(a, b)
+            # (its chance not to have, all but 0)
+            left = H(hl, sl) - H(h[3], s[3])
+            if left > -1000:
+                total += mp.log(-mp.expm1(left))
+            return total - H(h[4], s[4])
+
+        rises = value(1e8) - value(1e6)
+        assert float(rises) == pytest.approx(6 * np.log(10), rel=1e-3)
+
+
+def test_every_k_alike_is_asked_of_the_right_total():
+    """An Exponential's end of Theorem 4: the row counts by its width."""
+    c, tl = [0, 0, -1, 1], [0, 0, 3.0, 0]
+    clock = sp.SecondaryClock([2.0, 4, 2, 1], tl=[0, 0, 1.0, 0])
+    with pytest.raises(ValueError, match="Every k fits"):
+        sp.ExponentialEquivalence.fit([2.0, 4, 4, 1], clock, c=c, tl=tl)
+    clock = sp.SecondaryClock([2.0, 4, 4, 1], tl=[0, 0, 1.0, 0])
+    model = sp.ExponentialEquivalence.fit([2.0, 4, 4, 3], clock, c=c, tl=tl)
+    assert np.isfinite(model.neg_ll())

@@ -163,20 +163,44 @@ at no end of it.*
 shows to have no limit. In the second case every row's chance goes to 1 along that path,
 and no parameters give them all. :math:`\blacksquare`
 
-**Proposition 2.** (Found failed after a late entry.) *A unit that entered at* :math:`l` *and was found failed by*
-:math:`q` *failed in* :math:`(l, q]`, *and its row is* :math:`1 - S(q) / S(l)`. *In Proposition 1, and with one effective age
-in place of a combined one, its range can be taken as* :math:`(0, q]`: *an age* :math:`T^* \le l` *serves too, where* :math:`q > l`
-*at that* :math:`k`.
+**Proposition 2.** (Found failed after a late entry.) *A unit that entered at the readings* :math:`(h_l, s_l)` *and was
+found failed at* :math:`(h_q, s_q)`, *later on at least one clock, failed between them. With the combined ages* :math:`l` *and*
+:math:`q` *its row is* :math:`1 - S(q) / S(l)`. *In Proposition 1, and with one effective age in place of a combined one, its
+range can be taken as* :math:`(0, q]`: *an age* :math:`T^* \le l` *serves too, also at an end,* :math:`k = 0` *or the second clock
+alone, where* :math:`q = l`.
 
-*Proof.* Along the path of the proof of Theorem 1, :math:`W_q - W_l = (\beta + u) \log(q / l) \to \infty` for :math:`l > 0`. If :math:`T^* \le l`,
-:math:`W_l` does not go to :math:`-\infty`. Then :math:`S(q) / S(l) \to 0`, and the row tends to 1: for a Weibull the log of the ratio is
-:math:`-e^{W_l} (e^{W_q - W_l} - 1)`; for a LogLogistic the ratio is at most :math:`(1 + e^{-W_l}) \, e^{-(W_q - W_l)}`; for a LogNormal
-the hazard at :math:`W` rises without limit in :math:`W` and is above a constant from :math:`W_l` on, so that its integral from
-:math:`W_l` to :math:`W_q` goes to infinity. For a Gamma of the shape :math:`\beta \to \infty` and the mean :math:`T^*` the hazard at an age rises
-with the age, and at :math:`T^*` it goes to infinity, as :math:`\sqrt \beta` does. If :math:`l < T^* \le q` the row is an interval that holds
-:math:`T^*`, over :math:`S(l) \le 1`. At the second clock's end, :math:`t = 1`, with :math:`\beta = k`: the same, but that
-:math:`W_l` and :math:`W_q` can both have limits, which then differ as :math:`q > l`, and the row keeps a chance above a
-constant. :math:`\blacksquare`
+*Proof.* Let first :math:`q > l` at that :math:`k`, below infinity. Along the path of the proof of Theorem 1,
+:math:`W_q - W_l = (\beta + u) \log(q / l) \to \infty` for :math:`l > 0`. If :math:`T^* \le l`, :math:`W_l` does not go to
+:math:`-\infty`. Then :math:`S(q) / S(l) \to 0`, and the row tends to 1:
+
+- for a Weibull the log of the ratio is :math:`-e^{W_l} (e^{W_q - W_l} - 1)`;
+- for a LogLogistic the ratio is at most :math:`(1 + e^{-W_l}) \, e^{-(W_q - W_l)}`;
+- for a LogNormal the hazard at :math:`W` rises without limit in :math:`W` and is above a constant from :math:`W_l` on, so that
+  its integral from :math:`W_l` to :math:`W_q` goes to infinity;
+- for a Gamma of the shape :math:`\beta \to \infty` and the mean :math:`T^*` the hazard at an age rises with the age, and at
+  :math:`T^*` it goes to infinity, as :math:`\sqrt \beta` does.
+
+If :math:`l < T^* \le q` the row is an interval that holds :math:`T^*`, over :math:`S(l) \le 1`.
+
+*At the second clock's end* take :math:`\beta = k` and the scale :math:`k s^*`, as in the proof of Theorem 1. A reading with
+:math:`s < s^*` has :math:`W \to -\infty`, one with :math:`s = s^*` has a limit, and one with :math:`s > s^*` has :math:`W \to
+\infty`. If :math:`s_l < s^* \le s_q`, :math:`W_l \to -\infty` and :math:`W_q` does not: the chance is above a constant. If
+:math:`s_l \ge s^*`, :math:`W_l` does not go to :math:`-\infty`. Where :math:`s_q > s_l`, :math:`W_q - W_l \to \infty`, and the row
+tends to 1 as above. Where :math:`s_q = s_l`, :math:`h_q > h_l`, and
+
+.. math:: W_q - W_l = k \log \left( 1 + \frac{h_q - h_l}{k s_l + h_l} \right) \to \frac{h_q - h_l}{s_l} = \delta > 0 .
+
+Let :math:`c` be a number that :math:`W_l` stays above. The row is then at least :math:`1 - e^{-e^c (e^{\delta'} - 1)}` for a Weibull,
+for a :math:`\delta'` between 0 and :math:`\delta` from some :math:`k` on, and :math:`1 - e^{-\delta' \lambda(c)}` for a LogNormal,
+:math:`\lambda` its hazard, which rises. For a LogLogistic the hazard in :math:`W` is :math:`1 / (1 + e^{-W})`, which rises too, and it is the same. For a Gamma of the shape
+:math:`k^2` and the mean :math:`k s^*` the hazard at that age is at least a number times :math:`1 / s^*`, as the spread is
+:math:`s^*`, and it rises with the age; the width of the row in ages is :math:`h_q - h_l`. So in each the row keeps a chance above a constant, and
+the :math:`N \log k` of the failures has no limit. (The failures of a Gamma have :math:`N \log k` as well: the density of each on the
+first clock's scale is that of an age with a spread of :math:`s^*`, times :math:`1 + k s / h`, of order :math:`k`.) :math:`k \to 0`
+is the same with the clocks exchanged.
+
+*With no exact failure* the age is inside every range, at no end of it, so it is so for every :math:`k` near that one too, and
+:math:`q > l` at those between the ends. :math:`\blacksquare`
 
 *Not proven:* that conditions like these are enough with covariates, with late entry, or
 with no exact failure; and any "if and only if" for a Gamma with units running or found
