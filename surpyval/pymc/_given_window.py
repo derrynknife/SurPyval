@@ -22,7 +22,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
-from surpyval.pymc._logp import Family, log1mexp
+from surpyval.pymc._logp import Family, log1mexp, negated
 
 #: The log chance of a window below which its rows are taken given it
 STEEP = -1e4
@@ -34,7 +34,7 @@ class Windowed(NamedTuple):
     exact failure's age) and failed by ``closes``, in the window from
     ``entry`` to ``end``: ``-inf`` or ``inf`` where that is no bound."""
 
-    index: np.ndarray
+    places: np.ndarray
     exact: np.ndarray
     opens: np.ndarray
     closes: np.ndarray
@@ -87,7 +87,7 @@ def windowed(data: Any, support: tuple) -> Windowed | None:
 
 def rows_off(pt: Any, seen: Windowed, taken: Any, rows: int) -> Any:
     """Which of all ``rows`` are ``taken`` given their windows."""
-    return pt.set_subtensor(pt.zeros(rows, dtype=bool)[seen.index], taken)
+    return pt.set_subtensor(pt.zeros(rows, dtype=bool)[seen.places], taken)
 
 
 def at_rows(
@@ -107,6 +107,11 @@ def at_rows(
     return pt.switch(skip, 0.0, log(pt, pt.switch(skip, centre, x), *p))
 
 
+def _of(p: list, rows: Any) -> list:
+    """The parameters ``p`` of the ``rows``."""
+    return [v if v.ndim == 0 else v[rows] for v in p]
+
+
 def _still(value: Any) -> Any:
     """``value`` with no gradient."""
     return importlib.import_module("pytensor.gradient").disconnected_grad(
@@ -117,73 +122,95 @@ def _still(value: Any) -> Any:
 def given_window(pt: Any, family: Family, seen: Windowed, p: list) -> Any:
     """What the rows ``seen`` did given their windows, at the parameters
     ``p`` (scalars, or one value a row of ``seen``), as :class:`Given`, or
-    ``None`` where no window has an end inside the support."""
-    size = len(seen.index)
-    centre = _still(family.centre(pt, *p) * pt.ones(size))
+    ``None`` where no window has an end inside the support.
 
-    def logs(
-        log: Any, ages: list[np.ndarray], use: Any, some: Any = None
-    ) -> tuple[Any, Any]:
-        """``log`` at each of the ``ages`` (one a row) that are inside the
-        support, on the rows to ``use``, and which of them are finite. All
-        are worked out as one vector: the graph of some families is large,
-        and pytensor takes long over many copies of it."""
-        x = np.stack(ages)
-        inside = np.isfinite(x)
-        x = np.where(inside, x, 0.0)
-        own = [v if v.ndim == 0 else v[None, :] for v in p]
-        use = pt.and_(use, inside)
-        if some is None:
-            some = ~pt.isinf(_still(log(pt, pt.switch(use, x, centre), *own)))
-        use = pt.and_(use, some)
-        return log(pt, pt.switch(use, x, centre), *own), use
+    Every row costs the log chance of its window's edge, with no gradient.
+    The rest is worked out for the rows that are taken alone, as a rule
+    none."""
+    rows_first = importlib.import_module("surpyval.pymc._rows").rows_first
+    size = len(seen.places)
 
     def side(
         log: Any, edge: np.ndarray, other: np.ndarray, allowed: Any
     ) -> tuple[Any, Any, Any, Any, Any]:
         """Which rows are taken from ``edge``, those for which its chance
         rounds to 0, the log of it, their own given it and that of the rest
-        of the window. ``log`` is the survival's or the
-        distribution function's, which falls from ``edge`` on to ``near``
-        and ``far``, the ends of what is known of the row."""
+        of the window. ``log`` is the survival's or the distribution
+        function's, which falls from ``edge`` on to ``near`` and ``far``, the
+        ends of what is known of the row."""
         near, far = (
             (seen.opens, seen.closes)
             if edge is seen.entry
             else (seen.closes, seen.opens)
         )
-        plain, known = logs(log, [edge, near, far, other], allowed)
-        plain = _still(plain)
-        on = pt.and_(known[0], plain[0] < STEEP)
-        lost = pt.and_(allowed, np.isfinite(edge)) & ~known[0]
-        values, use = logs(log, [edge, near, far, other], on, known)
+        has = np.flatnonzero(np.isfinite(edge))
+        first = _still(log(pt, edge[has], *_of(p, has)))
+        none = pt.isinf(first)
+        asked = allowed[has]
+        on = pt.and_(asked, pt.and_(negated(pt, none), first < STEEP))
+        empty = pt.zeros(size, dtype=bool)
+        taken = pt.set_subtensor(empty[has], on)
+        lost = pt.set_subtensor(empty[has], pt.and_(asked, none))
+
+        # From here on the rows that are taken alone (under JAX all of them,
+        # the others at the centre)
+        at = rows_first(taken)
+        held = taken[at]
+        own = _of(p, at)
+        centre = _still(family.centre(pt, *own) * pt.ones_like(at))
+
+        def some(values: np.ndarray) -> Any:
+            return pt.as_tensor_variable(values)[at]
+
+        def logs(log: Any, ages: list[np.ndarray]) -> tuple[Any, Any]:
+            """``log`` at each of the ``ages`` (one a row) that are inside
+            the support and where it is finite, and which those are. All are
+            worked out as one vector: the graph of some families is large,
+            and pytensor takes long over many copies of it."""
+            x = np.stack(ages)
+            use = pt.and_(pt.as_tensor_variable(np.isfinite(x))[:, at], held)
+            x = pt.as_tensor_variable(np.where(np.isfinite(x), x, 0.0))[:, at]
+            by = [v if v.ndim == 0 else v[None, :] for v in own]
+            found = _still(log(pt, pt.switch(use, x, centre), *by))
+            use = pt.and_(use, negated(pt, pt.isinf(found)))
+            return log(pt, pt.switch(use, x, centre), *by), use
+
+        values, use = logs(log, [edge, near, far, other])
         at_edge = values[0]
 
-        def beyond(value: Any, start: Any, some: Any) -> Any:
+        def beyond(value: Any, start: Any, use: Any) -> Any:
             """``log(1 - G(x) / G(start))``: 0 where nothing is beyond."""
-            gap = pt.switch(some, value - start, -1.0)
-            return pt.switch(some, log1mexp(pt, gap), 0.0)
+            gap = pt.switch(use, value - start, -1.0)
+            return pt.switch(use, log1mexp(pt, gap), 0.0)
 
-        apart = ~seen.exact & (near != edge)
-        moved = pt.and_(on, apart)
+        exact = some(seen.exact)
+        apart = some(~seen.exact & (near != edge))
         row = pt.switch(
-            moved, pt.switch(use[1], values[1] - at_edge, -np.inf), 0.0
+            apart, pt.switch(use[1], values[1] - at_edge, -np.inf), 0.0
         )
         row = row + beyond(
             values[2],
             pt.switch(apart, values[1], at_edge),
-            pt.and_(use[2], ~seen.exact & (~apart | use[1])),
+            pt.and_(
+                use[2],
+                pt.and_(
+                    negated(pt, exact), pt.or_(negated(pt, apart), use[1])
+                ),
+            ),
         )
         if seen.exact.any():
-            density, some = logs(
-                family.log_df, [seen.opens], pt.and_(on, seen.exact)
-            )
+            density, known = logs(family.log_df, [seen.opens])
             row = row + pt.switch(
-                pt.and_(on, seen.exact),
-                pt.switch(some[0], density[0] - at_edge, -np.inf),
-                0.0,
+                exact, pt.switch(known[0], density[0] - at_edge, -np.inf), 0.0
             )
         rest = beyond(values[3], at_edge, use[3])
-        return on, lost, pt.switch(on, at_edge, 0.0), row, rest
+
+        def every(values: Any) -> Any:
+            return pt.switch(
+                taken, pt.set_subtensor(pt.zeros(size)[at], values), 0.0
+            )
+
+        return taken, lost, every(at_edge), every(row), every(rest)
 
     out = None
     for log, edge, other in (
@@ -193,12 +220,12 @@ def given_window(pt: Any, family: Family, seen: Windowed, p: list) -> Any:
         if not np.isfinite(edge).any():
             continue
         if out is None:
-            out = Given(*side(log, edge, other, np.ones(size, dtype=bool)))
+            out = Given(*side(log, edge, other, pt.ones(size, dtype=bool)))
             continue
-        ways = Given(*side(log, edge, other, ~out.taken))
+        ways = Given(*side(log, edge, other, negated(pt, out.taken)))
         out = Given(
             pt.or_(out.taken, ways.taken),
-            pt.or_(out.lost, ways.lost) & ~ways.taken,
+            pt.and_(pt.or_(out.lost, ways.lost), negated(pt, ways.taken)),
             out.edge + ways.edge,
             out.row + ways.row,
             out.rest + ways.rest,

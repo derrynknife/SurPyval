@@ -13,7 +13,7 @@ from surpyval.pymc._given_window import (
     rows_off,
     windowed,
 )
-from surpyval.pymc._logp import FAMILIES, Family, log1mexp
+from surpyval.pymc._logp import FAMILIES, Family, log1mexp, negated
 from surpyval.pymc._optional import pymc, pytensor_assert, pytensor_tensor
 from surpyval.pymc._regression import (
     REGRESSION_KINDS,
@@ -197,8 +197,8 @@ def _log_windows(
     centre = still(family.centre(pt, *p) * pt.ones(len(rows)))
     lo_ok, hi_ok = lo_in[rows], hi_in[rows]
     if off is not None:
-        lo_ok = pt.and_(lo_ok, ~off[rows])
-        hi_ok = pt.and_(hi_ok, ~off[rows])
+        lo_ok = pt.and_(lo_ok, negated(pt, off[rows]))
+        hi_ok = pt.and_(hi_ok, negated(pt, off[rows]))
     # each bound, or the centre where it is not inside the support
     lo_x = pt.switch(lo_ok, np.where(lo_in[rows], lo[rows], 0.0), centre)
     hi_x = pt.switch(hi_ok, np.where(hi_in[rows], hi[rows], 0.0), centre)
@@ -207,11 +207,13 @@ def _log_windows(
     # families is large, and pytensor takes long over many copies of it)
     own = [v if v.ndim == 0 else v[None, :] for v in p]
     ages = pt.stack([lo_x, hi_x])
-    lo_on = pt.and_(lo_ok, ~pt.isinf(still(family.log_ff(pt, ages, *own))[0]))
-    hi_on = pt.and_(hi_ok, ~pt.isinf(still(family.log_sf(pt, ages, *own))[1]))
+    none_below = pt.isinf(still(family.log_ff(pt, ages, *own))[0])
+    none_above = pt.isinf(still(family.log_sf(pt, ages, *own))[1])
+    lo_on = pt.and_(lo_ok, negated(pt, none_below))
+    hi_on = pt.and_(hi_ok, negated(pt, none_above))
     both = pt.and_(lo_on, hi_on)
-    only_hi = pt.and_(~lo_on, hi_on)
-    only_lo = pt.and_(lo_on, ~hi_on)
+    only_hi = pt.and_(negated(pt, lo_on), hi_on)
+    only_lo = pt.and_(lo_on, negated(pt, hi_on))
     # F(b) - F(a) from the CDF in the lower half and from the survival
     # function in the upper, where F rounds to 1.
     a = pt.switch(both, lo_x, centre)
@@ -229,7 +231,9 @@ def _log_windows(
     log_fa, log_fb, up_to_hi = log_f[0], log_f[1], log_f[2]
     log_sa, log_sb, from_lo = log_s[0], log_s[1], log_s[3]
     upper = log_fa > -np.log(2.0)
-    lower_d = pt.switch(pt.and_(both, ~upper), log_fa - log_fb, -1.0)
+    lower_d = pt.switch(
+        pt.and_(both, negated(pt, upper)), log_fa - log_fb, -1.0
+    )
     upper_d = pt.switch(pt.and_(both, upper), log_sb - log_sa, -1.0)
     two = pt.switch(
         upper,
@@ -432,10 +436,10 @@ def _sum_rows(
     off: Any = None
     seen = windowed(data, support)
     if seen is not None:
-        given = given_window(pt, family, seen, _take(theta, seen.index))
+        given = given_window(pt, family, seen, _take(theta, seen.places))
         if given is not None:
             off = rows_off(pt, seen, given.taken, rows=len(data.c))
-            n = np.asarray(data.n, dtype=float)[seen.index]
+            n = np.asarray(data.n, dtype=float)[seen.places]
             total = pt.sum(n * (given.row - given.rest))
     for mask, xs, ns, fn in (
         (data.mask_o, data.x_o, data.n_o, family.log_df),

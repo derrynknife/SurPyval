@@ -808,7 +808,8 @@ class ParametricSearches(EstimateAtOneHalf):
                 self.__dict__["_lr_sides"][
                     self._lr_key(idx, crit, direction)
                 ] = value
-        if idx in (0, 1) and self.__dict__.get("_lr_reported"):
+        # (a bound on Q is one that a function's searches start from too)
+        if idx == 2 or (idx < 2 and self.__dict__.get("_lr_reported")):
             theirs = self._lr_ranges_on_limits(idx, crit)
             value = _joined(value, 1 if direction > 0 else 0, theirs)
         if np.isfinite(value) and idx in self._lr_endless(crit):
@@ -1237,8 +1238,8 @@ class ParametricSearches(EstimateAtOneHalf):
     def _lr_on_limits(self, crit: float) -> list:
         """The parts of the region at ``crit`` that are on limits of the
         family (``dist._lr_limit_regions``), each of which gives the ranges
-        of a function over it (``ranges``) and of the first parameter
-        (``ranges_of_mu``). Kept for each level. No other family than the
+        of a function over it (``ranges``) and of a parameter
+        (``ranges_of``). Kept for each level. No other family than the
         GeneralizedF has them."""
         find = getattr(self.dist, "_lr_limit_regions", None)
         if find is None or not crit > 0 or len(self._user_fixed_idx()):
@@ -1259,22 +1260,16 @@ class ParametricSearches(EstimateAtOneHalf):
     def _lr_ranges_on_limits(
         self, idx: int, crit: float
     ) -> list[tuple[float, float]]:
-        """The ranges of the first (``idx`` 0) or second parameter over the
-        parts of the region on limits of the family (``_lr_on_limits``).
+        """The ranges of one of the first three parameters (``idx``) over
+        the parts of the region on limits of the family (``_lr_on_limits``).
         Kept, as each side of a bound asks for them."""
         pieces = self._lr_on_limits(crit)
-        if idx == 0:
-            return [r for p in pieces for r in p.ranges_of_mu]
         params = np.asarray(self.params, dtype=float)
-        key = (params.tobytes(), id(self.surv_data), float(crit))
+        key = (params.tobytes(), id(self.surv_data), float(crit), idx)
         kept = self.__dict__.setdefault("_lr_ranges_on_limits_kept", {})
         if key not in kept:
             with np.errstate(all="ignore"):
-                kept[key] = [
-                    r
-                    for p in pieces
-                    for r in p.ranges(lambda theta: float(theta[1]))
-                ]
+                kept[key] = [r for p in pieces for r in p.ranges_of(idx)]
         return kept[key]
 
     def _lr_endless(self, crit: float) -> tuple[int, ...]:
@@ -1567,7 +1562,9 @@ def _joined(end: float, side: int, ranges: list[tuple[float, float]]) -> float:
         theirs, other = pair[side], pair[1 - side]
         if not (np.isfinite(end) and sign * (end - other) >= 0):
             continue
-        if sign * (theirs - end) > 1e-4 * abs(theirs - other):
+        if np.isinf(theirs) or sign * (theirs - end) > 1e-4 * abs(
+            theirs - other
+        ):
             end = float(theirs)
     return end
 

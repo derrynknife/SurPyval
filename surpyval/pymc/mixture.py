@@ -18,6 +18,7 @@ scale, on minus its log for a rate) so that every draw satisfies it.
 
 from __future__ import annotations
 
+import importlib
 from typing import Any
 
 import numpy as np
@@ -229,20 +230,40 @@ def _mixture_term(
                 pt.stack([pt.or_(g.taken, g.lost) for g in by]), axis=0
             )
             off = rows_off(pt, seen, taken, rows)
+            # (under JAX all the rows, and the others are dropped again)
+            at = importlib.import_module("surpyval.pymc._rows").rows_first(
+                taken
+            )
+
+            def padded(columns: list) -> Any:
+                # (with a column of 0 after the rows: PyMC 5 has no softmax,
+                # nor a slope of ``logsumexp``, of no rows)
+                return pt.concatenate(
+                    [pt.stack(columns), pt.zeros((m, 1))], axis=1
+                )
+
             shares = pt.special.log_softmax(
-                pt.stack(
+                padded(
                     [
-                        log_w[k] + pt.switch(g.lost & taken, -1e300, g.edge)
+                        log_w[k] + pt.switch(g.lost[at], -1e300, g.edge[at])
                         for k, g in enumerate(by)
                     ]
                 ),
                 axis=0,
             )
             own, rest = (
-                pt.logsumexp(shares + pt.stack(part), axis=0)
+                pt.logsumexp(
+                    shares + padded([values[at] for values in part]), axis=0
+                )
                 for part in ([g.row for g in by], [g.rest for g in by])
             )
-            taken_terms = pt.switch(taken, own - rest, 0.0)
+            taken_terms = pt.switch(
+                taken,
+                pt.set_subtensor(
+                    pt.zeros(len(seen.places))[at], (own - rest)[:-1]
+                ),
+                0.0,
+            )
 
     def rows_of(k: int) -> Any:
         """Component ``k``'s log term of every row, in row order."""
