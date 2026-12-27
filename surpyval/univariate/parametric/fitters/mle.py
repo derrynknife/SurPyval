@@ -48,6 +48,7 @@ from surpyval.univariate.parametric.fitters.concave import (
     prove_in,
 )
 from surpyval.univariate.parametric.fitters.one_peak import prove_one_peak
+from surpyval.univariate.parametric.fitters.one_way import Solved, solve
 from surpyval.univariate.parametric.fitters.runaway import (
     runaway_coefficients,
     search_derivatives,
@@ -2436,6 +2437,42 @@ def _off_a_level(
     return np.where(changed, info["transform"](values), u_full)
 
 
+def _without_a_search(
+    model: "Parametric",
+) -> "tuple[_Search, Solved] | None":
+    """The answer of a plain fit whose likelihood has a direct solution
+    (``fitters.one_way``), as a search's and as it was found;
+    ``None`` for any other fit, and where the likelihood there is not what
+    the solution says: some function of the family was replaced."""
+    if not _is_plain(model) or not len(model.fitting_info["init"]):
+        return None
+    found = solve(model.dist, model.surv_data)
+    if found is None:
+        return None
+    info = model.fitting_info
+    x = np.asarray(info["transform"](found.params), dtype=float)
+    if not np.all(np.isfinite(x)):
+        return None
+    neg_ll = float(
+        model.dist._neg_ll_func(
+            model.surv_data, *found.params, 0.0, 0.0, 1.0, hr=1.0
+        )
+    )
+    size = max(abs(neg_ll), float(np.sum(model.surv_data.n)), 1.0)
+    if not abs(neg_ll + found.log_likelihood) <= 1e-8 * size:
+        return None
+    res = OptimizeResult(
+        x=x,
+        success=True,
+        status=0,
+        fun=neg_ll,
+        message="The one root of the likelihood equation was found.",
+        nit=found.evaluations - 1,
+        nfev=found.evaluations,
+    )
+    return _Search(res, "Newton (one-way)", True), found
+
+
 def mle(model: "Parametric") -> Any:
     """
     Maximum Likelihood Estimation (MLE)
@@ -2458,14 +2495,23 @@ def mle(model: "Parametric") -> Any:
     args = (offset, lfp, zi, True)
 
     with np.errstate(all="ignore"):
-        search = _search(model, fun, (jac, hess), hess_kept, init, args)
+        direct = _without_a_search(model)
+        search = (
+            _search(model, fun, (jac, hess), hess_kept, init, args)
+            if direct is None
+            else direct[0]
+        )
         # Where the likelihood is known to be concave, the answer is
         # proven to be the maximum, or it is not one
         # (not in a bootstrap's refits that pass the checks: only their
         # estimates are used, and those are within the checks' tolerance)
         known = None
-        gap = None
-        if len(init) and not (search.verified and estimates_only_active()):
+        gap = None if direct is None else direct[1].gap
+        if (
+            direct is None
+            and len(init)
+            and not (search.verified and estimates_only_active())
+        ):
             known = _concave_in(model)
             if known is not None:
                 search, gap = _prove(model, fun, hess_at, known, search)
@@ -2500,15 +2546,23 @@ def mle(model: "Parametric") -> Any:
         results["lfp_p"] = p
         results["params"] = params
 
-        cov_matrix, hess_inv = fitted_covariance(
-            model,
-            u_full,
-            len(params),
-            (gamma, f0, p),
-            (offset, zi, lfp),
-            hess_at,
-            on_an_end,
-        )
+        if direct is None:
+            cov_matrix, hess_inv = fitted_covariance(
+                model,
+                u_full,
+                len(params),
+                (gamma, f0, p),
+                (offset, zi, lfp),
+                hess_at,
+                on_an_end,
+            )
+        else:
+            # (as they were found, and not by way of the search's scale)
+            params = direct[1].params.copy()
+            results["params"] = params
+            cov_matrix = direct[1].covariance
+            hess_inv = cov_matrix.copy()
+            model._covariance_by_steps = False
         results["_covariance"] = cov_matrix
         results["hess_inv"] = hess_inv
         # On the fallback path the returned parameters are the initial
