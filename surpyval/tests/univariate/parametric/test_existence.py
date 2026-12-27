@@ -191,3 +191,31 @@ def test_no_answer_is_at_odds_with_the_fit(seed):
             if model.maximum == "verified":
                 assert exists is True, (x, c)
     assert asked > 20
+
+
+@pytest.mark.parametrize(
+    "dist, data",
+    [
+        # towards a Geometric, which no BetaGeometric reaches
+        (sp.BetaGeometric, dict(x=[14, 3, 7, 8, 10])),
+        # no unit is known to have failed between two ages
+        (sp.InverseGaussian, dict(x=[2, 1, 4], c=[-1, 1, 1])),
+        (sp.Gamma, dict(x=X, c=[0, 0, 1, 0, 1])),
+        (sp.LogLogistic, dict(x=X, tl=[0, 0, 5, 5, 6])),
+    ],
+)
+def test_what_a_fit_says_does_not_hang_on_the_scale_of_the_weights(dist, data):
+    """With a mean weight above 1 a search that ran to a limit was taken to
+    be above it: "There is a best answer", which there is not."""
+    size = len(data["x"])
+    w, said = np.linspace(0.8, 1.2, size), []
+    for scale in (0.5, 1.0, 3.0):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            model = dist.fit(**data, w=scale * w)
+        texts = [str(v.message) for v in caught]
+        assert not any("There is a best answer" in text for text in texts)
+        ran_off = any("No finite maximum" in text for text in texts)
+        assert ran_off is (model.maximum == "no finite maximum")
+        said.append((model.maximum, model.maximum_exists))
+    assert said[0] == said[1] == said[2]

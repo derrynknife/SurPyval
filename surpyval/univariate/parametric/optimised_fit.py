@@ -42,6 +42,7 @@ from surpyval.utils.surpyval_data import (
 )
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.weights import as_weighted
 
 from ._fit_inputs import FitInputsMixin, normalise_how
 from ._other_peaks import other_peaks_of, warn_of_a_near_one
@@ -255,6 +256,12 @@ class _BestExists:
 
             for name in ("params", "gamma", "lfp_p", "f0", "_neg_ll"):
                 setattr(self.model, name, self.results[name])
+            # (a model's own is with the weights as given, the search's with
+            # their mean taken out, and what is asked takes it out itself)
+            data = self.model.surv_data
+            self.model._neg_ll = as_weighted(
+                self.model._neg_ll, data.n, data.w
+            )
             try:
                 self.answer = asked(self.model, "likelihood").exists is True
             except (ValueError, ArithmeticError):
