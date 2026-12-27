@@ -1341,17 +1341,8 @@ turnbull_estimator, hr
     ) -> dict:
         """The best of ``results`` and of the searches from ``starts``."""
         for start in starts:
-            if not self._leads_back(model.surv_data, start, results):
-                found = from_start(start)
-                results = self._better_fit(model, results, *found)
+            results = self._better_fit(model, results, *from_start(start))
         return results
-
-    def _leads_back(
-        self, surv_data: SurpyvalData, start: Any, results: dict
-    ) -> bool:
-        """Whether a search from ``start`` is known to have nothing to find
-        but the peak of ``results``; not by default."""
-        return False
 
     def _from_above(
         self,

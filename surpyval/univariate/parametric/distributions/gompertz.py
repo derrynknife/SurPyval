@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Callable
 
 import autograd.numpy as np
 import numpy as onp
@@ -235,6 +235,37 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         starts = self._starts_without_a_share(surv_data)
         return onp.append(starts[0], _NEXT_TO_1) if starts else None
 
+    def _from_each_start(
+        self,
+        model: Any,
+        results: dict,
+        starts: list,
+        from_start: Callable[[Any], tuple[dict, dict]],
+    ) -> dict:
+        """The best of ``results`` and of the searches from ``starts``. The
+        one from a share next to 1 is left out where it has nothing to find
+        (:meth:`_leads_back`), and what it finds where that is no more likely
+        than the limit as the rate falls to 0: it is on its way there, and
+        next to the limit nothing would show that ``results`` are below it."""
+        data = model.surv_data
+        for start in starts:
+            next_to_1 = onp.size(start) == 3 and start[-1] == _NEXT_TO_1
+            if next_to_1 and self._leads_back(data, start, results):
+                continue
+            found = from_start(start)
+            if (
+                next_to_1
+                and results.get("_verified")
+                and not results.get("_runaway")
+                and self._has_limit_at_0(data)
+                and self._at_no_rate(data, found[0])[0]
+                <= found[0]["_neg_ll"]
+                + 1e-9 * max(1.0, abs(found[0]["_neg_ll"]))
+            ):
+                continue
+            results = self._better_fit(model, results, *found)
+        return results
+
     def _leads_back(
         self, surv_data: SurpyvalData, start: Any, results: dict
     ) -> bool:
@@ -258,24 +289,11 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
             or is_ordinary_peak(self, surv_data, params, 0.0, share, 1.0)
         )
 
-    def _warn_if_below_a_limit(
+    def _at_no_rate(
         self, surv_data: SurpyvalData, results: dict
-    ) -> bool:
-        """Warn when the fit is a local maximum, and members next to the
-        limit as the rate falls to 0 (``_alternative_base_starts``) are more
-        likely: one in 1,500 of the fits to random right-truncated samples.
-        The estimates stay as they are."""
-        params = onp.asarray(results.get("params", []), dtype=float)
-        neg_ll = results.get("_neg_ll", onp.nan)
-        if (
-            # (a bootstrap's refit does not use what the check changes)
-            estimates_only_active()
-            or not self._has_limit_at_0(surv_data)
-            or not onp.isfinite(neg_ll)
-            or not onp.all(onp.isfinite(params))
-            or (results.get("gamma") or 0.0) != 0.0
-        ):
-            return False
+    ) -> tuple[float, float]:
+        """The least negative log-likelihood next to a rate of 0 with the
+        share (and the zeros) of ``results``, and the shape there."""
         extra = (0.0, results.get("f0", 0.0), results.get("lfp_p", 1.0))
         # The shapes, and a rate of nothing, in units of the last window
         far = float(onp.max(surv_data.tr[onp.isfinite(surv_data.tr)]))
@@ -294,16 +312,37 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
             values = [next_to_it(shape) for shape in shapes]
             k = int(onp.argmin(values))
             if not onp.isfinite(values[k]):
-                return False
+                return onp.inf, onp.nan
             best = minimize_scalar(
                 next_to_it,
                 bounds=(shapes[max(k - 1, 0)], shapes[min(k + 1, 80)]),
                 method="bounded",
                 options={"xatol": 1e-9 / far},
             )
-        limit, shape = min(
-            (float(best.fun), float(best.x)), (values[k], shapes[k])
+        return min(
+            (float(best.fun), float(best.x)),
+            (float(values[k]), float(shapes[k])),
         )
+
+    def _warn_if_below_a_limit(
+        self, surv_data: SurpyvalData, results: dict
+    ) -> bool:
+        """Warn when the fit is a local maximum, and members next to the
+        limit as the rate falls to 0 (``_alternative_base_starts``) are more
+        likely: one in 1,500 of the fits to random right-truncated samples.
+        The estimates stay as they are."""
+        params = onp.asarray(results.get("params", []), dtype=float)
+        neg_ll = results.get("_neg_ll", onp.nan)
+        if (
+            # (a bootstrap's refit does not use what the check changes)
+            estimates_only_active()
+            or not self._has_limit_at_0(surv_data)
+            or not onp.isfinite(neg_ll)
+            or not onp.all(onp.isfinite(params))
+            or (results.get("gamma") or 0.0) != 0.0
+        ):
+            return False
+        limit, shape = self._at_no_rate(surv_data, results)
         if not limit < neg_ll - 1e-9 * max(1.0, abs(neg_ll)):
             return False
         warn_local_maximum(

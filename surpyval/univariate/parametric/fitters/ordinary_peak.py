@@ -27,6 +27,23 @@ _LEVEL = 1e-5
 _STEP = 1e-3
 
 
+def _runs_off_with_the_share(
+    value: Any, logs: Any, at: float, p: float
+) -> bool:
+    """Whether a parameter e times as large or as small is as likely when the
+    share that never fails, all but 0, changes as much with it: a Gamma whose
+    shape falls to 0 as the share goes to 1 has the chance of a failure by any
+    age fixed, and looks like a peak while the share is held."""
+    for i in np.flatnonzero(logs):
+        for by, never in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+            moved = np.zeros(logs.size)
+            moved[i] = by
+            share = 1 - (1 - p) * np.exp(never)
+            if value(moved, share) < at + _LEVEL:
+                return True
+    return False
+
+
 def is_ordinary_peak(
     dist: Any, data: Any, params: Any, f0: float, p: float, below: float
 ) -> bool:
@@ -68,6 +85,8 @@ def is_ordinary_peak(
         # (a slope that is too small to be seen from next to 1 is from further)
         less = [value(np.zeros(size), p - by) for by in (1e-6, 1e-4, 1e-3)]
         if whole and min(less) < at - 1e-12 * abs(at):
+            return False
+        if whole and p < 1 and _runs_off_with_the_share(value, logs, at, p):
             return False
         moves = _STEP * np.eye(size)
         up = np.array([value(m) for m in moves])

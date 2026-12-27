@@ -13,6 +13,9 @@ import surpyval as sp
 from surpyval.univariate.parametric._edge_laws import one_step
 from surpyval.univariate.parametric._fit_inputs import best_step
 from surpyval.univariate.parametric._maximum_exists import failure_ranges
+from surpyval.univariate.parametric.fitters.ordinary_peak import (
+    is_ordinary_peak,
+)
 from surpyval.univariate.parametric.optimised_fit import _kept_below
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
@@ -439,3 +442,48 @@ def test_no_search_from_a_share_of_1_where_none_is_near(monkeypatch):
     assert not asked[0](*asked[1:], {**peak, "_verified": False})
     off = {**peak, "params": model.params * [1.0, 1.5]}
     assert not asked[0](*asked[1:], off)
+
+
+#: The Gamma's shape runs to 0 as the share goes to 1
+SHAPE_TO_0 = dict(
+    x=[16.6, 14.6, 21, 15.7, 20.1, 12, 19.1, 5.9, 20.8, 13, 8.2, 5.4]
+    + [19.8, 1.6, 15.3, 23.6, 16, 27.4, 15.2, 20.8, 10.9, 4.8, 14.1, 11.4],
+    c=[1, -1, 1, 1, -1, 1, -1, -1, 1, 1, -1, 1]
+    + [1, -1, 1, 1, -1, 1, -1, 1, -1, 1, -1, 1],
+    tl=[4.98, 4.38, 6.3, 4.71, 6.03, 3.6, 5.73, 1.77, 6.24, 3.9, 2.46, 1.62]
+    + [5.94, 0.48, 4.59, 7.08, 4.8, 8.22, 4.56, 6.24, 3.27, 1.44, 4.23, 3.42],
+)
+
+
+def test_a_shape_that_runs_to_0_as_the_share_goes_to_1_is_not_given():
+    """It was "not proven", without a word: with the share held, the shape
+    alone looks like a peak."""
+    with pytest.raises(NoFiniteMaximumError, match=REFUSED):
+        sp.Gamma.fit(lfp=True, **SHAPE_TO_0)
+    # a tenth of the shape, and of the share that never fails, is as likely
+    data = sp.SurpyvalData(**SHAPE_TO_0)
+    params, never = np.array([9.54138177e-07, 0.254187093]), 2.189456392e-07
+    at, further = (
+        sp.Gamma._neg_ll_func(
+            data, params[0] * k, params[1], 0, 0, 1 - k * never
+        )
+        for k in (1.0, 0.1)
+    )
+    assert further < at
+    assert not is_ordinary_peak(sp.Gamma, data, params, 0.0, 1 - never, 1.0)
+
+
+#: Every unit in a window that ends: at 6.1, 9.1 and 12.1, how many were
+#: found failed, and how many still running
+SEEN = {(6.1, -1): 3, (6.1, 1): 8, (9.1, -1): 18, (12.1, 1): 11}
+
+
+def test_the_warning_of_a_rate_that_falls_to_0_is_kept():
+    """The search from a share next to 1 ended closer to the limit, and with
+    nothing left between them the warning was lost."""
+    x, c = np.array([row for row, n in SEEN.items() for _ in range(n)]).T
+    model, told = quietly(
+        sp.Gompertz.fit, x, c=c.astype(int), tl=0.04, tr=14.52, lfp=True
+    )
+    assert model.maximum == "local maximum"
+    assert any("in its limit as the rate falls to 0" in str(w) for w in told)
