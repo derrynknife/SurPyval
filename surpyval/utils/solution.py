@@ -26,6 +26,7 @@ from surpyval.utils.maximum_check import (
     existence_in_words,
     measure_of,
 )
+from surpyval.utils.no_maximum import PASSED_CHECKS
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -74,7 +75,8 @@ class OptimaCount(NamedTuple):
         if self.number is None:
             return f"not known: {self.why}" if self.why else "not known"
         if self.how == "at least":
-            return f"at least {self.number} found"
+            more = ", not known whether more" if self.number == 1 else ""
+            return f"at least {self.number} found{more}"
         return f"{self.how} {self.number}, proven ({self.theorem})"
 
 
@@ -251,7 +253,7 @@ class Solution:
         alone:
 
         >>> print(surv.Weibull.fit(x, tr=20).solution.count_optima())
-        at least 1 found
+        at least 1 found, not known whether more
         """
         if self.measure is None:
             return OptimaCount(None, "not known", _NOT_A_FIT)
@@ -265,11 +267,10 @@ class Solution:
             )
         counted = getattr(self._model, "_count_optima", None)
         if counted is None:
-            return OptimaCount(
-                None,
-                "not known",
-                "no search for others is made for this model",
-            )
+            why = "no search for others is made for this model"
+            if self.status not in (*PASSED_CHECKS, "local maximum"):
+                return OptimaCount(None, "not known", why)
+            return OptimaCount(1, "at least", f"the fit's own: {why}")
         return counted()
 
     def check(self) -> MaximumCheck:

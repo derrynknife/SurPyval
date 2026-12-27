@@ -513,6 +513,7 @@ def test_a_fit_on_its_way_to_a_limit_stays_with_its_reason():
 def test_no_peak_of_rounding_is_listed():
     class Fitted:
         maximum = "not proven"
+        params = np.ones(2)
         _other_peaks = ()
 
     tops = [ep.Top(np.array([1.0, 2.0]), 0.0), ep.Top(np.ones(2), -1.5e-9)]

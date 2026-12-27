@@ -106,6 +106,22 @@ def test_one_at_most_by_the_rows_and_the_rank(fitter, data, theorem):
         assert model.solution.n_optima == 1 == count.number
 
 
+def test_an_exponential_seen_late_has_one_once_that_is_read(monkeypatch):
+    model = sp.ExponentialPH.fit(X, Z, **SOME, **LATE)
+    new = "proofs/truncated_regressions: Corollary 13"
+    was = _optima.is_read
+    monkeypatch.setattr(_optima, "is_read", lambda t: t == new or was(t))
+    assert _optima.one_at_most(model) == new
+    assert model.solution.n_optima == 1
+    monkeypatch.setattr(_optima, "is_read", lambda t: t != new and was(t))
+    assert model.solution.n_optima is None
+    # (nor with a unit known only to have failed)
+    c = [0, 0, -1, 0, 0, 1, 0, 0]
+    model = _quietly(sp.ExponentialPH.fit, X, Z, c=c, **LATE)
+    monkeypatch.setattr(_optima, "is_read", lambda t: True)
+    assert _optima.one_at_most(model) == ""
+
+
 def test_full_rank_is_of_the_covariates_and_a_constant():
     z = np.arange(6.0)
     assert _optima._full_rank(z) and _optima._full_rank(z, z**2)

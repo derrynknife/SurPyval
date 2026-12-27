@@ -288,7 +288,13 @@ def test_every_model_has_one_and_it_says_what_the_model_says(name):
     assert said.gap == getattr(model, "maximum_gap", None)
     assert said.exists is model.maximum_exists
     assert said.measure == measure_of(model)
-    assert said.count_optima().how in ("exactly", "at most", "not known")
+    count = said.count_optima()
+    if name in ("Cox", "recurrent"):
+        # (the fit's own, and nobody has looked for others)
+        assert str(count) == "at least 1 found, not known whether more"
+        assert said.n_optima is None
+    else:
+        assert count.how in ("exactly", "at most", "not known")
     assert str(said).startswith(
         "No solution" if said.measure is None else "Solution of a fit by"
     )

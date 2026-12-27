@@ -123,8 +123,12 @@ def _of_a_linear(model: Any, terms: _Terms) -> str:
         return ""
     exact = rows.exact
     free = np.all(np.isinf(rows.tl)) and np.all(np.isinf(rows.tr))
+    running = ~exact & np.isposinf(rows.end)
+    late = np.all(np.isinf(rows.tr)) and np.all(exact | running)
     if not terms.spread:
-        return f"{_PLAIN}: Theorem 6" if free else ""
+        if free:
+            return f"{_PLAIN}: Theorem 6"
+        return f"{_TRUNCATED}: Corollary 13" if late else ""
     ten = f"{_TRUNCATED}: Theorem 10"
     if free:
         if np.any(exact):
@@ -136,10 +140,7 @@ def _of_a_linear(model: Any, terms: _Terms) -> str:
         return ten if _full_rank(np.r_[Z, Z][known], ages) else ""
     if terms.link == "probit":
         return ten if np.all(exact) else ""
-    running = ~exact & np.isposinf(rows.end)
-    if terms.link == "cloglog" and np.all(np.isinf(rows.tr)):
-        return ten if np.all(exact | running) else ""
-    return ""
+    return ten if terms.link == "cloglog" and late else ""
 
 
 def _that_there_is_one(model: Any) -> str:
