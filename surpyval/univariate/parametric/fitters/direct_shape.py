@@ -40,7 +40,7 @@ _NEAR = 1e-14
 #: left was of the size of its cube
 _LAST = 1e-5
 #: Many more looks than any data need: 37 is the proven limit for a million
-#: failures at different ages, and 9 the most seen
+#: failures at different ages, and 12 the most seen
 _LOOKS = 300
 
 #: How a fit says that it was worked out this way (``model.optimizer``)
@@ -471,7 +471,7 @@ def solve(dist: Any, data: Any) -> "Solved | None":
             level -= float(n[rows.failed] @ np.log(x[rows.kept][rows.failed]))
             scale = np.array([params[0], 1.0])
         covariance = covariance * np.outer(scale, scale)
-    gap = not_below_rounding(gap, failures)
+    gap = not_below_rounding(gap, max(failures, abs(float(level))))
     finite = np.all(np.isfinite(params)) and np.all(np.isfinite(covariance))
     if not (finite and variance > 0 and gap <= PROVEN_WITHIN):
         return None
