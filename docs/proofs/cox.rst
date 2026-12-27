@@ -112,7 +112,7 @@ Call it *level* if it is so at every event.
 term of that event does not change along* :math:`d`, *from any* :math:`\beta`.
 *If not, the term's second derivative along* :math:`d` *is below 0 everywhere.*
 
-*Proof for the first three.* Let :math:`g(s) = \log \sum_i a_i e^{\eta_i + s v_i}`
+*Proof of it for the first three.* Let :math:`g(s) = \log \sum_i a_i e^{\eta_i + s v_i}`
 with :math:`a_i > 0`. Its second derivative is the variance of :math:`v` under
 weights that are all above 0. So it is at least 0, and it is 0 only if :math:`v`
 is one number, and then at every :math:`s`. For Breslow and Efron, a term is
@@ -126,7 +126,7 @@ one group, :math:`D`, and the term is 0. Else :math:`1 \le m < |R|`, and any two
 rows of :math:`R` can be exchanged in a group that holds one of them and not the
 other. So the sums are one number only if :math:`v` is.
 
-*Proof for exact ties.* With no survivor the term is 0. Else let :math:`T` be the
+*Proof of it for exact ties.* With no survivor the term is 0. Else let :math:`T` be the
 first age among the survivors, which is exponential with the rate
 :math:`e^\lambda = \sum_S e^{\eta_i}`, and :math:`w = \log (T e^{\lambda})`. Along
 :math:`d` let :math:`b_j(s)` be :math:`\eta_j - \lambda` for a death :math:`j`,
