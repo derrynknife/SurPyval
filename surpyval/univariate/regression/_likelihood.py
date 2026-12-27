@@ -22,6 +22,7 @@ import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 
+from surpyval.univariate.parametric._rate_across import where_it_changes
 from surpyval.univariate.parametric._since_entry import (
     Life,
     is_huge,
@@ -197,13 +198,22 @@ def _across(
     width are those of ``log t``. (By the hazard at the middle time, a
     window from ``t`` to ``5 t`` was a sixth too unlikely, and a
     LogNormalPO with a sigma of 1e13 on 20 truncated lives had a
-    log-likelihood 3.99 too high.)"""
-    if start >= 0:
+    log-likelihood 3.99 too high.)
+
+    That is for a rate that hardly changes across the window. Where it does,
+    it is added up over as many pieces as that takes (``_rate_across``): a
+    Gompertz whose hazard falls by many powers of ten in a window had a
+    chance above 1 there, and a log-likelihood of 67.6 for units that were
+    only seen running or found failed."""
+    by_log = start >= 0
+    if by_log:
         middle = onp.sqrt(low) * onp.sqrt(high)
         width = middle * onp.log1p((high - low) / low)
     else:
         middle, width = low + 0.5 * (high - low), high - low
-    return rate(middle, rows) * width
+    return where_it_changes(
+        rate(middle, rows) * width, low, high, rows, rate, by_log
+    )
 
 
 def _reversed_hazard(functions: Functions) -> AtRows:

@@ -33,6 +33,10 @@ HUGE = 1e5
 #: The log chance below which a window's rows are taken given it
 STEEP = -1e4
 
+#: The size of the log chance to have failed above which the rate of it, from
+#: the difference of two logs, has lost its digits
+LOST = 1e6
+
 #: How a window's rows are taken: as they were, from the survival to its
 #: start, or from the chance to have failed by its end
 AS_IT_WAS, ALIVE, FAILED = 0, 1, 2
@@ -119,20 +123,49 @@ def parts_given_window(
     ``start`` is where the life starts: an age at it or before is no bound.
 
     Only what a row needs is evaluated, so that a gradient passes."""
-    # (which itself imports this module)
+    # (which themselves import this module)
+    from ._rate_across import where_it_changes
     from .parametric_fitter import log1mexp
 
     opens, closes, entry, end = ages
     log = life.log_sf if way == ALIVE else life.log_ff
 
-    def rate(x: npt.NDArray, rows: npt.NDArray) -> Any:
+    def rate(x: npt.NDArray, by: npt.NDArray) -> Any:
         if way == ALIVE:
-            return life.hf(x, rows)
-        return np.exp(life.log_df(x, rows) - life.log_ff(x, rows))
+            return life.hf(x, by)
+        return np.exp(life.log_df(x, by) - life.log_ff(x, by))
+
+    def gap(
+        near: npt.NDArray, far: npt.NDArray, by: npt.NDArray, beyond: Any
+    ) -> Any:
+        """``log G(near) - log G(far)``, ``G`` the survival or the chance to
+        have failed. A difference that has few digits left is what the rate
+        gathers between the two. (That of the chance to have failed is known
+        from two logs, and not at all where they are huge.)"""
+        at = log(near, by)
+        out = at - beyond
+        size = onp.abs(_plain(at))
+        few = _plain(out) <= FEW_DIGITS * size
+        if way == FAILED:
+            none = few & (size > LOST) & (near != far)
+            none &= _plain(out) <= 100 * onp.finfo(float).eps * size
+            out = np.where(none, onp.nan, out)
+            few &= size <= LOST
+        few &= near != far
+        if few.any():
+            low, high = (
+                onp.minimum(near, far)[few],
+                onp.maximum(near, far)[few],
+            )
+            middle, width = low + 0.5 * (high - low), high - low
+            across = where_it_changes(
+                rate(middle, by[few]) * width, low, high, by[few], rate, False
+            )
+            out = np.where(few, across[onp.cumsum(few) - 1], out)
+        return out
 
     def between(near: Any, far: Any, rows: npt.NDArray) -> list[Part]:
-        """``log(1 - G(far) / G(near))``, ``G`` the survival or the chance to
-        have failed."""
+        """``log(1 - G(far) / G(near))``."""
         if not rows.size:
             return []
         beyond = log(far[rows], of[rows])
@@ -141,22 +174,23 @@ def parts_given_window(
         if not some.size:
             return []
         rows, beyond = rows[some], beyond[some]
-        at = log(near[rows], of[rows])
-        gap = at - beyond
-        # (a difference that has few digits left is the rate times the time)
-        few = _plain(gap) <= FEW_DIGITS * onp.abs(_plain(at))
-        if few.any():
-            width = onp.abs(far[rows] - near[rows])
-            middle = 0.5 * (far[rows] + near[rows])
-            gap = np.where(few, rate(middle, of[rows]) * width, gap)
-        return [(rows, log1mexp(gap))]
+        return [(rows, log1mexp(gap(near[rows], far[rows], of[rows], beyond)))]
 
     edge = entry if way == ALIVE else end
     row: list[Part] = []
     rows = onp.flatnonzero(exact)
     if rows.size:
-        by = of[rows]
-        value = life.log_df(opens[rows], by) - log(edge[rows], by)
+        by, at = of[rows], opens[rows]
+        if way == ALIVE:
+            passed = gap(edge[rows], at, by, log(at, by))
+            value = np.log(life.hf(at, by)) - passed
+        else:
+            density, chance = life.log_df(at, by), log(edge[rows], by)
+            value = density - chance
+            # (the difference of two huge numbers may be anything)
+            unit = onp.finfo(float).eps * onp.abs(_plain(chance))
+            lost = (onp.abs(_plain(value)) <= 100 * unit) & (unit > 1e-6)
+            value = np.where(lost, onp.nan, value)
         row.append((rows, value))
     if way == ALIVE:
         near, apart = opens, ~exact & (opens > entry)
@@ -173,7 +207,8 @@ def parts_given_window(
     rows = onp.flatnonzero(apart)
     if rows.size:
         by = of[rows]
-        row.append((rows, log(near[rows], by) - log(edge[rows], by)))
+        beyond = log(near[rows], by)
+        row.append((rows, -gap(edge[rows], near[rows], by, beyond)))
     return row, rest
 
 
