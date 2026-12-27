@@ -7,7 +7,7 @@ is one peak at most; or a search found that many, which says nothing of
 others, and is never called the number there are."""
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt

@@ -251,10 +251,24 @@ def test_nothing_is_said_of_parameters_that_were_changed(three):
         assert said.check().status in ("exists", "not known")
         with pytest.raises(sp.utils.errors.NotAvailable, match="changed"):
             said.compare()
-        saved = model.to_dict()
-        assert "optima" not in saved and "other_peaks" not in saved
-        back = type(model).from_dict(saved).solution
-        assert back.compare().shape[1] == 1 and back.n_optima is None
+        # (nor of a model that is saved then, however often)
+        for _ in range(2):
+            saved = json.loads(json.dumps(model.to_dict()))
+            assert saved["optima"]["number"] is None
+            assert "other_peaks" not in saved
+            model = type(model).from_dict(saved)
+            again = model.solution
+            assert again.status == "unknown" and again.n_optima is None
+            assert "changed" in str(again.count_optima())
+
+
+def test_a_model_is_saved_whatever_a_proof_does(monkeypatch):
+    def fails(model):
+        raise ZeroDivisionError("a bug in a proof")
+
+    model = sp.Weibull.fit(X)
+    monkeypatch.setattr(table, "existence", fails)
+    assert "optima" not in model.to_dict(with_data=False)
 
 
 def test_the_warning_names_the_table():
