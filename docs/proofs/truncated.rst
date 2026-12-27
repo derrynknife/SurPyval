@@ -640,6 +640,13 @@ where it adds no time watched. For the GumbelLEV "no single time explains every
 row" then has to be: *the mean of the failures is later than the earliest time*
 :math:`v_*` *watched*, which is the sign of :math:`G'` as :math:`a \to \infty`.
 
+For the Weibull with exact failures only that all entered at one age :math:`u` the
+condition is known: Malevergne, Pisarenko and Sornette (2003, arXiv:physics/0305089,
+equation 56) and Kızılersü, Kreer and Thomas (2016, Austrian Journal of Statistics
+45(3), equation 10) give it as :math:`2 \, \overline{\log(x / u)}^{\, 2} >
+\overline{\log^2 (x / u)}`, which is :math:`\bar y > M` for such data. What Theorem 7
+adds are different entry ages, units still running and the other three families.
+
 For the Logistic, the LogLogistic and the GumbelLEV with late entry,
 :math:`D_+ > 0` is enough (Theorem 6). Their hazard is not convex. With one entry
 age it is necessary as well for the Logistic and the LogLogistic (Theorem 7a), and
@@ -661,11 +668,23 @@ age)* :math:`\ell` *has at most one point with a slope of zero, and such a point
 its only highest one. There is one if and only if* :math:`H > a_0` *and no single time
 explains every row. The first is* :math:`D_+ > 0`.
 
+Here a single time explains every row exactly if every failure is at the same age and
+no unit was seen beyond it. So the second condition is that some unit, failed or
+running, was seen later than the first failure. Without it the likelihood grows without
+end as the law closes on that age, whatever :math:`H` and :math:`a_0` are.
+
+*Where* :math:`H \le a_0` the likelihood of every member is below that of its limit
+:math:`X_+(H)`, and comes as near to it as one likes: the LogLogistic's scale falls to 0
+with its shape at :math:`H`, and beyond the entry age it tends to the Pareto law of the
+index :math:`H`, with the survival :math:`(x / x_l)^{-H}` from the entry age :math:`x_l`
+on. For the Logistic the mode runs to :math:`-\infty` with :math:`1 / \sigma = H`, and
+the limit is the exponential law of the rate :math:`H` from the entry on.
+
 For exact failures alone Kreer, Kızılersü, Guscott, Schmitz and Thomas (2022,
 arXiv:2210.15155) proved that there is a highest point if :math:`H > a_0`. They state
-the converse too (their Corollary 1), but what they prove for it is that the limit law
-is then better than the members next to it, and they leave open whether there can be
-more than one point with a slope of zero.
+the converse too (their Corollary 1). What their proofs show for it is that the limit
+law is then better than the members next to it. Whether there can be more than one
+point with a slope of zero they leave open.
 
 *Proof.* Take :math:`a` and :math:`c = a l + b` for the parameters, so that
 :math:`z_i = a t_i + c`. Write :math:`q = 1 - \Phi(c)`, between 0 and 1, and
@@ -749,6 +768,10 @@ it, so :math:`H > a_0`. It is the highest on the path. At :math:`a \le a_0`
 :math:`P(a) = D \log a - a \sum n_i t_i`, which rises up to :math:`a = H`. And
 :math:`G \to P(a_0)` at :math:`a_0`. So there :math:`\ell < P(a) \le P(a_0) < G(a_1)`:
 the point is the only highest one. By Theorem 3 no single time explains every row.
+
+*Let* :math:`H \le a_0`. Then :math:`G' < 0` on the whole path, so :math:`G < P(a_0) \le
+P(H)`. For :math:`a \le a_0` again :math:`\ell < P(a) \le P(H)`. So no member reaches
+:math:`P(H) = X_+(H)`, and members with :math:`a = H` and :math:`c \to \infty` tend to it.
 
 *Let* :math:`H > a_0` *and no single time explain every row.* An exact failure in a
 window that is open on one side rules :math:`T`, :math:`A` and :math:`X_-` out, and
