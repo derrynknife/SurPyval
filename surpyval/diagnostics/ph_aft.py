@@ -299,6 +299,12 @@ def _view(b: SimpleNamespace, Z: Any, weights: Any = None) -> SimpleNamespace:
         n_l=n[data.mask_l],
         n_i=n[data.mask_i],
         n_t=n[truncated],
+        # (whose each of them is)
+        mask_o=data.mask_o,
+        mask_r=data.mask_r,
+        mask_l=data.mask_l,
+        mask_i=data.mask_i,
+        truncated_mask=truncated,
     )
 
 
