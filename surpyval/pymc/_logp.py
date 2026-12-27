@@ -36,13 +36,17 @@ class Family:
     finite derivatives) for any parameters, the stand-in at which a
     window's bound is evaluated where the bound itself must not be.
     ``large``: whether the graphs of ``F`` and ``S`` are so large that they
-    are better worked out for several ages at once."""
+    are better worked out for several ages at once. ``exact_far_out``: whether
+    the logs of ``F`` and ``S``, and the density, are right however far out
+    they are, so that a unit's chance to reach its window needs no form of its
+    own; one with PyMC 5 then goes without, which takes much less memory."""
 
     log_df: Callable[..., Any]
     log_sf: Callable[..., Any]
     log_ff: Callable[..., Any]
     centre: Callable[..., Any]
     large: bool = False
+    exact_far_out: bool = False
 
 
 def negated(pt: Any, truth: Any) -> Any:
@@ -197,6 +201,7 @@ INVERSE_GAUSSIAN = Family(
     log_sf=_ig_log_sf,
     log_ff=_ig_log_ff,
     centre=lambda pt, mu, lam: mu,
+    exact_far_out=True,
 )
 
 
@@ -262,12 +267,12 @@ def _still() -> Any:
     not last (``_still.py``)."""
     from importlib import import_module
 
-    if not _old_pytensor():
+    if not old_pytensor():
         return import_module("pytensor.gradient").disconnected_grad
     return import_module("surpyval.pymc._still").still
 
 
-def _old_pytensor() -> bool:
+def old_pytensor() -> bool:
     """Whether this is the pytensor of PyMC 5."""
     from importlib import import_module
 
@@ -286,7 +291,7 @@ def _with_slopes(pt: Any, *of: Any) -> Any:
     that cannot be)."""
     out = sum(slope * less for less, slope in of)
     less = sum(less for less, _ in of)
-    if _old_pytensor():
+    if old_pytensor():
         return out + pt.abs(less) ** 1.5
     refuses = pt.gammainc(1.0 + less, 1.0)
     return out + less * (refuses - _still()(refuses))

@@ -430,3 +430,34 @@ def test_log1mexp_next_to_0_2434():
     for at, right in LOG1MEXP:
         found = by_jax(np.asarray(at, dtype=float))
         np.testing.assert_allclose(found, right, rtol=1e-14)
+
+
+def test_an_inverse_gaussian_that_entered_late():
+    # against 300 digits, down to a chance of exp(-546) to enter. With PyMC 5
+    # it is by the family's own logs alone, which are exact so far out
+    mu, lam = pt.dscalars("mu", "lam")
+    term = log_likelihood(
+        sp.InverseGaussian,
+        x=[8.0, 9.0, 30.5],
+        tl=[-INF, -INF, 30.0],
+        **dict(zip(sp.InverseGaussian.parameter_names, (mu, lam))),
+    )
+    of = pytensor.function([mu, lam], [term, *pytensor.grad(term, [mu, lam])])
+    for *at, right in [
+        (
+            12.0,
+            20.0,
+            [-7.807289873787831, -0.1956181774761674, 0.07061226757927623],
+        ),
+        (
+            9.0,
+            80.0,
+            [-4.872788511573999, -0.27305649674299737, 0.020206577508182447],
+        ),
+        (
+            3.0,
+            400.0,
+            [-168.52802096212113, 169.69853276060414, -0.41834361411850846],
+        ),
+    ]:
+        np.testing.assert_allclose(of(*at), right, rtol=1e-8)

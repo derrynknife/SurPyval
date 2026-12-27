@@ -22,7 +22,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
-from surpyval.pymc._logp import Family, log1mexp, negated
+from surpyval.pymc._logp import Family, log1mexp, negated, old_pytensor
 
 #: The log chance of a window below which its rows are taken given it
 STEEP = -1e4
@@ -122,11 +122,14 @@ def _still(value: Any) -> Any:
 def given_window(pt: Any, family: Family, seen: Windowed, p: list) -> Any:
     """What the rows ``seen`` did given their windows, at the parameters
     ``p`` (scalars, or one value a row of ``seen``), as :class:`Given`, or
-    ``None`` where no window has an end inside the support.
+    ``None`` where no window has an end inside the support, or none is to be
+    looked at (``Family.exact_far_out``).
 
     Every row costs the log chance of its window's edge, with no gradient.
     The rest is worked out for the rows that are taken alone, as a rule
     none."""
+    if family.exact_far_out and old_pytensor():
+        return None
     rows_first = importlib.import_module("surpyval.pymc._rows").rows_first
     size = len(seen.places)
 
