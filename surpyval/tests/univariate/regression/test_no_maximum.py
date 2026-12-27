@@ -1498,7 +1498,9 @@ def test_no_family_names_survivors_where_there_are_none(family):
         model = fit(**data)
     assert model.maximum == "no finite maximum"
     said = " ".join(str(w.message) for w in caught)
-    assert "grow without bound" in said
+    # (of the distributional fit the baseline and its coefficient run on
+    # together: which of them is named is a matter of where the search stops)
+    assert "grow without bound" in said or "run on" in said
     assert "survivors" not in said
 
 

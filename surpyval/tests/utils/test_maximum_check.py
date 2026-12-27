@@ -1225,8 +1225,8 @@ def test_a_likelihood_that_is_rounding_is_no_better_answer(monkeypatch):
     in doubles, and its log-likelihood came out at 0: it is -297."""
     ages = {"x": [3, 3, 4, 20], "c": [1, -1, -1, -1], "tl": [0, 0, 0, 18]}
     ages["n"] = [11, 33, 13, 11]
-    # (nothing shows a best answer: the fit is 0.0017 below the law that the
-    # family tends to, if 0.0006 above it by its own rounded likelihood)
+    # (nothing shows a best answer: no member is above the law that the family
+    # tends to. By a rounded likelihood one was, by 0.0006)
     with pytest.warns(UserWarning, match="No finite maximum"):
         model = sp.Gumbel.fit(**ages)
     assert model.maximum == "no finite maximum"
@@ -1238,17 +1238,14 @@ def test_a_likelihood_that_is_rounding_is_no_better_answer(monkeypatch):
         return True
 
     monkeypatch.setattr(optimised_fit._BestExists, "__call__", yes)
-    with pytest.warns(UserWarning, match="stopped short of it") as said:
+    with pytest.warns(UserWarning, match="no other start that was tried"):
         model = sp.Gumbel.fit(**ages)
     assert model.maximum == "unverified"
-    assert model.neg_ll() == pytest.approx(24.74, abs=0.01)
-    # (what it names is a little nearer to the limit, and below it)
-    named = json.loads(str(said[0].message).partition("near init=")[2][:-1])
+    # (it is level with the limit, and no higher)
     data = sp.SurpyvalData(**ages)
-    reached, higher = (
-        likelihood_at(sp.Gumbel, data, at) for at in (model.params, named)
-    )
-    assert reached < higher < best_limit(sp.Gumbel, data).log_likelihood
+    limit = best_limit(sp.Gumbel, data).log_likelihood
+    assert limit - 1e-6 < -model.neg_ll() < limit
+    assert likelihood_at(sp.Gumbel, data, model.params) < limit
 
 
 @pytest.mark.filterwarnings("ignore::UserWarning")

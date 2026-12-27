@@ -50,6 +50,7 @@ from .fitters import bounds_convert
 from .fitters._truncated_maximum import far_out, likelihood_at
 from .fitters.closed_form import closed_form_results
 from .fitters.mle import (
+    MLE_FAILED,
     asked_for,
     better_offset_limit,
     mle,
@@ -1255,13 +1256,15 @@ turnbull_estimator, hr
         # A distribution of the user's own is told what is known of ours
         # (whether a search so near a limit passes its checks can hang on the
         # last digits: one that did not has its own warning, and this in its
-        # place only where it stopped level with the limit)
+        # place only where it stopped level with the limit. A search that came
+        # to nothing, and is back at its start, says only that: it has both)
         passed = maximum in PASSED_CHECKS and warning is None
+        alone = not passed and warning != MLE_FAILED
         if (
             how == "MLE"
             and (passed or maximum == "unverified")
             and self._warn_as_of_ours(
-                surv_data, results, offset, lfp, zi, fixed, hr, not passed
+                surv_data, results, offset, lfp, zi, fixed, hr, alone
             )
         ):
             warning = None

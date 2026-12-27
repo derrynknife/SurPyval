@@ -88,7 +88,7 @@ _LADDER = (
     ("Powell", None, None),
 )
 
-_MLE_FAILED = (
+MLE_FAILED = (
     "MLE Failed; returning the optimiser's starting point "
     "(a probability-plot fit, or a rougher initial guess where "
     "the distribution has none) instead. "
@@ -1618,7 +1618,7 @@ def _unverified_outcome(search: _Search) -> tuple[Any, Any, bool]:
             False,
         )
     if (not res.success) or (np.isnan(res.x).any()):
-        return _MLE_FAILED, None, True
+        return MLE_FAILED, None, True
     return None, None, False
 
 

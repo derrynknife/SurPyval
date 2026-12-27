@@ -776,3 +776,20 @@ def test_what_only_the_search_saw_is_said_of_the_search(fitter):
     text = str(said[0].message)
     assert f"alpha ({model.params[0]:.4g})" in text
     assert "whether other parameters are better is not known" in text
+
+
+def test_a_late_entry_far_out_does_not_hide_the_best_answer():
+    """The rows beside a late entry far out keep their digits: the search
+    ended at a likelihood 5.9 too high, "unverified". The best is by hand, in
+    40 digits."""
+    inf = np.inf
+    model = surv.WeibullAFT.fit(
+        [1.3, 7.0, 1.9, 8.4, 4.3],
+        Z=[0, 1, 1, 0, 2],
+        c=[0, 0, 1, -1, 0],
+        n=[3, 2, 3, 2, 2],
+        tl=[0, 0, 0, 6.9, 0],
+        tr=[2, inf, inf, 9, 5],
+    )
+    assert model.maximum == "not proven"
+    assert -model.neg_ll() == pytest.approx(2.41474096620826, abs=1e-7)
