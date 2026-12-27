@@ -521,22 +521,25 @@ fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b
 
 [[row]]
 section = "One sample, by maximum likelihood"
-models = "LogNormal, LogLogistic, Normal, Logistic, DiscreteWeibull"
+models = "LogNormal, Normal"
 data = "With truncation, any censoring"
 measure = "likelihood"
 exists = "tested"
 exists_on = "where the rows do not settle it, the fit has to beat the simpler laws"
 peaks = "no limit"
-peaks_on = "for the LogNormal and the Normal, on units found failed or still running, with windows shut at both ends among them"
+peaks_on = "on units found failed or still running, with windows shut at both ends among them"
 proven = "some"
-on = "Normal and LogNormal: failures, truncated on either side, or failures and right censored rows, with left truncation"
+on = "any rows in any windows, up to about 100 different ranges and windows (failures at known ages that share a window count once), where the ceiling over all the other laws comes out below the fit"
+on_request = "the same with more different ranges and windows"
 where = [
+    "univariate/parametric/fitters/_normal_ceiling.py",
+    "univariate/parametric/fitters/_curve_ceiling.py",
     "univariate/parametric/fitters/_truncated_maximum.py",
     "univariate/parametric/fitters/one_peak.py",
     "univariate/parametric/fitters/concave.py",
     "Parametric Estimation",
 ]
-examples = ["sp.LogNormal.fit(X, c=C, tl=1)", "sp.Logistic.fit(X, tl=1)"]
+examples = ["sp.LogNormal.fit(X, c=C, tl=1)", "sp.Normal.fit(X, c=C, tl=1, tr=30)"]
 needs = "Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. (An interval that starts where its own window does only says that the unit failed by its end, and one that ends where its window does only that it was running at its start.) Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to."
 needs_is = "enough"
 none_where = "One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running; or, for a LogNormal and a Normal with every unit entered late, the failures come too early: with y the age (its log for a LogNormal) and l its value at entry, their mean y is below sum(y^2 - l^2) / (2 sum(y - l)) over all the units."
@@ -545,11 +548,35 @@ just_enough = [
 ]
 just_short = [
     "sp.LogNormal.fit([2.1, 9, 9, 9], c=[0, 1, 1, 1], tl=[2] * 4)",
-    "sp.Logistic.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])",
+    "sp.Normal.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])",
 ]
 
 [row.proofs]
 peaks = ["proofs/counting_peaks: Theorem 8"]
+fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "LogLogistic, Logistic, DiscreteWeibull"
+data = "With truncation, any censoring"
+measure = "likelihood"
+exists = "tested"
+exists_on = "where the rows do not settle it, the fit has to beat the simpler laws"
+proven = "no"
+where = [
+    "univariate/parametric/fitters/_truncated_maximum.py",
+    "Parametric Estimation",
+]
+examples = ["sp.LogLogistic.fit(X, c=C, tl=1)", "sp.Logistic.fit(X, tl=1)"]
+needs = "Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. (An interval that starts where its own window does only says that the unit failed by its end, and one that ends where its window does only that it was running at its start.) Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to."
+needs_is = "enough"
+none_where = "One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running."
+just_enough = [
+    "sp.LogLogistic.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])",
+]
+just_short = [
+    "sp.Logistic.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])",
+]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -2505,9 +2532,27 @@ inspected = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks
 table = "with"
 models = "LogNormal, Normal"
 families = ["LogNormal", "Normal"]
-cells.left = {failures = "mostly tested, proven", running = "mostly tested, proven", mixed = "mostly tested", inspected = "mostly tested"}
-cells.right = {failures = "mostly tested, proven", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
-cells.both = {failures = "mostly tested, proven", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
+cells.left = {failures = "mostly tested, proven", running = "mostly tested, proven", mixed = "mostly tested, proven", inspected = "mostly tested, proven"}
+cells.right = {failures = "mostly tested, proven", running = "mostly tested, proven", mixed = "mostly tested, proven", inspected = "mostly tested, proven"}
+cells.both = {failures = "mostly tested, proven", running = "mostly tested, proven", mixed = "mostly tested, proven", inspected = "mostly tested, proven"}
+
+[line.proofs.left]
+failures = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
+running = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
+mixed = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
+inspected = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
+
+[line.proofs.right]
+failures = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
+running = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
+mixed = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
+inspected = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
+
+[line.proofs.both]
+failures = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
+running = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
+mixed = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
+inspected = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
 
 [[line]]
 table = "with"
