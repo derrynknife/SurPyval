@@ -349,10 +349,13 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         self, surv_data: SurpyvalData, results: dict
     ) -> bool:
         """The limit as the rate falls to 0 is told in words of its own; then
-        any other that truncated data have."""
-        return self._warn_if_below_the_limit_at_0(
-            surv_data, results
-        ) or self._warn_if_below_a_window_limit(surv_data, results)
+        any other that truncated data have, and last members with ever steeper
+        hazards that are higher all the way (``_warn_of_steeper``)."""
+        return (
+            self._warn_if_below_the_limit_at_0(surv_data, results)
+            or self._warn_if_below_a_window_limit(surv_data, results)
+            or self._warn_of_steeper(surv_data, results)
+        )
 
     def _warn_if_below_the_limit_at_0(
         self, surv_data: SurpyvalData, results: dict
@@ -360,10 +363,7 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         """Warn when the fit is a local maximum, and members next to the
         limit as the rate falls to 0 (``_alternative_base_starts``) are more
         likely: one in 1,500 of the fits to random right-truncated samples.
-        The estimates stay as they are. Or members with ever steeper hazards,
-        on truncated data (``_warn_of_steeper``)."""
-        if self._warn_of_steeper(surv_data, results):
-            return True
+        The estimates stay as they are."""
         params = onp.asarray(results.get("params", []), dtype=float)
         neg_ll = results.get("_neg_ll", onp.nan)
         if (

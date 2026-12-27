@@ -222,7 +222,7 @@ def test_ages_far_from_0():
         for shape in np.linspace(0.236, 0.243, 71)
         for at_end in np.linspace(3.3, 3.7, 81)
     )
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     assert -1e-6 < -model.neg_ll() - best < 1e-3
     assert model.params[0] == pytest.approx(0.2394, abs=1e-4)
 

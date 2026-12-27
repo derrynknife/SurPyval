@@ -55,7 +55,9 @@ def _fit(kind, name, x, Z):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         model = getattr(surv, kind)(_mine(name)).fit(x, Z)
-    return model, [str(w.message) for w in caught]
+    # (that the name is one of ours is told too, once: it is not of the fit)
+    said = [str(w.message) for w in caught]
+    return model, [each for each in said if "a name of its own" not in each]
 
 
 @pytest.mark.parametrize("kind", ["AFT", "PH"])

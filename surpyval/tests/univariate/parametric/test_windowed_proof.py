@@ -495,7 +495,7 @@ def test_a_lower_peak_is_not_proven():
 def test_a_maximum_just_above_ranges_that_touch():
     """Its log-likelihood is 1.3e-7 above that of failures gathered at 2,
     where one range ends and the other starts. There is a maximum, and the
-    fit says nothing else."""
+    fit is shown to be it."""
     data = sp.SurpyvalData(
         [[1, 2], [2, 9]], c=[2, 2], n=[3, 3], tl=[1, -INF], tr=[7, 9]
     )
@@ -503,7 +503,7 @@ def test_a_maximum_just_above_ranges_that_touch():
     limit = tm.best_limit(sp.GumbelLEV, data)
     assert limit.kind == "one age"
     assert 1e-7 < -model.neg_ll() - limit.log_likelihood < 2e-7
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     found = wp.check_fit(sp.GumbelLEV, data, model.params)
     assert found.gap is not None
     assert wp.has_maximum(sp.GumbelLEV, data)[0] is True

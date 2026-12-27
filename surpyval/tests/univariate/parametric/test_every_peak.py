@@ -373,7 +373,8 @@ def test_a_limit_that_is_higher_is_no_peak_and_is_told():
         model = sp.Gompertz.fit(**data)
     assert len(said) == 1
     text = str(said[0].message)
-    assert "shape falls to -inf" in text and "-2.703367" in text
+    assert "each unit fails at its entry or never" in text
+    assert "-2.703367" in text
     assert -model.neg_ll() == pytest.approx(-4.005525, abs=1e-5)
     assert model.maximum == "local maximum" and model.other_peaks == []
 

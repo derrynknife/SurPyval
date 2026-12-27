@@ -30,6 +30,10 @@ pass, on this branch: copy them from there.
 | every-peak-on-one-curve and truncated (whichever is second) | `tests/univariate/parametric/test_every_peak.py::test_a_likelihood_next_to_1_is_no_peak` | refused with `NoFiniteMaximumError` | any age after 114.67 and up to 130.61 explains every row: proofs/truncated |
 | the same | `tests/univariate/parametric/test_curve_ceiling.py::test_a_fit_on_its_way_to_a_limit_is_not_called_proven` | the check is `"none"` | truncated proves that these data have no best answer |
 | the same | `tests/utils/test_maximum_check.py::test_a_proven_fit_names_its_theorem`, the truncated Weibull | that there is a best one is proven too, by Theorem 7 of proofs/truncated: no "argued" | truncated |
+| every-peak-on-one-curve and #2374 (whichever is second) | `test_gompertz_right_truncated.py::test_the_higher_of_two_peaks`, `regression/test_gompertz_any_unit.py::test_ages_far_from_0` | `"verified"` | the ceiling on the one curve proves these fits |
+| every-peak-on-one-curve and truncated | `test_windowed_proof.py::test_a_maximum_just_above_ranges_that_touch`, `test_windowed_check.py::test_what_a_fit_with_late_entry_rests_on` | `"verified"`; the theorem is that of proofs/counting_peaks | the same |
+| the same | `test_every_peak.py::test_a_limit_that_is_higher_is_no_peak_and_is_told` | truncated's words for the limit ("each unit fails at its entry or never") | one warning: that of a proven limit goes before `_warn_of_steeper` |
+| #2360 after regressions | `regression/test_users_law_by_our_name.py`, `_fit` | leaves out the warning that the name is one of ours | #2360 (77ce38fcc) tells of the name |
 | gompertz-frailty-any-unit and regressions (whichever is second) | `tests/univariate/regression/test_gompertz_any_unit.py::test_a_regression[PH-...]` | `"verified"` in every unit | regressions proves the plain Gompertz PH fit |
 | #2360 after equivalence | `tests/univariate/test_profile_proof.py::test_nothing_is_claimed_of_another_life_by_the_same_name` | refused with `ValueError` ("Weibull (changed)") | #2360: a changed law is no longer the family of its name, and both models need a law whose scale the clock can stretch |
 | #2360 after regressions, multistate | the doctests of `name_of_ours` (`regression/_log_age.py`) and `own_name` (`utils/aliases.py`) | the class `Mine` changes `Hf` | #2360 |
@@ -103,6 +107,9 @@ Not in the list: failures of one branch by itself, which its author has.
   peak on the curve goes before the one over the valley or the entry, and does
   not wipe it out where there is none; `_one_curve.py` and `_existence.py` ask
   `known_class`; the record's rows are joined by `fix_ep.py`, `fix_ep2.py`.
+- every-peak-on-one-curve with truncated, `distributions/gompertz.py`,
+  `_warn_if_below_a_limit`: the limit at a rate of 0, then `_warn_if_below_a_window_limit`,
+  and `_warn_of_steeper` last, so that a fit has one warning.
 - #2360 with repair, `renewal/_no_maximum.py`, `life_of`: by `is_own`, not by the
   type; `g1_shortfall` stays gone (repair has it elsewhere).
 - complexity: `_covered_windows` is taken out of `covered`, and `_check_weights`
