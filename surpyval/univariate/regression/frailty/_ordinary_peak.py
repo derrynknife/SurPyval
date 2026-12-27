@@ -112,3 +112,30 @@ def warn_ordinary(what: str, instead: str) -> None:
         "a usual variance",
         instead,
     )
+
+
+#: What the printout says of such a fit, as the repair models' does
+LOCAL_LINE = (
+    "\nMaximum: local. The likelihood has no highest point on this data, and"
+    "\n      these are the estimates at an ordinary peak of it. See"
+    "\n      model.maximum_check()."
+)
+#: What to do about a variance of 0 there, in place of a likelihood ratio
+NO_INTERVAL = "a fit at a local maximum has no other interval for it"
+
+
+def refuse_likelihood_ratio(model: Any) -> None:
+    """Refuse the likelihood-ratio bounds of a fit at a local maximum.
+
+    (Nor is a bootstrap named as the way out: failures that are together at
+    the end of their groups are so in every resample of the groups, whose
+    refits run off.)"""
+    # (60 refits of the usual example of one: an upper bound of 3,161 for the
+    # shape, where Wald's is 19, and 40 of the refits not at a maximum)
+    if model.maximum == "local maximum":
+        raise ValueError(
+            "There is no likelihood-ratio bound here: the fit is a local "
+            "maximum of a likelihood with no highest point, and a likelihood "
+            "ratio is taken from the highest. Use method='wald' (the bounds "
+            "about this peak)."
+        )

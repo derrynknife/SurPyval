@@ -118,23 +118,18 @@ that from a variance of about 3. 60 nodes keep within 1e-6 up to about 10,
 - **Late entry, `"units"`, Weibull.** Convexity in `nu` holds. Concavity in
   `phi` is not shown for `H(x) - H(tl)`.
 - **Intervals and left censoring.** Concave at each variance (Theorem 15), convex
-  plus known over `nu` (Theorem 9a). What is left, and how it might go:
-  - *A variance without end.* `P(0)` is infinite: a group with units still running
-    only, or found failed only, has a likelihood that goes to 1 as its effect runs
-    off, so the integral over `w` diverges. Such groups add at most 0 at any
-    variance. The others add at most `log M_theta` plus the log of a finite
-    integral, as in Theorem 3. That bounds the end for gamma and lognormal; the
-    inverse Gaussian has its form in `mu = nu^2`.
-  - *Next to 0.* With `l(w)` the log-likelihood of a group given its effect, the
-    lognormal's slope in theta is `E[l'^2 + l''] / 2` given the data. An inspected
-    unit has `l' = E[1 - t]`, `t` an exponential variable between `H(L)` and `H(R)`:
-    between `1 - H(R)` and `1 - H(L)`. The gamma and the inverse Gaussian want a
-    formula of their own. The plane at the best fit without a frailty bounds all
-    variances at once, `l_0 + sum log E[u^(r_g)]`, but its slope at 0 is never
-    below 0 for the lognormal: it loses `l''`, so it can't show that 0 is best.
-  - *The integrals* have no closed form for the gamma either. Lemma 4's rule wants a
-    bound on `|exp(-u A) - exp(-u B)|` in a strip.
-  - *Existence*: which directions separate, with inspected units.
+  plus known over `nu` (9a). Whether there is a best answer: Theorems 16 to 18, in
+  `_inspected_existence.py`. A gathering direction is one that separates the held
+  groups with a level for each, so `utils.no_maximum_proof.prove` answers both. Left:
+  - *That a fit is it*: `_inspected_variance_proof.py`, on request, gamma and
+    lognormal: 58 of 60 random fits (3 to 8 groups of 2 to 5) proven, mostly in
+    about a second; in the other two a variance without end was not ruled out. The
+    first form of the bound next to 0 (Theorem 19) left a range of 1e-7; 19a, with
+    the fourth derivative near 1 only, cures that. The inverse Gaussian's
+    integral is not covered.
+  - *Not known*: a gathering direction; a Weibull whose units were all looked at
+    once; an inverse Gaussian with a group found failed as a whole.
+  - Theorem 17a is sharper where every held group has a failure. Not coded.
 - **Gamma and LogNormal baselines.** The log of the cumulative hazard is not
   convex in the parameters. The convexity in `nu` holds, so a box proof would
   need boxes in the baseline's parameters only, at a few values of `nu`.

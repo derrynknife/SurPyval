@@ -443,7 +443,7 @@ def cover(
 
 
 def _intervals(
-    profile: _Profile,
+    profile: Any,
     best: float,
     limit: float,
     low: float,
@@ -459,6 +459,8 @@ def _intervals(
         lambda nu: 0.5 * G / nu,
         lambda nu: 1e-14 * G * (1.0 + np.abs(np.log(nu))),
     )
+    # (another known part, where the profile has one of its own)
+    half_log = getattr(profile, "known", None) or half_log
     root = Known(
         lambda mu: G * np.sqrt(mu),
         lambda mu: 0.5 * G / np.sqrt(mu),
@@ -509,7 +511,7 @@ def _intervals(
 
 
 def _ladder(
-    profile: _Profile, low: float, last: float, theta: float
+    profile: Any, low: float, last: float, theta: float
 ) -> "list[tuple[float, float]]":
     """The intervals to begin with: widening away from the fit."""
     G = float(profile.atoms.G)

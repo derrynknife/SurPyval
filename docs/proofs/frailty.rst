@@ -337,6 +337,163 @@ log-likelihood rises. The better of the two best points is the highest of all.
 :math:`\theta > 0`, :math:`\chi` is the log of a mean of :math:`z^D e^{-z}` over
 more than one value of :math:`z`, which is lower. :math:`\blacksquare`
 
+**Units inspected.** The rest of this section is about a Weibull or an Exponential
+baseline with one cause, where units may also be *inspected*: found to have failed
+between the ages :math:`L < R`. With :math:`L = 0` a unit is *found failed*. Write
+:math:`y_x` for the atom of a unit at the age :math:`x`. A failure has one atom,
+:math:`y_f`, a unit still running one, and a unit inspected two, :math:`y_L` and
+:math:`y_R` (:math:`y_R` alone where :math:`L = 0`). Call the atoms of the running
+units and the :math:`y_L` *floors* (their hazard may only be small) and the
+:math:`y_R` *roofs*. All of them span :math:`\mathbb{R}^d`. Given its frailty a unit
+has, with :math:`H_m = e^{y_m \cdot \phi + o_m}`, the likelihood
+:math:`b \, u H_f e^{-u H_f}` but for a constant, :math:`e^{-u H}`, or
+:math:`e^{-u H_L} - e^{-u H_R}`.
+
+A direction :math:`v` now *separates* if :math:`v \cdot y = 0` for every failure,
+:math:`v \cdot y \le 0` for every floor and :math:`v \cdot y \ge 0` for every roof,
+no shape falls, and one of these is strict or a shape with a failure rises. For
+failures and running units this is the definition above.
+
+**Theorem 16.** *(Units inspected, a variance in a bounded range.)* *Take the gamma,
+lognormal or inverse Gaussian. (a) If some direction separates,* :math:`\ell` *has
+no highest point, over all parameters or at any one* :math:`\theta`. *(b) If none
+does, and for a Weibull some unit is a failure or was inspected with* :math:`L >
+0`, *then* :math:`\ell` *has a highest point at each* :math:`\theta` *and over each
+range* :math:`[0, \Theta]`.
+
+*Proof.* (a) Go along :math:`v`. Given the frailties no unit's likelihood falls:
+:math:`H_f` stays, floors fall, roofs rise. One rises strictly, at every
+:math:`u > 0`, or :math:`\log b` does. So the mean over the
+frailties rises.
+
+(b) Take :math:`(\phi_n, \theta_n)` with :math:`\theta_n \le \Theta`,
+:math:`\ell \ge -M`, and :math:`r_n = |\phi_n| \to \infty`, and pass to a part with
+:math:`\phi_n / r_n \to v`. No shape falls along :math:`v`. Every unit's
+likelihood given :math:`u` is at most a constant, times :math:`b \le r_n` for a
+failure. Suppose that :math:`v` breaks one of the conditions, by :math:`\delta >
+0`, at some unit. With the :math:`c` of Lemma 1's proof for this :math:`\Theta`, for which
+:math:`E[u^{\pm c}]` is bounded, and a constant :math:`K`, that unit's likelihood is
+at most
+
+- :math:`K b \min((u H_f)^c, (u H_f)^{-c})` for a failure;
+- :math:`e^{-u H} \le K (u H)^{-c}` for a floor (for :math:`y_L` too, as
+  :math:`e^{-u H_L} - e^{-u H_R} \le e^{-u H_L}`);
+- :math:`1 - e^{-u H_R} \le (u H_R)^c` for a roof (:math:`c \le 1`).
+
+The mean is at most :math:`K' r_n e^{-c \delta r_n / 2}` for large :math:`n`, and all
+the other units together add at most a power of :math:`r_n`. So :math:`\ell \to
+-\infty`, a contradiction. Hence :math:`v` keeps every condition. As the atoms span
+and :math:`v \ne 0`, some :math:`v \cdot y \ne 0`, and that condition is strict:
+:math:`v` separates, a contradiction. So the points as good as a given one are
+bounded. A Weibull's shape stays away from 0 on them: as :math:`b \to 0` with
+:math:`\phi` bounded, a failure's :math:`\log b \to -\infty`, and
+:math:`H_R - H_L \to 0` for a unit inspected with :math:`L > 0`, whose likelihood is
+at most :math:`(u (H_R - H_L))^c`, with a mean that goes to 0 evenly in
+:math:`\theta`. As in Theorem 2, :math:`\ell` is continuous, and there is a best point.
+:math:`\blacksquare`
+
+*Where a Weibull has only running units and units found failed,* the best shape can be
+0, which is no Weibull: *open here*.
+
+What is left is a variance without end. A group is *held* if it has a failure, or
+a floor and a roof (of one unit or of two). A group that is not held has only
+running units, or only units found failed, and a frailty near 0 or a very large one
+explains it whole. Let :math:`U` be the directions that keep the shape and along
+which, in each held group, all atoms move alike (:math:`v \cdot y` is one number for
+the group). Call :math:`v` *gathering* if it is not in :math:`U`, no shape falls
+along it, and in every held group no floor is above a roof, no failure below a floor
+and none above a roof, in :math:`v \cdot y`, and the failures are level. (For
+failures and running units a gathering direction as defined above is one here.)
+
+**Theorem 17.** *(Units inspected, gamma and lognormal, a variance without end.)*
+*If no direction separates and none is gathering, some group is held, and for a
+Weibull some unit is a failure or was inspected with* :math:`L > 0`, *then*
+:math:`\ell` *has a highest point over all* :math:`\phi` *and* :math:`\theta`, *at
+a* :math:`\theta` *that is 0 or finite.*
+
+*Proof.* By Theorem 16 it is enough that :math:`\ell(\phi_n, \theta_n) \to -\infty`
+whenever :math:`\theta_n \to \infty`. A group that is not held adds at most 0. As
+the density of :math:`w` is at most :math:`M_\theta \to 0` (Theorem 3), a held one
+has at most the likelihood :math:`M_\theta J_g(\phi)`, :math:`J_g` the integral of
+its likelihood over all :math:`w`. That does not change along :math:`U`: adding one
+number to all :math:`y_m \cdot \phi` of a group only moves :math:`w`. So let
+:math:`\phi_n'` be :math:`\phi_n` less its part in :math:`U`, and
+:math:`r_n = |\phi_n'|`. The shape is the same in both, so :math:`b \le r_n`.
+
+For a failure alone the integral is :math:`b` but for a constant; for a floor
+:math:`H` and a roof :math:`H'` it is
+
+.. math::
+
+    \int_{-\infty}^{\infty} e^{-e^w H} (1 - e^{-e^w H'}) \, dw = \log\left( 1 +
+    \frac{H'}{H} \right) ,
+
+and for the unit with both, :math:`e^{-u H_L} - e^{-u H_R}`, it is
+:math:`\log(H_R / H_L)`, less than that. With the other units of the group at most a
+constant, or that times :math:`b` for a failure, :math:`J_g \le K (1 + r_n)^{N}`,
+:math:`N` the units.
+
+*If* :math:`r_n` *is bounded on a part,* so is every :math:`J_g`, and
+:math:`\ell \to -\infty` with :math:`\log M_\theta`. *Otherwise*
+:math:`\phi_n' / r_n` tends on a part to some :math:`v` of length 1, at right angles
+to :math:`U` and so not in it, along which no shape falls. It is not gathering, so in some
+held group it breaks a condition by :math:`\delta > 0`. If a floor is above a roof,
+:math:`J_g` is at most :math:`K r_n^N \log(1 + e^{-\delta r_n / 2})`. If a failure is
+below a floor, or above a roof, :math:`u H_f e^{-u H_f} e^{-u H} \le u H_f e^{-u H}`
+has the integral :math:`H_f / H`, and :math:`u H_f e^{-u H_f} (1 - e^{-u H'}) \le u^2
+H_f H' e^{-u H_f}` has :math:`H' / H_f`. If two failures are not level, :math:`u^2 H_f
+H_{f'} e^{-u (H_f + H_{f'})}` has at most :math:`\min(H_f, H_{f'}) / \max(H_f,
+H_{f'})`. All go to 0 faster than any power of :math:`r_n`, while the other
+:math:`J_g` grow by powers of it at most. So :math:`\ell \to -\infty`.
+:math:`\blacksquare`
+
+*For failures and running units* Theorem 17 asks for more than Theorem 3, and does not
+replace it: a covariate alone can be gathering here, with no shape that rises. It is
+enough that no direction with a rising shape is gathering wherever every held group
+has a failure:
+
+**Theorem 17a.** *(Every held group with a failure.)* *Let the baseline be a Weibull
+and take Theorem 17, with a failure in every held group. Then its claim holds if no
+direction is gathering along which the shape rises. For an Exponential it holds with
+no condition on gathering directions.*
+
+*Proof.* By Theorem 16 it is enough that :math:`\ell \to -\infty` along any
+:math:`(\phi_n, \theta_n)` with :math:`\theta_n \to \infty`. Suppose that
+:math:`\ell \ge -M` on a part. In a held group with the failures :math:`D_g \ge 1` all
+other factors are at most 1, so :math:`J_g \le K b^{D_g}` (:math:`b = 1` for the
+Exponential). If :math:`b_n` is bounded on a part, :math:`\log M_\theta \to -\infty`
+decides. Otherwise :math:`b_n \to \infty` on a part. As :math:`M_\theta \to 0`, each
+:math:`J_g` is then at least a constant times a power of :math:`1 / b_n`. By the bounds
+in the proof of Theorem 17 each of the conditions of a gathering direction is broken by
+:math:`\phi_n` by no more than :math:`C (1 + \log b_n)`: with
+:math:`v = \phi_n / b_n` by no more than :math:`\varepsilon_n \to 0`. As in Lemma 2,
+Farkas' lemma gives a solution with 0 in place of :math:`\varepsilon_n` and the shape
+1: a gathering direction with a rising shape, a contradiction. :math:`\blacksquare`
+
+**Theorem 18.** *(Units inspected, inverse Gaussian.)* *If no direction separates,
+for a Weibull some unit is a failure or was inspected with* :math:`L > 0`, *and every
+group has a unit that is not one found failed, then* :math:`\ell` *has a highest
+point, at a* :math:`\theta` *that is 0 or finite.*
+
+*Proof.* As Theorem 5. With :math:`\kappa = 1 / \theta`, :math:`u = \kappa y` and
+every :math:`S = \kappa H`, which only moves the level, a group adds
+:math:`\kappa + \log \int_0^\infty \mathcal{L}_g(y) \, e^{-\kappa^2 y / 2} \, p(y) \,
+dy`, :math:`\mathcal{L}_g(y)` its likelihood given :math:`y` with :math:`S` in place
+of :math:`H`. The weight beside :math:`p` is at most :math:`e`, and
+:math:`E[y^{\pm 1/4}]` under :math:`p` is finite, so the proof of Theorem 16 (b) holds
+for all :math:`\kappa \in [0, 1]`, and there is a best point over them. It is not at
+:math:`\kappa = 0`: the slope there of a group's part is the limit of :math:`1 -
+\kappa E[y]`, the mean given the data. A unit that is a failure, still running or
+inspected with :math:`L > 0` puts a factor :math:`e^{-S y}`, :math:`S > 0`, in
+:math:`\mathcal{L}_g`, so that mean stays bounded and the slope is 1. With Theorem 16
+for :math:`\theta \le 1` the better of two best points is the highest of all.
+:math:`\blacksquare`
+
+A group in which every unit was found failed is left out for a reason: there
+:math:`E[y]` grows as :math:`1 / \kappa`, and the slope is :math:`1 - 1 / P`, with
+:math:`P < 1` the chance of its data at :math:`\kappa = 0`: below 0. With enough of
+such groups the likelihood may be highest where the variance has no end: *open*.
+
 **What this says of each model.**
 
 .. list-table::
@@ -360,6 +517,9 @@ more than one value of :math:`z`, which is lower. :math:`\blacksquare`
        or if one is gathering with a rising shape for every cause and there are
        more failures than groups with one. *Open:* the other data with a
        gathering direction.
+   * - Weibull or Exponential, one cause, with units inspected
+     - None if a direction separates (Theorem 16). Enough for one: Theorems 17,
+       17a and 18. ``maximum_exists`` says so by 16, 17 and 18.
 
 Without covariates, a Weibull has a gathering direction exactly where all
 failures of every group are at the group's last age. (With
@@ -909,6 +1069,258 @@ there and one step :math:`h \le 0.12` times the value at the end, at most
 K)` of the integral to the bound above. The factor grows
 without end as :math:`\nu \to 0`, where Theorem 10 (a) takes over from the rule.
 
+**Units inspected: next to a variance of 0, and the integral.** What follows is
+for a Weibull or an Exponential baseline with one cause, some of the units inspected
+(Theorems 15 to 18). ``maximum_check()`` rests on it for the gamma and the lognormal.
+Let
+:math:`\mathcal{L}(u)` be a group's likelihood given its frailty at some
+:math:`\phi`, a product with a factor :math:`u H_f e^{-u H_f}` for each failure (times
+:math:`b / x_f`, left out), :math:`e^{-u H}` for each running unit and
+:math:`e^{-u H_L} - e^{-u H_R}` for each unit inspected.
+
+**Theorem 19.** *(Next to a variance of 0, units inspected.)* *For the gamma and the
+inverse Gaussian let* :math:`M` *be at least* :math:`|\mathcal{L}^{(4)}|` *on*
+:math:`u \ge 0`. *Then*
+
+.. math::
+
+    E[\mathcal{L}(u)] \le \mathcal{L}(1) + \frac{\theta}{2} \mathcal{L}''(1) +
+    \frac{\mu_3}{6} \mathcal{L}^{(3)}(1) + \frac{\mu_4}{24} M ,
+
+*with* :math:`\mu_3 = 2 \theta^2`, :math:`\mu_4 = 3 \theta^2 + 6 \theta^3` *for the
+gamma and* :math:`\mu_3 = 3 \theta^2`, :math:`\mu_4 = 3 \theta^2 + 15 \theta^3` *for
+the inverse Gaussian. For the lognormal let the derivatives be those of* :math:`w
+\mapsto \mathcal{L}(e^w)`, *at 0, and* :math:`M` *at least the size of its fourth:
+then the same holds with* :math:`\mu_3 = 0`, :math:`\mu_4 = 3 \theta^2`. *With*
+:math:`-M` *in place of* :math:`M` *the right side is a lower bound.*
+
+*Proof.* Taylor's formula at 1 (at 0 for :math:`w`) with the remainder of the fourth
+order, and the central moments of the laws: the mean is 1 (0) and the variance
+:math:`\theta`. :math:`\blacksquare`
+
+*The numbers* :math:`M`. The derivatives of a product are sums over its factors by
+Leibniz's rule, so :math:`M` is 24 times the coefficient of :math:`t^4` in the product
+of :math:`\sum_j c_j t^j / j!`, :math:`c_j` at least the size of the factor's derivative
+of order :math:`j`. In :math:`u`: :math:`c_j = H^j` for a running unit,
+:math:`H_f^j (e^{-1} + j)` for a failure, and :math:`H_R^j` for a unit inspected, whose
+derivative lies between :math:`-H_R^j` and :math:`H_L^j`, but for the sign. In
+:math:`w` a derivative turns :math:`z^k e^{-z}`, :math:`z = u H`, into :math:`(k z^k -
+z^{k+1}) e^{-z}`, and :math:`z^k e^{-z} \le (k / e)^k`: numbers that do not depend on
+:math:`\phi`, twice those of a running unit for a unit inspected with :math:`j \ge 1`,
+and 1 for :math:`j = 0`.
+
+These :math:`M` take the worst of every frailty at once, and leave only a very
+small range of :math:`\theta`. Near 1 much less will do:
+
+**Theorem 19a.** *(The same, with the fourth derivative near 1 only.)* *Let* :math:`t`
+*be* :math:`u - 1` *for the gamma and* :math:`w` *for the lognormal,*
+:math:`\mathcal{L}` *a function of it, and* :math:`0 < r < 1`. *Let* :math:`M_r` *be at
+least* :math:`|\mathcal{L}^{(4)}|` *for* :math:`|t| \le r`, :math:`\mathcal{L} \le e^{-D}`
+*everywhere* (:math:`D` *the failures of the group*), :math:`\mu_8 = \theta^4 (105 +
+2380 \, \theta + 7308 \, \theta^2 + 5040 \, \theta^3)` *for the gamma and* :math:`105
+\, \theta^4` *for the lognormal, and* :math:`P = 2 e^{-r^2 / (2 \theta (1 + r))}`
+*for the gamma and* :math:`2 e^{-r^2 / 2 \theta}` *for the lognormal. Then*
+:math:`E[\mathcal{L}]` *differs from*
+
+.. math::
+
+    \mathcal{L}(0) + \frac{\theta}{2} \mathcal{L}''(0) + \frac{\mu_3}{6}
+    \mathcal{L}^{(3)}(0)
+
+*(the derivatives in* :math:`t`) *by at most*
+
+.. math::
+
+    \frac{\mu_4}{24} M_r + P e^{-D} + \sqrt{\mu_8 P} \left( \frac{\mathcal{L}(0)}{r^4}
+    + \frac{|\mathcal{L}'(0)|}{r^3} + \frac{|\mathcal{L}''(0)|}{2 r^2} +
+    \frac{|\mathcal{L}^{(3)}(0)|}{6 r} \right) .
+
+*Proof.* Let :math:`T(t)` be Taylor's polynomial of the third order. Where
+:math:`|t| \le r`, :math:`|\mathcal{L} - T| \le M_r t^4 / 24`. Where :math:`|t| > r`,
+:math:`0 \le \mathcal{L} \le e^{-D}`, as :math:`z e^{-z} \le e^{-1}` for a failure and
+the other factors are at most 1; and :math:`|t|^j \le t^4 / r^{4 - j}` for
+:math:`j \le 3`, with :math:`E[t^4 ; |t| > r] \le \sqrt{\mu_8 \, \Pr(|t| > r)}`.
+So it remains that :math:`\Pr(|t| > r) \le P` and that :math:`\mu_8` is the eighth
+central moment. The first: Chernoff's bound for the gamma is :math:`e^{-\nu (r -
+\log(1 + r))}` above and :math:`e^{-\nu (-r - \log(1 - r))}` below, with :math:`r -
+\log(1 + r) \ge r^2 / 2 (1 + r)` and :math:`-r - \log(1 - r) \ge r^2 / 2`; for the
+normal it is :math:`e^{-r^2 / 2 \theta}` on each side. The second: the cumulants of the
+gamma are :math:`\kappa_k = (k - 1)! \, \theta^{k - 1}`, and
+
+.. math::
+
+    \mu_8 = 105 \kappa_2^4 + 210 \kappa_4 \kappa_2^2 + 280 \kappa_3^2 \kappa_2 +
+    56 \kappa_5 \kappa_3 + 28 \kappa_6 \kappa_2 + 35 \kappa_4^2 + \kappa_8 .
+    \quad \blacksquare
+
+*The numbers* :math:`M_r`. With :math:`\ell_k` at least the size of the derivative
+of order :math:`k` of :math:`\log \mathcal{L}` for :math:`|t| \le r`,
+
+.. math::
+
+    M_r = \mathcal{L}(0) \, e^{r \ell_1} \left( \ell_1^4 + 6 \ell_1^2 \ell_2 + 3
+    \ell_2^2 + 4 \ell_1 \ell_3 + \ell_4 \right) .
+
+They add up over the rows. In :math:`u` a failure has :math:`1 / u - H`, :math:`-u^{-2}`,
+:math:`2 u^{-3}`, :math:`-6 u^{-4}`, and a running unit :math:`-H` and three times 0. A
+unit inspected has the same numbers as a failure but for :math:`H`, and adds
+:math:`-\kappa_1, \kappa_2, -\kappa_3, \kappa_4`: the cumulants of a variable
+:math:`\tau` between :math:`A = H_L` and :math:`B = H_R` with a density in proportion to
+:math:`e^{-u \tau}`, as :math:`e^{-u A} - e^{-u B} = u \int_A^B e^{-u \tau} d \tau`. With
+:math:`\Delta = B - A`: :math:`A \le \kappa_1 \le \min(B, A + 1 / u)`,
+:math:`\kappa_2 \le \min(u^{-2}, \Delta^2 / 4)`, and with :math:`Y = \tau - A`, whose
+moments are at most those of an exponential variable, :math:`|\kappa_3| \le
+E|\tau - E \tau|^3 \le \min(\Delta \kappa_2, 4 E[Y^3] + 4 E[Y]^3) \le \min(\Delta
+\kappa_2, 28 u^{-3})`, and :math:`|\kappa_4| \le E(\tau - E \tau)^4 + 3 \kappa_2^2`, the
+first at most :math:`\min(\Delta^2 \kappa_2, 3 E[Y^4]) \le \min(\Delta^2 \kappa_2, 72
+u^{-4})`. (:math:`E(Y - \mu)^4 \le E Y^4 - 4 \mu E Y^3 + 6 \mu^2 E Y^2`, and
+:math:`E Y^3 \ge \mu E Y^2`, so it is at most :math:`E Y^4 + 2 \mu^2 E Y^2 \le 3 E
+Y^4`.) In :math:`w`, with :math:`k_j = u^j \kappa_j`, the four are :math:`1 - k_1`,
+:math:`-k_1 + k_2`, :math:`-k_1 + 3 k_2 - k_3` and :math:`-k_1 + 7 k_2 - 6 k_3 + k_4`; a
+failure has :math:`1 - u H` and three times :math:`-u H`, a running unit
+:math:`-u H` four times.
+
+*The slope at 0.* Given :math:`u = 1`, let :math:`\tau_i` be an exponential variable of
+mean 1 known to lie between the :math:`H_L` and the :math:`H_R` of the unit
+:math:`i` inspected. As :math:`e^{-u A} - e^{-u B} = u \int_A^B e^{-u t} dt`, the log of
+that factor has the first derivative :math:`-E[\tau_i] + 1` and the second
+:math:`\mathrm{Var}(\tau_i) - 1` at :math:`u = 1`. With :math:`m` the failures and the
+units inspected of the group, and :math:`X` the sum of the :math:`H` of its failures
+and running units,
+
+.. math::
+
+    \frac{\mathcal{L}''(1)}{\mathcal{L}(1)} = \Big( m - X - \sum_i E[\tau_i] \Big)^2
+    - m + \sum_i \mathrm{Var}(\tau_i) ,
+
+and for the lognormal :math:`m - X - \sum_i E[\tau_i]` is added. Without a unit
+inspected these are the slopes of Theorem 10 (b).
+
+*How it is used.* Let :math:`B` be a simplex about a point :math:`\phi_0`, on which
+the shape stays above 0. (Next to a shape of 0 a unit inspected has
+:math:`\mathcal{L}(1) \to 0`, and there is no bound.) Theorem 19 or 19a says that
+:math:`E[\mathcal{L}] \le \mathcal{L}(1) (1 + \theta x_g(\phi, \theta))` and
+:math:`\ge \mathcal{L}(1) (1 + \theta y_g(\phi, \theta))`. Let :math:`F` be at least
+:math:`\sum_g x_g` on :math:`B` for all :math:`\theta \le \theta_1`, and
+:math:`y_g \le y_g(\phi_0, \theta)` for those :math:`\theta`, with :math:`1 + \theta_1
+y_g > 0`. As :math:`\log(1 + t) \le t`,
+
+.. math::
+
+    \ell(\phi, \theta) \le \ell_0(\phi) + \theta F \quad (\phi \in B) , \qquad
+    \ell(\phi_0, \theta) \ge \ell_0(\phi_0) - \theta q , \quad
+    q = \sum_g \max\left( 0, - \frac{\log(1 + \theta_1 y_g)}{\theta_1} \right) ,
+
+the second as :math:`-\log(1 + \theta y) / \theta` rises with :math:`\theta` where
+:math:`y < 0`.
+
+*The numbers at* :math:`\theta_1` *serve for every smaller variance.* Hold
+:math:`r` in Theorem 19a at the value taken for :math:`\theta_1`. What
+:math:`x_g` adds to :math:`\frac12 \mathcal{L}''(0) / \mathcal{L}(0)` is then made of
+:math:`\mu_3 / \theta`, :math:`\mu_4 / \theta`, :math:`P / \theta` and
+:math:`\sqrt{\mu_8 P} / \theta`, times numbers that do not depend on
+:math:`\theta`. The first two rise with it. With :math:`P = 2 e^{-c / \theta}`,
+:math:`c = r^2 / 2 (1 + r)` for the gamma and :math:`r^2 / 2` for the lognormal, the
+last two rise as long as :math:`\theta \le c`: the slope of :math:`-c / \theta -
+\log \theta` is :math:`(c / \theta - 1) / \theta`, and :math:`\mu_8` has a power of 4
+to spare. The code takes :math:`\theta_1 \le 0.1` and :math:`r = \min(0.9, \sqrt{120
+\, \theta_1})`, so :math:`c \ge \min(0.21, 31 \, \theta_1) > \theta_1`. So
+:math:`x_g(\phi, \theta) \le x_g(\phi, \theta_1)`, and in the same way
+:math:`y_g(\phi, \theta) \ge y_g(\phi, \theta_1)`.
+
+The proof of Theorem 10 (b) needs no more than these two and the
+concavity in :math:`\phi`, which is Theorem 15. For :math:`B` take :math:`d + 1`
+tangent planes of :math:`\ell_0` whose slopes have 0 inside their simplex, a number
+:math:`\delta > 0`, and the points where all the planes are at least
+:math:`\ell_0(\phi_0) - \delta`: a simplex, whose corners are known. On its edge
+:math:`\ell_0 \le \ell_0(\phi_0) - \delta`. So if the :math:`F` and :math:`q` that are
+worked out on it give :math:`\theta_1 \max(F + q, 0) < \delta`, the condition of
+Theorem 10 (b) holds, and :math:`\ell \le \max \ell_0 + \theta_1 \max(F, 0)` for
+all :math:`\phi` and all :math:`\theta \le \theta_1`.
+
+*The bounds on* :math:`B`. An :math:`H` is an exponential of a linear function and
+:math:`\mathcal{L}(1)` is log-concave in :math:`\phi`, so the first is highest and
+lowest, and the second lowest, at a corner. :math:`E[\tau_i]` rises with both ends,
+and :math:`\mathrm{Var}(\tau_i) = 1 - \Delta^2 e^{-\Delta} / (1 - e^{-\Delta})^2` with
+:math:`\Delta = H_R - H_L`. The third derivative over :math:`\mathcal{L}` is
+:math:`s_1^3 + 3 s_1 s_2 + s_3`, with :math:`s_k` the derivatives of :math:`\log
+\mathcal{L}`: :math:`s_1` is the bracket above, :math:`-m \le s_2 \le 0`, and
+:math:`|s_3| \le 2 m + \sum_i \Delta_i`, as the third cumulant of a variable in a range
+of :math:`\Delta` with a variance of at most 1 is at most :math:`\Delta`.
+
+**Lemma 5.** *(The integral, units inspected.)* *Let* :math:`f(w) = \mathcal{L}(e^w)
+e^{\nu (w - e^w)}` *for the gamma, or* :math:`\mathcal{L}(e^w) e^{-\nu w^2 / 2}` *for the
+lognormal, let* :math:`w_0` *be its highest point, and put*
+
+.. math::
+
+    K = m + \nu \quad \text{(gamma)}, \qquad K = m + \nu + \nu \max(-w_0, 0) +
+    \sqrt \nu \quad \text{(lognormal)}, \qquad h \le \min(0.33 / \sqrt K, 0.12) .
+
+*The trapezoid rule with the step* :math:`h` *over the whole line is off by less than*
+:math:`3 e^{-45}` *of the integral. Cut off on each side where* :math:`f` *has fallen
+to* :math:`e^{-45}` *of its highest value or less, at the distance* :math:`T`, *it
+loses at most* :math:`1.01 \, e^{-45} (1 + 45 h / T)` *of the integral on each.*
+
+*Proof.* Let :math:`0 < d \le 1`, :math:`z = e^{w \pm i d}`, :math:`u = |z|` and
+:math:`\delta = -\log \cos d`. For a unit inspected
+
+.. math::
+
+    \left| e^{-z A} - e^{-z B} \right| = \Big| z \int_A^B e^{-z t} dt \Big|
+    \le u \int_A^B e^{-u t \cos d} dt = \frac{e^{-u A \cos d} - e^{-u B \cos d}}
+    {\cos d} ,
+
+and for a failure :math:`|z e^{-z H}| = (\cos d)^{-1} (u \cos d) e^{-u H \cos d}`. So
+:math:`|\mathcal{L}(z)| \le (\cos d)^{-m} \mathcal{L}(e^{w - \delta})`. Put
+:math:`w = x + \delta` in the integral of :math:`|f(w \pm i d)|`.
+
+- *Gamma.* The size of :math:`e^{\nu (w \pm i d - z)}` is :math:`e^{\nu (w - e^w \cos
+  d)} = e^{\nu \delta} e^{\nu (x - e^x)}`. So the integral is at most :math:`(\cos
+  d)^{-(m + \nu)}` times :math:`I`, that of :math:`f`.
+- *Lognormal.* The size of the density is :math:`e^{\nu d^2 / 2 - \nu (x +
+  \delta)^2 / 2}`, so the integral is at most :math:`(\cos d)^{-m} e^{\nu d^2 / 2 - \nu
+  \delta^2 / 2} E[e^{-\nu \delta x}] \, I`, the mean under :math:`f / I`. As
+  :math:`-(\log f)'' \ge \nu`, the variance of :math:`x` is at most :math:`1 / \nu`
+  under that law and under it times any :math:`e^{s x}` (Brascamp and Lieb), so
+  :math:`E[e^{-\nu \delta (x - E x)}] \le e^{\nu \delta^2 / 2}`. And
+  :math:`E[x] \ge w_0 - \nu^{-1/2}`, as in the proof of Lemma 4. What is left is at
+  most :math:`(\cos d)^{-m} \exp(\nu d^2 / 2 + \nu \delta (\max(-w_0, 0) +
+  \nu^{-1/2}))`.
+
+As :math:`\delta \le 0.62 \, d^2`, both are at most :math:`\exp(0.62 \, d^2 K)`.
+The error is at most :math:`2 / (e^{2 \pi d / h} - 1)` times this and :math:`I`
+(Trefethen and Weideman). If :math:`\sqrt K \ge 6` take :math:`d = 6 / \sqrt K`: the
+exponents leave :math:`114 - 0.62 \cdot 36 > 45`. If not, :math:`d = 1`:
+:math:`\max(19 \sqrt K, 52.3) - 0.62 K \ge 45` for :math:`\sqrt K \le 6`.
+
+*The ends.* :math:`\log f` is concave (proof of Theorem 15). Let it have fallen by
+:math:`\Delta \ge 45` at the distance :math:`T`. Up to there :math:`f` is at least
+:math:`f(w_0) e^{-\Delta t / T}`, so :math:`I \ge f(w_0) (1 - e^{-\Delta}) T /
+\Delta`. Past it :math:`f` is at most :math:`f(w_0) e^{-\Delta t / T}`, whose integral
+is :math:`f(w_0) e^{-\Delta} T / \Delta`; the sum has at most one step times
+:math:`f(w_0) e^{-\Delta}` more. Divide, and note that :math:`\Delta e^{-\Delta}` falls.
+:math:`\blacksquare`
+
+The slopes in :math:`\phi` are integrals of the same kind: a factor
+:math:`e^{-u A} - e^{-u B}` becomes :math:`u A e^{-u A}` or :math:`u B e^{-u B}`, a
+running unit's :math:`e^{-u H}` becomes :math:`u H e^{-u H}`, and a failure's a power of
+:math:`u` more. Each is log-concave and adds at most 1 to :math:`m`. Its highest point
+is its own. Of what multiplies :math:`f`, only :math:`x / (e^x - 1)`,
+:math:`x = u (B - A)`, falls with :math:`w`, at a rate of at most :math:`x`; as
+:math:`(\log f)'' \le -\nu` for the lognormal, that moves the highest point down by at
+most :math:`x_0 / \nu`, :math:`x_0` its value at :math:`w_0`. So :math:`m + 1 + \max
+x_0` in place of :math:`m` in :math:`K` will do for all of them. *The ends.* On the left
+:math:`x / (e^x - 1)` grows by at most :math:`(e^{x_0} - 1) / x_0 \le e^{x_0}`, and
+the others fall; on the right a factor :math:`u H` or :math:`x / (1 - e^{-x})` grows
+by at most :math:`e^t` at the distance :math:`t`. So where :math:`f` has fallen by
+:math:`50 + x_0` on the left and :math:`50 + t` on the right, each of these has fallen
+by 50 from its value at :math:`w_0`, and so from its own highest. The errors are a
+share of each part, not of their sum.
+
+The inverse
+Gaussian's integral with units inspected is *not covered* by this lemma.
+
 **The Cox fit with a gamma frailty.** It has as many parameters as failure times,
 and with Efron's ties it is not a likelihood of the form above. ``CoxFrailty``
 maximises the *integrated* likelihood of Therneau, Grambsch and Pankratz (2003),
@@ -1120,8 +1532,10 @@ What is not proven here
   :math:`\theta = 0` and another at 0.64.
 - *Units inspected* (intervals, and units found failed): Theorems 9a and 15 hold,
   so at each variance a climb has one height to reach, and a ceiling over all
-  variances can be had. On which data there is a best answer, the two ends of the
-  variance, and the integrals' error are not written out.
+  variances can be had. Theorems 16 to 18 say on which data there is a best answer;
+  with a gathering direction it is not known. A fit in hand is shown to be the best
+  for the gamma and the lognormal, by ``maximum_check()``. For the inverse Gaussian
+  the error of the integrals is not written out.
 - *Other baselines*, the Gamma and the LogNormal among them: the hazards are not
   exponentials of linear functions. Theorem 9a holds, and nothing else is shown.
 - *How many peaks* there can be over the variance, but for the Exponential of

@@ -74,9 +74,19 @@ FRAILTY = {
 }
 
 
-@pytest.mark.parametrize("which", FRAILTY)
-def test_every_frailty_model_says_it_too(which):
-    model = copy.copy(FRAILTY[which]())
+CAUSES = {
+    "causes, Cox": lambda: sp.CompetingRisksProportionalHazards.fit(
+        X, Z=Z, e=["a", "b"] * 4
+    ),
+    "one cause": lambda: sp.FineGray.fit(X, Z=Z, e=["a", "b"] * 4, event="a"),
+}
+
+
+@pytest.mark.parametrize("which", [*FRAILTY, *CAUSES])
+def test_the_frailty_and_the_competing_risks_models_say_it_too(which):
+    """Those of competing risks, whose covariance is called through
+    ``value_method``, said nothing."""
+    model = copy.copy({**FRAILTY, **CAUSES}[which]())
     names = [
         name
         for name in ("covariance", "standard_errors")

@@ -25,7 +25,24 @@ in `surpyval/univariate/regression/frailty/`.
 | Theorem 4 | `_variance_proof.tied_at_the_end` | more failures than groups with one, by count | `test_their_likelihood_grows_without_end` |
 | Theorem 13a | `proportional_hazards.cox_separation` | exact arithmetic | its own tests |
 
-Twelve breaks were made on purpose, in the lines of Lemma 3's ceiling, the slopes
+Units inspected, in `_inspected_variance_proof.py` and `_inspected_existence.py`,
+with their tests in `test_frailty_inspected_proof.py` and
+`test_frailty_inspected_existence.py`:
+
+| Theorem's line | Code | What could differ | Test |
+|---|---|---|---|
+| Theorems 16 to 18 | `has_maximum`, `_nothing_gathers`, `_own_columns` | the levels; the directions `U`; which groups are held | `test_gathering_against_its_definition` |
+| Theorem 15, the integrals of Lemma 5 | `Data.terms`, `Data.nodes` | `m + 1` and `x_0` for the slopes; counts | `test_the_likelihood_and_its_slopes`, `test_the_ceiling_at_one_variance` |
+| Theorem 17, the end | `_end` | held groups only; the highest density; columns left out | `test_a_variance_without_end` |
+| Theorem 19a, the numbers | `_taylor`, `_remainder`, `_logs_near_1` | `m`, counts, the size of the slopes near 1 | `test_the_mean_next_to_a_variance_of_0`, `test_the_eighth_moment_and_the_tails` |
+| "How it is used", the simplex | `_simplex` | `delta` against the value at the middle | `test_the_simplex_that_the_best_cannot_leave` |
+| "How it is used", the bound | `_beside_none`, `_q` | the slack of the fit without a frailty | `test_nothing_is_higher_next_to_no_frailty` |
+
+Seven breaks there; two were not caught at first (the ceiling 1e-6 too low, and `F`
+left out next to 0). The tests now take the best point at the variance too, and
+all seven are.
+
+For failures and running units, twelve breaks were made on purpose, in the lines of Lemma 3's ceiling, the slopes
 `F` of the gamma and the lognormal, the chord, the planes, the lognormal's end,
 `_free_groups` and Theorem 12 (a factor dropped or halved, a count left out). A
 test failed each time but for `R` in `_free_groups`, which hardly matters at a
