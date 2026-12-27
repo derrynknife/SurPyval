@@ -26,9 +26,8 @@ an item's:
   without a frailty. So the points as good as the fit are a closed and
   bounded set.
 
-That a nested fit is the highest is not proven: a ceiling has to cover two
-variances, and the :math:`J` of a cluster is an integral with no closed
-form."""
+That a nested fit is the highest is proven on request where both variances
+are above 0 (:mod:`surpyval.recurrent._nested_frailty_proof`)."""
 
 from __future__ import annotations
 
@@ -52,6 +51,7 @@ from surpyval.utils.frailty_proof import (
     best_points,
     prove,
     proves_none,
+    runs_to_the_end,
 )
 from surpyval.utils.intensity_proof import process_of
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
@@ -111,6 +111,7 @@ def histories(
     n: NDArray,
     windows: Windows,
     slopes: "NDArray | None" = None,
+    at_end: bool = False,
 ) -> "Histories | None":
     """The :class:`Histories` of the clusters that were watched for some
     time; ``None`` where one that was not has an event, or where a count is
@@ -122,7 +123,7 @@ def histories(
         return None
     if not n.sum() > 0:
         return None
-    return Histories(S, n, windows, slopes)
+    return Histories(S, n, windows, slopes, at_end)
 
 
 def shared_histories(
@@ -161,8 +162,17 @@ def shared_histories(
             np.ones(first.size, dtype=int),
             layout.group[first],
         ),
+        at_end=_all_at_the_end(layout),
     )
     return None if found is None else (found, line)
+
+
+def _all_at_the_end(layout: Any) -> bool:
+    """Whether every event is at the last age of its own cluster."""
+    last = np.full(layout.n_events.size, -np.inf)
+    np.maximum.at(last, layout.group, layout.x)
+    at = layout.event
+    return bool(np.all(layout.x[at] == last[layout.group[at]]))
 
 
 #: The clusters up to which a proof is made at every fit, by the frailty.
@@ -345,12 +355,15 @@ def check_shared(model: Any) -> Verdict:
     return told._replace(better=(better, told.better[1]))
 
 
-def has_maximum(model: Any) -> "tuple[bool | None, str]":
+def has_maximum(
+    model: Any, by_the_fit: bool = True
+) -> "tuple[bool | None, str]":
     """Whether the likelihood of a fitted ``SharedFrailtyModel``,
     ``NestedFrailtyModel`` or ``CauseSpecificFrailty`` has a maximum on its
     data, over every intensity and every variance, and why: ``True``,
-    ``False``, or ``None`` where it is not known."""
-    if getattr(model, "maximum_gap", None) is not None:
+    ``False``, or ``None`` where it is not known. Without ``by_the_fit`` a
+    fit that is proven to be the maximum is not taken as an answer."""
+    if by_the_fit and getattr(model, "maximum_gap", None) is not None:
         return True, "the fit is proven to be the maximum"
     lik = getattr(model, "_lik", None)
     if lik is None:
@@ -378,10 +391,14 @@ def has_maximum(model: Any) -> "tuple[bool | None, str]":
     if found is None:
         return None, "the log intensity is not known to be a line"
     h, lines = found
+    if h.rises is not None:
+        return None, "of a spline it is only known where the fit is proven"
+    nested = getattr(lik, "n_frailty", 1) == 2
     phi, edges = _coordinates(h, dists, lines, bases, coefs, span)
     if edges:
         with np.errstate(all="ignore"):
-            none = len(dists) == 1 and proves_none(law(h, edges), phi)
+            none = not nested and len(dists) == 1
+            none = none and proves_none(law(h, edges), phi)
         if none:
             return False, "the likelihood rises as the shape falls to 0"
         return None, (
@@ -389,6 +406,11 @@ def has_maximum(model: Any) -> "tuple[bool | None, str]":
             "highest as the shape goes to 0"
         )
     family = law(h)
+    if h.at_end and not nested and runs_to_the_end(family, phi):
+        return False, (
+            "the likelihood rises to a limit as the shape and the "
+            "variance run off, and reaches it nowhere"
+        )
     with np.errstate(all="ignore"):
         # (a ceiling at one variance is only found where no direction leaves
         # the likelihood level or rising, and these are the same at each)
@@ -400,6 +422,11 @@ def has_maximum(model: Any) -> "tuple[bool | None, str]":
         tied = tied_at_the_end(lik.dist, lik.layout, model.family)
         if tied is not None:
             return False, tied
+    if off is None and not nested and _skewed_to_the_left(family):
+        return True, (
+            "the logs of the ends are skewed to the left, so that some "
+            "point is above the limit as the shape and the variance run off"
+        )
     if off is None:
         return None, (
             "the shape may run off with a variance that does, as where every "
@@ -408,6 +435,25 @@ def has_maximum(model: Any) -> "tuple[bool | None, str]":
     return True, (
         "the likelihood falls away as the intensity or a variance runs off"
     )
+
+
+def _skewed_to_the_left(family: Family) -> bool:
+    """Whether a log-normal frailty has a maximum though every event is at
+    the end of its cluster's watch: every cluster has one, was watched once
+    and from age 0 on a power law, without covariates. The limit as the
+    shape runs off is a Normal law of the ends, on the log of age, and next
+    to it the likelihood is that of a law skewed to the left."""
+    h = family.h
+    if not (isinstance(family, LogNormal) and h.at_end):
+        return False
+    v = h.windows.high
+    if np.any(h.n != 1) or v.size != h.G or h.S.size != 2:
+        return False
+    if np.any(np.isfinite(h.windows.low)) or not np.ptp(v) > 0:
+        return False
+    z = (v - v.mean()) / v.std()
+    # (beyond what rounding the logs can make of ends that are close together)
+    return bool(np.mean(z**3) < -1e-9 - 1e-11 / v.std())
 
 
 def prove_shared(
@@ -430,7 +476,7 @@ def prove_shared(
     k = len(dist.parameter_names)
     with np.errstate(all="ignore"):
         phi = np.r_[line.to(params[:k]), params[k + 1 :]]
-        whole = law(h, _edge_of(dist, h, 1))
+        whole = law(h, edge_of(dist, h, 1))
         if in_fit:
             whole = _for_a_fit(whole, family)
         verdict = prove(whole, phi, params[k])
@@ -459,10 +505,7 @@ def tied_at_the_end(dist: Any, layout: Any, family: str) -> "str | None":
     without a bounded number. So the likelihood has no bound."""
     if family not in ("gamma", "lognormal") or process_of(dist) is None:
         return None
-    last = np.full(layout.n_events.size, -np.inf)
-    np.maximum.at(last, layout.group, layout.x)
-    at_end = layout.x[layout.event] == last[layout.group[layout.event]]
-    if not (np.all(at_end) and np.any(layout.n_events >= 2)):
+    if not (np.any(layout.n_events >= 2) and _all_at_the_end(layout)):
         return None
     shape = getattr(dist, "_shape_parameter", "the shape")
     return (
@@ -480,29 +523,53 @@ def no_best_shape(
     """Why a shared-frailty process has no maximum with ``dist`` as its
     intensity, where that is proven: :func:`tied_at_the_end`; or a power law
     where nothing was watched from age 0, and the likelihood rises as the
-    shape falls to 0 (:func:`surpyval.utils.frailty_proof.proves_none`). It
-    needs no fit.
+    shape falls to 0 (:func:`surpyval.utils.frailty_proof.proves_none`); or
+    one event at most to a cluster, at its end, and a gamma frailty
+    (:func:`surpyval.utils.frailty_proof.runs_to_the_end`). It needs no
+    fit.
 
     With ``part`` the model is one end of a nested frailty, where the other
-    variance is 0. That the likelihood has no bound there is so of the nested
-    model too; the second is not, and is not asked.
+    variance is 0. That the likelihood has no bound there, or that it rises
+    in one direction whatever the frailty, is so of the nested model too. That
+    it stays below a limit is not, and is not asked.
     """
     tied = tied_at_the_end(dist, layout, family)
     if tied is not None:
         return tied
+    if not Z.shape[1] and process_of(dist) is not None:
+        # (a direction: with covariates ``regression._separation`` has it)
+        if np.all(layout.x[layout.event] == layout.x.max()):
+            shape = getattr(dist, "_shape_parameter", "the shape")
+            return (
+                "The shared-frailty fit has no maximum: the likelihood keeps "
+                f"rising as {shape} runs off, whatever the variance of the "
+                "frailty (every event is at the very end of all that was "
+                "watched). Watch for longer, or fit HPP."
+            )
     law = _LAWS.get(family)
     found = None if part else shared_histories(dist, layout, Z)
     if law is None or found is None:
         return None
     h, _ = found
-    edges = _edge_of(dist, h, 1)
+    phi = np.zeros(h.S.size)
+    phi[1] = 1.0
+    phi[0] = np.log(h.S[0] / h.at(phi[None]).A.sum())
+    shape = getattr(dist, "_shape_parameter", "the shape")
+    if h.at_end and runs_to_the_end(law(h), phi):
+        return (
+            "The shared-frailty fit has no maximum: the likelihood rises "
+            f"to a limit as {shape} and the variance of the frailty run "
+            "off, and reaches it nowhere (every event is at the very end of "
+            "what was watched of its own cluster, one to a cluster). Watch "
+            "for longer, or leave out 'frailty'."
+        )
+    edges = edge_of(dist, h, 1)
     if not edges:
         return None
-    phi = np.zeros(h.S.size)
+    phi[1] = 0.0
     phi[0] = np.log(h.S[0] / h.at(phi[None]).A.sum())
     if not proves_none(law(h, edges), phi):
         return None
-    shape = getattr(dist, "_shape_parameter", "the shape")
     return (
         "The shared-frailty fit has no maximum: the likelihood keeps rising "
         f"as {shape} falls to 0, whatever the variance of the frailty "
@@ -528,7 +595,7 @@ def ordinary_peak(
     if law is None or found is None:
         return None
     h, line = found
-    whole, edges = law(h), _edge_of(dist, h, 1)
+    whole, edges = law(h), edge_of(dist, h, 1)
     phi = np.zeros((1, h.S.size))
     phi[0, 1] = 1.0
     at, values = [], []
@@ -558,7 +625,7 @@ def ordinary_peak(
     return np.r_[line.back(at[k][:2]), theta, at[k][2:]], theta
 
 
-def _edge_of(dist: Any, h: Histories, slope: int) -> "tuple[int, ...]":
+def edge_of(dist: Any, h: Histories, slope: int) -> "tuple[int, ...]":
     """The position ``slope`` of a power law's shape, where its likelihood
     does not fall away as the shape goes to 0: nothing was watched from age
     0 with it. Empty for any other."""
@@ -579,7 +646,7 @@ def _coordinates(
 ) -> "tuple[NDArray, tuple[int, ...]]":
     """Where the baselines' parameters ``bases`` and the coefficients
     ``coefs`` of each type are in ``phi``, and the shapes with an edge
-    (:func:`_edge_of`). A type of no line has a constant rate, over an age in
+    (:func:`edge_of`). A type of no line has a constant rate, over an age in
     units of ``span``."""
     phi: list = []
     edges: tuple = ()
@@ -589,7 +656,7 @@ def _coordinates(
             if line is None:
                 phi.append(np.log(base * span))
             else:
-                edges += _edge_of(dist, h, at + 1)
+                edges += edge_of(dist, h, at + 1)
                 phi.append(line.to(base))
             phi.append(coef)
             at += phi[-2].size + coef.size
