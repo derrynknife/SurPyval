@@ -687,13 +687,7 @@ def _fit(
     model.longest_gap = d.longest
     model._ref = d.ref
     model._data = d
-    model.data = {
-        "x": np.column_stack([d.x_lo, d.x]) if d.i_int.size else d.x,
-        "c": d.c,
-        "n": d.n,
-        "tl": d.tl,
-        "services": d.services,
-    }
+    model.data = d.to_arrays()
     model._neg_ll = -float(
         log_lik(dist, d, list(answer.theta), shape, answer.core)
     )
@@ -1043,6 +1037,7 @@ class ServiceAgeingFitter:
             The count of items in each row.
         tl : array_like or float, optional
             Late entry: the age at which each item came under observation.
+            An item found failed (``c = -1``) failed between then and ``x``.
         rate : {"exponential", "power"}, optional
             The shape of the rate of ageing in the time ``s`` since a
             service: ``exp(b s)`` (the default) or ``1 + (s / theta)^p``.

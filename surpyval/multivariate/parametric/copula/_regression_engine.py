@@ -27,7 +27,7 @@ from surpyval.univariate.regression._likelihood import log_window
 from surpyval.utils.linalg import numerical_gradient, numerical_hessian
 
 from ._inference import ParameterLayout
-from ._small_windows import dim_rows, with_small_windows
+from ._small_windows import dim_rows, from_the_start, with_small_windows
 from .archimedean import (
     AMHCopula,
     ClaytonCopula,
@@ -131,7 +131,7 @@ class SeriesAt:
     ) -> dict:
         """The arrays ``Copula._prepare_dim`` gives the likelihood, with
         each row's margin at its own covariates."""
-        c = onp.asarray(c, dtype=int)
+        x, c = from_the_start(self.series.lower, x, c, xl, xr)
         interval, exact = c == 2, c == 0
         # (an interval row's point value is not read)
         point = onp.full(c.shape, 0.5)
