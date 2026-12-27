@@ -1438,8 +1438,8 @@ Other measures
      - Open
      - Open
      - Open
-     - Open
-     -
+     - At the fit, *argued* (Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel and GumbelLEV with no offset, no window and no parameter held, on failures at two different ages, or on two or more at one age and a unit found failed before it or running after it; and in one common window, for the Weibull, Gumbel, GumbelLEV, Normal and LogNormal, where the ceiling over all parameters shows it)
+     - ``univariate/parametric/fitters/direct_moments_and_spacings.py``, ``univariate/parametric/fitters/spacings_in_a_window.py``
    * - Every family with ``how="MSE"``
      - Any that it takes
      - MSE

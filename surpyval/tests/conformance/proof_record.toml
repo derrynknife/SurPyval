@@ -2199,11 +2199,17 @@ section = "Other measures"
 models = "Every family with ``how=\"MPS\"``"
 data = "Any that it takes"
 measure = "MPS"
-exists = "not known"
-proven = "no"
-where = []
+exists = "when proven"
+proven = "some"
+on = "Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel and GumbelLEV with no offset, no window and no parameter held, on failures at two different ages, or on two or more at one age and a unit found failed before it or running after it; and in one common window, for the Weibull, Gumbel, GumbelLEV, Normal and LogNormal, where the ceiling over all parameters shows it"
+where = [
+    "univariate/parametric/fitters/direct_moments_and_spacings.py",
+    "univariate/parametric/fitters/spacings_in_a_window.py",
+]
 examples = [
     "sp.Weibull.fit(X, how=\"MPS\")",
+    "sp.GumbelLEV.fit(X, how=\"MPS\")",
+    "sp.Weibull.fit(X, how=\"MPS\", tl=0.5)",
     "sp.Gamma.fit(X, how=\"MPS\")",
     "sp.Weibull.fit(X, how=\"MPS\", offset=True)",
 ]
