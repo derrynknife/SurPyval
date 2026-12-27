@@ -318,6 +318,45 @@ def test_ages_that_all_but_agree(law):
         np.testing.assert_allclose(found, like[1:], rtol=1e-5)
 
 
+@pytest.mark.parametrize("law", SEVEN)
+@pytest.mark.parametrize("apart", [1e-15, 1e-14, 1e-12, 1e-11])
+def test_what_no_double_holds_is_not_called_the_best(law, apart):
+    """Of ages that agree to 13 digits or more the parameters cannot hold
+    the best answer: the next double can be higher by more than the gap. Such
+    fits are searched as before."""
+    x = 5.0 * (1.0 + apart * np.array([-3.0, -1.0, 0.0, 1.0, 2.0, 5.0]))
+    x, n = np.unique(x, return_counts=True)
+    c = np.zeros(x.size, dtype=int)
+    family = f"{law}_"
+    found = direct.solve_spacings(getattr(sp, law), x, c, n)
+    if apart <= 1e-14:
+        assert found is None
+        return
+    assert found is not None
+    rows = direct._rows(family, x, c, n.astype(float))
+    place, scale = found.params
+
+    def product(place):
+        logs = law in ("Weibull", "LogLogistic", "LogNormal")
+        with mp.workdps(40):
+            y = [mp.log(mp.mpf(v)) if logs else mp.mpf(v) for v in x]
+            if law in ("Weibull", "LogLogistic"):
+                z = [mp.mpf(scale) * (v - mp.log(mp.mpf(place))) for v in y]
+            else:
+                z = [(v - mp.mpf(place)) / mp.mpf(scale) for v in y]
+            z = [-v for v in reversed(z)] if law == "GumbelLEV" else z
+            kind = {"Normal": "normal", "LogNormal": "normal"}.get(law)
+            if kind is None:
+                kind = "logistic" if "Logistic" in law else "smallest"
+            total = chance(kind, -mp.inf, z[0]) + chance(kind, z[-1], mp.inf)
+            return total + sum(chance(kind, a, b) for a, b in zip(z, z[1:]))
+
+    assert rows is not None and np.all(n == 1)
+    here = product(place)
+    for other in (np.nextafter(place, 0), np.nextafter(place, 9)):
+        assert product(other) - here < 1e-6
+
+
 @pytest.mark.parametrize("law", ["Normal", "Logistic", "GumbelLEV"])
 def test_ages_far_above_the_others(law):
     """The chance after the last is 0 to the family's own arithmetic, and
@@ -356,8 +395,8 @@ def test_other_fits_by_spacings_are_searched(law):
 
 def test_a_family_with_another_chance_is_searched(monkeypatch):
     x = np.array([13.0, 15.0, 18.0, 25.0, 31.0, 33.0])
-    # (of the second no difference of chances says anything)
-    alike = 1000.0 + x * 1e-11
+    # (of the second the difference of two chances says nothing)
+    alike = np.r_[np.nextafter(13.0, 0.0), x]
     for ages in (x, alike):
         assert sp.Weibull.fit(ages, how="MPS").optimizer == "direct"
     own = Weibull_.ff
