@@ -1148,6 +1148,7 @@ def prepare_regression_fit(
     center: bool = False,
     w: "npt.ArrayLike | float | None" = None,
     absorbs: "Callable[[SurpyvalData, dict], bool] | None" = None,
+    solved: bool = False,
 ) -> tuple[SurpyvalData, tuple]:
     """Common head of every parametric-regression ``fit``.
 
@@ -1167,7 +1168,9 @@ def prepare_regression_fit(
 
     ``absorbs(data, fixed)`` says, for a family that needs it, whether the
     baseline takes in a constant among the covariates
-    (:func:`alias_coefficients`).
+    (:func:`alias_coefficients`). With ``solved`` the fit is that of the
+    likelihood alone, and is worked out here where it needs no search
+    (:func:`_without_a_search`): ``data._direct``, which is then the start.
     """
     data = SurpyvalData(x, c, n, t, group_and_sort=False, w=w)
     # A one-dimensional Z is a single covariate (one value per row), as
@@ -1290,9 +1293,28 @@ def prepare_regression_fit(
         )
     data._answer = answer
 
+    transform, inv_trans, const, fixed_idx, not_fixed = bounds_convert(
+        data.x, bounds, fixed, param_map
+    )
+    data._direct = direct = (
+        _without_a_search(
+            kind or "",
+            fitter,
+            data,
+            fixed,
+            (transform, inv_trans, const),
+            free_parameters(fitter, fixed, pmap),
+        )
+        if solved
+        else None
+    )
     user_init = init is not None and len(np.atleast_1d(init)) > 0
     if not user_init:
-        init = default_init()
+        init = (
+            default_init()
+            if direct is None
+            else inv_trans(const(direct.res.x))
+        )
     elif centring is None or not centring.maps_back:
         init = np.array(init)
     else:
@@ -1301,9 +1323,6 @@ def prepare_regression_fit(
         with np.errstate(all="ignore"):
             init = centring.from_origin(np.asarray(init, dtype=float))
 
-    transform, inv_trans, const, fixed_idx, not_fixed = bounds_convert(
-        data.x, bounds, fixed, param_map
-    )
     with np.errstate(all="ignore"):
         init_t = transform(init)[not_fixed]
     init_t = finite_start(
@@ -3863,24 +3882,29 @@ def _without_a_search(
     kind: str,
     fitter: Any,
     data: SurpyvalData,
-    fun: Callable,
-    transform: Callable,
+    fixed: dict,
+    maps: "tuple[Callable, Callable, Callable]",
     free: "list[int]",
 ) -> "SearchVerdict | None":
     """The answer of a fit whose likelihood is solved by Newton's steps
     (``_direct_weibull``), proven to be the maximum; ``None`` for any other
     fit, and where the likelihood there is not what the solution says: some
-    function of the family was replaced. ``free`` are the positions of the
-    parameters searched: a coefficient that is not is of a covariate that the
-    others say already, and 0."""
+    function of the family was replaced. ``maps`` are the ``transform``,
+    ``inv_trans`` and ``const`` of the search, and ``free`` the positions of
+    the parameters searched: a coefficient that is not is of a covariate that
+    the others say already, and 0."""
+    if not set(fixed) <= set(getattr(fixed, "aliased", ())):
+        return None
+    transform, inv_trans, const = maps
     k = fitter.k_dist
     found = solve(kind, fitter.dist, data, [i - k for i in free if i >= k])
     if found is None:
         return None
-    x = np.asarray(transform(found.params), dtype=float)[free]
-    if not np.all(np.isfinite(x)):
-        return None
-    value = float(fun(x))
+    with np.errstate(all="ignore"):
+        x = np.asarray(transform(found.params), dtype=float)[free]
+        if not np.all(np.isfinite(x)):
+            return None
+        value = float(make_objective(fitter, data, inv_trans, const)(x))
     size = max(abs(value), float(np.sum(data.n)), 1.0)
     if not abs(value - found.neg_ll) <= 1e-8 * size:
         return None
@@ -3949,6 +3973,7 @@ def fit_log_linear(
         kind=kind if log_linear else None,
         center=center,
         w=w,
+        solved=log_linear,
     )
     (
         init_t,
@@ -4029,15 +4054,7 @@ def fit_log_linear(
             return far_start(kind, fitter.dist, data, began[: fitter.k_dist])
 
         inside = getattr(data, "_inside", None)
-        plain = log_linear and set(fixed) <= set(getattr(fixed, "aliased", ()))
-        direct = _without_a_search(
-            kind if plain else "",
-            fitter,
-            data,
-            fun,
-            transform,
-            free_parameters(fitter, fixed, pmap),
-        )
+        direct = getattr(data, "_direct", None)
         if direct is not None:
             verdict = direct
         elif inside is None:

@@ -63,9 +63,10 @@ def by_autograd(monkeypatch, fit):
     """The same fit with the second derivatives of the search's scale."""
     solved = skeleton._without_a_search
 
-    def without(kind, fitter, data, fun, *rest):
-        verdict = solved(kind, fitter, data, fun, *rest)
+    def without(kind, fitter, data, fixed, maps, free):
+        verdict = solved(kind, fitter, data, fixed, maps, free)
         verdict.res.information = None
+        fun = skeleton.make_objective(fitter, data, *maps[1:])
         derivatives = skeleton.search_derivatives(fun, verdict.res.x)
         return verdict._replace(derivatives=derivatives)
 
