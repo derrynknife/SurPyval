@@ -26,7 +26,7 @@ dependencies = [
     "scipy>=1.13",
     "pandas>=2.2.2",
     "matplotlib>=3.10",
-    "formulaic>=1.2",
+    "formulaic>=1.2.1",
     "numdifftools>=0.9.42",
     "joblib",
     # The units= label (#845), imported only when a unit is given

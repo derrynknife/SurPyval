@@ -1067,7 +1067,7 @@ def categories_kept(model_spec: Any, df: pd.DataFrame) -> Any:
     categories, and that are computed from a pandas ``string`` column of
     ``df``, held to that.
 
-    A model saved by an earlier version on pandas 2 can have such a term
+    A model saved by an earlier version on pandas 2 or 3.0 can have such a term
     (``dose.case_when([(dose == "4", "3")])``), which is now read as
     numbers (#2446); ``formulaic`` would write the number into the column
     of every level.

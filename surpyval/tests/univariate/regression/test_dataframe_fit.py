@@ -708,7 +708,7 @@ def test_a_name_in_backticks_is_not_a_part_of_it():
     assert "'my dose'" in named and "'dose'" not in named
 
 
-# -- a recode of text, on pandas 2 and 3 -------------------------------------
+# -- a recode of text, on every pandas ---------------------------------------
 
 _RECODE = "dose.case_when([(dose == '4', '3')])"
 
@@ -730,12 +730,13 @@ _RECODE = "dose.case_when([(dose == '4', '3')])"
         ("I(dose.map(float) * 2)", [2, 4, 8]),
         # a DataFrame made in the formula has such columns too
         ("I(dose.to_frame()['dose'].map(lambda v: v))", [1, 2, 4]),
+        ("I(dose.to_frame().map(lambda v: v)['dose'])", [1, 2, 4]),
     ],
 )
 def test_issue_2446_a_recode_of_a_string_column_is_read_as_it_is(
     formula, kept
 ):
-    # On pandas 2 these gave text of dtype ``object``: categories
+    # Before pandas 3.1 these gave text of another type: categories
     df = _spelt_frame().assign(
         gap=pd.Series(["1", None, "4"] * 20, dtype="string")
     )

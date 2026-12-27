@@ -84,7 +84,7 @@ def finite_covariate_mask(Z: npt.ArrayLike) -> npt.NDArray:
 def read_formula(source: Any, df: Any, **kwargs: Any) -> Any:
     """The model matrix ``formulaic`` gives for a ``Formula`` or a
     ``ModelSpec`` on ``df``: every formula is read here, so that the text
-    of a pandas ``"string"`` column is read alike on pandas 2 and 3
+    of a pandas ``"string"`` column is read alike on every pandas
     (:mod:`surpyval.utils.pandas_string_compat`, #2446)."""
     from surpyval.utils.pandas_string_compat import formula_frame
 

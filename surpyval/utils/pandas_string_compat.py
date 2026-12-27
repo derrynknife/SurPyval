@@ -1,20 +1,24 @@
 """
-The recodes of a pandas ``"string"`` column in a formula, on pandas 2.
+The recodes of a pandas ``"string"`` column in a formula, on pandas
+before 3.1.
 
 A formula reads a ``"string"`` column as the numbers it spells, also after
-a recode (``dose.where(dose != "4", "3")``). On pandas 2, ``case_when``
-with text, and ``map`` and ``apply`` (so ``transform``) with a function
-that gives text, turn such a column into one of dtype ``object``, whose
-text a formula codes as categories: another model, without a word (#2446).
-pandas 3 keeps ``"string"``.
+a recode (``dose.where(dose != "4", "3")``). pandas 3.1 keeps ``"string"``
+in every such recode. Before it, ``map`` and ``apply`` (so ``transform``)
+with a function that gives text, and on pandas 2 ``case_when`` with text
+too, turn such a column into one of dtype ``object`` (pandas 2) or ``str``
+(pandas 3.0), whose text a formula codes as categories: another model,
+without a word (#2446).
 
-:func:`formula_frame` gives a formula, on pandas 2, a frame whose columns
-keep it as pandas 3 does. The type is kept where the recode is made, as it
-cannot be told afterwards: an ``object`` column that the user gives, or
-asks for (``dose.astype(object)``), or that every version of pandas gives
-(``case_when`` with a number for a text), is coded as categories on both.
+:func:`formula_frame` gives a formula, on those versions, a frame whose
+columns keep it as pandas 3.1 does. The type is kept where the recode is
+made, as it cannot be told afterwards: a column of text that the user
+gives, or asks for (``dose.astype(object)``), or that every version of
+pandas gives (``case_when`` with a number for a text), is coded as
+categories on all.
 
-Nothing here is used on pandas 3, so the module can go with pandas 2.
+From pandas 3.1 :func:`formula_frame` gives the frame back as it is, so all
+but :func:`is_pandas_string` can go with pandas 3.0.
 """
 
 from __future__ import annotations
@@ -24,8 +28,8 @@ from typing import Any
 
 import pandas as pd
 
-#: Whether the installed pandas turns such a recode into ``object``
-RECODES_LOSE_STRING = int(pd.__version__.split(".")[0]) < 3
+#: Whether a recode loses the type with the installed pandas
+RECODES_LOSE_STRING = tuple(map(int, pd.__version__.split(".")[:2])) < (3, 1)
 
 
 def is_pandas_string(values: Any) -> bool:
@@ -54,7 +58,7 @@ class _Column(pd.Series):
         if (
             is_pandas_string(self)
             and isinstance(out, pd.Series)
-            and out.dtype == object
+            and (out.dtype == object or isinstance(out.dtype, pd.StringDtype))
             and pd.api.types.infer_dtype(out, skipna=True)
             in ("string", "empty")
         ):
@@ -80,7 +84,7 @@ class _Column(pd.Series):
 
     def map(self, arg: Any, *args: Any, **kwargs: Any) -> Any:
         out = super().map(arg, *args, **kwargs)
-        # (by a dict or a Series, pandas 3 gives no "string" either)
+        # (by a dict or a Series, pandas 3.1 gives no "string" either)
         return self._as_text(out) if callable(arg) else out
 
     def apply(self, func: Any, *args: Any, **kwargs: Any) -> Any:
@@ -101,10 +105,19 @@ class _Frame(pd.DataFrame):
     def _constructor_sliced(self) -> Callable[..., Any]:
         return _Column
 
+    def map(self, func: Any, *args: Any, **kwargs: Any) -> Any:
+        out = super().map(func, *args, **kwargs)
+        kept = {
+            i: self.iloc[:, i]._as_text(out.iloc[:, i])
+            for i in range(self.shape[1])
+        }
+        return pd.concat(kept, axis=1).set_axis(self.columns, axis=1)
+
 
 def formula_frame(df: pd.DataFrame) -> pd.DataFrame:
-    """``df`` for a formula to read: itself, but on pandas 2, if it has a
-    ``"string"`` column, as a frame whose recodes of one keep its type."""
+    """``df`` for a formula to read: itself, but before pandas 3.1, if it
+    has a ``"string"`` column, as a frame whose recodes of one keep its type.
+    """
     if RECODES_LOSE_STRING and any(
         isinstance(dtype, pd.StringDtype) for dtype in df.dtypes
     ):
