@@ -72,9 +72,10 @@ def test_a_likelihood_that_only_rises():
     )
     found = maximum_of(model)
     assert found.exists is False and found.verified is False
-    # so further out it is higher still, or level to rounding
+    # so further out it is higher still, or level to rounding (at twice as
+    # far: from some 2.5 times on, exp(beta z) is beyond the numbers)
     out = np.array(model.params)
-    out[[0, 2]] *= 3
+    out[[0, 2]] *= 2
     assert log_likelihood(model, out) > log_likelihood(model, model.params) - (
         1e-9
     )
