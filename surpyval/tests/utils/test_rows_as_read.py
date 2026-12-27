@@ -466,17 +466,21 @@ def test_issue_2441_the_unit_of_an_additive_hazards_prior():
     assert a == pytest.approx(b, rel=1e-12)
 
 
-def test_issue_2441_alternatives_of_a_life_distribution():
+def test_issue_2441_alternatives_of_a_life_distribution(monkeypatch):
+    from surpyval.diagnostics.univariate import _alternatives
+
+    def no_ranking(*args, **kwargs):
+        raise ValueError
+
+    # (the ranking of every other distribution takes most of the time, and
+    # does not ask which units failed)
+    monkeypatch.setattr(sp, "fit_best", no_ranking)
     # 24 failures are enough for a mixture, and none is left that never
     # fails
-    tables = [
-        _quiet(lambda d=d: sp.Weibull.fit(**d).diagnose()).table
-        for d in ALL_FAILED
-    ]
-    a, b = (list(t["test"]) for t in tables)
-    assert a == b
-    assert "AIC: mixture of two" in a
-    assert "AIC: limited failure population" not in a
+    for d in ALL_FAILED:
+        asked = SimpleNamespace(model=_quiet(sp.Weibull.fit, **d))
+        kinds = [found["kind"] for found in _alternatives(asked)]
+        assert kinds == ["mixture", "offset"]
 
 
 def _accelerated(d):
