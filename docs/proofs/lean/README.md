@@ -35,7 +35,7 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 | If one Weibull is more likely than all with either of two shapes, and its shape is between them, there is a peak between them. | Any rows, any truncation, if every shape has a best scale | `exists_peak_between` | `Between.lean` |
 | There is no limit to the number of peaks: for every `K` some data give at least `K`. | Units found failed and units still running, some in windows closed on both sides | `many_peaks` | `ManyPeaks.lean` |
 | 200 given units have at least three peaks. | The table of Theorem 7 of `counting_peaks.rst` | `three_peaks` | `ThreePeaks.lean` |
-| Those 200 units have a best answer. It is a peak, with a shape between 0.89 and 0.92. So neither the peak below 0.4 nor the one above 2 in `three_peaks` is the best. | The same 200 units | `best_of_200` | `BestOf200.lean` |
+| Those 200 units have a best answer. One of them is a peak, and all have a shape between 0.89 and 0.92. So neither the peak below 0.4 nor the one above 2 in `three_peaks` is the best. | The same 200 units | `best_of_200` | `BestOf200.lean` |
 | A ceiling over a strip of shapes, for all scales at once: the highest the log-likelihood gets on a line of rates, and what a better rate adds. | Any function that is concave in the rate | `line_ceiling`, `gain_ceiling`, `strip_ceiling`, `strips_cover` | `Ceiling.lean` |
 | **A Weibull regression** (`WeibullPH`), any number of covariates of full rank | | | |
 | The peaks in scale, shape and coefficients are, one to one, those of a single curve in the shape. | Any rows, late entry, no right truncation | `ph_peaks_of_curve` | `OneCurvePH.lean` |
@@ -57,7 +57,7 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 | **A LogNormal or a Normal regression** with one spread (see above the table), any number of covariates of full rank | | | |
 | The peaks in the spread, the constant and the coefficients are, one to one, those of a single curve in the spread. | Any rows, any truncation | `lognormal_peaks_of_curve`, `normal_peaks_of_curve` | `NormalRegression.lean` |
 | At each spread the log-likelihood is strictly concave in the constant and the coefficients together. | The same | `strictConcave_lognormalLik`, `strictConcave_lineLik` | `NormalRegression.lean` |
-| There is a best constant with best coefficients at every spread, or at none, and a condition on the covariates says which; if at none, there is no top. | Any rows, any truncation; for the LogNormal it is the condition of a Weibull regression at a shape, `NotSeparated` | `lognormal_best_iff`, `no_lognormal_top_if_separated`; `normal_best_iff`, `normal_best_at_every_spread`, `no_spread_top_if_separated` | `NormalSeparation.lean` |
+| There is a best constant with best coefficients at every spread, or at none, and a condition on the covariates says which; if at none, there is no top. | Any rows, any truncation; for the LogNormal it is `NotSeparated`, the condition of a Weibull regression at a shape without right truncation | `lognormal_best_iff`, `no_lognormal_top_if_separated`; `normal_best_iff`, `normal_best_at_every_spread`, `no_spread_top_if_separated` | `NormalSeparation.lean` |
 | The variance of a normal law that is cut to a stretch grows with the stretch. | No data: a fact on the normal law | `spread_lt` | `NormalStretch.lean` |
 
 **What is not in Lean:**
@@ -65,9 +65,10 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 - That the package's search finds these peaks, and its arithmetic. The theorems are about the exact likelihood.
 - How many peaks one curve has, for given data. `three_peaks` shows three, not that there are no more, and `best_of_200` that no other
   shape has a better answer.
-- When a Weibull has a best answer with right truncation, or with late entry and units found failed or ranges.
-- When a Weibull regression has a best answer with right truncation, or with units found failed or ranges where some units came late and
-  others were watched from the start, none of these with a known age at failure.
+- When a Weibull has a best answer with right truncation. (With late entry and rows of any kind it is the regression without covariates.)
+- When a Weibull regression has a best answer with right truncation. With late entry and units found failed or ranges, when some units came
+  late and others were watched from the start, none of these with a known age at failure; and when a rule explains every row and no failure
+  has a known age. Theorem 14, Corollary 5 and Theorem 15 (c) of `truncated_regressions.rst` are not in Lean, nor that the edge has one best law.
 - Which Weibull regressions with right truncation have one curve beyond the shapes of the middle rule. `two_best_at_one_shape` shows that not
   all have.
 - When a LogNormal or a Normal regression has a best answer over all spreads. The table says when it has one at a given spread.
@@ -191,5 +192,5 @@ and 391 for `OneLookPH.lean`. The log-likelihoods of
 Lean 4.37.1 prints for each of these theorems `depends on axioms: [propext, Classical.choice, Quot.sound]`, the three that all of
 Mathlib rests on.
 
-With Lean installed, `lake exe cache get` and `lake build` check them. `#print axioms` at the end of a file must not
+With Lean installed, `lake exe cache get` and `lake build` check them, all but `BestOf200.lean`. `#print axioms` at the end of a file must not
 name `sorryAx`, which would stand for a step left out.
