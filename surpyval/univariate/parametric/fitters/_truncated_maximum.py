@@ -881,14 +881,20 @@ def _params_at(dist: Any, place: float, spread: float) -> npt.NDArray:
     return np.array([place, spread])
 
 
-def _share_before(rows: Rows) -> float:
-    """Where the ranges meet at one age: the share of the units on either
-    side of it that failed by then."""
+def _units_beside(rows: Rows) -> tuple[float, float]:
+    """Where the ranges meet at one age: the units that failed by then, and
+    those that failed after it."""
     latest, earliest = _shared_age(rows)
     before = (rows.end < rows.tr) & (rows.end == earliest)
     after = (rows.start > rows.tl) & (rows.start == latest)
-    units = float(np.sum(rows.n[before | after]))
-    return float(np.sum(rows.n[before])) / units
+    return float(np.sum(rows.n[before])), float(np.sum(rows.n[after]))
+
+
+def _share_before(rows: Rows) -> float:
+    """The share of those units (:func:`_units_beside`) that failed by
+    then."""
+    before, after = _units_beside(rows)
+    return before / (before + after)
 
 
 def _only_touch(rows: Rows) -> bool:
@@ -1306,7 +1312,10 @@ def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
             if settled(rows) is False:
                 return Answer(refusal=_one_time_explains(dist, rows, spread))
             if _only_touch(rows):
-                return Answer(refusal=_why_touching(dist, rows, spread))
+                # (with the law that a fit made all the same runs to)
+                level = _shares(*_units_beside(rows))
+                gathers = LimitLaw(level, "failures that gather at one age")
+                return Answer(_why_touching(dist, rows, spread), gathers)
         return None
     refusal = _why_none(dist, behind, rows, hr)
     if refusal is not None:
