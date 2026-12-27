@@ -23,10 +23,14 @@ from surpyval.utils.maximum_check import (
 from surpyval.utils.solution import HasOptima, OptimaCount
 from surpyval.utils.theorems import is_read, theorems_in
 
-from ._existence import _DIRECT_PAGE, moments_match, theorem_of_spacings
+from ._existence import (
+    _DIRECT_PAGE,
+    has_a_window,
+    moments_match,
+    theorem_of_spacings,
+)
 from ._other_peaks import _LEVEL
 from .fitters._truncated_maximum import rows_of, truncated_rows
-from .fitters.direct_shape import DIRECT
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -93,7 +97,7 @@ def one_at_most(model: Any) -> str:
 def _of_another_measure(model: Any, measure: "str | None") -> str:
     """:func:`one_at_most` for a fit by spacings or by moments that was worked
     out directly: the theorem says that there is just one answer."""
-    if measure == "MPS" and model.optimizer == DIRECT:
+    if measure == "MPS" and not has_a_window(model):
         return theorem_of_spacings(model)
     return moments_match(model).theorem if measure == "MOM" else ""
 

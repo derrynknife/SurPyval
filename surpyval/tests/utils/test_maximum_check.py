@@ -302,7 +302,7 @@ def test_a_likelihood_has_no_root(plugged):
 
 
 def test_a_proof_made_with_a_fit_by_another_measure_is_kept():
-    model = sp.Weibull.fit(X, how="MPS")
+    model = sp.Gamma.fit(X, how="MPS")
     model._proof = MaximumCheck.proven(1e-9, "concave")
     for each in (model, sp.from_dict(json.loads(model.to_json()))):
         assert each.maximum == "not applicable"
@@ -404,12 +404,12 @@ def test_a_proof_and_a_quick_answer_are_both_saved():
 def test_parts_and_their_measures(plugged):
     x, e = [1, 2, 3, 4, 6, 8], ["a", "b", "a", "b", "a", "b"]
     fit = ParametricCompetingRisks.fit
-    spacings = fit(x, e, dist=sp.Weibull, how="MPS")
+    spacings = fit(x, e, dist=sp.Gamma, how="MPS")
     answer = spacings.maximum_check()
     assert (answer.status, answer.measure) == ("not known", "MPS")
     plugged(True, measures=("MPS",))
     assert spacings.maximum_exists is True
-    mixed = fit(x, e, dist=sp.Weibull)
+    mixed = fit(x, e, dist=sp.Gamma)
     mixed.models["b"] = spacings.models["b"]
     assert mixed.maximum_exists is None
     assert "different measures" in mixed.maximum_check().why
@@ -637,7 +637,7 @@ def test_a_best_one_has_a_theorem_of_its_own(plugged, monkeypatch):
         (None, "proven"),
         ("b: Theorem 2", "proven (b: Theorem 2)"),
     ):
-        model = sp.Weibull.fit(X, how="MPS")
+        model = sp.Gamma.fit(X, how="MPS")
         model._proof = dataclasses.replace(
             MaximumCheck.proven(1e-9),
             theorem="a: Theorem 1",
@@ -668,7 +668,7 @@ def test_a_slow_proof_names_its_theorem_and_keeps_it(plugged):
     plugged(None, answer)
     model = not_proven()
     assert "proofs/gamma: Theorem 3" in repr(model.maximum_check())
-    model = sp.Weibull.fit(X, how="MPS")
+    model = sp.Gamma.fit(X, how="MPS")
     model._proof = answer
     again = sp.from_dict(json.loads(model.to_json()))
     assert again.maximum_check().theorem == "proofs/gamma: Theorem 3"
@@ -1445,8 +1445,19 @@ def test_another_measure_is_never_called_the_likelihood(how, state, gap):
     assert mc.measure_of(model) == how
     answer = model.maximum_check()
     assert answer.measure == how
-    assert answer.theorem == "" and not answer.exists_theorem
-    assert model.maximum_exists is (True if state == "verified" else None)
-    if state == "verified":
-        assert MEASURES[how] in str(answer)
-        assert "yes, argued" in str(answer)
+    of_its_own = "proofs/direct_moments_and_spacings: Theorem "
+    for name in (answer.theorem, answer.exists_theorem or ""):
+        assert name == "" or name.startswith(of_its_own)
+    # (that one matches the moments is known whatever the fit says)
+    known = state == "verified" or how == "MOM"
+    assert model.maximum_exists is (True if known else None)
+    assert MEASURES[how] in str(answer)
+
+
+def test_parts_that_are_proven_keep_their_measure():
+    x, e = [1, 2, 3, 4, 6, 8], ["a", "b", "a", "b", "a", "b"]
+    model = ParametricCompetingRisks.fit(x, e, dist=sp.Weibull, how="MPS")
+    assert model.maximum == "verified"
+    answer = model.maximum_check()
+    assert (answer.status, answer.measure) == ("proven", "MPS")
+    assert "spacings: Theorem 5" in answer.theorem

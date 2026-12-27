@@ -35,7 +35,7 @@ from .fitters._truncated_maximum import (
     windows_decide,
     windows_prove_none,
 )
-from .fitters.direct_shape import DIRECT
+from .fitters.mom import _MATCHED, mom_fun, sample_central
 from .fitters.no_ceiling import (
     mixture_has_no_ceiling,
     offset_has_no_ceiling,
@@ -305,11 +305,17 @@ def theorem_of_fit(model: Any) -> str:
 _DIRECT_PAGE = "proofs/direct_moments_and_spacings"
 
 
-def _is_direct(model: Any) -> bool:
-    """Whether a fit was worked out by the steps of
-    ``fitters.direct_moments_and_spacings``."""
-    plain = not (model.offset or model.lfp or model.zi or model.hr != 1)
-    return plain and not model._user_fixed_idx() and model.optimizer == DIRECT
+def _is_plain(model: Any) -> bool:
+    options = model.offset or model.lfp or model.zi or model.hr != 1
+    return not options and not model._user_fixed_idx()
+
+
+def has_a_window(model: Any) -> bool:
+    """Whether some unit of a fit by spacings was seen in a window. Without
+    one, what is proven of the fit is so by the direct solution."""
+    low, high = model.dist.support
+    t = np.asarray(model.data["t"], dtype=float)
+    return bool(np.any(t[:, 0] > low) or np.any(t[:, 1] < high))
 
 
 def theorem_of_spacings(model: Any) -> str:
@@ -326,9 +332,9 @@ def theorem_of_spacings(model: Any) -> str:
     >>> theorem_of_spacings(surv.Weibull.fit([4, 7, 9, 12], how="MPS"))
     'proofs/direct_moments_and_spacings: Theorem 5'
     """
-    if model.maximum != "verified":
+    if model.maximum != "verified" or model.data is None:
         return ""
-    if _is_direct(model):
+    if not has_a_window(model):
         return f"{_DIRECT_PAGE}: Theorem 5"
     curve = _theorems_on_the_curve(type(model.dist).__name__)
     return f"{_DIRECT_PAGE}: Theorem 6; {curve}" if curve else ""
@@ -355,7 +361,10 @@ def moments_match(model: Any) -> Existence:
     'proofs/direct_moments_and_spacings: Theorem 1'
     """
     number = _ONE_OF_ITS_MOMENTS.get(type(model.dist).__name__)
-    if number is None or not _is_direct(model):
+    if number is None or not _is_plain(model) or model.data is None:
+        return Existence(None)
+    x = np.asarray(model.data["x"], dtype=float)
+    if not (np.all(x > 0) and np.min(x) < np.max(x)):
         return Existence(None)
     return Existence(
         True,
@@ -366,19 +375,39 @@ def moments_match(model: Any) -> Existence:
 
 
 def moments_check(model: Any) -> MaximumCheck:
-    """``maximum_check()`` of a fit by moments that was worked out directly:
-    no distance between the moments is below 0, so the fit is short of the
-    best by no more than its own."""
+    """``maximum_check()`` of a fit by moments: no distance between the moments
+    is below 0, so a model with those of the sample is short of the best by no
+    more than its own distance. It is worked out again here, of the parameters
+    that the model has now."""
     known = moments_match(model)
-    left = getattr(getattr(model, "res", None), "fun", None)
-    if known.exists is None or left is None or not np.isfinite(left):
+    off = _off_the_moments(model) if known.exists else np.inf
+    if not off <= _MATCHED:
         return MaximumCheck.not_known(
-            "SurPyval has no proof of it for these data"
+            "the model does not have the mean and the variance of the sample"
+            if known.exists
+            else "SurPyval has no proof of it for these data"
         )
-    gap = max(float(left), 0.0)
     return replace(
-        MaximumCheck.proven(gap, str(known.why)), theorem=known.theorem
+        MaximumCheck.proven(off, str(known.why)), theorem=known.theorem
     )
+
+
+def _off_the_moments(model: Any) -> float:
+    """The distance that a fit by moments makes small, at the parameters."""
+    x = np.repeat(
+        np.asarray(model.data["x"], dtype=float),
+        np.asarray(model.data["n"], dtype=int),
+    )
+
+    def same(params: Any) -> Any:
+        return params
+
+    params = np.asarray(model.params, dtype=float)
+    sample = sample_central(x, len(params))
+    with np.errstate(all="ignore"):
+        return float(
+            mom_fun(params, model.dist, same, same, False, sample, np.std(x))
+        )
 
 
 _ONE_OF_ITS_MOMENTS = {"Weibull_": "1", "LogLogistic_": "3"}

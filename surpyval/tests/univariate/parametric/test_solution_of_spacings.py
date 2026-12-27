@@ -133,3 +133,35 @@ def test_a_given_mean_and_standard_deviation_are_no_fit():
     assert str(model.solution) == (
         "No solution: made from a given mean and standard deviation"
     )
+
+
+@pytest.mark.parametrize("how, number", [("MPS", 5), ("MOM", 1)])
+def test_it_is_the_same_in_another_unit_and_when_read_back(read, how, number):
+    model = sp.Weibull.fit(X, how=how)
+    saved = json.loads(json.dumps(model.to_dict(with_data=True)))
+    for one in (model, model.rescale_time(24.0), sp.from_dict(saved)):
+        count = one.solution.count_optima()
+        assert (count.number, count.how) == (1, "exactly")
+        assert count.theorem == f"{PAGE}: Theorem {number}"
+        assert one.maximum_check().status == "proven"
+        assert one.maximum_check().theorem == count.theorem
+        assert "1, and no more by a theorem" in str(one.solution)
+    back = sp.from_dict(model.to_dict(with_data=False)).solution
+    assert back.count_optima()[:2] == (1, "exactly")
+
+
+def test_a_window_is_still_one_after_it_is_read_back():
+    model = sp.Weibull.fit(X, how="MPS", tl=2.0)
+    back = sp.from_dict(model.to_dict(with_data=True))
+    for one in (model, model.rescale_time(24.0), back):
+        assert one.solution.count_optima().how == "at least"
+        assert ": Theorem 6; " in one.maximum_check().theorem
+
+
+@pytest.mark.parametrize("how", ["MPS", "MOM"])
+def test_nothing_is_proven_of_parameters_set_by_hand(how):
+    model = sp.Weibull.fit(X, how=how)
+    model.params = np.array([30.0, 1.0])
+    assert model.maximum_check().status in ("exists", "not known")
+    assert model.solution.status == "unknown"
+    assert model.solution.n_optima is None

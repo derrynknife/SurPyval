@@ -525,8 +525,13 @@ def measure_of(model: Any) -> "str | None":
     if state != "not applicable":
         # (a fit by spacings has such a state too, where it is proven)
         how = getattr(model, "method", None)
-        by_another = isinstance(how, str) and how in MEASURES
-        return str(how) if by_another else own or "likelihood"
+        if isinstance(how, str) and how in MEASURES:
+            return how
+        if own is None and (parts := _fitted_apart(model)):
+            of_parts = {measure_of(part) for part in parts.values()}
+            if len(of_parts) == 1 and None not in of_parts:
+                return of_parts.pop()
+        return own or "likelihood"
     parts = _fitted_apart(model)
     if parts:
         # (of a model whose parts were fitted by another measure, its own)
