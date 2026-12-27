@@ -1328,8 +1328,8 @@ have laws free of the truth, and its intervals are exact for them.*
 
 *Proof.* :math:`\Phi((u + b z_i - u - b U) / (b B)) = \Phi((z_i - U) / B)`. So :math:`S` is the same number for the member :math:`(U, B)` on the :math:`z_i` and for
 :math:`(u + b U, b B)` on the :math:`u + b z_i`, and the members are matched one to one. That is the first claim. The rule that takes the least
-:math:`\hat b` picks matched members. (It can: best answers cannot have a :math:`\hat b` that goes to 0, or an infinite one, as they would tend to a step or a flat law
-with the same :math:`S`, which the proof of case 2 of Theorem 16 shows to be beaten. So they are a closed and bounded set, and two with one :math:`\hat b` can
+:math:`\hat b` picks matched members. (It can: best answers cannot have a :math:`\hat b` that goes to 0, or an infinite one, and :math:`\hat u` cannot run off beside a :math:`\hat b` that does not, as they would tend to a step or a flat law
+(that with the chance 0 or 1 at every age is one) with the same :math:`S`, which the proof of case 2 of Theorem 16 shows to be beaten. So they are a closed and bounded set, and two with one :math:`\hat b` can
 be told apart by the least :math:`\hat u`.)
 
 *There is one.* In the three plans the first age is that of a failure, and each age is. So :math:`0 < p_1 < \dots < p_k < 1`, and Theorem 16, 2 applies.
@@ -1342,14 +1342,14 @@ is left to show that no single value has a chance above 0. Write the different a
 For the Exponential and the Rayleigh the same holds with :math:`b` alone, by Theorem 26.
 
 *What it asks for.* The best answer. A search that ends in a higher valley gives another number, and the theorem says nothing of it, unless its start and
-its steps are moved and stretched with the ages too. Where ``maximum_check()`` proves the fit, it is the best one.
+its steps are moved and stretched with the ages too. Where ``maximum_check()`` proves the fit, no member is better by more than the gap that it reports.
 
 *Where it does not hold.* As for Theorem 27: an end at an age set beforehand, units still running at ages of their own, found failed, in intervals or in windows, a grid and an
 offset. A unit withdrawn before the first failure is of the second kind. Then :math:`p_1 = 0`, and there may be no best answer (Theorem 16, 3 and 4): by the first claim
 whether there is one depends on the :math:`z_i` alone, so its chance is still free of the truth if their law is. Bounds would then have to be given on condition that there is
 one, with the simulated samples that have none left out.
 
-*Other measures.* The proof uses of :math:`S` only that the matched members are in the same order on the matched data. That is true of the likelihood, which changes by :math:`- \log b` for each failure at a known age,
+*Other measures.* The proof uses of :math:`S` only that the matched members are in the same order on the matched data. That is true of the likelihood, which changes by :math:`- \log b` for each failure at a known age (on the scale of :math:`y`; for the ages themselves by one more number that is the same for all members),
 and of the spacings of ages that all differ, which do not change. So the ratios of those fits are pivots as well for these plans, where there is a best answer.
 
 **Theorem 33.** (The best answer goes to the truth.) *Let* :math:`n` *independent units come from* :math:`(u, b)`, *in one of the four cases of Theorem 29. With probability 1 there is a best answer
@@ -1367,14 +1367,14 @@ most 1 each, and at most about :math:`\varepsilon n` in number. So :math:`S(0, 1
 
 The failures have a continuous law of a mass above 0. (In case 2, on each part of the sequence on which :math:`r_n / n` has a limit.) So there are two stretches of ages, :math:`I` and :math:`I'`, bounded, with a gap between them, that each hold more than some share :math:`\eta n` of failures in the end, all at different ages.
 In each there is then an age, :math:`x_n` and :math:`x'_n`, at which :math:`F_{\theta_n} - \Phi \to 0`, as the least square there is at most the sum over :math:`\eta n`. On the two stretches :math:`\Phi` is between two numbers inside :math:`(0, 1)`, and
-:math:`\Phi^{-1}` is uniformly continuous there. So the line :math:`z = (x - \hat u) / \hat b` of :math:`\theta_n` has :math:`z(x_n) - x_n \to 0` and :math:`z(x'_n) - x'_n \to 0`. As :math:`x'_n - x_n` is at least the gap, its slope goes to 1, and then :math:`\hat u \to 0`.
+in the end :math:`F_{\theta_n}(x_n)` and :math:`F_{\theta_n}(x'_n)` are between two others a little further out, where :math:`\Phi^{-1}` is uniformly continuous. So the line :math:`z = (x - \hat u) / \hat b` of :math:`\theta_n` has :math:`z(x_n) - x_n \to 0` and :math:`z(x'_n) - x'_n \to 0`. As :math:`x'_n - x_n` is at least the gap, its slope goes to 1, and then :math:`\hat u \to 0`.
 
 *There is a best answer.* Take a closed disc about :math:`(0, 1)` in the half plane :math:`\hat b > 0`. If for infinitely many :math:`n` some member outside it had :math:`S \le S(0, 1)`, these would have :math:`S / n \to 0` and not go to the truth. So
 from some :math:`n` on all members outside are worse than the truth, which is inside, where :math:`S` is continuous and has a least value. The best answers have :math:`S \le S(0, 1)`, and go to the truth. :math:`\blacksquare`
 
 No moment is asked for: a square of a difference of chances is at most 1. For the Exponential and the Rayleigh one stretch is enough, and the proof is the same.
 
-*Several valleys* do no harm to the best answer, but a fit in another valley, whose :math:`S / n` stays above 0, does not go to the truth. **Not proven:** that for large :math:`n` there is no other valley; and Theorem 33 for late entry, and for units found
+*Several valleys* do no harm to the best answer, but fits in another valley do not go to the truth if their :math:`S / n` stays above some number above 0. **Not proven:** that for large :math:`n` there is no other valley; and Theorem 33 for late entry, and for units found
 failed, intervals and windows, whose chances are Turnbull's.
 
 
