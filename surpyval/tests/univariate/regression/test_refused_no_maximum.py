@@ -800,3 +800,26 @@ def test_none_is_called_running_where_every_unit_failed(dist, running):
     said = str(info.value)
     assert ("from the units still running" in said) == running
     assert ("every unit of a group was found failed" in said) != running
+
+
+@pytest.mark.parametrize("running", [False, True])
+def test_ranges_with_one_age_in_each_name_none_running(running):
+    """Every unit failed in a range, and one age for each group lies in all of
+    its ranges: nothing is separated from a unit still running."""
+    x, c = [[1, 3], [2, 5], [4, 7], [6, 9]], [2, 2, 2, 2]
+    if running:
+        x[0], c[0] = [2, 2], 1
+    lives = sp.AcceleratedLife(sp.Weibull, sp.life_models.Power)
+    for fitter in (sp.WeibullPH, sp.LogNormalAFT, lives):
+        with pytest.raises(NoFiniteMaximumError) as info:
+            fitter.fit(x=x, Z=np.array([[1.0], [1], [2], [2]]), c=c)
+        said = str(info.value)
+        assert ("still running" in said) == running
+        assert ("lies in the range in which each unit" in said) != running
+
+
+def test_the_advice_where_all_units_of_a_stress_were_found_failed():
+    lives = sp.AcceleratedLife(sp.Weibull, sp.life_models.Power)
+    Z = np.array([1.0, 1, 1, 2, 2, 2])[:, None]
+    with pytest.raises(NoFiniteMaximumError, match="Give an age at which"):
+        lives.fit(x=[1, 2, 3, 4, 6, 7], Z=Z, c=[-1, -1, -1, 0, 0, 0])

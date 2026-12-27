@@ -945,15 +945,21 @@ def _message(
     if why == "covariates" and runs:
         one = len(runs) == 1
         listed = ", ".join(repr(run) for run in runs)
-        because = f" ({words.because})"
+        because, instead = f" ({words.because})", words.instead
         if np.all(rows.has_high):
             # (none is running, so none is separated from the failures)
             because = "" if rows.windows else f" ({_ONLY_FOUND_FAILED})"
+            if words is LIFE:
+                instead = (
+                    "Give an age at which some of its units were still "
+                    "running (c=1), or between which they failed (c=2), or "
+                    "give the parameter a value (fixed={...})."
+                )
         return (
             f"{start}the likelihood keeps increasing as the "
             f"{words.one if one else words.several} {listed} "
             f"grow{'s' if one else ''} without bound, so there is no best "
-            f"estimate{because}. {words.instead}"
+            f"estimate{because}. {instead}"
         )
     if why == "flat":
         return (
@@ -1032,6 +1038,12 @@ def _message(
         )
     if np.any(rows.exact):
         what = f"{words.them} and one law reproduce every failure age exactly"
+    elif np.all(rows.has_high):
+        # (none is running: the law can close on an age in every range)
+        what = (
+            f"one age, moving with {words.them} as the model lets it, lies "
+            "in the range in which each unit failed"
+        )
     else:
         what = (
             f"the ages and {words.them} together separate the units found "
