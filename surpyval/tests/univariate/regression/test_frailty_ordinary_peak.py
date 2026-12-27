@@ -287,3 +287,30 @@ def test_a_second_search_that_does_not_settle_has_no_answer(monkeypatch):
     assert (
         search.without(ff.SimpleNamespace(x=maps[0](at, 0), fun=1e9)) is None
     )
+
+
+def test_a_fit_keeps_its_answer_where_the_second_search_has_none(monkeypatch):
+    """Through the whole of the fit, with a second search that is made."""
+    rng = np.random.default_rng([9710, 1, 5])
+    x = 10 * rng.weibull(1.8, 24) + 0.6
+    Z = rng.normal(size=(24, 1))
+    x[:12] = x[0]
+    rows = {"x": x, "Z": Z, "groups": np.arange(24) % 6}
+    fitter = FrailtyFitter.create(sp.ExpoWeibull, "gamma")
+    first, _ = told(lambda: fitter.fit(**rows))
+    asked = []
+
+    def higher(self, res):
+        nat = self.to_nat(res.x, self.n_beta)
+        return np.r_[nat[:-1], 1e-3]
+
+    def gives_up(self, nat):
+        asked.append(nat)
+
+    monkeypatch.setattr(ff._Search, "without", higher)
+    monkeypatch.setattr(ff._Search, "again_from", gives_up)
+    again, said = told(lambda: fitter.fit(**rows))
+    assert asked and again.maximum == first.maximum == "not proven"
+    assert again._neg_ll == first._neg_ll
+    np.testing.assert_array_equal(again.dist_params, first.dist_params)
+    assert not any("did not reach" in m for m in said)
