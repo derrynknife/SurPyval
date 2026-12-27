@@ -43,7 +43,7 @@ _NEAR = 1e-14
 #: left was of the size of its cube
 _LAST = 1e-5
 #: Many more looks than any data need: 37 is the proven limit for a million
-#: failures at different ages, and 9 the most seen
+#: failures at different ages, and 12 the most seen
 _LOOKS = 300
 
 #: How a fit says that it was worked out this way (``model.optimizer``)
