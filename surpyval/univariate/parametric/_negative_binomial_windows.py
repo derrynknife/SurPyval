@@ -810,8 +810,10 @@ def check(model: Any) -> MaximumCheck:
         from ._beta_geometric_windows import check
 
         return check(model)
-    plain = not (model.offset or model.lfp or model.zi or _fixed(model))
-    if type(model.dist) is not NegativeBinomial_ or not plain:
+    if type(model.dist) is not NegativeBinomial_:
+        # (of any other family there is nothing to say)
+        return MaximumCheck.not_known("")
+    if model.offset or model.lfp or model.zi or _fixed(model):
         return MaximumCheck.not_known(
             "SurPyval has no slower proof for this model and data"
         )
