@@ -8,7 +8,6 @@ import warnings
 import autograd
 import numpy as np
 import pytest
-from mpmath import mp
 
 import surpyval as surv
 from surpyval.univariate.regression.frailty.frailty_fitter import _AUTOGRAD
@@ -101,6 +100,7 @@ def test_odds_with_both_terms_below_the_floats(line, age):
     as well: at 0.5 it was minus the log of a rounded sum, or of 0, so the
     likelihood of an impossible age was plus infinity."""
     mu, sigma = 2.0, 0.05
+    mp = pytest.importorskip("mpmath")
     with mp.workdps(50):
         z = (mp.log(age) - mu) / mp.mpf(sigma)
         F0, S0 = mp.erfc(-z / mp.sqrt(2)) / 2, mp.erfc(z / mp.sqrt(2)) / 2
