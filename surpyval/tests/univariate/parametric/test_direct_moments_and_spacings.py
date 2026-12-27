@@ -5,7 +5,6 @@ search."""
 
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 
@@ -16,6 +15,8 @@ from surpyval.univariate.parametric.fitters import (
 )
 from surpyval.univariate.parametric.fitters import mom as mom_module
 from surpyval.univariate.parametric.fitters import mps as mps_module
+
+mp = pytest.importorskip("mpmath")
 
 SEVEN = (
     "Weibull",
