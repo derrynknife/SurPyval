@@ -573,3 +573,38 @@ def test_a_regression_starts_from_a_searched_fit(monkeypatch):
     np.testing.assert_array_equal(
         started.params, sp.Weibull.fit(x, c=c).params
     )
+
+
+@pytest.mark.parametrize(
+    "family, options, theorems",
+    [
+        ("Weibull", {}, None),
+        ("GumbelLEV", {"c": [0, -1, 0, 0, 0]}, None),
+        ("Weibull", {"tl": 1}, "Theorems 1 and 2"),
+        ("Gumbel", {"tl": [0, 3, 3, 0, 3]}, "Theorems 1 and 2"),
+        ("GumbelLEV", {"tr": 30}, "Theorems 1 and 2"),
+        ("Gompertz", {}, "Theorems 2 and 6"),
+        ("Gompertz", {"tl": 1}, "Theorems 2 and 6"),
+        (
+            "Weibull",
+            {"zi": True, "tl": [0, 3, 3, 0, 3, -1]},
+            "Theorems 1, 2 and 7",
+        ),
+        ("Weibull", {"zi": True}, "Theorem 7"),
+        ("Gompertz", {"zi": True}, "Theorems 2, 6 and 7"),
+    ],
+)
+def test_a_direct_fit_names_the_theorems_that_it_rests_on(
+    family, options, theorems
+):
+    x = [4, 7, 9, 12, 15] + [0] * bool(options.get("zi"))
+    model = getattr(sp, family).fit(x, **options)
+    assert model.optimizer == "direct" and model.maximum == "verified"
+    # (the shape by the one equation where nobody entered late, and by that of
+    # late entry; the zeros split off by a theorem of the second page)
+    names = []
+    if theorems in (None, "Theorem 7"):
+        names.append("proofs/weibull_one_way: Theorem 4")
+    if theorems is not None:
+        names.append(f"proofs/weibull_direct_late: {theorems}")
+    assert model.maximum_check().theorem == "; ".join(names)

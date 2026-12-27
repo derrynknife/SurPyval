@@ -227,6 +227,12 @@ v0.37 (unreleased)
   also be called ``"verified"`` where it was not the best answer, or be refused as fitting
   equally well at every ``k`` where it did not. A unit found failed at its very entry is
   refused, and so are data that have no best answer because of such units (#2438).
+- **Two clocks with a ``k`` of 0: standard errors.** Those of an ``ExponentialEquivalence``
+  whose ``k`` is 0 were wrong where a unit entered, or was last seen alive, at 0 on the
+  first clock and later on the second: its part in how the likelihood changes with ``k`` was
+  left out. In one example they were 0.285 and 2.140, for 0.195 and 1.462, and the bounds
+  made of them were wrong with them. Such a fit could also miss its ``"verified"`` though it
+  is proven the best. The estimates were right (#2449).
 - **Joint models: items still running that have a right truncation.** ``WeibullJointPH``,
   ``WeibullJointAFT``, ``JointPH`` and ``JointAFT`` read an item still running at ``x``
   (``c=1``) with a right truncation ``tr`` as one that could fail at any later age, so the
@@ -383,6 +389,69 @@ v0.37 (unreleased)
 - Where one line explains every row of truncated data, a fit no longer warns that the
   log-likelihood is higher at parameters where only rounding made it so: such a warning
   could say "15.7 higher" where it is really far lower.
+- **A truncated fit can be proven to be the best one**, for a Weibull, LogNormal,
+  LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, Gompertz, Gamma, Beta, InverseGaussian
+  and BirnbaumSaunders: ``model.maximum_check()`` does it on request, and
+  ``model.maximum_exists`` says whether there is a best answer where that is proven.
+- **A Logistic or LogLogistic whose units all entered at one age** (one ``tl`` for all, no
+  ``tr``), with failures at known ages and units still running, is told before the search,
+  and exactly, whether there is a best answer. Where there is none, because a constant rate
+  from the entry on (for the LogLogistic a rate that falls as one over the age) explains the
+  failures better than any member does, the fit is refused with ``NoFiniteMaximumError``; it
+  returned the parameters where the search stopped, with a warning. The message says what to
+  do: give units that were watched from the start, hold ``sigma`` below (``beta`` above) the
+  value that it names, or fit another distribution. A fit with a known hazard ratio is not
+  covered and warns as before.
+- Units that all entered at one age, or were all seen through one window, and whose ranges
+  only touch at one age (one failed between 3 and 5, the next between 5 and 8) have no best
+  answer: the fit is refused with ``NoFiniteMaximumError``, as it is without truncation. It
+  was made, with a warning.
+- A Gompertz on truncated data that one failure age explains is refused, also with units
+  still running or found failed; some of these were fitted with a warning. With one distinct
+  failure age and a ``tr`` it is fitted where a best answer is proven to exist or the search
+  ends at a peak, and refused otherwise, as before. Where the data are proven to have no
+  best answer it is refused if its search finds no peak; if it finds one, the fit is kept as
+  a ``"local maximum"``, with a warning that names the limit that is more likely.
+- A Gompertz fit to data with a ``tr`` is also started from an Exponential, and can find a
+  higher maximum. Some truncated fits that stopped 1e-6 to 3e-5 short of the highest
+  log-likelihood now reach it.
+- ``lfp=True`` warns that every share is equally likely where every unit has a ``tr``.
+- **Multi-state models fitted to inspections say when a law has run off.**
+  ``PanelMultiState`` is fitted again from slower rates where its search comes to transition
+  rates without end, and can end higher; where nothing better is found, ``maximum`` is ``"no
+  finite maximum"``, with a warning that names the moves (#2379).
+  ``ParametricPanelMultiState`` without covariates tells of a law that runs off to a move at
+  the start of the clock, or never: the warning names the transition, the chance and what to
+  fit instead. These fits said ``"not proven"`` or ``"unverified"``.
+- ``ParametricPanelMultiState`` on the forward clock sees a law whose hazard leaps between
+  two visits. Such a fit could stop short of a higher end, and in rare cases reported a
+  log-likelihood that was off (by 0.0015 in one of 60 small data sets, without a warning). A
+  fit whose first search ends in doubt is searched once more from another start: small data
+  sets can take up to three times as long, a few four to seven times, and rarely more.
+- ``ParametricCompetingRisks`` with left- or interval-censored rows is searched again from
+  ordinary slopes where a cause's law runs off, and can end higher. Where nothing better is
+  found, ``maximum`` is ``"no finite maximum"``, with a warning that names the cause, the
+  age or the chance, and the distribution to fit instead; its estimates mean nothing. Some
+  of these data were refused, with "whether there is one is not known"; they are fitted now,
+  with that warning (#2383).
+- **Parametric competing risks with failures found in a window** gave an infinite ``neg_ll``
+  and no bounds, with a warning, where a unit had entered long after most others had failed
+  and was found failed; ``fit_bayes`` refused such data and blamed the priors. The fit works
+  now, with covariates or without, and so does ``fit_bayes`` without covariates.
+- Competing risks: ``cif`` of ``ParametricCompetingRisks``, of its regression and of the
+  shared frailty is right where causes have shapes near 0. Failures at ages too small for a
+  floating-point number were counted as if no other cause had started, so that the causes
+  could add up to more than all failures, or to more than 1; by an infinite time
+  (``probability_of_cause``) they added up to too little (#2396).
+- **Turnbull's bounds were too narrow where units were withdrawn early** and other rows are
+  ranges or units found failed (``c = 2`` or ``-1``), without truncation. The variance
+  shared a withdrawn unit out as failures at later ages; it now counts the unit at risk up
+  to the age it was last seen at. With 60 lives and 60% withdrawn early the 95% bounds held
+  the survival in 79 to 86% of samples, and now in 90 to 96%. This is every bound and
+  standard error made from the variance, those of ``mean_cb``, ``median_cb``,
+  ``quantile_cb``, ``rmst``, ``sf_diff`` and ``rmst_diff`` among them. Estimates do not
+  change, nor bounds where nobody is withdrawn. Bounds of such data are worth working out
+  again (#2452).
 
 v0.36 (27 December 2026)
 ------------------------

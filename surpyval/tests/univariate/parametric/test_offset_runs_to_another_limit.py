@@ -91,7 +91,9 @@ def test_no_other_family_is_named_where_the_limit_is_a_power_law():
     assert model.neg_ll() == pytest.approx(limit, rel=0, abs=1e-6)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        other = sp.Logistic.fit(X, tl=TL)
+        # (which is refused, as it runs to a law of its own)
+        with fit_anyway():
+            other = sp.Logistic.fit(X, tl=TL)
     assert other.neg_ll() - model.neg_ll() == pytest.approx(0.0071, abs=1e-4)
     # so the likelihood-ratio bounds are measured from the right level
     reference = model._lr_extended()._lr_reference_nll()

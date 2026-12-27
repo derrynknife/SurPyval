@@ -27,6 +27,7 @@ from surpyval.univariate.parametric.parametric import (
 )
 from surpyval.utils.no_maximum import (
     BootstrapRefitWarning,
+    NoFiniteMaximumError,
     fit_anyway,
     quiet_maximum_warnings,
 )
@@ -412,7 +413,12 @@ def test_a_parameter_falling_to_0_has_no_finite_maximum(
     # The likelihood rises all the way to the simpler model that the family
     # tends to there. The search stopped next to it, where the likelihood is
     # flat, and the fit said "verified" with no warning.
-    model, messages = _fit(dist.fit, **data)
+    if dist is sp.LogLogistic:
+        # (told before the search, for units that all entered at one age)
+        with pytest.raises(NoFiniteMaximumError, match="alpha falls to 0"):
+            dist.fit(**data)
+    with fit_anyway():
+        model, messages = _fit(dist.fit, **data)
     assert model.maximum == "no finite maximum"
     assert len(messages) == 1
     assert messages[0].startswith(
