@@ -85,6 +85,7 @@ Not in the list: failures of one branch by itself, which its author has.
   rows. A robust covariance puts its counts there, and had no slope for the late
   units. It takes them by `_since_entry.split_counts`, and the other rows by
   `without` (`test_since_entry.py::test_the_slope_in_the_counts_is_each_row`).
+  With silent-rows in, a row can be in no part of the split data: it counts 0.
 - complexity: `_covered_windows` is taken out of `covered`, and `_check_weights`
   out of `_fit_from_surpyval_data`, and `_search_units` out of
   `fit_log_linear`, to keep flake8's limit of 25.

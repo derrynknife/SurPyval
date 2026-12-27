@@ -11,6 +11,7 @@ from autograd import grad, hessian
 
 import surpyval as sp
 from surpyval.univariate.parametric import _since_entry
+from surpyval.utils.silent_rows import telling
 from surpyval.utils.weights import with_counts
 
 mpmath = pytest.importorskip("mpmath")
@@ -323,3 +324,20 @@ def test_the_checks_of_a_regression(kind):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         assert str(model.diagnose())
+
+
+def test_a_row_that_says_no_more_than_its_window():
+    """One found failed over the whole of it: the search leaves it out of the
+    split data, and the counts of the units that entered late failed on it
+    ("boolean index did not match")."""
+    x = [[3, 3], [2, 3], [5, 6], [4, 4], [7, 7]]
+    c, n = [0, 2, 2, 0, 1], [3, 2, 1, 2, 2]
+    tl, tr = [1, 2, 4, 0.5, 3], [np.inf, 3, *[np.inf] * 3]
+    model = sp.Gompertz.fit(x, c, n, tl=tl, tr=tr)
+    rest = [0, 2, 3, 4]
+    x, c, n, tl = (np.asarray(v)[rest] for v in (x, c, n, tl))
+    alone = sp.Gompertz.fit(x, c, n, tl=tl)
+    assert model.neg_ll() == pytest.approx(alone.neg_ll(), abs=1e-7)
+    assert model.params == pytest.approx(alone.params, rel=1e-3)
+    data = telling(model.surv_data, sp.Gompertz)
+    assert _since_entry.split_counts(data).tolist() == [3, 0, 1, 2, 2]

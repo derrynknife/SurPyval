@@ -72,11 +72,15 @@ def _which(
 
 def split_counts(data: Any) -> Any:
     """The count of each row of ``data``, from its split rows: where a caller
-    puts counts of its own there (:func:`ll_since_entry`), those."""
+    puts counts of its own there (:func:`ll_since_entry`), those. A row that
+    is in no part, as it says no more than its window, counts 0."""
     kinds = ("o", "r", "l", "i")
-    rows = [onp.flatnonzero(getattr(data, f"mask_{kind}")) for kind in kinds]
-    counts = np.concatenate([getattr(data, f"n_{kind}") for kind in kinds])
-    return counts[onp.argsort(onp.concatenate(rows))]
+    masks = [onp.asarray(getattr(data, f"mask_{kind}")) for kind in kinds]
+    masks.append(~onp.any(masks, axis=0))
+    counts = [getattr(data, f"n_{kind}") for kind in kinds]
+    counts.append(onp.zeros(onp.count_nonzero(masks[-1])))
+    rows = onp.concatenate([onp.flatnonzero(mask) for mask in masks])
+    return np.concatenate(counts)[onp.argsort(rows)]
 
 
 def without(data: Any, late: npt.NDArray) -> SimpleNamespace:
