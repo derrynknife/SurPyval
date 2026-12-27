@@ -1,0 +1,67 @@
+diff --git a/surpyval/univariate/regression/_user_bounds.py b/surpyval/univariate/regression/_user_bounds.py
+index 2544bc893..00366818d 100644
+--- a/surpyval/univariate/regression/_user_bounds.py
++++ b/surpyval/univariate/regression/_user_bounds.py
+@@ -183,6 +183,15 @@ def best_within(
+     if not np.isfinite(here):
+         return None
+     on = np.zeros(free.size, dtype=int)
++    # What the coefficients do to a row, each in its unit: a tail is one of
++    # that, and not of two coefficients that make up for each other
++    rows = np.asarray(Z, dtype=float)
++    if rows.ndim == 2 and rows.shape[1] == size - k:
++        across = np.vstack([rows, 0 * rows[:1] + rows.mean(axis=0)]) * units[k:]
++        across = across[:, [i - k for i in free if i >= k]]
++    else:
++        across = np.eye(int(np.sum(free >= k)))
++        across = np.vstack([across, 0 * across[:1]])
+     base = ~coefficient[free]
+     for turn in range(_STEPS):
+         derivatives = search_derivatives(fun, u)
+@@ -195,7 +204,7 @@ def best_within(
+         step, promised, errors = _newton(H, g, move)
+         if tail is not None and turn == 0:
+             tail.update(
+-                {int(free[j]) - k: rises for j, rises in _level(H, g, u, base)}
++                {int(free[j]) - k: rises for j, rises in _level(H, g, u, base, across)}
+             )
+         if promised <= _LEFT * max(1.0, abs(here)):
+             # (at the best with these held: is one of them better let go?)
+@@ -247,18 +256,27 @@ def best_within(
+     return None
+ 
+ 
+-def _level(H: _Array, g: _Array, u: _Array, base: _Array) -> list:
+-    """The coefficients that a likelihood with the derivatives ``H`` and ``g``
+-    at ``u`` is level in, each with whether Newton's step still goes on in it.
+-    A baseline parameter above 1 (``base``) is taken by its log, as the search
+-    has one below 1 already: a scale that runs off with a coefficient does so
+-    by the exponential of it."""
++def _level(
++    H: _Array, g: _Array, u: _Array, base: _Array, across: _Array
++) -> list:
+     by = np.where(base & (u > 1.0), u, 1.0)
+     H = H * np.outer(by, by) + np.diag(np.where(by != 1.0, by * g, 0.0))
+-    step, _, errors = _newton(H, by * g, np.arange(u.size))
+-    goes_on = np.abs(step) > _ON_A_TAIL
+-    level = ~base & (goes_on | (errors > _WIDEST))
+-    return [(j, bool(goes_on[j])) for j in np.flatnonzero(level)]
++    step = _newton(H, by * g, np.arange(u.size))[0]
++    d = np.sqrt(np.maximum(np.abs(np.diag(H)), 1e-300))
++    values, axes = np.linalg.eigh(H / np.outer(d, d))
++    ways = (axes / d[:, None])[~base]
++    # what each axis does from one row to another; one that does next to nothing
++    # to any row is of coefficients that make up for each other
++    felt = np.ptp(across @ ways, axis=0)
++    alone = np.sum(np.abs(ways) * np.ptp(across, axis=0)[:, None], axis=0)
++    error = np.where(values > 1e-12, felt / np.sqrt(np.maximum(values, 1e-12)), np.inf)
++    wide = (error > _WIDEST) & (felt > 1e-3 * alone) & (alone > 0)
++    goes = bool(np.ptp(across @ step[~base]) > _ON_A_TAIL)
++    if not (goes or wide.any()):
++        return []
++    named = np.abs(step[~base]) * np.ptp(across, axis=0) > _ON_A_TAIL
++    named = named if goes and named.any() else np.ones(named.size, dtype=bool)
++    return [(j, goes) for j, name in zip(np.flatnonzero(~base), named) if name]
+ 
+ 
+ def value_of(neg_ll: Any, params: _Array) -> float:
