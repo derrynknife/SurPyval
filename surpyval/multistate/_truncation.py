@@ -510,11 +510,12 @@ def _conditional_cov(joint: Any, boundary: npt.NDArray, neg_ll: Any) -> Any:
             with np.errstate(all="ignore"):
                 value = float(neg_ll(pack.rebuild(pack.from_search(t))))
         except (ValueError, FloatingPointError, ZeroDivisionError):
-            # (a parameter that has run off: a step past the largest number.
-            # Nothing is known there: a high value would have it known
-            # exactly, and the others' standard errors too small)
+            # (a parameter that has run off: a step past the largest number)
             return np.nan
-        return value if np.isfinite(value) else 1e300
+        # (nothing is known of the curvature there: a high value would have
+        # the parameter known exactly, its standard error next to 0 and the
+        # others' too small)
+        return value if np.isfinite(value) else np.nan
 
     sub = theta[keep]
     step = np.finfo(float).eps ** 0.25 * np.maximum(np.abs(sub), 1.0)

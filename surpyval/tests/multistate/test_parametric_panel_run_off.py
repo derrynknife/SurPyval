@@ -325,6 +325,25 @@ def test_a_step_past_the_largest_number_does_not_stop_the_fit():
     assert _no_maximum(messages)
 
 
+def test_a_step_to_no_likelihood_gives_no_standard_error():
+    """At a step to either side for the Hessian the likelihood is 0: the
+    parameter was taken as known exactly, and its standard error was about
+    1e-154."""
+    from surpyval.multistate._truncation import _conditional_cov
+
+    class Joint:
+        models = [Weibull.from_params([3.0, 1.5]) for _ in range(2)]
+        est = np.array([3.0, 1.5, 3.0, 1.5])
+
+    def neg_ll(models):
+        alpha, beta = models[0].params
+        far = abs(alpha - 3.0) > 1e-9
+        return np.inf if far else float((alpha - 3) ** 2 + (beta - 1.5) ** 2)
+
+    held = np.array([False, False, True, True])
+    assert np.all(np.isnan(_conditional_cov(Joint, held, neg_ll)))
+
+
 def test_the_hessian_past_what_a_law_can_be():
     """At the largest number itself, whatever a search's last digits: no
     standard error, for the shape beside that scale neither."""
