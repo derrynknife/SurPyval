@@ -86,7 +86,7 @@ def test_the_steps_go_one_way_and_the_numbers_of_the_theorem_hold():
     for bound in (1 / 2, 1 / 6, 1 / 66, 1 / 8646):
         assert np.all(t <= known * (1 + 1e-14))
         assert np.all(1 - t / known <= bound + 1e-14)
-        G, slope = direct._weibull_ratio(t)
+        G, slope = direct.weibull_ratio(t)
         t = t + 2 * np.sqrt(G) * (np.sqrt(c) - np.sqrt(G)) / slope
 
 
@@ -94,7 +94,7 @@ def test_the_two_ways_to_the_ratio_agree_where_they_meet():
     at = direct._SMALL
     below, above = np.array([np.nextafter(at, 0)]), np.array([at])
     for one, other in zip(
-        direct._weibull_ratio(below), direct._weibull_ratio(above)
+        direct.weibull_ratio(below), direct.weibull_ratio(above)
     ):
         np.testing.assert_allclose(one, other, rtol=1e-14)
 
@@ -218,7 +218,8 @@ def test_no_search_finds_better_spacings(law, monkeypatch):
             warnings.simplefilter("ignore")
             patch.setattr(mps_module, "_without_a_search", lambda m: None)
             searched = dist.fit(x, c, n, how="MPS")
-        assert searched.maximum == "not applicable"
+        assert searched.optimizer != "direct"
+        assert searched.maximum == "verified"
         assert model.res.fun <= searched.res.fun + 1e-12
         np.testing.assert_allclose(model.params, searched.params, rtol=1e-3)
 
@@ -390,9 +391,51 @@ def test_other_fits_by_spacings_are_searched(law):
     ended = dist.fit(x, tr=60.0, how="MPS")
     for model in (held, late, ended):
         assert model.optimizer != "direct"
+    for model in (late, ended):
         assert (model.maximum, model.maximum_gap) == ("not applicable", None)
+    # (it is proven of the search's answer with a parameter held)
+    assert held.maximum == "verified"
+    assert held.maximum_gap <= 1e-6
     if law == "Weibull":
         assert dist.fit(x, how="MPS", offset=True).optimizer != "direct"
+
+
+@pytest.mark.parametrize("law", ["Exponential", "Rayleigh"])
+@pytest.mark.parametrize("options", [{}, {"offset": True}])
+def test_a_search_that_is_proven_says_so(law, options):
+    x = [13.0, 15.0, 18.0, 25.0, 31.0, 33.0]
+    model = getattr(sp, law).fit(x, how="MPS", **options)
+    assert model.optimizer != "direct"
+    assert model.maximum == "verified"
+    assert model.maximum_gap == model.maximum_check().gap <= 1e-6
+    # the highest product of spacings: none near it is higher
+    again = getattr(sp, law).from_params(
+        list(model.params), **({"gamma": model.gamma} if options else {})
+    )
+
+    def log_product(factor):
+        at = again.gamma if options else 0.0
+        p = [float(model.params[0]) * factor]
+        F = getattr(sp, law).ff(np.asarray(x) - at, *p)
+        return float(np.sum(np.log(np.diff(np.r_[0.0, F, 1.0]))))
+
+    assert max(map(log_product, (0.99, 1.01))) < log_product(1.0)
+    # changed by hand it is another model, and nothing is known of it
+    model.params = model.params * 1.01
+    assert model.to_dict()["maximum"] != "verified"
+    assert model.maximum_check().status != "proven"
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+def test_a_family_of_the_users_own_by_spacings_says_nothing():
+    class Exponential_2(type(sp.Exponential)):
+        """Its own formula need not be the package's."""
+
+    x = [13.0, 15.0, 18.0, 25.0, 31.0, 33.0]
+    model = Exponential_2("Exponential").fit(x, how="MPS")
+    assert model.maximum == "not applicable"
+    assert model.maximum_gap is None
+    assert model.maximum_check().status == "not known"
 
 
 def test_a_family_with_another_chance_is_searched(monkeypatch):

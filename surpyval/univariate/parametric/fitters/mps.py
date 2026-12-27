@@ -752,6 +752,8 @@ def mps(model: "Parametric") -> Any:
     results = results_of(res, params, offset)
     proof = None
     if gap is not None:
+        # (the fit says so itself, as one that needs no search does)
+        results["maximum_gap"] = gap
         proof = MaximumCheck.proven(gap, _CONCAVE)
     elif none is not None:
         proof = MaximumCheck.none(f"it keeps rising towards {none}")
