@@ -253,3 +253,32 @@ def test_a_bayesian_fit_with_a_late_unit():
         warnings.simplefilter("ignore")
         assert fit([LATE[2]]) == pytest.approx(fit([]), abs=1e-4)
         assert fit([LATE[0]]) == pytest.approx(fit([]), abs=0.05)
+
+
+@pytest.mark.slow
+def test_a_run_off_with_rows_far_out_ends_unverified():
+    """Eleven units, of which one cause's likelihood goes on rising as its
+    mean falls without end. Rows are far out there, and the search
+    went on along the ridge until it took a point of it for a maximum."""
+    x = [
+        [3.34, 3.34],
+        [3.251, 4],
+        [7.3, 7.3],
+        [2.12, 2.12],
+        [6, 7],
+        [4.07, 4.07],
+        [5, 6],
+        [1.08, 1.08],
+        [10.78, 10.78],
+        [2.52, 2.52],
+        [2, 3],
+    ]
+    cause = ["A", "B", "B", None, "A", "A", "A", "B", None, "B", "A"]
+    c = [0, 2, 0, 1, 2, -1, 2, 0, 1, -1, 2]
+    tl = [0, 3.219, 3.548, 0, 1.21, 3.096, 0, 0, 0.176, 0, 1.284]
+    with pytest.warns(UserWarning, match="competing-risks fit"):
+        model = sp.ParametricCompetingRisks.fit(
+            x, np.array(cause, dtype=object), c=c, tl=tl, dist=sp.Normal
+        )
+    assert model.maximum == "unverified"
+    assert model.neg_ll() == pytest.approx(26.5719, abs=1e-3)

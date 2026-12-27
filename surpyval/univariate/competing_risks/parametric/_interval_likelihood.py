@@ -832,8 +832,11 @@ def _search(
         # go along a ridge (RIDGE_GAIN): two in turn that are no shorter
         # than half of the one before and gain next to nothing.
         # Only for a law that is flat next to 0 (by_log): one that closes in
-        # on an age has less far to go, and is let go on.
+        # on an age has less far to go, and is let go on, unless it has rows
+        # far out (far_rows).
         flat = any(rows.by_log for rows in data.rows)
+        at = split(np.asarray(natural(u), dtype=float), data.sizes)
+        flat = flat or bool(far_rows(data.lives(at), data.table).any())
         last, idle = np.inf, 0
         for _ in range(20):
             f0, g = safe_vg(u)
