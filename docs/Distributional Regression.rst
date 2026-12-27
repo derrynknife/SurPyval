@@ -355,7 +355,24 @@ is then ``"local maximum"``, and the printout says why (or ``"no finite
 maximum"``, with a warning, where the search itself ran off that way). With one
 covariate that is known for failures at known ages and units still running.
 With more it is asked of failures at known ages alone, and most such cases are
-found. Other fits of this kind say ``"not proven"``.
+found.
+
+There can be a highest point, and a peak below it. With one covariate on both
+parameters and a small sample, SurPyval looks over every spread. It then says
+``"verified"``, or where it meets with something higher ``"local maximum"``, and
+warns which of two things it is:
+
+- *The spread all but vanishes at some failures.* Most are of this kind, on
+  samples of ten units or so. A few failures are then explained to the digit,
+  and the others by a very wide spread. Keep the estimates, or give the spread
+  fewer covariates.
+- *Another ordinary peak.* The warning gives the ``init`` that reaches it: fit
+  again with that, and compare the two.
+
+Either way the estimates, their bounds and a bootstrap's refits are of the peak
+that the search reached, and ``model.maximum_check()`` gives the higher
+parameters, and says if they are the best there are. Other fits say
+``"not proven"``.
 
 Smooth terms
 ------------
