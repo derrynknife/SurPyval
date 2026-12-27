@@ -451,6 +451,8 @@ def test_a_refusal_at_z_0_says_that_there_is_no_maximum(name):
     said = str(info.value)
     assert said.startswith("No finite maximum")
     assert "coefficient(s) [0] grow without bound" in said
+    # (every unit failed: a stretch that ends before is no survivor)
+    assert "survivors" not in said
     with pytest.warns(UserWarning, match="No finite maximum"):
         model = fitter.fit_tvc(**data, center=True)
     assert model.maximum == "no finite maximum"

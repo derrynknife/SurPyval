@@ -282,6 +282,7 @@ of each are in the tables under "What is in the package" and in
    * - Gompertz
      - No condition is worked out in advance. With late entry, on failures and
        running units, a fit that has a solution is shown to be it, by an argument.
+       In other windows, or with other rows, a ceiling shows it for most data.
    * - Gamma, Beta, BirnbaumSaunders, InverseGaussian
      - Not known. *None* where one time explains every row, or where the units
        were all seen through one window and looked at once, at one age.
@@ -326,7 +327,7 @@ Three examples:
     :hide-output:
 
     assert surv.Weibull.fit([100, 40, 150], c=[0, 1, 1]).maximum == "verified"
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     try:
         surv.Weibull.fit([100, 40], c=[0, 1])
     except ValueError as error:
@@ -371,6 +372,13 @@ One sample
 .. include:: solution_tables/without.inc
 
 .. include:: solution_tables/with.inc
+
+With a window, the ceiling for a Weibull, Gumbel, GumbelLEV or Gompertz takes
+longer with more different rows. The fit works it out up to about 100 different
+rows for a Weibull and a Gumbel, and about 50 for a GumbelLEV and a Gompertz;
+the exact number depends on the data. With more, the fit says ``"not proven"``:
+call ``model.maximum_check()``, which works it out in a second or so for 1,000
+different rows.
 
 .. include:: solution_tables/options.inc
 

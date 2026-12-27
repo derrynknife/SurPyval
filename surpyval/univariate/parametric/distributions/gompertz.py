@@ -10,6 +10,7 @@ from autograd.tracer import getval
 from scipy.optimize import minimize_scalar
 from scipy.special import exp1
 
+from surpyval.univariate.parametric.fitters._one_curve import higher_limit
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -190,7 +191,10 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         """Warn when the fit is a local maximum, and members next to the
         limit as the rate falls to 0 (``_alternative_base_starts``) are more
         likely: one in 1,500 of the fits to random right-truncated samples.
-        The estimates stay as they are."""
+        The estimates stay as they are. Or members with ever steeper hazards,
+        on truncated data (``_warn_of_steeper``)."""
+        if self._warn_of_steeper(surv_data, results):
+            return True
         params = onp.asarray(results.get("params", []), dtype=float)
         neg_ll = results.get("_neg_ll", onp.nan)
         if (
@@ -243,6 +247,36 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
             "the units say little of the level of the hazard, as each was "
             "seen because it failed in time: add units that were not "
             "truncated, which show it",
+        )
+        return True
+
+    def _warn_of_steeper(self, surv_data: SurpyvalData, results: dict) -> bool:
+        """Warn when the likelihood is higher than at the fit all the way to
+        a shape without end, where no member is the best: a share of the units
+        that failed at once and others that never do, say."""
+        neg_ll = float(results.get("_neg_ll", onp.nan))
+        plain = (
+            (results.get("gamma") or 0.0) == 0.0
+            and results.get("f0", 0.0) == 0.0
+            and results.get("lfp_p", 1.0) == 1.0
+            and results.get("hr", 1.0) == 1.0
+        )
+        if estimates_only_active() or not plain or not onp.isfinite(neg_ll):
+            return False
+        with ignoring_warnings(), onp.errstate(all="ignore"):
+            limit = higher_limit(self, surv_data, -neg_ll)
+        if limit is None or limit.side == 0:
+            return False
+        way = "grows" if limit.side > 0 else "falls to -inf"
+        warn_local_maximum(
+            f"the Gompertz likelihood is higher in its limit as the shape "
+            f"{way}, which no Gompertz reaches (log-likelihood "
+            f"{limit.log_likelihood:.7g} from a shape of {limit.slope:.4g} "
+            f"on, against {-neg_ll:.7g})",
+            "The reported parameters are of a lower peak, and so are their "
+            "standard errors and bounds",
+            "compare another family, such as surpyval.Weibull, and add "
+            "failures at known ages, which tell how steep the hazard is",
         )
         return True
 
