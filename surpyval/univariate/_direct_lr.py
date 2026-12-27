@@ -203,6 +203,8 @@ class _Set(NamedTuple):
     ends: Array
     weights: Array
     inverse: Array
+    #: No member is further from the top
+    radius: float
 
 
 class _Down(NamedTuple):
@@ -427,19 +429,37 @@ class Region:
             if np.min(weights) * p > 1e-3:
                 ends = (value + depth) / (2.0 * far)
                 ends = ends + np.sum(slopes * X, axis=0)
-                return _Set(
-                    depth, slopes, ends, weights, np.linalg.pinv(slopes)
+                about = _Set(
+                    depth, slopes, ends, weights, np.linalg.pinv(slopes), 0.0
                 )
+                return self._with_radius(about)
         return None
+
+    def _with_radius(self, about: _Set) -> _Set | None:
+        eye, most, rest = np.eye(self.p), np.zeros(self.p), 0.0
+        for way in (eye, -eye):
+            found, left = self._sum_of_planes(about, way)
+            most = np.maximum(most, found)
+            rest = max(rest, float(np.max(left)))
+        rest *= np.sqrt(self.p)
+        if not (rest <= 0.5 and np.all(np.isfinite(most))):
+            return None
+        radius = float(np.linalg.norm(most)) / (1.0 - rest)
+        return about._replace(radius=radius)
+
+    @staticmethod
+    def _sum_of_planes(about: _Set, w: Array) -> tuple[Array, Array]:
+        """What the planes say of each of the columns ``w`` times ``x``, and
+        the length of what they leave of the column."""
+        by, weights = about.inverse @ w, about.weights[:, None]
+        by = by + weights * np.maximum(np.max(-by / weights, axis=0), 0.0)
+        return about.ends @ by, np.linalg.norm(w - about.slopes @ by, axis=0)
 
     def _most(self, about: _Set, w: Array) -> Array:
         """No member has more than this of each of the columns ``w`` times
         ``x``."""
-        by = about.inverse @ w
-        weights = about.weights[:, None]
-        by = by + weights * np.maximum(np.max(-by / weights, axis=0), 0.0)
-        # (what is left of ``w`` by rounding is no more than this)
-        return about.ends @ by
+        most, left = self._sum_of_planes(about, w)
+        return most + left * about.radius
 
     def furthest(self, depth: float, V: Array) -> _Ends | None:
         """The greatest of ``V[:, k] . x`` over the members at most ``depth``

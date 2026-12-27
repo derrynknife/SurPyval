@@ -84,6 +84,7 @@ READ = frozenset(
 QUOTING = frozenset(
     {
         "proofs/copulas: Theorem 3",
+        "proofs/direct_lr_bounds: Lemma 1",
         "proofs/recurrent_frailty: Theorem 27",
         "proofs/repair: Theorem 19",
     }
