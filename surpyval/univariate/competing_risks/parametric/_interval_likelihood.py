@@ -766,6 +766,9 @@ def _search(
         # Newton steps, halved until the objective falls; and whether they
         # go along a ridge (RIDGE_GAIN): two in turn that are no shorter
         # than half of the one before and gain next to nothing.
+        # Only for a law that is flat next to 0 (by_log): one that closes in
+        # on an age has less far to go, and is let go on.
+        flat = any(rows.by_log for rows in data.rows)
         last, idle = np.inf, 0
         for _ in range(20):
             f0, g = safe_vg(u)
@@ -791,19 +794,19 @@ def _search(
                 t /= 2
             if t <= 1e-6:
                 # (a long step and no way along it, as at the largest number)
-                return u, size > RIDGE_STEP
+                return u, flat and size > RIDGE_STEP
             u = u - t * step
             if t * size < 1e-12:
                 break
             long = size > max(0.5 * last, RIDGE_STEP)
             idle = idle + 1 if long and (f0 - f1) * scale < RIDGE_GAIN else 0
-            if idle == 2:
+            if flat and idle == 2:
                 return u, True
             last = size
         else:
             # (20 steps are far more than a peak needs)
             unsettled.append(last)
-        return u, len(unsettled) > 1
+        return u, flat and len(unsettled) > 1
 
     theta = np.asarray(init, dtype=float)
     u = _to_search(theta, data.bounds)
