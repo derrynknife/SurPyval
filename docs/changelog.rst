@@ -167,6 +167,22 @@ v0.37 (unreleased)
   happen without a warning. The chance of such a pair is now worked out in logs. **Fit
   again** if your pairs entered late or were seen in narrow windows. The fault is in every
   release from 0.21 on (#2408).
+- **Two clocks and service ageing: units found failed that entered late.** The two-clock
+  fits (``WeibullEquivalence`` and the others) and the service-ageing fits
+  (``WeibullServiceAgeing`` and the others) read a unit found failed (``c=-1``) that had
+  entered late (``tl``) as if it could have failed at any age up to ``x``, and still divided
+  by its chance to have lived to its entry. It counts as failed between its entry and ``x``
+  now, as in the fits of one life. Estimates, standard errors and bounds of data with such
+  units change: **fit again** if you have them. An ``Exponential`` life on two clocks could
+  also be called ``"verified"`` where it was not the best answer, or be refused as fitting
+  equally well at every ``k`` where it did not. A unit found failed at its very entry is
+  refused, and so are data that have no best answer because of such units (#2438).
+- **Joint models: items still running that have a right truncation.** ``WeibullJointPH``,
+  ``WeibullJointAFT``, ``JointPH`` and ``JointAFT`` read an item still running at ``x``
+  (``c=1``) with a right truncation ``tr`` as one that could fail at any later age, so the
+  scale came out too large (16.5 for 12.7 in one example) or ran off, with
+  ``"unverified"``. It failed between ``x`` and ``tr``, as in every other fit. The printed
+  number of failures now counts such items. **Fit again** if you have them (#2442).
 - **Bayesian fits with a unit that entered late at a steep hazard, or was seen only because
   it failed early, could give a wrong posterior.** The grid (``method="auto"`` too) of a
   ``Gumbel``, ``GumbelLEV``, ``Gompertz`` or ``Weibull`` could give a survival anywhere
