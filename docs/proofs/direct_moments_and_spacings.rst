@@ -9,11 +9,13 @@ Moments and Spacings Without a Search
   of the ages are found by solving one equation for the shape. Written in the
   right way, Newton's steps go to its root from one side only, and the number of
   steps is known beforehand: **five** for a Weibull and **four** for a
-  LogLogistic bring the answer within :math:`10^{-16}` of itself, whatever the
-  ages are (Theorems 1 and 3). Nothing has to be guarded, and there is nothing to
-  wait for.
-- **Spacings.** For seven families the measure has one peak, and curves down
-  strictly in every direction at every point. So Newton's steps, halved where
+  LogLogistic bring the shape within :math:`10^{-16}` of itself but for rounding,
+  whatever the ages are (Theorems 1 and 3). The scale is a formula. Nothing has
+  to be guarded, and there is nothing to wait for.
+- **Spacings.** For seven families, on data with failures at two different ages (or
+  two at one age, and a unit found failed before it or running after it), the
+  measure has one peak, and curves down strictly in every direction at every
+  point. So Newton's steps, halved where
   they overshoot, reach that peak from any start (Theorem 5). How far the
   measure can still rise at the end is worked out there. How many steps it takes
   is not proven.
@@ -295,19 +297,21 @@ with :math:`P(0) = 0`. Its inverse is
 
 *A shape near 2.* Nothing goes wrong there: :math:`P` and its slopes are finite at
 the end of the range, :math:`s = \pi^2 / 4`. It is where the ages scatter very
-much, :math:`p \to 1`. As :math:`P' = \frac12` there,
-:math:`s^* = \pi^2 / 4 - 2 (1 - p) + \dots` and
+much, :math:`p \to 1`. :math:`P` is convex, with :math:`P = 1` and
+:math:`P' = \frac12` there, so :math:`p \ge 1 - \frac12 (\pi^2 / 4 - s^*)`. That
+is :math:`s^* \le \frac{\pi^2}{4} (1 - 8 (1 - p) / \pi^2)`, and as
+:math:`(1 - y)^{-1/2} \ge 1 + y / 2`
 
 .. math::
 
-    \beta - 2 = \frac{8}{\pi^2} (1 - p) + O((1 - p)^2) , \qquad
+    \beta - 2 \ge \frac{8}{\pi^2} (1 - p) , \qquad
     1 - p = \frac{m^2}{m^2 + v} .
 
-For :math:`n` ages above 0, :math:`v < (n - 1) m^2`, so that
-:math:`1 - p > 1 / n`: by moments no LogLogistic fitted to :math:`n` ages has a
-shape much nearer to 2 than :math:`0.8 / n`. The shape is right to the last digits.
-The distance from 2 is a small difference of two numbers, and loses some of its
-own.
+For :math:`n` ages above 0, with their number :math:`n` below the sum of squares in
+:math:`v`, :math:`v < (n - 1) m^2`, so that :math:`1 - p > 1 / n`: by moments no
+LogLogistic fitted to :math:`n` ages has a shape nearer to 2 than
+:math:`0.8 / n`. The shape is right to the last digits. The distance from 2 is a
+small difference of two numbers, and loses some of its own.
 
 *The sum* in Lemma 4 is how :math:`P` is worked out. With its term for
 :math:`n = 1` by itself it is :math:`2 r / (1 - r) + 2 \sum_k (\zeta(2k) - 1)
