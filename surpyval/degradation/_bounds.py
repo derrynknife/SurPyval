@@ -886,7 +886,10 @@ def _at_its_limit(life: Any, Z: Any) -> Any:
     j = i - life.k_dist
     if j < 0 or not np.isinf(end):
         return None
-    failed = failures_at([j], life._centred(life.data.Z), life.data.c)
+    data = life.data
+    if data is None or data.Z is None:
+        return None
+    failed = failures_at([j], life._centred(data.Z), data.c)
     if failed is None or np.any(failed != 0):
         return None
     rows = np.array(
