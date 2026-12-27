@@ -37,19 +37,19 @@ The models of the conformance suite, on the data that each is registered with. T
      - 144
      - 137
    * - How many peaks?
-     - 16
+     - 18
      - 0
      - 0
-     - 280
+     - 278
    * - Does a climb with halved steps reach it?
-     - 11
+     - 13
      - 0
      - 0
-     - 285
+     - 283
    * - Is the fit in hand it?
-     - 15
+     - 17
      - 0
-     - 125
+     - 123
      - 156
 
 One sample, by maximum likelihood
@@ -660,7 +660,23 @@ Parametric regression
      - Does a climb with halved steps reach it?
      - Is the fit in hand it?
      - In the code and the guide
-   * - ``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``, ``GumbelPH``, ``PH(Geometric)``
+   * - ``WeibullPH`` and ``WeibullAFT``
+     - Any censoring
+     - Likelihood
+     - Exact condition, *argued*
+     - One, *proven*: :doc:`Theorem 1 </proofs/weibull_direct_regressions>`
+     - Yes, from any start, where some unit is known to have failed at an age or between two, *proven*: :doc:`Theorem 2 </proofs/weibull_direct_regressions>`
+     - At the fit, *proven*: :doc:`Theorem 3 </proofs/weibull_direct_regressions>`
+     - ``univariate/regression/_direct_weibull.py``, ``univariate/regression/_no_maximum.py``, ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
+   * - ``WeibullPH`` and ``WeibullAFT``
+     - Failures and right censored rows, with left truncation
+     - Likelihood
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued*
+     - ``univariate/regression/_no_maximum.py``, ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
+   * - ``ExponentialPH``, ``ExponentialAFT``, ``GumbelPH``, ``PH(Geometric)``
      - Any censoring; or failures and right censored rows with left truncation
      - Likelihood
      - Exact condition, *argued*
@@ -863,11 +879,21 @@ Parametric regression
 
 *What the data need for a best answer to exist*
 
-- **WeibullPH, WeibullAFT, ExponentialPH, ExponentialAFT, GumbelPH, PH(Geometric)** (Any censoring; or failures and right censored rows with left truncation)
+- **WeibullPH and WeibullAFT** (Any censoring)
+
+  - *Exactly when:* (*argued*) There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off; and failures whose ages the covariates explain exactly, such as one failure age in each group. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running.
+  - *Just enough:* ``sp.WeibullPH.fit([4, 7, 9], Z=[[0], [0], [1]])``
+  - *Just short:* ``sp.WeibullPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])``, ``sp.WeibullPH.fit([4, 9], Z=[[0], [1]])``
+
+- **WeibullPH and WeibullAFT** (Failures and right censored rows, with left truncation)
+
+  - *Exactly when:* (*argued*) There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off; and failures whose ages the covariates explain exactly, such as one failure age in each group. With every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age.
+
+- **ExponentialPH, ExponentialAFT, GumbelPH, PH(Geometric)** (Any censoring; or failures and right censored rows with left truncation)
 
   - *Exactly when:* (*argued*) There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off; and, but for an Exponential, failures whose ages the covariates explain exactly, such as one failure age in each group. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running. With every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age.
-  - *Just enough:* ``sp.WeibullPH.fit([4, 7, 9], Z=[[0], [0], [1]])``, ``sp.ExponentialPH.fit([4, 9], Z=[[0], [1]])``
-  - *Just short:* ``sp.WeibullPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])``, ``sp.WeibullPH.fit([4, 9], Z=[[0], [1]])``, ``sp.ExponentialPH.fit([4, 9], Z=[[0], [1]], c=[0, 1])``
+  - *Just enough:* ``sp.ExponentialPH.fit([4, 9], Z=[[0], [1]])``
+  - *Just short:* ``sp.ExponentialPH.fit([4, 9], Z=[[0], [1]], c=[0, 1])``
 
 - **LogNormalAFT, AFT(LogLogistic), LogisticPO, PH(DiscreteWeibull)** (Any censoring)
 

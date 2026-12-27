@@ -31,7 +31,7 @@ Let :math:`F(\theta)` be minus the log-likelihood, without what does not hang on
 
 .. math:: \frac{q'''}{q''} = 1 - (z + 2 \epsilon) + \frac{z}{z + \epsilon - 1} .
 
-:math:`1 - z / 2 < \epsilon < 1`: the right side is :math:`e^z > 1 + z`; the left one, times :math:`e^z - 1`, is :math:`(1 - z/2) (e^z - 1) < z`, in which the coefficient of :math:`z^k` on the left is :math:`1 / k! - 1 / (2 (k - 1)!)`, 1 for :math:`k = 1`, 0 for 2 and below 0 from 3 on. So :math:`z / 2 < z + \epsilon - 1 < z`, which gives :math:`q'' > 0`, and that the last term is between 1 and 2. And :math:`z + 2 \epsilon` is above 2 and below :math:`z + 2`. So the
+:math:`1 - z / 2 < \epsilon < 1`: the right side is :math:`e^z > 1 + z`; the left one, times :math:`e^z - 1`, is :math:`(1 - z/2) (e^z - 1) < z`, in which the coefficient of :math:`z^k` on the left is 1 for :math:`k = 1` and :math:`1 / k! - 1 / (2 (k - 1)!)` for :math:`k \ge 2`: 0 for 2 and below 0 from 3 on. So :math:`z / 2 < z + \epsilon - 1 < z`, which gives :math:`q'' > 0`, and that the last term is between 1 and 2. And :math:`z + 2 \epsilon` is above 2 and below :math:`z + 2`. So the
 ratio is at least :math:`1 - (z + 2) + 1 = - z` and at most :math:`1 - 2 + 2 = 1`. :math:`\blacksquare`
 
 **Lemma 2.** *Along a line on which* :math:`\eta_1` *and* :math:`D` *have the slopes* :math:`\eta_1'` *and* :math:`D'`, *the term of a unit that failed between two ages has the second slope*
@@ -101,7 +101,7 @@ and let :math:`T` be :math:`1 / \kappa` for the largest :math:`\kappa(r)` of the
 
 The bound on the slope is 0 at :math:`t^*`, where :math:`e^{- \Lambda t^*} = 1 - u`. There the bound on :math:`f` is lowest, and is :math:`f(0)` less the number of the theorem. Beyond :math:`t^*` :math:`f' \ge f'(t^*) \ge 0`, as :math:`f` is convex as far as :math:`b > 0`. So :math:`F` is nowhere lower than :math:`F(\theta)` less that number.
 
-*(3)* On the ball :math:`|\theta' - \theta| \le t^*`, which is compact and has :math:`b > 0`, :math:`F` has a lowest point, and by (2) nothing outside is lower than the best on its edge. So it is lowest of all. In the ball :math:`H \ge \bar H e^{- \Lambda t^*}` is positive definite, so :math:`F` is strictly convex there, and a second lowest point anywhere would make :math:`F` level on the line between the two. :math:`\blacksquare`
+*(3)* On the ball :math:`|\theta' - \theta| \le t^*`, which is compact and has :math:`b > 0`, :math:`F` has a lowest point, and by (2) nothing outside is lower than the best on its edge. So it is lowest of all. In the ball :math:`H \ge \bar H e^{- \Lambda t^*}` is positive definite, at the lowest point too, also if that is on the edge. So :math:`F` is strictly convex next to it, and a second lowest point anywhere would make :math:`F` level on the line between the two. :math:`\blacksquare`
 
 *What it is worth.* Each step near the end squares :math:`\bar\lambda`, but for a constant, and :math:`\Lambda` hardly changes, so the condition holds a step or two before the steps end. The bound is as sharp as can be there: with :math:`u` small it is the gain of Newton's step itself. It fails where it has to. Where a coefficient runs off, :math:`F` falls as :math:`e^{-t}` along the way, for which :math:`\bar\lambda \Lambda = 1` everywhere: no point on the way ever passes for a peak.
 

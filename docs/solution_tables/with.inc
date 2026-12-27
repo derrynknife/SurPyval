@@ -22,10 +22,6 @@
      - Condition mostly checked (argued); fit shown to be the best on failures and running units (argued)
      - Condition mostly checked (argued); fit shown to be the best on failures only (argued)
      - Condition mostly checked (argued); fit shown to be the best on failures only (argued)
-   * - GumbelLEV
-     - Condition mostly checked (argued)
-     - Condition mostly checked (argued); fit shown to be the best on failures only (argued)
-     - Condition mostly checked (argued)
    * - LogLogistic, Logistic, DiscreteWeibull
      - Condition mostly checked (argued)
      - Condition mostly checked (argued)

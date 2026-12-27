@@ -999,7 +999,62 @@ just_short = [
 
 [[row]]
 section = "Parametric regression"
-models = "``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``, ``GumbelPH``, ``PH(Geometric)``"
+models = "``WeibullPH`` and ``WeibullAFT``"
+data = "Any censoring"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = [
+    "univariate/regression/_direct_weibull.py",
+    "univariate/regression/_no_maximum.py",
+    "univariate/regression/_fit_skeleton.py",
+    "Parametric Estimation",
+]
+cases = [
+    "WeibullPH",
+    "WeibullAFT",
+]
+examples = [
+    'sp.WeibullPH.fit(X, Z=Z, c=C)',
+    'sp.WeibullAFT.fit(X, Z=Z, c=C)',
+]
+needs = "There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off; and failures whose ages the covariates explain exactly, such as one failure age in each group. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running."
+needs_is = "exact"
+just_enough = [
+    "sp.WeibullPH.fit([4, 7, 9], Z=[[0], [0], [1]])",
+]
+just_short = [
+    "sp.WeibullPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])",
+    "sp.WeibullPH.fit([4, 9], Z=[[0], [1]])",
+]
+peaks = "one"
+climb = "yes"
+climb_on = "from any start, where some unit is known to have failed at an age or between two"
+
+[row.proofs]
+peaks = ["proofs/weibull_direct_regressions: Theorem 1"]
+climb = ["proofs/weibull_direct_regressions: Theorem 2"]
+fit = ["proofs/weibull_direct_regressions: Theorem 3"]
+
+[[row]]
+section = "Parametric regression"
+models = "``WeibullPH`` and ``WeibullAFT``"
+data = "Failures and right censored rows, with left truncation"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = [
+    "univariate/regression/_no_maximum.py",
+    "univariate/regression/_fit_skeleton.py",
+    "Parametric Estimation",
+]
+examples = ['sp.WeibullPH.fit(X, Z=Z, c=C, tl=1)']
+needs = "There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off; and failures whose ages the covariates explain exactly, such as one failure age in each group. With every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age."
+needs_is = "exact"
+
+[[row]]
+section = "Parametric regression"
+models = "``ExponentialPH``, ``ExponentialAFT``, ``GumbelPH``, ``PH(Geometric)``"
 data = "Any censoring; or failures and right censored rows with left truncation"
 measure = "likelihood"
 exists = "tested"
@@ -1010,25 +1065,20 @@ where = [
     "Parametric Estimation",
 ]
 cases = [
-    "WeibullPH",
-    "WeibullAFT",
     "ExponentialPH",
     "ExponentialAFT",
     "GumbelPH",
 ]
 examples = [
     'sp.PH(sp.Geometric).fit(X, Z=Z, c=C)',
-    'sp.WeibullPH.fit(X, Z=Z, c=C, tl=1)',
+    'sp.ExponentialPH.fit(X, Z=Z, c=C, tl=1)',
 ]
 needs = "There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off; and, but for an Exponential, failures whose ages the covariates explain exactly, such as one failure age in each group. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running. With every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age."
 needs_is = "exact"
 just_enough = [
-    "sp.WeibullPH.fit([4, 7, 9], Z=[[0], [0], [1]])",
     "sp.ExponentialPH.fit([4, 9], Z=[[0], [1]])",
 ]
 just_short = [
-    "sp.WeibullPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])",
-    "sp.WeibullPH.fit([4, 9], Z=[[0], [1]])",
     "sp.ExponentialPH.fit([4, 9], Z=[[0], [1]], c=[0, 1])",
 ]
 
@@ -2573,14 +2623,6 @@ families = ["LogNormal", "Normal"]
 cells.left = {failures = "mostly tested, proven", running = "mostly tested, proven", mixed = "mostly tested", inspected = "mostly tested"}
 cells.right = {failures = "mostly tested, proven", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
 cells.both = {failures = "mostly tested, proven", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
-
-[[line]]
-table = "with"
-models = "GumbelLEV"
-families = ["GumbelLEV"]
-cells.left = {failures = "mostly tested", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
-cells.right = {failures = "mostly tested, proven", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
-cells.both = {failures = "mostly tested", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
 
 [[line]]
 table = "with"
