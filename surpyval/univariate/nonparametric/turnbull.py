@@ -1,3 +1,4 @@
+import functools
 import warnings
 from collections.abc import Callable
 from typing import Any, NamedTuple
@@ -1090,8 +1091,8 @@ def _telling(read: _Read, anywhere: bool) -> npt.NDArray[np.bool_]:
     others give can have mass. Its chance is then 1 whatever that curve is:
     a unit still running before the first failure, or a range as wide as its
     window. The pieces are Turnbull's innermost intervals, or, where the curve
-    can have mass ``anywhere`` in some row's range (with truncation, say),
-    all of these.
+    can have mass ``anywhere`` in some row's range (with windows that differ,
+    say), all of these.
 
     The pieces are those of the rows that are kept. Of two rows that would
     each say nothing beside the other, the one with the shorter range is
@@ -1259,9 +1260,17 @@ def turnbull(
             "truncation (tl or tr) use 'EM' or the default, 'auto'."
         )
     read = _read(x, c, t)
-    options = estimator, tol, max_iter, algorithm
+    # (one window for all is none: each chance is of what is inside it)
+    windows = bool(np.ptp(read.w_lo) or np.ptp(read.w_hi))
+    estimate = functools.partial(
+        _estimate,
+        estimator=estimator,
+        tol=tol,
+        max_iter=max_iter,
+        algorithm=algorithm,
+    )
     out = _by_those_that_tell(
-        (x, c, n, t), w, options, read, _telling(read, any_truncated)
+        (x, c, n, t), w, estimate, read, _telling(read, windows)
     )
     # The iterations of the estimators that are not the NPMLE can leave some
     # of the curve off the innermost intervals, before the age that a unit
@@ -1271,7 +1280,7 @@ def turnbull(
         before = np.where(read.lo > 0, fallen[read.lo - 1], 0.0)
         if np.any(before[~_telling(read, False)] > _LEFT_BEFORE):
             kept = _telling(read, True)
-            out = _by_those_that_tell((x, c, n, t), w, options, read, kept)
+            out = _by_those_that_tell((x, c, n, t), w, estimate, read, kept)
     return out
 
 
@@ -1282,16 +1291,16 @@ _LEFT_BEFORE = 1e-6
 def _by_those_that_tell(
     rows: tuple,
     w: "npt.ArrayLike | None",
-    options: tuple,
+    estimate: Callable[..., dict],
     read: _Read,
     kept: npt.NDArray[np.bool_],
 ) -> dict:
     """The estimate of the ``rows`` ``kept``, with the times of them all."""
     if kept.all():
-        return _estimate(*rows, *options, w)
+        return estimate(*rows, w=w)
     if w is not None:
         w = np.broadcast_to(np.asarray(w, dtype=float), kept.shape)[kept]
-    out = _estimate(*(row[kept] for row in rows), *options, w)
+    out = estimate(*(row[kept] for row in rows), w=w)
     return _at_every_time(out, read.bounds)
 
 
