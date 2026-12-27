@@ -60,6 +60,9 @@ def case(family, number):
     dist = str(rng.choice(BASE if rng.random() < 0.7 else MORE))
     if family == "AcceleratedLife":
         dist = str(rng.choice(LIFE_BASES))
+    # (one baseline alone: BASELINE=Gompertz in the environment, for ``run``,
+    # ``show`` and ``compare`` alike)
+    dist = os.environ.get("BASELINE", dist)
     cox = family in ("CoxPH", "IntervalCoxPH", "CoxFrailty", "AdditiveHazards")
     if cox:
         dist = "-"
