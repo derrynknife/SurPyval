@@ -225,43 +225,102 @@ def _many_rows(times):
     }
 
 
-def test_many_rows_are_first_looked_at_with_some(monkeypatch):
-    data = _many_rows(6)
+@pytest.mark.parametrize("name", ["WeibullPH", "LogNormalAFT"])
+def test_many_rows_have_the_peaks_that_some_of_them_show(name, monkeypatch):
+    fitter, data = getattr(sp, name), _many_rows(6)
     assert len(data["x"]) > ep._MANY
-    narrowed, looked = ep._Climb.narrowed, []
+    climbed, rows = ep._Climb._climb_at, []
 
-    def counted(self, grid):
-        climb, some = narrowed(self, grid)
-        looked.append((len(some), len(grid)))
-        return climb, some
+    def counted(self, b, k):
+        rows.append((len(self.X), len(b)))
+        return climbed(self, b, k)
 
-    monkeypatch.setattr(ep._Climb, "narrowed", counted)
-    for name in ("WeibullPH", "LogNormalAFT"):
-        few = _quietly(getattr(sp, name).fit, **_two_groups(THREE))
-        model = _quietly(getattr(sp, name).fit, **data)
-        for a, b in zip(few.other_peaks, model.other_peaks, strict=True):
-            assert b.below == pytest.approx(6 * a.below, rel=0.01)
-            np.testing.assert_allclose(b.params, a.params, rtol=0.02)
-    assert len(looked) == 4 and all(a < b for a, b in looked[1::2])
+    monkeypatch.setattr(ep._Climb, "_climb_at", counted)
+    few = _quietly(fitter.fit, **_two_groups(THREE))
+    rows.clear()
+    model = _quietly(fitter.fit, **data)
+    assert model.maximum == "not proven"
+    for a, b in zip(few.other_peaks, model.other_peaks, strict=True):
+        assert b.below == pytest.approx(6 * a.below, rel=0.01)
+        np.testing.assert_allclose(b.params, a.params, rtol=0.02)
+        there = model.model.neg_ll(model.data, *b.params)
+        assert there == pytest.approx(model.neg_ll() + b.below, abs=1e-6)
+    # (all the rows are climbed with at one shape after another, and not
+    # over the grid)
+    whole = [many for size, many in rows if size == len(data["x"])]
+    assert all(many == 1 for many in whole) and len(whole) <= 100
 
 
-@pytest.mark.parametrize("fitter", ["WeibullPH", "LogNormalAFT"])
-def test_the_climb_from_some_rows_is_the_climb_from_none(fitter):
-    data = _late(3000, 3, 4, normal=fitter == "LogNormalAFT")
-    model = _quietly(getattr(sp, fitter).fit, **data)
+def test_many_rows_with_one_peak_are_not_climbed_with(monkeypatch):
+    data = _late(3000, 3, 4)
+    climbed = ep._Climb._climb_at
+
+    def some_only(self, b, k):
+        assert len(self.X) < 1100
+        return climbed(self, b, k)
+
+    monkeypatch.setattr(ep._Climb, "_climb_at", some_only)
+    model = _quietly(sp.WeibullPH.fit, **data)
+    assert model.other_peaks == [] and model.maximum == "not proven"
+
+
+def test_some_of_the_rows_carry_the_units_of_each_kind():
     seen = []
 
-    def look(curve, climb, params, grid):
-        assert climb.near is not None
-        whole = ep._Climb(curve, climb.X)
-        seen.append((climb(curve, grid).value, whole(curve, grid).value))
-        return []
+    def look(climb, *args):
+        some = climb.some()
+        for kind in (
+            lambda c: c.exact,
+            lambda c: ~c.exact & np.isposinf(c.end),
+            lambda c: np.isfinite(c.opens),
+        ):
+            seen.append(
+                (
+                    climb.curve.n @ kind(climb.curve),
+                    some.curve.n @ kind(some.curve),
+                )
+            )
+        raise ep._NotKnown
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(ep.one, "every_peak", look)
-        _peaks(getattr(sp, fitter), model)
-    ((near, whole),) = seen
-    np.testing.assert_allclose(near, whole, rtol=1e-8)
+        patch.setattr(ep, "_of_many", look)
+        _quietly(sp.WeibullPH.fit, **_late(5000, 2, 4))
+    assert len(seen) == 3
+    for whole, some in seen:
+        assert some == pytest.approx(whole)
+
+
+def _five_peaks(seed):
+    """Two groups with five peaks, and a covariate that also varies in them,
+    with the ages (``counting_peaks``, Theorem 8)."""
+    data = _two_groups(_built(5, 40, 5000))
+    off = 0.05 * np.random.default_rng(seed).normal(size=data["Z"].shape)
+    data["x"], data["t"] = data["x"] * 2**off, data["t"] * 2**off
+    data["Z"] = data["Z"] + off
+    return data
+
+
+def test_a_shape_that_no_climb_arrives_at_is_left_out():
+    seen = []
+    known = ep._Climb.known
+
+    def look(self, grid):
+        out = known(self, grid)
+        seen.append(len(grid) - len(out))
+        return out
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(ep._Climb, "known", look)
+        model = _quietly(sp.LogNormalAFT.fit, **_five_peaks(6))
+    assert seen[0] > 0
+    assert len(model.other_peaks) == 4
+
+
+def test_a_higher_peak_too_far_out_to_be_reported_refuses_no_fit():
+    # (at a spread of 2e-8 the baseline cannot be moved to Z = 0)
+    model = _quietly(sp.LogNormalAFT.fit, **_five_peaks(8))
+    assert model.maximum == "local maximum"
+    assert model.other_peaks[0].below < 0
 
 
 def test_what_is_said():

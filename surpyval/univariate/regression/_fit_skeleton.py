@@ -3423,6 +3423,24 @@ _MAY_RUN_OFF = (
 )
 
 
+def _can_be_moved(
+    centring: "Centring | None",
+    fitter: Any,
+    params: npt.ArrayLike,
+    verdict: SearchVerdict,
+) -> bool:
+    """Whether the model at ``params``, on centred covariates, has the same
+    likelihood with its baseline moved to ``Z = 0``: one far out may not, and a
+    fit that is there already is not left for it."""
+    if centring is None or not centring.maps_back:
+        return True
+    with np.errstate(all="ignore"):
+        at = np.asarray(centring.to_origin(np.asarray(params)), dtype=float)
+        there = float(fitter.neg_ll(centring.raw, *at))
+    here = float(verdict.res.fun)
+    return bool(abs(there - here) <= 1e-9 * max(1.0, abs(here)))
+
+
 def _from_another(
     searched: Callable,
     transform: Callable,
@@ -3919,7 +3937,10 @@ def fit_log_linear(
             if verdict.gap is None:
                 # (where every peak of truncated data can be found)
                 found = np.asarray(inv_trans(const(verdict.res.x)), float)
-                peaks = peaks_of(kind, fitter, data, found, fixed, pmap)
+                arrived = verdict.maximum in PASSED_CHECKS
+                peaks = peaks_of(
+                    kind, fitter, data, found, fixed, pmap, arrived
+                )
             for top in higher_than(
                 peaks,
                 float(verdict.res.fun),
@@ -3927,17 +3948,21 @@ def fit_log_linear(
                 GAIN_TOL,
             ):
                 here = free_parameters(fitter, fixed, pmap)
-                lower = verdict
-                verdict, init_t = _from_another(
-                    searched,
-                    lambda params: np.asarray(transform(params))[here],
-                    top.params,
-                    verdict,
-                    init_t,
-                )
-                if verdict is not lower:
+                there = np.asarray(transform(top.params), dtype=float)[here]
+                higher = searched(there)
+                if (
+                    higher.maximum in PASSED_CHECKS
+                    and higher.res.fun < verdict.res.fun - GAIN_TOL
+                    and _can_be_moved(
+                        centring,
+                        fitter,
+                        inv_trans(const(higher.res.x)),
+                        higher,
+                    )
+                ):
+                    init_t = there
                     verdict = proven(
-                        with_the_answer(fun, verdict, data, fitter, fixed)
+                        with_the_answer(fun, higher, data, fitter, fixed)
                     )
                     break
         if (

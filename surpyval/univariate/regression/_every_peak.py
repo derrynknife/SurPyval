@@ -22,7 +22,9 @@ there are. It is followed as that of one sample is
 (:mod:`~surpyval.univariate.parametric.fitters._one_curve`), with a climb over
 ``k`` at each shape in the place of one over a rate: Newton's steps on a
 concave function, from what was best at the shape before. Where none of the
-four holds, or a climb does not arrive, nothing is said.
+four holds nothing is said. A shape at which a climb does not arrive is left
+out. Of many rows some are followed, and all are climbed with only about the
+humps that those have beside the fit's own.
 """
 
 from __future__ import annotations
@@ -33,7 +35,7 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
-from scipy.optimize import linprog
+from scipy.optimize import linprog, minimize_scalar
 from scipy.special import erf
 
 from surpyval.univariate.parametric._other_peaks import (
@@ -86,10 +88,14 @@ _FAR = 30.0
 #: How far below its highest a climb may end, as a share of the size of the
 #: log-likelihood: Newton's last step squares it.
 _NEAR = 1e-9
-#: Of more rows than ``_MANY``, ``_SOME`` say first at which shapes to look
-#: with all: those at which their log-likelihood is within ``_CLOSE_BY`` of its
-#: highest.
-_MANY, _SOME, _CLOSE_BY = 2000, 500, 20.0
+#: Of more rows than ``_MANY`` about ``_SOME`` say where the humps are.
+_MANY, _SOME = 1000, 1000
+#: Where the top of a hump of some of the rows is looked for with all: this
+#: many places of the grid either way.
+_ABOUT = 4
+#: How far below the fit's, for each unit, some of many rows are followed.
+_TOO_LOW = 0.25
+_TOP = {"xatol": 1e-6, "maxiter": 40}
 #: What keeps a step finite, beside a second derivative of 1.
 _HELD = 1e-11
 #: What two sizes that are equal may differ by from rounding.
@@ -99,6 +105,10 @@ _ROUNDED = 1e-12
 class _NotKnown(ArithmeticError):
     """The likelihood is not known to have one best rest at a shape, or it was
     not reached."""
+
+
+class _Fell(_NotKnown):
+    """One climb did not arrive: nothing is known of its shape alone."""
 
 
 class _Climb:
@@ -112,12 +122,17 @@ class _Climb:
         self.curve, self.X = curve, X
         #: The curve of some of the rows, from whose best to climb.
         self.near = near
+        self.group: Array
         self.normal = curve.family in _NORMAL
-        seen, group = np.unique(X, axis=0, return_inverse=True)
-        group = np.ravel(group)
-        #: What was best at each ``b`` so far.
+        #: What was best at each ``b`` so far, and the value there: minus
+        #: infinity where the climb did not arrive.
         self.best: "dict[float, Array]" = {}
         self.value: "dict[float, float]" = {}
+        #: The value below which two climbs, one further out than the other,
+        #: end the way there.
+        self.least = -np.inf
+        #: Where to begin.
+        self.first: "dict[float, Array]" = {}
         #: The highest value at any ``b`` of the first call, the grid.
         self.highest: "float | None" = None
         shut = np.isfinite(curve.closes)
@@ -125,6 +140,8 @@ class _Climb:
         self.shares: "Array | None" = None
         if self.normal or not shut.any():
             return
+        seen, group = np.unique(X, axis=0, return_inverse=True)
+        self.group = group = np.ravel(group)
         if len(seen) == X.shape[1]:
             self.by_group = True
             self.levels = np.linalg.inv(seen)
@@ -171,36 +188,68 @@ class _Climb:
         return b[: near[-1] + 3] if len(near) else b
 
     def some(self) -> "_Climb":
-        """The curve of ``_SOME`` of the rows, evenly spread over their order,
-        that of the ages, each counting for one on average."""
-        at = np.linspace(0, len(self.X) - 1, _SOME).round().astype(int)
-        keep = np.zeros(len(self.X), dtype=bool)
-        keep[at] = True
-        rows = self._of(keep)
-        rows = rows._replace(n=rows.n / np.mean(rows.n))
+        """The curve of about ``_SOME`` of the rows: every so many of each
+        kind in their order, that of the ages, which carry the units of the
+        rest."""
+        curve = self.curve
+        kinds = [
+            curve.exact,
+            np.isfinite(curve.start),
+            np.isfinite(curve.end),
+            np.isfinite(curve.opens),
+            np.isfinite(curve.closes),
+        ]
+        kind = np.packbits(np.array(kinds), axis=0)[0].astype(int)
+        if self.by_group:
+            kind = kind * len(self.groups) + self.group
+        apart = int(np.ceil(len(kind) / _SOME))
+        n = np.zeros(len(kind))
+        for one_kind in np.unique(kind):
+            of_it = np.flatnonzero(kind == one_kind)
+            first = min(apart, len(of_it)) // 2
+            kept = of_it[first::apart]
+            units = np.sum(curve.n[of_it]) / np.sum(curve.n[kept])
+            n[kept] = curve.n[kept] * units
+        keep = n > 0
+        rows = self._of(keep)._replace(n=n[keep], density=curve.density)
         return _Climb(rows, self.X[keep])
 
-    def narrowed(self, grid: Array) -> "tuple[_Climb, Array]":
-        """Of many rows, those of the ``grid`` at which some of them
-        (:meth:`some`) come near their best or have a hump, with a neighbour
-        on either side, and a climb over all the rows that starts from what
-        was best for those; the whole grid where they say nothing."""
-        if len(self.X) <= _MANY:
-            return self, grid
-        try:
-            near = self.some()
-            if near.by_group != self.by_group:
-                return self, grid
-            value = near(near.curve, grid).value
-        except (ArithmeticError, ValueError):
-            return self, grid
-        look = value >= np.max(value) - _CLOSE_BY
-        look[1:-1] |= (value[1:-1] >= value[:-2]) & (value[1:-1] > value[2:])
-        look[1:] |= look[:-1].copy()
-        look[:-1] |= look[1:].copy()
-        # (the law that is level over all the ages is a limit)
-        look[0] = True
-        return _Climb(self.curve, self.X, near), grid[look]
+    def known(self, grid: Array) -> Array:
+        """The ``grid`` without the shapes at which a climb did not arrive."""
+        along = self(self.curve, grid)
+        if self.by_group:
+            return grid
+        arrived = np.isfinite(along.log_k)
+        fell = ~arrived[
+            np.argmax(arrived) : len(grid) - np.argmax(arrived[::-1])
+        ]
+        if 2 * np.sum(fell) >= len(fell):
+            raise _NotKnown("few climbs arrive")
+        return grid[arrived]
+
+    def top(self, b: float, apart: float) -> "float | None":
+        """The shape of the peak about ``b``, looked for ``apart`` either way
+        in its log; ``None`` where the curve has none inside."""
+        if self.by_group:
+
+            def off(at: float) -> float:
+                return -float(self(self.curve, np.exp([at])).value[0])
+
+        else:
+
+            def off(at: float) -> float:
+                self._climb(np.exp([at]))
+                return -self.value[float(np.exp(at))]
+
+        low, high = np.log(b) - apart, np.log(b) + apart
+        with np.errstate(all="ignore"):
+            found = minimize_scalar(
+                off, bounds=(low, high), method="bounded", options=_TOP
+            )
+        at = float(np.exp(found.x))
+        edge = 0.02 * (high - low)
+        inside = low + edge < found.x < high - edge
+        return at if inside and at in self.best else None
 
     def _missed(self) -> float:
         """The least, over the rules ``x' c`` for the (log) age, of the most by
@@ -254,6 +303,16 @@ class _Climb:
             np.sum(n * each, axis=1) + np.max(off_by, axis=1) + curve.density
         )
 
+    def begin_at(self, a: float, slope: float, g: Array) -> None:
+        """Begin the climbs at the member with ``z = a + slope y + g'Z``, the
+        fit's: :meth:`params` the other way."""
+        b = slope * self.curve.wide
+        place = a + slope * self.curve.middle
+        k = np.append(place, g)
+        k = -k if self.normal else k + np.append(np.log(b), 0.0 * g)
+        if b > 0 and np.all(np.isfinite(k)):
+            self.first = {float(b): k}
+
     def params(self, back: Any) -> Any:
         """``params_at`` of a regression, whose own parameters ``back`` gives
         of ``z = a + b y + g'Z``."""
@@ -293,11 +352,23 @@ class _Climb:
         together, and so on."""
         new = np.arange(len(b))
         if not self.best and self.near is None:
-            middle = int(np.argmin(np.abs(np.log(b))))
-            for j in range(middle, len(b), _APART):
-                self._climb(b[j : j + 1])
-            for j in range(middle - _APART, -1, -_APART):
-                self._climb(b[j : j + 1])
+            first = next(iter(self.first), 1.0)
+            middle = int(np.argmin(np.abs(np.log(b / first))))
+            for way in (
+                range(middle, len(b), _APART),
+                range(middle - _APART, -1, -_APART),
+            ):
+                low = 0
+                for j in way:
+                    self._climb(b[j : j + 1])
+                    # (far out every step of all the rows takes long)
+                    low = (
+                        low + 1 if self.value[float(b[j])] < self.least else 0
+                    )
+                    if low == 2:
+                        out = b[j + 1 :] if way.step > 0 else b[:j]
+                        self.value.update(dict.fromkeys(out.tolist(), -np.inf))
+                        break
             apart = _APART
             while apart > 1:
                 apart //= 2
@@ -306,20 +377,25 @@ class _Climb:
                 self._climb(self._missing(b[at]))
         self._climb(self._missing(b[new]))
         value = np.array([self.value[one] for one in b.tolist()])
-        log_k = np.array([self.best[one][0] for one in b.tolist()])
+        log_k = np.array(
+            [
+                self.best[one][0] if one in self.best else -np.inf
+                for one in b.tolist()
+            ]
+        )
         return Along(log_k, value)
 
     def _missing(self, b: Array) -> Array:
         """Those of ``b`` that are not done, each once."""
-        return np.array(sorted({one for one in b.tolist()} - set(self.best)))
+        return np.array(sorted({one for one in b.tolist()} - set(self.value)))
 
     def _start(self, b: Array) -> Array:
         """Where to climb from at each ``b``: on the line through the shapes
         done on either side, or the two nearest, in what gathers at both ends
         (:meth:`_size`)."""
         best = self.best
-        if not best and self.near is not None:
-            best = self.near.best
+        if not best:
+            best = self.first if self.near is None else self.near.best
         if not best:
             # (every unit at the middle of the ages)
             curve = self.curve
@@ -349,7 +425,15 @@ class _Climb:
         each = max(one._AT_ONCE // len(self.X), 1)
         for i in range(0, len(b), each):
             some = b[i : i + each]
-            k, value = self._climb_at(some, self._start(some))
+            try:
+                k, value = self._climb_at(some, self._start(some))
+            except _Fell:
+                if len(some) == 1:
+                    self.value[float(some[0])] = -np.inf
+                    continue
+                for at in some:
+                    self._climb(np.array([at]))
+                continue
             for at, one_k, one_value in zip(some.tolist(), k, value):
                 self.best[at], self.value[at] = one_k, float(one_value)
 
@@ -365,7 +449,7 @@ class _Climb:
             k[:, 0] -= np.maximum(ran - np.log(np.sum(n)), 0.0)
         value, slope, bend = self._rows(b, k @ X.T, sizes)
         if not np.all(np.isfinite(value)):
-            raise _NotKnown("no value to start from")
+            raise _Fell("no value to start from")
         out, best = np.array(k), np.array(value)
         left = np.arange(len(b))
         for _ in range(_STEPS):
@@ -374,14 +458,14 @@ class _Climb:
             H = np.einsum("mij,il->mjl", H, X)
             unit = np.sqrt(np.einsum("mjj->mj", H))
             if not (np.all(unit > 0) and np.all(np.isfinite(unit))):
-                raise _NotKnown("level in a coefficient")
+                raise _Fell("level in a coefficient")
             H = H / (unit[:, :, None] * unit[:, None, :])
             # (far off few units may count: the step is still a rise)
             H += _HELD * np.eye(X.shape[1])
             try:
                 step = np.linalg.solve(H, (rise / unit)[:, :, None])[:, :, 0]
             except np.linalg.LinAlgError:
-                raise _NotKnown("level in a mix of them") from None
+                raise _Fell("level in a mix of them") from None
             step = step / unit
             gain = 0.5 * np.sum(rise * step, axis=1)
             moves = step @ X.T
@@ -405,7 +489,7 @@ class _Climb:
             value, slope, bend = there
             near = gain <= _NEAR * size
             if np.any((share == 0) & ~near):
-                raise _NotKnown("a climb that does not rise")
+                raise _Fell("a climb that does not rise")
             done = near & ((share == 0) | (share == 1))
             out[left[done]], best[left[done]] = k[done], value[done]
             if done.all():
@@ -414,7 +498,7 @@ class _Climb:
             value, slope, bend = value[~done], slope[~done], bend[~done]
             if sizes is not None:
                 sizes = tuple(v[~done] for v in sizes)
-        raise _NotKnown("a climb that does not arrive")
+        raise _Fell("a climb that does not arrive")
 
     def _sizes(self, b: Array) -> Any:
         """The logs of what each unit ran through at each ``b``, for a law
@@ -523,6 +607,7 @@ def peaks_of(
     params: Array,
     fixed: Any,
     pmap: "dict[str, int]",
+    arrived: bool = True,
 ) -> "Peaks | None":
     """The peaks of the likelihood of a regression of ``kind`` on ``data``;
     ``None`` where the likelihood, or a search along it, is not covered
@@ -584,9 +669,18 @@ def peaks_of(
                 return own(a - float(middle @ g), b, g)
 
             climb = _Climb(curve, X)
+            g = np.asarray(terms.g, dtype=float)
+            climb.begin_at(terms.a + float(middle @ g), terms.b, g * unit)
             here = -float(fitter.neg_ll(data, *params))
-            grid = climb.grid(here if np.isfinite(here) else -np.inf)
-            climb, grid = climb.narrowed(grid)
+            here = here if np.isfinite(here) else -np.inf
+            if len(X) > _MANY:
+                fit = Top(params, here) if arrived else None
+                at = terms.b * curve.wide
+                found = _of_many(climb, fit, at, here, climb.params(back))
+                own_too = _are_its_own(fitter, data, found, len(X))
+                return found if own_too else None
+            grid = climb.grid(here)
+            grid = climb.known(grid)
             found = Peaks(
                 one.every_peak(curve, climb, climb.params(back), grid)
             )
@@ -595,6 +689,51 @@ def peaks_of(
     found.highest = np.inf if climb.highest is None else climb.highest
     if not _are_its_own(fitter, data, found, float(np.sum(data.n))):
         return None
+    return found
+
+
+def _of_many(
+    climb: _Climb, fit: "Top | None", at: float, here: float, params: Any
+) -> Peaks:
+    """The peaks of many rows: the ``fit``, at the shape ``at``, and each that
+    a hump of some of the rows (:meth:`_Climb.some`) leads to, but for the hump
+    that the fit is on. All of the rows are only climbed with there. A fit that
+    did not arrive at a peak is ``None``, and ``here`` its value."""
+    near = climb.some()
+    near.first = climb.first
+    near.least = here - _TOO_LOW * float(np.sum(climb.curve.n))
+    if near.by_group != climb.by_group:
+        raise _NotKnown("a group is left out")
+    grid = near.known(near.grid(here))
+    along = near(near.curve, grid)
+    value = along.value
+    humps = one._humps(value, np.isfinite(along.log_k))
+    found = Peaks([] if fit is None else [fit])
+    if fit is not None and humps:
+        i = int(np.argmin(np.abs(np.log(grid / at))))
+        while 0 < i < len(grid) - 1:
+            up = i - 1 + int(np.argmax(value[i - 1 : i + 2]))
+            if up == i:
+                break
+            i = up
+        humps = [j for j in humps if abs(i - j) > 1]
+    climb.near = near
+    apart = _ABOUT * np.log(10.0) / one._A_DECADE
+    shapes = [] if fit is None else [at]
+    for j in humps:
+        b = climb.top(float(grid[j]), apart)
+        if b is None or np.any(np.abs(np.log(np.array(shapes) / b)) < 1e-3):
+            continue
+        shapes.append(b)
+        found.append(
+            Top(
+                params(climb.curve, b, 0.0),
+                float(climb(climb.curve, [b]).value[0]),
+            )
+        )
+    found.sort(key=lambda top: -top.log_likelihood)
+    if found and humps and int(np.argmax(value)) in humps:
+        found.highest = found[0].log_likelihood
     return found
 
 
