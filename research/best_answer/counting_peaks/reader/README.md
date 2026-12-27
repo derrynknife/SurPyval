@@ -25,3 +25,6 @@ Need scipy and mpmath; the `normal_` ones need `normal_ceiling.py` on the path.
 - `normal_whole.py`: 35 proven fits against an own scan (none passed), and none proven 0.001 too low.
 - `normal_rule.py`: the 120-point rule. The means are right to 1e-12, the mean of |f|^3 to 2e-6 only.
 - `middle_rule.py`: Theorem 3 of `ph_one_curve.rst`, row by row.
+- `code_bounds.py`: the package's `_curve_ceiling.py`: 570 strips, 411 small ends and 199 large ends against an own ridge, none too low.
+- `right_truncation.py`: Theorem 17 of `truncated_regressions.rst` beside `Weibull.fit` and `WeibullPH.fit`, 258 samples.
+- `five_a.py`: Theorem 5a of `ph_one_curve.rst` from the density.
