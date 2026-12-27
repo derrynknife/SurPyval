@@ -970,7 +970,7 @@ One failure at a known age that is in the data whatever its age does all that it
 do not say how rare failures are in it. Then the next theorem decides.
 
 **Theorem 17.** (*groups, any windows*). *Let the covariates say only to which of some groups a unit belongs, each group have a unit that was alive at some age, some unit that was watched from the start have
-failed at a known age, and no rule explain every row. For a group* :math:`g` *with the hazard* :math:`\theta \, e^{b v}` *let* :math:`\ell_g(\theta, b)` *be what its rows add, with its limit at* :math:`\theta = 0`, *and*
+failed at a known age or in a range that starts later, and no rule explain every row. For a group* :math:`g` *with the hazard* :math:`\theta \, e^{b v}` *let* :math:`\ell_g(\theta, b)` *be what its rows add, with its limit at* :math:`\theta = 0`, *and*
 
 .. math::
 
@@ -982,14 +982,14 @@ failed at a known age, and no rule explain every row. For a group* :math:`g` *wi
 
 .. math:: G_g(b) > 0 \quad \text{for each group in which no unit whose window has no upper end failed.}
 
-*In the words of a row: for each of these groups the middles of the windows are, on the scale* :math:`\text{age}^b` *and on the whole, later than the middles of what is known.*
+*In the words of a row: for each of these groups the middles of the windows are, on the scale* :math:`\text{age}^b` *and on the whole, later than the middles of what is known. (A window without an end has no middle; its running unit counts with the hazard that it lived through, on the other side.)*
 
 *Proof.* Write :math:`u = e^{b v} / b`. In :math:`u` the hazard is :math:`\theta`, a constant. So a row's part of :math:`\ell_g` is concave in :math:`\theta`: its second derivative is the variance of :math:`u`, or of nothing for an exact failure, in the range less that in
 the window, and the variance of an exponential law cut to a stretch grows with the stretch (the one-sample page, on the law that falls). It is strictly concave but for a running unit in a window without an end, which adds a falling line. As :math:`\theta \to \infty` a unit alive at some
 age adds :math:`-\infty`. As :math:`\theta \to 0` one that failed and whose window has no end does, and the law of each other tends to the even one in :math:`u`, or the chance to be alive to 1. So
 :math:`\ell_g(0, b)` is finite where there is no such unit, its slope there is the mean of :math:`u` in the window less that in the range, summed, which is :math:`G_g(b) / b`, and there is one best :math:`\theta_g(b)`: 0 if :math:`G_g(b) \le 0`, and above 0 if not.
 
-*There is a highest* :math:`p`. It is continuous. *As* :math:`b \to 0` it tends to :math:`-\infty`: the unit from the start adds at most :math:`n (\log b + C)` whatever :math:`\theta` is, by case 1 above (with :math:`\log b - 1 - s` for a window
+*There is a highest* :math:`p`. It is continuous. *As* :math:`b \to 0` it tends to :math:`-\infty`: the unit from the start adds at most :math:`n (\log b + C)`, a range too, whatever :math:`\theta` is, by case 1 above (with :math:`\log b - 1` for a window
 without an end), and the others at most :math:`C`. *As* :math:`b \to \infty` as well: as no rule explains every row there is a group, a unit in it that was alive at :math:`s` and one that had failed by :math:`e`
 before the end of its window, with :math:`e < s`. Let :math:`c` be the middle of the two and :math:`t` the mode of the group's law, :math:`\infty` for :math:`\theta = 0`. The slope of the log of the density at :math:`v` is
 :math:`b (1 - e^{b (v - t)})`. If :math:`t \ge c` it is at least :math:`b / 2` for :math:`v` up to a fixed distance before :math:`c`, from some :math:`b` on, and by the mirror image of the one-sample page's Lemma 1 the second unit adds
@@ -1016,7 +1016,14 @@ So the whole question is one curve in one number. :math:`G_g > 0` is asked for a
 
 :math:`\blacksquare`
 
-A plain warning is in this: right truncated failures alone need not say anything of the scale. *Where each group's failures came late in their windows, the best fit is failures that are rare without limit.*
+**Corollary 8.** (*the shape is held*). *Let the shape be held at* :math:`b`, *the covariates say only to which of some groups a unit belongs, and each group have a unit that was alive at some age. There is a
+highest point if and only if* :math:`G_g(b) > 0` *for each group in which no unit whose window has no upper end failed.*
+
+*Proof.* :math:`\ell` is the sum of the :math:`\ell_g(\theta_g, b)`, each with a :math:`\theta_g > 0` of its own. By the first part of the last theorem's proof, which uses neither the unit from the start nor the rule, such a function has a highest value at a :math:`\theta_g > 0`
+if some failure in the group is in a window without an end, or if :math:`G_g(b) > 0`. If not, its highest value is at 0, is there alone, and is approached and not reached. :math:`\blacksquare`
+
+A plain warning is in this: right truncated failures alone need not say anything of the scale. *Where at the highest point of* :math:`p` *the middles of what is known are, in some group, not before those of the windows, the best fit has failures
+in that group that are rare without limit.*
 
 A climb
 -------
@@ -1036,7 +1043,7 @@ What is open
   each such unit tends to one that falls or rises exponentially, or to the odds of a logistic law, and :math:`\ell` to a finite limit. There is a best answer if some member is at least as good as the best such limit.
   For one sample the one-sample page has the limits and, for some rows, an exact condition (its Theorems 1, 2, 7 and 8). For a regression Theorem 11 has it for its two kinds of data, and Theorems 14 and 15
   for the smallest value's law with late entry alone, but where there is a flat way and some unit was watched from the start, or a rule that explains every row and no failure at a known age. Theorems 16 and 17
-  have it for the same law with windows that end where there is neither way, and for groups. With other covariates and a rare way the limits can leave some units rare and others not; that comparison is not worked out here. For all others *the limits
+  have it for the same law with windows that end where there is neither way, and for groups that each have a unit alive at some age, with a unit from the start as Theorem 17 asks and no rule that explains every row. So groups in which every unit came late, where some window ends, are open, and so is a rule that explains every row with no failure at a known age. With other covariates and a rare way the limits can leave some units rare and others not; that comparison is not worked out here. For all others *the limits
   are not listed here, and no condition on the rows is proven*: so for a regression in which all units entered late, if the law is logistic or normal with units found failed or ranges, or windows end (but for failures under the normal law).
   Theorem 4 or 5 still decides many of them, one at a time.
 - *Data on which 2 fails*: every failure at a known age, and every range with two finite ends, has a window that is shut on both sides.
