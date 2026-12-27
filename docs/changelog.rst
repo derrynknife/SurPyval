@@ -20,6 +20,12 @@ v0.37 (unreleased)
   mostly without a warning, and the log-likelihood could be impossibly high. Data with
   units still running, or only found failed, are most at risk. The fault is new in 0.36:
   **fit again** if you fitted such data with it (#2401).
+- **Pivotal bounds after a probability plot that shows the running units.** After a fit
+  with ``how="MPP"`` and ``on_d_is_0=True`` the bounds of ``method="pivotal"`` were too
+  narrow or in the wrong place: units taken off at the age of a failure were simulated at
+  the ages at which they would have failed. A 90% interval of a Weibull shape held 46% of
+  the time on samples that end at the fifth of ten failures. Fits with the default
+  ``on_d_is_0=False`` give the same bounds as before (#2406).
 
 v0.36 (27 December 2026)
 ------------------------
