@@ -387,3 +387,47 @@ def test_1_is_not_taken_where_a_little_below_it_is_better():
         model = fitter.fit(x, Z, c=c)
     assert 0.7 < model.params[2] < 0.98
     assert seen == [None]
+
+
+def test_nothing_is_claimed_at_1_of_units_each_looked_at_once():
+    """Their likelihood is nearly level far away, so a search beside a share
+    of 1 says too little: the fit is not said to have reached a maximum."""
+    rng = np.random.default_rng(1)
+    n = 60
+    Z = (rng.random(n) < 0.5).astype(float)
+    t = rng.weibull(2.0, n) * 6 * np.exp(0.4 * Z)
+    look = rng.choice([2.0, 5.0, 8.0, 12.0, 16.0], n)
+    fitter = surv.MixtureCure(
+        surv.Exponential, covariates={"failure_rate": [0]}
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = fitter.fit(look, Z[:, None], c=np.where(t <= look, -1, 1))
+    assert model.params[1] > 0.999
+    assert model.maximum == "unverified"
+    assert model.maximum_gap is None
+
+
+def test_a_proven_point_is_taken_only_where_none_is_better():
+    """A proof whose point is worse than the search's is of no use: neither
+    the point nor what it claims is taken."""
+    x, c, Z = _lives(0, 60, 0.0, 40.0)
+    fitter = surv.MixtureCure(surv.Weibull, covariates={"alpha": [0]})
+    whole = _by_univariate.best_at_one
+    seen = []
+
+    def off(*args):
+        proof = whole(*args)
+        seen.append(proof)
+        return proof._replace(params=proof.params * 1.1)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        best = fitter.fit(x, Z, c=c)
+        with pytest.MonkeyPatch.context() as patched:
+            patched.setattr(_by_univariate, "best_at_one", off)
+            model = fitter.fit(x, Z, c=c)
+    assert seen and best.maximum == "verified"
+    assert model.maximum != "verified" and model.maximum_gap is None
+    assert model.params[2] == 1.0
+    assert model.log_likelihood == pytest.approx(best.log_likelihood, abs=1e-6)
