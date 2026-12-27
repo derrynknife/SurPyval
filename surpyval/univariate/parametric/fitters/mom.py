@@ -137,7 +137,7 @@ _NO_MOMENTS = 1e300
 # The objective below which the moments are matched: each is then within
 # 0.001 of the sample's, in standard deviations (to its power), which is
 # past the digits anyone reads.
-_MATCHED = 1e-6
+MATCHED = 1e-6
 
 
 def _start_with_moments(
@@ -235,7 +235,7 @@ def _without_a_search(
         value = mom_fun(
             at, model.dist, info["inv_trans"], info["const"], False, sample, sd
         )
-    if not (np.all(np.isfinite(at)) and value <= _MATCHED):
+    if not (np.all(np.isfinite(at)) and value <= MATCHED):
         return None
     res = OptimizeResult(
         x=at,
@@ -367,7 +367,7 @@ def mom(model: "Parametric") -> Any:
     # member of the family has the sample's moments (a third moment is
     # noisy, and an offset is held below the first failure). The second
     # kind does not do what the method says, so it is said (principle 12).
-    if res.fun > _MATCHED:
+    if res.fun > MATCHED:
         _warn_unmatched(dist, params, offset, sample, sd)
 
     return _mom_results(params, offset, res)

@@ -35,7 +35,7 @@ from .fitters._truncated_maximum import (
     windows_decide,
     windows_prove_none,
 )
-from .fitters.mom import _MATCHED, mom_fun, sample_central
+from .fitters.mom import MATCHED, mom_fun, sample_central
 from .fitters.no_ceiling import (
     mixture_has_no_ceiling,
     offset_has_no_ceiling,
@@ -381,7 +381,7 @@ def moments_check(model: Any) -> MaximumCheck:
     that the model has now."""
     known = moments_match(model)
     off = _off_the_moments(model) if known.exists else np.inf
-    if not off <= _MATCHED:
+    if not off <= MATCHED:
         return MaximumCheck.not_known(
             "the model does not have the mean and the variance of the sample"
             if known.exists
