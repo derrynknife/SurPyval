@@ -501,12 +501,60 @@ def test_a_longer_cycle_is_named():
                 np.minimum(life, end), Z, c=(life > end).astype(int)
             )
         said = [str(w.message) for w in said if "converge" in str(w.message)]
-        assert len(said) == (0 if model.converged else 1)
+        assert len(said) <= (0 if model.converged else 1)
         if said and "round a cycle of" in said[0]:
             seen[seed] = said[0]
             assert model.n_iter == 100
             assert "the last of them is reported" in said[0]
     assert seen
+
+
+def _warnings_of(found, se):
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        buckley_james._warn_not_converged(found, np.array([0, 2]), se)
+    return [str(w.message) for w in said]
+
+
+@pytest.mark.parametrize("count", [2, 3])
+def test_a_cycle_is_warned_of_from_a_hundredth_of_a_standard_error(count):
+    def found(apart):
+        # the second coefficient moves by so much, the first not at all
+        cycle = np.ones((count, 2))
+        cycle[0, 1] += apart
+        return buckley_james._Iteration(cycle[-1], 9, False, cycle)
+
+    se = np.array([1e-3, 2.0])
+    assert _warnings_of(found(0.0199), se) == []
+    (said,) = _warnings_of(found(0.0201), se)
+    assert "up to 0.02 apart in coef_2 (0.01 of its standard error)" in said
+    # without a standard error the size of the cycle says nothing
+    for none in (None, np.array([1.0, np.nan]), np.array([1.0, np.inf])):
+        assert len(_warnings_of(found(1e-4), none)) == 1
+    # one that still moves is no cycle
+    moves = buckley_james._Iteration(np.ones(2), 9, False, None)
+    assert len(_warnings_of(moves, se)) == 1
+
+
+def test_a_small_cycle_is_quiet_and_not_converged():
+    for seed in range(20):
+        rng = np.random.default_rng([4, seed])
+        Z = rng.normal(size=(200, 1))
+        life = np.exp(0.5 * Z[:, 0] + rng.normal(size=200))
+        end = rng.exponential(3, 200)
+        with warnings.catch_warnings(record=True) as said:
+            warnings.simplefilter("always")
+            model = BuckleyJames.fit(
+                np.minimum(life, end), Z, c=(life > end).astype(int)
+            )
+        if not model.converged and model.n_iter < 100:
+            break
+    # a round moves it, and by less than a hundredth of a standard error
+    assert not model.converged and not said
+    Y, delta, z, w = model._data
+    found = buckley_james._fit_beta(Y, delta, z, w, 1e-5, 100)
+    se = np.sqrt(buckley_james.bj_covariance(Y, delta, z, w, found.beta))
+    assert 1e-5 < np.ptp(found.cycle) < 0.01 * se[0, 0]
 
 
 def test_a_fit_stopped_early_says_that_it_still_moves():

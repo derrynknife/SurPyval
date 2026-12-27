@@ -33,9 +33,10 @@ conditional means in step 1 are always finite.
 The imputed values change by a jump where two residuals change places, so the
 equations need not have a solution, and the iteration can go round a cycle
 instead of settling -- a known feature of the estimator. Of a cycle of two
-values the middle is reported, with ``converged=False`` and a warning that says
-how far apart they are, unless the middle is itself a solution or lies where
-the equations jump from one side of 0 to the other.
+values the middle is reported, with ``converged=False``, unless the middle is
+itself a solution or lies where the equations jump from one side of 0 to the
+other. A warning says how far apart the values are where that is more than
+0.01 standard errors.
 """
 
 from __future__ import annotations
@@ -195,6 +196,11 @@ def bj_covariance(
     return sigma2 * np.linalg.inv(A)
 
 
+#: The values of a cycle that are no further apart than this, in standard
+#: errors, are not warned of: ``converged`` is False all the same
+_QUIET_BELOW = 0.01
+
+
 class _Iteration(NamedTuple):
     """How the Buckley-James iteration ended."""
 
@@ -272,7 +278,8 @@ def _warn_not_converged(
 ) -> None:
     """Say how the iteration ended without a solution: how far apart the
     values of a cycle are, in each case of the coefficient that moves most
-    for its standard error ``se`` (of the ``kept`` columns)."""
+    for its standard error ``se`` (of the ``kept`` columns). Nothing is said
+    of a cycle within ``_QUIET_BELOW`` of a standard error."""
     what = "BuckleyJames did not converge: "
     others = "WeibullAFT or LogNormalAFT, which have a likelihood to maximise."
     if found.cycle is None:
@@ -285,7 +292,9 @@ def _warn_not_converged(
         )
         return
     apart = np.ptp(found.cycle, axis=0)
-    usable = se is not None and bool(np.all(se > 0))
+    usable = se is not None and bool(np.all((se > 0) & np.isfinite(se)))
+    if usable and se is not None and np.all(apart <= _QUIET_BELOW * se):
+        return
     j = int(np.argmax(apart / se if usable else apart))
     size = f"{apart[j]:.2g} apart in coef_{kept[j]}"
     if usable and se is not None:
@@ -360,7 +369,8 @@ class BuckleyJamesModel(ResidualAFTModel):
     _resid_surv: npt.NDArray
     #: The iterations the fit took, and whether they came to a solution of
     #: the estimating equations (or to where these jump over 0). The equations
-    #: need not have one: the iteration then goes round a cycle.
+    #: need not have one: the iteration then goes round a cycle. False with
+    #: no warning: the values are less than 0.01 standard errors apart.
     n_iter: int
     converged: bool
     #: The Buckley-James estimator solves its estimating equations by
@@ -790,11 +800,12 @@ class BuckleyJames_(FitterRepr):
         Returns
         -------
         BuckleyJamesModel
-            The fitted model. ``model.converged`` is ``False``, with a
-            warning, where the iteration did not come to a solution of the
-            estimating equations: they need not have one, and it can go round
-            a cycle. The warning says how far apart the values of the cycle
-            are.
+            The fitted model. ``model.converged`` is ``False`` where the
+            iteration did not come to a solution of the estimating equations:
+            they need not have one, and it can go round a cycle. A warning
+            says how far apart the values of the cycle are, or that they
+            still move after ``max_iter`` rounds. False with no warning: the
+            values are less than 0.01 standard errors apart.
 
         Examples
         --------
