@@ -23,7 +23,7 @@ What goes with the three names:
 - another peak is ``below_best`` (it was ``below``), as an ``Optimum`` is;
 - the keys of a saved model: ``solution_exists``, ``solution_exists_why``,
   ``solution_check`` (with ``exists`` in it) and ``other_optima`` (with
-  ``below_best``).
+  ``below_best``). The old keys are in no release, so nothing has to read them.
 
 What stays: the modules ``utils/maximum_check.py`` and
 ``univariate/parametric/_maximum_exists.py`` and ``_other_peaks.py``, the
