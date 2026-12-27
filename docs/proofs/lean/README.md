@@ -49,6 +49,8 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 | The steps that SurPyval takes, from any shape above the best one, go down, never pass it, and go to it. So they need no check. | The same, with up to `10 e^16` running units to a failure (up to 10 the steps are Newton's) | `one_way`, `one_way_is_newton` | `OneWayWeibull.lean` |
 | Newton's steps on `e^(A b) P(b)` do so for any number of running units, if `A` is as large as the log of the mean age of the failures over the earliest age (that mean is the geometric one). | Failures and running units | `one_way_any` | `OneWayWeibull.lean` |
 | Where to start: two bounds, and from a shape that is too small one step to one that is not. And when to stop: how far off the shape in hand can be, as a share of the best one, and how much higher any Weibull can be than the best one of that shape. | The same | `running_bounds`, `one_over_mean`, `look_error`, `stop_bound` | `OneWayWeibull.lean` |
+| Factors with two ends to fall back on: from any start between two ends with the best shape between them, the shapes go to it, whatever the factor is. Each look from which a factor is taken has at most half the error of the last such look, and each look at a mean halves the bracket on the log scale. | The same | `guarded_converges`, `factor_halves`, `mean_halves` | `GuardedShape.lean` |
+| How many looks that takes at most until the error is `1 / (128 ν B)`, `ν` the number of units to a failure: `3 + log2(128 ν B^2) + log2 max(1, 384 ν^2 B^3 log B)`. | The same, from the ends `1 / M` and `B / M`, `B` by Lambert's function | `guarded_looks_page`, `product_bound`; for any error `guarded_looks` | `GuardedShape.lean` |
 | **One LogNormal** | | | |
 | There is a best answer exactly if the mean log age of the failures is later than the middle of the time watched and no one age explains every row: the condition of a Weibull. | Failures at known ages, at least one, and units still running; late entry, and every unit came late | `lognormal_best_iff_late` | `LateNormal.lean` |
 | There is a best answer exactly if no one age explains every row. | The same, but some unit was watched from the start | `lognormal_best_iff_from_start` | `LateNormal.lean` |
@@ -276,6 +278,8 @@ shape and `log k` the log of the hazard at the log age 0. (The code moves and sc
   `P(b) = ∑ n e^(b u) (b u - 1)`. The arithmetic of a computer is not in it.
 - `SurpyvalProofs/OneWayWeibull.lean`: Theorems 1 to 4 of `weibull_one_way.rst`, the same with units still running. `oneWayStep` is the step in
   `surpyval/univariate/parametric/fitters/one_way.py`. How many steps it takes, that they are quadratic in the end, and the arithmetic of a computer are not in it.
+- `SurpyvalProofs/GuardedShape.lean`: Theorem 7 of `weibull_direct_looks.rst`, but for its last sentence, on the speed of the factors near the end (Theorem 6), and with Lemma 1 (c). Lemma 1 (b) is
+  `look_error` in `OneWayWeibull.lean`. `Look.next` is one look. Nothing is asked of the factor, so it can be Newton's or Halley's.
 - `SurpyvalProofs/OneWayNumbers.lean`: Lemma 1 of that page, four inequalities in one number and what they give for every `kappa` (`bendOf_ge`, `bendOf_low`).
 - `SurpyvalProofs/Plotting.lean`: Theorems 1 and 2 of `other_measures.rst`. `x` is the age, `X` the age or its log, `Y` the position on the scale of the family.
 - `SurpyvalProofs/PlotPivot.lean`: the first half of Theorem 27 of that page, and Theorem 28.
