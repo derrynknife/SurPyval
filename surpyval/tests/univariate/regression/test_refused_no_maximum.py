@@ -823,3 +823,29 @@ def test_the_advice_where_all_units_of_a_stress_were_found_failed():
     Z = np.array([1.0, 1, 1, 2, 2, 2])[:, None]
     with pytest.raises(NoFiniteMaximumError, match="Give an age at which"):
         lives.fit(x=[1, 2, 3, 4, 6, 7], Z=Z, c=[-1, -1, -1, 0, 0, 0])
+
+
+def test_ranges_that_start_with_their_window_are_said_to_be_open():
+    """A law that gathers before a unit entered gives all its chance to the
+    range that starts there: the one age need not lie in that range."""
+    lives = sp.AcceleratedLife(sp.Weibull, sp.life_models.Power)
+    shares = "counting a range as open at an end that it shares with its"
+    # An age at stress 2 is 7 or below, under the line from 7.2 up at stress 1
+    # to 8.9 up at stress 3
+    moving = {
+        "x": [[5.5, 8.3], [4.2, 7], [8.9, 11.2], [7.2, 13.7]],
+        "Z": np.array([[2.0], [2], [3], [1]]),
+        "tl": [5.5, 2.9, 8.9, 7.2],
+    }
+    with pytest.raises(NoFiniteMaximumError, match=shares) as info:
+        lives.fit(**moving, c=[2] * 4)
+    assert "one age, moving with the stresses" in str(info.value)
+    # ... and one age for all, between 1 and 2, with two failures after 4
+    one = {"x": [[4, 6], [1, 2], [4, 6]], "Z": np.array([[0.0], [1], [2]])}
+    with pytest.raises(NoFiniteMaximumError, match=shares) as info:
+        sp.WeibullPH.fit(**one, c=[2] * 3, tl=[4, 0.5, 4])
+    assert "between 1 and 2" in str(info.value)
+    # Without a window nothing is counted as open
+    with pytest.raises(NoFiniteMaximumError) as info:
+        sp.WeibullPH.fit(x=[[1, 6], [1, 2], [1, 6]], Z=one["Z"], c=[2] * 3)
+    assert "window" not in str(info.value)

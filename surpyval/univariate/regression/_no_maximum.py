@@ -910,11 +910,24 @@ def _at_one_age(
         # (else it is one of those that never fail)
         where += ", and no unit is known to have been running after it"
     return (
-        f"No finite maximum: {failures} {where}, so the likelihood keeps "
+        f"No finite maximum: {_open_ended(rows)}"
+        f"{failures} {where}, so the likelihood keeps "
         f"increasing as the {shown} baseline's {param} {runs}: the law "
         f"tightens around that {age}. Take failures at other {age}s, or "
         + words.give.format(held=held, fixed=f"fixed={{{fixed}}}")
         + "."
+    )
+
+
+def _open_ended(rows: Rows) -> str:
+    """How the ranges of ``rows`` are to be read where units were seen through
+    windows: a law that gathers beyond an end that a range shares with its
+    window gives the unit all its chance too."""
+    if not rows.windows or np.all(rows.exact[rows.has_high]):
+        return ""
+    return (
+        "counting a range as open at an end that it shares with its window "
+        "(tl, tr), "
     )
 
 
@@ -1041,6 +1054,7 @@ def _message(
     elif np.all(rows.has_high):
         # (none is running: the law can close on an age in every range)
         what = (
+            f"{_open_ended(rows)}"
             f"one age, moving with {words.them} as the model lets it, lies "
             "in the range in which each unit failed"
         )
