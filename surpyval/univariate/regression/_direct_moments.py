@@ -174,6 +174,38 @@ def _to_the_lowest(
     return None
 
 
+def means_off(
+    found: Coefficients, x: npt.ArrayLike, Z: npt.ArrayLike, n: npt.ArrayLike
+) -> float:
+    """How far the log of a fitted mean of ``found`` can be from that of the
+    solution, at any unit, by one look (Theorem 2); infinite where the look
+    cannot tell.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.univariate.regression import _direct_moments as direct
+    >>> rows = ([1.0, 3.0, 6.0, 10.0], [[0.0], [0.0], [1.0], [1.0]])
+    >>> found = direct.moment_coefficients(*rows, np.ones(4))
+    >>> direct.means_off(found, *rows, np.ones(4)) < 1e-12
+    True
+    """
+    counts = np.asarray(n, dtype=float)
+    given = np.asarray(Z, dtype=float).reshape(len(counts), -1)
+    spread = np.sqrt(counts @ (given - found.middle) ** 2 / counts.sum())
+    U = np.column_stack(
+        [np.ones(len(counts)), (given - found.middle) / spread]
+    )
+    r = np.exp(found.log_ratio)
+    with np.errstate(all="ignore"):
+        R = np.linalg.qr(np.sqrt(counts * r)[:, None] * U, mode="r")
+        if not np.all(np.isfinite(R)) or np.any(np.diag(R) == 0):
+            return np.inf
+        length = np.linalg.solve(R.T, U.T @ (counts * (1.0 - r)))
+        s = np.sqrt(np.max(_leverages(R, U)) * float(length @ length))
+    return float(-np.log1p(-s)) if s < 1 else np.inf
+
+
 def _leverages(R: _Array, U: _Array) -> _Array:
     """``u' A^-1 u`` at each row, ``A = R'R``."""
     return np.sum(np.linalg.solve(R.T, U.T) ** 2, axis=0)
@@ -228,13 +260,7 @@ def by_spacings(
     >>> direct.by_spacings(found, np.ones(4), sp.Weibull).params.round(4)
     array([1.1815, 1.7676])
     """
-    ratios, counts = tied_ratios(found, n)
-    # Ratios next to 1 have lost the digits of their logs. The law of ``k``
-    # times the log has its spread ``k`` times as large, and the same peak.
-    spread = float(np.std(ratios))
-    k = 1.0 / spread if 0 < spread < _CLOSE else 1.0
-    if k > 1.0:
-        ratios, counts = tied_ratios(found, n, k)
+    ratios, counts, k = spaced_rows(found, n)
     rows = (dist, ratios, np.zeros(len(ratios)), counts)
     # (the one peak all the same, where how close it is could not be shown)
     spaced = solve_spacings(*rows) or solve_spacings(*rows, proven=False)
@@ -246,6 +272,20 @@ def by_spacings(
     else:
         params = np.array([first / k, second / k])
     return Baseline(params, spaced)
+
+
+def spaced_rows(
+    found: Coefficients, n: npt.ArrayLike
+) -> "tuple[_Array, _Array, float]":
+    """:func:`tied_ratios`, to the power ``k`` that is given with them: 1, but
+    where the ratios are next to 1, which have lost the digits of their logs.
+    The law of ``k`` times the log has its spread ``k`` times as large, and the
+    same peak."""
+    ratios, counts = tied_ratios(found, n)
+    spread = float(np.std(ratios))
+    if not 0 < spread < _CLOSE:
+        return ratios, counts, 1.0
+    return (*tied_ratios(found, n, 1.0 / spread), 1.0 / spread)
 
 
 def tied_ratios(
