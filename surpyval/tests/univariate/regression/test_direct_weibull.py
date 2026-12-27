@@ -1,6 +1,9 @@
 """The Weibull regression worked out by Newton's steps
 (``regression/_direct_weibull``, docs/proofs/weibull_direct_regressions)."""
 
+import copy
+import pickle
+
 import numpy as np
 import pytest
 
@@ -134,6 +137,13 @@ def test_standard_errors_of_covariates_that_are_nearly_equal():
     np.testing.assert_allclose(
         found[3] * 2.0**-20, plain.standard_errors()[3], rtol=1e-6
     )
+    # A copy keeps the covariance, and a saved model has it as it was given
+    for other in (
+        copy.deepcopy(near),
+        pickle.loads(pickle.dumps(near)),
+        type(near).from_dict(near.to_dict()),
+    ):
+        np.testing.assert_array_equal(other.standard_errors(), found)
 
 
 @pytest.mark.parametrize("unit", [1e-170, 1e250])
