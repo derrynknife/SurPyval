@@ -1083,7 +1083,11 @@ def maximum_check(model: Any) -> MaximumCheck:
         answer = MaximumCheck.not_known(_USERS_CLASS)
     elif changed(model):
         answer = MaximumCheck.not_known(_CHANGED)
-    elif measure != "MLE" and proof is not None and proof.status in SETTLED:
+    elif (
+        measure != "likelihood"
+        and proof is not None
+        and proof.status in SETTLED
+    ):
         # (a fit by spacings can be "verified" as well, and this says why)
         answer = proof
     elif (
@@ -1394,7 +1398,10 @@ def existence_entry(model: Any) -> dict:
     {}
     """
     state, moved = getattr(model, "maximum", "verified"), changed(model)
-    own = getattr(model, "_proof", None) is None or measure_of(model) == "MLE"
+    own = (
+        getattr(model, "_proof", None) is None
+        or measure_of(model) == "likelihood"
+    )
     if state == "verified" and not moved and own:
         return {}
     out: dict = {}

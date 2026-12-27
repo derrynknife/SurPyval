@@ -44,6 +44,8 @@ _READ = {
     ),
     "proofs/recurrent_frailty": "1-27; Lemma 1-10",
     "proofs/regressions": "1-16; Lemma 3-7",
+    "proofs/regressions_by_moments": "1-8",
+    "proofs/regressions_by_moments_two_laws": "1-5",
     "proofs/repair": "1-20; Lemma 1-6",
     "proofs/semiparametric": "1-10, 3a, 3b, 5a; Lemma A, B, C",
     "proofs/truncated": "1-21, 4a, 8a, 9a; Lemma 1-3; Corollary 1-3",
