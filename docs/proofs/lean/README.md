@@ -45,6 +45,10 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 | Newton's steps on `P` from any shape that is not below the best one never pass it, never rise, and go to it. So they need no check. | The same | `newton_from_above`, `shapeP_bend` | `CompleteWeibull.lean` |
 | Where to start: with `M` the largest log age less the mean and `N` the number of failures, the best shape is between `1 / M` and `(1 + log N) / M`; and a formula makes a shape that is too small one that is not. | The same; whole counts for the upper bound | `shape_bounds`, `shape_bound_count`, `from_below` | `CompleteWeibull.lean` |
 | With two ages, as often each, the best shape is `2 t / log(x2 / x1)`, with `t tanh t = 1`. | Two different ages | `two_ages` | `CompleteWeibull.lean` |
+| With running units too the best shape is the one root above 0 of `P(b)`, now a sum over all units. There is a best Weibull exactly if the failures are not all at one age that no unit ran past. | Failures at known ages and units still running, watched from the start, with counts or weights | `running_best_iff`, `running_best_exists_iff` | `OneWayWeibull.lean` |
+| The steps that SurPyval takes, from any shape above the best one, go down, never pass it, and go to it. So they need no check. | The same, with up to `10 e^16` running units to a failure (up to 10 the steps are Newton's) | `one_way`, `one_way_is_newton` | `OneWayWeibull.lean` |
+| Newton's steps on `e^(A b) P(b)` do so for any number of running units, if `A` is as large as the log of the mean age of the failures over the earliest age (that mean is the geometric one). | Failures and running units | `one_way_any` | `OneWayWeibull.lean` |
+| Where to start: two bounds, and from a shape that is too small one step to one that is not. And when to stop: how much higher any Weibull can be than the best one of the shape in hand. | The same | `running_bounds`, `one_over_mean`, `stop_bound` | `OneWayWeibull.lean` |
 | **One LogNormal** | | | |
 | There is a best answer exactly if the mean log age of the failures is later than the middle of the time watched and no one age explains every row: the condition of a Weibull. | Failures at known ages, at least one, and units still running; late entry, and every unit came late | `lognormal_best_iff_late` | `LateNormal.lean` |
 | There is a best answer exactly if no one age explains every row. | The same, but some unit was watched from the start | `lognormal_best_iff_from_start` | `LateNormal.lean` |
@@ -269,6 +273,9 @@ shape and `log k` the log of the hazard at the log age 0. (The code moves and sc
   (`lognormal_best_iff_late`, `lognormal_best_iff_from_start`).
 - `SurpyvalProofs/CompleteWeibull.lean`: a Weibull on complete data, solved by steps that need no check. `u` is the log of the age less its mean, and
   `P(b) = ∑ n e^(b u) (b u - 1)`. The arithmetic of a computer is not in it.
+- `SurpyvalProofs/OneWayWeibull.lean`: Theorems 1 to 4 of `weibull_one_way.rst`, the same with units still running. `oneWayStep` is the step in
+  `surpyval/univariate/parametric/fitters/one_way.py`. How many steps it takes, that they are quadratic in the end, and the arithmetic of a computer are not in it.
+- `SurpyvalProofs/OneWayNumbers.lean`: Lemma 1 of that page, four inequalities in one number and what they give for every `kappa` (`bendOf_ge`, `bendOf_low`).
 - `SurpyvalProofs/Plotting.lean`: Theorems 1 and 2 of `other_measures.rst`. `x` is the age, `X` the age or its log, `Y` the position on the scale of the family.
 - `SurpyvalProofs/PlotPivot.lean`: the first half of Theorem 27 of that page, and Theorem 28.
 

@@ -42,3 +42,5 @@ import SurpyvalProofs.PlotPivot
 import SurpyvalProofs.CompleteWeibull
 import SurpyvalProofs.LimitRows
 import SurpyvalProofs.EveryLimit
+import SurpyvalProofs.OneWayNumbers
+import SurpyvalProofs.OneWayWeibull
