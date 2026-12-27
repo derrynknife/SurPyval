@@ -103,6 +103,34 @@ def by_a_search() -> Iterator[None]:
         _BY_A_SEARCH.reset(token)
 
 
+#: Whether the start that is asked for is that of a fit that has a direct
+#: solution itself (:func:`start_of`)
+_PLAIN_START: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "surpyval_plain_start", default=False
+)
+
+
+@contextlib.contextmanager
+def start_of(plain: bool) -> Iterator[None]:
+    """Inside the block the start is worked out of a fit that is ``plain``:
+    one by maximum likelihood on data without windows, with no parameter held,
+    no offset and no limited share. Nothing hangs on the last digits of its
+    start."""
+    token = _PLAIN_START.set(plain)
+    try:
+        yield
+    finally:
+        _PLAIN_START.reset(token)
+
+
+def for_a_start() -> "contextlib.AbstractContextManager[None]":
+    """What a fit inside the start of another is made in: searched for, as in
+    :func:`by_a_search`, unless the other is a plain one (:func:`start_of`)."""
+    if _PLAIN_START.get():
+        return contextlib.nullcontext()
+    return by_a_search()
+
+
 class Solved(NamedTuple):
     """The best parameters, their covariance (the inverse of the observed
     information), the log-likelihood there, the most that it can be higher

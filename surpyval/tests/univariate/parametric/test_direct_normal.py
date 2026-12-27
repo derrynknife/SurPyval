@@ -12,6 +12,7 @@ from surpyval.univariate.parametric.fitters import direct_normal as direct
 from surpyval.univariate.parametric.fitters import direct_shape
 from surpyval.univariate.parametric.fitters import mle as mle_module
 from surpyval.utils.newton_down import half_of
+from surpyval.utils.theorems import is_read
 
 INF = np.inf
 LAWS = [sp.Normal, sp.LogNormal]
@@ -265,6 +266,29 @@ def test_other_fits_are_searched_for_or_have_a_formula(law):
     assert law.fit(x, c=c, fixed={"sigma": 1.0}).optimizer != "direct"
 
 
+def test_the_start_of_another_fit_is_searched_for(monkeypatch):
+    """With windows, a share or a held parameter the start is the one that it
+    was: its last digits can decide where a search on data without a maximum
+    stops."""
+    asked = []
+    solve = mle_module.solve
+
+    def spy(dist, data):
+        found = solve(dist, data)
+        asked.append(found is not None)
+        return found
+
+    monkeypatch.setattr(mle_module, "solve", spy)
+    x, c = [2, 3, 4, 5, 7, 8], [0, 0, 1, 0, 1, 0]
+    options = ({"tl": 1}, {"lfp": True}, {"fixed": {"sigma": 0.5}})
+    for option in options:
+        sp.LogNormal.fit(x, c=c, **option)
+        assert not any(asked)
+    # (the Normal fit of the logs, and then the fit itself)
+    sp.LogNormal.fit(x, c=c)
+    assert asked[-2:] == [True, True]
+
+
 def test_zeros_are_split_off(monkeypatch):
     x, c = [0, 0, 3, 4, 5, 7, 9], [0, 0, 0, 0, 0, 0, 1]
     model = sp.LogNormal.fit(x, c=c, zi=True)
@@ -274,6 +298,24 @@ def test_zeros_are_split_off(monkeypatch):
     # not where a unit found failed can have failed at 0
     c[-2] = -1
     assert sp.LogNormal.fit(x, c=c, zi=True).optimizer != "direct"
+
+
+@pytest.mark.parametrize("law", LAWS, ids=["Normal", "LogNormal"])
+def test_it_names_the_theorem_that_it_rests_on(law):
+    answer = law.fit([2, 3, 4, 5, 7], c=[0, 0, 1, 0, 1]).maximum_check()
+    assert answer.status == "proven" and answer.maximum_exists
+    assert answer.theorem == "proofs/normal_direct: Theorem 3"
+    # (called proven once somebody has read it)
+    read = is_read(answer.theorem)
+    assert ("written, not read yet" in repr(answer)) is not read
+
+
+def test_with_zeros_split_off_it_names_two():
+    x, c = [0, 0, 3, 4, 5, 7, 9], [0, 0, 0, 0, 0, 0, 1]
+    answer = sp.LogNormal.fit(x, c=c, zi=True).maximum_check()
+    names = "proofs/normal_direct: Theorem 3; "
+    names += "proofs/weibull_direct_late: Theorem 7"
+    assert answer.theorem == names
 
 
 def test_a_saved_model_and_what_is_asked_of_it():
