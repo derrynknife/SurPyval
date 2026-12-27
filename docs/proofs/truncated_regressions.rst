@@ -32,7 +32,7 @@ What is proven, in short
 - For the same two laws, whatever the rows and the windows, with covariates of full rank and unless a rule explains every row and some failure is at a known age (then there is no best answer): the likelihood can run off in three ways only, each to the limit of a smaller problem, and there is a best answer exactly
   when some fit is at least as good as the best of these limits (Theorem 18). So a rule that explains every row does not by itself rule out a best answer where no failure is at a known age (Corollary 11).
 - The normal and the logistic laws have such a list too, with the same criterion (Theorems 19 and 20). There are data with failures in every group for which a LogNormal and a LogLogistic have no best answer (Corollary 12).
-- A fit below the best limit is shown not to be the best answer. That there is no best answer at all takes a ceiling over every member as well.
+- A fit below the best limit is shown not to be the best answer. That there is no best answer at all takes more: a ceiling over every member, or an argument from the rows.
 - What is not proven is in the last section: above all, how many peaks there are for most kinds of data, and that the search for a proof always ends.
 
 The models and the data
@@ -1273,7 +1273,7 @@ starts inside and has* :math:`x_i' \kappa \ge c |\kappa|`, *or ends inside and h
 - *From the start, with an end:* the mirror image.
 - *No window.* The density is at most :math:`b_m`, so a known age, or two finite ends, add :math:`-\infty`. A unit still running adds :math:`\log S(\mu_i + b_m s)`, which tends to :math:`-\infty` if :math:`H_i > 0` and to 0 if :math:`H_i < 0`, as :math:`\mu_i = (H_i + o(1)) / b_m`. Found failed: the mirror image.
 
-So if :math:`\ell` does not tend to :math:`-\infty`, :math:`h` is an exponential way. The units without a window and with :math:`H_i = 0` add what they do in the definition at :math:`k = k_m`, but for :math:`o(1)`, as in case B of the last proof. All others tend to what the definition says.
+So if :math:`\ell` does not tend to :math:`-\infty`, :math:`h` is an exponential way. The units without a window and with :math:`H_i = 0` add what they do in the definition at :math:`k = k_m`, but for :math:`o(1)`: for a unit still running :math:`\log S(\mu_i + b_m s)` stays above some number, so :math:`\mu_i` stays below one, and there the slope of :math:`\log S` is bounded, while :math:`b_m s \to 0`; found failed is the mirror image. All others tend to what the definition says.
 
 *Case C:* :math:`b_m \to \infty`. *If no rule explains every row,* let :math:`\gamma_m = - k_m / b_m`, :math:`t_i = x_i' \gamma_m`. Some row starts inside at :math:`s_i \ge t_i + \rho`, or ends inside at :math:`e_i \le t_i - \rho`, with :math:`\rho = c' (1 + |\gamma_m|)` and a fixed :math:`c' > 0`: for large :math:`|\gamma_m|` by the :math:`c` above, as the ages are in :math:`[0, 1]`, and for the others by the :math:`\delta` of Theorem 18. In the first case
 :math:`z = b_m (v - t_i) \ge b_m \rho / 2` for :math:`v` from :math:`s - \rho / 2` on, cut to the window. There the log of the density falls by at least :math:`b_m^2 \rho / 2` a unit, on a stretch before :math:`s` that is not shorter than a fixed length. So by Lemma 1 again the row adds at most :math:`n_i (C + C \log (b_m (1 + \rho)) - c'' b_m^2 \rho)`, and the others at most :math:`C + C \log (b_m (1 + \rho))`. The second case is the mirror
@@ -1314,7 +1314,8 @@ What the data say: nearly all failed soon after the takeover, and the last one l
 Fewer limits to look at
 -----------------------
 
-The ways of one kind that are given by inequalities are many. Not all have to be looked at.
+The ways of one kind that are given by inequalities are many. Not all have to be looked at. This is about the rare and the flat ways of the smallest value's law, the tail ways of the logistic law and the steep ways of all three. The logistic law's flat way is one alone, and
+the normal law's exponential ways have a limit that changes with :math:`h` itself: the lemma does not speak of these two.
 
 Of the inequalities of the rows call that of row :math:`i` *an equality* for a way if :math:`x_i' \kappa = 0` (rare and tail ways), :math:`x_i' \gamma = s_i` or :math:`e_i` for an end that the rule has to respect (steep ways), or :math:`x_i' \theta = 1` for a unit watched from the start and 0 for one that came late (flat ways of the smallest value's law; there a unit watched from the start, found failed, in a
 window with an end is left out, as it adds 0 whatever :math:`\theta` is). For :math:`\kappa` that is asked of every row, whether an inequality binds it or not. The equalities of a way are a set of rows, and for the steep ways of rows and ends.
