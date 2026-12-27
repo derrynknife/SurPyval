@@ -152,19 +152,23 @@ def test_only_an_ordinary_peak_is_kept_below_one():
 
 def _steps(x, c, tl, tr):
     """The best of the steps, by trying: a share ``w`` from one of the ages
-    on, of rows whose windows have no upper end or are certain."""
+    on, a part of it by the age itself, of rows whose windows have no upper
+    end."""
+    w = np.linspace(0.0025, 0.9975, 399)[:, None, None]
+    part = np.linspace(0.0, 1.0, 401)[:, None]
+    low, high = np.where(c == 1, x, tl), np.where(c == 1, tr, x)
     best = -INF
     for age in np.unique(np.r_[x, tl[np.isfinite(tl)]]):
-        for w in np.linspace(0.0005, 0.9995, 1999):
 
-            def failed(t):
-                return np.where(t == INF, 1.0, np.where(t >= age, w, 0.0))
+        def failed(t):
+            by = np.where(t > age, w, np.where(t == age, w * part, 0.0))
+            return np.where(t == INF, 1.0, by)
 
-            low, high = np.where(c == 1, x, tl), np.where(c == 1, tr, x)
-            chance = failed(high) - failed(low)
-            seen = failed(tr) - failed(tl)
-            if np.all(chance > 0):
-                best = max(best, np.log(chance / seen).sum())
+        chance = failed(high) - failed(low)
+        seen = failed(tr) - failed(tl)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            value = np.log(chance / seen).sum(axis=-1)
+        best = max(best, np.nanmax(value))
     return best
 
 
@@ -274,3 +278,67 @@ def test_a_fit_below_a_share_that_fails_at_one_age_says_so(entry):
         for share in np.linspace(0.5, 0.99, 491)
     )
     assert near == pytest.approx(step, abs=1e-3)
+
+
+#: Units found failed and others running at one and the same age, with the
+#: log-likelihood of the best law that is split there
+SPLIT = {
+    "Weibull": (
+        dict(
+            x=[4, 4, 5, 6, 7, 13, 13],
+            c=[-1, 1, -1, 1, 1, -1, 1],
+            n=[1, 5, 5, 10, 5, 5, 1],
+            tl=[2, 0, 2.5, 0, 0, 0, 6.5],
+        ),
+        -19.5287,
+    ),
+    "Logistic": (
+        dict(
+            x=[10, 11, 11, 12, 12, 14, 14],
+            c=[1, -1, 1, -1, 1, -1, 1],
+            n=[5, 1, 20, 5, 20, 1, 1],
+            tl=[-INF, 5.5, 5.5, -INF, -INF, -INF, 7],
+        ),
+        -18.3224,
+    ),
+    "InverseGaussian": (
+        dict(x=[5, 5, 6, 9], c=[-1, 1, -1, -1], n=[10, 5, 20, 5], tl=1),
+        -9.5477,
+    ),
+}
+
+
+@pytest.mark.parametrize("name", SPLIT)
+def test_a_law_can_be_split_at_an_age_of_the_data(name):
+    """A step on an age has a part of its share before it. The first two fits
+    were given 0.6 and 0.9 below such a law, the third 5.5, without a word."""
+    rows, split = SPLIT[name]
+    assert best_step(sp.SurpyvalData(**rows)) == pytest.approx(split, abs=1e-4)
+    if name == "InverseGaussian":
+        model, said = quietly(sp.InverseGaussian.fit, lfp=True, **rows)
+        assert model.maximum == "local maximum" and len(said) == 1
+        return
+    with pytest.raises(NoFiniteMaximumError, match=REFUSED):
+        getattr(sp, name).fit(lfp=True, **rows)
+
+
+def test_a_member_comes_near_to_the_split_law():
+    rows, split = SPLIT["Weibull"]
+    data, beta = sp.SurpyvalData(**rows), 1e4
+    near = max(
+        -sp.Weibull._neg_ll_func(
+            data, 4 / (-np.log1p(-part)) ** (1 / beta), beta, 0.0, 0.0, share
+        )
+        for part in np.linspace(0.02, 0.98, 49)
+        for share in np.linspace(0.02, 0.98, 49)
+    )
+    assert near == pytest.approx(split, abs=1e-4)
+
+
+def test_rows_at_the_age_of_the_step_by_counting():
+    """12 looked at by 5, 3 of them failed; 8 by 9, 6 of them failed: of a
+    law gathered at 5 a quarter fails by it, and three quarters in the end."""
+    data = sp.SurpyvalData([5, 5, 9, 9], c=[-1, 1, -1, 1], n=[3, 9, 6, 2])
+    by_hand = 3 * np.log(1 / 4) + 9 * np.log(3 / 4)
+    by_hand += 6 * np.log(3 / 4) + 2 * np.log(1 / 4)
+    assert best_step(data) == pytest.approx(by_hand, abs=1e-6)

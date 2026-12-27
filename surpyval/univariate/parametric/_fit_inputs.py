@@ -201,7 +201,12 @@ def best_step(surv_data: SurpyvalData) -> float:
     ``w`` is the share of the rows of the first two kinds that failed. A
     window that ends before the step, or that starts after it and ends, holds
     next to nothing of the law, and that at its end next to the step: a row
-    that reaches this end is certain."""
+    that reaches this end is certain. Where rows meet at the age itself the law
+    can be split there (:func:`_split_step`).
+
+    (Not counted: a share that tends to 1 as the law gathers, so that those
+    that never fail are weighed against the law's tail beyond a late entry.
+    The value is then too low.)"""
     xl, xr, c = _rows_as_read(surv_data)
     tl = np.asarray(surv_data.tl, dtype=float)
     tr = np.asarray(surv_data.tr, dtype=float)
@@ -224,7 +229,62 @@ def best_step(surv_data: SurpyvalData) -> float:
         runs = float(np.sum(n[whole & (by_low == 1)]))
         kinds = [v for v in (fails, runs) if v > 0]
         best = max(best, sum(v * np.log(v / (fails + runs)) for v in kinds))
+    ends = np.array([low, high, tl, tr])
+    for age in ages[np.isfinite(ages)]:
+        # (a row alone at the age is best served by all or nothing there)
+        if np.sum(np.any(ends == age, axis=0)) > 1:
+            best = max(best, _split_step(ends, n, age))
     return float(best)
+
+
+def _split_step(ends: npt.NDArray, n: npt.NDArray, age: float) -> float:
+    """The highest log-likelihood of the laws of :func:`best_step` that gather
+    at ``age`` with a part of the share just before it and the rest just after
+    it, as they can where their place tends to it as fast as their spread to
+    0.
+
+    A unit fails before, after, or never. A row, and its window, holds one of
+    the three, two that follow each other, all, or none. ``ends`` are the
+    lower and upper ends of the rows, and of their windows."""
+    from scipy.optimize import minimize
+    from scipy.special import logsumexp
+
+    # (how many of the three are over by each end)
+    over = (ends >= age) * 1 + (ends > age) + np.isposinf(ends)
+    low, high, first, last = over
+    none = low == high
+    # (a window without any of them, and a row that reaches its nearer end)
+    sure = (first == last) & np.where(
+        last == 0, ends[1] == ends[3], ends[0] == ends[2]
+    )
+    if np.any(none & ~sure):
+        return -np.inf
+    if np.all(none):
+        return 0.0
+    kinds, of = np.unique(over[:, ~none], axis=1, return_inverse=True)
+    weight = np.bincount(np.ravel(of), n[~none], kinds.shape[1])
+    three = np.arange(3)[:, None]
+    held = (three >= kinds[0]) & (three < kinds[1])
+    seen = (three >= kinds[2]) & (three < kinds[3])
+
+    def fall(odds: npt.NDArray) -> tuple[float, npt.NDArray]:
+        logs = np.array([*odds, 0.0])[:, None]
+        value, slope = 0.0, np.zeros(3)
+        for cells, sign in ((held, -1.0), (seen, 1.0)):
+            among = np.where(cells, logs, -np.inf)
+            total = logsumexp(among, axis=0)
+            value += sign * float(weight @ total)
+            slope += sign * (np.exp(among - total) @ weight)
+        return value, slope[:2]
+
+    starts = [(0.0, 0.0), (3.0, 0.0), (-3.0, 0.0), (0.0, 3.0), (0.0, -3.0)]
+    found = [
+        minimize(
+            fall, start, jac=True, method="L-BFGS-B", bounds=[(-60, 60)] * 2
+        ).fun
+        for start in starts
+    ]
+    return -float(min(found))
 
 
 def too_few_distinct(
