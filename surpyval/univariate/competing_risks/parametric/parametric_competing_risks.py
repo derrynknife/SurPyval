@@ -134,6 +134,7 @@ from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     combined_gap,
     combined_maximum,
+    likelihood_maximum,
     reached,
     refused_in,
 )
@@ -2476,7 +2477,7 @@ class ParametricCompetingRisks(
         'verified'
         """
         return combined_maximum(
-            getattr(self.models[k], "maximum", "unknown") for k in self.causes
+            likelihood_maximum(self.models[k]) for k in self.causes
         )
 
     @property
