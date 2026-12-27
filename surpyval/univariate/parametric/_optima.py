@@ -6,6 +6,7 @@ A number is known in two ways, which are kept apart: a theorem says that there
 is one peak at most; or a search found that many, which says nothing of
 others, and is never called the number there are."""
 
+import re
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, NamedTuple
 
@@ -19,7 +20,7 @@ from surpyval.utils.maximum_check import (
     only_own_laws,
 )
 from surpyval.utils.solution import HasOptima, OptimaCount
-from surpyval.utils.theorems import is_read
+from surpyval.utils.theorems import is_read, theorems_in
 
 from ._other_peaks import _LEVEL
 from .fitters._truncated_maximum import rows_of, truncated_rows
@@ -160,19 +161,33 @@ def known_of(model: Any) -> OptimaCount:
 
 
 def _together(one: str, other: str) -> str:
-    """The names of two theorems as one, the page named once if it is the
-    same."""
-    if one == other:
-        return one
-    (page, first), (again, second) = one.split(": "), other.split(": ")
-    if page != again:
-        return f"{one}; {other}"
-    numbers = f"{first} {second}".replace("Theorems", "").replace(
-        "Theorem", ""
-    )
-    every = numbers.replace(",", " ").replace(" and ", " ").split()
-    every.sort(key=lambda number: int(number.strip("abcdefgh")))
-    return f"{page}: Theorems {', '.join(every[:-1])} and {every[-1]}"
+    """The names of two theorems, or of several, as one: each page and kind
+    once, with its numbers in order.
+
+    Examples
+    --------
+    >>> from surpyval.univariate.parametric._optima import _together
+    >>> _together("p/a: Theorem 10", "p/a: Theorems 2 and 4a")
+    'p/a: Theorems 2, 4a and 10'
+    >>> _together("p/a: Corollary 13", "p/a: Theorem 8")
+    'p/a: Corollary 13; p/a: Theorem 8'
+    """
+    of: dict[str, list[tuple[int, str]]] = {}
+    for name in sorted(theorems_in(one) | theorems_in(other)):
+        head, _, number = name.rpartition(" ")
+        size = int(re.sub(r"\D", "", number) or 0)
+        of.setdefault(head, []).append((size, number))
+    both, said = f"{one}; {other}", []
+    # (a page and a kind at a time, in the order named)
+    for head in sorted(of, key=both.find):
+        *most, last = [number for _, number in sorted(of[head])]
+        if not most:
+            said.append(f"{head} {last}")
+        elif head.endswith("y"):
+            said.extend(f"{head} {number}" for number in (*most, last))
+        else:
+            said.append(f"{head}s {', '.join(most)} and {last}")
+    return "; ".join(said)
 
 
 def _late_entry_has_a_best(model: Any) -> bool:

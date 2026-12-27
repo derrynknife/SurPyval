@@ -89,6 +89,11 @@ def one_at_most(model: Any) -> str:
         return ""
     if options_of(model) or not only_own_laws(model) or _bounded(model):
         return ""
+    if model.is_tvc and model.kind != PROPORTIONAL_HAZARD:
+        # (only a hazard adds up over the pieces of a unit's history: where a
+        # piece starts on a time that runs faster or slower depends on the
+        # coefficients, and the rows are not those of the theorems)
+        return ""
     if model.kind == PROPORTIONAL_HAZARD and (
         canonical_name(model.distribution) == "Gompertz"
     ):

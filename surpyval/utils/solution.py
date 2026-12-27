@@ -99,6 +99,7 @@ def _is_proven(count: "OptimaCount | None") -> bool:
     )
 
 
+_NO_SEARCH = "no search for others is made for this model"
 #: Why a number is known of a model that was saved
 _AS_FOUND = "as was found when it was fitted"
 
@@ -238,9 +239,10 @@ class Solution:
         where the fit ended at none.
     n_optima : int or None
         How many are known. It is 1 where a theorem says that there is one at
-        most, and else as many as were found; there can then be more.
-        ``None`` where nothing has looked for others. :meth:`count_optima` says
-        which it is.
+        most, and else as many as were found; there can then be more. Where
+        nothing has looked for others it is 1, the fit's own. ``None`` where
+        the fit is not known to be at one. :meth:`count_optima` says which it
+        is.
 
     Examples
     --------
@@ -332,8 +334,35 @@ side.
     @property
     def n_optima(self) -> "int | None":
         """How many optima are known (see the class's attributes)."""
-        known = getattr(self._model, "_number_of_optima", None)
-        return None if known is None or self._changed else known()
+        return self._counted("_known_optima").number
+
+    def _model_knows(self) -> bool:
+        """Whether a search or a theorem has told the model a number."""
+        told = getattr(self._model, "_number_of_optima", None)
+        return told is not None and told() is not None
+
+    def _counted(self, by: str) -> OptimaCount:
+        """The number that the model's own method ``by`` gives. Where nothing
+        has looked for others there is the fit's own, if it is at one."""
+        if self.measure is None:
+            return OptimaCount(None, "not known", _NOT_A_FIT)
+        if self._changed:
+            return OptimaCount(None, "not known", _CHANGED)
+        if self.status == _AT_NONE:
+            return OptimaCount(
+                None,
+                "not known",
+                "the fit ended at none, as its search ran off",
+            )
+        counted = getattr(self._model, by, None)
+        count = OptimaCount(None, "not known", _NO_SEARCH)
+        if counted is not None:
+            count = counted()
+        at_one = self.status in (*PASSED_CHECKS, "local maximum")
+        looked = getattr(self._model, "_n_optima", None) is not None
+        if count.number is None and at_one and not looked:
+            return OptimaCount(1, "at least", f"the fit's own: {count.why}")
+        return count
 
     def count_optima(self) -> OptimaCount:
         """How many optima there are, and how sure that is.
@@ -368,23 +397,7 @@ side.
         >>> print(surv.Weibull.fit(x, tr=20).solution.count_optima())
         at least 1 found, not known whether more
         """
-        if self.measure is None:
-            return OptimaCount(None, "not known", _NOT_A_FIT)
-        if self._changed:
-            return OptimaCount(None, "not known", _CHANGED)
-        if self.status == _AT_NONE:
-            return OptimaCount(
-                None,
-                "not known",
-                "the fit ended at none, as its search ran off",
-            )
-        counted = getattr(self._model, "_count_optima", None)
-        if counted is None:
-            why = "no search for others is made for this model"
-            if self.status not in (*PASSED_CHECKS, "local maximum"):
-                return OptimaCount(None, "not known", why)
-            return OptimaCount(1, "at least", f"the fit's own: {why}")
-        return counted()
+        return self._counted("_count_optima")
 
     def check(self) -> MaximumCheck:
         """Try to prove that the fit is the best there is, by an argument that
@@ -535,7 +548,9 @@ side.
         number, optima = self.n_optima, self.optima or []
         known = "not known"
         if number is not None:
-            known = self._model._optima_in_words()
+            known = f"{number} found, not known whether more"
+            if self._model_knows():
+                known = self._model._optima_in_words()
         elif self.status == _AT_NONE and not self._changed:
             known = "the fit ended at none"
         lines.append(f"  Optima             : {known}")

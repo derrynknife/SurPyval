@@ -112,9 +112,13 @@ def test_an_exponential_seen_late_has_one_once_that_is_read(monkeypatch):
     was = _optima.is_read
     monkeypatch.setattr(_optima, "is_read", lambda t: t == new or was(t))
     assert _optima.one_at_most(model) == new
-    assert model.solution.n_optima == 1
+    count = model.solution.count_optima()
+    assert (count.number, count.how) == (1, "exactly")
+    page = "proofs/truncated_regressions"
+    assert count.theorem == f"{page}: Corollary 13; {page}: Theorem 8"
+    assert model.to_dict()["optima"]["theorem"] == count.theorem
     monkeypatch.setattr(_optima, "is_read", lambda t: t != new and was(t))
-    assert model.solution.n_optima is None
+    assert model.solution.count_optima().how == "at least"
     # (nor with a unit known only to have failed)
     c = [0, 0, -1, 0, 0, 1, 0, 0]
     model = _quietly(sp.ExponentialPH.fit, X, Z, c=c, **LATE)
@@ -172,3 +176,40 @@ def test_one_known_by_a_theorem_is_so_when_it_is_read_back():
     assert again[:2] == count[:2] == (1, "exactly")
     assert again.theorem == count.theorem
     assert "1, and no more by a theorem" in str(back.solution)
+
+
+HISTORY = {
+    "i": [1, 1, 2, 2, 3, 3, 4, 5, 6],
+    "xl": [0, 3, 0, 2, 0, 5, 0, 0, 0],
+    "xr": [3, 7, 2, 9, 5, 12, 6, 8, 15],
+    "c": [1, 0, 1, 0, 1, 1, 0, 0, 1],
+    "Z": [0, 1, 1, 0, 0, 1, 1, 0, 1],
+}
+
+
+@pytest.mark.parametrize(
+    "fitter, theorem",
+    [("WeibullPH", TEN), ("WeibullAFT", ""), ("ExponentialAFT", "")],
+)
+def test_covariates_that_change_leave_only_hazards_in_rows(
+    fitter, theorem, monkeypatch
+):
+    """Under an accelerated failure time a piece of a unit's history starts
+    at an age that depends on the coefficients: no theorem is of such rows."""
+    model = _quietly(getattr(sp, fitter).fit_tvc, **HISTORY)
+    was = _optima.is_read
+    monkeypatch.setattr(
+        _optima, "is_read", lambda t: "Corollary 13" in t or was(t)
+    )
+    assert _optima.one_at_most(model) == theorem
+
+
+def test_a_model_without_a_search_gives_one_answer():
+    for model in (
+        sp.CoxPH.fit(X, Z),
+        _quietly(sp.WeibullAFT.fit_tvc, **HISTORY),
+    ):
+        said, count = model.solution, model.solution.count_optima()
+        assert said.n_optima == 1 == count.number == len(said.optima)
+        assert str(count) == "at least 1 found, not known whether more"
+        assert "Optima             : 1 found, not known" in str(said)
