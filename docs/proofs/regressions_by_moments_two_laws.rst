@@ -85,8 +85,13 @@ square :math:`e^{2 \mu + 2 \sigma^2}`: the second over the square of the first i
 and Theorem 3 there is for every :math:`p` in :math:`(0, 1)`.
 :math:`\blacksquare`
 
-Without covariates this is the one-sample fit by moments: :math:`e^{\theta_0}` is then the
-mean, and :math:`V` the variance over its square.
+Without covariates :math:`e^{\theta_0}` is the mean, and :math:`V` the variance over its
+square. For the LogLogistic that is SurPyval's one-sample fit with ``how="MOM"``. *For
+the LogNormal it is not:* there SurPyval matches the mean and the variance of the logs
+of the ages, which is its fit by maximum likelihood. The same reading for a regression,
+with logs that have nothing to do with any covariate, is the answer from the logs above
+with :math:`\sigma^2 = \frac1N \sum n_i (\log x_i - u_i' \theta)^2`. It is maximum
+likelihood again, and Theorem 2 does not bind it.
 
 **Theorem 2.** (What moments can never return.) *For* :math:`N \ge 2` *units*
 
