@@ -103,7 +103,7 @@ def test_ages_that_are_none_are_refused(at):
     "model",
     [
         lambda: sp.Weibull.from_params([10, 2]),
-        lambda: sp.Weibull.fit(X, how="MPS"),
+        lambda: sp.Weibull.fit(X, how="MPS", tr=20),
         lambda: sp.Weibull.fit(X, offset=True),
     ],
 )
@@ -325,7 +325,7 @@ def test_every_model_has_one_and_it_says_what_the_model_says(name):
     assert said.exists is model.maximum_exists
     assert said.measure == measure_of(model)
     count = said.count_optima()
-    if name in ("Cox", "recurrent", "a curve"):
+    if name in ("Cox", "recurrent", "a curve", "another measure"):
         # (the fit's own, and nobody has looked for others)
         assert str(count) == "at least 1 found, not known whether more"
         assert said.n_optima == 1
@@ -380,19 +380,29 @@ def test_that_there_is_a_best_is_called_proven_only_when_read(monkeypatch):
 @pytest.mark.parametrize(
     "name, how, status",
     [
-        ("Weibull", "MPP", "worked out directly, no search"),
+        ("Weibull", "MPP", "the fit is the best"),
         ("Gamma", "MOM", "worked out directly, no search"),
-        ("Weibull", "MPS", "found by a search (BFGS), which settled"),
-        ("Weibull", "MOM", "found by a search (BFGS), which settled"),
+        ("Weibull", "MOM", "worked out directly, no search"),
+        ("ExpoWeibull", "MPS", "found by a search (BFGS), which settled"),
     ],
 )
 def test_a_fit_by_another_measure_says_how_it_was_found(name, how, status):
-    said = getattr(sp, name).fit(X, how=how).solution
+    model = _quietly(getattr(sp, name).fit, X, how=how)
+    said = model.solution
     assert said.status == "not applicable"
     lines = str(said).splitlines()
     assert lines[0] == f"Solution of a fit by {how}"
     assert lines[1] == f"  Status             : {status}"
-    assert "exists" not in str(said)
+    assert ("exists" in str(said)) == (model.maximum_exists is not None)
+
+
+@pytest.mark.parametrize("data", [{}, SOME, {"tl": 3}, {"tr": 20}])
+@pytest.mark.parametrize("name", ["Weibull", "Gumbel", "Normal"])
+def test_no_theorem_of_the_likelihood_is_used_for_spacings(name, data):
+    model = _quietly(getattr(sp, name).fit, X, how="MPS", **data)
+    count = model.solution.count_optima()
+    assert count.how in ("at least", "not known") and not count.theorem
+    assert "theorem" not in str(model.solution)
 
 
 def test_what_it_is_within_is_never_claimed_too_small():
@@ -405,4 +415,7 @@ def test_what_it_is_within_is_never_claimed_too_small():
 def test_an_offset_of_a_probability_plot_is_searched_for():
     x = [14, 17, 19, 22, 25, 40]
     model = sp.Weibull.fit(x, how="MPP", offset=True)
+    assert "  Status             : the fit is the best" in str(model.solution)
+    # (where nothing is proven of it)
+    model._proof = None
     assert "its offset found by a search" in str(model.solution)

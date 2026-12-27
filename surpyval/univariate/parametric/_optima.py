@@ -18,6 +18,7 @@ from scipy.special import chdtri
 from surpyval.utils.maximum_check import (
     asked,
     existence,
+    measure_of,
     only_own_laws,
 )
 from surpyval.utils.no_maximum import maximum_warnings_quiet
@@ -84,6 +85,9 @@ def one_at_most(model: Any) -> str:
     ''
     """
     if not _is_plain(model) or not only_own_laws(model) or model.data is None:
+        return ""
+    if measure_of(model) != "likelihood":
+        # (the theorems are of its peaks)
         return ""
     name = type(model.dist).__name__
     model._ensure_surv_data()
@@ -244,6 +248,9 @@ def can_be_counted(model: Any) -> bool:
     """Whether there is an exact count for the family and the options of
     ``model``, and the data to make it on."""
     if model.data is None or not _is_plain(model) or not only_own_laws(model):
+        return False
+    if measure_of(model) != "likelihood":
+        # (it would count the peaks of a likelihood)
         return False
     model._ensure_surv_data()
     return type(model.dist).__name__ in FAMILIES

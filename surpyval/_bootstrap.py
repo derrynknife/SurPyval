@@ -69,6 +69,7 @@ from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     describe_causes,
     fit_anyway,
+    likelihood_maximum,
     ordinary_maximum,
     refit_cause,
     warn_bootstrap_refits,
@@ -453,7 +454,8 @@ def bootstrap_draws(
         state = getattr(fit, "maximum", None)
         no_maximum += state == "no finite maximum"
         unverified += state == "unverified"
-        held += state in AT_A_MAXIMUM and not ordinary_maximum(fit)
+        at_one = likelihood_maximum(fit) in AT_A_MAXIMUM
+        held += at_one and not ordinary_maximum(fit)
         if g is not None:
             values.append(np.asarray(value, dtype=float))
         fits.append(fit)
