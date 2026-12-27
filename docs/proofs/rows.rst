@@ -414,8 +414,8 @@ among those that failed at 0, and says so. With an offset that can be below 0, s
 of the family give a chance to the ages before 0. With only a share of the units that can
 fail nothing changes: the unit outlived 0 with the chance 1. An estimate without a law
 has no family to go by. For Kaplan-Meier's and the others that count units at risk, a
-unit running at 0 says nothing where no unit failed at 0 or before: it is in the count at
-those ages. Turnbull's puts a chance on the ages up to 0 where some row lets it (a unit
+unit running at 0 says nothing where no unit failed at 0 or before. (At the age of such a
+failure it would be among the units at risk.) Turnbull's puts a chance on the ages up to 0 where some row lets it (a unit
 found failed by 5, with no ``tl``, may have failed before 0), and there a unit running
 at 0 says something. It says nothing where every row lies above 0.
 
