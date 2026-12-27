@@ -53,7 +53,9 @@ _A_DECADE, _FIRST = 24, -3.0
 _STEP, _MOST, _BEYOND = 0.5, 600, 5.0
 #: The ages above which the humps are looked for with them put together, and
 #: the cells held at once
-_MANY, _AT_ONCE = 300, 400_000
+_MANY, _AT_ONCE = 150, 200_000
+#: The ``b`` looked at together
+_TOGETHER = 12
 #: Steps of a search, at most, and the longest step that is left at a peak
 _STEPS, _NEAR = 80, 1e-5
 #: How much a peak has to bend, in the log of ``b`` and in ``a``: a share of
@@ -168,14 +170,17 @@ def sign_changes(ages: Ages) -> int:
     return int(np.sum(signs[1:] != signs[:-1]))
 
 
-def _slope(ages: Ages, b: float, a: Array) -> Array:
-    """The slope in ``a`` at every ``a`` for one ``b``."""
-    top = b * 0.5 + float(np.max(np.abs(a)))
+def _slope(ages: Ages, b: Array, a: Array) -> Array:
+    """The slope in ``a`` at every ``a`` (a row) of each ``b``."""
+    top = float(np.max(b)) * 0.5 + float(np.max(np.abs(a)))
     if top < 300.0:
         # (one exponential for each age and each a, and not for each pair)
-        share = 1.0 / (1.0 + np.multiply.outer(np.exp(-a), np.exp(b * ages.y)))
+        up, down = np.exp(b[:, None] * ages.y), np.exp(-a)
+        share = up[:, None, :] * down[:, :, None]
+        share += 1.0
+        np.reciprocal(share, out=share)
     else:
-        share = expit(np.subtract.outer(a, b * ages.y))
+        share = expit(a[:, :, None] - (b[:, None] * ages.y)[:, None, :])
     return np.sum(ages.v) - share @ ages.c
 
 
@@ -207,8 +212,13 @@ def _parts(ages: Ages, b: Array, a: Array) -> "tuple[Array, ...]":
 def likelihood(ages: Ages, b: npt.ArrayLike, a: npt.ArrayLike) -> Array:
     """The log-likelihood at each ``b`` and ``a``."""
     b, a = np.broadcast_arrays(np.atleast_1d(b), np.atleast_1d(a))
+    b, a = np.asarray(b, float), np.asarray(a, float)
     with np.errstate(all="ignore"):
-        return _parts(ages, np.asarray(b, float), np.asarray(a, float))[0]
+        away = a[:, None] - b[:, None] * ages.y
+        plus = np.maximum(away, 0.0) + np.log1p(np.exp(-np.abs(away)))
+        size = np.log(-np.expm1(-b[:, None] * ages.d)) @ ages.m
+    flat = float(np.sum(ages.v)) * a - float(np.sum(ages.v * ages.y)) * b
+    return ages.exact * np.log(b) + size + flat - plus @ ages.c + ages.density
 
 
 def _grid(ages: Ages, between: "tuple[float | None, float | None]") -> Array:
@@ -226,17 +236,19 @@ def _grid(ages: Ages, between: "tuple[float | None, float | None]") -> Array:
     return np.logspace(low, high, int(np.ceil((high - low) * _A_DECADE)) + 1)
 
 
-def _places(ages: Ages, b: float) -> Array:
-    """The ``a`` to look at for one ``b``."""
+def _places(ages: Ages, b: Array) -> Array:
+    """The ``a`` to look at for each ``b``, a row: as many for each."""
     beyond = float(np.log(ages.units + 1.0)) + _BEYOND
-    ends = b * ages.y[0] - beyond, b * ages.y[-1] + beyond
-    many = int(np.ceil((ends[1] - ends[0]) / _STEP)) + 1
+    first, last = b * ages.y[0] - beyond, b * ages.y[-1] + beyond
+    many = int(np.ceil(np.max(last - first) / _STEP)) + 1
     if many <= _MOST:
-        return np.linspace(*ends, many)
+        part = np.linspace(0.0, 1.0, many)
+        return first[:, None] + (last - first)[:, None] * part
     # The slope only changes about an age: those between are left out
     each = max(_MOST // len(ages.y), 5)
     about = beyond * np.linspace(-1.0, 1.0, each) ** 3
-    return np.unique((b * ages.y[:, None] + about).ravel())
+    places = b[:, None, None] * ages.y[:, None] + about
+    return np.sort(places.reshape(len(b), -1), axis=1)
 
 
 class _Best(NamedTuple):
@@ -250,42 +262,48 @@ class _Best(NamedTuple):
 
 
 def _best_places(ages: Ages, b: Array) -> _Best:
-    """Every best ``a`` that is found at each ``b``."""
+    """Every best ``a`` that is found at each of ``b``, in rising order."""
     of, low, high, left, right = [], [], [], [], []
     alone = sign_changes(ages) <= 1
-    for i, one in enumerate(b):
-        a = _places(ages, float(one))
+    for start in range(0, len(b), _TOGETHER):
+        some = b[start : start + _TOGETHER]
+        a = _places(ages, some)
         if alone:
-            a = a[[0, -1]]
-        cut = max(_AT_ONCE // len(ages.y), 1)
+            a = a[:, [0, -1]]
+        cut = max(_AT_ONCE // (len(ages.y) * len(some)), 1)
         slope = np.concatenate(
             [
-                _slope(ages, float(one), a[k : k + cut])
-                for k in range(0, len(a), cut)
-            ]
+                _slope(ages, some, a[:, k : k + cut])
+                for k in range(0, a.shape[1], cut)
+            ],
+            axis=1,
         )
-        sign = np.sign(slope)
-        # (a slope of 0 to the last digit goes with the one before it)
-        known = np.flatnonzero(sign)
-        if not len(known):
-            continue
-        a, sign = a[known], sign[known]
-        turns = np.flatnonzero(sign[1:] != sign[:-1])
-        tops = turns[sign[turns] > 0]
-        dips = 0.5 * (a[turns] + a[turns + 1])[sign[turns] < 0]
-        ends = np.concatenate([[-np.inf], dips, [np.inf]])
-        k = np.searchsorted(ends, a[tops], side="right")
-        of += [i] * len(tops)
-        low += a[tops].tolist()
-        high += a[tops + 1].tolist()
-        left += ends[k - 1].tolist()
-        right += ends[k].tolist()
-    number = np.array(of, dtype=int)
-    if not len(number):
+        for i in range(len(some)):
+            # (a slope of 0 to the last digit goes with the one before it)
+            known = slope[i] != 0
+            at, up = a[i][known], slope[i][known] > 0
+            turns = np.flatnonzero(up[1:] != up[:-1])
+            tops = turns[up[turns]]
+            if not len(tops):
+                continue
+            lows = turns[~up[turns]]
+            ends = np.concatenate(
+                [[-np.inf], 0.5 * (at[lows] + at[lows + 1]), [np.inf]]
+            )
+            k = np.searchsorted(ends, at[tops], side="right")
+            of.append(np.full(len(tops), start + i))
+            low.append(at[tops])
+            high.append(at[tops + 1])
+            left.append(ends[k - 1])
+            right.append(ends[k])
+    if not of:
         none = np.empty(0)
-        return _Best(number, none, none, none)
-    found = _where_level(ages, b[number], np.array(low), np.array(high))
-    return _Best(number, found, np.array(left), np.array(right))
+        return _Best(np.empty(0, dtype=int), none, none, none)
+    number = np.concatenate(of)
+    found = _where_level(
+        ages, b[number], np.concatenate(low), np.concatenate(high)
+    )
+    return _Best(number, found, np.concatenate(left), np.concatenate(right))
 
 
 def _where_level(ages: Ages, b: Array, low: Array, high: Array) -> Array:
@@ -315,25 +333,27 @@ def _humps(ages: Ages, b: Array, best: _Best) -> Array:
     at = b[best.of]
     value, _, _, _, ab, aa = _parts(ages, at, best.a)
     lean = np.where(aa < 0, -ab / np.where(aa < 0, aa, 1.0), best.a / at)
-    first = np.searchsorted(best.of, np.arange(len(b) + 1))
     keep = np.ones(len(at), dtype=bool)
-    for k, i in enumerate(best.of):
-        for j in (i - 1, i + 1):
-            if not (0 <= j < len(b)):
-                continue
-            some = slice(first[j], first[j + 1])
-            if some.start == some.stop:
-                continue
-            there = (
-                best.a[k] * b[j] / b[i],
-                best.a[k] + lean[k] * (b[j] - b[i]),
-            )
-            above = []
-            for a in there:
-                on = (best.low[some] <= a) & (a <= best.high[some])
-                above.append(bool(np.any(value[some][on] > value[k])))
-            keep[k] &= not all(above)
+    # The hill that an a is on at the b number j, by one sorted key for both
+    size = 1.0 + float(np.max(np.abs(best.a)))
+    starts = best.of + _squashed(best.low / size)
+    for step in (-1, 1):
+        j = best.of + step
+        there = (j >= 0) & (j < len(b))
+        to = b[np.clip(j, 0, len(b) - 1)]
+        above = there
+        for a in (best.a * to / at, best.a + lean * (to - at)):
+            key = j + _squashed(a / size)
+            hill = np.searchsorted(starts, key, side="right") - 1
+            hill = np.maximum(hill, 0)
+            above = above & (best.of[hill] == j) & (value[hill] > value)
+        keep &= ~above
     return np.flatnonzero(keep)
+
+
+def _squashed(a: Array) -> Array:
+    """A rising function of ``a`` with values from 0 to below 1."""
+    return np.clip(0.5 + np.arctan(a) / np.pi, 0.0, 1.0 - 1e-15)
 
 
 def _climb(ages: Ages, b: Array, a: Array) -> "tuple[Array, ...]":

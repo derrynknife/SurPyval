@@ -62,18 +62,49 @@ def test_the_higher_of_two_is_the_fit_and_the_other_is_told(name):
         assert -model.neg_ll() == pytest.approx(PEAKS[0][1], abs=1e-6)
 
 
-def test_a_silent_wrong_peak():
-    # It ended 5.27 lower, "not proven", and said nothing
-    x = [39.0, 38.0, 1.5]
-    data = {"x": x, "n": [3, 5, 40], "tl": [10.0, 30.0, 1.4]}
-    model = _quietly(sp.LogLogistic.fit, **data)
-    surv = sp.SurpyvalData(**data)
-    rng = np.random.default_rng(2390)
-    for _ in range(300):
-        at = np.exp(rng.uniform([-1, -2], [5, 5]))
-        with np.errstate(all="ignore"):
-            value = sp.LogLogistic._neg_ll_func(surv, *at, 0.0, 0.0, 1.0)
-        assert not value < model.neg_ll() - 1e-9
+#: Failures through windows on which a fit stopped at a lower peak, "not
+#: proven", without a word: the Logistic on both, the LogLogistic on the first
+WRONG = [
+    (
+        {
+            "x": [34.01, 1.5, 14.88],
+            "n": [2, 41, 30],
+            "tl": [23.18, 0.85, 12.57],
+            "tr": [91.11, 2.16, 15.76],
+        },
+        (1.50534, 10.61575),
+        (39.2456, 2.19428),
+        5.390012,
+    ),
+    (
+        {
+            "x": [2.03, 90.92],
+            "n": [37, 4],
+            "tl": [1.03, 79.06],
+            "tr": [2.19, 126.97],
+        },
+        (2.030245, 71.77045),
+        (88.95482, 14.09899),
+        19.952189,
+    ),
+]
+
+
+@pytest.mark.parametrize("name", ["LogLogistic", "Logistic"])
+@pytest.mark.parametrize("data, best, lower, below", WRONG)
+def test_a_peak_that_was_the_wrong_one(name, data, best, lower, below):
+    if name == "Logistic":
+        data = _on_the_log(data)
+        best, lower = ((np.log(p), 1 / q) for p, q in (best, lower))
+    # (so much lower that the data tell them apart: nothing to warn of)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = getattr(sp, name).fit(**data)
+    np.testing.assert_allclose(model.params, best, rtol=1e-4)
+    (other,) = model.other_peaks
+    np.testing.assert_allclose(other.params, lower, rtol=1e-4)
+    assert other.below == pytest.approx(below, abs=1e-5)
+    assert model.maximum == "verified"
 
 
 @pytest.mark.parametrize("name", ["LogLogistic", "Logistic"])

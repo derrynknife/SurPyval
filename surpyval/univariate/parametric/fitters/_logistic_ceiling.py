@@ -24,7 +24,6 @@ from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
-from scipy.special import expit
 
 from surpyval.univariate.parametric.fitters._logistic_peaks import (
     Ages,
@@ -148,37 +147,58 @@ def _highest_on(
 
 
 def _over_boxes(
-    s: _Sum, b: Array, h: Array, a: Array, k: Array
+    s: _Sum, b: Array, h: Array, a: Array, k: Array, aim: float = -np.inf
 ) -> "tuple[Array, Array]":
     """A number that no member with its ``b`` within ``h`` and its ``a`` within
     ``k`` is above (Theorem 4), for each box; and one that the member at its
-    middle is not below."""
-    y, B = s.y, b[:, None]
-    t = a[:, None] - B * y
-    share, soft = expit(t), _soft(t)
-    td, te = B * s.d, B * s.e
-    size = _length(td) @ s.m
+    middle is not below. Part (b) of the theorem is only used for a box that
+    part (a) leaves above ``aim``."""
+    y = s.y
+    t = a[:, None] - b[:, None] * y
+    e = np.exp(-np.abs(t))
+    soft = np.maximum(t, 0.0) + np.log1p(e)
+    share = np.where(t > 0, 1.0, e) / (1.0 + e)
+    td, te = b[:, None] * s.d, b[:, None] * s.e
+    flat = s.exact * np.log(b) + s.v * a - s.vy * b + s.density
+    flat += _length(td) @ s.m
     lost = _length(te) @ s.w
-    flat = s.exact * np.log(b) + s.v * a - s.vy * b
-    here = flat + size - lost - soft @ (s.up - s.down) + s.density
-    # The slopes of the concave part (its tangent), and of the convex one
-    rate, away = (td / np.expm1(td)) @ s.m / b, (te / np.expm1(te)) @ s.w / b
+    here = flat - lost - soft @ (s.up - s.down)
+    # The slopes of the concave part, for its tangent
+    rate = (td / np.expm1(td)) @ s.m / b
     gb = s.exact / b - s.vy + rate + share @ (s.up * y)
     ga = s.v - share @ s.up
-    corner = np.full(len(b), -np.inf)
+    convex = s.down > 0
+    down, ages = s.down[convex], y[convex]
+    top = np.full(len(b), -np.inf)
     for one in (-1.0, 1.0):
         to = (b + one * h)[:, None]
         gone = _length(to * s.e) @ s.w
         for two in (-1.0, 1.0):
-            far = (a + two * k)[:, None] - to * y
-            value = _soft(far) @ s.down - gone + gb * one * h + ga * two * k
-            corner = np.maximum(corner, value)
-    split = corner + flat + size - soft @ s.up + s.density
-    # The parabola
+            far = _soft((a + two * k)[:, None] - to * ages) @ down
+            top = np.maximum(top, far - gone + gb * one * h + ga * two * k)
+    top += flat - soft @ s.up
+    allowed = _allowed(s, b + h, np.abs(a) + k)
+    i = np.flatnonzero(~(top + allowed < aim))
+    if len(i):
+        away = (te[i] / np.expm1(te[i])) @ s.w / b[i]
+        g = (
+            gb[i] - away - share[i] @ (s.down * y),
+            ga[i] + share[i] @ s.down,
+        )
+        J = _bends(s, b[i], h[i], k[i], np.abs(t[i]))
+        top[i] = np.minimum(top[i], here[i] + _highest_on(g, J, h[i], k[i]))
+    return top + allowed, here - allowed
+
+
+def _bends(
+    s: _Sum, b: Array, h: Array, k: Array, away: Array
+) -> "tuple[Array, Array, Array]":
+    """The matrix ``J`` of Theorem 4 (b); ``away`` is how far the ages are from
+    the middle of each box."""
+    y, low, high = s.y, b - h, b + h
     reach = k[:, None] + h[:, None] * np.abs(y)
-    most = _bend(np.maximum(np.abs(t) - reach, 0.0))
-    least = _bend(np.abs(t) + reach)
-    low, high = b - h, b + h
+    most = _bend(np.maximum(away - reach, 0.0))
+    least = _bend(away + reach)
     sq = y * y
     p = (
         most @ (s.down * sq)
@@ -188,15 +208,10 @@ def _over_boxes(
         - _curl(high[:, None] * s.d) @ s.m / high**2
     )
     r = most @ s.down - least @ s.up
-    net, all_ = (s.up - s.down) * y, (s.up + s.down) * np.abs(y)
-    q = 0.5 * (most + least) @ net
-    off = 0.5 * (most - least) @ all_
+    q = 0.5 * (most + least) @ ((s.up - s.down) * y)
+    off = 0.5 * (most - least) @ ((s.up + s.down) * np.abs(y))
     # (2 off |q1 q2| is at most off (q1^2 k / h + q2^2 h / k))
-    J = p + off * k / h, q, r + off * h / k
-    g = gb - away - share @ (s.down * y), ga + share @ s.down
-    parabola = here + _highest_on(g, J, h, k)
-    allowed = _allowed(s, high, np.abs(a) + k)
-    return np.minimum(split, parabola) + allowed, here - allowed
+    return p + off * k / h, q, r + off * h / k
 
 
 def _allowed(s: _Sum, b: Array, a: Array) -> Array:
@@ -293,12 +308,13 @@ def _between(
     ``level``; ``None`` for one that is not to be had."""
     low, high, large = min(0.1, b / 10.0), max(4.0 * b, 20.0), _large(s)
     ends: "list[float | None]" = [None, None]
-    for _ in range(60):
+    # (the bound falls with b, to a limit or without end)
+    for _ in range(60 if _small(s, 1e-30) < level else 0):
         if _small(s, low) < level:
             ends[0] = low
             break
         low *= 0.25
-    for _ in range(60):
+    for _ in range(60 if large[0] < 0 else 0):
         if _above(s, large, high) < level:
             ends[1] = high
             break
@@ -313,8 +329,8 @@ _NO_INTEREST = 50.0
 def where_to_look(ages: Ages) -> "tuple[float | None, float | None]":
     """The ``b`` between which every peak is that is not ``_NO_INTEREST``
     lower than a member; ``None`` for one that is not known."""
-    b = np.repeat(np.logspace(-1.0, 2.0, 13), 13)
-    a = b * np.tile(np.linspace(-0.6, 0.6, 13), 13)
+    b = np.repeat(np.logspace(-0.5, 2.0, 6), 7)
+    a = b * np.tile(np.linspace(-0.5, 0.5, 7), 6)
     with np.errstate(all="ignore"):
         best = float(np.nanmax(likelihood(ages, b, a)))
         return _between(_sum_of(ages, 0.0), best - _NO_INTEREST, 1.0)
@@ -388,7 +404,7 @@ def _cut_until_below(
         if work > most:
             return None, "the proof takes too much work", work
         found = [
-            _over_boxes(s, *boxes[:, i : i + at_once])
+            _over_boxes(s, *boxes[:, i : i + at_once], aim)
             for i in range(0, boxes.shape[1], at_once)
         ]
         tops, middles = (np.concatenate(v) for v in zip(*found))

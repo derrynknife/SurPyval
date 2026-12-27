@@ -908,7 +908,7 @@ def _expected(curve: Curve) -> int:
 
 #: The boxes times ages of a Logistic or LogLogistic (``_logistic_ceiling``)
 #: that take as long as a strip times a row here, about
-_CELLS = 300
+_CELLS = 200
 
 
 def ceiling_above(

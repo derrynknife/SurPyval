@@ -75,6 +75,8 @@ out. (a) At every* :math:`b` *there are at most* :math:`S` *zeros of the slope* 
 :math:`\ell` *rises strictly up to it and falls strictly after it, or* :math:`\ell` *is strictly monotone in* :math:`a`. *This is the hypothesis (H) of* ``counting_peaks``: *all peaks are on one curve.*
 *(c) With* :math:`S = 0`, *or* :math:`S = 1` *and the numbers first below 0, there is no peak, at any* :math:`b`.
 
+*(In (c), if all the numbers are 0* :math:`\ell` *does not depend on* :math:`a`: *there can be highest points, a whole line of them, but no peak, which is higher than every point near it.)*
+
 *Proof.* (a) :math:`\ell_a / m` in :eq:`slope` is :math:`h_1` with :math:`e = 0` for :math:`V` and :math:`e = E_j` for :math:`-c_j`, in rising order at every
 :math:`b > 0`. If all numbers are 0 so is the slope. Otherwise use Lemma 1. Between two best :math:`a` next to one another the slope goes from below 0 to above
 it, and has a zero there that is neither. So :math:`k` best ones need :math:`2 k - 1` zeros. (b), (c) With :math:`S = 1` take :math:`e` between
@@ -84,7 +86,7 @@ a zero is a lowest point. At a peak of :math:`\ell` the slope in :math:`a` is 0 
 
 *Read on the data.* Entries (:math:`l`), ends of windows (:math:`r`) count for a rise, failures and running units (:math:`p`, :math:`q`)
 for a fall. If every unit entered before the first failure and the first unit left, whatever the ages of entry, and no window has an end,
-:math:`S = 1`: one curve. Two peaks at one shape need an entry (or the end of a window) *after* the end of a range.
+:math:`S` is at most 1: one curve, or no peak. (It is 0 for units found failed alone, all watched from the start.) Two peaks at one shape need an entry (or the end of a window) *after* the end of a range.
 
 **Theorem 2.** *The number* :math:`(S + 1) / 2` *is reached: for every* :math:`K` *there are failures at known ages with late entry, with* :math:`S =
 2 K - 1` *and* :math:`K` *best* :math:`a` *at* :math:`b = 1`.
@@ -108,7 +110,8 @@ near it the zeros of* :math:`\ell_a` *are one curve* :math:`a(b)`, *analytic, wi
 *Proof.* (a) :math:`\ell` is smooth. (b) The curve is the theorem on implicit functions. In a small neighbourhood :math:`\ell_{aa} < 0`, so :math:`\ell(b, \cdot)` is
 highest there at :math:`a(b)` and nowhere else. The rest is the proof of ``counting_peaks``, Theorem 1 (b). :math:`\blacksquare`
 
-So the peaks are the humps of at most :math:`(S + 1) / 2` curves over :math:`b`. The curves can start and end: where one does, :math:`\ell_a = \ell_{aa} = 0`.
+So the peaks at which :math:`\ell_{aa} < 0` are humps of curves over :math:`b`, and at each :math:`b` there are at most :math:`(S + 1) / 2` such curves. A curve can start and end, where :math:`\ell_a = \ell_{aa} = 0`, so there can be
+more of them in all. A peak with :math:`\ell_{aa} = 0` is on none of them; the search below does not look for one.
 
 What a fit does
 ---------------
@@ -118,7 +121,7 @@ stretch, as Theorem 1 (b) leaves one, and otherwise on a grid of :math:`a` with 
 two lowest points about it, its hill. One that is no lower than the same hill at the :math:`b` next to it, on both sides, is climbed from, in :math:`b` and :math:`a` at
 once, with :math:`a` measured from its own place. What the climbs reach is a peak if the matrix of second derivatives is negative definite there by more than rounding and Newton's step is next to 0.
 
-*This is a search and not a proof* (that is the next section). It can miss a hump between two points of its grids, and of more than 300 different ages one that shows only with all of them apart. Peaks 50 and more below some member are not looked for.
+*This is a search and not a proof* (that is the next section). It can miss a hump between two points of its grids, and of more than 150 different ages one that shows only with all of them apart. Peaks 50 and more below some member are not looked for.
 
 *Example.* Ten failures at 15 seen from 10, and one at 4 seen from 1. :math:`c = -1, 2, -10, 20` at the ages 1, 4, 10, 15 and :math:`V = 0`, so :math:`S = 3`: at most two best
 scales at a shape. The peaks found of the LogLogistic:
@@ -136,9 +139,9 @@ scales at a shape. The peaks found of the LogLogistic:
      - 2.769
      - -29.5142
 
-**Where nothing is looked for.** Failures at known ages and units still running that were all seen from one age (or from the start) have one peak at most, on a
-page of its own that is not merged at the time of writing. The law is its own mirror image, so the same is true of failures at known ages and units found failed, all of
-which are in the data because they failed by one age. The fit does not look for another peak there. It proves its answer by the ceiling below all the same.
+**Where nothing is looked for.** Failures at known ages and units still running that were all seen from one age (or from the start) have at most one point with a slope of zero (``truncated``, Theorem
+7a). The law is its own mirror image, so the same is true of failures at known ages and units found failed, all of which are in the data because they failed by one age. The fit does not look for another
+peak there. It proves its answer by the ceiling below all the same.
 
 A ceiling over all members
 --------------------------
@@ -224,6 +227,6 @@ is seen, and not a proof of the rounding. The logs of the ages, as the computer 
 Open
 ----
 
-- A bound for the number of peaks by :math:`S`, or by the number of rows. Theorem 1 bounds the curves, not the humps on each.
+- A bound for the number of peaks by :math:`S`, or by the number of rows. Theorem 1 bounds how many curves there are at each :math:`b`, not in all, nor the humps on each.
 - Whether one curve (:math:`S = 1`) with several ages of entry can have two humps.
 - Whether all peaks are found. Theorem 8 shows that the highest is, not the others.
