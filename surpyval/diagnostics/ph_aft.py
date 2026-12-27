@@ -2191,6 +2191,14 @@ def _validate(model: Any) -> None:
             "separating covariate, or choose a baseline that the data "
             "determine, and refit."
         )
+    how = getattr(model, "how", "MLE")
+    if how != "MLE":
+        raise ValueError(
+            "diagnose() compares the model's likelihood with those of "
+            f"larger models, and this one was fitted by how={how!r}, which "
+            "maximises no likelihood. Diagnose the fit by how='MLE' to the "
+            "same data."
+        )
     if model.maximum not in AT_A_MAXIMUM:
         raise ValueError(
             "diagnose() needs a fit at a verified maximum of its likelihood "
