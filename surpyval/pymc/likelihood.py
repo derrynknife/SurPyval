@@ -13,7 +13,7 @@ from surpyval.pymc._given_window import (
     rows_off,
     windowed,
 )
-from surpyval.pymc._logp import FAMILIES, Family, log1mexp
+from surpyval.pymc._logp import FAMILIES, Family, log1mexp, negated
 from surpyval.pymc._optional import pymc, pytensor_assert, pytensor_tensor
 from surpyval.pymc._regression import (
     REGRESSION_KINDS,
@@ -197,17 +197,21 @@ def _log_windows(
     centre = still(family.centre(pt, *p) * pt.ones(len(rows)))
     lo_ok, hi_ok = lo_in[rows], hi_in[rows]
     if off is not None:
-        lo_ok = pt.and_(lo_ok, ~off[rows])
-        hi_ok = pt.and_(hi_ok, ~off[rows])
+        lo_ok = pt.and_(lo_ok, negated(pt, off[rows]))
+        hi_ok = pt.and_(hi_ok, negated(pt, off[rows]))
     # each bound, or the centre where it is not inside the support
     lo_x = pt.switch(lo_ok, np.where(lo_in[rows], lo[rows], 0.0), centre)
     hi_x = pt.switch(hi_ok, np.where(hi_in[rows], hi[rows], 0.0), centre)
     # a bound counts where the probability beyond it is not 0
-    lo_on = pt.and_(lo_ok, ~pt.isinf(still(family.log_ff(pt, lo_x, *p))))
-    hi_on = pt.and_(hi_ok, ~pt.isinf(still(family.log_sf(pt, hi_x, *p))))
+    lo_on = pt.and_(
+        lo_ok, negated(pt, pt.isinf(still(family.log_ff(pt, lo_x, *p))))
+    )
+    hi_on = pt.and_(
+        hi_ok, negated(pt, pt.isinf(still(family.log_sf(pt, hi_x, *p))))
+    )
     both = pt.and_(lo_on, hi_on)
-    only_hi = pt.and_(~lo_on, hi_on)
-    only_lo = pt.and_(lo_on, ~hi_on)
+    only_hi = pt.and_(negated(pt, lo_on), hi_on)
+    only_lo = pt.and_(lo_on, negated(pt, hi_on))
     # F(b) - F(a) from the CDF in the lower half and from the survival
     # function in the upper, where F rounds to 1.
     a = pt.switch(both, lo_x, centre)
@@ -217,7 +221,9 @@ def _log_windows(
     log_sa = family.log_sf(pt, a, *p)
     log_sb = family.log_sf(pt, b, *p)
     upper = log_fa > -np.log(2.0)
-    lower_d = pt.switch(pt.and_(both, ~upper), log_fa - log_fb, -1.0)
+    lower_d = pt.switch(
+        pt.and_(both, negated(pt, upper)), log_fa - log_fb, -1.0
+    )
     upper_d = pt.switch(pt.and_(both, upper), log_sb - log_sa, -1.0)
     two = pt.switch(
         upper,

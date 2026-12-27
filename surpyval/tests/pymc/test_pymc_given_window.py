@@ -276,3 +276,19 @@ def test_a_mixture_with_windows_and_no_unit_far_out(ends):
         moved = moved.reshape(2, 2)
         rise = by_hand(*(own.T + moved)) - by_hand(*(own.T - moved))
         assert slope == pytest.approx(rise / (2 * step), rel=1e-6, abs=1e-7)
+
+
+@pytest.mark.parametrize("entry", [24.0, 60.0])
+def test_without_a_c_compiler(entry):
+    """There pytensor 2 works ``~True`` out to -2, which counts as true: the
+    row was taken given its window and as before too, and the sum was 0."""
+    mode = pytensor.compile.mode.Mode(linker="py")
+    variables, own = [pt.dscalar("mu"), pt.dscalar("sigma")], (5.636, 0.792)
+    params = dict(zip(["mu", "sigma"], variables))
+    late = log_likelihood(sp.Gumbel, **with_late(entry), **params)
+    others = log_likelihood(sp.Gumbel, x=X, c=C, n=N, **params)
+    ours, theirs = (
+        pytensor.function(variables, term, mode=mode)(*own)
+        for term in (late, others)
+    )
+    assert ours == pytest.approx(theirs, rel=1e-12)

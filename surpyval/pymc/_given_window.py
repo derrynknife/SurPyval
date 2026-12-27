@@ -22,7 +22,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
-from surpyval.pymc._logp import Family, log1mexp
+from surpyval.pymc._logp import Family, log1mexp, negated
 
 #: The log chance of a window below which its rows are taken given it
 STEEP = -1e4
@@ -146,7 +146,7 @@ def given_window(pt: Any, family: Family, seen: Windowed, p: list) -> Any:
         first = _still(log(pt, edge[has], *_of(p, has)))
         none = pt.isinf(first)
         asked = allowed[has]
-        on = pt.and_(asked, pt.and_(~none, first < STEEP))
+        on = pt.and_(asked, pt.and_(negated(pt, none), first < STEEP))
         empty = pt.zeros(size, dtype=bool)
         taken = pt.set_subtensor(empty[has], on)
         lost = pt.set_subtensor(empty[has], pt.and_(asked, none))
@@ -169,7 +169,7 @@ def given_window(pt: Any, family: Family, seen: Windowed, p: list) -> Any:
             x = pt.as_tensor_variable(np.where(np.isfinite(x), x, 0.0))[:, at]
             by = [v if v.ndim == 0 else v[None, :] for v in own]
             found = _still(log(pt, pt.switch(use, x, centre), *by))
-            use = pt.and_(use, ~pt.isinf(found))
+            use = pt.and_(use, negated(pt, pt.isinf(found)))
             return log(pt, pt.switch(use, x, centre), *by), use
 
         values, use = logs(log, [edge, near, far, other])
@@ -188,7 +188,12 @@ def given_window(pt: Any, family: Family, seen: Windowed, p: list) -> Any:
         row = row + beyond(
             values[2],
             pt.switch(apart, values[1], at_edge),
-            pt.and_(use[2], pt.and_(~exact, pt.or_(~apart, use[1]))),
+            pt.and_(
+                use[2],
+                pt.and_(
+                    negated(pt, exact), pt.or_(negated(pt, apart), use[1])
+                ),
+            ),
         )
         if seen.exact.any():
             density, known = logs(family.log_df, [seen.opens])
@@ -212,10 +217,10 @@ def given_window(pt: Any, family: Family, seen: Windowed, p: list) -> Any:
         if out is None:
             out = Given(*side(log, edge, other, pt.ones(size, dtype=bool)))
             continue
-        ways = Given(*side(log, edge, other, ~out.taken))
+        ways = Given(*side(log, edge, other, negated(pt, out.taken)))
         out = Given(
             pt.or_(out.taken, ways.taken),
-            pt.or_(out.lost, ways.lost) & ~ways.taken,
+            pt.and_(pt.or_(out.lost, ways.lost), negated(pt, ways.taken)),
             out.edge + ways.edge,
             out.row + ways.row,
             out.rest + ways.rest,

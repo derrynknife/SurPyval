@@ -21,6 +21,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
+
 _LOG2 = math.log(2.0)
 _HALF_LOG_2PI = 0.5 * math.log(2.0 * math.pi)
 _SQRT2 = math.sqrt(2.0)
@@ -38,6 +40,13 @@ class Family:
     log_sf: Callable[..., Any]
     log_ff: Callable[..., Any]
     centre: Callable[..., Any]
+
+
+def negated(pt: Any, truth: Any) -> Any:
+    """Whether ``truth`` is false. Not ``~truth``: where pytensor 2 finds no
+    C compiler it may work that out on Python's own ``True``, to -2, which
+    counts as true."""
+    return pt.eq(truth, np.array(False))
 
 
 def log1mexp(pt: Any, d: Any) -> Any:
