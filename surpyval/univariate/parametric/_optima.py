@@ -17,6 +17,7 @@ from scipy.special import chdtri
 from surpyval.utils.maximum_check import (
     asked,
     existence,
+    measure_of,
     only_own_laws,
 )
 from surpyval.utils.no_maximum import maximum_warnings_quiet
@@ -137,10 +138,18 @@ _WITH_RUNNING = {
 }
 
 
+def _at_a_peak(model: Any) -> bool:
+    """Whether ``model`` is a fit by its likelihood that ended at a peak of it.
+    (One by spacings can be ``"verified"`` too, and the theorems here are not
+    about their product.)"""
+    by_likelihood = measure_of(model) == "likelihood"
+    return by_likelihood and model.maximum not in _NO_PEAK
+
+
 def known_of(model: Any) -> OptimaCount:
     """What is known at once of the number of optima, of a fit that ended at
     one."""
-    if model.maximum in _NO_PEAK:
+    if not _at_a_peak(model):
         # (what follows is about the likelihood)
         return OptimaCount(None, "not known", _not_known(model))
     theorem = one_at_most(model)
@@ -374,7 +383,7 @@ def _that_there_is_one(model: Any, theorem: str) -> str:
 
 
 def _not_known(model: Any) -> str:
-    if model.maximum == "not applicable":
+    if measure_of(model) != "likelihood" or model.maximum == _NO_PEAK[0]:
         return "others are looked for in a fit by maximum likelihood alone"
     if model.data is None and model._read_back:
         return "the model was saved without its data"
@@ -450,7 +459,7 @@ class HasOptimaMixin(HasOptima):
     """What ``model.solution`` asks a one-sample fit of its optima."""
 
     def _one_optimum_by(self) -> str:
-        return "" if self.maximum in _NO_PEAK else one_at_most(self)
+        return one_at_most(self) if _at_a_peak(self) else ""
 
     #: Whether a count was tried and did not end
     _not_counted: bool = False

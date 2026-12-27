@@ -371,19 +371,25 @@ def test_that_there_is_a_best_is_called_proven_only_when_read(monkeypatch):
 @pytest.mark.parametrize(
     "name, how, status",
     [
-        ("Weibull", "MPP", "worked out directly, no search"),
+        ("Weibull", "MPP", "the fit is the best"),
+        ("Weibull", "MSE", "the fit is the best"),
         ("Gamma", "MOM", "worked out directly, no search"),
-        ("Weibull", "MPS", "found by a search (BFGS), which settled"),
-        ("Weibull", "MOM", "found by a search (BFGS), which settled"),
+        ("Weibull", "MPS", "verified"),
+        ("Weibull", "MOM", "found by a search (direct), which settled"),
     ],
 )
 def test_a_fit_by_another_measure_says_how_it_was_found(name, how, status):
     said = getattr(sp, name).fit(X, how=how).solution
-    assert said.status == "not applicable"
+    # (a fit by spacings can be proven the best of its own measure)
+    by_spacings = how == "MPS"
+    assert said.status == ("verified" if by_spacings else "not applicable")
     lines = str(said).splitlines()
     assert lines[0] == f"Solution of a fit by {how}"
     assert lines[1] == f"  Status             : {status}"
-    assert "exists" not in str(said)
+    assert lines[2] == "  Best answer exists : yes, proven"
+    # and no theorem on the likelihood counts its optima
+    assert lines[-1] == "  Optima             : not known"
+    assert said.count_optima().number is None and said.n_optima is None
 
 
 def test_what_it_is_within_is_never_claimed_too_small():
@@ -396,4 +402,5 @@ def test_what_it_is_within_is_never_claimed_too_small():
 def test_an_offset_of_a_probability_plot_is_searched_for():
     x = [14, 17, 19, 22, 25, 40]
     model = sp.Weibull.fit(x, how="MPP", offset=True)
-    assert "its offset found by a search" in str(model.solution)
+    # (proven the best of all offsets, which says more than how it was found)
+    assert "Status             : the fit is the best" in str(model.solution)

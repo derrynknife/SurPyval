@@ -260,6 +260,22 @@ def test_the_slope_in_the_counts_is_each_row(name, kind):
     assert ours == pytest.approx(each, rel=1e-9, abs=1e-12)
 
 
+def test_a_weighted_gompertz_with_late_entries_has_bounds():
+    """Its own likelihood of the rows that entered late took their counts from
+    the data and not from the split rows: with them a Wald bound was the
+    estimate itself. Weights that are all alike are no weights, but for the
+    covariance, which is then near the plain one."""
+    rng = np.random.default_rng(2361)
+    entry = rng.uniform(0, 4, 200) * (rng.random(200) < 0.5)
+    x = entry + rng.exponential(3, 200)
+    plain = sp.Gompertz.fit(x, tl=entry)
+    model = sp.Gompertz.fit(x, tl=entry, w=np.full(200, 2.0))
+    assert model.params == pytest.approx(plain.params, rel=1e-6)
+    for name in ("shape", "rate"):
+        wide = np.diff(model.param_cb(name)) / np.diff(plain.param_cb(name))
+        assert wide == pytest.approx(1.0, abs=0.25)
+
+
 def test_the_bounds_of_a_weighted_fit():
     """The sandwich of the rows' own slopes, by differences."""
     rng = np.random.default_rng(2367)

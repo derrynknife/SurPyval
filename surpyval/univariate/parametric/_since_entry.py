@@ -266,6 +266,23 @@ def places_of(data: Any) -> npt.NDArray:
     return onp.where(truncated, onp.cumsum(truncated) - 1, -1)
 
 
+def counts_of(data: Any) -> Any:
+    """How many units each row of ``data`` stands for, in the order of the
+    rows, from the split rows: a caller can have put counts of its own there,
+    to take a derivative in them."""
+    out: Any = onp.zeros(len(data.mask_o))
+    for mask, n in (
+        (data.mask_o, data.n_o),
+        (data.mask_r, data.n_r),
+        (data.mask_l, data.n_l),
+        (data.mask_i, data.n_i),
+    ):
+        mask = onp.asarray(mask)
+        if mask.any():
+            out = out + np.where(mask, n[onp.cumsum(mask) - 1], 0.0)
+    return out
+
+
 def _ways_of_rows(places: npt.NDArray, ways: npt.NDArray) -> npt.NDArray:
     """How each row is taken, from its window's place and the ``ways``."""
     out = onp.full(len(places), AS_IT_WAS)
