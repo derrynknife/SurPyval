@@ -39,6 +39,14 @@ from surpyval.univariate.parametric.fitters._one_curve import (
     likelihood,
     member_at,
 )
+from surpyval.univariate.parametric.fitters._truncated_maximum import (
+    best_limit,
+    likelihood_at,
+    limits_bound,
+    number_to_beat,
+    rounding_share,
+    rows_of,
+)
 from surpyval.utils.enclosures import (
     Iv,
     choose,
@@ -705,11 +713,14 @@ _A_STEP = 1_000
 
 class Proof(NamedTuple):
     """How far above a fit any member can be at most, or ``None`` and ``why``
-    not; and the ``work``, in strips times rows (and :data:`_A_STEP`)."""
+    not; the ``work``, in strips times rows (and :data:`_A_STEP`); and, for a
+    Gompertz, the most that the log-likelihood is where the hazard falls ever
+    more steeply."""
 
     gap: "float | None"
     why: str
     work: int
+    falling: float = -np.inf
 
 
 def _first_strips(
@@ -787,7 +798,7 @@ def prove(
         return Proof(None, "numpy is less exact here than is needed", 0)
     if curve.family not in ("Weibull_", "Gumbel_", "GumbelLEV_", "Gompertz_"):
         return Proof(None, "no ceiling is known for this family", 0)
-    aim, top, work = level + within, -np.inf, 0
+    aim, top, work, falling = level + within, -np.inf, 0, -np.inf
     many = max(_AT_ONCE, _NUMBERS // len(curve.n))
     signs = (1, -1) if curve.family == "Gompertz_" else (1,)
     if _expected(curve) > most:
@@ -799,6 +810,7 @@ def prove(
             return Proof(None, first, work)
         edges, beyond = first
         top = max(top, beyond)
+        falling = beyond if sign < 0 else falling
         lo, hi = edges[:-1], edges[1:]
         while len(lo):
             steps = int(np.ceil(len(lo) / many))
@@ -823,7 +835,8 @@ def prove(
             part = np.linspace(lo, hi, _CUT + 1)
             part[0], part[-1] = lo, hi
             lo, hi = part[:-1].ravel(), part[1:].ravel()
-    return Proof(max(float(np.nextafter(top - level, np.inf)), 0.0), "", work)
+    gap = max(float(np.nextafter(top - level, np.inf)), 0.0)
+    return Proof(gap, "", work, falling)
 
 
 #: What is started may take this many times the work allowed, as it is near its
@@ -853,3 +866,52 @@ def ceiling_above(
     # (far out the two are apart by the rounding of either)
     level = min(-neg_ll, float(likelihood(curve, b, log_k)[0]))
     return prove(curve, level, b, most=most)
+
+
+def is_there_a_best(
+    dist: Any, data: Any, params: npt.ArrayLike, proof: Proof
+) -> bool:
+    """Whether some member of ``dist`` is shown to be the best on truncated
+    ``data``, by the fit ``params`` with the ceiling ``proof``.
+
+    The ceiling alone does not show that. Where the likelihood rises towards a
+    law that no member is, a spike at one age, say, a fit can be within the
+    gap of the highest value and no member reach it. So the rows have to rule
+    out every such limit, or the fit to be more likely than the best of them,
+    beyond the rounding.
+
+    Examples
+    --------
+    >>> from surpyval import SurpyvalData, Weibull
+    >>> from surpyval.univariate.parametric.fitters._curve_ceiling import (
+    ...     ceiling_above,
+    ...     is_there_a_best,
+    ... )
+    >>> data = SurpyvalData([4, 7, 9, 12, 15], tr=40)
+    >>> model = Weibull.fit(data)
+    >>> fit = (Weibull, data, model.params)
+    >>> proof = ceiling_above(*fit, model.neg_ll(), 9000)
+    >>> is_there_a_best(*fit, proof)
+    True
+    """
+    if type(dist).__name__ != "Gompertz_":
+        limit = best_limit(dist, data)
+        if limit is None or not limits_bound(dist, data):
+            return False
+        value = likelihood_at(dist, data, params)
+        return bool(limit.passed or limit.beaten_by(value))
+    # A Gompertz whose hazard rises is a Gumbel seen from the age 0 on, and
+    # has its limits; so has one whose hazard is low at all ages. One that
+    # falls has another, with every failure right after its entry.
+    curve = curve_of(dist, data)
+    if curve is None:
+        return False
+    rows = rows_of(data, dist.support, rounding=rounding_share("age"))
+    rows = rows._replace(
+        start=np.maximum(rows.start, 0.0), tl=np.maximum(rows.tl, 0.0)
+    )
+    limit = number_to_beat(rows, False)
+    value = float(likelihood(curve, *member_at(curve, params))[0])
+    return limit.beaten_by(value) and limit._replace(
+        log_likelihood=proof.falling
+    ).beaten_by(value)
