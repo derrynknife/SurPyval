@@ -483,28 +483,28 @@ cases = [
 
 [[row]]
 section = "One sample, by maximum likelihood"
-models = "Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull"
+models = "Weibull, Gumbel, GumbelLEV"
 data = "With truncation, any censoring"
 measure = "likelihood"
 exists = "tested"
 exists_on = "where the rows do not settle it, the fit has to beat the simpler laws"
 peaks = "no limit"
-peaks_on = "for the Weibull, LogNormal, Normal, Gumbel and GumbelLEV, on units found failed or still running, with windows shut at both ends among them"
+peaks_on = "on units found failed or still running, with windows shut at both ends among them"
 proven = "some"
-on = "Weibull and Gumbel: failures and right censored rows, with left truncation; Normal and LogNormal: failures, truncated on either side, or failures and right censored rows, with left truncation"
+on = "Weibull and Gumbel: failures and right censored rows, with left truncation; GumbelLEV: failures and left censored rows, with right truncation"
 where = [
+    "univariate/parametric/fitters/direct_shape.py",
     "univariate/parametric/fitters/_truncated_maximum.py",
     "univariate/parametric/fitters/one_peak.py",
     "univariate/parametric/fitters/concave.py",
     "Parametric Estimation",
 ]
 cases = ["Weibull[xcnt]"]
-examples = ["sp.Weibull.fit(X, tl=1)", "sp.LogNormal.fit(X, c=C, tl=1)", "sp.Logistic.fit(X, tl=1)"]
+examples = ["sp.Weibull.fit(X, tl=1)", "sp.Gumbel.fit(X, c=C, tl=1)", "sp.GumbelLEV.fit(X, tr=30)"]
 needs = "Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. (An interval that starts where its own window does only says that the unit failed by its end, and one that ends where its window does only that it was running at its start.) A GumbelLEV also needs that no failure is at the end of its own window, or that enough other units outweigh it. Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to."
 needs_is = "enough"
-none_where = "One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running; or, for a GumbelLEV, a failure at the end of its own window raises the likelihood without limit; or, for a Weibull, LogNormal, Normal and Gumbel with every unit entered late, the failures come too early: with y the age (its log for the first two) and l its value at entry, their mean y is below sum(y^2 - l^2) / (2 sum(y - l)) over all the units."
+none_where = "One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running; or, for a GumbelLEV, a failure at the end of its own window raises the likelihood without limit; or, for a Weibull and a Gumbel with every unit entered late, the failures come too early: with y the age (its log for a Weibull) and l its value at entry, their mean y is below sum(y^2 - l^2) / (2 sum(y - l)) over all the units."
 just_enough = [
-    "sp.LogNormal.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])",
     "sp.Weibull.fit([6, 6, 3, 2, 2, 4, 5], c=[-1, -1, -1, 1, 1, 1, 1], tl=[0] * 6 + [1])",
     "sp.Weibull.fit([[3, 3], [2, 2], [3, 3], [2, 8]], c=[-1, -1, -1, 2], n=[3, 1, 2, 3], tl=[0, 0, 0, 1], tr=[8, 6, 6, float('inf')])",
 ]
@@ -512,6 +512,39 @@ just_short = [
     "sp.Weibull.fit([2.1, 9, 9, 9], c=[0, 1, 1, 1], tl=[2] * 4)",
     "sp.Weibull.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])",
     "sp.GumbelLEV.fit([2, 5, 6], tr=[2, float('inf'), float('inf')])",
+]
+
+[row.proofs]
+peaks = ["proofs/counting_peaks: Theorem 8"]
+fit = ["proofs/weibull_direct_late: Theorem 1", "proofs/weibull_direct_late: Theorem 2"]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "LogNormal, LogLogistic, Normal, Logistic, DiscreteWeibull"
+data = "With truncation, any censoring"
+measure = "likelihood"
+exists = "tested"
+exists_on = "where the rows do not settle it, the fit has to beat the simpler laws"
+peaks = "no limit"
+peaks_on = "for the LogNormal and the Normal, on units found failed or still running, with windows shut at both ends among them"
+proven = "some"
+on = "Normal and LogNormal: failures, truncated on either side, or failures and right censored rows, with left truncation"
+where = [
+    "univariate/parametric/fitters/_truncated_maximum.py",
+    "univariate/parametric/fitters/one_peak.py",
+    "univariate/parametric/fitters/concave.py",
+    "Parametric Estimation",
+]
+examples = ["sp.LogNormal.fit(X, c=C, tl=1)", "sp.Logistic.fit(X, tl=1)"]
+needs = "Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. (An interval that starts where its own window does only says that the unit failed by its end, and one that ends where its window does only that it was running at its start.) Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to."
+needs_is = "enough"
+none_where = "One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running; or, for a LogNormal and a Normal with every unit entered late, the failures come too early: with y the age (its log for a LogNormal) and l its value at entry, their mean y is below sum(y^2 - l^2) / (2 sum(y - l)) over all the units."
+just_enough = [
+    "sp.LogNormal.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])",
+]
+just_short = [
+    "sp.LogNormal.fit([2.1, 9, 9, 9], c=[0, 1, 1, 1], tl=[2] * 4)",
+    "sp.Logistic.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])",
 ]
 
 [row.proofs]
@@ -526,12 +559,16 @@ exists = "when proven"
 proven = "some"
 on = "failures and right censored rows, with left truncation"
 where = [
+    "univariate/parametric/fitters/direct_shape.py",
     "univariate/parametric/fitters/concave.py",
     "Parametric Estimation",
 ]
 examples = ["sp.Gompertz.fit(X, tl=1)"]
 counted = "with a right truncation, unless some unit without one, running after its entry, is known to have failed by a later age"
 counted_fits = ["sp.Gompertz.fit(X, tl=1, tr=30)"]
+
+[row.proofs]
+fit = ["proofs/weibull_direct_late: Theorem 2", "proofs/weibull_direct_late: Theorem 6"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -2454,8 +2491,16 @@ cells.both = {failures = "mostly tested, proven", running = "mostly tested", mix
 
 [[line]]
 table = "with"
-models = "LogLogistic, Logistic, GumbelLEV, DiscreteWeibull"
-families = ["LogLogistic", "Logistic", "GumbelLEV", "DiscreteWeibull"]
+models = "GumbelLEV"
+families = ["GumbelLEV"]
+cells.left = {failures = "mostly tested", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
+cells.right = {failures = "mostly tested, proven", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
+cells.both = {failures = "mostly tested", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
+
+[[line]]
+table = "with"
+models = "LogLogistic, Logistic, DiscreteWeibull"
+families = ["LogLogistic", "Logistic", "DiscreteWeibull"]
 cells.left = {failures = "mostly tested", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
 cells.right = {failures = "mostly tested", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
 cells.both = {failures = "mostly tested", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
