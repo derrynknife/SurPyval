@@ -1116,6 +1116,7 @@ measure = "likelihood"
 exists = "tested"
 proven = "yes"
 where = [
+    "univariate/regression/_direct_weibull.py",
     "univariate/regression/_no_maximum.py",
     "univariate/regression/_fit_skeleton.py",
     "Parametric Estimation",
@@ -1149,8 +1150,8 @@ climb_on = "from any start, or, with every unit looked at once, from one better 
 [row.proofs]
 existence = ["proofs/regressions: Theorem 1", "proofs/regressions: Theorem 3", "proofs/regressions: Theorem 6"]
 peaks = ["proofs/regressions: Theorem 2", "proofs/regressions: Theorem 3", "proofs/regressions: Theorem 6"]
-climb = ["proofs/regressions: Theorem 4", "proofs/regressions: Theorem 6"]
-fit = ["proofs/regressions: Theorem 5"]
+climb = ["proofs/regressions: Theorem 4", "proofs/regressions: Theorem 6", "proofs/weibull_direct_regressions: Theorem 2"]
+fit = ["proofs/regressions: Theorem 5", "proofs/weibull_direct_regressions: Theorem 3"]
 
 [[row]]
 section = "Parametric regression"

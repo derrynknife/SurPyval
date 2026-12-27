@@ -16,6 +16,7 @@ from surpyval.univariate.parametric.fitters.concave import (
     family_of,
     kinds_of_data,
 )
+from surpyval.univariate.parametric.fitters.direct_shape import DIRECT
 from surpyval.univariate.parametric.fitters.share_proof import (
     POSITION_AND_SPREAD,
 )
@@ -461,8 +462,10 @@ def theorem_of_fit(model: Any) -> str:
     >>> import surpyval as surv
     >>> from surpyval.univariate.regression._covered import theorem_of_fit
     >>> x, Z = [4, 7, 9, 12, 15], [0, 1, 0, 1, 0]
-    >>> theorem_of_fit(surv.WeibullPH.fit(x, Z))
+    >>> theorem_of_fit(surv.LogNormalAFT.fit(x, Z))
     'proofs/regressions: Theorem 5'
+    >>> theorem_of_fit(surv.WeibullPH.fit(x, Z))
+    'proofs/weibull_direct_regressions: Theorem 3'
     >>> theorem_of_fit(surv.WeibullPH.fit(x, Z, tl=1))
     ''
     """
@@ -471,6 +474,9 @@ def theorem_of_fit(model: Any) -> str:
         return ""
     if not _what_the_theorems_are_about(model):
         return ""
+    if model.optimizer == DIRECT:
+        # (its gap is from one look, and not from planes)
+        return "proofs/weibull_direct_regressions: Theorem 3"
     dist = model.distribution
     data = _data_of(model)
     if not kinds_of_data(data, dist.support) <= ANY_CENSORING:

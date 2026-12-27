@@ -220,6 +220,16 @@ v0.37 (unreleased)
   the fit the best with any number of covariates; it stopped at three. It needs data without
   right truncation, or covariates that only name groups. Up to some 200 rows it takes a
   fraction of a second to about ten seconds; 3,000 rows and 5 covariates took 25.
+- **A WeibullPH or WeibullAFT fit without truncation, a penalty or fixed parameters is
+  worked out directly**, by Newton's steps on a likelihood that has one peak, for failures,
+  running units and units found failed by an age or between two. On one computer 2,000 rows
+  and 5 covariates took 22 ms for 112, and 200 bootstrap refits 3 s for 22. Each fit says
+  how far it can be from the best (``maximum_gap``), and ``model.optimizer`` is
+  ``"direct"``. Estimates can move in the 5th to 7th digit, towards the maximum. A starting
+  point given as ``init`` is not needed for these fits and not used, and ``model.res`` has
+  no ``jac``, ``hess_inv`` or ``njev`` for them (#2431).
+- The standard errors of their coefficients and shape stay right where two covariates are
+  nearly equal; they could be about 1% off (#2431).
 
 **Fixed.**
 
@@ -606,6 +616,14 @@ v0.37 (unreleased)
   data whose every row can become certain; it warns of no finite maximum. One with a Normal,
   Gumbel or Logistic baseline could stop with a ``LinAlgError`` with a unit found failed at
   0, and called some fits a ``"local maximum"`` wrongly with a unit still running at 0.
+- **A unit still running at** ``x`` **with a finite right truncation** ``tr`` **failed
+  between the two, and every count of failures now counts it**, as when it is given as that
+  interval. The likelihood already read it so. BIC and AICc, Turnbull's bounds,
+  ``diagnose()``, the offset of three-parameter fits, survival trees and forests, and
+  ``for_event_type(masked="count")`` took it as running. The default horizon of ``rmst()``
+  and ``mean_cb()`` reaches to the last such ``tr``, so they can change where ``tau`` is not
+  given. ``ParametricMultiState`` takes such a unit where the state it moved to is certain
+  (#2441).
 
 v0.36 (27 December 2026)
 ------------------------
