@@ -142,7 +142,11 @@ on ``sigma``, on a function or on a quantile is taken out to them where
 they go further than the members do. With ``Q`` held, whatever it is, the family
 tends to the symmetric one of these laws (``a = b``) as ``P`` runs to
 infinity: where the level allows it, it allows every ``Q``, and both
-ends of ``Q``'s bound are infinite.
+ends of ``Q``'s bound are infinite. As ``Q`` runs off with ``sigma * Q``
+held, the generalised gammas tend to a law cut off at one end: a power
+law up to a cut as ``Q`` grows, and a Pareto from one on as it falls.
+Where the level allows that law and the region goes on to it, ``Q`` has
+no end on that side.
 
 Covariates
 ----------
