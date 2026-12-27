@@ -376,6 +376,21 @@ def none_below(curve: Curve, b: float) -> bool:
 # ---------------------
 
 
+def _is_on(strip: "tuple[float, float]", b: float) -> bool:
+    """Whether a peak found at ``b`` is the one on the ``strip``: a strip is
+    short, and what a search found is near its peak."""
+    low, high = strip
+    room = 0.02 * high
+    return low - room < b < high + room
+
+
+def are_those(counted: Counted, near: "list[float]") -> bool:
+    """Whether the peaks at ``near`` are those that were ``counted``, each
+    once."""
+    of_each = [[b for b in near if _is_on(s, b)] for s in counted.strips]
+    return len(near) == len(of_each) and all(of_each)
+
+
 def missing(
     curve: Curve, counted: Counted, near: "list[float]"
 ) -> "list[Array]":
@@ -384,9 +399,7 @@ def missing(
     changes its sign on a strip that holds one peak."""
     side, out = side_of(curve), []
     for low, high in counted.strips:
-        # (a strip is short, and what the search found is near its peak)
-        room = 0.02 * high
-        if any(low - room < b < high + room for b in near):
+        if any(_is_on((low, high), b) for b in near):
             continue
         for _ in range(60):
             middle = 0.5 * (low + high)
@@ -431,6 +444,10 @@ def count(curve: Curve, near: "list[float]", most: int) -> Counted:
         return Counted(None, "no count is known for this family", 0)
     if not trusted():
         return Counted(None, "numpy is less exact here than is needed", 0)
+    if np.any(curve.exact & ~(curve.before > 0)):
+        # (the theorems are of failures after the start of their windows, as
+        # the ages run here: a GumbelLEV's are turned round)
+        return Counted(None, "a failure is at the end of its own window", 0)
     ends = _first(curve, near)
     if isinstance(ends, str):
         return Counted(None, ends, 0)

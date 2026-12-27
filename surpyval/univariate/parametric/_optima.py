@@ -26,7 +26,7 @@ from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.weights import mean_weight
 
 from ._other_peaks import _LEVEL, OtherPeak, warn_of_a_near_one
-from .fitters._curve_count import FAMILIES, count, missing
+from .fitters._curve_count import FAMILIES, are_those, count, missing
 from .fitters._one_curve import curve_of, member_at
 from .fitters._truncated_maximum import rows_of, truncated_rows
 
@@ -192,18 +192,19 @@ def _counted(model: Any, found: int) -> OptimaCount:
         return known
     if counted.number is None:
         return known._replace(why=f"they could not be counted: {counted.why}")
-    if counted.number > found:
-        _add_those_missed(model, missing(curve, counted, near))
-        found = model._n_optima
-        if found < counted.number:
-            why = f"a count gives {counted.number}, and not all were reached"
-            return OptimaCount(found, "at least", why)
-    if counted.number < found:
-        return OptimaCount(
-            None,
-            "not known",
-            f"{found} are listed, and a count gives {counted.number}",
-        )
+    missed = missing(curve, counted, near)
+    if missed:
+        _add_those_missed(model, missed)
+        near += [member_at(curve, params)[0] for params in missed]
+    found = model._n_optima
+    if found < counted.number:
+        why = f"a count gives {counted.number}, and not all were reached"
+        return OptimaCount(found, "at least", why)
+    if found > counted.number or not are_those(counted, near):
+        why = f"{found} are listed, and a count gives {counted.number}"
+        if found == counted.number:
+            why += ", which are not all the same"
+        return OptimaCount(None, "not known", why)
     if not is_read(_COUNT):
         return known._replace(
             why=f"a count gives {counted.number}, by an argument that nobody "

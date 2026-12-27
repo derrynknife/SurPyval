@@ -417,3 +417,50 @@ def test_a_list_longer_than_the_count_is_not_called_known(monkeypatch):
 
 def _listed(model, new):
     model._n_optima = 1 + len(new)
+
+
+#: A failure at the end of its own window: the start of it, turned round
+AT_THE_END = {
+    "x": [-0.5, -0.0195, 0.0, 0.5],
+    "c": [0, 1, -1, 1],
+    "n": [1000, 2046, 119808, 1056],
+    "tl": [-inf, -inf, -inf, 0.0],
+    "tr": [-0.5, inf, inf, inf],
+}
+
+
+def test_a_failure_at_the_end_of_its_window_is_not_counted():
+    """The theorems have each known age after the start of its window. Here
+    the range without a peak was taken to start below the one there is."""
+    counted = cc.count(_curve("GumbelLEV", **AT_THE_END), [98.0], 20_000_000)
+    assert counted.number is None
+    assert "at the end of its own window" in counted.why
+    model = _quietly(sp.GumbelLEV.fit, **AT_THE_END)
+    assert model.solution.count_optima().how != "exactly"
+
+
+def test_as_many_as_were_counted_but_elsewhere_is_not_exact():
+    """A fit that ended at no peak is not the one that was counted."""
+    data = {"x": [4, 7, 9, 12, 15], "tr": 20}
+    model = _quietly(sp.Weibull.fit, **data)
+    assert model.solution.count_optima()[:2] == (1, "exactly")
+    model = _quietly(sp.Weibull.fit, **data)
+    model.maximum, model.maximum_gap = "unverified", None
+    model._proven_params = None
+    model.params = np.array([14.0, 1.2])
+    at = (*model.params, 0.0, 0.0, 1.0)
+    model._neg_ll = float(model.dist._neg_ll_func(model.surv_data, *at))
+    model._optima_of = model.params
+    model._other_peaks, model._n_optima = (), 1
+    with pytest.warns(UserWarning, match="not at the best optimum"):
+        count = model.solution.count_optima()
+    assert (count.number, count.how) == (None, "not known")
+    assert "2 are listed, and a count gives 1" in count.why
+
+
+def test_the_places_are_compared_and_not_only_the_numbers():
+    counted = cc.Counted(2, "", 0, ((1.0, 1.1), (3.0, 3.1)))
+    assert cc.are_those(counted, [3.05, 1.0])
+    assert not cc.are_those(counted, [1.0, 1.05])
+    assert not cc.are_those(counted, [1.0, 2.0])
+    assert not cc.are_those(counted, [1.0, 3.0, 3.05])

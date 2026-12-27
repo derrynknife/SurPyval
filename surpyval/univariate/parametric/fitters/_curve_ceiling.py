@@ -379,6 +379,9 @@ def _bend_in_k(side: Side, sizes: "Sequence[Iv]", far: Array) -> Array:
     failed = side.exact + side.across.there
     # (a shut window is of a unit that failed)
     alone = float(np.sum(side.n * failed) - np.sum(side.n * side.window.there))
+    if np.any(side.n != np.rint(side.n)):
+        # (sums of whole numbers are exact, and those of weights are not)
+        alone -= 4.0 * _ULP * len(side.n) * float(np.sum(side.n))
     # Each of the others is v^2 times a function of k v that falls
     seen = Iv(_chi((Iv(window.lo) * up).lo)[0]) / up.square()
     longest = np.where(side.across.there, across.hi, 0.0)
