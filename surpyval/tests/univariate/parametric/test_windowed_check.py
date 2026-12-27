@@ -59,7 +59,7 @@ def test_what_a_fit_with_late_entry_rests_on():
     assert model.maximum == "verified"
     check = model.maximum_check()
     assert check.exists_theorem == "proofs/truncated: Theorem 7"
-    assert check.theorem == "proofs/counting_peaks: Theorems 10a, 10b and 11"
+    assert check.theorem == "proofs/weibull_direct_late: Theorems 1 and 2"
 
 
 def test_a_beta_too():
