@@ -24,12 +24,15 @@
    * - Other copulas, vines, ``CopulaRegression``
      - Not known
      - Open (the Gaussian copula of more series: argued on complete rows)
-   * - ``WienerProcess`` without stresses
-     - Not known in advance
-     - Fit argued
-   * - ``GammaProcess``, ``DestructiveDegradation``, joint models
-     - Not known; some data have *none*
-     - Open
+   * - ``GammaProcess``, ``WienerProcess``
+     - Two increments of different rates on every stress clock; with increments of 0 and stresses, some more
+     - Condition checked (proven: :doc:`Theorem 1 </proofs/degradation_joint>`, :doc:`Theorem 8 </proofs/degradation_joint>`). Fit checked (proven: :doc:`Theorem 4 </proofs/degradation_joint>`, :doc:`Theorem 5 </proofs/degradation_joint>`, :doc:`Theorem 6 </proofs/degradation_joint>`, :doc:`Theorem 7 </proofs/degradation_joint>`, :doc:`Theorem 8 </proofs/degradation_joint>`, :doc:`Theorem 10 </proofs/degradation_joint>`): without stresses and, for the Wiener process, with one covariate; else with ``maximum_check()``. ``gauge=``: open
+   * - ``DestructiveDegradation``
+     - Three exact readings at two times or more, not all on one path; or censored ones that hold the path
+     - Normal, LogNormal, Logistic, Gumbel, GumbelLEV: condition and fit checked (proven: :doc:`Theorem 11 </proofs/degradation_joint>`). Weibull, LogLogistic: a condition that is enough, fit checked at two times (proven: :doc:`Theorem 12 </proofs/degradation_joint>`). Other responses: open
+   * - Joint models
+     - Not known; some data have *none*, such as a marker without noise
+     - Open; only the lifetime's parameters can run off (proven: :doc:`Theorem 20 </proofs/degradation_joint>`)
    * - ``Turnbull``
      - Not known
      - Open (``BivariateTurnbull``: argued where the search ends close enough to the maximum)

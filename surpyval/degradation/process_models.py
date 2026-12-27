@@ -49,13 +49,12 @@ import numpy as np
 import numpy.typing as npt
 import pandas as pd
 from scipy.integrate import quad
-from scipy.optimize import OptimizeResult, minimize, minimize_scalar
+from scipy.optimize import OptimizeResult, minimize
 from scipy.special import (
     erfcx,
     gammainc,
     gammaincc,
     gammaincinv,
-    gammaln,
     log_ndtr,
     ndtr,
     ndtri_exp,
@@ -81,10 +80,16 @@ from surpyval.utils.linalg import (
     standard_errors_of,
     wald_bound_on_support,
 )
+from surpyval.utils.maximum_check import MaximumCheck
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
+    NoFiniteMaximumError,
+    estimates_only_active,
     maximum_entry,
+    no_maximum_refusal,
+    reached,
     restored_gap,
     restored_maximum,
     warn_no_maximum,
@@ -106,8 +111,25 @@ from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import ignoring_warnings
 
 from ._clock import StressClock, covariates_by_name, stress_row
-from ._maximum import verified_search
+from ._maximum import refusal_wanted, verified_search
 from ._measurements import validate_xy
+from ._process_proof import (
+    Gamma,
+    Wiener,
+    _eta,
+    _rho,
+    exact_increments,
+    gamma_covariance,
+    gamma_exists,
+    gamma_rate,
+    lower_start,
+    nearly_noise_free,
+    noise_free_exists,
+    prove,
+    settle,
+    wiener_exists,
+)
+from ._zero_proof import prove_zeros
 
 __all__ = [
     "WienerProcess",
@@ -349,6 +371,9 @@ def _records_fit(method: Callable) -> Callable:
         call.pop("cls")
         # a copy: the caller's arrays may change after the fit
         model._fit_call = (cls, copy.deepcopy(call))
+        if cls.__module__ != __name__ and model.maximum == "verified":
+            # a process of the user's own: nothing is known of its likelihood
+            model.maximum, model.maximum_gap = reached(True), None
         return model
 
     return wrapper
@@ -393,6 +418,28 @@ def _covariance_of(
     return J @ cov_v @ J
 
 
+def _settled(
+    likelihood: Any,
+    g: npt.NDArray,
+    checked: Callable[[], tuple[npt.NDArray, str]],
+) -> tuple[npt.NDArray, str, float | None]:
+    """The stress coefficients that a search ended at, ``g``, taken to the
+    peak next to them, with the fit's ``maximum`` and ``maximum_gap``: proven
+    for a Wiener process with one stress, which is cheap enough for every
+    fit. Where there is no peak so near the answer is what ``checked`` makes
+    of it."""
+    peak = settle(likelihood, g)
+    if peak is None:
+        g, maximum = checked()
+        return g, maximum, None
+    if g.size == 1 and isinstance(likelihood, Wiener):
+        if not estimates_only_active():
+            at, gap = prove(likelihood, peak)
+            if gap is not None and gap <= PROVEN_WITHIN:
+                return at, reached(True, proven=True), gap
+    return peak, reached(True), None
+
+
 def _wiener_neg_ll(
     dt: npt.NDArray, dy: npt.NDArray, s: npt.NDArray | None
 ) -> Callable[[npt.NDArray], float]:
@@ -415,6 +462,73 @@ def _wiener_neg_ll(
     return neg_ll
 
 
+def _gamma_terms(log_k: npt.NDArray, log_by: npt.NDArray) -> float:
+    """The negative log-likelihood of gamma increments ``y``, less the sum
+    of ``log y``: ``by eta + rho`` summed over them, ``by`` the rate times
+    ``y``, ``eta = x log x - x + 1`` at ``x = k / by`` and ``rho = log
+    Gamma(k) - k log k + k``. Nothing in it is large and cancels, as ``k
+    log(by) - log Gamma(k)`` is: with precise readings ``k`` is in the
+    millions, and that kept few digits."""
+    each = np.exp(log_by) * _eta(log_k - log_by) + _rho(np.exp(log_k))
+    return float(np.sum(each))
+
+
+def _log_below(log_k: npt.NDArray, log_b: Any) -> npt.NDArray:
+    """``log P(X <= b)`` of gamma increments ``X`` of shape ``k`` and rate
+    1. Where that is too small for a double, by the first term of its series
+    and the geometric one that the rest lies below, which is as good as
+    exact so far down; held at the smallest double instead, an increment
+    that was not seen to move cost the same however far off it was."""
+    log_b = np.broadcast_to(log_b, np.shape(log_k))
+    k, b = np.exp(log_k), np.exp(log_b)
+    below = gammainc(k, b)
+    seen = below > 1e-300
+    out = np.log(np.where(seen, below, 1.0))
+    if not np.all(seen):
+        far, log_b, b = log_k[~seen], log_b[~seen], b[~seen]
+        first = -b * _eta(far - log_b) - _rho(np.exp(far)) - far
+        out[~seen] = first - np.log1p(-b / (np.exp(far) + 1.0))
+    return out
+
+
+def _refuse_no_maximum(
+    name: str,
+    exists: Callable[[], tuple["bool | None", str]],
+) -> None:
+    """Refuse increments on which ``exists`` proves that the process has no
+    maximum (``_process_proof``), unless the caller wants the fit all the
+    same (a bootstrap, which counts such resamples)."""
+    if not refusal_wanted():
+        return
+    found, why = exists()
+    if found is not False:
+        return
+    if why == "noise-free":
+        raise NoFiniteMaximumError(
+            no_maximum_refusal(
+                name,
+                "every increment is proportional to its time step (on some "
+                "stress clock, with stress; noise-free readings), so the "
+                "likelihood keeps rising as the increments' variance shrinks "
+                "to 0",
+                "The degradation is a deterministic path that reaches the "
+                "threshold at a fixed time: model it as such, or provide "
+                "the readings with more digits if they were rounded",
+            )
+        )
+    raise NoFiniteMaximumError(
+        no_maximum_refusal(
+            name,
+            "the degradation did not move at some stress, or combination of "
+            "stresses, where the readings are alike (increments of 0), so "
+            "the likelihood keeps rising as the clock there slows to a stop, "
+            "and a stress coefficient with it",
+            "Leave out those stresses, or provide readings there, over a "
+            "longer time or with more digits, that do move",
+        )
+    )
+
+
 def _gamma_neg_ll(
     dt: npt.NDArray,
     dy: npt.NDArray,
@@ -428,24 +542,15 @@ def _gamma_neg_ll(
     clock step ``dtau = dt exp(s g)``, a ``zero`` one censored at the
     ``resolution`` (``P(increment <= resolution)``)."""
     pos = ~zero
-    dy_pos = dy[pos]
-    log_dy = np.log(dy_pos)
-    tiny = np.finfo(float).tiny
+    log_dy = np.log(dy[pos])
+    log_dt = np.log(dt)
+    constant = float(np.sum(log_dy))
 
     def neg_ll(v: npt.NDArray) -> float:
-        alpha, beta = np.exp(v[0]), np.exp(v[1])
-        dtau = dt if s is None else dt * np.exp(s @ v[2:])
-        k = alpha * dtau
-        kp = k[pos]
-        ll = np.sum(
-            kp * np.log(beta)
-            + (kp - 1.0) * log_dy
-            - beta * dy_pos
-            - gammaln(kp)
-        )
+        log_k = v[0] + (log_dt if s is None else log_dt + s @ v[2:])
+        ll = -_gamma_terms(log_k[pos], v[1] + log_dy) - constant
         if zero.any():
-            below = gammainc(k[zero], beta * resolution)
-            ll += np.sum(np.log(np.maximum(below, tiny)))
+            ll += np.sum(_log_below(log_k[zero], v[1] + np.log(resolution)))
         return float(-ll)
 
     return neg_ll
@@ -2181,6 +2286,84 @@ class FirstPassageProcessModel(
 
     # -- serialisation ------------------------------------------------------
 
+    def _maximum_exists(self) -> tuple[bool | None, str]:
+        """Whether the likelihood that this model was fitted by has a
+        highest point (``_process_proof``): ``True``; ``False``, proven,
+        with the reason; or ``None``, not known, with what is missing."""
+        call = getattr(self, "_fit_call", None)
+        if call is None:
+            return None, "not fitted, or restored without its data"
+        fitter, given = call
+        if fitter not in (GammaProcess, WienerProcess):
+            return None, "a process of the user's own"
+        if given.get("gauge") is not None:
+            return None, "readings off a gauge"
+        x, y, i = given["x"], given["y"], given["i"]
+        dt, dy, z = _increments_and_stress(x, y, i, given.get("Z"))
+
+        def exact() -> Any:
+            return exact_increments(x, y, i)
+
+        if fitter is GammaProcess:
+            resolution = given.get("resolution")
+            return gamma_exists(dt, dy, dy == 0, resolution, z, exact)
+        if z is not None:
+            return wiener_exists(dt, dy, z, exact)
+        # (the fit refuses a sigma of 0)
+        return True, ""
+
+    def _maximum_check(self, cells: int = 200_000) -> MaximumCheck:
+        """The proof, limited by a count of ``cells`` (seconds, with three
+        stresses), that this fit is the maximum of its likelihood
+        (``_process_proof``, ``_zero_proof``). The model is left as it is."""
+        known = MaximumCheck.not_known
+        call = getattr(self, "_fit_call", None)
+        if call is None:
+            return known("not fitted, or restored without its data")
+        fitter, given = call
+        if fitter not in (GammaProcess, WienerProcess):
+            return known("a process of the user's own")
+        if given.get("gauge") is not None:
+            return known("no ceiling is known for readings off a gauge")
+        if self.maximum not in PASSED_CHECKS:
+            return known("the fit is not at a peak that passes its checks")
+        dt, dy, z = _increments_and_stress(
+            given["x"], given["y"], given["i"], given.get("Z")
+        )
+        whole = "all parameter values are covered by cells, each with a floor"
+        if fitter is GammaProcess and np.any(dy == 0):
+            if z is not None:
+                return known(
+                    "no ceiling is known for increments of 0 with a stress"
+                )
+            gap = prove_zeros(
+                dt,
+                dy,
+                GammaProcess._zero_increments(dy, given.get("resolution"))[1],
+                (float(self.params[0]), float(self.params[1])),
+                _log_below,
+            )
+            if gap is None or gap > PROVEN_WITHIN:
+                return known("the triangles did not settle it")
+            return MaximumCheck.proven(gap, whole, exists=None)
+        if z is None:
+            return known("rounding hides too much of the likelihood")
+        s, _, scale = _stress_design(z, given.get("stress_ref"))
+        likelihood = (Gamma if fitter is GammaProcess else Wiener)(dt, dy, s)
+        g = np.asarray(self.gamma, dtype=float) * scale
+        at, gap = prove(likelihood, g, cells)
+        if not np.array_equal(at, g):
+            by = likelihood.value(g)[0] - likelihood.value(at)[0]
+            return MaximumCheck.beaten(
+                (at / scale).tolist(),
+                by / likelihood.scale,
+                "params are the coefficients gamma of the stresses alone: the "
+                "likelihood has another, higher peak there",
+            )
+        if gap is None or gap > PROVEN_WITHIN:
+            return known("the cells ran out before all were settled")
+        return MaximumCheck.proven(gap, whole, exists=None)
+
     def to_dict(self) -> dict:
         """Serialise this fitted process model to a plain dict (with the
         parameter covariance of a fitted model, so a restored one keeps
@@ -3295,9 +3478,16 @@ class WienerProcess(ToldApart):
             The fitted model, whose life-distribution methods (``sf``,
             ``ff``, ``mean``, ...) give the first-passage time from ``y0``
             to ``threshold``. Its ``maximum`` says what the fit reached:
-            ``"verified"`` for the closed form, and with ``Z``, where the
-            stress coefficients are searched for, ``"not proven"`` or
-            ``"unverified"``.
+            ``"verified"`` for the closed form, and with ``Z`` of one
+            column, where the search is proven to have found the maximum;
+            otherwise ``"not proven"`` or ``"unverified"``.
+
+        Raises
+        ------
+        NoFiniteMaximumError
+            (A ``ValueError``.) Every increment is proportional to its time
+            step, or, with ``Z``, the degradation did not move at some
+            stress: the likelihood has no maximum.
 
         Warns
         -----
@@ -3348,6 +3538,12 @@ class WienerProcess(ToldApart):
             sigma2 = np.mean((dy - mu * dt) ** 2 / dt)
             sigma = np.sqrt(sigma2)
             cls._check_drift(mu)
+            _refuse_no_maximum(
+                "Wiener process",
+                lambda: noise_free_exists(
+                    dt, dy, lambda: exact_increments(x, y, i)
+                ),
+            )
             cls._check_noise(sigma2, dy, dt)
             model = WienerProcessModel(
                 mu, sigma, threshold, y0=_fitted_y0(y0, x, y, i, mu)
@@ -3371,6 +3567,13 @@ class WienerProcess(ToldApart):
         dt, dy, z_int = _increments_and_stress(x, y, i, Z)
         assert z_int is not None
         s, z_ref, scale = _stress_design(z_int, stress_ref)
+        if dy.sum() > 0:
+            _refuse_no_maximum(
+                "Wiener process",
+                lambda: wiener_exists(
+                    dt, dy, z_int, lambda: exact_increments(x, y, i)
+                ),
+            )
 
         def profile(g: npt.NDArray) -> tuple[float, float, float]:
             # dy ~ Normal(mu * dtau, sigma**2 * dtau) with dtau = AF * dt;
@@ -3390,8 +3593,12 @@ class WienerProcess(ToldApart):
         cls._check_noise(sigma2, dy, dt * np.exp(s @ res.x))
         # The profile likelihood of the stress coefficients (mu and sigma
         # at their closed forms) is maximised where the full one is.
-        g, maximum = verified_search(
-            neg_profile, res, len(dy), "The Wiener process fit"
+        g, maximum, gap = _settled(
+            Wiener(dt, dy, s),
+            res.x,
+            lambda: verified_search(
+                neg_profile, res, len(dy), "The Wiener process fit"
+            ),
         )
         _, mu, sigma2 = profile(g)
         model = WienerProcessModel(
@@ -3402,7 +3609,7 @@ class WienerProcess(ToldApart):
             stress_ref=z_ref,
             y0=_fitted_y0(y0, x, y, i, mu, g / scale, z_ref, Z),
         )
-        model.maximum = maximum
+        model.maximum, model.maximum_gap = maximum, gap
         neg_ll = _wiener_neg_ll(dt, dy, s)
         v_hat = np.concatenate([[mu, 0.5 * np.log(sigma2)], g])
         model._covariance = _covariance_of(
@@ -3956,14 +4163,25 @@ class GammaProcess(ToldApart):
             ``ff``, ``mean``, ...) give the first-passage time from ``y0``
             to ``threshold``.
 
+        Raises
+        ------
+        NoFiniteMaximumError
+            (A ``ValueError``.) Every increment is exactly proportional to
+            its time step (on some stress clock, with ``Z``), or, with
+            ``Z``, the degradation did not move at some stress: the
+            likelihood has no maximum.
+
         Warns
         -----
         UserWarning
             "No finite maximum" when every increment is proportional to its
-            time step (noise-free readings), so the likelihood keeps
-            increasing with ``alpha``: the returned ``alpha`` and ``beta``
-            are meaningless (``WienerProcess`` refuses such data), and the
-            model's ``maximum`` is ``"no finite maximum"``. Otherwise the
+            time step but for rounding (noise-free readings), so the
+            likelihood keeps increasing with ``alpha``: the returned
+            ``alpha`` and ``beta`` are meaningless, and the model's
+            ``maximum`` is ``"no finite maximum"``. (Readings that are
+            exactly so are refused.) Without a stress, and with no
+            increment of 0, the answer is otherwise proven to be the
+            maximum (``maximum`` is ``"verified"``). With them the
             answer is checked as a maximum (a zero gradient and a
             positive-definite Hessian of the likelihood in the space the
             fit searched); one that is not warns that the fit "did not
@@ -4041,20 +4259,48 @@ class GammaProcess(ToldApart):
             dt, dy = _increments(x, y, i)
             cls._check_monotone(dy)
             zero, delta = cls._zero_increments(dy, resolution)
+            _refuse_no_maximum(
+                "gamma process",
+                lambda: gamma_exists(
+                    dt,
+                    dy,
+                    zero,
+                    resolution,
+                    None,
+                    lambda: exact_increments(x, y, i),
+                ),
+            )
+            gap = None
             if zero.any():
                 alpha, beta, _, maximum = cls._censored_fit(
                     dt, dy, zero, delta, None
                 )
             else:
-                alpha, beta = cls._profile_fit(dt, dy)
-                if cls._warn_if_noise_free(dt, dy, alpha, beta):
-                    maximum = "no finite maximum"
+                alpha, beta, gap = cls._profile_fit(dt, dy)
+                if nearly_noise_free(dt, dy, None):
+                    alpha, beta = cls._start(dt, dy)
+                    cls._warn_noise_free(alpha, beta)
+                    maximum, gap = "no finite maximum", None
+                elif gap is not None and gap <= PROVEN_WITHIN:
+                    maximum = reached(True, proven=True)
                 else:
+                    gap = None
                     alpha, beta, maximum = cls._verified_profile(dt, dy, alpha)
             neg_ll = _gamma_neg_ll(dt, dy, zero, delta, None)
             cov = None
             if maximum != "no finite maximum":
-                cov = _gamma_covariance(neg_ll, alpha, beta)
+                cov = None
+                if not zero.any():
+                    cov = gamma_covariance(
+                        Gamma(dt, dy, None),
+                        np.zeros(0),
+                        np.zeros(0),
+                        np.zeros(0),
+                    )
+                if cov is None:
+                    cov = _gamma_covariance(neg_ll, alpha, beta)
+                else:
+                    cov = cov * np.outer([alpha, beta], [alpha, beta])
             return cls._model(
                 alpha,
                 beta,
@@ -4065,6 +4311,7 @@ class GammaProcess(ToldApart):
                 covariance=cov,
                 fit_stats=(neg_ll(np.log([alpha, beta])), dy.size),
                 likelihood=(neg_ll, None),
+                gap=gap,
             )
         return cls._stress_fit(data, threshold, stress_ref, resolution, y0)
 
@@ -4086,6 +4333,17 @@ class GammaProcess(ToldApart):
         cls._check_monotone(dy)
         zero, delta = cls._zero_increments(dy, resolution)
         s, z_ref, scale = _stress_design(z_int, stress_ref)
+        _refuse_no_maximum(
+            "gamma process",
+            lambda: gamma_exists(
+                dt,
+                dy,
+                zero,
+                resolution,
+                z_int,
+                lambda: exact_increments(x, y, i),
+            ),
+        )
         full_neg_ll = _gamma_neg_ll(dt, dy, zero, delta, s)
         if zero.any():
             alpha, beta, g, maximum = cls._censored_fit(dt, dy, zero, delta, s)
@@ -4111,31 +4369,44 @@ class GammaProcess(ToldApart):
 
         def neg_ll(v: npt.NDArray) -> float:
             # v = [log alpha, g]; beta profiled out given the clock
-            alpha = np.exp(v[0])
             dtau = dt * np.exp(s @ v[1:])
-            beta = alpha * dtau.sum() / sum_dy
-            k = alpha * dtau
-            ll = np.sum(
-                k * np.log(beta) + (k - 1.0) * log_dy - beta * dy - gammaln(k)
+            log_beta = v[0] + np.log(dtau.sum() / sum_dy)
+            return _gamma_terms(v[0] + np.log(dtau), log_beta + log_dy) + (
+                float(np.sum(log_dy))
             )
-            return float(-ll)
 
         # the stress-free fit is the starting point (g = 0)
-        alpha0, _ = cls._profile_fit(dt, dy)
+        alpha0 = cls._start(dt, dy)[0]
         v0 = np.concatenate([[np.log(alpha0)], np.zeros(z_int.shape[1])])
         res = _minimise(neg_ll, v0)
+        start = lower_start(Gamma(dt, dy, s), res.x[1:])
+        if start is not None:
+            # another peak, and a higher one
+            other = _minimise(neg_ll, np.r_[res.x[0], start])
+            res = other if other.fun < res.fun else res
         v = np.asarray(res.x, dtype=float)
         dtau = dt * np.exp(s @ v[1:])
         alpha = float(np.exp(v[0]))
         beta = alpha * float(dtau.sum()) / sum_dy
         cov = None
-        if cls._warn_if_noise_free(dtau, dy, alpha, beta, True):
+        if nearly_noise_free(dt, dy, z_int):
+            cls._warn_noise_free(alpha, beta, " on the fitted stress clock")
             maximum = "no finite maximum"
         else:
-            v, maximum = verified_search(neg_ll, res, len(dt), cls._WHAT)
-            alpha = float(np.exp(v[0]))
-            beta = alpha * float((dt * np.exp(s @ v[1:])).sum()) / sum_dy
-            cov = _gamma_covariance(full_neg_ll, alpha, beta, v[1:], scale)
+            likelihood = Gamma(dt, dy, s)
+            g, maximum, _ = _settled(
+                likelihood,
+                v[1:],
+                lambda: cls._checked_stress(neg_ll, res, len(dt)),
+            )
+            tau = float((dt * np.exp(s @ g)).sum())
+            alpha = float(np.exp(likelihood.value(g)[1])) / tau
+            beta = alpha * tau / sum_dy
+            v = np.r_[np.log(alpha), g]
+            cov = gamma_covariance(likelihood, g, s.mean(axis=0), scale)
+            if cov is not None:
+                each = np.r_[alpha, beta, np.ones(g.size)]
+                cov = cov * np.outer(each, each)
         return cls._model(
             alpha,
             beta,
@@ -4152,6 +4423,15 @@ class GammaProcess(ToldApart):
             ),
             likelihood=(full_neg_ll, scale),
         )
+
+    @classmethod
+    def _checked_stress(
+        cls, neg_ll: Callable, res: Any, n: int
+    ) -> tuple[npt.NDArray, str]:
+        """The stress coefficients of the search's answer, and what
+        :func:`verified_search` says of it."""
+        v, maximum = verified_search(neg_ll, res, n, cls._WHAT)
+        return v[1:], maximum
 
     #: The subject of the warning that a fit did not reach a verified
     #: maximum.
@@ -4170,6 +4450,7 @@ class GammaProcess(ToldApart):
         covariance: npt.NDArray | None = None,
         fit_stats: tuple[float, int] | None = None,
         likelihood: tuple | None = None,
+        gap: float | None = None,
     ) -> GammaProcessModel:
         """The fitted model, its ``y0`` as given or estimated from the
         ``data`` ``(x, y, i, Z)`` at the mean rate ``alpha / beta``, the
@@ -4178,13 +4459,14 @@ class GammaProcess(ToldApart):
         the number of increments) and the ``likelihood`` the fit
         maximised, ``(neg_ll, scale)``: ``neg_ll`` of ``v = [log alpha,
         log beta, g]`` and the stress scale ``gamma = g / scale``
-        (``None`` without stress), for the likelihood-ratio bounds."""
+        (``None`` without stress), for the likelihood-ratio bounds; ``gap``
+        is its ``maximum_gap``."""
         x, y, i, Z = data
         start = _fitted_y0(y0, x, y, i, alpha / beta, gamma, z_ref, Z)
         model = GammaProcessModel(
             alpha, beta, threshold, gamma=gamma, stress_ref=z_ref, y0=start
         )
-        model.maximum = maximum
+        model.maximum, model.maximum_gap = maximum, gap
         # a fit with no finite maximum has no information to invert
         if maximum != "no finite maximum":
             model._covariance = covariance
@@ -4395,7 +4677,7 @@ class GammaProcess(ToldApart):
         neg_ll = _gamma_neg_ll(dt, dy, zero, resolution, s)
 
         # start from the fit to the positive increments alone
-        alpha0, beta0 = cls._profile_fit(dt[pos], dy_pos)
+        alpha0, beta0 = cls._start(dt[pos], dy_pos)
         v0 = np.concatenate([[np.log(alpha0), np.log(beta0)], np.zeros(q)])
         res = _minimise(neg_ll, v0)
         v, maximum = np.asarray(res.x, dtype=float), "unverified"
@@ -4612,87 +4894,55 @@ class GammaProcess(ToldApart):
                 "WienerProcess for non-monotone / noisy signals."
             )
 
-    #: The range the stationary fit searches for the shape rate ``alpha``.
-    _ALPHA_RANGE = (1e-6, 1e6)
-
     @staticmethod
     def _profile_neg_ll(dt: npt.NDArray, dy: npt.NDArray) -> Callable:
         """The negative log-likelihood of ``alpha`` with ``beta`` profiled
         out, for strictly positive increments ``dy`` over time steps (or
         clock steps) ``dt``."""
-        sum_dt = dt.sum()
-        sum_dy = dy.sum()
-        log_dy = np.log(dy)
+        log_dt, log_dy = np.log(dt), np.log(dy)
+        log_rate = np.log(dt.sum() / dy.sum())
+        constant = float(np.sum(log_dy))
 
         def neg_ll(alpha: float) -> float:
             # Profile out beta: d/dbeta -> beta = alpha * sum_dt / sum_dy.
-            beta = alpha * sum_dt / sum_dy
-            k = alpha * dt
-            ll = np.sum(
-                k * np.log(beta) + (k - 1.0) * log_dy - beta * dy - gammaln(k)
+            log_alpha = np.log(alpha)
+            return constant + _gamma_terms(
+                log_alpha + log_dt, log_alpha + log_rate + log_dy
             )
-            return -ll
 
         return neg_ll
 
     @classmethod
     def _profile_fit(
         cls, dt: npt.NDArray, dy: npt.NDArray
-    ) -> tuple[float, float]:
-        """The stationary (stress-free) fit: ``(alpha, beta)``, for
-        strictly positive increments (zeros go through
-        :meth:`_censored_fit`)."""
-        neg_ll = cls._profile_neg_ll(dt, dy)
-        res = minimize_scalar(
-            neg_ll, bounds=cls._ALPHA_RANGE, method="bounded"
-        )
-        alpha = float(res.x)
-        beta = alpha * dt.sum() / dy.sum()
-        return alpha, beta
+    ) -> tuple[float, float, float | None]:
+        """The stationary (stress-free) fit to strictly positive increments
+        (zeros go through :meth:`_censored_fit`): ``(alpha, beta, gap)``,
+        with the most that the log-likelihood can be above it anywhere
+        (``_process_proof.gamma_rate``). Infinite where the increments are
+        proportional to their steps."""
+        alpha, gap = gamma_rate(dt, dy)
+        return alpha, alpha * float(dt.sum() / dy.sum()), gap
 
     @classmethod
-    def _warn_if_noise_free(
-        cls,
-        dtau: npt.NDArray,
-        dy: npt.NDArray,
-        alpha: float,
-        beta: float,
-        stress: bool = False,
-    ) -> bool:
-        """Warn when the likelihood keeps increasing with ``alpha`` (#392),
-        and say whether it did.
+    def _start(cls, dt: npt.NDArray, dy: npt.NDArray) -> tuple[float, float]:
+        """:meth:`_profile_fit`'s ``(alpha, beta)`` for a search to start
+        at, with a shape of no more than a million a step."""
+        alpha = min(gamma_rate(dt, dy)[0], 1e6 / float(np.mean(dt)))
+        return alpha, alpha * float(dt.sum() / dy.sum())
 
-        Increments exactly proportional to their time steps (on the fitted
-        stress clock ``dtau``, with stress) are a deterministic path: a
-        gamma process fits them ever better as ``alpha`` grows (the
-        increments' variance ``alpha / beta^2`` per unit time shrinking to
-        0), so its likelihood has no finite maximum, and the fit returned
-        ``alpha, beta = 1e6, 2e6`` (the end of the search range) in
-        silence. ``WienerProcess`` refuses such data outright.
+    @staticmethod
+    def _warn_noise_free(alpha: float, beta: float, clock: str = "") -> None:
+        """Warn that the readings are noise-free to rounding (#392).
 
-        The criterion: the likelihood of ``alpha`` at the clock, with
-        ``beta`` profiled out, is highest at the upper end of the range
-        the stationary fit searches -- still rising when the search had
-        to stop. An ordinary fit has its maximum inside the range, where
-        the likelihood at the end is far lower.
+        Increments exactly proportional to their time steps (on some stress
+        ``clock``, with stress) are a deterministic path: a gamma process
+        fits them ever better as ``alpha`` grows (the increments' variance
+        ``alpha / beta^2`` per unit time shrinking to 0), so its likelihood
+        has no finite maximum. Those are refused before the search
+        (``_process_proof.gamma_exists``). Here are those that are so but
+        for the last digits of a double, whose fit is of their rounding.
         """
-        neg_ll = cls._profile_neg_ll(dtau, dy)
-        at, _ = cls._profile_fit(dtau, dy)
-        top = cls._ALPHA_RANGE[1]
-        # The profile maximum is at the end of the range when the search
-        # stopped there, or when the end is as likely as where it stopped
-        # to rounding. A fitted stress clock is exact only to about 1e-8,
-        # so on noise-free readings the two agree to 9 digits and which is
-        # higher depends on the CPU's rounding.
-        with np.errstate(all="ignore"):
-            at_top, here = neg_ll(top), neg_ll(at)
-            rising = bool(
-                at >= top * (1 - 1e-6)
-                or at_top <= here + 1e-8 * max(1.0, abs(here))
-            )
-        if not rising:
-            return False
-        clock = " on the fitted stress clock" if stress else ""
         warn_no_maximum(
             f"every increment is proportional to its time step{clock} "
             "(noise-free readings), so the gamma process likelihood keeps "
@@ -4705,4 +4955,3 @@ class GammaProcess(ToldApart):
             "threshold at a fixed time; model it as such rather than as a "
             "gamma process",
         )
-        return True
