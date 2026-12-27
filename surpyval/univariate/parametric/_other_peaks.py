@@ -4,7 +4,8 @@ is nearly as high, and at a likelihood-ratio bound that leaves out a piece of
 its region around one.
 
 They are found for the families whose likelihood has one best second parameter
-at each value of the first (:mod:`.fitters._one_curve`)."""
+at each value of the first (:mod:`.fitters._one_curve`), and for the Logistic
+and the LogLogistic (:mod:`.fitters._logistic_peaks`)."""
 
 import warnings
 from collections.abc import Callable

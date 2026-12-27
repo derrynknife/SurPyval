@@ -41,6 +41,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import erfcx, ndtr
 
+from surpyval.univariate.parametric.fitters import _logistic_peaks
 from surpyval.univariate.parametric.fitters._truncated_maximum import (
     Rows,
     Spans,
@@ -711,6 +712,8 @@ def higher_limit(
 def the_highest(dist: Any, data: Any, kept: "dict | None") -> "Top | None":
     """The top of the highest of :func:`peaks_of`, found to more digits."""
     tops = peaks_of(dist, data, kept)
+    if tops and type(dist).__name__ in _logistic_peaks.FAMILIES:
+        return tops[0]
     curve = curve_of(dist, data) if tops else None
     if curve is None or len(curve.n) > _MANY:
         return None
@@ -719,7 +722,8 @@ def the_highest(dist: Any, data: Any, kept: "dict | None") -> "Top | None":
 
 
 def peaks_of(dist: Any, data: Any, kept: "dict | None") -> "list[Top]":
-    """The peaks of ``dist`` on ``data``, the highest first: none where the
+    """The peaks of ``dist`` on ``data`` (of a Logistic or LogLogistic by
+    :mod:`._logistic_peaks`), the highest first: none where the
     family or the data are not covered, or the search for them fails (it is
     never to take a fit with it). ``kept`` holds them for the other starts of
     the same fit."""
@@ -727,9 +731,11 @@ def peaks_of(dist: Any, data: Any, kept: "dict | None") -> "list[Top]":
         return kept["peaks"]
     found: "list[Top]" = []
     try:
-        curve = curve_of(dist, data)
+        curve, ages = curve_of(dist, data), _logistic_peaks.ages_of(dist, data)
         if curve is not None:
             found = every_peak(curve)
+        elif ages is not None:
+            found = [Top(*one) for one in _logistic_peaks.every_peak(ages)]
     except (ArithmeticError, ValueError):
         found = []
     if kept is not None:

@@ -1,0 +1,429 @@
+r"""Every peak of the likelihood of a Logistic or a LogLogistic on truncated
+data (``docs/proofs/logistic_peaks.rst``).
+
+With ``z = b y - a``, ``y`` the age or its log, ``b`` one over sigma (the shape
+of a LogLogistic, on the log of the age), and :math:`s(t) = \log(1 + e^t)`, the
+log of the chance of a range from ``p`` to ``q`` is
+
+.. math::
+    - s(a - b q) - s(b p - a) + \log(1 - e^{-b (q - p)}) ,
+
+a term being 0 where its end is infinite. A failure at a known age is the range
+of that one age with :math:`\log b` for the last term, and a window is taken
+off. As :math:`s(t) = t + s(-t)`, the log-likelihood is a sum over the
+*different ages* ``y_j`` that an end of a range or of a window is at,
+
+.. math::
+    N \log b \pm \sum n \log(1 - e^{-b d}) - \sum_j v_j (b y_j - a)
+    - \sum_j c_j s(a - b y_j) ,
+
+``c_j`` the units with an end of their range at ``y_j`` (a failure at a known
+age counts twice) less those with an end of their window there.
+
+*At a held* ``b`` there can be several best ``a``, unlike the laws of
+:mod:`._one_curve`: no more slopes of zero than the ``c_j``, in the order of
+the ages, change their sign (Theorem 1). With one change there is one best
+``a`` or none. With more, ``a`` is followed too, on a grid finer than the law
+is wide, and every best ``a`` kept. The peaks of the likelihood are then on
+several curves over ``b``. Each hump of each is climbed from, in both numbers.
+"""
+
+from typing import Any, NamedTuple
+
+import numpy as np
+import numpy.typing as npt
+from scipy.special import expit
+
+from surpyval.univariate.parametric.fitters._truncated_maximum import (
+    Rows,
+    _scaled,
+    truncated_rows,
+)
+from surpyval.utils.aliases import is_own
+
+Array = npt.NDArray
+
+#: The families, and whether they are on the log of the age.
+FAMILIES = {"Logistic_": False, "LogLogistic_": True}
+
+#: Points of the grid for each factor of ten of ``b``, and its first
+_A_DECADE, _FIRST = 12, -3.0
+#: The step in ``a``, the most points of it at one ``b``, and how far beyond
+#: the ages it goes besides the log of the units
+_STEP, _MOST, _BEYOND = 0.5, 600, 5.0
+#: The ages above which the humps are looked for with them put together, and
+#: the cells held at once
+_MANY, _AT_ONCE = 300, 400_000
+#: Steps of a search, at most, and the longest step that is left at a peak
+_STEPS, _NEAR = 80, 1e-5
+#: How much a peak has to bend, in the log of ``b`` and in ``a``: a share of
+#: the log-likelihood's size. Less is a level stretch, bent by rounding.
+_BEND = 1e-9
+#: The share of the units that is the rounding of a sum of them
+_NOTHING = 1e-12
+
+
+class Ages(NamedTuple):
+    """The log-likelihood as a sum over the different ages ``y``, scaled to lie
+    within half a unit of 0, with their ``c`` and ``v``; the lengths ``d`` of
+    ranges (``m`` units, above 0) and windows (below 0); the ``exact``
+    failures; what the scale adds (``density``); and all ``units``.
+    ``middle`` and ``wide`` take a member back to the parameters."""
+
+    y: Array
+    c: Array
+    v: Array
+    d: Array
+    m: Array
+    exact: float
+    density: float
+    units: float
+    middle: float
+    wide: float
+    logs: bool
+
+
+def one_peak_at_most(rows: Rows) -> bool:
+    """Whether the rows are failures at known ages and units still running,
+    all seen from one age, or the mirror image: failures and units found
+    failed, all seen to one age. Such a likelihood has one peak at most
+    (``docs/proofs/logistic_peaks.rst``, "Where nothing is looked for")."""
+    exact, start, end, tl, tr = (
+        rows.exact,
+        rows.start,
+        rows.end,
+        rows.tl,
+        rows.tr,
+    )
+    late = np.all(np.isposinf(tr)) and np.all(tl == tl[0])
+    early = np.all(np.isneginf(tl)) and np.all(tr == tr[0])
+    return bool(
+        (late and np.all(exact | np.isposinf(end)))
+        or (early and np.all(exact | np.isneginf(start)))
+    )
+
+
+def ages_of(dist: Any, data: Any) -> "Ages | None":
+    """The log-likelihood of ``dist`` on truncated ``data``, or ``None`` where
+    the family is not one of these, the rows say nothing of ``b``, or there is
+    one peak at most."""
+    name = type(dist).__name__
+    if not is_own(dist) or name not in FAMILIES:
+        return None
+    rows = truncated_rows(dist, data)
+    if rows is None or not len(rows.n) or one_peak_at_most(rows):
+        return None
+    if np.any(rows.exact & ~((rows.start > rows.tl) & (rows.end < rows.tr))):
+        # (a failure at the very age from which, or to which, it was watched)
+        return None
+    scaled, spans, middle, wide, density = _scaled(rows, FAMILIES[name])
+    if not wide > 0:
+        return None
+    n, exact = scaled.n, scaled.exact
+    lower = [(scaled.start, n), (scaled.tl, -n)]
+    upper = [(scaled.end, n), (scaled.tr, -n)]
+    ends = np.concatenate([v for v, _ in lower + upper])
+    count = np.concatenate([w for _, w in lower + upper])
+    low = np.concatenate([w for _, w in lower] + [np.zeros(2 * len(n))])
+    seen = np.isfinite(ends)
+    y, at = np.unique(ends[seen], return_inverse=True)
+    c = np.bincount(at, count[seen], len(y))
+    v = np.bincount(at, low[seen], len(y))
+    lengths = np.concatenate([spans.across, spans.window])
+    ends_too = np.isfinite(np.concatenate([scaled.start, scaled.tl]))
+    ends_too &= np.isfinite(np.concatenate([scaled.end, scaled.tr]))
+    ends_too &= np.concatenate([~exact, np.ones(len(n), bool)])
+    d, at = np.unique(lengths[ends_too], return_inverse=True)
+    m = np.bincount(at, np.concatenate([n, -n])[ends_too], len(d))
+    # (weights that cancel leave their rounding)
+    c, v, m = (
+        np.where(np.abs(w) > _NOTHING * np.sum(n), w, 0.0) for w in (c, v, m)
+    )
+    some, more = (c != 0) | (v != 0), m != 0
+    return Ages(
+        y[some],
+        c[some],
+        v[some],
+        d[more],
+        m[more],
+        float(np.sum(n[exact])),
+        density,
+        float(np.sum(n)),
+        middle,
+        wide,
+        FAMILIES[name],
+    )
+
+
+def sign_changes(ages: Ages) -> int:
+    """How often the ``c`` change their sign from age to age, those of 0 left
+    out: no fewer than the slopes of zero in ``a`` at any ``b``. A range or a
+    window without a start has an end at an age before all others."""
+    first = float(np.sum(ages.v))
+    first = first if abs(first) > _NOTHING * ages.units else 0.0
+    signs = np.sign(np.insert(-ages.c, 0, first))
+    signs = signs[signs != 0]
+    return int(np.sum(signs[1:] != signs[:-1]))
+
+
+def _slope(ages: Ages, b: float, a: Array) -> Array:
+    """The slope in ``a`` at every ``a`` for one ``b``."""
+    top = b * 0.5 + float(np.max(np.abs(a)))
+    if top < 300.0:
+        # (one exponential for each age and each a, and not for each pair)
+        share = 1.0 / (1.0 + np.multiply.outer(np.exp(-a), np.exp(b * ages.y)))
+    else:
+        share = expit(np.subtract.outer(a, b * ages.y))
+    return np.sum(ages.v) - share @ ages.c
+
+
+def _parts(ages: Ages, b: Array, a: Array) -> "tuple[Array, ...]":
+    """The log-likelihood at each member, its slopes in ``b`` and ``a`` and
+    its second derivatives (``bb``, ``ab``, ``aa``)."""
+    y, c, v, m, d = ages.y, ages.c, ages.v, ages.m, ages.d
+    away = a[:, None] - b[:, None] * y
+    s, r = expit(away), expit(-away)
+    plus = np.logaddexp(0.0, away)
+    t = b[:, None] * d
+    fall = np.expm1(np.minimum(t, 700.0))
+    size = np.log(-np.expm1(-t)) @ m
+    first = (1.0 / fall) @ (m * d)
+    second = -((1.0 / fall) * (1.0 + 1.0 / fall)) @ (m * d * d)
+    total, moment = float(np.sum(v)), float(np.sum(v * y))
+    value = ages.exact * np.log(b) + size - moment * b + total * a - plus @ c
+    share = s * r
+    return (
+        value + ages.density,
+        ages.exact / b + first - moment + s @ (c * y),
+        total - s @ c,
+        -ages.exact / b**2 + second - share @ (c * y * y),
+        share @ (c * y),
+        -share @ c,
+    )
+
+
+def likelihood(ages: Ages, b: npt.ArrayLike, a: npt.ArrayLike) -> Array:
+    """The log-likelihood at each ``b`` and ``a``."""
+    b, a = np.broadcast_arrays(np.atleast_1d(b), np.atleast_1d(a))
+    with np.errstate(all="ignore"):
+        return _parts(ages, np.asarray(b, float), np.asarray(a, float))[0]
+
+
+def _grid(ages: Ages) -> Array:
+    """The ``b`` to look at: from where the law is level across all the ages
+    to where it is gathered between the two that are the nearest."""
+    gaps = np.diff(ages.y)
+    near = float(np.min(gaps[gaps > 1e-9], initial=1.0))
+    high = np.log10(30.0 / near)
+    return np.logspace(
+        _FIRST, high, int(np.ceil((high - _FIRST) * _A_DECADE)) + 1
+    )
+
+
+def _places(ages: Ages, b: float) -> Array:
+    """The ``a`` to look at for one ``b``."""
+    beyond = float(np.log(ages.units + 1.0)) + _BEYOND
+    ends = b * ages.y[0] - beyond, b * ages.y[-1] + beyond
+    many = int(np.ceil((ends[1] - ends[0]) / _STEP)) + 1
+    if many <= _MOST:
+        return np.linspace(*ends, many)
+    # The slope only changes about an age: those between are left out
+    each = max(_MOST // len(ages.y), 5)
+    about = beyond * np.linspace(-1.0, 1.0, each) ** 3
+    return np.unique((b * ages.y[:, None] + about).ravel())
+
+
+class _Best(NamedTuple):
+    """The best ``a`` at some ``b``: the number of the ``b`` that each is of,
+    and the ``a`` on either side at which its hill ends."""
+
+    of: Array
+    a: Array
+    low: Array
+    high: Array
+
+
+def _best_places(ages: Ages, b: Array) -> _Best:
+    """Every best ``a`` that is found at each ``b``."""
+    of, low, high, left, right = [], [], [], [], []
+    alone = sign_changes(ages) <= 1
+    for i, one in enumerate(b):
+        a = _places(ages, float(one))
+        if alone:
+            a = a[[0, -1]]
+        cut = max(_AT_ONCE // len(ages.y), 1)
+        slope = np.concatenate(
+            [
+                _slope(ages, float(one), a[k : k + cut])
+                for k in range(0, len(a), cut)
+            ]
+        )
+        sign = np.sign(slope)
+        # (a slope of 0 to the last digit goes with the one before it)
+        known = np.flatnonzero(sign)
+        if not len(known):
+            continue
+        a, sign = a[known], sign[known]
+        turns = np.flatnonzero(sign[1:] != sign[:-1])
+        tops = turns[sign[turns] > 0]
+        dips = 0.5 * (a[turns] + a[turns + 1])[sign[turns] < 0]
+        ends = np.concatenate([[-np.inf], dips, [np.inf]])
+        k = np.searchsorted(ends, a[tops], side="right")
+        of += [i] * len(tops)
+        low += a[tops].tolist()
+        high += a[tops + 1].tolist()
+        left += ends[k - 1].tolist()
+        right += ends[k].tolist()
+    number = np.array(of, dtype=int)
+    if not len(number):
+        none = np.empty(0)
+        return _Best(number, none, none, none)
+    found = _where_level(ages, b[number], np.array(low), np.array(high))
+    return _Best(number, found, np.array(left), np.array(right))
+
+
+def _where_level(ages: Ages, b: Array, low: Array, high: Array) -> Array:
+    """Where the slope in ``a`` is 0 between ``low``, where it is above 0, and
+    ``high``, where it is below: Newton's steps, held to that."""
+    a = 0.5 * (low + high)
+    for i in range(_STEPS):
+        r = expit(a[:, None] - b[:, None] * ages.y)
+        g = np.sum(ages.v) - r @ ages.c
+        h = -(r * (1.0 - r)) @ ages.c
+        low, high = np.where(g > 0, a, low), np.where(g > 0, high, a)
+        newton = a - g / np.where(h < 0, h, -1.0)
+        good = (h < 0) & (newton > low) & (newton < high) & (i % 3 < 2)
+        new = np.where(good, newton, 0.5 * (low + high))
+        moved = np.max(np.abs(new - a))
+        a = new
+        if moved < 1e-7 * (1.0 + np.max(np.abs(a))):
+            break
+    return a
+
+
+def _humps(ages: Ages, b: Array, best: _Best) -> Array:
+    """Which of the ``best`` places are no lower than what each neighbouring
+    ``b`` has on the same hill: it is told there by the place at the same age
+    and by the one that the curve is on its way to. Where the two differ
+    either will do."""
+    at = b[best.of]
+    value, _, _, _, ab, aa = _parts(ages, at, best.a)
+    lean = np.where(aa < 0, -ab / np.where(aa < 0, aa, 1.0), best.a / at)
+    first = np.searchsorted(best.of, np.arange(len(b) + 1))
+    keep = np.ones(len(at), dtype=bool)
+    for k, i in enumerate(best.of):
+        for j in (i - 1, i + 1):
+            if not (0 <= j < len(b)):
+                continue
+            some = slice(first[j], first[j + 1])
+            if some.start == some.stop:
+                continue
+            there = (
+                best.a[k] * b[j] / b[i],
+                best.a[k] + lean[k] * (b[j] - b[i]),
+            )
+            above = []
+            for a in there:
+                on = (best.low[some] <= a) & (a <= best.high[some])
+                above.append(bool(np.any(value[some][on] > value[k])))
+            keep[k] &= not all(above)
+    return np.flatnonzero(keep)
+
+
+def _climb(ages: Ages, b: Array, a: Array) -> "tuple[Array, ...]":
+    """From each member up to the peak above it, by Newton's steps in the log
+    of ``b`` and in ``a``, damped until each goes up: the members, their
+    log-likelihoods, and whether each is a peak."""
+    x = np.log(b)
+    damp = np.full(len(x), 1e-3)
+    now = _parts(ages, np.exp(x), a)
+    for _ in range(_STEPS):
+        value, gx, ga, xx, xa, aa = _in_logs(np.exp(x), now)
+        # (the damping in units of the bends themselves)
+        size = np.maximum(np.maximum(np.abs(xx), np.abs(aa)), 1e-300)
+        middle, half = 0.5 * (xx + aa), np.hypot(0.5 * (xx - aa), xa)
+        shift = np.maximum(middle + half, 0.0) + damp * size
+        p, q = xx - shift, aa - shift
+        whole = p * q - xa * xa
+        dx = -(q * gx - xa * ga) / whole
+        da = -(p * ga - xa * gx) / whole
+        far = np.maximum(np.maximum(np.abs(dx) / 0.5, np.abs(da) / 2.0), 1.0)
+        dx, da = dx / far, da / far
+        to = _parts(ages, np.exp(x + dx), a + da)
+        up = to[0] >= value
+        # (a last step can lose a digit of the log-likelihood)
+        small = np.abs(dx) + np.abs(da) < 1e-9 * (1.0 + np.abs(a))
+        up |= small
+        x, a = np.where(up, x + dx, x), np.where(up, a + da, a)
+        now = tuple(np.where(up, new, old) for new, old in zip(to, now))
+        damp = np.where(up, damp * 0.1, np.minimum(damp * 10.0, 1e12) + 1e-9)
+        damp = np.where(up & (damp < 1e-9), 0.0, damp)
+        if np.all(small):
+            break
+    value, gx, ga, xx, xa, aa = _in_logs(np.exp(x), now)
+    level = 0.5 * (xx + aa) + np.hypot(0.5 * (xx - aa), xa)
+    top = np.isfinite(value) & (level < -_BEND * np.maximum(1, np.abs(value)))
+    # (on its way to a limit that it does not reach the slope is as small as
+    # the bend, and Newton's step is 1 however far out)
+    whole = np.where(top, xx * aa - xa * xa, 1.0)
+    top &= np.abs(aa * gx - xa * ga) <= _NEAR * whole
+    top &= np.abs(xx * ga - xa * gx) <= _NEAR * whole
+    return np.exp(x), a, value, top
+
+
+def _in_logs(b: Array, parts: "tuple[Array, ...]") -> "tuple[Array, ...]":
+    """``parts`` with the derivatives in the log of ``b``."""
+    value, gb, ga, bb, ab, aa = parts
+    return value, b * gb, ga, b * b * bb + b * gb, b * ab, aa
+
+
+def _put_together(ages: Ages) -> Ages:
+    """The ages, and the lengths, in no more than ``_MANY`` groups each: half
+    of the cuts at the widest gaps, so that an age by itself stays so, and
+    half with as many ages in each."""
+
+    def bins(at: Array, *weights: Array) -> "tuple[Array, ...]":
+        if len(at) <= _MANY:
+            return at, *weights
+        half = _MANY // 2
+        cuts = np.zeros(len(at), dtype=bool)
+        cuts[1 + np.argsort(-np.diff(at))[: half - 1]] = True
+        cuts[np.arange(1, half) * len(at) // half] = True
+        group = np.cumsum(cuts)
+        middle = np.bincount(group, at) / np.bincount(group)
+        return middle, *(np.bincount(group, w) for w in weights)
+
+    y, c, v = bins(ages.y, ages.c, ages.v)
+    d, m = bins(ages.d, ages.m)
+    return ages._replace(y=y, c=c, v=v, d=d, m=m)
+
+
+def params_at(ages: Ages, b: float, a: float) -> Array:
+    """The family's own parameters of a member."""
+    place, slope = ages.middle + ages.wide * a / b, b / ages.wide
+    if ages.logs:
+        return np.array([np.exp(place), slope])
+    return np.array([place, 1.0 / slope])
+
+
+def every_peak(ages: Ages) -> "list[tuple[Array, float]]":
+    """The peaks that are found, the highest first: the parameters and the
+    log-likelihood of each. Of many ages the humps are looked for with ages
+    next to one another put together, and climbed from with all: one that only
+    the ages themselves would show is missed."""
+    with np.errstate(all="ignore"):
+        few = _put_together(ages)
+        b = _grid(few)
+        best = _best_places(few, b)
+        if not len(best.of):
+            return []
+        at = _humps(few, b, best)
+        b, a, value, top = _climb(ages, b[best.of[at]], best.a[at])
+        out: "list[tuple[Array, float]]" = []
+        for k in np.argsort(-np.where(top, value, -np.inf)):
+            params = params_at(ages, float(b[k]), float(a[k]))
+            if not top[k] or not np.all(np.isfinite(params)):
+                continue
+            if not any(np.allclose(params, p, rtol=1e-5) for p, _ in out):
+                out.append((params, float(value[k])))
+    return out
