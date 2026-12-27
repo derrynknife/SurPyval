@@ -35,6 +35,21 @@ algorithm, each step ``p <- p * grad(l)(p) / N``, accelerated by SQUAREM
 with ``g = grad(l) / N``, every ``g <= 1`` at the maximum, and the
 log-likelihood is within ``N log(max g)`` of it, so ``max g - 1 <= tol``
 is a certificate.
+
+A maximum always exists: the likelihood is continuous over the masses, a
+closed and bounded set, and is above 0 at some of them. The fit is proven to
+be at it at every fit (:func:`most_below`: that certificate, for the ``N``
+units and with the rounding of its calculation), and where the EM stops more
+than ``PROVEN_WITHIN`` short the interior-point search of
+``multivariate.nonparametric._bivariate_npmle`` takes it on
+(:func:`to_the_maximum`).
+
+What the data do not determine: where in its set a mass lies, always; and the
+masses themselves where a failure's cause was not recorded, whose set may be
+shared between the causes in any way. (Units that failed from ``a`` at 1 and
+from ``b`` at 5, and one from an unrecorded cause in ``(2, 3]``: a third of
+the mass is in ``(2, 3]``, and the data do not say from which cause.)
+:func:`undetermined` says which masses are free.
 """
 
 from __future__ import annotations
@@ -49,6 +64,7 @@ from surpyval.univariate.nonparametric.turnbull import (
     innermost_pieces,
     turnbull_pieces,
 )
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 #: Cause index of a row with no recorded cause (a right-censored row, or a
 #: failure whose cause was not recorded).
@@ -181,7 +197,10 @@ def fit_masses(
     max_iter: int = 10000,
 ) -> EMResult:
     """The NPMLE's masses on the atoms of ``s`` (with counts ``n`` of the
-    unique rows, ``s.n`` by default), by SQUAREM-accelerated EM."""
+    unique rows, ``s.n`` by default), by SQUAREM-accelerated EM. A gap of
+    ``tol`` is converged; with many units the search goes on from there, if
+    it still can, to where the log-likelihood of them all is near its
+    maximum."""
     A = s.A
     n = s.n if n is None else np.asarray(n, dtype=float)
     N = float(n.sum())
@@ -201,16 +220,32 @@ def fit_masses(
         new = p * gradient(p)
         return new / new.sum()
 
+    # Where the units together are near the maximum
+    enough = min(tol, 0.5 * PROVEN_WITHIN / N)
     ll = _loglik(A, n, p)
-    converged = False
+    converged = cleared = False
     gap = np.inf
     it = 0
-    for it in range(1, max_iter + 1):
+    while True:
         g = gradient(p)
         gap = float(np.max(g[reach]) - 1.0)
-        if gap <= tol:
-            converged = True
+        converged = converged or gap <= tol
+        if (gap <= enough or it == max_iter) and converged and not cleared:
+            # The EM never sets a mass to 0, only shrinks it geometrically.
+            # At the maximum an atom with g < 1 has no mass (the KKT
+            # conditions), so the small masses left on such atoms are the
+            # iteration's, not the estimate's: they are set to 0, and the
+            # others settle without them.
+            cleared = True
+            dead = (g < 1.0 - 1e-6) & (p < 1e-6) & (p > 0)
+            if dead.any() and not dead.all():
+                p = np.where(dead, 0.0, p)
+                p = p / p.sum()
+                ll = _loglik(A, n, p)
+                continue
+        if gap <= enough or it == max_iter:
             break
+        it += 1
         p1 = step(p)
         p2 = step(p1)
         r = p1 - p
@@ -233,20 +268,69 @@ def fit_masses(
             p, ll = trial, ll_trial
         else:
             p, ll = p2, ll2
-    if converged:
-        # The EM never sets a mass to 0, only shrinks it geometrically. At
-        # the maximum an atom with g < 1 has no mass (the KKT conditions),
-        # so the small masses left on such atoms are the iteration's, not
-        # the estimate's: they are set to 0.
-        g = gradient(p)
-        dead = (g < 1.0 - 1e-6) & (p < 1e-6)
-        if dead.any() and not dead.all():
-            p = np.where(dead, 0.0, p)
-            p = p / p.sum()
-            ll = _loglik(A, n, p)
-            g = gradient(p)
-            gap = float(np.max(g[reach]) - 1.0)
     return EMResult(p, float(ll), gap, it, converged)
+
+
+def most_below(A: sparse.csr_matrix, n: npt.NDArray, p: npt.NDArray) -> float:
+    """The most by which the log-likelihood of the masses ``p`` can be below
+    that of any masses: the certificate for the units together, with the
+    rounding of its own calculation in it. Every sum is of numbers of one
+    sign, added one after another, so it is right to a unit of rounding a
+    term. (``_bivariate_npmle.most_below`` has the argument, for dense
+    ``A``.)"""
+    used = n > 0
+    B, m = A[used], n[used]
+    q = np.asarray(B @ p).ravel()
+    if not np.all(q > 0):
+        return np.inf
+    units = float(np.sum(m))
+    most = float(np.max(np.asarray((m / q) @ B)))
+    terms = 2.0 * max(B.shape) + 8.0
+    slack = terms * float(np.finfo(float).eps)
+    off = abs(float(np.sum(p)) - 1.0) + slack
+    return float(max(most - units, 0.0) + most * slack + units * off)
+
+
+#: The most entries of the rows' incidence on the sets for which the
+#: interior-point search, which needs them all, is used.
+_MOST_DENSE = 4_000_000
+
+
+def to_the_maximum(s: Structure, res: EMResult) -> "tuple[EMResult, float]":
+    """The EM's answer ``res``, or the maximum where it stops short of it,
+    and the most by which it can be below the maximum."""
+    from surpyval.multivariate.nonparametric._bivariate_npmle import (
+        solve_masses,
+    )
+
+    short = most_below(s.A, s.n, res.p)
+    if short <= PROVEN_WITHIN or np.prod(s.A.shape) > _MOST_DENSE:
+        return res, short
+    used = s.n > 0
+    found = solve_masses(s.A[used].toarray(), s.n[used] / s.n.sum())
+    p = found.p / found.p.sum()
+    left = most_below(s.A, s.n, p)
+    loglik = _loglik(s.A, s.n, p)
+    if not left < short or loglik < res.loglik:
+        return res, short
+    converged = res.converged or left <= PROVEN_WITHIN
+    return (
+        EMResult(p, loglik, float(found.gap), res.iterations, converged),
+        left,
+    )
+
+
+def undetermined(s: Structure, p: npt.NDArray) -> npt.NDArray[np.bool_]:
+    """Which masses are not the same at every maximum, ``p`` being one."""
+    from surpyval.multivariate.nonparametric._bivariate_npmle import (
+        Face,
+        certificate,
+    )
+
+    used = s.n > 0
+    A = s.A[used].toarray()
+    D, _ = certificate(A, s.n[used] / s.n.sum(), p)
+    return ~Face(A, p, D).identified
 
 
 def cumulative(
