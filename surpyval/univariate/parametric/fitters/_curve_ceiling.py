@@ -427,10 +427,42 @@ def _better(side: Side, sizes: "Sequence[Iv]", off: Iv) -> Array:
     return out
 
 
-def over_strips(side: Side, lo: Array, hi: Array) -> Array:
+class _Along(NamedTuple):
+    """Over strips: the log-likelihood on the line at the middle, its slope
+    there, its second derivative along the line, how far the ends are, and
+    what a better ``k`` adds."""
+
+    value: Iv
+    slope: Iv
+    bend: Iv
+    step: Iv
+    more: Iv
+
+
+def over_strips(side: "Side | Sequence[Side]", lo: Array, hi: Array) -> Array:
     """For each strip from ``lo`` to ``hi`` of ``b`` (of its size, for a side
     below 0) a number that the log-likelihood does not pass at any ``k``;
-    infinite where none is shown."""
+    infinite where none is shown. For several sides that of their sum, each
+    with a ``k`` of its own and ``b`` in common: what one gains along ``b``
+    another loses."""
+    sides = [side] if isinstance(side, Side) else side
+    each = [_along(one, lo, hi) for one in sides]
+    with np.errstate(all="ignore"):
+        first = each[0]
+        value, slope, bend, more = (
+            first.value,
+            first.slope,
+            first.bend,
+            first.more,
+        )
+        for one in each[1:]:
+            value, slope = value + one.value, slope + one.slope
+            bend, more = bend + one.bend, more + one.more
+        out = (value + Iv(_highest(slope, bend.hi, first.step)) + more).hi
+    return np.where(np.isnan(out), np.inf, out)
+
+
+def _along(side: Side, lo: Array, hi: Array) -> _Along:
     lo, hi = (np.asarray(v, dtype=float)[:, None] for v in (lo, hi))
     mid = 0.5 * (lo + hi)
     with np.errstate(all="ignore"):
@@ -454,16 +486,17 @@ def over_strips(side: Side, lo: Array, hi: Array) -> Array:
         z = (a0 + h * r0, a1 + h * r1, a2 + h * r2)
         sizes = (_sizes(z[0]), _sizes(z[1]), _sizes(z[2]))
         bend, drift = _second(side, sizes, (r0, r1, r2), varies)
-        rise = _highest((side.n * slope).sum(), bend.hi, h)
         # What a better k adds
         step = Iv(h.lo[:, 0], h.hi[:, 0])
         off = _aside(side, (s0, s1, s2)) + step * drift
-        out = (
-            value
-            + Iv(rise)
-            + Iv(np.zeros(len(rise)), _better(side, sizes, off))
-        ).hi
-    return np.where(np.isnan(out), np.inf, out)
+        more = _better(side, sizes, off)
+        return _Along(
+            value,
+            (side.n * slope).sum(),
+            bend,
+            h,
+            Iv(np.zeros(len(more)), more),
+        )
 
 
 # The two ends, and the walk between them

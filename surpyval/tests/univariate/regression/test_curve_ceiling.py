@@ -105,7 +105,7 @@ def test_many_covariates_are_proven(model, units, covariates, ends):
     assert found.exists and found.verified and found.gap <= 1e-6
     said = fit.maximum_check()
     assert said.status == "proven" and said.maximum_exists
-    name = "proofs/ph_one_curve: Theorem 8"
+    name = ceiling._BY_GROUP if ends else ceiling._BY_STEPS
     assert said.theorem == (name if is_read(name) else "")
 
 
@@ -191,3 +191,18 @@ def test_it_is_not_said_where_numpy_is_less_exact(monkeypatch):
     along = climb(fitted(sp.WeibullPH, 2, 30, 2))
     assert ceiling.prove(along).gap is None
     assert sample.trusted is not ceiling.trusted
+
+
+def test_what_one_group_gains_another_loses():
+    # (the ceiling of a sum is not the sum of the ceilings)
+    along = climb(fitted(sp.WeibullPH, 2, 60, 4, True))
+    sides = [sample.side_of(one) for one in along.groups]
+    near = next(iter(along.first))
+    lo, hi = np.array([0.99 * near]), np.array([1.01 * near])
+    whole = sample.over_strips(sides, lo, hi)
+    parts = sum(sample.over_strips(one, lo, hi) for one in sides)
+    most = np.max(along(along.curve, np.linspace(lo[0], hi[0], 9)).value)
+    most -= along.curve.density
+    assert most <= whole[0] < parts[0]
+    assert whole[0] - most < 0.1 * (parts[0] - most)
+    assert ceiling.prove(along).work < 100 * 60

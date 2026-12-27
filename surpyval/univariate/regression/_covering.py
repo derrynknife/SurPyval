@@ -111,7 +111,7 @@ class Maximum(NamedTuple):
     #: Why there is none, or why nothing more is said.
     why: str = ""
     #: The theorem of the ceiling, where it is not that of the cells.
-    theorem: str = ""
+    theorem: "str | None" = None
 
 
 class _Share(NamedTuple):
@@ -596,7 +596,7 @@ def _under_a_ceiling(
     if found.gap is not None:
         gap = float(found.gap + share_gap)
         if gap <= 1e-6 and (found.exists or many != _COVARIATES):
-            named = _named("Theorem 8", "proofs/ph_one_curve")
+            named = found.theorem if is_read(found.theorem) else ""
             sure = found.exists or None
             return Maximum(sure, True, gap, theorem=named)
         return None
@@ -677,10 +677,10 @@ def maximum_of(model: Any, work: float = WORK) -> Maximum:
 _PAGE = "proofs/truncated_regressions"
 
 
-def _named(theorem: str, page: str = _PAGE) -> str:
-    """The name of a theorem of a page, once somebody has read it: until
+def _named(theorem: str) -> str:
+    """The name of a theorem of that page, once somebody has read it: until
     then an answer says that it is argued."""
-    name = f"{page}: {theorem}"
+    name = f"{_PAGE}: {theorem}"
     return name if is_read(name) else ""
 
 
@@ -757,7 +757,9 @@ def check(model: Any) -> MaximumCheck:
     found = maximum_of(model)
     if found.verified and found.gap is not None:
         answer = MaximumCheck.proven(found.gap, exists=found.exists)
-        named = found.theorem or _named("Theorem 4")
+        # (a ceiling along one curve that rests on what nobody has read yet
+        # names nothing)
+        named = _named("Theorem 4") if found.theorem is None else found.theorem
         return replace(answer, theorem=named)
     if found.exists is False:
         answer = MaximumCheck.none(found.why)

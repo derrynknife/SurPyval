@@ -1,6 +1,6 @@
 r"""A ceiling on the curve of :mod:`._every_peak`: a proof that no member of a
 regression is more than a stated amount above a fit, whatever the number of its
-covariates (``docs/proofs/ph_one_curve.rst``, Theorem 8).
+covariates (``docs/proofs/ph_one_curve.rst``, Theorems 8 and 8a).
 
 It is that of one sample
 (:mod:`~surpyval.univariate.parametric.fitters._curve_ceiling`, with its
@@ -21,7 +21,7 @@ coefficients, a constant among them. The ceiling is then the sum of those of
 the groups, each a sample of its own with the shape in common (Theorem 6).
 
 The ages on the law's own scale and the covariates about their middle, as
-doubles, are taken for the data.
+doubles, are taken for the data, and so are the levels ``x' k`` on the line.
 """
 
 from __future__ import annotations
@@ -50,6 +50,14 @@ _ULP = float(np.finfo(float).eps)
 _MARGIN = 1e-10
 #: The strips worked out at once: as many as these numbers hold.
 _NUMBERS = 20_000
+#: The most strips: a proof that ends takes a few hundred.
+_STRIPS = 5_000
+#: What an answer rests on, with groups and without
+_BY_STEPS = "proofs/ph_one_curve: Theorems 8 and 8a"
+_BY_GROUP = (
+    "proofs/ph_one_curve: Theorems 6 and 8a; "
+    "proofs/counting_peaks: Theorems 10a, 10b and 11"
+)
 _HIGHER = "another member is higher"
 
 
@@ -57,14 +65,15 @@ class Proof(NamedTuple):
     """How far above a fit any member can be at most, or ``None`` and ``why``
     not; whether the fit is above everything beyond the strips, so that a best
     answer ``exists``; the ``work``, in strips times rows; the fit's own
-    ``level``; and where another member is higher, its ``params`` and
-    ``value``."""
+    ``level``; the ``theorem`` that it is shown by; and where another
+    member is higher, its ``params`` and ``value``."""
 
     gap: "float | None"
     exists: bool
     why: str
     work: int
     level: float = -np.inf
+    theorem: str = ""
     params: "Array | None" = None
     value: float = -np.inf
 
@@ -248,8 +257,8 @@ def _below(climb: _Climb, side: Side, v: float) -> float:
             return logs[0] + by, logs[1] + by
 
         out = float((Iv(value) + Iv(_better(side, W, slopes, moved)[0])).hi)
-        # What the failures alone say, whatever ``k`` is: the first bound of
-        # Lemma 2, which rises in b
+        # What the failures alone say, whatever ``k`` is, which rises in b
+        # (Theorem 8a (b))
         curve = climb.curve
         begins = curve.start > curve.opens
         share = -np.expm1(-v * np.where(begins, curve.before, 1.0))
@@ -263,8 +272,8 @@ def _below(climb: _Climb, side: Side, v: float) -> float:
 
 def missed_by(climb: _Climb) -> float:
     """The least, over the rules ``x' c`` for the (log) age, of the most by
-    which one misses a row (``ph_one_curve``, before Lemma 2), or a number
-    below it; 0 where none above 0 is shown.
+    which one misses a row (``ph_one_curve``, Theorem 8a (c)), or a
+    number below it; 0 where none above 0 is shown.
 
     The rows with a multiplier in the linear program's answer have shares,
     above 0, that take ``c`` out of the sum: those are worked out as fractions,
@@ -314,7 +323,7 @@ def _that_cancel(A: Array) -> "list[Fraction] | None":
 
 def _above(climb: _Climb, B: float, missed: float) -> float:
     """A number that the log-likelihood does not pass at any ``b`` from ``B``
-    up (``ph_one_curve``, Lemma 2 and Theorem 2a (a)); infinite where none is
+    up (``ph_one_curve``, Theorem 8a (a)); infinite where none is
     shown. In plain numbers, with a margin far beyond their rounding."""
     curve = climb.curve
     late = np.where(curve.start > curve.opens, curve.before, np.inf)
@@ -354,9 +363,9 @@ def _ceilings(climb: _Climb) -> "_Ceilings | str":
             return sum((Iv(one) for one in each), Iv(curve.density)).hi
 
         return _Ceilings(
-            lambda lo, hi: of_all(
-                [sample.over_strips(one, lo, hi) for one in sides]
-            ),
+            lambda lo, hi: (
+                Iv(sample.over_strips(sides, lo, hi)) + curve.density
+            ).hi,
             lambda v: float(of_all([sample._below(one, v) for one in sides])),
             lambda B: float(of_all([sample._above(one, B) for one in sides])),
             rows,
@@ -381,7 +390,7 @@ def _ceilings(climb: _Climb) -> "_Ceilings | str":
 def _has_a_best_rate(curve: Curve) -> bool:
     """Whether a unit found failed by some age in a window that does not end,
     and one seen to live for some time, say that the log-likelihood falls
-    without an end as the rate goes to 0 and to infinity."""
+    without an end as the rate goes to 0 and to infinity (Theorem 8a (e))."""
     failed = curve.exact | (curve.end < curve.closes)
     failed &= np.isposinf(curve.closes)
     return bool(np.any(failed) and np.any(curve.before > 0))
@@ -413,7 +422,7 @@ def prove(climb: _Climb, within: float = 1e-6, most: float = 3e6) -> Proof:
         level = _value_at(climb, near, at)
     if not np.isfinite(level):
         return Proof(None, False, "the fit's value is not known", 0)
-    aim = level + within
+    aim, most = level + within, min(most, _STRIPS * rows)
     work, ends, beyond = 0.0, [], -np.inf
     for bound, by, b, where in (
         (found.below, 0.1, min(0.05, near / 20), "small"),
@@ -460,7 +469,8 @@ def prove(climb: _Climb, within: float = 1e-6, most: float = 3e6) -> Proof:
     gap = max(float(np.nextafter(top - level, np.inf)), 0.0)
     # (over the strips the curve is continuous and has a highest point)
     exists = found.reached and beyond < level - 1e-9 * (1.0 + abs(level))
-    return Proof(gap, exists, "", int(work), level)
+    named = _BY_GROUP if climb.by_group else _BY_STEPS
+    return Proof(gap, exists, "", int(work), level, named)
 
 
 def ceiling_above(
