@@ -40,3 +40,5 @@ import SurpyvalProofs.LateNormal
 import SurpyvalProofs.Plotting
 import SurpyvalProofs.PlotPivot
 import SurpyvalProofs.CompleteWeibull
+import SurpyvalProofs.LimitRows
+import SurpyvalProofs.EveryLimit

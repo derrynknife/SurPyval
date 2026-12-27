@@ -69,6 +69,11 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 | The highest log-likelihood that a shape can have, over all scales and coefficients, has a highest value. There is a best answer exactly if, at some shape where it is highest, each group in which no unit failed in a window without an end passes a test: the middles of its windows, on the scale `x^shape`, are on the whole later than the middles of what is known. | Any rows, any truncation; covariates that name groups, a unit alive at some age in each group, a unit from the start that failed at a known age or in a later range, and no rule that explains every row | `shapeBest_highest`, `groups_best_iff` | `Groups.lean` |
 | There is a best answer exactly if no rule explains every row, however the other units were cut off. | The same groups, each with a unit that failed in a window without an end; a unit from the start that failed at a known age | `groups_best_iff_no_rule` | `Groups.lean` |
 | If the shape is held, some scale and coefficients are the best exactly if each group in which no unit failed in a window without an end passes that test. | Any rows, any truncation; covariates that name groups, a unit alive at some age in each | `best_at_shape_iff` | `Groups.lean` |
+| The likelihood can run off in three ways only: failures that become rare without limit, a shape that falls to 0, and a shape that grows without limit along a rule that explains every row. Each time it falls without end or tends to the likelihood of a smaller problem, and there are finitely many of these. | Any rows, any truncation, any covariates of full rank; if a rule explains every row, no failure at a known age | `runs_off_to_a_way`, `way_is_limit`, `finitely_many_ways` | `EveryLimit.lean` |
+| There is a best answer exactly if some regression is at least as high as every one of those limits. | The same | `ph_best_iff_reaches_every_limit` | `EveryLimit.lean` |
+| If there is no rare way and no flat way there is a best answer if no rule explains every row, and with a failure at a known age only then. | Any rows, any truncation, any covariates of full rank | `ph_best_of_no_way` | `EveryLimit.lean` |
+| The test for groups above, whenever the units came. | Any rows, any truncation; covariates that name groups, a unit alive at some age in each | `groups_best_iff_any` | `EveryLimit.lean` |
+| Without a failure at a known age there is no best answer if a rule explains every row and none starts or ends inside its window at just the age of the rule. | Any rows, any truncation, any covariates | `none_if_rule_loose` | `EveryLimit.lean` |
 | **A LogNormal or a Normal regression** with one spread (see above the table), any number of covariates of full rank | | | |
 | The peaks in the spread, the constant and the coefficients are, one to one, those of a single curve in the spread. | Any rows, any truncation | `lognormal_peaks_of_curve`, `normal_peaks_of_curve` | `NormalRegression.lean` |
 | At each spread the log-likelihood is strictly concave in the constant and the coefficients together. | The same | `strictConcave_lognormalLik`, `strictConcave_lineLik` | `NormalRegression.lean` |
@@ -96,11 +101,9 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
   theorems do not allow (`Row.Legal`).
 - How many peaks one curve has, for given data. `three_peaks` shows three, not that there are no more, and `best_of_200` that no other
   shape has a better answer.
-- When a Weibull has a best answer with right truncation, but for what the regression with one group says. (With late entry and rows of any kind it is the regression without covariates.)
-- When a Weibull regression has a best answer with right truncation, if its covariates do not just name groups, or some group has no unit alive at some
-  age, or no unit was watched from the start (Theorem 16 of `truncated_regressions.rst` and what the page leaves open). With late entry and units found failed or
-  ranges, when some units came late and others were watched from the start, none of these with a known age at failure; and when a rule explains every row and no
-  failure has a known age. Theorem 14, Corollaries 5 and 7 and Theorem 15 (c) of that page are not in Lean, nor that the edge has one best law.
+- How high the limits of `ph_best_iff_reaches_every_limit` are, for given data, and a condition on the rows alone. Each is the likelihood of a smaller problem that has to be
+  solved. Of `truncated_regressions.rst` Corollaries 5, 7, 10 and 11 (b) and (c), Theorem 15 (c), and the second and third part of Corollary 9 are not in Lean, nor that the
+  edge has one best law.
 - Which Weibull regressions with right truncation have one curve beyond the shapes of the middle rule. `two_best_at_one_shape` shows that not
   all have.
 - When a LogNormal has a best answer with right truncation, or with units found failed or ranges; and that it has one peak at most (Theorem 8a of `truncated.rst`).
@@ -256,6 +259,10 @@ shape and `log k` the log of the hazard at the log age 0. (The code moves and sc
   *Name groups* (`NamesGroups`) means that any number for each value of the covariates is a constant plus a mix of them. The usual coding, with a covariate that is
   0 or 1 for each group but the first, does that (`namesGroups_of_dummies`). `shapeBest` is the least upper bound over all scales and coefficients, and that is the
   page's `p(b)`, a sum over the groups (`shapeBest_groups`).
+- `SurpyvalProofs/LimitRows.lean`: what one row adds in the limit, along each of the three ways.
+- `SurpyvalProofs/EveryLimit.lean`: **every limit of the likelihood of a Weibull regression**, Theorem 18 of `truncated_regressions.rst`, with its Lemma 20 (`way_behind`), and from it Theorems 14
+  and 16, the first part of Corollary 9, and Corollary 11 (a). `atRow r k` is the page's `x' k`. The three ways are `IsRareWay`, `IsFlatWay` and `IsSteepWay`, and their limits `rareLimit`,
+  `flatLimit` and `steepLimit`. For one sample, without covariates, the regression has none (`p = 0`).
 - `SurpyvalProofs/NormalHazard.lean`: the hazard of the normal law. It rises at a rate between 0 and 1, its log is concave, and it is convex
   (Sampford's inequality); and what it is far out.
 - `SurpyvalProofs/LateNormal.lean`: Theorem 7 of `truncated.rst` for the LogNormal, with Corollary 2, on the rows of `LateEntry.lean`
