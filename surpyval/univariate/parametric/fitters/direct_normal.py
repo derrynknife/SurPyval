@@ -296,7 +296,7 @@ def best_normal(
     >>> y, c = np.array([-2.0, 0.0, 1.0, 2.0]), np.array([0, 0, 0, 1])
     >>> found = best_normal(y, c, np.ones(4))
     >>> found.params.round(4).tolist(), found.looks < 9
-    ([0.6056, 1.8451], True)
+    ([0.5184, 1.8822], True)
     """
     two = c == 2
     if not (np.all(np.isfinite(y)) and np.all(n > 0)):

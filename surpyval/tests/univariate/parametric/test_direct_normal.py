@@ -265,6 +265,29 @@ def test_other_fits_are_searched_for_or_have_a_formula(law):
     assert law.fit(x, c=c, fixed={"sigma": 1.0}).optimizer != "direct"
 
 
+def test_the_start_of_another_fit_is_searched_for(monkeypatch):
+    """With windows, a share or a held parameter the start is the one that it
+    was: its last digits can decide where a search on data without a maximum
+    stops."""
+    asked = []
+    solve = mle_module.solve
+
+    def spy(dist, data):
+        found = solve(dist, data)
+        asked.append(found is not None)
+        return found
+
+    monkeypatch.setattr(mle_module, "solve", spy)
+    x, c = [2, 3, 4, 5, 7, 8], [0, 0, 1, 0, 1, 0]
+    options = ({"tl": 1}, {"lfp": True}, {"fixed": {"sigma": 0.5}})
+    for option in options:
+        sp.LogNormal.fit(x, c=c, **option)
+        assert not any(asked)
+    # (the Normal fit of the logs, and then the fit itself)
+    sp.LogNormal.fit(x, c=c)
+    assert asked[-2:] == [True, True]
+
+
 def test_zeros_are_split_off(monkeypatch):
     x, c = [0, 0, 3, 4, 5, 7, 9], [0, 0, 0, 0, 0, 0, 1]
     model = sp.LogNormal.fit(x, c=c, zi=True)

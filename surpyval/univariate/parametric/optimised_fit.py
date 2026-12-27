@@ -49,6 +49,7 @@ from ._start_stop import joined_rows
 from .fitters import bounds_convert
 from .fitters._truncated_maximum import far_out, likelihood_at
 from .fitters.closed_form import closed_form_results
+from .fitters.direct_shape import start_of
 from .fitters.mle import (
     asked_for,
     better_offset_limit,
@@ -2113,9 +2114,12 @@ turnbull_estimator, hr
             # ``len``-based check: comparing an ndarray to ``[]`` raises a
             # broadcast error (#261).
             if init is None or len(np.atleast_1d(init)) == 0:
-                init = self._initial_guess(
-                    surv_data, offset, zi, lfp, heuristic, how
-                )
+                plain = how == "MLE" and not (offset or lfp or fixed)
+                plain = plain and not np.any(np.isfinite(surv_data.t))
+                with start_of(plain):
+                    init = self._initial_guess(
+                        surv_data, offset, zi, lfp, heuristic, how
+                    )
                 if how == "MPS" and offset and not fixed:
                     # One at which the spacings are not all 0 (#616)
                     init = mps_offset_start(
