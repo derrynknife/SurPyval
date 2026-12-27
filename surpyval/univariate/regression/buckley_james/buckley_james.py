@@ -86,7 +86,7 @@ from ..regression_data import (
 )
 
 
-def _impute(
+def impute_censored(
     Y: npt.NDArray, delta: npt.NDArray, Zbeta: npt.NDArray, w: npt.NDArray
 ) -> npt.NDArray:
     """
@@ -115,7 +115,9 @@ def _impute(
     return np.where(keep, Y, imputed)
 
 
-def _wls_slope(Z: npt.NDArray, Y: npt.NDArray, w: npt.NDArray) -> npt.NDArray:
+def weighted_slope(
+    Z: npt.NDArray, Y: npt.NDArray, w: npt.NDArray
+) -> npt.NDArray:
     """Weighted least-squares slope of ``Y`` on ``Z`` with the intercept
     profiled out by centring (the location stays in the residuals)."""
     wsum = w.sum()
@@ -199,12 +201,14 @@ def _fit_beta(
     """Run the Buckley-James iteration and return
     ``(beta, n_iter, converged)``. A two-point cycle is resolved by averaging
     the cycle."""
-    beta = _wls_slope(Z, Y, w)  # least squares ignoring censoring, as a start
+    beta = weighted_slope(
+        Z, Y, w
+    )  # least squares ignoring censoring, as a start
     history = [beta]
     converged = False
     for it in range(1, max_iter + 1):
-        imputed = _impute(Y, delta, Z @ beta, w)
-        beta_new = _wls_slope(Z, imputed, w)
+        imputed = impute_censored(Y, delta, Z @ beta, w)
+        beta_new = weighted_slope(Z, imputed, w)
         if np.linalg.norm(beta_new - beta) < tol:
             beta = beta_new
             converged = True
