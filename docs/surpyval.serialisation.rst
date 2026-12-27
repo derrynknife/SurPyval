@@ -315,10 +315,15 @@ Keys any model writes when they apply
        it.
    * - ``maximum_exists_why``
      - With ``maximum_exists``, the reason in words.
+   * - ``stopped_short``
+     - An ``"unverified"`` fit that ended at a limit of its family though
+       there is shown to be a best answer: ``"unbeaten"`` where no other start
+       that was tried ended higher, else ``"short"``. Its Wald bounds
+       are ``nan``. SurPyval 0.36 and earlier ignore it and give them.
    * - ``maximum_check``
      - A fit by another measure than a likelihood, shown to be the best when
        it was made: what ``model.maximum_check()`` returns, as a dictionary, without
-       the measure.
+       the measure. Better parameters are not kept: ``params`` says so.
    * - ``no_highest_point``
      - A fit with an offset, a mixture, or a ``ChangePoint`` fit that
        estimated ``tau``, whose ``maximum`` is ``"local maximum"`` because

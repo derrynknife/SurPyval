@@ -475,13 +475,40 @@ def test_too_many_stages_warn_and_point_to_fewer():
     # more spread than one exponential stage (a coefficient of variation
     # above 1): no sum of stages fits better than the fewest
     x = Weibull.random(100, 10, 0.8, random_state=3)
+    c = np.where(np.arange(100) % 4 == 0, -1, 0)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        model = Hypoexponential.fit(x, stages=2)
+        model = Hypoexponential.fit(x, c, stages=2)
     assert model.maximum == "no finite maximum"
     messages = [str(w.message) for w in caught]
     assert len(messages) == 1
     assert "stages=1" in messages[0]
+
+
+def test_failures_at_known_ages_have_a_best_second_stage():
+    """The same lives, all seen to fail: a second stage that takes next to no
+    time is a little better than none (each failure gains by the first rate
+    over the second), and there is a best one. The search stopped short of it,
+    at a rate of 2,308, and said that there was none."""
+    x = Weibull.random(100, 10, 0.8, random_state=3)
+    model = Hypoexponential.fit(x, stages=2)
+    assert model.maximum_exists and model.maximum == "not proven"
+    a, b = model.params
+
+    def log_likelihood(a, b):
+        return np.sum(
+            np.log(a)
+            - np.log1p(-a / b)
+            - a * x
+            + np.log(-np.expm1((a - b) * x))
+        )
+
+    one_stage = np.sum(np.log(1 / x.mean()) - x / x.mean())
+    top = log_likelihood(a, b)
+    # (in 40 digits, 0.0031709 above, with the first rate that has the mean)
+    assert top - one_stage == pytest.approx(0.003171, abs=2e-6)
+    for up in (0.8, 0.9, 1.1, 1.25):
+        assert log_likelihood(1 / (x.mean() - 1 / (up * b)), up * b) < top
 
 
 def test_offset_and_limited_failure_fits():
