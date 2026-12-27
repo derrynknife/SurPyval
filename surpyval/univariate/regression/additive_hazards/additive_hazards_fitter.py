@@ -121,6 +121,7 @@ from .._fit_skeleton import (
     free_coefficients,
     free_parameters,
     gain_tol,
+    held_to_a_limit,
     inside_and_known,
     judge_search,
     keep_information,
@@ -138,6 +139,7 @@ from .._no_maximum import (
     refuse_unlimited_rate,
 )
 from .._prediction import baseline_kind, ph_model_named
+from .._rare_groups import rarer_hazards
 from .._regression_fitter import RegressionFitter
 from ..kinds import ADDITIVE_HAZARD
 from ..parametric_regression_model import ParametricRegressionModel
@@ -1399,6 +1401,21 @@ class AdditiveHazardsFitter(
             if reason is not None and verdict.maximum in PASSED_CHECKS:
                 verdict = verdict._replace(maximum="unverified")
                 warn_unverified("The additive hazards fit", reason)
+        ran_off = False
+        if level is None and at is None and gap is None:
+            # (a scale that runs off as failures become rare: #2400)
+            judged = verdict.maximum
+            verdict = held_to_a_limit(
+                verdict._replace(
+                    res=OptimizeResult(x=res.x, fun=final_neg_ll)
+                ),
+                data,
+                self,
+                fixed,
+                bounds[self.k_dist :],
+                lambda: rarer_hazards(self, data, params),
+            )._replace(res=res)
+            ran_off = verdict.maximum != judged
         maximum = verdict.maximum
         no_maximum = verdict.no_maximum
         if denied and maximum in PASSED_CHECKS:
@@ -1406,8 +1423,13 @@ class AdditiveHazardsFitter(
             self._say_short(data, params, free, center, UNPROVEN)
         if level is not None:
             self._say_constant_as_high(data, params, level)
-        elif verdict.no_maximum:
-            say_verdict(verdict, data=data)
+        elif verdict.no_maximum or ran_off:
+            say_verdict(
+                verdict,
+                dist=getattr(self.dist, "name", ""),
+                values=dict(zip(self.param_map, params)),
+                data=data,
+            )
         elif (
             at is None
             and not self._warn_if_on_positivity_boundary(
