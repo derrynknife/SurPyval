@@ -17,9 +17,8 @@ from surpyval.utils.maximum_check import (
     asked,
     existence,
     only_own_laws,
-    same_parameters,
 )
-from surpyval.utils.solution import OptimaCount, Optimum
+from surpyval.utils.solution import HasOptima, OptimaCount
 from surpyval.utils.theorems import is_read
 from surpyval.utils.weights import mean_weight
 
@@ -135,33 +134,9 @@ _WITH_RUNNING = {
 }
 
 
-def number_known(model: Any) -> "int | None":
-    """``model.solution.n_optima``."""
-    if model.maximum in _NO_PEAK:
-        return None
-    return 1 if one_at_most(model) else model._n_optima
-
-
-def number_to_save(model: Any, with_data: bool) -> "int | None":
-    """The number of optima that a saved ``model`` needs: not where it can be
-    read off the rows again."""
-    if not model._is_as_fitted():
-        return None
-    if with_data and model.data is not None and model._n_optima is None:
-        return None
-    return number_known(model)
-
-
-def count_to_save(model: Any, number: "int | None") -> dict:
-    """The entry of a saved ``model`` whose optima were counted, beside their
-    ``number``."""
-    if number is None or not model._counted_by:
-        return {}
-    return {"optima_counted_by": model._counted_by}
-
-
-def count_of(model: Any) -> OptimaCount:
-    """``model.solution.count_optima()``, of a fit that ended at an optimum."""
+def known_of(model: Any) -> OptimaCount:
+    """What is known at once of the number of optima, of a fit that ended at
+    one."""
     if model.maximum in _NO_PEAK:
         # (what follows is about the likelihood)
         return OptimaCount(None, "not known", _not_known(model))
@@ -181,10 +156,13 @@ def count_of(model: Any) -> OptimaCount:
             "whether there is a best answer is not proven of these data",
             theorem,
         )
-    found = number_known(model)
-    if found is None:
+    remembered = model._remembered()
+    if remembered is not None:
+        return remembered
+    if model._n_optima is None:
         return OptimaCount(None, "not known", _not_known(model))
-    return _counted(model, found)
+    why = "a search found them, and it can miss one"
+    return OptimaCount(model._n_optima, "at least", why)
 
 
 #: The most work, in strips times rows, for a count: some 20 s
@@ -195,8 +173,6 @@ _COUNT = f"{_COUNTING}: Theorems 1, 2, 16, 17 and 18"
 
 def _counted(model: Any, found: int) -> OptimaCount:
     """The count for a fit whose search ``found`` that many peaks."""
-    if is_counted(model):
-        return OptimaCount(found, "exactly", _WAS_COUNTED, model._counted_by)
     known = OptimaCount(found, "at least", "a search can miss one")
     if not can_be_counted(model):
         return known
@@ -227,18 +203,15 @@ def _counted(model: Any, found: int) -> OptimaCount:
             why=f"a count gives {counted.number}, by an argument that nobody "
             f"else has read yet ({_COUNT})"
         )
-    model._counted_by, model._not_counted = _COUNT, False
-    return OptimaCount(found, "exactly", _WAS_COUNTED, _COUNT)
-
-
-_WAS_COUNTED = "every point at which the slopes are zero was counted"
-
-
-def is_counted(model: Any) -> bool:
-    """Whether the optima that ``model`` knows of were counted, by a method
-    that misses none and that somebody has read."""
-    by = model._counted_by
-    return bool(by and model._n_optima is not None and is_read(by))
+    done = OptimaCount(
+        found,
+        "exactly",
+        "every point at which the slopes are zero was counted",
+        _COUNT,
+    )
+    # (remembered, and saved)
+    model._optima_proven, model._not_counted = done, False
+    return done
 
 
 def can_be_counted(model: Any) -> bool:
@@ -376,8 +349,8 @@ def compared(model: Any, at: "npt.ArrayLike | None") -> "pd.DataFrame":
         row = dict(zip(model.parameter_names, map(float, peak.params)))
         row.update(model.extras if k == 0 else {})
         row["log_likelihood"] = top - peak.below_best
-        row["below_best"] = peak.below_best
         row["relative_likelihood"] = float(np.exp(-peak.below_best))
+        row["below_best"] = peak.below_best
         # (with sampling weights the likelihood has no such region)
         inside = None if model.weighted else 2.0 * peak.below_best < region
         row["in_95_region"] = pd.NA if inside is None else inside
@@ -417,46 +390,30 @@ def _number(value: Callable[[], Any]) -> float:
         return np.nan
 
 
-class HasOptimaMixin:
+class HasOptimaMixin(HasOptima):
     """What ``model.solution`` asks a one-sample fit of its optima."""
 
-    #: How many peaks the fit's search found, its own included, and the
-    #: parameters that this is about
-    _n_optima: "int | None" = None
-    _optima_of: "npt.NDArray | None" = None
-    #: The theorems by which they were counted, and there are no more; and
-    #: whether a count was tried and did not end
-    _counted_by: "str | None" = None
+    def _one_optimum_by(self) -> str:
+        return "" if self.maximum in _NO_PEAK else one_at_most(self)
+
+    #: Whether a count was tried and did not end
     _not_counted: bool = False
 
-    def _is_as_fitted(self) -> bool:
-        kept = self._optima_of
-        return kept is None or same_parameters(kept, self.params)
+    def _known_optima(self) -> OptimaCount:
+        return known_of(self)
 
-    def _has_one_optimum_at_most(self) -> bool:
-        return self.maximum not in _NO_PEAK and bool(one_at_most(self))
-
-    def _number_of_optima(self) -> "int | None":
-        return number_known(self)
-
-    def _other_optima(self) -> "list[Optimum]":
-        return [Optimum(peak.params, peak.below) for peak in self._other_peaks]
+    def _count_optima(self) -> OptimaCount:
+        known = known_of(self)
+        if known.how != "at least":
+            return known
+        return _counted(self, int(known.number or 1))
 
     def _optima_in_words(self) -> str:
-        if is_counted(self):
-            return f"exactly {self._n_optima}, proven"
-        said = f"{self._n_optima} found, and there can be more"
-        if can_be_counted(self) and not self._not_counted:
+        said = super()._optima_in_words()
+        more = said.endswith("there can be more")
+        if more and can_be_counted(self) and not self._not_counted:
             said += ": count_optima() counts them"
         return said
 
-    def _count_optima(self) -> OptimaCount:
-        return count_of(self)
-
     def _compare_optima(self, at: "npt.ArrayLike | None") -> "pd.DataFrame":
         return compared(self, at)
-
-    if TYPE_CHECKING:
-        params: Any
-        maximum: str
-        _other_peaks: Any

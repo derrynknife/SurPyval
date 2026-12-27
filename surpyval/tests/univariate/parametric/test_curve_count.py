@@ -17,6 +17,7 @@ from surpyval.univariate.parametric import _optima as table
 from surpyval.univariate.parametric.fitters import _curve_count as cc
 from surpyval.univariate.parametric.fitters import _one_curve as oc
 from surpyval.univariate.parametric.fitters._curve_ceiling import side_of
+from surpyval.utils import solution
 
 inf = np.inf
 MOST = 400_000
@@ -346,13 +347,14 @@ def test_a_count_that_was_made_is_remembered_and_saved(monkeypatch):
     days = model.rescale_time(24.0)
     for one in (model, back, days):
         assert "Optima             : exactly 3, proven" in str(one.solution)
-        assert one.solution.count_optima() == count
+        again = one.solution.count_optima()
+        assert again[:2] == count[:2] and again.theorem == count.theorem
         assert one.solution.n_optima == 3
     # (not for other parameters, nor once the theorems are off the list)
     back.params = np.array([30.0, 1.0])
     assert "proven" not in str(back.solution)
-    assert "optima_counted_by" not in back.to_dict()
-    monkeypatch.setattr(table, "is_read", lambda text: False)
+    assert "optima" not in back.to_dict()
+    monkeypatch.setattr(solution, "is_read", lambda text: False)
     assert "exactly" not in str(days.solution)
 
 

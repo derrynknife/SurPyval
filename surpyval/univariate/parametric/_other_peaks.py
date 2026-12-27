@@ -83,19 +83,6 @@ def in_words(names: Any, params: Any) -> str:
     return ", ".join(f"{k} = {v:.4g}" for k, v in zip(names, params))
 
 
-def to_entry(peaks: "tuple[OtherPeak, ...]", number: "int | None") -> dict:
-    """The entries of a saved model: their ``number`` where it is known, and
-    the others where there are any."""
-    entry = {} if number is None else {"optima": number}
-    if not peaks:
-        return entry
-    saved = [
-        {"params": np.asarray(p.params).tolist(), "below": float(p.below)}
-        for p in peaks
-    ]
-    return {**entry, "other_peaks": saved}
-
-
 def from_entry(model_dict: dict) -> "tuple[OtherPeak, ...]":
     """The peaks of a saved model."""
     return tuple(
