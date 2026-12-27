@@ -760,13 +760,12 @@ on_request = "the same with more different rows"
 where = [
     "univariate/parametric/fitters/gompertz_proof.py",
     "univariate/parametric/fitters/_curve_ceiling.py",
-    "univariate/parametric/fitters/direct_shape.py",
     "Parametric Estimation",
 ]
 examples = ["sp.Gompertz.fit(X, c=[0, 0, 1, 0, -1], tl=1)"]
 
 [row.proofs]
-fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 12", "proofs/gamma_beta_gompertz: Theorem 16", "proofs/weibull_direct_late: Theorem 2", "proofs/weibull_direct_late: Theorem 6", "proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12"]
+fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 12", "proofs/gamma_beta_gompertz: Theorem 16", "proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -779,7 +778,6 @@ on = "any rows, up to about 50 different ones, where the ceiling over all the ot
 on_request = "the same with more different rows"
 where = [
     "univariate/parametric/fitters/_curve_ceiling.py",
-    "univariate/parametric/fitters/direct_shape.py",
     "Parametric Estimation",
 ]
 examples = ["sp.Gompertz.fit(X, tl=1, tr=30)"]
@@ -787,7 +785,7 @@ counted = "unless some unit without a right truncation, running after its entry,
 counted_fits = ["sp.Gompertz.fit(X, tl=1, tr=30)"]
 
 [row.proofs]
-fit = ["proofs/weibull_direct_late: Theorem 2", "proofs/weibull_direct_late: Theorem 6", "proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12"]
+fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -4337,7 +4335,7 @@ cells.both = {failures = "proven", running = "proven", mixed = "proven", inspect
 [line.proofs.left]
 failures = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12"]}
 running = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12"]}
-mixed = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12"]}
+mixed = {fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 12", "proofs/gamma_beta_gompertz: Theorem 16", "proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12"]}
 inspected = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12"]}
 
 [line.proofs.right]

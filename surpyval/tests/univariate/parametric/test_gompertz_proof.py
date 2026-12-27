@@ -9,6 +9,7 @@ import pytest
 from scipy.optimize import minimize_scalar
 
 import surpyval as sp
+from surpyval.univariate.parametric._existence import theorem_of_fit
 from surpyval.univariate.parametric.fitters.gompertz_proof import (
     _flat_bound,
     gap,
@@ -307,3 +308,20 @@ def test_an_ordinary_peak_is_kept_where_no_best_member_is_known():
         for other in rate * np.exp(np.linspace(-0.5, 0.5, 21)):
             value = sp.Gompertz._neg_ll_func(data, shape, other, 0, 0, 1)
             assert value > model.neg_ll()
+
+
+@pytest.mark.parametrize(
+    "data, page",
+    [
+        ({"tl": 1}, "counting_peaks"),
+        ({"tr": 30}, "counting_peaks"),
+        ({"tl": 1, "tr": 30}, "counting_peaks"),
+        ({"c": [0, 0, -1, 0, 1], "tr": 30}, "counting_peaks"),
+        ({"c": [0, 0, -1, 0, 1], "tl": 1}, "gamma_beta_gompertz"),
+    ],
+)
+def test_a_verified_fit_in_windows_names_its_theorem(data, page):
+    # (those of the ceiling on the one curve of the peaks went unnamed)
+    model = sp.Gompertz.fit([4, 7, 9, 12, 15], **data)
+    assert model.maximum == "verified"
+    assert theorem_of_fit(model).startswith(f"proofs/{page}: Theorem")

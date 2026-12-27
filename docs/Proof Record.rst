@@ -289,16 +289,16 @@ One sample, by maximum likelihood
      - Open
      - Open
      - Open
-     - At the fit; on request: the same with more different rows, *proven*: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 12 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 16 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 2 </proofs/weibull_direct_late>`, :doc:`Theorem 6 </proofs/weibull_direct_late>`, :doc:`Theorem 10a </proofs/counting_peaks>`, :doc:`Theorem 10b </proofs/counting_peaks>`, :doc:`Theorem 11 </proofs/counting_peaks>`, :doc:`Theorem 12 </proofs/counting_peaks>` (with a failure at a known age or an interval among them; any others up to about 50 different rows, where the ceiling over all the other laws comes out below the fit)
-     - ``univariate/parametric/fitters/gompertz_proof.py``, ``univariate/parametric/fitters/_curve_ceiling.py``, ``univariate/parametric/fitters/direct_shape.py``, :doc:`Parametric Estimation`
+     - At the fit; on request: the same with more different rows, *proven*: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 12 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 16 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 10a </proofs/counting_peaks>`, :doc:`Theorem 10b </proofs/counting_peaks>`, :doc:`Theorem 11 </proofs/counting_peaks>`, :doc:`Theorem 12 </proofs/counting_peaks>` (with a failure at a known age or an interval among them; any others up to about 50 different rows, where the ceiling over all the other laws comes out below the fit)
+     - ``univariate/parametric/fitters/gompertz_proof.py``, ``univariate/parametric/fitters/_curve_ceiling.py``, :doc:`Parametric Estimation`
    * - Gompertz
      - With right truncation
      - Likelihood
      - Open
      - Open
      - Open
-     - At the fit; on request: the same with more different rows, *proven*: :doc:`Theorem 2 </proofs/weibull_direct_late>`, :doc:`Theorem 6 </proofs/weibull_direct_late>`, :doc:`Theorem 10a </proofs/counting_peaks>`, :doc:`Theorem 10b </proofs/counting_peaks>`, :doc:`Theorem 11 </proofs/counting_peaks>`, :doc:`Theorem 12 </proofs/counting_peaks>` (any rows, up to about 50 different ones, where the ceiling over all the other laws comes out below the fit)
-     - ``univariate/parametric/fitters/_curve_ceiling.py``, ``univariate/parametric/fitters/direct_shape.py``, :doc:`Parametric Estimation`
+     - At the fit; on request: the same with more different rows, *proven*: :doc:`Theorem 10a </proofs/counting_peaks>`, :doc:`Theorem 10b </proofs/counting_peaks>`, :doc:`Theorem 11 </proofs/counting_peaks>`, :doc:`Theorem 12 </proofs/counting_peaks>` (any rows, up to about 50 different ones, where the ceiling over all the other laws comes out below the fit)
+     - ``univariate/parametric/fitters/_curve_ceiling.py``, :doc:`Parametric Estimation`
    * - Gamma, Beta, BirnbaumSaunders, InverseGaussian and the other families
      - With truncation
      - Likelihood

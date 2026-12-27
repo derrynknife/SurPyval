@@ -432,8 +432,13 @@ def _what_ours_says(
             except (ValueError, ArithmeticError):
                 pass
     said = [str(w.message) for w in caught]
-    said = [text for text in said if text.startswith("No finite maximum")]
-    return reason_of(said[0]) if said else ""
+    for text in said:
+        if text.startswith("No finite maximum"):
+            return reason_of(text)
+        # (a peak that a limit is above, where the share is of one age)
+        if text.startswith("A local maximum: "):
+            return reason_of(text.partition(": ")[2])
+    return ""
 
 
 class FitInputsMixin:

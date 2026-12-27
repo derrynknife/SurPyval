@@ -340,12 +340,11 @@ def theorem_of_fit(model: Any) -> str:
     """
     if _on_its_page(model):
         data = model.surv_data
-        # (elsewhere tangent planes serve, or a window ends)
-        if coordinates(model.dist, data, {}) is not None or np.any(
-            np.isfinite(data.tr_unique)
-        ):
-            return ""
-        return f"{_FAMILY_PAGE}: {_CEILINGS[type(model.dist).__name__]}"
+        planes = coordinates(model.dist, data, {}) is not None
+        if not (planes or np.any(np.isfinite(data.tr_unique))):
+            return f"{_FAMILY_PAGE}: {_CEILINGS[type(model.dist).__name__]}"
+        # (elsewhere tangent planes serve, or a window ends: a ceiling on the
+        # one curve of the peaks can still be made)
     if not _on_the_page(model):
         if _share_alone(model) and model.data is not None:
             model._ensure_surv_data()
