@@ -762,7 +762,7 @@ def inv_rev_adj_relu(x: npt.NDArray) -> Any:
 
 
 #: From here on the slope of ``tanh``, ``1 / cosh(t) ** 2``, is 0 in floats
-_LEVEL = 355.5
+_LEVEL = 355.6
 
 
 def _tanh(t: Any) -> Any:

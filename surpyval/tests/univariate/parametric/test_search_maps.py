@@ -26,7 +26,7 @@ def _written_out(low, high):
 def test_a_parameter_between_two_limits_is_mapped_as_ever(limits, side):
     """Values and slopes to the last digit, as far as they were numbers."""
     inverse, plain = ParameterMap(*limits).inverse, _written_out(*limits)
-    for u in (0.0, 1.0, 100.0, 3554.0, 3556.0, 6900.0):
+    for u in (0.0, 1.0, 100.0, 3554.0, 3555.5, 3556.0, 6900.0):
         assert inverse(side * u) == plain(side * u)
         with np.errstate(over="ignore"):
             assert grad(inverse)(side * u) == grad(plain)(side * u)
