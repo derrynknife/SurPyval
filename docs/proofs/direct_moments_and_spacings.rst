@@ -424,6 +424,22 @@ The one above 0 is
 the second form for :math:`c \le 1` and the first above it, so that neither
 cancels. :math:`\blacksquare`
 
+**Theorem 8.** (What a sample's moments can say.) *Let* :math:`m` *and* :math:`v` *be
+the mean and the variance, with their number* :math:`N \ge 2` *below it, of ages
+above 0, counts included. Then* :math:`c = v / m^2 < N - 1`. *So the LogNormal with
+these two moments has* :math:`\sigma < \sqrt{\log N}`, *and the Weibull a shape above*
+:math:`\min(1, \log 2 / \log N)`, *whatever the ages are.*
+
+*Proof.* The ages over their mean, :math:`r_i`, sum to :math:`N` and are above 0, so
+:math:`\sum r_i^2 < (\sum r_i)^2 = N^2` and :math:`c = \sum r_i^2 / N - 1 < N - 1`.
+Then :math:`\sigma^2 = \log(1 + c) < \log N`. For the Weibull
+:math:`G(t) = \log(1 + c) < \log N`; if :math:`t \ge 1`, :math:`G(t) \ge t \log 2`, as
+in the proof of Theorem 1. :math:`\blacksquare`
+
+So :math:`\sigma` is below 1.74 with 20 ages and below 2.31 with 200. A sample from a
+law that scatters more than that cannot show it by its mean and variance. (A LogNormal
+fitted with ``how="MOM"`` is not concerned: it takes the moments of the logs.)
+
 A known offset :math:`\gamma` moves the mean alone: :math:`m - \gamma` takes the place
 of :math:`m`. A family with three parameters or more has whole curves of members with
 the same two moments. For a Gompertz and a DiscreteWeibull nothing is shown here.
