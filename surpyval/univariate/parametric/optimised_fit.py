@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Callable, Sequence
+from functools import partial
 from numbers import Number
 from typing import TYPE_CHECKING, Any
 
@@ -42,7 +43,13 @@ from ._start_stop import joined_rows
 from .fitters import bounds_convert
 from .fitters._truncated_maximum import far_out
 from .fitters.closed_form import closed_form_results
-from .fitters.mle import better_offset_limit, mle, offset_limit_fits, one_fit
+from .fitters.mle import (
+    better_offset_limit,
+    mle,
+    mle_without_a_start,
+    offset_limit_fits,
+    one_fit,
+)
 from .fitters.mom import mom
 from .fitters.mpp import mpp, mpp_from_ecfd
 from .fitters.mps import mps
@@ -102,6 +109,43 @@ def _search_units(
         if np.isfinite(distance) and distance > 0:
             units[i] = distance
     return units
+
+
+def _search_scale(
+    start: npt.ArrayLike,
+    bounds: Any,
+    param_map: dict[str, int],
+    fixed: dict[str, float] | None,
+) -> dict[str, Any]:
+    """The maps between the parameters and the scale they are searched on,
+    and the ``start`` on that scale, as ``fitting_info`` holds them."""
+    init: npt.NDArray = np.atleast_1d(start)
+    _, _, _, _, not_fixed = bounds_convert(None, bounds, fixed, param_map)
+    if fixed and len(init) == len(not_fixed):
+        # The initial guess covers only the free parameters;
+        # merge it with the fixed values to get the full vector
+        full_init = np.zeros(len(param_map))
+        full_init[not_fixed] = init
+        for name, value in fixed.items():
+            full_init[param_map[name]] = value
+        init = full_init
+
+    # Every parameter with one bound is searched in units of its
+    # own starting distance from that bound (see ``_search_units``;
+    # #366: fits without an offset used units of 1).
+    units = _search_units(
+        init, bounds, [param_map[name] for name in (fixed or {})]
+    )
+    transform, inv_trans, const, fixed_idx, not_fixed = bounds_convert(
+        None, bounds, fixed, param_map, units
+    )
+    return {
+        "transform": transform,
+        "inv_trans": inv_trans,
+        "const": const,
+        "fixed_idx": fixed_idx,
+        "init": transform(init)[not_fixed],
+    }
 
 
 def _optimizer_label(how: str, res: Any) -> str:
@@ -1832,6 +1876,19 @@ turnbull_estimator, hr
         optimizer = "closed-form" if label is None else label(surv_data)
         return closed_form_results(self, surv_data, params, optimizer)
 
+    def _default_scale(
+        self,
+        surv_data: SurpyvalData,
+        options: tuple[bool, bool, bool],
+        heuristic: str,
+        parameters: tuple[Any, dict[str, int]],
+    ) -> dict:
+        """The ``fitting_info`` of a maximum-likelihood fit from its default
+        start, with every parameter free."""
+        with np.errstate(all="ignore"), ignoring_warnings():
+            init = self._initial_guess(surv_data, *options, heuristic, "MLE")
+            return _search_scale(init, *parameters, None)
+
     def _fit_numerically(
         self,
         model: Any,
@@ -1860,12 +1917,23 @@ turnbull_estimator, hr
             model.tr = tr[0]
 
         if how != "MPP":
-            _, _, _, _, not_fixed = bounds_convert(
-                surv_data.x, model.bounds, fixed, model.param_map
-            )
             # ``len``-based check: comparing an ndarray to ``[]`` raises a
             # broadcast error (#261).
-            if init is None or len(np.atleast_1d(init)) == 0:
+            own_start = init is None or len(np.atleast_1d(init)) == 0
+            if own_start and how == "MLE" and not fixed:
+                results = mle_without_a_start(
+                    model,
+                    partial(
+                        self._default_scale,
+                        surv_data,
+                        (offset, zi, lfp),
+                        heuristic,
+                        (model.bounds, model.param_map),
+                    ),
+                )
+                if results is not None:
+                    return results
+            if own_start:
                 init = self._initial_guess(
                     surv_data, offset, zi, lfp, heuristic, how
                 )
@@ -1874,36 +1942,9 @@ turnbull_estimator, hr
                     init = mps_offset_start(
                         self, surv_data, tl[0], tr[0], init
                     )
-
-            init = np.atleast_1d(init)
-            if fixed and len(init) == len(not_fixed):
-                # The initial guess covers only the free parameters;
-                # merge it with the fixed values to get the full vector
-                full_init = np.zeros(len(model.param_map))
-                full_init[not_fixed] = init
-                for name, value in fixed.items():
-                    full_init[model.param_map[name]] = value
-                init = full_init
-
-            # Every parameter with one bound is searched in units of its
-            # own starting distance from that bound (see ``_search_units``;
-            # #366: fits without an offset used units of 1).
-            units = _search_units(
-                init,
-                model.bounds,
-                [model.param_map[name] for name in (fixed or {})],
+            fitting_info.update(
+                _search_scale(init, model.bounds, model.param_map, fixed)
             )
-            transform, inv_trans, const, fixed_idx, not_fixed = bounds_convert(
-                surv_data.x, model.bounds, fixed, model.param_map, units
-            )
-            fitting_info["transform"] = transform
-            fitting_info["inv_trans"] = inv_trans
-            fitting_info["const"] = const
-            fitting_info["fixed_idx"] = fixed_idx
-
-            init = transform(init)
-            init = init[not_fixed]
-            fitting_info["init"] = init
         else:
             # Probability plotting method does not need an initial estimate
             fitting_info["rr"] = rr

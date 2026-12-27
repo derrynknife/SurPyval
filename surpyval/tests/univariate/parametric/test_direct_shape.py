@@ -3,6 +3,8 @@ arithmetic of many digits, the search, and the steps that go one way to the
 same shape, whose theorems (``docs/proofs/weibull_one_way.rst``) are held
 here too."""
 
+import copy
+import pickle
 import warnings
 from decimal import Decimal, localcontext
 
@@ -10,6 +12,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.univariate.parametric import optimised_fit
 from surpyval.univariate.parametric.distributions.weibull import Weibull_
 from surpyval.univariate.parametric.fitters import direct_shape
 from surpyval.univariate.parametric.fitters import mle as mle_module
@@ -256,6 +259,8 @@ def test_a_fit_is_what_the_search_found(law, share, monkeypatch):
         np.testing.assert_allclose(
             direct.standard_errors(), searched.standard_errors(), rtol=1e-3
         )
+        # (the search's own are worked out when they are asked for)
+        assert direct.res.success and searched.res.success
         assert set(vars(direct)) == set(vars(searched))
 
 
@@ -554,3 +559,79 @@ def test_a_stretch_is_the_same_by_the_series_and_the_closed_form():
         [1e-12 ** (k + 1) / (k + 1) for k in range(4)],
         rtol=1e-11,
     )
+
+
+# ---------------------------------------------------------------------------
+# What only a search has a use for
+# ---------------------------------------------------------------------------
+@pytest.fixture
+def plain_fit():
+    return sp.Weibull.fit([3, 5, 8, 9, 14], [0, 0, 0, 1, 0])
+
+
+def _with_a_start(monkeypatch):
+    """The same fit, with its start worked out first."""
+    with monkeypatch.context() as patch:
+        patch.setattr(optimised_fit, "mle_without_a_start", lambda *a: None)
+        return sp.Weibull.fit([3, 5, 8, 9, 14], [0, 0, 0, 1, 0])
+
+
+def _same_scale(one, other):
+    assert list(one) == list(other)
+    np.testing.assert_array_equal(one["init"], other["init"])
+    at = np.array([-0.3, 0.7])
+    for name in ("transform", "inv_trans", "const"):
+        there = np.exp(at) if name == "transform" else at
+        np.testing.assert_array_equal(one[name](there), other[name](there))
+    assert one["fixed_idx"] == other["fixed_idx"] == []
+
+
+def test_no_start_is_worked_out_for_a_direct_solution(monkeypatch):
+    def refused(*args, **kwargs):
+        raise AssertionError("a start was worked out")
+
+    monkeypatch.setattr(type(sp.Weibull), "_initial_guess", refused)
+    model = sp.Weibull.fit([3, 5, 8, 9, 14], [0, 0, 0, 1, 0])
+    assert model.optimizer == "direct" and model.aic() > 0
+    with pytest.raises(AssertionError, match="a start was"):
+        model.fitting_info
+
+
+@pytest.mark.parametrize("first", ["fitting_info", "res"])
+def test_the_start_is_there_when_it_is_asked_for(
+    first, plain_fit, monkeypatch
+):
+    known = _with_a_start(monkeypatch)
+    assert "_later" not in vars(known) and "_later" in vars(plain_fit)
+    assert hasattr(plain_fit, first)
+    assert vars(plain_fit).keys() == vars(known).keys()
+    _same_scale(plain_fit.fitting_info, known.fitting_info)
+    assert plain_fit.fitting_info is plain_fit.fitting_info
+    np.testing.assert_array_equal(plain_fit.res.pop("x"), known.res.pop("x"))
+    assert plain_fit.res == known.res
+
+
+@pytest.mark.parametrize(
+    "again",
+    [copy.copy, copy.deepcopy, lambda m: pickle.loads(pickle.dumps(m))],
+)
+def test_a_copy_holds_what_was_not_asked_for(again, plain_fit, monkeypatch):
+    known = _with_a_start(monkeypatch)
+    model = again(plain_fit)
+    assert vars(model).keys() == vars(known).keys()
+    _same_scale(model.fitting_info, known.fitting_info)
+    np.testing.assert_array_equal(model.res.x, known.res.x)
+
+
+def test_one_set_by_hand_is_kept(plain_fit):
+    plain_fit.res = "mine"
+    assert plain_fit.fitting_info["init"].shape == (2,)
+    assert plain_fit.res == "mine"
+
+
+def test_a_model_without_a_fit_has_neither():
+    model = sp.Weibull.from_params([10, 2])
+    for name in ("fitting_info", "res"):
+        assert not hasattr(model, name)
+        with pytest.raises(AttributeError, match=f"no attribute '{name}'"):
+            getattr(model, name)
