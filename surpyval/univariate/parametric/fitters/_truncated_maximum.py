@@ -1406,7 +1406,9 @@ def _why_one_entry(dist: Any, spread: str, logs: bool, slope: float) -> str:
     if not logs:
         rate += " rate"
     place = "alpha falls to 0" if logs else "mu falls without end"
-    # (the slope is beta itself, and 1 / sigma)
+    # (the slope is beta itself, and 1 / sigma. A twentieth further on: just
+    # past it the best place is far out, and a search does not end there)
+    slope *= 1.05
     held = f"above {slope:.4g}" if logs else f"below {1.0 / slope:.4g}"
     return no_maximum_refusal(
         dist.name,

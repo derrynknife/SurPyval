@@ -6,7 +6,6 @@ import warnings
 
 import numpy as np
 import pytest
-from mpmath import mp
 from scipy.special import log_expit
 
 import surpyval as sp
@@ -15,6 +14,8 @@ from surpyval.univariate.parametric.fitters.windowed_check import (
     theorem_of_none,
 )
 from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
+
+mp = pytest.importorskip("mpmath").mp
 
 #: entry, failures, their counts, running, their counts: worked out by hand
 #: and by a program of its own; there is a best answer in the first three
@@ -59,8 +60,7 @@ def test_two_sums_tell_whether_there_is_a_best_answer(name, case):
     word, held = value[1].split()[:2]
     assert f"fix {spread}" in str(e.value)
     assert word == ("above" if name == "LogLogistic" else "below")
-    held = float(held) * (1.05 if word == "above" else 0.95)
-    model = quietly(dist, **data, fixed={spread: held})
+    model = quietly(dist, **data, fixed={spread: float(held)})
     assert model.maximum in ("verified", "not proven")
     # and a fit made all the same runs to the law that the message names
     with fit_anyway():
