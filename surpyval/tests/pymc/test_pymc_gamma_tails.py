@@ -202,7 +202,7 @@ SHAPE_SLOPES = [
 ]
 
 
-def test_the_slope_in_the_shape_2399():
+def test_the_slope_in_the_shape_2426():
     shapes, y, lower, right = np.array(SHAPE_SLOPES).T
     _, sf_by_shape, _, _, ff_by_shape, _ = _tails("Gamma")(
         y, shapes, np.ones(y.size)
@@ -259,3 +259,85 @@ def test_a_mixture_with_a_row_in_the_tail_of_both_2399():
     own = pytensor.function(one, [term, *pytensor.grad(term, one)])(4.0, 0.8)
     for found, right in zip(got, own):
         assert np.sum(found) == pytest.approx(float(right), rel=1e-11)
+
+
+def test_the_slopes_inside_a_model_2426():
+    # PyMC 5 takes pytensor's disconnected_grad off before it differentiates
+    # a model, so that what is right by pytensor.grad can be wrong there.
+    # (Not the GeneralizedGamma, whose model takes minutes to compile.)
+    pm = pytest.importorskip("pymc")
+    x = [9.72, 9.81, 9.9, 9.97, 10.02, 10.09, 10.1, 10.1, 9.7]
+    c = [0, 0, 0, 0, 0, 0, 1, 1, -1]
+    with pm.Model() as model:
+        shape = pm.LogNormal("shape", np.log(1000), 1.5)
+        mean = pm.LogNormal("mean", np.log(10), 1.0)
+        term = log_likelihood(
+            sp.Gamma, x=x, c=c, alpha=shape, beta=shape / mean
+        )
+        pm.Potential("lives", term)
+    of = model.logp_dlogp_function(ravel_inputs=True)
+    of.set_extra_values({})
+    for shape in (0.5, 4.0, 30.0, 300.0, 2000.0, 20_000.0):
+        for mean in (6.0, 9.9, 10.1, 15.0):
+            at = np.log([shape, mean])
+            slopes = of(at)[1]
+            for k, step in enumerate(1e-4 * np.eye(2)):
+                f = [of(at + m * step)[0] for m in (-2, -1, 1, 2)]
+                right = (f[0] - 8 * f[1] + 8 * f[2] - f[3]) / 12e-4
+                assert slopes[k] == pytest.approx(right, rel=1e-5, abs=1e-5)
+
+
+def test_a_model_has_no_second_derivatives_that_are_wrong_2426():
+    # (they are refused, or NaN; the slopes above are given as they are)
+    a, b = pt.dscalars("a", "b")
+    term = log_likelihood(sp.Gamma, x=[5.0, 60.0], c=[1, 1], alpha=a, beta=b)
+    try:
+        second = pytensor.grad(pytensor.grad(term, a), a)
+        value = pytensor.function([a, b], second)(4.0, 0.8)
+    except (NotImplementedError, AttributeError):
+        return
+    except Exception as error:  # pytensor's own, of either version
+        assert "NotDefined" in type(error).__name__
+        return
+    assert np.isnan(value)
+
+
+def test_the_slopes_under_jax_2426():
+    # numpyro and blackjax take JAX's own derivatives of the value
+    jax = pytest.importorskip("jax")
+    pm = pytest.importorskip("pymc")
+    from pymc.sampling.jax import get_jaxified_logp
+
+    x = [9.72, 9.81, 9.9, 10.02, 10.1, 10.1, 9.7]
+    c = [0, 0, 0, 0, 1, 1, -1]
+    with pm.Model() as model:
+        shape = pm.LogNormal("shape", np.log(1000), 1.5)
+        mean = pm.LogNormal("mean", np.log(10), 1.0)
+        term = log_likelihood(
+            sp.Gamma, x=x, c=c, alpha=shape, beta=shape / mean
+        )
+        pm.Potential("lives", term)
+    by_pytensor = model.logp_dlogp_function(ravel_inputs=True)
+    by_pytensor.set_extra_values({})
+    logp = get_jaxified_logp(model)
+    by_jax = jax.jit(jax.value_and_grad(lambda q: logp([q[0], q[1]])))
+    for shape in (4.0, 300.0, 2000.0, 20_000.0):
+        for mean in (6.0, 10.0, 15.0):
+            at = np.log([shape, mean])
+            value, slopes = by_jax(at)
+            right = by_pytensor(at)
+            assert float(value) == pytest.approx(float(right[0]), rel=1e-9)
+            np.testing.assert_allclose(slopes, right[1], rtol=1e-6)
+
+
+def test_an_inverse_gaussian_far_below_its_mean_2426():
+    x, mu, lam = pt.dscalars("x", "mu", "lam")
+    value = FAMILIES["InverseGaussian"].log_ff(pt, x, mu, lam)
+    found = pytensor.function(
+        [x, mu, lam], [value, *pytensor.grad(value, [mu, lam])]
+    )(0.01, 12.0, 20.0)
+    np.testing.assert_allclose(
+        found,
+        [-1002.3607690440148, -0.1387732636006822, -49.94167645107257],
+        rtol=1e-9,
+    )

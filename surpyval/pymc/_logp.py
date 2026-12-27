@@ -142,7 +142,11 @@ def _ig_ab(pt: Any, x: Any, mu: Any, lam: Any) -> Any:
 
 def _ig_log_ff(pt: Any, x: Any, mu: Any, lam: Any) -> Any:
     a, b = _ig_ab(pt, x, mu, lam)
-    return pt.logaddexp(_log_ndtr(pt, a), 2.0 * lam / mu + _log_ndtr(pt, -b))
+    # (the first term is the larger. Not logaddexp, whose slopes in the
+    # pytensor of PyMC 5 are 0 / 0 where both terms are below exp(-745))
+    first = _log_ndtr(pt, a)
+    second = 2.0 * lam / mu + _log_ndtr(pt, -b)
+    return first + pt.log1p(pt.exp(second - first))
 
 
 def _ig_log_sf(pt: Any, x: Any, mu: Any, lam: Any) -> Any:
@@ -231,17 +235,66 @@ LOGNORMAL = Family(
 
 
 # Gamma: alpha (shape), beta (rate)
+def _still() -> Any:
+    """What keeps a value and takes its slopes away: pytensor's
+    ``disconnected_grad``, or our own on the pytensor of PyMC 5, where it does
+    not last (``_still.py``)."""
+    from importlib import import_module
+
+    if int(import_module("pytensor").__version__.split(".")[0]) >= 3:
+        return import_module("pytensor.gradient").disconnected_grad
+    return import_module("surpyval.pymc._still").still
+
+
+def _gamma_p(pt: Any, a: Any, y: Any) -> Any:
+    """The regularised lower incomplete gamma ``P(a, y)``.
+
+    The pytensor of PyMC 5 has its slope in ``a`` wrong in the tails, and NaN
+    from a shape of about 700 (pytensor's issue 2579, mended since). There
+    the slope is a difference of the sixth order of the smaller of P and Q,
+    good to 1e-9."""
+    from importlib import import_module
+
+    if hasattr(import_module("pytensor.scalar.math"), "_gammainc_grad_series"):
+        return pt.gammainc(a, y)
+    # (given as it is, and not as an op with a gradient of its own: PyMC
+    # puts what is inside such an op in its place before it differentiates)
+    still = _still()
+    a_, y_ = still(a), still(y)
+    safe = pt.switch(y_ > 0, y_, 1.0)
+    # a step of a hundredth of the scale on which log P changes
+    apart = pt.switch(y_ > 0, pt.abs(pt.log(safe) - pt.log(a_)), 0.0)
+    step = 0.01 / (1.0 / a_ + 1.0 / pt.sqrt(a_) + apart)
+    p: Any = 0.0
+    q: Any = 0.0
+    for k, weight in ((1, 45.0), (2, -9.0), (3, 1.0)):
+        up, down = a_ + k * step, a_ - k * step
+        p = p + weight * (pt.gammainc(up, y_) - pt.gammainc(down, y_))
+        q = q + weight * (pt.gammaincc(down, y_) - pt.gammaincc(up, y_))
+    by_a = pt.switch(y_ > a_, q, p) / (60.0 * step)
+    by_y = pt.switch(
+        y_ > 0, pt.exp((a_ - 1.0) * pt.log(safe) - y_ - pt.gammaln(a_)), 0.0
+    )
+    # The last term and its slope are 0, and its second derivative is NaN: the
+    # second derivatives are not here, and would be wrong without a word.
+    unknown = pt.abs(a - a_) ** 1.5 + pt.abs(y - y_) ** 1.5
+    return (
+        still(pt.gammainc(a_, y_))
+        + still(by_a) * (a - a_)
+        + still(by_y) * (y - y_)
+        + unknown
+    )
+
+
 def _gamma_q(pt: Any, a: Any, y: Any) -> Any:
     """The regularised upper incomplete gamma ``Q(a, y)``, its value from
     ``gammaincc`` (exact in the upper tail) and its derivative from
     ``-P(a, y)``'s: pytensor's derivative of ``gammaincc`` in ``a`` is
     off by about 0.2% where ``P`` is near 1, that of ``gammainc`` is
     not, and ``dQ = -dP``."""
-    from importlib import import_module
-
-    zero_grad = import_module("pytensor.gradient").zero_grad
-    p = pt.gammainc(a, y)
-    return zero_grad(pt.gammaincc(a, y)) + zero_grad(p) - p
+    still = _still()
+    p = _gamma_p(pt, a, y)
+    return still(pt.gammaincc(a, y)) + still(p) - p
 
 
 #: How far below 1 the bound ``exp(-_FAR)`` on a tail's probability is where
@@ -261,22 +314,19 @@ def _log_gamma_tails(pt: Any, a: Any, y: Any) -> Any:
     of the integral, away from the mode, of the density over that at ``y``. In
     the log of the variable it falls nearly as an exponential, so a few nodes
     of Gauss and Laguerre have it to rounding."""
-    from importlib import import_module
-
     from numpy.polynomial.laguerre import laggauss
 
-    still = import_module("pytensor.gradient").disconnected_grad
+    still = _still()
     a, y = a + pt.zeros_like(y), y + pt.zeros_like(a)
     a_, y_ = still(a), still(y)
     far = y_ - a_ - a_ * (pt.log(y_) - pt.log(a_)) > _FAR
-    above = y_ > a_
     # by the incomplete gamma functions (at (1, 1) on the other rows)
     a_n, y_n = pt.switch(far, 1.0, a), pt.switch(far, 1.0, y)
-    log_p = pt.log(pt.gammainc(a_n, y_n))
+    log_p = pt.log(_gamma_p(pt, a_n, y_n))
     log_q = pt.log(_gamma_q(pt, a_n, y_n))
     # far out (Q(1, 600) on the other rows)
-    above = pt.or_(above, ~far)
     a_f, y_f = pt.switch(far, a_, 1.0), pt.switch(far, y_, 600.0)
+    above = y_f > a_f
     t, weight = laggauss(_LAGUERRE)
     # log s = log y +- t / gap
     gap = pt.abs(y_f - a_f)
