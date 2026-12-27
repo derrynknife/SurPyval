@@ -49,13 +49,15 @@ _DISTINCT = 1e-9
 
 class Solved(NamedTuple):
     """The best parameters, scale, shape and coefficients; minus the
-    log-likelihood there; the most that it can be lower anywhere; and how many
-    times the data were looked at."""
+    log-likelihood there; the most that it can be lower anywhere; how many
+    times the data were looked at; and the observed information, the second
+    slopes in the parameters (without those of coefficients held at 0)."""
 
     params: npt.NDArray
     neg_ll: float
     gap: float
     evaluations: int
+    information: npt.NDArray
 
 
 class _Units(NamedTuple):
@@ -245,13 +247,15 @@ def _start(units: _Units, y: npt.NDArray, U: npt.NDArray, n: Any) -> Any:
 
 def _descend(units: _Units, at: npt.NDArray) -> "tuple | None":
     """Newton's steps from ``at``: where they end, minus the log-likelihood
-    there, the bound on what is left, and the looks taken."""
+    there, the bound on what is left, the looks taken, and the slope and the
+    second slopes there."""
     look, looks, last = _look(units, at), 1, np.inf
     for _ in range(_STEPS):
         if not np.isfinite(look.value):
             return None
         slope = _slope(units, look, at[0])
-        half = _half(_matrix(units, look, at[0]))
+        H = _matrix(units, look, at[0])
+        half = _half(H)
         if half is None or not np.all(np.isfinite(slope)):
             return None
         L, scale = half
@@ -259,7 +263,9 @@ def _descend(units: _Units, at: npt.NDArray) -> "tuple | None":
         step = float(np.sqrt(down @ down))
         if step <= _NEAR or (step <= _LEVEL and step > 0.5 * last):
             gap = _short_by(units, look, at, slope, half)
-            return None if gap is None else (at, look.value, gap, looks)
+            return (
+                None if gap is None else (at, look.value, gap, looks, slope, H)
+            )
         last = step
         move = -solve_triangular(L.T, down, lower=False) / scale
         rounding = 1e-13 * max(1.0, abs(look.value), units.failed)
@@ -380,10 +386,30 @@ def _solved(kind: str, data: Any, kept: "list[int] | None") -> "Solved | None":
     found = _descend(units, _start(units, (middle - y_mid) / y_by, U, n))
     if found is None:
         return None
-    at, value, short_by, looks = found
+    at, value, short_by, looks, slope, H = found
     b, rates = at[0] / y_by, solve_triangular(back, at[2:]) / Z_by
     scale = np.exp(y_mid - (at[1] - rates @ Z_mid) / b)
     coefs = rates / b if kind == ACCELERATED_FAILURE_TIME else rates
+    # How the unknowns that the steps are taken in move with the parameters
+    accelerated = kind == ACCELERATED_FAILURE_TIME
+    moves = np.zeros((len(at), len(at)))
+    moves[0, 1] = y_by
+    moves[1, :2] = -b / scale, y_mid - np.log(scale)
+    moves[1, 2:] = Z_mid * (b if accelerated else 1.0)
+    moves[2:, 2:] = back * Z_by * (b if accelerated else 1.0)
+    if accelerated:
+        moves[1, 1] += coefs @ Z_mid
+        moves[2:, 1] = back @ (Z_by * coefs)
+    H = moves.T @ H @ moves
+    # (the moves bend themselves: nothing where the slope is 0, and it is that
+    # but for the last steps' rest)
+    H[0, 0] += slope[1] * b / scale**2
+    bends = np.zeros(len(at))
+    bends[0] = -slope[1] / scale
+    if accelerated:
+        bends[2:] = slope[1] * Z_mid + (slope[2:] @ back) * Z_by
+    H[1] += bends
+    H[:, 1] += bends
     # (the density of the age, not of its log over ``y_by``)
     value += float(n_known @ np.log(x[:known])) + units.failed * np.log(y_by)
     size = max(abs(value), float(np.sum(n)))
@@ -395,4 +421,4 @@ def _solved(kind: str, data: Any, kept: "list[int] | None") -> "Solved | None":
         np.all(np.isfinite(params)) and scale > 0 and short_by <= PROVEN_WITHIN
     ):
         return None
-    return Solved(params, float(value), short_by, looks)
+    return Solved(params, float(value), short_by, looks, 0.5 * (H + H.T))

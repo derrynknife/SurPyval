@@ -59,6 +59,56 @@ def test_a_fit_is_what_the_search_found(model, rows, monkeypatch):
         )
 
 
+def by_autograd(monkeypatch, fit):
+    """The same fit with the second derivatives of the search's scale."""
+    solved = skeleton._without_a_search
+
+    def without(kind, fitter, data, fun, *rest):
+        verdict = solved(kind, fitter, data, fun, *rest)
+        verdict.res.information = None
+        derivatives = skeleton.search_derivatives(fun, verdict.res.x)
+        return verdict._replace(derivatives=derivatives)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(skeleton, "_without_a_search", without)
+        return fit()
+
+
+@pytest.mark.parametrize("model", MODELS, ids=["PH", "AFT"])
+@pytest.mark.parametrize("weighted", [False, True])
+@pytest.mark.parametrize("center", [False, True])
+def test_the_information_is_that_of_the_likelihood(
+    model, weighted, center, monkeypatch
+):
+    """And what is read from it: standard errors, robust ones for weights,
+    bounds, the test of the coefficients, and a saved model."""
+    x, Z, c, n = sample(5)
+    Z = Z * [3.0, 0.2] + [1.0, -2.0]
+    w = {"w": np.linspace(0.5, 2, len(x))} if weighted else {}
+
+    def fit():
+        return model.fit(x, Z, c=c, n=n, center=center, **w)
+
+    own, auto = fit(), by_autograd(monkeypatch, fit)
+    np.testing.assert_allclose(
+        own._information[1], auto._information[1], rtol=1e-9, atol=1e-11
+    )
+    np.testing.assert_allclose(own.covariance(), auto.covariance(), rtol=1e-8)
+    for name in ("alpha", "beta", "coef_0"):
+        np.testing.assert_allclose(
+            own.param_cb(name), auto.param_cb(name), rtol=1e-9
+        )
+    if not weighted:
+        np.testing.assert_allclose(
+            own.param_cb("coef_0", method="lr"),
+            auto.param_cb("coef_0", method="lr"),
+            rtol=1e-6,
+        )
+    saved = type(own).from_dict(own.to_dict())
+    np.testing.assert_allclose(saved.covariance(), own.covariance(), rtol=1e-9)
+    assert str(own.summary()) == str(auto.summary())
+
+
 def _pieces(seed, rows="mixed"):
     """The units as they are looked at, and the best place."""
     x, Z, c, n = sample(seed, rows)
@@ -162,6 +212,9 @@ def test_a_covariate_that_the_others_say_already(model):
     found = model.fit(x, twice, c=c, n=n)
     assert found.optimizer == "direct"
     assert np.isnan(found.params[4])
+    missing = np.isnan(found.covariance())
+    assert np.all(missing[4]) and np.all(missing[:, 4])
+    assert not missing[:4, :4].any()
     np.testing.assert_allclose(found.params[:4], plain.params, rtol=1e-9)
 
 
