@@ -459,7 +459,7 @@ def test_pairs_seen_from_new_and_pairs_seen_late(how, value):
 def test_an_interval_across_which_the_density_falls_by_powers_of_ten():
     # A Gaussian copula with a correlation of 0.999: given the other life,
     # the chance of the interval is a difference of two normal chances
-    rho, points = 0.999, [(5.0, 5.0, 5.0), (15.8, 15.8, 16.8)]
+    rho, points = 0.999, [(5.0, 5.0, 5.0), (20.0, 20.0, 23.0)]
     windows = [WINDOWS["none"]] * 2
     with mp.workdps(60):
 
@@ -469,7 +469,7 @@ def test_an_interval_across_which_the_density_falls_by_powers_of_ten():
 
         root = mp.sqrt(1 - mp.mpf(rho) ** 2)
         z = score(0, 5.0)
-        ends = [(mp.mpf(rho) * z - score(1, t)) / root for t in (15.8, 16.8)]
+        ends = [(mp.mpf(rho) * z - score(1, t)) / root for t in (20.0, 23.0)]
         exact = _margin(0, 5.0)[1] * (mp.ncdf(ends[0]) - mp.ncdf(ends[1]))
         exact = float(mp.log(exact))
     got = _taken(Gaussian, [rho], (0, 2), points, windows)
