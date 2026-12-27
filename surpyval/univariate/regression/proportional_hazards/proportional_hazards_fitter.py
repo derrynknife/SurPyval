@@ -341,17 +341,21 @@ class ProportionalHazardsFitter(
 
     def _log_ff_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         """``log F`` where ``F`` is below the smallest numbers: there it is
-        ``phi F_0``, with the baseline's own ``log F_0``
+        ``phi H_0``, whichever of the two makes it so small
         (``_likelihood.log_window``)."""
-        dist_params = params[: self.k_dist]
-        phi = self.phi(Z, *params[self.k_dist :])
-        return self.dist.log_ff(x, *dist_params) + np.log(phi)
+        dist_params = np.array(params[: self.k_dist])
+        return self._log_scaled(
+            lambda at: self.Hf_dist(at, *dist_params),
+            lambda at: self.dist.log_ff(at, *dist_params),
+            _log_baseline(self.dist, dist_params, False),
+            x,
+            Z,
+            params,
+        )
 
     def _log_df_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
-        """The log density there, ``phi f_0``."""
-        dist_params = params[: self.k_dist]
-        phi = self.phi(Z, *params[self.k_dist :])
-        return self.dist.log_df(x, *dist_params) + np.log(phi)
+        """The log density there, ``phi h_0``."""
+        return self._log_hf(x, Z, params)
 
     # -- on a discrete baseline (#2236) ------------------------------------
 
@@ -475,40 +479,86 @@ class ProportionalHazardsFitter(
                 return np.where(on, on_log, off)
         return _times_phi(self.phi(Z, *phi_params), base)
 
+    def _log_times_phi(
+        self,
+        phi: Boxable,
+        base: Boxable,
+        Z: Numeric,
+        phi_params: Any,
+        out: Any = False,
+    ) -> Boxable:
+        """``log(phi base)``. Where the product or ``phi`` is below the
+        smallest normal float it has few digits left, or is 0: there the
+        log is the sum of the two logs. ``phi`` and ``base`` are 1 at the
+        rows ``out``, which the caller takes otherwise."""
+        product = _times_phi(phi, base)
+        tiny = onp.finfo(float).tiny
+        lost = onp.asarray(product < tiny) | onp.asarray(phi < tiny)
+        lost = lost & onp.asarray(base > 0) & onp.asarray(np.isfinite(base))
+        if not lost.any():
+            return np.log(product)
+        log_phi = np.where(lost, self._log_phi(Z, phi_params), 0.0)
+        log_base = np.log(np.where(lost, base, 1.0))
+        kept = _times_phi(
+            self._phi_off(Z, phi_params, lost | out),
+            np.where(lost, 1.0, base),
+        )
+        return np.where(lost, log_phi + log_base, np.log(kept))
+
+    def _log_scaled(
+        self,
+        baseline: Callable,
+        log_base: Callable,
+        log_large: Callable | None,
+        x: Numeric,
+        Z: Numeric,
+        params: tuple,
+    ) -> Boxable:
+        """The log of :meth:`_scaled`, which has its digits however small
+        the product is."""
+        phi_params = np.array(params[self.k_dist :])
+        base, large = _without_large(
+            baseline, log_large, x, self.dist.support[0]
+        )
+        found = _on_log_scale(base, log_base, large, log_large, x)
+        if found is None:
+            phi = self.phi(Z, *phi_params)
+            return self._log_times_phi(phi, base, Z, phi_params)
+        rows, logs = found
+        log_phi = np.where(rows, self._log_phi(Z, phi_params), 0.0)
+        phi = self._phi_off(Z, phi_params, rows)
+        with np.errstate(divide="ignore"):
+            off = self._log_times_phi(
+                phi, np.where(rows, 1.0, base), Z, phi_params, rows
+            )
+        return np.where(rows, log_phi + logs, off)
+
+    def _log_hf(self, x: Numeric, Z: Numeric, params: tuple) -> Boxable:
+        """``log h``, a continuous baseline's."""
+        dist_params = np.array(params[0 : self.k_dist])
+        return self._log_scaled(
+            lambda at: self.hf_dist(at, *dist_params),
+            self._log_h0(dist_params),
+            _log_baseline(self.dist, dist_params, True),
+            x,
+            Z,
+            params,
+        )
+
     def log_sf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         return -self.Hf(x, Z, *params)
 
     def log_df(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         """The log density, ``log h - H``, with ``log h`` taken as
-        ``log phi + log h0`` where ``h0`` is very small (see above). On a
-        discrete baseline the log of the probability of failing at the
-        count ``x``, ``-H(x - 1) + log(1 - exp(-(H(x) - H(x - 1))))``."""
+        ``log phi + log h0`` where ``h0``, or ``phi h0``, is very small (see
+        above). On a discrete baseline the log of the probability of failing
+        at the count ``x``, ``-H(x - 1) + log(1 - exp(-(H(x) -
+        H(x - 1))))``."""
         if is_discrete(self.dist):
             at, started = before(self.dist, x)
             H_before = np.where(started, self.Hf(at, Z, *params), 0.0)
             return log1mexp(self._log_step(x, Z, params)) - H_before
-        dist_params = np.array(params[0 : self.k_dist])
-        phi_params = np.array(params[self.k_dist :])
-        log_large = _log_baseline(self.dist, dist_params, True)
-        h0, large = _without_large(
-            lambda at: self.hf_dist(at, *dist_params),
-            log_large,
-            x,
-            self.dist.support[0],
-        )
-        found = _on_log_scale(
-            h0, self._log_h0(dist_params), large, log_large, x
-        )
-        if found is None:
-            log_h = np.log(_times_phi(self.phi(Z, *phi_params), h0))
-        else:
-            rows, log_h0 = found
-            log_phi = np.where(rows, self._log_phi(Z, phi_params), 0.0)
-            phi = self._phi_off(Z, phi_params, rows)
-            with np.errstate(divide="ignore"):
-                off = np.log(_times_phi(phi, np.where(rows, 1.0, h0)))
-            log_h = np.where(rows, log_phi + log_h0, off)
-        return log_h - self.Hf(x, Z, *params)
+        return self._log_hf(x, Z, params) - self.Hf(x, Z, *params)
 
     def mpp_inv_y_transform(self, y: Numeric, *params: Boxable) -> Numeric:
         return y
