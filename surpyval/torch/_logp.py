@@ -331,6 +331,9 @@ def _near_mode(torch: Any, a: Any, y: Any) -> Any:
     # above the mode (u = s / y), and <= -rate * s - (a - 1) u^2 / 2
     # below it: the range is the shorter of the two each bound gives.
     rate = torch.abs(1.0 - (a - 1.0) / y)
+    # (0 at the mode itself, where the other bound serves: an infinite
+    # range there would put a NaN into the gradient)
+    rate = torch.where(rate > 0, rate, 1e-3 * torch.sqrt(1.0 / a))
     u = torch.where(above, (k + torch.sqrt(k * k + 4.0 * k)) / 2.0, k.sqrt())
     span = torch.minimum(_DROP / rate, u * y)
     span = torch.where(above, span, torch.minimum(span, y))
@@ -375,6 +378,73 @@ def _gamma_pq(torch: Any, a: Any, y: Any) -> Any:
     return p.masked_scatter(~near, p_far), q.masked_scatter(~near, q_far)
 
 
+def _log_far_tail(torch: Any, a: Any, y: Any) -> Any:
+    """The log of the smaller of ``P(a, y)`` and ``Q(a, y)`` where that is
+    next to nothing, so that ``y`` is far from the mode: the log density at
+    ``y`` and the integral, away from the mode, of the density over that at
+    ``y``. The integral is by the series for a small ``y / a``, and by
+    Gauss-Legendre quadrature elsewhere, over the range on which its
+    integrand falls by ``exp(-_DROP)``."""
+    log_g = (a - 1.0) * torch.log(y) - y - torch.lgamma(a)
+    series = y < 0.1 * a
+    # P = y g(y) / a (1 + y / (a + 1) + y^2 / ((a + 1) (a + 2)) + ...)
+    y_s = torch.where(series, y, 0.0)
+    total = term = torch.ones_like(y)
+    for n in range(1, 18):
+        term = term * y_s / (a + n)
+        total = total + term
+    by_series = torch.log(y / a) + torch.log(total)
+    # on [y, y + span] above the mode and [y - span, y] below it
+    above = y >= a
+    y_q = torch.where(series, a + 1.0, y)
+    up = above | series
+    slope = torch.abs(1.0 - (a - 1.0) / y_q)
+    span = _DROP / torch.clamp(slope, max=1.0)
+    span = torch.where(up, span, torch.minimum(span, y_q)).detach()
+    nodes, weights = (
+        torch.as_tensor(v, dtype=a.dtype, device=a.device)
+        for v in _gauss_legendre()
+    )
+    half = (span / 2.0).unsqueeze(-1)
+    move = torch.where(up, 1.0, -1.0).unsqueeze(-1) * half * (1.0 + nodes)
+    y_ = y_q.unsqueeze(-1)
+    fall = (a.unsqueeze(-1) - 1.0) * torch.log1p(move / y_) - move
+    by_nodes = torch.log((half * weights * torch.exp(fall)).sum(-1))
+    return log_g + torch.where(series, by_series, by_nodes)
+
+
+def _log_gamma_pq(torch: Any, a: Any, y: Any) -> Any:
+    """``(log P(a, y), log Q(a, y))`` with their derivatives: the logs of
+    :func:`_gamma_pq`, and :func:`_log_far_tail` where the smaller of the two
+    is next to the least number of its type, or below it."""
+    a, y = torch.broadcast_tensors(a, y)
+    with torch.no_grad():
+        least = torch.finfo(y.dtype).tiny ** 0.8
+        p = torch.special.gammainc(a, y)
+        q = torch.special.gammaincc(a, y)
+        # (a bound at 0 or infinity is no tail)
+        inside = (y > 0) & torch.isfinite(y)
+        far = inside & (torch.minimum(p, q) < least)
+    if not bool(far.any()):
+        p, q = _gamma_pq(torch, a, y)
+        return torch.log(p), torch.log(q)
+    tail = _log_far_tail(torch, a[far], y[far])
+    lower = p[far] < q[far]
+    log_p = torch.zeros_like(y).masked_scatter(
+        far, torch.where(lower, tail, 0.0)
+    )
+    log_q = torch.zeros_like(y).masked_scatter(
+        far, torch.where(lower, 0.0, tail)
+    )
+    if bool(far.all()):
+        return log_p, log_q
+    p, q = _gamma_pq(torch, a[~far], y[~far])
+    return (
+        log_p.masked_scatter(~far, torch.log(p)),
+        log_q.masked_scatter(~far, torch.log(q)),
+    )
+
+
 GAMMA = Family(
     log_df=lambda torch, x, alpha, beta: (
         alpha * torch.log(beta)
@@ -382,12 +452,12 @@ GAMMA = Family(
         - beta * x
         - torch.lgamma(alpha)
     ),
-    log_sf=lambda torch, x, alpha, beta: torch.log(
-        _gamma_pq(torch, alpha, beta * x)[1]
-    ),
-    log_ff=lambda torch, x, alpha, beta: torch.log(
-        _gamma_pq(torch, alpha, beta * x)[0]
-    ),
+    log_sf=lambda torch, x, alpha, beta: _log_gamma_pq(torch, alpha, beta * x)[
+        1
+    ],
+    log_ff=lambda torch, x, alpha, beta: _log_gamma_pq(torch, alpha, beta * x)[
+        0
+    ],
 )
 
 
@@ -534,10 +604,10 @@ def _gg_tails(torch: Any, x: Any, mu: Any, sigma: Any, Q: Any) -> Any:
     Q_c = torch.where(temme, 0.5, Q)
     w_c = torch.where(temme, 0.0, w)
     q = 1.0 / (Q_c * Q_c)
-    p_c, c_c = _gamma_pq(torch, q, q * torch.exp(Q_c * w_c))
+    p_c, c_c = _log_gamma_pq(torch, q, q * torch.exp(Q_c * w_c))
     positive = Q_c > 0
-    s_c = torch.log(torch.where(positive, c_c, p_c))
-    f_c = torch.log(torch.where(positive, p_c, c_c))
+    s_c = torch.where(positive, c_c, p_c)
+    f_c = torch.where(positive, p_c, c_c)
     return torch.where(temme, s_t, s_c), torch.where(temme, f_t, f_c)
 
 
