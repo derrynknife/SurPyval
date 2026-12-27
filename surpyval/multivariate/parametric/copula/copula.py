@@ -732,7 +732,37 @@ class Copula(ToldApart):
 
         if d0["has_trunc"] or d1["has_trunc"]:
             ll = ll - self._trunc_logmass(params, d0, d1, known)
+        if "windows" in d0 or "windows" in d1:
+            self._small_windows(ll, params, d0, d1, known)
         return ll
+
+    def _small_windows(
+        self, ll: Any, params: Any, d0: Any, d1: Any, known: Any
+    ) -> None:
+        """Put into ``ll`` the rows with an interval, or a truncation
+        window, that holds next to none of its margin, from the margins'
+        logs (``_small_windows.py``)."""
+        from ._small_windows import rows_loglik
+
+        rows = onp.zeros(ll.shape, dtype=bool)
+        for d in (d0, d1):
+            if "windows" in d:
+                rows |= d["small"]
+        at = onp.flatnonzero(rows)
+        if not at.size:
+            return
+        values = onp.column_stack(
+            [onp.broadcast_to(p, ll.shape)[at] for p in params]
+            or [onp.zeros(at.size)]
+        )
+        each, of = onp.unique(values, axis=0, return_inverse=True)
+        for i, value in enumerate(each):
+            own = at[onp.ravel(of) == i]
+            found = rows_loglik(self, value[: len(params)], (d0, d1), own)
+            here = ~onp.isnan(found)
+            ll[own[here]] = found[here]
+            if known is not None:
+                known[own] = here
 
     def _boundary_cdf(self, u: Any, v: Any, params: Any) -> Any:
         """``C(u, v)`` with the boundary values every copula shares.
@@ -897,7 +927,11 @@ class Copula(ToldApart):
         term -- a step function has none, and the term would not depend
         on the copula parameter anyway.
         """
+        from ._small_windows import from_the_start, with_model_windows
+
         semiparametric = _is_nonparametric(margin)
+        if not semiparametric:
+            x, c = from_the_start(margin, x, c, xl, xr)
         scale = 1.0
         if semiparametric:
             n_units = float(onp.max(getattr(margin, "r", [len(x)])))
@@ -926,7 +960,7 @@ class Copula(ToldApart):
             scale * _ff_where_finite(margin, tr, 1.0),
             1.0,
         )
-        return {
+        out = {
             "c": onp.asarray(c, dtype=int),
             "u": u,
             "ulo": ulo,
@@ -936,6 +970,9 @@ class Copula(ToldApart):
             "ur": onp.clip(ur, 0.0, 1.0),
             "has_trunc": has_trunc,
         }
+        if semiparametric:
+            return out
+        return with_model_windows(out, margin, (x, xl, xr, tl, tr))
 
     def neg_ll(self, params: Any, dims: list, weights: npt.NDArray) -> float:
         """The copula-stage negative log-likelihood (used by the fit)."""
@@ -1824,7 +1861,7 @@ class Copula(ToldApart):
             # Each margin is fitted with the rows' counts and its own
             # dimension's truncation window (a margin fitted without them
             # is biased, and the copula stage inherits the bias).
-            xd, cd, xld, xrd, tld, trd = data.dimension(d)
+            xd, cd, xld, xrd, tld, trd = data._as_given(d)
             kwargs: dict = {"c": cd, "n": data.n}
             if onp.isfinite(tld).any():
                 kwargs["tl"] = tld
@@ -2178,7 +2215,7 @@ class _JointMargin:
         """The offset must stay below every time of the dimension (the
         univariate fitter's bound), ignoring exact zeros for a
         zero-inflated margin."""
-        x, c, xl, _, _, _ = data.dimension(d)
+        x, c, xl, _, _, _ = data._as_given(d)
         times = onp.where(c == 2, xl, x)
         times = times[onp.isfinite(times)]
         positive = times[times != 0]

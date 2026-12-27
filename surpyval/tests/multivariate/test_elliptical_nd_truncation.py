@@ -36,8 +36,7 @@ def _dims(copula, margins, data):
 
 def _data(seed, truncate, size=40, censor=True):
     """Rows of three series, some censored, each truncated on the left in
-    the series ``truncate`` at a fraction of its value; and what is known
-    of those rows, a censored value being inside its window (#2441)."""
+    the series ``truncate`` at a fraction of its value."""
     rng = np.random.default_rng(seed)
     X = rng.uniform(3.0, 30.0, (size, 3))
     c = np.zeros(X.shape, int)
@@ -49,15 +48,7 @@ def _data(seed, truncate, size=40, censor=True):
     for d in truncate:
         t[:, d, 0] = X[:, d] * rng.uniform(0.1, 0.6, size)
     t[::5, truncate[0], 1] = X[::5, truncate[0]] * 1.5  # some on the right
-    low, high = t[..., 0], t[..., 1]
-    after = (c == 1) & np.isfinite(high)
-    before = (c == -1) & np.isfinite(low)
-    plain = MultivariateSurpyvalData(
-        X,
-        c=np.where(after | before, 2, c),
-        xl=np.where(before, low, X),
-        xr=np.where(after, high, X),
-    )
+    plain = MultivariateSurpyvalData(X, c=c)
     return plain, MultivariateSurpyvalData(X, c=c, t=t)
 
 
@@ -85,7 +76,18 @@ def test_truncation_in_two_series_divides_by_the_pairs_mass(family):
     params = [R3[i, j] for i, j in copula.pairs] + nu
     plain, truncated = _data(4732, [0, 2])
     dims = _dims(copula, margins, truncated)
-    untruncated = copula._rows_loglik(params, _dims(copula, margins, plain))
+    # What a censored value says lies inside its window: from its entry on, by
+    # hand
+    entry = truncated.t[..., 0]
+    entered = (plain.c == -1) & np.isfinite(entry)
+    assert entered.sum() == 10
+    inside = MultivariateSurpyvalData(
+        plain.x,
+        c=np.where(entered, 2, plain.c),
+        xl=np.where(entered, entry, plain.xl),
+        xr=np.where(entered, plain.x, plain.xr),
+    )
+    untruncated = copula._rows_loglik(params, _dims(copula, margins, inside))
     pair = family._trunc_logmass([R3[0, 2]] + nu, dims[0], dims[2])
     np.testing.assert_allclose(
         copula._rows_loglik(params, dims), untruncated - pair, atol=1e-8

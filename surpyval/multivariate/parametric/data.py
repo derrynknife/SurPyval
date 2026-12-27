@@ -35,7 +35,6 @@ import numpy.typing as npt
 
 from surpyval.utils.data_formats import refuse_time_values
 from surpyval.utils.dataframe import frame_columns
-from surpyval.utils.rows_as_read import rows_as_read
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.ways_out import MEANING, who_takes
 from surpyval.utils.weights import TAKES_WEIGHTS, WeightedRefusal
@@ -378,8 +377,7 @@ class MultivariateSurpyvalData:
         """
         from surpyval.utils import xcnt_handler
 
-        xd, cd = self.x[:, d], self.c[:, d]
-        xld, xrd = self.xl[:, d], self.xr[:, d]
+        xd, cd, xld, xrd, tld, trd = self._as_given(d)
         if (cd == 2).any():
             # An interval row carries [xl, xr], a point row [x, x], as the
             # margin fit is given them.
@@ -391,7 +389,7 @@ class MultivariateSurpyvalData:
                 x=xd,
                 c=cd,
                 n=self.n,
-                t=self.t[:, d],
+                t=np.column_stack([tld, trd]),
                 group_and_sort=False,
             )
         except ValueError as error:
@@ -488,38 +486,47 @@ class MultivariateSurpyvalData:
 
     def dimension(self, d: int | str) -> tuple:
         """Return ``(x, c, xl, xr, tl, tr)`` arrays for axis ``d``, given
-        by its position (any of ``0`` to ``D - 1``) or its name, as the
-        likelihoods read them.
+        by its position (any of ``0`` to ``D - 1``) or its name.
 
-        A censored value is known to lie inside its own truncation window,
-        as in univariate data: one still running at ``x`` with a finite
-        ``tr`` is the interval ``(x, tr]``, and one found failed by ``x``
-        with a finite ``tl`` the interval ``(tl, x]``, so such a value has
-        the code 2 here and those bounds. The attributes ``x``, ``c``,
-        ``xl`` and ``xr`` are as given.
+        A censored value lies inside its own truncation window, as in the
+        univariate fits: one left censored at ``x`` that entered at ``tl``
+        is the interval ``(tl, x]``, and one right censored at ``x`` whose
+        window ends at ``tr`` is ``(x, tr]``, with a code of 2 here. (The
+        attributes ``c``, ``xl`` and ``xr`` are the data as given.)
 
         Examples
         --------
+        >>> import numpy as np
         >>> from surpyval.multivariate import MultivariateSurpyvalData
-        >>> inf = float("inf")
         >>> data = MultivariateSurpyvalData(
-        ...     [[1.0, 3.0], [2.0, 4.0]],
-        ...     c=[[1, 0], [0, 0]],
-        ...     t=[[[-inf, 5.0], [-inf, inf]]] * 2,
+        ...     [[3.0, 5.0], [1.0, 2.0]],
+        ...     c=[[-1, -1], [0, 0]],
+        ...     t=[[[2.5, 9.0], [0.5, 9.0]], [[-np.inf, 9.0], [0.5, 9.0]]],
         ... )
-        >>> x, c, xl, xr, tl, tr = data.dimension(0)
-        >>> c.tolist(), xl.tolist(), xr.tolist()
-        ([2, 0], [1.0, 3.0], [5.0, 3.0])
+        >>> _, c, xl, xr, _, _ = data.dimension(0)
+        >>> data.c[:, 0], c, xl, xr
+        (array([-1, -1]), array([ 2, -1]), array([2.5, 5. ]), array([3., 5.]))
         """
+        x, c, xl, xr, tl, tr = self._as_given(d)
+        entered = (c == -1) & np.isfinite(tl)
+        ended = (c == 1) & np.isfinite(tr)
+        between = entered | ended
+        if between.any():
+            xl = np.where(between, np.where(entered, tl, x), xl)
+            xr = np.where(between, np.where(ended, tr, x), xr)
+            c = np.where(between, 2, c)
+        return x, c, xl, xr, tl, tr
+
+    def _as_given(self, d: int | str) -> tuple:
+        """:meth:`dimension` with every value and code as it was given, for a
+        univariate fit, which reads a censored value inside its window
+        itself."""
         d = self._index(d)
-        c = self.c[:, d]
-        lower, upper, codes = rows_as_read(self.x[:, d], c, self.t[:, d])
-        made = codes != c
         return (
             self.x[:, d],
-            codes,
-            np.where(made, lower, self.xl[:, d]),
-            np.where(made, upper, self.xr[:, d]),
+            self.c[:, d],
+            self.xl[:, d],
+            self.xr[:, d],
             self.t[:, d, 0],
             self.t[:, d, 1],
         )

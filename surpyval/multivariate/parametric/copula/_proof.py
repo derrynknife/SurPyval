@@ -135,12 +135,29 @@ def _kind(a: int, b: int) -> tuple[str, bool]:
     return "side", a == 1
 
 
+def _by_its_numbers(d: dict) -> npt.NDArray:
+    """Which rows of the series ``d`` have the likelihood that its numbers
+    ``u`` give: not one with a window or an interval that holds next to none
+    of the margin, nor one whose value is cut off next to 0 or 1, which are
+    taken from the margin's logs (``_small_windows``)."""
+    if "windows" not in d:
+        return np.ones(np.shape(d["c"]), dtype=bool)
+    from ._small_windows import small_parts
+
+    interval, window = small_parts(d)
+    cut = (d["u"] <= _U_CLIP) | (d["u"] >= 1.0 - _U_CLIP)
+    return ~(interval | window | (d["small"] & cut & (d["c"] != 2)))
+
+
 def rows_of(
-    dims: list, weights: Any, turn_u: bool, turn_v: bool
+    dims: list, weights: Any, turn_u: bool, turn_v: bool, order: bool = False
 ) -> list[Rows] | None:
     """The rows by kind, with a series that is turned (a rotation) seen
     from its other end; ``None`` for a truncation window that is not
-    covered (one with a right end in both series)."""
+    covered (one with a right end in both series), and for a row whose
+    likelihood is not that of its numbers (:func:`_by_its_numbers`), unless
+    they are asked for their ``order`` alone: which of a row's two is the
+    larger is right wherever they are cut off."""
     weights = np.asarray(weights, dtype=float)
     ends: list = []
     codes = []
@@ -161,6 +178,8 @@ def rows_of(
         codes.append(c)
     out: list[Rows] = []
     counted = weights > 0
+    if not order and any((~_by_its_numbers(d) & counted).any() for d in dims):
+        return None
     (u0, u1), (v0, v1) = ends
     for a in np.unique(codes[0]):
         for b in np.unique(codes[1]):
@@ -688,6 +707,7 @@ def runs_off(family: Any, dims: list, weights: Any) -> str | None:
             weights,
             family.rotation in (90, 180),
             (family.rotation in (180, 270)) != (sign < 0),
+            order=True,
         )
         if not rows or any(r.wide for r in rows):
             continue
