@@ -346,17 +346,11 @@ def walk_profile(
     # (a step halved starts from the same point again: its tangent is kept)
     tangents: dict[float, Any] = {}
 
-    def tangent(y: npt.NDArray, w: float) -> "npt.NDArray | None":
-        if w not in tangents:
-            tangents.clear()
-            tangents[w] = _tangent(fun, y, j, w)
-        return tangents[w]
-
     def towards(points: "list[tuple]", w: float) -> "tuple | None":
         """The profile's point at ``w``, from the line through the last of
         ``points``."""
         wb, _, yb = points[-1]
-        slope = tangent(yb, wb)
+        slope = _kept_tangent(tangents, fun, yb, j, wb)
         if slope is None and len(points) > 1:
             wa, _, ya = points[-2]
             slope = (yb - ya) / (wb - wa)
@@ -428,6 +422,17 @@ def walk_profile(
     if abs(points[-1][0] - w0) < FEWEST_EFOLDS:
         return None
     return _run_off(points, j, one_sided, floors, tol)
+
+
+def _kept_tangent(
+    kept: "dict[float, Any]", fun: Callable, y: npt.NDArray, j: int, w: float
+) -> "npt.NDArray | None":
+    """:func:`_tangent`, or the one ``kept`` where it was last taken at
+    ``w``."""
+    if w not in kept:
+        kept.clear()
+        kept[w] = _tangent(fun, y, j, w)
+    return kept[w]
 
 
 def _is_level(points: "list[tuple]", tol: float) -> bool:
