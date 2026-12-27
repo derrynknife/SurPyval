@@ -4708,7 +4708,7 @@ state = "Condition checked. Fit shown to be the best without entries after the f
 table = "covariates"
 models = "Shared frailty with a Weibull or an Exponential baseline (``WeibullFrailty``, ...), failures and right censored rows"
 needs = "A failure, and no combination of the covariates that separates the units. For the Exponential with a gamma or an inverse Gaussian frailty, and for the Weibull with an inverse Gaussian one, *exact* ([[proofs/frailty: Theorem 1; proofs/frailty: Theorem 3; proofs/frailty: Theorem 5]]). Else *enough*, with a group in which a unit failed before the group's last age, that no combination of the covariates moves to its end ([[proofs/frailty: Theorem 3]])"
-state = "The fit, but for the positive stable frailty: with a gamma one up to 400 rows and where no frailty is among the answers, else by ``maximum_check()`` ([[proofs/frailty: Theorem 9; proofs/frailty: Theorem 10]]). Inspected units and late entry: in part, see the :doc:`Proof Record </Proof Record>`. Another baseline: open"
+state = "The fit, but for the positive stable frailty: with a gamma one up to 400 rows and where no frailty is among the answers, else by ``maximum_check()``, for a lognormal one up to a variance of about 3 ([[proofs/frailty: Theorem 9; proofs/frailty: Theorem 10]]). Inspected units and late entry: in part, see the :doc:`Proof Record </Proof Record>`. Another baseline: open"
 
 [[line]]
 table = "covariates"
