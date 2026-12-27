@@ -63,6 +63,7 @@ from surpyval.utils.no_maximum import (  # noqa: F401 (re-exported)
 )
 from surpyval.utils.record_predict import PredictsRecordsMixin
 from surpyval.utils.rng import as_generator
+from surpyval.utils.rows_as_read import rows_as_read
 from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.units import axis_label, normalise_unit
@@ -293,13 +294,15 @@ def _offset_upper(data: dict, zi: bool) -> float:
     does. Data with no
     such value (all right censored) keep the smallest value of all."""
     x = np.asarray(data["x"], dtype=float)
-    c = np.asarray(data["c"])
-    upper = x[:, -1] if x.ndim == 2 else x
+    # (a unit still running that is known to fail by its right truncation
+    # caps the offset there, as the interval that it is)
+    _, upper, c = rows_as_read(x, data["c"], data.get("t"))
     constrains = c != 1
     if zi:
         # (with zero inflation a left-censoring time from 0 on is met by the
         # mass at 0 whatever the offset)
-        constrains &= ~((c == 0) & (upper == 0)) & ((c != -1) | (upper < 0))
+        found = onp.asarray(data["c"]) == -1
+        constrains &= ~((c == 0) & (upper == 0)) & (~found | (upper < 0))
     if np.any(constrains):
         return float(np.min(upper[constrains]))
     everything = x[x != 0] if zi else x
@@ -5766,7 +5769,12 @@ class Parametric(
                 "dict saved without its data -- save it with "
                 "to_dict(with_data=True) to keep them). Give tau."
             )
-        x = onp.asarray(self.data["x"], dtype=float)
+        # (the last time by which a unit is known to have failed, too)
+        x = onp.concatenate(
+            rows_as_read(self.data["x"], self.data["c"], self.data.get("t"))[
+                :2
+            ]
+        )
         x = x[onp.isfinite(x)]
         if not x.size:
             raise ValueError(
@@ -5887,8 +5895,9 @@ class Parametric(
         Parameters
         ----------
         tau : scalar, optional
-            The horizon. Defaults to the largest observed time, as for
-            the non-parametric models; a model with no data needs it.
+            The horizon. Defaults to the largest observed time (or the
+            last by which a unit is known to have failed), as for the
+            non-parametric models; a model with no data needs it.
             Unlike theirs, a ``tau`` past the data is allowed: the
             fitted distribution extrapolates.
         alpha_ci : scalar, optional
@@ -5971,7 +5980,7 @@ class Parametric(
         Parameters
         ----------
         tau : array like or scalar, optional
-            The horizons. Defaults to the largest observed time.
+            The horizons. Defaults to that of :meth:`rmst`.
         alpha_ci : scalar, optional
             The level of significance at which the bound will be computed.
             Defaults to 0.05.
@@ -7682,7 +7691,9 @@ class Parametric(
         # The observed failures -- exact, left- or interval-censored --
         # falling back to the units when there is none; the rule every
         # model's BIC and AIC_c share (ic_sample_size).
-        return ic_sample_size(self.data["c"], self.data["n"])
+        return ic_sample_size(
+            self.data["c"], self.data["n"], t=self.data.get("t")
+        )
 
     def get_plot_data(
         self,
