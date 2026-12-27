@@ -3847,6 +3847,38 @@ def _from_another(
     return verdict, start
 
 
+def _from_a_level_hazard(
+    fitter: Any,
+    kind: str,
+    data: SurpyvalData,
+    fixed: "dict[str, float]",
+    phi_bounds: Any,
+    maps: "tuple[Callable, Callable]",
+    searched_for: "list[int]",
+    searched: Callable,
+    verdict: SearchVerdict,
+    start: npt.NDArray,
+) -> "tuple[SearchVerdict, npt.NDArray]":
+    """:func:`_from_another`, of a Gompertz whose search settled nowhere, from
+    next to the exponential law that it contains (:func:`constant_hazard`), or,
+    with the baseline held, from where the search ended, its steps in the units
+    of that place. ``maps`` go to the search's scale and back."""
+    if name_of_ours(fitter.dist) != "Gompertz" or not nothing_bounded(
+        phi_bounds, data.Z
+    ):
+        return verdict, start
+    transform, natural = maps
+    level = constant_hazard(kind, fitter.dist, data, fixed)
+    return _from_another(
+        searched,
+        lambda params: transform(params)[searched_for],
+        natural(verdict.res.x) if level is None else level,
+        verdict,
+        start,
+        or_higher=True,
+    )
+
+
 #: The most steps of :func:`_by_newton`, in all its rounds: a search that came
 #: to a peak took 64 at most.
 _NEWTON_STEPS = 100
@@ -4746,16 +4778,19 @@ def fit_log_linear(
         if (
             log_linear
             and direct is None
-            and nothing_bounded(phi_bounds, data.Z)
             and verdict.maximum not in PASSED_CHECKS
         ):
-            verdict, init_t = _from_another(
+            verdict, init_t = _from_a_level_hazard(
+                fitter,
+                kind,
+                data,
+                fixed,
+                phi_bounds,
+                (transform, lambda u: inv_trans(const(u))),
+                searched_for,
                 searched,
-                lambda params: transform(params)[searched_for],
-                constant_hazard(kind, fitter.dist, data, fixed),
                 verdict,
                 init_t,
-                or_higher=True,
             )
         if direct is None and ridge and init is None and inside is None:
             far = law()

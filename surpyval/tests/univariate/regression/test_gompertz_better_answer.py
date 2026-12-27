@@ -173,3 +173,18 @@ def test_the_start_next_to_the_exponential_law():
     # Not where the baseline itself is held, nor for another family
     assert constant_hazard(kind, sp.Gompertz, data, {"shape": 1.0}) is None
     assert constant_hazard(kind, sp.Weibull, data, {}) is None
+
+
+def test_a_baseline_that_is_held_is_searched_again_from_its_end():
+    # The units still running are those above a covariate's median. It ended
+    # 19.4 lower, and said that there is no finite maximum.
+    x = _numbers("""60594 639 63 3574 25105 21987 2188 32503 20166 1861 13244
+    38865 1755 25182 32145 87170 21235 2195 1203 4712""")
+    Z = _numbers("""0.37 -1.12 -0.31 0.82 0.09 -0.09 1.53 -1.51 -0.5 0.13
+    -0.47 -0.91 -0.29 0.8 -1.3 -2.3 -0.51 2.24 2.29 0.76""")
+    c = _numbers("1 0 0 1 1 1 1 0 0 1 0 0 0 1 0 0 0 1 1 1")
+    model, said = _fit(
+        sp.PO(sp.Gompertz), x, Z=Z[:, None], c=c, fixed={"rate": 1.5}
+    )
+    assert model.neg_ll() == pytest.approx(5362.76336, abs=1e-4)
+    assert not any("No finite maximum" in one for one in said)
