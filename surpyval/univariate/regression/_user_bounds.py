@@ -40,6 +40,9 @@ _WIDEST = 1e3
 #: units that is next to nothing; but each step is as long as the last there,
 #: about 1, and at a peak it is next to nothing too.
 _STILL = 1e-2
+#: The shortest step on such a tail: ``exp(beta'Z)`` levels off by ``e`` in a
+#: unit of what the coefficients make of the rows, or more slowly.
+_ON_A_TAIL = 0.5
 
 
 class Within(NamedTuple):
@@ -124,13 +127,20 @@ def best_within(
     maps: tuple[Any, Any],
     held: "tuple[int, ...]",
     Z: Any,
+    tail: "dict[int, bool] | None" = None,
 ) -> "Within | None":
     """The best parameters near ``params`` with each coefficient (from
     position ``k`` on) inside its ``bounds`` or on one of them, for ``neg_ll``
     of all the parameters; ``None`` where the steps come to none.
 
     ``maps`` take the parameters to the search's scale, one by one, and back:
-    the baseline's are searched on it. Those ``held``, by position, stay."""
+    the baseline's are searched on it. Those ``held``, by position, stay.
+
+    A dictionary ``tail`` is given the coefficients, numbered from 0, that the
+    likelihood is level in at the start: ``True`` where the first step is still
+    a unit long or so (later ones are of rounding), ``False`` where rounding
+    is all there is. From where next to nothing is left to gain, and with no
+    answer, that is a likelihood that levels off towards a limit far away."""
     transform, natural = maps
     params = np.asarray(params, dtype=float)
     size = params.size
@@ -174,7 +184,12 @@ def best_within(
         return None
     on = np.zeros(free.size, dtype=int)
     base = ~coefficient[free]
-    for _ in range(_STEPS):
+    rows = np.asarray(Z, dtype=float)
+    if rows.ndim != 2 or rows.shape[1] != size - k:
+        # (not one coefficient for each covariate: each by itself)
+        rows = np.vstack([np.zeros(size - k), np.eye(size - k)])
+    rows = (rows * units[k:])[:, free[~base] - k]
+    for turn in range(_STEPS):
         derivatives = search_derivatives(fun, u)
         if derivatives is None:
             return None
@@ -183,6 +198,9 @@ def best_within(
             return None
         move = np.flatnonzero(on == 0)
         step, promised, errors = _newton(H, g, move)
+        if tail is not None and turn == 0:
+            found = _level(H, g, u, base, rows)
+            tail.update({int(free[j]) - k: rises for j, rises in found})
         if promised <= _LEFT * max(1.0, abs(here)):
             # (at the best with these held: is one of them better let go?)
             wrong = (on != 0) & (g * on > 0)
@@ -231,6 +249,40 @@ def best_within(
             new[first] = high[first] if step[first] > 0 else low[first]
         u, here = new, there
     return None
+
+
+def _level(H: _Array, g: _Array, u: _Array, base: _Array, Z: _Array) -> list:
+    """The coefficients that a likelihood with the derivatives ``H`` and ``g``
+    at ``u`` is level in, each with whether Newton's step still goes on in it.
+
+    A step, and a standard error, is measured by what it does from one row of
+    ``Z`` (in the coefficients' units) to another. On a tail the rows go on
+    parting; at a long thin peak, of two covariates that are nearly the same,
+    the coefficients move far, make up for each other and no row feels it.
+
+    A baseline parameter above 1 (``base``) is taken by its log, as the search
+    has one below 1 already: a scale that runs off with a coefficient does so
+    by the exponential of it."""
+    by = np.where(base & (u > 1.0), u, 1.0)
+    H = H * np.outer(by, by) + np.diag(np.where(by != 1.0, by * g, 0.0))
+    step = _newton(H, by * g, np.arange(u.size))[0][~base]
+    theirs = np.flatnonzero(~base)
+    if np.ptp(Z @ step) > _ON_A_TAIL:
+        long = np.abs(step) >= min(_ON_A_TAIL, np.max(np.abs(step)))
+        return [(j, True) for j in theirs[long]]
+    scale = np.sqrt(np.maximum(np.abs(np.diag(H)), 1e-300))
+    values, axes = np.linalg.eigh(H / np.outer(scale, scale))
+    ways = (axes / scale[:, None])[~base]
+    felt = np.ptp(Z @ ways, axis=0)
+    # (a bend below 1e-12 is of rounding: a tail, or two covariates that are
+    # the same to that, which make up for each other)
+    apart = felt > 1e-3 * (np.ptp(Z, axis=0) @ np.abs(ways))
+    errors = np.where(
+        values > 1e-12,
+        felt / np.sqrt(np.maximum(values, 1e-12)),
+        np.where(apart, np.inf, 0.0),
+    )
+    return [(j, False) for j in theirs if np.any(errors > _WIDEST)]
 
 
 def value_of(neg_ll: Any, params: _Array) -> float:

@@ -524,3 +524,90 @@ def test_data_known_to_have_a_best_answer_do_not_run_off():
         model = fitter.fit(x, Z=z / size, c=c)
     assert model.maximum == "unverified"
     assert not any("No finite maximum" in str(w.message) for w in caught)
+
+
+@pytest.mark.parametrize(
+    "dist, limit",
+    [
+        *(("Exponential", limit) for limit in (50, 100, 300)),
+        *(("Weibull", limit) for limit in (30, 50)),
+    ],
+)
+def test_separated_data_and_a_limit_far_away_are_told(dist, limit):
+    """The likelihood is level from a coefficient of 20 or so to the limit:
+    the search took where it stopped for a peak, in silence (#2380)."""
+    model, messages = _fit(getattr(sp, dist), _ratio, (-limit, limit))
+    assert model.maximum in ("no finite maximum", "unverified")
+    assert len(messages) == 1
+    # ... and one unit without the covariate that failed gives it a best one
+    fitter = sp.ProportionalHazardsFitter(
+        "limited",
+        getattr(sp, dist),
+        _ratio,
+        "mine",
+        phi_bounds=((-limit, limit),),
+        phi_param_map={"beta_0": 0},
+        phi_init=lambda Z: np.full(1, 0.1),
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = fitter.fit(X, Z=Z, c=[0] * 5 + [1] * 3)
+    assert model.maximum in ("verified", "not proven")
+
+
+@pytest.mark.parametrize("dist", ["Exponential", "Weibull"])
+@pytest.mark.parametrize("apart", [1e-3, 1e-4])
+def test_a_long_thin_peak_far_inside_the_limits_stays_one(dist, apart):
+    """Two covariates that nearly agree have coefficients of thousands with
+    standard errors to match, and make up for each other: a peak all the same,
+    that of the fit without limits, and not a likelihood that is level."""
+    rng = np.random.default_rng(2380)
+    z = rng.normal(size=60)
+    Z = np.c_[z, z + apart * rng.normal(size=60)]
+    x = 10 * rng.weibull(1.5, 60) * np.exp(-0.4 * z) + 0.1
+    law = getattr(sp, dist)
+    free = sp.PH(law).fit(x, Z=Z)
+    k = free.k_dist
+    limit = 100 * np.max(np.abs(free.params[k:]))
+    fitter = sp.ProportionalHazardsFitter(
+        "limited",
+        law,
+        LogLinearPhi.phi,
+        "mine",
+        phi_bounds=((-limit, limit),) * 2,
+        phi_param_map={"beta_0": 0, "beta_1": 1},
+        phi_init=lambda Z: np.zeros(2),
+    )
+    model = fitter.fit(x, Z=Z)
+    assert model.neg_ll() == pytest.approx(free.neg_ll(), rel=1e-9)
+    assert model.maximum in ("verified", "not proven")
+
+
+def test_separated_data_of_very_many_units_are_told_too():
+    """With ten million units and more in a group the bend is of rounding in
+    a direction that the group's own scale is steep in."""
+    rng = np.random.default_rng([51, 121])
+    count = int(rng.choice([8, 20, 60]))
+    rng.integers(3)
+    z = np.arange(count) % 2 * 1.0
+    x = np.round(10 * rng.weibull(1.5, count), 2) + 0.1
+    c = (rng.random(count) < 0.2) * 1
+    c[1:4:2] = 0
+    n = 10 ** rng.uniform(0, rng.choice([0.1, 4, 8]), count)
+    c[z == 0] = 1
+    rng.random(), rng.choice(6)
+    size = 10.0 ** rng.integers(-2, 3)
+    fitter = sp.ProportionalHazardsFitter(
+        "limited",
+        sp.Weibull,
+        _ratio,
+        "mine",
+        phi_bounds=((-30 / size, 30 / size),),
+        phi_param_map={"beta_0": 0},
+        phi_init=lambda Z: np.zeros(1),
+    )
+    with pytest.warns(UserWarning, match="maximum"):
+        model = fitter.fit(
+            x, Z=z[:, None] * size, c=c, n=np.round(n).astype(np.int64)
+        )
+    assert model.maximum in ("no finite maximum", "unverified")
