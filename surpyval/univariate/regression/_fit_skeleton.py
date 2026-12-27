@@ -117,6 +117,7 @@ from ._far_start import (
     STARTS_INSIDE,
     FarStart,
     can_begin_below,
+    constant_hazard,
     far_start,
     inside_starts,
     is_far,
@@ -3817,19 +3818,21 @@ def _from_another(
     params: "npt.ArrayLike | None",
     verdict: SearchVerdict,
     start: npt.NDArray,
+    or_higher: bool = False,
 ) -> "tuple[SearchVerdict, npt.NDArray]":
     """``(verdict, start)`` of a fit searched from ``params`` too (if any):
     the answer from there and its start, where it passes the checks or runs
     off, and is higher, else those given. Of one that did not arrive, what a
-    search from there saw run off as high up as it (``_MISSED``) is said."""
+    search from there saw run off as high up as it (``_MISSED``) is said. With
+    ``or_higher``, one that did not arrive is taken as well, for one that did
+    not either and is lower."""
     if params is None:
         return verdict, start
     second = np.asarray(transform(np.asarray(params)), dtype=float)
     other = searched(second)
     if (
-        other.maximum != "unverified"
-        and other.res.fun < verdict.res.fun - GAIN_TOL
-    ):
+        other.maximum != "unverified" or or_higher
+    ) and other.res.fun < verdict.res.fun - GAIN_TOL:
         return other, second
     if (
         other.no_maximum
@@ -4740,6 +4743,20 @@ def fit_log_linear(
                     verdict,
                     init_t,
                 )
+        if (
+            log_linear
+            and direct is None
+            and nothing_bounded(phi_bounds, data.Z)
+            and verdict.maximum not in PASSED_CHECKS
+        ):
+            verdict, init_t = _from_another(
+                searched,
+                lambda params: transform(params)[searched_for],
+                constant_hazard(kind, fitter.dist, data, fixed),
+                verdict,
+                init_t,
+                or_higher=True,
+            )
         if direct is None and ridge and init is None and inside is None:
             far = law()
             if far is not None:
