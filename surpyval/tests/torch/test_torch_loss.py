@@ -964,3 +964,27 @@ def test_a_mixture_with_a_unit_sure_to_fail_2399():
     assert np.all(np.isfinite(without))
     np.testing.assert_allclose(of(late), without, rtol=1e-12)
     assert of(_row((24.0, 24.2, -1, 24.0, INF))) == [0.0] * 7
+
+
+@pytest.mark.parametrize("Q", [0.0, 0.001, 0.05, -0.001, -0.05])
+@pytest.mark.parametrize("c", [1, -1])
+def test_a_generalized_gamma_at_an_age_of_exp_mu_2416(Q, c):
+    # (where abs(zeta) is 0, and its slope was taken as 0)
+    def of(age):
+        given = [
+            torch.tensor(v, dtype=torch.float64, requires_grad=True)
+            for v in (0.0, 0.5, Q)
+        ]
+        loss = spt.nll(
+            sp.GeneralizedGamma,
+            spt.targets(x=[age], c=[c]),
+            dict(zip(("mu", "sigma", "Q"), given)),
+            reduction="sum",
+        )
+        slopes = torch.autograd.grad(loss, given)
+        return np.array([loss.item(), *(v.item() for v in slopes)])
+
+    beside = (of(1 - 1e-6) + of(1 + 1e-6)) / 2
+    np.testing.assert_allclose(of(1.0), beside, rtol=1e-8, atol=1e-9)
+    if Q == 0:
+        assert of(1.0)[1] == pytest.approx(-c * 1.5957691216057308, rel=1e-12)
