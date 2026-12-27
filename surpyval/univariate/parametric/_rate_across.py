@@ -66,7 +66,7 @@ def _sum_by_window(
     plain: bool = False,
 ) -> Any:
     """The ``rate`` at the ``ages`` times their ``weights``, added up for
-    each ``window`` of ``size``. (A window's points follow each other.)"""
+    each ``window`` of ``size``."""
     values = rate(ages.ravel(), onp.repeat(rows, ages.shape[1]))
     if plain:
         found = onp.asarray(unboxed(values), dtype=float).reshape(ages.shape)
@@ -74,8 +74,14 @@ def _sum_by_window(
             window, onp.sum(found * weights, axis=1), minlength=size
         )
     each = np.sum(np.reshape(values, ages.shape) * weights, axis=1)
-    member = window == onp.arange(size)[:, None]
-    return np.dot(member.astype(float), each)
+    # (a line for each window with the places of its pieces, and past them
+    # that of a 0)
+    order = onp.argsort(window, kind="stable")
+    counts = onp.bincount(window, minlength=size)
+    line = onp.arange(int(counts.max())) < counts[:, None]
+    of = onp.full(line.shape, len(window))
+    of[line] = order
+    return np.sum(np.append(each, 0.0)[of], axis=1)
 
 
 def _pieces(
