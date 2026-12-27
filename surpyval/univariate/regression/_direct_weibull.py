@@ -288,11 +288,14 @@ def _spread(v: npt.NDArray, n: npt.NDArray) -> tuple:
     return middle, np.where(spread > 0, spread, 1.0)
 
 
-def solve(kind: str, dist: Any, data: Any) -> "Solved | None":
+def solve(
+    kind: str, dist: Any, data: Any, kept: "list[int] | None" = None
+) -> "Solved | None":
     """The best parameters of the regression of ``kind`` on a Weibull of the
     package's own, ``dist``, for ``data``, a ``SurpyvalData`` with its
     covariates; ``None`` for others, for data with a truncation, and where
-    there is no best one or it was not shown to be.
+    there is no best one or it was not shown to be. With ``kept`` the
+    coefficients of the other covariates are held at 0.
 
     Examples
     --------
@@ -311,10 +314,10 @@ def solve(kind: str, dist: Any, data: Any) -> "Solved | None":
     if data.x_tl.size or data.x_tr.size:
         return None
     with np.errstate(all="ignore"):
-        return _solved(kind, data)
+        return _solved(kind, data, kept)
 
 
-def _solved(kind: str, data: Any) -> "Solved | None":
+def _solved(kind: str, data: Any, kept: "list[int] | None") -> "Solved | None":
     low, high = (np.asarray(v, dtype=float) for v in (data.x_il, data.x_ir))
     parts = [
         (np.asarray(x, dtype=float), np.asarray(Z, dtype=float), n)
@@ -332,6 +335,9 @@ def _solved(kind: str, data: Any) -> "Solved | None":
     x = np.concatenate([x for x, _, _ in parts])
     Z = np.concatenate([Z.reshape(len(v), -1) for v, Z, _ in parts if len(v)])
     n = np.concatenate([np.asarray(n, dtype=float) for _, _, n in parts])
+    columns = Z.shape[1]
+    kept = list(range(columns)) if kept is None else kept
+    Z = Z[:, kept]
     known, running, between, by = sizes
     # A shape goes to 0 only where no failure is known from both sides
     if not known + between or not (
@@ -381,7 +387,9 @@ def _solved(kind: str, data: Any) -> "Solved | None":
     # (the density of the age, not of its log over ``y_by``)
     value += float(n_known @ np.log(x[:known])) + units.failed * np.log(y_by)
     size = max(abs(value), float(np.sum(n)))
-    params = np.concatenate([[scale, b], coefs])
+    params = np.zeros(2 + columns)
+    params[:2] = scale, b
+    params[[2 + j for j in kept]] = coefs
     short_by = not_below_rounding(short_by, size)
     if not (
         np.all(np.isfinite(params)) and scale > 0 and short_by <= PROVEN_WITHIN

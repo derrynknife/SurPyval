@@ -3858,15 +3858,19 @@ def _without_a_search(
     data: SurpyvalData,
     fun: Callable,
     transform: Callable,
+    free: "list[int]",
 ) -> "SearchVerdict | None":
     """The answer of a fit whose likelihood is solved by Newton's steps
     (``_direct_weibull``), proven to be the maximum; ``None`` for any other
     fit, and where the likelihood there is not what the solution says: some
-    function of the family was replaced."""
-    found = solve(kind, fitter.dist, data)
+    function of the family was replaced. ``free`` are the positions of the
+    parameters searched: a coefficient that is not is of a covariate that the
+    others say already, and 0."""
+    k = fitter.k_dist
+    found = solve(kind, fitter.dist, data, [i - k for i in free if i >= k])
     if found is None:
         return None
-    x = np.asarray(transform(found.params), dtype=float)
+    x = np.asarray(transform(found.params), dtype=float)[free]
     if not np.all(np.isfinite(x)):
         return None
     value = float(fun(x))
@@ -4021,9 +4025,14 @@ def fit_log_linear(
             return far_start(kind, fitter.dist, data, began[: fitter.k_dist])
 
         inside = getattr(data, "_inside", None)
-        plain = log_linear and not fixed
+        plain = log_linear and set(fixed) <= set(getattr(fixed, "aliased", ()))
         direct = _without_a_search(
-            kind if plain else "", fitter, data, fun, transform
+            kind if plain else "",
+            fitter,
+            data,
+            fun,
+            transform,
+            free_parameters(fitter, fixed, pmap),
         )
         if direct is not None:
             verdict = direct

@@ -154,6 +154,18 @@ def test_covariates_far_large_and_nearly_equal(model):
 
 
 @pytest.mark.parametrize("model", MODELS, ids=["PH", "AFT"])
+@pytest.mark.filterwarnings("ignore:.*covariate")
+def test_a_covariate_that_the_others_say_already(model):
+    x, Z, c, n = sample(3)
+    plain = model.fit(x, Z, c=c, n=n)
+    twice = np.column_stack([Z, Z @ [1.0, 2.0]])
+    found = model.fit(x, twice, c=c, n=n)
+    assert found.optimizer == "direct"
+    assert np.isnan(found.params[4])
+    np.testing.assert_allclose(found.params[:4], plain.params, rtol=1e-9)
+
+
+@pytest.mark.parametrize("model", MODELS, ids=["PH", "AFT"])
 def test_weights_and_a_unit_running_at_the_start(model, monkeypatch):
     x, Z, c, _ = sample(4, "running")
     x[0], c[0] = 0.0, 1
