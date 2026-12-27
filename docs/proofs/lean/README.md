@@ -41,6 +41,9 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 | A ceiling for all shapes from `B` on: that of other, worse rows at `B`. | Any rows without a failure at a known age, any truncation | `ceiling_from_worse_rows` | `CeilingEnds.lean` |
 | A ceiling for all shapes from `B` on: two closed bounds. | Failures at known ages with any other rows, any truncation, if some row ends early and another starts late | `ceiling_large_shapes` | `CeilingEnds.lean` |
 | Two ends and the strips between them leave no Weibull out. | Any rows | `walk_covers` | `CeilingEnds.lean` |
+| **One LogNormal** | | | |
+| There is a best answer exactly if the mean log age of the failures is later than the middle of the time watched and no one age explains every row: the condition of a Weibull. | Failures at known ages, at least one, and units still running; late entry, and every unit came late | `lognormal_best_iff_late` | `LateNormal.lean` |
+| There is a best answer exactly if no one age explains every row. | The same, but some unit was watched from the start | `lognormal_best_iff_from_start` | `LateNormal.lean` |
 | **A Weibull regression** (`WeibullPH`), any number of covariates of full rank | | | |
 | The peaks in scale, shape and coefficients are, one to one, those of a single curve in the shape. | Any rows, late entry, no right truncation | `ph_peaks_of_curve` | `OneCurvePH.lean` |
 | There is a best scale with best coefficients at every shape, or at none, and a condition on the covariates says which; if at none, there is no top. | The same | `best_iff_notSeparated`, `best_at_every_shape`, `no_top_if_separated` | `Separation.lean` |
@@ -86,6 +89,7 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
   failure has a known age. Theorem 14, Corollaries 5 and 7 and Theorem 15 (c) of that page are not in Lean, nor that the edge has one best law.
 - Which Weibull regressions with right truncation have one curve beyond the shapes of the middle rule. `two_best_at_one_shape` shows that not
   all have.
+- When a LogNormal has a best answer with right truncation, or with units found failed or ranges; and that it has one peak at most (Theorem 8a of `truncated.rst`).
 - When a LogNormal or a Normal regression has a best answer over all spreads. The table says when it has one at a given spread.
 - Any other distribution, and the other families of Theorem 8 of `counting_peaks.rst`.
 - Parts (c) and (d) of Theorem 1 of `counting_peaks.rst` and of `ph_one_curve.rst`: the slopes of the curve, and when a top is a peak.
@@ -238,9 +242,13 @@ shape and `log k` the log of the hazard at the log age 0. (The code moves and sc
   *Name groups* (`NamesGroups`) means that any number for each value of the covariates is a constant plus a mix of them. The usual coding, with a covariate that is
   0 or 1 for each group but the first, does that (`namesGroups_of_dummies`). `shapeBest` is the least upper bound over all scales and coefficients, and that is the
   page's `p(b)`, a sum over the groups (`shapeBest_groups`).
+- `SurpyvalProofs/NormalHazard.lean`: the hazard of the normal law. It rises at a rate between 0 and 1, its log is concave, and it is convex
+  (Sampford's inequality); and what it is far out.
+- `SurpyvalProofs/LateNormal.lean`: Theorem 7 of `truncated.rst` for the LogNormal, with Corollary 2, on the rows of `LateEntry.lean`
+  (`lognormal_best_iff_late`, `lognormal_best_iff_from_start`).
 
 As a check of the definitions, and no part of a proof, the conditions were worked out in Python and compared with what SurPyval's `fit`
-does. It refused exactly the data that have no best answer by these theorems, on 300 random samples for `LateEntry.lean`, 400 for
+does. It refused exactly the data that have no best answer by these theorems, on 300 random samples for `LateEntry.lean`, 300 for `LateNormal.lean`, 400 for
 `Existence.lean`, and with one covariate 387 for `ExistencePH.lean`, 393 for `LateEntryPH.lean`
 and 391 for `OneLookPH.lean`. The log-likelihoods of
 `NormalRegression.lean` agree with SurPyval's on 225 fits to 1.1e-15.

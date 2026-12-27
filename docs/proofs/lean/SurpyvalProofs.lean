@@ -35,3 +35,5 @@ import SurpyvalProofs.CeilingEnds
 import SurpyvalProofs.CeilingNumbers
 import SurpyvalProofs.RareFailures
 import SurpyvalProofs.Groups
+import SurpyvalProofs.NormalHazard
+import SurpyvalProofs.LateNormal
