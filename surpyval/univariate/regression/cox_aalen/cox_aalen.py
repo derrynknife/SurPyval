@@ -315,14 +315,14 @@ def _event_times(
     """The event times, up to the first at which ``X'YX`` is singular
     (``W`` has positive weights, so its rank does not depend on
     ``beta``), or at which its inverse, taken from its entries here
-    (:func:`_pieces`), would have fewer than 4 digits."""
+    (:func:`score_pieces`), would have fewer than 4 digits."""
     times = np.unique(x[(c == 0) & (n > 0)])
     at_risk = RiskSetLeastSquares(x, tl, n, X[:, 1:], times)
     few = np.flatnonzero(at_risk.least <= _FEW_DIGITS)
     return at_risk.times[: few[0] if few.size else None]
 
 
-def _pieces(
+def score_pieces(
     x: npt.NDArray,
     c: npt.NDArray,
     n: npt.NDArray,
@@ -410,7 +410,7 @@ def score(
     the first singular one when ``None``)."""
     times = _event_times(x, c, n, tl, X) if times is None else times
     beta = np.asarray(beta, dtype=float)
-    return _pieces(x, c, n, tl, X, Z, beta, times)["U"]
+    return score_pieces(x, c, n, tl, X, Z, beta, times)["U"]
 
 
 def _solve(
@@ -430,7 +430,7 @@ def _solve(
     where no step is left, it stops there. Returns ``(beta, pieces,
     iterations, converged)``."""
     beta = np.zeros(Z.shape[1])
-    pieces = _pieces(x, c, n, tl, X, Z, beta, times)
+    pieces = score_pieces(x, c, n, tl, X, Z, beta, times)
     if Z.shape[1] == 0:
         return beta, pieces, 0, True
     at_start = pieces["cond"]
@@ -453,7 +453,7 @@ def _solve(
         while True:
             trial = beta + t * step
             try:
-                new = _pieces(x, c, n, tl, X, Z, trial, times)
+                new = score_pieces(x, c, n, tl, X, Z, trial, times)
                 sound = not lost(new["cond"])
             except np.linalg.LinAlgError:
                 sound = False
@@ -596,7 +596,7 @@ def _units(
     return centre, np.sqrt(spread * events)
 
 
-def _groups(X: npt.NDArray) -> npt.NDArray | None:
+def additive_groups(X: npt.NDArray) -> npt.NDArray | None:
     """The group of each row, where the additive covariates only divide
     the units into groups (as many distinct rows of the design ``X`` as
     it has columns, each group then with an additive hazard of its own),
@@ -648,7 +648,7 @@ def _undetermined(
     flat = np.zeros((p, 0))
     for step in (0.0, 0.5, -0.7):
         beta = step / reach / np.arange(1, p + 1)
-        info = _pieces(x, c, n, tl, Xs, Z - centre, beta, times)["I"]
+        info = score_pieces(x, c, n, tl, Xs, Z - centre, beta, times)["I"]
         left, size, _ = finite_svd(info / np.outer(unit, unit))
         low = size <= _rounding(x.size)
         if not np.any(low):
@@ -2076,7 +2076,7 @@ class CoxAalen_(FitterRepr):
         )
         last = float(times[-1])
         if mult_k.size:
-            groups = _groups(X)
+            groups = additive_groups(X)
             rows = x_a, c_a, n_a, tl_a
             none = _undetermined(*rows, X, Zm, times, groups)
             if none.size:

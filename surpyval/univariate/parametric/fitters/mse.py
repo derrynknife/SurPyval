@@ -1,5 +1,6 @@
 import warnings
 from collections.abc import Callable
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -16,6 +17,7 @@ from surpyval.univariate.nonparametric.fleming_harrington import (
 )
 from surpyval.univariate.nonparametric.turnbull import turnbull
 from surpyval.utils import xcnt_to_xrd
+from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.no_maximum import (
     maximum_warnings_quiet,
     quiet_maximum_warnings,
@@ -31,6 +33,7 @@ from . import (
     search_floor,
 )
 from ._least_squares_starts import deeper_start, limit_family
+from .squares_proof import best_exists, is_the_least, least_squares_ceiling
 
 
 def mse_fun(
@@ -122,6 +125,68 @@ def _warn_of_limit(
     )
 
 
+def plotted_points(
+    x: npt.NDArray, c: npt.NDArray, n: npt.NDArray, t: npt.NDArray
+) -> "tuple[npt.NDArray, npt.NDArray]":
+    """The ages that a least-squares fit is made to, and the non-parametric
+    chance of failure by each."""
+    if (-1 in c) or (2 in c):
+        out = turnbull(x, c, n, t, estimator="Fleming-Harrington")
+        F = 1 - out["R"]
+        x = out["x"]
+    else:
+        x, r, d = xcnt_to_xrd(x, c, n, t)
+        R = fleming_harrington(r, d)
+        F = 1 - R
+    mask = np.isfinite(x)
+    return x[mask], F[mask]
+
+
+def _prove(
+    model: "Parametric", x: npt.NDArray, ff: npt.NDArray, res: Any, args: tuple
+) -> "tuple[Any, float | None]":
+    """``res`` with its answer proven to have the least sum of squares of its
+    family, and the most that it can be above the least; or as it is, and
+    ``None``, where that is not proven (``squares_proof``). Where a member is
+    lower, it is that one."""
+    info = model.fitting_info
+    if model.offset or len(info["fixed_idx"]) or x.size > _MOST_PROVEN:
+        return res, None
+    at, value = res.x, float(res.fun)
+    for _ in range(2):
+        params = info["inv_trans"](info["const"](at))
+        found = least_squares_ceiling(model.dist, x, ff, params)
+        if found is None or found.short_by is None:
+            break
+        if found.better is None:
+            if not is_the_least(found, value):
+                break
+            if best_exists(model.dist, x, ff, value) != (True, ""):
+                # (none, not known, or not reached)
+                break
+            if at is not res.x:
+                res.x, res.fun, res.success = at, value, True
+            return res, found.short_by
+        at = info["transform"](found.better)
+        there = float(mse_fun(at, *args)) if np.all(np.isfinite(at)) else None
+        if there is None or not there < value:
+            break
+        value = there
+    return res, None
+
+
+def _theorems(dist: Any) -> "tuple[str, str]":
+    # (that module reads the families of this package)
+    from ..._other_theorems import of_squares
+
+    return of_squares(dist)
+
+
+#: More plotted points than this and the proof is left for later: it would
+#: take longer than the fit
+_MOST_PROVEN = 500
+
+
 def mse(model: "Parametric") -> Any:
     """
     MSE: Mean Square Error
@@ -131,6 +196,10 @@ def mse(model: "Parametric") -> Any:
     This is slightly different in that it fits it to untransformed data on
     the x and y axis. The MPP method fits the curve to the transformed data.
     This is simply fitting a the CDF sigmoid to the nonparametric estimate.
+
+    The first answer is held against every member at once where that is known
+    how to do (``squares_proof``), and is then proven to be the best. What
+    follows is for the other fits.
 
     On few points the sum of squares has more than one valley. A Gumbel
     fitted to failures at 3, 4, 5 and 19 stopped at 0.0729, in the valley of
@@ -160,18 +229,7 @@ def mse(model: "Parametric") -> Any:
     init = model.fitting_info["init"]
     offset = model.offset
 
-    if (-1 in c) or (2 in c):
-        out = turnbull(x, c, n, t, estimator="Fleming-Harrington")
-        F = 1 - out["R"]
-        x = out["x"]
-    else:
-        x, r, d = xcnt_to_xrd(x, c, n, t)
-        R = fleming_harrington(r, d)
-        F = 1 - R
-
-    mask = np.isfinite(x)
-    F = F[mask]
-    x = x[mask]
+    x, F = plotted_points(x, c, n, t)
 
     jac = Gradient(mse_fun)
     hess = hessian(mse_fun)
@@ -187,6 +245,19 @@ def mse(model: "Parametric") -> Any:
     res = fallback_minimize(
         mse_fun, init, args, jac, hess, floor=search_floor(model)
     )
+
+    # Over every member, where that is known how to do
+    res, gap = _prove(model, np.asarray(x), np.asarray(F), res, args)
+    if gap is not None:
+        results = results_of(res, inv_trans(const(res.x)), offset)
+        proof = MaximumCheck.proven(
+            gap, "by a bound on every member of the family"
+        )
+        exists_by, fit_by = _theorems(dist)
+        results["_proof"] = replace(
+            proof, theorem=fit_by, exists_theorem=exists_by
+        )
+        return results
 
     # From a lower valley, if a look over the family finds one
     start = deeper_start(model, x, F, inv_trans(const(res.x)), float(res.fun))
@@ -213,7 +284,19 @@ def mse(model: "Parametric") -> Any:
                 res = again
 
     params = inv_trans(const(res.x))
-    if limit is not None and not beats_limit(res):
+    # None proven from the points alone is said whatever the search reached
+    exists: "bool | None" = None
+    law = ""
+    if not (offset or len(model.fitting_info["fixed_idx"])):
+        exists, law = best_exists(dist, x, F)
+    none = exists is False
+    if limit is not None and (none or not beats_limit(res)):
         _warn_of_limit(model, params, limit, float(res.fun))
 
-    return results_of(res, params, offset)
+    results = results_of(res, params, offset)
+    if none:
+        proof = MaximumCheck.none(
+            f"the squares keep falling towards a law with {law}"
+        )
+        results["_proof"] = replace(proof, theorem=_theorems(dist)[0])
+    return results

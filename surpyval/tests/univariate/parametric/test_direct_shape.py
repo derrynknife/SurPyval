@@ -337,7 +337,7 @@ def test_data_without_a_best_shape_are_refused_as_before(x, c):
         {"offset": True},
         {"lfp": True},
         {"fixed": {"beta": 2.0}},
-        {"how": "MPS"},
+        {"how": "MSE"},
         {"hr": 2.0},
     ],
     ids=lambda options: next(iter(options)),

@@ -26,6 +26,7 @@ _READ = {
     "proofs/counts": "1-21, 23-31, 5a, 15a, 15b, 15c; Lemma 1-5",
     "proofs/cox": "1-8; Lemma D, E",
     "proofs/degradation_joint": "1-26; Lemma 1-7",
+    "proofs/direct_moments_and_spacings": "1-5, 7, 8; Lemma 1-5",
     "proofs/equivalence_ageing": "1-14, 4a, 4b; Lemma 1-3; Proposition 1",
     "proofs/frailty": "1-22, 9a, 13a, 17a, 19a; Lemma 1-6",
     "proofs/gamma_beta_gompertz": "1-18, 7a; Lemma 1-7",
@@ -39,12 +40,14 @@ _READ = {
     "proofs/nonparametric": "1-31; Lemma 1",
     "proofs/number_of_peaks": "1-4; Lemma 1-3",
     "proofs/offsets_mixtures": "1, 3-15, 17, 18",
-    "proofs/other_measures": "1-26; Lemma A, B, C",
+    "proofs/other_measures": "1-33; Lemma A, B, C, D",
     "proofs/ph_one_curve": (
         "1-10, 2a, 5a, 6a, 7a, 7b; Lemma 1-3; Corollary 1, 1a, 2"
     ),
     "proofs/recurrent_frailty": "1-27; Lemma 1-10",
     "proofs/regressions": "1-16; Lemma 3-7; Corollary 1",
+    "proofs/regressions_by_moments": "1-8",
+    "proofs/regressions_by_moments_two_laws": "1-5",
     "proofs/repair": "1-20; Lemma 1-6",
     "proofs/semiparametric": "1-10, 3a, 3b, 5a; Lemma A, B, C",
     "proofs/truncated": (

@@ -205,7 +205,11 @@ def scaled_weights(n: npt.ArrayLike, w: npt.ArrayLike) -> npt.NDArray:
 
 
 def refuse_lr_test(model: Any) -> None:
-    """Refuse the likelihood-ratio test of a penalised ``model``."""
+    """Refuse the likelihood-ratio test of a penalised ``model``, or of one
+    fitted by moments or spacings."""
+    from ._moment_fit import refuse_unless_by_likelihood
+
+    refuse_unless_by_likelihood(model, "likelihood-ratio test")
     penalty = getattr(model, "penalty", None)
     if penalty is not None:
         raise ValueError(
@@ -791,10 +795,14 @@ def _grouped_fit(
 
 def refuse_if_penalised(model: Any) -> None:
     """Raise the refusal of a penalised ``model``'s covariance, bounds or
-    tests (:func:`no_inference_error`); nothing for an unpenalised one."""
+    tests (:func:`no_inference_error`), or of one fitted by moments or
+    spacings; nothing for any other."""
     penalty = getattr(model, "penalty", None)
     if penalty is not None:
         raise no_inference_error(penalty)
+    from ._moment_fit import refuse_unless_by_likelihood
+
+    refuse_unless_by_likelihood(model)
 
 
 class PenalisedModelMixin:
