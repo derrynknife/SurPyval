@@ -167,6 +167,16 @@ v0.37 (unreleased)
   happen without a warning. The chance of such a pair is now worked out in logs. **Fit
   again** if your pairs entered late or were seen in narrow windows. The fault is in every
   release from 0.21 on (#2408).
+- Copula fits count a pair far out in the tails of its margins for its own chance. It
+  counted as if one in 1e10 were the least there is, so that a fit could all but leave such
+  a pair out, without a warning (#2429).
+- **Copula fits count a censored life inside its own truncation window**, as the fits of a
+  single life do. A life found failed (``c=-1``) that entered late counted as if it could
+  have failed from birth on, and one still running (``c=1``) that is in the data only
+  because it failed by ``tr`` as if it could fail at any later age, so a row's chance could
+  be above 1. The estimates of data with such rows change: **fit again** if you have them.
+  Units still running that entered late, the usual case, were right. Other fits can move in
+  their last digits where an interval starts at 0 (#2437).
 - **Bayesian fits with a unit that entered late at a steep hazard, or was seen only because
   it failed early, could give a wrong posterior.** The grid (``method="auto"`` too) of a
   ``Gumbel``, ``GumbelLEV``, ``Gompertz`` or ``Weibull`` could give a survival anywhere
