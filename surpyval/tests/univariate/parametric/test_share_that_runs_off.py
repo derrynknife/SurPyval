@@ -360,3 +360,43 @@ def test_the_best_step_without_windows_is_the_one_in_closed_form():
         assert best_step(data) == pytest.approx(by_ages, abs=1e-7)
         seen += np.isfinite(by_ages)
     assert seen > 50
+
+
+def test_the_best_step_counts_the_weights():
+    """As the likelihood does: scaled to sum to the units."""
+    rows = dict(x=[5, 7, 9, 12, 15, 20, 30], c=[1, -1, 1, -1, -1, 1, 1])
+    counts = [9, 1, 8, 4, 6, 3, 2]
+    by_count = best_step(sp.SurpyvalData(**rows, n=counts, tl=0.5))
+    weighted = best_step(sp.SurpyvalData(**rows, w=counts, tl=0.5))
+    assert weighted == pytest.approx(by_count * 7 / 33, abs=1e-9)
+    assert weighted == pytest.approx(-3.511, abs=1e-3)
+
+
+#: Weights, and entries of their own: the Gamma gathers, just above -8.2307
+WEIGHTED = dict(
+    x=[16.6, 14.6, 21, 15.7, 20.1, 12, 19.1, 5.9, 20.8, 13, 8.2, 5.4]
+    + [19.8, 1.6, 15.3, 23.6, 16, 27.4, 15.2, 20.8, 10.9, 4.8, 14.1, 11.4],
+    c=[1, -1, 1, 1, -1, 1, -1, -1, 1, 1, -1, 1]
+    + [1, -1, 1, 1, -1, 1, -1, 1, -1, 1, -1, 1],
+    tl=[4.98, -INF, -INF, -INF, -INF, 3.6, -INF, -INF, -INF, -INF, -INF, 1.62]
+    + [5.94, 0.48, 4.59, 7.08, -INF, 8.22, -INF, 6.24, -INF, 1.44, -INF, 3.42],
+    w=[1.98, 2.98, 0.66, 0.95, 1.27, 0.67, 1.7, 0.89, 2.57, 1.87, 1.47, 1.6]
+    + [0.96, 2.89, 0.94, 1.49, 1.78, 1.9, 0.24, 1.55, 2.32, 2.14, 2.8, 2.22],
+)
+#: The ExpoWeibull runs to a power law that stops at an age, above every step
+TO_A_POWER_LAW = dict(
+    x=[13.7, 18.5, 27.9, 11.5, 26.6, 10.8, 22.2, 2.8, 19.3, 12.9, 4.9, 34.5]
+    + [4.3, 11.4, 16, 17.7, 15.7, 6.8, 18.3, 17.2, 3.4, 7.1, 4.7, 10.3],
+    c=[-1, 1, 1, 1, 1, -1, 1, -1, 1, -1, 1, 1]
+    + [1, 1, 1, -1, -1, 1, -1, -1, 1, -1, 1, -1],
+    tl=0.04,
+)
+
+
+@pytest.mark.parametrize(
+    "dist, rows", [(sp.Gamma, WEIGHTED), (sp.ExpoWeibull, TO_A_POWER_LAW)]
+)
+def test_a_fit_on_its_way_to_a_limit_is_not_given(dist, rows):
+    """Both were "not proven", without a word."""
+    with pytest.raises(NoFiniteMaximumError, match=REFUSED):
+        dist.fit(lfp=True, **rows)

@@ -210,7 +210,7 @@ def best_step(surv_data: SurpyvalData) -> float:
     xl, xr, c = _rows_as_read(surv_data)
     tl = np.asarray(surv_data.tl, dtype=float)
     tr = np.asarray(surv_data.tr, dtype=float)
-    n = np.asarray(surv_data.n, dtype=float)
+    n = np.asarray(surv_data._likelihood_counts(), dtype=float)
     low = np.maximum(np.where(c == -1, -np.inf, xl), tl)
     high = np.minimum(np.where(c == 1, np.inf, xr), tr)
     ages = np.unique(np.concatenate([low, high, tl, tr]))
@@ -689,15 +689,23 @@ class FitInputsMixin:
     def _refuse_below_a_step(
         self, surv_data: SurpyvalData, results: dict, told: dict
     ) -> None:
-        """Refuse a fit with a limited share that is not shown to be above
-        every step (:func:`best_step`), on data that one failure time explains
-        (:meth:`_share_at_one_time`) and that nothing else reads."""
+        """Refuse a fit with a limited share, on data that one failure time
+        explains (:meth:`_share_at_one_time`) and that nothing else reads, but
+        an ordinary peak above every step (:func:`best_step`). A fit above
+        them that is no peak is on its way to another limit: an ExpoWeibull's
+        to a power law that stops at an age."""
         if not told["lfp"] or told["zi"]:
             return
         region = self._unread_share(surv_data, told["offset"], told["hr"])
         if region is None:
             return
-        if not -float(results["_neg_ll"]) > best_step(surv_data) + 1e-6:
+        above = -float(results["_neg_ll"]) - best_step(surv_data)
+        params, share = results["params"], float(results["lfp_p"])
+        kept = above > 1e-6 and (
+            bool(told["offset"])
+            or is_ordinary_peak(self, surv_data, params, 0.0, share, 1.0)
+        )
+        if not kept:
             raise NoFiniteMaximumError(self._one_time_words(region))
 
     def _point_mass_region(
