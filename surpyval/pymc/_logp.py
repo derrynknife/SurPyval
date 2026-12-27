@@ -34,12 +34,15 @@ class Family:
     and ``centre(pt, *params)``: a point inside the support where ``F``
     and ``S`` are both strictly between 0 and 1 (and their logs have
     finite derivatives) for any parameters, the stand-in at which a
-    window's bound is evaluated where the bound itself must not be."""
+    window's bound is evaluated where the bound itself must not be.
+    ``large``: whether the graphs of ``F`` and ``S`` are so large that they
+    are better worked out for several ages at once."""
 
     log_df: Callable[..., Any]
     log_sf: Callable[..., Any]
     log_ff: Callable[..., Any]
     centre: Callable[..., Any]
+    large: bool = False
 
 
 def negated(pt: Any, truth: Any) -> Any:
@@ -54,12 +57,18 @@ def log1mexp(pt: Any, d: Any) -> Any:
     2012): ``log(-expm1(d))`` above ``-log 2`` and ``log1p(-exp(d))``
     below it, each fed only the arguments of its own branch."""
     near = d > -_LOG2
-    d_near = pt.switch(near, d, -1.0)
+    # (next to 0 by the first terms of its series: pytensor makes an op of its
+    # own of log(-expm1(d)), whose slope there is NaN where JAX takes it)
+    tiny = d > -1e-6
+    d_near = pt.switch(pt.and_(near, negated(pt, tiny)), d, -0.5)
     d_far = pt.switch(near, -1.0, d)
-    # (abs and not minus: pytensor makes an op of its own of log(-expm1(d)),
-    # whose slope is NaN next to 0 where JAX takes it)
-    by_expm1 = pt.log(pt.abs(pt.expm1(d_near)))
-    return pt.switch(near, by_expm1, pt.log1p(-pt.exp(d_far)))
+    d_tiny = pt.switch(tiny, d, -1e-6)
+    by_series = pt.log(-d_tiny) + d_tiny / 2.0
+    return pt.switch(
+        tiny,
+        by_series,
+        pt.switch(near, pt.log(-pt.expm1(d_near)), pt.log1p(-pt.exp(d_far))),
+    )
 
 
 def _log_ndtr(pt: Any, z: Any) -> Any:
@@ -158,7 +167,7 @@ def _ig_log_ff(pt: Any, x: Any, mu: Any, lam: Any) -> Any:
     # pytensor of PyMC 5 are 0 / 0 where both terms are below exp(-745))
     first = _log_ndtr(pt, a)
     second = 2.0 * lam / mu + _log_ndtr(pt, -b)
-    return first + pt.log1p(pt.exp(second - first))
+    return first + pt.softplus(second - first)
 
 
 def _ig_log_sf(pt: Any, x: Any, mu: Any, lam: Any) -> Any:
@@ -253,9 +262,34 @@ def _still() -> Any:
     not last (``_still.py``)."""
     from importlib import import_module
 
-    if int(import_module("pytensor").__version__.split(".")[0]) >= 3:
+    if not _old_pytensor():
         return import_module("pytensor.gradient").disconnected_grad
     return import_module("surpyval.pymc._still").still
+
+
+def _old_pytensor() -> bool:
+    """Whether this is the pytensor of PyMC 5."""
+    from importlib import import_module
+
+    return int(import_module("pytensor").__version__.split(".")[0]) < 3
+
+
+def _with_slopes(pt: Any, *of: Any) -> Any:
+    """0, with the ``slope`` given in each ``(less, slope)``, ``less`` a
+    variable less its own value.
+
+    The second derivatives are not given: they would be 0, and wrong without
+    a word. So there is a term beside it that is 0 with slopes of 0, and that
+    has no second derivative, in one of the variables or in two: pytensor has
+    none of ``gammainc`` in the shape, and says so. With PyMC 5 it is NaN (the
+    term is lighter there; numba, which runs PyMC 6, takes NaN for a number
+    that cannot be)."""
+    out = sum(slope * less for less, slope in of)
+    less = sum(less for less, _ in of)
+    if _old_pytensor():
+        return out + pt.abs(less) ** 1.5
+    refuses = pt.gammainc(1.0 + less, 1.0)
+    return out + less * (refuses - _still()(refuses))
 
 
 def _gamma_pq(pt: Any, a: Any, y: Any) -> Any:
@@ -268,8 +302,8 @@ def _gamma_pq(pt: Any, a: Any, y: Any) -> Any:
 
     The pytensor of PyMC 5 has the slope of both in ``a`` wrong in the tails,
     and NaN from a shape of a few hundred (pytensor's issue 2579, mended
-    since). There the slope is a difference of the sixth order of the smaller
-    of the two, good to 1e-9."""
+    since). There the slope is a difference of the fourth order of the smaller
+    of the two, good to 1e-8."""
     from importlib import import_module
 
     still = _still()
@@ -280,27 +314,22 @@ def _gamma_pq(pt: Any, a: Any, y: Any) -> Any:
     # puts what is inside such an op in its place before it differentiates)
     a_, y_ = still(a), still(y)
     safe = pt.switch(y_ > 0, y_, 1.0)
-    # a step of a hundredth of the scale on which log P changes
+    # a step of 0.3% of the scale on which log P changes
     apart = pt.switch(y_ > 0, pt.abs(pt.log(safe) - pt.log(a_)), 0.0)
-    step = 0.01 / (1.0 / a_ + 1.0 / pt.sqrt(a_) + apart)
+    step = 0.003 / (1.0 / a_ + 1.0 / pt.sqrt(a_) + apart)
+    # (the other of the two is asked for at 0, where it costs nothing)
+    upper = y_ > a_
+    y_p, y_q = pt.switch(upper, 0.0, y_), pt.switch(upper, y_, 0.0)
     p, q = 0.0, 0.0
-    for k, weight in ((1, 45.0), (2, -9.0), (3, 1.0)):
+    for k, weight in ((1, 8.0), (2, -1.0)):
         up, down = a_ + k * step, a_ - k * step
-        p = p + weight * (pt.gammainc(up, y_) - pt.gammainc(down, y_))
-        q = q + weight * (pt.gammaincc(down, y_) - pt.gammaincc(up, y_))
-    by_a = pt.switch(y_ > a_, q, p) / (60.0 * step)
+        p = p + weight * (pt.gammainc(up, y_p) - pt.gammainc(down, y_p))
+        q = q + weight * (pt.gammaincc(down, y_q) - pt.gammaincc(up, y_q))
+    by_a = pt.switch(upper, q, p) / (12.0 * step)
     by_y = pt.switch(
         y_ > 0, pt.exp((a_ - 1.0) * pt.log(safe) - y_ - pt.gammaln(a_)), 0.0
     )
-    # 0, with the slopes of P. The last two terms and their slopes are 0, and
-    # their second derivatives NaN: those of P are not here, and would be
-    # wrong without a word.
-    change = (
-        still(by_a) * (a - a_)
-        + still(by_y) * (y - y_)
-        + pt.abs(a - a_) ** 1.5
-        + pt.abs(y - y_) ** 1.5
-    )
+    change = _with_slopes(pt, (a - a_, still(by_a)), (y - y_, still(by_y)))
     return (
         still(pt.gammainc(a_, y_)) + change,
         still(pt.gammaincc(a_, y_)) - change,
@@ -324,6 +353,8 @@ def _log_gamma_tails(pt: Any, a: Any, y: Any) -> Any:
     of the integral, away from the mode, of the density over that at ``y``. In
     the log of the variable it falls nearly as an exponential, so a few nodes
     of Gauss and Laguerre have it to rounding."""
+    from importlib import import_module
+
     from numpy.polynomial.laguerre import laggauss
 
     still = _still()
@@ -334,8 +365,14 @@ def _log_gamma_tails(pt: Any, a: Any, y: Any) -> Any:
     a_n, y_n = pt.switch(far, 1.0, a), pt.switch(far, 1.0, y)
     p, q = _gamma_pq(pt, a_n, y_n)
     log_p, log_q = pt.log(p), pt.log(q)
-    # far out (Q(1, 600) on the other rows)
-    a_f, y_f = pt.switch(far, a_, 1.0), pt.switch(far, y_, 600.0)
+    # The rows that are far out, as a rule none (under JAX all of them, the
+    # others at Q(1, 600), and dropped)
+    where = far.flatten()
+    at = import_module("surpyval.pymc._rows").rows_first(where)
+    held = where[at]
+    a_r, y_r = a.flatten()[at], y.flatten()[at]
+    a_f = pt.switch(held, still(a_r), 1.0)
+    y_f = pt.switch(held, still(y_r), 600.0)
     above = y_f > a_f
     t, weight = laggauss(_LAGUERRE)
     # log s = log y +- t / gap
@@ -351,12 +388,18 @@ def _log_gamma_tails(pt: Any, a: Any, y: Any) -> Any:
     # what it makes of them.)
     by_a = pt.log(y_f) + pt.dot(part * u, weight) / whole - pt.psi(a_f)
     by_y = pt.switch(above, -1.0, 1.0) * gap / (y_f * whole)
-    by_a, by_y = pt.switch(far, by_a, 1.0), pt.switch(far, by_y, 1.0)
-    tail = still(tail) + still(by_a) * (a - a_) + still(by_y) * (y - y_)
+    tail = still(tail) + _with_slopes(
+        pt, (a_r - still(a_r), still(by_a)), (y_r - still(y_r), still(by_y))
+    )
     rest = pt.log1p(-pt.exp(tail))
+
+    def every(values: Any) -> Any:
+        out = pt.set_subtensor(pt.zeros_like(where, dtype=float)[at], values)
+        return out if far.ndim == 1 else out.reshape(far.shape, ndim=far.ndim)
+
     return (
-        pt.switch(far, pt.switch(above, rest, tail), log_p),
-        pt.switch(far, pt.switch(above, tail, rest), log_q),
+        pt.switch(far, every(pt.switch(above, rest, tail)), log_p),
+        pt.switch(far, every(pt.switch(above, tail, rest)), log_q),
     )
 
 
@@ -545,6 +588,7 @@ GENERALIZED_GAMMA = Family(
     log_sf=lambda pt, x, mu, sigma, Q: _gg_tails(pt, x, mu, sigma, Q)[0],
     log_ff=lambda pt, x, mu, sigma, Q: _gg_tails(pt, x, mu, sigma, Q)[1],
     centre=lambda pt, mu, sigma, Q: pt.exp(mu),
+    large=True,
 )
 
 # By SurPyval's distribution name (``dist.name``).

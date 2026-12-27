@@ -224,10 +224,7 @@ def test_the_two_ways_meet_2399(first):
     log_s, by_shape, by_rate, log_f, _, ff_by_rate = _tails("Gamma")(
         y, shapes, np.ones(y.size)
     )
-    assert np.all(np.isfinite([log_s, by_rate, log_f, ff_by_rate]))
-    if not first:
-        # (no slope at the first in the pytensor of PyMC 5: shape 1e4)
-        assert np.all(np.isfinite(by_shape))
+    assert np.all(np.isfinite([log_s, by_shape, by_rate, log_f, ff_by_rate]))
     for values in (log_s, by_rate):
         for one in values.reshape(4, 60):
             # smooth: no step where the way changes
@@ -287,19 +284,27 @@ def test_the_slopes_inside_a_model_2426():
                 assert slopes[k] == pytest.approx(right, rel=1e-5, abs=1e-5)
 
 
-def test_a_model_has_no_second_derivatives_that_are_wrong_2426():
+@pytest.mark.parametrize(
+    "x, c, alpha",
+    [
+        ([5.0, 60.0], [1, 1], 4.0),
+        # the far row alone beside failures: nothing else to refuse for it
+        ([8.0, 9.0, 10.0, 11.0, 60.0], [0, 0, 0, 0, 1], 4.0),
+        ([8.0, 9.0, 10.0, 11.0, 0.01], [0, 0, 0, 0, -1], 8.0),
+    ],
+)
+def test_no_second_derivative_is_wrong_without_a_word_2426(x, c, alpha):
     # (they are refused, or NaN; the slopes above are given as they are)
     a, b = pt.dscalars("a", "b")
-    term = log_likelihood(sp.Gamma, x=[5.0, 60.0], c=[1, 1], alpha=a, beta=b)
-    try:
-        second = pytensor.grad(pytensor.grad(term, a), a)
-        value = pytensor.function([a, b], second)(4.0, 0.8)
-    except (NotImplementedError, AttributeError):
-        return
-    except Exception as error:  # pytensor's own, of either version
-        assert "NotDefined" in type(error).__name__
-        return
-    assert np.isnan(value)
+    term = log_likelihood(sp.Gamma, x=x, c=c, alpha=a, beta=b)
+    for by in (a, b):
+        try:
+            second = pytensor.grad(pytensor.grad(term, by), a)
+            value = pytensor.function([a, b], second)(alpha, 0.8)
+        except Exception as error:  # pytensor's own, of either version
+            assert "NotDefined" in type(error).__name__
+            continue
+        assert np.isnan(value)
 
 
 def test_the_slopes_under_jax_2426():
