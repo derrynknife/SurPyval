@@ -54,6 +54,10 @@ FEWEST_EFOLDS = 7.0
 #: Nor is it of a walk that has used up the most points.
 SMALLEST_STEP = FIRST_STEP / 64.0
 MOST_POINTS = 200
+#: A walk ends where the profile, having risen, has gained nothing over so
+#: many steps, none shorter than ``FEWEST_EFOLDS``: it is at its limit, to
+#: the last place, and each point further out takes longer to find.
+LEVEL_STEPS = 2
 #: Newton steps on the other parameters at each point of the profile, and
 #: the gain (per unit of the objective) their quadratic model must promise
 #: for another.
@@ -90,7 +94,10 @@ def from_log(w: float) -> float:
 
 
 def filled_derivatives(
-    fun: Callable, x: npt.ArrayLike, floor: "float | npt.ArrayLike" = 1.0
+    fun: Callable,
+    x: npt.ArrayLike,
+    floor: "float | npt.ArrayLike" = 1.0,
+    lost: "set[int] | None" = None,
 ) -> "tuple[npt.NDArray, npt.NDArray] | None":
     """:func:`search_derivatives` of ``fun`` at ``x``, with each column of
     the Hessian that autograd cannot give finitely taken by central
@@ -99,15 +106,25 @@ def filled_derivatives(
     fit). A baseline parameter far along its search scale overflows in
     autograd's second derivatives, not its first: a WeibullPO's alpha at
     1e-127, ``1 / alpha^2`` in the chain rule (#710). ``None`` where the
-    gradient is not finite either."""
+    gradient is not finite either.
+
+    ``lost`` takes the columns that autograd could not give. Where all are
+    in it, from a look nearby, autograd is not asked for them again: that is
+    over half of the time a look takes."""
     at = np.asarray(x, dtype=float)
-    derivatives = search_derivatives(fun, at)
+    if lost is not None and len(lost) == at.size > 0:
+        derivatives = _gradient_alone(fun, at)
+    else:
+        derivatives = search_derivatives(fun, at)
     if derivatives is None:
         return None
     H, g = derivatives
     if not np.all(np.isfinite(g)):
         return None
     bad = np.flatnonzero(~np.all(np.isfinite(H), axis=0))
+    if lost is not None:
+        lost.clear()
+        lost.update(bad.tolist())
     if not bad.size:
         return derivatives
     scale = np.maximum(
@@ -134,6 +151,18 @@ def filled_derivatives(
     return H, g
 
 
+def _gradient_alone(
+    fun: Callable, at: npt.NDArray
+) -> "tuple[npt.NDArray, npt.NDArray] | None":
+    """What :func:`search_derivatives` gives where no column of the Hessian
+    can be had."""
+    try:
+        g = np.asarray(grad(fun)(at), dtype=float)
+    except (TypeError, ValueError, ArithmeticError):
+        return None
+    return np.full((at.size, at.size), np.nan), g
+
+
 def _scaled_newton_step(H: npt.NDArray, g: npt.NDArray) -> npt.NDArray:
     """A Newton step ``-H^{-1} g`` in units where ``H``'s diagonal is 1,
     with each eigenvalue of ``H`` taken as its size, at least ``1e-12`` of
@@ -147,7 +176,11 @@ def _scaled_newton_step(H: npt.NDArray, g: npt.NDArray) -> npt.NDArray:
 
 
 def profile_point(
-    fun: Callable, guess: npt.ArrayLike, j: int, w: float
+    fun: Callable,
+    guess: npt.ArrayLike,
+    j: int,
+    w: float,
+    lost: "set[int] | None" = None,
 ) -> "tuple[float, npt.NDArray] | None":
     """``(f, y)``: the least value of ``fun`` with parameter ``j`` held at
     ``from_log(w)``, and the point where it is, by Newton's method on the
@@ -170,9 +203,10 @@ def profile_point(
         f = float(fun(y))
         if not np.isfinite(f):
             return None
+        lost = set() if lost is None else lost
         for _ in range(NEWTON_STEPS if others else 0):
             v = y[others]
-            derivatives = filled_derivatives(holding, v)
+            derivatives = filled_derivatives(holding, v, lost=lost)
             if derivatives is None:
                 return None
             H, g = derivatives
@@ -306,13 +340,17 @@ def walk_profile(
     floors = np.broadcast_to(np.asarray(floor, dtype=float), at.shape)
 
     def point(guess: npt.NDArray, w: float) -> "tuple | None":
-        return profile_point(fun, guess, j, w)
+        return profile_point(fun, guess, j, w, lost)
+
+    lost: set[int] = set()
+    # (a step halved starts from the same point again: its tangent is kept)
+    tangents: dict[float, Any] = {}
 
     def towards(points: "list[tuple]", w: float) -> "tuple | None":
         """The profile's point at ``w``, from the line through the last of
         ``points``."""
         wb, _, yb = points[-1]
-        slope = _tangent(fun, yb, j, wb)
+        slope = _kept_tangent(tangents, fun, yb, j, wb)
         if slope is None and len(points) > 1:
             wa, _, ya = points[-2]
             slope = (yb - ya) / (wb - wa)
@@ -377,11 +415,36 @@ def walk_profile(
             return ProfileVerdict("interior", OptimizeResult(x=y, fun=f))
         past = risen or past
         points.append(found)
+        if _is_level(points, tol):
+            break
     else:
         return _run_off(points, j, one_sided, floors, tol)
     if abs(points[-1][0] - w0) < FEWEST_EFOLDS:
         return None
     return _run_off(points, j, one_sided, floors, tol)
+
+
+def _kept_tangent(
+    kept: "dict[float, Any]", fun: Callable, y: npt.NDArray, j: int, w: float
+) -> "npt.NDArray | None":
+    """:func:`_tangent`, or the one ``kept`` where it was last taken at
+    ``w``."""
+    if w not in kept:
+        kept.clear()
+        kept[w] = _tangent(fun, y, j, w)
+    return kept[w]
+
+
+def _is_level(points: "list[tuple]", tol: float) -> bool:
+    """Whether the profile has risen, and then gained nothing over the last
+    ``LEVEL_STEPS`` steps between ``points``."""
+    last = points[-LEVEL_STEPS - 1 :]
+    if len(points) <= LEVEL_STEPS + 1 or not points[0][1] - last[0][1] > tol:
+        return False
+    return all(
+        abs(b[0] - a[0]) >= FEWEST_EFOLDS and abs(a[1] - b[1]) <= tol
+        for a, b in zip(last, last[1:])
+    )
 
 
 def _run_off(
