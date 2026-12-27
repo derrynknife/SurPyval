@@ -47,8 +47,12 @@ from surpyval.univariate.parametric.fitters.concave import (
     flat_of,
     prove_in,
 )
+from surpyval.univariate.parametric.fitters.direct_shape import (
+    DIRECT,
+    Solved,
+    solve,
+)
 from surpyval.univariate.parametric.fitters.one_peak import prove_one_peak
-from surpyval.univariate.parametric.fitters.one_way import Solved, solve
 from surpyval.univariate.parametric.fitters.runaway import (
     runaway_coefficients,
     search_derivatives,
@@ -2441,7 +2445,7 @@ def _without_a_search(
     model: "Parametric",
 ) -> "tuple[_Search, Solved] | None":
     """The answer of a plain fit whose likelihood has a direct solution
-    (``fitters.one_way``), as a search's and as it was found;
+    (``fitters.direct_shape``), as a search's and as it was found;
     ``None`` for any other fit, and where the likelihood there is not what
     the solution says: some function of the family was replaced."""
     if not _is_plain(model) or not len(model.fitting_info["init"]):
@@ -2470,7 +2474,7 @@ def _without_a_search(
         nit=found.evaluations - 1,
         nfev=found.evaluations,
     )
-    return _Search(res, "Newton (one-way)", True), found
+    return _Search(res, DIRECT, True), found
 
 
 def mle(model: "Parametric") -> Any:

@@ -1,6 +1,7 @@
-"""The Weibull fit without a search (``fitters.one_way``), against the
-theorems of ``docs/proofs/weibull_one_way.rst``, exact arithmetic of many
-digits and the search."""
+"""The Weibull fit without a search (``fitters.direct_shape``), against
+arithmetic of many digits, the search, and the steps that go one way to the
+same shape, whose theorems (``docs/proofs/weibull_one_way.rst``) are held
+here too."""
 
 import warnings
 from decimal import Decimal, localcontext
@@ -11,7 +12,7 @@ import pytest
 import surpyval as sp
 from surpyval.univariate.parametric.distributions.weibull import Weibull_
 from surpyval.univariate.parametric.fitters import mle as mle_module
-from surpyval.univariate.parametric.fitters import one_way
+from surpyval.univariate.parametric.fitters import direct_shape
 
 LAWS = ("Weibull", "Gumbel", "GumbelLEV")
 RUNNING = {"Weibull": 1, "Gumbel": 1, "GumbelLEV": -1}
@@ -33,16 +34,17 @@ def sample(rng, law, n, share):
 def shape(u, n, failures):
     """The shape, its gap and the evaluations, the failures being the first
     of the units."""
-    found = one_way.shapes_of(u, np.arange(len(u)) < failures, n)
+    found = direct_shape.shapes_of(u, np.arange(len(u)) < failures, n)
     return tuple(float(each[0]) for each in found if each is not found.centre)
 
 
 def newton(u, n, b, shorter):
     """Where a step from ``b`` leads, by Theorem 2."""
-    top, b = np.array([u.max()]), np.array([b])
-    at = one_way._sums(u[None, :], n[None, :], top, b)
-    less = shorter * at.moment / at.size
-    return float((b - at.p / (at.rise + less * at.p))[0])
+    v = b * u
+    w = n * np.exp(v - b * u.max())
+    size, moment, rise = w.sum(), w @ u, (w * u) @ v
+    p = b * moment - size
+    return b - p / (rise + shorter * moment / size * p)
 
 
 def root_of(u, n, near):
@@ -139,30 +141,30 @@ def test_the_root_is_right_to_the_last_digits(share):
         failed = data["c"] == 0
         y = np.log(data["x"])
         u = y - np.average(y[failed], weights=data["n"][failed])
-        found = one_way.shapes_of(y, failed, data["n"])
+        found = direct_shape.shapes_of(y, failed, data["n"])
         b, _, gap, asked = (float(each[0]) for each in found)
         assert abs(float(root_of(u, data["n"], b) / Decimal(b)) - 1) < 1e-12
         assert 0 <= gap < 1e-20
         most = max(most, asked)
-    assert most <= 20
+    assert most <= 6
 
 
 def test_many_samples_at_once():
     """Each row of counts is a sample of its own: resamples, one of a single
-    age, one without a failure and one with too many running units."""
+    age, one without a failure and one with very many running units."""
     rng = np.random.default_rng([2407, 7])
     data = sample(rng, "Weibull", 25, 0.4)
     y, failed = np.log(data["x"]), data["c"] == 0
     n = rng.multinomial(25, np.full(25, 0.04), size=60).astype(float)
     n[0] = 7.0 * (np.arange(25) == np.flatnonzero(failed)[1])
     n[1] = np.where(failed, 0.0, 1.0)
-    n[2] = np.where(failed, 1.0, 1e9)
-    together = one_way.shapes_of(y, failed, n)
-    assert np.isnan(together.shape[:3]).all()
-    assert np.isfinite(together.shape[3:]).all()
+    n[2] = np.where(failed, 1.0, 1e9)  # (many running units are no bar)
+    together = direct_shape.shapes_of(y, failed, n)
+    assert np.isnan(together.shape[:2]).all()
+    assert np.isfinite(together.shape[2:]).all()
     for i in range(len(n)):
         alone = n[i] > 0
-        one = one_way.shapes_of(y[alone], failed[alone], n[i][alone])
+        one = direct_shape.shapes_of(y[alone], failed[alone], n[i][alone])
         np.testing.assert_allclose(one.shape[0], together.shape[i], rtol=1e-12)
 
 
@@ -178,7 +180,38 @@ def test_nearly_all_failures_at_one_age(y, n, best):
     ever."""
     model = sp.Weibull.fit(np.exp(y), n=n)
     np.testing.assert_allclose(model.params, best, rtol=1e-7)
-    assert model.maximum == "verified" and model.res.nfev <= 12
+    assert model.maximum == "verified" and model.res.nfev <= 8
+
+
+def test_any_data_take_few_looks():
+    """Samples built to be hard: 3 to 6 ages, up to ten million units at one
+    of them, those at some ages still running. The steps that go one way
+    need up to 127 looks on such data; they end at the same shape."""
+    rng, most = np.random.default_rng([2407, 9]), 0
+    for _ in range(300):
+        k = int(rng.integers(2, 6))
+        u = np.r_[
+            -(10 ** rng.uniform(-2, 2, k - 1)), 0, 10 ** rng.uniform(-3, 1)
+        ]
+        n = np.round(
+            10 ** np.r_[rng.uniform(0, 3, k - 1), rng.uniform(0, 7, 2)]
+        )
+        failed = rng.random(k + 1) < 0.6
+        failed[rng.integers(k + 1)] = True
+        found = direct_shape.shapes_of(u, failed, n)
+        b, centre, gap, looks = (float(each[0]) for each in found)
+        if np.isnan(b):
+            assert u.max() <= np.average(u[failed], weights=n[failed]) + 1e-12
+            continue
+        assert 0 <= gap < 1e-15 * n.sum()
+        most = max(most, looks)
+        running = n[~failed].sum() / n[failed].sum()
+        shorter = max(0.0, 0.5 * np.log(max(running, 1e-9) / 10.0))
+        if shorter <= 8:
+            # (one step from a little above ends a little nearer)
+            after = newton(u - centre, n, b * (1 + 1e-6), shorter)
+            assert b * (1 - 1e-12) <= after <= b * (1 + 1e-6)
+    assert 5 <= most <= 12
 
 
 def test_two_failures_have_a_formula():
@@ -196,7 +229,7 @@ def test_a_fit_is_what_the_search_found(law, share, monkeypatch):
         rng = np.random.default_rng([2407, 2, seed])
         data = sample(rng, law, int(rng.integers(5, 60)), share)
         direct = getattr(sp, law).fit(**data)
-        assert direct.optimizer == "Newton (one-way)"
+        assert direct.optimizer == "direct"
         with monkeypatch.context() as patch:
             patch.setattr(mle_module, "_without_a_search", lambda model: None)
             searched = getattr(sp, law).fit(**data)
@@ -276,7 +309,7 @@ def test_ages_next_to_one_another():
 )
 def test_data_without_a_best_shape_are_refused_as_before(x, c):
     data = sp.SurpyvalData(x, c=c)
-    assert one_way.solve(sp.Weibull, data) is None
+    assert direct_shape.solve(sp.Weibull, data) is None
     with pytest.raises(ValueError, match="has no maximum on this data"):
         sp.Weibull.fit(x, c=c)
 
@@ -298,7 +331,7 @@ def test_data_without_a_best_shape_are_refused_as_before(x, c):
 )
 def test_other_fits_are_searched_for(options):
     model = sp.Weibull.fit([3.0, 5.0, 8.0, 9.0, 12.0], **options)
-    assert model.optimizer != "Newton (one-way)"
+    assert model.optimizer != "direct"
 
 
 def test_a_law_of_the_users_own_is_searched_for(monkeypatch):
@@ -306,7 +339,7 @@ def test_a_law_of_the_users_own_is_searched_for(monkeypatch):
         pass
 
     x = [3.0, 5.0, 8.0, 9.0, 12.0]
-    assert Mine("Mine").fit(x).optimizer != "Newton (one-way)"
+    assert Mine("Mine").fit(x).optimizer != "direct"
 
     # A function of ours that is replaced: the likelihood is another one
     real = Weibull_.log_df
@@ -315,7 +348,7 @@ def test_a_law_of_the_users_own_is_searched_for(monkeypatch):
         return real(self, x, alpha, beta) - 0.1 * beta
 
     monkeypatch.setattr(Weibull_, "log_df", doubled)
-    assert sp.Weibull.fit(x).optimizer != "Newton (one-way)"
+    assert sp.Weibull.fit(x).optimizer != "direct"
 
 
 def test_a_bootstrap_takes_the_same_way():
@@ -323,4 +356,4 @@ def test_a_bootstrap_takes_the_same_way():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         boot = sp.Weibull.fit(x).bootstrap(20, random_state=1)
-    assert {m.optimizer for m in boot.models} == {"Newton (one-way)"}
+    assert {m.optimizer for m in boot.models} == {"direct"}

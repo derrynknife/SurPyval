@@ -1,20 +1,25 @@
-"""The maximum-likelihood fit of a Weibull, solved without a search.
+"""The maximum-likelihood fit of a Weibull, worked out without a search.
 
 With failures at known ages and units still running (no windows, no
 intervals) the best scale at each shape ``b`` is a formula, and the best
-shape is the one root of one rising function. Let ``u`` be the log age less
-the mean log age of the failures, and ``v = b u``. Then
+shape is the one root of one equation. Let ``u`` be the log age less the mean
+log age of the failures, and ``m`` the mean of ``u`` over the units of both
+kinds, each with the weight ``n e^(b u)``. Then the best shape is where
 
-    P(b) = sum n e^v (v - 1) = 0,
+    b m = 1.
 
-summed over the units of both kinds with their counts ``n``. Newton's method
-on it goes one way: from any start above the root every step goes down, and
-none passes the root, so that no step has to be checked. Where there are more
-than ``_FEW`` running units to a failure that is shown for ``e^(ab) P(b)``,
-which has the same root and somewhat shorter steps, ``a`` growing with the log
-of how many there are. From a start below the root one step leads above it.
-The proofs are in
-``docs/proofs/weibull_one_way.rst``.
+``b m`` is below 1 at every shape below the best, and above 1 at every shape
+above it, by at least as much as the shape itself is off, in parts of the
+best. So each look at the data moves one of two ends between which the best
+shape is, and says how far off the shape can be. The next shape is a product,
+of this one and a factor that would be exact if ``log(b m)`` were a parabola
+in ``log b``, nearly (Halley's); where that leaves the two ends, or gets no
+nearer, it is their geometric mean. That ends for all data, after a number of
+looks with a proven limit: ``docs/proofs/weibull_direct_looks.rst``, Theorem
+7. Three to five looks do for ordinary data.
+
+``docs/proofs/weibull_one_way.rst`` has another way to the same shape, with
+steps that go one way. The tests hold the one to the other.
 
 A Gumbel is a Weibull in the log age, and a GumbelLEV is a Gumbel looked at
 from the other end, where a unit found failed is what a running one is here.
@@ -24,6 +29,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
+from scipy.special import lambertw
 
 from surpyval.univariate.parametric.fitters.concave import (
     family_of,
@@ -31,17 +37,17 @@ from surpyval.univariate.parametric.fitters.concave import (
 )
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
 
-#: Up to this many running units to a failure the plain steps go one way, and
-#: with ``e^(2 x)`` times as many those that are shorter by ``x``, up to this
-#: ``x`` (Theorem 2)
-_FEW, _FURTHEST = 10.0, 8.0
-#: More steps than any fit has been seen to take: some 20 at most with up to
-#: 100 running units to a failure, and on samples built to be hard 55 with
-#: 10,000 and 184 with 80 million
-_STEPS = 1000
-#: After a step shorter than this, as a share of the shape, the next would be
-#: of the size of its square: the bound on the gap says what is left
-_SHORT = 1e-9
+#: Nearer to 1 than this ``b m`` is not looked at again
+_NEAR = 1e-14
+#: Nor is it after the look that follows a factor this close to 1: what was
+#: left was of the size of its cube
+_LAST = 1e-5
+#: Many more looks than any data need: 37 is the proven limit for a million
+#: failures at different ages, and 9 the most seen
+_LOOKS = 300
+
+#: How a fit says that it was worked out this way (``model.optimizer``)
+DIRECT = "direct"
 
 #: The families, with what each asks of the data, whether its ages are taken
 #: by their logs, and whether they are looked at from the other end
@@ -67,7 +73,7 @@ class Solved(NamedTuple):
 class Shapes(NamedTuple):
     """For each row of counts: the best shape, ``nan`` where there is none;
     the mean log age of the failures; how far below the highest the
-    log-likelihood can be; and how many times the sums were taken."""
+    log-likelihood can be; and how many times the data were looked at."""
 
     shape: npt.NDArray
     centre: npt.NDArray
@@ -75,39 +81,18 @@ class Shapes(NamedTuple):
     evaluations: npt.NDArray
 
 
-class _Sums(NamedTuple):
-    """At a shape: ``P``, the slope of ``P``, and the sums of ``e^v`` and of
-    ``u e^v``, all over ``e^(b max u)``."""
-
-    p: npt.NDArray
-    rise: npt.NDArray
-    size: npt.NDArray
-    moment: npt.NDArray
-
-
-def _sums(
-    u: npt.NDArray, n: npt.NDArray, top: npt.NDArray, b: npt.NDArray
-) -> _Sums:
-    """The sums along the last axis, for each row a shape ``b``."""
-    v = b[:, None] * u
-    w = n * np.exp(v - (b * top)[:, None])
-    uw = u * w
-    size, moment = np.sum(w, axis=1), np.sum(uw, axis=1)
-    return _Sums(b * moment - size, np.sum(uw * v, axis=1), size, moment)
-
-
 def shapes_of(y: npt.NDArray, failed: npt.NDArray, n: npt.NDArray) -> Shapes:
     """The best shape for units at the log ages ``y``, those that are
     ``failed`` failures and the others still running, for each row of the
     counts or weights ``n`` (0 for a unit that is not in that sample). There
-    is none for a row where no unit is above the mean of its failures, and
-    none is given for one with 10^8 running units to a failure, or that is
-    not done in ``_STEPS``.
+    is none for a row where no unit is above the mean of its failures.
 
     Examples
     --------
     >>> import numpy as np
-    >>> from surpyval.univariate.parametric.fitters.one_way import shapes_of
+    >>> from surpyval.univariate.parametric.fitters.direct_shape import (
+    ...     shapes_of,
+    ... )
     >>> y, failed = np.array([1.0, 2.0, 2.5]), np.array([True, True, False])
     >>> counts = np.array([[1, 1, 0], [1, 1, 3], [1, 0, 0]])
     >>> found = shapes_of(y, failed, counts)
@@ -122,53 +107,63 @@ def shapes_of(y: npt.NDArray, failed: npt.NDArray, n: npt.NDArray) -> Shapes:
         # are all at one age is that age, to the last digit)
         there = np.where(n[:, failed] > 0, y[failed], -np.inf)
         last = np.max(there, axis=1, initial=-np.inf)
-        before = np.where(n[:, failed] > 0, y[failed] - last[:, None], 0.0)
-        centre = last + np.sum(n[:, failed] * before, axis=1) / failures
+        since = np.where(n[:, failed] > 0, y[failed] - last[:, None], 0.0)
+        centre = last + np.sum(n[:, failed] * since, axis=1) / failures
         # (a unit that is not there adds nothing wherever it is put)
         u = np.where(n > 0, y - centre[:, None], 0.0)
         top = np.max(u, axis=1)
-        shorter = 0.5 * np.log(
-            np.maximum((units - failures) / (_FEW * failures), 1.0)
-        )
-        # Never below the root (Theorem 1), and a guess: the shape with this
-        # spread of the logs, by all the units
-        at_top = np.sum(np.where(u == top[:, None], n, 0.0), axis=1)
-        highest = (1.0 + np.log(units / at_top)) / top
+        # The two ends (Lemma 1), and a guess: the shape with this spread of
+        # the logs, by all the units
+        oldest = np.sum(np.where(u == top[:, None], n, 0.0), axis=1)
+        most = 1.0 + lambertw((units - oldest) / (np.e * oldest)).real
+        low, high = 1.0 / top, most / top
+        near = 1.0 / (128.0 * units / failures * most)
         off = u - (np.sum(n * u, axis=1) / units)[:, None]
         spread = np.sqrt(np.sum(n * off**2, axis=1) / units)
-        b = np.fmin(np.pi / np.sqrt(6.0) / spread, highest)
+        b = np.clip(np.pi / np.sqrt(6.0) / spread, low, high)
 
         # (the samples that are not done, by their rows)
-        todo = np.flatnonzero(
-            (failures > 0)
-            & (top > 0)
-            & np.isfinite(b)
-            & (b > 0)
-            & (shorter <= _FURTHEST)
-        )
-        short = np.zeros(len(n), dtype=bool)
-        for asked in range(1, _STEPS + 1):
+        todo = np.flatnonzero((failures > 0) & (top > 0) & np.isfinite(b))
+        before = np.full(len(n), np.inf)
+        settled = np.zeros(len(n), dtype=bool)
+        for looks in range(1, _LOOKS + 1):
             if not len(todo):
                 break
-            now = b[todo]
-            at = _sums(u[todo], n[todo], top[todo], now)
-            # Theorem 4: the log-likelihood is concave in the shape, its
-            # slope is -failures * p / b, and b / (1 + p) is on the other
-            # side of the root
-            p = at.p / at.size
-            done = (short[todo] & np.isfinite(p)) | (p == 0)
-            # (only the first can be below the root, but for the rounding)
-            below = p < 0
-            done |= below & (asked > 2)
+            now, x = b[todo], u[todo]
+            # The mean of u, and the spread and the skew of b u about it
+            w = n[todo] * np.exp(now[:, None] * (x - top[todo][:, None]))
+            size = np.sum(w, axis=1)
+            mean = np.sum(w * x, axis=1) / size
+            v = now[:, None] * (x - mean[:, None])
+            w *= v
+            second = np.sum(w * v, axis=1) / size
+            third = np.sum(w * v * v, axis=1) / size
+            product = now * mean
+            p = product - 1.0
+            far = np.abs(p)
+            done = (far <= _NEAR) | (settled[todo] & np.isfinite(p))
             ended = todo[done]
             out.shape[ended], out.centre[ended] = now[done], centre[ended]
-            out.gap[ended] = failures[ended] * p[done] ** 2 / (1.0 + p[done])
-            out.evaluations[ended] = asked
-            up = np.where(at.moment > 0, at.size / at.moment, np.inf)
-            less = shorter[todo] * at.moment / at.size
-            step = at.p / (at.rise + less * at.p)
-            b[todo] = np.where(below, np.fmin(up, highest[todo]), now - step)
-            short[todo] = ~below & (step <= _SHORT * now)
+            # The log-likelihood is concave in the shape, its slope is
+            # -failures * p / b, and b / (1 + p) is on the other side of the
+            # best (weibull_one_way, Theorem 4)
+            out.gap[ended] = failures[ended] * p[done] ** 2 / product[done]
+            out.evaluations[ended] = looks
+            low[todo] = np.where(p <= 0, now, low[todo])
+            high[todo] = np.where(p <= 0, high[todo], now)
+            # Halley's factor, by the slopes of log(b m) in log b
+            h = np.log(product)
+            g = second / product
+            slope, bend = 1.0 + g, g + third / product - g * g
+            factor = np.exp(-2.0 * h * slope / (2.0 * slope**2 - h * bend))
+            after = now * factor
+            nearer = (after > low[todo]) & (after < high[todo])
+            nearer &= far <= 0.5 * before[todo]
+            # (with units still running the mean can be below 0)
+            take = (mean > 0) & (nearer | (far <= near[todo]))
+            before[todo] = np.where(take, far, before[todo])
+            settled[todo] = take & (np.abs(factor - 1.0) <= _LAST)
+            b[todo] = np.where(take, after, np.sqrt(low[todo] * high[todo]))
             todo = todo[~done]
     return out
 
@@ -181,7 +176,7 @@ def solve(dist: Any, data: Any) -> "Solved | None":
     Examples
     --------
     >>> from surpyval import SurpyvalData, Weibull
-    >>> from surpyval.univariate.parametric.fitters.one_way import solve
+    >>> from surpyval.univariate.parametric.fitters.direct_shape import solve
     >>> found = solve(Weibull, SurpyvalData([3, 5, 8, 9], c=[0, 0, 0, 1]))
     >>> found.params.round(3).tolist(), found.evaluations < 12
     ([7.71, 2.263], True)

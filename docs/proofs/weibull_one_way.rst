@@ -8,6 +8,13 @@ the shape. The equation has one root. Newton's method can be set up so that ever
 none passes it. So nothing has to be guessed well, and no step has to be checked and taken back. That holds for any
 share of running units, however early they were stopped. The scale then has a formula.
 
+The package itself takes a quicker way to the same root, a product with two ends (:doc:`weibull_direct_looks`, Theorem 7). It uses from this page how near the root an answer is (Theorem 4), and its
+tests hold it to the steps of Theorem 2. That page also shows that no formula with roots exists.
+
+Theorems 1 to 4 and Lemma 1 are checked by machine, with the constants given here (``OneWayWeibull.lean`` and ``OneWayNumbers.lean``): Lemma 1 as ``bendOf_ge`` and ``bendOf_low``; Theorem 1 as ``running_logLik``,
+``running_best_iff``, ``running_root``, ``running_best_exists_iff``, ``running_bounds`` and ``one_over_mean``; Theorem 2 as ``one_way``, ``one_way_step`` and ``one_way_is_newton``; Theorem 3 as ``one_way_any``; Theorem 4 as ``stop_bound``.
+Not checked so are "in the end quadratically", the number of steps and rounding.
+
 The rows are failures at known ages and units still running, seen from the start: no windows, intervals or units
 found failed. An offset, a limited share, zeros and a fixed parameter are not covered.
 
@@ -106,7 +113,7 @@ As :math:`e^{-2 \kappa} (\kappa / 8)^2` falls from 8 on, :math:`-g_\kappa \le \f
 :math:`a_0 \le 8`, and the bracket is above 0 only for :math:`t > 2.6`. So :math:`-g_\kappa \le e^{-3.6} (2 \kappa + 8) e^{-2 \kappa}`, which falls in :math:`\kappa` and is at 8 below
 :math:`0.7 e^{-16}`. :math:`\blacksquare`
 
-The four inequalities in one number are held in ``test_one_way.py`` on two million points each, with a bound on the second derivative for
+The four inequalities in one number are held in ``test_direct_shape.py`` on two million points each, with a bound on the second derivative for
 what lies between two points.
 
 **Theorem 2.** *(One way.) Let* :math:`m \le 10 e^{16} \, r` *and* :math:`\kappa = \max(0, \frac12 \log \frac{m}{10 r})`. *From* :math:`b > b^*` *let one step be*
@@ -149,8 +156,7 @@ none of the later is below 0. Then
 
 So where :math:`Q \ge 0` also :math:`Q'' \ge 0` and :math:`Q' \ge 0`, and the last part of Theorem 2's proof holds. :math:`\blacksquare`
 
-This is the simpler statement, and the slower method: a single unit stopped very early makes :math:`|a|` large. The package does not use it. For more than :math:`10 e^{16} = 8.9 \cdot 10^7`
-running units to a failure it searches.
+This is the simpler statement, and the slower method: a single unit stopped very early makes :math:`|a|` large. It covers more than :math:`10 e^{16} = 8.9 \cdot 10^7` running units to a failure, where Theorem 2 ends.
 
 When to stop
 ------------
@@ -160,8 +166,7 @@ When to stop
 
 *Proof.* :math:`b / (1 + p) = 1 / U(b)`, so the first is Theorem 1 (d). :math:`\ell` is concave, so it rises from :math:`b` to :math:`b^*` by at most :math:`|\ell'(b)| \, |b^* - b| \le \frac{r |p|}{b} \cdot \frac{b |p|}{1 + p}`. :math:`\blacksquare`
 
-After a step shorter than :math:`10^{-9} b` the next would be of the size of its square, times a factor that depends on the data. The package stops there and gives the bound of Theorem 4, or the rounding of the
-log-likelihood where that is more, as ``maximum_gap``.
+So every look at the data says how far off the answer can be, whatever way led to it. The package gives this bound, or the rounding of the log-likelihood where that is more, as ``maximum_gap``.
 
 How many steps
 --------------
@@ -203,7 +208,9 @@ less, and one step by Theorem 1 (d) if it is below the root. Counted are the tim
      - 127
 
 The number grows with that of the running units to a failure. On samples built to be hard, 2 to 5 failures and running units at 1 to 4 ages, 3,000 for each ratio, the most was 22 at 100 to a failure, 37 at 1,000, 55
-at :math:`10^4`, 82 at :math:`10^5`, 112 at :math:`10^6`, 146 at :math:`10^7` and 184 at :math:`8 \cdot 10^7`. The package stops at 1,000 and searches then.
+at :math:`10^4`, 82 at :math:`10^5`, 112 at :math:`10^6`, 146 at :math:`10^7` and 184 at :math:`8 \cdot 10^7`.
+
+The product of the other page needs 3 or 4 looks in the median on all of these kinds, and 9 at most.
 
 Against 50 digits the shape was right to :math:`3 \cdot 10^{-13}` of itself or better, in 600 data sets of all these kinds.
 
