@@ -46,7 +46,7 @@ _READ = {
     "proofs/repair": "1-20; Lemma 1-6",
     "proofs/semiparametric": "1-10, 3a, 3b, 5a; Lemma A, B, C",
     "proofs/truncated": "1-21, 4a, 8a, 9a; Lemma 1-3; Corollary 1-3",
-    "proofs/truncated_regressions": "1-15; Lemma 1-19; Corollary 1-5",
+    "proofs/truncated_regressions": "1-21; Lemma 1-21; Corollary 1-12",
     "proofs/weibull_direct_any": "1-4; Lemma 1-2",
     "proofs/weibull_direct_late": "1-9; Lemma 1-2",
     "proofs/weibull_direct_looks": "1-7; Lemma 1-2",
