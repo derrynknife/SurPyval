@@ -146,7 +146,7 @@ one, and by which written theorem (see "Proof of the maximum" in :doc:`Parametri
 answer as one object.
 
 .. autoclass:: surpyval.utils.solution.Solution
-   :members: status, gap, exists, measure, optima, n_optima, count_optima, check, compare
+   :members: count_optima, check, compare
 
 .. autoclass:: surpyval.utils.solution.Optimum
 
