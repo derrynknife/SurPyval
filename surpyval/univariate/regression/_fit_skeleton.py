@@ -30,6 +30,10 @@ from surpyval.univariate.parametric.fitters import (
     minimize_with_gradient,
     preconditioned_bfgs,
 )
+from surpyval.univariate.parametric.fitters._truncated_maximum import (
+    best_limit,
+    runs_off,
+)
 from surpyval.univariate.parametric.fitters.concave import (
     flat_of,
     in_the_set,
@@ -2897,6 +2901,60 @@ def with_the_answer(
     )
 
 
+#: Why a fit that is level with a limit of its baseline is not the maximum,
+#: where some parameters are better.
+_PAST_THE_BEST = (
+    "it stopped level with a law that no {} is, on the way to ever rarer "
+    "failures or an ever wider spread, and other parameters are better: the "
+    "baseline without covariates is, by {:.3g} in log-likelihood"
+)
+
+
+def held_to_a_limit(
+    verdict: SearchVerdict,
+    data: SurpyvalData,
+    fitter: Any,
+    fixed: dict,
+) -> SearchVerdict:
+    """``verdict`` on a fit of truncated data that passed the checks, held to
+    the laws that its baseline tends to as its parameters run off (#2400). The
+    regression tends to them as well, with its coefficients at 0, and no
+    member is one, so a fit no higher than the best of them is not the maximum
+    (``_truncated_maximum.best_limit``). Units that are in the data only
+    because they failed by some age say nothing of the scale once failures are
+    rare, and the likelihood is so level on the way there that a search passes
+    every check."""
+    if verdict.maximum not in PASSED_CHECKS or verdict.gap is not None:
+        return verdict
+    if any(value != 0 for value in fixed.values()) or any(
+        name in fixed for name in fitter.param_map
+    ):
+        return verdict
+    limit = best_limit(fitter.dist, data)
+    if limit is None or limit.passed or limit.kind not in ("flat", "power"):
+        return verdict
+    value = -float(verdict.res.fun)
+    if not np.isfinite(limit.log_likelihood) or limit.beaten_by(value):
+        return verdict
+    with ignoring_warnings():
+        try:
+            alone = fitter.dist._fit_from_surpyval_data(data)
+            better = -float(alone.neg_ll()) / as_weighted(1.0, data.n, data.w)
+        except ValueError:
+            better = -np.inf
+    if limit.beaten_by(better):
+        name = getattr(fitter.dist, "name", "")
+        return verdict._replace(
+            maximum="unverified",
+            reason=_PAST_THE_BEST.format(name, better - value),
+        )
+    names = [name for _, name in free_baseline(fitter, fixed)]
+    return verdict._replace(
+        maximum="no finite maximum",
+        baseline=tuple(names[i] for i in runs_off(fitter.dist, limit)),
+    )
+
+
 def say_verdict(
     verdict: SearchVerdict,
     what: str = "The maximum-likelihood search",
@@ -3888,6 +3946,7 @@ def fit_log_linear(
                 (transform, lambda u: inv_trans(const(u))),
                 free_parameters(fitter, fixed, pmap),
             )
+            verdict = held_to_a_limit(verdict, data, fitter, fixed)
         if (
             ridge
             and verdict.gap is None
