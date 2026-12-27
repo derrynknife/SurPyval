@@ -1203,6 +1203,56 @@ def failures_came(rows: Rows, logs: bool) -> str:
     return ""
 
 
+#: The families that :func:`one_entry_came` is proven for.
+_ONE_ENTRY = ("Logistic_", "LogLogistic_")
+
+
+def one_entry_came(rows: Rows, logs: bool) -> tuple[str, float]:
+    r"""For a Logistic, or a LogLogistic with ``logs``, on exact failures and
+    running units that all entered at one age: ``"early"`` where the
+    likelihood has no maximum, as no member is as likely as the law with a
+    constant hazard after the entry (in the log of the age with ``logs``);
+    ``"late"`` where there is one, unless one age explains every row
+    (:func:`settled`); ``""`` for other rows and for a tie. And the slope
+    ``a`` up to which no member with that slope held has a best place.
+
+    With ``t`` the time from the entry (of the logs), ``d`` failures and
+    ``T`` the sum of all ``t``, the best constant hazard is ``H = d / T``. A
+    failure counts twice in ``W(a)``, the sum of :math:`e^{-a t}`, which falls
+    to the number of units at one ``a``. There is a maximum just where ``H``
+    is above that (Theorem 7a of ``docs/proofs/truncated.rst``), which is
+    ``W(H)`` below the number of units. It says nothing with a known hazard
+    ratio."""
+    ran = np.isfinite(rows.start) & (rows.exact | np.isinf(rows.end))
+    if not (
+        rows.exact.any()
+        and ran.all()
+        and np.isfinite(rows.tl).all()
+        and np.isinf(rows.tr).all()
+        and np.ptp(rows.tl) == 0
+    ):
+        return "", np.nan
+    t, size = rows.start - rows.tl, float(np.max(np.abs(rows.start)))
+    if logs:
+        # (from the ages' own differences, as in failures_came)
+        t, size = np.log1p(t / rows.tl), 1.0
+    units, twice = np.sum(rows.n), rows.n * np.where(rows.exact, 2.0, 1.0)
+    best = np.sum(rows.n[rows.exact]) / np.sum(rows.n * t)
+
+    def over(a: float) -> float:
+        return float(np.sum(twice * np.exp(-a * t)) / units - 1.0)
+
+    # (the last digits of the ages move a share by that times the rate)
+    digits = 8.0 * np.finfo(float).eps * size * best
+    apart = over(best)
+    if abs(apart) <= _APART + digits:
+        return "", np.nan
+    top = best
+    while over(top) > 0:
+        top *= 2.0
+    return "late" if apart < 0 else "early", float(brentq(over, 0.0, top))
+
+
 #: The other families that can gather their failures at any time, with a
 #: hazard past it, and one backwards in time before it, that grow without end
 #: as they do. So a time that explains every row (:func:`settled`) leaves them
@@ -1230,9 +1280,10 @@ def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
     time that explains every row or that all their ranges touch.)
 
     Every reason but the last holds row by row, by comparisons of the ages
-    alone; that one, :func:`failures_came`, compares two means of them.
-    All hold with a known hazard ratio ``hr`` too: it only raises the survival
-    function of every law to a power."""
+    alone; that one, :func:`failures_came`, compares two means of them, or
+    :func:`one_entry_came` two sums. All but the last of these hold with a
+    known hazard ratio ``hr`` too: it only raises the survival function of
+    every law to a power."""
     rows = truncated_rows(dist, data)
     if rows is None or not is_own(dist):
         return None
@@ -1252,7 +1303,7 @@ def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
     if refusal is not None:
         # (with no row that says more than its window, all fit equally well)
         return Answer(refusal=refusal, level=not len(rows.n))
-    refusal = _why_simpler(dist, behind, rows)
+    refusal = _why_simpler(dist, behind, rows, hr)
     if refusal is None:
         return None
     return Answer(refusal, limit_to_beat(dist, data))
@@ -1303,7 +1354,9 @@ def _why_touching(dist: Any, rows: Rows, spread: str) -> str:
     return touching_refusal(dist.name, at, share, spread, dist.discrete)
 
 
-def _why_simpler(dist: Any, behind: str, rows: Rows) -> str | None:
+def _why_simpler(
+    dist: Any, behind: str, rows: Rows, hr: float = 1.0
+) -> str | None:
     """What the refusal of ``rows`` says, where a law that no member reaches
     explains them as well as any could; ``None`` elsewhere."""
     spread, logs = spread_parameter(behind), _FAMILIES[behind][1]
@@ -1319,6 +1372,10 @@ def _why_simpler(dist: Any, behind: str, rows: Rows) -> str | None:
                 f"fix {spread} with `fixed={{'{spread}': ...}}`",
             ),
         )
+    if behind in _ONE_ENTRY and hr == 1:
+        came, slope = one_entry_came(rows, logs)
+        if came == "early":
+            return _why_one_entry(dist, spread, logs, slope)
     if _only_touch(rows):
         return _why_touching(dist, rows, spread)
     side = spread_out_fits(rows)
@@ -1331,6 +1388,27 @@ def _why_simpler(dist: Any, behind: str, rows: Rows) -> str | None:
         f"{side} every time in the data, explains the data ever better, and "
         f"no {dist.name} reaches that limit",
         "Provide a failure at a known time, or between two known ones",
+    )
+
+
+def _why_one_entry(dist: Any, spread: str, logs: bool, slope: float) -> str:
+    """The refusal of rows that :func:`one_entry_came` calls early."""
+    rate = "a rate that falls as one over the age" if logs else "a constant"
+    if not logs:
+        rate += " rate"
+    place = "alpha falls to 0" if logs else "mu falls without end"
+    # (the slope is beta itself, and 1 / sigma)
+    held = f"above {slope:.4g}" if logs else f"below {1.0 / slope:.4g}"
+    return no_maximum_refusal(
+        dist.name,
+        f"every unit entered at the same age, and {rate} from there on "
+        f"explains the failures better than any {dist.name} does, so the "
+        f"likelihood keeps increasing as {place}",
+        late_entry_advice(
+            "watched from the start (without a tl)",
+            f"fix {spread} at a value {held} with "
+            f"`fixed={{'{spread}': ...}}`",
+        ),
     )
 
 
