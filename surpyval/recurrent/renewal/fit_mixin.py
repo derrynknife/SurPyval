@@ -16,6 +16,7 @@ from surpyval.univariate.parametric.fitters import (
     verified_maximum,
     verify_or_polish,
 )
+from surpyval.univariate.parametric.fitters.direct_shape import by_a_search
 from surpyval.utils.dataframe import RecurrentDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_maximum import (
@@ -251,7 +252,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         dist_params = None
         if len(first_events.x) >= 2:
             try:
-                with quiet_maximum_warnings():
+                with quiet_maximum_warnings(), by_a_search():
                     dist_params = dist.fit(
                         first_events.x, first_events.c, first_events.n
                     ).params
@@ -260,7 +261,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
             except Exception:
                 dist_params = None
         if dist_params is None:
-            with quiet_maximum_warnings():
+            with quiet_maximum_warnings(), by_a_search():
                 dist_params = dist.fit(
                     data.interarrival_times, data.c, data.n
                 ).params
@@ -291,7 +292,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         fails. A start, quietly (``_initial_dist_params``).
         """
         try:
-            with quiet_maximum_warnings():
+            with quiet_maximum_warnings(), by_a_search():
                 fitted = dist.fit(data.interarrival_times, data.c, data.n)
             params = np.asarray(fitted.params, dtype=float)
         except Exception:
@@ -357,7 +358,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
             neg_ll, [r, *seed]
         ):
             return seed
-        with fit_anyway():
+        with fit_anyway(), by_a_search():
             return np.asarray(dist.fit(x, c, n, tl=tl).params, dtype=float)
 
     @staticmethod
