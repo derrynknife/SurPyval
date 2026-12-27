@@ -556,11 +556,16 @@ def search_floor(model: Any) -> npt.NDArray:
             for i in free
         ]
     )
-    # (a Gompertz's shape is a rate, and has the ages' unit, #2374)
+    # A Gompertz's shape is a rate, and has the ages' unit (#2374), but on
+    # right-truncated data: there the unit can decide at which of two peaks,
+    # or at a limit, the search ends (#2385). Nor in a fit that a regression
+    # on such data starts from, which can be to the ages alone
+    t = model.data["t"]
+    right = t is not None and np.any(np.isfinite(np.asarray(t)[:, 1]))
+    if right or not getattr(model.dist, "_looks_for_both", True):
+        return floor
     first = 1 if model.offset else 0
     at = [i - first if i >= first else len(bounds) for i in free]
-    if not getattr(model.dist, "_looks_for_both", True):
-        return floor
     unit = in_age_units(np.ones(len(free)), model.dist, at, x)
     return np.where(unit != 1.0, unit, floor)
 

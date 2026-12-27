@@ -118,6 +118,7 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
     #: Whether a fit to right-truncated data looks for the higher of two
     #: peaks (#2385). One that a regression starts from does not
     #: (``baseline_start``): with covariates the other can be the higher.
+    #: Nor does it use the ages' unit (``search_floor``).
     _looks_for_both = True
 
     def __init__(self, name: str) -> None:
@@ -164,8 +165,7 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         self, data: SurpyvalData, offset: bool
     ) -> list[npt.NDArray]:
         r"""The exponential member (``shape = 0``), fitted to the data, as a
-        second start on right-truncated data, and a falling hazard as a
-        third.
+        second start on right-truncated data.
 
         Where every failure is in a window that ends, the likelihood has a
         finite limit as the rate falls to 0: the density inside a window
@@ -176,27 +176,61 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         maximum, and from that member the search only rises above the limit.
         Of 200 random samples 20 were said to have none, and two stopped at
         a lower peak near the edge. With the best :math:`a` positive no
-        exponential fits the data best, and there is no such start.
-
-        The likelihood of such data can also have two peaks, one with a
-        shape near 0 and one with a clearly negative shape, either the
-        higher (#2385). The first start and the exponential can both lead to
-        the one near 0, so the third is a shape of minus one over the mean
-        age."""
+        exponential fits the data best, and there is no such start."""
         if offset or not self._has_limit_at_0(data):
             return []
         from surpyval.univariate.parametric import Exponential
 
-        shape = float(self._parameter_initialiser(data)[0])
-        further = [onp.array([-shape, shape])] if self._looks_for_both else []
         try:
             with ignoring_warnings(), onp.errstate(all="ignore"):
                 fit = Exponential._fit_from_surpyval_data(data, how="MLE")
         except (ValueError, ArithmeticError):
-            return further
+            return []
         if fit.maximum not in PASSED_CHECKS:
-            return further
-        return [onp.array([0.0, float(fit.params[0])]), *further]
+            return []
+        return [onp.array([0.0, float(fit.params[0])])]
+
+    def _searched_again(
+        self,
+        model: Any,
+        results: dict,
+        fixed: "dict | None",
+        from_start: Any,
+    ) -> dict:
+        """As every family's, and on right-truncated data from a falling
+        hazard too, a shape of minus one over the mean age.
+
+        The likelihood of such data can have two peaks, one with a shape near
+        0 and one with a clearly negative shape, either the higher (#2385),
+        and the other starts can all lead to the one near 0. Only an ordinary
+        peak found so is taken, never a search that ran off."""
+        results = super()._searched_again(model, results, fixed, from_start)
+        data = model.surv_data
+        if (
+            not self._looks_for_both
+            or model.method != "MLE"
+            or model.offset
+            or results.get("_proven", False)
+            or not self._has_limit_at_0(data)
+        ):
+            return results
+        with ignoring_warnings(), onp.errstate(all="ignore"):
+            start = onp.array(
+                self._initial_guess(
+                    data, False, model.zi, model.lfp, "Nelson-Aalen"
+                ),
+                dtype=float,
+            )
+            start[1] = start[0]
+            start[0] = -start[0]
+            for falling in self._with_fixed([start], model, fixed):
+                found, how = from_start(falling)
+                off = ("_runaway", "_falling_to_0", "_placed")
+                if found.get("_verified", False) and not any(
+                    found.get(name) for name in off
+                ):
+                    results = self._better_fit(model, results, found, how)
+        return results
 
     def _warn_if_below_a_limit(
         self, surv_data: SurpyvalData, results: dict
