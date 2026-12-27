@@ -54,7 +54,7 @@ _SERIES = (-1.0) ** _K * zetac(_K) * (2.0**_K - 2.0) / _K
 _EVEN = 2.0 * zetac(2.0 * np.arange(1, 15))
 
 
-def _weibull_ratio(t: _Array) -> "tuple[_Array, _Array]":
+def weibull_ratio(t: _Array) -> "tuple[_Array, _Array]":
     """``G(t)``, the log of the mean square over the square of the mean at the
     shape ``1 / t``, and its slope."""
     small = t < _SMALL
@@ -90,10 +90,20 @@ def weibull_moments(m: npt.ArrayLike, ratio: npt.ArrayLike) -> _Array:
     root = np.sqrt(c)
     t = np.maximum(np.sqrt(6.0) / np.pi * root, c / (2.0 * np.log(2.0)))
     for _ in range(_WEIBULL_STEPS):
-        G, slope = _weibull_ratio(t)
+        G, slope = weibull_ratio(t)
         have = np.sqrt(G)
         t = t + 2.0 * have * (root - have) / slope
     return np.column_stack([mean * np.exp(-gammaln(1.0 + t)), 1.0 / t])
+
+
+def loglogistic_share(r: _Array) -> "tuple[_Array, _Array]":
+    """``P``, the variance over the mean square, of the LogLogistics of the
+    shapes ``r**-0.5``, ``r`` up to 0.25, and its slope in ``r`` (Lemma 4)."""
+    rest = np.polynomial.polynomial.polyval(r, _EVEN)
+    slope = np.polynomial.polynomial.polyval(
+        r, np.arange(1, _EVEN.size + 1) * _EVEN
+    )
+    return r * (2.0 / (1.0 - r) + rest), 2.0 / (1.0 - r) ** 2 + slope
 
 
 def loglogistic_moments(m: npt.ArrayLike, ratio: npt.ArrayLike) -> _Array:
@@ -114,12 +124,9 @@ def loglogistic_moments(m: npt.ArrayLike, ratio: npt.ArrayLike) -> _Array:
     # The root in r = (pi / shape)^2 / pi^2 = 1 / shape^2
     unit = np.pi**2
     r = np.minimum(3.0 * p / unit, 0.25)
-    powers = np.arange(1, _EVEN.size + 1)
     for _ in range(_LOGLOGISTIC_STEPS):
-        rest = np.polynomial.polynomial.polyval(r, _EVEN)
-        slope = np.polynomial.polynomial.polyval(r, powers * _EVEN)
-        P = r * (2.0 / (1.0 - r) + rest)
-        r = r - (P - p) / (2.0 / (1.0 - r) ** 2 + slope)
+        P, slope = loglogistic_share(r)
+        r = r - (P - p) / slope
     t = np.sqrt(r)
     return np.column_stack([mean * np.sinc(t), 1.0 / t])
 
