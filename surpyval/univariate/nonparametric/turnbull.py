@@ -745,6 +745,14 @@ def _emicm(
     return _EMResult(p, r, d, iters, converged, False)
 
 
+def _certain(p: npt.NDArray, lo: npt.NDArray, hi: npt.NDArray) -> bool:
+    """Whether every row holds all of the mass ``p``: then each has a chance
+    of 1, which no other curve can better. So with one age of failure, at
+    which a Kaplan-Meier falls from 1 to 0 at once: it has not collapsed."""
+    up_to = np.concatenate([[0.0], np.cumsum(p)])
+    return bool(np.all(up_to[hi + 1] - up_to[lo] >= 1.0 - 1e-8))
+
+
 def _collapsed(
     R: npt.NDArray,
     k: int,
@@ -1432,7 +1440,9 @@ def _estimate(
 
     degenerate = em.degenerate
     if not degenerate and k > 0:
-        degenerate = _collapsed(R, k, bounds, tl, any_truncated)
+        degenerate = _collapsed(
+            R, k, bounds, tl, any_truncated
+        ) and not _certain(p, lo, hi)
 
     _warn_fit(
         em.converged,

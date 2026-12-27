@@ -223,8 +223,7 @@ def test_right_truncated_exact_and_left_censored():
     # the mass between 1 and (2, 7] has likelihood 1, so the failure by 7
     # says nothing, and the estimate is that of the other (#2447).
     model, messages = _fit(x=[1, 7], c=[0, -1], tr=[2, np.inf])
-    assert model.npmle == "exists"
-    assert not any("not unique" in m for m in messages)
+    assert model.npmle == "exists" and not messages
     at = [0.5, 1, 3, 7]
     np.testing.assert_array_equal(model.sf(at), _fit(x=[1])[0].sf(at))
     # two failures, each of which could only be seen where it was, both say
@@ -257,8 +256,7 @@ def test_delayed_entry_gap_keeps_the_kaplan_meier():
     # the fit returns it.
     data = dict(x=[1, 6], c=[1, 0], tl=[0, 5])
     model, messages = _fit(**data)
-    assert model.npmle == "exists"
-    assert not any("not unique" in m for m in messages)
+    assert model.npmle == "exists" and not messages
     t = np.array([1.0, 3.0, 5.0, 5.5, 6.0])
     np.testing.assert_allclose(
         model.sf(t), KaplanMeier.fit(**data).sf(t), atol=1e-9

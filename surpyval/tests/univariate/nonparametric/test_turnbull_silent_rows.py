@@ -341,3 +341,25 @@ def test_many_units_running_before_the_first_failure(truncated):
         rows["tl"], other["tl"] = np.zeros(404), np.zeros(4)
     more, without = _fit(**rows, **kw), _fit(**other, **kw)
     np.testing.assert_array_equal(more.sf(AT), without.sf(AT))
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        dict(x=[6], tl=[5]),
+        dict(x=[6], tr=[9]),
+        dict(x=[6], n=[10], tl=[5]),
+        dict(x=[6, 9], c=[0, -1], tl=[5, 5]),
+        # the others say nothing, and it is the one failure that is fitted
+        dict(x=[6, 5.5], c=[0, 1], tl=[5, 3]),
+        dict(x=[1, 6], c=[1, 0], tl=[0, 5]),
+    ],
+)
+def test_a_curve_that_falls_at_one_age_has_not_collapsed(rows):
+    """It said "The result is unreliable" of a curve that explains the data
+    with certainty."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.Turnbull.fit(**rows, turnbull_estimator="Kaplan-Meier")
+    assert not model.degenerate
+    np.testing.assert_array_equal(model.sf([5.5, 6, 7]), [1.0, 0.0, 0.0])
