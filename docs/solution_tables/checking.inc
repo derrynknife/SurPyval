@@ -30,8 +30,6 @@
      - The answer
    * - Additive hazards, ``Distributional``, ``AcceleratedLife`` with a life that is a line in the stress, ``ExcessHazard``
      - The answer, and some data that have none
-   * - ``IntervalCoxPH``, ``CoxPH`` by its full likelihood, ``ProportionalOdds``
-     - The answer
    * - Frailty models, of single and of recurrent events
      - The answer, and whether there is one
    * - ``Turnbull``, competing risks of interval censored data, panel counts
