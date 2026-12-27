@@ -645,6 +645,45 @@ def test_one_set_by_hand_is_kept(plain_fit):
     assert plain_fit.res == "mine"
 
 
+def test_only_what_was_left_is_written(plain_fit):
+    """All the attributes were written back, over any that another thread
+    had set since they were read."""
+    written = set()
+
+    class Attributes(dict):
+        def update(self, *args, **kwargs):
+            written.update(dict(*args, **kwargs))
+            super().update(*args, **kwargs)
+
+        def setdefault(self, name, value=None):
+            if name not in self:
+                written.add(name)
+            return super().setdefault(name, value)
+
+        def __setitem__(self, name, value):
+            written.add(name)
+            super().__setitem__(name, value)
+
+    held = Attributes(vars(plain_fit), res="of the other thread")
+
+    class StandIn:
+        __dict__ = property(lambda self: held)
+        _later = plain_fit._later
+
+    type(plain_fit)._work_out_the_rest(StandIn())
+    assert written == {"fitting_info"}
+    assert held["res"] == "of the other thread" and "_later" not in held
+
+
+def test_a_parameter_said_to_be_held_on_a_fresh_fit_is(plain_fit):
+    free = plain_fit.aic()
+    plain_fit.fitting_info = {"fixed_idx": [1]}
+    assert plain_fit._user_fixed_idx() == {1}
+    # (one parameter fewer is counted)
+    plain_fit.__dict__.pop("_aic", None)
+    assert plain_fit.aic() == pytest.approx(free - 2)
+
+
 def test_a_model_without_a_fit_has_neither():
     model = sp.Weibull.from_params([10, 2])
     for name in ("fitting_info", "res"):

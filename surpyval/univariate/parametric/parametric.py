@@ -1088,8 +1088,10 @@ class Parametric(
         (``_later``), but for those set by hand since."""
         later = self._later
         if later is not None:
-            # (kept until they are there, for another thread that asks)
-            self.__dict__.update({**later(), **self.__dict__})
+            # (kept until they are there, for another thread that asks; and
+            # nothing else is written, which another may just have set)
+            for name, value in later().items():
+                self.__dict__.setdefault(name, value)
             self.__dict__.pop("_later", None)
 
     @classmethod
@@ -3342,7 +3344,7 @@ class Parametric(
         ``from_params``). Without an offset these are the core-parameter
         indices; the likelihood-ratio bounds that read them as such reject
         offset models."""
-        if self._later is not None:
+        if self._later is not None and "fitting_info" not in self.__dict__:
             # (a fit that left its start for later has every one free)
             return set()
         info = getattr(self, "fitting_info", None) or {}
