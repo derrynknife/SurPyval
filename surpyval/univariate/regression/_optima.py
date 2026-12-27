@@ -8,6 +8,7 @@ rank of the covariates (``docs/proofs/truncated_regressions``, Theorem 10, and
 those that the fit found along its one curve (:mod:`._every_peak`)."""
 
 from collections.abc import Callable
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -239,7 +240,7 @@ def _life_at(one: Any, Z: Any, ages: "list[tuple[str, float]]") -> dict:
     with np.errstate(all="ignore"):
         out = {name: _number(value) for name, value in said.items()}
         for name, age in ages:
-            out[name] = _number(lambda age=age: one.sf([age], Z))
+            out[name] = _number(partial(one.sf, [age], Z))
     return out
 
 
