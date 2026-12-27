@@ -35,8 +35,13 @@ from surpyval.utils.enclosures import trusted
 
 Array = npt.NDArray
 
-#: Rounding, as a share of the sizes of what is summed
-_ROUNDING = 2e-14
+#: Rounding, as a share of the sizes of what is summed (the most seen in 1,200
+#: members, against 40 digits, was 2e-16), and how much more for each of the
+#: ages, as a long sum can lose more
+_ROUNDING, _FOR_EACH = 4e-15, 1.4e-17
+_NO_DIGITS = (
+    "with so many units a log-likelihood has too few digits for a proof"
+)
 #: How far beyond the ages the boxes go in ``a``, tried in turn
 _BEYOND = (8.0, 16.0, 30.0)
 #: The width of the first boxes, in the log of ``b``
@@ -47,11 +52,14 @@ _LOG2 = float(np.log(2.0))
 #: The boxes that a proof is expected to take: few of some 200 samples took
 #: more
 _EXPECTED = 700
+#: A box is as much work as this many ages at least; and the most boxes that
+#: are left to cut at one time
+_A_BOX, _MOST_BOXES = 100, 300_000
 
 
 class Ceiling(NamedTuple):
     """How far above the fit any member can be at most, or ``None`` and
-    ``why`` not; and the ``work``, in boxes times ages."""
+    ``why`` not; and the ``work``, in boxes times ages (:func:`_each`)."""
 
     gap: "float | None"
     why: str
@@ -68,12 +76,17 @@ class _Sum(NamedTuple):
     down: Array
     v: float
     vy: float
+    #: the same two sums of the sizes
+    v_size: float
+    vy_size: float
     d: Array
     m: Array
     e: Array
     w: Array
     exact: float
     density: float
+    #: how far a ``y`` can be off, times the most that this can matter, per b
+    blur: float
 
 
 def _sum_of(ages: Ages, place: float) -> _Sum:
@@ -85,12 +98,16 @@ def _sum_of(ages: Ages, place: float) -> _Sum:
         np.maximum(-ages.c, 0.0),
         float(np.sum(ages.v)),
         float(np.sum(ages.v * y)),
+        float(np.sum(np.abs(ages.v))),
+        float(np.sum(np.abs(ages.v * y))),
         ages.d[ranged],
         ages.m[ranged],
         ages.d[~ranged],
         -ages.m[~ranged],
         ages.exact,
         ages.density,
+        ages.blur
+        * float(np.sum(np.maximum(abs(ages.v), abs(ages.c - ages.v)))),
     )
 
 
@@ -204,8 +221,8 @@ def _bends(
         most @ (s.down * sq)
         - least @ (s.up * sq)
         - s.exact / high**2
-        + _curl(low[:, None] * s.e) @ s.w / low**2
-        - _curl(high[:, None] * s.d) @ s.m / high**2
+        + _curl(low[:, None] * s.e, 0.0) @ s.w / low**2
+        - _curl(high[:, None] * s.d, 1.0 / 12.0) @ s.m / high**2
     )
     r = most @ s.down - least @ s.up
     q = 0.5 * (most + least) @ ((s.up - s.down) * y)
@@ -216,21 +233,28 @@ def _bends(
 
 def _allowed(s: _Sum, b: Array, a: Array) -> Array:
     """What rounding can be of a sum for a member with a ``b`` and a size of
-    ``a`` of at most these."""
+    ``a`` of at most these: a share of the sizes of its terms, and what it is
+    that the ages ``y`` have themselves."""
     units = float(np.sum(s.up + s.down))
     lengths = float(np.sum(s.m) + np.sum(s.w)) + s.exact
-    ages = float(np.sum((s.up + s.down) * np.abs(s.y))) + abs(s.vy)
+    ages = float(np.sum((s.up + s.down) * np.abs(s.y))) + s.vy_size
     far = float(np.sum(s.m * s.d) + np.sum(s.w * s.e))
     logs = float(np.sum(s.m * np.abs(np.log(s.d))))
     logs += float(np.sum(s.w * np.abs(np.log(s.e))))
-    size = (units + abs(s.v)) * (a + 1.0) + b * (ages + far) + logs
-    return _ROUNDING * (size + lengths * np.abs(np.log(b)) + abs(s.density))
+    size = (units + s.v_size) * (a + 1.0) + b * (ages + far) + logs
+    size = size + lengths * np.abs(np.log(b)) + abs(s.density)
+    # (the slope in a y is b (c S - v), S between 0 and 1)
+    moved = b * s.blur
+    return (_ROUNDING + _FOR_EACH * len(s.y)) * size + moved
 
 
-def _curl(t: Array) -> Array:
-    """``t^2 / (4 sinh^2(t / 2))``, which falls from 1 to 0."""
+def _curl(t: Array, less: float) -> Array:
+    """``t^2 / (4 sinh^2(t / 2))``, which falls from 1 to 0; next to 0, where
+    it is between ``1 - t^2 / 12`` and 1, ``1 - less t^2``."""
     return np.where(
-        t < 1e-4, 1.0, (0.5 * t / np.sinh(np.minimum(0.5 * t, 350.0))) ** 2
+        t < 1e-4,
+        1.0 - less * t * t,
+        (0.5 * t / np.sinh(np.minimum(0.5 * t, 350.0))) ** 2,
     )
 
 
@@ -347,13 +371,18 @@ def prove(
     """Whether no member is more than ``within`` above ``level``, the
     log-likelihood of a fit at ``b`` and ``a``, by no more work than
     ``most``: where more is to be expected, none is done."""
-    s, aim, each = _sum_of(ages, a / b), level + within, len(ages.y)
+    s, aim, each = _sum_of(ages, a / b), level + within, _each(ages.y)
     if not trusted():
         return Ceiling(None, "numpy is less exact here than is needed", 0)
     if _EXPECTED * each > most:
         return Ceiling(None, "the proof takes too much work", 0)
     with np.errstate(all="ignore"):
-        low, high = _between(s, level, b)
+        # (the edges have to be below the fit whatever its own rounding)
+        rounding = float(_allowed(s, np.array(b), np.zeros(1))[0])
+        if 2.0 * rounding > within:
+            return Ceiling(None, _NO_DIGITS, 0)
+        level_at_least = level - rounding
+        low, high = _between(s, level_at_least, b)
         if low is None or high is None:
             return Ceiling(None, "a simpler law is near", 0)
         many = int(np.ceil(np.log(high / low) / _WIDTH))
@@ -361,7 +390,7 @@ def prove(
         edges[0], edges[-1] = low, high
         work = 0
         for far in _BEYOND:
-            strips, used = _strips(s, edges, far, level, most - work)
+            strips, used = _strips(s, edges, far, level_at_least, most - work)
             work += used * each
             if strips is not None:
                 break
@@ -374,6 +403,11 @@ def prove(
     # (what is outside the boxes is below the fit itself)
     gap = max(float(np.nextafter(top - level, np.inf)), 0.0)
     return Ceiling(gap, "", work + used)
+
+
+def _each(y: Array) -> int:
+    """The work of one box."""
+    return max(len(y), _A_BOX)
 
 
 def _boxes(s: _Sum, lo: Array, hi: Array, far: float) -> Array:
@@ -396,12 +430,12 @@ def _cut_until_below(
 ) -> "tuple[float | None, str, int]":
     """The highest bound of the ``boxes``, each cut in two until its own is
     below ``aim``; or ``None`` and why that is not to be had; and the work."""
-    each, width = len(s.y), float(np.max(np.abs(s.y)))
-    at_once = max(_AT_ONCE // each, 1)
+    each, width = _each(s.y), float(np.max(np.abs(s.y)))
+    at_once = max(_AT_ONCE // len(s.y), 1)
     top, work = -np.inf, 0
     while boxes.shape[1]:
         work += boxes.shape[1] * each
-        if work > most:
+        if work > most or boxes.shape[1] > _MOST_BOXES:
             return None, "the proof takes too much work", work
         found = [
             _over_boxes(s, *boxes[:, i : i + at_once], aim)
@@ -438,7 +472,7 @@ def _strips(
     kept, used = [], 0
     for _ in range(12):
         used += len(lo)
-        if used * len(s.y) > most:
+        if used * _each(s.y) > most:
             break
         tops = _beside(s, 0.5 * (lo + hi), 0.5 * (hi - lo), far)
         done = tops < level

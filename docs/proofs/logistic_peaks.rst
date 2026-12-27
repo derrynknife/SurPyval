@@ -217,10 +217,12 @@ and :math:`K \ge 0`. :math:`\blacksquare`
 :math:`\blacksquare`
 
 *In the fit* (``fitters/_logistic_ceiling.py``). :math:`\epsilon = 10^{-6}`, and :math:`y_*` is the fit's own place. A box that is not settled is cut in two. For a few hundred samples of all kinds of rows 250 to 700 boxes were enough in most, for ten different ages
-as for a thousand. A fit does it at once for up to about 1,000 different ages, and often for some thousands, and ``maximum_check()`` for more.
+as for a thousand; with very unequal weights, or ages close together, it can take some thousands. A fit that ends a little short of its peak, as one to very many units can, is taken up to it first. A fit does it at once for up to about 1,000 different ages, and often for some thousands, and ``maximum_check()`` for more.
 
-*It rests on a computation* in ordinary double precision. To every bound an allowance for rounding is added, :math:`2 \cdot 10^{-14}` of the sum of the sizes of its terms. That is an estimate, far above what
-is seen, and not a proof of the rounding. The logs of the ages, as the computer has them, are taken for the data.
+*It rests on a computation* in ordinary double precision. The ages, as the computer has them, are the data; the rounding of their logs is in the allowance. To every bound two things are added. One is a share of the sum of the sizes of its terms,
+:math:`4 \cdot 10^{-15}` and a little more for each age, as a long sum can lose more. In 1,200 members, against 40 digits, the value was off by at most :math:`2 \cdot 10^{-16}` of that sum. The other is for the :math:`y_j`: one that is off by :math:`\delta` moves the value by at most
+:math:`b \delta \max(|v_j|, |c_j - v_j|)`, and :math:`\delta` is taken as a unit in the last digit of the log and one of :math:`y_j`. The lengths :math:`d` and :math:`e` are taken from the ages themselves, and not from two rounded logs. The first of the two is an estimate, far above what is seen, and not a proof of
+the rounding. Weights that differ from 0 by less than :math:`10^{-12}` of all units are taken for sums that cancel, and as 0. With some :math:`10^5` units and a large :math:`b` the allowance is more than the :math:`10^{-6}` to be shown. Then nothing is proven, and ``maximum_check()`` says that there are too few digits.
 
 *Where it ends without an answer:* the best simpler law (a power law in the windows, or a law spread out over all ages) is next to as high as the fit. Then :math:`A` or the box of a small :math:`b` has no end.
 

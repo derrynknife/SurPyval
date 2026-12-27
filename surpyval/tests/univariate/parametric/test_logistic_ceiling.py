@@ -226,3 +226,81 @@ def test_only_the_fit_that_was_asked_for_is_proven(name, monkeypatch):
     # A bound or a printout of the fit asks for neither again
     _, *made = during(lambda: (model.cb([5.0], method="lr"), repr(model)))
     assert made == [0, 0]
+
+
+def test_a_failure_at_the_very_end_of_its_window():
+    # (one at its own entry age is refused before any fit)
+    data = {"x": [2.0, 3.5, 5.0, 9.0], "tl": [0.5, 1.0, 3.0, 4.0]}
+    data["tr"] = [inf, 7.0, inf, 9.0]
+    surv = sp.SurpyvalData(**data)
+    ages = lp.ages_of(sp.LogLogistic, surv)
+    for params in ([4.0, 2.0], [7.0, 0.6], [5.0, 9.0]):
+        own = sp.LogLogistic._neg_ll_func(surv, *params, 0.0, 0.0, 1.0)
+        value = lp.likelihood(ages, *lp.member_at(ages, params))[0]
+        assert value == pytest.approx(-float(own), rel=1e-12)
+    assert sp.LogLogistic.fit(**data).maximum == "verified"
+
+
+@pytest.mark.parametrize("seed", range(12))
+def test_the_allowance_for_rounding_against_40_digits(seed):
+    # The value at the middle of a box, of the ages themselves: their logs are
+    # rounded, and a few units in the last digit of one count 1e5 times here
+    mp = pytest.importorskip("mpmath")
+    rng = np.random.default_rng([2390, 36, seed])
+    n = int(rng.integers(3, 10))
+    x = np.exp(rng.uniform(0, 4, n))
+    data = {"x": x, "n": np.round(10 ** rng.uniform(0, 5, n)).astype(int)}
+    data["tl"] = x * (1 - 10.0 ** -rng.integers(1, 7, n))
+    ages, place = _ages(data), rng.uniform(-0.5, 0.5)
+    s = lc._sum_of(ages, place)
+    with mp.workdps(40):
+        logs = [
+            [mp.log(mp.mpf(float(v))) for v in data[k]]
+            for k in data
+            if k != "n"
+        ]
+        for _ in range(5):
+            b = float(np.exp(rng.uniform(-2, 5)))
+            a = float(rng.uniform(-1, 1) * (b + 5))
+            # (the member itself: its shape and the log of its scale)
+            shape = mp.mpf(b) / mp.mpf(ages.wide)
+            where = mp.mpf(ages.middle) + mp.mpf(ages.wide) * (
+                mp.mpf(a) / mp.mpf(b) + mp.mpf(place)
+            )
+            exact = mp.mpf(0)
+            for y, low, many in zip(*logs, data["n"]):
+                z, c = shape * (y - where), shape * (low - where)
+                one = mp.log(shape) - y + z - 2 * mp.log1p(mp.exp(z))
+                exact += int(many) * (one + mp.log1p(mp.exp(c)))
+            tiny = np.array([1e-13 * b])
+            _, middle = lc._over_boxes(
+                s, np.array([b]), tiny, np.array([a]), tiny
+            )
+            allowed = lc._allowed(s, np.array([b]), np.array([abs(a)]))
+            value = float(middle[0] + allowed[0])
+            assert abs(float(mp.mpf(value) - exact)) < 0.25 * allowed[0]
+
+
+def test_what_too_few_digits_or_too_many_boxes_say():
+    x, tl = np.array([3.0, 3.1, 40.0]), np.array([2.9, 2.0, 39.0])
+    ages = _ages({"x": x, "tl": tl, "n": [10**7, 10**7, 10**7]})
+    b, a = 200.0, 0.0
+    level = float(lp.likelihood(ages, b, a)[0])
+    said = lc.prove(ages, level, b, a)
+    assert said.gap is None and said.work == 0 and "too few digits" in said.why
+    # (few ages: the boxes and not the ages are the work, and they are stopped)
+    ages = _ages({"x": [15.0, 4.0], "n": [10, 1], "tl": [10.0, 1.0]})
+    best, top = lp.every_peak(ages)[0]
+    said = lc.prove(ages, top, *lp.member_at(ages, best), within=1e-13)
+    assert said.gap is None
+
+
+def test_next_to_0_the_curl_is_on_the_right_side():
+    mp = pytest.importorskip("mpmath")
+    t = np.array([1e-7, 1e-5, 9.9e-5, 1.1e-4, 0.1, 3.0, 800.0])
+    above, below = lc._curl(t, 0.0), lc._curl(t, 1.0 / 12.0)
+    for v, high, low in zip(t, above, below):
+        with mp.workdps(40):
+            half = mp.mpf(float(v)) / 2
+            true = (half / mp.sinh(half)) ** 2
+            assert float(high - true) > -1e-14 and float(low - true) < 1e-14

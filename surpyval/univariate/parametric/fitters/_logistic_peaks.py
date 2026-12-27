@@ -63,6 +63,7 @@ _STEPS, _NEAR = 80, 1e-5
 _BEND = 1e-9
 #: The share of the units that is the rounding of a sum of them
 _NOTHING = 1e-12
+_EPS = float(np.finfo(float).eps)
 
 
 class Ages(NamedTuple):
@@ -70,8 +71,9 @@ class Ages(NamedTuple):
     within half a unit of 0, with their ``c`` and ``v``; the lengths ``d`` of
     ranges (``m`` units, above 0) and windows (below 0); the ``exact``
     failures; what the scale adds (``density``); and all ``units``.
-    ``middle`` and ``wide`` take a member back to the parameters. ``one``: the
-    rows are of a kind for which there is one peak at most."""
+    ``middle`` and ``wide`` take a member back to the parameters. ``blur`` is
+    how far rounding can have moved a ``y`` from that of the age itself.
+    ``one``: the rows are of a kind for which there is one peak at most."""
 
     y: Array
     c: Array
@@ -84,6 +86,7 @@ class Ages(NamedTuple):
     middle: float
     wide: float
     logs: bool
+    blur: float
     one: bool
 
 
@@ -101,7 +104,9 @@ def _one_peak_at_most(rows: Rows) -> bool:
     )
     late = np.all(np.isposinf(tr)) and np.all(tl == tl[0])
     early = np.all(np.isneginf(tl)) and np.all(tr == tr[0])
-    return bool(
+    # (with a failure at the very age of its window's end it is not proven)
+    apart = ~exact | ((start > tl) & (end < tr))
+    return bool(np.all(apart)) and bool(
         (late and np.all(exact | np.isposinf(end)))
         or (early and np.all(exact | np.isneginf(start)))
     )
@@ -116,13 +121,14 @@ def ages_of(dist: Any, data: Any) -> "Ages | None":
     rows = truncated_rows(dist, data)
     if rows is None or not len(rows.n):
         return None
-    if np.any(rows.exact & ~((rows.start > rows.tl) & (rows.end < rows.tr))):
-        # (a failure at the very age from which, or to which, it was watched)
-        return None
     scaled, spans, middle, wide, density = _scaled(rows, FAMILIES[name])
     if not wide > 0:
         return None
     n, exact = scaled.n, scaled.exact
+    # (a log is right to a unit in its last digit, and the scaling to one more.
+    # What the middle itself is rounded by moves all of them alike)
+    far = (abs(middle) + 0.5 * wide) / wide if FAMILIES[name] else 0.0
+    blur = _EPS * (far + 1.0)
     lower = [(scaled.start, n), (scaled.tl, -n)]
     upper = [(scaled.end, n), (scaled.tr, -n)]
     ends = np.concatenate([v for v, _ in lower + upper])
@@ -155,6 +161,7 @@ def ages_of(dist: Any, data: Any) -> "Ages | None":
         middle,
         wide,
         FAMILIES[name],
+        blur,
         _one_peak_at_most(rows),
     )
 
@@ -479,3 +486,15 @@ def every_peak(
             if not any(np.allclose(params, p, rtol=1e-5) for p, _ in out):
                 out.append((params, float(value[k])))
     return out
+
+
+def top_beside(dist: Any, data: Any, params: npt.ArrayLike) -> "Array | None":
+    """The parameters at the top of the peak that ``params`` are beside, or
+    ``None`` where a climb from there ends at none."""
+    ages = ages_of(dist, data)
+    if ages is None:
+        return None
+    with np.errstate(all="ignore"):
+        b, a = (np.array([v]) for v in member_at(ages, params))
+        b, a, _, top = _climb(ages, b, a)
+    return params_at(ages, float(b[0]), float(a[0])) if top[0] else None
