@@ -640,9 +640,10 @@ def first_strips(
         i = int(np.argmax(found < aim))
         ends.append(float(some[i]))
         top = max(top, float(found[i]))
-    return edges_about(ends[0], ends[1], near, _CENTRE, _FASTER, _WIDEST), top
+    return edges_about(ends[0], ends[1], near, _CENTRE, _LAYOUT), top
 
 
 #: How the first strips lie (:func:`edges_about`): over a wide one the moved
 #: laws are mostly too far from the middle's for any ceiling
-_CENTRE, _FASTER, _WIDEST = 0.003, 1.0, 0.05
+_CENTRE = 0.003
+_LAYOUT = {side: (1.0, 0.05, np.inf, 0.05) for side in (1.0, -1.0)}

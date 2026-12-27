@@ -753,14 +753,14 @@ def prove(
 ) -> Proof:
     """Whether no member is more than ``within`` above ``level``, the
     log-likelihood of a fit with ``b`` at ``near``. ``most`` is the work that
-    it may take: where the first strips alone are more, none is done."""
+    it may take: where more is to be expected, none is done."""
     if not trusted():
         return Proof(None, "numpy is less exact here than is needed", 0)
     if curve.family not in ("Weibull_", "Gumbel_", "GumbelLEV_", "Gompertz_"):
         return Proof(None, "no ceiling is known for this family", 0)
     aim, top, work = level + within, -np.inf, 0
     signs = (1, -1) if curve.family == "Gompertz_" else (1,)
-    if len(signs) * (len(curve.n) * _FEWEST + _A_STEP) > most:
+    if _expected(curve) > most:
         return Proof(None, "the proof takes too much work", 0)
     for sign in signs:
         side = side_of(curve, sign)
@@ -774,7 +774,7 @@ def prove(
             partial(over_strips, side),
             sign * edges,
             aim,
-            most - work,
+            _SLACK * most - work,
         )
         work += done.work
         if done.top is None:
@@ -797,7 +797,7 @@ def _walk(
     over: "Callable[[Array, Array], Array]",
     edges: Array,
     aim: float,
-    most: int,
+    most: float,
     size: "int | None" = None,
     step: int = _A_STEP,
 ) -> _Walked:
@@ -839,6 +839,9 @@ def _walk(
 #: A stretch of a Normal in one strip is as much work as this many rows here,
 #: and the two ends as this many strips times rows
 _A_STRETCH, _TWO_ENDS = 0.6, 1_000
+#: The strips that a proof for data with one peak is expected to take: it
+#: was enough for three in four of some 80 samples of 6 to 40 rows
+_STRIPS = 130
 
 
 def prove_normal(
@@ -854,7 +857,7 @@ def prove_normal(
         return Proof(None, "numpy is less exact here than is needed", 0)
     side = _normal_ceiling.side_of(curve)
     size = int(np.ceil(_A_STRETCH * len(side.rows.stretches.n)))
-    if size * _FEWEST + _TWO_ENDS > most:
+    if _STRIPS * size + _TWO_ENDS > most:
         return Proof(None, "the proof takes too much work", 0)
     aim = level + within
     first = _normal_ceiling.first_strips(side, near, aim)
@@ -866,7 +869,7 @@ def prove_normal(
         partial(_normal_ceiling.over_strips, side, aim=aim),
         edges,
         aim,
-        most - _TWO_ENDS,
+        _SLACK * most - _TWO_ENDS,
         size,
         0,
     )
@@ -877,8 +880,18 @@ def prove_normal(
     return Proof(max(gap, 0.0), "", work)
 
 
-#: Strips that nearly every proof looks at
-_FEWEST = 40
+#: What is started may take this many times the work allowed, as it is near its
+#: end where it was only a little more than expected
+_SLACK = 1.25
+
+
+def _expected(curve: Curve) -> int:
+    """About the most work of a proof for data with one peak, by trying: few
+    of some 300 samples of 10 to 120 rows took more. A Gompertz is followed on
+    both sides of 0, and a GumbelLEV in windows that open late is cut finer."""
+    if curve.family in ("Gompertz_", "GumbelLEV_"):
+        return 100 * len(curve.n) + 3 * _A_STEP
+    return 60 * len(curve.n) + 2 * _A_STEP
 
 
 def ceiling_above(
