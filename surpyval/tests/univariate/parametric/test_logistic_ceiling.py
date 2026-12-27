@@ -321,3 +321,19 @@ def test_next_to_0_the_curl_is_on_the_right_side():
             half = mp.mpf(float(v)) / 2
             true = (half / mp.sinh(half)) ** 2
             assert float(high - true) > -1e-14 and float(low - true) < 1e-14
+
+
+def test_a_likelihood_level_along_its_top_is_proven():
+    # The place can be anywhere in a gap between the ages, to the last digit:
+    # no peak is told from the rest, and none of the others is higher
+    data = {
+        "x": [[2.0849, 3.1273], [4.1911] * 2, [113.8446] * 2]
+        + [[12.9775] * 2, [50.7258] * 2],
+        "c": [2, 1, -1, -1, 1],
+        "n": [1, 1, 19, 31, 1],
+        "tl": [0, 4.0423, 75.0338, 12.7121, 47.7105],
+        "tr": [inf, inf, inf, 165.778, 157.2623],
+    }
+    model = sp.LogLogistic.fit(**data)
+    assert lp.every_peak(lp.ages_of(sp.LogLogistic, model.surv_data)) == []
+    assert model.maximum == "verified" and model.other_peaks == []

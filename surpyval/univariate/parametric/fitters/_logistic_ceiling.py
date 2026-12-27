@@ -54,7 +54,7 @@ _LOG2 = float(np.log(2.0))
 _EXPECTED = 700
 #: A box is as much work as this many ages at least; and the most boxes that
 #: are left to cut at one time
-_A_BOX, _MOST_BOXES = 100, 300_000
+_A_BOX, _MOST_BOXES = 25, 300_000
 
 
 class Ceiling(NamedTuple):
@@ -437,10 +437,11 @@ def _cut_until_below(
         work += boxes.shape[1] * each
         if work > most or boxes.shape[1] > _MOST_BOXES:
             return None, "the proof takes too much work", work
-        found = [
-            _over_boxes(s, *boxes[:, i : i + at_once], aim)
-            for i in range(0, boxes.shape[1], at_once)
+        b, h, a, k = boxes
+        parts = [
+            slice(i, i + at_once) for i in range(0, boxes.shape[1], at_once)
         ]
+        found = [_over_boxes(s, b[i], h[i], a[i], k[i], aim) for i in parts]
         tops, middles = (np.concatenate(v) for v in zip(*found))
         if np.max(middles) > aim:
             return None, "another member is higher", work
