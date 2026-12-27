@@ -229,20 +229,25 @@ def _mixture_term(
                 pt.stack([pt.or_(g.taken, g.lost) for g in by]), axis=0
             )
             off = rows_off(pt, seen, taken, rows)
+            at = pt.nonzero(taken)[0]
             shares = pt.special.log_softmax(
                 pt.stack(
                     [
-                        log_w[k] + pt.switch(g.lost & taken, -1e300, g.edge)
+                        log_w[k] + pt.switch(g.lost[at], -1e300, g.edge[at])
                         for k, g in enumerate(by)
                     ]
                 ),
                 axis=0,
             )
             own, rest = (
-                pt.logsumexp(shares + pt.stack(part), axis=0)
+                pt.logsumexp(
+                    shares + pt.stack([values[at] for values in part]), axis=0
+                )
                 for part in ([g.row for g in by], [g.rest for g in by])
             )
-            taken_terms = pt.switch(taken, own - rest, 0.0)
+            taken_terms = pt.set_subtensor(
+                pt.zeros(len(seen.index))[at], own - rest
+            )
 
     def rows_of(k: int) -> Any:
         """Component ``k``'s log term of every row, in row order."""
