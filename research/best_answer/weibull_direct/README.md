@@ -41,3 +41,29 @@ Time, one run each in numpy, microseconds:
 
 So it is two to four times slower than Newton's steps. An exponential is cheap
 in numpy, and a pass over the data for a sum costs about as much.
+
+## Late entry (`weibull_direct_late.rst`)
+
+`late.py`: the bounds of Lemma 1 and Theorems 2 to 4 on 4,400 samples (entry
+for none, some and all). The third slope was at most 0.71 of its bound, q after
+a step 0.22 q^2 where the proof has 0.73, and the looks half their bound.
+
+`one_rule.py`: looks to |b F| <= 1e-12 from the plain start, on data without
+late entry, 400 samples of each of 21 kinds, and four hard ones:
+
+| | Theorem 4 | Theorem 5 | product with Halley's factors |
+|---|---|---|---|
+| median, by kind | 3 to 9 | 3 to 4 | 1 to 4 |
+| most, ordinary kinds | 16 | 6 | 6 |
+| few failed, up to a million running | 14 | 9 | 10 |
+| 10,000 / 400 / 1,000,000 with one early and one late | 12 / 9 / 22 | 7 / 5 / 9 | 7 / 5 / 9 |
+
+The rule of Theorem 5 took at most three looks more than the product on any one
+sample, and mostly none. With late entry (3,500 samples, some or all late, or
+none) it took 3 to 4 in the median and 6 at most.
+
+## Any rows and windows (`weibull_direct_any.rst`)
+
+`any_rows.py`: the constants 0.42 and 0.43, third slopes against their bound on
+400 random sets of rows (at most 0.48 of it), and how near a place has to be on
+the three-peak data and where two peaks nearly meet.

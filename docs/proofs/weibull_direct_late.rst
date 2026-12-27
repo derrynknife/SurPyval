@@ -5,7 +5,7 @@ The Weibull Shape With Late Entry
 
 *In plain words.* Units can come under watch when they already have some age. For failures at known ages and units still running, with any ages of entry, the best Weibull shape is again found by one equation. It says something plain: *weight every moment of watched time, on the log scale, by*
 :math:`e^{b t}`; *the best shape is the one at which the mean of the watched log age is the mean log age of the failures* (Theorem 1). One look at the data at any shape tells how far off it is (Theorem 2), three to five steps from a place that is near enough give all digits (Theorem 3),
-and such a place is found in a number of looks known beforehand (Theorem 4). That is so for all data.
+and such a place is found in a number of looks known beforehand (Theorems 4 and 5). One rule serves for data with and without late entry. That is so for all data.
 
 "The first page" is ``weibull_direct_looks``.
 
@@ -116,8 +116,23 @@ middle. The length and the middle are taken on the log scale if* :math:`n_0 > 0`
 Let :math:`\delta = |b - b^*|`. If :math:`k(b) \, \delta \le \log \frac54`, (3) gives :math:`|F(b)| \le F'(b) (e^{k \delta} - 1) / k`, so :math:`q \le \frac14`. (If :math:`n_0 > 0`, :math:`\delta` is then at most :math:`0.224 \, b / 6`.) If :math:`n_0 = 0`, :math:`\delta \le (c - l) / (4.5 R (c - l))`, and :math:`1 / 4.5 < \log \frac54 = 0.2231`. If :math:`n_0 > 0`, the log length is at most :math:`w = 0.214 / (R c + 6)`, so
 :math:`k(b) \delta \le (R b + 6)(e^w - 1) \le (R c + 6) \, w \, e^w \le 0.214 \, e^{0.036} < 0.2231`. :math:`\blacksquare`
 
+**Theorem 5.** (Better steps, and still a bound.) *Let any other place be proposed after each look, by whatever means. In the rule of Theorem 4 go to it instead of Newton's place if it is between the ends and*
+
+- *the last look has at least halved the range, or*
+- *the last look has at least halved* :math:`|b F|` (*or* :math:`|F|`, *if all entered late*) *since the last look at which a proposal was taken, or was the first, and this has been the reason fewer than* :math:`J` *times;*
+
+*and else to the middle. Then* :math:`q \le \frac14` *after at most* :math:`2 h + 2 + J` *looks.*
+
+*Proof.* Take the looks before the range has been halved :math:`h` times. One that did not halve it is followed by one in the middle, which does, or by one of the at most :math:`J` of the second kind. So those that do not halve it are at most :math:`J + 1` more than those that do, and after :math:`2 h + 1 + J` looks it has been halved :math:`h` times. The rest is as before.
+:math:`\blacksquare`
+
+*Good proposals.* As for data without late entry, with :math:`S = b I`, :math:`1 + b F = b S' / S`. If :math:`n_0 > 0` and this is above 0, take Halley's step for :math:`h = \log (1 + b F)` in :math:`\log b`, the factor of the first page with :math:`m = F + 1/b`, :math:`K'' = F' - 1 / b^2` and :math:`K''' = F'' + 2 / b^3`.
+If all entered late :math:`1 + b F = 1` at :math:`b = 0` whatever the data are, so nothing can be read from it there: take Halley's step for :math:`F` in :math:`b`, which is :math:`2 F F' / (2 F'^2 - F F'')`. :math:`F''` is the third central moment, from the same look. The same steps can be taken after :math:`q \le \frac14`, as Theorem 2 tells after each look how far off the answer is; only
+for Newton's is it proven here how fast it gets better.
+
 *In numbers.* A thousand failures from the start with :math:`R = 8` and :math:`c = 3`, :math:`l = 1/8` have :math:`h = 9`: at most 20 looks, and then five steps at the most. Such a bound is for the worst of all data. By computation, on 4,400 samples of 2 to 400 units, with late entry for none, some or all of them, with two groups, and with one failure a
-thousand times later or a million times earlier, from the middle of the range, :math:`q \le \frac14` came after 2 to 4 looks in the median and 11 at most.
+thousand times later or a million times earlier, from the middle of the range, :math:`q \le \frac14` came after 2 to 4 looks in the median and 11 at most with Theorem 4. With Theorem 5, :math:`J = 10` and the proposals named, from the plain start :math:`\min \{ 1.28255 / \text{sd}(u), (1 + \log (N / n_M)) / M \}` moved into the range, 3 to 4 looks in the median and 6 at most were enough on 3,500 other such samples for :math:`|b F| \le 10^{-12}`
+(:math:`|F|` if all entered late).
 
 *An answer can be checked by itself.* However a shape was found, Theorem 2 says from one look how far it is from the best one. It needs :math:`R`, and nothing of the search.
 

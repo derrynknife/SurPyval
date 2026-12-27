@@ -30,16 +30,21 @@ class Watched:
         self.R, self.N = self.M - alpha, n.sum()
 
     def look(self, b):
-        """``I`` (less a factor), ``F`` and its slope: the mean and the
-        variance of the log age under e^{b t} over the time watched."""
+        """:meth:`look3` without the last."""
+        return self.look3(b)[:3]
+
+    def look3(self, b):
+        """``I`` (less a factor), ``F`` and its two slopes: the mean, the
+        variance and the third central moment of the log age under e^{b t}
+        over the time watched."""
         long = np.where(np.isfinite(self.low), self.u - self.low, np.inf)
         top = b * self.u.max() if b >= 0 else 0.0
         near = b * long < 1.0
-        size, one, two = (np.empty(len(long)) for _ in range(3))
+        size, one, two, three = (np.empty(len(long)) for _ in range(4))
         # from the exit back: the integral of s^k e^{-b s} from 0 to long
         s = long[near, None] * _X
         w = long[near, None] * _W * np.exp(-b * s)
-        for k, out in enumerate((size, one, two)):
+        for k, out in enumerate((size, one, two, three)):
             out[near] = (w * s**k).sum(1)
         v = b * long[~near]
         end = np.where(np.isinf(v), 0.0, np.exp(-v))
@@ -47,11 +52,14 @@ class Watched:
         size[~near] = (1 - end) / b
         one[~near] = (1 - end * (1 + v)) / b**2
         two[~near] = (2 - end * (2 + 2 * v + v * v)) / b**3
+        three[~near] = (6 - end * (6 + 6 * v + 3 * v * v + v**3)) / b**4
         w = self.n * np.exp(b * self.u - top)
         all_ = w @ size
         F = (w @ (self.u * size - one)) / all_
         off = self.u - F
-        return all_, F, (w @ (off**2 * size - 2 * off * one + two)) / all_
+        var = (w @ (off**2 * size - 2 * off * one + two)) / all_
+        skew = off**3 * size - 3 * off**2 * one + 3 * off * two - three
+        return all_, F, var, (w @ skew) / all_
 
     def K(self, b):
         return self.R + (6.0 / b if self.n0 else 0.0)
