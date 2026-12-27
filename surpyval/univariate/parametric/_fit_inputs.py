@@ -31,6 +31,7 @@ from surpyval.utils.no_maximum import (
     zeros_alone_refusal,
 )
 from surpyval.utils.numeric import unique_pairs
+from surpyval.utils.rows_as_read import rows_as_read
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import (
@@ -46,6 +47,7 @@ from ._maximum_exists import (
     position_is_fixed,
     read_data,
 )
+from ._other_measures import data_have_one
 from .fitters import offset_step
 from .fitters._truncated_maximum import (
     best_limit,
@@ -173,14 +175,7 @@ def _rows_as_read(
     decide whether the data leave a fit read the data this way, as the
     likelihood does (#559).
     """
-    x = np.asarray(surv_data.x, dtype=float)
-    lo, hi = (x[:, 0], x[:, 1]) if x.ndim == 2 else (x, x)
-    c = np.asarray(surv_data.c)
-    recast_r = surv_data.mask_i & (c == 1)
-    recast_l = surv_data.mask_i & (c == -1)
-    lo = np.where(recast_l, np.asarray(surv_data.tl, dtype=float), lo)
-    hi = np.where(recast_r, np.asarray(surv_data.tr, dtype=float), hi)
-    return lo, hi, np.where(recast_l | recast_r, 2, c)
+    return rows_as_read(surv_data.x, surv_data.c, surv_data.t)
 
 
 def _row_sets(
@@ -380,6 +375,7 @@ class FitInputsMixin:
         lfp: bool,
         zi: bool,
         fixed: dict[str, float] | None,
+        how: str = "MLE",
     ) -> Any:
         """
         Reject data with too few distinct failures for the free
@@ -400,6 +396,11 @@ class FitInputsMixin:
         Weibull fit to a single observation with ``beta`` fixed is well
         posed and recovers ``alpha = (sum x^beta / n) ** (1 / beta)``.
         That is why this cannot be a per-distribution constant.
+
+        Data that are proven to have a best answer by the measure of
+        ``how="MPS"`` or ``"MSE"`` are fitted whatever the count says
+        (``_other_measures.data_have_one``): failures at 1 and 1 and a unit
+        still running at 2 have one best Weibull by spacings.
         """
         n_free = (
             self.k
@@ -414,7 +415,11 @@ class FitInputsMixin:
         distinct = too_few_distinct(
             surv_data, n_free, plain=not (offset or lfp or zi)
         )
-        if distinct is not None:
+        if distinct is not None and not (
+            how in ("MPS", "MSE")
+            and not (lfp or zi)
+            and data_have_one(self, surv_data, how, offset, fixed)
+        ):
             raise NoFiniteMaximumError(
                 f"{self.name} has {n_free} free parameter(s) but the data "
                 f"contains only {distinct} distinct non-right-censored "
@@ -963,7 +968,7 @@ class FitInputsMixin:
         # internal call does not carry the caller's ``fixed``, so checking
         # it would reject well posed fits.
         if how != "MPP" and not read:
-            self._check_identifiable(surv_data, offset, lfp, zi, fixed)
+            self._check_identifiable(surv_data, offset, lfp, zi, fixed, how)
         if how == "MLE" and not read:
             self._check_has_maximum(surv_data, offset, lfp, zi, fixed)
         self._check_method(surv_data, how, offset, lfp, zi, fixed)

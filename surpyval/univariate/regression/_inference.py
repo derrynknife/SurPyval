@@ -102,6 +102,7 @@ class InferenceMixin:
         center: npt.NDArray | None
         _fit_centring: tuple | None
         _information: tuple | None
+        _solved_covariance: npt.NDArray | None
         _covariance_cache: tuple | None
         _restored_covariance: npt.NDArray | None
         _restored_inference: tuple | None
@@ -110,6 +111,9 @@ class InferenceMixin:
         _bootstrap_refits: dict | None
         is_tvc: bool
         _ran_off: frozenset
+
+        @property
+        def _by_moments(self) -> bool: ...
 
         def _columns_of(self, coefficients: list[int]) -> set[int]: ...
 
@@ -164,8 +168,11 @@ class InferenceMixin:
 
     # -- confidence bounds -------------------------------------------------
 
-    def _check_inference(self) -> None:
-        # A penalised fit has no covariance or bounds (_penalised).
+    def _check_inference(self, method: str = "wald") -> None:
+        if method in ("bootstrap", "bca") and self._by_moments:
+            return
+        # A penalised fit has no covariance or bounds (_penalised), and one
+        # by moments or spacings only the bootstrap's (_moment_fit).
         from ._penalised import refuse_if_penalised
 
         refuse_if_penalised(self)
@@ -379,6 +386,13 @@ class InferenceMixin:
         if exact:
             H = self._exact_information(p_hat, center, free)
         elif info is not None and _same_point(info[0], point):
+            known = self._solved_covariance
+            if known is not None:
+                least = np.finfo(float).tiny
+                fits = np.all(np.isfinite(known)) and np.all(
+                    np.diag(known) >= least
+                )
+                return known.copy() if fits else None
             H = info[1]
         if H is None:
             H = self._numerical_information(p_hat, center, free, step)
@@ -798,7 +812,7 @@ class InferenceMixin:
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
         lr = method == "lr"
-        self._check_inference()
+        self._check_inference(method)
         names = self.parameter_names
         if name not in names:
             raise ValueError(
@@ -1029,7 +1043,7 @@ class InferenceMixin:
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
         lr = method == "lr"
-        self._check_inference()
+        self._check_inference(method)
         check_option("on", on, CB_ON)
         check_option("bound", bound, BOUNDS)
         x = np.atleast_1d(np.asarray(x, dtype=float))
@@ -1252,7 +1266,7 @@ class InferenceMixin:
         method = bound_method(self, "quantile_cb", method, bca=True)
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
-        self._check_inference()
+        self._check_inference(method)
         check_option("bound", bound, BOUNDS)
         probs = np.atleast_1d(np.asarray(p, dtype=float)).reshape(-1)
         rows = covariate_rows(self._prepare_Z(Z), self._n_covariates())
@@ -1625,6 +1639,10 @@ def offered_without_data(
     cannot: those of :func:`_offered_by_data`, less a likelihood-ratio
     bound the model refuses as a documented gap (its ``_lr_gap``, a
     ``(why, use)`` pair, or ``None`` where it has the bound)."""
+    if getattr(owner, "_by_moments", False):
+        from ._moment_fit import offered_bounds
+
+        return offered_bounds(owner, name, offered)
     offered, reasons = _offered_by_data(owner, name, offered)
     lr_gap = getattr(owner, "_lr_gap", None)
     gap = lr_gap(name) if callable(lr_gap) and "lr" in offered else None
