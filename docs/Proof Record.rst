@@ -37,19 +37,19 @@ The models of the conformance suite, on the data that each is registered with. T
      - 144
      - 137
    * - How many peaks?
-     - 14
+     - 16
      - 0
      - 0
-     - 282
+     - 280
    * - Does a climb with halved steps reach it?
      - 11
      - 0
      - 0
      - 285
    * - Is the fit in hand it?
-     - 14
+     - 15
      - 0
-     - 126
+     - 125
      - 156
 
 One sample, by maximum likelihood
@@ -211,13 +211,21 @@ One sample, by maximum likelihood
      - Open
      - At the fit, *argued* (the fits by a formula)
      - ``univariate/parametric/fitters/closed_form.py``, ``univariate/parametric/distributions/binomial.py``, :doc:`Parametric Estimation`
-   * - Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull
+   * - Weibull, Gumbel, GumbelLEV
      - With truncation, any censoring
      - Likelihood
      - Enough, *argued*
+     - No limit, on units found failed or still running, with windows shut at both ends among them, *proven*: :doc:`Theorem 8 </proofs/counting_peaks>`
      - Open
+     - At the fit; on request: the same with more different rows, *proven*: :doc:`Theorem 10a </proofs/counting_peaks>`, :doc:`Theorem 10b </proofs/counting_peaks>`, :doc:`Theorem 11 </proofs/counting_peaks>` (any rows in any windows, up to about 100 different rows (50 for a GumbelLEV), where the ceiling over all the other laws comes out below the fit)
+     - ``univariate/parametric/fitters/_curve_ceiling.py``, ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/one_peak.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
+   * - LogNormal, LogLogistic, Normal, Logistic, DiscreteWeibull
+     - With truncation, any censoring
+     - Likelihood
+     - Enough, *argued*
+     - No limit, for the LogNormal and the Normal, on units found failed or still running, with windows shut at both ends among them, *proven*: :doc:`Theorem 8 </proofs/counting_peaks>`
      - Open
-     - At the fit, *argued* (Weibull and Gumbel: failures and right censored rows, with left truncation; Normal and LogNormal: failures, truncated on either side, or failures and right censored rows, with left truncation)
+     - At the fit, *argued* (Normal and LogNormal: failures, truncated on either side, or failures and right censored rows, with left truncation)
      - ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/one_peak.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - Gompertz
      - With truncation
@@ -225,8 +233,8 @@ One sample, by maximum likelihood
      - Open
      - Open
      - Open
-     - At the fit, *argued* (failures and right censored rows, with left truncation)
-     - ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
+     - At the fit; on request: the same with more different rows, *proven*: :doc:`Theorem 10a </proofs/counting_peaks>`, :doc:`Theorem 10b </proofs/counting_peaks>`, :doc:`Theorem 11 </proofs/counting_peaks>`, :doc:`Theorem 12 </proofs/counting_peaks>` (failures and right censored rows, with left truncation; any other rows in any windows, up to about 50 different rows, where the ceiling over all the other laws comes out below the fit)
+     - ``univariate/parametric/fitters/_curve_ceiling.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - Gamma, Beta, BirnbaumSaunders, InverseGaussian and the other families
      - With truncation
      - Likelihood
@@ -334,12 +342,19 @@ One sample, by maximum likelihood
   - *Just enough:* ``sp.Uniform.fit([4, 5])``
   - *Just short:* ``sp.Uniform.fit([5, 5])``, ``sp.Uniform.fit([4, 5], tr=[4, 6])``
 
-- **Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull** (With truncation, any censoring)
+- **Weibull, Gumbel, GumbelLEV** (With truncation, any censoring)
 
   - *Enough:* (*argued*) Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. (An interval that starts where its own window does only says that the unit failed by its end, and one that ends where its window does only that it was running at its start.) A GumbelLEV also needs that no failure is at the end of its own window, or that enough other units outweigh it. Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to.
-  - *There is none where:* (*argued*) One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running; or, for a GumbelLEV, a failure at the end of its own window raises the likelihood without limit; or, for a Weibull, LogNormal, Normal and Gumbel with every unit entered late, the failures come too early: with y the age (its log for the first two) and l its value at entry, their mean y is below sum(y^2 - l^2) / (2 sum(y - l)) over all the units.
-  - *Just enough:* ``sp.LogNormal.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])``, ``sp.Weibull.fit([6, 6, 3, 2, 2, 4, 5], c=[-1, -1, -1, 1, 1, 1, 1], tl=[0] * 6 + [1])``, ``sp.Weibull.fit([[3, 3], [2, 2], [3, 3], [2, 8]], c=[-1, -1, -1, 2], n=[3, 1, 2, 3], tl=[0, 0, 0, 1], tr=[8, 6, 6, float('inf')])``
+  - *There is none where:* (*argued*) One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running; or, for a GumbelLEV, a failure at the end of its own window raises the likelihood without limit; or, for a Weibull and a Gumbel with every unit entered late, the failures come too early: with y the age (its log for a Weibull) and l its value at entry, their mean y is below sum(y^2 - l^2) / (2 sum(y - l)) over all the units.
+  - *Just enough:* ``sp.Weibull.fit([6, 6, 3, 2, 2, 4, 5], c=[-1, -1, -1, 1, 1, 1, 1], tl=[0] * 6 + [1])``, ``sp.Weibull.fit([[3, 3], [2, 2], [3, 3], [2, 8]], c=[-1, -1, -1, 2], n=[3, 1, 2, 3], tl=[0, 0, 0, 1], tr=[8, 6, 6, float('inf')])``
   - *Just short:* ``sp.Weibull.fit([2.1, 9, 9, 9], c=[0, 1, 1, 1], tl=[2] * 4)``, ``sp.Weibull.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])``, ``sp.GumbelLEV.fit([2, 5, 6], tr=[2, float('inf'), float('inf')])``
+
+- **LogNormal, LogLogistic, Normal, Logistic, DiscreteWeibull** (With truncation, any censoring)
+
+  - *Enough:* (*argued*) Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. (An interval that starts where its own window does only says that the unit failed by its end, and one that ends where its window does only that it was running at its start.) Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to.
+  - *There is none where:* (*argued*) One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running; or, for a LogNormal and a Normal with every unit entered late, the failures come too early: with y the age (its log for a LogNormal) and l its value at entry, their mean y is below sum(y^2 - l^2) / (2 sum(y - l)) over all the units.
+  - *Just enough:* ``sp.LogNormal.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])``
+  - *Just short:* ``sp.LogNormal.fit([2.1, 9, 9, 9], c=[0, 1, 1, 1], tl=[2] * 4)``, ``sp.Logistic.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])``
 
 - **Gompertz** (With truncation)
 
@@ -733,6 +748,14 @@ Parametric regression
      - Open
      - At the fit, *argued* (where the fitted spline rises everywhere; on the hazard scale with ``df=1`` also failures and right censored rows with left truncation)
      - ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
+   * - ``LogNormalPH``, ``PH(LogLogistic)``
+     - Any
+     - Likelihood
+     - None on some data, *argued*
+     - More than one, the most not known, with the baseline's ``sigma`` or ``beta`` held (``fixed``), on failures alone, *proven*: :doc:`Theorem 10 </proofs/ph_one_curve>`
+     - Open
+     - Open
+     - ``univariate/regression/_no_maximum.py``
    * - The other proportional hazards, accelerated failure time and proportional odds models
      - Any
      - Likelihood
@@ -892,10 +915,15 @@ Parametric regression
   - *There is none where:* (*argued*) There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say.
   - *Just short:* ``sp.RoystonParmarPH.fit([4, 7, 9, 11, 13], Z=[[0], [0], [0], [0], [1]], c=[0, 0, 0, 0, 1])``
 
-- **The other proportional hazards, accelerated failure time and proportional odds models** (Any)
+- **LogNormalPH, PH(LogLogistic)** (Any)
 
   - *There is none where:* (*argued*) There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say.
   - *Just short:* ``sp.LogNormalPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])``
+
+- **The other proportional hazards, accelerated failure time and proportional odds models** (Any)
+
+  - *There is none where:* (*argued*) There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say.
+  - *Just short:* ``sp.GammaPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])``
 
 - **The other parametric additive hazards models** (Any)
 

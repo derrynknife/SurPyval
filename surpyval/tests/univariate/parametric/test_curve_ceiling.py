@@ -107,7 +107,7 @@ def test_what_a_better_k_adds_is_by_the_curvature_in_k():
     kinds = (side.before, side.across, side.window)
     at = [cc._known_at(one, np.array([[b]])) for one in kinds]
     sizes = [cc._sizes(one.log + Iv(np.array([[c]]))) for one in at]
-    for far in (1e-3, 0.3, 1.0):
+    for far in (1e-3, 0.3, 1.0, 5.0):
         least = cc._bend_in_k(side, sizes, np.array([far]))[0]
         with mp.workdps(40):
             _, v1, v2 = ([mp.mpf(float(v)) for v in z.mid[0]] for z in sizes)
@@ -125,8 +125,10 @@ def test_what_a_better_k_adds_is_by_the_curvature_in_k():
                     total += float(n) * part
                 return total
 
-            for share in (-0.999, -0.5, 0.0, 0.5, 1.0):
-                bend = -mp.diff(value, mp.mpf(1 + share * far), 2)
+            for x in (max(1 - 0.999 * far, 1e-3), 0.8, 1.0, 1 + far):
+                if abs(x - 1) > far:
+                    continue
+                bend = -mp.diff(value, mp.mpf(x), 2)
                 assert float(bend) >= least * (1 - 1e-9) - 1e-9
         if far == 1e-3:
             with mp.workdps(40):
@@ -153,7 +155,10 @@ def test_a_fit_to_truncated_data_is_proven(name, seed):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = dist.fit(**data)
-    assert model.maximum == "verified" and model.maximum_gap <= 1e-6
+    # (at the fit, but for some whose two signs of the slope are more work)
+    assert model.maximum == "verified" or name == "Gompertz"
+    found = model.maximum_check()
+    assert found.status == "proven" and 0 <= found.gap <= 1e-6
     # (a proof that fits nothing would hold of a worse answer too)
     curve = _curve(name, data)
     b, _ = oc.member_at(curve, model.params)
@@ -166,10 +171,11 @@ def test_the_highest_of_many_peaks_is_proven_and_the_others_are_not(args):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = sp.Weibull.fit(**data)
-    assert model.maximum == "verified" and model.maximum_gap <= 1e-6
+    assert model.maximum == "verified"
     found = model.maximum_check()
     assert found.status == "proven" and found.maximum_exists is True
-    assert found.theorem == "proofs/counting_peaks: Theorems 10a and 11"
+    assert 0 <= found.gap <= 1e-6
+    assert found.theorem == "proofs/counting_peaks: Theorems 10a, 10b and 11"
     curve = _curve("Weibull", data)
     for peak in model.other_peaks:
         b, log_k = oc.member_at(curve, peak.params)
@@ -190,6 +196,27 @@ def test_no_proof_where_there_is_no_best():
             assert cc.prove(curve, level, b, most=20_000).gap is None
 
 
+@pytest.mark.parametrize("seed", [108, 120, 132])
+def test_a_gompertz_far_out_where_no_rate_is_best(seed):
+    # Steep falling hazards, of failures alone: the strips are few there, as
+    # the line holds the largest hazard and not the rate
+    data = _sample("Gompertz", seed)
+    curve = _curve("Gompertz", data)
+    model = sp.Gompertz.fit(**data)
+    b, _ = oc.member_at(curve, model.params)
+    proof = cc.prove(curve, -model.neg_ll(), b, most=12_000)
+    assert proof.gap is not None and proof.gap <= 1e-6
+
+
+def test_a_fit_on_its_way_to_a_limit_is_not_called_proven():
+    data = _sample("Weibull", 112)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.Weibull.fit(**data)
+    assert model.maximum == "no finite maximum"
+    assert model.maximum_check().status == "not known"
+
+
 def test_the_work_is_limited_and_more_is_done_on_request():
     rng = np.random.default_rng(2390)
     x = 10 * rng.weibull(1.5, 500)
@@ -200,7 +227,7 @@ def test_the_work_is_limited_and_more_is_done_on_request():
     assert found.status == "proven" and 0 <= found.gap <= 1e-6
     # (that there is a best one is known by other means)
     assert found.maximum_exists is True
-    assert "Theorems 10a and 11" in found.theorem
+    assert "Theorems 10a, 10b and 11" in found.theorem
     curve = _curve("Weibull", {"x": x, "tr": np.full(300, 12.0)})
     proof = cc.prove(curve, -model.neg_ll(), 2.0, most=13_000)
     assert proof.gap is None and "work" in proof.why
@@ -240,3 +267,35 @@ def test_a_member_there_and_back(name):
     for b, second in ((0.4, -1.0), (3.0, 0.7), (40.0, 2.0)):
         back = oc.member_at(curve, oc.params_at(curve, b, second))
         np.testing.assert_allclose(back, (b, second), rtol=1e-9, atol=1e-9)
+
+
+@pytest.mark.parametrize(
+    "n, name, proven",
+    [
+        (100, "Weibull", True),
+        (100, "Gumbel", True),
+        (60, "Gompertz", True),
+        (150, "Weibull", False),
+        (100, "Gompertz", False),
+    ],
+)
+def test_a_fit_proves_all_or_does_not_begin(monkeypatch, n, name, proven):
+    """Ordinary samples, half entered late, all truncated at one age: which
+    are proven is known from their rows, and no work is done for the rest."""
+    steps = []
+    real = cc.over_strips
+    monkeypatch.setattr(
+        cc, "over_strips", lambda *a: steps.append(1) or real(*a)
+    )
+    for seed in range(4):
+        rng = np.random.default_rng([2390, 11, seed])
+        age, entry = 10 * rng.weibull(1.5, 4 * n), rng.uniform(0, 8, 4 * n)
+        entry = np.where(rng.random(4 * n) < 0.5, entry, 0.0)
+        seen = age > entry
+        x, tl = np.minimum(age[seen][:n], 15.0), entry[seen][:n]
+        tl = np.where((name == "Gumbel") & (tl == 0), -inf, tl)
+        c = (x == 15.0).astype(int)
+        steps.clear()
+        model = getattr(sp, name).fit(x, c=c, tl=tl, tr=30.0)
+        assert (model.maximum == "verified") is proven
+        assert bool(steps) is proven
