@@ -45,6 +45,7 @@ import numpy as np
 
 if TYPE_CHECKING:
     from surpyval.utils.maximum_check import MaximumCheck
+    from surpyval.utils.solution import Solution
 
 # ``"model"`` tag -> defining module. The tag every class writes into
 # its dict is its own class name, so the registry only needs to find
@@ -2177,6 +2178,27 @@ class SerialisableMixin:
         shown = cls.__dict__.get("__repr__")
         if callable(shown) and not getattr(shown, _UNIT_ATTR, False):
             setattr(cls, "__repr__", _shows_unit(shown))
+
+    @property
+    def solution(self) -> "Solution":
+        """The answer that the fit found, as one object: its ``status``,
+        whether a best answer ``exists``, how many optima are known
+        (``n_optima``), and ``compare()``, which sets them side by side. See
+        :class:`~surpyval.utils.solution.Solution`.
+
+        Examples
+        --------
+        >>> import surpyval as surv
+        >>> print(surv.Weibull.fit([4, 7, 9, 12, 15]).solution)
+        Solution of a fit by likelihood
+          Status             : verified
+          Best answer exists : yes, proven
+          Within             : 1e-06 of the best log-likelihood
+          Optima             : 1, and no more by a theorem
+        """
+        from surpyval.utils.solution import Solution
+
+        return Solution(self)
 
     @property
     def maximum_exists(self) -> bool | None:
