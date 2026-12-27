@@ -38,7 +38,8 @@ hours has survival :math:`S(h(1 + k\rho_i); \theta)`, and so
   s_{b,i}; \theta)`: its combined clock passed the failure age between
   the two, whatever the path between them, so no rate is assumed;
 - a unit that entered observation late, at :math:`(h_{l,i}, s_{l,i})`, is
-  divided by :math:`S(h_{l,i} + k s_{l,i}; \theta)`.
+  divided by :math:`S(h_{l,i} + k s_{l,i}; \theta)`; one of them that was
+  found failed was alive then, so it is an interval that starts there.
 
 The data are univariate: one row per unit on the main clock ``x`` (with
 ``c``, ``n`` and ``tl`` as for any univariate fit), and the subordinate
@@ -605,8 +606,22 @@ class _Data:
                 "be at or before the row's x (the lower end of an "
                 "interval), on the main clock and the secondary clock."
             )
+        # A unit found failed was alive when it entered: it failed between
+        # then and x, on both clocks
+        late = (c == -1) & ((hl > 0) | (sl > 0))
+        if (late & (hl == h) & (sl == s)).any():
+            rows = np.flatnonzero(late & (hl == h) & (sl == s))[:5].tolist()
+            raise ValueError(
+                f"Rows {rows} were found failed (c = -1) at the moment they "
+                "entered observation (tl): they left no time to fail in. "
+                "Give the reading at which each came under observation, or "
+                "drop those rows."
+            )
+        c = np.where(late, 2, c)
+        h_lo, s_lo = np.where(late, hl, h_lo), np.where(late, sl, s_lo)
         # A unit seen still running at 0 on both clocks says nothing.
         keep = ~(zero & (c == 1))
+        self.found_late = late[keep]
         self.h, self.s, self.c, self.n = h[keep], s[keep], c[keep], n[keep]
         self.h_lo, self.s_lo = h_lo[keep], s_lo[keep]
         self.hl, self.sl = hl[keep], sl[keep]
@@ -641,7 +656,8 @@ class _Data:
         identify ``k`` (every unit at one rate, say)."""
         keep = np.asarray(counts) > 0
         out = object.__new__(_Data)
-        for name in ("h", "s", "c", "h_lo", "s_lo", "hl", "sl", "Z"):
+        rows = ("h", "s", "c", "h_lo", "s_lo", "hl", "sl", "Z", "found_late")
+        for name in rows:
             setattr(out, name, getattr(self, name)[keep])
         out.n = np.asarray(counts, dtype=float)[keep]
         out.clocks, out.names = self.clocks, self.names
@@ -739,11 +755,21 @@ class _Data:
         return bool(i.size and (self.h_lo[i] == self.h[i]).any())
 
     def to_arrays(self) -> dict:
+        """The rows as they were given."""
+        late = self.found_late
         out = dict(
-            h=self.h, s=self.s, c=self.c, n=self.n, hl=self.hl, sl=self.sl
+            h=self.h,
+            s=self.s,
+            c=np.where(late, -1, self.c),
+            n=self.n,
+            hl=self.hl,
+            sl=self.sl,
         )
-        if self.i_int.size:
-            out.update(h_lo=self.h_lo, s_lo=self.s_lo)
+        if self.i_int.size > late.sum():
+            out.update(
+                h_lo=np.where(late, self.h, self.h_lo),
+                s_lo=np.where(late, self.s, self.s_lo),
+            )
         if self.names:
             out["Z"] = self.Z
         return out
@@ -1076,7 +1102,8 @@ class EquivalenceFitter:
             The count of units in each row.
         tl : array_like or float, optional
             Late entry: each unit's reading on the main clock when
-            observation began. The second clock's goes in
+            observation began. A unit found failed (``c = -1``) failed
+            between then and ``x``. The second clock's goes in
             ``SecondaryClock(..., tl=...)``. (The 0.28 form, a pair per
             unit of shape ``(N, 2)``, is refused since v0.30.)
         clocks : tuple of two str, optional
