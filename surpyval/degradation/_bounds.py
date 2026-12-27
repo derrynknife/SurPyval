@@ -666,7 +666,8 @@ def bootstrap_cb(
     variability, not path re-selection. Refits whose curve is not
     finite everywhere are dropped rather than poisoning the quantiles.
     Refits whose life fit has no finite maximum are kept at the estimate
-    they reached and counted, and resamples whose life fit has no
+    they reached (at its limit, where one stress coefficient alone ran off:
+    ``_at_its_limit``) and counted, and resamples whose life fit has no
     maximum at all are left out and counted, in one warning
     (``warn_bootstrap_refits``), as the distributions' bootstrap bounds
     do.
@@ -826,6 +827,16 @@ def _curves_resampling(
         curve = np.asarray(
             curve_fn(x) if Z is None else curve_fn(x, Z), dtype=float
         )
+        rows = None
+        if Z is not None and method_name != "qf":
+            rows = _at_its_limit(m.life_model, Z)
+        if rows is not None:
+            with np.errstate(all="ignore"):
+                there = np.asarray(curve_fn(x, rows), dtype=float)
+            # (a cumulative hazard without end stays as the fit has it, and
+            # so does a time, for ``qf``: that of no failure is infinite)
+            ends = np.isfinite(there) & ((method_name != "Hf") | (there < 1))
+            curve = np.where(ends, there, curve)
         if not np.isfinite(curve[~missing]).all():
             raise ValueError("the refit's curve is not finite")
         return SimpleNamespace(
@@ -837,6 +848,57 @@ def _curves_resampling(
     return Resampling(
         np.ones(n_units), refit, units=np.arange(n_units), errors=(Exception,)
     )
+
+
+#: The part of the linear predictor from a coefficient that ran off, for a
+#: curve at its limit: ``exp(-600)`` of anything is nothing beside 1, and
+#: neither is out of the range of a float.
+_FAR_OFF = 600.0
+
+
+def _at_its_limit(life: Any, Z: Any) -> Any:
+    """The covariates ``Z``, moved so that the curve of a refit's life model
+    ``life`` there is that of the limit its fit ran off to, or ``None`` where
+    the limit is not known.
+
+    A resample can hold no failure of the units at a higher stress: the
+    coefficient of the stress then runs off, those units outlive any time, and
+    the search stops a little short of that, how short depending on the
+    processor. The limit is known where one coefficient ran off and nothing
+    else did, and every unit seen to fail has a 0 in its column (from the
+    ``center``): their lives do not depend on it, and any other goes to the
+    limit on its side. With two coefficients, or the baseline at ``Z = 0``,
+    running off together, a unit's own predictor can stay where it is, which
+    neither shows by itself."""
+    from surpyval.univariate.regression._ran_off import failures_at
+    from surpyval.univariate.regression.parametric_regression_model import (
+        ParametricRegressionModel,
+    )
+
+    if not isinstance(life, ParametricRegressionModel):
+        return None
+    if life._is_additive() or not life._is_linear_predictor():
+        return None
+    off = getattr(life, "_runaway", None) or {}
+    if len(off) != 1:
+        return None
+    ((i, end),) = off.items()
+    j = i - life.k_dist
+    if j < 0 or not np.isinf(end):
+        return None
+    data = life.data
+    if data is None or data.Z is None:
+        return None
+    failed = failures_at([j], life._centred(data.Z), data.c)
+    if failed is None or np.any(failed != 0):
+        return None
+    rows = np.array(
+        covariate_rows(life._prepare_Z(Z), life._n_covariates()), dtype=float
+    )
+    from_there = np.asarray(life._centred(rows))[:, j]
+    far = np.sign(from_there) * _FAR_OFF / abs(float(life.params[i]))
+    rows[:, j] += np.where(from_there == 0, 0.0, far - from_there)
+    return rows
 
 
 def _on_method(on: str) -> str:
