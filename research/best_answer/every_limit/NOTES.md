@@ -52,6 +52,6 @@ Merge rows with the same covariates and ends first. Try every choice of `p` rows
 - Corollary 12 in the package 0.36: `LogNormalAFT` refuses and names the reason; `AFT(LogLogistic)` stops at -71.8172174 with a "No finite maximum" warning, the limit -7.90812 in ages being -71.8172174 (`ex3.py`, `ex4.py`). `PO(LogLogistic)` warns as well, but gives as a reason that
   the covariate separates the events from the survivors, which is not so here: every unit failed.
 - Lemma 21 for the logistic tail ways: 1,270 data sets (`corn_l.py`, seeds 41 to 44), the best corner is the best way in all.
-- Theorem 21: `peaks3.py`. With c = 1000, epsilon = 0.1 and the weight 4.331 three groups give peaks at the shapes 2.5e-6, 2.45e-3 and 2.38 (the tiny ups and downs that it prints below 1e-7 are rounding, 1e-13). The two groups in whole numbers in the package (`two_g.py`): 0.36 finds the
+- Peaks by groups (`PEAKS_BY_GROUP.md`): `peaks3.py`. With c = 1000, epsilon = 0.1 and the weight 4.331 three groups give peaks at the shapes 2.5e-6, 2.45e-3 and 2.38 (the tiny ups and downs that it prints below 1e-7 are rounding, 1e-13). The two groups in whole numbers in the package (`two_g.py`): 0.36 finds the
   better peak with `GumbelPH` and says nothing of the other; with `WeibullPH` on the same data it stops at a value 3.04 lower with a "No finite maximum" warning, which is wrong here. The branch late-entry-best-answer finds the best with both and tells of the other peak. `WeibullAFT` stops with
   "The fit did not converge" (ValueError) in both.
