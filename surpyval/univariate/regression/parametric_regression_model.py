@@ -443,6 +443,9 @@ class ParametricRegressionModel(
     #: ``_covariance_point``), kept by the fit
     #: (``_fit_skeleton.keep_information``) for ``_observed_covariance``.
     _information: tuple | None = None
+    #: The inverse of that Hessian, where the fit was solved without a search
+    #: and has worked it out itself (``_direct_weibull``).
+    _solved_covariance: "npt.NDArray | None" = None
     #: ``(point, covariance)`` of the last covariance computed.
     _covariance_cache: tuple | None = None
     #: The likelihood-ratio searches of ``cb`` / ``param_cb`` with
@@ -2942,6 +2945,8 @@ class ParametricRegressionModel(
         "_restored_inference",
         "_fit_centring",
         "_information",
+        "_solved_covariance",
+        "optimizer",
         "_covariance_cache",
         "_lr_searches",
         "_bootstrap_refits",

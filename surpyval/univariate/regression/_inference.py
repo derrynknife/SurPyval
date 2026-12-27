@@ -102,6 +102,7 @@ class InferenceMixin:
         center: npt.NDArray | None
         _fit_centring: tuple | None
         _information: tuple | None
+        _solved_covariance: npt.NDArray | None
         _covariance_cache: tuple | None
         _restored_covariance: npt.NDArray | None
         _restored_inference: tuple | None
@@ -379,9 +380,8 @@ class InferenceMixin:
         if exact:
             H = self._exact_information(p_hat, center, free)
         elif info is not None and _same_point(info[0], point):
-            if len(info) == 3:
-                # (a fit solved without a search has the inverse as well)
-                known = info[2]
+            known = self._solved_covariance
+            if known is not None:
                 least = np.finfo(float).tiny
                 fits = np.all(np.isfinite(known)) and np.all(
                     np.diag(known) >= least

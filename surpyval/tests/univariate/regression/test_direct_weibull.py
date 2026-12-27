@@ -366,3 +366,11 @@ def test_a_bootstrap_draws_the_same_refits(monkeypatch):
     np.testing.assert_allclose(
         bounds(), searched_for(monkeypatch, bounds), rtol=1e-4
     )
+
+
+def test_a_model_with_other_parameters_is_not_the_fit():
+    x, Z, c, n = sample(9)
+    fit = sp.WeibullPH.fit(x, Z, c=c, n=n)
+    assert len(fit._information) == 2 and fit._solved_covariance is not None
+    moved = fit.with_params(fit.params * 1.1)
+    assert moved.optimizer is None and moved._solved_covariance is None

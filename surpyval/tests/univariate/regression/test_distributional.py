@@ -34,6 +34,7 @@ import pandas as pd
 import pytest
 
 import surpyval as sp
+import surpyval.univariate.regression._fit_skeleton as skeleton
 from surpyval import Distributional, WeibullDistributional
 from surpyval.tests._helpers import rossi_with_censoring
 from surpyval.univariate.regression.tvc_schedule import StepSchedule
@@ -193,7 +194,9 @@ def test_formulas_choose_each_parameters_terms():
         ("Rayleigh", None, "sigma"),
     ],
 )
-def test_covariates_on_the_scale_alone_are_the_aft_model(dist, aft, parameter):
+def test_covariates_on_the_scale_alone_are_the_aft_model(
+    dist, aft, parameter, monkeypatch
+):
     # One sign convention: the AFT model's coefficients, coefficient for
     # coefficient, with the same sign (a positive one shortens life).
     df = rossi_with_censoring()
@@ -201,6 +204,9 @@ def test_covariates_on_the_scale_alone_are_the_aft_model(dist, aft, parameter):
     x, c = df["week"].to_numpy(float), df["censored"].to_numpy()
     distribution = getattr(sp, dist)
     aft_fitter = getattr(sp, aft) if aft else sp.AFT(distribution)
+    # (Both searched for: a Weibull regression is solved without a search
+    # otherwise, and is nearer to the maximum than a search stops)
+    monkeypatch.setattr(skeleton, "_without_a_search", lambda *_: None)
     plain = aft_fitter.fit(x, Z, c=c)
     model = Distributional(distribution).fit(
         x, Z, c=c, covariates={parameter: [0, 1]}

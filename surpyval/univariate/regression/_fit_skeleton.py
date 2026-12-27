@@ -3354,7 +3354,11 @@ def keep_information(
         return
     center = None if centring is None else centring.center
     if solved is not None:
-        model._information = (model._covariance_point(p_hat, center), *solved)
+        model._information = (
+            model._covariance_point(p_hat, center),
+            solved[0],
+        )
+        model._solved_covariance = solved[1]
         return
     H_p = natural_information(
         derivatives, lambda u: inv_trans(const(u))[free], t
