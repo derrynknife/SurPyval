@@ -31,7 +31,11 @@ integral at a reference value of the parameters holds to about
 :math:`10^{-12}`, for every window at once; the nodes are then held in
 time, so the likelihood is a smooth function of the parameters that
 autograd differentiates. The fit sets the nodes again at its answer until
-the answer no longer moves.
+the answer no longer moves. Where a cause's shape is near 0 and a part of
+its failures that counts comes at ages too small for a floating-point
+number, the nodes start at a small age and
+:func:`~surpyval.univariate.competing_risks.parametric._interval_likelihood.chance_before`
+gives the chance before it, as there.
 """
 
 from __future__ import annotations
@@ -81,17 +85,26 @@ from surpyval.utils.covariates import coefficient_floor
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     NoFiniteMaximumError,
+    fit_anyway,
     quiet_maximum_warnings,
 )
 from surpyval.utils.warnings import ignoring_warnings
 
+from .._alone import lacks, seen_by
 from ..parametric._interval_likelihood import (
     GL_W,
     GL_X,
+    LADDER,
+    LEFT_OUT,
     PANEL_BASE,
     PANEL_RTOL,
     PANEL_TO_ONE,
     PANEL_TO_ZERO,
+    SMALL_AGE,
+    at_every_window,
+    chance_before,
+    early_windows,
+    first_age,
 )
 from ._no_maximum import refuse_one_age, refuse_separated_cause
 
@@ -325,6 +338,11 @@ class _Windows:
     starts: npt.NDArray = field(default_factory=lambda: np.zeros(0, int))
     counts: npt.NDArray = field(default_factory=lambda: np.zeros(0, int))
     at: list = field(default_factory=list)
+    # the windows whose nodes start at a small age and not at 0, every
+    # window's place among them, and every cause's view of that age
+    early: npt.NDArray = field(default_factory=lambda: np.zeros(0, int))
+    place: npt.NDArray = field(default_factory=lambda: np.zeros(0, int))
+    early_at: list = field(default_factory=list)
 
 
 class JointRegression:
@@ -454,11 +472,74 @@ class JointRegression:
                     self._adapt_cause(i, w, values)
 
     def _adapt_cause(self, i: int, w: _Windows, params: list) -> None:
+        ages = np.zeros(w.n.size)
+        self._set_nodes(i, w, params, ages)
+        lost = ~np.isfinite(w.log_w) | (w.U < SMALL_AGE)
+        if self.causes[i].lo == 0 and lost.any():
+            ages = self._first_ages(i, w, params)
+            if ages.any():
+                self._set_nodes(i, w, params, ages)
+        w.early, w.place = early_windows(ages)
+        w.early_at = [
+            _At.of(cause, ages[w.early], w.Z[w.early]) for cause in self.causes
+        ]
+
+    def _first_ages(self, i: int, w: _Windows, params: list) -> npt.NDArray:
+        """The age the nodes of each of cause ``i``'s windows are to start
+        from, 0 where they can start from 0: where too much of the window's
+        integral is at ages at which a cause's hazard is no number."""
+        own = self.causes[i]
+        win = np.repeat(np.arange(w.n.size), w.counts)
+
+        def usable(ages: npt.NDArray, at: list) -> npt.NDArray:
+            """Which of the ``ages``, ``at`` as the causes see them, have
+            a hazard that is a number for every cause."""
+            log_f = own.log_df(at[i].safe, at[i].Z, params[i])
+            out = np.isfinite(np.asarray(log_f, dtype=float))
+            for cause, seen, p in zip(self.causes, at, params):
+                log_f = cause.log_df(seen.safe, seen.Z, p)
+                rate = np.exp(np.asarray(log_f, dtype=float))
+                # (H is computed from x / scale, 0 where x may not be)
+                H = np.asarray(seen.H(cause, p), dtype=float)
+                known = np.isfinite(rate) & ((H > 0) | (rate * ages < 1e-300))
+                # (a cause that starts at a later age has no hazard there)
+                out &= known | ~seen.mask
+            return out
+
+        seen = np.isfinite(w.log_w) & usable(w.U, w.at)
+        smallest = np.array(w.b)
+        np.minimum.at(smallest, win[seen], w.U[seen])
+        # (every node may be at an age that rounds to 0: on the ladder too)
+        lost = np.unique(win[~seen & ~(w.a[win] > own.lo)])
+        ages = (w.b[lost][:, None] * LADDER).ravel()
+        rows = np.repeat(lost, LADDER.size)
+        on = usable(ages, [_At.of(c, ages, w.Z[rows]) for c in self.causes])
+        np.minimum.at(smallest, rows[on], ages[on])
+        Z = own.rows(w.Z)
+        before = -np.expm1(-_numeric_H(own, smallest, Z, params[i]))
+        whole = -np.expm1(-_numeric_H(own, w.b, Z, params[i]))
+        early = (
+            ~(w.a > own.lo)
+            & (smallest < w.b)
+            & (before > LEFT_OUT * whole)
+            & (np.bincount(win[~seen], minlength=w.n.size) > 0)
+        )
+        return np.where(early, first_age(smallest, w.b), 0.0)
+
+    def _set_nodes(
+        self, i: int, w: _Windows, params: list, ages: npt.NDArray
+    ) -> None:
+        """The nodes of cause ``i``'s windows, those with an age in
+        ``ages`` from there and not from 0."""
         own, mine = self.causes[i], params[i]
         Z_own = own.rows(w.Z)
         start = ~(w.a > own.lo)
+        lower_end = np.where(ages > 0, ages, w.a)
+        none = start & ~(ages > 0)
         H_a = np.where(
-            start, 0.0, _numeric_H(own, np.where(start, w.b, w.a), Z_own, mine)
+            none,
+            0.0,
+            _numeric_H(own, np.where(none, w.b, lower_end), Z_own, mine),
         )
         H_b = _numeric_H(own, w.b, Z_own, mine)
         share = -np.expm1(H_a - H_b)  # D of the module docstring
@@ -470,7 +551,7 @@ class JointRegression:
                 H_a[k] - np.log1p(-v * share[k]),
                 Z_own[k],
                 mine,
-                w.a[k],
+                lower_end[k],
                 w.b[k],
             )
 
@@ -505,7 +586,8 @@ class JointRegression:
         if k.size:
             # A window too short, or too far in the tail, for the cause's
             # own probability to tell its ends apart: in time.
-            lower = np.where(np.isfinite(w.a[k]), w.a[k], w.b[k] - 1.0)
+            lower = lower_end[k]
+            lower = np.where(np.isfinite(lower), lower, w.b[k] - 1.0)
             width = w.b[k] - lower
             U = np.concatenate(
                 [U, (lower[:, None] + width[:, None] * GL_X).ravel()]
@@ -540,7 +622,18 @@ class JointRegression:
         top = np.maximum.reduceat(raw, w.starts)
         top = np.where(np.isfinite(top), top, 0.0)
         scaled = anp.exp(log_f - np.repeat(top, w.counts))
-        return top + anp.log(_segment_sum(scaled, w.starts, w.counts))
+        chance = _segment_sum(scaled, w.starts, w.counts)
+        if w.early.size:
+            H, log_h = [], []
+            for j, cause in enumerate(self.causes):
+                at = w.early_at[j]
+                H.append(at.H(cause, params[j]))
+                log_h.append(cause.log_df(at.safe, at.Z, params[j]) + H[j])
+            others = [(H[j], log_h[j]) for j in range(len(H)) if j != i]
+            before = chance_before(H[i], log_h[i], others)
+            before = before * np.exp(-top[w.early])
+            chance = chance + at_every_window(before, w.place)
+        return top + anp.log(chance)
 
     def neg_ll(self, params: list) -> Any:
         """The negative log-likelihood at each cause's ``params``, with
@@ -615,6 +708,7 @@ class JointRegression:
         for w in self.windows:
             w = copy.copy(w)
             w.at = [moved(at, i) for i, at in enumerate(w.at)]
+            w.early_at = [moved(at, i) for i, at in enumerate(w.early_at)]
             out.windows.append(w)
         return out
 
@@ -753,7 +847,7 @@ def starts(
     c: npt.NDArray,
     n: npt.NDArray,
     tl: npt.NDArray | None,
-) -> list[Cause]:
+) -> tuple[list[Cause], dict[str, str]]:
     """Each cause's regression fitted on its own with every window as a
     time at its middle, a failure there for the cause's own and a censoring
     for any other's (or one with no cause recorded): the starting values
@@ -764,7 +858,9 @@ def starts(
 
     Data with no maximum because of the cause are refused first, by the
     rows as they were given (:mod:`._no_maximum`): that the middles of its
-    windows are one age, say, tells nothing of the data."""
+    windows are one age, say, tells nothing of the data. The second value
+    says what the data lack for a cause that alone has none, where it is not
+    proven that there is none (:mod:`~surpyval.utils.unsettled`)."""
     xl, xr = _ends(x)
     entry = np.full(c.shape, -np.inf) if tl is None else np.asarray(tl)
     window = (c == -1) | (c == 2)
@@ -772,13 +868,21 @@ def starts(
     for k in labels:
         nameless &= ~label_mask(e, k)
     out = []
+    doubts = {}
     for k in labels:
         _check_family(k, fitters[k])
         lo = float(fitters[k].dist.support[0])
         lower = np.maximum(np.where(c == -1, entry, xl), lo)
         middle = np.where(np.isfinite(lower), 0.5 * (lower + xr), xr)
         own = label_mask(e, k) & (c != 1)
-        refuse_one_age(k, fitters[k].dist, *_from_cause(own, xl, xr, c), n)
+        dist = fitters[k].dist
+        refuse_one_age(k, dist, *_from_cause(own, nameless, xl, xr, c), n)
+        seen = seen_by(k, labels, lo, x, c, n, e, tl)
+        try:
+            # (a law at the very start of another's window)
+            refuse_one_age(k, dist, *_from_cause(own, ~own, xl, xr, c), n)
+        except NoFiniteMaximumError:
+            doubts[f"cause {k!r}"] = lacks(seen)
         since = np.maximum(entry, lo)
         _refuse_separated(
             k,
@@ -824,19 +928,32 @@ def starts(
             late = np.tile(entry, 3)
             spread = np.concatenate(about)
             spread = np.where(spread > late, spread, np.tile(times, 3))
-            model = fitted(spread, np.tile(flags, 3), 3)
+            # (rows made up to start from: nothing to refuse the data by)
+            try:
+                model = fitted(spread, np.tile(flags, 3), 3)
+            except NoFiniteMaximumError:
+                doubts[f"cause {k!r}"] = lacks(seen)
+                with fit_anyway():
+                    model = fitted(spread, np.tile(flags, 3), 3)
         out.append(Cause.of(k, model))
-    return out
+    return out, doubts
 
 
 def _from_cause(
-    own: npt.NDArray, xl: npt.NDArray, xr: npt.NDArray, c: npt.NDArray
+    own: npt.NDArray,
+    nameless: npt.NDArray,
+    xl: npt.NDArray,
+    xr: npt.NDArray,
+    c: npt.NDArray,
 ) -> tuple[npt.NDArray, npt.NDArray]:
     """The ages between which each unit failed from one cause (``own`` its
     failures'): a unit that failed from another in a window, or from a cause
     not known, is one known to have been running at its start. (What is said
-    of one age needs no more; see :func:`_as_ordered`.)"""
+    of one age needs no more; see :func:`_as_ordered`.) In another's window it
+    ran on for a while after that: a law that gathers at its very start leaves
+    it next to no chance."""
     low = np.where(c == -1, -np.inf, xl)
+    low = np.where((c == 2) & ~own & ~nameless, np.nextafter(xl, np.inf), low)
     return low, np.where(own, xr, np.inf)
 
 
