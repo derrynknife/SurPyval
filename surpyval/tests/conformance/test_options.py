@@ -3273,6 +3273,12 @@ def test_cb_method_every_spelling_gives_the_kind_itself(case, name):
 
         def default_spec(explicit_none):
             spec = _probe_spec(probe.base, None, probe.params)
+            if signature_default == "bootstrap":
+                # (small and seeded, as every bootstrap of the probes: two
+                # that draw for themselves are never the same)
+                boot = _probe_spec(probe.base, "bootstrap", probe.params)
+                boot.kwargs.pop("method", None)
+                spec = replace(spec, kwargs={**spec.kwargs, **boot.kwargs})
             if explicit_none:
                 spec = replace(spec, kwargs={**spec.kwargs, "method": None})
             return spec
