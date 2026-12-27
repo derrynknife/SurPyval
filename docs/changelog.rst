@@ -624,6 +624,10 @@ v0.37 (unreleased)
   and ``mean_cb()`` reaches to the last such ``tr``, so they can change where ``tau`` is not
   given. ``ParametricMultiState`` takes such a unit where the state it moved to is certain
   (#2441).
+- A gauge fit of a gamma process (``GammaProcess.fit(gauge=...)``) with a stress and a
+  coarse gauge could end far from its maximum (a negative log-likelihood of 2,836 where
+  7.9 can be had), or be refused as infinite: it began where the fit to the readings as
+  exact had run off to. Fit such data again (#2450).
 
 v0.36 (27 December 2026)
 ------------------------
