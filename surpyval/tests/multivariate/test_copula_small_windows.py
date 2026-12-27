@@ -595,3 +595,17 @@ def test_a_time_at_the_start_of_the_lives_is_as_it_was():
         np.array([np.inf]),
     )
     assert "windows" not in dim
+
+
+def test_a_regressions_margin_reads_its_tails_as_a_plain_one():
+    # (at a covariate of 0 the hazards are the baseline's)
+    x, none = np.array([90.0, 1e-13, 0.8]), np.full(3, np.inf)
+    dimension = (x, np.array([1, 0, -1]), x, x, -none, none)
+    series = Series(sp.PH(sp.Weibull), np.zeros((3, 1)))
+    got = series.at(np.array([*WEIBULLS[0], 0.4])).prepare(*dimension)
+    plain = Clayton._prepare_dim(MARGINS[0], *dimension)
+    assert got["small"].tolist() == [True, True, False]
+    np.testing.assert_array_equal(got["small"], plain["small"])
+    np.testing.assert_allclose(
+        got["windows"]["z"][:2], plain["windows"]["z"][:2], rtol=1e-13
+    )
