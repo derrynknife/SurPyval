@@ -1022,7 +1022,7 @@ highest point if and only if* :math:`G_g(b) > 0` *for each group in which no uni
 *Proof.* :math:`\ell` is the sum of the :math:`\ell_g(\theta_g, b)`, each with a :math:`\theta_g > 0` of its own. By the first part of the last theorem's proof, which uses neither the unit from the start nor the rule, such a function has a highest value at a :math:`\theta_g > 0`
 if some failure in the group is in a window without an end, or if :math:`G_g(b) > 0`. If not, its highest value is at 0, is there alone, and is approached and not reached. :math:`\blacksquare`
 
-A plain warning is in this: right truncated failures alone need not say anything of the scale. *Where at the highest point of* :math:`p` *the middles of what is known are, in some group, not before those of the windows, the best fit has failures
+A plain warning is in this: right truncated failures alone need not say anything of the scale. *Where at the highest point of* :math:`p` *the middles of what is known are, in some group whose failures are all right truncated, not before those of the windows, the best fit has failures
 in that group that are rare without limit.*
 
 A climb
