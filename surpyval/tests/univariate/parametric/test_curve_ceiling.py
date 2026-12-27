@@ -198,6 +198,27 @@ def test_no_proof_where_there_is_no_best():
             assert cc.prove(curve, level, b, most=20_000).gap is None
 
 
+@pytest.mark.parametrize("seed", [108, 120, 132])
+def test_a_gompertz_far_out_where_no_rate_is_best(seed):
+    # Steep falling hazards, of failures alone: the strips are few there, as
+    # the line holds the largest hazard and not the rate
+    data = _sample("Gompertz", seed)
+    curve = _curve("Gompertz", data)
+    model = sp.Gompertz.fit(**data)
+    b, _ = oc.member_at(curve, model.params)
+    proof = cc.prove(curve, -model.neg_ll(), b, most=12_000)
+    assert proof.gap is not None and proof.gap <= 1e-6
+
+
+def test_a_fit_on_its_way_to_a_limit_is_not_called_proven():
+    data = _sample("Weibull", 112)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.Weibull.fit(**data)
+    assert model.maximum == "no finite maximum"
+    assert model.maximum_check().status == "not known"
+
+
 def test_the_work_is_limited_and_more_is_done_on_request():
     rng = np.random.default_rng(2390)
     x = 10 * rng.weibull(1.5, 500)

@@ -230,7 +230,7 @@ def curve_check(model: Any) -> MaximumCheck:
     ('not proven', 'proven')
     """
     theorem = _on_one_curve(model)
-    if not theorem:
+    if not theorem or model.maximum == "no finite maximum":
         return MaximumCheck.not_known("")
     data = model.surv_data
     fit = (model.dist, data, model.params, -_log_likelihood(model))

@@ -301,7 +301,15 @@ def _line(
         np.where(some.there, one.log.hi, -np.inf)
         for some, one in zip((side.before, side.across, side.window), middle)
     ]
-    least = _LEAST - np.max(np.maximum.reduce(logs), axis=1)
+    # (the largest hazard of any stretch, over all of them)
+    every = np.concatenate(logs, axis=1)
+    largest = np.argmax(every, axis=1)[:, None]
+    least = _LEAST - np.take_along_axis(every, largest, axis=1)[:, 0]
+    means = np.concatenate(
+        [np.broadcast_to(one.mean.mid, one.log.shape) for one in middle],
+        axis=1,
+    )
+    held = -np.take_along_axis(means, largest, axis=1)
     c = np.where(np.isfinite(c), np.maximum(c, least), least)[:, None]
     for _ in range(2):
         at = _numbers(side, c, middle)
@@ -312,7 +320,8 @@ def _line(
     turn = -at.across / at.bend
     good = (at.bend < 0) & (np.abs(at.slope) < 1e-3 * np.sum(side.n))
     good &= np.isfinite(turn) & (c > least[:, None])
-    return c, np.where(good, turn, 0.0)
+    # (at the small one, the line along which that hazard stays as it is)
+    return c, np.where(good, turn, np.where(c <= least[:, None], held, 0.0))
 
 
 def _second(
