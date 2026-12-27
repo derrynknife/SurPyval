@@ -809,11 +809,10 @@ What can go wrong here and not on the first page is that :math:`b \to 0` while t
 
 These are linear inequalities, so for given data a linear programme says whether there is one.
 
-**Theorem 14.** (*no flat way*). *Let no window have an upper end, the covariates have full rank, some failure be at a known age, and
-let there be no flat way. Then there is a highest point if and only if no rule explains every row and no* :math:`\kappa` *is as in
-Theorem 6 (b).*
+**Theorem 14.** (*no flat way*). *Let no window have an upper end, the covariates have full rank, and let there be no flat way. (a) If no rule explains every row
+and no* :math:`\kappa` *is as in Theorem 6 (b), there is a highest point. (b) If some failure is at a known age, there is one only then.*
 
-*Proof.* "Only if" is Theorem 6. For "if" let :math:`(k_m, b_m)` be points with :math:`b_m > 0` that leave every closed and
+*Proof.* (b) is Theorem 6. For (a) let :math:`(k_m, b_m)` be points with :math:`b_m > 0` that leave every closed and
 bounded set of the half-space, and suppose that :math:`\ell` stays above some number. Go to a part on which :math:`b_m` tends
 to some :math:`b` from 0 to :math:`\infty`. :math:`C` is a number that depends on the data and that bound alone, not the same at each place.
 
@@ -856,7 +855,8 @@ Theorem 6 (b).*
 *Proof.* For that unit a flat way would have :math:`x_i' \theta \ge 1` and :math:`x_i' \theta \le 0`. :math:`\blacksquare`
 
 The other units can be of any kind and have come at any age, and nothing is asked of their covariates beyond the rank: this is where it goes further than Corollaries 1
-and 2. A range from an age after the start does as well as the known age, if some other failure is at a known age.
+and 2. For the "if" a range
+from an age after the start does as well as the known age.
 
 **Corollary 5.** (*units in groups*). *If the covariates say only to which of some groups a unit belongs, there is no flat way exactly if some
 group has a unit that was watched from the start and was alive at some age, and a failure that is more than a unit watched from the start and
@@ -868,8 +868,8 @@ found failed: one at a known age, one between two ages, or one found failed that
 *With a flat way* :math:`\theta` *the shape 0 is not ruled out:* along :math:`b \to 0`, :math:`k = \theta \log b + k'`, every row tends to a finite
 number. How high these limits are has then to be compared with the members. It is worked out here where every unit came late.
 
-**Theorem 15.** (*every unit came late*). *Let no window have an upper end, every unit have come late, the covariates have full rank, some failure be at a
-known age, no rule explain every row and no* :math:`\kappa` *be as in Theorem 6 (b). Let* :math:`\ell(k, 0)` *be the log-likelihood of the laws with the
+**Theorem 15.** (*every unit came late*). *Let no window have an upper end, every unit have come late, the covariates have full rank, no rule
+explain every row and no* :math:`\kappa` *be as in Theorem 6 (b). Let* :math:`\ell(k, 0)` *be the log-likelihood of the laws with the
 hazard* :math:`e^{\mu_i}`, *constant in* :math:`v`.
 
 *(a)* :math:`\ell(k, 0)` *is strictly concave and has one highest point* :math:`k_0`. *With* :math:`E = \ell(k_0, 0)`, *there is a highest point with*
@@ -933,7 +933,7 @@ What is open
 - *Data on which 1 of Theorem 7 fails and Theorem 6 does not apply.* Then a direction :math:`\kappa` is held only by rows whose window is shut on the side that matters. As the parameters run off along it, the law of
   each such unit tends to one that falls or rises exponentially, or to the odds of a logistic law, and :math:`\ell` to a finite limit. There is a best answer if some member is at least as good as the best such limit.
   For one sample the one-sample page has the limits and, for some rows, an exact condition (its Theorems 1, 2, 7 and 8). For a regression Theorem 11 has it for its two kinds of data, and Theorems 14 and 15
-  for the smallest value's law with late entry alone, but where there is a flat way and some unit was watched from the start. For all others *the limits
+  for the smallest value's law with late entry alone, but where there is a flat way and some unit was watched from the start, or a rule that explains every row and no failure at a known age. For all others *the limits
   are not listed here, and no condition on the rows is proven*: so for a regression in which all units entered late, if the law is logistic or normal with units found failed or ranges, or windows end (but for failures under the normal law).
   Theorem 4 or 5 still decides many of them, one at a time.
 - *Data on which 2 fails*: every failure at a known age, and every range with two finite ends, has a window that is shut on both sides.
