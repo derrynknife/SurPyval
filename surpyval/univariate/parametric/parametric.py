@@ -2505,7 +2505,7 @@ class Parametric(
         every unit failing eventually, fits as well. The search stops just
         short of the bound, so the test is not ``== 1``. False for a model
         built from parameters."""
-        if not self.lfp or self.method == "given parameters":
+        if not self.lfp or self.method.startswith("given "):
             return False
         return bool(1 - float(self.lfp_p) < _LFP_BOUND_TOL)
 

@@ -163,7 +163,7 @@ def _family(model: Any) -> _Family:
             )
         raise _refuse(
             f"are for probability-plotting (how='MPP') fits; this model "
-            f"was {'built' if how == 'given parameters' else 'fitted'} by "
+            f"was {'built' if how.startswith('given') else 'fitted'} by "
             f"{how}",
             instead,
         )

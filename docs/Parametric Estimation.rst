@@ -186,6 +186,23 @@ This is to say that the method of moments solution for the parameter of the expo
 
 This is an easy result. When we extend to other distributions with more than one parameter, we need one equation per unknown: a distribution with :math:`k` free parameters is matched on its first :math:`k` moments, and an offset adds one more parameter and so one more moment. Such simple analytical solutions are not always available. A few distributions have them -- the Uniform, Beta, Gamma and Beta-Geometric solve their moment equations in closed form, and SurPyval uses those solutions directly when there is no offset and nothing is fixed; an offset LogNormal matches its mean, variance and skewness in closed form too -- but in general numeric optimisation is needed. SurPyval uses numeric optimisation to compute the parameters for these distributions. For a Weibull and a LogLogistic, with no offset and nothing fixed, that is not a search but one equation for the shape, solved to the last digit in a fixed number of steps whatever the data are (``model.optimizer`` is ``"direct"``).
 
+Sometimes the mean and the standard deviation are all there is: two numbers in a
+report, and no lives. ``from_moments`` makes the distribution that has them. It is a
+model like that of ``from_params``, without data and so without bounds. The two
+numbers do not say which family it should be, and the families that share them
+differ most where it matters, in the age by which a tenth have failed:
+
+.. jupyter-execute::
+
+    for dist in (surv.Weibull, surv.Gamma, surv.LogNormal, surv.LogLogistic):
+        given = dist.from_moments(mean=100, sd=40)
+        print(f"{dist.name:12} mean {given.mean():.0f}, "
+              f"sd {given.var() ** 0.5:.0f}, B10 {given.qf(0.1):.1f}")
+
+``sd`` is the scatter of the lives, not the standard error of their mean, which is
+smaller by the root of the number of units. With the lives at hand, fit them
+instead.
+
 One closed form is SurPyval's own choice and worth knowing about: for the
 LogNormal, ``how='MOM'`` matches the mean and variance of :math:`\ln x`, not
 of :math:`x`. Those are exactly the parameters :math:`\mu` and
