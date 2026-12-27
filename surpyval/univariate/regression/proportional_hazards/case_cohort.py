@@ -46,7 +46,9 @@ from surpyval.utils.validation import check_bound_method
 from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import who_takes
 
+from .._no_maximum import refusal_wanted
 from ..semi_parametric_regression_model import SemiParametricRegressionModel
+from ._case_cohort_exists import runoff_of_the_sum
 from ._sampled_curves import (
     case_cohort_parts,
     nested_case_control_parts,
@@ -54,7 +56,14 @@ from ._sampled_curves import (
     parts_to_dict,
 )
 from ._weighted_cox import WeightedCox, newton, robust_covariance
-from .cox_separation import LEAVE_OUT, refuse_if_separated, refused_as
+from .cox_separation import (
+    FAR,
+    LEAVE_OUT,
+    Runoff,
+    refuse_if_separated,
+    refuse_runoff,
+    refused_as,
+)
 
 #: The case-cohort estimators, by their names here (R's ``cch`` names in
 #: the docstring of :func:`fit_case_cohort`).
@@ -390,19 +399,53 @@ def _refuse_separated(rows: dict) -> None:
     )
 
 
-def _solve(lik: WeightedCox, tol: float, what: str) -> tuple:
+def _refuse_without_a_best_answer(
+    rows: dict, beta: npt.NDArray, gap: "float | None"
+) -> None:
+    """Refuse ``rows`` that compare the cases with the subcohort alone (a
+    case's own row has ``rho = 0``) where the pseudo-likelihood is proven to
+    rise for ever, some cases gaining what others lose
+    (:mod:`._case_cohort_exists`): :func:`_refuse_separated` sees only the
+    data in which no case loses. They are asked where the
+    answer ``beta`` is not proven to be the best (``gap``), or is so far out
+    that a proof can be rounding."""
+    if not np.any(rows["rho"] == 0) or not refusal_wanted():
+        return
+    if gap is not None and np.ptp(rows["Z"] @ beta) <= FAR:
+        return
+    found = runoff_of_the_sum(rows)
+    if found is not None:
+        refuse_runoff(
+            Runoff(
+                *found,
+                what="the pseudo-likelihood",
+                why="this method leaves a case from outside the subcohort "
+                "out of its own risk set, and what such cases gain by it is "
+                "at least what the others lose",
+            ),
+            f"{LEAVE_OUT}; or use method='barlow' or 'lin-ying', in which "
+            "every case is in its own risk set.",
+        )
+
+
+def _solve(
+    lik: WeightedCox, tol: float, what: str, rows: "dict | None" = None
+) -> tuple:
     """``(beta, information, its inverse, converged, gap)``: ``gap`` the
     most that the log-likelihood can be below its maximum, where that is
     proven, and ``None`` where it is not
     (:meth:`~surpyval.univariate.regression.proportional_hazards._weighted_cox.WeightedCox.prove`).
 
-    Refused where the information there is singular."""  # noqa: E501
+    Refused where the ``rows``, if given, are proven to have no best answer, and where
+    the information there is singular."""  # noqa: E501
     beta, converged, iters = newton(lik, lik.Z.shape[1], tol)
     _, score, info = lik.derivatives(beta)
     gap = None
     if np.all(np.isfinite(beta)):
         beta, _, info, gap = lik.prove(beta, score, info)
         converged = bool(converged) or gap is not None
+    if rows is not None:
+        _refuse_without_a_best_answer(rows, beta, gap)
     try:
         bread = np.linalg.inv(info)
     except np.linalg.LinAlgError:
@@ -426,7 +469,10 @@ def _where_the_variance_is(rows: dict, lik: WeightedCox, tol: float) -> tuple:
     try:
         _refuse_separated(rows)
         with quiet_maximum_warnings():
-            beta, _, bread, converged, _ = _solve(lik, tol, "Self-Prentice")
+            beta, _, bread, converged, gap = _solve(
+                lik, tol, "Self-Prentice", rows
+            )
+        _refuse_without_a_best_answer(rows, beta, gap)
         if converged:
             return beta, bread
     except ValueError:
@@ -711,11 +757,12 @@ def fit_case_cohort(
         sp_rows = _rows(s, "self-prentice")
         sp = _likelihood(sp_rows, mean, tie_method)
         if method == "prentice":
-            p_lik = _likelihood(_rows(s, "prentice"), mean, tie_method)
-            beta, _, _, converged, gap = _solve(p_lik, tol, what)
+            rows = _rows(s, "prentice")
+            p_lik = _likelihood(rows, mean, tie_method)
+            beta, _, _, converged, gap = _solve(p_lik, tol, what, rows)
             beta_sp, V = _where_the_variance_is(sp_rows, sp, tol)
         else:
-            beta_sp, _, V, converged, gap = _solve(sp, tol, what)
+            beta_sp, _, V, converged, gap = _solve(sp, tol, what, sp_rows)
             beta = beta_sp
         dfbeta = sp.score_residuals(beta_sp) @ V
         sub_rows = sp_rows["at_risk"]
@@ -727,7 +774,7 @@ def fit_case_cohort(
     elif method == "lin-ying":
         rows = _rows(s, "lin-ying")
         lik = _likelihood(rows, mean, tie_method)
-        beta, _, V, converged, gap = _solve(lik, tol, what)
+        beta, _, V, converged, gap = _solve(lik, tol, what, rows)
         dfbeta = lik.score_residuals(beta) @ V
         non_case = rows["at_risk"]
         D0 = dfbeta[non_case] - dfbeta[non_case].mean(axis=0)
@@ -743,7 +790,7 @@ def fit_case_cohort(
     elif method == "barlow":
         rows = _rows(s, "barlow")
         lik = _likelihood(rows, mean, tie_method)
-        beta, _, V, converged, gap = _solve(lik, tol, what)
+        beta, _, V, converged, gap = _solve(lik, tol, what, rows)
         cov = robust_covariance(lik, beta, V, rows["unit"])
         naive = V
         dfbeta = lik.omega[:, None] * (lik.score_residuals(beta) @ V)
@@ -756,7 +803,7 @@ def fit_case_cohort(
         kind = "self-prentice" if method == "borgan-i" else "lin-ying"
         rows = _rows(s, "borgan-i" if method == "borgan-i" else "borgan-ii")
         lik = _likelihood(rows, mean, tie_method)
-        beta, _, V, converged, gap = _solve(lik, tol, what)
+        beta, _, V, converged, gap = _solve(lik, tol, what, rows)
         resid = lik.score_residuals(beta)
         if kind == "self-prentice":
             sampled = s.n_sub
