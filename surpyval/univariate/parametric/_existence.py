@@ -9,11 +9,12 @@ likely than. A fitted member that is more likely than that law proves that
 there is a maximum, though not that it is the highest member.
 """
 
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
 
-from surpyval.utils.maximum_check import Existence
+from surpyval.utils.maximum_check import Existence, MaximumCheck
 from surpyval.utils.weights import mean_weight
 
 from ._bootstrap import _fixed
@@ -24,19 +25,26 @@ from ._maximum_exists import (
     read_data,
 )
 from ._start_stop import joined_rows
+from .fitters._curve_ceiling import ceiling_above, is_there_a_best
+from .fitters._one_curve import curve_of, peaks_of
 from .fitters._truncated_maximum import (
     best_limit,
-    likelihood_at,
     limits_bound,
     truncated_rows,
     windows_decide,
     windows_prove_none,
 )
+from .fitters.direct_shape import DIRECT
 from .fitters.no_ceiling import (
     mixture_has_no_ceiling,
     offset_has_no_ceiling,
 )
 from .fitters.share_proof import by_tangents
+from .fitters.windowed_check import (
+    against_the_limit,
+    theorem,
+    theorem_of_none,
+)
 
 _ROWS_SAY = "the data rule out every edge that the family could run to"
 _BEATS = (
@@ -125,22 +133,19 @@ def one_sample_exists(model: Any) -> Existence:
         # (True here only where the rows that neither share can explain
         # settle that there is a maximum)
         if windows_decide(dist, data, offset, lfp, zi, fixed) and hr == 1:
-            return Existence(True, _ROWS_SAY)
+            return Existence(True, _ROWS_SAY, theorem("Theorem 20"))
         return Existence(None)
     answer = windows_prove_none(dist, data, hr)
     if answer is not None and answer.refusal is not None:
-        return _said(answer)
+        found = _said(answer)
+        if found.exists is False:
+            named = theorem_of_none(dist, data, hr)
+            found = found._replace(theorem=named)
+        return found
     limit = best_limit(dist, data) if hr == 1 else None
     if limit is None or not limits_bound(dist, data):
         return Existence(None)
-    if limit.passed or limit.log_likelihood == -np.inf:
-        return Existence(True, _ROWS_SAY)
-    # (by the likelihood that keeps its digits: the fit's own, at a spread
-    # of 1e9, can come out above a law that it is below)
-    value = likelihood_at(dist, data, model.params)
-    if limit.beaten_by(_log_likelihood(model) if np.isnan(value) else value):
-        return Existence(True, _BEATS)
-    return Existence(None)
+    return against_the_limit(dist, data, limit, model.params)
 
 
 _PROOFS_PAGE = "Proofs That a Fit Has a Solution"
@@ -196,28 +201,135 @@ def _on_the_page(model: Any) -> bool:
     )
 
 
+_CURVE_PAGE = "proofs/counting_peaks"
+
+
+def _on_one_curve(model: Any) -> str:
+    """The theorems of a ceiling on the one curve that the peaks of a family
+    are on (``fitters._curve_ceiling``), for a plain fit to truncated data."""
+    plain = not (model.offset or model.lfp or model.zi or model.hr != 1)
+    if not plain or model._user_fixed_idx() or model.data is None:
+        return ""
+    model._ensure_surv_data()
+    if curve_of(model.dist, model.surv_data) is None:
+        return ""
+    name = type(model.dist).__name__
+    if name == "Gompertz_":
+        return f"{_CURVE_PAGE}: Theorems 10a, 10b, 11 and 12"
+    if name in ("Weibull_", "Gumbel_", "GumbelLEV_"):
+        return f"{_CURVE_PAGE}: Theorems 10a, 10b and 11"
+    return ""
+
+
+def curve_check(model: Any) -> MaximumCheck:
+    """``maximum_check()`` of a fit to truncated data of a family whose peaks
+    are on one curve: the ceiling that a fit makes only where it is quick.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import surpyval as surv
+    >>> from surpyval.univariate.parametric._existence import curve_check
+    >>> x = np.linspace(1, 9, 250)
+    >>> model = surv.Weibull.fit(x, tr=12.0)
+    >>> model.maximum, curve_check(model).status
+    ('not proven', 'proven')
+    """
+    theorem = _on_one_curve(model)
+    if not theorem or model.maximum == "no finite maximum":
+        return MaximumCheck.not_known("")
+    data = model.surv_data
+    fit = (model.dist, data, model.params, -_log_likelihood(model))
+    top = next(iter(peaks_of(model.dist, data, None)), None)
+    level = 1e-9 * max(1.0, abs(fit[3]))
+    if top is not None and top.log_likelihood > -fit[3] + level:
+        by = (top.log_likelihood + fit[3]) * mean_weight(data.n, data.w)
+        return MaximumCheck.beaten(
+            top.params, by, "the likelihood has a higher peak"
+        )
+    proof = ceiling_above(*fit, _WORK)
+    if proof.gap is None:
+        return MaximumCheck.not_known(proof.why)
+    if not is_there_a_best(model.dist, data, model.params, proof):
+        return MaximumCheck.not_known(
+            "nothing is higher than the fit by more than "
+            f"{proof.gap * mean_weight(data.n, data.w):.3g}, but it is not "
+            "shown that a best answer exists: the likelihood is as high, for "
+            "all that can be told, in a limit that the family does not reach"
+        )
+    answer = MaximumCheck.proven(
+        proof.gap * mean_weight(data.n, data.w),
+        "no parameters are above a ceiling worked out for all of them",
+        exists=None,
+    )
+    return replace(answer, theorem=theorem)
+
+
+#: The most work, in strips times rows, for that: a minute or so
+_WORK = 3_000_000
+
+
+_DIRECT_PAGE = "proofs/weibull_direct_late"
+_ONE_WAY_PAGE = "proofs/weibull_one_way"
+
+
+def _solved_directly(model: Any) -> str:
+    """The theorems of a fit worked out by the one equation for its shape
+    (``fitters.direct_shape``), and not by a search: those that its gap is
+    from. ``""`` for any other."""
+    if model.method != "MLE" or getattr(model, "optimizer", "") != DIRECT:
+        return ""
+    if model.data is None:
+        return ""
+    model._ensure_surv_data()
+    dist, data = model.dist, model.surv_data
+    gompertz = type(dist).__name__ == "Gompertz_"
+    # (start-stop rows that cancel are no late entry)
+    late = (
+        truncated_rows(dist, data) is not None
+        and joined_rows(dist, data) is None
+    )
+    if gompertz or late:
+        numbers = ["2", "6"] if gompertz else ["1", "2"]
+        if model.zi:
+            # (the zeros split off)
+            numbers.append("7")
+        first, last = ", ".join(numbers[:-1]), numbers[-1]
+        return f"{_DIRECT_PAGE}: Theorems {first} and {last}"
+    split = f"; {_DIRECT_PAGE}: Theorem 7" if model.zi else ""
+    return f"{_ONE_WAY_PAGE}: Theorem 4{split}"
+
+
 def theorem_of_fit(model: Any) -> str:
     """The theorem that a ``"verified"`` fit is the best by, with its page:
     for the families that are a location and a scale, on data without
-    windows and with no option, and for a limited share on failures and
-    running units. ``""`` for any other.
+    windows and with no option, for a limited share on failures and running
+    units, for a fit solved directly, and for one under a ceiling on the
+    curve of its peaks. ``""`` for any other.
 
     Examples
     --------
     >>> import surpyval as surv
     >>> from surpyval.univariate.parametric._existence import theorem_of_fit
-    >>> theorem_of_fit(surv.Weibull.fit([4, 7, 9, 12, 15]))
+    >>> theorem_of_fit(surv.Logistic.fit([4, 7, 9, 12, 15]))
     'Proofs That a Fit Has a Solution: Theorems 5 and 6'
+    >>> theorem_of_fit(surv.Weibull.fit([4, 7, 9, 12, 15]))
+    'proofs/weibull_one_way: Theorem 4'
+    >>> theorem_of_fit(surv.Weibull.fit([4, 7, 9, 12, 15], tl=3))
+    'proofs/weibull_direct_late: Theorems 1 and 2'
     >>> theorem_of_fit(surv.Gamma.fit([4, 7, 9, 12, 15]))
     ''
     """
+    directly = _solved_directly(model)
+    if directly:
+        return directly
     if not _on_the_page(model):
         if _share_alone(model) and model.data is not None:
             model._ensure_surv_data()
             fit = (model.dist, model.surv_data, model.params, model.lfp_p)
             if by_tangents(*fit):
                 return f"{_SHARE_PAGE}: Theorem 6"
-        return ""
+        return _on_one_curve(model)
     if model.maximum_gap == 0:
         # (a formula for the one point where the slope is zero)
         return f"{_PROOFS_PAGE}: Theorem 1"
