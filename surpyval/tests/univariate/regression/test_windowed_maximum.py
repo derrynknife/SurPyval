@@ -848,6 +848,8 @@ def test_a_fit_that_stops_short_of_a_proven_maximum_says_there_is_one():
     assert "may have no maximum" not in str(said[0].message)
     assert model.maximum == "unverified" and model.maximum_exists is True
     assert model.params[1] == pytest.approx(15.1006, abs=1e-3)
+
+
 # -- a top that is one --------------------------------------------------------
 
 
