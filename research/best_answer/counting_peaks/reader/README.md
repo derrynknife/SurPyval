@@ -28,3 +28,4 @@ Need scipy and mpmath; the `normal_` ones need `normal_ceiling.py` on the path.
 - `code_bounds.py`: the package's `_curve_ceiling.py`: 570 strips, 411 small ends and 199 large ends against an own ridge, none too low.
 - `right_truncation.py`: Theorem 17 of `truncated_regressions.rst` beside `Weibull.fit` and `WeibullPH.fit`, 258 samples.
 - `five_a.py`: Theorem 5a of `ph_one_curve.rst` from the density.
+- `every_limit.py`: the examples of Corollaries 10 and 11 of `truncated_regressions.rst`, and 4,300 limits of Theorem 18 against members far along each way.
