@@ -367,6 +367,21 @@ def on_its_way(dist: Any, data: Any, params: npt.ArrayLike) -> bool:
     return True
 
 
+def level_with_a_limit(
+    dist: Any, data: Any, params: npt.ArrayLike, neg_ll: float
+) -> bool:
+    """Whether a fit of a Gompertz is only as likely as a law that the family
+    tends to: a search that ran towards it and stopped, not a peak. Next to a
+    limit the likelihood has lost digits, and can read a little above it, so
+    a fit is held to be above only where :func:`above_its_limits` shows it."""
+    limit = limit_to_beat(dist, data)
+    if limit is None:
+        return False
+    best = limit.log_likelihood
+    level = abs(-neg_ll - best) <= 1e-5 * max(1.0, abs(best))
+    return level and not above_its_limits(data, params)
+
+
 def above_its_limits(data: Any, params: npt.ArrayLike) -> bool:
     """Whether a Gompertz with ``params``, ``(shape, rate)``, is more likely
     on ``data`` than every law that the family tends to."""
