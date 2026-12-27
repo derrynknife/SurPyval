@@ -27,6 +27,7 @@ from ._truncated_maximum import (
     _only_touch,
     at_own_end,
     best_limit,
+    likelihood_at,
     limits_bound,
     settled,
     spread_out_fits,
@@ -151,7 +152,10 @@ def _of_the_plain_fit(model: Any, rows: Rows) -> Existence:
     limit = best_limit(dist, data)
     if limit is None or not limits_bound(dist, data):
         return Existence(None)
-    value = -float(model.neg_ll()) / mean_weight(data.n, data.w)
+    # (by the likelihood that keeps its digits: see ``one_sample_exists``)
+    value = likelihood_at(dist, data, model.params)
+    if np.isnan(value):
+        value = -float(model.neg_ll()) / mean_weight(data.n, data.w)
     return against_the_limit(dist, data, limit, value)
 
 
