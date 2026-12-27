@@ -90,6 +90,12 @@ ALLOWED: frozenset[tuple[str, str, str]] = frozenset(
             "surpyval.univariate.parametric.fitters",
             "_one_curve",
         ),
+        (
+            # (and for those of a held shape, along a coefficient)
+            "surpyval.univariate.regression._along_a_coefficient",
+            "surpyval.univariate.parametric.fitters",
+            "_one_curve",
+        ),
     }
 )
 

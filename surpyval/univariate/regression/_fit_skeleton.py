@@ -104,10 +104,13 @@ from ._every_peak import (
     Peaks,
     Top,
     goes_on,
-    higher_than,
+    held_shape_coordinates,
+    higher_place,
     keep_other_peaks,
+    knows_the_ends,
     only_near,
     peaks_of,
+    to_go_on_to,
 )
 from ._far_start import (
     STARTS_INSIDE,
@@ -2380,6 +2383,8 @@ def _log_linear_coordinates(
     known = regression_coordinates(kind, dist, data, k_coef, held)
     if known is None:
         known = grouped_coordinates(kind, dist, data, k_coef, held)
+    if known is None:
+        known = held_shape_coordinates(kind, fitter, data, k_coef, held)
     return known
 
 
@@ -3095,8 +3100,16 @@ def held_to_a_limit(
     alone, and some baselines run off to laws of their own: ``groups`` gives
     the best such law (:mod:`~surpyval.univariate.regression._rare_groups`),
     and the fit is held to it where it is the higher. It is asked for only
-    where nothing is held and no coefficient has bounds."""
-    if verdict.maximum not in PASSED_CHECKS or verdict.gap is not None:
+    where nothing is held and no coefficient has bounds.
+
+    A fit that passed the checks but for a proof of one peak
+    (:func:`prove_verdict`) is held to the laws too, as level ground on the
+    way to one is where such a proof fails; well below them it is at no peak,
+    and stays ``"unverified"``."""
+    unproven = verdict.maximum == "unverified" and verdict.reason == UNPROVEN
+    if not (verdict.maximum in PASSED_CHECKS or unproven):
+        return verdict
+    if verdict.gap is not None:
         return verdict
     if any(value != 0 for value in fixed.values()) or any(
         name in fixed for name in fitter.param_map
@@ -3129,6 +3142,8 @@ def held_to_a_limit(
     name = getattr(fitter.dist, "name", "")
     below = limit.log_likelihood - value
     if below > _ON_THE_WAY * max(1.0, abs(value)):
+        if unproven:
+            return verdict
         in_groups = some is not None and bool(some.coefficients)
         words = _BELOW_A_LAW_OF_GROUPS if in_groups else _BELOW_A_LAW
         reason = words.format(name, as_weighted(below, data.n, data.w))
@@ -3635,8 +3650,9 @@ def _say_higher_peak(
     return ``True``. The estimates stay: the other peak can describe the data
     only inside the window they were seen in. Not looked for where no one is
     told (``quiet_maximum_warnings``, ``estimates_only``: a bootstrap's
-    refits), nor where all the ``peaks`` are known and the fit is at the
-    highest. A fit that a law its baseline tends to is above is at a peak too
+    refits), nor where the ``peaks`` are known, the fit is at the highest and
+    another search has nothing to add (``Peaks.look_too``). A fit that a law
+    its baseline tends to is above is at a peak too
     (:func:`held_to_a_limit`)."""
     below_a_law = verdict.maximum == "local maximum"
     if (
@@ -3645,19 +3661,31 @@ def _say_higher_peak(
         or maximum_warnings_quiet()
         or estimates_only_active()
         or not is_truncated(model.data, model.distribution.support)
-        or (peaks and not higher_than(peaks, verdict.res.fun, True, HIGHER))
     ):
         return False
-    if peaks:
+    neg_ll = float(verdict.res.fun)
+    place = higher_place(peaks, neg_ll, HIGHER)
+    if below_a_law and peaks and place is peaks.beyond:
+        # (on the way to that law, or as good as)
+        return False
+    if place is not None:
         # (one that the search from it did not arrive at)
-        gain = float(verdict.res.fun) + peaks[0].log_likelihood
-        return say_local(model, peaks[0].params, gain, data, centring)
+        gain = neg_ll + place.log_likelihood
+        return say_local(model, place.params, gain, data, centring)
+    if peaks and not peaks.look_too:
+        return False
     found = look()
     if found is None:
         return False
+    values, gain = found
     with np.errstate(all="ignore"):
-        values = np.asarray(natural(found[0]), dtype=float)
-    return say_local(model, values, found[1], data, centring)
+        values = np.asarray(natural(values), dtype=float)
+        if peaks and peaks.value_at is not None:
+            # (far out the search's own can be of chances lost to rounding)
+            gain = neg_ll + peaks.value_at(values)
+    if not gain > HIGHER:
+        return False
+    return say_local(model, values, gain, data, centring)
 
 
 def say_local(
@@ -4202,10 +4230,10 @@ def say_and_keep_peaks(
     ``peaks`` is higher than the fit (one that the search from it did not
     arrive at), and keep the others with the model."""
     fun = float(verdict.res.fun)
-    higher = higher_than(peaks, fun, True, HIGHER)
-    if verdict.maximum in PASSED_CHECKS and higher:
-        gain = fun + higher[0].log_likelihood
-        say_local(model, higher[0].params, gain, data, None)
+    higher = higher_place(peaks, fun, HIGHER)
+    if verdict.maximum in PASSED_CHECKS and higher is not None:
+        gain = fun + higher.log_likelihood
+        say_local(model, higher.params, gain, data, None)
     keep_other_peaks(
         model, peaks, params, fun, np.asarray, as_weighted(1.0, data.n, data.w)
     )
@@ -4241,7 +4269,7 @@ def to_the_highest(
     arrives at, with the start of that search (``start`` of the peak's
     parameters). ``arrived_from(start)`` is the answer, ``None`` where it
     cannot be reported. ``None`` and ``verdict`` where no other is higher."""
-    for top in higher_than(
+    for top in to_go_on_to(
         peaks,
         float(verdict.res.fun),
         verdict.maximum in PASSED_CHECKS,
@@ -4309,9 +4337,9 @@ class _Seen(NamedTuple):
         self, verdict: SearchVerdict, peaks: "Peaks | None"
     ) -> "Callable[[], RareGroups | None] | None":
         """What gives the limits near ``verdict`` as failures become rare at
-        some covariates; ``None`` where ``peaks`` are known: a curve that has
-        every peak has its ends too."""
-        if peaks is not None:
+        some covariates; ``None`` where the ``peaks`` are those of a curve
+        that has its ends too."""
+        if knows_the_ends(peaks):
             return None
         there = np.asarray(self.natural(verdict.res.x), dtype=float)
         return lambda: as_failures_become_rare(
@@ -4406,10 +4434,10 @@ def _said_of_peaks(
     fixed: dict,
 ) -> SearchVerdict:
     """``verdict`` with what the ``peaks`` tell of a fit that none of them
-    is: laws of every spread fit as well, or failures became rare. Without
-    them (``None``), that only the search says that a fit to truncated data
-    ran off."""
-    if peaks is None:
+    is: laws of every spread fit as well, or failures became rare. Where they
+    do not tell of the ends (``None``, or those along coefficients), that only
+    the search says that a fit to truncated data ran off."""
+    if peaks is None or not peaks.ends:
         answer = getattr(data, "_answer", None)
         if (
             verdict.no_maximum
