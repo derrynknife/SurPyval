@@ -89,7 +89,11 @@ interval its smaller size implies.
     ``cch``'s convention (the two share their large-sample variance).
 ``"self-prentice"``
     The subcohort at risk alone (Self and Prentice 1988). It has the
-    same large-sample variance as Prentice's.
+    same large-sample variance as Prentice's. A case from outside
+    the subcohort is not in its own risk set, so in a small sample one
+    case can gain what another loses, however far a coefficient goes.
+    There is no best estimate then: the data are refused, saying so, and
+    Prentice's fit of them has an estimate and no standard error.
 ``"lin-ying"``
     Every case while at risk, and each non-case of the subcohort
     weighted up to stand for the cohort's non-cases (Lin and Ying 1993).

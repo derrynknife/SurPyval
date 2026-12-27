@@ -7,6 +7,8 @@ checks of its inputs and its initial guesses are in ``_fit_inputs``
 
 from __future__ import annotations
 
+import functools
+import itertools
 import warnings
 from collections.abc import Callable, Sequence
 from numbers import Number
@@ -18,10 +20,14 @@ from autograd.tracer import getval
 
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
+    STOPPED_SHORT,
+    ask_first,
+    asking_first,
     estimates_only_active,
     forget_no_maximum,
     maximum_warnings_quiet,
     no_maximum_said,
+    quiet_maximum_warnings,
     reached,
     warn_local_maximum,
     warn_nearly_level,
@@ -40,7 +46,7 @@ from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from ._fit_inputs import FitInputsMixin, normalise_how
 from ._start_stop import joined_rows
 from .fitters import bounds_convert
-from .fitters._truncated_maximum import far_out
+from .fitters._truncated_maximum import far_out, likelihood_at
 from .fitters.closed_form import closed_form_results
 from .fitters.mle import better_offset_limit, mle, offset_limit_fits, one_fit
 from .fitters.mom import mom
@@ -224,6 +230,68 @@ def _running_off(
     ):
         runaway = ["gamma"]
     return runaway, falling
+
+
+class _BestExists:
+    """Whether the likelihood of a search that ended with ``results`` is
+    shown to have a highest value (``utils.maximum_check.asked``), worked out
+    where it is first asked."""
+
+    def __init__(self, model: Parametric, results: dict) -> None:
+        self.model, self.results = model, results
+        self.answer: bool | None = None
+
+    def __call__(self) -> bool:
+        if self.answer is None:
+            from surpyval.utils.maximum_check import asked
+
+            for name in ("params", "gamma", "lfp_p", "f0", "_neg_ll"):
+                setattr(self.model, name, self.results[name])
+            try:
+                self.answer = asked(self.model, "likelihood").exists is True
+            except (ValueError, ArithmeticError):
+                self.answer = False
+        return self.answer
+
+    def is_asked_first(self, seeks: bool) -> None:
+        """Ask it before a warning says that there is none, of a fit that
+        ``seeks`` its answer."""
+        if seeks and not maximum_warnings_quiet():
+            # (a refit whose caller reads its label is left as it ends)
+            ask_first(self)
+
+    @property
+    def known(self) -> bool:
+        """Whether it was asked, and is so."""
+        return self.answer is True
+
+
+def _starts_elsewhere(
+    params: npt.NDArray, bounds: Any, x: npt.ArrayLike
+) -> list[npt.NDArray]:
+    """Starts well away from ``params``, one parameter at a time: a tenth of
+    it and ten times it, of one with an end at 0, and the data's spread to
+    each side of it, or its opposite, of one without ends."""
+    ages = np.asarray(x, dtype=float)
+    ages = ages[np.isfinite(ages)]
+    spread = float(np.ptp(ages)) or 1.0
+    out = []
+    for i, (value, (low, high)) in enumerate(zip(params, bounds)):
+        if low is None and high is None:
+            values = [value - spread, value + spread, -value]
+        elif low is not None and high is not None:
+            values = [low + f * (high - low) for f in (0.1, 0.5, 0.9)]
+        else:
+            values = [value / 10, value * 10]
+        for other in values:
+            start = params.copy()
+            start[i] = other
+            out.append(start)
+    return out
+
+
+#: How many other starts are searched from, at most: the most likely
+_OTHER_STARTS = 5
 
 
 class OptimisedFitMixin(FitInputsMixin):
@@ -834,6 +902,7 @@ class OptimisedFitMixin(FitInputsMixin):
     #: Removed in v0.30: ``fit`` takes the data object itself.
     fit_from_surpyval_data = RemovedName("call fit(data)", "0.30")
 
+    @asking_first
     @refuses_what_fit_cannot_take
     def _fit_from_surpyval_data(
         self,
@@ -1069,6 +1138,8 @@ turnbull_estimator, hr
         # maximum (``fitters.concave``): the likelihood has one, there.
         seeks = how == "MLE" and not results.pop("_proven", False)
         forget_no_maximum()
+        exists = _BestExists(model, results)
+        exists.is_asked_first(seeks)
         if how == "MLE" and not seeks and maximum == "verified":
             # (a proven maximum can still be all but level along a line)
             self._warn_if_nearly_level(results)
@@ -1145,6 +1216,20 @@ turnbull_estimator, hr
             warning = None
             unverified = False
             maximum = "no finite maximum"
+        # Where a best answer is shown to exist all the same, it is looked
+        # for from other starts, and nobody is told that there is none
+        higher, maximum = self._unless_one_exists(
+            model,
+            results,
+            maximum,
+            exists,
+            (offset, zi, lfp),
+            fixed,
+            heuristic,
+            hr,
+        )
+        if higher is not None:
+            return higher
         # A maximum the search verified can be a lower one, with a limit
         # of the family above it.
         if (
@@ -1202,7 +1287,9 @@ turnbull_estimator, hr
         # (``fitters.mle._runaway_limits``): a bootstrap reads such a
         # refit's parameters there (#1684).
         model._runaway = (
-            dict(limits) if model.maximum == "no finite maximum" else {}
+            dict(limits)
+            if model.maximum == "no finite maximum" or model._stopped_short
+            else {}
         )
         model._no_maximum_said = no_maximum_said()
 
@@ -1215,26 +1302,7 @@ turnbull_estimator, hr
         if not hasattr(model, "optimizer"):
             model.optimizer = _optimizer_label(how, results.get("res"))
 
-        # A fit must never hand back a non-finite parameter. When the
-        # optimiser fails, the reported parameters are the initial guess
-        # (#261), so any initialiser that produced a nan or an inf had
-        # it laundered into what looked like a fitted model: an offset
-        # Gamma on a tied sample returned ``(inf, inf)`` in silence. The
-        # initialisers that could do that are fixed, but this is the
-        # backstop, since a non-finite parameter is never a valid answer
-        # whatever produced it.
-        _params = np.atleast_1d(np.asarray(model.params, dtype=float))
-        _extra = [
-            getattr(model, name, None) for name in ("gamma", "lfp_p", "f0")
-        ]
-        _extra = [float(v) for v in _extra if v is not None]
-        if not (np.isfinite(_params).all() and np.isfinite(_extra).all()):
-            raise ValueError(
-                f"{self.name} fit produced non-finite parameters "
-                f"({np.asarray(model.params)}). The optimiser did not "
-                f"reach a valid solution; check the data for degenerate "
-                f"or extreme values."
-            )
+        self._refuse_what_is_not_finite(model)
 
         # Only maximum likelihood and the closed forms report a
         # log-likelihood, because only they compute one on the way to
@@ -1281,6 +1349,174 @@ turnbull_estimator, hr
             make_robust(model)
 
         return model
+
+    def _starts_by_data(self, surv_data: SurpyvalData) -> list[npt.NDArray]:
+        """Starts spread about the one that a fit takes from the data: a
+        fifth of each parameter and five times it, and for one without ends
+        the ages' spread to each side. None where the data give no start."""
+        try:
+            seed = self._initial_guess(
+                surv_data, False, False, False, "Nelson-Aalen"
+            )
+        except (ValueError, ArithmeticError):
+            return []
+        ages = np.asarray(surv_data.x, dtype=float)
+        spread = float(np.ptp(ages[np.isfinite(ages)])) or 1.0
+        around = [
+            (
+                (value - spread, value, value + spread)
+                if low is None and high is None
+                else (value / 5, value, value * 5)
+            )
+            for value, (low, high) in zip(seed, self.bounds)
+        ]
+        return [
+            np.array(start)
+            for start in itertools.product(*around)
+            if all(
+                (low is None or v > low) and (high is None or v < high)
+                for v, (low, high) in zip(start, self.bounds)
+            )
+        ]
+
+    def _refuse_what_is_not_finite(self, model: Parametric) -> None:
+        """Raise ``ValueError`` for a model with a parameter that is not a
+        finite number."""
+        # A fit must never hand back a non-finite parameter. When the
+        # optimiser fails, the reported parameters are the initial guess
+        # (#261), so any initialiser that produced a nan or an inf had
+        # it laundered into what looked like a fitted model: an offset
+        # Gamma on a tied sample returned ``(inf, inf)`` in silence. The
+        # initialisers that could do that are fixed, but this is the
+        # backstop, since a non-finite parameter is never a valid answer
+        # whatever produced it.
+        _params = np.atleast_1d(np.asarray(model.params, dtype=float))
+        _extra = [
+            getattr(model, name, None) for name in ("gamma", "lfp_p", "f0")
+        ]
+        _extra = [float(v) for v in _extra if v is not None]
+        if not (np.isfinite(_params).all() and np.isfinite(_extra).all()):
+            raise ValueError(
+                f"{self.name} fit produced non-finite parameters "
+                f"({np.asarray(model.params)}). The optimiser did not "
+                f"reach a valid solution; check the data for degenerate "
+                f"or extreme values."
+            )
+
+    def _unless_one_exists(
+        self,
+        model: Parametric,
+        results: dict,
+        maximum: str,
+        exists: _BestExists,
+        options: tuple[bool, bool, bool],
+        fixed: dict[str, float] | None,
+        heuristic: str,
+        hr: float,
+    ) -> tuple[Parametric | None, str]:
+        """For a search that ended with ``"no finite maximum"`` where a best
+        answer is shown to exist: the better fit from another start that
+        passes its checks (:meth:`_from_elsewhere`), or ``None`` and
+        ``"unverified"``, with a warning that the search stopped short. For
+        any other, ``None`` and its ``maximum``."""
+        if maximum != "no finite maximum" or not exists.known:
+            return None, maximum
+        looked, higher, near = self._from_elsewhere(
+            model.surv_data, results, options, fixed, heuristic, hr
+        )
+        if higher is not None and higher.maximum in PASSED_CHECKS:
+            return higher, higher.maximum
+        advice = "try another `init`, or compare a simpler distribution"
+        if higher is not None:
+            start = ", ".join(f"{v:.6g}" for v in near)
+            advice = f"a higher point is near init=[{start}]"
+        elif not looked:
+            advice = "try another `init`"
+        unbeaten = looked and higher is None
+        model._stopped_short = "unbeaten" if unbeaten else "short"
+        warn_unverified(
+            "The maximum-likelihood search",
+            known=STOPPED_SHORT[model._stopped_short],
+            advice=advice,
+        )
+        return None, "unverified"
+
+    def _from_elsewhere(
+        self,
+        surv_data: SurpyvalData,
+        results: dict,
+        options: tuple[bool, bool, bool],
+        fixed: dict[str, float] | None,
+        heuristic: str,
+        hr: float,
+    ) -> tuple[bool, Parametric | None, list[float]]:
+        """Whether a better fit was looked for, and what was found: the first
+        from another start that is higher than ``results`` and passes its
+        checks, else the highest, with the ``init`` that is at it.
+        ``results`` ended at a limit of the family though there is shown to
+        be a best answer. (Seen
+        through windows the likelihood of a law far from the data can be
+        rounding alone. It is worked out with care,
+        ``_truncated_maximum.likelihood_at``, and nothing is looked for where
+        that does not know the family.)"""
+        offset, zi, lfp = options
+        fit = functools.partial(
+            self._fit_from_surpyval_data,
+            surv_data,
+            how="MLE",
+            offset=offset,
+            zi=zi,
+            lfp=lfp,
+            fixed=fixed,
+            heuristic=heuristic,
+            hr=hr,
+        )
+        params = np.atleast_1d(np.asarray(results["params"], dtype=float))
+        before = [results["gamma"]] if offset else []
+        after = [results["lfp_p"]] * lfp + [results["f0"]] * zi
+
+        plain = not (offset or zi or lfp)
+        windows = bool(np.any(np.isfinite(surv_data.t)))
+
+        def height(params: Any, neg_ll: float) -> float:
+            if not windows:
+                return -neg_ll
+            return likelihood_at(self, surv_data, params, hr)
+
+        def at_start(p: npt.NDArray) -> float:
+            if windows:
+                return height(p, np.nan)
+            return -float(self._neg_ll_func(surv_data, *p, 0, 0, 1, hr=hr))
+
+        near: list[float] = []
+        best, found = height(params, results["_neg_ll"]), None
+        if windows and not (plain and np.isfinite(best)):
+            return False, None, []
+        best += 1e-7 * max(1.0, abs(best))
+        with ignoring_warnings(), quiet_maximum_warnings():
+            starts = _starts_elsewhere(params, self.bounds, surv_data.x)
+            if not offset:
+                # (where the search ended can be far from anything the data
+                # say. No offset, none that failed at 0, and all can fail)
+                starts += self._starts_by_data(surv_data)
+                heights = np.array([at_start(start) for start in starts])
+                order = np.argsort(-heights, kind="stable")
+                starts = [starts[k] for k in order if np.isfinite(heights[k])]
+            starts = starts[:_OTHER_STARTS]
+            for start in starts:
+                try:
+                    other = fit(init=[*before, *start, *after])
+                except (ValueError, ArithmeticError):
+                    continue
+                ended = height(other.params, other._neg_ll)
+                if ended > best:
+                    best, found = ended, other
+                    at = [other.gamma] * offset + [*other.params]
+                    at += [other.lfp_p] * lfp + [other.f0] * zi
+                    near = at
+                    if other.maximum in PASSED_CHECKS:
+                        break
+        return True, found, near
 
     def _from_above(
         self,

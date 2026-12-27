@@ -27,6 +27,10 @@ v0.37 (unreleased)
   interval-censored rows and ``ProportionalOdds`` say ``"verified"`` where the likelihood
   can have one peak only. With intervals and late entry it can have two: the fit now looks
   for a higher one, which takes longer and **can change an estimate, to a likelier one**.
+- **The Cox partial likelihood has a page of proofs:** exactly when it has a best answer, and
+  one only, for every way of handling ties, with strata, late entry, counts and weights,
+  and for the fits that use it (case-cohort, matched sets, competing risks, Fine-Gray,
+  recurrent events, penalised). The answers of ``CoxPH`` do not change.
 - **Degradation.** ``GammaProcess``, ``WienerProcess`` and ``DestructiveDegradation`` can
   say that a fit is the best there is: a gamma process without stress on readings that all
   rise; a Wiener process with one stress (as it did without one); and destructive tests
@@ -93,6 +97,18 @@ v0.37 (unreleased)
   - an equivalent time scale where the second clock alone explains the failures, or where
     every ``k`` fits an Exponential equally well; and a power rate since service with
     ``p`` held whose ``theta`` runs to 0.
+- **"no finite maximum" is no longer said where a best answer is shown to exist**
+  (``model.maximum_exists`` is ``True``). Such a fit is made again from up to five other
+  starts, near the data and near the place where it ended, and the first better one that
+  passes its checks is returned. **So a fitted number can change, for these fits only.** If
+  there is none the fit is ``"unverified"``, says so, and its Wald bounds are ``nan``.
+  ``Gompertz.fit([27, 23, 2, 1, 6, 16], c=[1, 1, -1, 1, 1, -1], n=[33, 28, 34, 21, 25, 1])``
+  gave a shape of -18625 and gives -2.28, with a log-likelihood of -78.99 for -79.30. A
+  saved model has a new key for it, ``stopped_short``.
+- A model whose parameters were changed by hand after the fit is no longer saved as
+  ``"verified"``.
+- ``maximum_check()`` of a fit by ``how="MPS"``, ``"MSE"``, ``"MPP"`` or ``"MOM"`` names what
+  the method optimised, and never a theorem about the likelihood.
 - **"local maximum" where the likelihood has no upper limit, but an ordinary peak near the
   data.** The estimates are that peak, as before, and ``maximum_exists`` is ``False``.
   With few rows, the covariates of a proportional hazards fit can set apart the units that
@@ -155,6 +171,16 @@ v0.37 (unreleased)
   happen without a warning. The chance of such a pair is now worked out in logs. **Fit
   again** if your pairs entered late or were seen in narrow windows. The fault is in every
   release from 0.21 on (#2408).
+- Copula fits count a pair far out in the tails of its margins for its own chance. It
+  counted as if one in 1e10 were the least there is, so that a fit could all but leave such
+  a pair out, without a warning (#2429).
+- **Copula fits count a censored life inside its own truncation window**, as the fits of a
+  single life do. A life found failed (``c=-1``) that entered late counted as if it could
+  have failed from birth on, and one still running (``c=1``) that is in the data only
+  because it failed by ``tr`` as if it could fail at any later age, so a row's chance could
+  be above 1. The estimates of data with such rows change: **fit again** if you have them.
+  Units still running that entered late, the usual case, were right. Other fits can move in
+  their last digits where an interval starts at 0 (#2437).
 - **Bayesian fits with a unit that entered late at a steep hazard, or was seen only because
   it failed early, could give a wrong posterior.** The grid (``method="auto"`` too) of a
   ``Gumbel``, ``GumbelLEV``, ``Gompertz`` or ``Weibull`` could give a survival anywhere
@@ -197,6 +223,14 @@ v0.37 (unreleased)
   proportional odds fits returned a scale of any size without a warning; 0.35 warned. Fits
   with a Weibull, LogLogistic, Gumbel, Logistic or LogNormal baseline warn again when they
   are no better than that limit, except where the scale runs off in one group alone (#2400).
+- **A case-cohort fit without a best answer says so.** In some small samples what some
+  cases gain as a coefficient grows makes up for what others lose, and there is no
+  Self-Prentice estimate. ``CoxPH.fit_case_cohort`` did not see it: with
+  ``method="self-prentice"`` and ``"borgan-i"`` it gave the coefficient at which the search
+  stopped, and with the default, ``"prentice"``, a right estimate with a standard error
+  that was not (48 million in one example), without a warning. The first two now refuse
+  such data and say why; the default gives ``nan`` for the standard error, with a warning
+  (#2422).
 - Where every unit failed, the warning that a regression has no finite maximum, and the
   refusal of such data, no longer say that a covariate separates the failures from
   survivors or from units still running.
