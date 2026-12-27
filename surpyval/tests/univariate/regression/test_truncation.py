@@ -569,7 +569,13 @@ def test_issue_2400_a_scale_that_runs_off_is_told_of(fitter, rows):
     x, tr, Z, n = rows
     with pytest.warns(UserWarning, match="No finite maximum") as said:
         model = fitter.fit(x, Z=Z, tr=tr, n=n)
-    assert len(said) == 1 and "alpha" in str(said[0].message)
+    assert len(said) == 1
+    text = str(said[0].message)
+    assert "alpha" in text
+    if "ran off" in text:
+        # (it is not said that there is no best answer)
+        assert "whether other parameters are better is not known" in text
+        assert "keeps increasing" not in text
     assert model.maximum == "no finite maximum"
 
 
