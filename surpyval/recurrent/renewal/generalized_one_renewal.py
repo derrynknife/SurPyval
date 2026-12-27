@@ -23,6 +23,7 @@ from surpyval.recurrent.renewal.renewal_model import (
     conditional_gaps,
     event_positions,
 )
+from surpyval.univariate.parametric.fitters.direct_shape import by_a_search
 from surpyval.utils.deprecation import ambiguous_item_ids
 from surpyval.utils.event_history_data import (
     accepts_event_history_data,
@@ -435,7 +436,7 @@ class GeneralizedOneRenewal(RenewalBayesMixin, RenewalFitMixin):
 
         def start() -> np.ndarray:
             # A start, its warnings held back (``_initial_dist_params``)
-            with quiet_maximum_warnings():
+            with quiet_maximum_warnings(), by_a_search():
                 return dist.fit(data.interarrival_times, data.c, data.n).params
 
         dist_params = self._default_start(start, init)
