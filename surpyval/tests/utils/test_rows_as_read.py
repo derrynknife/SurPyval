@@ -4,15 +4,19 @@ The same data given with ``c = 1`` and ``tr``, or as that interval, give the
 same answers: the likelihood, and whatever counts failures or asks when they
 were."""
 
+import warnings
+
 import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval import ItemLifetime, SurpyvalData
 from surpyval.ml import SurvivalTree
 from surpyval.multistate import ParametricMultiState, TransitionMatrix
 from surpyval.multivariate import Clayton, MultivariateSurpyvalData
 from surpyval.univariate.information_criteria import ic_sample_size
 from surpyval.utils.rows_as_read import codes_as_read, rows_as_read
+from surpyval.utils.warnings import ignoring_warnings
 
 inf = np.inf
 
@@ -213,3 +217,60 @@ def test_issue_2441_a_unit_that_may_have_been_elsewhere_is_refused():
             transitions=tm,
             tr=9.0,
         )
+
+
+def _modes(running, by_record):
+    """Six items of two failure modes, the third known only to have failed
+    in (3, 9]; ``by_record`` gives a reading, which the reshapes on the
+    arrays do not take."""
+    seen = {"right_censored": 3} if running else {"interval_censored": [3, 9]}
+    readings = {"markers": {1: 0.5}} if by_record else {}
+    items = [
+        ItemLifetime(1, observed=2, event_type="A", right_truncation=8),
+        ItemLifetime(2, observed=4, event_type="B", **readings),
+        ItemLifetime(3, right_truncation=9, **seen),
+        ItemLifetime(4, observed=5, event_type="A"),
+        ItemLifetime(5, right_censored=1),
+        ItemLifetime(6, left_censored=6, event_type="B"),
+    ]
+    with ignoring_warnings():
+        return SurpyvalData.from_items(items)
+
+
+def _rows(data):
+    x = np.asarray(data.x, dtype=float)
+    x = x if x.ndim == 2 else np.column_stack([x, x])
+    e = [None] * len(x) if data.e is None else list(data.e)
+    return x.tolist(), data.c.tolist(), data.tr.tolist(), e
+
+
+@pytest.mark.parametrize("by_record", [False, True])
+def test_one_mode_of_a_unit_that_failed_by_its_cut_off(by_record):
+    running, interval = (_modes(r, by_record) for r in (True, False))
+    for masked in ("censor", "count"):
+        with warnings.catch_warnings(record=True) as first:
+            warnings.simplefilter("always")
+            one = running.for_event_type("A", masked=masked)
+        with warnings.catch_warnings(record=True) as second:
+            warnings.simplefilter("always")
+            two = interval.for_event_type("A", masked=masked)
+        assert _rows(one) == _rows(two)
+        assert [str(w.message) for w in first] == [
+            str(w.message) for w in second
+        ]
+        # Counted: a failure of this mode in (3, 9]; else running at 3
+        x, c, _, _ = _rows(one)
+        assert (x[2], c[2]) == (
+            ([3, 9], 2) if masked == "count" else ([3, 3], 1)
+        )
+    for data in (running, interval):
+        with pytest.raises(ValueError, match="1 failure has no recorded"):
+            data.for_event_type("A", masked="refuse")
+    named = [d.relabel_event_types({None: "C"}) for d in (running, interval)]
+    assert _rows(named[0]) == _rows(named[1])
+    assert _rows(named[0])[3] == ["A", "B", "C", "A", None, "B"]
+    # A unit still running with no cut-off has not failed, and renaming
+    # another mode leaves the running unit as it was given
+    assert running.relabel_event_types({"B": "C"}).c.tolist() == (
+        running.c.tolist()
+    )
