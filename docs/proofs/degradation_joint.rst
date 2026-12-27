@@ -680,7 +680,8 @@ Joint models
 Item :math:`i` has :math:`n_i` readings of a marker, :math:`y_i = X_i \theta_i + V_i C + e_i`, with noise :math:`\sigma`, varying parameters
 :math:`\theta_i \sim \text{Normal}(B z_i, \mathcal D)` in :math:`\mathbb R^q` and common ones :math:`C` (:math:`z_i` holds 1 and the covariates; shifts of
 the common ones are taken into :math:`C`). Given its path, its lifetime adds :math:`\lambda_i(\theta, C) = h(T_i)^{\text{failed}} e^{-H(T_i)}`, or the
-chance of an interval. The Weibull hazard is multiplied, or its clock run faster, by :math:`e^{\eta}`, :math:`\eta` linear in the path's
+chance of an interval. An item still running at :math:`x` that is in the data only because it failed by its right truncation
+:math:`t_r` is one that failed in the interval :math:`(x, t_r]`, here and wherever items are counted below. The Weibull hazard is multiplied, or its clock run faster, by :math:`e^{\eta}`, :math:`\eta` linear in the path's
 value, slope or area (weighted, or with a lag) with the coefficients :math:`\zeta`. The likelihood is :math:`L = \prod L_i`,
 :math:`L_i = \int p(y_i | \theta, C) \lambda_i \, \phi(\theta) d \theta`. An item that counts :math:`w` times is :math:`w` items.
 

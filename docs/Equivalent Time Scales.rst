@@ -399,7 +399,8 @@ What the model assumes, and its limits
   (``c = -1``), units that failed between two inspections (``c = 2``,
   with both clocks' readings at each), counts ``n`` and late entry
   (``tl`` the main clock's, ``SecondaryClock(..., tl=...)`` the second's)
-  are taken. Right truncation is not. The constant-usage assumption
+  are taken. A unit that entered late and was found failed failed between
+  its entry and ``x``, on both clocks. Right truncation is not. The constant-usage assumption
   above is used only for exact failures (it gives the factor below); an
   interval, a censored unit and a late entry need only the clocks'
   readings.
