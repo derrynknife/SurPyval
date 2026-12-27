@@ -154,8 +154,25 @@ class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
         edge = edge_of(self, ages, failed, rows.weight)
         return edge if edge is not None and edge.slope > ROUNDING else None
 
-    def _surely_has_a_maximum(self, surv_data: SurpyvalData) -> bool:
-        return self._edge_below(surv_data) is not None
+    def _known_of_the_best(
+        self, surv_data: SurpyvalData
+    ) -> tuple[str, str] | None:
+        """What the slope at the law whose hazard has no ceiling proves."""
+        edge = self._edge_below(surv_data)
+        if edge is None:
+            return None
+        return (
+            "There is a best answer, and this fit stopped short of it: "
+            f"it is above {edge.what} (log-likelihood "
+            f"{edge.log_likelihood:.6g}), and can have parameters too large "
+            "for a number to hold",
+            (
+                "read theta as a large number and no more, or fit that "
+                "law, a Weibull or a Rayleigh"
+                if "theta" in edge.what
+                else "read mu as a large number and no more"
+            ),
+        )
 
     def _warn_of_search(
         self,
@@ -165,10 +182,13 @@ class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
         reason: str | None,
         plain: bool,
     ) -> None:
-        """As every family's, and what the slope at the law whose hazard has
-        no ceiling proves."""
-        edge = self._edge_below(surv_data) if unverified and plain else None
-        if edge is None:
+        """As every family's, and what is known of the best answer."""
+        best = (
+            self._known_of_the_best(surv_data)
+            if unverified and plain
+            else None
+        )
+        if best is None:
             super()._warn_of_search(
                 surv_data, results, unverified, reason, plain
             )
@@ -176,16 +196,8 @@ class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
         warn_unverified(
             "The maximum-likelihood search",
             reason,
-            advice=(
-                "read theta as a large number and no more, or fit that "
-                "law, a Weibull or a Rayleigh"
-                if "theta" in edge.what
-                else "read mu as a large number and no more"
-            ),
-            known=f"There is a best answer, and this fit stopped short of it: "
-            f"it is above {edge.what} (log-likelihood "
-            f"{edge.log_likelihood:.6g}), and can have parameters too large "
-            "for a number to hold",
+            advice=best[1],
+            known=best[0],
         )
 
     def Hf(self, x: Numeric, *params: Boxable) -> Boxable:
