@@ -19,6 +19,7 @@ from surpyval.univariate.parametric.distributions._mp_limits import (
     MP_MOST_BITS,
     mp_exp,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 pytestmark = [
     pytest.mark.skipif(
@@ -39,8 +40,11 @@ def mp():
 
 
 def test_the_bound_of_a_fit_on_a_flat_ridge():
-    with pytest.warns(UserWarning, match="No finite maximum"):
-        model = sp.Weibull.fit(xl=[1, 3], xr=[3, 5], tl=[0.001, -np.inf])
+    data = dict(xl=[1, 3], xr=[3, 5], tl=[0.001, -np.inf])
+    with pytest.raises(NoFiniteMaximumError, match="only touch"):
+        sp.Weibull.fit(**data)
+    with fit_anyway(), pytest.warns(UserWarning, match="No finite maximum"):
+        model = sp.Weibull.fit(**data)
     lower, upper = model.cb([3.0], method="lr")[0]
     # As beta grows each row's probability is the share p below 3, and
     # 1 - p: the deviance -2 log(4 p (1 - p)) is chi-squared's 3.8415
@@ -277,7 +281,8 @@ def test_the_bound_on_a_flat_ridge_of_the_gamma():
     ``nan``."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = sp.Gamma.fit(xl=[1, 3], xr=[3, 5], tl=[0.001, -np.inf])
+        with fit_anyway():
+            model = sp.Gamma.fit(xl=[1, 3], xr=[3, 5], tl=[0.001, -np.inf])
         lower, upper = model.cb([3.0], method="lr")[0]
     p = (1 - np.sqrt(1 - np.exp(-3.841458820694124 / 2))) / 2
     assert lower == pytest.approx(p, abs=1e-5)
