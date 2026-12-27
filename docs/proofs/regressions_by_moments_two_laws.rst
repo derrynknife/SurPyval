@@ -5,20 +5,18 @@ LogNormal and LogLogistic Regressions by Moments and by Spacings
 
 *In plain words.*
 
-- **By moments** both steps have one answer each, found directly. The
-  coefficients are those of every accelerated life by moments. The spread that is
-  left gives the second parameter: by a formula for the LogNormal, in four steps
-  for the LogLogistic (Theorem 1).
-- **What moments can never return** (Theorem 2). A LogLogistic by moments has a
-  shape above 2, whatever the ages are, and a LogNormal fitted to :math:`N` units a
-  :math:`\sigma` below :math:`\sqrt{\log N}`. Ages from a LogLogistic with a shape
-  between 1 and 2 give one just above 2, the nearer the more units there are
-  (Theorem 4).
-- **By spacings** the ages are brought to one value of the covariates, and the law
-  is fitted to them. That has one answer too (Theorem 3). The coefficients can be
-  taken from the means or from the logs of the ages. For these two laws the logs
-  are the better way at every value of the parameters, and the only one of the two
-  that does not need a mean (Theorem 5).
+- **The LogLogistic by moments** has one answer, found directly: the coefficients of
+  every accelerated life by moments, and then the shape in four steps from the spread
+  that is left (Theorem 1). Its shape is above 2, whatever the ages are (Theorem 2).
+  Ages from a LogLogistic with a shape between 1 and 2 give one that goes to 2 as the
+  number of units grows (Theorem 4).
+- **The LogNormal by moments** is by those of the logs of the ages, as in SurPyval's fit
+  of one sample: it is least squares, and the answer is that of maximum likelihood.
+- **By spacings** the ages are brought to one value of the covariates, and the law is
+  fitted to them. That has one answer too (Theorem 3). For these two laws SurPyval takes
+  the coefficients from least squares on the logs of the ages, and not from the means.
+  They are the more precise in large samples, for every :math:`\sigma` and every shape
+  above 2 (Theorem 5), and need no mean.
 
 This page goes on from :doc:`regressions_by_moments`, "the Weibull page", which has the
 Weibull, the coefficients by moments and Newton's steps to them. The page
@@ -59,57 +57,55 @@ Newton's steps reach it from any start. The law of :math:`r` does not come into 
 By moments
 ----------
 
-Let :math:`r_i` be those of (1), and :math:`V = \frac1N \sum n_i (r_i -
-1)^2` their variance: the square of the relative spread, which the covariates do
-not change.
-
-**Theorem 1.** *Let the covariates not explain every age, which is* :math:`V > 0`
-*(Theorem 4 of the Weibull page).*
-*Then exactly one LogNormal regression, and exactly one LogLogistic regression, has the coefficients* :math:`\gamma`, *the mean* :math:`e^{\theta_0}` *at*
-:math:`z = 0` *and the relative variance* :math:`V`:
+**The LogNormal.** ``LogNormal.fit(how="MOM")`` matches the mean and the variance of the
+logs of the ages, and not of the ages. The same reading here asks that the logs have
+nothing to do with any covariate about their fitted means: that is the answer from the
+logs, with
 
 .. math::
 
-    \sigma^2 = \log(1 + V) , \quad \mu = \theta_0 - \tfrac12 \sigma^2 ; \qquad\quad
+    \mu = \theta_0 , \qquad
+    \sigma^2 = \frac1N \sum_i n_i \left( \log x_i - u_i' \theta \right)^2 .
+
+It is the answer of maximum likelihood, as in every normal regression, with the same
+:math:`N` below the sum. (The mean and the variance of the *ages* would give
+:math:`\sigma^2 = \log(1 + V)`, :math:`V` as below, with the coefficients from the means.
+That is another estimate, which SurPyval's regressions do not use: it is always below
+:math:`\sqrt{\log N}`, as in the proof of Theorem 2, and is less precise by Theorem 5.)
+
+**The LogLogistic.** Let :math:`r_i` be those of (1), and :math:`V = \frac1N \sum n_i
+(r_i - 1)^2` their variance: the square of the relative spread, which the covariates do
+not change.
+
+**Theorem 1.** *Let the covariates not explain every age, which is* :math:`V > 0`
+*(Theorem 4 of the Weibull page). Then exactly one LogLogistic regression has the
+coefficients* :math:`\gamma`, *the mean* :math:`e^{\theta_0}` *at* :math:`z = 0` *and the
+relative variance* :math:`V`:
+
+.. math::
+
     \frac{\tan w}{w} = 1 + V , \quad \beta = \frac{\pi}{w} , \quad
     \alpha = e^{\theta_0} \frac{\sin w}{w} , \quad 0 < w < \frac{\pi}{2} .
 
-*The four steps of Theorem 3 of the page on moments, with* :math:`p = V / (1 +
-V)`, *bring* :math:`w^2` *within* :math:`1.7 \cdot 10^{-18}` *of itself but for
-rounding.*
+*The four steps of Theorem 3 of the page on moments, with* :math:`p = V / (1 + V)`,
+*bring* :math:`w^2` *within* :math:`1.7 \cdot 10^{-18}` *of itself but for rounding.*
 
-*Proof.* A LogNormal has the mean :math:`e^{\mu + \sigma^2 / 2}` and the mean
-square :math:`e^{2 \mu + 2 \sigma^2}`: the second over the square of the first is
-:math:`e^{\sigma^2}`, which is to be :math:`1 + V`. For the LogLogistic the mean is
-:math:`\alpha w / \sin w` and the same ratio :math:`\tan(w) / w`, as shown there,
-and Theorem 3 there is for every :math:`p` in :math:`(0, 1)`.
-:math:`\blacksquare`
+*Proof.* The mean is :math:`\alpha w / \sin w`, and the mean square over the square of the
+mean :math:`\tan(w) / w`, which is to be :math:`1 + V`, as shown there. Theorem 3 there is
+for every :math:`p` in :math:`(0, 1)`. :math:`\blacksquare`
 
-Without covariates :math:`e^{\theta_0}` is the mean, and :math:`V` the variance over its
-square. For the LogLogistic that is SurPyval's one-sample fit with ``how="MOM"``. *For
-the LogNormal it is not:* there SurPyval matches the mean and the variance of the logs
-of the ages, which is its fit by maximum likelihood. The same reading for a regression,
-with logs that have nothing to do with any covariate, is the answer from the logs above
-with :math:`\sigma^2 = \frac1N \sum n_i (\log x_i - u_i' \theta)^2`. It is maximum
-likelihood again, and Theorem 2 does not bind it.
+Without covariates this is the one-sample fit by moments.
 
 **Theorem 2.** (What moments can never return.) *For* :math:`N \ge 2` *units*
 
 .. math::
 
-    V < N - 1 , \qquad \sigma < \sqrt{\log N} , \qquad
-    \beta > 2 + \frac{8}{\pi^2 N} .
+    V < N - 1 , \qquad \beta > 2 + \frac{8}{\pi^2 N} .
 
-*Proof.* The :math:`r_i` are above 0 and by the first line of (1) sum to
-:math:`N`, each counted :math:`n_i` times. So the sum of their squares is below
-:math:`N^2`, and :math:`V = \frac1N \sum n_i r_i^2 - 1 < N - 1`. So
-:math:`\sigma^2 < \log N`. For :math:`\beta`, the page on moments shows
-:math:`\beta - 2 \ge 8 (1 - p) / \pi^2`, and :math:`1 - p = 1 / (1 + V) > 1 / N`.
-:math:`\blacksquare`
-
-For 20, 60 and 200 units that is a :math:`\sigma` below 1.74, 2.03 and 2.31. It is
-no fault of the steps: a sample of 20 cannot show a relative spread that a
-LogNormal with :math:`\sigma = 2` has, 7.3.
+*Proof.* The :math:`r_i` are above 0 and by the first line of (1) sum to :math:`N`, each
+counted :math:`n_i` times. So the sum of their squares is below :math:`N^2`, and
+:math:`V = \frac1N \sum n_i r_i^2 - 1 < N - 1`. The page on moments shows :math:`\beta - 2
+\ge 8 (1 - p) / \pi^2`, and :math:`1 - p = 1 / (1 + V) > 1 / N`. :math:`\blacksquare`
 
 
 By spacings
@@ -119,9 +115,9 @@ Take :math:`\gamma` from the means or from the logs. The ages *brought to* the
 covariates 0 are :math:`y_i = x_i e^{- \gamma' z_i}`. The law is fitted to them by the
 product of spacings, as one sample.
 
-**Theorem 3.** *If the covariates do not explain every age there is exactly one answer,
-and the steps of Theorem 5 of the page on moments reach it from any start. If they do,
-all* :math:`y_i` *are the same and there is none. In other units of the ages or of the
+**Theorem 3.** *Let there be* :math:`N \ge 2` *units. If the covariates do not explain
+every age there is exactly one answer, and the steps of Theorem 5 of the page on moments
+reach it from any start. If they do, all* :math:`y_i` *are the same and there is none. In other units of the ages or of the
 covariates (Theorem 8 of the Weibull page) it is the same law at each unit.*
 
 *Proof.* If all :math:`y_i` are the same, :math:`\log x_i = \log y + \gamma' z_i`: the
@@ -191,8 +187,8 @@ C^{-1}`, *with*
      - :math:`\sigma^2`
      - :math:`3 / \beta^2`
 
-*The* :math:`\kappa` *of the logs is below that of the means at every*
-:math:`\sigma` *and every shape.*
+*The* :math:`\kappa` *of the logs is below that of the means at every* :math:`\sigma`
+*and at every shape above 2.*
 
 *Proof.* *The means.* The slope of :math:`Q / N` at :math:`\theta` is minus the mean of
 :math:`(r_i - 1) u_i`, with :math:`r = e^{-\theta_0} T` independent of :math:`u`, of mean
@@ -216,6 +212,10 @@ for such families.
 *The logs below the means.* :math:`e^{\sigma^2} - 1 > \sigma^2`. The series of
 :math:`\tan(w) / w - 1` starts with :math:`w^2 / 3` and has only terms above 0, so
 it is above :math:`w^2 / 3 = \pi^2 / (3 \beta^2)`. :math:`\blacksquare`
+
+At a shape of 2 or below the logs keep their :math:`\kappa`. The means have none, as the
+variance of :math:`T` is infinite: Theorem 4 says that they arrive where there is a mean,
+and not how fast. That they do worse there is by computation, below.
 
 The precision of maximum likelihood that each way keeps, its :math:`\kappa` over
 theirs:
@@ -279,12 +279,11 @@ samples of 60:
      - 0.043
      - 0.044
 
-By moments the second parameter comes out too low in a LogNormal of wide spread (1.52
-on average for a :math:`\sigma` of 2, from 200 units), and too high in a LogLogistic
-of a low shape (:math:`\log \beta` too high by 0.40 at a shape of 1.5, from 200). By
-spacings with the logs it is about as close as by maximum likelihood, and errs a
-little the other way: to a wider spread, where maximum likelihood errs to a narrower
-one.
+The shape of a LogLogistic by moments comes out too high where the true one is low
+(:math:`\log \beta` too high by 0.40 at a shape of 1.5, from 200 units, and by 0.09 at a
+shape of 3). By spacings with the logs the second parameter is about as close as by
+maximum likelihood, and errs a little the other way: to a wider spread, where maximum
+likelihood errs to a narrower one.
 
 
 What is not proven
