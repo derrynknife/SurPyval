@@ -27,8 +27,8 @@ v0.37 (unreleased)
   interval-censored rows and ``ProportionalOdds`` say ``"verified"`` where the likelihood
   can have one peak only. With intervals and late entry it can have two: the fit now looks
   for a higher one, which takes longer and **can change an estimate, to a likelier one**.
-- **The Cox partial likelihood has a page of proofs:** exactly when it has a best answer, and
-  one only, for every way of handling ties, with strata, late entry, counts and weights,
+- **The Cox partial likelihood has a page of proofs:** exactly when it has a best answer,
+  and one only, for every way of handling ties, with strata, late entry, counts and weights,
   and for the fits that use it (case-cohort, matched sets, competing risks, Fine-Gray,
   recurrent events, penalised). The answers of ``CoxPH`` do not change.
 - **Degradation.** ``GammaProcess``, ``WienerProcess`` and ``DestructiveDegradation`` can
@@ -107,8 +107,8 @@ v0.37 (unreleased)
   saved model has a new key for it, ``stopped_short``.
 - A model whose parameters were changed by hand after the fit is no longer saved as
   ``"verified"``.
-- ``maximum_check()`` of a fit by ``how="MPS"``, ``"MSE"``, ``"MPP"`` or ``"MOM"`` names what
-  the method optimised, and never a theorem about the likelihood.
+- ``maximum_check()`` of a fit by ``how="MPS"``, ``"MSE"``, ``"MPP"`` or ``"MOM"`` names
+  what the method optimised, and never a theorem about the likelihood.
 - **"local maximum" where the likelihood has no upper limit, but an ordinary peak near the
   data.** The estimates are that peak, as before, and ``maximum_exists`` is ``False``.
   With few rows, the covariates of a proportional hazards fit can set apart the units that
@@ -271,17 +271,18 @@ v0.37 (unreleased)
   the tail was infinite or ``nan``, and so were the slopes of the whole batch. The slopes of
   a ``Gamma`` were also ``nan`` for a unit exactly at the mode, where the shape is above
   19.5. ``surpyval.pymc`` still has the first of these (#2399).
-- **A fit with a** ``Logistic`` **or** ``LogLogistic`` **law and an age at its very middle could
-  end "unverified", or short of its peak.** The curvature of the likelihood was wrong where
-  an age equals the law's middle (``mu``, ``alpha``) to the last digit, and lost its digits
-  just beside it. Such a fit can now be "not proven" in place of "unverified", and one of a
-  ``Distributional(Logistic)`` reaches a higher likelihood (#2364).
+- **A fit with a** ``Logistic`` **or** ``LogLogistic`` **law and an age at its very middle
+  could end "unverified", or short of its peak.** The curvature of the likelihood was wrong
+  where an age equals the law's middle (``mu``, ``alpha``) to the last digit, and lost its
+  digits just beside it. Such a fit can now be "not proven" in place of "unverified", and
+  one of a ``Distributional(Logistic)`` reaches a higher likelihood (#2364).
 - The bounds on ``sf``, ``ff``, ``Hf`` and ``hf`` of a ``GeneralizedGamma`` whose ``Q`` is
   within 0.1 of 0 had no width, or too little, at an age of exactly ``exp(mu)`` (the median,
-  at ``Q = 0``): the slope in ``mu`` was taken as 0 there. The fits themselves were right and
-  need not be run again; ask such a bound again. The losses of ``surpyval.torch`` and the
-  likelihoods of ``surpyval.pymc`` had the same slope wrong for a unit running or found
-  failed at that age, and a ``GeneralizedF`` its slopes in ``Q`` at exactly ``Q = 0`` (#2416).
+  at ``Q = 0``): the slope in ``mu`` was taken as 0 there. The fits themselves were right
+  and need not be run again; ask such a bound again. The losses of ``surpyval.torch`` and
+  the likelihoods of ``surpyval.pymc`` had the same slope wrong for a unit running or found
+  failed at that age, and a ``GeneralizedF`` its slopes in ``Q`` at exactly ``Q = 0``
+  (#2416).
 - ``ParametricCompetingRisks.fit_bayes``: the likelihood of a failure found in a window is
   right too at parameters where another cause comes long before it; it was too small there.
   Such parameters are far from what most data support, and the results of ordinary fits stay
@@ -311,9 +312,9 @@ v0.37 (unreleased)
   survivors or from units still running.
 - An accelerated failure time fit with covariates that change (``fit_tvc``), on data without
   a best fit and with covariates far from 0, was refused with "The baseline at Z = 0 cannot
-  be represented" and the advice to use ``center=True``, which gives a model but no best fit.
-  The refusal, now a ``NoFiniteMaximumError``, says first that there is no finite maximum and
-  which coefficients or parameters run off.
+  be represented" and the advice to use ``center=True``, which gives a model but no best
+  fit. The refusal, now a ``NoFiniteMaximumError``, says first that there is no finite
+  maximum and which coefficients or parameters run off.
 - A ``Beta`` with a limited share (``lfp=True``) refused data in which a unit failed in a
   range that ends at 1, where the other failures share one age. They are fitted.
 - **Data next to the edge of having no best fit are fitted.** Whether data leave a best fit
@@ -328,9 +329,9 @@ v0.37 (unreleased)
   were each looked at once (#2353).
 - ``ParametricPanelMultiState`` (forward clock): ``neg_ll``, and what is built on it, is now
   that of the estimates; on small samples with a steep second hazard it could be off, by up
-  to 0.005 in the samples tried. The estimates hardly move, and ``fit_bayes`` no longer stops
-  on such data. A fit whose likelihood is 0 at its estimates, or cannot be settled there, now
-  says so (#2357).
+  to 0.005 in the samples tried. The estimates hardly move, and ``fit_bayes`` no longer
+  stops on such data. A fit whose likelihood is 0 at its estimates, or cannot be settled
+  there, now says so (#2357).
 - **GammaProcess on very precise readings.** The search stopped at ``alpha`` = 1e6 and
   said "no finite maximum"; it now goes on to the best answer. The standard errors were
   too small from an ``alpha`` of about 1e5 on, up to many times: **fit again** if yours
@@ -452,6 +453,14 @@ v0.37 (unreleased)
   ``quantile_cb``, ``rmst``, ``sf_diff`` and ``rmst_diff`` among them. Estimates do not
   change, nor bounds where nobody is withdrawn. Bounds of such data are worth working out
   again (#2452).
+- **A unit still running at** ``x`` **with a finite right truncation** ``tr`` **failed
+  between the two, and every count of failures now counts it**, as when it is given as that
+  interval. The likelihood already read it so. BIC and AICc, Turnbull's bounds,
+  ``diagnose()``, the offset of three-parameter fits, survival trees and forests, and
+  ``for_event_type(masked="count")`` took it as running. The default horizon of ``rmst()``
+  and ``mean_cb()`` reaches to the last such ``tr``, so they can change where ``tau`` is not
+  given. ``ParametricMultiState`` takes such a unit where the state it moved to is certain
+  (#2441).
 
 v0.36 (27 December 2026)
 ------------------------

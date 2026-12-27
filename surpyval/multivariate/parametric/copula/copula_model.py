@@ -356,7 +356,9 @@ class CopulaModel(
             self._neg_ll = self.copula.neg_ll(self.params, dims, self.data.n)
             # The shared rule of every SurPyval BIC; a joint row counts
             # when any of its series failed. It was every row here.
-            self._n_obs = ic_sample_size(self.data.c, self.data.n)
+            self._n_obs = ic_sample_size(
+                self.data.c, self.data.n, t=self.data.t
+            )
         return float(self._neg_ll), float(self._n_obs)
 
     @property

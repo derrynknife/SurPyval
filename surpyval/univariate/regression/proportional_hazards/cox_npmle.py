@@ -86,6 +86,7 @@ from surpyval.utils.covariates import (
 )
 from surpyval.utils.linalg import finite_pinv, wald_bound_on_support
 from surpyval.utils.no_maximum import reached, warn_no_maximum, warn_unverified
+from surpyval.utils.rows_as_read import known_to_have_failed
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -363,7 +364,7 @@ def parse(
     else:
         causes = ordered_labels(cause_obj[~missing])
     if (
-        not np.any(c_arr != 1)
+        not np.any(known_to_have_failed(c_arr, t_arr))
         or not causes
         or (not single and not np.any(~missing))
     ):
@@ -1650,7 +1651,10 @@ class CoxNPMLEModel(
 
     def _ic_sample_size_from_data(self) -> float:
         if self._fit_data is not None:
-            return ic_sample_size(self._fit_data.c, self._fit_data.n)
+            rows = self._fit_data
+            return ic_sample_size(
+                rows.c, rows.n, t=np.column_stack([rows.tl, rows.tr])
+            )
         return float(np.nan)
 
     # -- inference ------------------------------------------------------
