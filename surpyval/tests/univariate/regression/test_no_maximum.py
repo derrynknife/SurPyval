@@ -1019,6 +1019,40 @@ def test_2397_a_maximum_past_the_most_points_is_no_run_off(monkeypatch):
     assert len(calls) < 10 * baseline_profile.MOST_POINTS
 
 
+@pytest.mark.parametrize("top", [None, -88.0])
+def test_a_walk_does_not_creep_up_on_an_edge(monkeypatch, top):
+    # The profile rises from u = -15 and cannot be computed past -90: the
+    # walk came ever nearer to there, at 47 points for a WeibullPH, most of
+    # them past the edge. (The work is counted, not timed.) A maximum just
+    # before the edge is found.
+    past = []
+    point = baseline_profile.profile_point
+
+    def followed(fun, guess, j, w):
+        if w < -90.0:
+            past.append(w)
+            return None
+        return point(fun, guess, j, w)
+
+    monkeypatch.setattr(baseline_profile, "profile_point", followed)
+
+    def fun(p):
+        rest = (p[1] - 3.0 * p[0]) ** 2
+        if top is None:
+            return anp.exp(0.05 * p[0]) + rest
+        return 1e-3 * (p[0] - top) ** 2 + rest
+
+    found = baseline_profile.walk_profile(
+        fun, np.array([-15.0, -45.0]), 0, one_sided=(0,)
+    )
+    if top is None:
+        assert found.kind == "run-off" and found.running == (0, 1)
+    else:
+        assert found.kind == "interior"
+        assert found.res.x == pytest.approx([-88.0, -264.0], abs=1e-3)
+    assert len(past) <= 15  # (30 and 16 before)
+
+
 def test_710_a_profile_with_a_maximum_is_finished_there():
     # (u + 3)^2 with b = 100 u at its best: from u = -20, the walk finds
     # the maximum at u = -3.

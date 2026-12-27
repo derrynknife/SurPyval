@@ -53,6 +53,11 @@ FEWEST_EFOLDS = 7.0
 #: the profile lower there, it does not rise all the way, and nothing is said.
 #: Nor is it of a walk that has used up the most points.
 SMALLEST_STEP = FIRST_STEP / 64.0
+#: A walk is at such an edge too, further out than ``FEWEST_EFOLDS``, where
+#: the profile cannot be computed at one place from two of its points, the
+#: nearer within this part of the distance walked: its steps are as long as
+#: that distance, and at an edge every point it asks for costs the most.
+EDGE_SHARE = 1.0 / 128.0
 MOST_POINTS = 200
 #: Newton steps on the other parameters at each point of the profile, and
 #: the gain (per unit of the objective) their quadratic model must promise
@@ -279,6 +284,39 @@ def _tangent(
     return out if np.all(np.isfinite(out)) else None
 
 
+def _follow(
+    fun: Callable,
+    points: "list[tuple]",
+    j: int,
+    w: float,
+    slopes: dict,
+    again: bool,
+) -> "tuple | None":
+    """The profile's point at ``w``, from the line through the last of
+    ``points`` (``slopes`` keeps the tangents by the point's ``w``); with
+    ``again``, where it cannot be computed from there, from that last point
+    itself."""
+    wb, fb, yb = points[-1]
+    if wb not in slopes:
+        slopes[wb] = _tangent(fun, yb, j, wb)
+    slope = slopes[wb]
+    if slope is None and len(points) > 1:
+        wa, _, ya = points[-2]
+        slope = (yb - ya) / (wb - wa)
+    if slope is None:
+        slope = np.zeros(yb.size)
+    guess = yb + slope * (w - wb)
+    out = profile_point(fun, np.where(np.isfinite(guess), guess, yb), j, w)
+    if (out is None and again) or (
+        out is not None and out[0] > fb and slope.any()
+    ):
+        # The line led astray: from the last point itself
+        plain = profile_point(fun, yb, j, w)
+        if plain is not None and (out is None or plain[0] < out[0]):
+            out = plain
+    return None if out is None else (w, *out)
+
+
 def walk_profile(
     fun: Callable,
     x: npt.ArrayLike,
@@ -298,34 +336,22 @@ def walk_profile(
     profile through the last (its tangent, or the line through the last
     two points), and a step after which the profile falls is halved before
     the fall is taken as a maximum passed. A walk that comes to an
-    edge (``SMALLEST_STEP``) ends there. ``one_sided`` are the positions
-    of all the parameters with one bound and ``floor`` each parameter's
-    least unit (as for ``runaways_in_units``), for naming the parameters
-    that run off with ``j``."""
+    edge (``SMALLEST_STEP``, ``EDGE_SHARE``) ends there. ``one_sided`` are
+    the positions of all the parameters with one bound and ``floor`` each
+    parameter's least unit (as for ``runaways_in_units``), for naming the
+    parameters that run off with ``j``."""
     at = np.asarray(x, dtype=float)
     floors = np.broadcast_to(np.asarray(floor, dtype=float), at.shape)
 
     def point(guess: npt.NDArray, w: float) -> "tuple | None":
         return profile_point(fun, guess, j, w)
 
-    def towards(points: "list[tuple]", w: float) -> "tuple | None":
-        """The profile's point at ``w``, from the line through the last of
-        ``points``."""
-        wb, _, yb = points[-1]
-        slope = _tangent(fun, yb, j, wb)
-        if slope is None and len(points) > 1:
-            wa, _, ya = points[-2]
-            slope = (yb - ya) / (wb - wa)
-        if slope is None:
-            slope = np.zeros(yb.size)
-        guess = yb + slope * (w - wb)
-        out = point(np.where(np.isfinite(guess), guess, yb), w)
-        if out is None or (out[0] > points[-1][1] and slope.any()):
-            # The line led astray: from the last point itself
-            plain = point(yb, w)
-            if plain is not None and (out is None or plain[0] < out[0]):
-                out = plain
-        return None if out is None else (w, *out)
+    slopes: dict = {}
+
+    def towards(
+        points: "list[tuple]", w: float, again: bool = True
+    ) -> "tuple | None":
+        return _follow(fun, points, j, w, slopes, again)
 
     w0 = to_log(float(at[j]))
     start = point(at, w0)
@@ -347,6 +373,9 @@ def walk_profile(
     s = min(lower, key=lambda s: sides[s][1])
     points = [here, sides[s]]
     step, past = FIRST_STEP, None
+    # Whether the place a step ahead could not be computed from the point
+    # before the last
+    shut = False
     while abs(points[-1][0] - w0) < WALK_EFOLDS:
         if len(points) >= MOST_POINTS:
             return None
@@ -354,19 +383,29 @@ def walk_profile(
             if past is not None and s * (past[0] - points[-1][0]) > 0.0:
                 return None
             break
-        step *= 2.0
+        if not shut:
+            step *= 2.0
         w = points[-1][0] + s * step
         if not np.isfinite(from_log(w)):
             return _run_off(points, j, one_sided, floors, tol)
-        found = towards(points, w)
+        # Far out, where it cannot be computed a shorter step does
+        walked = abs(points[-1][0] - w0)
+        near = walked < FEWEST_EFOLDS
+        found = towards(points, w, again=near or shut)
+        if shut and found is None and past is None:
+            if step <= EDGE_SHARE * walked:
+                break
+        shut = False
         risen = None
-        for _ in range(3):
+        for left in (2, 1, 0):
             if found is not None and not found[1] > points[-1][1] + tol:
                 break
             # Risen again, or a step too long to follow: a shorter one
             risen = found or risen
+            shut = found is None and not near
             step *= 0.5
-            found = towards(points, points[-1][0] + s * step)
+            w = points[-1][0] + s * step
+            found = towards(points, w, again=near or not left)
         if found is not None and found[1] > points[-1][1] + tol:
             found, risen = None, found
         if found is None:
