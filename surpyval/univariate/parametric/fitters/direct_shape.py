@@ -31,6 +31,9 @@ nobody entered late, with steps that go one way. The tests hold the one to
 the other.
 """
 
+import contextlib
+import contextvars
+from collections.abc import Iterator
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -51,6 +54,11 @@ _LOOKS = 300
 #: How a fit says that it was worked out this way (``model.optimizer``)
 DIRECT = "direct"
 
+#: Whether the fits are searched for all the same (:func:`by_a_search`)
+_BY_A_SEARCH: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "surpyval_by_a_search", default=False
+)
+
 #: This often a proposal is taken though the last look did not halve the range
 _SPARED = 10
 
@@ -64,6 +72,32 @@ _FAMILIES = {
     "GumbelLEV_": (-1, _BACK),
     "Gompertz_": (1, _LIFE),
 }
+
+
+@contextlib.contextmanager
+def by_a_search() -> Iterator[None]:
+    """Inside the block a fit is searched for though it has a direct solution.
+
+    For the fit without covariates that a regression's search starts from. On
+    data on which some of its parameters run off, where that search stops, and
+    so what it can say of the data, hangs on the last digits of its start: one
+    that is off by 1e-12 of itself can end in another verdict.
+
+    Examples
+    --------
+    >>> from surpyval import Weibull
+    >>> from surpyval.univariate.parametric.fitters.direct_shape import (
+    ...     by_a_search,
+    ... )
+    >>> with by_a_search():
+    ...     Weibull.fit([3, 5, 8]).optimizer == "direct"
+    False
+    """
+    token = _BY_A_SEARCH.set(True)
+    try:
+        yield
+    finally:
+        _BY_A_SEARCH.reset(token)
 
 
 class Solved(NamedTuple):
@@ -600,6 +634,8 @@ def _solved(
     t: npt.NDArray,
 ) -> "Solved | None":
     """:func:`solve` for the rows given."""
+    if _BY_A_SEARCH.get():
+        return None
     rows = rows_for(dist, x, c, t)
     if rows is None:
         return None

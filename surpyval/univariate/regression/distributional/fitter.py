@@ -43,6 +43,7 @@ from surpyval.univariate.parametric.fitters.concave import (
     flat_of,
     prove_in,
 )
+from surpyval.univariate.parametric.fitters.direct_shape import by_a_search
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -379,7 +380,8 @@ class DistributionalFitter(
         words = PENALISED_DISTRIBUTION if penalised else DISTRIBUTION
         if hasattr(self.dist, "latency"):
             words = PENALISED if penalised else COVARIATES
-            start = self.dist._fit_from_surpyval_data(data, held, words)
+            with by_a_search():
+                start = self.dist._fit_from_surpyval_data(data, held, words)
         else:
             start = baseline_start(self.dist, data, refuse, held, words)
         return start.params
