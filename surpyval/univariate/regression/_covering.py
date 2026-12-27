@@ -39,6 +39,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import replace
 from fractions import Fraction
+from types import SimpleNamespace
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -58,6 +59,7 @@ from surpyval.utils.maximum_check import (
 from surpyval.utils.maximum_proof import concave_state
 from surpyval.utils.no_maximum_proof import Model, prove
 from surpyval.utils.theorems import is_read
+from surpyval.utils.windowed_maximum_proof import no_flat_way, windowed_proof
 
 from ._no_maximum import (
     _LIFE_LINKS,
@@ -648,12 +650,51 @@ def _full_rank(Z: Array) -> bool:
     return True
 
 
+_ALL_ROWS = "the ages and windows of the units show it"
+
+
+def _by_two_alike(link: "str | None", rows: Any) -> str:
+    """The theorem that shows it where two units with the same covariates do
+    (or one), and nobody is in the data only because they failed by some age;
+    none is named for the package's other tests."""
+    ends = np.any(rows.closes < np.inf)
+    if link == "cloglog" and not ends and rows.exact.any():
+        if no_flat_way(rows):
+            return _named("Theorem 14")
+    return ""
+
+
+def _life_exists(model: Any) -> "tuple[bool | None, str, str] | None":
+    """:func:`exists` of an accelerated life model of a Weibull, a Gumbel, a
+    Normal or a LogNormal, with one of the package's life models whose (log)
+    life is a sum: what its fit proved of the rows, with the terms in exact
+    arithmetic."""
+    data = model.data
+    held = set(model._held()) - {model.model.life_parameter}
+    if held or model.aliased.size or data.w is not None or options_of(model):
+        return None
+    answer = getattr(data, "_answer", None)
+    if answer is None or not answer.exists:
+        return None
+    terms = _life(model)
+    if terms is None or terms.link not in ("cloglog", "probit"):
+        return None
+    Z = np.asarray(data.Z, dtype=float)
+    rows = read_rows(data, Z, model.distribution.support)
+    if not rows.windows or not terms.spread:
+        return None
+    return True, _ALL_ROWS, _by_two_alike(terms.link, rows)
+
+
 def exists(model: Any) -> "tuple[bool | None, str, str] | None":
-    """Whether the rows alone show that there is a best answer (Theorem 7 of
-    ``docs/proofs/truncated_regressions.rst``, by its Corollary 1): where the
-    units without a window that failed at known ages, or between two, have one
-    by themselves. No rule explains every one of those then, and their
-    covariates have full rank; the other rows cannot take it away.
+    """Whether the rows alone show that there is a best answer: where that is
+    proven of all of them together
+    (:func:`~surpyval.utils.windowed_maximum_proof.windowed_proof`), or by
+    Theorem 7 of ``docs/proofs/truncated_regressions.rst``, as its Corollary 1:
+    where the units without a window that failed at known ages, or between two,
+    have one by themselves. No rule explains every one of those then, and their
+    covariates have full rank; the other rows cannot take it away. An
+    accelerated life model was asked as it was fitted.
 
     Examples
     --------
@@ -665,25 +706,69 @@ def exists(model: Any) -> "tuple[bool | None, str, str] | None":
     >>> exists(WeibullPH.fit([2, 3, 4, 5], Z=Z, tr=6)) is None
     True
     """
+    data = model.data
+    if model.kind == ACCELERATED_LIFE:
+        return _life_exists(model)
     if model.kind not in _ENTERS or model.aliased.size or model._held():
         return None
-    data = model.data
     terms = _log_linear(model)
     if terms is None or data.w is not None:
         return None
     if options_of(model) or _bounded(model):
         return None
+    return _rows_show(terms, data, model.distribution)
+
+
+def shown_to_exist(
+    kind: str, fitter: Any, data: Any, params: Array, fixed: Any
+) -> bool:
+    """:func:`exists`, asked by a fit before there is a model: whether the
+    rows of ``data``, as given, show that there is a best answer. ``params``
+    are some of the ``fitter``'s."""
+    if kind not in _ENTERS or fixed or data.w is not None:
+        return False
+    view = SimpleNamespace(
+        distribution=fitter.dist,
+        model=fitter,
+        kind=kind,
+        data=data,
+        params=np.asarray(params, dtype=float),
+        k_dist=fitter.k_dist,
+        aliased=np.array([], dtype=int),
+        center=0.0,
+    )
+    try:
+        with np.errstate(all="ignore"):
+            terms = None if _bounded(view) else _log_linear(view)
+        if terms is None:
+            return False
+        found = _rows_show(terms, data, fitter.dist)
+    except (ArithmeticError, ValueError):
+        return False
+    return found is not None and bool(found[0])
+
+
+def _rows_show(
+    terms: _Terms, data: Any, dist: Any
+) -> "tuple[bool | None, str, str] | None":
+    """What the rows of a proportional hazards or odds or an accelerated
+    failure time regression show (:func:`exists`)."""
     Z = np.asarray(data.Z, dtype=float)
-    rows = read_rows(data, Z, model.distribution.support)
-    whole = (rows.opens <= rows.start) & (rows.closes == np.inf)
-    rows = rows.kept(whole & rows.has_low & rows.has_high)
-    if not rows.exact.any() or not _full_rank(rows.Z):
-        return None
+    rows = read_rows(data, Z, dist.support)
     law = Model(
         True, terms.spread, terms.log, True, concave=True, link=terms.link
     )
-    if not prove(rows, law).exists:
-        return None
+    every = rows
+    whole = (rows.opens <= rows.start) & (rows.closes == np.inf)
+    rows = rows.kept(whole & rows.has_low & rows.has_high)
+    alone = rows.exact.any() and _full_rank(rows.Z)
+    if not (alone and prove(rows, law).exists):
+        if not terms.spread or not every.windows or not _full_rank(every.Z):
+            return None
+        proof = windowed_proof(law, every)
+        if proof is None or not proof.exists:
+            return None
+        return True, _ALL_ROWS, _by_two_alike(law.link, every)
     why = "the units without truncation that failed at known ages are enough"
     return True, why, _named("Theorem 7" if terms.spread else "Theorem 8")
 

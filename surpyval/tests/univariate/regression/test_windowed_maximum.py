@@ -806,3 +806,32 @@ def test_not_asked_without_a_window(monkeypatch):
 
     monkeypatch.setattr(_no_maximum, "windowed_proof", asked)
     sp.LogNormalAFT.fit(x=[15, 16, 12, 17, 19, 14], Z=Z)
+
+
+def test_two_alike_settle_it_where_some_entered_late():
+    """Theorem 14: a unit from the start alive at some age, and one like it
+    that failed, leave no flat way; Corollary 4: one exact failure from the
+    start is both."""
+    s, e = [9, 0, 10, 1, 3], [9, 5, 11, INF, INF]
+    Z = [[1], [0], [1], [0], [1]]
+    late, one = [3, 4, 4, 0, 2], [0, 4, 4, 0, 2]
+    for tl in (late, one):
+        assert _answer("cloglog", s, e, tl, Z=Z).exists
+    # Where a rule explains every row it is not claimed
+    for alike in (
+        _answer("cloglog", [4, 4, 2], [4, 4, INF], [0, 3, 0]),
+        _answer("cloglog", [2, 6], [2, 6], [0, 3], Z=[[0], [1]]),
+    ):
+        assert not alike.exists
+
+
+def test_a_fit_that_stops_short_of_a_proven_maximum_says_there_is_one():
+    x = [[9, 9], [5, 5], [10, 11], [1, 1], [3, 3]]
+    with pytest.warns(UserWarning, match="have a best answer") as said:
+        model = sp.WeibullPH.fit(
+            x, Z=[1, 0, 1, 0, 1], c=[0, -1, 2, 1, 1], tl=[3, 4, 4, 0, 2]
+        )
+    assert len(said) == 1
+    assert "may have no maximum" not in str(said[0].message)
+    assert model.maximum == "unverified" and model.maximum_exists is True
+    assert model.params[1] == pytest.approx(15.1006, abs=1e-3)

@@ -661,13 +661,29 @@ Parametric regression
      - Is the fit in hand it?
      - In the code and the guide
    * - ``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``, ``GumbelPH``, ``PH(Geometric)``
-     - Any censoring; or failures and right censored rows with left truncation
+     - Any censoring; or, for an Exponential or a Geometric, failures and right censored rows with left truncation
      - Likelihood
      - Exact condition, *argued*
      - Open
      - Open
      - At the fit, *argued*
      - ``univariate/regression/_no_maximum.py``, ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
+   * - ``WeibullPH``, ``WeibullAFT``, ``GumbelPH``
+     - Failures and right censored rows, with left truncation
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 11 </proofs/truncated_regressions>`
+     - One, *proven*: :doc:`Theorem 10 </proofs/truncated_regressions>`
+     - Yes, from any start that is better than the best law whose hazard is constant in the log age (in the age, for a Gumbel), *proven*: :doc:`Theorem 13 </proofs/truncated_regressions>`
+     - At the fit, *argued*
+     - ``univariate/regression/_no_maximum.py``, ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
+   * - ``WeibullPH``, ``WeibullAFT``, ``GumbelPH``
+     - Left truncation only, with rows found failed or between two ages as well
+     - Likelihood
+     - Enough, *proven*: :doc:`Corollary 4 </proofs/truncated_regressions>`, :doc:`Theorem 14 </proofs/truncated_regressions>`
+     - Open
+     - Open
+     - On request: with up to three covariates, unless the work runs out, *proven*: :doc:`Theorem 4 </proofs/truncated_regressions>`
+     - ``univariate/regression/_covering.py``, ``utils/windowed_maximum_proof.py``, ``utils/covering_proof.py``, ``utils/covering_laws.py``, :doc:`Parametric Estimation`
    * - ``LogNormalAFT``, ``AFT(LogLogistic)``, ``LogisticPO``, ``PH(DiscreteWeibull)``
      - Any censoring
      - Likelihood
@@ -871,11 +887,24 @@ Parametric regression
 
 *What the data need for a best answer to exist*
 
-- **WeibullPH, WeibullAFT, ExponentialPH, ExponentialAFT, GumbelPH, PH(Geometric)** (Any censoring; or failures and right censored rows with left truncation)
+- **WeibullPH, WeibullAFT, ExponentialPH, ExponentialAFT, GumbelPH, PH(Geometric)** (Any censoring; or, for an Exponential or a Geometric, failures and right censored rows with left truncation)
 
-  - *Exactly when:* (*argued*) There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off; and, but for an Exponential, failures whose ages the covariates explain exactly, such as one failure age in each group. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running. With every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age.
+  - *Exactly when:* (*argued*) There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off; and, but for an Exponential, failures whose ages the covariates explain exactly, such as one failure age in each group. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running.
   - *Just enough:* ``sp.WeibullPH.fit([4, 7, 9], Z=[[0], [0], [1]])``, ``sp.ExponentialPH.fit([4, 9], Z=[[0], [1]])``
   - *Just short:* ``sp.WeibullPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])``, ``sp.WeibullPH.fit([4, 9], Z=[[0], [1]])``, ``sp.ExponentialPH.fit([4, 9], Z=[[0], [1]], c=[0, 1])``
+
+- **WeibullPH, WeibullAFT, GumbelPH** (Failures and right censored rows, with left truncation)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 11 </proofs/truncated_regressions>`) Three things: the coefficients cannot be moved for ever in a direction that makes no row less likely and one likelier; no rule that gives each unit a (log) age linear in its covariates agrees with every row; and, with every unit entered late, the likelihood rises from the best law whose hazard is constant in the log age (in the age, for a Gumbel).
+  - *Just enough:* ``sp.WeibullPH.fit([2, 3, 4], Z=[[0], [0], [1]], tl=[0, 1, 3])``
+  - *Just short:* ``sp.WeibullPH.fit([2, 4], Z=[[0], [1]], tl=[0, 3])``, ``sp.WeibullPH.fit([2, 3, 4], Z=[[0], [0], [1]], c=[0, 0, 1], tl=[0, 1, 3])``
+
+- **WeibullPH, WeibullAFT, GumbelPH** (Left truncation only, with rows found failed or between two ages as well)
+
+  - *Enough:* (*proven*: :doc:`Corollary 4 </proofs/truncated_regressions>`, :doc:`Theorem 14 </proofs/truncated_regressions>`) Some unit that was watched from the start failed at a known age, and the covariates' effects can be told apart. Then there is a best answer exactly if no rule that gives each unit a (log) age linear in its covariates agrees with every row, and the coefficients cannot be moved for ever in a direction that makes no row less likely and one likelier. The other units can be of any kind and have come at any age. Two units with the same covariates do as well as the one: one watched from the start and alive at some age, and one that failed (found failed is enough if it came late), with some failure at a known age.
+  - *There is none where:* (*proven*: :doc:`Theorem 6 </proofs/truncated_regressions>`) One such rule agrees with every row, one of them a failure at a known age; or the coefficients can be moved for ever in such a direction.
+  - *Just enough:* ``sp.WeibullPH.fit([2, 3, [4, 5]], c=[0, 0, 2], Z=[[0], [0], [1]], tl=[0, 1, 3])``
+  - *Just short:* ``sp.WeibullPH.fit([2, 4, [3, 5]], c=[0, 0, 2], Z=[[0], [1], [1]], tl=[0, 3, 2])``, ``sp.WeibullPH.fit([2, 3, 4], c=[0, 0, -1], Z=[[0], [0], [1]], tl=[0, 1, 3])``
 
 - **LogNormalAFT, AFT(LogLogistic), LogisticPO, PH(DiscreteWeibull)** (Any censoring)
 

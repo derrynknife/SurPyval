@@ -120,17 +120,90 @@ def test_the_fit_goes_to_the_higher_peak_and_lists_the_other(name):
         np.testing.assert_allclose(again.params, model.params, rtol=1e-5)
 
 
+def _watched_too(data, times=1):
+    """The rows, and three more units that were watched until they failed:
+    enough for a best answer to exist."""
+    more = {"x": [0.3, 0.5, 0.4], "Z": [[0, 0], [1, 0], [0, 1]]}
+    more.update({"c": [0] * 3, "n": [times] * 3, "tr": [inf] * 3})
+    return {key: np.concatenate([data[key], more[key]]) for key in data}
+
+
 def test_with_two_covariates():
-    model = _quietly(sp.ExponentialPH.fit, **TWO)
-    assert -model.neg_ll() == pytest.approx(29.627528, abs=1e-5)
+    # (0.36 ended 4.003 lower)
+    with pytest.warns(UserWarning, match="A local maximum") as said:
+        model = sp.ExponentialPH.fit(**TWO)
+    assert model.maximum == "local maximum" and len(said) == 1
+    # No best answer is proven to exist: the fit stays, and names the higher
+    assert -model.neg_ll() == pytest.approx(25.624564, abs=1e-5)
+    higher = model.other_peaks[0]
+    assert higher.below == pytest.approx(-4.002964, abs=1e-5)
     wanted = [22.09327, -1.817498, -2.512475]
-    np.testing.assert_allclose(model.params, wanted, rtol=1e-5)
-    # (0.36 ended there)
-    lower = [p for p in model.other_peaks if abs(p.below - 4.002964) < 1e-4]
-    assert len(lower) == 1
-    np.testing.assert_allclose(
-        lower[0].params, [0.416275, -5.482942, 0.047944], rtol=1e-4
+    np.testing.assert_allclose(higher.params, wanted, rtol=1e-4)
+    assert "init=[22.09" in str(said[0].message)
+    # With units that prove one it goes there
+    model = _quietly(sp.ExponentialPH.fit, **_watched_too(TWO))
+    assert model.maximum == "not proven"
+    assert all(peak.below > 0 for peak in model.other_peaks)
+    assert len(model.other_peaks) >= 1
+
+
+#: Samples that 0.36 stopped at a lower peak of: the ages, the ends of the
+#: windows, the covariate and the counts; its log-likelihood, the highest
+#: peak's, and the rate and the coefficient there
+STOPPED = [
+    (
+        [13.194, 0.42, 0.043, 0.052, 1.706, 0.011, 1.674, 0.555],
+        [inf, 2.323, 2.149, inf, 2.607, 2.194, 5.173, inf],
+        [1, -2, 1, 2, -1, -2, -1, -2],
+        [2, 20, 2, 20, 20, 20, 2, 2],
+        (-67.5432, -53.1098, 0.012226, 3.50213),
+    ),
+    (
+        [14.92, 0.241, 0.023, 0.097, 0.533],
+        [inf, inf, 0.205, inf, 4.939],
+        [1, 1, 1, 2, -2],
+        [2, 20, 2, 2, 2],
+        (-30.9209, -29.2584, 0.039474, 2.78214),
+    ),
+    (
+        [0.021, 0.025, 0.145, 1.993, 0.007, 0.068],
+        [inf, 0.388, inf, 3.308, inf, 0.767],
+        [3, 3, -2, -1, -2, 2],
+        [2, 2, 2, 20, 20, 20],
+        (-12.8445, 5.6786, 0.010721, -4.00929),
+    ),
+]
+
+
+@pytest.mark.parametrize("x, tr, Z, n, known", STOPPED)
+def test_samples_that_stopped_at_a_lower_peak(x, tr, Z, n, known):
+    lower, highest, *params = known
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message="A local maximum")
+        model = sp.ExponentialPH.fit(x, Z=Z, tr=tr, n=n)
+    assert -model.neg_ll() == pytest.approx(highest, abs=1e-4)
+    np.testing.assert_allclose(model.params, params, rtol=1e-4)
+    below = [peak.below for peak in model.other_peaks]
+    assert min(abs(b - (highest - lower)) for b in below) < 2e-4
+
+
+def test_one_where_no_best_answer_is_proven_is_told_of_the_higher_peak():
+    data = {
+        "x": [1.976, 0.007, 1.614, 5.506, 1.957, 0.1],
+        "tr": [inf, 0.262, inf, 8.283, 2.096, 2.057],
+        "Z": [1, 2, 1, 1, -2, 0],
+        "n": [2, 2, 2, 20, 2, 20],
+    }
+    with pytest.warns(UserWarning, match="A local maximum") as said:
+        model = sp.ExponentialPH.fit(**data)
+    assert len(said) == 1 and model.maximum == "local maximum"
+    np.testing.assert_allclose(model.params, [0.209379, -0.472205], rtol=1e-4)
+    assert model.other_peaks[0].below == pytest.approx(-2.99, abs=0.01)
+    again = _quietly(
+        sp.ExponentialPH.fit, **data, init=model.other_peaks[0].params
     )
+    gain = model.neg_ll() - again.neg_ll()
+    assert gain == pytest.approx(-model.other_peaks[0].below, abs=1e-5)
 
 
 @pytest.mark.parametrize("p", [1, 2, 3])
@@ -153,12 +226,21 @@ def test_no_plain_search_ends_higher(p, seed):
             best = max(best, -minimize(off, k, jac=True).fun)
     if model.maximum == "no finite maximum":
         return
-    assert -model.neg_ll() >= best - 1e-6 * (1 + abs(best))
+    highest = -model.neg_ll()
+    if model.maximum == "local maximum":
+        # (told of the higher one: no best answer is proven to exist)
+        assert not al.has_a_best(rows)
+        highest -= model.other_peaks[0].below
+    elif model.other_peaks:
+        # (a peak less than 0.01 higher is listed, and not warned of)
+        assert model.other_peaks[0].below > -0.01
+    assert highest >= best - 1e-6 * (1 + abs(best))
 
 
 def test_two_peaks_as_high():
     """``ph_one_curve``, Theorem 5: the likelihood is the same for a
-    coefficient and minus it."""
+    coefficient and minus it. (The search ends between them, at no peak, and
+    goes on to one though no best answer is proven to exist.)"""
     data = {"x": [np.exp(-4)] * 2 + [1.0], "Z": [-1, 1, 0], "tr": [1, 1, inf]}
     with pytest.warns(UserWarning, match="nearly as well") as said:
         model = sp.ExponentialPH.fit(**data)
@@ -258,7 +340,7 @@ def test_no_peak_of_rounding_where_the_rate_goes_to_0():
 @pytest.mark.parametrize("p", [1, 2])
 def test_many_rows(p):
     # (the rows of two peaks, 100 times, each at an age of its own)
-    data = dict(ISSUE) if p == 1 else dict(TWO)
+    data = dict(ISSUE) if p == 1 else _watched_too(TWO)
     size, rng = len(data["x"]), np.random.default_rng(1)
     at = np.tile(np.arange(size), 100)
     off = np.exp(1e-4 * rng.normal(size=len(at)))
@@ -274,8 +356,9 @@ def test_many_rows(p):
 
 
 def test_the_order_of_the_rows_says_nothing_of_the_peaks():
-    model = _quietly(sp.ExponentialPH.fit, **TWO)
-    back = {key: np.asarray(value)[::-1] for key, value in TWO.items()}
+    data = _watched_too(TWO)
+    model = _quietly(sp.ExponentialPH.fit, **data)
+    back = {key: value[::-1] for key, value in data.items()}
     again = _quietly(sp.ExponentialPH.fit, **back)
     np.testing.assert_allclose(again.params, model.params, rtol=1e-5)
 

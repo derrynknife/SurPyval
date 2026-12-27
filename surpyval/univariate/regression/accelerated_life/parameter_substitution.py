@@ -53,7 +53,13 @@ from .._aliasing import (
     fit_columns,
     warn_aliased,
 )
-from .._every_peak import higher_than, keep_other_peaks, peaks_of
+from .._every_peak import (
+    goes_on,
+    higher_than,
+    keep_other_peaks,
+    peaks_of,
+    to_go_on_to,
+)
 from .._fit_skeleton import (
     GAIN_TOL,
     FixedWithAliased,
@@ -1323,7 +1329,7 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
                 peaks = peaks_of(
                     self.kind, self, data, at, fixed, phi_param_map, arrived
                 )
-            for top in higher_than(
+            for top in to_go_on_to(
                 peaks,
                 float(verdict.res.fun),
                 verdict.maximum in PASSED_CHECKS,
@@ -1333,9 +1339,8 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
                 further = judged(
                     *_search(fun, there, n_obs, floor, one_sided), there
                 )
-                if (
-                    further.maximum in PASSED_CHECKS
-                    and further.res.fun < verdict.res.fun - GAIN_TOL
+                if further.maximum in PASSED_CHECKS and goes_on(
+                    peaks, further.res.fun, verdict.res.fun
                 ):
                     verdict = further
                     break

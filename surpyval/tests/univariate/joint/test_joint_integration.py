@@ -280,9 +280,17 @@ def test_seven_points_agree_with_eleven_in_four_dimensions(monkeypatch):
     data = simulate(n, seed=33, q=4)
     seven = neg_ll(model_at(CUBIC, "grid"), data)
     pruned = neg_ll(model_at(CUBIC, "pruned"), data)
+    # (the two can agree to the last digit, so the grid itself is looked at)
+    asked, gh_grid = set(), lik.gh_grid
+
+    def noted(dim, points, *args, **kwargs):
+        asked.add((dim, points))
+        return gh_grid(dim, points, *args, **kwargs)
+
+    monkeypatch.setattr(lik, "gh_grid", noted)
     monkeypatch.setattr(lik, "GH_FIT", 11)
     eleven = neg_ll(model_at(CUBIC, "grid"), data)
-    assert seven != eleven
+    assert (4, 11) in asked and (4, 7) not in asked
     assert abs(seven - eleven) < 1e-5 * n
     assert abs(pruned - eleven) < 1e-5 * n
 

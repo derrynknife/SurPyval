@@ -355,12 +355,24 @@ def _some(rows: _Held) -> _Held:
 
 class Found(NamedTuple):
     """The peaks, the highest first; the ``highest`` value that was seen, which
-    can be where the likelihood rises on its way to a limit; and whether they
-    are ``all`` that a walk from end to end shows."""
+    can be where the likelihood rises on its way to a limit; and whether a best
+    answer is proven to exist (:func:`has_a_best`)."""
 
     tops: "list[Top]"
     highest: float
-    all: bool
+    exists: bool
+
+
+def has_a_best(rows: _Held) -> bool:
+    """Whether the units without a window that ends which failed at known ages
+    or between two are enough for a best answer to exist
+    (``truncated_regressions``, Theorem 8; for a Rayleigh in the square of the
+    age): their covariates tell all the numbers fitted apart. (A unit that
+    entered late counts here as one watched from the start for that much less:
+    a constant hazard forgets the time before.)"""
+    inside = np.isfinite(rows.before) & np.isinf(rows.window)
+    X = rows.X[inside & (rows.exact | np.isfinite(rows.across))]
+    return len(X) > 0 and np.linalg.matrix_rank(X) == X.shape[1]
 
 
 def peaks_along(
@@ -383,7 +395,8 @@ def peaks_along(
     if not np.isfinite(here):
         return None
     if one_peak_by(held) is not None:
-        return Found([Top(params(k), here)], here, True) if arrived else None
+        known = has_a_best(held)
+        return Found([Top(params(k), here)], here, known) if arrived else None
     many = len(held.n) > _MANY
     some = _some(held) if many else held
     if np.linalg.matrix_rank(some.X) < X.shape[1]:
@@ -408,9 +421,7 @@ def peaks_along(
         for end, at in zip(ends[order], value[order])
     ]
     different = _which_differ(held, ends[order])
-    return Found(
-        [tops[i] for i in different], highest, X.shape[1] == 2 and not many
-    )
+    return Found([tops[i] for i in different], highest, has_a_best(held))
 
 
 def _which_differ(rows: _Held, k: Array) -> "list[int]":
