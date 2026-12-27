@@ -81,7 +81,8 @@ from surpyval.univariate.regression.kinds import (
 from surpyval.univariate.regression.royston_parmar_regression import (
     RoystonParmarRegression,
 )
-from surpyval.utils.covariates import coefficient_floor
+from surpyval.utils.aliases import is_own
+from surpyval.utils.covariates import coefficient_floor, in_age_units
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     NoFiniteMaximumError,
@@ -1167,6 +1168,12 @@ def fit(
                 columns.append((pos, j - k_dist))
         if columns and len(cause.names) - k_dist == Z.shape[1]:
             floor = floor * coefficient_floor(floor.size, columns, Z)
+        # (and a Gompertz's shape in the ages', #2373)
+        own = dict(
+            zip(range(len(names) - len(cause.free), len(names)), cause.free)
+        )
+        at = [own.get(pos, len(cause.names)) for pos in range(floor.size)]
+        floor = in_age_units(floor, cause.model.dist, at, x)
     to_search, to_natural = bounds_convert(
         None, bounds, None, {name: i for i, name in enumerate(names)}
     )[:2]
@@ -1276,6 +1283,7 @@ def _place(
                 [v for v in verdict.runaway if v in names],
                 tuple(v for v in verdict.baseline if v in names),
                 tuple(names[:k_dist]),
+                ours=is_own(template.model),
             )
             J[block, block] = move
         model = template.with_params(at)

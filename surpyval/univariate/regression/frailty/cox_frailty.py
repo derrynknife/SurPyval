@@ -65,8 +65,10 @@ from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     combined_maximum,
+    estimates_only_active,
     maximum_entry,
     reached,
+    restored_gap,
     restored_maximum,
     warn_no_maximum,
     warn_unverified,
@@ -99,8 +101,14 @@ from ..semi_parametric_regression_model import (
     hazard_steps,
 )
 from ._cox_curve_bounds import CoxFrailtyCurvesMixin
+from ._variance_proof import Ceiling
 from .families import LAPLACE_FAMILIES, check_family
-from .frailty_fitter import _log_rising_ratio, grouped_data
+from .frailty_fitter import (
+    FLAT,
+    _log_rising_ratio,
+    grouped_data,
+    warn_large_variance,
+)
 from .frailty_model import _SharedFrailty
 
 _TIE_METHODS = ("efron", "breslow")
@@ -122,6 +130,13 @@ AT_ANY_FRAILTY = "the partial likelihood, whatever the frailties,"
 # The search for theta, on its log: between 1e-6 (no detectable frailty;
 # the profile is then flat to rounding) and 100.
 _LOG_THETA_BOUNDS = (np.log(1e-6), np.log(100.0))
+# Where the profile still rises at the end of that, how much further it is
+# searched: the gamma frailty's best variance is always finite.
+_LOG_THETA_FURTHEST = np.log(1e8)
+# The variances at which a proof that no frailty is best may solve the model
+# in a fit: one or two do on most data.
+_SOLVES_IN_A_FIT = 40
+_SOLVES_IN_A_LONG_FIT = 8
 _EM_TOL = 1e-12
 _EM_MAX_ITER = 10000
 # Newton on the penalised partial likelihood, EM's fixed point: its steps,
@@ -701,6 +716,59 @@ class _CoxFrailtyEM:
         return float(theta**2 / curvature)
 
 
+def _best_variance(
+    em: _CoxFrailtyEM, no_frailty: float, search: bool
+) -> "tuple[float, Ceiling, bool]":
+    """The variance with the highest integrated likelihood, what is proven
+    of it, and whether it is the end of the search. ``no_frailty`` is the
+    log-likelihood at 0.
+
+    The profile can have two peaks, one of them at 0 (no frailty). So what
+    the search along ``log theta`` finds is compared with 0, and 0 with
+    every variance (``_cox_variance_proof``, which takes one solve or two on
+    most data): the higher is the answer. ``search`` is off where the
+    coefficients run off, and nothing is asked but where the search
+    stopped."""
+
+    def between(low: float, high: float) -> Any:
+        return minimize_scalar(
+            em.profile,
+            bounds=(low, high),
+            method="bounded",
+            options={"xatol": 1e-7},
+        )
+
+    low, high = _LOG_THETA_BOUNDS
+    res = between(low, high)
+    if search and high - res.x < 1e-3:
+        # A best variance there is, always, and it is further out
+        high = _LOG_THETA_FURTHEST
+        res = between(res.x - 1.0, high)
+    theta = float(np.exp(res.x))
+    proof = Ceiling(None)
+    if not search:
+        none = res.x - low < 1e-3 and -res.fun <= no_frailty + 1e-9
+        return (0.0 if none else theta), proof, high - res.x < 1e-3
+    if -res.fun > no_frailty + 1e-9:
+        return theta, proof, high - res.x < 1e-3
+    # No detectable frailty: the profile is highest at its boundary, theta =
+    # 0, where the model is the Cox model (R reports a theta of 5e-9 there).
+    if not estimates_only_active():
+        # (which imports this module)
+        from ._cox_variance_proof import cox_ceiling
+
+        most = _SOLVES_IN_A_FIT if len(em.x) <= 500 else _SOLVES_IN_A_LONG_FIT
+        with np.errstate(all="ignore"):
+            proof = cox_ceiling(em, 0.0, no_frailty, most)
+    if proof.better is not None:
+        # Not so: there is a higher peak near a variance met on the way
+        near = float(np.log(proof.better[0]))
+        res = between(near - 2.0, near + 2.0)
+        if -res.fun > no_frailty:
+            return float(np.exp(res.x)), Ceiling(None), False
+    return 0.0, proof, False
+
+
 @refuses_fit_bayes(
     "CoxFrailty",
     NO_FINITE_BASELINE,
@@ -865,7 +933,11 @@ class CoxFrailtyFitter(FitterRepr):
                 "theta must be a finite, non-negative frailty variance; "
                 "got {!r}.".format(theta)
             )
-        x, Zm, c, w, labels, inv = grouped_data(x, Z, c, n, groups)
+        x, Zm, c, w, labels, inv = grouped_data(
+            x, Z, c, n, groups, one_group=True
+        )
+        if family == "lognormal" and labels.size < 2:
+            raise ValueError(FLAT)
         n_obs = x.shape[0]
         n_groups = labels.shape[0]
         Zfull = np.zeros((n_obs, 0)) if Zm is None else Zm
@@ -960,26 +1032,16 @@ class CoxFrailtyFitter(FitterRepr):
         no_frailty = -em.m_step(em.cox_beta, np.zeros(n_obs))[1]
 
         theta_var = float("nan")
+        proof = Ceiling(None)
         if theta is None:
-            res = minimize_scalar(
-                em.profile,
-                bounds=_LOG_THETA_BOUNDS,
-                method="bounded",
-                options={"xatol": 1e-7},
+            theta_hat, proof, at_the_end = _best_variance(
+                em, no_frailty, search=not monotone
             )
-            theta_hat = float(np.exp(res.x))
-            if res.x - _LOG_THETA_BOUNDS[0] < 1e-3 and -res.fun <= (
-                no_frailty + 1e-9
-            ):
-                # No detectable frailty: the profile is maximal at its
-                # boundary, theta = 0, where the model is the Cox model
-                # (R reports a theta of 5e-9 there).
-                theta_hat = 0.0
-            elif _LOG_THETA_BOUNDS[1] - res.x < 1e-3:
+            if at_the_end:
                 maximum = "no finite maximum"
                 warn_no_maximum(
                     "the frailty variance theta runs to the edge of its "
-                    "search, 100, with the integrated likelihood still "
+                    "search, 1e8, with the integrated likelihood still "
                     "increasing (groups that differ more than any finite "
                     "variance explains)",
                     "The reported theta, its standard error and its "
@@ -1086,6 +1148,11 @@ class CoxFrailtyFitter(FitterRepr):
             em.profile(np.log(t)) if t > 0 else -no_frailty
         )
         model.maximum = maximum
+        if proof.gap is not None and maximum in PASSED_CHECKS:
+            model.maximum = reached(True, proven=True)
+            model.maximum_gap = proof.gap
+        if theta is None:
+            warn_large_variance(float(model.theta), model.maximum)
         return model
 
     @takes_unit
@@ -1242,6 +1309,9 @@ class CoxFrailtyModel(CoxFrailtyCurvesMixin, _SharedFrailty):
         self.log_likelihood = float("nan")
         self.log_likelihood_no_frailty: float = float("nan")
         self._data_summary: "str | None" = None
+        # The most that the log-likelihood can be above the fit's anywhere,
+        # where that is proven
+        self.maximum_gap: float | None = None
         self._fit_data: "dict | None" = None
         # The integrated likelihood's profile in theta (``fit``), for the
         # likelihood-ratio bound; not saved, nor pickled.
@@ -1505,7 +1575,7 @@ class CoxFrailtyModel(CoxFrailtyCurvesMixin, _SharedFrailty):
             "n_events_weighted": float(self.n_events_weighted),
             "n_obs_weighted": float(self.n_obs_weighted),
             "data_summary": self._data_summary,
-            **maximum_entry(self.maximum),
+            **maximum_entry(self.maximum, self.maximum_gap),
         }
         if self._covariance is not None:
             out["covariance"] = np.asarray(self._covariance, float).tolist()
@@ -1570,6 +1640,7 @@ class CoxFrailtyModel(CoxFrailtyCurvesMixin, _SharedFrailty):
             out._covariance = np.array(model_dict["covariance"], dtype=float)
         restore_covariate_meta(out, model_dict)
         out.maximum = restored_maximum(model_dict)
+        out.maximum_gap = restored_gap(model_dict)
         return out
 
 

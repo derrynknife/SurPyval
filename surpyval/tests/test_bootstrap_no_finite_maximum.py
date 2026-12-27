@@ -559,7 +559,9 @@ def test_a_shape_coefficient_that_separates_enters_at_its_limit():
     t[Z == 1] = 5.0
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = sp.WeibullDistributional.fit(t, Z[:, None])
+        # (a fit asked for refuses such data)
+        with fit_anyway():
+            model = sp.WeibullDistributional.fit(t, Z[:, None])
     assert model.maximum == "no finite maximum"
     k = model.k_dist
     names = model.parameter_names

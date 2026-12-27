@@ -28,6 +28,13 @@ from surpyval.univariate.competing_risks.nonparametric.competing_risks import (
     CompetingRisks,
 )
 from surpyval.utils.deprecation import positional_option
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.no_maximum import (
+    maximum_entry,
+    reached,
+    restored_gap,
+    restored_maximum,
+)
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import axis_label
 from surpyval.utils.validation import (
@@ -196,7 +203,11 @@ class _IntervalCompetingRisks(CompetingRisks):
     ) -> _IntervalCompetingRisks:
         s = _ic_npmle.structure(xl, xr, cause, n, len(causes))
         res = _ic_npmle.fit_masses(s, tol=tol, max_iter=max_iter)
+        res, short = _ic_npmle.to_the_maximum(s, res)
         model = cls()
+        proven = short <= PROVEN_WITHIN
+        model.maximum = reached(bool(res.converged), proven)
+        model.maximum_gap = short if proven else None
         model.event_idx_map = {k: i for i, k in enumerate(causes)}
         model.n_event_types = len(causes)
         finite = s.cause >= 0
@@ -237,7 +248,8 @@ class _IntervalCompetingRisks(CompetingRisks):
                 "CompetingRisks: the estimate of the interval-censored "
                 f"data did not converge to tol={tol} in max_iter="
                 f"{max_iter} iterations (the Karush-Kuhn-Tucker gap is "
-                f"{model.gap:.3g}); raise max_iter.",
+                f"{model.gap:.3g}) and did not reach a verified maximum of "
+                "the likelihood; raise max_iter.",
                 stacklevel=caller_stacklevel(),
             )
         return model
@@ -279,10 +291,12 @@ class _IntervalCompetingRisks(CompetingRisks):
         return self._cif_from(self.atom_mass, k, q)
 
     def _ff_from(self, mass: npt.NDArray, x: npt.NDArray) -> npt.NDArray:
-        return np.sum(
+        out = np.sum(
             [self._cif_from(mass, k, x) for k in range(self.n_event_types)],
             axis=0,
         )
+        # (all the mass, but for the rounding of its sum)
+        return np.where(np.abs(out - 1.0) < 1e-13, 1.0, out)
 
     def _all_causes(self, event: Any) -> None:
         if event is not None:
@@ -757,6 +771,7 @@ class _IntervalCompetingRisks(CompetingRisks):
         }
         for name in self._ARRAYS:
             out[name] = np.asarray(getattr(self, name), dtype=float).tolist()
+        out.update(maximum_entry(self.maximum, self.maximum_gap))
         return stamp_schema(out)
 
     @classmethod
@@ -785,6 +800,8 @@ class _IntervalCompetingRisks(CompetingRisks):
         out.max_iter = int(model_dict["max_iter"])
         for name in cls._ARRAYS:
             setattr(out, name, np.array(model_dict[name], dtype=float))
+        out.maximum = restored_maximum(model_dict)
+        out.maximum_gap = restored_gap(model_dict)
         return out
 
     def __repr__(self) -> str:
