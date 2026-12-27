@@ -29,6 +29,7 @@ from ._maximum_on_request import theorem_of
 from ._start_stop import joined_rows
 from .fitters._truncated_maximum import (
     best_limit,
+    likelihood_at,
     limits_bound,
     truncated_rows,
     windows_decide,
@@ -148,7 +149,11 @@ def one_sample_exists(model: Any) -> Existence:
     limit = best_limit(dist, data) if hr == 1 else None
     if limit is None or not limits_bound(dist, data):
         return Existence(None)
-    return against_the_limit(dist, data, limit, _log_likelihood(model))
+    # (by the likelihood that keeps its digits: the fit's own, at a spread
+    # of 1e9, can come out above a law that it is below)
+    value = likelihood_at(dist, data, model.params)
+    value = _log_likelihood(model) if np.isnan(value) else value
+    return against_the_limit(dist, data, limit, value)
 
 
 _PROOFS_PAGE = "Proofs That a Fit Has a Solution"
