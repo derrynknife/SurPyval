@@ -140,6 +140,36 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
 
 # -- regression, parametric and semi-parametric
 _REGRESSION: tuple[ProofEntry, ...] = (
+    # (a family's own proof before the general covers)
+    ProofEntry(
+        "ParametricRegressionModel",
+        exists="surpyval.univariate.regression.additive_hazards._exists"
+        ":exists",
+        check="surpyval.univariate.regression.additive_hazards._peak"
+        ":maximum_check",
+        allows=("fixed",),
+    ),
+    ProofEntry(
+        "ParametricRegressionModel",
+        exists="surpyval.univariate.regression.accelerated_life._linear_life"
+        ":maximum_exists",
+        allows=("fixed",),
+    ),
+    ProofEntry(
+        "DistributionalRegressionModel",
+        exists="surpyval.univariate.regression.distributional._spread_lines"
+        ":maximum_exists",
+        check="surpyval.univariate.regression.distributional._spread_lines"
+        ":maximum_check",
+        theorem="surpyval.univariate.regression.distributional._spread_lines"
+        ":theorem_of_fit",
+        allows=("fixed",),
+    ),
+    ProofEntry(
+        "ExcessHazard",
+        exists="surpyval.univariate.relative._excess_proof:maximum_exists",
+        check="surpyval.univariate.relative._excess_proof:maximum_check",
+    ),
     ProofEntry(
         "ParametricRegressionModel",
         exists="surpyval.univariate.regression._covered:baseline_exists",
@@ -188,35 +218,6 @@ _REGRESSION: tuple[ProofEntry, ...] = (
         "ParametricRegressionModel",
         exists="surpyval.univariate.regression._covering:exists",
         check="surpyval.univariate.regression._covering:check",
-    ),
-    ProofEntry(
-        "ParametricRegressionModel",
-        exists="surpyval.univariate.regression.additive_hazards._exists"
-        ":exists",
-        check="surpyval.univariate.regression.additive_hazards._peak"
-        ":maximum_check",
-        allows=("fixed",),
-    ),
-    ProofEntry(
-        "ParametricRegressionModel",
-        exists="surpyval.univariate.regression.accelerated_life._linear_life"
-        ":maximum_exists",
-        allows=("fixed",),
-    ),
-    ProofEntry(
-        "DistributionalRegressionModel",
-        exists="surpyval.univariate.regression.distributional._spread_lines"
-        ":maximum_exists",
-        check="surpyval.univariate.regression.distributional._spread_lines"
-        ":maximum_check",
-        theorem="surpyval.univariate.regression.distributional._spread_lines"
-        ":theorem_of_fit",
-        allows=("fixed",),
-    ),
-    ProofEntry(
-        "ExcessHazard",
-        exists="surpyval.univariate.relative._excess_proof:maximum_exists",
-        check="surpyval.univariate.relative._excess_proof:maximum_check",
     ),
 )
 
