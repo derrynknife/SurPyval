@@ -660,8 +660,8 @@ def GainAtMost (rows : List Row) (I : Set ℝ) (k : ℝ → ℝ) (G : ℝ) : Pro
       ∀ b ∈ I, ∀ row ∈ rows, ∀ r : ℝ, row.r = r → 0 < least row ∧ least row ≤ k b * hazSize row.l r b)
 
 /-- **A ceiling from any rates.** At each shape of `I` some rate `k` is taken. If the log-likelihood there is at most `W`, and another rate
-adds at most `G`, no Weibull with a shape in `I` is above `W + G`. With `I` the shapes from 0 to `v`, and `k` the same for all of them, or `k`
-that number times the shape, it is Theorem 11 (a). -/
+adds at most `G`, no Weibull with a shape in `I` is above `W + G`. (For all shapes from 0 on, where hazards go to 0 or have no limit, see `ceiling_small_shapes` in
+`CeilingNumbers.lean`.) -/
 theorem ceiling_from_rates {rows : List Row} (h : ∀ row ∈ rows, row.Legal) {I : Set ℝ} (hI : ∀ b ∈ I, 0 < b)
     {k : ℝ → ℝ} (hk : ∀ b ∈ I, 0 < k b) {W G : ℝ} (hW : ∀ b ∈ I, (sumRows rows fun row => row.valueAt b (k b)) ≤ W)
     (hG : GainAtMost rows I k G) : ∀ b ∈ I, ∀ alpha, 0 < alpha → logLik rows alpha b ≤ W + G := by

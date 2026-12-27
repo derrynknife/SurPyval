@@ -37,7 +37,7 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 | 200 given units have at least three peaks. | The table of Theorem 7 of `counting_peaks.rst` | `three_peaks` | `ThreePeaks.lean` |
 | Those 200 units have a best answer. One of them is a peak, and all have a shape between 0.89 and 0.92. So neither the peak below 0.4 nor the one above 2 in `three_peaks` is the best. | The same 200 units | `best_of_200` | `BestOf200.lean` |
 | A ceiling over a strip of shapes, for all scales at once: the value in the middle, the most that it rises along a line of rates, and what a better rate adds. These are the numbers SurPyval works out. | Any rows, any truncation | `ceiling_over_strip` | `CeilingRows.lean` |
-| A ceiling for all small shapes, from bounds at one rate for each. | The same | `ceiling_from_rates` | `CeilingRows.lean` |
+| A ceiling for all small shapes, from bounds at one rate for each. | The same | `ceiling_small_shapes` | `CeilingNumbers.lean` |
 | A ceiling for all shapes from `B` on: that of other, worse rows at `B`. | Any rows without a failure at a known age, any truncation | `ceiling_from_worse_rows` | `CeilingEnds.lean` |
 | A ceiling for all shapes from `B` on: two closed bounds. | Failures at known ages with any other rows, any truncation, if some row ends early and another starts late | `ceiling_large_shapes` | `CeilingEnds.lean` |
 | Two ends and the strips between them leave no Weibull out. | Any rows | `walk_covers` | `CeilingEnds.lean` |
@@ -66,9 +66,12 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 
 **What is not in Lean:**
 
-- That the package's search finds these peaks, and its arithmetic. The theorems are about the exact likelihood. For a ceiling that means: if the
-  numbers of a strip bound what `ceiling_over_strip` names, the ceiling holds. That SurPyval's numbers do bound it rests on its rounding.
-- The ceiling for a Gompertz (Theorem 12) and for a normal law (Theorems 13 to 15 of `counting_peaks.rst`).
+- That the package's search finds these peaks, and its arithmetic. The theorems are about the exact likelihood. For the ceiling of a Weibull only the
+  rounding is outside: every inequality that SurPyval uses has its theorem (the table below), but that its floating point numbers are rounded outwards
+  (`surpyval/utils/enclosures.py`) has not.
+- The ceiling for a Gompertz (its strips at shapes from 0 down, and Theorem 12) and for a normal law (Theorems 13 to 15 of `counting_peaks.rst`). A Gumbel is a
+  Weibull on `exp(y)`. A GumbelLEV is one with the ages turned round; but then a failure at the end of its window is one at the start of it, which the
+  theorems do not allow (`Row.Legal`).
 - How many peaks one curve has, for given data. `three_peaks` shows three, not that there are no more, and `best_of_200` that no other
   shape has a better answer.
 - When a Weibull has a best answer with right truncation. (With late entry and rows of any kind it is the regression without covariates.)
@@ -80,6 +83,31 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 - When a LogNormal or a Normal regression has a best answer over all spreads. The table says when it has one at a given spread.
 - Any other distribution, and the other families of Theorem 8 of `counting_peaks.rst`.
 - Parts (c) and (d) of Theorem 1 of `counting_peaks.rst` and of `ph_one_curve.rst`: the slopes of the curve, and when a top is a peak.
+
+## What the ceiling in SurPyval rests on
+
+Each step of `surpyval/univariate/parametric/fitters/_curve_ceiling.py` for a Weibull, and its theorem. Whoever changes the one should look at the other. `b` is the
+shape and `log k` the log of the hazard at the log age 0. (The code moves and scales the log ages first. That is a Weibull again, on the scaled rows, and adds a constant.)
+
+| In the code | What it uses | Theorem |
+| --- | --- | --- |
+| `_value` | the log-likelihood in `b` and `k` | `Row.valueAt_eq` |
+| `over_strips`: `slope`; `_second`: `whole`, `cross`; `_aside` | the slopes `D`, `D'`, `S'`, `S` | `Row.hasDeriv_valueAt`, `Row.hasDeriv_alongLine`, `Row.hasDeriv_inRate`, `Row.hasDeriv_rate` |
+| `over_strips` | `V + R + G` is a ceiling over a strip | `ceiling_over_strip` |
+| `over_strips`: `z`, `off` | the log of a hazard, and `S`, from the middle of the strip | `log_haz_from_middle`, `inRate_from_middle` |
+| `_strips` | the mean of a stretch rises with `b` and its variance falls: their ranges are those of the ends | `ageMean_mono`, `ageVar_anti` |
+| `_known_at` | the size of a stretch, its mean and its variance; a variance is at most a twelfth of the length squared | `log_haz_parts`, `log_haz_start`, `hasDeriv_hazSize`, `ageMean_start`, `ageVar_eq`, `ageVar_start`, `ageVar_le` |
+| `_highest` | the rise on either side of the middle | `side_ceiling` |
+| `_better` | what a better `k` adds | `gain_any`, `gain_falling` |
+| `_bend_in_k` | the least bend in `k` | `leastBend_le`, `mostChi_ge` |
+| `_eta` | `η` and `1 - v - η` fall; `η (1 - v - η)` is at most `v η` in size, which falls from 2 on | `etaOf_anti`, `restOf_anti`, `etaRest_le`, `z_etaOf_anti` |
+| `_chi` | `χ` rises, `χ(v) / v^2` falls, and `v^2 / 12 - v^4 / 240 ≤ χ(v) ≤ v^2 / 12` | `chiOf_mono`, `chiSq_anti`, `chiOf_ge`, `chiOf_le` |
+| `_below` | a ceiling for all shapes up to `v`, with hazards that go to 0 or have no limit | `ceiling_small_shapes` |
+| `_below`: `plain` | the size of a stretch near the shape 0 | `hazSize_ge`, `hazSize_le`, `hazSize_start` |
+| `_most_at_0` | in a window with an end `k` cancels, but for shares near 1 that fall | `log_chance_ratio`, `exact_chance_ratio`, `shareOf_anti` |
+| `_worse_rows` | without known ages, the ceiling of other rows at `B` holds from `B` on | `ceiling_from_worse_rows` |
+| `_above` | with known ages, two closed bounds | `ceiling_large_shapes` |
+| `prove` | two ends and the strips between them leave no shape out | `walk_covers` |
 
 ## The files
 
@@ -123,7 +151,9 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
   slope is not above 0 (`gain_falling`). And which way the functions of a hazard go (`etaOf_anti`, `chiOf_mono`, `chiSq_anti`).
 - `SurpyvalProofs/CeilingRows.lean`, `ceiling_over_strip`: **Theorems 10a and 10b for rows of every kind in every window.** The page's formulas for
   each row, and that they are the slopes they are said to be. The last section bounds their parts over a strip from its ends or its middle.
-  `ceiling_from_rates` with one rate for all shapes up to `v` is the bound of Theorem 11 (a); that the rows have limits at 0 is not here.
+  `ceiling_from_rates` is the same from bounds at any rates.
+- `SurpyvalProofs/CeilingNumbers.lean`: Theorem 11 (a) as SurPyval uses it (`ceiling_small_shapes`), and the inequalities that its numbers rest on. That
+  the rows have limits at the shape 0, which the page says besides, is not here.
 - `SurpyvalProofs/CeilingEnds.lean`: Theorem 11 (b) (`ceiling_from_worse_rows`) and (c) (`ceiling_large_shapes`).
 - `SurpyvalProofs/UnitsStrip.lean`, `units_strip`: such a strip for the 200 units, with the numbers it asks for.
 - `SurpyvalProofs/BestOf200.lean`, `best_of_200`: **the best answer of the 200 units is proven, not only found.** The shapes up to 1/40 and

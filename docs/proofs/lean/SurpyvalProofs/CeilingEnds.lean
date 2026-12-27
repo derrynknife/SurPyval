@@ -5,7 +5,7 @@ import SurpyvalProofs.MiddleRule
 # A ceiling at the ends
 
 Theorem 11 (b) and (c) of `docs/proofs/counting_peaks.rst` for a Weibull: a bound of the log-likelihood at all shapes from `B` on.
-Part (a), the shapes from 0 to `v`, is `ceiling_from_rates` in `CeilingRows.lean`.
+Part (a), the shapes from 0 to `v`, is `ceiling_small_shapes` in `CeilingNumbers.lean`.
 
 * `ceiling_from_worse_rows`: without a failure at a known age, other rows (`Row.worse`) are at least as likely at `B` as these rows are at
   any shape from `B` on. So a ceiling for those at the one shape `B` is a ceiling for these at all shapes from `B` on.
