@@ -51,3 +51,4 @@ import SurpyvalProofs.OneLook
 import SurpyvalProofs.TiltedMean
 import SurpyvalProofs.LateLook
 import SurpyvalProofs.LateSearch
+import SurpyvalProofs.LateEnds

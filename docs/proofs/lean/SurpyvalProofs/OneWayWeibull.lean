@@ -145,7 +145,8 @@ theorem look_error {b : ℝ} (hb : 0 < b) : |b / bs - 1| ≤ |b * meanU S n u b 
     have k1 : 1 ≤ b / bs := (one_le_div hbs).mpr h
     rw [abs_of_nonneg (by linarith), abs_of_nonneg (by linarith)]; linarith
 
-/-- **Theorem 1 (c).** With `M` the largest `u`, at `j`, and `N` the number of all units, the best shape is between `1 / M` and `(1 + log (N / n j)) / M`. -/
+/-- **Theorem 1 (c).** With `M` the largest `u`, at `j`, and `N` the number of all units, the best shape is between `1 / M` and `(1 + log (N / n j)) / M`. (`n j` is the number
+at the one index `j`. It is the page's number at the largest age if all units of that age are put under one index.) -/
 theorem running_bounds {j : ι} (hj : j ∈ S) (hmax : ∀ i ∈ S, u i ≤ u j) :
     1 / u j ≤ bs ∧ bs ≤ (1 + log ((∑ i ∈ S, n i) / n j)) / u j := by
   have hMpos : 0 < u j := by obtain ⟨i, hi, hu⟩ := hM; exact hu.trans_le (hmax i hi)

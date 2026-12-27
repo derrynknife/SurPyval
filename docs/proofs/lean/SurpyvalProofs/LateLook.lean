@@ -301,9 +301,9 @@ theorem late_slowBend_start (haM : al ≤ M) (hs : SomeFromStart rows) :
     SlowBend (lateF rows) (tiltVar (watchMeasure rows) fun x => x) (tiltThird (watchMeasure rows) fun x => x) (fun b => M - al + 6 / b) (Set.Ioi 0) :=
   slowBend_tail (fromStart_ne_zero h hf hs) fromStart_ne_top haM (watch_below hw) (watch_above hw) (watch_finite_on _ _) (meanLogAge rows)
 
-/-- and with none: `k = R`, at every number -/
-theorem late_slowBend_late (hlate : AllLate rows) :
-    SlowBend (lateF rows) (tiltVar (watchMeasure rows) fun x => x) (tiltThird (watchMeasure rows) fun x => x) (fun _ => M - al) Set.univ := by
+omit hd in
+/-- With all units late the time under watch is finite, and between the ends. -/
+lemma late_finite (hlate : AllLate rows) : IsFiniteMeasure (watchMeasure rows) ∧ (∀ᵐ x ∂watchMeasure rows, al ≤ x) ∧ ∀ᵐ x ∂watchMeasure rows, x ≤ M := by
   have z : fromStart rows = 0 := by
     unfold fromStart
     refine List.sum_eq_zero fun y hy => ?_
@@ -324,8 +324,13 @@ theorem late_slowBend_late (hlate : AllLate rows) :
     · exact Or.inl h1
     · rcases le_or_gt x M with h2 | h2
       exacts [Or.inr (Or.inl ⟨h1, h2⟩), Or.inr (Or.inr h2)]
-  exact slowBend_bounded aemeasurable_id' (ae_iff.mpr (by simp only [not_le]; exact below)) (ae_iff.mpr (by simp only [not_le]; exact watch_above hw)) (watch_not_const h hf hd)
-    (meanLogAge rows)
+  exact ⟨fin, ae_iff.mpr (by simp only [not_le]; exact below), ae_iff.mpr (by simp only [not_le]; exact watch_above hw)⟩
+
+/-- and with none: `k = R`, at every number -/
+theorem late_slowBend_late (hlate : AllLate rows) :
+    SlowBend (lateF rows) (tiltVar (watchMeasure rows) fun x => x) (tiltThird (watchMeasure rows) fun x => x) (fun _ => M - al) Set.univ := by
+  obtain ⟨fin, below, above⟩ := late_finite h hf hw hlate
+  exact slowBend_bounded aemeasurable_id' below above (watch_not_const h hf hd) (meanLogAge rows)
 
 /-- **Theorem 2, units watched from the start.** One look at `b`, with `q ≤ 1/2`: there is a best Weibull, and its shape is at most `-log (1 - q) / k` from `b`. -/
 theorem late_look_start (haM : al ≤ M) (hs : SomeFromStart rows) {b : ℝ} (hb : 0 < b)
