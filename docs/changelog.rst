@@ -27,6 +27,10 @@ v0.37 (unreleased)
   interval-censored rows and ``ProportionalOdds`` say ``"verified"`` where the likelihood
   can have one peak only. With intervals and late entry it can have two: the fit now looks
   for a higher one, which takes longer and **can change an estimate, to a likelier one**.
+- **The Cox partial likelihood has a page of proofs:** exactly when it has a best answer, and
+  one only, for every way of handling ties, with strata, late entry, counts and weights,
+  and for the fits that use it (case-cohort, matched sets, competing risks, Fine-Gray,
+  recurrent events, penalised). The answers of ``CoxPH`` do not change.
 - **Degradation.** ``GammaProcess``, ``WienerProcess`` and ``DestructiveDegradation`` can
   say that a fit is the best there is: a gamma process without stress on readings that all
   rise; a Wiener process with one stress (as it did without one); and destructive tests
@@ -172,6 +176,14 @@ v0.37 (unreleased)
   proportional odds fits returned a scale of any size without a warning; 0.35 warned. Fits
   with a Weibull, LogLogistic, Gumbel, Logistic or LogNormal baseline warn again when they
   are no better than that limit, except where the scale runs off in one group alone (#2400).
+- **A case-cohort fit without a best answer says so.** In some small samples what some
+  cases gain as a coefficient grows makes up for what others lose, and there is no
+  Self-Prentice estimate. ``CoxPH.fit_case_cohort`` did not see it: with
+  ``method="self-prentice"`` and ``"borgan-i"`` it gave the coefficient at which the search
+  stopped, and with the default, ``"prentice"``, a right estimate with a standard error
+  that was not (48 million in one example), without a warning. The first two now refuse
+  such data and say why; the default gives ``nan`` for the standard error, with a warning
+  (#2422).
 - A ``Beta`` with a limited share (``lfp=True``) refused data in which a unit failed in a
   range that ends at 1, where the other failures share one age. They are fitted.
 - **Data next to the edge of having no best fit are fitted.** Whether data leave a best fit
