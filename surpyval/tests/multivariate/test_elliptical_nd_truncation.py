@@ -36,7 +36,8 @@ def _dims(copula, margins, data):
 
 def _data(seed, truncate, size=40, censor=True):
     """Rows of three series, some censored, each truncated on the left in
-    the series ``truncate`` at a fraction of its value."""
+    the series ``truncate`` at a fraction of its value; and what is known
+    of those rows, a censored value being inside its window (#2441)."""
     rng = np.random.default_rng(seed)
     X = rng.uniform(3.0, 30.0, (size, 3))
     c = np.zeros(X.shape, int)
@@ -48,7 +49,15 @@ def _data(seed, truncate, size=40, censor=True):
     for d in truncate:
         t[:, d, 0] = X[:, d] * rng.uniform(0.1, 0.6, size)
     t[::5, truncate[0], 1] = X[::5, truncate[0]] * 1.5  # some on the right
-    plain = MultivariateSurpyvalData(X, c=c)
+    low, high = t[..., 0], t[..., 1]
+    after = (c == 1) & np.isfinite(high)
+    before = (c == -1) & np.isfinite(low)
+    plain = MultivariateSurpyvalData(
+        X,
+        c=np.where(after | before, 2, c),
+        xl=np.where(before, low, X),
+        xr=np.where(after, high, X),
+    )
     return plain, MultivariateSurpyvalData(X, c=c, t=t)
 
 

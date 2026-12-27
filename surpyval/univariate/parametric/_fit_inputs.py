@@ -30,6 +30,7 @@ from surpyval.utils.no_maximum import (
     zeros_alone_refusal,
 )
 from surpyval.utils.numeric import unique_pairs
+from surpyval.utils.rows_as_read import rows_as_read
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import (
@@ -162,14 +163,7 @@ def _rows_as_read(
     decide whether the data leave a fit read the data this way, as the
     likelihood does (#559).
     """
-    x = np.asarray(surv_data.x, dtype=float)
-    lo, hi = (x[:, 0], x[:, 1]) if x.ndim == 2 else (x, x)
-    c = np.asarray(surv_data.c)
-    recast_r = surv_data.mask_i & (c == 1)
-    recast_l = surv_data.mask_i & (c == -1)
-    lo = np.where(recast_l, np.asarray(surv_data.tl, dtype=float), lo)
-    hi = np.where(recast_r, np.asarray(surv_data.tr, dtype=float), hi)
-    return lo, hi, np.where(recast_l | recast_r, 2, c)
+    return rows_as_read(surv_data.x, surv_data.c, surv_data.t)
 
 
 def _row_sets(
