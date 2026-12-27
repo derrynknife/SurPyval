@@ -785,3 +785,18 @@ def test_a_share_whose_covariate_separates_is_refused():
     assert model.maximum in PASSED_CHECKS
     share = np.asarray(model.parameters_at([[0.0], [1.0]]))[:, -1]
     np.testing.assert_allclose(share, [1 / 32, 7 / 8], atol=1e-5)
+
+
+@pytest.mark.parametrize("dist", ["WeibullPH", "LogNormalAFT"])
+@pytest.mark.parametrize("running", [False, True])
+def test_none_is_called_running_where_every_unit_failed(dist, running):
+    """A group in which all were found failed, with exact failures in the
+    other: no unit is running, that the covariate could set apart."""
+    c = [-1, -1, -1, 0, 0, 0] + [1] * running
+    x = [1, 2, 3, 4, 6, 7] + [9] * running
+    Z = np.array([1, 1, 1, 0, 0, 0] + [0] * running)[:, None]
+    with pytest.raises(NoFiniteMaximumError) as info:
+        getattr(sp, dist).fit(x, Z=Z, c=c)
+    said = str(info.value)
+    assert ("from the units still running" in said) == running
+    assert ("every unit of a group was found failed" in said) != running

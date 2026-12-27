@@ -554,6 +554,11 @@ LIFE = Words(
 )
 
 
+#: Why a coefficient runs off where no unit is running.
+_ONLY_FOUND_FAILED = (
+    "every unit of a group was found failed and none is known to have been "
+    "running at any age, so the shorter its lives the better the fit"
+)
 RATE = Words(
     because=(
         "every unit of a group was found failed and none is known to have "
@@ -940,11 +945,15 @@ def _message(
     if why == "covariates" and runs:
         one = len(runs) == 1
         listed = ", ".join(repr(run) for run in runs)
+        because = f" ({words.because})"
+        if np.all(rows.has_high):
+            # (none is running, so none is separated from the failures)
+            because = "" if rows.windows else f" ({_ONLY_FOUND_FAILED})"
         return (
             f"{start}the likelihood keeps increasing as the "
             f"{words.one if one else words.several} {listed} "
             f"grow{'s' if one else ''} without bound, so there is no best "
-            f"estimate ({words.because}). {words.instead}"
+            f"estimate{because}. {words.instead}"
         )
     if why == "flat":
         return (
