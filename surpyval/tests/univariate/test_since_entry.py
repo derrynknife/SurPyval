@@ -508,3 +508,28 @@ def test_a_hazard_that_falls_much_after_the_entry(own, kind):
     right = np.log(-np.expm1(-gathered))
     ours = log_likelihood(rows) - log_likelihood(rows[:3])
     assert ours == pytest.approx(right, abs=1e-8)
+
+
+def test_a_model_without_a_hazard_of_its_own():
+    """``hf`` is asked for in an exact failure of a unit far out, and a model
+    need not have it."""
+    from surpyval.univariate.regression._likelihood import regression_neg_ll
+
+    class Bare:
+        support = (-np.inf, np.inf)
+        log_df = staticmethod(lambda x, Z, *p: sp.Gumbel.log_df(x, *p))
+        log_sf = staticmethod(lambda x, Z, *p: sp.Gumbel.log_sf(x, *p))
+        log_ff = staticmethod(lambda x, Z, *p: sp.Gumbel.log_ff(x, *p))
+        ff = staticmethod(lambda x, Z, *p: sp.Gumbel.ff(x, *p))
+
+    class WithHazard(Bare):
+        hf = staticmethod(lambda x, Z, *p: sp.Gumbel.hf(x, *p))
+
+    data = sp.SurpyvalData([4.0, 5.0, 20.001], [0, 0, 0], tl=[0.0, 0.0, 20.0])
+    data.add_covariates(np.zeros((3, 1)))
+    own = (5.0, 1.0)
+    # (an entry at which the cumulative hazard is 3.3e6)
+    ours = regression_neg_ll(Bare(), data, *own)
+    assert ours == pytest.approx(
+        regression_neg_ll(WithHazard(), data, *own), rel=1e-9
+    )

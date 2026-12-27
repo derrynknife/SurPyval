@@ -604,8 +604,9 @@ def regression_neg_ll(
     model : object
         Must provide ``log_df``, ``log_sf``, ``log_ff`` and ``ff``, each
         taking ``(x, Z, *params)``; and may provide ``_log_window(low,
-        high, Z, *params)`` (:func:`model_log_window`), and ``hf``, for
-        ranges so narrow that a difference has few digits left.
+        high, Z, *params)`` (:func:`model_log_window`), and ``hf``, which has
+        more digits far out than the difference of ``log_df`` and ``log_sf``
+        that is taken without it.
     data : SurpyvalData
         Data split into observation types with covariates attached via
         ``add_covariates``.
@@ -674,7 +675,9 @@ def _neg_ll_given_windows(
     of = _at_rows(model, data.Z_t, params)
 
     def hf(x: npt.NDArray, rows: npt.NDArray) -> Boxable:
-        # (asked for only where it is needed: not every model has one)
+        # (not every model has one of its own)
+        if getattr(model, "hf", None) is None:
+            return np.exp(of("log_df")(x, rows) - of("log_sf")(x, rows))
         return of("hf")(x, rows)
 
     def log_df(x: npt.NDArray, rows: npt.NDArray) -> Boxable:
