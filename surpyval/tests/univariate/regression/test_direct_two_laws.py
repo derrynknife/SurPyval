@@ -5,6 +5,7 @@ accelerated failure time models (#2423;
 import warnings
 
 import numpy as np
+import pandas as pd
 import pytest
 
 import surpyval as sp
@@ -156,3 +157,14 @@ def test_a_difference_of_restricted_means_has_a_way_out():
         model.rmst_cb(3.0, [0, 0], method="bootstrap", random_state=1)
     )
     assert 0 < low < high < 3
+
+
+@pytest.mark.parametrize("name", LAWS)
+@pytest.mark.parametrize("how", HOWS)
+def test_from_a_frame(name, how):
+    x, Z, _ = _sample(10)
+    df = pd.DataFrame({"x": x, "a": Z[:, 0], "b": Z[:, 1]})
+    model = LAWS[name].fit_from_df(df, "x", Z_cols=["a", "b"], how=how)
+    fit = LAWS[name].fit(x, Z, how=how)
+    np.testing.assert_array_equal(model.params, fit.params)
+    assert model.how == how
