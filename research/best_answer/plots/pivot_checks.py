@@ -16,11 +16,17 @@ from surpyval.univariate.parametric import _pivotal
 ROUNDS, SIMS = 4000, 39999
 
 
+def pattern_of(model):
+    """Which units of the sample, in order, were still running."""
+    units = _pivotal._units(model)
+    return units[0] if isinstance(units, tuple) else units
+
+
 def by_risk(model):
     """The spread of standard samples drawn as progressive type II ones are:
     the hazard from one failure to the next is an exponential one over the
     units still on test."""
-    pattern = _pivotal._units(model)
+    pattern = pattern_of(model)
     design = _pivotal._design(model, _pivotal._FAMILIES["Weibull"])
     at = np.flatnonzero(pattern == 0)
     steps = np.random.default_rng(7).exponential(size=(SIMS, len(at)))
@@ -44,7 +50,7 @@ def covers(data, **options):
             continue
         used += 1
         model = sp.Weibull.fit(x, c=c, how="MPP", **options)
-        key = tuple(_pivotal._units(model))
+        key = tuple(pattern_of(model))
         if key not in kept:
             b = by_risk(model) if risk else _pivotal.pivots(model, SIMS, 7).b
             kept[key] = np.quantile(b, [0.05, 0.95])

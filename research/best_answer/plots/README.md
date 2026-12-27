@@ -31,12 +31,25 @@ With units still running at random ages (about half; 1,980 samples, 1,999
 simulated fits for each pattern) it was 0.876, and 0.903 drawn by the units on
 test.
 
-So two things in the package can be made exact:
+Of the two in bold:
 
-1. **Draw by the units on test.** From one failure to the next let the
-   cumulative hazard grow by an exponential number over the units still on
-   test. For complete and type II samples that is the law of now. For
-   progressive type II it is exact, where now it is not.
-2. **`on_d_is_0=True`** plots the units still running at the ages at which they
-   were taken off. The simulation has to plot them there too, which it can
-   where that is the age of a failure. Else refuse.
+1. **`on_d_is_0=True`** (#2406) plotted the units still running at the ages at
+   which they would have failed. Mended after 0.36: units taken off at one age
+   are simulated at one age, that of the last failure there, or the first of
+   their own ranks. Then: type II 0.893 (Nelson-Aalen) and 0.894 (Blom), type I at the
+   median 0.886 and 0.886, at the 25% point 0.887 and 0.889. Putting those of type I
+   at the age of the failure before them was less even: 0.877 to 0.910.
+2. **Units taken away between failures**, not changed. From one failure to the
+   next the cumulative hazard could grow by an exponential number over the
+   units still on test. For complete and type II samples that is the law of
+   now. For progressive type II it is exact, where now it is not: 0.76 to 0.90,
+   and 0.71 to about 0.90 for x on y, where the exactness is by Theorem 27 and
+   only y on x was run. With units running at random ages 0.876 to 0.903.
+
+   The guide calls the bounds approximate there, and follows the handbook and
+   R's `WeibullR` on purpose: both hold the ranks of the failures among all
+   units fixed. The fitted lines would agree with `WeibullR` as before. Its
+   `pivotal-rr` bounds are made in another way and already differ from ours; with
+   units taken away between failures they would then differ in the simulated
+   samples as well. For complete and type II data nothing would change but the
+   last digits, as other random numbers are drawn.
