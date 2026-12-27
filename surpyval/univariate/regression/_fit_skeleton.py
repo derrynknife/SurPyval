@@ -98,6 +98,7 @@ from ._covered import (
     nothing_bounded,
     rises_without_limit,
 )
+from ._every_peak import Peaks, higher_than, keep_other_peaks, peaks_of
 from ._far_start import (
     STARTS_INSIDE,
     FarStart,
@@ -3478,6 +3479,7 @@ def _say_higher_peak(
     natural: Callable[[npt.NDArray], Any],
     centring: "Centring | None",
     elsewhere: "Callable[[], SearchVerdict | None]",
+    peaks: "Peaks | None" = None,
 ) -> None:
     """Look for a higher peak of the likelihood than a verified fit to
     truncated data stopped at (``higher_peak``), and where there is one say
@@ -3485,7 +3487,8 @@ def _say_higher_peak(
     estimates stay: the other peak can describe the data only inside the
     window they were seen in. ``elsewhere`` is one more search, from another
     start. Not looked for where no one is told (``quiet_maximum_warnings``,
-    ``estimates_only``: a bootstrap's refits)."""
+    ``estimates_only``: a bootstrap's refits), nor where all the ``peaks`` are
+    known and the fit is at the highest."""
     if (
         verdict.maximum not in PASSED_CHECKS
         or verdict.gap is not None
@@ -3493,6 +3496,7 @@ def _say_higher_peak(
         or maximum_warnings_quiet()
         or estimates_only_active()
         or not is_truncated(model.data, model.distribution.support)
+        or (peaks and not higher_than(peaks, verdict.res.fun, True, HIGHER))
     ):
         return
     spread = np.std(np.asarray(model.data.Z, dtype=float), axis=0)
@@ -3501,6 +3505,11 @@ def _say_higher_peak(
         k: float(spread[j]) if j < len(spread) and spread[j] > 0 else 1.0
         for k, j in coefs
     }
+    if peaks:
+        # (one that the search from it did not arrive at)
+        gain = float(verdict.res.fun) + peaks[0].log_likelihood
+        say_local(model, peaks[0].params, gain, data, centring)
+        return
     found = higher_peak(
         lambda u: in_logs(fitter, data, *natural(u)),
         verdict.res.x,
@@ -3516,9 +3525,23 @@ def _say_higher_peak(
     if found is None:
         return
     at, gain = found
-    gain = as_weighted(gain, data.n, data.w)
     with np.errstate(all="ignore"):
         values = np.asarray(natural(at), dtype=float)
+    say_local(model, values, gain, data, centring)
+
+
+def say_local(
+    model: ParametricRegressionModel,
+    values: npt.NDArray,
+    gain: float,
+    data: SurpyvalData,
+    centring: "Centring | None",
+) -> None:
+    """Say of a fit to truncated data that its likelihood is higher, by
+    ``gain``, at the parameters ``values`` (in the coordinates of the search),
+    and call its ``maximum`` ``"local maximum"``."""
+    gain = as_weighted(gain, data.n, data.w)
+    with np.errstate(all="ignore"):
         if centring is not None and centring.maps_back:
             values = np.asarray(centring.to_origin(values), dtype=float)
     if not np.all(np.isfinite(values)):
@@ -3567,6 +3590,24 @@ _MAY_RUN_OFF = (
     "as where nobody at one level of a covariate has failed: this model can "
     "have none either, or this fit can be its maximum"
 )
+
+
+def _can_be_moved(
+    centring: "Centring | None",
+    fitter: Any,
+    params: npt.ArrayLike,
+    verdict: SearchVerdict,
+) -> bool:
+    """Whether the model at ``params``, on centred covariates, has the same
+    likelihood with its baseline moved to ``Z = 0``: one far out may not, and a
+    fit that is there already is not left for it."""
+    if centring is None or not centring.maps_back:
+        return True
+    with np.errstate(all="ignore"):
+        at = np.asarray(centring.to_origin(np.asarray(params)), dtype=float)
+        there = float(fitter.neg_ll(centring.raw, *at))
+    here = float(verdict.res.fun)
+    return bool(abs(there - here) <= 1e-9 * max(1.0, abs(here)))
 
 
 def _from_another(
@@ -4227,8 +4268,9 @@ def fit_log_linear(
         # (its steps know of no limits on the coefficients: with some, only
         # from a peak inside them, which is then the only one)
         inside_them = verdict.maximum in PASSED_CHECKS and not on_bounds
-        if log_linear and (free or inside_them):
-            verdict = prove_verdict(
+
+        def proven(verdict: SearchVerdict) -> SearchVerdict:
+            return prove_verdict(
                 fun,
                 verdict,
                 fitter,
@@ -4240,6 +4282,43 @@ def fit_log_linear(
                 free_parameters(fitter, fixed, pmap),
                 quiet=lost_quietly(kind, fitter.dist),
             )
+
+        peaks = None
+        if log_linear and (free or inside_them):
+            verdict = proven(verdict)
+            if free and verdict.gap is None:
+                # (where every peak of truncated data can be found: they are
+                # those of a fit with no limits on the coefficients)
+                found = np.asarray(inv_trans(const(verdict.res.x)), float)
+                arrived = verdict.maximum in PASSED_CHECKS
+                peaks = peaks_of(
+                    kind, fitter, data, found, fixed, pmap, arrived
+                )
+            for top in higher_than(
+                peaks,
+                float(verdict.res.fun),
+                verdict.maximum in PASSED_CHECKS,
+                GAIN_TOL,
+            ):
+                here = free_parameters(fitter, fixed, pmap)
+                there = np.asarray(transform(top.params), dtype=float)[here]
+                higher = searched(there)
+                if (
+                    higher.maximum in PASSED_CHECKS
+                    and higher.res.fun < verdict.res.fun - GAIN_TOL
+                    and _can_be_moved(
+                        centring,
+                        fitter,
+                        inv_trans(const(higher.res.x)),
+                        higher,
+                    )
+                ):
+                    init_t = there
+                    verdict = proven(
+                        with_the_answer(fun, higher, data, fitter, fixed)
+                    )
+                    break
+            # (of the answer that is kept)
             verdict = held_to_a_limit(
                 verdict, data, fitter, fixed, bounds[fitter.k_dist :]
             )
@@ -4339,6 +4418,19 @@ def fit_log_linear(
         lambda u: inv_trans(const(u)),
         centring,
         elsewhere,
+        peaks,
+    )
+    keep_other_peaks(
+        model,
+        peaks,
+        np.asarray(params, dtype=float),
+        float(verdict.res.fun),
+        (
+            centring.to_origin
+            if centring is not None and centring.maps_back
+            else np.asarray
+        ),
+        as_weighted(1.0, data.n, data.w),
     )
     _no_more_than_local(model, beside, lambda u: inv_trans(const(u)), data)
     # What ran off, at its limit, for a bootstrap's refits (#1684)
