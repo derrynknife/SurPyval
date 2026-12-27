@@ -4518,14 +4518,17 @@ class _Seen(NamedTuple):
         return higher._replace(exists=True), self.peaks_of(higher, verdict)
 
     def peaks_of(self, *verdicts: SearchVerdict) -> Peaks:
-        """The places of these ``verdicts``, the highest first."""
-        return Peaks(
+        """The places of these ``verdicts``, the highest first. (They are of
+        no curve, and tell nothing of the ends.)"""
+        peaks = Peaks(
             Top(
                 np.asarray(self.natural(one.res.x), float),
                 -float(one.res.fun),
             )
             for one in verdicts
         )
+        peaks.ends = False
+        return peaks
 
     def held(
         self,

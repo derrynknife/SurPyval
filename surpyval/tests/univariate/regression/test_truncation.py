@@ -1304,3 +1304,15 @@ def test_issue_2400_the_limits_are_asked_where_the_peaks_do_not_know_the_ends(
     assert found[0] is not None and not knows_the_ends(found[0])
     assert limits[0]().limit.log_likelihood == pytest.approx(limit)
     assert model.maximum == "local maximum" and len(back) == 1
+
+
+def test_issue_2400_two_peaks_of_no_curve_do_not_know_the_ends():
+    # (those of a second look, or one left for the other: the limits are to
+    # be asked with them too)
+    def place(fun):
+        return SimpleNamespace(res=SimpleNamespace(x=np.zeros(2), fun=fun))
+
+    seen = SimpleNamespace(natural=lambda u: u)
+    peaks = _fit_skeleton._Seen.peaks_of(seen, place(4.0), place(5.0))
+    assert [top.log_likelihood for top in peaks] == [-4.0, -5.0]
+    assert not knows_the_ends(peaks)
