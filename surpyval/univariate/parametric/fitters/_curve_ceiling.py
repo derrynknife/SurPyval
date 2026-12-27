@@ -673,10 +673,15 @@ def _most_of_all(
     def slope(x: float) -> Iv:
         return (n * _eta(x * left)[0]).sum() / x - lost
 
+    # (where the slope is 0 is looked for in plain numbers, and then enclosed)
+    near, weights, gone = left.mid, np.asarray(n, float), float(lost.mid)
     low, high = -690.0, 690.0
     for _ in range(80):
         middle = 0.5 * (low + high)
-        up = float(slope(float(np.exp(middle))).mid) > 0
+        z = np.maximum(np.exp(middle) * near, 1e-300)
+        with np.errstate(all="ignore"):
+            eta = np.where(z < 700.0, z / np.expm1(np.minimum(z, 700.0)), 0.0)
+        up = float(np.sum(weights * eta)) / np.exp(middle) > gone
         low, high = (middle, high) if up else (low, middle)
     a, b = float(np.exp(low - 1e-6)), float(np.exp(high + 1e-6))
     if not (slope(a).lo > 0 and slope(b).hi < 0):
@@ -724,9 +729,13 @@ def _first_strips(
             ends.append(b)
             continue
         worse = _worse_rows(side) if bound is _above else None
+        found = np.inf
         for _ in range(60):
             if worse is None:
-                found = bound(side, b)
+                before, found = found, bound(side, b)
+                if bound is _falling and before - found < 1e-9 * abs(found):
+                    # (it falls all the way: here to a limit above the fit)
+                    return "no ceiling is shown at large slopes"
             else:
                 # (several at once, as one costs as much as eight)
                 at = b * by ** np.arange(8.0)
