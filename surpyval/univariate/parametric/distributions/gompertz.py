@@ -198,48 +198,6 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
             return []
         return [onp.array([0.0, float(fit.params[0])])]
 
-    def _searched_again(
-        self,
-        model: Any,
-        results: dict,
-        fixed: "dict | None",
-        from_start: Any,
-    ) -> dict:
-        """As every family's, and on right-truncated data from a falling
-        hazard too, a shape of minus one over the mean age.
-
-        The likelihood of such data can have two peaks, one with a shape near
-        0 and one with a clearly negative shape, either the higher (#2385),
-        and the other starts can all lead to the one near 0. Only an ordinary
-        peak found so is taken, never a search that ran off."""
-        results = super()._searched_again(model, results, fixed, from_start)
-        data = model.surv_data
-        if (
-            not self._looks_for_both
-            or model.method != "MLE"
-            or model.offset
-            or results.get("_proven", False)
-            or not self._has_limit_at_0(data)
-        ):
-            return results
-        with ignoring_warnings(), onp.errstate(all="ignore"):
-            start = onp.array(
-                self._initial_guess(
-                    data, False, model.zi, model.lfp, "Nelson-Aalen"
-                ),
-                dtype=float,
-            )
-            start[1] = start[0]
-            start[0] = -start[0]
-            for falling in self._with_fixed([start], model, fixed):
-                found, how = from_start(falling)
-                off = ("_runaway", "_falling_to_0", "_placed")
-                if found.get("_verified", False) and not any(
-                    found.get(name) for name in off
-                ):
-                    results = self._better_fit(model, results, found, how)
-        return results
-
     def _window_limit_above(
         self, surv_data: SurpyvalData, results: dict
     ) -> Any:
@@ -289,6 +247,69 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
             limit.advice,
         )
         return True
+
+    def _searched_again(
+        self,
+        model: Any,
+        results: dict,
+        fixed: "dict | None",
+        from_start: Any,
+    ) -> dict:
+        """As every family's, and on right-truncated data from a falling
+        hazard too, a shape of minus one over the mean age.
+
+        The likelihood of such data can have two peaks, one with a shape near
+        0 and one with a clearly negative shape, either the higher (#2385),
+        and the other starts can all lead to the one near 0. Only an ordinary
+        peak found so is taken, never a search that ran off."""
+        results = super()._searched_again(model, results, fixed, from_start)
+        data = model.surv_data
+        if (
+            not self._looks_for_both
+            or model.method != "MLE"
+            or model.offset
+            or results.get("_proven", False)
+            or not self._has_limit_at_0(data)
+        ):
+            return results
+        with ignoring_warnings(), onp.errstate(all="ignore"):
+            start = onp.array(
+                self._initial_guess(
+                    data, False, model.zi, model.lfp, "Nelson-Aalen"
+                ),
+                dtype=float,
+            )
+            start[1] = start[0]
+            start[0] = -start[0]
+            for falling in self._with_fixed([start], model, fixed):
+                found, how = from_start(falling)
+                off = ("_runaway", "_falling_to_0", "_placed")
+                if found.get("_verified", False) and not any(
+                    found.get(name) for name in off
+                ):
+                    results = self._better_fit(model, results, found, how)
+        return results
+
+    @staticmethod
+    def _better_fit(
+        model: Any, results: dict, alt: dict, alt_info: dict
+    ) -> dict:
+        """As every family's, but that an ordinary peak is kept over a search
+        whose rate fell to 0, though that is higher: it ran to the limit, and
+        a fit below that is told so (``_warn_if_below_the_limit_at_0``)."""
+        off = ("_runaway", "_falling_to_0", "_placed")
+        data = getattr(model, "surv_data", None)
+        at_a_peak = results.get("_verified", False) and not any(
+            results.get(name) for name in off
+        )
+        if (
+            at_a_peak
+            and alt.get("_falling_to_0")
+            and data is not None
+            and Gompertz_._has_limit_at_0(data)
+        ):
+            return results
+        return OptimisedFitMixin._better_fit(model, results, alt, alt_info)
 
     def _warn_if_below_a_limit(
         self, surv_data: SurpyvalData, results: dict
