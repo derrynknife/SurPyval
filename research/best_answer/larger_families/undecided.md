@@ -27,3 +27,12 @@ change:
   119, 120, 121, 123, 125, 132, 133, 135, 139, 140, 142, 176, 186, 188, 191,
   192, 193, 198, 200, 205, 206, 207, 208, 211, 212, 213, 214, 234, 258, 259,
   262, 266, 268, 272, 273, 276, 277, 278, 282, 284, 285, 286
+
+## A GeneralizedF beside a power law that is cut off
+
+On the 16 lives of `test_the_bound_on_sigma_there` the likelihood rises as
+sigma falls to 0 and Q runs off with sigma Q held (2.413), and where a fit
+stops is up to the rounding (Q of 2,293 to 67,254 seen). With the fit put on
+that ridge at a P of 0.095, the public bounds are right at a Q from 60 to
+70,000. From 100,000 or 1,000,000 the upper bound on sigma is infinity for
+0.89028: too wide, and no fit was seen to stop there.
