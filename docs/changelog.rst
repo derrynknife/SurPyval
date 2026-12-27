@@ -75,6 +75,11 @@ v0.37 (unreleased)
   better than the simpler law that it runs to. No data that could be fitted are refused.
   This is for the one-sample families, and for a limited share (``lfp=True``) of units that
   were each looked at once (#2353).
+- ``ParametricPanelMultiState`` (forward clock): ``neg_ll``, and what is built on it, is now
+  that of the estimates; on small samples with a steep second hazard it could be off, by up
+  to 0.005 in the samples tried. The estimates hardly move, and ``fit_bayes`` no longer stops
+  on such data. A fit whose likelihood is 0 at its estimates, or cannot be settled there, now
+  says so (#2357).
 
 v0.36 (27 December 2026)
 ------------------------
