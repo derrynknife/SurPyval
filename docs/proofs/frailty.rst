@@ -494,6 +494,121 @@ A group in which every unit was found failed is left out for a reason: there
 :math:`P < 1` the chance of its data at :math:`\kappa = 0`: below 0. With enough of
 such groups the likelihood may be highest where the variance has no end: *open*.
 
+**Late entry, by groups.** With ``entry_selects="groups"`` a group is in the data
+because all its units had survived to their entries :math:`\tau_i`. Its likelihood is
+divided by :math:`E[e^{-u A_g}]`, :math:`A_g` the sum of the cumulative hazards at the
+entries. Let the baseline be a Weibull or an Exponential with one cause, the units
+failures or still running, and :math:`\tau_i < x_i`. A unit has an *exit atom*
+:math:`y_{x_i}` and, if it entered late, an *entry atom* :math:`y_{\tau_i}`. The atoms
+span :math:`\mathbb{R}^d`.
+
+**Lemma 6.** *Let* :math:`u` *be a gamma or an inverse Gaussian frailty of mean 1 and
+variance* :math:`\theta`. *Then*
+
+.. math::
+
+    \frac{E[u^D e^{-u H}]}{E[e^{-u A}]} = m^D \, E\left[ \tilde u^D e^{-\tilde u \, m (H -
+    A)} \right] ,
+
+*with* :math:`\tilde u` *of the same law, of mean 1 and variance* :math:`\tilde\theta`:
+*for the gamma* :math:`m = 1 / (1 + \theta A)`, :math:`\tilde\theta = \theta`; *for the
+inverse Gaussian* :math:`m = (1 + 2 \theta A)^{-1/2}`, :math:`\tilde\theta = \theta m`.
+
+*Proof.* The left side is the mean of :math:`u^D e^{-u (H - A)}` under the law whose
+density is in proportion to :math:`e^{-u A}` times that of :math:`u`. For the gamma
+this is :math:`u^{\nu - 1} e^{-(\nu + A) u}`, the law of :math:`m \tilde u`. For the
+inverse Gaussian it is :math:`u^{-3/2} e^{-(\nu + 2 A) u / 2 - \nu / 2 u}`; the law of
+:math:`m \tilde u` with :math:`\tilde\nu = 1 / \tilde\theta` has :math:`u^{-3/2}
+e^{-\tilde\nu u / 2 m - \tilde\nu m / 2 u}`, the same where :math:`\tilde\nu m = \nu` and
+:math:`\tilde\nu / m = \nu + 2 A`. :math:`\blacksquare`
+
+So a group watched from its entries is one of the kind above with
+:math:`m (H - A)` for its hazard. For a direction :math:`v` let :math:`\delta_g` be the
+largest :math:`v \cdot y` of the group's exit atoms, and :math:`\alpha_g` the larger of 0
+and the largest of its entry atoms. Say that :math:`v \ne 0` *escapes* if no shape
+falls along it and in every group :math:`\delta_g \le \alpha_g`, and where the group
+has a failure :math:`\delta_g \ge 0` and :math:`v \cdot y_f = \delta_g` for all of
+them. Without late entry this is a direction that separates.
+
+**Theorem 20.** *(Late entry by groups, a variance in a bounded range.)* *Take the
+gamma or the inverse Gaussian. If no direction escapes, and for a Weibull some
+failure was watched from the start, then* :math:`\ell` *has a highest point over each
+range* :math:`[0, \Theta]` *of the variance.*
+
+*Proof.* By Lemma 6 a group adds, but for a constant,
+
+.. math::
+
+    \sum_f \log \frac{b H_f}{H - A} + \chi_{\tilde\theta}(D, H') , \qquad
+    H' = m (H - A) ,
+
+:math:`\chi` as in Lemma 1, which holds for all :math:`\tilde\theta \le \Theta`. As
+:math:`H - A \ge H_f - A_f`, the first terms are at most :math:`\log [b / (1 - (\tau_f /
+x_f)^b)] \le \log [C (1 + b)]`, and at most :math:`\log b` where the failure was watched
+from the start. Suppose that :math:`\ell(\phi_n, \theta_n) \ge -M` with :math:`r_n =
+|\phi_n| \to \infty`, and pass to a part with :math:`\phi_n / r_n \to v`. As
+:math:`\log b \le \log r_n`, every term is at most :math:`C (1 + \log r_n)`, so each is at least :math:`-C' (1 + \log r_n)`. For the
+failure watched from the start this gives :math:`b_n \ge r_n^{-C''}`.
+
+As :math:`H - A = \sum_i H_i (1 - (\tau_i / x_i)^b)`, with factors between
+:math:`c \min(1, b)` and 1, :math:`\log(H - A) / r_n \to \delta_g`. And :math:`0 \le
+-\log m \le \log(1 + 2 \Theta A)`, so on a part :math:`-\log m / r_n` tends to some
+:math:`s_g` between 0 and :math:`\alpha_g`, and :math:`\log H' / r_n \to \delta_g - s_g`.
+In a group with a failure Lemma 1 gives :math:`|\log H'| \le C (1 + \log r_n)`, so
+:math:`\delta_g = s_g`, in :math:`[0, \alpha_g]`; and the first terms give
+:math:`v \cdot y_f \ge \delta_g`, so they are equal. In a group without one Lemma 1 gives
+:math:`\log H' \le C (1 + \log r_n)`, so :math:`\delta_g \le s_g \le \alpha_g`. No shape
+falls along :math:`v`. So :math:`v` escapes, a contradiction. The points as good as a
+given one are therefore bounded, and :math:`b` stays away from 0 on them, as
+:math:`\log b` at the failure watched from the start would go to :math:`-\infty`. As
+:math:`\ell` is continuous, there is a highest one. :math:`\blacksquare`
+
+*For an Exponential without covariates* the only directions are the level up and the
+level down. Down does not escape, as :math:`\delta_g < 0` with a failure. Up escapes if
+and only if every group has a unit that entered late. *So one group watched from the
+start is enough there.*
+
+**Theorem 21.** *(The gamma, a variance without end.)* *If moreover no direction is
+gathering, in the sense of Lemma 2 with the exit atoms, then* :math:`\ell` *has a
+highest point over all* :math:`\phi` *and* :math:`\theta`.
+
+*Proof.* As in Theorem 3, :math:`\chi_\theta(D, H') \le \log [M_\theta \Gamma(D)]` for
+:math:`D \ge 1`, whatever :math:`H'` is, and :math:`\chi_\theta(0, H') \le 0`. It remains
+that :math:`\sum_f \log [b H_f / (H - A)]` is bounded above. Where :math:`b \le 1` each
+term is, by the proof of Theorem 20. Where :math:`b \ge 1`, :math:`H - A \ge c \sum_i H_i`,
+and Lemma 2 bounds what is left. So :math:`\ell \to -\infty` as :math:`\theta \to
+\infty`, evenly in :math:`\phi`, and Theorem 20 finishes the proof.
+:math:`\blacksquare`
+
+**Theorem 22.** *(Every group entered late.)* *Take the gamma, and let every group have
+a unit that entered late. Move the level alone:* :math:`t = e^{-a}`, *every*
+:math:`H_g = \bar H_g / t` *and* :math:`A_g = \bar A_g / t`. *As* :math:`t \to 0` *the
+log-likelihood tends to a finite number, with the slope in* :math:`t`
+
+.. math::
+
+    \nu \sum_g \left( \frac{\nu}{\bar A_g} - \frac{D_g + \nu}{\bar H_g} \right) .
+
+*Where this is below 0 it rises to that number as the level goes up without end.*
+
+*Proof.* A group adds :math:`\nu \log(\nu + A) - (D + \nu) \log(\nu + H)` and
+:math:`\log h_f` for each failure, but for what depends on :math:`\nu` alone. With
+:math:`h_f = \bar h_f / t` the powers of :math:`t` cancel, and :math:`\nu \log(\nu t + \bar
+A) - (D + \nu) \log(\nu t + \bar H)` is left, smooth at :math:`t = 0` as
+:math:`\bar A > 0`. :math:`\blacksquare`
+
+*An example without a highest point* (computed). Ten groups of one unit each entered at
+the age 1 and failed after another 0.05, 0.1, 0.1, 0.2, 0.3, 0.5, 1, 3, 20 and 60. For
+an Exponential of rate :math:`\lambda` with a gamma frailty the time after the entry has
+the survival :math:`(1 + y / \kappa)^{-\nu}`, :math:`\kappa = 1 + \nu / \lambda`: a Lomax law
+with :math:`\kappa > 1`. Its best log-likelihood at :math:`\kappa` falls all the way from
+:math:`-20.644` at :math:`\kappa = 1`, which is :math:`\lambda = \infty`, through
+:math:`-22.10` at 2 and :math:`-24.37` at 5. So from any
+parameters the best at a smaller :math:`\kappa` are better, and as :math:`\kappa \to
+1` their rate :math:`\nu / (\kappa - 1)` grows without end: no rate is the best.
+The data ask for more spread than a frailty can leave among groups that were all still
+running at one age.
+
 **What this says of each model.**
 
 .. list-table::
@@ -517,6 +632,10 @@ such groups the likelihood may be highest where the variance has no end: *open*.
        or if one is gathering with a rising shape for every cause and there are
        more failures than groups with one. *Open:* the other data with a
        gathering direction.
+   * - Weibull or Exponential, one cause, gamma, with
+       ``entry_selects="groups"``
+     - If no direction escapes, none is gathering, and for a Weibull some failure was
+       watched from the start (Theorem 21).
    * - Weibull or Exponential, one cause, with units inspected
      - None if a direction separates (Theorem 16). Enough for one: Theorems 17,
        17a and 18. ``maximum_exists`` says so by 16, 17 and 18.
@@ -1529,7 +1648,11 @@ What is not proven here
   holds with that in place of :math:`x`. For a Weibull with it Theorem 9a holds,
   and Theorem 7 is not shown. With ``"groups"`` neither is, and there are data
   with two peaks: an Exponential with a gamma frailty can have a peak at
-  :math:`\theta = 0` and another at 0.64.
+  :math:`\theta = 0` and another at 0.64. Theorems 20 and 21 say when there is a best
+  answer, and ``maximum_exists`` says so by 21 for the gamma. For the inverse Gaussian
+  it is known over each bounded range of the variance, and not over all. Where every group entered late (Theorem
+  22) a fit that ran off, or whose far end is higher, says so, and no fit is shown to
+  be the best.
 - *Units inspected* (intervals, and units found failed): Theorems 9a and 15 hold,
   so at each variance a climb has one height to reach, and a ceiling over all
   variances can be had. Theorems 16 to 18 say on which data there is a best answer;

@@ -100,7 +100,7 @@ _LOG_THETA_BOUNDS = {
 # likelihood still rises at the end of that
 _LOG_VARIANCE_FURTHEST = np.log(1e8)
 # Where a higher peak is looked for before no frailty is reported
-_BESIDE_NONE = {
+BESIDE_NONE = {
     "inverse_gaussian": np.log([0.3, 1.0, 4.0, 20.0]),
     "positive_stable": np.log([0.1, 0.25, 0.5, 0.75]),
 }
@@ -357,7 +357,7 @@ def _best_theta(
     if -res.fun <= no_frailty + 1e-9:
         # The profile can fall from 0 and rise to a higher peak, which a
         # search that starts beside 0 passes by
-        points = _BESIDE_NONE[family]
+        points = BESIDE_NONE[family]
         values = [-em.profile(t) for t in points]
         k = int(np.argmax(values))
         if k == 0 and values[0] <= no_frailty + 1e-9:

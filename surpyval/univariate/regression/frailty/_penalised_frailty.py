@@ -41,6 +41,7 @@ from .._no_maximum import (
 from .._penalised import PenalisedObjective, Penalty, penalised_fit
 from ..kinds import PROPORTIONAL_HAZARD
 from ..proportional_hazards.cox_separation import unpenalised
+from ._entry_interval import warn_ran_off
 from .frailty_fitter import _AUTOGRAD, GroupedRows, _make_transforms
 from .frailty_model import FrailtyModel
 
@@ -159,15 +160,24 @@ def fit_frailty_penalised(
                 scale,
                 edge.penalty.effective_df + 1.0,
             )
-    if not verified:
-        warn_unverified("The penalised frailty fit")
-
     scale = penalty.scale
     nat = np.asarray(to_nat(u_hat[:-1].tolist() + [0.0], p), dtype=float)
     dist_params = nat[:k]
     beta = nat[k : k + p] / scale
     params = np.concatenate([dist_params, beta, [theta]])
     neg_ll_value = float(fitter._neg_ll_of(params, data, p))
+    # (the coefficients, and so the penalty, as they are)
+    off = fitter._ran_off(
+        lambda u: interior(Zm / scale, u),
+        np.maximum(u_hat, np.r_[np.full(k + p, -np.inf), np.log(1e-12)]),
+        params,
+        data,
+        p,
+    )
+    if off is not None:
+        warn_ran_off(off)
+    elif not verified:
+        warn_unverified("The penalised frailty fit")
 
     n_groups = labels.shape[0]
     post = fitter._posterior_frailties(params, data, p)
@@ -190,7 +200,9 @@ def fit_frailty_penalised(
     model.n_obs_weighted = float(w.sum())
     model.n_groups = n_groups
     model._neg_ll = neg_ll_value
-    model.maximum = reached(verified)
+    model.maximum = (
+        "no finite maximum" if off is not None else reached(verified)
+    )
     model.penalty = penalty
     model._fit_data = data
     model.entry_selects = rows.entry_selects
