@@ -11,7 +11,7 @@
      - In the package
    * - ``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``, ``GumbelPH``, ``PH(Geometric)``
      - No such direction. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running. Where every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age. *Exact, argued.*
-     - Condition checked, fit argued: any censoring; failures and running units with left truncation. Other truncation: open
+     - Condition checked, fit argued: any censoring; failures and running units with left truncation. Left truncation with any other rows, for a Weibull and a Gumbel: condition checked where a unit watched from the start failed at a known age (proven: :doc:`Corollary 4 </proofs/truncated_regressions>`), the fit only on request. Other truncation: open, or on request
    * - ``LogNormalAFT``, ``AFT(LogLogistic)``, ``LogisticPO``, ``PH(DiscreteWeibull)``
      - As above. *Exact, argued.*
      - Condition checked, fit argued: any censoring. Truncation: open
