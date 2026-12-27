@@ -305,6 +305,12 @@ def test_the_public_check_names_its_theorem():
     # (named once the proof has been read)
     name = "proofs/truncated_regressions: Theorem 4"
     assert found.theorem == (name if is_read(name) else "")
+    # (without windows that end, along the one curve)
+    x, Z, c, tl, _ = data(5)
+    found = fit(sp.WeibullPH, x, Z, c, tl, [INF] * 16).maximum_check()
+    assert found.status == "proven" and found.maximum_exists
+    name = "proofs/ph_one_curve: Theorem 8"
+    assert found.theorem == (name if is_read(name) else "")
 
 
 @pytest.mark.parametrize("model", [sp.WeibullPH, sp.LogNormalAFT])

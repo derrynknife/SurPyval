@@ -602,6 +602,47 @@ class Peaks(list):
     highest: float = np.inf
 
 
+def _climb_on(
+    curve: Curve, Z: Array, terms: _Terms
+) -> "tuple[_Climb, Callable] | None":
+    """The climbs along ``curve``, beginning at the fit of ``terms``, and what
+    gives the model's parameters of a member (:meth:`_Climb.params`); ``None``
+    where the data do not determine every coefficient."""
+    # (each covariate about its middle and of the size of 1, in units of a
+    # power of 2, so that whole numbers stay as far apart as they are)
+    middle = np.median(Z, axis=0)
+    unit = np.max(np.abs(Z - middle), axis=0, initial=0.0)
+    if not np.all(unit > 0):
+        return None
+    unit = np.exp2(np.round(np.log2(unit)))
+    X = np.column_stack([np.ones(len(Z)), (Z - middle) / unit])
+    if np.linalg.matrix_rank(X) < X.shape[1]:
+        return None
+    climb = _Climb(curve, X)
+    g = np.asarray(terms.g, dtype=float)
+    climb.begin_at(terms.a + float(middle @ g), terms.b, g * unit)
+    own = terms.back
+
+    def back(a: float, b: float, g: Array) -> Array:
+        g = g / unit
+        return own(a - float(middle @ g), b, g) if own else np.array([np.nan])
+
+    return climb, climb.params(back)
+
+
+def climb_of(
+    kind: str, model: Any, terms: _Terms
+) -> "tuple[_Climb, Callable] | None":
+    """The climbs of a fitted ``model`` of ``kind``, from it on, and what gives
+    its parameters of a member; ``None`` where its law has no such curve."""
+    family = _LAWS.get((kind, canonical_name(model.distribution) or ""))
+    if family is None:
+        return None
+    rows, Z = _rows_of(model, terms)
+    curve = one.curve_from(family, rows) if len(rows.n) else None
+    return None if curve is None else _climb_on(curve, Z, terms)
+
+
 def peaks_of(
     kind: str,
     fitter: Any,
@@ -655,37 +696,21 @@ def peaks_of(
             curve = one.curve_from(family, rows)
             if curve is None:
                 return None
-            # (each covariate about its middle and of the size of 1)
-            middle = np.median(Z, axis=0)
-            unit = np.max(np.abs(Z - middle), axis=0, initial=0.0)
-            if not np.all(unit > 0):
+            made = _climb_on(curve, Z, terms)
+            if made is None:
                 return None
-            X = np.column_stack([np.ones(len(Z)), (Z - middle) / unit])
-            if np.linalg.matrix_rank(X) < X.shape[1]:
-                return None
-
-            own = terms.back
-
-            def back(a: float, b: float, g: Array) -> Array:
-                g = g / unit
-                return own(a - float(middle @ g), b, g)
-
-            climb = _Climb(curve, X)
-            g = np.asarray(terms.g, dtype=float)
-            climb.begin_at(terms.a + float(middle @ g), terms.b, g * unit)
+            climb, params_of = made
             here = -float(fitter.neg_ll(data, *params))
             here = here if np.isfinite(here) else -np.inf
-            if len(X) > _MANY:
+            if len(Z) > _MANY:
                 fit = Top(params, here) if arrived else None
                 at = terms.b * curve.wide
-                found = _of_many(climb, fit, at, here, climb.params(back))
-                own_too = _are_its_own(fitter, data, found, len(X))
+                found = _of_many(climb, fit, at, here, params_of)
+                own_too = _are_its_own(fitter, data, found, len(Z))
                 return found if own_too else None
             grid = climb.grid(here)
             grid = climb.known(grid)
-            found = Peaks(
-                one.every_peak(curve, climb, climb.params(back), grid)
-            )
+            found = Peaks(one.every_peak(curve, climb, params_of, grid))
     except (ArithmeticError, ValueError):
         return None
     found.highest = np.inf if climb.highest is None else climb.highest
