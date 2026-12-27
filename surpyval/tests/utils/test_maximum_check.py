@@ -1215,10 +1215,11 @@ def test_a_best_answer_that_exists_is_looked_for_from_other_starts():
 
 def test_the_best_is_looked_for_by_the_data_too():
     """The search ends at a shape of -18625, 0.30 below the best, and no
-    start about that is of use."""
+    start about that is of use. (The ceiling over the shape proves the one
+    found.)"""
     ages, n = [27, 23, 2, 1, 6, 16], [33, 28, 34, 21, 25, 1]
     model = sp.Gompertz.fit(ages, c=[1, 1, -1, 1, 1, -1], n=n)
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     assert model.neg_ll() == pytest.approx(78.9931, abs=1e-4)
     assert model.params == pytest.approx([-2.28266, 0.65833], rel=1e-3)
 
