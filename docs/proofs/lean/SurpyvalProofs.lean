@@ -44,3 +44,4 @@ import SurpyvalProofs.LimitRows
 import SurpyvalProofs.EveryLimit
 import SurpyvalProofs.OneWayNumbers
 import SurpyvalProofs.OneWayWeibull
+import SurpyvalProofs.ThreeAges

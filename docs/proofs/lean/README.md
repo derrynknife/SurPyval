@@ -48,7 +48,7 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 | With running units too the best shape is the one root above 0 of `P(b)`, now a sum over all units. There is a best Weibull exactly if the failures are not all at one age that no unit ran past. | Failures at known ages and units still running, watched from the start, with counts or weights | `running_best_iff`, `running_best_exists_iff` | `OneWayWeibull.lean` |
 | The steps that SurPyval takes, from any shape above the best one, go down, never pass it, and go to it. So they need no check. | The same, with up to `10 e^16` running units to a failure (up to 10 the steps are Newton's) | `one_way`, `one_way_is_newton` | `OneWayWeibull.lean` |
 | Newton's steps on `e^(A b) P(b)` do so for any number of running units, if `A` is as large as the log of the mean age of the failures over the earliest age (that mean is the geometric one). | Failures and running units | `one_way_any` | `OneWayWeibull.lean` |
-| Where to start: two bounds, and from a shape that is too small one step to one that is not. And when to stop: how much higher any Weibull can be than the best one of the shape in hand. | The same | `running_bounds`, `one_over_mean`, `stop_bound` | `OneWayWeibull.lean` |
+| Where to start: two bounds, and from a shape that is too small one step to one that is not. And when to stop: how far off the shape in hand can be, as a share of the best one, and how much higher any Weibull can be than the best one of that shape. | The same | `running_bounds`, `one_over_mean`, `look_error`, `stop_bound` | `OneWayWeibull.lean` |
 | **One LogNormal** | | | |
 | There is a best answer exactly if the mean log age of the failures is later than the middle of the time watched and no one age explains every row: the condition of a Weibull. | Failures at known ages, at least one, and units still running; late entry, and every unit came late | `lognormal_best_iff_late` | `LateNormal.lean` |
 | There is a best answer exactly if no one age explains every row. | The same, but some unit was watched from the start | `lognormal_best_iff_from_start` | `LateNormal.lean` |
@@ -77,7 +77,7 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 | There is a best answer exactly if some regression is at least as high as every one of those limits. | The same | `ph_best_iff_reaches_every_limit` | `EveryLimit.lean` |
 | If there is no rare way and no flat way there is a best answer if no rule explains every row, and with a failure at a known age only then. | Any rows, any truncation, any covariates of full rank | `ph_best_of_no_way` | `EveryLimit.lean` |
 | The test for groups above, whenever the units came. | Any rows, any truncation; covariates that name groups, a unit alive at some age in each | `groups_best_iff_any` | `EveryLimit.lean` |
-| Without a failure at a known age there is no best answer if a rule explains every row and none starts or ends inside its window at just the age of the rule. | Any rows, any truncation, any covariates | `none_if_rule_loose` | `EveryLimit.lean` |
+| Without a failure at a known age there is no best answer if a rule explains every row and none starts or ends inside its window at just the age of the rule. | Any rows, any truncation, any covariates; some row that says something | `none_if_rule_loose` | `EveryLimit.lean` |
 | **A LogNormal or a Normal regression** with one spread (see above the table), any number of covariates of full rank | | | |
 | The peaks in the spread, the constant and the coefficients are, one to one, those of a single curve in the spread. | Any rows, any truncation | `lognormal_peaks_of_curve`, `normal_peaks_of_curve` | `NormalRegression.lean` |
 | At each spread the log-likelihood is strictly concave in the constant and the coefficients together. | The same | `strictConcave_lognormalLik`, `strictConcave_lineLik` | `NormalRegression.lean` |
@@ -88,6 +88,7 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 | The same for the line through the origin. | The Exponential and the Rayleigh; ages above 0, one position above 0 | `ray_best` | `Plotting.lean` |
 | With an offset: there is a best one exactly if some offset has a correlation at least as high as the ages themselves have; and, if a unit is known to have failed before the first plotted age, as the plot has at the offset of that age. | The same, with failures at three different ages in the first case | `offset_best_iff_first`, `offset_best_iff_before` | `Plotting.lean` |
 | It is enough that the plot against the ages bends down: the least-squares parabola has its second coefficient below 0. | Failures at three different ages, none known earlier | `offset_best_of_bend` | `Plotting.lean` |
+| With three different plotted ages the correlation has one peak at most in the offset. It is where the line goes through the mean point of each age, and there it is the best offset. Whether there is one is two comparisons of a ratio of the ages with one of the mean positions. | Three ages, each perhaps of several points, with mean positions that rise | `three_ages_one_peak`, `three_ages_best_iff`, `three_ages_line`, `three_ages_best_exists_iff` | `ThreeAges.lean` |
 | The fitted place and spread of the ages `u + b z` are those of the `z`, moved by `u` and stretched by `b`. So `betaHat / beta` and `betaHat log(alphaHat / alpha)` are the same whatever the true Weibull. | Positions that depend on the order of the rows and on which of them failed, and on nothing else; either direction of the line | `pivot`, `pivot_ratios`, `pivot_weibull`, `pivot_ray` | `PlotPivot.lean` |
 | The slope of the line by y on x is the square of the correlation times that by x on y; they are the same exactly if the points are on a line. | Any plot that rises | `slope_two_ways`, `slope_two_ways_eq`, `ray_two_ways` | `PlotPivot.lean` |
 
@@ -98,7 +99,7 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
   (its formulas, the scaling of the log ages, the rows made into stretches), which was read and tested, not proven; and that its floating point numbers are
   rounded outwards (`surpyval/utils/enclosures.py`).
 - Of the probability plots: whatever is about chance (that the bounds from the pivot are exact, and that the line goes to the truth), how many peaks there are over
-  the offset, that a fit in hand has the best offset, and the offset of an Exponential or a Rayleigh (Theorems 3 and 29 to 31 of `other_measures.rst`, Lemma D, the second
+  the offset for more than three ages, that a fit in hand has the best offset, and the offset of an Exponential or a Rayleigh (Theorems 3, 29 and 31 of `other_measures.rst`, Lemma D, the second
   half of 27, and the paragraph after Theorem 1).
 - The ceiling for a Gompertz (its strips at shapes from 0 down, and Theorem 12) and for a normal law (Theorems 13 to 15 of `counting_peaks.rst`). A Gumbel is a
   Weibull on `exp(y)`. A GumbelLEV is one with the ages turned round; but then a failure at the end of its window is one at the start of it, which the
@@ -278,6 +279,7 @@ shape and `log k` the log of the hazard at the log age 0. (The code moves and sc
 - `SurpyvalProofs/OneWayNumbers.lean`: Lemma 1 of that page, four inequalities in one number and what they give for every `kappa` (`bendOf_ge`, `bendOf_low`).
 - `SurpyvalProofs/Plotting.lean`: Theorems 1 and 2 of `other_measures.rst`. `x` is the age, `X` the age or its log, `Y` the position on the scale of the family.
 - `SurpyvalProofs/PlotPivot.lean`: the first half of Theorem 27 of that page, and Theorem 28.
+- `SurpyvalProofs/ThreeAges.lean`: Theorem 30 of that page. `ageRatio` is its `ρ(γ)` and `meanRatio` its `ρ*`.
 
 As a check of the definitions, and no part of a proof, the conditions were worked out in Python and compared with what SurPyval's `fit`
 does. It refused exactly the data that have no best answer by these theorems, on 300 random samples for `LateEntry.lean`, 300 for `LateNormal.lean`, 400 for

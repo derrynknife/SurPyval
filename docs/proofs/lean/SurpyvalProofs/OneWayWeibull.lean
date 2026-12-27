@@ -10,7 +10,7 @@ Theorems 1 to 4 of `docs/proofs/weibull_one_way.rst`. `S` holds all units and `D
 * the best shape is the one root above 0 of `shapeP` (`running_best_iff`), and there is one exactly if not all failures are at one age that no unit ran past (`running_best_exists_iff`);
 * the steps that SurPyval takes (`oneWayStep`), from any shape above the best one, go down, never pass it, and go to it (`one_way`), with up to `10 * exp 16` running units to a failure. With up
   to 10 to a failure they are Newton's (`one_way_is_newton`). Other steps do it for any number of running units (`one_way_any`);
-* where to start (`running_bounds`, `one_over_mean`), and when to stop (`stop_bound`).
+* where to start (`running_bounds`, `one_over_mean`), how far off a shape can be (`look_error`), and when to stop (`stop_bound`).
 -/
 
 open Real Set Filter Topology Finset
@@ -129,6 +129,21 @@ theorem one_over_mean (b : ℝ) : (bs ≤ b → 1 / meanU S n u b ≤ bs) ∧ (b
     rw [le_div_iff₀ hU]
     calc bs * meanU S n u b ≤ bs * (1 / bs) := mul_le_mul_of_nonneg_left this hbs.le
       _ = 1 := by field_simp
+
+/-- **Each look proves its own error**: as a share of the best shape, a shape `b` is off by at most `|b U(b) - 1|`. -/
+theorem look_error {b : ℝ} (hb : 0 < b) : |b / bs - 1| ≤ |b * meanU S n u b - 1| := by
+  have hS : S.Nonempty := by obtain ⟨i, hi, -⟩ := hM; exact ⟨i, hi⟩
+  have e := meanU_root hn hM hbs hroot
+  have eb : b / bs = b * meanU S n u bs := by rw [e]; ring
+  rcases le_total b bs with h | h
+  · have k := mul_le_mul_of_nonneg_left (meanU_mono hn (u := u) hS h) hb.le
+    rw [← eb] at k
+    have k1 : b / bs ≤ 1 := (div_le_one hbs).mpr h
+    rw [abs_of_nonpos (by linarith), abs_of_nonpos (by linarith)]; linarith
+  · have k := mul_le_mul_of_nonneg_left (meanU_mono hn (u := u) hS h) hb.le
+    rw [← eb] at k
+    have k1 : 1 ≤ b / bs := (one_le_div hbs).mpr h
+    rw [abs_of_nonneg (by linarith), abs_of_nonneg (by linarith)]; linarith
 
 /-- **Theorem 1 (c).** With `M` the largest `u`, at `j`, and `N` the number of all units, the best shape is between `1 / M` and `(1 + log (N / n j)) / M`. -/
 theorem running_bounds {j : ι} (hj : j ∈ S) (hmax : ∀ i ∈ S, u i ≤ u j) :
@@ -704,6 +719,7 @@ end Surpyval
 
 #print axioms Surpyval.running_root
 #print axioms Surpyval.one_over_mean
+#print axioms Surpyval.look_error
 #print axioms Surpyval.running_bounds
 #print axioms Surpyval.one_way_step
 #print axioms Surpyval.one_way
