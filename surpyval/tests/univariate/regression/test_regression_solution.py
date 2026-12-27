@@ -37,8 +37,8 @@ def test_the_three_peaks_of_two_groups_side_by_side(three):
     found = three.solution.compare(at=[100], Z=[1])
     assert list(found.columns) == ["fit", 2, 3]
     assert list(found.index) == [
-        *("alpha", "beta", "coef_0", "log_likelihood", "below_best"),
-        *("relative_likelihood", "in_95_region"),
+        *("alpha", "beta", "coef_0", "log_likelihood"),
+        *("relative_likelihood", "below_best", "in_95_region"),
         *("B10", "median", "mean", "sf(100)"),
     ]
     a, b, g = (_row(found, name) for name in ("alpha", "beta", "coef_0"))
@@ -160,6 +160,15 @@ def test_it_is_saved_and_forgotten_when_changed(three):
     back.params = np.array([30.0, 1.0, 0.0])
     assert back.solution.n_optima is None
     assert back.solution.status == "unknown"
-    assert "optima" not in back.to_dict()
+    assert not {"optima", "other_peaks"} & set(back.to_dict())
     other = three.with_params([30.0, 1.0, 0.0])
     assert other.solution.n_optima is None
+
+
+def test_one_known_by_a_theorem_is_so_when_it_is_read_back():
+    model = sp.WeibullPH.fit(X, Z, **SOME)
+    back = type(model).from_dict(json.loads(json.dumps(model.to_dict())))
+    count, again = (m.solution.count_optima() for m in (model, back))
+    assert again[:2] == count[:2] == (1, "exactly")
+    assert again.theorem == count.theorem
+    assert "1, and no more by a theorem" in str(back.solution)

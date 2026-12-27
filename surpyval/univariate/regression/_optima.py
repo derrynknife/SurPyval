@@ -26,9 +26,8 @@ from surpyval.utils.maximum_check import (
     existence,
     only_own_laws,
     options_of,
-    same_parameters,
 )
-from surpyval.utils.solution import OptimaCount, Optimum
+from surpyval.utils.solution import HasOptima, OptimaCount
 from surpyval.utils.theorems import is_read
 
 from ._covering import _bounded, _life, _log_linear, _Terms
@@ -152,8 +151,8 @@ def _that_there_is_one(model: Any) -> str:
     return theorem if is_read(theorem) else ""
 
 
-def count_of(model: Any) -> OptimaCount:
-    """``model.solution.count_optima()``, of a fit that ended at an optimum."""
+def known_of(model: Any) -> OptimaCount:
+    """What is known of the number of optima, of a fit that ended at one."""
     theorem = "" if model.maximum in _NO_PEAK else one_at_most(model)
     if theorem:
         there = _that_there_is_one(model)
@@ -170,6 +169,9 @@ def count_of(model: Any) -> OptimaCount:
             "whether there is a best answer is not proven of these data",
             theorem,
         )
+    remembered = model._remembered()
+    if remembered is not None:
+        return remembered
     if model._n_optima is not None:
         why = "a search found them, and it can miss one"
         return OptimaCount(model._n_optima, "at least", why)
@@ -197,8 +199,8 @@ def compared(model: Any, at: "npt.ArrayLike | None", Z: Any) -> "pd.DataFrame":
         params = np.asarray(peak.params, dtype=float)
         row: dict[str, Any] = dict(zip(names, map(float, params)))
         row["log_likelihood"] = top - peak.below_best
-        row["below_best"] = peak.below_best
         row["relative_likelihood"] = float(np.exp(-peak.below_best))
+        row["below_best"] = peak.below_best
         weighted = _weighted(model)
         inside = 2.0 * peak.below_best < region
         row["in_95_region"] = pd.NA if weighted else inside
@@ -260,42 +262,16 @@ def _one_row(model: Any, Z: Any, needed: bool) -> Any:
     return Z
 
 
-class HasOptimaMixin:
+class HasOptimaMixin(HasOptima):
     """What ``model.solution`` asks a parametric regression of its optima."""
 
-    #: How many peaks the fit found, its own included, and the parameters
-    #: that this is about
-    _n_optima: "int | None" = None
-    _optima_of: "Array | None" = None
+    def _one_optimum_by(self) -> str:
+        return "" if self.maximum in _NO_PEAK else one_at_most(self)
 
-    def _is_as_fitted(self) -> bool:
-        kept = self._optima_of
-        return kept is None or same_parameters(kept, self.params)
-
-    def _has_one_optimum_at_most(self) -> bool:
-        return self.maximum not in _NO_PEAK and bool(one_at_most(self))
-
-    def _number_of_optima(self) -> "int | None":
-        if self.maximum in _NO_PEAK:
-            return None
-        return 1 if one_at_most(self) else self._n_optima
-
-    def _number_to_save(self) -> "int | None":
-        """The number for a saved model, which does not keep its data."""
-        return self._number_of_optima() if self._is_as_fitted() else None
-
-    def _other_optima(self) -> "list[Optimum]":
-        return [Optimum(peak.params, peak.below) for peak in self._other_peaks]
-
-    def _count_optima(self) -> OptimaCount:
-        return count_of(self)
+    def _known_optima(self) -> OptimaCount:
+        return known_of(self)
 
     def _compare_optima(
         self, at: "npt.ArrayLike | None", Z: Any = None
     ) -> "pd.DataFrame":
         return compared(self, at, Z)
-
-    if TYPE_CHECKING:
-        params: Any
-        maximum: str
-        _other_peaks: Any

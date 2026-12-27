@@ -21,7 +21,6 @@ from surpyval.univariate.parametric._other_peaks import (
 from surpyval.univariate.parametric._other_peaks import (
     from_entry as saved_peaks,
 )
-from surpyval.univariate.parametric._other_peaks import to_entry as peaks_entry
 from surpyval.utils.covariates import loaded_coefficient_names
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.errors import NotAvailable
@@ -628,7 +627,7 @@ class ParametricRegressionModel(
         if hasattr(self, "_neg_ll"):
             out["_neg_ll"] = float(self._neg_ll)
         out.update(maximum_entry(self.maximum, self.maximum_gap))
-        out.update(peaks_entry(self._other_peaks, self._number_to_save()))
+        out.update(self._optima_to_save())
         out.update(held_entry(self.held_at))
         out.update(self._penalty_entry())
         # The sample size of bic() and aic_c(), which the restored model,
@@ -907,8 +906,7 @@ class ParametricRegressionModel(
             out._neg_ll = float(model_dict["_neg_ll"])
         out.maximum = restored_maximum(model_dict)
         out._other_peaks = saved_peaks(model_dict)
-        out._n_optima = model_dict.get("optima")
-        out._optima_of = np.array(out.params, dtype=float)
+        out._restore_optima(model_dict)
         out.maximum_gap = restored_gap(model_dict)
         out.held_at = restored_held(model_dict)
         out._restore_penalty(model_dict)
@@ -2932,6 +2930,7 @@ class ParametricRegressionModel(
         "_other_peaks",
         "_n_optima",
         "_optima_of",
+        "_optima_proven",
         "fun",
         "_neg_ll",
         "_aic",

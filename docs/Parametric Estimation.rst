@@ -1023,11 +1023,36 @@ worth knowing what they are, because they explain the warnings you may see.
    ``exactly 1, proven`` by a theorem that it names, or ``at least 3 found`` by
    a search, which can miss one. Where there are several,
    ``solution.compare(at=[50, 100])`` is a table with a column for each: its
-   parameters, how far its log-likelihood is below the fit's, whether it is
+   parameters, its log-likelihood and relative likelihood, whether it is
    inside the 95% likelihood region, and its B10, median, mean and survival at
    those ages. If those inside the region differ in what you need, the data
-   do not settle it. The relative likelihood in the table is not the
-   probability that an optimum is the right one.
+   do not settle it. Here are 200 units found failed or still running, some of
+   them only in the data because they failed in a window:
+
+   .. jupyter-execute::
+
+    import warnings
+    import surpyval as surv
+
+    inf = float("inf")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = surv.Weibull.fit(
+            x=[[5, 5], [10, 10], [10, 10], [150, 150], [5, 250],
+               [5, 250], [5, 5], [10, 10]],
+            c=[-1, -1, -1, -1, 2, 2, 1, 1],
+            n=[2, 20, 4, 60, 12, 7, 65, 30],
+            tl=[0, 0, 0, 0, 0, 2, 2, 2],
+            tr=[600, 30, 600, 600, 600, inf, inf, inf],
+        )
+    print(model.solution)
+    model.solution.compare(at=100)
+
+   The *relative likelihood* is how likely the data are under that optimum, as
+   a share of the best: 0.50 is half as likely, and the 95% region of two
+   parameters ends at 0.05. So the data do not rule out the second, by which
+   46% live to 100 and not 8%. It is not the probability that an optimum is
+   the right one.
 
    An offset fit on lives entered late (``tl=``) can have two peaks too. A
    life counts by its survival past its entry time :math:`t_l`, and that is
