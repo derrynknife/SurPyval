@@ -747,3 +747,18 @@ def test_an_exponential_share_is_read_from_the_youngest_age():
     model = quiet_fit(surv.Exponential, **data, lfp=True)
     flat = 8 * np.log(8 / 20) + 12 * np.log(12 / 20)
     assert -model.neg_ll() > flat + 0.1
+
+
+def test_counts_from_age_0_are_proven():
+    """The first interval of inspections begins at 0, which has no log: its
+    units are those found failed by its end."""
+    ends = np.array([1.0, 2, 3, 4, 6, 9, 14])
+    counts = np.array([7, 5, 4, 2, 2, 1, 1])
+    x = np.r_[np.column_stack([np.r_[0.0, ends[:-1]], ends]), [[14.0, 14.0]]]
+    c, n = np.r_[np.full(7, 2), 1], np.r_[counts, 300]
+    model = surv.Weibull.fit(x, c=c, n=n, lfp=True)
+    assert model.maximum == "verified" and model.maximum_gap <= 1e-6
+    x, c = x.copy(), c.copy()
+    x[0], c[0] = 1.0, -1
+    same = surv.Weibull.fit(x, c=c, n=n, lfp=True)
+    assert abs(same.neg_ll() - model.neg_ll()) < 1e-6
