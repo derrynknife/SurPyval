@@ -319,8 +319,10 @@ def _baseline(
         raise _refuse(
             where,
             how,
-            "did not reach its answer: the ages or the covariates are too "
-            "far apart for the digits of the computer. Use how='MLE'.",
+            "did not reach its answer: the digits of the computer are too "
+            "few for these ages and covariates (values very far apart, or "
+            "ages that the covariates explain all but exactly). Use "
+            "how='MLE'.",
         )
     return answer
 

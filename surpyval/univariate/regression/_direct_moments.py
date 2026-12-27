@@ -20,6 +20,7 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.univariate.parametric.fitters.concave import family_of
 from surpyval.univariate.parametric.fitters.direct_moments_and_spacings import (  # noqa: E501
     Spaced,
     solve_spacings,
@@ -34,6 +35,11 @@ _STEPS, _HALVINGS = 200, 1100
 #: A place whose ``s`` (Theorem 2) is below this is the last: the step from it
 #: leaves its square
 _LAST = 1e-8
+#: Ratios with a spread below this are fitted by spacings to a power of them
+_CLOSE = 1e-3
+#: The families told by a scale and a shape; the others by the mean and the
+#: spread of the log
+_BY_SHAPE = ("Weibull_", "LogLogistic_")
 
 
 class Coefficients(NamedTuple):
@@ -223,21 +229,34 @@ def by_spacings(
     array([1.1815, 1.7676])
     """
     ratios, counts = tied_ratios(found, n)
+    # Ratios next to 1 have lost the digits of their logs. The law of ``k``
+    # times the log has its spread ``k`` times as large, and the same peak.
+    spread = float(np.std(ratios))
+    k = 1.0 / spread if 0 < spread < _CLOSE else 1.0
+    if k > 1.0:
+        ratios, counts = tied_ratios(found, n, k)
     rows = (dist, ratios, np.zeros(len(ratios)), counts)
     # (the one peak all the same, where how close it is could not be shown)
     spaced = solve_spacings(*rows) or solve_spacings(*rows, proven=False)
-    return None if spaced is None else Baseline(spaced.params, spaced)
+    if spaced is None:
+        return None
+    first, second = spaced.params
+    if family_of(dist) in _BY_SHAPE:
+        params = np.array([first ** (1.0 / k), second * k])
+    else:
+        params = np.array([first / k, second / k])
+    return Baseline(params, spaced)
 
 
 def tied_ratios(
-    found: Coefficients, n: npt.ArrayLike
+    found: Coefficients, n: npt.ArrayLike, k: float = 1.0
 ) -> "tuple[_Array, _Array]":
-    """The ages over their fitted means, in order, with their counts. Those no
-    further apart than their rounding are one age."""
+    """The ages over their fitted means, in order, with their counts, to the
+    power ``k``. Those no further apart than their rounding are one age."""
     order = np.argsort(found.log_ratio, kind="stable")
     logs = found.log_ratio[order]
     counts = np.asarray(n, dtype=float)[order]
     off = found.rounding[order]
     begins = np.r_[True, np.diff(logs) > off[1:] + off[:-1]]
     group = np.cumsum(begins) - 1
-    return np.exp(logs[begins]), np.bincount(group, counts)
+    return np.exp(k * logs[begins]), np.bincount(group, counts)
