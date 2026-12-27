@@ -234,6 +234,13 @@ def test_rows_do_not_meet():
                 as_data([*rows[:at], bad, *rows[at:]])
 
 
+def test_a_row_typed_in_two_ways_is_left_out():
+    """Lemma 2: neither taken nor refused, and it is said."""
+    with pytest.warns(UserWarning):
+        data = SurpyvalData([3, NAN], xl=[2, 5], xr=[4, 6])
+    assert terms(data) == {("in", 5.0, 6.0): 1}
+
+
 @pytest.mark.parametrize(
     "ages",
     [

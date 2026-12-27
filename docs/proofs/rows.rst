@@ -13,7 +13,9 @@ done to the rows without changing it.
 
 It is about the data, not about any law of failure: a *law* here is any way for a life
 :math:`X` to be spread over the ages, continuous or on whole numbers, with
-:math:`S(x) = P(X > x)`, :math:`S(-\infty) = 1` and :math:`S(\infty) = 0`. All of it is
+:math:`S(x) = P(X > x)`, :math:`S(-\infty) = 1` and :math:`S(\infty) = 0`. (Where only a
+share of the units can fail, the life of the others is :math:`\infty`, which lies in
+:math:`(l, \infty]`; all below holds as it stands.) All of it is
 simple, and none of it is claimed to be new.
 
 .. list-table::
@@ -123,7 +125,8 @@ for the ages :math:`g(a), g(b), g(l), g(r)` as for :math:`a, b, l, r`, so the sa
 branches are taken, and the terms are the same with :math:`g` of each age. :math:`\square`
 
 **Lemma 2.** *The terms of many rows are the terms of each, added up; and many rows are
-refused if and only if one of them is.*
+refused if and only if one of them is. A row typed with both an age in* ``x`` *and a range
+in* ``xl``\ *,* ``xr`` *is left out first, with a warning, and is not one of the rows.*
 
 *Proof.* Each step above is a mask over the rows, and each check asks whether any row
 breaks it, but for two steps that see all rows at once. Where no row is a range, two
@@ -133,7 +136,8 @@ equal in both ends: equal rows have equal terms, so their sum has the added coun
 :math:`\square`
 
 **Theorem 1.** *Let the ages typed be numbers, or infinite where a range or a window is
-open. If* ``SurpyvalData`` *takes the rows, the terms it gives the likelihood,*
+open, and let the counts be whole numbers above 0, and the weights above 0. If*
+``SurpyvalData`` *takes the rows, the terms it gives the likelihood,*
 
 .. math::
 
@@ -149,6 +153,9 @@ kinds of row:*
 - *a unit running at its own entry age (which says nothing, Theorem 4) is refused;*
 - *the flag must go with the ages:* ``c=2`` *is for two ages, and a range of two finite
   ages has no other flag.*
+
+(Blanks, other counts and other weights are refused too, and a row typed in two ways is
+left out, as in Lemma 2.)
 
 *Proof.* By Lemma 2 it is enough to look at one row, alone and beside a range (which
 keeps the two columns). By Lemma 1 it is enough to look at one row for each order of its
@@ -275,11 +282,12 @@ The other measures
 
 *Why.* The numbers at risk are counts of units (Theorem 3), which gives the second line;
 a stay that ends at :math:`s` and one that enters there are never both counted at an
-age. The spacings, the plotted points and the moments are functions of the
+age. The table has the age of the cut more, and the numbers at the other ages are the
+same. The spacings, the plotted points and the moments are functions of the
 different ages and of how many units are at each, which is the first column. Plotted
 points that come from a Kaplan-Meier or a Nelson-Aalen estimate are the same when a life
-is cut into stays; positions that take the number of units are not, as each stay is
-counted. Neither the spacings nor the
+is cut into stays, but for the age of the cut; positions that take the number of units
+refuse a stay, as it has an entry age. Neither the spacings nor the
 plotted points are sums over units, so there is no rule for joined data. On another
 clock no chance changes, so the spacings do not, but units failed at the same age count
 by their density, which gives :math:`\log q` for each of them, as in (e).
@@ -311,7 +319,7 @@ with its last age.*
 :math:`j`\ *. Otherwise it gives* :math:`d_j` *units failed at* :math:`x_j` *and*
 :math:`q_j - e_j` *running there, entered at no known age.*
 
-*(c) So it gives back* ``x``, ``c`` *and* ``n`` *if and only if every unit entered before
+*(c) So it gives back the counts at each age, failed and running, if and only if every unit entered before
 the first age* :math:`x_1`\ *, and the rows themselves if and only if none entered late.*
 
 *(d) Where it does not refuse, the Kaplan-Meier and the Nelson-Aalen estimate, their
@@ -364,8 +372,12 @@ seen through the window :math:`(2, 3]` says nothing.)
 
 **Theorem 4.** *Let the laws of a family live above an age* :math:`x_0` *(which may be*
 :math:`-\infty`\ *), and let every law give a chance to every range above*
-:math:`x_0`\ *. A legal row, not a failure at a known age, says nothing if and only if*
-:math:`K` *and the window are the same above* :math:`x_0`\ *.*
+:math:`x_0`\ *. A legal row whose window reaches above* :math:`x_0`\ *, not a failure at a
+known age, says nothing if and only if* :math:`K` *and the window are the same above*
+:math:`x_0`\ *.*
+
+(A window that ends at :math:`x_0` or before has no chance at all under any law of the
+family: such a row cannot be in the data of one, and its term is no number.)
 
 *Proof.* The window without :math:`K` is what the two chances differ by. If it lies below
 :math:`x_0` it has none. If some of it lies above, it holds a range there, as :math:`K`
@@ -551,7 +563,10 @@ Models that read their rows themselves
 The theorems hold for what is fitted by the split: the parametric fits by ``MLE``, with
 their mixtures, limited shares, zero inflation and offsets; the parametric regressions;
 and the Bayesian fits and PyMC models that use its terms. These
-read ``c``, ``x`` and the window themselves, and Theorem 1 says nothing of them:
+read ``c``, ``x`` and the window themselves, and Theorem 1 says nothing of them. The list
+was made by reading, and is not complete: some 360 functions of the package compare a
+censoring code, and those named are the ones seen to make the terms, the numbers at risk,
+a count or a verdict.
 
 *Univariate parametric, beside the split*
 
@@ -564,6 +579,8 @@ read ``c``, ``x`` and the window themselves, and Theorem 1 says nothing of them:
      - ``_rows_as_read``, ``_row_sets``, ``_point_mass_region``, ``_check_inside_support``, ``_initial_guess``
    * - ``univariate/parametric/_maximum_exists.py``
      - ``failure_ranges``
+   * - ``univariate/information_criteria.py``
+     - ``ic_sample_size``
    * - ``univariate/parametric/_start_stop.py``
      - ``joined_rows``
    * - ``univariate/parametric/_bootstrap.py``
@@ -597,7 +614,7 @@ read ``c``, ``x`` and the window themselves, and Theorem 1 says nothing of them:
    :widths: 40 60
 
    * - ``univariate/regression/proportional_hazards/``
-     - ``cox_likelihood._CoxRiskSets``, ``_weighted_cox.WeightedCox``, ``cox_firth._BreslowSums``, ``case_cohort._Sample``, ``cox_npmle.parse``, ``interval_cox._validate``, ``time_interaction.fit_time_interaction``, ``tvc.handle_tvc``
+     - ``cox_likelihood._CoxRiskSets``, ``_weighted_cox.WeightedCox``, ``cox_firth._BreslowSums``, ``case_cohort._Sample``, ``cox_npmle.parse``, ``../_baseline_exists.odds_exist``, ``interval_cox._validate``, ``time_interaction.fit_time_interaction``, ``tvc.handle_tvc``
    * - ``univariate/regression/proportional_odds/proportional_odds.py``
      - ``_POLikelihood``
    * - ``univariate/regression/additive_hazards/``
@@ -621,7 +638,7 @@ read ``c``, ``x`` and the window themselves, and Theorem 1 says nothing of them:
    * - ``univariate/relative/``
      - ``excess_hazard._Problem``, ``net_survival._estimate_data``
    * - ``univariate/equivalence.py``
-     - ``_Data``, ``_Data._index_terms``
+     - ``_Data``, ``_Data._index_terms``; in ``_equivalence_proof.py``: ``maximum_exists``
    * - ``univariate/_service_data.py``
      - ``ServiceData``
 
@@ -635,7 +652,7 @@ read ``c``, ``x`` and the window themselves, and Theorem 1 says nothing of them:
    * - ``univariate/competing_risks/regression/``
      - ``parametric_competing_risks_regression._fit_arrays``, ``_interval_likelihood.JointRegression``, ``fine_gray._fit_cause``, ``fine_gray._entry_risk_sets``, ``bayes.fit``
    * - ``univariate/competing_risks/``
-     - ``nonparametric/competing_risks.CompetingRisks.fit``, ``aalen_johansen.weighted_aalen_johansen``
+     - ``nonparametric/competing_risks.CompetingRisks.fit``, ``nonparametric/_ic_data.read_rows``, ``aalen_johansen.weighted_aalen_johansen``
    * - ``multistate/_entry.py``
      - ``_checked``
 
@@ -645,7 +662,7 @@ read ``c``, ``x`` and the window themselves, and Theorem 1 says nothing of them:
    :widths: 40 60
 
    * - ``multivariate/parametric/``
-     - ``data.MultivariateSurpyvalData.dimension``; in ``copula/``: ``copula.Copula._closed_windows``, ``elliptical_nd._rows_loglik``, ``_small_windows._log_factor``, ``_inference.margin_rows``, ``_regression_engine.SeriesAt``, ``_perfect._limits``, ``vine._zarg``
+     - ``data.MultivariateSurpyvalData.dimension``; in ``copula/``: ``copula.Copula._closed_windows``, ``elliptical_nd._rows_loglik``, ``_small_windows._log_factor``, ``_inference.margin_rows``, ``_regression_engine.SeriesAt``, ``_perfect._limits``, ``vine._zarg``, ``_existence.rules_out``, ``_proof_gaussian.Rows``, ``_proof_nd.groups_of``, ``elliptical_nd._proven``, ``copula._perfect_dependence``
    * - ``multivariate/nonparametric/``
      - ``dabrowska.Dabrowska.fit``, ``lin_ying._LinYingGrid``, ``bivariate_turnbull._boxes``
 
@@ -659,7 +676,7 @@ read ``c``, ``x`` and the window themselves, and Theorem 1 says nothing of them:
    * - ``utils/recurrent_utils.py``
      - ``_check_observation_windows``
    * - ``recurrent/``
-     - ``parametric/crow_amsaa._closed_form_mle``, ``regression/recurrent_cox._layout``, ``regression/tvc.rows_as_event_times``, ``shared_frailty._Layout``, ``joint_frailty._prepare``, ``renewal/generalized_renewal.VirtualAgeLikelihood``, ``nonparametric/terminal_mcf.read_histories``, ``competing_risks/parametric/cause_specific_nhpp.cause_rows``
+     - ``parametric/crow_amsaa._closed_form_mle``, ``regression/recurrent_cox._layout``, ``regression/tvc.rows_as_event_times``, ``shared_frailty._Layout``, ``joint_frailty._prepare``, ``renewal/generalized_renewal.VirtualAgeLikelihood``, ``nonparametric/terminal_mcf.read_histories``, ``software/jelinski_moranda._campaign``, ``competing_risks/parametric/cause_specific_nhpp.cause_rows``
 
 *Bayes, losses, trees, degradation*
 
@@ -668,10 +685,10 @@ read ``c``, ``x`` and the window themselves, and Theorem 1 says nothing of them:
 
    * - ``bayes/``
      - ``_given_window.terms_given_window``, ``cox.Stratum``, ``frailty.FrailtyTarget``, ``engines/conjugate.solve``
-   * - ``torch/loss.py``
-     - ``_log_observed``
+   * - ``torch/``
+     - ``loss._log_observed``, ``survival_losses.discrete_time_nll``
    * - ``ml/forest/``
-     - ``log_rank_split``, ``turnbull_score_split.log_rank_scores``, ``deviance_split._exp_theta0``, ``oob.RowTerms``
+     - ``log_rank_split``, ``turnbull_score_split.log_rank_scores``, ``deviance_split._exp_theta0``, ``deviance_split.split_gain_threshold``, ``node.TerminalNode.model``, ``forest._cause_outcomes``, ``oob.RowTerms``
    * - ``degradation/``
      - ``destructive._neg_ll``, ``_bounds._life_loglik``
 
