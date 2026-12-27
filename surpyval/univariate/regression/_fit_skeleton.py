@@ -2157,9 +2157,9 @@ def judge_search(
     return _only_needed(fun, verdict, coefs, start, n_obs, floor)
 
 
-#: How much lower, in nats, the likelihood may end with a coefficient held and
-#: still be said to rise as high. (A search stops up to 1e-3 short of a limit
-#: that it nears as one over the square of a scale.)
+#: How far apart, in nats, the likelihood may end with a coefficient held and
+#: without, and still be said to come to the same. (A search stops up to 1e-3
+#: short of a limit that it nears as one over the square of a scale.)
 _AS_HIGH = 1e-2
 
 
@@ -2175,20 +2175,24 @@ def _only_needed(
     baseline runs off the likelihood can go to its limit whatever a coefficient
     is (units that all entered late, under a scale that goes to 0): its profile
     is then level, and whether it seems to run off as well is of rounding. So
-    each, held where the search began, has the others searched again, and is
-    named only if the likelihood does not get as high."""
+    each, held at no effect (0: a search can begin far out on the run-off), has
+    the others searched again, and is named unless the likelihood comes to the
+    same. (Where it goes higher than the search did, it has no limit that the
+    search had reached, and where that stopped says nothing of the
+    coefficient.)"""
     if not (verdict.no_maximum and verdict.runaway and verdict.baseline):
         return verdict
     at = np.asarray(verdict.res.x, dtype=float)
     begun = np.zeros(at.size) if start is None else np.asarray(start, float)
     unit = np.broadcast_to(np.asarray(floor, dtype=float), at.shape)
-    limit = float(verdict.res.fun) + _AS_HIGH
+    ended = float(verdict.res.fun)
     still: "list[int]" = []
     needed = []
     for pos, number in coefs:
         if number not in verdict.runaway:
             continue
-        if _best_with(fun, [*still, pos], begun, at, n_obs, unit) <= limit:
+        held = _best_with(fun, [*still, pos], begun, at, n_obs, unit)
+        if abs(held - ended) <= _AS_HIGH:
             still.append(pos)
         else:
             needed.append(number)
@@ -2204,11 +2208,11 @@ def _best_with(
     unit: npt.NDArray,
 ) -> float:
     """The least of ``fun`` that a search finds with the positions ``still``
-    held where they are in ``begun``: from there, and from ``at``."""
+    held at 0: from ``begun``, and from ``at``."""
     free = np.setdiff1d(np.arange(at.size), still)
 
     def of_the_rest(v: Any) -> Any:
-        whole = [begun[j] for j in range(at.size)]
+        whole: list = [0.0] * at.size
         for k, j in enumerate(free):
             whole[j] = v[k]
         return fun(np.array(whole))
