@@ -1384,3 +1384,32 @@ def test_no_survivors_are_named_where_every_unit_failed(running):
         [0], (), "Weibull", survivors=skeleton.has_survivors(data)
     )
     assert ("survivors" in clause[0]) == running
+
+
+@pytest.mark.parametrize("family", ["additive", "distributional", "frailty"])
+def test_no_family_names_survivors_where_there_are_none(family):
+    """As for the hazards and lives above: the sentence is chosen in one
+    place, from the data that each family fitted."""
+    group = np.repeat([0.0, 1.0], 10)[:, None]
+    late = {
+        "x": [11] * 9 + [1000] + [22] * 9 + [2000],
+        "Z": group,
+        "tl": np.repeat([10.0, 20.0], 10),
+    }
+    if family == "additive":
+        # (one group known only to have failed by its first inspection)
+        fit, data = sp.LogNormalAH.fit, {
+            "x": [[0, 1], [0, 2], [0, 3], [4, 5], [6, 7], [7, 9]],
+            "Z": np.array([1.0, 1, 1, 0, 0, 0])[:, None],
+        }
+    elif family == "distributional":
+        fit, data = sp.Distributional(sp.LogNormal).fit, late
+    else:
+        pairs = np.arange(20) // 2
+        fit, data = sp.LogNormalFrailty.fit, {**late, "groups": pairs}
+    with pytest.warns(UserWarning, match="No finite maximum") as caught:
+        model = fit(**data)
+    assert model.maximum == "no finite maximum"
+    said = " ".join(str(w.message) for w in caught)
+    assert "grow without bound" in said
+    assert "survivors" not in said

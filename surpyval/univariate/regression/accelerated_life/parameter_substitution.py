@@ -67,7 +67,6 @@ from .._fit_skeleton import (
     finite_start,
     free_baseline,
     free_coefficients,
-    has_survivors,
     is_verified,
     judge_search,
     keep_information,
@@ -1366,7 +1365,7 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
                 "The accelerated life fit",
                 self.dist.name,
                 dict(zip(self.param_map, model.params)),
-                has_survivors(data),
+                data=data,
             )
             model.maximum = verdict.maximum
             model.maximum_gap = verdict.gap
