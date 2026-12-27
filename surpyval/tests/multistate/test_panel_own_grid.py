@@ -132,6 +132,10 @@ def test_a_likelihood_that_does_not_settle_is_told(monkeypatch, off, said):
             return off
         return neg_ll(self, models)
 
+    # (the first search alone: a second would be on a grid of its own)
+    monkeypatch.setattr(
+        ParametricPanelMultiState, "_middle_starts", lambda *a: []
+    )
     monkeypatch.setattr(likelihood, "plan", first_only)
     monkeypatch.setattr(likelihood, "neg_ll", own)
     with warnings.catch_warnings(record=True) as caught:

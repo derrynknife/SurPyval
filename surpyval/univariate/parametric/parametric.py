@@ -897,17 +897,6 @@ class Parametric(
         peak at most, for data with no maximum, and for a fit by another
         method. "Proof of the maximum" in the user guide's chapter on
         parametric estimation says which fits are proven, and how.
-    other_peaks : list of OtherPeak
-        The other peaks of the likelihood, the highest first: the ``params``
-        of each, and how far its log-likelihood is ``below`` the fit's. They
-        are looked for in a maximum-likelihood fit of a Weibull, Gumbel,
-        GumbelLEV, Gompertz, Normal or LogNormal to truncated data for which
-        one peak is not proven, with every parameter free and no option. An
-        empty list says that none is known, not that there is none. The fit
-        warns of a peak that the data cannot tell from its own. To compare
-        what the two say of a quantity, ask a model of the other's
-        parameters: ``surv.Weibull.from_params(model.other_peaks[0].params)
-        .sf(100)`` beside ``model.sf(100)``.
     hess_inv : ndarray
         The inverse Hessian of the negative log-likelihood at the fitted
         parameters, the distribution's parameters' block (the curvature
@@ -959,7 +948,7 @@ class Parametric(
     #: Whether ``maximum`` is ``"local maximum"`` because the likelihood has
     #: no upper limit, whatever the data (``fitters.no_ceiling``)
     _no_highest_point: bool = False
-    #: ``other_peaks`` (documented under Attributes above)
+    #: What :attr:`other_peaks` lists
     _other_peaks: tuple[_peaks.OtherPeak, ...] = ()
     gamma: float
     #: The limited-failure proportion, the proportion that ever fails
@@ -1928,7 +1917,16 @@ class Parametric(
     @property
     def other_peaks(self) -> list[_peaks.OtherPeak]:
         """The other peaks of the likelihood that are known, the highest
-        first (see the class's attributes).
+        first: the ``params`` of each, and how far its log-likelihood is
+        ``below`` the fit's.
+
+        They are looked for in a maximum-likelihood fit of a Weibull, Gumbel,
+        GumbelLEV, Gompertz, Normal or LogNormal to truncated data for which
+        one peak is not proven, with every parameter free and no option. An
+        empty list says that none is known, not that there is none. The fit
+        warns of a peak that the data cannot tell from its own. To compare
+        what the two say of a quantity, ask a model of the other's
+        parameters, as below.
 
         Examples
         --------
