@@ -1319,8 +1319,9 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             if verdict.gap is None:
                 # (where every peak of truncated data can be found)
                 at = np.asarray(inv_trans(const(verdict.res.x)), dtype=float)
+                arrived = verdict.maximum in PASSED_CHECKS
                 peaks = peaks_of(
-                    self.kind, self, data, at, fixed, phi_param_map
+                    self.kind, self, data, at, fixed, phi_param_map, arrived
                 )
             for top in higher_than(
                 peaks,

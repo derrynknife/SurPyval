@@ -2605,6 +2605,8 @@ class ConditionalBoundsMixin:
     ``_is_additive``.
     """
 
+    other_peaks: Any
+
     model: Any
     distribution: Any
     _prepare_Z: Callable[..., Any]
@@ -2802,19 +2804,6 @@ class ConditionalBoundsMixin:
 
             with bound_as_asked(bound):
                 Hd = window_cb_lr(self, xs, gs, rows, alpha_ci, side)
-            warn_if_left_out(
-                self,
-                Hd,
-                lambda m: m._window_H(
-                    xs,
-                    gs,
-                    np.asarray(m._centred(rows), float),
-                    m._eval_params(),
-                ),
-                "the cumulative hazard over the window",
-                alpha_ci,
-                side,
-            )
         elif method in ("bootstrap", "bca"):
             from ._bootstrap import function_bounds, refits
 
@@ -2872,4 +2861,13 @@ class ConditionalBoundsMixin:
                 until=np.where(xs > 0, xs + gs, -np.inf),
             )
         out = conditional_on(Hd, on, bound)
+        if method == "lr" and self.other_peaks:
+
+            def of(m: Any) -> npt.NDArray:
+                rows_c = np.asarray(m._centred(rows), float)
+                H = m._window_H(xs, gs, rows_c, m._eval_params())
+                return conditional_on(H, on, "upper")
+
+            what = f"{on} over the window"
+            warn_if_left_out(self, out, of, what, alpha_ci, bound)
         return out.reshape(shape + out.shape[1:])

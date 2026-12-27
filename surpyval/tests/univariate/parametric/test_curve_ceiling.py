@@ -299,3 +299,23 @@ def test_a_fit_proves_all_or_does_not_begin(monkeypatch, n, name, proven):
         model = getattr(sp, name).fit(x, c=c, tl=tl, tr=30.0)
         assert (model.maximum == "verified") is proven
         assert bool(steps) is proven
+
+
+def test_no_long_search_for_an_end_that_a_limit_is_above(monkeypatch):
+    """A Gompertz whose likelihood is higher in a limit than at the fit: the
+    ceiling for steep falling hazards falls to that limit and no further, and
+    is not asked for again and again."""
+    asked = []
+    real = cc._falling
+    monkeypatch.setattr(
+        cc, "_falling", lambda side, b: asked.append(b) or real(side, b)
+    )
+    with pytest.warns(UserWarning, match="local maximum"):
+        sp.Gompertz.fit(
+            [5.93462, 8.51705, 13.82631],
+            c=[-1, 1, -1],
+            n=[1, 5, 2],
+            tl=[0, 0, 2.75767],
+            tr=[inf, inf, 94.4956],
+        )
+    assert 1 < len(asked) < 12
