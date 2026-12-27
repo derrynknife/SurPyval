@@ -61,6 +61,10 @@ v0.37 (unreleased)
   ``GoelOkumoto`` or ``CoxLewis`` with an estimated time. Right truncated data are not
   covered. The proofs are on a page of their own.
 - ``JelinskiMoranda`` takes one failure, where it came before the end of the test.
+- **A truncated fit can be proven to be the best one**, for a Weibull, LogNormal,
+  LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, Gompertz, Gamma, Beta, InverseGaussian
+  and BirnbaumSaunders: ``model.maximum_check()`` does it on request, and
+  ``model.maximum_exists`` says whether there is a best answer where that is proven.
 
 **Changed.**
 
@@ -193,6 +197,29 @@ v0.37 (unreleased)
   margins where one series is half the other. The fit ended at a dependence of some 10^15
   (a correlation of 1) with a warning that there is no finite maximum, as the last digits of
   the margins hid that the probabilities are the same.
+- **A Logistic or LogLogistic whose units all entered at one age** (one ``tl`` for all, no
+  ``tr``), with failures at known ages and units still running, is told before the search,
+  and exactly, whether there is a best answer. Where there is none, because a constant rate
+  from the entry on (for the LogLogistic a rate that falls as one over the age) explains the
+  failures better than any member does, the fit is refused with ``NoFiniteMaximumError``; it
+  returned the parameters where the search stopped, with a warning. The message says what to
+  do: give units that were watched from the start, hold ``sigma`` below (``beta`` above) the
+  value that it names, or fit another distribution. A fit with a known hazard ratio is not
+  covered and warns as before.
+- Units that all entered at one age, or were all seen through one window, and whose ranges
+  only touch at one age (one failed between 3 and 5, the next between 5 and 8) have no best
+  answer: the fit is refused with ``NoFiniteMaximumError``, as it is without truncation. It
+  was made, with a warning.
+- A Gompertz on truncated data that one failure age explains is refused, also with units
+  still running or found failed; some of these were fitted with a warning. With one distinct
+  failure age and a ``tr`` it is fitted where a best answer is proven to exist or the search
+  ends at a peak, and refused otherwise, as before. Where the data are proven to have no
+  best answer it is refused if its search finds no peak; if it finds one, the fit is kept as
+  a ``"local maximum"``, with a warning that names the limit that is more likely.
+- ``maximum_check()`` of a truncated ``WeibullPH``, ``WeibullAFT`` or ``GumbelPH`` can prove
+  the fit the best with any number of covariates; it stopped at three. It needs data without
+  right truncation, or covariates that only name groups. Up to some 200 rows it takes a
+  fraction of a second to about ten seconds; 3,000 rows and 5 covariates took 25.
 
 **Fixed.**
 
@@ -389,29 +416,6 @@ v0.37 (unreleased)
 - Where one line explains every row of truncated data, a fit no longer warns that the
   log-likelihood is higher at parameters where only rounding made it so: such a warning
   could say "15.7 higher" where it is really far lower.
-- **A truncated fit can be proven to be the best one**, for a Weibull, LogNormal,
-  LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, Gompertz, Gamma, Beta, InverseGaussian
-  and BirnbaumSaunders: ``model.maximum_check()`` does it on request, and
-  ``model.maximum_exists`` says whether there is a best answer where that is proven.
-- **A Logistic or LogLogistic whose units all entered at one age** (one ``tl`` for all, no
-  ``tr``), with failures at known ages and units still running, is told before the search,
-  and exactly, whether there is a best answer. Where there is none, because a constant rate
-  from the entry on (for the LogLogistic a rate that falls as one over the age) explains the
-  failures better than any member does, the fit is refused with ``NoFiniteMaximumError``; it
-  returned the parameters where the search stopped, with a warning. The message says what to
-  do: give units that were watched from the start, hold ``sigma`` below (``beta`` above) the
-  value that it names, or fit another distribution. A fit with a known hazard ratio is not
-  covered and warns as before.
-- Units that all entered at one age, or were all seen through one window, and whose ranges
-  only touch at one age (one failed between 3 and 5, the next between 5 and 8) have no best
-  answer: the fit is refused with ``NoFiniteMaximumError``, as it is without truncation. It
-  was made, with a warning.
-- A Gompertz on truncated data that one failure age explains is refused, also with units
-  still running or found failed; some of these were fitted with a warning. With one distinct
-  failure age and a ``tr`` it is fitted where a best answer is proven to exist or the search
-  ends at a peak, and refused otherwise, as before. Where the data are proven to have no
-  best answer it is refused if its search finds no peak; if it finds one, the fit is kept as
-  a ``"local maximum"``, with a warning that names the limit that is more likely.
 - A Gompertz fit to data with a ``tr`` is also started from an Exponential, and can find a
   higher maximum. Some truncated fits that stopped 1e-6 to 3e-5 short of the highest
   log-likelihood now reach it.
