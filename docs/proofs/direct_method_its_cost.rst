@@ -28,7 +28,7 @@ Put :math:`B' = 1 + \log \left( 1 + (N - n_M) / (e \, n_M) \right)`. As :math:`x
 
 .. math:: 9 + \log_2 \nu + \log_2 B' \le 9 + \log_2 \nu + \log_2 (1 + \log \bar\nu)
 
-*looks (the last for* :math:`\bar\nu \ge 1.6`*). From there*
+*looks (the last for* :math:`\bar\nu \ge 1.6` *). From there*
 
 .. math:: \left\lceil \log_2 \max \left( 1 , \; \frac{\log (1 / \varepsilon)}{2.43} \right) \right\rceil
 
