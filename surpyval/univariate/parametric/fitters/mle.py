@@ -24,6 +24,7 @@ from surpyval.univariate.parametric.fitters import (
 from surpyval.univariate.parametric.fitters._curve_ceiling import (
     ceiling_above,
 )
+from surpyval.univariate.parametric.fitters._logistic_peaks import ages_of
 from surpyval.univariate.parametric.fitters._offset_peaks import (
     held_minimum,
     higher_peak,
@@ -2492,7 +2493,11 @@ def _ceiling_on_the_curve(
     ):
         return None
     peaks = peaks_of(model.dist, model.surv_data, _ONE_FIT.get())
-    if not peaks or higher(-peaks[0].log_likelihood, neg_ll):
+    if peaks and higher(-peaks[0].log_likelihood, neg_ll):
+        return None
+    # (a Logistic's ceiling is for the whole likelihood: for one that is level
+    # about its top, too, or has one peak at most, where none was looked for)
+    if not peaks and ages_of(model.dist, model.surv_data) is None:
         return None
     info = model.fitting_info
     params = np.asarray(info["inv_trans"](info["const"](x)), dtype=float)

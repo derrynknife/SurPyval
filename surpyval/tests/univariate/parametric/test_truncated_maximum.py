@@ -1812,8 +1812,8 @@ def test_the_way_to_each_law_with_a_hazard_ratio(way, name, hr):
 
 
 def test_a_fit_that_the_look_finds_nothing_above_stays_as_it_is(monkeypatch):
-    # (a LogLogistic's: with late entry a Weibull's and a LogNormal's are
-    # proven, and no look is needed)
+    # (a LogLogistic's, and without its ceiling: a proven fit needs no look)
+    monkeypatch.setattr(mle, "_ceiling_on_the_curve", lambda *args: None)
     rng = np.random.default_rng(20261225)
     lives = 100 * rng.weibull(2, 90)
     entry = rng.uniform(0, 80, 90)

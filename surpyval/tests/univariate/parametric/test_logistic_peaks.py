@@ -51,7 +51,7 @@ def test_the_higher_of_two_is_the_fit_and_the_other_is_told(name):
     with pytest.warns(UserWarning, match="nearly as well") as said:
         model = getattr(sp, name).fit(**data)
     assert len(said) == 1 and "0.203 lower" in str(said[0].message)
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     (other,) = model.other_peaks
     assert other.below == pytest.approx(0.2031703, abs=1e-6)
     for params, (known, _) in zip((model.params, other.params), PEAKS):
@@ -237,12 +237,14 @@ def test_a_search_that_fails_leaves_the_fit(monkeypatch):
     data = {"x": [3.0, 4, 5, 7], "tl": [1.0, 2, 3, 6]}
     model = _quietly(sp.LogLogistic.fit, **data)
 
-    def fails(ages):
+    def fails(ages, between=None):
         raise FloatingPointError("no")
 
     monkeypatch.setattr(lp, "every_peak", fails)
     again = _quietly(sp.LogLogistic.fit, **data)
     np.testing.assert_allclose(again.params, model.params, rtol=1e-6)
+    # (the ceiling is worked out without it)
+    assert again.maximum == "verified" and again.other_peaks == []
 
 
 def test_many_ages_are_put_together_to_look():

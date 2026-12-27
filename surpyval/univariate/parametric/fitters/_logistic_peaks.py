@@ -68,7 +68,8 @@ class Ages(NamedTuple):
     within half a unit of 0, with their ``c`` and ``v``; the lengths ``d`` of
     ranges (``m`` units, above 0) and windows (below 0); the ``exact``
     failures; what the scale adds (``density``); and all ``units``.
-    ``middle`` and ``wide`` take a member back to the parameters."""
+    ``middle`` and ``wide`` take a member back to the parameters. ``one``: the
+    rows are of a kind for which there is one peak at most."""
 
     y: Array
     c: Array
@@ -81,9 +82,10 @@ class Ages(NamedTuple):
     middle: float
     wide: float
     logs: bool
+    one: bool
 
 
-def one_peak_at_most(rows: Rows) -> bool:
+def _one_peak_at_most(rows: Rows) -> bool:
     """Whether the rows are failures at known ages and units still running,
     all seen from one age, or the mirror image: failures and units found
     failed, all seen to one age. Such a likelihood has one peak at most
@@ -105,13 +107,12 @@ def one_peak_at_most(rows: Rows) -> bool:
 
 def ages_of(dist: Any, data: Any) -> "Ages | None":
     """The log-likelihood of ``dist`` on truncated ``data``, or ``None`` where
-    the family is not one of these, the rows say nothing of ``b``, or there is
-    one peak at most."""
+    the family is not one of these or the rows say nothing of ``b``."""
     name = type(dist).__name__
     if not is_own(dist) or name not in FAMILIES:
         return None
     rows = truncated_rows(dist, data)
-    if rows is None or not len(rows.n) or one_peak_at_most(rows):
+    if rows is None or not len(rows.n):
         return None
     if np.any(rows.exact & ~((rows.start > rows.tl) & (rows.end < rows.tr))):
         # (a failure at the very age from which, or to which, it was watched)
@@ -152,6 +153,7 @@ def ages_of(dist: Any, data: Any) -> "Ages | None":
         middle,
         wide,
         FAMILIES[name],
+        _one_peak_at_most(rows),
     )
 
 
@@ -209,15 +211,17 @@ def likelihood(ages: Ages, b: npt.ArrayLike, a: npt.ArrayLike) -> Array:
         return _parts(ages, np.asarray(b, float), np.asarray(a, float))[0]
 
 
-def _grid(ages: Ages) -> Array:
+def _grid(ages: Ages, between: "tuple[float, float] | None") -> Array:
     """The ``b`` to look at: from where the law is level across all the ages
-    to where it is gathered between the two that are the nearest."""
+    to where it is gathered between the two that are the nearest, and no
+    further than ``between``."""
     gaps = np.diff(ages.y)
     near = float(np.min(gaps[gaps > 1e-9], initial=1.0))
-    high = np.log10(30.0 / near)
-    return np.logspace(
-        _FIRST, high, int(np.ceil((high - _FIRST) * _A_DECADE)) + 1
-    )
+    low, high = _FIRST, float(np.log10(30.0 / near))
+    if between is not None:
+        low = max(low, float(np.log10(between[0])))
+        high = max(min(high, float(np.log10(between[1]))), low + 0.1)
+    return np.logspace(low, high, int(np.ceil((high - low) * _A_DECADE)) + 1)
 
 
 def _places(ages: Ages, b: float) -> Array:
@@ -406,14 +410,27 @@ def params_at(ages: Ages, b: float, a: float) -> Array:
     return np.array([place, 1.0 / slope])
 
 
-def every_peak(ages: Ages) -> "list[tuple[Array, float]]":
+def member_at(ages: Ages, params: npt.ArrayLike) -> "tuple[float, float]":
+    """``b`` and ``a`` of the member with the family's own ``params``:
+    :func:`params_at` the other way."""
+    first, second = (float(v) for v in np.asarray(params, dtype=float))
+    place = float(np.log(first)) if ages.logs else first
+    b = second * ages.wide if ages.logs else ages.wide / second
+    return b, b * (place - ages.middle) / ages.wide
+
+
+def every_peak(
+    ages: Ages, between: "tuple[float, float] | None" = None
+) -> "list[tuple[Array, float]]":
     """The peaks that are found, the highest first: the parameters and the
-    log-likelihood of each. Of many ages the humps are looked for with ages
-    next to one another put together, and climbed from with all: one that only
-    the ages themselves would show is missed."""
+    log-likelihood of each. ``between`` are two ``b`` to look between.
+
+    Of many ages the humps are looked for with ages next to one another put
+    together, and climbed from with all: one that only the ages themselves
+    would show is missed."""
     with np.errstate(all="ignore"):
         few = _put_together(ages)
-        b = _grid(few)
+        b = _grid(few, between)
         best = _best_places(few, b)
         if not len(best.of):
             return []
