@@ -177,6 +177,66 @@ So :math:`\eta < 0.949` at :math:`t = \rho := 1 / (6 \nu V)`. :math:`\eta` is co
 *In words.* With :math:`X` alone this is one step of Newton's, and each further term adds a power to what is left. The place is chosen so that the whole sum converges, at a rate that is the same for all data. The looks for the place are as in Theorem 3, on a grid eight times as fine: three or four more of them for a complete sample. The numbers 64 and 20 are
 what the proof needs, and are more than most samples do.
 
+*An example, for a pocket calculator.* Failures at 12, 25, 31, 47 and 60. The mean of the logs is 3.4164524 and :math:`M = \log 60 - 3.4164524 = 0.6778922`. The best shape is between the places :math:`j = 64` and :math:`j = 110`, as :math:`64 B = 109.9`. Halving finds :math:`j = 97`: the sum in (1) is below 0 there and
+above 0 at 98. So :math:`b_j = 97 / (64 M) = 2.2357906`, and
+
+.. list-table::
+   :header-rows: 1
+
+   * - age
+     - :math:`u`
+     - :math:`v = b_j u`
+     - :math:`e^v`
+   * - 12
+     - -0.931546
+     - -2.082741
+     - 0.124588
+   * - 25
+     - -0.197577
+     - -0.441740
+     - 0.642917
+   * - 31
+     - 0.017535
+     - 0.039204
+     - 1.039983
+   * - 47
+     - 0.433695
+     - 0.969652
+     - 2.637026
+   * - 60
+     - 0.677892
+     - 1.515625
+     - 4.552265
+
+The weights add up to 8.996779, and the means under them are :math:`M_1 = 0.9952238`, :math:`M_2 = 1.5120951`, :math:`M_3 = 1.8975940`, :math:`M_4 = 3.1923862`. Then
+
+.. math::
+
+    X = \frac{1 - M_1}{M_2} = 0.00315868 , \quad c_2 = \frac{M_3 + M_2}{2 M_2} = 1.127472 , \quad c_3 = \frac{M_4 / 2 + M_3}{3 M_2} = 0.770187 ,
+
+:math:`a_2 = -1.127472` and :math:`a_3 = 1.772198`. The sum gives, term by term,
+
+.. list-table::
+   :header-rows: 1
+
+   * - up to
+     - shape
+     - off by, in parts of itself
+   * - 1
+     - 2.2357906
+     - :math:`3 \cdot 10^{-3}`
+   * - :math:`X`
+     - 2.2428527
+     - :math:`1 \cdot 10^{-5}`
+   * - :math:`X^2`
+     - 2.2428276
+     - :math:`6 \cdot 10^{-8}`
+   * - :math:`X^3`
+     - 2.2428277239
+     - :math:`3 \cdot 10^{-10}`
+
+The best shape is 2.2428277232, and the scale :math:`(\sum x_i^b / 5)^{1/b} = 39.63706`.
+
 **Theorem 5.** (From any place.) *Let the sample be complete and* :math:`b_0 > 0` *any number. Let* :math:`h(s) = \log ( b K'(b) )` *at* :math:`b = b_0 e^s`, *and let* :math:`s(y)` *be its inverse. For* :math:`a > 0` *put*
 
 .. math:: w(t) = - \frac1a \log (1 - g t) , \qquad g = 1 - e^{-a} , \qquad \log \frac{b^*}{b_0} = \sum_{l \ge 1} \beta_l , \quad \sum_l \beta_l t^l = s \left( h(0) (1 - w(t)) \right) .
