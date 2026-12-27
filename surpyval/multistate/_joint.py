@@ -416,7 +416,9 @@ def _every_covariance(
     J = pack.jacobian(theta) * unit
     idx = np.flatnonzero(pack.free)
     cov = np.zeros((size, size))
-    cov[np.ix_(idx, idx)] = J[:, None] * cov_t * J[None, :]
+    # (infinite for a parameter at the end of what a number can hold)
+    with np.errstate(over="ignore", invalid="ignore"):
+        cov[np.ix_(idx, idx)] = J[:, None] * cov_t * J[None, :]
     return cov
 
 
@@ -456,6 +458,16 @@ def _exact_slope(
     return slope
 
 
+def _until(spent: Callable[[], bool]) -> Callable[[npt.NDArray], None]:
+    """A search's callback that ends it once ``spent`` says so."""
+
+    def callback(u: npt.NDArray) -> None:
+        if spent():
+            raise StopIteration
+
+    return callback
+
+
 def fit(
     models: list,
     neg_ll: Callable[[list], float],
@@ -468,6 +480,7 @@ def fit(
     edge: Edge | None = None,
     steps: int | None = None,
     gradient: Callable[[Packer, npt.NDArray], npt.NDArray] | None = None,
+    spent: Callable[[], bool] | None = None,
 ) -> JointFit:
     """Maximise the likelihood over every transition's parameters, from
     ``models`` (the transitions' starting fits); ``neg_ll(models)`` is the
@@ -494,7 +507,8 @@ def fit(
     ones; the default, a unit of 1 for each, is the plain search. With an
     ``edge`` a search that ends near it goes on along it, and the
     covariance of a fit on it is that of the likelihood without the
-    limit. ``steps`` is the most of a ``central`` search's."""
+    limit. ``steps`` is the most of a ``central`` search's, which also ends
+    after the step at which ``spent`` first says so."""
     from scipy.optimize import minimize
 
     from surpyval.univariate.parametric.fitters import OPTIMUM_GTOL
@@ -521,6 +535,7 @@ def fit(
     theta0 = pack.to_search(pack.est) / unit
     most = {} if steps is None else {"maxiter": steps}
     if central:
+
         # (a step past what the model is defined at has a slope of 1e300)
         with np.errstate(all="ignore"):
             res = minimize(
@@ -533,6 +548,7 @@ def fit(
                     else _exact_slope(gradient, pack, unit, f)
                 ),
                 options={"gtol": gtol, **most},
+                callback=None if spent is None else _until(spent),
             )
         theta = res.x
     else:

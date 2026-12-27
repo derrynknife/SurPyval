@@ -91,12 +91,14 @@ from surpyval.univariate.competing_risks._constant_rates import (
 from surpyval.univariate.competing_risks._constant_rates import (
     rows_of as constant_rate_rows,
 )
+from surpyval.univariate.competing_risks._early_ages import Early, EarlyAges
 from surpyval.univariate.competing_risks.labels import (
     label_from_native,
     label_mask,
     ordered_labels,
 )
 from surpyval.univariate.information_criteria import SummedCriteriaMixin
+from surpyval.univariate.parametric import ExpoWeibull
 from surpyval.univariate.regression import WeibullPH
 from surpyval.univariate.regression._aliasing import (
     collect_aliased,
@@ -108,6 +110,7 @@ from surpyval.univariate.regression._count_life import refuse_on_counts
 from surpyval.univariate.regression.kinds import (
     ACCELERATED_LIFE,
     ADDITIVE_HAZARD,
+    PROPORTIONAL_HAZARD,
 )
 from surpyval.univariate.regression.parametric_regression_model import (
     ParametricRegressionModel,
@@ -2416,6 +2419,35 @@ def _survival_at(own: Any, at: npt.NDArray) -> Any:
     return survival
 
 
+def _from_start(own: Any, at: npt.NDArray) -> Early:
+    """The cause ``own`` at the one covariate row ``at``, for its failures
+    next to an age of 0 (:class:`~.._early_ages.EarlyAges`)."""
+    ratio, power = 1.0, 1.0
+    dist = own.distribution
+    params = np.asarray(own._eval_params(), dtype=float)[: int(own.k_dist)]
+    if own.kind == PROPORTIONAL_HAZARD:
+        middle = np.atleast_1d(dist.qf(0.5, *params))
+        ratio = float(np.ravel(own.Hf(middle, at))[0]) / float(
+            np.ravel(dist.Hf(middle, *params))[0]
+        )
+    if type(dist) is type(ExpoWeibull):
+        power = float(params[2])
+
+    def failure(t: npt.NDArray) -> npt.NDArray:
+        with ignoring_warnings():
+            return own.ff(t, at)
+
+    return Early(
+        0.0,
+        failure,
+        _survival_at(own, at),
+        _quantile_at(own, at),
+        1.0,
+        ratio,
+        power,
+    )
+
+
 def _incidence_at(
     own: Any, others: list[Any], upper: npt.NDArray, row: Any
 ) -> tuple[npt.NDArray, npt.NDArray]:
@@ -2441,5 +2473,10 @@ def _incidence_at(
                 narrow_falls(lambda t: own.ff(t, at), falls, upper)
                 if falls
                 else None
+            ),
+            early=EarlyAges.of(
+                _from_start(own, at),
+                lambda: [_from_start(m, at) for m in others],
+                upper,
             ),
         )

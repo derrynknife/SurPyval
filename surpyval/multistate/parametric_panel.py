@@ -353,6 +353,101 @@ def flag_run_off(joint: Any, neg_ll: Any, tm: Any, what: str) -> Any:
     )
 
 
+#: How much of itself a cumulative hazard may still rise by, over the times of
+#: the data, to be nearly one that is all at the start.
+_NEARLY_FLAT = 0.1
+
+
+class _AtOnce:
+    """The limit of a transition's law whose shape runs to 0: its cumulative
+    hazard is that of ``model`` at the time ``at``, all of it at the start of
+    the clock. A unit that is in the state then makes the move at once, or
+    never."""
+
+    def __init__(self, model: Any, at: float) -> None:
+        self.model, self.at = model, at
+
+    def Hf(self, t: Any, *_: Any) -> npt.NDArray:
+        t = np.asarray(t, dtype=float)
+        level = float(np.ravel(self.model.Hf(np.array([self.at])))[0])
+        return np.where(t > 0, level, 0.0)
+
+    def hf(self, t: Any, *_: Any) -> npt.NDArray:
+        return np.zeros(np.shape(t))
+
+
+def flag_at_once(
+    joint: Any, lik: Any, tm: Any, times: npt.NDArray, clock: str
+) -> Any:
+    """The joint fit without covariates, with each transition flagged whose
+    law has run off to :class:`_AtOnce`: a warning that there is no finite
+    maximum, naming it, ``maximum = "no finite maximum"``, and ``nan`` for its
+    parameters' variances and covariances (the others' conditional on it, as
+    :func:`flag_run_off` gives them).
+
+    That is asked only of a law whose cumulative hazard is nearly the same
+    from the first of the ``times`` (those that the data tell of, above 0) to
+    the last. It has run off if the likelihood ``lik`` is no lower at the
+    limit, the others at the fit, to the accuracy of a grid (each on a grid
+    planned for it). No parameters reach the limit, and it is not said that
+    none do better."""
+    from surpyval.multistate._truncation import _conditional_cov
+    from surpyval.utils.no_maximum import warn_no_maximum
+    from surpyval.utils.warnings import ignoring_warnings
+
+    def value(models: list) -> float:
+        if hasattr(lik, "plan"):  # (the reset clock has no grid)
+            lik.plan(models)
+        return float(lik.neg_ll(models))
+
+    ends = np.array([times.min(), times.max()])
+    gone = []
+    with np.errstate(all="ignore"), ignoring_warnings():
+        for h, model in enumerate(joint.models):
+            first, last = np.ravel(model.Hf(ends))
+            if not 0 < first <= last <= (1 + _NEARLY_FLAT) * first < np.inf:
+                continue
+            at = float(np.median(times))
+            models = list(joint.models)
+            own = value(models)
+            models[h] = _AtOnce(model, at)
+            limit = value(models)
+            if limit <= own or _same(limit, own):
+                gone.append((h, float(-np.expm1(-model.Hf(at))), own - limit))
+    if not gone:
+        return joint
+    names = tm.transition_names()
+    # (on the forward clock a unit that comes to the state later has no
+    # hazard of that move any more)
+    who, when = "a unit", "at once"
+    if clock == "forward":
+        who = "a unit that is in the state at the start of the clock"
+        when = "then"
+    warn_no_maximum(
+        "the law of "
+        + ", ".join(
+            f"{names[h]} runs off to a limit, by which {who} makes that move "
+            f"{when} (with the chance {p:.3g}) or never (the log-likelihood "
+            f"{max(up, 0.0):.2g} higher there than at the fit)"
+            for h, p, up in gone
+        ),
+        "Its estimates, standard errors (nan) and bounds mean nothing; the "
+        "other transitions' standard errors are conditional on that law held "
+        "at its estimate",
+        "give that transition a distribution of one parameter (Exponential), "
+        "leave it out of 'transitions', or add visits close to the start",
+    )
+    edges = np.r_[
+        0, np.cumsum([len(m.covariance_names) for m in joint.models])
+    ]
+    held = np.zeros(int(edges[-1]), dtype=bool)
+    for h, *_ in gone:
+        held[edges[h] : edges[h + 1]] = True
+    value(joint.models)  # (the grid planned at the fit, for the differences)
+    cov = _conditional_cov(joint, held, lik.neg_ll)
+    return replace(joint, cov=cov, maximum="no finite maximum")
+
+
 def _warn_unbounded(what: str, stopped: bool, left: float) -> None:
     """The warning of a fit whose search was ``stopped`` at the most steps
     it is given, or whose likelihood is taken with an error of ``left`` in
@@ -393,14 +488,54 @@ def _warn_beside(higher: float) -> None:
     )
 
 
+def _times_told_of(pdata: Any, clock: str) -> npt.NDArray:
+    """The times since the start (forward clock), or since a visit (reset), at
+    which visits were made."""
+    if clock == "forward":
+        return pdata.x[pdata.x > 0]
+    ends = pdata.intervals()
+    return pdata.x[ends] - pdata.x[ends - 1]
+
+
 def _same(one: float, other: float) -> bool:
     """Whether two values of a log-likelihood on two grids are the same to the
     accuracy of a grid."""
     return abs(one - other) <= 10.0 * PANEL_TOL * (1.0 + abs(other))
 
 
+#: The most calls of the likelihood of a search that a doubt of the first
+#: calls for, in those that the first took.
+_AS_MUCH_AGAIN = 2
+
+
+class _Work:
+    """How often a search calls its likelihood, and the ``most`` that it may
+    (``None``: as often as it takes)."""
+
+    def __init__(self, most: "int | None" = None) -> None:
+        self.calls, self.most = 0, most
+
+    def count(self, lik: Any) -> Any:
+        """``lik``, its calls counted."""
+        neg_ll = lik.neg_ll
+
+        def counted(models: list) -> float:
+            self.calls += 1
+            return neg_ll(models)
+
+        lik.neg_ll = counted
+        return lik
+
+    def spent(self) -> bool:
+        return self.most is not None and self.calls >= self.most
+
+
 def _on_its_grid(
-    lik: Any, models: list, what: str, units: "npt.NDArray | None"
+    lik: Any,
+    models: list,
+    what: str,
+    units: "npt.NDArray | None",
+    work: _Work,
 ) -> tuple[list, int]:
     """The answer of a search of the likelihood ``lik`` from ``models``, on a
     grid planned at that answer, and the steps left for a last search.
@@ -408,8 +543,9 @@ def _on_its_grid(
     A grid is right where it was planned, and a search can go far from there:
     so the grid is planned again at its answer, and the search goes on, until
     the likelihood there is the one that it was found by. Where that does not
-    come to an end (a law that runs off to ever steeper steps) the best of
-    the answers is taken, each by a grid of its own."""
+    come to an end (a law that runs off to ever steeper steps), or its
+    ``work`` is spent, the best of the answers is taken, each by a grid of its
+    own."""
     from surpyval.multistate import _joint
 
     steps = SEARCH_STEPS
@@ -430,6 +566,7 @@ def _on_its_grid(
             central=True,
             units=units,
             steps=steps,
+            spent=work.spent,
         )
         stopped = joint.steps >= steps
         # (what is left of them, for the searches from its answer)
@@ -439,7 +576,7 @@ def _on_its_grid(
         value = float(lik.neg_ll(models))
         if value < least:
             best, least = models, value
-        if _same(value, joint.neg_ll):
+        if _same(value, joint.neg_ll) or work.spent():
             break
         # (nor for ever after an answer that runs off)
         if search >= 2 and stopped:
@@ -588,12 +725,16 @@ class _PanelFit:
         models: list,
         max_moves: int = MAX_MOVES,
         alone: "list | None" = None,
+        work: "_Work | None" = None,
     ) -> Any:
         """The joint fit from the starting ``models``. ``alone`` are the
-        transitions' own fits, where the likelihood is their product."""
+        transitions' own fits, where the likelihood is their product. Where
+        its ``work`` is spent it is the best that it has come to, a peak or
+        not by the same check."""
         from surpyval.multistate import _joint
 
-        lik = cls._likelihood(pdata, fitters, clock, max_moves)
+        work = work or _Work()
+        lik = work.count(cls._likelihood(pdata, fitters, clock, max_moves))
         what = f"The fit of {cls.__name__}"
         units = None
         if cls._regression:
@@ -602,7 +743,7 @@ class _PanelFit:
             )
         steps = SEARCH_STEPS
         if clock == "forward":
-            models, steps = _on_its_grid(lik, models, what, units)
+            models, steps = _on_its_grid(lik, models, what, units, work)
 
         def last(steps: int) -> Any:
             return _joint.fit(
@@ -612,7 +753,8 @@ class _PanelFit:
                 float(pdata.intervals().size),
                 central=True,
                 units=units,
-                steps=steps,
+                steps=0 if work.spent() else steps,
+                spent=work.spent,
             )
 
         joint = last(steps)
@@ -621,7 +763,9 @@ class _PanelFit:
         left = getattr(lik, "left", 0.0)
         if clock == "forward":
             # (by a likelihood of its own: this one keeps its grid)
-            fresh = cls._likelihood(pdata, fitters, clock, max_moves)
+            fresh = work.count(
+                cls._likelihood(pdata, fitters, clock, max_moves)
+            )
             off, value = _off_its_grid(fresh, joint)
             if off > 0.0 and lik.neg_ll(models) < value:
                 # (it left the grid for something worse than it began at)
@@ -633,6 +777,14 @@ class _PanelFit:
             if off > 0.0 and np.isfinite(value):
                 joint = replace(joint, neg_ll=value)
             left = max(left, off)
+        if joint.maximum != "no finite maximum" and not cls._regression:
+            joint = flag_at_once(
+                joint,
+                cls._likelihood(pdata, fitters, clock, max_moves),
+                pdata.tm,
+                _times_told_of(pdata, clock),
+                clock,
+            )
         if joint.maximum != "no finite maximum" and left > _LEFT:
             joint = replace(joint, maximum="unverified")
         if joint.maximum == "unverified":
@@ -1281,23 +1433,26 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
         alone = _constant_rates.one_way_fits(pdata, fitters, clock)
         found: list = []
 
-        def search(start: list) -> str:
+        def search(start: list, work: _Work) -> str:
             with collecting_warnings() as said:
                 joint = cls._search(
-                    pdata, fitters, clock, start, max_moves, alone
+                    pdata, fitters, clock, start, max_moves, alone, work
                 )
             found.append((joint, said))
             return joint.maximum
 
+        first = _Work()
         doubt = (
-            search(alone or _exponential_starts(pdata, fitters))
+            search(alone or _exponential_starts(pdata, fitters), first)
             not in PASSED_CHECKS
         )
-        # (a clean stop is seldom beaten: maximum_check() asks)
+        # (a clean stop is seldom beaten: maximum_check() asks, and then the
+        # search is made to its end)
+        most = None if every_start_active() else _AS_MUCH_AGAIN * first.calls
         if alone is None and not estimates_only_active():
             if doubt or every_start_active():
                 for start in cls._middle_starts(spells, fitters, clock):
-                    search(start)
+                    search(start, _Work(most))
         # (the first, but for one that is higher: and an ordinary answer, where
         # the first is one, as a fit that runs off says nothing of the hazards)
         joint, said = found[0]

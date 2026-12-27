@@ -1044,7 +1044,8 @@ def _truncated_variance_ladder(
     observation window, so delayed entry removes it from the early risk
     sets exactly as in the Kaplan-Meier delayed-entry risk set -- to
     which this ladder reduces for exact + right-censored left-truncated
-    data. ``kinds`` is ``(exact, right, interval)``.
+    data. With no truncation every window is the whole ladder (#2452).
+    ``kinds`` is ``(exact, right, interval)``.
     """
     exact, right, interval = kinds
     M = p.size
@@ -1450,6 +1451,15 @@ def _turnbull(
         out["var_r"], out["var_d"] = _observed_variance_ladder(
             raw, bounds[1 : k + 1]
         )
+    elif not weighted:
+        # With interval- or left-censored rows, the same observed counts,
+        # every row seen from the start to the end (#2452)
+        whole = np.zeros(lo.size, dtype=np.int64)
+        r_var, d_var = _truncated_variance_ladder(
+            p, lo, hi, n, (exact, right, interval), whole, whole + M - 1
+        )
+        out["var_r"] = r_var[:k]
+        out["var_d"] = d_var[:k]
     out["R"] = R[:k]
     out["F"] = 1 - R[:k]
     out["R_upper"] = R[:k]

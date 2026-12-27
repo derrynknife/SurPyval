@@ -45,8 +45,9 @@ be one (a Weibull of shape 0.005 and scale 1 has 2% of them below
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import autograd.numpy as anp
@@ -56,10 +57,21 @@ from autograd import hessian, jacobian, value_and_grad
 from scipy.optimize import minimize
 
 from surpyval.univariate.competing_risks._alone import (
+    at_a_limit,
+    at_once_or_never,
     lacks,
     refusal,
+    runs_off_to,
     seen_by,
     spread_out,
+    with_slope,
+)
+from surpyval.univariate.competing_risks._given_entry import (
+    CauseLife,
+    Rows,
+    far_rows,
+    ll_of,
+    plain,
 )
 from surpyval.univariate.competing_risks.labels import label_mask
 from surpyval.univariate.information_criteria import ic_sample_size
@@ -71,11 +83,13 @@ from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     NoFiniteMaximumError,
     fit_anyway,
+    maximum_warnings_quiet,
     quiet_maximum_warnings,
     reached,
+    warn_no_maximum,
     warn_unverified,
 )
-from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 
 # Gauss-Legendre nodes and weights on (0, 1).
 GL_X, GL_W = np.polynomial.legendre.leggauss(8)
@@ -320,6 +334,20 @@ class JointData:
         default_factory=lambda: np.zeros(0, dtype=int)
     )
     n_rows: int = 0
+    # every prepared row, for those taken given their start (_given_entry)
+    table: Any = None
+
+    def lives(self, params: list) -> list:
+        """Each cause's functions of ages, as :func:`ll_of` takes them."""
+
+        def of(dist: Any, lo: float, p: Any) -> CauseLife:
+            def hf(x: npt.NDArray, rows: npt.NDArray) -> Any:
+                at = _Above.of(x, lo)
+                return anp.where(at.mask, dist.hf(at.safe, *p), 0.0)
+
+            return CauseLife(lambda x, _: _H(dist, _Above.of(x, lo), p), hf)
+
+        return [of(*each) for each in zip(self.dists, self.los, params)]
 
     def adapt(self, theta: npt.NDArray) -> None:
         """Set every window's quadrature for the parameters ``theta``."""
@@ -563,6 +591,7 @@ def prepare(
         index_entry=np.flatnonzero(entry),
         index_unknown=np.flatnonzero(unknown),
         n_rows=int(n.size),
+        table=Rows(n, c, ci.astype(int), np.where(c == -1, tl, xl), xr, tl),
     )
 
 
@@ -583,6 +612,12 @@ def neg_ll(theta: Any, data: JointData) -> Any:
     dists = data.dists
     K = len(dists)
     ll = 0.0
+    far = far_rows(
+        data.lives([[plain(v) for v in p] for p in params]), data.table
+    )
+    if far.any():
+        ll = ll_of(data.lives(params), data.table, far)
+        data = without(data, far)
     for j in range(K):
         # Right-censored rows: -H(x), every cause's cumulative hazard;
         # delayed entry: + H(tl), every row conditioned on reaching tl.
@@ -622,6 +657,43 @@ def neg_ll(theta: Any, data: JointData) -> Any:
             data.n_unknown * (-H_a + anp.log(-anp.expm1(H_a - H_b)))
         )
     return -ll
+
+
+def without(data: JointData, far: npt.NDArray) -> JointData:
+    """``data`` with the rows that are not ``far``, with their nodes."""
+
+    def some(views: list, kept: npt.NDArray) -> list:
+        return [_Above(at.mask[kept], at.safe[kept]) for at in views]
+
+    cens, entry = ~far[data.index_censored], ~far[data.index_entry]
+    unknown = ~far[data.index_unknown]
+    causes = []
+    for rows in data.rows:
+        ex, win = ~far[rows.index_exact], ~far[rows.index_window]
+        # (none that starts at a small age is far)
+        causes.append(
+            replace(
+                rows,
+                n_exact=rows.n_exact[ex],
+                exact_at=some(rows.exact_at, ex),
+                n_window=rows.n_window[win],
+                U_at=some(rows.U_at, win),
+                W=rows.W[win],
+                log_W=rows.log_W[win] if rows.by_log else rows.log_W,
+                place=rows.place[win],
+            )
+        )
+    return replace(
+        data,
+        rows=causes,
+        censored_at=some(data.censored_at, cens),
+        n_censored=data.n_censored[cens],
+        entry_at=some(data.entry_at, entry),
+        n_entry=data.n_entry[entry],
+        n_unknown=data.n_unknown[unknown],
+        unknown_a=some(data.unknown_a, unknown),
+        unknown_b=some(data.unknown_b, unknown),
+    )
 
 
 def window_probability(
@@ -727,13 +799,16 @@ def fit(
         else:
             data.adapt(found.theta)
     if found.maximum not in PASSED_CHECKS:
-        warn_unverified(
-            "The joint competing-risks fit (left- or interval-censored "
-            "rows)",
-            advice="check that the data hold enough failures of each "
-            "cause to estimate its parameters",
-        )
+        _warn_not_a_peak()
     return found
+
+
+def _warn_not_a_peak() -> None:
+    warn_unverified(
+        UNVERIFIED,
+        advice="check that the data hold enough failures of each cause to "
+        "estimate its parameters",
+    )
 
 
 def _search(
@@ -768,8 +843,11 @@ def _search(
         # go along a ridge (RIDGE_GAIN): two in turn that are no shorter
         # than half of the one before and gain next to nothing.
         # Only for a law that is flat next to 0 (by_log): one that closes in
-        # on an age has less far to go, and is let go on.
+        # on an age has less far to go, and is let go on, unless it has rows
+        # far out (far_rows).
         flat = any(rows.by_log for rows in data.rows)
+        at = split(np.asarray(natural(u), dtype=float), data.sizes)
+        flat = flat or bool(far_rows(data.lives(at), data.table).any())
         last, idle = np.inf, 0
         for _ in range(20):
             f0, g = safe_vg(u)
@@ -870,6 +948,176 @@ def _search(
         k=int(theta.size),
         n_ic=data.n_ic,
     )
+
+
+#: What the warning of a fit that is not verified is about.
+UNVERIFIED = "The joint competing-risks fit (left- or interval-censored rows)"
+
+
+#: The slopes that a law which has run off is given to search again from.
+_SLOPES = (0.5, 1.0, 2.0, 4.0, 8.0)
+
+
+@dataclass
+class RanOff:
+    """What of a joint fit has run off: a warning's words, and how much more
+    likely the limit is than the fit; and the causes' positions."""
+
+    why: str
+    fix: str
+    up: float
+    which: list
+
+
+def ran_off(
+    causes: list,
+    dists: list,
+    data: JointData,
+    found: JointFit,
+    rows: tuple,
+) -> "RanOff | None":
+    """Where one cause's law has run off to a failure at the start or never
+    (:func:`.._alone.at_once_or_never`) or to a single age
+    (:func:`.._alone.runs_off_to`), or the laws have together
+    (:func:`.._alone.at_a_limit`). It can be as flat there as a peak."""
+    if not np.isfinite(found.neg_ll):
+        return None
+    flat = at_once_or_never(dists, found.params, causes, rows, found.neg_ll)
+    if flat:
+        return RanOff(
+            "; ".join(
+                f"the {dists[k].name} of cause {causes[k]!r} runs off to a "
+                "limit, by which a unit fails from it at the start (with the "
+                f"chance {gone:.3g}) or never (the log-likelihood "
+                f"{max(up, 0.0):.2g} higher there than at the fit)"
+                for k, gone, up in flat
+            ),
+            "provide failures of that cause at known ages, or in windows "
+            "that open after the start, or fit it a distribution of one "
+            "parameter (Exponential)",
+            max(up for *_, up in flat),
+            [k for k, *_ in flat],
+        )
+    if found.maximum not in PASSED_CHECKS:
+        return None
+    ages = np.unique(np.asarray(rows[0], dtype=float))
+    ages = ages[np.isfinite(ages)]
+
+    def value(theta: npt.NDArray) -> float:
+        with np.errstate(all="ignore"), ignoring_warnings():
+            data.adapt(theta)
+            return float(neg_ll(theta, data))
+
+    try:
+        gone = runs_off_to(dists, found.params, ages, value)
+    finally:
+        data.adapt(found.theta)
+    if gone:
+        return RanOff(
+            "; ".join(
+                f"the {dists[k].name} of cause {causes[k]!r} gathers at the "
+                f"one age {at:g}"
+                for k, at in gone
+            )
+            + ": the likelihood is no lower the more it does",
+            "provide failures of that cause at known ages, or in more "
+            "windows, or fit it a distribution of one parameter "
+            "(Exponential)",
+            0.0,
+            [k for k, _ in gone],
+        )
+    begins = min(float(dist.support[0]) for dist in dists)
+    x, c, n, e, entry = rows
+    if at_a_limit(x, c, n, e, entry, begins, found.neg_ll, near=1e-6):
+        return RanOff(
+            "the chances of the windows and causes seen come to their shares "
+            "in the data, the most that there is, which no laws reach: the "
+            "laws run off together",
+            "provide failures at known ages, or units still running, or fit "
+            "the causes a distribution of one parameter (Exponential)",
+            0.0,
+            [],
+        )
+    return None
+
+
+def settled(
+    causes: list,
+    dists: list,
+    data: JointData,
+    search: Callable[[], JointFit],
+    rows: tuple,
+) -> JointFit:
+    """The joint fit that ``search`` finds. Where that has run off
+    (:func:`ran_off`), the search is made again with the laws that did at
+    ordinary slopes, their chance to fail by the middle age kept, and the
+    highest end is taken, one that has run off by its limit. If that is such
+    a one, ``maximum`` is ``"no finite maximum"``, with a warning that says
+    what ran off, and the fit is the highest of those that ran off."""
+    with collecting_warnings() as said:
+        found = search()
+    gone = ran_off(causes, dists, data, found, rows)
+    if gone is not None and not maximum_warnings_quiet():
+        ends: list[tuple[JointFit, RanOff | None, list]] = [
+            (found, gone, said)
+        ]
+        for init in _ordinary(dists, found.params, gone.which, rows):
+            # (left as soon as it is seen not to come below what is found)
+            other = _search(data, init, min(end[0].neg_ll for end in ends))
+            if other is not None and np.isfinite(other.neg_ll):
+                with collecting_warnings() as again:
+                    if other.maximum not in PASSED_CHECKS:
+                        _warn_not_a_peak()
+                off = ran_off(causes, dists, data, other, rows)
+                ends.append((other, off, again))
+        # (a limit is counted for the fit that is on its way there; of those
+        # whose limits no finite end passes, the fit that is highest itself)
+        finite = min(
+            (end[0].neg_ll for end in ends if end[1] is None), default=np.inf
+        )
+        told = [
+            end
+            for end in ends
+            if end[1] is not None
+            and end[0].neg_ll - max(end[1].up, 0.0) <= finite
+        ]
+        found, gone, said = min(
+            told or [end for end in ends if end[1] is None],
+            key=lambda end: end[0].neg_ll,
+        )
+        data.adapt(found.theta)
+    for w in said:
+        # (what has run off is told of instead)
+        if gone is None or UNVERIFIED not in str(w.message):
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+    if gone is None:
+        return found
+    warn_no_maximum(
+        gone.why,
+        (
+            "Its estimates, standard errors and bounds mean nothing"
+            if gone.which
+            else "The estimates, their standard errors and bounds mean nothing"
+        ),
+        gone.fix,
+    )
+    return replace(found, maximum="no finite maximum")
+
+
+def _ordinary(
+    dists: list, params: list, which: list, rows: tuple
+) -> "list[npt.NDArray]":
+    """Starts for a search: the ``params`` of a fit, with the laws ``which``
+    given each of :data:`_SLOPES`."""
+    ages = np.unique(np.asarray(rows[0], dtype=float))
+    at = float(np.median(ages[np.isfinite(ages) & (ages > 0)]))
+    out = []
+    for slope in _SLOPES:
+        start = [np.array(p) for p in params]
+        for k in which:
+            start[k] = with_slope(dists[k], params[k], at, slope)
+        out.append(np.concatenate(start))
+    return out if which else []
 
 
 def start(

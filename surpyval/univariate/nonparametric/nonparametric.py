@@ -1252,9 +1252,11 @@ class NonParametric(
         which the model was fitted: Greenwood's formula for Kaplan-Meier,
         Aalen's (Poisson) variance for Nelson-Aalen, and the tie-corrected
         variance for Fleming-Harrington. A Turnbull model uses the formula
-        of its ``turnbull_estimator``, on the observed counts for exact,
-        right censored and truncated data and on the EM's expected counts
-        for left or interval censored data (an approximation; prefer
+        of its ``turnbull_estimator`` on the observed counts: a failure at
+        a known age counts there, and a unit still running is at risk up to
+        the age it was last seen at. A left- or interval-censored unit is
+        spread over the pieces it may have failed in, as the estimate has
+        it, as though that were known (an approximation; prefer
         ``method='bootstrap'`` there).
 
         The bounds hold at each ``x`` separately; for a band that holds
@@ -2544,8 +2546,9 @@ class NonParametric(
         :math:`\tau` and :math:`v_i` the increment of the estimator's
         variance of the cumulative hazard at :math:`x_i` (Greenwood's for
         the Kaplan-Meier). For a Turnbull model with left or interval
-        censoring those increments come from the EM's expected counts, so
-        the standard error is approximate.
+        censoring those increments spread each such unit over the pieces it
+        may have failed in, as the estimate has it, so the standard error
+        is approximate.
 
         Parameters
         ----------

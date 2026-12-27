@@ -11,8 +11,9 @@ from surpyval import (
     PanelMultiState,
     PanelMultiStateRegression,
     ParametricPanelMultiState,
+    Weibull,
 )
-from surpyval.multistate import panel
+from surpyval.multistate import panel, parametric_panel
 from surpyval.multistate._mirrored import _exchanged, as_named
 from surpyval.multistate._starts import every_start
 from surpyval.tests.multistate._misclassified import simulate
@@ -157,6 +158,39 @@ def test_a_start_from_the_half_way_moves(monkeypatch):
     )
     alone = ParametricPanelMultiState.fit(*data, **kwargs)
     assert model.neg_ll() < alone.neg_ll() - 4
+
+
+def test_a_search_that_a_doubt_calls_for_is_not_for_ever(monkeypatch):
+    """At most twice the calls of the first, but for its last step and the
+    looks at its end: and it still ends higher here."""
+    made = []
+
+    class Work(parametric_panel._Work):
+        def __init__(self, most=None):
+            super().__init__(most)
+            made.append(self)
+
+    monkeypatch.setattr(parametric_panel, "_Work", Work)
+    paths = ["abd", "bbd", "abd", "bd", "aad", "aabd"]
+    paths += ["bbd", "bbd", "abbbd", "bd", "bbbd", "aaad"]
+    x = [t for path in paths for t in range(len(path))]
+    i = [k for k, path in enumerate(paths) for _ in path]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricPanelMultiState.fit(
+            x,
+            list("".join(paths)),
+            i,
+            transitions=[("a", "b"), ("a", "d"), ("b", "d")],
+            dist=Weibull,
+        )
+    first, second = made
+    assert first.most is None
+    assert second.most == 2 * first.calls
+    assert second.most < second.calls < second.most + 200
+    assert model.maximum == "unverified"
+    # (the first ends at 19.0)
+    assert model.neg_ll() < 18.43
 
 
 def _seen_at_the_end(seed, wrong=0.3):
