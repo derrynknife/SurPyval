@@ -148,6 +148,43 @@ v0.37 (unreleased)
   mostly without a warning, and the log-likelihood could be impossibly high. Data with
   units still running, or only found failed, are most at risk. The fault is new in 0.36:
   **fit again** if you fitted such data with it (#2401).
+- **Copulas on pairs seen in a late or narrow window.** Where such a window, or an interval,
+  holds next to none of a margin, a fit of two series or of a ``CopulaRegression`` counted
+  each such pair for hundreds of units of log-likelihood: a fit could report +3171 where
+  -62 is right, and its estimates could be off. With ``how="IFM"``, the default, this could
+  happen without a warning. The chance of such a pair is now worked out in logs. **Fit
+  again** if your pairs entered late or were seen in narrow windows. The fault is in every
+  release from 0.21 on (#2408).
+- **Bayesian fits with a unit that entered late at a steep hazard, or was seen only because
+  it failed early, could give a wrong posterior.** The grid (``method="auto"`` too) of a
+  ``Gumbel``, ``GumbelLEV``, ``Gompertz`` or ``Weibull`` could give a survival anywhere
+  between 0 and 1, mostly without a warning, or refuse the data; ``method="laplace"`` was
+  wrong at the most extreme entries. **Fit again** if units entered long after most others
+  had failed. Other fits do not change (#2387).
+- **PyMC models with truncated data.** ``surpyval.pymc.log_likelihood`` could be 0, with a
+  slope of 0 or an enormous one, where one unit entered long after the others had failed;
+  and a ``Gompertz`` with late entry could have ``nan`` slopes at ordinary parameters. Both
+  are right now. Each unit's chance to reach its window is looked at first, so that models
+  with truncated data can take up to about half as long again to sample (#2393, #2394).
+- ``surpyval.torch``: the loss of a ``Gamma`` or ``GeneralizedGamma`` with a unit far out in
+  the tail was infinite or ``nan``, and so were the slopes of the whole batch. The slopes of
+  a ``Gamma`` were also ``nan`` for a unit exactly at the mode, where the shape is above
+  19.5. ``surpyval.pymc`` still has the first of these (#2399).
+- **A fit with a** ``Logistic`` **or** ``LogLogistic`` **law and an age at its very middle could
+  end "unverified", or short of its peak.** The curvature of the likelihood was wrong where
+  an age equals the law's middle (``mu``, ``alpha``) to the last digit, and lost its digits
+  just beside it. Such a fit can now be "not proven" in place of "unverified", and one of a
+  ``Distributional(Logistic)`` reaches a higher likelihood (#2364).
+- The bounds on ``sf``, ``ff``, ``Hf`` and ``hf`` of a ``GeneralizedGamma`` whose ``Q`` is
+  within 0.1 of 0 had no width, or too little, at an age of exactly ``exp(mu)`` (the median,
+  at ``Q = 0``): the slope in ``mu`` was taken as 0 there. The fits themselves were right and
+  need not be run again; ask such a bound again. The losses of ``surpyval.torch`` and the
+  likelihoods of ``surpyval.pymc`` had the same slope wrong for a unit running or found
+  failed at that age, and a ``GeneralizedF`` its slopes in ``Q`` at exactly ``Q = 0`` (#2416).
+- ``ParametricCompetingRisks.fit_bayes``: the likelihood of a failure found in a window is
+  right too at parameters where another cause comes long before it; it was too small there.
+  Such parameters are far from what most data support, and the results of ordinary fits stay
+  as they were (#2424).
 - **Pivotal bounds after a probability plot that shows the running units.** After a fit
   with ``how="MPP"`` and ``on_d_is_0=True`` the bounds of ``method="pivotal"`` were too
   narrow or in the wrong place: units taken off at the age of a failure were simulated at
@@ -160,6 +197,11 @@ v0.37 (unreleased)
   proportional odds fits returned a scale of any size without a warning; 0.35 warned. Fits
   with a Weibull, LogLogistic, Gumbel, Logistic or LogNormal baseline warn again when they
   are no better than that limit, except where the scale runs off in one group alone (#2400).
+- An accelerated failure time fit with covariates that change (``fit_tvc``), on data without
+  a best fit and with covariates far from 0, was refused with "The baseline at Z = 0 cannot
+  be represented" and the advice to use ``center=True``, which gives a model but no best fit.
+  The refusal, now a ``NoFiniteMaximumError``, says first that there is no finite maximum and
+  which coefficients or parameters run off.
 - A ``Beta`` with a limited share (``lfp=True``) refused data in which a unit failed in a
   range that ends at 1, where the other failures share one age. They are fitted.
 - **Data next to the edge of having no best fit are fitted.** Whether data leave a best fit
