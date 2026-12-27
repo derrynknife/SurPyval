@@ -405,3 +405,19 @@ def test_a_fit_far_out_does_not_show_that_there_is_a_maximum(name):
     assert model.maximum == "no finite maximum"
     assert model.maximum_exists is None
     assert model.maximum_check().status == "none"
+
+
+@pytest.mark.parametrize("name", ["Gamma", "InverseGaussian", "Weibull"])
+def test_ranges_that_only_touch_are_fitted_on_request(name):
+    """Refused, and with ``fit_anyway()`` a fit runs to the law of failures
+    gathering where they touch: 2 of 6 units before it and 4 after."""
+    dist = getattr(sp, name)
+    data = dict(xl=[1, 3], xr=[3, 5], n=[2, 4], tl=[0.001, -INF])
+    with pytest.raises(NoFiniteMaximumError, match="only touch"):
+        dist.fit(**data)
+    with fit_anyway():
+        model = quietly(dist, **data)
+    best = 2 * np.log(2 / 6) + 4 * np.log(4 / 6)
+    assert model.maximum == "no finite maximum"
+    assert model.maximum_exists is False
+    assert best - 1e-3 < -model.neg_ll() < best + 1e-9
