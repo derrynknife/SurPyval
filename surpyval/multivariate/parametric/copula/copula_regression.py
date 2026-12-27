@@ -619,7 +619,7 @@ def _fit_margins(specs: list, data: Any, Zs: list) -> list:
     and the counts."""
     fitted = []
     for d, (margin, Zd) in enumerate(zip(specs, Zs)):
-        x, c, xl, xr, tl, tr = data.dimension(d)
+        x, c, xl, xr, tl, tr = data._as_given(d)
         interval = c == 2
         if interval.any():
             x = onp.column_stack(

@@ -327,7 +327,7 @@ Three examples:
     :hide-output:
 
     assert surv.Weibull.fit([100, 40, 150], c=[0, 1, 1]).maximum == "verified"
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     try:
         surv.Weibull.fit([100, 40], c=[0, 1])
     except ValueError as error:

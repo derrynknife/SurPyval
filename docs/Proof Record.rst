@@ -32,24 +32,24 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 102
+     - 121
      - 0
+     - 79
      - 96
-     - 98
    * - How many peaks?
-     - 71
+     - 90
      - 0
      - 12
-     - 213
+     - 194
    * - Does a climb with halved steps reach it?
      - 47
      - 0
      - 7
      - 242
    * - Is the fit in hand it?
-     - 84
+     - 103
      - 0
-     - 104
+     - 85
      - 108
 
 One sample, by maximum likelihood
@@ -1283,19 +1283,27 @@ Semi-parametric regression
    * - ``CoxPH``, with any ties, strata, late entry and weights
      - Any that it takes
      - Partial likelihood
-     - Exact condition, *argued*
+     - Exact condition, *proven*: :doc:`Theorem 2 </proofs/cox>`
+     - One, or a whole line, plane or space of values that are equally good, where some combination of the covariates tells nothing, *proven*: :doc:`Theorem 2 </proofs/cox>`
      - Open
-     - Open
-     - At the fit, *argued*
+     - At the fit, *proven*: :doc:`Theorem 7 </proofs/cox>`, :doc:`Theorem 8 </proofs/cox>`
      - ``univariate/regression/proportional_hazards/cox_ph.py``, ``univariate/regression/proportional_hazards/cox_separation.py``, :doc:`Parametric Estimation`
+   * - ``CoxPH`` with a ridge, lasso or elastic-net penalty (``penalizer``)
+     - Any that it takes
+     - Partial likelihood
+     - Exact condition, *proven*: :doc:`Theorem 6 </proofs/cox>`
+     - One, with some ridge on every penalised column, and no combination of the others that tells nothing; with a lasso alone there can be a whole segment of values that are equally good, as for a column given twice, and without such a combination there is one with a lasso too, *proven*: :doc:`Theorem 6 </proofs/cox>`
+     - Open
+     - Open
+     - ``univariate/regression/proportional_hazards/cox_penalised.py``, :doc:`proofs/cox`
    * - ``CoxPH.fit_case_cohort``, with any of its methods, and ``fit_nested_case_control``
      - Any that they take
      - Partial likelihood
+     - Exact condition, *proven*: :doc:`Theorem 4 </proofs/cox>`, :doc:`Theorem 5 </proofs/cox>`
+     - One, or a whole line, plane or space of values that are equally good, where some combination of the covariates tells nothing, *proven*: :doc:`Theorem 4 </proofs/cox>`, :doc:`Theorem 5 </proofs/cox>`
      - Open
-     - Open
-     - Open
-     - At the fit, *argued*
-     - ``utils/maximum_proof.py``, :doc:`Parametric Estimation`
+     - At the fit, *proven*: :doc:`Theorem 7 </proofs/cox>`
+     - ``univariate/regression/proportional_hazards/case_cohort.py``, ``univariate/regression/proportional_hazards/_case_cohort_exists.py``, ``utils/maximum_proof.py``, :doc:`proofs/cox`, :doc:`Parametric Estimation`
    * - ``IntervalCoxPH``, and ``CoxPH`` by its full likelihood
      - One cause, any censoring, without truncation
      - Likelihood
@@ -1357,9 +1365,17 @@ Semi-parametric regression
 
 - **CoxPH, with any ties, strata, late entry and weights** (Any that it takes)
 
-  - *Exactly when:* (*argued*) At least one event, and no combination of the covariates that separates the events: none for which, at every event time, those that fail all have the largest value of all at risk, and at one of them some other unit at risk has a smaller one. (With exact or Kalbfleisch-Prentice ties those that fail at one time need not have the same value: each has one at least that of every unit that survives it.) A group in which nobody failed is such a combination.
+  - *Exactly when:* (*proven*: :doc:`Theorem 2 </proofs/cox>`) At least one event, and no combination of the covariates that separates the events: none for which, at every event time, those that fail all have the largest value of all at risk, and at one of them some other unit at risk has a smaller one. (With exact or Kalbfleisch-Prentice ties those that fail at one time need not have the same value: each has one at least that of every unit that survives it.) A group in which nobody failed is such a combination.
   - *Just enough:* ``sp.CoxPH.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]])``, ``sp.CoxPH.fit([2, 2, 5, 6], [[3], [2], [1], [0]], c=[0, 0, 1, 1])``
   - *Just short:* ``sp.CoxPH.fit([1, 2, 3, 4], Z=[[1], [1], [0], [0]])``, ``sp.CoxPH.fit([2, 2, 5, 6], [[3], [2], [1], [0]], c=[0, 0, 1, 1], tie_method='exact')``
+
+- **CoxPH with a ridge, lasso or elastic-net penalty (penalizer)** (Any that it takes)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 6 </proofs/cox>`) Where every column is penalised, nothing: there always is a best answer. Where some are not (a ``penalizer`` of 0), what ``CoxPH`` needs, of the combinations of those columns alone.
+
+- **CoxPH.fit_case_cohort, with any of its methods, and fit_nested_case_control** (Any that they take)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 4 </proofs/cox>`, :doc:`Theorem 5 </proofs/cox>`) What ``CoxPH`` needs, of the sampled units at risk. With ``self-prentice`` and ``borgan-i``: no combination of the covariates by which the cases together gain at least as much as they lose, each measured from the highest of the subcohort at risk with it, unless that combination tells nothing.
 
 - **IntervalCoxPH, and CoxPH by its full likelihood** (One cause, any censoring, without truncation)
 
@@ -1634,10 +1650,10 @@ Recurrent events
    * - ``AndersenGill``, ``PrenticeWilliamsPeterson``, ``WeiLinWeissfeld``, ``CauseSpecificAndersenGill``
      - Any that they take
      - Partial likelihood
-     - Exact condition, *argued*
+     - Exact condition, *proven*: :doc:`Theorem 2 </proofs/cox>`, :doc:`Theorem 4 </proofs/cox>`
+     - One, or a whole line, plane or space of values that are equally good, where some combination of the covariates tells nothing, *proven*: :doc:`Theorem 2 </proofs/cox>`, :doc:`Theorem 4 </proofs/cox>`
      - Open
-     - Open
-     - At the fit, *argued*
+     - At the fit, *proven*: :doc:`Theorem 7 </proofs/cox>`, :doc:`Theorem 8 </proofs/cox>`
      - ``univariate/regression/proportional_hazards/cox_ph.py``, ``utils/maximum_check.py``, :doc:`Parametric Estimation`
    * - ``GhoshLin``
      - Any that it takes
@@ -1776,7 +1792,7 @@ Recurrent events
 
 - **AndersenGill, PrenticeWilliamsPeterson, WeiLinWeissfeld, CauseSpecificAndersenGill** (Any that they take)
 
-  - *Exactly when:* (*argued*) What ``CoxPH`` needs, of the start-stop rows.
+  - *Exactly when:* (*proven*: :doc:`Theorem 2 </proofs/cox>`, :doc:`Theorem 4 </proofs/cox>`) What ``CoxPH`` needs, of the start-stop rows.
 
 - **GeneralizedOneRenewal, ProportionalIntensityG1Renewal** (A Weibull, Exponential or Rayleigh life; without covariates also a LogNormal or LogLogistic)
 
@@ -1838,18 +1854,18 @@ Competing risks and multi-state
    * - ``CompetingRisksProportionalHazards``, ``FineGray``, with strata, late entry and weights
      - Any that they take
      - Partial likelihood
-     - Exact condition, *argued*
+     - Exact condition, *proven*: :doc:`Theorem 4 </proofs/cox>`
+     - One, or a whole line, plane or space of values that are equally good, where some combination of the covariates tells nothing, *proven*: :doc:`Theorem 4 </proofs/cox>`
      - Open
-     - Open
-     - At the fit, *argued*
+     - At the fit, *proven*: :doc:`Theorem 7 </proofs/cox>`, :doc:`Theorem 8 </proofs/cox>`
      - ``univariate/competing_risks/regression/fine_gray.py``, ``utils/maximum_check.py``, :doc:`Parametric Estimation`
    * - ``MultiStateProportionalHazards``
      - Any that it takes
      - Partial likelihood
-     - Exact condition, *argued*
+     - Exact condition, *proven*: :doc:`Theorem 2 </proofs/cox>`, :doc:`Theorem 4 </proofs/cox>`
+     - One, or a whole line, plane or space of values that are equally good, where some combination of the covariates tells nothing, *proven*: :doc:`Theorem 2 </proofs/cox>`, :doc:`Theorem 4 </proofs/cox>`
      - Open
-     - Open
-     - At the fit, *argued*
+     - At the fit, *proven*: :doc:`Theorem 7 </proofs/cox>`, :doc:`Theorem 8 </proofs/cox>`
      - ``univariate/regression/proportional_hazards/cox_ph.py``, :doc:`Parametric Estimation`
    * - ``DiscreteTimeCompetingRisks``, ``DiscreteTimeMultiState``
      - Any that they take
@@ -1886,13 +1902,13 @@ Competing risks and multi-state
 
 - **CompetingRisksProportionalHazards, FineGray, with strata, late entry and weights** (Any that they take)
 
-  - *Exactly when:* (*argued*) What ``CoxPH`` needs, of each cause. For ``FineGray`` the units that failed of another cause stay at risk to the end.
+  - *Exactly when:* (*proven*: :doc:`Theorem 4 </proofs/cox>`) What ``CoxPH`` needs, of each cause. For ``FineGray`` the units that failed of another cause stay at risk to the end.
   - *Just enough:* ``sp.FineGray.fit([1, 2, 3, 4], [[0], [1], [0], [1]], ["a", "a", "a", "b"], event="a")``
   - *Just short:* ``sp.FineGray.fit([1, 2, 3, 4], [[1], [1], [0], [0]], ["a", "a", "b", "b"], event="a")``
 
 - **MultiStateProportionalHazards** (Any that it takes)
 
-  - *Exactly when:* (*argued*) What ``CoxPH`` needs, of the stacked transitions.
+  - *Exactly when:* (*proven*: :doc:`Theorem 2 </proofs/cox>`, :doc:`Theorem 4 </proofs/cox>`) What ``CoxPH`` needs, of the stacked transitions.
 
 Copulas and other multivariate models
 -------------------------------------
