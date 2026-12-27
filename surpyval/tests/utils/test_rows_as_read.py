@@ -206,7 +206,7 @@ def test_issue_2441_copula_regression():
     x = np.where(c == 1, 0.7 * life, life)
     t[:2, :, 1] = life[:2] + 2
     ranges = {"c": 2 * c, "xl": x, "xr": np.where(c == 1, t[..., 1], x)}
-    how = {"copula": Clayton, "margins": sp.WeibullPH, "t": t}
+    how = {"copula": Clayton, "margins": [sp.WeibullPH] * 2, "t": t}
     Z = [np.linspace(-1, 1, 40)[:, None]] * 2
     a = CopulaRegression.fit(x, Z=Z, c=c, **how)
     b = CopulaRegression.fit(x, Z=Z, **ranges, **how)
