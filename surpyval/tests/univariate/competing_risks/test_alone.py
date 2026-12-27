@@ -89,7 +89,8 @@ def test_gathering_later_than_the_window_opens_proves_nothing(rows, causes, c):
         assert type(err) is NoFiniteMaximumError
         assert "whether there is one is not known" in str(err)
     else:
-        assert model.maximum == "not proven"
+        # (nor, where the search finds it, is it hidden)
+        assert model.maximum in ("not proven", "no finite maximum")
 
 
 def test_a_window_that_starts_at_the_known_age_is_not_enough():
@@ -440,8 +441,10 @@ def test_the_limit_of_the_shares_with_causes_not_known():
     args = x, [2] * 4, n, e, np.zeros(4), 0.0
     assert _alone.at_a_limit(*args, -most + 1e-7)
     assert not _alone.at_a_limit(*args, -most + 1e-3)
-    with pytest.raises(NoFiniteMaximumError, match="is not known"):
-        ParametricCompetingRisks.fit(x, causes, c=[2] * 4, n=n)
+    with pytest.warns(UserWarning, match="the laws run off together"):
+        model = ParametricCompetingRisks.fit(x, causes, c=[2] * 4, n=n)
+    assert model.maximum == "no finite maximum"
+    assert model.neg_ll() == pytest.approx(-most, abs=1e-6)
 
 
 RUN_OFF = [[0, 1], [1, 2], [1, 2], [2, 3]]
@@ -626,8 +629,8 @@ def test_two_flat_laws_give_the_best_of_the_ends_that_ran_off():
 
 
 def test_a_fit_is_not_refused_because_it_ran_off():
-    """Cause "b" alone has no best law, and the first search passes its
-    checks on the way to a limit: told of, and not refused."""
+    """Cause "b" alone has no best law, and the search stops on the way to a
+    limit: told of, and not refused as if nothing were known."""
     x = [[4, 4], [0, 4], [0, 4], [4, 6], [0, 1]]
     e = np.array([None, "b", "a", "a", "a"], dtype=object)
     with pytest.warns(UserWarning, match="No finite maximum"):
