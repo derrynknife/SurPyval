@@ -591,7 +591,10 @@ PAGE = "Proofs That a Fit Has a Solution: "
     "fit, theorem",
     [
         (lambda: sp.Logistic.fit(X), PAGE + "Theorems 5 and 6"),
-        (lambda: sp.LogNormal.fit(X, c=[0, 0, 1, 0, 1]), PAGE + "Theorems 5"),
+        (
+            lambda: sp.LogLogistic.fit(X, c=[0, 0, 1, 0, 1]),
+            PAGE + "Theorems 5",
+        ),
         (lambda: sp.DiscreteWeibull.fit(X), PAGE + "Theorems 5 and 6"),
         # a formula, on complete data
         (lambda: sp.Normal.fit(X), PAGE + "Theorem 1"),
