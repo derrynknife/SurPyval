@@ -8,8 +8,12 @@ import pytest
 
 import surpyval as sp
 from surpyval.tests.univariate.parametric.test_every_peak import THREE, _built
+from surpyval.univariate.parametric._existence import curve_check
 from surpyval.univariate.parametric.fitters import _curve_ceiling as cc
 from surpyval.univariate.parametric.fitters import _one_curve as oc
+from surpyval.univariate.parametric.fitters._truncated_maximum import (
+    best_limit,
+)
 from surpyval.utils.enclosures import Iv, trusted
 
 mp = pytest.importorskip("mpmath")
@@ -319,3 +323,84 @@ def test_no_long_search_for_an_end_that_a_limit_is_above(monkeypatch):
             tr=[inf, inf, 94.4956],
         )
     assert 1 < len(asked) < 12
+
+
+#: Every row allows the age at which the ranges touch: the likelihood rises
+#: towards that of a spike there
+@pytest.mark.parametrize(
+    "law, rows",
+    [
+        (
+            "Gumbel",
+            {
+                "x": [[1.5, 1.5], [1.5, 1.65], [1.5, 1.5], [1.5, 2.45]],
+                "c": [-1, 2, -1, 2],
+                "n": [2, 2, 20, 2],
+                "tl": [0.3, -1.2, -inf, -1.45],
+                "tr": [inf, 2.2, 2.15, 2.8],
+            },
+        ),
+        (
+            "GumbelLEV",
+            {
+                "x": [[-2.6, -2.6], [-4.55, -2.6]],
+                "c": [1, 2],
+                "n": [60, 60],
+                "tl": [-3.6, -5],
+                "tr": [-2, -0.2],
+            },
+        ),
+    ],
+)
+def test_a_fit_next_to_a_limit_is_not_called_the_best(law, rows):
+    """No member is higher than the fit by 1e-6, but none is the highest."""
+    dist = getattr(sp, law)
+    with pytest.warns(UserWarning, match="No finite maximum: every obs"):
+        model = dist.fit(**rows)
+    assert model.maximum == "no finite maximum"
+    assert model.maximum_exists is not True and model.maximum_gap is None
+    data = model.surv_data
+    proof = cc.ceiling_above(dist, data, model.params, model.neg_ll(), 60_000)
+    assert proof.gap is not None and proof.gap < 1e-6
+    assert not cc.is_there_a_best(dist, data, model.params, proof)
+    model.maximum = "not proven"
+    answer = curve_check(model)
+    assert answer.status == "not known"
+    assert "not shown that a best answer exists" in answer.why
+
+
+def test_a_fit_above_the_limit_is_the_best():
+    """Ranges that touch at one age again, but a member is more likely than
+    the spike."""
+    rows = {
+        "x": [
+            [1.017739, 2.0],
+            [2.0, 2.0],
+            [2.0, 2.0],
+            [1.791618, 2.0],
+            [2.0, 2.994976],
+        ],
+        "c": [2, -1, 1, 2, 2],
+        "n": [20, 60, 2, 60, 60],
+        "tl": [0.108214, 0.76713, -inf, 1.420429, 1.436251],
+        "tr": [inf, 2.700884, inf, inf, 3.840915],
+    }
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.GumbelLEV.fit(**rows)
+    assert model.maximum == "verified" and model.maximum_exists is True
+    limit = best_limit(sp.GumbelLEV, model.surv_data)
+    assert limit.kind == "one age"
+    assert limit.log_likelihood < -model.neg_ll() - 1e-6
+
+
+def test_a_gompertz_has_to_beat_the_limits_of_a_gumbel_and_its_own():
+    data = sp.SurpyvalData([4, 7, 9, 12, 15], tl=1, tr=40)
+    model = sp.Gompertz.fit(data)
+    fit = (sp.Gompertz, data, model.params)
+    proof = cc.ceiling_above(*fit, model.neg_ll(), 60_000)
+    assert model.maximum == "verified"
+    assert proof.falling < -model.neg_ll() and cc.is_there_a_best(*fit, proof)
+    assert not cc.is_there_a_best(
+        *fit, proof._replace(falling=-model.neg_ll())
+    )

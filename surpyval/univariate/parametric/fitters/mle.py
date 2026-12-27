@@ -23,6 +23,7 @@ from surpyval.univariate.parametric.fitters import (
 )
 from surpyval.univariate.parametric.fitters._curve_ceiling import (
     ceiling_above,
+    is_there_a_best,
 )
 from surpyval.univariate.parametric.fitters._logistic_peaks import (
     ages_of,
@@ -2510,6 +2511,9 @@ def _ceiling_on_the_curve(
         model.dist, model.surv_data, params, neg_ll, _WORK_AT_FIT
     )
     if proof.gap is None or proof.gap > PROVEN_WITHIN:
+        return None
+    # (nothing is higher, but the likelihood can be as high in a limit)
+    if not is_there_a_best(model.dist, model.surv_data, params, proof):
         return None
     return proof.gap
 

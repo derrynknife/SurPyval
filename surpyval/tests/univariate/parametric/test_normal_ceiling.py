@@ -13,6 +13,9 @@ from surpyval.tests.univariate.parametric.test_every_peak import THREE, _built
 from surpyval.univariate.parametric.fitters import _curve_ceiling as cc
 from surpyval.univariate.parametric.fitters import _normal_ceiling as nc
 from surpyval.univariate.parametric.fitters import _one_curve as oc
+from surpyval.univariate.parametric.fitters._truncated_maximum import (
+    best_limit,
+)
 from surpyval.utils.enclosures import trusted
 
 mp = pytest.importorskip("mpmath")
@@ -228,3 +231,63 @@ def test_nothing_is_proven_where_numpy_is_off(monkeypatch):
     curve = _curve("Normal", _sample("Normal", 1))
     proof = cc.prove_normal(curve, 0.0, 1.0)
     assert proof.gap is None and "numpy" in proof.why
+
+
+@needs_trust
+@pytest.mark.parametrize("name", LAWS)
+def test_a_fit_next_to_a_spike_is_not_called_the_best(name):
+    """Every row meets at 2.2, and the spike there is more likely than any
+    member, by less than the ceiling tells."""
+    first = 0.0 if name == "LogNormal" else -inf
+    rows = {
+        "x": [[2.2, 2.2], [2.2, 2.2], [2.2, 3.4], [2.2, 2.2]],
+        "c": [-1, 1, 2, -1],
+        "n": [1, 5, 2, 1],
+        "tl": [1.5, 1.45, 0.45, first],
+        "tr": [inf, inf, 6.2, inf],
+    }
+    dist = getattr(sp, name)
+    with pytest.warns(UserWarning, match="No finite maximum: every obs"):
+        model = dist.fit(**rows)
+    assert model.maximum == "no finite maximum"
+    assert model.maximum_exists is not True and model.maximum_gap is None
+    fit = (dist, model.surv_data, model.params)
+    proof = cc.ceiling_above(*fit, model.neg_ll(), 60_000)
+    assert proof.gap is not None and proof.gap < 1e-6
+    assert not cc.is_there_a_best(*fit, proof)
+
+
+@needs_trust
+@pytest.mark.parametrize(
+    "name, rows",
+    [
+        (
+            "Normal",
+            {
+                "x": [[4.98, 5.74], [4.98, 4.98], [4.98, 4.98]],
+                "c": [2, 1, -1],
+                "n": [5, 2, 5],
+                "tl": [0.83, 1.43, 1.0],
+                "tr": [8.84, 6.56, 5.35],
+            },
+        ),
+        (
+            "LogNormal",
+            {
+                "x": [[3.77, 3.77], [0.83, 3.77], [3.77, 3.77]],
+                "c": [-1, 2, 1],
+                "n": [1, 2, 5],
+                "tl": [1.06, 0.34, 0.4],
+                "tr": [inf, 5.5, 6.55],
+            },
+        ),
+    ],
+)
+def test_a_fit_above_the_spike_is_the_best(name, rows):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = getattr(sp, name).fit(**rows)
+    assert model.maximum == "verified" and model.maximum_exists is True
+    limit = best_limit(getattr(sp, name), model.surv_data)
+    assert limit.kind == "one age"
+    assert limit.log_likelihood < -model.neg_ll() - 0.1

@@ -46,11 +46,19 @@ from surpyval.univariate.parametric.fitters._one_curve import (
     member_at,
 )
 from surpyval.univariate.parametric.fitters._strips import edges_about
+from surpyval.univariate.parametric.fitters._truncated_maximum import (
+    best_limit,
+    likelihood_at,
+    limits_bound,
+    number_to_beat,
+    rounding_share,
+    rows_of,
+)
 from surpyval.utils.enclosures import (
     Iv,
-    _choose,
-    _exp_ratio_at,
+    choose,
     exp,
+    exp_ratio_at,
     log,
     log1mexp,
     trusted,
@@ -140,7 +148,7 @@ def side_of(curve: Curve, sign: int = 1) -> Side:
     )
 
 
-_RATIO = [_exp_ratio_at(k) for k in range(3)]
+_RATIO = [exp_ratio_at(k) for k in range(3)]
 _ULP = float(np.finfo(float).eps)
 
 
@@ -157,14 +165,14 @@ def _known_at(some: _Stretches, b: Array) -> _At:
         f(Iv(u)) * Iv(1.0 - 4 * _ULP, 1.0 + 4 * _ULP) for f in _RATIO
     )
     whole = some.whole
-    size = at * top + _choose(whole, -log(at), log(r0) + log(span))
+    size = at * top + choose(whole, -log(at), log(r0) + log(span))
     mean = r1 / r0
     varies = (r2 / r0 - mean.square()).clip(low=0.0, high=0.25)
     one = at.inverse()
     return _At(
         size,
-        top + _choose(whole, -one, span * mean),
-        _choose(whole, one.square(), span.square() * varies),
+        top + choose(whole, -one, span * mean),
+        choose(whole, one.square(), span.square() * varies),
     )
 
 
@@ -177,9 +185,7 @@ def _eta(v: Iv) -> "tuple[Iv, Iv]":
         # (e^{-x} over the mean of e^{-s x} over s from 0 to 1)
         near = Iv(np.minimum(x.lo, 700.0))
         out = exp(-near) / _RATIO[0](near)
-        return _choose(
-            x.lo > 700.0, Iv(np.zeros(()), np.full((), 1e-300)), out
-        )
+        return choose(x.lo > 700.0, Iv(np.zeros(()), np.full((), 1e-300)), out)
 
     eta = _falls(at, v).clip(low=0.0, high=1.0)
     rest = _falls(lambda x: 1.0 - x - at(x), v).clip(high=0.0)
@@ -248,10 +254,10 @@ def _value(side: Side, b: Array, c: Array, logs: "Sequence[Iv]") -> Iv:
         small = z.hi < 0.0
         low = Iv(np.where(small, z.lo, 0.0), np.where(small, z.hi, 0.0))
         ratio = _falls(_RATIO[0], exp(low))
-        return _choose(
+        return choose(
             small,
             low + log(ratio),
-            log1mexp(_sizes(_choose(small, Iv(1.0), z))),
+            log1mexp(_sizes(choose(small, Iv(1.0), z))),
         )
 
     before, across, window = logs
@@ -490,14 +496,14 @@ def _below(side: Side, v: float) -> float:
             # Those without a log b: E over 1 / b, or E
             middle = Iv(some.top) - 0.5 * Iv(some.span)
             mean = Iv(middle.lo, np.maximum(one.mean.hi, middle.hi))
-            plain = _choose(
+            plain = choose(
                 some.whole, b * Iv(some.top), log(Iv(some.span)) + b * mean
             )
             ratios.append(plain)
             if by_rate:
-                size = _choose(some.whole, plain, plain + log_b)
+                size = choose(some.whole, plain, plain + log_b)
             else:
-                size = _choose(some.whole, plain - log_b, plain)
+                size = choose(some.whole, plain - log_b, plain)
             logs.append(size + Iv(c))
         sizes = [_sizes(one) for one in logs]
         value = _most_at_0(side, b, c, log_b, by_rate, sizes, ratios)
@@ -533,11 +539,11 @@ def _most_at_0(
     alone = np.where(exact, rate.hi, 0.0)
     # (an exact failure is a range of the length 1 in this)
     whole_b, whole_w = side.across.whole, side.window.whole
-    seen = _choose(exact, b * Iv(side.ages), inside + shares(across))
+    seen = choose(exact, b * Iv(side.ages), inside + shares(across))
     ratio = seen - all_of_it - shares(window)
     off = whole_w.astype(int) - (whole_b & ~exact).astype(int)
-    ratio = _choose(off == 1, ratio + log_b, ratio)
-    ratio = _choose(off == -1, ratio - log_b, ratio)
+    ratio = choose(off == 1, ratio + log_b, ratio)
+    ratio = choose(off == -1, ratio - log_b, ratio)
     chance = log1mexp(across).hi
     alone = np.where(side.across.there, np.fmin(chance, 0.0), alone)
     # (a unit still running in a shut window has a range up to its end, which
@@ -708,11 +714,14 @@ _A_STEP = 1_000
 
 class Proof(NamedTuple):
     """How far above a fit any member can be at most, or ``None`` and ``why``
-    not; and the ``work``, in strips times rows (and :data:`_A_STEP`)."""
+    not; the ``work``, in strips times rows (and :data:`_A_STEP`); and, for a
+    Gompertz, the most that the log-likelihood is where the hazard falls ever
+    more steeply."""
 
     gap: "float | None"
     why: str
     work: int
+    falling: float = -np.inf
 
 
 def _first_strips(
@@ -770,7 +779,7 @@ def prove(
         return Proof(None, "numpy is less exact here than is needed", 0)
     if curve.family not in ("Weibull_", "Gumbel_", "GumbelLEV_", "Gompertz_"):
         return Proof(None, "no ceiling is known for this family", 0)
-    aim, top, work = level + within, -np.inf, 0
+    aim, top, work, falling = level + within, -np.inf, 0, -np.inf
     signs = (1, -1) if curve.family == "Gompertz_" else (1,)
     if _expected(curve) > most:
         return Proof(None, "the proof takes too much work", 0)
@@ -781,6 +790,7 @@ def prove(
             return Proof(None, first, work)
         edges, beyond = first
         top = max(top, beyond)
+        falling = beyond if sign < 0 else falling
         done = _walk(
             curve,
             partial(over_strips, side),
@@ -792,7 +802,8 @@ def prove(
         if done.top is None:
             return Proof(None, done.why, work)
         top = max(top, done.top)
-    return Proof(max(float(np.nextafter(top - level, np.inf)), 0.0), "", work)
+    gap = max(float(np.nextafter(top - level, np.inf)), 0.0)
+    return Proof(gap, "", work, falling)
 
 
 class _Walked(NamedTuple):
@@ -930,3 +941,52 @@ def ceiling_above(
     if curve.family in _NORMAL:
         return prove_normal(curve, level, b, most=most)
     return prove(curve, level, b, most=most)
+
+
+def is_there_a_best(
+    dist: Any, data: Any, params: npt.ArrayLike, proof: Proof
+) -> bool:
+    """Whether some member of ``dist`` is shown to be the best on truncated
+    ``data``, by the fit ``params`` with the ceiling ``proof``.
+
+    The ceiling alone does not show that. Where the likelihood rises towards a
+    law that no member is, a spike at one age, say, a fit can be within the
+    gap of the highest value and no member reach it. So the rows have to rule
+    out every such limit, or the fit to be more likely than the best of them,
+    beyond the rounding.
+
+    Examples
+    --------
+    >>> from surpyval import SurpyvalData, Weibull
+    >>> from surpyval.univariate.parametric.fitters._curve_ceiling import (
+    ...     ceiling_above,
+    ...     is_there_a_best,
+    ... )
+    >>> data = SurpyvalData([4, 7, 9, 12, 15], tr=40)
+    >>> model = Weibull.fit(data)
+    >>> fit = (Weibull, data, model.params)
+    >>> proof = ceiling_above(*fit, model.neg_ll(), 9000)
+    >>> is_there_a_best(*fit, proof)
+    True
+    """
+    if type(dist).__name__ != "Gompertz_":
+        limit = best_limit(dist, data)
+        if limit is None or not limits_bound(dist, data):
+            return False
+        value = likelihood_at(dist, data, params)
+        return bool(limit.passed or limit.beaten_by(value))
+    # A Gompertz whose hazard rises is a Gumbel seen from the age 0 on, and
+    # has its limits; so has one whose hazard is low at all ages. One that
+    # falls has another, with every failure right after its entry.
+    curve = curve_of(dist, data)
+    if curve is None:
+        return False
+    rows = rows_of(data, dist.support, rounding=rounding_share("age"))
+    rows = rows._replace(
+        start=np.maximum(rows.start, 0.0), tl=np.maximum(rows.tl, 0.0)
+    )
+    limit = number_to_beat(rows, False)
+    value = float(likelihood(curve, *member_at(curve, params))[0])
+    return limit.beaten_by(value) and limit._replace(
+        log_likelihood=proof.falling
+    ).beaten_by(value)
