@@ -603,7 +603,9 @@ _SHAPES = (1.0, 3.0, 10.0, 30.0)
 _STEPS = 200
 #: The least curvature of the log-likelihood at a peak, along any direction of
 #: a :class:`_Frame`: a standard error of 100 there, where a unit's chance goes
-#: from next to none to next to all within 10. What is flatter is on a way off.
+#: from next to none to next to all within 10. What is flatter is taken to be
+#: on a way off: a rule of thumb, which can lose an answer and not give a wrong
+#: one.
 _BENDS = 1e-4
 
 
