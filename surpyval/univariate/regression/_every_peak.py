@@ -1020,8 +1020,11 @@ def higher_than(
 
 def knows_the_ends(peaks: "Peaks | None") -> bool:
     """Whether the search for ``peaks`` says what the likelihood comes to as
-    the parameters run off, so that no other check of that is to be asked."""
-    return peaks is not None and peaks.ends
+    the parameters run off, so that no other check of that is to be asked.
+    Peaks of no curve, as those of a second look, have no ``highest``."""
+    return (
+        peaks is not None and peaks.ends and bool(np.isfinite(peaks.highest))
+    )
 
 
 def higher_place(

@@ -118,6 +118,13 @@ class Rows(NamedTuple):
     #: What multiplies each unit's age in ``y = log(times age)``, as
     #: fractions; ``None`` for 1.
     times: npt.NDArray | None = None
+    #: What the refusals say of the data as given (:func:`rows_of` leaves out
+    #: what a window says already): which rows are of units still running,
+    #: whether any of the data is, and whether some range shares an end with
+    #: its unit's window.
+    runs: npt.NDArray | None = None
+    running: bool = True
+    shares: bool = False
 
     @property
     def windows(self) -> bool:
@@ -181,6 +188,10 @@ def rows_of(
     exact = low == high
     has_low = exact | (low > entry)
     has_high = exact | (high < known)
+    runs = np.isposinf(high)
+    shares = ((low <= entry) & (entry > start)) | (
+        (high >= known) & (known < np.inf)
+    )
     return Rows(
         np.where(has_low, low, 0.0),
         np.where(has_high, high, 0.0),
@@ -195,6 +206,9 @@ def rows_of(
         exact_Z,
         logs,
         times,
+        runs,
+        bool(np.any(runs & (count > 0))),
+        bool(np.any(shares & ~exact & (count > 0))),
     ).kept((count > 0) & (has_low | has_high))
 
 

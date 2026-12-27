@@ -927,7 +927,11 @@ class Copula(ToldApart):
         term -- a step function has none, and the term would not depend
         on the copula parameter anyway.
         """
+        from ._small_windows import from_the_start, with_model_windows
+
         semiparametric = _is_nonparametric(margin)
+        if not semiparametric:
+            x, c = from_the_start(margin, x, c, xl, xr)
         scale = 1.0
         if semiparametric:
             n_units = float(onp.max(getattr(margin, "r", [len(x)])))
@@ -968,8 +972,6 @@ class Copula(ToldApart):
         }
         if semiparametric:
             return out
-        from ._small_windows import with_model_windows
-
         return with_model_windows(out, margin, (x, xl, xr, tl, tr))
 
     def neg_ll(self, params: Any, dims: list, weights: npt.NDArray) -> float:
@@ -1859,7 +1861,7 @@ class Copula(ToldApart):
             # Each margin is fitted with the rows' counts and its own
             # dimension's truncation window (a margin fitted without them
             # is biased, and the copula stage inherits the bias).
-            xd, cd, xld, xrd, tld, trd = data.dimension(d)
+            xd, cd, xld, xrd, tld, trd = data._as_given(d)
             kwargs: dict = {"c": cd, "n": data.n}
             if onp.isfinite(tld).any():
                 kwargs["tl"] = tld
@@ -2213,7 +2215,7 @@ class _JointMargin:
         """The offset must stay below every time of the dimension (the
         univariate fitter's bound), ignoring exact zeros for a
         zero-inflated margin."""
-        x, c, xl, _, _, _ = data.dimension(d)
+        x, c, xl, _, _, _ = data._as_given(d)
         times = onp.where(c == 2, xl, x)
         times = times[onp.isfinite(times)]
         positive = times[times != 0]
