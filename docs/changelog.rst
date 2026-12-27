@@ -1,6 +1,32 @@
 Changelog
 =========
 
+v0.37 (unreleased)
+------------------
+
+**Fixed.**
+
+- **A regression on truncated data no longer calls its best fit a lower peak.** With a
+  window that opens at 0 and a shape under 1, 0.36 could warn that the log-likelihood is
+  1e+10 higher elsewhere, and ``model.maximum`` said ``"local maximum"``. The estimates
+  were right and do not change; ``maximum`` is ``"not proven"``, as for other such data.
+  The search for a second peak also no longer lets numpy's ``RuntimeWarning`` out (#2391).
+- A proportional hazards fit with a link and limits of your own could run for ever where
+  one group has no failures; it now ends, with a warning (#2397).
+- **Regressions with a Gompertz baseline could be wrong in 0.36 on data truncated on both
+  sides.** Where the hazard falls steeply and units were seen only because they failed in a
+  late window, the estimates and the log-likelihood of a proportional hazards, accelerated
+  failure time, proportional odds, additive hazards or distributional fit could be off,
+  mostly without a warning, and the log-likelihood could be impossibly high. Data with
+  units still running, or only found failed, are most at risk. The fault is new in 0.36:
+  **fit again** if you fitted such data with it (#2401).
+- **Pivotal bounds after a probability plot that shows the running units.** After a fit
+  with ``how="MPP"`` and ``on_d_is_0=True`` the bounds of ``method="pivotal"`` were too
+  narrow or in the wrong place: units taken off at the age of a failure were simulated at
+  the ages at which they would have failed. A 90% interval of a Weibull shape held 46% of
+  the time on samples that end at the fifth of ten failures. Fits with the default
+  ``on_d_is_0=False`` give the same bounds as before (#2406).
+
 v0.36 (27 December 2026)
 ------------------------
 
