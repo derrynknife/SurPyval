@@ -65,6 +65,33 @@ v0.37 (unreleased)
   LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, Gompertz, Gamma, Beta, InverseGaussian
   and BirnbaumSaunders: ``model.maximum_check()`` does it on request, and
   ``model.maximum_exists`` says whether there is a best answer where that is proven.
+- **from_moments: a distribution with a given mean and standard deviation**, for when these
+  two numbers are all there is: ``sp.Weibull.from_moments(mean=100, sd=40)`` has ``alpha``
+  112.5 and ``beta`` 2.70. ``gamma=`` gives a known offset. It is there for the families
+  with a formula that is proven to give the one answer, and not for a ``Gompertz``,
+  ``DiscreteWeibull`` or ``Binomial``, say: these refuse, with the reason. ``sd`` is the
+  scatter of the lives, not the standard error of their mean (#2420).
+- **Regressions by moments and by product of spacings.** ``WeibullAFT``, ``WeibullPH``,
+  ``LogNormalAFT`` and ``AFT(LogLogistic)`` take ``how="MOM"`` and ``how="MPS"`` where every
+  unit failed at a known age. The answer is worked out without a search or a start, or the
+  data are refused with the reason. By spacings the baseline is the best one for the
+  coefficients found; other coefficients can do better. Bounds are by the bootstrap. See
+  "Without the likelihood: moments and spacings" in
+  :doc:`Regression Modelling with SurPyval` (#2423).
+- **Fits by moments and by spacings without a search.** ``how="MOM"`` for a Weibull and a
+  LogLogistic, and ``how="MPS"`` for seven families without an offset, a window or a fixed
+  parameter, are worked out directly: the moments in a fixed number of steps, the spacings
+  by steps to a peak that is proven to be the only one. ``model.optimizer`` is ``"direct"``.
+  Ages that nearly agree, lie far from 0 or come in units from 1e-150 to 1e150, on which a
+  search could fail, are fitted (#2419).
+- ``model.maximum`` of a fit by spacings that is proven to be the highest is ``"verified"``,
+  with a ``maximum_gap``, where it was ``"not applicable"``: those worked out directly, and
+  an Exponential, Rayleigh, Uniform or BirnbaumSaunders that is searched for. It speaks of
+  the product of spacings, not of the likelihood: look at ``model.method`` too (#2419).
+- **A fit by** ``how="MPS"``, ``"MSE"``, ``"MPP"`` **or** ``"MOM"`` **says whether it is the
+  best there is**: ``maximum_exists`` and ``maximum_check()`` answer where a proof is known,
+  and else say "not known". The same for the regressions that solve estimating equations.
+  The proofs are in :doc:`/proofs/other_measures`.
 
 **Changed.**
 
@@ -628,6 +655,26 @@ v0.37 (unreleased)
   coarse gauge could end far from its maximum (a negative log-likelihood of 2,836 where
   7.9 can be had), or be refused as infinite: it began where the fit to the readings as
   exact had run off to. Fit such data again (#2450).
+- ``how="MPS"`` and ``"MSE"`` fit data that were refused for having few distinct failures,
+  where a best answer is proven to exist: by ``"MPS"``, a failure at 100 and units still
+  running at 40 and 150.
+- ``how="MPS"`` with a ``Weibull``, ``LogNormal`` or ``LogLogistic`` offset takes the best
+  offset where the search had stopped short of it with a false "No finite maximum". It
+  searches again on ages divided by their median where the first search did not settle and
+  that median is above 100; a ``Gompertz`` of ages in the thousands could stop short.
+- ``how="MPS"`` without an offset, and ``how="MSE"``, warn wherever there is proven to be no
+  best fit. By ``"MPS"`` such a fit was returned in silence: one failure at 7 and a unit
+  found failed by 12.
+- ``how="MPP"`` with an offset looks over every offset: it takes a better one where the
+  search had missed it, and warns of a plot that is straighter the lower the offset.
+- ``how="MPP"`` with ``on_d_is_0=True`` and failures at one age is refused for a family with
+  two parameters to find, as it is without that option. The fit was meaningless and silent:
+  a ``Normal`` came back with a ``sigma`` of -5e15 (#2350).
+- ``BuckleyJames`` says ``converged=True`` only where its coefficients solve the estimating
+  equations. These need not have a solution, and the iteration can go round between a few
+  values. The middle of two, or the last of more, is still reported, now with
+  ``converged=False``, and a warning says how far apart they are where that is more than
+  0.01 of a standard error. The estimates are unchanged (#2428).
 - Proportional hazards, proportional odds and parametric frailty fits whose covariates make
   a failure's hazard, or the chance of a truncation window, smaller than 1e-308 take its log
   exactly. The log-likelihood was up to 0.7 too high for each such failure, or minus

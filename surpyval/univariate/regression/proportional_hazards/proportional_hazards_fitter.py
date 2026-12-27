@@ -28,10 +28,12 @@ from .._fit_skeleton import (
     optimise_ph,
     uniform_draws,
 )
+from .._how_argument import how_from_df
 from .._log_age import name_of_ours
 from .._regression_fitter import LogLinearRegressionFitter
 from ..kinds import PROPORTIONAL_HAZARD
 from ..parametric_regression_model import ParametricRegressionModel
+from ..regression_data import DataFrameRegressionMixin
 from ..tvc_fit import TVCFitMixin
 
 # The name the PH covariate link had before it became the shared
@@ -669,6 +671,8 @@ class ProportionalHazardsFitter(
         tl: npt.ArrayLike | None = None,
         tr: npt.ArrayLike | None = None,
         w: npt.ArrayLike | float | None = None,
+        *,
+        how: str = "MLE",
     ) -> ParametricRegressionModel:
         """
         Fit the proportional hazards model to the data.
@@ -724,6 +728,23 @@ class ProportionalHazardsFitter(
             and the bootstrap bounds resample the units with their
             weights (see :doc:`/Weighted Data`).
 
+        how : {'MLE', 'MOM', 'MPS'}, optional
+            How the model is fitted. ``'MLE'`` (the default) is maximum
+            likelihood. For a Weibull there are two more, for units
+            that all failed at known ages above 0, with no window and no
+            weights:
+
+            - ``'MOM'``, moments: the coefficients make the ages, each over
+              its fitted mean, 1 on average and unrelated to every
+              covariate; the shape is from how much these ratios spread.
+            - ``'MPS'``: the same coefficients; the baseline is that with
+              the highest product of spacings of the ages brought to one
+              value of the covariates.
+
+            Both have one answer, found without a search or a start. Such a
+            model has bounds by the bootstrap alone, which refits by the
+            same method. See :doc:`/Regression Modelling with SurPyval`.
+
         Returns
         -------
 
@@ -756,7 +777,9 @@ class ProportionalHazardsFitter(
         >>> model.params.round(4)
         array([  0.2377,  15.    ,  -8.6283,  -7.6175, -25.9524,  17.2701])
         """
-        return self._fit(x, Z, c, n, t, init, fixed, center, tl, tr, w)
+        return self._fit(x, Z, c, n, t, init, fixed, center, tl, tr, w, how)
+
+    fit_from_df = how_from_df(DataFrameRegressionMixin.fit_from_df)
 
     def _fit_options(self) -> dict[str, Any]:
         return {

@@ -37,6 +37,7 @@ from ._fit_skeleton import (
 )
 from ._likelihood import regression_neg_ll
 from ._log_age import in_range
+from ._moment_fit import by_likelihood, fit_by_moments
 from ._penalised_fit import PenalisedFitMixin
 from .parametric_regression_model import ParametricRegressionModel
 from .regression_data import DataFrameRegressionMixin, truncation_window
@@ -329,11 +330,28 @@ class LogLinearRegressionFitter(
         tl: npt.ArrayLike | None,
         tr: npt.ArrayLike | None,
         w: npt.ArrayLike | float | None,
+        how: str = "MLE",
     ) -> ParametricRegressionModel:
         """The family's ``fit``, after its decorators have read the
         data: the truncation window from ``t``, ``tl`` and ``tr``, and
-        the maximum likelihood fit."""
+        the maximum likelihood fit, or the one that ``how`` asks for."""
         t = truncation_window(x, t, tl, tr)
+        options = self._fit_options()
+        if not by_likelihood(self, how, options.get("log_linear", True)):
+            return fit_by_moments(
+                self,
+                how,
+                x,
+                Z,
+                c,
+                n,
+                t,
+                init,
+                fixed,
+                center,
+                w,
+                options["reg_model"],
+            )
         return fit_log_linear(
             self,
             x,
@@ -346,5 +364,5 @@ class LogLinearRegressionFitter(
             center,
             w=w,
             kind=self._penalised_kind,
-            **self._fit_options(),
+            **options,
         )
