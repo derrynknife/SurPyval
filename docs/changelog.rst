@@ -1,7 +1,7 @@
 Changelog
 =========
 
-v0.36 (26 December 2026)
+v0.36 (27 December 2026)
 ------------------------
 
 **Upgrading from 0.35.** SurPyval can now prove, for most common models, that a fit is the
