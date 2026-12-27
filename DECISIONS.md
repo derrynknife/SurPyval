@@ -6706,6 +6706,13 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | The second search has a limit on its work. A fit whose second search is cut short keeps what its first search earned. | proposed | It could take many times as long as the fit. | done |
 | Competing-risks data that were refused with "whether there is one is not known" are fitted, with a warning that names the cause and the distribution to fit instead. | proposed | Data are refused only on a proof. | done |
 | Turnbull's variance uses the observed counts for all data. A range or a unit found failed is spread as the estimate has it, a withdrawn unit is not. | proposed | The expected counts gave 95% bounds that held the survival in 79 to 86% of samples where many units were withdrawn early (#2452). | done |
+| A frailty fit whose groups all entered late: an ordinary peak is reported even where the likelihood is higher as the hazards grow without end, as a local maximum with a warning. | proposed | The parameters without end describe nothing. The further search that this needs is made at every such fit with a Weibull or an Exponential baseline, as nothing at the peak shows that it is needed. | done |
+| Whether a frailty fit ran off is asked of the likelihood (no lower, to 1e-6, with the hazards a million times larger and the rest searched again), not of the hazards. | proposed | Large groups and heavy-tailed frailties reach large hazards with a best fit. | done |
+| A frailty fit at a variance of 0 that no proof covers is searched once more from a variance of 2 (2/3 for the positive stable) up to 400 rows, and on request beyond. | proposed | A higher peak can lie above it; the search costs little on small data. | done |
+| `maximum` of a non-parametric estimate is about the curve it reports: a Nelson-Aalen or Fleming-Harrington curve is "not applicable", though Turnbull's masses behind it are a maximum. For CompetingRisks it is about the cumulative incidences, whatever `how`. | proposed | The label is about what the user reads. | done |
+| Turnbull data proven to have no most likely distribution are not refused: the curve is returned with a warning. | proposed | The curve is the usual estimate all the same. | done |
+| Turnbull's slower check runs only on request and stops after a fixed amount of work, not a time. A fit that it beats is not moved. | proposed | The answer is the same on any computer. | done |
+| A margin of 1e-6 of the summed sizes decides the sign in the conditions on destructive tests' readings; within it the answer is "not known" and the fit goes on. | delegated | Rounding could decide it otherwise. | proposed |
 
 ### Data without a best answer: what is refused and what is kept (27 Dec 2026)
 
