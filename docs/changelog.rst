@@ -197,6 +197,9 @@ v0.37 (unreleased)
   proportional odds fits returned a scale of any size without a warning; 0.35 warned. Fits
   with a Weibull, LogLogistic, Gumbel, Logistic or LogNormal baseline warn again when they
   are no better than that limit, except where the scale runs off in one group alone (#2400).
+- Where every unit failed, the warning that a regression has no finite maximum, and the
+  refusal of such data, no longer say that a covariate separates the failures from
+  survivors or from units still running.
 - An accelerated failure time fit with covariates that change (``fit_tvc``), on data without
   a best fit and with covariates far from 0, was refused with "The baseline at Z = 0 cannot
   be represented" and the advice to use ``center=True``, which gives a model but no best fit.
