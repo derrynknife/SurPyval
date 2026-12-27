@@ -15,6 +15,7 @@ from surpyval.recurrent.renewal._derivatives import (
     lifetime_derivatives,
     negated,
 )
+from surpyval.recurrent.renewal._repair_proof import repair_problem
 from surpyval.recurrent.renewal.fit_mixin import RenewalFitMixin
 from surpyval.recurrent.renewal.renewal_model import (
     RenewalModel,
@@ -819,9 +820,17 @@ class GeneralizedRenewal(RenewalBayesMixin, RenewalFitMixin):
         self._refuse_unseen_repair(data, type(self).__name__, "q")
 
         neg_ll = self.create_negll_func(data, dist, kijima=kijima)
+        self._known_maximum(
+            neg_ll,
+            lambda: repair_problem(data, dist, (kijima, 1.0)),
+            type(self).__name__,
+        )
         # result is (very!!) sensitive to the initial value of q
         dist_params0 = self._default_start(
-            lambda: self._initial_dist_params(data, dist), init
+            lambda: self._initial_dist_params(data, dist),
+            init,
+            neg_ll,
+            lambda: self._seed(data, dist),
         )
         res, params = self._fit_restoration_ml(
             data,
