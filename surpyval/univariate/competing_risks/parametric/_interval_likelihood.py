@@ -719,7 +719,8 @@ def ran_off(
             [k for k, _ in gone],
         )
     begins = min(float(dist.support[0]) for dist in dists)
-    if at_a_limit(*rows, begins, found.neg_ll, 1e-6):
+    x, c, n, e, entry = rows
+    if at_a_limit(x, c, n, e, entry, begins, found.neg_ll, near=1e-6):
         return RanOff(
             "the chances of the windows and causes seen come to their shares "
             "in the data, the most that there is, which no laws reach: the "
@@ -749,7 +750,9 @@ def settled(
         found = search()
     gone = ran_off(causes, dists, data, found, rows)
     if gone is not None and not maximum_warnings_quiet():
-        ends = [(found, gone, said)]
+        ends: list[tuple[JointFit, RanOff | None, list]] = [
+            (found, gone, said)
+        ]
         for init in _ordinary(dists, found.params, gone.which, rows):
             with collecting_warnings() as again:
                 other = fit(data, init)

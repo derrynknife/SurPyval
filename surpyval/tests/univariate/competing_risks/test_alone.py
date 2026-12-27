@@ -623,3 +623,19 @@ def test_two_flat_laws_give_the_best_of_the_ends_that_ran_off():
         )
     most = 4 * np.log(0.4) + np.log(0.2)
     assert most - 0.2 < -model.neg_ll() < most
+
+
+def test_a_fit_is_not_refused_because_it_ran_off():
+    """Cause "b" alone has no best law, and the first search passes its
+    checks on the way to a limit: told of, and not refused."""
+    x = [[4, 4], [0, 4], [0, 4], [4, 6], [0, 1]]
+    e = np.array([None, "b", "a", "a", "a"], dtype=object)
+    with pytest.warns(UserWarning, match="No finite maximum"):
+        model = ParametricCompetingRisks.fit(
+            np.array(x, dtype=float),
+            e,
+            c=[1, 2, 2, 2, 2],
+            dist={"a": W, "b": L},
+        )
+    assert model.maximum == "no finite maximum"
+    assert model.neg_ll() == pytest.approx(7.36364, abs=2e-4)

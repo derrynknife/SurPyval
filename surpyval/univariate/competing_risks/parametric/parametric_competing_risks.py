@@ -2949,31 +2949,32 @@ class ParametricCompetingRisks(
         if init is None:
             init, doubts = joint.start(causes, dists, x, c, n, e, t)
         begins = min(float(d.support[0]) for d in dists)
-        found = searched(
-            lambda: joint.settled(
-                causes,
-                dists,
-                data,
+        rows_seen = (x, c, n, e, t[:, 0])
+
+        def first() -> joint.JointFit:
+            # (refused, where the data are too few, by what the first search
+            # comes to: never because it was found to have run off)
+            return searched(
                 lambda: joint.fit(data, init),
-                (x, c, n, e, t[:, 0]),
-            ),
-            lambda fit: (
-                "unverified"
-                if at_a_limit(x, c, n, e, t[:, 0], begins, fit.neg_ll)
-                or gathered(
-                    {
-                        k: d.from_params(p)
-                        for k, d, p in zip(causes, dists, fit.params)
-                    },
-                    causes,
-                    *(x, c, n, e, t[:, 0]),
-                )
-                else fit.maximum
-            ),
-            doubts,
-            "ParametricCompetingRisks.fit",
-            ADVICE,
-        )
+                lambda fit: (
+                    "unverified"
+                    if at_a_limit(*rows_seen, begins, fit.neg_ll)
+                    or gathered(
+                        {
+                            k: d.from_params(p)
+                            for k, d, p in zip(causes, dists, fit.params)
+                        },
+                        causes,
+                        *rows_seen,
+                    )
+                    else fit.maximum
+                ),
+                doubts,
+                "ParametricCompetingRisks.fit",
+                ADVICE,
+            )
+
+        found = joint.settled(causes, dists, data, first, rows_seen)
         fitted = [d.from_params(p) for d, p in zip(dists, found.params)]
         state, gap = found.maximum, None
         if rows is not None and state == reached(True):
