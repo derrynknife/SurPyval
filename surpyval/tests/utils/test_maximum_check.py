@@ -1206,7 +1206,7 @@ def test_a_best_answer_that_exists_is_looked_for_from_other_starts():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = sp.BetaGeometric.fit(**SHORT)
-    assert model.maximum == "not proven" and model.maximum_exists is True
+    assert model.maximum == "verified" and model.maximum_exists is True
     assert model.neg_ll() < stopped.neg_ll() - 1e-4
 
 
@@ -1287,7 +1287,7 @@ def test_a_higher_fit_that_fails_its_checks_says_that_it_stopped_short(
     named = str(said[0].message).partition("near init=")[2].rstrip(".")
     monkeypatch.undo()
     better = sp.BetaGeometric.fit(**SHORT, init=json.loads(named))
-    assert better.maximum == "not proven"
+    assert better.maximum == "verified"
     assert better.neg_ll() < model.neg_ll() - 1e-4
     assert model.to_dict()["stopped_short"] == "short"
     assert "stopped short of it" in model.maximum_check().why

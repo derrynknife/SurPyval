@@ -492,7 +492,7 @@ def test_failures_at_known_ages_have_a_best_second_stage():
     at a rate of 2,308, and said that there was none."""
     x = Weibull.random(100, 10, 0.8, random_state=3)
     model = Hypoexponential.fit(x, stages=2)
-    assert model.maximum_exists and model.maximum == "not proven"
+    assert model.maximum_exists and model.maximum == "verified"
     a, b = model.params
 
     def log_likelihood(a, b):
