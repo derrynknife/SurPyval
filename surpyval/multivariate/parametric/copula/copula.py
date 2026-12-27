@@ -2016,23 +2016,27 @@ class Copula(ToldApart):
         for i in peaks:
             if not onp.isfinite(values[i]):
                 continue
-            low, high = (
-                places[max(i - 1, 0)],
-                places[min(i + 1, len(places) - 1)],
-            )
-            ended_there = low < theta[0] < high and values[i] >= here
-            if ended_there and i not in ends:
+            last = len(places) - 1
+            around_it = [(max(i - 1, 0), min(i + 1, last))]
+            if i in ends:
+                # (a peak can be hidden between the two places before an end)
+                around_it.append((1, 2) if i == 0 else (last - 2, last - 1))
+            elif values[i] >= here and (
+                places[i - 1] < theta[0] < places[i + 1]
+            ):
                 # (the peak that the search ended on)
                 continue
-            top = minimize_scalar(
-                lost,
-                bounds=(low, high),
-                method="bounded",
-                options={"xatol": 1e-9 * max(1.0, abs(places[i]))},
-            )
-            for value, found in ((places[i], values[i]), (top.x, top.fun)):
-                if found < best:
-                    best, at = found, float(value)
+            if values[i] < best:
+                best, at = values[i], places[i]
+            for low, high in around_it:
+                top = minimize_scalar(
+                    lost,
+                    bounds=(places[low], places[high]),
+                    method="bounded",
+                    options={"xatol": 1e-9 * max(1.0, abs(places[i]))},
+                )
+                if top.fun < best:
+                    best, at = top.fun, float(top.x)
         if at is None:
             return None
         return self._onto_closed_bounds(onp.array([at]), natural)
