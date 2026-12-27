@@ -50,7 +50,8 @@ SMALL = 1e-4
 
 #: A value with less than this of its margin beyond it, or before it, is
 #: taken here too (the probabilities stop at 1e-10, and next to 1 they have
-#: half of their digits here)
+#: half of their digits here). The likelihood alone does this: the fitted
+#: model's own functions (``sf`` and the others) still stop there (#2429)
 FAR = 1e-8
 
 #: A window with less than this of the units still running at its start, or
