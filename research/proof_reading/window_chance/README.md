@@ -16,3 +16,4 @@ Read at f87605c0c beside 7ae6e0bba.
 - `same.py OUT.json`: 240 ordinary fits, to the last digit.
 - `crv.py OUT.json FROM TO`: causes with small shapes at inspections;
   `stuck.py`, `stuck2.py`, `nan.py`: where such fits are still "unverified".
+- `split2.py MPMATH`: each cause by itself for laws that spread out without end (at 9352074f8; needs `digits.py` beside it).
