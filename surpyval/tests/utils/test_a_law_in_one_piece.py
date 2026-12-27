@@ -392,7 +392,7 @@ def test_a_law_that_is_nearly_the_same_is_refused():
         sp.Weibull.fit(x, c=C).neg_ll(), abs=1e-7
     )
     # each answer is asked anew, where it is wanted
-    with pytest.raises(ValueError, match=r"def Hf\(self, x"):
+    with pytest.raises(ValueError, match=r"hf at 2000 is 1.*def Hf\(self, x"):
         law.sf(2000.0, 1500, 1)
 
 

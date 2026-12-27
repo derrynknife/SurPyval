@@ -524,9 +524,12 @@ def _slope(law: Any, whole: str, rate: str, x: Any, params: Any) -> Any:
 _AGREES = 1e-6
 
 
-def _agrees(law: Any, made: Any, name: str, x: Any, params: Any) -> bool:
-    """Whether the function ``name`` of ``law``, which the user wrote, is that
-    of the family (``made``, an object of it) at the ages ``x`` that are
+def _differs(
+    law: Any, made: Any, name: str, x: Any, params: Any
+) -> "str | None":
+    """Where the function ``name`` of ``law``, which the user wrote, is not
+    that of the family (``made``, an object of it), in words; ``None`` where
+    it is the same at the ages ``x`` that are
     asked for and the parameters ``params``, and at the ages by which 10%,
     50% and 90% have failed at those (of a process, at half of ``x``). Only
     ages at which the family has a cumulative hazard of 1e-8 to 30 are
@@ -551,9 +554,17 @@ def _agrees(law: Any, made: Any, name: str, x: Any, params: Any) -> bool:
                 size = np.maximum(size, 1.0)
             asked = (whole > 1e-8) & (process | (whole < 30))
             asked = asked & np.isfinite(ours)
-            if np.any(asked & ~(np.abs(theirs - ours) <= _AGREES * size)):
-                return False
-    return True
+            off = asked & ~(np.abs(theirs - ours) <= _AGREES * size)
+            if np.any(off):
+                at, one, other = (
+                    np.broadcast_to(v, np.shape(off))[off].flat[0]
+                    for v in (age, theirs, ours)
+                )
+                return (
+                    f"{name} at {float(at):.6g} is {float(one):.6g}, and the "
+                    f"family's {float(other):.6g}"
+                )
+    return None
 
 
 _AT = (0.1, 0.5, 0.9)
@@ -565,20 +576,22 @@ def _not_settled(name: str, failing: "list[str]", needed: str) -> Any:
     written in another way, and refused where they are not."""
 
     def of_the_family(self: Any, x: Any, *params: Any) -> Any:
-        made = _as_made(family_of(self))  # type: ignore[arg-type]
+        made = _as_made(family_of(self))
         try:
-            same = made is not None and all(
-                _agrees(self, made, theirs, x, params) for theirs in failing
-            )
+            where = [
+                _differs(self, made, theirs, x, params)
+                for theirs in (() if made is None else failing)
+            ]
         except TypeError:  # (it has other parameters)
-            same = False
-        if same:
+            where = ["it has other parameters"]
+        if made is not None and not any(where):
             return getattr(made, name)(x, *params)
+        found = "".join([f": {w}" for w in where if w][:1])
         called = " and ".join(failing)
         raise ValueError(
             f"The law of {self.name} has its own {called}, and nothing that "
             f"{_SAYS[needed]}, so its {name} is not known (that of the "
-            "family does not go with it). Define def "
+            f"family does not go with it{found}). Define def "
             f"{needed}(self, x, *params) too; where that is still the "
             f"family's, let it return super().{needed}(x, *params)."
         )
