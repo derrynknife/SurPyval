@@ -47,7 +47,7 @@ Array = npt.NDArray
 FAMILIES = {"Logistic_": False, "LogLogistic_": True}
 
 #: Points of the grid for each factor of ten of ``b``, and its first
-_A_DECADE, _FIRST = 12, -3.0
+_A_DECADE, _FIRST = 24, -3.0
 #: The step in ``a``, the most points of it at one ``b``, and how far beyond
 #: the ages it goes besides the log of the units
 _STEP, _MOST, _BEYOND = 0.5, 600, 5.0
@@ -211,16 +211,18 @@ def likelihood(ages: Ages, b: npt.ArrayLike, a: npt.ArrayLike) -> Array:
         return _parts(ages, np.asarray(b, float), np.asarray(a, float))[0]
 
 
-def _grid(ages: Ages, between: "tuple[float, float] | None") -> Array:
+def _grid(ages: Ages, between: "tuple[float | None, float | None]") -> Array:
     """The ``b`` to look at: from where the law is level across all the ages
     to where it is gathered between the two that are the nearest, and no
     further than ``between``."""
     gaps = np.diff(ages.y)
     near = float(np.min(gaps[gaps > 1e-9], initial=1.0))
     low, high = _FIRST, float(np.log10(30.0 / near))
-    if between is not None:
+    if between[0] is not None:
         low = max(low, float(np.log10(between[0])))
-        high = max(min(high, float(np.log10(between[1]))), low + 0.1)
+    if between[1] is not None:
+        high = min(high, float(np.log10(between[1])))
+    high = max(high, low + 0.1)
     return np.logspace(low, high, int(np.ceil((high - low) * _A_DECADE)) + 1)
 
 
@@ -337,10 +339,12 @@ def _humps(ages: Ages, b: Array, best: _Best) -> Array:
 def _climb(ages: Ages, b: Array, a: Array) -> "tuple[Array, ...]":
     """From each member up to the peak above it, by Newton's steps in the log
     of ``b`` and in ``a``, damped until each goes up: the members, their
-    log-likelihoods, and whether each is a peak."""
-    x = np.log(b)
+    log-likelihoods, and whether each is a peak. The ``a`` are measured from
+    where each begins, as its place hardly moves while ``b`` does."""
+    x, place = np.log(b), a / b
+    a = np.zeros(len(b))
     damp = np.full(len(x), 1e-3)
-    now = _parts(ages, np.exp(x), a)
+    now = _about(ages, np.exp(x), a, place)
     for _ in range(_STEPS):
         value, gx, ga, xx, xa, aa = _in_logs(np.exp(x), now)
         # (the damping in units of the bends themselves)
@@ -353,7 +357,7 @@ def _climb(ages: Ages, b: Array, a: Array) -> "tuple[Array, ...]":
         da = -(p * ga - xa * gx) / whole
         far = np.maximum(np.maximum(np.abs(dx) / 0.5, np.abs(da) / 2.0), 1.0)
         dx, da = dx / far, da / far
-        to = _parts(ages, np.exp(x + dx), a + da)
+        to = _about(ages, np.exp(x + dx), a + da, place)
         up = to[0] >= value
         # (a last step can lose a digit of the log-likelihood)
         small = np.abs(dx) + np.abs(da) < 1e-9 * (1.0 + np.abs(a))
@@ -362,7 +366,7 @@ def _climb(ages: Ages, b: Array, a: Array) -> "tuple[Array, ...]":
         now = tuple(np.where(up, new, old) for new, old in zip(to, now))
         damp = np.where(up, damp * 0.1, np.minimum(damp * 10.0, 1e12) + 1e-9)
         damp = np.where(up & (damp < 1e-9), 0.0, damp)
-        if np.all(small):
+        if np.all(small & (damp <= 1e-3)):
             break
     value, gx, ga, xx, xa, aa = _in_logs(np.exp(x), now)
     level = 0.5 * (xx + aa) + np.hypot(0.5 * (xx - aa), xa)
@@ -372,7 +376,17 @@ def _climb(ages: Ages, b: Array, a: Array) -> "tuple[Array, ...]":
     whole = np.where(top, xx * aa - xa * xa, 1.0)
     top &= np.abs(aa * gx - xa * ga) <= _NEAR * whole
     top &= np.abs(xx * ga - xa * gx) <= _NEAR * whole
-    return np.exp(x), a, value, top
+    return np.exp(x), a + np.exp(x) * place, value, top
+
+
+def _about(
+    ages: Ages, b: Array, a: Array, place: Array
+) -> "tuple[Array, ...]":
+    """:func:`_parts` at ``b`` and ``a + b place``, with the derivatives for
+    that ``a``."""
+    value, gb, ga, bb, ab, aa = _parts(ages, b, a + b * place)
+    turned = bb + 2.0 * place * ab + place * place * aa
+    return value, gb + place * ga, ga, turned, ab + place * aa, aa
 
 
 def _in_logs(b: Array, parts: "tuple[Array, ...]") -> "tuple[Array, ...]":
@@ -420,10 +434,11 @@ def member_at(ages: Ages, params: npt.ArrayLike) -> "tuple[float, float]":
 
 
 def every_peak(
-    ages: Ages, between: "tuple[float, float] | None" = None
+    ages: Ages, between: "tuple[float | None, float | None]" = (None, None)
 ) -> "list[tuple[Array, float]]":
     """The peaks that are found, the highest first: the parameters and the
-    log-likelihood of each. ``between`` are two ``b`` to look between.
+    log-likelihood of each. ``between`` are two ``b`` to look between,
+    ``None`` for no end.
 
     Of many ages the humps are looked for with ages next to one another put
     together, and climbed from with all: one that only the ages themselves

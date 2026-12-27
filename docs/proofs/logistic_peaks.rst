@@ -113,10 +113,10 @@ So the peaks are the humps of at most :math:`(S + 1) / 2` curves over :math:`b`.
 What a fit does
 ---------------
 
-``fitters/_logistic_peaks.py``. For a grid of :math:`b`, every sign change of :math:`\ell_a` is looked for: with :math:`S \le 1` between the two ends of a long
+``fitters/_logistic_peaks.py``. For a grid of :math:`b`, between two of them given by Theorems 5 and 6 where they give one, every sign change of :math:`\ell_a` is looked for: with :math:`S \le 1` between the two ends of a long
 stretch, as Theorem 1 (b) leaves one, and otherwise on a grid of :math:`a` with half the unit of the law for its step. Each best :math:`a` keeps the stretch between the
 two lowest points about it, its hill. One that is no lower than the same hill at the :math:`b` next to it, on both sides, is climbed from, in :math:`b` and :math:`a` at
-once. What the climbs reach is a peak if the matrix of second derivatives is negative definite there by more than rounding and Newton's step is next to 0.
+once, with :math:`a` measured from its own place. What the climbs reach is a peak if the matrix of second derivatives is negative definite there by more than rounding and Newton's step is next to 0.
 
 *This is a search and not a proof* (that is the next section). It can miss a hump between two points of its grids, and of more than 300 different ages one that shows only with all of them apart. Peaks 50 and more below some member are not looked for.
 

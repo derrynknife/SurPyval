@@ -286,30 +286,33 @@ def _beside(s: _Sum, b: Array, h: Array, far: float) -> Array:
     return out + down + s.density + _allowed(s, b + h, reach)
 
 
-def _between(s: _Sum, level: float, b: float) -> "tuple[float, float] | None":
+def _between(
+    s: _Sum, level: float, b: float
+) -> "tuple[float | None, float | None]":
     """Two ``b`` on either side of ``b`` beyond which no member is as high as
-    ``level``; ``None`` where they are not to be had."""
+    ``level``; ``None`` for one that is not to be had."""
     low, high, large = min(0.1, b / 10.0), max(4.0 * b, 20.0), _large(s)
+    ends: "list[float | None]" = [None, None]
     for _ in range(60):
         if _small(s, low) < level:
+            ends[0] = low
             break
         low *= 0.25
-    else:
-        return None
     for _ in range(60):
         if _above(s, large, high) < level:
-            return low, high
+            ends[1] = high
+            break
         high *= 1.5
-    return None
+    return ends[0], ends[1]
 
 
 #: How far below the best of a few members a peak is no longer looked for
 _NO_INTEREST = 50.0
 
 
-def where_to_look(ages: Ages) -> "tuple[float, float] | None":
+def where_to_look(ages: Ages) -> "tuple[float | None, float | None]":
     """The ``b`` between which every peak is that is not ``_NO_INTEREST``
-    lower than a member; ``None`` where that is not known."""
+    lower than a member; ``None`` for one that is not known."""
     b = np.repeat(np.logspace(-1.0, 2.0, 13), 13)
     a = b * np.tile(np.linspace(-0.6, 0.6, 13), 13)
     with np.errstate(all="ignore"):
@@ -334,12 +337,12 @@ def prove(
     if _EXPECTED * each > most:
         return Ceiling(None, "the proof takes too much work", 0)
     with np.errstate(all="ignore"):
-        ends = _between(s, level, b)
-        if ends is None:
+        low, high = _between(s, level, b)
+        if low is None or high is None:
             return Ceiling(None, "a simpler law is near", 0)
-        many = int(np.ceil(np.log(ends[1] / ends[0]) / _WIDTH))
-        edges = np.geomspace(*ends, many + 1)
-        edges[0], edges[-1] = ends
+        many = int(np.ceil(np.log(high / low) / _WIDTH))
+        edges = np.geomspace(low, high, many + 1)
+        edges[0], edges[-1] = low, high
         work = 0
         for far in _BEYOND:
             strips, used = _strips(s, edges, far, level, most - work)

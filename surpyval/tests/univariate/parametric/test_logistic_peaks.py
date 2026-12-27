@@ -200,6 +200,24 @@ def test_no_climb_finds_another_peak(seed):
         assert any(np.allclose(params, p, rtol=1e-3) for p in found)
 
 
+def test_a_steep_peak_is_climbed_from_anywhere_near():
+    # (at a shape of 398, with the place all but tied to it, the steps came to
+    # an end before the top)
+    data = sp.SurpyvalData(
+        x=[65.2, 21.3], n=[28, 32], tl=[64.8, 20.0], tr=[inf, 21.31]
+    )
+    ages = lp.ages_of(sp.LogLogistic, data)
+    ((params, value),) = lp.every_peak(ages)
+    b, a = lp.member_at(ages, params)
+    for more in np.linspace(-0.2, 0.2, 9):
+        to = np.array([b * np.exp(more)])
+        at = lp._best_places(ages, to)
+        k = [int(np.argmax(lp.likelihood(ages, to[at.of], at.a)))]
+        with np.errstate(all="ignore"):
+            _, _, found, top = lp._climb(ages, to[at.of[k]], at.a[k])
+        assert top[0] and found[0] == pytest.approx(value, abs=1e-9)
+
+
 def test_a_slope_that_levels_off_is_no_peak():
     # As the scale falls to 0 the likelihood rises to a limit
     data = sp.SurpyvalData(
