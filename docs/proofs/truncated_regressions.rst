@@ -733,6 +733,14 @@ concave, by the first page's Lemma 1. Suppose that at the point halfway between 
 range. An exact failure gives :math:`\beta = 0` from :math:`\log b`, and then :math:`x_i' \kappa = 0` from :math:`\log \varphi`. So either way the equation holds at every finite end, and with an exact failure :math:`\beta = 0`. Every row has a finite end, as it says something, so then :math:`x_i' \kappa = 0` for each, and
 :math:`\kappa = 0` by the full rank. Without one, the hypothesis gives :math:`(\kappa, \beta) = 0`. In each case the half-space :math:`b > 0` is convex, and the coordinates are one-to-one and smooth. :math:`\blacksquare`
 
+**Corollary 13.** (*the shape is known, as an Exponential's is*). *Let* :math:`b` *be held at any value above 0, the covariates have full rank, and the law be the smallest value's. If each row is an exact failure or a unit still running, in a window without an
+upper end, with* :math:`l < s` *as always, then* :math:`\ell` *is strictly concave in* :math:`k`. *So it has at most one point with a slope of 0, and such a point is its only highest.*
+
+*Proof.* With :math:`b` held the coordinates of Lemma 6 are :math:`k` and a constant, :math:`\log b`, added to its first entry. In them a row is linear, :math:`\mu + b s` or 0, less :math:`H_{ls}`, as in the proof of Theorem 10 (a). The second derivative of :math:`H_{ls}` along
+:math:`\kappa` is :math:`(x_i' \kappa)^2 \int_l^s e^{\mu + b v} dv`, with :math:`s > l`. If that is 0 for every row, :math:`x_i' \kappa = 0` for each, so :math:`\kappa = 0` by the full rank. :math:`\blacksquare`
+
+(Whether there is a highest point is another question. For an Exponential without windows Theorem 8 says exactly when; with late entry it gives a condition that is enough, and a kind of data that has none. Without windows, for all rows, the corollary is on the page ``regressions``, Theorem 6.)
+
 **Theorem 11.** (*exact both ways for these kinds, where every unit entered late too*). *Let the data be of the kind (a) or (b) of Theorem 10, with covariates of full rank. In the coordinates
 used there, let* :math:`\ell` *be continued to* :math:`b = 0`, *or* :math:`q = 0`, *by its limit: the laws there are those with a hazard that is constant in* :math:`v` *for (a), and with a
 density* :math:`e^{-\mu v}` *cut to the window for (b); a row whose window is open on the side where such a law has no end adds* :math:`-\infty`. *There is a highest point if and only if*

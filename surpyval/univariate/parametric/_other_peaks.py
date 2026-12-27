@@ -22,7 +22,7 @@ from .fitters._one_curve import Top, others
 from .fitters._truncated_limits import higher
 
 #: The level of the region that a peak is told of within, at the fit.
-_LEVEL = 0.95
+LEVEL = 0.95
 
 
 class OtherPeak(NamedTuple):
@@ -107,7 +107,7 @@ def warn_of_a_near_one(
         return
     names = model.dist.parameter_names if names is None else names
     params = model.params if params is None else params
-    region = float(chdtri(len(names), 1.0 - _LEVEL))
+    region = float(chdtri(len(names), 1.0 - LEVEL))
     near = [p for p in peaks if 2.0 * p.below < region]
     if not near:
         return
@@ -123,7 +123,7 @@ def warn_of_a_near_one(
         f"well. The fit is the better, {in_words(names, params)}; the "
         f"likelihood has another peak at {in_words(names, at(first))}, "
         f"whose log-likelihood is only {first.below:.3g} lower{also}. That is "
-        f"inside the {_LEVEL:.0%} likelihood region of the parameters, so the "
+        f"inside the {LEVEL:.0%} likelihood region of the parameters, so the "
         "data do not rule it out. Standard errors, Wald bounds and one "
         "likelihood-ratio bound describe the fit's own peak alone: "
         "model.solution.compare() sets what each peak says side by side.",

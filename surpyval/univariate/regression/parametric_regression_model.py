@@ -21,7 +21,6 @@ from surpyval.univariate.parametric._other_peaks import (
 from surpyval.univariate.parametric._other_peaks import (
     from_entry as saved_peaks,
 )
-from surpyval.univariate.parametric._other_peaks import to_entry as peaks_entry
 from surpyval.utils.covariates import loaded_coefficient_names
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.errors import NotAvailable
@@ -53,6 +52,7 @@ from ._concordance import ConcordanceMixin
 from ._count_life import check_saved_on_counts, is_discrete
 from ._covariate_link import CovariateLink
 from ._inference import InferenceMixin
+from ._optima import HasOptimaMixin
 from ._partial_effects import PartialEffectsMixin
 from ._penalised import PenalisedModelMixin
 from ._prediction import (
@@ -248,6 +248,7 @@ class ParametricRegressionModel(
     InferenceMixin,
     ConcordanceMixin,
     InformationCriteriaMixin,
+    HasOptimaMixin,
     DiagnoseMixin,
     SerialisableMixin,
     PredictsRecordsMixin,
@@ -631,7 +632,7 @@ class ParametricRegressionModel(
         out.update(maximum_entry(self.maximum, self.maximum_gap))
         if self._no_highest_point:
             out["no_highest_point"] = True
-        out.update(peaks_entry(self._other_peaks))
+        out.update(self._optima_to_save())
         out.update(held_entry(self.held_at))
         out.update(self._penalty_entry())
         # The sample size of bic() and aic_c(), which the restored model,
@@ -910,6 +911,7 @@ class ParametricRegressionModel(
             out._neg_ll = float(model_dict["_neg_ll"])
         out.maximum = restored_maximum(model_dict)
         out._other_peaks = saved_peaks(model_dict)
+        out._restore_optima(model_dict)
         out.maximum_gap = restored_gap(model_dict)
         out._no_highest_point = bool(model_dict.get("no_highest_point"))
         out.held_at = restored_held(model_dict)
@@ -2948,6 +2950,9 @@ class ParametricRegressionModel(
         "res",
         "maximum_gap",
         "_other_peaks",
+        "_n_optima",
+        "_optima_of",
+        "_optima_proven",
         "fun",
         "_neg_ll",
         "_aic",

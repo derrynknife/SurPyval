@@ -6,6 +6,7 @@ A number is known in two ways, which are kept apart: a theorem says that there
 is one peak at most; or a search found that many, which says nothing of
 others, and is never called the number there are."""
 
+import re
 import warnings
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
@@ -21,11 +22,11 @@ from surpyval.utils.maximum_check import (
 )
 from surpyval.utils.no_maximum import maximum_warnings_quiet
 from surpyval.utils.solution import HasOptima, OptimaCount
-from surpyval.utils.theorems import is_read
+from surpyval.utils.theorems import is_read, theorems_in
 from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.weights import mean_weight
 
-from ._other_peaks import _LEVEL, OtherPeak, warn_of_a_near_one
+from ._other_peaks import LEVEL, OtherPeak, warn_of_a_near_one
 from .fitters._curve_count import FAMILIES, count, is_at_none, missing, places
 from .fitters._one_curve import curve_of, follow, member_at, params_at
 from .fitters._truncated_maximum import rows_of, truncated_rows
@@ -151,7 +152,7 @@ def known_of(model: Any) -> OptimaCount:
                 1,
                 "exactly",
                 "there is a best answer, and one peak at most",
-                _together(theorem, there),
+                together(theorem, there),
             )
         return OptimaCount(
             1,
@@ -292,19 +293,34 @@ def _say_better(model: Any, peak: OtherPeak) -> None:
     )
 
 
-def _together(one: str, other: str) -> str:
-    """The names of two theorems as one, the page named once if it is the
-    same."""
-    if one == other:
-        return one
-    (page, first), (again, second) = one.split(": "), other.split(": ")
-    if page != again:
-        return f"{one}; {other}"
-    numbers = f"{first} {second}".replace("Theorems", "").replace(
-        "Theorem", ""
-    )
-    every = numbers.replace(",", " ").replace(" and ", " ").split()
-    return f"{page}: Theorems {', '.join(every[:-1])} and {every[-1]}"
+def together(one: str, other: str) -> str:
+    """The names of two theorems, or of several, as one: each page and kind
+    once, with its numbers in order.
+
+    Examples
+    --------
+    >>> from surpyval.univariate.parametric._optima import together
+    >>> together("p/a: Theorem 10", "p/a: Theorems 2 and 4a")
+    'p/a: Theorems 2, 4a and 10'
+    >>> together("p/a: Corollary 13", "p/a: Theorem 8")
+    'p/a: Corollary 13; p/a: Theorem 8'
+    """
+    of: dict[str, list[tuple[int, str]]] = {}
+    for name in sorted(theorems_in(one) | theorems_in(other)):
+        head, _, number = name.rpartition(" ")
+        size = int(re.sub(r"\D", "", number) or 0)
+        of.setdefault(head, []).append((size, number))
+    both, said = f"{one}; {other}", []
+    # (a page and a kind at a time, in the order named)
+    for head in sorted(of, key=both.find):
+        *most, last = [number for _, number in sorted(of[head])]
+        if not most:
+            said.append(f"{head} {last}")
+        elif head.endswith("y"):
+            said.extend(f"{head} {number}" for number in (*most, last))
+        else:
+            said.append(f"{head}s {', '.join(most)} and {last}")
+    return "; ".join(said)
 
 
 def _one_rate_has_a_best(model: Any) -> bool:
@@ -385,7 +401,7 @@ def compared(model: Any, at: "npt.ArrayLike | None") -> "pd.DataFrame":
     """``model.solution.compare(at)``."""
     import pandas as pd
 
-    ages = _ages(at)
+    ages = ages_of(at)
     peaks = model.solution.optima
     try:
         top = -float(model.neg_ll())
@@ -396,7 +412,7 @@ def compared(model: Any, at: "npt.ArrayLike | None") -> "pd.DataFrame":
     if at_none:
         # (the first is the best of the optima, and not the fit)
         top -= min(peak.below for peak in model._other_peaks)
-    region = float(chdtri(len(model.params), 1.0 - _LEVEL))
+    region = float(chdtri(len(model.params), 1.0 - LEVEL))
     rows = []
     for k, peak in enumerate(peaks):
         own = k == 0 and not at_none
@@ -410,11 +426,11 @@ def compared(model: Any, at: "npt.ArrayLike | None") -> "pd.DataFrame":
         inside = None if model.weighted else 2.0 * peak.below_best < region
         row["in_95_region"] = pd.NA if inside is None else inside
         with np.errstate(all="ignore"):
-            row["B10"] = _number(lambda: one.qf(0.1))
-            row["median"] = _number(lambda: one.qf(0.5))
-            row["mean"] = _number(one.mean)
+            row["B10"] = number_of(lambda: one.qf(0.1))
+            row["median"] = number_of(lambda: one.qf(0.5))
+            row["mean"] = number_of(one.mean)
             for name, age in ages:
-                row[name] = _number(lambda: one.sf(age))
+                row[name] = number_of(lambda: one.sf(age))
         rows.append(row)
     first = 1 if at_none else "fit"
     names = pd.Index([first, *range(2, len(rows) + 1)], name="optimum")
@@ -422,7 +438,7 @@ def compared(model: Any, at: "npt.ArrayLike | None") -> "pd.DataFrame":
     return table.set_axis(names, axis="columns")
 
 
-def _ages(at: "npt.ArrayLike | None") -> "list[tuple[str, float]]":
+def ages_of(at: "npt.ArrayLike | None") -> "list[tuple[str, float]]":
     """The names of the columns for the ages ``at``, and the ages."""
     if at is None:
         return []
@@ -438,7 +454,7 @@ def _ages(at: "npt.ArrayLike | None") -> "list[tuple[str, float]]":
     return [(f"sf({age:.15g})", float(age)) for age in dict.fromkeys(ages)]
 
 
-def _number(value: Callable[[], Any]) -> float:
+def number_of(value: Callable[[], Any]) -> float:
     """A number that a model gives, and ``nan`` where it has none."""
     try:
         return float(np.asarray(value(), dtype=float).reshape(-1)[0])
