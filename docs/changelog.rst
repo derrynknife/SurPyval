@@ -682,6 +682,12 @@ v0.37 (unreleased)
   said so; other fits do not change.
 - A ``LogNormalPO`` with a covariate far from 0, such as a year, could stop far below its
   best fit, with a warning. In one case it now ends 32 higher in log-likelihood.
+- A regression without a finite maximum names, in its warning, only the parameters that have
+  to run off for the likelihood to reach its limit. It could name a coefficient whose value
+  makes no difference there, and which one it named could depend on the processor.
+- Bootstrap bounds on the survival of a degradation model, at a stress where a resample had
+  no failures, take that resample at its limit, a survival of 1, and no longer a little
+  short of it by an amount that depended on the processor.
 
 v0.36 (27 December 2026)
 ------------------------
