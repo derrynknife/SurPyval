@@ -36,3 +36,9 @@ The page is `docs/proofs/rows.rst`, the tests
 Found by reading the syntax trees for a comparison of a name `c` with a code: about 360
 functions outside the tests. The page names those that make the terms, the numbers at
 risk or the verdict of a fit. The rest are starts, plots, summaries and messages.
+
+## The second reading
+
+Turnbull's bounds shrink with units running at 0, for every estimator: the variance is
+worked out from numbers at risk that have the silent units spread over the failures' ages.
+Where some row reaches below 0, a unit running at 0 is not silent for Turnbull's estimate.
