@@ -193,6 +193,16 @@ v0.37 (unreleased)
   margins where one series is half the other. The fit ended at a dependence of some 10^15
   (a correlation of 1) with a warning that there is no finite maximum, as the last digits of
   the margins hid that the probabilities are the same.
+- **A WeibullPH or WeibullAFT fit without truncation, a penalty or fixed parameters is
+  worked out directly**, by Newton's steps on a likelihood that has one peak, for failures,
+  running units and units found failed by an age or between two. On one computer 2,000 rows
+  and 5 covariates took 22 ms for 112, and 200 bootstrap refits 3 s for 22. Each fit says
+  how far it can be from the best (``maximum_gap``), and ``model.optimizer`` is
+  ``"direct"``. Estimates can move in the 5th to 7th digit, towards the maximum. A starting
+  point given as ``init`` is not needed for these fits and not used, and ``model.res`` has
+  no ``jac``, ``hess_inv`` or ``njev`` for them (#2431).
+- The standard errors of their coefficients and shape stay right where two covariates are
+  nearly equal; they could be about 1% off (#2431).
 
 **Fixed.**
 

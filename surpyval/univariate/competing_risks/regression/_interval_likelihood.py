@@ -81,6 +81,7 @@ from surpyval.univariate.regression.kinds import (
 from surpyval.univariate.regression.royston_parmar_regression import (
     RoystonParmarRegression,
 )
+from surpyval.utils.aliases import is_own
 from surpyval.utils.covariates import coefficient_floor
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
@@ -1276,6 +1277,7 @@ def _place(
                 [v for v in verdict.runaway if v in names],
                 tuple(v for v in verdict.baseline if v in names),
                 tuple(names[:k_dist]),
+                ours=is_own(template.model),
             )
             J[block, block] = move
         model = template.with_params(at)
