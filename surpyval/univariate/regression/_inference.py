@@ -381,7 +381,12 @@ class InferenceMixin:
         elif info is not None and _same_point(info[0], point):
             if len(info) == 3:
                 # (a fit solved without a search has the inverse as well)
-                return info[2].copy()
+                known = info[2]
+                least = np.finfo(float).tiny
+                fits = np.all(np.isfinite(known)) and np.all(
+                    np.diag(known) >= least
+                )
+                return known.copy() if fits else None
             H = info[1]
         if H is None:
             H = self._numerical_information(p_hat, center, free, step)

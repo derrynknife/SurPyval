@@ -136,6 +136,18 @@ def test_standard_errors_of_covariates_that_are_nearly_equal():
     )
 
 
+@pytest.mark.parametrize("unit", [1e-170, 1e250])
+def test_a_variance_out_of_range_is_said(unit):
+    """The variance of the scale is 0 or infinite in floating point."""
+    rng = np.random.default_rng(3)
+    Z = rng.normal(size=(30, 1))
+    x = 10 * rng.weibull(1.5, 30) * np.exp(-0.4 * Z[:, 0])
+    model = sp.WeibullPH.fit(x * unit, Z)
+    assert model.optimizer == "direct"
+    with pytest.warns(UserWarning, match="covariance"):
+        assert np.all(np.isnan(model.standard_errors()))
+
+
 def _pieces(seed, rows="mixed"):
     """The units as they are looked at, and the best place."""
     x, Z, c, n = sample(seed, rows)
