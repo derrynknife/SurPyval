@@ -474,6 +474,16 @@ def test_a_fit_that_ended_at_no_peak_is_none_of_the_optima():
         np.testing.assert_allclose(days, best.params / [2, 1], rtol=1e-4)
 
 
+def test_a_fit_with_no_optimum_at_all_has_no_table(monkeypatch):
+    model = _moved([14.0, 1.2])
+    none = cc.Counted(0, "", 0, ())
+    monkeypatch.setattr(table, "count", lambda *args: none)
+    assert model.solution.count_optima()[:2] == (0, "exactly")
+    assert model.solution.optima == [] and str(model.solution)
+    with pytest.raises(sp.utils.errors.NotAvailable, match="give none"):
+        model.solution.compare()
+
+
 def test_each_peak_found_is_shown_to_be_a_counted_one():
     curve = _curve(**THREE)
     near = [oc.member_at(curve, top.params)[0] for top in oc.every_peak(curve)]

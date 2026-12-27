@@ -514,6 +514,8 @@ side.
                 "this fit ended at none: its likelihood has no finite maximum "
                 "that the search found"
             )
+        elif self.optima == []:
+            why = "a count shows that these data give none"
         elif measure != "likelihood":
             why = f"this fit was made by another measure ({measure})"
         else:

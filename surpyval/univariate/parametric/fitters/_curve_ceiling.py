@@ -604,6 +604,9 @@ def _above(side: Side, B: float) -> float:
     if not q < p:
         # (one age explains every row)
         return np.inf
+    if not np.all(curve.before[exact] > 0):
+        # (the theorem has each known age after the start of its window)
+        return np.inf
     # Plain numbers, and a margin far beyond their rounding
     first, last = early & (end == q), late & (start == p)
     G, N = 0.5 * (p - q), float(np.sum(n[exact]))
