@@ -874,10 +874,13 @@ class _Search:
         nat = self.to_nat(u, self.n_beta, _AUTOGRAD)
         return self.fitter._neg_ll_of(nat, self.data, self.n_beta, _AUTOGRAD)
 
-    def start_from(self, u0: npt.NDArray, say: bool = True) -> tuple:
+    def start_from(
+        self, u0: npt.NDArray, say: bool = True, by_slopes: bool = False
+    ) -> tuple:
         """The maximum found from ``u0``, and whether the variance is held
         at 0 there. A maximum that is not verified is warned of, where to
-        ``say`` it."""
+        ``say`` it. Only ``by_slopes``, it gives up with an error where the
+        gradient does not lead to one."""
         res = None
         with np.errstate(all="ignore"):
             # The gradient ladder first, on the likelihood's exact gradient,
@@ -895,6 +898,8 @@ class _Search:
                 ):
                     res = _settle_on_zero_variance(self.plain, fast)
                     converged = True
+            if res is None and by_slopes:
+                raise ValueError("the search did not settle")
             if res is None:
                 res = minimize(
                     self.plain,
@@ -938,9 +943,22 @@ class _Search:
             say_verdict(verdict)
         return verdict, held
 
+    def again_from(self, nat: npt.NDArray) -> "tuple | None":
+        """:meth:`start_from` the natural parameters ``nat``, for a second
+        search beside one that has an answer: it says nothing of its own, and
+        ``None`` where the gradient does not lead to a maximum. (The search
+        without a gradient took ten times as long as the fit, on the way to
+        where the likelihood has none.)"""
+        u = self.to_unc(nat, self.n_beta)
+        try:
+            return self.start_from(u, say=False, by_slopes=True)
+        except ValueError:
+            return None
+
     def without(self, res: Any) -> "npt.NDArray | None":
         """The best parameters without a frailty, from the maximum ``res``
-        with one, where that is lower; ``None`` where it is not."""
+        with one, where that is lower; ``None`` where it is not, or where
+        they run off."""
         near = np.asarray(res.x, dtype=float)[:-1]
 
         def held_at_0(v: npt.NDArray) -> Any:
@@ -952,7 +970,9 @@ class _Search:
             none = optimise_ph(
                 held_at_0, near, quiet=True, floor=self.floor[:-1]
             )
-        if not none.fun < res.fun - 1e-6:
+        if getattr(none, "stopped_short", False) or not (
+            none.fun < res.fun - 1e-6
+        ):
             return None
         nat = self.to_nat(np.r_[none.x, NO_FRAILTY], self.n_beta)
         return np.r_[nat[:-1], BESIDE_NONE]
@@ -965,20 +985,16 @@ class _Search:
         verdict, held = self.start_from(u0, say=False)
         if verdict.maximum == "unverified":
             # It may have stopped far below the fit without a frailty (#2368)
+            there = self.without(verdict.res)
             for theta in (BESIDE_NONE, NEXT_TO_NONE):
-                there = self.without(verdict.res)
                 if there is None:
                     break
-                there[-1] = theta
-                try:
-                    other = self.start_from(
-                        self.to_unc(there, self.n_beta), False
-                    )
-                except ValueError:
-                    # (it went to where the likelihood is not finite)
+                other = self.again_from(np.r_[there[:-1], theta])
+                if other is None:
                     continue
                 if other[0].res.fun < verdict.res.fun:
                     verdict, held = other
+                    there = self.without(verdict.res)
         if verdict.maximum not in PASSED_CHECKS or estimates_only_active():
             say_verdict(verdict)
             return verdict, held, Ceiling(None)
@@ -994,9 +1010,10 @@ class _Search:
             if higher is not None:
                 return *higher, self.prove(*higher)
         if there is not None:
-            other = self.start_from(self.to_unc(there, self.n_beta))
+            other = self.again_from(there)
             if (
-                other[0].maximum in PASSED_CHECKS
+                other is not None
+                and other[0].maximum in PASSED_CHECKS
                 and other[0].res.fun < verdict.res.fun
             ):
                 return *other, self.prove(*other)
@@ -1075,15 +1092,16 @@ class _Search:
                 partial(at_an_end, self.plain, u, positive),
             )
 
-        def climb(at: npt.NDArray) -> Climbed:
+        def climb(at: npt.NDArray, by_slopes: bool = False) -> Climbed:
             u = self.to_unc(at, self.n_beta)
-            return climbed((*self.start_from(u), Ceiling(None)))
+            found = self.start_from(u, by_slopes=by_slopes)
+            return climbed((*found, Ceiling(None)))
 
         def near() -> "list[Climbed]":
             out = []
             for theta in (0.05, 0.3, 0.9):
                 try:
-                    out.append(climb(np.r_[nat[:-1], theta]))
+                    out.append(climb(np.r_[nat[:-1], theta], by_slopes=True))
                 except ValueError:
                     continue
             return out
