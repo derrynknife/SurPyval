@@ -111,3 +111,25 @@ for _ in range(2000):
         wrong += 1
         print(x, q, turns, there, 1 - r[top]) if wrong < 4 else None
 print("Theorem 30, disagreements:", wrong, "of", seen)
+
+# Theorems 32 and 33: least squares
+worst = np.zeros(2)
+proven = 0
+for _ in range(60):
+    x = np.sort(rng.weibull(1.0, 12))
+    r = int(rng.integers(5, 13))
+    x, c = np.minimum(x, x[r - 1]), (np.arange(12) >= r).astype(int)
+    u, b = rng.normal(0, 3), np.exp(rng.normal())
+    one = sp.Weibull.fit(x, c=c, how="MSE")
+    two = sp.Weibull.fit(np.exp(u) * x**b, c=c, how="MSE")
+    if {one.maximum_check().status, two.maximum_check().status} != {"proven"}:
+        continue
+    proven += 1
+    (a0, b0), (a1, b1) = one.params, two.params
+    worst[0] = max(worst[0], abs(b1 * b / b0 - 1))
+    worst[1] = max(worst[1], abs(np.log(a1) - u - b * np.log(a0)) / b)
+print("Theorem 32,", proven, "pairs both proven, the largest errors:", worst)
+for n in (100, 1_000, 10_000):
+    x, end = 5.0 * rng.weibull(2.0, n), rng.weibull(1.0, n) * 6.0
+    c = (x > end).astype(int)
+    print(n, sp.Weibull.fit(np.minimum(x, end), c=c, how="MSE").params)
