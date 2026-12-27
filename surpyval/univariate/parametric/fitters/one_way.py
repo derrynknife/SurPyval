@@ -62,73 +62,112 @@ class Solved(NamedTuple):
     evaluations: int
 
 
+class Shapes(NamedTuple):
+    """For each row of counts: the best shape, ``nan`` where there is none;
+    the mean log age of the failures; how far below the highest the
+    log-likelihood can be; and how many times the sums were taken."""
+
+    shape: npt.NDArray
+    centre: npt.NDArray
+    gap: npt.NDArray
+    evaluations: npt.NDArray
+
+
 class _Sums(NamedTuple):
     """At a shape: ``P``, the slope of ``P``, and the sums of ``e^v`` and of
     ``u e^v``, all over ``e^(b max u)``."""
 
-    p: float
-    rise: float
-    size: float
-    moment: float
+    p: npt.NDArray
+    rise: npt.NDArray
+    size: npt.NDArray
+    moment: npt.NDArray
 
 
-def _sums(u: npt.NDArray, n: npt.NDArray, top: float, b: float) -> _Sums:
-    v = b * u
-    w = n * np.exp(v - b * top)
+def _sums(
+    u: npt.NDArray, n: npt.NDArray, top: npt.NDArray, b: npt.NDArray
+) -> _Sums:
+    """The sums along the last axis, for each row a shape ``b``."""
+    v = b[:, None] * u
+    w = n * np.exp(v - (b * top)[:, None])
     uw = u * w
-    size, moment = float(np.sum(w)), float(np.sum(uw))
-    return _Sums(b * moment - size, float(uw @ v), size, moment)
+    size, moment = np.sum(w, axis=1), np.sum(uw, axis=1)
+    return _Sums(b * moment - size, np.sum(uw * v, axis=1), size, moment)
 
 
-def shape_of(
-    u: npt.NDArray, n: npt.NDArray, failures: float
-) -> "tuple[float, float, int] | None":
-    """The root ``b`` of ``P`` for units at ``u``, the log age less its mean
-    over the failures, with the counts ``n``, ``failures`` of them failures;
-    how far below the highest the log-likelihood can be there; and the
-    evaluations it took. ``None`` where there is no root, as no unit is above
-    the failures' mean, and for 10^8 running units to a failure.
+def shapes_of(y: npt.NDArray, failed: npt.NDArray, n: npt.NDArray) -> Shapes:
+    """The best shape for units at the log ages ``y``, those that are
+    ``failed`` failures and the others still running, for each row of the
+    counts or weights ``n`` (0 for a unit that is not in that sample). There
+    is none for a row where no unit is above the mean of its failures, and
+    none is given for one with 10^8 running units to a failure.
 
     Examples
     --------
     >>> import numpy as np
-    >>> from surpyval.univariate.parametric.fitters.one_way import shape_of
-    >>> b, gap, evaluations = shape_of(np.array([-1, 1]), np.ones(2), 2.0)
-    >>> round(2 * b, 5), gap < 1e-12
-    (2.39936, True)
+    >>> from surpyval.univariate.parametric.fitters.one_way import shapes_of
+    >>> y, failed = np.array([1.0, 2.0, 2.5]), np.array([True, True, False])
+    >>> counts = np.array([[1, 1, 0], [1, 1, 3], [1, 0, 0]])
+    >>> found = shapes_of(y, failed, counts)
+    >>> found.shape.round(5)
+    array([2.39936, 1.16872,     nan])
     """
-    top, units = float(np.max(u)), float(np.sum(n))
-    if not (top > 0 and np.isfinite(top)):
-        return None
-    many = (units - failures) / (_FEW * failures)
-    shorter = 0.5 * float(np.log(many)) if many > 1.0 else 0.0
-    if shorter > _FURTHEST:
-        return None
-    # Never below the root (Theorem 1), and a guess: the shape with this
-    # spread of the logs, by all the units
-    highest = (1.0 + np.log(units / float(np.sum(n[u == top])))) / top
-    spread = np.sqrt(float(n @ (u - n @ u / units) ** 2) / units)
-    guess = np.pi / np.sqrt(6.0) / spread if spread > 0 else np.inf
-    b = float(min(guess, highest))
-    at, asked = _sums(u, n, top, b), 1
-    if at.p < 0:
-        b = float(
-            min(at.size / at.moment, highest) if at.moment > 0 else highest
+    n = np.atleast_2d(np.asarray(n, dtype=float))
+    out = Shapes(*(np.full(len(n), np.nan) for _ in range(4)))
+    with np.errstate(all="ignore"):
+        failures, units = np.sum(n[:, failed], axis=1), np.sum(n, axis=1)
+        # (counted from the last failure, so that the mean of failures that
+        # are all at one age is that age, to the last digit)
+        there = np.where(n[:, failed] > 0, y[failed], -np.inf)
+        last = np.max(there, axis=1, initial=-np.inf)
+        before = np.where(n[:, failed] > 0, y[failed] - last[:, None], 0.0)
+        centre = last + np.sum(n[:, failed] * before, axis=1) / failures
+        # (a unit that is not there adds nothing wherever it is put)
+        u = np.where(n > 0, y - centre[:, None], 0.0)
+        top = np.max(u, axis=1)
+        shorter = 0.5 * np.log(
+            np.maximum((units - failures) / (_FEW * failures), 1.0)
         )
-        at, asked = _sums(u, n, top, b), 2
-    while at.p > 0 and asked < _STEPS:
-        # (b * size / (b * moment) is not above the root)
-        step = at.p / (at.rise + shorter * at.moment / at.size * at.p)
-        b -= step
-        at, asked = _sums(u, n, top, b), asked + 1
-        if step <= _SHORT * b:
-            break
-    # Theorem 4: the log-likelihood is concave in the shape, its slope is
-    # -failures * off / b, and b / (1 + off) is on the other side of the root
-    off = at.p / at.size
-    if not (np.isfinite(b) and b > 0 and off > -1.0):
-        return None
-    return float(b), failures * off**2 / (1.0 + off), asked
+        # Never below the root (Theorem 1), and a guess: the shape with this
+        # spread of the logs, by all the units
+        at_top = np.sum(np.where(u == top[:, None], n, 0.0), axis=1)
+        highest = (1.0 + np.log(units / at_top)) / top
+        off = u - (np.sum(n * u, axis=1) / units)[:, None]
+        spread = np.sqrt(np.sum(n * off**2, axis=1) / units)
+        b = np.fmin(np.pi / np.sqrt(6.0) / spread, highest)
+
+        # (the samples that are not done, by their rows)
+        todo = np.flatnonzero(
+            (failures > 0)
+            & (top > 0)
+            & np.isfinite(b)
+            & (b > 0)
+            & (shorter <= _FURTHEST)
+        )
+        short = np.zeros(len(n), dtype=bool)
+        for asked in range(1, _STEPS + 1):
+            if not len(todo):
+                break
+            now = b[todo]
+            at = _sums(u[todo], n[todo], top[todo], now)
+            # Theorem 4: the log-likelihood is concave in the shape, its
+            # slope is -failures * p / b, and b / (1 + p) is on the other
+            # side of the root
+            p = at.p / at.size
+            done = (short[todo] & np.isfinite(p)) | (p == 0)
+            # (only the first can be below the root, but for the rounding)
+            below = p < 0
+            done |= below & (asked > 2)
+            ended = todo[done]
+            out.shape[ended], out.centre[ended] = now[done], centre[ended]
+            out.gap[ended] = failures[ended] * p[done] ** 2 / (1.0 + p[done])
+            out.evaluations[ended] = asked
+            up = np.where(at.moment > 0, at.size / at.moment, np.inf)
+            less = shorter[todo] * at.moment / at.size
+            step = at.p / (at.rise + less * at.p)
+            b[todo] = np.where(below, np.fmin(up, highest[todo]), now - step)
+            short[todo] = ~below & (step <= _SHORT * now)
+            todo = todo[~done]
+    return out
 
 
 def solve(dist: Any, data: Any) -> "Solved | None":
@@ -175,14 +214,13 @@ def solve(dist: Any, data: Any) -> "Solved | None":
             )
         else:
             y = origin - ages if mirrored else ages - origin
-        centre = float(n @ y[: len(n)]) / failures
-        u = y - centre
-        found = shape_of(u, counts, failures)
-        if found is None:
+        found = shapes_of(y, np.arange(len(y)) < len(n), counts)
+        b, centre, gap, asked = (float(v[0]) for v in found)
+        if not np.isfinite(b):
             return None
-        b, gap, asked = found
+        u = y - centre
         top = float(np.max(u))
-        size = _sums(u, counts, top, b).size
+        size = float(np.sum(counts * np.exp(b * (u - top))))
         # The log age at which the cumulative hazard is 1, on the scale of u
         at = top + np.log(size / failures) / b
         place = centre + at
@@ -210,4 +248,4 @@ def solve(dist: Any, data: Any) -> "Solved | None":
     finite = np.all(np.isfinite(params)) and np.all(np.isfinite(covariance))
     if not (finite and spread > 0 and gap <= PROVEN_WITHIN):
         return None
-    return Solved(params, covariance, float(level), gap, asked)
+    return Solved(params, covariance, float(level), gap, int(asked))

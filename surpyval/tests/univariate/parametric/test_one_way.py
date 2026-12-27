@@ -30,6 +30,21 @@ def sample(rng, law, n, share):
     return {"x": x, "c": c * RUNNING[law], "n": rng.integers(1, 4, n)}
 
 
+def shape(u, n, failures):
+    """The shape, its gap and the evaluations, the failures being the first
+    of the units."""
+    found = one_way.shapes_of(u, np.arange(len(u)) < failures, n)
+    return tuple(float(each[0]) for each in found if each is not found.centre)
+
+
+def newton(u, n, b, shorter):
+    """Where a step from ``b`` leads, by Theorem 2."""
+    top, b = np.array([u.max()]), np.array([b])
+    at = one_way._sums(u[None, :], n[None, :], top, b)
+    less = shorter * at.moment / at.size
+    return float((b - at.p / (at.rise + less * at.p))[0])
+
+
 def root_of(u, n, near):
     """The root of ``P`` by ``near``, in 50 digits."""
     with localcontext() as ctx:
@@ -90,14 +105,12 @@ def test_no_step_passes_the_root(ratio):
         m = int(ratio * r)
         u = np.r_[rng.normal(size=r), rng.uniform(-9.0, 1.5, m)]
         u -= u[:r].mean()
-        n, top = np.ones(r + m), u.max()
-        root = one_way.shape_of(u, n, float(r))[0]
+        n = np.ones(r + m)
+        root = shape(u, n, r)[0]
         for start in (1.001, 1.3, 4.0, 40.0):
             b = start * root
             for _ in range(3000):
-                at = one_way._sums(u, n, top, b)
-                less = shorter * at.moment / at.size
-                after = b - at.p / (at.rise + less * at.p)
+                after = newton(u, n, b, shorter)
                 assert root * (1 - 1e-12) <= after <= b * (1 + 1e-12)
                 if after > b * (1 - 1e-9):
                     break
@@ -107,15 +120,12 @@ def test_no_step_passes_the_root(ratio):
 
 def test_the_plain_steps_can_pass_the_root():
     """Why they are made shorter: many units stopped early."""
-    # (two failures at one age, the others running)
+    # (three failures, the others running)
     u = np.r_[0.0, 0.0, 0.2, np.full(3000, -1.0)]
-    n, top = np.ones(len(u)), 0.2
-    root = one_way.shape_of(u, n, 2.0)[0]
-    passed = []
-    for start in np.linspace(1.01, 3.0, 40):
-        at = one_way._sums(u, n, top, start * root)
-        passed.append(start * root - at.p / at.rise < root * (1 - 1e-9))
-    assert any(passed)
+    u, n = u - 0.2 / 3, np.ones(len(u))
+    root = shape(u, n, 3)[0]
+    starts = np.linspace(1.01, 3.0, 40) * root
+    assert any(newton(u, n, b, 0.0) < root * (1 - 1e-9) for b in starts)
 
 
 @pytest.mark.parametrize("share", [0.0, 0.4, 0.97])
@@ -127,15 +137,31 @@ def test_the_root_is_right_to_the_last_digits(share):
         failed = data["c"] == 0
         y = np.log(data["x"])
         u = y - np.average(y[failed], weights=data["n"][failed])
-        order = np.argsort(~failed, kind="stable")
-        r = float(data["n"][failed].sum())
-        b, gap, asked = one_way.shape_of(
-            u[order], data["n"][order].astype(float), r
-        )
+        found = one_way.shapes_of(y, failed, data["n"])
+        b, _, gap, asked = (float(each[0]) for each in found)
         assert abs(float(root_of(u, data["n"], b) / Decimal(b)) - 1) < 1e-12
         assert 0 <= gap < 1e-20
         most = max(most, asked)
     assert most <= 20
+
+
+def test_many_samples_at_once():
+    """Each row of counts is a sample of its own: resamples, one of a single
+    age, one without a failure and one with too many running units."""
+    rng = np.random.default_rng([2407, 7])
+    data = sample(rng, "Weibull", 25, 0.4)
+    y, failed = np.log(data["x"]), data["c"] == 0
+    n = rng.multinomial(25, np.full(25, 0.04), size=60).astype(float)
+    n[0] = 7.0 * (np.arange(25) == np.flatnonzero(failed)[1])
+    n[1] = np.where(failed, 0.0, 1.0)
+    n[2] = np.where(failed, 1.0, 1e9)
+    together = one_way.shapes_of(y, failed, n)
+    assert np.isnan(together.shape[:3]).all()
+    assert np.isfinite(together.shape[3:]).all()
+    for i in range(len(n)):
+        alone = n[i] > 0
+        one = one_way.shapes_of(y[alone], failed[alone], n[i][alone])
+        np.testing.assert_allclose(one.shape[0], together.shape[i], rtol=1e-12)
 
 
 def test_two_failures_have_a_formula():
