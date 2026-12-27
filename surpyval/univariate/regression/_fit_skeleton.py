@@ -1775,10 +1775,14 @@ def _no_maximum_message(
     if not verdict.baseline:
         return what, NO_MAXIMUM_ADVICE
     values = values or {}
+    ran_off = verdict.reason == _RAN_OFF
     named = ", ".join(
         f"{name} ({float(values[name]):.4g})" if name in values else name
         for name in verdict.baseline
     )
+    if ran_off:
+        named = f"the {dist or 'distribution'} baseline's {named}"
+        return _RAN_OFF.format(named), _BELOW_A_LAW_ADVICE
     one = len(verdict.baseline) == 1
     clause = NO_MAXIMUM_BASELINE_WHAT.format(
         dist or "distribution", named, "s" if one else ""
@@ -3000,6 +3004,13 @@ _PAST_THE_BEST = (
 )
 
 
+#: What is told of a fit that is on its way to such a law, with what runs off:
+#: it is not the best, and no more is known.
+_RAN_OFF = (
+    "the search ran off with {}, towards a limit of the family that none of "
+    "its members reaches, and the fit is no better than that limit; whether "
+    "other parameters are better is not known"
+)
 #: What is told of a fit at a peak that such a law is above, and what to do.
 _BELOW_A_LAW = (
     "a law that the {} baseline only tends to, and none of the family is, is "
@@ -3075,6 +3086,7 @@ def held_to_a_limit(
     return verdict._replace(
         maximum="no finite maximum",
         baseline=tuple(names[i] for i in runs_off(fitter.dist, limit)),
+        reason=_RAN_OFF,
     )
 
 
