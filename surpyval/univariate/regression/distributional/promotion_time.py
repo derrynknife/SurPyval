@@ -336,7 +336,7 @@ class PromotionTimeCureFitter(DistributionalFitter):
     def _model_class(self) -> Any:
         return PromotionTimeCureModel
 
-    def _say_verdict(self, verdict: Any, values: dict) -> None:
+    def _say_verdict(self, verdict: Any, values: dict, data: Any) -> None:
         """As the family's, except where theta runs off towards infinity
         (the cure fraction towards 0), alone or with the latency's
         parameters carrying it there: the data then show no cured
@@ -365,7 +365,7 @@ class PromotionTimeCureFitter(DistributionalFitter):
                 "longer".format(self.dist.latency.name),
             )
             return
-        super()._say_verdict(verdict, values)
+        super()._say_verdict(verdict, values, data)
 
     def _repr_details(self) -> list[str]:
         return [f"{self.dist.latency.name} F0"]
