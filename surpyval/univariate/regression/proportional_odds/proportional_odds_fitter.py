@@ -59,6 +59,38 @@ def _log_far_out(
     return np.where(small, logs, rest)
 
 
+def _log_denominator(
+    F0: Boxable,
+    phi: Boxable,
+    S0: Boxable,
+    log_F0: Callable,
+    log_phi: Boxable,
+    x: Numeric,
+    dist_params: tuple,
+) -> Boxable:
+    """``log(F_0 + phi S_0)`` at the times ``x``, ``log_F0(x,
+    *dist_params)`` being the baseline's own ``log F_0``. Below the smallest
+    normal float the sum has few digits left, or is 0: there it is taken
+    from the two logs (and ``S_0`` is 1)."""
+    total = F0 + phi * S0
+    lost = unboxed(total) < onp.finfo(float).tiny
+    if not lost.any():
+        return np.log(total)
+    rest = np.log(np.where(lost, 1.0, total))
+    # (the baseline's log at times where it is used alone, and not where
+    # F_0 is 0 itself)
+    logs = log_F0(np.where(lost, x, unboxed(x)[lost][0]), *dist_params)
+    both = lost & onp.isfinite(unboxed(logs))
+    out = np.where(lost, log_phi, rest)
+    if not both.any():
+        return out
+    at = np.where(both, x, unboxed(x)[both][0])
+    logs = np.where(both, log_F0(at, *dist_params), 0.0)
+    return np.where(
+        both, np.logaddexp(logs, np.where(both, log_phi, 0.0)), out
+    )
+
+
 class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
     """
     Proportional Odds model fitter using :math:`\\phi = e^{\\beta' Z}` as
@@ -206,10 +238,14 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         """Log of the failure function, with ``log F_0`` the baseline's own
         where ``F_0`` is below the normal range (``_log_far_out``)."""
         x, dist_params, phi = split_log_linear(self, x, Z, params)
+        log_phi = log_of_multiplier(phi, Z, params[self.k_dist :])
         S0 = self.sf_dist(x, *dist_params)
         F0 = self.ff_dist(x, *dist_params)
-        log_F0 = _log_far_out(F0, self.dist.log_ff, x, dist_params)
-        return log_F0 - np.log(F0 + phi * S0)
+        log_ff = self.dist.log_ff
+        log_F0 = _log_far_out(F0, log_ff, x, dist_params)
+        return log_F0 - _log_denominator(
+            F0, phi, S0, log_ff, log_phi, x, dist_params
+        )
 
     def _phi_at(self, Z: Numeric, *phi_params: Boxable) -> Boxable:
         """The odds multiplier at the rows ``Z``."""
@@ -232,7 +268,10 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
 
         def log_D(t: Numeric) -> Boxable:
             S0 = self.sf_dist(t, *dist_params)
-            return np.log(self.ff_dist(t, *dist_params) + phi * S0)
+            F0 = self.ff_dist(t, *dist_params)
+            return _log_denominator(
+                F0, phi, S0, self.dist.log_ff, log_phi, t, dist_params
+            )
 
         log_before = np.where(started, log_D(at), log_phi)
         return (
@@ -276,7 +315,9 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         S0 = self.sf_dist(x, *dist_params)
         F0 = self.ff_dist(x, *dist_params)
         log_f0 = _log_far_out(f0, self.dist.log_df, x, dist_params)
-        log_denom = np.log(F0 + phi * S0)
+        log_denom = _log_denominator(
+            F0, phi, S0, self.dist.log_ff, log_phi, x, dist_params
+        )
         far = unboxed(S0) < _SMALL_BASELINE
         if far.any():
             # (F_0 is 1 there, and a very large phi can make up for S_0)

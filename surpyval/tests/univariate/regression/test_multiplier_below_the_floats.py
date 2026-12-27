@@ -8,6 +8,7 @@ import warnings
 import autograd
 import numpy as np
 import pytest
+from mpmath import mp
 
 import surpyval as surv
 from surpyval.univariate.regression.frailty.frailty_fitter import _AUTOGRAD
@@ -91,3 +92,67 @@ def test_the_likelihood_of_a_fit_that_ran_off():
     assert -surv.WeibullPH.neg_ll(data, *params) == pytest.approx(
         np.log(params[1] / 8.0), rel=1e-9
     )
+
+
+@pytest.mark.parametrize("line", [-600.0, -720.0, -745.0, -746.0, -3000.0])
+@pytest.mark.parametrize("age", [0.5, 1.0, 1.5])
+def test_odds_with_both_terms_below_the_floats(line, age):
+    """``F_0 + phi S_0`` with a baseline's chance of failure below the floats
+    as well: at 0.5 it was minus the log of a rounded sum, or of 0, so the
+    likelihood of an impossible age was plus infinity."""
+    mu, sigma = 2.0, 0.05
+    with mp.workdps(50):
+        z = (mp.log(age) - mu) / mp.mpf(sigma)
+        F0, S0 = mp.erfc(-z / mp.sqrt(2)) / 2, mp.erfc(z / mp.sqrt(2)) / 2
+        f0 = mp.exp(-z * z / 2) / (mp.sqrt(2 * mp.pi) * sigma * age)
+        phi = mp.exp(line)
+        denominator = F0 + phi * S0
+        log_f = float(mp.log(phi * f0 / denominator**2))
+        log_F = float(mp.log(F0 / denominator))
+        by_line = float(1 - 2 * phi * S0 / denominator)
+    fitter = surv.PO(surv.LogNormal)
+    # (the row at 8, where neither is small, is as it is alone)
+    x, Z = np.array([age, 8.0]), np.array([[1.0], [0.0]])
+    at = np.array([mu, sigma, line])
+
+    def value(params):
+        return fitter.log_df(x, Z, *params)
+
+    assert value(at)[0] == pytest.approx(log_f, rel=1e-12, abs=1e-10)
+    assert value(at)[1] == fitter.log_df(x[1:], Z[1:], *at)[0]
+    assert fitter.log_ff(x, Z, *at)[0] == pytest.approx(
+        log_F, rel=1e-12, abs=1e-10
+    )
+    slopes = autograd.jacobian(value)(at)
+    assert slopes[0, 2] == pytest.approx(by_line, abs=1e-9)
+    assert np.isfinite(slopes).all()
+
+
+def test_hazards_with_one_baseline_below_the_floats_and_one_not():
+    """The slopes of a row whose baseline is tiny, beside one whose
+    multiplier is: each is as it is alone."""
+    fitter = surv.PH(surv.LogNormal)
+    x, Z = np.array([0.05, 8.0]), np.array([[800.0], [720.0]])
+    at = np.array([2.0, 0.05, -1.0])
+
+    def slopes(rows):
+        return autograd.jacobian(
+            lambda params: fitter.log_df(x[rows], Z[rows], *params)
+        )(at)
+
+    both = slopes([0, 1])
+    assert both[:, 2] == pytest.approx([800.0, 720.0])
+    assert both[0] == pytest.approx(slopes([0])[0])
+    assert both[1] == pytest.approx(slopes([1])[0])
+
+
+def test_a_lost_multiplier_of_a_large_hazard():
+    """``exp(-745)`` is one of the last floats, with no digits, and its
+    product with a hazard of 1e40 is an ordinary one."""
+    alpha, beta, age = 3.0, 40.0, 10.0
+    got = surv.PH(surv.Weibull).log_df(
+        np.array([age]), np.array([[1.0]]), alpha, beta, -745.0
+    )[0]
+    y = np.log(age / alpha)
+    log_h = np.log(beta / age) + beta * y - 745.0
+    assert got == pytest.approx(log_h, rel=1e-14)

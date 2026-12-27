@@ -478,20 +478,28 @@ class ProportionalHazardsFitter(
         return _times_phi(self.phi(Z, *phi_params), base)
 
     def _log_times_phi(
-        self, phi: Boxable, base: Boxable, Z: Numeric, phi_params: Any
+        self,
+        phi: Boxable,
+        base: Boxable,
+        Z: Numeric,
+        phi_params: Any,
+        out: Any = False,
     ) -> Boxable:
-        """``log(phi base)``. Below the smallest normal float the product
-        has few digits left, or is 0, with neither factor so: there it is
-        the sum of their logs."""
+        """``log(phi base)``. Where the product or ``phi`` is below the
+        smallest normal float it has few digits left, or is 0: there the
+        log is the sum of the two logs. ``phi`` and ``base`` are 1 at the
+        rows ``out``, which the caller takes otherwise."""
         product = _times_phi(phi, base)
-        lost = onp.asarray(product < onp.finfo(float).tiny)
+        tiny = onp.finfo(float).tiny
+        lost = onp.asarray(product < tiny) | onp.asarray(phi < tiny)
+        lost = lost & onp.asarray(base > 0) & onp.asarray(np.isfinite(base))
         if not lost.any():
             return np.log(product)
-        lost = lost & onp.asarray(base > 0)
         log_phi = np.where(lost, self._log_phi(Z, phi_params), 0.0)
         log_base = np.log(np.where(lost, base, 1.0))
         kept = _times_phi(
-            self._phi_off(Z, phi_params, lost), np.where(lost, 1.0, base)
+            self._phi_off(Z, phi_params, lost | out),
+            np.where(lost, 1.0, base),
         )
         return np.where(lost, log_phi + log_base, np.log(kept))
 
@@ -519,7 +527,7 @@ class ProportionalHazardsFitter(
         phi = self._phi_off(Z, phi_params, rows)
         with np.errstate(divide="ignore"):
             off = self._log_times_phi(
-                phi, np.where(rows, 1.0, base), Z, phi_params
+                phi, np.where(rows, 1.0, base), Z, phi_params, rows
             )
         return np.where(rows, log_phi + logs, off)
 
