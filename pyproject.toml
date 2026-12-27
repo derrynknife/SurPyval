@@ -187,6 +187,7 @@ module = [
     'pandas',
     'formulaic',
     'matplotlib.*',
+    'pytensor.*',
 
     'sphinx_rtd_theme',
     'sklearn.*',
