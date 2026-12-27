@@ -624,15 +624,12 @@ refuses  |    torch beside fit's own likelihood (GumbelLEV) | R | ValueError: nl
 refuses  | ARA (count by x since entry) | L | ValueError: ARA only supports exact (c=0) and right-censored (c=1) observations; received unsupported censoring code(s) [-1]. Interval (c=2) and left (c=-1) censoring are not supported
 refuses  | ARI (count by x since entry) | L | ValueError: ARI only supports exact (c=0) and right-censored (c=1) observations; received unsupported censoring code(s) [-1]. Interval (c=2) and left (c=-1) censoring are not supported
 refuses  | AalenAdditive | L | ValueError: Aalen's additive model supports only observed (c=0) and right-censored (c=1) data; for left or interval censored data fit a parametric additive hazards model (e.g. surpyval.WeibullAH).
-refuses  | ChangePoint (count by x since entry) | L | TypeError: NHPPFitter.fit() missing 1 required positional argument: 'self'
 refuses  | CompetingRisks | L | ValueError: Delayed entry (tl) is not taken with left- or interval-censored rows: the non-parametric maximum-likelihood estimate of such rows is built without truncation. Fit ParametricCompetingRisk
 refuses  | CompetingRisksFrailty | L | ValueError: CompetingRisksFrailty takes exact (c=0) and right-censored (c=1) rows, not left- or interval-censored ones (c = -1 or 2): the chance of failing from a cause in a window is an inte
 refuses  | CompetingRisksProportionalHazards Fine-Gray | L | ValueError: Left- or interval-censored rows (c = -1 or 2) are not supported here: FineGray and CompetingRisksProportionalHazards take exact and right-censored rows only.
 refuses  | CompetingRisksProportionalHazards | L | ValueError: Left- or interval-censored rows (c = -1 or 2) are not supported here: FineGray and CompetingRisksProportionalHazards take exact and right-censored rows only. With cova
 refuses  | CoxAalen | L | ValueError: The Cox-Aalen model supports only observed (c=0) and right-censored (c=1) data; for left or interval censored data fit CoxPH (whose full-likelihood route takes them) or a parametric regression
 refuses  | CoxMixedEffects | L | ValueError: The mixed-effects Cox model supports only observed (c=0) and right-censored (c=1) rows. WeibullFrailty and the other parametric frailty fits take left- and interval-censored times (c = 
-refuses  | CoxPH diagnose | L | AttributeError: 'CoxNPMLEModel' object has no attribute 'diagnose'
-refuses  | CoxPH diagnose | R | AttributeError: 'CoxNPMLEModel' object has no attribute 'diagnose'
 refuses  | CoxPH w= | L | ValueError: CoxPH takes 'w' with exact and right-censored data only (the partial likelihood); with left- or interval-censored rows or right truncation ('tr') the fit is by the full likelihood, which has n
 refuses  | CoxPH w= | R | ValueError: CoxPH takes 'w' with exact and right-censored data only (the partial likelihood); with left- or interval-censored rows or right truncation ('tr') the fit is by the full likelihood, which has n
 refuses  | CoxPH.fit_bayes | L | ValueError: CoxPH.fit_bayes takes observed (c=0) and right-censored (c=1) times, with delayed entry tl: its likelihood counts the time each unit was at risk in each interval, which a left-censored 
@@ -643,16 +640,6 @@ refuses  | DiscreteTimeRegression logit | L | ValueError: baseline must be one o
 refuses  | DiscreteTimeRegression logit | R | ValueError: baseline must be one of ('free', 'constant', 'log'), got 'linear': 'free' gives each count its own hazard, 'constant' one hazard for every count (a geometric life), 'log' a
 refuses  | DiscreteTimeRegression | L | ValueError: Left- and interval-censored counts (c = -1 or 2, or a two-column x) are not taken: their likelihood, S(l) - S(r), is not a product of Bernoulli trials. For the grouped proportion
 refuses  | DiscreteTimeRegression | R | ValueError: Right truncation (a finite tr) is not taken: the likelihood of a life seen only if it failed by tr divides by F(tr), which is not a product of Bernoulli trials. Fit the units wit
-refuses  | Equivalence(Exponential) | L | ValueError: x2, the second clock's reading at each row's x, is needed beside x: an array, or SecondaryClock(values, tl=..., name=...).
-refuses  | Equivalence(Exponential) | R | ValueError: x2, the second clock's reading at each row's x, is needed beside x: an array, or SecondaryClock(values, tl=..., name=...).
-refuses  | Equivalence(Gamma) | L | ValueError: x2, the second clock's reading at each row's x, is needed beside x: an array, or SecondaryClock(values, tl=..., name=...).
-refuses  | Equivalence(Gamma) | R | ValueError: x2, the second clock's reading at each row's x, is needed beside x: an array, or SecondaryClock(values, tl=..., name=...).
-refuses  | Equivalence(LogLogistic) | L | ValueError: x2, the second clock's reading at each row's x, is needed beside x: an array, or SecondaryClock(values, tl=..., name=...).
-refuses  | Equivalence(LogLogistic) | R | ValueError: x2, the second clock's reading at each row's x, is needed beside x: an array, or SecondaryClock(values, tl=..., name=...).
-refuses  | Equivalence(LogNormal) | L | ValueError: x2, the second clock's reading at each row's x, is needed beside x: an array, or SecondaryClock(values, tl=..., name=...).
-refuses  | Equivalence(LogNormal) | R | ValueError: x2, the second clock's reading at each row's x, is needed beside x: an array, or SecondaryClock(values, tl=..., name=...).
-refuses  | Equivalence(Weibull) | L | ValueError: x2, the second clock's reading at each row's x, is needed beside x: an array, or SecondaryClock(values, tl=..., name=...).
-refuses  | Equivalence(Weibull) | R | ValueError: x2, the second clock's reading at each row's x, is needed beside x: an array, or SecondaryClock(values, tl=..., name=...).
 refuses  | Exponential MOM | L | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
 refuses  | Exponential MOM | R | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
 refuses  | Exponential MPP | L | ValueError: Probability plotting estimation with left or interval censoring (c = -1 or 2) only works with Turnbull heuristic: heuristic='Turnbull', or use how='MLE'
@@ -694,7 +681,6 @@ refuses  | Gamma.fit_bayes | L | ValueError: A Bayesian fit has credible interva
 refuses  | Gamma.fit_bayes | R | ValueError: A Bayesian fit has credible intervals: use param_cri(name).
 refuses  | GeneralizedOneRenewal (count by x since entry) | L | ValueError: GeneralizedOneRenewal only supports exact (c=0) and right-censored (c=1) observations; received unsupported censoring code(s) [-1]. Interval (c=2) and lef
 refuses  | GeneralizedRenewal (count by x since entry) | L | ValueError: GeneralizedRenewal only supports exact (c=0) and right-censored (c=1) observations; received unsupported censoring code(s) [-1]. Interval (c=2) and left (c=-
-refuses  | GhoshLin (count by x since entry) | L | TypeError: GhoshLin.fit() missing 1 required positional argument: 'Z'
 refuses  | Gumbel MOM | L | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
 refuses  | Gumbel MOM | R | ValueError: Method of moments doesn't support truncation (t, tl, tr). Use how='MLE', which does.
 refuses  | Gumbel MPP | L | ValueError: Probability plotting estimation with left or interval censoring (c = -1 or 2) only works with Turnbull heuristic: heuristic='Turnbull', or use how='MLE'
@@ -713,8 +699,6 @@ refuses  | Gumbel one window for all, how=MSE  | L | NotAvailable: Mean square e
 refuses  | Gumbel one window for all, how=MSE  | R | NotAvailable: Mean square error doesn't yet support truncation (t, tl, tr). Use how='MLE', which does.
 refuses  | Gumbel.fit_bayes | L | ValueError: A Bayesian fit has credible intervals: use param_cri(name).
 refuses  | Gumbel.fit_bayes | R | ValueError: A Bayesian fit has credible intervals: use param_cri(name).
-refuses  | Hypoexponential | L | ValueError: Hypoexponential.fit needs stages, the number of exponential stages in series (one rate each), e.g. Hypoexponential.fit(x, stages=2); compare the AIC of fits with different numbers to ch
-refuses  | Hypoexponential | R | ValueError: Hypoexponential.fit needs stages, the number of exponential stages in series (one rate each), e.g. Hypoexponential.fit(x, stages=2); compare the AIC of fits with different numbers to ch
 refuses  | KaplanMeier | L | ValueError: Kaplan-Meier can't handle left (c=-1) data; use Turnbull, which can (surpyval.Turnbull.fit takes the same arguments).
 refuses  | KaplanMeier | R | ValueError: Kaplan-Meier can't handle right-truncated (tr) data; use Turnbull, which can (surpyval.Turnbull.fit takes the same arguments).
 refuses  | KaplanMeier.fit_bayes | L | ValueError: A non-parametric estimate has no fit_bayes: it estimates a step function, which has no fixed, finite set of parameters for the Bayesian engines (closed form, grid, Laplace) to put
@@ -741,24 +725,15 @@ refuses  | NelsonAalen | L | ValueError: Nelson-Aalen can't handle left (c=-1) d
 refuses  | NelsonAalen | R | ValueError: Nelson-Aalen can't handle right-truncated (tr) data; use Turnbull, which can (surpyval.Turnbull.fit takes the same arguments).
 refuses  | NonParametricCounting (count by x since entry) | L | ValueError: NonParametricCounting does not support left-censored (c=-1) observations yet. CrowAMSAA, HPP and the other intensity models take counts of events before a
 refuses  | ParametricCompetingRisks bounds | R | ValueError: ParametricCompetingRisks.fit does not take tr (right truncation). No competing risks fit without covariates takes right truncation (tr). With covariates CoxPH does: fit(
-refuses  | ParametricCompetingRisks how=MPP | L | ValueError: A missing event type (None / NaN) is allowed only for a censored observation (c = 1) or a failure found in a window from an unknown cause (c = -1 or 2), and every censo
 refuses  | ParametricCompetingRisks how=MPP | L | ValueError: how='MPP': data with left- or interval-censored rows (c = -1 or 2) are fitted by maximum likelihood over every cause at once; use how='MLE'.
-refuses  | ParametricCompetingRisks how=MPS | L | ValueError: A missing event type (None / NaN) is allowed only for a censored observation (c = 1) or a failure found in a window from an unknown cause (c = -1 or 2), and every censo
 refuses  | ParametricCompetingRisks how=MPS | L | ValueError: how='MPS': data with left- or interval-censored rows (c = -1 or 2) are fitted by maximum likelihood over every cause at once; use how='MLE'.
-refuses  | ParametricCompetingRisks how=MSE | L | ValueError: A missing event type (None / NaN) is allowed only for a censored observation (c = 1) or a failure found in a window from an unknown cause (c = -1 or 2), and every censo
 refuses  | ParametricCompetingRisks how=MSE | L | ValueError: how='MSE': data with left- or interval-censored rows (c = -1 or 2) are fitted by maximum likelihood over every cause at once; use how='MLE'.
-refuses  | ParametricCompetingRisks | L | ValueError: A missing event type (None / NaN) is allowed only for a censored observation (c = 1) or a failure found in a window from an unknown cause (c = -1 or 2), and every censored obse
-refuses  | ParametricCompetingRisks(Exponential) | L | ValueError: A missing event type (None / NaN) is allowed only for a censored observation (c = 1) or a failure found in a window from an unknown cause (c = -1 or 2), and every 
-refuses  | ParametricCompetingRisks(Gamma) | L | ValueError: A missing event type (None / NaN) is allowed only for a censored observation (c = 1) or a failure found in a window from an unknown cause (c = -1 or 2), and every censor
-refuses  | ParametricCompetingRisks(LogNormal) | L | ValueError: A missing event type (None / NaN) is allowed only for a censored observation (c = 1) or a failure found in a window from an unknown cause (c = -1 or 2), and every ce
 refuses  | ParametricCompetingRisks.fit_bayes | R | ValueError: ParametricCompetingRisks.fit_bayes does not take tr (right truncation). No competing risks fit without covariates takes right truncation (tr). With covariates CoxPH d
 refuses  | ParametricMultiState reset clock | R | ValueError: Right truncation (tr) is taken on the forward clock only: on the reset clock the chance of reaching 'dead' by the cut-off needs the renewal equations solved within the 
 refuses  | ParametricMultiState | L | ValueError: no c argument: left censored spells cannot be said
-refuses  | ParametricMultiState | R | ValueError: Right truncation ('tr') is of units (seen only if they reached a state by a cut-off), so 'i' (the unit of each row) is needed.
 refuses  | ParametricMultiState(Exponential) | R | ValueError: Unit 1 is right truncated at 13.1 (seen only because it reached 'dead' by then), but its spells do not reach that state by then: correct its cut-off or its spells, or 
 refuses  | ParametricMultiState(LogNormal) | R | ValueError: Unit 1 is right truncated at 13.1 (seen only because it reached 'dead' by then), but its spells do not reach that state by then: correct its cut-off or its spells, or th
 refuses  | ParametricMultiState(Weibull) | R | ValueError: Unit 1 is right truncated at 13.1 (seen only because it reached 'dead' by then), but its spells do not reach that state by then: correct its cut-off or its spells, or the 
-refuses  | ParametricMultiStateRegression | L | TypeError: ParametricMultiStateRegression.occupancy() got multiple values for argument 'Z'
 refuses  | ParametricMultiStateRegression | R | ValueError: Unit 1 is right truncated at 13.1 (seen only because it reached 'dead' by then), but its spells do not reach that state by then: correct its cut-off or its spells, or the
 refuses  | PromotionTime(Gamma) | L | ValueError: PromotionTime(Gamma).fit does not take Z (covariates). WeibullPH, WeibullAFT and CoxPH take covariates.
 refuses  | PromotionTime(Gamma) | R | ValueError: PromotionTime(Gamma).fit does not take Z (covariates). WeibullPH, WeibullAFT and CoxPH take covariates.
@@ -778,15 +753,10 @@ refuses  | Rayleigh MPS | R | ValueError: Left truncated value can only be singl
 refuses  | Rayleigh MSE | L | NotAvailable: Mean square error doesn't yet support truncation (t, tl, tr). Use how='MLE', which does.
 refuses  | Rayleigh MSE | R | NotAvailable: Mean square error doesn't yet support truncation (t, tl, tr). Use how='MLE', which does.
 refuses  | ServiceAgeing | L | ValueError: Items 21, 27, 29 have services after their end, x: a service is one made while the item was in use. Drop those times, or check x. (An item that was replaced starts again as an item of its
-refuses  | ServiceAgeing(Exponential) | L | ValueError: ExponentialServiceAgeing.fit does not take Z (covariates). WeibullPH, WeibullAFT and CoxPH take covariates.
 refuses  | ServiceAgeing(Exponential) | R | ValueError: ExponentialServiceAgeing.fit does not take tr (right truncation), Z (covariates). Weibull and the other distributions (by maximum likelihood) and Turnbull take right truncati
-refuses  | ServiceAgeing(Gamma) | L | ValueError: GammaServiceAgeing.fit does not take Z (covariates). WeibullPH, WeibullAFT and CoxPH take covariates.
 refuses  | ServiceAgeing(Gamma) | R | ValueError: GammaServiceAgeing.fit does not take tr (right truncation), Z (covariates). Weibull and the other distributions (by maximum likelihood) and Turnbull take right truncation (tr). Wei
-refuses  | ServiceAgeing(LogLogistic) | L | ValueError: LogLogisticServiceAgeing.fit does not take Z (covariates). WeibullPH, WeibullAFT and CoxPH take covariates.
 refuses  | ServiceAgeing(LogLogistic) | R | ValueError: LogLogisticServiceAgeing.fit does not take tr (right truncation), Z (covariates). Weibull and the other distributions (by maximum likelihood) and Turnbull take right truncati
-refuses  | ServiceAgeing(LogNormal) | L | ValueError: LogNormalServiceAgeing.fit does not take Z (covariates). WeibullPH, WeibullAFT and CoxPH take covariates.
 refuses  | ServiceAgeing(LogNormal) | R | ValueError: LogNormalServiceAgeing.fit does not take tr (right truncation), Z (covariates). Weibull and the other distributions (by maximum likelihood) and Turnbull take right truncation (
-refuses  | ServiceAgeing(Weibull) | L | ValueError: WeibullServiceAgeing.fit does not take Z (covariates). WeibullPH, WeibullAFT and CoxPH take covariates.
 refuses  | ServiceAgeing(Weibull) | R | ValueError: WeibullServiceAgeing.fit does not take tr (right truncation), Z (covariates). Weibull and the other distributions (by maximum likelihood) and Turnbull take right truncation (tr).
 refuses  | SurvivalTree kind=exponential conditional random | L | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) picks
 refuses  | SurvivalTree kind=exponential conditional random | R | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) picks
@@ -824,8 +794,6 @@ refuses  | SurvivalTree kind=weibull conditional random | L | ValueError: 'selec
 refuses  | SurvivalTree kind=weibull conditional random | R | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) picks the
 refuses  | SurvivalTree kind=weibull conditional searched | L | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) picks t
 refuses  | SurvivalTree kind=weibull conditional searched | R | ValueError: 'selection' must be one of 'greedy' or 'ctree'; got 'conditional'. 'greedy' takes the best cut over every feature; 'ctree' (conditional inference) picks t
-refuses  | Turnbull diagnose | L | AttributeError: 'NonParametric' object has no attribute 'diagnose'
-refuses  | Turnbull diagnose | R | AttributeError: 'NonParametric' object has no attribute 'diagnose'
 refuses  | Turnbull.fit_bayes | L | ValueError: A non-parametric estimate has no fit_bayes: it estimates a step function, which has no fixed, finite set of parameters for the Bayesian engines (closed form, grid, Laplace) to put pr
 refuses  | Turnbull.fit_bayes | R | ValueError: A non-parametric estimate has no fit_bayes: it estimates a step function, which has no fixed, finite set of parameters for the Bayesian engines (closed form, grid, Laplace) to put pr
 refuses  | Uniform one window for all, how=MLE  | L | ValueError: Uniform distribution MLE does not support censored observations: its estimates sit on the edge of the data, where the likelihood gives no usable measure of their un
@@ -877,15 +845,11 @@ refuses  | WeibullJointPH two-stage | R | ValueError: A two-stage fit has no neg
 refuses  | WeibullPH bound_check | L | ValueError: x: name the parameter whose bound to check, one of ['alpha', 'beta', 'coef_0']; got None.
 refuses  | WeibullPH bound_check | R | ValueError: x: name the parameter whose bound to check, one of ['alpha', 'beta', 'coef_0']; got None.
 refuses  | WeibullPH concordance | L | ValueError: concordance ranks units by which of them failed first, and 13 of the 40 rows this model was fitted to are left- or interval-censored (c = -1 or 2), for which that is not always kn
-refuses  | d_calibration(model) | L | ValueError: model= needs 'x', each case's time
-refuses  | d_calibration(model) | R | ValueError: model= needs 'x', each case's time
 refuses  | d_calibration(x, F) | L | ValueError: 'c' must be 0 (outcome) or 1 (right censored); left and interval censoring are not supported by D-calibration
 refuses  | interval_logrank | L | ValueError: interval_logrank does not take truncated data ('tl'): the permutation test needs every unit to be exchangeable, which delayed entry or right truncation breaks. For exact and right cens
 refuses  | interval_logrank | R | ValueError: interval_logrank does not take truncated data ('tl'): the permutation test needs every unit to be exchangeable, which delayed entry or right truncation breaks. For exact and right cens
 refuses  | life_table | L | ValueError: life_table counts events and right censorings in each interval; the data has left (c=-1) or interval (c=2) censored rows, whose event times are not known to fall in one interval. Estimate th
 refuses  | logrank | L | ValueError: Log-rank test can only be used with observed and right censored data; for left or interval censored data use surpyval.interval_logrank(x, Z, c, ...)
-refuses  | penalty_path | L | TypeError: 'ProportionalHazardsFitter' object is not callable
-refuses  | penalty_path | R | TypeError: 'ProportionalHazardsFitter' object is not callable
 refuses  | person_years | L | ValueError: 12 rows are left (c=-1) or interval (c=2) censored; person_years ends each unit's exposure at its event or censoring time, and puts the event in the band it is in then, so it needs those t
 refuses  | pseudo_survival | L | ValueError: Pseudo-observations are not available with delayed entry ('tl'): the leave-one-out estimate of a left-truncated sample does not give pseudo-values with the right expectation. Leave out 
 refuses  | torch nll(GumbelLEV) | L | ValueError: nll has no torch likelihood for GumbelLEV. It supports Weibull, Exponential, LogNormal, Gamma, LogLogistic, Normal, Gumbel, Logistic, Rayleigh, Gompertz, InverseGaussian, Generaliz

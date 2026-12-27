@@ -13,7 +13,8 @@ seeds fixed first. **L**: `c=-1` with `tl`; **R**: `c=1` with `tr`.
 Run: `PYTHONPATH=<checkout>:. python -P -W ignore s1.py`. `sweep.py` has the
 data and the comparison, `s*.py` the sweep (some take a part name, see the
 end of each file), `c*.py` the single checks below, `results.txt` one line
-per comparison.
+per comparison (calls made wrongly the first time left out; c16 and c19 make
+them again).
 
 ## Differs
 
@@ -49,6 +50,8 @@ the order of the rows in the draw; the refits of the same resamples agree to
 - `Turnbull`'s estimate; trees and forests apart from the counts above.
 - `ParametricCompetingRisks` (L) and its regression (also unknown causes);
   `ParametricMultiState` and its regression (L); joint models (L).
+- `CoxPH` of competing risks, the unknown cause counted (see below);
+  `penalty_path` of PH and AFT.
 - `fit_bayes` of the distributions, PH, AFT, PO, competing risks and
   Royston-Parmar; `log_likelihood_fn`.
 - `surpyval.torch` likelihoods and mixture; `surpyval.pymc` likelihood,
@@ -79,6 +82,10 @@ A message that could say more: `ParametricMultiState` (and its regression)
 with a unit running at `x` and a finite `tr` says "its spells do not reach
 that state by then: correct its cut-off or its spells". By the convention
 the unit got there in `(x, tr]`, and that interval is fitted.
+
+`CoxPH` with causes `e` takes a `c=1` row with a finite `tr` as a failure of
+unknown cause without a word; as an interval it asks for
+`masked='include'`. The numbers are the same (c20).
 
 No `tl` / `tr` argument, so no question: `AdditiveHazards`, `BuckleyJames`,
 `RankAFT`, `QuantileRegression`, `CoxFrailty`, `ExcessHazard`,
