@@ -39,3 +39,4 @@ import SurpyvalProofs.NormalHazard
 import SurpyvalProofs.LateNormal
 import SurpyvalProofs.Plotting
 import SurpyvalProofs.PlotPivot
+import SurpyvalProofs.CompleteWeibull

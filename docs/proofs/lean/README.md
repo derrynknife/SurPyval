@@ -41,6 +41,10 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 | A ceiling for all shapes from `B` on: that of other, worse rows at `B`. | Any rows without a failure at a known age, any truncation | `ceiling_from_worse_rows` | `CeilingEnds.lean` |
 | A ceiling for all shapes from `B` on: two closed bounds. | Failures at known ages with any other rows, any truncation, if some row ends early and another starts late | `ceiling_large_shapes` | `CeilingEnds.lean` |
 | Two ends and the strips between them leave no Weibull out. | Any rows | `walk_covers` | `CeilingEnds.lean` |
+| On complete data the best shape is the one root above 0 of `P(b)`, a sum over the failures, and there is one best Weibull. | Failures at known ages, watched from the start, with counts or weights, at two different ages | `complete_best_iff`, `complete_best_unique`, `shapeP_root` | `CompleteWeibull.lean` |
+| Newton's steps on `P` from any shape that is not below the best one never pass it, never rise, and go to it. So they need no check. | The same | `newton_from_above`, `shapeP_bend` | `CompleteWeibull.lean` |
+| Where to start: with `M` the largest log age less the mean and `N` the number of failures, the best shape is between `1 / M` and `(1 + log N) / M`; and a formula makes a shape that is too small one that is not. | The same; whole counts for the upper bound | `shape_bounds`, `shape_bound_count`, `from_below` | `CompleteWeibull.lean` |
+| With two ages, as often each, the best shape is `2 t / log(x2 / x1)`, with `t tanh t = 1`. | Two different ages | `two_ages` | `CompleteWeibull.lean` |
 | **One LogNormal** | | | |
 | There is a best answer exactly if the mean log age of the failures is later than the middle of the time watched and no one age explains every row: the condition of a Weibull. | Failures at known ages, at least one, and units still running; late entry, and every unit came late | `lognormal_best_iff_late` | `LateNormal.lean` |
 | There is a best answer exactly if no one age explains every row. | The same, but some unit was watched from the start | `lognormal_best_iff_from_start` | `LateNormal.lean` |
@@ -256,6 +260,8 @@ shape and `log k` the log of the hazard at the log age 0. (The code moves and sc
   (Sampford's inequality); and what it is far out.
 - `SurpyvalProofs/LateNormal.lean`: Theorem 7 of `truncated.rst` for the LogNormal, with Corollary 2, on the rows of `LateEntry.lean`
   (`lognormal_best_iff_late`, `lognormal_best_iff_from_start`).
+- `SurpyvalProofs/CompleteWeibull.lean`: a Weibull on complete data, solved by steps that need no check. `u` is the log of the age less its mean, and
+  `P(b) = ∑ n e^(b u) (b u - 1)`. The arithmetic of a computer is not in it.
 - `SurpyvalProofs/Plotting.lean`: Theorems 1 and 2 of `other_measures.rst`. `x` is the age, `X` the age or its log, `Y` the position on the scale of the family.
 - `SurpyvalProofs/PlotPivot.lean`: the first half of Theorem 27 of that page, and Theorem 28.
 
