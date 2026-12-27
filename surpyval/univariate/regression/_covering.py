@@ -39,6 +39,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import replace
 from fractions import Fraction
+from types import SimpleNamespace
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -715,8 +716,45 @@ def exists(model: Any) -> "tuple[bool | None, str, str] | None":
         return None
     if options_of(model) or _bounded(model):
         return None
+    return _rows_show(terms, data, model.distribution)
+
+
+def shown_to_exist(
+    kind: str, fitter: Any, data: Any, params: Array, fixed: Any
+) -> bool:
+    """:func:`exists`, asked by a fit before there is a model: whether the
+    rows of ``data``, as given, show that there is a best answer. ``params``
+    are some of the ``fitter``'s."""
+    if kind not in _ENTERS or fixed or data.w is not None:
+        return False
+    view = SimpleNamespace(
+        distribution=fitter.dist,
+        model=fitter,
+        kind=kind,
+        data=data,
+        params=np.asarray(params, dtype=float),
+        k_dist=fitter.k_dist,
+        aliased=np.array([], dtype=int),
+        center=0.0,
+    )
+    try:
+        with np.errstate(all="ignore"):
+            terms = None if _bounded(view) else _log_linear(view)
+        if terms is None:
+            return False
+        found = _rows_show(terms, data, fitter.dist)
+    except (ArithmeticError, ValueError):
+        return False
+    return found is not None and bool(found[0])
+
+
+def _rows_show(
+    terms: _Terms, data: Any, dist: Any
+) -> "tuple[bool | None, str, str] | None":
+    """What the rows of a proportional hazards or odds or an accelerated
+    failure time regression show (:func:`exists`)."""
     Z = np.asarray(data.Z, dtype=float)
-    rows = read_rows(data, Z, model.distribution.support)
+    rows = read_rows(data, Z, dist.support)
     law = Model(
         True, terms.spread, terms.log, True, concave=True, link=terms.link
     )
