@@ -422,13 +422,13 @@ def test_no_search_from_a_share_of_1_where_none_is_near(monkeypatch):
     search = gompertz._fit_numerically
 
     def kept(self, *args, **kwargs):
-        found = search(self, *args, **kwargs)
-        starts.append(found["lfp_p"])
-        return found
+        # (a start of the shape, the rate and the share)
+        starts.extend(a[-1] for a in args if np.shape(a) == (3,))
+        return search(self, *args, **kwargs)
 
     monkeypatch.setattr(gompertz, "_fit_numerically", kept)
     model, _ = quietly(sp.Gompertz.fit, lfp=True, **LOOKED_AT)
-    assert len(starts) == 2 and 0.5 < model.lfp_p < 0.7
+    assert starts and max(starts) < 0.9 and 0.5 < model.lfp_p < 0.7
     whole = sp.Gompertz._lfp_whole_start(sp.SurpyvalData(**LOOKED_AT))
     peak = {
         "params": model.params,
