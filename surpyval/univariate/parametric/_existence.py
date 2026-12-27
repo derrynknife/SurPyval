@@ -269,20 +269,34 @@ _WORK = 3_000_000
 
 
 _DIRECT_PAGE = "proofs/weibull_direct_late"
+_ONE_WAY_PAGE = "proofs/weibull_one_way"
 
 
 def _solved_directly(model: Any) -> str:
     """The theorems of a fit worked out by the one equation for its shape
-    (``fitters.direct_shape``), and not by a search; ``""`` for any other."""
-    if getattr(model, "optimizer", "") != DIRECT:
+    (``fitters.direct_shape``), and not by a search: those that its gap is
+    from. ``""`` for any other."""
+    if model.method != "MLE" or getattr(model, "optimizer", "") != DIRECT:
         return ""
-    gompertz = type(model.dist).__name__ == "Gompertz_"
-    numbers = ["2", "6"] if gompertz else ["1", "2"]
-    if model.zi:
-        # (the zeros split off)
-        numbers.append("7")
-    first, last = ", ".join(numbers[:-1]), numbers[-1]
-    return f"{_DIRECT_PAGE}: Theorems {first} and {last}"
+    if model.data is None:
+        return ""
+    model._ensure_surv_data()
+    dist, data = model.dist, model.surv_data
+    gompertz = type(dist).__name__ == "Gompertz_"
+    # (start-stop rows that cancel are no late entry)
+    late = (
+        truncated_rows(dist, data) is not None
+        and joined_rows(dist, data) is None
+    )
+    if gompertz or late:
+        numbers = ["2", "6"] if gompertz else ["1", "2"]
+        if model.zi:
+            # (the zeros split off)
+            numbers.append("7")
+        first, last = ", ".join(numbers[:-1]), numbers[-1]
+        return f"{_DIRECT_PAGE}: Theorems {first} and {last}"
+    split = f"; {_DIRECT_PAGE}: Theorem 7" if model.zi else ""
+    return f"{_ONE_WAY_PAGE}: Theorem 4{split}"
 
 
 def theorem_of_fit(model: Any) -> str:
@@ -296,20 +310,25 @@ def theorem_of_fit(model: Any) -> str:
     --------
     >>> import surpyval as surv
     >>> from surpyval.univariate.parametric._existence import theorem_of_fit
-    >>> theorem_of_fit(surv.Weibull.fit([4, 7, 9, 12, 15]))
+    >>> theorem_of_fit(surv.Logistic.fit([4, 7, 9, 12, 15]))
     'Proofs That a Fit Has a Solution: Theorems 5 and 6'
+    >>> theorem_of_fit(surv.Weibull.fit([4, 7, 9, 12, 15]))
+    'proofs/weibull_one_way: Theorem 4'
     >>> theorem_of_fit(surv.Weibull.fit([4, 7, 9, 12, 15], tl=3))
     'proofs/weibull_direct_late: Theorems 1 and 2'
     >>> theorem_of_fit(surv.Gamma.fit([4, 7, 9, 12, 15]))
     ''
     """
+    directly = _solved_directly(model)
+    if directly:
+        return directly
     if not _on_the_page(model):
         if _share_alone(model) and model.data is not None:
             model._ensure_surv_data()
             fit = (model.dist, model.surv_data, model.params, model.lfp_p)
             if by_tangents(*fit):
                 return f"{_SHARE_PAGE}: Theorem 6"
-        return _solved_directly(model) or _on_one_curve(model)
+        return _on_one_curve(model)
     if model.maximum_gap == 0:
         # (a formula for the one point where the slope is zero)
         return f"{_PROOFS_PAGE}: Theorem 1"

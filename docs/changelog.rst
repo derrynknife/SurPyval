@@ -227,6 +227,12 @@ v0.37 (unreleased)
   also be called ``"verified"`` where it was not the best answer, or be refused as fitting
   equally well at every ``k`` where it did not. A unit found failed at its very entry is
   refused, and so are data that have no best answer because of such units (#2438).
+- **Two clocks with a ``k`` of 0: standard errors.** Those of an ``ExponentialEquivalence``
+  whose ``k`` is 0 were wrong where a unit entered, or was last seen alive, at 0 on the
+  first clock and later on the second: its part in how the likelihood changes with ``k`` was
+  left out. In one example they were 0.285 and 2.140, for 0.195 and 1.462, and the bounds
+  made of them were wrong with them. Such a fit could also miss its ``"verified"`` though it
+  is proven the best. The estimates were right (#2449).
 - **Joint models: items still running that have a right truncation.** ``WeibullJointPH``,
   ``WeibullJointAFT``, ``JointPH`` and ``JointAFT`` read an item still running at ``x``
   (``c=1``) with a right truncation ``tr`` as one that could fail at any later age, so the

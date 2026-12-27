@@ -2644,7 +2644,12 @@ def mle(model: "Parametric") -> Any:
             else:
                 search, gap = _prove_by_one_peak(model, fun, search)
         search, on_an_end = _at_the_ends(model, fun, search)
-        if (lfp or zi) and not (search.verified and estimates_only_active()):
+        if (
+            # (a direct solution has the zeros in it, with its own gap)
+            direct is None
+            and (lfp or zi)
+            and not (search.verified and estimates_only_active())
+        ):
             search, gap, on_an_end = _prove_with_shares(
                 model, fun, hess_at, search, on_an_end
             )
