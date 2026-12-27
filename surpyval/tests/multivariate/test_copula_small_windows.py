@@ -3,7 +3,6 @@ next to none of a margin: against 50 digits, and the fits it misled."""
 
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 
@@ -24,6 +23,8 @@ from surpyval.multivariate.parametric.copula._regression_engine import (
     Series,
 )
 from surpyval.multivariate.parametric.copula._small_windows import SMALL
+
+mp = pytest.importorskip("mpmath")
 
 WEIBULLS = [(1.0, 1.3), (1.1, 0.9)]
 MARGINS = [sp.Weibull.from_params(list(p)) for p in WEIBULLS]
@@ -410,3 +411,46 @@ def test_a_small_window_is_left_out_of_the_proof():
         points = [(1.0, 1.0, high), (0.8, 0.7, 0.9)]
         dims = _prepared(Clayton, (2, 0), points, windows)
         assert (rows_of(dims, np.ones(1), False, False) is None) != covered
+
+
+@pytest.mark.parametrize(
+    "how, value", [("IFM", 62.188816), ("MLE", 62.041856)]
+)
+def test_pairs_seen_from_new_and_pairs_seen_late(how, value):
+    # Twelve pairs followed from new to an age of 10, and five whose
+    # failures were recorded between ages 100 and 105 alone. The joint fit
+    # had a log-likelihood of +3171, and the default one of -61.199. The
+    # values are the likelihood in 400 digits at the fits' own parameters.
+    followed = [
+        [1.2, 2.1],
+        [2.4, 1.9],
+        [3.1, 4.4],
+        [0.8, 0.5],
+        [5.2, 6.3],
+        [7.7, 5.9],
+        [9.1, 8.0],
+        [4.0, 2.7],
+        [10, 10],
+        [6.6, 10],
+        [10, 8.8],
+        [1.5, 3.0],
+    ]
+    late = [
+        [100.4, 101.2],
+        [101.7, 100.9],
+        [102.6, 103.3],
+        [100.2, 100.6],
+        [103.8, 102.1],
+    ]
+    x = np.array(followed + late)
+    t = np.array(
+        [[[0, np.inf]] * 2] * 12 + [[[100, 105]] * 2] * 5, dtype=float
+    )
+    model = Clayton.fit(
+        x,
+        c=(x == 10).astype(int),
+        t=t,
+        margins=[sp.Weibull, sp.Weibull],
+        how=how,
+    )
+    assert model.neg_ll() == pytest.approx(value, abs=1e-4)

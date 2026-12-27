@@ -25,7 +25,7 @@ import numpy as onp
 import numpy.typing as npt
 from scipy.special import log_ndtr, ndtr
 
-from surpyval.univariate.parametric._rate_across import _pieces
+from surpyval.univariate.parametric._rate_across import pieces_across
 from surpyval.univariate.parametric.parametric_fitter import log1mexp
 from surpyval.univariate.regression._likelihood import log_window
 
@@ -177,7 +177,7 @@ def _chance_between(
     narrow &= onp.isfinite(log_sf)
     if narrow.any():
         some = onp.flatnonzero(narrow)
-        pieces, gathered, valid = _pieces(
+        pieces, gathered, valid = pieces_across(
             low[some], high[some], some, functions("hf"), start >= 0
         )
         gap = onp.bincount(pieces[0], gathered, minlength=some.size)
