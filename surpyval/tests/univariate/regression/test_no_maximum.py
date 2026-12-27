@@ -1469,6 +1469,23 @@ def test_no_survivors_are_named_where_every_unit_failed(running):
     assert ("survivors" in clause[0]) == running
 
 
+@pytest.mark.parametrize("ours", [True, False])
+def test_a_run_off_of_the_users_own_model_is_a_plain_error(ours):
+    """What a search saw is no theorem about a law of the user's own."""
+    far = skeleton.Centring(np.array([1e3]), 2, lambda p, s: [np.inf, p[1]])
+    with pytest.raises(ValueError, match="No finite maximum: the search") as e:
+        far.finish(
+            np.array([1.0, 1e15, 2.0]),
+            0.0,
+            lambda *_: 0.0,
+            ((0, None), (0, None)),
+            baseline=("beta",),
+            ours=ours,
+        )
+    assert (type(e.value) is NoFiniteMaximumError) is ours
+    assert (type(e.value) is ValueError) is not ours
+
+
 @pytest.mark.parametrize("family", ["additive", "distributional", "frailty"])
 def test_no_family_names_survivors_where_there_are_none(family):
     """As for the hazards and lives above: the sentence is chosen in one

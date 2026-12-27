@@ -703,7 +703,10 @@ as :math:`\eta` falls. The second has :math:`- \Lambda(p) (p - \tau) + \Lambda(l
 :math:`\log (b / \kappa) + \log \zeta - \zeta + 0.46`. The two sums fall in :math:`b` from :math:`B` on by the three conditions. :math:`\blacksquare`
 
 *The walk.* Find a high point by any search. Shrink :math:`v` in (a) and raise :math:`B` in (b) or (c) until both are below it. Cut what lies between into pieces, and those whose :math:`U` is not below it into two, until none is left. Then *no Weibull is above the point found by more than the margin asked
-for* (:math:`10^{-6}` here), however many peaks there are. If one time explains every row, or if the best is approached at the shape 0 or at a rate of 0, the walk has no end, as it should: there is no best Weibull, and the script says *not proven*.
+for* (:math:`10^{-6}` here), however many peaks there are. If one time explains every row, or if the best is approached at the shape 0 or at a rate of 0, the walk has no end without the margin, as it should: there is no best Weibull, and the script says *not proven*.
+
+*With a margin the walk alone does not show that there is a best Weibull.* The point found can be within it of the highest value while the likelihood goes on rising, by less than the margin, towards a law that no Weibull is: a spike at the one age that every row allows, a law with the same share of failures at every log
+age of a window, or a power of the age. So the package calls such a fit the best only where the rows rule out every such limit, or where its log-likelihood is above that of the best of them by more than rounding.
 
 .. list-table::
    :header-rows: 1

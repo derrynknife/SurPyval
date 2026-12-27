@@ -320,7 +320,8 @@ def _weibull_nll(x, s, c, n=None, tl=None, sl=None):
                 [
                     np.log(f) + np.log1p(k * rho),
                     np.log(S(hi)),
-                    np.log(1 - S(hi)),
+                    # (alive at its entry, if it entered late)
+                    np.log((1 if tl is None else S(tl + k * sl)) - S(hi)),
                     np.log(S(lo) - S(hi)),
                 ],
             )

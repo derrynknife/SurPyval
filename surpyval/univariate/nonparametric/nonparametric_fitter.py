@@ -397,11 +397,11 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
                 turnbull_algorithm,
             )
 
-            # Truncated fits supply a separate observed-information ladder
-            # for the variance (the estimation ladder's ghost events would
-            # understate it); untruncated fits use the estimation ladder.
-            var_r = t_obj.pop("var_r", t_obj["r"])
-            var_d = t_obj.pop("var_d", t_obj["d"])
+            # The variance has a ladder of its own, of the observed counts:
+            # the estimation ladder's ghost events, and the units still
+            # running that it shares out as later failures, would
+            # understate it.
+            var_r, var_d = t_obj.pop("var_r"), t_obj.pop("var_d")
             out.greenwood = self._compute_var(turnbull_estimator, var_r, var_d)
             for k, v in t_obj.items():
                 setattr(out, k, v)

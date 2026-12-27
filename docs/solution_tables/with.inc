@@ -14,22 +14,22 @@
      - Fit shown to be the best (argued)
      - Fit shown to be the best (argued)
      - Fit shown to be the best (argued)
-   * - Weibull, Gumbel
-     - Condition mostly checked (argued); fit shown to be the best on failures and running units (argued)
-     - Condition mostly checked (argued)
-     - Condition mostly checked (argued)
+   * - Weibull, Gumbel, GumbelLEV
+     - Condition mostly checked (argued); fit shown to be the best (proven: :doc:`Theorem 10a </proofs/counting_peaks>`, :doc:`Theorem 10b </proofs/counting_peaks>`, :doc:`Theorem 11 </proofs/counting_peaks>`)
+     - Condition mostly checked (argued); fit shown to be the best (proven: :doc:`Theorem 10a </proofs/counting_peaks>`, :doc:`Theorem 10b </proofs/counting_peaks>`, :doc:`Theorem 11 </proofs/counting_peaks>`)
+     - Condition mostly checked (argued); fit shown to be the best (proven: :doc:`Theorem 10a </proofs/counting_peaks>`, :doc:`Theorem 10b </proofs/counting_peaks>`, :doc:`Theorem 11 </proofs/counting_peaks>`)
    * - LogNormal, Normal
      - Condition mostly checked (argued); fit shown to be the best on failures and running units (argued)
      - Condition mostly checked (argued); fit shown to be the best on failures only (argued)
      - Condition mostly checked (argued); fit shown to be the best on failures only (argued)
-   * - LogLogistic, Logistic, GumbelLEV, DiscreteWeibull
+   * - LogLogistic, Logistic, DiscreteWeibull
      - Condition mostly checked (argued)
      - Condition mostly checked (argued)
      - Condition mostly checked (argued)
    * - Gompertz
-     - Fit shown to be the best on failures and running units (argued), else open
-     - Open
-     - Open
+     - Condition mostly checked (argued); fit shown to be the best (proven: :doc:`Theorem 10a </proofs/counting_peaks>`, :doc:`Theorem 10b </proofs/counting_peaks>`, :doc:`Theorem 11 </proofs/counting_peaks>`, :doc:`Theorem 12 </proofs/counting_peaks>`)
+     - Condition mostly checked (argued); fit shown to be the best (proven: :doc:`Theorem 10a </proofs/counting_peaks>`, :doc:`Theorem 10b </proofs/counting_peaks>`, :doc:`Theorem 11 </proofs/counting_peaks>`, :doc:`Theorem 12 </proofs/counting_peaks>`)
+     - Condition mostly checked (argued); fit shown to be the best (proven: :doc:`Theorem 10a </proofs/counting_peaks>`, :doc:`Theorem 10b </proofs/counting_peaks>`, :doc:`Theorem 11 </proofs/counting_peaks>`, :doc:`Theorem 12 </proofs/counting_peaks>`)
    * - Uniform (failures only)
      - Condition checked (argued); fit shown to be the best (argued)
      - Condition checked (argued); fit shown to be the best (argued)

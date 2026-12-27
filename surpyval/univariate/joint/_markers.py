@@ -35,6 +35,7 @@ from autograd import hessian, value_and_grad
 from scipy.linalg import block_diag
 from scipy.optimize import minimize
 
+from surpyval.univariate.parametric.fitters.direct_shape import by_a_search
 from surpyval.utils.linalg import finite_lstsq, finite_pinv, psd_floor
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -709,7 +710,7 @@ def _plug_in_fit(model: Model, arrays: JointArrays, theta: dict) -> tuple:
         ]
     )
     c = np.where(arrays.d > 0, 0, np.where(left, -1, np.where(interval, 2, 1)))
-    with ignoring_warnings(), np.errstate(all="ignore"):
+    with ignoring_warnings(), np.errstate(all="ignore"), by_a_search():
         try:
             own = Weibull.fit(
                 x,
