@@ -243,6 +243,11 @@ lemma exact_or (row : Row) : (row.exact = 0 ∨ row.exact = 1) ∧ (row.exact = 
   obtain ⟨seen, l, r, n⟩ := row
   cases seen <;> simp [Row.exact]
 
+lemma sum_map_less {α : Type*} (rows : List α) (u v : α → ℝ) : (rows.map fun x => u x - v x).sum = (rows.map u).sum - (rows.map v).sum := by
+  induction rows with
+  | nil => simp
+  | cons x xs ih => simp only [List.map_cons, List.sum_cons, ih]; ring
+
 section Rows
 
 variable {rows : List Row} {l : ℝ} (h : OneEntry rows l) {g : ℝ → ℝ} (hg : ∀ x, l < x → g l < g x)
@@ -273,6 +278,25 @@ lemma sampleOn_lik (g : ℝ → ℝ) (a c : ℝ) : (sampleOn g rows l).lik a (at
   rw [Finset.sum_mul, Finset.mul_sum, Finset.sum_mul, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib, ← Finset.sum_sub_distrib]
   refine Finset.sum_congr rfl fun i _ => ?_
   simp only [sampleOn, atEntry]; ring
+
+/-- `a0 < H` in the page's words, `H` the rate of the best exponential law. -/
+lemma rate_iff_page {a0 : ℝ} (hW : (rows.map fun row => row.n * (1 + row.exact) * exp (-(a0 * (g row.last - g l)))).sum = (rows.map fun row => row.n).sum) (H : ℝ) :
+    a0 < H ↔ (rows.map fun row => row.n * row.exact * exp (-(H * (g row.last - g l)))).sum < (rows.map fun row => row.n * (1 - exp (-(H * (g row.last - g l))))).sum := by
+  have good := sampleOn_good h hg
+  have w : ∀ a, (sampleOn g rows l).W a = (rows.map fun row => row.n * (1 + row.exact) * exp (-(a * (g row.last - g l)))).sum := fun a => by rw [← sum_get]; rfl
+  rw [← (Sample.W_anti good).lt_iff_gt, w, w, hW]
+  have e : (rows.map fun row => row.n * (1 + row.exact) * exp (-(H * (g row.last - g l)))).sum =
+      (rows.map fun row => row.n * row.exact * exp (-(H * (g row.last - g l)))).sum + ((rows.map fun row => row.n).sum -
+        (rows.map fun row => row.n * (1 - exp (-(H * (g row.last - g l))))).sum) := by
+    rw [← sum_map_less, ← List.sum_map_add]
+    exact congrArg List.sum (List.map_congr_left fun row _ => by ring)
+  rw [e]; constructor <;> intro k <;> linarith
+
+/-- There is one such `a0`. -/
+lemma root_there : ∃ a0, 0 < a0 ∧ (rows.map fun row => row.n * (1 + row.exact) * exp (-(a0 * (g row.last - g l)))).sum = (rows.map fun row => row.n).sum := by
+  obtain ⟨a0, ⟨h0, k⟩, -⟩ := Sample.W_there (sampleOn_good h hg)
+  refine ⟨a0, h0, ?_⟩
+  rw [← sum_get, ← sum_get]; exact k
 
 /-- The condition of Theorem 7a in the rows. -/
 lemma sampleOn_exists {a0 : ℝ} (h0 : 0 < a0)
@@ -316,11 +340,6 @@ noncomputable def llLik (rows : List Row) (alpha beta : ℝ) : ℝ := (rows.map 
   | _ => 0).sum
 
 def IsLLBest (rows : List Row) (alpha beta : ℝ) : Prop := 0 < alpha ∧ 0 < beta ∧ ∀ a b, 0 < a → 0 < b → llLik rows a b ≤ llLik rows alpha beta
-
-lemma sum_map_less {α : Type*} (rows : List α) (u v : α → ℝ) : (rows.map fun x => u x - v x).sum = (rows.map u).sum - (rows.map v).sum := by
-  induction rows with
-  | nil => simp
-  | cons x xs ih => simp only [List.map_cons, List.sum_cons, ih]; ring
 
 section LogLogistic
 
@@ -444,6 +463,15 @@ theorem loglogistic_best_iff {a0 : ℝ} (h0 : 0 < a0)
     by_cases q : b' ≠ a ∨ atEntry (b' * (log l - log a')) ≠ atEntry c
     · exact (Sample.flat_best good ha hA hV hb' q).le
     · push Not at q; rw [q.2, q.1]
+
+/-- **Theorem 7a in the words of the page**: `H` is the rate of the best exponential law, and the last condition is `D > 0`. -/
+theorem loglogistic_best_iff_page : (∃ alpha beta, IsLLBest rows alpha beta) ↔
+    (¬∃ T0, ∀ row ∈ rows, row.last ≤ T0 ∧ (row.exact = 1 → row.last = T0)) ∧
+      (rows.map fun row => row.n * row.exact * exp (-((rows.map fun row => row.n * row.exact).sum / (rows.map fun row => row.n * (log row.last - log l)).sum * (log row.last - log l)))).sum <
+        (rows.map fun row => row.n * (1 - exp (-((rows.map fun row => row.n * row.exact).sum / (rows.map fun row => row.n * (log row.last - log l)).sum * (log row.last - log l))))).sum := by
+  have up : ∀ x, l < x → log l < log x := fun x hx => log_lt_log hl hx
+  obtain ⟨a0, h0, hW⟩ := root_there h up
+  rw [loglogistic_best_iff h hl h0 hW, rate_iff_page h up hW, and_comm]
 
 end LogLogistic
 
@@ -569,12 +597,21 @@ theorem logistic_best_iff {a0 : ℝ} (h0 : 0 < a0)
     · exact (Sample.flat_best good ha hA hV (by positivity) q).le
     · push Not at q; rw [q.2, q.1]
 
+theorem logistic_best_iff_page : (∃ mu sigma, IsLogisBest rows mu sigma) ↔
+    (¬∃ T0, ∀ row ∈ rows, row.last ≤ T0 ∧ (row.exact = 1 → row.last = T0)) ∧
+      (rows.map fun row => row.n * row.exact * exp (-((rows.map fun row => row.n * row.exact).sum / (rows.map fun row => row.n * (row.last - l)).sum * (row.last - l)))).sum <
+        (rows.map fun row => row.n * (1 - exp (-((rows.map fun row => row.n * row.exact).sum / (rows.map fun row => row.n * (row.last - l)).sum * (row.last - l))))).sum := by
+  obtain ⟨a0, h0, hW⟩ := root_there h (g := id) fun x hx => hx
+  rw [logistic_best_iff h h0 hW, and_comm]
+  exact and_congr_right fun _ => rate_iff_page h (g := id) (fun x hx => hx) hW _
+
 end Logistic
 
 end Surpyval
 
 #print axioms Surpyval.logistic_top_best
-#print axioms Surpyval.logistic_best_iff
+#print axioms Surpyval.logistic_best_iff_page
+#print axioms Surpyval.loglogistic_best_iff_page
 
 #print axioms Surpyval.loglogistic_top_best
 #print axioms Surpyval.loglogistic_best_iff
