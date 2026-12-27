@@ -37,3 +37,5 @@ import SurpyvalProofs.RareFailures
 import SurpyvalProofs.Groups
 import SurpyvalProofs.NormalHazard
 import SurpyvalProofs.LateNormal
+import SurpyvalProofs.Plotting
+import SurpyvalProofs.PlotPivot

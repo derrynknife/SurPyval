@@ -70,6 +70,13 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 | At each spread the log-likelihood is strictly concave in the constant and the coefficients together. | The same | `strictConcave_lognormalLik`, `strictConcave_lineLik` | `NormalRegression.lean` |
 | There is a best constant with best coefficients at every spread, or at none, and a condition on the covariates says which; if at none, there is no top. | Any rows, any truncation; for the LogNormal it is `NotSeparated`, the condition of a Weibull regression at a shape without right truncation | `lognormal_best_iff`, `no_lognormal_top_if_separated`; `normal_best_iff`, `normal_best_at_every_spread`, `no_spread_top_if_separated` | `NormalSeparation.lean` |
 | The variance of a normal law that is cut to a stretch grows with the stretch. | No data: a fact on the normal law | `spread_lt` | `NormalStretch.lean` |
+| **A probability plot** (`how="MPP"`) | | | |
+| One least-squares line, no other as good, and it rises, so that it is a member of the family. How far any other line is from it is a formula. | Points of which none has a later age and a lower position than another, and two that differ in both: failures at two different ages, with positions that rise from one age of failure to the next (`rises_of_plot`) | `line_best`, `line_excess` | `Plotting.lean` |
+| The same for the line through the origin. | The Exponential and the Rayleigh; ages above 0, one position above 0 | `ray_best` | `Plotting.lean` |
+| With an offset: there is a best one exactly if some offset has a correlation at least as high as the ages themselves have; and, if a unit is known to have failed before the first plotted age, as the plot has at the offset of that age. | The same, with failures at three different ages in the first case | `offset_best_iff_first`, `offset_best_iff_before` | `Plotting.lean` |
+| It is enough that the plot against the ages bends down: the least-squares parabola has its second coefficient below 0. | Failures at three different ages, none known earlier | `offset_best_of_bend` | `Plotting.lean` |
+| The fitted place and spread of the ages `u + b z` are those of the `z`, moved by `u` and stretched by `b`. So `betaHat / beta` and `betaHat log(alphaHat / alpha)` are the same whatever the true Weibull. | Positions that depend on the order of the rows and on which of them failed, and on nothing else; either direction of the line | `pivot`, `pivot_ratios`, `pivot_weibull`, `pivot_ray` | `PlotPivot.lean` |
+| The slope of the line by y on x is the square of the correlation times that by x on y; they are the same exactly if the points are on a line. | Any plot that rises | `slope_two_ways`, `slope_two_ways_eq`, `ray_two_ways` | `PlotPivot.lean` |
 
 **What is not in Lean:**
 
@@ -77,6 +84,8 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
   inequality that SurPyval uses has its theorem (the table below). Two things are outside: that the code works out the numbers which the theorems name
   (its formulas, the scaling of the log ages, the rows made into stretches), which was read and tested, not proven; and that its floating point numbers are
   rounded outwards (`surpyval/utils/enclosures.py`).
+- Of the probability plots: whatever is about chance (that the bounds from the pivot are exact, and that the line goes to the truth), how many peaks there are over
+  the offset, and that a fit in hand has the best offset (Theorems 3 and 29 to 31 of `other_measures.rst`, and the second half of 27).
 - The ceiling for a Gompertz (its strips at shapes from 0 down, and Theorem 12) and for a normal law (Theorems 13 to 15 of `counting_peaks.rst`). A Gumbel is a
   Weibull on `exp(y)`. A GumbelLEV is one with the ages turned round; but then a failure at the end of its window is one at the start of it, which the
   theorems do not allow (`Row.Legal`).
@@ -246,6 +255,8 @@ shape and `log k` the log of the hazard at the log age 0. (The code moves and sc
   (Sampford's inequality); and what it is far out.
 - `SurpyvalProofs/LateNormal.lean`: Theorem 7 of `truncated.rst` for the LogNormal, with Corollary 2, on the rows of `LateEntry.lean`
   (`lognormal_best_iff_late`, `lognormal_best_iff_from_start`).
+- `SurpyvalProofs/Plotting.lean`: Theorems 1 and 2 of `other_measures.rst`. `x` is the age, `X` the age or its log, `Y` the position on the scale of the family.
+- `SurpyvalProofs/PlotPivot.lean`: the first half of Theorem 27 of that page, and Theorem 28.
 
 As a check of the definitions, and no part of a proof, the conditions were worked out in Python and compared with what SurPyval's `fit`
 does. It refused exactly the data that have no best answer by these theorems, on 300 random samples for `LateEntry.lean`, 300 for `LateNormal.lean`, 400 for
