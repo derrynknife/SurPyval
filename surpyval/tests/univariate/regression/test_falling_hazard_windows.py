@@ -75,3 +75,34 @@ def test_the_log_likelihood_of_chances_is_not_above_0():
     assert model.aic() == pytest.approx(6.0, abs=1e-5)
     for shape in (-1.0, -3.0, -6.0):
         assert fitter.neg_ll(model.data, shape, 8.4e-14, 0.0) >= -1e-10
+
+
+def test_a_fit_with_units_seen_to_fail_late():
+    """60 units watched from 0, and 15 known only as they failed between 60
+    and 65: the shape was -0.292, and nothing warned."""
+    rng = np.random.default_rng([289, 0])
+    Z = rng.integers(0, 2, 75).astype(float)
+    left = 1 + 0.3 * np.log(rng.random(60)) / (0.2 * np.exp(0.4 * Z[:60]))
+    life = np.where(left > 0, np.log(np.maximum(left, 1e-300)) / -0.3, np.inf)
+    end = rng.uniform(5, 15, 60)
+    late = 60 + np.log(1 - rng.random(15) * (1 - np.exp(-1.5))) / -0.3
+    x = np.round(np.r_[np.minimum(life, end), late], 3)
+    c = np.r_[life > end, np.zeros(15)].astype(int)
+    tl = np.repeat([0.0, 60.0], [60, 15])
+    tr = np.repeat([np.inf, 65.0], [60, 15])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.PH(sp.Gompertz).fit(x, Z=Z[:, None], c=c, tl=tl, tr=tr)
+    assert model.params == pytest.approx([-0.25204, 0.2856, 0.37543], abs=1e-4)
+
+    def exactly(shape, rate, coef):
+        """By the closed form, each chance from the hazard's start on."""
+        phi = rate * np.exp(coef * Z)
+        gone = phi / shape * np.expm1(shape * (x - tl)) * np.exp(shape * tl)
+        row = -gone + np.where(c == 0, np.log(phi) + shape * x, 0.0)
+        wide = np.where(np.isfinite(tr), tr - tl, 0.0)
+        window = phi / shape * np.expm1(shape * wide) * np.exp(shape * tl)
+        ends = np.isfinite(tr)
+        return -np.sum(row) + np.sum(np.log(-np.expm1(-window[ends])))
+
+    assert model.neg_ll() == pytest.approx(exactly(*model.params), abs=1e-8)
