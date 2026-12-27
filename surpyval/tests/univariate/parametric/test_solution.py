@@ -320,7 +320,7 @@ def test_the_print(three):
         "  Status             : verified",
         "  Best answer exists : yes, argued",
     ]
-    assert lines[-2].endswith("3 found, and there can be more")
+    assert lines[-2].endswith("there can be more: count_optima() counts them")
     assert lines[-1].startswith("The next is 0.69 below the fit: compare()")
     assert "1, and no more by a theorem" in str(sp.Weibull.fit(X).solution)
     ran_off = _quietly(sp.Weibull.fit, X, offset=True)

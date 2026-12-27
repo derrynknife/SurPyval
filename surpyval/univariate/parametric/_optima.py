@@ -24,7 +24,7 @@ from surpyval.utils.theorems import is_read
 from surpyval.utils.weights import mean_weight
 
 from ._other_peaks import _LEVEL, OtherPeak, warn_of_a_near_one
-from .fitters._curve_count import count, missing
+from .fitters._curve_count import FAMILIES, count, missing
 from .fitters._one_curve import curve_of, member_at
 from .fitters._truncated_maximum import rows_of, truncated_rows
 
@@ -152,6 +152,14 @@ def number_to_save(model: Any, with_data: bool) -> "int | None":
     return number_known(model)
 
 
+def count_to_save(model: Any, number: "int | None") -> dict:
+    """The entry of a saved ``model`` whose optima were counted, beside their
+    ``number``."""
+    if number is None or not model._counted_by:
+        return {}
+    return {"optima_counted_by": model._counted_by}
+
+
 def count_of(model: Any) -> OptimaCount:
     """``model.solution.count_optima()``, of a fit that ended at an optimum."""
     if model.maximum in _NO_PEAK:
@@ -187,15 +195,16 @@ _COUNT = f"{_COUNTING}: Theorems 1, 2, 16, 17 and 18"
 
 def _counted(model: Any, found: int) -> OptimaCount:
     """The count for a fit whose search ``found`` that many peaks."""
+    if is_counted(model):
+        return OptimaCount(found, "exactly", _WAS_COUNTED, model._counted_by)
     known = OptimaCount(found, "at least", "a search can miss one")
-    if model.data is None or not _is_plain(model):
+    if not can_be_counted(model):
         return known
-    if not only_own_laws(model):
-        return known
-    model._ensure_surv_data()
     curve = curve_of(model.dist, model.surv_data)
     if curve is None:
         return known
+    # (until it is done: the print does not send a user to it again)
+    model._not_counted = True
     peaks = [model.params, *(peak.params for peak in model._other_peaks)]
     near = [member_at(curve, params)[0] for params in peaks]
     try:
@@ -218,12 +227,27 @@ def _counted(model: Any, found: int) -> OptimaCount:
             why=f"a count gives {counted.number}, by an argument that nobody "
             f"else has read yet ({_COUNT})"
         )
-    return OptimaCount(
-        counted.number,
-        "exactly",
-        "every point at which the slopes are zero was counted",
-        _COUNT,
-    )
+    model._counted_by, model._not_counted = _COUNT, False
+    return OptimaCount(found, "exactly", _WAS_COUNTED, _COUNT)
+
+
+_WAS_COUNTED = "every point at which the slopes are zero was counted"
+
+
+def is_counted(model: Any) -> bool:
+    """Whether the optima that ``model`` knows of were counted, by a method
+    that misses none and that somebody has read."""
+    by = model._counted_by
+    return bool(by and model._n_optima is not None and is_read(by))
+
+
+def can_be_counted(model: Any) -> bool:
+    """Whether there is an exact count for the family and the options of
+    ``model``, and the data to make it on."""
+    if model.data is None or not _is_plain(model) or not only_own_laws(model):
+        return False
+    model._ensure_surv_data()
+    return type(model.dist).__name__ in FAMILIES
 
 
 def _add_those_missed(model: Any, missed: "list[npt.NDArray]") -> None:
@@ -400,6 +424,10 @@ class HasOptimaMixin:
     #: parameters that this is about
     _n_optima: "int | None" = None
     _optima_of: "npt.NDArray | None" = None
+    #: The theorems by which they were counted, and there are no more; and
+    #: whether a count was tried and did not end
+    _counted_by: "str | None" = None
+    _not_counted: bool = False
 
     def _is_as_fitted(self) -> bool:
         kept = self._optima_of
@@ -413,6 +441,14 @@ class HasOptimaMixin:
 
     def _other_optima(self) -> "list[Optimum]":
         return [Optimum(peak.params, peak.below) for peak in self._other_peaks]
+
+    def _optima_in_words(self) -> str:
+        if is_counted(self):
+            return f"exactly {self._n_optima}, proven"
+        said = f"{self._n_optima} found, and there can be more"
+        if can_be_counted(self) and not self._not_counted:
+            said += ": count_optima() counts them"
+        return said
 
     def _count_optima(self) -> OptimaCount:
         return count_of(self)

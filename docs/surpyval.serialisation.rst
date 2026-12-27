@@ -324,6 +324,10 @@ Keys any model writes when they apply
        or one saved without its data that is known to have one at most: how
        many are known, its own included (``model.solution.n_optima``).
        SurPyval 0.36 and earlier ignore it.
+   * - ``optima_counted_by``
+     - With ``optima``, where they were counted
+       (``model.solution.count_optima()``) and there are no more: the theorems
+       that this rests on. SurPyval 0.36 and earlier ignore it.
    * - ``no_highest_point``
      - A fit with an offset, a mixture, or a ``ChangePoint`` fit that
        estimated ``tau``, whose ``maximum`` is ``"local maximum"`` because

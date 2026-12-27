@@ -332,3 +332,39 @@ def test_a_peak_with_hardly_any_rate_is_not_known():
     curve = _curve(x=np.exp(-np.array(y)), tr=1)
     counted = cc.count(curve, [1.597 * curve.wide], 100_000)
     assert counted.number is None and "too much work" in counted.why
+
+
+def test_a_count_that_was_made_is_remembered_and_saved(monkeypatch):
+    model = _quietly(sp.Weibull.fit, **THREE)
+    count = model.solution.count_optima()
+
+    def never(*args):
+        raise AssertionError("counted again")
+
+    monkeypatch.setattr(table, "count", never)
+    back = type(model).from_dict(model.to_dict())
+    days = model.rescale_time(24.0)
+    for one in (model, back, days):
+        assert "Optima             : exactly 3, proven" in str(one.solution)
+        assert one.solution.count_optima() == count
+        assert one.solution.n_optima == 3
+    # (not for other parameters, nor once the theorems are off the list)
+    back.params = np.array([30.0, 1.0])
+    assert "proven" not in str(back.solution)
+    assert "optima_counted_by" not in back.to_dict()
+    monkeypatch.setattr(table, "is_read", lambda text: False)
+    assert "exactly" not in str(days.solution)
+
+
+def test_the_print_sends_to_a_count_only_where_there_is_one(monkeypatch):
+    late = {"x": [4, 7, 9, 12, 15], "c": [-1, 0, 1, 0, 1]}
+    late["tl"] = [0, 3, 3, 0, 3]
+    can = _quietly(sp.Weibull.fit, **late).solution
+    cannot = _quietly(sp.LogNormal.fit, **late).solution
+    assert "count_optima() counts them" in str(can)
+    assert "there can be more" in str(cannot)
+    assert "count_optima" not in str(cannot)
+    # (nor again after one that gave up)
+    monkeypatch.setattr(table, "_WORK", 10)
+    assert can.count_optima().how == "at least"
+    assert "count_optima" not in str(can)

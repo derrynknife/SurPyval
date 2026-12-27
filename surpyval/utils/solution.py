@@ -153,7 +153,8 @@ class Solution:
       Status             : verified
       Best answer exists : yes, argued
       Within             : 1e-06 of the best log-likelihood
-      Optima             : 3 found, and there can be more
+      Optima             : 3 found, and there can be more: count_optima() \
+counts them
     The next is 0.69 below the fit: compare() sets them side by side.
     >>> table = model.solution.compare(at=100)
     >>> table.loc[["below_best", "median", "sf(100)"]].astype(float).round(2)
@@ -229,7 +230,7 @@ class Solution:
         rows, and at most some 20 s, after which it gives up.
         One that the fit's search had missed is then listed in ``optima``, and
         is in :meth:`compare`; where the data do not rule it out a warning
-        says so, once.
+        says so, once. The model remembers the count, also when it is saved.
 
         Returns
         -------
@@ -412,7 +413,9 @@ class Solution:
         known = "not known"
         if number is not None:
             sure = self._one_at_most()
+            words = getattr(self._model, "_optima_in_words", None)
             known = f"{number} found, and there can be more"
+            known = known if words is None else words()
             known = "1, and no more by a theorem" if sure else known
         elif self.status == _AT_NONE and not self._changed:
             known = "the fit ended at none"
