@@ -455,7 +455,7 @@ class MixtureCureFitter(DistributionalFitter):
     def _model_class(self) -> Any:
         return MixtureCureModel
 
-    def _say_verdict(self, verdict: Any, values: dict) -> None:
+    def _say_verdict(self, verdict: Any, values: dict, data: Any) -> None:
         """As the family's, except where the only thing running off is
         the susceptible probability towards 1: the data then show no
         cured fraction, and the warning says so."""
@@ -481,7 +481,7 @@ class MixtureCureFitter(DistributionalFitter):
                 "longer".format(self.dist.latency.name),
             )
             return
-        super()._say_verdict(verdict, values)
+        super()._say_verdict(verdict, values, data)
 
     def _repr_details(self) -> list[str]:
         return [f"{self.dist.latency.name} latency"]
