@@ -864,7 +864,7 @@ def place_and_spread(dist: Any, params: npt.ArrayLike) -> tuple[float, float]:
     return first, second
 
 
-def _params_at(dist: Any, place: float, spread: float) -> npt.NDArray:
+def params_at(dist: Any, place: float, spread: float) -> npt.NDArray:
     """The ``params`` of the member at ``place`` and ``spread``; a scale too
     small for a float is nan."""
     with np.errstate(all="ignore"):
@@ -1682,7 +1682,7 @@ def member_above(
             return None
         first = at(top.x)
     place = middle - wide * first[1] / first[0]
-    params = _params_at(dist, float(place), float(wide / first[0]))
+    params = params_at(dist, float(place), float(wide / first[0]))
     return params if np.isfinite(params).all() else None
 
 
