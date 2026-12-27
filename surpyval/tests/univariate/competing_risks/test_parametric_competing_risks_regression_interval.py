@@ -88,9 +88,9 @@ def mixed_rows(n=120, seed=7):
 
 def brute(theta, X, Z, e, c, n, tl):
     """The negative log-likelihood, a row at a time, each window's
-    integral by adaptive quadrature over the cumulative hazard of the row's
-    own cause, and in a window from 0 over its log. (Over the age the
-    integrand is all but infinite at 0 where that cause's shape is small.)"""
+    integral by adaptive quadrature: over the age, and in a window from 0
+    over the log of the cause's own cumulative hazard, as the integrand is
+    all but infinite at an age of 0 where a shape is small."""
     a, b = np.split(np.asarray(theta, dtype=float), 2)
     par = {"a": a, "b": b}
 
@@ -134,12 +134,10 @@ def brute(theta, X, Z, e, c, n, tl):
         elif lo == 0:
             p = from_zero(k, hi, z)
         else:
-            alpha, beta, g0, g1 = par[k]
-            risk = math.exp(g0 * z[0] + g1 * z[1])
             p = quad(
-                lambda s: S(alpha * (s / risk) ** (1 / beta), z),
-                H(k, lo, z),
-                H(k, hi, z),
+                lambda u: h(k, u, z) * S(u, z),
+                lo,
+                hi,
                 epsabs=0,
                 epsrel=1e-11,
                 limit=200,
