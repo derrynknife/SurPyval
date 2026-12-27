@@ -31,3 +31,7 @@ exact profile in the rate for large groups that are alike, `off.py` and
 higher, `boot.py` and `later.py` the bounds afterwards.
 `or21.py` holds the answer from the data (Theorem 21 of the frailty page) to
 its definition; `e2e.py` looks for better points; `s48.py` has two peaks.
+
+`share/`: fits with a limited share, rows x windows x weights; `step.py` is the best
+share that fails strictly between two ages, by trying (a law split at an age is not in it).
+`parts/`: what a model made of parts says where a part was fitted by spacings.
