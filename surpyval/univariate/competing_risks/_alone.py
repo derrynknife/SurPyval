@@ -99,6 +99,9 @@ _MOVED = (
     "Gompertz",
 )
 
+#: How much of itself a cumulative hazard may still rise by, over the ages of
+#: the data, to be nearly one that is all at the start.
+_NEARLY_FLAT = 0.1
 #: How little of a law outside a window is next to nothing.
 _OUTSIDE = 1e-3
 #: How far a failure is moved, for rows to start a search from.
@@ -422,6 +425,89 @@ def runs_off_to(
         if all(end <= level + 1e-6 for end in ends):
             found.append((k, at))
     return found
+
+
+def at_once_or_never(
+    dists: list,
+    params: list,
+    causes: list,
+    rows: tuple,
+    neg_ll: float,
+) -> "list[tuple[int, float, float]]":
+    """The laws of a fit of two causes that have run off to one by which a
+    unit fails at the start, with some chance, or never: by position, each
+    with that chance and with how much more likely the limit is than the fit,
+    whose negative log-likelihood is ``neg_ll``. ``rows`` are
+    ``(x, c, n, e, entry)``.
+
+    It is asked of a law of a slope on the logarithm of the age whose
+    cumulative hazard is nearly the same from the first age of the data to the
+    last, and whose failures were all found at a first look. At the limit such
+    a failure has that chance, and every other row what the other cause alone
+    gives it times the chance to be spared: no integral is taken. With the
+    other law as fitted, the limit has to be no less likely than the fit."""
+    found: list = []
+    if len(causes) != 2:
+        return found
+    for k, (dist, p) in enumerate(zip(dists, params)):
+        if _SCALES.get(own_name(dist)) != "log":
+            continue
+        rows_k = seen_by(causes[k], causes, 0.0, *rows)
+        own, window, n = rows_k.own, rows_k.window, rows_k.n
+        low, high = rows_k.low, rows_k.high
+        ages = np.concatenate([low, high])
+        ages = ages[(ages > 0) & np.isfinite(ages)]
+        if (
+            not np.any(own)
+            or not np.all(window[own] & (low[own] <= 0))
+            or np.any(rows_k.entry > 0)
+        ):
+            continue
+        H = np.ravel(dist.Hf(np.array([ages.min(), ages.max()]), *p))
+        if not 0 < H[0] <= H[1] <= (1 + _NEARLY_FLAT) * H[0] < np.inf:
+            continue
+        gone = float(np.ravel(dist.ff(np.array([np.median(ages)]), *p))[0])
+        other, q = dists[1 - k], params[1 - k]
+        with np.errstate(all="ignore"):
+            S0, S1 = (np.ravel(other.sf(v, *q)) for v in (low, high))
+            chance = np.where(
+                rows_k.failed,
+                np.where(window, S0 - S1, np.ravel(other.df(high, *q))),
+                S0,
+            )
+            chance = (1 - gone) * chance
+            unknown = rows_k.unknown & window & (low <= 0)
+            chance = np.where(unknown, 1 - (1 - gone) * S1, chance)
+            chance = np.where(own, gone, chance)
+            limit = float(np.sum(n * np.log(chance)))
+        if limit >= -neg_ll - 1e-6:
+            found.append((k, gone, limit + neg_ll))
+    return found
+
+
+def with_slope(
+    dist: Any, p: npt.NDArray, at: float, slope: float
+) -> npt.NDArray:
+    """The parameters of the law of the family of ``dist`` that has the
+    ``slope`` (on its own axis; of the ages in units of ``at``) and the same
+    chance to fail by the age ``at`` as with the parameters ``p``, if that is
+    between a twentieth and 19 of them. (Not worked out from ``p``, which can
+    be at the end of what a number holds.)"""
+    name = own_name(dist)
+    log = _SCALES[name] == "log"
+    with np.errstate(all="ignore"):
+        gone = float(np.ravel(dist.ff(np.array([at]), *p))[0])
+    gone = min(max(gone, 0.05), 0.95) if np.isfinite(gone) else 0.5
+    q = np.asarray(dist.fit([0.5 * at, at, 1.5 * at]).params, dtype=float)
+    now = q[1] if name in ("Weibull", "LogLogistic") else 1.0 / q[1]
+    q = _steeper(name, q, at, (slope if log else slope / abs(at)) / now)
+    # (moved to where that chance is at ``at``)
+    there = float(np.ravel(dist.qf(np.array([gone]), *q))[0])
+    if name in ("Weibull", "LogLogistic"):
+        q[0] *= at / there
+    else:
+        q[0] += np.log(at / there) if log else at - there
+    return q
 
 
 def _steeper(

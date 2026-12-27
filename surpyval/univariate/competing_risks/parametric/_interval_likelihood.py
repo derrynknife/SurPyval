@@ -39,6 +39,8 @@ estimate.
 
 from __future__ import annotations
 
+import warnings
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -49,11 +51,14 @@ from autograd import hessian, jacobian, value_and_grad
 from scipy.optimize import minimize
 
 from surpyval.univariate.competing_risks._alone import (
+    at_a_limit,
+    at_once_or_never,
     lacks,
     refusal,
     runs_off_to,
     seen_by,
     spread_out,
+    with_slope,
 )
 from surpyval.univariate.competing_risks.labels import label_mask
 from surpyval.univariate.information_criteria import ic_sample_size
@@ -64,12 +69,13 @@ from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     NoFiniteMaximumError,
     fit_anyway,
+    maximum_warnings_quiet,
     quiet_maximum_warnings,
     reached,
     warn_no_maximum,
     warn_unverified,
 )
-from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 
 # Gauss-Legendre nodes and weights on (0, 1).
 GL_X, GL_W = np.polynomial.legendre.leggauss(8)
@@ -621,8 +627,7 @@ def fit(data: JointData, init: npt.NDArray) -> JointFit:
             cov = None
     if not verified:
         warn_unverified(
-            "The joint competing-risks fit (left- or interval-censored "
-            "rows)",
+            UNVERIFIED,
             advice="check that the data hold enough failures of each "
             "cause to estimate its parameters",
         )
@@ -637,22 +642,57 @@ def fit(data: JointData, init: npt.NDArray) -> JointFit:
     )
 
 
-def told_of_run_offs(
+#: What the warning of a fit that is not verified is about.
+UNVERIFIED = "The joint competing-risks fit (left- or interval-censored rows)"
+
+
+#: The slopes that a law which has run off is given to search again from.
+_SLOPES = (0.5, 1.0, 2.0, 4.0, 8.0)
+
+
+@dataclass
+class RanOff:
+    """What of a joint fit has run off: a warning's words, and how much more
+    likely the limit is than the fit; and the causes' positions."""
+
+    why: str
+    fix: str
+    up: float
+    which: list
+
+
+def ran_off(
     causes: list,
     dists: list,
     data: JointData,
     found: JointFit,
-    x: Any,
-    together: bool,
-) -> JointFit:
-    """The joint fit ``found``, its ``maximum`` ``"no finite maximum"`` with a
-    warning that names the cause and the age where one cause's law has run off
-    to a single age (:func:`.._alone.runs_off_to`), or that says that the
-    laws have ``together`` (:func:`.._alone.at_a_limit`). It is as flat there
-    as a peak."""
+    rows: tuple,
+) -> "RanOff | None":
+    """Where one cause's law has run off to a failure at the start or never
+    (:func:`.._alone.at_once_or_never`) or to a single age
+    (:func:`.._alone.runs_off_to`), or the laws have together
+    (:func:`.._alone.at_a_limit`). It can be as flat there as a peak."""
+    if not np.isfinite(found.neg_ll):
+        return None
+    flat = at_once_or_never(dists, found.params, causes, rows, found.neg_ll)
+    if flat:
+        return RanOff(
+            "; ".join(
+                f"the {dists[k].name} of cause {causes[k]!r} runs off to a "
+                "limit, by which a unit fails from it at the start (with the "
+                f"chance {gone:.3g}) or never (the log-likelihood "
+                f"{max(up, 0.0):.2g} higher there than at the fit)"
+                for k, gone, up in flat
+            ),
+            "provide failures of that cause at known ages, or in windows "
+            "that open after the start, or fit it a distribution of one "
+            "parameter (Exponential)",
+            max(up for *_, up in flat),
+            [k for k, *_ in flat],
+        )
     if found.maximum not in PASSED_CHECKS:
-        return found
-    ages = np.unique(np.asarray(x, dtype=float))
+        return None
+    ages = np.unique(np.asarray(rows[0], dtype=float))
     ages = ages[np.isfinite(ages)]
 
     def value(theta: npt.NDArray) -> float:
@@ -664,30 +704,97 @@ def told_of_run_offs(
         gone = runs_off_to(dists, found.params, ages, value)
     finally:
         data.adapt(found.theta)
-    if not gone and not together:
-        return found
-    if not gone:
-        warn_no_maximum(
+    if gone:
+        return RanOff(
+            "; ".join(
+                f"the {dists[k].name} of cause {causes[k]!r} gathers at the "
+                f"one age {at:g}"
+                for k, at in gone
+            )
+            + ": the likelihood is no lower the more it does",
+            "provide failures of that cause at known ages, or in more "
+            "windows, or fit it a distribution of one parameter "
+            "(Exponential)",
+            0.0,
+            [k for k, _ in gone],
+        )
+    begins = min(float(dist.support[0]) for dist in dists)
+    if at_a_limit(*rows, begins, found.neg_ll, 1e-6):
+        return RanOff(
             "the chances of the windows and causes seen come to their shares "
             "in the data, the most that there is, which no laws reach: the "
             "laws run off together",
-            "The estimates, their standard errors and bounds mean nothing",
             "provide failures at known ages, or units still running, or fit "
             "the causes a distribution of one parameter (Exponential)",
+            0.0,
+            [],
         )
-        return replace(found, maximum="no finite maximum")
+    return None
+
+
+def settled(
+    causes: list,
+    dists: list,
+    data: JointData,
+    search: Callable[[], JointFit],
+    rows: tuple,
+) -> JointFit:
+    """The joint fit that ``search`` finds. Where that has run off
+    (:func:`ran_off`), the search is made again with the laws that did at
+    ordinary slopes, their chance to fail by the middle age kept, and the
+    highest end is taken, one that has run off by its limit. If that is the
+    one, ``maximum`` is ``"no finite maximum"``, with a warning that says what
+    ran off."""
+    with collecting_warnings() as said:
+        found = search()
+    gone = ran_off(causes, dists, data, found, rows)
+    if gone is not None and not maximum_warnings_quiet():
+        ends = [(found, gone, said)]
+        for init in _ordinary(dists, found.params, gone.which, rows):
+            with collecting_warnings() as again:
+                other = fit(data, init)
+            if np.isfinite(other.neg_ll):
+                off = ran_off(causes, dists, data, other, rows)
+                ends.append((other, off, again))
+        # (the highest, a limit counted for the fit that is on its way there)
+        found, gone, said = min(
+            ends,
+            key=lambda end: end[0].neg_ll
+            - (0.0 if end[1] is None else max(end[1].up, 0.0)),
+        )
+        data.adapt(found.theta)
+    for w in said:
+        # (what has run off is told of instead)
+        if gone is None or UNVERIFIED not in str(w.message):
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+    if gone is None:
+        return found
     warn_no_maximum(
-        "; ".join(
-            f"the {dists[k].name} of cause {causes[k]!r} gathers at the one "
-            f"age {at:g}"
-            for k, at in gone
-        )
-        + ": the likelihood is no lower the more it does",
-        "Its estimates, standard errors and bounds mean nothing",
-        "provide failures of that cause at known ages, or in more windows, "
-        "or fit it a distribution of one parameter (Exponential)",
+        gone.why,
+        (
+            "Its estimates, standard errors and bounds mean nothing"
+            if gone.which
+            else "The estimates, their standard errors and bounds mean nothing"
+        ),
+        gone.fix,
     )
     return replace(found, maximum="no finite maximum")
+
+
+def _ordinary(
+    dists: list, params: list, which: list, rows: tuple
+) -> "list[npt.NDArray]":
+    """Starts for a search: the ``params`` of a fit, with the laws ``which``
+    given each of :data:`_SLOPES`."""
+    ages = np.unique(np.asarray(rows[0], dtype=float))
+    at = float(np.median(ages[np.isfinite(ages) & (ages > 0)]))
+    out = []
+    for slope in _SLOPES:
+        start = [np.array(p) for p in params]
+        for k in which:
+            start[k] = with_slope(dists[k], params[k], at, slope)
+        out.append(np.concatenate(start))
+    return out if which else []
 
 
 def start(

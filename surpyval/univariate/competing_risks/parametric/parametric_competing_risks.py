@@ -2950,7 +2950,13 @@ class ParametricCompetingRisks(
             init, doubts = joint.start(causes, dists, x, c, n, e, t)
         begins = min(float(d.support[0]) for d in dists)
         found = searched(
-            lambda: joint.fit(data, init),
+            lambda: joint.settled(
+                causes,
+                dists,
+                data,
+                lambda: joint.fit(data, init),
+                (x, c, n, e, t[:, 0]),
+            ),
             lambda fit: (
                 "unverified"
                 if at_a_limit(x, c, n, e, t[:, 0], begins, fit.neg_ll)
@@ -2967,14 +2973,6 @@ class ParametricCompetingRisks(
             doubts,
             "ParametricCompetingRisks.fit",
             ADVICE,
-        )
-        found = joint.told_of_run_offs(
-            causes,
-            dists,
-            data,
-            found,
-            x,
-            at_a_limit(x, c, n, e, t[:, 0], begins, found.neg_ll, 1e-6),
         )
         fitted = [d.from_params(p) for d, p in zip(dists, found.params)]
         state, gap = found.maximum, None
