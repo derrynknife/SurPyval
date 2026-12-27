@@ -307,3 +307,42 @@ def test_the_bootstrap_of_a_run_off_fit_advises_only_what_works(dist):
 
     verified = SimpleNamespace(maximum="verified")
     assert "method='lr' or method='wald'" in _bounds.refit_advice(verified)
+
+
+def test_a_step_past_the_largest_number_does_not_stop_the_fit():
+    """Four units, of which one moves: the scale of a law that ran off is
+    next to the largest number, and a step for the others' standard errors
+    went past it ("Params alpha, beta must be in bounds")."""
+    x = [0.0, 1.38, 0.0, 0.3, 1.29, 0.0, 0.86, 0.0, 1.83]
+    s = [0, 0, 0, 1, 1, 0, 0, 0, 0]
+    i = [0, 0, 1, 1, 1, 2, 2, 3, 3]
+    model, messages = _caught(
+        lambda: ParametricPanelMultiState.fit(
+            x, s, i=i, transitions=[(0, 1), (0, 2), (1, 2)], dist=Weibull
+        )
+    )
+    assert model.maximum == "no finite maximum"
+    assert _no_maximum(messages)
+
+
+def test_the_hessian_past_what_a_law_can_be():
+    """At the largest number itself, whatever a search's last digits: the
+    standard error of that scale is not a number, or infinite."""
+    from surpyval.multistate._truncation import _conditional_cov
+
+    class Joint:
+        models = [
+            Weibull.from_params([1.7e308, 0.002]),
+            Weibull.from_params([3.0, 1.5]),
+        ]
+        est = np.array([1.7e308, 0.002, 3.0, 1.5])
+
+    def neg_ll(models):
+        at = np.concatenate([np.log(m.params) for m in models])
+        return float(np.sum((at - np.log(Joint.est)) ** 2))
+
+    held = np.array([False, False, True, True])
+    with np.errstate(all="ignore"):
+        cov = _conditional_cov(Joint, held, neg_ll)
+    assert not np.isfinite(cov[0, 0])
+    assert np.all(np.isnan(cov[2:, 2:]))

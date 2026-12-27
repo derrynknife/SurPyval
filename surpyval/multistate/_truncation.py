@@ -506,8 +506,12 @@ def _conditional_cov(joint: Any, boundary: npt.NDArray, neg_ll: Any) -> Any:
     def f(sub: npt.NDArray) -> float:
         t = theta.copy()
         t[keep] = sub
-        with np.errstate(all="ignore"):
-            value = float(neg_ll(pack.rebuild(pack.from_search(t))))
+        try:
+            with np.errstate(all="ignore"):
+                value = float(neg_ll(pack.rebuild(pack.from_search(t))))
+        except (ValueError, FloatingPointError, ZeroDivisionError):
+            # (a parameter that has run off: a step past the largest number)
+            return 1e300
         return value if np.isfinite(value) else 1e300
 
     sub = theta[keep]
