@@ -27,9 +27,12 @@ _GL_X, _GL_W = 0.5 * (_GL_X + 1.0), 0.5 * _GL_W
 #: itself, to be taken for it
 _SAME_RATE = 1e-7
 #: A piece of a window is halved while that moves it by more than this share
-#: of the window, and at most so many times
+#: of the window, at most so many times, and only while the window has fewer
+#: pieces than this: a rate with few digits left, an additive one next to 0,
+#: would be halved without end
 _PIECE_RTOL = 1e-12
 _MOST_HALVINGS = 30
+_MOST_PIECES = 200
 
 
 def where_it_changes(
@@ -43,10 +46,19 @@ def where_it_changes(
     """``out``, the ``rate`` in the middle of each window from ``low`` to
     ``high`` times its width, with the sum over the window in its place where
     the two differ. The rate is taken as smooth in the log of the time
-    (``by_log``) or in the time."""
+    (``by_log``) or in the time.
+
+    A window keeps ``out`` where the rate is below 0 anywhere in it: an
+    additive hazard can be at parameters that are no distribution, and what
+    it adds up to there is no chance."""
     pieces = _pieces(low, high, rows, rate, by_log)
     whole = _sum_by_window(*pieces, len(rows), rate, plain=True)
     changes = onp.abs(unboxed(out) - whole) > _SAME_RATE * onp.abs(whole)
+    if changes.any():
+        window, ages, _, by = pieces
+        at = rate(ages.ravel(), onp.repeat(by, ages.shape[1]))
+        above = onp.asarray(unboxed(at), dtype=float).reshape(ages.shape) >= 0
+        changes[window[~above.all(axis=1)]] = False
     if not changes.any():
         return out
     window, ages, weights, by = pieces
@@ -126,6 +138,10 @@ def _pieces(
             split = onp.abs(both - here) > _PIECE_RTOL * onp.abs(total[w])
             split &= (middle > a) & (middle < b)
             split &= left > 0
+            count = onp.bincount(w, minlength=len(low))
+            for part, _ in done:
+                count += onp.bincount(part[0], minlength=len(low))
+            split &= count[w] < _MOST_PIECES
             stay = ~split
             done.append(
                 (
