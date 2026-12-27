@@ -67,7 +67,10 @@ _P_WEIGHTS = 0.5 * _W * 6 * _V * (1 - _V)
 #: than ``_COUNTS`` of the integral): it is then right to about 1e-5 or
 #: better, over 80,000 windows of four laws. Past the second it is not used,
 #: and between them the one passes into the other, so that the likelihood
-#: has no jump for a curvature by differences to meet
+#: has no jump for a curvature by differences to meet. (Beside a cause that
+#: starts steeply at an age of 0, a Normal or a Gumbel, whose window runs on
+#: below 0, can be off by up to 5e-3 with the rule kept: the others' hazard
+#: leaps in the middle of the window.)
 _STEPS = (0.3, 0.5)
 _COUNTS = 1e-9
 #: The rule is kept where the window holds more of the cause's probability
