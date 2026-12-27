@@ -43,8 +43,8 @@ class OtherPeak(NamedTuple):
 
 def keep_peaks(dist: Any, model: Any, results: dict) -> None:
     """Keep on ``model`` the peaks that its fit found: the others, and how many
-    there are with its own (``_n_peaks``), ``None`` where nobody has looked for
-    them or the fit is at none of those found."""
+    there are with its own (``_n_optima``): ``None`` where nobody has looked
+    for them, or the fit is at none of those found."""
     peaks: "list[Top]" = results.pop("_peaks", None) or []
     out = _other_peaks_of(dist, model, results, peaks)
     model._other_peaks = out
@@ -53,8 +53,8 @@ def keep_peaks(dist: Any, model: Any, results: dict) -> None:
         len(peaks) == 1 and not higher(-peaks[0].log_likelihood, -level)
     )
     if looked and model.maximum != "no finite maximum":
-        model._n_peaks = 1 + len(out)
-    model._peaks_of = np.array(results["params"], dtype=float)
+        model._n_optima = 1 + len(out)
+    model._optima_of = np.array(results["params"], dtype=float)
 
 
 def _other_peaks_of(
@@ -86,7 +86,7 @@ def in_words(names: Any, params: Any) -> str:
 def to_entry(peaks: "tuple[OtherPeak, ...]", number: "int | None") -> dict:
     """The entries of a saved model: their ``number`` where it is known, and
     the others where there are any."""
-    entry = {} if number is None else {"n_peaks": number}
+    entry = {} if number is None else {"optima": number}
     if not peaks:
         return entry
     saved = [
@@ -130,8 +130,7 @@ def warn_of_a_near_one(model: Any) -> None:
         f"inside the {_LEVEL:.0%} likelihood region of the parameters, so the "
         "data do not rule it out. Standard errors, Wald bounds and one "
         "likelihood-ratio bound describe the fit's own peak alone: "
-        "model.compare_peaks() sets what each peak says side by side, and "
-        "model.other_peaks has their parameters.",
+        "model.solution.compare() sets what each peak says side by side.",
         UserWarning,
         stacklevel=caller_stacklevel(),
     )

@@ -1015,16 +1015,19 @@ worth knowing what they are, because they explain the warnings you may see.
    hazard ratio. Nor is it a proof: what the fit gives is the highest peak
    found, above every simpler law, not proven to be the highest.
 
-   ``model.n_peaks`` is the number of peaks known, the fit's own included, and
-   ``None`` where nothing has looked. ``model.peak_count()`` says how sure that
-   is: ``exactly 1, proven`` by a theorem that it names, or ``at least 3
-   found`` by a search, which can miss one. Where there are several,
-   ``model.compare_peaks(at=[50, 100])`` is a table with a row for each: its
+   ``model.solution`` holds what is known of the fit's answer, apart from the
+   life that the model describes. ``print(model.solution)`` says in a few
+   lines what the search reached, whether a best answer exists and how many
+   optima (here, peaks) are known; ``solution.optima`` lists them, the fit's
+   own first. ``solution.count_optima()`` says how sure the number is:
+   ``exactly 1, proven`` by a theorem that it names, or ``at least 3 found`` by
+   a search, which can miss one. Where there are several,
+   ``solution.compare(at=[50, 100])`` is a table with a row for each: its
    parameters, how far its log-likelihood is below the fit's, whether it is
    inside the 95% likelihood region, and its B10, median, mean and survival at
    those ages. If the rows inside the region differ in what you need, the data
    do not settle it. The relative likelihood in the table is not the
-   probability that a peak is the right one.
+   probability that an optimum is the right one.
 
    An offset fit on lives entered late (``tl=``) can have two peaks too. A
    life counts by its survival past its entry time :math:`t_l`, and that is

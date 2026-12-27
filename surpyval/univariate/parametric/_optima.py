@@ -1,11 +1,10 @@
-"""How many peaks the likelihood of a fit has, as far as that is known
-(``Parametric.n_peaks`` and ``Parametric.peak_count``), and what each of them
-says of the life (``Parametric.compare_peaks``).
+"""The optima of the likelihood that a one-sample fit maximised, for its
+``model.solution`` (``surpyval.utils.solution``): how many there are, as far as
+that is known, and what each says of the life.
 
-A number of peaks is known in three ways, and :class:`PeakCount` keeps them
-apart: a theorem says that there is one at most; the peaks of this likelihood
-were counted, by a method that misses none; or a search found that many, which
-says nothing of others. The last is never called the number there are."""
+A number is known in two ways, which are kept apart: a theorem says that there
+is one peak at most; or a search found that many, which says nothing of
+others, and is never called the number there are."""
 
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, NamedTuple
@@ -14,16 +13,16 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import chdtri
 
-from surpyval.utils.errors import NotAvailable
 from surpyval.utils.maximum_check import (
     asked,
     existence,
     only_own_laws,
     same_parameters,
 )
+from surpyval.utils.solution import OptimaCount, Optimum
 from surpyval.utils.theorems import is_read
 
-from ._other_peaks import _LEVEL, OtherPeak
+from ._other_peaks import _LEVEL
 from .fitters._truncated_maximum import rows_of, truncated_rows
 
 if TYPE_CHECKING:
@@ -50,37 +49,6 @@ _PLACE_AND_SPREAD = (
 )
 
 
-class PeakCount(NamedTuple):
-    """How many peaks a likelihood has, and how sure that is.
-
-    ``number`` is the number, or ``None``. ``how`` is ``"exactly"`` or ``"at
-    most"``, which are proven, by the ``theorem`` named; ``"at least"``, for
-    the peaks that a search found; or ``"not known"``. ``why`` says it in
-    words.
-
-    Examples
-    --------
-    >>> import surpyval as surv
-    >>> count = surv.Weibull.fit([4, 7, 9, 12, 15]).peak_count()
-    >>> count.number, count.how
-    (1, 'exactly')
-    >>> print(count)
-    exactly 1, proven (Proofs That a Fit Has a Solution: Theorems 1, 2 and 3)
-    """
-
-    number: "int | None"
-    how: str
-    why: str = ""
-    theorem: str = ""
-
-    def __str__(self) -> str:
-        if self.number is None:
-            return f"not known: {self.why}" if self.why else "not known"
-        if self.how == "at least":
-            return f"at least {self.number} found"
-        return f"{self.how} {self.number}, proven ({self.theorem})"
-
-
 def _is_plain(model: Any) -> bool:
     """Whether every parameter is free and there is no option."""
     options = model.offset or model.lfp or model.zi or model.hr != 1
@@ -99,7 +67,7 @@ def one_at_most(model: Any) -> str:
     by 20:
 
     >>> import surpyval as surv
-    >>> from surpyval.univariate.parametric._peak_table import one_at_most
+    >>> from surpyval.univariate.parametric._optima import one_at_most
     >>> x, c = [4, 7, 9, 12, 15], [0, 0, 1, 0, 1]
     >>> one_at_most(surv.Weibull.fit(x, c=c, tl=[0, 3, 3, 0, 3]))
     'proofs/truncated: Theorem 7'
@@ -162,49 +130,38 @@ _WITH_RUNNING = {
 
 
 def number_known(model: Any) -> "int | None":
-    """``model.n_peaks``."""
-    if model.maximum in _NO_PEAK or not _as_fitted(model):
+    """``model.solution.n_optima``."""
+    if model.maximum in _NO_PEAK:
         return None
-    if one_at_most(model):
-        return 1
-    return model._n_peaks
+    return 1 if one_at_most(model) else model._n_optima
 
 
 def number_to_save(model: Any, with_data: bool) -> "int | None":
-    """The number of peaks that a saved ``model`` needs: not where it can be
+    """The number of optima that a saved ``model`` needs: not where it can be
     read off the rows again."""
-    if with_data and model.data is not None and model._n_peaks is None:
+    if not model._is_as_fitted():
+        return None
+    if with_data and model.data is not None and model._n_optima is None:
         return None
     return number_known(model)
 
 
-def _as_fitted(model: Any) -> bool:
-    """Whether the parameters are those of the fit, as far as is known."""
-    kept = model._peaks_of
-    return kept is None or same_parameters(kept, model.params)
-
-
-def count_of(model: Any) -> PeakCount:
-    """``model.peak_count()``."""
-    if model.maximum == "not applicable":
-        raise NotAvailable(
-            "The peaks are those of the likelihood of a fit, and these "
-            "parameters were not found by maximising one. Call peak_count() "
-            "on a maximum-likelihood fit, such as Weibull.fit(x)."
-        )
-    if not _as_fitted(model):
-        return PeakCount(None, "not known", "the parameters were changed")
+def count_of(model: Any) -> OptimaCount:
+    """``model.solution.count_optima()``, of a fit that ended at an optimum."""
+    if model.maximum in _NO_PEAK:
+        # (what follows is about the likelihood)
+        return OptimaCount(None, "not known", _not_known(model))
     theorem = one_at_most(model)
     if theorem:
         there = _that_there_is_one(model, theorem)
         if there:
-            return PeakCount(
+            return OptimaCount(
                 1,
                 "exactly",
                 "there is a best answer, and one peak at most",
                 _together(theorem, there),
             )
-        return PeakCount(
+        return OptimaCount(
             1,
             "at most",
             "whether there is a best answer is not proven of these data",
@@ -212,8 +169,8 @@ def count_of(model: Any) -> PeakCount:
         )
     found = number_known(model)
     if found is None:
-        return PeakCount(None, "not known", _not_known(model))
-    return PeakCount(
+        return OptimaCount(None, "not known", _not_known(model))
+    return OptimaCount(
         found, "at least", "a search found them, and it can miss one"
     )
 
@@ -270,32 +227,19 @@ def _that_there_is_one(model: Any, theorem: str) -> str:
 
 
 def _not_known(model: Any) -> str:
-    if model.maximum == "no finite maximum":
-        return "the fit ended at no peak, as its search ran off"
+    if model.maximum == "not applicable":
+        return "others are looked for in a fit by maximum likelihood alone"
     if model.data is None and model._read_back:
         return "the model was saved without its data"
-    return "no search for other peaks is made for this family and these data"
+    return "no search for others is made for this family and these data"
 
 
 def compared(model: Any, at: "npt.ArrayLike | None") -> "pd.DataFrame":
-    """``model.compare_peaks(at)``."""
+    """``model.solution.compare(at)``."""
     import pandas as pd
 
-    if model.maximum in _NO_PEAK:
-        why = (
-            "these parameters were not found by maximising a likelihood"
-            if model.maximum == "not applicable"
-            else "this fit ended at none: its likelihood has no finite "
-            "maximum that the search found"
-        )
-        raise NotAvailable(
-            f"compare_peaks compares the peaks of a likelihood, and {why}. "
-            "For what the parameters say ask the model itself: qf(0.1), "
-            "mean(), sf(100)."
-        )
     ages = _ages(at)
-    peaks = [OtherPeak(np.asarray(model.params, dtype=float), 0.0)]
-    peaks += model.other_peaks if _as_fitted(model) else []
+    peaks = model.solution.optima
     try:
         top = -float(model.neg_ll())
     except ValueError:
@@ -320,7 +264,7 @@ def compared(model: Any, at: "npt.ArrayLike | None") -> "pd.DataFrame":
             for name, age in ages:
                 row[name] = _number(lambda: one.sf(age))
         rows.append(row)
-    index = pd.Index(["fit", *range(2, len(rows) + 1)], name="peak")
+    index = pd.Index(["fit", *range(2, len(rows) + 1)], name="optimum")
     table = pd.DataFrame(rows, index=index)
     return table.astype({"in_95_region": "boolean"})
 
@@ -336,7 +280,7 @@ def _ages(at: "npt.ArrayLike | None") -> "list[tuple[str, float]]":
     if ages.ndim != 1 or np.any(np.isnan(ages)):
         raise ValueError(
             "`at` is an age, or a list of ages, at which to compare the "
-            f"survival of the peaks, such as at=[50, 100]; got {at!r}."
+            f"survival of the optima, such as at=[50, 100]; got {at!r}."
         )
     return [(f"sf({age:.15g})", float(age)) for age in dict.fromkeys(ages)]
 
@@ -349,148 +293,34 @@ def _number(value: Callable[[], Any]) -> float:
         return np.nan
 
 
-class ComparesPeaksMixin:
-    """The peaks of the likelihood that a model was fitted by."""
+class HasOptimaMixin:
+    """What ``model.solution`` asks a one-sample fit of its optima."""
 
     #: How many peaks the fit's search found, its own included, and the
     #: parameters that this is about
-    _n_peaks: "int | None" = None
-    _peaks_of: "npt.NDArray | None" = None
+    _n_optima: "int | None" = None
+    _optima_of: "npt.NDArray | None" = None
 
-    @property
-    def n_peaks(self) -> "int | None":
-        """How many peaks of the likelihood are known, the fit's own included.
+    def _is_as_fitted(self) -> bool:
+        kept = self._optima_of
+        return kept is None or same_parameters(kept, self.params)
 
-        It is 1 where a theorem says that there is one peak at most, as for a
-        Weibull on data that are not truncated. For a family whose other peaks
-        a fit looks for, it is 1 and the number of its ``other_peaks``; there
-        can then be more. It is ``None`` where nothing has looked, and for a
-        fit that ended at no peak. :meth:`peak_count` says which it is.
+    def _has_one_optimum_at_most(self) -> bool:
+        return self.maximum not in _NO_PEAK and bool(one_at_most(self))
 
-        Examples
-        --------
-        >>> import surpyval as surv
-        >>> surv.Weibull.fit([4, 7, 9, 12, 15]).n_peaks
-        1
-        >>> print(surv.LogLogistic.fit([4, 7, 9, 12, 15], tr=20).n_peaks)
-        None
-        """
+    def _number_of_optima(self) -> "int | None":
         return number_known(self)
 
-    def peak_count(self) -> PeakCount:
-        """How many peaks the likelihood has, and how sure that is.
+    def _other_optima(self) -> "list[Optimum]":
+        return [Optimum(peak.params, peak.below) for peak in self._other_peaks]
 
-        The number of peaks that a search finds is not the number there are:
-        it can miss one. So the answer says how it is known.
-
-        Returns
-        -------
-        PeakCount
-            Its ``number``, or ``None``, and ``how`` that is known:
-
-            - ``"exactly"``: proven, by the ``theorem`` that it names;
-            - ``"at most"``: proven too, but not that there is a best answer;
-            - ``"at least"``: that many were found, and there can be more;
-            - ``"not known"``: nothing has looked, and ``why`` says so.
-
-        Raises
-        ------
-        NotAvailable
-            For a model that was not fitted by maximum likelihood.
-
-        Examples
-        --------
-        Failures at known ages, and one unit still running:
-
-        >>> import surpyval as surv
-        >>> model = surv.Weibull.fit([4, 7, 9, 12, 15], c=[0, 0, 0, 0, 1])
-        >>> model.peak_count().how
-        'exactly'
-
-        The same ages of units that are only in the data because they failed
-        by 20. A search found one peak, and no theorem says that it is alone:
-
-        >>> print(surv.Weibull.fit([4, 7, 9, 12, 15], tr=20).peak_count())
-        at least 1 found
-        """
+    def _count_optima(self) -> OptimaCount:
         return count_of(self)
 
-    def compare_peaks(
-        self, at: "npt.ArrayLike | None" = None
-    ) -> "pd.DataFrame":
-        """What each known peak of the likelihood says of the life, side by
-        side.
-
-        Where a likelihood has more than one peak the fit is at the highest
-        that was found, and another can be nearly as likely. The table shows
-        whether the choice between them matters for what you need.
-
-        Parameters
-        ----------
-        at : float or array_like, optional
-            Ages at which to compare the survival, a column for each.
-
-        Returns
-        -------
-        pandas.DataFrame
-            A row for each known peak: ``"fit"`` first, then 2, 3 and so on,
-            the highest first. A fit with one known peak has one row. The
-            columns are
-
-            - each parameter;
-            - ``log_likelihood``, and how far it is ``below`` the fit's;
-            - ``relative_likelihood``, :math:`e^{-below}`: how likely the data
-              are under that peak, for 1 under the fit;
-            - ``in_95_region``: whether the peak is inside the 95 % likelihood
-              region of all the parameters, so that the data do not rule it
-              out (twice ``below`` is less than the 95 % point of a chi-square
-              with as many degrees of freedom as parameters). ``<NA>`` for a
-              fit with sampling weights ``w``, which has no such region;
-            - ``B10`` and ``median``, the ages by which 10 % and 50 % have
-              failed; and the ``mean``, which is ``inf`` where it is infinite;
-            - ``sf(100)`` and so on, for the ages in ``at``.
-
-        Raises
-        ------
-        NotAvailable
-            For a model that is at no peak: one not fitted by maximum
-            likelihood, or whose search ran off.
-
-        Notes
-        -----
-        The relative likelihood is not the probability that a peak is the
-        right one. It compares two sets of parameters, and says nothing of how
-        many others about each are as good: a low, wide peak can hold more of
-        them than a high, narrow one. Standard errors and bounds describe the
-        fit's own peak alone, and none of the others.
-
-        Examples
-        --------
-        >>> import warnings
-        >>> import surpyval as surv
-        >>> inf = float("inf")
-        >>> with warnings.catch_warnings():
-        ...     warnings.simplefilter("ignore")
-        ...     model = surv.Weibull.fit(
-        ...         x=[[5, 5], [10, 10], [10, 10], [150, 150], [5, 250],
-        ...            [5, 250], [5, 5], [10, 10]],
-        ...         c=[-1, -1, -1, -1, 2, 2, 1, 1],
-        ...         n=[2, 20, 4, 60, 12, 7, 65, 30],
-        ...         tl=[0, 0, 0, 0, 0, 2, 2, 2],
-        ...         tr=[600, 30, 600, 600, 600, inf, inf, inf],
-        ...     )
-        >>> table = model.compare_peaks(at=100)
-        >>> table[["alpha", "beta", "below", "in_95_region"]].round(2)
-               alpha  beta  below  in_95_region
-        peak
-        fit    36.23  0.91   0.00          True
-        2     679.47  0.13   0.69          True
-        3      11.24  4.58   4.82         False
-        >>> table[["relative_likelihood", "median", "sf(100)"]].round(3)
-              relative_likelihood  median  sf(100)
-        peak
-        fit                 1.000  24.176    0.081
-        2                   0.501  39.538    0.458
-        3                   0.008  10.372    0.000
-        """
+    def _compare_optima(self, at: "npt.ArrayLike | None") -> "pd.DataFrame":
         return compared(self, at)
+
+    if TYPE_CHECKING:
+        params: Any
+        maximum: str
+        _other_peaks: Any

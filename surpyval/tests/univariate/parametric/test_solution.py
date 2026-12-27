@@ -1,5 +1,4 @@
-"""How many peaks a likelihood has, and what each says (``Parametric.n_peaks``,
-``peak_count`` and ``compare_peaks``, #2417)."""
+"""The answer that a fit found, as one object: ``model.solution`` (#2417)."""
 
 import json
 import warnings
@@ -14,7 +13,8 @@ from surpyval.tests.univariate.parametric.test_every_peak import (
     _built,
     _quietly,
 )
-from surpyval.univariate.parametric import _peak_table as table
+from surpyval.univariate.parametric import _optima as table
+from surpyval.utils.maximum_check import measure_of
 from surpyval.utils.theorems import is_read
 
 X = [4, 7, 9, 12, 15]
@@ -28,7 +28,7 @@ def three():
 
 
 def test_the_three_peaks_side_by_side(three):
-    found = three.compare_peaks(at=[100, 5.5])
+    found = three.solution.compare(at=[100, 5.5])
     assert list(found.index) == ["fit", 2, 3]
     assert list(found.columns) == [
         *("alpha", "beta", "log_likelihood", "below"),
@@ -59,12 +59,12 @@ def test_the_three_peaks_side_by_side(three):
 @pytest.mark.parametrize("K, R, N", [(3, 40, 2000), (5, 40, 5000)])
 def test_as_many_as_were_built_are_counted(K, R, N):
     model = _quietly(sp.Weibull.fit, **_built(K, R, N))
-    assert model.n_peaks == K == len(model.compare_peaks())
+    assert model.solution.n_optima == K == len(model.solution.compare())
 
 
 def test_a_fit_with_one_peak_has_one_row():
     model = sp.Weibull.fit(X, **SOME)
-    found = model.compare_peaks()
+    found = model.solution.compare()
     assert list(found.index) == ["fit"]
     assert found.loc["fit", "below"] == 0
     assert found.loc["fit", "relative_likelihood"] == 1
@@ -73,7 +73,7 @@ def test_a_fit_with_one_peak_has_one_row():
 
 def test_every_estimate_has_a_column():
     model = _quietly(sp.Weibull.fit, [*X, 16, 16], c=[0] * 5 + [1, 1], lfp=1)
-    row = model.compare_peaks().loc["fit"]
+    row = model.solution.compare().loc["fit"]
     assert row["lfp_p"] == model.lfp_p < 1
     # (some never fail)
     assert row["mean"] == np.inf
@@ -81,14 +81,14 @@ def test_every_estimate_has_a_column():
 
 def test_no_region_with_sampling_weights():
     model = sp.Weibull.fit(X, w=[1.0, 2.0, 1.0, 0.5, 1.0])
-    found = model.compare_peaks()
+    found = model.solution.compare()
     assert found["in_95_region"].isna().all()
 
 
 @pytest.mark.parametrize("at", ["old", [[1, 2], [3, 4]], [1, np.nan]])
 def test_ages_that_are_none_are_refused(at):
     with pytest.raises(ValueError, match="`at` is an age, or a list of ages"):
-        sp.Weibull.fit(X).compare_peaks(at=at)
+        sp.Weibull.fit(X).solution.compare(at=at)
 
 
 @pytest.mark.parametrize(
@@ -101,14 +101,11 @@ def test_ages_that_are_none_are_refused(at):
 )
 def test_where_there_is_no_peak_there_is_no_table(model):
     model = _quietly(model)
-    assert model.n_peaks is None
+    assert model.solution.n_optima is None
     with pytest.raises(sp.utils.errors.NotAvailable, match=r"qf\(0.1\)"):
-        model.compare_peaks()
-    if model.maximum == "not applicable":
-        with pytest.raises(sp.utils.errors.NotAvailable, match="likelihood"):
-            model.peak_count()
-    else:
-        assert "ended at no peak" in str(model.peak_count())
+        model.solution.compare()
+    count = model.solution.count_optima()
+    assert count.number is None and count.why
 
 
 FIRST = "Proofs That a Fit Has a Solution: Theorems 1, 2 and 3"
@@ -136,9 +133,9 @@ ONE = "proofs/counting_peaks: Theorem 2"
 )
 def test_one_peak_and_how_that_is_known(name, data, how, theorem):
     model = _quietly(getattr(sp, name).fit, X, **data)
-    count = model.peak_count()
+    count = model.solution.count_optima()
     assert (count.number, count.how, count.theorem) == (1, how, theorem)
-    assert model.n_peaks == 1
+    assert model.solution.n_optima == 1
     assert not theorem or is_read(theorem)
     # (a search is never called a proof)
     assert ("proven" in str(count)) == (how != "at least")
@@ -158,8 +155,8 @@ def test_one_peak_and_how_that_is_known(name, data, how, theorem):
 )
 def test_where_nobody_has_looked_it_is_not_known(name, data):
     model = _quietly(getattr(sp, name).fit, X, **data)
-    count = model.peak_count()
-    assert model.n_peaks is None and count.number is None
+    count = model.solution.count_optima()
+    assert model.solution.n_optima is None and count.number is None
     assert count.how == "not known" and "no search" in count.why
 
 
@@ -167,7 +164,7 @@ def test_a_found_failed_row_ends_the_proof_for_late_entry():
     # (``proofs/truncated``, Theorem 9a: there can be two peaks)
     data = {"x": X, "c": [0, 0, -1, 0, 1], "tl": [0, 3, 3, 0, 3]}
     model = _quietly(sp.Weibull.fit, **data)
-    assert model.peak_count().how == "at least"
+    assert model.solution.count_optima().how == "at least"
 
 
 def test_all_units_seen_late_have_a_best_answer_only_above_the_middle():
@@ -176,7 +173,7 @@ def test_all_units_seen_late_have_a_best_answer_only_above_the_middle():
     x, tl = np.array([5.0, 6.0, 9.0]), np.array([1.0, 2.0, 1.0])
     above = np.mean(x) > np.sum(x**2 - tl**2) / (2 * np.sum(x - tl))
     model = _quietly(sp.Gumbel.fit, x, tl=tl)
-    assert above and model.peak_count().how == "exactly"
+    assert above and model.solution.count_optima().how == "exactly"
     # Failures early in long windows with a unit that runs on: none
     x, c = np.array([1.5, 2.5, 30.0]), [0, 0, 1]
     assert np.mean(x[:2]) < np.sum(x**2 - tl**2) / (2 * np.sum(x - tl))
@@ -190,46 +187,58 @@ def test_all_units_seen_late_have_a_best_answer_only_above_the_middle():
 
 def test_a_law_of_the_users_own_is_not_counted_by_ours():
     own = type("Mine", (type(sp.Weibull),), {"__module__": "mine"})("Weibull")
-    assert _quietly(own.fit, X).n_peaks is None
+    assert _quietly(own.fit, X).solution.n_optima is None
 
 
 def test_the_number_is_saved(three):
     back = type(three).from_dict(json.loads(json.dumps(three.to_dict())))
-    assert back.n_peaks == 3 and str(back.peak_count()) == "at least 3 found"
+    assert (
+        back.solution.n_optima == 3
+        and str(back.solution.count_optima()) == "at least 3 found"
+    )
     columns = ["alpha", "beta", "below", "mean", "sf(100)"]
     np.testing.assert_allclose(
-        back.compare_peaks(100)[columns], three.compare_peaks(100)[columns]
+        back.solution.compare(100)[columns],
+        three.solution.compare(100)[columns],
     )
     # one known by its rows alone, saved with them and without
     model = sp.Weibull.fit(X)
     for with_data in (True, False):
         saved = model.to_dict(with_data=with_data)
-        assert ("n_peaks" in saved) == (not with_data)
-        assert type(model).from_dict(saved).n_peaks == 1
+        assert ("optima" in saved) == (not with_data)
+        assert type(model).from_dict(saved).solution.n_optima == 1
     # (a file of an earlier version)
-    saved.pop("n_peaks")
+    saved.pop("optima")
     old = type(model).from_dict(saved)
-    assert old.n_peaks is None and "without its data" in str(old.peak_count())
+    assert old.solution.n_optima is None and "without its data" in str(
+        old.solution.count_optima()
+    )
 
 
 def test_in_another_unit(three):
     days = three.rescale_time(24.0)
-    assert days.n_peaks == 3
-    one, other = three.compare_peaks(48), days.compare_peaks(2)
+    assert days.solution.n_optima == 3
+    one, other = three.solution.compare(48), days.solution.compare(2)
     np.testing.assert_allclose(other["mean"] * 24, one["mean"])
     np.testing.assert_allclose(other["sf(2)"], one["sf(48)"])
     np.testing.assert_allclose(other["below"], one["below"])
 
 
 def test_nothing_is_said_of_parameters_that_were_changed(three):
-    model = type(three).from_dict(three.to_dict())
-    model.params = np.array([30.0, 1.0])
-    assert model.n_peaks is None and "changed" in str(model.peak_count())
-    assert "n_peaks" not in model.to_dict()
+    for model in (type(three).from_dict(three.to_dict()), sp.Weibull.fit(X)):
+        model.params = np.array([30.0, 1.0])
+        said = model.solution
+        assert (said.status, said.gap) == ("unknown", None)
+        assert said.n_optima is None and said.optima is None
+        assert "changed" in str(said.count_optima())
+        assert said.check().status in ("exists", "not known")
+        with pytest.raises(sp.utils.errors.NotAvailable, match="changed"):
+            said.compare()
+        assert "optima" not in model.to_dict()
 
 
 def test_the_warning_names_the_table():
-    with pytest.warns(UserWarning, match=r"model.compare_peaks\(\)"):
+    with pytest.warns(UserWarning, match=r"model.solution.compare\(\)"):
         sp.Weibull.fit(**THREE)
 
 
@@ -242,3 +251,65 @@ def test_the_number_costs_a_fit_nothing(monkeypatch):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         sp.Weibull.fit(X, tr=20)
+
+
+def _regression():
+    Z = [[0.0], [1.0], [0.0], [1.0], [1.0]]
+    return sp.WeibullPH.fit(X, Z)
+
+
+MODELS = {
+    "one sample": lambda: sp.Weibull.fit(X),
+    "another measure": lambda: sp.Weibull.fit(X, how="MPS"),
+    "given": lambda: sp.Weibull.from_params([10, 2]),
+    "ran off": lambda: sp.Weibull.fit(X, offset=True),
+    "regression": _regression,
+    "Cox": lambda: sp.CoxPH.fit(X, [[0.0], [1.0], [0.0], [1.0], [1.0]]),
+    "recurrent": lambda: sp.CrowAMSAA.fit(X),
+    "no parameters": lambda: sp.KaplanMeier.fit(X),
+}
+
+
+@pytest.mark.parametrize("name", MODELS)
+def test_every_model_has_one_and_it_says_what_the_model_says(name):
+    model = _quietly(MODELS[name])
+    if not hasattr(model, "maximum"):
+        pytest.skip("not a fit that looks for a best answer")
+    said = model.solution
+    assert said.status == model.maximum
+    assert said.gap == getattr(model, "maximum_gap", None)
+    assert said.exists is model.maximum_exists
+    assert said.measure == measure_of(model)
+    assert said.count_optima().how in ("exactly", "at most", "not known")
+    assert str(said).startswith(
+        "No solution" if said.measure is None else "Solution of a fit by"
+    )
+    if said.measure is None:
+        assert said.optima is None
+    elif model.maximum == "no finite maximum":
+        assert said.optima == []
+    if name == "one sample":
+        assert said.check() == model.maximum_check()
+    elif name in ("regression", "Cox", "recurrent"):
+        with pytest.raises(sp.utils.errors.NotAvailable, match="no table|by"):
+            said.compare()
+
+
+def test_nothing_is_kept_on_the_model():
+    model = sp.Weibull.fit(X)
+    before, saved = set(vars(model)), model.to_dict()
+    print(model.solution, model.solution.n_optima)
+    assert set(vars(model)) == before and model.to_dict() == saved
+
+
+def test_the_print(three):
+    lines = str(three.solution).splitlines()
+    assert lines[1:3] == [
+        "  Status             : verified",
+        "  Best answer exists : yes",
+    ]
+    assert lines[-2].endswith("3 found, and there can be more")
+    assert lines[-1].startswith("The next is 0.69 below the fit: compare()")
+    assert "1, and no more by a theorem" in str(sp.Weibull.fit(X).solution)
+    ran_off = _quietly(sp.Weibull.fit, X, offset=True)
+    assert "ended at none" in str(ran_off.solution)

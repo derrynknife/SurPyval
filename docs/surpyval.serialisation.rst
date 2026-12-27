@@ -319,11 +319,11 @@ Keys any model writes when they apply
      - A fit by another measure than a likelihood, shown to be the best when
        it was made: what ``model.maximum_check()`` returns, as a dictionary, without
        the measure.
-   * - ``n_peaks``
-     - A ``Parametric`` fit of whose likelihood the peaks were looked for, or
-       one saved without its data that is known to have one peak at most: how
-       many are known, its own included (``model.n_peaks``). SurPyval 0.36 and
-       earlier ignore it.
+   * - ``optima``
+     - A ``Parametric`` fit of whose likelihood other optima were looked for,
+       or one saved without its data that is known to have one at most: how
+       many are known, its own included (``model.solution.n_optima``).
+       SurPyval 0.36 and earlier ignore it.
    * - ``no_highest_point``
      - A fit with an offset, a mixture, or a ``ChangePoint`` fit that
        estimated ``tau``, whose ``maximum`` is ``"local maximum"`` because
