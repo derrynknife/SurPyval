@@ -9,7 +9,7 @@ For each it gives the statements of :doc:`/Proofs That a Fit Has a Solution`:
 when there is a best answer, how many peaks the measure can have, whether a
 climb gets there, and what proves the fit in hand. A step that is not proven is
 marked **Not proven**, in its place. The last section lists them. Theorems 25
-to 31 and Lemma D were written after the others, and stand where they belong.
+to 33 and Lemma D were written after the others, and stand where they belong.
 
 "The likelihood page" is :doc:`/Proofs That a Fit Has a Solution`. Its Lemmas 1
 and 2 and its Theorems 1 to 6 are used by those names. As there, :math:`\Phi` is
@@ -1312,6 +1312,72 @@ numbers :math:`Q_i` are at most the highest value of
 (Normal), 0.17 (Logistic) and 0.60 (the Gumbels). These were worked out
 numerically and rounded up, not enclosed.
 
+The fit and the truth
+~~~~~~~~~~~~~~~~~~~~~
+
+As for the plots the ages now come from a member: :math:`y = u + b Z`, with :math:`Z` of the standard law
+:math:`\Phi` of one of the seven families. A member is :math:`(\hat u, \hat b)`, with
+:math:`F = \Phi((y - \hat u) / \hat b)`. The points are the different ages in the data, those of units still running too, each with
+the Nelson-Aalen (or Fleming-Harrington) chance of failure by then.
+
+**Theorem 32.** (The pivot for least squares.) *Let the chances and weights depend on the order of the rows and on which of them failed, and on nothing
+else. Then the best answers for the ages* :math:`u + b z_i` *are* :math:`(u + b \, U, \, b B)` *for the best answers* :math:`(U, B)` *for the* :math:`z_i`. *There are none for the one
+exactly if there are none for the other, and as many. For the three plans of Theorem 27, complete, type II and progressive type II, with
+two failures or more, there always is one. Let* :math:`(\hat u, \hat b)` *be the best answer, and of several that with the least* :math:`\hat b`. *Then the three ratios of Theorem 27
+have laws free of the truth, and its intervals are exact for them.*
+
+*Proof.* :math:`\Phi((u + b z_i - u - b U) / (b B)) = \Phi((z_i - U) / B)`. So :math:`S` is the same number for the member :math:`(U, B)` on the :math:`z_i` and for
+:math:`(u + b U, b B)` on the :math:`u + b z_i`, and the members are matched one to one. That is the first claim. The rule that takes the least
+:math:`\hat b` picks matched members. (It can: best answers cannot have a :math:`\hat b` that goes to 0, or an infinite one, as they would tend to a step or a flat law
+with the same :math:`S`, which the proof of case 2 of Theorem 16 shows to be beaten. So they are a closed and bounded set, and two with one :math:`\hat b` can
+be told apart by the least :math:`\hat u`.)
+
+*There is one.* In the three plans the first age is that of a failure, and each age is. So :math:`0 < p_1 < \dots < p_k < 1`, and Theorem 16, 2 applies.
+
+*The ratios.* With the plan's second property in Theorem 27 the :math:`z_i` have a law without :math:`u` and :math:`b`, so :math:`(U^*, B^*)` has too. For the interval it
+is left to show that no single value has a chance above 0. Write the different ages as :math:`z_i = \alpha + \beta v_i` with :math:`v_1 = 0`, :math:`v_2 = 1`. They have a density, so given the :math:`v_i` the pair
+:math:`(\alpha, \beta)` has one. By the first claim :math:`B^* = \beta B(v)` and :math:`U^* = \alpha + \beta U(v)`, where :math:`B(v) > 0` and :math:`U(v)` do not depend on :math:`(\alpha, \beta)`. So given the
+:math:`v_i` neither :math:`\beta B(v)` nor :math:`(\alpha - z + \beta U(v)) / (\beta B(v))` has a value of a chance above 0. The rest is as there. :math:`\blacksquare`
+
+For the Exponential and the Rayleigh the same holds with :math:`b` alone, by Theorem 26.
+
+*What it asks for.* The best answer. A search that ends in a higher valley gives another number, and the theorem says nothing of it, unless its start and
+its steps are moved and stretched with the ages too. Where ``maximum_check()`` proves the fit, it is the best one.
+
+*Where it does not hold.* As for Theorem 27: an end at an age set beforehand, units still running at ages of their own, found failed, in intervals or in windows, a grid and an
+offset. A unit withdrawn before the first failure is of the second kind. Then :math:`p_1 = 0`, and there may be no best answer (Theorem 16, 3 and 4): by the first claim
+whether there is one depends on the :math:`z_i` alone, so its chance is still free of the truth if their law is. Bounds would then have to be given on condition that there is
+one, with the simulated samples that have none left out.
+
+*Other measures.* The proof uses of :math:`S` only that the matched members are in the same order on the matched data. That is true of the likelihood, which changes by :math:`- \log b` for each failure at a known age,
+and of the spacings of ages that all differ, which do not change. So the ratios of those fits are pivots as well for these plans, where there is a best answer.
+
+**Theorem 33.** (The best answer goes to the truth.) *Let* :math:`n` *independent units come from* :math:`(u, b)`, *in one of the four cases of Theorem 29. With probability 1 there is a best answer
+from some* :math:`n` *on, and every choice of one for each* :math:`n` *goes to* :math:`(u, b)` *as* :math:`n \to \infty`. *So does every choice of members with* :math:`S / n \to 0`.
+
+*Proof.* By Theorem 32 let :math:`u = 0`, :math:`b = 1`. Let :math:`x_i` be the different ages on this scale, at most :math:`n`, and :math:`F_\theta` a member's chances.
+
+*The truth fits:* :math:`S(0, 1) / n \to 0`. In case 4, which has 1 and 3 in it, let :math:`\varepsilon > 0`. There is an :math:`a` with :math:`\bar G(a) > 0` and at most the chance :math:`\varepsilon` of an age above it: the last age that
+can be, if it has a chance above 0, and else one a little before. The middle part of the proof of Theorem 29 shows that :math:`p` goes to :math:`\Phi` uniformly up to :math:`a`. The terms of the ages above :math:`a` are at
+most 1 each, and at most about :math:`\varepsilon n` in number. So :math:`S(0, 1) / n` is below :math:`2 \varepsilon` in the end. In case 2 the points are some of those of the complete sample, with the same chances.
+
+*What fits is near the truth.* Let :math:`\theta_n` have :math:`S(\theta_n) / n \to 0`. As :math:`(F_\theta - \Phi)^2 \le 2 (F_\theta - p)^2 + 2 (p - \Phi)^2`,
+
+.. math:: \frac1n \sum_i \left( F_{\theta_n}(x_i) - \Phi(x_i) \right)^2 \le \frac2n \left( S(\theta_n) + S(0, 1) \right) \to 0 .
+
+The failures have a continuous law of a mass above 0. (In case 2, on each part of the sequence on which :math:`r_n / n` has a limit.) So there are two stretches of ages, :math:`I` and :math:`I'`, bounded, with a gap between them, that each hold more than some share :math:`\eta n` of failures in the end, all at different ages.
+In each there is then an age, :math:`x_n` and :math:`x'_n`, at which :math:`F_{\theta_n} - \Phi \to 0`, as the least square there is at most the sum over :math:`\eta n`. On the two stretches :math:`\Phi` is between two numbers inside :math:`(0, 1)`, and
+:math:`\Phi^{-1}` is uniformly continuous there. So the line :math:`z = (x - \hat u) / \hat b` of :math:`\theta_n` has :math:`z(x_n) - x_n \to 0` and :math:`z(x'_n) - x'_n \to 0`. As :math:`x'_n - x_n` is at least the gap, its slope goes to 1, and then :math:`\hat u \to 0`.
+
+*There is a best answer.* Take a closed disc about :math:`(0, 1)` in the half plane :math:`\hat b > 0`. If for infinitely many :math:`n` some member outside it had :math:`S \le S(0, 1)`, these would have :math:`S / n \to 0` and not go to the truth. So
+from some :math:`n` on all members outside are worse than the truth, which is inside, where :math:`S` is continuous and has a least value. The best answers have :math:`S \le S(0, 1)`, and go to the truth. :math:`\blacksquare`
+
+No moment is asked for: a square of a difference of chances is at most 1. For the Exponential and the Rayleigh one stretch is enough, and the proof is the same.
+
+*Several valleys* do no harm to the best answer, but a fit in another valley, whose :math:`S / n` stays above 0, does not go to the truth. **Not proven:** that for large :math:`n` there is no other valley; and Theorem 33 for late entry, and for units found
+failed, intervals and windows, whose chances are Turnbull's.
+
+
 
 Regressions by estimating equations
 -----------------------------------
@@ -1556,7 +1622,7 @@ of. Any other fit says "argued", or "not known".
   plots of Theorems 1 to 3, which take the plotted positions as they are given.
   Moments and least squares refuse it.
 - *An offset*: Theorems 2, 3, 5, 10 to 15, 30 and 31.
-- *A sample from a member of the family*: Theorems 27 and 29, for the plans that they name. They say nothing of one
+- *A sample from a member of the family*: Theorems 27, 29, 32 and 33, for the plans that they name. They say nothing of one
   fit in hand. Theorem 28 is about any plot.
 - *A parameter held at a value*: only that a fit by spacings is the best on what
   is left (Theorem 6 and the paragraph on it). That there is a best answer is
@@ -1579,7 +1645,7 @@ What is not proven here
   the Exponential and the Rayleigh; when there is a best answer with a parameter
   held at a value; the BirnbaumSaunders, Gamma, Beta and Gompertz, which are
   left to their likelihood; the families with three parameters or more.
-- *Least squares:* the most valleys; case 4 of Theorem 16 for the Weibull and
+- *Least squares:* the most valleys; that the best answer goes to the truth with late entry, and on Turnbull's chances; case 4 of Theorem 16 for the Weibull and
   the Gumbel, and for the others at the distances left open; rounding, and the
   numbers 0.61, 0.17 and 0.60; an offset; a parameter held at a value; the
   families not named.
