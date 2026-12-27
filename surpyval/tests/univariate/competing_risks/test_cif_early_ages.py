@@ -156,25 +156,29 @@ def test_the_regression():
                 )
 
 
-@pytest.mark.parametrize("time", [3.0, 1e307])
+@pytest.mark.parametrize("time", [3.0, 1e307, np.inf])
 @pytest.mark.parametrize("theta", [0.0, 0.7, 3.0])
 def test_with_a_shared_frailty(theta, time):
-    """Proportional hazards keep their shares whatever the frailty."""
-    curves = frailty.Curves(
-        [sp.Weibull] * 2,
-        [np.array([10.0, 0.001]), np.array([5.0, 0.001])],
-        np.array([[0.5], [-0.3]]),
-    )
-    mix, rows = frailty.Population(theta), np.ones((1, 1))
-    t = np.array([time])
-    H = [
-        float(curves.cumulative(k, t, b)[0]) for k, b in ((0, 0.5), (1, -0.3))
-    ]
-    failed = -np.expm1(-mix.cumulative(np.array([sum(H)])))[0]
-    for k in range(2):
-        got, short = curves.incidence(k, t, rows, mix)
-        assert not short.any()
-        assert got[0] == pytest.approx(H[k] / sum(H) * failed, rel=CLOSE)
+    """Proportional hazards keep their shares whatever the frailty. By an
+    infinite time some units have next to none, and have outlived ages at
+    which any other has failed."""
+    for shape in (0.001, 0.02, 0.3):
+        curves = frailty.Curves(
+            [sp.Weibull] * 2,
+            [np.array([10.0, shape]), np.array([5.0, shape])],
+            np.array([[0.5], [-0.3]]),
+        )
+        mix, rows = frailty.Population(theta), np.ones((1, 1))
+        t, eta = np.array([time]), np.array([0.5, -0.3])
+        failed = 1.0
+        if time < np.inf:
+            H = mix.cumulative(curves.all_causes(t, eta))
+            failed = -np.expm1(-H)[0]
+        rates = np.exp(eta) * np.array([10.0, 5.0]) ** -shape
+        for k, share in enumerate(rates / rates.sum()):
+            got, short = curves.incidence(k, t, rows, mix)
+            assert not short.any()
+            assert got[0] == pytest.approx(share * failed, rel=CLOSE)
 
 
 def test_ordinary_causes_are_left_as_they_were(monkeypatch):
@@ -222,3 +226,19 @@ def test_a_cause_that_is_on_no_line_is_left_with_its_warning():
     for own, other in ((bent, straight), (straight, bent)):
         assert EarlyAges.of(own, lambda: [other], np.array([0.5])) is None
     assert assembly.EarlyAges is EarlyAges
+
+
+def test_a_law_that_leaves_its_line_is_not_followed_past_the_largest_age():
+    """A power of the age next to 0, and another law later on."""
+    line = W([10, 0.001])
+
+    def cause(failure):
+        return Early(0.0, failure, None, None)
+
+    straight = cause(line.ff)
+    leaves = cause(lambda t: line.ff(np.minimum(t, 1e100)))
+    for own, other in ((leaves, straight), (straight, leaves)):
+        found = EarlyAges.of(own, lambda: [other], np.array([1.0]))
+        assert found.ends[0] > 0.4 and found.ends[1] == np.inf
+    found = EarlyAges.of(straight, lambda: [straight], np.array([1.0]))
+    assert found.ends[1] == pytest.approx(line.ff(1e290), rel=1e-12)

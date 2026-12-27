@@ -32,7 +32,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
-from scipy.special import ndtr, ndtri
+from scipy.special import log_ndtr, ndtri_exp
 
 Array = npt.NDArray
 
@@ -43,6 +43,7 @@ _LOG_AGES = np.log(AGES)
 #: Those that the line has to pass through too, to be used past the last of
 #: them, for the ages too large for a number
 _FAR_AGES = 10.0 ** np.array([240.0, 290.0])
+_LAST = np.log(_FAR_AGES[-1:])
 #: How far the middle one may be from the line of the other two: rounding.
 _OFF = 1e-12
 #: The line is used for a time where what it can change is more than this
@@ -66,9 +67,16 @@ class Early(NamedTuple):
     ratio: float = 1.0
     #: The power a Weibull's probability is raised to (an ExpoWeibull's mu)
     power: float = 1.0
+    #: The cumulative hazard by an age, for a unit with a frailty: it counts
+    #: also where the probability of failure is 1 to rounding
+    hazard: Callable[[Array], Any] | None = None
 
 
 class _Line(NamedTuple):
+    """A cause's line. Its scales are of the cumulative hazard of its law,
+    which has digits left where the probability of failure is 1 to rounding
+    (a unit with little frailty outlives such an age)."""
+
     to_scale: Callable[[Array], Array]
     from_scale: Callable[[Array], Array]
     at: float
@@ -77,66 +85,89 @@ class _Line(NamedTuple):
     share: float
     ratio: float
 
-    def failure(self, log_age: Array) -> Array:
-        """The probability of failure by the age with this log."""
-        F = self.from_scale(self.at + self.slope * (log_age - _LOG_AGES[0]))
-        return _with_ratio(self.mass + self.share * F, self.ratio)
+    def hazard(self, log_age: Array) -> Array:
+        """The cumulative hazard by the age with this log."""
+        H = self.from_scale(self.at + self.slope * (log_age - _LOG_AGES[0]))
+        if self.mass != 0 or self.share != 1:
+            H = -np.log1p(self.share * np.expm1(-H) - self.mass)
+        return self.ratio * H
 
     def survival(self, log_age: Array) -> Array:
-        return 1.0 - self.failure(log_age)
+        return np.exp(-self.hazard(log_age))
 
-    def log_age(self, p: Array) -> Array:
-        """The log of the age by which ``p`` have failed: minus infinity
-        where they fail at once."""
-        F = (_with_ratio(p, 1.0 / self.ratio) - self.mass) / self.share
-        y = self.to_scale(np.clip(F, 0.0, 1.0))
-        return _LOG_AGES[0] + (y - self.at) / self.slope
+    def log_age(self, H: Array) -> Array:
+        """The log of the age by which the cumulative hazard is ``H``: minus
+        infinity where it is so at once."""
+        H = H / self.ratio
+        if self.mass != 0 or self.share != 1:
+            F = (-np.expm1(-H) - self.mass) / self.share
+            H = -np.log1p(-np.clip(F, 0.0, 1.0))
+        return _LOG_AGES[0] + (self.to_scale(H) - self.at) / self.slope
 
 
-def _with_ratio(F: Array, ratio: float) -> Array:
-    """The probability of failure with the hazard multiplied by ``ratio``."""
-    return F if ratio == 1 else -np.expm1(ratio * np.log1p(-F))
+class _Steady(NamedTuple):
+    """A cause whose survival does not move where the lines are used."""
+
+    level: float
+
+    def survival(self, log_age: Array) -> Array:
+        return np.full(log_age.shape, self.level)
+
+    def hazard(self, log_age: Array) -> Array:
+        return -np.log(self.survival(log_age))
 
 
 def _scales(power: float) -> list[tuple[Callable, Callable]]:
-    """Each scale of a probability, and the way back."""
+    """Each scale of a cumulative hazard, and the way back."""
     out: list[tuple[Callable, Callable]] = [
-        # the log of the cumulative hazard
-        (lambda F: np.log(-np.log1p(-F)), lambda y: -np.expm1(-np.exp(y))),
-        # the log odds
+        (np.log, np.exp),
+        # the log odds of failure
         (
-            lambda F: np.log(F) - np.log1p(-F),
-            lambda y: 1.0 / (1.0 + np.exp(-y)),
+            lambda H: H + np.log(-np.expm1(-H)),
+            lambda y: np.logaddexp(0.0, y),
         ),
-        (ndtri, ndtr),
-        (np.log, lambda y: np.exp(np.minimum(y, 0.0))),
+        # the normal score of the probability of failure
+        (lambda H: -ndtri_exp(-H), lambda y: -log_ndtr(-y)),
+        # its log
+        (
+            lambda H: np.log(-np.expm1(-H)),
+            lambda y: -np.log1p(-np.exp(np.minimum(y, 0.0))),
+        ),
     ]
     if power != 1:
         out.insert(
             0,
             (
-                lambda F: np.log(-np.log1p(-(F ** (1.0 / power)))),
-                lambda y: (-np.expm1(-np.exp(y))) ** power,
+                lambda H: np.log(
+                    -np.log(-np.expm1(np.log(-np.expm1(-H)) / power))
+                ),
+                lambda y: -np.log(
+                    -np.expm1(power * np.log(-np.expm1(-np.exp(y))))
+                ),
             ),
         )
     return out
 
 
+@np.errstate(all="ignore")
 def _line(cause: Early) -> _Line | None:
     """The cause's line; ``None`` where it is on none."""
     F = np.asarray(cause.failure(np.r_[0.0, AGES]), dtype=float).ravel()
-    F = _with_ratio(np.r_[F, cause.limit], 1.0 / cause.ratio)
+    H = -np.log1p(-np.r_[F, cause.limit]) / cause.ratio
+    F = -np.expm1(-H)
     mass = float(F[0]) if np.isfinite(F[0]) else 0.0
     share = float(F[-1]) - mass
     if not share > 0:
         return None
-    F = (F[1:-1] - mass) / share
-    if not (np.all(np.isfinite(F)) and 0 < F[0] < F[1] < F[2] < 1):
+    H = H[1:-1]
+    if mass != 0 or share != 1:
+        H = -np.log1p(-(F[1:-1] - mass) / share)
+    if not (np.all(np.isfinite(H)) and 0 < H[0] < H[1] < H[2]):
         return None
     best: _Line | None = None
     least = np.inf
     for there, back in _scales(cause.power):
-        y = there(F)
+        y = there(H)
         if not np.all(np.isfinite(y)):
             continue
         off = abs(y[0] - 2.0 * y[1] + y[2])
@@ -152,13 +183,13 @@ def _line(cause: Early) -> _Line | None:
 def _reaches(line: _Line, cause: Early) -> bool:
     """Whether the cause is on its line at the largest ages too: a law that
     is a power of the age next to 0 alone is not."""
-    seen = np.asarray(cause.failure(_FAR_AGES), dtype=float).ravel()
-    off = np.abs(line.failure(np.log(_FAR_AGES)) - seen)
+    if cause.hazard is not None:
+        H = np.asarray(cause.hazard(_FAR_AGES), dtype=float).ravel()
+        off = np.abs(line.hazard(np.log(_FAR_AGES)) / H - 1.0)
+    else:
+        S = 1.0 - np.asarray(cause.failure(_FAR_AGES), dtype=float).ravel()
+        off = np.abs(line.survival(np.log(_FAR_AGES)) - S)
     return bool(np.all(off <= 1e-11))
-
-
-def _steady(S: float) -> Callable[[Array], Array]:
-    return lambda log_age: np.full(log_age.shape, S)
 
 
 class EarlyAges:
@@ -229,11 +260,15 @@ class EarlyAges:
                 """The failures by the first, and those past the last."""
                 F = np.asarray(cause.failure(seen), dtype=float).ravel()
                 F = np.where(np.isfinite(F), F, 0.0)
+                if cause.hazard is not None:
+                    # (of all units: those with little frailty are left)
+                    H = np.asarray(cause.hazard(seen), dtype=float).ravel()
+                    F[2] = float(-np.expm1(-frailty.cumulative(H[2:]))[0])
                 return float(F[1] - F[0]), max(cause.limit - float(F[2]), 0.0)
 
             early, late = at_ends(own)
-            if frailty is None and float(np.max(upper)) < own.limit:
-                late = 0.0
+            if float(np.max(upper)) < own.limit:
+                late = 0.0  # (every age is before a time that is a number)
             if not max(early, late) > least:
                 return None
             rest = [(m, *at_ends(m)) for m in others()]
@@ -244,27 +279,27 @@ class EarlyAges:
             mine = _line(own)
             if mine is None:
                 return None
-            early_S: list[Callable[[Array], Array]] = []
-            late_S: list[Callable[[Array], Array]] = []
+            before: list[_Line | _Steady] = []
+            after: list[_Line | _Steady] = []
             far = late > 0 and _reaches(mine, own)
             for m, some, left in rest:
                 line = _line(m)
                 if m.start == own.start and line is not None:
-                    early_S.append(line.survival)
+                    before.append(line)
                 elif m.start == own.start and some > _COUNTS_FROM:
                     return None
                 else:
                     # (one that started before moves too little to see so
                     # early, and one that starts later has not)
                     t = np.array([max(own.start - m.start, 0.0)])
-                    before = m.start > own.start
-                    S = 1.0 if before else float(np.ravel(m.survival(t))[0])
-                    early_S.append(_steady(S))
+                    not_yet = m.start > own.start
+                    S = 1.0 if not_yet else float(np.ravel(m.survival(t))[0])
+                    before.append(_Steady(S))
                 if left <= _COUNTS_FROM:
                     # (all that will ever fail of it have by then)
-                    late_S.append(_steady(1.0 - m.limit))
+                    after.append(_Steady(1.0 - m.limit))
                 elif line is not None and _reaches(line, m):
-                    late_S.append(line.survival)
+                    after.append(line)
                 else:
                     far = False
             ends = [
@@ -272,29 +307,29 @@ class EarlyAges:
                 float(np.ravel(own.failure(_FAR_AGES[-1:]))[0]),
             ]
             if frailty is not None:
-                ends = [
-                    float(-np.expm1(-frailty.cumulative(-np.log1p(-p))))
-                    for p in ends
-                ]
+                H = np.r_[-np.log1p(-ends[0]), mine.hazard(_LAST)]
+                ends = (-np.expm1(-frailty.cumulative(H))).tolist()
             if not far:
-                ends[1], late, late_S = np.inf, 0.0, early_S
+                ends[1], late, after = np.inf, 0.0, before
 
         def log_age(p: Array) -> Array:
+            H = -np.log1p(-p)
             if frailty is not None:
-                H = np.exp(frailty.log_target(-np.log1p(-p)))
-                p = -np.expm1(-H)
-            return mine.log_age(p)
+                H = np.exp(frailty.log_target(H))
+            return mine.log_age(H)
 
         def by_log(at: Array) -> Array:
-            S = [
-                np.where(at > 0, after(at), before(at))
-                for before, after in zip(early_S, late_S)
+            if frailty is None:
+                S = [
+                    np.where(at > 0, b.survival(at), a.survival(at))
+                    for a, b in zip(before, after)
+                ]
+                return np.asarray(np.prod(S, axis=0))
+            H = [
+                np.where(at > 0, b.hazard(at), a.hazard(at))
+                for a, b in zip(before, after)
             ]
-            if frailty is not None:
-                H = [-np.log(np.maximum(v, 1e-300)) for v in S]
-                own_H = -np.log(np.maximum(mine.survival(at), 1e-300))
-                return np.asarray(frailty.others_held(own_H, sum(H)))
-            return np.asarray(np.prod(S, axis=0))
+            return np.asarray(frailty.others_held(mine.hazard(at), sum(H)))
 
         def by_age(p: Array) -> Array:
             age = np.asarray(own.quantile(p), dtype=float).ravel()

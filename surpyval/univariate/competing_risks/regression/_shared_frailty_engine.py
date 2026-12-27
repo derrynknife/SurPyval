@@ -357,6 +357,7 @@ class Curves:
             1.0,
             float(np.exp(log_eta)),
             power,
+            lambda t: self.cumulative(k, t, log_eta),
         )
 
     def incidence(
