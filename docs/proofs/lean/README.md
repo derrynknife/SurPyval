@@ -168,6 +168,41 @@ shape and `log k` the log of the hazard at the log age 0. (The code moves and sc
 | `_above` | with known ages, two closed bounds | `ceiling_large_shapes` |
 | `prove` | two ends and the strips between them leave no shape out | `walk_covers` |
 
+## What the count of the peaks in SurPyval rests on
+
+Each hypothesis of `peaks_counted_page`, and the function of `surpyval/univariate/parametric/fitters/_curve_count.py` that establishes it. The code was read beside the theorem and tried on built data; that is not a proof of the code. Where a hypothesis cannot be shown the function `count` gives no
+number and says why, and the answer to a user stays "at least" what the search found. `b` is the shape on the scaled log ages. *Ranges* are those of `surpyval/utils/enclosures.py`, rounded outwards. *Margin*: plain numbers, called below 0 only by `1e-9` of the size of all their terms.
+
+| Hypothesis | In the code | How | If it fails |
+| --- | --- | --- | --- |
+| `Row.Legal`: the ages of a row are in its window, and `x > l` for a known age | `SurpyvalData` refuses other ages; `curve_of` gives no curve for a known age at the start of its window | comparisons of the ages. **Not for a GumbelLEV:** its ages are turned round, so a known age at the *end* of its window is one at the start, and is not refused | no curve, so no count |
+| `Row.Says` for some row | `rows_of` | keeps only rows that say something, with a weight above 0 | no curve |
+| the family | `count`, `FAMILIES` | Weibull, and by the scale Gumbel; GumbelLEV as above | "no count is known for this family" |
+| `near`, `hR`, `small` (Theorem 17) | `none_below` | the five kinds term by term, `most` for `oneMost`; margin | the start is halved 60 times, then "slopes close to 0 are not ruled out" |
+| the same, where **every window starts after 0** | `_first`: the first strip starts at `b = 0` | on the page in one paragraph after Theorem 17; **not in Lean**, whose shapes are above 0 | |
+| `EndsAt`: `P`, `T`, `g` | `none_above`, `_hardly_any_hazard` (`T`) | the largest and least of the ages. `T` leaves out known ages, which are at most `P` for a legal row | |
+| `SteepEnough.after` | `none_above`, `after` | margin | the end is moved out 40 times, then "large slopes are not ruled out" |
+| `SteepEnough.a` | `_from_the_last_age`, `_early_and_shut` | `most` for `levelMost`, `_over` for `tailOf`; margin | the same |
+| `SteepEnough.b` | `_hardly_any_hazard` | its two halves in turn; margin | the same |
+| `hn`, `order`; the strips leave nothing out | `count`: `edges`, `cut` | neighbours share an edge as the same number, and a strip that is cut gives two that do | |
+| `StripData.small` (`s`) | `slopes_over`: `off` | ranges: the slope at the middle, and how it moves along the line | the strip is cut |
+| `StripData.steep`, `below`, `delta` (`μ`, `f`, `δ`) | `_nearness`, `_bend_in_k` | ranges, with `f` at most 0.9 and `1.001 δ ≤ f`; the count `alone` is in plain numbers, exact for whole counts | the strip is cut |
+| `StripData.rangeQ`, `rangeC` | `slopes_over`: `whole`, `cross`; `_second` | ranges over the strip and all rates within `δ` | the strip is cut |
+| `SecondKind`: `¬InSlopes … 0` | `slopes_over`: `first`; `count`: `free` | ranges | the strip is cut |
+| `ThirdKind`: `¬InBends … 0` | `slopes_over`: `second`; `count`: `one` | ranges | the strip is cut |
+| `EndKind`, `L`, `R` | `count`: `first`, `last`, `known`, `top` | `slopes_over` for the one shape, with a line of its own | the strip is cut |
+| `FirstKind` by `first_by_start` | `next_to_no_rate`: `none`, called only if `shut` | ranges | the strip is cut |
+| `FirstKind` by `first_by_rate` | `next_to_no_rate`: `beyond`, `inside` | ranges; one `τ` for a strip | the strip is cut |
+
+A strip that is cut for too long ends the count: "a strip could not be settled", or "the count takes too much work".
+
+Outside the theorem, at the version that was read:
+
+- **A GumbelLEV with a known age at the end of its window.** Theorem 16 does not hold for `T` as the code takes it. For failures at -0.5 (1,000, in the data because they came by -0.5) and units running at -0.0195 (2,046), found failed at 0 (119,808), and found failed at 0.5, seen only from 0 on (1,056), `none_above` says that
+  there is no level point from `b = 196` on. There is a peak near 206.
+- The ages: their logs, scaled and rounded, are taken for the data.
+- Whether the peaks that a fit *lists* are those that were counted. The theorem gives the number alone.
+
 ## The files
 
 - `SurpyvalProofs/Definitions.lean`: the data, the Weibull and its log-likelihood as in SurPyval, and what a peak and a best

@@ -44,13 +44,13 @@ def FirstKind (rows : List Row) (u v : ℝ) : Prop := ∀ b ∈ Icc u v, ∀ k, 
 def SecondKind (rows : List Row) (u v : ℝ) : Prop :=
   ∃ φ m c₀ s μ f q₁ q₂ r₁ r₂, StripData rows φ u v m c₀ s μ f q₁ q₂ r₁ r₂ ∧ ¬InSlopes (lineSum rows φ m (exp c₀)) u v m (s / μ) q₁ q₂ r₁ r₂ 0
 
-/-- One end of a strip: the first range for that one shape does not hold 0, and `D₀` is the slope along the line there, in the middle of the range. -/
-def EndKind (rows : List Row) (φ b D₀ : ℝ) : Prop :=
-  ∃ c₀ s μ f q₁ q₂ r₁ r₂, StripData rows φ b b b c₀ s μ f q₁ q₂ r₁ r₂ ∧ D₀ = lineSum rows φ b (exp c₀) ∧ ¬InSlopes D₀ b b b (s / μ) q₁ q₂ r₁ r₂ 0
+/-- One end of a strip: the first range for that one shape does not hold 0, and `D₀` is the slope along a line there, in the middle of the range. The line can be another than the strip's. -/
+def EndKind (rows : List Row) (b D₀ : ℝ) : Prop :=
+  ∃ φ c₀ s μ f q₁ q₂ r₁ r₂, StripData rows φ b b b c₀ s μ f q₁ q₂ r₁ r₂ ∧ D₀ = lineSum rows φ b (exp c₀) ∧ ¬InSlopes D₀ b b b (s / μ) q₁ q₂ r₁ r₂ 0
 
 /-- **The third kind**: the second range does not hold 0, and the first, for one end alone, does not at either. `L` and `R` are the slopes at the two ends. -/
 def ThirdKind (rows : List Row) (φ u v L R : ℝ) : Prop :=
-  (∃ m c₀ s μ f q₁ q₂ r₁ r₂, StripData rows φ u v m c₀ s μ f q₁ q₂ r₁ r₂ ∧ ¬InBends (s / μ) μ q₁ q₂ r₁ r₂ 0) ∧ EndKind rows φ u L ∧ EndKind rows φ v R
+  (∃ m c₀ s μ f q₁ q₂ r₁ r₂, StripData rows φ u v m c₀ s μ f q₁ q₂ r₁ r₂ ∧ ¬InBends (s / μ) μ q₁ q₂ r₁ r₂ 0) ∧ EndKind rows u L ∧ EndKind rows v R
 
 /-! ## Slopes in `log k` and in `k` -/
 
@@ -229,8 +229,9 @@ theorem second_is_first {u v : ℝ} (hs : ∃ row ∈ rows, row.Says) (H : Secon
   exact no this
 
 /-- At an end of the third kind the slope of the curve has the sign of `D₀`. -/
-lemma end_sign {φ b D₀ : ℝ} (hs : ∃ row ∈ rows, row.Says) (H : EndKind rows φ b D₀) {k : ℝ} (hk : 0 < k) (h0 : rateSum rows b k = 0) : 0 < D₀ * lineSum rows φ b k := by
-  obtain ⟨c₀, s, μ, f, q₁, q₂, r₁, r₂, hD, rfl, no⟩ := H
+lemma end_sign {b D₀ : ℝ} (hs : ∃ row ∈ rows, row.Says) (H : EndKind rows b D₀) {k : ℝ} (hk : 0 < k) (h0 : rateSum rows b k = 0) (ψ : ℝ) : 0 < D₀ * lineSum rows ψ b k := by
+  obtain ⟨φ, c₀, s, μ, f, q₁, q₂, r₁, r₂, hD, rfl, no⟩ := H
+  rw [line_same h0 ψ φ]
   obtain ⟨x, h2, -, rfl⟩ := best_near h hD hs ⟨le_rfl, le_rfl⟩ hk h0
   obtain ⟨b', hb', q, hq, t, ht, r, hr, e⟩ := slope_in_range h hD ⟨le_rfl, le_rfl⟩ h2
   have eb : b' = b := le_antisymm hb'.2 hb'.1
@@ -290,18 +291,18 @@ theorem third_is_curved {φ u v L R : ℝ} (hs : ∃ row ∈ rows, row.Says) (hu
     have := hD.mu.trans_le (hD.steep b hb x (h1.trans hD.delta))
     exact (div_pos_iff_of_pos_right (by positivity)).mp this
   · exact side.imp (fun c b hb k hk h0 => c _ (bendAt b hb k hk h0)) fun c b hb k hk h0 => c _ (bendAt b hb k hk h0)
-  · have := end_sign h hs HL hk h0; rw [e, mul_zero] at this; exact lt_irrefl _ this
-  · have := end_sign h hs HR hk h0; rw [e, mul_zero] at this; exact lt_irrefl _ this
+  · have := end_sign h hs HL hk h0 φ; rw [e, mul_zero] at this; exact lt_irrefl _ this
+  · have := end_sign h hs HR hk h0 φ; rw [e, mul_zero] at this; exact lt_irrefl _ this
   · constructor
     · rintro ⟨g1, g2⟩
       obtain ⟨k, hk, h0⟩ := there u ⟨le_rfl, huv.le⟩
       obtain ⟨k', hk', h0'⟩ := there v ⟨huv.le, le_rfl⟩
-      have a := end_sign h hs HL hk h0
-      have a' := end_sign h hs HR hk' h0'
+      have a := end_sign h hs HL hk h0 φ
+      have a' := end_sign h hs HR hk' h0' φ
       exact ⟨pos_of_mul_pos_left a (g1 k hk h0).le, by have := g2 k' hk' h0'; by_contra hc; nlinarith [not_lt.mp hc]⟩
     · rintro ⟨hL, hR⟩
-      refine ⟨fun k hk h0 => pos_of_mul_pos_right (end_sign h hs HL hk h0) hL.le, fun k hk h0 => ?_⟩
-      have := end_sign h hs HR hk h0
+      refine ⟨fun k hk h0 => pos_of_mul_pos_right (end_sign h hs HL hk h0 φ) hL.le, fun k hk h0 => ?_⟩
+      have := end_sign h hs HR hk h0 φ
       by_contra hc; nlinarith [not_lt.mp hc]
 
 /-- **Theorem 18 (d), the first half.** Every row known to have failed has a window that ends, and `σ < 0` all over the strip. -/
