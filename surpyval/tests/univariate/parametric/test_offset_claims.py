@@ -138,15 +138,28 @@ def test_a_peak_in_sight_is_the_formulas():
 
 
 @pytest.mark.parametrize(
-    "name, last", [("InverseGaussian", 7.000000001), ("Gamma", 7.000001)]
+    "name, last, says, maximum",
+    [
+        # (whose peak is the best answer: this is shown to exist)
+        (
+            "InverseGaussian",
+            7.000000001,
+            "There is a best answer, and this fit stopped short of it",
+            "unverified",
+        ),
+        # (which has a peak, and no best answer)
+        ("Gamma", 7.000001, "stopped short of a peak", "no finite maximum"),
+    ],
 )
-def test_a_search_that_ran_off_does_not_speak_against_the_data(name, last):
+def test_a_search_that_ran_off_does_not_speak_against_the_data(
+    name, last, says, maximum
+):
     """The ages are skewed to the right, so there is a peak, far out."""
     x = [1, 2, 3, 4, 5, 6, last]
-    with pytest.warns(UserWarning, match="stopped short of a peak") as said:
+    with pytest.warns(UserWarning, match=says) as said:
         model = getattr(surv, name).fit(x, offset=True)
     assert "keeps increasing" not in str(said[0].message)
-    assert model.maximum == "no finite maximum"
+    assert model.maximum == maximum
 
 
 def test_the_corners_range_of_an_age_just_below_the_last():
