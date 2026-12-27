@@ -27,18 +27,22 @@ The ages on the law's own scale, as doubles, are taken for the data.
 """
 
 from collections.abc import Callable, Sequence
+from functools import partial
 from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.univariate.parametric.fitters import _normal_ceiling
 from surpyval.univariate.parametric.fitters._one_curve import (
+    _NORMAL,
     Curve,
     curve_of,
     follow,
     likelihood,
     member_at,
 )
+from surpyval.univariate.parametric.fitters._strips import edges_about
 from surpyval.utils.enclosures import (
     Iv,
     _choose,
@@ -683,10 +687,8 @@ def _most_of_all(
     return np.minimum(np.atleast_1d(top), 0.0)
 
 
-#: Half the first strip about the fit, how much wider each next one is for its
-#: distance, and the widest, all in the log of ``b``; and into how many a strip
-#: that is not settled is cut
-_CENTRE, _FASTER, _WIDEST, _CUT = 0.008, 2.0, 0.3, 3
+#: Into how many a strip that is not settled is cut
+_CUT = 3
 #: A line steeper than this, that changes by more than that over a strip, is
 #: replaced by a level one
 _STEEP, _FAR = 2.0, 0.3
@@ -738,27 +740,8 @@ def _first_strips(
             return f"no ceiling is shown at {where} slopes"
         ends.append(b)
         top = max(top, found)
-    edges = _edges(ends[0], ends[1], near)
+    edges = edges_about(ends[0], ends[1], near)
     return (np.append(0.0, edges) if gompertz else edges), top
-
-
-def _edges(low: float, high: float, near: float) -> Array:
-    """The edges of strips from ``low`` to ``high`` of which nearly all are
-    settled at once: one with ``near``, a fit's, at its middle, and those on
-    either side the wider the further they are from it, as there is more room
-    below the fit."""
-    if not low < near < high:
-        many = int(np.ceil(np.log(high / low) / np.log(1.0 + _WIDEST)))
-        edges = np.geomspace(low, high, many + 1)
-        edges[0], edges[-1] = low, high
-        return edges
-    out = []
-    for side, end in ((1.0, np.log(high / near)), (-1.0, np.log(near / low))):
-        at = _CENTRE
-        while at < end:
-            out.append(near * np.exp(side * at))
-            at += min(_FASTER * at, _WIDEST)
-    return np.unique([low, *out, high])
 
 
 def prove(
@@ -776,7 +759,6 @@ def prove(
     if curve.family not in ("Weibull_", "Gumbel_", "GumbelLEV_", "Gompertz_"):
         return Proof(None, "no ceiling is known for this family", 0)
     aim, top, work = level + within, -np.inf, 0
-    many = max(_AT_ONCE, _NUMBERS // len(curve.n))
     signs = (1, -1) if curve.family == "Gompertz_" else (1,)
     if len(signs) * (len(curve.n) * _FEWEST + _A_STEP) > most:
         return Proof(None, "the proof takes too much work", 0)
@@ -787,31 +769,112 @@ def prove(
             return Proof(None, first, work)
         edges, beyond = first
         top = max(top, beyond)
-        lo, hi = edges[:-1], edges[1:]
-        while len(lo):
-            steps = int(np.ceil(len(lo) / many))
-            work += len(lo) * len(curve.n) + steps * _A_STEP
-            if work > most:
-                return Proof(None, "the proof takes too much work", work)
-            tops = np.concatenate(
-                [
-                    over_strips(side, lo[i : i + many], hi[i : i + many])
-                    for i in range(0, len(lo), many)
-                ]
-            )
-            done = tops < aim
-            top = max(top, float(np.max(tops[done], initial=-np.inf)))
-            lo, hi = lo[~done], hi[~done]
-            if len(lo):
-                found = follow(curve, sign * 0.5 * (lo + hi)).value
-                if np.max(found) > aim:
-                    return Proof(None, "another member is higher", work)
-            if np.any(hi - lo <= 1e-12 * hi):
-                return Proof(None, "a strip could not be settled", work)
-            part = np.linspace(lo, hi, _CUT + 1)
-            part[0], part[-1] = lo, hi
-            lo, hi = part[:-1].ravel(), part[1:].ravel()
+        done = _walk(
+            curve,
+            partial(over_strips, side),
+            sign * edges,
+            aim,
+            most - work,
+        )
+        work += done.work
+        if done.top is None:
+            return Proof(None, done.why, work)
+        top = max(top, done.top)
     return Proof(max(float(np.nextafter(top - level, np.inf)), 0.0), "", work)
+
+
+class _Walked(NamedTuple):
+    """The highest ceiling of the strips, or ``None`` and ``why`` one could not
+    be shown to be low enough; and the ``work``."""
+
+    top: "float | None"
+    why: str
+    work: int
+
+
+def _walk(
+    curve: Curve,
+    over: "Callable[[Array, Array], Array]",
+    edges: Array,
+    aim: float,
+    most: int,
+    size: "int | None" = None,
+    step: int = _A_STEP,
+) -> _Walked:
+    """Every strip between two ``edges`` is cut until its ceiling, by ``over``,
+    is below ``aim``. The edges are the ``b`` of the strips, or all the same
+    below 0 where ``over`` takes their sizes. A strip is as much work as
+    ``size``, or as the rows, and those worked out at once ``step`` more."""
+    size = len(curve.n) if size is None else size
+    many = max(_AT_ONCE, _NUMBERS // size)
+    sign = -1.0 if edges[-1] < 0 else 1.0
+    lo, hi = sign * edges[:-1], sign * edges[1:]
+    top, work = -np.inf, 0
+    while len(lo):
+        steps = int(np.ceil(len(lo) / many))
+        work += len(lo) * size + steps * step
+        if work > most:
+            return _Walked(None, "the proof takes too much work", work)
+        tops = np.concatenate(
+            [
+                over(lo[i : i + many], hi[i : i + many])
+                for i in range(0, len(lo), many)
+            ]
+        )
+        done = tops < aim
+        top = max(top, float(np.max(tops[done], initial=-np.inf)))
+        lo, hi = lo[~done], hi[~done]
+        if len(lo):
+            found = follow(curve, sign * 0.5 * (lo + hi)).value
+            if np.max(found) > aim:
+                return _Walked(None, "another member is higher", work)
+        if np.any(hi - lo <= 1e-12 * hi):
+            return _Walked(None, "a strip could not be settled", work)
+        part = np.linspace(lo, hi, _CUT + 1)
+        part[0], part[-1] = lo, hi
+        lo, hi = part[:-1].ravel(), part[1:].ravel()
+    return _Walked(top, "", work)
+
+
+#: A stretch of a Normal in one strip is as much work as this many rows here,
+#: and the two ends as this many strips times rows
+_A_STRETCH, _TWO_ENDS = 0.6, 1_000
+
+
+def prove_normal(
+    curve: Curve,
+    level: float,
+    near: float,
+    within: float = 1e-6,
+    most: int = 2_000_000,
+) -> Proof:
+    """:func:`prove` for a Normal and a LogNormal, by the ceilings of
+    :mod:`._normal_ceiling`."""
+    if not trusted():
+        return Proof(None, "numpy is less exact here than is needed", 0)
+    side = _normal_ceiling.side_of(curve)
+    size = int(np.ceil(_A_STRETCH * len(side.rows.stretches.n)))
+    if size * _FEWEST + _TWO_ENDS > most:
+        return Proof(None, "the proof takes too much work", 0)
+    aim = level + within
+    first = _normal_ceiling.first_strips(side, near, aim)
+    if isinstance(first, str):
+        return Proof(None, first, 0)
+    edges, beyond = first
+    done = _walk(
+        curve,
+        partial(_normal_ceiling.over_strips, side, aim=aim),
+        edges,
+        aim,
+        most - _TWO_ENDS,
+        size,
+        0,
+    )
+    work = done.work + _TWO_ENDS
+    if done.top is None:
+        return Proof(None, done.why, work)
+    gap = float(np.nextafter(max(beyond, done.top) - level, np.inf))
+    return Proof(max(gap, 0.0), "", work)
 
 
 #: Strips that nearly every proof looks at
@@ -830,4 +893,6 @@ def ceiling_above(
     b, log_k = member_at(curve, params)
     # (far out the two are apart by the rounding of either)
     level = min(-neg_ll, float(likelihood(curve, b, log_k)[0]))
+    if curve.family in _NORMAL:
+        return prove_normal(curve, level, b, most=most)
     return prove(curve, level, b, most=most)
