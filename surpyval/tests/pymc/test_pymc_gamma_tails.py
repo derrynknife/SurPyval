@@ -1,6 +1,6 @@
 """The Gamma's and GeneralizedGamma's pytensor likelihoods far in a tail,
 where the incomplete gamma functions round to 0: the log of one was -inf, or
-NaN beside another such, and every slope with it."""
+NaN beside another such, and every slope with it (#2399)."""
 
 import numpy as np
 import pytest
@@ -136,7 +136,7 @@ ROWS = [
 
 
 @pytest.mark.parametrize("name", ["Gamma", "GeneralizedGamma"])
-def test_rows_far_in_a_tail(name):
+def test_rows_far_in_a_tail_2399(name):
     # all in one graph, each row with parameters of its own
     rows = [r[1:] for r in ROWS if r[0] == name]
     if name == "GeneralizedGamma":
@@ -177,7 +177,7 @@ def _tails(name):
     return pytensor.function(given, out)
 
 
-def test_the_two_ways_meet():
+def test_the_two_ways_meet_2399():
     # an ordinary age, each side of where the log is worked out as one, and
     # beyond where the probability is a double at all
     shapes = np.repeat([0.5, 4.0, 400.0, 1e4], 60)
@@ -196,7 +196,7 @@ def test_the_two_ways_meet():
     np.testing.assert_allclose(by_rate, -y * np.exp(density - log_s), 1e-9)
 
 
-def test_a_mixture_with_a_row_in_the_tail_of_both():
+def test_a_mixture_with_a_row_in_the_tail_of_both_2399():
     x, c = [2.0, 5.0, 7.0, 1010.0], [0, 0, 1, 1]
     alpha, beta = pt.dvector("alpha"), pt.dvector("beta")
     term = mixture_log_likelihood(
