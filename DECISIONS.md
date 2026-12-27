@@ -6697,6 +6697,14 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Regressions, joint models, renewal processes, spacings and Bayesian fits still start from a searched one-sample fit. | proposed | Where a likelihood runs off, the last digits of the start decide what the fit says. | done |
 | A fit moves from an ordinary peak only to a higher ordinary peak, or where a best answer is proven to exist. The peak that is left is listed and, where it is close, told of. | proposed | A higher place on the way to a limit is not an answer. | done |
 | Every peak is looked for at each fit and each bootstrap refit; that nothing is higher is proven at a fit up to about 100 different rows, and on request above that. | proposed | The search costs about a fifth of a fit, the proof more with each row. | done |
+| For a truncated one-sample fit the slow proof runs on request, through `maximum_check()`, and refuses no fit. | proposed | It can take longer than the fit. | done |
+| A truncated fit is moved to a better point only for a gain of 1e-7 or more in log-likelihood. | proposed | Less is rounding. | done |
+| A limited share that cancels, where every unit has a `tr`, is fitted with a warning and not refused. | proposed | Every share is equally likely; the life itself is well determined. | done |
+| A Gompertz is fitted to one failure age only where a best answer is proven to exist or the search ends at a peak. | proposed | The count of failures alone does not say whether there is an answer. | done |
+| A user's own distribution is told of touching ranges only where its search stopped level with that limit. | proposed | The theorem is about our formulas; the search is about theirs. | done |
+| A further start of a multi-state or competing-risks fit moves the fit only to an ordinary peak, or where a best answer is proven to exist. One run-off is never exchanged for another. | proposed | A higher place on the way to a limit is not an answer. | done |
+| The second search has a limit on its work. A fit whose second search is cut short keeps what its first search earned. | proposed | It could take many times as long as the fit. | done |
+| Competing-risks data that were refused with "whether there is one is not known" are fitted, with a warning that names the cause and the distribution to fit instead. | proposed | Data are refused only on a proof. | done |
 | Turnbull's variance uses the observed counts for all data. A range or a unit found failed is spread as the estimate has it, a withdrawn unit is not. | proposed | The expected counts gave 95% bounds that held the survival in 79 to 86% of samples where many units were withdrawn early (#2452). | done |
 
 ### Data without a best answer: what is refused and what is kept (27 Dec 2026)
