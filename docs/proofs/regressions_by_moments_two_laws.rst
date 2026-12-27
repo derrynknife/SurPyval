@@ -71,7 +71,8 @@ It is the answer of maximum likelihood, as in every normal regression, with the 
 :math:`N` below the sum. (The mean and the variance of the *ages* would give
 :math:`\sigma^2 = \log(1 + V)`, :math:`V` as below, with the coefficients from the means.
 That is another estimate, which SurPyval's regressions do not use: it is always below
-:math:`\sqrt{\log N}`, as in the proof of Theorem 2, and is less precise by Theorem 5.)
+:math:`\sqrt{\log N}`, as in the proof of Theorem 2, and its coefficients are less precise
+by Theorem 5.)
 
 **The LogLogistic.** Let :math:`r_i` be those of (1), and :math:`V = \frac1N \sum n_i
 (r_i - 1)^2` their variance: the square of the relative spread, which the covariates do
