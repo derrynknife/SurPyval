@@ -193,6 +193,7 @@ _REGRESSION: tuple[ProofEntry, ...] = (
 
 # -- frailty, of lives and of recurrent events
 _RECORD = "surpyval.recurrent._frailty_record"
+_SHARED = "surpyval.univariate.regression.frailty._on_request"
 _FRAILTY: tuple[ProofEntry, ...] = (
     ProofEntry(
         "SharedFrailtyModel",
@@ -213,6 +214,24 @@ _FRAILTY: tuple[ProofEntry, ...] = (
         theorem=f"{_RECORD}:fit_theorem",
     ),
     ProofEntry("JointFrailtyModel", exists=f"{_RECORD}:joint_exists"),
+    ProofEntry(
+        "FrailtyModel",
+        f"{_SHARED}:exists",
+        f"{_SHARED}:check",
+        theorem=f"{_SHARED}:theorem_of_fit",
+    ),
+    ProofEntry(
+        "CoxFrailtyModel",
+        f"{_SHARED}:exists",
+        f"{_SHARED}:check",
+        theorem=f"{_SHARED}:theorem_of_fit",
+    ),
+    ProofEntry(
+        "CoxMixedEffectsModel",
+        f"{_SHARED}:exists",
+        f"{_SHARED}:check",
+        ("partial likelihood",),
+    ),
 )
 
 # -- non-parametric
@@ -253,7 +272,14 @@ _RECURRENT: tuple[ProofEntry, ...] = (
 )
 
 # -- competing risks and multi-state
-_MULTI_STATE: tuple[ProofEntry, ...] = ()
+_MULTI_STATE: tuple[ProofEntry, ...] = (
+    ProofEntry(
+        "CompetingRisksFrailty",
+        f"{_SHARED}:exists",
+        f"{_SHARED}:check",
+        theorem=f"{_SHARED}:theorem_of_fit",
+    ),
+)
 
 # -- copulas and other multivariate models
 _COPULAS: tuple[ProofEntry, ...] = tuple(

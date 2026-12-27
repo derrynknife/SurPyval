@@ -54,6 +54,7 @@ from surpyval.utils.linalg import no_wald_at_an_end, standard_errors_of
 from surpyval.utils.no_maximum import (
     edge_line,
     maximum_entry,
+    restored_gap,
     restored_maximum,
 )
 from surpyval.utils.shapes import (
@@ -163,6 +164,9 @@ class _SharedFrailty(
         # (``surpyval.utils.no_maximum``), as its warnings say; "unknown"
         # for a model restored from a dict saved without it.
         self.maximum: str = "unknown"
+        # The most that the log-likelihood can be above the fit's anywhere,
+        # where that is proven
+        self.maximum_gap: float | None = None
         # The coefficients found running off, by name, where the fit found
         # those alone
         self._ran_off: frozenset = frozenset()
@@ -1314,7 +1318,7 @@ class FrailtyModel(CurveBoundsMixin, _SharedFrailty):
             "n_events_weighted": float(self.n_events_weighted),
             "n_obs_weighted": float(self.n_obs_weighted),
             "_neg_ll": to_native(self._neg_ll),
-            **maximum_entry(self.maximum),
+            **maximum_entry(self.maximum, self.maximum_gap),
         }
         if self._covariance is not None:
             out["covariance"] = np.asarray(self._covariance, float).tolist()
@@ -1375,6 +1379,7 @@ class FrailtyModel(CurveBoundsMixin, _SharedFrailty):
         out.n_obs_weighted = float(model_dict.get("n_obs_weighted", out.n_obs))
         out._neg_ll = float(model_dict.get("_neg_ll", 0.0))
         out.maximum = restored_maximum(model_dict)
+        out.maximum_gap = restored_gap(model_dict)
         if "covariance" in model_dict:
             out._covariance = np.array(model_dict["covariance"], dtype=float)
         selects = model_dict.get("entry_selects")

@@ -142,7 +142,7 @@ def test_the_likelihood_is_the_integral_over_the_frailty(
 ):
     rows = data if selects is None else entered
     model = CompetingRisksFrailty.fit(**rows, entry_selects=selects)
-    assert model.maximum == "not proven"
+    assert model.maximum == ("not proven" if selects else "verified")
     np.testing.assert_allclose(
         model.neg_ll(), _by_integration(model.params, rows, selects), rtol=1e-9
     )
@@ -371,7 +371,8 @@ def test_every_baseline(data, dist):
     model = CompetingRisksFrailty.fit(
         **data, distribution={"wear": Weibull, "damage": dist}
     )
-    assert model.maximum == "not proven"
+    proven = dist in (Weibull, Exponential)
+    assert model.maximum == ("verified" if proven else "not proven")
     for of in ({}, {"frailty": 0.6}):
         for k in model.causes:
             area = sum(
