@@ -179,7 +179,11 @@ def test_what_the_fit_says(name):
             assert model.maximum not in ("verified", "not proven")
             said += model.maximum == "local maximum"
         else:
-            assert model.maximum != "local maximum"
+            assert not model._no_highest_point
+            if model.maximum == "local maximum":
+                # (one with a higher point known, short of no end)
+                assert model.maximum_exists is True
+                assert model.maximum_check().status == "beaten"
     assert said >= 1
 
 

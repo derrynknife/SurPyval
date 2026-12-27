@@ -57,6 +57,7 @@ from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.recurrent.joint_frailty import _is_maximum, minimise
 from surpyval.recurrent.parametric.spline_nhpp import event_times
+from surpyval.recurrent.regression._growth_limit import stopped_at_a_limit
 from surpyval.recurrent.serialisation import (
     intensity_dist_by_name,
     saved_dist,
@@ -773,7 +774,11 @@ def fit_nested_frailty(
         params[: k + 2] = std[: k + 2]
         params[k + 2 + kept] = std[k + 2 :] / sd
         if not ran_off:
-            ran_off = dist._ran_to_its_limit(params[:k], verified)
+            ran_off = dist._ran_to_its_limit(
+                params[:k], verified
+            ) or stopped_at_a_limit(
+                dist, _FloatLikelihood(lik_s), std, data, "nested-frailty fit"
+            )
     else:
         # A variance at its boundary 0: the shared-frailty model
         model, params = edges[at]

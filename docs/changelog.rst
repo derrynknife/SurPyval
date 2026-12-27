@@ -547,6 +547,65 @@ v0.37 (unreleased)
   than the Weibull, and the search runs; a fit that runs off to a law of "at once or never"
   says that it found no maximum. ``ParametricCompetingRisksRegression`` counts them too
   (#2382, #2395).
+- **A check of the whole parameter space covers regressions on truncated data**, by
+  ``model.maximum_check()``: proportional hazards of a Weibull, Gumbel or Exponential;
+  accelerated failure time of a Weibull, LogNormal, LogLogistic or Exponential; proportional
+  odds of a Logistic or LogLogistic; accelerated life of a Weibull, Exponential, LogNormal,
+  Normal, Logistic or Gumbel whose (log) life is a sum of terms; and distributional
+  regressions of these with covariates on the life alone. It looks at every parameter value,
+  for up to three covariates, and says whether there is a best answer and whether the fit is
+  it; where other parameters are better it names them, to be given as ``init``. It takes
+  from a fraction of a second to minutes, and can end with "the work ran out". It gives no
+  warning by itself, so run it on a fit whose ``maximum`` is ``"not proven"`` or ``"local
+  maximum"``. See :doc:`/proofs/truncated_regressions`.
+- **Whether an additive hazards fit is the best there is** can be proven with a Weibull or a
+  Gompertz baseline, by ``model.maximum_check()``, over every shape, scale and coefficient,
+  for failures at known ages and units still running, watched from 0 or from later on; for
+  the other baselines up to a stated shape or scale. ``maximum_exists`` says whether there
+  is a best fit where that is proven. An ``ExcessHazard`` fit, a life on a line in one
+  stress (``AcceleratedLife``) and a ``Distributional`` fit in groups can be ``"verified"``
+  as they are fitted.
+- **An additive hazards fit with late entry could stop at the lower of two peaks**, with a
+  Weibull or a Gompertz baseline. It now looks along the baseline's shapes and goes on to a
+  higher peak: **the estimates of some such fits change, always to a higher likelihood** (8
+  of 680 random fits did). It does so for up to 100 units; with more, only where the search
+  left a doubt, and not where a shape, a scale or a coefficient is held. Some Weibull fits
+  to units that all entered late were refused with "not finite at the initial parameter
+  values", on some versions of scipy, and are fitted now (#2369).
+- ``AcceleratedLife`` with ``Linear`` or ``GeneralLinear`` in one stress (Weibull,
+  Exponential, LogNormal) and ``ExcessHazard`` go on from a peak to a higher one that they
+  meet with: **such estimates can change, always to a higher likelihood**. A
+  ``Distributional`` fit stays where it was, and warns where something higher is known.
+- ``ExcessHazard`` refuses all the data on which the covariates separate the units with more
+  events than the population's rates explain from the others, as they have no best fit; some
+  were fitted with a warning. It fits data without events, with an excess hazard of 0; with
+  covariates their coefficients are then ``nan``, and a warning says so. A
+  ``Distributional`` regression whose covariates make groups, one of them with failures all
+  at one age, is refused.
+- A regression on truncated data warns where its scale runs off at some covariates alone,
+  and, for Exponential, Gompertz and Gamma baselines, Gumbel and Logistic accelerated
+  failure time and additive hazards, where it runs off in every row (#2400).
+- ``ProportionalIntensityNHPP`` with a growth model as its baseline (``GoelOkumoto``,
+  ``YamadaDelayedS``, ``RayleighDefects``, ``MusaOkumoto``) refuses data that are proven to
+  have no best fit, as the failures do not slow down once the covariates are allowed for. It
+  returned a model whose parameters meant nothing (``a`` = 5e15), without a warning. Where
+  that is not proven, a fit no more likely than the model's limit says so with a warning
+  (#2355).
+- A ``Gompertz`` with late entry could report a wrong log-likelihood at a steep shape (64.0
+  for -7.36 in one sample), and with it ``neg_ll()`` and ``aic()``, on fits that warned.
+  Units that entered late are now read from their entry on (#2361).
+- A ``ProportionalOdds`` fit, plain or with a ``penalizer`` of 0 or one too small to matter,
+  on data whose likelihood levels off as coefficients run away together, could end far out
+  and pass for a maximum, depending on the processor. It now says that it did not reach one
+  (#2363).
+- A penalised ``ProportionalOdds`` fit whose coefficients run away could report a baseline
+  and a log-likelihood that were far too low for its coefficients, without a warning. The
+  baseline is now the best one for them. Where the likelihood has no peak the fit can end
+  elsewhere than before; it warns as before (#2376).
+- An additive hazards fit with a Rayleigh baseline stopped with a ``ZeroDivisionError`` on
+  data whose every row can become certain; it warns of no finite maximum. One with a Normal,
+  Gumbel or Logistic baseline could stop with a ``LinAlgError`` with a unit found failed at
+  0, and called some fits a ``"local maximum"`` wrongly with a unit still running at 0.
 
 v0.36 (27 December 2026)
 ------------------------

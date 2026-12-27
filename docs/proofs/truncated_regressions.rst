@@ -19,7 +19,7 @@ What is proven, in short
   is a best answer exactly when *no straight line through the (log) ages agrees with every row* (Corollary 1; with ranges alone, and no failure at a known age, this is enough and not known to be needed). Three weaker things are enough in general
   (Theorem 7), and two kinds of data have none (Theorem 6).
 - There is one peak at most for a Weibull or a Gumbel on failures and running units with late entry, and for a LogNormal or a Normal on failures in any
-  windows (Theorem 10). In general there can be two, and for the logistic laws any number (Theorem 12).
+  windows (Theorem 10). In general there can be two, and for the logistic laws any number (Theorem 12). For a Weibull or a Gumbel on units in groups, with late entry and units found failed, there can be as many as there are groups (Theorem 21).
 - So a fit is proven by a ceiling over every parameter value, worked out for the data in hand (Theorems 1 to 4). It proves at the same time that
   there is a best answer. The same way it can be proven that there is none (Theorem 5).
 - For the kinds of data with one peak the condition is exact, where every unit entered late too: the likelihood then also has to rise from the best
@@ -27,7 +27,13 @@ What is proven, in short
 - For a Weibull or a Gumbel with late entry and rows of any kind: if one unit that was watched from the start failed at a known age, there is a best answer exactly when
   no straight line explains every row and no mix of the covariates pushes every unit the way its row allows (Corollary 4). If every unit entered late that rise is still
   enough, and no longer needed (Theorem 15).
-- What is not proven is in the last section: above all, data of other kinds in which every unit entered late.
+- With right truncation the same two laws can fit best with failures that are rare without limit. One failure in each group that is in the data whatever its age rules that out (Corollary 6). Without
+  it one curve in the shape decides (Theorem 17).
+- For the same two laws, whatever the rows and the windows, with covariates of full rank and unless a rule explains every row and some failure is at a known age (then there is no best answer): the likelihood can run off in three ways only, each to the limit of a smaller problem, and there is a best answer exactly
+  when some fit is at least as good as the best of these limits (Theorem 18). So a rule that explains every row does not by itself rule out a best answer where no failure is at a known age (Corollary 11).
+- The normal and the logistic laws have such a list too, with the same criterion (Theorems 19 and 20). There are data with failures in every group for which a LogNormal and a LogLogistic have no best answer (Corollary 12).
+- A fit below the best limit is shown not to be the best answer. That there is no best answer at all takes more: a ceiling over every member, or an argument from the rows.
+- What is not proven is in the last section: above all, how many peaks there are for most kinds of data, and that the search for a proof always ends.
 
 The models and the data
 -----------------------
@@ -866,7 +872,7 @@ found failed: one at a known age, one between two ages, or one found failed that
 :math:`\theta_g \ge 1` and for :math:`\theta_g \le 0`. :math:`\blacksquare`
 
 *With a flat way* :math:`\theta` *the shape 0 is not ruled out:* along :math:`b \to 0`, :math:`k = \theta \log b + k'`, every row tends to a finite
-number. How high these limits are has then to be compared with the members. It is worked out here where every unit came late.
+number. How high these limits are has then to be compared with the members. It is worked out here where every unit came late, and for all data in Theorem 18.
 
 **Theorem 15.** (*every unit came late*). *Let no window have an upper end, every unit have come late, the covariates have full rank, no rule
 explain every row and no* :math:`\kappa` *be as in Theorem 6 (b). Let* :math:`\ell(k, 0)` *be the log-likelihood of the laws with the
@@ -916,6 +922,453 @@ What happens there: a law that gathers between 4 and 5 suits 20 of the 21 units.
 entered late: *a likelihood that rises from the best law whose hazard is constant in the (log) age proves that there is a best answer. One that does not rise there leaves it open,
 where units were found failed or failed between two ages. Then the highest value has to be compared with* :math:`E`.
 
+Windows that end
+----------------
+
+The law is the smallest value's still, the rows are of any kind, and now a window may have an upper end: a unit is in the data only because it failed by
+some age (*right truncation*), with late entry or without. The coordinates and the words are those of the last section.
+
+What is new is that the scale can run off while the likelihood stays up. As :math:`\mu_i \to -\infty` failures become rare, and for a unit that is
+known of only because it failed by :math:`r` the chance to fail by :math:`v` tends to one that is not 0 and that :math:`\mu_i` has no part in,
+
+.. math:: \frac{e^{b v} - e^{b l}}{e^{b r} - e^{b l}} .
+
+For ages, watched from the start, that is :math:`(x / r)^b`.
+
+**Definition.** *A* rare way *is a* :math:`\kappa` *with* :math:`x_i' \kappa \le 0` *for each unit that was alive at some age,* :math:`\ge 0` *for each that failed by
+some age and whose window has no upper end, and not 0 for every row.*
+
+*A* flat way *is as in the last section, with two changes for a unit whose window has an upper end. If it was watched from the start and was alive at some age there is no flat way at all. If
+it failed by some age, that asks for nothing.*
+
+**Theorem 16.** (*neither way*). *Let the covariates have full rank, and let there be no rare way and no flat way. (a) If no rule explains every row, there is a highest
+point. (b) If some failure is at a known age, there is one only then.*
+
+*Proof.* (b) is Theorem 6 (a). For (a) take points as in the proof of Theorem 14. What a row adds is bounded above as there: a range adds at most 0, and an exact failure at most
+:math:`n (C + \log (1 + b))`, by Lemma 19 (for this law :math:`h_1 \le 1` in its proof, so that :math:`\log (1 + |z_s|)` is not needed). For the rows whose windows have no end all
+that was said there holds. Let a window end at :math:`r`, and write :math:`\Lambda_v = \Lambda(l, v)`.
+
+*Case 1:* :math:`b \to 0`. *From the start and alive at* :math:`s`. An exact failure adds :math:`n` times :math:`\log b` and, with :math:`\rho = e^{b (s - r)} \to 1`, the log of
+:math:`\rho \Lambda_r e^{-\rho \Lambda_r} / (1 - e^{-\Lambda_r})`, which is bounded. For a range the chance to be alive at :math:`s` is at most
+
+.. math:: \frac{e^{-\rho \Lambda_r} - e^{-\Lambda_r}}{1 - e^{-\Lambda_r}} \le (1 - \rho) \, \frac{\Lambda_r e^{-\rho \Lambda_r}}{1 - e^{-\Lambda_r}} \le C b .
+
+Both are too low. So with such a unit case 1 is out. *Late and alive at* :math:`s`. The chance to be alive there, and the density but for a factor :math:`e^\mu`, is at most :math:`e^{-\Lambda_s} / (1 - e^{-\Lambda_r})`, and :math:`\Lambda_s \ge e^\mu / C`.
+So :math:`\mu \le C`. Nothing follows for the others. So :math:`- k_m / \log (1 / b_m)` satisfies each inequality of a flat way but for :math:`C / \log (1 / b_m)`, as before.
+
+*Case 2:* :math:`b_m` *stays away from 0*, and :math:`(k_m, b_m) / R \to (\kappa, \beta)`. *Alive at* :math:`s`: by the same bound :math:`x_i' \kappa + \beta s \le 0`. *Failed by* :math:`e < r`, :math:`\beta > 0`: the
+chance to fail by :math:`e` is at most :math:`\Lambda_e / (1 - e^{-\Lambda_r}) \le C (\Lambda_e + \Lambda_e / \Lambda_r)`, where :math:`\Lambda_e \le C e^{\mu + b e}` and
+:math:`\Lambda_e / \Lambda_r \le e^{-b (r - e)}`. If :math:`x_i' \kappa + \beta e < 0` both fall exponentially in :math:`R`. The density at :math:`e` is at most
+:math:`e^{\mu + b e} / (1 - e^{-\Lambda_r})`, for which the same holds but for a factor :math:`C (1 + R)`. So :math:`x_i' \kappa + \beta e \ge 0`.
+
+Hence for :math:`\beta > 0` the rule :math:`- \kappa / \beta` explains every row, as a unit with a window that ends asks this of a rule only for :math:`e < r`. For :math:`\beta = 0` :math:`\kappa` is a rare way, or 0 by the full
+rank. Neither is so. :math:`\blacksquare`
+
+**Corollary 6.** (*some units that are not truncated*). *Let the covariates say only to which of some groups a unit belongs. Let each group have a unit that was alive at some age, and
+one that failed by some age and whose window has no upper end; and let some unit that was watched from the start have failed at a known age. There is a highest point if and only if no rule
+explains every row.*
+
+*Proof.* A rare way would have a number :math:`\kappa_g` for each group, not above 0 by the one unit and not below 0 by the other. The last unit rules out a flat way. :math:`\blacksquare`
+
+One failure at a known age that is in the data whatever its age does all that its group is asked for. So *one such unit in each group is enough*, however the others were cut off. Without it the units of a group
+do not say how rare failures are in it. Then the next theorem decides.
+
+**Theorem 17.** (*groups, any windows*). *Let the covariates say only to which of some groups a unit belongs, each group have a unit that was alive at some age, some unit that was watched from the start have
+failed at a known age or in a range that starts later, and no rule explain every row. For a group* :math:`g` *with the hazard* :math:`\theta \, e^{b v}` *let* :math:`\ell_g(\theta, b)` *be what its rows add, with its limit at* :math:`\theta = 0`, *and*
+
+.. math::
+
+    p(b) = \sum_g \max_{\theta \ge 0} \ell_g(\theta, b) , \qquad
+    G_g(b) = \sum_{i \in g} n_i \left[ \frac{e^{b r_i} + e^{b l_i}}{2} - \frac{e^{b e_i} + e^{b s_i}}{2} \right] ,
+
+*where a unit still running has* :math:`e_i = r_i`, *and one whose window has no end adds* :math:`- n_i (e^{b s_i} - e^{b l_i})`. *Then* :math:`p` *has a highest value. There is a highest point if and only if at some*
+:math:`b` *at which* :math:`p` *is highest*
+
+.. math:: G_g(b) > 0 \quad \text{for each group in which no unit whose window has no upper end failed.}
+
+*In the words of a row: for each of these groups the middles of the windows are, on the scale* :math:`\text{age}^b` *and on the whole, later than the middles of what is known. (A window without an end has no middle; its running unit counts with the hazard that it lived through, on the other side.)*
+
+*Proof.* Write :math:`u = e^{b v} / b`. In :math:`u` the hazard is :math:`\theta`, a constant. So a row's part of :math:`\ell_g` is concave in :math:`\theta`: its second derivative is the variance of :math:`u`, or of nothing for an exact failure, in the range less that in
+the window, and the variance of an exponential law cut to a stretch grows with the stretch (the one-sample page, on the law that falls). It is strictly concave but for a running unit in a window without an end, which adds a falling line. As :math:`\theta \to \infty` a unit alive at some
+age adds :math:`-\infty`. As :math:`\theta \to 0` one that failed and whose window has no end does, and the law of each other tends to the even one in :math:`u`, or the chance to be alive to 1. So
+:math:`\ell_g(0, b)` is finite where there is no such unit, its slope there is the mean of :math:`u` in the window less that in the range, summed, which is :math:`G_g(b) / b`, and there is one best :math:`\theta_g(b)`: 0 if :math:`G_g(b) \le 0`, and above 0 if not.
+
+*There is a highest* :math:`p`. It is continuous. *As* :math:`b \to 0` it tends to :math:`-\infty`: the unit from the start adds at most :math:`n (\log b + C)`, a range too, whatever :math:`\theta` is, by case 1 above (with :math:`\log b - 1` for a window
+without an end), and the others at most :math:`C`. *As* :math:`b \to \infty` as well: as no rule explains every row there is a group, a unit in it that was alive at :math:`s` and one that had failed by :math:`e`
+before the end of its window, with :math:`e < s`. Let :math:`c` be the middle of the two and :math:`t` the mode of the group's law, :math:`\infty` for :math:`\theta = 0`. The slope of the log of the density at :math:`v` is
+:math:`b (1 - e^{b (v - t)})`. If :math:`t \ge c` it is at least :math:`b / 2` for :math:`v` up to a fixed distance before :math:`c`, from some :math:`b` on, and by the mirror image of the one-sample page's Lemma 1 the second unit adds
+at most :math:`C - C' b`, and :math:`C \log b` more for an exact failure. If :math:`t < c` it is at most :math:`-b / 2` from a fixed distance after :math:`c` on, and by the Lemma the same holds for the first. The others add at most :math:`C + C \log b`.
+
+*The condition.* :math:`\sup \ell = \max p`, as :math:`\theta_g` can come as near to 0 as one likes. A highest point :math:`(\theta, b)` has :math:`\ell \le p(b) \le \max p`, so all are equal: :math:`p` is highest at :math:`b`, and each :math:`\theta_g > 0` is
+the best, so :math:`G_g(b) > 0` where it is asked for. The other way round the best :math:`\theta_g(b)` are then all above 0, and are a member with :math:`\ell = \max p`. :math:`\blacksquare`
+
+So the whole question is one curve in one number. :math:`G_g > 0` is asked for at its highest point alone.
+
+**Corollary 7.** (*one sample, failures alone*). *Let every row be a failure at a known age* :math:`x_i`, *watched from the start and in the data because it came by* :math:`r_i`, *and let no single age explain every row. Put*
+
+.. math:: b^* = \frac{\sum n_i}{\sum n_i \log (r_i / x_i)} .
+
+*If* :math:`\sum n_i \left[ r_i^{b^*} / 2 - x_i^{b^*} \right] > 0` *there is a highest point. It is not needed.*
+
+*Proof.* :math:`\ell(0, b) = \sum n_i [ \log b + b \log (x_i / r_i) - \log x_i ]` is highest at :math:`b^*`. The sum is :math:`G(b^*)`. If it is above 0, :math:`p(b^*) > \ell(0, b^*) \ge \ell(0, b)` for every :math:`b`. So at a highest
+:math:`p(b)` the best :math:`\theta` is not 0, and Theorem 17 applies.
+
+*Not needed:* 20 units failed at 9.5 and one at 5, all in the data because they failed by 10. No age explains them all. :math:`b^* = 12.22`, and the sum over :math:`10^{b^*}` is :math:`21 / 2 - 20 \cdot 0.5344 - 0.0002 = -0.19`. But for a constant,
+:math:`\ell(0, b^*) = 21 \log 12.22 - 21 = 31.56`. The member with :math:`b = 30` and :math:`\Lambda = 5` at the age 10 has
+
+.. math:: 21 \log 30 + 30 \, (20 \log 0.95 + \log 0.5) + 21 \log \frac{5}{1 - e^{-5}} - 5 \cdot 20 \cdot 0.95^{30} = 32.33 .
+
+:math:`\blacksquare`
+
+**Corollary 8.** (*the shape is held*). *Let the shape be held at* :math:`b`, *the covariates say only to which of some groups a unit belongs, and each group have a unit that was alive at some age. There is a
+highest point if and only if* :math:`G_g(b) > 0` *for each group in which no unit whose window has no upper end failed.*
+
+*Proof.* :math:`\ell` is the sum of the :math:`\ell_g(\theta_g, b)`, each with a :math:`\theta_g > 0` of its own. By the first part of the last theorem's proof, which uses neither the unit from the start nor the rule, such a function has a highest value at a :math:`\theta_g > 0`
+if some failure in the group is in a window without an end, or if :math:`G_g(b) > 0`. If not, its highest value is at 0, is there alone, and is approached and not reached. :math:`\blacksquare`
+
+A plain warning is in this: right truncated failures alone need not say anything of the scale. *Where at the highest point of* :math:`p` *the middles of what is known are, in some group whose failures are all right truncated, not before those of the windows, the best fit has failures
+in that group that are rare without limit.*
+
+Every limit
+-----------
+
+The last two sections ask that there be no flat way, or that every unit came late, or that there be no rare way. Here nothing of that kind is asked. The law is the smallest value's,
+the rows are of any kind, in any windows, with any covariates of full rank. The likelihood can run off in three ways only. Each has a limit that is a smaller problem of the same sort, and there are
+finitely many of them. The best of these limits is what a member has to reach.
+
+If a rule explains every row and some row is an exact failure there is no highest point, by Theorem 6 (a). So *here let no row be an exact failure if a rule explains every row.*
+
+A row's share when its failures are rare without limit is, with the weight,
+
+.. math::
+
+    c_i(b) = n_i \log \frac{e^{b e_i} - e^{b s_i}}{e^{b r_i} - e^{b l_i}} \;\text{ (a range)} , \qquad
+    c_i(b) = n_i \log \frac{b \, e^{b s_i}}{e^{b r_i} - e^{b l_i}} \;\text{ (an exact failure)}
+
+in a window with an upper end, and 0 for a unit still running in a window without one. At :math:`b = 0` it is the same with the lengths :math:`e_i - s_i`, 1 and :math:`r_i - l_i`.
+
+**Definition.** *The three ways, and their limits.*
+
+- *A* rare way :math:`\kappa` *is as in the last section. Its limit at* :math:`k` *and* :math:`b > 0` *is the sum of the usual terms of the rows with* :math:`x_i' \kappa = 0` *and of the* :math:`c_i(b)` *of the
+  rows with* :math:`x_i' \kappa < 0`. *(A row with* :math:`x_i' \kappa > 0` *is of a unit only found failed, and adds 0.)*
+- *A* flat way :math:`\theta` *is as in the last section;* :math:`\theta = 0` *is one if the inequalities allow it, as they do where every unit came late. Its limit at* :math:`k` *is the sum of*
+
+  - :math:`- n_i e^{x_i' k}` *for each unit watched from the start and still running, and* :math:`n_i \log (1 - e^{- e^{x_i' k}})` *for each watched from the start and found failed in a window without
+    an upper end, where* :math:`x_i' \theta = 1`;
+  - *for the units that came late, the usual term at* :math:`b = 0`, *that is with the hazard* :math:`e^{x_i' k}`, *where* :math:`x_i' \theta = 0`, *and* :math:`c_i(0)` *where* :math:`x_i' \theta > 0`.
+
+  *The other rows add 0.*
+- *A* steep way :math:`\gamma` *is a rule that explains every row. Its limit at* :math:`k` *is the sum of* :math:`- n_i e^{x_i' k}` *for each row that starts inside its window at* :math:`s_i = t_i`,
+  *and of* :math:`n_i \log (1 - e^{- e^{x_i' k}})` *for each that ends inside at* :math:`e_i = t_i`. *The other rows add 0.*
+
+A limit depends on the way only by which of the inequalities are equalities, and which are not. So there are finitely many, and for each choice a linear programme says whether there is such a way.
+
+**Lemma 20.** (*the way behind a sequence*). *Let* :math:`a_1, \ldots, a_N` *be vectors and* :math:`w_m` *points such that each* :math:`a_j' w_m` *tends to a finite number* :math:`c_j`, *for* :math:`j` *in a set* :math:`F`, *or to*
+:math:`+\infty` *or* :math:`-\infty`. *Then some* :math:`w` *has* :math:`a_j' w = 0` *for* :math:`j` *in* :math:`F` *and* :math:`a_j' w > 0` *or* :math:`< 0` *for the others, as their limit is* :math:`+\infty` *or* :math:`-\infty`. *And some*
+:math:`w'` *has* :math:`a_j' w' = c_j` *for* :math:`j` *in* :math:`F`.
+
+*Proof.* Let :math:`w'_m` be the shortest vector with :math:`a_j' w'_m = a_j' w_m` for :math:`j` in :math:`F`. It is a linear function of these numbers, so it tends to a :math:`w'`, with :math:`a_j' w' = c_j`. As the
+:math:`w'_m` stay bounded, :math:`a_j' (w_m - w'_m)` has the sign of the limit for each other :math:`j` from some :math:`m` on, and it is 0 for :math:`j` in :math:`F`. Take :math:`w = w_m - w'_m` for such an :math:`m`. :math:`\blacksquare`
+
+**Theorem 18.** (*every limit*). *Let the law be the smallest value's, the covariates have full rank, and no row be an exact failure if a rule explains every row.*
+
+*(a) The limit of each way at each* :math:`k`, *and* :math:`b` *for a rare way, is the limit of* :math:`\ell` *along members.*
+
+*(b) If members leave every closed and bounded set of the half-space* :math:`b > 0`, *then on a part of them* :math:`\ell \to -\infty`, *or* :math:`\ell` *tends to the limit of some way at some* :math:`k` *(and* :math:`b`\ *).*
+
+*(c) Let* :math:`L^*` *be the least upper bound of all these limits,* :math:`-\infty` *if there is no way. There is a highest point if and only if some member has* :math:`\ell \ge L^*`.
+
+*Proof of (b).* Go to a part on which :math:`b_m` tends to some :math:`b` from 0 to :math:`\infty`, both included, and every number named below tends to a limit, :math:`\pm \infty` included. An exact failure adds at most :math:`n_i (C + \log (1 + b))` (case 1 of
+Theorem 14 and the proof of Theorem 16), any other row at most 0. Two bounds are used throughout. With :math:`\Lambda_v = \Lambda(l, v)`, *the chance to be alive at* :math:`s` *is at most* :math:`e^{-\Lambda_s}`, as
+:math:`(x - y) / (1 - y) \le x` for :math:`y \le x \le 1`. *The chance to have failed by* :math:`e < r` *is at most* :math:`\Lambda_e + \Lambda_e / \Lambda_r`, as :math:`1 / (1 - e^{-y}) \le 1 + 1 / y`; the second term is 0 for :math:`r = \infty`. An exact failure's density at
+:math:`s` is :math:`e^{\mu + b s} e^{-\Lambda_s} / (1 - e^{-\Lambda_r})`.
+
+*Case A:* :math:`0 < b < \infty`. The numbers are :math:`\mu_i = x_i' k_m`. For a unit alive at :math:`s`, :math:`\mu_i \to \infty` makes its row, exact or not, add :math:`-\infty`, by the first bound. For a unit that failed by :math:`e` and whose window has no end so does
+:math:`\mu_i \to -\infty`, by the second. The others stay below a number. So if :math:`\ell` does not tend to :math:`-\infty`, neither happens. Lemma 20 for the vectors :math:`x_i` gives a :math:`\kappa` with :math:`x_i' \kappa \le 0` for the first units, :math:`\ge 0` for the second, and a :math:`k` with
+:math:`\mu_i \to x_i' k` where :math:`x_i' \kappa = 0`. If :math:`x_i' \kappa = 0` for every row, :math:`k_m \to k` by the full rank, and the members do not leave every closed and bounded set. So :math:`\kappa` is a rare way. A row with :math:`x_i' \kappa = 0` tends to its
+term at :math:`(k, b)`. One with :math:`x_i' \kappa < 0` has :math:`\mu_i \to -\infty`. If its window has an end the row tends to :math:`c_i(b)`, and if not the unit is still running and :math:`\Lambda_s \to 0`. One with :math:`x_i' \kappa > 0` was not known to be alive at any age, so it was
+found failed, with :math:`\Lambda_e \to \infty`, and adds :math:`o(1)`.
+
+*Case B:* :math:`b = 0`. Let :math:`L_m = \log (1 / b_m) \to \infty`. The numbers are :math:`\lambda_i = x_i' k_m + L_m` for the units watched from the start, :math:`\mu_i = x_i' k_m` for those that came late, and :math:`L_m`.
+
+*From the start:* :math:`\Lambda_v = e^{\lambda_i + b_m v}`. An exact failure adds :math:`-\infty`, by case 1 of Theorem 14 or of Theorem 16. So does a unit alive at :math:`s` whose window has an end, by the latter. So does a range that starts at :math:`s` in a window without one: its chance is at most
+:math:`e^{-\Lambda_s} (\Lambda_e - \Lambda_s) = e^{-\Lambda_s} \Lambda_s (e^{b_m (e - s)} - 1) \le C b_m`. With one of these :math:`\ell \to -\infty`, and there is no flat way. A unit still running tends to :math:`- e^{\lambda_i}`, and to :math:`-\infty` if
+:math:`\lambda_i \to \infty`. One found failed, no end to its window, tends to :math:`\log (1 - e^{-e^{\lambda_i}})`, and to :math:`-\infty` if :math:`\lambda_i \to -\infty`. One found failed whose window ends at :math:`r` has a chance between :math:`\Lambda_e / \Lambda_r = e^{-b_m (r - e)} \to 1`
+and 1, whatever :math:`\lambda_i` does.
+
+*Late:* :math:`\Lambda(p, q) = e^{\mu_i} (q - p) (1 + o(1))`. As in case A a unit alive at :math:`s` adds :math:`-\infty` if :math:`\mu_i \to \infty`, and one that failed by some age in a window without an end if :math:`\mu_i \to -\infty`. If :math:`\mu_i` tends to a finite number the row tends to its
+term at :math:`b = 0`. If :math:`\mu_i \to -\infty` it tends to :math:`c_i(0)`, or 0 for a running unit in a window without an end; if :math:`\mu_i \to \infty`, to 0.
+
+Suppose that :math:`\ell` does not tend to :math:`-\infty`. Lemma 20 for the vectors :math:`(x_i, 1)`, :math:`(x_i, 0)` and :math:`(0, 1)` and the points :math:`(k_m, L_m)` gives a :math:`w` whose last coordinate is above 0. Divide by it and write :math:`w = (-\theta, 1)`. Then
+:math:`\lambda_i` tends to :math:`\infty`, a finite number or :math:`-\infty` as :math:`x_i' \theta` is below 1, 1, or above 1, and :math:`\mu_i` as it is below 0, 0, or above. So what was found is that :math:`\theta` is a flat way. The lemma's :math:`w' = (k', c')` has
+:math:`\lambda_i \to x_i' k' + c'` and :math:`\mu_i \to x_i' k'` for the rows with finite limits. With :math:`k = k' + c' \theta` both are :math:`x_i' k`, as :math:`x_i' \theta` is 1 for the first and 0 for the second. So :math:`\ell` tends to the limit of :math:`\theta` at
+:math:`k`.
+
+*Case C:* :math:`b = \infty`. *First let no rule explain every row.* Then there is a :math:`\delta > 0` such that for each :math:`\gamma` some row has :math:`s_i \ge x_i' \gamma + \delta` and starts inside, or :math:`e_i \le x_i' \gamma - \delta` and ends inside, by Farkas' lemma as in the proof of Theorem 14. Take
+:math:`\gamma_m = - k_m / b_m`, and a part on which it is always the same row. If it starts inside, :math:`y = e^{\mu + b_m s} \ge e^{\delta b_m}`, and :math:`\Lambda_s \ge y (1 - e^{-b_m (s - l)}) / b_m \ge y / (2 b_m)` from some :math:`m` on. The chance is at most
+:math:`e^{-\Lambda_s}` and the density at most :math:`2 y e^{-y / (2 b_m)}`: the row adds less than :math:`- n_i b_m^2`, say. If it ends inside, :math:`\Lambda_e \le e^{-\delta b_m} / b_m` and
+:math:`\Lambda_e / \Lambda_r \le e^{-b_m (r - e)}`, so the chance is at most :math:`e^{-c b_m}` with a :math:`c > 0`, and the density at :math:`e` is the chance's bound times at most :math:`2 b_m`. The row adds at most :math:`n_i (C + \log b_m - c b_m)`. The others add at most
+:math:`C + C \log b_m`. So :math:`\ell \to -\infty`.
+
+*Now let some rule explain every row.* Then no row is an exact failure, and each adds at most 0. The numbers are :math:`\zeta_i(a) = x_i' k_m + b_m a - \log b_m`, for :math:`a = s_i` if the row starts inside and :math:`a = e_i` if it ends inside. :math:`\Lambda(l, a) = e^{\zeta(a)} (1 + o(1))` for
+:math:`a > l`. So :math:`\ell \to -\infty` if some :math:`\zeta_i(s_i) \to \infty`, by the first bound, or some :math:`\zeta_i(e_i) \to -\infty`, by the second, as :math:`\Lambda_e / \Lambda_r \le e^{-b_m (r - e)} \to 0`. Suppose that neither happens. As the covariates have a 1 in front, :math:`\zeta_i(a)` is :math:`(x_i, a)' w_m` where
+:math:`w_m` is :math:`(k_m, b_m)` with :math:`\log b_m` taken off the constant. Lemma 20 with the vector :math:`(0, 1)` added gives a :math:`w = (\kappa, \beta)`, :math:`\beta > 0`. Let :math:`\gamma = - \kappa / \beta` and :math:`t_i = x_i' \gamma`. As :math:`(x_i, a)' w = \beta (a - t_i)`,
+
+- each :math:`s_i \le t_i`, with :math:`\zeta_i(s_i)` finite in the limit if they are equal and :math:`\to -\infty` if not;
+- each :math:`e_i \ge t_i`, with :math:`\zeta_i(e_i)` finite in the limit if they are equal and :math:`\to \infty` if not.
+
+So :math:`\gamma` explains every row. For the finite ones the lemma's :math:`w' = (k', c')` gives :math:`\zeta_i \to x_i' k' + c' t_i = x_i' k` with :math:`k = k' + c' \gamma`.
+
+What does each row tend to? Its chance is 1 less the chance, in its window, to fail before :math:`s` and less that to fail after :math:`e`. The first is :math:`(1 - e^{-\Lambda_s}) / (1 - e^{-\Lambda_r})`. If :math:`s = t`, the later :math:`\zeta(r) = \zeta(s) + b_m (r - s) \to \infty`, and
+it tends to :math:`1 - e^{-e^{x_i' k}}`. If :math:`s < t` it is at most :math:`\Lambda_s + \Lambda_s / \Lambda_r \to 0`. The second is at most :math:`e^{-\Lambda_e}`, which tends to 0 if :math:`t < e`; if :math:`e = t`, :math:`\Lambda_r \to \infty` and it tends to :math:`e^{-e^{x_i' k}}`.
+So the row tends to what the definition says; as :math:`s < e`, not both ends are at :math:`t`.
+
+*Proof of (a).* Go along :math:`(k + T \kappa, b)`, :math:`T \to \infty`, for a rare way; :math:`k - \theta \log (1 / b)`, :math:`b \to 0`, for a flat way; :math:`k - b \gamma` with :math:`\log b` added to the constant, :math:`b \to \infty`, for a steep way. Then the numbers of the cases A, B and C tend to what they do there, and so do the
+rows.
+
+*Proof of (c).* By (a) :math:`\ell` comes as near to :math:`L^*` as one likes. So if every member is below :math:`L^*` none is the highest. Let a member have :math:`\ell \ge L^*`. If none is higher, it is a highest point. If :math:`\ell(\theta_1) > L^*` for some :math:`\theta_1`, take members whose :math:`\ell` tends to the
+least upper bound of :math:`\ell`. By (b) they stay in a closed and bounded set of the half-space, as each way's limit is at most :math:`L^* < \ell(\theta_1)`. There :math:`\ell` is continuous and reaches that bound. :math:`\blacksquare`
+
+So the question *is there a best answer?* has become: *how high are finitely many smaller likelihoods?* Each has fewer rows, or fewer numbers to find, or a shape of 0. The theorems before are cases of it: without a way :math:`L^* = -\infty`
+(Theorems 14 and 16), and :math:`E` of Theorem 15 is the limit of the flat way 0. A fit that is above :math:`L^*` *proves that there is a best answer,* and not that the fit is it. One below :math:`L^*` is not the best.
+
+Three plain uses follow.
+
+**Corollary 9.** (*units in groups, whenever they came*). *Let the covariates say only to which of some groups a unit belongs, and each group have a unit that was alive at some age. Let* :math:`p` *and* :math:`G_g` *be as in Theorem 17. There is a highest point
+if and only if at some* :math:`b > 0`
+
+.. math:: p(b) \ge p(b') \;\text{ for every } b' > 0 , \qquad G_g(b) > 0 \;\text{ for each group in which no unit whose window has no upper end failed.}
+
+*If no rule explains every row,* :math:`p(b) \to -\infty` *as* :math:`b \to \infty`. *If every unit came late,* :math:`p(b)` *tends as* :math:`b \to 0` *to* :math:`p(0)`, *its value for the laws whose hazard is constant in* :math:`v`. *So then it is the highest point of one curve on* :math:`b \ge 0` *that has to be looked at,
+and whether it is at 0.*
+
+*Proof.* The first part is the last step of the proof of Theorem 17. It uses only what is said there of :math:`\ell_g` at one :math:`b`, and that needs a unit alive at some age in each group and no more. The second is case C, which holds whatever :math:`k` is. For the third every :math:`\ell_g(\theta, b)` is continuous on :math:`\theta \ge 0`,
+:math:`b \ge 0`, with the value :math:`-\infty` at :math:`\theta = 0` where a unit whose window has no upper end failed, and the unit alive at some age keeps the best :math:`\theta` bounded for :math:`b` near 0. :math:`\blacksquare`
+
+**Corollary 10.** (*one covariate that is a number*). *Let the covariates be 1 and a number* :math:`z_i` *that takes two values or more, every unit have been alive at some age, and no rule explain every row.*
+
+*(a) There is no rare way if units whose window has no upper end failed at two values of* :math:`z`, *or at one that is neither the smallest nor the largest of the data. If there is no flat way either, as with one failure at a known age watched from the start, there is a highest point.*
+
+*(b) Let every row be a failure whose window has an upper end, and let there be no flat way. Then the rare ways have three limits: every failure is rare; every one but those of the largest* :math:`z`; *every one but those of the smallest. With* :math:`\ell_z(\theta, b)` *for what the rows of one* :math:`z` *add*
+
+.. math::
+
+    L^* = \sup_{b > 0} \max \left[ \max_{\theta \ge 0} \ell_{z_{\max}}(\theta, b) + \sum_{z_i < z_{\max}} c_i(b) , \;
+    \max_{\theta \ge 0} \ell_{z_{\min}}(\theta, b) + \sum_{z_i > z_{\min}} c_i(b) \right] ,
+
+*two curves in the shape. There is a highest point if and only if some member reaches it.*
+
+*(c) In (b) it is enough that at a* :math:`b` *where* :math:`L^*` *is reached, by the first curve say,* :math:`G > 0` *for the largest* :math:`z` *and for the next; or that* :math:`\sum_z G_z(b) \, e^{c z} > 0` *for some number* :math:`c`, *if it is reached with* :math:`\theta = 0`. *This is not needed.*
+
+*Proof.* (a) A rare way :math:`(\kappa_0, \kappa_1)` has :math:`\kappa_0 + \kappa_1 z \le 0` at every :math:`z` of the data, and :math:`= 0` where such a unit failed. A line that is 0 at two places is 0, and so is one that is 0 at an inner point and nowhere above it. Then Theorem 16.
+
+(b) A line that is nowhere above 0 at the values of :math:`z`, and not 0 at all of them, is 0 at none, or at the largest only, or at the smallest only. Each limit is that of the definition. The first is the case :math:`\theta = 0` of both others. By case C and case 1 of Theorem 16, or Theorem 18, nothing else is there.
+
+(c) At a fixed :math:`b` the term of a row with a small :math:`e^{\mu}` is :math:`c_i(b) + n_i e^{\mu} g_i / b + O(e^{2 \mu})`, where :math:`\sum n_i g_i` over the rows of a :math:`z` is :math:`G_z(b)` (the proof of Theorem 17). Take the best :math:`\theta > 0` for :math:`z_{\max}`, and the line that has it there and falls towards the smaller
+:math:`z` with a slope :math:`T`. As :math:`T \to \infty` the largest of what the others add beyond :math:`c_i` is that of the next :math:`z`, which has the sign of its :math:`G`. So some members are above :math:`L^*`. If :math:`\theta = 0`, take :math:`\mu = c z - T`: what is added is :math:`e^{-T} (\sum_z G_z e^{c z} / b + o(1))`.
+
+*Not needed.* Let :math:`v` be the log of the age, every unit be watched from the start and in the data because it failed by 10. At :math:`z = -1` five units failed at 2 and five at 4, at :math:`z = 1` the same, and one at :math:`z = 0` failed at 9. No rule explains
+them, as two at one :math:`z` failed at two ages. By the symmetry the two curves are one, and it is highest at :math:`b = 1.436`, with :math:`\Lambda = 5.30` at the age 10 for the group that is not rare: :math:`L^* = -21.83`. There :math:`G / 10^b = 0.5 - 0.9^{1.436} = -0.36` for :math:`z = 0`, the next. But the member with :math:`b = 2` and
+:math:`\Lambda = 8` at the age 10 for every :math:`z` has :math:`\ell = -14.97`. :math:`\blacksquare`
+
+So for a covariate that is a number there is an exact answer, as a comparison. But there is no exact one from a sign at the best limit, as Theorem 17 has it for groups. The reason is that groups can become rare one by one, and the points of a line cannot: the unit in the middle stands in the way, and past it is a higher place.
+
+**Corollary 11.** (*a rule, and no failure at a known age*). *Let some rule explain every row and no row be an exact failure.*
+
+*(a) If some rule does so with none of the* :math:`s_i` *and* :math:`e_i` *that it has to respect at* :math:`t_i`, *there is no highest point.*
+
+*(b) If no unit has a window, there is none either, unless every row is of a unit found failed by, or still running at, just its* :math:`t_i`. *Then there may be a highest point, and never a single one.*
+
+*(c) With late entry there can be a best answer, and neither the rule nor the lack of a known age is a reason to refuse the data.*
+
+*Proof.* (a) is Theorem 6 (a): the limit is 0, and each member is below it.
+
+(b) Take a member :math:`(k, b)`. Where :math:`s_i = t_i` its :math:`\Lambda_s` is :math:`e^{x_i' k + b t_i} / b = e^{x_i' k^*}`, with :math:`k^* = k + b \gamma` less :math:`\log b` in the constant, and the same holds where :math:`e_i = t_i`. So such a row adds at most what it adds to the limit of :math:`\gamma` at :math:`k^*`, and less if it is a
+range with a start and an end. Every other row adds less than 0. So the member is below :math:`L^*`, unless every row is as said. Then :math:`\ell(k, b)` is a function of :math:`k^*` alone, the same for :math:`(k - (b' - b) \gamma + \log (b' / b), b')` for every :math:`b'`, the last in the constant.
+
+(c) *One sample.* 10 units watched from the start were found failed by 2; 10 that came at 1 were running at 2; one that was watched from the start failed between 2 and 3. The time 2 explains every row, and no other does. There is no flat way, by the last unit, and no rare way. So
+:math:`L^*` is the limit of that rule, the highest of :math:`10 \log (1 - e^{-h}) - 11 h`:
+
+.. math:: L^* = 10 \log \tfrac{10}{21} + 11 \log \tfrac{11}{21} = -14.53 .
+
+The Weibull with :math:`\Lambda(t) = 2.5 \, (t / 2)^{0.06}` has :math:`\ell = -0.857 - 1.018 - 5.318 = -7.19`. A hazard that falls suits the units that came at 1 and are still alive, and the rule does not see it.
+
+*A covariate.* Seven units with :math:`z = 0` came at 8 and were running at 32. One with :math:`z = 1` was found failed by 16, watched from the start. Four with :math:`z = 2` came at 2 and failed between 8 and 32. In the log to the base 2 a rule has :math:`t \ge 5` at :math:`z = 0`, :math:`t \le 4` at 1 and :math:`t \ge 3` at 2, so it is
+:math:`5 - z`. The limit is that of :math:`-7 h_0 + \log (1 - e^{-h_1}) - 4 h_2` with :math:`h_1^2 = h_0 h_2`. For a given :math:`h_1` the best :math:`7 h_0 + 4 h_2` is :math:`q h_1`, :math:`q = 2 \sqrt{28} = 10.583`, so the highest is :math:`- \log (1 + q) - q \log (1 + 1 / q) = -3.4051`. The member of ``WeibullPH`` with
+:math:`\alpha = 78`, :math:`\beta = 3` and the coefficient 2.35 has :math:`\ell = -0.4758 - 2.4473 - 0.4671 - 0.0023 = -3.3924`. And no other limit is higher: a flat way has :math:`\theta_0 \ge 0` and
+:math:`\theta_0 + 2 \theta_1 = 0`, for the units of :math:`z = 0` and 2, so the four add their term with a hazard constant in the log of the age, :math:`4 \log [e^{-2 h} (1 - e^{-2 h})] \le 4 \log \tfrac14 = -5.545`, and the others at most 0. There is no rare way: it would have
+:math:`\kappa_0 + 2 \kappa_1 = 0`, :math:`\kappa_0 \le 0` and :math:`\kappa_0 + \kappa_1 \ge 0`, so be 0. So :math:`L^* = -3.4051` and there is a highest point. :math:`\blacksquare`
+
+Every limit, normal and logistic
+--------------------------------
+
+The same question for the other two laws. :math:`\Phi` is the law of :math:`z = \mu_i + b v`, :math:`\mu_i = x_i' k`, and :math:`S = 1 - \Phi`. The rows are of any kind, in any windows, the covariates of full rank, and *again no row is an exact failure if a rule explains every
+row* (Theorem 6 (a)). Two bounds hold for each law: *the chance to be alive at* :math:`s` *is at most* :math:`S(z_s) / S(z_l)`, *the chance to have failed by* :math:`e` *at most* :math:`\Phi(z_e) / \Phi(z_r)`.
+
+A *steep way* :math:`\gamma` is, as before, a rule that explains every row. Its limit at :math:`k` is here the sum of :math:`n_i \log S(x_i' k)` for each row that starts inside its window at :math:`s_i = t_i`, and of :math:`n_i \log \Phi(x_i' k)` for each that ends inside at
+:math:`e_i = t_i`; the other rows add 0.
+
+**The logistic law.** Its density falls exponentially on both sides. So the law of a unit seen through a window can tend to one that falls, or that rises, exponentially, while the shape stays as it is.
+
+**Definition.** *For the logistic law*
+
+- *a* tail way *is a* :math:`\kappa` *with* :math:`x_i' \kappa \le 0` *for each unit that was watched from the start and was alive at some age,* :math:`\ge 0` *for each that failed by some age and whose window has no upper end, and not 0 for every row. Its limit at* :math:`k`
+  *and* :math:`b > 0` *is the sum of the usual terms where* :math:`x_i' \kappa = 0`; *of* :math:`n_i` *times the log of the share of the range in the window under the density* :math:`e^{b v}` *where* :math:`x_i' \kappa < 0` *and the window has an upper end; and of the same under* :math:`e^{- b v}`
+  *where* :math:`x_i' \kappa > 0` *and the unit came late. The other rows add 0. (For an exact failure the density at* :math:`s_i`, *cut to the window, is in the place of the share.)*
+- *the* flat way *is there if each unit without a window is only known to be still running or found failed; each that came late, in a window without an upper end, is still running; and each that was watched from the start, in a window with an end, is only found failed. Its limit at* :math:`k` *is the sum
+  of* :math:`n_i \log S(x_i' k)` *for the first units if still running, and* :math:`n_i \log \Phi(x_i' k)` *if found failed; and, where the window has two finite ends, of* :math:`n_i \log [(e_i - s_i) / (r_i - l_i)]`, *with 1 for* :math:`e_i - s_i` *for an exact failure.*
+
+**Theorem 19.** (*every limit, logistic*). *(a) Each of these limits is the limit of* :math:`\ell` *along members. (b) If members leave every closed and bounded set of the half-space, then on a part of them* :math:`\ell` *tends to* :math:`-\infty` *or to a number not above the least upper bound* :math:`L^*` *of the limits.
+(c) There is a highest point if and only if some member has* :math:`\ell \ge L^*`.
+
+*Proof.* (b) Go to a part on which :math:`b_m` tends to some :math:`b`, 0 and :math:`\infty` included, and every number named below to a limit. An exact failure adds at most :math:`n_i (C + \log (1 + b))`, by the proof of Lemma 19, where :math:`h_1 \le 1`; any other row at most 0.
+
+*Case A:* :math:`0 < b < \infty`. The numbers are :math:`\mu_i`. If :math:`\mu_i \to \infty` for a unit watched from the start and alive at :math:`s`, its row adds :math:`-\infty`: :math:`S(z_s)` and the density at :math:`s` tend to 0, and :math:`S(z_l) = 1` and :math:`\Phi(z_r) \to 1`. In the mirror image so does one that failed by :math:`e` in a window without an end if :math:`\mu_i \to -\infty`. If neither happens, Lemma 20 for the :math:`x_i` gives a :math:`\kappa`, a tail way or 0 for every row, and in the last case :math:`k_m` stays bounded. The rows with :math:`x_i' \kappa = 0` tend to
+their terms at the lemma's :math:`k`. The density is :math:`b e^{-z} (1 + e^{-z})^{-2}`. So for :math:`\mu_i \to \infty` it is :math:`b e^{-\mu_i} e^{-b_m v}` times a factor that tends to 1, uniformly at :math:`v \ge l`, if :math:`l` is finite: the share tends to that under :math:`e^{-b v}`. If :math:`l = -\infty` the unit was only found failed, and
+:math:`\Phi(z_e) \to 1`. The case :math:`\mu_i \to -\infty` is the mirror image.
+
+*Case B:* :math:`b = 0`. The hazard :math:`b_m \Phi(z)` is at most :math:`b_m`, and so is :math:`b_m S(z)`, the slope of :math:`\log \Phi(z)` in :math:`v`. So a unit that came late, in a window without an end, has a chance of at most :math:`b_m (e - l)` to have failed by :math:`e`, a density of at most :math:`b_m`, and one of at least :math:`e^{-b_m (s - l)}` to be alive at
+:math:`s`. The mirror image holds for a window with an end and no start. A unit without a window has a density of at most :math:`b_m`. So if the flat way is not there, :math:`\ell \to -\infty`. If it is, the second and the third kind of its units add :math:`o(1)`. In a window with two finite ends the slope of the log of the density is at most :math:`b_m` in size, so the law tends to the
+even one, whatever :math:`\mu_i` does. The units without a window add :math:`\log S(\mu_i + b_m s)` or :math:`\log \Phi(\mu_i + b_m e)`. If :math:`\ell` does not tend to :math:`-\infty`, these stay bounded, so they differ by :math:`o(1)` from :math:`\log S(\mu_i)` and :math:`\log \Phi(\mu_i)`, whose sum with the rest is the flat way's limit at :math:`k_m`.
+
+*Case C:* :math:`b = \infty`. *If no rule explains every row,* then as in Theorem 18 some :math:`\delta > 0` and some row, the same on a part, have :math:`z_s \ge \delta b_m` for a unit alive at :math:`s`, or the mirror image. On the stretch before :math:`s` of length :math:`\delta / 2`, cut to the window, :math:`z \ge \delta b_m / 2`, so the log of the density falls there by at least
+:math:`b_m / 2` a unit from some :math:`m` on, and by Lemma 1 of the one-sample page the row adds at most :math:`n_i (C - c \, b_m)`, :math:`c > 0`.
+The others add at most :math:`C + C \log b_m`. *If a rule explains every row,* each row adds at most 0. The numbers are :math:`z_i(a) = x_i' k_m + b_m a`, for :math:`a = s_i` if the row starts inside, and :math:`a = e_i` if it ends inside. If :math:`z_i(s_i) \to \infty`, :math:`S(z_s) / S(z_l) \to 0`, as :math:`z_s - z_l = b_m (s - l) \to \infty` and the slope of :math:`- \log S` is
+at least :math:`1/2` above 0. So this does not happen, nor does :math:`z_i(e_i) \to -\infty`. Lemma 20 for the vectors :math:`(x_i, a)` and :math:`(0, 1)` gives, as in Theorem 18, a rule :math:`\gamma` that explains every row, with :math:`z_i(a)` finite in the limit, and tending to :math:`x_i' k`, where :math:`a = t_i`; :math:`z_i(s_i) \to -\infty` where :math:`s_i < t_i`, and
+:math:`z_i(e_i) \to \infty` where :math:`e_i > t_i`. The chance in the window to fail before :math:`s` is :math:`[\Phi(z_s) - \Phi(z_l)] / [\Phi(z_r) - \Phi(z_l)]`. For :math:`s = t` it tends to :math:`\Phi(x_i' k)`, as :math:`l < t < r`. For :math:`s < t` it is at most :math:`\Phi(z_s) / \Phi(z_r) \to 0`. The mirror image holds for the chance to fail after :math:`e`. So each row tends to what the
+definition says.
+
+(a) Go along :math:`(k + T \kappa, b)`; along :math:`(k, b)`, :math:`b \to 0`; and along :math:`(k - b \gamma, b)`, :math:`b \to \infty`. (c) is as in Theorem 18. :math:`\blacksquare`
+
+**The normal law.** Its tail falls faster and faster, so with the shape as it is a window's law gathers at one end when :math:`\mu_i` runs off. It tends to an exponential law only as the shape goes to 0, and then each unit has a rate of its own.
+
+If some :math:`\kappa` is as in Theorem 6 (b) there is no highest point. So let there be none.
+
+**Definition.** *For the normal law an* exponential way *is a vector* :math:`h`, *0 included, with*
+
+- :math:`x_i' h \le 0` *for each unit without a window that is still running and* :math:`\ge 0` *for each that was found failed; if any unit without a window failed at a known age, or between two, there is no such way;*
+- :math:`x_i' h > 0` *for each unit that came late and failed by some age in a window without an upper end;*
+- :math:`x_i' h < 0` *for each unit that was watched from the start and was alive at some age, in a window with an upper end.*
+
+*Its limit at* :math:`k` *is the sum of*
+
+- :math:`n_i \log S(x_i' k)` *or* :math:`n_i \log \Phi(x_i' k)` *for the units without a window, still running or found failed, with* :math:`x_i' h = 0`;
+- :math:`n_i` *times the log of the share of the range in the window under the density* :math:`e^{- x_i' h \, v}`, *where that density has a finite integral over the window (and as before for an exact failure).*
+
+*The other rows add 0.*
+
+**Theorem 20.** (*every limit, normal*). *Let no* :math:`\kappa` *be as in Theorem 6 (b). Then (a), (b) and (c) of Theorem 19 hold for the normal law, with the exponential and the steep ways.*
+
+*Proof.* (b) By the proof of Lemma 19 an exact failure adds at most :math:`n_i [C + \log (1 + b + b |z_s|)]`, so at most :math:`C + C \log [1 + b (1 + |k| + b)]`. Any other row adds at most 0. The slope of the log of the density is :math:`- b z`. As no :math:`\kappa` is as in Theorem 6 (b), and the :math:`\kappa` of length 1 are a closed and bounded set, there is a :math:`c > 0` such that *for each* :math:`\kappa` *some row
+starts inside and has* :math:`x_i' \kappa \ge c |\kappa|`, *or ends inside and has* :math:`x_i' \kappa \le - c |\kappa|`. Go to parts as before.
+
+*Case A:* :math:`b_m \to b < \infty` *and* :math:`b_m |k_m| \to \infty`. (That is so if :math:`b > 0`, as :math:`|k_m| \to \infty` then.) Take the row for :math:`\kappa = k_m`, always the same on a part. If it starts inside at :math:`s`, :math:`z \ge c |k_m| / 2` at every age from :math:`l` on, or from :math:`s - 1` on for :math:`l = -\infty`. So the log of the density falls there by at least :math:`c \, b_m |k_m| / 2` a unit, and by Lemma 1 of the one-sample page the row adds at most
+:math:`n_i (C + C \log (1 + b_m |k_m|) - c' b_m |k_m|)`. The mirror image holds for the other kind. The others add at most :math:`C + C \log (1 + b_m |k_m|)`. So :math:`\ell \to -\infty`.
+
+*Case B:* :math:`b_m \to 0` *and* :math:`b_m k_m \to h`. Let :math:`H_i = x_i' h`. On each bounded set the slope of the log of the density, :math:`- b_m (\mu_i + b_m v)`, tends to :math:`- H_i`, uniformly.
+
+- *Two finite ends:* the law tends to that with the density :math:`e^{-H_i v}`.
+- *Late, no end.* If :math:`H_i > 0` the slope is below :math:`- H_i / 2` at every :math:`v \ge l` from some :math:`m` on, as it falls with :math:`v`. So the integrals converge and the law tends to the same. If :math:`H_i \le 0`, the density at each :math:`v` of :math:`[l, l + D]` is at most :math:`1 + \epsilon` times that at every later one there, for every :math:`D` and :math:`\epsilon`, from some :math:`m` on. So the density at :math:`e` and the chance to have failed by :math:`e`
+  tend to 0, the latter being at most :math:`C (e - l) / D`: a unit that failed adds :math:`-\infty`, one still running :math:`o(1)`.
+- *From the start, with an end:* the mirror image.
+- *No window.* The density is at most :math:`b_m`, so a known age, or two finite ends, add :math:`-\infty`. A unit still running adds :math:`\log S(\mu_i + b_m s)`, which tends to :math:`-\infty` if :math:`H_i > 0` and to 0 if :math:`H_i < 0`, as :math:`\mu_i = (H_i + o(1)) / b_m`. Found failed: the mirror image.
+
+So if :math:`\ell` does not tend to :math:`-\infty`, :math:`h` is an exponential way. The units without a window and with :math:`H_i = 0` add what they do in the definition at :math:`k = k_m`, but for :math:`o(1)`: for a unit still running :math:`\log S(\mu_i + b_m s)` stays above some number, so :math:`\mu_i` stays below one, and there the slope of :math:`\log S` is bounded, while :math:`b_m s \to 0`; found failed is the mirror image. All others tend to what the definition says.
+
+*Case C:* :math:`b_m \to \infty`. *If no rule explains every row,* let :math:`\gamma_m = - k_m / b_m`, :math:`t_i = x_i' \gamma_m`. Some row starts inside at :math:`s_i \ge t_i + \rho`, or ends inside at :math:`e_i \le t_i - \rho`, with :math:`\rho = c' (1 + |\gamma_m|)` and a fixed :math:`c' > 0`: for large :math:`|\gamma_m|` by the :math:`c` above, as the ages are in :math:`[0, 1]`, and for the others by the :math:`\delta` of Theorem 18. In the first case
+:math:`z = b_m (v - t_i) \ge b_m \rho / 2` for :math:`v` from :math:`s - \rho / 2` on, cut to the window. There the log of the density falls by at least :math:`b_m^2 \rho / 2` a unit, on a stretch before :math:`s` that is not shorter than a fixed length. So by Lemma 1 again the row adds at most :math:`n_i (C + C \log (b_m (1 + \rho)) - c'' b_m^2 \rho)`, and the others at most :math:`C + C \log (b_m (1 + \rho))`. The second case is the mirror
+image. *If a rule explains every row,* the last proof holds as it stands: of the law it uses that the slopes of :math:`- \log S` above 0 and of :math:`\log \Phi` below 0 are at least a fixed number in size.
+
+(a) Go along :math:`(h / b + k, b)`, :math:`b \to 0`, and along :math:`(k - b \gamma, b)`, :math:`b \to \infty`. (c) is as in Theorem 18. :math:`\blacksquare`
+
+*How hard the limits are.* The steep ways' limits are concave in :math:`k`, for both laws: a binary regression with the link of the law on the rows whose end is at :math:`t_i`. So is the flat way's. For the normal law the exponential ways with the same units at :math:`x_i' h = 0` have a limit that is concave in :math:`h` and in :math:`k`, which are apart in it: the second derivative of
+a row in :math:`x_i' h` is the variance of the age in the range less that in the window, for an exponential law, and the one-sample page has that it is not above 0. A tail way's is a smaller likelihood of the logistic law, and can have many peaks.
+
+What "none" needs
+-----------------
+
+**Remark.** *A fit in hand that is below* :math:`L^*` *is not the best answer. One above* :math:`L^*` *proves that there is a best answer, and not that the fit is it. To say that there is* none *takes more: that no member at all reaches* :math:`L^*`. A search that finds none does not show it. A ceiling over every member does (Theorem 5), or an argument from the rows, as in Theorems 6, 11 and 17 and in
+the next corollary. And what a climb finds for a limit is a number that :math:`L^*` is not below. That is enough for the first statement and not for the second, where :math:`L^*` itself has to be known, or a ceiling on it.
+
+**Corollary 12.** (*failures in every group, and no best answer*). *There are data with two groups, each of ten failures at known ages, for which neither* ``LogNormalAFT`` *nor the accelerated failure time model of a LogLogistic* (``AFT(LogLogistic)``) *has a highest point, though no rule explains every row.*
+
+*Proof.* In the first group ten units were taken over at the age 10; nine failed at 11 and one at 1000. In the second ten were taken over at 20; nine failed at 22 and one at 2000. Two ages in one group are not explained by one time. Every row is an exact failure that came late in a window without an end. With :math:`v` the log of the age *less that at the takeover*, which changes :math:`\mu` of each
+group by a number of its own and no more, nine failed at :math:`q = \log 1.1 = 0.0953` and one at :math:`\log 100`, in each. Let :math:`T = 9 q + \log 100 = 5.463`.
+
+*LogNormal.* These are failures alone, the kind (b) of Theorem 11. An exponential way needs a rate :math:`H_g > 0` for each group, and its limit is the sum of :math:`10 \log H_g - H_g T`, highest at :math:`H_g = 10 / T = 1.831` for both: :math:`L^* = 2 \, (10 \log 1.831 - 10) = -7.908`. The exponential law of rate :math:`H` has the mean square :math:`2 / H^2`. The slope of :math:`\ell` in :math:`q = b^2` there is, as in the one-sample page's
+Theorem 8,
+
+.. math:: \tfrac12 \sum_i \left( \frac{2}{H^2} - v_i^2 \right) = \tfrac12 \, (11.94 - 42.58) < 0 ,
+
+and by 3 of Theorem 11 there is no highest point.
+
+*LogLogistic.* With :math:`w = e^{-\mu} > 0` for a group, a failure at :math:`v` of a unit that came at 0 adds
+
+.. math:: \log b - b v + \log (1 + w) - 2 \log (1 + w e^{-b v}) .
+
+So a group adds :math:`g(b) = 10 \log b - b T`, which is at most :math:`10 \log (10 / T) - 10 = -3.954`, and :math:`10 \log (1 + w) - 18 \log (1 + w e^{-b q}) - 2 \log (1 + w / 100^{b})`. If :math:`1.8 \, e^{-b q} \ge 1`, that is for :math:`b \le \log 1.8 / q = 6.167`, the latter is below 0, as :math:`(1 + y)^{1.8} > 1 + 1.8 y` for :math:`y > 0`. For a larger :math:`b`, as :math:`1 + w \le e^{b q} (1 + w e^{-b q})`, it is at most :math:`10 b q`. Then the group adds at most
+:math:`10 \log b - 4.510 \, b`, which falls from :math:`b = 2.22` on and is :math:`-9.62` at 6.167. So each group adds less than :math:`-3.954`, and every member is below :math:`-7.908`. The tail way with :math:`x_i' \kappa > 0` for both groups has that value for its limit at :math:`b = 10 / T`. So :math:`L^* \ge -7.908`, and there is no highest point. :math:`\blacksquare`
+
+What the data say: nearly all failed soon after the takeover, and the last one lived a hundred times as long. That is a hazard that falls faster than one over the age. In the log of the age the hazard of a LogNormal and of a LogLogistic rises, so after the takeover neither can do better than one that is constant there, a power law of the age. That is a limit of both, and a member of neither.
+
+Late entry only: how many peaks
+-------------------------------
+
+For one sample there is no limit to the number of peaks already: Theorem 8 of ``docs/proofs/counting_peaks.rst`` has data for it, some of them in windows shut at both ends. Here no window has an upper end, every unit came late, and the peaks are counted by the groups.
+
+**Theorem 21.** (*as many as there are groups, with late entry only*). *For every* :math:`K` *there are data on* :math:`K` *groups, with failures at known ages, units found failed and units still running, every unit came late and no window with an upper end, for which the
+likelihood under the smallest value's law* (``WeibullPH``, ``WeibullAFT``, ``GumbelPH``) *has a highest point and* :math:`K` *peaks at least.*
+
+*Proof.* *One group.* Take units that all came at :math:`v = 0` or later: 10 found failed by 5 that came at 0; :math:`n` still running at 4 that came at 2; one that failed at 3 and came at 0. Let :math:`P(b)`, :math:`b \ge 0`, be the highest value of its log-likelihood over :math:`\mu`. At each :math:`b` the log-likelihood is strictly concave in :math:`\mu`
+with a second derivative that is not 0, and it is smooth in :math:`(\mu, b)` at :math:`b = 0` too, as :math:`\Lambda` is the integral of :math:`e^{\mu + b v}` over a bounded stretch. So :math:`P` is smooth. Its slope at 0 is :math:`S` of Theorem 15: 0.113 for :math:`n = 4` and :math:`-0.211` for :math:`n = 5`. It is continuous in :math:`n`, and a weight need not be a
+whole number: *take an* :math:`n` *between 4 and 5 with* :math:`P'(0) = 0`. Then :math:`|P(x) - P(0)| \le C x^2` for :math:`x \le x_0`. More running units do not raise :math:`P(0)`, so it is at most its value for :math:`n = 4`, :math:`-6.77`. The member of Theorem 15 (c) with the hazard :math:`9 \, e^{3 (v - 5)}` has at least its value for :math:`n = 5`,
+:math:`-0.511 - 0.745 - 3.803 - 0.007 = -5.07`. So :math:`P(3) > P(0)`. No single time explains the rows, so :math:`P(b) \to -\infty` as :math:`b \to \infty`. Hence :math:`P` is highest at some :math:`\beta^* > 0`, and there are :math:`\beta_0 < \beta^* < \beta_1` with :math:`P(\beta_0), P(\beta_1) \le P(\beta^*) - \delta`, :math:`\delta > 0`,
+and :math:`P(\beta^*) \ge P(0) + \delta`. And :math:`|P(x) - P(0)| \le C (1 + x)`: from above by Lemma 19, and from below by the member with the hazard :math:`e^{x (v - 4)}`, whose rows add at least :math:`- C (1 + x)`.
+
+*Many groups.* For :math:`j = 0, \ldots, K - 1` let group :math:`j` be this one with every :math:`v` multiplied by :math:`c^j` and every weight by :math:`w_j = (\epsilon / c)^j`. At the shape :math:`b` its best value over its own :math:`\mu` is :math:`w_j P(b c^j)` but for a constant. So the highest value over all the coefficients at :math:`b` is, but for a constant,
+
+.. math:: p(b) = \sum_j w_j \left[ P(b c^j) - P(0) \right] .
+
+Look at :math:`b = \beta c^{-j}` for :math:`\beta` in :math:`[\beta_0, \beta_1]`. The part of group :math:`j`, over :math:`w_j`, is :math:`P(\beta) - P(0)`. That of a group :math:`i < j` is at most
+
+.. math:: \left( \frac{c}{\epsilon} \right)^{j - i} C \left( \beta_1 c^{-(j - i)} \right)^2 = C \beta_1^2 \, (\epsilon c)^{-(j - i)}
+
+in size, if :math:`\beta_1 / c \le x_0`, and that of a group :math:`i > j` at most :math:`(\epsilon / c)^{i - j} \, C (1 + \beta_1 c^{i - j}) \le C (1 + \beta_1) \, \epsilon^{i - j}`. Choose :math:`\epsilon` small, and then :math:`c` large, so that all these together are below :math:`\delta / 3`, :math:`c \ge \beta_1 / x_0` and :math:`c > \beta_1 / \beta_0`. Then :math:`p` is higher at
+:math:`\beta^* c^{-j}` than at both ends of :math:`[\beta_0 c^{-j}, \beta_1 c^{-j}]`. So it has a highest value on this stretch inside it. With the best coefficients there, that is a point which no other point of the strip is higher than: a peak of :math:`\ell`. The :math:`K` stretches have no point in common.
+
+*A highest point.* No rule explains every row, as none does in one group. For :math:`j = 0` what was shown gives :math:`p(\beta^*) > p(0) = 0`. So by Corollary 9 there is one: each group has a unit whose window has no upper end and that failed. :math:`\blacksquare`
+
+*Two groups, in whole numbers.* In the first 100 units that came at 0 were found failed by 0.25, 50 that came at 0.1 were still running at 0.2, and 10 that came at 0 failed at 0.15. In the second 10 that came at 0 were found failed by 5, 5 that came at 2 were running at 4, and one that came at 0 failed at 3. These are logs of ages for a Weibull, ages for a
+Gumbel. By computation there are two peaks, at the shapes 2.76 and 23.0, the second 1.83 lower than the first.
+
+So with late entry alone no fixed number of starts finds every peak of every regression. That is a statement about units found failed (or ranges): with failures at known ages and running units alone there is one peak at most, however many the groups (Theorem 10).
+
+Fewer limits to look at
+-----------------------
+
+The ways of one kind that are given by inequalities are many. Not all have to be looked at. This is about the rare and the flat ways of the smallest value's law, the tail ways of the logistic law and the steep ways of all three. The logistic law's flat way is one alone, and
+the normal law's exponential ways have a limit that changes with :math:`h` itself: the lemma does not speak of these two.
+
+Of the inequalities of the rows call that of row :math:`i` *an equality* for a way if :math:`x_i' \kappa = 0` (rare and tail ways), :math:`x_i' \gamma = s_i` or :math:`e_i` for an end that the rule has to respect (steep ways), or :math:`x_i' \theta = 1` for a unit watched from the start and 0 for one that came late (flat ways of the smallest value's law; there a unit watched from the start, found failed, in a
+window with an end is left out, as it adds 0 whatever :math:`\theta` is). For :math:`\kappa` that is asked of every row, whether an inequality binds it or not. The equalities of a way are a set of rows, and for the steep ways of rows and ends.
+
+**Definition.** *A* corner *is a way such that no other of its kind has all its equalities and one more.*
+
+**Lemma 21.** (*the corners are enough*). *For each of these kinds the least upper bound of the limits of all ways is that of the corners' limits. A corner of the rare or the tail ways has* :math:`p - 1` *independent covariate vectors among its equalities,* :math:`p` *the number of coefficients, and is given by them but for its length and
+sign. A corner of the steep ways has* :math:`p` *and is given by them, and so has one of the flat ways if the covariates of the rows that are not left out have full rank.*
+
+*Proof.* Let :math:`u` be a way that is not a corner, and :math:`v` one with all its equalities and more. The ways of one kind, with the vector 0 for the rare and the tail ways, are a convex set, as they are given by linear inequalities that hold with equality or not. Go from :math:`u` straight to :math:`v`. On the way the equalities of :math:`u` stay. Stop at the first point :math:`u_1` at which another row, or end, becomes an equality. This comes at :math:`v` at the latest. Up to there
+no other row has changed its side. :math:`u_1` *is a way:* for rare and tail ways it is not 0 for every row, or else :math:`v` is a multiple of :math:`u`, with the same equalities.
+
+*The limits of* :math:`u` *are limits of those of* :math:`u_1`. Let :math:`d = u - u_1`. It is 0 on the equalities of :math:`u`. On those that :math:`u_1` has besides, it is on the side on which :math:`u` is. Take the limit of :math:`u_1` at :math:`k + T d` for the rare and the tail ways, with the same :math:`b`, and at :math:`k - T d` for the flat and the steep ways, and let :math:`T \to \infty`. The rows on which both are equalities add the same at each :math:`T`. The rows on
+which neither is add the same in both limits. For a row that is an equality of :math:`u_1` alone the predictor runs off to the side on which :math:`u` has it, and its term tends to what it adds to the limit of :math:`u`. That is what the cases of the proofs of Theorems 18 to 20 say of one row, at the shape :math:`b`, at 0, or for the terms with :math:`e^{x_i' k}`, :math:`S` and :math:`\Phi`, which tend to 0. So the least upper bound for
+:math:`u_1` is not below that for :math:`u`. If :math:`u_1` is not a corner go on from it. Each step adds an equality, so this ends.
+
+*How many equalities.* Let the equalities of a rare or a tail way :math:`u` have fewer than :math:`p - 1` independent vectors. Then some :math:`d`, no multiple of :math:`u`, is orthogonal to them. As the covariates have full rank :math:`d` is not 0 for every row, so along :math:`u + \tau d` for :math:`\tau` of one sign some row becomes an equality. At the first such :math:`\tau` it is a way with all the equalities of :math:`u` and one more, and not 0. So :math:`u` is not a corner. For the steep and the
+flat ways the same holds with fewer than :math:`p`, with any :math:`d \ne 0` orthogonal to them; for steep ways each row has an end that the rule has to respect, as a range that is its whole window is left out. :math:`\blacksquare`
+
+So with :math:`N` different rows the choices of :math:`p - 1` or :math:`p` of them, or of their ends, give every corner, and there are at most as many as such choices, twice for the rare and the tail ways. In Corollary 10 (b) the corners are two: every unit is rare but those of the largest :math:`z`, or but those of the smallest. The third limit there, with every unit rare, need not be looked at.
+
 A climb
 -------
 
@@ -930,15 +1383,9 @@ For other data it is false: by Theorem 12 there are data with a lower peak, from
 What is open
 ------------
 
-- *Data on which 1 of Theorem 7 fails and Theorem 6 does not apply.* Then a direction :math:`\kappa` is held only by rows whose window is shut on the side that matters. As the parameters run off along it, the law of
-  each such unit tends to one that falls or rises exponentially, or to the odds of a logistic law, and :math:`\ell` to a finite limit. There is a best answer if some member is at least as good as the best such limit.
-  For one sample the one-sample page has the limits and, for some rows, an exact condition (its Theorems 1, 2, 7 and 8). For a regression Theorem 11 has it for its two kinds of data, and Theorems 14 and 15
-  for the smallest value's law with late entry alone, but where there is a flat way and some unit was watched from the start, or a rule that explains every row and no failure at a known age. For all others *the limits
-  are not listed here, and no condition on the rows is proven*: so for a regression in which all units entered late, if the law is logistic or normal with units found failed or ranges, or windows end (but for failures under the normal law).
-  Theorem 4 or 5 still decides many of them, one at a time.
-- *Data on which 2 fails*: every failure at a known age, and every range with two finite ends, has a window that is shut on both sides.
-- *A rule that explains every row, some* :math:`t_i` *at an end, and no exact failure.*
+- *A condition on the rows alone.* Theorems 18 to 20 say that there is a best answer exactly if some member is at least as good as the best limit. When that is so is read off the rows only for some kinds of data (Theorems 6, 7, 11, 14, 16 and 17). Theorem 4 or 5 decides many others, one at a time.
+- *How high a limit is.* Each is a smaller likelihood. Those of the steep ways are concave, and so are those of the flat ways where no unit that came late is in a window with an end. A rare way's, and a flat way's with such windows, can have more than one peak, for all that is proven here. So can a tail way's of the logistic law. The other limits of Theorems 19 and 20 are concave.
 - *That the search ends.* Theorem 4 is about a finite set of cells. That cutting cells comes to such a set whenever there is one highest point is not proven. The code stops after a number of cells and says "not known".
-- *The number of peaks* for the smallest value's and the normal law with windows that end, units found failed or ranges.
+- *The number of peaks* for the smallest value's and the normal law with windows that end, units found failed or ranges. For the smallest value's law it is not bounded, for one sample in some windows (``docs/proofs/counting_peaks.rst``, Theorem 8) and for groups with late entry alone (Theorem 21). For late entry alone and a given number of groups no bound is proven here.
 - *Models that are not of this form:* the proportional odds of a Weibull, whose baseline is not of a family that the odds move within; a Normal in accelerated failure time, where covariates multiply the age and the
   place adds to it; a cure share with late entry; zero-inflated rows that do not say whether their unit failed at 0.

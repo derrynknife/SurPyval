@@ -6713,6 +6713,13 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Turnbull data proven to have no most likely distribution are not refused: the curve is returned with a warning. | proposed | The curve is the usual estimate all the same. | done |
 | Turnbull's slower check runs only on request and stops after a fixed amount of work, not a time. A fit that it beats is not moved. | proposed | The answer is the same on any computer. | done |
 | A margin of 1e-6 of the summed sizes decides the sign in the conditions on destructive tests' readings; within it the answer is "not known" and the fit goes on. | delegated | Rounding could decide it otherwise. | proposed |
+| A regression on truncated data is proven by a cover of its whole parameter space, on request through `maximum_check()` and never at the fit. | proposed | With truncation the likelihood can have two peaks, or none, so a proof next to the fit is not enough; the cover mostly takes longer than the fit, and can take minutes. | done |
+| Its work is limited by a count of cells times rows, and where that runs out the answer is "not known". | proposed | The same answer on any computer; that the search always ends is not proven. | done |
+| "There is no best answer", found by the cover, is said of a fit and refuses no data. | proposed | It is too slow to run before a fit, and the allowance for rounding that it uses is an estimate, not a proof. | done |
+| It answers "not known" for a fit with weights, a penalty, a parameter held, or a distribution, link or coefficient bounds of the user's own. | proposed | The theorems are about the likelihood of the rows alone. | done |
+| `WeibullPO`, `NormalAFT` and the cure regressions with late entry are not covered. | proposed | `WeibullPO` needs a ceiling where the odds effect and the hazard both run off; a `NormalAFT`'s z is not linear in any coordinates that the rows share; the cure models need more of their own. | open |
+| A Distributional fit stays at the peak that the search reaches, even where a higher one is proven the best; it says "local maximum" and warns, and `maximum_check()` gives the other. | proposed | Most higher ones have a spread next to 0 at some failures. Whether a proven one should be reported in its place is open. | open |
+| "No best answer" is said of additive hazards only where exact arithmetic shows it. | proposed | Rounding alone can make a rise. | done |
 
 ### Data without a best answer: what is refused and what is kept (27 Dec 2026)
 
