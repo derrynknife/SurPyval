@@ -187,6 +187,7 @@ def _together(one: str, other: str) -> str:
         "Theorem", ""
     )
     every = numbers.replace(",", " ").replace(" and ", " ").split()
+    every.sort(key=lambda number: int(number.strip("abcdefgh")))
     return f"{page}: Theorems {', '.join(every[:-1])} and {every[-1]}"
 
 

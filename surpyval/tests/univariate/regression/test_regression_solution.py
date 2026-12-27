@@ -1,0 +1,149 @@
+"""``model.solution`` of a parametric regression: how many optima its
+likelihood has, and what each says (#2417)."""
+
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import surpyval as sp
+from surpyval.tests.univariate.regression.test_every_peak import (
+    THREE,
+    _quietly,
+    _two_groups,
+)
+from surpyval.univariate.regression import _optima
+from surpyval.utils.theorems import is_read
+
+X = [4, 7, 9, 12, 15, 19, 22, 30]
+Z = [0, 1, 0, 1, 0, 1, 1, 0]
+SOME = {"c": [0, 0, 1, 0, 0, 1, 0, 0]}
+LATE = {"tl": [0, 3, 3, 0, 3, 5, 0, 0]}
+TEN = "proofs/truncated_regressions: Theorem 10"
+SIX, SEVEN = (f"proofs/regressions: Theorem {k}" for k in (6, 7))
+
+
+@pytest.fixture(scope="module")
+def three():
+    return _quietly(sp.WeibullPH.fit, **_two_groups(THREE))
+
+
+def _row(found, name):
+    return found.loc[name].to_numpy(dtype=float)
+
+
+def test_the_three_peaks_of_two_groups_side_by_side(three):
+    found = three.solution.compare(at=[100], Z=[1])
+    assert list(found.columns) == ["fit", 2, 3]
+    assert list(found.index) == [
+        *("alpha", "beta", "coef_0", "log_likelihood", "below_best"),
+        *("relative_likelihood", "in_95_region"),
+        *("B10", "median", "mean", "sf(100)"),
+    ]
+    a, b, g = (_row(found, name) for name in ("alpha", "beta", "coef_0"))
+    np.testing.assert_allclose(b, [0.90575, 0.12885, 4.5777], rtol=1e-4)
+    # (each from its formula at Z = 1)
+    hazard = np.exp(g) * (100 / a) ** b
+    np.testing.assert_allclose(_row(found, "sf(100)"), np.exp(-hazard))
+    median = a * (np.log(2) * np.exp(-g)) ** (1 / b)
+    np.testing.assert_allclose(_row(found, "median"), median, rtol=1e-9)
+    # (7.81 / 2 is what three parameters allow)
+    assert list(found.loc["in_95_region"]) == [True, True, False]
+    assert three.solution.n_optima == 3 == len(three.solution.optima)
+    assert str(three.solution.count_optima()) == "at least 3 found"
+
+
+def test_without_covariates_the_table_has_no_lives(three):
+    found = three.solution.compare()
+    assert list(found.index)[-1] == "in_95_region"
+    with pytest.raises(ValueError, match="give them too, one row"):
+        three.solution.compare(at=100)
+    with pytest.raises(ValueError, match="got 2 rows"):
+        three.solution.compare(at=100, Z=[[0], [1]])
+    with pytest.raises(ValueError, match="has no covariates"):
+        sp.Weibull.fit(X).solution.compare(Z=[1])
+
+
+def test_covariates_by_their_names():
+    frame = pd.DataFrame({"x": X, "stress": Z})
+    model = sp.WeibullPH.fit_from_df(frame, x_col="x", Z_cols=["stress"])
+    one = model.solution.compare(10, Z=pd.DataFrame({"stress": [1]}))
+    other = model.solution.compare(10, Z=[1])
+    assert "stress" in one.index
+    pd.testing.assert_frame_equal(one, other)
+
+
+@pytest.mark.parametrize(
+    "fitter, data, theorem",
+    [
+        *((n, d, TEN) for n in ("WeibullPH",) for d in ({}, SOME, LATE)),
+        ("WeibullAFT", {**SOME, **LATE}, TEN),
+        ("LogNormalAFT", {"tr": 60}, TEN),
+        ("LogisticPO", SOME, TEN),
+        ("ExponentialPH", SOME, SIX),
+        ("Gompertz", {**SOME, **LATE}, SEVEN),
+        # Not covered: one peak is not known
+        ("WeibullPH", {"tr": 60}, ""),
+        ("LogNormalAFT", {**SOME, **LATE}, ""),
+        ("LogisticPO", LATE, ""),
+        ("Gompertz", {"tr": 60}, ""),
+        ("Gompertz", {"c": [0, 0, -1, 0, 0, 1, 0, 0]}, ""),
+        ("WeibullPO", {}, ""),
+        ("WeibullPH", {"fixed": {"beta": 1.2}}, ""),
+        ("WeibullPH", {"penalizer": 0.1}, ""),
+        ("WeibullPH", {"w": np.arange(1.0, 9.0)}, ""),
+    ],
+)
+def test_one_at_most_by_the_rows_and_the_rank(fitter, data, theorem):
+    fit = sp.PH(sp.Gompertz) if fitter == "Gompertz" else getattr(sp, fitter)
+    model = _quietly(fit.fit, X, Z, **data)
+    assert _optima.one_at_most(model) == theorem
+    assert not theorem or is_read(theorem)
+    count = model.solution.count_optima()
+    assert (count.how in ("exactly", "at most")) == bool(theorem)
+    if theorem:
+        assert model.solution.n_optima == 1 == count.number
+
+
+def test_full_rank_is_of_the_covariates_and_a_constant():
+    z = np.arange(6.0)
+    assert _optima._full_rank(z) and _optima._full_rank(z, z**2)
+    assert not _optima._full_rank(np.ones(6))
+    assert not _optima._full_rank(z, 2 * z + 1)
+    assert not _optima._full_rank(z, z * (1 + 1e-12))
+    # (in any units)
+    assert _optima._full_rank(1e9 + z, 1e-9 * z**2)
+
+
+def test_two_ages_looked_at_that_one_law_explains_are_not_one_peak():
+    """``truncated_regressions``, Theorem 10 (c): without a known age the
+    covariates and the ages must not hang together."""
+
+    def theorem(x, z):
+        c = [-1, 1] * (len(x) // 2)
+        # (of these rows, whatever a fit to them reaches)
+        fitted = sp.WeibullPH.fit([1, 2, 3, 5], [0, 1, 0, 1])
+        fitted.data = _quietly(sp.WeibullPH.fit, x, z, c=c).data
+        return _optima.one_at_most(fitted)
+
+    z = [0, 0, 0, 0, 1, 1, 1, 1]
+    assert theorem([3, 2, 6, 4, 4, 3, 9, 5], z) == TEN
+    # (one age looked at in each group: the shape is free)
+    with pytest.raises(ValueError):
+        theorem([3, 3, 3, 3, 5, 5, 5, 5], z)
+
+
+def test_it_is_saved_and_forgotten_when_changed(three):
+    back = type(three).from_dict(json.loads(json.dumps(three.to_dict())))
+    assert back.solution.n_optima == 3
+    pd.testing.assert_frame_equal(
+        back.solution.compare(9, [1]).astype(float),
+        three.solution.compare(9, [1]).astype(float),
+    )
+    back.params = np.array([30.0, 1.0, 0.0])
+    assert back.solution.n_optima is None
+    assert back.solution.status == "unknown"
+    assert "optima" not in back.to_dict()
+    other = three.with_params([30.0, 1.0, 0.0])
+    assert other.solution.n_optima is None

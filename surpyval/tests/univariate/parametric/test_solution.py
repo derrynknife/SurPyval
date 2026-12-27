@@ -298,7 +298,9 @@ def test_every_model_has_one_and_it_says_what_the_model_says(name):
         assert said.optima == []
     if name == "one sample":
         assert said.check() == model.maximum_check()
-    elif name in ("regression", "Cox", "recurrent"):
+    elif name == "regression":
+        assert list(said.compare().columns) == ["fit"]
+    elif name in ("Cox", "recurrent"):
         with pytest.raises(sp.utils.errors.NotAvailable, match="no table|by"):
             said.compare()
 

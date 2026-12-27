@@ -11,6 +11,7 @@ model: ``_number_of_optima`` (an int or ``None``, at once),
 :class:`OptimaCount`, which may take its time); and by ``_compare_optima(at)``,
 the table."""
 
+from inspect import signature
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
@@ -295,7 +296,9 @@ class Solution:
         """
         return self._model.maximum_check()
 
-    def compare(self, at: "npt.ArrayLike | None" = None) -> "pd.DataFrame":
+    def compare(
+        self, at: "npt.ArrayLike | None" = None, Z: Any = None
+    ) -> "pd.DataFrame":
         """What each optimum that is known says of the life, side by side.
 
         Where a likelihood has more than one peak the fit is at the highest
@@ -306,6 +309,10 @@ class Solution:
         ----------
         at : float or array_like, optional
             Ages at which to compare the survival, a row for each.
+        Z : array_like or pandas.DataFrame, optional
+            For a regression, the covariates to compare the lives at: one row.
+            Without them the table has the parameters and the likelihoods
+            alone.
 
         Returns
         -------
@@ -334,7 +341,7 @@ class Solution:
             Where the fit is at no optimum of a likelihood, as one by another
             measure or whose search ran off; and for a model that has no such
             table yet. It is made for the fits of one distribution
-            (``Parametric``).
+            (``Parametric``) and for parametric regressions.
 
         Notes
         -----
@@ -370,11 +377,12 @@ class Solution:
         else:
             table = getattr(self._model, "_compare_optima", None)
             if table is not None:
-                return table(at)
+                return self._table(table, at, Z)
             raise NotAvailable(
                 f"{type(self._model).__name__} has no table of its optima "
                 "yet: solution.compare() is for the fits of one distribution, "
-                "such as Weibull.fit(x). solution.check() says what is proven "
+                "such as Weibull.fit(x), and for parametric regressions. "
+                "solution.check() says what is proven "
                 "of this fit."
             )
         raise NotAvailable(
@@ -382,6 +390,17 @@ class Solution:
             f"{why}. For what the parameters say ask the model itself: "
             "qf(0.1), mean(), sf(100)."
         )
+
+    def _table(self, table: Any, at: Any, Z: Any) -> "pd.DataFrame":
+        """``table`` of the model, with the covariates where it takes them."""
+        if "Z" in signature(table).parameters:
+            return table(at, Z)
+        if Z is not None:
+            raise ValueError(
+                f"A {type(self._model).__name__} has no covariates: leave Z "
+                "out of solution.compare()."
+            )
+        return table(at)
 
     def __repr__(self) -> str:
         measure = self.measure
