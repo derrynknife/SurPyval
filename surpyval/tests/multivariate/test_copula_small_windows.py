@@ -454,3 +454,89 @@ def test_pairs_seen_from_new_and_pairs_seen_late(how, value):
         how=how,
     )
     assert model.neg_ll() == pytest.approx(value, abs=1e-4)
+
+
+def test_an_interval_across_which_the_density_falls_by_powers_of_ten():
+    # A Gaussian copula with a correlation of 0.999: given the other life,
+    # the chance of the interval is a difference of two normal chances
+    rho, points = 0.999, [(5.0, 5.0, 5.0), (15.8, 15.8, 16.8)]
+    windows = [WINDOWS["none"]] * 2
+    with mp.workdps(60):
+
+        def score(d, x):
+            F = _margin(d, x)[0]
+            return mp.findroot(lambda z: mp.log(mp.ncdf(-z) / (1 - F)), 5)
+
+        root = mp.sqrt(1 - mp.mpf(rho) ** 2)
+        z = score(0, 5.0)
+        ends = [(mp.mpf(rho) * z - score(1, t)) / root for t in (15.8, 16.8)]
+        exact = _margin(0, 5.0)[1] * (mp.ncdf(ends[0]) - mp.ncdf(ends[1]))
+        exact = float(mp.log(exact))
+    got = _taken(Gaussian, [rho], (0, 2), points, windows)
+    assert got == pytest.approx(exact, rel=1e-10)
+
+
+@pytest.mark.parametrize("dist", [sp.Weibull, sp.LogNormal, sp.Gamma])
+def test_margins_with_an_offset_or_failures_at_0(dist):
+    # Against the margin without them: an offset moves the times, and a
+    # window from 0 on leaves out those that failed at 0
+    plain = dist.from_params([1.0, 1.3])
+    windows = [(40.0, 41.0), (1.0, 1.0 + 1e-8), (0.0, 1e-6), (0.0, 1e-12)]
+    for low, high in windows:
+        x = low + 0.4 * (high - low)
+        one = np.ones(1)
+
+        def value(margin, move=0.0, start=0.0):
+            dim = Clayton._prepare_dim(
+                margin,
+                one * (x + move),
+                np.zeros(1, dtype=int),
+                *[one * (x + move)] * 2,
+                one * (low + move if low > 0 else start),
+                one * (high + move),
+            )
+            known = np.ones(1, dtype=bool)
+            with np.errstate(all="ignore"):
+                out = Independence._pair_loglik([], dim, dim, known)
+            return out[0], known[0]
+
+        whole = value(plain)
+        assert whole[1]
+        zero = dist.from_params([1.0, 1.3], f0=0.2)
+        assert value(zero) == (
+            pytest.approx(whole[0], rel=1e-9, abs=1e-9),
+            True,
+        )
+        if low == 40.0:
+            offset = dist.from_params([1.0, 1.3], gamma=2.0)
+            assert value(offset, 2.0) == (
+                pytest.approx(whole[0], rel=1e-9, abs=1e-9),
+                True,
+            )
+
+
+def test_a_window_with_no_chance_in_any_form_is_not_known():
+    # F(3e-300) of the first margin is e^-900, which its functions give
+    # as 0: no likelihood, and the row is said not to be known
+    windows = [(1e-300, 3e-300)] * 2
+    dims = _prepared(Clayton, (0, 0), [_points(w) for w in windows], windows)
+    known = np.ones(1, dtype=bool)
+    assert np.isnan(dims[0]["windows"]["lt"][0])
+    with np.errstate(all="ignore"):
+        Clayton._pair_loglik([2.0], *dims, known)
+    assert not known[0]
+
+
+@pytest.mark.parametrize("width", [1e-1, 1e-2, 1e-3, 3e-4, 3e-5, 3e-6])
+@pytest.mark.parametrize("copula, name, theta", FAMILIES[:4])
+def test_two_windows_of_every_width(copula, name, theta, width):
+    # The mass of two windows of 5e-6 each, 2e-11, kept five digits where
+    # only a window of less than 1e-6 was taken in logs
+    windows = [(1.0, 1.0 + width)] * 2
+    points = [_points(w) for w in windows]
+    for codes in ((0, 0), (0, 2), (2, 2)):
+        assert _taken(copula, [theta], codes, points, windows) == (
+            pytest.approx(
+                _exact(name, theta, codes, points, windows), abs=1e-8
+            )
+        )

@@ -19,6 +19,7 @@ number of ordinary size however little the window holds.
 from __future__ import annotations
 
 from collections.abc import Callable
+from copy import copy
 from typing import Any
 
 import numpy as onp
@@ -40,9 +41,9 @@ from ._scores import (
 )
 
 #: A window, or an interval, that holds less of its margin than this is
-#: taken here: the difference of its ends' probabilities, each off by 1e-16,
-#: has fewer than ten digits.
-SMALL = 1e-6
+#: taken here: the mass of two of them, less than 1e-8, is a difference of
+#: numbers near 1, each off by 1e-16, and keeps fewer than eight digits
+SMALL = 1e-4
 
 #: A window with less than this of the units still running at its start, or
 #: failed by its end, has its chance from the hazard across it
@@ -189,6 +190,28 @@ def _chance_between(
 
 def with_model_windows(dim: dict, model: Any, times: tuple) -> dict:
     """:func:`with_small_windows` for a fitted univariate model."""
+    f0 = getattr(model, "f0", 0.0)
+    if not f0 or getattr(model, "gamma", 0.0) < 0:
+        return _with_functions(dim, model, times)
+    # Some fail at 0, which a window from 0 on leaves out: its chance is
+    # that of the same lives without them, times the share they leave
+    without = copy(model)
+    without.f0 = 0.0
+    out = _with_functions(dim, model, times)
+    if "windows" not in out:
+        return out
+    rest = _with_functions(dim, without, times)["windows"]
+    share = onp.log1p(-f0 / getattr(model, "lfp_p", 1.0))
+    _, xl, _, tl, _ = (onp.asarray(t, dtype=float) for t in times)
+    for name, low in (("lw", xl), ("lt", tl)):
+        out["windows"][name] = onp.where(
+            low >= 0.0, rest[name] + share, out["windows"][name]
+        )
+    return out
+
+
+def _with_functions(dim: dict, model: Any, times: tuple) -> dict:
+    """:func:`with_small_windows` from ``model``'s own functions."""
     names = {"ff", "hf", "log_ff", "log_sf", "log_df"}
 
     def log_sf(t: npt.NDArray) -> Any:
