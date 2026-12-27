@@ -616,6 +616,18 @@ v0.37 (unreleased)
   data whose every row can become certain; it warns of no finite maximum. One with a Normal,
   Gumbel or Logistic baseline could stop with a ``LinAlgError`` with a unit found failed at
   0, and called some fits a ``"local maximum"`` wrongly with a unit still running at 0.
+- **A unit still running at** ``x`` **with a finite right truncation** ``tr`` **failed
+  between the two, and every count of failures now counts it**, as when it is given as that
+  interval. The likelihood already read it so. BIC and AICc, Turnbull's bounds,
+  ``diagnose()``, the offset of three-parameter fits, survival trees and forests, and
+  ``for_event_type(masked="count")`` took it as running. The default horizon of ``rmst()``
+  and ``mean_cb()`` reaches to the last such ``tr``, so they can change where ``tau`` is not
+  given. ``ParametricMultiState`` takes such a unit where the state it moved to is certain
+  (#2441).
+- A gauge fit of a gamma process (``GammaProcess.fit(gauge=...)``) with a stress and a
+  coarse gauge could end far from its maximum (a negative log-likelihood of 2,836 where
+  7.9 can be had), or be refused as infinite: it began where the fit to the readings as
+  exact had run off to. Fit such data again (#2450).
 
 v0.36 (27 December 2026)
 ------------------------

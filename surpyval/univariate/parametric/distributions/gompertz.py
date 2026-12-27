@@ -295,22 +295,28 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         model: Any, results: dict, alt: dict, alt_info: dict
     ) -> dict:
         """As every family's, but that an ordinary peak is kept over a search
-        whose rate fell to 0, though that is higher: it ran to the limit, and
-        a fit below that is told so (``_warn_if_below_the_limit_at_0``; not
-        with an offset, of which it says nothing)."""
+        whose rate fell to 0, though that is higher, whichever of the two came
+        first: the search ran to the limit, and a fit below that is told so
+        (``_warn_if_below_the_limit_at_0``; not with an offset, of which it
+        says nothing)."""
         off = ("_runaway", "_falling_to_0", "_placed")
+
+        def at_a_peak(found: dict) -> bool:
+            return found.get("_verified", False) and not any(
+                found.get(name) for name in off
+            )
+
         data = getattr(model, "surv_data", None)
-        at_a_peak = results.get("_verified", False) and not any(
-            results.get(name) for name in off
-        )
         if (
-            at_a_peak
-            and alt.get("_falling_to_0")
-            and data is not None
+            data is not None
             and not model.offset
             and Gompertz_._has_limit_at_0(data)
         ):
-            return results
+            if at_a_peak(results) and alt.get("_falling_to_0"):
+                return results
+            if at_a_peak(alt) and results.get("_falling_to_0"):
+                model.fitting_info = alt_info
+                return alt
         return OptimisedFitMixin._better_fit(model, results, alt, alt_info)
 
     def _warn_if_below_a_limit(

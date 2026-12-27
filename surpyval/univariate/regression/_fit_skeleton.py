@@ -81,6 +81,7 @@ from surpyval.utils.no_maximum import (
 )
 from surpyval.utils.numeric import solve_bracketed
 from surpyval.utils.rng import as_generator
+from surpyval.utils.rows_as_read import known_to_have_failed
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.weights import as_weighted
@@ -1803,7 +1804,11 @@ def has_survivors(data: Any) -> bool:
     """Whether any unit of ``data`` was still running at the end of its
     watch: with none, no covariate separates the failures from the rest.
     (``True`` where the data are not at hand.)"""
-    return data is None or bool(np.any(np.asarray(data.c) == 1))
+    if data is None:
+        return True
+    # (the rows of a frailty fit have no right truncation, and so no ``t``)
+    t = getattr(data, "t", None)
+    return not np.all(known_to_have_failed(data.c, t))
 
 
 #: What it says where units that are in the data only because they failed by

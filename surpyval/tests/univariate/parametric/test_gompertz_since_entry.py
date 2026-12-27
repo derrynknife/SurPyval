@@ -7,6 +7,7 @@ import pytest
 from autograd import grad
 
 import surpyval as sp
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 mpmath = pytest.importorskip("mpmath")
 exp, expm1, log, inf = mpmath.exp, mpmath.expm1, mpmath.log, mpmath.inf
@@ -114,10 +115,15 @@ def test_the_example_of_the_issue():
     assert -sp.Gompertz._neg_ll_func(data, *params) == pytest.approx(
         -7.3587, abs=1e-4
     )
-    with np.errstate(all="ignore"), pytest.warns(UserWarning):
-        model = sp.Gompertz.fit(x, c, n, tl=entry)
+    # One law ever steeper at the age 4.9 explains every row: no maximum
+    with pytest.raises(NoFiniteMaximumError, match="has no maximum"):
+        sp.Gompertz.fit(x, c, n, tl=entry)
+    # The likelihood is right on the way there too
     rows = [(*2 * (a,), k, m, e, np.inf) for a, k, m, e in zip(x, c, n, entry)]
-    assert -model.neg_ll() == pytest.approx(exactly(rows, *model.params))
+    steep = 100.0, 1e-211
+    value = -sp.Gompertz._neg_ll_func(data, *steep, 0.0, 0.0, 1.0)
+    assert value == pytest.approx(exactly(rows, *steep))
+    assert value > 100
 
 
 def test_zeros_are_behind_a_unit_that_entered_late():

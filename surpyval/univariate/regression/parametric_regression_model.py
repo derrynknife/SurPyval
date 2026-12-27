@@ -2842,6 +2842,7 @@ class ParametricRegressionModel(
             self.data.c,
             self.data.n,
             n_rows=self._ic_n_total,
+            t=self.data.t,
         )
 
     # ``self.k`` is the number of estimated parameters, so the AIC/BIC
