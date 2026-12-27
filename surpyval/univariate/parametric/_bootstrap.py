@@ -226,8 +226,8 @@ def _method_options(model: Any) -> dict:
     if how not in REFIT_METHODS:
         return out
     out["how"] = how
-    info = getattr(model, "fitting_info", None) or {}
     if how == "MPP":
+        info = getattr(model, "fitting_info", None) or {}
         for key in ("heuristic", "rr", "on_d_is_0", "turnbull_estimator"):
             if key in info:
                 out[key] = info[key]
