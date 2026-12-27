@@ -281,7 +281,7 @@ _DIRECT_PAGE = "proofs/weibull_direct_late"
 def _solved_directly(model: Any) -> str:
     """The theorems of a fit worked out by the one equation for its shape
     (``fitters.direct_shape``), and not by a search; ``""`` for any other."""
-    if getattr(model, "optimizer", "") != DIRECT:
+    if model.method != "MLE" or getattr(model, "optimizer", "") != DIRECT:
         return ""
     gompertz = type(model.dist).__name__ == "Gompertz_"
     numbers = ["2", "6"] if gompertz else ["1", "2"]

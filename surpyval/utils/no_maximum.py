@@ -135,6 +135,25 @@ def reached(passed: bool, proven: bool = False) -> str:
     return "not proven" if passed else "unverified"
 
 
+def likelihood_maximum(model: object) -> str:
+    """The ``maximum`` of a fitted ``model`` as a word about its likelihood:
+    ``"not applicable"`` for a fit by spacings, whose own can say that it has
+    the highest product of spacings. For code that asks what the likelihood
+    reached, such as that of a model fitted in parts.
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.utils.no_maximum import likelihood_maximum
+    >>> model = surv.Weibull.fit([4, 7, 9, 12, 15], how="MPS")
+    >>> model.maximum, likelihood_maximum(model)
+    ('verified', 'not applicable')
+    """
+    if getattr(model, "method", None) == "MPS":
+        return "not applicable"
+    return str(getattr(model, "maximum", "unknown"))
+
+
 def state_of_checks(model: object) -> str:
     """The ``maximum`` of a fitted ``model``, for code that asks what it is
     worth: ``"not proven"`` in place of the ``"local maximum"`` of a fit
@@ -153,7 +172,7 @@ def state_of_checks(model: object) -> str:
     >>> model.maximum, state_of_checks(model)
     ('local maximum', 'not proven')
     """
-    state = str(getattr(model, "maximum", "unknown"))
+    state = likelihood_maximum(model)
     if state == "local maximum" and getattr(model, "_no_highest_point", False):
         return "not proven"
     return state
@@ -189,7 +208,7 @@ def ordinary_maximum(model: object) -> bool:
     ('verified', 4.0, False)
     """
     return (
-        getattr(model, "maximum", None) in AT_A_MAXIMUM
+        likelihood_maximum(model) in AT_A_MAXIMUM
         and getattr(model, "held_at", None) is None
     )
 
@@ -268,7 +287,7 @@ def combined_gap(parts: Iterable[object]) -> "float | None":
     gaps = [
         getattr(part, "maximum_gap", None)
         for part in parts
-        if getattr(part, "maximum", "unknown") != "not applicable"
+        if likelihood_maximum(part) != "not applicable"
     ]
     known = [float(gap) for gap in gaps if gap is not None]
     return sum(known) if known and len(known) == len(gaps) else None

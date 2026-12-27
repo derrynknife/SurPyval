@@ -1590,11 +1590,14 @@ negative of the slope in the equation above).
     model = BuckleyJames.fit(x=x_bj, Z=Z_bj, c=c_bj)
     model
 
-The ``Converged`` line reports whether the iteration reached a fixed point
-(``model.converged`` and ``model.n_iter``); the estimator can settle into a
-two-point cycle, which surpyval detects and averages, and a fit that has not
-converged within ``max_iter`` iterations (default 100, with step tolerance
-``tol=1e-5``) warns. The coefficients are ``model.beta`` (also ``model.coef``).
+The ``Converged`` line reports whether the iteration came to a solution of its
+equations (``model.converged`` and ``model.n_iter``). They need not have one:
+the imputed values jump where two residuals change places, and the iteration
+can then go round a cycle. ``converged`` is then ``False``, and a warning says how
+far apart the values of the cycle are, also for the standard error. ``False`` with
+no warning: the values are less than 0.01 standard errors apart. Of two values the middle is reported. A
+fit that still moves after ``max_iter`` iterations (default 100, with step
+tolerance ``tol=1e-5``) warns too. The coefficients are ``model.beta`` (also ``model.coef``).
 Only observed and right-censored data with positive times are accepted.
 
 .. jupyter-execute::
@@ -2417,6 +2420,78 @@ powers of one another, :math:`S(x \mid Z) = S_0(x)^{\phi(Z)}`; under AFT they
 are the same curve shifted along the log-time axis, so on a log-time plot they
 are parallel. Neither family lets two curves cross. (For these Weibull fits the
 two descriptions coincide, as shown above.)
+
+
+Without the likelihood: moments and spacings
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+If every unit has failed, ``WeibullAFT``, ``WeibullPH``, ``LogNormalAFT`` and
+``AFT(LogLogistic)`` can also be fitted by moments (``how="MOM"``) and by product
+of spacings (``how="MPS"``), as a single sample can. Each has one answer, which is
+found without a search or a start. For a Weibull:
+
+- *The coefficients,* for both. The covariates move the mean age and leave the
+  relative spread as it is. So the coefficients are those for which the ages,
+  each divided by its fitted mean, are 1 on average and have nothing to do with
+  any covariate. They are the coefficients of an Exponential regression.
+- *The baseline.* By moments its shape is that of the Weibull with the same
+  relative spread as these ratios. By spacings the ages are brought to one value
+  of the covariates, and the baseline is fitted to them by product of spacings.
+
+The other two laws go the same way but for this. By spacings their coefficients
+are those of least squares on the logs of the ages, which for these laws is more
+precise than moments are; for a Weibull it is the other way round. And for a
+LogNormal, moments are those of the logs of the ages, as in ``LogNormal.fit``: the
+answer is that of maximum likelihood (both divide by the number of units, for
+``sigma`` too), so ``how="MOM"`` adds nothing there.
+
+.. jupyter-execute::
+
+    import numpy as np
+    import surpyval as surv
+
+    rng = np.random.default_rng(1)
+    load = rng.normal(size=(40, 1))
+    hours = 100 * rng.weibull(2.0, 40) * np.exp(-0.5 * load[:, 0])
+
+    by_spacings = surv.WeibullAFT.fit(hours, load, how="MPS")
+    by_spacings
+
+.. jupyter-execute::
+
+    for how in ("MLE", "MOM", "MPS"):
+        print(how, surv.WeibullAFT.fit(hours, load, how=how).params.round(3))
+
+Such a model predicts as any other. It has no standard errors, tests or
+likelihood-ratio bounds, as it maximises no likelihood. Its bounds are those of
+the bootstrap, which refits by the same method:
+
+.. jupyter-execute::
+
+    by_spacings.param_cb("coef_0", method="bootstrap", random_state=1).round(3)
+
+*When to use them.* The coefficients are about as good as those of maximum
+likelihood: with 60 units and two covariates their spread from sample to sample
+was between equal to it and a tenth larger, for shapes from 0.7 to 3.5. The
+shape is where they differ, most of all with few units. In 2,000 samples of 20
+units with two covariates and a true shape of 2 its mean was 2.32 by maximum
+likelihood, 2.28 by moments and 1.99 by spacings, with a spread of 0.46, 0.44 and
+0.39. So ``"MPS"`` is worth a look for few units. By moments the shape is a poor
+estimate where it is low: at 0.7 and 60 units its spread is nearly a third larger than
+that of maximum likelihood, and its mean 12% too high. With many covariates for
+the units (ten for 20) the shape is far too high by all three.
+
+A LogLogistic by moments always has a shape above 2, as only those have a
+variance. With 200 units and a true shape of 1.5 it came out near 2.2, and its
+coefficients spread twice as much as those of maximum likelihood. So use
+``"MLE"`` or ``"MPS"`` for ages that scatter widely. By spacings a LogNormal's
+``sigma`` is less far off with few units: with 20 units, two covariates and a true
+``sigma`` of 1 its mean was 1.03, and 0.90 by maximum likelihood.
+
+Units still running, delayed entry, weights, a penalty and parameters held fixed
+need the likelihood: ``how="MLE"``, the default. Data whose ages the covariates
+explain exactly are refused, as no spread is left that would tell the shape (or
+``sigma``).
 
 
 Flexible parametric (spline) regression

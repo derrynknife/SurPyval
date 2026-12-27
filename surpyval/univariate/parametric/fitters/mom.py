@@ -8,13 +8,16 @@ if TYPE_CHECKING:
 
 import autograd.numpy as np
 import numpy.typing as npt
-from scipy.optimize import minimize
+from scipy.optimize import OptimizeResult, minimize
 
 from surpyval.univariate.parametric.fitters import (
     preconditioned_bfgs,
     search_floor,
 )
 from surpyval.utils.warnings import caller_stacklevel
+
+from .direct_moments_and_spacings import match_moments
+from .direct_shape import DIRECT
 
 
 def raw_to_central(moments: npt.NDArray) -> npt.NDArray:
@@ -134,7 +137,7 @@ _NO_MOMENTS = 1e300
 # The objective below which the moments are matched: each is then within
 # 0.001 of the sample's, in standard deviations (to its power), which is
 # past the digits anyone reads.
-_MATCHED = 1e-6
+MATCHED = 1e-6
 
 
 def _start_with_moments(
@@ -212,6 +215,39 @@ def _warn_unmatched(
     )
 
 
+def _without_a_search(
+    model: "Parametric", x: npt.NDArray
+) -> "tuple[npt.NDArray, Any] | None":
+    """The parameters of a plain fit to the ages ``x`` by the direct solution
+    (``fitters.direct_moments_and_spacings``), and a search's result of them;
+    ``None`` for any other fit, and where the family's own moments there are
+    not the sample's: some function of the family was replaced, or its
+    moments are past the doubles."""
+    info = model.fitting_info
+    if model.offset or len(info["fixed_idx"]):
+        return None
+    with np.errstate(all="ignore"):
+        params = match_moments(model.dist, x)
+        if params is None:
+            return None
+        at = np.asarray(info["transform"](params), dtype=float)
+        sample, sd = sample_central(x, len(params)), float(np.std(x))
+        value = mom_fun(
+            at, model.dist, info["inv_trans"], info["const"], False, sample, sd
+        )
+    if not (np.all(np.isfinite(at)) and value <= MATCHED):
+        return None
+    res = OptimizeResult(
+        x=at,
+        success=True,
+        status=0,
+        fun=float(value),
+        message="The one solution of the moment equations was found.",
+        optimizer=DIRECT,
+    )
+    return params, res
+
+
 def mom(model: "Parametric") -> Any:
     """
     MOM: Method of Moments.
@@ -247,6 +283,10 @@ def mom(model: "Parametric") -> Any:
         closed = dist._mom_offset(x_)
         if closed is not None:
             return {"params": np.atleast_1d(closed[1:]), "gamma": closed[0]}
+
+    direct = _without_a_search(model, x_)
+    if direct is not None:
+        return _mom_results(direct[0], False, direct[1])
 
     # One equation per *free* parameter. A fixed parameter is known, so
     # matching a moment for it too over-determined the system: the fit
@@ -327,7 +367,7 @@ def mom(model: "Parametric") -> Any:
     # member of the family has the sample's moments (a third moment is
     # noisy, and an offset is held below the first failure). The second
     # kind does not do what the method says, so it is said (principle 12).
-    if res.fun > _MATCHED:
+    if res.fun > MATCHED:
         _warn_unmatched(dist, params, offset, sample, sd)
 
     return _mom_results(params, offset, res)
