@@ -66,6 +66,13 @@ from surpyval.univariate.competing_risks._alone import (
     spread_out,
     with_slope,
 )
+from surpyval.univariate.competing_risks._given_entry import (
+    CauseLife,
+    Rows,
+    far_rows,
+    ll_of,
+    plain,
+)
 from surpyval.univariate.competing_risks.labels import label_mask
 from surpyval.univariate.information_criteria import ic_sample_size
 from surpyval.univariate.parametric.fitters import is_local_minimum
@@ -326,6 +333,20 @@ class JointData:
         default_factory=lambda: np.zeros(0, dtype=int)
     )
     n_rows: int = 0
+    # every prepared row, for those taken given their start (_given_entry)
+    table: Any = None
+
+    def lives(self, params: list) -> list:
+        """Each cause's functions of ages, as :func:`ll_of` takes them."""
+
+        def of(dist: Any, lo: float, p: Any) -> CauseLife:
+            def hf(x: npt.NDArray, rows: npt.NDArray) -> Any:
+                at = _Above.of(x, lo)
+                return anp.where(at.mask, dist.hf(at.safe, *p), 0.0)
+
+            return CauseLife(lambda x, _: _H(dist, _Above.of(x, lo), p), hf)
+
+        return [of(*each) for each in zip(self.dists, self.los, params)]
 
     def adapt(self, theta: npt.NDArray) -> None:
         """Set every window's quadrature for the parameters ``theta``."""
@@ -569,6 +590,7 @@ def prepare(
         index_entry=np.flatnonzero(entry),
         index_unknown=np.flatnonzero(unknown),
         n_rows=int(n.size),
+        table=Rows(n, c, ci.astype(int), np.where(c == -1, tl, xl), xr, tl),
     )
 
 
@@ -589,6 +611,12 @@ def neg_ll(theta: Any, data: JointData) -> Any:
     dists = data.dists
     K = len(dists)
     ll = 0.0
+    far = far_rows(
+        data.lives([[plain(v) for v in p] for p in params]), data.table
+    )
+    if far.any():
+        ll = ll_of(data.lives(params), data.table, far)
+        data = without(data, far)
     for j in range(K):
         # Right-censored rows: -H(x), every cause's cumulative hazard;
         # delayed entry: + H(tl), every row conditioned on reaching tl.
@@ -628,6 +656,43 @@ def neg_ll(theta: Any, data: JointData) -> Any:
             data.n_unknown * (-H_a + anp.log(-anp.expm1(H_a - H_b)))
         )
     return -ll
+
+
+def without(data: JointData, far: npt.NDArray) -> JointData:
+    """``data`` with the rows that are not ``far``, with their nodes."""
+
+    def some(views: list, kept: npt.NDArray) -> list:
+        return [_Above(at.mask[kept], at.safe[kept]) for at in views]
+
+    cens, entry = ~far[data.index_censored], ~far[data.index_entry]
+    unknown = ~far[data.index_unknown]
+    causes = []
+    for rows in data.rows:
+        ex, win = ~far[rows.index_exact], ~far[rows.index_window]
+        # (none that starts at a small age is far)
+        causes.append(
+            replace(
+                rows,
+                n_exact=rows.n_exact[ex],
+                exact_at=some(rows.exact_at, ex),
+                n_window=rows.n_window[win],
+                U_at=some(rows.U_at, win),
+                W=rows.W[win],
+                log_W=rows.log_W[win] if rows.by_log else rows.log_W,
+                place=rows.place[win],
+            )
+        )
+    return replace(
+        data,
+        rows=causes,
+        censored_at=some(data.censored_at, cens),
+        n_censored=data.n_censored[cens],
+        entry_at=some(data.entry_at, entry),
+        n_entry=data.n_entry[entry],
+        n_unknown=data.n_unknown[unknown],
+        unknown_a=some(data.unknown_a, unknown),
+        unknown_b=some(data.unknown_b, unknown),
+    )
 
 
 def window_probability(
@@ -777,8 +842,11 @@ def _search(
         # go along a ridge (RIDGE_GAIN): two in turn that are no shorter
         # than half of the one before and gain next to nothing.
         # Only for a law that is flat next to 0 (by_log): one that closes in
-        # on an age has less far to go, and is let go on.
+        # on an age has less far to go, and is let go on, unless it has rows
+        # far out (far_rows).
         flat = any(rows.by_log for rows in data.rows)
+        at = split(np.asarray(natural(u), dtype=float), data.sizes)
+        flat = flat or bool(far_rows(data.lives(at), data.table).any())
         last, idle = np.inf, 0
         for _ in range(20):
             f0, g = safe_vg(u)
