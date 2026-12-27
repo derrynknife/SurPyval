@@ -780,6 +780,8 @@ class Centring:
     #: The data as given (uncentred covariates), which the fitted model
     #: keeps; set by :func:`prepare_regression_fit`.
     raw: "SurpyvalData | None" = None
+    #: The units, where ``raw`` holds stretches of their lives.
+    units: "SurpyvalData | None" = None
 
     def __init__(
         self,
@@ -970,7 +972,7 @@ class Centring:
                 baseline,
                 dist_name,
                 at_means,
-                has_survivors(self.raw),
+                has_survivors(self.raw if self.units is None else self.units),
             )
             raise (NoFiniteMaximumError if ours else ValueError)(
                 f"No finite maximum: the search found the likelihood "

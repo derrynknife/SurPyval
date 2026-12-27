@@ -151,7 +151,7 @@ def follows(pairs):
 
 
 # -- the likelihood ----------------------------------------------------------
-def row_likelihood(H, codes, x, ranges, h):
+def row_likelihood(H, codes, x, ranges, h, window=None):
     """The likelihood of one row from the joint distribution ``H(x1,
     x2)`` alone: each observed series' derivative by a central difference
     (Richardson's, of steps ``h`` and ``h / 2``), each censored one's mass
@@ -161,9 +161,10 @@ def row_likelihood(H, codes, x, ranges, h):
         big = 1e6
         code = codes[d]
         if code == 1:
-            return [(1.0, big), (-1.0, x[d])]
+            return [(1.0, window[d][1] if window else big), (-1.0, x[d])]
         if code == -1:
-            return [(1.0, x[d])]
+            entry = [(-1.0, window[d][0])] if window else []
+            return [(1.0, x[d]), *entry]
         if code == 2:
             return [(1.0, ranges[d][1]), (-1.0, ranges[d][0])]
         s = h * x[d]
@@ -214,7 +215,9 @@ def test_the_likelihood_is_the_joint_distributions(name, follow):
             return cop(np.clip(u, lo, hi), np.clip(v, lo, hi), th)
 
         for truncated in (False, True):
-            want = row_likelihood(H, codes, x, ranges, 2e-3)
+            want = row_likelihood(
+                H, codes, x, ranges, 2e-3, window if truncated else None
+            )
             if truncated:
                 (a, b), (p, q) = window
                 want /= H(b, q) - H(a, q) - H(b, p) + H(a, p)
