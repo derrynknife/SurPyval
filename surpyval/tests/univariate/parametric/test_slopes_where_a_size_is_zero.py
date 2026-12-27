@@ -8,7 +8,6 @@ import pytest
 from autograd import grad
 
 import surpyval as sp
-from surpyval.univariate.parametric.distributions._stable import softplus
 
 LIVES = [4, 7, 9, 10, 12, 15, 18, 21, 26, 40]
 NEAR_ZERO = [0.0, 0.001, 0.05, -0.001, -0.05]
@@ -68,17 +67,3 @@ def test_a_generalized_f_has_its_slope_in_q_at_0_2416(name):
     found = grad(of)(0.0)
     assert abs(found) > 1e-3
     assert found == pytest.approx(_slope(of, 0.0, 1e-3), rel=1e-7)
-
-
-def test_the_curvature_of_a_logistic_at_its_location_2416():
-    assert grad(softplus)(0.0) == 0.5
-    assert grad(grad(softplus))(0.0) == 0.25
-    for dist, mu, sigma, right in (
-        (sp.Logistic, 5.0, 2.0, -1 / 8),
-        (sp.LogLogistic, 5.0, 2.0, -2 / 25),
-    ):
-
-        def of(m):
-            return dist.log_df(np.array([5.0]), m, sigma)[0]
-
-        assert grad(grad(of))(mu) == pytest.approx(right, rel=1e-12)

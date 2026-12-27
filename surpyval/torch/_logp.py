@@ -523,8 +523,8 @@ def _gg_tails(torch: Any, x: Any, mu: Any, sigma: Any, Q: Any) -> Any:
     zeta = w_t * r_t
     upper = zeta >= 0
     sign = torch.where(upper, 1.0, -1.0)
-    # (not abs(zeta), whose slope at 0 is taken as 0)
-    size = torch.where(upper, zeta, -zeta)
+    # (the slope of abs at 0 is taken as 0: there it is zeta itself)
+    size = torch.where(zeta == 0, zeta, torch.abs(zeta))
     bracket = 0.5 * torch.special.erfcx(size) + sign * Q_t * (
         _gg_temme_sum(y_t * r_t * _SQRT2, Q_t) / math.sqrt(2.0 * math.pi)
     )
