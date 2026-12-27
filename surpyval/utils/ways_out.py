@@ -64,7 +64,9 @@ Entry = tuple[str, str]
 
 
 #: The regressions with ``how="MOM"`` and ``how="MPS"``
-BY_MOMENTS = "WeibullAFT.fit and WeibullPH.fit"
+BY_MOMENTS = (
+    "WeibullAFT.fit, WeibullPH.fit, LogNormalAFT.fit and AFT(LogLogistic).fit"
+)
 
 
 class MissingBound(ValueError, AttributeError):

@@ -1,5 +1,6 @@
-"""LogNormal and LogLogistic accelerated lives by moments and by spacings,
-without a search (``docs/proofs/regressions_by_moments_two_laws.rst``)."""
+"""``how="MOM"`` and ``how="MPS"`` of the LogNormal and the LogLogistic
+accelerated failure time models (#2423;
+``docs/proofs/regressions_by_moments_two_laws.rst``)."""
 
 import warnings
 
@@ -7,101 +8,130 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval.univariate.regression import _direct_two_laws as two
-from surpyval.univariate.regression._direct_moments import (
-    moment_coefficients,
-)
 
-LAWS = ["LogNormal", "LogLogistic"]
+LAWS = {"LogNormal": sp.LogNormalAFT, "LogLogistic": sp.AFT(sp.LogLogistic)}
+HOWS = ["MOM", "MPS"]
 
 
-def _sample(seed, size=40, spread=0.5):
+def _sample(seed=0, size=40, spread=0.5):
     rng = np.random.default_rng([2423, seed])
     Z = np.c_[np.arange(size) % 2, rng.normal(size=size)]
     x = np.exp(1 + Z @ [0.7, -0.4] + spread * rng.normal(size=size))
     return x, Z, rng.integers(1, 4, size)
 
 
-@pytest.mark.parametrize("name", LAWS)
 @pytest.mark.parametrize("spread", [0.01, 0.5, 2.0])
-def test_the_law_by_moments_has_the_mean_and_the_spread(name, spread):
+def test_a_loglogistic_by_moments_has_those_of_the_ages(spread):
     x, Z, n = _sample(1, spread=spread)
-    found = moment_coefficients(x, Z, n)
-    params = two.by_moments(found, n, name)
-    dist = getattr(sp, name)
-    mean = dist.mean(*params)
-    ratio = x * np.exp(-Z @ found.theta[1:]) / mean
+    model = LAWS["LogLogistic"].fit(x, Z, n=n, how="MOM")
+    params, slopes = model.params[:2], model.params[2:]
+    mean = sp.LogLogistic.mean(*params)
+    ratio = x * np.exp(Z @ slopes) / mean
     assert np.average(ratio, weights=n) == pytest.approx(1, rel=1e-10)
+    np.testing.assert_allclose((n * (ratio - 1)) @ Z, 0, atol=1e-8)
     V = np.average((ratio - 1) ** 2, weights=n)
-    square = float(dist._var(*params)) / mean**2
+    square = float(sp.LogLogistic._var(*params)) / mean**2
     assert square == pytest.approx(V, rel=1e-9)
 
 
+@pytest.mark.parametrize("spread", [0.01, 0.5, 2.0])
+def test_a_lognormal_by_moments_is_that_of_the_highest_likelihood(spread):
+    """Its moments are those of the logs, as in ``LogNormal.fit``."""
+    x, Z, n = _sample(2, spread=spread)
+    model = sp.LogNormalAFT.fit(x, Z, n=n, how="MOM")
+    best = sp.LogNormalAFT.fit(x, Z, n=n)
+    np.testing.assert_allclose(model.params, best.params, rtol=1e-5)
+    assert model.neg_ll() <= best.neg_ll() + 1e-9 * abs(best.neg_ll())
+
+
 @pytest.mark.parametrize("count", [2, 5, 20])
-def test_what_moments_can_never_return(count):
+def test_what_a_loglogistic_by_moments_can_never_return(count):
     """One age far above all others is the most spread there can be."""
-    x = np.r_[np.full(count - 1, 1e-12), 1.0]
-    found = moment_coefficients(x, np.zeros((count, 0)), np.ones(count))
-    sigma = two.by_moments(found, np.ones(count), "LogNormal")[1]
-    assert sigma == pytest.approx(np.sqrt(np.log(count)), rel=1e-9)
-    shape = two.by_moments(found, np.ones(count), "LogLogistic")[1]
-    assert shape >= 2 + 8 / (np.pi**2 * count) - 1e-12
-
-
-def test_the_logs_are_the_lognormal_by_maximum_likelihood():
-    x, Z, n = _sample(2)
-    found = two.log_coefficients(x, Z, n)
-    model = sp.LogNormalAFT.fit(x, Z=Z, n=n)
-    np.testing.assert_allclose(-found.theta[1:], model.params[2:], atol=1e-6)
-    assert found.theta[0] == pytest.approx(model.params[0], abs=1e-6)
+    x = np.r_[np.full(count, 1e-9), 1.0, np.full(count, 1e-9), 2.0]
+    Z = np.repeat([0.0, 1.0], count + 1)[:, None]
+    model = LAWS["LogLogistic"].fit(x, Z, how="MOM")
+    assert 2 + 8 / (np.pi**2 * x.size) < model.params[1] < 2.6
 
 
 @pytest.mark.parametrize("name", LAWS)
 def test_by_spacings_is_one_sample_brought_to_one_place(name):
     x, Z, n = _sample(3)
-    dist = getattr(sp, name)
-    found = two.log_coefficients(x, Z, n)
-    params, _ = two.by_spacings(found, n, dist)
-    alone = dist.fit(x * np.exp(-Z @ found.theta[1:]), n=n, how="MPS")
-    np.testing.assert_allclose(params, alone.params, rtol=1e-6)
+    model = LAWS[name].fit(x, Z, n=n, how="MPS")
+    # The coefficients: least squares on the logs
+    root = np.sqrt(n)
+    U = np.c_[np.ones(len(x)), Z]
+    least = np.linalg.lstsq(root[:, None] * U, root * np.log(x), rcond=None)
+    np.testing.assert_allclose(model.params[2:], -least[0][1:], rtol=1e-9)
+    brought = x * np.exp(Z @ model.params[2:])
+    alone = getattr(sp, name).fit(brought, n=n, how="MPS")
+    np.testing.assert_allclose(model.params[:2], alone.params, rtol=1e-6)
+
+
+@pytest.mark.parametrize("how", HOWS)
+@pytest.mark.parametrize("name", ["Weibull", *LAWS])
+def test_without_an_effect_it_is_the_fit_of_one_sample(name, how):
+    """Two groups with the same ages."""
+    x = np.array([1.3, 2.0, 3.1, 4.7, 5.2, 8.8, 13.0])
+    fitter = {"Weibull": sp.WeibullAFT, **LAWS}[name]
+    Z = np.repeat([0.0, 1.0], len(x))[:, None]
+    model = fitter.fit(np.r_[x, x], Z, how=how)
+    one = getattr(sp, name).fit(np.r_[x, x], how=how)
+    np.testing.assert_allclose(model.params[2:], 0, atol=1e-9)
+    np.testing.assert_allclose(model.params[:2], one.params, rtol=1e-5)
 
 
 @pytest.mark.parametrize("name", LAWS)
-@pytest.mark.parametrize("how", ["MOM", "MPS"])
+@pytest.mark.parametrize("how", HOWS)
 def test_other_units_give_each_unit_the_same_law(name, how):
     x, Z, n = _sample(4)
-    dist = getattr(sp, name)
-
-    def chances(ages, given, at):
-        if how == "MOM":
-            found = moment_coefficients(ages, given, n)
-            params = two.by_moments(found, n, name)
-        else:
-            found = two.log_coefficients(ages, given, n)
-            params = two.by_spacings(found, n, dist)[0]
-        return dist.sf(at * np.exp(-given @ found.theta[1:]), *params)
-
     other = Z @ np.array([[2.0, 0.1], [-1.0, 30.0]]) + [5.0, -7.0]
+    plain = LAWS[name].fit(x, Z, n=n, how=how)
+    scaled = LAWS[name].fit(1e3 * x, other, n=n, how=how)
+    centred = LAWS[name].fit(x, other, n=n, how=how, center=True)
     np.testing.assert_allclose(
-        chances(x, Z, x), chances(1e3 * x, other, 1e3 * x), rtol=1e-7
+        plain.sf(x, Z), scaled.sf(1e3 * x, other), rtol=1e-7
     )
+    np.testing.assert_allclose(plain.sf(x, Z), centred.sf(x, other), rtol=1e-7)
 
 
 @pytest.mark.parametrize("name", LAWS)
-def test_ages_that_the_covariates_explain_leave_no_spread(name):
+@pytest.mark.parametrize("how", HOWS)
+def test_ages_that_the_covariates_explain_are_refused(name, how):
     Z = np.array([[0.1], [0.7], [1.3], [2.9]])
     x = np.exp(0.3 + 1.7 * Z[:, 0])
-    n = np.ones(4)
-    assert two.by_moments(moment_coefficients(x, Z, n), n, name) is None
-    found = two.log_coefficients(x, Z, n)
-    assert two.by_spacings(found, n, getattr(sp, name)) is None
+    with pytest.raises(ValueError, match="covariates explain the ages"):
+        LAWS[name].fit(x, Z, how=how)
 
 
-def test_a_sigma_near_its_ceiling_is_warned_of():
-    with pytest.warns(UserWarning, match=r"1.73 = sqrt\(log 20\)"):
-        two.warn_near_the_ceiling(1.35, 20)
+@pytest.mark.parametrize("name", LAWS)
+def test_the_model_says_how_its_coefficients_were_found(name):
+    x, Z, _ = _sample(5)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        # (what 20 units with sigma = 1 give on average, and one spread more)
-        two.warn_near_the_ceiling(0.75, 20)
-        two.warn_near_the_ceiling(0.75 + 0.13, 20)
+        said = repr(LAWS[name].fit(x, Z, how="MPS"))
+        plain = repr(LAWS[name].fit(x, Z, how="MOM"))
+    assert "least squares on the log ages" in said
+    assert "MOM" in plain and "Coefficients by" not in plain
+
+
+@pytest.mark.parametrize("name", LAWS)
+@pytest.mark.parametrize("how", HOWS)
+def test_the_bootstrap_holds_the_estimate(name, how):
+    x, Z, _ = _sample(6)
+    model = LAWS[name].fit(x, Z, how=how)
+    low, high = model.param_cb(
+        "coef_1", method="bootstrap", n_boot=50, random_state=1
+    )
+    assert low < model.params[3] < high
+    with pytest.raises(ValueError, match="method='bootstrap'"):
+        model.param_cb("coef_1", method="wald")
+
+
+@pytest.mark.parametrize("name", LAWS)
+def test_saved_and_restored(name):
+    x, Z, _ = _sample(7)
+    model = LAWS[name].fit(x, Z, how="MPS")
+    again = sp.from_dict(model.to_dict())
+    np.testing.assert_array_equal(model.params, again.params)
+    assert again.how == "MPS"
+    assert "least squares on the log ages" in repr(again)

@@ -1839,7 +1839,8 @@ class DataFrameRegressionMixin:
             weights, passed to ``fit`` as ``w``.
         how : {'MLE', 'MOM', 'MPS'}, optional
             How the model is fitted, as for ``fit``: ``'MOM'`` and
-            ``'MPS'`` are for ``WeibullAFT`` and ``WeibullPH``. Default
+            ``'MPS'`` are for ``WeibullAFT``, ``WeibullPH``,
+            ``LogNormalAFT`` and ``AFT(LogLogistic)``. Default
             maximum likelihood.
 
         Returns

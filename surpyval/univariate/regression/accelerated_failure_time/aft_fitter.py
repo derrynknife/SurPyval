@@ -246,16 +246,20 @@ class AFTFitter(
 
         how : {'MLE', 'MOM', 'MPS'}, optional
             How the model is fitted. ``'MLE'`` (the default) is maximum
-            likelihood. For a Weibull there are two more, for units
-            that all failed at known ages above 0, with no window and no
-            weights:
+            likelihood. For a Weibull, a LogNormal and a LogLogistic there
+            are two more, for units that all failed at known ages above 0,
+            with no window and no weights:
 
             - ``'MOM'``, moments: the coefficients make the ages, each over
               its fitted mean, 1 on average and unrelated to every
-              covariate; the shape is from how much these ratios spread.
-            - ``'MPS'``: the same coefficients; the baseline is that with
-              the highest product of spacings of the ages brought to one
-              value of the covariates.
+              covariate; the shape is from how much these ratios spread. A
+              LogLogistic gets a shape above 2, whatever the ages are. For a
+              LogNormal the moments are those of the logs of the ages, as in
+              ``LogNormal.fit``, and the answer is that of ``'MLE'``.
+            - ``'MPS'``: the same coefficients for a Weibull, and those of
+              least squares on the logs of the ages for the other two; the
+              baseline is that with the highest product of spacings of the
+              ages brought to one value of the covariates.
 
             Both have one answer, found without a search or a start. Such a
             model has bounds by the bootstrap alone, which refits by the

@@ -232,7 +232,9 @@ def test_a_window_from_zero_says_nothing():
 def test_other_regressions_have_neither(how):
     x, Z = _sample()
     for fitter in (
-        sp.LogNormalAFT,
+        sp.ExponentialAFT,
+        sp.LogNormalPH,
+        sp.AFT(sp.Gumbel),
         sp.ExponentialPH,
         sp.WeibullPO,
         sp.WeibullAH,
@@ -240,7 +242,7 @@ def test_other_regressions_have_neither(how):
         sp.ProportionalOdds,
         AcceleratedLife(sp.Weibull, Power),
     ):
-        with pytest.raises(ValueError, match="WeibullAFT.fit and WeibullPH"):
+        with pytest.raises(ValueError, match="WeibullAFT.fit, WeibullPH.fit"):
             fitter.fit(x, Z, how=how)
     for fitter in (sp.WeibullPH, sp.WeibullAFT):
         with pytest.raises((ValueError, TypeError), match="how"):
@@ -270,7 +272,7 @@ def test_from_a_frame(how):
     formula = sp.WeibullPH.fit_from_df(df, "x", formula="a + b", how=how)
     assert np.allclose(formula.params, fit.params, rtol=1e-12)
     assert formula.how == how
-    with pytest.raises(ValueError, match="WeibullAFT.fit and WeibullPH"):
+    with pytest.raises(ValueError, match="WeibullAFT.fit, WeibullPH.fit"):
         sp.WeibullPO.fit_from_df(df, "x", ["a"], how=how)
 
 

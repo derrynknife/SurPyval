@@ -1,5 +1,6 @@
-"""``how="MOM"`` and ``how="MPS"`` of the Weibull regressions (#2423): the
-checks of the data, the fit (``_direct_moments``) put in a model, and what
+"""``how="MOM"`` and ``how="MPS"`` of the regressions that have them (#2423):
+the checks of the data, the fit (``_direct_moments``, ``_direct_two_laws``) put
+in a model, and what
 such a model says where a fit by maximum likelihood would answer from its
 likelihood.
 
@@ -24,6 +25,11 @@ from ._direct_moments import (
     by_spacings,
     moment_coefficients,
     weibull_by_moments,
+)
+from ._direct_two_laws import (
+    log_coefficients,
+    loglogistic_by_moments,
+    lognormal_by_moments,
 )
 from .kinds import ACCELERATED_FAILURE_TIME, PROPORTIONAL_HAZARD
 
@@ -63,11 +69,17 @@ def _scale_moved(params: npt.NDArray, s: float) -> npt.NDArray:
         return np.array([params[0] * np.exp(s), *params[1:]])
 
 
+def _log_moved(params: npt.NDArray, s: float) -> npt.NDArray:
+    """For one whose first parameter is the mean of the log."""
+    return np.array([params[0] + s, *params[1:]])
+
+
 def _shape(params: npt.NDArray) -> float:
     return float(params[1])
 
 
 _WEIBULL = (_scale_moved, _shape)
+_LEAST_SQUARES = (log_coefficients, "least squares on the log ages")
 
 #: By family (``family_of``) and method
 LAWS: "dict[tuple[str, str], Law]" = {
@@ -77,6 +89,15 @@ LAWS: "dict[tuple[str, str], Law]" = {
     ("Weibull_", "MPS"): Law(
         moment_coefficients, "moments", by_spacings, *_WEIBULL
     ),
+    # (the moments of the logs, as in a fit of one sample)
+    ("LogNormal_", "MOM"): Law(
+        *_LEAST_SQUARES, lognormal_by_moments, _log_moved
+    ),
+    ("LogNormal_", "MPS"): Law(*_LEAST_SQUARES, by_spacings, _log_moved),
+    ("LogLogistic_", "MOM"): Law(
+        moment_coefficients, "moments", loglogistic_by_moments, _scale_moved
+    ),
+    ("LogLogistic_", "MPS"): Law(*_LEAST_SQUARES, by_spacings, _scale_moved),
 }
 
 
@@ -98,14 +119,14 @@ def by_likelihood(fitter: Any, how: Any, log_linear: bool = True) -> bool:
 
     Examples
     --------
-    >>> from surpyval import LogNormalAFT, WeibullAFT
+    >>> from surpyval import ExponentialAFT, WeibullAFT
     >>> from surpyval.univariate.regression._moment_fit import by_likelihood
     >>> by_likelihood(WeibullAFT, "MLE"), by_likelihood(WeibullAFT, "MOM")
     (True, False)
-    >>> by_likelihood(LogNormalAFT, "MOM")
+    >>> by_likelihood(ExponentialAFT, "MOM")
     Traceback (most recent call last):
         ...
-    ValueError: LogNormalAFT.fit has no how='MOM': how='MOM' and how='MPS' are for WeibullAFT.fit and WeibullPH.fit. Use how='MLE' (the default).
+    ValueError: ExponentialAFT.fit has no how='MOM': how='MOM' and how='MPS' are for WeibullAFT.fit, WeibullPH.fit, LogNormalAFT.fit and AFT(LogLogistic).fit. Use how='MLE' (the default).
     """  # noqa: E501
     if how == "MLE":
         return True
