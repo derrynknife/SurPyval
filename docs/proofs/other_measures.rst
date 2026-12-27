@@ -9,7 +9,7 @@ For each it gives the statements of :doc:`/Proofs That a Fit Has a Solution`:
 when there is a best answer, how many peaks the measure can have, whether a
 climb gets there, and what proves the fit in hand. A step that is not proven is
 marked **Not proven**, in its place. The last section lists them. Theorems 25
-and 26 were written after the others, and stand where they belong.
+to 31 and Lemma D were written after the others, and stand where they belong.
 
 "The likelihood page" is :doc:`/Proofs That a Fit Has a Solution`. Its Lemmas 1
 and 2 and its Theorems 1 to 6 are used by those names. As there, :math:`\Phi` is
@@ -178,7 +178,8 @@ With two different ages :math:`X` takes two values, whatever the offset, and
 another offset only shifts and stretches it. So the correlation is the same for
 all, and all are equally good.
 
-**How many peaks.** *More than one; the most is not known.* Failures at 0.4,
+**How many peaks.** *More than one, but with three ages one at most (Theorem
+30); the most is not known (Theorem 31).* Failures at 0.4,
 0.5, 9.5, 209.4, 351.4 and 837.2 on a LogLogistic plot, with the positions
 :math:`(i - 0.3)/(n + 0.4)`, give a correlation with three peaks: 0.93343 at an
 offset of -67.1, 0.94243 at -0.436 and 0.94699 at 0.392, with 0.93322 and
@@ -253,6 +254,229 @@ no offset is best.
 from sums of numbers with some 15 correct digits, so that it is of the order of
 :math:`10^{-15}`. The code says that there is none only where they are below
 :math:`r_0` by more than :math:`10^{-11}`.
+
+The line and the truth
+~~~~~~~~~~~~~~~~~~~~~~
+
+So far the plot was given. Here the ages come from a member of the family:
+:math:`y = u + b Z`, with :math:`Z` of the standard law :math:`\Phi`,
+:math:`b > 0`, and :math:`\Phi` one of the seven families' or the Exponential's or
+the Rayleigh's. :math:`Q` is the inverse of :math:`\Phi`, and a position :math:`p`
+is plotted at :math:`q = Q(p)`. The fitted line :math:`Y = s X + c` is the member
+with :math:`\hat b = 1 / s` and :math:`\hat u = -c / s`. With *y on x* (``rr="y"``)
+:math:`\sum (Y_i - s X_i - c)^2` is least, and with *x on y* (``rr="x"``)
+:math:`\sum (X_i - \hat u - \hat b Y_i)^2`.
+
+**Theorem 27.** (The pivot.) *Let the positions and the choice of the points depend on
+the order of the rows and on which of them failed, and on nothing else. Then*
+:math:`(\hat u, \hat b)` *of the ages* :math:`u + b z_i` *is*
+:math:`(u + b \, U^*, \; b B^*)`, *with* :math:`(U^*, B^*)` *that of the* :math:`z_i`,
+*for either direction of the line. If moreover the rows of a sample from*
+:math:`(u, b)` *have the law of* :math:`u + b` *times those of a sample from*
+:math:`(0, 1)`, *with the same failures, then the laws of*
+
+.. math::
+
+    \frac{\hat b}{b} = B^* , \qquad \frac{\hat u - u}{\hat b} = \frac{U^*}{B^*} ,
+    \qquad \frac{\hat u - (u + b z)}{\hat b} = \frac{U^* - z}{B^*}
+
+*are free of* :math:`u` *and* :math:`b`, *for every number* :math:`z`. *That is so*
+
+1. *for a complete sample;*
+2. *for one that ends at its* :math:`r`-*th failure* (*type II*), :math:`r` *set beforehand;*
+3. *where after each failure a number of units set beforehand, chosen at random among those
+   left, is taken away* (*progressive type II*).
+
+*An interval read from the* :math:`j`-*th smallest of* :math:`m` *simulated values of one of these, drawn by the same
+plan and fitted in the same way, then has a chance of exactly* :math:`j / (m + 1)` *to be missed on that side, whatever*
+:math:`m`, *with two plotted ages or more.*
+
+*Proof.* The ages :math:`u + b z_i` are in the order of the :math:`z_i`, so the points and the
+:math:`q_i` are the same. For x on y :math:`\hat b = \sum (q_i - \bar q) X_i / \sum (q_i - \bar q)^2`, and for y on x
+:math:`\hat b = \sum (X_i - \bar X)^2 / \sum (q_i - \bar q) X_i`. Either is multiplied by :math:`b` when :math:`X` is
+moved by :math:`u` and stretched by :math:`b`. In both :math:`\hat u = \bar X - \hat b \, \bar q`, which becomes
+:math:`u + b U^*`. The three ratios follow, and with the second hypothesis the :math:`z_i` have a law without
+:math:`u` and :math:`b`.
+
+*The plans.* 1 and 2 choose the rows by their ranks, and a change from :math:`Z` to :math:`u + b Z` keeps ranks. So
+does 3: who is taken away is a matter of ranks and of a draw made without looking at the ages.
+
+*The interval.* The value of the data and the :math:`m` simulated ones are independent and have one law. If that law
+has no single value of a chance above 0, each of the :math:`m + 1` is equally likely to be the :math:`j`-th smallest of all,
+and the value of the data is below the :math:`j`-th smallest simulated one with the chance :math:`j / (m + 1)`. The law has
+none: each ratio is an analytic function of the plotted :math:`z_1 < z_2 < \dots`, which have a density. Where such a
+function has one value on a set of a size above 0 it is constant, and it is not. :math:`B^*` doubles with the :math:`z_i`.
+Add a number :math:`a` to all of them: :math:`(U^* - z) / B^*` changes by :math:`a / B^*`. :math:`\blacksquare`
+
+For the Exponential and the Rayleigh, through the origin, the same holds with :math:`b` in the place of both:
+:math:`\hat b` is :math:`\sum X_i^2 / \sum q_i X_i` or :math:`\sum q_i X_i / \sum q_i^2`, and :math:`\hat b / b` has a law
+free of :math:`b`.
+
+*From the pivot to the bounds.* The second ratio gives an interval for :math:`u`, the first for :math:`b`, and the third
+for the age :math:`u + b z` by which a share :math:`\Phi(z)` has failed. For the chance of failure by an age :math:`y`
+let :math:`v = (\hat u - y) / \hat b`. As :math:`B^* > 0`, :math:`U^* - v B^* \le z` says the same as
+:math:`(U^* - z) / B^* \le v`. With :math:`z = (y - u) / b`, the true one, :math:`v` is the third ratio of the data. So
+the simulated :math:`U^* - v B^*` that are at most :math:`z` are as many as the simulated third ratios that are at most
+that of the data, and the bounds are as exact as the others.
+
+**Where it does not hold.**
+
+- *An end at an age set beforehand* (*type I*). The end :math:`L` is at :math:`(L - u) / b` on the scale of
+  :math:`Z`, which depends on the truth. The law of :math:`\hat b / b` does too. Take two units of a Weibull, both failed by
+  :math:`L`. The line goes through both points, and :math:`\hat b / b = |Z_1 - Z_2| / (q_2 - q_1)`. For a large :math:`L` the mean of
+  :math:`|Z_1 - Z_2|` is that of the size of a logistic number, :math:`2 \log 2 = 1.39`. For a small one, given that both
+  failed, :math:`(L - u) / b - Z` tends to the exponential law with the mean 1, and the mean of :math:`|Z_1 - Z_2|` to 1.
+- *Units still running at ages of their own*, by the same reason, unless their law is moved and stretched with the truth.
+- *Units found failed, intervals and windows,* whose ends are ages set by something else.
+- *Ages rounded to a grid*: ties come the more often the smaller :math:`b` is beside the step.
+- *An offset*: :math:`\log(x - \gamma)` is no change of place and scale of :math:`\log x`.
+
+*What the package does.* ``method="pivotal"`` refuses units found failed, intervals, windows and an offset. It does not
+refuse units running at their own ages, where the guide calls the bounds approximate, or ties, which it says are simulated as untied. Nor does it
+refuse an end at an age, of which the guide says nothing. Two things matter in its simulation:
+
+- *Units taken away between failures.* It draws a full sample and takes its order statistics at the ranks that the failures
+  have among all rows. In plan 3 the units taken away do not fail before the next failure: from one failure to the next the
+  cumulative hazard grows by an exponential number of the mean 1 divided by the units still on test, whatever went before.
+  A full sample's grows by one such number for each rank between, with one unit fewer each time. These differ as soon as a
+  unit is taken away before the last failure. Drawn by the units on test, the interval is exact for plan 3, and the same as now
+  for 1 and 2.
+- *Units still running that are plotted* (``on_d_is_0=True``). With plan 2 they are plotted at the age of the last failure.
+  So they have to be in the simulation. SurPyval 0.36 plotted them there at the ages at which they would have failed, and its interval was not exact.
+
+**Theorem 28.** (The two directions.) *For one plot let* :math:`r` *be the correlation of* :math:`X` *and* :math:`Y`.
+*The slope of the line by y on x is* :math:`r^2` *times that by x on y. Both go through the mean point. So the shape of a
+Weibull or a LogLogistic by* ``rr="y"`` *is never larger than that by* ``rr="x"``, *and the spread* :math:`\hat b` *never smaller; they are the
+same exactly if the points are on a line. Through the origin the same is true, with* :math:`r^2 = (\sum X Y)^2 / (\sum X^2
+\sum Y^2)`.
+
+*Proof.* With the sums of products about the means the first slope is :math:`S_{XY} / S_{XX}` and the second
+:math:`S_{YY} / S_{XY}`, as the line is :math:`X = (S_{XY} / S_{YY}) \, Y + \dots`, and :math:`S_{XY} > 0`. Their ratio is
+:math:`S_{XY}^2 / (S_{XX} S_{YY})`. :math:`\blacksquare`
+
+**Lemma D.** (The positions.) *Let* :math:`R` *failures at different ages be plotted among* :math:`n` *units, some of
+them perhaps still running at ages between. Let* :math:`Y_j` *be the number of units on test just before the* :math:`j`-*th
+failure, itself included, and* :math:`p_j` *its position. There is a* :math:`0 < \kappa \le 1` *that depends on the rule alone, such that*
+
+.. math:: \kappa \, \frac{j}{n} \le p_j \le 1 - \kappa \, \frac{R - j + 1}{R} ,
+
+*for Nelson-Aalen,* :math:`p_j = 1 - e^{-H_j}`, :math:`H_j = \sum_{i \le j} 1 / Y_i`; *for Fleming-Harrington, which is the same without ties; for
+Kaplan-Meier, but for a last failure plotted at 1, which is left out; and for* :math:`p_j = (\rho_j - A) / (n + B)` *with* :math:`A < 1`,
+:math:`A + B > 0`, *and* :math:`\rho_j` *the mean order number* (*Blom, Benard, Hazen and their like*).
+
+*Proof.* :math:`Y_i \le n`, and :math:`Y_i \ge R - i + 1`, as the later failures are still on test.
+
+*Nelson-Aalen.* :math:`H_j \ge j / n`, so :math:`p_j \ge 1 - e^{-j/n} \ge (1 - e^{-1}) j / n`. And :math:`H_j \le
+\sum_{i \le j} 1 / (R - i + 1) \le 1 + \log (R / (R - j + 1))`, so :math:`1 - p_j \ge e^{-1} (R - j + 1) / R`.
+
+*Kaplan-Meier.* :math:`1 - p_j = \prod_{i \le j} (1 - 1 / Y_i) \le e^{-H_j}`, so the first bound is as before. For
+:math:`j < R` the product is at least :math:`\prod (1 - 1/(R - i + 1)) = (R - j) / R \ge \frac12 (R - j + 1) / R`. For :math:`j = R` it is 0
+with :math:`Y_R = 1`, and that point is left out, and else at least :math:`\frac12` of the one before, or :math:`\frac12` if there is none.
+
+*Mean order numbers.* :math:`\rho_j` goes up from :math:`\rho_{j-1}` by :math:`(n + 1 - \rho_{j-1}) / (Y_j + 1)`, with :math:`\rho_0 = 0`. So
+:math:`n + 1 - \rho_j = (n + 1) \prod_{i \le j} Y_i / (Y_i + 1)`. The step is at least 1, since :math:`n + 1 - \rho_{j-1} \ge Y_j + 1`: that
+is true at the start, and :math:`n + 1 - \rho_j \ge (Y_j + 1) Y_j / (Y_j + 1) = Y_j \ge Y_{j+1} + 1`. So :math:`\rho_j \ge j`, and
+:math:`\rho_j - A \ge (1 - \max(A, 0)) \, j`. On the other side :math:`\log(1 + 1/Y_i) \le 1 / Y_i`, so :math:`(n + 1 - \rho_j) / (n + 1) \ge e^{-H_j} \ge e^{-1} (R - j + 1) / R`, and
+:math:`n + 1 - \rho_j \ge Y_j \ge 1`, so :math:`1 - p_j = (n + 1 - \rho_j + A + B - 1) / (n + B) \ge \min(1, A + B) (n + 1 - \rho_j) / (n + B)`. As
+:math:`n / (n + B)` and :math:`(n + 1) / (n + B)` are above a positive number for all :math:`n \ge 1`, both bounds hold.
+:math:`\blacksquare`
+
+**Theorem 29.** (The line goes to the truth.) *Let the ages of* :math:`n` *independent units come from* :math:`(u, b)`, *and let the positions be those of
+Lemma D. As* :math:`n \to \infty` :math:`\hat u \to u`, :math:`\hat b \to b`, *for both directions, and the correlation of the plot goes to 1, all
+with probability 1,*
+
+1. *for complete samples;*
+2. *for samples that end at the* :math:`r_n`-*th failure, if* :math:`r_n / n` *stays above some number above 0;*
+3. *for samples that end at an age* :math:`L`, *the same for all* :math:`n`, *with* :math:`\Phi((L - u) / b) > 0`;
+4. *where each unit has an age* :math:`C` *at which it is taken off if it still runs, independent of its age of failure* :math:`T`, *all*
+   :math:`(T, C)` *independent and of one law, with* :math:`P(T \le C) > 0`.
+
+*Proof.* By Theorem 27's first half the change :math:`y = u + b z` moves the line with the data. So let :math:`u = 0`, :math:`b = 1`: the plotted points are
+:math:`(z_j, Q(p_j))`, :math:`j \le R`. We show
+
+.. math:: \frac1n \sum_{j \le R} \left( z_j - Q(p_j) \right)^2 \to 0 . \qquad (*)
+
+*This is enough.* In all four cases :math:`\frac1n \sum_j g(z_j)`, for :math:`g = 1, z, z^2`, has a limit :math:`\int g \, d\mu`: :math:`\mu` is the law
+of the :math:`Z` that are seen to fail, of a mass :math:`\pi > 0` and with a density, so with a variance above 0. By :math:`(*)` and the
+Cauchy-Schwarz inequality the sums with one or two :math:`z_j` replaced by :math:`Q(p_j)` have the same limits. So :math:`S_{XX} / n`, :math:`S_{XY} / n`
+and :math:`S_{YY} / n` go to one number above 0 and the two means to one number. Then :math:`s \to 1`, :math:`c \to 0` and :math:`r \to 1`. (In case 2 this is true for each
+part of the sequence on which :math:`r_n / n` goes to some :math:`\pi`, and every part has such a part. So it is true for the whole.)
+
+*Cases 1 to 3 as case 4.* 1 is :math:`C = \infty`, 3 is :math:`C = L`. For 2 the points are the first :math:`r_n` of a complete
+sample, with the same :math:`p_j`: up to the last failure the numbers on test are those of the complete one. (A mean order number depends on the units on test and :math:`n` alone.)
+So the sum in :math:`(*)` is part of that of case 1, and the limits are over the :math:`Z` up to :math:`Q(\pi)`.
+
+*The proof of* :math:`(*)` *in case 4.* :math:`Q(p_j)` is between :math:`Q(\kappa j / n)` and :math:`Q(1 - \kappa (R - j + 1) / R)` by Lemma D. Let :math:`0 < \delta < \frac14`.
+
+*The two tails,* :math:`j \le \delta R` and :math:`j > (1 - \delta) R`. On the first, :math:`Q(p_j)^2 \le Q(\kappa j / n)^2 + Q(1 - \kappa (1 - \delta))^2`, and the sum over :math:`j`, divided by :math:`n`,
+is at most :math:`2 \int_0^{\delta} Q(\kappa t)^2 dt + \delta \, Q(1 - \kappa (1 - \delta))^2 + o(1)`; here a single term :math:`Q(\kappa / n)^2 / n` goes to 0, and where :math:`\kappa j / n` is small enough
+:math:`Q^2` falls, so each other term is less than the integral over the step before it. The second tail is the same with the other bound and
+:math:`t = (R - j + 1) / R`, as :math:`p_j \ge \kappa (1 - \delta) \pi / 2` there for large :math:`n`. As :math:`\int_0^1 Q^2 < \infty`, both go to 0 with :math:`\delta`: a logistic, a normal and an extreme value have a second moment. The :math:`z_j` of
+the tails are at most :math:`2 \delta n + 2` of :math:`n` independent numbers. For any :math:`M` their squares add up to at most :math:`(2 \delta n + 2) M^2 + \sum_{|Z_i| > M} Z_i^2`, which divided by
+:math:`n` goes to :math:`2 \delta M^2 + E[Z^2; |Z| > M]`. Choose :math:`M` first, then :math:`\delta`: that is as small as we please.
+
+*The middle.* Let :math:`N(z)` be the number of failures up to :math:`z` and :math:`Y(z)` that on test at :math:`z`. By the theorem of Glivenko and Cantelli
+:math:`N / n \to F_1` and :math:`Y / n \to \bar G`, both uniformly, with :math:`F_1(z) = P(T \le z, T \le C)`, continuous, and :math:`\bar G(z) = P(T \ge z, C \ge z)`. The middle failures are, for large :math:`n`, on a stretch :math:`[a_1, a_2]` with :math:`F_1(a_1) > 0` and
+:math:`F_1(a_2) < F_1(\infty)`. So :math:`\bar G(a_2) > 0`, and :math:`\Phi` is between two numbers inside :math:`(0, 1)` on it. For :math:`z \le a_2`
+
+.. math::
+
+    H(z) = \int_{-\infty}^{z} \frac{dN}{Y} \to \int_{-\infty}^z \frac{dF_1}{\bar G} = \int_{-\infty}^z \frac{P(C \ge t) \, d\Phi(t)}{(1 - \Phi(t)) \, P(C \ge t)} = - \log (1 - \Phi(z)) ,
+
+uniformly: :math:`n / Y` goes to :math:`1 / \bar G` uniformly there, and :math:`\int (1 / \bar G) \, d(N / n - F_1)` is at most :math:`2 / \bar G(a_2)` times the largest :math:`|N / n - F_1|`, by parts, as
+:math:`1 / \bar G` rises. So Nelson-Aalen's :math:`p_j` goes to :math:`\Phi(z_j)`, uniformly over the middle. For the others :math:`- \log(1 - 1/Y_i)` and :math:`\log(1 + 1/Y_i)` are within :math:`1 / Y_i^2` of
+:math:`1 / Y_i` for :math:`Y_i \ge 2`, and :math:`\sum 1 / Y_i^2` over the ages up to :math:`a_2` is of the order of :math:`1 / n`; and :math:`A, B` add another :math:`1 / n`. :math:`Q` is uniformly continuous between two numbers inside
+:math:`(0, 1)`, so :math:`Q(p_j) - z_j \to 0` uniformly, and the middle part of :math:`(*)` goes to 0 for each :math:`\delta`. :math:`\blacksquare`
+
+For the Exponential and the Rayleigh the proof is the same, with sums that are not about the means.
+
+*If the family is wrong.* For complete samples of a continuous law :math:`G` with a second moment on the scale of :math:`X` the same proof gives the line of the points :math:`(G^{-1}(t), Q(t))`, :math:`t` spread evenly over
+:math:`(0, 1)`. By x on y that is the member with the least :math:`\int_0^1 (G^{-1} - \hat u - \hat b \, Q)^2 dt`: the nearest one to :math:`G` by the distance between quantiles.
+
+The theorem is about plots of the failures alone. With ``on_d_is_0=True`` the units still running are points too, and it does not speak of those.
+
+**Not proven:** the theorem for late entry, where the failures that are left need not be on test at an earlier failure and Lemma D's second bound fails; and with
+censoring for the positions with :math:`A + B = 0` or :math:`A = 1`, and the exact median ranks.
+
+How many peaks over the offset
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+**Theorem 30.** (Three ages.) *Let the plotted ages be* :math:`x_1 < x_2 < x_3`, *each perhaps of several points, and* :math:`\bar q_1 < \bar q_2 < \bar q_3` *the means of*
+:math:`Y` *at them. Then* :math:`r(\gamma)` *has one peak at most, at the* :math:`\gamma` *with*
+
+.. math:: \rho(\gamma) := \frac{\log (x_3 - \gamma) - \log (x_2 - \gamma)}{\log (x_2 - \gamma) - \log (x_1 - \gamma)} = \frac{\bar q_3 - \bar q_2}{\bar q_2 - \bar q_1} =: \rho^* ,
+
+*where the line goes through all three mean points. There is such a* :math:`\gamma < E` *exactly if* :math:`\rho(E) < \rho^* < (x_3 - x_2) / (x_2 - x_1)`, *with*
+:math:`\rho(x_1) = 0`. *Otherwise there is no best offset.*
+
+*Proof.* :math:`\rho` is :math:`\int_{x_2}^{x_3} w \, dv / \int_{x_1}^{x_2} w \, dv` with :math:`w = 1 / (v - \gamma)`. As :math:`\partial w / \partial \gamma = w^2`, the slope of its log in :math:`\gamma` is the mean of :math:`w` over the
+later stretch, under the weight :math:`w`, less that over the earlier one. :math:`w` falls in :math:`v`, so it is below 0. :math:`\rho` falls strictly, from the ratio of the lengths at
+:math:`\gamma = -\infty` to 0 at :math:`x_1`.
+
+The vectors that depend on the age alone, about their mean, are a plane. In :math:`\langle X, Y \rangle` only the part of :math:`Y` in it counts, :math:`V`, with the values :math:`\bar q_i` less the mean. So :math:`r` is :math:`|V| / |Y|` times the cosine of the angle from
+:math:`X` to :math:`V`. But for a shift and a stretch, :math:`X` has the values :math:`(0, 1, 1 + \rho)`. Its direction is that of :math:`e_1 + \rho e_2`, where :math:`e_1`, :math:`e_2` are :math:`(0, 1, 1)` and :math:`(0, 0, 1)` about their means, two directions less than half a turn apart. It turns one way as :math:`\rho` changes, and stays between them. :math:`V` is between them
+too, at :math:`\rho^*`. So the angle to :math:`V` falls until :math:`\rho = \rho^*` and rises after it, and stays below half a turn, where the cosine falls. :math:`\blacksquare`
+
+**Theorem 31.** (A most for each number of ages.) *For plots of* :math:`k \ge 3` *different ages the number of peaks of* :math:`r(\gamma)` *is below a number that depends on* :math:`k` *alone: not on the ages, the positions or the family.*
+
+*Proof.* Let :math:`L_i = \log(x_i - \gamma)` for the ages. The slope of :math:`r` in :math:`\gamma` has the sign of
+
+.. math:: g(\gamma) = \langle X', Y \rangle \, |X|^2 - \langle X, Y \rangle \, \langle X, X' \rangle ,
+
+all about the means, with :math:`X = (L_i)` and :math:`X' = (-1 / (x_i - \gamma))`. That is a sum of products of at most two of the :math:`L_i`, each with a rational function of :math:`\gamma` before it, whose degree is bounded in terms of :math:`k` and whose poles are at the
+:math:`x_i`. (Points at one age are one term, with their number and the mean of :math:`Y` as numbers.) On :math:`\gamma < x_1` :math:`g` is analytic, and not 0 everywhere, as :math:`r` rises next to :math:`x_1` (the proof of Theorem 2). A peak is a zero of :math:`g`.
+
+*Claim.* A sum :math:`g = \sum_m R_m m`, over products :math:`m` of at most :math:`d` of the :math:`L_i`, with rational :math:`R_m` of degree at most :math:`D`, that is not 0 everywhere, has on any open interval below :math:`x_1` without a pole of the :math:`R_m` at most a number of zeros that
+depends on :math:`k, d, D` and nothing else. By induction on the number of products of the highest degree in the sum, and on that degree. If only :math:`m = 1` is left, :math:`g` is rational and has at most :math:`D` zeros. If not, let :math:`m_0` be a
+product of the highest degree with :math:`R_{m_0} \ne 0`. It has at most :math:`D` zeros, which cut the interval into at most :math:`D + 1`. On each of these :math:`h = g / R_{m_0}` has the zeros of :math:`g`. In its slope
+
+.. math:: h' = \sum_m \left[ \left( \frac{R_m}{R_{m_0}} \right)' m + \frac{R_m}{R_{m_0}} \, m' \right]
+
+:math:`m_0` itself does not appear, and :math:`m'` is a sum of products of one factor fewer times :math:`-1 / (x_i - \gamma)`. So :math:`h'` has one product of the highest degree fewer, no new one of that degree, and rational functions of a degree bounded in terms of :math:`D` and :math:`k`, without
+poles on the piece. If :math:`h'` is 0 everywhere, :math:`h` is a constant other than 0 and has no zero. If not, :math:`h` has at most one zero more than :math:`h'` (Rolle), and the claim holds for :math:`h'`. With the at most :math:`D` cuts themselves the claim follows for :math:`g`. There are finitely many
+products, so the induction ends. :math:`\blacksquare`
+
+The number that this proof gives is enormous, and has not been worked out. **Not known:** the most for any :math:`k \ge 4`, and whether the Weibull's positions, which are those of an extreme value, allow fewer than the others. The example above has three peaks on six ages for a LogLogistic.
 
 
 Moments (``MOM``)
@@ -1331,7 +1555,9 @@ of. Any other fit says "argued", or "not known".
   Rayleigh, and none for a Uniform or any other family by spacings; and the
   plots of Theorems 1 to 3, which take the plotted positions as they are given.
   Moments and least squares refuse it.
-- *An offset*: Theorems 2, 3, 5 and 10 to 15.
+- *An offset*: Theorems 2, 3, 5, 10 to 15, 30 and 31.
+- *A sample from a member of the family*: Theorems 27 and 29, for the plans that they name. They say nothing of one
+  fit in hand. Theorem 28 is about any plot.
 - *A parameter held at a value*: only that a fit by spacings is the best on what
   is left (Theorem 6 and the paragraph on it). That there is a best answer is
   then not claimed by a theorem.
@@ -1343,7 +1569,8 @@ of. Any other fit says "argued", or "not known".
 What is not proven here
 -----------------------
 
-- *Plots:* the most peaks over the offsets; a bound on rounding in the ceilings.
+- *Plots:* the most peaks over the offsets of four ages or more; a bound on rounding in the ceilings; that
+  the line goes to the truth with late entry, and with censoring for some positions.
 - *Moments:* that the search has no other low point; how far the parameters are
   from the solution when the moments nearly match; a fixed parameter; the
   families with three parameters or more.
