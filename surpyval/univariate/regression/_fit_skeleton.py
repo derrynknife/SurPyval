@@ -1763,7 +1763,11 @@ def has_survivors(data: Any) -> bool:
     """Whether any unit of ``data`` was still running at the end of its
     watch: with none, no covariate separates the failures from the rest.
     (``True`` where the data are not at hand.)"""
-    return data is None or not np.all(known_to_have_failed(data.c, data.t))
+    if data is None:
+        return True
+    # (the rows of a frailty fit have no right truncation, and so no ``t``)
+    t = getattr(data, "t", None)
+    return not np.all(known_to_have_failed(data.c, t))
 
 
 def _no_maximum_message(

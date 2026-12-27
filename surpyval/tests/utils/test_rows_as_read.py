@@ -5,6 +5,7 @@ same answers: the likelihood, and whatever counts failures or asks when they
 were."""
 
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -13,7 +14,11 @@ import surpyval as sp
 from surpyval import ItemLifetime, SurpyvalData
 from surpyval.ml import SurvivalTree
 from surpyval.multistate import ParametricMultiState, TransitionMatrix
-from surpyval.multivariate import Clayton, MultivariateSurpyvalData
+from surpyval.multivariate import (
+    Clayton,
+    CopulaRegression,
+    MultivariateSurpyvalData,
+)
 from surpyval.univariate.information_criteria import ic_sample_size
 from surpyval.utils.rows_as_read import codes_as_read, rows_as_read
 from surpyval.utils.warnings import ignoring_warnings
@@ -181,12 +186,33 @@ def test_issue_2441_copula():
     margins = [sp.Weibull, sp.Weibull]
     a = Clayton.fit(x, margins=margins, c=c, t=t)
     b = Clayton.fit(x, margins=margins, c=2 * c, t=t, xl=x, xr=xr)
+    # (the margins are fitted to the data as given, each search to its own
+    # stop, some 1e-7 apart in the parameters)
     np.testing.assert_allclose(a.params, b.params, rtol=1e-6)
-    assert a.neg_ll() == pytest.approx(b.neg_ll(), abs=1e-6)
-    assert a.bic() == pytest.approx(b.bic(), abs=1e-6)
+    assert a.neg_ll() == pytest.approx(b.neg_ll(), abs=1e-4)
+    assert a.bic() == pytest.approx(b.bic(), abs=1e-4)
     data = MultivariateSurpyvalData(x, c=c, t=t)
     np.testing.assert_array_equal(data.c, c)
     np.testing.assert_array_equal(data.dimension(0)[1], 2 * c[:, 0])
+
+
+def test_issue_2441_copula_regression():
+    rng = np.random.default_rng(4)
+    life = rng.weibull(2, (40, 2)) * 8
+    life[:, 1] = life.mean(axis=1)
+    c, t = np.zeros((40, 2), int), np.full((40, 2, 2), [-inf, inf])
+    # Two pairs of which nothing but the windows says that either failed
+    c[:2] = 1
+    x = np.where(c == 1, 0.7 * life, life)
+    t[:2, :, 1] = life[:2] + 2
+    ranges = {"c": 2 * c, "xl": x, "xr": np.where(c == 1, t[..., 1], x)}
+    how = {"copula": Clayton, "margins": sp.WeibullPH, "t": t}
+    Z = [np.linspace(-1, 1, 40)[:, None]] * 2
+    a = CopulaRegression.fit(x, Z=Z, c=c, **how)
+    b = CopulaRegression.fit(x, Z=Z, **ranges, **how)
+    assert a.neg_ll() == pytest.approx(b.neg_ll(), abs=1e-4)
+    # (it was of 38 pairs, not 40)
+    assert a.bic() == pytest.approx(b.bic(), abs=1e-4)
 
 
 def test_issue_2441_multi_state():
@@ -274,3 +300,256 @@ def test_one_mode_of_a_unit_that_failed_by_its_cut_off(by_record):
     assert running.relabel_event_types({"B": "C"}).c.tolist() == (
         running.c.tolist()
     )
+
+
+# -- each place that asks which units failed ---------------------------------
+def _quiet(fit, *args, **kwargs):
+    with ignoring_warnings():
+        return fit(*args, **kwargs)
+
+
+#: The last unit failed by 3, before every failure at a known age
+EARLY = _both([5.0, 6, 8, 1], [0, 0, 0, 1], [inf, inf, inf, 3])
+#: No failure at a known age
+NONE_SEEN = _both([2.0, 3, 5, 6], [1] * 4, [4.0, 6, 9, 9])
+#: Every unit failed, at a known age or by its cut-off
+ALL_FAILED = _both(np.arange(1.0, 25), [0, 0, 1] * 8, [inf, inf, 30.0] * 8)
+
+
+def _data(d, **more):
+    return sp.SurpyvalData(**d, **more)
+
+
+def _bayes_offset(d):
+    from surpyval.bayes.fitting import _offset_upper
+
+    assert _offset_upper(_data(d), False) == 3.0
+
+
+def _bayes_offset_zeros(d):
+    from surpyval.bayes.fitting import _offset_upper
+
+    d = {k: np.append(v, v[:1], axis=0) for k, v in d.items()}
+    d["x"][-1] = 0.0
+    assert _offset_upper(_data(d), True) == 3.0
+
+
+def _mpp_offset(d):
+    from surpyval.univariate.parametric.fitters.mpp import _offset_cap
+
+    data = _data(d)
+    assert _offset_cap(data.x, data.c, data.t) == 3.0
+
+
+def _held_offset(d):
+    from surpyval.univariate.parametric._function_check import plain_problem
+
+    model = _quiet(sp.Weibull.fit, **d, offset=True)
+    offset, *_ = plain_problem(model, "sf", 4.0)._make().coordinates
+    assert offset.before == 3.0
+
+
+def _other_fit_lives(d):
+    from surpyval.univariate.parametric._likelihood_ratio_extended import (
+        ExtendedLikelihoodRatio,
+    )
+    from surpyval.univariate.parametric._lr_other_fit import ByPlace
+
+    model = _quiet(sp.Weibull.fit, **d, offset=True)
+    searches = ExtendedLikelihoodRatio(model)
+    lives = ByPlace(searches, searches._core_idx[0], (None,) * 3).lives
+    assert sorted(lives) == [2.0, 5.0, 6.0, 8.0]
+
+
+@pytest.mark.parametrize(
+    "check",
+    [
+        _bayes_offset,
+        _bayes_offset_zeros,
+        _mpp_offset,
+        _held_offset,
+        _other_fit_lives,
+    ],
+)
+def test_issue_2441_a_failure_by_the_cut_off_is_before_the_others(check):
+    for d in EARLY:
+        check(d)
+
+
+def test_issue_2441_the_share_that_failed():
+    from surpyval.univariate.parametric._likelihood_ratio_extended import (
+        ExtendedLikelihoodRatio,
+    )
+
+    for d in (RUNNING, RANGES):
+        model = _quiet(sp.Weibull.fit, **d, lfp=True)
+        share = ExtendedLikelihoodRatio(model)._lr_failed_share()
+        # (every unit failed, so no share did not)
+        assert share is None
+    more = _both([*X, 9.0], [*C, 1], [*TR, inf])
+    for d in more:
+        model = _quiet(sp.Weibull.fit, **d, lfp=True)
+        share = ExtendedLikelihoodRatio(model)._lr_failed_share()
+        assert share == pytest.approx(8 / 9)
+
+
+def _bayes_life(d):
+    from surpyval.bayes.fitting import _has_failure_information
+
+    assert _has_failure_information(_data(d))
+
+
+def _bayes_words(d):
+    from surpyval.bayes.prior import _data_words
+
+    assert _data_words(_data(d)) == "4 items, 4 with failure information"
+
+
+#: Improper priors on some parameters, as the checks of a fit see them
+FLAT = SimpleNamespace(improper_names=["a"], free_names=["a", "b"])
+
+
+def _bayes_regression(d):
+    from surpyval.bayes.regression import _check_flat
+
+    _check_flat(None, _data(d), FLAT)
+
+
+def _bayes_spline(d):
+    from surpyval.bayes.spline import SplineTarget
+
+    asked = SimpleNamespace(data=_data(d), mle=None)
+    SplineTarget.check_flat(asked, FLAT)
+
+
+def _cox(d):
+    from surpyval.univariate.regression.proportional_hazards.cox_npmle import (
+        parse,
+    )
+
+    Z = np.array([[0.0], [1.0], [0.5], [0.2]])
+    _, causes, single = parse(
+        d["x"], Z, d["c"], None, None, d["tr"], None, "refuse"
+    )
+    assert single and causes == [None]
+
+
+def _survivors(d):
+    from surpyval.univariate.regression._fit_skeleton import has_survivors
+
+    assert not has_survivors(_data(d))
+    assert has_survivors(_data({"x": [1.0, 2.0], "c": [0, 1]}))
+
+
+@pytest.mark.parametrize(
+    "check",
+    [
+        _bayes_life,
+        _bayes_words,
+        _bayes_regression,
+        _bayes_spline,
+        _cox,
+        _survivors,
+    ],
+)
+def test_issue_2441_units_failed_by_their_cut_offs_are_failures(check):
+    """Data of units that all failed by their cut-offs is not data with no
+    failure: a fit does not refuse it as that."""
+    for d in NONE_SEEN:
+        check(d)
+
+
+def test_issue_2441_the_unit_of_an_additive_hazards_prior():
+    from surpyval.bayes.regression import _hazard_unit
+
+    a, b = (_hazard_unit(_data(d)) for d in (RUNNING, RANGES))
+    assert a == pytest.approx(b, rel=1e-12)
+
+
+def test_issue_2441_alternatives_of_a_life_distribution():
+    # 24 failures are enough for a mixture, and none is left that never
+    # fails
+    tables = [
+        _quiet(lambda d=d: sp.Weibull.fit(**d).diagnose()).table
+        for d in ALL_FAILED
+    ]
+    a, b = (list(t["test"]) for t in tables)
+    assert a == b
+    assert "AIC: mixture of two" in a
+    assert "AIC: limited failure population" not in a
+
+
+def _accelerated(d):
+    Z = np.repeat([1.0, 2.0, 3.0], 8)
+    return _quiet(
+        sp.AcceleratedLife(sp.Weibull, sp.life_models.Power).fit, **d, Z=Z
+    )
+
+
+#: At the third stress one failure is at a known age
+STRESSES = _both(
+    [6.0, 8, 9, 11, 12, 14, 15, 18]
+    + [3.0, 4, 5, 5.5, 6, 7, 8, 9]
+    + [2.0, 1, 1.5, 2, 2.5, 3, 3.5, 4],
+    [0] * 16 + [0] + [1] * 7,
+    [inf] * 17 + [2.0, 3, 4, 4, 5, 6, 7],
+)
+
+
+def test_issue_2441_stress_levels_with_failures():
+    from surpyval.diagnostics.accelerated_life import _levels
+
+    models = [_accelerated(d) for d in STRESSES]
+    for model in models:
+        asked = SimpleNamespace(
+            model=model, cached=lambda name, compute: compute()
+        )
+        assert _levels(asked)["failures"].tolist() == [8, 8, 8]
+    a, b = (_quiet(m.common_shape_test) for m in models)
+    assert a["df"] == b["df"] == 2
+    assert a["statistic"] == pytest.approx(b["statistic"], rel=1e-4)
+
+
+def test_issue_2441_a_far_start():
+    from surpyval.univariate.regression._far_start import far_start
+    from surpyval.univariate.regression._no_maximum import (
+        PROPORTIONAL_HAZARD,
+    )
+
+    running, ranges = _regression()
+    a, b = (
+        far_start(PROPORTIONAL_HAZARD, sp.LogNormal, _data(d), np.ones(2))
+        for d in (running, ranges)
+    )
+    assert a is not None and b is not None
+    np.testing.assert_allclose(a.params, b.params, rtol=1e-4)
+    assert a.deep == pytest.approx(b.deep, rel=1e-4)
+
+
+def test_issue_2441_a_feature_is_chosen_with_the_failures_there_are():
+    from surpyval.ml.forest.conditional_inference import ctree_select
+
+    # Three failures at each side of the cut, one of them at a known age
+    for d in _both(
+        [2.0, 3, 4, 7, 8, 9], [0, 1, 1] * 2, [inf, 5, 6, inf, 12, 12]
+    ):
+        Z = np.array([[0.0], [0], [0], [1], [1], [1]])
+        chosen, _ = ctree_select(_data(d), Z, "non-parametric", 1, 3, [0])
+        assert chosen == 0
+
+
+def test_issue_2441_a_group_that_failed_by_its_cut_offs_is_not_quiet():
+    pm = pytest.importorskip("pymc")
+    from surpyval.pymc import pooled_likelihood
+
+    more = _both([5.0, 6, 8, 2, 3], [0, 0, 0, 1, 1], [inf, inf, inf, 7, 9])
+    for d in more:
+        with pm.Model(), warnings.catch_warnings():
+            warnings.filterwarnings("error", message=".*no failures")
+            pooled_likelihood(
+                sp.Weibull,
+                **d,
+                group=["a", "a", "a", "b", "b"],
+                pool={"alpha": (2.0, 1.0)},
+                shared={"beta": 2.0},
+            )
