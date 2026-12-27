@@ -510,11 +510,10 @@ def test_other_methods_keep_the_count(how):
         (sp.InverseGaussian, dict(lfp=True)),
         (sp.Weibull, dict(offset=True, lfp=True)),
         (sp.Weibull, dict(tl=[0, 10, 0])),
-        (sp.ExpoWeibull, {}),
-        (sp.GeneralizedGamma, {}),
+        (sp.ExpoWeibull, dict(lfp=True)),
         (sp.GeneralizedF, {}),
         (sp.Discretize(sp.Beta), {}),
-        (sp.Discretize(sp.ExpoWeibull), {}),
+        (sp.Discretize(sp.ExpoWeibull), dict(lfp=True)),
     ],
 )
 def test_a_fit_the_tests_do_not_cover_is_not_read(dist, options):

@@ -928,7 +928,7 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             data,
             maps,
             free,
-            self._gamma_lives(data),
+            lives_of=self._gamma_lives(data),
         )
         if verdict.gap is None:
             return verdict._replace(res=res)

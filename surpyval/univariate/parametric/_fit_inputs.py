@@ -20,6 +20,7 @@ import surpyval
 from surpyval.utils.aliases import canonical_name, is_own, ours_behind
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     NoFiniteMaximumError,
     fitted_anyway,
     maximum_warnings_quiet,
@@ -406,14 +407,18 @@ class FitInputsMixin:
             surv_data, n_free, plain=not (offset or lfp or zi)
         )
         if distinct is not None:
-            raise NoFiniteMaximumError(
-                f"{self.name} has {n_free} free parameter(s) but the data "
-                f"contains only {distinct} distinct non-right-censored "
-                f"value(s), too few to pin that many parameters down. "
-                f"Provide more distinct observations, fix a parameter "
-                f"with `fixed=`, or choose a distribution with fewer "
-                f"parameters."
-            )
+            raise NoFiniteMaximumError(self._too_few(n_free, distinct))
+
+    def _too_few(self, n_free: int, distinct: int | None) -> str:
+        """Why the count of :meth:`_check_identifiable` refuses data."""
+        return (
+            f"{self.name} has {n_free} free parameter(s) but the data "
+            f"contains only {distinct} distinct non-right-censored "
+            f"value(s), too few to pin that many parameters down. "
+            f"Provide more distinct observations, fix a parameter "
+            f"with `fixed=`, or choose a distribution with fewer "
+            f"parameters."
+        )
 
     def _refuse_without_maximum(
         self,
@@ -440,6 +445,55 @@ class FitInputsMixin:
         wanted = maximum_warnings_quiet() or fitted_anyway()
         if answer.limit is None or not wanted:
             raise NoFiniteMaximumError(answer.refusal)
+
+    def _refuse_without_a_peak(
+        self, surv_data: SurpyvalData, results: dict, maximum: str, plain: bool
+    ) -> LimitLaw | None:
+        """After the search of a ``plain`` maximum-likelihood fit: refuse data
+        proven to have no maximum where it did not end at an ordinary peak
+        (``Answer.peak_stays``); where it did, the law that is above it. So
+        too data of few distinct failures of which nothing is proven
+        (``Answer.few``), but by the count, which claims nothing."""
+        answer = read_data(self, surv_data) if plain else None
+        if answer is None or not (answer.peak_stays or answer.few):
+            return None
+        ran_off = ("_runaway", "_falling_to_0", "_placed")
+        # (a fit as high as the law is next to it, not at a peak below it)
+        at_the_law = (
+            answer.limit is not None
+            and abs(answer.limit.log_likelihood + results["_neg_ll"]) <= 1e-6
+        )
+        at_a_peak = (
+            maximum in PASSED_CHECKS
+            and not at_the_law
+            and not any(results.get(name) for name in ran_off)
+        )
+        if answer.few:
+            if not at_a_peak:
+                distinct = too_few_distinct(surv_data, self.k)
+                raise NoFiniteMaximumError(self._too_few(self.k, distinct))
+            assert answer.limit is not None
+            beaten = answer.limit.beaten_by(-float(results["_neg_ll"]))
+            return None if beaten else answer.limit
+        wanted = maximum_warnings_quiet() or fitted_anyway()
+        if not (at_a_peak or wanted):
+            raise NoFiniteMaximumError(str(answer.refusal))
+        return answer.limit
+
+    def _warn_of_a_proven_limit(self, limit: LimitLaw | None) -> bool:
+        """Warn, and return ``True``, where the fit is proven to be below
+        ``limit`` (:meth:`_refuse_without_a_peak`) and its family's own
+        comparison saw no difference."""
+        if limit is None:
+            return False
+        warn_local_maximum(
+            f"no {self.name} is the most likely on this data: the likelihood "
+            f"is higher towards {limit.what}",
+            "The standard errors and the bounds describe the likelihood "
+            "around the reported parameters only",
+            limit.advice,
+        )
+        return True
 
     def _limit_above(
         self, surv_data: SurpyvalData, results: dict, told: dict
@@ -473,7 +527,7 @@ class FitInputsMixin:
         )
         return answer, at_a_peak
 
-    def _refuse_without_a_peak(
+    def _refuse_share_without_a_peak(
         self, surv_data: SurpyvalData, results: dict, told: dict
     ) -> LimitLaw | None:
         """After the search of a maximum-likelihood fit: the law above it,
@@ -492,7 +546,7 @@ class FitInputsMixin:
         self, limit: LimitLaw | None, results: dict
     ) -> bool:
         """Warn, and return ``True``, where the fit is at a peak that
-        ``limit`` is above (:meth:`_refuse_without_a_peak`)."""
+        ``limit`` is above (:meth:`_refuse_share_without_a_peak`)."""
         if limit is None:
             return False
         warn_local_maximum(

@@ -669,6 +669,59 @@ STOPPED_SHORT = {
 }
 
 
+#: Whether it is shown that the data have no maximum, asked where a warning
+#: says so; ``None`` where the one that warns has seen to it.
+_SHOWN: contextvars.ContextVar["Callable[[], bool] | None"] = (
+    contextvars.ContextVar("surpyval_no_maximum_shown", default=None)
+)
+#: What a warning says besides, where it is not
+NOT_KNOWN = (
+    " The fit is no better than that limit, and whether these data have a "
+    "maximum is not known."
+)
+
+
+def said_of_none(text: str) -> "tuple[str, str] | None":
+    """What a warning by :func:`warn_no_maximum` begins with and goes on to
+    say, for a model that gives it as its own; ``None`` for another text.
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum import said_of_none
+    >>> said_of_none("No finite maximum found: theta runs away.")
+    ('No finite maximum found: ', 'theta runs away.')
+    >>> said_of_none("Something else.")
+    """
+    for start in ("No finite maximum: ", "No finite maximum found: "):
+        if text.startswith(start):
+            return start, text[len(start) :]
+    return None
+
+
+@contextlib.contextmanager
+def none_only_if(shown: "Callable[[], bool]") -> Iterator[None]:
+    """Inside the block :func:`warn_no_maximum` says that there is no maximum
+    only where ``shown()``; else that none was found, that the fit is no better
+    than its limit, and that whether there is one is not known.
+
+    Examples
+    --------
+    >>> import warnings
+    >>> from surpyval.utils.no_maximum import none_only_if, warn_no_maximum
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter("always")
+    ...     with none_only_if(lambda: False):
+    ...         warn_no_maximum("theta runs away", "It means nothing", "stop")
+    >>> str(caught[0].message)[:42]
+    'No finite maximum found: theta runs away. '
+    """
+    token = _SHOWN.set(shown)
+    try:
+        yield
+    finally:
+        _SHOWN.reset(token)
+
+
 def warn_no_maximum(what: str, consequence: str, advice: str) -> None:
     """Warn that a fit's likelihood has no finite maximum.
 
@@ -704,8 +757,12 @@ def warn_no_maximum(what: str, consequence: str, advice: str) -> None:
     exists = _ASK_FIRST.get()
     if _QUIET.get() or (exists is not None and exists()):
         return
+    shown = _SHOWN.get()
+    found, but = (
+        ("", "") if shown is None or shown() else (" found", NOT_KNOWN)
+    )
     warnings.warn(
-        f"No finite maximum: {what}. {consequence}; {advice}.",
+        f"No finite maximum{found}: {what}.{but} {consequence}; {advice}.",
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
@@ -722,7 +779,7 @@ def reason_of(said: str) -> str:
     'all failed at 1'
     """
     said = said.partition("on this data: ")[2] or said
-    said = said.removeprefix("No finite maximum: ")
+    said = (said_of_none(said) or ("", said))[1]
     return re.split(r"\.\s+(?=[A-Z])", said)[0].rstrip(".")
 
 
@@ -946,12 +1003,18 @@ def no_maximum_refusal(
     return f"The {name} likelihood {wrong} on this data: {why}. {advice}."
 
 
+def _fix(spread: str) -> str:
+    """How to hold ``spread``, a parameter or two ("beta and mu")."""
+    held = ", ".join(f"'{name}': ..." for name in spread.split(" and "))
+    return f"fix {spread} with `fixed={{{held}}}`"
+
+
 def one_time_refusal(
     name: str, when: str, spread: str, of: str = "every observation"
 ) -> str:
     """The refusal of data that one failure time ``when`` explains
-    ("100", "any time after 150"). ``spread`` is the parameter to fix, and
-    ``of`` says which rows the time explains."""
+    ("100", "any time after 150"). ``spread`` is the parameter to fix, or
+    two ("beta and mu"), and ``of`` says which rows the time explains."""
     return no_maximum_refusal(
         name,
         f"a single failure time ({when}) is consistent with {of}, "
@@ -959,7 +1022,7 @@ def one_time_refusal(
         "explains the data ever better, and the fit would run off to a "
         "degenerate spike",
         "Provide observations that disagree about when the failures "
-        f"happened, or fix {spread} with `fixed={{'{spread}': ...}}`",
+        f"happened, or {_fix(spread)}",
     )
 
 
@@ -987,7 +1050,7 @@ def touching_refusal(
         name,
         why + f", and no {name} reaches that limit",
         "Provide observations that disagree about when the failures "
-        f"happened, or fix {spread} with `fixed={{'{spread}': ...}}`",
+        f"happened, or {_fix(spread)}",
     )
 
 
@@ -1013,8 +1076,7 @@ def one_age_refusal(
         f"every unit was only seen to have failed by {at:g} or to have "
         f"lasted past it, so every {name} with a chance of failure of "
         f"{share:.3g} by {at:g}{seen} fits equally well",
-        "Provide observations at a second age, or fix "
-        f"{spread} with `fixed={{'{spread}': ...}}`",
+        f"Provide observations at a second age, or {_fix(spread)}",
         # (the highest value is reached, by a whole curve of parameters)
         "has no single best answer",
     )

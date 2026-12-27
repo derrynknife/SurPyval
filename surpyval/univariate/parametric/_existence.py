@@ -25,6 +25,7 @@ from ._maximum_exists import (
     failure_ranges,
     read_data,
 )
+from ._maximum_on_request import theorem_of
 from ._start_stop import joined_rows
 from .fitters._curve_ceiling import ceiling_above, is_there_a_best
 from .fitters._one_curve import curve_of, peaks_of
@@ -188,12 +189,24 @@ def _share_alone(model: Any) -> bool:
     return bool(model.lfp and not others and not model._user_fixed_idx())
 
 
+_LARGER = ("GeneralizedGamma_", "ExpoWeibull_")
+
+
+def _without_options(model: Any) -> bool:
+    """Whether every parameter was free, on data without windows."""
+    options = model.offset or model.lfp or model.zi or model.hr != 1
+    windows = np.any(np.isfinite(np.asarray(model.surv_data.t)))
+    return not (options or model._user_fixed_idx() or windows)
+
+
 def _theorem_of_rows(model: Any, exists: bool) -> str:
     """The theorem by which the rows, or the fit against the best limit, say
     whether there is a best value; ``""`` where none is written."""
     if _on_the_page(model):
         return f"{_PROOFS_PAGE}: Theorems 2 and 3"
     name = type(model.dist).__name__
+    if name in _LARGER and _without_options(model):
+        return theorem_of(model, exists)
     if _on_its_page(model):
         windows = np.isfinite(np.asarray(model.surv_data.t, dtype=float))
         theorem = _CONDITIONS[name]

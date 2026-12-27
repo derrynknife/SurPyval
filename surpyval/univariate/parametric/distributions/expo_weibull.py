@@ -979,6 +979,8 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
         found = min(found, (float(past.fun), *at))
         return limit(*found)
 
+    _RUNS_OFF_IN = ("beta", "mu")
+
     def _fit_numerically(
         self,
         model: Any,
