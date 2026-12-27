@@ -21,6 +21,7 @@ from surpyval.univariate.parametric.fitters.share_proof import (
     split_zeros,
     zero_share,
 )
+from surpyval.univariate.parametric.fitters.windowed_gompertz import on_its_way
 from surpyval.univariate.parametric.fitters.windowed_proof import (
     check_fit_with_zeros,
 )
@@ -187,6 +188,39 @@ def test_a_gompertz_at_a_peak_that_is_not_the_best_says_so():
     assert_allclose(model.params, [0.4615, 0.0254], atol=1e-3)
     with pytest.warns(RuntimeWarning, match="rose above the fitted maximum"):
         model.param_cb("shape", method="lr")
+
+
+def test_a_search_on_its_way_to_the_limit_is_no_peak():
+    """Of the same data: at the peak, and at a shape far below it with the
+    best rate there."""
+    entry = [4.4, -INF, -INF, 0.3, -INF, 0.8, 0.6, 0.7]
+    x = [6.4, 8.3, 4.4, 4.4, 7.1, 1.1, 4.9, 1.9]
+    data = sp.SurpyvalData(x, c=[1, -1, -1, 1, -1, 1, 1, 1], tl=entry)
+    assert not on_its_way(sp.Gompertz, data, [0.4615, 0.0254])
+
+    def lost(q):
+        return sp.Gompertz._neg_ll_func(data, -9.0, np.exp(q), 0.0, 0.0, 1.0)
+
+    with np.errstate(all="ignore"):
+        tried = np.linspace(-5, 60, 2001)
+        rate = np.exp(tried[np.nanargmin([lost(q) for q in tried])])
+    assert on_its_way(sp.Gompertz, data, [-9.0, rate])
+
+
+def test_a_gompertz_proven_to_have_none_is_not_searched_on(monkeypatch):
+    """The first search runs off: the others would follow it, for a minute."""
+    asked = []
+    real = mle._run_rung
+
+    def counted(fun, method, *others):
+        asked.append(method)
+        return real(fun, method, *others)
+
+    monkeypatch.setattr(mle, "_run_rung", counted)
+    entry = [2.2116, 2.4322, 2.6078]
+    with pytest.raises(NoFiniteMaximumError, match="falls ever faster"):
+        sp.Gompertz.fit([2.9, 5.7, 8.5], [-1, 1, 1], [1, 1, 3], tl=entry)
+    assert set(asked) == {"BFGS"}
 
 
 def test_a_law_of_the_users_own_is_not_held_to_the_limits_of_a_gompertz():

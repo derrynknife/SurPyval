@@ -40,6 +40,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
+from scipy.optimize import minimize_scalar
 
 from surpyval.univariate.parametric._maximum_exists import LimitLaw
 
@@ -335,6 +336,35 @@ def gompertz_has_maximum(
         if params is None or not above_its_limits(data, params):
             return None, ""
     return True, _BEATEN
+
+
+def on_its_way(dist: Any, data: Any, params: npt.ArrayLike) -> bool:
+    """Whether a fit of a Gompertz with a falling hazard is no peak but a
+    search that stopped on its way to :func:`_at_entry`: the best likelihood
+    at a shape rises from there on, step by step, as the shape falls."""
+    shape, rate = (float(v) for v in np.asarray(params, dtype=float))
+    if not (shape < 0 and rate > 0):
+        return False
+
+    def lost(q: float, at: float) -> float:
+        value = float(dist._neg_ll_func(data, at, np.exp(q), 0.0, 0.0, 1.0))
+        return value if np.isfinite(value) else np.inf
+
+    with np.errstate(all="ignore"):
+        last = lost(np.log(rate), shape)
+        for more in (1.02, 1.1, 1.25, 1.5):
+            # (the hazard at the start grows about as the shape falls)
+            low, high = np.log(rate) - 1.0, np.log(rate) + 3.0 + 12 * more
+            found = minimize_scalar(
+                lost,
+                bounds=(low, high),
+                args=(shape * more,),
+                method="bounded",
+            )
+            if not found.fun < last:
+                return False
+            last = float(found.fun)
+    return True
 
 
 def above_its_limits(data: Any, params: npt.ArrayLike) -> bool:
