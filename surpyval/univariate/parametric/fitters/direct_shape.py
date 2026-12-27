@@ -17,10 +17,14 @@ between which the best shape is, and says how far off the shape can be. The
 next shape is Halley's step from there; where that leaves the two ends, or
 gets no nearer, it is the middle between them. (That one look gives a range
 for the best shape of complete data, and that halving it leads there, is known
-from Mao and Li, 2009, arXiv 0906.4823.) The search has a proven limit
-for all data, and is ended by the proven bound: ``docs/proofs/
-weibull_direct_late.rst``, Theorems 1, 2, 5, 6 and 7. Three to five looks do
-for ordinary data.
+from Mao and Li, 2009, arXiv 0906.4823.) The number of looks
+until the shape is near has a proven limit for all data; how fast the steps
+get better from there is proven for Newton's, and for Halley's where all
+entered late (a Gompertz counts as such), but not for the others. So the search
+is ended by the proven bound on how far off the shape is, or where that is
+small and a look brings it no lower. The bound is what is reported:
+``docs/proofs/weibull_direct_late.rst``, Theorems 1, 2, 5, 6 and 7. Three to
+five looks do for ordinary data.
 
 ``docs/proofs/weibull_one_way.rst`` has another way to the same shape where
 nobody entered late, with steps that go one way. The tests hold the one to
@@ -40,8 +44,8 @@ from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
 #: width, below which nothing is left to find; and one below which a look that
 #: does not bring the shape twice as near is one at the rounding of the sums
 _NEAR, _LEVEL = 1e-13, 1e-7
-#: Many more looks than any data need: the proven limit is some 40 for a
-#: million failures at different ages, and 12 the most seen
+#: Many more looks than any data need: some 40 bring a million failures at
+#: different ages near, by the proof, and 15 in all is the most seen
 _LOOKS = 300
 
 #: How a fit says that it was worked out this way (``model.optimizer``)
@@ -122,9 +126,9 @@ _TERMS = 18
 
 
 def _stretches(v: npt.NDArray) -> list:
-    """The integrals of ``s^k e^(-s)`` from 0 to ``v``, over ``v`` where it
-    is below 1, for ``k`` from 0 to 3: by a series there, as the closed forms
-    are small differences."""
+    """The integrals of ``s^k e^(-s)`` from 0 to ``v``, for ``k`` from 0 to
+    3: where ``v`` is below 1 by a series, as the closed forms are small
+    differences there."""
     short = v < 1.0
     x = np.where(short, v, 0.0)
     far = np.where(short | np.isinf(v), 0.0, v)
@@ -207,7 +211,9 @@ def shapes_of(
     that entered late were watched over the last ``long`` of their log age,
     infinite for the others. There is none for a row where no unit is above
     the mean of its failures, or where all entered late and the failures come
-    too early: the best is then not above 0, and is given with ``any_sign``.
+    too early: the best is then not above 0, and one below 0 is given with
+    ``any_sign``. (One of exactly 0, where the failures' mean is that of the
+    time watched, is left to the search.)
 
     Examples
     --------
