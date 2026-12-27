@@ -124,6 +124,7 @@ from ._no_maximum import (
     refuse_no_maximum,
 )
 from ._ran_off import names_of
+from ._rare_groups import RareGroups, as_failures_become_rare
 from ._robust import note_source_rows
 from ._second_peak import HIGHER, higher_peak, in_logs, is_truncated
 from .kinds import (
@@ -1768,16 +1769,19 @@ def _no_maximum_message(
         what = "these data are proven to have none"
         return what, NO_MAXIMUM_ADVICE
     what = NO_MAXIMUM_WHAT.format(verdict.runaway)
-    if not verdict.baseline:
+    ran_off = verdict.reason == _RAN_OFF
+    if not verdict.baseline and not ran_off:
         return what, NO_MAXIMUM_ADVICE
     values = values or {}
-    ran_off = verdict.reason == _RAN_OFF
     named = ", ".join(
         f"{name} ({float(values[name]):.4g})" if name in values else name
         for name in verdict.baseline
     )
     if ran_off:
         named = f"the {dist or 'distribution'} baseline's {named}"
+        if verdict.runaway:
+            coefs = f"coefficient(s) {verdict.runaway}"
+            named = f"{coefs} and {named}" if verdict.baseline else coefs
         return _RAN_OFF.format(named), _BELOW_A_LAW_ADVICE
     one = len(verdict.baseline) == 1
     clause = NO_MAXIMUM_BASELINE_WHAT.format(
@@ -2980,6 +2984,13 @@ _BELOW_A_LAW = (
     "a law that the {} baseline only tends to, and none of the family is, is "
     "{:.3g} higher in log-likelihood"
 )
+#: The same, where the law is one of a regression, with failures that are rare
+#: without limit at some covariates and not at others.
+_BELOW_A_LAW_OF_GROUPS = (
+    "a law that the regression with the {} baseline only tends to, as "
+    "failures become rare without limit at some covariates and not at others, "
+    "is {:.3g} higher in log-likelihood"
+)
 _BELOW_A_LAW_CONSEQUENCE = (
     "The estimates, their standard errors and their bounds are of the fit's "
     "own peak, and these data tell hardly anything of the baseline's scale"
@@ -2993,12 +3004,18 @@ _BELOW_A_LAW_ADVICE = (
 _ON_THE_WAY = 1e-6
 
 
+def _no_bounds(bounds: "Sequence[tuple[Any, Any]]") -> bool:
+    """Whether no coefficient is kept on one side of a number."""
+    return all(low is None and high is None for low, high in bounds)
+
+
 def held_to_a_limit(
     verdict: SearchVerdict,
     data: SurpyvalData,
     fitter: Any,
     fixed: dict,
     coefficient_bounds: "Sequence[tuple[Any, Any]]" = (),
+    groups: "Callable[[], RareGroups | None] | None" = None,
 ) -> SearchVerdict:
     """``verdict`` on a fit of truncated data that passed the checks, held to
     the laws that its baseline tends to as its parameters run off (#2400). The
@@ -3012,7 +3029,13 @@ def held_to_a_limit(
 
     Nothing is said where the law may be out of reach: with a parameter of the
     baseline held, a coefficient held at another value than 0, or
-    ``coefficient_bounds`` that leave out 0."""
+    ``coefficient_bounds`` that leave out 0.
+
+    With coefficients other than 0 the scale can run off at some covariates
+    alone, and some baselines run off to laws of their own: ``groups`` gives
+    the best such law (:mod:`~surpyval.univariate.regression._rare_groups`),
+    and the fit is held to it where it is the higher. It is asked for only
+    where nothing is held and no coefficient has bounds."""
     if verdict.maximum not in PASSED_CHECKS or verdict.gap is not None:
         return verdict
     if any(value != 0 for value in fixed.values()) or any(
@@ -3025,15 +3048,30 @@ def held_to_a_limit(
     ):
         return verdict
     limit = best_limit(fitter.dist, data)
-    if limit is None or limit.passed or limit.kind not in ("flat", "power"):
-        return verdict
+    if limit is not None and (
+        limit.passed
+        or limit.kind not in ("flat", "power")
+        or not np.isfinite(limit.log_likelihood)
+    ):
+        limit = None
+    some = None
+    if groups is not None and not fixed and _no_bounds(coefficient_bounds):
+        some = groups()
+        if some is not None and (
+            limit is None or limit.beaten_by(some.limit.log_likelihood)
+        ):
+            limit = some.limit
+        else:
+            some = None
     value = -float(verdict.res.fun)
-    if not np.isfinite(limit.log_likelihood) or limit.beaten_by(value):
+    if limit is None or limit.beaten_by(value):
         return verdict
     name = getattr(fitter.dist, "name", "")
     below = limit.log_likelihood - value
     if below > _ON_THE_WAY * max(1.0, abs(value)):
-        reason = _BELOW_A_LAW.format(name, as_weighted(below, data.n, data.w))
+        in_groups = some is not None and bool(some.coefficients)
+        words = _BELOW_A_LAW_OF_GROUPS if in_groups else _BELOW_A_LAW
+        reason = words.format(name, as_weighted(below, data.n, data.w))
         return verdict._replace(maximum="local maximum", reason=reason)
     with ignoring_warnings():
         try:
@@ -3049,6 +3087,13 @@ def held_to_a_limit(
     if verdict.exists:
         return verdict._replace(maximum="unverified")
     names = [name for _, name in free_baseline(fitter, fixed)]
+    if some is not None:
+        return verdict._replace(
+            maximum="no finite maximum",
+            runaway=list(some.coefficients),
+            baseline=tuple(names[i] for i in some.baseline),
+            reason=_RAN_OFF,
+        )
     return verdict._replace(
         maximum="no finite maximum",
         baseline=tuple(names[i] for i in runs_off(fitter.dist, limit)),
@@ -4233,8 +4278,19 @@ def fit_log_linear(
                     baseline=free[:1] if place else (),
                     reason=_RARE,
                 )
+
+            def near_limits() -> "RareGroups | None":
+                there = np.asarray(inv_trans(const(verdict.res.x)), float)
+                return as_failures_become_rare(kind, fitter.dist, data, there)
+
             verdict = held_to_a_limit(
-                verdict, data, fitter, fixed, bounds[fitter.k_dist :]
+                verdict,
+                data,
+                fitter,
+                fixed,
+                bounds[fitter.k_dist :],
+                # (a curve that has every peak has its ends too)
+                near_limits if peaks is None else None,
             )
         if (
             ridge
