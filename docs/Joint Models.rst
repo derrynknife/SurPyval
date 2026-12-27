@@ -161,7 +161,9 @@ loses no precision). An item that came under observation at age
 :math:`L_i`, and one right truncated at :math:`R_i` (``right_truncation``)
 because it failed by then: its likelihood is divided by the probability
 of that, :math:`\int (S(L_i \mid \theta) - S(R_i \mid \theta))
-\phi(\theta_V)\, d\theta_V`, over the population's paths. The
+\phi(\theta_V)\, d\theta_V`, over the population's paths. (One still running
+at :math:`T_i` with a right truncation :math:`R_i` failed between the two:
+its interval is :math:`(T_i, R_i]`.) The
 likelihood of every kind of item agrees with an independent dense-grid
 integral over the random effects to within 1e-5 an item
 (``tests/univariate/joint/test_joint_extensions.py``).

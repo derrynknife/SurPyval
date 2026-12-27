@@ -639,7 +639,22 @@ def _refuse(
     if proof.moved is not None and proof.why == "covariates":
         # (a column with no name is not a covariate's)
         runs = [names[j] for j in np.flatnonzero(proof.moved) if names[j]]
-    raise NoFiniteMaximumError(_message(runs, name, rows, proof.why, words))
+    raise NoFiniteMaximumError(
+        _message(
+            runs, name, rows, proof.why, words, _running_ones_move(proof, rows)
+        )
+    )
+
+
+def _running_ones_move(proof: Proof, rows: Rows) -> bool:
+    """Whether the direction of ``proof`` gives units still running longer
+    lives. Where it moves none of them, no covariate separates them from the
+    failures."""
+    if rows.runs is None or proof.along is None or not rows.runs.any():
+        return rows.running
+    along = np.asarray(proof.along, dtype=float)
+    shift = np.abs(along[0] + rows.Z @ along[2:])
+    return bool(np.any(shift[rows.runs] > 1e-9 * np.max(shift)))
 
 
 def refuse_separated(
@@ -972,10 +987,10 @@ def _at_one_age(
 
 
 def _open_ended(rows: Rows) -> str:
-    """How the ranges of ``rows`` are to be read where units were seen through
-    windows: a law that gathers beyond an end that a range shares with its
-    window gives the unit all its chance too."""
-    if not rows.windows or np.all(rows.exact[rows.has_high]):
+    """How the ranges of ``rows`` are to be read where some share an end with
+    the window their unit was seen through: a law that gathers beyond it gives
+    the unit all its chance too."""
+    if not rows.shares:
         return ""
     return (
         "counting a range as open at an end that it shares with its window "
@@ -989,21 +1004,27 @@ def _message(
     rows: Rows,
     why: str,
     words: Words = COVARIATES,
+    running: bool = True,
 ) -> str:
     """What is said of data with no maximum: why there is none and what to
-    do."""
+    do. ``running``: whether what runs off gives units still running longer
+    lives (:func:`_running_ones_move`)."""
     start = "No finite maximum: "
     if not np.any(rows.has_high):
+        none = "no unit failed"
+        if rows.shares:
+            none = _open_ended(rows) + "no unit is known to have failed"
         return (
-            f"{start}no unit failed, so the likelihood keeps increasing as "
+            f"{start}{none}, so the likelihood keeps increasing as "
             "every life grows without bound. A fit needs a failure. For a "
             "lower bound on the life of a Weibull or Exponential whose shape "
             "is known, use surpyval.weibayes(x, c, n, beta=...)."
         )
     if not np.any(rows.has_low):
         return (
-            f"{start}every unit was found failed and none is known to have "
-            "been running at any age, so the likelihood keeps increasing as "
+            f"{start}{_open_ended(rows)}"
+            "every unit was found failed and none is known to have been "
+            "running at any age, so the likelihood keeps increasing as "
             "every life shrinks. Give an age at which some units were still "
             "running (c=1), or between which they failed (c=2)."
         )
@@ -1011,8 +1032,8 @@ def _message(
         one = len(runs) == 1
         listed = ", ".join(repr(run) for run in runs)
         because, instead = f" ({words.because})", words.instead
-        if np.all(rows.has_high):
-            # (none is running, so none is separated from the failures)
+        if not running and words is not RATE:
+            # (none that is running is separated from the failures)
             because = "" if rows.windows else f" ({_ONLY_FOUND_FAILED})"
             if words is LIFE:
                 instead = (
@@ -1103,7 +1124,7 @@ def _message(
         )
     if np.any(rows.exact):
         what = f"{words.them} and one law reproduce every failure age exactly"
-    elif np.all(rows.has_high):
+    elif not rows.running:
         # (none is running: the law can close on an age in every range)
         what = (
             f"{_open_ended(rows)}"
@@ -1112,6 +1133,7 @@ def _message(
         )
     else:
         what = (
+            f"{_open_ended(rows)}"
             f"the ages and {words.them} together separate the units found "
             "failed from those still running"
         )
