@@ -26,6 +26,7 @@ from surpyval.bayes.engines.grid import (
 from surpyval.bayes.engines.laplace import run_laplace
 from surpyval.bayes.likelihood import LogLikelihood, model_parameter_names
 from surpyval.bayes.prior import BoundPriors, PriorSpec, quantity_at
+from surpyval.univariate.parametric.fitters.direct_shape import by_a_search
 from surpyval.utils.no_maximum import AT_A_MAXIMUM
 from surpyval.utils.rows_as_read import known_to_have_failed, rows_as_read
 from surpyval.utils.surpyval_data import SurpyvalData, notation_as_data
@@ -248,7 +249,7 @@ def _mle_start(
     if not _has_failure_information(data) or dist.discrete:
         return None
     try:
-        with ignoring_warnings(), quiet_maximum_warnings():
+        with ignoring_warnings(), quiet_maximum_warnings(), by_a_search():
             with np.errstate(all="ignore"):
                 return dist._fit_from_surpyval_data(
                     data,

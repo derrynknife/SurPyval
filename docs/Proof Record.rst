@@ -47,9 +47,9 @@ The models of the conformance suite, on the data that each is registered with. T
      - 7
      - 242
    * - Is the fit in hand it?
-     - 102
+     - 103
      - 0
-     - 86
+     - 85
      - 108
 
 One sample, by maximum likelihood
@@ -211,13 +211,21 @@ One sample, by maximum likelihood
      - Open
      - At the fit, *argued* (the fits by a formula)
      - ``univariate/parametric/fitters/closed_form.py``, ``univariate/parametric/distributions/binomial.py``, :doc:`Parametric Estimation`
-   * - Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull
+   * - Weibull, Gumbel, GumbelLEV
      - With truncation, any censoring
      - Likelihood
      - Enough, *argued*
-     - No limit, for the Weibull, LogNormal, Normal, Gumbel and GumbelLEV, on units found failed or still running, with windows shut at both ends among them, *proven*: :doc:`Theorem 8 </proofs/counting_peaks>`
+     - No limit, on units found failed or still running, with windows shut at both ends among them, *proven*: :doc:`Theorem 8 </proofs/counting_peaks>`
      - Open
-     - At the fit, *argued* (Weibull and Gumbel: failures and right censored rows, with left truncation; Normal and LogNormal: failures, truncated on either side, or failures and right censored rows, with left truncation)
+     - At the fit; on request: the same with more different rows, *proven*: :doc:`Theorem 1 </proofs/weibull_direct_late>`, :doc:`Theorem 2 </proofs/weibull_direct_late>`, :doc:`Theorem 10a </proofs/counting_peaks>`, :doc:`Theorem 10b </proofs/counting_peaks>`, :doc:`Theorem 11 </proofs/counting_peaks>` (failures and right censored rows, with left truncation (GumbelLEV: failures and left censored rows, with right truncation); any other rows in any windows, up to about 100 different rows (50 for a GumbelLEV), where the ceiling over all the other laws comes out below the fit)
+     - ``univariate/parametric/fitters/_curve_ceiling.py``, ``univariate/parametric/fitters/direct_shape.py``, ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/one_peak.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
+   * - LogNormal, LogLogistic, Normal, Logistic, DiscreteWeibull
+     - With truncation, any censoring
+     - Likelihood
+     - Enough, *argued*
+     - No limit, for the LogNormal and the Normal, on units found failed or still running, with windows shut at both ends among them, *proven*: :doc:`Theorem 8 </proofs/counting_peaks>`
+     - Open
+     - At the fit, *argued* (Normal and LogNormal: failures, truncated on either side, or failures and right censored rows, with left truncation)
      - ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/one_peak.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - Gompertz
      - With truncation
@@ -225,8 +233,8 @@ One sample, by maximum likelihood
      - Open
      - Open
      - Open
-     - At the fit, *argued* (failures and right censored rows, with left truncation)
-     - ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
+     - At the fit; on request: the same with more different rows, *proven*: :doc:`Theorem 2 </proofs/weibull_direct_late>`, :doc:`Theorem 6 </proofs/weibull_direct_late>`, :doc:`Theorem 10a </proofs/counting_peaks>`, :doc:`Theorem 10b </proofs/counting_peaks>`, :doc:`Theorem 11 </proofs/counting_peaks>`, :doc:`Theorem 12 </proofs/counting_peaks>` (failures and right censored rows, with left truncation; any other rows in any windows, up to about 50 different rows, where the ceiling over all the other laws comes out below the fit)
+     - ``univariate/parametric/fitters/_curve_ceiling.py``, ``univariate/parametric/fitters/direct_shape.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - Gamma, Beta, BirnbaumSaunders, InverseGaussian and the other families
      - With truncation
      - Likelihood
@@ -334,12 +342,19 @@ One sample, by maximum likelihood
   - *Just enough:* ``sp.Uniform.fit([4, 5])``
   - *Just short:* ``sp.Uniform.fit([5, 5])``, ``sp.Uniform.fit([4, 5], tr=[4, 6])``
 
-- **Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull** (With truncation, any censoring)
+- **Weibull, Gumbel, GumbelLEV** (With truncation, any censoring)
 
   - *Enough:* (*argued*) Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. (An interval that starts where its own window does only says that the unit failed by its end, and one that ends where its window does only that it was running at its start.) A GumbelLEV also needs that no failure is at the end of its own window, or that enough other units outweigh it. Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to.
-  - *There is none where:* (*argued*) One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running; or, for a GumbelLEV, a failure at the end of its own window raises the likelihood without limit; or, for a Weibull, LogNormal, Normal and Gumbel with every unit entered late, the failures come too early: with y the age (its log for the first two) and l its value at entry, their mean y is below sum(y^2 - l^2) / (2 sum(y - l)) over all the units.
-  - *Just enough:* ``sp.LogNormal.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])``, ``sp.Weibull.fit([6, 6, 3, 2, 2, 4, 5], c=[-1, -1, -1, 1, 1, 1, 1], tl=[0] * 6 + [1])``, ``sp.Weibull.fit([[3, 3], [2, 2], [3, 3], [2, 8]], c=[-1, -1, -1, 2], n=[3, 1, 2, 3], tl=[0, 0, 0, 1], tr=[8, 6, 6, float('inf')])``
+  - *There is none where:* (*argued*) One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running; or, for a GumbelLEV, a failure at the end of its own window raises the likelihood without limit; or, for a Weibull and a Gumbel with every unit entered late, the failures come too early: with y the age (its log for a Weibull) and l its value at entry, their mean y is below sum(y^2 - l^2) / (2 sum(y - l)) over all the units.
+  - *Just enough:* ``sp.Weibull.fit([6, 6, 3, 2, 2, 4, 5], c=[-1, -1, -1, 1, 1, 1, 1], tl=[0] * 6 + [1])``, ``sp.Weibull.fit([[3, 3], [2, 2], [3, 3], [2, 8]], c=[-1, -1, -1, 2], n=[3, 1, 2, 3], tl=[0, 0, 0, 1], tr=[8, 6, 6, float('inf')])``
   - *Just short:* ``sp.Weibull.fit([2.1, 9, 9, 9], c=[0, 1, 1, 1], tl=[2] * 4)``, ``sp.Weibull.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])``, ``sp.GumbelLEV.fit([2, 5, 6], tr=[2, float('inf'), float('inf')])``
+
+- **LogNormal, LogLogistic, Normal, Logistic, DiscreteWeibull** (With truncation, any censoring)
+
+  - *Enough:* (*argued*) Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. (An interval that starts where its own window does only says that the unit failed by its end, and one that ends where its window does only that it was running at its start.) Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to.
+  - *There is none where:* (*argued*) One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running; or, for a LogNormal and a Normal with every unit entered late, the failures come too early: with y the age (its log for a LogNormal) and l its value at entry, their mean y is below sum(y^2 - l^2) / (2 sum(y - l)) over all the units.
+  - *Just enough:* ``sp.LogNormal.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])``
+  - *Just short:* ``sp.LogNormal.fit([2.1, 9, 9, 9], c=[0, 1, 1, 1], tl=[2] * 4)``, ``sp.Logistic.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])``
 
 - **Gompertz** (With truncation)
 
@@ -653,7 +668,7 @@ Parametric regression
      - Yes, from any start, or, with every unit looked at once, from one better than every flat law, *proven*: :doc:`Theorem 4 </proofs/regressions>`, :doc:`Theorem 6 </proofs/regressions>`
      - At the fit, *proven*: :doc:`Theorem 5 </proofs/regressions>`
      - ``univariate/regression/_no_maximum.py``, ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
-   * - ``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``, ``GumbelPH``
+   * - ``ExponentialPH``, ``ExponentialAFT``, ``PH(Geometric)``
      - Failures and right censored rows with left truncation
      - Likelihood
      - Exact condition, *argued*
@@ -661,6 +676,22 @@ Parametric regression
      - Open
      - At the fit, *argued*
      - ``univariate/regression/_no_maximum.py``, ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
+   * - ``WeibullPH``, ``WeibullAFT``, ``GumbelPH``
+     - Failures and right censored rows, with left truncation
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 11 </proofs/truncated_regressions>`
+     - One, *proven*: :doc:`Theorem 10 </proofs/truncated_regressions>`
+     - Yes, from any start that is better than the best law whose hazard is constant in the log age (in the age, for a Gumbel), *proven*: :doc:`Theorem 13 </proofs/truncated_regressions>`
+     - At the fit, *argued*
+     - ``univariate/regression/_no_maximum.py``, ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
+   * - ``WeibullPH``, ``WeibullAFT``, ``GumbelPH``
+     - Left truncation only, with rows found failed or between two ages as well
+     - Likelihood
+     - Enough, *proven*: :doc:`Corollary 4 </proofs/truncated_regressions>`, :doc:`Theorem 14 </proofs/truncated_regressions>`
+     - Open
+     - Open
+     - On request: with up to three covariates, unless the work runs out, *proven*: :doc:`Theorem 4 </proofs/truncated_regressions>`
+     - ``univariate/regression/_covering.py``, ``utils/windowed_maximum_proof.py``, ``utils/covering_proof.py``, ``utils/covering_laws.py``, :doc:`Parametric Estimation`
    * - ``LogNormalAFT``, ``AFT(LogLogistic)``, ``LogisticPO``, ``PH(DiscreteWeibull)``
      - Any censoring
      - Likelihood
@@ -669,6 +700,22 @@ Parametric regression
      - Yes, from any start, or, with every unit looked at once, from one better than every flat law, *proven*: :doc:`Theorem 4 </proofs/regressions>`
      - At the fit, *proven*: :doc:`Theorem 5 </proofs/regressions>`
      - ``univariate/regression/_no_maximum.py``, ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
+   * - ``WeibullPH``, ``WeibullAFT``, ``GumbelPH``, ``LogNormalAFT``, ``AFT(LogLogistic)``, ``LogisticPO``, and ``AcceleratedLife`` of the same laws with a life model that is a sum
+     - With truncation, other than above
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 7 </proofs/truncated_regressions>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 12 </proofs/truncated_regressions>`
+     - No, *argued*
+     - On request: any censoring and truncation, with up to three covariates, unless the work runs out, *proven*: :doc:`Theorem 4 </proofs/truncated_regressions>`
+     - ``univariate/regression/_covering.py``, ``utils/covering_proof.py``, ``utils/covering_laws.py``, :doc:`Parametric Estimation`
+   * - ``ExponentialPH`` and ``ExponentialAFT``
+     - With truncation, other than above
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 8 </proofs/truncated_regressions>`
+     - Open
+     - Open
+     - On request: any censoring and truncation, with up to three covariates, unless the work runs out, *proven*: :doc:`Theorem 4 </proofs/truncated_regressions>`
+     - ``univariate/regression/_covering.py``, ``utils/covering_proof.py``, ``utils/covering_laws.py``, :doc:`Parametric Estimation`
    * - ``GammaAFT``
      - Any
      - Likelihood
@@ -990,15 +1037,40 @@ Parametric regression
   - *Just enough:* ``sp.WeibullPH.fit([4, 7, 9], Z=[[0], [0], [1]])``, ``sp.ExponentialPH.fit([4, 9], Z=[[0], [1]])``
   - *Just short:* ``sp.WeibullPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])``, ``sp.WeibullPH.fit([4, 9], Z=[[0], [1]])``, ``sp.ExponentialPH.fit([4, 9], Z=[[0], [1]], c=[0, 1])``
 
-- **WeibullPH, WeibullAFT, ExponentialPH, ExponentialAFT, GumbelPH** (Failures and right censored rows with left truncation)
+- **ExponentialPH, ExponentialAFT, PH(Geometric)** (Failures and right censored rows with left truncation)
 
-  - *Exactly when:* (*argued*) There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off; and, but for an Exponential, failures whose ages the covariates explain exactly, such as one failure age in each group. With every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age.
+  - *Exactly when:* (*argued*) There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: a group in which nobody failed is such a case, and its coefficient runs off.
+
+- **WeibullPH, WeibullAFT, GumbelPH** (Failures and right censored rows, with left truncation)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 11 </proofs/truncated_regressions>`) Three things: the coefficients cannot be moved for ever in a direction that makes no row less likely and one likelier; no rule that gives each unit a (log) age linear in its covariates agrees with every row; and, with every unit entered late, the likelihood rises from the best law whose hazard is constant in the log age (in the age, for a Gumbel).
+  - *Just enough:* ``sp.WeibullPH.fit([2, 3, 4], Z=[[0], [0], [1]], tl=[0, 1, 3])``
+  - *Just short:* ``sp.WeibullPH.fit([2, 4], Z=[[0], [1]], tl=[0, 3])``, ``sp.WeibullPH.fit([2, 3, 4], Z=[[0], [0], [1]], c=[0, 0, 1], tl=[0, 1, 3])``
+
+- **WeibullPH, WeibullAFT, GumbelPH** (Left truncation only, with rows found failed or between two ages as well)
+
+  - *Enough:* (*proven*: :doc:`Corollary 4 </proofs/truncated_regressions>`, :doc:`Theorem 14 </proofs/truncated_regressions>`) Some unit that was watched from the start failed at a known age, and the covariates' effects can be told apart. Then there is a best answer exactly if no rule that gives each unit a (log) age linear in its covariates agrees with every row, and the coefficients cannot be moved for ever in a direction that makes no row less likely and one likelier. The other units can be of any kind and have come at any age. Two units with the same covariates do as well as the one: one watched from the start and alive at some age, and one that failed (found failed is enough if it came late), with some failure at a known age.
+  - *There is none where:* (*proven*: :doc:`Theorem 6 </proofs/truncated_regressions>`) One such rule agrees with every row, one of them a failure at a known age; or the coefficients can be moved for ever in such a direction.
+  - *Just enough:* ``sp.WeibullPH.fit([2, 3, [4, 5]], c=[0, 0, 2], Z=[[0], [0], [1]], tl=[0, 1, 3])``
+  - *Just short:* ``sp.WeibullPH.fit([2, 4, [3, 5]], c=[0, 0, 2], Z=[[0], [1], [1]], tl=[0, 3, 2])``, ``sp.WeibullPH.fit([2, 3, 4], c=[0, 0, -1], Z=[[0], [0], [1]], tl=[0, 1, 3])``
 
 - **LogNormalAFT, AFT(LogLogistic), LogisticPO, PH(DiscreteWeibull)** (Any censoring)
 
   - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/regressions>`, :doc:`Theorem 3 </proofs/regressions>`) There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off; and, but for an Exponential, failures whose ages the covariates explain exactly, such as one failure age in each group. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running.
   - *Just enough:* ``sp.LogNormalAFT.fit([4, 7, 9], Z=[[0], [0], [1]])``
   - *Just short:* ``sp.LogNormalAFT.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])``, ``sp.LogNormalAFT.fit([4, 9], Z=[[0], [1]])``
+
+- **WeibullPH, WeibullAFT, GumbelPH, LogNormalAFT, AFT(LogLogistic), LogisticPO, and AcceleratedLife of the same laws with a life model that is a sum** (With truncation, other than above)
+
+  - *Enough:* (*proven*: :doc:`Theorem 7 </proofs/truncated_regressions>`) Some units with no truncation failed at known ages (or between two), and are enough to tell the covariates' effects apart; and no rule that gives each unit a (log) age linear in its covariates agrees with every row. Weaker conditions are in the proof.
+  - *There is none where:* (*proven*: :doc:`Theorem 6 </proofs/truncated_regressions>`) One such rule agrees with every row, one of them a failure at a known age; or the coefficients can be moved for ever in a direction that makes no row less likely and one likelier.
+  - *Just enough:* ``sp.WeibullPH.fit([2, 3, 4, 5], Z=[[0], [0], [1], [1]], tr=[float('inf')] * 3 + [6])``
+  - *Just short:* ``sp.WeibullPH.fit([2, 4, 4], Z=[[0], [1], [1]], tr=[float('inf')] * 2 + [6])``
+
+- **ExponentialPH and ExponentialAFT** (With truncation, other than above)
+
+  - *Enough:* (*proven*: :doc:`Theorem 8 </proofs/truncated_regressions>`) Some units with no truncation failed at known ages (or between two), and are enough to tell the covariates' effects apart. Weaker conditions are in the proof.
+  - *There is none where:* (*proven*: :doc:`Theorem 6 </proofs/truncated_regressions>`) The coefficients can be moved for ever in a direction that makes no row less likely and one likelier.
 
 - **GammaAFT** (Any)
 
