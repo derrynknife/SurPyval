@@ -523,7 +523,9 @@ def _gg_tails(torch: Any, x: Any, mu: Any, sigma: Any, Q: Any) -> Any:
     zeta = w_t * r_t
     upper = zeta >= 0
     sign = torch.where(upper, 1.0, -1.0)
-    bracket = 0.5 * torch.special.erfcx(torch.abs(zeta)) + sign * Q_t * (
+    # (not abs(zeta), whose slope at 0 is taken as 0)
+    size = torch.where(upper, zeta, -zeta)
+    bracket = 0.5 * torch.special.erfcx(size) + sign * Q_t * (
         _gg_temme_sum(y_t * r_t * _SQRT2, Q_t) / math.sqrt(2.0 * math.pi)
     )
     small_t = -(w_t * w_t) * h_t + torch.log(bracket)

@@ -142,7 +142,9 @@ def softplus(z: Boxable) -> Boxable:
     :math:`e^{z}`). ``-softplus(-z)`` is the log of the logistic function
     :math:`1 / (1 + e^{-z})`.
     """
-    return np.maximum(z, 0.0) + np.log1p(np.exp(-np.abs(z)))
+    # (not maximum and abs, whose curvature at 0 autograd takes as 0)
+    above = z > 0
+    return np.where(above, z, 0.0) + np.log1p(np.exp(np.where(above, -z, z)))
 
 
 @primitive

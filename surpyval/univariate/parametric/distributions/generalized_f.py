@@ -88,12 +88,14 @@ def _shapes(Q: Boxable, P: Boxable) -> tuple:
     delta = np.sqrt(tmp)
     # (numpy's division: P squared is 0 below 1e-162, and the shape is inf,
     # where Python's floats raise)
+    positive = Q >= 0
+    # (not abs(Q), whose slope autograd takes as 0 at 0)
+    size = np.where(positive, Q, -Q)
     with onp.errstate(divide="ignore", over="ignore", invalid="ignore"):
         product = np.divide(2.0, P * tmp)
-        big = tmp + np.abs(Q) * delta  # no cancellation
+        big = tmp + size * delta  # no cancellation
         s_small = np.divide(2.0, big)  # the shape on Q's side
         s_large = product / s_small
-    positive = Q >= 0
     s1 = np.where(positive, s_small, s_large)
     s2 = np.where(positive, s_large, s_small)
     return delta, s1, s2
