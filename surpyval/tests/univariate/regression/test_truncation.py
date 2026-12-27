@@ -818,16 +818,6 @@ _AT_SOME = [
         },
         -13.924304306310757,
     ),
-    (
-        surv.AFT(surv.LogLogistic),
-        {
-            "x": [1.7, 7.5, 5.0, 4.7, 4.7, 4.1],
-            "tr": [np.inf, 9, 5, 7, 7, np.inf],
-            "Z": [0, 1, 2, 3, 3, 0],
-            "n": [1, 1, 3, 3, 1, 3],
-        },
-        -15.588232105667151,
-    ),
     # (the shape held at 1: those at 2 keep a rate, 104 above the fit)
     (
         surv.ExponentialPH,
@@ -1033,6 +1023,24 @@ _PAST_LEVEL_GROUND = [
         [0, 1, 1, 1],
         [1, 1, 1, 1],
         -0.1013098808585,
+    ),
+    (
+        # (this one stopped at a peak below a limit)
+        surv.AFT(surv.LogLogistic),
+        [1.7, 7.5, 5.0, 4.7, 4.7, 4.1],
+        [np.inf, 9, 5, 7, 7, np.inf],
+        [0, 1, 2, 3, 3, 0],
+        [1, 1, 3, 3, 1, 3],
+        -15.5676049460769,
+    ),
+    (
+        # (and this one level with a limit, 10 below)
+        surv.PO(surv.LogLogistic),
+        [6.8, 9.0, 9.8, 7.4, 1.7, 7.3, 8.5, 1.0],
+        [7, 10, 10, 8, 2, 8, 9, 2],
+        [-1.1, 2.4, -0.5, -1.1, -0.8, -0.6, -0.3, -2.3],
+        [2, 3, 1, 2, 2, 1, 3, 2],
+        -2.4716875679525,
     ),
 ]
 

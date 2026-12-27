@@ -72,14 +72,22 @@ _LOOKS = 30
 _ZERO = 1e-9
 
 
+#: A predictor at the end of a window beyond which next to none have failed by
+#: then (or, at its start, next to all have before), and one at which some do.
+_NEARLY = 5.0
+_SOME = 1.0
+
+
 class RareGroups(NamedTuple):
     """The best of these limits that the climbs came to: its likelihood, and
     the numbers of the coefficients and of the baseline's parameters that run
-    off on the way to it."""
+    off on the way to it. ``short_of_it`` are parameters on that way, where the
+    first of the units that become rare are not yet."""
 
     limit: Limit
     coefficients: tuple[int, ...]
     baseline: tuple[int, ...]
+    short_of_it: npt.NDArray | None = None
 
 
 class _Asked(NamedTuple):
@@ -199,6 +207,15 @@ class _LimitOf:
             if which.any()
         ]
 
+    def among_the_data(self, b: float) -> npt.NDArray:
+        """Coordinates at the shape ``b`` at which, as far as they allow it,
+        some have failed by the end of each window that stays, but not all, or
+        by the age that is known where that has no end."""
+        rows = self.rows
+        ends = np.where(np.isfinite(rows.tr), rows.tr, rows.start)
+        ends = np.where(np.isfinite(ends), ends, rows.end)
+        return np.linalg.lstsq(self.on, _SOME - b * ends, rcond=None)[0]
+
     def __call__(self, u: npt.NDArray) -> tuple[float, npt.NDArray]:
         slope = np.zeros(len(u))
         total = 0.0
@@ -227,13 +244,45 @@ class _LimitOf:
         return -total, -slope
 
 
+def _model_params(
+    kind: str,
+    dist: Any,
+    place: float,
+    spread: float,
+    move: npt.NDArray,
+) -> npt.NDArray | None:
+    """The parameters of the model whose baseline is at ``place`` and
+    ``spread`` and whose predictor moves by ``move`` for one unit of each
+    covariate; ``None`` where a float has no room for one."""
+    with np.errstate(all="ignore"):
+        if type(dist).__name__ == "Exponential_":
+            own = np.array([np.exp(-place)])
+        else:
+            own = _params_at(dist, place, spread)
+        out = np.append(own, move / _scale_of(kind, spread))
+    return out if np.all(np.isfinite(out)) else None
+
+
+def _scale_of(kind: str, spread: float) -> float:
+    """How far one unit of a coefficient moves the predictor. (Proportional
+    odds multiply the odds of survival.)"""
+    if kind == ACCELERATED_FAILURE_TIME:
+        return 1.0 / spread
+    return -1.0 if kind == PROPORTIONAL_ODDS else 1.0
+
+
 def rare_groups(
-    kind: str, dist: Any, data: Any, params: npt.ArrayLike
+    kind: str,
+    dist: Any,
+    data: Any,
+    params: npt.ArrayLike,
+    thorough: bool = False,
 ) -> RareGroups | None:
     """The best of the limits of a regression of ``kind`` with the baseline
     ``dist`` on ``data`` as failures become rare without limit (or, for the
     logistic law, all come before the data) at some covariates and not at
-    others, as climbs from the fit's own ``params`` give it. ``None`` where
+    others, as climbs from the fit's own ``params`` give it (and, to be more
+    ``thorough``, from among the data). ``None`` where
     there is no such limit, or none that is known here: for another law, or
     covariates that act in another way."""
     # (an Exponential is a Weibull whose shape is held at 1)
@@ -269,12 +318,8 @@ def rare_groups(
             place, spread = -float(np.log(params[0])), 1.0
     else:
         place, spread = place_and_spread(dist, params[: dist.k])
-    move = Z @ params[dist.k :]
-    if kind == ACCELERATED_FAILURE_TIME:
-        move = move / spread
-    elif kind == PROPORTIONAL_ODDS:
-        # (it multiplies the odds of survival)
-        move = -move
+    with np.errstate(all="ignore"):
+        move = _scale_of(kind, spread) * (Z @ params[dist.k :])
     with np.errstate(all="ignore"):
         predictor = (middle - place) / spread + move
         fitted = np.linalg.lstsq(at, predictor, rcond=None)[0]
@@ -286,8 +331,15 @@ def rare_groups(
         _LimitOf(law, scaled, spans, at, corner, held) for corner in corners
     ]
     starts = [np.append(one.kept.T @ fitted, q) for one in laws]
+    looks = _LOOKS
+    if thorough:
+        looks *= 2 * len(laws)
+        starts = starts + [
+            np.append(one.among_the_data(np.exp(q)), q) for one in laws
+        ]
+        laws, corners = 2 * laws, np.vstack([corners, corners])
     order = np.argsort([one(u)[0] for one, u in zip(laws, starts)])
-    reached, best, left = np.inf, None, _LOOKS
+    reached, best, left = np.inf, None, looks
     for k in order:
         if left <= 0:
             break
@@ -301,6 +353,7 @@ def rare_groups(
         left -= int(found.nfev)
         if found.fun < reached:
             reached, best = float(found.fun), corners[k]
+            there = laws[k].kept @ found.x[:-1], float(found.x[-1])
     if best is None or reached >= _NONE:
         return None
     # (the direction in the model's own coefficients)
@@ -308,10 +361,30 @@ def rare_groups(
     moved = np.abs(own) * np.max(np.abs(columns), axis=0)
     off = moved > 1e-6 * np.max(moved)
     rounding = _ROUNDING * float(np.sum(rows.n))
+    # Back along that direction to where the first that go are not yet rare
+    # (nor, for the logistic law, all before the data)
+    with np.errstate(all="ignore"):
+        stays, q = there
+        b, moves = np.exp(q), _flat(at @ best)
+        z = at @ stays
+        back_by = np.concatenate(
+            [
+                (z + b * scaled.tr - _SOME)[(moves < 0)] / -moves[moves < 0],
+                (-z - b * scaled.tl - _SOME)[moves > 0] / moves[moves > 0],
+            ]
+        )
+        back_by = back_by[np.isfinite(back_by)]
+        near = stays + (np.max(back_by) if len(back_by) else 0.0) * best
+        near = np.linalg.solve(back, near)
+        spread = wide / b
+        short = _model_params(
+            kind, dist, middle - spread * near[0], spread, near[1:]
+        )
     return RareGroups(
         Limit(density - reached, "rare", rounding=rounding),
         tuple(int(j) for j in np.flatnonzero(off[1:])),
         (0,) if off[0] else (),
+        short,
     )
 
 
@@ -431,12 +504,6 @@ def as_failures_become_rare(
     return some if better else every
 
 
-#: A predictor at the end of a window beyond which next to none have failed by
-#: then (or, at its start, next to all have before), and one at which some do.
-_NEARLY = 5.0
-_SOME = 1.0
-
-
 def back_among_the_data(
     kind: str, dist: Any, data: Any, params: npt.ArrayLike
 ) -> npt.NDArray | None:
@@ -466,12 +533,7 @@ def back_among_the_data(
             if held
             else place_and_spread(dist, own)
         )
-        scale = {
-            PROPORTIONAL_HAZARD: 1.0,
-            PROPORTIONAL_ODDS: -1.0,
-            ACCELERATED_FAILURE_TIME: 1.0 / spread,
-        }[kind]
-        move = scale * (Z @ params[dist.k :])
+        move = _scale_of(kind, spread) * (Z @ params[dist.k :])
         ends = [np.log(v) if logs else v for v in (rows.tl, rows.tr)]
         first, last = ((v - place) / spread + move for v in ends)
     rare = np.isfinite(last) & (last < -_NEARLY)
@@ -482,14 +544,27 @@ def back_among_the_data(
     ahead = np.where(rare, _SOME - last, np.where(early, -_SOME - first, 0.0))
     columns = np.column_stack([np.ones(len(Z)), Z])
     step = np.linalg.lstsq(columns, ahead, rcond=None)[0]
+    own = params[dist.k :] * _scale_of(kind, spread)
     place = place - spread * float(step[0])
-    with np.errstate(all="ignore"):
-        if held:
-            moved = np.array([np.exp(-place)])
-        else:
-            moved = _params_at(dist, place, spread)
-        start = np.append(moved, params[dist.k :] + step[1:] / scale)
-    return start if np.all(np.isfinite(start)) else None
+    return _model_params(kind, dist, place, spread, own + step[1:])
+
+
+def ways_back(
+    kind: str,
+    dist: Any,
+    data: Any,
+    params: npt.ArrayLike,
+    log_likelihood: float,
+) -> list[npt.NDArray]:
+    """The starts for a search again where one ran off to ``params``, with
+    that ``log_likelihood``: :func:`back_among_the_data`, and, where the best
+    limit with only some failures rare is higher (:func:`rare_groups`), a
+    point short of it."""
+    ways = [back_among_the_data(kind, dist, data, params)]
+    some = rare_groups(kind, dist, data, params, thorough=True)
+    if some is not None and some.limit.log_likelihood > log_likelihood + 1e-6:
+        ways.append(some.short_of_it)
+    return [way for way in ways if way is not None]
 
 
 #: The baselines whose hazard, made any share of what it is, is one of the

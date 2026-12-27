@@ -127,7 +127,7 @@ from ._ran_off import names_of
 from ._rare_groups import (
     RareGroups,
     as_failures_become_rare,
-    back_among_the_data,
+    ways_back,
 )
 from ._robust import note_source_rows
 from ._second_peak import HIGHER, higher_peak, in_logs, is_truncated
@@ -3105,6 +3105,29 @@ def held_to_a_limit(
     )
 
 
+def _back_from_a_limit(
+    verdict: SearchVerdict,
+    ways: "Callable[[], list[npt.NDArray]]",
+    start: Callable[[npt.NDArray], npt.NDArray],
+    arrived_from: "Callable[[npt.NDArray], SearchVerdict | None]",
+) -> "tuple[npt.NDArray | None, SearchVerdict]":
+    """The highest answer of a search from each of the ``ways`` back from
+    where one ran off or came to a peak below a limit, and where it began;
+    ``None`` and ``verdict`` where none is higher (#2400). Where failures are
+    rare the likelihood is all but level: it can rise back among the data as
+    well, out of sight of a search that came there."""
+    there = None
+    if verdict.no_maximum or verdict.maximum == "local maximum":
+        for params in ways():
+            begins = start(params)
+            higher = arrived_from(begins)
+            if higher is not None and goes_on(
+                None, higher.res.fun, verdict.res.fun
+            ):
+                there, verdict = begins, higher
+    return there, verdict
+
+
 def say_verdict(
     verdict: SearchVerdict,
     what: str = "The maximum-likelihood search",
@@ -4227,32 +4250,6 @@ def fit_log_linear(
                     break
             if (
                 peaks is None
-                and verdict.no_maximum
-                and not fixed
-                and _no_bounds(bounds[fitter.k_dist :])
-            ):
-                # Rare failures are level ground: from there the likelihood
-                # can rise back among the data as well, and out of sight of
-                # the search (#2400)
-                back = back_among_the_data(
-                    kind,
-                    fitter.dist,
-                    data,
-                    np.asarray(inv_trans(const(verdict.res.x)), float),
-                )
-                higher = None
-                if back is not None:
-                    there = np.asarray(transform(back), dtype=float)
-                    higher = arrived_from(there)
-                if higher is not None and goes_on(
-                    None, higher.res.fun, verdict.res.fun
-                ):
-                    init_t = there
-                    verdict = proven(
-                        with_the_answer(fun, higher, data, fitter, fixed)
-                    )
-            if (
-                peaks is None
                 and verdict.gap is None
                 and verdict.maximum in PASSED_CHECKS
                 and is_truncated(data, fitter.dist.support)
@@ -4309,19 +4306,53 @@ def fit_log_linear(
                     reason=_RARE,
                 )
 
-            def near_limits() -> "RareGroups | None":
-                there = np.asarray(inv_trans(const(verdict.res.x)), float)
-                return as_failures_become_rare(kind, fitter.dist, data, there)
+            def held(verdict: SearchVerdict) -> SearchVerdict:
+                at = np.asarray(inv_trans(const(verdict.res.x)), float)
+                return held_to_a_limit(
+                    verdict,
+                    data,
+                    fitter,
+                    fixed,
+                    bounds[fitter.k_dist :],
+                    # (a curve that has every peak has its ends too)
+                    (
+                        functools.partial(
+                            as_failures_become_rare,
+                            kind,
+                            fitter.dist,
+                            data,
+                            at,
+                        )
+                        if peaks is None
+                        else None
+                    ),
+                )
 
-            verdict = held_to_a_limit(
-                verdict,
-                data,
-                fitter,
-                fixed,
-                bounds[fitter.k_dist :],
-                # (a curve that has every peak has its ends too)
-                near_limits if peaks is None else None,
-            )
+            verdict = held(verdict)
+            if (
+                peaks is None
+                and not fixed
+                and _no_bounds(bounds[fitter.k_dist :])
+            ):
+                there, higher = _back_from_a_limit(
+                    verdict,
+                    lambda: ways_back(
+                        kind,
+                        fitter.dist,
+                        data,
+                        np.asarray(inv_trans(const(verdict.res.x)), float),
+                        -float(verdict.res.fun),
+                    ),
+                    lambda params: np.asarray(transform(params), dtype=float),
+                    arrived_from,
+                )
+                if there is not None:
+                    init_t = there
+                    verdict = held(
+                        proven(
+                            with_the_answer(fun, higher, data, fitter, fixed)
+                        )
+                    )
         if (
             ridge
             and verdict.gap is None

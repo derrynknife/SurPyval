@@ -19,6 +19,9 @@ or better, in 0.1 to 4 s. (To be a hair above a limit that a climb found proves 
 
 *What had happened* (1 to 5): the search passed through parameters at which one group's failures are rare. The likelihood is all but level there, whichever way it goes on. It stopped, and what still rose was taken for a run-off.
 One more search, from the same shape with that group's failures back in their windows (`_rare_groups.back_among_the_data`), comes to the best answer in all five.
+A fit that is level with a limit, or at a peak below one, can have a better answer in the same way. A second start, just short of the best limit where only some failures are rare (`ways_back`), found two of that kind:
+PO(LogLogistic) x = 6.8, 9, 9.8, 7.4, 1.7, 7.3, 8.5, 1; tr = 7, 10, 10, 8, 2, 8, 9, 2; n = 2, 3, 1, 2, 2, 1, 3, 2; Z = -1.1, 2.4, -0.5, -1.1, -0.8, -0.6, -0.3, -2.3, from -12.636 to -2.472; and AFT(LogLogistic) x = 1.7, 7.5, 5, 4.7,
+4.7, 4.1; tr = inf, 9, 5, 7, 7, inf; Z = 0, 1, 2, 3, 3, 0; n = 1, 1, 3, 3, 1, 3, from -16.457 to -15.568. Both answers are proven the best by the same cells.
 
 *Row 6* is not above its limit. At the fit's own parameters (alpha 1.147e23, beta 0.8608, coefficient 26.95) the log-likelihood is -2.9767 in 60 digits; the package's 0.0 is rounding. 60 climbs come to -2.97414681279, the limit, and none above.
 So "no best answer" is likely there and not proven, and the message says "whether other parameters are better is not known". The value 0.0 is a fault of its own.
