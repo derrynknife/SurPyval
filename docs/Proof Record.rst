@@ -2853,7 +2853,7 @@ Other measures
      - Open
      - Open
      - Open
-     - At the fit, *argued* (where the ceiling over all the other laws comes out below the fit, as in a fit by maximum likelihood of the made up rows in that window)
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/direct_moments_and_spacings>`, :doc:`Theorem 10a </proofs/counting_peaks>`, :doc:`Theorem 10b </proofs/counting_peaks>`, :doc:`Theorem 11 </proofs/counting_peaks>`, :doc:`Theorem 13 </proofs/counting_peaks>`, :doc:`Theorem 14 </proofs/counting_peaks>`, :doc:`Theorem 15 </proofs/counting_peaks>` (where the ceiling over all the other laws comes out below the fit, as in a fit by maximum likelihood of the made up rows in that window)
      - ``univariate/parametric/fitters/spacings_in_a_window.py``
    * - The other fits with ``how="MPS"``
      - Other families, windows and options

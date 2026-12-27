@@ -5033,7 +5033,11 @@ on = "where the ceiling over all the other laws comes out below the fit, as in a
 where = ["univariate/parametric/fitters/spacings_in_a_window.py"]
 examples = [
     "sp.Weibull.fit(X, how=\"MPS\", tl=0.5)",
+    "sp.Normal.fit(X, how=\"MPS\", tl=0.5)",
 ]
+
+[row.proofs]
+fit = ["proofs/direct_moments_and_spacings: Theorem 6", "proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]
 
 [[row]]
 section = "Other measures"
@@ -5939,19 +5943,15 @@ cells.right = {failures = "mostly tested, proven", running = "mostly tested, pro
 cells.both = {failures = "mostly tested, proven", running = "mostly tested, proven", mixed = "mostly tested, proven", inspected = "mostly tested, proven"}
 
 [line.proofs.left]
-failures = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
-running = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
 mixed = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
 inspected = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
 
 [line.proofs.right]
-failures = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
 running = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
 mixed = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
 inspected = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
 
 [line.proofs.both]
-failures = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
 running = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
 mixed = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
 inspected = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}

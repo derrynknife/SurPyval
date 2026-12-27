@@ -55,6 +55,11 @@ def test_the_highest_is_proven_and_no_search_is_higher(
     answer = model.maximum_check()
     assert (answer.status, answer.measure) == ("proven", "MPS")
     assert answer.gap == model.maximum_gap and "in the window" in answer.why
+    numbers = "13, 14 and 15" if "Normal" in law else "10a, 10b and 11"
+    assert answer.theorem == (
+        "proofs/direct_moments_and_spacings: Theorem 6; "
+        f"proofs/counting_peaks: Theorems {numbers}"
+    )
     monkeypatch.setattr(mps_module, "_highest_in_a_window", lambda *a: None)
     known = dist.fit(X, how="MPS", **limits(window))
     assert known.maximum == "not applicable"
@@ -202,6 +207,16 @@ def test_a_higher_answer_without_a_verdict_is_given_with_the_warning():
         model = sp.Logistic.fit(x, n=n, tl=1e6, how="MPS")
     assert model.maximum == "not applicable"
     np.testing.assert_allclose(-6 * model.res.fun, 3.070434584, rtol=1e-8)
+
+
+@pytest.mark.parametrize("law", ["Weibull", "Normal", "Gamma", "Exponential"])
+def test_a_failure_at_the_end_of_the_window_is_searched_as_before(law):
+    """The last spacing is then 0 for every law. The made up rows have a unit
+    running at the window's end, which is refused as data."""
+    with pytest.warns(UserWarning, match="MPS FAILED|did not reach|No finite"):
+        model = getattr(sp, law).fit([4, 7, 9, 12], how="MPS", tr=12.0)
+    assert model.optimizer != "every peak" and model.maximum_gap is None
+    assert model.maximum_check().status != "proven"
 
 
 def test_failures_that_can_all_gather_at_one_age():

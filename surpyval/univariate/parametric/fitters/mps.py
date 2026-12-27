@@ -677,6 +677,9 @@ def _highest_in_a_window(model: "Parametric") -> "_Highest | None":
         return None
     if not asked_by_a_user() or estimates_only_active():
         return None
+    if np.any(x[c == 0] >= window[1]):
+        # (the last spacing is 0 for every law)
+        return None
     rows = made_up_rows(x, c, n, window)
     found = solve_in_a_window(dist, rows)
     if found is None:
@@ -724,11 +727,12 @@ def _proven_in_a_window(
         if value > found.log_product:
             params, res.x, res.fun = there, near.x, -value / total
     proof = MaximumCheck.proven(gap, _HIGHEST)
+    proof = replace(proof, theorem=found.theorem, exists_theorem="")
     return {
         **results_of(res, params, False),
         "maximum_gap": gap,
         "_other_peaks": found.other_peaks,
-        "_proof": _by_theorem(model, proof, False),
+        "_proof": proof,
     }
 
 
