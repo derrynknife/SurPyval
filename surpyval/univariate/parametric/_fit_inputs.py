@@ -59,7 +59,7 @@ from .fitters._truncated_maximum import (
     windows_prove_none,
 )
 from .fitters.share_proof import split_zeros, zero_share, zeros_alone
-from .fitters.windowed_gompertz import gompertz_has_maximum
+from .fitters.windowed_gompertz import gompertz_has_maximum, on_its_way
 from .parametric import Parametric
 
 # The families whose likelihood grows without bound as they concentrate
@@ -435,8 +435,12 @@ class FitInputsMixin:
             return
         known, why = gompertz_has_maximum(surv_data)
         # (a law that explains every row has a likelihood of 1: a fit as high
-        # as that is on its way there, not at a peak)
-        there = known is False and results["_neg_ll"] <= 1e-6
+        # as that is on its way there, not at a peak; and so is one from which
+        # the likelihood only rises to it)
+        there = known is False and (
+            results["_neg_ll"] <= 1e-6
+            or on_its_way(self, surv_data, results["params"])
+        )
         ran_off = maximum in ("no finite maximum", "unverified")
         if known is True or not (ran_off or there):
             return

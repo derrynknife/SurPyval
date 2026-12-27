@@ -40,6 +40,7 @@ from surpyval.univariate.parametric.fitters._truncated_maximum import (
     limits_bound,
     member_above,
     runs_off,
+    truncated_rows,
 )
 from surpyval.univariate.parametric.fitters.concave import (
     Coordinates,
@@ -53,6 +54,7 @@ from surpyval.univariate.parametric.fitters.runaway import (
     search_derivatives,
 )
 from surpyval.univariate.parametric.fitters.share_proof import prove_shares
+from surpyval.utils.aliases import canonical_name, is_own
 from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import PASSED_CHECKS, estimates_only_active
@@ -1415,8 +1417,13 @@ def _search(
             runaway, by_limit = (0,), True
             break
         # Or towards a law that the family tends to on truncated data
-        # (``_beside_a_limit`` then says so)
-        if judge.nears_a_law(best_result.x):
+        # (``_beside_a_limit`` then says so). Data proven to have no maximum
+        # are searched for an ordinary peak alone: the first search ran past
+        # any, and those after it would crawl on towards the limit (for 45 s
+        # on 5 units, to be refused)
+        if judge.nears_a_law(best_result.x) or (
+            first and len(init) == 2 and _proven_to_have_none(model)
+        ):
             by_limit = True
             break
         limit, value = judge._laws_at(best_result.x)
@@ -1515,6 +1522,22 @@ _WORTH_A_MOVE = 1e-7
 #: The most steps :func:`_to_the_top` takes. From where a search stops it
 #: takes 2 to 10, the last ones each squaring what is left.
 _TOP_STEPS = 25
+
+
+def _proven_to_have_none(model: "Parametric") -> bool:
+    """Whether ``model`` is a plain truncated Gompertz, on data that prove
+    that no member is the best (``gompertz_has_maximum``)."""
+    if canonical_name(model.dist) != "Gompertz" or not is_own(model.dist):
+        return False
+    if model.offset or model.lfp or model.zi or model.hr != 1:
+        return False
+    # (imported here: it imports this package)
+    from .windowed_gompertz import gompertz_has_maximum
+
+    data = model.surv_data
+    if truncated_rows(model.dist, data) is None:
+        return False
+    return gompertz_has_maximum(data)[0] is False
 
 
 def _to_the_top(
