@@ -263,7 +263,9 @@ def test_invalid_options_raise_value_errors():
     with pytest.raises(ValueError, match="theta"):
         CoxFrailty.fit(x, Z=Z, c=c, groups=g, theta=-1.0)
     with pytest.raises(ValueError, match="two groups"):
-        CoxFrailty.fit(x, Z=Z, c=c, groups=np.zeros(x.size))
+        CoxFrailty.fit(
+            x, Z=Z, c=c, groups=np.zeros(x.size), family="lognormal"
+        )
     with pytest.raises(ValueError, match="right-censored"):
         CoxFrailty.fit(x, Z=Z, c=np.where(c == 1, -1, 0), groups=g)
 

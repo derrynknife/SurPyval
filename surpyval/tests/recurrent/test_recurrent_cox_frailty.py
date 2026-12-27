@@ -30,6 +30,9 @@ from surpyval.recurrent import (
 )
 from surpyval.recurrent.regression import RecurrentCoxFrailtyModel
 from surpyval.recurrent.regression._cox_frailty_engine import frailty_terms
+from surpyval.recurrent.regression._cox_frailty_proof import (
+    check_recurrent_cox_frailty,
+)
 from surpyval.recurrent.shared_frailty import mixed_poisson_log_moment
 from surpyval.utils.linalg import scale_free_hessian
 from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
@@ -635,16 +638,20 @@ def test_an_aliased_column(data):
         assert np.isnan(model.param_cb("coef_2")).all()
 
 
-def test_clusters_that_differ_without_limit_are_said():
-    """One item has every event, at each value of its covariate: theta runs
-    off, and the coefficient does not."""
+def test_clusters_that_differ_as_much_as_can_be_have_a_best_theta():
+    """One item has every event, at each value of its covariate. The variance
+    was searched up to 100, and said to have no finite maximum past it. It
+    always has one: past any variance the likelihood falls in the end."""
     x = np.r_[np.arange(1.0, 21), 25, np.full(30, 25.0)]
     i = np.r_[np.zeros(21, int), np.arange(1, 31)]
     c = np.r_[np.zeros(20, int), 1, np.ones(30, int)]
     Z = np.r_[np.arange(21) % 3 == 0, i[21:] % 2 == 0].astype(float)
-    with pytest.warns(UserWarning, match="theta runs to the edge"):
-        model = RecurrentCoxFrailty.fit(x, Z, i=i, c=c)
-    assert model.maximum == "no finite maximum"
+    model = RecurrentCoxFrailty.fit(x, Z, i=i, c=c)
+    assert model.maximum == "not proven" and model.theta > 100
+    assert check_recurrent_cox_frailty(model).gap <= 1e-6
+    for theta in (50.0, 100.0, 200.0, 1000.0):
+        other = RecurrentCoxFrailty.fit(x, Z, i=i, c=c, theta=theta)
+        assert other._neg_ll > model._neg_ll
 
 
 @pytest.mark.parametrize("family", ["gamma", "lognormal"])
