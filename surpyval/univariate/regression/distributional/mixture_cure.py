@@ -400,14 +400,14 @@ class MixtureCureFitter(DistributionalFitter):
             return []
         return [i - self.k_dist for i in numbers[1:]]
 
-    def _say_higher(self, rise: float) -> None:
+    def _say_higher(self, higher: Any) -> None:
         from surpyval.utils.no_maximum import warn_local_maximum
 
         warn_local_maximum(
             "from other starts the search reaches a likelihood higher by "
             "{:.3g}, with no maximum there: as a rule coefficients of the "
             "share that can fail (lfp_p) run off, until it switches between "
-            "none and all at some value of a covariate".format(rise),
+            "none and all at some value of a covariate".format(higher.rise),
             "The estimates are those of the peak inside, not of the highest "
             "likelihood, which no finite estimates reach",
             "leave a covariate off lfp_p (covariates={...}), make groups of "

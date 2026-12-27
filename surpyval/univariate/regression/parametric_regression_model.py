@@ -25,6 +25,7 @@ from surpyval.utils.covariates import loaded_coefficient_names
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.linalg import wald_bound_on_support
+from surpyval.utils.maximum_check import existence
 from surpyval.utils.no_maximum import (
     held_entry,
     maximum_entry,
@@ -395,6 +396,9 @@ class ParametricRegressionModel(
     #: the mean weight for a fit with weights, whose ``neg_ll()`` has them
     #: as given); ``None`` where it is not.
     maximum_gap: "float | None" = None
+    #: ``"direct"`` for a fit worked out without a search
+    #: (``_direct_weibull``); ``None`` for any other.
+    optimizer: "str | None" = None
     #: ``other_peaks``: the peaks that are known of the likelihood of a fit to
     #: truncated data, but for its own.
     _other_peaks: tuple[OtherPeak, ...] = ()
@@ -444,6 +448,9 @@ class ParametricRegressionModel(
     #: ``_covariance_point``), kept by the fit
     #: (``_fit_skeleton.keep_information``) for ``_observed_covariance``.
     _information: tuple | None = None
+    #: The inverse of that Hessian, where the fit was solved without a search
+    #: and has worked it out itself (``_direct_weibull``).
+    _solved_covariance: "npt.NDArray | None" = None
     #: ``(point, covariance)`` of the last covariance computed.
     _covariance_cache: tuple | None = None
     #: The likelihood-ratio searches of ``cb`` / ``param_cb`` with
@@ -1445,6 +1452,17 @@ class ParametricRegressionModel(
                 "likelihood is higher"
                 "\n                      (see the fit's warning)."
             )
+        elif self.maximum == "local maximum" and not (
+            existence(self).exists is False
+        ):
+            out += (
+                "\nMaximum             : local. The likelihood seems to rise "
+                "without limit"
+                "\n                      as the baseline's failures gather at "
+                "one age, which is"
+                "\n                      common for additive hazards. Whether "
+                "it does is not known."
+            )
         elif self.maximum == "local maximum":
             out += (
                 "\nMaximum             : local. The likelihood has no "
@@ -1993,8 +2011,8 @@ class ParametricRegressionModel(
         >>> Z = np.random.binomial(1, 0.5, 100).reshape(-1, 1)
         >>> x = Weibull.random(100, 10, 2) * np.exp(-0.5 * Z[:, 0])
         >>> model = WeibullPH.fit(x, Z)
-        >>> model.Hf([1, 2, 3], [[0], [0], [1]]).round(4)
-        array([0.0189, 0.0638, 0.2972])
+        >>> model.Hf([1, 2, 3], [[0], [0], [1]]).round(5)
+        array([0.01895, 0.0638 , 0.29716])
         """
         return self._eval(self.model.Hf, x, Z, 0.0, grid)
 
@@ -2967,6 +2985,8 @@ class ParametricRegressionModel(
         "_restored_inference",
         "_fit_centring",
         "_information",
+        "_solved_covariance",
+        "optimizer",
         "_covariance_cache",
         "_lr_searches",
         "_bootstrap_refits",

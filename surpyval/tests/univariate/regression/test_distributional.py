@@ -34,10 +34,15 @@ import pandas as pd
 import pytest
 
 import surpyval as sp
+import surpyval.univariate.regression._fit_skeleton as skeleton
 from surpyval import Distributional, WeibullDistributional
 from surpyval.tests._helpers import rossi_with_censoring
 from surpyval.univariate.regression.tvc_schedule import StepSchedule
-from surpyval.utils.no_maximum import PASSED_CHECKS
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    fit_anyway,
+)
 
 COLS = ["fin", "age", "prio"]
 
@@ -193,7 +198,9 @@ def test_formulas_choose_each_parameters_terms():
         ("Rayleigh", None, "sigma"),
     ],
 )
-def test_covariates_on_the_scale_alone_are_the_aft_model(dist, aft, parameter):
+def test_covariates_on_the_scale_alone_are_the_aft_model(
+    dist, aft, parameter, monkeypatch
+):
     # One sign convention: the AFT model's coefficients, coefficient for
     # coefficient, with the same sign (a positive one shortens life).
     df = rossi_with_censoring()
@@ -201,6 +208,9 @@ def test_covariates_on_the_scale_alone_are_the_aft_model(dist, aft, parameter):
     x, c = df["week"].to_numpy(float), df["censored"].to_numpy()
     distribution = getattr(sp, dist)
     aft_fitter = getattr(sp, aft) if aft else sp.AFT(distribution)
+    # (Both searched for: a Weibull regression is solved without a search
+    # otherwise, and is nearer to the maximum than a search stops)
+    monkeypatch.setattr(skeleton, "_without_a_search", lambda *_: None)
     plain = aft_fitter.fit(x, Z, c=c)
     model = Distributional(distribution).fit(
         x, Z, c=c, covariates={parameter: [0, 1]}
@@ -373,7 +383,10 @@ def test_a_level_with_failures_at_one_time_has_no_finite_shape():
     b = np.full(20, 7.0)
     x = np.r_[a, b]
     z = np.r_[np.zeros(40), np.ones(20)]
-    with pytest.warns(UserWarning, match="No finite maximum"):
+    with pytest.raises(NoFiniteMaximumError, match="age 7.*column 0 = 1"):
+        WeibullDistributional.fit(x, z)
+    # (fitted all the same, it says so)
+    with fit_anyway(), pytest.warns(UserWarning, match="No finite maximum"):
         model = WeibullDistributional.fit(x, z)
     assert model.maximum == "no finite maximum"
 

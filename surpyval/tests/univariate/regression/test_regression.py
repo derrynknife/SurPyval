@@ -214,8 +214,12 @@ def _capture_objective(fitter):
         captured.append((fun, np.array(init_t, dtype=float)))
         return real(fun, init_t, quiet=quiet, **kwargs)
 
-    # The AFT and PO fits take their search from the shared base class.
-    with mock.patch.object(_regression_fitter, "optimise_nm_tnc", spy):
+    # The AFT and PO fits take their search from the shared base class. (A
+    # Weibull AFT is solved without one otherwise.)
+    with (
+        mock.patch.object(_regression_fitter, "optimise_nm_tnc", spy),
+        mock.patch.object(_fit_skeleton, "_without_a_search", lambda *_: None),
+    ):
         fitter.fit(*_data())
     assert captured, "the fitter did not call optimise_nm_tnc"
     return captured[0]

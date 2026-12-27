@@ -12,6 +12,8 @@ from surpyval.utils.maximum_check import MaximumCheck
 _REASONS = {
     "noise-free": "the readings are noise-free: every increment is "
     "proportional to its time step",
+    "noise-free above 0": "every increment above 0 is proportional to its "
+    "time step, and those of 0 are what that rate gives below the resolution",
     "zero": "the increments above 0 are proportional to their time steps, but "
     "an increment of 0 lasted too long for that rate, and holds the fit",
     "still": "nothing moved at some stress, whose clock slows to a stop",
@@ -19,6 +21,10 @@ _REASONS = {
     "one time": "every unit was measured at the same time, so a whole line of "
     "paths is best, each as good as the others",
     "path": "the censored measurements let the path run off",
+    "turn": "every exact measurement was made at one time, and the others let "
+    "the path turn about its value there",
+    "below": "every measurement at the first or the last time is known only "
+    "to be below a level, and the best path is at 0 there or below",
     "flat": "the censored measurements do not rise with their levels",
     "level": "every measurement is censored, and for each scale some path is "
     "best, each as good as the others",
@@ -79,9 +85,11 @@ def process_check(model: Any) -> MaximumCheck:
 def destructive_exists(model: Any) -> "tuple[bool | None, str, str]":
     """Of a destructive degradation model."""
     alpha = model.distribution.name in ("Weibull", "LogLogistic")
+    # (at one time the path is that of one sample)
+    several = model.data is not None and len(set(model.data["x"])) > 1
     return _in_words(
         model._maximum_exists(),
-        "12" if alpha else "11",
+        "26" if alpha and several else "12" if alpha else "11",
         "the measurements were made at two times or more, lie on no one path "
         "and let none run off",
     )
