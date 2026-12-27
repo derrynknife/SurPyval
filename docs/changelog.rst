@@ -67,9 +67,10 @@ v0.37 (unreleased)
   ``model.maximum_exists`` says whether there is a best answer where that is proven.
 - **from_moments: a distribution with a given mean and standard deviation**, for when these
   two numbers are all there is: ``sp.Weibull.from_moments(mean=100, sd=40)`` has ``alpha``
-  112.5 and ``beta`` 2.70. ``gamma=`` gives a known offset. It is there for every family
-  that the two numbers fix, and for those that the mean alone does; others refuse, with the
-  reason. ``sd`` is the scatter of the lives, not the standard error of their mean (#2420).
+  112.5 and ``beta`` 2.70. ``gamma=`` gives a known offset. It is there for the families
+  with a formula that is proven to give the one answer, and not for a ``Gompertz``,
+  ``DiscreteWeibull`` or ``Binomial``, say: these refuse, with the reason. ``sd`` is the
+  scatter of the lives, not the standard error of their mean (#2420).
 - **Regressions by moments and by product of spacings.** ``WeibullAFT``, ``WeibullPH``,
   ``LogNormalAFT`` and ``AFT(LogLogistic)`` take ``how="MOM"`` and ``how="MPS"`` where every
   unit failed at a known age. The answer is worked out without a search or a start, or the
@@ -81,8 +82,8 @@ v0.37 (unreleased)
   LogLogistic, and ``how="MPS"`` for seven families without an offset, a window or a fixed
   parameter, are worked out directly: the moments in a fixed number of steps, the spacings
   by steps to a peak that is proven to be the only one. ``model.optimizer`` is ``"direct"``.
-  Ages that nearly agree, lie far from 0 or come in extreme units, on which a search could
-  fail, are fitted (#2419).
+  Ages that nearly agree, lie far from 0 or come in units from 1e-150 to 1e150, on which a
+  search could fail, are fitted (#2419).
 - ``model.maximum`` of a fit by spacings that is proven to be the highest is ``"verified"``,
   with a ``maximum_gap``, where it was ``"not applicable"``: those worked out directly, and
   an Exponential, Rayleigh, Uniform or BirnbaumSaunders that is searched for. It speaks of
@@ -670,10 +671,10 @@ v0.37 (unreleased)
   two parameters to find, as it is without that option. The fit was meaningless and silent:
   a ``Normal`` came back with a ``sigma`` of -5e15 (#2350).
 - ``BuckleyJames`` says ``converged=True`` only where its coefficients solve the estimating
-  equations. These need not have a solution, and the iteration can go back and forth between
-  two values: their middle is still reported, now with ``converged=False``, and a warning
-  says how far apart they are where that is more than 0.01 of a standard error. The
-  estimates are unchanged (#2428).
+  equations. These need not have a solution, and the iteration can go round between a few
+  values. The middle of two, or the last of more, is still reported, now with
+  ``converged=False``, and a warning says how far apart they are where that is more than
+  0.01 of a standard error. The estimates are unchanged (#2428).
 
 v0.36 (27 December 2026)
 ------------------------
