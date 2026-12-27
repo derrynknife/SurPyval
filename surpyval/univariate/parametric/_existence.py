@@ -19,6 +19,7 @@ from surpyval.utils.weights import mean_weight
 
 from ._bootstrap import _fixed
 from ._maximum_exists import (
+    _GATHER_OR_FLATTEN,
     _POSITION_SPREAD,
     Answer,
     failure_ranges,
@@ -35,6 +36,7 @@ from .fitters._truncated_maximum import (
     windows_decide,
     windows_prove_none,
 )
+from .fitters.concave import coordinates
 from .fitters.no_ceiling import (
     mixture_has_no_ceiling,
     offset_has_no_ceiling,
@@ -101,7 +103,7 @@ def one_sample_exists(model: Any) -> Existence:
     ... )
     >>> model = surv.Gamma.fit([4, 7, 9, 12, 15], c=[0, 0, 1, 0, 1])
     >>> model.maximum, one_sample_exists(model).exists
-    ('not proven', True)
+    ('verified', True)
     """
     dist, fixed = model.dist, _fixed(model)
     offset, lfp, zi = bool(model.offset), bool(model.lfp), bool(model.zi)
@@ -150,6 +152,34 @@ _PROOFS_PAGE = "Proofs That a Fit Has a Solution"
 
 
 _SHARE_PAGE = "proofs/limited_share"
+_FAMILY_PAGE = "proofs/gamma_beta_gompertz"
+
+#: What the rows say of a best member, and the ceilings, of the families that
+#: are not concave on every kind of rows
+_CONDITIONS = {
+    "Gamma_": "Theorem 2",
+    "Beta_": "Theorem 2",
+    "Gompertz_": "Theorem 3",
+    "InverseGaussian_": "Theorem 4",
+}
+_CEILINGS = {
+    "Gamma_": "Theorem 11",
+    "Gompertz_": "Theorem 12",
+    "InverseGaussian_": "Theorem 14",
+    "Beta_": "Theorem 15",
+}
+
+
+def _on_its_page(model: Any) -> bool:
+    """Whether the theorems about the plain fit of a Gamma, Beta, Gompertz or
+    InverseGaussian cover ``model``, but for windows."""
+    options = model.offset or model.lfp or model.zi or model.hr != 1
+    if type(model.dist).__name__ not in _CEILINGS or options:
+        return False
+    if model._user_fixed_idx() or model.data is None:
+        return False
+    model._ensure_surv_data()
+    return True
 
 
 def _share_alone(model: Any) -> bool:
@@ -163,17 +193,29 @@ def _theorem_of_rows(model: Any, exists: bool) -> str:
     whether there is a best value; ``""`` where none is written."""
     if _on_the_page(model):
         return f"{_PROOFS_PAGE}: Theorems 2 and 3"
+    name = type(model.dist).__name__
+    if _on_its_page(model):
+        windows = np.isfinite(np.asarray(model.surv_data.t, dtype=float))
+        theorem = _CONDITIONS[name]
+        return "" if np.any(windows) else f"{_FAMILY_PAGE}: {theorem}"
     if not _share_alone(model):
         return ""
-    name = type(model.dist).__name__
     rows = failure_ranges(model.dist, model.surv_data)
     if name in ("Exponential_", "Rayleigh_"):
         both = bool(np.any(rows.failed) and not np.all(rows.failed))
         number = "4" if rows.one_sided and both else "3"
         return f"{_SHARE_PAGE}: Theorem {number}"
+    exact = bool(np.any(rows.start == rows.end))
+    if name in _GATHER_OR_FLATTEN:
+        data = model.surv_data
+        x = np.asarray(data.x, dtype=float).reshape(len(data.c), -1)[:, -1]
+        by_the_end = name == "Beta_" and np.any((data.c != 1) & (x >= 1))
+        if not exact and (by_the_end or not exists):
+            return ""
+        return f"{_FAMILY_PAGE}: Theorem 18"
     if name not in _POSITION_SPREAD:
         return ""
-    if np.any(rows.start == rows.end):
+    if exact:
         return f"{_SHARE_PAGE}: Theorem 1"
     if exists:
         return f"{_SHARE_PAGE}: Theorem 2"
@@ -270,8 +312,9 @@ _WORK = 3_000_000
 def theorem_of_fit(model: Any) -> str:
     """The theorem that a ``"verified"`` fit is the best by, with its page:
     for the families that are a location and a scale, on data without
-    windows and with no option, and for a limited share on failures and
-    running units. ``""`` for any other.
+    windows and with no option, for a Gamma, Beta, Gompertz or
+    InverseGaussian on rows that need a ceiling, and for a limited share on
+    failures and running units. ``""`` for any other.
 
     Examples
     --------
@@ -282,6 +325,14 @@ def theorem_of_fit(model: Any) -> str:
     >>> theorem_of_fit(surv.Gamma.fit([4, 7, 9, 12, 15]))
     ''
     """
+    if _on_its_page(model):
+        data = model.surv_data
+        # (elsewhere tangent planes serve, or a window ends)
+        if coordinates(model.dist, data, {}) is not None or np.any(
+            np.isfinite(data.tr_unique)
+        ):
+            return ""
+        return f"{_FAMILY_PAGE}: {_CEILINGS[type(model.dist).__name__]}"
     if not _on_the_page(model):
         if _share_alone(model) and model.data is not None:
             model._ensure_surv_data()

@@ -505,12 +505,13 @@ def test_a_starved_search_is_unverified(monkeypatch, dist, x):
     # silent: the exemption meant for the Uniform (whose parameters are
     # its support's ends) matched every family with k = 2. (Data on
     # which each has a maximum: on WEIBULL_50 the ExpoWeibull has none,
-    # and its search finds that, #584.) The Weibull and the Gamma have a
-    # proof of their maximum that needs no search, and the Weibull is solved
+    # and its search finds that, #584.) The Weibull and the Gamma have
+    # proofs of their maximum that need no search, and the Weibull is solved
     # without one: both are withheld here.
     monkeypatch.setattr(mle_module, "_without_a_search", lambda model: None)
     monkeypatch.setattr(mle_module, "is_local_minimum", lambda *a, **k: False)
     monkeypatch.setattr(mle_module, "_concave_in", lambda model: None)
+    monkeypatch.setattr(mle_module, "_family_ceiling", lambda *a: None)
     model, messages = _fit(dist.fit, x)
     assert model.maximum == "unverified"
     assert len(messages) == 1

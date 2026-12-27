@@ -535,7 +535,7 @@ def test_a_law_placed_along_the_ages_does_not_depend_on_where_they_lie(
         (sp.BirnbaumSaunders, dict(lfp=True)),
         (sp.GeneralizedGamma, dict(zi=True)),
         (sp.Weibull, dict(offset=True)),
-        (sp.InverseGaussian, dict(fixed={"mu": 9.0})),
+        (sp.BirnbaumSaunders, dict(fixed={"beta": 9.0})),
         # A hazard ratio
         (sp.Normal, dict(fixed={"mu": 9.0}, hr=2.0)),
     ],

@@ -128,9 +128,13 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
     ProofEntry(
         "Parametric",
         exists="surpyval.univariate.parametric._existence:one_sample_exists",
-        check="surpyval.univariate.parametric._existence:curve_check",
+        check="surpyval.univariate.parametric._family_checks:one_sample_check",
         theorem="surpyval.univariate.parametric._existence:theorem_of_fit",
         allows=("fixed",),
+    ),
+    ProofEntry(
+        "Parametric",
+        check="surpyval.univariate.parametric._existence:curve_check",
     ),
     ProofEntry(
         "MixtureModel",
