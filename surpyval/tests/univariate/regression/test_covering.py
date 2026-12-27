@@ -318,9 +318,13 @@ def test_the_rows_that_make_sure_of_a_best_answer(model):
     # one of the two ages truncated: the rows alone do not say it
     late = fit(model, x, Z, None, [-INF, 2, -INF, -INF], tr)
     assert late.maximum_exists is not False
-    # nor where every unit of a group is truncated
+    # nor where every unit of a group is truncated, but for a normal law with
+    # exact failures alone: all the rows together show it then
     group = fit(model, x, Z, None, none, [INF, INF, 7, 6])
-    assert exists(group) is None
+    if model is sp.WeibullPH:
+        assert exists(group) is None
+    else:
+        assert exists(group)[0] and maximum_of(group).exists
     with pytest.raises(NoFiniteMaximumError):
         fit(model, [2, 4, 4], [[0], [1], [1]], None, none[:3], [INF, INF, 6])
 

@@ -58,6 +58,7 @@ from surpyval.utils.maximum_check import (
 from surpyval.utils.maximum_proof import concave_state
 from surpyval.utils.no_maximum_proof import Model, prove
 from surpyval.utils.theorems import is_read
+from surpyval.utils.windowed_maximum_proof import windowed_proof
 
 from ._no_maximum import (
     _LIFE_LINKS,
@@ -649,8 +650,11 @@ def _full_rank(Z: Array) -> bool:
 
 
 def exists(model: Any) -> "tuple[bool | None, str, str] | None":
-    """Whether the rows alone show that there is a best answer (Theorem 7 of
-    ``docs/proofs/truncated_regressions.rst``, by its Corollary 1): where the
+    """Whether the rows alone show that there is a best answer: where that is
+    proven of all of them together
+    (:func:`~surpyval.utils.windowed_maximum_proof.windowed_proof`), or by
+    Theorem 7 of ``docs/proofs/truncated_regressions.rst``, as its Corollary 1:
+    where the
     units without a window that failed at known ages, or between two, have one
     by themselves. No rule explains every one of those then, and their
     covariates have full rank; the other rows cannot take it away.
@@ -675,15 +679,20 @@ def exists(model: Any) -> "tuple[bool | None, str, str] | None":
         return None
     Z = np.asarray(data.Z, dtype=float)
     rows = read_rows(data, Z, model.distribution.support)
-    whole = (rows.opens <= rows.start) & (rows.closes == np.inf)
-    rows = rows.kept(whole & rows.has_low & rows.has_high)
-    if not rows.exact.any() or not _full_rank(rows.Z):
-        return None
     law = Model(
         True, terms.spread, terms.log, True, concave=True, link=terms.link
     )
-    if not prove(rows, law).exists:
-        return None
+    every = rows
+    whole = (rows.opens <= rows.start) & (rows.closes == np.inf)
+    rows = rows.kept(whole & rows.has_low & rows.has_high)
+    alone = rows.exact.any() and _full_rank(rows.Z)
+    if not (alone and prove(rows, law).exists):
+        if not terms.spread or not every.windows or not _full_rank(every.Z):
+            return None
+        proof = windowed_proof(law, every)
+        if proof is None or not proof.exists:
+            return None
+        return True, "the ages and windows of the units show it", ""
     why = "the units without truncation that failed at known ages are enough"
     return True, why, _named("Theorem 7" if terms.spread else "Theorem 8")
 

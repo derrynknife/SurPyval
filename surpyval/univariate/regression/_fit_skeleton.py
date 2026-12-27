@@ -1820,6 +1820,9 @@ class SearchVerdict(NamedTuple):
     #: Why an ``"unverified"`` answer is, where it is not the optimiser's
     #: own report that says so.
     reason: "str | None" = None
+    #: Whether the data prove that there is a maximum: a search that is
+    #: ``"unverified"`` is then all that fell short.
+    exists: bool = False
 
     @property
     def no_maximum(self) -> bool:
@@ -2883,8 +2886,12 @@ def with_the_answer(
     answer = getattr(data, "_answer", None)
     if answer is None or verdict.reason == _LEVEL:
         return verdict
-    if answer.exists and verdict.no_maximum:
-        return verdict._replace(maximum="unverified", runaway=[], baseline=())
+    if answer.exists:
+        verdict = verdict._replace(exists=True)
+        if verdict.no_maximum:
+            return verdict._replace(
+                maximum="unverified", runaway=[], baseline=()
+            )
     limit = answer.to_beat
     if (
         limit is None
@@ -2920,7 +2927,12 @@ def say_verdict(
             reason = "the optimiser reported: {}".format(
                 str(getattr(res, "message", "")).rstrip(".")
             )
-        warn_unverified(what, reason)
+        known = None
+        if verdict.exists:
+            known = "The data have a best answer, but it is not shown that "
+            known += "this is it"
+            known += f" ({reason})" if reason else ""
+        warn_unverified(what, reason, known=known)
 
 
 def finish_search(
