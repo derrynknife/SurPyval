@@ -321,8 +321,9 @@ class Solution:
             - ``in_95_region``: whether it is inside the 95 % likelihood region
               of all the parameters, so that the data do not rule it out
               (twice ``below_best`` is less than the 95 % point of a
-              chi-square with as many degrees of freedom as parameters). ``<NA>`` for a fit
-              with sampling weights ``w``, which has no such region;
+              chi-square with as many degrees of freedom as parameters).
+              ``<NA>`` for a fit with sampling weights ``w``, which has no
+              such region;
             - ``B10`` and ``median``, the ages by which 10 % and 50 % have
               failed; and the ``mean``, which is ``inf`` where it is infinite;
             - ``sf(100)`` and so on, for the ages in ``at``.
