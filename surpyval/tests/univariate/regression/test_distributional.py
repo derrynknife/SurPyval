@@ -37,7 +37,11 @@ import surpyval as sp
 from surpyval import Distributional, WeibullDistributional
 from surpyval.tests._helpers import rossi_with_censoring
 from surpyval.univariate.regression.tvc_schedule import StepSchedule
-from surpyval.utils.no_maximum import PASSED_CHECKS
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    fit_anyway,
+)
 
 COLS = ["fin", "age", "prio"]
 
@@ -373,7 +377,10 @@ def test_a_level_with_failures_at_one_time_has_no_finite_shape():
     b = np.full(20, 7.0)
     x = np.r_[a, b]
     z = np.r_[np.zeros(40), np.ones(20)]
-    with pytest.warns(UserWarning, match="No finite maximum"):
+    with pytest.raises(NoFiniteMaximumError, match="age 7.*column 0 = 1"):
+        WeibullDistributional.fit(x, z)
+    # (fitted all the same, it says so)
+    with fit_anyway(), pytest.warns(UserWarning, match="No finite maximum"):
         model = WeibullDistributional.fit(x, z)
     assert model.maximum == "no finite maximum"
 

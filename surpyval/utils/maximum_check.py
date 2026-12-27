@@ -189,6 +189,35 @@ _REGRESSION: tuple[ProofEntry, ...] = (
         exists="surpyval.univariate.regression._covering:exists",
         check="surpyval.univariate.regression._covering:check",
     ),
+    ProofEntry(
+        "ParametricRegressionModel",
+        exists="surpyval.univariate.regression.additive_hazards._exists"
+        ":exists",
+        check="surpyval.univariate.regression.additive_hazards._peak"
+        ":maximum_check",
+        allows=("fixed",),
+    ),
+    ProofEntry(
+        "ParametricRegressionModel",
+        exists="surpyval.univariate.regression.accelerated_life._linear_life"
+        ":maximum_exists",
+        allows=("fixed",),
+    ),
+    ProofEntry(
+        "DistributionalRegressionModel",
+        exists="surpyval.univariate.regression.distributional._spread_lines"
+        ":maximum_exists",
+        check="surpyval.univariate.regression.distributional._spread_lines"
+        ":maximum_check",
+        theorem="surpyval.univariate.regression.distributional._spread_lines"
+        ":theorem_of_fit",
+        allows=("fixed",),
+    ),
+    ProofEntry(
+        "ExcessHazard",
+        exists="surpyval.univariate.relative._excess_proof:maximum_exists",
+        check="surpyval.univariate.relative._excess_proof:maximum_check",
+    ),
 )
 
 # -- frailty, of lives and of recurrent events
