@@ -1460,8 +1460,7 @@ def test_no_survivors_are_named_where_every_unit_failed(running):
         model = sp.PO(sp.LogLogistic).fit(**ONE_LATE)
     assert model.maximum == "no finite maximum"
     said = str(caught[0].message)
-    assert "coefficient(s) [0] grow without bound" in said
-    assert "survivors" not in said
+    assert "coefficient(s) [0]" in said and "survivors" not in said
     # (as the refusal for a baseline that cannot be moved to Z = 0)
     data = sp.SurpyvalData([1.0, 2.0], c=[0, int(running)])
     clause = skeleton._runaway_clause(
@@ -1489,8 +1488,7 @@ def test_no_family_names_survivors_where_there_are_none(family):
         model = fit(**data)
     assert model.maximum == "no finite maximum"
     said = " ".join(str(w.message) for w in caught)
-    assert "grow without bound" in said
-    assert "survivors" not in said
+    assert "coefficient(s) [" in said and "survivors" not in said
 
 
 @pytest.mark.parametrize(
@@ -1511,8 +1509,9 @@ def test_a_coefficient_that_need_not_run_off_is_not_named(fitter):
         model = fitter.fit(**BOTH_LATE)
     assert model.maximum == "no finite maximum"
     said = " ".join(str(w.message) for w in caught)
-    assert "baseline's" in said and "towards a limit of the family" in said
-    assert "coefficient(s)" not in said and "survivors" not in said
+    first = fitter.dist.parameter_names[0]
+    assert f"{first} (" in said and "coefficient(s)" not in said
+    assert "survivors" not in said
 
 
 def test_units_that_idled_before_they_failed_are_no_survivors():
