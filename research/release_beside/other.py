@@ -15,13 +15,17 @@ two versions get the same. ``compare`` lists where the second version
 1. raises and the first returned a model (a ``NoFiniteMaximumError`` is
    counted, not listed),
 2. has a lower log-likelihood by more than 1e-6,
-3. has lost a warning, with a number that is not at a peak,
-4. takes more than 3 times as long and more than 10 s.
+3. has lost a warning, with a number that is not at a peak or has run off,
+4. takes more than 3 times as long and more than 10 s;
+
+and with ``--ask`` in both runs, where a bound or another answer of the fitted
+model raises now, is slower, or differs though the fit is the same.
 """
 
 import argparse
 import json
 import os
+import re
 import signal
 import sys
 import time
@@ -984,7 +988,80 @@ def curve_neg_ll(model, d):
         return -float(np.sum(n * np.log((above - below) / (sf(entry) - end))))
 
 
-def record(name, seed, limit):
+def answers(model, d, limit):
+    """What the fitted model answers by default: each method's numbers, or its
+    error. The arguments are guesses, the same for both versions: a call that
+    the model does not take is an error in both."""
+    x = np.asarray(d.get("x", [1.0, 2.0]), dtype=float)
+    at = float(np.median(x))
+    Z = d.get("Z")
+    rows = [] if Z is None else [np.asarray(Z, dtype=float)[:1]]
+    names = ("cb", "cif_cb", "mcf_cb", "life_cb", "sf", "cif", "mcf")
+    calls = {
+        name: [([at], *rows), ([at], "a"), ([at], *rows, "a")]
+        for name in names
+    }
+    names = ("param_cb", "mean_cb", "covariance", "aic", "bic")
+    names += ("standard_errors", "summary", "theta_cb", "median_cb")
+    calls |= {name: [()] for name in names}
+    if hasattr(model, "param_cb"):
+        # (the refusal of an unknown name lists those there are)
+        try:
+            model.param_cb("?")
+        except Exception as error:
+            known = re.findall(r"'([^']+)'", str(error).split("[")[-1])
+            known = [k for k in known if len(k) < 30]
+            calls["param_cb"] = [(k,) for k in known[-1:]] or [()]
+    out = {}
+    for name, tries in calls.items():
+        if not hasattr(model, name):
+            continue
+        for args in tries:
+            start = time.perf_counter()
+            try:
+                signal.alarm(limit)
+                said = {"numbers": _numbers(getattr(model, name)(*args))}
+            except TooLong:
+                said = {"error": "too long", "said": ""}
+            except Exception as error:
+                said = told(error)
+            finally:
+                signal.alarm(0)
+            said["time"] = round(time.perf_counter() - start, 3)
+            out[name] = said
+            if said.get("error") not in (
+                "TypeError",
+                "KeyError",
+                "ValueError",
+            ):
+                break
+    return out
+
+
+def _numbers(value):
+    try:
+        if hasattr(value, "to_numpy"):
+            value = value.select_dtypes("number").to_numpy()
+        return flat(value)[:40]
+    except Exception:
+        return None
+
+
+def told(error):
+    """An error, where it was raised, and whether by a ``raise`` of ours."""
+    frames = traceback.extract_tb(error.__traceback__)
+    own = [f for f in frames if "/surpyval/" in f.filename][-1:]
+    last = own and frames[-1] is own[0] and "raise" in (own[0].line or "")
+    where = [f"{f.filename.split('/surpyval/')[-1]}:{f.lineno}" for f in own]
+    return {
+        "error": type(error).__name__,
+        "said": str(error)[:600],
+        "meant": bool(last),
+        "at": where,
+    }
+
+
+def record(name, seed, limit, ask=False):
     group, data, fit = CASES[name]
     out = {"case": name, "group": group, "seed": seed}
     d = data(Draw(name.split(" MLE")[0], seed))
@@ -1001,21 +1078,7 @@ def record(name, seed, limit):
             out["state"] = "too long"
         except Exception as error:
             signal.alarm(0)
-            frames = traceback.extract_tb(error.__traceback__)
-            last = frames[-1]
-            own = [f for f in frames if "/surpyval/" in f.filename][-1:]
-            out.update(
-                state="error",
-                error=type(error).__name__,
-                said=str(error)[:600],
-                meant=bool(
-                    own and last is own[0] and "raise" in (last.line or "")
-                ),
-                at=[
-                    f"{f.filename.split('/surpyval/')[-1]}:{f.lineno}"
-                    for f in own
-                ],
-            )
+            out.update(state="error", **told(error))
         finally:
             signal.alarm(0)
     out["time"] = round(time.perf_counter() - start, 3)
@@ -1041,6 +1104,9 @@ def record(name, seed, limit):
                     verdict if isinstance(verdict, str) else repr(verdict)
                 )
                 out["values"] = values(model)
+                signal.alarm(0)
+                if ask:
+                    out["answers"] = answers(model, d, limit)
         except TooLong:
             out["after"] = "too long"
         finally:
@@ -1050,6 +1116,11 @@ def record(name, seed, limit):
 
 def run(args):
     build()
+    # (an unseeded bootstrap draws the same in both versions)
+    draws = np.random.default_rng
+    np.random.default_rng = lambda seed=None: draws(
+        0 if seed is None else seed
+    )
     names = [
         n for n, v in CASES.items() if not args.group or v[0] in args.group
     ]
@@ -1072,7 +1143,7 @@ def run(args):
                 print("stopped at the time given:", name, seed)
                 return
             try:
-                line = record(name, seed, args.limit)
+                line = record(name, seed, args.limit, args.ask)
             except Exception as error:  # the script's own fault, not a fit's
                 line = {
                     "case": name,
@@ -1091,7 +1162,9 @@ def read(path):
 
 
 # -- the two beside each other -------------------------------------------------
-PEAK = ("verified", "global", "proven")
+def kind(warning):
+    """A warning without its numbers."""
+    return re.sub(r"[-+.\d]+(e[-+]?\d+)?", "#", warning)[:90]
 
 
 def compare(args):
@@ -1181,11 +1254,11 @@ def compare(args):
     lost = []
     for k in both:
         a, b = old[k], new[k]
-        if (
-            a["state"] == b["state"] == "model"
-            and a["warned"]
-            and not b["warned"]
-        ):
+        if a["state"] != "model" or b["state"] != "model":
+            continue
+        gone = {kind(w) for w in a["warned"]} - {kind(w) for w in b["warned"]}
+        off = any(abs(v) > 1e6 for v in b.get("values") or [])
+        if gone and (b["maximum"] != "verified" or off):
             lost.append(
                 (
                     *k,
@@ -1193,12 +1266,43 @@ def compare(args):
                     b["maximum"],
                     a["neg_ll"],
                     b["neg_ll"],
-                    a["warned"][0][:150],
-                    (a.get("values") or [])[:4],
+                    sorted(gone),
+                    len(b["warned"]),
                     (b.get("values") or [])[:4],
                 )
             )
-    show("3. every warning lost", lost)
+    show("3. a warning lost, not at a peak or run off", lost)
+    asked = {"raises": [], "slower": [], "numbers": []}
+    for k in both:
+        for name, a in (old[k].get("answers") or {}).items():
+            b = (new[k].get("answers") or {}).get(name)
+            if b is None or "error" in a:
+                continue
+            if "error" in b:
+                asked["raises"].append((*k, name, b, new[k]["maximum"]))
+                continue
+            if b["time"] > 10 and b["time"] > 3 * a["time"]:
+                asked["slower"].append((*k, name, a["time"], b["time"]))
+            u, v = (np.array(r.get("numbers") or []) for r in (a, b))
+            same = (
+                abs((old[k]["neg_ll"] or 0) - (new[k]["neg_ll"] or 0)) < 1e-6
+            )
+            if same and not (
+                u.size == v.size
+                and np.allclose(u, v, rtol=0.01, atol=1e-6, equal_nan=True)
+            ):
+                asked["numbers"].append(
+                    (
+                        *k,
+                        name,
+                        u[:4].tolist(),
+                        v[:4].tolist(),
+                        new[k]["maximum"],
+                    )
+                )
+    show("5. an answer that raises now", asked["raises"])
+    show("6. an answer that is slower", asked["slower"])
+    show("7. the same fit, and other answers", asked["numbers"])
     show(
         "4. slower",
         [
@@ -1228,6 +1332,7 @@ def main():
     one.add_argument("--limit", type=int, default=90)
     one.add_argument("--minutes", type=float, default=28)
     one.add_argument("--part", default="")
+    one.add_argument("--ask", action="store_true")  # the bounds too
     two = sub.add_parser("compare")
     two.add_argument("old")
     two.add_argument("new")
