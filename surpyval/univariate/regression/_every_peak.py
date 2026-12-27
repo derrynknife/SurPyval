@@ -38,6 +38,7 @@ import numpy.typing as npt
 from scipy.optimize import linprog, minimize_scalar
 from scipy.special import erf
 
+import surpyval.univariate.parametric.fitters._one_curve as one
 from surpyval.univariate.parametric._other_peaks import (
     OtherPeak,
 )
@@ -45,7 +46,6 @@ from surpyval.univariate.parametric._other_peaks import (
     warn_if_left_out as _warn_if_left_out,
 )
 from surpyval.univariate.parametric._other_peaks import warn_of_a_near_one
-from surpyval.univariate.parametric.fitters import _one_curve as one
 from surpyval.univariate.parametric.fitters._one_curve import (
     Along,
     Curve,

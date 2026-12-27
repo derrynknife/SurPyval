@@ -8,6 +8,7 @@ rank of the covariates (``docs/proofs/truncated_regressions``, Theorem 10, and
 those that the fit found along its one curve (:mod:`._every_peak`)."""
 
 from collections.abc import Callable
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -15,11 +16,11 @@ import numpy.typing as npt
 from scipy.special import chdtri
 
 from surpyval.univariate.parametric._optima import (
-    _ages,
-    _number,
-    _together,
+    ages_of,
+    number_of,
+    together,
 )
-from surpyval.univariate.parametric._other_peaks import _LEVEL
+from surpyval.univariate.parametric._other_peaks import LEVEL
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.maximum_check import (
     asked,
@@ -166,7 +167,7 @@ def known_of(model: Any) -> OptimaCount:
                 1,
                 "exactly",
                 "there is a best answer, and one peak at most",
-                _together(theorem, there),
+                together(theorem, there),
             )
         return OptimaCount(
             1,
@@ -190,7 +191,7 @@ def compared(model: Any, at: "npt.ArrayLike | None", Z: Any) -> "pd.DataFrame":
     """``model.solution.compare(at, Z)``."""
     import pandas as pd
 
-    ages = _ages(at)
+    ages = ages_of(at)
     row_of = _one_row(model, Z, bool(ages))
     try:
         top = -float(model.neg_ll())
@@ -198,7 +199,7 @@ def compared(model: Any, at: "npt.ArrayLike | None", Z: Any) -> "pd.DataFrame":
         top = np.nan
     names = model.parameter_names
     estimated = [name for name in names if name not in model._held()]
-    region = float(chdtri(len(estimated), 1.0 - _LEVEL))
+    region = float(chdtri(len(estimated), 1.0 - LEVEL))
     rows = []
     for k, peak in enumerate(model.solution.optima):
         params = np.asarray(peak.params, dtype=float)
@@ -237,9 +238,9 @@ def _life_at(one: Any, Z: Any, ages: "list[tuple[str, float]]") -> dict:
         "mean": lambda: one.mean(Z),
     }
     with np.errstate(all="ignore"):
-        out = {name: _number(value) for name, value in said.items()}
+        out = {name: number_of(value) for name, value in said.items()}
         for name, age in ages:
-            out[name] = _number(lambda age=age: one.sf([age], Z))
+            out[name] = number_of(partial(one.sf, [age], Z))
     return out
 
 

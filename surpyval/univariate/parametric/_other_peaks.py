@@ -22,7 +22,7 @@ from .fitters._one_curve import Top, others
 from .fitters._truncated_limits import higher
 
 #: The level of the region that a peak is told of within, at the fit.
-_LEVEL = 0.95
+LEVEL = 0.95
 
 
 class OtherPeak(NamedTuple):
@@ -111,7 +111,7 @@ def warn_of_a_near_one(
         return
     names = model.dist.parameter_names if names is None else names
     params = model.params if params is None else params
-    region = float(chdtri(len(names), 1.0 - _LEVEL))
+    region = float(chdtri(len(names), 1.0 - LEVEL))
     near = [p for p in model.other_peaks if 2.0 * p.below < region]
     if not near:
         return
@@ -131,7 +131,7 @@ def warn_of_a_near_one(
         warnings.warn(
             f"{two}product of spacings {where} is only {first.below:.3g} "
             f"lower{also}. A likelihood ratio as small would not tell the two "
-            f"apart at {_LEVEL:.0%}. A bootstrap's refits can end at either: "
+            f"apart at {LEVEL:.0%}. A bootstrap's refits can end at either: "
             "model.solution.compare() sets what each peak says side by side.",
             UserWarning,
             stacklevel=caller_stacklevel(),
@@ -140,7 +140,7 @@ def warn_of_a_near_one(
     warnings.warn(
         f"{two}likelihood {where}-likelihood is only {first.below:.3g} "
         f"lower{also}. That is "
-        f"inside the {_LEVEL:.0%} likelihood region of the parameters, so the "
+        f"inside the {LEVEL:.0%} likelihood region of the parameters, so the "
         "data do not rule it out. Standard errors, Wald bounds and one "
         "likelihood-ratio bound describe the fit's own peak alone: "
         "model.solution.compare() sets what each peak says side by side.",
