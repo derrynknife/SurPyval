@@ -58,6 +58,10 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 | A row has it at some shape exactly if `l = 0 < a`, or `l > 0` and `a b > l r`. So a unit found failed in a window with an end has it at none. | One row, known to be between `a` and `b` in the window from `l` to `r`, and not just in its window | `middleRule_somewhere` | `OneCurveBelow.lean` |
 | Without the middle rule a row is not concave in the log of its rate, so this proof ends there. | One row | `concave_iff_middleRule` | `MiddleRule.lean` |
 | With right truncation the best answers need not lie on one curve in the shape: three failures, two of them right truncated, have two best answers with the same shape. | The three failures of Theorem 5a of `ph_one_curve.rst` | `two_best_at_one_shape` | `TwoBest.lean` |
+| If a rule explains every row there is no best answer: the likelihood has no limit. | Any rows, any truncation, any covariates; a failure at a known age | `none_if_rule_windows` | `Groups.lean` |
+| The highest log-likelihood that a shape can have, over all scales and coefficients, has a highest value. There is a best answer exactly if, at some shape where it is highest, each group in which no unit failed in a window without an end passes a test: the middles of its windows, on the scale `x^shape`, are on the whole later than the middles of what is known. | Any rows, any truncation; covariates that name groups, a unit alive at some age in each group, a unit from the start that failed at a known age or in a later range, and no rule that explains every row | `shapeBest_highest`, `groups_best_iff` | `Groups.lean` |
+| There is a best answer exactly if no rule explains every row, however the other units were cut off. | The same groups, each with a unit that failed in a window without an end; a unit from the start that failed at a known age | `groups_best_iff_no_rule` | `Groups.lean` |
+| If the shape is held, some scale and coefficients are the best exactly if each group in which no unit failed in a window without an end passes that test. | Any rows, any truncation; covariates that name groups, a unit alive at some age in each | `best_at_shape_iff` | `Groups.lean` |
 | **A LogNormal or a Normal regression** with one spread (see above the table), any number of covariates of full rank | | | |
 | The peaks in the spread, the constant and the coefficients are, one to one, those of a single curve in the spread. | Any rows, any truncation | `lognormal_peaks_of_curve`, `normal_peaks_of_curve` | `NormalRegression.lean` |
 | At each spread the log-likelihood is strictly concave in the constant and the coefficients together. | The same | `strictConcave_lognormalLik`, `strictConcave_lineLik` | `NormalRegression.lean` |
@@ -74,10 +78,11 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
   theorems do not allow (`Row.Legal`).
 - How many peaks one curve has, for given data. `three_peaks` shows three, not that there are no more, and `best_of_200` that no other
   shape has a better answer.
-- When a Weibull has a best answer with right truncation. (With late entry and rows of any kind it is the regression without covariates.)
-- When a Weibull regression has a best answer with right truncation. With late entry and units found failed or ranges, when some units came
-  late and others were watched from the start, none of these with a known age at failure; and when a rule explains every row and no failure
-  has a known age. Theorem 14, Corollary 5 and Theorem 15 (c) of `truncated_regressions.rst` are not in Lean, nor that the edge has one best law.
+- When a Weibull has a best answer with right truncation, but for what the regression with one group says. (With late entry and rows of any kind it is the regression without covariates.)
+- When a Weibull regression has a best answer with right truncation, if its covariates do not just name groups, or some group has no unit alive at some
+  age, or no unit was watched from the start (Theorem 16 of `truncated_regressions.rst` and what the page leaves open). With late entry and units found failed or
+  ranges, when some units came late and others were watched from the start, none of these with a known age at failure; and when a rule explains every row and no
+  failure has a known age. Theorem 14, Corollaries 5 and 7 and Theorem 15 (c) of that page are not in Lean, nor that the edge has one best law.
 - Which Weibull regressions with right truncation have one curve beyond the shapes of the middle rule. `two_best_at_one_shape` shows that not
   all have.
 - When a LogNormal or a Normal regression has a best answer over all spreads. The table says when it has one at a given spread.
@@ -226,6 +231,12 @@ shape and `log k` the log of the hazard at the log age 0. (The code moves and sc
   (`ph_best_iff_one_from_start`). If every unit came late, the likelihood has to be as high somewhere as at the best law whose hazard is
   constant in the log of the age (`ph_best_iff_reaches_edge`), and it is if it rises from there (`ph_best_of_rises`). Those laws and that rise are the
   limits as the shape goes to 0 (`edgeAny_is_limit`, `slopeAny_is_slope`). It does not say how many peaks there are.
+- `SurpyvalProofs/RareFailures.lean`, `rate_attained`: one group at a held shape, in any windows. As the rate goes to 0 failures become rare, and a unit that is
+  known of only because it failed by some age keeps its likelihood. The theorem says when that limit is the highest, so that no rate is best.
+- `SurpyvalProofs/Groups.lean`: Theorem 17 and Corollaries 6 and 8 of `truncated_regressions.rst` for `WeibullPH`, and its Theorem 6 (a) with windows that end.
+  *Name groups* (`NamesGroups`) means that any number for each value of the covariates is a constant plus a mix of them. The usual coding, with a covariate that is
+  0 or 1 for each group but the first, does that (`namesGroups_of_dummies`). `shapeBest` is the least upper bound over all scales and coefficients, which is the
+  page's `p(b)`.
 
 As a check of the definitions, and no part of a proof, the conditions were worked out in Python and compared with what SurPyval's `fit`
 does. It refused exactly the data that have no best answer by these theorems, on 300 random samples for `LateEntry.lean`, 400 for

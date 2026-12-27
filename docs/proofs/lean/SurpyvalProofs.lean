@@ -33,3 +33,5 @@ import SurpyvalProofs.CeilingParts
 import SurpyvalProofs.CeilingRows
 import SurpyvalProofs.CeilingEnds
 import SurpyvalProofs.CeilingNumbers
+import SurpyvalProofs.RareFailures
+import SurpyvalProofs.Groups
