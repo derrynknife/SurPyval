@@ -292,3 +292,59 @@ def test_without_a_c_compiler(entry):
         for term in (late, others)
     )
     assert ours == pytest.approx(theirs, rel=1e-12)
+
+
+def truncated_terms():
+    """A term with a late unit and one with none, and a mixture with one:
+    each with its variables and where to work it out."""
+    names = ["mu", "sigma"]
+    one = [pt.dscalar(p) for p in names]
+    ends = dict(tl=[1.0, 2.0, -INF, 3.0], tr=[9.0, INF, 20.0, 15.0])
+    two = [pt.dvector(p) for p in names]
+    return [
+        (log_likelihood(sp.Gumbel, **arrays, **dict(zip(names, one))), one, at)
+        for arrays, at in (
+            (with_late(60.0), (5.636, 0.792)),
+            (dict(x=X, c=C, n=N, **ends), (5.636, 0.792)),
+        )
+    ] + [
+        (
+            mixture_log_likelihood(
+                sp.Gumbel,
+                **with_late(60.0),
+                weights=np.array([0.4, 0.6]),
+                **dict(zip(names, two)),
+            ),
+            two,
+            (np.array([4.0, 5.6]), np.array([0.5, 0.79])),
+        )
+    ]
+
+
+@pytest.mark.parametrize("which", [0, 1, 2])
+def test_a_graph_for_jax_has_no_size_that_depends_on_values(which):
+    """JAX compiles none (``pm.sample(nuts_sampler="numpyro")``). What it is
+    handed gives the same numbers here."""
+    from pytensor.graph.fg import FunctionGraph
+    from pytensor.tensor.basic import Nonzero
+
+    term, variables, at = truncated_terms()[which]
+    outputs = [term, *pytensor.grad(term, variables)]
+    graph = FunctionGraph(variables, outputs, clone=True)
+    pytensor.compile.mode.JAX.optimizer.rewrite(graph)
+    assert not any(isinstance(n.op, Nonzero) for n in graph.apply_nodes)
+    got = pytensor.function(graph.inputs, graph.outputs)(*at)
+    assert np.concatenate([np.ravel(v) for v in got]) == pytest.approx(
+        value_and_slopes(term, variables, at), rel=1e-12
+    )
+
+
+@pytest.mark.parametrize("which", [0, 1, 2])
+def test_with_jax(which):
+    pytest.importorskip("jax")
+    term, variables, at = truncated_terms()[which]
+    outputs = [term, *pytensor.grad(term, variables)]
+    got = pytensor.function(variables, outputs, mode="JAX")(*at)
+    assert np.concatenate([np.ravel(v) for v in got]) == pytest.approx(
+        value_and_slopes(term, variables, at), rel=1e-10
+    )

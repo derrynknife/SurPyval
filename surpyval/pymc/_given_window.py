@@ -127,6 +127,7 @@ def given_window(pt: Any, family: Family, seen: Windowed, p: list) -> Any:
     Every row costs the log chance of its window's edge, with no gradient.
     The rest is worked out for the rows that are taken alone, as a rule
     none."""
+    rows_first = importlib.import_module("surpyval.pymc._rows").rows_first
     size = len(seen.places)
 
     def side(
@@ -151,8 +152,10 @@ def given_window(pt: Any, family: Family, seen: Windowed, p: list) -> Any:
         taken = pt.set_subtensor(empty[has], on)
         lost = pt.set_subtensor(empty[has], pt.and_(asked, none))
 
-        # From here on the rows that are taken alone
-        at = pt.nonzero(taken)[0]
+        # From here on the rows that are taken alone (under JAX all of them,
+        # the others at the centre)
+        at = rows_first(taken)
+        held = taken[at]
         own = _of(p, at)
         centre = _still(family.centre(pt, *own) * pt.ones_like(at))
 
@@ -165,7 +168,7 @@ def given_window(pt: Any, family: Family, seen: Windowed, p: list) -> Any:
             worked out as one vector: the graph of some families is large,
             and pytensor takes long over many copies of it."""
             x = np.stack(ages)
-            use = pt.as_tensor_variable(np.isfinite(x))[:, at]
+            use = pt.and_(pt.as_tensor_variable(np.isfinite(x))[:, at], held)
             x = pt.as_tensor_variable(np.where(np.isfinite(x), x, 0.0))[:, at]
             by = [v if v.ndim == 0 else v[None, :] for v in own]
             found = _still(log(pt, pt.switch(use, x, centre), *by))
@@ -203,7 +206,9 @@ def given_window(pt: Any, family: Family, seen: Windowed, p: list) -> Any:
         rest = beyond(values[3], at_edge, use[3])
 
         def every(values: Any) -> Any:
-            return pt.set_subtensor(pt.zeros(size)[at], values)
+            return pt.switch(
+                taken, pt.set_subtensor(pt.zeros(size)[at], values), 0.0
+            )
 
         return taken, lost, every(at_edge), every(row), every(rest)
 

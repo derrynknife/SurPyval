@@ -18,6 +18,7 @@ scale, on minus its log for a rate) so that every draw satisfies it.
 
 from __future__ import annotations
 
+import importlib
 from typing import Any
 
 import numpy as np
@@ -229,7 +230,10 @@ def _mixture_term(
                 pt.stack([pt.or_(g.taken, g.lost) for g in by]), axis=0
             )
             off = rows_off(pt, seen, taken, rows)
-            at = pt.nonzero(taken)[0]
+            # (under JAX all the rows, and the others are dropped again)
+            at = importlib.import_module("surpyval.pymc._rows").rows_first(
+                taken
+            )
 
             def padded(columns: list) -> Any:
                 # (with a column of 0 after the rows: PyMC 5 has no softmax,
@@ -253,8 +257,12 @@ def _mixture_term(
                 )
                 for part in ([g.row for g in by], [g.rest for g in by])
             )
-            taken_terms = pt.set_subtensor(
-                pt.zeros(len(seen.places))[at], (own - rest)[:-1]
+            taken_terms = pt.switch(
+                taken,
+                pt.set_subtensor(
+                    pt.zeros(len(seen.places))[at], (own - rest)[:-1]
+                ),
+                0.0,
             )
 
     def rows_of(k: int) -> Any:
