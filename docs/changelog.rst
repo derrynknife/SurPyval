@@ -69,8 +69,8 @@ v0.37 (unreleased)
   frailty fits of recurrent events stopped with a ``TypeError``, ``pint`` 0.24 to 0.24.3
   could not be imported in a fresh environment, ``pandas`` 2.2.0 and 2.2.1 cannot be
   installed beside ``numpy`` 2, and ``formulaic`` 1.2.0 beside pandas 3 read a column of
-  text as numbers: words stopped the fit, and digits gave another model without a word
-  (#2445).
+  text as numbers: words stopped the fit, and digits gave another model without a word.
+  If you have pandas 3 with ``formulaic`` 1.2.0, update ``formulaic`` and fit again (#2445).
 - On pandas before 3.1, a formula refuses a recode of a pandas ``"string"`` column by
   ``map``, ``apply`` or ``transform`` with a function that gives words, and on pandas 2 by
   ``case_when`` (``site.case_when([(site == "c", "b")])``), as it does on pandas 3.1. It was
