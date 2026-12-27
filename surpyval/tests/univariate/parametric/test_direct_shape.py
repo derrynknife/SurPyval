@@ -283,6 +283,31 @@ def test_the_covariance_is_the_inverse_information(law):
     )
 
 
+@pytest.mark.parametrize("law", [*LAWS, "Gompertz", "zeros"])
+def test_the_result_has_the_slopes_and_the_inverse_of_the_bends(law):
+    """``model.res`` as a search leaves it, on the search's own scale."""
+    name = {"Gompertz": "Weibull", "zeros": "Weibull"}.get(law, law)
+    data = sample(np.random.default_rng([2407, 15]), name, 30, 0.4)
+    if law == "zeros":
+        data["x"][2], data["c"][2] = 0.0, 0
+        model = sp.Weibull.fit(zi=True, **data)
+    else:
+        model = getattr(sp, law).fit(**data)
+    assert model.optimizer == "direct" and model.res.njev == model.res.nfev
+    fun = mle_module._negative_log_likelihood(model)
+    flags = (False, False, bool(model.zi), True)
+    np.testing.assert_allclose(model.res.jac, 0.0, atol=1e-9)
+    np.testing.assert_allclose(
+        mle_module.jacobian(fun)(model.res.x, *flags), 0.0, atol=1e-9
+    )
+    np.testing.assert_allclose(
+        model.res.hess_inv,
+        np.linalg.inv(mle_module.hessian(fun)(model.res.x, *flags)),
+        rtol=1e-6,
+        atol=1e-12,
+    )
+
+
 def test_a_gumbel_is_a_weibull_in_the_logs():
     data = sample(np.random.default_rng([2407, 4]), "Weibull", 40, 0.3)
     alpha, beta = sp.Weibull.fit(**data).params

@@ -1256,7 +1256,9 @@ worth knowing what they are, because they explain the warnings you may see.
    probability-plot fit; if the answer kept is not verifiably a maximum it
    warns ("did not reach a verified maximum", with the optimiser's loss of
    precision as the reason where it reported one). The optimiser that found the answer is recorded in
-   ``model.optimizer`` (``'closed-form'`` for the exact solutions above),
+   ``model.optimizer`` (``'closed-form'`` for the exact solutions above,
+   ``'direct'`` for a Weibull, Gumbel, GumbelLEV or Gompertz whose best shape
+   was worked out from its one equation and not searched for),
    and what it reached in ``model.maximum``: ``'verified'`` (proven, or
    exact), ``'not proven'`` (the answer passes these checks, and SurPyval has
    no proof that no other parameter values fit better),

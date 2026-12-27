@@ -67,11 +67,13 @@ _FAMILIES = {
 
 
 class Solved(NamedTuple):
-    """The best parameters, their covariance (the inverse of the observed
+    """The best parameters, what is left of the slopes of the negative
+    log-likelihood in them, their covariance (the inverse of the observed
     information), the log-likelihood there, the most that it can be higher
     anywhere, and how many times the data were looked at."""
 
     params: npt.NDArray
+    slopes: npt.NDArray
     covariance: npt.NDArray
     log_likelihood: float
     gap: float
@@ -81,14 +83,15 @@ class Solved(NamedTuple):
 class Shapes(NamedTuple):
     """For each row of counts: the best shape ``b``, ``nan`` where there is
     none; the log of the integral of ``e^(b t)`` over the time watched, ``t``
-    from the mean log age of the failures on; that mean; the variance of
-    ``t``; how far below the highest the log-likelihood can be; and how many
-    times the data were looked at."""
+    from the mean log age of the failures on; that mean; the variance of ``t``,
+    and its mean, which is 0 but for what is left; how far below the highest
+    the log-likelihood can be; and how many times the data were looked at."""
 
     shape: npt.NDArray
     log_total: npt.NDArray
     centre: npt.NDArray
     variance: npt.NDArray
+    mean: npt.NDArray
     gap: npt.NDArray
     evaluations: npt.NDArray
 
@@ -348,6 +351,7 @@ def shapes_of(
                     z * top[ended] + at.log_size[done] - np.log(z)
                 )
                 out.variance[ended] = at.second[done]
+                out.mean[ended] = sign[ended] * at.mean[done]
                 # How far off (weibull_direct_late, Theorem 2)
                 off_by = -np.log1p(-np.minimum(q[done], 1.0)) / steep[done]
                 if long is None:
@@ -539,11 +543,12 @@ def solve_many(
     return out
 
 
-def _covariance(
+def _slopes_and_covariance(
     rows: _Rows, found: Shapes, failures: float, params: npt.NDArray
-) -> npt.NDArray:
-    """The inverse of the observed information. On the log of the hazard at
-    the failures' mean and the shape it has nothing off its diagonal."""
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """The slopes of the negative log-likelihood, and the inverse of the
+    observed information. On the log of the hazard at the failures' mean and
+    the shape that has nothing off its diagonal, and the first slope is 0."""
     b, variance = float(found.shape[0]), float(found.variance[0])
     level = float(np.log(failures) - found.log_total[0])
     if rows.of == _LIFE:
@@ -557,7 +562,13 @@ def _covariance(
             sign = -1.0 if rows.of == _BACK else 1.0
             slopes = np.array([sign * of_place, [0.0, -1.0 / b**2]])
     spread = np.array([1.0, 1.0 / variance]) / failures
-    return (slopes * spread) @ slopes.T
+    left = (
+        failures
+        * float(found.mean[0])
+        * np.array([-slopes[1, 0], slopes[0, 0]])
+    )
+    left = left / (slopes[0, 0] * slopes[1, 1] - slopes[0, 1] * slopes[1, 0])
+    return left, (slopes * spread) @ slopes.T
 
 
 def solve(dist: Any, data: Any) -> "Solved | None":
@@ -629,6 +640,7 @@ def solve_with_zeros(dist: Any, data: Any) -> "Solved | None":
     level = float(law.log_likelihood + level)
     return law._replace(
         params=np.append(law.params, share),
+        slopes=np.append(law.slopes, 0.0),
         covariance=covariance,
         log_likelihood=level,
         gap=not_below_rounding(law.gap, max(zeros + others, abs(level))),
@@ -655,7 +667,9 @@ def _solved(
     failures = float(np.sum(n[rows.failed]))
     with np.errstate(all="ignore"):
         params = params_of(rows, found, np.array([failures]))[0]
-        covariance = _covariance(rows, found, failures, params)
+        slopes, covariance = _slopes_and_covariance(
+            rows, found, failures, params
+        )
         level = failures * (np.log(failures) - found.log_total[0] - 1.0)
         if rows.of == _LOG:
             level -= float(n[rows.failed] @ np.log(x[rows.kept][rows.failed]))
@@ -665,4 +679,6 @@ def _solved(
     positive = np.all(np.diag(covariance) > 0)
     if not (finite and positive and gap <= PROVEN_WITHIN):
         return None
-    return Solved(params, covariance, level, gap, int(found.evaluations[0]))
+    return Solved(
+        params, slopes, covariance, level, gap, int(found.evaluations[0])
+    )
