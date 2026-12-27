@@ -470,7 +470,7 @@ class ZeroInflatedFitter(DistributionalFitter):
     def _model_class(self) -> Any:
         return ZeroInflatedModel
 
-    def _say_verdict(self, verdict: Any, values: dict) -> None:
+    def _say_verdict(self, verdict: Any, values: dict, data: Any) -> None:
         """As the family's, except where the only thing running off is
         ``f0`` towards 0: the data then show no units dead on arrival,
         and the warning says so."""
@@ -497,7 +497,7 @@ class ZeroInflatedFitter(DistributionalFitter):
                 ),
             )
             return
-        super()._say_verdict(verdict, values)
+        super()._say_verdict(verdict, values, data)
 
     def _repr_details(self) -> list[str]:
         return [f"{self.dist.latency.name} latency"]
