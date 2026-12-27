@@ -365,11 +365,19 @@ class _Models(Sequence):
     __hash__ = None  # type: ignore[assignment]
 
 
-def _solved_together(model: Any, rows: dict) -> Callable[[list], list] | None:
+def _solved_together(
+    model: Any, rows: dict, refit: Callable[[Resample], Any]
+) -> Callable[[list], list] | None:
     """The refits of a list of resamples of ``model``'s ``rows``, worked out
     at once (``fitters.direct_shape``), ``None`` for each that has to be
     fitted; or ``None`` where ``model`` itself was not solved that way, or
-    its rows are not what that takes."""
+    its rows are not what that takes.
+
+    Resamples with the same counts get the same numbers, and one that is the
+    data themselves those of ``refit``, the fit's own: the BCa bounds count
+    the refits that are exactly level with the fit, of which a small sample
+    has many, and one that is a last digit off would count as above or below
+    it."""
     if (
         getattr(model, "optimizer", None) != DIRECT
         or getattr(model, "weighted", False)
@@ -378,10 +386,20 @@ def _solved_together(model: Any, rows: dict) -> Callable[[list], list] | None:
     ):
         return None
     x, c, t = rows["x"][:, 0], rows["c"], rows["t"]
+    own: list = []
 
     def solved(resamples: list) -> list:
-        counts = np.array([each.counts for each in resamples])
+        counts, where = np.unique(
+            np.array([each.counts for each in resamples]),
+            axis=0,
+            return_inverse=True,
+        )
         found = solve_many(model.dist, x, c, counts, t)
+        for i in np.flatnonzero(np.all(counts == rows["n"], axis=1)):
+            if not own:
+                own.append(refit(resamples[int(np.argmax(where == i))]).point)
+            found[i] = own[0][1:]
+        found = found[where]
         return [
             None if np.isnan(params[0]) else _Solved(model, each, params)
             for each, params in zip(resamples, found)
@@ -426,7 +444,7 @@ def resampling(model: Any, public: bool = False) -> Resampling:
         return _Fit(fit, _at_limits(fit, _at_edges(fit, sample)))
 
     return Resampling(
-        rows["n"], refit, refit_many=_solved_together(model, rows)
+        rows["n"], refit, refit_many=_solved_together(model, rows, refit)
     )
 
 

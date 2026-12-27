@@ -157,7 +157,7 @@ def test_other_fits_are_refitted_one_by_one(options):
     x, _ = sample("Weibull", 20, 0.0, 4)
     model = sp.Weibull.fit(x, **options)
     rows = _bootstrap._rows(model)
-    assert _bootstrap._solved_together(model, rows) is None
+    assert _bootstrap._solved_together(model, rows, None) is None
     boot = model.bootstrap(3, random_state=1)
     assert len(boot.models) == len(boot)
 
@@ -193,3 +193,38 @@ def test_a_unit_running_at_age_0_is_no_hindrance(monkeypatch):
     monkeypatch.setattr(_bootstrap, "_solved_together", lambda *_: None)
     one = copy.deepcopy(model).bootstrap(25, random_state=1)
     np.testing.assert_allclose(boot.params, one.params, rtol=1e-12)
+
+
+@pytest.mark.parametrize("law", [*LAWS, "Gompertz"])
+@pytest.mark.parametrize("off", [0.0, 1e-15])
+def test_a_resample_that_is_the_data_gives_the_fit(law, off, monkeypatch):
+    """To the last digit, though the solver be off by one: with 3 or 4 units
+    a tenth of the resamples or more are the data, and the BCa bounds count
+    those that are level with the fit."""
+    real = _bootstrap.solve_many
+    monkeypatch.setattr(
+        _bootstrap, "solve_many", lambda *a: real(*a) * (1.0 + off)
+    )
+    for seed in range(4):
+        x, c = sample(
+            "Weibull" if law == "Gompertz" else law, 3 + seed % 2, 0.3, seed
+        )
+        model = getattr(sp, law).fit(x, c=c)
+        assert model.optimizer == "direct"
+        kept = copy.deepcopy(model)
+        boot = kept.bootstrap(200, random_state=7)
+        level = np.all(boot.params == model.params, axis=1)
+        assert level.sum() >= 10
+        first, _ = model.dist.parameter_names
+        ask = {"method": "bca", "n_boot": 200, "random_state": 7}
+        together = [kept.param_cb(first, **ask), kept.cb(x, **ask)]
+        alone = copy.deepcopy(model)
+        with monkeypatch.context() as patch:
+            patch.setattr(_bootstrap, "_solved_together", lambda *_: None)
+            one = alone.bootstrap(200, random_state=7)
+            np.testing.assert_array_equal(
+                level, np.all(one.params == model.params, axis=1)
+            )
+            each = [alone.param_cb(first, **ask), alone.cb(x, **ask)]
+        for ours, theirs in zip(together, each):
+            np.testing.assert_allclose(ours, theirs, rtol=1e-9, atol=1e-9)
