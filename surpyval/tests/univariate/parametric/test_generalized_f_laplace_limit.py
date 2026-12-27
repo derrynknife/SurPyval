@@ -23,6 +23,9 @@ from scipy.special import (
 from surpyval import GeneralizedF, SurpyvalData
 from surpyval.univariate.parametric import _likelihood_ratio
 from surpyval.univariate.parametric.distributions import _laplace_limit
+from surpyval.univariate.parametric.distributions._cut_off_laws import (
+    best_cut_off_law,
+)
 from surpyval.univariate.parametric.distributions._gamma_edge import GammaEdge
 from surpyval.univariate.parametric.fitters._truncated_maximum import Rows
 
@@ -476,6 +479,86 @@ def test_the_bound_on_sigma_there():
     assert ends == pytest.approx([0.0, 0.89028], abs=1e-3)
 
 
+#: Where the search for the best generalised gamma stopped on those lives, by
+#: the processor. There is none: as Q grows with sigma Q held, they come to a
+#: power law that is cut off at the last failure.
+ON_ITS_WAY = [
+    (2.385080316520291, 0.002345253137216305, 1029.0580425457547),
+    (2.385080420076432, 0.002238404621933114, 1077.6850077549602),
+    (2.3850, 0.03, 80.5),
+]
+
+
+def _edge_on_its_way(at, mirrored=False, only=None):
+    """The laws at P = 0, looked for from the one ``at``, that a level of 95%
+    allows on ``WIDE_ON_THE_EDGE``, or on their inverses."""
+    x, c = np.array(WIDE_ON_THE_EDGE), np.repeat([-1, 0], [6, 10])
+    if mirrored:
+        x, c, at = 1 / x, -c, (-at[0], at[1], -at[2])
+    data = SurpyvalData(x, c)
+    own = _own_likelihood(data)
+
+    def neg_ll(theta):
+        return own(theta) if only is None or only(*theta[:3]) else INF
+
+    limit = best_cut_off_law(data, logs=True)
+    most = CRIT / 2 - limit.log_likelihood
+    return GammaEdge(neg_ll, np.array(at), most, limit), limit, most
+
+
+@pytest.mark.parametrize("mirrored", [False, True])
+@pytest.mark.parametrize("at", ON_ITS_WAY)
+def test_a_fit_on_its_way_to_a_power_law_has_the_whole_region(at, mirrored):
+    """From the first, the upper end of the bound on sigma was 0.0042 and that
+    of the one on Q 4577, where the second gave 0.8903 and none: the places
+    of the region that were searched from were not known to be joined."""
+    edge, limit, most = _edge_on_its_way(at, mirrored)
+    # The law's own likelihood, F = (x / 10.86)^A, or one from the cut on
+    x, A = np.array(WIDE_ON_THE_EDGE), limit.rate
+    assert np.exp(-limit.side * limit.cut) == pytest.approx(10.86)
+    own = 6 * A * np.log(0.68 / 10.86)
+    own += np.sum(np.log(A) + A * np.log(x[6:] / 10.86))
+    own -= np.sum(np.log(1 / x[6:] if mirrored else x[6:]))
+    assert limit.log_likelihood == pytest.approx(own, abs=1e-8)
+
+    (sigma,), (Q,) = edge.ranges_of(1), edge.ranges_of(2)
+    assert sigma == pytest.approx((0.0, 0.89031), abs=1e-4)
+    side = -1 if mirrored else 1
+    assert sorted(side * np.array(Q)) == pytest.approx([2.7648, INF], abs=1e-3)
+    assert len(edge.ranges_of(0)) == 1
+    if mirrored:
+        return
+    # The sigmas between have a law that is allowed, by the density above
+    # (which loses the lives below the limit at the smallest)
+    c = np.repeat([-1, 0], [6, 10])
+    for held in (0.15, 0.3, 0.6, 0.85):
+
+        def fallen(u, held=held):
+            value = _gamma_neg_ll(x, c, u[0], held, u[1])
+            return value if np.isfinite(value) else 1e9
+
+        start = limit.cut - 0.4 * held, 1 / (A * held)
+        with np.errstate(all="ignore"):
+            assert minimize(fallen, start, method="Nelder-Mead").fun < most
+
+
+def test_pieces_that_are_apart_are_not_joined():
+    """With no law at a Q from 3 to 5 the region is in two, and a bound that
+    is found in the one below is not taken out to the other."""
+    edge, *_ = _edge_on_its_way(
+        ON_ITS_WAY[0], only=lambda mu, sigma, Q: not 3 < Q < 5
+    )
+    assert len(edge.ranges_of(2)) == 1  # (the search from Q = 8 on)
+    edge.places.insert(7, edge._best_at(2.9, np.array([1.9, np.log(0.85)])))
+    edge._last, edge._pieces, edge._sizes = edge._last + 1, None, {}
+    low, high = sorted(edge.ranges_of(2))
+    assert low[0] == pytest.approx(2.7648, abs=1e-2)
+    assert 2.9 <= low[1] <= 3.0 and 5.0 <= high[0] <= 8.0 and high[1] == INF
+    joined = _likelihood_ratio._joined
+    assert joined(2.85, 1, [low, high]) == low[1]
+    assert joined(9.0, 1, [low, high]) == INF
+
+
 def test_a_law_more_likely_than_the_best_is_not_in_the_region():
     """The searches went to a sigma of 1e-152, where the density had lost its
     digits, and the lower bound of the survival at 5.18 was 2.2e-308."""
@@ -507,3 +590,7 @@ def test_a_bound_is_taken_out_to_what_it_joins():
     # And no bound is made of none
     assert np.isnan(joined(np.nan, 1, [(0.2, 0.6)]))
     assert joined(INF, 1, [(0.2, 0.6)]) == INF
+    # A range without an end takes it there
+    assert joined(0.5, 1, [(0.2, INF)]) == INF
+    assert joined(0.5, 0, [(-INF, 0.6)]) == -INF
+    assert joined(0.5, 1, [(0.6, INF)]) == 0.5
