@@ -187,6 +187,12 @@ v0.37 (unreleased)
   scale came out too large (16.5 for 12.7 in one example) or ran off, with
   ``"unverified"``. It failed between ``x`` and ``tr``, as in every other fit. The printed
   number of failures now counts such items. **Fit again** if you have them (#2442).
+- **The reason for refusing a regression is true of data seen through windows too** (``tl``,
+  ``tr``). The refusal could take a unit that failed in a range ending with its window for
+  one still running, or say that no unit failed. Nor does it name running units where the
+  covariate only sets apart units that were found failed. A ``fit_tvc`` of an accelerated
+  failure time model whose covariate runs off now says that there is no finite maximum also
+  where the covariates cannot be moved to 0.
 - Copula fits count a pair far out in the tails of its margins for its own chance. It
   counted as if one in 1e10 were the least there is, so that a fit could all but leave such
   a pair out, without a warning (#2429).
