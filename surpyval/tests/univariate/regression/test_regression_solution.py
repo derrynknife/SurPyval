@@ -164,7 +164,9 @@ def test_it_is_saved_and_forgotten_when_changed(three):
     back.params = np.array([30.0, 1.0, 0.0])
     assert back.solution.n_optima is None
     assert back.solution.status == "unknown"
-    assert not {"optima", "other_peaks"} & set(back.to_dict())
+    saved = back.to_dict()
+    assert saved["optima"]["number"] is None and "other_peaks" not in saved
+    assert type(three).from_dict(saved).solution.status == "unknown"
     other = three.with_params([30.0, 1.0, 0.0])
     assert other.solution.n_optima is None
 
