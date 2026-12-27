@@ -10,10 +10,12 @@ the regression likelihoods to SurPyval's known-correct base implementation.
 """
 
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
+import surpyval as surv
 from surpyval import (
     ExponentialPH,
     LogNormalPH,
@@ -533,3 +535,113 @@ def test_issue_2100_a_coefficient_with_no_end_on_either_side():
     model = WeibullAFT.fit(x, Z, tl=46.22649)
     bound = model.param_cb("coef_0", alpha_ci=0.01, method="lr")
     assert np.array_equal(np.ravel(bound), [-np.inf, np.inf])
+
+
+#: Issue #2400: failures that are in the data only because they came by ``tr``,
+#: so late in that time that ever rarer failures fit ever better
+_RARE = [
+    ([2.4, 9.8, 8.3, 4.2, 3.8, 2.0, 2.9], [3, 10, 9, 5, 4, 3, 6])
+    + ([0, 1, 1, 1, 0, 0, 1], [1, 3, 1, 1, 1, 3, 3]),
+    ([9.7, 9.0, 4.8, 9.7, 11.0, 7.1, 2.9], [10, 10, 6, 10, 11, 8, 4])
+    + ([0, 1, 0, 1, 1, 0, 0], [1, 1, 3, 1, 1, 3, 3]),
+    ([10.7, 4.8, 5.0, 2.4, 1.3, 4.9], [11, 6, 9, 4, 3, 5])
+    + ([0, 1, 0, 0, 1, 1], [1] * 6),
+    ([1.8, 8.3, 9.0, 3.4], [3, 9, 10, 4], [0, 1, 0, 0], [1, 3, 1, 3]),
+    ([6.9, 2.3, 1.2, 2.7, 8.5, 10.6, 1.9], [10, 4, 9, 5, 10, 11, 10])
+    + ([0, 1, 0, 1, 1, 0, 0], [3, 1, 1, 1, 1, 3, 1]),
+    ([4.1, 9.5, 2.6, 10.4, 2.1], [5, 10, 3, 11, 3])
+    + ([0, 1, 1, 0, 0], [1, 1, 1, 1, 3]),
+]
+
+
+@pytest.mark.parametrize("rows", _RARE)
+@pytest.mark.parametrize(
+    "fitter",
+    [
+        surv.WeibullPH,
+        surv.WeibullAFT,
+        surv.AFT(surv.LogLogistic),
+        surv.PO(surv.LogLogistic),
+    ],
+    ids=["WeibullPH", "WeibullAFT", "LogLogisticAFT", "LogLogisticPO"],
+)
+def test_issue_2400_a_scale_that_runs_off_is_told_of(fitter, rows):
+    x, tr, Z, n = rows
+    with pytest.warns(UserWarning, match="No finite maximum") as said:
+        model = fitter.fit(x, Z=Z, tr=tr, n=n)
+    assert len(said) == 1 and "alpha" in str(said[0].message)
+    assert model.maximum == "no finite maximum"
+
+
+def test_issue_2400_a_best_answer_is_not_warned_of():
+    # the same ages, with some units watched whether they failed or not
+    x, tr, Z, n = _RARE[2]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for fitter in (surv.WeibullPH, surv.WeibullAFT):
+            model = fitter.fit(
+                [*x, 3, 6, 8, 4, 7, 5],
+                Z=[*Z, 0, 0, 0, 1, 1, 1],
+                tr=[*tr, *[np.inf] * 6],
+            )
+            assert model.maximum == "not proven"
+
+
+def test_issue_2400_better_parameters_elsewhere():
+    # A search that stopped level with the limit, on data that the baseline
+    # alone has a best answer for, and one better than the limit
+    data = surv.SurpyvalData(x=[9.5, 5], n=[20, 1], tr=[10, 10])
+    limit = _fit_skeleton.best_limit(surv.Weibull, data)
+    alone = surv.Weibull.fit(x=[9.5, 5], n=[20, 1], tr=10)
+    assert -alone.neg_ll() > limit.log_likelihood + 0.1
+    level = SimpleNamespace(fun=-limit.log_likelihood)
+    verdict = _fit_skeleton.SearchVerdict(level, "not proven", None, [])
+    held = _fit_skeleton.held_to_a_limit(verdict, data, surv.WeibullPH, {})
+    assert held.maximum == "unverified"
+    assert "other parameters are better" in held.reason
+    # One that is above the limit is left as it is
+    above = verdict._replace(res=SimpleNamespace(fun=level.fun - 0.01))
+    asked = (above, data, surv.WeibullPH, {})
+    assert _fit_skeleton.held_to_a_limit(*asked) is above
+
+
+def _level_verdict(below):
+    """A search that passed the checks ``below`` the limit of ``_RARE[2]``."""
+    x, tr = _RARE[2][:2]
+    data = surv.SurpyvalData(x=x, tr=tr)
+    limit = _fit_skeleton.best_limit(surv.Weibull, data)
+    res = SimpleNamespace(fun=below - limit.log_likelihood)
+    return data, _fit_skeleton.SearchVerdict(res, "not proven", None, [])
+
+
+@pytest.mark.parametrize(
+    "fixed, bounds, said",
+    [
+        ({}, [(None, None)], True),
+        ({"coef_0": 0.0}, [(None, None)], True),
+        ({}, [(0, None)], True),
+        ({"beta": 2.0}, [(None, None)], False),
+        ({"coef_0": 0.5}, [(None, None)], False),
+        ({}, [(0.1, None)], False),
+        ({}, [(None, -0.1)], False),
+    ],
+)
+def test_issue_2400_nothing_where_the_limit_is_out_of_reach(
+    fixed, bounds, said
+):
+    data, verdict = _level_verdict(1e-9)
+    asked = (verdict, data, surv.WeibullPH, fixed, bounds)
+    held = _fit_skeleton.held_to_a_limit(*asked)
+    assert (held.maximum == "no finite maximum") == said
+    assert said or held is verdict
+
+
+def test_issue_2400_a_peak_below_the_limit_did_not_run_off():
+    data, verdict = _level_verdict(0.5)
+    asked = (verdict, data, surv.WeibullPH, {})
+    held = _fit_skeleton.held_to_a_limit(*asked)
+    assert held.maximum == "local maximum" and not held.runaway
+    with pytest.warns(UserWarning, match="A local maximum: a law") as said:
+        _fit_skeleton.say_verdict(held)
+    text = str(said[0].message)
+    assert "0.5 higher" in text and "runs on" not in text

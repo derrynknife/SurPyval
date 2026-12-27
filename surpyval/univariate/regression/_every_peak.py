@@ -628,6 +628,9 @@ class Peaks(list):
     #: does, and the columns of the coefficients that do.
     limit: float = -np.inf
     runs_off: "tuple[bool, list[int]]" = (False, [])
+    #: Whether the curve is highest at its start, where the law is level over
+    #: all the ages, and the fit has gone there.
+    level: bool = False
 
 
 def peaks_of(
@@ -715,6 +718,9 @@ def peaks_of(
                 one.every_peak(curve, climb, climb.params(back), grid)
             )
             limit = climb.limit(grid)
+            start = 2.0 * float(grid[0])
+            if not found and terms.b * curve.wide <= start:
+                found.level = int(np.argmax(climb(curve, grid).value)) == 0
     except (ArithmeticError, ValueError):
         return None
     if limit is not None:

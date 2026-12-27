@@ -193,14 +193,16 @@ def test_strata_at_very_different_levels(spread):
 
 @pytest.mark.parametrize("seed", [41, 58, 102, 126])
 def test_a_treatment_is_not_blamed_for_the_years_before_it(seed):
-    # A year, its square and its cube over 11 years are just within what the
-    # fit can solve with: any column after them takes it below
+    # A year, its square and its cube over 11 years are at the limit of what
+    # the fit can solve with: any column after them can take it below. (Within
+    # 4% of it, where rounding moves them by 3%: the cube itself is kept or
+    # not as the processor has it.)
     rng = np.random.default_rng([12, 11, seed])
     n = int(rng.choice([100, 400, 2000]))
     year = float(rng.integers(1950, 2015)) + rng.integers(0, 11, n)
     treated, age = rng.integers(0, 2, n), rng.normal(50, 10, n)
     Z = np.column_stack([year, year**2, year**3, treated, age])
-    assert _aliased(Z) == []
+    assert set(_aliased(Z)) <= {2}
     # A copy of either is a copy all the same
     copies = _aliased(np.column_stack([Z, 3 - treated, 2 * age]))
     assert set(copies) & {3, 4, 5, 6} == {5, 6}

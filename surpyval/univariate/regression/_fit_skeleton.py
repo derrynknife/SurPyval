@@ -13,7 +13,7 @@ separate: its life-model parameter juggling does not fit this shape.
 import copy
 import functools
 import warnings
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 import autograd.numpy as np
@@ -29,6 +29,10 @@ from surpyval.univariate.parametric.fitters import (
     is_local_minimum,
     minimize_with_gradient,
     preconditioned_bfgs,
+)
+from surpyval.univariate.parametric.fitters._truncated_maximum import (
+    best_limit,
+    runs_off,
 )
 from surpyval.univariate.parametric.fitters.concave import (
     flat_of,
@@ -2930,6 +2934,95 @@ def with_the_answer(
     )
 
 
+#: Why a fit that is level with a limit of its baseline is not the maximum,
+#: where some parameters are better.
+_PAST_THE_BEST = (
+    "it stopped level with a law that no {} is, on the way to ever rarer "
+    "failures or an ever wider spread, and other parameters are better: the "
+    "baseline without covariates is, by {:.3g} in log-likelihood"
+)
+
+
+#: What is told of a fit at a peak that such a law is above, and what to do.
+_BELOW_A_LAW = (
+    "a law that the {} baseline only tends to, and none of the family is, is "
+    "{:.3g} higher in log-likelihood"
+)
+_BELOW_A_LAW_CONSEQUENCE = (
+    "The estimates, their standard errors and their bounds are of the fit's "
+    "own peak, and these data tell hardly anything of the baseline's scale"
+)
+_BELOW_A_LAW_ADVICE = (
+    "add units that were watched whether they failed or not, or compare the "
+    "fits with other baselines"
+)
+#: How far below such a law, as a share of the size of the log-likelihood, a
+#: fit still is on its way there.
+_ON_THE_WAY = 1e-6
+
+
+def held_to_a_limit(
+    verdict: SearchVerdict,
+    data: SurpyvalData,
+    fitter: Any,
+    fixed: dict,
+    coefficient_bounds: "Sequence[tuple[Any, Any]]" = (),
+) -> SearchVerdict:
+    """``verdict`` on a fit of truncated data that passed the checks, held to
+    the laws that its baseline tends to as its parameters run off (#2400). The
+    regression tends to them as well, with its coefficients at 0, and no
+    member is one, so a fit no higher than the best of them is not the maximum
+    (``_truncated_maximum.best_limit``). Units that are in the data only
+    because they failed by some age say nothing of the scale once failures are
+    rare, and the likelihood is so level on the way there that a search passes
+    every check. A fit well below such a law is at a peak of its own, a
+    ``"local maximum"``.
+
+    Nothing is said where the law may be out of reach: with a parameter of the
+    baseline held, a coefficient held at another value than 0, or
+    ``coefficient_bounds`` that leave out 0."""
+    if verdict.maximum not in PASSED_CHECKS or verdict.gap is not None:
+        return verdict
+    if any(value != 0 for value in fixed.values()) or any(
+        name in fixed for name in fitter.param_map
+    ):
+        return verdict
+    if any(
+        (low is not None and low > 0) or (high is not None and high < 0)
+        for low, high in coefficient_bounds
+    ):
+        return verdict
+    limit = best_limit(fitter.dist, data)
+    if limit is None or limit.passed or limit.kind not in ("flat", "power"):
+        return verdict
+    value = -float(verdict.res.fun)
+    if not np.isfinite(limit.log_likelihood) or limit.beaten_by(value):
+        return verdict
+    name = getattr(fitter.dist, "name", "")
+    below = limit.log_likelihood - value
+    if below > _ON_THE_WAY * max(1.0, abs(value)):
+        reason = _BELOW_A_LAW.format(name, as_weighted(below, data.n, data.w))
+        return verdict._replace(maximum="local maximum", reason=reason)
+    with ignoring_warnings():
+        try:
+            alone = fitter.dist._fit_from_surpyval_data(data)
+            better = -float(alone.neg_ll()) / as_weighted(1.0, data.n, data.w)
+        except ValueError:
+            better = -np.inf
+    if limit.beaten_by(better):
+        return verdict._replace(
+            maximum="unverified",
+            reason=_PAST_THE_BEST.format(name, better - value),
+        )
+    if verdict.exists:
+        return verdict._replace(maximum="unverified")
+    names = [name for _, name in free_baseline(fitter, fixed)]
+    return verdict._replace(
+        maximum="no finite maximum",
+        baseline=tuple(names[i] for i in runs_off(fitter.dist, limit)),
+    )
+
+
 def say_verdict(
     verdict: SearchVerdict,
     what: str = "The maximum-likelihood search",
@@ -2958,6 +3051,10 @@ def say_verdict(
             known += "this is it"
             known += f" ({reason})" if reason else ""
         warn_unverified(what, reason, known=known)
+    elif verdict.maximum == "local maximum" and verdict.reason:
+        warn_local_maximum(
+            verdict.reason, _BELOW_A_LAW_CONSEQUENCE, _BELOW_A_LAW_ADVICE
+        )
 
 
 def finish_search(
@@ -4002,15 +4099,24 @@ def fit_log_linear(
                         with_the_answer(fun, higher, data, fitter, fixed)
                     )
                     break
-            if peaks is not None and only_near(peaks, float(verdict.res.fun)):
+            free = tuple(name for _, name in free_baseline(fitter, fixed))
+            if peaks is None or verdict.exists:
+                pass
+            elif peaks.level:
+                verdict = verdict._replace(
+                    maximum="no finite maximum", baseline=free
+                )
+            elif only_near(peaks, float(verdict.res.fun)):
                 place, columns = peaks.runs_off
-                scale = [name for _, name in free_baseline(fitter, fixed)][:1]
                 verdict = verdict._replace(
                     maximum="no finite maximum",
                     runaway=columns,
-                    baseline=tuple(scale) if place else (),
+                    baseline=free[:1] if place else (),
                     reason=_RARE,
                 )
+            verdict = held_to_a_limit(
+                verdict, data, fitter, fixed, bounds[fitter.k_dist :]
+            )
         if (
             ridge
             and verdict.gap is None

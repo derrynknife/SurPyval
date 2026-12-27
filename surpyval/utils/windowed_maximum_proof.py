@@ -803,7 +803,7 @@ def _ranges_alone(seen: Seen, link: str, apart: bool) -> _Way | None:
 # -- the answer ---------------------------------------------------------------
 
 
-def _no_flat_way(rows: Rows) -> bool:
+def no_flat_way(rows: Rows) -> bool:
     """Whether two units with the same covariates, or one unit, show that the
     likelihood of a smallest value's law, no window of which ends, does not
     come near its highest as the hazard spreads out over the log of all ages
@@ -857,7 +857,7 @@ def windowed_proof(model: Model, rows: Rows) -> Proof | None:
         if look.along is not None:
             return Proof("end", look.moved, look.along)
         settled = look.none_there
-    if link == "cloglog" and exact.any() and _no_flat_way(rows):
+    if link == "cloglog" and exact.any() and no_flat_way(rows):
         # (no window ends here; without an exact failure ``settled`` says
         # nothing of a rule that explains every row)
         return Proof(exists=settled)

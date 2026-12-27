@@ -395,3 +395,48 @@ def test_a_life_that_is_not_finite_has_no_parameters():
         named = _covering._life(model).back(5.0, 1e-309, np.array([1.0]))
     assert np.isnan(named).all()
     assert _covering._better(model, named) == 0
+
+
+@pytest.mark.parametrize(
+    "fitter",
+    [
+        sp.WeibullPH,
+        sp.GumbelPH,
+        sp.AcceleratedLife(sp.Weibull, Power),
+        sp.AcceleratedLife(sp.Weibull, Eyring),
+        sp.AcceleratedLife(sp.Gumbel, Linear),
+        sp.AcceleratedLife(sp.LogNormal, Power),
+    ],
+    ids=["PH", "GumbelPH", "Power", "Eyring", "Linear", "LogNormal"],
+)
+def test_two_units_alike_show_that_there_is_a_best_answer(fitter):
+    # (one was watched from the start, and one like it failed)
+    x = [[9, 9], [0, 5], [10, 11], [1, 1], [3, 3], [8, 8], [2, 2]]
+    c, tl = [0, -1, 2, 1, 1, 0, 0], [3, 4, 4, -INF, -INF, 6, -INF]
+    Z = np.array([2.0, 1, 2, 1, 2, 1, 1])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = fitter.fit(x, Z=Z, c=c, tl=tl)
+        found = exists(model)
+        held = fitter.fit(x, Z=Z, c=c, tl=tl, fixed=_held_spread(fitter))
+    assert found is not None and found[0] and model.maximum_exists is True
+    smallest = fitter.dist.name in ("Weibull", "Gumbel")
+    assert found[2].endswith("Theorem 14") == smallest
+    assert exists(held) is None
+
+
+def _held_spread(fitter):
+    name = {"Weibull": "beta"}.get(fitter.dist.name, "sigma")
+    return {name: 1.5}
+
+
+def test_the_spread_that_runs_off_is_told_of():
+    from surpyval.tests.univariate.regression import test_every_peak as peaks
+
+    data = peaks._two_groups(peaks._built(3, 40, 2000))
+    off = np.random.default_rng(0).normal(size=data["Z"].shape)
+    data["Z"] = data["Z"] + 0.05 * off
+    with pytest.warns(UserWarning, match="No finite maximum") as said:
+        model = sp.LogNormalAFT.fit(**data)
+    assert len(said) == 1 and "sigma" in str(said[0].message)
+    assert model.maximum == "no finite maximum"

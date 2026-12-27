@@ -106,17 +106,21 @@ not kept in a smoke run.
 import math
 import multiprocessing
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing.context import BaseContext
 
 import numpy as np
+import pytest
 
 # The coverage count and a rate's Monte Carlo standard error are the
 # package's own (``Parametric.coverage_check`` uses them): one engine.
 from surpyval.utils._coverage import covered, rate_se
 
 Z_TOL = 3.0
+#: How much further from its target than recorded a known miss may be
+#: (``check_bias``): the last digits of a fit differ between platforms.
+RECORD_SLACK = 0.02
 
 #: The environment variable that switches every study to its smoke run.
 SMOKE_ENV = "SURPYVAL_CALIBRATION_SMOKE"
@@ -373,6 +377,7 @@ def check_bias(
     slack: float = 0.2,
     standard_errors: "np.ndarray | None" = None,
     se_slack: float = 0.1,
+    recorded: "Mapping[str, tuple[float, str]] | None" = None,
 ) -> None:
     """Parameter recovery: bias relative to the estimator's spread.
 
@@ -396,6 +401,14 @@ def check_bias(
     replicates fail the check (the maintainer's decision of 16 December
     2026, DECISIONS.md, #1668). The standardised bias is unchanged: it
     takes every replicate with a finite estimate.
+
+    ``recorded`` holds the lines known to miss the rule, ``{line's label:
+    (value, why)}``: a strict expected failure of that line alone, as
+    ``_functions.check_lines`` has for coverages. The check fails if
+    another line misses, if a recorded one passes (the record is out of
+    date), or if it is further from its target than recorded, by more than
+    ``RECORD_SLACK``. It ends the test it is called in, so call it last. A
+    smoke run compares no record.
     """
     est = np.atleast_2d(np.asarray(estimates, dtype=float))
     if est.shape[0] == 1:
@@ -414,12 +427,29 @@ def check_bias(
     sd = est.std(axis=0, ddof=1)
     z_bias = (est.mean(axis=0) - truth) / sd
     tol = Z_TOL / math.sqrt(reps) + slack
-    bad = []
-    for k in range(est.shape[1]):
-        line = _report(f"{label} standardised bias [{k}]", z_bias[k], 0.0, tol)
+    recorded = {} if recorded is None else dict(recorded)
+    bad: list[str] = []
+    excused: list[str] = []
+
+    def judge(name: str, value: float, target: float, tol: float, line: str):
         print(line)
-        if abs(z_bias[k]) > tol:
+        known = recorded.pop(name, None)
+        if abs(value - target) <= tol:
+            if known is not None:
+                bad.append(f"{line}: recorded as a miss, now passes")
+        elif known is None:
             bad.append(line)
+        else:
+            was, why = known
+            further = (value - target) * np.sign(was - target)
+            if not 0 < further <= abs(was - target) + RECORD_SLACK:
+                bad.append(f"{line} (recorded: {was:.4f})")
+            excused.append(f"{line}. {why}")
+
+    for k in range(est.shape[1]):
+        name = f"{label} standardised bias [{k}]"
+        line = _report(name, z_bias[k], 0.0, tol)
+        judge(name, z_bias[k], 0.0, tol, line)
     if standard_errors is not None:
         se = np.atleast_2d(np.asarray(standard_errors, dtype=float))
         if se.shape[0] == 1:
@@ -433,13 +463,17 @@ def check_bias(
                 bad.append(line)
                 continue
             tol_se = Z_TOL / math.sqrt(2.0 * used) + se_slack
-            line = _report(f"{label} se / sd [{k}]", ratio, 1.0, tol_se)
+            name = f"{label} se / sd [{k}]"
+            line = _report(name, ratio, 1.0, tol_se)
             if used < reps:
-                line += "\n" + _no_se(f"{label} se / sd [{k}]", used, reps)
-            print(line)
-            if abs(ratio - 1.0) > tol_se:
-                bad.append(line)
+                line += "\n" + _no_se(name, used, reps)
+            judge(name, ratio, 1.0, tol_se, line)
+    bad += [
+        f"{name}: recorded, but there is no such line" for name in recorded
+    ]
     assert not bad, "\n".join(bad)
+    if excused:
+        pytest.xfail("; ".join(excused))
 
 
 def se_over_sd(

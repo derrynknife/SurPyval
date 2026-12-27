@@ -58,7 +58,7 @@ from surpyval.utils.maximum_check import (
 from surpyval.utils.maximum_proof import concave_state
 from surpyval.utils.no_maximum_proof import Model, prove
 from surpyval.utils.theorems import is_read
-from surpyval.utils.windowed_maximum_proof import windowed_proof
+from surpyval.utils.windowed_maximum_proof import no_flat_way, windowed_proof
 
 from ._no_maximum import (
     _LIFE_LINKS,
@@ -649,15 +649,51 @@ def _full_rank(Z: Array) -> bool:
     return True
 
 
+_ALL_ROWS = "the ages and windows of the units show it"
+
+
+def _by_two_alike(link: "str | None", rows: Any) -> str:
+    """The theorem that shows it where two units with the same covariates do
+    (or one), and nobody is in the data only because they failed by some age;
+    none is named for the package's other tests."""
+    ends = np.any(rows.closes < np.inf)
+    if link == "cloglog" and not ends and rows.exact.any():
+        if no_flat_way(rows):
+            return _named("Theorem 14")
+    return ""
+
+
+def _life_exists(model: Any) -> "tuple[bool | None, str, str] | None":
+    """:func:`exists` of an accelerated life model of a Weibull, a Gumbel, a
+    Normal or a LogNormal, with one of the package's life models whose (log)
+    life is a sum: what its fit proved of the rows, with the terms in exact
+    arithmetic."""
+    data = model.data
+    held = set(model._held()) - {model.model.life_parameter}
+    if held or model.aliased.size or data.w is not None or options_of(model):
+        return None
+    answer = getattr(data, "_answer", None)
+    if answer is None or not answer.exists:
+        return None
+    terms = _life(model)
+    if terms is None or terms.link not in ("cloglog", "probit"):
+        return None
+    Z = np.asarray(data.Z, dtype=float)
+    rows = read_rows(data, Z, model.distribution.support)
+    if not rows.windows or not terms.spread:
+        return None
+    return True, _ALL_ROWS, _by_two_alike(terms.link, rows)
+
+
 def exists(model: Any) -> "tuple[bool | None, str, str] | None":
     """Whether the rows alone show that there is a best answer: where that is
     proven of all of them together
     (:func:`~surpyval.utils.windowed_maximum_proof.windowed_proof`), or by
     Theorem 7 of ``docs/proofs/truncated_regressions.rst``, as its Corollary 1:
-    where the
-    units without a window that failed at known ages, or between two, have one
-    by themselves. No rule explains every one of those then, and their
-    covariates have full rank; the other rows cannot take it away.
+    where the units without a window that failed at known ages, or between two,
+    have one by themselves. No rule explains every one of those then, and their
+    covariates have full rank; the other rows cannot take it away. An
+    accelerated life model was asked as it was fitted.
 
     Examples
     --------
@@ -669,9 +705,11 @@ def exists(model: Any) -> "tuple[bool | None, str, str] | None":
     >>> exists(WeibullPH.fit([2, 3, 4, 5], Z=Z, tr=6)) is None
     True
     """
+    data = model.data
+    if model.kind == ACCELERATED_LIFE:
+        return _life_exists(model)
     if model.kind not in _ENTERS or model.aliased.size or model._held():
         return None
-    data = model.data
     terms = _log_linear(model)
     if terms is None or data.w is not None:
         return None
@@ -692,7 +730,7 @@ def exists(model: Any) -> "tuple[bool | None, str, str] | None":
         proof = windowed_proof(law, every)
         if proof is None or not proof.exists:
             return None
-        return True, "the ages and windows of the units show it", ""
+        return True, _ALL_ROWS, _by_two_alike(law.link, every)
     why = "the units without truncation that failed at known ages are enough"
     return True, why, _named("Theorem 7" if terms.spread else "Theorem 8")
 
