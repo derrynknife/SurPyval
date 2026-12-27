@@ -606,3 +606,20 @@ def test_a_law_with_a_slope(dist):
         q = _alone.with_slope(dist, far, 4.0, 1.0)
         assert np.all(np.isfinite(q))
         assert 0.04 < float(dist.ff(4.0, *q)) < 0.96
+
+
+def test_two_flat_laws_give_the_best_of_the_ends_that_ran_off():
+    """Laws ever flatter come to the shares of the data, two fifths, two
+    fifths and one, and never reach them. The first end is far below its
+    limit (-15.52 beside -5.38), and another search's is near its own."""
+    x = [[0, 2], [0, 2], [3, 3], [0, 1], [3, 3]]
+    e = np.array(["b", "b", None, "a", None], dtype=object)
+    with ignoring_warnings():
+        model = ParametricCompetingRisks.fit(
+            np.array(x, dtype=float),
+            e,
+            c=[2, 2, 1, 2, 1],
+            dist={"a": W, "b": L},
+        )
+    most = 4 * np.log(0.4) + np.log(0.2)
+    assert most - 0.2 < -model.neg_ll() < most

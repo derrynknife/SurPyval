@@ -742,9 +742,9 @@ def settled(
     """The joint fit that ``search`` finds. Where that has run off
     (:func:`ran_off`), the search is made again with the laws that did at
     ordinary slopes, their chance to fail by the middle age kept, and the
-    highest end is taken, one that has run off by its limit. If that is the
-    one, ``maximum`` is ``"no finite maximum"``, with a warning that says what
-    ran off."""
+    highest end is taken, one that has run off by its limit. If that is such
+    a one, ``maximum`` is ``"no finite maximum"``, with a warning that says
+    what ran off, and the fit is the highest of those that ran off."""
     with collecting_warnings() as said:
         found = search()
     gone = ran_off(causes, dists, data, found, rows)
@@ -756,11 +756,20 @@ def settled(
             if np.isfinite(other.neg_ll):
                 off = ran_off(causes, dists, data, other, rows)
                 ends.append((other, off, again))
-        # (the highest, a limit counted for the fit that is on its way there)
+        # (a limit is counted for the fit that is on its way there; of those
+        # whose limits no finite end passes, the fit that is highest itself)
+        finite = min(
+            (end[0].neg_ll for end in ends if end[1] is None), default=np.inf
+        )
+        told = [
+            end
+            for end in ends
+            if end[1] is not None
+            and end[0].neg_ll - max(end[1].up, 0.0) <= finite
+        ]
         found, gone, said = min(
-            ends,
-            key=lambda end: end[0].neg_ll
-            - (0.0 if end[1] is None else max(end[1].up, 0.0)),
+            told or [end for end in ends if end[1] is None],
+            key=lambda end: end[0].neg_ll,
         )
         data.adapt(found.theta)
     for w in said:
