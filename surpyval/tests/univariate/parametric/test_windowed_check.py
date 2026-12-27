@@ -53,13 +53,13 @@ def test_a_fit_is_shown_to_be_the_best_on_request(name):
 
 
 def test_what_a_fit_with_late_entry_rests_on():
-    """That there is a best answer is a theorem; that a Weibull's fit is it is
-    an argument of its own (``one_peak``)."""
+    """That there is a best answer is one theorem, and that a Weibull's fit is
+    it are others."""
     model = quietly(sp.Weibull, x=LATE["x"], tl=1)
     assert model.maximum == "verified"
     check = model.maximum_check()
     assert check.exists_theorem == "proofs/truncated: Theorem 7"
-    assert not check.theorem
+    assert check.theorem == "proofs/counting_peaks: Theorems 10a, 10b and 11"
 
 
 def test_a_beta_too():

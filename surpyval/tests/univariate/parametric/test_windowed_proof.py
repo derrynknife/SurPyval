@@ -503,7 +503,7 @@ def test_a_maximum_just_above_ranges_that_touch():
     limit = tm.best_limit(sp.GumbelLEV, data)
     assert limit.kind == "one age"
     assert 1e-7 < -model.neg_ll() - limit.log_likelihood < 2e-7
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     found = wp.check_fit(sp.GumbelLEV, data, model.params)
     assert found.gap is not None
     assert wp.has_maximum(sp.GumbelLEV, data)[0] is True

@@ -41,6 +41,7 @@ from surpyval.utils.maximum_check import (
 )
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
+    fit_anyway,
     quiet_maximum_warnings,
 )
 
@@ -621,12 +622,10 @@ def test_a_proven_fit_names_its_theorem(fit, theorem):
     text = repr(answer)
     if theorem:
         # (the ceiling is for the best one; that there is one is by the rows)
-        there_is = (
-            f"proven ({PAGE}The" if theorem.startswith(PAGE) else "argued:"
-        )
-        assert f", proven\nA best one exists: yes, {there_is}" in text
+        by = PAGE if theorem.startswith(PAGE) else "proofs/truncated: "
+        assert f", proven\nA best one exists: yes, proven ({by}The" in text
         assert f"Theorem          : {answer.theorem}\n" in text
-        assert ("argued" in text) is (not theorem.startswith(PAGE))
+        assert "argued" not in text
     else:
         said = "argued: the proof is not written out yet\n"
         assert text.count(said) == 2 and "proven" not in text
@@ -1226,12 +1225,15 @@ def test_a_likelihood_that_is_rounding_is_no_better_answer(monkeypatch):
     in doubles, and its log-likelihood came out at 0: it is -297."""
     ages = {"x": [3, 3, 4, 20], "c": [1, -1, -1, -1], "tl": [0, 0, 0, 18]}
     ages["n"] = [11, 33, 13, 11]
-    # (nothing shows a best answer: the fit is 0.0017 below the law that the
-    # family tends to, if 0.0006 above it by its own rounded likelihood)
-    with pytest.warns(UserWarning, match="No finite maximum"):
+    # (there is none, as the rows only touch at 3: the fit is 0.0017 below the
+    # law that the family tends to, if 0.0006 above it by its own rounded
+    # likelihood)
+    with pytest.raises(NoFiniteMaximumError, match="only touch"):
+        sp.Gumbel.fit(**ages)
+    with fit_anyway(), pytest.warns(UserWarning, match="No finite maximum"):
         model = sp.Gumbel.fit(**ages)
     assert model.maximum == "no finite maximum"
-    assert model.maximum_exists is None
+    assert model.maximum_exists is False
 
     # and were there one, the search from other starts would not take the 0
     def yes(self):
@@ -1239,7 +1241,10 @@ def test_a_likelihood_that_is_rounding_is_no_better_answer(monkeypatch):
         return True
 
     monkeypatch.setattr(optimised_fit._BestExists, "__call__", yes)
-    with pytest.warns(UserWarning, match="stopped short of it") as said:
+    with (
+        fit_anyway(),
+        pytest.warns(UserWarning, match="stopped short of it") as said,
+    ):
         model = sp.Gumbel.fit(**ages)
     assert model.maximum == "unverified"
     assert model.neg_ll() == pytest.approx(24.74, abs=0.01)
@@ -1271,7 +1276,8 @@ def test_the_search_from_other_starts_takes_every_kind_of_row(
         dict(x=[3, 3, 4, 20], c=[1, -1, -1, -1], tl=[0, 0, 0, 18]),
         dict(x=[5, 6, 9, 2], c=[1, 1, 1, -1], tl=[4, 4, 8, 0]),
     ):
-        assert law.fit(**data).maximum == "unverified"
+        with fit_anyway():
+            assert law.fit(**data).maximum == "unverified"
     ranges = [[3, 5], [4, 9], [2, 2], [8, 8]]
     for c in ([2, 2, 1, -1], [2, 2, 0, 1], [2, 2, -1, -1]):
         starts = law._starts_by_data(sp.SurpyvalData(ranges, c))
