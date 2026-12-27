@@ -61,6 +61,25 @@ Test each bound by itself: take a region, take members inside it, and see that n
 is above the bound. A fit that is right cannot show that a ceiling is wrong, so
 samples of whole fits say little about it.
 
+The same for each other statement that a proof leans on, above all "it only falls
+from here on": test it alone. One such line was wrong, and a test of the ceiling and that
+line together had passed.
+
+## Is it the theorem's likelihood?
+
+A theorem speaks of one likelihood: a law, a link, a set of rows, coefficients that
+are free. A user can fit another one under the same name: a penalty, a custom link,
+bounds on a coefficient, a value held fixed, weights that are not whole, a window,
+an offset. A claim made from the data alone ("no best answer", "one peak") is then
+about a model nobody fitted. So
+
+- at the head of each function that makes a claim, ask for every hypothesis of its
+  theorem; where one is not met the answer is "not known", never the theorem's;
+- a law is known by its class and not by its name: a user's own `Weibull` with
+  another density is another law (one shared function asks that for every model);
+- the page names, for each theorem, which of these it allows;
+- one test for each: a fit that breaks one hypothesis, and the claim is not made.
+
 ## The best law at an edge
 
 "There is a best answer" is often shown by a member that is at least as good as
@@ -70,6 +89,12 @@ a floor: it can stop short, and a best answer is claimed where there is none. So
 - "there is one" needs a height for each edge that is proven to be no lower than
   the truth: a formula, a concave search with its gap, or the boxes;
 - "there is none" needs an edge that is higher than a ceiling over every member.
+
+Where the edge has a formula, the two still need two numbers. An allowance for
+rounding that raises the edge is safe for "there is one" and wrong for "there is
+none": it refuses data that have a best answer. So one number that is surely not too
+low, one that is surely not too high, and between them "not known". Test with a sample
+a hair to each side, and with ages that are nearly equal and large.
 
 ## Rounding
 
