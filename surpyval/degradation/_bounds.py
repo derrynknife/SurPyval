@@ -869,7 +869,8 @@ def _at_its_limit(life: Any, Z: Any) -> Any:
     ``center``): their lives do not depend on it, and any other goes to the
     limit on its side. With two coefficients, or the baseline at ``Z = 0``,
     running off together, a unit's own predictor can stay where it is, which
-    neither shows by itself."""
+    neither shows by itself; nor is it known where another coefficient could
+    have run off in its place (:func:`_others_are_known`)."""
     from surpyval.univariate.regression._ran_off import failures_at
     from surpyval.univariate.regression.parametric_regression_model import (
         ParametricRegressionModel,
@@ -892,6 +893,8 @@ def _at_its_limit(life: Any, Z: Any) -> Any:
     failed = failures_at([j], life._centred(data.Z), data.c)
     if failed is None or np.any(failed != 0):
         return None
+    if not _others_are_known(life, data, j):
+        return None
     rows = np.array(
         covariate_rows(life._prepare_Z(Z), life._n_covariates()), dtype=float
     )
@@ -899,6 +902,19 @@ def _at_its_limit(life: Any, Z: Any) -> Any:
     far = np.sign(from_there) * _FAR_OFF / abs(float(life.params[i]))
     rows[:, j] += np.where(from_there == 0, 0.0, far - from_there)
     return rows
+
+
+def _others_are_known(life: Any, data: Any, j: int) -> bool:
+    """Whether the units seen to fail tell the baseline and every coefficient
+    but the ``j``-th apart. Where they do not, as with a second covariate that
+    is the same for all of them, that one's coefficient can run off instead or
+    as well, and only one of the two need be named as having done so."""
+    names, held = life.parameter_names[life.k_dist :], life._held()
+    others = [k for k, name in enumerate(names) if k != j and name not in held]
+    seen = np.asarray(life._centred(data.Z), dtype=float)
+    seen = seen[np.asarray(data.c) == 0][:, others]
+    apart = np.column_stack([np.ones(len(seen)), seen])
+    return bool(np.linalg.matrix_rank(apart) == apart.shape[1])
 
 
 def _on_method(on: str) -> str:

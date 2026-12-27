@@ -99,6 +99,8 @@ def _starve_ladder(monkeypatch):
             x=np.asarray(x0), fun=fun(x0), success=False, message="forced"
         )
 
+    # (a Weibull is solved without a search otherwise)
+    monkeypatch.setattr(_fit_skeleton, "_without_a_search", lambda *_: None)
     monkeypatch.setattr(_fit_skeleton, "preconditioned_bfgs", stuck)
     monkeypatch.setattr(_fit_skeleton, "minimize", stuck)
     monkeypatch.setattr(_fit_skeleton, "minimize_with_gradient", stuck)
