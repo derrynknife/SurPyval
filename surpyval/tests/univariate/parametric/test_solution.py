@@ -117,8 +117,10 @@ def test_where_there_is_no_peak_there_is_no_table(model):
 
 
 FIRST = "Proofs That a Fit Has a Solution: Theorems 1, 2 and 3"
-LATE_7, NORMAL = "proofs/truncated: Theorem 7", "proofs/truncated: Theorem 8"
+LATE_7 = "proofs/truncated: Theorem 7"
+NORMAL = "proofs/truncated: Theorems {} and {}"
 GAMMA = "proofs/gamma_beta_gompertz: Theorem 7"
+GOMPERTZ = f"{GAMMA}; proofs/truncated: Theorem 16"
 ONE = "proofs/counting_peaks: Theorems 2 and 19"
 COUNTED = "proofs/counting_peaks: Theorems 1, 2, 16, 17 and 18"
 
@@ -130,9 +132,9 @@ COUNTED = "proofs/counting_peaks: Theorems 1, 2, 16, 17 and 18"
         *((n, SOME, "exactly", FIRST) for n in ("Normal", "GumbelLEV")),
         *((n, LATE, "exactly", LATE_7) for n in ("Weibull", "Gumbel")),
         ("Weibull", {**SOME, **LATE}, "exactly", LATE_7),
-        ("LogNormal", {"tr": 20}, "at most", NORMAL),
-        ("Normal", {**SOME, **LATE}, "at most", NORMAL + "a"),
-        ("Gompertz", {**SOME, **LATE}, "at most", GAMMA),
+        ("LogNormal", {"tr": 20}, "exactly", NORMAL.format(2, 8)),
+        ("Normal", {**SOME, **LATE}, "exactly", NORMAL.format(7, "8a")),
+        ("Gompertz", {**SOME, **LATE}, "exactly", GOMPERTZ),
         ("Gamma", SOME, "at most", GAMMA),
         ("InverseGaussian", SOME, "at most", GAMMA),
         ("Exponential", {"tr": 40}, "exactly", ONE),
@@ -356,7 +358,7 @@ def test_the_print(three):
     lines = str(three.solution).splitlines()
     assert lines[1:3] == [
         "  Status             : verified",
-        "  Best answer exists : yes, argued",
+        "  Best answer exists : yes, proven",
     ]
     assert lines[-2].endswith("there can be more: count_optima() counts them")
     assert lines[-1] == (

@@ -289,7 +289,7 @@ class Solution:
     >>> print(model.solution)
     Solution of a fit by likelihood
       Status             : verified
-      Best answer exists : yes, argued
+      Best answer exists : yes, proven
       Within             : 1e-06 of the best log-likelihood
       Optima             : 3 found, and there can be more: count_optima() \
 counts them
