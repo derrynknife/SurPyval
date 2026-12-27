@@ -40,6 +40,7 @@ from surpyval.multivariate.nonparametric.dabrowska import (
 )
 from surpyval.serialisation import SerialisableMixin
 from surpyval.utils.dataframe import fit_from_columns, float_columns
+from surpyval.utils.fitter_repr import ToldApart
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_bayes import STEP_FUNCTION, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
@@ -738,7 +739,7 @@ def _warn_lines(lower: npt.NDArray, upper: npt.NDArray, n: Any) -> None:
     "Use fit and its bounds; each life alone has a Bayesian fit "
     "(Weibull.fit_bayes, say).",
 )
-class BivariateTurnbull:
+class BivariateTurnbull(ToldApart):
     r"""
     The non-parametric estimate of the joint survival of two lifetimes
     when either may be exact, or left, right or interval censored.

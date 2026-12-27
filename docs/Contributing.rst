@@ -542,6 +542,47 @@ After a study is added or changed, or the registry declares a new bound:
 Read what ``exempt`` prints as new: each is a bound users are offered whose
 coverage nobody has measured. Say so in the pull request, or write the study.
 
+The proof record
+----------------
+
+:doc:`Proof Record` says of each model and measure whether a best answer
+exists, how many peaks there can be, whether a climb reaches the best and
+whether the fit in hand is it. A claim is called *proven* only where the row
+names written theorems (``proofs``, checked to be on their page with their
+proofs) and somebody who did not write them has read each (``READ`` in
+``surpyval/utils/theorems.py``; a theorem that is changed comes off it). Before that it is
+*written, not read*, and without a theorem *argued*. The word comes from the
+theorems alone: a text of the record that holds it fails. What only samples
+support is *open*. It is
+made from ``surpyval/tests/conformance/proof_record.toml``, whose top says what
+a row holds, and ``conformance/test_proof_record.py`` holds each row to what
+the registered fits say of themselves: a proof that is added, or lost, fails
+there until its row says so. A new registered case goes in a row too.
+
+To add a proof that a model has a best answer, or a slower proof that the fit
+is it, write a function of the fitted model and add a line to ``PROOFS`` in
+``surpyval/utils/maximum_check.py``, whose documentation says what the function
+returns. ``model.maximum_exists`` and ``model.maximum_check()`` read that
+table. Then change the row, and write the page again:
+
+.. code-block:: bash
+
+    python scripts/proof_record.py
+
+``PROOFS`` and the record are in the same groups, one for each kind of model.
+Add at the end of a group, so that branches merge. The page itself is never
+merged by hand, nor are the tables in ``docs/solution_tables``: take either side,
+finish the merge of ``proof_record.toml``, and run the script again. The list of
+theorems that are read has a line for each page, also for pages that are still
+to come. Once every part is merged ``python scripts/proof_record.py --pages``
+has to find none missing.
+
+The same file has the tables of :file:`docs/When a Fit Has a Solution.rst`, at
+its end, a ``[[line]]`` for each line. The script writes them to
+``docs/solution_tables``, and the page, whose text is by hand, includes them. The
+state of each kind of row and truncation, for one sample, is held to a fit to
+standard data; ``checking`` lists what is with a reader.
+
 Mutation testing
 ----------------
 
@@ -738,14 +779,14 @@ and the publish workflow refuses a run of the reduced set.
        run. About 50 to 55 minutes (estimated)
    * - Pull request into ``main`` that is not a draft (the release)
      - all of the push set, with 3.11 and 3.13 run without the long tests
-       and with a sample of the conformance suite (four parts each; see
+       and with a sample of the conformance suite (eight parts and six; see
        "The 3.11 and 3.13 subsets" below) instead of the two parts; and,
        once the test parts have finished, every calibration study as a
        smoke run and the scenario cards (on 3.12, in jobs that run at
        once). About 1 h 50 min to 2 h 40 min (estimated, waits for
        runners included)
    * - Nightly (11:47 UTC), on ``dev``
-     - the 3.11 and 3.13 four-part sample, then the calibration smoke run.
+     - the larger 3.11 and 3.13 sample, then the calibration smoke run.
        A scheduled run uses ``main``'s copy of the workflow, so the nightly
        run starts only once a release has brought it to ``main``; until
        then the release run is where these run
@@ -816,12 +857,12 @@ times of 17 December the subsets take about 12 test-hours an interpreter
 against about 28 for the whole suite. The first run so split took 1 h 56
 min (the run before, 1 h 52 min), its tests about 25 to 30% slower on every
 interpreter; what would shorten it further is in DECISIONS.md (17 Dec). This
-four-part sample runs on the release and nightly; a push to ``dev`` runs two
+larger sample runs on the release and nightly; a push to ``dev`` runs two
 parts on each of 3.11 and 3.13: of the sample, the conformance tests not
 marked slow and the modules listed in the ``plan`` job's ``QUICK``, those in
 which a 3.11 or 3.13 part has failed and no 3.12 part did (the runs and
 causes are in DECISIONS.md, 19 Dec). Everything those two parts run is in the
-four-part sample too: where the parametrisation the sample chooses is marked
+larger sample too: where the parametrisation the sample chooses is marked
 slow, it keeps the first that is not as well. The tests that failed so are
 also in ``NEVER_SKIP`` in ``scripts/long_tests.py``, which keeps them off the
 list of long tests however long they take. When a test fails so again, add it

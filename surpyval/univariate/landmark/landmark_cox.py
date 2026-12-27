@@ -250,6 +250,8 @@ class LandmarkCox(SerialisableMixin):
         The Cox model of the stacked data.
     """
 
+    _optimises = "partial likelihood"
+
     def __init__(self) -> None:
         self.params: npt.NDArray = np.empty(0)
         self.parameter_names: list[str] = []

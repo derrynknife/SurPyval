@@ -1439,7 +1439,8 @@ Data with no best fit
 
 On some data no parameters are the best: the fit keeps improving as one of
 them runs off to 0 or to infinity. Such data are refused before the search,
-with the reason and what to do instead. With exact event times
+with the reason and what to do instead (:doc:`Proof Record` has the condition
+for every model, with data on either side of it). With exact event times
 (``c = 0`` and ``c = 1`` rows):
 
 .. list-table::
