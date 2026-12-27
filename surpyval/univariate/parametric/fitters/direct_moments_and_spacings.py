@@ -570,6 +570,19 @@ def _off(family: str, params: _Array) -> float:
     return 16.0 * float(np.finfo(float).eps) * (1.0 + size)
 
 
+def _lost_in_place(
+    family: str, rows: _Rows, params: _Array, t: _Array, seen: tuple
+) -> float:
+    """How far the measure falls where the first parameter is held as a
+    double: by two of its last places, in units of the ages' spread. It is
+    nothing until the ages agree to some 13 digits."""
+    step = 2.0 * float(np.spacing(abs(params[0])))
+    if family in _BY_SHAPE:
+        step /= float(params[0])
+    moved = float(t[1]) * step / rows.unit
+    return 0.5 * float(seen[2][0, 0]) * moved**2
+
+
 def _rounding(family: str, rows: _Rows, params: _Array, t: _Array) -> float:
     """What rounding does to the log of the product of spacings where it is
     worked out from differences of chances of failure: that of the ages, over
@@ -691,7 +704,8 @@ def solve_spacings(
     (0 failed, 1 still running, -1 found failed) and the counts ``n``; ``None``
     where ``dist`` is not one of the seven families, or the data are not known
     to have one best answer that Newton's steps lead to, or it is not proven at
-    the end that they did. With ``proven`` false that last is not asked.
+    the end that they did, or the family's parameters cannot hold it (ages that
+    agree to 13 digits). With ``proven`` false that last is not asked.
 
     Examples
     --------
@@ -720,8 +734,12 @@ def solve_spacings(
         gap = _above(rows, t, seen) if proven else None
         params = _params(family, rows, t)
         rounding = _rounding(family, rows, params, t)
+        lost = _lost_in_place(family, rows, params, t, seen)
     if proven and gap is None:
         return None
     if not (np.all(np.isfinite(params)) and params[1] > 0):
+        return None
+    # (the best answer was found, but no double is near enough to it)
+    if not lost <= PROVEN_WITHIN:
         return None
     return Spaced(params, float(seen[0]), gap, looks, rounding)
