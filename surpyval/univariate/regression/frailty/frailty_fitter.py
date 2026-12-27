@@ -100,6 +100,7 @@ from .._no_maximum import (
     FRAILTY,
     baseline_start,
     refusal_wanted,
+    refuse_one_age,
     refuse_separated,
 )
 from ..kinds import PROPORTIONAL_HAZARD
@@ -1636,6 +1637,16 @@ class FrailtyFitter(FitterRepr):
             # (with late entry nothing is shown of the shape)
             late = rows.tl is not None and bool(np.any(rows.tl > start))
             by_law = weibull and not late
+            if by_law:
+                # (said in the words of every regression, and not as of
+                # covariates that reproduce the ages: one law does alone)
+                refuse_one_age(
+                    self.dist,
+                    SurpyvalData(rows.x, c, w, rows.truncation()),
+                    FRAILTY,
+                    "every failure",
+                    False,
+                )
             refuse_separated(
                 rows_of(*rows.ends(start), Zc, w, start=start),
                 origin_entry(PROPORTIONAL_HAZARD, self.dist) is not None,
