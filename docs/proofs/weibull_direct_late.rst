@@ -129,8 +129,14 @@ Let :math:`\delta = |b - b^*|`. If :math:`k(b) \, \delta \le \log \frac54`, (3) 
 :math:`\blacksquare`
 
 *Good proposals.* As for data without late entry, with :math:`S = b I`, :math:`1 + b F = b S' / S`. If :math:`n_0 > 0` and this is above 0, take Halley's step for :math:`h = \log (1 + b F)` in :math:`\log b`, the factor of the first page with :math:`m = F + 1/b`, :math:`K'' = F' - 1 / b^2` and :math:`K''' = F'' + 2 / b^3`.
-If all entered late :math:`1 + b F = 1` at :math:`b = 0` whatever the data are, so nothing can be read from it there: take Halley's step for :math:`F` in :math:`b`, which is :math:`2 F F' / (2 F'^2 - F F'')`. :math:`F''` is the third central moment, from the same look. The same steps can be taken after :math:`q \le \frac14`, as Theorem 2 tells after each look how far off the answer is; only
-for Newton's is it proven here how fast it gets better.
+If all entered late :math:`1 + b F = 1` at :math:`b = 0` whatever the data are, so nothing can be read from it there: take Halley's step for :math:`F` in :math:`b`, which is :math:`2 F F' / (2 F'^2 - F F'')`. :math:`F''` is the third central moment, from the same look. The same steps can be taken after :math:`q \le \frac14`, as Theorem 2 tells after each look how far off the answer is.
+
+*How fast Halley's step for* :math:`F` *gets better if all entered late.* From :math:`q \le \frac14` the next :math:`q` is at most :math:`1.72 \, q^2`: by the bound below 0.108, 0.0144, 2.2e-4, 4.5e-8 and 2e-15 after one to five steps. Let :math:`k = R` and :math:`a = F F'' / (2 F'^2)`. By Lemma 1 :math:`|a| \le q / 2`. The step is :math:`\delta = - (F / F') / (1 - a)`, so :math:`k |\delta| \le q' := q / (1 - q / 2)`. As
+:math:`|F''| \le k F'`, :math:`F'` changes by a factor between :math:`e^{-q'}` and :math:`e^{q'}` on the way, and :math:`F` after the step differs from :math:`F + F' \delta = - F a / (1 - a)` by at most :math:`F' (e^{q'} - 1 - q') / k`. So the next :math:`q` is at most
+
+.. math:: e^{q'} \left( e^{q'} - 1 - q' + \frac{q^2 / 2}{1 - q / 2} \right) ,
+
+which is a power series in :math:`q` that begins with :math:`q^2` and has no term below 0; divided by :math:`q^2` it is largest at :math:`q = \frac14`, where it is 1.719. This is a bound for the worst case: near the answer the step triples the digits, as Halley's does. For the step in :math:`\log b` with units from the start no such number is given here.
 
 *In numbers.* A thousand failures from the start with :math:`R = 8` and :math:`c = 3`, :math:`l = 1/8` have :math:`h = 9`: at most 20 looks, and then five steps at the most. Such a bound is for the worst of all data. By computation, on 4,400 samples of 2 to 400 units, with late entry for none, some or all of them, with two groups, and with one failure a
 thousand times later or a million times earlier, from the middle of the range, :math:`q \le \frac14` came after 2 to 4 looks in the median and 11 at most with Theorem 4. With Theorem 5, :math:`J = 10` and the proposals named, from the plain start :math:`\min \{ 1.28255 / \text{sd}(u), (1 + \log (N / n_M)) / M \}` moved into the range, 3 to 4 looks in the median and 6 at most were enough on 3,500 other such samples for :math:`|b F| \le 10^{-12}`
