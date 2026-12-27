@@ -320,6 +320,9 @@ def robust_covariance(
     the order of :attr:`parameter_names`, with the model-based
     covariance's conventions: a fixed parameter's row and column 0, an
     aliased coefficient's ``nan``."""
+    from ._moment_fit import refuse_unless_by_likelihood
+
+    refuse_unless_by_likelihood(model, "robust covariance")
     refuse_robust(model)
     _, _, cov = model._inference_state()
     if not np.all(np.isfinite(cov)):

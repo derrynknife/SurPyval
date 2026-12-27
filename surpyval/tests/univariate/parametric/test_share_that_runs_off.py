@@ -423,7 +423,9 @@ def test_no_search_from_a_share_of_1_where_none_is_near(monkeypatch):
 
     def kept(self, *args, **kwargs):
         # (a start of the shape, the rate and the share)
-        starts.extend(a[-1] for a in args if np.shape(a) == (3,))
+        starts.extend(
+            a[-1] for a in args if type(a) is np.ndarray and a.shape == (3,)
+        )
         return search(self, *args, **kwargs)
 
     monkeypatch.setattr(gompertz, "_fit_numerically", kept)

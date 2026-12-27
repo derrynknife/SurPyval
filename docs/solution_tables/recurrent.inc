@@ -34,5 +34,5 @@
      - With a Weibull life, or a power law or CoxLewis baseline: failures that no one repair, or law, explains exactly. For ``GeneralizedRenewal`` also that constant rates before and after a repair do not fit better. Any other life: not known. *Exact*, proven: :doc:`Theorem 1 </proofs/repair>`, :doc:`Theorem 3 </proofs/repair>`, :doc:`Theorem 4 </proofs/repair>`, :doc:`Theorem 5 </proofs/repair>`, :doc:`Theorem 12 </proofs/repair>`
      - Condition checked with a Weibull or Rayleigh life, and for ``ARI``; open for the others
    * - Panel counts
-     - Not known
-     - Open
+     - Nothing without covariates (proven: :doc:`Theorem 18 </proofs/nonparametric>`). With them, enough for a bounded set of best answers: no combination of the covariates puts every unit that has counted an event at or above all the units inspected with it or after it. With such a combination there is *none*, or no single best answer (proven: :doc:`Theorem 22 </proofs/nonparametric>`)
+     - Condition checked; fit shown to be the best (proven: :doc:`Theorem 19 </proofs/nonparametric>`; with covariates: proven: :doc:`Theorem 25 </proofs/nonparametric>`), unless there are so many events that rounding hides the slopes

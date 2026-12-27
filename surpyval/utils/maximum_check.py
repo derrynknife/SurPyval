@@ -158,6 +158,36 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
 
 # -- regression, parametric and semi-parametric
 _REGRESSION: tuple[ProofEntry, ...] = (
+    # (a family's own proof before the general covers)
+    ProofEntry(
+        "ParametricRegressionModel",
+        exists="surpyval.univariate.regression.additive_hazards._exists"
+        ":exists",
+        check="surpyval.univariate.regression.additive_hazards._peak"
+        ":maximum_check",
+        allows=("fixed",),
+    ),
+    ProofEntry(
+        "ParametricRegressionModel",
+        exists="surpyval.univariate.regression.accelerated_life._linear_life"
+        ":maximum_exists",
+        allows=("fixed",),
+    ),
+    ProofEntry(
+        "DistributionalRegressionModel",
+        exists="surpyval.univariate.regression.distributional._spread_lines"
+        ":maximum_exists",
+        check="surpyval.univariate.regression.distributional._spread_lines"
+        ":maximum_check",
+        theorem="surpyval.univariate.regression.distributional._spread_lines"
+        ":theorem_of_fit",
+        allows=("fixed",),
+    ),
+    ProofEntry(
+        "ExcessHazard",
+        exists="surpyval.univariate.relative._excess_proof:maximum_exists",
+        check="surpyval.univariate.relative._excess_proof:maximum_check",
+    ),
     ProofEntry(
         "ParametricRegressionModel",
         exists="surpyval.univariate.regression._covered:baseline_exists",
@@ -210,10 +240,95 @@ _REGRESSION: tuple[ProofEntry, ...] = (
 )
 
 # -- frailty, of lives and of recurrent events
-_FRAILTY: tuple[ProofEntry, ...] = ()
+_RECORD = "surpyval.recurrent._frailty_record"
+_SHARED = "surpyval.univariate.regression.frailty._on_request"
+_FRAILTY: tuple[ProofEntry, ...] = (
+    ProofEntry(
+        "SharedFrailtyModel",
+        exists=f"{_RECORD}:shared_exists",
+        check=f"{_RECORD}:check_shared_fit",
+        theorem=f"{_RECORD}:fit_theorem",
+    ),
+    ProofEntry(
+        "CauseSpecificFrailty",
+        exists=f"{_RECORD}:causes_exist",
+        check=f"{_RECORD}:check_causes_fit",
+        theorem=f"{_RECORD}:fit_theorem",
+    ),
+    ProofEntry(
+        "RecurrentCoxFrailtyModel",
+        exists=f"{_RECORD}:cox_exists",
+        check=f"{_RECORD}:check_cox_fit",
+        theorem=f"{_RECORD}:fit_theorem",
+    ),
+    ProofEntry("JointFrailtyModel", exists=f"{_RECORD}:joint_exists"),
+    ProofEntry(
+        "FrailtyModel",
+        f"{_SHARED}:exists",
+        f"{_SHARED}:check",
+        theorem=f"{_SHARED}:theorem_of_fit",
+    ),
+    ProofEntry(
+        "CoxFrailtyModel",
+        f"{_SHARED}:exists",
+        f"{_SHARED}:check",
+        theorem=f"{_SHARED}:theorem_of_fit",
+    ),
+    ProofEntry(
+        "CoxMixedEffectsModel",
+        f"{_SHARED}:exists",
+        f"{_SHARED}:check",
+        ("partial likelihood",),
+    ),
+)
 
 # -- non-parametric
-_NON_PARAMETRIC: tuple[ProofEntry, ...] = ()
+_CURVES = "surpyval.univariate.nonparametric._existence"
+_NON_PARAMETRIC: tuple[ProofEntry, ...] = (
+    ProofEntry(
+        "NonParametric",
+        exists=f"{_CURVES}:curve_exists",
+        check=f"{_CURVES}:curve_check",
+        theorem=f"{_CURVES}:curve_theorem",
+    ),
+    ProofEntry(
+        "CompetingRisks",
+        exists=f"{_CURVES}:incidence_exists",
+        theorem=f"{_CURVES}:incidence_theorem",
+    ),
+    ProofEntry(
+        "MultiState",
+        exists=f"{_CURVES}:states_exist",
+        theorem=f"{_CURVES}:states_theorem",
+    ),
+    ProofEntry(
+        "BivariateTurnbullModel",
+        exists=f"{_CURVES}:pair_exists",
+        theorem=f"{_CURVES}:pair_theorem",
+    ),
+    ProofEntry(
+        "PanelCountMCF",
+        exists=f"{_CURVES}:panel_mean_exists",
+        theorem=f"{_CURVES}:panel_mean_theorem",
+    ),
+    ProofEntry(
+        "PanelCountRegression",
+        exists=f"{_CURVES}:panel_regression_exists",
+        theorem=f"{_CURVES}:panel_regression_theorem",
+    ),
+    ProofEntry(
+        "CauseSpecificPanelCountMCF",
+        exists=f"{_HERE}:parts_exist",
+        check=f"{_HERE}:check_parts",
+        theorem=f"{_CURVES}:panel_mean_theorem",
+    ),
+    ProofEntry(
+        "CauseSpecificPanelCountRegression",
+        exists=f"{_HERE}:parts_exist",
+        check=f"{_HERE}:check_parts",
+        theorem=f"{_CURVES}:panel_regression_theorem",
+    ),
+)
 
 # -- recurrent events
 _RECURRENT: tuple[ProofEntry, ...] = (
@@ -267,6 +382,14 @@ _MULTI_STATE: tuple[ProofEntry, ...] = tuple(
         ("ParametricMultiStateRegression", "spells_exist", "check_states"),
     )
 )
+_MULTI_STATE += (
+    ProofEntry(
+        "CompetingRisksFrailty",
+        f"{_SHARED}:exists",
+        f"{_SHARED}:check",
+        theorem=f"{_SHARED}:theorem_of_fit",
+    ),
+)
 
 # -- copulas and other multivariate models
 _COPULAS: tuple[ProofEntry, ...] = tuple(
@@ -313,7 +436,54 @@ _DEGRADATION_AND_JOINT: tuple[ProofEntry, ...] = (
 )
 
 # -- other measures: MPS, MSE, MPP, MOM, estimating equations
-_OTHER_MEASURES: tuple[ProofEntry, ...] = ()
+_ONE = "surpyval.univariate.parametric._other_measures"
+_EQUATIONS = "surpyval.univariate.regression._measure_proof"
+_OTHER_MEASURES: tuple[ProofEntry, ...] = (
+    *(
+        ProofEntry(
+            "Parametric",
+            f"{_ONE}:{name}_exist",
+            f"{_ONE}:check_{name}",
+            (how,),
+            # (a parameter held is asked for by each)
+            allows=("fixed",),
+        )
+        for how, name in (
+            ("MPS", "spacings"),
+            ("MSE", "squares"),
+            ("MOM", "moments"),
+        )
+    ),
+    *(
+        ProofEntry(
+            model,
+            f"{_EQUATIONS}:{name}",
+            f"{_EQUATIONS}:check_{name.rsplit('_', 1)[0]}",
+            ("estimating equations",),
+            # (of a penalised fit it says that nothing is known)
+            allows=("penalty",) if model == "AdditiveHazardsModel" else (),
+        )
+        for model, name in (
+            ("AdditiveHazardsModel", "additive_hazards_exists"),
+            ("AalenAdditiveModel", "aalen_exists"),
+            ("CoxAalenModel", "cox_aalen_exists"),
+            ("RankAFTModel", "rank_aft_exists"),
+            ("QuantileRegressionModel", "quantiles_exist"),
+            ("BuckleyJamesModel", "buckley_james_exists"),
+        )
+    ),
+)
+
+# -- regressions by moments and by product of spacings
+_BY_MOMENTS = "surpyval.univariate.regression._moment_proof"
+_MOMENT_REGRESSIONS: tuple[ProofEntry, ...] = (
+    ProofEntry(
+        "ParametricRegressionModel",
+        f"{_BY_MOMENTS}:moment_fit_exists",
+        f"{_BY_MOMENTS}:check_moment_fit",
+        ("MOM", "MPS"),
+    ),
+)
 
 # -- models fitted a part at a time, each part with parameters of its own
 _IN_PARTS: tuple[ProofEntry, ...] = tuple(
@@ -351,6 +521,7 @@ PROOFS: tuple[ProofEntry, ...] = (
     *_COPULAS,
     *_DEGRADATION_AND_JOINT,
     *_OTHER_MEASURES,
+    *_MOMENT_REGRESSIONS,
     *_IN_PARTS,
 )
 
@@ -405,7 +576,8 @@ class MaximumCheck:
     status : str
         - ``"proven"``: no parameter values are better than the fit's by
           more than ``gap``. By a written theorem where ``theorem`` names
-          one, else by an argument.
+          one, else by an argument. Where ``region`` says which values were
+          compared (a regression by spacings), it is of those.
         - ``"peak"``: a peak, better than everything about it, is shown to
           be within ``distance`` of the fit. It is not said to be the best,
           but for what ``region`` says; ``maximum_exists`` says whether
@@ -443,7 +615,11 @@ class MaximumCheck:
     region : str
         With ``"peak"``, where the peak is shown to be the highest, in words
         that follow "the highest": ``"with the shape between 0.5 and 5"``.
-        Empty where that is not known of any region.
+        Empty where that is not known of any region. With ``"proven"``, the
+        values that the fit was compared with, where they are not all:
+        ``"every baseline with these coefficients"``. Then
+        ``maximum_exists`` is ``None``, unless there is known to be a best
+        of all.
     theorem : str
         The written theorem that the answer rests on, with its page in the
         documentation; empty where there is only an argument, not written
@@ -584,7 +760,9 @@ class MaximumCheck:
     def __repr__(self) -> str:
         header = "Maximum Check"
         answer = STATUSES.get(self.status, self.status)
-        if self.status == "proven" and self.maximum_exists is None:
+        if self.status == "proven" and self.region:
+            answer = f"{answer} of {self.region}"
+        elif self.status == "proven" and self.maximum_exists is None:
             # (short of the best by no more than that, if there is one)
             answer = "no other values are better by more than the gap"
         unnamed = self.status == "beaten" and self.params is None
@@ -622,7 +800,7 @@ class MaximumCheck:
             f"Answer           : {answer}",
             f"{a_best}: {there_is}",
         ]
-        if self.region:
+        if self.region and self.status != "proven":
             lines.insert(4, f"The highest      : {self.region}")
         if self.theorem:
             lines.append(f"Theorem          : {self.theorem}")
@@ -948,9 +1126,10 @@ def same_parameters(one: Any, other: Any) -> bool:
 
 def _without_data(model: Any) -> bool:
     """Whether ``model`` was restored without the data it was fitted to."""
-    return bool(getattr(model, "_read_back", False)) and (
-        getattr(model, "data", None) is None
-    )
+    data = getattr(model, "data", None)
+    # (a curve keeps its options in ``data``, and only the rows are gone)
+    gone = data is None or (isinstance(data, dict) and "x" not in data)
+    return bool(getattr(model, "_read_back", False)) and gone
 
 
 #: The models whose ``"local maximum"`` was found in doubles, where a line of
@@ -1082,6 +1261,13 @@ def maximum_check(model: Any) -> MaximumCheck:
     elif changed(model):
         answer = MaximumCheck.not_known(_CHANGED)
     elif (
+        measure != "likelihood"
+        and proof is not None
+        and proof.status in SETTLED
+    ):
+        # (a fit by spacings can be "verified" as well, and this says why)
+        answer = proof
+    elif (
         model.maximum == "verified"
         and gap is not None
         and only_own_laws(model)
@@ -1200,6 +1386,9 @@ def _contradiction(exists: bool, other: str) -> RuntimeError:
 def _agreed(answer: MaximumCheck, known: Existence) -> MaximumCheck:
     """``answer`` with what ``maximum_exists`` knows already."""
     if known.exists is None:
+        if answer.status == "proven" and answer.region:
+            # (what it says is of those alone)
+            return answer
         if answer.status == "proven":
             before = f"the data alone did not tell beforehand: {known.why}"
             return replace(answer, why=_both(answer.why, before))
@@ -1350,11 +1539,13 @@ def _checked_parts(checks: "dict[Any, MaximumCheck]") -> MaximumCheck:
             exists=every,
         )
     if found == {"proven"}:
-        return MaximumCheck.proven(
+        proof = MaximumCheck.proven(
             sum(float(check.gap or 0.0) for check in checks.values()),
             "each part is the best, and what they can be short by adds up",
             exists=every,
         )
+        some = dict.fromkeys(c.region for c in checks.values() if c.region)
+        return replace(proof, region="; ".join(some))
     if found == {"peak"} or found == {"peak", "proven"}:
         peaks = {k: c for k, c in checks.items() if c.status == "peak"}
         return MaximumCheck.peak(
@@ -1390,7 +1581,11 @@ def existence_entry(model: Any) -> dict:
     {}
     """
     state, moved = getattr(model, "maximum", "verified"), changed(model)
-    if state == "verified" and not moved:
+    own = (
+        getattr(model, "_proof", None) is None
+        or measure_of(model) == "likelihood"
+    )
+    if state == "verified" and not moved and own:
         return {}
     out: dict = {}
     proof = None if moved else getattr(model, "_proof", None)

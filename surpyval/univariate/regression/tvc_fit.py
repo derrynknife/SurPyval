@@ -307,6 +307,12 @@ class TVCFitMixin:
         # proportional_hazards package imports this mixin).
         from .proportional_hazards.tvc import handle_tvc
 
+        if kwargs.get("how", "MLE") != "MLE":
+            raise ValueError(
+                f"fit_tvc takes no how={kwargs['how']!r}: how='MOM' and "
+                "how='MPS' need one row of covariates for a unit's whole "
+                "life. Leave how out, or use fit where they do not change."
+            )
         x, c_arr, n_arr, tl, Z_arr, ident = handle_tvc(i, xl, xr, c, Z, n)
         # handle_tvc returns the rows grouped by subject in entry order.
         _, first, counts = np.unique(

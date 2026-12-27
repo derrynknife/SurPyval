@@ -209,7 +209,7 @@ def test_a_model_without_its_data_says_so(plugged):
     "model",
     [
         lambda: sp.Weibull.from_params([10, 2]),
-        lambda: sp.KaplanMeier.fit(X),
+        lambda: sp.NelsonAalen.fit(X),
     ],
 )
 def test_a_model_with_nothing_to_maximise_refuses(model):
@@ -356,7 +356,8 @@ def test_a_proof_made_with_a_fit_by_another_measure_is_kept():
     model = sp.Weibull.fit(X, how="MPS")
     model._proof = MaximumCheck.proven(1e-9, "concave")
     for each in (model, sp.from_dict(json.loads(model.to_json()))):
-        assert each.maximum == "not applicable"
+        # (proven when it was fitted, and not of the likelihood)
+        assert each.maximum == "verified"
         assert each.maximum_exists is True
         answer = each.maximum_check()
         assert (answer.status, answer.gap) == ("proven", 1e-9)
@@ -458,7 +459,7 @@ def test_parts_and_their_measures(plugged):
     fit = ParametricCompetingRisks.fit
     spacings = fit(x, e, dist=sp.Weibull, how="MPS")
     answer = spacings.maximum_check()
-    assert (answer.status, answer.measure) == ("not known", "MPS")
+    assert (answer.status, answer.measure) == ("proven", "MPS")
     plugged(True, measures=("MPS",))
     assert spacings.maximum_exists is True
     mixed = fit(x, e, dist=sp.Weibull)
@@ -865,9 +866,14 @@ def test_a_law_of_the_users_own_is_not_refused_by_its_name(options):
 
 @pytest.mark.filterwarnings("ignore::UserWarning")
 def test_a_label_alone_does_not_say_that_there_is_none():
-    model = sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])
+    x, Z = [4, 5, 6, 9], [[1], [1], [1], [0]]
+    model = sp.WeibullAH.fit(x, Z=Z, center=True)
     assert model.maximum == "local maximum"
     assert model.maximum_exists is None
+    # (without the centring a theorem covers it, tried in fractions)
+    answer = sp.WeibullAH.fit(x, Z=Z).maximum_check()
+    assert answer.maximum_exists is False
+    assert "additive_distributional: Theorem A11" in repr(answer)
     # an offset's comes from comparing the ages
     x = [11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0]
     assert sp.Weibull.fit(x, offset=True).maximum_exists is False
@@ -1671,8 +1677,26 @@ def test_another_measure_is_never_called_the_likelihood(how, state, gap):
     assert mc.measure_of(model) == how
     answer = model.maximum_check()
     assert answer.measure == how
-    assert answer.theorem == "" and not answer.exists_theorem
-    assert model.maximum_exists is (True if state == "verified" else None)
-    if state == "verified":
-        assert MEASURES[how] in str(answer)
-        assert "yes, argued" in str(answer)
+    assert MEASURES[how] in str(answer)
+    # Its theorems are those of the other measures
+    assert model.maximum_exists is True
+    # (``None``: that of the answer itself)
+    for named in (answer.theorem, answer.exists_theorem or answer.theorem):
+        assert not named or named.startswith("proofs/other_measures: ")
+    assert answer.exists_theorem or answer.theorem
+
+
+def test_the_best_of_some_is_said_to_be_that():
+    """A fit that is proven the best of some values only, with others held."""
+    some = "every baseline with these coefficients"
+    of_some = dataclasses.replace(
+        MaximumCheck.proven(1e-9, exists=None), region=some
+    )
+    said = repr(of_some)
+    assert f"the fit is the best of {some}, within 1e-09" in said
+    assert "A best one exists: not known" in said
+    assert "The highest" not in said
+    of_all = MaximumCheck.proven(1e-9)
+    both = mc._checked_parts({"a": of_some, "b": of_all})
+    assert (both.status, both.region) == ("proven", some)
+    assert both.maximum_exists is None

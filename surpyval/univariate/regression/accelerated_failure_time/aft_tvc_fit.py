@@ -56,6 +56,7 @@ from surpyval.univariate.regression._penalty_argument import (
 )
 from surpyval.utils.covariates import (
     coefficient_floor,
+    in_age_units,
 )
 from surpyval.utils.no_maximum import reached
 from surpyval.utils.no_maximum_proof import rows_of
@@ -867,6 +868,8 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         coefs = free_coefficients(like, fixed, phi_param_map)
         # Each coefficient in its own covariate's units (#577)
         floor = coefficient_floor(len(init), coefs, Z)
+        # (and a Gompertz's shape in the ages', #2373)
+        floor = in_age_units(floor, self.dist, not_fixed, grp["exit"])
 
         with np.errstate(all="ignore"):
 

@@ -145,7 +145,7 @@ _RATIO = [exp_ratio_at(k) for k in range(3)]
 _ULP = float(np.finfo(float).eps)
 
 
-def _known_at(some: _Stretches, b: Array) -> _At:
+def known_at(some: _Stretches, b: Array) -> _At:
     """The logs of the ``E`` at the numbers ``b``, a column."""
     at = Iv(b)
     top, span = Iv(some.top), Iv(some.span)
@@ -169,7 +169,7 @@ def _known_at(some: _Stretches, b: Array) -> _At:
     )
 
 
-def _eta(v: Iv) -> "tuple[Iv, Iv]":
+def etas_of(v: Iv) -> "tuple[Iv, Iv]":
     """The first two derivatives of ``log(1 - e^{-v})`` in ``log v``: ``eta =
     v / (e^v - 1)``, which falls from 1 to 0, and ``eta (1 - v - eta)``, whose
     second factor falls from 0."""
@@ -196,7 +196,7 @@ def _falls(f: "Callable[[Iv], Iv]", x: Iv) -> Iv:
     return Iv(b.lo, a.hi)
 
 
-def _sizes(z: Iv) -> Iv:
+def sizes_of(z: Iv) -> Iv:
     """``e^z``."""
     out = exp(Iv(np.minimum(z.lo, 600.0), np.minimum(z.hi, 600.0)))
     return Iv(out.lo, np.where(z.hi > 600.0, np.inf, out.hi))
@@ -212,11 +212,11 @@ class _Strip(NamedTuple):
     step: Iv
 
 
-def _strips(side: Side, lo: Array, mid: Array, hi: Array) -> _Strip:
+def stretches_of(side: Side, lo: Array, mid: Array, hi: Array) -> _Strip:
     kinds = (side.before, side.across, side.window)
-    middle = [_known_at(one, mid) for one in kinds]
-    low = [_known_at(one, lo) for one in kinds]
-    high = [_known_at(one, hi) for one in kinds]
+    middle = [known_at(one, mid) for one in kinds]
+    low = [known_at(one, lo) for one in kinds]
+    high = [known_at(one, hi) for one in kinds]
     return _Strip(
         middle,
         [Iv(a.mean.lo, b.mean.hi) for a, b in zip(low, high)],
@@ -225,7 +225,7 @@ def _strips(side: Side, lo: Array, mid: Array, hi: Array) -> _Strip:
     )
 
 
-def _only(some: _Stretches, x: Iv) -> Iv:
+def only_rows(some: _Stretches, x: Iv) -> Iv:
     """``x``, and 0 for the rows that have no such stretch."""
     return Iv(np.where(some.there, x.lo, 0.0), np.where(some.there, x.hi, 0.0))
 
@@ -234,12 +234,14 @@ def _aside(side: Side, sizes: "Sequence[Iv]") -> Iv:
     """The slope in the log of ``k``, a number for each strip, from the
     hazards over the stretches."""
     before, across, window = sizes
-    gain = side.exact + _only(side.across, _eta(across)[0])
-    loss = _only(side.window, _eta(window)[0]) + _only(side.before, before)
+    gain = side.exact + only_rows(side.across, etas_of(across)[0])
+    loss = only_rows(side.window, etas_of(window)[0]) + only_rows(
+        side.before, before
+    )
     return (side.n * (gain - loss)).sum()
 
 
-def _value(side: Side, b: Array, c: Array, logs: "Sequence[Iv]") -> Iv:
+def value_at(side: Side, b: Array, c: Array, logs: "Sequence[Iv]") -> Iv:
     """The log-likelihood at the middles: ``logs`` are those of the hazards."""
 
     def chance(z: Iv) -> Iv:
@@ -250,14 +252,14 @@ def _value(side: Side, b: Array, c: Array, logs: "Sequence[Iv]") -> Iv:
         return choose(
             small,
             low + log(ratio),
-            log1mexp(_sizes(choose(small, Iv(1.0), z))),
+            log1mexp(sizes_of(choose(small, Iv(1.0), z))),
         )
 
     before, across, window = logs
     exact = side.exact * (Iv(c) + Iv(b) * Iv(side.ages))
-    terms = exact + _only(side.across, chance(across))
-    terms = terms - _only(side.window, chance(window))
-    terms = terms - _only(side.before, _sizes(before))
+    terms = exact + only_rows(side.across, chance(across))
+    terms = terms - only_rows(side.window, chance(window))
+    terms = terms - only_rows(side.before, sizes_of(before))
     return (side.n * terms).sum() + side.density
 
 
@@ -330,7 +332,7 @@ def _line(
     return c, np.where(good, turn, np.where(c <= least[:, None], held, 0.0))
 
 
-def _second(
+def second_derivative(
     side: Side,
     sizes: "Sequence[Iv]",
     rates: "Sequence[Iv]",
@@ -339,15 +341,17 @@ def _second(
     """Over the strips: the second derivative along the line, and the
     derivative along it of the slope in the log of ``k``."""
     v, b, w = sizes
-    whole = -_only(side.before, v * (rates[0].square() + varies[0]))
-    cross = -_only(side.before, v * rates[0])
+    whole = -only_rows(side.before, v * (rates[0].square() + varies[0]))
+    cross = -only_rows(side.before, v * rates[0])
     for some, size, rate, vary, sign in (
         (side.across, b, rates[1], varies[1], 1.0),
         (side.window, w, rates[2], varies[2], -1.0),
     ):
-        eta, two = _eta(size)
-        whole = whole + sign * _only(some, two * rate.square() + eta * vary)
-        cross = cross + sign * _only(some, two * rate)
+        eta, two = etas_of(size)
+        whole = whole + sign * only_rows(
+            some, two * rate.square() + eta * vary
+        )
+        cross = cross + sign * only_rows(some, two * rate)
     return (side.n * whole).sum(), (side.n * cross).sum()
 
 
@@ -391,7 +395,7 @@ def _bend_in_k(side: Side, sizes: "Sequence[Iv]", far: Array) -> Array:
     return ((side.n * terms).sum() + Iv(least)).lo
 
 
-def _highest(slope: Iv, bend: Array, step: Iv) -> Array:
+def highest_step(slope: Iv, bend: Array, step: Iv) -> Array:
     """The most that ``s t + m t^2 / 2`` is over the ``t`` of ``step``, for
     slopes ``s`` in ``slope`` and ``m`` at most ``bend``."""
     out = np.zeros(len(bend))
@@ -427,14 +431,46 @@ def _better(side: Side, sizes: "Sequence[Iv]", off: Iv) -> Array:
     return out
 
 
-def over_strips(side: Side, lo: Array, hi: Array) -> Array:
+class _Along(NamedTuple):
+    """Over strips: the log-likelihood on the line at the middle, its slope
+    there, its second derivative along the line, how far the ends are, and
+    what a better ``k`` adds."""
+
+    value: Iv
+    slope: Iv
+    bend: Iv
+    step: Iv
+    more: Iv
+
+
+def over_strips(side: "Side | Sequence[Side]", lo: Array, hi: Array) -> Array:
     """For each strip from ``lo`` to ``hi`` of ``b`` (of its size, for a side
     below 0) a number that the log-likelihood does not pass at any ``k``;
-    infinite where none is shown."""
+    infinite where none is shown. For several sides that of their sum, each
+    with a ``k`` of its own and ``b`` in common: what one gains along ``b``
+    another loses."""
+    sides = [side] if isinstance(side, Side) else side
+    each = [_along(one, lo, hi) for one in sides]
+    with np.errstate(all="ignore"):
+        first = each[0]
+        value, slope, bend, more = (
+            first.value,
+            first.slope,
+            first.bend,
+            first.more,
+        )
+        for one in each[1:]:
+            value, slope = value + one.value, slope + one.slope
+            bend, more = bend + one.bend, more + one.more
+        out = (value + Iv(highest_step(slope, bend.hi, first.step)) + more).hi
+    return np.where(np.isnan(out), np.inf, out)
+
+
+def _along(side: Side, lo: Array, hi: Array) -> _Along:
     lo, hi = (np.asarray(v, dtype=float)[:, None] for v in (lo, hi))
     mid = 0.5 * (lo + hi)
     with np.errstate(all="ignore"):
-        middle, mean, varies, h = _strips(side, lo, mid, hi)
+        middle, mean, varies, h = stretches_of(side, lo, mid, hi)
         c, turn = _line(side, mid, middle)
         # (all the ages are within 1 of 0, so the line is no steeper than that
         # but where the best k leaves 0, and its log has no end: a line as
@@ -442,41 +478,44 @@ def over_strips(side: Side, lo: Array, hi: Array) -> Array:
         steep = (np.abs(turn) > _STEEP) & (np.abs(turn) * (hi - lo) > _FAR)
         turn = np.where(steep, 0.0, turn)
         a0, a1, a2 = (one.log + Iv(c) for one in middle)
-        value = _value(side, mid, c, (a0, a1, a2))
+        value = value_at(side, mid, c, (a0, a1, a2))
         # Along the line: the slope at the middle and the second derivative
         d = Iv(turn)
         g0, g1, g2 = (one.mean + d for one in middle)
-        s0, s1, s2 = (_sizes(one) for one in (a0, a1, a2))
-        slope = side.exact * (Iv(side.ages) + d) - _only(side.before, s0 * g0)
-        slope = slope + _only(side.across, _eta(s1)[0] * g1)
-        slope = slope - _only(side.window, _eta(s2)[0] * g2)
+        s0, s1, s2 = (sizes_of(one) for one in (a0, a1, a2))
+        slope = side.exact * (Iv(side.ages) + d) - only_rows(
+            side.before, s0 * g0
+        )
+        slope = slope + only_rows(side.across, etas_of(s1)[0] * g1)
+        slope = slope - only_rows(side.window, etas_of(s2)[0] * g2)
         r0, r1, r2 = (one + d for one in mean)
         z = (a0 + h * r0, a1 + h * r1, a2 + h * r2)
-        sizes = (_sizes(z[0]), _sizes(z[1]), _sizes(z[2]))
-        bend, drift = _second(side, sizes, (r0, r1, r2), varies)
-        rise = _highest((side.n * slope).sum(), bend.hi, h)
+        sizes = (sizes_of(z[0]), sizes_of(z[1]), sizes_of(z[2]))
+        bend, drift = second_derivative(side, sizes, (r0, r1, r2), varies)
         # What a better k adds
         step = Iv(h.lo[:, 0], h.hi[:, 0])
         off = _aside(side, (s0, s1, s2)) + step * drift
-        out = (
-            value
-            + Iv(rise)
-            + Iv(np.zeros(len(rise)), _better(side, sizes, off))
-        ).hi
-    return np.where(np.isnan(out), np.inf, out)
+        more = _better(side, sizes, off)
+        return _Along(
+            value,
+            (side.n * slope).sum(),
+            bend,
+            h,
+            Iv(np.zeros(len(more)), more),
+        )
 
 
 # The two ends, and the walk between them
 # ---------------------------------------
 
 
-def _below(side: Side, v: float) -> float:
+def ceiling_to(side: Side, v: float) -> float:
     """A number that the log-likelihood does not pass at any ``b`` from 0 to
     ``v`` (Theorem 11 (a))."""
     at, b = np.array([[v]]), Iv(np.zeros((1, 1)), np.full((1, 1), v))
     kinds = (side.before, side.across, side.window)
     with np.errstate(all="ignore"):
-        top = [_known_at(one, at) for one in kinds]
+        top = [known_at(one, at) for one in kinds]
         c = _line(side, at, top)[0]
         # In the scale of k / b where a unit was watched from the start of
         # time and did not simply fail
@@ -498,14 +537,14 @@ def _below(side: Side, v: float) -> float:
             else:
                 size = choose(some.whole, plain - log_b, plain)
             logs.append(size + Iv(c))
-        sizes = [_sizes(one) for one in logs]
-        value = _most_at_0(side, b, c, log_b, by_rate, sizes, ratios)
+        sizes = [sizes_of(one) for one in logs]
+        value = most_at_0(side, b, c, log_b, by_rate, sizes, ratios)
         off = _aside(side, sizes)
         out = float((Iv(value) + Iv(_better(side, sizes, off)[0])).hi)
     return np.inf if np.isnan(out) else out
 
 
-def _most_at_0(
+def most_at_0(
     side: Side,
     b: Iv,
     c: Array,
@@ -582,7 +621,7 @@ def _worse_rows(side: Side) -> "Side | None":
     )
 
 
-def _above(side: Side, B: float) -> float:
+def ceiling_from(side: Side, B: float) -> float:
     """A number that the log-likelihood does not pass at any ``b`` from ``B``
     up; infinite where none is shown (Theorem 11 (b) and (c))."""
     curve = side.curve
@@ -673,7 +712,7 @@ def _most_of_all(
     n = curve.n[failed]
 
     def slope(x: float) -> Iv:
-        return (n * _eta(x * left)[0]).sum() / x - lost
+        return (n * etas_of(x * left)[0]).sum() / x - lost
 
     # (where the slope is 0 is looked for in plain numbers, and then enclosed)
     near, weights, gone = left.mid, np.asarray(n, float), float(lost.mid)
@@ -730,16 +769,16 @@ def _first_strips(
     log-likelihood is beyond them, below ``aim``; or why there are none."""
     ends, top = [], -np.inf
     gompertz = side.curve.family == "Gompertz_"
-    out = _above if side.sign > 0 else _falling
+    out = ceiling_from if side.sign > 0 else _falling
     for bound, by, b, where in (
-        (_below, 0.1, min(0.05, near / 20.0), "small"),
+        (ceiling_to, 0.1, min(0.05, near / 20.0), "small"),
         (out, 2.0, max(8.0, 2.0 * near), "large"),
     ):
-        if gompertz and bound is _below:
+        if gompertz and bound is ceiling_to:
             # (0 is a slope like any other)
             ends.append(b)
             continue
-        worse = _worse_rows(side) if bound is _above else None
+        worse = _worse_rows(side) if bound is ceiling_from else None
         found = np.inf
         for _ in range(60):
             if worse is None:
@@ -760,11 +799,11 @@ def _first_strips(
             return f"no ceiling is shown at {where} slopes"
         ends.append(b)
         top = max(top, found)
-    edges = _edges(ends[0], ends[1], near)
+    edges = edges_of_strips(ends[0], ends[1], near)
     return (np.append(0.0, edges) if gompertz else edges), top
 
 
-def _edges(low: float, high: float, near: float) -> Array:
+def edges_of_strips(low: float, high: float, near: float) -> Array:
     """The edges of strips from ``low`` to ``high`` of which nearly all are
     settled at once: one with ``near``, a fit's, at its middle, and those on
     either side the wider the further they are from it, as there is more room

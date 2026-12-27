@@ -6,7 +6,7 @@ import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd.extend import defvjp, primitive
-from autograd.tracer import getval
+from autograd.tracer import getval, isbox
 from scipy.optimize import minimize_scalar
 from scipy.special import exp1
 
@@ -123,6 +123,12 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
     # How the parameters move with the time (rescale_time): both are rates
     # (per unit of time).
     _time_roles = ("rate", "rate")
+
+    #: Whether a fit to right-truncated data looks for the higher of two
+    #: peaks (#2385). One that a regression starts from does not
+    #: (``baseline_start``): with covariates the other can be the higher.
+    #: Nor does it use the ages' unit (``search_floor``).
+    _looks_for_both = True
 
     def __init__(self, name: str) -> None:
         super().__init__(
@@ -382,6 +388,77 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         )
         return True
 
+    def _searched_again(
+        self,
+        model: Any,
+        results: dict,
+        fixed: "dict | None",
+        from_start: Any,
+    ) -> dict:
+        """As every family's, and on right-truncated data from a falling
+        hazard too, a shape of minus one over the mean age.
+
+        The likelihood of such data can have two peaks, one with a shape near
+        0 and one with a clearly negative shape, either the higher (#2385),
+        and the other starts can all lead to the one near 0. Only an ordinary
+        peak found so is taken, never a search that ran off."""
+        results = super()._searched_again(model, results, fixed, from_start)
+        data = model.surv_data
+        if (
+            not self._looks_for_both
+            or model.method != "MLE"
+            or model.offset
+            or results.get("_proven", False)
+            or not self._has_limit_at_0(data)
+        ):
+            return results
+        with ignoring_warnings(), onp.errstate(all="ignore"):
+            start = onp.array(
+                self._initial_guess(
+                    data, False, model.zi, model.lfp, "Nelson-Aalen"
+                ),
+                dtype=float,
+            )
+            start[1] = start[0]
+            start[0] = -start[0]
+            for falling in self._with_fixed([start], model, fixed):
+                found, how = from_start(falling)
+                off = ("_runaway", "_falling_to_0", "_placed")
+                if found.get("_verified", False) and not any(
+                    found.get(name) for name in off
+                ):
+                    results = self._better_fit(model, results, found, how)
+        return results
+
+    @staticmethod
+    def _better_fit(
+        model: Any, results: dict, alt: dict, alt_info: dict
+    ) -> dict:
+        """As every family's, but that an ordinary peak is kept over a search
+        whose rate fell to 0, though that is higher, whichever of the two came
+        first: the search ran to the limit, and a fit below that is told so
+        (``_warn_if_below_the_limit_at_0``; not with an offset, of which it
+        says nothing)."""
+        off = ("_runaway", "_falling_to_0", "_placed")
+
+        def at_a_peak(found: dict) -> bool:
+            return found.get("_verified", False) and not any(
+                found.get(name) for name in off
+            )
+
+        data = getattr(model, "surv_data", None)
+        if (
+            data is not None
+            and not model.offset
+            and Gompertz_._has_limit_at_0(data)
+        ):
+            if at_a_peak(results) and alt.get("_falling_to_0"):
+                return results
+            if at_a_peak(alt) and results.get("_falling_to_0"):
+                model.fitting_info = alt_info
+                return alt
+        return OptimisedFitMixin._better_fit(model, results, alt, alt_info)
+
     def _warn_if_below_a_limit(
         self, surv_data: SurpyvalData, results: dict
     ) -> bool:
@@ -527,6 +604,78 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
             x_l = np.where(over, 0.0, x_l)
             direct = np.where(over, np.inf, rate / a_l * np.expm1(a_l * x_l))
         return np.where(small, rate * x * series, direct)
+
+    def _log_likelihood(
+        self, data: SurpyvalData, *params: Any, hr: float = 1.0
+    ) -> Any:
+        """The log-likelihood (``ParametricFitter._log_likelihood``), with
+        the units that entered late read from their entry on
+        (:meth:`_since_entry`). A row and its window each have a term
+        ``-n H(entry)``, and their difference loses what is smaller than its
+        last place: at a steep shape all of it (at 5e17 two neighbouring
+        doubles are 64 apart, #2361), and digits where a falling hazard has
+        flattened out. With a limited share a unit is alive at its entry with
+        at least the share that never fails, and nothing is lost."""
+        shape, rate, gamma, f0, p = params
+        late = data.t[:, 0] - getval(gamma) > 0
+        if getval(f0) != 0:
+            # (the zeros are still ahead of a unit that entered before 0)
+            late = late & (data.t[:, 0] > 0)
+        if isbox(p) or p != 1 or not onp.any(late):
+            return super()._log_likelihood(data, *params, hr=hr)
+        ll = self._since_entry(data, late, shape, rate * hr, gamma)
+        if onp.all(late):
+            return ll
+        rest = data[~late]
+        # (its weights are scaled to its own units, not to those of the data)
+        scale = onp.sum(data._likelihood_counts()[~late])
+        scale = scale / onp.sum(rest._likelihood_counts())
+        return ll + scale * super()._log_likelihood(rest, *params, hr=hr)
+
+    def _since_entry(
+        self,
+        data: SurpyvalData,
+        late: npt.NDArray,
+        shape: Any,
+        rate: Any,
+        gamma: Any,
+    ) -> Any:
+        r"""The log-likelihood of the rows ``late``, which entered at ages
+        :math:`l > 0`. A unit alive at :math:`l` has a Gompertz life from
+        there on, of the same shape and the rate :math:`b e^{a l}`, as
+        :math:`H(x) - H(l) = b e^{a l} (e^{a (x - l)} - 1) / a`. (A mass of
+        zeros is behind it.)"""
+        x, c = data.x[late], data.c[late]
+        n = data._likelihood_counts()[late]
+        entry, closes = data.t[late].T
+        low, high = (x, x) if x.ndim == 1 else x.T
+        exact, ends = c == 0, onp.isfinite(closes)
+        running = (c == 1) & ~ends
+        # A unit found failed did so since its entry; one in a range lived to
+        # where that opens, and has a Gompertz life from there on again. (One
+        # still running in a window that ends is to fail by that end)
+        opens = onp.where(c > 0, onp.maximum(low, entry), entry)
+        high = onp.where(c == 1, closes, high)
+        ranges = ~exact & ~running
+        later = ranges & (opens > entry)
+
+        def of(rows: npt.NDArray, ages: Any, since: Any = entry) -> tuple:
+            log_rate = np.log(rate) + shape * (since[rows] - gamma)
+            # (beyond e^700 the log-likelihood is some -1e304, not nan)
+            own = np.exp(np.minimum(log_rate, 700.0))
+            return (ages - since)[rows], shape, own
+
+        ll: Any = 0.0
+        for rows, term in (
+            (exact, lambda: self.log_df(*of(exact, low))),
+            (running, lambda: self.log_sf(*of(running, low))),
+            (later, lambda: self.log_sf(*of(later, opens))),
+            (ranges, lambda: self.log_ff(*of(ranges, high, opens))),
+            (ends, lambda: -self.log_ff(*of(ends, closes))),
+        ):
+            if onp.any(rows):
+                ll = ll + np.sum(n[rows] * term())
+        return ll
 
     def Hf(self, x: Numeric, shape: Boxable, rate: Boxable) -> Boxable:
         r"""

@@ -223,6 +223,8 @@ def _claim(row: dict[str, Any], statement: str) -> str:
         more = row.get("climb_on", "")
         return f"{said}, {more}" if more else said
     said = {"yes": "At the fit", "some": "At the fit", "no": ""}[row["proven"]]
+    if said and "within" in row:
+        said += f", the best of {row['within']}"
     if "on_request" in row:
         asked = f"on request: {row['on_request']}"
         said = f"{said}; {asked}" if said else asked[0].upper() + asked[1:]

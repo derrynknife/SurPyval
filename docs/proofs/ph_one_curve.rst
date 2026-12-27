@@ -370,11 +370,45 @@ its highest value is that on the ball. It is reached there, at one point :math:`
 - *The highest.* A step on which the right side is below the best value found holds no better answer. :math:`\ell(\beta, k_0)` and :math:`\ell_k(\beta, k_0)` depend on one number there, :math:`\beta`, and their ranges over a step follow from the terms, each of which is monotone in the hazards, and these in :math:`\beta`.
 - *The peaks.* With :math:`k(\beta)` in :math:`E`, the ranges of :math:`\ell_\beta` and of :math:`\ell_{\beta\beta} - \ell_{\beta k} \ell_{kk}^{-1} \ell_{k\beta}` over the step and :math:`E` hold those of :math:`\ell^{*\prime}` and :math:`\ell^{*\prime\prime}` (Theorem 1 (c)). A step on which one of them is not 0 is of one of the kinds of
   Theorem 5 of the counting page, whose proof uses nothing else.
-- *The ends,* without windows that end: Theorem 2a, with the numbers of Lemma 2. Where all entered late the steps begin at :math:`\beta = 0`, in :math:`\mu`.
+- *The ends,* without windows that end: Theorem 2a, with the numbers of Lemma 2, as Theorem 8a has them. Where all entered late the steps begin at :math:`\beta = 0`, in :math:`\mu`.
   For the normal law Theorems 7a and 7b.
 - *What it costs.* The number of steps does not grow with the covariates as cells do: one climb in :math:`p + 1` numbers a step, on a concave function.
 
 That the steps come to an end is not proven: as on the counting page they do not where :math:`\ell^{*\prime}` and :math:`\ell^{*\prime\prime}` are both 0.
+
+**Theorem 8a.** (*the two ends, and that there is a best answer*) *Let no window end in (a) to (d), and let* :math:`e_i(\beta)` *be the first bound of Lemma 2 for an exact failure, 0 for any other row.*
+
+*(a) (far out) Let* :math:`m > 0` *be such that each rule misses some row by* :math:`m` *or more. Let* :math:`N` *be the weight of the exact failures together,* :math:`n` *the least weight of a row and* :math:`d` *the least* :math:`d_i` *of the rows that start inside. If* :math:`B \ge 1`, :math:`e^{B m} (1 - e^{-B d}) \ge 2` *and*
+:math:`B m > 1 + N / n`, *then for each* :math:`\beta \ge B`
+
+.. math:: \ell^*(\beta) \; \le \; \sum_i e_i(B) + \max_i \, [ \, n_i M_i(B) - e_i(B) \, ] ,
+
+*with* :math:`M_i` *the larger of the two numbers of Lemma 2, with* :math:`m` *for* :math:`\delta`: *the first only for a row that ends inside, the second only for one that starts inside.*
+
+*(b) (small shapes) For* :math:`0 < \beta \le v`: :math:`\ell^*(\beta) \le \sum_i e_i(v)`. *Theorem 8 holds for the* :math:`\beta` *from 0 to* :math:`v` *too, with* :math:`k_0` *held or with* :math:`k_0 + (\log \beta, 0, \dots, 0)` *held.*
+
+*(c) (the least miss) Let some rows that start inside have* :math:`w_j = v_{a_j}`, :math:`z_j = x_j`, *and some that end inside* :math:`w_j = - v_{b_j}`, :math:`z_j = - x_j`. *If numbers* :math:`q_j > 0` *have* :math:`\sum q_j z_j = 0`, *each rule misses one of these rows by* :math:`\sum q_j w_j / \sum q_j` *or more, if that is above 0.*
+
+*(d) (a best answer) Let the shapes above 0 be cut into those up to* :math:`v`, *steps from* :math:`v` *to* :math:`B`, *and those from* :math:`B` *on. If Theorem 8 holds on each step, and* :math:`\ell^*` *is on both ends at most a number below the log-likelihood of some member, there is a best answer.*
+
+*(e) (groups) Let the covariates name as many groups as there are coefficients, and any windows end. The log-likelihood is at most the sum of ceilings of the groups' curves at the same* :math:`\beta`. *If in each group some row in a window that does not end is an exact failure or ends inside, and some row starts inside, then (d) holds
+with such a sum below that of some member in the place of "Theorem 8 holds on each step".*
+
+*Proof.* (a) Take a :math:`\beta \ge B` and any :math:`k`. Its rule misses some row :math:`i` by :math:`m` or more. By Lemma 2 (whose bounds fall in :math:`\delta` from where the second may be used) that row adds at most :math:`n_i M_i(\beta)` and each other :math:`e_j(\beta)`. So with :math:`U_i(\beta) = \sum_{j \ne i} e_j(\beta) + n_i M_i(\beta)` the log-likelihood
+is at most :math:`\max_i U_i(\beta)`. Each :math:`U_i` falls from :math:`B` on: the slope of :math:`- \log(1 - e^{-\beta d_j})` is below 0, so that of :math:`e_j` is at most :math:`n_j / \beta`. The slope of the first number in :math:`M_i` is :math:`1 / \beta - m`. That of the second is
+:math:`1 / \beta + m - e^{\beta m} [ m (1 - e^{-\beta d_i}) + d_i e^{-\beta d_i} ] \le 1 / \beta + m - 2 m`, as :math:`e^{\beta m} (1 - e^{-\beta d_i})` rises in :math:`\beta` and in :math:`d_i`. Together: at most :math:`(N + n_i) / \beta - n_i m`, below 0 where
+:math:`\beta m > 1 + N / n_i`. :math:`U_i(B)` is what the formula has.
+
+(b) The slope of :math:`\log \beta - \log(1 - e^{-\beta d})` is :math:`1 / \beta - d / (e^{\beta d} - 1) > 0`, as :math:`e^x - 1 > x`. So :math:`e_i` rises, and Lemma 2 gives the bound. For the second part: at each :math:`\beta` a shift of :math:`k` changes neither the concavity in :math:`k`, nor what the best :math:`k` gains, and Theorem 8 is proven at each :math:`\beta` by itself.
+
+(c) A rule :math:`c` misses row :math:`j` by :math:`w_j - z_j' c`, where that is above 0. The mean of these under the weights :math:`q_j` is :math:`\sum q_j w_j / \sum q_j`, whatever :math:`c` is, and one of them is no less than their mean.
+
+(d) By Theorem 8 each :math:`\beta` of a step has a best :math:`k`. So :math:`\ell^*` is continuous on :math:`[v, B]` (Theorem 1), and has a highest value there. The member named is higher than both ends, so its shape is in between, and that highest value is no less than its log-likelihood, and so above both ends.
+
+(e) The first sentence is Theorem 6. For the second, a best :math:`s` at each :math:`\beta` is needed. In one group, as :math:`s \to - \infty`, the row in a window that does not end adds what tends to :math:`- \infty`, and no row grows without a bound: one that is no exact failure adds at most 0, and an exact failure
+in a window that ends tends to :math:`\log(\beta / C)` of its window. As :math:`s \to \infty` the row that starts inside adds what tends to :math:`- \infty`; so does an exact failure, which starts inside as well; and the others add at most 0. So the log-likelihood of the group, continuous in :math:`s`, has a highest value. The rest is (d). :math:`\blacksquare`
+
+*In a program* (a) and (b) are taken in plain numbers with a margin, and :math:`q_j` in (c) from a linear program, solved again as fractions: a wrong answer of the program gives none, or a smaller :math:`m`, not a wrong one.
 
 Other baselines
 ---------------
