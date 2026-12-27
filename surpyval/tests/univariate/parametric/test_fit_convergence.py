@@ -21,6 +21,7 @@ from surpyval.tests.conformance.registry import (
     uni_data,
 )
 from surpyval.univariate.parametric.fitters import fallback_minimize
+from surpyval.univariate.parametric.fitters import mle as mle_module
 
 UNVERIFIED = "did not reach a verified maximum"
 # The Beta4 case can also end on the edge where its likelihood is infinite,
@@ -56,9 +57,11 @@ def test_a_far_start_reaches_the_maximum(dist, far):
     np.testing.assert_allclose(got.neg_ll(), ref.neg_ll(), rtol=1e-8)
 
 
-def test_a_verified_first_rung_stops_the_ladder():
+def test_a_verified_first_rung_stops_the_ladder(monkeypatch):
     # The check costs one gradient and one Hessian; a fit BFGS solves is
-    # not sent down the rest of the ladder.
+    # not sent down the rest of the ladder. (A Weibull is solved without
+    # any otherwise.)
+    monkeypatch.setattr(mle_module, "_without_a_search", lambda model: None)
     model = no_warnings(sp.Weibull.fit, **uni_data())
     assert model.optimizer == "BFGS"
 

@@ -9,11 +9,12 @@ likely than. A fitted member that is more likely than that law proves that
 there is a maximum, though not that it is the highest member.
 """
 
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
 
-from surpyval.utils.maximum_check import Existence
+from surpyval.utils.maximum_check import Existence, MaximumCheck
 from surpyval.utils.theorems import is_read
 from surpyval.utils.weights import mean_weight
 
@@ -25,6 +26,8 @@ from ._maximum_exists import (
     read_data,
 )
 from ._start_stop import joined_rows
+from .fitters._curve_ceiling import ceiling_above, is_there_a_best
+from .fitters._one_curve import curve_of, peaks_of
 from .fitters._truncated_maximum import (
     best_limit,
     likelihood_at,
@@ -252,6 +255,74 @@ def _on_the_page(model: Any) -> bool:
     )
 
 
+_CURVE_PAGE = "proofs/counting_peaks"
+
+
+def _on_one_curve(model: Any) -> str:
+    """The theorems of a ceiling on the one curve that the peaks of a family
+    are on (``fitters._curve_ceiling``), for a plain fit to truncated data."""
+    plain = not (model.offset or model.lfp or model.zi or model.hr != 1)
+    if not plain or model._user_fixed_idx() or model.data is None:
+        return ""
+    model._ensure_surv_data()
+    if curve_of(model.dist, model.surv_data) is None:
+        return ""
+    name = type(model.dist).__name__
+    if name == "Gompertz_":
+        return f"{_CURVE_PAGE}: Theorems 10a, 10b, 11 and 12"
+    if name in ("Weibull_", "Gumbel_", "GumbelLEV_"):
+        return f"{_CURVE_PAGE}: Theorems 10a, 10b and 11"
+    return ""
+
+
+def curve_check(model: Any) -> MaximumCheck:
+    """``maximum_check()`` of a fit to truncated data of a family whose peaks
+    are on one curve: the ceiling that a fit makes only where it is quick.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import surpyval as surv
+    >>> from surpyval.univariate.parametric._existence import curve_check
+    >>> x = np.linspace(1, 9, 250)
+    >>> model = surv.Weibull.fit(x, tr=12.0)
+    >>> model.maximum, curve_check(model).status
+    ('not proven', 'proven')
+    """
+    theorem = _on_one_curve(model)
+    if not theorem or model.maximum == "no finite maximum":
+        return MaximumCheck.not_known("")
+    data = model.surv_data
+    fit = (model.dist, data, model.params, -_log_likelihood(model))
+    top = next(iter(peaks_of(model.dist, data, None)), None)
+    level = 1e-9 * max(1.0, abs(fit[3]))
+    if top is not None and top.log_likelihood > -fit[3] + level:
+        by = (top.log_likelihood + fit[3]) * mean_weight(data.n, data.w)
+        return MaximumCheck.beaten(
+            top.params, by, "the likelihood has a higher peak"
+        )
+    proof = ceiling_above(*fit, _WORK)
+    if proof.gap is None:
+        return MaximumCheck.not_known(proof.why)
+    if not is_there_a_best(model.dist, data, model.params, proof):
+        return MaximumCheck.not_known(
+            "nothing is higher than the fit by more than "
+            f"{proof.gap * mean_weight(data.n, data.w):.3g}, but it is not "
+            "shown that a best answer exists: the likelihood is as high, for "
+            "all that can be told, in a limit that the family does not reach"
+        )
+    answer = MaximumCheck.proven(
+        proof.gap * mean_weight(data.n, data.w),
+        "no parameters are above a ceiling worked out for all of them",
+        exists=None,
+    )
+    return replace(answer, theorem=theorem)
+
+
+#: The most work, in strips times rows, for that: a minute or so
+_WORK = 3_000_000
+
+
 def theorem_of_fit(model: Any) -> str:
     """The theorem that a ``"verified"`` fit is the best by, with its page:
     for the families that are a location and a scale, on data without
@@ -277,7 +348,7 @@ def theorem_of_fit(model: Any) -> str:
             model._ensure_surv_data()
             if _theorem_of_offset(model, model.surv_data).endswith("3"):
                 return f"{_OFFSETS_PAGE}: Theorems 3 and 4"
-        return ""
+        return _on_one_curve(model)
     if model.maximum_gap == 0:
         # (a formula for the one point where the slope is zero)
         return f"{_PROOFS_PAGE}: Theorem 1"

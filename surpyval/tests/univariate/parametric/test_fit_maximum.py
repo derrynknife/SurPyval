@@ -509,7 +509,9 @@ def test_a_starved_search_is_unverified(monkeypatch, dist, x):
     # its support's ends) matched every family with k = 2. (Data on
     # which each has a maximum: on WEIBULL_50 the ExpoWeibull has none,
     # and its search finds that, #584.) The Weibull and the Gamma have a
-    # proof of their maximum that needs no search: it is withheld here.
+    # proof of their maximum that needs no search, and the Weibull is solved
+    # without one: both are withheld here.
+    monkeypatch.setattr(mle_module, "_without_a_search", lambda model: None)
     monkeypatch.setattr(mle_module, "is_local_minimum", lambda *a, **k: False)
     monkeypatch.setattr(mle_module, "_concave_in", lambda model: None)
     model, messages = _fit(dist.fit, x)
@@ -522,7 +524,9 @@ def test_a_starved_search_is_unverified(monkeypatch, dist, x):
 def test_the_proof_does_not_need_the_search(monkeypatch, dist):
     # The same search, starved: the proof starts from where it stopped and
     # ends at the maximum, which the unhindered fit finds as well.
+    # (A Weibull is solved without a search otherwise.)
     known, _ = _fit(dist.fit, WEIBULL_50)
+    monkeypatch.setattr(mle_module, "_without_a_search", lambda model: None)
     monkeypatch.setattr(mle_module, "is_local_minimum", lambda *a, **k: False)
     model, messages = _fit(dist.fit, WEIBULL_50)
     assert model.maximum == "verified" and messages == []
