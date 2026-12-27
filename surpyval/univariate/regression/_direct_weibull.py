@@ -18,7 +18,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
-from scipy.linalg import LinAlgError, cholesky, solve_triangular
+from scipy.linalg import solve_triangular
 
 from surpyval.univariate.parametric.fitters.concave import family_of
 from surpyval.univariate.regression.kinds import (
@@ -26,21 +26,9 @@ from surpyval.univariate.regression.kinds import (
     PROPORTIONAL_HAZARD,
 )
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
-
-#: Newton's step, in standard errors, at which nothing is left to find; and
-#: one from which a step that is not half as long as the last is one at the
-#: rounding of the sums
-_NEAR, _LEVEL = 1e-10, 1e-6
-#: More steps than data with a best answer were seen to need (some 10), and
-#: halvings of one
-_STEPS, _HALVINGS = 60, 60
-#: The share of the way down that a straight line would go that a step has to
-#: go
-_ENOUGH = 0.1
-#: The least that a unit's unknown may tell apart from the others: below it
-#: the rounding of the sums is as large as what is left
-_APART = 1e-5
-
+from surpyval.utils.newton_down import Down, descend, gap_by
+from surpyval.utils.newton_down import half_of as _half
+from surpyval.utils.newton_down import lengths as _lengths
 
 #: How much of a covariate, in its own spread, has to be its own and not a sum
 #: of the others
@@ -156,31 +144,6 @@ def _matrix(
     return out
 
 
-def _half(H: npt.NDArray) -> "tuple[npt.NDArray, npt.NDArray] | None":
-    """``L`` and ``s`` with ``H = s L L' s``, ``s`` a scale for each unknown;
-    ``None`` where the unknowns cannot be told apart."""
-    scale = np.sqrt(np.diag(H))
-    if not (np.all(np.isfinite(H)) and np.all(scale > 0)):
-        return None
-    try:
-        L = cholesky(H / np.outer(scale, scale), lower=True)
-    except LinAlgError:
-        return None
-    return (L, scale) if np.min(np.diag(L)) > _APART else None
-
-
-def _lengths(
-    half: "tuple[npt.NDArray, npt.NDArray]", rows: npt.NDArray
-) -> npt.NDArray:
-    """How much each of ``rows`` times the unknowns can change in a move of
-    one standard error."""
-    L, scale = half
-    if not len(rows):
-        return np.zeros(0)
-    along = solve_triangular(L, (rows / scale).T, lower=True)
-    return np.sqrt(np.einsum("ij,ij->j", along, along))
-
-
 def _short_by(
     units: _Units,
     look: _Look,
@@ -217,14 +180,8 @@ def _short_by(
     share = step * fastest
     if not share <= 0.5:
         return None
-    if share < 1e-4:
-        # (1/2 + share / 6 + ..., which the closed form loses)
-        ratio, reach = 0.5 + 0.17 * share, step * (1.0 + share)
-    else:
-        left = np.log1p(-share)
-        ratio = (share + (1.0 - share) * left) / share**2
-        reach = -left / fastest
-    return ratio * step**2 if reach <= furthest else None
+    gap, reach = gap_by(step, fastest)
+    return gap if reach <= furthest else None
 
 
 def _start(units: _Units, y: npt.NDArray, U: npt.NDArray, n: Any) -> Any:
@@ -247,47 +204,17 @@ def _start(units: _Units, y: npt.NDArray, U: npt.NDArray, n: Any) -> Any:
     return at
 
 
-def _descend(units: _Units, at: npt.NDArray) -> "tuple | None":
-    """Newton's steps from ``at``: where they end, minus the log-likelihood
-    there, the bound on what is left, the looks taken, and the slope and the
-    second slopes there."""
-    look, looks, last = _look(units, at), 1, np.inf
-    for _ in range(_STEPS):
-        if not np.isfinite(look.value):
-            return None
-        slope = _slope(units, look, at[0])
-        H = _matrix(units, look, at[0])
-        half = _half(H)
-        if half is None or not np.all(np.isfinite(slope)):
-            return None
-        L, scale = half
-        down = solve_triangular(L, slope / scale, lower=True)
-        step = float(np.sqrt(down @ down))
-        if step <= _NEAR or (step <= _LEVEL and step > 0.5 * last):
-            gap = _short_by(units, look, at, slope, half)
-            return (
-                None if gap is None else (at, look.value, gap, looks, slope, H)
-            )
-        last = step
-        move = -solve_triangular(L.T, down, lower=False) / scale
-        rounding = 1e-13 * max(1.0, abs(look.value), units.failed)
-        share = 1.0
-        if at[0] + move[0] <= 0:
-            share = -0.9 * at[0] / move[0]
-        for _ in range(_HALVINGS):
-            there = at + share * move
-            after = _look(units, there)
-            looks += 1
-            if (
-                after.value
-                <= look.value - _ENOUGH * share * step**2 + rounding
-            ):
-                break
-            share *= 0.5
-        else:
-            return None
-        at, look = there, after
-    return None
+def _descend(units: _Units, at: npt.NDArray) -> "Down | None":
+    """Newton's steps from ``at`` (:func:`~surpyval.utils.newton_down.descend`)
+    for ``units``."""
+    return descend(
+        lambda here: _look(units, here),
+        lambda look, here: _slope(units, look, here[0]),
+        lambda look, here: _matrix(units, look, here[0]),
+        lambda look, here, *rest: _short_by(units, look, here, *rest),
+        at,
+        units.failed,
+    )
 
 
 def _spread(v: npt.NDArray, n: npt.NDArray) -> tuple:
