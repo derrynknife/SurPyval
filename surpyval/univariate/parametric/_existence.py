@@ -218,6 +218,8 @@ def _on_one_curve(model: Any) -> str:
         return f"{_CURVE_PAGE}: Theorems 10a, 10b, 11 and 12"
     if name in ("Weibull_", "Gumbel_", "GumbelLEV_"):
         return f"{_CURVE_PAGE}: Theorems 10a, 10b and 11"
+    if name in ("Normal_", "LogNormal_"):
+        return f"{_CURVE_PAGE}: Theorems 13, 14 and 15"
     return ""
 
 

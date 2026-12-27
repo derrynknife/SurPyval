@@ -1932,7 +1932,8 @@ class Parametric(
         empty list says that none is known, not that there is none. The fit
         warns of a peak that the data cannot tell from its own. To compare
         what the two say of a quantity, ask a model of the other's
-        parameters, as below.
+        parameters, as below. For a fit by ``how="MPS"`` in a window they
+        are those of the product of spacings.
 
         Examples
         --------
