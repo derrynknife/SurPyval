@@ -45,8 +45,8 @@ _READ = {
     "proofs/regressions": "1-16; Lemma 3-7; Corollary 1",
     "proofs/repair": "1-20; Lemma 1-6",
     "proofs/semiparametric": "1-10, 3a, 3b, 5a; Lemma A, B, C",
-    "proofs/truncated": ("1-21, 4a, 8a, 9a; Lemma 1-3, E1-E2; Corollary 1-3"),
-    "proofs/truncated_regressions": ("1-17; Lemma 1-19; Corollary 1-8"),
+    "proofs/truncated": "1-21, 4a, 8a, 9a; Lemma 1-3, E1-E2; Corollary 1-3",
+    "proofs/truncated_regressions": "1-18; Lemma 1-20; Corollary 1-11",
 }
 
 
