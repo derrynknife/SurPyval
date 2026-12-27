@@ -4713,7 +4713,7 @@ state = "The fit, but for the positive stable frailty: with a gamma one up to 40
 [[line]]
 table = "covariates"
 models = "``CoxFrailty``, and ``CoxMixedEffects`` with one random intercept"
-needs = "What ``CoxPH`` without the frailty needs. *Exact*, but for a lognormal frailty and the random intercept ([[proofs/frailty: Theorem 1; proofs/frailty: Theorem 3; proofs/frailty: Theorem 5; proofs/frailty: Theorem 11]]). For these *enough*, with a failure at which units of two groups are at risk ([[proofs/frailty: Theorem 13]])"
+needs = "What ``CoxPH`` without the frailty needs. *Exact*, but for a lognormal frailty and the random intercept ([[proofs/frailty: Theorem 1; proofs/frailty: Theorem 3; proofs/frailty: Theorem 5; proofs/frailty: Theorem 11]]). For these *enough*, with a failure at which units of two groups are at risk, and for the random intercept without strata or late entry ([[proofs/frailty: Theorem 13]])"
 state = "The fit with a gamma frailty: where no frailty is best, else by ``maximum_check()`` ([[proofs/frailty: Theorem 9; proofs/frailty: Theorem 11; proofs/frailty: Theorem 12]]). Else open"
 
 [[line]]
