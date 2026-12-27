@@ -1449,8 +1449,9 @@ turnbull_estimator, hr
         model._stopped_short = "unbeaten" if unbeaten else "short"
         known = STOPPED_SHORT[model._stopped_short]
         plain = not (any(options) or fixed or hr != 1)
-        if higher is None and plain:
-            # (a family can know what it is short of)
+        if plain:
+            # (a family can know what it is short of, and that a higher point
+            # leads only to the next)
             known, advice = self._known_of_the_best(model.surv_data) or (
                 known,
                 advice,

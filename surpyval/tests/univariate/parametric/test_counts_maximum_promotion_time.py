@@ -336,11 +336,11 @@ def test_a_best_answer_that_no_double_holds_is_not_denied():
     x = [8.03, 3.37, 11.22, 28.69, 15.68, 4.23, 1.85, 2.2, 11.0, 19.7]
     x += [1.94, 8.03, 7.01, 4.95, 14.18]
     c = [int(i in (2, 5, 7, 11, 12, 14)) for i in range(15)]
-    with pytest.warns(UserWarning, match="There is a best answer, and this"):
+    with pytest.warns(UserWarning, match="read theta as a large number"):
         model = sp.PromotionTime(sp.LogNormal).fit(x, c)
     assert model.maximum == "unverified"
     # (looked for from other starts, and no curvature is read where it ended)
-    assert model.to_dict()["stopped_short"] == "unbeaten"
+    assert model.to_dict()["stopped_short"] == "short"
     with pytest.warns(UserWarning, match="did not reach the maximum of its"):
         assert np.isnan(model.param_cb("theta", method="wald")).all()
     assert model.maximum_exists is True
