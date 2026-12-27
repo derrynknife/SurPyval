@@ -416,7 +416,9 @@ def test_a_nearly_perfect_gaussian_with_intervals_is_fitted(seed, spread):
     c = np.zeros((12, 2), dtype=int)
     c[10:] = 2
     margins = [Uniform(), Uniform()]
-    model = Gaussian.fit(x, c=c, xl=lo, xr=hi, margins=margins)
+    # (one in exactly opposite orders is refused, as it has no maximum)
+    with fit_anyway():
+        model = Gaussian.fit(x, c=c, xl=lo, xr=hi, margins=margins)
     assert -1 < model.params[0] < -0.9
     problem = _proof.Problem(Gaussian, dims_of(model), model.data.n)
     assert problem.value(-23.4) == (-np.inf, np.inf)
