@@ -156,6 +156,41 @@ def test_another_function_in_the_place_of_the_familys_is_seen(monkeypatch):
         assert model.optimizer != "every peak"
 
 
+def test_another_product_in_the_place_of_the_familys_is_seen(monkeypatch):
+    """With the family's own chances."""
+    kind = type(sp.Weibull)
+    own = kind.neg_mean_D
+    monkeypatch.setattr(kind, "neg_mean_D", lambda s, *a: 1.01 * own(s, *a))
+    model = sp.Weibull.fit(X, how="MPS", tl=2.0)
+    assert model.optimizer != "every peak"
+    assert model.maximum == "not applicable"
+
+
+def test_the_others_of_a_peak_that_the_fit_is_not_at_are_not_told(
+    monkeypatch,
+):
+    """The search ended higher than the peak that was found."""
+    real = mps_module.solve_in_a_window
+
+    def lower(dist, rows):
+        found = real(dist, rows)
+        params = found.params * 1.2
+        return found._replace(
+            params=params,
+            log_product=windowed.log_product(dist, rows, params),
+            gap=None,
+            other_peaks=(OtherPeak(np.array([20.0, 0.5]), 0.1),),
+        )
+
+    best = sp.Weibull.fit(X, how="MPS", tl=2.0)
+    monkeypatch.setattr(mps_module, "solve_in_a_window", lower)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.Weibull.fit(X, how="MPS", tl=2.0)
+    np.testing.assert_allclose(model.params, best.params, rtol=1e-4)
+    assert model.optimizer != "every peak" and model.other_peaks == []
+
+
 def test_a_higher_answer_without_a_verdict_is_given_with_the_warning():
     """The likelihood's search ended without its checks at a peak that is far
     above the end of the search for spacings."""
