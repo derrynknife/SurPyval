@@ -35,8 +35,10 @@ from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
 #: with ``e^(2 x)`` times as many those that are shorter by ``x``, up to this
 #: ``x`` (Theorem 2)
 _FEW, _FURTHEST = 10.0, 8.0
-#: Many more steps than any fit has been seen to take (some 20)
-_STEPS = 200
+#: More steps than any fit has been seen to take: some 20 at most with up to
+#: 100 running units to a failure, and on samples built to be hard 55 with
+#: 10,000 and 184 with 80 million
+_STEPS = 1000
 #: A step shorter than this, as a share of the shape, leaves no error that a
 #: float can hold: the next would be its square
 _SHORT = 1e-9
@@ -99,7 +101,8 @@ def shapes_of(y: npt.NDArray, failed: npt.NDArray, n: npt.NDArray) -> Shapes:
     ``failed`` failures and the others still running, for each row of the
     counts or weights ``n`` (0 for a unit that is not in that sample). There
     is none for a row where no unit is above the mean of its failures, and
-    none is given for one with 10^8 running units to a failure.
+    none is given for one with 10^8 running units to a failure, or that is
+    not done in ``_STEPS``.
 
     Examples
     --------

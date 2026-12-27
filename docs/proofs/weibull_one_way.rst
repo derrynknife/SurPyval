@@ -160,7 +160,7 @@ When to stop
 
 *Proof.* :math:`b / (1 + p) = 1 / U(b)`, so the first is Theorem 1 (d). :math:`\ell` is concave, so it rises from :math:`b` to :math:`b^*` by at most :math:`|\ell'(b)| \, |b^* - b| \le \frac{r |p|}{b} \cdot \frac{b |p|}{1 + p}`. :math:`\blacksquare`
 
-After a step shorter than :math:`10^{-9} b` the next would be about its square, less than a float can hold. The package stops there and gives the bound of Theorem 4, or the rounding of the
+After a step shorter than :math:`10^{-9} b` the next would be of the size of its square, times a factor that depends on the data. The package stops there and gives the bound of Theorem 4, or the rounding of the
 log-likelihood where that is more, as ``maximum_gap``.
 
 How many steps
@@ -201,6 +201,9 @@ less, and one step by Theorem 1 (d) if it is below the root. Counted are the tim
      - 9
      - 73
      - 127
+
+The number grows with that of the running units to a failure. On samples built to be hard, 2 to 5 failures and running units at 1 to 4 ages, 3,000 for each ratio, the most was 22 at 100 to a failure, 37 at 1,000, 55
+at :math:`10^4`, 82 at :math:`10^5`, 112 at :math:`10^6`, 146 at :math:`10^7` and 184 at :math:`8 \cdot 10^7`. The package stops at 1,000 and searches then.
 
 Against 50 digits the shape was right to :math:`3 \cdot 10^{-13}` of itself or better, in 600 data sets of all these kinds.
 

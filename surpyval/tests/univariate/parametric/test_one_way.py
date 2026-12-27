@@ -76,7 +76,8 @@ def test_the_two_inequalities_for_a_failure():
     def h(v):
         return np.exp(v) * (2 * v**2 - 6 * v + 6) - v
 
-    # (each second derivative is e^v times a polynomial, below 2e4 here)
+    # (the second derivative of e^v p is e^v (p + 2 p' + p''), here largest
+    # at 4: 178 e^4 < 9,721 for the first and 38 e^4 for the second)
     assert lowest(g, 2e4, -40.0, 4.0, 2_000_000) >= 3.64
     assert lowest(h, 2e4, -40.0, 4.0, 2_000_000) >= 4.36
 
@@ -90,6 +91,7 @@ def test_the_two_inequalities_for_a_running_unit():
     def at_8(t):
         return -np.exp(-1 - t) * (t * (17 + t) ** 2 - 56 * (18 + t))
 
+    # (by the same rule the second derivatives are below 600 here)
     assert lowest(at_0, 2e4, 0.0, 60.0, 2_000_000) >= -0.364
     assert lowest(at_8, 2e4, 0.0, 60.0, 2_000_000) >= -3.852
 
