@@ -141,7 +141,7 @@ def one_sample_exists(model: Any) -> Existence:
     limit = best_limit(dist, data) if hr == 1 else None
     if limit is None or not limits_bound(dist, data):
         return Existence(None)
-    return against_the_limit(dist, data, limit, _log_likelihood(model))
+    return against_the_limit(dist, data, limit, model.params)
 
 
 _PROOFS_PAGE = "Proofs That a Fit Has a Solution"

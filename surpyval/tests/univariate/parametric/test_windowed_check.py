@@ -383,3 +383,25 @@ def test_a_share_of_zeros_a_little_off_is_not_proven():
         assert 1e-5 < zero_share(split_zeros(data), f0)[1] < 2e-4
         found = check_fit_with_zeros(sp.LogLogistic, data, model.params, f0)
         assert found.gap is None and "share of zeros" in found.why
+
+
+@pytest.mark.parametrize("name", ["LogNormal", "Normal"])
+def test_a_fit_far_out_does_not_show_that_there_is_a_maximum(name):
+    """It ran out to a spread of 9e7, where it is 8e-7 below the law that the
+    family tends to and by its own likelihood 9e-7 above it: that said that
+    there is a best answer, and the slower proof that there is none."""
+    ages, starts, ends = [18, 18], [0, 7], [INF, 190]
+    if name == "Normal":
+        with np.errstate(divide="ignore"):
+            ages, starts, ends = (np.log(v) for v in (ages, starts, ends))
+    model = quietly(
+        getattr(sp, name),
+        x=ages,
+        c=[-1, 1],
+        n=[20, 20],
+        tl=starts,
+        tr=ends,
+    )
+    assert model.maximum == "no finite maximum"
+    assert model.maximum_exists is None
+    assert model.maximum_check().status == "none"
