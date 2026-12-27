@@ -2192,8 +2192,8 @@ class SerialisableMixin:
         >>> print(surv.Weibull.fit([4, 7, 9, 12, 15]).solution)
         Solution of a fit by likelihood
           Status             : verified
-          Best answer exists : yes
-          Within             : 1e-06 of the best
+          Best answer exists : yes, proven
+          Within             : 1e-06 of the best log-likelihood
           Optima             : 1, and no more by a theorem
         """
         from surpyval.utils.solution import Solution

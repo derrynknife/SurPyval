@@ -44,6 +44,8 @@ from surpyval.univariate.parametric.fitters._curve_ceiling import (
 from surpyval.univariate.parametric.fitters._one_curve import (
     Curve,
     _finite,
+    follow,
+    params_at,
 )
 from surpyval.utils.enclosures import Iv, trusted
 
@@ -371,6 +373,32 @@ def none_below(curve: Curve, b: float) -> bool:
 
 # The walk between them
 # ---------------------
+
+
+def missing(
+    curve: Curve, counted: Counted, near: "list[float]"
+) -> "list[Array]":
+    """The family's parameters at the peaks that were ``counted`` and are at
+    none of ``near``, those that a search found: where the slope of the curve
+    changes its sign on a strip that holds one peak."""
+    side, out = side_of(curve), []
+    for low, high in counted.strips:
+        # (a strip is short, and what the search found is near its peak)
+        room = 0.02 * high
+        if any(low - room < b < high + room for b in near):
+            continue
+        for _ in range(60):
+            middle = 0.5 * (low + high)
+            if not low < middle < high:
+                break
+            slope = slopes_over(side, [middle], [middle]).slope
+            if slope.lo[0] + slope.hi[0] > 0:
+                low = middle
+            else:
+                high = middle
+        log_k = float(follow(curve, low).log_k[0])
+        out.append(params_at(curve, low, log_k))
+    return out
 
 
 def _first(curve: Curve, near: "list[float]") -> "tuple[float, float] | str":

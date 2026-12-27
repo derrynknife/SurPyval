@@ -26,5 +26,6 @@ they are turned round there.
 | 18 (b), Q and C | `ceiling._second` on `wide` | the sizes over the strip times 1 -+ delta |
 | 18 (b), D(m, c_0) | `slope` in `slopes_over` | exact failures have phi and p |
 | 18 (c) | `count` | the slope at each end from a strip of no length |
+| 18 (c), a peak that a search missed | `missing` | by the sign of the slope at the middle; it is listed, and nothing is proven by it |
 | 18 (d) | `next_to_no_rate` | only where every row known to have failed has r finite |
 | 19 | `_optima._one_rate_has_a_best` | the squares of the ages for a Rayleigh |

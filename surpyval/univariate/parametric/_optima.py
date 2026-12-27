@@ -21,9 +21,10 @@ from surpyval.utils.maximum_check import (
 )
 from surpyval.utils.solution import OptimaCount, Optimum
 from surpyval.utils.theorems import is_read
+from surpyval.utils.weights import mean_weight
 
-from ._other_peaks import _LEVEL
-from .fitters._curve_count import count
+from ._other_peaks import _LEVEL, OtherPeak
+from .fitters._curve_count import count, missing
 from .fitters._one_curve import curve_of, member_at
 from .fitters._truncated_maximum import rows_of, truncated_rows
 
@@ -209,22 +210,36 @@ def _counted(model: Any, found: int) -> OptimaCount:
             "not known",
             f"a search found {found}, and a count gives {counted.number}",
         )
+    if counted.number > found:
+        _add_those_missed(model, missing(curve, counted, near))
+        found = model._n_optima
     if not is_read(_COUNT):
         return known._replace(
             why=f"a count gives {counted.number}, by an argument that nobody "
             f"else has read yet ({_COUNT})"
         )
-    more = (
-        f"; the fit's search found {found} of them"
-        if counted.number > found
-        else ""
-    )
     return OptimaCount(
         counted.number,
         "exactly",
-        "every point at which the slopes are zero was counted" + more,
+        "every point at which the slopes are zero was counted",
         _COUNT,
     )
+
+
+def _add_those_missed(model: Any, missed: "list[npt.NDArray]") -> None:
+    """List the peaks that a count found and the fit's search ``missed`` with
+    the others of ``model``. How far each is below the fit is by the package's
+    own log-likelihood, as for those."""
+    data, dist = model.surv_data, model.dist
+    top = -float(model.neg_ll())
+    unit = mean_weight(data.n, data.w)
+    found = list(model._other_peaks)
+    with np.errstate(all="ignore"):
+        for params in missed:
+            own = -float(dist._neg_ll_func(data, *params, 0.0, 0.0, 1.0))
+            found.append(OtherPeak(params, top - own * unit))
+    model._other_peaks = tuple(sorted(found, key=lambda one: one.below))
+    model._n_optima = 1 + len(found)
 
 
 def _together(one: str, other: str) -> str:
@@ -333,11 +348,11 @@ def compared(model: Any, at: "npt.ArrayLike | None") -> "pd.DataFrame":
         one = model if k == 0 else model.dist.from_params(list(peak.params))
         row = dict(zip(model.parameter_names, map(float, peak.params)))
         row.update(model.extras if k == 0 else {})
-        row["log_likelihood"] = top - peak.below
-        row["below"] = peak.below
-        row["relative_likelihood"] = float(np.exp(-peak.below))
+        row["log_likelihood"] = top - peak.below_best
+        row["below_best"] = peak.below_best
+        row["relative_likelihood"] = float(np.exp(-peak.below_best))
         # (with sampling weights the likelihood has no such region)
-        inside = None if model.weighted else 2.0 * peak.below < region
+        inside = None if model.weighted else 2.0 * peak.below_best < region
         row["in_95_region"] = pd.NA if inside is None else inside
         with np.errstate(all="ignore"):
             row["B10"] = _number(lambda: one.qf(0.1))
@@ -346,9 +361,9 @@ def compared(model: Any, at: "npt.ArrayLike | None") -> "pd.DataFrame":
             for name, age in ages:
                 row[name] = _number(lambda: one.sf(age))
         rows.append(row)
-    index = pd.Index(["fit", *range(2, len(rows) + 1)], name="optimum")
-    table = pd.DataFrame(rows, index=index)
-    return table.astype({"in_95_region": "boolean"})
+    names = pd.Index(["fit", *range(2, len(rows) + 1)], name="optimum")
+    table = pd.DataFrame(dict(zip(names, rows)), index=list(rows[0]))
+    return table.set_axis(names, axis="columns")
 
 
 def _ages(at: "npt.ArrayLike | None") -> "list[tuple[str, float]]":

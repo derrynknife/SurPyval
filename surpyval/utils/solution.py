@@ -22,6 +22,7 @@ from surpyval.utils.maximum_check import (
     STATUSES,
     MaximumCheck,
     changed,
+    existence_in_words,
     measure_of,
 )
 
@@ -31,19 +32,19 @@ if TYPE_CHECKING:
 
 class Optimum(NamedTuple):
     """An optimum of what a fit optimised: its ``params``, in the order of the
-    model's own, and how far its log-likelihood is ``below`` the fit's (0 for
-    the fit itself).
+    model's own, and how far its log-likelihood is ``below_best``, the fit's
+    (0 for the fit itself).
 
     Examples
     --------
     >>> import surpyval as surv
     >>> (own,) = surv.Weibull.fit([4, 7, 9, 12, 15]).solution.optima
-    >>> own.params.round(2), own.below
+    >>> own.params.round(2), own.below_best
     (array([10.61,  2.72]), 0.0)
     """
 
     params: npt.NDArray
-    below: float
+    below_best: float
 
 
 class OptimaCount(NamedTuple):
@@ -78,6 +79,8 @@ class OptimaCount(NamedTuple):
 
 #: The states of a fit that ended at no optimum of its likelihood
 _AT_NONE = "no finite maximum"
+#: That of a fit by another measure
+_NO_LIKELIHOOD = "not applicable"
 _NOT_A_FIT = (
     "its parameters do not come from a fit that looks for a best value"
 )
@@ -119,8 +122,8 @@ class Solution:
     optima : list of Optimum or None
         The optima that are known, the fit's own first and then the others,
         the highest first: the ``params`` of each, and how far its
-        log-likelihood is ``below`` the fit's. Empty where the fit ended at
-        none.
+        log-likelihood is ``below_best``, the fit's. Empty
+        where the fit ended at none.
     n_optima : int or None
         How many are known. It is 1 where a theorem says that there is one at
         most, and else as many as were found; there can then be more.
@@ -148,16 +151,16 @@ class Solution:
     >>> print(model.solution)
     Solution of a fit by likelihood
       Status             : verified
-      Best answer exists : yes
-      Within             : 1e-06 of the best
+      Best answer exists : yes, argued
+      Within             : 1e-06 of the best log-likelihood
       Optima             : 3 found, and there can be more
     The next is 0.69 below the fit: compare() sets them side by side.
-    >>> model.solution.compare(at=100)[["below", "median", "sf(100)"]].round(2)
-             below  median  sf(100)
-    optimum
-    fit       0.00   24.18     0.08
-    2         0.69   39.54     0.46
-    3         4.82   10.37     0.00
+    >>> table = model.solution.compare(at=100)
+    >>> table.loc[["below_best", "median", "sf(100)"]].astype(float).round(2)
+    optimum       fit      2      3
+    below_best   0.00   0.69   4.82
+    median      24.18  39.52  10.37
+    sf(100)      0.08   0.46   0.00
     """
 
     __slots__ = ("_model",)
@@ -224,6 +227,8 @@ class Solution:
         GumbelLEV on truncated data they are counted here, by a method that
         misses none and is too slow for every fit: a second or so for 1,000
         rows, and at most some 20 s, after which it gives up.
+        One that the fit's search had missed is then listed in ``optima``, and
+        is in :meth:`compare`.
 
         Returns
         -------
@@ -308,23 +313,25 @@ class Solution:
         Parameters
         ----------
         at : float or array_like, optional
-            Ages at which to compare the survival, a column for each.
+            Ages at which to compare the survival, a row for each.
 
         Returns
         -------
         pandas.DataFrame
-            A row for each known optimum: ``"fit"`` first, then 2, 3 and so
-            on, the highest first. A fit with one has one row. The columns are
+            A column for each known optimum: ``"fit"`` first, then 2, 3 and so
+            on, the highest first. A fit with one has one column. The rows are
 
             - each parameter;
-            - ``log_likelihood``, and how far it is ``below`` the fit's;
-            - ``relative_likelihood``, :math:`e^{-below}`: how likely the data
-              are there, for 1 at the fit;
+            - ``log_likelihood``, and how far it is ``below_best``, that of
+              the fit;
+            - ``relative_likelihood``, e to the power of minus that: how
+              likely the data are there, for 1 at the fit;
             - ``in_95_region``: whether it is inside the 95 % likelihood region
               of all the parameters, so that the data do not rule it out
-              (twice ``below`` is less than the 95 % point of a chi-square with
-              as many degrees of freedom as parameters). ``<NA>`` for a fit
-              with sampling weights ``w``, which has no such region;
+              (twice ``below_best`` is less than the 95 % point of a
+              chi-square with as many degrees of freedom as parameters).
+              ``<NA>`` for a fit with sampling weights ``w``, which has no
+              such region;
             - ``B10`` and ``median``, the ages by which 10 % and 50 % have
               failed; and the ``mean``, which is ``inf`` where it is infinite;
             - ``sf(100)`` and so on, for the ages in ``at``.
@@ -349,10 +356,12 @@ class Solution:
         --------
         >>> import surpyval as surv
         >>> model = surv.Weibull.fit([4, 7, 9, 12, 15])
-        >>> model.solution.compare(at=[5, 10])[["mean", "sf(5)"]].round(2)
-                 mean  sf(5)
-        optimum
-        fit      9.43   0.88
+        >>> table = model.solution.compare(at=5)
+        >>> table.loc[["alpha", "mean", "sf(5)"]].astype(float).round(2)
+        optimum    fit
+        alpha    10.61
+        mean      9.43
+        sf(5)     0.88
         """
         measure = self.measure
         if measure is None:
@@ -386,16 +395,18 @@ class Solution:
         measure = self.measure
         if measure is None:
             return f"No solution: {_NOT_A_FIT}"
-        exists = {True: "yes", False: "no", None: "not known"}[self.exists]
         lines = [
             f"Solution of a fit by {measure}",
-            f"  Status             : {self.status}",
-            f"  Best answer exists : {exists}",
+            f"  Status             : {self._status_in_words()}",
         ]
+        if self.exists is not None or self.status != _NO_LIKELIHOOD:
+            exists = existence_in_words(self._model)
+            lines.append(f"  Best answer exists : {exists}")
         if self.gap is not None:
             # (what every proof is within, but for the weights of a fit)
             within = max(self.gap, 1e-6)
-            lines.append(f"  Within             : {within:.1g} of the best")
+            best = f"the best {MEASURES[measure]}"
+            lines.append(f"  Within             : {within:.1g} of {best}")
         number, optima = self.n_optima, self.optima or []
         known = "not known"
         if number is not None:
@@ -407,10 +418,27 @@ class Solution:
         lines.append(f"  Optima             : {known}")
         if len(optima) > 1:
             lines.append(
-                f"The next is {optima[1].below:.3g} below the fit: compare() "
-                "sets them side by side."
+                f"The next is {optima[1].below_best:.3g} below the fit: "
+                "compare() sets them side by side."
             )
         return "\n".join(lines)
+
+    def _status_in_words(self) -> str:
+        """The status, or for a fit by another measure than a likelihood how
+        its answer was found."""
+        if self.status != _NO_LIKELIHOOD:
+            return self.status
+        proof = getattr(self._model, "_proof", None)
+        if proof is not None:
+            return STATUSES[proof.status]
+        how = getattr(self._model, "optimizer", None)
+        if self.measure == "MPP" or how == "closed-form":
+            return "worked out directly, no search"
+        ended = getattr(getattr(self._model, "res", None), "success", None)
+        if ended is None:
+            return "no likelihood: check() says what is known"
+        settled = "settled" if ended else "did not settle"
+        return f"found by a search ({how}), which {settled}"
 
     def _one_at_most(self) -> bool:
         """Whether a theorem says that there is one optimum at most."""

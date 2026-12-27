@@ -248,3 +248,40 @@ def test_an_exponential_is_known_to_have_one_once_that_is_read(monkeypatch):
     assert str(solution.count_optima()) == (
         "exactly 1, proven (proofs/counting_peaks: Theorems 2 and 19)"
     )
+
+
+#: 154 units on which the fit's search misses a shoulder that the data do not
+#: rule out: 1.37 below the fit
+SHOULDER = {
+    "x": [[6.546, 6.546], [8.522, 8.522], [9.297, 9.297], [159.864, 159.864]]
+    + [[5.592, 279.583], [4.272, 213.586], [5.561, 5.561], [12.12, 12.12]]
+    + [[20.0, 20.0]],
+    "c": [-1, -1, -1, -1, 2, 2, 1, 1, 0],
+    "n": [3, 15, 6, 30, 7, 18, 48, 26, 1],
+    "tl": [0, 0, 0, 0, 0, 2, 2, 2, 0],
+    "tr": [600, 30, 600, 600, 600, inf, inf, inf, inf],
+}
+
+
+def test_a_peak_that_was_missed_is_listed_once_it_is_counted():
+    model = _quietly(sp.Weibull.fit, **SHOULDER)
+    solution = model.solution
+    before = solution.n_optima
+    solution.count_optima()
+    assert before <= solution.n_optima == 2 == solution.compare().shape[1]
+    other = solution.optima[1]
+    np.testing.assert_allclose(other.params, [31.442, 0.28492], rtol=1e-4)
+    assert other.below_best == pytest.approx(1.3738, abs=1e-3)
+    # It is a peak: lower at every point about it
+    surv, (a, b) = sp.SurpyvalData(**SHOULDER), other.params
+
+    def ll(*p):
+        return -float(sp.Weibull._neg_ll_func(surv, *p, 0.0, 0.0, 1.0))
+
+    for turn in np.linspace(0, 2 * np.pi, 16, endpoint=False):
+        near = a * np.exp(0.03 * np.cos(turn)), b * (1 + 0.03 * np.sin(turn))
+        assert ll(*near) < ll(a, b)
+    # Counted again, nothing is added, and it is saved
+    solution.count_optima()
+    back = type(model).from_dict(model.to_dict())
+    assert solution.n_optima == back.solution.n_optima == 2
