@@ -2865,16 +2865,17 @@ class ParametricRegressionModel(
         """The other peaks of the likelihood that are known, the highest
         first, each with its ``params``, in the order of the fit's own, and
         how far its log-likelihood is ``below`` that of the fit (less than 0
-        where the search could not settle at a higher one, of which the fit
-        warns, its ``maximum`` ``"local maximum"``).
+        where the search could not settle at a higher one, or the data are
+        not known to have a best answer: the fit warns of it, its ``maximum``
+        ``"local maximum"``).
 
         On truncated data a likelihood can have more than one. They are
         looked for along the shape or spread in the regressions that have
         one best value of the other parameters at each: a Weibull in
         proportional hazards or accelerated failure time and a Gumbel in
-        proportional hazards where no unit is in the data only because it failed by some
-        age, or where the covariates only name groups, one for each
-        coefficient and one more; and a LogNormal in accelerated failure
+        proportional hazards where no unit is in the data only because it
+        failed by some age, or where the covariates only name groups, one for
+        each coefficient and one more; and a LogNormal in accelerated failure
         time, and a Normal or LogNormal accelerated life model, on any data.
         An Exponential or a Rayleigh has no shape: with right truncation its
         peaks are looked for along the coefficient, or, with more covariates

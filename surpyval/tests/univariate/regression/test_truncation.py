@@ -28,7 +28,13 @@ from surpyval import (
     WeibullPO,
 )
 from surpyval.tests._helpers import weibull_ph_data
-from surpyval.univariate.regression import AFT, AcceleratedLife, _fit_skeleton
+from surpyval.univariate.regression import (
+    AFT,
+    AcceleratedLife,
+    _along_a_coefficient,
+    _every_peak,
+    _fit_skeleton,
+)
 from surpyval.univariate.regression._second_peak import higher_peak, in_logs
 from surpyval.univariate.regression.accelerated_life import Power
 from surpyval.utils.no_maximum import quiet_maximum_warnings
@@ -739,9 +745,13 @@ def test_a_fit_goes_up_where_a_best_answer_is_proven_to_exist(center):
 def test_a_fit_stays_where_that_is_not_known(monkeypatch):
     # (the higher peak may describe the data in their windows alone, #2101)
     monkeypatch.setattr(_fit_skeleton, "shown_to_exist", lambda *args: False)
+    monkeypatch.setattr(_along_a_coefficient, "has_a_best", lambda held: False)
     with pytest.warns(UserWarning, match="from another start it is higher"):
         model = surv.ExponentialPH.fit(**_TWO_PEAKS)
-    assert model.maximum == "local maximum" and model.other_peaks == []
+    assert model.maximum == "local maximum"
+    # (the peak that it did not go to is told of)
+    (higher,) = model.other_peaks
+    assert higher.below == pytest.approx(-32.13198, abs=1e-4)
 
 
 def test_a_fit_below_a_limit_is_told_of_a_higher_peak_too(monkeypatch):
@@ -752,6 +762,7 @@ def test_a_fit_below_a_limit_is_told_of_a_higher_peak_too(monkeypatch):
         return verdict._replace(maximum="local maximum", reason=reason)
 
     monkeypatch.setattr(_fit_skeleton, "shown_to_exist", lambda *args: False)
+    monkeypatch.setattr(_along_a_coefficient, "has_a_best", lambda held: False)
     monkeypatch.setattr(_fit_skeleton, "held_to_a_limit", below)
     with pytest.warns(UserWarning, match="A local maximum") as said:
         model = surv.ExponentialPH.fit(**_TWO_PEAKS)
@@ -759,6 +770,7 @@ def test_a_fit_below_a_limit_is_told_of_a_higher_peak_too(monkeypatch):
     assert model.maximum == "local maximum"
     # with nothing higher found, the law is told of
     monkeypatch.setattr(_fit_skeleton, "_look_for_higher", lambda *args: None)
+    monkeypatch.setattr(_every_peak, "peaks_along", lambda *args: None)
     with pytest.warns(UserWarning, match="only tends to") as said:
         surv.ExponentialPH.fit(**_TWO_PEAKS)
     assert len(said) == 1
