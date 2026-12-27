@@ -411,7 +411,7 @@ def test_a_life_that_is_not_finite_has_no_parameters():
 )
 def test_two_units_alike_show_that_there_is_a_best_answer(fitter):
     # (one was watched from the start, and one like it failed)
-    x = [[9, 9], [0, 5], [10, 11], [1, 1], [3, 3], [8, 8], [2, 2]]
+    x = [[9, 9], [5, 5], [10, 11], [1, 1], [3, 3], [8, 8], [2, 2]]
     c, tl = [0, -1, 2, 1, 1, 0, 0], [3, 4, 4, -INF, -INF, 6, -INF]
     Z = np.array([2.0, 1, 2, 1, 2, 1, 1])
     with warnings.catch_warnings():
