@@ -15,9 +15,11 @@ import pytest
 
 from surpyval import Weibull, WeibullPH
 from surpyval.multistate import (
+    PanelMultiStateRegression,
     ParametricPanelMultiState,
     ParametricPanelMultiStateRegression,
     _forward,
+    panel,
 )
 from surpyval.multistate._generator import transition_matrix
 from surpyval.multistate._panel_likelihood import ForwardPanelLikelihood
@@ -199,3 +201,54 @@ def test_a_wald_bound_past_the_largest_number_is_infinite():
         )
     assert got.tolist() == [0.0, np.inf]
     assert flipped.tolist() == [-np.inf, 0.0]
+
+
+#: Four units, of which one moves (0 -> 1 -> 2), and a yes/no covariate.
+ONE_THAT_MOVES = [
+    (0, 0.0, 0),
+    (0, 5.18, 0),
+    (1, 0.0, 0),
+    (1, 0.92, 1),
+    (1, 5.32, 2),
+    (2, 0.0, 0),
+    (2, 4.41, 0),
+    (2, 7.78, 0),
+    (3, 0.0, 0),
+    (3, 6.23, 0),
+]
+
+
+@pytest.mark.parametrize("rounded", [False, True])
+def test_a_polish_that_cannot_step_leaves_the_search_its_answer(rounded):
+    """The Hessian at the search's end has one direction of 0, and rounding
+    let its factors be taken: the fit stopped with "Singular matrix". With
+    whole ages it did not."""
+    i, x, s = map(np.array, zip(*ONE_THAT_MOVES))
+    x = np.round(x) if rounded else x
+    Z = (i % 2).astype(float)[:, None]
+    with pytest.warns(UserWarning, match="0 -> 1 runs to 0 or to infinity"):
+        model = PanelMultiStateRegression.fit(
+            x=x, s=s, i=i, Z=Z, transitions=[(0, 1), (1, 2)]
+        )
+    assert model.maximum == "no finite maximum"
+    assert np.isfinite(model.neg_ll())
+
+
+def test_a_polish_on_a_singular_hessian(monkeypatch):
+    """Whatever this machine's rounding makes of such a matrix."""
+
+    class Level:
+        """Level along one direction."""
+
+        def fun(self, at):
+            return float(at[0] ** 2)
+
+        def jac(self, at):
+            return np.array([2.0 * at[0], 0.0])
+
+        def hess(self, at):
+            return np.diag([2.0, 0.0])
+
+    monkeypatch.setattr(np.linalg, "cholesky", lambda H: H)
+    at = np.array([0.1, 3.0])
+    np.testing.assert_array_equal(panel._newton_polish(Level(), at), at)

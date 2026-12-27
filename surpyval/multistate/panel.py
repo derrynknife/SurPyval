@@ -3478,7 +3478,8 @@ def _newton_polish(lik: Any, theta: npt.NDArray) -> npt.NDArray:
     """A few Newton steps from the search's answer (on the Hessian at
     its answer), each kept only if it lowers the negative
     log-likelihood: BFGS's own stopping rule leaves the gradient a
-    little short of 0."""
+    little short of 0. Where the Hessian gives no step, the answer as it
+    is."""
     if not theta.size:
         return theta
     f = lik.fun(theta)
@@ -3488,7 +3489,11 @@ def _newton_polish(lik: Any, theta: npt.NDArray) -> npt.NDArray:
     except np.linalg.LinAlgError:
         return theta
     for _ in range(6):
-        step = np.linalg.solve(H, lik.jac(theta))
+        try:
+            step = np.linalg.solve(H, lik.jac(theta))
+        except np.linalg.LinAlgError:
+            # (singular, though rounding let its factors be taken)
+            break
         trial = theta - step
         ft = lik.fun(trial)
         if not np.isfinite(ft) or ft > f + 1e-12 * max(abs(f), 1.0):
