@@ -29,7 +29,13 @@ from . import (
 from ._least_squares_starts import laws_over
 from .direct_moments_and_spacings import same_chances, solve_spacings
 from .direct_shape import DIRECT
-from .spacings_in_a_window import is_above, solve_in_a_window
+from .spacings_in_a_window import (
+    Windowed,
+    is_its_own,
+    log_product,
+    made_up_rows,
+    solve_in_a_window,
+)
 
 
 def _shifted_window(dist: Any, tl: Any, tr: Any, gamma: Any) -> tuple:
@@ -466,29 +472,34 @@ def _without_a_search(model: "Parametric") -> "dict | None":
 
 
 class _Highest(NamedTuple):
-    """The highest peak, as a search's result, how far below the highest its
-    log can be, where that is shown, and the other peaks. Or no peak, and the
-    law ``towards`` which the product keeps rising, with whether an answer is
-    ``short_of_it``."""
+    """What was ``found`` of the highest peak in a window, that peak as a
+    search's result (``None`` where there is none), and the log of the product
+    of spacings at any parameters, by the made up rows."""
 
+    found: Windowed
     res: Any
-    gap: "float | None" = None
-    others: tuple = ()
-    towards: "str | None" = None
-    short_of_it: "Callable[[npt.NDArray], bool] | None" = None
+    product: Callable[[npt.NDArray], float]
+
+    def beats(self, params: npt.NDArray) -> bool:
+        """Whether the peak is above the product at ``params``, by more than
+        two searches for one peak differ."""
+        level = self.found.log_product
+        return self.product(params) < level - 1e-9 * max(1.0, abs(level))
+
+    def is_met_by(self, params: npt.NDArray) -> bool:
+        """Whether ``params`` are at the peak, near enough."""
+        return abs(self.product(params) - self.found.log_product) <= 1e-6
+
+    def is_limit_for(self, params: npt.NDArray) -> bool:
+        """Whether there is no highest point, and ``params`` are not above the
+        law that the product rises towards."""
+        level = self.found.log_product
+        return self.found.towards is not None and not (
+            self.product(params) > level + 1e-9 * max(1.0, abs(level))
+        )
 
 
-def _higher(peak: Any, res: Any) -> bool:
-    """Whether ``peak`` has the higher product of spacings, by more than two
-    searches for one peak differ."""
-    if not _usable(res):
-        return True
-    return bool(peak.fun < res.fun - 1e-9 * max(1.0, abs(res.fun)))
-
-
-def _highest_in_a_window(
-    model: "Parametric", args: tuple[Any, ...]
-) -> "_Highest | None":
+def _highest_in_a_window(model: "Parametric") -> "_Highest | None":
     """The highest peak found of the product of spacings of a plain fit in a
     window (``fitters.spacings_in_a_window``); ``None`` for any other fit, and
     where it is not a peak of the family's own product of spacings. Not in the
@@ -497,49 +508,64 @@ def _highest_in_a_window(
     from .mle import asked_by_a_user
 
     info, dist = model.fitting_info, model.dist
-    window = max(model.tl, dist.support[0]), min(model.tr, dist.support[1])
-    window = tuple(
-        end if inner else free
-        for end, inner, free in (
-            (window[0], window[0] > dist.support[0], -np.inf),
-            (window[1], window[1] < dist.support[1], np.inf),
-        )
+    s0, s1 = dist.support
+    window = (
+        model.tl if model.tl > s0 else -np.inf,
+        model.tr if model.tr < s1 else np.inf,
     )
-    if model.offset or len(info["fixed_idx"]):
+    x, c, n = model.data["x"], model.data["c"], model.data["n"]
+    plain = not (model.offset or len(info["fixed_idx"]))
+    if not (plain and np.any(np.isfinite(window)) and np.any(c == 0)):
         return None
     if not asked_by_a_user() or estimates_only_active():
         return None
-    if not np.any(np.isfinite(window)):
-        return None
-    x, c, n = model.data["x"], model.data["c"], model.data["n"]
-    found = solve_in_a_window(dist, x, c, n, window)
+    rows = made_up_rows(x, c, n, window)
+    found = solve_in_a_window(dist, rows)
     if found is None:
         return None
+
+    def product(params: npt.NDArray) -> float:
+        return log_product(dist, rows, params)
+
     if found.towards is not None:
-        level = found.log_product
-
-        def short(params: npt.NDArray) -> bool:
-            return not is_above(dist, x, c, n, window, params, level)
-
-        return _Highest(None, towards=found.towards, short_of_it=short)
-    total = float(np.sum(n))
+        return _Highest(found, None, product)
     with np.errstate(all="ignore"):
         at = np.asarray(info["transform"](found.params), dtype=float)
-        value = float(mps_fun(at, *args)) if np.all(np.isfinite(at)) else None
-    size = max(abs(found.log_product), total)
-    if value is None or not abs(value * total + found.log_product) <= (
-        1e-6 * size
-    ):
+    if not np.all(np.isfinite(at)):
+        return None
+    if not is_its_own(dist, x, c, n, window, found):
         return None
     res = OptimizeResult(
         x=at,
         success=True,
         status=0,
-        fun=value,
+        fun=-found.log_product / float(np.sum(n)),
         message="The highest peak of the product of spacings was found.",
         optimizer="every peak",
     )
-    return _Highest(res, found.gap, found.other_peaks)
+    return _Highest(found, res, product)
+
+
+def _proven_in_a_window(
+    model: "Parametric", highest: _Highest, search: Callable[..., Any]
+) -> dict:
+    """What a fit returns whose answer is proven the highest peak."""
+    info, found, res = model.fitting_info, highest.found, highest.res
+    params, total = found.params, float(np.sum(model.data["n"]))
+    # (shown to be within 1e-6 of the highest, it can still be short of it by
+    # more than a search leaves)
+    with ignoring_warnings():
+        near = search(res.x)
+    if _usable(near):
+        there = info["inv_trans"](info["const"](near.x))
+        value = highest.product(there)
+        if value > found.log_product:
+            params, res.x, res.fun = there, near.x, -value / total
+    return {
+        **results_of(res, params, False),
+        "maximum_gap": found.gap,
+        "_other_peaks": found.other_peaks,
+    }
 
 
 def mps(model: "Parametric") -> Any:
@@ -577,18 +603,15 @@ def mps(model: "Parametric") -> Any:
         # Every parameter is fixed
         res = nothing_to_search(mps_fun, init, args)
         return results_of(res, inv_trans(const(res.x)), offset)
-    highest = _highest_in_a_window(model, args)
-    if highest is not None and highest.gap is not None:
-        res, gap, others = highest[:3]
-        # (shown to be within 1e-6 of the highest, it can still be short of
-        # it by more than a search leaves)
-        near = fallback_minimize(
-            mps_fun, res.x, args, jac, hess, floor=search_floor(model)
+    highest = _highest_in_a_window(model)
+    if highest is not None and highest.found.gap is not None:
+        return _proven_in_a_window(
+            model,
+            highest,
+            lambda at: fallback_minimize(
+                mps_fun, at, args, jac, hess, floor=search_floor(model)
+            ),
         )
-        if _usable(near) and near.fun < res.fun:
-            res.x, res.fun = near.x, near.fun
-        found = results_of(res, inv_trans(const(res.x)), offset)
-        return {**found, "maximum_gap": gap, "_other_peaks": others}
 
     init = _finite_start(model, args, init)
     floor = search_floor(model)
@@ -612,22 +635,30 @@ def mps(model: "Parametric") -> Any:
     )
     if runs_off.result is not None:
         res = runs_off.result
-    peak = None if highest is None else highest.res
-    if peak is not None and _higher(peak, res):
-        # The search ended lower than a peak that is not proven the highest
-        res = peak
-        runs_off.found = ()
-
     params = inv_trans(const(res.x))
+
     # An optimiser's success is not an optimum: BFGS reports success on a
     # flat objective, and an offset run far down ended there in silence
     # (#630). The answer is checked as maximum likelihood checks its own.
-    verified = _usable(res) and is_local_minimum(
-        mps_fun, jac, _hessian_or_nan(hess), res.x, args, floor=floor
-    )
-    towards = None if highest is None else highest.towards
-    if towards is not None and not highest.short_of_it(params):
-        towards = None
+    def is_a_peak(res: Any) -> bool:
+        return _usable(res) and is_local_minimum(
+            mps_fun, jac, _hessian_or_nan(hess), res.x, args, floor=floor
+        )
+
+    verified, towards, others = is_a_peak(res), None, ()
+    if highest is not None and highest.res is not None:
+        # A peak that is not proven the highest, but above where the search
+        # ended, or where the search ended without its checks
+        peak, found = highest.res, highest.found
+        above = highest.beats(params)
+        if above or (not verified and highest.is_met_by(params)):
+            res, params = peak, found.params
+            verified = found.passed or is_a_peak(peak)
+            runs_off.found = ()
+        if highest.is_met_by(params):
+            others = found.other_peaks
+    elif highest is not None and highest.is_limit_for(params):
+        towards = highest.found.towards
     if not (verified or runs_off.found) and _usable(res):
         runs_off.found = runs_off.check(res.x)
     if not verified and toward_limit is not None and toward_limit.reached(res):
@@ -674,4 +705,6 @@ def mps(model: "Parametric") -> Any:
     results = results_of(res, params, offset)
     if towards is not None:
         results["maximum"] = "no finite maximum"
+    if others:
+        results["_other_peaks"] = others
     return results

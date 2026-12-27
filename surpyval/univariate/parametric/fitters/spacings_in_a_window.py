@@ -17,9 +17,15 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.univariate.parametric.fitters.concave import family_of
-from surpyval.utils.no_maximum import PASSED_CHECKS, quiet_maximum_warnings
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    quiet_maximum_warnings,
+)
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
+
+from .direct_moments_and_spacings import same_chances
 
 #: The families whose laws at the ends of their parameters are known
 #: (``_truncated_maximum``). Of all but the two logistic ones every peak is
@@ -38,14 +44,16 @@ _FAMILIES = (
 class Windowed(NamedTuple):
     """The parameters of the highest peak found, the log of the product of
     spacings there, the most that this can be higher anywhere (``None`` where
-    that is not shown), and the other peaks. Or, where there is no highest
-    point: ``towards``, the law that the product keeps rising towards, with
-    the log of its own product."""
+    that is not shown), the other peaks, and whether the search for it
+    ``passed`` its checks. Or, where there is no highest point: ``towards``,
+    the law that the product keeps rising towards, with the log of its own
+    product."""
 
     params: npt.NDArray
     log_product: float
-    gap: "float | None"
-    other_peaks: tuple
+    gap: "float | None" = None
+    other_peaks: tuple = ()
+    passed: bool = True
     towards: "str | None" = None
 
 
@@ -97,44 +105,73 @@ def made_up_rows(
     )
 
 
-def is_above(
-    dist: Any,
-    x: npt.NDArray,
-    c: npt.NDArray,
-    n: npt.NDArray,
-    window: "tuple[float, float]",
-    params: npt.NDArray,
-    level: float,
-) -> bool:
-    """Whether the log of the product of spacings at ``params`` is above
-    ``level``. By the made up rows: far out, a difference of chances of failure
-    has no digits left.
+def log_product(dist: Any, rows: SurpyvalData, params: npt.ArrayLike) -> float:
+    """The log of the product of spacings at ``params``, by its made up
+    ``rows``. Far out in a tail the family's own (``neg_mean_D``) has no digits
+    left, as it takes each spacing from two chances of failure next to 1.
 
     Examples
     --------
-    >>> import numpy as np
     >>> import surpyval as sp
     >>> from surpyval.univariate.parametric.fitters import (
     ...     spacings_in_a_window as windowed,
     ... )
-    >>> data = np.array([3.0, 5.0]), np.zeros(2), np.ones(2), (2.0, np.inf)
-    >>> windowed.is_above(sp.Weibull, *data, [5.0, 1.0], -99.0)
-    True
+    >>> data = [3, 5, 8], [0, 0, 1], [1, 2, 1], (2, 9)
+    >>> rows = windowed.made_up_rows(*data)
+    >>> round(windowed.log_product(sp.Weibull, rows, [5.0, 2.0]), 6)
+    -8.237128
     """
+    values = np.asarray(params, dtype=float)
+    if not np.all(np.isfinite(values)):
+        return -np.inf
     with np.errstate(all="ignore"), ignoring_warnings():
-        rows = made_up_rows(x, c, n, window)
-        value = -float(dist._neg_ll_func(rows, *params, 0.0, 0.0, 1.0))
-    return value > level + 1e-9 * max(1.0, abs(level))
+        found = -float(dist._neg_ll_func(rows, *values, 0.0, 0.0, 1.0))
+    return found if np.isfinite(found) else -np.inf
 
 
-def solve_in_a_window(
+def is_its_own(
     dist: Any,
     x: npt.NDArray,
     c: npt.NDArray,
     n: npt.NDArray,
     window: "tuple[float, float]",
+    found: Windowed,
+) -> bool:
+    """Whether the product of spacings of ``dist`` itself is what was
+    ``found``, and not one with a function that was put in its place: by the
+    chances of failure, and by the product itself where their differences have
+    digits left."""
+    params = found.params
+    with np.errstate(all="ignore"):
+        low, high = (
+            float(dist.ff(end, *params)) if np.isfinite(end) else whole
+            for end, whole in zip(window, (0.0, 1.0))
+        )
+        by = np.asarray(dist.ff(x, *params), dtype=float)
+        spaced = np.diff(np.r_[low, np.sort(by[c == 0]), high])
+        parts = np.r_[spaced, high - by[c == 1], by[c == -1] - low]
+        counts = np.r_[np.ones(spaced.size), n[c == 1], n[c == -1]]
+        # What the last digit of a chance and of a standardised age does
+        size = 1.0 + abs(float(params[0] / params[1]))
+        lost = float(np.sum(counts / parts)) + np.sum(n) / (high - low)
+        rounding = 16.0 * np.finfo(float).eps * (size + params[1]) * lost
+        ends = [end for end in window if np.isfinite(end)]
+        if not same_chances(dist, params, np.r_[x, ends]):
+            return False
+        if not (np.all(parts > 0) and rounding < 0.1):
+            return True
+        total = float(np.sum(n))
+        own = -total * float(dist.neg_mean_D(x, c, n, *window, *params))
+    size = max(abs(found.log_product), total)
+    return abs(own - found.log_product) <= 1e-6 * size + rounding
+
+
+def solve_in_a_window(
+    dist: Any,
+    rows: SurpyvalData,
 ) -> "Windowed | None":
-    """The highest peak of the product of spacings, or ``None`` where the
+    """The highest peak of the product of spacings with the made up
+    ``rows``, or ``None`` where the
     family's are not looked for in a window, or the search for it ended at no
     peak.
 
@@ -145,40 +182,45 @@ def solve_in_a_window(
     >>> from surpyval.univariate.parametric.fitters import (
     ...     spacings_in_a_window as windowed,
     ... )
-    >>> x, one = np.array([3.0, 5.0, 8.0, 9.0, 14.0]), np.ones(5, dtype=int)
-    >>> found = windowed.solve_in_a_window(
-    ...     sp.Weibull, x, 0 * one, one, (2.0, np.inf)
+    >>> rows = windowed.made_up_rows(
+    ...     [3, 5, 8, 9, 14], [0] * 5, [1] * 5, (2, np.inf)
     ... )
+    >>> found = windowed.solve_in_a_window(sp.Weibull, rows)
     >>> found.params.round(3), found.gap <= 1e-6
     (array([7.298, 1.079]), True)
     """
-    if family_of(dist) not in _FAMILIES or not np.any(c == 0):
+    if family_of(dist) not in _FAMILIES:
         return None
     from ._truncated_maximum import limit_to_beat
     from .mle import asked_for
 
+    fit: Any = None
     with np.errstate(all="ignore"), ignoring_warnings():
         try:
-            rows = made_up_rows(x, c, n, window)
             with asked_for(), quiet_maximum_warnings():
                 fit = dist._fit_from_surpyval_data(rows, how="MLE")
+        except NoFiniteMaximumError:
+            pass
         except (ValueError, ArithmeticError):
             return None
-    if fit.maximum == "no finite maximum":
-        with np.errstate(all="ignore"):
-            limit = limit_to_beat(dist, rows)
-        # (no peak that was found is above that law)
-        if limit is None or not np.isfinite(limit.log_likelihood):
+        passed = fit is not None and fit.maximum in PASSED_CHECKS
+        limit = None if passed else limit_to_beat(dist, rows)
+    # (without a verdict the best found is a peak only above the family's
+    # limits, and no best one is known to be missing only if it is not)
+    ran_off = fit is None or fit.maximum == "no finite maximum"
+    if limit is not None and (
+        fit is None or not limit.beaten_by(-float(fit._neg_ll))
+    ):
+        if not ran_off:
             return None
-        if -float(fit._neg_ll) > limit.log_likelihood:
-            return None
-        nowhere = np.full(dist.k, np.nan)
-        return Windowed(nowhere, limit.log_likelihood, None, (), limit.what)
-    if fit.maximum not in PASSED_CHECKS:
+        nowhere, level = np.full(dist.k, np.nan), limit.log_likelihood
+        return Windowed(nowhere, level, towards=limit.what)
+    if fit is None or not (passed or fit.maximum == "unverified"):
         return None
     return Windowed(
         np.asarray(fit.params, dtype=float),
         -float(fit._neg_ll),
         fit.maximum_gap,
         tuple(fit.other_peaks),
+        passed,
     )

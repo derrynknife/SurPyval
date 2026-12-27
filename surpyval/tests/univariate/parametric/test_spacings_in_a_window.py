@@ -92,13 +92,114 @@ def test_a_peak_above_the_limit_is_not_said_to_run_off(monkeypatch):
         mps_module,
         "solve_in_a_window",
         lambda *args: windowed.Windowed(
-            np.full(2, np.nan), -11.3, None, (), "a law"
+            np.full(2, np.nan), -11.3, towards="a law"
         ),
     )
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = sp.Weibull.fit(X, how="MPS", tl=2.0, tr=20.0)
     assert model.maximum == "not applicable"
+
+
+FAR_OUT = [
+    (
+        "Gumbel",
+        {"x": [100.183441, 104.950544, 103.626791], "n": [5, 1, 5]},
+        100.0,
+        [-105.0871, 63.0535],
+        -20.740791,
+    ),
+    (
+        "LogNormal",
+        {
+            "x": [10.808315, 10.167203, 18.929723, 37.178365, 4.495827],
+            "c": [0, -1, 1, -1, 0],
+            "n": [2, 1, 2, 2, 1],
+        },
+        3.80139,
+        [-595.79, 28.3294],
+        -10.683238,
+    ),
+]
+
+
+@pytest.mark.parametrize("law, data, late, params, product", FAR_OUT)
+def test_a_peak_far_out_is_kept(law, data, late, params, product):
+    """Its chances of failure are next to 1, and their differences have no
+    digits left: the family's own product says nothing against the peak, and
+    the fit said "No finite maximum" of a highest point that was proven."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = getattr(sp, law).fit(**data, tl=late, how="MPS")
+    assert model.maximum == "verified"
+    np.testing.assert_allclose(model.params, params, rtol=1e-4)
+    total = np.sum(data["n"])
+    np.testing.assert_allclose(-total * model.res.fun, product, atol=2e-6)
+
+
+def test_another_function_in_the_place_of_the_familys_is_seen(monkeypatch):
+    """By the product where its differences have digits, and by the chances
+    where they have none."""
+    _, far, late, _, _ = FAR_OUT[0]
+    data = [({"x": X}, 2.0), (far, late)]
+    for each, tl in data:
+        model = sp.Gumbel.fit(**each, tl=tl, how="MPS")
+        assert model.optimizer == "every peak"
+    own = type(sp.Gumbel).ff
+    monkeypatch.setattr(
+        type(sp.Gumbel), "ff", lambda s, x, *p: 0.9 * own(s, x, *p)
+    )
+    for each, tl in data:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = sp.Gumbel.fit(**each, tl=tl, how="MPS")
+        assert model.optimizer != "every peak"
+
+
+def test_a_higher_answer_without_a_verdict_is_given_with_the_warning():
+    """The likelihood's search ended without its checks at a peak that is far
+    above the end of the search for spacings."""
+    x, n = [1000100.893569, 1000101.018524], [5, 1]
+    with pytest.warns(UserWarning, match="did not reach a verified"):
+        model = sp.Logistic.fit(x, n=n, tl=1e6, how="MPS")
+    assert model.maximum == "not applicable"
+    np.testing.assert_allclose(-6 * model.res.fun, 3.070434584, rtol=1e-8)
+
+
+def test_failures_that_can_all_gather_at_one_age():
+    with pytest.warns(UserWarning, match="all gather at one age"):
+        model = sp.Normal.fit([4, 5, 5, 6], c=[1, 0, 0, -1], tl=1, how="MPS")
+    assert model.maximum == "no finite maximum"
+
+
+@pytest.mark.parametrize("maximum", ["no finite maximum", "unverified"])
+@pytest.mark.parametrize("above", [True, False])
+def test_what_the_limit_says_of_the_likelihoods_search(
+    maximum, above, monkeypatch
+):
+    """An end without a verdict counts as a peak only above the limits, and
+    nothing is said to run off that is above them."""
+    rows = windowed.made_up_rows(X, 0 * X, 0 * X + 1, (2.0, 20.0))
+    level = -11.300981
+
+    class Fit:
+        params = np.array([10.0, 3.0])
+        _neg_ll = -level - (0.1 if above else -0.1)
+        maximum_gap, other_peaks = None, ()
+
+    Fit.maximum = maximum
+    dist = type(sp.Gumbel)("Gumbel")
+    monkeypatch.setattr(
+        dist, "_fit_from_surpyval_data", lambda *a, **k: Fit, raising=False
+    )
+    found = windowed.solve_in_a_window(dist, rows)
+    if maximum == "unverified" and above:
+        assert found.towards is None and not found.passed
+    elif maximum == "no finite maximum" and not above:
+        assert "falls exponentially" in found.towards
+        np.testing.assert_allclose(found.log_product, level, atol=1e-6)
+    else:
+        assert found is None
 
 
 def test_a_near_second_peak_is_told_in_the_words_of_the_measure(monkeypatch):
