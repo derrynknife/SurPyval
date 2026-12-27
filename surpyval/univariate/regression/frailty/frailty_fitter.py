@@ -1689,9 +1689,7 @@ class FrailtyFitter(FitterRepr):
             )
         # (each coefficient named by its column of Z)
         columns = [int(j) for j in kept] if len(aliased) else range(n_beta)
-        found = _Search(
-            self, data, Zc, list(columns), to_unc, to_nat, rows
-        )
+        found = _Search(self, data, Zc, list(columns), to_unc, to_nat, rows)
         if tied is None and found.every_group_late():
             verdict, held, proof = found.late(init_nat)
         elif tied is None:
