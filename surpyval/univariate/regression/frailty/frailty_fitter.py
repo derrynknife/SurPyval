@@ -1034,9 +1034,8 @@ class _Search:
     def higher_from(self, nat: npt.NDArray, neg_ll: float) -> "tuple | None":
         """:meth:`start_from` the natural parameters ``nat``, where that ends
         at an ordinary peak higher than ``neg_ll``."""
-        try:
-            other = self.start_from(self.to_unc(nat, self.n_beta), say=False)
-        except ValueError:
+        other = self.again_from(nat)
+        if other is None:
             return None
         res = other[0].res
         if (
