@@ -29,7 +29,8 @@ _SAME_RATE = 1e-7
 #: A piece of a window is halved while that moves it by more than this share
 #: of the window, at most so many times, and only while the window has fewer
 #: pieces than this: a rate with few digits left, an additive one next to 0,
-#: would be halved without end
+#: would be halved without end. (The sum as far as it got is taken then: it is
+#: off by no more than such a rate is.)
 _PIECE_RTOL = 1e-12
 _MOST_HALVINGS = 30
 _MOST_PIECES = 200
