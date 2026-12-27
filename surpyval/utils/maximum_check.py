@@ -125,6 +125,7 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
     ProofEntry(
         "Parametric",
         exists="surpyval.univariate.parametric._existence:one_sample_exists",
+        check="surpyval.univariate.parametric._existence:curve_check",
         theorem="surpyval.univariate.parametric._existence:theorem_of_fit",
         allows=("fixed",),
     ),
@@ -135,7 +136,13 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
 )
 
 # -- regression, parametric and semi-parametric
-_REGRESSION: tuple[ProofEntry, ...] = ()
+_REGRESSION: tuple[ProofEntry, ...] = (
+    ProofEntry(
+        "ParametricRegressionModel",
+        exists="surpyval.univariate.regression._covering:exists",
+        check="surpyval.univariate.regression._covering:check",
+    ),
+)
 
 # -- frailty, of lives and of recurrent events
 _FRAILTY: tuple[ProofEntry, ...] = ()

@@ -89,6 +89,7 @@ from surpyval.utils.warnings import (
 )
 
 from . import _hazard_ratio as _hr
+from . import _other_peaks as _peaks
 from ._likelihood_ratio import LikelihoodRatioMixin
 from ._lr_constant_chance import infinite_ends
 from ._moments import shifted_moment
@@ -896,6 +897,17 @@ class Parametric(
         peak at most, for data with no maximum, and for a fit by another
         method. "Proof of the maximum" in the user guide's chapter on
         parametric estimation says which fits are proven, and how.
+    other_peaks : list of OtherPeak
+        The other peaks of the likelihood, the highest first: the ``params``
+        of each, and how far its log-likelihood is ``below`` the fit's. They
+        are looked for in a maximum-likelihood fit of a Weibull, Gumbel,
+        GumbelLEV, Gompertz, Normal or LogNormal to truncated data for which
+        one peak is not proven, with every parameter free and no option. An
+        empty list says that none is known, not that there is none. The fit
+        warns of a peak that the data cannot tell from its own. To compare
+        what the two say of a quantity, ask a model of the other's
+        parameters: ``surv.Weibull.from_params(model.other_peaks[0].params)
+        .sf(100)`` beside ``model.sf(100)``.
     hess_inv : ndarray
         The inverse Hessian of the negative log-likelihood at the fitted
         parameters, the distribution's parameters' block (the curvature
@@ -947,6 +959,8 @@ class Parametric(
     #: Whether ``maximum`` is ``"local maximum"`` because the likelihood has
     #: no upper limit, whatever the data (``fitters.no_ceiling``)
     _no_highest_point: bool = False
+    #: ``other_peaks`` (documented under Attributes above)
+    _other_peaks: tuple[_peaks.OtherPeak, ...] = ()
     gamma: float
     #: The limited-failure proportion, the proportion that ever fails
     #: (1 without ``lfp=True``). It was ``p`` before v0.23 (#608).
@@ -1201,6 +1215,7 @@ class Parametric(
         # for any other.
         out.maximum = restored_maximum(model_dict, out.maximum)
         out.maximum_gap = restored_gap(model_dict)
+        out._other_peaks = _peaks.from_entry(model_dict)
         out._no_highest_point = bool(model_dict.get("no_highest_point"))
         # Whether the fit had no maximum, so that the bounds of a model
         # restored without its data refuse (#1862); a dict written before
@@ -1347,6 +1362,7 @@ class Parametric(
         # the same model, so it needs no newer schema.
         out["maximum"] = self.maximum
         out.update(gap_entry(self.maximum_gap))
+        out.update(_peaks.to_entry(self._other_peaks))
         out.update(
             {"no_highest_point": True} if self._no_highest_point else {}
         )
@@ -1882,6 +1898,10 @@ class Parametric(
         params, slope = rescale.moved(self.params, roles, d)
         out.params = params
         out._name_params()
+        out._other_peaks = tuple(
+            peak._replace(params=rescale.moved(peak.params, roles, d)[0])
+            for peak in self._other_peaks
+        )
         if self.offset:
             out.gamma = float(self.gamma) / d
             upper = out.bounds[out.param_map["gamma"]][1]
@@ -1904,6 +1924,44 @@ class Parametric(
         # (the same fit in another unit: what is proven of it holds)
         out._keep_proven(anew=True)
         return out
+
+    @property
+    def other_peaks(self) -> list[_peaks.OtherPeak]:
+        """The other peaks of the likelihood that are known, the highest
+        first (see the class's attributes).
+
+        Examples
+        --------
+        Units found failed or still running, some of them only in the data
+        because they failed in a window:
+
+        >>> import warnings
+        >>> import surpyval as surv
+        >>> inf = float("inf")
+        >>> with warnings.catch_warnings():
+        ...     warnings.simplefilter("ignore")
+        ...     model = surv.Weibull.fit(
+        ...         x=[[5, 5], [10, 10], [10, 10], [150, 150], [5, 250],
+        ...            [5, 250], [5, 5], [10, 10]],
+        ...         c=[-1, -1, -1, -1, 2, 2, 1, 1],
+        ...         n=[2, 20, 4, 60, 12, 7, 65, 30],
+        ...         tl=[0, 0, 0, 0, 0, 2, 2, 2],
+        ...         tr=[600, 30, 600, 600, 600, inf, inf, inf],
+        ...     )
+        >>> model.params.round(2)
+        array([36.23,  0.91])
+        >>> for peak in model.other_peaks:
+        ...     print(peak.params.round(2), round(peak.below, 2))
+        [679.47   0.13] 0.69
+        [11.24  4.58] 4.82
+
+        What the two say of the share that is alive at 100:
+
+        >>> other = surv.Weibull.from_params(model.other_peaks[0].params)
+        >>> float(model.sf(100).round(3)), float(other.sf(100).round(3))
+        (0.081, 0.458)
+        """
+        return list(self._other_peaks)
 
     def _rescale_data_into(self, out: Parametric, d: float) -> None:
         """Give ``out``, this model on a clock ``d`` times slower, this
@@ -2979,7 +3037,18 @@ class Parametric(
             warn_past_tested(
                 alpha_ci, "lr", lambda: advice(self, name, alpha_ci, bound)
             )
-            return self._param_cb_lr(name, alpha_ci, bound)
+            found = self._param_cb_lr(name, alpha_ci, bound)
+            if self._other_peaks:
+                i = list(self.dist.parameter_names).index(name)
+                _peaks.warn_if_left_out(
+                    self,
+                    found,
+                    lambda m: m.params[i],
+                    name,
+                    alpha_ci,
+                    bound,
+                )
+            return found
         kind = self._boot_kind(method)
         if kind:
             check_option("bound", bound, BOUNDS)
@@ -4203,6 +4272,15 @@ class Parametric(
                 out = np.exp(-Hd)
                 if bound == "two-sided":
                     out = out[:, ::-1]
+        if self._other_peaks and self._is_lr("cs_cb", method, bootstrap=True):
+
+            def of(m: Any) -> npt.NDArray:
+                H = m.Hf(xs[inside] + gs[inside]) - m.Hf(gs[inside])
+                return {"Hf": H, "ff": -np.expm1(-H), "sf": np.exp(-H)}[on]
+
+            _peaks.warn_if_left_out(
+                self, out[inside], of, f"{on} over the window", alpha_ci, bound
+            )
         if bound != "two-sided":
             return out[:, 0].reshape(shape)[()]
         return out.reshape(shape + (2,))
@@ -4996,7 +5074,16 @@ class Parametric(
                 "lr",
                 lambda: function_advice(self, on, t, alpha_ci, bound),
             )
-            return self._cb_lr(t, on, alpha_ci, bound)
+            found = self._cb_lr(t, on, alpha_ci, bound)
+            _peaks.warn_if_left_out(
+                self,
+                found,
+                lambda m: getattr(m, {"R": "sf", "F": "ff"}.get(on, on))(t),
+                on,
+                alpha_ci,
+                bound,
+            )
+            return found
         kind = self._boot_kind(method)
         if kind:
             if not 0 < alpha_ci < 1:
@@ -5224,7 +5311,16 @@ class Parametric(
 
             instead = function_advice(self, "quantile", probs, alpha_ci, bound)
             with bound_as_asked(instead=instead):
-                return self._lr_summary("qf", probs, alpha_ci, bound)
+                found = self._lr_summary("qf", probs, alpha_ci, bound)
+            _peaks.warn_if_left_out(
+                self,
+                found,
+                lambda m: m.qf(probs),
+                "the quantile",
+                alpha_ci,
+                bound,
+            )
+            return found
         if kind:
             from . import _bootstrap
 
@@ -5354,6 +5450,9 @@ class Parametric(
             warn_past_tested(alpha_ci, "lr", lambda: instead)
             with bound_as_asked(instead=instead):
                 out = self._lr_summary("mean", [None], alpha_ci, bound)
+            _peaks.warn_if_left_out(
+                self, out, lambda m: m.mean(), "the mean", alpha_ci, bound
+            )
             return out[0]
         ctx = self._cb_context()
 
@@ -5560,6 +5659,14 @@ class Parametric(
             if self._is_lr("mrl_cb", method, bootstrap=True):
                 found = self._lr_summary(
                     "mrl", t[ok], alpha_ci, bound, scale=log_scale
+                )
+                _peaks.warn_if_left_out(
+                    self,
+                    found,
+                    lambda m: m.mrl(t[ok]),
+                    "the mean residual life",
+                    alpha_ci,
+                    bound,
                 )
             elif kind := self._boot_kind(method):
                 from . import _bootstrap
@@ -5935,6 +6042,14 @@ class Parametric(
                         scale=self._rmst_scale(float(tau_i)),
                     )
                     out[i] = onp.ravel(found)
+            _peaks.warn_if_left_out(
+                self,
+                out,
+                lambda m: m._rmst_values(t),
+                "the restricted mean",
+                alpha_ci,
+                bound,
+            )
         elif kind := self._boot_kind(method):
             from . import _bootstrap
 
