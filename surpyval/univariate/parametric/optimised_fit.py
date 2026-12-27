@@ -253,6 +253,13 @@ class _BestExists:
                 self.answer = False
         return self.answer
 
+    def is_asked_first(self, seeks: bool) -> None:
+        """Ask it before a warning says that there is none, of a fit that
+        ``seeks`` its answer."""
+        if seeks and not maximum_warnings_quiet():
+            # (a refit whose caller reads its label is left as it ends)
+            ask_first(self)
+
     @property
     def known(self) -> bool:
         """Whether it was asked, and is so."""
@@ -1132,9 +1139,7 @@ turnbull_estimator, hr
         seeks = how == "MLE" and not results.pop("_proven", False)
         forget_no_maximum()
         exists = _BestExists(model, results)
-        if seeks and not maximum_warnings_quiet():
-            # (a refit whose caller reads its label is left as it ends)
-            ask_first(exists)
+        exists.is_asked_first(seeks)
         if how == "MLE" and not seeks and maximum == "verified":
             # (a proven maximum can still be all but level along a line)
             self._warn_if_nearly_level(results)
@@ -1213,26 +1218,18 @@ turnbull_estimator, hr
             maximum = "no finite maximum"
         # Where a best answer is shown to exist all the same, it is looked
         # for from other starts, and nobody is told that there is none
-        if maximum == "no finite maximum" and exists.known:
-            looked, higher, near = self._from_elsewhere(
-                surv_data, results, (offset, zi, lfp), fixed, heuristic, hr
-            )
-            if higher is not None and higher.maximum in PASSED_CHECKS:
-                return higher
-            advice = "try another `init`, or compare a simpler distribution"
-            if higher is not None:
-                start = ", ".join(f"{v:.6g}" for v in near)
-                advice = f"a higher point is near init=[{start}]"
-            elif not looked:
-                advice = "try another `init`"
-            unbeaten = looked and higher is None
-            model._stopped_short = "unbeaten" if unbeaten else "short"
-            maximum = "unverified"
-            warn_unverified(
-                "The maximum-likelihood search",
-                known=STOPPED_SHORT[model._stopped_short],
-                advice=advice,
-            )
+        higher, maximum = self._unless_one_exists(
+            model,
+            results,
+            maximum,
+            exists,
+            (offset, zi, lfp),
+            fixed,
+            heuristic,
+            hr,
+        )
+        if higher is not None:
+            return higher
         # A maximum the search verified can be a lower one, with a limit
         # of the family above it.
         if (
@@ -1305,26 +1302,7 @@ turnbull_estimator, hr
         if not hasattr(model, "optimizer"):
             model.optimizer = _optimizer_label(how, results.get("res"))
 
-        # A fit must never hand back a non-finite parameter. When the
-        # optimiser fails, the reported parameters are the initial guess
-        # (#261), so any initialiser that produced a nan or an inf had
-        # it laundered into what looked like a fitted model: an offset
-        # Gamma on a tied sample returned ``(inf, inf)`` in silence. The
-        # initialisers that could do that are fixed, but this is the
-        # backstop, since a non-finite parameter is never a valid answer
-        # whatever produced it.
-        _params = np.atleast_1d(np.asarray(model.params, dtype=float))
-        _extra = [
-            getattr(model, name, None) for name in ("gamma", "lfp_p", "f0")
-        ]
-        _extra = [float(v) for v in _extra if v is not None]
-        if not (np.isfinite(_params).all() and np.isfinite(_extra).all()):
-            raise ValueError(
-                f"{self.name} fit produced non-finite parameters "
-                f"({np.asarray(model.params)}). The optimiser did not "
-                f"reach a valid solution; check the data for degenerate "
-                f"or extreme values."
-            )
+        self._refuse_what_is_not_finite(model)
 
         # Only maximum likelihood and the closed forms report a
         # log-likelihood, because only they compute one on the way to
@@ -1400,6 +1378,68 @@ turnbull_estimator, hr
                 for v, (low, high) in zip(start, self.bounds)
             )
         ]
+
+    def _refuse_what_is_not_finite(self, model: Parametric) -> None:
+        """Raise ``ValueError`` for a model with a parameter that is not a
+        finite number."""
+        # A fit must never hand back a non-finite parameter. When the
+        # optimiser fails, the reported parameters are the initial guess
+        # (#261), so any initialiser that produced a nan or an inf had
+        # it laundered into what looked like a fitted model: an offset
+        # Gamma on a tied sample returned ``(inf, inf)`` in silence. The
+        # initialisers that could do that are fixed, but this is the
+        # backstop, since a non-finite parameter is never a valid answer
+        # whatever produced it.
+        _params = np.atleast_1d(np.asarray(model.params, dtype=float))
+        _extra = [
+            getattr(model, name, None) for name in ("gamma", "lfp_p", "f0")
+        ]
+        _extra = [float(v) for v in _extra if v is not None]
+        if not (np.isfinite(_params).all() and np.isfinite(_extra).all()):
+            raise ValueError(
+                f"{self.name} fit produced non-finite parameters "
+                f"({np.asarray(model.params)}). The optimiser did not "
+                f"reach a valid solution; check the data for degenerate "
+                f"or extreme values."
+            )
+
+    def _unless_one_exists(
+        self,
+        model: Parametric,
+        results: dict,
+        maximum: str,
+        exists: _BestExists,
+        options: tuple[bool, bool, bool],
+        fixed: dict[str, float] | None,
+        heuristic: str,
+        hr: float,
+    ) -> tuple[Parametric | None, str]:
+        """For a search that ended with ``"no finite maximum"`` where a best
+        answer is shown to exist: the better fit from another start that
+        passes its checks (:meth:`_from_elsewhere`), or ``None`` and
+        ``"unverified"``, with a warning that the search stopped short. For
+        any other, ``None`` and its ``maximum``."""
+        if maximum != "no finite maximum" or not exists.known:
+            return None, maximum
+        looked, higher, near = self._from_elsewhere(
+            model.surv_data, results, options, fixed, heuristic, hr
+        )
+        if higher is not None and higher.maximum in PASSED_CHECKS:
+            return higher, higher.maximum
+        advice = "try another `init`, or compare a simpler distribution"
+        if higher is not None:
+            start = ", ".join(f"{v:.6g}" for v in near)
+            advice = f"a higher point is near init=[{start}]"
+        elif not looked:
+            advice = "try another `init`"
+        unbeaten = looked and higher is None
+        model._stopped_short = "unbeaten" if unbeaten else "short"
+        warn_unverified(
+            "The maximum-likelihood search",
+            known=STOPPED_SHORT[model._stopped_short],
+            advice=advice,
+        )
+        return None, "unverified"
 
     def _from_elsewhere(
         self,
