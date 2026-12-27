@@ -64,3 +64,5 @@ import SurpyvalProofs.GompertzStrip
 import SurpyvalProofs.LogisticPath
 import SurpyvalProofs.LogisticEntry
 import SurpyvalProofs.OneNumber
+import SurpyvalProofs.UnitsCount
+import SurpyvalProofs.UnitsFar

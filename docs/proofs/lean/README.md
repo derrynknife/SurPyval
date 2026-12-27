@@ -35,6 +35,7 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 | If one Weibull is more likely than all with either of two shapes, and its shape is between them, there is a peak between them. | Any rows, any truncation, if every shape has a best scale | `exists_peak_between` | `Between.lean` |
 | There is no limit to the number of peaks: for every `K` some data give at least `K`. | Units found failed and units still running, some in windows closed on both sides | `many_peaks` | `ManyPeaks.lean` |
 | 200 given units have at least three peaks. | The table of Theorem 7 of `counting_peaks.rst` | `three_peaks` | `ThreePeaks.lean` |
+| **Those 200 units have exactly three peaks**, with shapes between 0.12 and 0.137, between 0.88 and 0.93, and between 4.3 and 4.9. | The same 200 units | `exactly_three`, `three_exactly` | `CountOf200.lean` |
 | Those 200 units have a best answer. One of them is a peak, and all have a shape between 0.89 and 0.92. So neither the peak below 0.4 nor the one above 2 in `three_peaks` is the best. | The same 200 units | `best_of_200` | `BestOf200.lean` |
 | A ceiling over a strip of shapes, for all scales at once: the value in the middle, the most that it rises along a line of rates, and what a better rate adds. These are the numbers SurPyval works out. | Any rows, any truncation | `ceiling_over_strip` | `CeilingRows.lean` |
 | A ceiling for all small shapes, from bounds at one rate for each. | The same | `ceiling_small_shapes` | `CeilingNumbers.lean` |
@@ -50,7 +51,7 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 | **With one parameter there is one peak at most**, over the scale at any shape that is held: the Exponential (shape 1) and the Rayleigh (shape 2). | Any rows, any truncation | `one_scale_top` | `OneNumber.lean` |
 | When there is a best Exponential, or Rayleigh: exactly if some row starts after its window does, and either a unit is known to have failed in a window without an end, or `sum n ((l + r) / 2 - (p + q) / 2)` over the windows with an end, less `sum n (p - l)` over the others, is above 0 (all ends as `x`, or `x^2`). | The same | `exponential_best_iff`, `rayleigh_best_iff`; at any shape `one_scale_iff` | `OneNumber.lean` |
 | **A LogLogistic, and a Logistic, with one entry age for all, has one peak at most**, and it is the best answer. | Failures at known ages and units still running, all under watch from the same age on | `loglogistic_flat_best`, `loglogistic_top_best`; `logistic_flat_best`, `logistic_top_best` | `LogisticEntry.lean` |
-| When there is one: exactly if `a0 < H`, and not all failures are at the greatest age at which anybody was seen. `H` is the number of failures over the sum of the `log(x / l)`, and `a0` the root of `sum n (1 + d) (x / l)^(-a0) = sum n`, `d = 1` for a failure. The page has `D > 0` for `a0 < H`: that is the same. | The same | `loglogistic_best_iff`, `logistic_best_iff`; in the page's words `loglogistic_best_iff_page`, `logistic_best_iff_page` | `LogisticEntry.lean` |
+| When there is one: exactly if `a0 < H`, and not all failures are at the greatest age at which anybody was seen. `H` is the number of failures over the sum of the `n log(x / l)`, and `a0` the root of `sum n (1 + d) (x / l)^(-a0) = sum n`, `d = 1` for a failure; for the Logistic `x - l` is in the place of `log(x / l)`. The page has `D > 0` for `a0 < H`: that is the same. | The same | `loglogistic_best_iff`, `logistic_best_iff`; in the page's words `loglogistic_best_iff_page`, `logistic_best_iff_page` | `LogisticEntry.lean` |
 | On complete data the best shape is the one root above 0 of `P(b)`, a sum over the failures, and there is one best Weibull. | Failures at known ages, watched from the start, with counts or weights, at two different ages | `complete_best_iff`, `complete_best_unique`, `shapeP_root` | `CompleteWeibull.lean` |
 | Newton's steps on `P` from any shape that is not below the best one never pass it, never rise, and go to it. So they need no check. | The same | `newton_from_above`, `shapeP_bend` | `CompleteWeibull.lean` |
 | Where to start: with `M` the largest log age less the mean and `N` the number of failures, the best shape is between `1 / M` and `(1 + log N) / M`; and a formula makes a shape that is too small one that is not. | The same; whole counts for the upper bound | `shape_bounds`, `shape_bound_count`, `from_below` | `CompleteWeibull.lean` |
@@ -124,8 +125,8 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 - The ceiling for a Gumbel and a GumbelLEV. A Gumbel is a
   Weibull on `exp(y)`. A GumbelLEV is one with the ages turned round; but then a failure at the end of its window is one at the start of it, which the
   theorems do not allow (`Row.Legal`).
-- How many peaks one curve has, for given data. `three_peaks` shows three, not that there are no more, and `best_of_200` that no other
-  shape has a better answer.
+- How many peaks one curve has, for data other than the 200 units: `exactly_three` is for those. Theorems 16 and 17 of `counting_peaks.rst`, the two ends for any rows, are not in Lean, nor Theorem 18 for any rows. For the 200 units the ends are done by hand and the strips by
+  `UnitsCount.lean`.
 - How high the limits of `ph_best_iff_reaches_every_limit` are, for given data, and a condition on the rows alone. Each is the likelihood of a smaller problem that has to be
   solved. Of `truncated_regressions.rst` Corollaries 5, 7, 10 and 11 (b) and (c), Theorem 15 (c), and the second and third part of Corollary 9 are not in Lean, nor that the
   edge has one best law.
@@ -196,7 +197,7 @@ shape and `log k` the log of the hazard at the log age 0. (The code moves and sc
 - `SurpyvalProofs/ThreePeaks.lean`, `three_peaks`: Theorem 7 of `counting_peaks.rst`. On the 200 units of its table the likelihood
   of a Weibull has at least three peaks, with shapes between 1/20 and 2/5, between 2/5 and 2, and between 2 and 8. The numbers are
   enclosed by interval arithmetic that Lean checks (`dyadic_interval`), so nothing rests on a program outside it. That there are
-  no more than three is not proven.
+  no more than three is `CountOf200.lean`.
 - `SurpyvalProofs/Ceiling.lean`: first forms of Theorems 10a and 10b of `counting_peaks.rst`, those that the 200 units need: `line_ceiling` with
   `max(K, 0)`, `gain_ceiling` for `f < 1`, the two together (`strip_ceiling`), and strips that follow each other (`strips_cover`: up to the last
   end, and without it).
@@ -223,6 +224,10 @@ shape and `log k` the log of the hazard at the log age 0. (The code moves and sc
   spread, and its curve is concave all along (`Sample.path_falls`). The mirror image (units found failed, seen up to the same age) and Theorem 7b are not in Lean.
 - `SurpyvalProofs/OneNumber.lean`: **Theorem 19 of `counting_peaks.rst`**, for a Weibull with any shape that is held, and so for the Exponential and the Rayleigh.
 - `SurpyvalProofs/UnitsStrip.lean`, `units_strip`: such a strip for the 200 units, with the numbers it asks for.
+- `SurpyvalProofs/UnitsCount.lean`, `UnitsFar.lean`, `CountTactics.lean`, `CountStripsA.lean` to `CountStripsD.lean`, `CountOf200.lean`: **the 200 units have exactly three peaks** (`exactly_three`). A peak is a point at which both slopes are 0. By hand, there is none for a
+  shape up to 1/100 (`small_end`) or from 5.5 on (`steep_end`). Some 140 strips do the rest. On each the best rate is shut in a band about a line, and there either the slope along the line is not 0 (`no_flat`), or the likelihood bends up along it (`no_top`), or it is strictly concave in
+  the shape and the log of the rate together, so that there is one such point at most (`one_flat`). That is Theorem 18 (c) with the band in the place of the curve. Nothing rests on a program: Lean checks every number. It takes six minutes with two processes, so `lake build` leaves the last six files out:
+  `lake build SurpyvalProofs.CountOf200` checks them.
 - `SurpyvalProofs/BestOf200.lean`, `best_of_200`: **the best answer of the 200 units is proven, not only found.** The shapes up to 1/40 and
   from 3 are done by hand, and 61 strips do the rest but for 0.89 to 0.92. No program is believed. It takes two minutes and 5 GB, so
   `lake build` leaves it out: `lake build SurpyvalProofs.BestOf200` checks it. For other data the theorems are
@@ -337,5 +342,5 @@ and 391 for `OneLookPH.lean`. The log-likelihoods of
 Lean 4.37.1 prints for each of these theorems `depends on axioms: [propext, Classical.choice, Quot.sound]`, the three that all of
 Mathlib rests on.
 
-With Lean installed, `lake exe cache get` and `lake build` check them, all but `BestOf200.lean`. `#print axioms` at the end of a file must not
+With Lean installed, `lake exe cache get` and `lake build` check them, all but `BestOf200.lean` and `CountOf200.lean` with its strips. `#print axioms` at the end of a file must not
 name `sorryAx`, which would stand for a step left out.
