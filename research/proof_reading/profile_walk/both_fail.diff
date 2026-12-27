@@ -1,0 +1,13 @@
+diff --git a/surpyval/univariate/regression/_baseline_profile.py b/surpyval/univariate/regression/_baseline_profile.py
+index 9860bf84b..8a96d0546 100644
+--- a/surpyval/univariate/regression/_baseline_profile.py
++++ b/surpyval/univariate/regression/_baseline_profile.py
+@@ -427,7 +427,7 @@ def walk_profile(
+         if not np.isfinite(from_log(w)):
+             return _run_off(points, j, one_sided, floors, tol)
+         # (far out a shorter step is the better answer to a line that fails)
+-        near = walked <= FEWEST_EFOLDS
++        near = True
+         found = towards(points, w, near)
+         risen = None
+         for left in (2, 1, 0):
