@@ -1974,8 +1974,8 @@ class ParametricRegressionModel(
         >>> Z = np.random.binomial(1, 0.5, 100).reshape(-1, 1)
         >>> x = Weibull.random(100, 10, 2) * np.exp(-0.5 * Z[:, 0])
         >>> model = WeibullPH.fit(x, Z)
-        >>> model.Hf([1, 2, 3], [[0], [0], [1]]).round(4)
-        array([0.0189, 0.0638, 0.2972])
+        >>> model.Hf([1, 2, 3], [[0], [0], [1]]).round(5)
+        array([0.01895, 0.0638 , 0.29716])
         """
         return self._eval(self.model.Hf, x, Z, 0.0, grid)
 

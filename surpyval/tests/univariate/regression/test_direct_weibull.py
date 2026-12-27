@@ -279,6 +279,21 @@ def test_a_law_of_the_users_own_is_searched_for(monkeypatch):
     assert fitter.fit(x, Z, c=c, n=n).optimizer is None
 
 
+def test_a_likelihood_that_is_not_finite_there_is_searched_for():
+    """The family's own functions overflow at the best place: the fit is not
+    refused for it."""
+    x = [5.414904391518898, 2.9227211786776595, 13.01592071998769]
+    x += [5.728697177906962, 4.491333104484747, 3.4003165602213103]
+    x += [12.898066012082769, 11.47725606955346]
+    Z = [-0.011140743618742269, 0.023255815945235205, -0.0026576248871232225]
+    Z += [-0.00229871829866726, -0.00371139746571155, 0.00026887280173282154]
+    Z += [-0.002552687379752684, -0.005687338107598999]
+    n = [100, 10000, 100000, 1, 10, 1, 10, 10]
+    with pytest.warns(UserWarning):
+        fit = sp.WeibullAFT.fit(x, Z, n=n)
+    assert fit.maximum == "unverified" and fit.optimizer is None
+
+
 def test_looks_alone_are_searched_for():
     """Units that had failed or not by one age each: the best shape can be
     0, which Theorem 2 leaves out."""

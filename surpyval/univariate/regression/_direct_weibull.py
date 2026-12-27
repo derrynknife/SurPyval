@@ -307,11 +307,11 @@ def solve(
     --------
     >>> from surpyval import SurpyvalData, Weibull
     >>> from surpyval.univariate.regression._direct_weibull import solve
-    >>> data = SurpyvalData([3, 5, 8, 9, 4, 6], c=[0, 0, 0, 1, 0, 0])
-    >>> data.add_covariates([[0.0], [0], [0], [1], [1], [1]])
+    >>> data = SurpyvalData([3, 4, 5, 6, 8, 9], c=[0, 0, 0, 0, 0, 1])
+    >>> data.add_covariates([[0.0], [1], [0], [1], [0], [1]])
     >>> found = solve("Proportional Hazard", Weibull, data)
     >>> found.params.round(3).tolist(), found.evaluations < 10
-    ([6.55, 2.96, -0.413], True)
+    ([5.938, 2.648, -0.785], True)
     """
     if kind not in (PROPORTIONAL_HAZARD, ACCELERATED_FAILURE_TIME):
         return None

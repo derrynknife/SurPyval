@@ -3906,7 +3906,7 @@ def _without_a_search(
             return None
         value = float(make_objective(fitter, data, inv_trans, const)(x))
     size = max(abs(value), float(np.sum(data.n)), 1.0)
-    if not abs(value - found.neg_ll) <= 1e-8 * size:
+    if not (np.isfinite(value) and abs(value - found.neg_ll) <= 1e-8 * size):
         return None
     res = OptimizeResult(
         x=x,
