@@ -16,6 +16,7 @@ from surpyval.multivariate import (
     Gumbel,
     Independence,
     Joe,
+    MultivariateSurpyvalData,
     StudentT,
 )
 from surpyval.multivariate.parametric.copula._proof import rows_of
@@ -23,6 +24,7 @@ from surpyval.multivariate.parametric.copula._regression_engine import (
     Series,
 )
 from surpyval.multivariate.parametric.copula._small_windows import SMALL
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 mp = pytest.importorskip("mpmath")
 
@@ -90,6 +92,9 @@ def _exact(name, theta, codes, points, windows, digits=DIGITS):
             return C(b, d) - C(a, d) - C(b, c) + C(a, c)
 
         ends, scale = [], mp.mpf(1)
+        whole = [
+            tuple(_margin(d, t)[0] for t in w) for d, w in enumerate(windows)
+        ]
         for d, (code, (x, low, high)) in enumerate(zip(codes, points)):
             F, f = _margin(d, x)
             if code == 0:
@@ -100,14 +105,12 @@ def _exact(name, theta, codes, points, windows, digits=DIGITS):
             else:
                 ends.append(
                     {
-                        1: (F, mp.mpf(1)),
-                        -1: (mp.mpf(0), F),
+                        # (a censored value lies inside its window)
+                        1: (F, whole[d][1]),
+                        -1: (whole[d][0], F),
                         2: (_margin(d, low)[0], _margin(d, high)[0]),
                     }[code]
                 )
-        whole = [
-            tuple(_margin(d, t)[0] for t in w) for d, w in enumerate(windows)
-        ]
         return float(mp.log(scale * box(*ends) / box(*whole)))
 
 
@@ -119,18 +122,11 @@ def _points(window):
 
 
 def _prepared(copula, codes, points, windows):
-    one = np.ones(1)
+    x, xl, xr = np.array(points, dtype=float).T[:, None]
+    t = np.array([[(w[0] or -np.inf, w[1]) for w in windows]])
+    data = MultivariateSurpyvalData(x, np.array([codes]), t=t, xl=xl, xr=xr)
     return [
-        copula._prepare_dim(
-            MARGINS[d],
-            one * points[d][0],
-            np.array([codes[d]]),
-            one * points[d][1],
-            one * points[d][2],
-            one * (windows[d][0] if windows[d][0] > 0 else -np.inf),
-            one * windows[d][1],
-        )
-        for d in range(2)
+        copula._prepare_dim(MARGINS[d], *data.dimension(d)) for d in range(2)
     ]
 
 
@@ -214,24 +210,24 @@ def test_an_interval_against_the_cdf_in_exact_arithmetic(
 ELLIPTICAL = [
     (Gaussian, 0.5, "middle", "middle", (0, 0), 39.24930707962565),
     (Gaussian, 0.5, "middle", "late", (0, 2), 18.951445933140427),
-    (Gaussian, 0.5, "late", "late", (1, 0), -1.6328920350086948),
-    (Gaussian, 0.5, "late", "past", (1, 1), -1.554179797482144),
+    (Gaussian, 0.5, "late", "late", (1, 0), -1.7207591044569341),
+    (Gaussian, 0.5, "late", "past", (1, 1), -1.6524916614143417),
     (Gaussian, 0.5, "past", "past", (0, 1), 0.40378095836966477),
     (Gaussian, 0.5, "early", "none", (2, 1), -33.47242384924732),
     (Gaussian, 0.5, "early", "early", (2, 2), -1.3868119877705023),
     (Gaussian, 0.5, "past", "none", (1, -1), -29.697174257923308),
     (Gaussian, -0.8, "middle", "middle", (0, 0), 39.2493070804358),
     (Gaussian, -0.8, "middle", "late", (0, 2), 18.932123055043782),
-    (Gaussian, -0.8, "late", "late", (1, 0), -6.157333175819153),
-    (Gaussian, -0.8, "late", "past", (1, 1), -6.874768579270773),
+    (Gaussian, -0.8, "late", "late", (1, 0), -6.157476280728753),
+    (Gaussian, -0.8, "late", "past", (1, 1), -6.874962144606498),
     (Gaussian, -0.8, "past", "past", (0, 1), -1.7105716434106994),
     (Gaussian, -0.8, "early", "none", (2, 1), -0.7016459214734364),
     (Gaussian, -0.8, "early", "early", (2, 2), -2.5323900464712032),
     (Gaussian, -0.8, "past", "none", (1, -1), -0.8665843526649161),
     (StudentT, 0.5, "middle", "middle", (0, 0), 39.24930707963895),
     (StudentT, 0.5, "middle", "late", (0, 2), 18.95131396681891),
-    (StudentT, 0.5, "late", "late", (1, 0), -1.976295551002235),
-    (StudentT, 0.5, "late", "past", (1, 1), -1.555447036783453),
+    (StudentT, 0.5, "late", "late", (1, 0), -2.029285733845433),
+    (StudentT, 0.5, "late", "past", (1, 1), -1.6534641610083403),
     (StudentT, 0.5, "past", "past", (0, 1), 0.4185295751993876),
     (StudentT, 0.5, "early", "none", (2, 1), -2.768487200616393),
     (StudentT, 0.5, "early", "early", (2, 2), -1.4446036876660964),
@@ -540,3 +536,115 @@ def test_two_windows_of_every_width(copula, name, theta, width):
                 _exact(name, theta, codes, points, windows), abs=1e-8
             )
         )
+
+
+#: Values far in a margin's tail, no window about them
+FAR_VALUES = {"late": 30.0, "later": 90.0, "early": 1e-13, "body": 0.8}
+
+
+@pytest.mark.parametrize("second", FAR_VALUES)
+@pytest.mark.parametrize("first", ["late", "later", "early"])
+@pytest.mark.parametrize(
+    "copula, name, theta", FAMILIES, ids=lambda p: str(p)[:12]
+)
+def test_values_far_in_the_tails_against_the_cdf(
+    copula, name, theta, first, second
+):
+    # Each margin was read as if no fewer than one in 1e10 went that far
+    points = [(FAR_VALUES[k],) * 3 for k in (first, second)]
+    windows = [WINDOWS["none"]] * 2
+    params = [] if theta is None else [theta]
+    for a in (0, 1, -1):
+        for b in (0, 1, -1):
+            assert _taken(copula, params, (a, b), points, windows) == (
+                pytest.approx(
+                    _exact(name, theta, (a, b), points, windows),
+                    rel=1e-10,
+                    abs=1e-9,
+                )
+            ), (a, b)
+
+
+@pytest.mark.parametrize(
+    "codes, value", [((1, 1), 70.0), ((0, 1), 70.0), ((0, 0), 70.0)]
+)
+def test_pairs_still_running_long_after_the_others(codes, value):
+    # By hand: S(30) S(40) of two unit exponentials, and their densities the
+    # same. It was 46.05 for a pair censored there, twice the log of 1e10
+    unit = sp.Weibull.from_params([1.0, 1.0])
+    model = Independence.fit(
+        np.array([[30.0, 40.0]] * 3),
+        c=np.array([codes] * 3),
+        margins=[unit, unit],
+    )
+    assert model.neg_ll() == pytest.approx(3 * value, rel=1e-13)
+
+
+def test_a_time_at_the_start_of_the_lives_is_as_it_was():
+    unit = sp.Exponential.from_params([1.0])
+    dim = Clayton._prepare_dim(
+        unit,
+        np.zeros(1),
+        np.zeros(1, dtype=int),
+        *[np.zeros(1)] * 2,
+        np.array([-np.inf]),
+        np.array([np.inf]),
+    )
+    assert "windows" not in dim
+
+
+def test_a_regressions_margin_reads_its_tails_as_a_plain_one():
+    # (at a covariate of 0 the hazards are the baseline's)
+    x, none = np.array([90.0, 1e-13, 0.8]), np.full(3, np.inf)
+    dimension = (x, np.array([1, 0, -1]), x, x, -none, none)
+    series = Series(sp.PH(sp.Weibull), np.zeros((3, 1)))
+    got = series.at(np.array([*WEIBULLS[0], 0.4])).prepare(*dimension)
+    plain = Clayton._prepare_dim(MARGINS[0], *dimension)
+    assert got["small"].tolist() == [True, True, False]
+    np.testing.assert_array_equal(got["small"], plain["small"])
+    np.testing.assert_allclose(
+        got["windows"]["z"][:2], plain["windows"]["z"][:2], rtol=1e-13
+    )
+
+
+#: Rows on which a Clayton's likelihood has no highest point, and which hold
+#: values far in a margin's tail, or a window next to nothing: each seen in
+#: one series, the other running past an earlier age; and both on one line
+RUN_OFF = {
+    "limit": ([[2, 1e-12], [3, 1e-9], [1e-12, 2], [1e-9, 3]], True, None),
+    "unbounded": ([[0.5, 0.5], [2, 2], [22, 22]], False, None),
+    "late entry": ([[0.5, 0.5], [2, 2], [22, 22.0]], False, 11.0),
+}
+
+
+@pytest.mark.parametrize("start", [None, [0.01], [1.0], [50.0]])
+@pytest.mark.parametrize("rows", RUN_OFF)
+def test_values_far_in_the_tails_keep_a_proof_of_no_maximum(rows, start):
+    # The proof asks which of a row's two is the larger, not how likely it is
+    x, censored, entry = RUN_OFF[rows]
+    x = np.array(x, dtype=float)
+    c = (x < 0.1).astype(int) if censored else np.zeros(x.shape, int)
+    unit = sp.Weibull.from_params([1.0, 1.0])
+    t = np.full((*x.shape, 2), [0.0, np.inf])
+    if entry is not None:
+        t[-1, :, 0] = entry
+    with pytest.raises(NoFiniteMaximumError, match="same (order|probability)"):
+        Clayton.fit(x, c=c, t=t, margins=[unit, unit], init=start)
+
+
+def test_a_value_cut_off_is_not_proven_by_its_number():
+    # (the proof of the highest point reads the numbers; from 1e-10 on they
+    # are not the row's)
+    for far, covered in ((32.0, True), (45.0, False)):
+        x = np.array([0.8, 1.7, far])
+        none = np.full(3, np.inf)
+        dims = [
+            Clayton._prepare_dim(
+                MARGINS[1], y, np.zeros(3, dtype=int), y, y, -none, none
+            )
+            for y in (x, x[[1, 0, 2]])
+        ]
+        assert dims[0]["small"][2]
+        found = rows_of(dims, np.ones(3), False, False)
+        assert (found is not None) == covered
+        assert rows_of(dims, np.ones(3), False, False, order=True)

@@ -58,11 +58,11 @@
      - No combination of the coefficients separates the outcomes. *Exact, argued.*
      - Condition checked, fit argued
    * - ``CoxPH``, any ties, strata, late entry and weights; ``CompetingRisksProportionalHazards``, ``FineGray``, ``MultiStateProportionalHazards``, ``AndersenGill`` and the other stacked models
-     - An event, and no combination of the covariates for which, at every event time, those that fail have the largest value of all at risk, and some other unit once a smaller one. (With exact or Kalbfleisch-Prentice ties: each that fails has a value at least that of every unit that survives it.) *Exact, argued.*
-     - Condition checked, fit argued
+     - An event, and no combination of the covariates for which, at every event time, those that fail have the largest value of all at risk, and some other unit once a smaller one. (With exact or Kalbfleisch-Prentice ties: each that fails has a value at least that of every unit that survives it.) *Exact* (proven: :doc:`Theorem 2 </proofs/cox>`, :doc:`Theorem 4 </proofs/cox>`).
+     - Condition checked, fit shown to be the best (proven: :doc:`Theorem 7 </proofs/cox>`, :doc:`Theorem 8 </proofs/cox>`)
    * - ``CoxPH.fit_case_cohort`` and ``fit_nested_case_control``
-     - As for ``CoxPH``, but not worked out in advance
-     - Fit argued
+     - As for ``CoxPH`` (proven: :doc:`Theorem 4 </proofs/cox>`). With ``self-prentice`` and ``borgan-i``, no combination of the covariates by which the cases together gain at least as much as they lose, each measured from the highest of the subcohort at risk with it, unless the combination tells nothing (proven: :doc:`Theorem 5 </proofs/cox>`). Not worked out in advance
+     - Data shown to have no best answer are refused. Fit shown to be the best (proven: :doc:`Theorem 7 </proofs/cox>`)
    * - ``IntervalCoxPH``, ``CoxPH`` by its full likelihood
      - No combination of the covariates separates the units known to have failed by some time from those known to be running then or later. *Exact* without truncation (proven: :doc:`Theorem 1 </proofs/semiparametric>`); with late entry, for failures at known ages (proven: :doc:`Theorem 2 </proofs/semiparametric>`). Else *enough*, with each failure compared only with units running through its whole interval (proven: :doc:`Theorem 5 </proofs/semiparametric>`)
      - Condition checked. Fit shown to be the best (proven: :doc:`Theorem 3 </proofs/semiparametric>`, :doc:`Theorem 3a </proofs/semiparametric>`, :doc:`Theorem 3b </proofs/semiparametric>`, :doc:`Theorem 7 </proofs/semiparametric>`), but where a unit entered inside the interval of a failure (then by ``maximum_check()``, with one covariate or two: proven: :doc:`Theorem 5 </proofs/semiparametric>`, :doc:`Theorem 9 </proofs/semiparametric>`), where a failure of another cause may lie in it, or with right truncation: open
