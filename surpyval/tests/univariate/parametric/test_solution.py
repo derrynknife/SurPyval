@@ -119,7 +119,8 @@ def test_where_there_is_no_peak_there_is_no_table(model):
 FIRST = "Proofs That a Fit Has a Solution: Theorems 1, 2 and 3"
 LATE_7, NORMAL = "proofs/truncated: Theorem 7", "proofs/truncated: Theorem 8"
 GAMMA = "proofs/gamma_beta_gompertz: Theorem 7"
-ONE = "proofs/counting_peaks: Theorem 2"
+ONE = "proofs/counting_peaks: Theorems 2 and 19"
+COUNTED = "proofs/counting_peaks: Theorems 1, 2, 16, 17 and 18"
 
 
 @pytest.mark.parametrize(
@@ -134,9 +135,10 @@ ONE = "proofs/counting_peaks: Theorem 2"
         ("Gompertz", {**SOME, **LATE}, "at most", GAMMA),
         ("Gamma", SOME, "at most", GAMMA),
         ("InverseGaussian", SOME, "at most", GAMMA),
-        ("Exponential", {"tr": 40}, "at most", ONE),
-        ("Weibull", {"tr": 20}, "at least", ""),
-        ("GumbelLEV", LATE, "at least", ""),
+        ("Exponential", {"tr": 40}, "exactly", ONE),
+        ("Weibull", {"tr": 20}, "exactly", COUNTED),
+        ("GumbelLEV", LATE, "exactly", COUNTED),
+        ("LogNormal", {"c": [-1, 0, 1, 0, 1], **LATE}, "at least", ""),
     ],
 )
 def test_one_peak_and_how_that_is_known(name, data, how, theorem):
@@ -172,7 +174,9 @@ def test_a_found_failed_row_ends_the_proof_for_late_entry():
     # (``proofs/truncated``, Theorem 9a: there can be two peaks)
     data = {"x": X, "c": [0, 0, -1, 0, 1], "tl": [0, 3, 3, 0, 3]}
     model = _quietly(sp.Weibull.fit, **data)
-    assert model.solution.count_optima().how == "at least"
+    assert table.one_at_most(model) == ""
+    # (so they are counted, one sample at a time)
+    assert model.solution.count_optima().theorem == COUNTED
 
 
 def test_all_units_seen_late_have_a_best_answer_only_above_the_middle():
@@ -346,7 +350,7 @@ def test_the_print(three):
         "  Status             : verified",
         "  Best answer exists : yes, argued",
     ]
-    assert lines[-2].endswith("3 found, and there can be more")
+    assert lines[-2].endswith("there can be more: count_optima() counts them")
     assert lines[-1] == (
         "The next has a relative likelihood of 0.50: compare() sets them side "
         "by side."

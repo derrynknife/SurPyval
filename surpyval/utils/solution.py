@@ -113,6 +113,8 @@ class HasOptima:
     _optima_of: "npt.NDArray | None" = None
     #: A number that was proven, and is remembered
     _optima_proven: "OptimaCount | None" = None
+    #: Whether a count showed that the fit is at none of its optima
+    _fit_at_none: bool = False
     #: Whether the parameters were set by hand before the model was saved
     _was_changed: bool = False
 
@@ -147,11 +149,17 @@ class HasOptima:
         return self._n_optima if known is None else known.number
 
     def _other_optima(self) -> "list[Optimum]":
-        return [Optimum(peak.params, peak.below) for peak in self._other_peaks]
+        # (from the fit, or where that is at none from the best of them)
+        best = 0.0
+        if self._fit_at_none:
+            best = min((p.below for p in self._other_peaks), default=0.0)
+        return [Optimum(p.params, p.below - best) for p in self._other_peaks]
 
     def _optima_in_words(self) -> str:
         """The number, for a print."""
         known = self._remembered()
+        if self._fit_at_none and known is not None:
+            return f"{known.how} {known.number}, proven; the fit is at none"
         if self._one_optimum_by() or (known is not None and known.number == 1):
             return "1, and no more by a theorem"
         if known is not None:
@@ -178,6 +186,8 @@ class HasOptima:
             entry["optima"] = {"number": number, "how": known.how}
             if known.theorem:
                 entry["optima"]["theorem"] = known.theorem
+            if self._fit_at_none:
+                entry["optima"]["fit_at_none"] = True
         if self._other_peaks:
             entry["other_peaks"] = [
                 {
@@ -198,6 +208,7 @@ class HasOptima:
             self._was_changed = True
             return
         self._n_optima = int(entry["number"])
+        self._fit_at_none = bool(entry.get("fit_at_none"))
         if entry.get("theorem"):
             self._optima_proven = OptimaCount(
                 self._n_optima,
@@ -244,7 +255,8 @@ class Solution:
         The optima that are known, the fit's own first and then the others,
         the highest first: the ``params`` of each, and how far its
         log-likelihood is ``below_best``, the fit's. Empty
-        where the fit ended at none.
+        where the fit ended at none, but for those that ``count_optima()`` has
+        found since: ``below_best`` is then from the best of them.
     n_optima : int or None
         How many are known. It is 1 where a theorem says that there is one at
         most, and else as many as were found; there can then be more.
@@ -274,7 +286,8 @@ class Solution:
       Status             : verified
       Best answer exists : yes, argued
       Within             : 1e-06 of the best log-likelihood
-      Optima             : 3 found, and there can be more
+      Optima             : 3 found, and there can be more: count_optima() \
+counts them
     The next has a relative likelihood of 0.50: compare() sets them side by \
 side.
     >>> table = model.solution.compare(at=100)
@@ -335,8 +348,10 @@ side.
             # (a model of several parts, or with no list of its parameters)
             return None
         others = getattr(self._model, "_other_optima", None)
-        first = Optimum(np.array(own, dtype=float), 0.0)
-        return [first, *(others() if others is not None else [])]
+        others = others() if others is not None else []
+        if getattr(self._model, "_fit_at_none", False):
+            return others
+        return [Optimum(np.array(own, dtype=float), 0.0), *others]
 
     @property
     def n_optima(self) -> "int | None":
@@ -348,7 +363,13 @@ side.
         """How many optima there are, and how sure that is.
 
         The number that a search finds is not the number there are: it can miss
-        one. So the answer says how it is known.
+        one. So the answer says how it is known. For a Weibull, Gumbel or
+        GumbelLEV on truncated data they are counted here, by a method that
+        misses none and is too slow for every fit: a second or so for 1,000
+        rows, and at most some 20 s, after which it gives up.
+        One that the fit's search had missed is then listed in ``optima``, and
+        is in :meth:`compare`; where the data do not rule it out a warning
+        says so, once. The model remembers the count, also when it is saved.
 
         Returns
         -------
@@ -370,11 +391,14 @@ side.
         >>> model.solution.count_optima().how
         'exactly'
 
-        The same ages of units that are only in the data because they failed
-        by 20. A search found one optimum, and no theorem says that it is
-        alone:
+        Ranges, and units seen only from some age on. A search found one
+        optimum, and no theorem says that it is alone:
 
-        >>> print(surv.Weibull.fit(x, tr=20).solution.count_optima())
+        >>> late = [[4, 9], [7, 7], [9, 9], [12, 30], [15, 15]]
+        >>> model = surv.LogNormal.fit(
+        ...     late, c=[2, 1, 0, 2, 0], tl=[2, 3, 3, 0, 3]
+        ... )
+        >>> print(model.solution.count_optima())
         at least 1 found
         """
         if self.measure is None:
@@ -490,6 +514,8 @@ side.
                 "this fit ended at none: its likelihood has no finite maximum "
                 "that the search found"
             )
+        elif self.optima == []:
+            why = "a count shows that these data give none"
         elif measure != "likelihood":
             why = f"this fit was made by another measure ({measure})"
         else:
