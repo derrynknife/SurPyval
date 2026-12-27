@@ -1745,10 +1745,10 @@ def _no_maximum_message(
     ``verdict``: its coefficients, its baseline's parameters (with their
     ``values`` by name, where given), or both."""
     if verdict.reason == _RARE:
-        named = [*verdict.baseline]
+        off = [*verdict.baseline]
         if verdict.runaway:
-            named.append(f"coefficient(s) {verdict.runaway}")
-        return _RARE.format(" and ".join(named)), _RARE_ADVICE
+            off.append(f"coefficient(s) {verdict.runaway}")
+        return _RARE.format(" and ".join(off)), _RARE_ADVICE
     if not verdict.runaway and not verdict.baseline:
         # (proven from the data, and not seen by the search)
         what = "these data are proven to have none"
@@ -3977,7 +3977,7 @@ def fit_log_linear(
                         with_the_answer(fun, verdict, data, fitter, fixed)
                     )
                     break
-            if only_near(peaks, float(verdict.res.fun)):
+            if peaks is not None and only_near(peaks, float(verdict.res.fun)):
                 place, columns = peaks.runs_off
                 scale = [name for _, name in free_baseline(fitter, fixed)][:1]
                 verdict = verdict._replace(
