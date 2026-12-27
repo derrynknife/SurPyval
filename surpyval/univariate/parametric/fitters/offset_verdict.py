@@ -158,7 +158,7 @@ def check_offset(model: Any) -> MaximumCheck:
             "the peaks of a likelihood with an offset are known only for a "
             "Gamma on failures alone, and for a Weibull, LogNormal and "
             "LogLogistic on failures, units still running and units found "
-            "failed by an age, without windows"
+            "failed by an age after the first failure, without windows"
         )
     if not known.peaks or known.params is None:
         return MaximumCheck.not_known(

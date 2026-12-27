@@ -448,8 +448,8 @@ now has to be below :math:`x`.
 :math:`T > 0` fixed, it tends to :math:`p(T)`, the highest value over :math:`(a, b)` of
 :math:`L(a, b) - (b - 1) T`, with :math:`L` the old log-likelihood at the offset :math:`x`: step
 2 of Theorem 6. (With two different ages :math:`L` falls without end as :math:`b \to 0`, where
-:math:`-(b - 1) T \le T`, and at least as fast as linearly as :math:`b` grows. So the highest
-value is at a point.)
+:math:`-(b - 1) T \le T`, and at least as fast as linearly as :math:`b` grows,
+as it is concave with a highest point. So the highest value is at a point.)
 
 *A new peak.* :math:`p(0) = P(x)` and :math:`p'(0) = -(b(x) - 1) < 0`, so :math:`p(T) < P(x)`
 for a small :math:`T > 0`. Fix it. :math:`P` is continuous at :math:`x`, so there is an offset
@@ -524,7 +524,7 @@ The peaks on the data in hand: a cover
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 *Weibull, LogNormal and LogLogistic on exact failures, running units and units found
-failed.* The whole range :math:`0 < v < \infty` is covered by three charts, with the
+failed by an age after* :math:`x_1`. The whole range :math:`0 < v < \infty` is covered by three charts, with the
 ages :math:`d` measured from :math:`x_1`:
 
 - *far*: :math:`s = 1 / v \in [0, 1]`, :math:`z = a + b y`, :math:`y = \log(1 + s d) /
