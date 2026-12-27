@@ -564,16 +564,19 @@ fit = ["proofs/truncated: Theorem 12", "proofs/counting_peaks: Theorem 13", "pro
 
 [[row]]
 section = "One sample, by maximum likelihood"
-models = "LogLogistic, Logistic, DiscreteWeibull"
+models = "LogLogistic, Logistic"
 data = "With truncation, any censoring"
 measure = "likelihood"
 exists = "tested"
 exists_on = "where the rows do not settle it, the fit has to beat the simpler laws"
 peaks = "no limit"
 peaks_on = "One at most: for the Logistic and LogLogistic, failures and units still running that all entered at one age"
-proven = "no"
+proven = "some"
+on = "any rows in any windows, up to about 1,000 different ages, where the ceiling over all the other laws comes out below the fit"
 on_request = "any"
 where = [
+    "univariate/parametric/fitters/_logistic_ceiling.py",
+    "univariate/parametric/fitters/_logistic_peaks.py",
     "univariate/parametric/fitters/_truncated_maximum.py",
     "univariate/parametric/fitters/windowed_proof.py",
     "Parametric Estimation",
@@ -594,7 +597,37 @@ just_short = [
 existence = ["proofs/truncated: Theorem 5"]
 none = ["proofs/truncated: Theorem 3", "proofs/truncated: Theorem 4", "proofs/truncated: Theorem 4a", "proofs/truncated: Theorem 7", "proofs/truncated: Theorem 7a", "proofs/truncated: Theorem 9"]
 peaks = ["proofs/truncated: Theorem 9a", "proofs/truncated: Theorem 10"]
+fit = ["proofs/truncated: Theorem 12", "proofs/logistic_peaks: Theorem 4", "proofs/logistic_peaks: Theorem 5", "proofs/logistic_peaks: Theorem 6", "proofs/logistic_peaks: Theorem 7", "proofs/logistic_peaks: Theorem 8"]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "DiscreteWeibull"
+data = "With truncation, any censoring"
+measure = "likelihood"
+exists = "tested"
+exists_on = "where the rows do not settle it, the fit has to beat the simpler laws"
+proven = "no"
+on_request = "any"
+where = [
+    "univariate/parametric/fitters/_truncated_maximum.py",
+    "Parametric Estimation",
+]
+examples = ["sp.DiscreteWeibull.fit(X, c=C, tl=1)", "sp.DiscreteWeibull.fit(X, tl=1)"]
+needs = "Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. (An interval that starts where its own window does only says that the unit failed by its end, and one that ends where its window does only that it was running at its start.) Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to."
+needs_is = "enough"
+none_where = "One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running; or ranges only touch at one age and one window does at least as well as each of theirs. Data for which the fit is below the best law that the family tends to can have none as well: ``maximum_check()`` finds that out."
+just_enough = [
+    "sp.DiscreteWeibull.fit([2, 5], c=[0, 1], n=[3, 2], tl=[0, 1])",
+]
+just_short = [
+    "sp.DiscreteWeibull.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])",
+]
+
+[row.proofs]
+existence = ["proofs/truncated: Theorem 5"]
+none = ["proofs/truncated: Theorem 3", "proofs/truncated: Theorem 4", "proofs/truncated: Theorem 4a", "proofs/truncated: Theorem 7", "proofs/truncated: Theorem 9"]
 fit = ["proofs/truncated: Theorem 12"]
+
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -4156,8 +4189,34 @@ inspected = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks:
 
 [[line]]
 table = "with"
-models = "LogLogistic, Logistic, DiscreteWeibull"
-families = ["LogLogistic", "Logistic", "DiscreteWeibull"]
+models = "LogLogistic, Logistic"
+families = ["LogLogistic", "Logistic"]
+cells.left = {failures = "mostly tested, proven", running = "mostly tested, proven", mixed = "mostly tested, proven", inspected = "mostly tested, proven"}
+cells.right = {failures = "mostly tested, proven", running = "mostly tested, proven", mixed = "mostly tested, proven", inspected = "mostly tested, proven"}
+cells.both = {failures = "mostly tested, proven", running = "mostly tested, proven", mixed = "mostly tested, proven", inspected = "mostly tested, proven"}
+
+[line.proofs.left]
+failures = {fit = ["proofs/logistic_peaks: Theorem 4", "proofs/logistic_peaks: Theorem 5", "proofs/logistic_peaks: Theorem 6", "proofs/logistic_peaks: Theorem 7", "proofs/logistic_peaks: Theorem 8"]}
+running = {fit = ["proofs/logistic_peaks: Theorem 4", "proofs/logistic_peaks: Theorem 5", "proofs/logistic_peaks: Theorem 6", "proofs/logistic_peaks: Theorem 7", "proofs/logistic_peaks: Theorem 8"]}
+mixed = {fit = ["proofs/logistic_peaks: Theorem 4", "proofs/logistic_peaks: Theorem 5", "proofs/logistic_peaks: Theorem 6", "proofs/logistic_peaks: Theorem 7", "proofs/logistic_peaks: Theorem 8"]}
+inspected = {fit = ["proofs/logistic_peaks: Theorem 4", "proofs/logistic_peaks: Theorem 5", "proofs/logistic_peaks: Theorem 6", "proofs/logistic_peaks: Theorem 7", "proofs/logistic_peaks: Theorem 8"]}
+
+[line.proofs.right]
+failures = {fit = ["proofs/logistic_peaks: Theorem 4", "proofs/logistic_peaks: Theorem 5", "proofs/logistic_peaks: Theorem 6", "proofs/logistic_peaks: Theorem 7", "proofs/logistic_peaks: Theorem 8"]}
+running = {fit = ["proofs/logistic_peaks: Theorem 4", "proofs/logistic_peaks: Theorem 5", "proofs/logistic_peaks: Theorem 6", "proofs/logistic_peaks: Theorem 7", "proofs/logistic_peaks: Theorem 8"]}
+mixed = {fit = ["proofs/logistic_peaks: Theorem 4", "proofs/logistic_peaks: Theorem 5", "proofs/logistic_peaks: Theorem 6", "proofs/logistic_peaks: Theorem 7", "proofs/logistic_peaks: Theorem 8"]}
+inspected = {fit = ["proofs/logistic_peaks: Theorem 4", "proofs/logistic_peaks: Theorem 5", "proofs/logistic_peaks: Theorem 6", "proofs/logistic_peaks: Theorem 7", "proofs/logistic_peaks: Theorem 8"]}
+
+[line.proofs.both]
+failures = {fit = ["proofs/logistic_peaks: Theorem 4", "proofs/logistic_peaks: Theorem 5", "proofs/logistic_peaks: Theorem 6", "proofs/logistic_peaks: Theorem 7", "proofs/logistic_peaks: Theorem 8"]}
+running = {fit = ["proofs/logistic_peaks: Theorem 4", "proofs/logistic_peaks: Theorem 5", "proofs/logistic_peaks: Theorem 6", "proofs/logistic_peaks: Theorem 7", "proofs/logistic_peaks: Theorem 8"]}
+mixed = {fit = ["proofs/logistic_peaks: Theorem 4", "proofs/logistic_peaks: Theorem 5", "proofs/logistic_peaks: Theorem 6", "proofs/logistic_peaks: Theorem 7", "proofs/logistic_peaks: Theorem 8"]}
+inspected = {fit = ["proofs/logistic_peaks: Theorem 4", "proofs/logistic_peaks: Theorem 5", "proofs/logistic_peaks: Theorem 6", "proofs/logistic_peaks: Theorem 7", "proofs/logistic_peaks: Theorem 8"]}
+
+[[line]]
+table = "with"
+models = "DiscreteWeibull"
+families = ["DiscreteWeibull"]
 cells.left = {failures = "mostly tested", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
 cells.right = {failures = "mostly tested", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
 cells.both = {failures = "mostly tested", running = "mostly tested", mixed = "mostly tested", inspected = "mostly tested"}
