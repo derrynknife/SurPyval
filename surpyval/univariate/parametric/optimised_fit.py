@@ -49,6 +49,7 @@ from .fitters.mps import mps
 from .fitters.mps import offset_start as mps_offset_start
 from .fitters.mse import mse
 from .fitters.no_ceiling import offset_has_no_ceiling
+from .fitters.ordinary_peak import is_ordinary_peak
 from .parametric import Parametric
 
 
@@ -250,6 +251,27 @@ def _ranks_by_the_limit(model: Parametric, *found: dict) -> list[int] | None:
         )
         ranks.append(2 if answer is None else int(at_a_peak))
     return ranks
+
+
+def _kept_below(model: Parametric, results: dict, ran_off: dict) -> bool:
+    """Whether ``results``, an answer that passed its checks, is kept over a
+    search on which a parameter ran off. It is, whatever their likelihoods,
+    but with a limited share: there, where ``ran_off`` is more likely, only an
+    ordinary peak is, and it keeps what is above it (``_ran_off_above``)."""
+    if not model.lfp or model.offset or model.method != "MLE":
+        return True
+    if model.fitting_info.get("fixed_idx", ()):
+        return True
+    at = -float(results["_neg_ll"])
+    higher = -float(ran_off.get("_neg_ll", np.inf))
+    if not (np.isfinite(higher) and higher > at + 1e-6):
+        return True
+    f0, share = float(results.get("f0", 0.0)), float(results["lfp_p"])
+    fit = (model.dist, model.surv_data, results["params"], f0, share)
+    if not is_ordinary_peak(*fit, higher - at):
+        return False
+    results["_ran_off_above"] = higher, list(ran_off["_runaway"])
+    return True
 
 
 class OptimisedFitMixin(FitInputsMixin):
@@ -1104,6 +1126,7 @@ turnbull_estimator, hr
             # (a proven maximum can still be all but level along a line)
             self._warn_if_nearly_level(results)
         unproven = results.pop("_unproven", False)
+        ran_off_above = results.pop("_ran_off_above", None)
         # A peak below a limit of the family is kept, as a local maximum;
         # data proven to have no maximum are refused where there is none
         reached_one = {**results, "_verified": maximum in PASSED_CHECKS}
@@ -1195,6 +1218,7 @@ turnbull_estimator, hr
                 self._warn_if_below_a_limit(surv_data, {**results, "hr": hr})
                 or self._warn_if_below_offset_limit(model, results)
                 or self._warn_of_a_limit_above(above, results)
+                or self._warn_of_a_run_off_above(ran_off_above, results)
             )
         ):
             maximum = "local maximum"
@@ -1424,7 +1448,8 @@ turnbull_estimator, hr
         likelihood is a value on the way to a supremum, which can be
         infinite (an offset run onto the first failure, #622), and the
         maximum-likelihood estimate is the maximum where there is one. For
-        the same reason an answer proven to be the maximum is kept.
+        the same reason an answer proven to be the maximum is kept. (With a
+        limited share, see ``_kept_below``.)
 
         Of a limited share whose rows name the law that the fit has to beat, an
         ordinary peak below it is kept over any other answer below it, and of
@@ -1443,8 +1468,12 @@ turnbull_estimator, hr
         if by_checks and (
             bool(results.get("_runaway")) != bool(alt.get("_runaway"))
         ):
-            verified = results if not results.get("_runaway") else alt
-            if verified.get("_verified", False):
+            verified, other = results, alt
+            if results.get("_runaway"):
+                verified, other = alt, results
+            if verified.get("_verified", False) and _kept_below(
+                model, verified, other
+            ):
                 if verified is alt:
                     model.fitting_info = alt_info
                 return verified
@@ -1461,6 +1490,8 @@ turnbull_estimator, hr
             margin = -margin
         if np.isfinite(value) and value < best - margin:
             model.fitting_info = alt_info
+            if "_ran_off_above" in results:
+                alt.setdefault("_ran_off_above", results["_ran_off_above"])
             return alt
         return results
 

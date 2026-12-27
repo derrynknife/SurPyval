@@ -214,10 +214,15 @@ class CuredDistribution:
     ) -> Any:
         """The start of the search: the limited-failure fit without
         covariates, its proportion kept off the ends."""
+        from surpyval.univariate.parametric._maximum_exists import (
+            one_time_through_windows,
+        )
         from surpyval.utils.warnings import ignoring_warnings
 
         with ignoring_warnings():
             try:
+                if one_time_through_windows(self.latency, data):
+                    raise ValueError("no start in the failures")
                 fitted = self.latency._fit_from_surpyval_data(data, lfp=True)
                 params = [float(v) for v in fitted.params]
                 p = float(fitted.lfp_p)

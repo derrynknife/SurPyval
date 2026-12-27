@@ -432,6 +432,26 @@ class FitInputsMixin:
         )
         return True
 
+    def _warn_of_a_run_off_above(
+        self, ran_off: "tuple[float, list[str]] | None", results: dict
+    ) -> bool:
+        """Warn, and return ``True``, where the fit is at a peak below what a
+        search reached on which parameters ran off (``ran_off``: that
+        log-likelihood, and their names)."""
+        at = -float(results["_neg_ll"])
+        if ran_off is None or not ran_off[0] > at + 1e-6:
+            return False
+        warn_local_maximum(
+            f"the {self.name} likelihood is higher where "
+            f"{' and '.join(ran_off[1])} "
+            f"run{'s' if len(ran_off[1]) == 1 else ''} off (log-likelihood "
+            f"{ran_off[0]:.7g} against {at:.7g}), with no maximum found there",
+            "The standard errors and the bounds describe the likelihood "
+            "around the reported parameters only",
+            "compare the fit with another distribution's",
+        )
+        return True
+
     def _warn_if_limit_not_beaten(
         self, surv_data: SurpyvalData, results: dict, zi: bool, lfp: bool
     ) -> bool:

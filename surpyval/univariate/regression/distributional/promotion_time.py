@@ -192,10 +192,15 @@ class PromotionTimeDistribution:
         """The start of the search: the latency and cure fraction of the
         mixture-cure (limited-failure) fit without covariates, the cure
         fraction ``1 - lfp_p`` read as ``exp(-theta)``."""
+        from surpyval.univariate.parametric._maximum_exists import (
+            one_time_through_windows,
+        )
         from surpyval.utils.warnings import ignoring_warnings
 
         with ignoring_warnings():
             try:
+                if one_time_through_windows(self.latency, data):
+                    raise ValueError("no start in the failures")
                 fitted = self.latency._fit_from_surpyval_data(data, lfp=True)
                 params = [float(v) for v in fitted.params]
                 p = float(fitted.lfp_p)
