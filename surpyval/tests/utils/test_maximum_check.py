@@ -590,25 +590,34 @@ PAGE = "Proofs That a Fit Has a Solution: "
 @pytest.mark.parametrize(
     "fit, theorem",
     [
-        (lambda: sp.Weibull.fit(X), PAGE + "Theorems 5 and 6"),
-        (lambda: sp.Gumbel.fit(X, c=[0, 0, 1, 0, 1]), PAGE + "Theorems 5"),
+        (lambda: sp.Logistic.fit(X), PAGE + "Theorems 5 and 6"),
+        (lambda: sp.LogNormal.fit(X, c=[0, 0, 1, 0, 1]), PAGE + "Theorems 5"),
         (lambda: sp.DiscreteWeibull.fit(X), PAGE + "Theorems 5 and 6"),
         # a formula, on complete data
         (lambda: sp.Normal.fit(X), PAGE + "Theorem 1"),
         # start-stop rows of one unit, which cancel
         (
             lambda: sp.Weibull.fit([5, 7, 9], c=[1, 0, 0], tl=[0, 5, 0]),
-            PAGE + "Theorems 5 and 6",
+            "proofs/weibull_one_way: Theorem 4",
+        ),
+        # the one equation for the shape
+        (lambda: sp.Weibull.fit(X), "proofs/weibull_one_way: Theorem 4"),
+        (
+            lambda: sp.Weibull.fit(X, tl=1),
+            "proofs/weibull_direct_late: Theorems 1 and 2",
+        ),
+        (
+            lambda: sp.Weibull.fit([0, *X], zi=True),
+            "proofs/weibull_one_way: Theorem 4; proofs/weibull_direct_late: ",
         ),
         # a ceiling over every other law
         (
-            lambda: sp.Weibull.fit(X, tl=1),
+            lambda: sp.Weibull.fit(X, tl=1, tr=30),
             "proofs/counting_peaks: Theorems 10a, 10b and 11",
         ),
         # what the pages do not cover
         (lambda: sp.Exponential.fit(X, tl=1), ""),
         (lambda: sp.Weibull.fit(X, fixed={"beta": 2.0}), ""),
-        (lambda: sp.Weibull.fit([0, *X], zi=True), ""),
         (lambda: sp.Exponential.fit(X), ""),
         (lambda: sp.CoxPH.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]]), ""),
     ],
@@ -622,10 +631,16 @@ def test_a_proven_fit_names_its_theorem(fit, theorem):
     text = repr(answer)
     if theorem:
         # (the ceiling is for the best one; that there is one is by the rows)
-        by = PAGE if theorem.startswith(PAGE) else "proofs/truncated: "
-        assert f", proven\nA best one exists: yes, proven ({by}The" in text
+        by_the_rows = theorem.startswith(PAGE) or theorem.endswith(
+            "way: Theorem 4"
+        )
+        by = PAGE if by_the_rows else "proofs/truncated: "
+        # (with zeros split off, that there is one is not written out)
+        zeros = "; " in theorem
+        there_is = "argued:" if zeros else f"proven ({by}The"
+        assert f", proven\nA best one exists: yes, {there_is}" in text
         assert f"Theorem          : {answer.theorem}\n" in text
-        assert "argued" not in text
+        assert ("argued" in text) is zeros
     else:
         said = "argued: the proof is not written out yet\n"
         assert text.count(said) == 2 and "proven" not in text
@@ -704,7 +719,7 @@ def test_a_model_in_parts_names_the_theorems_of_all_or_none():
     x, e = [1, 2, 3, 4, 6, 8], ["a", "b", "a", "b", "a", "b"]
     model = ParametricCompetingRisks.fit(x, e, dist=sp.Weibull)
     answer = model.maximum_check()
-    assert answer.theorem == PAGE + "Theorems 5 and 6"
+    assert answer.theorem == "proofs/weibull_one_way: Theorem 4"
     assert answer.exists_theorem == PAGE + "Theorems 2 and 3"
     model.models["b"] = sp.Exponential.fit(x)
     answer = model.maximum_check()
@@ -950,7 +965,7 @@ def test_the_list_of_those_read_is_spelled_out():
         assert f"{page}: Theorem {name}" in theorems.READ
     assert "proofs/additive_distributional: Theorem E1" not in theorems.READ
     assert "proofs/semiparametric: Lemma C" in theorems.READ
-    assert "proofs/multistate: Theorem 25" not in theorems.READ
+    assert "proofs/multistate: Theorem 27" not in theorems.READ
     assert theorems.QUOTING <= theorems.READ
 
 

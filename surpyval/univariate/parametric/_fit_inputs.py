@@ -71,7 +71,7 @@ from .parametric import Parametric
 # on one point (a location or scale with a free shape; see
 # ``ParametricFitter._point_mass_region``), and those that do so only
 # with an offset: a scale family whose offset runs up to the point.
-_POINT_MASS_FAMILIES = frozenset(
+POINT_MASS_FAMILIES = frozenset(
     {
         "Weibull",
         "Gamma",
@@ -609,7 +609,7 @@ class FitInputsMixin:
         meets the support. With a limited failure population the right
         censored rows are explained by the units that never fail, so they
         are left out. Only the families that approach a point mass
-        anywhere in their support are checked (``_POINT_MASS_FAMILIES``,
+        anywhere in their support are checked (``POINT_MASS_FAMILIES``,
         and any scale family given an offset); a one-parameter family such
         as the Exponential has a maximum on such data.
 
@@ -629,7 +629,7 @@ class FitInputsMixin:
             self.discrete
             or not is_own(self)
             or canonical_name(self)
-            not in _POINT_MASS_FAMILIES
+            not in POINT_MASS_FAMILIES
             | (_OFFSET_POINT_MASS_FAMILIES if offset else frozenset())
         ):
             return None
@@ -749,7 +749,7 @@ class FitInputsMixin:
         the rows that end and start at ``t``, and ``log_likelihood`` is
         that of a spike at ``t`` with ``below / (below + above)`` of its
         mass just below and the rest just above, the limit a family that
-        concentrates its mass anywhere (``_POINT_MASS_FAMILIES``, and the
+        concentrates its mass anywhere (``POINT_MASS_FAMILIES``, and the
         scale families given an offset) approaches. ``None`` otherwise,
         and for an exact value at ``t`` (which ``_point_mass_region``
         refuses: its density there is unbounded).
@@ -766,9 +766,7 @@ class FitInputsMixin:
         maximum on (1, 3] and (3, 5], a log-likelihood within 1e-8 of the
         limit's log(1/4).
         """
-        if self.discrete or canonical_name(
-            self
-        ) not in _POINT_MASS_FAMILIES | (
+        if self.discrete or canonical_name(self) not in POINT_MASS_FAMILIES | (
             _OFFSET_POINT_MASS_FAMILIES if offset else frozenset()
         ):
             return None
