@@ -52,3 +52,5 @@ import SurpyvalProofs.TiltedMean
 import SurpyvalProofs.LateLook
 import SurpyvalProofs.LateSearch
 import SurpyvalProofs.LateEnds
+import SurpyvalProofs.SharedShape
+import SurpyvalProofs.GompertzRows
