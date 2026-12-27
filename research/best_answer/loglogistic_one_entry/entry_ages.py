@@ -1,5 +1,5 @@
-"""The LogLogistic with different entry ages: the two computations behind
-Theorem 18 of docs/proofs/truncated.rst. Run: python entry_ages.py
+"""The LogLogistic with two entry ages: the computation behind Theorem 7e of
+docs/proofs/truncated.rst, two peaks. Run: python entry_ages.py
 
 Values are of the density of the log of the age. In a rectangle of (shape, log
 of the scale) the border is cut into pieces, and on each piece every term is
@@ -57,16 +57,7 @@ def border(rows, b, scales):
     return float(max(side.max() for side in sides))
 
 
-def edge(rows):
-    """The best Pareto: its shape, its log-likelihood and ``D_+``."""
-    d = sum(n for *_, n in rows)
-    b = d / sum(n * np.log(x / e) for x, e, n in rows)
-    slope = sum(n * (0.5 * e**-b - x**-b) for x, e, n in rows)
-    return float(b), float(d * np.log(b) - d), float(slope)
-
-
 TWO = [(15.0, 10.0, 10), (4.0, 1.0, 1)]
-DOWN = [(26.0, 15.0, 10), (5.0, 4.0, 1)]
 
 if __name__ == "__main__":
     for at, b, scales in (
@@ -74,4 +65,3 @@ if __name__ == "__main__":
         ((6.27, 14.03), (4.1, 10.0), (11.3, 17.0)),
     ):
         print("inside", value(TWO, *at), "border", border(TWO, b, scales))
-    print("a member", value(DOWN, 5.5, 24.5), "the best Pareto", edge(DOWN))

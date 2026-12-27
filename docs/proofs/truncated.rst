@@ -31,9 +31,10 @@ LogLogistic, Normal, Logistic, Gumbel, GumbelLEV):
 - Where every unit entered late there is an exact condition for failures and
   running units, for four of the seven (Theorem 7), and for the Normal and the
   LogNormal one for failures through any windows (Theorem 8). For the Logistic and the
-  LogLogistic there is one where all entered at the same age (Theorem 7a).
+  LogLogistic there is one of the same kind if all entered at one age (Theorem 7a). If not, and
+  for the GumbelLEV, the exact condition is a comparison of two numbers (Theorems 7b and 7c).
 - What is left open is named after Theorem 9.
-- There is one peak at most for some kinds of data (Theorems 7, 7a, 8 and 8a), and there can
+- There is one peak at most for some kinds of data (Theorems 7, 8 and 8a), and there can
   be two for every family on others (Theorem 9a). The Logistic can have any number (Theorem 10).
 
 - With zeros or a limited share the four things are enough too, once the rows that those can
@@ -640,6 +641,10 @@ where it adds no time watched. For the GumbelLEV "no single time explains every
 row" then has to be: *the mean of the failures is later than the earliest time*
 :math:`v_*` *watched*, which is the sign of :math:`G'` as :math:`a \to \infty`.
 
+For the Logistic, the LogLogistic and the GumbelLEV with late entry the hazard is
+not convex, and the proof above does not carry over. The next section has their
+condition.
+
 For the Weibull with exact failures only that all entered at one age :math:`u` the
 condition is known: Malevergne, Pisarenko and Sornette (2003, arXiv:physics/0305089,
 equation 56) and Kızılersü, Kreer and Thomas (2016, Austrian Journal of Statistics
@@ -647,176 +652,357 @@ equation 56) and Kızılersü, Kreer and Thomas (2016, Austrian Journal of Stati
 \overline{\log^2 (x / u)}`, which is :math:`\bar y > M` for such data. What Theorem 7
 adds are different entry ages, units still running and the other three families.
 
-For the Logistic, the LogLogistic and the GumbelLEV with late entry,
-:math:`D_+ > 0` is enough (Theorem 6). Their hazard is not convex. With one entry
-age it is necessary as well for the Logistic and the LogLogistic (Theorem 7a), and
-with more it is not (Theorem 7b). For the GumbelLEV that is **open**.
+Every unit entered late, for the Logistic, the LogLogistic and the GumbelLEV
+----------------------------------------------------------------------------
 
-One entry age, for the Logistic and the LogLogistic
----------------------------------------------------
+The data are those of Theorem 7: exact failures, one at least, and units still running, no
+upper limits, every :math:`l_i` finite. Write :math:`p_i` for the last age of row :math:`i`,
+which is :math:`y_i` for a failure. For the LogLogistic all ages are logs, so no unit may have
+entered at the age 0 (one that did has :math:`l_i = -\infty`, and Corollary 2 is the condition).
+Sums without a mark are over all rows. Put
 
-Let every row be an exact failure or a unit still running, in the same window, from a
-finite :math:`l` on without an end. Let :math:`N` be the weight of all units,
-:math:`d_i = 1` for a failure and 0 for a running unit, :math:`D = \sum n_i d_i > 0`,
-and :math:`t_i > 0` the time from :math:`l` to the failure or to where the unit was
-last seen. Let :math:`W(a) = \sum_i n_i (1 + d_i) e^{-a t_i}`. It falls strictly
-from :math:`N + D` to 0, so there is one :math:`a_0 > 0` with :math:`W(a_0) = N`.
-And let :math:`H = D / \sum_i n_i t_i`, the rate of the best exponential law.
+.. math::
 
-**Theorem 7a.** *For the Logistic (on the age) and the LogLogistic (on the log of the
-age)* :math:`\ell` *has at most one point with a slope of zero, and such a point is
-its only highest one. There is one if and only if* :math:`H > a_0` *and no single time
-explains every row. The first is* :math:`D_+ > 0`.
+    N = \sum n_i , \qquad H = \frac{d}{\mathcal T} , \qquad L(a) = d \log a - a \mathcal T , \qquad
+    B = L(H) = d \log \frac{d}{\mathcal T} - d ,
 
-Here a single time explains every row exactly if every failure is at the same age and
-no unit was seen beyond it. So the second condition is that some unit, failed or
-running, was seen later than the first failure. Without it the likelihood grows without
-end as the law closes on that age, whatever :math:`H` and :math:`a_0` are.
+.. math::
 
-*Where* :math:`H \le a_0` the likelihood of every member is below that of its limit
-:math:`X_+(H)`, and comes as near to it as one likes: the LogLogistic's scale falls to 0
-with its shape at :math:`H`, and beyond the entry age it tends to the Pareto law of the
-index :math:`H`, with the survival :math:`(x / x_l)^{-H}` from the entry age :math:`x_l`
-on. For the Logistic the mode runs to :math:`-\infty` with :math:`1 / \sigma = H`, and
-the limit is the exponential law of the rate :math:`H` from the entry on.
+    D(a) = \sum n_i \left( e^{-a l_i} - e^{-a p_i} \right) - \sum_{\text{exact}} n_i e^{-a y_i} ,
+    \qquad D = D(H) .
 
-For exact failures alone Kreer, Kızılersü, Guscott, Schmitz and Thomas (2022,
-arXiv:2210.15155) proved that there is a highest point if :math:`H > a_0`. They state
-the converse too (their Corollary 1). What their proofs show for it is that the limit
-law is then better than the members next to it. Whether there can be more than one
+*The ways out, and the limit of each.* As in the proof of Theorem 7, :math:`T`, :math:`A` and
+:math:`X_-` are ruled out by an exact failure. So if no single time explains every row,
+:math:`\ell \to -\infty` as :math:`a \to 0`, as :math:`a \to \infty`, and as the mode goes to
+:math:`\infty`. One way is left: the mode goes to :math:`-\infty` with :math:`a` held. What the
+density loses there the windows give back, the hazard tends to the constant :math:`a`, and
+:math:`\ell \to X_+(a) = L(a)`. The best of these limits is :math:`B`, at :math:`a = H`.
+
+In Theorem 6 (a), :math:`D_+ = D / 2` for the logistic law and for the largest value's. So
+:math:`D > 0` is enough, and what is to be settled is :math:`D \le 0`.
+
+**Theorem 7a.** *For the Logistic, and for the LogLogistic on the log of the age, let every unit
+have entered at the same age* :math:`c`. *There is a highest point if and only if no single time
+explains every row and*
+
+.. math::
+
+    \sum n_i \left( 1 - e^{-H (p_i - c)} \right) > \sum_{\text{exact}} n_i e^{-H (y_i - c)} ,
+
+*which is* :math:`D > 0`. *And* :math:`\ell` *has at most one point with a slope of zero.*
+
+*Proof.* A shift of the ages changes neither side, so let :math:`c = 0`. If one time explains
+every row there is no highest point (Theorem 3). If none does and :math:`D > 0` there is one
+(Theorem 6). There remain :math:`D \le 0` and the number of points with a slope of zero.
+
+*A larger family.* Put :math:`w = e^{-b}`, :math:`q_i = a p_i > 0` and :math:`E_i = e^{q_i}`.
+Given that it is above 0, a life has the chance to pass :math:`p_i` and the hazard there
+
+.. math::
+
+    X_i = \frac{1 + w}{E_i + w} , \qquad a Y_i , \quad Y_i = \frac{E_i}{E_i + w} .
+
+Both have a meaning for every :math:`w > -1`, not only for :math:`w > 0`, and :math:`w = 0` is the
+exponential law with the rate :math:`a`. Let :math:`\eta = \log a`, :math:`\theta = \log (1 + w)`,
+and let :math:`\sum^*` be a sum over the rows with the weight :math:`n_i` for a running unit and
+:math:`2 n_i` for a failure. As :math:`\log Y_i = q_i + \log X_i - \theta`,
+
+.. math::
+
+    \ell = d (\eta - \theta) + \sum_{\text{exact}} n_i q_i + \sum\nolimits^* \log X_i
+
+for all :math:`a > 0`, :math:`w > -1`.
+
+*Slopes.* :math:`\partial X_i / \partial \theta = X_i (1 - X_i)`, :math:`\partial X_i / \partial
+\eta = - q_i X_i Y_i` and :math:`\partial Y_i / \partial \eta = q_i Y_i (1 - Y_i)`. So
+
+.. math::
+
+    \ell_\theta = \sum\nolimits^* (1 - X_i) - d , \qquad
+    \ell_\eta = d + \sum_{\text{exact}} n_i q_i - \sum\nolimits^* q_i Y_i ,
+
+.. math::
+
+    \ell_{\theta \theta} = - \sum\nolimits^* X_i (1 - X_i) , \quad
+    \ell_{\theta \eta} = \sum\nolimits^* q_i X_i Y_i , \quad
+    \ell_{\eta \eta} = \sum_{\text{exact}} n_i q_i - \sum\nolimits^* \left[ q_i Y_i + q_i^2 Y_i (1 -
+    Y_i) \right] .
+
+*Where both slopes are zero, the second derivative is below 0 in every direction.* There
+:math:`\sum_{\text{exact}} n_i q_i - \sum^* q_i Y_i = -d`, and :math:`d = \sum^* (1 - X_i)`. So minus
+the second derivative along the direction :math:`(\eta, \theta) = (1, t)` is
+
+.. math::
+
+    \sum\nolimits^* \left[ t^2 X_i (1 - X_i) - 2 t q_i X_i Y_i + q_i^2 Y_i (1 - Y_i) + 1 - X_i
+    \right] .
+
+Each bracket is above 0 for every :math:`t` if :math:`q^2 X^2 Y^2 < X (1 - X) [q^2 Y (1 - Y) + 1 -
+X]`. With :math:`1 - X = (E - 1) / (E + w)` and :math:`1 - Y = w / (E + w)`, and times :math:`(E +
+w)^4 / (1 + w)`, that is
+
+.. math::
+
+    q^2 E^2 (1 + w) < (E - 1) \left[ q^2 E w + (E - 1)(E + w) \right] .
+
+The first term on the right taken to the left leaves :math:`q^2 E (E + w) < (E - 1)^2 (E + w)`,
+that is :math:`q < e^{q / 2} - e^{-q / 2} = 2 \sinh (q / 2)`, which is true for :math:`q > 0`. Along
+:math:`(0, 1)` the second derivative is :math:`\ell_{\theta \theta} < 0`.
+
+*One path.* For a given :math:`a` every :math:`X_i` rises with :math:`w`, from 0 to 1. So
+:math:`\ell_\theta` falls, from :math:`\sum^* n - d = N > 0` to :math:`-d < 0`: there is one
+best :math:`w(a) > -1`, smooth in :math:`a`. Every point with a slope of zero is on this path. Let
+:math:`G(\eta) = \ell(a, w(a))`. Where :math:`G' = 0` both slopes are zero, and :math:`G''` is the
+second derivative along some direction :math:`(1, t)`, so :math:`G'' < 0`. So :math:`G'` can go
+through 0 only from above 0 to below 0, and does it once at most. That is the last statement of the
+theorem.
+
+*Let* :math:`D \le 0`. At :math:`w = 0`, :math:`X_i = e^{-q_i}`, :math:`Y_i = 1`, and
+
+.. math::
+
+    \ell_\theta = D(a) , \qquad \ell_\eta = d - a \mathcal T .
+
+:math:`D(a) = \sum^* (1 - e^{-a p_i}) - d` rises with :math:`a`, from :math:`-d` to :math:`N`. Let
+:math:`a_0` be its zero. :math:`D(H) \le 0` says :math:`H \le a_0`. Take a member, :math:`w > 0`.
+
+- If :math:`a \le a_0`, :math:`\ell_\theta \le 0` at :math:`w = 0` and it is below 0 beyond. So
+  :math:`\ell(a, w) < \ell(a, 0) = L(a) \le B`.
+- At :math:`a_0`, :math:`w(a_0) = 0` and :math:`G' = d - a_0 \mathcal T \le 0`. By what was said of
+  :math:`G'`, it is below 0 for all :math:`a > a_0`. So there :math:`\ell(a, w) \le G < \ell(a_0, 0)
+  = L(a_0) \le B`.
+
+No member reaches :math:`B`, and by Theorem 2 there is no highest point. (If one time explains
+every row :math:`\ell` has no upper limit, so :math:`D > 0` there.) :math:`\blacksquare`
+
+In words, for failures only: the mean of :math:`e^{-(y_i - c) / (\bar y - c)}` has to be below 1/2,
+which is what it is for an exponential law. The mirror image is a Logistic with failures and units
+found failed, no lower limits, and one age :math:`c` at which every window ends, with :math:`c - y`
+in the place of :math:`y - c`.
+
+**A shorter form of the condition.** :math:`D > 0` is :math:`H > a_0`, with :math:`a_0` the one
+rate at which :math:`\sum^* e^{-a_0 (p_i - c)} = N`. With :math:`v = - \log (1 + w)`, the log of the
+chance to have failed by the entry where :math:`v < 0`, the path of the proof is there at every
+:math:`a > 0`, and :math:`a_0` is only where it crosses :math:`v = 0`, the exponential law of the rate
+:math:`a_0` (for the LogLogistic a Pareto law). Where :math:`H \le a_0` a fit runs to the exponential
+law of the rate :math:`H` from the entry on. For the LogLogistic that is a scale that falls to 0 with
+the shape at :math:`H`, and the Pareto law of the index :math:`H`.
+
+*What was known.* For the LogLogistic with failures only that all entered at one age Kreer,
+Kızılersü, Guscott, Schmitz and Thomas (2022, arXiv:2210.15155) proved that there is a highest point
+if :math:`H > a_0`. They state the converse too (their Corollary 1). What their proofs show for it is
+that the limit law is then better than the members next to it. Whether there can be more than one
 point with a slope of zero they leave open.
 
-*Proof.* Take :math:`a` and :math:`c = a l + b` for the parameters, so that
-:math:`z_i = a t_i + c`. Write :math:`q = 1 - \Phi(c)`, between 0 and 1, and
-:math:`S_i = (1 - \Phi(z_i)) / q`, the chance to live on to :math:`t_i` after the
-entry. Sums are over the rows, with the weights :math:`m_i = n_i (1 + d_i)` where
-they are named. As :math:`h' = 1 - 2 \Phi` and :math:`\Phi' = \Phi (1 - \Phi)`,
+**Theorem 7b.** *Where the units entered at different ages,* :math:`D > 0` *is not needed for the
+Logistic and the LogLogistic, with failures only. For the GumbelLEV it is not needed even where all
+entered at one age.*
+
+*Proof.* In each of these there is a member above :math:`B`, so there is a highest point by Theorem
+2, and :math:`D < 0`.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 14 40 10 10 14 12
+
+   * - Law
+     - Data
+     - :math:`B`
+     - :math:`D`
+     - Member
+     - :math:`\ell`
+   * - logistic
+     - 1 failure at 0.2, seen from 0; 10 failures at 5, seen from 3
+     - -17.69
+     - -0.155
+     - :math:`a = 2`, :math:`b = -10`
+     - -15.66
+   * - largest value
+     - 15 failures at 1 and 1 unit still running at 10, all seen from 0
+     - -22.66
+     - -0.467
+     - :math:`a = 1.6`, :math:`b = -1.6`
+     - -22.24
+
+In the first :math:`d = 11` and :math:`\mathcal T = 20.2`, in the second :math:`d = 15` and
+:math:`\mathcal T = 25`. No single time explains the rows. For the LogLogistic the ages of the first
+are logs. :math:`\blacksquare`
+
+What happens in the first: the early failure fixes the sign of :math:`D`, as the members next to the
+limit law lower the hazard most at the earliest ages. A member far from it lowers the hazard
+between 3 and 5, where ten units were watched and none failed before the end, and gains more than the
+early failure costs. So what happens next to the limit law does not decide. What does is a comparison
+of :math:`B` with the highest value on a part of the half-plane that is closed and bounded, and that
+the data give.
+
+Let :math:`y_1` be the earliest failure and :math:`v^*` the latest :math:`p_i`. One time explains
+every row exactly if :math:`y_1 = v^*`. If not, let :math:`n_1` be the weight of the failures at
+:math:`y_1`, let :math:`n_2` and :math:`l^*` be the weight and the entry of a row with :math:`p_i =
+v^*`, and put
 
 .. math::
 
-    \ell_c = q \left[ \sum m_i S_i - N \right] , \qquad
-    \ell_a = \frac{D}{a} + \sum n_i t_i \left[ d_i - (1 + d_i) \Phi(z_i) \right] .
+    \kappa = \min (n_1, n_2 / 2) , \qquad \delta = v^* - \max(l^*, y_1) > 0 , \qquad a_2 = \frac{2
+    d}{\kappa \delta} \log \frac{2 \mathcal T}{\kappa \delta} .
 
-*Step 1: one place for each spread.* :math:`S_i = 1 / (1 - Q + Q e^{a t_i})` with
-:math:`Q = \Phi(c) = 1 - q`. It falls strictly in :math:`Q`, from 1 at :math:`Q = 0`
-to :math:`e^{-a t_i}` at :math:`Q = 1`. So :math:`\sum m_i S_i - N` falls from
-:math:`D > 0` to :math:`W(a) - N`. For :math:`a \le a_0` this is not below 0, and
-:math:`\ell_c > 0` for every :math:`c`: there is no point with a slope of zero. For
-:math:`a > a_0` there is one :math:`c(a)` with :math:`\ell_c = 0`, the highest at
-that :math:`a`. Every point with a slope of zero is on this path.
+Count the ages from the first entry, so that the least :math:`l_i` is 0. That changes neither
+:math:`B` nor the sign of :math:`D`; let :math:`D` be the number with the ages so counted. Let
+:math:`\omega` be :math:`e^{-b}` for the logistic law and :math:`e^{-b} / 2` for the largest value's.
 
-*Step 2: the second slopes on the path.* There
+**Theorem 7c.** *For the Logistic, the LogLogistic on the log of the age and the GumbelLEV, let no
+single time explain every row and let* :math:`D < 0`. *Let* :math:`K` *be the members with*
 
 .. math::
 
-    \sum m_i S_i = N , \qquad \text{so} \qquad \sum m_i (1 - S_i) = N + D - N = D , \qquad (*)
+    \frac{H}{e} \le a \le a_2 , \qquad \omega \ge \omega_1 = \frac{d D^2}{72 N^3} , \qquad m = -
+    \frac{b}{a} \le \bar y + \frac{1}{H} ,
 
-and with :math:`(1 - \Phi(z_i)) \Phi(z_i) = q S_i (1 - q S_i)`
-
-.. math::
-
-    \ell_{cc} &= N q (1 - q) - \sum m_i q S_i (1 - q S_i) = - q^2 \sum m_i S_i (1 - S_i) < 0 , \\
-    \ell_{ac} &= - q \sum m_i t_i S_i (1 - q S_i) , \\
-    \ell_{aa} &= - \frac{D}{a^2} - q \sum m_i t_i^2 S_i (1 - q S_i) .
-
-As :math:`\ell_{cc} < 0` the path is smooth, and :math:`G(a) = \ell(a, c(a))` has
-:math:`G' = \ell_a` and :math:`G'' = \ell_{aa} - \ell_{ac}^2 / \ell_{cc}`.
-
-*Step 3:* :math:`G'' < 0`. Put :math:`D` from :math:`(*)` into :math:`\ell_{aa}`, and
-write :math:`x_i = a t_i`. Then :math:`G'' < 0` says
+*which is a closed and bounded set. Every member outside* :math:`K` *has* :math:`\ell < B`. *So there
+is a highest point if and only if* :math:`K` *is not empty and*
 
 .. math::
 
-    \left[ \sum m_i x_i S_i (1 - q S_i) \right]^2 < \sum m_i S_i (1 - S_i) \; \cdot \;
-    \sum m_i \left[ 1 - S_i + q x_i^2 S_i (1 - q S_i) \right] .
+    \max_K \ell \ge B ,
 
-By the inequality of Cauchy and Schwarz it is enough that for every row
+*and it is then in* :math:`K`.
 
-.. math::
-
-    x^2 S^2 (1 - q S)^2 < S (1 - S) \left[ 1 - S + q x^2 S (1 - q S) \right] .
-
-Divide by :math:`S` and take the last term to the left. As :math:`(1 - q S) - q (1 - S)
-= 1 - q`, that is
+*Proof.* The hazard is :math:`a r`, with :math:`r = 1 / (1 + u)` for the logistic law and :math:`r =
+u / (e^u - 1)` for the largest value's, :math:`u = e^{-(a y + b)}`. Both :math:`r` fall in :math:`u`
+and lie between 0 and 1. As the log of the chance to pass an age is minus the integral of the hazard,
 
 .. math::
 
-    x^2 \, S (1 - q) (1 - q S) < (1 - S)^2 .
+    \ell = d \log a + \sum_{\text{exact}} n_i \log r(y_i) - a \int n(v) \, r(v) \, dv .
 
-Put :math:`A = 1 - q S` and :math:`C = S (1 - q)`. Then :math:`A - C = 1 - S > 0`.
-And :math:`1 / S = q + (1 - q) e^x` gives :math:`e^x = (1 - q S) / (S (1 - q)) = A / C`.
-So it reads
+Two facts hold for both laws. *First,* :math:`r(y) \le e^{-a (m - y)^+}`: with :math:`u = e^{a (m -
+y)}`, :math:`1 / (1 + u) \le 1 / u`, and :math:`u / (e^u - 1) \le e^{-u / 2}`, where for :math:`u \ge
+1` :math:`u / 2 \ge (e / 2) \log u \ge \log u`. *Second,* :math:`r(y) \ge 1 / 2` for :math:`y \ge m`,
+as :math:`u \le 1` there and :math:`1 / (e - 1) > 1 / 2`.
 
-.. math::
+*Small* :math:`a`. The last two terms of :math:`\ell` are below 0. So :math:`\ell < d \log a \le B`
+where :math:`a \le H / e`.
 
-    A \, C \, (\log A - \log C)^2 < (A - C)^2 :
-
-the geometric mean of two different numbers is below their logarithmic mean. With
-:math:`u = x / 2 > 0` it is :math:`u < \sinh u`.
-
-*Step 4: at most one, and when.* :math:`G` is strictly concave on :math:`(a_0, \infty)`,
-so :math:`G' = 0` at one point at most. As :math:`a` falls to :math:`a_0`, :math:`Q`
-tends to 1, by step 1, so :math:`\Phi(z_i) \to 1`, and
-
-.. math::
-
-    G' \to \frac{D}{a_0} - \sum n_i t_i = D \left( \frac{1}{a_0} - \frac{1}{H} \right) .
-
-*Let there be a point with a slope of zero*, at :math:`a_1`. Then :math:`G' > 0` before
-it, so :math:`H > a_0`. It is the highest on the path. At :math:`a \le a_0`
-:math:`\ell` rises in :math:`c` towards that of the exponential law,
-:math:`P(a) = D \log a - a \sum n_i t_i`, which rises up to :math:`a = H`. And
-:math:`G \to P(a_0)` at :math:`a_0`. So there :math:`\ell < P(a) \le P(a_0) < G(a_1)`:
-the point is the only highest one. By Theorem 3 no single time explains every row.
-
-*Let* :math:`H \le a_0`. Then :math:`G' < 0` on the whole path, so :math:`G < P(a_0) \le
-P(H)`. For :math:`a \le a_0` again :math:`\ell < P(a) \le P(H)`. So no member reaches
-:math:`P(H) = X_+(H)`, and members with :math:`a = H` and :math:`c \to \infty` tend to it.
-
-*Let* :math:`H > a_0` *and no single time explain every row.* An exact failure in a
-window that is open on one side rules :math:`T`, :math:`A` and :math:`X_-` out, and
-:math:`B = X_+(H)`. Under :math:`e^{-H y}` cut to :math:`[v, \infty)` the mean of
-:math:`e^{-H y}` is :math:`e^{-H v} / 2`, so
+*Large* :math:`a`. By the first fact the failures at :math:`y_1` add at most :math:`- n_1 a (m -
+y_1)^+` to the second term. By the second, the row that ends at :math:`v^*` adds at most :math:`- n_2
+(a / 2) (v^* - \max(l^*, m))^+` to the third. Together that is at most :math:`- \kappa \delta a`: if
+:math:`m \le l^*`, as :math:`v^* - l^* \ge \delta`; if not, as :math:`(m - y_1)^+ + (v^* - m)^+ \ge v^*
+- y_1 \ge \delta`. So :math:`\ell \le d \log a - \kappa \delta a`. A logarithm is below its tangent, here
+that at :math:`2 d / (\kappa \delta)`:
 
 .. math::
 
-    D_+ = e^{-H l} \sum n_i \left[ \tfrac{1}{2} - \tfrac{1}{2} (1 + d_i) e^{-H t_i} \right]
-    = \tfrac{1}{2} e^{-H l} \left[ N - W(H) \right] ,
+    \ell - B \le d \log \frac{2 d}{\kappa \delta} - d + \frac{\kappa \delta a}{2} - \kappa \delta a - B
+    = d \log \frac{2 \mathcal T}{\kappa \delta} - \frac{\kappa \delta a}{2} ,
 
-which is above 0 exactly if :math:`H > a_0`. By Theorem 6 (a) there is a highest point,
-and its slope is zero. :math:`\blacksquare`
+below 0 for :math:`a > a_2`. (:math:`\kappa \delta \le \mathcal T / 2`, so :math:`a_2 > 0`.)
 
-**The mirror image.** The Logistic is its own mirror image. So the same holds for it, and
-for the LogLogistic, where every row is an exact failure or a unit found failed, in the
-same window, up to a finite :math:`r` without a start.
+*A late mode.* By the first fact :math:`\ell < d \log a - d a (m - \bar y)`. That is at most
+:math:`B` where :math:`m - \bar y \ge [\log (a / H) + 1] / a`. The right side is highest at :math:`a =
+H`, where it is :math:`1 / H`.
 
-**Theorem 7b.** *With two entry ages both halves of Theorem 7a are false, for exact
-failures already. For the LogLogistic:*
+*A mode far before the data.* Let :math:`w = e^{-b}`, so :math:`u = w e^{-a y}`, and let
+:math:`\omega \le \omega_1`. From :math:`\ell` take away :math:`L(a)`:
 
-*(a) ten units that entered at 10 and failed at 15, and one that entered at 1 and failed
-at 4, have two peaks at least;*
+.. math::
 
-*(b) ten units that entered at 15 and failed at 26, and one that entered at 4 and failed
-at 5, have a highest point, though* :math:`D_+ < 0`.
+    \ell - L(a) = a \int n(v) (1 - r(v)) \, dv + \sum_{\text{exact}} n_i \log r(y_i) .
 
-*Proof.* *(a)* **This step rests on a computation**, of the kind of that in Theorem 9a. Take
-the shape and the scale for the parameters, and :math:`\ell` for the log of the age. With
-the shape from 2 to 3.6 and the scale from 2 to 8.8, :math:`\ell` is above -1.048 at (2.77,
-5.63) and below -1.089 on the whole border. With the shape from 4.1 to 10 and the scale from
-11.3 to 17 it is above -0.845 at (6.27, 14.03) and below -1.011 on the border. So the
-highest value on each rectangle is inside it, and is a peak. The rectangles do not meet.
+For the logistic law :math:`1 - r \le u` and :math:`- \log r = \log (1 + u) \ge u - u^2 / 2`. For the
+largest value's :math:`1 - r \le u / 2`, as :math:`u \coth (u / 2) \ge 2`, and :math:`- \log r = u / 2 +
+\log [\sinh (u / 2) / (u / 2)] \ge u / 2`. And :math:`a \int n(v) e^{-a v} dv = \sum n_i (e^{-a l_i} -
+e^{-a p_i})`. So for both
 
-*(b)* No single time explains the two failures. The best limit is that of :math:`H = 11 /
-(10 \log (26 / 15) + \log (5 / 4)) = 1.92187`, with :math:`B = 11 \log H - 11 < -3.81`,
-and :math:`D_+ = 10 \, (\frac{1}{2} \, 15^{-H} - 26^{-H}) + \frac{1}{2} \, 4^{-H} -
-5^{-H} = -0.00216`. The member with the shape 5.5 and the scale 24.5 has :math:`\ell >
--3.47`. That is above :math:`B`, and Theorem 2 applies. :math:`\blacksquare`
+.. math::
 
-(The computations are in ``research/best_answer/loglogistic_one_entry/entry_ages.py``.)
+    \ell - L(a) \le \omega D(a) + \frac{\omega^2}{2} \sum_{\text{exact}} n_i e^{-2 a y_i} \le \omega D(a) +
+    \frac{\omega^2 d}{2} .
 
-With units found failed, or failed in a range, the proof of Theorem 7a does not hold:
-:math:`G` need not be concave then. Whether there can be two peaks with one entry age is
-**open** for them.
+Let :math:`\epsilon = |D| / (4 N)`, at most 1/4 as :math:`|D| \le d \le N`.
+
+- *Where* :math:`|a / H - 1| \le \epsilon`. The slope of :math:`D(a)` is :math:`\sum n_i (p_i e^{-a p_i} -
+  l_i e^{-a l_i}) + \sum_{\text{exact}} n_i y_i e^{-a y_i}`, in size at most :math:`2 N / (e a)`, as
+  :math:`t e^{-a t} \le 1 / (e a)`. For :math:`a \ge 3 H / 4` that is below :math:`N / H`. So :math:`D(a)
+  \le D + N \epsilon < D / 2`, and :math:`\ell - L(a) < \omega (D + \omega d) / 2 < 0`, as :math:`\omega_1 <
+  |D| / d`. And :math:`L(a) \le B`.
+- *Elsewhere.* With :math:`x = a / H`, :math:`B - L(a) = d (x - 1 - \log x)`, which is at least :math:`d
+  \epsilon^2 / 3`: it is convex with its lowest point at 1, :math:`- \log (1 - \epsilon) - \epsilon \ge
+  \epsilon^2 / 2`, and :math:`\epsilon - \log (1 + \epsilon) \ge \epsilon^2 / 2 - \epsilon^3 / 3`. And
+  :math:`D(a) \le N`, :math:`\omega \le 1`, so :math:`\ell - L(a) \le 3 N \omega / 2`. For :math:`\omega <
+  \omega_1` that is below :math:`d \epsilon^2 / 3 = d D^2 / (48 N^2)`.
+
+So every member outside :math:`K` has :math:`\ell < B`. :math:`K` is closed, :math:`a` is bounded on it
+above and away from 0, and :math:`b` lies between :math:`- a_2 (\bar y + 1 / H)^+` and a number set by
+:math:`\omega_1`. A continuous function has a highest value on it. If that is at least :math:`B` there is
+a highest point by Theorem 2, and it is in :math:`K`. If not, or if :math:`K` is empty, no member reaches
+:math:`B`, and there is none. :math:`\blacksquare`
+
+So the exact condition is a comparison of two numbers, and not a rule on the records. :math:`B` is a
+formula. The other is the highest value of a smooth function on a set that the data give, and Theorem 12
+says how to enclose it. That ends in a finite number of steps unless :math:`\max_K \ell` is
+:math:`B` itself. Whether a shorter condition exists is **not proven** either way. For the GumbelLEV the
+square in the last display falls away: :math:`\ell \le L(a)` wherever :math:`D(a) \le 0`, so only the
+:math:`a` with :math:`D(a) > 0` need be looked at.
+
+**Theorem 7d.** *Let no single time explain every row. (a) If all ages* :math:`l_i, p_i` *and weights
+are fractions of whole numbers, on the scale on which the law has a place and a spread, then* :math:`D
+\ne 0`. *(b) Let* :math:`D = 0`, *count the ages
+from the first entry, and put*
+
+.. math::
+
+    C = \frac{H^2}{d} \left[ \sum n_i \left( p_i e^{-H p_i} - l_i e^{-H l_i} \right) + \sum_{\text{exact}}
+    n_i y_i e^{-H y_i} \right]^2 + S ,
+
+.. math::
+
+    S = \sum_{\text{exact}} n_i e^{-2 H y_i} - R \text{ (logistic law)} , \qquad S = - \frac{1}{3}
+    \Big[ \sum_{\text{exact}} n_i e^{-2 H y_i} + R \Big] \text{ (largest value)} ,
+
+*with* :math:`R = \sum n_i (e^{-2 H l_i} - e^{-2 H p_i})`. *If* :math:`C > 0` *there is a highest point.
+If* :math:`C < 0` *Theorem 7c holds with some other* :math:`\omega_1 > 0`.
+
+*Proof.* (a) :math:`H` is a fraction too, and above 0. Gather the terms of :math:`D` with the same age:
+:math:`D = \sum_j c_j e^{-H t_j}` with different fractions :math:`H t_j` and fractions :math:`c_j`. By the
+theorem of Lindemann and Weierstrass such a sum is 0 only if every :math:`c_j` is. But the :math:`c_j` add
+up to :math:`-d`.
+
+(b) Let :math:`x = a / H - 1` and :math:`\omega` be small. :math:`L(a) = B - d x^2 / 2 + O(x^3)`. For the
+logistic law :math:`1 - r = u - u^2 + \ldots` and :math:`\log r = - u + u^2 / 2 - \ldots`; for the largest
+value's, with :math:`u = 2 \omega e^{-a y}`, :math:`1 - r = u / 2 - u^2 / 12 + \ldots` and :math:`\log r = -
+u / 2 - u^2 / 24 + \ldots`. And :math:`a \int n(v) e^{-2 a v} dv = \frac{1}{2} \sum n_i (e^{-2 a l_i} - e^{-2 a
+p_i})`. So, with :math:`D'` for the bracket, the slope of :math:`D(a)` at :math:`H`,
+
+.. math::
+
+    \ell = B - \frac{d x^2}{2} + \omega x H D' + \frac{\omega^2 S}{2} + O \left( (|x| + \omega)^3 \right) .
+
+At :math:`x = \omega H D' / d` the three terms are :math:`\omega^2 C / 2`. If :math:`C > 0` members next to
+the limit law are above :math:`B`, and Theorem 2 applies. If :math:`C < 0` the quadratic form is below 0
+in every direction, so for some :math:`\epsilon > 0` every member with :math:`|x| \le \epsilon` and
+:math:`\omega \le \epsilon` has :math:`\ell < B`. For :math:`|x| > \epsilon` the last part of the proof of
+Theorem 7c holds as it stands. So do its other parts, which do not use :math:`D`. :math:`\blacksquare`
+
+So with the Logistic and the GumbelLEV a tie :math:`D = 0` cannot come from ages written in
+decimals and whole weights. The logs of the LogLogistic are not fractions, and (a) says nothing of
+them. If :math:`C = 0` as well a later term would be needed: **not proven**, but for the Logistic and
+the LogLogistic with one age of entry, where Theorem 7a settles :math:`D = 0`: there is none.
+(So :math:`C > 0` cannot occur there with :math:`D = 0`.)
+
+**Theorem 7e.** *With two entry ages* :math:`\ell` *can have two peaks for the LogLogistic, and so for
+the Logistic on the logs, with failures only: ten units that entered at 10 and failed at 15, and one
+that entered at 1 and failed at 4.*
+
+*Proof.* **This step rests on a computation**, of the kind of that in Theorem 9a. Take the shape and
+the scale for the parameters, and :math:`\ell` for the log of the age. With the shape from 2 to 3.6 and
+the scale from 2 to 8.8, :math:`\ell` is above -1.048 at (2.77, 5.63) and below -1.089 on the whole
+border. With the shape from 4.1 to 10 and the scale from 11.3 to 17 it is above -0.845 at (6.27, 14.03)
+and below -1.011 on the border. So the highest value on each rectangle is inside it, and is a peak.
+The rectangles do not meet. :math:`\blacksquare`
+
+(The computation is in ``research/best_answer/loglogistic_one_entry/entry_ages.py``.) So the last
+statement of Theorem 7a needs the one entry age. With units found failed, or failed in a range,
+:math:`G` need not be concave even with one entry age, and whether there can be two peaks then is
+**not known**.
 
 Failures through any windows, for the Normal
 --------------------------------------------
@@ -925,14 +1111,16 @@ those with a finite :math:`B` for which all of these hold:
   limit is :math:`T`;
 - the data are not of the kinds in Theorems 4, 4a, 7, 7a and 8.
 
+(For the kinds in Theorem 7c the first of these is settled by a computation on a set that is
+closed and bounded, given beforehand.)
+
 If :math:`D < 0`, or the best limit is :math:`T`, a computation can settle the data
 in hand: it finds a member above :math:`B`, or Theorem 12 shows that there is none.
 No condition on the data is known that says beforehand which of the two it will
 be. If :math:`D = 0`, for the flat law in (c) as well as in (b), or two limits are
 equally good, that computation does not end, and the next term of the expansion
 would be needed. **Not proven.** (For the Normal with failures only, and for the
-Weibull and the Gumbel with late entry, and for the Logistic and the LogLogistic with one
-entry age, :math:`D = 0` is settled: there is none.)
+Weibull and the Gumbel with late entry, :math:`D = 0` is settled: there is none.)
 
 How many peaks
 --------------
@@ -950,15 +1138,18 @@ How many peaks
    * - GumbelLEV, Normal, LogNormal
      - exact failures and units found failed, no lower limits
      - one (the mirror images)
+   * - Logistic, LogLogistic
+     - exact failures and running units, no upper limits, all entered at one age
+     - one (Theorem 7a)
+   * - Logistic, LogLogistic
+     - exact failures, no upper limits, two entry ages
+     - there can be two (Theorem 7e)
    * - Normal, LogNormal, Gamma, Beta, InverseGaussian
      - exact failures, any windows
      - one (Theorems 8, 13 and 14)
    * - Gompertz
      - exact failures and running units, no upper limits
      - one (Theorem 16)
-   * - Logistic, LogLogistic
-     - exact failures and running units, one entry age for all, no upper limits
-     - one (Theorem 7a); with two entry ages there can be two (Theorem 7b)
    * - all
      - exact failures with late entry, running units and units found failed (Gompertz: also
        with some windows that have an end)
