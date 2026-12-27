@@ -779,14 +779,14 @@ and the publish workflow refuses a run of the reduced set.
        run. About 50 to 55 minutes (estimated)
    * - Pull request into ``main`` that is not a draft (the release)
      - all of the push set, with 3.11 and 3.13 run without the long tests
-       and with a sample of the conformance suite (four parts each; see
+       and with a sample of the conformance suite (eight parts and six; see
        "The 3.11 and 3.13 subsets" below) instead of the two parts; and,
        once the test parts have finished, every calibration study as a
        smoke run and the scenario cards (on 3.12, in jobs that run at
        once). About 1 h 50 min to 2 h 40 min (estimated, waits for
        runners included)
    * - Nightly (11:47 UTC), on ``dev``
-     - the 3.11 and 3.13 four-part sample, then the calibration smoke run.
+     - the larger 3.11 and 3.13 sample, then the calibration smoke run.
        A scheduled run uses ``main``'s copy of the workflow, so the nightly
        run starts only once a release has brought it to ``main``; until
        then the release run is where these run
@@ -857,12 +857,12 @@ times of 17 December the subsets take about 12 test-hours an interpreter
 against about 28 for the whole suite. The first run so split took 1 h 56
 min (the run before, 1 h 52 min), its tests about 25 to 30% slower on every
 interpreter; what would shorten it further is in DECISIONS.md (17 Dec). This
-four-part sample runs on the release and nightly; a push to ``dev`` runs two
+larger sample runs on the release and nightly; a push to ``dev`` runs two
 parts on each of 3.11 and 3.13: of the sample, the conformance tests not
 marked slow and the modules listed in the ``plan`` job's ``QUICK``, those in
 which a 3.11 or 3.13 part has failed and no 3.12 part did (the runs and
 causes are in DECISIONS.md, 19 Dec). Everything those two parts run is in the
-four-part sample too: where the parametrisation the sample chooses is marked
+larger sample too: where the parametrisation the sample chooses is marked
 slow, it keeps the first that is not as well. The tests that failed so are
 also in ``NEVER_SKIP`` in ``scripts/long_tests.py``, which keeps them off the
 list of long tests however long they take. When a test fails so again, add it
@@ -934,7 +934,7 @@ Calibration studies: weekly in full, a smoke run in the release
 
 Calibration reports; it does not gate releases (the maintainer's
 decision of 15 December 2026, ``DECISIONS.md``). The full studies, about
-25 runner-hours, run weekly on ``main``
+70 runner-hours, run weekly on ``main``
 (``.github/workflows/calibration-weekly.yml``, Saturdays 14:00 UTC, or
 by hand from the Actions tab), in the groups of
 ``.github/calibration_plan.py`` (``studies``: ``all`` but the
@@ -957,7 +957,7 @@ from the latest full results.
 The release pull request, and the nightly run on ``dev``, run every study
 as a **smoke run** (``SURPYVAL_CALIBRATION_SMOKE=1``, or
 ``--calibration-smoke`` locally): the same study, seeds and code at a few
-replicates (20, or fewer where a replicate takes minutes), in about nineteen
+replicates (20, or fewer where a replicate takes minutes), in about twenty
 jobs of minutes each (``calibration_plan.py smoke``), started once the test
 parts have finished so that they do not wait for runners with them. A push
 to ``dev`` does not run it (the maintainer's decision of 19 December 2026):

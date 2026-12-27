@@ -2873,7 +2873,9 @@ class Parametric(
           Carlo pivotal bound, from the fits of ``n_sim`` standard
           samples of the same size and rank pattern by the same
           regression. Exact for complete and type II censored samples,
-          up to Monte Carlo error; approximate with other censoring.
+          up to Monte Carlo error (after a fit with ``on_d_is_0=True``,
+          if the suspensions carry the age of the last failure);
+          approximate with other censoring.
         - ``"exact"`` -- a closed-form interval that holds its level at
           every sample size, where the data give a pivot with a known law
           (#1639). For an ``Exponential``, a ``Rayleigh`` and a

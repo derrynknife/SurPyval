@@ -97,6 +97,26 @@ def safe_inv(m: npt.NDArray) -> npt.NDArray:
         return finite_pinv(m)
 
 
+#: The curvature, of the most a parameter has by itself, that is rounding
+#: error in a direction where there is none (up to about 1e-14 is seen).
+_NO_CURVATURE = 1e-13
+
+
+def curves_up(H: npt.ArrayLike) -> bool:
+    """Whether the Hessian ``H`` is positive definite by more than its
+    rounding, each parameter measured in its own scale. Where a function is
+    flat in some direction the least eigenvalue is rounding error, and its
+    sign depends on the processor."""
+    H = np.asarray(H, dtype=float)
+    diag = np.diag(H)
+    if not (np.all(np.isfinite(H)) and np.all(diag > 0)):
+        return False
+    size = np.sqrt(diag)
+    scaled = H / size[:, None] / size[None, :]
+    least = np.linalg.eigvalsh(0.5 * (scaled + scaled.T))[0]
+    return bool(least > _NO_CURVATURE)
+
+
 def fixed_order_dot(B: Any, g: Any) -> Any:
     """
     ``B @ g`` for a design matrix ``B`` (one row per query point) and a

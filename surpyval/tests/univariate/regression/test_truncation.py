@@ -10,10 +10,14 @@ the regression likelihoods to SurPyval's known-correct base implementation.
 """
 
 import warnings
+from types import SimpleNamespace
 
+import autograd.numpy as anp
 import numpy as np
 import pytest
+from autograd import grad
 
+import surpyval as surv
 from surpyval import (
     ExponentialPH,
     LogNormalPH,
@@ -25,7 +29,7 @@ from surpyval import (
 )
 from surpyval.tests._helpers import weibull_ph_data
 from surpyval.univariate.regression import AFT, AcceleratedLife, _fit_skeleton
-from surpyval.univariate.regression._second_peak import in_logs
+from surpyval.univariate.regression._second_peak import higher_peak, in_logs
 from surpyval.univariate.regression.accelerated_life import Power
 from surpyval.utils.no_maximum import quiet_maximum_warnings
 
@@ -456,6 +460,63 @@ def test_the_likelihood_in_logs_is_the_fits_where_it_has_its_digits(fitter):
     )
 
 
+# Windows of which some open at 0, and a shape under 1 (#2391)
+OPEN_X = [0.709, 1.947, 10.027, 1.399, 18.242, 0.584]
+OPEN_X += [7.079, 0.316, 9.138, 3.179, 2.684, 7.263]
+OPEN_Z = np.array([2.0, 2, 0, 2, 1, 2, 2, 2, 2, 0, 2, 1])[:, None]
+OPEN_TL = [0, 0, 0.163, 0, 1.605, 0, 0.468, 0, 4.997, 0, 0, 0]
+OPEN_TR = [8.885, np.inf, np.inf, np.inf, np.inf, 14.645]
+OPEN_TR += [7.531, np.inf, np.inf, 11.722, np.inf, 19.124]
+
+
+def test_issue_2391_the_best_fit_is_not_called_a_lower_peak():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = WeibullPH.fit(OPEN_X, OPEN_Z, tl=OPEN_TL, tr=OPEN_TR)
+    assert model.maximum == "not proven"
+    assert np.isclose(model.neg_ll(), 27.625417, atol=1e-6)
+    assert np.allclose(model.params, [22.693, 0.9986, 1.0772], atol=1e-3)
+
+
+@pytest.mark.parametrize("fitter", [WeibullPH, WeibullPO, AFT(Weibull)])
+@pytest.mark.parametrize("tl, tr", [(OPEN_TL, OPEN_TR), (0.0, np.inf)])
+def test_the_likelihood_in_logs_has_a_slope_where_a_window_opens_at_0(
+    fitter, tl, tr
+):
+    with quiet_maximum_warnings():
+        data = fitter.fit(OPEN_X, OPEN_Z, tl=tl, tr=tr).data
+    at = np.array([20.0, 0.8, 0.5])
+    slope = grad(lambda p: in_logs(fitter, data, *p))(at)
+    np.testing.assert_allclose(
+        slope, grad(lambda p: fitter.neg_ll(data, *p))(at), rtol=1e-9
+    )
+
+
+def test_no_higher_peak_is_named_where_the_slope_at_the_fit_is_lost():
+    # (a slope of 0 * inf at the fit itself, and a number everywhere else)
+    def fun(u):
+        return anp.sum((u - 1.0) ** 2) + 0.0 * anp.sqrt(anp.sum(u**2))
+
+    with np.errstate(all="ignore"):
+        assert np.isfinite(fun(np.zeros(2)))
+        assert not np.any(np.isfinite(grad(fun)(np.zeros(2))))
+    assert higher_peak(fun, np.zeros(2), np.eye(2), {1: 1.0}, (0,)) is None
+
+
+def test_the_search_for_a_higher_peak_says_nothing_of_its_steps():
+    # (its line search took steps so long that their sums overflowed: 322
+    # warnings of numpy's from a fit that is right)
+    x = [3, 8, 7, 10, [8, 9], 6, 6]
+    Z = np.array([0.0, 0, 1, 0, 1, 1, 0])[:, None]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = WeibullPH.fit(
+            x, Z, c=[0, 1, 1, 1, 2, 0, 1], tl=[0, 1, 1, 3, 2, 5, 2]
+        )
+    assert model.maximum == "not proven"
+    assert np.isclose(model.neg_ll(), 9.463276, atol=1e-6)
+
+
 def test_refits_whose_estimates_alone_are_used_are_not_searched_again(
     monkeypatch,
 ):
@@ -533,3 +594,119 @@ def test_issue_2100_a_coefficient_with_no_end_on_either_side():
     model = WeibullAFT.fit(x, Z, tl=46.22649)
     bound = model.param_cb("coef_0", alpha_ci=0.01, method="lr")
     assert np.array_equal(np.ravel(bound), [-np.inf, np.inf])
+
+
+#: Issue #2400: failures that are in the data only because they came by ``tr``,
+#: so late in that time that ever rarer failures fit ever better
+_RARE = [
+    ([2.4, 9.8, 8.3, 4.2, 3.8, 2.0, 2.9], [3, 10, 9, 5, 4, 3, 6])
+    + ([0, 1, 1, 1, 0, 0, 1], [1, 3, 1, 1, 1, 3, 3]),
+    ([9.7, 9.0, 4.8, 9.7, 11.0, 7.1, 2.9], [10, 10, 6, 10, 11, 8, 4])
+    + ([0, 1, 0, 1, 1, 0, 0], [1, 1, 3, 1, 1, 3, 3]),
+    ([10.7, 4.8, 5.0, 2.4, 1.3, 4.9], [11, 6, 9, 4, 3, 5])
+    + ([0, 1, 0, 0, 1, 1], [1] * 6),
+    ([1.8, 8.3, 9.0, 3.4], [3, 9, 10, 4], [0, 1, 0, 0], [1, 3, 1, 3]),
+    ([6.9, 2.3, 1.2, 2.7, 8.5, 10.6, 1.9], [10, 4, 9, 5, 10, 11, 10])
+    + ([0, 1, 0, 1, 1, 0, 0], [3, 1, 1, 1, 1, 3, 1]),
+    ([4.1, 9.5, 2.6, 10.4, 2.1], [5, 10, 3, 11, 3])
+    + ([0, 1, 1, 0, 0], [1, 1, 1, 1, 3]),
+]
+
+
+@pytest.mark.parametrize("rows", _RARE)
+@pytest.mark.parametrize(
+    "fitter",
+    [
+        surv.WeibullPH,
+        surv.WeibullAFT,
+        surv.AFT(surv.LogLogistic),
+        surv.PO(surv.LogLogistic),
+    ],
+    ids=["WeibullPH", "WeibullAFT", "LogLogisticAFT", "LogLogisticPO"],
+)
+def test_issue_2400_a_scale_that_runs_off_is_told_of(fitter, rows):
+    x, tr, Z, n = rows
+    with pytest.warns(UserWarning, match="No finite maximum") as said:
+        model = fitter.fit(x, Z=Z, tr=tr, n=n)
+    assert len(said) == 1
+    text = str(said[0].message)
+    assert "alpha" in text
+    if "ran off" in text:
+        # (it is not said that there is no best answer)
+        assert "whether other parameters are better is not known" in text
+        assert "keeps increasing" not in text
+    assert model.maximum == "no finite maximum"
+
+
+def test_issue_2400_a_best_answer_is_not_warned_of():
+    # the same ages, with some units watched whether they failed or not
+    x, tr, Z, n = _RARE[2]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for fitter in (surv.WeibullPH, surv.WeibullAFT):
+            model = fitter.fit(
+                [*x, 3, 6, 8, 4, 7, 5],
+                Z=[*Z, 0, 0, 0, 1, 1, 1],
+                tr=[*tr, *[np.inf] * 6],
+            )
+            assert model.maximum == "not proven"
+
+
+def test_issue_2400_better_parameters_elsewhere():
+    # A search that stopped level with the limit, on data that the baseline
+    # alone has a best answer for, and one better than the limit
+    data = surv.SurpyvalData(x=[9.5, 5], n=[20, 1], tr=[10, 10])
+    limit = _fit_skeleton.best_limit(surv.Weibull, data)
+    alone = surv.Weibull.fit(x=[9.5, 5], n=[20, 1], tr=10)
+    assert -alone.neg_ll() > limit.log_likelihood + 0.1
+    level = SimpleNamespace(fun=-limit.log_likelihood)
+    verdict = _fit_skeleton.SearchVerdict(level, "not proven", None, [])
+    held = _fit_skeleton.held_to_a_limit(verdict, data, surv.WeibullPH, {})
+    assert held.maximum == "unverified"
+    assert "other parameters are better" in held.reason
+    # One that is above the limit is left as it is
+    above = verdict._replace(res=SimpleNamespace(fun=level.fun - 0.01))
+    asked = (above, data, surv.WeibullPH, {})
+    assert _fit_skeleton.held_to_a_limit(*asked) is above
+
+
+def _level_verdict(below):
+    """A search that passed the checks ``below`` the limit of ``_RARE[2]``."""
+    x, tr = _RARE[2][:2]
+    data = surv.SurpyvalData(x=x, tr=tr)
+    limit = _fit_skeleton.best_limit(surv.Weibull, data)
+    res = SimpleNamespace(fun=below - limit.log_likelihood)
+    return data, _fit_skeleton.SearchVerdict(res, "not proven", None, [])
+
+
+@pytest.mark.parametrize(
+    "fixed, bounds, said",
+    [
+        ({}, [(None, None)], True),
+        ({"coef_0": 0.0}, [(None, None)], True),
+        ({}, [(0, None)], True),
+        ({"beta": 2.0}, [(None, None)], False),
+        ({"coef_0": 0.5}, [(None, None)], False),
+        ({}, [(0.1, None)], False),
+        ({}, [(None, -0.1)], False),
+    ],
+)
+def test_issue_2400_nothing_where_the_limit_is_out_of_reach(
+    fixed, bounds, said
+):
+    data, verdict = _level_verdict(1e-9)
+    asked = (verdict, data, surv.WeibullPH, fixed, bounds)
+    held = _fit_skeleton.held_to_a_limit(*asked)
+    assert (held.maximum == "no finite maximum") == said
+    assert said or held is verdict
+
+
+def test_issue_2400_a_peak_below_the_limit_did_not_run_off():
+    data, verdict = _level_verdict(0.5)
+    asked = (verdict, data, surv.WeibullPH, {})
+    held = _fit_skeleton.held_to_a_limit(*asked)
+    assert held.maximum == "local maximum" and not held.runaway
+    with pytest.warns(UserWarning, match="A local maximum: a law") as said:
+        _fit_skeleton.say_verdict(held)
+    text = str(said[0].message)
+    assert "0.5 higher" in text and "runs on" not in text
