@@ -47,3 +47,6 @@ import SurpyvalProofs.OneWayWeibull
 import SurpyvalProofs.ThreeAges
 import SurpyvalProofs.GuardedShape
 import SurpyvalProofs.ProductShape
+import SurpyvalProofs.OneLook
+import SurpyvalProofs.TiltedMean
+import SurpyvalProofs.LateLook
