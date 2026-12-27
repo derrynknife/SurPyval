@@ -355,7 +355,8 @@ def test_a_proof_made_with_a_fit_by_another_measure_is_kept():
     model = sp.Weibull.fit(X, how="MPS")
     model._proof = MaximumCheck.proven(1e-9, "concave")
     for each in (model, sp.from_dict(json.loads(model.to_json()))):
-        assert each.maximum == "not applicable"
+        # (proven when it was fitted, and not of the likelihood)
+        assert each.maximum == "verified"
         assert each.maximum_exists is True
         answer = each.maximum_check()
         assert (answer.status, answer.gap) == ("proven", 1e-9)
@@ -1641,8 +1642,10 @@ def test_another_measure_is_never_called_the_likelihood(how, state, gap):
     assert mc.measure_of(model) == how
     answer = model.maximum_check()
     assert answer.measure == how
-    assert answer.theorem == "" and not answer.exists_theorem
-    assert model.maximum_exists is (True if state == "verified" else None)
-    if state == "verified":
-        assert MEASURES[how] in str(answer)
-        assert "yes, argued" in str(answer)
+    assert MEASURES[how] in str(answer)
+    # Its theorems are those of the other measures
+    assert model.maximum_exists is True
+    # (``None``: that of the answer itself)
+    for named in (answer.theorem, answer.exists_theorem or answer.theorem):
+        assert not named or named.startswith("proofs/other_measures: ")
+    assert answer.exists_theorem or answer.theorem

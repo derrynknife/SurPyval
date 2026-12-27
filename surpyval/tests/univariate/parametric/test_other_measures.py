@@ -29,9 +29,11 @@ def test_a_plain_fit_is_proven(name, how):
     assert (found.status, found.measure) == ("proven", how)
     assert found.gap <= 1e-6
     assert model.maximum_exists is True
-    # The likelihood's own word is about the likelihood
-    assert model.maximum == "not applicable"
-    assert model.maximum_gap is None
+    # A fit by spacings that needs no search says so itself; else the
+    # likelihood's own word is about the likelihood
+    direct = how == "MPS" and model.optimizer == "direct"
+    assert model.maximum == ("verified" if direct else "not applicable")
+    assert (model.maximum_gap is None) == (not direct)
 
 
 @pytest.mark.parametrize("how", ["MPS", "MPP", "MOM"])
