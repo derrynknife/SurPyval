@@ -224,7 +224,7 @@ and B show it, for each law on the log of the age. The numbers are ages, and "x 
        have the lower mean log age,* 2.30 to 3.19.
    * - failed by 2 and 5; running at 30 (x 10)
      - failed by 20 and 50; running at 3
-     - No best answer: 1 and 2 hold, and :math:`S < 0`. *These are the units of the row above, in other groups.* So whatever is worked out from
+     - No best answer: 1 and 2 hold, and :math:`S < 0` (-1.51, -4.18 and -2.18 for the Weibull, the LogNormal and the LogLogistic). *These are the units of the row above, in other groups.* So whatever is worked out from
        all units at once, without their groups, is the same for both.
 
 *Units looked at at an age that the covariates give.* Where all units of each group are looked at at one age of the group's own, or
