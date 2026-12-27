@@ -16,6 +16,7 @@ from scipy.optimize import minimize_scalar
 
 import surpyval as sp
 from surpyval.univariate.parametric.optimised_fit import OptimisedFitMixin
+from surpyval.utils.no_maximum import fit_anyway
 
 X = [23.368, 20.749, 22.988, 19.58, 28.374, 44.667, 35.45, 23.301, 20.062]
 X += [38.834, 67.422, 33.872, 55.209, 25.072, 24.025, 19.239, 20.366, 21.394]
@@ -90,7 +91,9 @@ def test_no_other_family_is_named_where_the_limit_is_a_power_law():
     assert model.neg_ll() == pytest.approx(limit, rel=0, abs=1e-6)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        other = sp.Logistic.fit(X, tl=TL)
+        # (which is refused, as it runs to a law of its own)
+        with fit_anyway():
+            other = sp.Logistic.fit(X, tl=TL)
     assert other.neg_ll() - model.neg_ll() == pytest.approx(0.0071, abs=1e-4)
     # so the likelihood-ratio bounds are measured from the right level
     reference = model._lr_extended()._lr_reference_nll()

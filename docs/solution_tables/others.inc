@@ -13,8 +13,8 @@
      - What each fit needs by itself, with the units that left another way as still running
      - As each fit
    * - The same, fitted together (interval or left censored rows); panel multi-state models
-     - Not known
-     - Open
+     - With constant rates: some unit known to have spent time in each state that is left, and for most ways back a little more. With shapes: failures from each cause that no one age fits. Not known for wrongly recorded states and most other data
+     - Condition checked where one is known; the fit for most constant rates, and for two causes on request
    * - ``DiscreteTimeCompetingRisks``, ``DiscreteTimeMultiState``
      - No combination of the coefficients separates the outcomes. *Exact, argued.*
      - Condition checked, fit argued
@@ -44,15 +44,21 @@
      - Condition checked (proven: :doc:`Theorem 1 </proofs/degradation_joint>`, :doc:`Theorem 8 </proofs/degradation_joint>`). Fit checked (proven: :doc:`Theorem 4 </proofs/degradation_joint>`, :doc:`Theorem 5 </proofs/degradation_joint>`, :doc:`Theorem 6 </proofs/degradation_joint>`, :doc:`Theorem 7 </proofs/degradation_joint>`, :doc:`Theorem 8 </proofs/degradation_joint>`, :doc:`Theorem 10 </proofs/degradation_joint>`): without stresses and, for the Wiener process, with one covariate; else with ``maximum_check()``. ``gauge=``: open
    * - ``DestructiveDegradation``
      - Three exact readings at two times or more, not all on one path; or censored ones that hold the path
-     - Normal, LogNormal, Logistic, Gumbel, GumbelLEV: condition and fit checked (proven: :doc:`Theorem 11 </proofs/degradation_joint>`). Weibull, LogLogistic: a condition that is enough, fit checked at two times (proven: :doc:`Theorem 12 </proofs/degradation_joint>`). Other responses: open
+     - Normal, LogNormal, Logistic, Gumbel, GumbelLEV: condition and fit checked (proven: :doc:`Theorem 11 </proofs/degradation_joint>`). Weibull, LogLogistic: a condition that is enough, fit checked at two times (proven: :doc:`Theorem 12 </proofs/degradation_joint>`, proven: :doc:`Theorem 26 </proofs/degradation_joint>`). Other responses: open
    * - Joint models
      - Not known; some data have *none*, such as a marker without noise
      - Open; only the lifetime's parameters can run off (proven: :doc:`Theorem 20 </proofs/degradation_joint>`)
-   * - ``Turnbull``
-     - Not known
-     - Open (``BivariateTurnbull``: argued where the search ends close enough to the maximum)
-   * - ``KaplanMeier``, ``NelsonAalen`` and the other estimates by a formula
-     - Nothing: they are not found by a search
+   * - ``Turnbull`` with ``turnbull_estimator='Kaplan-Meier'``, without truncation or with it on one side; ``BivariateTurnbull``; ``CompetingRisks`` of interval censored data
+     - Nothing without truncation (proven: :doc:`Theorem 1 </proofs/nonparametric>`). With late entry: no unit may have failed at a time, before the last entry, that none who had entered by then is known to have outlived, if it is known to have failed before the latest time that some unit is known to have reached. *Exact* (proven: :doc:`Theorem 10 </proofs/nonparametric>`).
+     - Condition checked; fit shown to be the best without truncation (proven: :doc:`Theorem 3 </proofs/nonparametric>`) and with it (proven: :doc:`Theorem 14 </proofs/nonparametric>`)
+   * - ``Turnbull`` in the same way, truncated on both sides
+     - Failures alone: of the times that units link, however they are split in two, some unit that failed in each part could have been seen failing in the other. *Exact* (proven: :doc:`Theorem 11 </proofs/nonparametric>`). With censoring: enough conditions only (proven: :doc:`Theorem 9 </proofs/nonparametric>`), as the counts can decide (proven: :doc:`Theorem 13 </proofs/nonparametric>`)
+     - Failures alone: condition checked, fit shown to be the best (proven: :doc:`Theorem 15 </proofs/nonparametric>`). With censoring: open, and there can be two peaks (proven: :doc:`Theorem 16 </proofs/nonparametric>`); ``maximum_check()`` settles most data with a few different windows (proven: :doc:`Theorem 31 </proofs/nonparametric>`)
+   * - ``KaplanMeier``, ``MultiState``, and ``CompetingRisks`` of failures and running units
+     - At no time does every unit being watched fail while another enters then or later. *Exact* (proven: :doc:`Theorem 6 </proofs/nonparametric>`, :doc:`Theorem 7 </proofs/nonparametric>`). ``MultiState``: nothing (proven: :doc:`Theorem 8 </proofs/nonparametric>`)
+     - Condition checked, and a formula that gives the best answer (proven: :doc:`Theorem 6 </proofs/nonparametric>`, :doc:`Theorem 7 </proofs/nonparametric>`, :doc:`Theorem 8 </proofs/nonparametric>`)
+   * - ``NelsonAalen`` and the other estimates by a formula
+     - Nothing: they are not found by a search, and maximise no likelihood
      - --
    * - ``AdditiveHazards``, ``AalenAdditive``, ``CoxAalen``, ``BuckleyJames``, ``RankAFT``, ``QuantileRegression``
      - Not known

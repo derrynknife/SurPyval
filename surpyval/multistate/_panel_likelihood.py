@@ -223,6 +223,48 @@ def midpoint_spells(pdata: Any) -> SpellData:
 # ---------------------------------------------------------------------------
 # The forward clock: product integration on a fixed grid
 # ---------------------------------------------------------------------------
+#: A cumulative hazard's rise between two nodes by which all have left, and
+#: its rises that are looked for in between.
+_ALL_LEAVE = 50.0
+_RISES = (1e-3, 1.0, _ALL_LEAVE)
+
+
+def _where_they_leave(
+    cumhaz: Any, nodes: npt.NDArray, frm: npt.NDArray
+) -> npt.NDArray:
+    """``nodes`` with those between them at which the cumulative hazard out of
+    a state has risen by each of :data:`_RISES`, where it rises by the most of
+    these or more from one to the next. (A step and its two halves can agree
+    that all leave, and none of them say when: a hazard that leaps between
+    two visits.)"""
+    states = np.unique(frm)
+
+    def out_of(t: npt.NDArray) -> npt.NDArray:
+        H = np.asarray(cumhaz(t, False), dtype=float)
+        return np.stack([H[:, frm == a].sum(axis=1) for a in states], axis=1)
+
+    H = out_of(nodes)
+    with np.errstate(invalid="ignore"):
+        rise = H[1:] - H[:-1]
+        if not np.any(rise > _ALL_LEAVE):
+            return nodes
+        # (of a constant hazard a step is exact: half of it by the middle)
+        half = out_of(0.5 * (nodes[:-1] + nodes[1:])) - H[:-1]
+        even = np.abs(half - 0.5 * rise) <= 1e-6 * rise
+        gap, state = np.nonzero((rise > _ALL_LEAVE) & ~even)
+    if gap.size == 0:
+        return nodes
+    gap, state = np.repeat(gap, len(_RISES)), np.repeat(state, len(_RISES))
+    level = H[gap, state] + np.resize(_RISES, gap.size)
+    low, high = nodes[gap], nodes[gap + 1]
+    row = np.arange(gap.size)
+    for _ in range(60):
+        mid = 0.5 * (low + high)
+        under = out_of(mid)[row, state] < level
+        low, high = np.where(under, mid, low), np.where(under, high, mid)
+    return np.unique(np.concatenate([nodes, high]))
+
+
 class ForwardPanelLikelihood:
     """The negative log-likelihood of panel data on the forward clock,
     as a function of the transitions' models. ``hazards(models, p)``
@@ -302,6 +344,9 @@ class ForwardPanelLikelihood:
             ]
             start = np.unique(np.concatenate([times, breaks]))
             if start.size > 1:
+                start = _where_they_leave(
+                    self.hazards(models, p), start, self.frm
+                )
                 start, left, _ = _forward.refine(
                     self.hazards(models, p),
                     start,

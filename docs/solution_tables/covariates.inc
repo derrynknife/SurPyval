@@ -72,9 +72,15 @@
    * - ``ProportionalOdds``
      - No combination of the covariates separates the failures from the units at risk with them. *Exact* without entries after the first failure (proven: :doc:`Theorem 4 </proofs/semiparametric>`). Else *enough*, with units that entered before the first failure (proven: :doc:`Theorem 6 </proofs/semiparametric>`)
      - Condition checked. Fit shown to be the best without entries after the first failure (proven: :doc:`Theorem 8 </proofs/semiparametric>`). Else open
-   * - Frailty models, ``CoxMixedEffects``
-     - Not known
-     - Open
+   * - Shared frailty with a Weibull or an Exponential baseline (``WeibullFrailty``, ...), failures and right censored rows
+     - A failure, and no combination of the covariates that separates the units. For the Exponential with a gamma or an inverse Gaussian frailty, and for the Weibull with an inverse Gaussian one, *exact* (proven: :doc:`Theorem 1 </proofs/frailty>`, :doc:`Theorem 3 </proofs/frailty>`, :doc:`Theorem 5 </proofs/frailty>`). Else *enough*, with a group in which a unit failed before the group's last age, that no combination of the covariates moves to its end (proven: :doc:`Theorem 3 </proofs/frailty>`)
+     - The fit, but for the positive stable frailty: with a gamma one up to 400 rows and where no frailty is among the answers, else by ``maximum_check()``, for a lognormal one up to a variance of about 3 (proven: :doc:`Theorem 9 </proofs/frailty>`, :doc:`Theorem 10 </proofs/frailty>`). Inspected units and late entry: in part, see the :doc:`Proof Record </Proof Record>`. Another baseline: open
+   * - ``CoxFrailty``, and ``CoxMixedEffects`` with one random intercept
+     - What ``CoxPH`` without the frailty needs. *Exact*, but for a lognormal frailty and the random intercept (proven: :doc:`Theorem 1 </proofs/frailty>`, :doc:`Theorem 3 </proofs/frailty>`, :doc:`Theorem 5 </proofs/frailty>`, :doc:`Theorem 11 </proofs/frailty>`). For these *enough*, with a failure at which units of two groups are at risk, and for the random intercept without strata or late entry (proven: :doc:`Theorem 13 </proofs/frailty>`)
+     - The fit with a gamma frailty: where no frailty is best, else by ``maximum_check()`` (proven: :doc:`Theorem 9 </proofs/frailty>`, :doc:`Theorem 11 </proofs/frailty>`, :doc:`Theorem 12 </proofs/frailty>`). Else open
+   * - Recurrent-event models with a gamma, log-normal or inverse Gaussian frailty
+     - No covariate that separates the events, and, but for the inverse Gaussian, an event before the last age that its own cluster was watched to. *Enough.* proven: :doc:`Theorem 2 </proofs/recurrent_frailty>`, :doc:`Theorem 4 </proofs/recurrent_frailty>`, :doc:`Theorem 19 </proofs/recurrent_frailty>`
+     - Mostly tested
    * - ``ExcessHazard``
      - Without covariates nothing. With one interval and groups: in every group more events than the population's rates explain, or in none (proven: :doc:`Theorem E3 </proofs/additive_distributional>`). Else *none* where the covariates separate the units with more events from the others (proven: :doc:`Theorem E4 </proofs/additive_distributional>`)
      - Such data are refused. Fit shown to be the best without covariates, with one interval and groups, and where the likelihood is concave (proven: :doc:`Theorem E2 </proofs/additive_distributional>`, :doc:`Theorem E3 </proofs/additive_distributional>`, :doc:`Theorem E5 </proofs/additive_distributional>`). Else open
