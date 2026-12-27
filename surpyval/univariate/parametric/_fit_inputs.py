@@ -23,6 +23,7 @@ from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     fitted_anyway,
     maximum_warnings_quiet,
+    no_maximum_refusal,
     quiet_maximum_warnings,
     reason_of,
     warn_as_of_ours,
@@ -46,13 +47,24 @@ from ._maximum_exists import (
     read_data,
 )
 from .fitters import offset_step
+from .fitters._truncated_maximum import (
+    best_limit,
+    best_with_spread_held,
+    likelihood_at,
+)
 from .fitters._truncated_maximum import limit_to_beat as truncated_limit
 from .fitters._truncated_maximum import (
     own_end_proves_none,
+    truncated_rows,
     windows_decide,
     windows_prove_none,
 )
 from .fitters.share_proof import split_zeros, zero_share, zeros_alone
+from .fitters.windowed_gompertz import (
+    gompertz_has_maximum,
+    level_with_a_limit,
+    on_its_way,
+)
 from .parametric import Parametric
 
 # The families whose likelihood grows without bound as they concentrate
@@ -412,6 +424,51 @@ class FitInputsMixin:
                 f"parameters."
             )
 
+    def _refuse_too_few_without_peak(
+        self, surv_data: SurpyvalData, results: dict, plain: bool, maximum: str
+    ) -> None:
+        """Refuse a plain Gompertz on truncated data where its search did not
+        end at a peak, and either no Gompertz is the best on them, proven
+        (``gompertz_has_maximum``), or nothing is proven and the distinct
+        failures are too few. (The count alone is no proof: with one distinct
+        failure some have a maximum, so the search is made first. Without a
+        peak what it reached is no estimate. A peak is kept, and told as a
+        local maximum where it is below a limit.)"""
+        if not plain or canonical_name(self) != "Gompertz":
+            return
+        if not is_own(self) or truncated_rows(self, surv_data) is None:
+            return
+        known, why = gompertz_has_maximum(surv_data)
+        # (a law that explains every row has a likelihood of 1: a fit as high
+        # as that is on its way there, not at a peak; and so is one from which
+        # the likelihood only rises to it)
+        there = known is False and (
+            results["_neg_ll"] <= 1e-6
+            or on_its_way(self, surv_data, results["params"])
+        )
+        few = known is None and too_few_distinct(surv_data, self.k) is not None
+        ran_off = maximum in ("no finite maximum", "unverified") or (
+            few
+            and results.get("hr", 1.0) == 1
+            and level_with_a_limit(
+                self, surv_data, results["params"], results["_neg_ll"]
+            )
+        )
+        if known is True or not (ran_off or there):
+            return
+        wanted = maximum_warnings_quiet() or fitted_anyway()
+        if known is False and results.get("hr", 1.0) == 1 and not wanted:
+            raise NoFiniteMaximumError(
+                no_maximum_refusal(
+                    self.name,
+                    why,
+                    "Provide a unit without a tr that failed at a known time, "
+                    "or between two known ones",
+                )
+            )
+        if ran_off:
+            self._check_identifiable(surv_data, False, False, False, None)
+
     def _refuse_without_maximum(
         self,
         surv_data: SurpyvalData,
@@ -472,6 +529,11 @@ class FitInputsMixin:
         ll = -float(results.get("_neg_ll", np.nan))
         if limit is None or not np.isfinite(ll) or limit.beaten_by(ll):
             return False
+        # (before anything is said of a fit that is not returned)
+        plain = not (held or zi or lfp or results.get("fixed"))
+        self._refuse_too_few_without_peak(
+            surv_data, results, plain, "no finite maximum"
+        )
         warn_no_maximum(
             f"the {self.name} likelihood is no higher anywhere the search "
             f"went (log-likelihood {ll:.7g}) than in the limit where the "
@@ -761,6 +823,13 @@ class FitInputsMixin:
         if np.isfinite(ll) and ll > limit + level:
             return False
         if not (is_own(self) or ll >= limit - level):
+            return False
+        # (seen through windows, a location-scale family's fit has been held
+        # to every such limit, more finely)
+        windowed = best_limit(self, surv_data)
+        if windowed is not None and windowed.beaten_by(
+            likelihood_at(self, surv_data, results["params"])
+        ):
             return False
         reached = self._reached(results)
         share = below / (below + above)
@@ -1497,8 +1566,23 @@ class FitInputsMixin:
         """A start for the distribution's own parameters that the family
         knows to be more likely than the maximum-likelihood fit
         ``results`` (``_neg_ll``), searched from once more; ``None`` by
-        default. ``options`` are the fit's ``(offset, zi, lfp, fixed)``."""
-        return None
+        default. ``options`` are the fit's ``(offset, zi, lfp, fixed)``.
+
+        For a Logistic and a LogLogistic with the spread held, on units that
+        all entered at one age, the best place is known (the refusal of such
+        data names a spread to hold), and a search can stop on the level
+        ground beside it."""
+        offset, zi, lfp, fixed = options
+        others = offset or zi or lfp
+        if others or set(fixed or {}) != set(self.parameter_names[1:]):
+            return None
+        best = best_with_spread_held(self, surv_data, results["params"])
+        if best is None or not np.all(np.isfinite(best)):
+            return None
+        there = likelihood_at(self, surv_data, best)
+        level = 1e-9 * max(1.0, abs(there))
+        reached = -float(results["_neg_ll"])
+        return best if there > reached + level else None
 
     def _ceiling_above_fit(
         self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
