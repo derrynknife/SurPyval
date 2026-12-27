@@ -413,11 +413,13 @@ def _log_far_tail(torch: Any, a: Any, y: Any) -> Any:
     return log_g + torch.where(series, by_series, by_nodes)
 
 
-def _log_gamma_pq(torch: Any, a: Any, y: Any) -> Any:
-    """``(log P(a, y), log Q(a, y))`` with their derivatives: the logs of
-    :func:`_gamma_pq`, and :func:`_log_far_tail` where the smaller of the two
-    is next to the least number of its type, or below it."""
-    a, y = torch.broadcast_tensors(a, y)
+def _log_gamma_tail(torch: Any, a: Any, y: Any, upper: Any) -> Any:
+    """``log Q(a, y)`` where ``upper``, else ``log P(a, y)``, with their
+    derivatives: the logs of :func:`_gamma_pq`, and :func:`_log_far_tail`
+    where the one asked for is next to the least number of its type, or below
+    it. (Where the other one is, this one is 1 and its log a plain 0: the
+    far tail is not worked out, as its slope can be infinite.)"""
+    a, y, upper = torch.broadcast_tensors(a, y, upper)
     with torch.no_grad():
         least = torch.finfo(y.dtype).tiny ** 0.8
         p = torch.special.gammainc(a, y)
@@ -425,23 +427,21 @@ def _log_gamma_pq(torch: Any, a: Any, y: Any) -> Any:
         # (a bound at 0 or infinity is no tail)
         inside = (y > 0) & torch.isfinite(y)
         far = inside & (torch.minimum(p, q) < least)
+        wanted = far & (upper == (q < p))
     if not bool(far.any()):
         p, q = _gamma_pq(torch, a, y)
-        return torch.log(p), torch.log(q)
-    tail = _log_far_tail(torch, a[far], y[far])
-    lower = p[far] < q[far]
-    log_p = torch.zeros_like(y).masked_scatter(
-        far, torch.where(lower, tail, 0.0)
-    )
-    log_q = torch.zeros_like(y).masked_scatter(
-        far, torch.where(lower, 0.0, tail)
-    )
+        return torch.where(upper, torch.log(q), torch.log(p))
+    # (0, with slopes of 0)
+    out = 0.0 * (a + torch.where(far, y, 0.0))
+    if bool(wanted.any()):
+        out = out.masked_scatter(
+            wanted, _log_far_tail(torch, a[wanted], y[wanted])
+        )
     if bool(far.all()):
-        return log_p, log_q
+        return out
     p, q = _gamma_pq(torch, a[~far], y[~far])
-    return (
-        log_p.masked_scatter(~far, torch.log(p)),
-        log_q.masked_scatter(~far, torch.log(q)),
+    return out.masked_scatter(
+        ~far, torch.where(upper[~far], torch.log(q), torch.log(p))
     )
 
 
@@ -452,12 +452,12 @@ GAMMA = Family(
         - beta * x
         - torch.lgamma(alpha)
     ),
-    log_sf=lambda torch, x, alpha, beta: _log_gamma_pq(torch, alpha, beta * x)[
-        1
-    ],
-    log_ff=lambda torch, x, alpha, beta: _log_gamma_pq(torch, alpha, beta * x)[
-        0
-    ],
+    log_sf=lambda torch, x, alpha, beta: _log_gamma_tail(
+        torch, alpha, beta * x, torch.as_tensor(True, device=x.device)
+    ),
+    log_ff=lambda torch, x, alpha, beta: _log_gamma_tail(
+        torch, alpha, beta * x, torch.as_tensor(False, device=x.device)
+    ),
 )
 
 
@@ -572,8 +572,10 @@ def _gg_temme_sum(eta: Any, Q: Any) -> Any:
     return total
 
 
-def _gg_tails(torch: Any, x: Any, mu: Any, sigma: Any, Q: Any) -> Any:
-    """``(ln S, ln F)``."""
+def _gg_tail(
+    torch: Any, x: Any, mu: Any, sigma: Any, Q: Any, survival: bool
+) -> Any:
+    """``ln S`` if ``survival``, else ``ln F``."""
     from surpyval.univariate.parametric.distributions._temme import (
         ETA_MAX,
         Q_MAX,
@@ -598,23 +600,25 @@ def _gg_tails(torch: Any, x: Any, mu: Any, sigma: Any, Q: Any) -> Any:
     )
     small_t = -(w_t * w_t) * h_t + torch.log(bracket)
     big_t = log1mexp(torch, small_t)
-    s_t = torch.where(upper, small_t, big_t)
-    f_t = torch.where(upper, big_t, small_t)
+    by_temme = torch.where(upper == survival, small_t, big_t)
     # the incomplete gamma at shape q elsewhere
     Q_c = torch.where(temme, 0.5, Q)
     w_c = torch.where(temme, 0.0, w)
     q = 1.0 / (Q_c * Q_c)
-    p_c, c_c = _log_gamma_pq(torch, q, q * torch.exp(Q_c * w_c))
-    positive = Q_c > 0
-    s_c = torch.where(positive, c_c, p_c)
-    f_c = torch.where(positive, p_c, c_c)
-    return torch.where(temme, s_t, s_c), torch.where(temme, f_t, f_c)
+    by_gamma = _log_gamma_tail(
+        torch, q, q * torch.exp(Q_c * w_c), (Q_c > 0) == survival
+    )
+    return torch.where(temme, by_temme, by_gamma)
 
 
 GENERALIZED_GAMMA = Family(
     log_df=_gg_log_df,
-    log_sf=lambda torch, x, mu, sigma, Q: _gg_tails(torch, x, mu, sigma, Q)[0],
-    log_ff=lambda torch, x, mu, sigma, Q: _gg_tails(torch, x, mu, sigma, Q)[1],
+    log_sf=lambda torch, x, mu, sigma, Q: _gg_tail(
+        torch, x, mu, sigma, Q, True
+    ),
+    log_ff=lambda torch, x, mu, sigma, Q: _gg_tail(
+        torch, x, mu, sigma, Q, False
+    ),
 )
 
 # By SurPyval's distribution name (``dist.name``), in the order of

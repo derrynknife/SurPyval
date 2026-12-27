@@ -869,6 +869,31 @@ def test_a_gamma_far_in_a_tail_and_at_the_mode_2399(name, params, row, right):
     np.testing.assert_allclose(found, right, rtol=1e-9, atol=1e-13)
 
 
+def test_a_gamma_variable_near_the_largest_number_2399():
+    # the row says nothing (S is 1), but the slope of its log F in Q is
+    # infinite, and 0 times that was NaN
+    given = [
+        torch.tensor(v, dtype=torch.float32, requires_grad=True)
+        for v in (1.0276, 0.0378, -1.3)
+    ]
+    for more in ([], [3.0]):
+        loss = spt.nll(
+            sp.GeneralizedGamma,
+            spt.targets(
+                x=[0.214415, *more],
+                c=[1] * (1 + len(more)),
+                tl=[0.161065] + [-INF] * len(more),
+                dtype=torch.float32,
+            ),
+            dict(zip(("mu", "sigma", "Q"), given)),
+            reduction="sum",
+        )
+        slopes = torch.autograd.grad(loss, given)
+        assert torch.isfinite(torch.stack([loss, *slopes])).all()
+        if not more:
+            assert [loss.item(), *slopes] == [0.0] * 4
+
+
 def test_a_gamma_row_in_the_tail_leaves_the_others_alone_2399():
     x = [2.0, 5.0, 24.25, 7.0]
     c, tl = [0, 1, 1, -1], [-INF, 1.0, 24.0, -INF]
