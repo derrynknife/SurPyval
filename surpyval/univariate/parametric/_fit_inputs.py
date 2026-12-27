@@ -59,7 +59,11 @@ from .fitters._truncated_maximum import (
     windows_prove_none,
 )
 from .fitters.share_proof import split_zeros, zero_share, zeros_alone
-from .fitters.windowed_gompertz import gompertz_has_maximum, on_its_way
+from .fitters.windowed_gompertz import (
+    gompertz_has_maximum,
+    level_with_a_limit,
+    on_its_way,
+)
 from .parametric import Parametric
 
 # The families whose likelihood grows without bound as they concentrate
@@ -441,7 +445,14 @@ class FitInputsMixin:
             results["_neg_ll"] <= 1e-6
             or on_its_way(self, surv_data, results["params"])
         )
-        ran_off = maximum in ("no finite maximum", "unverified")
+        few = known is None and too_few_distinct(surv_data, self.k) is not None
+        ran_off = maximum in ("no finite maximum", "unverified") or (
+            few
+            and results.get("hr", 1.0) == 1
+            and level_with_a_limit(
+                self, surv_data, results["params"], results["_neg_ll"]
+            )
+        )
         if known is True or not (ran_off or there):
             return
         wanted = maximum_warnings_quiet() or fitted_anyway()

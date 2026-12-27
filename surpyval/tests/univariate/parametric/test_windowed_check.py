@@ -190,6 +190,42 @@ def test_a_gompertz_at_a_peak_that_is_not_the_best_says_so():
         model.param_cb("shape", method="lr")
 
 
+@pytest.mark.parametrize(
+    "data",
+    [
+        # towards a rate of 0
+        dict(
+            x=[0.16, 3.24, 0.95, 4.91, 14.01, 5.35, 0.28, 1.13],
+            c=[0, 1, 1, 1, 1, 1, 1, 1],
+            n=[3, 2, 2, 1, 2, 3, 1, 3],
+            tl=[0.1514, 2.8829, 0, 0, 0, 2.6627, 0, 0],
+            tr=[1.16, *[INF] * 7],
+        ),
+        # the same, and read 1e-5 above it, as its digits are lost
+        dict(
+            x=[3.9, 6.8, 7.5, 5.7],
+            c=[0, 1, 1, 1],
+            n=[4, 1, 4, 1],
+            tl=[3.7422, 6.5252, 4.2938, 3.2127],
+            tr=[5.8063, INF, INF, INF],
+        ),
+        # towards failures at the entry or never
+        dict(
+            x=[4.05, 4.05, 5.22, 5.45, 18.94],
+            c=[-1, -1, 1, 1, 1],
+            n=[1, 4, 5, 4, 2],
+            tl=[0, 0, 0, 3.4035, 0],
+            tr=[INF, 4.4178, INF, INF, INF],
+        ),
+    ],
+)
+def test_a_search_level_with_a_limit_is_no_peak(data):
+    """With one distinct failure only a peak is an estimate: these have none,
+    by the best rate at each of a row of shapes in 40 digits."""
+    with pytest.raises(ValueError, match="distinct non-right-censored"):
+        quietly(sp.Gompertz, **data)
+
+
 def test_a_search_on_its_way_to_the_limit_is_no_peak():
     """Of the same data: at the peak, and at a shape far below it with the
     best rate there."""
