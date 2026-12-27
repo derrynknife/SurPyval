@@ -44,11 +44,18 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._fit_inputs import FitInputsMixin, normalise_how
+from ._other_peaks import other_peaks_of, warn_of_a_near_one
 from ._start_stop import joined_rows
 from .fitters import bounds_convert
 from .fitters._truncated_maximum import far_out, likelihood_at
 from .fitters.closed_form import closed_form_results
-from .fitters.mle import better_offset_limit, mle, offset_limit_fits, one_fit
+from .fitters.mle import (
+    asked_for,
+    better_offset_limit,
+    mle,
+    offset_limit_fits,
+    one_fit,
+)
 from .fitters.mom import mom
 from .fitters.mpp import mpp, mpp_from_ecfd
 from .fitters.mps import mps
@@ -682,20 +689,23 @@ class OptimisedFitMixin(FitInputsMixin):
         surv_data = SurpyvalData(
             x=x, c=c, n=n, t=t, tl=tl, tr=tr, xl=xl, xr=xr, w=w
         )
-        return self._fit_from_surpyval_data(
-            surv_data,
-            how=how,
-            offset=offset,
-            zi=zi,
-            lfp=lfp,
-            fixed=fixed,
-            heuristic=heuristic,
-            init=init,
-            rr=rr,
-            on_d_is_0=on_d_is_0,
-            turnbull_estimator=turnbull_estimator,
-            hr=hr,
-        )
+        with asked_for():
+            model = self._fit_from_surpyval_data(
+                surv_data,
+                how=how,
+                offset=offset,
+                zi=zi,
+                lfp=lfp,
+                fixed=fixed,
+                heuristic=heuristic,
+                init=init,
+                rr=rr,
+                on_d_is_0=on_d_is_0,
+                turnbull_estimator=turnbull_estimator,
+                hr=hr,
+            )
+        warn_of_a_near_one(model)
+        return model
 
     def _checked_fit_hr(self, hr: Any, how: str) -> float:
         """The known hazard ratio of a fit (1 without one), refused for a
@@ -1283,6 +1293,7 @@ turnbull_estimator, hr
         # (nothing is proven of an answer that is not the maximum)
         gap = results.get("maximum_gap")
         results["maximum_gap"] = gap if model.maximum == "verified" else None
+        model._other_peaks = other_peaks_of(self, model, results)
         # The parameters the search found running off, each nan
         # (``fitters.mle._runaway_limits``): a bootstrap reads such a
         # refit's parameters there (#1684).

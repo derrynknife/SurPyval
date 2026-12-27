@@ -84,6 +84,12 @@ ALLOWED: frozenset[tuple[str, str, str]] = frozenset(
             "surpyval.univariate.regression._fit_skeleton",
             "_gradient",
         ),
+        (
+            # (one search along the curve for one sample and for regressions)
+            "surpyval.univariate.regression._every_peak",
+            "surpyval.univariate.parametric.fitters",
+            "_one_curve",
+        ),
     }
 )
 

@@ -51,6 +51,7 @@ from scipy.optimize import minimize
 from surpyval.univariate.competing_risks.labels import label_mask
 from surpyval.univariate.information_criteria import ic_sample_size
 from surpyval.univariate.parametric.fitters import is_local_minimum
+from surpyval.univariate.parametric.fitters.direct_shape import by_a_search
 from surpyval.univariate.parametric.parametric_fitter import ParametricFitter
 from surpyval.utils.no_maximum import (
     quiet_maximum_warnings,
@@ -651,7 +652,7 @@ def start(
         X_k[other & (c == 2), 1] = X_k[other & (c == 2), 0]
         # (one starting at the unit's entry says nothing either)
         keep = ~(other & ((c == -1) | (X[:, 0] <= t[:, 0])))
-        with ignoring_warnings(), quiet_maximum_warnings():
+        with ignoring_warnings(), quiet_maximum_warnings(), by_a_search():
             model = dist.fit(
                 x=X_k[keep], c=c_k[keep], n=np.asarray(n)[keep], t=t[keep]
             )
