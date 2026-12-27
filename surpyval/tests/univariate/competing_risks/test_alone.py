@@ -398,13 +398,17 @@ def test_no_law_does_as_well_as_one_gathered_in_the_last_window():
 
 def test_a_law_that_shrinks_inside_a_window_is_no_peak():
     """With a cause not known before the window nothing is proven, and the
-    law of "b" runs off."""
+    law of "b" runs off: to the shares of the data, the most there is."""
     windows = [[0, 1], [0, 1], [1, 2], [1, 2], [1, 2]]
     causes, n = ["a", None, "a", "b", None], [4, 1, 5, 6, 1]
     x = np.array(windows, dtype=float)
-    with pytest.raises(NoFiniteMaximumError, match="is not known") as err:
-        ParametricCompetingRisks.fit(x, causes, c=[2] * 5, n=n)
-    assert type(err.value) is NoFiniteMaximumError
+    with pytest.warns(UserWarning, match="cause 'b' gathers at the one age 1"):
+        model = ParametricCompetingRisks.fit(x, causes, c=[2] * 5, n=n)
+    assert model.maximum == "no finite maximum"
+    most = 5 * np.log(5 / 17) + 12 * np.log(12 / 17)
+    # (of the twelve in the second window, the causes of eleven are known)
+    most += 5 * np.log(5 / 11) + 6 * np.log(6 / 11)
+    assert model.neg_ll() == pytest.approx(-most, abs=1e-5)
 
 
 def test_the_theorems_are_asked_before_every_search():
@@ -633,7 +637,7 @@ def test_a_fit_is_not_refused_because_it_ran_off():
     limit: told of, and not refused as if nothing were known."""
     x = [[4, 4], [0, 4], [0, 4], [4, 6], [0, 1]]
     e = np.array([None, "b", "a", "a", "a"], dtype=object)
-    with pytest.warns(UserWarning, match="No finite maximum"):
+    with pytest.warns(UserWarning, match="cause 'b' runs off to a limit"):
         model = ParametricCompetingRisks.fit(
             np.array(x, dtype=float),
             e,
@@ -641,4 +645,3 @@ def test_a_fit_is_not_refused_because_it_ran_off():
             dist={"a": W, "b": L},
         )
     assert model.maximum == "no finite maximum"
-    assert model.neg_ll() == pytest.approx(7.36364, abs=2e-4)

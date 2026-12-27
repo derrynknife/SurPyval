@@ -733,12 +733,16 @@ def fit(
         else:
             data.adapt(found.theta)
     if found.maximum not in PASSED_CHECKS:
-        warn_unverified(
-            UNVERIFIED,
-            advice="check that the data hold enough failures of each "
-            "cause to estimate its parameters",
-        )
+        _warn_not_a_peak()
     return found
+
+
+def _warn_not_a_peak() -> None:
+    warn_unverified(
+        UNVERIFIED,
+        advice="check that the data hold enough failures of each cause to "
+        "estimate its parameters",
+    )
 
 
 def _search(
@@ -882,7 +886,7 @@ UNVERIFIED = "The joint competing-risks fit (left- or interval-censored rows)"
 
 
 #: The slopes that a law which has run off is given to search again from.
-_SLOPES = (0.5, 1.0, 2.0, 4.0, 8.0)
+_SLOPES = (0.5, 4.0, 8.0)
 
 
 @dataclass
@@ -989,9 +993,12 @@ def settled(
             (found, gone, said)
         ]
         for init in _ordinary(dists, found.params, gone.which, rows):
-            with collecting_warnings() as again:
-                other = fit(data, init)
-            if np.isfinite(other.neg_ll):
+            # (left as soon as it is seen not to come below what is found)
+            other = _search(data, init, min(end[0].neg_ll for end in ends))
+            if other is not None and np.isfinite(other.neg_ll):
+                with collecting_warnings() as again:
+                    if other.maximum not in PASSED_CHECKS:
+                        _warn_not_a_peak()
                 off = ran_off(causes, dists, data, other, rows)
                 ends.append((other, off, again))
         # (a limit is counted for the fit that is on its way there; of those
