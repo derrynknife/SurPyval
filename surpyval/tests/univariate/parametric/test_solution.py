@@ -163,11 +163,12 @@ def test_one_peak_and_how_that_is_known(name, data, how, theorem):
         ("Weibull", {"lfp": True}),
     ],
 )
-def test_where_nobody_has_looked_it_is_not_known(name, data):
+def test_where_nobody_has_looked_there_is_the_fits_own(name, data):
     model = _quietly(getattr(sp, name).fit, X, **data)
     count = model.solution.count_optima()
-    assert model.solution.n_optima is None and count.number is None
-    assert count.how == "not known" and "no search" in count.why
+    assert model.solution.n_optima == 1 == count.number
+    assert str(count) == "at least 1 found, not known whether more"
+    assert count.how == "at least" and "no search" in count.why
 
 
 def test_a_found_failed_row_ends_the_proof_for_late_entry():
@@ -199,7 +200,7 @@ def test_all_units_seen_late_have_a_best_answer_only_above_the_middle():
 
 def test_a_law_of_the_users_own_is_not_counted_by_ours():
     own = type("Mine", (type(sp.Weibull),), {"__module__": "mine"})("Weibull")
-    assert _quietly(own.fit, X).solution.n_optima is None
+    assert _quietly(own.fit, X).solution.count_optima().how == "at least"
 
 
 def test_the_number_is_saved(three):
@@ -230,9 +231,8 @@ def test_the_number_is_saved(three):
     # (a file of an earlier version)
     saved.pop("optima")
     old = type(model).from_dict(saved)
-    assert old.solution.n_optima is None and "without its data" in str(
-        old.solution.count_optima()
-    )
+    count = old.solution.count_optima()
+    assert count.how == "at least" and "without its data" in count.why
 
 
 def test_in_another_unit(three):
@@ -322,7 +322,13 @@ def test_every_model_has_one_and_it_says_what_the_model_says(name):
     assert said.gap == getattr(model, "maximum_gap", None)
     assert said.exists is model.maximum_exists
     assert said.measure == measure_of(model)
-    assert said.count_optima().how in ("exactly", "at most", "not known")
+    count = said.count_optima()
+    if name in ("Cox", "recurrent"):
+        # (the fit's own, and nobody has looked for others)
+        assert str(count) == "at least 1 found, not known whether more"
+        assert said.n_optima == 1
+    else:
+        assert count.how in ("exactly", "at most", "not known")
     assert str(said).startswith(
         "No solution" if said.measure is None else "Solution of a fit by"
     )
@@ -332,7 +338,9 @@ def test_every_model_has_one_and_it_says_what_the_model_says(name):
         assert said.optima == []
     if name == "one sample":
         assert said.check() == model.maximum_check()
-    elif name in ("regression", "Cox", "recurrent"):
+    elif name == "regression":
+        assert list(said.compare().columns) == ["fit"]
+    elif name in ("Cox", "recurrent"):
         with pytest.raises(sp.utils.errors.NotAvailable, match="no table|by"):
             said.compare()
 
