@@ -857,7 +857,9 @@ class Parametric(
 
         - ``"verified"``: a maximum-likelihood fit proven to be the
           maximum over every parameter value (``maximum_gap`` is the most
-          it can be short by), or exact (a closed form);
+          it can be short by), or exact (a closed form); or a fit by
+          ``how="MPS"`` proven to have the highest product of spacings,
+          which is not the likelihood's maximum;
         - ``"not proven"``: a maximum-likelihood fit that passes every
           check made at it (a zero gradient and a positive-definite
           Hessian), as any peak does. SurPyval has no proof, for this
@@ -878,9 +880,9 @@ class Parametric(
           off to a limit of its range); the fit warned "No finite
           maximum", and the parameters are where the search stopped;
         - ``"not applicable"``: the parameters do not come from
-          maximising the likelihood -- a fit by ``how="MPS"``, ``"MSE"``,
-          ``"MPP"`` or ``"MOM"``, ``fit_from_ecdf``, or a model built
-          with ``from_params``;
+          maximising the likelihood -- a fit by ``how="MPS"`` (but for
+          those above), ``"MSE"``, ``"MPP"`` or ``"MOM"``,
+          ``fit_from_ecdf``, or a model built with ``from_params``;
         - ``"unknown"``: a maximum-likelihood fit restored from a
           dictionary saved before the attribute existed.
 
@@ -898,8 +900,9 @@ class Parametric(
         mean of 1. ``None`` where there is no proof: for a family or
         data whose log-likelihood is not known to be concave or to have one
         peak at most, for data with no maximum, and for a fit by another
-        method. "Proof of the maximum" in the user guide's chapter on
-        parametric estimation says which fits are proven, and how.
+        method. For a ``"verified"`` fit by ``how="MPS"`` it is of the log of
+        the product of spacings. "Proof of the maximum" in the user guide's
+        chapter on parametric estimation says which fits are proven, and how.
     hess_inv : ndarray
         The inverse Hessian of the negative log-likelihood at the fitted
         parameters, the distribution's parameters' block (the curvature

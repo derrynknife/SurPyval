@@ -2023,6 +2023,102 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         self._check_params(params)
         return model
 
+    @takes_unit
+    def from_moments(
+        self,
+        *,
+        mean: Any,
+        sd: Any = None,
+        gamma: Any = None,
+    ) -> Any:
+        r"""
+
+        The distribution with a given mean and standard deviation, where all
+        that is known of the lives is these two numbers.
+
+        It is the same kind of model as that of :meth:`from_params`: without
+        data, and so without a likelihood or bounds.
+
+        ``sd`` is the scatter of the lives themselves. It is not the standard
+        error of the mean, which says how well the mean is known and is
+        smaller by the root of the number of units.
+
+        Two numbers do not say which family is right, and the families differ
+        most where it matters, early in life. For a mean of 100 and a
+        standard deviation of 40, a tenth have failed by 48.8 for a Weibull,
+        53.4 for a Gamma, 56.7 for a LogNormal and 59.9 for a LogLogistic.
+        With the lives at hand, fit them.
+
+        Parameters
+        ----------
+
+        mean : scalar
+            The mean life. Above 0 for a distribution of lives.
+
+        sd : scalar, optional
+            The standard deviation of the lives, above 0. A distribution with
+            two parameters needs it. One with one parameter (Exponential,
+            Rayleigh, Poisson, Geometric) has the standard deviation that its
+            mean implies: leave it out.
+
+        gamma : scalar, optional
+            A known offset, before which nothing fails. ``mean`` is the mean
+            life with it, and the distribution after it has ``mean - gamma``.
+
+        Returns
+        -------
+
+        Parametric
+            The model, with ``model.mean()`` and ``model.var()`` as given.
+
+        Raises
+        ------
+
+        ValueError
+            For a family whose parameters two numbers do not fix, or for which
+            no formula is known; and where no member has these two, or none
+            that a double can hold (a LogLogistic with a standard deviation
+            ten million times its mean).
+
+        See Also
+        --------
+        from_params : A model from the parameters themselves.
+        fit : A model from data. ``how="MOM"`` matches the moments of a
+            sample (of a LogNormal, those of the logs).
+
+        Notes
+        -----
+        Weibull, LogLogistic, LogNormal, Gamma, InverseGaussian,
+        BirnbaumSaunders (``sd / mean`` below 2.236), Beta (``sd ** 2`` below
+        ``mean * (1 - mean)``), Normal, Logistic, Gumbel, GumbelLEV, Uniform,
+        NegativeBinomial and BetaGeometric take both numbers. Each has one
+        answer: a formula, or for the first two an equation that is solved to
+        the last digit.
+
+        Examples
+        --------
+        >>> from surpyval import Exponential, Weibull
+        >>> model = Weibull.from_moments(mean=100, sd=40)
+        >>> print(model)
+        Parametric SurPyval Model
+        =========================
+        Distribution        : Weibull
+        Fitted by           : given mean and standard deviation
+        Parameters          :
+             alpha: 112.45635006033727
+              beta: 2.695621254807283
+        >>> float(model.mean().round(9)), float(model.var().round(9))
+        (100.0, 1600.0)
+        >>> Exponential.from_moments(mean=50).params.tolist()
+        [0.02]
+        """
+        from ._from_moments import GIVEN_MOMENTS, params_from_moments
+
+        params = params_from_moments(self, mean, sd, gamma)
+        model = self.from_params(params, gamma=gamma)
+        model.method = GIVEN_MOMENTS
+        return model
+
     @refuses_other_letters()
     def fit_bayes(
         self,

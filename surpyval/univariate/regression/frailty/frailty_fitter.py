@@ -110,6 +110,7 @@ from ._entry_interval import (
     EntryIntervalRows,
     check_entry_selects,
     check_interval_family,
+    log_multiplier,
     ran_off,
 )
 from ._late_groups import Climbed, at_an_end, settled, with_raised_hazard
@@ -1230,13 +1231,15 @@ class FrailtyFitter(FitterRepr):
         theta = nat[-1]
 
         H0 = self.dist.Hf(x, *dist_params)
-        eta = xp.exp(xp.dot(eta_Z, beta)) if n_beta else np.ones_like(x)
+        line = xp.dot(eta_Z, beta) if n_beta else np.zeros_like(x)
+        eta = xp.exp(line)
 
         # (the hazard of the failures alone: that of a unit still running at
         # 0 can be infinite, and nothing reads it)
         event = c == 0
         h0 = self.dist.hf(x[event], *dist_params)
-        ll = xp.sum(w[event] * (xp.log(h0) + xp.log(eta[event])))
+        log_eta = log_multiplier(eta, line, xp)
+        ll = xp.sum(w[event] * (xp.log(h0) + log_eta[event]))
 
         n_groups = inv.max() + 1
         D = np.bincount(inv, weights=w * event, minlength=n_groups)
@@ -1265,7 +1268,9 @@ class FrailtyFitter(FitterRepr):
                 n_beta,
                 ops,
             )
-        return rows.neg_ll(*self._model_of(nat, data, n_beta, ops))
+        beta = nat[self.k_dist : self.k_dist + n_beta]
+        line = (ops or _NUMPY).np.dot(data["Z"], beta) if n_beta else None
+        return rows.neg_ll(*self._model_of(nat, data, n_beta, ops), line)
 
     def _model_of(
         self,

@@ -336,6 +336,32 @@ def family_of(dist: Any) -> str:
     return kind.__name__ if kind.__module__.startswith(ours) else ""
 
 
+def running_at_start(
+    dist: Any, x: npt.ArrayLike, c: npt.ArrayLike, offset: bool = False
+) -> npt.NDArray:
+    """Which rows are units still running at the start of the support of
+    ``dist``, one of the package's own: they have a chance of 1 whatever the
+    parameters, and so no part in a product of chances. None with an
+    ``offset``, which moves the start.
+
+    Examples
+    --------
+    >>> import surpyval as sp
+    >>> from surpyval.univariate.parametric.fitters.concave import (
+    ...     running_at_start,
+    ... )
+    >>> running_at_start(sp.Weibull, [0.0, 0.0, 2.0], [1, 0, 1])
+    array([ True, False, False])
+    >>> running_at_start(sp.Normal, [0.0, 0.0, 2.0], [1, 0, 1]).any()
+    np.False_
+    """
+    x, c = onp.asarray(x, dtype=float), onp.asarray(c)
+    known = bool(family_of(dist)) and not (offset or dist.discrete)
+    start = float(dist.support[0]) if known else -onp.inf
+    # (a start that is a parameter is not a number, and nothing is below it)
+    return (c == 1) & (x <= start)
+
+
 def lost_proof_tells(dist: Any) -> bool:
     """Whether a fit of ``dist`` that passes the checks where it stopped, and
     is not proven though its likelihood is concave, is taken not to be a

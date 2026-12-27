@@ -17,6 +17,7 @@ import numpy as np
 import pytest
 
 import surpyval as surv
+from surpyval.univariate.parametric.fitters import mps as mps_module
 from surpyval.univariate.parametric.fitters import search_floor
 
 SCALES = (1e-4, 1e-3, 1e3, 1e5)
@@ -159,11 +160,15 @@ def test_uniform_initial_guess_scales_with_the_data() -> None:
 
 
 @pytest.mark.parametrize("name", ["LogNormal", "ExpoWeibull"])
-def test_mps_gradient_is_finite_at_the_support_edge(name: str) -> None:
+def test_mps_gradient_is_finite_at_the_support_edge(
+    name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # With no truncation the left bound reaches MPS as the support's edge,
     # 0, where these CDFs have a singular derivative. The gradient was nan,
     # BFGS gave up and the fit ended on Nelder-Mead -- 1% short of the
-    # optimum for a censored ExpoWeibull.
+    # optimum for a censored ExpoWeibull. (A LogNormal is worked out
+    # without a search now: this is of the search.)
+    monkeypatch.setattr(mps_module, "_without_a_search", lambda model: None)
     x, c = _sample(name, True)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")

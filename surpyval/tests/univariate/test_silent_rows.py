@@ -131,6 +131,20 @@ def test_options(name, option, kind):
         _same(fit, x, c, kind, {"w": w}, {"w": [1.3]})
 
 
+@pytest.mark.parametrize("window", [{}, {"tr": 60.0}])
+@pytest.mark.parametrize("name", FROM_0)
+def test_the_best_by_spacings_is_as_well_proven(name, window):
+    """A unit running at 0 has a spacing of 1, whatever the law."""
+    x, c, _ = _lives(9)
+    fit = getattr(sp, name).fit
+    without, _ = _fit(fit, **_with_row(x, c, None), how="MPS", **window)
+    model, _ = _fit(fit, **_with_row(x, c, "running"), how="MPS", **window)
+    assert model.maximum == without.maximum
+    assert model.maximum_exists == without.maximum_exists
+    assert model.maximum_check().status == without.maximum_check().status
+    np.testing.assert_allclose(model.params, without.params, rtol=1e-4)
+
+
 @pytest.mark.parametrize("name", ["Weibull", "Gamma", "LogNormal"])
 def test_with_zeros_a_unit_running_at_0_tells_of_their_share(name):
     """It did not fail at 0; and it costs the fit nothing of its label."""
