@@ -93,6 +93,18 @@ v0.37 (unreleased)
   - an equivalent time scale where the second clock alone explains the failures, or where
     every ``k`` fits an Exponential equally well; and a power rate since service with
     ``p`` held whose ``theta`` runs to 0.
+- **"no finite maximum" is no longer said where a best answer is shown to exist**
+  (``model.maximum_exists`` is ``True``). Such a fit is made again from up to five other
+  starts, near the data and near the place where it ended, and the first better one that
+  passes its checks is returned. **So a fitted number can change, for these fits only.** If
+  there is none the fit is ``"unverified"``, says so, and its Wald bounds are ``nan``.
+  ``Gompertz.fit([27, 23, 2, 1, 6, 16], c=[1, 1, -1, 1, 1, -1], n=[33, 28, 34, 21, 25, 1])``
+  gave a shape of -18625 and gives -2.28, with a log-likelihood of -78.99 for -79.30. A
+  saved model has a new key for it, ``stopped_short``.
+- A model whose parameters were changed by hand after the fit is no longer saved as
+  ``"verified"``.
+- ``maximum_check()`` of a fit by ``how="MPS"``, ``"MSE"``, ``"MPP"`` or ``"MOM"`` names what
+  the method optimised, and never a theorem about the likelihood.
 - **"local maximum" where the likelihood has no upper limit, but an ordinary peak near the
   data.** The estimates are that peak, as before, and ``maximum_exists`` is ``False``.
   With few rows, the covariates of a proportional hazards fit can set apart the units that
