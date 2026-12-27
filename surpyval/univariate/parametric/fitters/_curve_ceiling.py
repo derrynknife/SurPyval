@@ -383,6 +383,9 @@ def _bend_in_k(side: Side, sizes: "Sequence[Iv]", far: Array) -> Array:
     failed = side.exact + side.across.there
     # (a shut window is of a unit that failed)
     alone = float(np.sum(side.n * failed) - np.sum(side.n * side.window.there))
+    if np.any(side.n != np.rint(side.n)):
+        # (sums of whole numbers are exact, and those of weights are not)
+        alone -= 4.0 * _ULP * len(side.n) * float(np.sum(side.n))
     # Each of the others is v^2 times a function of k v that falls
     seen = Iv(_chi((Iv(window.lo) * up).lo)[0]) / up.square()
     longest = np.where(side.across.there, across.hi, 0.0)
@@ -604,6 +607,9 @@ def _above(side: Side, B: float) -> float:
     exact, n = curve.exact, curve.n
     if not q < p:
         # (one age explains every row)
+        return np.inf
+    if not np.all(curve.before[exact] > 0):
+        # (the theorem has each known age after the start of its window)
         return np.inf
     # Plain numbers, and a margin far beyond their rounding
     first, last = early & (end == q), late & (start == p)

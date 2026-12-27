@@ -1021,7 +1021,9 @@ worth knowing what they are, because they explain the warnings you may see.
    optima (here, peaks) are known; ``solution.optima`` lists them, the fit's
    own first. ``solution.count_optima()`` says how sure the number is:
    ``exactly 1, proven`` by a theorem that it names, or ``at least 3 found`` by
-   a search, which can miss one. Where there are several,
+   a search, which can miss one. For a Weibull, Gumbel or GumbelLEV on
+   truncated data it counts the peaks exactly, by a method too slow for every
+   fit. Where there are several,
    ``solution.compare(at=[50, 100])`` is a table with a column for each: its
    parameters, its log-likelihood and relative likelihood, whether it is
    inside the 95% likelihood region, and its B10, median, mean and survival at
@@ -1046,6 +1048,7 @@ worth knowing what they are, because they explain the warnings you may see.
             tr=[600, 30, 600, 600, 600, inf, inf, inf],
         )
     print(model.solution)
+    print(model.solution.count_optima())
     model.solution.compare(at=100)
 
    The *relative likelihood* is how likely the data are under that optimum, as

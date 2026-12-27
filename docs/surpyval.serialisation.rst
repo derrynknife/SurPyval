@@ -327,7 +327,9 @@ Keys any model writes when they apply
        ``theorem``, where it is proven. Not written where the data are saved
        too and the rows say it again. For parameters that were changed after
        the fit ``number`` is ``null`` and ``how`` is ``"changed"``: nothing is
-       then said of their optima. SurPyval 0.36 and earlier ignore it.
+       then said of their optima. ``fit_at_none`` is ``true`` where a count
+       showed that the fit is at none of them.
+       SurPyval 0.36 and earlier ignore it.
    * - ``other_peaks``
      - A ``Parametric`` fit or a parametric regression whose search found more
        optima than its own: a list with the ``params`` of each, in the order

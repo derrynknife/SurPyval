@@ -68,6 +68,9 @@ def test_in_a_window_the_search_says_how_many():
     model = sp.Weibull.fit(X, how="MPS", tl=2.0, tr=20.0)
     count = model.solution.count_optima()
     assert (count.number, count.how) == (1, "at least")
+    # (the exact count is of the peaks of a likelihood)
+    assert not table.can_be_counted(model)
+    assert "count_optima()" not in str(model.solution)
     named = model.maximum_check().theorem
     assert named.startswith(f"{PAGE}: Theorem 6; proofs/counting_peaks: ")
 
