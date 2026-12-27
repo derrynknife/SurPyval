@@ -1446,8 +1446,8 @@ def test_no_survivors_are_named_where_every_unit_failed(running):
         model = sp.PO(sp.LogLogistic).fit(x, Z=Z, tl=entry)
     assert model.maximum == "no finite maximum"
     said = str(caught[0].message)
-    assert "coefficient(s) [0] grow without bound, and as the" in said
-    assert "alpha" in said and "survivors" not in said
+    assert "ran off with alpha" in said and "coefficient(s) [0]" in said
+    assert "survivors" not in said
     # (as the refusal for a baseline that cannot be moved to Z = 0)
     data = sp.SurpyvalData([1.0, 2.0], c=[0, int(running)])
     clause = skeleton._runaway_clause(
