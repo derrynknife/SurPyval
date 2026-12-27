@@ -435,7 +435,7 @@ def more_dispersed(rows: Ranges) -> bool | None:
     >>> k = np.array([1.0, 2.0, 3.0])
     >>> for first in (2002002.0, 2002001.0):
     ...     n = np.array([first, 2000.0, 2000001.0])
-    ...     more_dispersed(Ranges(k - 1, k, n))
+    ...     more_dispersed(Ranges(k - 1, k, n, np.isfinite(k)))
     True
     False
     """
