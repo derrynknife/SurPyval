@@ -1429,3 +1429,24 @@ def test_a_coefficient_that_the_user_changes_is_seen():
             if not in_place:
                 model.beta = beta
             assert mc.changed(model), (at, value, in_place)
+
+
+@pytest.mark.parametrize("how", ["MPS", "MSE", "MPP", "MOM"])
+@pytest.mark.parametrize(
+    "state, gap", [("not applicable", None), ("verified", 1e-9)]
+)
+def test_another_measure_is_never_called_the_likelihood(how, state, gap):
+    """Whatever ``maximum`` says of the fit: one by spacings can be proven the
+    highest, by a theorem that is not about the likelihood."""
+    model = sp.Weibull.fit(X, how=how)
+    model.maximum, model.maximum_gap = state, gap
+    by_likelihood = sp.Weibull.fit(X).maximum_check()
+    assert "Theorem" in by_likelihood.theorem
+    assert mc.measure_of(model) == how
+    answer = model.maximum_check()
+    assert answer.measure == how
+    assert answer.theorem == "" and not answer.exists_theorem
+    assert model.maximum_exists is (True if state == "verified" else None)
+    if state == "verified":
+        assert MEASURES[how] in str(answer)
+        assert "yes, argued" in str(answer)

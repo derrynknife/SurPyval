@@ -52,9 +52,11 @@ Both are asked only of a model fitted by one of the entry's ``measures``: a
 proof about the likelihood says nothing of a fit by spacings.
 
 A fit by another measure than a likelihood keeps ``maximum`` at ``"not
-applicable"``, which is a word about the likelihood. One that is proven when it
-is made sets ``model._proof``, a :class:`MaximumCheck`, which both answers read
-and which is saved with the model.
+applicable"``, but for one by spacings that is proven when it is made
+(``"verified"``). The measure is that of the method, whatever ``maximum``
+says. One of any measure that is proven when it is made can set
+``model._proof``, a :class:`MaximumCheck`, which both answers read and which is
+saved with the model.
 """
 
 import math
