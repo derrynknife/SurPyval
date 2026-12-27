@@ -230,8 +230,16 @@ def _mixture_term(
             )
             off = rows_off(pt, seen, taken, rows)
             at = pt.nonzero(taken)[0]
+
+            def padded(columns: list) -> Any:
+                # (with a column of 0 after the rows: PyMC 5 has no softmax,
+                # nor a slope of ``logsumexp``, of no rows)
+                return pt.concatenate(
+                    [pt.stack(columns), pt.zeros((m, 1))], axis=1
+                )
+
             shares = pt.special.log_softmax(
-                pt.stack(
+                padded(
                     [
                         log_w[k] + pt.switch(g.lost[at], -1e300, g.edge[at])
                         for k, g in enumerate(by)
@@ -241,12 +249,12 @@ def _mixture_term(
             )
             own, rest = (
                 pt.logsumexp(
-                    shares + pt.stack([values[at] for values in part]), axis=0
+                    shares + padded([values[at] for values in part]), axis=0
                 )
                 for part in ([g.row for g in by], [g.rest for g in by])
             )
             taken_terms = pt.set_subtensor(
-                pt.zeros(len(seen.index))[at], own - rest
+                pt.zeros(len(seen.index))[at], (own - rest)[:-1]
             )
 
     def rows_of(k: int) -> Any:

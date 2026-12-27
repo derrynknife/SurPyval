@@ -231,3 +231,48 @@ def test_a_gompertz_with_windows_has_slopes_at_its_estimate():
     value, *slopes = value_and_slopes(term, variables, fitted.params)
     assert -value == pytest.approx(fitted.neg_ll(), rel=1e-10)
     assert slopes == pytest.approx([0.0, 0.0], abs=1e-2)
+
+
+@pytest.mark.parametrize("ends", [False, True])
+def test_a_mixture_with_windows_and_no_unit_far_out(ends):
+    """No row is taken alone then, as in most data."""
+    x, c = [4.0, 5.0, 5.5, 6.0, 7.0], [0, 0, 1, -1, 0]
+    window = dict(tl=[1.0, 2.0, 0.5, 3.0, 1.0])
+    if ends:
+        window["tr"] = [9.0, 12.0, 20.0, 9.0, 30.0]
+    weights = np.array([0.4, 0.6])
+    alpha, beta = pt.dvector("alpha"), pt.dvector("beta")
+    term = mixture_log_likelihood(
+        sp.Weibull, x=x, c=c, weights=weights, alpha=alpha, beta=beta, **window
+    )
+    own = np.array([[5.0, 2.0], [8.0, 3.0]])
+    value, *slopes = value_and_slopes(term, [alpha, beta], list(own.T))
+
+    def by_hand(alpha, beta):
+        def alive(t):
+            return weights @ np.exp(-((t / alpha) ** beta))
+
+        def density(t):
+            rate = beta / alpha * (t / alpha) ** (beta - 1)
+            return weights @ (rate * np.exp(-((t / alpha) ** beta)))
+
+        total = 0.0
+        for i, (age, flag) in enumerate(zip(x, c)):
+            since = window["tl"][i]
+            until = alive(window["tr"][i]) if ends else 0.0
+            chance = {
+                0: lambda: density(age),
+                1: lambda: alive(age) - until,
+                -1: lambda: alive(since) - alive(age),
+            }[flag]()
+            total += np.log(chance / (alive(since) - until))
+        return total
+
+    assert value == pytest.approx(by_hand(*own.T), rel=1e-10)
+    step = 1e-6
+    for j, slope in enumerate(slopes):
+        moved = np.zeros(4)
+        moved[j] = step
+        moved = moved.reshape(2, 2)
+        rise = by_hand(*(own.T + moved)) - by_hand(*(own.T - moved))
+        assert slope == pytest.approx(rise / (2 * step), rel=1e-6, abs=1e-7)
