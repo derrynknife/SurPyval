@@ -6,8 +6,9 @@ A number is known in two ways, which are kept apart: a theorem says that there
 is one peak at most; or a search found that many, which says nothing of
 others, and is never called the number there are."""
 
+import re
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
@@ -16,19 +17,22 @@ from scipy.special import chdtri
 from surpyval.utils.maximum_check import (
     asked,
     existence,
+    measure_of,
     only_own_laws,
 )
 from surpyval.utils.solution import HasOptima, OptimaCount
-from surpyval.utils.theorems import is_read
+from surpyval.utils.theorems import is_read, theorems_in
 
+from ._existence import _DIRECT_PAGE, moments_match, theorem_of_spacings
 from ._other_peaks import _LEVEL
 from .fitters._truncated_maximum import rows_of, truncated_rows
+from .fitters.direct_shape import DIRECT
 
 if TYPE_CHECKING:
     import pandas as pd
 
-#: The states of a fit that is at no peak, or not by its likelihood
-_NO_PEAK = ("not applicable", "no finite maximum")
+#: The state of a fit that is at no peak
+_RAN_OFF = "no finite maximum"
 
 _FIRST = "Proofs That a Fit Has a Solution"
 _TRUNCATED = "proofs/truncated"
@@ -75,11 +79,23 @@ def one_at_most(model: Any) -> str:
     """
     if not _is_plain(model) or not only_own_laws(model) or model.data is None:
         return ""
+    measure = measure_of(model)
+    if measure != "likelihood":
+        found = _of_another_measure(model, measure)
+        return found if is_read(found) else ""
     name = type(model.dist).__name__
     model._ensure_surv_data()
     data = model.surv_data
     found = _by_the_rows(name, model.dist, data)
     return found if is_read(found) else ""
+
+
+def _of_another_measure(model: Any, measure: "str | None") -> str:
+    """:func:`one_at_most` for a fit by spacings or by moments that was worked
+    out directly: the theorem says that there is just one answer."""
+    if measure == "MPS" and model.optimizer == DIRECT:
+        return theorem_of_spacings(model)
+    return moments_match(model).theorem if measure == "MOM" else ""
 
 
 def _by_the_rows(name: str, dist: Any, data: Any) -> str:
@@ -131,10 +147,7 @@ _WITH_RUNNING = {
 def known_of(model: Any) -> OptimaCount:
     """What is known at once of the number of optima, of a fit that ended at
     one."""
-    if model.maximum in _NO_PEAK:
-        # (what follows is about the likelihood)
-        return OptimaCount(None, "not known", _not_known(model))
-    theorem = one_at_most(model)
+    theorem = "" if model.maximum == _RAN_OFF else one_at_most(model)
     if theorem:
         there = _that_there_is_one(model, theorem)
         if there:
@@ -160,18 +173,33 @@ def known_of(model: Any) -> OptimaCount:
 
 
 def _together(one: str, other: str) -> str:
-    """The names of two theorems as one, the page named once if it is the
-    same."""
-    if one == other:
-        return one
-    (page, first), (again, second) = one.split(": "), other.split(": ")
-    if page != again:
-        return f"{one}; {other}"
-    numbers = f"{first} {second}".replace("Theorems", "").replace(
-        "Theorem", ""
-    )
-    every = numbers.replace(",", " ").replace(" and ", " ").split()
-    return f"{page}: Theorems {', '.join(every[:-1])} and {every[-1]}"
+    """The names of two theorems, or of several, as one: each page and kind
+    once, with its numbers in order.
+
+    Examples
+    --------
+    >>> from surpyval.univariate.parametric._optima import _together
+    >>> _together("p/a: Theorem 10", "p/a: Theorems 2 and 4a")
+    'p/a: Theorems 2, 4a and 10'
+    >>> _together("p/a: Corollary 13", "p/a: Theorem 8")
+    'p/a: Corollary 13; p/a: Theorem 8'
+    """
+    of: dict[str, list[tuple[int, str]]] = {}
+    for name in sorted(theorems_in(one) | theorems_in(other)):
+        head, _, number = name.rpartition(" ")
+        size = int(re.sub(r"\D", "", number) or 0)
+        of.setdefault(head, []).append((size, number))
+    both, said = f"{one}; {other}", []
+    # (a page and a kind at a time, in the order named)
+    for head in sorted(of, key=both.find):
+        *most, last = [number for _, number in sorted(of[head])]
+        if not most:
+            said.append(f"{head} {last}")
+        elif head.endswith("y"):
+            said.extend(f"{head} {number}" for number in (*most, last))
+        else:
+            said.append(f"{head}s {', '.join(most)} and {last}")
+    return "; ".join(said)
 
 
 def _late_entry_has_a_best(model: Any) -> bool:
@@ -201,6 +229,9 @@ def _late_entry_has_a_best(model: Any) -> bool:
 def _that_there_is_one(model: Any, theorem: str) -> str:
     """The theorem by which the likelihood, which has one peak at most by
     ``theorem``, has a best value; ``""`` where none is known, or read."""
+    if theorem.startswith(_DIRECT_PAGE):
+        # (it says that there is one, and how to work it out)
+        return theorem
     if theorem == _WITH_RUNNING["Weibull_"] and _late_entry_has_a_best(model):
         return theorem
     known = existence(model)
@@ -212,7 +243,10 @@ def _that_there_is_one(model: Any, theorem: str) -> str:
 
 def _not_known(model: Any) -> str:
     if model.maximum == "not applicable":
-        return "others are looked for in a fit by maximum likelihood alone"
+        return (
+            "others are looked for in a fit by maximum likelihood, and in one "
+            "by spacings whose units were all seen in one window"
+        )
     if model.data is None and model._read_back:
         return "the model was saved without its data"
     return "no search for others is made for this family and these data"
@@ -224,6 +258,8 @@ def compared(model: Any, at: "npt.ArrayLike | None") -> "pd.DataFrame":
 
     ages = _ages(at)
     peaks = model.solution.optima
+    # (what a product of spacings is short by is no likelihood ratio)
+    by_likelihood = measure_of(model) == "likelihood"
     try:
         top = -float(model.neg_ll())
     except ValueError:
@@ -235,12 +271,14 @@ def compared(model: Any, at: "npt.ArrayLike | None") -> "pd.DataFrame":
         one = model if k == 0 else model.dist.from_params(list(peak.params))
         row = dict(zip(model.parameter_names, map(float, peak.params)))
         row.update(model.extras if k == 0 else {})
-        row["log_likelihood"] = top - peak.below_best
-        row["relative_likelihood"] = float(np.exp(-peak.below_best))
+        if by_likelihood:
+            row["log_likelihood"] = top - peak.below_best
+            row["relative_likelihood"] = float(np.exp(-peak.below_best))
         row["below_best"] = peak.below_best
-        # (with sampling weights the likelihood has no such region)
-        inside = None if model.weighted else 2.0 * peak.below_best < region
-        row["in_95_region"] = pd.NA if inside is None else inside
+        if by_likelihood:
+            # (with sampling weights the likelihood has no such region)
+            inside = None if model.weighted else 2.0 * peak.below_best < region
+            row["in_95_region"] = pd.NA if inside is None else inside
         with np.errstate(all="ignore"):
             row["B10"] = _number(lambda: one.qf(0.1))
             row["median"] = _number(lambda: one.qf(0.5))
@@ -281,7 +319,7 @@ class HasOptimaMixin(HasOptima):
     """What ``model.solution`` asks a one-sample fit of its optima."""
 
     def _one_optimum_by(self) -> str:
-        return "" if self.maximum in _NO_PEAK else one_at_most(self)
+        return "" if self.maximum == _RAN_OFF else one_at_most(self)
 
     def _known_optima(self) -> OptimaCount:
         return known_of(self)

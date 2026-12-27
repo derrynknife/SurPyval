@@ -136,7 +136,13 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
 )
 
 # -- regression, parametric and semi-parametric
-_REGRESSION: tuple[ProofEntry, ...] = ()
+_REGRESSION: tuple[ProofEntry, ...] = (
+    ProofEntry(
+        "ParametricRegressionModel",
+        exists="surpyval.univariate.regression._covering:exists",
+        check="surpyval.univariate.regression._covering:check",
+    ),
+)
 
 # -- frailty, of lives and of recurrent events
 _FRAILTY: tuple[ProofEntry, ...] = ()
@@ -162,7 +168,21 @@ _COPULAS: tuple[ProofEntry, ...] = ()
 _DEGRADATION_AND_JOINT: tuple[ProofEntry, ...] = ()
 
 # -- other measures: MPS, MSE, MPP, MOM, estimating equations
-_OTHER_MEASURES: tuple[ProofEntry, ...] = ()
+_OTHER_MEASURES: tuple[ProofEntry, ...] = (
+    ProofEntry(
+        "Parametric",
+        exists="surpyval.univariate.parametric._existence:spacings_exist",
+        measures=("MPS",),
+        theorem="surpyval.univariate.parametric._existence"
+        ":theorem_of_spacings",
+    ),
+    ProofEntry(
+        "Parametric",
+        exists="surpyval.univariate.parametric._existence:moments_match",
+        check="surpyval.univariate.parametric._existence:moments_check",
+        measures=("MOM",),
+    ),
+)
 
 # -- models fitted a part at a time, each part with parameters of its own
 _IN_PARTS: tuple[ProofEntry, ...] = tuple(
@@ -501,7 +521,10 @@ def measure_of(model: Any) -> "str | None":
         return None
     own = getattr(model, "_optimises", None)
     if state != "not applicable":
-        return own or "likelihood"
+        # (a fit by spacings has such a state too, where it is proven)
+        how = getattr(model, "method", None)
+        by_another = isinstance(how, str) and how in MEASURES
+        return str(how) if by_another else own or "likelihood"
     parts = _fitted_apart(model)
     if parts:
         # (of a model whose parts were fitted by another measure, its own)

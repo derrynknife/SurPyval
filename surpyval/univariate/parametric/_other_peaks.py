@@ -45,6 +45,12 @@ def keep_peaks(dist: Any, model: Any, results: dict) -> None:
     """Keep on ``model`` the peaks that its fit found: the others, and how many
     there are with its own (``_n_optima``): ``None`` where nobody has looked
     for them, or the fit is at none of those found."""
+    if "_other_peaks" in results:
+        # (a fit by spacings, which has seen to it that it is the highest)
+        model._other_peaks = tuple(results.pop("_other_peaks"))
+        model._n_optima = 1 + len(model._other_peaks)
+        model._optima_of = np.array(results["params"], dtype=float)
+        return
     peaks: "list[Top]" = results.pop("_peaks", None) or []
     out = _other_peaks_of(dist, model, results, peaks)
     model._other_peaks = out
@@ -91,13 +97,20 @@ def from_entry(model_dict: dict) -> "tuple[OtherPeak, ...]":
     )
 
 
-def warn_of_a_near_one(model: Any) -> None:
+def warn_of_a_near_one(
+    model: Any,
+    names: "Any | None" = None,
+    params: "Any | None" = None,
+    at: "Callable[[OtherPeak], Any]" = lambda peak: peak.params,
+) -> None:
     """Warn of the highest of the other peaks where the data cannot tell it
     from the fit's: within the likelihood-ratio region of all the parameters
-    at 95 %."""
+    at 95 %. A regression gives its ``names``, its ``params`` and those ``at``
+    a peak, in their order."""
     if not model.other_peaks or maximum_warnings_quiet():
         return
-    names = model.dist.parameter_names
+    names = model.dist.parameter_names if names is None else names
+    params = model.params if params is None else params
     region = float(chdtri(len(names), 1.0 - _LEVEL))
     near = [p for p in model.other_peaks if 2.0 * p.below < region]
     if not near:
@@ -111,16 +124,15 @@ def warn_of_a_near_one(model: Any) -> None:
     )
     two = (
         f"The data fit two sets of {model.dist.name} parameters nearly as "
-        f"well. The fit is the better, {in_words(names, model.params)}; the "
+        f"well. The fit is the better, {in_words(names, params)}; the "
     )
-    where = f"has another peak at {in_words(names, first.params)}, whose log"
-    if model.method == "MPS":
+    where = f"has another peak at {in_words(names, at(first))}, whose log"
+    if getattr(model, "method", None) == "MPS":
         warnings.warn(
             f"{two}product of spacings {where} is only {first.below:.3g} "
             f"lower{also}. A likelihood ratio as small would not tell the two "
             f"apart at {_LEVEL:.0%}. A bootstrap's refits can end at either: "
-            "see model.other_peaks, and compare what both say of the "
-            "quantity you need.",
+            "model.solution.compare() sets what each peak says side by side.",
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
@@ -144,11 +156,21 @@ def warn_if_left_out(
     what: str,
     alpha_ci: float,
     bound: str,
+    rebuilt: "Callable[[OtherPeak], Any] | None" = None,
+    names: "Any | None" = None,
+    at: "Callable[[OtherPeak], Any]" = lambda peak: peak.params,
 ) -> None:
     """Warn where the likelihood-ratio ``bounds`` leave out a peak that their
     own test does not reject: the values it keeps are then in more than one
     piece, and ``bounds`` are the piece of the fit. ``values`` gives what is
-    bounded, of a model."""
+    bounded, of a model. A regression gives how a model is ``rebuilt`` at a
+    peak, its ``names`` and the parameters ``at`` a peak, in their order."""
+    if rebuilt is None:
+
+        def rebuilt(peak: OtherPeak) -> Any:
+            return model.dist.from_params(list(peak.params))
+
+    names = model.dist.parameter_names if names is None else names
     peaks = model.other_peaks
     if not peaks:
         return
@@ -163,7 +185,7 @@ def warn_if_left_out(
         if not 2.0 * peak.below < region:
             continue
         with np.errstate(all="ignore"), ignoring_warnings():
-            other = model.dist.from_params(list(peak.params))
+            other = rebuilt(peak)
             there = np.asarray(values(other), dtype=float).reshape(-1)
         if there.size != len(ends):
             continue
@@ -180,7 +202,7 @@ def warn_if_left_out(
             f"This {level:.4g} likelihood-ratio bound on {what} leaves out "
             f"values that the data do not rule out{place}. The likelihood has "
             "another peak at "
-            f"{in_words(model.dist.parameter_names, peak.params)}, with a "
+            f"{in_words(names, at(peak))}, with a "
             f"log-likelihood {peak.below:.3g} below the fit's, where {what} "
             f"is {there[i]:.4g}. The values that the test keeps are in more "
             "than one piece, and the bound is the piece around the fit. Take "

@@ -35,6 +35,7 @@ from .fitters._truncated_maximum import (
     windows_decide,
     windows_prove_none,
 )
+from .fitters.direct_shape import DIRECT
 from .fitters.no_ceiling import (
     mixture_has_no_ceiling,
     offset_has_no_ceiling,
@@ -211,7 +212,11 @@ def _on_one_curve(model: Any) -> str:
     model._ensure_surv_data()
     if curve_of(model.dist, model.surv_data) is None:
         return ""
-    name = type(model.dist).__name__
+    return _theorems_on_the_curve(type(model.dist).__name__)
+
+
+def _theorems_on_the_curve(name: str) -> str:
+    """:func:`_on_one_curve` for a family by name."""
     if name == "Gompertz_":
         return f"{_CURVE_PAGE}: Theorems 10a, 10b, 11 and 12"
     if name in ("Weibull_", "Gumbel_", "GumbelLEV_"):
@@ -295,6 +300,88 @@ def theorem_of_fit(model: Any) -> str:
         # (a formula for the one point where the slope is zero)
         return f"{_PROOFS_PAGE}: Theorem 1"
     return f"{_PROOFS_PAGE}: Theorems 5 and 6"
+
+
+_DIRECT_PAGE = "proofs/direct_moments_and_spacings"
+
+
+def _is_direct(model: Any) -> bool:
+    """Whether a fit was worked out by the steps of
+    ``fitters.direct_moments_and_spacings``."""
+    plain = not (model.offset or model.lfp or model.zi or model.hr != 1)
+    return plain and not model._user_fixed_idx() and model.optimizer == DIRECT
+
+
+def theorem_of_spacings(model: Any) -> str:
+    """The theorem that a ``"verified"`` fit by spacings is the best by: the
+    product of spacings has one peak, or in one window is the likelihood of
+    made-up rows, whose every peak is found.
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.univariate.parametric._existence import (
+    ...     theorem_of_spacings,
+    ... )
+    >>> theorem_of_spacings(surv.Weibull.fit([4, 7, 9, 12], how="MPS"))
+    'proofs/direct_moments_and_spacings: Theorem 5'
+    """
+    if model.maximum != "verified":
+        return ""
+    if _is_direct(model):
+        return f"{_DIRECT_PAGE}: Theorem 5"
+    curve = _theorems_on_the_curve(type(model.dist).__name__)
+    return f"{_DIRECT_PAGE}: Theorem 6; {curve}" if curve else ""
+
+
+def spacings_exist(model: Any) -> Existence:
+    """Whether the product of spacings has a highest value: known where the
+    fit was proven to be it."""
+    theorem = theorem_of_spacings(model)
+    if not theorem:
+        return Existence(None)
+    return Existence(True, "the fit was found to be the maximum", theorem)
+
+
+def moments_match(model: Any) -> Existence:
+    """Whether some member of the family has the sample's mean and variance:
+    just one of a Weibull and of a LogLogistic does.
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.univariate.parametric._existence import moments_match
+    >>> moments_match(surv.Weibull.fit([4, 7, 9, 12], how="MOM")).theorem
+    'proofs/direct_moments_and_spacings: Theorem 1'
+    """
+    number = _ONE_OF_ITS_MOMENTS.get(type(model.dist).__name__)
+    if number is None or not _is_direct(model):
+        return Existence(None)
+    return Existence(
+        True,
+        "just one member of the family has the mean and the variance of "
+        "the sample",
+        f"{_DIRECT_PAGE}: Theorem {number}",
+    )
+
+
+def moments_check(model: Any) -> MaximumCheck:
+    """``maximum_check()`` of a fit by moments that was worked out directly:
+    no distance between the moments is below 0, so the fit is short of the
+    best by no more than its own."""
+    known = moments_match(model)
+    left = getattr(getattr(model, "res", None), "fun", None)
+    if known.exists is None or left is None or not np.isfinite(left):
+        return MaximumCheck.not_known(
+            "SurPyval has no proof of it for these data"
+        )
+    gap = max(float(left), 0.0)
+    return replace(
+        MaximumCheck.proven(gap, str(known.why)), theorem=known.theorem
+    )
+
+
+_ONE_OF_ITS_MOMENTS = {"Weibull_": "1", "LogLogistic_": "3"}
 
 
 def _read(answer: Answer, model: Any) -> Existence:
