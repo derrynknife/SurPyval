@@ -281,6 +281,7 @@ of each are in the tables under "What is in the package" and in
    * - Gompertz
      - No condition is worked out in advance. With late entry, on failures and
        running units, a fit that has a solution is shown to be it, by an argument.
+       In other windows, or with other rows, a ceiling shows it for most data.
    * - Gamma, Beta, BirnbaumSaunders, InverseGaussian
      - Not known. *None* where one time explains every row, or where the units
        were all seen through one window and looked at once, at one age.

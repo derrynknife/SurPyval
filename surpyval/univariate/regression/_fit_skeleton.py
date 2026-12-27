@@ -98,7 +98,14 @@ from ._covered import (
     nothing_bounded,
     rises_without_limit,
 )
-from ._every_peak import Peaks, higher_than, keep_other_peaks, peaks_of
+from ._every_peak import (
+    Peaks,
+    goes_on,
+    higher_than,
+    keep_other_peaks,
+    only_near,
+    peaks_of,
+)
 from ._far_start import (
     STARTS_INSIDE,
     FarStart,
@@ -1766,6 +1773,20 @@ def has_survivors(data: Any) -> bool:
     return data is None or bool(np.any(np.asarray(data.c) == 1))
 
 
+#: What it says where units that are in the data only because they failed by
+#: some age fit the best as failures become rare, with what runs off.
+_RARE = (
+    "the likelihood comes near its highest value only as failures become rare "
+    "in a group of units that are in the data because they failed by some "
+    "age; such units say nothing of the scale then, and there is no best "
+    "value of {}"
+)
+_RARE_ADVICE = (
+    "the shape is all that these data tell of that group: add units that "
+    "were watched whether they failed or not, or hold its scale (`fixed`)"
+)
+
+
 def _no_maximum_message(
     verdict: "SearchVerdict",
     dist: str = "",
@@ -1776,6 +1797,11 @@ def _no_maximum_message(
     ``verdict``: its coefficients, its baseline's parameters (with their
     ``values`` by name, where given), or both. ``survivors``: as for
     :func:`say_verdict`."""
+    if verdict.reason == _RARE:
+        off = [*verdict.baseline]
+        if verdict.runaway:
+            off.append(f"coefficient(s) {verdict.runaway}")
+        return _RARE.format(" and ".join(off)), _RARE_ADVICE
     if not verdict.runaway and not verdict.baseline:
         # (proven from the data, and not seen by the search)
         what = "these data are proven to have none"
@@ -1877,6 +1903,9 @@ class SearchVerdict(NamedTuple):
     #: Why an ``"unverified"`` answer is, where it is not the optimiser's
     #: own report that says so.
     reason: "str | None" = None
+    #: Whether the data prove that there is a maximum: a search that is
+    #: ``"unverified"`` is then all that fell short.
+    exists: bool = False
 
     @property
     def no_maximum(self) -> bool:
@@ -2944,8 +2973,12 @@ def with_the_answer(
     answer = getattr(data, "_answer", None)
     if answer is None or verdict.reason == _LEVEL:
         return verdict
-    if answer.exists and verdict.no_maximum:
-        return verdict._replace(maximum="unverified", runaway=[], baseline=())
+    if answer.exists:
+        verdict = verdict._replace(exists=True)
+        if verdict.no_maximum:
+            return verdict._replace(
+                maximum="unverified", runaway=[], baseline=()
+            )
     limit = answer.to_beat
     if (
         limit is None
@@ -3046,6 +3079,8 @@ def held_to_a_limit(
             maximum="unverified",
             reason=_PAST_THE_BEST.format(name, better - value),
         )
+    if verdict.exists:
+        return verdict._replace(maximum="unverified")
     names = [name for _, name in free_baseline(fitter, fixed)]
     return verdict._replace(
         maximum="no finite maximum",
@@ -3079,7 +3114,12 @@ def say_verdict(
             reason = "the optimiser reported: {}".format(
                 str(getattr(res, "message", "")).rstrip(".")
             )
-        warn_unverified(what, reason)
+        known = None
+        if verdict.exists:
+            known = "The data have a best answer, but it is not shown that "
+            known += "this is it"
+            known += f" ({reason})" if reason else ""
+        warn_unverified(what, reason, known=known)
     elif verdict.maximum == "local maximum" and verdict.reason:
         warn_local_maximum(
             verdict.reason, _BELOW_A_LAW_CONSEQUENCE, _BELOW_A_LAW_ADVICE
@@ -4251,10 +4291,10 @@ def fit_log_linear(
         # proof, which can still take the answer to a maximum
         verdict = with_the_answer(fun, verdict, data, fitter, fixed)
         # A coefficient at a limit that the user gave has not run off (#2352)
-        free = nothing_bounded(phi_bounds, data.Z)
+        unlimited = nothing_bounded(phi_bounds, data.Z)
         on_bounds: list[str] = []
         params = neg_ll = None
-        if not free:
+        if not unlimited:
             verdict, on_bounds, params, neg_ll = _between_the_limits(
                 fitter,
                 data,
@@ -4284,9 +4324,9 @@ def fit_log_linear(
             )
 
         peaks = None
-        if log_linear and (free or inside_them):
+        if log_linear and (unlimited or inside_them):
             verdict = proven(verdict)
-            if free and verdict.gap is None:
+            if unlimited and verdict.gap is None:
                 # (where every peak of truncated data can be found: they are
                 # those of a fit with no limits on the coefficients)
                 found = np.asarray(inv_trans(const(verdict.res.x)), float)
@@ -4305,7 +4345,7 @@ def fit_log_linear(
                 higher = searched(there)
                 if (
                     higher.maximum in PASSED_CHECKS
-                    and higher.res.fun < verdict.res.fun - GAIN_TOL
+                    and goes_on(peaks, higher.res.fun, verdict.res.fun)
                     and _can_be_moved(
                         centring,
                         fitter,
@@ -4318,6 +4358,21 @@ def fit_log_linear(
                         with_the_answer(fun, higher, data, fitter, fixed)
                     )
                     break
+            free = tuple(name for _, name in free_baseline(fitter, fixed))
+            if peaks is None or verdict.exists:
+                pass
+            elif peaks.level:
+                verdict = verdict._replace(
+                    maximum="no finite maximum", baseline=free
+                )
+            elif only_near(peaks, float(verdict.res.fun)):
+                place, columns = peaks.runs_off
+                verdict = verdict._replace(
+                    maximum="no finite maximum",
+                    runaway=columns,
+                    baseline=free[:1] if place else (),
+                    reason=_RARE,
+                )
             # (of the answer that is kept)
             verdict = held_to_a_limit(
                 verdict, data, fitter, fixed, bounds[fitter.k_dist :]
