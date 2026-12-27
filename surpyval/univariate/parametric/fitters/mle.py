@@ -51,6 +51,7 @@ from surpyval.univariate.parametric.fitters.direct_shape import (
     DIRECT,
     Solved,
     solve,
+    solve_with_zeros,
 )
 from surpyval.univariate.parametric.fitters.one_peak import prove_one_peak
 from surpyval.univariate.parametric.fitters.runaway import (
@@ -2448,19 +2449,20 @@ def _without_a_search(
     (``fitters.direct_shape``), as a search's and as it was found;
     ``None`` for any other fit, and where the likelihood there is not what
     the solution says: some function of the family was replaced."""
-    if not _is_plain(model) or not len(model.fitting_info["init"]):
+    others = model.offset or model.lfp or model.hr != 1
+    if others or len(model.fitting_info["fixed_idx"]):
         return None
-    found = solve(model.dist, model.surv_data)
+    zi = bool(model.zi)
+    found = (solve_with_zeros if zi else solve)(model.dist, model.surv_data)
     if found is None:
         return None
     info = model.fitting_info
     x = np.asarray(info["transform"](found.params), dtype=float)
     if not np.all(np.isfinite(x)):
         return None
+    law, share = found.params[:2], found.params[2] if zi else 0.0
     neg_ll = float(
-        model.dist._neg_ll_func(
-            model.surv_data, *found.params, 0.0, 0.0, 1.0, hr=1.0
-        )
+        model.dist._neg_ll_func(model.surv_data, *law, 0.0, share, 1.0, hr=1.0)
     )
     size = max(abs(neg_ll), float(np.sum(model.surv_data.n)), 1.0)
     if not abs(neg_ll + found.log_likelihood) <= 1e-8 * size:
@@ -2562,10 +2564,12 @@ def mle(model: "Parametric") -> Any:
             )
         else:
             # (as they were found, and not by way of the search's scale)
-            params = direct[1].params.copy()
+            params = direct[1].params[:2].copy()
             results["params"] = params
+            if zi:
+                results["f0"] = float(direct[1].params[2])
             cov_matrix = direct[1].covariance
-            hess_inv = cov_matrix.copy()
+            hess_inv = cov_matrix[:2, :2].copy()
             model._covariance_by_steps = False
         results["_covariance"] = cov_matrix
         results["hess_inv"] = hess_inv
