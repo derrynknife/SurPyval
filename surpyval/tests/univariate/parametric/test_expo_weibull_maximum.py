@@ -443,3 +443,44 @@ def test_ranges_that_only_touch_have_a_limit_and_no_best_member():
         values.append(_log_likelihood(member, x, c))
     assert values[0] < values[1] < values[2] < answer.limit.log_likelihood
     assert values[2] == pytest.approx(answer.limit.log_likelihood, abs=1e-6)
+
+
+# -- a search that goes on from one that ran off ------------------------------
+
+
+def test_a_search_higher_on_the_same_slope_still_ran_off():
+    """The fit goes on from a more likely member, stopped at a mu of 1e17 for
+    1e9, and was "unverified". A regression then took that for a start, and a
+    proportional odds fit took 40 seconds for 7."""
+    x = [
+        21.71,
+        21.06,
+        11.2,
+        6.58,
+        8.08,
+        12.15,
+        7.34,
+        9.07,
+        5.76,
+        19.03,
+        17.66,
+        17.81,
+        3.21,
+        10.83,
+        13.81,
+        10.8,
+        23.05,
+        3.14,
+        11.23,
+        19.88,
+        10.44,
+        13.02,
+        9.02,
+        3.6,
+    ]
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        model = EW.fit(x, c=[1, -1, -1, -1] * 6)
+    assert model.maximum == "no finite maximum"
+    assert len(said) == 1
+    assert str(said[0].message).startswith("No finite maximum found: ")
