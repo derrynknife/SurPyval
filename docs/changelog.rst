@@ -272,9 +272,11 @@ v0.37 (unreleased)
 - **An offset: "verified" where the fit is shown to be the best.** Fits with ``offset=True``
   of an ``InverseGaussian``, ``Exponential``, ``Rayleigh`` and ``Gompertz`` said ``"not
   proven"``. For a ``Gompertz`` the proof is not written out in full yet, and
-  ``model.maximum_check()`` says so. With an offset the likelihood of a ``Weibull``,
-  ``LogNormal``, ``LogLogistic`` or ``Gamma`` never has a highest point, and their fits are
-  an ordinary peak at best, marked ``"local maximum"`` as before.
+  ``model.maximum_check()`` says so. For a ``Weibull``, ``LogNormal``,
+  ``LogLogistic`` or ``Gamma`` with an offset the likelihood has no highest point where the
+  first failure has an exact age, no unit was found failed by then and nothing is truncated.
+  Their fits to such data are an ordinary peak at best, marked ``"local maximum"`` as
+  before.
 - **An offset: data that leave no peak are refused.** Where a ``Weibull``, ``LogNormal``,
   ``LogLogistic`` or ``Gamma`` is proven to have no peak at any offset, ``fit`` raises
   ``NoFiniteMaximumError`` with what to fit instead. It warned that the offset had run onto
