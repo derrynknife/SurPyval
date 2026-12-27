@@ -1,0 +1,6 @@
+993,994c993,994
+<                 other = fit(data, init)
+<             if np.isfinite(other.neg_ll):
+---
+>                 other = _search(data, init, min(end[0].neg_ll for end in ends))
+>             if other is not None and np.isfinite(other.neg_ll):

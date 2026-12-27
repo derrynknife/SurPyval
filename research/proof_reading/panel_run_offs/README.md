@@ -11,3 +11,5 @@ Read at 21b3fff58 and e9f243d50, beside 7ae6e0bba and dev.
   the state later.
 
 At 964ebc755: `told2.py` (every fit called "no finite maximum" by `rates.py` and `rates2.py`, searched from 25 other starts), `regp.py` (regressions), `reg18.py x 18 19` (its one new label), `bigp.py` (300 to 3,000 units).
+
+At 55ef81cdc (competing causes): `first.py <out.json> <from> <to> <1: search too>`, causes found mostly in the first window; a fit told to have run off is searched from six other starts. `early_stop.diff`: the extra searches of `settled` given up where their first phase is not ahead.
