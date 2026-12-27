@@ -1,6 +1,6 @@
 # Probability plots: the line and the truth
 
-Theorems 27 to 31 and Lemma D of `docs/proofs/other_measures.rst`. Nothing in
+Theorems 27 to 33 and Lemma D of `docs/proofs/other_measures.rst`. Nothing in
 the proofs rests on these scripts; they looked for mistakes, and for what the
 package does with data that the theorems leave out.
 
@@ -9,6 +9,9 @@ package does with data that the theorems leave out.
   scale (Theorem 27), r squared (28), samples of up to a million units with
   random censoring (29), and one peak or none on three ages against a scan of
   the offsets (30): no disagreement in 1,806.
+  For least squares (32, 33): 60 pairs of type II samples, moved and
+  stretched, give matched fits to 2.4e-5, the search's own tolerance, all
+  proven the best; and samples of up to 10,000 units with random censoring.
 - `pivot_checks.py`: coverage of the 90% pivotal interval for a Weibull shape,
   4,000 samples of 10 units each (less where fewer than two failed). The
   standard error is 0.005.

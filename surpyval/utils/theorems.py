@@ -37,10 +37,8 @@ _READ = {
     "proofs/nonparametric": "1-31; Lemma 1",
     "proofs/number_of_peaks": "1-4; Lemma 1-3",
     "proofs/offsets_mixtures": "1, 3-15, 17, 18",
-    "proofs/other_measures": "1-31; Lemma A, B, C, D",
-    "proofs/ph_one_curve": (
-        "1-10, 2a, 5a, 6a, 7a, 7b; Lemma 1-3; Corollary 1, 1a, 2"
-    ),
+    "proofs/other_measures": "1-33; Lemma A, B, C, D",
+    "proofs/ph_one_curve": "1-10, 2a, 5a, 6a, 7a, 7b; Lemma 1-3; Corollary 1, 1a, 2",
     "proofs/recurrent_frailty": "1-27; Lemma 1-10",
     "proofs/regressions": "1-16; Lemma 3-7; Corollary 1",
     "proofs/repair": "1-20; Lemma 1-6",
