@@ -71,8 +71,12 @@ def test_a_mixture_with_nothing_in_the_window_is_the_floor(name, kind):
     data = BINS if kind == "bins" else {"x": EDGES[1:], "n": n, "tl": 21.32}
     model = _model(getattr(sp, name), data)
     w, params = np.array([0.4, 0.6]), np.array(FAR[name])
-    # (a unit still running at the window's start is as good as sure to fail
-    # at once, so a bin from there on is explained: #2388)
+    # The first bin starts at the entry, 21.32, and a unit running there is as
+    # good as sure to fail in it: its chance is 1 - exp(-R) with R the rise of
+    # the cumulative hazard from 21.32 to 51.97. With 50 digits R is at least
+    # 2.7e69 for the Weibulls here, 3.4e20 for the LogNormals and 5.9e13 for
+    # the Gammas, so the log of the chance is 0 and not the floor. (To the
+    # start of any other bin next to nothing gets.)
     unexplained = n[1:].sum() if kind == "bins" else n.sum()
     assert model.neg_ll_of(w, params) == pytest.approx(
         -LOG_FLOOR * unexplained
