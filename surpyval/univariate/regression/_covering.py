@@ -23,6 +23,11 @@ through any windows; and without windows too, though a proof is had more
 cheaply there. Nothing may be held (``fixed``), but for coefficients that the
 data cannot determine, whose columns are left out.
 
+More covariates than three are too many for cells. For a Weibull or Gumbel
+with a log-linear hazard and no window that ends, or as many groups as
+coefficients, a ceiling along one curve is then tried
+(:mod:`._curve_ceiling`), whatever their number.
+
 The log-likelihood of the zero-inflated ones is a binomial regression's of the
 zeros plus the life's on the units that worked, with no parameter in common.
 So it has a maximum exactly where both have one, and a fit is short of it by
@@ -83,6 +88,8 @@ WORK = 3_000_000
 #: The most covariates: a cell more has a corner more, and as many as there
 #: are parameters come of each.
 _COVARIATES = 3
+#: The most for which cells are tried before a ceiling along the one curve.
+_CELLS_FIRST = 2
 
 
 class Maximum(NamedTuple):
@@ -105,6 +112,8 @@ class Maximum(NamedTuple):
     higher_by: float = 0.0
     #: Why there is none, or why nothing more is said.
     why: str = ""
+    #: The theorem of the ceiling, where it is not that of the cells.
+    theorem: "str | None" = None
 
 
 class _Share(NamedTuple):
@@ -524,6 +533,81 @@ def _bounded(model: Any) -> bool:
     return any(end is not None for pair in bounds for end in pair)
 
 
+def _in_cells(
+    model: Any, terms: _Terms, share: _Share, work: float
+) -> Maximum:
+    """What a cover of every parameter value by cells shows."""
+    with np.errstate(all="ignore"):
+        scaled = _scaled(model, terms)
+        if isinstance(scaled, str):
+            return _unknown(scaled)
+        law = scaled.law
+        shift = scaled.shift + share.value
+        here = float(law.value(scaled.at)[0]) + shift
+    neg_ll, share_gap = float(model.neg_ll()), share.gap or 0.0
+    if not abs(here + neg_ll) < 1e-6 * (1 + abs(neg_ll)):
+        # (the two likelihoods are one, or nothing here is about the model)
+        return _unknown("the likelihood could not be worked out again")
+    found = cover(
+        law,
+        scaled.at,
+        terms.spread,
+        int(work / max(law.n.size, 10)),
+        scaled.exact,
+    )
+    higher = found.value + shift - here
+    params = None
+    # (at the edge, a spread without end, there are no parameters to name)
+    inside = found.at[-1] > 0 or not terms.spread
+    if found.higher and terms.back is not None and inside:
+        with np.errstate(all="ignore"):
+            params = terms.back(*scaled.back(found.at))
+    if found.none:
+        # (what there is is only come near to, far out)
+        why = "it only comes near its highest value, far out"
+        return Maximum(False, False, why=why)
+    if not found.proven:
+        verified = False if found.higher else None
+        by, gap = float(max(higher, 0.0)), found.gap
+        why = "the work ran out"
+        if gap is not None:
+            why = "it comes as near to the fit's value far out"
+            gap = float(gap + by + share_gap)
+        return Maximum(None, verified, gap, params, by, why)
+    gap = float((found.gap or 0.0) + max(higher, 0.0) + share_gap)
+    if found.higher or gap > 1e-6:
+        return Maximum(True, False, gap, params, float(max(higher, 0.0)))
+    return Maximum(True, True, gap)
+
+
+def _under_a_ceiling(
+    model: Any, terms: _Terms, share: _Share, work: float
+) -> "Maximum | None":
+    """What a ceiling along the one curve of a truncated Weibull or Gumbel
+    regression shows (:mod:`._curve_ceiling`), whatever the number of
+    covariates; ``None`` where it shows nothing, or cells, still to come, say
+    more."""
+    from ._curve_ceiling import ceiling_above
+
+    found = ceiling_above(model.kind, model, terms, work)
+    neg_ll, share_gap = float(model.neg_ll()), share.gap or 0.0
+    if not abs(found.level + share.value + neg_ll) < 1e-6 * (1 + abs(neg_ll)):
+        # (the two likelihoods are one, or nothing here is about the model)
+        return None
+    many = terms.Z.shape[1]
+    if found.gap is not None:
+        gap = float(found.gap + share_gap)
+        if gap <= 1e-6 and (found.exists or many != _COVARIATES):
+            named = found.theorem if is_read(found.theorem) else ""
+            sure = found.exists or None
+            return Maximum(sure, True, gap, theorem=named)
+        return None
+    if found.params is None or many == _COVARIATES:
+        return None
+    by = float(found.value - found.level)
+    return Maximum(None, False, None, found.params, by, found.why)
+
+
 def maximum_of(model: Any, work: float = WORK) -> Maximum:
     """Whether the likelihood that ``model`` was fitted by has a maximum, and
     whether the fit is it.
@@ -577,49 +661,18 @@ def maximum_of(model: Any, work: float = WORK) -> Maximum:
     share = terms.share or _Share(0.0, 0.0)
     if share.gap is None:
         return _unknown("the share that fails at 0 is not proven")
-    if terms.Z.shape[1] > _COVARIATES:
+    many = terms.Z.shape[1]
+    # (cells are as quick for few covariates, and say more)
+    if many > _CELLS_FIRST:
+        found = _under_a_ceiling(model, terms, share, work)
+        if found is not None:
+            return found
+    if many > _COVARIATES:
         return _unknown(f"there are more than {_COVARIATES} covariates")
-    with np.errstate(all="ignore"):
-        scaled = _scaled(model, terms)
-        if isinstance(scaled, str):
-            return _unknown(scaled)
-        law = scaled.law
-        shift = scaled.shift + share.value
-        here = float(law.value(scaled.at)[0]) + shift
-    neg_ll = float(model.neg_ll())
-    if not abs(here + neg_ll) < 1e-6 * (1 + abs(neg_ll)):
-        # (the two likelihoods are one, or nothing here is about the model)
-        return _unknown("the likelihood could not be worked out again")
-    found = cover(
-        law,
-        scaled.at,
-        terms.spread,
-        int(work / max(law.n.size, 10)),
-        scaled.exact,
-    )
-    higher = found.value + shift - here
-    params = None
-    # (at the edge, a spread without end, there are no parameters to name)
-    inside = found.at[-1] > 0 or not terms.spread
-    if found.higher and terms.back is not None and inside:
-        with np.errstate(all="ignore"):
-            params = terms.back(*scaled.back(found.at))
-    if found.none:
-        # (what there is is only come near to, far out)
-        why = "it only comes near its highest value, far out"
-        return Maximum(False, False, why=why)
-    if not found.proven:
-        verified = False if found.higher else None
-        by, gap = float(max(higher, 0.0)), found.gap
-        why = "the work ran out"
-        if gap is not None:
-            why = "it comes as near to the fit's value far out"
-            gap = float(gap + by + share.gap)
-        return Maximum(None, verified, gap, params, by, why)
-    gap = float((found.gap or 0.0) + max(higher, 0.0) + share.gap)
-    if found.higher or gap > 1e-6:
-        return Maximum(True, False, gap, params, float(max(higher, 0.0)))
-    return Maximum(True, True, gap)
+    covered = _in_cells(model, terms, share, work)
+    if many <= _CELLS_FIRST and covered.verified is None:
+        return _under_a_ceiling(model, terms, share, work) or covered
+    return covered
 
 
 #: The page of the proofs that :func:`check` rests on.
@@ -789,7 +842,10 @@ def check(model: Any) -> MaximumCheck:
     found = maximum_of(model)
     if found.verified and found.gap is not None:
         answer = MaximumCheck.proven(found.gap, exists=found.exists)
-        return replace(answer, theorem=_named("Theorem 4"))
+        # (a ceiling along one curve that rests on what nobody has read yet
+        # names nothing)
+        named = _named("Theorem 4") if found.theorem is None else found.theorem
+        return replace(answer, theorem=named)
     if found.exists is False:
         answer = MaximumCheck.none(found.why)
         return replace(answer, theorem=_named("Theorem 5"))
