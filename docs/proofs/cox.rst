@@ -48,7 +48,7 @@ What is proven
      - exact (Theorem 4)
      - Theorem 7
    * - A case-cohort sample by ``self-prentice`` and ``borgan-i``
-     - exact (Theorem 5), and *not what the code asks*
+     - exact (Theorem 5)
      - exact (Theorem 5)
      - Theorem 7
    * - Penalised
@@ -552,13 +552,20 @@ proven".
 *A fit with free columns* (``_refuse_unpenalised``) asks this of the free columns, the
 others held. That is :math:`F \cap N` against :math:`F \cap L`, as in Theorem 6.
 
-*Self-Prentice and* ``borgan-i`` (``case_cohort._refuse_separated``). The code asks that
-no single case is below the highest of its :math:`Q_i`, with something not level. **That
-is enough, and not all of Theorem 5.** For the eight units above it finds nothing. Their
-fit by ``self-prentice`` stops at 18.6, where the likelihood has become flat, and is
-"not proven", with a standard error of 48 million. The fit by ``prentice`` has a best
-answer, 0.467, and is right to say so. Its standard error is taken at the Self-Prentice
-answer, and there is none.
+*Self-Prentice and* ``borgan-i``. The code first asks whether no single case is below the
+highest of its :math:`Q_i`, with something not level (``case_cohort._refuse_separated``).
+That is enough for there to be no best answer, and not all of Theorem 5. So where the
+ceiling below proves nothing it asks for the sum (``_case_cohort_exists``). Let
+:math:`s(d) = \sum_i (v_i - \bar v_i)`, with :math:`\bar v_i` the plain mean of
+:math:`v` over :math:`Q_i`. A mean is at most the maximum, and equal to it only where
+all are one number. So :math:`s(d) \ge A(d)`, and :math:`s(d) = A(d)` only if
+:math:`v` is one number on each :math:`Q_i`. Of the directions with
+:math:`A(d) \ge 0`, those with :math:`s(d) > 0` are therefore exactly those outside
+:math:`L`. A linear programme makes :math:`s` as large as it can be where
+:math:`A(d) \ge 0`, and data are refused only on a direction that meets both in
+fractions. For the eight units above both fits without the case in its risk set are
+refused. The fit by ``prentice`` has a best answer, 0.467. Its standard error is taken at
+the Self-Prentice answer, and as there is none it is ``nan``, with a warning.
 
 *The ceiling* (``maximum_proof.log_sum_exp_shortfall``). It is the number of Theorem 7.
 :math:`\rho` is taken as twice the radius of a ball that holds every :math:`K' z_i`,
@@ -589,7 +596,8 @@ whole numbers, by code that shares nothing with the package. In 120 samples and 
 the four ways of ties, ``CoxPH.fit`` refuses the data exactly where one of them rises for
 ever, is "verified" in all the others, and leaves out as many coefficients as Theorem 2
 says cannot be told. A longer run of the same, 1,970 samples and 7,880 fits, had no
-exception.
+exception. Nor had 500 samples of matched sets by ``fit_nested_case_control``, with each
+of its three ways of ties, tried once.
 
 What is not proven
 ------------------
@@ -597,8 +605,9 @@ What is not proven
 - That the searches as they are run always arrive. (Lemma B of :doc:`semiparametric`
   says that a climb with halved steps does, where there is a best answer.) The fit is
   proven afterwards.
-- That the search for a direction finds every one, and that the columns to leave out are
-  told rightly where they differ by hardly more than rounding.
+- That the search for a direction (that for the sum of Theorem 5 included) finds every
+  one, and that the columns to leave out are told rightly where they differ by hardly
+  more than rounding.
 - That the allowance for rounding in the ceiling covers every operation; and what
   :doc:`semiparametric` leaves open for the slopes with exact ties.
 - A ceiling for the penalised fits, and for ``CoxAalen``.
