@@ -302,7 +302,7 @@ def test_a_likelihood_has_no_root(plugged):
 
 
 def test_a_proof_made_with_a_fit_by_another_measure_is_kept():
-    model = sp.Weibull.fit(X, how="MPS")
+    model = sp.Gamma.fit(X, how="MPS")
     model._proof = MaximumCheck.proven(1e-9, "concave")
     for each in (model, sp.from_dict(json.loads(model.to_json()))):
         assert each.maximum == "not applicable"
@@ -404,9 +404,15 @@ def test_a_proof_and_a_quick_answer_are_both_saved():
 def test_parts_and_their_measures(plugged):
     x, e = [1, 2, 3, 4, 6, 8], ["a", "b", "a", "b", "a", "b"]
     fit = ParametricCompetingRisks.fit
-    spacings = fit(x, e, dist=sp.Weibull, how="MPS")
-    answer = spacings.maximum_check()
-    assert (answer.status, answer.measure) == ("not known", "MPS")
+    # (proven where every cause is)
+    for dists, status in (
+        ({"a": sp.Weibull, "b": sp.Weibull}, "proven"),
+        ({"a": sp.Weibull, "b": sp.Gamma}, "not known"),
+        ({"a": sp.Gamma, "b": sp.Gamma}, "not known"),
+    ):
+        spacings = fit(x, e, dist=dists, how="MPS")
+        answer = spacings.maximum_check()
+        assert (answer.status, answer.measure) == (status, "MPS")
     plugged(True, measures=("MPS",))
     assert spacings.maximum_exists is True
     mixed = fit(x, e, dist=sp.Weibull)
@@ -637,7 +643,7 @@ def test_a_best_one_has_a_theorem_of_its_own(plugged, monkeypatch):
         (None, "proven"),
         ("b: Theorem 2", "proven (b: Theorem 2)"),
     ):
-        model = sp.Weibull.fit(X, how="MPS")
+        model = sp.Gamma.fit(X, how="MPS")
         model._proof = dataclasses.replace(
             MaximumCheck.proven(1e-9),
             theorem="a: Theorem 1",
@@ -668,7 +674,7 @@ def test_a_slow_proof_names_its_theorem_and_keeps_it(plugged):
     plugged(None, answer)
     model = not_proven()
     assert "proofs/gamma: Theorem 3" in repr(model.maximum_check())
-    model = sp.Weibull.fit(X, how="MPS")
+    model = sp.Gamma.fit(X, how="MPS")
     model._proof = answer
     again = sp.from_dict(json.loads(model.to_json()))
     assert again.maximum_check().theorem == "proofs/gamma: Theorem 3"
