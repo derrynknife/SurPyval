@@ -2917,6 +2917,14 @@ Other measures
      - Open
      - At the fit, *proven*: :doc:`Theorem 13 </proofs/other_measures>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>` (On request, where there is a best answer (``maximum_check()``, about a second))
      - ``univariate/parametric/fitters/offset_spacings.py``
+   * - Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic, LogLogistic, with ``how="MPS"`` and a window
+     - One window for all the units, any censored units, with no offset and no parameter held
+     - MPS
+     - Open
+     - Open
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/direct_moments_and_spacings>`, :doc:`Theorem 10a </proofs/counting_peaks>`, :doc:`Theorem 10b </proofs/counting_peaks>`, :doc:`Theorem 11 </proofs/counting_peaks>`, :doc:`Theorem 13 </proofs/counting_peaks>`, :doc:`Theorem 14 </proofs/counting_peaks>`, :doc:`Theorem 15 </proofs/counting_peaks>`, :doc:`Theorem 4 </proofs/logistic_peaks>`, :doc:`Theorem 5 </proofs/logistic_peaks>`, :doc:`Theorem 6 </proofs/logistic_peaks>`, :doc:`Theorem 7 </proofs/logistic_peaks>`, :doc:`Theorem 8 </proofs/logistic_peaks>` (where the ceiling over all the other laws comes out below the fit, as in a fit by maximum likelihood of the made up rows in that window)
+     - ``univariate/parametric/fitters/spacings_in_a_window.py``
    * - The other fits with ``how="MPS"``
      - Other families, windows and options
      - MPS

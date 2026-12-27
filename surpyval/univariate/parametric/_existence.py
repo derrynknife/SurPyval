@@ -36,12 +36,13 @@ from .fitters._truncated_maximum import (
     windows_decide,
     windows_prove_none,
 )
-from .fitters.concave import kinds_of_data
+from .fitters.concave import coordinates, kinds_of_data
 from .fitters.direct_shape import DIRECT
 from .fitters.no_ceiling import (
     mixture_has_no_ceiling,
     offset_has_no_ceiling,
 )
+from .fitters.one_peak import has_one_peak
 from .fitters.share_proof import by_tangents
 from .fitters.windowed_check import (
     against_the_limit,
@@ -283,6 +284,14 @@ def _on_one_curve(model: Any) -> str:
     return ""
 
 
+def _of_one_peak(model: Any) -> bool:
+    """Whether a fit to truncated data is proven by a likelihood that is
+    concave, or has one peak at most, and not by the ceiling, which is then
+    not worked out: no theorem is written for these two."""
+    dist, data = model.dist, model.surv_data
+    return coordinates(dist, data, {}) is not None or has_one_peak(dist, data)
+
+
 def curve_check(model: Any) -> MaximumCheck:
     """``maximum_check()`` of a fit to truncated data of a family whose peaks
     are on one curve: the ceiling that a fit makes only where it is quick.
@@ -401,7 +410,8 @@ def theorem_of_fit(model: Any) -> str:
                 # best offset is the first failure at every rate, by (b), and
                 # what is left is concave in the rate)
                 return f"{named}; {_PROOFS_PAGE}: Theorems 5 and 6"
-        return _on_one_curve(model)
+        named = _on_one_curve(model)
+        return "" if named and _of_one_peak(model) else named
     if model.maximum_gap == 0:
         # (a formula for the one point where the slope is zero)
         return f"{_PROOFS_PAGE}: Theorem 1"

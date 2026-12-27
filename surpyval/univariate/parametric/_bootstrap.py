@@ -587,8 +587,11 @@ def _warn(
     if offset is not None:
         warnings.warn(offset, UserWarning, stacklevel=caller_stacklevel())
     if model.maximum == "no finite maximum":
+        measure = (
+            "product of spacings" if model.method == "MPS" else "likelihood"
+        )
         warnings.warn(
-            "This model's likelihood has no finite maximum (as its fit "
+            f"This model's {measure} has no finite maximum (as its fit "
             "warned), so the bootstrap "
             + (
                 "refits are of a fit with no estimate: their spread is not "

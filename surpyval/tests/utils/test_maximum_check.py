@@ -457,9 +457,15 @@ def test_a_proof_and_a_quick_answer_are_both_saved():
 def test_parts_and_their_measures(plugged):
     x, e = [1, 2, 3, 4, 6, 8], ["a", "b", "a", "b", "a", "b"]
     fit = ParametricCompetingRisks.fit
-    spacings = fit(x, e, dist=sp.Weibull, how="MPS")
-    answer = spacings.maximum_check()
-    assert (answer.status, answer.measure) == ("proven", "MPS")
+    # (proven where every cause is)
+    for dists, status in (
+        ({"a": sp.Weibull, "b": sp.Weibull}, "proven"),
+        ({"a": sp.Weibull, "b": sp.Gamma}, "exists"),
+        ({"a": sp.Gamma, "b": sp.Gamma}, "exists"),
+    ):
+        spacings = fit(x, e, dist=dists, how="MPS")
+        answer = spacings.maximum_check()
+        assert (answer.status, answer.measure) == (status, "MPS")
     plugged(True, measures=("MPS",))
     assert spacings.maximum_exists is True
     mixed = fit(x, e, dist=sp.Weibull)
