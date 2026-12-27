@@ -597,8 +597,12 @@ def monotone(f: Callable[[Iv], Iv], x: Iv, rises: bool = True) -> Iv:
     return Iv(a.lo, b.hi) if rises else Iv(b.lo, a.hi)
 
 
-def _choose(where: Array, a: Iv, b: Iv) -> Iv:
+def choose(where: Array, a: Iv, b: Iv) -> Iv:
+    """``a`` where ``where`` is true, and ``b`` elsewhere."""
     return Iv(np.where(where, a.lo, b.lo), np.where(where, a.hi, b.hi))
+
+
+_choose = choose
 
 
 #: More than log 2, and less
@@ -917,7 +921,10 @@ def _log1p_ratio_at(order: int) -> Callable[[Iv], Iv]:
     return at
 
 
-def _exp_ratio_at(order: int) -> Callable[[Iv], Iv]:
+def exp_ratio_at(order: int) -> Callable[[Iv], Iv]:
+    """``(1 - e^-y) / y`` at a number, or its first or second derivative, for
+    ``y`` of either sign."""
+
     def at(y: Iv) -> Iv:
         near = np.abs(y.lo) <= _NEAR
         far = Iv(np.where(near, 1.0, y.lo))
@@ -933,6 +940,9 @@ def _exp_ratio_at(order: int) -> Callable[[Iv], Iv]:
         return _choose(near, close, value)
 
     return at
+
+
+_exp_ratio_at = exp_ratio_at
 
 
 # -- the functions a likelihood is written with -------------------------------
