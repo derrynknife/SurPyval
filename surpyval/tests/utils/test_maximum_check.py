@@ -1206,9 +1206,13 @@ def test_a_likelihood_that_is_rounding_is_no_better_answer(monkeypatch):
         model = sp.Gumbel.fit(**ages)
     assert model.maximum == "no finite maximum"
     assert model.maximum_exists is None
+
     # and were there one, the search from other starts would not take the 0
-    monkeypatch.setattr(optimised_fit._BestExists, "__call__", lambda _: True)
-    monkeypatch.setattr(optimised_fit._BestExists, "known", True)
+    def yes(self):
+        self.answer = True
+        return True
+
+    monkeypatch.setattr(optimised_fit._BestExists, "__call__", yes)
     with pytest.warns(UserWarning, match="no better than a limit"):
         model = sp.Gumbel.fit(**ages)
     assert model.maximum == "unverified"
