@@ -482,6 +482,8 @@ def test_a_profile_is_read_without_more_hessians(monkeypatch, name):
     c = (rng.uniform(size=20) < 0.3).astype(int)
     Z = np.concatenate([np.ones(20), -np.ones(20)])[:, None]
     calls = _count_profiles(monkeypatch)
+    # (a Weibull is solved without a search, and reads no profile)
+    monkeypatch.setattr(skeleton, "_without_a_search", lambda *_: None)
     hessians = []
     full = skeleton.search_derivatives
 

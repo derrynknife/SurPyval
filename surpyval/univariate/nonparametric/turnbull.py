@@ -929,7 +929,8 @@ def _truncated_variance_ladder(
     a risk set inflated by them understates the variance. Exactly
     observed items count one event at their atom and leave the risk set
     there; right-censored items count no event anywhere and leave the
-    risk set at their censoring time. (Redistributing their mass as
+    risk set at their censoring time (one with a finite right truncation
+    is known to fail by it, and is an interval). (Redistributing their mass as
     fractional later events and keeping them at risk via a conditional
     tail probability is the anti-conservative mechanism #260 removed for
     untruncated data, and at the last event the near-equal r and d
@@ -940,7 +941,8 @@ def _truncated_variance_ladder(
     observation window, so delayed entry removes it from the early risk
     sets exactly as in the Kaplan-Meier delayed-entry risk set -- to
     which this ladder reduces for exact + right-censored left-truncated
-    data. ``kinds`` is ``(exact, right, interval)``.
+    data. With no truncation every window is the whole ladder (#2452).
+    ``kinds`` is ``(exact, right, interval)``.
     """
     exact, right, interval = kinds
     M = p.size
@@ -1135,8 +1137,10 @@ def turnbull(
 
     # If there are left and right censored observations,
     # convert them to interval censored observations
+    # (a unit still running that is in the data only because it failed by
+    # ``tr`` is known to have failed: it is the interval (x, tr])
     xl[c == -1] = -np.inf
-    xr[c == 1] = np.inf
+    xr[c == 1] = tr[c == 1]
 
     # The count of intervals
     M = bounds.size
@@ -1281,6 +1285,15 @@ def turnbull(
         out["var_r"], out["var_d"] = _observed_variance_ladder(
             raw, bounds[1 : k + 1]
         )
+    elif not weighted:
+        # With interval- or left-censored rows, the same observed counts,
+        # every row seen from the start to the end (#2452)
+        whole = np.zeros(lo.size, dtype=np.int64)
+        r_var, d_var = _truncated_variance_ladder(
+            p, lo, hi, n, (exact, right, interval), whole, whole + M - 1
+        )
+        out["var_r"] = r_var[:k]
+        out["var_d"] = d_var[:k]
     out["R"] = R[:k]
     out["F"] = 1 - R[:k]
     out["R_upper"] = R[:k]

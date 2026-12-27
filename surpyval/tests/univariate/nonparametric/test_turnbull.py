@@ -538,12 +538,16 @@ class TestVarianceAlignment:
     )
     def test_reported_ladder_generates_the_estimate(self, estimator):
         # The r and d reported with the model are the ones behind R (and,
-        # without truncation, behind the variance) at the same x.
+        # with no truncation and no unit still running, behind the variance:
+        # #2452) at the same x.
         model = fit_turnbull_quietly(
             **TURNBULL_MIXED_CENSORING, turnbull_estimator=estimator
         )
         np.testing.assert_allclose(
             nonp._FIT_FUNCS[estimator](model.r, model.d), model.R, atol=1e-12
+        )
+        model = fit_turnbull_quietly(
+            xl=[0, 1, 2, 3], xr=[2, 3, 4, 5], turnbull_estimator=estimator
         )
         np.testing.assert_allclose(
             nonp._VAR_FUNCS[estimator](model.r, model.d),

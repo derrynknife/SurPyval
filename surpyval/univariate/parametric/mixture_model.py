@@ -55,6 +55,7 @@ from surpyval.utils.no_maximum import (
 )
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.rng import as_generator
+from surpyval.utils.rows_as_read import rows_as_read
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import axis_label, normalise_unit, takes_unit
@@ -353,7 +354,7 @@ class MixtureModel(
     def _ic_sample_size_from_data(self) -> float:
         if self.data is None:
             raise ValueError("Must have been fit with data")
-        return ic_sample_size(self.data.c, self.data.n)
+        return ic_sample_size(self.data.c, self.data.n, t=self.data.t)
 
     @property
     def log_likelihood(self) -> float:
@@ -2469,7 +2470,10 @@ class MixtureModel(
         return _mixture_bounds._bounds_of(self, *asked)
 
     def _times(self) -> Any:
-        return None if self.data is None else self.data.x
+        data = self.data
+        if data is None:
+            return None
+        return np.concatenate(rows_as_read(data.x, data.c, data.t)[:2])
 
     def _asked_bound(
         self, name: str, method: Any, alpha_ci: float, bound: str

@@ -24,6 +24,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import brentq, minimize
 
+from surpyval.utils.rows_as_read import rows_as_read
 from surpyval.utils.warnings import ignoring_warnings
 
 #: How far past a crossing the other fit is looked for, in the search
@@ -67,9 +68,9 @@ class ByPlace:
         self.most = first if cap is None else float(cap)
         self.least = float(searches._lr_offset_reach())
         data = searches.surv_data
-        x = np.asarray(data.x, dtype=float)
-        x = x if x.ndim == 1 else x.mean(axis=1)
-        failed = np.isfinite(x) & (np.asarray(data.c) != 1)
+        low, high, codes = rows_as_read(data.x, data.c, data.t)
+        x = 0.5 * (low + high)
+        failed = np.isfinite(x) & (codes != 1)
         if searches._f0_idx is not None:
             failed &= x != 0
         self.lives = x[failed]

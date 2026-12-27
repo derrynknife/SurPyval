@@ -112,6 +112,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from surpyval.univariate.nonparametric.turnbull import turnbull
+from surpyval.utils.rows_as_read import known_to_have_failed
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -265,7 +266,7 @@ def turnbull_score_split(
     if not np.isfinite(spread) or spread <= 0:
         return best_u, best_v
     # Failures n-weighted, as every split counts them (#193)
-    event = (np.asarray(data.c) != 1) * n
+    event = known_to_have_failed(data.c, data.t) * n
     n_rows = scores.size
     n_events = event.sum()
 

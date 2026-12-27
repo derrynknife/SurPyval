@@ -24,9 +24,12 @@ import json
 import pickle
 import warnings
 
+import autograd.numpy as anp
 import numpy as np
 import pandas as pd
 import pytest
+from autograd import grad, hessian
+from scipy.integrate import quad
 from scipy.stats import norm
 
 import surpyval as sp
@@ -221,6 +224,340 @@ def test_window_probability_adds_over_a_split(spec):
             spec, k, [(-np.inf, 9.0), (-np.inf, 3.0), (3.0, 9.0)]
         )
         assert left == pytest.approx(below + above, rel=1e-10)
+
+
+# Windows (0, 3] of causes with shapes near 0, many of whose failures are at
+# ages below 1e-300. The chances are from mpmath 1.4 at 40 digits: the
+# integral over z = log H_i(u) of exp(z - exp(z) - H_j(u(z))).
+NEAR_ZERO = [
+    ([10, 0.01, 5, 2.0], [0.6270845446760802, 0.1131646268455873]),
+    ([10, 0.03, 5, 0.02], [0.37976181887213, 0.47858319164928337]),
+    ([10, 0.001, 5, 0.003], [0.5422018237063064, 0.322092305284044]),
+    ([1e40, 0.005, 10, 0.02], [0.41193258122510923, 0.3883078735377725]),
+]
+
+
+@pytest.mark.parametrize("theta, chances", NEAR_ZERO, ids=str)
+def test_failures_at_ages_too_small_for_a_number_are_counted(theta, chances):
+    # They were left out: up to two thirds of the chance.
+    spec = {k: (sp.Weibull, p) for k, p in zip("ab", (theta[:2], theta[2:]))}
+    for k, right in zip("ab", chances):
+        got = _probabilities(spec, k, [(-np.inf, 3.0), (0.0, 3.0)])
+        np.testing.assert_allclose(got, right, rtol=1e-11)
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        {"a": (sp.LogLogistic, [10, 0.01]), "b": (sp.Weibull, [5, 0.01])},
+        {"a": (sp.LogNormal, [1, 300.0]), "b": (sp.LogNormal, [2, 400.0])},
+        {"a": (sp.Gamma, [0.003, 0.1]), "b": (sp.Gamma, [0.01, 1.0])},
+        {"a": (sp.Normal, [1, 1.0]), "b": (sp.Weibull, [5, 0.005])},
+    ],
+    ids=lambda s: "-".join(d.name for d, _ in s.values()),
+)
+def test_the_causes_chances_add_up_where_ages_are_too_small(spec):
+    # Of a failure of any cause by 3: 1 - S(3), which needs no integral.
+    # (The hazards of these laws are powers of the age only in the limit.
+    # The errors of the causes, up to 4e-6 each, all but cancel here.)
+    got = sum(_probabilities(spec, k, [(-np.inf, 3.0)])[0] for k in spec)
+    gone = 1.0 - np.prod(
+        [d.sf(np.array([3.0]), *p)[0] for d, p in spec.values()]
+    )
+    assert got == pytest.approx(gone, rel=1e-6)
+
+
+def test_neg_ll_of_a_fit_with_shapes_near_0():
+    # Issue 2382. Both causes have the same law, so each has half of the
+    # failures in any window.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricCompetingRisks.fit(
+            [[0, 1], [0, 1], [2, 2], [2, 2]],
+            ["a", "b", None, None],
+            c=[2, 2, 1, 1],
+            dist=Weibull,
+        )
+    assert model.params[1] < 0.02
+    H1, H2 = Weibull.Hf(np.array([1.0, 2.0]), *model.params[:2])
+    # (the scales run off towards 1e308: it is the hazards that agree)
+    other = Weibull.Hf(np.array([1.0, 2.0]), *model.params[2:])
+    np.testing.assert_allclose([H1, H2], other, rtol=1e-9)
+    right = -2 * np.log(-np.expm1(-2 * H1) / 2) + 4 * H2
+    assert model.neg_ll() == pytest.approx(right, rel=1e-10)
+
+
+def _found_by_1_and_by_1000():
+    """Two causes, most of whose failures were found at the first of two
+    inspections, at 1 and at 1000; 20 units were still running."""
+    x = [[0, 1], [1, 1000], [0, 1], [1, 1000], [1000, 1000]]
+    e = ["b", "b", "a", "a", None]
+    return x, e, [2, 2, 2, 2, 1], [20, 5, 10, 10, 20]
+
+
+def test_a_fit_with_a_shape_near_0_leaves_its_start():
+    # Issue 2395. The slope of the density in the scale overflowed at the
+    # window's smallest ages, so the search could not take one step: the
+    # answer was the causes' own fits, 0.38 of the log-likelihood lower.
+    x, e, c, n = _found_by_1_and_by_1000()
+    model = ParametricCompetingRisks.fit(x, e, c=c, n=n, dist=Weibull)
+    assert model.maximum == "not proven"
+
+    def neg_ll(theta):
+        # (cif is right at these shapes: they are above 0.03)
+        at = ParametricCompetingRisks.from_fitted(
+            {
+                "a": Weibull.from_params(theta[:2]),
+                "b": Weibull.from_params(theta[2:]),
+            }
+        )
+        chances = [
+            at.cif(hi, k) - at.cif(lo, k) for (lo, hi), k in zip(x, e[:4])
+        ]
+        return -np.dot(n[:4], np.log(chances)) - 20 * np.log(at.sf(1000.0))
+
+    best = neg_ll(model.params)
+    assert model.neg_ll() == pytest.approx(best, abs=1e-8)
+    assert best < 97.4070 < 97.7883
+    # (the best answer: every way from it is down)
+    for i in range(4):
+        for by in (0.99, 1.01):
+            other = np.array(model.params)
+            other[i] *= by
+            assert neg_ll(other) > best
+    assert np.all(np.isfinite(model.standard_errors()))
+
+
+@pytest.mark.parametrize(
+    "theta",
+    [[10, 0.01, 5, 0.004], [1e40, 0.005, 10, 0.02], [10, 0.08, 1e6, 0.04]],
+    ids=str,
+)
+def test_the_likelihoods_slope_is_a_number_where_a_shape_is_near_0(theta):
+    # Issue 2395, against differences of the likelihood with the nodes set
+    # anew at each point.
+    data = joint.prepare(
+        ["a", "b"],
+        [Weibull, Weibull],
+        np.array([[3.0, 3.0], [3.0, 3.0]]),
+        np.array([-1, -1]),
+        np.ones(2),
+        np.array(["a", "b"], dtype=object),
+        np.array([[-np.inf, np.inf]] * 2),
+    )
+
+    def at(logs):
+        data.adapt(np.exp(logs))
+        return float(joint.neg_ll(np.exp(logs), data))
+
+    logs = np.log(np.array(theta, dtype=float))
+    data.adapt(np.exp(logs))
+    slope = grad(lambda v: joint.neg_ll(anp.exp(v), data))(logs)
+    step = 1e-4 * np.eye(4)
+    differences = [(at(logs + h) - at(logs - h)) / 2e-4 for h in step]
+    np.testing.assert_allclose(slope, differences, rtol=1e-5, atol=1e-9)
+
+
+@pytest.mark.parametrize(
+    "law", [Weibull, sp.LogLogistic], ids=lambda d: d.name
+)
+@pytest.mark.parametrize("age", [1e-120, 1e-200, 1e-300])
+def test_derivatives_at_ages_near_the_smallest_number(law, age):
+    # In the logs of the scale a and the shape b, with z = b log(x / a): to
+    # within H, next to 0 here, log H = z and log f = log b - log x + z.
+    # The derivatives of each of these are exact, and of g = exp(l) they
+    # are g l' and g (l'' + l' l').
+    def log_H(v):
+        return anp.exp(v[1]) * (np.log(age) - v[0])
+
+    def log_f(v):
+        return v[1] - np.log(age) + log_H(v)
+
+    x, at = np.array([age]), np.log(np.array([1e5, 0.06]))
+    near = 1e4 * float(law.Hf(x, *np.exp(at))[0])
+    for name, right in (("Hf", log_H), ("df", log_f)):
+
+        def value(v):
+            return getattr(law, name)(x, anp.exp(v[0]), anp.exp(v[1]))[0]
+
+        g, slope = np.exp(right(at)), grad(right)(at)
+        close = {"rtol": 1e-9 + near, "atol": 0}
+        np.testing.assert_allclose(value(at), g, **close)
+        np.testing.assert_allclose(grad(value)(at) / g, slope, **close)
+        np.testing.assert_allclose(
+            hessian(value)(at) / g,
+            hessian(right)(at) + np.outer(slope, slope),
+            **close,
+        )
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        {"a": (sp.LogNormal, [1.1, 0.5]), "b": (sp.LogNormal, [2e6, 4e6])},
+        {"a": (sp.LogNormal, [1.1, 0.5]), "b": (sp.LogNormal, [1e10, 2e10])},
+        {
+            "a": (sp.Weibull, [5.4, 1.1]),
+            "b": (sp.LogLogistic, [8.7e307, 0.00195]),
+        },
+    ],
+    ids=["sigma 4e6", "sigma 2e10", "scale 9e307"],
+)
+def test_a_law_that_spreads_out_without_end_keeps_its_chances(spec):
+    # Every age that its quantile gives rounds to 0 or to inf, so no node
+    # of the window from 0 was left: a chance of 0 and neg_ll of inf.
+    windows = [(0.0, 3.0), (3.0, 6.0)]
+    a, b = (_probabilities(spec, k, windows) for k in spec)
+    S = [
+        np.prod([d.sf(np.array([t]), *p)[0] for d, p in spec.values()])
+        for t in (3.0, 6.0)
+    ]
+    np.testing.assert_allclose(a + b, [1 - S[0], S[0] - S[1]], rtol=1e-6)
+    # (b is over by 1e-200 or never comes: a's failures are those of the
+    # units that b leaves)
+    dist, p = spec["b"]
+    left = 1.0 - dist.ff(np.array([1e-20, 3.0]), *p)
+    own = spec["a"][0].ff(np.array([3.0]), *spec["a"][1])[0]
+    assert left[1] * own * (1 - 1e-9) <= a[0] <= left[0] * own * (1 + 1e-9)
+
+
+# The window (0, 3] of a Weibull(5, s) and a LogLogistic(8, s), each cause by
+# itself: mpmath 1.4.1 at 50 digits, over the log of the hazard (the two add
+# up to 1 - S(3) to 1e-49).
+@pytest.mark.parametrize(
+    "shape, chances, within",
+    [
+        (0.5, [0.4335049397452543, 0.28064941797098175], 1e-11),
+        (0.05, [0.46123185017559765, 0.34550628365900576], 1e-11),
+        # (the power of the age is not exact for the LogLogistic)
+        (0.005, [0.46321157124652396, 0.3519267183286686], 5e-6),
+    ],
+)
+def test_each_cause_by_itself_beside_another_law(shape, chances, within):
+    # In the sum over the causes an error in how they share it cancels.
+    spec = {
+        "a": (sp.Weibull, [5, shape]),
+        "b": (sp.LogLogistic, [8, shape]),
+    }
+    got = [_probabilities(spec, k, [(-np.inf, 3.0)])[0] for k in spec]
+    np.testing.assert_allclose(got, chances, rtol=within)
+
+
+def _log_normal_window(own, other, lo, hi):
+    """The chance of a failure in ``(lo, hi]`` of a LogNormal cause beside
+    another: over the quantile z of its own log age, in closed form up to
+    where the other's survival starts to fall, and by quadrature on it."""
+    (m, s), (M, T) = own, other
+    ends = [-40.0 if lo == 0 else (np.log(lo) - m) / s, (np.log(hi) - m) / s]
+    falls = (M - m) / s + T / s * np.arange(-9.0, 40.0, 1.0)
+    cuts = np.unique(np.clip(np.r_[ends, falls], *ends))
+    whole = min(max(falls[0], ends[0]), ends[1])
+    total = norm.cdf(whole) - norm.cdf(ends[0])
+    for a, b in zip(cuts[:-1], cuts[1:]):
+        if a >= whole:
+            total += quad(
+                lambda z: norm.pdf(z) * norm.sf((m + s * z - M) / T),
+                *(a, b),
+                epsabs=0,
+                epsrel=1e-11,
+            )[0]
+    return total
+
+
+def test_a_cause_found_only_in_the_first_window_has_a_likelihood():
+    # neg_ll was inf: its own best law is "at once or never".
+    x = [[0, 2], [0, 2], [2, 4], [4, 6], [6, 6]]
+    e, n = ["a", "b", "b", "b", None], [17, 9, 8, 13, 3]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricCompetingRisks.fit(
+            x, e, c=[2, 2, 2, 2, 1], n=n, dist=sp.LogNormal
+        )
+    a, b = model.models["a"].params, model.models["b"].params
+    chances = [_log_normal_window(a, b, 0, 2)]
+    chances += [_log_normal_window(b, a, lo, hi) for lo, hi in x[1:4]]
+    late = [norm.sf((np.log(6) - m) / s) for m, s in (a, b)]
+    own = -np.dot(n[:4], np.log(chances)) - 3 * np.sum(np.log(late))
+    assert model.neg_ll() == pytest.approx(own, rel=1e-8)
+    # (79.3474 at the law that the search used to end at)
+    assert own < 79.34
+
+
+def test_a_search_from_next_to_at_once_or_never_is_not_kept():
+    # Cause a alone is a LogNormal of sigma 9e4, from which the search ran
+    # to a sigma of 1e73 with mu as it was: 0.11 lower than from a milder
+    # start.
+    x = [[0.0, 1.0], [0.0, 1.0], [2.0, 5.0], [50.0, 50.0]]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricCompetingRisks.fit(
+            x,
+            ["a", "b", "b", None],
+            c=[2, 2, 2, 1],
+            n=[6, 6, 1, 1],
+            dist=sp.LogNormal,
+        )
+    assert model.neg_ll() < 16.8409
+
+
+# Thousands of units, nearly all of whose failures were found at the first
+# inspection: ages, the windows of a's and of b's failures, how many of each,
+# and how many were running at the last age.
+MANY = {
+    "Weibull": (
+        [0, 3.5382, 7.0763, 17.6908, 35.3815, 106.1445, 353.8151],
+        ([0, 1, 2, 3, 4, 5], [0, 2, 3, 4, 5]),
+        ([834, 2, 3, 2, 5, 4], [3780, 3, 2, 2, 4], 1487),
+    ),
+    "LogNormal": (
+        [0, 6.3, 12.7, 31.7, 63.4, 190.1, 633.7],
+        ([0, 1, 2, 4, 5], [0, 5]),
+        ([1930, 1, 1, 1, 1], [1452, 2], 823),
+    ),
+}
+
+
+@pytest.mark.parametrize("law", MANY)
+def test_a_peak_of_thousands_of_flat_lives_is_not_taken_for_a_ridge(law):
+    # At the peak rounding keeps each step at about 1e-10: twenty of them,
+    # twice, were taken for a way along a ridge, and it was "unverified".
+    ages, (a, b), (n_a, n_b, running) = MANY[law]
+    x = [[ages[i], ages[i + 1]] for i in a + b] + [[ages[-1]] * 2]
+    e = ["a"] * len(a) + ["b"] * len(b) + [None]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = ParametricCompetingRisks.fit(
+            x,
+            e,
+            c=[2] * len(a + b) + [1],
+            n=n_a + n_b + [running],
+            dist=getattr(sp, law),
+        )
+    assert model.maximum == "not proven"
+
+
+def test_a_fit_that_spreads_out_without_end_has_its_likelihood():
+    x = [[0, 3], [6, 9], [0, 3], [0, 3], [3, 6], [0, 3], [3, 6]]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricCompetingRisks.fit(
+            x, list("babaaaa"), c=[2] * 7, dist=sp.LogNormal
+        )
+    # (as b spreads out the likelihood nears its limit, 9.78956, by an
+    # integral over the log of the age with mpmath 1.4.1)
+    assert 9.78956 < model.neg_ll() < 9.7932
+
+
+def test_the_slope_beside_a_cause_with_next_to_no_early_failures():
+    # Its cumulative hazard at the first age is 6e-298, whose square, by
+    # which the slope was divided, is 0: the search did not leave its start.
+    x = [[0, 3], [0, 3], [3, 6], [9, 12], [0, 3]]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricCompetingRisks.fit(
+            x, list("aaaab"), c=[2] * 5, dist={"a": Weibull, "b": sp.LogNormal}
+        )
+    assert model.neg_ll() < 8.0399
 
 
 def test_window_probability_at_a_point_is_the_sub_density():
