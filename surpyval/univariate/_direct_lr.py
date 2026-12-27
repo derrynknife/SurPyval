@@ -27,6 +27,7 @@ from scipy.linalg import LinAlgError, solve_triangular
 from scipy.special import erfcx, expit, log_ndtr, logit, ndtri
 
 from surpyval.univariate.parametric.fitters.concave import family_of
+from surpyval.utils.linalg import finite_pinv
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.newton_down import descend, half_of
 
@@ -44,8 +45,7 @@ _TABLE = 2_000_000
 _NODES, _WEIGHTS = (
     v / 2 for v in np.polynomial.legendre.leggauss(14)  # on (0, 1)
 )
-_NODES = _NODES[:, None] + 0.5
-_WEIGHTS = _WEIGHTS[:, None]
+_NODES = _NODES + 0.5
 
 # -- the laws -----------------------------------------------------------------
 # Each of a law's three functions gives, at the standard value z, a log
@@ -140,20 +140,20 @@ def _between(law: _Law, z: Array, width: Array) -> tuple:
     near = (width <= 1.0) & level
     if near.any():
         d, s = width[near], _NODES
-        log, u, bend = law.known(z[near] + s * d)
-        top = np.max(log, axis=0)
-        share = _WEIGHTS * np.exp(log - top)
-        whole = np.sum(share, axis=0)
-        share = share / whole
+        log, u, bend = law.known(z[near][:, None] + s * d[:, None])
+        top = np.max(log, axis=-1)
+        share = _WEIGHTS * np.exp(log - top[:, None])
+        whole = np.sum(share, axis=-1)
+        share = share / whole[:, None]
         second = share * (u * u - bend)
-        in_z, in_d = np.sum(share * u, axis=0), np.sum(share * s * u, axis=0)
+        in_z, in_d = np.sum(share * u, axis=-1), np.sum(share * s * u, axis=-1)
         out[:, near] = (
             np.log(d) + top + np.log(whole),
             in_z,
             1.0 / d + in_d,
-            in_z**2 - np.sum(second, axis=0),
-            in_z * in_d - np.sum(s * second, axis=0),
-            1.0 / d**2 + in_d**2 - np.sum(s * s * second, axis=0),
+            in_z**2 - np.sum(second, axis=-1),
+            in_z * in_d - np.sum(s * second, axis=-1),
+            1.0 / d**2 + in_d**2 - np.sum(s * s * second, axis=-1),
         )
     far = ~near
     if far.any():
@@ -178,6 +178,14 @@ def _between(law: _Law, z: Array, width: Array) -> tuple:
             f_2**2 - k_2,
         )
     return tuple(out)
+
+
+def _times_rows(M: Array, rows: Array) -> Array:
+    """``M`` times each of ``rows``, every sum taken alone and in the same
+    order: a bound is to be the same to the last bit whatever is asked for
+    beside it."""
+    out: Array = np.sum(rows[:, None, :] * M[None, :, :], axis=-1)
+    return out
 
 
 # -- the data -----------------------------------------------------------------
@@ -279,8 +287,8 @@ class Region:
         self.levels, self.log_b = np.zeros(len(Q)), 0.0
 
         def look(x: Array) -> _Down:
-            value, slope, second = self.look(x[:, None])
-            return _Down(-float(value[0]), -slope[:, 0], second[0])
+            value, slope, second = self.look(x[None, :])
+            return _Down(-float(value[0]), -slope[0], second[0])
 
         # (that it is the top is not taken from here: the planes show it)
         found = descend(
@@ -298,6 +306,8 @@ class Region:
         self.at, self.back = x, solve_triangular(L, eye, lower=True).T
         self.base, self.b = self.B @ x, float(self.in_b @ x)
         self.B, self.in_b = self.B @ self.back, self.back.T @ self.in_b
+        self.to_x = self.back.T @ self._back(eye, turned=True)
+        self.to_top = self._back(self.at)
         self.levels, self.log_b = self._levels(), float(np.log(self.b))
         # What the logs of the units' chances are rounded by, a few parts in
         # the last place of each
@@ -330,10 +340,10 @@ class Region:
 
     def along(self, rows: Array) -> tuple[Array, Array]:
         """``rows`` of multipliers of ``(b, a, g)``, ``a`` that of the middle:
-        the multipliers of ``x``, in columns, and what is added at ``x = 0``.
-        """
-        out = self._back(rows.T, turned=True)
-        return self.back.T @ out, self.at @ out
+        the multipliers of ``x``, and what is added at ``x = 0``."""
+        return _times_rows(self.to_x, rows), np.sum(
+            rows * self.to_top, axis=-1
+        )
 
     # -- a look at the data ---------------------------------------------------
     def _levels(self) -> Array:
@@ -350,52 +360,55 @@ class Region:
             )
 
     def look(self, X: Array) -> tuple[Array, Array, Array]:
-        """At each of the columns of ``X``: the log-likelihood, less that at
-        the top; its slope; and minus its second slopes."""
+        """At each of the rows of ``X``: the log-likelihood, less that at the
+        top; its slope; and minus its second slopes."""
         many = max(1, _TABLE // max(len(self.base), 1))
-        parts = [
-            self._look(X[:, i : i + many]) for i in range(0, X.shape[1], many)
-        ]
-        value, slope, second = zip(*parts)
-        return (
-            np.concatenate(value),
-            np.concatenate(slope, axis=1),
-            np.concatenate(second),
-        )
+        parts = [self._look(X[i : i + many]) for i in range(0, len(X), many)]
+        value, slope, second = (np.concatenate(v) for v in zip(*parts))
+        return value, slope, second
 
     def _look(self, X: Array) -> tuple[Array, Array, Array]:
         self.looks += 1
-        c, n, (p, K) = self.cuts, self.n[:, None], X.shape
-        z, b = self.base[:, None] + self.B @ X, self.b + self.in_b @ X
+        c, n, (K, p) = self.cuts, self.n, X.shape
+        # (each place by itself, so that its rounding does not hang on the
+        # others)
+        z = np.stack([self.base + self.B @ x for x in X])
+        b = self.b + np.sum(X * self.in_b, axis=-1)
         out = ~(b > 0)
         b = np.where(out, 1.0, b)
         log, first, bend = (np.empty_like(z) for _ in range(3))
+        slope, second = np.empty((K, p)), np.empty((K, p, p))
         with np.errstate(all="ignore"):
             for i, of in enumerate(self.law[:3]):
                 at = slice(c[i], c[i + 1])
                 if c[i + 1] > c[i]:
-                    log[at], first[at], bend[at] = of(z[at])
-            wide, late = np.zeros(K), slice(c[3], None)
-            cross, own = np.zeros((p, K)), np.zeros(K)
-            if len(self.width):
-                w = self.width[:, None]
-                log[late], first[late], in_w, bend[late], both, twice = (
-                    _between(self.law, z[late], w * b)
-                )
-                wide = np.sum(n[late] * w * in_w, axis=0)
-                cross = self.B[late].T @ (n[late] * w * both)
-                own = np.sum(n[late] * w * w * twice, axis=0)
-            value = np.sum(n * (log - self.levels[:, None]), axis=0)
+                    log[:, at], first[:, at], bend[:, at] = of(z[:, at])
+            in_width, own = np.zeros(K), np.zeros(K)
+            late, ranges = slice(c[3], None), len(self.width) > 0
+            if ranges:
+                w = self.width
+                (
+                    log[:, late],
+                    first[:, late],
+                    in_w,
+                    bend[:, late],
+                    both,
+                    twice,
+                ) = _between(self.law, z[:, late], b[:, None] * w)
+                in_width = np.sum(n[late] * w * in_w, axis=-1)
+                own = np.sum(n[late] * w * w * twice, axis=-1)
+            value = np.sum(n * (log - self.levels), axis=-1)
             value = value + self.failed * (np.log(b) - self.log_b)
-            slope = self.B.T @ (n * first)
-            slope = slope + np.outer(self.in_b, self.failed / b + wide)
-            second = np.empty((K, p, p))
+            in_width = in_width + self.failed / b
+            own = own + self.failed / b**2
             for k in range(K):
-                each = (self.B * (n[:, 0] * bend[:, k])[:, None]).T @ self.B
-                mixed = np.outer(cross[:, k], self.in_b)
-                each += mixed + mixed.T
-                own_b = own[k] + self.failed / b[k] ** 2
-                second[k] = each + own_b * np.outer(self.in_b, self.in_b)
+                slope[k] = self.B.T @ (n * first[k]) + in_width[k] * self.in_b
+                each = (self.B * (n * bend[k])[:, None]).T @ self.B
+                if ranges:
+                    cross = self.B[late].T @ (n[late] * w * both[k])
+                    mixed = np.outer(cross, self.in_b)
+                    each += mixed + mixed.T
+                second[k] = each + own[k] * np.outer(self.in_b, self.in_b)
         lost = out | ~np.isfinite(value)
         return np.where(lost, -np.inf, value), slope, second
 
@@ -412,8 +425,8 @@ class Region:
     def _planes(self, depth: float) -> _Set | None:
         p = self.p
         one = np.column_stack([np.ones(p + 1), np.eye(p + 1)[:, :p]])
-        corners = np.linalg.qr(one)[0][:, 1:].T
-        corners = corners / np.linalg.norm(corners, axis=0)
+        corners = np.linalg.qr(one)[0][:, 1:]
+        corners = corners / np.linalg.norm(corners, axis=1)[:, None]
         far = np.sqrt(2.0 * depth)
         for _ in range(_STEPS):
             X = far * corners
@@ -421,16 +434,16 @@ class Region:
             slopes, far = -slope / far, 0.5 * far
             if not (np.all(np.isfinite(value)) and np.all(np.isfinite(slope))):
                 continue
-            sides = np.vstack([slopes, np.ones(p + 1)])
+            sides = np.vstack([slopes.T, np.ones(p + 1)])
             try:
                 weights = np.linalg.solve(sides, np.eye(p + 1)[p])
             except LinAlgError:
                 continue
             if np.min(weights) * p > 1e-3:
                 ends = (value + depth) / (2.0 * far)
-                ends = ends + np.sum(slopes * X, axis=0)
+                ends = ends + np.sum(slopes * X, axis=1)
                 about = _Set(
-                    depth, slopes, ends, weights, np.linalg.pinv(slopes), 0.0
+                    depth, slopes, ends, weights, finite_pinv(slopes.T), 0.0
                 )
                 return self._with_radius(about)
         return None
@@ -449,22 +462,28 @@ class Region:
 
     @staticmethod
     def _sum_of_planes(about: _Set, w: Array) -> tuple[Array, Array]:
-        """What the planes say of each of the columns ``w`` times ``x``, and
-        the length of what they leave of the column."""
-        by, weights = about.inverse @ w, about.weights[:, None]
-        by = by + weights * np.maximum(np.max(-by / weights, axis=0), 0.0)
-        return about.ends @ by, np.linalg.norm(w - about.slopes @ by, axis=0)
+        """What the planes say of each of the rows ``w`` times ``x``, and the
+        length of what they leave of the row."""
+        by = _times_rows(about.inverse, w)
+        most = np.max(-by / about.weights, axis=-1)
+        by = by + about.weights * np.maximum(most, 0.0)[:, None]
+        left = w - _times_rows(about.slopes.T, by)
+        return np.sum(by * about.ends, axis=-1), np.sqrt(
+            np.sum(left * left, axis=-1)
+        )
 
     def _most(self, about: _Set, w: Array) -> Array:
-        """No member has more than this of each of the columns ``w`` times
+        """No member has more than this of each of the rows ``w`` times
         ``x``."""
         most, left = self._sum_of_planes(about, w)
         return most + left * about.radius
 
     def furthest(self, depth: float, V: Array) -> _Ends | None:
-        """The greatest of ``V[:, k] . x`` over the members at most ``depth``
+        """The greatest of ``V[k] . x`` over the members at most ``depth``
         below the top, for each ``k``."""
-        return self._climb(depth, lambda X: np.sum(V * X, axis=0), lambda X: V)
+        return self._climb(
+            depth, lambda X: np.sum(V * X, axis=-1), lambda X: V
+        )
 
     def furthest_time(
         self, depth: float, V: Array, over: Array, way: float
@@ -477,11 +496,13 @@ class Region:
 
         def value(X: Array) -> Array:
             return (
-                way * (over - np.sum(V * X, axis=0)) / (self.b + self.in_b @ X)
+                way
+                * (over - np.sum(V * X, axis=-1))
+                / (self.b + np.sum(X * self.in_b, axis=-1))
             )
 
         def rows(X: Array) -> Array:
-            return -way * V - np.outer(self.in_b, value(X))
+            return -way * V - value(X)[:, None] * self.in_b
 
         found = self._climb(depth, value, rows)
         if found is None:
@@ -494,8 +515,8 @@ class Region:
             # (to a part of what is left of ``b``, which can be next to 0)
             found = self._climb(
                 depth,
-                lambda X: -self.in_b @ X,
-                lambda X: np.repeat(-self.in_b[:, None], X.shape[1], axis=1),
+                lambda X: -np.sum(X * self.in_b, axis=-1),
+                lambda X: np.repeat(-self.in_b[None, :], len(X), axis=0),
                 lambda best: 1e8 * (self.b - best),
             )
             least = np.nan
@@ -513,7 +534,7 @@ class Region:
         size_of: Callable[[Array], Array] | None = None,
     ) -> _Ends | None:
         """The steps to the end of the members in the direction of
-        ``rows_of(X)``, the columns that ``value_of`` rises along there, and
+        ``rows_of(X)``, the rows that ``value_of`` rises along there, and
         what Theorem 2 or 3 says of the end from where they are. How near is
         near enough goes by the distance from the estimate, or ``size_of`` the
         values where that is less."""
@@ -521,11 +542,11 @@ class Region:
         if about is None:
             return None
         with np.errstate(all="ignore"):
-            V = rows_of(np.zeros((self.p, 1)))
-            K = V.shape[1]
-            top = value_of(np.zeros((self.p, K)))
-            size = np.linalg.norm(V, axis=0)
-            X = np.sqrt(2.0 * depth) * V / np.where(size > 0, size, 1.0)
+            V = rows_of(np.zeros((1, self.p)))
+            top = value_of(np.zeros(V.shape))
+            size = np.sqrt(np.sum(V * V, axis=-1))
+            size = np.where(size > 0, size, 1.0)
+            X = np.sqrt(2.0 * depth) * V / size[:, None]
             return self._steps(about, X, top, value_of, rows_of, size_of)
 
     def _steps(
@@ -537,25 +558,24 @@ class Region:
         rows_of: Callable[[Array], Array],
         size_of: Callable[[Array], Array] | None,
     ) -> _Ends:
-        depth, K = about.depth, X.shape[1]
+        depth, K = about.depth, len(X)
         best, beyond = top.copy(), np.full(K, np.inf)
         value, slope, H = self.look(X)
         share, last = np.ones(K), np.full(K, np.inf)
         move = np.zeros_like(X)
         # The place the last step was taken from, where it is still in doubt
-        eye = np.broadcast_to(np.eye(len(X)), H.shape)
+        eye = np.broadcast_to(np.eye(self.p), H.shape)
         here = (np.zeros_like(X), np.zeros(K), np.zeros_like(X), eye)
         rounded = np.zeros(K)
         going = np.ones(K, dtype=bool)
 
         def inside(X: Array, value: Array) -> Array:
             # (a place within the region on the way back to the top)
-            return X * np.minimum(1.0, depth / np.maximum(-value, 1e-300))
+            back = np.minimum(1.0, depth / np.maximum(-value, 1e-300))
+            return X * back[:, None]
 
         def pick(which: Array, new: Any, old: Any) -> Any:
-            shape = which if new.ndim == 1 else which[None, :]
-            if new.ndim == 3:
-                shape = which[:, None, None]
+            shape = which.reshape((K,) + (1,) * (new.ndim - 1))
             return np.where(shape, new, old)
 
         for _ in range(_LOOKS):
@@ -572,11 +592,11 @@ class Region:
             X_in = pick(better, X_in, inside(X, value))
             best = np.where(better & going, np.maximum(best, reached), best)
             V = rows_of(X_in)
-            by = -np.sum(slope * V, axis=0) / np.sum(V * V, axis=0)
-            rest = slope + by * V
+            by = -np.sum(slope * V, axis=-1) / np.sum(V * V, axis=-1)
+            rest = slope + by[:, None] * V
             gap = value + depth + self._most(about, rest)
-            gap = gap - np.sum(rest * X, axis=0)
-            gap = gap / by + np.sum(V * (X - X_in), axis=0)
+            gap = gap - np.sum(rest * X, axis=-1)
+            gap = gap / by + np.sum(V * (X - X_in), axis=-1)
             gap = np.where(by > 0, np.maximum(gap, 0.0), np.inf)
             gap = np.where(np.isnan(gap), np.inf, gap)
             fair = better & going
@@ -597,22 +617,19 @@ class Region:
             if short.any():
                 X = pick(short, X_in, X)
                 at = np.flatnonzero(short)
-                looked = self.look(X[:, at])
-                value[at], slope[:, at], H[at] = looked
+                value[at], slope[at], H[at] = self.look(X[at])
                 share = np.where(short, 1.0, share)
             on = np.flatnonzero(going)
-            by_H = self._solve(
-                H[on], np.stack([slope[:, on].T, V[:, on].T], axis=-1)
-            )
-            up, side = by_H[..., 0].T, by_H[..., 1].T
-            left = 2.0 * (value[on] + depth) + np.sum(slope[:, on] * up, 0)
-            least = np.maximum(left, 0.0) / np.sum(V[:, on] * side, axis=0)
-            move[:, on] = up + np.sqrt(least) * side
+            by_H = self._solve(H[on], np.stack([slope[on], V[on]], axis=-1))
+            up, side = by_H[..., 0], by_H[..., 1]
+            left = 2.0 * (value[on] + depth) + np.sum(slope[on] * up, axis=-1)
+            least = np.maximum(left, 0.0) / np.sum(V[on] * side, axis=-1)
+            move[on] = up + np.sqrt(least)[:, None] * side
             here = (X.copy(), value.copy(), slope.copy(), H.copy())
             X = X.copy()
-            X[:, on] += share[on] * move[:, on]
+            X[on] += share[on][:, None] * move[on]
             value, slope, H = value.copy(), slope.copy(), H.copy()
-            value[on], slope[:, on], H[on] = self.look(X[:, on])
+            value[on], slope[on], H[on] = self.look(X[on])
         return _Ends(best, beyond + rounded, top)
 
     @staticmethod
@@ -789,6 +806,8 @@ class Direct(NamedTuple):
         if how.logged:
             with np.errstate(over="ignore"):
                 low, high = float(np.exp(low)), float(np.exp(high))
+            # (an end past the largest double: the searches say so)
+            high = np.nan if high == np.inf else high
         return low, high
 
 
@@ -896,7 +915,7 @@ def _direct(
         # at the fit and at one place beside it
         x = region.x_of(theta)
         beside = np.full(region.p, 1.0 / np.sqrt(region.p))
-        value, _, _ = region.look(np.column_stack([x, beside]))
+        value, _, _ = region.look(np.stack([x, beside]))
         own = [
             float(neg_ll(at))
             for at in (params, params_of(region.theta_of(beside)))

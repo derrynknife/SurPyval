@@ -582,6 +582,7 @@ def test_it_uses_nothing_of_the_likelihood_ratio_searches():
 # -- the warnings that send a user here ---------------------------------------
 
 
+@pytest.mark.usefixtures("searched_for")
 @pytest.mark.parametrize("bound", ["two-sided", "upper"])
 @pytest.mark.parametrize(
     "fixture, ask, compare",

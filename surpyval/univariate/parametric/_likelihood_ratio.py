@@ -1711,9 +1711,14 @@ class LikelihoodRatioMixin:
 
         at = np.atleast_1d(np.asarray(at, dtype=object)).reshape(-1)
         n = len(at)
-        if bound not in BOUNDS or not kind_is_solved(kind):
+        solvable = self.method == "MLE" and kind_is_solved(kind)
+        if bound not in BOUNDS or not solvable:
             return np.zeros(0), np.ones(n, dtype=bool)
         self._ensure_surv_data()
+        if getattr(self, "surv_data", None) is None:
+            return np.zeros(0), np.ones(n, dtype=bool)
+        # (a covariance of another shape is refused, as the searches do)
+        self._lr_searches()._lr_wald_cov()
         params = np.asarray(self.params, dtype=float)
         key = (params.tobytes(), id(self.surv_data))
         kept = self.__dict__.get("_lr_direct")

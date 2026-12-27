@@ -277,40 +277,37 @@ def test_no_member_is_beyond_what_the_page_allows(name, depth):
     near an end, and Theorem 3 from them."""
     region = _solved(_fit(name)).region
     rng = np.random.default_rng(7)
-    ways = rng.normal(size=(2, 300))
-    ways /= np.linalg.norm(ways, axis=0)
-    members = ways * rng.uniform(0, 3 * np.sqrt(2 * depth), 300)
-    members = members[:, region.look(members)[0] >= -depth]
-    assert members.shape[1] > 30
+    ways = rng.normal(size=(300, 2))
+    ways /= np.linalg.norm(ways, axis=1)[:, None]
+    members = ways * rng.uniform(0, 3 * np.sqrt(2 * depth), 300)[:, None]
+    members = members[region.look(members)[0] >= -depth]
+    assert len(members) > 30
     about = region.within(depth)
-    assert np.all(about.slopes.T @ members <= about.ends[:, None] + 1e-9)
-    ages = region.b + region.in_b @ members
+    assert np.all(members @ about.slopes.T <= about.ends + 1e-9)
+    assert np.max(np.linalg.norm(members, axis=1)) <= about.radius
+    ages = region.b + members @ region.in_b
     least = region._least_b(depth)
     assert 0 < least <= np.min(ages)
     for _ in range(40):
-        w = rng.normal(size=(2, 1)) * 10 ** rng.uniform(-3, 1)
-        most = region._most(about, w)
-        assert np.max(w.T @ members) <= most + 1e-9
-        x = rng.normal(size=(2, 1)) * np.sqrt(depth) * 0.7
-        value, slope, _ = region.look(x)
-        if not np.isfinite(value[0]):
+        w = rng.normal(size=(1, 2)) * 10 ** rng.uniform(-3, 1)
+        most = region._most(about, w)[0]
+        assert np.max(members @ w[0]) <= most + 1e-9
+        x = rng.normal(size=(1, 2)) * np.sqrt(depth) * 0.7
+        (value,), slope, _ = region.look(x)
+        if not np.isfinite(value):
             continue
-        v, by = rng.normal(size=(2, 1)), 10 ** rng.uniform(-1, 1)
+        v, by = rng.normal(size=2), 10 ** rng.uniform(-1, 1)
         rest = slope + by * v
-        gap = value + depth + region._most(about, rest) - np.sum(rest * x)
-        beyond = np.max(v.T @ members)
-        assert beyond <= np.sum(v * x) + gap[0] / by + 1e-9
-        inside = x * min(1.0, depth / max(-value[0], 1e-300))
-        assert region.look(inside)[0][0] >= -depth - 1e-9
+        gap = value + depth + region._most(about, rest)[0] - rest[0] @ x[0]
+        assert np.max(members @ v) <= v @ x[0] + gap / by + 1e-9
+        inside = x[0] * min(1.0, depth / max(-value, 1e-300))
+        assert region.look(inside[None])[0][0] >= -depth - 1e-9
         # The time (q - m . x) / b, from the member inside
         q = rng.normal()
-        time = (q - v[:, 0] @ inside[:, 0]) / (
-            region.b + region.in_b @ inside[:, 0]
-        )
-        along = -(time * region.in_b + v[:, 0])
-        G = np.max(along @ (members - inside))
-        times = (q - v[:, 0] @ members) / ages
-        assert np.max(times) <= time + max(G, 0.0) / least + 1e-9
+        time = (q - v @ inside) / (region.b + region.in_b @ inside)
+        along = -(time * region.in_b + v)
+        G = max(np.max((members - inside) @ along), 0.0)
+        assert np.max((q - members @ v) / ages) <= time + G / least + 1e-9
 
 
 def test_nothing_is_open_where_one_unit_is_known_to_have_failed():
