@@ -229,6 +229,17 @@ def split_log_linear(
     return x, params[:k], fitter._phi(Z, *params[k:])
 
 
+def log_of_multiplier(phi: Boxable, Z: Numeric, coefs: Any) -> Boxable:
+    """``log(phi)`` of the log-linear ``phi`` at the rows ``Z``: below the
+    smallest normal float, where ``phi`` has few digits left or is 0, it is
+    the linear predictor itself."""
+    lost = onp.asarray(phi < onp.finfo(float).tiny)
+    if not lost.any():
+        return np.log(phi)
+    line = np.dot(np.atleast_2d(np.asarray(Z, dtype=float)), np.array(coefs))
+    return np.where(lost, line, np.log(np.where(lost, 1.0, phi)))
+
+
 def make_objective(
     fitter: Any, data: SurpyvalData, inv_trans: Callable, const: Callable
 ) -> Callable:

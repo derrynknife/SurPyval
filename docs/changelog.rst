@@ -628,6 +628,13 @@ v0.37 (unreleased)
   coarse gauge could end far from its maximum (a negative log-likelihood of 2,836 where
   7.9 can be had), or be refused as infinite: it began where the fit to the readings as
   exact had run off to. Fit such data again (#2450).
+- Proportional hazards, proportional odds and parametric frailty fits whose covariates make
+  a failure's hazard, or the chance of a truncation window, smaller than 1e-308 take its log
+  exactly. The log-likelihood was up to 0.7 too high for each such failure, or minus
+  infinity, and off by several units for such a window. Seen only in fits that ran off and
+  said so; other fits do not change.
+- A ``LogNormalPO`` with a covariate far from 0, such as a year, could stop far below its
+  best fit, with a warning. In one case it now ends 32 higher in log-likelihood.
 
 v0.36 (27 December 2026)
 ------------------------
