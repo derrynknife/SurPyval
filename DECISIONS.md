@@ -6726,6 +6726,9 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Fits by least squares and by spacings warn where there is no best answer and are not refused for it. Too few distinct failures are refused, but for data proven to have a best answer; a whole line of equally good answers is refused. | proposed | These measures have a limit at worst; the likelihood can grow without one. | done |
 | Estimating equations have roots, not maxima: "root", "not a root" or "not known". | proposed | Nothing is maximised. | done |
 | `BuckleyJames` has converged only where its coefficients solve the equations. Its estimate is reported unchanged where they do not. | proposed | The iteration can go back and forth for ever; the middle of the cycle is what is commonly reported (#2428). | done |
+| A censored Normal or LogNormal is fitted by Newton's steps in (1 / sigma, mu / sigma), stopped by a proven bound on what is left. The search stays for all else, and where the bound does not hold or the family's own likelihood does not agree. | proposed | A fit that is proven to be the best, in a third of the time. | done |
+| The start that other models, and a LogNormal with windows or options, take from a Normal stays a searched one. | proposed | Its last digits can decide where a search on data without a maximum stops. | done |
+| A degradation bootstrap's refit whose life fit ran off in one stress coefficient and nothing else, with every failed unit at 0 in it, is read at its limit for `sf`, `ff` and `Hf` (not where `Hf` is infinite there). Any other refit, a quantile, and the regressions' own `cb` are still read where the refit's search stopped (#1684). | proposed | Where a search stops short of a limit differs by processor: an upper bound of 1 on the survival came out as 0.9999987 on one. | done |
 
 ### Data without a best answer: what is refused and what is kept (27 Dec 2026)
 

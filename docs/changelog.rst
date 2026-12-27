@@ -257,6 +257,15 @@ v0.37 (unreleased)
   no ``jac``, ``hess_inv`` or ``njev`` for them (#2431).
 - The standard errors of their coefficients and shape stay right where two covariates are
   nearly equal; they could be about 1% off (#2431).
+- **A censored** ``Normal`` **or** ``LogNormal`` **is worked out directly.** Fitted by
+  maximum likelihood to data with censored units, it is found by Newton's steps on the two
+  unknowns 1 / sigma and mu / sigma, and not searched for: ``model.optimizer`` is
+  ``"direct"``. It takes 3 to 7 ms in place of 14 to 24 for up to 2,000 units. The estimates
+  are the same to about seven digits, and nearer to the maximum: ``maximum_gap`` is some
+  1e-14 in place of 1e-8, and some fits that were ``"unverified"``, with ages that nearly
+  agree beside long ranges, are ``"verified"``. A truncation, an offset, a limited share,
+  weights (``w``) or a held parameter are searched for as before. The proof is in
+  :doc:`/proofs/normal_direct` (#2455).
 
 **Fixed.**
 
@@ -682,6 +691,12 @@ v0.37 (unreleased)
   said so; other fits do not change.
 - A ``LogNormalPO`` with a covariate far from 0, such as a year, could stop far below its
   best fit, with a warning. In one case it now ends 32 higher in log-likelihood.
+- A regression without a finite maximum names, in its warning, only the parameters that have
+  to run off for the likelihood to reach its limit. It could name a coefficient whose value
+  makes no difference there, and which one it named could depend on the processor.
+- Bootstrap bounds on the survival of a degradation model, at a stress where a resample had
+  no failures, take that resample at its limit, a survival of 1, and no longer a little
+  short of it by an amount that depended on the processor.
 
 v0.36 (27 December 2026)
 ------------------------
