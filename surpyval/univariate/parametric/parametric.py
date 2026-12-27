@@ -65,6 +65,7 @@ from surpyval.utils.record_predict import PredictsRecordsMixin
 from surpyval.utils.rng import as_generator
 from surpyval.utils.rows_as_read import rows_as_read
 from surpyval.utils.shapes import keeps_query_shape, numeric_array
+from surpyval.utils.silent_rows import says_nothing
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.units import axis_label, normalise_unit
 from surpyval.utils.validation import (
@@ -7707,9 +7708,13 @@ class Parametric(
         # The observed failures -- exact, left- or interval-censored --
         # falling back to the units when there is none; the rule every
         # model's BIC and AIC_c share (ic_sample_size).
-        return ic_sample_size(
-            self.data["c"], self.data["n"], t=self.data.get("t")
-        )
+        c, n, t = (self.data.get(name) for name in ("c", "n", "t"))
+        silent = None
+        if t is not None:
+            silent = says_nothing(
+                self.data["x"], c, t, self.dist, self.offset, self.zi
+            )
+        return ic_sample_size(c, n, t=t, silent=silent)
 
     def get_plot_data(
         self,

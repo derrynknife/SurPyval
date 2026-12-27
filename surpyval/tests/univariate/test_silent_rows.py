@@ -13,12 +13,13 @@ import pytest
 
 import surpyval as sp
 from surpyval.univariate import regression
+from surpyval.univariate.information_criteria import ic_sample_size
 from surpyval.univariate.parametric.distributions.weibull import Weibull_
 from surpyval.univariate.regression.accelerated_life import (
     AcceleratedLife,
     InversePower,
 )
-from surpyval.utils.silent_rows import silent_rows, telling
+from surpyval.utils.silent_rows import says_nothing, silent_rows, telling
 
 KINDS = ("running", "open")
 FROM_0 = [
@@ -462,3 +463,90 @@ def test_a_multiplier_of_ones_own(phi):
     np.testing.assert_allclose(model.params, without.params, rtol=1e-4)
     assert model.neg_ll() == pytest.approx(without.neg_ll(), abs=1e-6)
     assert model.maximum == without.maximum and also == said
+
+
+# ---------------------------------------------------------------------------
+# What is counted (#2447)
+# ---------------------------------------------------------------------------
+#: Seen only as they failed by 6: between 2 and 6 (from 2 on), or by then
+#: (from the start of their lives)
+BY_6 = {
+    "a range as wide as its window": ([2.0, 6.0], 2, 2.0),
+    "found failed by its tr": ([6.0, 6.0], -1, 0.0),
+    "a range from 0": ([0.0, 6.0], 2, 0.0),
+}
+FITS = {
+    "Weibull": lambda **k: sp.Weibull.fit(**k),
+    "LogNormal": lambda **k: sp.LogNormal.fit(**k),
+    "MixtureModel": lambda **k: sp.MixtureModel.fit(
+        dist=sp.Exponential, m=2, **k
+    ),
+    "RoystonParmar": lambda **k: sp.RoystonParmar.fit(df=2, **k),
+    "WeibullPH": lambda **k: sp.WeibullPH.fit(
+        Z=(np.arange(len(k["c"])) % 2)[:, None], **k
+    ),
+}
+
+
+def _seen_by_6(kind):
+    x, c, _ = _lives(24)
+    rows = dict(x=np.column_stack([x, x]), c=c, n=np.ones(len(c), int))
+    rows.update(tl=np.zeros(len(c)), tr=np.full(len(c), np.inf))
+    ends, code, entry = BY_6[kind]
+    more = dict(
+        x=np.vstack([rows["x"], [ends]]),
+        c=np.append(c, code),
+        n=np.append(rows["n"], 9),
+        tl=np.append(rows["tl"], entry),
+        tr=np.append(rows["tr"], 6.0),
+    )
+    return rows, more
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize("kind", BY_6)
+@pytest.mark.parametrize("name", FITS)
+def test_aic_c_and_bic_do_not_count_them(name, kind):
+    rows, more = _seen_by_6(kind)
+    if name == "RoystonParmar" and kind == "a range from 0":
+        pytest.skip("it takes no age of 0")
+    without, model = FITS[name](**rows), FITS[name](**more)
+    for each in ("neg_ll", "aic", "aic_c", "bic"):
+        assert getattr(model, each)() == pytest.approx(
+            getattr(without, each)(), rel=1e-6
+        ), each
+    assert model._ic_sample_size() == np.sum(rows["c"] != 1)
+    saved = sp.from_dict(model.to_dict())
+    assert saved.aic_c() == pytest.approx(model.aic_c(), rel=1e-12)
+
+
+def test_the_example_of_a_range_as_wide_as_its_window():
+    rows = dict(x=[[3, 3], [5, 5], [8, 8], [9, 9], [4, 7]], c=[0, 0, 0, 1, 2])
+    more = dict(
+        x=rows["x"] + [[2, 6]],
+        c=rows["c"] + [2],
+        n=[1, 1, 1, 1, 1, 3],
+        tl=[0] * 5 + [2],
+        tr=[np.inf] * 5 + [6],
+    )
+    without, model = sp.Weibull.fit(**rows), sp.Weibull.fit(**more)
+    assert model.aic_c() == pytest.approx(without.aic_c(), rel=1e-6)
+    assert model.bic() == pytest.approx(without.bic(), rel=1e-6)
+    # what the data hold is said as before
+    assert "8 units" in str(model) and "4 interval censored" in str(model)
+
+
+def test_a_range_narrower_than_its_window_is_counted():
+    x, c, t = [[2, 5], [3, 6], [2, 6]], [2, 2, 2], [[2, 6]] * 3
+    silent = says_nothing(x, c, t)
+    assert silent.tolist() == [False, False, True]
+    assert ic_sample_size(c, [1, 2, 4], t=t, silent=silent) == 3.0
+    # with nothing else there, all are
+    assert ic_sample_size([2], [4], t=[[2, 6]], silent=[True]) == 4.0
+    # and with no failure, the units that say something
+    assert ic_sample_size([1, 1], [3, 5], silent=[False, True]) == 3.0
+    # (a law that starts lower than 0 is another matter)
+    row = ([[0.0, 6.0]], [2], [[-np.inf, 6.0]])
+    assert says_nothing(*row, sp.Weibull).all()
+    assert not says_nothing(*row, sp.Normal).any()
+    assert not says_nothing(*row).any() and says_nothing(*row, start=0.0).all()

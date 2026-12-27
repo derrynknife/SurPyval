@@ -40,6 +40,7 @@ from surpyval.utils.shapes import (
     keeps_query_shape,
     one_value_per_row,
 )
+from surpyval.utils.silent_rows import silent_rows
 from surpyval.utils.units import label_axes
 from surpyval.utils.validation import (
     check_alpha_ci,
@@ -2820,11 +2821,15 @@ class ParametricRegressionModel(
         # subject's last interval can end in a failure, so the count is
         # unchanged by splitting its time into more intervals; the fallback
         # for data with no failure counts subjects, not interval rows.
+        # (of a user's own fitter the law at the start of life is not known)
+        users = getattr(self, "_users_fitter", False)
+        law = None if users else self.distribution
         return ic_sample_size(
             self.data.c,
             self.data.n,
             n_rows=self._ic_n_total,
             t=self.data.t,
+            silent=silent_rows(self.data, law),
         )
 
     # ``self.k`` is the number of estimated parameters, so the AIC/BIC

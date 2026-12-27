@@ -1,0 +1,210 @@
+"""Rows that say nothing about the curve leave a Turnbull estimate as it is
+without them (#2447): the default estimator fell with units still running at
+age 0, shared out as expected deaths over the ages of the failures."""
+
+import warnings
+
+import numpy as np
+import pytest
+
+import surpyval as sp
+from surpyval.univariate.nonparametric.turnbull import _read, _telling
+
+ESTIMATORS = ("Fleming-Harrington", "Nelson-Aalen", "Kaplan-Meier")
+INF = np.inf
+AT = np.array([1.0, 2.5, 4.0, 6.0, 8.0, 9.5])
+
+
+def _fit(estimator="Fleming-Harrington", **rows):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return sp.Turnbull.fit(**rows, turnbull_estimator=estimator)
+
+
+def _kept(x, c, tl=None, tr=None):
+    k = len(c)
+    t = np.column_stack(
+        [
+            np.full(k, -INF) if tl is None else np.asarray(tl, dtype=float),
+            np.full(k, INF) if tr is None else np.asarray(tr, dtype=float),
+        ]
+    )
+    read = _read(np.asarray(x, dtype=float), np.asarray(c), t)
+    return _telling(read, bool(np.isfinite(t).any())).tolist()
+
+
+def _same(more, without, at=AT):
+    np.testing.assert_array_equal(more.sf(at), without.sf(at))
+    at = at[at <= np.max(without.x)]
+    np.testing.assert_array_equal(more.cb(at), without.cb(at))
+
+
+@pytest.mark.parametrize("w", [None, [2.0, 1.0, 3.0, 1.0]])
+@pytest.mark.parametrize("algorithm", ["auto", "EM"])
+@pytest.mark.parametrize("age", [0, 2])
+@pytest.mark.parametrize("estimator", ESTIMATORS)
+def test_units_running_before_the_first_failure(estimator, age, algorithm, w):
+    x, c = [3, 5, 8, 9], [0, 0, 0, 1]
+    kw = {"turnbull_algorithm": algorithm}
+    more = _fit(
+        estimator,
+        x=x + [age],
+        c=c + [1],
+        n=[1, 1, 1, 1, 30],
+        w=None if w is None else w + [5.0],
+        **kw,
+    )
+    without = _fit(estimator, x=x, c=c, w=w, **kw)
+    np.testing.assert_array_equal(more.sf(AT), without.sf(AT))
+    if w is None:
+        np.testing.assert_array_equal(more.cb(AT), without.cb(AT))
+        assert more.sf(8) == pytest.approx(
+            {"Kaplan-Meier": 0.25}.get(estimator, np.exp(-13 / 12)), rel=1e-6
+        )
+    # the units stay in the data, and their age on the ladder
+    assert "34 units" in str(more) and "31 right censored" in str(more)
+    assert more.x[0] == age and more.R[0] == 1.0 and more.d[0] == 0.0
+    np.testing.assert_array_equal(more.x[1:], without.x)
+    for name in ("r", "d", "R"):
+        found, known = getattr(more, name), getattr(without, name)
+        np.testing.assert_array_equal(found[1:], known)
+    assert more.r[0] == more.r[1] and more.R_upper[0] == 1.0
+    np.testing.assert_array_equal(more.R_lower[:-1], more.R[1:])
+    assert more.R_lower[-1] == without.R_lower[-1]
+
+
+@pytest.mark.parametrize("estimator", ESTIMATORS)
+@pytest.mark.parametrize(
+    "row",
+    [
+        dict(x=[2, 6], c=2, tl=2, tr=6),
+        dict(x=[6, 6], c=-1, tl=0, tr=6),
+        dict(x=[1, 1], c=1, tl=1, tr=6),
+    ],
+    ids=["a range", "found failed by its tr", "running from its entry"],
+)
+def test_a_range_as_wide_as_its_window(estimator, row):
+    x = [[3, 3], [5, 5], [8, 8], [9, 9], [4, 7]]
+    c, tl, tr = [0, 0, 0, 1, 2], [0.0] * 5, [INF] * 5
+    assert _kept(
+        x + [row["x"]], c + [row["c"]], tl + [row["tl"]], tr + [row["tr"]]
+    ) == [True] * 5 + [False]
+    if row["c"] == 1:
+        return  # (refused as data: it does not run past its entry)
+    more = _fit(
+        estimator,
+        x=x + [row["x"]],
+        c=c + [row["c"]],
+        n=[1, 1, 1, 1, 1, 3],
+        tl=tl + [row["tl"]],
+        tr=tr + [row["tr"]],
+    )
+    _same(more, _fit(estimator, x=x, c=c, tl=tl, tr=tr))
+
+
+@pytest.mark.parametrize(
+    "rows, kept",
+    [
+        # every row says as little: none is left out
+        (dict(x=[1, 2, 3], c=[1, 1, 1]), [True] * 3),
+        (dict(x=[4, 4], c=[0, 0]), [True] * 2),
+        (dict(x=[4, 4, 2], c=[0, 0, 1]), [True, True, False]),
+        # one running at 3 says when the unit found failed by 5 failed, and
+        # beside it one still running at 2 says no more
+        (dict(x=[5, 3, 2], c=[-1, 1, 1]), [True, True, False]),
+        (dict(x=[5, 2], c=[-1, 1]), [True, True]),
+        # one running at 3 is after the failure at 3
+        (dict(x=[3, 5, 3], c=[0, 0, 1]), [True] * 3),
+        # a range over everything that the others say
+        (
+            dict(x=[[1, 9], [2, 4], [5, 6], [2, 7]], c=[2, 2, 2, 2]),
+            [False, True, True, False],
+        ),
+        # where nobody else could be seen to fail, how much fails is free
+        (dict(x=[1, 7], c=[0, -1], tr=[2, INF]), [True] * 2),
+        (dict(x=[1, 6], c=[1, 0], tl=[0, 5]), [True] * 2),
+        # late entry: running before any that is seen there fails
+        (
+            dict(x=[4, 6, 7, 5], c=[0, 0, 0, 1], tl=[0, 0, 0, 4.5]),
+            [True, True, True, False],
+        ),
+        (
+            dict(x=[4, 6, 7, 6.5], c=[0, 0, 0, 1], tl=[0, 0, 0, 4.5]),
+            [True] * 4,
+        ),
+    ],
+)
+def test_which_rows_say_something(rows, kept):
+    assert _kept(**rows) == kept
+    for turn in (slice(None, None, -1), [*range(1, len(kept)), 0]):
+        turned = {k: np.asarray(v, dtype=float)[turn] for k, v in rows.items()}
+        assert _kept(**turned) == np.asarray(kept)[turn].tolist()
+
+
+def _sample(seed, truncated):
+    rng = np.random.default_rng([2447, seed])
+    k = int(rng.choice([3, 5, 8, 15, 40]))
+    x = 10 * rng.weibull(1.5, k)
+    x = np.ceil(2 * x) / 2 if rng.random() < 0.6 else x
+    c = rng.choice([0, 1, -1, 2], size=k, p=[0.45, 0.3, 0.1, 0.15])
+    ends = np.column_stack(
+        [x, np.where(c == 2, x + rng.choice([0.5, 2, 5], k), x)]
+    )
+    rows = {"x": ends, "c": c, "n": rng.integers(1, 4, k)}
+    if truncated:
+        late = rng.random(k) < 0.6
+        entry = np.where(late, x * rng.uniform(0, 0.9, k), -INF)
+        rows["tl"] = np.where(c == -1, -INF, entry)
+    return rows
+
+
+@pytest.mark.parametrize("truncated", [False, True])
+def test_the_estimate_is_that_of_the_rows_that_say_something(truncated):
+    """And a unit that says nothing has a chance of 1 beside it."""
+    left_out = 0
+    for seed in range(150):
+        rows = _sample(seed, truncated)
+        if np.all(rows["c"] == 1):
+            continue
+        # (one of them always there)
+        rows = {
+            "x": np.vstack([rows["x"], [[0.0, 0.0]]]),
+            "c": np.append(rows["c"], 1),
+            "n": np.append(rows["n"], 7),
+            **({"tl": np.append(rows["tl"], -INF)} if truncated else {}),
+        }
+        told = np.array(_kept(rows["x"], rows["c"], rows.get("tl")))
+        if told.all():
+            continue
+        left_out += 1
+        other = {name: value[told] for name, value in rows.items()}
+        for estimator in ESTIMATORS:
+            try:
+                without = _fit(estimator, **other)
+            except ValueError:
+                continue
+            more = _fit(estimator, **rows)
+            _same(more, without, np.linspace(0, 30, 31))
+            assert more.npmle == without.npmle
+            silent = ~told & (rows["c"] == 1)
+            if estimator == "Kaplan-Meier" and without.converged:
+                entry = rows["tl"] if truncated else np.full(told.size, -INF)
+                then = more.sf(np.maximum(rows["x"][silent, 0], 0))
+                before = more.sf(np.maximum(entry[silent], 0))
+                some = before > 1e-6
+                np.testing.assert_allclose(then[some], before[some], atol=1e-6)
+    assert left_out > 40
+
+
+def test_a_kaplan_meier_does_not_move():
+    """Units running before the first failure never moved that one."""
+    for seed in range(30):
+        rng = np.random.default_rng([2447, 1, seed])
+        x = np.append(np.round(1 + 9 * rng.random(12), 1), [0.5, 0.0])
+        c = np.append(rng.integers(0, 2, 12), [1, 1])
+        if np.all(c == 1):
+            continue
+        found = _fit("Kaplan-Meier", x=x, c=c)
+        known = sp.KaplanMeier.fit(x, c=c)
+        np.testing.assert_allclose(found.sf(AT), known.sf(AT), atol=1e-9)
+        np.testing.assert_allclose(found.cb(AT), known.cb(AT), atol=1e-7)
