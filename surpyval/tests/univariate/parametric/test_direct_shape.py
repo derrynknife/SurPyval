@@ -13,6 +13,7 @@ import surpyval as sp
 from surpyval.univariate.parametric.distributions.weibull import Weibull_
 from surpyval.univariate.parametric.fitters import direct_shape
 from surpyval.univariate.parametric.fitters import mle as mle_module
+from surpyval.univariate.regression._no_maximum import baseline_start
 
 LAWS = ("Weibull", "Gumbel", "GumbelLEV")
 RUNNING = {"Weibull": 1, "Gumbel": 1, "GumbelLEV": -1}
@@ -553,4 +554,19 @@ def test_a_stretch_is_the_same_by_the_series_and_the_closed_form():
         [each[0] for each in tiny],
         [1e-12 ** (k + 1) / (k + 1) for k in range(4)],
         rtol=1e-11,
+    )
+
+
+def test_a_regression_starts_from_a_searched_fit(monkeypatch):
+    """Where a coefficient runs off, the last digits of the start decide
+    where the search stops: a start that is off by 1e-12 of itself turned
+    "no finite maximum" into "unverified"."""
+    x, c = np.array([0.5, 1.0, 0.5, 1.0]), np.array([0, 0, 1, 0])
+    data = sp.SurpyvalData(x, c)
+    started = baseline_start(sp.Weibull, data, True)
+    assert started.optimizer != "direct"
+    assert sp.Weibull.fit(x, c=c).optimizer == "direct"
+    monkeypatch.setattr(mle_module, "_without_a_search", lambda _: None)
+    np.testing.assert_array_equal(
+        started.params, sp.Weibull.fit(x, c=c).params
     )
