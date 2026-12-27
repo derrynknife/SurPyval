@@ -4,7 +4,7 @@ import SurpyvalProofs.LateEntryPH
 # Late entry, with units found failed and ranges
 
 `WeibullPH` with rows of any kind, each unit under watch from an age of its own, any number of covariates of full rank, and no window with
-an end. Some failure has a known age.
+an end.
 
 * If one unit that was watched from the start failed at a known age, there is a best answer exactly if no rule explains every row and the
   covariates do not separate the rows (`ph_best_iff_one_from_start`).

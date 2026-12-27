@@ -60,9 +60,10 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 
 - That the package's search finds these peaks, and its arithmetic. The theorems are about the exact likelihood.
 - How many peaks one curve has, for given data. `three_peaks` shows three, not that there are no more.
-- When a Weibull has a best answer with right truncation, or with late entry and units found failed or ranges.
-- When a Weibull regression has a best answer with right truncation, or with units found failed or ranges where some units came late and
-  others were watched from the start, none of these with a known age at failure.
+- When a Weibull has a best answer with right truncation. (With late entry and rows of any kind it is the regression without covariates.)
+- When a Weibull regression has a best answer with right truncation. With late entry and units found failed or ranges, when some units came
+  late and others were watched from the start, none of these with a known age at failure; and when a rule explains every row and no failure
+  has a known age. Theorem 14, Corollary 5 and Theorem 15 (c) of `truncated_regressions.rst` are not in Lean, nor that the edge has one best law.
 - Which Weibull regressions with right truncation have one curve beyond the shapes of the middle rule. `two_best_at_one_shape` shows that not
   all have.
 - When a LogNormal or a Normal regression has a best answer over all spreads. The table says when it has one at a given spread.
