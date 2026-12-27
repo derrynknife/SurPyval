@@ -229,8 +229,8 @@ def _counted(model: Any, found: int) -> OptimaCount:
 def _add_those_missed(model: Any, missed: "list[npt.NDArray]") -> None:
     """List the peaks that a count found and the fit's search ``missed`` with
     the others of ``model``, and warn of one that the data do not rule out, as
-    the fit does of those that it finds. How far each is below the fit is by the package's
-    own log-likelihood, as for those."""
+    the fit does of those that it finds. How far each is below the fit is by
+    the package's own log-likelihood, as for those."""
     data, dist = model.surv_data, model.dist
     top = -float(model.neg_ll())
     unit = mean_weight(data.n, data.w)
