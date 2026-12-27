@@ -959,6 +959,7 @@ just_short = [
 
 [row.proofs]
 existence = ["proofs/offsets_mixtures: Theorem 2"]
+fit = ["proofs/offsets_mixtures: Theorem 2", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]
 
 [[row]]
 section = "One sample, with an option"

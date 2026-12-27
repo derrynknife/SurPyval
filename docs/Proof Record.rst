@@ -47,9 +47,9 @@ The models of the conformance suite, on the data that each is registered with. T
      - 7
      - 239
    * - Is the fit in hand it?
-     - 103
+     - 104
      - 0
-     - 86
+     - 85
      - 107
 
 One sample, by maximum likelihood
@@ -505,7 +505,7 @@ One sample, with an option
      - Exact condition, *proven*: :doc:`Theorem 2 </proofs/offsets_mixtures>`
      - Open
      - Open
-     - At the fit, *argued*
+     - At the fit, *proven*: :doc:`Theorem 2 </proofs/offsets_mixtures>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/offset_proof.py``
    * - With an offset: Gompertz
      - Failures and right censored rows

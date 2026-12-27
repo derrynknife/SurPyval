@@ -189,3 +189,16 @@ def test_nor_is_one_in_a_mixture(code):
             getattr(surv, name), data, [0.5, 0.5], [0.5, 0.05]
         )
         assert found is None
+
+
+@pytest.mark.parametrize("dist", [surv.Exponential, surv.Rayleigh])
+def test_the_theorems_of_a_concave_fit_with_an_offset_are_named(dist):
+    x, c = [12, 15, 17, 18, 20, 21, 22, 25, 26, 30], [0] * 8 + [1] * 2
+    check = dist.fit(x, c=c, offset=True).maximum_check()
+    assert check and check.theorem == (
+        "proofs/offsets_mixtures: Theorem 2; "
+        "Proofs That a Fit Has a Solution: Theorems 5 and 6"
+    )
+    # (units found failed are not in the theorem)
+    other = dist.fit(x, c=[*c[:-1], -1], offset=True).maximum_check()
+    assert not other.theorem

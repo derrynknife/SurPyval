@@ -346,8 +346,14 @@ def theorem_of_fit(model: Any) -> str:
                 return f"{_SHARE_PAGE}: Theorem 6"
         if model.offset and model.data is not None:
             model._ensure_surv_data()
-            if _theorem_of_offset(model, model.surv_data).endswith("3"):
+            named = _theorem_of_offset(model, model.surv_data)
+            if named.endswith("3"):
                 return f"{_OFFSETS_PAGE}: Theorems 3 and 4"
+            if named.endswith("2"):
+                # (a Rayleigh's is concave in both, by (a); an Exponential's
+                # best offset is the first failure at every rate, by (b), and
+                # what is left is concave in the rate)
+                return f"{named}; {_PROOFS_PAGE}: Theorems 5 and 6"
         return _on_one_curve(model)
     if model.maximum_gap == 0:
         # (a formula for the one point where the slope is zero)
