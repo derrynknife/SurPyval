@@ -4309,9 +4309,10 @@ class _Seen(NamedTuple):
         self, verdict: SearchVerdict, peaks: "Peaks | None"
     ) -> "Callable[[], RareGroups | None] | None":
         """What gives the limits near ``verdict`` as failures become rare at
-        some covariates; ``None`` where ``peaks`` are known: a curve that has
-        every peak has its ends too."""
-        if peaks is not None:
+        some covariates; ``None`` where ``peaks`` are those of a curve: with
+        every peak it has its ends too (the two of :meth:`again` are of no
+        curve, and have no ``highest``)."""
+        if peaks is not None and np.isfinite(peaks.highest):
             return None
         there = np.asarray(self.natural(verdict.res.x), dtype=float)
         return lambda: as_failures_become_rare(
