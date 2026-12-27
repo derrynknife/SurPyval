@@ -69,3 +69,4 @@ import SurpyvalProofs.UnitsFar
 import SurpyvalProofs.SmallShapes
 import SurpyvalProofs.LargeShapes
 import SurpyvalProofs.CurvePeaks
+import SurpyvalProofs.StripKinds
