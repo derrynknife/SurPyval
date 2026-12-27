@@ -90,11 +90,53 @@ def test_a_window_that_says_nothing_changes_nothing(left):
         assert model.greenwood[k] > 1.05 * was[k]
 
 
-def test_the_standard_error_of_the_mean_goes_with_it():
-    how = {"turnbull_estimator": "Nelson-Aalen"}
-    alone = sp.Turnbull.fit(X, c=C, **how)
-    more = sp.Turnbull.fit([*X, [1, 1]], c=[*C, 1], n=[1] * 5 + [300], **how)
-    np.testing.assert_allclose(more.mean_cb(8), alone.mean_cb(8), rtol=1e-6)
+#: What stands on the variance of the estimate
+READERS = {
+    "sf": lambda m, other: m.cb([6.0, 9.0]),
+    "ff": lambda m, other: m.cb([6.0, 9.0], on="ff"),
+    "Hf": lambda m, other: m.cb([6.0, 9.0], on="Hf"),
+    "plain": lambda m, other: m.cb([6.0, 9.0], bound_type="plain"),
+    "mean_cb": lambda m, other: m.mean_cb(12.0),
+    "rmst": lambda m, other: m.rmst(12.0)["se"],
+    "median_cb": lambda m, other: m.median_cb(),
+    "quantile_cb": lambda m, other: m.quantile_cb(0.3),
+    "sf_diff": lambda m, other: [
+        sp.sf_diff(m, other, 8.0)[name] for name in ("se", "p_value")
+    ],
+    "rmst_diff": lambda m, other: [
+        sp.rmst_diff(m, other, tau=12.0)[name] for name in ("se", "p_value")
+    ],
+}
+
+
+@pytest.fixture(scope="module")
+def with_withdrawals():
+    """40 lives found failed between inspections, and 0, 20 or 300 more
+    units withdrawn at age 1, before any of the failures."""
+    rng = np.random.default_rng([2452, 40])
+    low = 2.0 + np.floor(10 * rng.weibull(2, 40))
+    x = np.column_stack([low, low + 1])
+    other = sp.Turnbull.fit(x + 2, turnbull_estimator="Kaplan-Meier")
+    return other, [
+        sp.Turnbull.fit(
+            np.vstack([x, np.ones((1, 2))]) if more else x,
+            c=[2] * 40 + [1] * bool(more),
+            n=[1] * 40 + [more] * bool(more),
+            turnbull_estimator="Kaplan-Meier",
+        )
+        for more in (0, 20, 300)
+    ]
+
+
+@pytest.mark.parametrize("name", READERS)
+def test_what_stands_on_the_variance_goes_with_it(name, with_withdrawals):
+    other, (none, *more) = with_withdrawals
+    want = np.asarray(READERS[name](none, other), dtype=float)
+    assert np.all(np.isfinite(want))
+    for model in more:
+        np.testing.assert_allclose(
+            READERS[name](model, other), want, rtol=1e-5
+        )
 
 
 def test_weights_still_have_no_formula():
