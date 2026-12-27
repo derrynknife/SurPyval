@@ -1167,9 +1167,9 @@ def test_no_fit_denies_a_best_answer_that_is_shown_to_exist():
     with pytest.warns(UserWarning, match="There is a best answer") as said:
         model = sp.Gompertz.fit(**LEVEL)
     assert len(said) == 1 and "No finite maximum" not in str(said[0].message)
-    assert "say little about the parameters" in str(said[0].message)
+    assert "no other start that was tried" in str(said[0].message)
     assert model.maximum == "unverified" and model.maximum_exists is True
-    assert "no better than a limit" in model.maximum_check().why
+    assert "no other start that it tried" in model.maximum_check().why
     # its curvature is no better than that of one with no finite maximum
     again = sp.from_dict(json.loads(json.dumps(model.to_dict())))
     for each in (model, copy.deepcopy(model), again):
@@ -1195,6 +1195,16 @@ def test_a_best_answer_that_exists_is_looked_for_from_other_starts():
     assert model.neg_ll() < stopped.neg_ll() - 1e-4
 
 
+def test_the_best_is_looked_for_by_the_data_too():
+    """The search ends at a shape of -18625, 0.30 below the best, and no
+    start about that is of use."""
+    ages, n = [27, 23, 2, 1, 6, 16], [33, 28, 34, 21, 25, 1]
+    model = sp.Gompertz.fit(ages, c=[1, 1, -1, 1, 1, -1], n=n)
+    assert model.maximum == "not proven"
+    assert model.neg_ll() == pytest.approx(78.9931, abs=1e-4)
+    assert model.params == pytest.approx([-2.28266, 0.65833], rel=1e-3)
+
+
 def test_a_likelihood_that_is_rounding_is_no_better_answer(monkeypatch):
     """Seen through a window far from it, a narrow Gumbel's chance is 0 / 0
     in doubles, and its log-likelihood came out at 0: it is -297."""
@@ -1213,7 +1223,7 @@ def test_a_likelihood_that_is_rounding_is_no_better_answer(monkeypatch):
         return True
 
     monkeypatch.setattr(optimised_fit._BestExists, "__call__", yes)
-    with pytest.warns(UserWarning, match="no better than a limit"):
+    with pytest.warns(UserWarning, match="no other start that was tried"):
         model = sp.Gumbel.fit(**ages)
     assert model.maximum == "unverified"
     assert model.neg_ll() == pytest.approx(24.74, abs=0.01)

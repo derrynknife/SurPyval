@@ -864,10 +864,10 @@ _STOPPED_SHORT = (
     "this fit stopped short of it, at the limit of its parameters: try "
     "another start (init)"
 )
-_LEVEL = (
-    "it is no better than a limit of the family to the accuracy of the "
-    "computer, where this fit stopped: these data say little about the "
-    "parameters"
+_UNBEATEN = (
+    "this fit ended at a limit of the family, and no other start that it "
+    "tried ended higher: the best may be hardly better than the limit, or "
+    "was not found"
 )
 _TWO_MEASURES = "its parts were fitted by different measures"
 _CHANGED = (
@@ -948,8 +948,8 @@ def maximum_check(model: Any) -> MaximumCheck:
         )
     answer = _agreed(answer, known)
     short = getattr(model, "_stopped_short", "")
-    if answer.status == "exists" and short == "level":
-        answer = replace(answer, why=_both(_LEVEL, answer.why))
+    if answer.status == "exists" and short == "unbeaten":
+        answer = replace(answer, why=_both(_UNBEATEN, answer.why))
     elif answer.status == "exists" and (
         short or model.maximum == "no finite maximum"
     ):

@@ -1271,8 +1271,8 @@ worth knowing what they are, because they explain the warnings you may see.
    or ``'no finite maximum'`` (it warned "No finite maximum"). Where a fit
    ends so though a best answer is shown to exist (``model.maximum_exists``),
    it is made again from other starts. If none ends higher it is
-   ``'unverified'``: the best is then no better than a limit of the family to
-   the accuracy of the computer, and its Wald bounds are ``nan``. A fit
+   ``'unverified'``, and its Wald bounds are ``nan``: the best may be hardly
+   better than the limit, or was not found. A fit
    by another method, or a model built with ``from_params``, has
    ``'not applicable'``. ``fit_best`` reads it to set such fits aside.
 6. **Proof.** For the common families the fit is then proven to be the

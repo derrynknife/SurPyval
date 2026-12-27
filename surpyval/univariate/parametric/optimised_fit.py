@@ -8,6 +8,7 @@ checks of its inputs and its initial guesses are in ``_fit_inputs``
 from __future__ import annotations
 
 import functools
+import itertools
 import warnings
 from collections.abc import Callable, Sequence
 from numbers import Number
@@ -280,6 +281,10 @@ def _starts_elsewhere(
             start[i] = other
             out.append(start)
     return out
+
+
+#: How many of the starts by the data are searched from: the most likely
+_BY_THE_DATA = 2
 
 
 class OptimisedFitMixin(FitInputsMixin):
@@ -1214,14 +1219,14 @@ turnbull_estimator, hr
             )
             if higher is not None and higher.maximum in PASSED_CHECKS:
                 return higher
-            advice = "a simpler distribution may say as much"
+            advice = "try another `init`, or compare a simpler distribution"
             if higher is not None:
                 start = ", ".join(f"{v:.6g}" for v in near)
                 advice = f"a higher point is near init=[{start}]"
             elif not looked:
                 advice = "try another `init`"
-            level = looked and higher is None
-            model._stopped_short = "level" if level else "short"
+            unbeaten = looked and higher is None
+            model._stopped_short = "unbeaten" if unbeaten else "short"
             maximum = "unverified"
             warn_unverified(
                 "The maximum-likelihood search",
@@ -1367,6 +1372,32 @@ turnbull_estimator, hr
 
         return model
 
+    def _starts_by_data(self, surv_data: SurpyvalData) -> list[npt.NDArray]:
+        """Starts spread about the one that the family takes from the data:
+        a fifth of each parameter and five times it, and for one without
+        ends the ages' spread to each side."""
+        seed = np.atleast_1d(
+            np.asarray(self._parameter_initialiser(surv_data), dtype=float)
+        )
+        ages = np.asarray(surv_data.x, dtype=float)
+        spread = float(np.ptp(ages[np.isfinite(ages)])) or 1.0
+        around = [
+            (
+                (value - spread, value, value + spread)
+                if low is None and high is None
+                else (value / 5, value, value * 5)
+            )
+            for value, (low, high) in zip(seed, self.bounds)
+        ]
+        return [
+            np.array(start)
+            for start in itertools.product(*around)
+            if all(
+                (low is None or v > low) and (high is None or v < high)
+                for v, (low, high) in zip(start, self.bounds)
+            )
+        ]
+
     def _from_elsewhere(
         self,
         surv_data: SurpyvalData,
@@ -1414,7 +1445,17 @@ turnbull_estimator, hr
             return False, None, []
         best += 1e-7 * max(1.0, abs(best))
         with ignoring_warnings(), quiet_maximum_warnings():
-            for start in _starts_elsewhere(params, self.bounds, surv_data.x):
+            starts = _starts_elsewhere(params, self.bounds, surv_data.x)
+            # (where the search ended can be far from anything the data say)
+            near_data = [] if offset else self._starts_by_data(surv_data)
+            # (no offset, none that failed at 0, and all can fail)
+            by_data = [
+                (float(self._neg_ll_func(surv_data, *p, 0, 0, 1, hr=hr)), k, p)
+                for k, p in enumerate(near_data)
+            ]
+            by_data = sorted(v for v in by_data if np.isfinite(v[0]))
+            starts += [start for *_, start in by_data[:_BY_THE_DATA]]
+            for start in starts:
                 try:
                     other = fit(init=[*before, *start, *after])
                 except (ValueError, ArithmeticError):

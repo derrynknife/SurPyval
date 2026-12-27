@@ -662,9 +662,9 @@ def asking_first(fit: F) -> F:
 #: What is known of a fit that stopped short of a best answer that is shown
 #: to exist, by whether another start ended higher
 STOPPED_SHORT = {
-    "level": "There is a best answer, but it is no better than a limit of "
-    "the family to the accuracy of the computer, so these data say little "
-    "about the parameters",
+    "unbeaten": "There is a best answer, but this fit ended at a limit of "
+    "the family, and no other start that was tried ended higher: the best "
+    "may be hardly better than the limit, or was not found",
     "short": "There is a best answer, and this fit stopped short of it",
 }
 
