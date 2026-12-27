@@ -25,6 +25,7 @@ import numpy.typing as npt
 from surpyval.univariate.parametric.fitters._truncated_maximum import (
     own_end_proves_none,
 )
+from surpyval.univariate.parametric.fitters.direct_shape import by_a_search
 from surpyval.univariate.parametric.fitters.runaway import search_derivatives
 from surpyval.utils.aliases import canonical_name, is_own, ours_behind
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
@@ -1169,6 +1170,7 @@ def _one_look(dist: Any, data: Any) -> bool:
     return shares is not None and shares.looks == 1
 
 
+@by_a_search()
 def baseline_start(
     dist: Any,
     data: Any,
@@ -1222,6 +1224,7 @@ def baseline_start(
     return fit_to_the_ages(dist, data, held)
 
 
+@by_a_search()
 def fit_to_the_ages(dist: Any, data: Any, held: dict | None = None) -> Any:
     """The fit of ``dist`` to every row's age taken as that of a failure, and
     to a fifth earlier and later, so that they differ: of the size of the

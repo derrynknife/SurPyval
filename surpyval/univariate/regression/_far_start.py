@@ -58,6 +58,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import root
 
+from surpyval.univariate.parametric.fitters.direct_shape import by_a_search
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     NoFiniteMaximumError,
@@ -181,6 +182,7 @@ def can_begin_below(dist: Any, data: SurpyvalData) -> bool:
     )
 
 
+@by_a_search()
 def without_windows(dist: Any, data: SurpyvalData) -> npt.NDArray | None:
     """The parameters of ``dist`` fitted to ``data`` as if no row had been
     seen in a window; ``None`` where that has no maximum."""

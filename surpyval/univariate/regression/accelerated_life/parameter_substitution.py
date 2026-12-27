@@ -16,6 +16,7 @@ from surpyval.univariate.parametric.fitters import (
     verify_or_polish,
 )
 from surpyval.univariate.parametric.fitters.concave import life_coordinates
+from surpyval.univariate.parametric.fitters.direct_shape import by_a_search
 from surpyval.univariate.parametric.fitters.runaway import (
     search_derivatives,
 )
@@ -377,7 +378,7 @@ def _level_params(
     raising = {
         k: "raise" if v == "warn" else v for k, v in np.geterr().items()
     }
-    with np.errstate(**raising), quiet_maximum_warnings():
+    with np.errstate(**raising), quiet_maximum_warnings(), by_a_search():
         model = dist._fit_from_surpyval_data(level_data)
     params = np.asarray(model.params, dtype=float)
     if getattr(model, "maximum", "verified") not in (
@@ -1179,7 +1180,8 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
         check_fixed_and_init(fixed, init, param_map, self.fixed)
 
         if self.baseline != []:
-            baseline_model = self.dist._fit_from_surpyval_data(data)
+            with by_a_search():
+                baseline_model = self.dist._fit_from_surpyval_data(data)
             baseline_fixed = {
                 k: baseline_model.params[baseline_model.param_map[k]]
                 for k in self.baseline
