@@ -41,9 +41,9 @@ from surpyval.univariate.parametric.fitters._one_curve import (
 )
 from surpyval.utils.enclosures import (
     Iv,
-    _choose,
-    _exp_ratio_at,
+    choose,
     exp,
+    exp_ratio_at,
     log,
     log1mexp,
     trusted,
@@ -133,7 +133,7 @@ def side_of(curve: Curve, sign: int = 1) -> Side:
     )
 
 
-_RATIO = [_exp_ratio_at(k) for k in range(3)]
+_RATIO = [exp_ratio_at(k) for k in range(3)]
 _ULP = float(np.finfo(float).eps)
 
 
@@ -150,14 +150,14 @@ def _known_at(some: _Stretches, b: Array) -> _At:
         f(Iv(u)) * Iv(1.0 - 4 * _ULP, 1.0 + 4 * _ULP) for f in _RATIO
     )
     whole = some.whole
-    size = at * top + _choose(whole, -log(at), log(r0) + log(span))
+    size = at * top + choose(whole, -log(at), log(r0) + log(span))
     mean = r1 / r0
     varies = (r2 / r0 - mean.square()).clip(low=0.0, high=0.25)
     one = at.inverse()
     return _At(
         size,
-        top + _choose(whole, -one, span * mean),
-        _choose(whole, one.square(), span.square() * varies),
+        top + choose(whole, -one, span * mean),
+        choose(whole, one.square(), span.square() * varies),
     )
 
 
@@ -170,9 +170,7 @@ def _eta(v: Iv) -> "tuple[Iv, Iv]":
         # (e^{-x} over the mean of e^{-s x} over s from 0 to 1)
         near = Iv(np.minimum(x.lo, 700.0))
         out = exp(-near) / _RATIO[0](near)
-        return _choose(
-            x.lo > 700.0, Iv(np.zeros(()), np.full((), 1e-300)), out
-        )
+        return choose(x.lo > 700.0, Iv(np.zeros(()), np.full((), 1e-300)), out)
 
     eta = _falls(at, v).clip(low=0.0, high=1.0)
     rest = _falls(lambda x: 1.0 - x - at(x), v).clip(high=0.0)
@@ -241,10 +239,10 @@ def _value(side: Side, b: Array, c: Array, logs: "Sequence[Iv]") -> Iv:
         small = z.hi < 0.0
         low = Iv(np.where(small, z.lo, 0.0), np.where(small, z.hi, 0.0))
         ratio = _falls(_RATIO[0], exp(low))
-        return _choose(
+        return choose(
             small,
             low + log(ratio),
-            log1mexp(_sizes(_choose(small, Iv(1.0), z))),
+            log1mexp(_sizes(choose(small, Iv(1.0), z))),
         )
 
     before, across, window = logs
@@ -483,14 +481,14 @@ def _below(side: Side, v: float) -> float:
             # Those without a log b: E over 1 / b, or E
             middle = Iv(some.top) - 0.5 * Iv(some.span)
             mean = Iv(middle.lo, np.maximum(one.mean.hi, middle.hi))
-            plain = _choose(
+            plain = choose(
                 some.whole, b * Iv(some.top), log(Iv(some.span)) + b * mean
             )
             ratios.append(plain)
             if by_rate:
-                size = _choose(some.whole, plain, plain + log_b)
+                size = choose(some.whole, plain, plain + log_b)
             else:
-                size = _choose(some.whole, plain - log_b, plain)
+                size = choose(some.whole, plain - log_b, plain)
             logs.append(size + Iv(c))
         sizes = [_sizes(one) for one in logs]
         value = _most_at_0(side, b, c, log_b, by_rate, sizes, ratios)
@@ -526,11 +524,11 @@ def _most_at_0(
     alone = np.where(exact, rate.hi, 0.0)
     # (an exact failure is a range of the length 1 in this)
     whole_b, whole_w = side.across.whole, side.window.whole
-    seen = _choose(exact, b * Iv(side.ages), inside + shares(across))
+    seen = choose(exact, b * Iv(side.ages), inside + shares(across))
     ratio = seen - all_of_it - shares(window)
     off = whole_w.astype(int) - (whole_b & ~exact).astype(int)
-    ratio = _choose(off == 1, ratio + log_b, ratio)
-    ratio = _choose(off == -1, ratio - log_b, ratio)
+    ratio = choose(off == 1, ratio + log_b, ratio)
+    ratio = choose(off == -1, ratio - log_b, ratio)
     chance = log1mexp(across).hi
     alone = np.where(side.across.there, np.fmin(chance, 0.0), alone)
     # (a unit still running in a shut window has a range up to its end, which
