@@ -47,4 +47,4 @@
    * - Gamma and Wiener processes, destructive degradation, joint models
      - Whether there is an answer, and for the processes the answer
    * - ``MPS``, ``MSE``, ``MPP``, ``MOM``; ``RankAFT``, ``AdditiveHazards``, ``AalenAdditive``, ``CoxAalen``, ``QuantileRegression``
-     - When there is a best answer, and for most the answer
+     - When there is a best answer, and for most the answer; regressions by ``MOM`` and ``MPS`` too

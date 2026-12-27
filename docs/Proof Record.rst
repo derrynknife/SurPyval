@@ -2371,6 +2371,46 @@ Other measures
      - Open
      - Open
      - ``degradation/_path_proof.py``
+   * - ``WeibullAFT``, ``WeibullPH``, with ``how="MOM"``
+     - Failures alone, with any covariates and counts
+     - MOM
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/regressions_by_moments>`, :doc:`Theorem 4 </proofs/regressions_by_moments>`
+     - One, *proven*: :doc:`Theorem 1 </proofs/regressions_by_moments>`, :doc:`Theorem 4 </proofs/regressions_by_moments>`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 2 </proofs/regressions_by_moments>`, :doc:`Theorem 4 </proofs/regressions_by_moments>`, :doc:`Theorem 2 </proofs/direct_moments_and_spacings>`
+     - ``univariate/regression/_moment_proof.py``
+   * - ``AFT(LogLogistic)``, with ``how="MOM"``
+     - Failures alone, with any covariates and counts
+     - MOM
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/regressions_by_moments>`, :doc:`Theorem 1 </proofs/regressions_by_moments_two_laws>`
+     - One, *proven*: :doc:`Theorem 1 </proofs/regressions_by_moments>`, :doc:`Theorem 1 </proofs/regressions_by_moments_two_laws>`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 2 </proofs/regressions_by_moments>`, :doc:`Theorem 1 </proofs/regressions_by_moments_two_laws>`, :doc:`Theorem 4 </proofs/direct_moments_and_spacings>`
+     - ``univariate/regression/_moment_proof.py``
+   * - ``LogNormalAFT``, with ``how="MOM"``
+     - Failures alone, with any covariates and counts
+     - MOM
+     - Exact condition, *argued*
+     - One, *argued*
+     - Open
+     - At the fit, *argued* (the moments of the logs of the ages are matched, by least squares)
+     - ``univariate/regression/_moment_proof.py``
+   * - ``WeibullAFT``, ``WeibullPH``, with ``how="MPS"``
+     - Failures alone, with any covariates and counts
+     - MPS
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/regressions_by_moments>`, :doc:`Theorem 5 </proofs/regressions_by_moments>`
+     - Open
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 2 </proofs/regressions_by_moments>`, :doc:`Theorem 5 </proofs/regressions_by_moments>`, :doc:`Theorem 6 </proofs/other_measures>` (the baseline, among all of them with the same coefficients, which are those by moments. Other coefficients can space the ages better)
+     - ``univariate/regression/_moment_proof.py``
+   * - ``LogNormalAFT``, ``AFT(LogLogistic)``, with ``how="MPS"``
+     - Failures alone, with any covariates and counts
+     - MPS
+     - Exact condition, *proven*: :doc:`Theorem 3 </proofs/regressions_by_moments_two_laws>`
+     - Open
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 3 </proofs/regressions_by_moments_two_laws>`, :doc:`Theorem 6 </proofs/other_measures>` (the baseline, among all of them with the same coefficients, which are those by least squares on the logs of the ages. Other coefficients can space the ages better)
+     - ``univariate/regression/_moment_proof.py``
 
 *What the data need for a best answer to exist*
 
@@ -2513,6 +2553,36 @@ Other measures
 - **DegradationAnalysis: the paths** (``michaelis-menten``, ``offset-exponential``, ``gompertz``)
 
   - *There is none where:* (*proven*: :doc:`Theorem 15 </proofs/degradation_joint>`) An offset exponential, of a unit read at three times whose middle reading is the highest or the lowest.
+
+- **WeibullAFT, WeibullPH, with how="MOM"** (Failures alone, with any covariates and counts)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/regressions_by_moments>`, :doc:`Theorem 4 </proofs/regressions_by_moments>`) The covariates do not explain every age: the log of the age is no constant plus a mix of the covariates.
+  - *Just enough:* ``sp.WeibullAFT.fit([4, 5, 6], [0, 1, 1], how="MOM")``
+  - *Just short:* ``sp.WeibullAFT.fit([4, 5], [0, 1], how="MOM")``
+
+- **AFT(LogLogistic), with how="MOM"** (Failures alone, with any covariates and counts)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/regressions_by_moments>`, :doc:`Theorem 1 </proofs/regressions_by_moments_two_laws>`) The covariates do not explain every age: the log of the age is no constant plus a mix of the covariates.
+  - *Just enough:* ``sp.AFT(sp.LogLogistic).fit([4, 5, 6], [0, 1, 1], how="MOM")``
+  - *Just short:* ``sp.AFT(sp.LogLogistic).fit([4, 5], [0, 1], how="MOM")``
+
+- **LogNormalAFT, with how="MOM"** (Failures alone, with any covariates and counts)
+
+  - *Exactly when:* (*argued*) The covariates do not explain every age: the log of the age is no constant plus a mix of the covariates.
+  - *Just enough:* ``sp.LogNormalAFT.fit([4, 5, 6], [0, 1, 1], how="MOM")``
+  - *Just short:* ``sp.LogNormalAFT.fit([4, 5], [0, 1], how="MOM")``
+
+- **WeibullAFT, WeibullPH, with how="MPS"** (Failures alone, with any covariates and counts)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/regressions_by_moments>`, :doc:`Theorem 5 </proofs/regressions_by_moments>`) The covariates do not explain every age: the log of the age is no constant plus a mix of the covariates.
+  - *Just enough:* ``sp.WeibullAFT.fit([4, 5, 6], [0, 1, 1], how="MPS")``
+  - *Just short:* ``sp.WeibullAFT.fit([4, 5], [0, 1], how="MPS")``
+
+- **LogNormalAFT, AFT(LogLogistic), with how="MPS"** (Failures alone, with any covariates and counts)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 3 </proofs/regressions_by_moments_two_laws>`) The covariates do not explain every age: the log of the age is no constant plus a mix of the covariates.
+  - *Just enough:* ``sp.LogNormalAFT.fit([4, 5, 6], [0, 1, 1], how="MPS")``
+  - *Just short:* ``sp.LogNormalAFT.fit([4, 5], [0, 1], how="MPS")``
 
 Models that maximise nothing
 ----------------------------

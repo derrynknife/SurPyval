@@ -53,7 +53,8 @@ SIDES = {
 
 #: How a refusal for want of a maximum begins where it is a plain ValueError
 REFUSALS = (
-    "The data has a single event|The data has no events|The data show no "
+    "The data has a single event|The data has no events|The data show no |"
+    r"\w+\.fit with how='(MOM|MPS)' has no answer for this data"
 )
 
 EXISTS = ("always", "tested", "when proven", "depends", "no", "not known")

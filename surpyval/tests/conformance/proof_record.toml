@@ -4314,6 +4314,177 @@ silent = true
 [row.proofs]
 existence = ["proofs/degradation_joint: Theorem 15"]
 
+# ==== _MOMENT_REGRESSIONS ================================================
+
+[[row]]
+section = "Other measures"
+models = "``WeibullAFT``, ``WeibullPH``, with ``how=\"MOM\"``"
+data = "Failures alone, with any covariates and counts"
+measure = "MOM"
+exists = "always"
+needs = "The covariates do not explain every age: the log of the age is no constant plus a mix of the covariates."
+needs_is = "exact"
+proven = "yes"
+where = [
+    "univariate/regression/_moment_proof.py",
+]
+examples = [
+    "sp.WeibullAFT.fit(X, Z, how=\"MOM\")",
+    "sp.WeibullPH.fit(X, Z, how=\"MOM\")",
+]
+just_enough = [
+    "sp.WeibullAFT.fit([4, 5, 6], [0, 1, 1], how=\"MOM\")",
+]
+just_short = [
+    "sp.WeibullAFT.fit([4, 5], [0, 1], how=\"MOM\")",
+]
+peaks = "one"
+
+[row.proofs]
+existence = [
+    "proofs/regressions_by_moments: Theorem 1",
+    "proofs/regressions_by_moments: Theorem 4",
+]
+peaks = [
+    "proofs/regressions_by_moments: Theorem 1",
+    "proofs/regressions_by_moments: Theorem 4",
+]
+fit = [
+    "proofs/regressions_by_moments: Theorem 2",
+    "proofs/regressions_by_moments: Theorem 4",
+    "proofs/direct_moments_and_spacings: Theorem 2",
+]
+
+[[row]]
+section = "Other measures"
+models = "``AFT(LogLogistic)``, with ``how=\"MOM\"``"
+data = "Failures alone, with any covariates and counts"
+measure = "MOM"
+exists = "always"
+needs = "The covariates do not explain every age: the log of the age is no constant plus a mix of the covariates."
+needs_is = "exact"
+proven = "yes"
+where = [
+    "univariate/regression/_moment_proof.py",
+]
+examples = [
+    "sp.AFT(sp.LogLogistic).fit(X, Z, how=\"MOM\")",
+]
+just_enough = [
+    "sp.AFT(sp.LogLogistic).fit([4, 5, 6], [0, 1, 1], how=\"MOM\")",
+]
+just_short = [
+    "sp.AFT(sp.LogLogistic).fit([4, 5], [0, 1], how=\"MOM\")",
+]
+peaks = "one"
+
+[row.proofs]
+existence = [
+    "proofs/regressions_by_moments: Theorem 1",
+    "proofs/regressions_by_moments_two_laws: Theorem 1",
+]
+peaks = [
+    "proofs/regressions_by_moments: Theorem 1",
+    "proofs/regressions_by_moments_two_laws: Theorem 1",
+]
+fit = [
+    "proofs/regressions_by_moments: Theorem 2",
+    "proofs/regressions_by_moments_two_laws: Theorem 1",
+    "proofs/direct_moments_and_spacings: Theorem 4",
+]
+
+[[row]]
+section = "Other measures"
+models = "``LogNormalAFT``, with ``how=\"MOM\"``"
+data = "Failures alone, with any covariates and counts"
+measure = "MOM"
+exists = "always"
+needs = "The covariates do not explain every age: the log of the age is no constant plus a mix of the covariates."
+needs_is = "exact"
+proven = "yes"
+on = "the moments of the logs of the ages are matched, by least squares"
+where = [
+    "univariate/regression/_moment_proof.py",
+]
+examples = [
+    "sp.LogNormalAFT.fit(X, Z, how=\"MOM\")",
+]
+just_enough = [
+    "sp.LogNormalAFT.fit([4, 5, 6], [0, 1, 1], how=\"MOM\")",
+]
+just_short = [
+    "sp.LogNormalAFT.fit([4, 5], [0, 1], how=\"MOM\")",
+]
+peaks = "one"
+
+[[row]]
+section = "Other measures"
+models = "``WeibullAFT``, ``WeibullPH``, with ``how=\"MPS\"``"
+data = "Failures alone, with any covariates and counts"
+measure = "MPS"
+exists = "always"
+needs = "The covariates do not explain every age: the log of the age is no constant plus a mix of the covariates."
+needs_is = "exact"
+proven = "yes"
+on = "the baseline, among all of them with the same coefficients, which are those by moments. Other coefficients can space the ages better"
+where = [
+    "univariate/regression/_moment_proof.py",
+]
+examples = [
+    "sp.WeibullAFT.fit(X, Z, how=\"MPS\")",
+    "sp.WeibullPH.fit(X, Z, how=\"MPS\")",
+]
+just_enough = [
+    "sp.WeibullAFT.fit([4, 5, 6], [0, 1, 1], how=\"MPS\")",
+]
+just_short = [
+    "sp.WeibullAFT.fit([4, 5], [0, 1], how=\"MPS\")",
+]
+
+[row.proofs]
+existence = [
+    "proofs/regressions_by_moments: Theorem 1",
+    "proofs/regressions_by_moments: Theorem 5",
+]
+fit = [
+    "proofs/regressions_by_moments: Theorem 2",
+    "proofs/regressions_by_moments: Theorem 5",
+    "proofs/other_measures: Theorem 6",
+]
+
+[[row]]
+section = "Other measures"
+models = "``LogNormalAFT``, ``AFT(LogLogistic)``, with ``how=\"MPS\"``"
+data = "Failures alone, with any covariates and counts"
+measure = "MPS"
+exists = "always"
+needs = "The covariates do not explain every age: the log of the age is no constant plus a mix of the covariates."
+needs_is = "exact"
+proven = "yes"
+on = "the baseline, among all of them with the same coefficients, which are those by least squares on the logs of the ages. Other coefficients can space the ages better"
+where = [
+    "univariate/regression/_moment_proof.py",
+]
+examples = [
+    "sp.LogNormalAFT.fit(X, Z, how=\"MPS\")",
+    "sp.AFT(sp.LogLogistic).fit(X, Z, how=\"MPS\")",
+]
+just_enough = [
+    "sp.LogNormalAFT.fit([4, 5, 6], [0, 1, 1], how=\"MPS\")",
+]
+just_short = [
+    "sp.LogNormalAFT.fit([4, 5], [0, 1], how=\"MPS\")",
+]
+
+[row.proofs]
+existence = [
+    "proofs/regressions_by_moments_two_laws: Theorem 3",
+]
+fit = [
+    "proofs/regressions_by_moments_two_laws: Theorem 3",
+    "proofs/other_measures: Theorem 6",
+]
+
 # ==== no proof ==========================================================
 
 [[row]]
@@ -5056,4 +5227,4 @@ covers = "Whether there is an answer, and for the processes the answer"
 [[line]]
 table = "checking"
 models = "``MPS``, ``MSE``, ``MPP``, ``MOM``; ``RankAFT``, ``AdditiveHazards``, ``AalenAdditive``, ``CoxAalen``, ``QuantileRegression``"
-covers = "When there is a best answer, and for most the answer"
+covers = "When there is a best answer, and for most the answer; regressions by ``MOM`` and ``MPS`` too"

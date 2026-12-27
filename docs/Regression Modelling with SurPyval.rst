@@ -2470,6 +2470,15 @@ the bootstrap, which refits by the same method:
 
     by_spacings.param_cb("coef_0", method="bootstrap", random_state=1).round(3)
 
+``model.maximum`` is ``"not applicable"``, a word about the likelihood.
+``model.maximum_check()`` answers for the method itself: by moments, that the model
+is the one with the moments of the data; by spacings, that with its coefficients no
+other baseline has a higher product of spacings. Other coefficients can have one:
+
+.. jupyter-execute::
+
+    by_spacings.maximum_check()
+
 *When to use them.* The coefficients are about as good as those of maximum
 likelihood: with 60 units and two covariates their spread from sample to sample
 was between equal to it and a tenth larger, for shapes from 0.7 to 3.5. The

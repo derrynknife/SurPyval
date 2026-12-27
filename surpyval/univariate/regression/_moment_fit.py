@@ -295,7 +295,7 @@ def fit_by_moments(
         centring=centring,
     )
     model.how = how
-    # It maximises no likelihood
+    # It maximises no likelihood (maximum_check() proves what it does)
     model.maximum = "not applicable"
     model.maximum_gap = None
     return model
