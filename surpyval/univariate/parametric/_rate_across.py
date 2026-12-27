@@ -60,7 +60,7 @@ def where_it_changes(
     for start in range(0, len(low), _BLOCK):
         some = slice(start, start + _BLOCK)
         old = onp.asarray(unboxed(out)[some], dtype=float)
-        pieces, values, valid = _pieces(
+        pieces, values, valid = pieces_across(
             low[some], high[some], rows[some], rate, by_log
         )
         whole = onp.bincount(pieces[0], values, minlength=len(old))
@@ -103,7 +103,7 @@ def _sum_by_window(
     return np.sum(np.append(each, 0.0)[of], axis=1)
 
 
-def _pieces(
+def pieces_across(
     low: npt.NDArray,
     high: npt.NDArray,
     rows: npt.NDArray,

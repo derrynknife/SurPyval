@@ -1268,7 +1268,11 @@ worth knowing what they are, because they explain the warnings you may see.
    that a limit of the family fits better, or, with an offset or a mixture,
    the likelihood has no highest point), ``'unverified'`` (it warned that it
    is not verifiably a maximum)
-   or ``'no finite maximum'`` (it warned "No finite maximum"); a fit
+   or ``'no finite maximum'`` (it warned "No finite maximum"). Where a fit
+   ends so though a best answer is shown to exist (``model.maximum_exists``),
+   it is made again from other starts. If none ends higher it is
+   ``'unverified'``, and its Wald bounds are ``nan``: the best may be hardly
+   better than the limit, or was not found. A fit
    by another method, or a model built with ``from_params``, has
    ``'not applicable'``. ``fit_best`` reads it to set such fits aside.
 6. **Proof.** For the common families the fit is then proven to be the
@@ -1329,6 +1333,15 @@ is a written theorem, for others it is still to be written out, and
 ``model.maximum_check()`` says which. :doc:`Proof Record` lists it for every
 model, kind of data and measure: whether there is a best answer at all, whether
 the fit is shown to be it, and by which theorem or argument.
+
+The growth models have a proof of another kind, as their log-likelihood can have
+two peaks. With the scale at its best it is a convex function less a convex
+function of the shape, so on any range of shapes it lies below a straight line.
+Ranges that cover every shape, each with its line no higher than the fit, are a
+ceiling whatever the number of peaks. *Two* curves can then be the best: where
+21 failures are counted between 1 and 3 in one system, and 50 by 5 in another,
+two different ``GoelOkumoto`` curves are equally likely, and
+``model.maximum_check()`` gives the other one.
 
 A fit that is not ``"verified"`` can still be known to have a best answer:
 ``model.maximum_exists`` is then ``True``. It is ``False`` where there is shown

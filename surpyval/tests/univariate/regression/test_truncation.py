@@ -710,3 +710,69 @@ def test_issue_2400_a_peak_below_the_limit_did_not_run_off():
         _fit_skeleton.say_verdict(held)
     text = str(said[0].message)
     assert "0.5 higher" in text and "runs on" not in text
+
+
+#: An ExponentialPH with two peaks, 32 apart, on data that have a best answer
+_TWO_PEAKS = {
+    "x": [1.132, 13.778, 0.01, 10.61, 0.54, 0.005],
+    "tr": [4.231, np.inf, 0.734, 14.599, np.inf, 0.146],
+    "Z": [2, 1, 3, 0, 0, -1],
+    "n": [20, 2, 2, 2, 2, 20],
+}
+
+
+@pytest.mark.parametrize("center", [False, True])
+def test_a_fit_goes_up_where_a_best_answer_is_proven_to_exist(center):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = surv.ExponentialPH.fit(**_TWO_PEAKS, center=center)
+    assert model.maximum == "not proven" and model.maximum_exists is True
+    assert -model.neg_ll() == pytest.approx(31.03336, abs=1e-4)
+    # (the peak that it left)
+    (lower,) = model.other_peaks
+    assert lower.below == pytest.approx(32.13198, abs=1e-4)
+    there = model.model.neg_ll(model.data, *lower.params)
+    if not center:
+        assert there == pytest.approx(model.neg_ll() + lower.below, abs=1e-6)
+
+
+def test_a_fit_stays_where_that_is_not_known(monkeypatch):
+    # (the higher peak may describe the data in their windows alone, #2101)
+    monkeypatch.setattr(_fit_skeleton, "shown_to_exist", lambda *args: False)
+    with pytest.warns(UserWarning, match="from another start it is higher"):
+        model = surv.ExponentialPH.fit(**_TWO_PEAKS)
+    assert model.maximum == "local maximum" and model.other_peaks == []
+
+
+def test_a_fit_below_a_limit_is_told_of_a_higher_peak_too(monkeypatch):
+    # The hint where to fit again was lost where a law that the baseline tends
+    # to is above the fit
+    def below(verdict, *args):
+        reason = _fit_skeleton._BELOW_A_LAW.format("Exponential", 1.0)
+        return verdict._replace(maximum="local maximum", reason=reason)
+
+    monkeypatch.setattr(_fit_skeleton, "shown_to_exist", lambda *args: False)
+    monkeypatch.setattr(_fit_skeleton, "held_to_a_limit", below)
+    with pytest.warns(UserWarning, match="A local maximum") as said:
+        model = surv.ExponentialPH.fit(**_TWO_PEAKS)
+    assert len(said) == 1 and "init=[" in str(said[0].message)
+    assert model.maximum == "local maximum"
+    # with nothing higher found, the law is told of
+    monkeypatch.setattr(_fit_skeleton, "_look_for_higher", lambda *args: None)
+    with pytest.warns(UserWarning, match="only tends to") as said:
+        surv.ExponentialPH.fit(**_TWO_PEAKS)
+    assert len(said) == 1
+
+
+@pytest.mark.parametrize(
+    "fitter", [surv.PO(surv.Weibull), surv.PH(surv.LogLogistic)]
+)
+def test_what_only_the_search_saw_is_said_of_the_search(fitter):
+    # (nothing proves that these have no best answer)
+    x, tr, Z, n = _RARE[2]
+    with pytest.warns(UserWarning, match="the search ran off with") as said:
+        model = fitter.fit(x, Z=Z, tr=tr, n=n)
+    assert len(said) == 1 and model.maximum == "no finite maximum"
+    text = str(said[0].message)
+    assert f"alpha ({model.params[0]:.4g})" in text
+    assert "whether other parameters are better is not known" in text

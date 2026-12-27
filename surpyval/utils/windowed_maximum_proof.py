@@ -803,6 +803,21 @@ def _ranges_alone(seen: Seen, link: str, apart: bool) -> _Way | None:
 # -- the answer ---------------------------------------------------------------
 
 
+def no_flat_way(rows: Rows) -> bool:
+    """Whether two units with the same covariates, or one unit, show that the
+    likelihood of a smallest value's law, no window of which ends, does not
+    come near its highest as the hazard spreads out over the log of all ages
+    (``docs/proofs/truncated_regressions.rst``, Theorem 14 and Corollary 4):
+    one that was watched from the start and alive at some age, and one that
+    failed, but for one watched from the start and only found failed."""
+    started = rows.opens <= rows.start
+    alive = started & rows.has_low
+    failed = rows.has_high & (rows.has_low | ~started)
+    Z = rows.Z if rows.exact_Z is None else rows.exact_Z
+    lived = {tuple(z) for z in Z[alive].tolist()}
+    return not lived.isdisjoint(tuple(z) for z in Z[failed].tolist())
+
+
 def windowed_proof(model: Model, rows: Rows) -> Proof | None:
     """What is proven of ``rows``, some of them seen through a window, under
     ``model``: that there is no maximum (``why``), that there is one
@@ -842,6 +857,10 @@ def windowed_proof(model: Model, rows: Rows) -> Proof | None:
         if look.along is not None:
             return Proof("end", look.moved, look.along)
         settled = look.none_there
+    if link == "cloglog" and exact.any() and no_flat_way(rows):
+        # (no window ends here; without an exact failure ``settled`` says
+        # nothing of a rule that explains every row)
+        return Proof(exists=settled)
     seen = _seen(model, rows)
     if ends.any():
         way = _ended(seen)

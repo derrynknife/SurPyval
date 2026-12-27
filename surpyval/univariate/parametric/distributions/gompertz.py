@@ -280,6 +280,19 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         )
         return True
 
+    def _starts_by_data(self, surv_data: SurpyvalData) -> list[npt.NDArray]:
+        """Shapes that change the hazard by a little or a lot over the mean
+        age, each with rates by which a tenth to nine tenths of the units
+        have failed by it."""
+        x = onp.asarray(surv_data.x, dtype=float)
+        ages = onp.abs(x[onp.isfinite(x)])
+        age = float(ages.mean()) or 1.0
+        return [
+            onp.array([k / age, -onp.log1p(-share) * k / age / onp.expm1(k)])
+            for k in (-20.0, -5.0, -2.0, -0.5, 0.5, 2.0, 5.0, 20.0)
+            for share in (0.1, 0.3, 0.5, 0.7, 0.9)
+        ]
+
     def _limit_at_0(self, falling: list[str]) -> str:
         if falling != ["rate"]:
             return super()._limit_at_0(falling)

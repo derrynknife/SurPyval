@@ -7,7 +7,7 @@ The Weibull Regression Without a Search
 (Theorems 1 and 2). And one look at the data, from wherever the steps are, says how far off the peak can be, in log-likelihood and in standard errors (Theorem 3). That is what the search is stopped by and what the fit reports. No unit has a truncation here.
 
 *What is known already.* That these likelihoods are concave in these unknowns is known: Olsen (1978) for the Tobit model, Pratt (1981) for grouped and censored data, Burridge (1981) for the regression of log lifetimes. So are Newton's steps with halving (Boyd and Vandenberghe 2004, 9.5). Bounds on a convex function from a third slope that is at most a multiple of the second are used for the logistic regression by Bach (2010) and
-in general by Sun and Tran-Dinh (2019). Whether there is a peak at all is not proven here: where the page needs one it says so, and Theorem 3 proves it for the data in hand.
+in general by Sun and Tran-Dinh (2019). Which data have a peak at all is Theorem 1 of ``regressions``, and that there is one at most and that a climb gets there are its Theorems 2 and 4, for more families. This page needs a peak where it says so, and Theorem 3 proves it for the data in hand.
 
 The unknowns
 ------------

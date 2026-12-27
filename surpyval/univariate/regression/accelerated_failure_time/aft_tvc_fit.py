@@ -906,7 +906,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
             # The baseline moved to Z = 0 when that is representable, as
             # for the ordinary fit; the likelihood of the data as given is
             # the check.
-            centring.raw = edata
+            centring.raw, centring.units = edata, init_data
             raw = AFTTVCFitter(self.dist)
             raw._tvc = {**grp, "Zep": Z}
             raw_neg_ll = functools.partial(_aft_tvc_neg_ll, raw, None)
@@ -925,6 +925,10 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
             fixed,
             centring=centring,
             raw_neg_ll=raw_neg_ll,
+            # (what the search found, for a refusal of the move to Z = 0)
+            runaway=verdict.runaway,
+            baseline=verdict.baseline,
+            verified=verdict.maximum != "unverified",
         )
         model.is_tvc = True
         # One warning for what the search found, as for the ordinary fit
@@ -932,7 +936,7 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
         # with no events), or else a search that stopped short; and the
         # exact observed information for the covariance, which was a
         # numerical Hessian.
-        say_verdict(verdict)
+        say_verdict(verdict, data=init_data)
         model.maximum = verdict.maximum
         keep_information(
             model,

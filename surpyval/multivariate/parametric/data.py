@@ -377,7 +377,7 @@ class MultivariateSurpyvalData:
         """
         from surpyval.utils import xcnt_handler
 
-        xd, cd, xld, xrd, tld, trd = self.dimension(d)
+        xd, cd, xld, xrd, tld, trd = self._as_given(d)
         if (cd == 2).any():
             # An interval row carries [xl, xr], a point row [x, x], as the
             # margin fit is given them.
@@ -486,7 +486,41 @@ class MultivariateSurpyvalData:
 
     def dimension(self, d: int | str) -> tuple:
         """Return ``(x, c, xl, xr, tl, tr)`` arrays for axis ``d``, given
-        by its position (any of ``0`` to ``D - 1``) or its name."""
+        by its position (any of ``0`` to ``D - 1``) or its name.
+
+        A censored value lies inside its own truncation window, as in the
+        univariate fits: one left censored at ``x`` that entered at ``tl``
+        is the interval ``(tl, x]``, and one right censored at ``x`` whose
+        window ends at ``tr`` is ``(x, tr]``, with a code of 2 here. (The
+        attributes ``c``, ``xl`` and ``xr`` are the data as given.)
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval.multivariate import MultivariateSurpyvalData
+        >>> data = MultivariateSurpyvalData(
+        ...     [[3.0, 5.0], [1.0, 2.0]],
+        ...     c=[[-1, -1], [0, 0]],
+        ...     t=[[[2.5, 9.0], [0.5, 9.0]], [[-np.inf, 9.0], [0.5, 9.0]]],
+        ... )
+        >>> _, c, xl, xr, _, _ = data.dimension(0)
+        >>> data.c[:, 0], c, xl, xr
+        (array([-1, -1]), array([ 2, -1]), array([2.5, 5. ]), array([3., 5.]))
+        """
+        x, c, xl, xr, tl, tr = self._as_given(d)
+        entered = (c == -1) & np.isfinite(tl)
+        ended = (c == 1) & np.isfinite(tr)
+        between = entered | ended
+        if between.any():
+            xl = np.where(between, np.where(entered, tl, x), xl)
+            xr = np.where(between, np.where(ended, tr, x), xr)
+            c = np.where(between, 2, c)
+        return x, c, xl, xr, tl, tr
+
+    def _as_given(self, d: int | str) -> tuple:
+        """:meth:`dimension` with every value and code as it was given, for a
+        univariate fit, which reads a censored value inside its window
+        itself."""
         d = self._index(d)
         return (
             self.x[:, d],

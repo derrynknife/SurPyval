@@ -429,3 +429,30 @@ def test_2017_a_parameter_s_bound_is_of_the_fit_s_own_likelihood(name, center):
             held = fitter.fit_tvc(*data, fixed={p: end}, center=center)
             drop = 2 * (held.neg_ll() - model.neg_ll())
             assert drop == pytest.approx(chi2.ppf(0.95, 1), rel=1e-5), p
+
+
+@pytest.mark.parametrize("name", ["WeibullAFT", "LogNormalAFT"])
+def test_a_refusal_at_z_0_says_that_there_is_no_maximum(name):
+    """Units idle for a while (z one higher) and then run until each failed:
+    the idling did not age them, so its coefficient runs off. Far from 0 the
+    refusal spoke of the covariates' place alone."""
+    idle = np.array([3, 40, 11, 90, 25, 60, 7, 130])
+    ran = np.array([5, 9, 7, 12, 8, 6, 10, 11])
+    data = {
+        "i": np.repeat(np.arange(8), 2),
+        "xl": np.c_[0 * idle, idle].ravel(),
+        "xr": np.c_[idle, idle + ran].ravel(),
+        "c": np.tile([1, 0], 8),
+        "Z": 500 + np.tile([1.0, 0.0], 8)[:, None],
+    }
+    fitter = getattr(sp, name)
+    with pytest.raises(sp.utils.no_maximum.NoFiniteMaximumError) as info:
+        fitter.fit_tvc(**data)
+    said = str(info.value)
+    assert said.startswith("No finite maximum")
+    assert "coefficient(s) [0] grow without bound" in said
+    # (every unit failed: a stretch that ends before is no survivor)
+    assert "survivors" not in said
+    with pytest.warns(UserWarning, match="No finite maximum"):
+        model = fitter.fit_tvc(**data, center=True)
+    assert model.maximum == "no finite maximum"

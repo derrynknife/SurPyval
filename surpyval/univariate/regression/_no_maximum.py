@@ -49,6 +49,7 @@ from surpyval.utils.no_maximum_proof import (
 from surpyval.utils.windowed_maximum_proof import windowed_proof
 
 from ._held_logistic import outrun
+from ._log_age import name_of_ours
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
     PROPORTIONAL_HAZARD,
@@ -121,6 +122,11 @@ _LOG_CONCAVE = (
 )
 
 
+#: The baselines with one parameter, the log of a rate that a linear
+#: predictor adds to (a Rayleigh's: that of the squared age).
+_ONE_RATE = ("Exponential", "Rayleigh")
+
+
 def refusal_wanted() -> bool:
     """Whether data with no maximum are to be refused: not inside
     :func:`~surpyval.utils.no_maximum.fit_anyway`, nor where the caller
@@ -145,12 +151,6 @@ class Answer(NamedTuple):
     #: that none of the family is, where the data do not settle whether one
     #: of the family is better.
     to_beat: float | None = None
-
-
-def _known_name(dist: Any) -> str:
-    """The name that the proofs know ``dist`` by: ``""`` for a distribution
-    of the user's own, whatever it is called."""
-    return (canonical_name(dist) or "") if is_own(dist) else ""
 
 
 def _behind(fitter: Any) -> Any:
@@ -241,6 +241,20 @@ def truncated_answer(rows: Rows, model: Model) -> Proof | None:
     return windowed_proof(model, rows) if rows.windows else None
 
 
+#: A Gompertz's proportional hazards, on failures and running units watched
+#: from the start. The log hazard is ``w = a + s x + gamma'Z``, with a shape
+#: ``s`` of either sign, and the log-likelihood the failures' ``w`` less the
+#: integral of ``exp(w)`` over each unit's time: concave. Along a direction
+#: ``(da, ds, dgamma)`` it never falls only if ``dw`` is 0 at each failure
+#: and at most 0 over all of each unit's time. With ``ds >= 0`` that is so
+#: where it is at most 0 at the end of the time, which is what
+#: ``no_maximum_proof`` looks for with the age itself for ``y``. With ``ds <
+#: 0`` a failure's ``dw`` would be above 0 before it. And such a direction
+#: raises it, as the integral falls. Without one there is a maximum.
+#: (Held coefficients only add a number to each ``w``.)
+_GOMPERTZ_WATCHED = Model(True, True, False, True, concave=True)
+
+
 def _model_of(
     kind: str, name: str, fitter: Any, fixed: dict, rows: Rows
 ) -> Model:
@@ -254,6 +268,10 @@ def _model_of(
         names[i] in fixed for i in entry[0]
     )
     free = constant and not any(name in fixed for name in names)
+    if free and (kind, name) == (PROPORTIONAL_HAZARD, "Gompertz"):
+        watched = not rows.windows and not np.any(rows.has_high & ~rows.exact)
+        if watched:
+            return _GOMPERTZ_WATCHED
     given = any(value != 0 for key, value in fixed.items())
     link = _LINEAR.get((kind, name))
     spread = free and (link is not None or name == _SPLINE)
@@ -274,7 +292,7 @@ def _model_of(
         and not given
         and (
             link is not None
-            or (name == "Exponential" and kind != PROPORTIONAL_ODDS)
+            or (name in _ONE_RATE and kind != PROPORTIONAL_ODDS)
         ),
         link=link,
     )
@@ -339,7 +357,7 @@ def refuse_no_maximum(
     words = COVARIATES if words is None else words
     if not any(key in fixed for key in fitter.param_map):
         _refuse_own_end(fitter.dist, data, fixed)
-    name = _known_name(fitter.dist)
+    name = name_of_ours(fitter.dist)
     counts = bool(getattr(fitter.dist, "discrete", False))
     shown = canonical_name(fitter.dist) or ""
     if counts:
@@ -449,7 +467,7 @@ def refuse_no_maximum_life(fitter: Any, data: Any, fixed: dict) -> Answer:
     is itself a sum and has to stay above 0: a direction can end there."""
     life = fitter.life_model
     form = life._linear_form()
-    name = _known_name(fitter.dist)
+    name = name_of_ours(fitter.dist)
     link = None if form is None else _LIFE_LINKS[form.of_log].get(name)
     if (
         form is None
@@ -588,6 +606,11 @@ LIFE = Words(
 )
 
 
+#: Why a coefficient runs off where no unit is running.
+_ONLY_FOUND_FAILED = (
+    "every unit of a group was found failed and none is known to have been "
+    "running at any age, so the shorter its lives the better the fit"
+)
 RATE = Words(
     because=(
         "every unit of a group was found failed and none is known to have "
@@ -616,7 +639,22 @@ def _refuse(
     if proof.moved is not None and proof.why == "covariates":
         # (a column with no name is not a covariate's)
         runs = [names[j] for j in np.flatnonzero(proof.moved) if names[j]]
-    raise NoFiniteMaximumError(_message(runs, name, rows, proof.why, words))
+    raise NoFiniteMaximumError(
+        _message(
+            runs, name, rows, proof.why, words, _running_ones_move(proof, rows)
+        )
+    )
+
+
+def _running_ones_move(proof: Proof, rows: Rows) -> bool:
+    """Whether the direction of ``proof`` gives units still running longer
+    lives. Where it moves none of them, no covariate separates them from the
+    failures."""
+    if rows.runs is None or proof.along is None or not rows.runs.any():
+        return rows.running
+    along = np.asarray(proof.along, dtype=float)
+    shift = np.abs(along[0] + rows.Z @ along[2:])
+    return bool(np.any(shift[rows.runs] > 1e-9 * np.max(shift)))
 
 
 def refuse_separated(
@@ -939,11 +977,24 @@ def _at_one_age(
         # (else it is one of those that never fail)
         where += ", and no unit is known to have been running after it"
     return (
-        f"No finite maximum: {failures} {where}, so the likelihood keeps "
+        f"No finite maximum: {_open_ended(rows)}"
+        f"{failures} {where}, so the likelihood keeps "
         f"increasing as the {shown} baseline's {param} {runs}: the law "
         f"tightens around that {age}. Take failures at other {age}s, or "
         + words.give.format(held=held, fixed=f"fixed={{{fixed}}}")
         + "."
+    )
+
+
+def _open_ended(rows: Rows) -> str:
+    """How the ranges of ``rows`` are to be read where some share an end with
+    the window their unit was seen through: a law that gathers beyond it gives
+    the unit all its chance too."""
+    if not rows.shares:
+        return ""
+    return (
+        "counting a range as open at an end that it shares with its window "
+        "(tl, tr), "
     )
 
 
@@ -953,32 +1004,48 @@ def _message(
     rows: Rows,
     why: str,
     words: Words = COVARIATES,
+    running: bool = True,
 ) -> str:
     """What is said of data with no maximum: why there is none and what to
-    do."""
+    do. ``running``: whether what runs off gives units still running longer
+    lives (:func:`_running_ones_move`)."""
     start = "No finite maximum: "
     if not np.any(rows.has_high):
+        none = "no unit failed"
+        if rows.shares:
+            none = _open_ended(rows) + "no unit is known to have failed"
         return (
-            f"{start}no unit failed, so the likelihood keeps increasing as "
+            f"{start}{none}, so the likelihood keeps increasing as "
             "every life grows without bound. A fit needs a failure. For a "
             "lower bound on the life of a Weibull or Exponential whose shape "
             "is known, use surpyval.weibayes(x, c, n, beta=...)."
         )
     if not np.any(rows.has_low):
         return (
-            f"{start}every unit was found failed and none is known to have "
-            "been running at any age, so the likelihood keeps increasing as "
+            f"{start}{_open_ended(rows)}"
+            "every unit was found failed and none is known to have been "
+            "running at any age, so the likelihood keeps increasing as "
             "every life shrinks. Give an age at which some units were still "
             "running (c=1), or between which they failed (c=2)."
         )
     if why == "covariates" and runs:
         one = len(runs) == 1
         listed = ", ".join(repr(run) for run in runs)
+        because, instead = f" ({words.because})", words.instead
+        if not running and words is not RATE:
+            # (none that is running is separated from the failures)
+            because = "" if rows.windows else f" ({_ONLY_FOUND_FAILED})"
+            if words is LIFE:
+                instead = (
+                    "Give an age at which some of its units were still "
+                    "running (c=1), or between which they failed (c=2), or "
+                    "give the parameter a value (fixed={...})."
+                )
         return (
             f"{start}the likelihood keeps increasing as the "
             f"{words.one if one else words.several} {listed} "
             f"grow{'s' if one else ''} without bound, so there is no best "
-            f"estimate ({words.because}). {words.instead}"
+            f"estimate{because}. {instead}"
         )
     if why == "flat":
         return (
@@ -1057,8 +1124,16 @@ def _message(
         )
     if np.any(rows.exact):
         what = f"{words.them} and one law reproduce every failure age exactly"
+    elif not rows.running:
+        # (none is running: the law can close on an age in every range)
+        what = (
+            f"{_open_ended(rows)}"
+            f"one age, moving with {words.them} as the model lets it, lies "
+            "in the range in which each unit failed"
+        )
     else:
         what = (
+            f"{_open_ended(rows)}"
             f"the ages and {words.them} together separate the units found "
             "failed from those still running"
         )

@@ -28,12 +28,13 @@ from surpyval.serialisation import (
 from surpyval.univariate.parametric.parametric import Parametric
 from surpyval.univariate.regression._summary import format_table
 from surpyval.utils.covariance_state import says_its_state
-from surpyval.utils.linalg import (
-    scale_free_hessian,
-    wald_bound_on_support,
-)
+from surpyval.utils.linalg import scale_free_hessian, wald_bound_on_support
 from surpyval.utils.model_data import RecurrentData, event_data
-from surpyval.utils.no_maximum import maximum_entry, restored_maximum
+from surpyval.utils.no_maximum import (
+    maximum_entry,
+    restored_gap,
+    restored_maximum,
+)
 from surpyval.utils.numeric import solve_bracketed
 from surpyval.utils.recurrent_data import notes_text
 from surpyval.utils.validation import (
@@ -79,6 +80,27 @@ _REPAIR_VALUES.update(
 )
 #: The public name of the repair values (``diagnose()``'s repair checks).
 REPAIR_VALUES = _REPAIR_VALUES
+
+
+#: What the printout says of a fit kept at an ordinary peak below a limit.
+_BELOW_A_LIMIT = (
+    "Maximum: local. The likelihood has no highest point on this data, and\n"
+    "      these are the estimates at an ordinary peak of it. See\n"
+    "      model.maximum_check()."
+)
+#: Why there is no likelihood-ratio test or interval of such a fit
+_NOT_THE_BEST = (
+    "the fit is a local maximum of a likelihood with no highest point, and a "
+    "likelihood ratio is taken from the highest"
+)
+
+#: What the printout says of a fit whose likelihood has no highest point.
+_NO_HIGHEST_POINT = (
+    "Maximum: local. Some item failed twice at one time, and the likelihood\n"
+    "      has no highest point then: it rises without limit for a repair as\n"
+    "      good as new and a hazard that is infinite at age 0. These are the\n"
+    "      usual estimates."
+)
 
 
 @dataclass(frozen=True)
@@ -1408,6 +1430,12 @@ class RenewalModel(
         # fit; "not applicable" for a model built from its parameters,
         # "unknown" for one restored from a dict saved without it.
         self.maximum = "not applicable"
+        # The most that the log-likelihood can be below its maximum, where
+        # that is proven (``maximum`` is then ``"verified"``)
+        self.maximum_gap: float | None = None
+        # Whether ``maximum`` is ``"local maximum"`` because the likelihood
+        # has no highest point (``_repair_proof``)
+        self._no_highest_point = False
 
     # -- serialisation -----------------------------------------------------
 
@@ -1461,8 +1489,10 @@ class RenewalModel(
             # What the Wald bounds need (null for a model with no
             # likelihood); optional on reading.
             "covariance": self._covariance_entry(),
-            **maximum_entry(self.maximum),
+            **maximum_entry(self.maximum, self.maximum_gap),
         }
+        if self._no_highest_point:
+            out["no_highest_point"] = True
         if getattr(self, "kijima_type", None) is not None:
             out["kijima_type"] = self.kijima_type
         if getattr(self, "m", None) is not None:
@@ -1488,6 +1518,8 @@ class RenewalModel(
         # likelihood, as a reloaded parametric model does not).
         out.how = model_dict.get("how", "from_params")
         out.maximum = restored_maximum(model_dict)
+        out.maximum_gap = restored_gap(model_dict)
+        out._no_highest_point = bool(model_dict.get("no_highest_point"))
         out._restore_covariance(
             model_dict,
             np.r_[float(out.restoration), np.asarray(out.model.params)],
@@ -2659,6 +2691,10 @@ class RenewalModel(
         if note:
             lines.append(note)
         lines.append(self._repair_line())
+        if self._no_highest_point:
+            lines.append(_NO_HIGHEST_POINT)
+        elif self.maximum == "local maximum":
+            lines.append(_BELOW_A_LIMIT)
         return "\n".join(lines) + notes_text(self)
 
     def _given_params(self) -> list:
@@ -2717,6 +2753,9 @@ class RenewalModel(
         ):
             var = float(cov[k, k])
             if k == 0 and self._edge_value() is not None:
+                if self.maximum == "local maximum":
+                    rows.append([value, np.nan, np.nan, np.nan])
+                    continue
                 warn_past_tested(alpha_ci, "lr", instead=ask_for_99_percent)
                 with ignoring_warnings():
                     cb = self.param_cb(
@@ -2955,7 +2994,11 @@ class RenewalModel(
                 alpha_ci,
                 bound,
                 name=name,
-                advice="method='lr' gives its profile-likelihood interval",
+                advice=(
+                    "a fit at a local maximum has no other interval for it"
+                    if self.maximum == "local maximum"
+                    else "method='lr' gives its profile-likelihood interval"
+                ),
             )
         self._check_fitted()
         if method == "parametric_bootstrap":
@@ -3522,6 +3565,12 @@ class RenewalModel(
             LikelihoodRegion,
         )
 
+        if self.maximum == "local maximum":
+            raise ValueError(
+                f"There is no likelihood-ratio bound here: {_NOT_THE_BEST}. "
+                "Use method='wald' (the bounds about this peak) or a "
+                "bootstrap."
+            )
         point = np.asarray(self._mle, dtype=float).tobytes()
         kept = self.__dict__.get("_lr_region_kept")
         if kept is not None and kept.point == point:
@@ -3575,7 +3624,13 @@ class RenewalModel(
         est, se = table.loc[name, ["estimate", "se"]].to_numpy()
         if np.isfinite(se):
             return ""
-        if self._restoration_at_edge():
+        if self._restoration_at_edge() and self.maximum == "local maximum":
+            note = (
+                f"Note: {name} = {est:.4g} is at the edge of its range, so it "
+                "has no standard error, and no interval at a local maximum; "
+                f"the others' are Wald intervals with {name} held there."
+            )
+        elif self._restoration_at_edge():
             note = (
                 f"Note: {name} = {est:.4g} is at the edge of its range, "
                 "so it has no standard error. Its interval is the "
@@ -3594,6 +3649,12 @@ class RenewalModel(
         """The repair tests' conclusion as the printed model shows it,
         with the two p-values. Never raises: a test that cannot be run
         is reported as not available."""
+        if self.maximum == "local maximum":
+            return textwrap.fill(
+                f"Repair test: not available ({_NOT_THE_BEST})",
+                width=70,
+                subsequent_indent="      ",
+            )
         try:
             result = self.repair_test()
         except Exception as error:  # pragma: no cover - defensive
@@ -3669,6 +3730,12 @@ class RenewalModel(
         ValueError
             For a model with no likelihood (built from parameters or
             restored from a dict).
+
+        Notes
+        -----
+        At a fit whose ``maximum`` is ``"local maximum"`` neither test is
+        available (``nan``, with one warning): the likelihood has no highest
+        value to take the ratio from.
 
         Examples
         --------
@@ -3749,7 +3816,7 @@ class RenewalModel(
             warnings.warn(
                 "The repair test is not available: {}. The other "
                 "results of the fit are unaffected.".format(
-                    "; ".join(f.message for f in failed)
+                    "; ".join(dict.fromkeys(f.message for f in failed))
                 ),
                 UserWarning,
                 stacklevel=caller_stacklevel(),
@@ -3859,9 +3926,17 @@ class RenewalModel(
         mle = self._mle_values()
         lower, upper = self._restoration_bounds
         boundary = value == lower or value == upper
-        fun, best_params = self._restricted_maximum(
-            value, self._restricted_starts(which)
+        why = (
+            f"the likelihood with {name} = {value:g} "
+            f"({hypothesis}) could not be maximised"
         )
+        fun, best_params = np.inf, mle
+        if self.maximum == "local maximum":
+            why = _NOT_THE_BEST
+        else:
+            fun, best_params = self._restricted_maximum(
+                value, self._restricted_starts(which)
+            )
         ll_full = -float(self._neg_ll(mle))
         if not np.isfinite(fun):
             nan_params = np.full(mle.size, np.nan)
@@ -3876,10 +3951,7 @@ class RenewalModel(
                 1,
                 np.nan,
                 boundary,
-                message=(
-                    f"the likelihood with {name} = {value:g} "
-                    f"({hypothesis}) could not be maximised"
-                ),
+                message=why,
             )
         ll_restricted = -float(fun)
         # The restricted model is nested: its maximum cannot exceed the

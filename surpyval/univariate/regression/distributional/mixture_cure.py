@@ -55,6 +55,7 @@ from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import refuses_other_letters
 
 from .._fit_skeleton import optimise_ph
+from .._log_age import name_of_ours, shown_name
 from .._no_maximum import (
     COVARIATES,
     UNPENALISED,
@@ -267,18 +268,17 @@ def _check_latency(latency: Any) -> None:
         ParametricFitter,
     )
 
-    name = getattr(latency, "name", None)
     if not isinstance(latency, ParametricFitter):
         raise ValueError(
             "MixtureCure takes the latency's distribution (Weibull, "
             "LogNormal, ...); got {!r}.".format(latency)
         )
-    if canonical_name(latency) not in LATENCIES:
+    if name_of_ours(latency) not in LATENCIES:
         raise ValueError(
             "Mixture-cure regression is not available with a {} latency: "
             "the time to failure of the susceptible units is one of {} "
             "(lifetimes on the positive half-line).".format(
-                name, ", ".join(LATENCIES)
+                shown_name(latency), ", ".join(LATENCIES)
             )
         )
 
@@ -455,7 +455,7 @@ class MixtureCureFitter(DistributionalFitter):
     def _model_class(self) -> Any:
         return MixtureCureModel
 
-    def _say_verdict(self, verdict: Any, values: dict) -> None:
+    def _say_verdict(self, verdict: Any, values: dict, data: Any) -> None:
         """As the family's, except where the only thing running off is
         the susceptible probability towards 1: the data then show no
         cured fraction, and the warning says so."""
@@ -481,7 +481,7 @@ class MixtureCureFitter(DistributionalFitter):
                 "longer".format(self.dist.latency.name),
             )
             return
-        super()._say_verdict(verdict, values)
+        super()._say_verdict(verdict, values, data)
 
     def _repr_details(self) -> list[str]:
         return [f"{self.dist.latency.name} latency"]

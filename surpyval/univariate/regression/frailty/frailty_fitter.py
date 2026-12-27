@@ -1125,6 +1125,7 @@ class FrailtyFitter(FitterRepr):
             n_weighted,
             held=held,
             floor=floor,
+            data=rows,
         )
         res = verdict.res
         no_maximum, derivatives = verdict.no_maximum, verdict.derivatives

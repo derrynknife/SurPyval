@@ -619,7 +619,7 @@ def _fit_margins(specs: list, data: Any, Zs: list) -> list:
     and the counts."""
     fitted = []
     for d, (margin, Zd) in enumerate(zip(specs, Zs)):
-        x, c, xl, xr, tl, tr = data.dimension(d)
+        x, c, xl, xr, tl, tr = data._as_given(d)
         interval = c == 2
         if interval.any():
             x = onp.column_stack(
@@ -683,6 +683,12 @@ class _Fit:
         held = onp.zeros(layout.size, dtype=bool)
         if self.how == "IFM":
             held[layout.n_cop :] = True
+            if self.dependence.W is None:
+                # (a proof that the fit is the best takes too long here:
+                # ``maximum_check``)
+                self.dependence.family._refuse_rows_that_run_off(
+                    dims, self.data.n
+                )
         found = search(layout, self.data, layout.values, cov, held)
         found, at_end = self._at_an_end(layout, found, cov, held)
         self.entries, values = layout.split(found.values)

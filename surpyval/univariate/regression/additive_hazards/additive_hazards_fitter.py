@@ -1407,7 +1407,7 @@ class AdditiveHazardsFitter(
         if level is not None:
             self._say_constant_as_high(data, params, level)
         elif verdict.no_maximum:
-            say_verdict(verdict)
+            say_verdict(verdict, data=data)
         elif (
             at is None
             and not self._warn_if_on_positivity_boundary(

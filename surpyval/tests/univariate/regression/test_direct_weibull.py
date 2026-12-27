@@ -66,7 +66,7 @@ def by_autograd(monkeypatch, fit):
     """The same fit with the information from autograd."""
     keep = skeleton.keep_information
 
-    def without(model, no_maximum, _, inv_trans, const, t, centring, solved):
+    def without(model, no_maximum, _, inv_trans, const, t, centring, *rest):
         fun = skeleton.make_objective(
             model.model,
             (
@@ -78,7 +78,7 @@ def by_autograd(monkeypatch, fit):
             const,
         )
         derivatives = skeleton.search_derivatives(fun, t)
-        assert solved is not None
+        assert rest[-1] is not None
         keep(model, no_maximum, derivatives, inv_trans, const, t, centring)
 
     with monkeypatch.context() as patch:

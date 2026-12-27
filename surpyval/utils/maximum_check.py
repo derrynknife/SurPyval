@@ -52,9 +52,11 @@ Both are asked only of a model fitted by one of the entry's ``measures``: a
 proof about the likelihood says nothing of a fit by spacings.
 
 A fit by another measure than a likelihood keeps ``maximum`` at ``"not
-applicable"``, which is a word about the likelihood. One that is proven when it
-is made sets ``model._proof``, a :class:`MaximumCheck`, which both answers read
-and which is saved with the model.
+applicable"``, but for one by spacings that is proven when it is made
+(``"verified"``). The measure is that of the method, whatever ``maximum``
+says. One of any measure that is proven when it is made can set
+``model._proof``, a :class:`MaximumCheck`, which both answers read and which is
+saved with the model.
 """
 
 import math
@@ -68,6 +70,7 @@ import numpy as np
 
 from surpyval.utils.aliases import is_own
 from surpyval.utils.errors import NotAvailable
+from surpyval.utils.no_maximum import STOPPED_SHORT
 from surpyval.utils.theorems import is_quoting, is_read
 
 #: What a fit can optimise, or solve, with the words for it.
@@ -139,6 +142,50 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
 _REGRESSION: tuple[ProofEntry, ...] = (
     ProofEntry(
         "ParametricRegressionModel",
+        exists="surpyval.univariate.regression._covered:baseline_exists",
+        check="surpyval.univariate.regression._covered:check_maximum",
+        theorem="surpyval.univariate.regression._covered:theorem_of_fit",
+        allows=("fixed",),
+    ),
+    ProofEntry(
+        "EquivalenceModel",
+        exists="surpyval.univariate._equivalence_proof:model_exists",
+        check="surpyval.univariate._equivalence_proof:model_check",
+        theorem="surpyval.univariate._equivalence_proof:theorem_of_fit",
+        allows=("distribution",),
+    ),
+    ProofEntry(
+        "ServiceAgeingModel",
+        exists="surpyval.univariate._service_proof:model_exists",
+        check="surpyval.univariate._service_proof:model_check",
+        theorem="surpyval.univariate._service_proof:theorem_of_fit",
+        allows=("fixed", "distribution"),
+    ),
+    ProofEntry(
+        "IntervalCoxPHModel",
+        exists="surpyval.univariate.regression._baseline_exists:"
+        "interval_cox_exists",
+        check="surpyval.univariate.regression.proportional_hazards."
+        "_profile_cover:maximum_check",
+        theorem="surpyval.univariate.regression._baseline_exists:"
+        "theorem_of_fit",
+    ),
+    ProofEntry(
+        "CoxNPMLEModel",
+        exists="surpyval.univariate.regression._baseline_exists:cox_exists",
+        check="surpyval.univariate.regression.proportional_hazards."
+        "_profile_cover:maximum_check",
+        theorem="surpyval.univariate.regression._baseline_exists:"
+        "theorem_of_fit",
+    ),
+    ProofEntry(
+        "ProportionalOddsModel",
+        exists="surpyval.univariate.regression._baseline_exists:odds_exists",
+        theorem="surpyval.univariate.regression._baseline_exists:"
+        "theorem_of_fit",
+    ),
+    ProofEntry(
+        "ParametricRegressionModel",
         exists="surpyval.univariate.regression._covering:exists",
         check="surpyval.univariate.regression._covering:check",
     ),
@@ -154,7 +201,33 @@ _NON_PARAMETRIC: tuple[ProofEntry, ...] = ()
 _RECURRENT: tuple[ProofEntry, ...] = (
     ProofEntry(
         "ParametricRecurrenceModel",
-        exists="surpyval.recurrent.parametric.software_growth:growth_exists",
+        exists="surpyval.recurrent._maximum_checks:intensity_exists",
+        check="surpyval.recurrent._maximum_checks:intensity_check",
+        theorem="surpyval.recurrent._maximum_checks:theorem_of_fit",
+    ),
+    ProofEntry(
+        "ParametricRecurrenceModel",
+        exists="surpyval.recurrent._maximum_checks:closest_exists",
+        check="surpyval.recurrent._maximum_checks:closest_check",
+        measures=("MSE",),
+    ),
+    ProofEntry(
+        "LittlewoodVerrallModel",
+        exists="surpyval.recurrent._maximum_checks:gaps_exist",
+        check="surpyval.recurrent._maximum_checks:gaps_check",
+        theorem="surpyval.recurrent._maximum_checks:theorem_of_gaps",
+    ),
+    ProofEntry(
+        "DiscreteGrowthModel",
+        exists="surpyval.recurrent._maximum_checks:stages_exist",
+        check="surpyval.recurrent._maximum_checks:stages_check",
+        theorem="surpyval.recurrent._maximum_checks:theorem_of_stages",
+    ),
+    ProofEntry(
+        "RenewalModel",
+        exists="surpyval.recurrent.renewal._maximum:exists",
+        check="surpyval.recurrent.renewal._maximum:check",
+        theorem="surpyval.recurrent.renewal._maximum:theorem_of_fit",
     ),
 )
 
@@ -162,10 +235,48 @@ _RECURRENT: tuple[ProofEntry, ...] = (
 _MULTI_STATE: tuple[ProofEntry, ...] = ()
 
 # -- copulas and other multivariate models
-_COPULAS: tuple[ProofEntry, ...] = ()
+_COPULAS: tuple[ProofEntry, ...] = tuple(
+    ProofEntry(
+        name,
+        exists="surpyval.multivariate.parametric.copula._existence:exists",
+        check=(
+            "surpyval.multivariate.parametric.copula._on_request:maximum_check"
+        ),
+        theorem="surpyval.multivariate.parametric.copula._on_request:theorems",
+    )
+    for name in ("CopulaModel", "CopulaRegressionModel")
+)
 
 # -- degradation and joint models
-_DEGRADATION_AND_JOINT: tuple[ProofEntry, ...] = ()
+_DEGRADATION_AND_JOINT: tuple[ProofEntry, ...] = (
+    ProofEntry(
+        "WienerProcessModel",
+        exists="surpyval.degradation._maximum_answers:process_exists",
+        check="surpyval.degradation._maximum_answers:process_check",
+        theorem="surpyval.degradation._maximum_answers:process_theorem",
+    ),
+    ProofEntry(
+        "GammaProcessModel",
+        exists="surpyval.degradation._maximum_answers:process_exists",
+        check="surpyval.degradation._maximum_answers:process_check",
+        theorem="surpyval.degradation._maximum_answers:process_theorem",
+    ),
+    ProofEntry(
+        "DestructiveDegradationModel",
+        exists="surpyval.degradation._maximum_answers:destructive_exists",
+        theorem="surpyval.degradation._maximum_answers:destructive_theorem",
+    ),
+    ProofEntry(
+        "DegradationModel",
+        exists="surpyval.degradation._maximum_answers:population_exists",
+        # (the likelihood is that of the paths, and not of the life's law)
+        allows=("distribution",),
+    ),
+    ProofEntry(
+        "JointModel",
+        exists="surpyval.univariate.joint._exists:exists",
+    ),
+)
 
 # -- other measures: MPS, MSE, MPP, MOM, estimating equations
 _OTHER_MEASURES: tuple[ProofEntry, ...] = ()
@@ -241,6 +352,9 @@ def _grounds(theorem: str) -> str:
     return "argued: the proof is not written out yet"
 
 
+#: In place of the better parameters of an answer that was read back
+_NOT_KEPT = "not kept with the saved model"
+
 #: The answers that say of the fit itself what it is.
 SETTLED = ("proven", "peak", "root")
 #: Those that only estimating equations have, and those that they do not.
@@ -268,6 +382,8 @@ class MaximumCheck:
         - ``"exists"``: it is shown that some parameter values are the
           best, but not that the fit's are.
         - ``"beaten"``: ``params`` are better than the fit's, by ``by``.
+          Without ``params``, better ones are shown to exist, by ``by`` or
+          more, and cannot be named in the model's own parameters.
         - ``"none"``: it is shown that no parameter values are the best:
           others are always better.
         - ``"not known"``: none of these, and ``why`` says what is in the
@@ -280,10 +396,13 @@ class MaximumCheck:
         With ``"proven"``, the most that any parameter values can be better
         by, in the units of ``measure``.
     by : float or None
-        With ``"beaten"``, how much better ``params`` are.
+        With ``"beaten"``, how much better ``params`` are; without
+        ``params``, how much better others are at least.
     params : object
         With ``"beaten"``, the better parameters, in the order of the
         model's own; by part, a dictionary, for a model fitted in parts.
+        ``None`` where they are not named (of a part too). A saved model
+        does not keep them: read back, the words that say so are here.
     distance : float or None
         With ``"peak"`` and ``"root"``, the most that any estimate can be
         from it, in standard errors, where that is known.
@@ -403,10 +522,18 @@ class MaximumCheck:
         why: str = "",
         exists: "bool | None" = None,
     ) -> "MaximumCheck":
-        """``params`` are better than the fit's by ``by``."""
+        """``params`` are better than the fit's by ``by``. Where better ones
+        are shown to exist but cannot be named, ``params`` is ``None``, ``by``
+        is the least that they are better by, and ``why`` says how that is
+        known."""
         if not by > 0:
             raise ValueError(
                 f"by must be above 0, how much better params are; got {by!r}."
+            )
+        if params is None and not why:
+            raise ValueError(
+                "why must say how it is known that better parameters exist, "
+                "where params does not name them."
             )
         return cls("beaten", exists, by=float(by), params=params, why=why)
 
@@ -426,14 +553,20 @@ class MaximumCheck:
         if self.status == "proven" and self.maximum_exists is None:
             # (short of the best by no more than that, if there is one)
             answer = "no other values are better by more than the gap"
+        unnamed = self.status == "beaten" and self.params is None
+        if unnamed:
+            answer = "better parameter values than the fit's exist"
         if self.gap is not None:
             answer += f", within {self.gap:.3g}"
         if self.by is not None:
-            answer += f", by {self.by:.6g}"
+            answer += f", by {self.by:.6g}" + (" or more" if unnamed else "")
         if self.distance is not None:
             answer += f", within {self.distance:.3g} standard errors"
-        if self.status not in ("beaten", "not known"):
+        if unnamed or self.status not in ("beaten", "not known"):
+            # (better parameters that are named can be tried)
             answer += f", {_grounds(self.theorem)}"
+        if unnamed:
+            answer += "; they are not named"
         if self.status == "exists" and _STOPPED_SHORT in self.why:
             answer += "; this fit stopped short of it"
         elif self.status == "exists":
@@ -507,7 +640,10 @@ def measure_of(model: Any) -> "str | None":
         return None
     own = getattr(model, "_optimises", None)
     if state != "not applicable":
-        return own or "likelihood"
+        # (a fit by spacings has such a state too, where it is proven)
+        how = getattr(model, "method", None)
+        by_another = isinstance(how, str) and how in MEASURES
+        return str(how) if by_another else own or "likelihood"
     parts = _fitted_apart(model)
     if parts:
         # (of a model whose parts were fitted by another measure, its own)
@@ -848,6 +984,11 @@ _STOPPED_SHORT = (
     "this fit stopped short of it, at the limit of its parameters: try "
     "another start (init)"
 )
+_UNBEATEN = (
+    "this fit ended at a limit of the family, and no other start that it "
+    "tried ended higher: the best may be hardly better than the limit, or "
+    "was not found"
+)
 _TWO_MEASURES = "its parts were fitted by different measures"
 _CHANGED = (
     "the parameters were changed after the fit, and what was found is not "
@@ -911,9 +1052,12 @@ def maximum_check(model: Any) -> MaximumCheck:
         and gap is not None
         and only_own_laws(model)
     ):
-        answer = MaximumCheck.proven(
-            gap, "worked out when the model was fitted", exists=None
-        )
+        why = "worked out when the model was fitted"
+        other = getattr(getattr(model, "dist", None), "_as_good", None)
+        other = None if other is None else other(model)
+        if other is not None:
+            why += f", and the parameters {np.asarray(other)} are as good"
+        answer = MaximumCheck.proven(gap, why, exists=None)
         answer = replace(answer, theorem=_theorem(model, measure))
     elif proof is not None and proof.status in SETTLED:
         answer = proof
@@ -926,7 +1070,12 @@ def maximum_check(model: Any) -> MaximumCheck:
             "Please report it, with the data."
         )
     answer = _agreed(answer, known)
-    if answer.status == "exists" and model.maximum == "no finite maximum":
+    short = getattr(model, "_stopped_short", "")
+    if answer.status == "exists" and short == "unbeaten":
+        answer = replace(answer, why=_both(_UNBEATEN, answer.why))
+    elif answer.status == "exists" and (
+        short or model.maximum == "no finite maximum"
+    ):
         answer = replace(answer, why=_both(_STOPPED_SHORT, answer.why))
     return replace(answer, measure=measure)
 
@@ -996,9 +1145,12 @@ def _slow(model: Any, measure: str) -> MaximumCheck:
         )
     answer = MaximumCheck.not_known("")
     for path in checks:
-        answer = _function(path)(model)
-        if answer.status != "not known":
-            break
+        found = _function(path)(model)
+        if found.status != "not known":
+            return found
+        # (the proof of the model's own family is asked first: its reason
+        # says more than that of a general one)
+        answer = answer if answer.why else found
     return answer
 
 
@@ -1113,7 +1265,7 @@ def check_parts(model: Any) -> MaximumCheck:
         )
     checks = {name: maximum_check(part) for name, part in parts.items()}
     answer = _checked_parts(checks)
-    if answer.status in ("not known", "beaten"):
+    if answer.status == "not known":
         return answer
     # those of the parts that the answer is about
     of = {k: c for k, c in checks.items() if c.status == answer.status}
@@ -1154,8 +1306,10 @@ def _checked_parts(checks: "dict[Any, MaximumCheck]") -> MaximumCheck:
         return MaximumCheck.root("each part is at a root of its equations")
     if "beaten" in found:
         better = {k: c for k, c in checks.items() if c.status == "beaten"}
+        params = {name: check.params for name, check in better.items()}
+        named_ones = any(value is not None for value in params.values())
         return MaximumCheck.beaten(
-            {name: check.params for name, check in better.items()},
+            params if named_ones else None,
             sum(float(check.by or 0.0) for check in better.values()),
             named("beaten"),
             exists=every,
@@ -1213,6 +1367,10 @@ def existence_entry(model: Any) -> dict:
             and (value != "" or field.name == "exists_theorem")
             and field.name not in ("params", "measure")
         }
+        if proof.params is not None:
+            out["maximum_check"]["params"] = _NOT_KEPT
+    if short := getattr(model, "_stopped_short", ""):
+        out["stopped_short"] = short
     try:
         known = existence(model)
     except Exception:
@@ -1261,6 +1419,8 @@ def _read_check(entry: Any) -> MaximumCheck:
     settled = {"exists": True, "root": True, "none": False}
     if status in settled and exists is not settled[status]:
         raise refuse(f"says {status!r} and maximum_exists {exists!r}")
+    if entry.get("params") not in (None, _NOT_KEPT):
+        raise refuse(f"can say of params only that they are {_NOT_KEPT!r}")
     names = ("why", "region", "theorem")
     texts = {name: entry.get(name, "") for name in names}
     there_is = entry.get("exists_theorem")
@@ -1274,6 +1434,7 @@ def _read_check(entry: Any) -> MaximumCheck:
         gap=entry.get("gap"),
         by=entry.get("by"),
         distance=entry.get("distance"),
+        params=entry.get("params"),
         exists_theorem=there_is,
         **texts,
     )
@@ -1290,8 +1451,16 @@ def restore_existence(model: Any, model_dict: dict) -> None:
         )
     proof = model_dict.get("maximum_check")
     check = None if proof is None else _read_check(proof)
+    short = model_dict.get("stopped_short", "")
+    if short and short not in STOPPED_SHORT:
+        raise ValueError(
+            f"The serialised 'stopped_short' must be one of "
+            f"{list(STOPPED_SHORT)}; got {short!r}."
+        )
     try:
         model._read_back = True
+        if short:
+            model._stopped_short = short
         if check is not None:
             model._proof = check
         if exists is not None:

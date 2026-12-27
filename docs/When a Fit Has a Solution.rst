@@ -69,6 +69,7 @@ There can be more than one solution:
 *A lower peak* is not a solution, though a search can stop there. A fit whose
 ``maximum`` is ``"verified"`` was found to be a solution: no parameters are more
 likely (by more than :math:`10^{-6}` in the log-likelihood).
+:doc:`proofs/number_of_peaks` says how many peaks there can be.
 
 One description for all data
 ----------------------------
@@ -281,6 +282,7 @@ of each are in the tables under "What is in the package" and in
    * - Gompertz
      - No condition is worked out in advance. With late entry, on failures and
        running units, a fit that has a solution is shown to be it, by an argument.
+       In other windows, or with other rows, a ceiling shows it for most data.
    * - Gamma, Beta, BirnbaumSaunders, InverseGaussian
      - Not known. *None* where one time explains every row, or where the units
        were all seen through one window and looked at once, at one age.
@@ -325,7 +327,7 @@ Three examples:
     :hide-output:
 
     assert surv.Weibull.fit([100, 40, 150], c=[0, 1, 1]).maximum == "verified"
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     try:
         surv.Weibull.fit([100, 40], c=[0, 1])
     except ValueError as error:

@@ -752,3 +752,239 @@ def test_generalized_gamma_through_the_lognormal(Q):
             _surpyval_ll(dist, arrays, up) - _surpyval_ll(dist, arrays, down)
         ) / (2 * h)
         assert float(kw[name].grad) == pytest.approx(fd, rel=1e-5, abs=1e-6)
+
+
+# (family, parameters, row, log-likelihood and its slopes): each row ``(xl,
+# xr, c, tl, tr)``, worked out with 60 digits (mpmath)
+FAR_ROWS = [
+    (
+        "Gamma",
+        (400.0, 80.0),
+        (24.25, INF, 1, 24.0, INF),
+        [-15.867944293503697, 0.010354273894060543, -0.24995759599352932],
+    ),
+    (
+        "Gamma",
+        (400.0, 80.0),
+        (24.25, 24.25, 0, 24.0, INF),
+        [-11.716006340837849, 0.009705982303539607, -0.23422633478201652],
+    ),
+    (
+        "Gamma",
+        (400.0, 80.0),
+        (24.0, 24.25, -1, 24.0, INF),
+        [
+            -1.284219860676172e-07,
+            -1.3297165031457509e-09,
+            3.210005297135234e-08,
+        ],
+    ),
+    (
+        "Gamma",
+        (4.0, 0.8),
+        (1000.0, INF, 1, -INF, INF),
+        [-781.7341719483392, 5.4297471822610754, -996.2546933373751],
+    ),
+    (
+        "Gamma",
+        (4.0, 0.8),
+        (1010.0, INF, 1, 1000.0, INF),
+        [-7.9701861821619655, 0.009937893098994972, -9.999953474303348],
+    ),
+    (
+        "Gamma",
+        (400.0, 80.0),
+        (-INF, 0.5, -1, -INF, INF),
+        [-564.8438633735894, -2.3041106449867317, 4.501384194956559],
+    ),
+    (
+        "Gamma",
+        (4.0, 0.8),
+        (-INF, 1e-80, -1, -INF, INF),
+        [-740.8978577936994, -185.93606865926967, 5.0],
+    ),
+    (
+        "GeneralizedGamma",
+        (1.6, 0.1, 0.5),
+        (60.0, INF, 1, -INF, INF),
+        [
+            -1043383.175533049,
+            5217099.789154233,
+            130132444.8964693,
+            -21853010.77837787,
+        ],
+    ),
+    (
+        "GeneralizedGamma",
+        (1.6, 0.1, -0.5),
+        (-INF, 0.5, -1, -INF, INF),
+        [
+            -381525.8580021562,
+            -1907798.1117460178,
+            43748618.61027968,
+            7223670.767302583,
+        ],
+    ),
+    (
+        "Gamma",
+        (25.0, 5.0),
+        (4.8, INF, 1, -INF, INF),
+        [-0.5905883845206914, 0.14447337842199787, -0.703116159146236],
+    ),
+    (
+        "Gamma",
+        (25.0, 5.0),
+        (-INF, 4.8, -1, -INF, INF),
+        [-0.8074390692864515, -0.17945885165739406, 0.8733817944893335],
+    ),
+]
+
+
+def _row(row, dtype=F64):
+    xl, xr, c, tl, tr = row
+    return spt.targets(
+        x=[[xl, xr] if c == 2 else xr if c == -1 else xl],
+        c=[c],
+        tl=[tl],
+        tr=[tr],
+        dtype=dtype,
+    )
+
+
+def _value_and_slopes(dist, target, params, dtype=F64, **kwargs):
+    given = [torch.tensor(p, dtype=dtype, requires_grad=True) for p in params]
+    named = dict(zip(dist.parameter_names, given))
+    loss = spt.nll(dist, target, named, reduction="sum", **kwargs)
+    loss.backward()
+    return [-loss.item()] + [-p.grad.item() for p in given]
+
+
+@pytest.mark.parametrize("name, params, row, right", FAR_ROWS)
+def test_a_gamma_far_in_a_tail_and_at_the_mode_2399(name, params, row, right):
+    # The incomplete gamma functions round to 0 far in a tail (a late entry,
+    # an age in small units), and their log was -inf, or NaN beside another
+    # such. The last two are at beta x = alpha - 1, the mode, where the
+    # value was right and both slopes NaN.
+    found = _value_and_slopes(getattr(sp, name), _row(row), params)
+    np.testing.assert_allclose(found, right, rtol=1e-9, atol=1e-13)
+
+
+def test_a_gamma_variable_near_the_largest_number_2399():
+    # the row says nothing (S is 1), but the slope of its log F in Q is
+    # infinite, and 0 times that was NaN
+    given = [
+        torch.tensor(v, dtype=torch.float32, requires_grad=True)
+        for v in (1.0276, 0.0378, -1.3)
+    ]
+    for more in ([], [3.0]):
+        loss = spt.nll(
+            sp.GeneralizedGamma,
+            spt.targets(
+                x=[0.214415, *more],
+                c=[1] * (1 + len(more)),
+                tl=[0.161065] + [-INF] * len(more),
+                dtype=torch.float32,
+            ),
+            dict(zip(("mu", "sigma", "Q"), given)),
+            reduction="sum",
+        )
+        slopes = torch.autograd.grad(loss, given)
+        assert torch.isfinite(torch.stack([loss, *slopes])).all()
+        if not more:
+            assert [loss.item(), *slopes] == [0.0] * 4
+
+
+def test_a_gamma_row_in_the_tail_leaves_the_others_alone_2399():
+    x = [2.0, 5.0, 24.25, 7.0]
+    c, tl = [0, 1, 1, -1], [-INF, 1.0, 24.0, -INF]
+    params = {
+        "alpha": torch.full((4,), 400.0, dtype=F64, requires_grad=True),
+        "beta": torch.full((4,), 80.0, dtype=F64, requires_grad=True),
+    }
+    each = spt.nll(
+        sp.Gamma, spt.targets(x=x, c=c, tl=tl), params, reduction="none"
+    )
+    for k in range(4):
+        alone = spt.nll(
+            sp.Gamma,
+            spt.targets(x=x[k], c=c[k], tl=tl[k]),
+            {"alpha": 400.0, "beta": 80.0},
+        )
+        assert each[k].item() == pytest.approx(alone.item(), rel=1e-14)
+    each.sum().backward()
+    for value in params.values():
+        assert torch.isfinite(value.grad).all()
+
+
+# A Gumbel at whose entry the cumulative hazard is no double (or no single)
+@pytest.mark.parametrize(
+    "dtype, entry, params, right",
+    [
+        (F64, 24.0, (5.0, 0.025), [0.1339023408, 49.7542626952, 148.28680749]),
+        (torch.float32, 60.0, (5.0, 0.3), None),
+    ],
+)
+def test_a_unit_sure_to_fail_says_nothing_2399(dtype, entry, params, right):
+    x, c = [4.9, 5.0, 5.02], [0, 0, 1]
+    without = _value_and_slopes(
+        sp.Gumbel, spt.targets(x=x, c=c), params, dtype
+    )
+    late = spt.targets(
+        x=[*x, entry + 0.2], c=[*c, -1], tl=[-INF] * 3 + [entry]
+    )
+    found = _value_and_slopes(sp.Gumbel, late, params, dtype)
+    np.testing.assert_allclose(found, without, rtol=1e-6)
+    if right is not None:
+        np.testing.assert_allclose(found, right, rtol=1e-8)
+    # alone in its batch: 0, with slopes of 0
+    alone = _row((entry, entry + 0.2, -1, entry, INF))
+    assert _value_and_slopes(sp.Gumbel, alone, params, dtype) == [0.0] * 3
+
+
+def test_a_mixture_with_a_unit_sure_to_fail_2399():
+    mu = torch.tensor([[5.0, 10.0]], dtype=F64, requires_grad=True)
+    sigma = torch.tensor([[0.02, 0.015]], dtype=F64, requires_grad=True)
+    logits = torch.zeros((1, 2), dtype=F64, requires_grad=True)
+
+    def of(target):
+        rows = len(target.xl)
+        loss = spt.nll(
+            sp.Gumbel,
+            target,
+            {"mu": mu.expand(rows, -1), "sigma": sigma.expand(rows, -1)},
+            mixture=logits.expand(rows, -1),
+            reduction="sum",
+        )
+        slopes = torch.autograd.grad(loss, [mu, sigma, logits])
+        return [loss.item(), *torch.cat(slopes).ravel().tolist()]
+
+    x, c = [4.99, 5.01, 10.0], [0, 0, 1]
+    late = spt.targets(x=[*x, 24.2], c=[*c, -1], tl=[-INF] * 3 + [24.0])
+    without = of(spt.targets(x=x, c=c))
+    assert np.all(np.isfinite(without))
+    np.testing.assert_allclose(of(late), without, rtol=1e-12)
+    assert of(_row((24.0, 24.2, -1, 24.0, INF))) == [0.0] * 7
+
+
+@pytest.mark.parametrize("Q", [0.0, 0.001, 0.05, -0.001, -0.05])
+@pytest.mark.parametrize("c", [1, -1])
+def test_a_generalized_gamma_at_an_age_of_exp_mu_2416(Q, c):
+    # (where abs(zeta) is 0, and its slope was taken as 0)
+    def of(age):
+        given = [
+            torch.tensor(v, dtype=torch.float64, requires_grad=True)
+            for v in (0.0, 0.5, Q)
+        ]
+        loss = spt.nll(
+            sp.GeneralizedGamma,
+            spt.targets(x=[age], c=[c]),
+            dict(zip(("mu", "sigma", "Q"), given)),
+            reduction="sum",
+        )
+        slopes = torch.autograd.grad(loss, given)
+        return np.array([loss.item(), *(v.item() for v in slopes)])
+
+    beside = (of(1 - 1e-6) + of(1 + 1e-6)) / 2
+    np.testing.assert_allclose(of(1.0), beside, rtol=1e-8, atol=1e-9)
+    if Q == 0:
+        assert of(1.0)[1] == pytest.approx(-c * 1.5957691216057308, rel=1e-12)
