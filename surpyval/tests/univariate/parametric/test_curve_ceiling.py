@@ -214,7 +214,8 @@ def test_a_fit_on_its_way_to_a_limit_is_not_called_proven():
         warnings.simplefilter("ignore")
         model = sp.Weibull.fit(**data)
     assert model.maximum == "no finite maximum"
-    assert model.maximum_check().status == "not known"
+    # (by proofs/truncated: these data have none)
+    assert model.maximum_check().status == "none"
 
 
 def test_the_work_is_limited_and_more_is_done_on_request():

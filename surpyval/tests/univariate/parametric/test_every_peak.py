@@ -9,6 +9,7 @@ import pytest
 
 import surpyval as sp
 from surpyval.univariate.parametric.fitters import _one_curve as oc
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 mp = pytest.importorskip("mpmath")
 
@@ -386,10 +387,9 @@ def test_a_likelihood_next_to_1_is_no_peak():
         "tl": [7.89222, 2.31886, 7.90385],
         "tr": [inf, 9655.98854, 102.74829],
     }
-    with pytest.warns(UserWarning, match="No finite maximum") as said:
-        model = sp.Gompertz.fit(**data)
-    assert len(said) == 1 and "falls to 0" in str(said[0].message)
-    assert model.maximum == "no finite maximum"
+    # (any age after 114.67 and up to 130.61 explains every row)
+    with pytest.raises(NoFiniteMaximumError, match="a single failure time"):
+        sp.Gompertz.fit(**data)
 
 
 def test_a_peak_whose_grid_point_has_no_best_rate():

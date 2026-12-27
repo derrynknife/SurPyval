@@ -573,12 +573,11 @@ def test_a_proven_fit_names_its_theorem(fit, theorem):
     text = repr(answer)
     if theorem:
         # (the ceiling is for the best one; that there is one is by the rows)
-        there_is = (
-            f"proven ({PAGE}The" if theorem.startswith(PAGE) else "argued:"
-        )
+        told = answer.exists_theorem or answer.theorem
+        there_is = f"proven ({told}"
         assert f", proven\nA best one exists: yes, {there_is}" in text
         assert f"Theorem          : {answer.theorem}\n" in text
-        assert ("argued" in text) is (not theorem.startswith(PAGE))
+        assert "argued" not in text
     else:
         said = "argued: the proof is not written out yet\n"
         assert text.count(said) == 2 and "proven" not in text
