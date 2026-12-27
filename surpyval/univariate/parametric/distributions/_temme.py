@@ -382,7 +382,9 @@ def _log_bracket(w: Boxable, Q: Boxable) -> tuple[Boxable, Boxable, Boxable]:
     eta = y * root * onp.sqrt(2.0)
     upper = zeta >= 0
     sign = np.where(upper, 1.0, -1.0)
-    bracket = 0.5 * _erfcx(np.abs(zeta)) + sign * Q * _sum(eta, Q) / _SQRT_2PI
+    # (autograd takes the slope of abs at 0 as 0: there it is zeta itself)
+    size = np.where(zeta == 0, zeta, np.abs(zeta))
+    bracket = 0.5 * _erfcx(size) + sign * Q * _sum(eta, Q) / _SQRT_2PI
     return np.log(bracket), upper, hy
 
 

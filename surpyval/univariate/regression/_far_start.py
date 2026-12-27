@@ -67,6 +67,7 @@ from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 from surpyval.utils.weights import as_weighted
 
+from ._log_age import name_of_ours
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
     PROPORTIONAL_HAZARD,
@@ -341,7 +342,7 @@ def contained_fits(
     or made all the same with ``anyway`` (:func:`_fitted`)."""
     import surpyval as sp
 
-    known = _CONTAINED.get(getattr(dist, "name", ""), {}).get(kind)
+    known = _CONTAINED.get(name_of_ours(dist), {}).get(kind)
     if known is None:
         return None
     family = {

@@ -28,6 +28,7 @@ from .._fit_skeleton import (
     optimise_ph,
     uniform_draws,
 )
+from .._log_age import name_of_ours
 from .._regression_fitter import LogLinearRegressionFitter
 from ..kinds import PROPORTIONAL_HAZARD
 from ..parametric_regression_model import ParametricRegressionModel
@@ -113,8 +114,8 @@ def _small_on_log_scale(
 def _log_baseline(dist: Any, params: Any, hazard: bool) -> Callable | None:
     """The log of a Weibull's or a Gumbel's cumulative hazard (or ``hazard``
     rate) as a function of ``x``, which overflows nowhere; ``None`` for any
-    other ``dist``."""
-    name = getattr(dist, "name", "")
+    other ``dist``, a user's own of that name among them."""
+    name = name_of_ours(dist)
     if name not in ("Weibull", "Gumbel") or is_discrete(dist):
         return None
 

@@ -295,7 +295,7 @@ Keys any model writes when they apply
      - A regression model fitted with ``center=True``: the covariate
        values its baseline is at.
    * - ``maximum_gap``
-     - A fit proven to be the maximum of its likelihood: the most its
+     - A ``"verified"`` fit, whose ceiling was worked out: the most its
        log-likelihood can be below the highest there is, at most 0.000001
        (0 for an exact formula; times the mean weight, for a fit with
        weights ``w``). Without it, a ``maximum`` of
@@ -307,6 +307,18 @@ Keys any model writes when they apply
        hazard is 0: the time of the observation that holds it there. Its
        standard errors are approximate. SurPyval 0.35 and earlier ignore
        it.
+   * - ``maximum_exists``
+     - A fit that is not ``"verified"``, where it is shown that
+       there is one (``true``) or that there is none (``false``):
+       ``model.maximum_exists``. Not written where another key says it
+       (``maximum``, ``no_highest_point``). SurPyval 0.35 and earlier ignore
+       it.
+   * - ``maximum_exists_why``
+     - With ``maximum_exists``, the reason in words.
+   * - ``maximum_check``
+     - A fit by another measure than a likelihood, shown to be the best when
+       it was made: what ``model.maximum_check()`` returns, as a dictionary, without
+       the measure.
    * - ``no_highest_point``
      - A fit with an offset, a mixture, or a ``ChangePoint`` fit that
        estimated ``tau``, whose ``maximum`` is ``"local maximum"`` because
@@ -342,7 +354,8 @@ it:
      - The sample size used by ``bic`` and ``aic_c``.
    * - ``maximum``
      - Whether the fit reached a maximum of the likelihood: ``"verified"``
-       (proven), ``"not proven"`` (it passed the checks made at the fit),
+       (the most that any others can be better by was worked out),
+       ``"not proven"`` (it passed the checks made at the fit),
        ``"local maximum"`` (an additive hazards fit, a fit with an offset,
        a mixture or a change point at an estimated time whose likelihood has
        no highest point, or a distribution, an ``ExpoWeibull`` say, that a

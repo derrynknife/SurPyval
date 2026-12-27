@@ -13,6 +13,8 @@ the data do not refuse.
 
 from __future__ import annotations
 
+import copy
+import functools
 from collections.abc import Callable, Collection
 from fractions import Fraction
 from typing import Any, NamedTuple
@@ -24,7 +26,7 @@ from surpyval.univariate.parametric.fitters._truncated_maximum import (
     own_end_proves_none,
 )
 from surpyval.univariate.parametric.fitters.runaway import search_derivatives
-from surpyval.utils.aliases import canonical_name
+from surpyval.utils.aliases import canonical_name, is_own, ours_behind
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
@@ -32,6 +34,8 @@ from surpyval.utils.no_maximum import (
     fitted_anyway,
     late_entry_advice,
     maximum_warnings_quiet,
+    reason_of,
+    warn_as_of_ours,
 )
 from surpyval.utils.no_maximum_proof import (
     Model,
@@ -44,6 +48,7 @@ from surpyval.utils.no_maximum_proof import (
 from surpyval.utils.windowed_maximum_proof import windowed_proof
 
 from ._held_logistic import outrun
+from ._log_age import name_of_ours
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
     PROPORTIONAL_HAZARD,
@@ -116,6 +121,11 @@ _LOG_CONCAVE = (
 )
 
 
+#: The baselines with one parameter, the log of a rate that a linear
+#: predictor adds to (a Rayleigh's: that of the squared age).
+_ONE_RATE = ("Exponential", "Rayleigh")
+
+
 def refusal_wanted() -> bool:
     """Whether data with no maximum are to be refused: not inside
     :func:`~surpyval.utils.no_maximum.fit_anyway`, nor where the caller
@@ -140,6 +150,50 @@ class Answer(NamedTuple):
     #: that none of the family is, where the data do not settle whether one
     #: of the family is better.
     to_beat: float | None = None
+
+
+def _behind(fitter: Any) -> Any:
+    """SurPyval's regression behind ``fitter``, one of the user's own class
+    or of a distribution of their own; ``None`` where there is none."""
+    ours = ours_behind(fitter.dist)
+    if ours is None or ours.k != fitter.dist.k:
+        return None
+    behind = copy.copy(fitter)
+    behind.__class__ = next(
+        cls
+        for cls in type(fitter).__mro__
+        if cls.__module__.startswith("surpyval.")
+    )
+    behind.dist = ours
+    return behind
+
+
+def _or_told(refuse: Callable[..., Answer]) -> Callable[..., Answer]:
+    """``refuse``, for a fitter that is not SurPyval's all through: refused
+    only by what holds of any baseline in a regression of ours, and told,
+    in a warning, where ours behind it would be refused."""
+
+    @functools.wraps(refuse)
+    def wrapper(fitter: Any, *args: Any, **kwargs: Any) -> Answer:
+        if is_own(fitter):
+            return refuse(fitter, *args, **kwargs)
+        ours, answer = _behind(fitter), Answer()
+        if type(fitter).__module__.startswith("surpyval."):
+            answer = refuse(fitter, *args, **kwargs)
+        if ours is not None:
+            try:
+                refuse(ours, *args, **kwargs)
+            except NoFiniteMaximumError as refusal:
+                known = (
+                    "in this regression the likelihood has no maximum on "
+                    f"this data: {reason_of(str(refusal))}"
+                )
+                theirs = fitter._repr_name()
+                law = canonical_name(ours.dist)
+                warn_as_of_ours(law, known, theirs, "model")
+        return answer
+
+    return wrapper
 
 
 # -- the refusal --------------------------------------------------------------
@@ -186,6 +240,20 @@ def truncated_answer(rows: Rows, model: Model) -> Proof | None:
     return windowed_proof(model, rows) if rows.windows else None
 
 
+#: A Gompertz's proportional hazards, on failures and running units watched
+#: from the start. The log hazard is ``w = a + s x + gamma'Z``, with a shape
+#: ``s`` of either sign, and the log-likelihood the failures' ``w`` less the
+#: integral of ``exp(w)`` over each unit's time: concave. Along a direction
+#: ``(da, ds, dgamma)`` it never falls only if ``dw`` is 0 at each failure
+#: and at most 0 over all of each unit's time. With ``ds >= 0`` that is so
+#: where it is at most 0 at the end of the time, which is what
+#: ``no_maximum_proof`` looks for with the age itself for ``y``. With ``ds <
+#: 0`` a failure's ``dw`` would be above 0 before it. And such a direction
+#: raises it, as the integral falls. Without one there is a maximum.
+#: (Held coefficients only add a number to each ``w``.)
+_GOMPERTZ_WATCHED = Model(True, True, False, True, concave=True)
+
+
 def _model_of(
     kind: str, name: str, fitter: Any, fixed: dict, rows: Rows
 ) -> Model:
@@ -199,6 +267,10 @@ def _model_of(
         names[i] in fixed for i in entry[0]
     )
     free = constant and not any(name in fixed for name in names)
+    if free and (kind, name) == (PROPORTIONAL_HAZARD, "Gompertz"):
+        watched = not rows.windows and not np.any(rows.has_high & ~rows.exact)
+        if watched:
+            return _GOMPERTZ_WATCHED
     given = any(value != 0 for key, value in fixed.items())
     link = _LINEAR.get((kind, name))
     spread = free and (link is not None or name == _SPLINE)
@@ -219,7 +291,7 @@ def _model_of(
         and not given
         and (
             link is not None
-            or (name == "Exponential" and kind != PROPORTIONAL_ODDS)
+            or (name in _ONE_RATE and kind != PROPORTIONAL_ODDS)
         ),
         link=link,
     )
@@ -241,6 +313,7 @@ def _refuse_own_end(dist: Any, data: Any, fixed: dict) -> None:
         )
 
 
+@_or_told
 def refuse_no_maximum(
     fitter: Any,
     kind: str | None,
@@ -283,9 +356,9 @@ def refuse_no_maximum(
     words = COVARIATES if words is None else words
     if not any(key in fixed for key in fitter.param_map):
         _refuse_own_end(fitter.dist, data, fixed)
-    name = canonical_name(fitter.dist) or ""
+    name = name_of_ours(fitter.dist)
     counts = bool(getattr(fitter.dist, "discrete", False))
-    shown = name
+    shown = canonical_name(fitter.dist) or ""
     if counts:
         # A failure on count k is one between k - 1 and k of a life with the
         # same survival at the counts
@@ -383,6 +456,7 @@ _LIFE_LINKS = {
 LIFE_MODELS_HERE = "surpyval.univariate.regression.accelerated_life."
 
 
+@_or_told
 def refuse_no_maximum_life(fitter: Any, data: Any, fixed: dict) -> Answer:
     """:func:`refuse_no_maximum` for an accelerated life model ``fitter``,
     of a distribution and a life model whose log life, or life, is a sum of
@@ -392,7 +466,7 @@ def refuse_no_maximum_life(fitter: Any, data: Any, fixed: dict) -> Answer:
     is itself a sum and has to stay above 0: a direction can end there."""
     life = fitter.life_model
     form = life._linear_form()
-    name = canonical_name(fitter.dist) or ""
+    name = name_of_ours(fitter.dist)
     link = None if form is None else _LIFE_LINKS[form.of_log].get(name)
     if (
         form is None
@@ -441,7 +515,8 @@ def refuse_no_maximum_life(fitter: Any, data: Any, fixed: dict) -> Answer:
         link=link,
     )
     proof = truncated_answer(rows, model) or prove(rows, model)
-    _refuse(proof, [form.terms[j][0] for j in free], name, rows, LIFE)
+    shown = canonical_name(fitter.dist) or ""
+    _refuse(proof, [form.terms[j][0] for j in free], shown, rows, LIFE)
     return Answer(proof.exists, to_beat=proof.to_beat)
 
 
@@ -1089,11 +1164,16 @@ def refuse_one_age(
         # limit then either; without one that is not known.
         rows = rows.kept(rows.has_high)
         found |= bool(rows.exact.any()) and one_age(rows)
-    name = canonical_name(dist) or ""
+    law = ours_behind(dist)
+    name = "" if law is None else canonical_name(law) or ""
     if found and name in _GATHER:
-        raise NoFiniteMaximumError(
-            _at_one_age(name, rows, words, failures, cured)
-        ) from None
+        said = _at_one_age(name, rows, words, failures, cured)
+        if is_own(dist):
+            raise NoFiniteMaximumError(said) from None
+        known = (
+            f"the likelihood has no maximum on this data: {reason_of(said)}"
+        )
+        warn_as_of_ours(name, known, dist.name)
     return found
 
 

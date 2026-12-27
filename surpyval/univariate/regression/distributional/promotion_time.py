@@ -48,6 +48,7 @@ from surpyval.utils.aliases import canonical_name
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
 from surpyval.utils.warnings import ignoring_warnings
 
+from .._log_age import name_of_ours, shown_name
 from .._no_maximum import (
     COVARIATES,
     UNPENALISED,
@@ -257,13 +258,12 @@ def _check_latency(latency: Any) -> None:
         ParametricFitter,
     )
 
-    name = getattr(latency, "name", None)
     if not isinstance(latency, ParametricFitter):
         raise ValueError(
             "PromotionTimeCure takes the distribution F0 (Weibull, "
             "LogNormal, ...); got {!r}.".format(latency)
         )
-    if canonical_name(latency) == "Gompertz":
+    if name_of_ours(latency) == "Gompertz":
         raise ValueError(
             "A promotion-time cure model is not available with a Gompertz "
             "F0: with a negative shape the Gompertz's own distribution "
@@ -272,11 +272,11 @@ def _check_latency(latency: Any) -> None:
             "itself a cure model: fit Gompertz (or Distributional(Gompertz)) "
             "instead."
         )
-    if canonical_name(latency) not in LATENCIES:
+    if name_of_ours(latency) not in LATENCIES:
         raise ValueError(
             "A promotion-time cure model is not available with a {} F0: "
             "F0 is one of {} (continuous lifetimes on the positive "
-            "half-line).".format(name, ", ".join(LATENCIES))
+            "half-line).".format(shown_name(latency), ", ".join(LATENCIES))
         )
 
 
