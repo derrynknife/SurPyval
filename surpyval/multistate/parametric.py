@@ -392,7 +392,53 @@ def _with_truncation(data: SpellData, tr: Any, reached: Any) -> SpellData:
             "reached a state by a cut-off), so 'i' (the unit of each row) "
             "is needed."
         )
-    return replace(data, tr=tau, reached=tm.index(reached))
+    data = replace(data, tr=tau, reached=tm.index(reached))
+    return _ends_known_by_the_cut_off(data)
+
+
+def _only_directly(tm: TransitionMatrix, r: int) -> npt.NDArray:
+    """For each state, whether a unit in it can get to the absorbing state
+    ``r`` by the one move there and by no other way."""
+    k = tm.n_states
+    moves = tm.matrix >= 0
+    if moves[r].any():
+        return np.zeros(k, dtype=bool)
+    # The states from which ``r`` is reached at all
+    leads = np.arange(k) == r
+    for _ in range(k):
+        leads = leads | (moves & leads).any(axis=1)
+    around = moves & leads
+    around[:, r] = False
+    return moves[:, r] & ~around.any(axis=1)
+
+
+def _ends_known_by_the_cut_off(data: SpellData) -> SpellData:
+    """``data`` with the last row of each unit that was still in its state
+    when last seen, at ``x``, and is in the data because it reached
+    ``reached`` by its cut-off ``tr``, as a move there in ``(x, tr]``: the
+    interval that such a row is throughout the package. Only where the unit
+    can have gone there by the one move alone; where it may have been in
+    another state on the way :func:`._truncation.check` refuses it."""
+    from dataclasses import replace
+
+    tau, r = data.tr, data.reached
+    assert tau is not None and r is not None
+    direct = _only_directly(data.tm, r)
+    made = []
+    for u in np.unique(data.cluster[np.isfinite(tau)]).tolist():
+        rows = np.flatnonzero(data.cluster == u)
+        if np.any((data.h[rows] == r) | (data.g[rows] == r)):
+            continue
+        last = int(rows[np.argmax(data.x[rows])])
+        if data.h[last] == -1 and direct[data.g[last]]:
+            if data.x[last] < tau[last]:
+                made.append(last)
+    if not made:
+        return data
+    x, h = data.x.copy(), data.h.copy()
+    xl = (data.x if data.xl is None else data.xl).copy()
+    xl[made], x[made], h[made] = data.x[made], tau[made], r
+    return replace(data, x=x, xl=xl, h=h)
 
 
 class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
@@ -2034,7 +2080,10 @@ class ParametricMultiState(_ParametricMultiStateBase):
             data only because it reached the state ``reached`` by then
             (a register of deaths, of failures by a date), and its
             likelihood is divided by its chance of that, given its first
-            spell. Needs ``i``; on the forward clock only.
+            spell. Needs ``i``; on the forward clock only. A unit still in
+            its state when last seen, at ``x``, is known to have reached
+            ``reached`` in ``(x, tr]``, and is read so where it can only
+            have gone there directly.
         reached : state, optional
             The state a right-truncated unit had to reach by its cut-off
             (default the absorbing state, where the transitions have

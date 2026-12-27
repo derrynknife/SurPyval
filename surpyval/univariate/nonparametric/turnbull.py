@@ -929,7 +929,8 @@ def _truncated_variance_ladder(
     a risk set inflated by them understates the variance. Exactly
     observed items count one event at their atom and leave the risk set
     there; right-censored items count no event anywhere and leave the
-    risk set at their censoring time. (Redistributing their mass as
+    risk set at their censoring time (one with a finite right truncation
+    is known to fail by it, and is an interval). (Redistributing their mass as
     fractional later events and keeping them at risk via a conditional
     tail probability is the anti-conservative mechanism #260 removed for
     untruncated data, and at the last event the near-equal r and d
@@ -1135,8 +1136,10 @@ def turnbull(
 
     # If there are left and right censored observations,
     # convert them to interval censored observations
+    # (a unit still running that is in the data only because it failed by
+    # ``tr`` is known to have failed: it is the interval (x, tr])
     xl[c == -1] = -np.inf
-    xr[c == 1] = np.inf
+    xr[c == 1] = tr[c == 1]
 
     # The count of intervals
     M = bounds.size

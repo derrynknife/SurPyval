@@ -30,6 +30,7 @@ from scipy import stats
 from surpyval.bayes.transforms import Transform
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.no_maximum import AT_A_MAXIMUM, ordinary_maximum
+from surpyval.utils.rows_as_read import known_to_have_failed
 from surpyval.utils.warnings import ignoring_warnings
 
 __all__ = [
@@ -758,8 +759,7 @@ class PowerPrior(JointPrior):
 
 def _data_words(data: Any) -> str:
     n = np.asarray(data.n)
-    c = np.asarray(data.c)
-    failed = int(n[c != 1].sum())
+    failed = int(n[known_to_have_failed(data.c, data.t)].sum())
     return f"{int(n.sum())} items, {failed} with failure information"
 
 
