@@ -382,7 +382,7 @@ def _transformed(scale: str | None, x: npt.NDArray) -> npt.NDArray:
     return np.log(x) if scale == "log" else np.log(x) - np.log1p(-x)
 
 
-def _mean_ages(scale: str, rows: Ranges) -> tuple[float, float, float]:
+def mean_ages(scale: str, rows: Ranges) -> tuple[float, float, float]:
     """The mean ``y`` of the units found failed and of those found
     working, on left and right censored rows, and the difference between
     them that rounding can make."""
@@ -414,7 +414,7 @@ def chance_rises(scale: str, rows: Ranges) -> bool | None:
     failed have a higher mean ``y`` than those found working. A difference
     within the rounding of the means is looked at in fractions
     (:func:`_exact_sign`); ``None`` where that does not settle it."""
-    failed, working, rounding = _mean_ages(scale, rows)
+    failed, working, rounding = mean_ages(scale, rows)
     if abs(failed - working) > rounding:
         return failed > working
     if not _whole(rows.weight):
@@ -658,7 +658,7 @@ def _two_ways_out(family: _Family, dist: Any, rows: Ranges) -> Answer:
         # (within rounding of level)
         return Answer(limit=flat_law(rows))
     if family.scale is not None and family.settles:
-        failed, working, _ = _mean_ages(family.scale, rows)
+        failed, working, _ = mean_ages(family.scale, rows)
         shown = (
             f"the units found failed have a {_MEAN[family.scale]} of "
             f"{failed:.4g}, not above the {working:.4g} of those found "

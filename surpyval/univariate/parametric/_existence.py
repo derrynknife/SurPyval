@@ -29,17 +29,22 @@ from .fitters._curve_ceiling import ceiling_above, is_there_a_best
 from .fitters._one_curve import curve_of, peaks_of
 from .fitters._truncated_maximum import (
     best_limit,
-    likelihood_at,
     limits_bound,
     truncated_rows,
     windows_decide,
     windows_prove_none,
 )
+from .fitters.direct_shape import DIRECT
 from .fitters.no_ceiling import (
     mixture_has_no_ceiling,
     offset_has_no_ceiling,
 )
 from .fitters.share_proof import by_tangents
+from .fitters.windowed_check import (
+    against_the_limit,
+    theorem,
+    theorem_of_none,
+)
 
 _ROWS_SAY = "the data rule out every edge that the family could run to"
 _BEATS = (
@@ -131,22 +136,19 @@ def one_sample_exists(model: Any) -> Existence:
         # (True here only where the rows that neither share can explain
         # settle that there is a maximum)
         if windows_decide(dist, data, offset, lfp, zi, fixed) and hr == 1:
-            return Existence(True, _ROWS_SAY)
+            return Existence(True, _ROWS_SAY, theorem("Theorem 20"))
         return Existence(None)
     answer = windows_prove_none(dist, data, hr)
     if answer is not None and answer.refusal is not None:
-        return _said(answer)
+        found = _said(answer)
+        if found.exists is False:
+            named = theorem_of_none(dist, data, hr)
+            found = found._replace(theorem=named)
+        return found
     limit = best_limit(dist, data) if hr == 1 else None
     if limit is None or not limits_bound(dist, data):
         return Existence(None)
-    if limit.passed or limit.log_likelihood == -np.inf:
-        return Existence(True, _ROWS_SAY)
-    # (by the likelihood that keeps its digits: the fit's own, at a spread
-    # of 1e9, can come out above a law that it is below)
-    value = likelihood_at(dist, data, model.params)
-    if limit.beaten_by(_log_likelihood(model) if np.isnan(value) else value):
-        return Existence(True, _BEATS)
-    return Existence(None)
+    return against_the_limit(dist, data, limit, model.params)
 
 
 _PROOFS_PAGE = "Proofs That a Fit Has a Solution"
@@ -301,21 +303,60 @@ def curve_check(model: Any) -> MaximumCheck:
 _WORK = 3_000_000
 
 
+_DIRECT_PAGE = "proofs/weibull_direct_late"
+_ONE_WAY_PAGE = "proofs/weibull_one_way"
+
+
+def _solved_directly(model: Any) -> str:
+    """The theorems of a fit worked out by the one equation for its shape
+    (``fitters.direct_shape``), and not by a search: those that its gap is
+    from. ``""`` for any other."""
+    if model.method != "MLE" or getattr(model, "optimizer", "") != DIRECT:
+        return ""
+    if model.data is None:
+        return ""
+    model._ensure_surv_data()
+    dist, data = model.dist, model.surv_data
+    gompertz = type(dist).__name__ == "Gompertz_"
+    # (start-stop rows that cancel are no late entry)
+    late = (
+        truncated_rows(dist, data) is not None
+        and joined_rows(dist, data) is None
+    )
+    if gompertz or late:
+        numbers = ["2", "6"] if gompertz else ["1", "2"]
+        if model.zi:
+            # (the zeros split off)
+            numbers.append("7")
+        first, last = ", ".join(numbers[:-1]), numbers[-1]
+        return f"{_DIRECT_PAGE}: Theorems {first} and {last}"
+    split = f"; {_DIRECT_PAGE}: Theorem 7" if model.zi else ""
+    return f"{_ONE_WAY_PAGE}: Theorem 4{split}"
+
+
 def theorem_of_fit(model: Any) -> str:
     """The theorem that a ``"verified"`` fit is the best by, with its page:
     for the families that are a location and a scale, on data without
-    windows and with no option, and for a limited share on failures and
-    running units. ``""`` for any other.
+    windows and with no option, for a limited share on failures and running
+    units, for a fit solved directly, and for one under a ceiling on the
+    curve of its peaks. ``""`` for any other.
 
     Examples
     --------
     >>> import surpyval as surv
     >>> from surpyval.univariate.parametric._existence import theorem_of_fit
-    >>> theorem_of_fit(surv.Weibull.fit([4, 7, 9, 12, 15]))
+    >>> theorem_of_fit(surv.Logistic.fit([4, 7, 9, 12, 15]))
     'Proofs That a Fit Has a Solution: Theorems 5 and 6'
+    >>> theorem_of_fit(surv.Weibull.fit([4, 7, 9, 12, 15]))
+    'proofs/weibull_one_way: Theorem 4'
+    >>> theorem_of_fit(surv.Weibull.fit([4, 7, 9, 12, 15], tl=3))
+    'proofs/weibull_direct_late: Theorems 1 and 2'
     >>> theorem_of_fit(surv.Gamma.fit([4, 7, 9, 12, 15]))
     ''
     """
+    directly = _solved_directly(model)
+    if directly:
+        return directly
     if not _on_the_page(model):
         if type(model.dist).__name__ in ("Poisson_", "Geometric_"):
             theorem = _count_theorem(model)
