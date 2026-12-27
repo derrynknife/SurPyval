@@ -492,8 +492,10 @@ at 3, 5, 8 and 9 and one between 4 and 7, :math:`S(8)` is 0.277; with 300 units 
 0 it is 0.201; Kaplan-Meier's is 0.2. Fleming-Harrington is the default there.
 
 *The bounds see* :math:`\lambda` *for every one of the three.* The variance adds up
-:math:`d_j / (r_j (r_j - d_j))`, or :math:`d_j / r_j^2`, and each of these is in
-proportion to :math:`1 / (\nu + \lambda)`: the silent units are counted as if they had
+:math:`d_j / (r_j (r_j - d_j))` or :math:`d_j / r_j^2`, each in proportion to
+:math:`1 / (\nu + \lambda)`, or for Fleming-Harrington's the squares of the terms of
+:math:`h_j`, which come to that proportion as the counts grow: the silent units are
+counted as if they had
 told of the failures. In the example Kaplan-Meier's :math:`S(5.5)` is 0.4 throughout,
 with 95% bounds of 0.052 and 0.753; with 40 units running at 0 they are 0.258 and 0.538,
 and with 3,000 of them 0.382 and 0.417.
