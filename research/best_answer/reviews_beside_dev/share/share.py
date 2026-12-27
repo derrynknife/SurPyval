@@ -30,11 +30,12 @@ for s in map(int,os.environ["SEEDS"].split(",")):
             for wt in ("","n","w"):
                 no+=1; key=(fam,s,rn,wn,wt)
                 if no%of!=part or key in seen: continue
+                if os.environ.get('ROWS') and rn not in os.environ['ROWS'].split(','): continue
                 kw=dict(c=c.astype(int),lfp=True); X=(np.c_[xl,xr] if np.any(c==2) else xl)*f
                 if tl is not None: kw["tl"]=np.asarray(tl)*f if np.ndim(tl) else tl*f
                 if tr is not None: kw["tr"]=np.asarray(tr)*f if np.ndim(tr) else tr*f
                 if wt: kw[wt]=N if wt=="n" else W
-                ww={"":np.ones(n),"n":N*1.,"w":W*n/W.sum()}[wt]
+                ww={"":np.ones(n),"n":N*1.,"w":W}[wt]
                 st=None if np.any(c==0) else step(xl*f,xr*f,c,np.broadcast_to(-INF if tl is None else kw["tl"],n),np.broadcast_to(INF if tr is None else kw["tr"],n),ww)
                 t=time.time()
                 with warnings.catch_warnings(record=True) as w:

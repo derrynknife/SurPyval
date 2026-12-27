@@ -39,3 +39,7 @@ share that fails strictly between two ages, by trying (a law split at an age is 
 `starts/`: where a one-sample fit that is solved directly is the start of another fit.
 `tr.py` is a pytest plugin that writes the callers; `bit.py` and `rn.py` run with two
 versions, `cmp.py` compares them to the bit; `leak.py` looks for a leak of the context.
+
+`weibull_regressions/`: the regressions solved directly. `sol.py FIRST LAST` holds the
+solver to the likelihood in 60 digits, `wm.py` and `wc.py` whole fits of two versions,
+`meth.py` what is asked of a model.
