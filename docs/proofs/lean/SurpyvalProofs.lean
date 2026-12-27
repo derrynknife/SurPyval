@@ -50,3 +50,4 @@ import SurpyvalProofs.ProductShape
 import SurpyvalProofs.OneLook
 import SurpyvalProofs.TiltedMean
 import SurpyvalProofs.LateLook
+import SurpyvalProofs.LateSearch
