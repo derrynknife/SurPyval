@@ -98,6 +98,8 @@ _TOO_LOW = 0.25
 _TOP = {"xatol": 1e-6, "maxiter": 40}
 #: What keeps a step finite, beside a second derivative of 1.
 _HELD = 1e-11
+#: The log-likelihood at which every row is all but certain.
+_LEVEL_AT_0 = 1e-6
 #: What two sizes that are equal may differ by from rounding.
 _ROUNDED = 1e-12
 
@@ -631,6 +633,9 @@ class Peaks(list):
     #: Whether the curve is highest at its start, where the law is level over
     #: all the ages, and the fit has gone there.
     level: bool = False
+    #: Whether the fit's own value is one that a member can have at its shape:
+    #: not where rounding has lost the chance of a row.
+    fit_stands: bool = True
 
 
 def peaks_of(
@@ -718,6 +723,10 @@ def peaks_of(
                 one.every_peak(curve, climb, climb.params(back), grid)
             )
             limit = climb.limit(grid)
+            at = terms.b * curve.wide
+            most = float(climb(curve, [at]).value[0]) if at > 0 else -np.inf
+            size = 1e-6 * (1.0 + abs(most))
+            found.fit_stands = not (np.isfinite(most) and here > most + size)
             start = 2.0 * float(grid[0])
             if not found and terms.b * curve.wide <= start:
                 found.level = int(np.argmax(climb(curve, grid).value)) == 0
@@ -815,13 +824,22 @@ def higher_than(
     """Those of ``peaks`` that a fit with ``neg_ll`` is to go on to, the
     highest first: higher by more than ``within``, and, if the fit's own search
     did not arrive at a peak (``arrived``), with no end of the curve higher
-    still."""
-    if not peaks or not np.isfinite(neg_ll):
+    still. A value that is not finite, or that no member has, is no answer."""
+    if not peaks:
         return []
     least = -neg_ll + within
+    if not (np.isfinite(neg_ll) and peaks.fit_stands):
+        least, arrived = -np.inf, False
     if not arrived:
         least = max(least, peaks.highest - within)
     return [top for top in peaks if top.log_likelihood > least]
+
+
+def goes_on(peaks: "Peaks | None", further: float, before: float) -> bool:
+    """Whether a search that ended at the negative log-likelihood ``further``
+    has done better than the one ``before``."""
+    stands = np.isfinite(before) and (peaks is None or peaks.fit_stands)
+    return bool(further < before - 1e-6 if stands else np.isfinite(further))
 
 
 def keep_other_peaks(
@@ -838,6 +856,9 @@ def keep_other_peaks(
     those to the model's, and ``unit`` is what the weights as given make of a
     unit of the log-likelihood."""
     if not peaks or model.maximum == "no finite maximum":
+        return
+    if -_LEVEL_AT_0 <= neg_ll <= _LEVEL_AT_0:
+        # (every row is all but certain: the humps are of rounding)
         return
     others = []
     for top in one.others(list(peaks), params, -neg_ll):

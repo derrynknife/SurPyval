@@ -556,3 +556,56 @@ def test_what_runs_off_is_named(group):
         "Z": [*data["Z"], *[1 - group] * 3],
     }
     assert _quietly(sp.WeibullPH.fit, **both).maximum == "not proven"
+
+
+def test_no_peak_of_rounding_is_listed():
+    class Fitted:
+        maximum = "not proven"
+        _other_peaks = ()
+
+    tops = [ep.Top(np.array([1.0, 2.0]), 0.0), ep.Top(np.ones(2), -1.5e-9)]
+    asked = (ep.Peaks(tops), np.ones(2), 1.5e-9, np.asarray, 1.0)
+    model = Fitted()
+    ep.keep_other_peaks(model, *asked)
+    assert model._other_peaks == ()
+
+
+@pytest.mark.parametrize("name", ["WeibullPH", "WeibullAFT", "GumbelPH"])
+@pytest.mark.parametrize("center", [False, True])
+def test_issue_2414_the_same_model_in_three_ways(name, center):
+    # The first search of WeibullAFT ends where a chance is 0 to rounding,
+    # and that of WeibullPH at a shape of 0.016
+    log_x = np.array([0.25, 0.2, 0.15, 5, 4, 3])
+    log_entry = np.array([0, 0.1, 0, 0, 2, 0])
+    on_log = name == "GumbelPH"
+    model = _quietly(
+        getattr(sp, name).fit,
+        log_x if on_log else np.exp(log_x),
+        Z=np.repeat([[0.0], [1.0]], 3, axis=0),
+        c=[-1, 1, 0, -1, 1, 0],
+        n=[100, 50, 10, 10, 5, 1],
+        tl=log_entry if on_log else np.exp(log_entry),
+        center=center,
+    )
+    # (on the ages, the logs of the failures' less)
+    value = -model.neg_ll() - (4.5 if on_log else 0)
+    assert value == pytest.approx(-54.09579, abs=1e-5)
+    shape = 1 / model.params[1] if on_log else model.params[1]
+    assert shape == pytest.approx(2.75727, abs=1e-4)
+    assert model.maximum == "not proven"
+
+
+def test_a_fit_above_the_curve_is_of_rounding():
+    # no member at a shape is above the curve there
+    model = _quietly(sp.WeibullPH.fit, **_two_groups(THREE))
+    real = sp.WeibullPH.neg_ll
+
+    def lost(data, *params):
+        value = real(data, *params)
+        return value - 50.0 if tuple(params) == tuple(model.params) else value
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(sp.WeibullPH, "neg_ll", lost, raising=False)
+        found = _peaks(sp.WeibullPH, model)
+    assert not found.fit_stands
+    assert _peaks(sp.WeibullPH, model).fit_stands

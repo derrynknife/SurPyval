@@ -94,6 +94,7 @@ from ._count_life import is_discrete
 from ._covariate_link import CovariateLink
 from ._every_peak import (
     Peaks,
+    goes_on,
     higher_than,
     keep_other_peaks,
     only_near,
@@ -4086,7 +4087,7 @@ def fit_log_linear(
                 higher = searched(there)
                 if (
                     higher.maximum in PASSED_CHECKS
-                    and higher.res.fun < verdict.res.fun - GAIN_TOL
+                    and goes_on(peaks, higher.res.fun, verdict.res.fun)
                     and _can_be_moved(
                         centring,
                         fitter,
