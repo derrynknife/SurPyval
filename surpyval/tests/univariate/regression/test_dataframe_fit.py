@@ -770,6 +770,45 @@ def test_issue_2446_what_is_no_string_column_is_still_categories(formula):
     np.testing.assert_array_equal(prepare_Z(df.head(3), names, spec), Z[:3])
 
 
+@pytest.mark.parametrize("storage", ["python", "pyarrow"])
+@pytest.mark.parametrize(
+    "formula, kept",
+    [
+        ("gap.map(float, na_action='ignore')", [1, np.nan, 4]),
+        ("gap.map(int, na_action='ignore')", [1, np.nan, 4]),
+        ("gap.map(len, na_action='ignore')", [1, np.nan, 1]),
+        ("gap.map(lambda v: v == '4', na_action='ignore')", [0, np.nan, 1]),
+        (
+            "gap.map(lambda v: 2.5 if v == '4' else 1, na_action='ignore')",
+            [1, np.nan, 2.5],
+        ),
+        (
+            "gap.map(lambda v: 2**70 if v == '4' else 1, na_action='ignore')",
+            [1, np.nan, 2.0**70],
+        ),
+        ("I(gap.to_frame().map(float, na_action='ignore')['gap'])", None),
+        ("dose.map(lambda v: '3' if v == '4' else v)", [1, 2, 3]),
+        (_RECODE, [1, 2, 3]),
+    ],
+)
+def test_issue_2446_a_recode_to_numbers_past_a_gap_gives_numbers(
+    formula, kept, storage
+):
+    # Numbers with a missing value were ``object``: categories. (Also on
+    # pandas 3.1, where the text is stored as Python strings.)
+    if storage == "pyarrow":
+        pytest.importorskip("pyarrow")
+    dtype = pd.StringDtype(storage)
+    df = _spelt_frame().assign(
+        gap=pd.Series(["1", None, "4"] * 20, dtype=dtype)
+    )
+    df["dose"] = df["dose"].astype(dtype)
+    Z, names, spec = design_matrix_from_df(df, None, formula)
+    assert Z.shape[1] == 1
+    np.testing.assert_array_equal(Z[:3, 0], kept or [1, np.nan, 4])
+    np.testing.assert_array_equal(prepare_Z(df.head(3), names, spec), Z[:3])
+
+
 @pytest.mark.parametrize("name", FITS)
 def test_issue_2446_every_fit_takes_the_recodes_alike(name):
     method, columns = FITS[name]
