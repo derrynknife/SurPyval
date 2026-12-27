@@ -1299,11 +1299,15 @@ def refit(model: Any, drawn: npt.NDArray) -> Any:
     ``drawn``; each refit is read from the model's shares of the first
     states seen."""
     from surpyval.multistate._bounds import panel_resample
-    from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
+    from surpyval.utils.no_maximum import (
+        NoFiniteMaximumError,
+        estimates_only,
+        fit_anyway,
+    )
 
     shared = [j for j, b in enumerate(model.shared) if b]
     # (a resample on which a coefficient runs off is kept at its limit)
-    with fit_anyway():
+    with fit_anyway(), estimates_only():
         out = type(model)._fit(
             panel_resample(model._data, drawn),
             list(model.covariate_names),

@@ -76,7 +76,18 @@ def test_truncation_in_two_series_divides_by_the_pairs_mass(family):
     params = [R3[i, j] for i, j in copula.pairs] + nu
     plain, truncated = _data(4732, [0, 2])
     dims = _dims(copula, margins, truncated)
-    untruncated = copula._rows_loglik(params, _dims(copula, margins, plain))
+    # What a censored value says lies inside its window: from its entry on, by
+    # hand
+    entry = truncated.t[..., 0]
+    entered = (plain.c == -1) & np.isfinite(entry)
+    assert entered.sum() == 10
+    inside = MultivariateSurpyvalData(
+        plain.x,
+        c=np.where(entered, 2, plain.c),
+        xl=np.where(entered, entry, plain.xl),
+        xr=np.where(entered, plain.x, plain.xr),
+    )
+    untruncated = copula._rows_loglik(params, _dims(copula, margins, inside))
     pair = family._trunc_logmass([R3[0, 2]] + nu, dims[0], dims[2])
     np.testing.assert_allclose(
         copula._rows_loglik(params, dims), untruncated - pair, atol=1e-8

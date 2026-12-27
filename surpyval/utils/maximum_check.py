@@ -137,6 +137,13 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
         check="surpyval.univariate.parametric._existence:curve_check",
     ),
     ProofEntry(
+        "Parametric",
+        exists="surpyval.univariate.parametric.fitters.windowed_check"
+        ":exists_in_windows",
+        check="surpyval.univariate.parametric.fitters.windowed_check"
+        ":check_in_windows",
+    ),
+    ProofEntry(
         "MixtureModel",
         exists="surpyval.univariate.parametric._existence:mixture_exists",
     ),
@@ -243,7 +250,23 @@ _RECURRENT: tuple[ProofEntry, ...] = (
 )
 
 # -- competing risks and multi-state
-_MULTI_STATE: tuple[ProofEntry, ...] = ()
+_ANSWERS = "surpyval.multistate._answers"
+_MULTI_STATE: tuple[ProofEntry, ...] = tuple(
+    ProofEntry(
+        name,
+        exists=f"{_ANSWERS}:{exists}",
+        check=f"{_ANSWERS}:{check}",
+        theorem=f"{_ANSWERS}:theorem_of_fit",
+    )
+    for name, exists, check in (
+        ("ParametricCompetingRisks", "causes_exist", "check_causes"),
+        ("ParametricCompetingRisksRegression", "causes_exist", "check_causes"),
+        ("PanelMultiState", "panel_exists", "check_states"),
+        ("PanelMultiStateRegression", "panel_exists", "check_states"),
+        ("ParametricMultiState", "spells_exist", "check_states"),
+        ("ParametricMultiStateRegression", "spells_exist", "check_states"),
+    )
+)
 
 # -- copulas and other multivariate models
 _COPULAS: tuple[ProofEntry, ...] = tuple(
@@ -1161,6 +1184,7 @@ def _slow(model: Any, measure: str) -> MaximumCheck:
             return found
         # (the proof of the model's own family is asked first: its reason
         # says more than that of a general one)
+        # (the first that has something to say of what is in the way)
         answer = answer if answer.why else found
     return answer
 

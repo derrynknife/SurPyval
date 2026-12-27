@@ -63,6 +63,7 @@ from surpyval.utils.no_maximum import (  # noqa: F401 (re-exported)
 )
 from surpyval.utils.record_predict import PredictsRecordsMixin
 from surpyval.utils.rng import as_generator
+from surpyval.utils.rows_as_read import rows_as_read
 from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.units import axis_label, normalise_unit
@@ -292,13 +293,15 @@ def _offset_upper(data: dict, zi: bool) -> float:
     does. Data with no
     such value (all right censored) keep the smallest value of all."""
     x = np.asarray(data["x"], dtype=float)
-    c = np.asarray(data["c"])
-    upper = x[:, -1] if x.ndim == 2 else x
+    # (a unit still running that is known to fail by its right truncation
+    # caps the offset there, as the interval that it is)
+    _, upper, c = rows_as_read(x, data["c"], data.get("t"))
     constrains = c != 1
     if zi:
         # (with zero inflation a left-censoring time from 0 on is met by the
         # mass at 0 whatever the offset)
-        constrains &= ~((c == 0) & (upper == 0)) & ((c != -1) | (upper < 0))
+        found = onp.asarray(data["c"]) == -1
+        constrains &= ~((c == 0) & (upper == 0)) & (~found | (upper < 0))
     if np.any(constrains):
         return float(np.min(upper[constrains]))
     everything = x[x != 0] if zi else x
@@ -905,17 +908,6 @@ class Parametric(
         peak at most, for data with no maximum, and for a fit by another
         method. "Proof of the maximum" in the user guide's chapter on
         parametric estimation says which fits are proven, and how.
-    other_peaks : list of OtherPeak
-        The other peaks of the likelihood, the highest first: the ``params``
-        of each, and how far its log-likelihood is ``below`` the fit's. They
-        are looked for in a maximum-likelihood fit of a Weibull, Gumbel,
-        GumbelLEV, Gompertz, Normal or LogNormal to truncated data for which
-        one peak is not proven, with every parameter free and no option. An
-        empty list says that none is known, not that there is none. The fit
-        warns of a peak that the data cannot tell from its own. To compare
-        what the two say of a quantity, ask a model of the other's
-        parameters: ``surv.Weibull.from_params(model.other_peaks[0].params)
-        .sf(100)`` beside ``model.sf(100)``.
     hess_inv : ndarray
         The inverse Hessian of the negative log-likelihood at the fitted
         parameters, the distribution's parameters' block (the curvature
@@ -967,7 +959,7 @@ class Parametric(
     #: Whether ``maximum`` is ``"local maximum"`` because the likelihood has
     #: no upper limit, whatever the data (``fitters.no_ceiling``)
     _no_highest_point: bool = False
-    #: ``other_peaks`` (documented under Attributes above)
+    #: What :attr:`other_peaks` lists
     _other_peaks: tuple[_peaks.OtherPeak, ...] = ()
     gamma: float
     #: The limited-failure proportion, the proportion that ever fails
@@ -1936,7 +1928,16 @@ class Parametric(
     @property
     def other_peaks(self) -> list[_peaks.OtherPeak]:
         """The other peaks of the likelihood that are known, the highest
-        first (see the class's attributes).
+        first: the ``params`` of each, and how far its log-likelihood is
+        ``below`` the fit's.
+
+        They are looked for in a maximum-likelihood fit of a Weibull, Gumbel,
+        GumbelLEV, Gompertz, Normal or LogNormal to truncated data for which
+        one peak is not proven, with every parameter free and no option. An
+        empty list says that none is known, not that there is none. The fit
+        warns of a peak that the data cannot tell from its own. To compare
+        what the two say of a quantity, ask a model of the other's
+        parameters, as below.
 
         Examples
         --------
@@ -5773,7 +5774,12 @@ class Parametric(
                 "dict saved without its data -- save it with "
                 "to_dict(with_data=True) to keep them). Give tau."
             )
-        x = onp.asarray(self.data["x"], dtype=float)
+        # (the last time by which a unit is known to have failed, too)
+        x = onp.concatenate(
+            rows_as_read(self.data["x"], self.data["c"], self.data.get("t"))[
+                :2
+            ]
+        )
         x = x[onp.isfinite(x)]
         if not x.size:
             raise ValueError(
@@ -5894,8 +5900,9 @@ class Parametric(
         Parameters
         ----------
         tau : scalar, optional
-            The horizon. Defaults to the largest observed time, as for
-            the non-parametric models; a model with no data needs it.
+            The horizon. Defaults to the largest observed time (or the
+            last by which a unit is known to have failed), as for the
+            non-parametric models; a model with no data needs it.
             Unlike theirs, a ``tau`` past the data is allowed: the
             fitted distribution extrapolates.
         alpha_ci : scalar, optional
@@ -5978,7 +5985,7 @@ class Parametric(
         Parameters
         ----------
         tau : array like or scalar, optional
-            The horizons. Defaults to the largest observed time.
+            The horizons. Defaults to that of :meth:`rmst`.
         alpha_ci : scalar, optional
             The level of significance at which the bound will be computed.
             Defaults to 0.05.
@@ -7689,7 +7696,9 @@ class Parametric(
         # The observed failures -- exact, left- or interval-censored --
         # falling back to the units when there is none; the rule every
         # model's BIC and AIC_c share (ic_sample_size).
-        return ic_sample_size(self.data["c"], self.data["n"])
+        return ic_sample_size(
+            self.data["c"], self.data["n"], t=self.data.get("t")
+        )
 
     def get_plot_data(
         self,

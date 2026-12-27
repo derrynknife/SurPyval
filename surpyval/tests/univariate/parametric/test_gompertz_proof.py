@@ -313,7 +313,7 @@ def test_an_ordinary_peak_is_kept_where_no_best_member_is_known():
 @pytest.mark.parametrize(
     "data, page",
     [
-        ({"tl": 1}, "counting_peaks"),
+        ({"tl": 1}, "weibull_direct_late"),
         ({"tr": 30}, "counting_peaks"),
         ({"tl": 1, "tr": 30}, "counting_peaks"),
         ({"c": [0, 0, -1, 0, 1], "tr": 30}, "counting_peaks"),

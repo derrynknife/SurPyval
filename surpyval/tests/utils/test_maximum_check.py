@@ -41,6 +41,7 @@ from surpyval.utils.maximum_check import (
 )
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
+    fit_anyway,
     quiet_maximum_warnings,
 )
 
@@ -589,24 +590,34 @@ PAGE = "Proofs That a Fit Has a Solution: "
 @pytest.mark.parametrize(
     "fit, theorem",
     [
-        (lambda: sp.Weibull.fit(X), PAGE + "Theorems 5 and 6"),
-        (lambda: sp.Gumbel.fit(X, c=[0, 0, 1, 0, 1]), PAGE + "Theorems 5"),
+        (lambda: sp.Logistic.fit(X), PAGE + "Theorems 5 and 6"),
+        (lambda: sp.LogNormal.fit(X, c=[0, 0, 1, 0, 1]), PAGE + "Theorems 5"),
         (lambda: sp.DiscreteWeibull.fit(X), PAGE + "Theorems 5 and 6"),
         # a formula, on complete data
         (lambda: sp.Normal.fit(X), PAGE + "Theorem 1"),
         # start-stop rows of one unit, which cancel
         (
             lambda: sp.Weibull.fit([5, 7, 9], c=[1, 0, 0], tl=[0, 5, 0]),
-            PAGE + "Theorems 5 and 6",
+            "proofs/weibull_one_way: Theorem 4",
+        ),
+        # the one equation for the shape
+        (lambda: sp.Weibull.fit(X), "proofs/weibull_one_way: Theorem 4"),
+        (
+            lambda: sp.Weibull.fit(X, tl=1),
+            "proofs/weibull_direct_late: Theorems 1 and 2",
+        ),
+        (
+            lambda: sp.Weibull.fit([0, *X], zi=True),
+            "proofs/weibull_one_way: Theorem 4; proofs/weibull_direct_late: ",
         ),
         # a ceiling over every other law
         (
-            lambda: sp.Weibull.fit(X, tl=1),
+            lambda: sp.Weibull.fit(X, tl=1, tr=30),
             "proofs/counting_peaks: Theorems 10a, 10b and 11",
         ),
         # what the pages do not cover
+        (lambda: sp.Exponential.fit(X, tl=1), ""),
         (lambda: sp.Weibull.fit(X, fixed={"beta": 2.0}), ""),
-        (lambda: sp.Weibull.fit([0, *X], zi=True), ""),
         (lambda: sp.Exponential.fit(X), ""),
         (lambda: sp.CoxPH.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]]), ""),
     ],
@@ -620,12 +631,16 @@ def test_a_proven_fit_names_its_theorem(fit, theorem):
     text = repr(answer)
     if theorem:
         # (the ceiling is for the best one; that there is one is by the rows)
-        there_is = (
-            f"proven ({PAGE}The" if theorem.startswith(PAGE) else "argued:"
+        by_the_rows = theorem.startswith(PAGE) or theorem.endswith(
+            "way: Theorem 4"
         )
+        by = PAGE if by_the_rows else "proofs/truncated: "
+        # (with zeros split off, that there is one is not written out)
+        zeros = "; " in theorem
+        there_is = "argued:" if zeros else f"proven ({by}The"
         assert f", proven\nA best one exists: yes, {there_is}" in text
         assert f"Theorem          : {answer.theorem}\n" in text
-        assert ("argued" in text) is (not theorem.startswith(PAGE))
+        assert ("argued" in text) is zeros
     else:
         said = "argued: the proof is not written out yet\n"
         assert text.count(said) == 2 and "proven" not in text
@@ -707,7 +722,7 @@ def test_a_model_in_parts_names_the_theorems_of_all_or_none():
     x, e = [1, 2, 3, 4, 6, 8], ["a", "b", "a", "b", "a", "b"]
     model = ParametricCompetingRisks.fit(x, e, dist=sp.Weibull)
     answer = model.maximum_check()
-    assert answer.theorem == PAGE + "Theorems 5 and 6"
+    assert answer.theorem == "proofs/weibull_one_way: Theorem 4"
     assert answer.exists_theorem == PAGE + "Theorems 2 and 3"
     model.models["b"] = sp.Exponential.fit(x)
     answer = model.maximum_check()
@@ -953,7 +968,7 @@ def test_the_list_of_those_read_is_spelled_out():
         assert f"{page}: Theorem {name}" in theorems.READ
     assert "proofs/additive_distributional: Theorem E1" not in theorems.READ
     assert "proofs/semiparametric: Lemma C" in theorems.READ
-    assert "proofs/multistate: Theorem 25" not in theorems.READ
+    assert "proofs/multistate: Theorem 27" not in theorems.READ
     assert theorems.QUOTING <= theorems.READ
 
 
@@ -1229,12 +1244,15 @@ def test_a_likelihood_that_is_rounding_is_no_better_answer(monkeypatch):
     in doubles, and its log-likelihood came out at 0: it is -297."""
     ages = {"x": [3, 3, 4, 20], "c": [1, -1, -1, -1], "tl": [0, 0, 0, 18]}
     ages["n"] = [11, 33, 13, 11]
-    # (nothing shows a best answer: the fit is 0.0017 below the law that the
-    # family tends to, if 0.0006 above it by its own rounded likelihood)
-    with pytest.warns(UserWarning, match="No finite maximum"):
+    # (there is none, as the rows only touch at 3: the fit is 0.0017 below the
+    # law that the family tends to, if 0.0006 above it by its own rounded
+    # likelihood)
+    with pytest.raises(NoFiniteMaximumError, match="only touch"):
+        sp.Gumbel.fit(**ages)
+    with fit_anyway(), pytest.warns(UserWarning, match="No finite maximum"):
         model = sp.Gumbel.fit(**ages)
     assert model.maximum == "no finite maximum"
-    assert model.maximum_exists is None
+    assert model.maximum_exists is False
 
     # and were there one, the search from other starts would not take the 0
     def yes(self):
@@ -1242,7 +1260,10 @@ def test_a_likelihood_that_is_rounding_is_no_better_answer(monkeypatch):
         return True
 
     monkeypatch.setattr(optimised_fit._BestExists, "__call__", yes)
-    with pytest.warns(UserWarning, match="stopped short of it") as said:
+    with (
+        fit_anyway(),
+        pytest.warns(UserWarning, match="stopped short of it") as said,
+    ):
         model = sp.Gumbel.fit(**ages)
     assert model.maximum == "unverified"
     assert model.neg_ll() == pytest.approx(24.74, abs=0.01)
@@ -1274,7 +1295,8 @@ def test_the_search_from_other_starts_takes_every_kind_of_row(
         dict(x=[3, 3, 4, 20], c=[1, -1, -1, -1], tl=[0, 0, 0, 18]),
         dict(x=[5, 6, 9, 2], c=[1, 1, 1, -1], tl=[4, 4, 8, 0]),
     ):
-        assert law.fit(**data).maximum == "unverified"
+        with fit_anyway():
+            assert law.fit(**data).maximum == "unverified"
     ranges = [[3, 5], [4, 9], [2, 2], [8, 8]]
     for c in ([2, 2, 1, -1], [2, 2, 0, 1], [2, 2, -1, -1]):
         starts = law._starts_by_data(sp.SurpyvalData(ranges, c))
@@ -1352,6 +1374,9 @@ LAWS = [
 @pytest.mark.parametrize("which", NONE_OR_DOUBT)
 @pytest.mark.parametrize("name", LAWS)
 def test_a_users_own_law_is_never_silent_where_ours_is_not(name, which, share):
+    """("MLE Failed" counts: it says that the numbers are where the search
+    began, and so no estimate.)"""
+
     def outcome(law):
         data = {k: np.array(v, float) for k, v in NONE_OR_DOUBT[which].items()}
         for key in {"x", "tl", "tr"} & set(data):
@@ -1363,7 +1388,8 @@ def test_a_users_own_law_is_never_silent_where_ours_is_not(name, which, share):
             except ValueError as refusal:
                 return None, type(refusal), str(refusal)
         texts = [str(w.message) for w in said]
-        told = [t for t in texts if "maximum" in t]
+        failed = "MLE Failed; returning the optimiser's starting point"
+        told = [t for t in texts if "maximum" in t or t.startswith(failed)]
         return model, None, " ".join(told)
 
     _, refused, said = outcome(getattr(sp, name))

@@ -64,6 +64,7 @@ from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     fit_anyway,
 )
+from surpyval.utils.rows_as_read import rows_as_read
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 from surpyval.utils.weights import as_weighted
@@ -267,9 +268,9 @@ def far_start(
     logs = low == 0.0
     close, _ = law_of(kind, dist)
     up = 1.0 if kind == PROPORTIONAL_ODDS else -1.0
-    x = np.asarray(data.x, dtype=float)
-    middle = x.mean(axis=1) if x.ndim == 2 else x
-    ended = data.c != 1
+    low_end, high_end, codes = rows_as_read(data.x, data.c, data.t)
+    middle = 0.5 * (low_end + high_end)
+    ended = codes != 1
     t = float(np.median(middle[ended] if np.any(ended) else middle))
     held = None
     if len(params) == 1:
@@ -299,7 +300,8 @@ def far_start(
             if before > 0.0:
                 wanted[1] = np.log(_BEGINS / before)
         found, last = _member(kind, dist, params, wanted, t, logs)
-        bend = _bend(kind, dist, last, t, logs, x[np.isfinite(x)])
+        seen = np.concatenate([low_end, high_end])
+        bend = _bend(kind, dist, last, t, logs, seen[np.isfinite(seen)])
         deep, off, tip = _deep(
             kind,
             dist,
