@@ -308,6 +308,7 @@ def test_the_slopes_under_jax_2426():
     pm = pytest.importorskip("pymc")
     from pymc.sampling.jax import get_jaxified_logp
 
+    jax.config.update("jax_enable_x64", True)
     x = [9.72, 9.81, 9.9, 10.02, 10.1, 10.1, 9.7]
     c = [0, 0, 0, 0, 1, 1, -1]
     with pm.Model() as model:
@@ -341,3 +342,53 @@ def test_an_inverse_gaussian_far_below_its_mean_2426():
         [-1002.3607690440148, -0.1387732636006822, -49.94167645107257],
         rtol=1e-9,
     )
+
+
+#: A life of about 10 in every family, and an age far below it.
+OF_TEN = {
+    "Weibull": ((10.0, 7.0), 0.01),
+    "Exponential": ((0.1,), 1e-19),
+    "LogNormal": ((2.3, 0.3), 0.01),
+    "Gamma": ((4.0, 0.4), 1e-4),
+    "LogLogistic": ((10.0, 7.0), 0.01),
+    "Normal": ((10.0, 1.0), -8.0),
+    "Gumbel": ((10.0, 1.0), -35.0),
+    "Logistic": ((10.0, 1.0), -35.0),
+    "Rayleigh": ((10.0,), 1e-9),
+    "Gompertz": ((0.01, 0.5), 1e-18),
+    "InverseGaussian": ((10.0, 40.0), 0.02),
+    "BirnbaumSaunders": ((0.4, 10.0), 0.02),
+}
+
+
+@pytest.mark.parametrize("name", list(OF_TEN))
+def test_every_family_has_its_slopes_under_jax_2426(name):
+    # 1 - exp(d) with d next to 0 had a slope of NaN there
+    jax = pytest.importorskip("jax")
+    pytest.importorskip("pymc")
+    from pymc.sampling.jax import get_jaxified_graph
+
+    jax.config.update("jax_enable_x64", True)
+
+    params, early = OF_TEN[name]
+    x = pt.dscalar("x")
+    given = [pt.dscalar(f"p{k}") for k in range(len(params))]
+    family = FAMILIES[name]
+    for of in (family.log_ff, family.log_sf):
+        value = of(pt, x, *given)
+        slopes = pytensor.function(
+            [x, *given], pytensor.grad(value, given), on_unused_input="ignore"
+        )
+        try:
+            graph = get_jaxified_graph([x, *given], [value])
+        except NotImplementedError as error:  # (erfcx, on PyMC 5)
+            pytest.skip(str(error))
+        where = tuple(range(1, len(params) + 1))
+        by_jax = jax.grad(lambda *v, g=graph: g(*v)[0], argnums=where)
+        for age in (early, 9.0, 12.0):
+            # (as arrays, as a model gives them: JAX lets a plain number
+            # beside a constant in single precision become single too)
+            at = [np.asarray(v, dtype=float) for v in (age, *params)]
+            found = by_jax(*at)
+            right = slopes(*at)
+            np.testing.assert_allclose(found, right, rtol=1e-6, atol=1e-30)

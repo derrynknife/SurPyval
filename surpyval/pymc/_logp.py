@@ -47,7 +47,10 @@ def log1mexp(pt: Any, d: Any) -> Any:
     near = d > -_LOG2
     d_near = pt.switch(near, d, -1.0)
     d_far = pt.switch(near, -1.0, d)
-    return pt.switch(near, pt.log(-pt.expm1(d_near)), pt.log1p(-pt.exp(d_far)))
+    # (abs and not minus: pytensor makes an op of its own of log(-expm1(d)),
+    # whose slope is NaN next to 0 where JAX takes it)
+    by_expm1 = pt.log(pt.abs(pt.expm1(d_near)))
+    return pt.switch(near, by_expm1, pt.log1p(-pt.exp(d_far)))
 
 
 def _log_ndtr(pt: Any, z: Any) -> Any:
