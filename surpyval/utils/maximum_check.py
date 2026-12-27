@@ -136,6 +136,11 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
         "MixtureModel",
         exists="surpyval.univariate.parametric._existence:mixture_exists",
     ),
+    ProofEntry(
+        "Parametric",
+        check="surpyval.univariate.parametric._negative_binomial_windows:"
+        "check",
+    ),
 )
 
 # -- regression, parametric and semi-parametric

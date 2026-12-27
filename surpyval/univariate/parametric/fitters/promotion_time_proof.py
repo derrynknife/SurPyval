@@ -1,5 +1,6 @@
 r"""Proof that a ``PromotionTime`` fit is the maximum, or that there is none,
-on failures at known ages and units still running.
+on failures at known ages and units still running. (The theorems and their
+proofs are in ``docs/proofs/counts.rst``, Theorems 21 to 25.)
 
 The hazard is :math:`\theta f_0(x)`, so with :math:`v(x) = \log(\theta
 f_0(x))` a unit adds ``v`` at its age, if it failed, less the integral

@@ -1,4 +1,4 @@
-import mpmath as mp, numpy as np
+import mpmath as mp
 
 mp.mp.dps = 40
 rows = [(-1, 4, 2.9), (0, 7, 2.7), (1, 3, 2.1), (-1, 7, 2.3)]

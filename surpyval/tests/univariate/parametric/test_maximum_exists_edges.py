@@ -445,8 +445,6 @@ def test_three_stages_keep_the_count_and_two_do_not():
         "Poisson",
         "Geometric",
         "Hypoexponential",
-        "NegativeBinomial",
-        "BetaGeometric",
     ],
 )
 def test_truncated_rows_are_not_read_by_these_proofs(family):
