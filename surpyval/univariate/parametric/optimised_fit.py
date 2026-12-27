@@ -1219,6 +1219,7 @@ turnbull_estimator, hr
                 or self._warn_if_below_offset_limit(model, results)
                 or self._warn_of_a_limit_above(above, results)
                 or self._warn_of_a_run_off_above(ran_off_above, results)
+                or self._warn_if_below_a_step(surv_data, results, options)
             )
         ):
             maximum = "local maximum"

@@ -228,3 +228,49 @@ def test_a_fit_above_every_share_that_fails_at_one_time_is_given():
     model, said = quietly(sp.Weibull.fit, x, c=c, n=n, tl=0.5, lfp=True)
     step = best_step(sp.SurpyvalData(x, c=c, n=n, tl=0.5))
     assert -model.neg_ll() > step + 0.5 and said == []
+
+
+@pytest.mark.parametrize("entry", [None, 0.4])
+def test_a_fit_below_a_share_that_fails_at_one_age_says_so(entry):
+    """An InverseGaussian gathers at an age too, but was never refused: it was
+    "not proven", more than 1 below."""
+    x = [
+        5.9,
+        6.3,
+        7.9,
+        32.6,
+        2.3,
+        7.7,
+        8.5,
+        4.5,
+        11.3,
+        11.9,
+        4.8,
+        17.1,
+        4.3,
+        7.3,
+        5.4,
+        10.3,
+        5.9,
+        7.6,
+        5.5,
+        7.2,
+        12.3,
+        10.6,
+        20.2,
+        7.8,
+    ]
+    ask = dict(c=STATE) if entry is None else dict(c=STATE, tl=entry)
+    model, said = quietly(sp.InverseGaussian.fit, x, lfp=True, **ask)
+    data = sp.SurpyvalData(x, **ask)
+    step = best_step(data)
+    assert -model.neg_ll() < step - 1 and model.maximum == "local maximum"
+    assert len(said) == 1
+    assert "a share of the units fails at one age" in said[0]
+    # members come as near to it as one likes
+    age = min(a for a, state in zip(x, STATE) if state == -1) - 0.01
+    near = max(
+        -sp.InverseGaussian._neg_ll_func(data, age, 1e9, 0.0, 0.0, share)
+        for share in np.linspace(0.5, 0.99, 491)
+    )
+    assert near == pytest.approx(step, abs=1e-3)

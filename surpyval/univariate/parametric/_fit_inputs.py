@@ -471,6 +471,25 @@ class FitInputsMixin:
         )
         return True
 
+    def _warn_if_below_a_step(
+        self, surv_data: SurpyvalData, results: dict, told: dict
+    ) -> bool:
+        """Warn, and return ``True``, where a fit with a limited share, of
+        units only found failed or still running, is below a share that fails
+        at one age (:func:`best_step`)."""
+        c = np.asarray(surv_data.c)
+        if not told["lfp"] or told["zi"] or told["offset"] or np.any(c == 0):
+            return False
+        gathers = _POINT_MASS_FAMILIES | {"InverseGaussian", "Gompertz"}
+        if canonical_name(self) not in gathers or not is_own(self):
+            return False
+        at = -float(results["_neg_ll"])
+        step = best_step(surv_data) if np.any(c == 1) else -np.inf
+        if not step > at + 1e-6:
+            return False
+        what = "one under which a share of the units fails at one age"
+        return self._warn_of_a_limit_above(LimitLaw(step, what), results)
+
     def _warn_of_a_run_off_above(
         self, ran_off: "tuple[float, list[str]] | None", results: dict
     ) -> bool:
