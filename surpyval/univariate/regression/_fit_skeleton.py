@@ -783,6 +783,8 @@ class Centring:
     #: The data as given (uncentred covariates), which the fitted model
     #: keeps; set by :func:`prepare_regression_fit`.
     raw: "SurpyvalData | None" = None
+    #: The units, where ``raw`` holds stretches of their lives.
+    units: "SurpyvalData | None" = None
 
     def __init__(
         self,
@@ -973,7 +975,7 @@ class Centring:
                 baseline,
                 dist_name,
                 at_means,
-                has_survivors(self.raw),
+                has_survivors(self.raw if self.units is None else self.units),
             )
             raise (NoFiniteMaximumError if ours else ValueError)(
                 f"No finite maximum: the search found the likelihood "
@@ -1786,7 +1788,11 @@ def has_survivors(data: Any) -> bool:
     """Whether any unit of ``data`` was still running at the end of its
     watch: with none, no covariate separates the failures from the rest.
     (``True`` where the data are not at hand.)"""
-    return data is None or not np.all(known_to_have_failed(data.c, data.t))
+    if data is None:
+        return True
+    # (the rows of a frailty fit have no right truncation, and so no ``t``)
+    t = getattr(data, "t", None)
+    return not np.all(known_to_have_failed(data.c, t))
 
 
 #: What it says where units that are in the data only because they failed by

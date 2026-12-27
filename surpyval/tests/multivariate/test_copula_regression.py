@@ -155,16 +155,16 @@ def row_likelihood(H, codes, x, ranges, h, window=None):
     """The likelihood of one row from the joint distribution ``H(x1,
     x2)`` alone: each observed series' derivative by a central difference
     (Richardson's, of steps ``h`` and ``h / 2``), each censored one's mass
-    by differences of ``H``: a value censored on one side is inside its
-    truncation ``window`` (#2441)."""
+    by differences of ``H``."""
 
     def terms(d):
-        low, big = (None, 1e6) if window is None else window[d]
+        big = 1e6
         code = codes[d]
         if code == 1:
-            return [(1.0, big), (-1.0, x[d])]
+            return [(1.0, window[d][1] if window else big), (-1.0, x[d])]
         if code == -1:
-            return [(1.0, x[d])] + ([] if low is None else [(-1.0, low)])
+            entry = [(-1.0, window[d][0])] if window else []
+            return [(1.0, x[d]), *entry]
         if code == 2:
             return [(1.0, ranges[d][1]), (-1.0, ranges[d][0])]
         s = h * x[d]
