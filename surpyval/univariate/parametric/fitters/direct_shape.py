@@ -1,28 +1,28 @@
-"""The maximum-likelihood fit of a Weibull, worked out without a search.
+"""The maximum-likelihood fit of a Weibull, a Gumbel, a GumbelLEV and a
+Gompertz, worked out without a search.
 
-With failures at known ages and units still running (no windows, no
-intervals) the best scale at each shape ``b`` is a formula, and the best
-shape is the one root of one equation. Let ``u`` be the log age less the mean
-log age of the failures, and ``m`` the mean of ``u`` over the units of both
-kinds, each with the weight ``n e^(b u)``. Then the best shape is where
+With failures at known ages and units still running, some or all of them
+watched only from a later age on, the best shape is the one root of one
+equation. It says: weight every moment of the time watched, on the scale of
+the log age ``t``, by ``e^(b t)``; the best shape ``b`` is the one at which
+the mean of ``t`` is the mean log age of the failures. The scale is then a
+formula. For a Gumbel and a Gompertz it is the age in the place of its log; a
+Gompertz is watched from the age 0 at the earliest, and its shape can be of
+either sign. A GumbelLEV is a Gumbel looked at from the other end: a unit
+found failed is there what a running one is here, and a window that ends is a
+late entry. Zeros of a zero-inflated fit split off.
 
-    b m = 1.
+The mean rises with ``b``, so each look at the data moves one of two ends
+between which the best shape is, and says how far off the shape can be. The
+next shape is Halley's step from there; where that leaves the two ends, or
+gets no nearer, it is the middle between them. The search has a proven limit
+for all data, and is ended by the proven bound: ``docs/proofs/
+weibull_direct_late.rst``, Theorems 1, 2, 5, 6 and 7. Three to five looks do
+for ordinary data.
 
-``b m`` is below 1 at every shape below the best, and above 1 at every shape
-above it, by at least as much as the shape itself is off, in parts of the
-best. So each look at the data moves one of two ends between which the best
-shape is, and says how far off the shape can be. The next shape is a product,
-of this one and a factor that would be exact if ``log(b m)`` were a parabola
-in ``log b``, nearly (Halley's); where that leaves the two ends, or gets no
-nearer, it is their geometric mean. That ends for all data, after a number of
-looks with a proven limit: ``docs/proofs/weibull_direct_looks.rst``, Theorem
-7. Three to five looks do for ordinary data.
-
-``docs/proofs/weibull_one_way.rst`` has another way to the same shape, with
-steps that go one way. The tests hold the one to the other.
-
-A Gumbel is a Weibull in the log age, and a GumbelLEV is a Gumbel looked at
-from the other end, where a unit found failed is what a running one is here.
+``docs/proofs/weibull_one_way.rst`` has another way to the same shape where
+nobody entered late, with steps that go one way. The tests hold the one to
+the other.
 """
 
 from typing import Any, NamedTuple

@@ -35,7 +35,8 @@ def shape(u, n, failures):
     """The shape, its gap and the evaluations, the failures being the first
     of the units."""
     found = direct_shape.shapes_of(u, np.arange(len(u)) < failures, n)
-    return tuple(float(each[0]) for each in found if each is not found.centre)
+    wanted = (found.shape, found.gap, found.evaluations)
+    return tuple(float(each[0]) for each in wanted)
 
 
 def newton(u, n, b, shorter):
@@ -142,7 +143,8 @@ def test_the_root_is_right_to_the_last_digits(share):
         y = np.log(data["x"])
         u = y - np.average(y[failed], weights=data["n"][failed])
         found = direct_shape.shapes_of(y, failed, data["n"])
-        b, _, gap, asked = (float(each[0]) for each in found)
+        b, gap = float(found.shape[0]), float(found.gap[0])
+        asked = float(found.evaluations[0])
         assert abs(float(root_of(u, data["n"], b) / Decimal(b)) - 1) < 1e-12
         assert 0 <= gap < 1e-20
         most = max(most, asked)
@@ -199,7 +201,8 @@ def test_any_data_take_few_looks():
         failed = rng.random(k + 1) < 0.6
         failed[rng.integers(k + 1)] = True
         found = direct_shape.shapes_of(u, failed, n)
-        b, centre, gap, looks = (float(each[0]) for each in found)
+        b, centre = float(found.shape[0]), float(found.centre[0])
+        gap, looks = float(found.gap[0]), float(found.evaluations[0])
         if np.isnan(b):
             assert u.max() <= np.average(u[failed], weights=n[failed]) + 1e-12
             continue
@@ -318,7 +321,6 @@ def test_data_without_a_best_shape_are_refused_as_before(x, c):
 @pytest.mark.parametrize(
     "options",
     [
-        {"tl": 1.0},
         {"tr": 40.0},
         {"c": [0, 0, -1, 0, 0]},
         {"offset": True},
@@ -357,3 +359,184 @@ def test_a_bootstrap_takes_the_same_way():
         warnings.simplefilter("error")
         boot = sp.Weibull.fit(x).bootstrap(20, random_state=1)
     assert {m.optimizer for m in boot.models} == {"direct"}
+
+
+def watched(rng, n, kind):
+    """``n`` units watched up to ``x`` from ``entry`` on: ``"some"`` of them
+    late, ``"all"``, or all for a very ``"short"`` time."""
+    x = 10.0 * rng.weibull(1.0, 40 * n) ** (1.0 / rng.uniform(0.5, 4.0))
+    entry = rng.uniform(0.0, np.quantile(x, rng.uniform(0.1, 0.7)), 40 * n)
+    if kind == "some":
+        entry[rng.random(40 * n) < 0.5] = 0.0
+    if kind == "short":
+        entry = x * (1.0 - 10.0 ** rng.uniform(-9.0, 0.0, 40 * n))
+    keep = np.flatnonzero(x > entry)[:n]
+    c = (rng.random(n) < 0.4).astype(int)
+    c[0] = 0
+    return x[keep], c, entry[keep]
+
+
+def by_hand(x, c, entry, near, logs):
+    """The shape, the variance of the failures' mean over the time watched,
+    and the log of the best hazard at that mean, in 60 digits."""
+    with localcontext() as ctx:
+        ctx.prec = 60
+        x, entry = ([Decimal(float(v)) for v in each] for each in (x, entry))
+        if logs:
+            x = [v.ln() for v in x]
+            entry = [v.ln() if v > 0 else None for v in entry]
+        failed = [v for v, code in zip(x, c) if code == 0]
+        mean = sum(failed) / len(failed)
+        ends = [(v - mean, 1) for v in x]
+        ends += [(v - mean, -1) for v in entry if v is not None]
+        b = Decimal(float(near))
+        for _ in range(7):
+            w = [sign * (b * v).exp() for v, sign in ends]
+            size = sum(w)
+            one = sum(k * v for k, (v, _) in zip(w, ends)) / size
+            two = sum(k * v * v for k, (v, _) in zip(w, ends)) / size
+            off, variance = one - 1 / b, two - one * one + 1 / (b * b)
+            b -= off / variance
+        size = sum(sign * (b * v).exp() for v, sign in ends)
+        level = (len(failed) * b / size).ln()
+        return float(b), float(variance), float(level), float(mean)
+
+
+@pytest.mark.parametrize("kind", ["some", "all", "short"])
+@pytest.mark.parametrize("law", ["Weibull", "Gompertz"])
+def test_late_entry_is_right_to_the_last_digits(kind, law):
+    solved = 0
+    for seed in range(25):
+        rng = np.random.default_rng([2407, 10, seed])
+        x, c, entry = watched(rng, int(rng.integers(3, 40)), kind)
+        found = direct_shape.solve(
+            getattr(sp, law), sp.SurpyvalData(x, c=c, tl=entry)
+        )
+        if found is None:
+            continue
+        solved += 1
+        logs = law == "Weibull"
+        shape = found.params[1] if logs else found.params[0]
+        b, variance, level, mean = by_hand(x, c, entry, shape, logs)
+        failures = float(np.sum(c == 0))
+        # (in standard errors)
+        assert abs(shape - b) * np.sqrt(failures * variance) < 1e-10
+        of_shape = found.covariance[1 - (not logs), 1 - (not logs)]
+        assert of_shape * failures * variance == pytest.approx(1, rel=1e-9)
+        if logs:
+            place = np.exp(mean + (np.log(b) - level) / b)
+            assert found.params[0] == pytest.approx(place, rel=1e-9)
+        else:
+            assert found.params[1] == pytest.approx(
+                np.exp(level - b * mean), rel=1e-9
+            )
+        assert found.evaluations <= 20
+    assert solved >= 15
+
+
+@pytest.mark.parametrize("law", [*LAWS, "Gompertz"])
+def test_late_entry_is_what_the_search_found(law, monkeypatch):
+    for seed in range(6):
+        rng = np.random.default_rng([2407, 11, seed])
+        x, c, entry = watched(rng, 40, ("some", "all")[seed % 2])
+        rows = {"x": x, "c": c, "tl": entry}
+        if law in ("Gumbel", "GumbelLEV"):
+            with np.errstate(divide="ignore"):
+                rows = {"x": np.log(x), "c": c, "tl": np.log(entry)}
+        if law == "GumbelLEV":
+            rows = {"x": -rows["x"], "c": -c, "tr": -rows["tl"]}
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            direct = getattr(sp, law).fit(**rows)
+            with monkeypatch.context() as patch:
+                patch.setattr(mle_module, "_without_a_search", lambda _: None)
+                searched = getattr(sp, law).fit(**rows)
+        if direct.optimizer != "direct":
+            assert direct.maximum == searched.maximum == "no finite maximum"
+            continue
+        assert direct.maximum == "verified"
+        tiny = 1e-9 * max(1.0, abs(searched.neg_ll()))
+        assert direct.neg_ll() <= searched.neg_ll() + tiny
+        errors = direct.standard_errors()
+        assert np.all(np.abs(direct.params - searched.params) < 0.01 * errors)
+        np.testing.assert_allclose(
+            errors, searched.standard_errors(), rtol=0.01
+        )
+
+
+def test_failures_that_come_too_early_have_no_best_weibull():
+    """All entered late, and the middle of the time watched is after the
+    mean of the failures (weibull_direct_late, Theorem 1 (c))."""
+    data = sp.SurpyvalData([2.1, 9, 9, 9], c=[0, 1, 1, 1], tl=[2] * 4)
+    assert direct_shape.solve(sp.Weibull, data) is None
+    # (a Gompertz of these ages has one, whose hazard falls)
+    assert direct_shape.solve(sp.Gompertz, data).params[0] < 0
+
+
+def test_a_gompertz_can_rise_or_fall():
+    rng = np.random.default_rng([2407, 12])
+    u = rng.exponential(size=200)
+    for shape in (-0.05, 0.2):
+        with np.errstate(all="ignore"):
+            life = np.log1p(shape * u / 0.1) / shape
+        x = np.where(np.isfinite(life), np.minimum(life, 30.0), 30.0)
+        model = sp.Gompertz.fit(x, c=(x == 30.0).astype(int))
+        assert model.optimizer == "direct" and model.maximum == "verified"
+        low, high = model.param_cb("shape")
+        assert low < shape < high and low * high > 0
+
+
+@pytest.mark.parametrize("law", ["Weibull", "Gompertz"])
+@pytest.mark.parametrize("late", [False, True])
+def test_zeros_split_off(law, late, monkeypatch):
+    rng = np.random.default_rng([2407, 13, int(late)])
+    x, c, entry = watched(rng, 30, "some")
+    entry = np.where(late & (entry > 0), entry, -np.inf)
+    rows = {
+        "x": np.r_[np.zeros(6), x],
+        "c": np.r_[np.zeros(6, int), c],
+        "tl": np.r_[np.full(6, -np.inf), entry],
+    }
+    dist = getattr(sp, law)
+    direct = dist.fit(zi=True, **rows)
+    assert direct.optimizer == "direct" and direct.maximum == "verified"
+    alone = dist.fit(x, c=c, tl=entry)
+    np.testing.assert_allclose(direct.params, alone.params, rtol=1e-13)
+    # (those who entered late say nothing of the zeros)
+    share = 6 / (6 + np.sum(~np.isfinite(entry)))
+    assert direct.f0 == pytest.approx(share, rel=1e-14)
+    monkeypatch.setattr(mle_module, "_without_a_search", lambda _: None)
+    searched = dist.fit(zi=True, **rows)
+    assert direct.neg_ll() <= searched.neg_ll() + 1e-9
+    np.testing.assert_allclose(
+        direct.standard_errors(), searched.standard_errors(), rtol=1e-3
+    )
+    assert set(vars(direct)) == set(vars(searched))
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize(
+    "rows",
+    [
+        {"x": [0, 3, 5, 9], "c": [0, 0, 0, -1]},
+        {"x": [0, 3, 5, 9], "tr": 20},
+        {"x": [3, 5, 9]},
+    ],
+    ids=["found failed", "a window that ends", "no zeros"],
+)
+def test_zeros_that_do_not_split_off(rows):
+    data = sp.SurpyvalData(**rows)
+    assert direct_shape.solve_with_zeros(sp.Weibull, data) is None
+
+
+def test_a_stretch_is_the_same_by_the_series_and_the_closed_form():
+    """``_stretches`` changes from the one to the other at 1."""
+    v = np.array([1.0 - 1e-9, 1.0 + 1e-9])
+    for each in direct_shape._stretches(v):
+        assert each[0] == pytest.approx(each[1], rel=1e-8)
+    tiny = direct_shape._stretches(np.array([1e-12]))
+    np.testing.assert_allclose(
+        [each[0] for each in tiny],
+        [1e-12 ** (k + 1) / (k + 1) for k in range(4)],
+        rtol=1e-11,
+    )
