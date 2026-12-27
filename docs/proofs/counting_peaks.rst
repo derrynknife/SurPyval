@@ -944,8 +944,8 @@ The hypothesis is that *no one age explains every row*. If one does, the likelih
 
 .. math:: u^* = \frac{N}{\sum_R n \, e^{- B p^-}} .
 
-*Give each row a number, at most: (1) for a row of R,* :math:`u^* e^{B p^+} B |p|` *for having run to p, and for a row with* :math:`- \infty < l < p`, :math:`u^* B (p - l) e^{B p^+} (1 + B |p|)`; *(2) for* :math:`l = - \infty` *and* :math:`r < \infty`, :math:`B |r|`; *(3) for* :math:`p = - \infty` *and* :math:`q < \infty`, :math:`B |q|`;
-*(4) for a row known to have failed in a window with* :math:`l` *and* :math:`r` *finite,* :math:`B (r - l)`; *(5) for any other row with* :math:`p > - \infty` *known to have failed, exact:* :math:`- (1 - B |p|)`, *and not exact:*
+*Give each row the sum of those of these numbers whose description it meets (it can meet more than one): (1) for a row of R,* :math:`u^* e^{B p^+} B |p|` *for having run to p, and for a row with* :math:`- \infty < l < p`, :math:`u^* B (p - l) e^{B p^+} (1 + B |p|)`; *(2) for* :math:`l = - \infty` *and* :math:`r < \infty`, :math:`B |r|`; *(3) for* :math:`p = - \infty` *and* :math:`q < \infty`, :math:`B |q|`;
+*(4) for a row known to have failed in a window with* :math:`l` *and* :math:`r` *finite,* :math:`B (r - l)`; *(5) for a row with* :math:`p > - \infty` *known to have failed that is not of the kind (4), exact:* :math:`- (1 - B |p|)`, *and not exact:*
 
 .. math:: - \left( 1 - \tfrac12 z \right) \left( 1 - B \max(|p|, |q|) \right) , \qquad z = u^* B (q - p) \, e^{B q^+} < 2 .
 
@@ -978,7 +978,7 @@ likelihood has exactly as many peaks as there are strips of the third kind with 
 
 *(d) Let every row known to have failed have a window that ends. A strip is of the kind (1) if all over it*
 
-.. math:: \sigma = \sum n \left( \tfrac12 E_2 - \tfrac12 E_1 - E_0 \right) < 0 , \qquad E_J = \int_J e^{b y} dy , \; E_1 = 0 \text{ for an exact failure and for a unit with } r = \infty ,
+.. math:: \sigma = \sum n \left( \tfrac12 E_2 - \tfrac12 E_1 - E_0 \right) < 0 , \qquad E_J = \int_J e^{b y} dy , \; E_1 = 0 \text{ for an exact failure, and } E_1 = E_2 = 0 \text{ for a unit with } r = \infty ,
 
 *or if for some* :math:`K > 0`, *which may be a multiple of* :math:`e^{- \varphi b}`, *all over it* :math:`\ell_c < 0` *at* :math:`k = K`, *and* :math:`F_\tau \ne 0`, *for some one* :math:`\tau`, *for all k with* :math:`0 < k \le K`.
 
@@ -993,15 +993,18 @@ which it rises is none (Theorem 1 (b)). Two strips share no zero, as none is at 
 (d) By Theorem 2 :math:`\ell` is concave in :math:`k > 0`. There are as many rows with a :math:`\log z_1` or a :math:`\log k` as with a :math:`\log z_2`, so :math:`\ell` is smooth in :math:`k` down to 0, with the slope :math:`\sigma` there: :math:`\log(1 - e^{- k E}) = \log k + \log E - \frac12 k E + \ldots`. If :math:`\sigma < 0` the slope in :math:`k` is below 0 at every
 :math:`k > 0`. In the other case it is below 0 from :math:`K` on, by concavity, and up to :math:`K` it is :math:`F_\tau` that is not 0. :math:`\blacksquare`
 
-*How the steps are checked.* The ranges are those of the ceiling (Theorems 10a and 10b), with outward rounding: :math:`Q` and :math:`C` are its :math:`D'` and :math:`S'`, and :math:`\mu` its :math:`\mu`, over the :math:`k` between as well. A strip of no kind is cut in two. The cutting ends unless the slope of the curve and the slope of that are both 0 somewhere. Then the
-answer is *not known*. The sums of Theorems 16 and 17 are worked out in plain numbers, and called below 0 only by :math:`10^{-9}` of the size of all their terms.
+*How the steps are checked.* The ranges are those of the ceiling (Theorems 10a and 10b), with outward rounding: :math:`Q` and :math:`C` are its :math:`D'` and :math:`S'`, and :math:`\mu` its :math:`\mu`, over the :math:`k` between as well. A strip of no kind is cut in two. The cutting can go on without end: where the slope of the curve and the slope of that are both 0 somewhere, where the best :math:`k` at a peak is
+next to 0 (then (a) does not reach it, and (d) cannot hold), or where a zero lies on a cut. It stops at a limit of the work, and the answer is *not known*, never another number. The sums of Theorems 16 and 17 are worked out in plain numbers, and called below 0 only by :math:`10^{-9}` of the size of all their terms.
 
 *The data of Theorem 7 have exactly three peaks,* and those on their strips: the shape at them is 0.90575, 0.12885 and 4.5777. **That rests on a computation** (``surpyval/univariate/parametric/fitters/_curve_count.py``), of some 0.2 s.
 
 **Theorem 19.** *(One parameter.) For an Exponential let* :math:`u = x`, *and for a Rayleigh* :math:`u = x^2`, *so that the cumulative hazard is* :math:`\theta u`. *On any rows in any windows that say something, the likelihood has one peak at most. It has one, and that is the best answer, if and only
-if some row has* :math:`p > l`, *and a unit known to have failed has* :math:`r = \infty`, *or else*
+if both of these hold:*
 
-.. math:: \sum_{r < \infty} n \left( \frac{l + r}{2} - \frac{p + q}{2} \right) - \sum_{r = \infty} n \, (p - l) > 0 ,
+1. *some row has* :math:`p > l`;
+2. *a unit known to have failed has* :math:`r = \infty`, *or*
+
+   .. math:: \sum_{r < \infty} n \left( \frac{l + r}{2} - \frac{p + q}{2} \right) - \sum_{r = \infty} n \, (p - l) > 0 ,
 
 *all ends being values of* :math:`u`.
 

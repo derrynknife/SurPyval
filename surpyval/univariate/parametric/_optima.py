@@ -279,7 +279,7 @@ def _one_rate_has_a_best(model: Any) -> bool:
     n = np.asarray(rows.n, dtype=float)
     terms = np.concatenate(
         [
-            0.5 * n[shut] * ((l + r) - (p + q))[shut],
+            0.5 * n[shut] * ((l + r)[shut] - (p + q)[shut]),
             -n[~shut] * (p - l)[~shut],
         ]
     )

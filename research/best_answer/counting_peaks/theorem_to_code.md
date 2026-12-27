@@ -20,7 +20,7 @@ they are turned round there.
 | 16 (b), second | `T`, `least` | T over finite q and r, and P |
 | 17, u* | `none_below`, `most` | e^{-B p^-} below |
 | 17 (1) | `terms[0]`, `longest` | |
-| 17 (2), (3), (4), (5) | `whole & shut`, `found`, `both`, `sure` | a row can have numbers of two kinds: (1) with (4) or (5), (2) with (3) or (5) |
+| 17 (2), (3), (4), (5) | `whole & shut`, `found`, `both`, `sure` | a row can have more than one number, and they are added: (1), (2) and (5) for a failure seen from the start and right truncated |
 | 18 (a) | `_nearness` | f at most 0.9; s from both signs |
 | 18 (a), mu | `ceiling._bend_in_k` | in units of the line's k |
 | 18 (b), Q and C | `ceiling._second` on `wide` | the sizes over the strip times 1 -+ delta |

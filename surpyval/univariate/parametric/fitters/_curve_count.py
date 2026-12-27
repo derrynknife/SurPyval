@@ -14,8 +14,9 @@ log-likelihood are shown not to be zero together at any ``k``.
 :mod:`._curve_ceiling`, by the slope along it and the curvature in ``k``. The
 slopes are then bounded over all that lies between.
 
-A strip on which :math:`g` and its slope are both next to zero is never
-settled, and the answer is that the number is not known.
+Some strips are never settled: one on which :math:`g` and its slope are both
+next to zero, or that holds a peak whose best ``k`` is next to 0. Then the
+answer is that the number is not known.
 """
 
 from typing import Any, NamedTuple

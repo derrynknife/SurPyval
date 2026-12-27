@@ -303,3 +303,32 @@ def test_a_missed_peak_that_the_data_rule_out_is_not_warned_of():
         model.solution.count_optima()
     assert model.solution.n_optima == 3
     assert model.solution.optima[2].below_best == pytest.approx(4.8205, 1e-3)
+
+
+@pytest.mark.parametrize("name", ["Exponential", "Rayleigh"])
+@pytest.mark.parametrize(
+    "rows, best",
+    [
+        # Found failed at 3, and nobody seen to live to any age: the rate runs
+        # off, though the sum of Theorem 19 is above 0
+        ({"x": [3], "c": [-1], "tr": [5]}, False),
+        # A unit still running in a window that does not end, beside others
+        ({"x": [1, 2, 3, 3], "c": [0, 0, 0, 1], "tr": [10] * 3 + [inf]}, True),
+        ({"x": [3, 4], "c": [1, 1]}, False),
+        ({"x": [3, 4], "c": [-1, 1]}, True),
+    ],
+)
+def test_a_best_rate_needs_both_conditions(name, rows, best):
+    class Model:
+        dist, surv_data = getattr(sp, name), sp.SurpyvalData(**rows)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert table._one_rate_has_a_best(Model) is best
+
+
+def test_a_peak_with_hardly_any_rate_is_not_known():
+    y = [0.05, 0.12, 0.3, 0.5, 0.8, 1.1, 1.9, 0.2392806196466397]
+    curve = _curve(x=np.exp(-np.array(y)), tr=1)
+    counted = cc.count(curve, [1.597 * curve.wide], 100_000)
+    assert counted.number is None and "too much work" in counted.why
