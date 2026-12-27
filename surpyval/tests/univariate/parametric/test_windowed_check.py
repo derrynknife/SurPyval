@@ -421,3 +421,29 @@ def test_ranges_that_only_touch_are_fitted_on_request(name):
     assert model.maximum == "no finite maximum"
     assert model.maximum_exists is False
     assert best - 1e-3 < -model.neg_ll() < best + 1e-9
+
+
+def test_the_highest_limit_of_a_gompertz_is_the_one_that_is_told():
+    """Of two limits above a fit the one as the rate falls to 0 was told, also
+    where the data are proven to have no maximum, and where the other is
+    higher."""
+    none = dict(x=[3.65, 2.8, 8.83], c=[1, -1, -1], n=[2, 2, 5])
+    none["tr"] = [INF, 4.41, 20.93]
+    higher = dict(x=[[0.84, 1.7], [16.99, 26.48], [5.28, 5.28]], c=[2, 2, 1])
+    higher.update(n=[4, 2, 3], tl=[0.83, 16.99, 1.44], tr=[4.11, 65.05, INF])
+    for data, exists, words in (
+        (none, False, "has no maximum on this data: it is higher towards"),
+        (higher, None, "the likelihood is higher towards"),
+    ):
+        with pytest.warns(UserWarning, match="local maximum") as said:
+            model = sp.Gompertz.fit(**data)
+        assert len(said) == 1 and words in str(said[0].message)
+        assert model.maximum == "local maximum"
+        assert model.maximum_exists is exists
+    assert "(log-likelihood -0.25395" in str(said[0].message)
+    # where the two are one, it is told in the words of its own
+    same = dict(x=[[5.08, 6.06], [7.98, 7.98], [14.44, 14.44], [12.25, 12.25]])
+    same.update(c=[2, 1, 0, 1], n=[4, 1, 4, 2], tr=[17.51, INF, 25.38, INF])
+    with pytest.warns(UserWarning, match="as the rate falls to 0") as said:
+        sp.Gompertz.fit(**same)
+    assert len(said) == 1
