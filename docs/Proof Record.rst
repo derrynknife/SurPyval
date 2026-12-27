@@ -32,25 +32,25 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 123
+     - 145
      - 0
      - 78
-     - 95
+     - 73
    * - How many peaks?
-     - 98
+     - 107
      - 0
-     - 12
-     - 186
+     - 15
+     - 174
    * - Does a climb with halved steps reach it?
-     - 55
+     - 58
      - 0
-     - 7
-     - 234
+     - 11
+     - 227
    * - Is the fit in hand it?
-     - 106
+     - 124
      - 0
      - 84
-     - 106
+     - 88
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -1461,7 +1461,71 @@ Frailty
      - Does a climb with halved steps reach it?
      - Is the fit in hand it?
      - In the code and the guide
-   * - Shared frailty with a parametric baseline
+   * - Shared frailty, gamma: ``WeibullFrailty``
+     - Failures and right censored rows
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 3 </proofs/frailty>`
+     - More than one, the most not known, *argued*
+     - No, *argued*
+     - At the fit, *proven*: :doc:`Theorem 9 </proofs/frailty>`, :doc:`Theorem 10 </proofs/frailty>` (up to 400 rows in the fit, no frailty (a variance of 0) among the answers; model.maximum_check() for more)
+     - ``univariate/regression/frailty/_variance_proof.py``, ``univariate/regression/frailty/_on_request.py``
+   * - Shared frailty, gamma: ``ExponentialFrailty``
+     - Failures and right censored rows; also late entry with entry_selects="units"
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/frailty>`, :doc:`Theorem 3 </proofs/frailty>`
+     - No limit, *proven*: :doc:`Theorem 14 </proofs/frailty>`
+     - No, *argued*
+     - At the fit, *proven*: :doc:`Theorem 9 </proofs/frailty>`, :doc:`Theorem 10 </proofs/frailty>` (up to 400 rows in the fit, no frailty (a variance of 0) among the answers; model.maximum_check() for more)
+     - ``univariate/regression/frailty/_variance_proof.py``, ``univariate/regression/frailty/_on_request.py``
+   * - Shared frailty, lognormal, with a Weibull or an Exponential baseline
+     - Failures and right censored rows
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 3 </proofs/frailty>`
+     - More than one, the most not known, *argued*
+     - No, *argued*
+     - At the fit, *proven*: :doc:`Theorem 9 </proofs/frailty>`, :doc:`Theorem 10 </proofs/frailty>` (by model.maximum_check() alone; not where the variance is above about 3, as the fit's own integral is not close enough there)
+     - ``univariate/regression/frailty/_other_variance_proof.py``, ``univariate/regression/frailty/_on_request.py``
+   * - Shared frailty, inverse Gaussian, with a Weibull or an Exponential baseline
+     - Failures and right censored rows
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/frailty>`, :doc:`Theorem 5 </proofs/frailty>`
+     - Open
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 9 </proofs/frailty>`, :doc:`Theorem 10 </proofs/frailty>` (by model.maximum_check() alone)
+     - ``univariate/regression/frailty/_other_variance_proof.py``, ``univariate/regression/frailty/_on_request.py``
+   * - Shared frailty, positive stable, with a Weibull or an Exponential baseline
+     - Failures and right censored rows
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 3 </proofs/frailty>`
+     - Open
+     - Open
+     - Open
+     - ``univariate/regression/frailty/_on_request.py``
+   * - Shared frailty, gamma and lognormal, with a Weibull or an Exponential baseline
+     - Some units inspected: left or interval censored rows
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 17 </proofs/frailty>`
+     - Open
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 9a </proofs/frailty>`, :doc:`Theorem 10 </proofs/frailty>`, :doc:`Theorem 15 </proofs/frailty>`, :doc:`Theorem 17 </proofs/frailty>`, :doc:`Theorem 19a </proofs/frailty>` (by model.maximum_check() alone)
+     - ``univariate/regression/frailty/_inspected_existence.py``, ``univariate/regression/frailty/_inspected_variance_proof.py``, ``univariate/regression/frailty/_on_request.py``
+   * - Shared frailty, inverse Gaussian, with a Weibull or an Exponential baseline
+     - Some units inspected: left or interval censored rows
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 18 </proofs/frailty>`
+     - Open
+     - Open
+     - Open
+     - ``univariate/regression/frailty/_inspected_existence.py``, ``univariate/regression/frailty/_on_request.py``
+   * - Shared frailty, gamma, with a Weibull or an Exponential baseline
+     - Failures and right censored rows, with late entry and entry_selects="groups"
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 21 </proofs/frailty>`
+     - Open
+     - Open
+     - Open
+     - ``univariate/regression/frailty/_late_existence.py``, ``univariate/regression/frailty/_on_request.py``
+   * - Shared frailty with another baseline, and with other late entry
      - Any that it takes
      - Likelihood
      - Open
@@ -1469,23 +1533,111 @@ Frailty
      - Open
      - Open
      -
-   * - ``CoxFrailty``
+   * - ``CoxFrailty``, gamma
      - Any that it takes
      - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 11 </proofs/frailty>`
+     - More than one, the most not known, *argued*
+     - No, *argued*
+     - At the fit, *proven*: :doc:`Theorem 9 </proofs/frailty>`, :doc:`Theorem 11 </proofs/frailty>`, :doc:`Theorem 12 </proofs/frailty>` (where no frailty (a variance of 0) is best, in the fit; at another variance by model.maximum_check())
+     - ``univariate/regression/frailty/_cox_variance_proof.py``, ``univariate/regression/frailty/_on_request.py``
+   * - ``CoxFrailty``, inverse Gaussian
+     - Any that it takes
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/frailty>`, :doc:`Theorem 5 </proofs/frailty>`
      - Open
      - Open
      - Open
+     - ``univariate/regression/frailty/_cox_laplace.py``, ``univariate/regression/frailty/_on_request.py``
+   * - ``CoxFrailty``, positive stable
+     - Any that it takes
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/frailty>`, :doc:`Theorem 3 </proofs/frailty>`
      - Open
-     -
+     - Open
+     - Open
+     - ``univariate/regression/frailty/_cox_laplace.py``, ``univariate/regression/frailty/_on_request.py``
+   * - ``CoxFrailty``, lognormal
+     - Any that it takes
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 13 </proofs/frailty>`
+     - Open
+     - Open
+     - Open
+     - ``univariate/regression/frailty/_mixed_cox.py``, ``univariate/regression/frailty/_on_request.py``
    * - ``CoxMixedEffects``
      - Any that it takes
      - Partial likelihood
+     - Enough, *proven*: :doc:`Theorem 13 </proofs/frailty>`
      - Open
      - Open
      - Open
+     - ``univariate/regression/frailty/_mixed_cox.py``, ``univariate/regression/frailty/_on_request.py``
+   * - ``CrowAMSAA``, ``Duane``, ``CoxLewis`` and ``ProportionalIntensityNHPP`` with one of them, with ``frailty="gamma"``
+     - Watched from age 0 (for ``CoxLewis`` from any age), the covariates the same all through a cluster
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/recurrent_frailty>`, :doc:`Theorem 2 </proofs/recurrent_frailty>`, :doc:`Theorem 3 </proofs/recurrent_frailty>`, :doc:`Theorem 19 </proofs/recurrent_frailty>`, :doc:`Theorem 20 </proofs/recurrent_frailty>`
+     - No limit, *proven*: :doc:`Theorem 26 </proofs/recurrent_frailty>`
+     - No, *proven*: :doc:`Theorem 8 </proofs/recurrent_frailty>`
+     - At the fit; on request: any number of clusters, *proven*: :doc:`Theorem 9 </proofs/recurrent_frailty>` (up to 100 clusters)
+     - ``utils/frailty_proof.py``, ``recurrent/_frailty_proof.py``
+   * - The same with ``frailty="lognormal"``
+     - Watched from age 0 (for ``CoxLewis`` from any age), the covariates the same all through a cluster
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 1 </proofs/recurrent_frailty>`, :doc:`Theorem 2 </proofs/recurrent_frailty>`, :doc:`Theorem 19 </proofs/recurrent_frailty>`
+     - No limit, *proven*: :doc:`Theorem 26 </proofs/recurrent_frailty>`
      - Open
-     -
-   * - Frailty models of recurrent events
+     - At the fit; on request: any number of clusters, *proven*: :doc:`Theorem 9 </proofs/recurrent_frailty>` (up to 25 clusters)
+     - ``utils/frailty_proof.py``, ``recurrent/_frailty_proof.py``
+   * - The same with ``frailty="inverse_gaussian"``
+     - Watched from age 0 (for ``CoxLewis`` from any age)
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 4 </proofs/recurrent_frailty>`
+     - No limit, *proven*: :doc:`Theorem 26 </proofs/recurrent_frailty>`
+     - Open
+     - At the fit; on request: any number of clusters, *proven*: :doc:`Theorem 9 </proofs/recurrent_frailty>` (up to 8 clusters)
+     - ``utils/frailty_proof.py``, ``recurrent/_frailty_proof.py``
+   * - ``CrowAMSAA`` and ``Duane`` with a gamma, log-normal or inverse Gaussian frailty
+     - No system watched from age 0
+     - Likelihood
+     - None on some data, *argued*
+     - Open
+     - Open
+     - At the fit; on request: any number of clusters, *proven*: :doc:`Theorem 9 </proofs/recurrent_frailty>` (up to 100, 25 and 8 clusters)
+     - ``utils/frailty_proof.py``, ``recurrent/_frailty_proof.py``
+   * - Nested gamma frailty (``nested=True``)
+     - Watched from age 0 (for ``CoxLewis`` from any age)
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 18 </proofs/recurrent_frailty>`
+     - Open
+     - Open
+     - On request: fits with both variances above 0, *proven*: :doc:`Theorem 25 </proofs/recurrent_frailty>`
+     - ``recurrent/_nested_frailty_proof.py``, ``recurrent/_frailty_proof.py``
+   * - ``RecurrentCoxFrailty``
+     - Any that it takes
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 15 </proofs/recurrent_frailty>`
+     - No limit, *proven*: :doc:`Theorem 26 </proofs/recurrent_frailty>`
+     - Open
+     - At the fit; on request: any other, *proven*: :doc:`Theorem 9 </proofs/recurrent_frailty>`, :doc:`Theorem 16 </proofs/recurrent_frailty>` (a variance that is given)
+     - ``recurrent/regression/_cox_frailty_proof.py``
+   * - ``CauseSpecificFrailty``
+     - Any that it takes
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 14 </proofs/recurrent_frailty>`
+     - Open
+     - Open
+     - At the fit; on request: any number of clusters, *proven*: :doc:`Theorem 9 </proofs/recurrent_frailty>` (up to 100 clusters)
+     - ``recurrent/_frailty_proof.py``, ``utils/frailty_proof.py``
+   * - ``JointFrailty``, log-normal, without covariates
+     - Watched from age 0, every unit's terminal event seen
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 24 </proofs/recurrent_frailty>`
+     - Open
+     - Open
+     - Open
+     - ``recurrent/_joint_frailty_proof.py``
+   * - The recurrent-event models with a positive stable frailty, ``SplineNHPP`` with a frailty and a system watched late, and ``JointFrailty`` otherwise
      - Any that they take
      - Likelihood
      - Open
@@ -1493,6 +1645,115 @@ Frailty
      - Open
      - Open
      -
+
+*What the data need for a best answer to exist*
+
+- **Shared frailty, gamma: WeibullFrailty** (Failures and right censored rows)
+
+  - *Enough:* (*proven*: :doc:`Theorem 3 </proofs/frailty>`) At least one failure, and no combination of the covariates that separates the units: none that is the same at every failure and nowhere larger, and smaller for some unit still running (with an intercept and the log age among the covariates). That is what a fit without a frailty needs. It also needs a group in which a unit failed before the group's last age, that no combination of the covariates moves to the end of its group. The best variance is then 0 or finite; with a single group it is always 0.
+  - *There is none where:* (*proven*: :doc:`Theorem 4 </proofs/frailty>`) Where every failure of every group is at the last age of its group, and two or more are together in some group: the shape and the variance grow without end. A peak at a usual variance is kept, as a local maximum with a warning; without one the data are refused. With one failure to a group, at its end, nothing is known.
+  - *Just enough:* ``sp.WeibullFrailty.fit([5, 8, 9], c=[0, 1, 1], groups=[0, 0, 1])``, ``sp.WeibullFrailty.fit([5, 5, 8, 8, 9], c=[0, 0, 0, 0, 1], groups=[0, 0, 1, 1, 1])``
+  - *Just short:* ``sp.WeibullFrailty.fit([5, 5, 8, 8], groups=[0, 0, 1, 1])``
+
+- **Shared frailty, gamma: ExponentialFrailty** (Failures and right censored rows; also late entry with entry_selects="units")
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/frailty>`, :doc:`Theorem 3 </proofs/frailty>`) What a fit without a frailty needs, and no more: at least one failure, and no combination of the covariates that separates the units: none that is the same at every failure and nowhere larger, and smaller for some unit still running (with an intercept among the covariates). The best variance is then 0 or finite; with a single group it is always 0.
+  - *Just enough:* ``sp.ExponentialFrailty.fit([5, 5, 8, 8], groups=[0, 0, 1, 1])``, ``sp.ExponentialFrailty.fit([4, 5, 6, 7], Z=[[0], [1], [0], [1]], c=[0, 0, 1, 1], groups=[0, 0, 1, 1])``
+  - *Just short:* ``sp.ExponentialFrailty.fit([4, 5, 6, 7], Z=[[1], [1], [0], [0]], c=[0, 0, 1, 1], groups=[0, 1, 0, 1])``
+
+- **Shared frailty, lognormal, with a Weibull or an Exponential baseline** (Failures and right censored rows)
+
+  - *Enough:* (*proven*: :doc:`Theorem 3 </proofs/frailty>`) As for the gamma: what its row says.
+  - *There is none where:* (*proven*: :doc:`Theorem 4 </proofs/frailty>`) As for the gamma, with the same said.
+
+- **Shared frailty, inverse Gaussian, with a Weibull or an Exponential baseline** (Failures and right censored rows)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/frailty>`, :doc:`Theorem 5 </proofs/frailty>`) What a fit without a frailty needs, and no more: at least one failure, and no combination of the covariates that separates the units (as for the gamma).
+
+- **Shared frailty, positive stable, with a Weibull or an Exponential baseline** (Failures and right censored rows)
+
+  - *Enough:* (*proven*: :doc:`Theorem 3 </proofs/frailty>`) As for the gamma: what its row says.
+  - *There is none where:* (*proven*: :doc:`Theorem 4 </proofs/frailty>`) As for the gamma, with the same said.
+
+- **Shared frailty, gamma and lognormal, with a Weibull or an Exponential baseline** (Some units inspected: left or interval censored rows)
+
+  - *Enough:* (*proven*: :doc:`Theorem 17 </proofs/frailty>`) No direction of the parameters that separates the units; none that puts the units of every group in an order that a frailty alone explains; a group with an age at which a unit was still running and one by which a unit had failed (or a failure at a known age); and for the Weibull a failure, or an interval that does not begin at 0.
+  - *There is none where:* (*proven*: :doc:`Theorem 16 </proofs/frailty>`) Where some direction separates the units.
+  - *Just enough:* ``sp.WeibullFrailty.fit([[1, 2], [1, 2], [5, 6], [5, 6], [9, 10], [3, 4]], groups=[0, 0, 1, 1, 2, 2])``
+
+- **Shared frailty, inverse Gaussian, with a Weibull or an Exponential baseline** (Some units inspected: left or interval censored rows)
+
+  - *Enough:* (*proven*: :doc:`Theorem 18 </proofs/frailty>`) No direction of the parameters that separates the units; in every group a unit that was not merely found failed; and for the Weibull a failure, or an interval that does not begin at 0.
+  - *There is none where:* (*proven*: :doc:`Theorem 16 </proofs/frailty>`) Where some direction separates the units.
+
+- **Shared frailty, gamma, with a Weibull or an Exponential baseline** (Failures and right censored rows, with late entry and entry_selects="groups")
+
+  - *Enough:* (*proven*: :doc:`Theorem 21 </proofs/frailty>`) No direction of the parameters along which the hazards run off and the groups, taken as those of smaller and smaller frailties, still fit: without covariates, a group with no late unit is enough. And for the Weibull a failure of a unit watched from the start, and no direction with a rising shape that puts every failure at the end of its group.
+
+- **CoxFrailty, gamma** (Any that it takes)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 11 </proofs/frailty>`) What the Cox fit without a frailty needs: at least one failure, and no combination of the covariates that separates the failures (none for which, at every failure time, those that fail have the largest value of all at risk, and at one of them some other unit at risk has a smaller one). The best variance is then always 0 or finite; with a single group it is always 0.
+  - *Just enough:* ``sp.CoxFrailty.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]], groups=[0, 0, 1, 1])``
+  - *Just short:* ``sp.CoxFrailty.fit([1, 2, 3, 4], Z=[[1], [1], [0], [0]], groups=[0, 1, 0, 1])``
+
+- **CoxFrailty, inverse Gaussian** (Any that it takes)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/frailty>`, :doc:`Theorem 5 </proofs/frailty>`) As for the gamma: what the Cox fit without a frailty needs.
+
+- **CoxFrailty, positive stable** (Any that it takes)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/frailty>`, :doc:`Theorem 3 </proofs/frailty>`) As for the gamma: what the Cox fit without a frailty needs.
+
+- **CoxFrailty, lognormal** (Any that it takes)
+
+  - *Enough:* (*proven*: :doc:`Theorem 13 </proofs/frailty>`) What the Cox fit without a frailty needs, and a failure with units of two groups at risk.
+  - *There is none where:* (*proven*: :doc:`Theorem 13a </proofs/frailty>`) Where the Cox fit without a frailty has none. It is refused.
+
+- **CoxMixedEffects** (Any that it takes)
+
+  - *Enough:* (*proven*: :doc:`Theorem 13 </proofs/frailty>`) With one random intercept: what the Cox fit without it needs, and a failure with units of two groups at risk.
+  - *There is none where:* (*proven*: :doc:`Theorem 13a </proofs/frailty>`) Where the Cox fit without random effects has none, whatever the random effects are. It is refused.
+
+- **CrowAMSAA, Duane, CoxLewis and ProportionalIntensityNHPP with one of them, with frailty="gamma"** (Watched from age 0 (for ``CoxLewis`` from any age), the covariates the same all through a cluster)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/recurrent_frailty>`, :doc:`Theorem 2 </proofs/recurrent_frailty>`, :doc:`Theorem 3 </proofs/recurrent_frailty>`, :doc:`Theorem 19 </proofs/recurrent_frailty>`, :doc:`Theorem 20 </proofs/recurrent_frailty>`) No covariate separates the events from time watched without one, as a group without an event does, and not every event is at the end of all that was watched with its covariates. Also, some event is before the last age that its own cluster was watched to. Or, where none is, every cluster has one event at most, and the likelihood reaches somewhere the limit that it has as the shape and the variance run off together: the fit works that out.
+  - *Just enough:* ``sp.recurrent.CrowAMSAA.fit([4, 10, 14, 14, 9], i=[1, 1, 2, 2, 3], c=[0, 0, 0, 0, 1], frailty="gamma")``, ``sp.recurrent.CrowAMSAA.fit([10, 28, 30, 33], i=[1, 2, 3, 4], frailty="gamma")``
+  - *Just short:* ``sp.recurrent.CrowAMSAA.fit([10, 10, 14, 14, 9], i=[1, 1, 2, 2, 3], c=[0, 0, 0, 0, 1], frailty="gamma")``, ``sp.recurrent.CrowAMSAA.fit([10, 14, 30, 55], i=[1, 2, 3, 4], frailty="gamma")``
+
+- **The same with frailty="lognormal"** (Watched from age 0 (for ``CoxLewis`` from any age), the covariates the same all through a cluster)
+
+  - *Enough:* (*proven*: :doc:`Theorem 1 </proofs/recurrent_frailty>`, :doc:`Theorem 2 </proofs/recurrent_frailty>`, :doc:`Theorem 19 </proofs/recurrent_frailty>`) No covariate separates the events from time watched without one, and not every event is at the end of all that was watched with its covariates. Also, some event is before the last age that its own cluster was watched to.
+  - *There is none where:* (*proven*: :doc:`Theorem 3 </proofs/recurrent_frailty>`, :doc:`Theorem 21 </proofs/recurrent_frailty>`) Every event is at the last age that its own cluster was watched to, and a cluster has two events or more. With one at most to a cluster, there is none where the likelihood stays below that of a log-normal law of the ends; the fit does not settle that.
+  - *Just enough:* ``sp.recurrent.CrowAMSAA.fit([4, 10, 14, 14, 9], i=[1, 1, 2, 2, 3], c=[0, 0, 0, 0, 1], frailty="lognormal")``
+  - *Just short:* ``sp.recurrent.CrowAMSAA.fit([10, 10, 14, 14, 9], i=[1, 1, 2, 2, 3], c=[0, 0, 0, 0, 1], frailty="lognormal")``
+
+- **The same with frailty="inverse_gaussian"** (Watched from age 0 (for ``CoxLewis`` from any age))
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 4 </proofs/recurrent_frailty>`) No covariate separates the events from time watched without one, as a group without an event does, and not every event is at the end of all that was watched with its covariates.
+  - *Just enough:* ``sp.recurrent.CrowAMSAA.fit([10, 10, 14, 14, 9], i=[1, 1, 2, 2, 3], c=[0, 0, 0, 0, 1], frailty="inverse_gaussian")``
+  - *Just short:* ``sp.recurrent.CrowAMSAA.fit([14, 14, 14, 9], i=[1, 1, 2, 3], c=[0, 0, 0, 1], frailty="inverse_gaussian")``
+
+- **CrowAMSAA and Duane with a gamma, log-normal or inverse Gaussian frailty** (No system watched from age 0)
+
+  - *There is none where:* (*proven*: :doc:`Theorem 5 </proofs/recurrent_frailty>`) At every variance of the frailty the likelihood is highest at a shape of 0 or below, or lower than at a shape of 0 with the best variance. The fit works that out.
+
+- **Nested gamma frailty (nested=True)** (Watched from age 0 (for ``CoxLewis`` from any age))
+
+  - *Enough:* (*proven*: :doc:`Theorem 18 </proofs/recurrent_frailty>`) No covariate separates the events from time watched without one, and some event is before the end of its own item's watch.
+  - *Just enough:* ``sp.recurrent.CrowAMSAA.fit([4, 10, 14, 14, 9, 12], i=[1, 1, 2, 2, 3, 4], c=[0, 0, 0, 0, 1, 1], frailty="gamma", cluster={1: 1, 2: 1, 3: 2, 4: 2}, nested=True)``
+
+- **RecurrentCoxFrailty** (Any that it takes)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 15 </proofs/recurrent_frailty>`) The coefficients do not run off: the condition of ``AndersenGill``. Without covariates, any one event.
+
+- **CauseSpecificFrailty** (Any that it takes)
+
+  - *Enough:* (*proven*: :doc:`Theorem 14 </proofs/recurrent_frailty>`) For no type a covariate separates its events from time watched without one, and each type whose rate has a shape has an event before the end of its item's watch, and something watched from age 0.
+
+- **JointFrailty, log-normal, without covariates** (Watched from age 0, every unit's terminal event seen)
+
+  - *Enough:* (*proven*: :doc:`Theorem 24 </proofs/recurrent_frailty>`) The units' counts differ more than Poisson counts about their regression on the log of the terminal age: the sum of (count - expected)^2 is above that of the expected counts. Also, a frailty of the terminal event alone is not the best, as where the counts less those expected without that regression, added up in the order of the terminal ages, are never of both signs.
+  - *Just enough:* ``sp.recurrent.JointFrailty.fit([1, 2, 5, 3, 6, 2, 3, 4, 5, 6, 7, 9, 10], i=[1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 3, 4, 5], c=[0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 1, 1], terminal={1: 1, 2: 1, 3: 1, 4: 1, 5: 1}, family="lognormal")``
 
 Non-parametric curves
 ---------------------
@@ -2001,7 +2262,15 @@ Competing risks and multi-state
      - Open
      - At the fit, *argued*
      - ``univariate/competing_risks/regression/_no_maximum.py``, :doc:`Parametric Estimation`
-   * - ``CompetingRisksFrailty``
+   * - ``CompetingRisksFrailty``, every cause a Weibull or an Exponential
+     - Failures and right censored rows; where every cause is an Exponential also late entry with entry_selects="units"
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 3 </proofs/frailty>`
+     - Open
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 9 </proofs/frailty>`, :doc:`Theorem 10 </proofs/frailty>` (up to 400 rows times causes in the fit; model.maximum_check() for more)
+     - ``univariate/regression/frailty/_variance_proof.py``, ``univariate/regression/frailty/_on_request.py``
+   * - ``CompetingRisksFrailty`` with another baseline, or with late entry
      - Any that it takes
      - Likelihood
      - Open
@@ -2107,6 +2376,13 @@ Competing risks and multi-state
 - **MultiStateProportionalHazards** (Any that it takes)
 
   - *Exactly when:* (*proven*: :doc:`Theorem 2 </proofs/cox>`, :doc:`Theorem 4 </proofs/cox>`) What ``CoxPH`` needs, of the stacked transitions.
+
+- **CompetingRisksFrailty, every cause a Weibull or an Exponential** (Failures and right censored rows; where every cause is an Exponential also late entry with entry_selects="units")
+
+  - *Enough:* (*proven*: :doc:`Theorem 3 </proofs/frailty>`) For each cause, what its own fit without a frailty needs, the failures from other causes read as units still running; and for each cause with a Weibull baseline a group in which a unit failed from that cause before the group's last age, that no combination of the covariates moves to the end of its group. (An early failure from another cause is not enough.)
+  - *There is none where:* (*proven*: :doc:`Theorem 4 </proofs/frailty>`) Every cause a Weibull, every failure of every group at the last age of its group, and two or more together in some group. A peak at a usual variance is kept, as a local maximum with a warning; without one the data are refused.
+  - *Just enough:* ``sp.CompetingRisksFrailty.fit([5, 8, 9, 9], None, ['a', 'b', None, None], groups=[0, 0, 0, 1])``
+  - *Just short:* ``sp.CompetingRisksFrailty.fit([5, 5, 8, 8, 9], None, ['a', 'b', 'a', 'b', None], groups=[0, 0, 1, 1, 2])``
 
 Copulas and other multivariate models
 -------------------------------------
