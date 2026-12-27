@@ -46,3 +46,4 @@ import SurpyvalProofs.OneWayNumbers
 import SurpyvalProofs.OneWayWeibull
 import SurpyvalProofs.ThreeAges
 import SurpyvalProofs.GuardedShape
+import SurpyvalProofs.ProductShape
