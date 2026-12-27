@@ -70,9 +70,10 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 
 **What is not in Lean:**
 
-- That the package's search finds these peaks, and its arithmetic. The theorems are about the exact likelihood. For the ceiling of a Weibull only the
-  rounding is outside: every inequality that SurPyval uses has its theorem (the table below), but that its floating point numbers are rounded outwards
-  (`surpyval/utils/enclosures.py`) has not.
+- That the package's search finds these peaks, and its arithmetic. The theorems are about the exact likelihood. For the ceiling of a Weibull every
+  inequality that SurPyval uses has its theorem (the table below). Two things are outside: that the code works out the numbers which the theorems name
+  (its formulas, the scaling of the log ages, the rows made into stretches), which was read and tested, not proven; and that its floating point numbers are
+  rounded outwards (`surpyval/utils/enclosures.py`).
 - The ceiling for a Gompertz (its strips at shapes from 0 down, and Theorem 12) and for a normal law (Theorems 13 to 15 of `counting_peaks.rst`). A Gumbel is a
   Weibull on `exp(y)`. A GumbelLEV is one with the ages turned round; but then a failure at the end of its window is one at the start of it, which the
   theorems do not allow (`Row.Legal`).
@@ -233,10 +234,10 @@ shape and `log k` the log of the hazard at the log age 0. (The code moves and sc
   limits as the shape goes to 0 (`edgeAny_is_limit`, `slopeAny_is_slope`). It does not say how many peaks there are.
 - `SurpyvalProofs/RareFailures.lean`, `rate_attained`: one group at a held shape, in any windows. As the rate goes to 0 failures become rare, and a unit that is
   known of only because it failed by some age keeps its likelihood. The theorem says when that limit is the highest, so that no rate is best.
-- `SurpyvalProofs/Groups.lean`: Theorem 17 and Corollaries 6 and 8 of `truncated_regressions.rst` for `WeibullPH`, and its Theorem 6 (a) with windows that end.
+- `SurpyvalProofs/Groups.lean`: Theorem 17 and Corollaries 6 and 8 of `truncated_regressions.rst` for `WeibullPH`, and the first half of its Theorem 6 (a) with windows that end.
   *Name groups* (`NamesGroups`) means that any number for each value of the covariates is a constant plus a mix of them. The usual coding, with a covariate that is
-  0 or 1 for each group but the first, does that (`namesGroups_of_dummies`). `shapeBest` is the least upper bound over all scales and coefficients, which is the
-  page's `p(b)`.
+  0 or 1 for each group but the first, does that (`namesGroups_of_dummies`). `shapeBest` is the least upper bound over all scales and coefficients, and that is the
+  page's `p(b)`, a sum over the groups (`shapeBest_groups`).
 
 As a check of the definitions, and no part of a proof, the conditions were worked out in Python and compared with what SurPyval's `fit`
 does. It refused exactly the data that have no best answer by these theorems, on 300 random samples for `LateEntry.lean`, 400 for

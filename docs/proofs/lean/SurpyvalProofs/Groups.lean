@@ -4,7 +4,7 @@ import SurpyvalProofs.RareFailures
 # Regressions on groups, in any windows
 
 `WeibullPH` on rows of any kind with late entry, right truncation or both, where the covariates say to which of some groups a unit belongs
-(`NamesGroups`). Theorem 17 and Corollaries 6 to 8 of `docs/proofs/truncated_regressions.rst`.
+(`NamesGroups`). Theorem 17 and Corollaries 6 and 8 of `docs/proofs/truncated_regressions.rst`.
 
 * `groups_best_iff`: when there is a best answer. The highest log-likelihood that each shape can have, over all scales and coefficients, has a highest
   value (`shapeBest_highest`). There is a best answer exactly if at some shape where it is highest the `middles` add up to more than 0 in each group in which no unit
@@ -265,8 +265,8 @@ lemma Row.explained_low {row : Row} (h : row.Legal) {t : ℝ} (ht : 0 < t) (he :
     obtain ⟨C, hC⟩ := range a c h.1 h.2.1 h.2.2 he.1 he.2
     exact ⟨C, fun b hb => ⟨hC b hb, fun hx => absurd hx zero_ne_one⟩⟩
 
-/-- **If a rule explains every row** and some failure has a known age, the likelihood has no limit, whatever the covariates and the windows: Theorem 6 (a) of
-the page. -/
+/-- **If a rule explains every row** and some failure has a known age, the likelihood has no limit, whatever the covariates and the windows: the first half
+of Theorem 6 (a) of the page, with windows that end. -/
 theorem none_if_rule_windows {rows : List (PHRow p)} (h : ∀ r ∈ rows, r.row.Legal) (hx : ∃ r ∈ rows, r.row.exact = 1)
     (hr : RuleExplains rows) : ¬∃ a b g, IsPHBest rows a b g := by
   rintro ⟨a0, b0, g0, hbest⟩
@@ -917,7 +917,7 @@ end Highest
 /-! ## The theorems -/
 
 /-- The highest log-likelihood (the least upper bound) of the shape `b`, over all scales and coefficients: `p(b)` of the page. (On the page it is
-the sum over the groups of the highest value at a rate from 0 on, with the limit at 0. That is the same number: a rate can come as close to 0 as one likes.) -/
+the sum over the groups of the highest value at a rate from 0 on, with the limit at 0. That is the same number: `shapeBest_groups`.) -/
 noncomputable def shapeBest (rows : List (PHRow p)) (b : ℝ) : ℝ := ⨆ q : {a : ℝ // 0 < a} × (Fin p → ℝ), phLogLik rows q.1 b q.2
 
 lemma le_shapeBest {rows : List (PHRow p)} {b : ℝ}
@@ -928,6 +928,44 @@ lemma le_shapeBest {rows : List (PHRow p)} {b : ℝ}
 lemma shapeBest_le {rows : List (PHRow p)} {b P : ℝ} (h : ∀ a g, 0 < a → phLogLik rows a b g ≤ P) : shapeBest rows b ≤ P := by
   have : Nonempty ({a : ℝ // 0 < a} × (Fin p → ℝ)) := ⟨(⟨1, one_pos⟩, 0)⟩
   exact ciSup_le fun q => h q.1 q.2 q.1.2
+
+/-- The log-likelihood of a group at the shape `b` has an upper bound. -/
+lemma group_bounded {l : List Row} (h : ∀ row ∈ l, row.Legal) {b : ℝ} (hb : 0 < b) :
+    BddAbove (range fun lam : {lam : ℝ // 0 < lam} => rateLik l b lam) :=
+  ⟨sumRows l fun row => row.most b b, by
+    rintro _ ⟨lam, rfl⟩
+    exact sumRows_le fun row hr => Row.le_most (h row hr) (scaleAt_pos lam.2) hb le_rfl⟩
+
+/-- **`shapeBest` is the `p(b)` of the page**, a sum over the groups `Z`: for each the highest log-likelihood that its rows can have at a rate of its own. The least
+upper bound over the rates above 0 is the highest value from the rate 0 on, with the limit at 0. -/
+theorem shapeBest_groups {rows : List (PHRow p)} (h : ∀ r ∈ rows, r.row.Legal) (hN : NamesGroups rows) :
+    ∃ Z : Finset (Fin p → ℝ), (∀ z, z ∈ Z ↔ ∃ r ∈ rows, r.z = z) ∧ ∀ b, 0 < b →
+      shapeBest rows b = ∑ z ∈ Z, ⨆ lam : {lam : ℝ // 0 < lam}, rateLik (groupRows rows z) b lam := by
+  obtain ⟨Z, hZ, hsum⟩ := rowsLik_groups rows
+  refine ⟨Z, hZ, fun b hb => ?_⟩
+  have : Nonempty {lam : ℝ // 0 < lam} := ⟨⟨1, one_pos⟩⟩
+  set F : (Fin p → ℝ) → {lam : ℝ // 0 < lam} → ℝ := fun z lam => rateLik (groupRows rows z) b lam with hF
+  have bdd : ∀ z, BddAbove (range (F z)) := fun z => group_bounded (fun row hrow => by
+    obtain ⟨r, hr, -, rfl⟩ := mem_groupRows.mp hrow
+    exact h r hr) hb
+  have le : ∀ a g, 0 < a → phLogLik rows a b g ≤ ∑ z ∈ Z, ⨆ lam, F z lam := by
+    intro a g ha
+    rw [rowsLik_of rows g ha hb, hsum]
+    exact Finset.sum_le_sum fun z _ => le_ciSup (bdd z) ⟨_, exp_pos _⟩
+  refine le_antisymm (shapeBest_le le) (le_of_forall_pos_lt_add fun eta heta => ?_)
+  have hc : 0 < eta / (Z.card + 1) := by positivity
+  have near : ∀ z, ∃ lam : {lam : ℝ // 0 < lam}, (⨆ lam, F z lam) - eta / (Z.card + 1) < F z lam := fun z =>
+    exists_lt_of_lt_ciSup (by linarith)
+  choose th hth using near
+  obtain ⟨a, g, ha, e⟩ := exists_of_rates hN (b := b) (theta := fun z => (th z : ℝ)) fun z => (th z).2
+  have k1 := le_shapeBest ⟨_, by rintro _ ⟨q, rfl⟩; exact le q.1 q.2 q.1.2⟩ ha g
+  rw [e, hsum] at k1
+  have k2 : ∑ z ∈ Z, ((⨆ lam, F z lam) - eta / (Z.card + 1)) ≤ ∑ z ∈ Z, F z (th z) := Finset.sum_le_sum fun z _ => (hth z).le
+  rw [Finset.sum_sub_distrib, Finset.sum_const, nsmul_eq_mul] at k2
+  have k3 : (Z.card : ℝ) * (eta / (Z.card + 1)) < eta := by
+    rw [← mul_div_assoc, div_lt_iff₀ (by positivity)]; linarith
+  change ∑ z ∈ Z, F z (th z) ≤ _ at k1
+  linarith
 
 /-- Some scale and coefficients are the best at the shape `b`. -/
 def BestAtShape (rows : List (PHRow p)) (b : ℝ) : Prop :=
@@ -1063,3 +1101,4 @@ end Surpyval
 #print axioms Surpyval.shapeBest_highest
 #print axioms Surpyval.groups_best_iff
 #print axioms Surpyval.groups_best_iff_no_rule
+#print axioms Surpyval.shapeBest_groups
