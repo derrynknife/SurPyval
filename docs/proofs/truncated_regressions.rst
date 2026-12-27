@@ -29,7 +29,7 @@ What is proven, in short
   enough, and no longer needed (Theorem 15).
 - With right truncation the same two laws can fit best with failures that are rare without limit. One failure in each group that is in the data whatever its age rules that out (Corollary 6). Without
   it one curve in the shape decides (Theorem 17).
-- For the same two laws, whatever the rows, the windows and the covariates: the likelihood can run off in three ways only, each to the limit of a smaller problem, and there is a best answer exactly
+- For the same two laws, whatever the rows and the windows, with covariates of full rank and unless a rule explains every row and some failure is at a known age (then there is no best answer): the likelihood can run off in three ways only, each to the limit of a smaller problem, and there is a best answer exactly
   when some fit is at least as good as the best of these limits (Theorem 18). So a rule that explains every row does not by itself rule out a best answer where no failure is at a known age (Corollary 11).
 - What is not proven is in the last section: above all, the same list for the normal and the logistic laws.
 
@@ -1165,7 +1165,7 @@ and whether it is at 0.*
 (c) At a fixed :math:`b` the term of a row with a small :math:`e^{\mu}` is :math:`c_i(b) + n_i e^{\mu} g_i / b + O(e^{2 \mu})`, where :math:`\sum n_i g_i` over the rows of a :math:`z` is :math:`G_z(b)` (the proof of Theorem 17). Take the best :math:`\theta > 0` for :math:`z_{\max}`, and the line that has it there and falls towards the smaller
 :math:`z` with a slope :math:`T`. As :math:`T \to \infty` the largest of what the others add beyond :math:`c_i` is that of the next :math:`z`, which has the sign of its :math:`G`. So some members are above :math:`L^*`. If :math:`\theta = 0`, take :math:`\mu = c z - T`: what is added is :math:`e^{-T} (\sum_z G_z e^{c z} / b + o(1))`.
 
-*Not needed.* Let :math:`z` be the log of the age, every unit be watched from the start and in the data because it failed by 10. At :math:`z = -1` five units failed at 2 and five at 4, at :math:`z = 1` the same, and one at :math:`z = 0` failed at 9. (For the covariate :math:`z`; the shape is :math:`b`, as before.) No rule explains
+*Not needed.* Let :math:`v` be the log of the age, every unit be watched from the start and in the data because it failed by 10. At :math:`z = -1` five units failed at 2 and five at 4, at :math:`z = 1` the same, and one at :math:`z = 0` failed at 9. No rule explains
 them, as two at one :math:`z` failed at two ages. By the symmetry the two curves are one, and it is highest at :math:`b = 1.436`, with :math:`\Lambda = 5.30` at the age 10 for the group that is not rare: :math:`L^* = -21.83`. There :math:`G / 10^b = 0.5 - 0.9^{1.436} = -0.36` for :math:`z = 0`, the next. But the member with :math:`b = 2` and
 :math:`\Lambda = 8` at the age 10 for every :math:`z` has :math:`\ell = -14.97`. :math:`\blacksquare`
 
@@ -1177,7 +1177,7 @@ So for a covariate that is a number there is an exact answer, as a comparison. B
 
 *(b) If no unit has a window, there is none either, unless every row is of a unit found failed by, or still running at, just its* :math:`t_i`. *Then there may be a highest point, and never a single one.*
 
-*(c) With late entry there can be a single best answer, and neither the rule nor the lack of a known age is a reason to refuse the data.*
+*(c) With late entry there can be a best answer, and neither the rule nor the lack of a known age is a reason to refuse the data.*
 
 *Proof.* (a) is Theorem 6 (a): the limit is 0, and each member is below it.
 
