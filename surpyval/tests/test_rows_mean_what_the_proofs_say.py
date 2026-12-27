@@ -19,6 +19,7 @@ from surpyval import (
     Turnbull,
     Weibull,
     WeibullPH,
+    life_table,
 )
 from surpyval.univariate.nonparametric.fleming_harrington import fh_h
 from surpyval.univariate.nonparametric.rank_adjust import rank_adjust
@@ -602,6 +603,15 @@ def test_the_positions_that_do_not_see_a_silent_row(heuristic):
         for d in (SurpyvalData(**LIVES), with_silent(30))
     )
     np.testing.assert_allclose(more, plain, rtol=1e-9)
+
+
+def test_a_row_that_only_looks_silent():
+    """In a life table an age is the start of an interval, and a unit
+    withdrawn at 0 was seen for a part of the first."""
+    table = life_table(
+        [0, 0, 2, 2], [0, 1, 0, 1], [77, 2, 71, 3], intervals=[0, 2, 3]
+    )
+    assert table["at_risk"].tolist() == [152.0, 72.5]
 
 
 # The covariates follow -------------------------------------------------

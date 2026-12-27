@@ -525,6 +525,16 @@ A mean over :math:`D_0` does not.
 
 The list of the places is at the end of the page.
 
+**Rows that only look silent.** What a row says depends on what its ages are. In
+``life_table`` an age is the start of an interval, and a row there means "during that
+interval": a unit withdrawn at 0 was seen for a part of the first interval, and is
+counted as at risk for half of it. With ``x=[0, 0, 2, 2]``, ``c=[0, 1, 0, 1]``,
+``n=[77, 2, 71, 3]`` and ``intervals=[0, 2, 3]`` the 2 units withdrawn at 0 make the
+number at risk 152, and not 151 or 153. That row says something, and must stay in the
+computation. In a regression on counts (``DiscreteTimeRegression``) an age is a count that
+the unit survived: running at 0 is before the first count, and says nothing. No other
+function in the list below takes an age as the start of an interval.
+
 Theorem 6: the covariates follow their rows
 -------------------------------------------
 
@@ -723,9 +733,6 @@ no others.
    * - ``information_criteria.py``
      - ``ic_sample_size``, for all that call it
      - (g)
-   * - ``nonparametric/life_table.py``
-     - ``_counts``
-     - counted as running through half of the first interval
    * - ``nonparametric/_bands.py``
      - ``band``, ``_band_sample_size``
      - the number of units
