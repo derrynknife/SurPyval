@@ -29,6 +29,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from autograd import grad, hessian
+from scipy.integrate import quad
 from scipy.stats import norm
 
 import surpyval as sp
@@ -418,6 +419,85 @@ def test_a_law_that_spreads_out_without_end_keeps_its_chances(spec):
     left = 1.0 - dist.ff(np.array([1e-20, 3.0]), *p)
     own = spec["a"][0].ff(np.array([3.0]), *spec["a"][1])[0]
     assert left[1] * own * (1 - 1e-9) <= a[0] <= left[0] * own * (1 + 1e-9)
+
+
+# The window (0, 3] of a Weibull(5, s) and a LogLogistic(8, s), each cause by
+# itself: mpmath 1.4.1 at 50 digits, over the log of the hazard (the two add
+# up to 1 - S(3) to 1e-49).
+@pytest.mark.parametrize(
+    "shape, chances, within",
+    [
+        (0.5, [0.4335049397452543, 0.28064941797098175], 1e-11),
+        (0.05, [0.46123185017559765, 0.34550628365900576], 1e-11),
+        # (the power of the age is not exact for the LogLogistic)
+        (0.005, [0.46321157124652396, 0.3519267183286686], 5e-6),
+    ],
+)
+def test_each_cause_by_itself_beside_another_law(shape, chances, within):
+    # In the sum over the causes an error in how they share it cancels.
+    spec = {
+        "a": (sp.Weibull, [5, shape]),
+        "b": (sp.LogLogistic, [8, shape]),
+    }
+    got = [_probabilities(spec, k, [(-np.inf, 3.0)])[0] for k in spec]
+    np.testing.assert_allclose(got, chances, rtol=within)
+
+
+def _log_normal_window(own, other, lo, hi):
+    """The chance of a failure in ``(lo, hi]`` of a LogNormal cause beside
+    another: over the quantile z of its own log age, in closed form up to
+    where the other's survival starts to fall, and by quadrature on it."""
+    (m, s), (M, T) = own, other
+    ends = [-40.0 if lo == 0 else (np.log(lo) - m) / s, (np.log(hi) - m) / s]
+    falls = (M - m) / s + T / s * np.arange(-9.0, 40.0, 1.0)
+    cuts = np.unique(np.clip(np.r_[ends, falls], *ends))
+    whole = min(max(falls[0], ends[0]), ends[1])
+    total = norm.cdf(whole) - norm.cdf(ends[0])
+    for a, b in zip(cuts[:-1], cuts[1:]):
+        if a >= whole:
+            total += quad(
+                lambda z: norm.pdf(z) * norm.sf((m + s * z - M) / T),
+                *(a, b),
+                epsabs=0,
+                epsrel=1e-11,
+            )[0]
+    return total
+
+
+def test_a_cause_found_only_in_the_first_window_has_a_likelihood():
+    # neg_ll was inf: its own best law is "at once or never".
+    x = [[0, 2], [0, 2], [2, 4], [4, 6], [6, 6]]
+    e, n = ["a", "b", "b", "b", None], [17, 9, 8, 13, 3]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricCompetingRisks.fit(
+            x, e, c=[2, 2, 2, 2, 1], n=n, dist=sp.LogNormal
+        )
+    a, b = model.models["a"].params, model.models["b"].params
+    chances = [_log_normal_window(a, b, 0, 2)]
+    chances += [_log_normal_window(b, a, lo, hi) for lo, hi in x[1:4]]
+    late = [norm.sf((np.log(6) - m) / s) for m, s in (a, b)]
+    own = -np.dot(n[:4], np.log(chances)) - 3 * np.sum(np.log(late))
+    assert model.neg_ll() == pytest.approx(own, rel=1e-8)
+    # (79.3474 at the law that the search used to end at)
+    assert own < 79.34
+
+
+def test_a_search_from_next_to_at_once_or_never_is_not_kept():
+    # Cause a alone is a LogNormal of sigma 9e4, from which the search ran
+    # to a sigma of 1e73 with mu as it was: 0.11 lower than from a milder
+    # start.
+    x = [[0.0, 1.0], [0.0, 1.0], [2.0, 5.0], [50.0, 50.0]]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricCompetingRisks.fit(
+            x,
+            ["a", "b", "b", None],
+            c=[2, 2, 2, 1],
+            n=[6, 6, 1, 1],
+            dist=sp.LogNormal,
+        )
+    assert model.neg_ll() < 16.8409
 
 
 def test_a_fit_that_spreads_out_without_end_has_its_likelihood():
