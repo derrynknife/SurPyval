@@ -18,6 +18,7 @@ from collections.abc import Callable
 from typing import Any
 
 import autograd.numpy as np
+import numpy as onp
 from autograd.extend import defjvp, defvjp, primitive
 from autograd.tracer import getval, isbox
 from scipy.special import erfcx as _sc_erfcx
@@ -38,6 +39,9 @@ _HUGE = float(np.finfo(float).max)
 # autograd takes of its log divide by its square, and those of a density's
 # power, beta - 1, by up to its cube, which is 0 to a floating-point number.
 _SMALL_RATIO = 1e-100
+# Above this z, z^2 e^z, of which the second derivatives of e^z are made, is
+# next to the largest number (exp_without_end).
+_STEEP = 690.0
 
 
 def _value(x: Any) -> Any:
@@ -114,6 +118,20 @@ def log_ratio(x: Numeric, scale: Boxable) -> Boxable:
     return np.where(
         normal, np.log(x_in / scale), np.log(x_out) - np.log(scale)
     )
+
+
+def exp_without_end(z: Boxable) -> Boxable:
+    """``e^z``, whose slopes are 0 where they would pass the largest number.
+    What is made of it there, ``exp(-e^z)``, is 0 with every slope 0, and
+    came out as 0 times inf: a Gumbel's range to 1e4 on ages of 2 to 5, for
+    no end, left its curvature nan (#2515)."""
+    at = onp.asarray(getval(z), dtype=float)
+    past = at > _STEEP
+    if not onp.any(past):
+        return np.exp(z)
+    with onp.errstate(over="ignore"):
+        there = onp.exp(at)
+    return np.where(past, there, np.exp(np.where(past, 0.0, z)))[()]
 
 
 def log1mexp(r: Boxable, log_r: Boxable) -> tuple[Boxable, Boxable]:

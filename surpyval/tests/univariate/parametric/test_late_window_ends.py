@@ -1,0 +1,147 @@
+"""An end of 1e15 written for "no end" says nothing of the ages (#2515): the
+fit is that of a range or a window that is open there. A search started from
+the middle of such a range, and for a Gumbel the curvature was nan."""
+
+import warnings
+
+import numpy as np
+import pytest
+
+import surpyval as sp
+from surpyval.univariate.parametric._maximum_exists import (
+    LAST_DIGITS,
+    Ranges,
+    meeting_time,
+)
+from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+INF = np.inf
+FAR = [1e6, 1e13, 1e14, 1e15, 1e18, 1e100]
+FREE = [sp.Normal, sp.Logistic, sp.Gumbel, sp.GumbelLEV]
+POSITIVE = [sp.Weibull, sp.LogNormal, sp.LogLogistic, sp.Gamma]
+
+
+def _ranges(end, start=0.0):
+    return dict(
+        xl=[start, 2, 1, 3, 1, 5],
+        xr=[2, end, 3, end, 4, end],
+        n=[3, 7, 4, 6, 5, 5],
+    )
+
+
+def _known(end):
+    return dict(
+        xl=[2, 3, 5, 7, 4, 1], xr=[2, 3, end, 7, 4, end], n=[3, 2, 4, 1, 2, 3]
+    )
+
+
+def _windows(end):
+    return dict(
+        xl=[0, 2, 0, 3, 1, 5],
+        xr=[2, end, 3, end, 4, end],
+        n=[3, 7, 4, 6, 5, 5],
+        tl=[0, 0, 0, 0, 1, 1],
+        tr=[end] * 6,
+    )
+
+
+def _ages_in_windows(end):
+    return dict(
+        x=[2, 3, 5, 7, 4, 9],
+        c=[0, 0, 1, 0, -1, 1],
+        n=[3, 2, 4, 1, 2, 3],
+        tl=[0, 1, 1, 0, 0, 2],
+        tr=[end] * 6,
+    )
+
+
+def _said(dist, data, label=True):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = dist.fit(**data)
+        numbers = np.r_[
+            model.neg_ll(),
+            model.params,
+            np.sqrt(np.diag(model.covariance())),
+            np.ravel(model.cb([4.0])),
+        ]
+    return (model.maximum, model.maximum_exists), numbers
+
+
+def _alike(dist, data, open_ended):
+    label, numbers = _said(dist, open_ended)
+    for end in FAR:
+        found, there = _said(dist, data(end))
+        assert found == label, end
+        np.testing.assert_allclose(there, numbers, rtol=2e-3, err_msg=str(end))
+
+
+@pytest.mark.parametrize("data", [_ranges, _known])
+@pytest.mark.parametrize("dist", FREE + POSITIVE)
+def test_a_range_to_a_far_end_is_an_open_one(dist, data):
+    _alike(dist, data, data(INF))
+
+
+@pytest.mark.parametrize("dist", FREE + [sp.Weibull, sp.LogNormal])
+def test_at_the_largest_numbers_the_estimates_hold(dist):
+    """(The curvature is not always known there: 1e300 squared is no
+    number.)"""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        there = dist.fit(**_ranges(1e300))
+    want = dist.fit(**_ranges(INF))
+    np.testing.assert_allclose(there.params, want.params, rtol=1e-3)
+
+
+@pytest.mark.parametrize("dist", FREE)
+def test_so_is_one_from_a_far_start(dist):
+    _alike(dist, lambda end: _ranges(end, -end), _ranges(INF, -INF))
+
+
+@pytest.mark.parametrize("data", [_windows, _ages_in_windows])
+@pytest.mark.parametrize("dist", [sp.Weibull, sp.LogNormal])
+def test_a_window_to_a_far_end_is_an_open_one(dist, data):
+    _alike(dist, data, data(INF))
+
+
+@pytest.mark.parametrize("dist", POSITIVE)
+def test_a_start_next_to_0_is_0(dist):
+    label, numbers = _said(dist, _ranges(INF))
+    for start in (1e-300, 1e-100):
+        found, there = _said(dist, _ranges(INF, start))
+        assert found == label
+        np.testing.assert_allclose(there, numbers, rtol=2e-3)
+
+
+@pytest.mark.parametrize("unit", [1e-6, 1.0, 1e6])
+@pytest.mark.parametrize("dist", [sp.Weibull, sp.Normal])
+def test_ages_that_differ_in_the_last_digit_are_still_one(dist, unit):
+    edge = 0.3 * unit
+    above = np.nextafter(edge, INF)
+    with pytest.raises(NoFiniteMaximumError, match="that only touch"):
+        dist.fit(
+            xl=[0.1 * unit, above, above],
+            xr=[edge, 0.5 * unit, 1e15 * unit],
+        )
+
+
+@pytest.mark.parametrize("unit", [1e-6, 1.0, 1e6])
+def test_an_edge_at_0_is_measured_by_the_ages_beside_it(unit):
+    off = (0.1 * 3 - 0.3) * unit
+    assert off > 0
+
+    def met(start, end):
+        rows = Ranges(
+            np.array(start, dtype=float),
+            np.array(end, dtype=float),
+            np.ones(len(start)),
+            np.ones(len(start), dtype=bool),
+        )
+        return meeting_time(rows, LAST_DIGITS)
+
+    tenth = 0.1 * unit
+    assert met([-tenth, off], [0.0, tenth]) == (off, 0.0)
+    assert met([-tenth, off, off], [0.0, tenth, 1e15 * unit]) == (off, 0.0)
+    # but not by an end that is far off
+    for far in FAR:
+        assert met([-5.0 * unit, 3.0 * unit], [0.0, far * unit]) is None
