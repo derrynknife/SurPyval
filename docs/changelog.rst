@@ -145,13 +145,6 @@ v0.37 (unreleased)
 
 **Changed.**
 
-- **The likelihood-ratio bounds of a** ``Beta4`` **take a second or so where they took up to minutes
-  (#2521),** on failures at known ages: those on ``sf``, ``ff``, ``Hf``, the quantiles and the parameters,
-  with both ends of the support estimated or one given. The bounds and the warnings are the same, but on
-  ages in a very small unit (a thousandth or less), where some bounds on quantiles were short, by up to
-  5%: they are now those of the same ages in any other unit. The furthest point of the likelihood region is found over the two
-  ends of the support alone, and used only where a set of checks passes; otherwise the search is as
-  it was. The page is ``docs/proofs/beta4_ends.rst`` of the source repository.
 - **Probability plots use Fleming-Harrington's plotting positions by default**, in
   ``fit(how="MPP")`` and in ``plot()`` and ``get_plot_data()``, in place of Nelson-Aalen's.
   Without tied failures nothing changes. With ties the fit moves, by a lot where many units
