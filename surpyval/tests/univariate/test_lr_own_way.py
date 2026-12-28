@@ -177,6 +177,30 @@ def test_a_fit_that_is_not_at_the_top_is_the_searches(monkeypatch):
     assert said == warned and "could not be found" in said[0]
 
 
+def test_a_fit_short_of_the_top_is_told_by_the_slope_alone():
+    """At 0.003 standard errors nothing that is looked at is higher than the
+    fit by more than rounding, and an end would be off by more than is
+    allowed. At 0.0005 it is not."""
+    for by, asked in ((0.003, []), (0.0005, [-1.0, 1.0])):
+        searches = off_the_top(by)
+        assert searches._lr_reference_deviance() == 0
+        profile_bounds(
+            searches, lambda t: float(t[0] - t[1]), 0.05, "two-sided"
+        )
+        assert searches.asked == asked
+
+
+def test_a_fit_below_the_reference_is_the_searches():
+    """Another peak, or a limit, that is better: the fit is at a top of its
+    own, and the critical value is measured from the other."""
+    searches = region(right)
+    best = searches._lr_reference_nll()
+    type(searches)._lr_reference_nll = lambda self: best - 0.01
+    assert searches._lr_reference_deviance() == pytest.approx(0.02)
+    bounds(searches, "a")
+    assert searches.asked == []
+
+
 @pytest.mark.parametrize("state", ["local maximum", "unverified"])
 def test_a_fit_that_says_so_itself_is_the_searches(state):
     searches = region(right)

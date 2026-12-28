@@ -17,7 +17,9 @@ searches say of such a one would be lost. An end is taken only where its place
 is on the edge of the region and has that value there, and where the family has
 shown how far beyond it the true end can be (:func:`holds`). That the
 conditions for an extreme hold at a place is not enough: they do wherever the
-bounded quantity turns on the edge. Any other end is left to the searches.
+bounded quantity turns on the edge. A side on which the region runs to an edge
+of the space, within the level, is open: the true end can be any way beyond,
+and the answer is ``None``. Any other end is left to the searches.
 """
 
 from __future__ import annotations
