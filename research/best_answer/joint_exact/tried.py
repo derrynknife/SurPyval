@@ -16,8 +16,7 @@ chi = 3.841458820694124
 
 
 def truth(zeta, noise):
-    sd = np.sqrt([0.25, 0.01])
-    return np.r_[1.0, 0.3, np.log(sd), np.arctanh(0.02 / np.prod(sd)),
+    return np.r_[1.0, 0.3, np.sqrt(0.25 - 0.02**2 / 0.01), 0.1, 0.02 / 0.1,
                  np.log(noise), np.log(0.01), np.log(2.0), zeta]
 
 
@@ -54,6 +53,8 @@ def many(count=100):
                 good.append(abs(fe - f - chi / 2) < 1e-6 and np.abs(np.delete(ge, 8)).max() < 1e-4 and s * (q[8] - p[8]) > 0)
             out.append((fits, c.n, True, all(good)))
         a = np.array(out, float)
+        for k in np.flatnonzero(a[:, 3] == 0):
+            print("   not both ends: seed", k, "fit" if a[k, 2] else "no fit")
         print(f"{n} items, effect {zeta}: Newton fits {int(a[:,2].sum())} of {count}, median {np.median(a[a[:,2]>0,0]):.0f} most {a[a[:,2]>0,0].max():.0f} evaluations; both ends {int(a[:,3].sum())}, median {np.median(a[a[:,3]>0,1]):.0f} most {a[a[:,3]>0,1].max():.0f}", flush=True)
 
 
@@ -72,7 +73,7 @@ def concave():
         h = jax.jit(jax.hessian(f))
         for _ in range(100):
             v = np.r_[r.normal(1, 1), r.normal(0.3, 0.3), r.normal(-4, 2), np.exp(r.normal(0.5, 0.6))]
-            rest = np.r_[r.normal(-1, 0.7), r.normal(-2.3, 0.7), r.normal(0, 0.7), r.normal(-1, 0.5), r.normal(0, 0.8)]
+            rest = np.r_[r.normal(0, 0.7), r.normal(0, 0.2), r.normal(0, 0.7), r.normal(-1, 0.5), r.normal(0, 0.8)]
             M = np.array(h(v, rest))
             # (a survival that underflows to 0 has no log)
             if np.all(np.isfinite(M)):

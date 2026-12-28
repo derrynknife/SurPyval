@@ -21,7 +21,10 @@ from scipy.special import roots_legendre
 from scipy.stats import chi2
 
 jax.config.update("jax_enable_x64", True)
-NAMES = "mu0 mu1 logsd0 logsd1 atanhr logsigma a logbeta zeta".split()
+#: b1 = mu1 + l11 u1, b0 = mu0 + l01 u1 + l00 u0, u standard normal: a spread
+#: of 0 and a correlation of 1 or -1 are inside the range, where the
+#: likelihood is smooth
+NAMES = "mu0 mu1 l00 l11 l01 logsigma a logbeta zeta".split()
 
 
 def simulate(seed, n=40, zeta=0.4, every=1.0, noise=0.3):
@@ -71,31 +74,32 @@ def rules(n0, n1, ages=20):
 def neg_ll(p, data, rule):
     T, d, n, XX, Xy, yy = data
     z0, w0, z1, w1, u, wu = rule
-    mu, sd, r = p[:2], jnp.exp(p[2:4]), jnp.tanh(p[4])
-    s2, a, beta, zeta = jnp.exp(2 * p[5]), p[6], jnp.exp(p[7]), p[8]
-    D = jnp.array([[sd[0] ** 2, r * sd[0] * sd[1]], [r * sd[0] * sd[1], sd[1] ** 2]])
-    P = jnp.linalg.inv(D)
-    A = P + XX / s2
-    V = jnp.linalg.inv(A)
-    h = P @ mu + Xy / s2
-    m = jnp.einsum("nij,nj->ni", V, h)
+    mu, s2, a = p[:2], jnp.exp(2 * p[5]), p[6]
+    beta, zeta = jnp.exp(p[7]), p[8]
+    # (u1, u0) in this order, so that u0 moves b0 alone
+    L = jnp.array([[p[4], p[2]], [p[3], 0.0]])
+    A = jnp.eye(2) + L.T @ XX @ L / s2
+    C = jnp.linalg.cholesky(jnp.linalg.inv(A))
+    h = (Xy - XX @ mu) @ L / s2
+    m = jnp.einsum("nij,nkj,nk->ni", C, C, h)
+    rss = yy - 2 * Xy @ mu + jnp.einsum("nij,i,j->n", XX, mu, mu)
     ll = (
         -0.5 * n * jnp.log(2 * jnp.pi * s2)
-        - 0.5 * jnp.linalg.slogdet(A)[1]
-        - 0.5 * jnp.linalg.slogdet(D)[1]
-        - 0.5 * (yy / s2 + mu @ P @ mu - jnp.einsum("ni,ni->n", m, h))
+        + jnp.sum(jnp.log(jnp.diagonal(C, axis1=1, axis2=2)), 1)
+        - 0.5 * (rss / s2 - jnp.sum(m * h, 1))
     )
-    w = jnp.stack([jnp.ones_like(T), T], 1)
-    Vw = jnp.einsum("nij,nj->ni", V, w)
+    # a failure's factor exp(zeta (1, T) b)
+    w = zeta * jnp.stack([jnp.ones_like(T), T], 1)
+    Cw = jnp.einsum("nji,nj->ni", C, w @ L)
     ll = ll + d * (
         jnp.log(beta) + a + (beta - 1) * jnp.log(T)
-        + zeta * jnp.sum(w * m, 1) + 0.5 * zeta**2 * jnp.sum(w * Vw, 1)
+        + w @ mu + jnp.sum((w @ L) * m, 1) + 0.5 * jnp.sum(Cw**2, 1)
     )
-    m = m + (d * zeta)[:, None] * Vw
-    b1 = m[:, 1:] + jnp.sqrt(V[:, 1, 1])[:, None] * z1
-    along = V[:, 0, 1] / V[:, 1, 1]
-    b0 = m[:, :1] + along[:, None] * (b1 - m[:, 1:])
-    s = zeta * jnp.sqrt(V[:, 0, 0] - V[:, 0, 1] * along)
+    m = m + d[:, None] * jnp.einsum("nij,nj->ni", C, Cw)
+    u1 = m[:, :1] + C[:, :1, 0] * z1
+    b1 = mu[1] + L[1, 0] * u1
+    b0 = mu[0] + L[0, 0] * u1 + L[0, 1] * (m[:, 1:] + C[:, 1:, 0] * z1)
+    s = zeta * L[0, 1] * C[:, 1, 1]
     x = u**4
     logJ = jax.scipy.special.logsumexp(
         jnp.log(4 * beta * wu) + (4 * beta - 1) * jnp.log(u)
@@ -187,7 +191,7 @@ def crude_start(T, d, t, y):
     )
     sd = np.maximum(c.std(0), 1e-2)
     return np.r_[
-        c.mean(0), np.log(sd), 0.0, np.log(res.std() * 1.2),
+        c.mean(0), sd, 0.0, np.log(res.std() * 1.2),
         np.log(d.sum() / T.sum()), 0.0, 0.0,
     ]
 
