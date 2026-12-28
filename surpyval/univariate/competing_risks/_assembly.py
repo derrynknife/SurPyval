@@ -615,6 +615,17 @@ def warn_unsettled_incidence(failed: npt.NDArray, at: Any) -> None:
 #: :func:`incidence_on_probability_scale`).
 _CHUNK = 256
 
+#: The rule of :func:`_in_one_look`: its step in ``t`` and the farthest one,
+#: and the shares of F_k and weights that they come to.
+_LOOK_STEP, _LOOK_FAR = 1 / 16, 54
+_look = np.pi * np.sinh(_LOOK_STEP * np.arange(-_LOOK_FAR, _LOOK_FAR + 1.0))
+_LOOK_AT = 1.0 / (1.0 + np.exp(-_look))
+_LOOK_WEIGHT = _LOOK_STEP * np.hypot(_look, np.pi) * _LOOK_AT
+_LOOK_WEIGHT = _LOOK_WEIGHT / (1.0 + np.exp(_look))
+#: How near its two sums must agree, how much the integrand may fall between
+#: two nodes, and the smallest share of F_k that the incidence can be.
+_LOOK_NEAR, _LOOK_FALL, _LOOK_SHARE = 1e-10, 0.25, 1e-3
+
 
 def _incidence_points(
     upper: npt.NDArray,
@@ -625,7 +636,69 @@ def _incidence_points(
     as a call with it alone, and whether its integral stopped before its
     target: :func:`incidence_on_probability_scale` for one chunk of
     points, ``survivals`` its integrand g(p) and ``known`` the known
-    kinks, one row a point."""
+    kinks, one row a point. A smooth integrand is taken by one fixed rule
+    (:func:`_in_one_look`), and what that cannot settle by the adaptive
+    one."""
+    out, settled = _in_one_look(upper, survivals, known)
+    left = np.flatnonzero(~settled)
+    failed = np.zeros(upper.shape[0], dtype=bool)
+    if left.size:
+        out[left], failed[left] = _in_steps(
+            upper[left], survivals, known[left]
+        )
+    return out, failed
+
+
+def _in_one_look(
+    upper: npt.NDArray,
+    survivals: Callable[[npt.NDArray], npt.NDArray],
+    known: npt.NDArray,
+) -> tuple[npt.NDArray, npt.NDArray]:
+    r"""The incidence at each point by the double exponential rule
+    (Takahasi & Mori 1974), and whether it is settled: every node of every
+    point in one call of the integrand.
+
+    With :math:`p = F_k / (1 + e^{-\pi \sinh t})` the integrand falls off
+    at both ends as a double exponential whatever power of :math:`p` it
+    starts or ends with, and sums over equal steps of :math:`t` lose their
+    error as the square with each halving of the step. A point is settled
+    where the sums over the steps and over every other one agree to
+    :data:`_LOOK_NEAR` (the first is then right to rounding), where no kink
+    is known inside its range, where the integrand, which does not
+    increase in :math:`p`, falls by no more than :data:`_LOOK_FALL` between
+    two nodes (a steep fall would be seen by no more than one), and where
+    the incidence is no small share of :math:`F_k`: the rule's range starts
+    at 3e-21 of it.
+
+    Each point has nodes of its own, so its value is the one that a call
+    with it alone gives, bit for bit."""
+    with np.errstate(all="ignore"):
+        g = survivals((upper[None, :] * _LOOK_AT[:, None]).ravel())
+        g = np.asarray(g, dtype=float).reshape(_LOOK_AT.size, -1)
+        # (added one node after another, whatever the number of points)
+        parts = _LOOK_WEIGHT[:, None] * g
+        whole = np.add.accumulate(parts, axis=0)[-1]
+        rough = 2.0 * np.add.accumulate(parts[::2], axis=0)[-1]
+        fall = np.abs(np.diff(g, axis=0)).max(axis=0)
+        inside = np.any((known > 0) & (known < upper[:, None]), axis=1)
+        settled = (
+            (np.abs(whole - rough) <= _LOOK_NEAR * whole)
+            & (whole > _LOOK_SHARE)
+            & (fall <= _LOOK_FALL)
+            & ~inside
+            # (an incidence so small that it is not a normal number has
+            # its floor in the adaptive rule)
+            & (upper > 1e-290)
+        )
+        return upper * whole, settled
+
+
+def _in_steps(
+    upper: npt.NDArray,
+    survivals: Callable[[npt.NDArray], npt.NDArray],
+    known: npt.NDArray,
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """:func:`_incidence_points` by the adaptive rule."""
     n = upper.shape[0]
     # The absolute floor of the incidence: 1e-11 of the smallest normal
     # double (no relative accuracy is held below it), in the units of the
