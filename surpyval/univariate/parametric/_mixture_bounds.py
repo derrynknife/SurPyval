@@ -164,6 +164,9 @@ def _region(model: MixtureModel) -> Any:
         cov,
         point,
     )
+    # (its regions are far from an ellipse: the quick search gives up on them,
+    # after more likelihoods than these searches take)
+    search._lr_quick = False
     model.__dict__["_lr_search"] = search
     return search
 

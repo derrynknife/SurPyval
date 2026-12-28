@@ -247,10 +247,17 @@ class _Region:
             if self.failed is not None:
                 raise NotQuick(self.failed)
             try:
-                k, places = len(self.free), []
+                k = len(self.free)
+                places: list[Array] = []
                 for j in range(k):
                     for way in (-1.0, 1.0):
-                        places.append(_end_of(self, _Aim(self, j, way), []))
+                        z = _end_of(self, _Aim(self, j, way), [])
+                        # (at once: the others are not looked for)
+                        if np.linalg.norm(z) > _SIZE * np.sqrt(2.0 * self.c):
+                            raise NotQuick(
+                                "the region is not of the covariance's shape"
+                            )
+                        places.append(z)
                 u = np.array([self.u(z) for z in places])
                 for j in range(k):
                     least, greatest = u[2 * j, j], u[2 * j + 1, j]
@@ -259,12 +266,6 @@ class _Region:
                         np.max(u[:, j]) > greatest + much
                     ):
                         raise NotQuick("another end is further")
-                r0 = np.sqrt(2.0 * self.c)
-                far = max(float(np.linalg.norm(z)) for z in places)
-                if far > _SIZE * r0:
-                    raise NotQuick(
-                        "the region is not of the covariance's shape"
-                    )
             except NotQuick as why:
                 self.failed = str(why)
                 raise
