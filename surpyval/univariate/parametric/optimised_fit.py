@@ -2628,7 +2628,11 @@ turnbull_estimator, hr, solve
             if lfp or fixed or surv_data.w is not None:
                 found = exact(surv_data, lfp, fixed)
                 if found is not None:
-                    return exact_results(self, surv_data, *found)
+                    results = exact_results(self, surv_data, *found)
+                    # (a share that rounds to 1 while a unit still runs has
+                    # no likelihood: left to the search)
+                    if np.isfinite(results["_neg_ll"]):
+                        return results
         if offset or lfp or zi or fixed:
             return None
         end = self._mle_at_an_end(surv_data)
