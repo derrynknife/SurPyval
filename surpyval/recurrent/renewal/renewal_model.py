@@ -3415,6 +3415,21 @@ class RenewalModel(
 
         critical, fit = critical_value(alpha_ci, bound), self._neg_ll_at_fit()
         held = {0} | set(np.flatnonzero(~self._estimated()).tolist())
+        # (both sides of the bound are of one region at each q)
+        regions: dict[tuple, Any] = {}
+
+        def region_at(q: float, at: Any) -> Any:
+            key = (float(q), np.asarray(at, dtype=float).tobytes())
+            if key not in regions:
+                regions[key] = LikelihoodRegion(
+                    lambda theta: float(self._neg_ll(theta)),
+                    np.r_[q, at],
+                    list(self.parameter_names),
+                    self._parameter_bounds(),
+                    held,
+                    self._covariance_at(np.r_[q, at], held),
+                )
+            return regions[key]
 
         def ends(q: float, neg_ll: float, at: Any, side: str, k: Any) -> Any:
             """The ends of the values ``k`` on one ``side`` at ``q``, the
@@ -3422,15 +3437,9 @@ class RenewalModel(
             left = critical - 2.0 * (neg_ll - fit)
             if not left > 0.0:
                 return np.full(k.size, np.nan)
-            region = LikelihoodRegion(
-                lambda theta: float(self._neg_ll(theta)),
-                np.r_[q, at],
-                list(self.parameter_names),
-                self._parameter_bounds(),
-                held,
-                None,
+            source = Source(
+                np.r_[q, at], self.covariance, lambda: region_at(q, at)
             )
-            source = Source(np.r_[q, at], self.covariance, lambda: region)
             return np.asarray(bounds(source, norm.sf(left**0.5), side, k))
 
         far, ended = [], True
@@ -3467,6 +3476,27 @@ class RenewalModel(
                         sign * wide[k, column], most
                     )
         return wide.reshape(out.shape)
+
+    def _covariance_at(self, params: np.ndarray, held: set) -> Any:
+        """The inverse of the information at the best ``params`` with those
+        at ``held`` kept as they are, ``nan`` in their rows, for the scale of
+        a search about them (it took twice the likelihoods to find its way
+        without); ``None`` where the information is not positive definite."""
+        free = np.array([j for j in range(params.size) if j not in held])
+
+        def neg_ll(others: np.ndarray) -> float:
+            whole = params.copy()
+            whole[free] = others
+            return float(self._neg_ll(whole))
+
+        out = np.full((params.size, params.size), np.nan)
+        try:
+            H = scale_free_hessian(neg_ll, params[free])
+            np.linalg.cholesky(H)
+            out[np.ix_(free, free)] = np.linalg.inv(H)
+        except (np.linalg.LinAlgError, ValueError):
+            return None
+        return out
 
     def _far_repairs(self) -> list:
         """``(q, neg_ll, params)`` of the fits with the restoration

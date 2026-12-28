@@ -768,28 +768,37 @@ and the publish workflow refuses a run of the reduced set.
    * - Pull request into ``dev``
      - none
    * - Push to ``dev`` (the draft pull request into ``main``)
-     - lint; the test suite with the conformance suite in full on 3.12
-       (twelve parts that run at once; it measures coverage); on 3.11 and
-       3.13 two parts each: the conformance sample of the tests not marked
-       slow (``-m 'not slow' --conformance-sample``) and the modules in
+     - a limited set: lint; the tests recorded at under 2 seconds, and
+       those with no recorded time (``--quicker-than=2``), on 3.12 (four
+       parts that run at once), and on 3.11 and 3.13 (one part each) those
+       of the conformance sample not marked slow
+       (``-m 'not slow' --conformance-sample``) and of the modules in
        which a part on 3.11 or 3.13 has failed and none on 3.12 (the
-       list is ``QUICK`` in the ``plan`` job), without the long tests; the
-       docstring examples on each interpreter; the PyMC and torch helpers;
-       the wheel check and the documentation build. No calibration smoke
-       run. About 50 to 55 minutes (estimated)
+       list is ``QUICK`` in the ``plan`` job); the docstring examples on
+       3.12; the quicker tests of the PyMC helpers; the torch helpers;
+       the wheel check and the documentation build. No coverage and no
+       calibration smoke run. About half an hour (estimated). See "What a
+       push does not find" below
    * - Pull request into ``main`` that is not a draft (the release)
-     - all of the push set, with 3.11 and 3.13 run without the long tests
-       and with a sample of the conformance suite (eight parts and six; see
-       "The 3.11 and 3.13 subsets" below) instead of the two parts; and,
+     - everything: the whole suite on 3.12 (twelve parts; it measures
+       coverage), and on 3.11 and 3.13 without the long tests and with a
+       sample of the conformance suite (eight parts and six; see "The 3.11
+       and 3.13 subsets" below); the docstring examples on each
+       interpreter; every test of the PyMC helpers; the other jobs of a
+       push; and,
        once the test parts have finished, every calibration study as a
        smoke run and the scenario cards (on 3.12, in jobs that run at
        once). About 1 h 50 min to 2 h 40 min (estimated, waits for
        runners included)
-   * - Nightly (11:47 UTC), on ``dev``
-     - the larger 3.11 and 3.13 sample, then the calibration smoke run.
-       A scheduled run uses ``main``'s copy of the workflow, so the nightly
-       run starts only once a release has brought it to ``main``; until
-       then the release run is where these run
+   * - Nightly (set for 11:47 UTC; GitHub starts it some hours later), on
+       ``dev``
+     - the whole suite on 3.12 (twelve parts, with coverage), the larger
+       3.11 and 3.13 sample, the docstring examples on 3.11 and 3.13 and
+       every test of the PyMC helpers; then the calibration smoke run. A
+       scheduled run uses ``main``'s copy of the workflow, so the whole
+       suite runs at night only once the release of 0.37 has brought it to
+       ``main``; until then the night runs the sample and the smoke run,
+       and the release alone runs the slow tests on 3.12
    * - Weekly (Saturdays, 14:00 UTC), and by hand
      - ``.github/workflows/calibration-weekly.yml``: every calibration
        study in full on ``main`` (the released code), and on ``dev`` the
@@ -812,8 +821,36 @@ and the publish workflow refuses a run of the reduced set.
        must have no tag and no PyPI release yet); then it creates the tag
        and a GitHub Release
 
+**What a push does not find** (the maintainer's decision of 28 December
+2026, DECISIONS.md). A green push does not say that the suite passes: a fault
+that only a test of 2 seconds or more shows is not found until the nightly
+run, or the release. By the times of 22 December a push leaves out 12,205 of
+80,475 tests, 15% of them with 95% of the suite's time: 5,256 that take 2
+seconds or more, and 6,949 that share what they compute with
+others and take as long together (nearly all in the sweep of every bound's
+options, ``conformance/test_options.py``). Among them are about a third of the
+tests of likelihood-ratio bounds, nearly half of those of the joint models
+and half of that sweep. So run the
+tests for what you changed before you push, the slow ones too, and read the
+nightly run. A test that shares what it computes with others
+(``SHARED_BY_MODULE`` and ``SHARED_BY_PARAMETER`` in the root
+``conftest.py``) is left out where they take 2 seconds or more together. A
+new test, one with no recorded time, runs on every push until the recorded
+times are refreshed, however long it takes.
+
+**A night that fails.** Where a job of the nightly run failed or was stopped (at
+its time limit, say), ``.github/workflows/failed-night.yml`` opens an issue,
+"The nightly test run on dev failed", with the commit, the link to the run, the
+jobs and the tests that failed (``ci/report_failed_night.py``). While that issue
+is open, the next failed night adds a comment to it. Mend the faults on ``dev``,
+then close it. A pull request or a release opens none. It works from the release
+that brings it to ``main``; run by hand from the Actions tab with the number of
+a nightly run, it tells of that one, which is also the way to try it.
+
 The publish check reads the release pull request's latest run, so that run
-must be a release run with no job skipped: a release run skips none.
+must be a release run with no job skipped: a release run skips none. A job
+that runs less on a push has another name there (``quick``), so its pass on
+a push never counts for the release.
 
 **What counts as a pass.** For each job of the latest run at the release
 pull request's head, the publish workflow takes the job's most recent result
@@ -842,26 +879,27 @@ that hangs fails with its name and stack instead of holding the release.
 **The 3.11 and 3.13 subsets** (the maintainer's decision of 17 December
 2026, DECISIONS.md). The release run runs the whole suite on 3.12 only. On
 3.11 and 3.13 it leaves out the long tests, those listed in
-``.github/long_tests.txt`` (``--skip-listed``): every test outside the
+``ci/long_tests.txt`` (``--skip-listed``): every test outside the
 conformance suite whose recorded time is over a minute, written by
-``scripts/long_tests.py`` from ``.github/test_durations.json``. Of the
+``scripts/long_tests.py`` from ``ci/test_durations.json``. Of the
 conformance suite it runs one parametrisation of each test per registered
 case (``--conformance-sample``, the one whose id has the smallest CRC-32),
 so every model meets every conformance test on every interpreter. The
 weekly run runs the whole suite on 3.11 and 3.13, so a failure there only
 on those interpreters is found within the week. When you refresh the
 recorded times, regenerate the list too and commit both
-(``python scripts/long_tests.py > .github/long_tests.txt``);
+(``python scripts/long_tests.py > ci/long_tests.txt``);
 ``surpyval/tests/test_long_tests.py`` fails while they disagree. By the
 times of 17 December the subsets take about 12 test-hours an interpreter
 against about 28 for the whole suite. The first run so split took 1 h 56
 min (the run before, 1 h 52 min), its tests about 25 to 30% slower on every
 interpreter; what would shorten it further is in DECISIONS.md (17 Dec). This
-larger sample runs on the release and nightly; a push to ``dev`` runs two
-parts on each of 3.11 and 3.13: of the sample, the conformance tests not
+larger sample runs on the release and nightly; a push to ``dev`` runs one
+part on each of 3.11 and 3.13: of the sample, the conformance tests not
 marked slow and the modules listed in the ``plan`` job's ``QUICK``, those in
 which a 3.11 or 3.13 part has failed and no 3.12 part did (the runs and
-causes are in DECISIONS.md, 19 Dec). Everything those two parts run is in the
+causes are in DECISIONS.md, 19 Dec), and of all these the tests recorded at
+under 2 seconds. Everything that part runs is in the
 larger sample too: where the parametrisation the sample chooses is marked
 slow, it keeps the first that is not as well. The tests that failed so are
 also in ``NEVER_SKIP`` in ``scripts/long_tests.py``, which keeps them off the
@@ -869,7 +907,7 @@ list of long tests however long they take. When a test fails so again, add it
 there and its module to ``QUICK``.
 
 The suite's parts per interpreter are balanced by recorded test times
-when ``.github/test_durations.json`` exists, and split by a hash of the
+when ``ci/test_durations.json`` exists, and split by a hash of the
 test id otherwise; the option sweeps' tests of one case's bound always
 share a part. With recorded times, a part runs its tests recorded at a
 minute or more first, longest first, so a long test does not start near the
@@ -881,10 +919,9 @@ after the per-test limit.
 Each release run records the times: download its
 ``test-durations`` artifact (from the ``coverage`` job; each test's mean over
 the interpreters that ran it) and commit it as
-``.github/test_durations.json`` to refresh the balance, with the list of long
-tests regenerated from it. Take it from a green release run: a push run's
-artifact holds 3.11 and 3.13 times for the two-part subset only, which would
-weight those tests differently. By
+``ci/test_durations.json`` to refresh the balance, with the list of long
+tests regenerated from it. Take it from a green release or nightly run: a
+push times its quick tests alone and merges nothing. By
 ``gh api``: list the run's artifacts
 (``gh api repos/derrynknife/SurPyval/actions/runs/RUN/artifacts``) and
 download ``test-durations`` with
@@ -900,10 +937,22 @@ job's limit. Locally:
 .. code-block:: bash
 
     python -m pytest -n auto --dist loadgroup --shard=2/12 \
-        --shard-durations=.github/test_durations.json \
+        --shard-durations=ci/test_durations.json \
         --store-durations=times.json
 
 The log of such a run also ends with the time of each test of a second or more.
+``scripts/durations_from_logs.py`` makes the file from the logs of a run of
+the whole suite on 3.12, where the artifact cannot be had (a part failed, or
+you cannot download it): it takes those times, keeps the recorded ones of the
+tests under a second and of those that failed, and gives a new quick test the
+mean of the first. Its head has the commands.
+
+Both files are in ``ci/`` and not in ``.github/``: they decide which tests a
+part holds, and the publish workflow takes a part's pass from an earlier head
+that differs in ``.github/`` alone. With other times the parts hold other
+tests, so all of them must run again. (``.github/`` has links to them until
+the release of 0.37: the nightly run is ``main``'s copy of the workflow on
+``dev``, and that copy looks for them there.)
 
 The parts balanced by the recorded times depend on the interpreter and on
 the packages installed, so run every part in one environment, as CI does. To

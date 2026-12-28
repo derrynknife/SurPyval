@@ -10,7 +10,6 @@ import pytest
 import surpyval as surv
 from surpyval.univariate.parametric import _existence, _solve
 from surpyval.univariate.parametric._existence import curve_check
-from surpyval.univariate.parametric.fitters import _curve_ceiling as ceiling
 from surpyval.univariate.parametric.fitters import _one_curve
 from surpyval.univariate.parametric.fitters import solved_peaks as peaks
 from surpyval.univariate.parametric.fitters.direct_shape import DIRECT
@@ -183,9 +182,8 @@ def test_no_value_is_above_a_ceiling(dist):
         limit = None if curve is None else peaks._the_limit(dist, data)
         if limit is None:
             continue
-        side = ceiling.side_of(curve)
         work = peaks._Work(len(curve.n), INF)
-        pieces = peaks._Pieces(side, limit, work)
+        pieces = peaks._Pieces(peaks._Sides(curve), limit, work)
         lo = np.exp(rng.uniform(-3, 5, 12))
         hi = lo * np.exp(rng.exponential(0.1, 12))
         with np.errstate(all="ignore"):

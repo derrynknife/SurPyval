@@ -14,6 +14,14 @@ its code and by what it closes over (:func:`token`), so a name that led to
 another function, level, side or time is searched for itself. All that the
 bound method does before the search and with its answer runs every time.
 
+Some models make the object that searches, or one that the function closes
+over, anew at each call (a ``LikelihoodRegion`` over the likelihood of
+competing risks). Those of :data:`MADE_ANEW` are compared by what they hold
+at the time they are asked, as a function is, so that a name that led to
+another likelihood, cause or cost is searched for itself too. That is by
+what the objects hold: what a likelihood reads from its module, or from a
+context variable, is not seen.
+
 So the names compared read one answer, and that a search gives the same
 answer each time it is made is checked apart: with ``again``, one asked
 before is made once more. (Where it differs, a third time: a first search can
@@ -29,6 +37,37 @@ import functools
 import types
 
 import numpy as np
+
+#: The package's objects that a bound method makes anew at each call, and
+#: that hold no more than what they were made with (and, under ``_lr_``, what
+#: the searches left on them, which they find again; but a function there is
+#: one that the model gave its searches, as the joint models'
+#: ``_lr_edge_scale``, and is compared): classes, and modules for every class
+#: of theirs.
+MADE_ANEW = frozenset(
+    {
+        "surpyval.degradation._induced_lr.InducedFit",
+        "surpyval.multistate._forward",
+        "surpyval.multistate._interval",
+        "surpyval.multistate._truncation",
+        "surpyval.recurrent.parametric.release_time._Plan",
+        "surpyval.univariate.competing_risks.regression._interval_likelihood"
+        ".Searched",
+        "surpyval.univariate.regression._likelihood_ratio.LikelihoodRegion",
+    }
+)
+
+
+_FUNCTIONS = (types.FunctionType, types.MethodType, functools.partial)
+
+
+class Held(list):
+    """The objects that tokens in use name, kept so that no other takes
+    their place; and the first token of each of :data:`MADE_ANEW`."""
+
+    def __init__(self):
+        super().__init__()
+        self.seen: dict = {}
 
 
 def token(value, held, _within=()):
@@ -47,8 +86,11 @@ def token(value, held, _within=()):
     if id(value) in _within:
         return "within", _within.index(id(value))
     within = (*_within, id(value))
-    if kind in (tuple, list):
-        return kind.__name__, tuple(token(v, held, within) for v in value)
+    if kind is list or issubclass(kind, tuple):
+        # (a named tuple too: under its own name)
+        return _name(kind), tuple(token(v, held, within) for v in value)
+    if kind in (set, frozenset):
+        return kind.__name__, frozenset(token(v, held, within) for v in value)
     if kind is dict:
         return "dict", tuple(
             (token(k, held, within), token(v, held, within))
@@ -72,8 +114,29 @@ def token(value, held, _within=()):
     if kind is functools.partial:
         inside = (value.func, value.args, value.keywords)
         return "partial", token(inside, held, within)
+    if kind is object:
+        # (a mark with nothing in it: a region's ``surv_data``)
+        return ("mark",)
+    if MADE_ANEW & {_name(kind), kind.__module__} and hasattr(
+        value, "__dict__"
+    ):
+        # (one seen before is itself, whatever it has kept since)
+        seen = getattr(held, "seen", {})
+        if id(value) not in seen:
+            own = {
+                k: v
+                for k, v in vars(value).items()
+                if k[:4] != "_lr_" or isinstance(v, _FUNCTIONS)
+            }
+            seen[id(value)] = _name(kind), token(own, held, within)
+            held.append(value)
+        return seen[id(value)]
     held.append(value)
     return "object", id(value)
+
+
+def _name(kind):
+    return f"{kind.__module__}.{kind.__qualname__}"
 
 
 def _cell(cell, held, within):
@@ -88,7 +151,7 @@ class Kept:
 
     def __init__(self):
         self.answers: dict = {}
-        self.held: list = []
+        self.held = Held()
         #: The answers of the searches that gave two, asked the same
         self.differed: list = []
 

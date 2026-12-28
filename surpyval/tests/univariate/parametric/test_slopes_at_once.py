@@ -10,7 +10,7 @@ import pytest
 from scipy.optimize import minimize
 
 import surpyval as sp
-from surpyval._likelihood_ratio import engine
+from surpyval._likelihood_ratio import ahead, engine
 from surpyval._likelihood_ratio.ahead import (
     SlopesAtOnce,
     central_gradient_at_once,
@@ -232,6 +232,42 @@ def test_a_search_takes_the_same_path(box, start):
     assert ours == theirs
 
 
+@pytest.mark.parametrize("most", [20, 21, 22, 60, 200])
+def test_a_search_stops_after_as_many_likelihoods(most, monkeypatch):
+    # (SciPy counts those of its own slopes, seven a point here)
+    asked = []
+
+    def values(z, steps):
+        asked.append(1 + steps.size)
+        near = np.empty_like(steps)
+        for (j, k), step in np.ndenumerate(steps):
+            moved = z.copy()
+            moved[j] = step
+            near[j, k] = valley(moved)
+        return valley(z), near
+
+    monkeypatch.setattr(ahead, "_MAXFUN", most)
+    at_once = SlopesAtOnce(values, None, 3)
+    start = np.array([-1.2, 1.0, 40.0])
+    ours = minimize(
+        at_once.objective,
+        start,
+        method="L-BFGS-B",
+        jac=at_once.gradient,
+        options={"maxfun": at_once.maxfun},
+    )
+    theirs = minimize(
+        valley,
+        start,
+        method="L-BFGS-B",
+        jac="3-point",
+        options={"maxfun": most},
+    )
+    assert hexes(ours.x) == hexes(theirs.x)
+    assert sum(asked) == theirs.nfev
+    assert not theirs.success
+
+
 def test_central_slopes_are_the_same():
     at = np.array([0.3, -170.0, 0.0])
     asked = []
@@ -345,6 +381,19 @@ def test_a_likelihood_above_the_fits_is_refused_together_as_it_is_alone():
     found = searches._lr_neg_ll_many(thetas)
     assert np.isnan(found).tolist() == [False, True, True, False]
     assert hexes(found) == hexes([searches._lr_neg_ll(t) for t in thetas])
+    # (without the vector that is not finite none is asked for alone)
+    found = searches._lr_neg_ll_many(thetas[[0, 1, 3]])
+    assert np.isnan(found).tolist() == [False, True, False]
+
+
+def test_a_search_that_counts_its_looks_counts_each_likelihood():
+    searches = sp.Weibull.fit([3.0, 5.0, 8.0, 12.0])._lr_searches()
+    # (far from the estimate, where each look is counted)
+    thetas = np.array([[7e40, 1.9], [7.1e40, 1.9], [7.2e40, 1.9]])
+    plain = searches._lr_neg_ll_many(thetas)
+    left = searches.__dict__["_lr_looks_left"] = [10, 10]
+    assert hexes(searches._lr_neg_ll_many(thetas)) == hexes(plain)
+    assert left == [7, 10]
 
 
 def test_a_search_that_meets_no_likelihood_goes_on_as_it_did(monkeypatch):
