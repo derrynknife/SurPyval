@@ -1180,9 +1180,11 @@ def _direct(
     return Direct(region, logged, rows_at, parameters, max(below_top, 0.0))
 
 
-def for_model(model: Any, neg_ll: Callable[[Array], float]) -> Direct | None:
-    """The bounds of a fitted ``Parametric`` model, or ``None`` where they are
-    the searches'. ``neg_ll`` is its negative log-likelihood.
+def for_model(model: Any, neg_ll: Callable[[Array], float]) -> Any:
+    """The bounds of a fitted ``Parametric`` model (a :class:`Direct`, or for
+    one with an offset ``_offset_bounds.OffsetBounds``, which is asked alike),
+    or ``None`` where they are the searches'. ``neg_ll`` is its negative
+    log-likelihood.
 
     Examples
     --------
@@ -1196,7 +1198,11 @@ def for_model(model: Any, neg_ll: Callable[[Array], float]) -> Direct | None:
     """
     if family_of(model.dist) not in _LAWS or model.method != "MLE":
         return None
-    changed = model.offset or model.lfp or model.zi
+    if model.offset:
+        from surpyval.univariate.parametric._offset_bounds import offset_bounds
+
+        return offset_bounds(model)
+    changed = model.lfp or model.zi
     if changed or getattr(model, "hr", 1.0) != 1 or model._user_fixed_idx():
         return None
     shape = family_of(model.dist) in ("Weibull_", "LogLogistic_")

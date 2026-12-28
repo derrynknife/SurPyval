@@ -1,0 +1,512 @@
+"""What shows that a likelihood-ratio bound of a model with an offset goes no
+further, and that the estimate's own piece of the region goes that far
+(``docs/proofs/offset_bounds.rst``, whose names are used here).
+
+The bounded quantity is held at a value just past the end that was found. Then
+one free number ``x`` is left at each offset, and the standard value of each
+row is ``z = x g + h``, with ``g`` and ``h`` functions of the offset alone:
+
+- a survival, a chance of failure, a cumulative hazard or a quantile
+  (:class:`AtTime`): ``x`` is the shape ``b``, ``g`` the log of the row's age
+  over that of the time, and ``h`` the standard value held;
+- the place, ``log alpha`` or ``mu`` (:class:`AtPlace`): ``x = b``, ``g`` the
+  log of the age less the place, ``h = 0``;
+- the shape (:class:`AtShape`): ``x`` is the constant, ``g = 1`` and ``h = b
+  log age``.
+
+Minus the log-likelihood is convex in ``x``. :func:`clears` covers the offsets
+with cells and has a floor under it on each (Theorem 2 of the page), whatever
+``x``. :func:`wall` has one at a single offset, whatever ``a`` and ``b``
+(Theorem 1), and :func:`joined` a ceiling on a path (Theorem 3).
+
+Every number that is claimed is the end of a range that holds the exact one
+(``utils.enclosures``). A unit still running whose age the offset comes near or
+passes on a cell is left out of a floor, as it only adds to minus the
+log-likelihood, and is put at its most in a ceiling.
+"""
+
+from __future__ import annotations
+
+from typing import Any, NamedTuple
+
+import numpy as np
+import numpy.typing as npt
+from scipy.optimize import brentq
+
+from surpyval.univariate.parametric.fitters._line_laws import (
+    LOGISTIC,
+    NORMAL,
+    SMALLEST,
+)
+from surpyval.univariate.parametric.fitters.offset_cells import (
+    _hull,
+    _Near,
+    _pick,
+    _Rows,
+)
+from surpyval.utils.enclosures import Iv, iv_log, trusted
+
+Array = npt.NDArray
+
+_NUMBERS = {"smallest": SMALLEST, "normal": NORMAL, "logistic": LOGISTIC}
+
+#: The most times a cell is halved, and the most rows times cells looked at
+_HALVED, _WORK = 26, 3_000_000
+#: The sizes about the best ``x`` to look within, in its own standard errors
+_RADII = (0.05, 0.3, 1.0)
+
+
+class Data(NamedTuple):
+    """The rows, as ``offset_cells`` has them, and what the likelihood has
+    beside them: the unit of the ages, for each failure."""
+
+    rows: _Rows
+    unit: float
+    first: float
+
+    def after_first(self, x: float) -> Iv:
+        """A time, from the first failure, in the unit."""
+        apart: Iv = (Iv(np.array([x])) - self.first) / self.unit
+        return apart
+
+
+def data_of(
+    name: str, exact: Any, right: Any, left: Any, first: float, unit: float
+) -> "Data | None":
+    """From pairs of times and counts: failed at a time, still running, and
+    found failed. ``first`` is the first failure's."""
+    if not trusted():
+        return None
+    x = np.concatenate([one[0] for one in (exact, right, left)])
+    n = np.concatenate([one[1] for one in (exact, right, left)])
+    kinds = np.repeat([0, 1, -1], [len(o[0]) for o in (exact, right, left)])
+    apart = (Iv(x) - first) / unit
+    zero = x == first
+    d = Iv(np.where(zero, 0.0, apart.lo), np.where(zero, 0.0, apart.hi))
+    if np.any(d.lo[kinds != 1] < 0):
+        return None
+    return Data(_Rows(name, d, Iv(n), kinds), unit, first)
+
+
+# -- what is held -------------------------------------------------------------
+
+
+class _On(NamedTuple):
+    """``g`` and ``h`` of each row on cells, and their first two derivatives
+    in the chart's own coordinate."""
+
+    g: "tuple[Iv, Iv, Iv]"
+    h: "tuple[Iv, Iv, Iv]"
+
+
+#: Numbers above the log of the most that a law's density is, and of the most
+#: that ``z`` times it is, for each of the three
+_MOST, _MOST_BY_Z = -0.9, -1.38
+
+
+def _each_failure(data: Data, level: float) -> Iv:
+    """What is left of ``level`` for a failure, with the log of the unit."""
+    return Iv(level) / data.rows.failures - iv_log(Iv(data.unit))
+
+
+class AtTime:
+    """The standard value ``z`` held at the time ``d`` from the first
+    failure."""
+
+    shape = True
+
+    def __init__(self, z: float, d: Iv) -> None:
+        self.z, self.d = z, d
+
+    def on(self, chart: Any, ages: Any, low: Array, high: Array) -> _On:
+        own = chart.ages(self.d, low, high)
+        zero = Iv(0.0)
+        parts = tuple(a - b for a, b in zip(ages, own))
+        return _On(parts, (Iv(self.z), zero, zero))
+
+    def there(self, chart: Any, low: Array, high: Array) -> Array:
+        """The cells on which the time is after the offset throughout."""
+        out: Array = chart.reached(self.d, low, high)[0][:, 0]
+        return out
+
+
+class AtPlace:
+    """The log of an age, in units, held as the place."""
+
+    shape = True
+
+    def __init__(self, place: Iv) -> None:
+        self.place = place
+
+    def on(self, chart: Any, ages: Any, low: Array, high: Array) -> _On:
+        zero = Iv(0.0)
+        y, y1, y2 = ages
+        return _On((y - self.place, y1, y2), (zero, zero, zero))
+
+    def there(self, chart: Any, low: Array, high: Array) -> Array:
+        return np.ones(len(low), dtype=bool)
+
+    def furthest(self, data: Data, level: float) -> float:
+        """The log of a gap, in units, from which on minus the log-likelihood
+        is above ``level`` whatever ``b`` (Lemma 1)."""
+        least = _each_failure(data, level) + _MOST_BY_Z
+        place = float(self.place.mid)
+
+        def over(gap: float) -> float:
+            return float(np.log(gap - place) + gap - least.mid)
+
+        # (both rise with the gap)
+        far = max(place + 1.0, float(least.mid)) + 1.0
+        near = place + 1e-12 * (1.0 + abs(place))
+        gap = brentq(over, near, far) + 1e-3 if over(near) < 0 else far
+        shown = iv_log(Iv(gap) - self.place) + gap
+        return float(gap) if shown.lo > least.hi else np.inf
+
+
+class AtShape:
+    """The shape ``b`` held."""
+
+    shape = False
+
+    def __init__(self, b: float) -> None:
+        self.b, self.log_b = b, iv_log(Iv(b))
+
+    def on(self, chart: Any, ages: Any, low: Array, high: Array) -> _On:
+        zero = Iv(0.0)
+        y, y1, y2 = ages
+        one = Iv(np.ones(y.shape))
+        return _On((one, zero, zero), (self.b * y, self.b * y1, self.b * y2))
+
+    there = AtPlace.there
+
+    def furthest(self, data: Data, level: float) -> float:
+        """``AtPlace.furthest``, whatever the constant (Lemma 1)."""
+        least = _each_failure(data, level) + _MOST + self.log_b
+        return float(least.hi) + 1e-3
+
+
+# -- the best of the free numbers, as a start ---------------------------------
+
+
+def _terms(rows: _Rows, z: Array) -> "tuple[Array, Array]":
+    """The slope of each row's term in ``z`` and minus its second, as
+    numbers."""
+    law, kind = _NUMBERS[rows.name], rows.kind
+    one, two = np.empty_like(z), np.empty_like(z)
+    failed = kind == 0
+    one[:, failed] = law.score(z[:, failed])
+    two[:, failed] = law.bend(z[:, failed])
+    for some, log, sign in (
+        (kind == 1, law.log_sf, -1.0),
+        (kind == -1, law.log_ff, 1.0),
+    ):
+        at = z[:, some]
+        p = np.exp(law.log_g(at) - log(at))
+        one[:, some] = sign * p
+        two[:, some] = p * (p - sign * law.score(at))
+    return one, two
+
+
+def _best(data: Data, chart: Any, held: Any, s: Array, x: Array) -> Array:
+    """The best ``x`` at each place ``s`` of the chart, from ``x``."""
+    rows = data.rows
+    ahead = chart.reached(rows.d, s, s)[0]
+    on = held.on(chart, chart.ages(rows.d, s, s), s, s)
+    g = np.broadcast_to(on.g[0].mid, ahead.shape)
+    h = np.broadcast_to(on.h[0].mid, ahead.shape)
+    n = np.where(ahead, rows.n.mid, 0.0)
+    many = rows.failed if held.shape else 0.0
+    for _ in range(80):
+        one, two = _terms(rows, np.where(ahead, x[:, None] * g + h, 0.0))
+        F = -np.sum(one * g * n, axis=1) - many / x
+        M = np.sum(two * g * g * n, axis=1) + many / x**2
+        step = -F / M
+        # (convex in x: the steps are held to a share of the way to 0, and to
+        # a few standard errors, and then come in)
+        most = 4.0 / np.sqrt(M)
+        step = np.clip(step, -most, most)
+        if held.shape:
+            step = np.maximum(step, -0.7 * x)
+        x = np.where(np.isfinite(step), x + step, x)
+        if np.all(np.abs(step) <= 1e-13 * np.abs(x)):
+            break
+    return x
+
+
+# -- the floor with one number held (Theorem 2) -------------------------------
+
+
+def _floor(
+    data: Data, chart: Any, held: Any, low: Array, high: Array, x: Array
+) -> "tuple[Array, Array]":
+    """A floor on each cell, minus infinity where none is shown, with ``x``
+    the best at its middle; and minus the log-likelihood there."""
+    rows, k = data.rows, len(low)
+    n, zero = rows.n, Iv(0.0)
+    failed = rows.kind == 0
+    N = rows.failures if held.shape else Iv(0.0)
+    d, m = rows.d[failed], n[failed]
+    s0 = 0.5 * (low + high)
+    half = Iv(np.maximum((Iv(high) - s0).hi, (Iv(s0) - low).hi))
+    ahead, _ = chart.reached(rows.d, low, high)
+
+    def added(v: Iv) -> Iv:
+        return (_pick(ahead, v, zero) * n).sum()
+
+    # At the middle
+    on = held.on(chart, chart.ages(rows.d, s0, s0), s0, s0)
+    x_ = Iv(x)
+    X = x_[:, None]
+    z = X * on.g[0] + on.h[0]
+    t, u = rows.first(z), rows.bend(z)
+    logs = N * iv_log(x_) if held.shape else rows.failures * held.log_b
+    logs = logs - rows.failures * iv_log(Iv(data.unit))
+    value = (chart.logs(d, s0) * m).sum() - added(rows.value(z)) - logs
+    one, _ = chart.own(d, m, s0, s0)
+    z1 = X * on.g[1] + on.h[1]
+    slope = -added(t * on.g[0]) - (N / x_ if held.shape else 0.0)
+    M = added(u * on.g[0].square()) + (N / x_.square() if held.shape else 0.0)
+    cross = added(u * z1 * on.g[0]) - added(t * on.g[1])
+    T, size = -cross.mid / M.mid, 1.0 / np.sqrt(M.mid)
+    known = np.isfinite(T) & np.isfinite(size)
+    T, size = np.where(known, T, 0.0), np.where(known, size, 0.0)
+    along = slope * T - added(t * z1) - one
+    f = Iv(slope.size)
+    floor = np.full(k, -np.inf)
+    g, h = held.on(chart, chart.ages(rows.d, low, high), low, high)
+    bent = -chart.own(d, m, low, high)[1]
+    T_ = Iv(T)
+    for radius in _RADII:
+        r = Iv(radius * size)
+        off = (Iv(np.abs(T)) * half + r).hi
+        X_ = x_ + Iv(-off, off)
+        ok = X_.lo > 0 if held.shape else np.ones(k, dtype=bool)
+        within = Iv(np.where(ok, X_.lo, 1.0), np.where(ok, X_.hi, 1.0))
+        X = within[:, None]
+        z = X * g[0] + h[0]
+        t, u = rows.first(z), rows.bend(z)
+        way = T_[:, None] * g[0] + X * g[1] + h[1]
+        turn = 2.0 * T_[:, None] * g[1] + X * g[2] + h[2]
+        inv = N / within.square() if held.shape else Iv(0.0)
+        least = Iv((added(u * g[0].square()) + inv).lo)
+        both = added(u * way * g[0]) - added(t * g[1]) + inv * T_
+        bend = added(u * way.square()) - added(t * turn) + bent
+        bend = bend + inv * T_.square()
+        most = f + Iv(both.size) * half
+        above = Iv(np.maximum(least.lo, 1e-300))
+        inside = ok & (least.lo > 0) & ((most / above).hi < r.lo)
+        lost = most.square() / (2.0 * above)
+        # (the least of s d + bend d^2 / 2 over the cell)
+        s = Iv(along.size)
+        down = (
+            s * half + 0.5 * Iv(np.maximum(-bend.lo, 0.0)) * half.square()
+        ).hi
+        curve = np.maximum(bend.lo, 1e-300)
+        whole = (s.square() / (2.0 * Iv(curve))).hi
+        down = np.where(bend.lo > 0, np.minimum(down, whole), down)
+        here = (Iv(value.lo) - Iv(lost.hi) - Iv(down)).lo
+        floor = np.where(inside & (here > floor), here, floor)
+    floor = np.where(held.there(chart, low, high), floor, -np.inf)
+    return np.where(np.isnan(floor), -np.inf, floor), value.mid
+
+
+def clears(
+    data: Data,
+    chart: Any,
+    held: Any,
+    edges: Array,
+    level: float,
+    x: Array,
+) -> bool:
+    """Whether minus the log-likelihood is shown to be above ``level`` on
+    each cell of the chart between ``edges``, with what is ``held``; ``x`` are
+    starts for the free number at the cells' middles."""
+    low, high, start = edges[:-1], edges[1:], x
+    work = 0
+    for _ in range(_HALVED):
+        work += len(low) * data.rows.kind.size
+        if work > _WORK:
+            return False
+        start = _best(data, chart, held, 0.5 * (low + high), start)
+        if not np.all(np.isfinite(start)):
+            return False
+        floor, value = _floor(data, chart, held, low, high, start)
+        if np.any(value <= level):
+            return False
+        left = ~(floor > level)
+        if not left.any():
+            return True
+        low, high, start = low[left], high[left], start[left]
+        middle = 0.5 * (low + high)
+        low, high = np.r_[low, middle], np.r_[middle, high]
+        start = np.r_[start, start]
+    return False
+
+
+# -- at one offset, whatever a and b (Theorem 1) ------------------------------
+
+
+def _lines(
+    data: Data, q: Array, at: Array, ahead: Array
+) -> "tuple[Iv, Iv, Iv]":
+    """``y``, and ``z = A + b y`` for ``at`` its ``(A, b)``, with ``y`` the
+    log of an age over the first failure's; and minus the log-likelihood of
+    the rows that are ``ahead``."""
+    rows = data.rows
+    failed = rows.kind == 0
+    logs = _Near.ages(rows.d, q, q).y
+    y = _pick(ahead, logs + Iv(q[:, None]), Iv(0.0))
+    z = Iv(at[:, :1]) + Iv(at[:, 1:]) * y
+    b = Iv(at[:, 1])
+    of = (_pick(ahead, rows.value(z), Iv(0.0)) * rows.n).sum()
+    own = (logs[:, failed] * rows.n[failed]).sum()
+    each = iv_log(b) - iv_log(Iv(data.unit))
+    return y, z, own - of - rows.failures * each
+
+
+def wall(data: Data, q: float, at: Array) -> float:
+    """A floor under minus the log-likelihood at the offset ``exp(-q)`` before
+    the first failure, over all ``a`` and ``b``; ``at`` is about the best."""
+    rows = data.rows
+    q_, at = np.array([q]), np.asarray(at, dtype=float).reshape(1, 2)
+    ahead = _Near.reached(rows.d, q_, q_)[0]
+    n, N = rows.n, rows.failures
+
+    def added(v: Iv) -> Iv:
+        return (_pick(ahead, v, Iv(0.0)) * n).sum()
+
+    y, z, value = _lines(data, q_, at, ahead)
+    t, u = rows.first(z), rows.bend(z)
+    b = Iv(at[:, 1])
+    # (the slopes and the second slopes in A at the middle c of the ages, and
+    # in b)
+    c = float((added(u * y).mid / added(u).mid)[0])
+    w = y - c
+    size = 1.0 / np.sqrt(
+        [added(u).mid[0], (added(u * w.square()) + N / b.square()).mid[0]]
+    )
+    one, two = -added(t), -added(t * w) - N / b
+    slope = (one * size[0]).square() + (two * size[1]).square()
+    slope = Iv(_root(slope.hi))
+    for r in _RADII:
+        off = r * size
+        reach = b + Iv(-off[1], off[1])
+        if not reach.lo[0] > 0:
+            break
+        z = Iv(at[:, :1]) + b[:, None] * y
+        z = z + Iv(-off[0], off[0]) + Iv(-off[1], off[1]) * w
+        u = rows.bend(z)
+        aa = added(u) * size[0] ** 2
+        bb = (added(u * w.square()) + N / reach.square()) * size[1] ** 2
+        ab = Iv((added(u * w) * size[0] * size[1]).size)
+        least = np.minimum(aa.lo, bb.lo) * (1.0 - 1e-15)
+        mu = Iv((Iv(least) - ab).lo)
+        # (within r in both, so within the circle of r)
+        if mu.lo[0] > 0 and slope.hi[0] < (0.5 * mu * r).lo[0]:
+            low = Iv(value.lo) - slope.square() / (2.0 * mu)
+            return float(low.lo[0])
+    return -np.inf
+
+
+def _root(x: Array) -> Array:
+    out: Array = np.sqrt(np.maximum(x, 0.0)) * (1.0 + 1e-15)
+    return out
+
+
+# -- a path (Theorem 3) -------------------------------------------------------
+
+
+def _ceiling(data: Data, low: Array, high: Array, at: Array) -> Array:
+    """The most that minus the log-likelihood is on each cell, on the way from
+    the ``(A, b)`` of ``at[0]`` at its start to those of ``at[1]`` at its
+    end."""
+    rows = data.rows
+    n, N, zero = rows.n, rows.failures, Iv(0.0)
+    failed = rows.kind == 0
+    q0 = 0.5 * (low + high)
+    half = Iv(np.maximum((Iv(high) - q0).hi, (Iv(q0) - low).hi))
+    ahead, passed = _Near.reached(rows.d, low, high)
+
+    def added(v: Iv) -> Iv:
+        return (_pick(ahead, v, zero) * n).sum()
+
+    # (numbers that say what the way is: no rounding in them matters)
+    middle = 0.5 * (at[0] + at[1])
+    way = (at[1] - at[0]) / np.where(high > low, high - low, 1.0)[:, None]
+    A1, b1 = Iv(way[:, :1]), Iv(way[:, 1:])
+    y, z, value = _lines(data, q0, middle, ahead)
+    ages = _Near.ages(rows.d, q0, q0)
+    b = Iv(middle[:, 1:])
+    z1 = A1 + b1 * y + b * (ages.y1 + 1.0)
+    own = (ages.y1[:, failed] * n[failed]).sum()
+    slope = own - added(rows.first(z) * z1) - N * b1[:, 0] / b[:, 0]
+    # Over the cell
+    a_, b_ = (
+        Iv(middle[:, i : i + 1])
+        + Iv(way[:, i : i + 1]) * Iv(-half.hi, half.hi)[:, None]
+        for i in (0, 1)
+    )
+    if np.any(b_.lo <= 0):
+        return np.full(len(low), np.inf)
+    ages = _Near.ages(rows.d, low, high)
+    # (log(1 + d e^q) rises with q for a later age and falls for an earlier)
+    ends = [_Near.ages(rows.d, v, v).y + Iv(v[:, None]) for v in (low, high)]
+    y = _pick(ahead, _hull(*ends), zero)
+    z = a_ + b_ * y
+    turn = ages.y1 + 1.0
+    z1 = A1 + b1 * y + b_ * turn
+    z2 = 2.0 * b1 * turn + b_ * ages.y2
+    bend = (ages.y2[:, failed] * n[failed]).sum()
+    bend = bend + added(rows.bend(z) * z1.square())
+    bend = bend - added(rows.first(z) * z2)
+    bend = bend + N * (b1[:, 0] / b_[:, 0]).square()
+    top = Iv(value.hi) + Iv(slope.size) * half
+    top = top + 0.5 * Iv(np.maximum(bend.hi, 0.0)) * half.square()
+    if passed is not None:
+        # What a unit still running adds rises with z, so it is at its most
+        # where its age is
+        w = np.where(passed.some, passed.w, 1.0)
+        y = iv_log(Iv(w)) + Iv(high[:, None])
+        z = a_ + Iv(b_.lo, b_.hi) * y
+        most = -rows.value(Iv(z.hi))
+        top = top + (_pick(passed.some, most, zero) * n).sum()
+    return np.where(np.isnan(top.hi), np.inf, top.hi)
+
+
+def joined(
+    data: Data, best: Any, ends: "tuple[float, float]", level: float
+) -> bool:
+    """Whether minus the log-likelihood is shown to be at most ``level`` all
+    along a path from one of the offsets ``ends`` (as ``q``) to the other;
+    ``best`` gives about the best ``(A, b)`` at some offsets, which it goes
+    by."""
+    q = np.linspace(min(ends), max(ends), 3)
+    low, high = q[:-1], q[1:]
+    if not low[0] < high[-1]:
+        return True
+    work = 0
+    for _ in range(_HALVED):
+        work += len(low) * data.rows.kind.size
+        if work > _WORK:
+            return False
+        at = best(np.r_[low, high])
+        two = at[: len(low)], at[len(low) :]
+        left = ~(_ceiling(data, low, high, np.array(two)) <= level)
+        if not left.any():
+            return True
+        low, high = low[left], high[left]
+        middle = 0.5 * (low + high)
+        low, high = np.r_[low, middle], np.r_[middle, high]
+    return False
+
+
+def most_at(data: Data, q: float, at: Array) -> float:
+    """The most that minus the log-likelihood is at the offset ``exp(-q)``
+    before the first failure and the ``(A, b)`` ``at``."""
+    q_ = np.array([q])
+    ahead, passed = _Near.reached(data.rows.d, q_, q_)
+    if passed is not None and np.any(passed.some):
+        # (a cell of no length, for the units that are near)
+        at = np.asarray(at, dtype=float).reshape(1, 2)
+        return float(_ceiling(data, q_, q_, np.array([at, at]))[0])
+    return float(_lines(data, q_, np.reshape(at, (1, 2)), ahead)[2].hi[0])
