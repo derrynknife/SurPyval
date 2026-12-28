@@ -68,6 +68,7 @@ from surpyval.tests.conformance.registry import (
     CASES,
     fitted,
     predictions,
+    reference,
 )
 from surpyval.tests.conformance.registry_cases import _readings
 from surpyval.utils.data_formats import is_missing_event
@@ -621,12 +622,13 @@ def _each_joint_fit_once():
         yield
 
 
-def _numbers(case, model):
+def _numbers(case, model, predicted=None):
     """Every prediction, and the parameters where they are numbers. A
     model with covariates its case does not have (a degradation path given
-    a stress) has no predictions at the case's query."""
+    a stress) has no predictions at the case's query. ``predicted()`` gives
+    them where they are known already."""
     try:
-        out = predictions(case, model)
+        out = predicted() if predicted else predictions(case, model)
     except ValueError as error:
         if not re.search("pass Z|vector Z|give Z", str(error)):
             raise
@@ -637,6 +639,11 @@ def _numbers(case, model):
     except (TypeError, ValueError):
         pass
     return out
+
+
+def _own_numbers(case):
+    """:func:`_numbers` of the case's own fit, what it predicts made once."""
+    return _numbers(case, fitted(case), lambda: reference(case))
 
 
 def _distance(a, b):
@@ -882,7 +889,7 @@ def test_every_form_is_used_or_refused(case, form):
             return
         _check_refusal(case, form, got)
         return
-    base = _numbers(case, fitted(case))
+    base = _own_numbers(case)
     if form == "c=0" or (case.name, form) in SAME:
         # Every row's flag as it is without c, or a form that rightly
         # changes nothing
@@ -1075,5 +1082,5 @@ def test_a_bayesian_fit_takes_the_data_as_fit_does(case):
         assert case.name.startswith(("CauseSpecific", "ParametricPanel")), got
         assert re.search("SurpyvalData|Data with states", str(got)), got
         return
-    base = _numbers(case, fitted(case))
+    base = _own_numbers(case)
     assert _distance(_numbers(case, got), base) < 1e-4
