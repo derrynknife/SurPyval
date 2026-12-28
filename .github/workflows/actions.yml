@@ -26,7 +26,8 @@ run-name: SurPyval CI
 #   whole suite on 3.12 in twelve parts, with coverage; on 3.11 and 3.13
 #   the larger sample (without the long tests, with the conformance
 #   sample) and the docstring examples; every test of the PyMC helpers;
-#   and every calibration study as a smoke run.
+#   and every calibration study as a smoke run. Where a job failed or was
+#   stopped, the last job (``tell``) opens an issue, or adds to the open one.
 #   GitHub runs a scheduled workflow from the default branch's copy of
 #   this file, so the nightly run is what ``main``'s copy says: the whole
 #   suite runs at night only once a release (0.37) has brought this file to
@@ -81,10 +82,10 @@ concurrency:
 
 env:
   SRC: surpyval # Source directory to run jobs on
-  # What the style checks cover: the package, the root conftest and the
-  # maintenance scripts. (mypy checks the package; the others are not
+  # What the style checks cover: the package, the root conftest, the
+  # maintenance scripts and what the workflows run (``ci``). (mypy checks the package; the others are not
   # annotated.)
-  LINT: surpyval conftest.py scripts
+  LINT: surpyval conftest.py scripts ci
 
 jobs:
   # Which run this is (``push``, ``release`` or ``nightly``; see the top
@@ -786,3 +787,47 @@ jobs:
         with:
           name: docs-html
           path: docs/_build/html/
+
+  # A night that did not pass is told of in an issue (#2528; the
+  # maintainer's decision of 28 December 2026): one issue, with a comment
+  # for each further night while it is open (ci/report_failed_night.py,
+  # which has the text and its tests). The schedule alone, in this repository
+  # alone, and only where a job failed or was stopped: a job that runs into
+  # its time limit has the result ``cancelled`` (the night of 26 December
+  # 2026). The one job that may write issues; it installs nothing and runs
+  # no code of the package or of ``dev``: the script is ``main``'s, as this
+  # file is on the schedule.
+  tell:
+    needs:
+      - plan
+      - lint
+      - surpyval_ci
+      - doctests
+      - calibration
+      - pymc
+      - torch
+      - coverage
+      - wheel
+      - docs
+    if: >-
+      ${{ always() && github.event_name == 'schedule'
+      && github.repository == 'derrynknife/SurPyval'
+      && (contains(needs.*.result, 'failure')
+      || contains(needs.*.result, 'cancelled')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: ci
+          persist-credentials: false
+
+      - name: Open an issue, or add to the open one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED_COMMIT: ${{ needs.plan.outputs.ref }}
+        run: python3 ci/report_failed_night.py

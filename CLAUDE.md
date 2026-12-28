@@ -47,7 +47,9 @@ this summary, and fix them, not this file, when they are wrong.
     the test parts finish.
   - **nightly** (11:47 UTC, `dev`): 3.12 in full, the larger 3.11 and
     3.13 sample, doctests on these two, all PyMC tests and the calibration
-    smoke run. A schedule runs `main`'s copy of the workflow, so 3.12 in
+    smoke run. Where it does not pass, its last job opens an issue ("The
+    nightly test run on dev failed"), or comments on the open one: mend
+    the faults on `dev`, then close it. A schedule runs `main`'s copy of the workflow, so 3.12 in
     full starts only after the release of 0.37; until then only the
     release runs the slow tests on 3.12.
   - **weekly** (`calibration-weekly.yml`): the full studies on `main`,
@@ -101,9 +103,9 @@ python -m pytest surpyval/tests/conformance -m "not slow" # ~40 s
 python -m pytest surpyval/tests/conformance               # everything
 python -m pytest --doctest-modules surpyval --ignore=surpyval/tests
 python -m sphinx -b html -W --keep-going docs docs/_build/html  # needs .[docs]
-black --check surpyval conftest.py scripts
-isort --check-only surpyval conftest.py scripts
-flake8 surpyval conftest.py scripts
+black --check surpyval conftest.py scripts ci
+isort --check-only surpyval conftest.py scripts ci
+flake8 surpyval conftest.py scripts ci
 mypy surpyval
 ```
 
