@@ -568,3 +568,29 @@ def test_a_continued_fraction_by_rows_is_that_of_the_arrays(monkeypatch):
                 both.append(compat.beta_cf(a, b, x, 300 if k % 3 else 20))
         np.testing.assert_array_equal(*both)
         assert both[0].shape == x.shape
+
+
+def test_a_polynomial_by_values_is_that_of_the_arrays(monkeypatch):
+    # The incomplete gamma's at a large shape, and the deviance of a mass
+    from surpyval.univariate.parametric.distributions import _temme
+    from surpyval.utils import saddle_point
+
+    rng = np.random.default_rng(2)
+    for k in range(200):
+        shape = () if k % 9 == 0 else (int(rng.integers(1, 9)),)
+        eta, Q = rng.uniform(-1, 1, shape), rng.uniform(-0.1, 0.1)
+        y = rng.normal(size=shape) * 10 ** rng.uniform(-3, 1)
+        x = 10 ** rng.uniform(-3, 8, shape)
+        m = x * np.exp(rng.normal(size=shape) * 10 ** rng.uniform(-6, 0.5))
+        if k % 10 == 0 and shape:
+            x[0] = [0.0, np.nan, np.inf][k // 10 % 3]
+        both = []
+        for most in (16, 0):
+            monkeypatch.setattr(_temme, "_BY_VALUE", most)
+            monkeypatch.setattr(saddle_point, "_BD0_BY_VALUE", most)
+            both.append(
+                (_temme._sum(eta, Q), _temme.h(y), saddle_point.bd0(x, m))
+            )
+        for one, other in zip(*both):
+            np.testing.assert_array_equal(one, other)
+            assert np.shape(one) == shape
