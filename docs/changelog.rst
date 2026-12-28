@@ -371,11 +371,12 @@ v0.37 (unreleased)
   is still running, with counts or not. Where all failed this is the well-known equation for
   the shape; with running units it is a climb that ends at the maximum from any start. 200
   units take 1 ms in place of 11, or 4 in place of 31 with a third still running, and
-  100,000 take 31 ms in place of 68, or 0.12 s in place of 0.35. Estimates and standard
-  errors move towards the maximum: by up to 5e-5 and 1e-4 of themselves in the cases
-  compared. Other data, and a fit that is not shown to be the best this way (some with ten
-  thousand running units or more, or a shape below about 0.1), are searched for as before.
-  The proof is in :doc:`/proofs/gamma_direct` (#2496).
+  100,000 take 31 ms in place of 68, or 0.12 to 0.2 s in place of 0.35. Estimates and
+  standard errors move towards the maximum, mostly by less than 1e-4 of themselves; by some
+  per cent, and now and then far more, where a few failed among ten thousand running units
+  or more: the search had stopped short there. Other data, and a fit that is not shown to be
+  the best this way (some with ten thousand running units or more, or a shape below about
+  0.1), are searched for as before. The proof is in :doc:`/proofs/gamma_direct` (#2496).
 - **Likelihood-ratio bounds without a search.** For a ``Weibull``, ``Gumbel``,
   ``GumbelLEV``, ``Normal``, ``LogNormal``, ``Logistic`` and ``LogLogistic``, for their
   accelerated life regressions and for ``WeibullPH``, ``method="lr"`` on ``sf``, ``ff``,
