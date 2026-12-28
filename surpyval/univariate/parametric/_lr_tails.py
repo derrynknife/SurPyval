@@ -60,7 +60,7 @@ def _log_chance(k: float, low: Any, high: Any) -> Any:
 
 
 def _exponential_nll(
-    x: npt.NDArray, c: npt.NDArray, n: npt.NDArray, t: npt.NDArray, log: bool
+    x: Any, c: npt.NDArray, n: npt.NDArray, t: npt.NDArray, log: bool
 ) -> Callable[[float], float]:
     """The negative log-likelihood of the exponential law in the windows, as
     a function of its rate."""
