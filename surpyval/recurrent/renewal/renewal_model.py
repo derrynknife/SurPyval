@@ -3038,9 +3038,14 @@ class RenewalModel(
             return np.atleast_1d(out[0])
         from surpyval._likelihood_ratio.profile import profile_bounds
 
-        return profile_bounds(
-            self._lr_region(slopes=True), name, alpha_ci, bound
-        )
+        region = self._lr_region(slopes=True)
+        if region.neg_ll_grad is not None:
+            with warnings.catch_warnings(record=True) as said:
+                warnings.simplefilter("always")
+                ends = profile_bounds(region, name, alpha_ci, bound)
+            if not said and self._stand(idx, ends, alpha_ci, bound):
+                return ends
+        return profile_bounds(self._lr_region(), name, alpha_ci, bound)
 
     def _bound_kind(self, name: str, method: Any) -> str:
         """The kind of bound asked of the bound method ``name``, refused
@@ -3629,6 +3634,98 @@ class RenewalModel(
             return np.where(level, 0.0, found)
 
         return slopes
+
+    def _stand(
+        self, idx: int, ends: np.ndarray, alpha_ci: float, bound: str
+    ) -> bool:
+        """Whether the ``ends`` of parameter ``idx``, found with the slopes,
+        are finite and no amount of repair gives a higher likelihood at one.
+
+        A profile can have two branches, of a repair that changes little and
+        of one far out. The slopes keep a search on the one it is on, and it
+        crossed the critical value there where the other was still below. So
+        the profile is solved again at each end from other repairs."""
+        from surpyval._likelihood_ratio.search import critical_value
+
+        if not np.all(np.isfinite(ends)):
+            return False
+        most = self._neg_ll_at_fit() + critical_value(alpha_ci, bound) / 2.0
+        limits = [
+            (-np.inf if lo is None else lo, np.inf if hi is None else hi)
+            for lo, hi in self._parameter_bounds()
+        ]
+        inside = [v for v in np.ravel(ends) if limits[idx][0] < v]
+        inside = [v for v in inside if v < limits[idx][1]]
+        both = self._neg_ll._function().value_and_grad
+        fit = np.asarray(self._mle_values(), dtype=float)
+        # The coordinates: logs of what is positive, the logit of a rho
+        kinds = [
+            "logit" if hi < np.inf else "log" if lo == 0 else "own"
+            for lo, hi in limits
+        ]
+
+        def natural(u: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+            theta, slope = np.array(u), np.ones(u.size)
+            for j, kind in enumerate(kinds):
+                if kind != "own":
+                    theta[j] = np.exp(min(u[j], 700.0))
+                    slope[j] = theta[j]
+                if kind == "logit":
+                    theta[j] = 1.0 / (1.0 + np.exp(-u[j]))
+                    slope[j] = theta[j] * (1.0 - theta[j])
+            return theta, slope
+
+        def least(u: np.ndarray, free: list[int]) -> tuple[float, np.ndarray]:
+            def at(v: np.ndarray) -> tuple[float, np.ndarray]:
+                w = np.array(u)
+                w[free] = v
+                theta, slope = natural(w)
+                value, found = both(theta)
+                if not (np.isfinite(value) and np.all(np.isfinite(found))):
+                    return 1e300, np.zeros(len(free))
+                return float(value), (found * slope)[free]
+
+            found = minimize(at, u[free], jac=True, method="L-BFGS-B")
+            out = np.array(u)
+            out[free] = found.x
+            return float(found.fun), out
+
+        repairs = np.log([1e-9, 0.1, 1.0, 10.0, 1e3, 1e6, 1e12])
+        if kinds[0] == "logit":
+            repairs = np.array([-20.0, -1.0, 1.0, 20.0])
+        # (a q of the G1 process can be below 0: in its own units)
+        if kinds[0] == "own":
+            repairs = np.array([-0.5, 0.0, 0.5, 1.0, 5.0])
+        held = set(np.flatnonzero(~self._estimated()).tolist())
+        free = [j for j in range(fit.size) if j not in held and j != idx]
+        with np.errstate(all="ignore"):
+            for end in inside:
+                theta = np.array(fit)
+                theta[idx] = end
+                u = np.array(
+                    [
+                        (
+                            np.log(max(v, 1e-300))
+                            if kind == "log"
+                            else (
+                                np.log(max(v, 1e-12) / max(1.0 - v, 1e-12))
+                                if kind == "logit"
+                                else v
+                            )
+                        )
+                        for v, kind in zip(theta, kinds)
+                    ]
+                )
+                for repair in repairs if 0 in free else [u[0]]:
+                    start = np.array(u)
+                    start[0] = repair
+                    rest = [j for j in free if j != 0]
+                    if rest:
+                        _, start = least(start, rest)
+                    value, _ = least(start, free) if free else (np.inf, u)
+                    if value < most - 1e-6:
+                        return False
+        return True
 
     def _lr_region(self, slopes: bool = False) -> Any:
         """The likelihood-ratio searches over every parameter of the fit
