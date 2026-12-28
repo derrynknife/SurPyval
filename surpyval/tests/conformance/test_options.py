@@ -4848,3 +4848,46 @@ def test_time_limit_alarm_at_its_own_edges(monkeypatch):
     assert not ran
     assert signal.getsignal(signal.SIGALRM) == handler
     assert signal.getitimer(signal.ITIMER_REAL) == (0.0, 0.0)
+
+
+def _region_made_anew(times, shape=1.5, held=()):
+    from surpyval.univariate.regression._likelihood_ratio import (
+        LikelihoodRegion,
+    )
+
+    def neg_ll(theta):
+        return float(np.sum((times / theta[0]) ** shape))
+
+    return LikelihoodRegion(
+        neg_ll, [2.0], ["alpha"], [(0, None)], set(held), np.eye(1)
+    )
+
+
+def test_a_likelihood_made_anew_is_the_same_question_only_if_it_is():
+    """The probes of the spellings read one search's answer for a region that
+    each call makes anew (``kept.MADE_ANEW``): only where it is one of the
+    same likelihood, to the last bit of what that reads."""
+    held = Kept().held
+    times = np.array([1.0, 2.0, 4.0])
+    first = token(_region_made_anew(times), held)
+    assert first == token(_region_made_anew(times.copy()), held)
+    last_bit = times.copy()
+    last_bit[1] = np.nextafter(2.0, 3.0)
+    for other in (
+        _region_made_anew(last_bit),
+        _region_made_anew(times, shape=1.25),
+        _region_made_anew(times, held=(0,)),
+    ):
+        assert first != token(other, held)
+    # what the searches keep is no part of it, but a function given to them is
+    searched, given = _region_made_anew(times), _region_made_anew(times)
+    searched._lr_kept = {"found": 1.0}
+    assert first == token(searched, held)
+    given._lr_edge_scale = lambda *edge: 1.0
+    assert first != token(given, held)
+    # one seen before is itself, whatever its searches left on it since
+    region = _region_made_anew(times)
+    before = token(region, held)
+    region.found = 1.0
+    assert token(region, held) == before
+    assert token(region, Kept().held) != before
