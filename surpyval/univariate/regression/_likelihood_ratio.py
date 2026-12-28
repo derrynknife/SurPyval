@@ -2644,7 +2644,11 @@ def _climb_together(
     ``H`` and ``h`` asked for together: ``hazards(t, which)`` gives those of
     the models ``which`` at a time each. ``None`` for a model whose climb
     gives way to a search of another kind, which is taken alone."""
-    crossing = _HCrossing(*2 * (hazards,), target, lower_edge)
+
+    def elsewhere(t: npt.NDArray) -> Any:
+        raise AssertionError("the hazards are asked for together")
+
+    crossing = _HCrossing(elsewhere, elsewhere, target, lower_edge)
     found: list[float | None] = [None] * size
     at = dict.fromkeys(range(size), crossing.s_of(start))
     climbs: dict[int, Generator[float, tuple[float, float], float]] = {}

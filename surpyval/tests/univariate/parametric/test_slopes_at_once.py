@@ -10,6 +10,7 @@ import pytest
 from scipy.optimize import minimize
 
 import surpyval as sp
+from surpyval._likelihood_ratio import engine
 from surpyval._likelihood_ratio.ahead import (
     SlopesAtOnce,
     central_gradient_at_once,
@@ -33,7 +34,7 @@ NAMES = ("log_df", "log_sf", "log_ff", "sf", "ff", "df", "hf", "Hf")
 def draws(dist, rng):
     """Parameter vectors near one that is near 1 or far from it, and times
     inside the support."""
-    k, low, high = len(dist.bounds), *dist.support
+    k, (low, high) = len(dist.bounds), dist.support
     base = np.exp(rng.choice([0.1, 1, 3, 10, 60]) * rng.normal(size=k))
     for j, (least, most) in enumerate(dist.bounds):
         if least is None:
@@ -334,3 +335,52 @@ def test_so_are_those_with_an_offset_or_a_limited_share(kwargs, monkeypatch):
         extended.ExtendedProblem, "gives_many", lambda self: False
     )
     assert bounds() == together
+
+
+def test_a_likelihood_above_the_fits_is_refused_together_as_it_is_alone():
+    searches = sp.Weibull.fit([3.0, 5.0, 8.0, 12.0])._lr_searches()
+    thetas = np.array([[7.1, 1.9], [7.2, 1.9], [np.nan, 1.9], [7.3, 1.9]])
+    kept, _ = searches._lr_nll_kept()
+    kept[thetas[1].tobytes()] = searches._lr_reference_nll() - 1.0
+    found = searches._lr_neg_ll_many(thetas)
+    assert np.isnan(found).tolist() == [False, True, True, False]
+    assert hexes(found) == hexes([searches._lr_neg_ll(t) for t in thetas])
+
+
+def test_a_search_that_meets_no_likelihood_goes_on_as_it_did(monkeypatch):
+    # (a likelihood of 0 past a wall beside the minimum: L-BFGS-B stops at
+    # it and the derivative-free search goes on)
+    problem = lr.ParametricProblem
+    lean, many = problem.lean_neg_ll, problem.neg_ll_many
+
+    def wall(theta):
+        return theta[1] < 2.6
+
+    def walled(self, data, theta):
+        return np.inf if wall(theta) else lean(self, data, theta)
+
+    def walled_many(self, thetas):
+        found = many(self, thetas)
+        return [np.inf if wall(t) else v for t, v in zip(thetas, found)]
+
+    went_on = []
+    plain = engine.minimize
+
+    def counted(*args, **kwargs):
+        went_on.append(kwargs.get("method"))
+        return plain(*args, **kwargs)
+
+    monkeypatch.setattr(problem, "lean_neg_ll", walled)
+    monkeypatch.setattr(problem, "neg_ll_many", walled_many)
+    monkeypatch.setattr(engine, "minimize", counted)
+
+    def profile():
+        searches = sp.Weibull.fit([6.0, 7.0, 8.0, 9.5])._lr_searches()
+        went_on.clear()
+        found = searches._profile_neg_ll(0, 5.0)
+        return float(found).hex(), list(went_on)
+
+    together = profile()
+    assert together[1] == ["L-BFGS-B", "Nelder-Mead"]
+    monkeypatch.setattr(problem, "gives_many", lambda self: False)
+    assert profile() == together

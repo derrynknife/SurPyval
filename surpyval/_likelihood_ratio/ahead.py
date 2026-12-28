@@ -26,7 +26,7 @@ _MAXFUN = 15000
 
 
 def central_gradient_at_once(
-    many: Callable[[npt.NDArray], npt.NDArray],
+    many: Callable[[npt.NDArray], Any],
     u: npt.NDArray,
     rel_step: float = 1e-6,
 ) -> npt.NDArray:
