@@ -500,10 +500,11 @@ v0.37 (unreleased)
   higher maximum. Some truncated fits that stopped 1e-6 to 3e-5 short of the highest
   log-likelihood now reach it.
 - **A Gompertz fit could say "no finite maximum" though a better answer exists**: of units
-  inspected once, of regressions on data in windows, and of regressions with a coefficient
-  or the baseline held (``fixed=``). The search had ended at a limit of the family. It now
-  starts again from an exponential law, or from hazards that are gone early, so that
-  estimates of such data can change, to likelier ones.
+  inspected once (without ``lfp``, ``zi`` or an offset, whose fits are as before), of
+  regressions on data in windows, and of regressions with a coefficient or the baseline
+  held (``fixed=``). The search had ended at a limit of the family. It now starts again
+  from an exponential law, or from hazards that are gone early, so that estimates of such
+  data can change, to likelier ones.
 - An additive hazards fit could stop on its way where a rate came next to 0. It now goes on,
   and can end higher.
 - ``lfp=True`` warns that every share is equally likely where every unit has a ``tr``.
