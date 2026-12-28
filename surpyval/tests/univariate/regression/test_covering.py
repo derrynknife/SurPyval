@@ -86,14 +86,13 @@ def test_a_likelihood_that_only_rises():
     # wherever on its way out the fit stopped, also where rounding hides which
     # way the likelihood rises
     scaled = _scaled(model, _log_linear(model))
-    for by in (0.8, 30.0):
+    for by in (0.01, 0.8, 1.0, 3.0, 30.0):
         there = np.append(scaled.at[:-1] * by, scaled.at[-1])
         assert cover(scaled.law, there, exact=scaled.exact).none
-    # so on the way out it is higher and higher: from exp(beta'Z) of e^480 on
-    # the last row past e^709, where that is no double and the likelihood was
-    # nan (#2532), to where the fit stops
-    way = np.array(model.params)
-    way[[0, 2]] *= -400.0 / model.params[2]
+    # so on a way out it is higher and higher (one of many, and not the one
+    # that the fit took): from exp(beta'Z) of e^480 on the last row past
+    # e^709, where that is no double and the likelihood was nan (#2532)
+    way = np.array([-2602.7, 5.9135, -400.0])
     gains = [further_out(model, by, way) for by in (1.0, 1.4, 1.6, 5.0, 25.0)]
     assert np.all(np.diff(gains) > 1e-3)
     assert log_likelihood(model, model.params) > (
