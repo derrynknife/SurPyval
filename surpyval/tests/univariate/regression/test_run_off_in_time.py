@@ -175,6 +175,23 @@ def test_the_pieces_add_up_to_the_window(fall):
     assert valid.all() and len(values) < 60
 
 
+@pytest.mark.parametrize("shape", [0.1, 0.5, 1.3, 2.5])
+def test_and_to_one_from_age_0(shape, monkeypatch):
+    """A Weibull's hazard there is a power of the age: each halving takes off
+    a steady share, which is no rounding, and is followed as far as without
+    the rule for that."""
+
+    def rate(x, _):
+        return shape * x ** (shape - 1)
+
+    _, values, _ = pieces(rate, 0.0, 1e-6)
+    monkeypatch.setattr(_rate_across, "_ROUNDING", 0.0)
+    _, whole, _ = pieces(rate, 0.0, 1e-6)
+    np.testing.assert_allclose(values.sum(), whole.sum(), rtol=1e-12)
+    if shape > 1:
+        np.testing.assert_allclose(values.sum(), 1e-6**shape, rtol=1e-11)
+
+
 def test_a_window_is_not_cut_for_the_rounding_of_its_rate():
     noise = np.random.default_rng(1)
 
