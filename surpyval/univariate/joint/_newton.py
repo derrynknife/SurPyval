@@ -34,10 +34,12 @@ always with the nodes placed there.
 **What is checked.** The end is followed out from the estimate, over ends of
 smaller regions (:data:`_LEVELS`), so that it is the first one that the profile
 comes to and not another further out; and places beside it on the region's edge
-are not to go further. That is looked for, not shown. Where it does not hold,
+are not to go further, nor the edge along the coordinates' axes, nor where the
+same steps lead to from the furthest of those (:meth:`Space.around`). That is
+looked for, not shown. Where it does not hold,
 where the steps do not settle, or where the bound is no crossing (an end of the
-parameter's range), :class:`NotFound` is raised, and the search of ``region`` is
-run as if this one had never been asked.
+parameter's range), :class:`NotFound` is raised, and the search of ``region``
+is run as if this one had never been asked.
 """
 
 from __future__ import annotations
@@ -80,7 +82,11 @@ _COARSE = 3e-3
 _BETTER = 1e-4
 #: How far to the sides of an end it is asked whether ``P`` goes further, of
 #: the region's size
-_ASIDE = (0.1, 0.5)
+_ASIDE = 0.3
+#: From how many of the places all around the steps are taken again, how many
+#: steps at most, and how near to the end, of half the region's size, they
+#: are on their way to it
+_ELSEWHERE, _OTHER_STEPS, _SAME = 3, 10, 0.2
 
 
 class NotFound(Exception):
@@ -95,6 +101,7 @@ class Space:
         self.model, self.best = model, best
         self.arrays, self.refs = model._fit_data.arrays, model._refs
         self.params = np.asarray(model.params, dtype=float)
+        self.mask = model._estimated_of((), None)
         self.lik = model._likelihood_model(model._sub_layout((), None))
         layout = self.layout = self.lik.layout
         if self.lik.laplace or self.lik.steep or not layout.q:
@@ -113,6 +120,7 @@ class Space:
         self.scale, self.shape = life + slots.T
         self.age = float(np.median(np.log(self.arrays.T[self.arrays.T > 0])))
         self.starts: tuple = (None, None)
+        self.edges: dict[float, list[Array]] = {}
         self.w_hat = self._at_the_fit()
         self.W = np.eye(self.w_hat.size)
         # (a spread of 0 has no size of its own to go by, yet)
@@ -165,7 +173,7 @@ class Space:
             rows[r] = np.hypot(rows[r], self.w_hat[at])
         return rows
 
-    # -- the maps --------------------------------------------------------------
+    # -- the maps ---------------------------------------------------------
 
     def w(self, z: Array) -> Array:
         w = self.w_hat + self.W @ z
@@ -206,11 +214,12 @@ class Space:
         """All the reported parameters, an aliased coefficient as 0."""
         w = self.w(z)
         out = np.nan_to_num(self.params, nan=0.0)
-        mask = self.model._estimated_of((), None)
-        out[mask] = np.asarray(self.reported(w, self.signs(w)), dtype=float)
+        out[self.mask] = np.asarray(
+            self.reported(w, self.signs(w)), dtype=float
+        )
         return out
 
-    # -- the likelihood --------------------------------------------------------
+    # -- the likelihood ---------------------------------------------------
 
     def F(self, z: Array) -> float:
         """Half the deviance, infinite where it is not known."""
@@ -300,6 +309,27 @@ class Space:
         v = np.maximum(v, 1e-9 * v[-1])
         self.W = self.W @ (U / np.sqrt(v))
 
+    def around(self, c: float) -> list[Array]:
+        """Where the edge of the region ``{F <= c}`` is along each axis, both
+        ways, to about a twentieth of ``c``; kept."""
+        if c not in self.edges:
+            out = []
+            for axis in np.eye(self.w_hat.size):
+                for way in (axis, -axis):
+                    low, high, r = 0.0, np.inf, np.sqrt(2 * c)
+                    for _ in range(12):
+                        f = self.F(r * way)
+                        if abs(f - c) < 0.05 * c:
+                            out.append(r * way)
+                            break
+                        low, high = (r, high) if f < c else (low, r)
+                        r *= np.sqrt(c / f) if 0 < f < np.inf else 0.5
+                        if not low < r < high:
+                            closed = np.isfinite(high)
+                            r = 0.5 * (low + high) if closed else 2 * low
+            self.edges[c] = out
+        return self.edges[c]
+
     def bend(self, z: Array, h: float) -> Array:
         """The second slopes of ``F`` at ``z``, by differences of its slopes
         ``h`` to both sides."""
@@ -323,8 +353,7 @@ class Aim:
         #: Whether it is the parameter's log (one that is above 0)
         self.log = False
         if not callable(of):
-            mask = space.model._estimated_of((), None)
-            at = np.flatnonzero(mask)[of]
+            at = np.flatnonzero(space.mask)[of]
             low = space.model.parameter_bounds[at][0]
             self.log = low == 0 and space.params[at] > 0
 
@@ -338,6 +367,15 @@ class Aim:
 
     def slope(self, z: Array) -> Array:
         s = self.space
+        exact = getattr(self.of, "gradient", None)
+        if exact is not None:
+            theta = s.theta(z)
+            own = np.asarray(exact(theta), dtype=float)[s.mask]
+            if np.all(np.isfinite(own)):
+                w = s.w(z)
+                signs = s.signs(w)
+                g = autograd.grad(lambda v: anp.dot(own, s.reported(v, signs)))
+                return self.way * (s.W.T @ g(w))
         if callable(self.of):
             h = 1e-4
             one = np.eye(z.size) * h
@@ -377,98 +415,147 @@ def _across(way: Array) -> Array:
     return np.linalg.svd(way[None] / np.linalg.norm(way))[2][1:].T
 
 
-def end(space: Space, P: Aim, crit: float) -> tuple[float, Array]:
-    """Where ``P`` is greatest on the edge of the region at ``crit``: its value
-    and ``z``."""
-    c_last = 0.5 * crit
-    k = space.w_hat.size
-    BF, BP = np.eye(k), np.zeros((k, k))
-    gP = P.slope(np.zeros(k))
-    long = float(np.linalg.norm(gP))
-    if not (np.isfinite(long) and long > 1e-10):
-        raise NotFound("the function is level at the estimate")
-    z = np.sqrt(2 * c_last * _LEVELS[0]) * gP / long
-    m = np.sqrt(2 * c_last * _LEVELS[0]) / long
-    f, before = space.F(z), P(np.zeros(k))
-    if not np.isfinite(f):
-        raise NotFound("the likelihood is not known near the estimate")
-    gF, gP = space.slope(z), P.slope(z)
-    grown = 1.0
-    for level, further in zip(_LEVELS, (*_LEVELS[1:], None)):
-        c = level * c_last
-        most = _LEFT if further is None else _ON_THE_WAY
+class _Place:
+    """Where the steps are: ``z``, ``m``, ``F`` and both slopes there, and what
+    is guessed of the second slopes."""
+
+    def __init__(self, space: Space, P: Aim, z: Array, m: float = 0.0) -> None:
+        self.space, self.P = space, P
+        k = z.size
+        self.BF, self.BP = np.eye(k), np.zeros((k, k))
+        self.z = z
+        self.f = space.F(z)
+        if not np.isfinite(self.f):
+            raise NotFound("the likelihood is not known on the way")
+        self.gF, self.gP = space.slope(z), P.slope(z)
+        self.m = m if m > 0 else self.least_squares()
+
+    def least_squares(self) -> float:
+        """The ``m`` that goes best with the slopes."""
+        up = float(self.gP @ self.gP)
+        return max(float(self.gF @ self.gP) / max(up, 1e-300), 1e-12)
+
+    def to(self, z: Array, f: float) -> None:
+        """Go to ``z``, where ``F`` is ``f``, and learn from the slopes."""
+        gF, gP = self.space.slope(z), self.P.slope(z)
+        if not (np.all(np.isfinite(gF)) and np.all(np.isfinite(gP))):
+            raise NotFound("a slope is not a number")
+        if self.space.kept[3].grid > _COARSE:
+            raise NotFound("the grid over the paths is too coarse there")
+        self.BF = _learnt(self.BF, z - self.z, gF - self.gF)
+        self.BP = _learnt(self.BP, z - self.z, gP - self.gP)
+        self.z, self.f, self.gF, self.gP = z, f, gF, gP
+
+    def solve(
+        self, c: float, most: float, steps: int, known: Any = None
+    ) -> bool:
+        """Newton's steps to where the equations hold at the level ``c``, all
+        but ``most`` of them; whether they came there, and not to the end
+        ``known``."""
+        k = self.z.size
         size = max(0.5 * np.sqrt(2 * c), 0.2)
-        for step_no in range(_STEPS):
-            if step_no == _GUESSED:
-                BF = space.bend(z, 1e-3)
-                BP = P.bend(z, 1e-3)
-            if not (np.all(np.isfinite(gF)) and np.all(np.isfinite(gP))):
-                raise NotFound("a slope is not a number")
-            left = gF - m * gP
-            if (
-                np.linalg.norm(left) <= most * np.linalg.norm(gF)
-                and abs(f - c) <= most * c
-                and m > 0
+        for taken in range(steps):
+            if known is not None and (
+                float(np.linalg.norm(self.z - known)) < _SAME * size
             ):
-                break
-            M = BF - m * BP
-            T = _across(gP)
+                return False
+            if taken == _GUESSED:
+                self.BF = self.space.bend(self.z, 1e-3)
+                self.BP = self.P.bend(self.z, 1e-3)
+            left = self.gF - self.m * self.gP
+            if (
+                np.linalg.norm(left) <= most * np.linalg.norm(self.gF)
+                and abs(self.f - c) <= most * c
+            ):
+                return True
+            M = self.BF - self.m * self.BP
+            T = _across(self.gP)
             v, V = np.linalg.eigh(T.T @ M @ T)
             M = M + T @ (V * (np.maximum(np.abs(v), 0.05) - v)) @ V.T @ T.T
             A = np.zeros((k + 1, k + 1))
-            A[:k, :k], A[:k, k], A[k, :k] = M, -gP, gF
-            step = np.linalg.solve(A, -np.append(left, f - c))
-            share = min(
-                1.0, size / max(float(np.linalg.norm(step[:k])), 1e-300)
-            )
+            A[:k, :k], A[:k, k], A[k, :k] = M, -self.gP, self.gF
+            step = np.linalg.solve(A, -np.append(left, self.f - c))
+            long = max(float(np.linalg.norm(step[:k])), 1e-300)
+            share = min(1.0, size / long)
             for _ in range(8):
-                there = z + share * step[:k]
-                after = space.F(there)
-                if np.isfinite(after) and abs(after - c) <= max(
-                    2 * abs(f - c), c
+                there = self.z + share * step[:k]
+                f = self.space.F(there)
+                if np.isfinite(f) and abs(f - c) <= max(
+                    2 * abs(self.f - c), c
                 ):
                     break
                 share *= 0.4
             else:
-                raise NotFound("a step met no likelihood")
-            nF, nP = space.slope(there), P.slope(there)
-            BF = _learnt(BF, there - z, nF - gF)
-            BP = _learnt(BP, there - z, nP - gP)
-            z, f, gF, gP = there, after, nF, nP
-            if space.kept[3].grid > _COARSE:
-                raise NotFound("the grid over the paths is too coarse there")
-            m = m + share * step[k]
-            if not m > 0:
-                m = max(float(gF @ gP) / float(gP @ gP), 1e-12)
-        else:
+                return False
+            self.to(there, f)
+            self.m += share * step[k]
+            if not self.m > 0:
+                self.m = self.least_squares()
+        return False
+
+
+def end(space: Space, P: Aim, crit: float) -> tuple[float, Array]:
+    """Where ``P`` is greatest on the edge of the region at ``crit``: its value
+    and ``z``."""
+    c_last = 0.5 * crit
+    nowhere = np.zeros(space.w_hat.size)
+    gP = P.slope(nowhere)
+    long = float(np.linalg.norm(gP))
+    if not (np.isfinite(long) and long > 1e-10):
+        raise NotFound("the function is level at the estimate")
+    r = np.sqrt(2 * c_last * _LEVELS[0])
+    at, before = _Place(space, P, r * gP / long, r / long), P(nowhere)
+    for level, further in zip(_LEVELS, (*_LEVELS[1:], None)):
+        most = _LEFT if further is None else _ON_THE_WAY
+        if not at.solve(level * c_last, most, _STEPS):
             raise NotFound("the steps did not settle")
-        value = P(z)
+        value = P(at.z)
         if not value > before:
             raise NotFound("the function does not rise on the way out")
         before = value
         if further is not None:
             grown = np.sqrt(further / level)
-            there = grown * z
-            after = space.F(there)
-            if not np.isfinite(after):
+            f = space.F(grown * at.z)
+            if not np.isfinite(f):
                 raise NotFound("the likelihood is not known on the way out")
-            nF, nP = space.slope(there), P.slope(there)
-            BF = _learnt(BF, there - z, nF - gF)
-            BP = _learnt(BP, there - z, nP - gP)
-            z, f, gF, gP, m = there, after, nF, nP, grown * m
+            at.to(grown * at.z, f)
+            at.m *= grown
     # (to first order, what is left of the way to the edge)
-    value -= (f - c_last) / m
-    size = np.sqrt(2 * c_last)
+    value -= (at.f - c_last) / at.m
+    _none_further(space, P, at, value, c_last)
+    return value, at.z
+
+
+def _none_further(
+    space: Space, P: Aim, at: _Place, value: float, c: float
+) -> None:
+    """Refuse the end ``at``, of the ``value``, where another place on the
+    edge goes beyond it."""
     much = 1e-7 * max(1.0, abs(value))
-    for way in _across(gP).T:
-        for by in _ASIDE:
-            for side in (by * size * way, -by * size * way):
-                beside = space.F(z + side)
-                if np.isfinite(beside) and (
-                    P(z + side) - (beside - c_last) / m > value + much
-                ):
-                    raise NotFound("a place beside the end goes further")
-    return value, z
+
+    def beyond(z: Array, f: float, m: float) -> bool:
+        return P(z) - (f - c) / m > value + much
+
+    size = np.sqrt(2 * c)
+    for way in _across(at.gP).T:
+        for side in (_ASIDE * size * way, -_ASIDE * size * way):
+            f = space.F(at.z + side)
+            if np.isfinite(f) and beyond(at.z + side, f, at.m):
+                raise NotFound("a place beside the end goes further")
+    others = [
+        (P(z), z)
+        for z in space.around(c)
+        if float(np.linalg.norm(z - at.z)) > 0.5 * size
+    ]
+    others.sort(key=lambda one: -one[0])
+    for reached, z in others[:_ELSEWHERE]:
+        if reached > value + much:
+            raise NotFound("another place on the edge is further")
+        other = _Place(space, P, z)
+        if other.solve(c, 1e-3, _OTHER_STEPS, at.z) and beyond(
+            other.z, other.f, other.m
+        ):
+            raise NotFound("another end is further")
 
 
 def _space(model: JointModel, best: float) -> Space:
@@ -504,15 +591,15 @@ def bounds(
     with np.errstate(all="ignore"):
         try:
             space = _space(model, best)
+            what: Any = of
             if isinstance(of, str):
                 j = list(model.parameter_names).index(of)
-                mask = model._estimated_of((), None)
-                if not mask[j]:
+                if not space.mask[j]:
                     raise NotFound("the parameter is not estimated")
-                of = int(np.sum(mask[:j]))
+                what = int(np.sum(space.mask[:j]))
             out = []
             for way in ways:
-                aim = Aim(space, of, way)
+                aim = Aim(space, what, way)
                 out.append(aim.told(end(space, aim, crit)[0]))
             return out
         except (np.linalg.LinAlgError, ArithmeticError, ValueError) as why:
