@@ -90,6 +90,7 @@ from surpyval.utils.validation import (
     refuse_unused_bootstrap_options,
 )
 from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.weights import OWN_SAY as _OWN_SAY
 from surpyval.utils.weights import (
     check_weights,
     effective_sample_size,
@@ -219,12 +220,6 @@ def _estimate(
     m = n if w is None else n * w
     at_risk = RiskSetLeastSquares(x, tl, m, Z, np.unique(x[c == 0]), penalty)
     return (at_risk, *at_risk.increments(x, c, m))
-
-
-#: The leverage above which a unit's failure is given the variance of its
-#: count, and not that of its residual: beyond a half the unit has more of a
-#: say in its own fitted hazard than all others at risk have together
-_OWN_SAY = 0.5
 
 
 def _seen_by_nobody_else(

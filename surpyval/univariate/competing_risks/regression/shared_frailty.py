@@ -164,6 +164,7 @@ from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     estimates_only_active,
     maximum_entry,
+    maximum_line,
     quiet_maximum_warnings,
     reached,
     refused_in,
@@ -1517,7 +1518,7 @@ class CompetingRisksFrailty(
             )
         if self.maximum == "local maximum":
             out += local_line(self)
-        return out
+        return out + maximum_line(self)
 
     # -- saving ------------------------------------------------------------
 

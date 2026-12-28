@@ -52,7 +52,7 @@ from ._stable import (
 #: differences of terms of size 1 that cancel to one of size ``1 / y``, a
 #: factor ``y`` more: ``alpha``'s was 2e-7 off mpmath's at ``y = 100``
 #: and 4e-5 at 1000, ``x``'s 8e-8 at 1000 (#777).
-_FRACTION_FROM = 30.0
+FRACTION_FROM = 30.0
 #: The fraction's most terms, and its convergence test.
 _FRACTION_TERMS = 500
 _FRACTION_TOL = 4e-16
@@ -771,7 +771,7 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
         # plain values: traced, they were operations in every gradient)
         y_v, a_v = getval(y), getval(alpha)
         start = a_v + 2.0 * np.sqrt(a_v) + 1.0
-        tail = (y_v > _FRACTION_FROM) & (y_v < np.inf) & (y_v > start)
+        tail = (y_v > FRACTION_FROM) & (y_v < np.inf) & (y_v > start)
         if not np.any(tail):
             return self._hf_from_logs(x, alpha, beta)
         # each branch at a point it is finite at (y = 1 in the body, and
@@ -780,7 +780,7 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
         body = self._hf_from_logs(
             np.where(tail, 1.0 / getval(beta), x), alpha, beta
         )
-        y_tail = np.where(tail, y, 2.0 * (start + _FRACTION_FROM))
+        y_tail = np.where(tail, y, 2.0 * (start + FRACTION_FROM))
         if isbox(alpha):
             # the fraction with its slope in alpha, which the gradient
             # takes, in the one pass (``_cached_jet``)

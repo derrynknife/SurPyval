@@ -282,6 +282,7 @@ def verify_or_polish(
     objective: "Callable[[npt.NDArray], Any] | None" = None,
     numerical: bool = False,
     floor: "float | npt.ArrayLike" = 1.0,
+    steps: "int | None" = None,
 ) -> tuple[Any, bool]:
     """``res``, a minimum of ``fun`` found some other way, and whether it
     is verifiably a minimum of ``objective`` (``fun`` by default; see
@@ -302,6 +303,7 @@ def verify_or_polish(
     component's least unit for the check and the polish, as in
     ``is_local_minimum`` (a regression coefficient's is its covariate's,
     ``coefficient_floor`` in ``univariate/regression/_fit_skeleton.py``).
+    ``steps`` is the most that the polish takes, for scipy's own number.
     """
     objective = fun if objective is None else objective
     x0 = np.asarray(res.x, dtype=float)
@@ -322,7 +324,13 @@ def verify_or_polish(
         # A penalised objective is constant where the model is invalid,
         # and autograd says so for every gradient taken there
         polish = preconditioned_bfgs(
-            fun, res.x, (), polish_jac, floor=floor, obj_scale=n_obs
+            fun,
+            res.x,
+            (),
+            polish_jac,
+            options=None if steps is None else {"maxiter": steps},
+            floor=floor,
+            obj_scale=n_obs,
         )
     if _usable(polish) and polish.fun <= res.fun:
         res = polish

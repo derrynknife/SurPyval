@@ -99,6 +99,7 @@ where = [
     "univariate/parametric/_maximum_exists.py",
     "univariate/parametric/fitters/concave.py",
     "univariate/parametric/fitters/direct_normal.py",
+    "univariate/parametric/fitters/direct_logistic.py",
     "univariate/parametric/fitters/direct_shape.py",
     "Parametric Estimation",
 ]
@@ -140,7 +141,7 @@ climb_on = "from any start, or, with only units found failed or still running, f
 existence = ["Proofs That a Fit Has a Solution: Theorem 2", "Proofs That a Fit Has a Solution: Theorem 3"]
 peaks = ["Proofs That a Fit Has a Solution: Theorem 1"]
 climb = ["Proofs That a Fit Has a Solution: Theorem 4"]
-fit = ["Proofs That a Fit Has a Solution: Theorem 1", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6", "proofs/weibull_one_way: Theorem 4", "proofs/normal_direct: Theorem 3"]
+fit = ["Proofs That a Fit Has a Solution: Theorem 1", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6", "proofs/weibull_one_way: Theorem 4", "proofs/normal_direct: Theorem 3", "proofs/logistic_solved: Theorem 4"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -514,8 +515,10 @@ data = "Any other"
 measure = "likelihood"
 exists = "tested"
 exists_on = "not known where the best law that the family tends to is cut off between two ages or at the end of an interval, and no member is found above it"
-proven = "no"
+proven = "some"
+on = "with ``solve=True``, wherever there is a best answer, but near a tie"
 where = [
+    "univariate/parametric/_solved_shapes.py",
     "univariate/parametric/_generalized_gamma_censored.py",
     "univariate/parametric/_power_law_limit.py",
     "univariate/parametric/_shape_profile.py",
@@ -802,8 +805,10 @@ data = "Without windows, any censoring"
 measure = "likelihood"
 exists = "tested"
 exists_on = "not known where no member is found above a Frechet law, or above a power law that is cut off between two ages or at the end of an interval"
-proven = "no"
+proven = "some"
+on = "with ``solve=True``, most data with a best answer, but near a tie or where mu is large"
 where = [
+    "univariate/parametric/_solved_shapes.py",
     "univariate/parametric/_expo_weibull_maximum.py",
     "univariate/parametric/_power_law_limit.py",
     "univariate/parametric/_shape_profile.py",
@@ -1052,10 +1057,11 @@ exists_on = "where the rows do not settle it, the fit has to beat the simpler la
 peaks = "no limit"
 peaks_on = "on units found failed or still running, with windows shut at both ends among them. One at most: for the Weibull and Gumbel, failures and units still running, with left truncation"
 proven = "some"
-on = "failures and right censored rows, with left truncation (GumbelLEV: failures and left censored rows, with right truncation); any other rows in any windows, up to about 100 different rows (50 for a GumbelLEV), where the ceiling over all the other laws comes out below the fit"
+on = "failures and right censored rows, with left truncation (GumbelLEV: failures and left censored rows, with right truncation); any other rows in any windows, up to about 100 different rows (50 for a GumbelLEV), where the ceiling over all the other laws comes out below the fit; with ``solve=True`` any rows in any windows, up to about 10,000 different ones"
 on_request = "any"
 where = [
     "univariate/parametric/fitters/_curve_ceiling.py",
+    "univariate/parametric/fitters/solved_peaks.py",
     "univariate/parametric/fitters/direct_shape.py",
     "univariate/parametric/fitters/_truncated_maximum.py",
     "univariate/parametric/fitters/one_peak.py",
@@ -1082,7 +1088,7 @@ just_short = [
 existence = ["proofs/truncated: Theorem 5"]
 none = ["proofs/truncated: Theorem 3", "proofs/truncated: Theorem 4", "proofs/truncated: Theorem 4a", "proofs/truncated: Theorem 7", "proofs/truncated: Theorem 9"]
 peaks = ["proofs/counting_peaks: Theorem 8"]
-fit = ["proofs/weibull_direct_late: Theorem 1", "proofs/weibull_direct_late: Theorem 2", "proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/truncated: Theorem 12"]
+fit = ["proofs/weibull_direct_late: Theorem 1", "proofs/weibull_direct_late: Theorem 2", "proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/truncated: Theorem 12", "proofs/solved_many_peaks: Theorem 1"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -1231,6 +1237,7 @@ on_request = "any"
 where = [
     "univariate/parametric/fitters/gompertz_proof.py",
     "univariate/parametric/fitters/_curve_ceiling.py",
+    "univariate/parametric/fitters/solved_peaks.py",
     "univariate/parametric/fitters/windowed_gompertz.py",
     "Parametric Estimation",
 ]
@@ -1250,7 +1257,7 @@ peaks = "more than one"
 existence = ["proofs/truncated: Theorem 16"]
 none = ["proofs/truncated: Theorem 16"]
 peaks = ["proofs/truncated: Theorem 9a"]
-fit = ["proofs/truncated: Theorem 18", "proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 12", "proofs/gamma_beta_gompertz: Theorem 16", "proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12"]
+fit = ["proofs/truncated: Theorem 18", "proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 12", "proofs/gamma_beta_gompertz: Theorem 16", "proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12", "proofs/solved_gompertz: Theorem 1"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -2081,6 +2088,7 @@ measure = "likelihood"
 exists = "tested"
 proven = "yes"
 where = [
+    "univariate/regression/_direct_logistic.py",
     "univariate/regression/_no_maximum.py",
     "univariate/regression/_fit_skeleton.py",
     "Parametric Estimation",
@@ -2106,8 +2114,8 @@ climb_on = "from any start, or, with every unit looked at once, from one better 
 [row.proofs]
 existence = ["proofs/regressions: Theorem 1", "proofs/regressions: Theorem 3"]
 peaks = ["proofs/regressions: Theorem 2", "proofs/regressions: Theorem 3"]
-climb = ["proofs/regressions: Theorem 4"]
-fit = ["proofs/regressions: Theorem 5"]
+climb = ["proofs/regressions: Theorem 4", "proofs/logistic_solved: Theorem 3"]
+fit = ["proofs/regressions: Theorem 5", "proofs/logistic_solved: Theorem 4"]
 
 [[row]]
 section = "Parametric regression"
@@ -2360,6 +2368,7 @@ measure = "likelihood"
 exists = "tested"
 proven = "yes"
 where = [
+    "univariate/regression/_direct_logistic.py",
     "univariate/regression/_no_maximum.py",
     "univariate/parametric/fitters/concave.py",
 ]
@@ -2386,8 +2395,8 @@ climb_on = "from any start, or, with every unit looked at once, from one better 
 [row.proofs]
 existence = ["proofs/regressions: Theorem 1", "proofs/regressions: Theorem 3", "proofs/regressions: Theorem 6"]
 peaks = ["proofs/regressions: Theorem 2", "proofs/regressions: Theorem 3", "proofs/regressions: Theorem 6"]
-climb = ["proofs/regressions: Theorem 4", "proofs/regressions: Theorem 6"]
-fit = ["proofs/regressions: Theorem 5"]
+climb = ["proofs/regressions: Theorem 4", "proofs/regressions: Theorem 6", "proofs/logistic_solved: Theorem 3"]
+fit = ["proofs/regressions: Theorem 5", "proofs/logistic_solved: Theorem 4"]
 
 [[row]]
 section = "Parametric regression"

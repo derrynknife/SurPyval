@@ -2,6 +2,7 @@
 and which of two answers with the states' names exchanged is given."""
 
 import warnings
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -161,14 +162,21 @@ def test_a_start_from_the_half_way_moves(monkeypatch):
 
 
 def test_a_search_that_a_doubt_calls_for_is_not_for_ever(monkeypatch):
-    """At most twice the calls of the first, but for its last step and the
-    looks at its end: and it still ends higher here."""
+    """The first search is given an end after its first two grids, a quarter
+    of their work again, and the others share what is left of half of it, but
+    for a least each, their last steps and the looks at their ends: and one of
+    them ends higher than the first here."""
     made = []
 
     class Work(parametric_panel._Work):
-        def __init__(self, most=None):
-            super().__init__(most)
+        def __init__(self, most=None, ends=False):
+            super().__init__(most, ends)
             made.append(self)
+
+        def first_done(self):
+            super().first_done()
+            if self.ends:
+                assert self.most == int(1.25 * self.done)
 
     monkeypatch.setattr(parametric_panel, "_Work", Work)
     paths = ["abd", "bbd", "abd", "bd", "aad", "aabd"]
@@ -184,10 +192,14 @@ def test_a_search_that_a_doubt_calls_for_is_not_for_ever(monkeypatch):
             transitions=[("a", "b"), ("a", "d"), ("b", "d")],
             dist=Weibull,
         )
-    first, second = made
-    assert first.most is None
-    assert second.most == 2 * first.calls
-    assert second.most < second.calls < second.most + 200
+    first, *others = made
+    assert first.ends and others
+    left, least = first.for_others(), parametric_panel._AT_LEAST
+    for work in others:
+        assert not work.ends
+        assert work.most == max(left, least)
+        assert work.done < 2.5 * work.most
+        left -= work.done
     assert model.maximum == "unverified"
     # (the first ends at 19.0)
     assert model.neg_ll() < 18.43
@@ -256,8 +268,6 @@ def test_a_higher_end_that_ran_off_is_passed_over_and_told(monkeypatch):
 
 def test_nor_is_one_with_a_distribution_for_each_move(monkeypatch):
     """The second search is the higher one, and says that it ran off."""
-    from dataclasses import replace
-
     x, s, i = _visits(3, 15, (0.6, 0.4, 0.0))
     keep = s != "dead"
     data = dict(x=x[keep], s=s[keep], i=i[keep], transitions=MOVES[::2])
@@ -392,8 +402,6 @@ def test_a_second_search_only_after_a_doubt(monkeypatch):
     x, s, i = _visits(3, 15, (0.6, 0.4, 0.0))
     keep = s != "dead"
     data = dict(x=x[keep], s=s[keep], i=i[keep], transitions=MOVES[::2])
-    from dataclasses import replace
-
     search = ParametricPanelMultiState._search.__func__
     for said, searches in (("not proven", 1), ("unverified", 2)):
         found = []
@@ -409,3 +417,27 @@ def test_a_second_search_only_after_a_doubt(monkeypatch):
             )
             ParametricPanelMultiState.fit(**data, dist=LogNormal)
         assert len(found) == searches
+
+
+@pytest.mark.parametrize("moves", [MOVES[::2], MOVES])
+def test_a_fit_that_cannot_go_on_is_the_one_found(moves, monkeypatch):
+    """As if the work were spent at once, and the search that goes on from an
+    end that passed the checks could not be made: the end is the fit."""
+    x, s, i = _visits(3, 15, (0.6, 0.4, 0.0))
+    keep = s != "dead"
+    data = dict(x=x[keep], s=s[keep], i=i[keep], transitions=moves)
+    search, failed = ParametricPanelMultiState._search.__func__, []
+
+    def spent(cls, *args):
+        if len(args) < 7:
+            failed.append(args)
+            raise ValueError("no such search")
+        joint = search(cls, *args)
+        args[-1].most = 0
+        return replace(joint, maximum="not proven")
+
+    monkeypatch.setattr(
+        ParametricPanelMultiState, "_search", classmethod(spent)
+    )
+    model = ParametricPanelMultiState.fit(**data, dist=LogNormal)
+    assert failed and model.maximum == "not proven"

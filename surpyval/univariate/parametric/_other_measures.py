@@ -33,17 +33,31 @@ from .fitters import (
 from .fitters.concave import family_of
 
 _NO_RULE = "SurPyval has no proof for this family and these options"
+#: Of a model read from a dictionary that does not say how it was fitted
+_NOT_SAID = "the model does not say what was held fixed"
 
 
 def _held(model: Any) -> "dict[int, float] | None":
     """The parameters held at their values, by position; ``None`` where the
-    model does not say (one restored from a dictionary)."""
+    model does not say (one restored from a dictionary of 0.36 or earlier)."""
     from .fitters.mle import held_values
 
     info = getattr(model, "fitting_info", None)
     if not info or "fixed_idx" not in info:
         return None
+    if "inv_trans" not in info:
+        # (restored: a parameter that was held is still where it was)
+        params = [float(p) for p in np.atleast_1d(model.params)]
+        values = [float(model.gamma), *params] if model.offset else params
+        return {i: values[i] for i in info["fixed_idx"]}
     return held_values(model)
+
+
+def _window(model: Any) -> "tuple[float, float]":
+    """The one window that every row of a fit by spacings was seen through,
+    from the data (a restored model has no ``tl`` and ``tr``)."""
+    first, last = np.asarray(model.data["t"], dtype=float)[0]
+    return float(first), float(last)
 
 
 def _said(known: "bool | None", why: str, theorem: str = "") -> MaximumCheck:
@@ -54,7 +68,7 @@ def _said(known: "bool | None", why: str, theorem: str = "") -> MaximumCheck:
 
 
 def _spacings_theorems(model: Any, rows: Any, held: dict) -> "tuple[str, str]":
-    window = (model.tl, model.tr)
+    window = _window(model)
     return of_spacings(
         model.dist, rows, bool(model.offset), bool(held), window
     )
@@ -153,8 +167,8 @@ def spacings_exist(model: Any) -> Existence:
     """
     held = _held(model)
     if held is None:
-        return Existence(None, "the model does not say what was held fixed")
-    rows, window = _rows(model), (model.tl, model.tr)
+        return Existence(None, _NOT_SAID)
+    rows, window = _rows(model), _window(model)
     if np.any(np.isinf(rows.right)):
         return Existence(None, _FOR_EVER)
     offset = bool(model.offset)
@@ -179,7 +193,7 @@ def spacings_exist(model: Any) -> Existence:
 
 
 def _free_offset(model: Any, held: dict) -> bool:
-    window = np.isfinite([model.tl, model.tr])
+    window = np.isfinite(_window(model))
     return bool(model.offset) and not held and not np.any(window)
 
 
@@ -205,7 +219,7 @@ def check_spacings(model: Any) -> MaximumCheck:
     exists_by, fit_by = _spacings_theorems(model, rows, held)
     if not model.offset and len(held) < len(np.atleast_1d(model.params)):
         proof = spacings_proof.prove_in_window(
-            model.dist, rows, model.params, (model.tl, model.tr), held
+            model.dist, rows, model.params, _window(model), held
         )
         if proof is not None and proof.holds and not proof.moved:
             said = MaximumCheck.proven(
@@ -283,7 +297,9 @@ def squares_exist(model: Any) -> Existence:
     True
     """
     held = _held(model)
-    if held is None or held or model.offset:
+    if held is None:
+        return Existence(None, _NOT_SAID)
+    if held or model.offset:
         return Existence(None, _NO_RULE)
     points = _points(model)
     known, why = squares_proof.best_exists(
@@ -355,7 +371,9 @@ def moments_exist(model: Any) -> Existence:
     """
     if model.method == "MOM" and hasattr(model, "data"):
         info = getattr(model, "fitting_info", None) or {}
-        if "fixed_idx" in info and not info["fixed_idx"]:
+        if "fixed_idx" not in info:
+            return Existence(None, _NOT_SAID)
+        if not info["fixed_idx"]:
             n = np.asarray(model.data["n"], dtype=int)
             offset = bool(model.offset)
             known, why = moments_proof.solution_exists(
@@ -401,8 +419,7 @@ def check_moments(model: Any) -> MaximumCheck:
     from .fitters.mom import MATCHED
 
     known = moments_exist(model)
-    res = getattr(model, "res", None)
-    off = 0.0 if res is None else float(res.fun)
+    off = float(model._how_found().get("mismatch", np.inf))
     if known.exists and not _moments_can_be_compared(model):
         why = f"{known.why}. {_NOT_COMPARED}"
         return _said(known.exists, why, known.theorem)

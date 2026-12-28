@@ -59,6 +59,7 @@ from surpyval.utils.linalg import (
 from surpyval.utils.no_maximum import (  # noqa: F401 (re-exported)
     MAXIMUM_STATES,
     gap_entry,
+    maximum_line,
     restored_gap,
     restored_maximum,
 )
@@ -748,14 +749,6 @@ _MAXIMUM_NOTES = {
         "\n                      estimates, and nothing is wrong with your "
         "data."
     ),
-    "unverified": (
-        "unverified -- not shown to be a maximum of the likelihood; "
-        "check the fit (see the warning raised by fit)"
-    ),
-    "no finite maximum": (
-        "none found -- a parameter runs off to a limit of its range; "
-        "the values are where the search stopped"
-    ),
 }
 
 #: Added where maximum product of spacings, whose objective has a highest
@@ -1030,6 +1023,13 @@ class Parametric(
     #: The result of the search.
     res = _WorkedOutLater()
     optimizer: str
+    #: What a dictionary that the model was read from says of how the fit was
+    #: found (:meth:`_how_found`); ``None`` of one that does not, saved by
+    #: 0.36 or earlier.
+    _saved_how_found: dict[str, Any] | None = None
+    #: Whether a fitter of the user's own class made the model
+    #: (``utils.maximum_check.by_a_users_fitter``).
+    _users_fitter: bool
     maximum: str
     tl: Any
     # The printout's "Data" line of a model restored without its
@@ -1238,7 +1238,17 @@ class Parametric(
         # a round-tripped model's criteria equal to the fitted one's.
         # Dicts written before this key existed have none.
         fixed_names = model_dict.get("fixed") or []
-        if fixed_names:
+        found = model_dict.get("found")
+        if isinstance(found, dict) and "optimizer" in found:
+            # (anything else says nothing, as an older version did)
+            out._saved_how_found = dict(found)
+            out.optimizer = str(found["optimizer"])
+            if found.get("users_class"):
+                # (read back as SurPyval's law of that name, whose proofs
+                # were not asked of the fit)
+                out._users_fitter = True
+        # (a dict that says how the fit was found names all that was fixed)
+        if fixed_names or out._saved_how_found:
             out.fitting_info = {
                 "fixed_idx": [
                     out.param_map[_lfp_key(dist, name)] for name in fixed_names
@@ -1421,6 +1431,10 @@ class Parametric(
         out.update(
             {"no_highest_point": True} if self._no_highest_point else {}
         )
+        # Informational too: how the fit was found, by which the proofs of it
+        # know what they are about.
+        found = self._how_found()
+        out.update({"found": found} if found else {})
         # The plotting options of a probability-plotting fit, which its
         # pivotal bounds refit simulated samples with (with the data).
         plotted = self.method == "MPP"
@@ -2597,6 +2611,8 @@ class Parametric(
                 maximum = f"no highest {of}"
             if maximum in _MAXIMUM_NOTES:
                 out += f"\nMaximum             : {_MAXIMUM_NOTES[maximum]}"
+            else:
+                out += maximum_line(self)
             if self._no_highest_point and not (self.lfp or self.zi):
                 out += _MPS_HAS_ONE
             data_line = self._data_repr()
@@ -3463,6 +3479,30 @@ class Parametric(
         # fixed_idx indexes param_map (which leads with gamma for an
         # offset model and ends with p / f0), so look the name up there.
         return self.param_map.get(name) in self._user_fixed_idx()
+
+    def _how_found(self) -> dict[str, Any]:
+        """How the fit was found, for a saved model: its ``optimizer``, and by
+        another measure than a likelihood whether the search ``settled`` and,
+        by moments, the ``mismatch`` that it left. Empty for a model that was
+        not fitted, or was read from a dictionary that did not say."""
+        if self._saved_how_found is not None:
+            return self._saved_how_found
+        optimizer = getattr(self, "optimizer", None)
+        if optimizer is None:
+            return {}
+        found: dict[str, Any] = {"optimizer": str(optimizer)}
+        if getattr(self, "_users_fitter", False):
+            found["users_class"] = True
+        if self.method == "MLE":
+            return found
+        res = getattr(self, "res", None)
+        ended = getattr(res, "success", None)
+        if ended is not None:
+            found["settled"] = bool(ended)
+        if self.method == "MOM":
+            # (a closed form leaves none)
+            found["mismatch"] = 0.0 if res is None else float(res.fun)
+        return found
 
     def _user_fixed_idx(self) -> set:
         """``param_map`` indices of the parameters the user fixed at fit
@@ -6781,7 +6821,13 @@ class Parametric(
         if self._too_few_units is not None:
             error = no_covariance_error(self._too_few_units.why())
             return ValueError(f"{error} {ENOUGH_UNITS}")
-        error = no_covariance_error(_NO_COVARIANCE_WHY)
+        uniform = self.dist.name == "Uniform" and self.method == "MLE"
+        error = no_covariance_error(
+            "a Uniform's parameters are the ends of its support, where the "
+            "likelihood has no curvature to give one"
+            if uniform
+            else _NO_COVARIANCE_WHY
+        )
         from ._bootstrap import REFIT_METHODS
 
         if self.method in REFIT_METHODS and self.data is not None:
@@ -6796,14 +6842,6 @@ class Parametric(
             return error
         # A maximum likelihood fit still has the bounds that need no
         # covariance: say which (principles 2 and 22).
-        why = ""
-        uniform = self.dist.name == "Uniform"
-        if uniform:
-            why = (
-                " A Uniform's estimates are the sample's extremes, where "
-                "the likelihood's curvature says nothing about their "
-                "uncertainty, so it has no Wald bounds."
-            )
         discrete = bool(getattr(self.dist, "discrete", False))
         boot = (
             "method='bootstrap' (on cb, param_cb, quantile_cb, rmst_cb "
@@ -6839,7 +6877,7 @@ class Parametric(
             if not discrete:
                 use += " or " + boot
         return ValueError(
-            f"{error}{why} The bounds that need no covariance are "
+            f"{error} The bounds that need no covariance are "
             f"available: use {use}."
         )
 
@@ -7808,7 +7846,7 @@ class Parametric(
 
     def get_plot_data(
         self,
-        heuristic: str = "Nelson-Aalen",
+        heuristic: str = "Fleming-Harrington",
         alpha_ci: float = 0.05,
         method: str = "wald",
     ) -> dict:
@@ -7825,7 +7863,9 @@ class Parametric(
             'Tukey', 'DPW', 'Fleming-Harrington', 'Kaplan-Meier',\
             'Nelson-Aalen', 'Filliben', 'Larsen', 'Turnbull'}, optional
             The method that the plotting point on the probability plot will
-            be calculated. Default is "Nelson-Aalen".
+            be calculated. Default is "Fleming-Harrington", as of
+            :meth:`fit`; for the points a model fitted with another
+            heuristic was fitted to, name that heuristic.
 
         alpha_ci : float, optional
             The level of significance at which the confidence bounds, if
@@ -7906,7 +7946,7 @@ class Parametric(
 
     def plot(
         self,
-        heuristic: str = "Nelson-Aalen",
+        heuristic: str = "Fleming-Harrington",
         plot_bounds: bool = True,
         alpha_ci: float = 0.05,
         ax: Axes | None = None,
@@ -7941,7 +7981,9 @@ class Parametric(
             'Tukey', 'DPW', 'Fleming-Harrington', 'Kaplan-Meier',\
             'Nelson-Aalen', 'Filliben', 'Larsen', 'Turnbull'}, optional
             The method that the plotting point on the probability plot will
-            be calculated.
+            be calculated. Default is "Fleming-Harrington", as of
+            :meth:`fit`. To see the points that a model fitted with another
+            heuristic was fitted to, name that heuristic here too.
 
         plot_bounds : Boolean, optional
             A Boolean value to indicate whether you want the probability

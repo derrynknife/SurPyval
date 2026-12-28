@@ -95,6 +95,9 @@ def test_the_searches_give_the_same(name, searched):
 REGRESSIONS = {
     "WeibullPH": (surv.WeibullPH, 2),
     "WeibullAFT": (surv.WeibullAFT, 2),
+    "GumbelPH": (surv.GumbelPH, 2),
+    "LogLogisticPO": (surv.PO(surv.LogLogistic), 2),
+    "LogisticPO": (surv.LogisticPO, 1),
     "LogNormalAFT": (surv.LogNormalAFT, 1),
     "LogLogisticAFT": (surv.AFT(surv.LogLogistic), 1),
     "Weibull Power": (AcceleratedLife(surv.Weibull, life_models.Power), 1),
@@ -128,6 +131,39 @@ def test_the_searches_give_the_same_of_a_regression(name, searched):
     for what, ask in _asks(names, [4.0, 12.0], (Z,)).items():
         theirs = searched(lambda: _fit_regression(name), ask)
         np.testing.assert_allclose(ask(model), theirs, rtol=2e-6, err_msg=what)
+
+
+@pytest.mark.parametrize("name", ["GumbelPH", "LogLogisticPO", "LogisticPO"])
+def test_every_kind_of_unit_and_covariates_far_from_0(name, searched):
+    """And units found failed, or between two times, with counts."""
+    fitter, k = REGRESSIONS[name]
+    rng = np.random.default_rng(11)
+    Z = rng.normal(size=(40, k))
+    x = 20 * rng.weibull(3, 40) * np.exp(-0.2 * Z[:, 0])
+    x = np.column_stack([x, x])
+    c = np.arange(40) % 4 - 1
+    x[c == 2] += [-2.0, 3.0]
+    x[c == 1] *= 0.7
+    x[c == -1] += 4.0
+    n = rng.integers(1, 4, 40)
+
+    def fit(far):
+        return fitter.fit(x, Z=Z + far, c=c, n=n)
+
+    model, moved = fit(0.0), fit(30.0)
+    for at in (model, moved):
+        assert lr_search(at, True).solved() is not None
+    names = [v for v in model.parameter_names if v != model.life_parameter]
+    asks = _asks(names, [9.0, 18.0], ([[0.5] * k],))
+    for what, ask in asks.items():
+        theirs = searched(lambda: fit(0.0), ask)
+        np.testing.assert_allclose(ask(model), theirs, rtol=2e-6, err_msg=what)
+    for ask in (
+        lambda m, z: m.cb([9.0], [[z] * k], on="sf", method="lr"),
+        lambda m, z: m.quantile_cb([0.2], [[z] * k], method="lr"),
+        lambda m, z: m.param_cb("coef_0", method="lr"),
+    ):
+        np.testing.assert_allclose(ask(moved, 30.5), ask(model, 0.5), 1e-7)
 
 
 # -- against 60 digits ----------------------------------------------------
@@ -377,7 +413,7 @@ PEAKED = [13.0, 14.0, 15.0, 15.5, 16.0, 16.5, 17.0, 18.0, 19.0, 21.0]
 @pytest.mark.parametrize(
     "fit",
     [
-        lambda: surv.Weibull.fit(PEAKED, offset=True),
+        lambda: surv.Weibull.fit(PEAKED, offset=True, tl=1.0),
         lambda: surv.Weibull.fit(
             X + [30.0] * 3, c=[0] * 7 + [1] * 3, lfp=True
         ),
@@ -390,7 +426,7 @@ PEAKED = [13.0, 14.0, 15.0, 15.5, 16.0, 16.5, 17.0, 18.0, 19.0, 21.0]
         lambda: _Mine("Weibull").fit(X),
     ],
     ids=[
-        "offset",
+        "offset and late entry",
         "limited share",
         "zeros",
         "held",
@@ -452,6 +488,11 @@ def test_other_regressions_are_left_to_the_searches():
         (surv.WeibullPH, {"fixed": {"beta": 2.0}}),
         (surv.ExponentialPH, {}),
         (surv.LogNormalPH, {}),
+        (surv.WeibullPO, {}),
+        (surv.PH(surv.LogLogistic), {}),
+        # (these multiply the age itself)
+        (surv.LogisticAFT, {}),
+        (surv.GumbelAFT, {}),
     ):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")

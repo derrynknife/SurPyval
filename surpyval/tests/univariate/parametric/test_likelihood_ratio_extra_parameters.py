@@ -1143,6 +1143,19 @@ def test_a_lognormal_offset_fit_on_the_first_failure_is_always_unbounded():
     + ["BirnbaumSaunders", "ExpoWeibull"],
 )
 def test_the_quick_likelihood_is_the_distributions_own_to_the_bit(name, extra):
+    _quick_is_the_familys_own(name, extra)
+
+
+@pytest.mark.parametrize(
+    "extra", [{"offset": True}, {"offset": True, "lfp": True}, {"lfp": True}]
+)
+@pytest.mark.parametrize("name", ["Weibull", "LogNormal", "LogLogistic"])
+def test_so_is_that_of_lives_seen_from_an_entry_on(name, extra):
+    """Some of them from an age of their own, with no end to the window."""
+    _quick_is_the_familys_own(name, extra, entries=True)
+
+
+def _quick_is_the_familys_own(name, extra, entries=False):
     # The searches evaluate the terms without the checks that cannot
     # change them; where one could, the distribution's own is asked
     from surpyval.univariate.parametric._likelihood_ratio_extended import (
@@ -1154,9 +1167,15 @@ def test_the_quick_likelihood_is_the_distributions_own_to_the_bit(name, extra):
     x = np.round(10 + 5 * rng.weibull(2, 25), 3)
     c = np.where(x == x.min(), 0, rng.choice([0, 0, 0, 1, -1], 25))
     dist = getattr(sp, name)
+    n = rng.integers(1, 4, 25)
+    if entries:
+        # (a unit seen from an entry on is not found failed by an age)
+        c = np.abs(c)
+        early = x - rng.uniform(0.1, 3.0, 25)
+        extra = {**extra, "tl": np.where(rng.random(25) < 0.6, early, 0.0)}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = dist.fit(x, c=c, n=rng.integers(1, 4, 25), **extra)
+        model = dist.fit(x, c=c, n=n, **extra)
         searches = ExtendedLikelihoodRatio(model)
     quick = _QuickLikelihood.of(searches)
     assert quick is not None
@@ -1180,7 +1199,7 @@ def test_the_quick_likelihood_is_the_distributions_own_to_the_bit(name, extra):
             if found is not None:
                 asked += 1
                 np.testing.assert_array_equal(found, own)
-    assert asked > 100
+    assert asked > (60 if entries else 100)
     if searches._gamma_idx is not None:
         # past the first failure the checks matter
         assert quick(core, x.min() + 1.0, p) is None
@@ -1201,7 +1220,7 @@ def test_the_quick_likelihood_leaves_out_what_it_does_not_cover():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         for model in (
-            sp.Weibull.fit(x, offset=True, tl=10.0),
+            sp.Weibull.fit(x, offset=True, tr=30.0),
             sp.Weibull.fit(xl=x - 0.5, xr=x + 0.5, offset=True),
             sp.Weibull.fit(np.r_[0.0, 0.0, x], zi=True),
         ):

@@ -11,6 +11,7 @@ size and power of the tests are studied in
 """
 
 import json
+import sys
 import warnings
 
 import numpy as np
@@ -253,7 +254,14 @@ def test_delayed_entry_bootstrap_draws_beyond_entry():
     assert np.isfinite(one["draws"]).all()
 
 
-def test_right_truncation_is_not_compared_with_aalen_johansen():
+def test_right_truncation_is_not_compared_with_aalen_johansen(monkeypatch):
+    # The report's alternatives are asked for with it. No assertion here is
+    # about them, and one that raises is left out of the report, so three
+    # distributions are ranked for each cause and not every one there is.
+    ranking = sys.modules[sp.fit_best.__module__]
+    some = [sp.Weibull, sp.LogNormal, sp.Exponential]
+    assert all(dist in ranking.distributions for dist in some)
+    monkeypatch.setattr(ranking, "distributions", some)
     x, e = _data(6, n=100)
     keep = x < 20
     x, e = x[keep], e[keep]

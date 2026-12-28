@@ -368,9 +368,10 @@ Differences that catch people out
   their default; SurPyval's is MLE (``how="MLE"``). Match the method
   before comparing numbers.
 - **Plotting positions.** Exact median ranks, Benard's approximation of
-  them, Kaplan-Meier and Nelson-Aalen give slightly different points, and
-  so slightly different regression lines. SurPyval's default for
-  ``how="MPP"`` is Nelson-Aalen; pass ``heuristic="Exact"`` for the exact
+  them, Kaplan-Meier, Nelson-Aalen and Fleming-Harrington give slightly
+  different points, and so slightly different regression lines. SurPyval's
+  default for ``how="MPP"`` is Fleming-Harrington (Nelson-Aalen before
+  v0.37; the two differ only where failures are tied); pass ``heuristic="Exact"`` for the exact
   median ranks Weibull++ and WeibullR use, or ``heuristic="Median"`` for
   Benard's approximation.
 - **Ties and suspensions in rank regression.** Tools differ in how they
