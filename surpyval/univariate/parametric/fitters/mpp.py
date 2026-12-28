@@ -236,21 +236,39 @@ def _warn_no_best_offset(dist: Any, gamma: float) -> None:
     )
 
 
+def _ranked(model: "Parametric") -> tuple:
+    """The rows ``(x, c, n, t)`` of a fit's probability plot. Each unit counts
+    in the ranks, so one that says nothing is left out."""
+    data = model.data
+    return rows_that_tell(
+        model.dist,
+        (data["x"], data["c"], data["n"], data["t"]),
+        model.offset,
+        model.zi,
+    )
+
+
+def _positions(model: "Parametric") -> tuple:
+    """The ages, units at risk, failures and chances of the plot."""
+    x, c, n, t = _ranked(model)
+    return plotting_positions(
+        x=x,
+        c=c,
+        n=n,
+        t=t,
+        heuristic=model.fitting_info["heuristic"],
+        turnbull_estimator=model.fitting_info["turnbull_estimator"],
+    )
+
+
 def plotted_points(
     model: "Parametric",
 ) -> "tuple[npt.NDArray, npt.NDArray, npt.NDArray]":
     """The ages of the failures of a fit's probability plot, and of those
     that the paper can show (at a chance other than 0 and 1) the ages and the
     chances on the family's scale."""
-    info, data = model.fitting_info, model.data
-    x_, _, d, F = plotting_positions(
-        x=data["x"],
-        c=data["c"],
-        n=data["n"],
-        t=data["t"],
-        heuristic=info["heuristic"],
-        turnbull_estimator=info["turnbull_estimator"],
-    )
+    info = model.fitting_info
+    x_, _, d, F = _positions(model)
     keep = np.isfinite(x_)
     if not info["on_d_is_0"]:
         keep = keep & (d > 0)
@@ -265,17 +283,10 @@ def _refuse_a_level_plot(model: "Parametric") -> None:
     plotted too, all at the chance of failure of the one failure. The line
     through them is level, which is no member (a Normal came back with a sigma
     of -5e15), or, for ``rr="x"``, any line is as good."""
-    info, data = model.fitting_info, model.data
+    info = model.fitting_info
     if not info["on_d_is_0"] or model.dist.k + int(bool(model.offset)) < 2:
         return
-    x, _, d, F = plotting_positions(
-        x=data["x"],
-        c=data["c"],
-        n=data["n"],
-        t=data["t"],
-        heuristic=info["heuristic"],
-        turnbull_estimator=info["turnbull_estimator"],
-    )
+    x, _, d, F = _positions(model)
     failed = np.isfinite(x) & (d > 0)
     shown = np.unique(x[failed & (F > 0) & (F < 1)])
     if shown.size < 2:
@@ -297,18 +308,7 @@ def mpp(model: "Parametric") -> dict[str, Any]:
     the line of best fit.
     """
     dist = model.dist
-    # (each unit counts in the ranks, so one that says nothing is left out)
-    x, c, n, t = rows_that_tell(
-        dist,
-        (
-            model.data["x"],
-            model.data["c"],
-            model.data["n"],
-            model.data["t"],
-        ),
-        model.offset,
-        model.zi,
-    )
+    x, c, n, t = _ranked(model)
 
     heuristic = model.fitting_info["heuristic"]
     on_d_is_0 = model.fitting_info["on_d_is_0"]
