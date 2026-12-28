@@ -2977,12 +2977,12 @@ class ParametricCompetingRisks(
             # (what ``searched`` refuses, wherever the search goes on to: with
             # a law of a location and a slope, or near the most that there
             # is, ``settled`` can yet tell of the fit as having run off)
-            if not doubts or fitted_anyway() or can_run_off(dists):
-                return False
             params = joint.split(theta, data.sizes)
             return at_one_age(params) and not at_a_limit(
                 *rows_seen, begins, float(joint.neg_ll(theta, data))
             )
+
+        asked = doubts and not fitted_anyway() and not can_run_off(dists)
 
         def came_to(fit: joint.JointFit) -> str:
             if at_a_limit(*rows_seen, begins, fit.neg_ll) or at_one_age(
@@ -2995,7 +2995,12 @@ class ParametricCompetingRisks(
         firsts: list = []
 
         def first() -> joint.JointFit:
-            fit = joint.fit(data, init, other if milder else None, refused)
+            fit = joint.fit(
+                data,
+                init,
+                other if milder else None,
+                refused if asked else None,
+            )
             firsts.append(came_to(fit))
             return fit
 

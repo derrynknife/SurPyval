@@ -279,3 +279,27 @@ def test_a_search_is_not_left_where_another_cause_can_be_told_of():
     # start, and the other four outlive every age but the last.
     limit = -np.log(0.2 * 0.8**4)
     assert limit < model.neg_ll() < limit + 0.01
+
+
+def test_the_first_search_is_left_too_where_the_fit_is_refused(monkeypatch):
+    # Cause b's law gathered with a shape of 6e10 in the first search, and was
+    # polished for six minutes before the refusal. Counted in steps.
+    seen = []
+    likelihood = joint.neg_ll
+
+    def counted(*args):
+        seen.append(1)
+        return likelihood(*args)
+
+    monkeypatch.setattr(joint, "neg_ll", counted)
+    x = [[3.262947118099886] * 2, [3.0, 4.0], [1.7189498695794259] * 2]
+    x += [[12.0, 13.0], [12.0, 13.0], [6.0, 7.0]]
+    with collecting_warnings():
+        with pytest.raises(
+            NoFiniteMaximumError, match="is not known"
+        ) as error:
+            sp.ParametricCompetingRisks.fit(
+                x=x, e=list("aacbaa"), c=[0, 2, 0, 2, 2, 2], dist=sp.Gamma
+            )
+    assert "for cause 'b', one age fits every failure" in str(error.value)
+    assert len(seen) < 600

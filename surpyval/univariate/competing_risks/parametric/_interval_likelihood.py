@@ -791,10 +791,9 @@ def fit(
     """Maximise the joint likelihood from ``init`` (the causes' own
     approximate fits), and where that search does not end at a peak that
     passes the checks, from what ``milder`` gives (:func:`milder_start`)
-    too: the higher of the two. The second is left where ``refused`` says of
-    where it comes to that a fit there is refused whatever it ends at."""
-    found = _search(data, init)
-    assert found is not None
+    too: the higher of the two. Each is left where ``refused`` says of where
+    it comes to that a fit there is refused whatever it ends at."""
+    found = _first_search(data, init, refused)
     passed = found.maximum in PASSED_CHECKS
     again = None if passed or milder is None else milder()
     if again is not None:
@@ -805,6 +804,46 @@ def fit(
             data.adapt(found.theta)
     if found.maximum not in PASSED_CHECKS:
         _warn_not_a_peak()
+    return found
+
+
+def _first_search(
+    data: JointData,
+    init: npt.NDArray,
+    refused: Callable[[npt.NDArray], bool] | None,
+) -> JointFit:
+    """The search from ``init``. Where its first steps come to where
+    ``refused`` says that a fit is refused, the point they came to, as not
+    verified: the second search has it to beat."""
+    left: list[npt.NDArray] = []
+
+    def leave(theta: npt.NDArray) -> bool:
+        if refused is not None and refused(theta):
+            left.append(theta)
+            return True
+        # (it goes on with the nodes that it had)
+        data.adapt(np.asarray(init, dtype=float))
+        return False
+
+    found = None
+    if refused is not None:
+        found = _search(data, init, np.inf, leave)
+    if left:
+        theta = left[-1]
+        return JointFit(
+            theta=theta,
+            params=[
+                np.asarray(p, dtype=float) for p in split(theta, data.sizes)
+            ],
+            covariance=None,
+            neg_ll=float(neg_ll(theta, data)),
+            maximum=reached(False),
+            k=int(theta.size),
+            n_ic=data.n_ic,
+        )
+    if found is None:
+        found = _search(data, init)
+    assert found is not None
     return found
 
 
@@ -913,9 +952,8 @@ def _search(
                 if not np.isnan(below):
                     theta = np.asarray(natural(u), dtype=float)
                     data.adapt(theta)
-                    if not float(neg_ll(theta, data)) < below:
-                        return None
-                    if refused is not None and refused(theta):
+                    less = float(neg_ll(theta, data)) < below
+                    if not less or (refused is not None and refused(theta)):
                         return None
             u_new, ridge = newton(u)
             moved = np.max(np.abs(u_new - u))
