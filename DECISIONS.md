@@ -6740,7 +6740,7 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Counts with fewer distinct failures than parameters are refused by that number unless a best answer is proven to exist or the search ends at an ordinary peak. | proposed | A few distinct counts can settle a law. | done |
 | "No finite maximum" is not said where a best answer is proven to exist: the search goes on, or the fit is "unverified" and says that there is one. | proposed | The two contradict each other. | done |
 | A law is known by its class, not by its name: nothing proven of a family is said of a user's own class or CustomDistribution. | proposed | A name proves nothing. | done |
-| Rows that say nothing (a unit still running at age 0 or at its own entry, a range as wide as its window) stay in the data, and no computation uses them. | maintainer | The data stay whole for whoever put them in. | maximum-likelihood fits and counts: done; Turnbull's default estimate, AICc and BIC: #2447; rows refused today (running at `tl`, a range over every age) are to be accepted |
+| Rows that say nothing (a unit still running at age 0 or at its own entry, a range as wide as its window) stay in the data, and no computation uses them. | maintainer | The data stay whole for whoever put them in. | maximum-likelihood fits and counts, Turnbull's default estimate, plotting positions, AICc and BIC: done (#2447); where such a row still moves a result: open; rows refused today (running at `tl`, a range over every age) are to be accepted |
 
 ### Data without a best answer: what is refused and what is kept (27 Dec 2026)
 
