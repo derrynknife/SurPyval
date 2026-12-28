@@ -44,6 +44,7 @@ from surpyval.tests.univariate.joint._fleet import (
 )
 from surpyval.univariate.joint import _bounds
 from surpyval.univariate.joint import _likelihood as lk
+from surpyval.univariate.joint import joint_ph
 from surpyval.univariate.joint.joint_model import reported_params
 from surpyval.univariate.joint.joint_ph import likelihood_parts
 
@@ -1061,9 +1062,20 @@ def test_a_fit_with_a_mode_not_found_is_not_verified(data, monkeypatch):
     # (no search is as near as this asks)
     monkeypatch.setattr(lk, "_SETTLED", -1.0)
     monkeypatch.setattr(lk, "_SETTLED_SHARE", 0.0)
+    # (nor are the ends looked at where a search can run off to, as for any
+    # fit that is not verified: 98% of the time, and nothing is found there.
+    # test_joint_ends.py is about those)
+    looked = []
+
+    def no_end(model, arrays, answer, kept, *_):
+        looked.append(answer[3])
+        return answer, kept
+
+    monkeypatch.setattr(joint_ph, "_towards_an_end", no_end)
     with warnings.catch_warnings(record=True) as rec:
         warnings.simplefilter("always")
         fit = WeibullJointPH.fit(**data)
     assert fit.maximum == "unverified"
     said = [str(r.message) for r in rec]
     assert sum("own path parameters did not settle" in s for s in said) == 1
+    assert looked and set(looked) == {"unverified"}
