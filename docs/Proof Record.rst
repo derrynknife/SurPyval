@@ -997,10 +997,18 @@ Parametric regression
      - With truncation, other than above
      - Likelihood
      - Enough, *proven*: :doc:`Theorem 8 </proofs/truncated_regressions>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 5 </proofs/ph_one_curve>`
+     - No, *argued*
+     - At the fit; on request: any censoring and truncation, with up to three covariates, unless the work runs out, *proven*: :doc:`Theorem 2 </proofs/ph_one_curve>`, :doc:`Theorem 4 </proofs/ph_one_curve>`, :doc:`Theorem 6 </proofs/ph_one_curve>`, :doc:`Theorem 4 </proofs/truncated_regressions>` (where each failure in a window that ends is late in it, or enough other units with the same covariates were watched for long enough; or where the covariates only name groups, one for each coefficient and one more; and any censoring with left truncation alone)
+     - ``univariate/regression/_along_a_coefficient.py``, ``univariate/regression/_every_peak.py``, ``univariate/regression/_covering.py``, ``utils/covering_proof.py``, ``utils/covering_laws.py``, :doc:`Parametric Estimation`
+   * - ``PH(Rayleigh)`` and ``AFT(Rayleigh)``
+     - Any
+     - Likelihood
      - Open
      - Open
-     - On request: any censoring and truncation, with up to three covariates, unless the work runs out, *proven*: :doc:`Theorem 4 </proofs/truncated_regressions>`
-     - ``univariate/regression/_covering.py``, ``utils/covering_proof.py``, ``utils/covering_laws.py``, :doc:`Parametric Estimation`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 2 </proofs/ph_one_curve>`, :doc:`Theorem 4 </proofs/ph_one_curve>`, :doc:`Theorem 6 </proofs/ph_one_curve>`, :doc:`Theorem 9 </proofs/ph_one_curve>` (any censoring, with or without left truncation; with right truncation where each failure in a window that ends is late in it, or enough other units with the same covariates were watched for long enough; or where the covariates only name groups, one for each coefficient and one more)
+     - ``univariate/regression/_along_a_coefficient.py``, ``univariate/regression/_every_peak.py``
    * - ``GammaAFT``
      - Any
      - Likelihood

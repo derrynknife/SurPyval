@@ -1894,9 +1894,12 @@ data = "With truncation, other than above"
 measure = "likelihood"
 exists = "when proven"
 exists_on = "data shown to have none are refused"
-proven = "no"
+proven = "some"
+on = "where each failure in a window that ends is late in it, or enough other units with the same covariates were watched for long enough; or where the covariates only name groups, one for each coefficient and one more; and any censoring with left truncation alone"
 on_request = "any censoring and truncation, with up to three covariates, unless the work runs out"
 where = [
+    "univariate/regression/_along_a_coefficient.py",
+    "univariate/regression/_every_peak.py",
     "univariate/regression/_covering.py",
     "utils/covering_proof.py",
     "utils/covering_laws.py",
@@ -1908,11 +1911,35 @@ examples = [
 needs = "Some units with no truncation failed at known ages (or between two), and are enough to tell the covariates' effects apart. Weaker conditions are in the proof."
 needs_is = "enough"
 none_where = "The coefficients can be moved for ever in a direction that makes no row less likely and one likelier."
+peaks = "more than one"
+climb = "no"
 
 [row.proofs]
 existence = ["proofs/truncated_regressions: Theorem 8"]
 none = ["proofs/truncated_regressions: Theorem 6"]
-fit = ["proofs/truncated_regressions: Theorem 4"]
+peaks = ["proofs/ph_one_curve: Theorem 5"]
+fit = ["proofs/ph_one_curve: Theorem 2", "proofs/ph_one_curve: Theorem 4", "proofs/ph_one_curve: Theorem 6", "proofs/truncated_regressions: Theorem 4"]
+
+[[row]]
+section = "Parametric regression"
+models = "``PH(Rayleigh)`` and ``AFT(Rayleigh)``"
+data = "Any"
+measure = "likelihood"
+exists = "when proven"
+proven = "some"
+on = "any censoring, with or without left truncation; with right truncation where each failure in a window that ends is late in it, or enough other units with the same covariates were watched for long enough; or where the covariates only name groups, one for each coefficient and one more"
+where = [
+    "univariate/regression/_along_a_coefficient.py",
+    "univariate/regression/_every_peak.py",
+]
+examples = [
+    'sp.PH(sp.Rayleigh).fit(X, Z=Z, c=C)',
+    'sp.AFT(sp.Rayleigh).fit(X, Z=Z, c=C, tl=1)',
+]
+
+[row.proofs]
+fit = ["proofs/ph_one_curve: Theorem 2", "proofs/ph_one_curve: Theorem 4", "proofs/ph_one_curve: Theorem 6", "proofs/ph_one_curve: Theorem 9"]
+
 
 [[row]]
 section = "Parametric regression"

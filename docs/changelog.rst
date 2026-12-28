@@ -752,6 +752,28 @@ v0.37 (unreleased)
 - Bootstrap bounds on the survival of a degradation model, at a stress where a resample had
   no failures, take that resample at its limit, a survival of 1, and no longer a little
   short of it by an amount that depended on the processor.
+- **An Exponential or a Rayleigh in proportional hazards or accelerated failure time could
+  stop at the lower of two peaks** on right-truncated data (``tr=``) without a word; so
+  could an accelerated life model of an ``Exponential``. The other peaks are now looked for.
+  The fit goes on to the highest found where the data are proven to have a best answer, or
+  where its search had arrived at no peak; elsewhere it stays and is a ``"local maximum"``,
+  and its warning names the ``init`` to fit from, or the law that the model only tends to
+  where that is what is higher. Estimates change upwards only. With two or more covariates
+  the search can still miss a peak (#2421).
+- Where the likelihood of such a fit is proven to have one peak, truncated or not, it can
+  say ``"verified"`` in place of ``"not proven"`` (#2421).
+- **A regression on truncated data no longer says "No finite maximum" where its search only
+  stopped on level ground.** Where units are in the data only because they failed by some
+  age, the likelihood is almost level once the failures of one group are rare. A
+  proportional hazards, accelerated failure time or proportional odds fit that ends there,
+  or at a peak below a limit, is searched again from one or two other starts, and a higher
+  answer that passes the checks is taken. So the estimates of such a fit can change, to a
+  higher likelihood only. Such a fit takes longer, by up to a few seconds where a better
+  answer is found. A fit with a Normal baseline in proportional odds, which starts from a
+  logistic one, can change as well. Fits with a parameter held or with bounds on the
+  coefficients are not searched again (#2400).
+- Where a fit leaves a lower peak in this way, the peak is kept in ``model.other_peaks``,
+  and a warning tells of it if it is close (#2400).
 
 v0.36 (27 December 2026)
 ------------------------
