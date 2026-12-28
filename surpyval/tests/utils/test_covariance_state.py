@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval.recurrent import CrowAMSAA
+from surpyval.recurrent import CrowAMSAA, PanelCountRegression
 
 X = [3.1, 4.7, 5.2, 6.8, 7.7, 8.1, 9.4, 10.6]
 Z = [[0.3], [-1.1], [0.6], [1.4], [-0.2], [-0.9], [0.1], [0.8]]
@@ -197,7 +197,7 @@ def test_a_variance_below_0_and_one_that_is_marked(monkeypatch):
         changed = matrix.copy()
         changed[-1, -1] = value
         monkeypatch.setattr(
-            type(model), "covariance", lambda self, *a, **k: changed
+            type(model), "_whole_covariance", lambda self: changed
         )
         return told(model.standard_errors)
 
@@ -209,3 +209,42 @@ def test_a_variance_below_0_and_one_that_is_marked(monkeypatch):
     # (a covariance that has marked it has said why itself)
     errors, caught = of(np.nan)
     assert np.isnan(errors[-1]) and not caught
+
+
+def _panel_counts():
+    """Two equal columns: one coefficient has no standard error."""
+    z = np.array([0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 1, 1.0])
+    return PanelCountRegression.fit(
+        [2, 5, 9, 3, 8, 4, 6, 10, 3, 7, 6, 9],
+        np.c_[z, z],
+        [1, 0, 2, 1, 2, 0, 2, 1, 0, 1, 2, 1],
+        i=[1, 1, 1, 2, 2, 3, 3, 3, 4, 4, 5, 5],
+    )
+
+
+def _intervals():
+    z = np.tile([0.0, 1.0], 6)
+    low = np.array([1.0, 2, 3, 1, 4, 2, 5, 3, 2, 6, 4, 1])
+    return sp.IntervalCoxPH.fit(
+        xl=low, xr=low + [2, 3, 1, 4, 2, 5, 3, 2, 4, 1, 3, 2], Z=np.c_[z, z]
+    )
+
+
+@pytest.mark.parametrize("fit", [_panel_counts, _intervals])
+def test_a_bootstrap_is_not_made_again_for_its_nan(fit):
+    """Nor is a covariance asked of a model that has none: the user's random
+    numbers are where one bootstrap leaves them."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = copy.copy(fit())
+        ask = {"n_boot": 10}
+        if fit is _intervals:
+            ask["method"] = "bootstrap"
+        left = []
+        for state in ("not proven", "unverified"):
+            model.maximum = state
+            rng = np.random.default_rng(1)
+            errors = model.standard_errors(random_state=rng, **ask)
+            assert np.isnan(errors).any()
+            left.append(rng.random())
+    assert left[0] == left[1]

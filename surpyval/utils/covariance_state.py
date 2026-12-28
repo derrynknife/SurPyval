@@ -11,6 +11,7 @@ same words for every model. The numbers are given as they are; the Wald
 import functools
 import os
 import sys
+import threading
 import warnings
 from collections.abc import Callable
 from typing import Any, TypeVar
@@ -80,6 +81,17 @@ def _any_nan(values: Any) -> bool:
     return bool(np.isnan(np.asarray(values, dtype=float)).any())
 
 
+class _Reading(threading.local):
+    """The calls of ``standard_errors`` that are under way: each model, and
+    the covariance that it has asked itself for."""
+
+    def __init__(self) -> None:
+        self.calls: list[list[Any]] = []
+
+
+_READING = _Reading()
+
+
 def says_its_state(method: F) -> F:
     """A decorator of a model's ``covariance`` or ``standard_errors``: called
     by the user, and not by the package's own code, it says so where the fit
@@ -90,7 +102,15 @@ def says_its_state(method: F) -> F:
 
     @functools.wraps(method)
     def said(self: Any, *args: Any, **kwargs: Any) -> Any:
-        out = method(self, *args, **kwargs)
+        calls, reads = _READING.calls, method.__name__ == "standard_errors"
+        if reads:
+            calls.append([self, None])
+        try:
+            out = method(self, *args, **kwargs)
+        finally:
+            asked = calls.pop()[1] if reads else None
+        if not reads and calls and calls[-1][0] is self:
+            calls[-1][1] = out
         maximum = getattr(self, "maximum", None)
         if maximum not in NOT_AT_A_MAXIMUM:
             return out
@@ -102,13 +122,8 @@ def says_its_state(method: F) -> F:
         own = caller.startswith(_PACKAGE) and not caller.startswith(_TESTS)
         if own:
             return out
-        marked = out
-        if method.__name__ == "standard_errors" and _any_nan(out):
-            with warnings.catch_warnings():
-                # (what it says of itself, the call above has said)
-                warnings.simplefilter("ignore")
-                marked = self.covariance(*args, **kwargs)
-        if _any_nan(marked):
+        # (a covariance without a nan has said nothing of a variance below 0)
+        if _any_nan(out) and (asked is None or _any_nan(asked)):
             return out
         ways = getattr(self, "_ways_without_wald", lambda *_: "")
         warn_not_at_a_maximum(
