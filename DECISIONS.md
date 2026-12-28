@@ -14,6 +14,15 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-28
+
+### Too few units for a weighted fit's standard errors (#2500)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A weighted fit with no more different units than free parameters has no covariance, by the count and not by the size of a number: a distribution refuses it, a parametric regression gives `nan` and a warning, as each does wherever it has none. Where the count is enough, the rank of the units' scores decides (a group of one unit). The estimates and the label stay. | proposed | The weighted scores add up to 0 at the estimates, so the scores of G units have a rank of G - 1 at most and the sandwich is singular; rounding decided whether it was a number. | done |
+| The refusal does not send the reader to the bootstrap. | proposed | With two units it gives bounds of no width: it only draws the same two again. | done |
+
 ## 2026-12-26
 
 ### The lowest versions of the packages SurPyval needs (27 Dec 2026, #2445)

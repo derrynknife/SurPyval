@@ -86,6 +86,10 @@ class InferenceMixin:
     attributes and helpers ``ParametricRegressionModel`` defines.
     """
 
+    #: Of a fit with weights whose units are too few for a covariance, once
+    #: that was asked for: what is too few (``weights.units_too_few``).
+    _too_few_units: Any = None
+
     if TYPE_CHECKING:
         # Supplied by ParametricRegressionModel, the one class that
         # inherits this mixin. Declared rather than defined so the methods
@@ -227,7 +231,9 @@ class InferenceMixin:
         parameters stay as they are.
 
         A parameter driven to a boundary breaks the Wald approximation; the
-        covariance is then returned filled with ``nan`` (with a warning).
+        covariance is then returned filled with ``nan`` (with a warning). So
+        it is for a fit with weights ``w`` whose units are too few: it needs
+        at least one more that differs than there are free parameters.
 
         For a fit on centred covariates (#463) the information is that of
         the centred fit, carried to the reported parameters (the baseline
@@ -362,6 +368,9 @@ class InferenceMixin:
         data = getattr(self, "data", None)
         if getattr(data, "w", None) is not None:
             cov = self._robust_covariance(p_hat, center, free, cov)
+            if np.any(np.isnan(cov)):
+                # (and said again wherever it is asked for)
+                return cov
         if not known:
             self._covariance_cache = (point, cov.copy())
         return cov
@@ -423,7 +432,13 @@ class InferenceMixin:
         cluster (an integer from 0, one per row of the data), the meat is
         ``sum_g u_g u_g'`` instead, ``u_g`` the sum of ``n w s`` over
         cluster ``g``'s rows."""
-        from surpyval.utils.weights import row_scores, sandwich
+        from surpyval.utils.weights import (
+            ENOUGH_UNITS,
+            row_scores,
+            sandwich,
+            units_too_few,
+            what_rows_are,
+        )
 
         data = self.data
         if center is not None and np.any(center):
@@ -445,6 +460,18 @@ class InferenceMixin:
         weights = data.likelihood_weights
         assert weights is not None
         if group is None:
+            few = units_too_few(
+                bread, scores, data.n, weights, what_rows_are(data, data.Z)
+            )
+            self._too_few_units = few
+            if few is not None:
+                why = few.why()
+                warn_no_covariance(
+                    "The model has no covariance: "
+                    f"{why}. Its standard errors and Wald bounds are nan. "
+                    f"{ENOUGH_UNITS}"
+                )
+                return np.full(cov.shape, np.nan)
             out[np.ix_(free, free)] = sandwich(bread, scores, data.n, weights)
             return out
         import numpy as onp
@@ -873,6 +900,9 @@ class InferenceMixin:
             var = float(self.robust_covariance(cluster)[idx, idx])
         else:
             var = float(self.covariance()[idx, idx])
+        if np.isnan(var) and self._too_few_units is not None:
+            # (the covariance has said why)
+            return np.full(bound_signs(alpha_ci, bound)[1].shape, np.nan)
 
         # Distribution parameters carry the distribution's support bounds,
         # and an accelerated life model's parameters its life model's (a

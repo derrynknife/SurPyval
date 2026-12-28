@@ -278,6 +278,11 @@ Keys any model writes when they apply
      - The model was fitted with sampling weights ``w``: ``true``.
    * - ``effective_n``
      - With ``weighted``: the effective sample size.
+   * - ``too_few_units``
+     - A weighted ``Parametric`` with too few units for a covariance: how many
+       different units there are, how many parameters were estimated, and how
+       many of these the units tell of. A reader without the key refuses the
+       standard errors too, for another reason.
    * - ``data``
      - ``to_dict(with_data=True)`` (``Parametric`` and ``NonParametric``):
        the fitted data, ``x``, ``c``, ``n``, ``t`` (and ``w``). Some

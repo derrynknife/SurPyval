@@ -133,6 +133,10 @@ v0.37 (unreleased)
 
 **Changed.**
 
+- A weighted fit (``w=``) with no more different units than parameters has no standard
+  errors or Wald bounds: a distribution refuses them, a parametric regression gives ``nan``
+  and a warning. Some gave a number before, which said nothing: **do not rely on it**. The
+  estimates are as they were (#2500).
 - The lowest versions that SurPyval installs beside are ones that work: ``autograd>=1.9``,
   ``pint>=0.24.4``, ``pandas>=2.2.2`` and ``formulaic>=1.2.1``. With ``autograd`` 1.8 the
   frailty fits of recurrent events stopped with a ``TypeError``, ``pint`` 0.24 to 0.24.3
@@ -387,6 +391,12 @@ v0.37 (unreleased)
 
 **Fixed.**
 
+- **Too few units for the weights are said to be too few.** With weights the standard errors
+  come from how the units differ from each other, so a ``Weibull`` needs three different
+  units, not two. With two, by the chance of rounding, ``covariance()`` gave a standard
+  error of 0, gave a number that meant nothing, or refused for a wrong reason, and ``cb``
+  gave bounds all the same. All of them now say how many units there are and how many are
+  needed. A fit with enough units has the numbers it had (#2500).
 - **A text column recoded in a formula is read alike on every pandas.** A pandas
   ``"string"`` column of numbers is read as numbers. Some recodes of the column itself were
   read as categories instead, without a word: a fit with other coefficients and another

@@ -1505,12 +1505,21 @@ class ParametricRegressionModel(
         data_line = self._data_repr()
         if data_line:
             out += "\nData                : " + data_line
+        table = self.summary()
         if self.weighted:
             # A penalised fit has no covariance, robust or not
             out += (
                 "\nWeights             : effective sample size "
                 f"{self.effective_n:.4g}"
-                + ("; robust covariance" if self.penalty is None else "")
+                + (
+                    ""
+                    if self.penalty is not None
+                    else (
+                        "; robust covariance"
+                        if self._too_few_units is None
+                        else "; too few units for standard errors"
+                    )
+                )
             )
         if self._has_center():
             # A fit with center=True (#463): say where the baseline
@@ -1535,7 +1544,6 @@ class ParametricRegressionModel(
                 ", ".join(f"{k} = {v:.6g}" for k, v in fixed.items())
             )
         out += self._penalty_printout()
-        table = self.summary()
         estimates = {
             "coef": "estimate",
             "se(coef)": "se",
