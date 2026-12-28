@@ -68,11 +68,19 @@ def _log_denominator(
     log_phi: Boxable,
     x: Numeric,
     dist_params: tuple,
+    log_S0: Callable,
 ) -> Boxable:
     """``log(F_0 + phi S_0)`` at the times ``x``, ``log_F0(x,
-    *dist_params)`` being the baseline's own ``log F_0``. Below the smallest
-    normal float the sum has few digits left, or is 0: there it is taken
-    from the two logs (and ``S_0`` is 1)."""
+    *dist_params)`` being the baseline's own ``log F_0`` and ``log_S0`` its
+    ``log S_0``. Below the smallest normal float the sum has few digits
+    left, or is 0: there it is taken from the two logs (and ``S_0`` is 1).
+    Where a ``phi`` is beyond the largest float it is all taken from them:
+    ``S_0`` can be as far below the smallest, and their product was ``inf``
+    times 0."""
+    if onp.any(unboxed(phi) == onp.inf):
+        return np.logaddexp(
+            log_F0(x, *dist_params), log_phi + log_S0(x, *dist_params)
+        )
     total = F0 + phi * S0
     lost = unboxed(total) < onp.finfo(float).tiny
     if not lost.any():
@@ -222,6 +230,8 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         return self._by_rows("sf", x, Z, params)
 
     def _plain_sf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+        if onp.any(unboxed(self._phi(Z, *params[self.k_dist :])) == onp.inf):
+            return np.exp(self.log_sf(x, Z, *params))
         x, dist_params, phi = split_log_linear(self, x, Z, params)
         S0 = self.sf_dist(x, *dist_params)
         F0 = self.ff_dist(x, *dist_params)
@@ -235,6 +245,8 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         return self._by_rows("ff", x, Z, params)
 
     def _plain_ff(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+        if onp.any(unboxed(self._phi(Z, *params[self.k_dist :])) == onp.inf):
+            return np.exp(self.log_ff(x, Z, *params))
         x, dist_params, phi = split_log_linear(self, x, Z, params)
         S0 = self.sf_dist(x, *dist_params)
         F0 = self.ff_dist(x, *dist_params)
@@ -329,7 +341,7 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         log_ff = self.dist.log_ff
         log_F0 = _log_far_out(F0, log_ff, x, dist_params)
         return log_F0 - _log_denominator(
-            F0, phi, S0, log_ff, log_phi, x, dist_params
+            F0, phi, S0, log_ff, log_phi, x, dist_params, self.log_sf_dist
         )
 
     def _phi_at(self, Z: Numeric, *phi_params: Boxable) -> Boxable:
@@ -355,7 +367,14 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
             S0 = self.sf_dist(t, *dist_params)
             F0 = self.ff_dist(t, *dist_params)
             return _log_denominator(
-                F0, phi, S0, self.dist.log_ff, log_phi, t, dist_params
+                F0,
+                phi,
+                S0,
+                self.dist.log_ff,
+                log_phi,
+                t,
+                dist_params,
+                self.log_sf_dist,
             )
 
         log_before = np.where(started, log_D(at), log_phi)
@@ -402,7 +421,14 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         F0 = self.ff_dist(x, *dist_params)
         log_f0 = _log_far_out(f0, self.dist.log_df, x, dist_params)
         log_denom = _log_denominator(
-            F0, phi, S0, self.dist.log_ff, log_phi, x, dist_params
+            F0,
+            phi,
+            S0,
+            self.dist.log_ff,
+            log_phi,
+            x,
+            dist_params,
+            self.log_sf_dist,
         )
         far = unboxed(S0) < _SMALL_BASELINE
         if far.any():

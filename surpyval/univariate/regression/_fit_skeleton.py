@@ -243,11 +243,15 @@ def split_log_linear(
 def log_of_multiplier(phi: Boxable, Z: Numeric, coefs: Any) -> Boxable:
     """``log(phi)`` of the log-linear ``phi`` at the rows ``Z``: below the
     smallest normal float, where ``phi`` has few digits left or is 0, it is
-    the linear predictor itself."""
+    the linear predictor itself, and so it is at every row where one ``phi``
+    is beyond the largest (whose slope, inf, is not to be met)."""
     lost = onp.asarray(phi < onp.finfo(float).tiny)
-    if not lost.any():
+    beyond = onp.asarray(phi > onp.finfo(float).max).any()
+    if not (lost.any() or beyond):
         return np.log(phi)
     line = np.dot(np.atleast_2d(np.asarray(Z, dtype=float)), np.array(coefs))
+    if beyond:
+        return line
     return np.where(lost, line, np.log(np.where(lost, 1.0, phi)))
 
 

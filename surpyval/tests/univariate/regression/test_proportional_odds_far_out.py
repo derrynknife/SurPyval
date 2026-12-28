@@ -249,3 +249,81 @@ def test_a_location_that_runs_off_keeps_its_likelihood():
     assert model.maximum == "not proven"
     assert model.neg_ll() == pytest.approx(right(model.params), abs=1e-6)
     assert there - model.neg_ll() == pytest.approx(1.92877, abs=1e-4)
+
+
+#: The windows of the ages below: none, from an age, to an age, and both
+_WINDOWS = [(-np.inf, np.inf), (3.0, np.inf), (-np.inf, 9.0), (3.0, 9.0)]
+
+
+def _exact_neg_ll(name, kind, window, params, z):
+    """Minus the log-likelihood of one unit at the age 5, or between 5 and 6,
+    at 60 digits, by the odds of failure alone."""
+    (F, S, f), logged, _ = _BASELINES[name]
+
+    def standard(t):
+        if logged:  # (a Weibull's log t, times its shape)
+            return (mp.log(t) - mp.log(params[0])) * params[1]
+        return (mp.mpf(t) - params[0]) / params[1]
+
+    def odds(t):
+        w = standard(t)
+        return F(w) / S(w) * mp.exp(-params[2] * mp.mpf(z))
+
+    def failed_by(t):
+        if np.isinf(t):
+            return mp.mpf(t > 0)
+        return odds(t) / (1 + odds(t))
+
+    low, high = window
+    if kind == 0:
+        slope = params[1] / 5 if logged else 1 / params[1]
+        w = standard(5)
+        chance = f(w) / S(w) ** 2 * slope * mp.exp(-params[2] * mp.mpf(z))
+        chance /= (1 + odds(5)) ** 2
+    else:
+        first = {1: 5.0, -1: low, 2: 5.0}[kind]
+        last = {1: high, -1: 5.0, 2: 6.0}[kind]
+        chance = failed_by(last) - failed_by(first)
+    return -mp.log(chance / (failed_by(high) - failed_by(low)))
+
+
+@pytest.mark.parametrize("window", _WINDOWS)
+@pytest.mark.parametrize("kind", [0, 1, -1, 2])
+@pytest.mark.parametrize(
+    "name, params",
+    [
+        # the baseline's survival makes up for e^735, or more than does, or
+        # falls short of it by far
+        ("Logistic", (-4000.0, 5.5, -735.0)),
+        ("Logistic", (-4300.0, 5.5, -735.0)),
+        ("Logistic", (-3000.0, 5.5, -735.0)),
+        ("Weibull", (0.05, 1.4, -735.0)),
+        ("Weibull", (0.02, 1.2, -735.0)),
+        ("Normal", (-70.0, 2.0, -735.0)),
+    ],
+)
+def test_each_kind_of_row_where_the_multiplier_is_no_float(
+    name, params, kind, window
+):
+    fitter = sp.PO(getattr(sp, name))
+    x = [[5.0, 6.0]] if kind == 2 else [5.0]
+    low, high = window
+    data = sp.SurpyvalData(x, c=[kind], tl=[low], tr=[high])
+    data.add_covariates([[-1.0]])
+
+    def exact(*p):
+        return _exact_neg_ll(name, kind, window, p, -1.0)
+
+    at = [mp.mpf(p) for p in params]
+    right = float(exact(*at))
+    slope = [
+        float(mp.diff(exact, tuple(at), tuple(int(i == j) for i in range(3))))
+        for j in range(3)
+    ]
+    found = float(fitter.neg_ll(data, *params))
+    assert found == pytest.approx(right, rel=1e-10, abs=1e-10)
+    of = autograd.grad(lambda p: fitter.neg_ll(data, *p))(np.array(params))
+    # (what a small share of the parameter adds, to the rounding of a sum
+    # whose terms are up to a thousand)
+    scaled = of * params, np.array(slope) * params
+    np.testing.assert_allclose(*scaled, rtol=1e-8, atol=1e-10)
