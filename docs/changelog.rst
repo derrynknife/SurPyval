@@ -463,8 +463,10 @@ v0.37 (unreleased)
   higher: ``"verified"`` also on data where a search ends at the best answer and cannot tell
   that it is. It mostly takes longer than a search: 0.2 s for up to 50 different rows, 4 s
   for 2,000, and at some 25 s it stops, says ``"not proven"`` and how much higher another
-  answer could be. Where only a search finds the answer it is refused. Without the option no
-  fit changes. ``model.maximum_check()`` uses the same method for these three where its own
+  answer could be. It is never worse than the search: where nothing is above the best law
+  that the family only comes near to, the fit is that of the search, with what it says and a
+  sentence of what is shown. Where only a search finds the answer the option is refused.
+  Without it no fit changes. ``model.maximum_check()`` uses the same method for these three where its own
   proof does not end. It is explained in :doc:`/Parametric Estimation`, and proven in
   :doc:`/proofs/solved_many_peaks` (#2516).
 - **Likelihood-ratio bounds without a search.** For a ``Weibull``, ``Gumbel``,

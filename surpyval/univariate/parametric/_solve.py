@@ -1,6 +1,7 @@
 """``fit(..., solve=True)``: the answer worked out and not searched for, or a
 refusal where there is no way to do that."""
 
+import functools
 import warnings
 from collections.abc import Callable
 from typing import Any
@@ -8,8 +9,11 @@ from typing import Any
 import numpy as np
 
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
-from surpyval.utils.no_maximum import maximum_warnings_quiet
-from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.no_maximum import (
+    maximum_warnings_quiet,
+    quiet_maximum_warnings,
+)
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.weights import mean_weight
 
 from ._maximum_exists import read_data
@@ -19,6 +23,9 @@ from .fitters._one_curve import others, peaks_of
 from .fitters._truncated_maximum import windows_prove_none
 from .fitters.direct_shape import DIRECT, Solved
 from .fitters.mle import LaterResult, _by_rows_that_tell, _without_a_search
+
+#: What was shown, for a fit with this negative log-likelihood
+Told = Callable[[float], str]
 
 #: What ``model.optimizer`` is of a fit that was not searched for
 _NOT_SEARCHED = (DIRECT, "closed-form", "least squares")
@@ -61,7 +68,8 @@ def solved_fit(
     options: tuple,
     fixed: Any,
     start: Callable[[], dict],
-) -> "dict | None":
+    plain: Callable[[], Any],
+) -> "tuple[dict | None, Told | None]":
     """What a maximum-likelihood fit with ``solve=True`` ends with, as
     :func:`.fitters.mle.mle_without_a_start` gives it. ``None`` where the fit
     without that option serves: it is solved without a search anyway, or the
@@ -69,60 +77,80 @@ def solved_fit(
     neither is so and no method is known. (A fit by another method is made
     first, and refused then: :func:`refuse_a_search`.)
 
-    ``_solved_short`` in it is the word for ``model.maximum`` and what is told,
-    of an answer that is not shown to be the best."""
+    The option is never worse than ``plain``, the fit without it: that serves
+    too where no member is shown to be a best answer, and where the method
+    stopped at its limit of work below that fit, or that fit has a proof.
+    Second, for :func:`tell_besides`, what was shown of an answer without a
+    proof."""
     dist = model.dist
     if how != "MLE":
         if how == "MPP" and options[0]:
             # (the line is worked out, and its offset searched for)
             refuse_a_search(dist, how, None)
-        return None
+        return None, None
     with np.errstate(all="ignore"), _by_rows_that_tell(model):
         data = model.surv_data
         if not fixed and _without_a_search(model) is not None:
-            return None
+            return None, None
         if any(options) or model.hr != 1 or fixed:
             refuse_a_search(dist, "MLE", None)
         if type(dist).__name__ in _solved_peaks.FAMILIES:
             for proof in (windows_prove_none, read_data):
                 answer = proof(dist, data)
                 if answer is not None and answer.refusal is not None:
-                    return None
+                    return None, None
             if _solved_peaks.ages_hidden(dist, data):
                 raise ValueError(_TOO_CLOSE)
         found = _solved_peaks.solve(dist, data)
-        if found is None or not found.best:
+        if found is None:
             refuse_a_search(dist, "MLE", None)
-        assert found is not None
-        return _as_results(model, data, found, start)
+        results = _as_results(model, data, found, start)
+        if results is not None and results["maximum_gap"] is None:
+            results = _the_higher(results, plain)
+        return results, functools.partial(_what_is_shown, dist, found, data)
+
+
+def _the_higher(results: dict, plain: Callable[[], Any]) -> "dict | None":
+    """``results``, of a method that stopped early, or ``None`` where the
+    ``plain`` fit is higher or proven to be the best."""
+    try:
+        with quiet_maximum_warnings(), ignoring_warnings():
+            other = plain()
+    except ValueError:
+        return results
+    more = results["_neg_ll"] - other._neg_ll
+    higher = more > 1e-9 * max(1.0, abs(other._neg_ll))
+    return None if higher or other.maximum == "verified" else results
 
 
 def _as_results(
     model: Any, data: Any, found: Any, start: Callable[[], dict]
-) -> dict:
+) -> "dict | None":
+    """What was ``found`` as the results of a fit; ``None`` where there is no
+    best answer in it, or it is out of the range of the numbers."""
+    if not found.exists:
+        return None
     dist, best = model.dist, found.best[0]
     curve = _solved_peaks.solvable(dist, data)
     assert curve is not None
-    # (a member that is only on the way to a limit has none)
-    covariance = (
-        _solved_peaks.covariance_at(curve, best.b)
-        if found.exists
-        else np.full((2, 2), np.nan)
-    )
+    covariance = _solved_peaks.covariance_at(curve, best.b)
 
     def level(params: Any) -> float:
         return -float(dist._neg_ll_func(data, *params, 0.0, 0.0, 1.0, hr=1.0))
 
     top = level(best.params)
+    spread = best.params[0 if type(dist).__name__ == "Weibull_" else 1]
+    if not (np.isfinite(top) and spread > 0):
+        return None
     if not abs(top - best.log_likelihood) <= _SAME * max(1.0, abs(top)):
         raise ValueError(_TOO_CLOSE)
-    proven = found.ended and found.exists and found.gap <= PROVEN_WITHIN
+    proven = found.ended and found.gap <= PROVEN_WITHIN
     model._covariance_by_steps = False
     solved = Solved(best.params, covariance, top, found.gap, found.looks)
     model._later = LaterResult(
         start, -top, solved, "The best answer was solved for."
     )
-    results = {
+    return {
         "gamma": 0.0,
         "f0": 0.0,
         "lfp_p": 1.0,
@@ -135,13 +163,9 @@ def _as_results(
         "maximum_gap": found.gap if proven else None,
         # (so that nothing is searched for after it)
         "_proven": True,
+        "_other_peaks": _the_others(dist, data, found, level),
         "optimizer": DIRECT,
     }
-    if not proven:
-        results["_solved_short"] = _what_is_shown(dist, found, data)
-    if found.exists:
-        results["_other_peaks"] = _the_others(dist, data, found, level)
-    return results
 
 
 def _the_others(
@@ -171,43 +195,46 @@ def _without(tops: list, peak: Any) -> list:
     return others(tops, peak.params, peak.log_likelihood) or tops
 
 
-def _what_is_shown(dist: Any, found: Any, data: Any) -> "tuple[str, str]":
-    """The word for ``model.maximum`` of an answer that is not shown to be the
-    best, and what is told of it."""
-    unit = mean_weight(data.n, data.w)
-    short = "" if found.ended else f" ({found.why})"
+def _what_is_shown(dist: Any, found: Any, data: Any, neg_ll: float) -> str:
+    """What the method shows of an answer that it has no proof of, with the
+    negative log-likelihood ``neg_ll``: its own, or that of a search."""
+    unit, name = mean_weight(data.n, data.w), dist.name
     if not found.exists:
-        over = max(found.gap + found.best[0].log_likelihood - found.limit, 0.0)
         law = (
-            f"the best that a {dist.name} comes near to without reaching it, "
-            f"a log-likelihood of {found.limit * unit:.6g}"
+            f"the best law that a {name} comes near to without reaching it "
+            f"(a log-likelihood of {found.limit * unit:.6g})"
         )
+        if np.isfinite(found.gap):
+            shown = f"no {name} is more than {_up(found.gap * unit)} above"
+        else:
+            shown = f"no {name} was found above"
+        return (
+            f"solve=True shows this of the data: {shown} {law}. So the fit "
+            "is that of the search, with what it says."
+        )
+    gap = found.gap + found.best[0].log_likelihood + neg_ll
+    if np.isfinite(gap):
         shown = (
-            f"no {dist.name} is more than {_up(over * unit)} above {law}"
-            if np.isfinite(over)
-            else f"no {dist.name} was found above {law}"
-        )
-        return "unverified", (
-            f"It is not known whether these data have a best {dist.name}: "
-            f"{shown}{short}. The parameters given are only some on the way "
-            "there. Compare a simpler distribution, or fit more data."
-        )
-    if np.isfinite(found.gap):
-        shown = (
-            f"it is shown that no {dist.name} is more than "
-            f"{_up(found.gap * unit)} above it in log-likelihood, and "
-            f"{PROVEN_WITHIN:g} was asked for{short}"
+            f"it is shown that no {name} is more than "
+            f"{_up(max(gap, 0.0) * unit)} above it in log-likelihood, and "
+            f"{PROVEN_WITHIN:g} was asked for"
         )
     else:
-        shown = (
-            f"nothing is shown of how much higher another {dist.name} can "
-            f"be{short}"
-        )
-    return "not proven", (
+        shown = f"nothing is shown of how much higher another {name} can be"
+    return (
         "The best answer found is not proven to be the best of all: "
-        f"{shown}. model.solution.compare() sets it beside the other peaks "
-        "that were seen."
+        f"{shown} ({found.why})."
     )
+
+
+def tell_besides(model: Any, told: "Told | None") -> None:
+    """Warn, after what the fit says itself, of what ``solve=True`` has shown
+    of a ``model`` that is not proven to be the best."""
+    if told is None or model.maximum == "verified":
+        return
+    if not maximum_warnings_quiet():
+        text = told(float(model._neg_ll))
+        warnings.warn(text, UserWarning, stacklevel=caller_stacklevel())
 
 
 def _up(size: float) -> str:
@@ -216,14 +243,3 @@ def _up(size: float) -> str:
         return "0"
     power = np.floor(np.log10(size)) - 1
     return f"{np.ceil(size / 10**power) * 10**power:.2g}"
-
-
-def say_what_is_shown(results: dict, maximum: str) -> str:
-    """The word for ``model.maximum``: ``maximum``, or for an answer that was
-    solved for and is not shown to be the best its own, with a warning."""
-    told = results.pop("_solved_short", None)
-    if told is None:
-        return maximum
-    if not maximum_warnings_quiet():
-        warnings.warn(told[1], UserWarning, stacklevel=caller_stacklevel())
-    return told[0]

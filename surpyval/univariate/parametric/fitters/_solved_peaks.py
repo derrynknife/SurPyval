@@ -34,12 +34,10 @@ from surpyval.univariate.parametric.fitters._curve_count import slopes_over
 from surpyval.univariate.parametric.fitters._one_curve import (
     Curve,
     _grid,
-    _sizes,
     _some_rows,
     curve_from,
     every_peak,
     follow,
-    likelihood,
     member_at,
     params_at,
 )
@@ -101,8 +99,9 @@ class Found(NamedTuple):
     is shown to be lower than another. The ``gap``: no member anywhere is
     higher than the first by more. Whether that is within :data:`WITHIN`
     (``ended``), and ``why`` not. Whether a best answer is shown to exist
-    (``exists``), and the best ``limit``. The ``work``, in pieces times rows,
-    the ``looks``, the pieces, and the ``rounds``."""
+    (``exists``): where it is not there is none in ``best``, and the ``gap`` is
+    that above the best ``limit``. The ``work``, in pieces times rows, the
+    ``looks``, the pieces, and the ``rounds``."""
 
     best: "list[Peak]"
     gap: float
@@ -391,12 +390,15 @@ def solve(
     >>> data = SurpyvalData([4, 7, 9, 12, 15], c=[0, -1, 0, 0, 0], tr=20)
     >>> found = solve(Weibull, data)
     >>> found.best[0].params.round(3).tolist(), found.gap < 1e-6
-    ([11.804, 2.335], True)
+    ([10.359, 2.096], True)
     """
     curve = solvable(dist, data)
     limit = None if curve is None else _the_limit(dist, data)
     if curve is None or limit is None:
         return None
+    if limit.log_likelihood == np.inf:
+        why = "the likelihood has no upper limit"
+        return Found([], np.inf, False, why, False, np.inf, 0, 0, 0)
     work = _Work(len(curve.n), most)
     side = side_of(curve)
     pieces = _Pieces(side, limit, work)
@@ -433,21 +435,22 @@ def _narrowed(
             if not best:
                 # (the slopes and the ceilings do not agree)
                 why = _ROUNDING
-        # (a rate of 0 is no member, and what is lower no best answer)
-        best = [one for one in best if np.all(np.isfinite(one.params))]
+        # (what is lower is no best answer, and a rate of 0 no member)
         if not best or best[0].log_likelihood < H - within:
-            best = [_a_member(curve, _climbed(side, at))]
-        value = best[0].log_likelihood
-        above = limit.passed or limit.beaten_by(value)
-        low = _surely(side, best[0].b, value)
+            best = [_peak(curve, _climbed(side, at), np.inf, False)]
+        best = [one for one in best if np.all(np.isfinite(one.params))]
+        value = best[0].log_likelihood if best else -np.inf
+        above = bool(best) and (limit.passed or limit.beaten_by(value))
+        best = best if above else []
+        low = _surely(side, best[0].b, value) if above else known
         gap = max(top - low, 0.0)
-        gap = not_below_rounding(gap, max(float(np.sum(curve.n)), abs(value)))
+        gap = not_below_rounding(gap, max(float(np.sum(curve.n)), abs(low)))
         return Found(
             best,
             float(gap),
             not why,
             why,
-            bool(above),
+            above,
             limit.log_likelihood,
             int(work.done),
             work.looks,
@@ -545,23 +548,6 @@ def _climbed(side: Side, b: float) -> float:
                 break
             b, (slope, bend) = new, beside
     return b
-
-
-#: The log of the largest cumulative hazard that is as good as none
-_NEXT_TO_NONE = -14.0
-
-
-def _a_member(curve: Curve, b: float) -> Peak:
-    """The best member with the slope ``b``; where the best rate is 0, one
-    next to it."""
-    best = _peak(curve, b, np.inf, False)
-    if np.all(np.isfinite(best.params)):
-        return best
-    at = np.array([[b]])
-    every = [v[np.isfinite(v)] for v in _sizes(curve, at)]
-    k = _NEXT_TO_NONE - float(np.max(np.concatenate(every)))
-    value = float(likelihood(curve, b, k)[0])
-    return Peak(b, params_at(curve, b, k), value, np.inf, False)
 
 
 def _places(

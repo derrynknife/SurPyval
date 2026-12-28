@@ -2,6 +2,7 @@
 (``docs/proofs/solved_many_peaks.rst``)."""
 
 import json
+import warnings
 
 import numpy as np
 import pytest
@@ -14,6 +15,8 @@ from surpyval.univariate.parametric.fitters import _one_curve
 from surpyval.univariate.parametric.fitters import _solved_peaks as peaks
 from surpyval.univariate.parametric.fitters.direct_shape import DIRECT
 from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+from ._limit_samples import SAMPLES
 
 pytestmark = pytest.mark.filterwarnings("ignore")
 
@@ -244,35 +247,102 @@ def test_data_with_no_best_answer_are_refused_as_ever():
         surv.Weibull.fit(**data, solve=True)
 
 
-@pytest.mark.filterwarnings("default")
-def test_where_nothing_is_above_a_limit_it_says_so():
-    found = None
-    for seed in range(200):
+#: Samples with nothing above the best limit: failures that gather at one age,
+#: a density that falls or rises as a power of the age (a shape next to 0, or
+#: a scale without end), and one that is level inside the windows
+NOTHING_ABOVE = [
+    *((surv.Weibull, 23), (surv.Weibull, 92), (surv.Weibull, 123)),
+    *((surv.Gumbel, 3), (surv.Gumbel, 8), (surv.Gumbel, 27)),
+    *((surv.GumbelLEV, 3), (surv.GumbelLEV, 6), (surv.GumbelLEV, 37)),
+]
+
+
+def is_that_of_a_search(dist, data):
+    """That the fit with the option is the one without, with one sentence
+    more, or is refused as that is."""
+    found = peaks.solve(dist, data)
+    assert not found.exists and found.best == []
+    assert found.gap <= 1e-6 or not found.ended
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
         try:
-            data = surv.SurpyvalData(**by_chance(seed))
-        except ValueError:
-            continue
-        found = peaks.solve(surv.GumbelLEV, data)
-        if found is not None and not found.exists:
-            break
-    with pytest.warns(UserWarning, match="not known whether these data have"):
-        model = surv.GumbelLEV.fit(data, solve=True)
-    assert model.maximum == "unverified" and model.maximum_gap is None
+            plain = dist.fit(data)
+        except NoFiniteMaximumError as error:
+            with pytest.raises(NoFiniteMaximumError) as refused:
+                dist.fit(data, solve=True)
+            assert str(refused.value) == str(error)
+            return
+    with warnings.catch_warnings(record=True) as also:
+        warnings.simplefilter("always")
+        model = dist.fit(data, solve=True)
+    assert np.array_equal(model.params, plain.params)
     assert np.all(np.isfinite(model.params))
+    assert (model.maximum, model.maximum_gap, model.optimizer) == (
+        *(plain.maximum, plain.maximum_gap, plain.optimizer),
+    )
+    assert model.neg_ll() == plain.neg_ll() < INF
+    *before, last = [str(one.message) for one in also]
+    assert before == [str(one.message) for one in said]
+    assert "above the best law that" in last
+
+
+def with_weights(given, weighted):
+    """The counts as sampling weights, where ``weighted``."""
+    return {**given, "w": 0.7 * given["n"], "n": None} if weighted else given
+
+
+@pytest.mark.filterwarnings("default")
+@pytest.mark.parametrize("weighted", [False, True], ids=["counts", "weights"])
+@pytest.mark.parametrize("dist, seed", NOTHING_ABOVE, ids=str)
+def test_where_nothing_is_above_a_limit_it_is_the_fit_of_a_search(
+    dist, seed, weighted
+):
+    given = with_weights(by_chance(seed), weighted)
+    is_that_of_a_search(dist, surv.SurpyvalData(**given))
+
+
+@pytest.mark.filterwarnings("default")
+@pytest.mark.parametrize("weighted", [False, True], ids=["counts", "weights"])
+@pytest.mark.parametrize("dist", FAMILIES, ids=lambda dist: dist.name)
+@pytest.mark.parametrize("which", range(len(SAMPLES)))
+def test_a_limit_at_a_shape_of_0_is_the_fit_of_a_search(which, dist, weighted):
+    given = of_rows(SAMPLES[which])
+    if dist is not surv.Weibull:
+        # (the same likelihood, on the log of the age or on minus that)
+        with np.errstate(divide="ignore"):
+            logs = {k: np.log(given[k]) for k in ("xl", "xr", "tl", "tr")}
+        given.update(logs)
+    if dist is surv.GumbelLEV:
+        given.update(xl=-logs["xr"], xr=-logs["xl"])
+        given.update(tl=-logs["tr"], tr=-logs["tl"])
+    is_that_of_a_search(
+        dist, surv.SurpyvalData(**with_weights(given, weighted))
+    )
 
 
 @pytest.mark.filterwarnings("default")
 def test_at_the_limit_of_its_work_it_says_how_far_it_came(monkeypatch):
-    monkeypatch.setattr(peaks, "WORK", 1.0)
     real = peaks.solve
     monkeypatch.setattr(
         peaks, "solve", lambda dist, data: real(dist, data, most=3000.0)
     )
     with pytest.warns(UserWarning, match="not proven to be the best of all"):
-        model = surv.Weibull.fit(**of_rows(THREE), solve=True)
+        model = surv.Weibull.fit(**seven_scales(), solve=True)
     assert model.maximum == "not proven" and model.maximum_gap is None
     assert model.optimizer == DIRECT
-    assert model.params == pytest.approx([36.2331579, 0.90575284], rel=1e-5)
+    assert model.params[1] == pytest.approx(28160013.0, rel=1e-5)
+
+
+def test_stopped_early_it_is_never_worse_than_a_search(monkeypatch):
+    # (the search has a proof here, which counts for more)
+    real = peaks.solve
+    monkeypatch.setattr(
+        peaks, "solve", lambda dist, data: real(dist, data, most=3000.0)
+    )
+    searched = surv.Weibull.fit(**of_rows(THREE))
+    model = surv.Weibull.fit(**of_rows(THREE), solve=True)
+    assert searched.maximum == model.maximum == "verified"
+    assert model.optimizer == searched.optimizer
 
 
 def test_a_window_end_far_beyond_every_age_is_refused_or_solved():

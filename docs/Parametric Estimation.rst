@@ -1118,7 +1118,8 @@ worth knowing what they are, because they explain the warnings you may see.
    how much higher another could be. Peaks of the same height are all in
    ``solution.optima``; the lower ones there are those that were seen, and
    there can be more. Where no Weibull is found that is more likely than the
-   simpler laws above, the fit is ``"unverified"`` and says what is shown.
+   simpler laws above, the fit is that of the search, with its warning or
+   refusal, and a sentence of what is shown is added.
    ``solve=True`` is refused where only a search finds the answer: for most
    other distributions, with an offset, ``lfp`` or a fixed parameter. Without
    it nothing changes, and ``model.maximum_check()`` uses the same method on

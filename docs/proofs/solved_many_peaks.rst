@@ -194,7 +194,7 @@ places :math:`b` near :math:`\beta_0`; away from it :math:`N (k(b) - k(\beta_0))
 
 - *More than two parts, and a better start.* Nothing changes if a piece is cut into more parts than two, but for the numbers, or if the first pieces are chosen after some looks, short by the places with high values and long away from them. That is only a way to be quick. The proof needs no such place to be right.
 
-- *How C grows.* With a failure at a known age in a window without an end, Lemma 2 gives C from the rows: about the number of failures, times :math:`(\frac12 + 1 / b_0)^2`, with a factor for the share of failures whose windows end. It is a bound for the worst row at each place, and far above what is met. :math:`c`, the curvature at a peak, grows with the number of failures as well. So the ratio :math:`C / c` does not, for more data of the same kind.
+- *How C grows.* With a failure at a known age in a window without an end, Lemma 2 gives C from the rows: about the number of failures, times :math:`(\frac12 + 1 / b_0)^2`, with a factor :math:`N_F / N_X`, large where few of the failures are of this kind. It is a bound for the worst row at each place, and far above what is met. :math:`c`, the curvature at a peak, grows with the number of failures as well. So the ratio :math:`C / c` does not, for more data of the same kind.
 - *The digits are cheap.* :math:`\epsilon` is in (b) through its logarithm only: a round more for each factor of 4. The root of :math:`C / \epsilon` is met only where the likelihood is level at its highest point, to more than the second order.
 - *What costs is a rival.* A peak lower than the best by :math:`\eta`, or a stretch of shapes that is nearly as good, is looked at down to a length of about :math:`\sqrt{\eta / C}`.
 
@@ -289,7 +289,7 @@ The looks do not grow with the number of units: the first data with every count 
 The Normal and the LogNormal
 ----------------------------
 
-The proofs of Theorems 1 to 3 use of the family that (H) of the counting page holds, that there is a ceiling of the second order on a closed stretch, and that the ceilings beyond the ends tend to no more than the limits of the likelihood there. The first is true for the Normal with one mean, by Theorem 2 of the counting page, and for the second its Theorem 13 has a ceiling that is off by a constant times :math:`h^2`. **The third is not proven here** for its Theorems 14 and 15. If it is, Theorems 1 to 3 hold for the two with :math:`k = 1 / \sigma^2` in the place of b.
+The proofs of Theorems 1 to 3 use of the family that (H) of the counting page holds, that there is a ceiling of the second order on a closed stretch, and that the ceilings beyond the ends tend to no more than the limits of the likelihood there. The first is true for the Normal with one mean, by Theorem 2 of the counting page, and for the second its Theorem 13 has a ceiling that is off by a constant times :math:`h^2`. **The third is not proven here** for its Theorems 14 and 15. If it is, Theorems 1, 2 (a) and (b) and 3 (a) hold for the two with :math:`k = 1 / \sigma^2` in the place of b. Theorem 3 (b) needs besides a range of the second slope as in the counting page's Theorem 18, which is for the hazard laws.
 
 What is open
 ------------

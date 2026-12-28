@@ -51,7 +51,7 @@ from surpyval.utils.weights import as_weighted
 from ._fit_inputs import FitInputsMixin, normalise_how
 from ._maximum_exists import read_data
 from ._other_peaks import keep_peaks, warn_of_a_near_one
-from ._solve import refuse_a_search, say_what_is_shown, solved_fit
+from ._solve import refuse_a_search, solved_fit, tell_besides
 from ._start_stop import joined_rows
 from ._weighted import searched_neg_ll
 from .fitters import bounds_convert
@@ -803,9 +803,11 @@ class OptimisedFitMixin(FitInputsMixin):
             longer than a search on most data, a few tenths of a second for
             up to 200 different rows and about 2 ms for each one more. After
             some 25 seconds it stops: the best answer found is then ``"not
-            proven"``, and a warning says how much higher another can be. A
-            bootstrap refits by a search. Without it (the default) nothing
-            changes.
+            proven"``, and a warning says how much higher another can be. It
+            is never worse than a search: where no member is above the best
+            law that the family only comes near to, the fit is that of the
+            search, with what it says, and one sentence more. A bootstrap
+            refits by a search. Without it (the default) nothing changes.
 
         Returns
         -------
@@ -1209,6 +1211,7 @@ turnbull_estimator, hr, solve
             surv_data, how, offset, lfp, zi, fixed, hr
         )
 
+        shown = None
         if solve and results is None:
             start = functools.partial(
                 self._default_scale,
@@ -1217,7 +1220,24 @@ turnbull_estimator, hr, solve
                 heuristic,
                 (model.bounds, model.param_map),
             )
-            results = solved_fit(model, how, (offset, lfp, zi), fixed, start)
+            plain = functools.partial(
+                self._fit_from_surpyval_data,
+                surv_data,
+                how,
+                offset,
+                zi,
+                lfp,
+                fixed,
+                heuristic,
+                init,
+                rr,
+                on_d_is_0,
+                turnbull_estimator,
+                hr,
+            )
+            results, shown = solved_fit(
+                model, how, (offset, lfp, zi), fixed, start, plain
+            )
 
         options = {"offset": offset, "lfp": lfp, "zi": zi, "hr": hr}
         # (what a family's proof keeps across the starts of this fit, and
@@ -1529,8 +1549,6 @@ turnbull_estimator, hr, solve
             )
         )
         maximum = "local maximum" if model._no_highest_point else maximum
-        # (one that was solved for, short of a proof)
-        maximum = say_what_is_shown(results, maximum)
         self._refuse_few_without_a_peak(
             surv_data, how, maximum, (offset, lfp, zi, fixed)
         )
@@ -1565,8 +1583,8 @@ turnbull_estimator, hr, solve
         # Every fit says how its answer was found, not only MLE and the
         # closed forms: ``optimizer`` was missing after MPP, MOM, MPS and
         # MSE fits.
-        if not hasattr(model, "optimizer"):
-            model.optimizer = _optimizer_label(how, results.get("res"))
+        found_by = _optimizer_label(how, results.get("res"))
+        model.optimizer = getattr(model, "optimizer", found_by)
 
         refuse_a_search(self, how, model.optimizer, solve and how != "MLE")
 
@@ -1616,6 +1634,7 @@ turnbull_estimator, hr, solve
 
             make_robust(model)
 
+        tell_besides(model, shown)
         return model
 
     def _starts_by_data(self, surv_data: SurpyvalData) -> list[npt.NDArray]:

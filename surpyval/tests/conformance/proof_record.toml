@@ -1053,10 +1053,11 @@ exists_on = "where the rows do not settle it, the fit has to beat the simpler la
 peaks = "no limit"
 peaks_on = "on units found failed or still running, with windows shut at both ends among them. One at most: for the Weibull and Gumbel, failures and units still running, with left truncation"
 proven = "some"
-on = "failures and right censored rows, with left truncation (GumbelLEV: failures and left censored rows, with right truncation); any other rows in any windows, up to about 100 different rows (50 for a GumbelLEV), where the ceiling over all the other laws comes out below the fit"
+on = "failures and right censored rows, with left truncation (GumbelLEV: failures and left censored rows, with right truncation); any other rows in any windows, up to about 100 different rows (50 for a GumbelLEV), where the ceiling over all the other laws comes out below the fit; with ``solve=True`` any rows in any windows, up to about 10,000 different ones"
 on_request = "any"
 where = [
     "univariate/parametric/fitters/_curve_ceiling.py",
+    "univariate/parametric/fitters/_solved_peaks.py",
     "univariate/parametric/fitters/direct_shape.py",
     "univariate/parametric/fitters/_truncated_maximum.py",
     "univariate/parametric/fitters/one_peak.py",
@@ -1083,7 +1084,7 @@ just_short = [
 existence = ["proofs/truncated: Theorem 5"]
 none = ["proofs/truncated: Theorem 3", "proofs/truncated: Theorem 4", "proofs/truncated: Theorem 4a", "proofs/truncated: Theorem 7", "proofs/truncated: Theorem 9"]
 peaks = ["proofs/counting_peaks: Theorem 8"]
-fit = ["proofs/weibull_direct_late: Theorem 1", "proofs/weibull_direct_late: Theorem 2", "proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/truncated: Theorem 12"]
+fit = ["proofs/weibull_direct_late: Theorem 1", "proofs/weibull_direct_late: Theorem 2", "proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/truncated: Theorem 12", "proofs/solved_many_peaks: Theorem 1"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
