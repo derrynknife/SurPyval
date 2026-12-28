@@ -30,7 +30,7 @@ from ._maximum_exists import (
 )
 from ._maximum_on_request import theorem_of
 from ._start_stop import joined_rows
-from .fitters import solved_peaks
+from .fitters import direct_uniform, solved_peaks
 from .fitters._curve_ceiling import ceiling_above, is_there_a_best
 from .fitters._logistic_peaks import ages_of
 from .fitters._one_curve import curve_of, peaks_of
@@ -147,6 +147,11 @@ def one_sample_exists(model: Any) -> Existence:
     >>> model.maximum, one_sample_exists(model).exists
     ('verified', True)
     """
+    solved = direct_uniform.solution_of(model)
+    if solved is not None:
+        why = "the best answer was worked out directly"
+        named = direct_uniform.theorem_of(model)
+        return Existence(solved.exists, why if solved.exists else "", named)
     dist, fixed = model.dist, _fixed(model)
     offset, lfp, zi = bool(model.offset), bool(model.lfp), bool(model.zi)
     hr = float(model.hr)
@@ -494,6 +499,8 @@ def _solved_directly(model: Any) -> str:
         return ""
     model._ensure_surv_data()
     dist, data = model.dist, model.surv_data
+    if dist.name == "Uniform":
+        return direct_uniform.theorem_of(model)
     gompertz = type(dist).__name__ == "Gompertz_"
     if type(dist).__name__ in solved_peaks.FAMILIES and not model.zi:
         if not solved_directly(dist, telling(data, dist)):

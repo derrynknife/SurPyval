@@ -56,6 +56,7 @@ from ._start_stop import joined_rows
 from ._weighted import searched_neg_ll
 from .fitters import bounds_convert
 from .fitters._truncated_maximum import far_out, likelihood_at
+from .fitters import direct_uniform
 from .fitters.closed_form import (
     at_an_end_results,
     closed_form_results,
@@ -2633,6 +2634,10 @@ turnbull_estimator, hr, solve
                     # no likelihood: left to the search)
                     if np.isfinite(results["_neg_ll"]):
                         return results
+        if direct_uniform.is_solved(
+            self, surv_data, how, (offset, lfp, zi, fixed), hr
+        ):
+            return direct_uniform.results_for(self, surv_data)
         if offset or lfp or zi or fixed:
             return None
         end = self._mle_at_an_end(surv_data)
