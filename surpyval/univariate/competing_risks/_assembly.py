@@ -61,8 +61,9 @@ def incidence_on_probability_scale(
         \qquad g(p) = \prod_{j \neq k} S_j\left(F_k^{-1}(p)\right),
 
     the integral of :math:`h_k S` over time after the substitution
-    :math:`p = F_k(t)` (Kalbfleisch & Prentice 2002, section 8.2), by an
-    adaptive quadrature linear in :math:`p` for each point, to a relative
+    :math:`p = F_k(t)` (Kalbfleisch & Prentice 2002, section 8.2): where
+    :math:`g` is smooth by a fixed rule that is checked against a second one
+    (:func:`_in_one_look`), else by an adaptive quadrature linear in :math:`p` for each point, to a relative
     accuracy of about :math:`10^{-11}`. The range is split at the known
     points where :math:`g` jumps or kinks (``kinks``), as QUADPACK's
     breakpoints (Piessens et al. 1983). In each piece the lowest and

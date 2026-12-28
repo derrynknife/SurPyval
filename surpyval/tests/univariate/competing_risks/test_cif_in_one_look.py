@@ -4,6 +4,7 @@ integrand is not smooth."""
 
 import itertools
 
+import autograd.numpy as anp
 import numpy as np
 import pytest
 
@@ -144,3 +145,110 @@ def test_a_kink_that_no_one_names(order):
             assert found[0] == pytest.approx(exact, rel=2e-10)
     # (a jump is always seen, and nearly every kink in the slope)
     assert passed <= (0, 5, 60, 300)[order]
+
+
+def _against_time(model, event, others, t, *row, cuts=()):
+    """The incidence as the integral over time of the cause's hazard times
+    every cause's survival, by a rule on each piece between ``cuts`` and
+    pieces that halve towards 0, where a power of the time starts."""
+    nodes, weights = np.polynomial.legendre.leggauss(60)
+    edges = np.unique(
+        np.clip(
+            [
+                -40.0,
+                *np.arange(-30, 61, 1.5),
+                *2.0 ** np.arange(-60, 1),
+                *cuts,
+            ],
+            None,
+            t,
+        )
+    )
+    mid = 0.5 * (edges[1:] + edges[:-1])[:, None]
+    half = 0.5 * np.diff(edges)[:, None]
+    x = (mid + half * nodes).ravel()
+    out = np.asarray(model.models[event].df(x, *row), dtype=float)
+    for name in others:
+        out = out * np.asarray(model.models[name].sf(x, *row), dtype=float)
+    return float((half * weights).ravel() @ np.where(np.isnan(out), 0.0, out))
+
+
+def test_a_law_made_by_the_user_whose_hazard_changes():
+    """A kink in time that no one names: a hazard of 0.05 until 20 and one of
+    ``late`` from then on, beside an ordinary Weibull. (With the sums over all
+    nodes and every other one alone, some were passed up to 1e-4 out.)"""
+
+    def law(late):
+        def H(x, rate):
+            return rate * (
+                anp.minimum(x, 20.0) + late / 0.05 * anp.maximum(x - 20.0, 0.0)
+            )
+
+        return sp.CustomDistribution(
+            f"changes to {late}", H, ["rate"], [(0, None)], (0, np.inf)
+        )
+
+    weibull = sp.Weibull.from_params([25.0, 1.4])
+    for late in (0.01, 0.2, 1.0):
+        other = law(late).from_params([0.05])
+        model = sp.ParametricCompetingRisks.from_fitted(
+            {"w": weibull, "o": other}
+        )
+        times = np.linspace(15.0, 60.0, 46)
+        for t, found in zip(times, model.cif(times, "w")):
+            exact = _against_time(model, "w", ["o"], t, cuts=[0.0, 20.0])
+            assert found == pytest.approx(exact, rel=1e-10), (late, t)
+
+
+@pytest.mark.parametrize("df", [2, 3])
+def test_beside_a_spline(df):
+    """A Royston-Parmar cause has a jump in the third slope at each knot."""
+    x = sp.Weibull.random(60, 10, 2, random_state=1)
+    spline = sp.RoystonParmar.fit(x, df=df)
+    cause = sp.Weibull.from_params([12.0, 1.3])
+    knots = np.exp(spline.knots)
+    g = _integrand(cause, [spline])
+    times = np.linspace(4.0, 25.0, 60)
+    upper = np.asarray(cause.ff(times), dtype=float)
+    found, settled = _in_one_look(upper, g, np.empty((60, 0)))
+    known = np.tile(np.asarray(cause.ff(knots), dtype=float), (60, 1))
+    exact, failed = _in_steps(upper, g, known)
+    assert not failed.any()
+    assert found[settled] == pytest.approx(exact[settled], rel=1e-11)
+
+
+def test_a_positive_life_beside_one_on_the_whole_line():
+    """The place where the positive one can begin to fail is a kink of the
+    other's incidence, which no one names."""
+    rng = np.random.default_rng(4)
+    Z = rng.integers(0, 2, 150).astype(float)[:, None]
+    a = np.abs(rng.normal(4.0, 5.0, 150))
+    b = 9.0 * rng.weibull(1.1, 150)
+    x, e = np.minimum(a, b), np.where(a < b, "n", "w").astype(object)
+    model = sp.ParametricCompetingRisksRegression.fit(
+        x, Z, e, model={"n": sp.NormalPH, "w": sp.WeibullPH}
+    )
+    row = np.array([[1.0]])
+    for t in np.linspace(0.5, 15.0, 30):
+        exact = _against_time(model, "n", ["w"], t, row, cuts=[0.0])
+        found = float(model.cif(t, row, "n"))
+        assert found == pytest.approx(exact, rel=1e-9)
+
+
+def test_a_change_in_the_hazard_between_the_nodes():
+    """At this age the sums over all nodes and over every other one agree,
+    and both are 2e-4 out: 0.4711987."""
+    change = sp.CustomDistribution(
+        "Change",
+        lambda x, a, b: a * x + b * anp.maximum(x - 20.0, 0.0),
+        ["a", "b"],
+        ((0, None), (0, None)),
+        (0, np.inf),
+    )
+    model = sp.ParametricCompetingRisks.from_fitted(
+        {
+            "k": sp.Weibull.from_params([30.0, 1.6]),
+            "o": change.from_params([0.02, 0.05]),
+        }
+    )
+    assert model.cif(38.50289595, "k") == pytest.approx(0.4712798, abs=1e-7)
