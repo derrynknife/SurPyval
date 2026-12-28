@@ -510,6 +510,11 @@ v0.37 (unreleased)
   ``"unverified"``, and the warning says that the search stopped short.
 - An ``ExpoWeibull`` fit takes about 1.5 times as long and a ``GeneralizedGamma`` 1.1 times
   (medians); a few take several times as long.
+- The bootstrap and BCa bounds of the discrete-time models (``DiscreteTimeRegression``,
+  ``DiscreteTimeCompetingRisks``, ``DiscreteTimeMultiState``) keep their refits for a
+  whole-number ``random_state``, as the other multi-state models do: further bounds with the
+  same seed take no new refits. The bounds do not change. The refits are kept for small data
+  only, such as 1,000 refits of 250 units.
 
 **Fixed.**
 
