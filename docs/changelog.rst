@@ -780,11 +780,11 @@ curves with weights were too narrow at late ages: work those out again.
   could warn that the log-likelihood is 1e+10 higher elsewhere (#2391, #2400).
 - **The reasons that a regression gives are true of its data.** A refusal or a warning no
   longer takes a unit that failed in a range for one still running, blames survivors where
-  every unit failed, or names a coefficient whose value makes no difference. With covariates
-  that change (``fit_tvc``), data without a best fit and with covariates far from 0 raise
-  ``NoFiniteMaximumError``, which says what runs off, where they raised
-  ``BaselineAtOriginError`` with the advice to use ``center=True``; both are a
-  ``ValueError``.
+  every unit failed, or names a coefficient whose value makes no difference; where either of
+  two can carry the run-off, both are named. With covariates that change (``fit_tvc``), data
+  without a best fit and with covariates far from 0 raise ``NoFiniteMaximumError``, which
+  says what runs off, where they raised ``BaselineAtOriginError`` with the advice to use
+  ``center=True``; both are a ``ValueError``.
 - **Limits of your own on the coefficients of a proportional hazards fitter**
   (``phi_bounds``). A fit that ends on a limit says so and reports the limit itself, where
   it said ``"no finite maximum"`` or failed. Where the best value lies between the limits
