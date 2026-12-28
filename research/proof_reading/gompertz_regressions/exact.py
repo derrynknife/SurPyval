@@ -1,7 +1,7 @@
 """The moved fits, and those below 0.36, by a likelihood written out here in
-60 digits ("--far": 20,000, for seed 243); and whether 400 points about a moved fit are all lower."""
+1,000 digits: a rate of 1e-320 is lost in 60 ("--far": 20,000, for seed 243); and whether 400 points about a moved fit are all lower."""
 import sys,json,glob; LIB,DIR=sys.argv[1:3]; sys.path.append(LIB); sys.argv=["x","0","1"]
-import numpy as np,mpmath as mp; mp.mp.dps=60; DIGITS=60
+import numpy as np,mpmath as mp; mp.mp.dps=1000
 exec(open(__file__.replace("exact.py","sweep.py")).read().split('if __name__=="__main__":')[0])
 L=lambda t:{r[0]:r for f in glob.glob(f"{DIR}/{t}.[0-7]") for l in open(f) if l.endswith("]\n") for r in [json.loads(l)]}
 A,B,O=L("gg"),L("gd"),L("wf0")
@@ -28,7 +28,7 @@ for k in want:
     for _ in range(400):
         d=r.normal(size=len(q))*10.**r.uniform(-6,-2); d[j0]=0; worst=max(worst,float(v-nll(kind,s,[a*(1+e) for a,e in zip(q,d)])))
     print("moved",k,"said %.6f mine %s best nearby higher by %.1e"%(A[k][2],mp.nstr(v,10),worst),"dev's by mine",mp.nstr(nll(kind,s,B[k][3]),9))
-mp.mp.dps=20000 if "--far" in sys.orig_argv else 60
+mp.mp.dps=20000 if "--far" in sys.orig_argv else 1000
 for k in ("243 PH","243 PO","150 PO","198 PO","29 AH"):
     k=next(t for t in A if t.startswith(k+" ")); s,kind=int(k.split()[0]),k.split()[1]
     print("0.36?",k,"dev said %.5f mine %s | 0.36 said %.5f mine %s"%(A[k][2],mp.nstr(nll(kind,s,A[k][3]),10),O[k][2],mp.nstr(nll(kind,s,O[k][3]),10)),A[k][3],O[k][3])
