@@ -470,6 +470,9 @@ v0.37 (unreleased)
   again: with 100,000 units, ``sf`` of a ``Weibull`` at 50 times takes about 0.09 s, where
   the direct bounds alone took 0.66 s. From 10,000 different rows of data on, without
   covariates and without failures known only between two times (#2497).
+- **Likelihood-ratio bounds of the frailty models of recurrent events are faster**: about
+  twice with a nested frailty, and four to seven times for a ``CauseSpecificFrailty``. No
+  bound changes (#2521).
 - **A Gompertz can have two peaks, and a fit that stopped on the lower one goes on to the
   higher**, where a best fit is known to exist. ``Gompertz.fit([0.8, 0.98, 1.09, 1.28, 1.96,
   5.64], c=[0, -1, 1, 1, 1, -1], n=[1, 37, 3, 30, 57, 14])`` gave a shape of -0.094 and a

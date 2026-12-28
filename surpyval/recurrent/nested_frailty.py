@@ -591,7 +591,10 @@ def _moment_slopes(
 
 class _NestedGradient:
     """The slope of the negative log-likelihood at a plain array, for the
-    likelihood-ratio searches: by differences it is most of a bound's time."""
+    likelihood-ratio searches: by differences it is most of a bound's time.
+    There is none where a variance is 0: the searches hold the likelihood
+    level past that edge, and with its slope into the range they stopped
+    short of the ends. They take differences there."""
 
     def __init__(self, lik: _NestedLikelihood) -> None:
         self.lik = lik
@@ -602,7 +605,8 @@ class _NestedGradient:
         theta_c, theta_i = float(at[k]), float(at[k + 1])
         with np.errstate(all="ignore"):
             A = lik.exposure(at)
-            if not (np.all(np.isfinite(A)) and np.all(np.isfinite(at))):
+            known = np.all(np.isfinite(A)) and np.all(np.isfinite(at))
+            if not (known and theta_c > 0.0 and theta_i > 0.0):
                 return np.full(at.size, np.nan)
             mean, by_cluster, by_item = _moment_slopes(
                 d.n_events, A, lik.of_cluster, lik.n_clusters, theta_c, theta_i

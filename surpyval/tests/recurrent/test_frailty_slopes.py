@@ -86,15 +86,51 @@ def test_the_slope_with_two_frailties(variances):
 
 
 @pytest.mark.parametrize("variances", [(0.0, 0.3), (0.4, 0.0), (0.0, 0.0)])
-def test_the_slope_at_a_variance_of_0_is_the_one_into_its_range(variances):
-    # (automatic differentiation has none there: the likelihood without the
-    # frailty is another formula)
+def test_a_variance_of_0_is_left_to_differences(variances):
+    # (the searches hold the likelihood level past that edge)
     lik, at = _nested()
     at[lik.k : lik.k + 2] = variances
-    slope = _NestedGradient(lik)(at)
-    for j in (lik.k, lik.k + 1):
-        if at[j] > 0:
-            continue
-        h = 1e-4 * np.eye(at.size)[j]
-        by = -3 * lik(at) + 4 * lik(at + h) - lik(at + 2 * h)
-        assert slope[j] == pytest.approx(by / 2e-4, rel=1e-4)
+    assert np.all(np.isnan(_NestedGradient(lik)(at)))
+
+
+def test_a_parameter_that_has_run_to_0_is_left_to_differences():
+    # (python's floats raised a ZeroDivisionError at 0)
+    x, weight = np.array([1.0, 2.0]), np.array([1.0, 1.0])
+    for dist, params in [
+        (CrowAMSAA, [0.0, 1.2]),
+        (CrowAMSAA, [3.0, 0.0]),
+        (CrowAMSAA, [1e-200, 0.01]),
+        (Duane, [1.2, 0.0]),
+        (HPP, [0.0]),
+    ]:
+        assert np.all(np.isnan(baseline_slopes(dist, params, x, x, weight)))
+
+
+def _clusters():
+    """Six clusters of up to four items, each item with the number of events
+    that its cluster's frailty expects: less than chance would spread them."""
+    rng = np.random.default_rng(2521)
+    x, i, c, of, item = [], [], [], {}, 0
+    for cluster in range(6):
+        shared = rng.gamma(1.5, 1 / 1.5)
+        for _ in range(rng.integers(2, 5)):
+            end = rng.uniform(20, 60)
+            n = int(np.rint(shared * (end / 12) ** 1.2))
+            x += [*np.sort(end * rng.uniform(size=n) ** (1 / 1.2)), end]
+            i += [item] * (n + 1)
+            c += [0] * n + [1]
+            of[item] = cluster
+            item += 1
+    return {"x": x, "i": i, "c": c, "cluster": of}
+
+
+def test_the_ends_from_a_variance_of_0_are_those_by_differences(monkeypatch):
+    # With the slope into the range the ends were up to 0.09 of a standard
+    # normal's scale short, and a search went to a variance of 1.8e308.
+    model = CrowAMSAA.fit(**_clusters(), frailty="gamma", nested=True)
+    assert model.theta_item == 0.0
+    by_slopes = [model.param_cb(p, method="lr") for p in model.parameter_names]
+    monkeypatch.setattr(type(model), "_neg_ll_gradient", lambda self: None)
+    model = CrowAMSAA.fit(**_clusters(), frailty="gamma", nested=True)
+    want = [model.param_cb(p, method="lr") for p in model.parameter_names]
+    np.testing.assert_allclose(by_slopes, want, rtol=1e-9)

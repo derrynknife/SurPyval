@@ -72,6 +72,11 @@ def _of_events(kind: type, at: list, x: npt.NDArray) -> npt.NDArray:
     return np.array([-n * at[1] / at[0], n / at[1] - n * np.log(at[0]) + logs])
 
 
+#: A scale, shape or rate below this has no slope by a formula: the square
+#: that its slope has under the line is past a double's range
+_LEAST = 1e-150
+
+
 def baseline_slopes(
     dist: Any,
     params: npt.ArrayLike,
@@ -82,10 +87,15 @@ def baseline_slopes(
     """The slope in the baseline's ``params`` of ``sum(log_iif(events)) -
     sum(weight * cif(ends))``: by its formula for a power law, a Duane, a
     Cox-Lewis and a constant rate, and by automatic differentiation of these
-    two sums alone for any other (a spline, a user's own)."""
+    two sums alone for any other (a spline, a user's own). ``nan`` where a
+    parameter that is above 0 has all but run to it (1e-150): a search takes
+    differences there, and finds that the likelihood is level, where the
+    slopes led it to an end short of the edge."""
     at = [float(v) for v in np.asarray(params, dtype=float)]
     kind = type(dist)
     known = kind in _OF_CIF
+    if known and kind is not type(CoxLewis) and min(at) < _LEAST:
+        return np.full(len(at), np.nan)
     if kind is type(CoxLewis) and np.any(at[1] * ends > _LATE):
         # (its terms are then infinite, and their product is not)
         known = False
