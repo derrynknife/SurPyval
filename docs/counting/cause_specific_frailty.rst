@@ -28,9 +28,10 @@ its exposure, whatever the types.
 A group of items without an event of some type has no finite coefficient for
 it, and a type whose events all come at the end of what was watched has no
 best shape. Such data are refused, naming the covariate and the event type.
-Of a fit that passes its checks ``maximum`` says ``"not proven"``: the
-likelihood is not known to have one peak alone. The worked example is "Machines that are
-good or bad as a whole" in
+``maximum`` says ``"verified"`` where the fit is proven to be the highest
+point of its likelihood, which is tried at the fit with up to 100 items, and
+``"not proven"`` where it passed its checks without such a proof. The worked
+example is "Machines that are good or bad as a whole" in
 :doc:`../Recurrent Event Regression Modelling with SurPyval`.
 
 .. autoclass:: surpyval.recurrent.competing_risks.regression.cause_specific_frailty.CauseSpecificFrailty

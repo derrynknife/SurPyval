@@ -1,0 +1,6 @@
+/* The theme keeps every table cell on one line, so a table of sentences runs
+   off the page. A table with ``:class: wrap-cells`` breaks its lines. */
+.wy-table-responsive table.wrap-cells th,
+.wy-table-responsive table.wrap-cells td {
+    white-space: normal;
+}

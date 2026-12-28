@@ -35,6 +35,7 @@ import pandas as pd
 import pytest
 
 import surpyval as sp
+from surpyval.utils.no_maximum import quiet_maximum_warnings
 
 matplotlib.use("Agg")
 
@@ -110,10 +111,12 @@ def test_crow_amsaa_example():
 @pytest.mark.filterwarnings("ignore::UserWarning")
 @pytest.mark.parametrize("fitter", RECURRENT, ids=_name)
 def test_recurrent_fit_warns_on_flags_read_as_items(fitter):
-    model, messages = _warned(lambda: fitter.fit(X, C))
+    # (read so, the items have no best Kijima fit, which is not asked here)
+    with quiet_maximum_warnings():
+        model, messages = _warned(lambda: fitter.fit(X, C))
+        before = _unwrapped(type(fitter).fit)(fitter, X, C)
     assert len(messages) == 1, messages
     assert f"{_name(fitter)}.fit:" in messages[0]
-    before = _unwrapped(type(fitter).fit)(fitter, X, C)
     assert _same(model, before)
 
 
@@ -132,10 +135,11 @@ def test_recurrent_fit_is_quiet_when_unambiguous(fitter):
 @pytest.mark.parametrize("fitter", RECURRENT, ids=_name)
 def test_recurrent_fit_from_df(fitter):
     df = pd.DataFrame({"x": X, "c": C, "i": np.ones(len(X), int)})
-    model, messages = _warned(lambda: fitter.fit_from_df(df, "x", "c"))
+    with quiet_maximum_warnings():
+        model, messages = _warned(lambda: fitter.fit_from_df(df, "x", "c"))
+        same = _quiet(lambda: fitter.fit(X, i=C))
     assert len(messages) == 1, messages
     assert "'i_col'" in messages[0] and "c_col=..." in messages[0]
-    same = _quiet(lambda: fitter.fit(X, i=C))
     assert _same(model, same)
     _quiet(lambda: fitter.fit_from_df(df, "x", c_col="c"))
     _quiet(lambda: fitter.fit_from_df(df, "x", "i", "c"))

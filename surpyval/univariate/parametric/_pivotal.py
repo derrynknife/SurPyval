@@ -60,6 +60,7 @@ import numpy.typing as npt
 
 from surpyval.utils.linalg import bootstrap_quantile
 from surpyval.utils.rng import as_generator
+from surpyval.utils.silent_rows import rows_that_tell
 
 #: The default number of simulated fits: ``(n_sim + 1) a`` is a whole
 #: number for every level that is a multiple of 1e-4.
@@ -163,7 +164,7 @@ def _family(model: Any) -> _Family:
             )
         raise _refuse(
             f"are for probability-plotting (how='MPP') fits; this model "
-            f"was {'built' if how == 'given parameters' else 'fitted'} by "
+            f"was {'built' if how.startswith('given') else 'fitted'} by "
             f"{how}",
             instead,
         )
@@ -200,9 +201,13 @@ def _family(model: Any) -> _Family:
     return family
 
 
-def _units(model: Any) -> npt.NDArray:
+def _units(model: Any) -> tuple[npt.NDArray, npt.NDArray]:
     """The censoring of each unit in time order (0 failed, 1 still
-    running), a failure before a suspension at the same time."""
+    running), a failure before a suspension at the same time; and the rank,
+    from zero, at whose time each one is plotted. Suspensions at one time
+    are plotted at one time: that of the last failure there, as at the end
+    of a type II sample, or the first of their own ranks. Tied failures are
+    simulated as untied."""
     data = getattr(model, "data", None)
     if data is None:
         raise _refuse(
@@ -227,10 +232,23 @@ def _units(model: Any) -> npt.NDArray:
             "Fit by maximum likelihood (how='MLE') and use method='lr' or "
             "method='bootstrap'.",
         )
-    x = np.asarray(data["x"], dtype=float)
-    n = np.asarray(data["n"], dtype=int)
+    if t is not None:
+        # (as the fit ranks them)
+        x, c, n, _ = rows_that_tell(
+            model.dist, (data["x"], c, data["n"], t), model.offset
+        )
+    else:
+        x, n = data["x"], data["n"]
+    x, n = np.asarray(x, dtype=float), np.asarray(n, dtype=int)
     order = np.lexsort((c, x))
-    return np.repeat(c[order], n[order])
+    pattern = np.repeat(c[order], n[order])
+    _, first, at = np.unique(
+        np.repeat(x[order], n[order]), return_index=True, return_inverse=True
+    )
+    failed = np.bincount(at, weights=pattern == 0).astype(int)
+    shared = (first + np.maximum(failed - 1, 0))[at]
+    ranks = np.arange(pattern.size)
+    return pattern, np.where(pattern == 0, ranks, shared)
 
 
 @dataclass
@@ -253,13 +271,14 @@ def _design(model: Any, family: _Family) -> _Design:
         plotting_positions,
     )
 
-    pattern = _units(model)
+    pattern, at = _units(model)
     info = getattr(model, "fitting_info", None) or {}
     heuristic = info.get("heuristic", "Nelson-Aalen")
     rr = info.get("rr", "y")
     on_d_is_0 = bool(info.get("on_d_is_0", False))
     size = pattern.size
-    ranks = np.arange(1.0, size + 1.0)
+    # (without the suspensions on the plot, their times make no difference)
+    ranks = 1.0 + (at if on_d_is_0 else np.arange(size))
     x_, _, d, F = plotting_positions(ranks, c=pattern, heuristic=heuristic)
     keep = np.isfinite(x_)
     if not on_d_is_0:

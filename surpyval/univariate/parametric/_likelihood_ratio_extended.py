@@ -53,6 +53,7 @@ from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.univariate.parametric._lr_other_fit import ByPlace, further_side
 from surpyval.univariate.parametric._lr_share_start import ShareStartSearch
 from surpyval.utils.no_maximum import state_of_checks
+from surpyval.utils.rows_as_read import known_to_have_failed
 from surpyval.utils.share_window import FEW_DIGITS, log_alive
 from surpyval.utils.validation import BOUNDS, CB_ON, check_option
 from surpyval.utils.warnings import (
@@ -502,9 +503,9 @@ class ExtendedProblem(LikelihoodProblem):
         """The likelihood at 50 digits of an offset model with no other
         extra parameter (no limited failure proportion, zero inflation or
         hazard ratio): the distribution's of the times less the offset
-        (``precision.parametric_neg_ll``); ``None`` otherwise, or where
+        (``neg_ll_at_50_digits``); ``None`` otherwise, or where
         the family gives no functions at 50 digits."""
-        from surpyval._likelihood_ratio.precision import parametric_neg_ll
+        from ._likelihood_ratio import neg_ll_at_50_digits
 
         e = self.searches
         if (
@@ -514,7 +515,7 @@ class ExtendedProblem(LikelihoodProblem):
             or e.hr != 1.0
         ):
             return None
-        base = parametric_neg_ll(e.dist, e.surv_data)
+        base = neg_ll_at_50_digits(e.dist, e.surv_data)
         if base is None:
             return None
         g, core = e._gamma_idx, list(e._core_idx)
@@ -1058,9 +1059,10 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         for and some did not; ``None`` otherwise."""
         if self._p_idx is None or self._p_idx in self._held:
             return None
-        c = onp.asarray(self.surv_data.c)
-        n = onp.asarray(self.surv_data.n, dtype=float)
-        share = float(n[c != 1].sum() / n.sum())
+        data = self.surv_data
+        n = onp.asarray(data.n, dtype=float)
+        failed = known_to_have_failed(data.c, data.t)
+        share = float(n[failed].sum() / n.sum())
         return share if 0.0 < share < 1.0 else None
 
     def _split(self, phi: npt.NDArray) -> tuple[npt.NDArray, Any, Any, Any]:
@@ -3123,7 +3125,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             return None
         spread = float(onp.ptp(onp.append(x, first)))
         n = onp.asarray(data.n, dtype=float)
-        failed = float(n[onp.asarray(data.c) != 1].sum())
+        failed = float(n[known_to_have_failed(data.c, data.t)].sum())
         rate = onp.log(max(failed, 1.0) / float(onp.sum(n * (x - entry))))
         nll_hat = self._lr_reference_nll()
         share: list[tuple] = [()] if q is None else [(-3.0,), (0.0,), (3.0,)]

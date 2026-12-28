@@ -38,6 +38,9 @@ import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 
+from surpyval.univariate.parametric.distributions.promotion_time import (
+    LR_FAR_LOOKS,
+)
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -48,6 +51,7 @@ from surpyval.utils.aliases import canonical_name
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
 from surpyval.utils.warnings import ignoring_warnings
 
+from .._log_age import name_of_ours, shown_name
 from .._no_maximum import (
     COVARIATES,
     UNPENALISED,
@@ -90,6 +94,8 @@ class PromotionTimeDistribution:
     """A lifetime distribution whose cumulative hazard is bounded: the
     latency's parameters, then ``theta``, with :math:`S(t) =
     \\exp\\{-\\theta F_0(t)\\}`."""
+
+    _LR_FAR_LOOKS = LR_FAR_LOOKS
 
     def __init__(self, latency: Any) -> None:
         self.latency = latency
@@ -196,6 +202,10 @@ class PromotionTimeDistribution:
 
         with ignoring_warnings():
             try:
+                # (where one time explains the failures the fit with a share
+                # is one of few that is not refused, and no better a start)
+                if self.latency._unread_share(data) is not None:
+                    raise ValueError("one time explains the failures")
                 fitted = self.latency._fit_from_surpyval_data(data, lfp=True)
                 params = [float(v) for v in fitted.params]
                 p = float(fitted.lfp_p)
@@ -257,13 +267,12 @@ def _check_latency(latency: Any) -> None:
         ParametricFitter,
     )
 
-    name = getattr(latency, "name", None)
     if not isinstance(latency, ParametricFitter):
         raise ValueError(
             "PromotionTimeCure takes the distribution F0 (Weibull, "
             "LogNormal, ...); got {!r}.".format(latency)
         )
-    if canonical_name(latency) == "Gompertz":
+    if name_of_ours(latency) == "Gompertz":
         raise ValueError(
             "A promotion-time cure model is not available with a Gompertz "
             "F0: with a negative shape the Gompertz's own distribution "
@@ -272,11 +281,11 @@ def _check_latency(latency: Any) -> None:
             "itself a cure model: fit Gompertz (or Distributional(Gompertz)) "
             "instead."
         )
-    if canonical_name(latency) not in LATENCIES:
+    if name_of_ours(latency) not in LATENCIES:
         raise ValueError(
             "A promotion-time cure model is not available with a {} F0: "
             "F0 is one of {} (continuous lifetimes on the positive "
-            "half-line).".format(name, ", ".join(LATENCIES))
+            "half-line).".format(shown_name(latency), ", ".join(LATENCIES))
         )
 
 
@@ -298,6 +307,13 @@ class PromotionTimeCureFitter(DistributionalFitter):
     name_suffix = ""
 
     _shortens = (THETA,)
+
+    def _lr_mp_neg_ll(self, data: Any) -> Any:
+        """The likelihood of ``data`` at 50 digits, for the likelihood-ratio
+        searches, or ``None`` (``_promotion_at_50_digits``)."""
+        from ._promotion_at_50_digits import neg_ll_at_50_digits
+
+        return neg_ll_at_50_digits(self, data)
 
     def _concave(self, data: Any, held: dict) -> Any:
         return _concave.cure(self, data, held, mixture=False)
@@ -336,7 +352,7 @@ class PromotionTimeCureFitter(DistributionalFitter):
     def _model_class(self) -> Any:
         return PromotionTimeCureModel
 
-    def _say_verdict(self, verdict: Any, values: dict) -> None:
+    def _say_verdict(self, verdict: Any, values: dict, data: Any) -> None:
         """As the family's, except where theta runs off towards infinity
         (the cure fraction towards 0), alone or with the latency's
         parameters carrying it there: the data then show no cured
@@ -365,7 +381,7 @@ class PromotionTimeCureFitter(DistributionalFitter):
                 "longer".format(self.dist.latency.name),
             )
             return
-        super()._say_verdict(verdict, values)
+        super()._say_verdict(verdict, values, data)
 
     def _repr_details(self) -> list[str]:
         return [f"{self.dist.latency.name} F0"]

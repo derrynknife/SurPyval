@@ -28,15 +28,22 @@ slope. Prediction is therefore ``S(t | Z) = S_eps(log t + beta'Z)``.
 
 The residual Kaplan-Meier is given an Efron tail-correction (its largest
 residual is treated as an event) so it is a proper distribution and the
-conditional means in step 1 are always finite. The iteration can settle into a
-two-point cycle rather than a fixed point -- a known feature of the estimator
--- which is detected and resolved by averaging the cycle.
+conditional means in step 1 are always finite.
+
+The imputed values change by a jump where two residuals change places, so the
+equations need not have a solution, and the iteration can go round a cycle
+instead of settling -- a known feature of the estimator. Of a cycle of two
+values the middle is reported, with ``converged=False``, unless the middle is
+itself a solution or lies where the equations jump from one side of 0 to the
+other. A warning says how far apart the values are where that is more than
+0.01 standard errors.
 """
 
 from __future__ import annotations
 
 import warnings
-from typing import TYPE_CHECKING, Any
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
@@ -66,6 +73,7 @@ from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
+from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import names_its_missing_bounds, who_takes
 
 from .._aliasing import (
@@ -86,7 +94,7 @@ from ..regression_data import (
 )
 
 
-def _impute(
+def impute_censored(
     Y: npt.NDArray, delta: npt.NDArray, Zbeta: npt.NDArray, w: npt.NDArray
 ) -> npt.NDArray:
     """
@@ -115,7 +123,9 @@ def _impute(
     return np.where(keep, Y, imputed)
 
 
-def _wls_slope(Z: npt.NDArray, Y: npt.NDArray, w: npt.NDArray) -> npt.NDArray:
+def weighted_slope(
+    Z: npt.NDArray, Y: npt.NDArray, w: npt.NDArray
+) -> npt.NDArray:
     """Weighted least-squares slope of ``Y`` on ``Z`` with the intercept
     profiled out by centring (the location stays in the residuals)."""
     wsum = w.sum()
@@ -188,6 +198,25 @@ def bj_covariance(
     return sigma2 * np.linalg.inv(A)
 
 
+#: The values of a cycle that are no further apart than this, in standard
+#: errors, are not warned of: ``converged`` is False all the same
+_QUIET_BELOW = 0.01
+
+
+class _Iteration(NamedTuple):
+    """How the Buckley-James iteration ended."""
+
+    #: The slopes reported
+    beta: npt.NDArray
+    n_iter: int
+    #: Whether they solve the equations, to the tolerance, or lie where these
+    #: jump over 0
+    converged: bool
+    #: The slopes that it went round, one to a row, where it went round a
+    #: cycle and did not converge
+    cycle: "npt.NDArray | None"
+
+
 def _fit_beta(
     Y: npt.NDArray,
     delta: npt.NDArray,
@@ -195,28 +224,104 @@ def _fit_beta(
     w: npt.NDArray,
     tol: float,
     max_iter: int,
-) -> tuple[npt.NDArray, int, bool]:
-    """Run the Buckley-James iteration and return
-    ``(beta, n_iter, converged)``. A two-point cycle is resolved by averaging
-    the cycle."""
-    beta = _wls_slope(Z, Y, w)  # least squares ignoring censoring, as a start
+) -> _Iteration:
+    """Run the Buckley-James iteration. Of a cycle of two values the middle is
+    taken (and of a longer one, or of none, the last value), and it is told
+    whether that is a solution."""
+
+    def step(beta: npt.NDArray) -> npt.NDArray:
+        # one round, less the slopes it began from: 0 at a solution
+        return (
+            weighted_slope(Z, impute_censored(Y, delta, Z @ beta, w), w) - beta
+        )
+
+    beta = weighted_slope(
+        Z, Y, w
+    )  # least squares ignoring censoring, as a start
     history = [beta]
-    converged = False
     for it in range(1, max_iter + 1):
-        imputed = _impute(Y, delta, Z @ beta, w)
-        beta_new = _wls_slope(Z, imputed, w)
+        imputed = impute_censored(Y, delta, Z @ beta, w)
+        beta_new = weighted_slope(Z, imputed, w)
         if np.linalg.norm(beta_new - beta) < tol:
-            beta = beta_new
-            converged = True
-            break
+            return _Iteration(beta_new, it, True, None)
         # Two-cycle detection: the new iterate matches the one before last.
         if len(history) >= 2 and np.linalg.norm(beta_new - history[-2]) < tol:
-            beta = 0.5 * (beta_new + beta)
-            converged = True
-            break
+            ends = np.array([beta_new, beta])
+            middle = 0.5 * (beta_new + beta)
+            if _solves(step, middle, ends[0] - ends[1], tol):
+                return _Iteration(middle, it, True, None)
+            return _Iteration(middle, it, False, ends)
         history.append(beta_new)
         beta = beta_new
-    return beta, it, converged
+    # A longer cycle: the last value is that of some rounds before
+    gone = np.linalg.norm(np.array(history[:-1]) - beta, axis=1)
+    same = np.flatnonzero(gone < tol)
+    cycle = np.array(history[same[-1] + 1 :]) if same.size else None
+    return _Iteration(beta, it, False, cycle)
+
+
+def _solves(
+    step: Callable[[npt.NDArray], npt.NDArray],
+    beta: npt.NDArray,
+    along: npt.NDArray,
+    tol: float,
+) -> bool:
+    """Whether ``beta`` solves the equations, ``step(beta) = 0``, to ``tol``,
+    or they jump over 0 there: whether 0 is on the line, to ``tol``, between
+    what ``step`` is at ``tol`` to either side of it ``along`` a direction."""
+    if np.linalg.norm(step(beta)) < tol:
+        return True
+    by = tol * along / np.linalg.norm(along)
+    a, b = step(beta - by), step(beta + by)
+    way = b - a
+    size = float(way @ way)
+    share = min(max(-float(a @ way) / size, 0.0), 1.0) if size > 0 else 0.0
+    return bool(np.linalg.norm(a + share * way) < tol)
+
+
+def _warn_not_converged(
+    found: _Iteration, kept: npt.NDArray, se: "npt.NDArray | None"
+) -> None:
+    """Say how the iteration ended without a solution: how far apart the
+    values of a cycle are, in each case of the coefficient that moves most
+    for its standard error ``se`` (of the ``kept`` columns). Nothing is said
+    of a cycle within ``_QUIET_BELOW`` of a standard error."""
+    what = "BuckleyJames did not converge: "
+    others = "WeibullAFT or LogNormalAFT, which have a likelihood to maximise."
+    if found.cycle is None:
+        warnings.warn(
+            f"{what}after max_iter={found.n_iter} rounds the coefficients "
+            "still move, and the last ones are reported. A larger max_iter "
+            "may settle it, but the equations need not have a solution; "
+            f"otherwise fit {others}",
+            stacklevel=caller_stacklevel(),
+        )
+        return
+    apart = np.ptp(found.cycle, axis=0)
+    usable = se is not None and bool(np.all((se > 0) & np.isfinite(se)))
+    if usable and se is not None and np.all(apart <= _QUIET_BELOW * se):
+        return
+    j = int(np.argmax(apart / se if usable else apart))
+    size = f"{apart[j]:.2g} apart in coef_{kept[j]}"
+    if usable and se is not None:
+        size += f" ({apart[j] / se[j]:.2g} of its standard error)"
+    count = len(found.cycle)
+    values, taken = (
+        ("back and forth between two values", "their middle is reported")
+        if count == 2
+        else (
+            f"round a cycle of {count} values",
+            "the last of them is reported",
+        )
+    )
+    warnings.warn(
+        f"{what}after {found.n_iter} rounds the coefficients go {values}, "
+        f"up to {size}, and {taken}. None of these solves the equations, "
+        "which need not have a solution. It matters little where the values "
+        "are a small part of a standard error apart; otherwise fit "
+        f"{others}",
+        stacklevel=caller_stacklevel(),
+    )
 
 
 @names_its_missing_bounds
@@ -249,6 +354,8 @@ class BuckleyJamesModel(ResidualAFTModel):
     array([0.9444, 0.8113])
     """
 
+    _optimises = "estimating equations"
+
     #: The name a refusal of a bound gives this model: the fitter that
     #: returns it (#1693), as ``KaplanMeier`` for a ``NonParametric``.
     _bound_label = "BuckleyJames"
@@ -268,7 +375,10 @@ class BuckleyJamesModel(ResidualAFTModel):
     #: residuals and the survival at each.
     _resid: npt.NDArray
     _resid_surv: npt.NDArray
-    #: The iterations the fit took, and whether it converged.
+    #: The iterations the fit took, and whether they came to a solution of
+    #: the estimating equations (or to where these jump over 0). The equations
+    #: need not have one: the iteration then goes round a cycle. False with
+    #: no warning: the values are less than 0.01 standard errors apart.
     n_iter: int
     converged: bool
     #: The Buckley-James estimator solves its estimating equations by
@@ -583,9 +693,9 @@ class BuckleyJamesModel(ResidualAFTModel):
 
         def refit(resample: Resample) -> npt.NDArray:
             idx = resample.drawn
-            g, _, _ = _fit_beta(
+            g = _fit_beta(
                 Y[idx], delta[idx], Z[idx], np.ones(idx.size), 1e-5, 100
-            )
+            ).beta
             # Report in the accelerated-failure sign.
             return expand(-g, kept, p)
 
@@ -698,8 +808,12 @@ class BuckleyJames_(FitterRepr):
         Returns
         -------
         BuckleyJamesModel
-            The fitted model. A warning is raised if the iteration did not
-            converge within ``max_iter``.
+            The fitted model. ``model.converged`` is ``False`` where the
+            iteration did not come to a solution of the estimating equations:
+            they need not have one, and it can go round a cycle. A warning
+            says how far apart the values of the cycle are, or that they
+            still move after ``max_iter`` rounds. False with no warning: the
+            values are less than 0.01 standard errors apart.
 
         Examples
         --------
@@ -767,17 +881,15 @@ class BuckleyJames_(FitterRepr):
         # gamma is the textbook ``log T = gamma'Z + eps`` slope; report its
         # negative so a positive coefficient accelerates failure.
         if kept.size:
-            gamma, n_iter, converged = _fit_beta(
-                Y, delta, Z_k, n_a, tol, max_iter
-            )
+            found = _fit_beta(Y, delta, Z_k, n_a, tol, max_iter)
         else:
             # Every column aliased: nothing to iterate.
-            gamma, n_iter, converged = np.zeros(0), 0, True
-        if not converged:
-            warnings.warn(
-                "Buckley-James did not converge in {} iterations; returning "
-                "the last iterate.".format(max_iter)
-            )
+            found = _Iteration(np.zeros(0), 0, True, None)
+        gamma = found.beta
+        if not found.converged:
+            cov = bj_covariance(Y, delta, Z_k, n_a, gamma)
+            se = None if cov is None else np.sqrt(np.diag(cov))
+            _warn_not_converged(found, kept, se)
 
         # Final residual distribution used for prediction.
         resid, resid_surv, _ = _residual_km(Y - Z_k @ gamma, delta, n_a)
@@ -786,8 +898,8 @@ class BuckleyJames_(FitterRepr):
             expand(-gamma, kept, p),
             resid,
             resid_surv,
-            n_iter,
-            converged,
+            found.n_iter,
+            found.converged,
             (Y, delta, Z_a, n_a),
         )
 

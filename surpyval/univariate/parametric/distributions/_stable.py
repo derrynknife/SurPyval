@@ -18,7 +18,7 @@ from collections.abc import Callable
 from typing import Any
 
 import autograd.numpy as np
-from autograd.extend import defvjp, primitive
+from autograd.extend import defjvp, defvjp, primitive
 from autograd.tracer import getval, isbox
 from scipy.special import erfcx as _sc_erfcx
 
@@ -33,8 +33,11 @@ _LN2 = float(np.log(2.0))
 _LOG_SMALL = -20.0
 # Above this z the normal hazard is its asymptotic series (normal_hazard).
 _Z_MILLS = 100.0
-_TINY = float(np.finfo(float).tiny)
 _HUGE = float(np.finfo(float).max)
+# A ratio below this is taken through the logs: the derivatives that
+# autograd takes of its log divide by its square, and those of a density's
+# power, beta - 1, by up to its cube, which is 0 to a floating-point number.
+_SMALL_RATIO = 1e-100
 
 
 def _value(x: Any) -> Any:
@@ -55,11 +58,27 @@ def _squares(scale: Boxable) -> bool:
 def ratio_power(x: Numeric, scale: Boxable, power: Boxable) -> Boxable:
     r"""
     :math:`(x / s)^p`, through the logs where the square of :math:`s` cannot
-    be held (:func:`_squares`), so that its derivatives have their digits, and
-    so that it is not inf where only :math:`x / s` overflows.
+    be held (:func:`_squares`) or the cube of :math:`x / s`, so that its
+    derivatives have their digits, and so that it is not inf where only
+    :math:`x / s` overflows.
     """
     if _squares(scale):
-        return (x / scale) ** power
+        age, size = _value(x), _value(scale)
+        # (one comparison is enough for nearly every call)
+        if age.size and age.min() > _SMALL_RATIO * size.max():
+            return (x / scale) ** power
+        with np.errstate(all="ignore"):
+            ratio = age / size
+        small = (ratio < _SMALL_RATIO) & (age > 0.0)
+        if not np.any(small):
+            return (x / scale) ** power
+        x_in = np.where(small, scale + np.zeros_like(ratio), x)
+        x_small = np.where(small, x, 1.0)
+        return np.where(
+            small,
+            np.exp(power * (np.log(x_small) - np.log(scale))),
+            (x_in / scale) ** power,
+        )
     age = _value(x)
     after = age > 0.0
     if np.all(after):
@@ -78,13 +97,14 @@ def log_ratio(x: Numeric, scale: Boxable) -> Boxable:
     :math:`\ln(x / s)` for :math:`x, s > 0`: the log of the rounded ratio
     where that is a normal double (one rounding, however close
     :math:`x` is to :math:`s`), and :math:`\ln x - \ln s` where the ratio
-    under- or overflows, or the square of :math:`s` does (:func:`_squares`).
+    overflows or is below ``_SMALL_RATIO``, or the square of :math:`s`
+    under- or overflows (:func:`_squares`).
     """
     if not _squares(scale):
         return np.log(x) - np.log(scale)
     with np.errstate(over="ignore", under="ignore"):
         ratio = x / scale
-    normal = (ratio > _TINY) & (ratio < _HUGE)
+    normal = (ratio > _SMALL_RATIO) & (ratio < _HUGE)
     if np.all(normal):
         return np.log(ratio)
     # autograd's ``where`` does not unbroadcast its gradient, so the
@@ -135,14 +155,55 @@ def log1mexp(r: Boxable, log_r: Boxable) -> tuple[Boxable, Boxable]:
     return value, ratio
 
 
+@primitive
+def _logistic_times(g: Boxable, z: Boxable) -> Boxable:
+    """``g`` times the logistic function of ``z``, step for step as autograd
+    took it from the formula of :func:`softplus`, whose derivative it is: the
+    searches of a GeneralizedF beside its limit, where the terms are 1e8
+    times their sum, end elsewhere if its last bits change."""
+    size = np.abs(z)
+    e = np.exp(-size)
+    whole = g * np.where(z > 0, 1.0, np.where(z == 0, 0.5, 0.0))
+    # (z over its size, and not its sign, which rounds otherwise)
+    return whole - g / (1.0 + e) * e * z / np.where(size > 0, size, 1.0)
+
+
+def _logistic_slope(z: Boxable) -> Boxable:
+    """The slope of the logistic function."""
+    return _logistic_times(_logistic_times(1.0, z), -z)
+
+
+defvjp(
+    _logistic_times,
+    lambda ans, g, z: lambda h: _logistic_times(h, z),
+    lambda ans, g, z: lambda h: h * g * _logistic_slope(z),
+)
+defjvp(
+    _logistic_times,
+    lambda h, ans, g, z: _logistic_times(h, z),
+    lambda h, ans, g, z: h * g * _logistic_slope(z),
+)
+
+
+@primitive
 def softplus(z: Boxable) -> Boxable:
     r"""
     :math:`\log(1 + e^{z})`, without overflow for large :math:`z` and
     without rounding to 0 for very negative :math:`z` (where it is
     :math:`e^{z}`). ``-softplus(-z)`` is the log of the logistic function
     :math:`1 / (1 + e^{-z})`.
+
+    Its derivative is that function, and is given to autograd: taken through
+    the ``abs`` and the ``maximum`` of the formula the second derivative was
+    0, not 1/4, at :math:`z = 0`, an age at the very middle of a logistic
+    law, and lost its digits beside it (#2364).
     """
     return np.maximum(z, 0.0) + np.log1p(np.exp(-np.abs(z)))
+
+
+# (forward mode too, which the bounds take their gradients by)
+defvjp(softplus, lambda ans, z: lambda g: _logistic_times(g, z))
+defjvp(softplus, lambda g, ans, z: _logistic_times(g, z))
 
 
 @primitive

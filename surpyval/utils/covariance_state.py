@@ -17,6 +17,7 @@ from typing import Any, TypeVar
 
 import numpy as np
 
+from surpyval.utils import _value_method
 from surpyval.utils.validation import bound_owner, not_a_caller
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -88,7 +89,11 @@ def says_its_state(method: F) -> F:
         maximum = getattr(self, "maximum", None)
         if maximum not in NOT_AT_A_MAXIMUM:
             return out
-        caller = os.path.abspath(sys._getframe(1).f_code.co_filename)
+        frame = sys._getframe(1)
+        if frame.f_globals.get("__name__") == _value_method.__name__:
+            # (called through ``value_method``: by whoever called that)
+            frame = frame.f_back or frame
+        caller = os.path.abspath(frame.f_code.co_filename)
         own = caller.startswith(_PACKAGE) and not caller.startswith(_TESTS)
         if own or np.isnan(np.asarray(out, dtype=float)).any():
             return out

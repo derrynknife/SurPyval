@@ -1011,6 +1011,7 @@ def test_a_hazard_that_falls_after_all_is_searched_as_before():
             )
 
 
+@pytest.mark.usefixtures("searched_for")
 @pytest.mark.parametrize(
     "fitter",
     [

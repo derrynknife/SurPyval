@@ -169,7 +169,16 @@ def test_the_likelihood_climbed_is_one(counted):
     assert model.maximum in ("unverified", "no finite maximum")
 
 
-def test_a_fit_whose_grid_is_held_says_so():
+def test_a_fit_whose_grid_is_held_says_so(monkeypatch):
+    # (from its first start alone, and with few nodes: from better rates these
+    # data's fit ends higher, 29.00 for 29.44, and needs no large grid)
+    from surpyval.multistate import _panel_likelihood
+
+    monkeypatch.setattr(
+        ParametricPanelMultiState, "_middle_starts", lambda *a: []
+    )
+    monkeypatch.setattr(_panel_likelihood, "MOST_NODES", 12)
+    monkeypatch.setattr(_panel_likelihood, "_OF_A_PATTERN", 12)
     data = _resampled(
         "ParametricPanelMultiState", np.random.default_rng([77, 5]), 1
     )

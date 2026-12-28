@@ -4,6 +4,7 @@ import warnings
 from collections import namedtuple
 from collections.abc import Callable
 from copy import copy, deepcopy
+from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
 import autograd.numpy as np
@@ -63,7 +64,9 @@ from surpyval.utils.no_maximum import (  # noqa: F401 (re-exported)
 )
 from surpyval.utils.record_predict import PredictsRecordsMixin
 from surpyval.utils.rng import as_generator
+from surpyval.utils.rows_as_read import rows_as_read
 from surpyval.utils.shapes import keeps_query_shape, numeric_array
+from surpyval.utils.silent_rows import says_nothing
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.units import axis_label, normalise_unit
 from surpyval.utils.validation import (
@@ -89,9 +92,11 @@ from surpyval.utils.warnings import (
 )
 
 from . import _hazard_ratio as _hr
+from . import _other_peaks as _peaks
 from ._likelihood_ratio import LikelihoodRatioMixin
 from ._lr_constant_chance import infinite_ends
 from ._moments import shifted_moment
+from ._optima import HasOptimaMixin
 from ._residual_means import horizons, refuse_discrete
 from .probability_plotting import (
     adjust_heuristic,
@@ -291,13 +296,15 @@ def _offset_upper(data: dict, zi: bool) -> float:
     does. Data with no
     such value (all right censored) keep the smallest value of all."""
     x = np.asarray(data["x"], dtype=float)
-    c = np.asarray(data["c"])
-    upper = x[:, -1] if x.ndim == 2 else x
+    # (a unit still running that is known to fail by its right truncation
+    # caps the offset there, as the interval that it is)
+    _, upper, c = rows_as_read(x, data["c"], data.get("t"))
     constrains = c != 1
     if zi:
         # (with zero inflation a left-censoring time from 0 on is met by the
         # mass at 0 whatever the offset)
-        constrains &= ~((c == 0) & (upper == 0)) & ((c != -1) | (upper < 0))
+        found = onp.asarray(data["c"]) == -1
+        constrains &= ~((c == 0) & (upper == 0)) & (~found | (upper < 0))
     if np.any(constrains):
         return float(np.min(upper[constrains]))
     everything = x[x != 0] if zi else x
@@ -733,12 +740,19 @@ _MAXIMUM_NOTES = {
         "estimates,"
         "\n                      and nothing is wrong with your data."
     ),
+    "no highest support": (
+        "local. With the ends of the support estimated the"
+        "\n                      likelihood has no highest point. These are "
+        "the sensible"
+        "\n                      estimates, and nothing is wrong with your "
+        "data."
+    ),
     "unverified": (
         "unverified -- not shown to be a maximum of the likelihood; "
         "check the fit (see the warning raised by fit)"
     ),
     "no finite maximum": (
-        "none finite -- a parameter runs off to a limit of its range; "
+        "none found -- a parameter runs off to a limit of its range; "
         "the values are where the search stopped"
     ),
 }
@@ -827,9 +841,33 @@ def _crossing_out(
     return way * float(np.exp(y)), met
 
 
+class _WorkedOutLater:
+    """An attribute of a :class:`Parametric` that a fit may leave until it
+    is first asked for (``Parametric._later``); one with none of these does
+    not have it."""
+
+    def __set_name__(self, owner: type, name: str) -> None:
+        self.name = name
+
+    def __get__(self, model: Any, owner: Any = None) -> Any:
+        if model is None:
+            return self
+        model._work_out_the_rest()
+        try:
+            return model.__dict__[self.name]
+        except KeyError:
+            raise AttributeError(
+                f"{type(model).__name__!r} object has no attribute "
+                f"{self.name!r}",
+                name=self.name,
+                obj=model,
+            ) from None
+
+
 class Parametric(
     ParameterBoundsMixin,
     LikelihoodRatioMixin,
+    HasOptimaMixin,
     InformationCriteriaMixin,
     DiagnoseMixin,
     SerialisableMixin,
@@ -853,7 +891,9 @@ class Parametric(
 
         - ``"verified"``: a maximum-likelihood fit proven to be the
           maximum over every parameter value (``maximum_gap`` is the most
-          it can be short by), or exact (a closed form);
+          it can be short by), or exact (a closed form); or a fit by
+          ``how="MPS"`` proven to have the highest product of spacings,
+          which is not the likelihood's maximum;
         - ``"not proven"``: a maximum-likelihood fit that passes every
           check made at it (a zero gradient and a positive-definite
           Hessian), as any peak does. SurPyval has no proof, for this
@@ -863,9 +903,10 @@ class Parametric(
           known to be higher elsewhere: a limit of the family fits better
           than an ExpoWeibull, or than a BirnbaumSaunders on truncated
           data, and the fit warned so; or the likelihood has no highest
-          point, as with an offset on most families, for a mixture and
-          for some additive hazards regressions, where the peak found is
-          the usual estimate and the printout says so;
+          point, as with an offset on most families, for a mixture, for
+          most Beta4 fits and for some additive hazards regressions,
+          where the peak found is the usual estimate and the printout
+          says so;
         - ``"unverified"``: a maximum-likelihood fit whose search did not
           end at a point that passes those checks; the parameters are the
           best point it found, and the fit warned so;
@@ -874,9 +915,9 @@ class Parametric(
           off to a limit of its range); the fit warned "No finite
           maximum", and the parameters are where the search stopped;
         - ``"not applicable"``: the parameters do not come from
-          maximising the likelihood -- a fit by ``how="MPS"``, ``"MSE"``,
-          ``"MPP"`` or ``"MOM"``, ``fit_from_ecdf``, or a model built
-          with ``from_params``;
+          maximising the likelihood -- a fit by ``how="MPS"`` (but for
+          those above), ``"MSE"``, ``"MPP"`` or ``"MOM"``,
+          ``fit_from_ecdf``, or a model built with ``from_params``;
         - ``"unknown"``: a maximum-likelihood fit restored from a
           dictionary saved before the attribute existed.
 
@@ -894,8 +935,9 @@ class Parametric(
         mean of 1. ``None`` where there is no proof: for a family or
         data whose log-likelihood is not known to be concave or to have one
         peak at most, for data with no maximum, and for a fit by another
-        method. "Proof of the maximum" in the user guide's chapter on
-        parametric estimation says which fits are proven, and how.
+        method. For a ``"verified"`` fit by ``how="MPS"`` it is of the log of
+        the product of spacings. "Proof of the maximum" in the user guide's
+        chapter on parametric estimation says which fits are proven, and how.
     hess_inv : ndarray
         The inverse Hessian of the negative log-likelihood at the fitted
         parameters, the distribution's parameters' block (the curvature
@@ -947,6 +989,8 @@ class Parametric(
     #: Whether ``maximum`` is ``"local maximum"`` because the likelihood has
     #: no upper limit, whatever the data (``fitters.no_ceiling``)
     _no_highest_point: bool = False
+    #: What :attr:`other_peaks` lists
+    _other_peaks: tuple[_peaks.OtherPeak, ...] = ()
     gamma: float
     #: The limited-failure proportion, the proportion that ever fails
     #: (1 without ``lfp=True``). It was ``p`` before v0.23 (#608).
@@ -974,8 +1018,13 @@ class Parametric(
     weighted: bool = False
     #: The effective sample size of the weights of a weighted fit.
     effective_n: float | None = None
-    surv_data: SurpyvalData
-    fitting_info: dict[str, Any]
+    #: What a fit without a search leaves until it is asked for: the two
+    #: below, for a fit that has them (``fitters.mle.LaterResult``).
+    _later: Callable[[], dict[str, Any]] | None = None
+    #: The scale of the search, and its start on that scale.
+    fitting_info = _WorkedOutLater()
+    #: The result of the search.
+    res = _WorkedOutLater()
     optimizer: str
     maximum: str
     tl: Any
@@ -1053,6 +1102,17 @@ class Parametric(
 
         self.bounds = bounds
         self.param_map = param_map
+
+    def _work_out_the_rest(self) -> None:
+        """Set the attributes that the fit left until they are asked for
+        (``_later``), but for those set by hand since."""
+        later = self._later
+        if later is not None:
+            # (kept until they are there, for another thread that asks; and
+            # nothing else is written, which another may just have set)
+            for name, value in later().items():
+                self.__dict__.setdefault(name, value)
+            self.__dict__.pop("_later", None)
 
     @classmethod
     def from_dict(cls, model_dict: dict) -> Parametric:
@@ -1201,6 +1261,8 @@ class Parametric(
         # for any other.
         out.maximum = restored_maximum(model_dict, out.maximum)
         out.maximum_gap = restored_gap(model_dict)
+        out._other_peaks = _peaks.from_entry(model_dict)
+        out._restore_optima(model_dict)
         out._no_highest_point = bool(model_dict.get("no_highest_point"))
         # Whether the fit had no maximum, so that the bounds of a model
         # restored without its data refuse (#1862); a dict written before
@@ -1347,13 +1409,15 @@ class Parametric(
         # the same model, so it needs no newer schema.
         out["maximum"] = self.maximum
         out.update(gap_entry(self.maximum_gap))
+        out.update(self._optima_to_save(with_data and self.data is not None))
         out.update(
             {"no_highest_point": True} if self._no_highest_point else {}
         )
         # The plotting options of a probability-plotting fit, which its
         # pivotal bounds refit simulated samples with (with the data).
-        info = getattr(self, "fitting_info", None) or {}
-        if self.method == "MPP" and "rr" in info:
+        plotted = self.method == "MPP"
+        info = (getattr(self, "fitting_info", None) if plotted else {}) or {}
+        if "rr" in info:
             out["mpp_options"] = {
                 "heuristic": str(info["heuristic"]),
                 "rr": str(info["rr"]),
@@ -1603,7 +1667,9 @@ class Parametric(
 
     def __getstate__(self) -> dict:
         # The bootstrap refits are a cache, rebuilt on demand (#645), as
-        # are the likelihood-ratio bounds' (the mixin's own)
+        # are the likelihood-ratio bounds' (the mixin's own). What the fit
+        # left until it is asked for is kept as any other does.
+        self._work_out_the_rest()
         state = super().__getstate__()
         state.pop("_bootstrap_refits", None)
         state.pop("_pivotal_draws", None)
@@ -1882,6 +1948,11 @@ class Parametric(
         params, slope = rescale.moved(self.params, roles, d)
         out.params = params
         out._name_params()
+        out._other_peaks = tuple(
+            peak._replace(params=rescale.moved(peak.params, roles, d)[0])
+            for peak in self._other_peaks
+        )
+        out._optima_of = np.array(params, dtype=float)
         if self.offset:
             out.gamma = float(self.gamma) / d
             upper = out.bounds[out.param_map["gamma"]][1]
@@ -1901,7 +1972,58 @@ class Parametric(
         elif getattr(out, "_neg_ll", None) is not None:
             del out._neg_ll
             out._no_likelihood_reason = rescale.NO_LIKELIHOOD
+        # (the same fit in another unit: what is proven of it holds)
+        out._keep_proven(anew=True)
         return out
+
+    @property
+    def other_peaks(self) -> list[_peaks.OtherPeak]:
+        """The other peaks of the likelihood that are known, the highest
+        first: the ``params`` of each, and how far its log-likelihood is
+        ``below`` the fit's.
+
+        They are looked for in a maximum-likelihood fit of a Weibull, Gumbel,
+        GumbelLEV, Gompertz, Normal, LogNormal, Logistic or LogLogistic to
+        truncated data for which one peak is not proven, with every parameter
+        free and no option. An empty list says that none is known, not that
+        there is none. The fit warns of a peak that the data cannot tell from
+        its own. To compare what they say of the life, call
+        ``model.solution.compare()``; for anything else ask a model of the
+        other's parameters, as below. For a fit by ``how="MPS"`` in a window
+        they are those of the product of spacings.
+
+        Examples
+        --------
+        Units found failed or still running, some of them only in the data
+        because they failed in a window:
+
+        >>> import warnings
+        >>> import surpyval as surv
+        >>> inf = float("inf")
+        >>> with warnings.catch_warnings():
+        ...     warnings.simplefilter("ignore")
+        ...     model = surv.Weibull.fit(
+        ...         x=[[5, 5], [10, 10], [10, 10], [150, 150], [5, 250],
+        ...            [5, 250], [5, 5], [10, 10]],
+        ...         c=[-1, -1, -1, -1, 2, 2, 1, 1],
+        ...         n=[2, 20, 4, 60, 12, 7, 65, 30],
+        ...         tl=[0, 0, 0, 0, 0, 2, 2, 2],
+        ...         tr=[600, 30, 600, 600, 600, inf, inf, inf],
+        ...     )
+        >>> model.params.round(2)
+        array([36.23,  0.91])
+        >>> for peak in model.other_peaks:
+        ...     print(peak.params.round(2), round(peak.below, 2))
+        [679.47   0.13] 0.69
+        [11.24  4.58] 4.82
+
+        What the two say of the share that is alive at 100:
+
+        >>> other = surv.Weibull.from_params(model.other_peaks[0].params)
+        >>> float(model.sf(100).round(3)), float(other.sf(100).round(3))
+        (0.081, 0.458)
+        """
+        return list(self._other_peaks)
 
     def _rescale_data_into(self, out: Parametric, d: float) -> None:
         """Give ``out``, this model on a clock ``d`` times slower, this
@@ -2463,7 +2585,8 @@ class Parametric(
             )
             maximum = getattr(self, "maximum", None)
             if self._no_highest_point:
-                maximum = "no highest point"
+                of = "point" if self.offset else "support"
+                maximum = f"no highest {of}"
             if maximum in _MAXIMUM_NOTES:
                 out += f"\nMaximum             : {_MAXIMUM_NOTES[maximum]}"
             if self._no_highest_point and not (self.lfp or self.zi):
@@ -2592,8 +2715,9 @@ class Parametric(
         else:
             cov = self._covariance
         # (a probability's comes from its counts, and is nan on purpose
-        # where every outcome is the same)
-        if self._event_counts is None:
+        # where every outcome is the same, as it is for a parameter at the
+        # end of its range)
+        if self._event_counts is None and not self._at_an_end:
             checks.refuse_unusable(cov)
             checks.warn_of_the_fit(self)
         return cov
@@ -2802,7 +2926,9 @@ class Parametric(
           Carlo pivotal bound, from the fits of ``n_sim`` standard
           samples of the same size and rank pattern by the same
           regression. Exact for complete and type II censored samples,
-          up to Monte Carlo error; approximate with other censoring.
+          up to Monte Carlo error (after a fit with ``on_d_is_0=True``,
+          if the suspensions carry the age of the last failure);
+          approximate with other censoring.
         - ``"exact"`` -- a closed-form interval that holds its level at
           every sample size, where the data give a pivot with a known law
           (#1639). For an ``Exponential``, a ``Rayleigh`` and a
@@ -2975,7 +3101,18 @@ class Parametric(
             warn_past_tested(
                 alpha_ci, "lr", lambda: advice(self, name, alpha_ci, bound)
             )
-            return self._param_cb_lr(name, alpha_ci, bound)
+            found = self._param_cb_lr(name, alpha_ci, bound)
+            if self._other_peaks:
+                i = list(self.dist.parameter_names).index(name)
+                _peaks.warn_if_left_out(
+                    self,
+                    found,
+                    lambda m: m.params[i],
+                    name,
+                    alpha_ci,
+                    bound,
+                )
+            return found
         kind = self._boot_kind(method)
         if kind:
             check_option("bound", bound, BOUNDS)
@@ -3164,18 +3301,28 @@ class Parametric(
             f"Unknown parameter {name!r}; expected one of {valid}"
         )
 
-    def _ensure_surv_data(self) -> None:
-        """Make ``surv_data`` available for the likelihood-ratio bounds.
+    @cached_property
+    def surv_data(self) -> SurpyvalData:  # type: ignore[override]
+        """The data of the fit, which gives them. A model restored from a
+        dictionary written with ``to_dict(with_data=True)`` holds the same
+        as its ``x``, ``c``, ``n`` and ``t`` arrays, and they are rebuilt from
+        those when first asked for, by whichever method. A model without its
+        data has no such attribute."""
+        data = getattr(self, "data", None)
+        if data is None:
+            raise AttributeError("this model does not have its data")
+        return SurpyvalData(
+            x=data["x"],
+            c=data["c"],
+            n=data["n"],
+            t=data["t"],
+            w=data.get("w"),
+        )
 
-        A fitted model holds it; a model restored from a dictionary
-        written with ``to_dict(with_data=True)`` holds the same data as
-        its ``x``, ``c``, ``n`` and ``t`` arrays, so the ``SurpyvalData``
-        is rebuilt from those. Only without the data at all is there
-        nothing to profile.
-        """
-        if hasattr(self, "surv_data"):
-            return
-        if self.data is None:
+    def _ensure_surv_data(self) -> None:
+        """Refuse a likelihood-ratio bound of a model without its data
+        (``surv_data``): there is nothing to profile."""
+        if not hasattr(self, "surv_data"):
             raise ValueError(
                 "Likelihood-ratio bounds need the original data, which this "
                 "model does not have (it was built from parameters, or "
@@ -3183,12 +3330,6 @@ class Parametric(
                 "with to_dict(with_data=True) to keep them); use "
                 "method='wald' (which uses the stored covariance)."
             )
-        self.surv_data = SurpyvalData(
-            x=self.data["x"],
-            c=self.data["c"],
-            n=self.data["n"],
-            t=self.data["t"],
-        )
 
     def _no_maximum(self) -> tuple[str, str] | None:
         """Why this fit has no bounds of any kind because it is not a
@@ -3245,6 +3386,23 @@ class Parametric(
             return ""
         return "method='lr'"
 
+    @property
+    def _at_an_end(self) -> str:
+        """The parameter whose best value is the end of its range, with that
+        (``"p = 1"``), of a family that has a law there
+        (``_law_at_end``); ``""`` for any other fit."""
+        if (
+            self.maximum != "verified"
+            or getattr(self.dist, "_law_at_end", None) is None
+        ):
+            return ""
+        for name, value, ends in zip(
+            self.dist.parameter_names, self.params, self.dist.bounds
+        ):
+            if value in ends and value == self.dist._law_at_end:
+                return f"{name} = {value:g}"
+        return ""
+
     def _zeros_apart(self) -> bool:
         """Whether the likelihood of a zero-inflated fit is
         ``f0 ** zeros * (1 - f0) ** others`` times a factor without ``f0``:
@@ -3296,6 +3454,9 @@ class Parametric(
         ``from_params``). Without an offset these are the core-parameter
         indices; the likelihood-ratio bounds that read them as such reject
         offset models."""
+        if self._later is not None and "fitting_info" not in self.__dict__:
+            # (a fit that left its start for later has every one free)
+            return set()
         info = getattr(self, "fitting_info", None) or {}
         return set(info.get("fixed_idx", []) or [])
 
@@ -4198,6 +4359,15 @@ class Parametric(
                 out = np.exp(-Hd)
                 if bound == "two-sided":
                     out = out[:, ::-1]
+        if self._other_peaks and self._is_lr("cs_cb", method, bootstrap=True):
+
+            def of(m: Any) -> npt.NDArray:
+                H = m.Hf(xs[inside] + gs[inside]) - m.Hf(gs[inside])
+                return {"Hf": H, "ff": -np.expm1(-H), "sf": np.exp(-H)}[on]
+
+            _peaks.warn_if_left_out(
+                self, out[inside], of, f"{on} over the window", alpha_ci, bound
+            )
         if bound != "two-sided":
             return out[:, 0].reshape(shape)[()]
         return out.reshape(shape + (2,))
@@ -4606,14 +4776,11 @@ class Parametric(
         if self.lfp_p < 1 and not defective:
             # A fraction 1 - p never fails, so E[T] is infinite (#404).
             return np.inf
-        if not hasattr(self, "_mean"):
-            # Defective mean: the zero-inflated mass f0 sits at 0 and
-            # contributes nothing, so the continuous part carries (p - f0)
-            # — ``p`` alone ignored f0 (#256).
-            self._mean = (self.lfp_p - self.f0) * (
-                self.dist.mean(*self.params) + self.gamma
-            )
-        return self._mean
+        # The zero-inflated mass f0 sits at 0 and contributes nothing,
+        # so the continuous part carries (p - f0) (#256).
+        return (self.lfp_p - self.f0) * (
+            self.dist.mean(*self.params) + self.gamma
+        )
 
     def var(self, defective: bool = False) -> float:
         r"""
@@ -4991,7 +5158,16 @@ class Parametric(
                 "lr",
                 lambda: function_advice(self, on, t, alpha_ci, bound),
             )
-            return self._cb_lr(t, on, alpha_ci, bound)
+            found = self._cb_lr(t, on, alpha_ci, bound)
+            _peaks.warn_if_left_out(
+                self,
+                found,
+                lambda m: getattr(m, {"R": "sf", "F": "ff"}.get(on, on))(t),
+                on,
+                alpha_ci,
+                bound,
+            )
+            return found
         kind = self._boot_kind(method)
         if kind:
             if not 0 < alpha_ci < 1:
@@ -5219,7 +5395,16 @@ class Parametric(
 
             instead = function_advice(self, "quantile", probs, alpha_ci, bound)
             with bound_as_asked(instead=instead):
-                return self._lr_summary("qf", probs, alpha_ci, bound)
+                found = self._lr_summary("qf", probs, alpha_ci, bound)
+            _peaks.warn_if_left_out(
+                self,
+                found,
+                lambda m: m.qf(probs),
+                "the quantile",
+                alpha_ci,
+                bound,
+            )
+            return found
         if kind:
             from . import _bootstrap
 
@@ -5349,6 +5534,9 @@ class Parametric(
             warn_past_tested(alpha_ci, "lr", lambda: instead)
             with bound_as_asked(instead=instead):
                 out = self._lr_summary("mean", [None], alpha_ci, bound)
+            _peaks.warn_if_left_out(
+                self, out, lambda m: m.mean(), "the mean", alpha_ci, bound
+            )
             return out[0]
         ctx = self._cb_context()
 
@@ -5556,6 +5744,14 @@ class Parametric(
                 found = self._lr_summary(
                     "mrl", t[ok], alpha_ci, bound, scale=log_scale
                 )
+                _peaks.warn_if_left_out(
+                    self,
+                    found,
+                    lambda m: m.mrl(t[ok]),
+                    "the mean residual life",
+                    alpha_ci,
+                    bound,
+                )
             elif kind := self._boot_kind(method):
                 from . import _bootstrap
 
@@ -5652,7 +5848,12 @@ class Parametric(
                 "dict saved without its data -- save it with "
                 "to_dict(with_data=True) to keep them). Give tau."
             )
-        x = onp.asarray(self.data["x"], dtype=float)
+        # (the last time by which a unit is known to have failed, too)
+        x = onp.concatenate(
+            rows_as_read(self.data["x"], self.data["c"], self.data.get("t"))[
+                :2
+            ]
+        )
         x = x[onp.isfinite(x)]
         if not x.size:
             raise ValueError(
@@ -5773,8 +5974,9 @@ class Parametric(
         Parameters
         ----------
         tau : scalar, optional
-            The horizon. Defaults to the largest observed time, as for
-            the non-parametric models; a model with no data needs it.
+            The horizon. Defaults to the largest observed time (or the
+            last by which a unit is known to have failed), as for the
+            non-parametric models; a model with no data needs it.
             Unlike theirs, a ``tau`` past the data is allowed: the
             fitted distribution extrapolates.
         alpha_ci : scalar, optional
@@ -5857,7 +6059,7 @@ class Parametric(
         Parameters
         ----------
         tau : array like or scalar, optional
-            The horizons. Defaults to the largest observed time.
+            The horizons. Defaults to that of :meth:`rmst`.
         alpha_ci : scalar, optional
             The level of significance at which the bound will be computed.
             Defaults to 0.05.
@@ -5930,6 +6132,14 @@ class Parametric(
                         scale=self._rmst_scale(float(tau_i)),
                     )
                     out[i] = onp.ravel(found)
+            _peaks.warn_if_left_out(
+                self,
+                out,
+                lambda m: m._rmst_values(t),
+                "the restricted mean",
+                alpha_ci,
+                bound,
+            )
         elif kind := self._boot_kind(method):
             from . import _bootstrap
 
@@ -5993,6 +6203,13 @@ class Parametric(
         own = self._lr_closed_form(kind, args, alpha_ci, bound)
         if own is not None:
             return own
+        found, left = self._lr_solved(kind, args, alpha_ci, bound)
+        if not left.all():
+            if left.any():
+                found[left] = self._lr_summary(
+                    kind, np.asarray(args)[left], alpha_ci, bound, scale
+                )
+            return found
         fns: list[Callable[..., Any]]
         if extended is None:
             ends = self._lr_infinite_ends(kind, args, alpha_ci, bound)
@@ -7560,7 +7777,13 @@ class Parametric(
         # The observed failures -- exact, left- or interval-censored --
         # falling back to the units when there is none; the rule every
         # model's BIC and AIC_c share (ic_sample_size).
-        return ic_sample_size(self.data["c"], self.data["n"])
+        c, n, t = (self.data.get(name) for name in ("c", "n", "t"))
+        silent = None
+        if t is not None:
+            silent = says_nothing(
+                self.data["x"], c, t, self.dist, self.offset, self.zi
+            )
+        return ic_sample_size(c, n, t=t, silent=silent)
 
     def get_plot_data(
         self,

@@ -6,6 +6,7 @@ import numpy.typing as npt
 from autograd import hessian, value_and_grad
 from scipy.optimize import OptimizeResult, minimize
 
+from surpyval.utils.covariates import in_age_units
 from surpyval.utils.warnings import ignoring_warnings
 
 
@@ -548,13 +549,25 @@ def search_floor(model: Any) -> npt.NDArray:
     x = x[np.isfinite(x)]
     spread = float(np.std(x)) if x.size > 1 else 0.0
     unbounded_floor = min(spread, 1.0) if spread > 0 else 1.0
-    return np.array(
+    free = [i for i in range(len(bounds)) if i not in fixed_idx]
+    floor = np.array(
         [
-            unbounded_floor if (low is None and upp is None) else 1.0
-            for i, (low, upp) in enumerate(bounds)
-            if i not in fixed_idx
+            unbounded_floor if tuple(bounds[i]) == (None, None) else 1.0
+            for i in free
         ]
     )
+    # A Gompertz's shape is a rate, and has the ages' unit (#2374), but on
+    # right-truncated data: there the unit can decide at which of two peaks,
+    # or at a limit, the search ends (#2385). Nor in a fit that a regression
+    # on such data starts from, which can be to the ages alone
+    t = model.data["t"]
+    right = t is not None and np.any(np.isfinite(np.asarray(t)[:, 1]))
+    if right or not getattr(model.dist, "_looks_for_both", True):
+        return floor
+    first = 1 if model.offset else 0
+    at = [i - first if i >= first else len(bounds) for i in free]
+    unit = in_age_units(np.ones(len(free)), model.dist, at, x)
+    return np.where(unit != 1.0, unit, floor)
 
 
 def offset_step(x: npt.ArrayLike) -> float:
@@ -761,6 +774,19 @@ def inv_rev_adj_relu(x: npt.NDArray) -> Any:
     return np.where(x < -1, -x - 1, np.log(-x))
 
 
+#: From here on the slope of ``tanh``, ``1 / cosh(t) ** 2``, is 0 in floats
+_LEVEL = 355.6
+
+
+def _tanh(t: Any) -> Any:
+    """``tanh(t)``, with a second derivative however large ``t`` is: autograd's
+    is ``inf / inf`` from 710 on, where ``cosh`` overflows. A parameter that is
+    best on one of its limits is searched as far out as rounding takes it, and
+    one nan in the Hessian hides what the other parameters do."""
+    level = np.abs(t) > _LEVEL
+    return np.where(level, np.sign(t), np.tanh(np.where(level, 0.0, t)))
+
+
 class ParameterMap:
     """One parameter's map to the unbounded search space and back.
 
@@ -802,11 +828,11 @@ class ParameterMap:
             return x
         elif (low == 0) and (upp == 1):
             D = 10
-            return (np.tanh(x / D) + 1) / 2
+            return (_tanh(x / D) + 1) / 2
         elif (low is not None) and (upp is not None):
             D = 10
             lo, width = float(low), float(upp) - float(low)
-            return lo + width * (np.tanh(x / D) + 1) / 2
+            return lo + width * (_tanh(x / D) + 1) / 2
         elif upp is None:
             if unit == np.inf:
                 # (a run-off can take it past the largest float: inf)

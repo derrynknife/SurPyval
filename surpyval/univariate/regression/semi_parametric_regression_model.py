@@ -154,6 +154,8 @@ class SemiParametricRegressionModel(
     array([0.7963])
     """
 
+    _optimises = "partial likelihood"
+
     # Covariate metadata populated when the model is fit from a pandas
     # DataFrame via ``CoxPH.fit_from_df``.
     feature_names: list[str] | None = None
@@ -1017,8 +1019,11 @@ class SemiParametricRegressionModel(
         event time, which read it as the value at ``t = inf``.
         """
         x = np.atleast_1d(np.asarray(x, dtype=float))
+        if not values.size:
+            # (a resample in which no unit failed: it stays at 0)
+            return np.where(np.isnan(x), np.nan, 0.0)
         idx = np.searchsorted(bx, x, side="right") - 1
-        before = 0.0 * values[0] if values.size else 0.0
+        before = 0.0 * values[0]
         out = np.where(idx >= 0, values[np.maximum(idx, 0)], before)
         return np.where(np.isnan(x), np.nan, out)
 

@@ -923,11 +923,12 @@ This is done even though we might not have a complete failure occur in an interv
 You can see that some values are 0 and that others are fractional: the EM has shared each
 censored item's failure out over the times it could have failed at, so ``d`` and ``r`` are
 *expected* counts: those of the non-parametric MLE, to which the default Fleming-Harrington
-option is then applied (see the theory page). The risk set starts at all 17 items and ``d`` adds
-up to 17. A few things to know when reading them:
+option is then applied (see the theory page). The risk set starts at 14 of the 17 items and ``d``
+adds up to 14: the three that were still running at 1 and 2 are left out, as the estimate has no
+failure that early, so that they say nothing about it. A few things to know when reading them:
 
 - ``x`` holds the endpoints of the Turnbull pieces. Exactly observed times appear twice, because the failure mass at such a time sits in the zero-width piece between the two copies.
-- ``d[k]`` is the expected number of failures in the piece that *ends* at ``x[k]``, i.e. in :math:`(x_{k-1}, x_k]`, and ``r[k]`` is the expected number at risk just before that piece, so that ``R[k]`` is the estimator applied to ``r`` and ``d`` up to ``k``, as for the other estimators. So the 1.58 failures at ``x = 6`` are in (5, 6], and the curve drops there. (The first piece starts at ``model.bounds[0]``, here :math:`-\infty`.)
+- ``d[k]`` is the expected number of failures in the piece that *ends* at ``x[k]``, i.e. in :math:`(x_{k-1}, x_k]`, and ``r[k]`` is the expected number at risk just before that piece, so that ``R[k]`` is the estimator applied to ``r`` and ``d`` up to ``k``, as for the other estimators. So the 1.3 failures at ``x = 6`` are in (5, 6], and the curve drops there. (The first piece starts at ``model.bounds[0]``, here :math:`-\infty`.)
 - Where the estimate falls across a piece, the data do not say *where* in the piece: the drawn step (holding the value until the right end) is a convention. The full set of piece boundaries is ``model.bounds``, and ``model.R_upper`` and ``model.R_lower`` hold the survival at the start and end of each piece, which is the range any curve through that piece could take:
 
 .. jupyter-execute::
@@ -941,11 +942,11 @@ up to 17. A few things to know when reading them:
     :hide-code:
     :hide-output:
 
-    # r[0] is a sum of the EM's fractional expected counts, so it is 17
+    # r[0] is a sum of the EM's fractional expected counts, so it is 14
     # only to rounding (the summation order depends on the CPU).
-    assert round(model.r[0], 9) == 17 and round(model.d.sum(), 2) == 17
+    assert round(model.r[0], 9) == 14 and round(model.d.sum(), 2) == 14
     _k = np.flatnonzero(model.x == 6)[0]
-    assert round(model.d[_k], 2) == 1.58, model.d
+    assert round(model.d[_k], 2) == 1.3, model.d
     assert model.x[6] == model.x[7] == 7          # the (7, 7] piece
 
 The second piece, (7, 7], is the zero-width piece holding the failures observed at exactly 7. The
@@ -1011,9 +1012,10 @@ Confidence bounds for a Turnbull estimate
 
 ``cb()`` and ``plot()`` work for Turnbull models. For exact and right censored data, with or
 without left truncation, the variance is computed from the observed counts and matches the
-Kaplan-Meier's. With interval or left censoring it treats the expected counts as if they had been
-observed, which ignores the uncertainty about where the censored failures really were, so the
-bounds are only approximate. The bootstrap does not have that problem, and is the recommended
+Kaplan-Meier's. With interval or left censoring, items still running are counted the same way, up
+to the time they were last seen, but the interval and left censored items are spread over the times
+they may have failed at as if that had been observed. That ignores the uncertainty about where those
+failures really were, so the bounds are only approximate. The bootstrap does not have that problem, and is the recommended
 way to put bounds on such an estimate:
 
 .. jupyter-execute::
@@ -1098,14 +1100,14 @@ is well behaved. Here is the mixed-censoring sample again, now with entry times:
     print('degenerate:', model.degenerate, ' npmle:', model.npmle)
     print('sf:', model.sf([5, 7, 9, 12]).round(4))
 
-This small, truncated, mixed-censoring sample needs about 3,300 iterations; with the default
+This small, truncated, mixed-censoring sample needs about 3,100 iterations; with the default
 ``max_iter`` it would stop early with a warning. Once converged, the diagnostics are clean.
 
 .. jupyter-execute::
     :hide-code:
     :hide-output:
 
-    assert round(model.iters, -2) == 3300, model.iters
+    assert round(model.iters, -2) == 3100, model.iters
     assert model.converged and not model.degenerate
     assert model.npmle == 'exists'
 
@@ -1144,7 +1146,7 @@ Be aware, though, that the truncated NPMLE is a delicate object: on some data it
 do not pin down a unique curve. Which applies is a property of the data, and SurPyval decides it
 before the EM runs and warns rather than silently returning a meaningless curve:
 
-- ``npmle`` is ``'exists'``, ``'not unique'`` (with a warning: some probability is left free, so many curves fit equally well), ``'does not exist'`` (with a warning that the estimate is not identifiable) or ``'undetermined'`` (windows truncated on both sides together with censoring, where the structure alone does not decide);
+- ``npmle`` is ``'exists'`` (which does not promise that no other curve is as likely: ``model.maximum_check()`` of a Kaplan-Meier Turnbull says whether that is known), ``'not unique'`` (with a warning: some probability is left free, so many curves fit equally well), ``'does not exist'`` (with a warning that the estimate is not identifiable) or ``'undetermined'`` (windows truncated on both sides together with censoring, where the structure alone does not decide);
 - ``degenerate`` is set, with a warning, if the survival estimate collapses (for example all probability mass escaping below every entry time);
 - ``exploitable_mass`` is the share of the fitted mass in pieces where mass never lowers the likelihood: some item could have failed there, and every item whose truncation window covers the piece could have too. It is a diagnostic; its size depends on how far the EM got, so the warnings follow ``npmle``;
 - ``converged`` is ``False`` if the EM ran out of iterations (with a warning saying so, unless one of the more specific warnings above was raised instead).

@@ -184,7 +184,26 @@ This is to say that the method of moments solution for the parameter of the expo
     assert np.isclose(surv.Exponential.fit(x, how='MOM').params[0],
                       1 / x.mean())
 
-This is an easy result. When we extend to other distributions with more than one parameter, we need one equation per unknown: a distribution with :math:`k` free parameters is matched on its first :math:`k` moments, and an offset adds one more parameter and so one more moment. Such simple analytical solutions are not always available. A few distributions have them -- the Uniform, Beta, Gamma and Beta-Geometric solve their moment equations in closed form, and SurPyval uses those solutions directly when there is no offset and nothing is fixed; an offset LogNormal matches its mean, variance and skewness in closed form too -- but in general numeric optimisation is needed. SurPyval uses numeric optimisation to compute the parameters for these distributions.
+This is an easy result. When we extend to other distributions with more than one parameter, we need one equation per unknown: a distribution with :math:`k` free parameters is matched on its first :math:`k` moments, and an offset adds one more parameter and so one more moment. Such simple analytical solutions are not always available. A few distributions have them -- the Uniform, Beta, Gamma and Beta-Geometric solve their moment equations in closed form, and SurPyval uses those solutions directly when there is no offset and nothing is fixed; an offset LogNormal matches its mean, variance and skewness in closed form too -- but in general numeric optimisation is needed. SurPyval uses numeric optimisation to compute the parameters for these distributions. For a Weibull and a LogLogistic, with no offset and nothing fixed, that is not a search but one equation for the shape, solved to the last digit in a fixed number of steps whatever the data are (``model.optimizer`` is ``"direct"``).
+
+Sometimes the mean and the standard deviation are all there is: two numbers in a
+report, and no lives. ``from_moments`` makes the distribution that has them. It is a
+model like that of ``from_params``, without data and so without bounds. The two
+numbers do not say which family it should be, and the families that share them
+differ most where it matters, in the age by which a tenth have failed:
+
+.. jupyter-execute::
+
+    for dist in (surv.Weibull, surv.Gamma, surv.LogNormal, surv.LogLogistic):
+        given = dist.from_moments(mean=100, sd=40)
+        print(f"{dist.name:12} mean {given.mean():.0f}, "
+              f"sd {given.var() ** 0.5:.0f}, B10 {given.qf(0.1):.1f}")
+
+``sd`` is the scatter of the lives, not the standard error of their mean, which is
+smaller by the root of the number of units. With the lives at hand, fit them
+instead. A LogNormal differs between the two: ``from_moments`` takes the mean and the
+standard deviation of the lives, and ``how='MOM'`` matches those of their logs, as
+the next paragraph says.
 
 One closed form is SurPyval's own choice and worth knowing about: for the
 LogNormal, ``how='MOM'`` matches the mean and variance of :math:`\ln x`, not
@@ -987,6 +1006,12 @@ worth knowing what they are, because they explain the warnings you may see.
    on lives past the start of a window it can stop at a lower peak beside
    the first failure. It then warns of "A local maximum" too.
 
+   So does a Gamma, a Beta or a Gompertz with a limited share and no exact
+   failure, at a peak that is lower than the best law whose units all fail at
+   one age or never, which none of them reaches. Data on which no law of any
+   kind is more likely than that one have no best fit. They are refused where
+   the search ends at no such peak.
+
    Truncated data are held to more. Inside its window a unit shows only a
    part of a distribution, so members far from the data can all look alike
    there. For a location and a scale, on the time (Normal, Logistic, Gumbel,
@@ -1014,6 +1039,48 @@ worth knowing what they are, because they explain the warnings you may see.
    for a fit with an offset, ``zi``, ``lfp``, a fixed parameter or a known
    hazard ratio. Nor is it a proof: what the fit gives is the highest peak
    found, above every simpler law, not proven to be the highest.
+
+   ``model.solution`` holds what is known of the fit's answer, apart from the
+   life that the model describes. ``print(model.solution)`` says in a few
+   lines what the search reached, whether a best answer exists and how many
+   optima (here, peaks) are known; ``solution.optima`` lists them, the fit's
+   own first. ``solution.count_optima()`` says how sure the number is:
+   ``exactly 1, proven`` by a theorem that it names, or ``at least 3 found`` by
+   a search, which can miss one. For a Weibull, Gumbel or GumbelLEV on
+   truncated data it counts the peaks exactly, by a method too slow for every
+   fit. Where there are several,
+   ``solution.compare(at=[50, 100])`` is a table with a column for each: its
+   parameters, its log-likelihood and relative likelihood, whether it is
+   inside the 95% likelihood region, and its B10, median, mean and survival at
+   those ages. If those inside the region differ in what you need, the data
+   do not settle it. Here are 200 units found failed or still running, some of
+   them only in the data because they failed in a window:
+
+   .. jupyter-execute::
+
+    import warnings
+    import surpyval as surv
+
+    inf = float("inf")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = surv.Weibull.fit(
+            x=[[5, 5], [10, 10], [10, 10], [150, 150], [5, 250],
+               [5, 250], [5, 5], [10, 10]],
+            c=[-1, -1, -1, -1, 2, 2, 1, 1],
+            n=[2, 20, 4, 60, 12, 7, 65, 30],
+            tl=[0, 0, 0, 0, 0, 2, 2, 2],
+            tr=[600, 30, 600, 600, 600, inf, inf, inf],
+        )
+    print(model.solution)
+    print(model.solution.count_optima())
+    model.solution.compare(at=100)
+
+   The *relative likelihood* is how likely the data are under that optimum, as
+   a share of the best: 0.50 is half as likely, and the 95% region of two
+   parameters ends at 0.05. So the data do not rule out the second, by which
+   46% live to 100 and not 8%. It is not the probability that an optimum is
+   the right one.
 
    An offset fit on lives entered late (``tl=``) can have two peaks too. A
    life counts by its survival past its entry time :math:`t_l`, and that is
@@ -1085,7 +1152,9 @@ worth knowing what they are, because they explain the warnings you may see.
    search (step 3) are in the data's units, and the offset itself is
    multiplied by :math:`k`.
 5. **Checks.** Before an MLE search, SurPyval refuses data whose likelihood
-   is proven to have no maximum, and says why. An MLE fit refuses data that
+   is proven to have no maximum, and says why. :doc:`Proof Record` lists what
+   the data need, for every model, with data on either side of each condition.
+   An MLE fit refuses data that
    a single failure time explains completely -- an exact value at 0.5 and a
    value known only to be below 1, or the intervals :math:`(1, 3]` and
    :math:`(2, 4]` -- for the families that can concentrate on one point (a
@@ -1215,10 +1284,12 @@ worth knowing what they are, because they explain the warnings you may see.
        assert model.maximum == 'verified'
        assert (model.params.round(3) == [0.695, 1.362]).all()
 
-   Rows that prove that there is none are refused: one time explains them all;
-   their ranges only meet at one time; or no unit is known to have failed
-   between two times, so that a distribution spread ever wider explains every
-   row. So are, for a Weibull, LogNormal, Normal and Gumbel, units that all
+   Rows that prove that there is none are refused: one time explains them all,
+   with an exact failure at it or some room about it (under a window, ranges
+   that only touch at a time prove nothing); or no unit is known to have failed
+   between two times, no window has both ends, and the units without a window
+   all had failed, or were all running, so that a distribution spread ever
+   wider explains every row. So are, for a Weibull, LogNormal, Normal and Gumbel, units that all
    entered late, failed or still running, whose failures came early: with
    :math:`y` the age (its log for the first two) and :math:`y_l` the entry,
    where the failures' mean :math:`y` is below
@@ -1257,16 +1328,21 @@ worth knowing what they are, because they explain the warnings you may see.
    warns ("did not reach a verified maximum", with the optimiser's loss of
    precision as the reason where it reported one). The optimiser that found the answer is recorded in
    ``model.optimizer`` (``'closed-form'`` for the exact solutions above),
-   and what it reached in ``model.maximum``: ``'verified'`` (proven, or
-   exact), ``'not proven'`` (the answer passes these checks, and SurPyval has
+   and what it reached in ``model.maximum``: ``'verified'`` (the most that any
+   others can be better by was worked out, or the answer is exact), ``'not proven'`` (the answer passes these checks, and SurPyval has
    no proof that no other parameter values fit better),
    ``'local maximum'`` (the likelihood is higher elsewhere: the fit warned
    that a limit of the family fits better, or, with an offset or a mixture,
    the likelihood has no highest point), ``'unverified'`` (it warned that it
    is not verifiably a maximum)
-   or ``'no finite maximum'`` (it warned "No finite maximum"); a fit
+   or ``'no finite maximum'`` (it warned "No finite maximum"). Where a fit
+   ends so though a best answer is shown to exist (``model.maximum_exists``),
+   it is made again from other starts. If none ends higher it is
+   ``'unverified'``, and its Wald bounds are ``nan``: the best may be hardly
+   better than the limit, or was not found. A fit
    by another method, or a model built with ``from_params``, has
-   ``'not applicable'``. ``fit_best`` reads it to set such fits aside.
+   ``'not applicable'`` (a fit by spacings that is proven to have the highest
+   product of them has ``'verified'``). ``fit_best`` reads it to set such fits aside.
 6. **Proof.** For the common families the fit is then proven to be the
    maximum, over every parameter value there is (`Proof of the maximum`_).
    A fit that is more than :math:`10^{-6}` short of it in log-likelihood is
@@ -1319,121 +1395,44 @@ proof is as sharp for a billion units as for ten.
     model = Weibull.fit([90, 100, 40, 150], c=[0, 0, 1, 1])
     print(model.maximum, model.maximum_gap)
 
-.. list-table:: What is proven
-   :header-rows: 1
-   :widths: 60 40
+``"verified"`` means that the ceiling was worked out for this fit: how far any
+other values can be above it. For some models the argument behind the ceiling
+is a written theorem, for others it is still to be written out, and
+``model.maximum_check()`` says which. :doc:`Proof Record` lists it for every
+model, kind of data and measure: whether there is a best answer at all, whether
+the fit is shown to be it, and by which theorem or argument.
 
-   * - Fit, by maximum likelihood
-     - Data
-   * - Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV,
-       BirnbaumSaunders, Poisson, Geometric, DiscreteWeibull
-     - Any censoring
-   * - Exponential, Rayleigh
-     - Any censoring and truncation
-   * - InverseGaussian
-     - Failures and right censored rows
-   * - Weibull, Gumbel, Gompertz
-     - Failures and right censored rows, with or without left truncation
-   * - Normal, LogNormal
-     - Failures, truncated on either side; or failures and right censored
-       rows, with left truncation (by the one peak, below, and not with
-       zeros)
-   * - Gamma, Beta
-     - Failures
-   * - GeneralizedGamma
-     - Failures, without weights
-   * - With zeros (``zi=True``): any of the above
-     - Any that the table gives it, but no left censored row, no interval from 0
-       and no right truncation of a unit seen from the start
-   * - With zeros: Weibull, LogNormal, LogLogistic, Exponential, Rayleigh
-     - Any censoring
-   * - With a limited share (``lfp=True``): Weibull, LogNormal, LogLogistic,
-       Normal, Logistic, Gumbel, GumbelLEV, Exponential, Rayleigh
-     - Any censoring
-   * - With a limited share: Gamma, Beta, InverseGaussian
-     - Failures and right censored rows
-   * - With both: the families of the last two rows
-     - The same, but no left censored row and no interval from 0
-   * - ``WeibullPH``, ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``,
-       ``GumbelPH``
-     - Any censoring; or failures and right censored rows with left truncation
-   * - ``PH(Geometric)``
-     - Any censoring; or failures and right censored rows with left truncation
-   * - ``LogNormalAFT``, ``AFT(LogLogistic)``, ``LogisticPO``,
-       ``PH(DiscreteWeibull)``
-     - Any censoring
-   * - ``GammaAFT``
-     - Failures; with the shape ``fixed``, any censoring
-   * - ``AcceleratedLife`` of a Weibull or an Exponential with a life model
-       whose log life is a sum (all but ``Linear`` and ``GeneralLinear``), and
-       of a Gumbel with one of those two
-     - Any censoring; or failures and right censored rows with left truncation
-   * - ``AcceleratedLife`` of a LogNormal with a life model whose log life is a
-       sum, and of a Normal with ``Linear`` or ``GeneralLinear``
-     - Any censoring; or failures, truncated on either side
-   * - ``AcceleratedLife`` of a Logistic with ``Linear`` or ``GeneralLinear``
-     - Any censoring
-   * - ``AcceleratedLife`` of a Gamma with a life model whose log life is a sum
-     - Failures; with the shape ``fixed``, any censoring
-   * - ``AcceleratedLife`` of any of these with any other life model, at as many
-       different stresses as it has parameters
-     - As above
-   * - ``RoystonParmar`` on any scale, ``RoystonParmarPH``,
-       ``RoystonParmarPO``, where the fitted spline rises everywhere
-     - Any censoring; on the hazard scale with ``df=1`` (a Weibull), also
-       failures and right censored rows with left truncation
-   * - ``Distributional``, with covariates on the parameter that sets the life
-       and no other: of a Weibull, Exponential, LogNormal, LogLogistic, Normal,
-       Logistic, Gumbel or GumbelLEV
-     - Any censoring; for a Weibull, Exponential or Gumbel also failures and
-       right censored rows with left truncation
-   * - ``Distributional`` of a Gamma, with covariates on ``beta`` alone
-     - Failures
-   * - ``WeibullPromotionTimeCure``, and that of a LogNormal, Gamma or
-       Exponential, with covariates on ``theta``
-     - Failures and right censored rows; with left truncation too, but for
-       the Weibull
-   * - ``WeibullMixtureCure``, and that of a LogNormal, Gamma or Exponential,
-       with covariates that only name groups
-     - Failures and right censored rows
-   * - ``WeibullZeroInflated``, and that of a LogNormal, LogLogistic or
-       Exponential, with covariates on ``f0`` and the life
-     - Any censoring that leaves it said which units failed at 0
-   * - ``DiscreteTimeCompetingRisks``, ``DiscreteTimeMultiState``
-     - Any that they take
-   * - ``CoxPH``, with any ties, strata, late entry and weights, and the
-       models that are Cox fits underneath (``AndersenGill``,
-       ``PrenticeWilliamsPeterson``, ``WeiLinWeissfeld``,
-       ``MultiStateProportionalHazards``)
-     - Any that they take
-   * - ``FineGray``, with strata, late entry and weights, and
-       ``CoxPH.fit_case_cohort`` with any of its methods
-     - Any that they take
-   * - ``GhoshLin``, with the weights of the units that had the terminal
-       event held as estimated
-     - Any that it takes
-   * - ``BinomialRegression``, ``DiscreteTimeRegression``, with any link
-     - Any that they take
-   * - ``CrowAMSAA``, ``Duane``, ``CoxLewis``, and
-       ``ProportionalIntensityNHPP`` with one of them as its baseline
-     - Failures at known ages, with or without late entry; covariates may
-       change with time
-   * - ``HPP``, ``ProportionalIntensityHPP``
-     - Any but right truncated
-   * - ``SplineNHPP``, without covariates or a frailty
-     - Any but right truncated, with every system watched from 0
-   * - ``ExponentialAH``, ``AH(Rayleigh)``, also on the boundary of their
-       support (``model.held_at``)
-     - Any censoring, with or without left truncation, unless the baseline
-       is estimated at 0
-   * - ``ExponentialAH``, where the rate and every row's hazard are above 0
-     - Any censoring and truncation
-   * - The Clayton, Gumbel, Frank, Joe, AMH and Gaussian copulas of two series,
-       with ``how="IFM"``, given the fitted margins, where those are proven too
-     - Most data
-   * - The Gaussian copula of more series, and a ``Vine`` whose later trees are
-       independence, in the same way
-     - Every row observed in every series
+The growth models have a proof of another kind, as their log-likelihood can have
+two peaks. With the scale at its best it is a convex function less a convex
+function of the shape, so on any range of shapes it lies below a straight line.
+Ranges that cover every shape, each with its line no higher than the fit, are a
+ceiling whatever the number of peaks. *Two* curves can then be the best: where
+21 failures are counted between 1 and 3 in one system, and 50 by 5 in another,
+two different ``GoelOkumoto`` curves are equally likely, and
+``model.maximum_check()`` gives the other one.
+
+A fit that is not ``"verified"`` can still be known to have a best answer:
+``model.maximum_exists`` is then ``True``. It is ``False`` where there is shown
+to be none, and ``None`` where neither is known.
+``model.maximum_check()`` gives the reason, and where a model has a proof that
+is too slow for every fit, it makes it:
+
+.. jupyter-execute::
+
+    from surpyval import DiscreteWeibull
+
+    model = DiscreteWeibull.fit(
+        [40, 90, 100, 120, 150, 170], c=[0, 0, 0, 1, 0, 1], tl=20
+    )
+    print(model.maximum, model.maximum_exists)
+    print(model.maximum_check())
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert (model.maximum, model.maximum_exists) == ("not proven", True)
+    assert model.maximum_check().status == "proven"
 
 A Normal or LogNormal fitted to failures and running units, of which some were
 first watched at a late age, has a log-likelihood that is not known to be
@@ -1445,14 +1444,32 @@ errors) the slope points inwards all round, by more than all rounding, which it
 cannot do without being zero somewhere inside. Where the ages span less than a
 thousandth of :math:`\sigma` the slope is only rounding, and nothing is proven.
 
+**A ceiling over one number.** A Gamma with censored rows is a concave function
+in its shape :math:`k` and :math:`k` times the log of its mean, but for a known
+function of :math:`k` alone. With at least as many exact failures as censored
+rows the failures make up for that, and planes prove the fit. With fewer, take
+at each :math:`k` the best value over the rest: less the known function it is
+concave in :math:`k`, so its values at a few dozen shapes bound it between them.
+No parameter values are then above that ceiling, though the likelihood need not
+be known to have one peak. The same holds of a ``GammaAFT`` and the other
+regressions of a Gamma's life, of a Gompertz with any censoring and late entry
+(whose likelihood can have two peaks: the ceiling tells the higher one), and of
+an InverseGaussian with left censored or interval rows, each with a number and a
+known function of its own. For a Beta with censored rows and failures at two
+different ages the ceiling is over triangles in its two shapes. It takes from 5
+to 30 milliseconds. Some samples need more work than a fit is given: a Beta's
+from some hundreds of censored rows, a Gamma regression's from some two
+thousand, and those of many thousands of units that were all looked at once. For
+a single sample ``model.maximum_check()`` goes on.
+
 For the cure regressions the coordinates are the latency's natural parameters
 and one number that takes in the share: a unit still running then adds the log
 of one less an integral of an exponential, which is concave. A Weibull has them
 at each shape, and the shapes are covered by ceilings over ranges of them.
 
 A fit with a parameter ``fixed`` is proven in the others, where the fixed value
-is a linear equation in the coordinates (always, for the seven families with
-which the table begins; never by the one peak, nor for the regressions with a
+is a linear equation in the coordinates (always, for the Weibull, LogNormal,
+LogLogistic, Normal, Logistic, Gumbel and GumbelLEV; never by the one peak, nor for the regressions with a
 share or a ``Distributional``, nor for the rate of a ``GammaAFT``). An exact
 formula, such as the Normal's on complete data, is its own proof, and its
 ``maximum_gap`` is 0. So are, among the other models, a ``CrowAMSAA`` fit to
@@ -1485,7 +1502,7 @@ A share that is ``fixed`` leaves a proof if it is that of the zeros.
 
 For everything else the log-likelihood is not concave, or not known to be: with
 an offset or a known hazard ratio, a limited share with truncation, for mixtures and
-frailty, for the Gamma, Beta and GeneralizedGamma with censoring, the
+frailty, for the GeneralizedGamma with censoring, the
 ExpoWeibull and the GeneralizedF, for most other truncated data, for
 the other regressions, and for the other recurrent event, degradation, joint and
 copula models whose fit is a search. Some of these do have two peaks. There the fit is only
@@ -2076,7 +2093,19 @@ Turnbull heuristic). Spacings are increments of a continuous CDF, so MPS is not
 available for discrete distributions. And MPS has no likelihood curvature to
 offer, so the bounds of an MPS fit are the case bootstrap's
 (``method='bootstrap'`` or ``'bca'``); its ``neg_ll`` and
-information criteria are still available. The objective is minimised with
+information criteria are still available.
+
+For a Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel or GumbelLEV
+without an offset, a window or a fixed parameter there is no search. The log of
+the product has one peak, and curves down everywhere on the way to it, so that
+Newton's steps lead there from any start. ``model.optimizer`` is then
+``"direct"``, ``model.maximum`` is ``"verified"``, and ``model.maximum_gap`` is
+the most by which the log of the product can be higher at any other parameters.
+In a window (``tl``, ``tr``) there can be more than one peak. Those of a Weibull,
+Gumbel, GumbelLEV, Normal, LogNormal, Logistic and LogLogistic are looked for, as
+those of a likelihood in windows are, and the fit is the highest: ``model.maximum`` is ``"verified"``
+where that is shown, and ``model.other_peaks`` has the others.
+For any other fit the objective is minimised with
 BFGS with the automatic gradient, on the rescaled search described in
 :ref:`numerical-mle`, escalating to Newton-CG and then to the
 derivative-free Nelder-Mead if needed; if that too fails,

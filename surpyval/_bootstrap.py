@@ -69,6 +69,8 @@ from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     describe_causes,
     fit_anyway,
+    likelihood_maximum,
+    noting_local_maxima,
     ordinary_maximum,
     refit_cause,
     warn_bootstrap_refits,
@@ -312,6 +314,11 @@ class Refits:
     #: Kept refits at a maximum on the boundary of the model's support
     #: (``no_maximum.ordinary_maximum``).
     held: int = 0
+    #: Kept refits at an ordinary peak that is not the highest point of the
+    #: likelihood, of the models whose refits say so
+    #: (``no_maximum.noting_local_maxima``: not distributions and their
+    #: regressions).
+    local: int = 0
 
     def warn(
         self,
@@ -324,8 +331,8 @@ class Refits:
         """The one warning about these refits, where one is due: every
         refit left out is said, with the count. For a maximum-likelihood
         model, refits with no finite maximum, and more than
-        ``FAILED_SHARE`` at an unverified one or on the boundary of the
-        model's support, are said too
+        ``FAILED_SHARE`` at an unverified one, at a peak that is not the
+        highest point or on the boundary of the model's support, are said too
         (:func:`surpyval.utils.no_maximum.warn_bootstrap_refits`);
         ``likelihood=False`` for an estimator with none, whose
         ``unverified`` refits are those that did not converge;
@@ -333,7 +340,7 @@ class Refits:
         onto the limit it ran to (else it is said to be kept at the
         estimate it reached), or how many of them it does so for."""
         bad = self.no_maximum + self.no_estimate + self.unverified
-        bad += self.failed + self.held
+        bad += self.failed + self.held + self.local
         if likelihood and (
             self.no_maximum
             or self.no_estimate
@@ -345,6 +352,7 @@ class Refits:
                 no_estimate=self.no_estimate,
                 unverified=self.unverified,
                 held=self.held,
+                local=self.local,
                 failed=self.failed,
                 advice=advice,
                 what=what,
@@ -423,7 +431,8 @@ def bootstrap_draws(
     n_boot = check_n_boot(n_boot)
     rng = as_generator(random_state)
     values, fits, index = [], [], []
-    no_maximum = unverified = held = no_estimate = failed = 0
+    no_maximum = unverified = held = local = 0
+    no_estimate = failed = 0
     causes: dict = {}
     simulated = isinstance(rs, Simulation)
     for b in range(n_boot):
@@ -435,6 +444,7 @@ def bootstrap_draws(
                 ignoring_warnings(),
                 np.errstate(all="ignore"),
                 fit_anyway(),
+                noting_local_maxima() as said,
             ):
                 # (a simulated data set that cannot be made is left out and
                 # counted as a refit that fails is)
@@ -453,7 +463,11 @@ def bootstrap_draws(
         state = getattr(fit, "maximum", None)
         no_maximum += state == "no finite maximum"
         unverified += state == "unverified"
-        held += state in AT_A_MAXIMUM and not ordinary_maximum(fit)
+        reached = likelihood_maximum(fit)
+        at_one = reached in AT_A_MAXIMUM
+        on_edge = at_one and not ordinary_maximum(fit)
+        held += on_edge
+        local += reached == "local maximum" and bool(said) and not on_edge
         if g is not None:
             values.append(np.asarray(value, dtype=float))
         fits.append(fit)
@@ -469,6 +483,7 @@ def bootstrap_draws(
         failed,
         causes,
         int(held),
+        int(local),
     )
 
 

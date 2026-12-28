@@ -143,6 +143,21 @@ def _rows(dist: Any, data: Any) -> "_Rows | None":
     if family == "LogNormal_":
         with np.errstate(divide="ignore"):
             failed, running, start = map(np.log, (failed, running, start))
+    return _scaled(
+        (failed, np.asarray(data.n_o, dtype=float)),
+        (running, np.asarray(data.n_r, dtype=float)),
+        (start, np.asarray(data.n_t_unique, dtype=float)),
+    )
+
+
+def _scaled(
+    failures: tuple[npt.NDArray, npt.NDArray],
+    still_running: tuple[npt.NDArray, npt.NDArray],
+    late_starts: tuple[npt.NDArray, npt.NDArray],
+) -> "_Rows | None":
+    """The rows from the ages, or their logs, and the counts of each kind."""
+    (failed, n_failed), (running, n_running) = failures, still_running
+    start, n_start = late_starts
     late = np.isfinite(start)
     every = np.r_[failed, running, start[late]]
     if not np.all(np.isfinite(every)):
@@ -157,11 +172,11 @@ def _rows(dist: Any, data: Any) -> "_Rows | None":
 
     return _Rows(
         scaled(failed),
-        np.asarray(data.n_o, dtype=float),
+        n_failed,
         scaled(running),
-        np.asarray(data.n_r, dtype=float),
+        n_running,
         scaled(start[late]),
-        np.asarray(data.n_t_unique, dtype=float)[late],
+        n_start[late],
         centre,
         width,
     )
@@ -229,6 +244,74 @@ def _short_by(
     # Inside, the log-likelihood curves down by this much or more
     least = 1.0 - blurred - bend * radius
     return not_below_rounding(0.5 * short**2 / least, float(n.sum())), S @ s
+
+
+#: Beyond this many sigmas below the mean nobody has failed yet: the chance is
+#: below the least that a double holds, and so are its slopes
+_BEFORE_ANY = -100.0
+
+
+def short_of_the_peak(
+    y: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    start: npt.NDArray,
+    params: npt.ArrayLike,
+) -> "float | None":
+    """How far below its one peak the log-likelihood of a Normal can be at
+    ``params``, for failures and units still running at ``y`` with the codes
+    ``c`` and the counts ``n``, first watched at ``start``: the gap of
+    :func:`prove_one_peak`, with no step from there.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.univariate.parametric.fitters.one_peak import (
+    ...     short_of_the_peak,
+    ... )
+    >>> y, c = np.array([5.0, 7, 8, 9, 9]), np.array([0, 0, 1, 0, 1])
+    >>> start, n = np.array([1.0, 2, 2, 6, 4]), np.ones(5)
+    >>> short_of_the_peak(y, c, n, start, [8.08274435, 2.35751088]) < 1e-9
+    True
+    >>> short_of_the_peak(y, c, n, start, [9.0, 3.0]) is None
+    True
+    """
+    failed = c == 0
+    if not failed.any() or np.any(y[failed] <= start[failed]):
+        return None
+    mu, sigma = (float(p) for p in np.asarray(params, dtype=float))
+    with np.errstate(all="ignore"):
+        # (nor do they add anything elsewhere in the circle: in one that a gap
+        # this small comes from, b changes by far less than a tenth)
+        tells = (start - mu) / sigma > _BEFORE_ANY
+        rows = _scaled(
+            (y[failed], n[failed]),
+            (y[~failed], n[~failed]),
+            (start[tells], n[tells]),
+        )
+        if rows is None:
+            return None
+        t = np.array([rows.width, rows.centre - mu]) / sigma
+        gap = _short_by(rows, t)[0]
+    return gap if gap is not None and gap <= PROVEN_WITHIN else None
+
+
+def has_one_peak(dist: Any, data: Any) -> bool:
+    """Whether the likelihood of ``dist`` on ``data`` is known to have one
+    peak at most, for :func:`prove_one_peak`.
+
+    Examples
+    --------
+    >>> from surpyval import Normal, SurpyvalData
+    >>> from surpyval.univariate.parametric.fitters.one_peak import (
+    ...     has_one_peak,
+    ... )
+    >>> has_one_peak(Normal, SurpyvalData([4, 7, 9], c=[0, 0, 1], tl=3))
+    True
+    >>> has_one_peak(Normal, SurpyvalData([4, 7, 9], c=[0, 0, -1], tl=3))
+    False
+    """
+    return _rows(dist, data) is not None
 
 
 def prove_one_peak(

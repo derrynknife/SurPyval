@@ -33,6 +33,7 @@ from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
 from .._moments import gamma_variance
+from .._weighted import searched_neg_ll
 from .gumbel_lev import GumbelLEV, GumbelLEV_
 
 # ln 2: log(1 - e^-r) is taken as log1p(-e^-r) above it and as
@@ -551,7 +552,7 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
             gumb = para.Gumbel.fit(log_x, c, n, how="MLE" if refine else "MPP")
             # ``res`` is the optimiser result, present only on an MLE
             # fit -- which is the only branch that sets refine.
-            if refine and not gumb.res.success:  # type: ignore[attr-defined]
+            if refine and not gumb.res.success:
                 gumb = para.Gumbel.fit(log_x, c, n, how="MPP")
         mu, sigma = gumb.params
         alpha, beta = np.exp(mu), 1.0 / sigma
@@ -979,6 +980,8 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
         found = min(found, (float(past.fun), *at))
         return limit(*found)
 
+    _RUNS_OFF_IN = ("beta", "mu")
+
     def _fit_numerically(
         self,
         model: Any,
@@ -1075,7 +1078,7 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
             if hr == 1:
                 # (no lower than the limit itself, there is no maximum on
                 # the way to it)
-                reached = min(reached, float(limit._neg_ll))
+                reached = min(reached, searched_neg_ll(limit))
             if not onp.isfinite(at).all():
                 return None
 
