@@ -4,7 +4,10 @@ A helper that a second test module needs moves here (with a public name)
 rather than being copied; see "Where a test goes" in docs/Contributing.rst.
 """
 
+import contextlib
 import json
+import os
+import re
 import warnings
 
 import numpy as np
@@ -22,10 +25,44 @@ from surpyval.life_models import Power
 # ---------------------------------------------------------------------------
 
 
-def no_warnings(func, *args, **kwargs):
-    """``func(*args, **kwargs)``, failing on any warning it gives."""
+#: NumPy 2.6 deprecates ``isfortran``, which SciPy 1.18 calls in its matrix
+#: norm, and so in each step of a ``trust-exact`` search: SciPy's own, which
+#: no fit can help. A test that counts warnings, or makes errors of them,
+#: leaves this one out, and no other.
+SCIPYS_ISFORTRAN = r"numpy\.isfortran is deprecated"
+
+
+def but_scipys_own(record):
+    """The recorded warnings without SciPy's ``SCIPYS_ISFORTRAN``."""
+    return [
+        w
+        for w in record
+        if not (
+            issubclass(w.category, DeprecationWarning)
+            and re.match(SCIPYS_ISFORTRAN, str(w.message))
+            and w.filename.endswith(os.path.join("linalg", "_misc.py"))
+        )
+    ]
+
+
+@contextlib.contextmanager
+def warnings_are_errors():
+    """A block that fails on any warning but SciPy's
+    ``SCIPYS_ISFORTRAN``."""
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        warnings.filterwarnings(
+            "ignore",
+            message=SCIPYS_ISFORTRAN,
+            category=DeprecationWarning,
+            module=r"scipy\.linalg\._misc$",
+        )
+        yield
+
+
+def no_warnings(func, *args, **kwargs):
+    """``func(*args, **kwargs)``, failing on any warning it gives."""
+    with warnings_are_errors():
         return func(*args, **kwargs)
 
 

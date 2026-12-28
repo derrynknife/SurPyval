@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests._helpers import but_scipys_own
 from surpyval.univariate.regression import _far_start, _fit_skeleton
 from surpyval.univariate.regression.kinds import (
     ACCELERATED_FAILURE_TIME,
@@ -237,7 +238,7 @@ def _told(fitter, x, Z, **given):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         model = fitter.fit(x, Z, **given)
-    return model, " ".join(str(w.message) for w in caught)
+    return model, " ".join(str(w.message) for w in but_scipys_own(caught))
 
 
 def _of_a_date(seed, slope, odds):
