@@ -449,7 +449,9 @@ def _solved_check(model: Any, why: str, top: float) -> MaximumCheck:
     unit, best = mean_weight(data.n, data.w), found.best[0]
     more = best.log_likelihood - top
     gap = found.gap + max(more, 0.0)
-    if found.exists and more > 0 and gap > PROVEN_WITHIN:
+    # (a search ends a little below the best: no more than what is asked for)
+    level = 1e-9 * max(1.0, abs(top))
+    if found.exists and more > level and gap > PROVEN_WITHIN:
         return MaximumCheck.beaten(
             best.params, more * unit, "the best answer was worked out directly"
         )

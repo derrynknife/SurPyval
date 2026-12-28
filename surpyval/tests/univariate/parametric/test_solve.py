@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 import surpyval as surv
-from surpyval.univariate.parametric import _solve
+from surpyval.univariate.parametric import _existence, _solve
 from surpyval.univariate.parametric._existence import curve_check
 from surpyval.univariate.parametric.fitters import _curve_ceiling as ceiling
 from surpyval.univariate.parametric.fitters import _one_curve
@@ -421,3 +421,13 @@ def test_a_saved_model_keeps_what_it_said():
 
 def test_the_words_give_no_less_than_the_gap():
     assert _solve._up(2.211e-5) == "2.3e-05" and _solve._up(0.0) == "0"
+
+
+def test_a_fit_at_a_lower_place_is_told_of_the_best():
+    model = surv.Weibull.fit(**of_rows(STEEP))
+    model.params = np.array([11.969275, 390.0])
+    check = _existence._solved_check(model, "", -float(model.neg_ll()) - 1e-3)
+    assert check.status == "beaten"
+    # (one short of it by less than a search leaves is at it)
+    check = _existence._solved_check(model, "", -float(model.neg_ll()) - 1e-10)
+    assert check.status == "proven"
