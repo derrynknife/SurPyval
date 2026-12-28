@@ -456,6 +456,20 @@ v0.37 (unreleased)
   that were ``"unverified"`` are ``"verified"``. Weights (``w``) that differ, an offset, a
   limited share and held parameters are searched for as before. The proof is in
   :doc:`/proofs/logistic_solved` (#2513).
+- **The best of several peaks, without a search: fit(..., solve=True).** With units found
+  failed, intervals and windows a likelihood can have several peaks. For a ``Weibull``, a
+  ``Gumbel`` and a ``GumbelLEV`` fitted by maximum likelihood with no other option, the new
+  option works out the best of them for any rows in any windows, and shows that nothing is
+  higher, but for data where rounding hides it: ``"verified"`` also on data where a search
+  ends at the best answer and cannot tell that it is. It mostly takes longer than a search:
+  0.2 s for up to 50 different rows, 4 s for 2,000, and after about half a minute it stops,
+  says ``"not proven"`` and how much higher another answer could be, or that nothing is
+  shown. It is never worse than the search: where nothing is above the best law that the
+  family only comes near to, the fit is that of the search, with what it says and a
+  sentence of what is shown. Where only a search finds the answer the option is refused.
+  Without it no fit changes. ``model.maximum_check()`` uses the same method for these three
+  where its own proof does not end. It is explained in :doc:`/Parametric Estimation`, and
+  proven in :doc:`/proofs/solved_many_peaks` (#2516).
 - **Likelihood-ratio bounds without a search.** For a ``Weibull``, ``Gumbel``,
   ``GumbelLEV``, ``Normal``, ``LogNormal``, ``Logistic`` and ``LogLogistic``, for their
   accelerated life regressions and for ``WeibullPH``, ``method="lr"`` on ``sf``, ``ff``,
@@ -500,9 +514,25 @@ v0.37 (unreleased)
   ``"unverified"``, and the warning says that the search stopped short.
 - An ``ExpoWeibull`` fit takes about 1.5 times as long and a ``GeneralizedGamma`` 1.1 times
   (medians); a few take several times as long.
+- The bootstrap and BCa bounds of the discrete-time models (``DiscreteTimeRegression``,
+  ``DiscreteTimeCompetingRisks``, ``DiscreteTimeMultiState``) keep their refits for a
+  whole-number ``random_state``, as the other multi-state models do: further bounds with the
+  same seed take no new refits. The bounds do not change. The refits are kept for small data
+  only, such as 1,000 refits of 250 units.
+- Likelihood-ratio bounds of the discrete-time models are quicker: those of
+  ``DiscreteTimeCompetingRisks`` on incidences and of ``DiscreteTimeMultiState`` on chances
+  of reaching a state take about a tenth of the time or less (#2521).
+- The cumulative incidence of parametric competing risks (``cif``) is quicker, one look
+  about twenty times: a smooth integrand is taken by one fixed rule, checked against a
+  second one, and the rest goes to the adaptive integral as before. Values can differ in the
+  last digits (#2521).
 
 **Fixed.**
 
+- A likelihood-ratio bound on an incidence of ``DiscreteTimeCompetingRisks`` could lie just
+  above the largest value that any coefficients give, where the search had said that it did
+  not converge (0.14814822 for a chance that is at most 4/27 = 0.14814815, at 99.9% with 11
+  lives). It is now the end itself, 0.14814787.
 - **Too few units for the weights are said to be too few.** With weights the standard errors
   come from how the units differ from each other, so a ``Weibull`` needs three different
   units, not two. With two, by the chance of rounding, ``covariance()`` gave a standard
@@ -793,8 +823,10 @@ v0.37 (unreleased)
 - ``ParametricPanelMultiState`` on the forward clock sees a law whose hazard leaps between
   two visits. Such a fit could stop short of a higher end, and in rare cases reported a
   log-likelihood that was off (by 0.0015 in one of 60 small data sets, without a warning). A
-  fit whose first search ends in doubt is searched once more from another start: small data
-  sets can take up to three times as long, a few four to seven times, and rarely more.
+  fit whose first search ends in doubt is searched once more from another start. Very small
+  samples whose fit has no clear maximum take longer for it: in our 340 test samples about
+  one and a half times as long on the whole, more than three times for about one in six, and
+  up to a few minutes for a few.
 - ``ParametricCompetingRisks`` with left- or interval-censored rows is searched again from
   ordinary slopes where a cause's law runs off, and can end higher. Where nothing better is
   found, ``maximum`` is ``"no finite maximum"``, with a warning that names the cause, the
@@ -842,6 +874,10 @@ v0.37 (unreleased)
 - A frailty fit to very large groups that entered late could stop far from the best point,
   less likely than the model without a frailty. It is now compared with that model and goes
   on from it where that is better (#2368).
+- A frailty fit with late entry could stop with "The fit did not converge: the
+  log-likelihood is not finite", where the likelihood has no highest point or none was
+  found: it was taken for infinite at an extreme scale. It now ends, and says "no finite
+  maximum" or "unverified", with a warning.
 - **A frailty fit is proven to be the best one** (``"verified"``, no other parameters better
   by more than 1e-6) for a gamma frailty with a Weibull or an Exponential baseline and up to
   400 rows, and for a ``CoxFrailty`` where no frailty is best; for other laws, units
