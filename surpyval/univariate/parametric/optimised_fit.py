@@ -1327,12 +1327,12 @@ turnbull_estimator, hr, solve
                     # (what is held, and the scale that bounds are searched
                     # on, as a search from the default start has them)
                     with ignoring_warnings(), np.errstate(all="ignore"):
-                        start = self._initial_guess(
+                        guess = self._initial_guess(
                             surv_data, offset, zi, lfp, heuristic, how
                         )
                     fitting_info.update(
                         _search_scale(
-                            start, model.bounds, model.param_map, fixed
+                            guess, model.bounds, model.param_map, fixed
                         )
                     )
                 model.fitting_info = fitting_info
