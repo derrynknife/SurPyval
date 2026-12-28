@@ -3,6 +3,7 @@
 the search gave, and that what is not found is left to it."""
 
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pytest
@@ -70,6 +71,18 @@ def test_it_takes_few_likelihoods(model, monkeypatch, no_search):
     monkeypatch.setattr(_newton.Space, "F", counted)
     model.param_cb("beta", method="lr")
     assert count[0] < 500
+
+
+def test_two_threads_at_once(model, no_search):
+    names = ["beta", "sd_b", "marker_effect", "sd_a"]
+
+    def ends(name):
+        return model.param_cb(name, method="lr")
+
+    alone = [ends(name) for name in names]
+    with ThreadPoolExecutor(4) as pool:
+        together = list(pool.map(ends, names))
+    np.testing.assert_allclose(together, alone, rtol=1e-8)
 
 
 def _sample_1013(rng):

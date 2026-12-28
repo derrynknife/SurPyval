@@ -47,6 +47,7 @@ the search of ``region`` is run as if this one had never been asked.
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -109,6 +110,7 @@ class Space:
 
     def __init__(self, model: JointModel, best: float) -> None:
         self.model, self.best = model, best
+        self.lock = threading.RLock()
         self.arrays, self.refs = model._fit_data.arrays, model._refs
         self.params = np.asarray(model.params, dtype=float)
         self.mask = model._estimated_of((), None)
@@ -722,21 +724,23 @@ def bounds(
     with np.errstate(all="ignore"):
         try:
             space = _space(model, best)
-            what: Any = of
-            if isinstance(of, str):
-                j = list(model.parameter_names).index(of)
-                if not space.mask[j]:
-                    raise NotFound("the parameter is not estimated")
-                what = int(np.sum(space.mask[:j]))
-            out = []
-            for way in ways:
+            # (what a space keeps on the way is one search's)
+            with space.lock:
+                what: Any = of
                 if isinstance(of, str):
-                    limit = at_an_end(space, of, way, 0.5 * crit)
-                    if limit is not None:
-                        out.append(limit)
-                        continue
-                aim = Aim(space, what, way)
-                out.append(aim.told(end(space, aim, crit)[0]))
-            return out
+                    j = list(model.parameter_names).index(of)
+                    if not space.mask[j]:
+                        raise NotFound("the parameter is not estimated")
+                    what = int(np.sum(space.mask[:j]))
+                out = []
+                for way in ways:
+                    if isinstance(of, str):
+                        limit = at_an_end(space, of, way, 0.5 * crit)
+                        if limit is not None:
+                            out.append(limit)
+                            continue
+                    aim = Aim(space, what, way)
+                    out.append(aim.told(end(space, aim, crit)[0]))
+                return out
         except (np.linalg.LinAlgError, ArithmeticError, ValueError) as why:
             raise NotFound(str(why)) from None
