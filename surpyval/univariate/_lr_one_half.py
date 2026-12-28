@@ -197,6 +197,8 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
         }
         there = dict(self.__dict__)
         self.__dict__["_lr_looks_left"] = list(most)
+        # (points solved at another level are not counted: none is taken)
+        shared = self.__dict__.pop("_lr_profiles", None)
         try:
             return super()._lr_param_side(idx, crit, direction)
         except _OutOfLooks:
@@ -208,6 +210,9 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
                 now.update(then)
         finally:
             self.__dict__.pop("_lr_looks_left", None)
+            self.__dict__.pop("_lr_profiles", None)
+            if shared is not None:
+                self.__dict__["_lr_profiles"] = shared
         self.__dict__["_lr_in_doubles"] = True
         try:
             return super()._lr_param_side(idx, crit, direction)
