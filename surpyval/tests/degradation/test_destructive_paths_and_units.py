@@ -6,7 +6,8 @@ Past the time where the path came to 0 ``sf`` was ``nan`` (or, of an
 InverseGaussian, a number of no meaning), so the quantiles, the mean and the
 draws of the life were ``inf`` and its bootstrap bounds ``nan``. And the
 search started a shape at the scatter of the measurements, so a Weibull
-response read in millions, or a LogLogistic one in hundredths, had no fit (#2483).
+response read in millions, or a LogLogistic one in hundredths, had no fit
+(#2483).
 """
 
 import warnings
