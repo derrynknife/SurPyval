@@ -217,6 +217,28 @@ def Linked (x : ι → X) (W : ι → Set X) (i j : ι) : Prop := ∃ k, x i ∈
 /-- The failures `i` and `j` are in one block: linked, directly or through others. -/
 def Joined (x : ι → X) (W : ι → Set X) : ι → ι → Prop := Relation.ReflTransGen (Linked x W)
 
+/-- The windows of the rows `i` and `j` share a point of some support. -/
+def RowLinked (S W : ι → Set X) (i j : ι) : Prop := ∃ y, (∃ k, y ∈ S k) ∧ y ∈ W i ∧ y ∈ W j
+
+/-- The rows `i` and `j` are in one block: linked, directly or through others. -/
+def RowJoined (S W : ι → Set X) : ι → ι → Prop := Relation.ReflTransGen (RowLinked S W)
+
+noncomputable instance (S W : ι → Set X) (i : ι) : DecidablePred (RowJoined S W i) := Classical.decPred _
+
+/-- `P` is a best answer for the rows of the block of `i` alone. -/
+abbrev BlockBest (S W : ι → Set X) (n : ι → ℝ) (i : ι) (P : Measure X) : Prop :=
+  WindowBest (fun k : {k // RowJoined S W i k} => S k) (fun k : {k // RowJoined S W i k} => W k) (fun k : {k // RowJoined S W i k} => n k) P
+
+/-- The page's stable run, among ages or any other points in an order: a run that does not hold all points of the supports, holds some support, and holds the window of every row whose support it holds. -/
+structure StableRun [LinearOrder X] (S W : ι → Set X) (R : Set X) : Prop where
+  run : R.OrdConnected
+  not_all : ∃ i, ∃ y ∈ S i, y ∉ R
+  holds : ∃ i, S i ⊆ R
+  stable : ∀ i, S i ⊆ R → W i ⊆ R
+
+/-- The page's gap, for windows without a last age: some unit enters after `k`, and every unit that had entered by `k` may have failed by `k`. -/
+def Gap [LinearOrder X] (S W : ι → Set X) (k : X) : Prop := (∃ i, k ∉ W i) ∧ ∀ i, k ∈ W i → ∃ s ∈ S i, s ≤ k
+
 /-- The log of this likelihood is the page's `∑ n_i log P(B_i)`, where no row has the chance 0. -/
 theorem log_setLik (B : ι → Set X) (n : ι → ℝ) (P : Measure X) (h : ∀ i, 0 < P.real (B i)) :
     Real.log (setLik B n P) = ∑ i, n i * Real.log (P.real (B i)) := by

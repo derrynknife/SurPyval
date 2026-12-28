@@ -81,3 +81,5 @@ import SurpyvalProofs.PanelData
 import SurpyvalProofs.PanelCounts
 import SurpyvalProofs.Windows
 import SurpyvalProofs.ExactWindows
+import SurpyvalProofs.WindowBlocks
+import SurpyvalProofs.LateEntry
