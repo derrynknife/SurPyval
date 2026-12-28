@@ -3853,7 +3853,7 @@ def _from_a_level_hazard(
     phi_bounds: Any,
     maps: "tuple[Callable, Callable]",
     searched_for: "list[int]",
-    searched: Callable,
+    searches: "tuple[Callable, Callable]",
     verdict: SearchVerdict,
     start: npt.NDArray,
     moved: list,
@@ -3863,9 +3863,12 @@ def _from_a_level_hazard(
     (:func:`constant_hazard`), or, with the baseline held, from where the
     search ended, its steps in the units of that place: the answer from there
     where it is an ordinary peak, and higher, and else those given. Whatever
-    else the second search comes to, or fails in, is left. ``maps`` go to the
-    search's scale and back, and ``moved`` gets an entry where the answer is
-    the second's (:func:`fit_log_linear`)."""
+    else the second search comes to, or fails in, is left. ``searches`` are
+    the optimiser alone and with what is said of its answer: that takes ten
+    times as long on the way to a limit, and is asked only of an answer that
+    is higher (by ``_MISSED``, which a search farther out towards a limit
+    does not gain). ``maps`` go to the search's scale and back, and ``moved`` gets
+    an entry where the answer is the second's (:func:`fit_log_linear`)."""
     if name_of_ours(fitter.dist) != "Gompertz" or not nothing_bounded(
         phi_bounds, data.Z
     ):
@@ -3876,11 +3879,15 @@ def _from_a_level_hazard(
         if level is None:
             level = np.asarray(natural(verdict.res.x), dtype=float)
         second = np.asarray(transform(level), dtype=float)[searched_for]
+        optimised, searched = searches
+        least = float(verdict.res.fun) - _MISSED
+        if not float(optimised(second).fun) < least:
+            return verdict, start
         other = searched(second)
     except (TypeError, ValueError, ArithmeticError):
         return verdict, start
     if other.maximum not in PASSED_CHECKS or not (
-        float(other.res.fun) < float(verdict.res.fun) - GAIN_TOL
+        float(other.res.fun) < least
     ):
         return verdict, start
     moved.append(other)
@@ -4801,7 +4808,10 @@ def fit_log_linear(
                 phi_bounds,
                 (transform, lambda u: inv_trans(const(u))),
                 searched_for,
-                searched,
+                (
+                    lambda u: optimiser(fun, u, quiet=True, floor=floor),
+                    searched,
+                ),
                 verdict,
                 init_t,
                 moved,
