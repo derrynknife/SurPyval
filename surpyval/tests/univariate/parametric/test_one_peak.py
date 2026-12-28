@@ -145,6 +145,13 @@ def test_without_the_proof_the_fit_is_only_checked(monkeypatch):
         "surpyval.univariate.parametric.fitters.mle.prove_one_peak",
         lambda *_: None,
     )
+    # (the ceiling over every mean and spread proves it on its own)
+    again = Normal.fit(y, c, tl=start)
+    assert again.maximum == "verified" and again.maximum_gap <= 1e-6
+    monkeypatch.setattr(
+        "surpyval.univariate.parametric.fitters.mle._ceiling_on_the_curve",
+        lambda *_: None,
+    )
     checked = Normal.fit(y, c, tl=start)
     assert (checked.maximum, checked.maximum_gap) == ("not proven", None)
     np.testing.assert_allclose(proven.params, checked.params, rtol=1e-6)
