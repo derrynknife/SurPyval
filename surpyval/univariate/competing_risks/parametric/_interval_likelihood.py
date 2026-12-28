@@ -913,9 +913,8 @@ def _search(
                 if not np.isnan(below):
                     theta = np.asarray(natural(u), dtype=float)
                     data.adapt(theta)
-                    if not float(neg_ll(theta, data)) < below:
-                        return None
-                    if refused is not None and refused(theta):
+                    less = float(neg_ll(theta, data)) < below
+                    if not less or (refused is not None and refused(theta)):
                         return None
             u_new, ridge = newton(u)
             moved = np.max(np.abs(u_new - u))
