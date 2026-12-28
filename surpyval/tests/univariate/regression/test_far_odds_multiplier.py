@@ -3,11 +3,14 @@ multiplier ``e^(beta'Z)`` passes the largest double, or falls below the
 smallest, where the baseline makes up for it. The likelihood was ``nan``
 there, and a search for a bound stopped short with no word."""
 
+import warnings
+
 import autograd
 import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.univariate.regression import _fit_skeleton
 from surpyval.univariate.regression._likelihood import regression_neg_ll
 
 X = [23.82777204150177, 31.38799777707429, 25.89165423069104,
@@ -172,3 +175,75 @@ def test_counts_at_a_multiplier_of_any_size(name):
         np.testing.assert_allclose(first, 0.0, atol=1e-12)
         total = np.logaddexp.reduce(np.r_[log_p[1:], log_s[-1], log_f[0]])
         np.testing.assert_allclose(total, 0.0, atol=1e-9)
+
+
+BESIDE_30 = [
+    [24.58, 60.1, 11.73, 38.99, 37.85, 5.149, 46.48, 4.705, 32.1, 18.65,
+     12.06, 10.39],
+    [29.8409, 29.927, 30.1084, 29.9604, 29.9603, 30.1748, 29.8735, 30.1551,
+     29.9055, 30.0893, 30.0694, 30.0718],
+    [0, -1, 0, 0, -1, 0, 1, 0, 1, 1, 1, -1],
+]  # fmt: skip
+
+
+def _far_sample(s):
+    r = np.random.default_rng([s, 2536])
+    n = int(r.choice([12, 20, 40]))
+    z = r.normal(size=n) * float(r.choice([0.1, 0.3, 1]))
+    z = z + float(r.choice([30, 30, 300, -30]))
+    y = 3 + 0.5 * r.logistic(size=n) - 0.3 * (z - z.mean()) / z.std()
+    m = r.random(n)
+    return np.exp(y), z, np.where(m < 0.25, 1, np.where(m < 0.35, -1, 0))
+
+
+@pytest.mark.parametrize("moved", [0.0, -30.0, 30.0, 70.0])
+def test_a_scale_far_out_is_no_run_off(moved):
+    """The baseline of a covariate near 30 has an alpha of 6e90, at a peak:
+    twice the fall one unit of its log to either side is 4e-4. It was "no
+    finite maximum", beside a ``maximum_exists`` of True (#2532)."""
+    x, z, c = BESIDE_30
+    Z = np.array(z)[:, None] + moved
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        model = sp.PO(sp.Weibull).fit(x, Z=Z, c=c)
+    assert not any("No finite maximum" in str(w.message) for w in said)
+    # (from an alpha of 1e154 on no double holds its second slope)
+    states = ("verified", "not proven") if moved <= 0 else ("unverified",)
+    assert model.maximum in states
+    assert model.maximum_exists
+    # (a LogLogistic from here on out)
+    best = 21.0703377 if moved == -30.0 else 21.116347
+    np.testing.assert_allclose(model.neg_ll(), best, atol=2e-6)
+    if moved == 0.0:
+        # (in 60 digits; [-36.5, -6.4] with the second slope that was wrong)
+        np.testing.assert_allclose(
+            model.param_cb("coef_0"), [-40.221251, -2.6551847], rtol=1e-4
+        )
+
+
+@pytest.mark.parametrize(
+    "s, best", [(28, 50.126912), (106, 118.290202), (108, 136.770591)]
+)
+def test_a_peak_is_never_said_to_rise(s, best):
+    x, z, c = _far_sample(s)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.PO(sp.Weibull).fit(x, Z=z[:, None], c=c)
+    assert model.maximum in ("verified", "not proven")
+    np.testing.assert_allclose(model.neg_ll(), best, atol=2e-6)
+
+
+def test_no_finite_maximum_is_not_said_where_there_is_one(monkeypatch):
+    """Whatever the search made of it."""
+    x, z, c = BESIDE_30
+
+    def ran_off(fun, verdict, *_, **__):
+        return verdict._replace(
+            maximum="no finite maximum", runaway=[], baseline=("alpha",)
+        )
+
+    monkeypatch.setattr(_fit_skeleton, "_only_needed", ran_off)
+    with pytest.warns(UserWarning, match="have a best answer") as said:
+        model = sp.PO(sp.Weibull).fit(x, Z=np.array(z)[:, None], c=c)
+    assert not any("No finite maximum" in str(w.message) for w in said)
+    assert model.maximum == "unverified" and model.maximum_exists
