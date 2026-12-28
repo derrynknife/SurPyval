@@ -560,10 +560,10 @@ class Direct:
                 alive = greatest == (on == "sf")
                 y = self._ages(t[inside])
                 psi = self.region.ends(alive, level, y)
-                if (on == "sf") == alive:
-                    v = np.exp(psi)
-                elif on == "Hf":
+                if on == "Hf":
                     v = -psi if alive else -np.log(-np.expm1(psi))
+                elif (on == "sf") == alive:
+                    v = np.exp(psi)
                 else:
                     v = -np.expm1(psi)
                 ends[inside] = v
