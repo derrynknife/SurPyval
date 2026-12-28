@@ -1638,8 +1638,9 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
 
         *own, gamma, _, _ = params
         ll: Any = None
-        if not any(isinstance(v, ArrayBox) for v in params):
-            # (no slope is asked for)
+        counts = (data.n_o, data.n_r, data.n_l, data.n_i)
+        if not any(isinstance(v, ArrayBox) for v in (*params, *counts)):
+            # (no slope is asked for, in the counts neither)
             ll = ll_far_out(data, ways, family_of(self), tuple(own), gamma, hr)
 
         def log_sf(x: Any, of: npt.NDArray) -> Any:
