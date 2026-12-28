@@ -8,6 +8,10 @@ some two thirds of each went on that. Here the same code runs without
 (``parametric_fitter._plain_numpy_clone``): the same operations in the same
 order, so the same likelihood to the bit
 (``tests/univariate/regression/test_untraced_fitter.py``).
+
+One likelihood differentiates by itself: that of rows given a window with next
+to no chance takes slopes in the ages (``parametric._since_entry``). It is the
+fitter's own, and so is any function that is given a box.
 """
 
 from __future__ import annotations
@@ -17,11 +21,14 @@ from types import FunctionType, MethodType
 from typing import Any
 
 import numpy as np
+from autograd.tracer import isbox
 
 from surpyval.univariate.parametric._likelihood_ratio_extended import _untraced
 from surpyval.univariate.parametric.parametric_fitter import (
     _OUTSIDE_SUPPORT,
 )
+
+from ._likelihood import _neg_ll_given_windows
 
 #: The functions that a likelihood asks a fitter for, by name; those that they
 #: ask for in turn are found by it
@@ -40,8 +47,24 @@ _ASKED = (
     "_log_df_far",
 )
 
+
+def _given_windows(model: Any, *args: Any) -> Any:
+    return _neg_ll_given_windows(model._traced, *args)
+
+
 #: What was made of each function (by ``id``: a module or a class keeps them)
-_MADE: dict[int, Any] = {}
+_MADE: dict[int, Any] = {id(_neg_ll_given_windows): _given_windows}
+
+
+def _unless_boxed(formula: Any, own: Any) -> Any:
+    """``formula``, and ``own`` where an argument is a box."""
+
+    def chosen(self: Any, *args: Any, **named: Any) -> Any:
+        if any(isbox(each) for each in args):
+            return own(*args, **named)
+        return formula(self, *args, **named)
+
+    return chosen
 
 
 def _own_function(kind: type, name: str) -> Any:
@@ -103,6 +126,7 @@ def untraced(fitter: Any, data: Any) -> Any:
     """``fitter`` with its functions, and its distribution's, for parameters
     that autograd is not tracing; for likelihoods of ``data``."""
     out = copy.copy(fitter)
+    out._traced = fitter
     dist = getattr(fitter, "dist", None)
     if dist is not None and not getattr(dist, "discrete", False):
         out.dist = quick = copy.copy(dist)
@@ -125,7 +149,8 @@ def untraced(fitter: Any, data: Any) -> Any:
         found = _own_function(kind, name)
         if found is None or name in vars(fitter):
             continue
-        setattr(out, name, MethodType(_untraced(found, _MADE), out))
+        made = _unless_boxed(_untraced(found, _MADE), getattr(fitter, name))
+        setattr(out, name, MethodType(made, out))
         more = _names_in(found.__code__) - seen
         seen |= more
         left += [each for each in more if hasattr(kind, each)]

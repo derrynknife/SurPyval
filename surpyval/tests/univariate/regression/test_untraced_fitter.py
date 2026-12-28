@@ -51,6 +51,8 @@ def _fit(name, kind):
         x = np.ceil(x)
     elif kind == "late":
         more = {"tl": np.where(np.arange(n) % 3 == 0, 0.0, 0.3 * x)}
+    elif kind == "window":
+        more = {"tl": 0.2 * x, "tr": np.maximum(60.0, 1.1 * x)}
     elif kind == "looked":
         c = np.where((np.arange(n) % 4 == 1) & (x < 60), -1, c)
         c = np.where((np.arange(n) % 4 == 2) & (x < 60), 2, c)
@@ -60,7 +62,7 @@ def _fit(name, kind):
         return FITTERS[name].fit(x, Z=Z, c=c, **more)
 
 
-@pytest.mark.parametrize("kind", ["seen", "late", "looked"])
+@pytest.mark.parametrize("kind", ["seen", "late", "looked", "window"])
 @pytest.mark.parametrize("name", FITTERS)
 def test_the_likelihood_is_the_same_to_the_bit(name, kind):
     model = _fit(name, kind)
@@ -70,13 +72,27 @@ def test_the_likelihood_is_the_same_to_the_bit(name, kind):
     best = np.nan_to_num(np.asarray(model.params, dtype=float))
     rng = np.random.default_rng(20261228)
     with np.errstate(all="ignore"):
-        for spread in (0.0, 1e-3, 0.3, 2.0, 20.0):
+        for spread in (0.0, 1e-3, 0.3, 2.0, 8.0, 40.0):
             for _ in range(40):
                 theta = best * np.exp(spread * rng.normal(size=best.size))
                 if name == "WeibullMixtureCure":
                     theta[2] = min(theta[2], 1.0)
                 there = float(fitter.neg_ll(data, *theta))
                 assert float(quick.neg_ll(data, *theta)).hex() == there.hex()
+
+
+def test_a_likelihood_that_differentiates_by_itself():
+    """Given windows with next to no chance it takes slopes in the ages: it
+    was a nan here."""
+    rng = np.random.default_rng(1)
+    Z = rng.normal(size=(60, 1))
+    x = 10 * rng.weibull(1.5, 60) + 0.1
+    model = sp.PO(sp.LogNormal).fit(x, Z=Z, tr=np.full(60, 60.0), tl=0.2 * x)
+    theta = (454.1945558243579, 0.0058411681429329405, -0.10340036365000564)
+    there = float(model.model.neg_ll(model.data, *theta))
+    assert np.isfinite(there)
+    quick = untraced(model.model, model.data)
+    assert float(quick.neg_ll(model.data, *theta)) == there
 
 
 def test_a_link_of_the_users_own():
