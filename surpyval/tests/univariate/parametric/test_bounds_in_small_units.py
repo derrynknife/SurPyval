@@ -134,3 +134,67 @@ def test_the_side_and_a_one_sided_bound():
             for m in (usual, small)
         )
         assert_allclose(np.asarray(b) / 1e-6, a, rtol=1e-9)
+
+
+class _Steeper(type(sp.Logistic)):
+    """A law of the user's own: a Logistic twice as steep."""
+
+    def sf(self, x, mu, sigma):
+        return super().sf(x, mu, sigma / 2)
+
+    def ff(self, x, mu, sigma):
+        return super().ff(x, mu, sigma / 2)
+
+    def df(self, x, mu, sigma):
+        return super().df(x, mu, sigma / 2)
+
+    def hf(self, x, mu, sigma):
+        return super().hf(x, mu, sigma / 2)
+
+    def Hf(self, x, mu, sigma):
+        return super().Hf(x, mu, sigma / 2)
+
+    def qf(self, p, mu, sigma):
+        return super().qf(p, mu, sigma / 2)
+
+    def log_sf(self, x, mu, sigma):
+        return super().log_sf(x, mu, sigma / 2)
+
+    def log_ff(self, x, mu, sigma):
+        return super().log_ff(x, mu, sigma / 2)
+
+    def log_df(self, x, mu, sigma):
+        return super().log_df(x, mu, sigma / 2)
+
+
+@pytest.mark.parametrize("name", ["Mine", "Logistic"])
+def test_a_law_of_the_users_own_is_itself(name):
+    # It is not rebuilt by its name, as the model on another clock is: that
+    # name is unknown, or is another law's.
+    law, u = _Steeper(name), 2.0**-10
+    model = _quiet(law.fit, X * u, c=C)
+    assert model._lr_in_a_larger_unit("qf") is None
+    usual = _quiet(law.fit, X, c=C)
+    names = ["mu", "sigma"]
+    for a, b in zip(_bounds(usual, names), _bounds(model, names), strict=True):
+        assert_allclose(b / u, a, rtol=1e-3)
+    ours = sp.Logistic.fit(X, c=C)
+    assert_allclose(usual.params, ours.params * [1, 2], rtol=1e-4)
+
+
+@pytest.mark.parametrize("name", ["Normal", "Uniform"])
+def test_a_residual_life_and_a_restricted_mean(name):
+    fit, u = getattr(sp, name).fit, 2.0**-40
+    usual, small = _quiet(fit, X), _quiet(fit, X * u)
+    for ask in ("mrl_cb", "rmst_cb"):
+        a = _quiet(getattr(usual, ask), 5.0, method="lr")
+        b = _quiet(getattr(small, ask), 5.0 * u, method="lr")
+        assert_allclose(np.ravel(b) / u, np.ravel(a), rtol=1e-7)
+
+
+def test_a_share_set_by_hand_is_taken():
+    small = _quiet(sp.Normal.fit, X * 2.0**-20, c=C, lfp=True)
+    first = small._lr_in_a_larger_unit("qf")[0]
+    small.lfp_p = 0.5
+    assert first.lfp_p != 0.5
+    assert small._lr_in_a_larger_unit("qf")[0].lfp_p == 0.5

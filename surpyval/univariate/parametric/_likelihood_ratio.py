@@ -1681,11 +1681,23 @@ class LikelihoodRatioMixin:
         That is a quantile, the mean and a parameter that is a time, on the
         whole line, with an offset, or with ends of the support that are
         parameters: above a known start they are searched for in logs, which
-        have no unit. And it is a density or a hazard of any family where a
-        single parameter is searched along."""
+        have no unit. So is a mean residual life or a restricted mean, which
+        depend on such a parameter. And it is a density or a hazard of any
+        family where a single parameter is searched along.
+
+        Only for the package's own distributions, by their class: a
+        distribution of the user's own that is made from one of them has its
+        roles, but not its functions, and the model on another clock is
+        rebuilt by its name."""
+        from .fitters.concave import family_of
+
         if self.method != "MLE" or getattr(self.dist, "discrete", False):
             return None
-        if kind not in ("qf", "mean", "param", "hf", "df"):
+        if kind not in ("qf", "mean", "mrl", "rmst", "param", "hf", "df"):
+            return None
+        # (a PromotionTime is ours if the law in it is)
+        laws = (self.dist, getattr(self.dist, "latency", self.dist))
+        if not all(family_of(law) for law in laws):
             return None
         rate = kind in ("hf", "df")
         start = float(self.dist.support[0])
@@ -1699,13 +1711,42 @@ class LikelihoodRatioMixin:
         if not 0.0 < largest < _SMALL_AGES:
             return None
         params = np.asarray(self.params, dtype=float)
-        key = (params.tobytes(), float(self.gamma), id(self.surv_data))
+        key = (
+            params.tobytes(),
+            float(self.gamma),
+            float(self.lfp_p),
+            float(self.f0),
+            self._lr_hr(),
+            id(self.surv_data),
+        )
         kept = self.__dict__.get("_lr_larger_unit")
         if kept is None or kept[0] != key:
             unit = float(2.0 ** np.floor(np.log2(largest)))
             found = self.rescale_time(unit), unit
             kept = self.__dict__["_lr_larger_unit"] = key, found
         return kept[1]
+
+    def _lr_summary_in_a_larger_unit(
+        self,
+        kind: str,
+        args: Any,
+        alpha_ci: float,
+        bound: str,
+        scale: tuple | None,
+    ) -> npt.NDArray | None:
+        """``_lr_summary`` of the model in a larger unit
+        (``_lr_in_a_larger_unit``), or ``None``."""
+        larger = self._lr_in_a_larger_unit(kind)
+        if larger is None:
+            return None
+        model, unit = larger
+        if kind in ("mrl", "rmst"):
+            args = np.asarray(args, dtype=float) / unit
+        if kind == "rmst":
+            # (the one time that it is asked at is the end of the scale)
+            scale = model._rmst_scale(float(args[0]))
+        found = model._lr_summary(kind, args, alpha_ci, bound, scale)
+        return np.asarray(found) * unit
 
     def _lr_searches(self) -> ParametricSearches:
         """The model's likelihood-ratio searches (``ParametricSearches``),
