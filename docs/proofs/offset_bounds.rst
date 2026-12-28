@@ -36,7 +36,7 @@ What is to be shown
 **Proposition 1.** *Let* :math:`\psi` *be continuous where it is defined, and let* :math:`v > \psi(\hat\theta)`. *Let* :math:`\gamma_1 < \hat\gamma < \gamma_2` *be two offsets such that*
 
 1. :math:`L > l` *wherever the offset is* :math:`\gamma_1` *or* :math:`\gamma_2`;
-2. :math:`L > l` *wherever the offset is between them and* :math:`\psi = v` *;*
+2. :math:`L > l` *wherever the offset is between them,* :math:`\psi` *is defined and* :math:`\psi = v` *(nothing is asked where no member of the family has that value);*
 3. *there is a path in* :math:`R` *from* :math:`\hat\theta` *to a* :math:`\theta_*`.
 
 *Then the bound is between* :math:`\psi(\theta_*)` *and* :math:`v`. *The same holds with* :math:`\gamma_1 = - \infty` *and the first condition for* :math:`\gamma_2` *alone.*
@@ -52,7 +52,7 @@ For a lower bound take :math:`- \psi`. If :math:`\psi` is the offset itself, 2 i
 - *the location*, held at :math:`m`: :math:`x = b`, :math:`g_i = \log(x_i - \gamma) - m`, :math:`h_i = 0`;
 - *the shape*, held at :math:`b`: :math:`x = a`, :math:`g_i = 1`, :math:`h_i = b \log (x_i - \gamma)`.
 
-In the first three :math:`x > 0` and the :math:`- N \log b` of :math:`L` is :math:`- N \log x`; in the last it is a constant. So :math:`L` is convex in :math:`x`. The time :math:`t` has to be after :math:`\gamma_2`: the searches have the others.
+In the first three :math:`x > 0` and the :math:`- N \log b` of :math:`L` is :math:`- N \log x`; in the last it is a constant. So :math:`L` is convex in :math:`x`. The time :math:`t` has to be after :math:`\gamma_2`, whether it is the time asked about or the value at which a quantile is held: at one that is not, some offsets of the stretch are past it, the standard value there is not defined for them, and nothing is shown. The searches have those.
 
 A floor at one offset
 ---------------------
@@ -101,7 +101,7 @@ A path to the end
 
 *Proof.* At :math:`q_j` the end of one line and the start of the next are members at the same offset, and so are the estimate and the first place, and the last place and :math:`\theta_*`. There :math:`L` is convex in :math:`(A, b)`, which are linear in :math:`(a, b)`, so the straight line between two members is of members. :math:`\blacksquare`
 
-On a cell of middle :math:`q_c` and half width :math:`\eta` a function with the value :math:`L_c` and the slope :math:`L_c'` at the middle and with no second slope above :math:`\beta` is at most :math:`L_c + |L_c'| \eta + \max(\beta, 0) \eta^2 / 2`. The places are about the best :math:`(A, b)` at the ends of the cell, which nothing hangs on. A unit still running that the offset comes near or passes on the cell is put at the most that it adds: :math:`- \log S_0` rises, and :math:`z_i` is at most what it is with the largest age and the largest :math:`A` and :math:`b` that there are on the cell.
+On a cell of middle :math:`q_c` and half width :math:`\eta` a function with the value :math:`L_c` and the slope :math:`L_c'` at the middle and with no second slope above :math:`\beta` is at most :math:`L_c + |L_c'| \eta + \max(\beta, 0) \eta^2 / 2`. The places are about the best :math:`(A, b)` at the ends of the cell, which nothing hangs on. A unit still running that the offset comes near or passes on the cell is put at the most that it adds: :math:`- \log S_0` rises, and :math:`z_i` is at most what it is with the largest age and the largest :math:`A` that there are on the cell and that end of the range of :math:`b` which makes it most. (Such a unit's time is before the first failure, so :math:`\log(x_i - \gamma) + q < 0` and that is the smallest :math:`b`; the code takes the greater of the two.)
 
 :math:`\theta_*` is the end that was found, moved towards the best of its offset by a part in :math:`10^{10}` to :math:`10^6` of the way, until :math:`L \le l` is shown there. For the offset's own bound the path goes to an offset that is short of the end by :math:`10^{-7}` of its distance from the estimate.
 
