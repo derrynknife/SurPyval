@@ -190,3 +190,24 @@ def test_a_bootstrap_does_not_search_further_out(monkeypatch):
         _fit(GeneralizedRenewal.fit, **FALLING, dist=sp.Gamma, kijima="ii")
     _fit(model.param_cb, "q", method="bootstrap", n_boot=5, random_state=1)
     assert len(searches) == 2
+
+
+@pytest.mark.parametrize("q", [0.5, 2.0, 1e7])
+@pytest.mark.parametrize("kijima", ["i", "ii"])
+def test_an_exponential_life_is_no_run_off(kijima, q):
+    # Every q is as good, and the fit is at the best rate: only that q cannot
+    # be estimated is said. (Two fleets: a fit of 20 rows or fewer is proven
+    # before this is asked.)
+    items = np.array(STEADY["i"])
+    model, said = _fit(
+        GeneralizedRenewal.fit,
+        STEADY["x"] * 2,
+        np.r_[items, items + 3],
+        STEADY["c"] * 2,
+        dist=sp.Exponential,
+        kijima=kijima,
+        init=[q, 0.05],
+    )
+    assert model.maximum == "not proven"
+    assert len(said) == 1 and "cannot be estimated" in said[0]
+    assert model.model.params[0] == pytest.approx(13 / 210.169, rel=1e-5)

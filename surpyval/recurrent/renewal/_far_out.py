@@ -30,6 +30,7 @@ import numpy.typing as npt
 from scipy.optimize import minimize
 
 from surpyval.recurrent._bounded import unconstraining_maps
+from surpyval.recurrent.renewal._no_maximum import life_of
 from surpyval.recurrent.renewal._repair_proof import Answer
 
 Array = npt.NDArray
@@ -154,6 +155,10 @@ def far_out(
     """Why the fit ``params`` is no peak but a flat place on a run-off, or
     ``None``; with ``search`` false only what a few values of the likelihood
     show."""
+    ageless = life_of(getattr(dist, "dist", dist)) == "Exponential"
+    if ageless and bounds[0][0] == 0:
+        # (every repair is as good, at the best rate too: the fit says so)
+        return None
     return life_forgets(data, dist, neg_ll, params, bounds) or repair_runs_off(
         neg_ll, params, bounds, search
     )
