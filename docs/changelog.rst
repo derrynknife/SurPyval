@@ -464,8 +464,8 @@ v0.37 (unreleased)
   where a search ends at the best answer and cannot tell that it is. A ``Gompertz`` is
   solved for over every shape, whether its hazard rises, falls or is level; where its rate
   at the age 0 is out of the range of a number, as the ages lie far from 0 beside their
-  spread, the fit is that of the search and a warning says so. It mostly takes longer than a search:
-  0.2 s for up to 50 different rows, 4 s for 2,000, and after about half a minute it stops,
+  spread, the fit is that of the search and a warning says so. The option mostly takes
+  longer than a search: 0.2 s for up to 50 different rows, 4 s for 2,000, and after about half a minute it stops,
   says ``"not proven"`` and how much higher another answer could be, or that nothing is
   shown. It is never worse than the search: where nothing is above the best law that the
   family only comes near to, the fit is that of the search, with what it says and a
