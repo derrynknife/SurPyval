@@ -267,7 +267,11 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             weighted one, and its variance (behind ``cb``,
             ``quantile_cb``, ``rmst`` and ``mean_cb``) the robust,
             infinitesimal-jackknife variance (R's ``survfit(...,
-            weights = w, robust = TRUE)``); ``band`` and
+            weights = w, robust = TRUE)``). From the first failure of a
+            unit with more than half of the weight at risk on, as at late
+            ages, the bounds are wider than R's, whose are too narrow
+            there: such a failure has the variance of its count, as in a
+            fit without weights (:doc:`/Weighted Data`). ``band`` and
             ``cb(method='bootstrap')`` refuse. A ``Turnbull`` fit is the
             weighted NPMLE (each row counting ``n w`` in the EM; R's
             ``icenReg::ic_np(..., weights = w)``), which has no variance

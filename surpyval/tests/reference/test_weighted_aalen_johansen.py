@@ -70,8 +70,19 @@ def _se(model, cause, times):
     return np.where(idx >= 0, np.sqrt(var[np.maximum(idx, 0)]), 0.0)
 
 
+def _as_r(monkeypatch):
+    """The variance from the influences alone, which is R's: SurPyval sets
+    aside the failures of a unit with most of the weight at risk, and those
+    that leave nobody at risk (#2509; ``test_curves_weighted_few_units``)."""
+    from surpyval.univariate.nonparametric import _weighted
+
+    monkeypatch.setattr(_weighted, "OWN_SAY", np.inf)
+
+
 @pytest.mark.parametrize("case", sorted(R))
-def test_cumulative_incidence_and_robust_se_match_survfit(case):
+def test_cumulative_incidence_and_robust_se_match_survfit(case, monkeypatch):
+    if case == "ends":
+        _as_r(monkeypatch)
     x, c, e, w = _data(case)
     model = sp.CompetingRisks.fit(x, e, c, w=w)
     # R extends the curve past the last time; SurPyval's cb does not.

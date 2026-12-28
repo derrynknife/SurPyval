@@ -23,6 +23,18 @@ r_k``:
 
 where ``Y_i`` is 1 while unit ``i`` is at risk (``tl < t <= x``) and
 ``dN_i`` 1 at its failure.
+
+A unit that has most of the weight at risk makes most of ``h_k`` by its own
+failure, so that ``dN_i - h_k`` is next to 0 whatever the data are, and the
+sum of the squares leaves out most of the variance (#2509). A failure with
+``w_j / r_k`` above ``weights.OWN_SAY``, and the failures at a time that
+leaves nobody at risk, are therefore *set aside*: they are left out of
+``dN_i`` and of ``h_k`` in ``U``, and each has the variance of its count
+instead, that of the fit without weights with ``w_j^2`` for each 1:
+``w_j^2 / (r_k (r_k - d_k))`` (Kaplan-Meier, Greenwood's), ``w_j^2 / r_k^2``
+(Nelson-Aalen) and ``w_j^2 / m_k sum_{l < m_k} 1 / (r_k - l a_k)^2``
+(Fleming-Harrington). R has no such step. ``docs/proofs/aalen_weights.rst``
+has the proof.
 """
 
 from __future__ import annotations
@@ -31,6 +43,8 @@ from collections.abc import Iterator
 
 import numpy as np
 import numpy.typing as npt
+
+from surpyval.utils.weights import OWN_SAY
 
 # Rows by times worked on at once in the influence sums.
 _BLOCK = 2_000_000
@@ -68,18 +82,75 @@ class WeightedLadder:
             np.bincount(entry, weights=nw, minlength=times.size + 1)
         )[: times.size]
         self.r = entered - (np.cumsum(leaving) - leaving)
+        # The units at risk, in whole numbers: whether a time leaves nobody
+        # is not to be read off ``r - d``, which rounding moves off 0
+        gone = np.bincount(idx, weights=n, minlength=times.size)
+        units = np.cumsum(
+            np.bincount(entry, weights=n, minlength=times.size + 1)
+        )[: times.size] - (np.cumsum(gone) - gone)
+        self.last = (self.m > 0) & (np.round(units - self.m) <= 0)
         self.exit = idx
         self.event = died
         self.entry = entry
         self.n = n
         self.w = w
+        with np.errstate(all="ignore"):
+            say = np.where(self.last[idx], 1.0, w / self.r[idx])
+        # (two units alike have a half each, to rounding)
+        self.aside = died & (say > OWN_SAY + 1e-9)
+
+    def _count_variance(self, estimator: str) -> npt.NDArray:
+        """What the failures that are set aside add to the variance of
+        ``log S`` at each time: that of their counts."""
+        out = np.zeros(self.x.size)
+        if not np.any(self.aside):
+            return out
+        r, d, m = self.r, self.d, self.m
+        rows = self.aside
+        squares = np.bincount(
+            self.exit[rows],
+            weights=(self.n * self.w**2)[rows],
+            minlength=self.x.size,
+        )
+        for k in np.flatnonzero(squares > 0):
+            if estimator == "Kaplan-Meier":
+                left = 0.0 if self.last[k] else max(r[k] - d[k], 0.0)
+                each = 1.0 / (r[k] * left) if left > 0 else np.inf
+            elif estimator == "Nelson-Aalen":
+                each = 1.0 / r[k] ** 2
+            else:
+                a, ell = d[k] / m[k], np.arange(int(round(m[k])))
+                each = np.sum(1.0 / (r[k] - ell * a) ** 2) / m[k]
+            out[k] = squares[k] * each
+        return out
+
+    def _not_aside(self) -> npt.NDArray:
+        """The share of each time's weight of deaths that is not set
+        aside."""
+        rows = self.aside
+        share = np.ones(self.x.size)
+        if np.any(rows):
+            weights = self.n * self.w
+            k = self.x.size
+            aside = np.bincount(
+                self.exit[rows], weights=weights[rows], minlength=k
+            )
+            others = self.event & ~rows
+            rest = np.bincount(
+                self.exit[others], weights=weights[others], minlength=k
+            )
+            at = aside > 0
+            share[at] = rest[at] / self.d[at]
+        return share
 
     def log_sf_increments(self, estimator: str) -> npt.NDArray:
         """The increment of ``log S`` at each time."""
         r, d = self.r, self.d
         with np.errstate(all="ignore"):
             if estimator == "Kaplan-Meier":
-                return np.where(d > 0, np.log1p(-d / r), 0.0)
+                # (a time that leaves nobody: 0 survive, not 0 to rounding)
+                steps = np.where(d > 0, np.log1p(-d / r), 0.0)
+                return np.where(self.last | (d > r), -np.inf, steps)
             if estimator == "Nelson-Aalen":
                 return np.where(d > 0, -d / r, 0.0)
             g, _, _ = self._fh_terms()
@@ -107,8 +178,8 @@ class WeightedLadder:
         self, estimator: str
     ) -> tuple[npt.NDArray, npt.NDArray]:
         """``(alpha, beta)``: a unit's influence on ``log S`` gains
-        ``alpha_k`` at its failure at ``t_k`` and ``beta_k`` at each time
-        ``t_k`` it is at risk."""
+        ``alpha_k`` at its failure at ``t_k`` (0 if that is set aside) and
+        ``beta_k`` at each time ``t_k`` it is at risk."""
         r, d, m = self.r, self.d, self.m
         with np.errstate(all="ignore"):
             if estimator == "Kaplan-Meier":
@@ -122,14 +193,17 @@ class WeightedLadder:
                 alpha = -dg_da / np.where(m > 0, m, 1.0)
                 beta = -dg_dr
         alpha = np.where(d > 0, alpha, 0.0)
-        beta = np.where(d > 0, beta, 0.0)
+        share = self._not_aside()
+        with np.errstate(all="ignore"):
+            beta = np.where((d > 0) & (share > 0), beta * share, 0.0)
         return alpha, beta
 
     def influence_blocks(
         self, estimator: str
     ) -> Iterator[tuple[npt.NDArray, npt.NDArray]]:
-        """Each block of units' influence on ``log S`` at every time:
-        ``(rows, U)``, ``U`` of shape ``(len(rows), len(x))``."""
+        """Each block of units' influence on ``log S`` at every time,
+        without the failures that are set aside: ``(rows, U)``, ``U`` of
+        shape ``(len(rows), len(x))``."""
         alpha, beta = self._influence_coefficients(estimator)
         B = np.concatenate([[0.0], np.cumsum(beta)])
         k = self.x.size
@@ -143,21 +217,32 @@ class WeightedLadder:
             with np.errstate(all="ignore"):
                 at_risk = B[np.minimum(j, e) + 1] - B[s]
                 U = np.where(j >= s, at_risk, 0.0)
-                failed = (self.event[rows][:, None]) & (j >= e)
+                own = self.event[rows] & ~self.aside[rows]
+                failed = own[:, None] & (j >= e)
                 U = U + np.where(failed, alpha[e], 0.0)
             yield rows, U
 
     def log_sf_variance(self, estimator: str) -> npt.NDArray:
         """The robust variance of ``log S`` at each time (``inf`` from a
         time at which every unit at risk fails, under Kaplan-Meier)."""
+        return self.window_variance(estimator, -1)
+
+    def window_variance(self, estimator: str, start: int) -> npt.NDArray:
+        """:meth:`log_sf_variance` of what ``log S`` gains after the time
+        of the index ``start``, at each time from there on (-1: from the
+        beginning)."""
         var = np.zeros(self.x.size)
         factor = self.n * self.w**2
         for rows, U in self.influence_blocks(estimator):
+            U0 = U[:, [start]] if start >= 0 else 0.0
             with np.errstate(all="ignore"):
-                var += np.nansum(factor[rows][:, None] * U**2, axis=0)
+                var += np.nansum(factor[rows][:, None] * (U - U0) ** 2, axis=0)
+        counted = self._count_variance(estimator)
+        counted[: start + 1] = 0.0
+        var += np.cumsum(counted)
         if estimator == "Kaplan-Meier":
-            gone = np.cumsum((self.d > 0) & (self.r - self.d <= 0)) > 0
-            var = np.where(gone, np.inf, var)
+            gone = self.last | ((self.d > 0) & (self.r - self.d <= 0))
+            var = np.where(np.cumsum(gone) > 0, np.inf, var)
         return var
 
     def area_variance(
@@ -166,7 +251,8 @@ class WeightedLadder:
         """The robust variance of the area under the survival estimate
         ``R`` (on this ladder) from 0 to ``tau``: the influence of the area
         is ``sum_k R_k U_i(t_k) width_k``, the area of each step times the
-        influence on ``log S`` there."""
+        influence on ``log S`` there. A failure that is set aside moves the
+        area from its time on."""
         xs = self.x
         upper = np.minimum(np.concatenate([xs[1:], [np.inf]]), tau)
         widths = np.clip(upper - np.minimum(xs, tau), 0, None)
@@ -177,4 +263,8 @@ class WeightedLadder:
             with np.errstate(all="ignore"):
                 U_area = np.where(area > 0, U * area[None, :], 0.0).sum(1)
             total += float(np.sum(factor[rows] * U_area**2))
+        after = np.cumsum(np.where(area > 0, area, 0.0)[::-1])[::-1]
+        counted = self._count_variance(estimator)
+        some = (after > 0) & (counted > 0)
+        total += float(np.sum(counted[some] * after[some] ** 2))
         return total
