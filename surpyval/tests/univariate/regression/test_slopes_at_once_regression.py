@@ -102,3 +102,57 @@ def test_the_bounds_are_those_of_one_after_the_other(name, monkeypatch):
     taken = len(asked)
     assert bounds() == together
     assert len(asked) == taken > 0
+
+
+@pytest.mark.parametrize(
+    "name", ["WeibullMixtureCure", "WeibullPromotionTime", "GammaPlain"]
+)
+def test_quantiles_climbed_to_together_are_those_climbed_to_alone(name):
+    # (far from the estimate a step ends at time 0, or finds no quantile)
+    if name == "GammaPlain":
+        x, Z, c, weight = data_of(40, 1)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            fitter = sp.Distributional(sp.Gamma)
+            model = fitter.fit(x, Z, c=c, n=weight)
+    else:
+        model = fitted(name)
+    fitter = model.model
+    climb = searches._climb_of(fitter)
+    rng = np.random.default_rng(20261228)
+    best = np.asarray(model.params, dtype=float)
+    row, found = np.array([[0.4, 1.0]]), 0
+    for spread in (1e-6, 0.1, 0.5, 2.0):
+        thetas = best * np.exp(spread * rng.normal(size=(30, best.size)))
+        if "lfp_p" in model.parameter_names:
+            share = list(model.parameter_names).index("lfp_p")
+            thetas[:, share] = np.minimum(thetas[:, share], 1.0)
+        for target in (0.05, 0.4):
+            with np.errstate(all="ignore"):
+                together = climb(row, thetas, target, 6.0)
+                for theta, value in zip(thetas, together):
+                    alone = searches._invert_H(
+                        lambda t: fitter.Hf(t, row, *theta),
+                        lambda t: fitter.hf(t, row, *theta),
+                        target,
+                        6.0,
+                        0.0,
+                        True,
+                    )
+                    if value is not None:
+                        assert value.hex() == float(np.log(alone)).hex()
+                        found += 1
+    assert found >= 200
+
+
+def test_a_quantile_bound_is_that_of_one_after_the_other(monkeypatch):
+    def bound():
+        model = fitted("WeibullMixtureCure", n=30)
+        with warnings.catch_warnings(record=True) as told:
+            warnings.simplefilter("always")
+            found = model.quantile_cb(0.2, [[0.2, 1.0]], method="lr")
+        return hexes(found), [str(w.message) for w in told]
+
+    together = bound()
+    monkeypatch.setattr(searches, "_climb_of", lambda model: None)
+    assert bound() == together
