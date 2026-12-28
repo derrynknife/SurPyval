@@ -64,7 +64,9 @@ v0.37 (unreleased)
 - **A truncated fit can be proven to be the best one**, for a Weibull, LogNormal,
   LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, Gompertz, Gamma, Beta, InverseGaussian
   and BirnbaumSaunders: ``model.maximum_check()`` does it on request, and
-  ``model.maximum_exists`` says whether there is a best answer where that is proven.
+  ``model.maximum_exists`` says whether there is a best answer where that is proven. On a
+  large sample ``maximum_check()`` stops after a fixed amount of work and says that it does
+  not know: within a minute or two, up to about three minutes for a Beta.
 - **from_moments: a distribution with a given mean and standard deviation**, for when these
   two numbers are all there is: ``sp.Weibull.from_moments(mean=100, sd=40)`` has ``alpha``
   112.5 and ``beta`` 2.70. ``gamma=`` gives a known offset. It is there for the families
@@ -1026,6 +1028,11 @@ v0.37 (unreleased)
 - A likelihood-ratio bound of a truncated fit with three or more free parameters, or of a
   ``PromotionTime`` model, could be given as having no end (0 or infinity) where the
   profile crosses the limit further out. It is now found.
+- A Wald bound of an additive hazards model whose failure rate is close to 0 is no longer
+  ``nan`` without a warning, and a quantile bound that has no value says why.
+- A model saved with ``to_dict(with_data=True)`` and read back gives every bound that the
+  fit gives: the likelihood-ratio bounds of a ``GeneralizedF``, and ``quantile_cb`` of a
+  ``Beta`` with ``lfp=True``, raised ``AttributeError`` (#2488).
 - ``DestructiveDegradation`` with a Weibull, LogLogistic, Gamma or InverseGaussian response
   that falls along a straight line gave no usable life: the quantiles, the mean and the
   draws were ``inf``, or refused for the InverseGaussian, and bootstrap bounds ``nan`` or
