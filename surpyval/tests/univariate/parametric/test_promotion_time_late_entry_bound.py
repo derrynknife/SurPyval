@@ -100,8 +100,6 @@ def test_both_ends_are_those_of_the_profile(name):
     [
         ("Weibull", [10.0, 2.0]),
         ("Gamma", [2.0, 0.3]),
-        ("LogNormal", [2.0, 0.8]),
-        ("ExpoWeibull", [10.0, 2.0, 1.5]),
     ],
 )
 def test_the_functions_at_50_digits_are_its_own(name, params):
@@ -115,17 +113,18 @@ def test_the_functions_at_50_digits_are_its_own(name, params):
 
 
 @needs_mpmath
-def test_they_are_used_with_late_entry_only():
-    x, tl = SAMPLES["five"]
+@pytest.mark.parametrize("offset", [False, True])
+def test_they_are_used_with_late_entry_only(offset):
+    x = np.array([2.1, 3.4, 4.0, 5.2, 6.6, 7.1, 9.8, 30.0, 30.0, 30.0])
+    c = (x == 30).astype(int)
     law = sp.PromotionTime(sp.Weibull)
-    late = sp.SurpyvalData(x, tl=tl)
-    assert law._lr_at_50_digits(late)
-    for data in (sp.SurpyvalData(x), sp.SurpyvalData(x, tl=0.0)):
-        assert not law._lr_at_50_digits(data)
-    # F0 without them: neither has the law
-    assert precision.parametric_neg_ll(law, late) is not None
-    other = sp.PromotionTime(sp.LogLogistic)
-    assert precision.parametric_neg_ll(other, late) is None
+    for tl, late in ((x / 3, True), (0.0, False), (None, False)):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = law.fit(x, c=c, tl=tl, offset=offset)
+        searches = model._lr_searches()
+        searches = searches._lr_extended() or searches
+        assert (searches._lr_problem().mp_neg_ll() is not None) == late
 
 
 def test_without_mpmath_it_is_fitted_and_the_open_end_said(monkeypatch):

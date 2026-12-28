@@ -87,9 +87,7 @@ def test_both_ends_are_those_of_the_profile(name):
     np.testing.assert_allclose(got, _bounds(x, z, tl, 0.95), rtol=1e-3)
 
 
-@pytest.mark.parametrize(
-    "name", ["Exponential", "Weibull", "Gamma", "LogNormal"]
-)
+@pytest.mark.parametrize("name", ["Exponential", "Weibull", "Gamma"])
 def test_the_likelihood_at_50_digits_is_its_own(name):
     x, z, tl = (np.array(v) for v in SAMPLES["upper"])
     law = getattr(sp, name)

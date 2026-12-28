@@ -503,9 +503,9 @@ class ExtendedProblem(LikelihoodProblem):
         """The likelihood at 50 digits of an offset model with no other
         extra parameter (no limited failure proportion, zero inflation or
         hazard ratio): the distribution's of the times less the offset
-        (``precision.parametric_neg_ll``); ``None`` otherwise, or where
+        (``neg_ll_at_50_digits``); ``None`` otherwise, or where
         the family gives no functions at 50 digits."""
-        from surpyval._likelihood_ratio.precision import parametric_neg_ll
+        from ._likelihood_ratio import neg_ll_at_50_digits
 
         e = self.searches
         if (
@@ -515,7 +515,7 @@ class ExtendedProblem(LikelihoodProblem):
             or e.hr != 1.0
         ):
             return None
-        base = parametric_neg_ll(e.dist, e.surv_data)
+        base = neg_ll_at_50_digits(e.dist, e.surv_data)
         if base is None:
             return None
         g, core = e._gamma_idx, list(e._core_idx)

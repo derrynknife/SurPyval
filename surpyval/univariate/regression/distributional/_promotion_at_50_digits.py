@@ -12,11 +12,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 
 from surpyval._likelihood_ratio.precision import mpmath, parametric_neg_ll
+from surpyval.utils.aliases import canonical_name
 
 
 class _Exponential:
@@ -35,18 +36,20 @@ class _Exponential:
 
 def neg_ll_at_50_digits(fitter: Any, data: Any) -> Callable | None:
     """The negative log-likelihood of ``data``, a function of every parameter
-    of the model as mpmath numbers; ``None`` without late entry, and for an F0
-    without functions at 50 digits."""
+    of the model as mpmath numbers; ``None`` without late entry, and for the
+    F0s that ``PromotionTime`` does not use it for (an Exponential is a
+    Weibull)."""
     import surpyval
 
     latency = fitter.dist.latency
-    law: Any = surpyval.PromotionTime(surpyval.Weibull)
-    if latency.name == "Exponential":
-        law.latency = _Exponential(surpyval.Weibull)
-    else:
-        law = surpyval.PromotionTime(latency)
+    exponential = canonical_name(latency) == "Exponential"
+    law: Any = surpyval.PromotionTime(
+        surpyval.Weibull if exponential else latency
+    )
     if not law._lr_at_50_digits(data):
         return None
+    if exponential:
+        law.latency = _Exponential(surpyval.Weibull)
     weights = getattr(data, "likelihood_weights", None)
     x, Z = np.asarray(data.x, dtype=float), np.asarray(data.Z, dtype=float)
     rows = []
@@ -59,10 +62,7 @@ def neg_ll_at_50_digits(fitter: Any, data: Any) -> Callable | None:
             tr=data.tr[i : i + 1],
             likelihood_weights=None if weights is None else weights[i : i + 1],
         )
-        neg_ll = parametric_neg_ll(law, row)
-        if neg_ll is None:
-            return None
-        rows.append((neg_ll, Z[i]))
+        rows.append((cast(Callable, parametric_neg_ll(law, row)), Z[i]))
     k, links, signs = fitter.k_dist, fitter.links, fitter.signs
     positions = fitter._require_positions()
 
