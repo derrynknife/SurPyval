@@ -85,6 +85,8 @@ def fingerprint(model):
     if params is not None and not callable(params):
         h.update(b"params")
         _digest(h, np.asarray(params, dtype=object))
+    # (what a fit leaves until it is asked for: asking changes nothing)
+    getattr(model, "fitting_info", None)
     for name in sorted(getattr(model, "__dict__", {})):
         if name.startswith("_"):
             continue

@@ -661,6 +661,9 @@ units alone.*
 *Proof.* Term by term. :math:`\blacksquare`
 
 So whatever is proven of the likelihood of every data set holds of the spacings.
+Without an offset, a unit still running at the start of the support, at 0 for a
+life, adds a factor of 1 whatever the law. It is left out of the rows here and
+wherever there is no offset. (With one below 0 it does tell something.)
 
 Without an offset
 ~~~~~~~~~~~~~~~~~

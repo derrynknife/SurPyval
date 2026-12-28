@@ -65,6 +65,7 @@ from surpyval.utils.record_predict import PredictsRecordsMixin
 from surpyval.utils.rng import as_generator
 from surpyval.utils.rows_as_read import rows_as_read
 from surpyval.utils.shapes import keeps_query_shape, numeric_array
+from surpyval.utils.silent_rows import says_nothing
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.units import axis_label, normalise_unit
 from surpyval.utils.validation import (
@@ -832,6 +833,29 @@ def _crossing_out(
     return way * float(np.exp(y)), met
 
 
+class _WorkedOutLater:
+    """An attribute of a :class:`Parametric` that a fit may leave until it
+    is first asked for (``Parametric._later``); one with none of these does
+    not have it."""
+
+    def __set_name__(self, owner: type, name: str) -> None:
+        self.name = name
+
+    def __get__(self, model: Any, owner: Any = None) -> Any:
+        if model is None:
+            return self
+        model._work_out_the_rest()
+        try:
+            return model.__dict__[self.name]
+        except KeyError:
+            raise AttributeError(
+                f"{type(model).__name__!r} object has no attribute "
+                f"{self.name!r}",
+                name=self.name,
+                obj=model,
+            ) from None
+
+
 class Parametric(
     ParameterBoundsMixin,
     LikelihoodRatioMixin,
@@ -986,7 +1010,13 @@ class Parametric(
     #: The effective sample size of the weights of a weighted fit.
     effective_n: float | None = None
     surv_data: SurpyvalData
-    fitting_info: dict[str, Any]
+    #: What a fit without a search leaves until it is asked for: the two
+    #: below, for a fit that has them (``fitters.mle.LaterResult``).
+    _later: Callable[[], dict[str, Any]] | None = None
+    #: The scale of the search, and its start on that scale.
+    fitting_info = _WorkedOutLater()
+    #: The result of the search.
+    res = _WorkedOutLater()
     optimizer: str
     maximum: str
     tl: Any
@@ -1064,6 +1094,17 @@ class Parametric(
 
         self.bounds = bounds
         self.param_map = param_map
+
+    def _work_out_the_rest(self) -> None:
+        """Set the attributes that the fit left until they are asked for
+        (``_later``), but for those set by hand since."""
+        later = self._later
+        if later is not None:
+            # (kept until they are there, for another thread that asks; and
+            # nothing else is written, which another may just have set)
+            for name, value in later().items():
+                self.__dict__.setdefault(name, value)
+            self.__dict__.pop("_later", None)
 
     @classmethod
     def from_dict(cls, model_dict: dict) -> Parametric:
@@ -1366,8 +1407,9 @@ class Parametric(
         )
         # The plotting options of a probability-plotting fit, which its
         # pivotal bounds refit simulated samples with (with the data).
-        info = getattr(self, "fitting_info", None) or {}
-        if self.method == "MPP" and "rr" in info:
+        plotted = self.method == "MPP"
+        info = (getattr(self, "fitting_info", None) if plotted else {}) or {}
+        if "rr" in info:
             out["mpp_options"] = {
                 "heuristic": str(info["heuristic"]),
                 "rr": str(info["rr"]),
@@ -1617,7 +1659,9 @@ class Parametric(
 
     def __getstate__(self) -> dict:
         # The bootstrap refits are a cache, rebuilt on demand (#645), as
-        # are the likelihood-ratio bounds' (the mixin's own)
+        # are the likelihood-ratio bounds' (the mixin's own). What the fit
+        # left until it is asked for is kept as any other does.
+        self._work_out_the_rest()
         state = super().__getstate__()
         state.pop("_bootstrap_refits", None)
         state.pop("_pivotal_draws", None)
@@ -2661,8 +2705,9 @@ class Parametric(
         else:
             cov = self._covariance
         # (a probability's comes from its counts, and is nan on purpose
-        # where every outcome is the same)
-        if self._event_counts is None:
+        # where every outcome is the same, as it is for a parameter at the
+        # end of its range)
+        if self._event_counts is None and not self._at_an_end:
             checks.refuse_unusable(cov)
             checks.warn_of_the_fit(self)
         return cov
@@ -3328,6 +3373,23 @@ class Parametric(
             return ""
         return "method='lr'"
 
+    @property
+    def _at_an_end(self) -> str:
+        """The parameter whose best value is the end of its range, with that
+        (``"p = 1"``), of a family that has a law there
+        (``_law_at_end``); ``""`` for any other fit."""
+        if (
+            self.maximum != "verified"
+            or getattr(self.dist, "_law_at_end", None) is None
+        ):
+            return ""
+        for name, value, ends in zip(
+            self.dist.parameter_names, self.params, self.dist.bounds
+        ):
+            if value in ends and value == self.dist._law_at_end:
+                return f"{name} = {value:g}"
+        return ""
+
     def _zeros_apart(self) -> bool:
         """Whether the likelihood of a zero-inflated fit is
         ``f0 ** zeros * (1 - f0) ** others`` times a factor without ``f0``:
@@ -3379,6 +3441,9 @@ class Parametric(
         ``from_params``). Without an offset these are the core-parameter
         indices; the likelihood-ratio bounds that read them as such reject
         offset models."""
+        if self._later is not None and "fitting_info" not in self.__dict__:
+            # (a fit that left its start for later has every one free)
+            return set()
         info = getattr(self, "fitting_info", None) or {}
         return set(info.get("fixed_idx", []) or [])
 
@@ -7695,9 +7760,13 @@ class Parametric(
         # The observed failures -- exact, left- or interval-censored --
         # falling back to the units when there is none; the rule every
         # model's BIC and AIC_c share (ic_sample_size).
-        return ic_sample_size(
-            self.data["c"], self.data["n"], t=self.data.get("t")
-        )
+        c, n, t = (self.data.get(name) for name in ("c", "n", "t"))
+        silent = None
+        if t is not None:
+            silent = says_nothing(
+                self.data["x"], c, t, self.dist, self.offset, self.zi
+            )
+        return ic_sample_size(c, n, t=t, silent=silent)
 
     def get_plot_data(
         self,
