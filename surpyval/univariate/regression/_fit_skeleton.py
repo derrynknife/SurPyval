@@ -1900,6 +1900,13 @@ NO_MAXIMUM_BASELINE_ADVICE = (
     "data: compare the fits with other baselines (a WeibullPO whose alpha "
     "runs off tends to PO(LogLogistic), say)"
 )
+#: What it advises in place of that where a covariate is far from 0 and the
+#: data are shown to be separated: the baseline is not at fault.
+NO_MAXIMUM_SEPARATED_ADVICE = (
+    "a covariate separates the events from the survivors, as one level with "
+    "no events does, so nothing holds the baseline, which is the life at "
+    "Z = 0: " + NO_MAXIMUM_ADVICE
+)
 #: What it advises before that where a covariate is far from 0.
 NO_MAXIMUM_FAR_ADVICE = (
     "a covariate is far from 0, and so are the data from the baseline, which "
@@ -3597,7 +3604,8 @@ def say_verdict(
     model at the covariate means) it names ``center=True`` where the baseline
     ran off, alone or with a coefficient. ``separated``, where given, says
     whether the covariates are shown to separate the units: the reason of a
-    coefficient that ran off is given only if they do."""
+    coefficient that ran off is given only if they do, and with ``far`` it is
+    given of a baseline that ran off alone too."""
     if verdict.no_maximum:
         survivors = has_survivors(data)
         if verdict.runaway and survivors and separated is not None:
@@ -3605,6 +3613,10 @@ def say_verdict(
         message, advice = _no_maximum_message(
             verdict, dist, values, survivors, far
         )
+        # (the coefficient may come to rest where the baseline runs off)
+        if far and verdict.baseline and not verdict.runaway and survivors:
+            if separated is not None and separated():
+                advice = NO_MAXIMUM_SEPARATED_ADVICE
         if seen:
             message += ". That is what the search saw, and it is not proven"
         warn_no_maximum(message, NO_MAXIMUM_CONSEQUENCE, advice)

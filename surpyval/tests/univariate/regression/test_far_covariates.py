@@ -463,13 +463,7 @@ def test_a_level_without_a_failure_is_said_however_it_is_coded(
         fitter.fit(NOBODY_X, z, c=NOBODY_C)
     model, said = _told(fitter, NOBODY_X, z + add, c=NOBODY_C)
     limit = {"PO": 51.1667, "PH": 50.3601}[kind]
-    if (kind, name, add) == ("PO", "Weibull", 30):
-        # (coded so the family has a peak of its own, above that limit: 51.1557
-        # at a coefficient of 11, in 40 digits. Its alpha, e^-800, is no
-        # double: the fit stops at the least one there is)
-        assert 51.1556 < model.neg_ll() < 51.157
-        assert "a covariate is far from 0" in said and "center=True" in said
-    elif model.maximum == "no finite maximum":
+    if model.maximum == "no finite maximum":
         assert "a covariate separates the events from the survivors" in said
     elif "PH(Weibull) has no finite maximum on these data" in said:
         # (a LogLogistic's upper tail is not like the law, which then says
