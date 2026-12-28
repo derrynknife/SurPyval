@@ -92,6 +92,24 @@ v0.37 (unreleased)
   best there is**: ``maximum_exists`` and ``maximum_check()`` answer where a proof is known,
   and else say "not known". The same for the regressions that solve estimating equations.
   The proofs are in :doc:`/proofs/other_measures`.
+- **Counts can be proven to be fitted best** (``"verified"``): ``NegativeBinomial``,
+  ``BetaGeometric``, a two-stage ``Hypoexponential``, ``Discretize`` and ``PromotionTime``;
+  the :doc:`Proof Record` says on which data. In windows (``tl``, ``tr``) a
+  ``BetaGeometric`` is, and a ``NegativeBinomial`` by ``model.maximum_check()``.
+- **model.solution** is new, on every fitted model: the answer that the fit found, apart
+  from the life that the model describes. It has ``status``, ``gap``, ``exists``,
+  ``measure``, ``optima`` (the fit's own first, then the others, the highest first) and
+  ``n_optima``. ``count_optima()`` says how many optima there are and how that is known:
+  ``"exactly"`` or ``"at most"`` only by a theorem that it names, ``"at least"`` where a
+  search found them. ``compare(at=100)`` sets the optima side by side: parameters,
+  log-likelihood, relative likelihood, B10, median, mean and the survival at the ages given
+  (#2417).
+- **A** ``Logistic`` **or** ``LogLogistic`` **fitted to truncated data can be proven to be
+  the best**: it says ``"verified"``, with ``maximum_gap``, where it said ``"not proven"``.
+  That is worked out at the fit for up to about 1,000 different ages, and for more by
+  ``model.maximum_check()``. So can a ``Normal`` or ``LogNormal`` where units were found
+  failed or failed between two times; with failures and running units alone it could be
+  already (#2390).
 
 **Changed.**
 
@@ -290,6 +308,26 @@ v0.37 (unreleased)
   such fits ended as ``"no finite maximum"``. With covariates on ``lfp_p`` both are as
   before.
 - ``model.maximum_check()`` says of an offset or a mixture what is proven of it.
+- A plain ``Weibull``, ``Gumbel``, ``GumbelLEV`` or ``Gompertz`` fit does less around its
+  direct solution: the start of a search (``model.fitting_info``, ``model.res``) is worked
+  out when it is first asked for. The numbers are the same. With the direct solution such a
+  fit is 9 to 15 times as fast as in 0.36 (#2433).
+- ``PromotionTime`` refuses data whose failures do not slow down before the units still
+  running were last seen, as no answer is best for them: the likelihood keeps rising as
+  ``theta`` grows without end and the law turns into a plain Weibull, say. They came back
+  labelled ``"no finite maximum"``, or with parameters of 1e5 to 1e28. The message names the
+  law to fit. Data with every failure at one age are refused with that reason. Where there
+  is a best answer next to such a law, the search goes on to it.
+- ``PromotionTime`` fits without windows are no longer refused for having few distinct
+  failures where there is a best answer or the search ends at a peak. A ``Hypoexponential``
+  of three stages that is no better than the best two says ``"no finite maximum"``.
+- **A** ``NegativeBinomial`` **or** ``BetaGeometric`` **of counts in windows** stops at a
+  limit of its family less often where a better fit exists, and a search that ends at one
+  says which law it is. **Such estimates can change, always to a higher likelihood** (for a
+  ``BetaGeometric`` with a ``tr`` by up to 1.3 in log-likelihood in the samples looked at).
+  In regressions such rare fits take 4 to 13 times as long. Counts in windows that have no
+  best answer are refused with the reason, as where every unit may have failed at the first
+  value of its window.
 
 **Fixed.**
 
@@ -471,6 +509,15 @@ v0.37 (unreleased)
   refused, where two failures' effective ages nearly tie with another item's (#2351).
 - A repair fit that stopped at the lower of two peaks goes to the higher one where the
   check finds it.
+- **A repair fit that ran off says so.** With a Gamma or a Logistic life, mostly,
+  ``GeneralizedRenewal`` could return a ``q`` of 1e7 and more, or a life with no memory of
+  age left, under which every repair fits equally well, without a warning and with
+  ``maximum`` ``"not proven"``: the likelihood is so flat there that it passed for a peak.
+  Such a fit, and one of ``ARA`` and of the models with covariates, is now
+  ``"no finite maximum"``, with a warning that names ``q`` (or ``rho``) and says what to
+  fit instead. The estimates are as they were. Where no item failed again after a repair,
+  ``GeneralizedRenewal`` with a LogNormal or LogLogistic life has no best ``q``, which is
+  proven, and is refused as with a Weibull, unless there is an ordinary peak.
 - Growth models of counts from several systems: an interval in which nothing was seen and
   nothing is expected made the likelihood ``nan``, and the fit could stop at a lower peak.
   A ``RayleighDefects`` in the tests ended 4.6 lower in log-likelihood, ``"unverified"``.
@@ -730,6 +777,54 @@ v0.37 (unreleased)
 - Bootstrap bounds on the survival of a degradation model, at a stress where a resample had
   no failures, take that resample at its limit, a survival of 1, and no longer a little
   short of it by an amount that depended on the processor.
+- **Rows that say nothing about the life stay in the data and no longer move these
+  answers.** Such a row is a unit still running at age 0, or a range as wide as the window
+  it was seen through. The default ``Turnbull`` curve fell with units still running before
+  the first failure: with 30 of them at age 0 beside ``x=[3, 5, 8, 9]``, ``c=[0, 0, 0, 1]``,
+  survival at 8 was 0.260, and is 0.338 as without them. ``aic_c()`` and ``bic()`` counted
+  such a range as a failure. The ranked plotting positions counted such units:
+  ``how="MPP"``, ``heuristic="Blom"`` on ``x=[3, 5, 8, 9, 14]`` gave a Weibull shape of
+  1.539 with 30 units still running at 0, and gives 1.831 as without them. Where units are
+  known to have failed within a range to which the curve of the other units gives no chance
+  (two found failed by 2, when all of the others entered at 2), a warning says how many
+  units and which range they are, and how to read the curve. ``npmle``,
+  ``maximum_exists`` and ``maximum_check()`` speak of all rows (#2447).
+- **A unit still running at age 0 no longer spoils a fit**: it says nothing about a life
+  that starts at 0, but could turn ``maximum`` from ``"verified"`` into ``"unverified"``,
+  with a warning, and stop an additive hazards or accelerated-life search short of the best
+  answer. It is still counted, saved and drawn in the bootstrap, and in an additive hazards
+  fit its covariates still limit the coefficients (#2346).
+- A ``Poisson`` of counts that are all 0 is fitted with ``mu`` = 0, and a ``Geometric`` of
+  values that are all 1 with ``p`` = 1. They are the best there are, and were reported as
+  ``"no finite maximum"`` with a warning. Use ``method="lr"`` for a bound (or
+  ``"exact"``, for the ``Poisson``): the Wald bound is ``nan``, and the bootstrap's says
+  that it is none.
+- A weighted ``NegativeBinomial`` is compared with a Poisson fitted with the same weights;
+  it could be called ``"no finite maximum"`` wrongly. ``Discretize`` works out the chance of
+  a count far below the others with all its digits: some fits with early counts change. A
+  ``CustomDistribution`` is no longer refused on failures at one age for bearing the name of
+  a family that is.
+- ``Turnbull.fit`` with ``turnbull_estimator="Kaplan-Meier"`` no longer warns that it
+  "reached a degenerate, non-identifiable fixed point", nor sets ``degenerate``, on two
+  kinds of good fit: units that entered late, were inspected at intervals and had all failed
+  by the second inspection after the first entry
+  (``Turnbull.fit([[1, 2], [2, 3]], tl=1, turnbull_estimator="Kaplan-Meier")``), and late
+  entry or a window with all of the failures at one age. The curves were right and are the
+  same.
+- **A** ``Normal``, ``LogNormal``, ``Logistic`` **or** ``LogLogistic`` **fitted to truncated
+  data could stop at a lower peak, without a word.** The fit now looks for all peaks and
+  goes to the highest it finds; the others are in ``model.solution.optima``, and it warns
+  where the data cannot tell one from its own. ``LogLogistic.fit([15, 4], n=[10, 1], tl=[10,
+  1])`` gave a median life of 5.6; it gives 14.0, and warns of the other peak, 0.2 lower in
+  log-likelihood (#2390).
+- **A unit that entered late at a steep hazard no longer ruins a fit.** Its huge cumulative
+  hazard took the digits of the other units: fits of a ``Gumbel``, ``Gompertz`` or
+  ``Weibull``, plain or as the baseline of a regression, could report a log-likelihood of 0
+  and end at a meaningless point, and the likelihood-ratio bounds of a plain fit could be 0
+  and 1. Most such fits warned. The same is mended for a window that closes long before the
+  others failed, a limited share, and ``MixtureModel``. **Fit again** if units entered your
+  data long after most others had failed. Other fits do not change, but for the last digits
+  of some log-likelihoods (#2367, #2388).
 - **An Exponential or a Rayleigh in proportional hazards or accelerated failure time could
   stop at the lower of two peaks** on right-truncated data (``tr=``) without a word; so
   could an accelerated life model of an ``Exponential``. The other peaks are now looked for.
