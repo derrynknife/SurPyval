@@ -357,13 +357,14 @@ class BayesianCompetingRisksRegression(SerialisableMixin):
         except (TypeError, ValueError):
             key = None
         cache = self.__dict__.setdefault("_at", {})
-        if key is not None and key in cache:
-            return cache[key]
+        found = None if key is None else cache.get(key)
+        if found is not None:
+            return found
         out = BayesianCompetingRisksAt(self, Z)
         if key is not None:
-            if len(cache) >= 64:
-                cache.pop(next(iter(cache)))
-            cache[key] = out
+            from surpyval._bootstrap import keep_last
+
+            keep_last(cache, key, out, 64)
         return out
 
     def _row(self, Z: Any, call: str) -> BayesianCompetingRisksAt:
