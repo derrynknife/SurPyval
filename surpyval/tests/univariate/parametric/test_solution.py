@@ -325,7 +325,7 @@ def test_every_model_has_one_and_it_says_what_the_model_says(name):
     assert said.exists is model.maximum_exists
     assert said.measure == measure_of(model)
     count = said.count_optima()
-    if name in ("Cox", "recurrent", "a curve", "another measure"):
+    if name in ("Cox", "recurrent", "a curve"):
         # (the fit's own, and nobody has looked for others)
         assert str(count) == "at least 1 found, not known whether more"
         assert said.n_optima == 1
@@ -396,10 +396,9 @@ def test_a_fit_by_another_measure_says_how_it_was_found(name, how, status):
     assert lines[0] == f"Solution of a fit by {how}"
     assert lines[1] == f"  Status             : {status}"
     assert lines[2] == "  Best answer exists : yes, proven"
-    # and no theorem on the likelihood counts its optima
-    found = "1 found, not known whether more" if by_spacings else "not known"
+    found = "1, and no more by a theorem" if by_spacings else "not known"
     assert lines[-1] == f"  Optima             : {found}"
-    assert said.count_optima().how != "exactly"
+    assert (said.count_optima().how == "exactly") == by_spacings
     assert said.n_optima == (1 if by_spacings else None)
 
 
@@ -408,8 +407,10 @@ def test_a_fit_by_another_measure_says_how_it_was_found(name, how, status):
 def test_no_theorem_of_the_likelihood_is_used_for_spacings(name, data):
     model = _quietly(getattr(sp, name).fit, X, how="MPS", **data)
     count = model.solution.count_optima()
-    assert count.how in ("at least", "not known") and not count.theorem
-    assert "theorem" not in str(model.solution)
+    # (without a window there is one of the product of spacings)
+    own = {**data, "how": "MPS"}.keys() <= {"how", "c"}
+    assert count.how == ("exactly" if own else "at least")
+    assert count.theorem == (table._SPACINGS if own else "")
 
 
 def test_what_it_is_within_is_never_claimed_too_small():
