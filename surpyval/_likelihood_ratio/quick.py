@@ -36,6 +36,7 @@ import numpy.typing as npt
 
 from surpyval._likelihood_ratio.precision import is_far
 from surpyval._likelihood_ratio.search import lr_gradient_in
+from surpyval.utils.no_maximum import state_of_checks
 
 Array = npt.NDArray
 
@@ -46,8 +47,10 @@ _STEP = 1e-5
 _LEFT = 1e-5
 #: The most steps from one start, and from one of the others
 _STEPS, _OTHER_STEPS = 24, 12
-#: How many times nearer or further than the covariance has it the edge may be
-_SIZE = 3.0
+#: How many times nearer or further than the covariance has it the edge may be.
+#: (The regions of regressions, limited shares and cures were within 1.2 with 60
+#: units; the made-up ones on which an end was missed were beyond 2)
+_SIZE = 1.5
 #: How much further, beyond 1 of its size, another end has to be to count
 _FURTHER = 1e-6
 #: How near an end, in standard errors, a search from elsewhere is on its way
@@ -132,7 +135,7 @@ class _Region:
         if not crit > 0:
             raise NotQuick("the region is a point")
         fit = getattr(s, "model", None) or getattr(s, "fitted", None)
-        said = getattr(fit, "maximum", None)
+        said = None if fit is None else state_of_checks(fit)
         if said in ("local maximum", "no finite maximum", "unverified"):
             raise NotQuick("the fit is no peak that it can vouch for")
         if s._lr_support() is not None:
@@ -153,14 +156,44 @@ class _Region:
         try:
             self.L = np.linalg.cholesky(np.asarray(cov, dtype=float))
         except (np.linalg.LinAlgError, TypeError, ValueError):
-            raise NotQuick("there is no covariance to take steps by") from None
+            self.L = self._own_scale()
         if not np.all(np.isfinite(self.L)):
-            raise NotQuick("there is no covariance to take steps by")
+            self.L = self._own_scale()
         self.exact = bool(s._lr_gives_gradient())
         self.zero = np.zeros(len(free))
         self._sides: "list[tuple[Array, float]] | None" = None
         self._tips: "list[Array] | None" = None
         self.failed: "str | None" = None
+
+    def _own_scale(self) -> Array:
+        """``L`` from the likelihood's second differences at the fit, for a
+        model without a covariance."""
+        k = len(self.free)
+        steps = np.full(k, 1e-3)
+        for j in range(k):
+            # (where the deviance rises by about a hundredth)
+            for _ in range(20):
+                self.L = np.diag(steps)
+                f = self.F(np.eye(k)[j])
+                if 1e-3 < f < 0.1:
+                    break
+                more = np.sqrt(0.01 / f) if 0 < f < np.inf else 0.1
+                steps[j] *= min(max(more, 0.01), 100.0)
+            else:
+                raise NotQuick("there is no scale to take steps by")
+        self.L = np.diag(steps)
+        one = np.eye(k)
+        up = np.array([self.F(e) for e in one])
+        down = np.array([self.F(-e) for e in one])
+        H = np.diag(up + down)
+        for i in range(k):
+            for j in range(i):
+                both = self.F(one[i] + one[j]) + self.F(-one[i] - one[j])
+                H[i, j] = H[j, i] = 0.5 * (
+                    both - up[i] - up[j] - down[i] - down[j]
+                )
+        # (H = R R' in units of the steps, and L L' its inverse)
+        return self.L @ np.linalg.inv(np.linalg.cholesky(H)).T
 
     def u(self, z: Array) -> Array:
         return self.u_hat + self.L @ z
@@ -226,6 +259,12 @@ class _Region:
                         np.max(u[:, j]) > greatest + much
                     ):
                         raise NotQuick("another end is further")
+                r0 = np.sqrt(2.0 * self.c)
+                far = max(float(np.linalg.norm(z)) for z in places)
+                if far > _SIZE * r0:
+                    raise NotQuick(
+                        "the region is not of the covariance's shape"
+                    )
             except NotQuick as why:
                 self.failed = str(why)
                 raise
@@ -288,6 +327,8 @@ class _Aim:
         self.region, self.way = region, way
         self.psi = psi
         self.line = None
+        #: The function's own slope in every parameter, where it has one
+        self.exact = getattr(psi, "gradient", None)
         if not callable(psi):
             self.line = way * region.L[psi]
             self.start = way * region.u_hat[psi]
@@ -305,6 +346,13 @@ class _Aim:
     def slope(self, z: Array) -> Array:
         if self.line is not None:
             return self.line
+        if self.exact is not None:
+            r = self.region
+            theta = r.theta(z)
+            g = np.asarray(self.exact(theta), dtype=float)[r.free]
+            g = g * [c.slope(theta[j]) for c, j in zip(r.coords, r.free)]
+            if np.all(np.isfinite(g)):
+                return self.way * (r.L.T @ g)
         return _slope(self, z, self(z))
 
 
@@ -447,9 +495,21 @@ def extreme(
     """The end on the side ``way`` (-1 the lower, 1 the upper) of ``psi``, a
     function of every parameter, or of the search coordinate of the parameter
     ``free[psi]``, over the region of ``searches`` at ``crit``; and the
-    parameters there. :class:`NotQuick` where it is not found here."""
+    parameters there. :class:`NotQuick` where it is not found here.
+
+    A family's own way comes first: ``dist._lr_quick_end(searches, psi, free,
+    crit, way)``, or the method of that name of the searches themselves without
+    their name, with the same arguments and answer, or ``None`` where it does
+    not have the end. What it says is taken as it is."""
+    own = getattr(searches, "_lr_quick_end", None)
+    theirs = getattr(searches.dist, "_lr_quick_end", None)
     with np.errstate(all="ignore"):
         try:
+            found = own(psi, free, crit, way) if own is not None else None
+            if found is None and theirs is not None:
+                found = theirs(searches, psi, free, crit, way)
+            if found is not None:
+                return found
             region = _region(searches, free, crit)
             tips = region.tips()
             if callable(psi):
