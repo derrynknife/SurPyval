@@ -439,3 +439,6 @@ lemma offBy_le {u : ℝ} (h0 : 0 ≤ u) (h1 : u ≤ 1 / 2) : offBy u ≤ 1.23 * 
     simp only [f] at this; linarith
 
 end Surpyval.LS
+#print axioms Surpyval.LS.Looks.bend_slow
+#print axioms Surpyval.LS.Looks.off_at_most
+#print axioms Surpyval.LS.Looks.look

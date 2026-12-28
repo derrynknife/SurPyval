@@ -90,3 +90,4 @@ import SurpyvalProofs.LogisticSolved
 import SurpyvalProofs.LogisticAges
 import SurpyvalProofs.LogisticLook
 import SurpyvalProofs.LogisticVerified
+import SurpyvalProofs.LogisticNewton

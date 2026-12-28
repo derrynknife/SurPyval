@@ -437,3 +437,7 @@ end Surpyval.LS
 #print axioms Surpyval.LS.logistic_best_iff
 #print axioms Surpyval.LS.logistic_best_iff_looked
 #print axioms Surpyval.LS.looked_highest
+#print axioms Surpyval.LS.row_log
+#print axioms Surpyval.LS.lineLogLik_eq
+#print axioms Surpyval.LS.lineLogLik_concave
+#print axioms Surpyval.LS.lookedLik_concave

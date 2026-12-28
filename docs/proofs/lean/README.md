@@ -155,7 +155,8 @@ product of the chances of the rows under the Logistic (the density for a known a
 | | So there is one best answer at most, and no other place where the slope is 0. | `logistic_one_best`, `logistic_flat_best` | |
 | **Theorem 2 (a)** | With a failure at a known age or between two there is a best answer exactly if no direction, but 0, with `b` not falling agrees with every row. | `logistic_best_iff` | |
 | **Theorem 2 (b)** | For units that were only looked at the log-likelihood is concave for every `b`; there is a best answer exactly if no direction agrees with every row and the one highest place of all has `b > 0`. | `lookedLik_concave`, `looked_highest`, `logistic_best_iff_looked` | |
-| Theorem 2 without covariates | (a) exactly if no one age explains every row; (b) exactly if, besides, the units found failed were found at a later age, on average, than those still running were seen. | `logistic_plain_iff`, `logistic_plain_iff_looked` | `LogisticAges.lean` |
+| Theorem 2 without covariates | (a) there is a best answer exactly if no one age explains every row; (b) there is a best answer, and one only, exactly if no one age explains every row and the units found failed were found at a later age, on average, than those still running were seen. | `logistic_plain_iff`, `logistic_plain_iff_looked` | `LogisticAges.lean` |
+| **Theorem 3**, Newton's steps | The halving ends at every step, and from any start with `b > 0` the steps go to the best answer, if there is one and the rows determine the unknowns. | `Looks.halving_ends`, `logistic_newton`, `loglogistic_newton` | `LogisticNewton.lean` |
 | **Lemma 2** | At `θ + h` the second slope is, in every direction, at least `e^(-M |h|)` times what it is at `θ`. | `Looks.bend_slow` | `LogisticLook.lean` |
 | **Theorem 4**, one look | If the matrix of second slopes is positive definite and `u = λ M ≤ 1/2`, there is a best answer, one only; the log-likelihood is below its by at most `(u + (1 - u) log(1 - u)) / u² · λ²`; and it is at most `-log(1 - u) / M` away. | `logistic_verified`, `loglogistic_verified` | `LogisticVerified.lean` |
 | | That bound is at most `1.23 λ² / 2`; and `g` and `H` are the slopes and second slopes of minus the log-likelihood. | `verified_simple`, `lineLogLik_slopes` | |
@@ -163,7 +164,10 @@ product of the chances of the rows under the Logistic (the density for a known a
 
 In Theorem 4 `M` is any number that is at least each of those that the page takes the largest of (`Covers`), so the largest too.
 
-**What these theorems do not cover.** Late entry and right truncation, which the page leaves out as well; the package's code, and its rounding. Theorem 2 for covariates asks that the rows determine the unknowns, as the page does.
+**What these theorems do not cover.** Late entry and right truncation, which the page leaves out as well; the package's code, and its rounding. Theorem 2 for covariates asks that the rows determine the unknowns, as the page does. Of Theorem 3 its last sentence is not in Lean: that from some step on `s = 1`, and each distance is then at most a constant
+times the square of the one before. The bounds of Lemma 1 on the change of the second slopes are in Lean as what they come to over a whole step (`lookBend_slow`, `gap_slow`), not as bounds on a third slope.
+
+As a check of the definitions, and no part of a proof: on 400 random samples of up to 8 rows of all kinds, without covariates, the likelihood is that of `Logistic` to 1.1e-14, there is a best answer by Theorem 2 exactly where `Logistic.fit` gives one, and at 792 places near a best answer it was within both bounds of Theorem 4.
 
 ## The non-parametric models
 
