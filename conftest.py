@@ -506,6 +506,13 @@ SHARED_BY_MODULE = (
     "surpyval/tests/reference/test_joint_spline.py",
     # ``no_spread``: 28 s (local), 2 builds: 28 s.
     "surpyval/tests/univariate/test_pooled_rate.py",
+    # Fits whose walks of the profiles and bounds several tests read (two
+    # panel models, a CoxLewis; an ExpoWeibull, a NegativeBinomial, offset
+    # fits): 550 s of processor time for the two (local, four workers),
+    # where it was 720 s.
+    "surpyval/tests/univariate/parametric/"
+    "test_likelihood_ratio_after_search_check.py",
+    "surpyval/tests/univariate/parametric/test_likelihood_ratio_edges.py",
 )
 
 
