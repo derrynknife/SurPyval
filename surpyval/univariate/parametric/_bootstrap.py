@@ -59,6 +59,7 @@ from surpyval._bootstrap import (
 )
 from surpyval.univariate.parametric.fitters.direct_shape import (
     DIRECT,
+    rows_for,
     solve_many,
 )
 from surpyval.utils.no_maximum import (
@@ -406,6 +407,8 @@ def _solved_together(
     ):
         return None
     x, c, t = rows["x"][:, 0], rows["c"], rows["t"]
+    if rows_for(model.dist, x, c, t) is None:
+        return None
     own: list = []
 
     def solved(resamples: list) -> list:

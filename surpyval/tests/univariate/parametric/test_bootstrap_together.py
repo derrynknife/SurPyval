@@ -77,11 +77,12 @@ def test_the_same_as_one_fit_after_another(law, n, share, monkeypatch):
 
 
 def test_resamples_without_a_best_answer_are_left_out(monkeypatch):
-    """Of two units half the resamples hold one unit twice, and have none."""
+    """Of two units half the resamples hold one unit twice, and have none.
+    The others are all the data themselves, and count as one."""
     model = sp.Weibull.fit([3.0, 5.0])
     together = ways(model)
     kept, failed, no_estimate = together[1][0][:3]
-    assert no_estimate == failed > 10 and kept == 60 - failed
+    assert no_estimate == failed > 10 and kept == 1
     category, message = together[0][1][0]
     assert category is BootstrapRefitWarning
     assert str(int(no_estimate)) in message
@@ -149,9 +150,13 @@ def test_how_many_at_a_time_does_not_matter(numbers, monkeypatch):
     "options",
     [
         {"w": np.linspace(0.5, 1.5, 20)},
+        {"w": np.full(20, 2.0)},
         {"fixed": {"beta": 1.5}},
         {"how": "MPS"},
         {"lfp": True},
+        {"offset": True},
+        {"hr": 2.0},
+        {"solve": True, "c": np.repeat([0, -1], [16, 4])},
     ],
     ids=lambda options: next(iter(options)),
 )
