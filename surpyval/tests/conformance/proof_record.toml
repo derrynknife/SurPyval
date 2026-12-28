@@ -342,6 +342,7 @@ proven = "yes"
 where = [
     "univariate/parametric/_maximum_exists.py",
     "univariate/parametric/fitters/concave.py",
+    "univariate/parametric/fitters/direct_gamma.py",
     "Parametric Estimation",
 ]
 cases = [
@@ -366,6 +367,7 @@ climb = "yes"
 existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 2"]
 peaks = ["proofs/gamma_beta_gompertz: Theorem 7"]
 climb = ["proofs/gamma_beta_gompertz: Theorem 9"]
+fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6", "proofs/gamma_direct: Theorem 1", "proofs/gamma_direct: Theorem 3"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -373,10 +375,11 @@ models = "Gamma"
 data = "Without windows: failures at known ages, and units still running that weigh more than them"
 measure = "likelihood"
 exists = "tested"
-proven = "some"
-on = "within a limit of work (from thousands of censored rows; model.maximum_check() goes on), and but for rounding, as for failures known to a millionth of their age"
+proven = "yes"
+on = "but with weights that differ only within a limit of work (from thousands of censored rows; model.maximum_check() goes on), and but for rounding"
 where = [
     "univariate/parametric/_maximum_exists.py",
+    "univariate/parametric/fitters/direct_gamma.py",
     "univariate/parametric/fitters/gamma_proof.py",
     "Parametric Estimation",
 ]
@@ -391,8 +394,8 @@ climb = "yes"
 [row.proofs]
 existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 2"]
 peaks = ["proofs/gamma_beta_gompertz: Theorem 19"]
-climb = ["proofs/gamma_beta_gompertz: Theorem 9", "proofs/gamma_beta_gompertz: Theorem 19"]
-fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 11", "proofs/gamma_beta_gompertz: Theorem 16"]
+climb = ["proofs/gamma_direct: Theorem 2"]
+fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 11", "proofs/gamma_beta_gompertz: Theorem 16", "proofs/gamma_direct: Theorem 3"]
 
 [[row]]
 section = "One sample, by maximum likelihood"

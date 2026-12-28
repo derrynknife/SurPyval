@@ -487,6 +487,8 @@ def theorem_of_fit(model: Any) -> str:
     >>> theorem_of_fit(surv.Weibull.fit([4, 7, 9, 12, 15], tl=3))
     'proofs/weibull_direct_late: Theorems 1 and 2'
     >>> theorem_of_fit(surv.Gamma.fit([4, 7, 9, 12, 15]))
+    'proofs/gamma_direct: Theorem 1'
+    >>> theorem_of_fit(surv.Beta.fit([0.2, 0.3, 0.5, 0.6]))
     ''
     """
     directly = _solved_directly(model)
