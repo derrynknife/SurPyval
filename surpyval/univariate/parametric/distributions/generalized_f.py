@@ -30,6 +30,7 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
+from .._weighted import searched_neg_ll
 from ._cut_off_laws import best_cut_off_law
 from ._gamma_edge import GammaEdge
 from ._generalized_f_life import mean_residual_life
@@ -360,7 +361,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         limit = self._gg_edge(surv_data, results, zi, lfp)
         if limit is None:
             return False
-        limit_neg_ll = float(limit._neg_ll)
+        limit_neg_ll = searched_neg_ll(limit)
         mu, sigma, Q = (float(v) for v in limit.params)
         margin = 1e-9 * max(1.0, abs(limit_neg_ll))
         against = f"{-limit_neg_ll:.10g} against {-neg_ll:.10g}"
@@ -419,7 +420,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             off = self._neg_ll_func(
                 limit.surv_data, *limit.params, 1e-4, *rest, hr=limit.hr
             )
-        return bool(off > limit._neg_ll)
+        return bool(off > searched_neg_ll(limit))
 
     def _off_level(self, params: Any, n: float, held: Any) -> Any:
         """P moved from where the density is the generalised gamma's
@@ -540,7 +541,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
                 )
         except (ValueError, RuntimeError):
             return False
-        best = float(limit._neg_ll)
+        best = searched_neg_ll(limit)
         if not best < other - 1e-9 * max(1.0, abs(other)):
             return False
         mu, sigma, Q = (float(v) for v in limit.params)
