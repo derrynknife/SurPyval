@@ -215,6 +215,10 @@ def _fixed(model: Any) -> dict:
     }
 
 
+#: The same under a name that the proofs import
+held_parameters = _fixed
+
+
 def _method_options(model: Any) -> dict:
     """The estimation method a refit uses: the model's own, with its
     probability-plotting options for an MPP fit, and its known hazard
