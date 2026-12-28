@@ -377,11 +377,12 @@ def walk_profile(
     here = (w0, *start)
     tol = 64.0 * np.finfo(float).eps * max(1.0, abs(here[1]))
     nothing = LEVEL_GAIN * max(1.0, abs(here[1]))
-    sides = {}
-    for s in (1.0, -1.0):
-        found = towards([here], w0 + s * FIRST_STEP)
-        if found is not None:
-            sides[s] = found
+    both = {s: towards([here], w0 + s * FIRST_STEP) for s in (1.0, -1.0)}
+    sides = {s: found for s, found in both.items() if found is not None}
+    level = _level_outwards(towards, here, sides, nothing)
+    if level is not None:
+        running = {j, *_running(level, one_sided, floors)}
+        return ProfileVerdict("run-off", running=tuple(sorted(running)))
     lower = [s for s in sides if sides[s][1] < here[1] - tol]
     if not lower:
         if len(sides) < 2:
@@ -441,6 +442,31 @@ def _kept_tangent(
         kept.clear()
         kept[w] = _tangent(fun, y, j, w)
     return kept[w]
+
+
+def _level_outwards(
+    towards: Callable,
+    here: "tuple",
+    sides: "dict[float, tuple]",
+    nothing: float,
+) -> "list[tuple] | None":
+    """The points of a profile that is level already at ``here``, where the
+    search stopped, and stays so for ``LEVEL_STEPS`` steps outwards: the
+    search had run off to the limit, to the last place, and no rise is left to
+    see. ``None`` of any other, and where it is lower on the way back."""
+    out = -1.0 if here[0] < 0.0 else 1.0
+    if out not in sides or not abs(sides[out][1] - here[1]) <= nothing:
+        return None
+    points = [here]
+    for _ in range(LEVEL_STEPS):
+        found = towards(points, points[-1][0] + out * FEWEST_EFOLDS)
+        if found is None or not abs(found[1] - here[1]) <= nothing:
+            return None
+        points.append(found)
+    back = towards([here], here[0] - out * FEWEST_EFOLDS)
+    if back is not None and back[1] < here[1] - nothing:
+        return None
+    return points
 
 
 def _is_level(points: "list[tuple]", tol: float, nothing: float) -> bool:
