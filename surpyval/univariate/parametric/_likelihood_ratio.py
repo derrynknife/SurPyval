@@ -1726,6 +1726,8 @@ class LikelihoodRatioMixin:
         searches (all of them where the fit is not one of those)."""
         from surpyval.univariate._direct_lr import filled, for_model
 
+        from ._shape_bounds import for_model as by_shape
+
         at = np.atleast_1d(np.asarray(at, dtype=object)).reshape(-1)
         n = len(at)
         solvable = self.method == "MLE" and kind_is_solved(kind)
@@ -1743,7 +1745,8 @@ class LikelihoodRatioMixin:
             kept = self.__dict__.get("_lr_direct")
             if kept is None or kept[0] != key:
                 full = self._lr_searches()._lr_full_neg_ll
-                kept = self.__dict__["_lr_direct"] = key, for_model(self, full)
+                found = for_model(self, full) or by_shape(self, full)
+                kept = self.__dict__["_lr_direct"] = key, found
             return kept[1]
 
         alpha_ci, side = signed_side(alpha_ci, bound)
