@@ -956,6 +956,9 @@ v0.37 (unreleased)
   they are finite. With a Weibull, Gamma or (in the regression) Exponential F0 they now end
   where the likelihood does; this needs mpmath (``pip install surpyval[precision]``). With
   the other F0s a bound can still be given as open, with a warning.
+- A likelihood-ratio bound of a truncated fit with three or more free parameters, or of a
+  ``PromotionTime`` model, could be given as having no end (0 or infinity) where the
+  profile crosses the limit further out. It is now found.
 - ``DestructiveDegradation`` with a Weibull, LogLogistic, Gamma or InverseGaussian response
   that falls along a straight line gave no usable life: the quantiles, the mean and the
   draws were ``inf``, or refused for the InverseGaussian, and bootstrap bounds ``nan`` or
