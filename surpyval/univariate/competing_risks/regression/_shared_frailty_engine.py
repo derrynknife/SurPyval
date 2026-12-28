@@ -188,12 +188,20 @@ class Likelihood:
         hazard grows without bound, each a multiple of what it was: where
         each group is divided by its survival to entry and every group has a
         row that entered late, ``(1 + theta A)^{1/theta}`` grows as fast as
-        the rest falls. Every cause's baseline has to have a parameter that
-        scales it (``CausePart.scale``): with one that has none the limit is
-        that of a larger family."""
+        the rest falls."""
         late = np.unique(self.inv[self.entry]).size
-        scaled = all(part.scale is not None for part in self.parts)
-        return scaled and not self.by_unit and late == self.n_groups
+        return not self.by_unit and late == self.n_groups
+
+    @property
+    def scaled(self) -> bool:
+        """Whether every cause's baseline has a parameter that scales it
+        (``CausePart.scale``): the multiples of the model's hazards are then
+        the model's own, and so is the limit of :attr:`levels_off`. Else
+        they are a larger family's, whose limit is at least as likely as any
+        that the model has (a Gamma's hazard grows without bound in the shape
+        ``1 - c / t``, a LogNormal's in ``log(t / c) / t`` and a
+        LogLogistic's in ``1 / t``, after an age ``c``)."""
+        return all(part.scale is not None for part in self.parts)
 
     def neg_ll(self, v: Any, ops: Any = NUMPY_OPS, raised: float = 0.0) -> Any:
         """The marginal negative log-likelihood at ``v``; ``ops`` the

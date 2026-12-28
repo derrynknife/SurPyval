@@ -868,19 +868,58 @@ def test_an_open_end_is_warned_of_where_the_limit_does_not_show_it(twice):
     assert len(said) == twice
 
 
-@pytest.mark.parametrize(
-    "dist", [LogLogistic, LogNormal, Gamma, {"a": Weibull, "b": LogNormal}]
-)
-def test_a_baseline_that_nothing_scales_has_no_limit_of_that_kind(dist):
-    """A multiple of a LogNormal's hazard is no LogNormal's: the limit was
-    that of a larger family, likelier than the fit itself, and every upper
-    bound on ``Hf`` was infinite, at any level."""
+#: Twelve units of four groups, every one entered late (#2537)
+_LATE_TWELVE = {
+    "x": [22.7, 16.8, 35.7, 8.6, 10.6, 2.4, 2.8, 3.6, 7.1, 4.0, 2.9, 2.4],
+    "Z": [[0], [1], [1], [1], [0], [1], [1], [1], [0], [1], [0], [0]],
+    "e": list("aabababaaaba"),
+    "groups": np.repeat([1, 2, 3, 4], 3),
+    "tl": [9.3, 4.9, 9.6, 4.0, 3.2, 1.2, 0.5, 0.9, 4.4, 1.8, 0.7, 0.5],
+    "entry_selects": "groups",
+}
+
+
+@pytest.mark.parametrize("dist", [Gamma, LogNormal, LogLogistic])
+def test_an_end_not_shown_of_a_baseline_that_nothing_scales(dist):
+    """The limit that is known is that of multiples of the fit's hazards, a
+    larger family's: where it is in the region the bound is open, with a
+    warning, and the walks are not told of it."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = CompetingRisksFrailty.fit(**_all_late(), distribution=dist)
-    assert model._limit_deviance() == np.inf
-    lower, upper = model.cb(20.0, [0], on="Hf", method="lr")
-    assert 0.5 < lower < model.Hf(20.0, [0]) < upper < 4.0
+        model = CompetingRisksFrailty.fit(**_LATE_TWELVE, distribution=dist)
+    assert not model._lik.scaled and not model._limits_of_the_sides()
+    with pytest.warns(UserWarning, match="is not shown to have an end"):
+        lower, upper = model.cb(10.0, [0], on="Hf", method="lr")
+    assert 0.5 < lower < 5.0 and upper == np.inf
+
+
+def test_gammas_whose_hazards_grow_without_bound():
+    """A Gamma's hazard grows without bound in the shape ``1 - c / t`` past
+    an age ``c``, as beta and ``alpha = beta c`` do: with a beta of 2000 in
+    both causes such a pair has a deviance of 1.78, so that at 95% the
+    cumulative hazard has no upper end."""
+    from scipy.optimize import minimize
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = CompetingRisksFrailty.fit(**_LATE_TWELVE, distribution=Gamma)
+
+    def params(u):
+        a, b, theta = np.exp(np.clip(u[:3], -300, 300))
+        return np.array([a, 2000.0, u[3], b, 2000.0, u[4], theta])
+
+    def deviance(u):
+        with np.errstate(all="ignore"):
+            nll = model._lik.neg_ll(params(u))
+        return 2 * (nll - model.neg_ll()) if np.isfinite(nll) else 1e9
+
+    start = np.r_[np.log(600.0), np.log(600.0), 0.0, 0.0, 0.0]
+    for _ in range(3):
+        best = minimize(deviance, start, method="Nelder-Mead", tol=1e-6)
+        start = best.x
+    assert model._limit_deviance() < best.fun < 1.8
+    far = model.with_params(params(best.x))
+    assert far.Hf(10.0, [0]) > 5.0
 
 
 def test_the_region_ends_where_a_group_has_no_late_entry(data):
