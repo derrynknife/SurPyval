@@ -288,7 +288,7 @@ class SharedFrailtyLifeBoundsMixin:
         of_some = [d for _, d in self.__dict__.get("_limits_of_groups") or []]
         deviance = min([of_all, *of_some])
         some = deviance < of_all
-        which = " in some of the groups" if some else ""
+        which = " in those groups" if some else ""
         if lik.scaled:
             how = (
                 "has no end",
@@ -304,9 +304,9 @@ class SharedFrailtyLifeBoundsMixin:
             )
         warnings.warn(
             f"The likelihood-ratio region at this level {how[0]}: "
-            f"{'these groups have' if some else 'every group has'} a row with "
-            "delayed entry, and with "
-            f"entry_selects='groups' {how[1]}. "
+            f"every group{' of some covariates' if some else ''} has a row "
+            "with delayed entry, and with entry_selects='groups' "
+            f"{how[1]}. "
             f"{so} Use a lower level, or method='bootstrap'.",
             UserWarning,
             stacklevel=caller_stacklevel(),

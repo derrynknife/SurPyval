@@ -959,7 +959,7 @@ def test_the_hazards_of_some_groups_alone_can_have_no_end():
 
     model = CompetingRisksFrailty.fit(**_groups_apart())
     assert model._limit_deviance() > chi2.ppf(0.95, 1)
-    with pytest.warns(UserWarning, match="size in some of the groups") as said:
+    with pytest.warns(UserWarning, match="size in those groups") as said:
         (low, up), (low_1, up_1) = model.cb(
             [5.0, 5.0], [[0], [1]], on="Hf", method="lr"
         )
@@ -996,6 +996,27 @@ def test_the_hazards_of_some_groups_alone_can_have_no_end():
     with pytest.warns(UserWarning, match="rate are nan"):
         rate = model.iif_cb([5.0, 5.0], [[1], [0]], "a", method="lr")
     assert np.isfinite(rate[0]).all() and np.isnan(rate[1]).all()
+
+
+def test_twelve_units_of_which_two_groups_have_no_end():
+    """#2541: the limit of the groups at 0 alone is 0.6627, by a likelihood
+    written for it, and that of all of them 4.739. The upper bound was
+    4,695, without a word."""
+    model = CompetingRisksFrailty.fit(
+        [1.6, 6.0, 2.2, 15.0, 20.3, 7.7, 2.1, 15.0, 10.0, 7.0, 15.0, 14.4],
+        np.repeat([0, 1, 0, 1], 3)[:, None],
+        e=["b", "a", "b", None, None, "a", "a", None, "a", "a", None, "b"],
+        groups=np.repeat([1, 2, 3, 4], 3),
+        tl=[0.7, 1.9, 1.9, 6.7, 18.5, 5.8, 1.8, 12.0, 0.0, 3.6, 0.0, 0.0],
+        entry_selects="groups",
+        distribution=Exponential,
+    )
+    np.testing.assert_allclose(model._limit_deviance(), 4.739, atol=1e-3)
+    least = min(deviance for _, deviance in model._limits_of_some())
+    np.testing.assert_allclose(least, 0.6627, atol=1e-4)
+    with pytest.warns(UserWarning, match="every group of some covariates"):
+        lower, upper = model.cb(5.0, [0], on="Hf", method="lr")
+    assert 0.4 < lower < 0.6 and upper == np.inf
 
 
 @pytest.mark.parametrize("late", [(0, 1), (1,), ()])
