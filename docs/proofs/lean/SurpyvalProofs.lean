@@ -72,3 +72,5 @@ import SurpyvalProofs.CurvePeaks
 import SurpyvalProofs.StripKinds
 import SurpyvalProofs.NonparametricData
 import SurpyvalProofs.KaplanMeier
+import SurpyvalProofs.MassesOnSets
+import SurpyvalProofs.EM

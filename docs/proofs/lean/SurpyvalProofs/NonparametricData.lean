@@ -1,16 +1,19 @@
 import Mathlib
 
 /-!
-# What the theorems on the Kaplan-Meier estimate are about
+# What the theorems on the non-parametric models are about
 
 The rows, the chance of a row and the likelihood, for **any** distribution: `P` is any probability measure on the ages. This file is the
-part to compare with "Exact formulas" in `docs/proofs/nonparametric.rst`; there is one short theorem in it, that the likelihood is what the page says.
+part to compare with "Exact formulas" in `docs/proofs/nonparametric.rst`; the two short theorems in it say that the likelihoods are what the page has.
 
 * A row (`Watched`) is a failure at a known age, or a unit still running, with a count or weight `n` and the age `entry` after which it was watched
   (`⊥` if from the start, `tl` in SurPyval).
 * A failure at the age `x` has the chance `P {x}`, a running unit `P (x, ∞)`. Either is divided by the chance to live past the entry.
 * The likelihood is the product of the chances, each to the power `n`. It is a product and not a sum of logs, so a row with the chance 0 makes it
   0, and nothing has to be said about the log of 0.
+
+The second half is "Masses on sets": a row says that what was observed is in a set `B i`, a point or a range of ages, a rectangle, or pairs of an age and a cause. `X` is
+any space in which such sets can be measured.
 -/
 
 open MeasureTheory Set
@@ -92,6 +95,50 @@ noncomputable def share (P : Measure ℝ) (t : ℝ) : ℝ := P.real {t} / P.real
 theorem log_lik (D : ι → Watched) (P : Measure ℝ) (h : ∀ i, 0 < (D i).chance P) :
     Real.log (lik D P) = ∑ i, (D i).n * Real.log ((D i).chance P) := by
   rw [lik, Real.log_prod fun i _ => (Real.rpow_pos_of_pos (h i) _).ne']
+  exact Finset.sum_congr rfl fun i _ => Real.log_rpow (h i) _
+
+/-! ## Masses on sets -/
+
+variable {X : Type*} [MeasurableSpace X]
+
+/-- The likelihood of rows that say "in the set `B i`", each with the count or weight `n i`. -/
+noncomputable def setLik (B : ι → Set X) (n : ι → ℝ) (P : Measure X) : ℝ := ∏ i, P.real (B i) ^ n i
+
+/-- `P` is a best answer: no distribution whatever makes the rows more likely. -/
+def SetBest (B : ι → Set X) (n : ι → ℝ) (P : Measure X) : Prop :=
+  IsProbabilityMeasure P ∧ ∀ Q : Measure X, IsProbabilityMeasure Q → setLik B n Q ≤ setLik B n P
+
+/-- The rows whose set holds the point `x`: the page's `I(x)`. -/
+def seen (B : ι → Set X) (x : X) : Set ι := {i | x ∈ B i}
+
+/-- The page's chosen points: one for each `I(x)` that is not part of a larger one. -/
+structure IsPoints (B : ι → Set X) (T : Finset X) : Prop where
+  covers : ∀ x, ∃ y ∈ T, seen B x ⊆ seen B y
+  largest : ∀ y ∈ T, ∀ x, seen B y ⊆ seen B x → seen B x = seen B y
+  distinct : ∀ y ∈ T, ∀ z ∈ T, seen B y = seen B z → y = z
+
+/-- The numbers `p` are masses: none below 0, with the sum 1. -/
+def IsMasses {κ : Type*} [Fintype κ] (p : κ → ℝ) : Prop := (∀ y, 0 ≤ p y) ∧ ∑ y, p y = 1
+
+/-- The distribution with the masses `p` on the points `T`. -/
+noncomputable def masses (T : Finset X) (p : T → ℝ) : Measure X := ∑ y : T, ENNReal.ofReal (p y) • Measure.dirac (y : X)
+
+open Classical in
+/-- The page's `G_k`, at any point `x`: the counts of the rows that hold `x`, each over the row's chance. -/
+noncomputable def gain (B : ι → Set X) (n : ι → ℝ) (P : Measure X) (x : X) : ℝ :=
+  ∑ i, if x ∈ B i then n i / P.real (B i) else 0
+
+/-- One step of the EM (self-consistency) algorithm on the masses `p`: `p_k G_k / N`. -/
+noncomputable def emStep (B : ι → Set X) (n : ι → ℝ) (T : Finset X) (p : T → ℝ) : T → ℝ :=
+  fun y => p y * gain B n (masses T p) y / ∑ i, n i
+
+/-- The masses after `t` steps from `p`. -/
+noncomputable def em (B : ι → Set X) (n : ι → ℝ) (T : Finset X) (p : T → ℝ) (t : ℕ) : T → ℝ := (emStep B n T)^[t] p
+
+/-- The log of this likelihood is the page's `∑ n_i log P(B_i)`, where no row has the chance 0. -/
+theorem log_setLik (B : ι → Set X) (n : ι → ℝ) (P : Measure X) (h : ∀ i, 0 < P.real (B i)) :
+    Real.log (setLik B n P) = ∑ i, n i * Real.log (P.real (B i)) := by
+  rw [setLik, Real.log_prod fun i _ => (Real.rpow_pos_of_pos (h i) _).ne']
   exact Finset.sum_congr rfl fun i _ => Real.log_rpow (h i) _
 
 end Surpyval.NP

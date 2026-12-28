@@ -586,3 +586,4 @@ end Surpyval.NP
 #print axioms Surpyval.NP.lik_lt_of_no_best
 #print axioms Surpyval.NP.nelson_aalen_not_best
 #print axioms Surpyval.NP.fleming_harrington_not_best
+#print axioms Surpyval.NP.lik_le_sharesLik

@@ -157,9 +157,22 @@ The theorems of `docs/proofs/nonparametric.rst`. A rival is always **any probabi
 | "the product is the least upper bound and nothing reaches it" | If there is no best answer. | `lik_near`, `lik_lt_of_no_best` | |
 | from a distribution to its shares | The likelihood of any distribution is at most the product of its shares at the failure ages. | `lik_le_sharesLik` | |
 | Nelson-Aalen, Fleming-Harrington | With any failure these curves are not a best answer. | `nelson_aalen_not_best`, `fleming_harrington_not_best` | |
+| **Lemma 1**, masses on sets | There are points as the page chooses them, and for every distribution there are masses on them that give no row a lower chance. | `exists_points`, `masses_enough` | `MassesOnSets.lean` |
+| **Theorem 1** | There is always a best answer, with masses on those points. | `exists_setBest` | |
+| **Theorem 2** | The log-likelihood is concave; from anything less likely than another distribution every step towards that one gains; each row's chance is the same at every best answer; and whatever gives the rows those chances is a best answer. | `log_setLik_concave`, `no_lower_peak`, `same_chances`, `best_of_same_chances` | |
+| **Theorem 3**, the ceiling | From any fit that gives every row a chance, every distribution is at most `exp(max G - N)` times as likely, one that gives a row the chance 0 included. | `ceiling`; with logs `log_ceiling` | |
+| | It is enough to look for the largest `G` at the chosen points; it is never below `N`; and it is `N` exactly at a best answer. | `gain_le_of_points`, `exists_gain_ge`, `best_iff_gain` | |
+| **Theorem 5**, Turnbull | For one lifetime each innermost interval has the same mass at every best answer. | `turnbull_unique` | |
+| | A best answer has no mass elsewhere (for sets of any kind); and an innermost interval is what the rows that hold it share. | `no_mass_outside`, `innermost_eq` | |
+| **Theorem 4**, the EM | It never makes the rows less likely. | `em_never_falls` | `EM.lean` |
+| | After `t` steps from masses `p0`, all above 0, it is within `N / (t + 1) * sum p* log(p* / p0)` of the best. | `em_rate` | |
+| | From equal masses on `K` points it is within `N log K / (t + 1)` of every distribution. | `em_rate_equal` | |
 
 **What these theorems do not cover.** Theorem 6: the sentence on where mass may lie between the failure ages and after the last age, beyond what `best_shares` says; and the arithmetic of a computer. The rows are those of `KaplanMeier.fit(x, c, n, tl)` with
 `c = 0` or `1`: a unit is at risk at `t` if its entry is before `t` and its age is `t` or later. That count, the estimate and SurPyval's `sf` agree on 300 random samples, a check of the definitions and no part of a proof.
+
+Lemma 1 and Theorems 1 to 5: the rows are any sets that can be measured, in any space, so points, ranges, rectangles, and pairs of an age and a cause, but no truncation. `n_i > 0`, and no row's set is empty where the theorem says so. `em_rate_equal` asks for a
+rival that gives every row a chance; any other has the likelihood 0. The page's example of masses that are not determined, and the package's tests of when to stop, are not in Lean. A fit of the package is on finitely many ages, and these theorems hold for whatever masses it has; that it has the largest `G` right is arithmetic of a computer.
 
 ## What the ceiling in SurPyval rests on
 
