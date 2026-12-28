@@ -46,6 +46,7 @@ from surpyval.utils.validation import BOUNDS, CB_ON
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._lr_split_start import SplitStartSearch
+from ._lr_tails import tail_limit_nlls
 from ._since_entry import is_huge
 
 if TYPE_CHECKING:
@@ -239,6 +240,15 @@ class ParametricProblem(LikelihoodProblem):
         if find is None or m._user_fixed_idx():
             return []
         return list(find(m))
+
+    def limit_nlls(self) -> Callable[..., dict] | None:
+        """The family's own (``family._lr_limit_nlls``) or, for a location and
+        scale family, the exponential law that its tail tends to where every
+        unit is truncated on one side (``_lr_tails``)."""
+        own = super().limit_nlls()
+        if own is not None or not np.isfinite(self.model.surv_data.t).any():
+            return own
+        return functools.partial(tail_limit_nlls, dist=self.model.dist)
 
     def mp_neg_ll(self) -> Callable[[list], Any] | None:
         """The distribution's likelihood of the model's data at 50 digits
