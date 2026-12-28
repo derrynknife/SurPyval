@@ -522,9 +522,9 @@ v0.37 (unreleased)
   ``GeneralizedRenewal``, ``ARA`` and ``GeneralizedOneRenewal`` refused ``[10, 20, 40]`` with
   the last still running, for want of different times; it has a best fit, and they give it.
   An item that failed twice at one instant is no longer "outside the support" for
-  ``GeneralizedRenewal`` and ``ARA``, nor does its fit stop with "Could not find a good
-  solution" because of the unit of time: the ordinary peak is looked for, and where there is
-  none the refusal says why (#2489).
+  ``GeneralizedRenewal`` and ``ARA``. Its likelihood has no upper limit, so the fit is the
+  ordinary peak, a ``"local maximum"`` with a warning; where none is found the refusal says
+  why (#2489).
 - **A repair fit with no best answer is kept at an ordinary peak near the data**, where one is
   found. It says ``"local maximum"`` and warns why; it used to return a ``q`` that had run
   off, up to 1e32. On ``load_g1_kaminskiy_krivtsov()`` Kijima II gives ``q = 0`` in place of
@@ -633,7 +633,7 @@ v0.37 (unreleased)
   came next to 0; it goes on now, and can end higher.
 - **A limited share** (``lfp=True``) **on units only found failed or still running is fitted
   where it can be.** A ``Gamma`` or ``Beta`` was refused on all such data whose failures one age
-  could explain, though many have a best fit (#2348); a ``Gompertz`` often came back without a
+  could explain, though many have a best fit (#2348); a ``Gompertz`` could come back without a
   warning where it had run off, and is refused now: **do not rely on an earlier fit of this
   kind**. A fit at an ordinary peak below what a share that fails at one age explains is a
   ``"local maximum"``, with both log-likelihoods in its warning; any other fit is more likely
@@ -651,8 +651,8 @@ v0.37 (unreleased)
 - **A parametric model's** ``mean()`` **is that of its current parameters.** It used to repeat
   the first answer after a change to ``params`` (also an edit in place), ``gamma``, ``lfp_p`` or
   ``f0`` (#2404). And a model saved with ``to_dict(with_data=True)`` and read back gives every
-  bound that the fit gives: the likelihood-ratio bounds of a ``GeneralizedF``, and
-  ``quantile_cb`` of a ``Beta`` with ``lfp=True``, raised ``AttributeError`` (#2488).
+  bound that the fit gives: the likelihood-ratio bounds of a ``GeneralizedF`` raised
+  ``AttributeError`` (#2488).
 - **Bounds that stopped short or had no end.**
 
   - A likelihood-ratio bound of a truncated fit with three or more free parameters, or of a
@@ -717,10 +717,10 @@ v0.37 (unreleased)
     ``Gompertz`` of ages in the thousands no longer stops short.
   - ``how="MPP"`` with an offset looks over every offset: it takes a better one where the
     search had missed it, and warns of a plot that is straighter the lower the offset (#2405).
-  - ``how="MSE"`` or ``"MPS"`` with an offset that falls without bound says so. An
-    ``ExpoWeibull`` by least squares, or a ``BirnbaumSaunders`` by spacings, could end with an
-    offset thousands of times the range of the ages below them, without a word. The estimates
-    mean nothing in such a fit, and the warning says what to do instead.
+  - ``how="MSE"`` with an offset that falls without bound says so. An ``ExpoWeibull`` by least
+    squares could end with an offset thousands of times the range of the ages below them,
+    without a word. The estimates mean nothing in such a fit, and the warning says what to do
+    instead.
   - ``how="MPP"`` with ``on_d_is_0=True`` and failures at one age is refused for a family with
     two parameters to find, as it is without that option. The fit was meaningless and silent,
     with a negative ``sigma`` for a ``Normal`` (#2350).
