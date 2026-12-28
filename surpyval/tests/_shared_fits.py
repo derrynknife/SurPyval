@@ -9,6 +9,14 @@ import warnings
 import numpy as np
 
 
+def _unset(var):
+    """What the context variable gives where nothing has set it."""
+    try:
+        return contextvars.Context().run(var.get)
+    except LookupError:
+        return None
+
+
 def _settings():
     """What a fit can depend on besides its arguments: the package's own
     settings (its context variables) and numpy's handling of errors; and the
@@ -16,6 +24,9 @@ def _settings():
     values, lists = {"errors": np.geterr()}, {}
     for var, value in contextvars.copy_context().items():
         if var.name.startswith(("numpy", "decimal")):
+            continue
+        if value is _unset(var):
+            # (one that a fit has set, and set back to what it is unless set)
             continue
         values[var.name] = value
         if isinstance(value, list):
