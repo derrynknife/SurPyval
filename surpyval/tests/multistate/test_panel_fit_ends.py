@@ -298,3 +298,24 @@ def test_a_doubtful_two_way_fit_is_searched_again(dist, i, x, s, least):
         )
     assert model.neg_ll() <= least + 1e-3
     assert model.maximum == "no finite maximum"
+
+
+def test_a_search_leaves_an_end_where_the_likelihood_is_0():
+    """The first grid does not see that what is seen has no chance at the end
+    of its search, the one planned there does: neg_ll() was 1e300, as every
+    search after it began there."""
+    x = [0, 0.55, 0.87, 6.41, 0, 0.19, 0, 0.99, 0, 3.66, 5.0]
+    s = [0, 1, 1, 2, 0, 2, 0, 2, 0, 1, 1]
+    i = np.repeat([0, 1, 2, 3], [4, 2, 2, 3])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricPanelMultiStateRegression.fit(
+            x=x,
+            s=s,
+            i=i,
+            Z=(i % 2)[:, None],
+            transitions=[(0, 1), (1, 0), (0, 2), (1, 2)],
+            model=WeibullPH,
+        )
+    assert model.neg_ll() < 3.0
+    assert model.maximum == "no finite maximum"

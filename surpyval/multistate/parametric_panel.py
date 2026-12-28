@@ -675,12 +675,12 @@ def _on_its_grid(
 
     steps = SEARCH_STEPS
     best, least = models, np.inf
-    before = models
+    before, lost = models, False
     lik.plan(models)
     # (the second grid is searched twice: a search that stops at a step of the
     # likelihood can get on from there)
     for search in range(_GRIDS + 1):
-        if search == 2:
+        if search == 2 and not lost:
             lik.plan(before)
         before = models
         joint = _joint.fit(
@@ -703,12 +703,19 @@ def _on_its_grid(
         value = float(lik.neg_ll(models))
         if value < least:
             best, least = models, value
-        if _same(value, joint.neg_ll) or work.spent():
+        # (the grid of its start did not see that nothing seen has a chance
+        # there: again from the last answer that has one, on the grid that
+        # sees it; and nothing comes of a start that has none)
+        lost = not np.isfinite(value)
+        if lost and joint.steps > 0 and not work.spent():
+            models = best if np.isfinite(least) else before
+            continue
+        if lost or _same(value, joint.neg_ll) or work.spent():
             break
         # (nor for ever after an answer that runs off)
         if search >= 2 and stopped:
             break
-    if least < value - 1e-6:
+    if lost or least < value - 1e-6:
         models = best
         lik.plan(models)
     return models, steps
