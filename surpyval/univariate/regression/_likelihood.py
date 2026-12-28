@@ -407,12 +407,14 @@ def model_log_window(
 def _at_rows(
     model: Any, Z: npt.NDArray, params: tuple[Boxable, ...]
 ) -> Functions:
-    """``model``'s functions by name, each at the rows of ``Z`` asked."""
+    """``model``'s functions by name, each at the rows of ``Z`` asked: the
+    form that the likelihood takes, where a model keeps one of its own."""
 
     def named(name: str) -> AtRows:
         if name in OWN_FORMS and not has_own(model.dist, OWN_FORMS[name]):
             raise AttributeError(name)
-        fn = getattr(model, name)
+        fn = getattr(model, f"_{name}_in_windows", None)
+        fn = getattr(model, name) if fn is None else fn
         return lambda x, rows: fn(x, Z[rows], *params)
 
     return named

@@ -103,6 +103,49 @@ def test_the_slopes_far_out_are_those_of_the_logs(name, function):
     assert np.all(np.isfinite(autograd.hessian(total)(at)))
 
 
+@pytest.mark.parametrize("name", list(_BASELINES))
+@pytest.mark.parametrize("b", [-800.0, 800.0])
+def test_the_values_where_the_multiplier_is_no_float(name, b):
+    # e^-800 is 0 and e^800 inf: the values were 0 / 0, or inf times 0,
+    # though the baseline makes up for it at the outer times
+    fitter = sp.PO(getattr(sp, name))
+    params = (*_BASELINES[name][2], b)
+    for w in (-600.0, -39.0, -1.0, 2.0, 6.6):
+        if w == -600.0 and name in ("Normal", "LogNormal"):
+            continue
+        t, (log_f, log_F, log_S) = _right(name, w, b)
+        x, Z = [t, 1.3 if _BASELINES[name][1] else 0.3], [[1.0], [0.0]]
+        right = np.exp([log_S, log_F, log_f, log_f - log_S])
+        functions = (fitter.sf, fitter.ff, fitter.df, fitter.hf)
+        found = [fn(x, Z, *params) for fn in functions]
+        assert np.array(found)[:, 0] == pytest.approx(
+            right, rel=1e-9, abs=1e-300
+        ), w
+        # (and a row at ordinary covariates keeps its own)
+        alone = [fn(x[1:], Z[1:], *params)[0] for fn in functions]
+        assert np.array(found)[:, 1] == pytest.approx(alone, rel=1e-12)
+
+
+@pytest.mark.parametrize("name", ["Logistic", "Gumbel"])
+def test_draws_where_the_multiplier_is_no_float(name):
+    # A covariate near 2000 and a location that makes up for it: a logistic
+    # model is then the one with its covariate near 0
+    fitter = sp.PO(getattr(sp, name))
+    mu, sigma, b = (7.8, 3.2, -0.9) if name == "Logistic" else (3e3, 2.0, -0.9)
+    near, far = [[0.5], [1.5]], [[2000.5], [2001.5]]
+    moved = mu - sigma * b * 2000.0
+    draws, _ = fitter.random(40, far, moved, sigma, b, random_state=4)
+    if name == "Logistic":
+        want, _ = fitter.random(40, near, mu, sigma, b, random_state=4)
+        np.testing.assert_allclose(draws, want, rtol=1e-9)
+    # and each is where the survival is the uniform number it came from
+    u = np.random.default_rng(4).uniform(0, 1, 80)
+    Z = np.repeat(far, 40, axis=0)
+    np.testing.assert_allclose(
+        fitter.sf(draws, Z, moved, sigma, b), u, rtol=1e-8
+    )
+
+
 def test_a_time_with_no_density_has_none():
     # (the start of the support: 0, not a number that was lost)
     logs = sp.WeibullPO.log_ff([0.0, 1.0], [[0.0]], 2.0, 1.5, 0.3)
