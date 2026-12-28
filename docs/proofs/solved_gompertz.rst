@@ -12,7 +12,7 @@ The rows
 --------
 
 A row says that a unit failed between the ages :math:`p` and :math:`q`, or at :math:`p = q`, or was running at :math:`p` (:math:`q = \infty`), and is seen only if it failed between :math:`l` and :math:`r`. It has the weight :math:`n > 0`. A unit that was running at :math:`p` and is seen only if it failed by :math:`r < \infty` has :math:`q = r`. A life starts at the age 0, so **every window starts somewhere**: :math:`l \ge 0`, with 0 for a unit that did not enter late. *That is the one difference to the
-first page that helps*: there is no stretch from :math:`- \infty`. The ages are moved and scaled so that :math:`|y| \le \frac12` for every finite end. That multiplies :math:`k` by a number and :math:`b` by another above 0. Rows that say no more than their window (:math:`p = l`, :math:`q = r`) are left out.
+first page that helps*: there is no stretch from :math:`- \infty`. The ages are moved and scaled so that :math:`|y| \le \frac12` for every finite end. That multiplies :math:`b` by a number above 0, and :math:`k` by one above 0 that hangs on :math:`b` only. Rows that say no more than their window (:math:`p = l`, :math:`q = r`) are left out.
 
 For a stretch :math:`J` with two ends let :math:`E_J(b) = \int_J e^{b y} dy` and :math:`z_J = k E_J`. With :math:`z_0, z_1, z_2` those from :math:`l` to :math:`p`, from :math:`p` to :math:`q` and from :math:`l` to :math:`r` a row adds
 
@@ -30,7 +30,7 @@ The limits
 By the page on windows, Theorem 16 (a), :math:`\ell` ends no higher than :math:`B^\infty` as the parameters run off: the best of three limits, each of which is reached, and each :math:`- \infty` where the rows rule it out.
 
 1. :math:`T`, all failures gather at the age :math:`s^* = e^*`;
-2. next to no failures: the density :math:`e^{b y}` in the windows, at any :math:`b`. It is there only if no row has :math:`q < r = \infty`. Its log-likelihood :math:`X(b)` is concave in :math:`b` (the page on windows), so its highest value is found by its slope;
+2. next to no failures: the density :math:`e^{b y}` in the windows, at any :math:`b`. It is there only if no row has :math:`q < r = \infty`. Its log-likelihood :math:`X(b)` is concave in :math:`b` (the page on windows), so its highest value is found by its slope. (Where it rises all the way as :math:`b \to - \infty`, all that failed did so since their entry in windows that end, and it tends to 0. Then :math:`R = 0` as well, and that is said by the rows);
 3. :math:`R`, *failure at entry or never.* It is ruled out by a row with :math:`l < p \le q < \infty`, and by a unit still running (:math:`l < p`, :math:`q = r = \infty`) that entered before one found failed (:math:`p = l`, :math:`q < r = \infty`). If the last start of those found failed is the first of those running, then :math:`R = u \log \frac{u}{u + v} + v \log \frac{v}{u + v}`, with :math:`u` and :math:`v` the weights of the two kinds that entered at this age. Else :math:`R = 0`.
 
 So :math:`B^\infty` is known before the start, and :math:`B^\infty \le L`.
@@ -92,7 +92,7 @@ of the chance after :math:`p`, so :math:`\beta` times as much. Both fall in :mat
 The method
 ----------
 
-It is that of the first page, with the two ends :math:`b_0 < 0 < B`. :math:`H` is the highest value of :math:`\ell^*` seen, or :math:`B^\infty` if that is higher. In rounds: look at each new piece; drop those with :math:`U < H`; if :math:`E_2(|b_0|) > H + \epsilon` put :math:`2 b_0` for :math:`b_0`, if :math:`E_1(B) > H + \epsilon` put :math:`2 B` for :math:`B`; if nothing was moved and every piece left has :math:`U \le H + \epsilon` stop, else halve these. (The bound of an exact failure in Lemma 2 counts as :math:`\infty` as long as :math:`B d < 1`.)
+It is that of the first page, with the two ends :math:`b_0 < 0 < B`. :math:`H` is the highest value of :math:`\ell^*` seen, or :math:`B^\infty` if that is higher. In rounds: look at each new piece; drop those with :math:`U < H`; if :math:`E_2(|b_0|) > H + \epsilon`, with :math:`c` the last start of the units found failed (or the least over a few :math:`c`, this one among them), put :math:`2 b_0` for :math:`b_0`; if :math:`E_1(B) > H + \epsilon` put :math:`2 B` for :math:`B`; if nothing was moved and every piece left has :math:`U \le H + \epsilon` stop, else halve these. (The bound of an exact failure in Lemma 2 counts as :math:`\infty` as long as :math:`B d < 1`.)
 
 **Theorem 1.** *Let (D) hold. The method stops for every* :math:`\epsilon > 0`, *with* :math:`L - \epsilon \le H \le L`: *no Gompertz, whether its hazard rises, falls or is level, has a log-likelihood above* :math:`H + \epsilon`.
 
@@ -101,7 +101,7 @@ round on they are at most :math:`H + \epsilon`. (No values of :math:`\ell^*` are
 
 **Theorem 2.** *Theorem 2 (a) and (b), on the number of looks, and Theorem 3, on where the best shape is and how far off it can be, hold for the Gompertz as they stand on the first page, with* :math:`[b_0, B]` *any stretch of the line at whose ends the method stands.*
 
-*Proof.* The proofs use of the family Lemma 1, that :math:`\ell^*` is continuous, that the slopes of :math:`\ell` are 0 at a best answer with a rate above 0, and Theorem 18 of the counting page, which holds for :math:`b` of any sign. :math:`\blacksquare`
+*Proof.* The proofs use of the family Lemma 1, that :math:`\ell^*` is continuous, that the slopes of :math:`\ell` are 0 at a best answer with a rate above 0, and Theorem 18 of the counting page. It is stated there for :math:`b > 0`, but its proof uses only that the likelihood is concave in the rate and smooth in :math:`b`, which is so here for every :math:`b`. :math:`\blacksquare`
 
 *By Lemma 1 (c) the number C has no* :math:`1 / b_0` *in it here.* So on data with an exact failure in a window without an end pieces near 0 are no shorter than others.
 
