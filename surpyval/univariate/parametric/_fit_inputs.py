@@ -608,7 +608,7 @@ class FitInputsMixin:
         if answer.limit is None or not wanted:
             raise NoFiniteMaximumError(answer.refusal)
 
-    def _refuse_without_a_peak(
+    def _refuse_unless_at_a_peak(
         self, surv_data: SurpyvalData, results: dict, maximum: str, plain: bool
     ) -> LimitLaw | None:
         """After the search of a ``plain`` maximum-likelihood fit: refuse data
@@ -644,7 +644,7 @@ class FitInputsMixin:
 
     def _warn_of_a_proven_limit(self, limit: LimitLaw | None) -> bool:
         """Warn, and return ``True``, where the fit is proven to be below
-        ``limit`` (:meth:`_refuse_without_a_peak`) and its family's own
+        ``limit`` (:meth:`_refuse_unless_at_a_peak`) and its family's own
         comparison saw no difference."""
         if limit is None:
             return False
