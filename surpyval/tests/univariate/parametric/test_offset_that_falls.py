@@ -45,6 +45,41 @@ def test_an_offset_that_falls_without_bound_is_told(how, words):
     assert beyond.res.fun <= model.res.fun + 1e-6
 
 
+@pytest.mark.parametrize("unit", [1e-6, 1.0, 1e6])
+@pytest.mark.parametrize("how", ["MPS", "MSE"])
+def test_in_any_unit(how, unit):
+    held = {"mu": 1.0}
+    x = unit * np.array(X)
+    model, said = _fit(surv.ExpoWeibull, x, c=C, how=how, fixed=held)
+    assert model.gamma < -1e3 * unit
+    assert len(said) == 1
+
+
+@pytest.mark.parametrize(
+    "distance, further, falls",
+    [
+        # no more than 10 ranges of the ages: not asked
+        (9.0, 0.5, False),
+        # beyond, a further one is to be better, and very far as good
+        (50.0, 0.5, True),
+        (50.0, 1.0, False),
+        (500.0, 1.0, True),
+        (500.0, 1.1, False),
+    ],
+)
+def test_what_falls(distance, further, falls, monkeypatch):
+    class Fit:
+        res = type("Res", (), {"fun": further})
+
+    x = [1.0, 2.0, 4.0, 5.0]
+    model = surv.Weibull.fit(x, offset=True, how="MPS")
+    monkeypatch.setattr(
+        type(surv.Weibull), "_fit_from_surpyval_data", lambda *a, **k: Fit
+    )
+    gamma = 1.0 - 4.0 * distance
+    assert _far_offset.offset_falls_on(model, gamma, 1.0) is falls
+
+
 @pytest.mark.parametrize("how", ["MPS", "MSE"])
 @pytest.mark.parametrize(
     "dist",

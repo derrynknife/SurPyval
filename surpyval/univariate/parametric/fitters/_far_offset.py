@@ -9,9 +9,9 @@ ended at an offset of -1.1e5, for ages of 1 to 12, without a word.
 
 So an answer far below the data is held against the best one with the offset
 ten times as far. With ``r`` the distance to the offset in ranges of the ages
-the measure is, along its best members, the limit's plus ``a / r``, to first
-order. Where the limit is approached from below the member ten times as far is
-better by ``0.9 a / r``, and where there is a best offset near by it is worse.
+the measure (the lower the better) is, along its best members, about the
+limit's plus ``a / r``. Where ``a`` is above 0 the member ten times as far is
+better by ``0.9 a / r``, and past a best offset it is worse.
 It is one more fit, and only of an answer that far.
 """
 
@@ -32,8 +32,16 @@ if TYPE_CHECKING:
     from ..parametric import Parametric
 
 #: How far below the first failure, in ranges of the ages, an offset is before
-#: it is asked whether one further down is as good
-_FAR = 100.0
+#: it is asked whether one further down is better
+_FAR = 10.0
+
+#: And how far before one as good is enough: the measure is then level to the
+#: digits that are left. Nearer it can be level for another reason (a Gompertz
+#: by spacings can have the same measure at every offset)
+_VERY_FAR = 100.0
+
+#: How much better a further one is to be, over the measure's size
+_BETTER = 1e-9
 
 #: How much further that one is
 _FURTHER = 10.0
@@ -42,9 +50,9 @@ _FURTHER = 10.0
 def offset_falls_on(model: "Parametric", gamma: float, reached: float) -> bool:
     """Whether the fit of ``model`` by its own method, which ended at the
     offset ``gamma`` with its measure at ``reached`` (the lower the better), is
-    far below the data and no better than the best one with an offset further
-    down. Not asked where nobody is told: in a bootstrap's refits, or in a fit
-    that another makes on its way.
+    far below the data and less good than the best one with an offset further
+    down; or very far and no better. Not asked where nobody is told: in a
+    bootstrap's refits, or in a fit that another makes on its way.
 
     Examples
     --------
@@ -79,6 +87,9 @@ def offset_falls_on(model: "Parametric", gamma: float, reached: float) -> bool:
                 there = float(fit.res.fun)
             except (ValueError, ArithmeticError, TypeError):
                 return False
+    size = max(1.0, abs(reached))
+    if below <= _VERY_FAR * wide:
+        return there < reached - _BETTER * size
     # (an age less a far offset has lost digits, and with them the measure)
     lost = 100.0 * float(np.finfo(float).eps) * below / wide
-    return there <= reached + lost * max(1.0, abs(reached))
+    return there <= reached + lost * size
