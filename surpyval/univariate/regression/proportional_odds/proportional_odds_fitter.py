@@ -33,6 +33,12 @@ from ..parametric_regression_model import ParametricRegressionModel
 from ..tvc_fit import TVCFitMixin
 
 _TINY = float(np.finfo(float).tiny)
+#: Out of this range the odds multiplier is taken by its log. A baseline's
+#: ``F_0`` or ``S_0`` is lost where its log is below -709.8, and a multiplier
+#: of the same size beside it is an ordinary double: their sum has then lost
+#: half of itself, up to 1.4 of a row's log density. Far inside the doubles,
+#: so that neither the squares nor the products of the formulas do.
+_ORDINARY = (1e-100, 1e100)
 #: Below this a value of the baseline's is taken by its own log: its square,
 #: in the second derivatives of its log, underflows long before it does
 #: (as ``_SMALL_BASELINE`` of the proportional hazards)
@@ -151,8 +157,8 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
     ) -> Boxable:
         """The function ``name`` (``sf``, ``ff``, ``hf``, ``df``, ``Hf``, and
         the logs of the first two and of the density): by its formula
-        (``_plain_<name>``) at the rows whose ``phi`` is in the normal range
-        of a double, as if they were alone, and from the logs
+        (``_plain_<name>``) at the rows whose ``phi`` is well inside the range
+        of a double (``_ORDINARY``), as if they were alone, and from the logs
         (:meth:`_by_logs`) at the others, where the formula is 0 / 0 or
         ``inf`` times 0 though the baseline can make up for ``phi``
         (covariates measured far from 0).
@@ -166,7 +172,7 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         )
         rows: Any = np.atleast_2d(np.asarray(Z, dtype=float))
         size = unboxed(self._phi(rows, *params[self.k_dist :]))
-        far = (size < _TINY) | (size == onp.inf)
+        far = (size < _ORDINARY[0]) | (size > _ORDINARY[1])
         if not far.any():
             return plain(ages, rows, *params)
         with np.errstate(all="ignore"):
