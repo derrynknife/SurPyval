@@ -19,14 +19,17 @@ Moments and Spacings Without a Search
   they overshoot, reach that peak from any start (Theorem 5). How far the
   measure can still rise at the end is worked out there. How many steps it takes
   is not proven.
+- **Spacings in one window.** They are the likelihood of the same made-up rows,
+  each seen in that window (Theorem 6). So what finds and proves the highest peak
+  of a likelihood in a window does so for them.
 
 "The likelihood page" is :doc:`/Proofs That a Fit Has a Solution`, and "the
 page on other measures" is ``proofs/other_measures``. Their theorems are used by
 their numbers there. :math:`m` is the mean of the ages and :math:`v > 0` their
 variance: the ages are above 0 and not all the same. There is no offset, no
-window and no parameter held. That each pair of equations has exactly one
-solution is Theorem 4 of the page on other measures. It is proven here again on
-the way.
+parameter held and, but for Theorem 6, no window. That each pair of equations has
+exactly one solution is Theorem 4 of the page on other measures. It is proven here
+again on the way.
 
 
 Moments: the Weibull
@@ -597,6 +600,32 @@ in which nothing cancels as the width goes to 0: the variance goes to 0 by itsel
 The three means are taken by a rule with a few points.
 
 
+Spacings in one window
+----------------------
+
+With one window :math:`(l, r]` for all units, the measure takes every chance and
+every density over the window's chance :math:`F(r) - F(l)`.
+
+**Theorem 6.** *The log of the product of spacings in one window is the
+log-likelihood of the made-up rows above, each of them seen only if it failed in*
+:math:`(l, r]`. *This is so for any family.*
+
+*Proof.* The first spacing is :math:`(F(x_1) - F(l)) / (F(r) - F(l))`: the chance
+of a unit in the window to have failed by :math:`x_1`. One between two neighbours is
+:math:`(F(x_{j+1}) - F(x_j)) / (F(r) - F(l))`, the last is
+:math:`(F(r) - F(x_k)) / (F(r) - F(l))`, a tie adds :math:`f(x_j) / (F(r) - F(l))`, a
+unit still running :math:`(F(r) - F(x)) / (F(r) - F(l))`, and one found failed
+:math:`(F(x) - F(l)) / (F(r) - F(l))`. Each is the chance or the density of one
+made-up row, given that it is in the window. :math:`\blacksquare`
+
+The measure is then no longer concave in general, and can have more than one peak.
+Those of a Weibull, a Gumbel, a GumbelLEV, a Normal and a LogNormal are followed as
+the peaks of any likelihood in windows are, and the ceiling over all parameters that
+shows a fit to be the highest is the one used there
+(:doc:`/proofs/counting_peaks`). So are those of a Logistic and a LogLogistic
+(:doc:`/proofs/logistic_peaks`).
+
+
 What is not proven
 ------------------
 
@@ -604,5 +633,5 @@ What is not proven
   last ones are quick. On random samples it was four to six.
 - How closely the slopes of the spacings are computed: the assumption named under
   Theorem 6 of the likelihood page.
-- Anything about an offset, a window or a parameter held, for which the search is
-  used as before.
+- Anything about an offset or a parameter held, for which the search is used as
+  before, or about the steps in a window.
