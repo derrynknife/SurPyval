@@ -764,7 +764,8 @@ v0.37 (unreleased)
   1.539 with 30 units still running at 0, and gives 1.831 as without them. Where units are
   known to have failed within a range to which the curve of the other units gives no chance
   (two found failed by 2, when all of the others entered at 2), a warning says how many
-  units and which range they are, and how to read the curve (#2447).
+  units and which range they are, and how to read the curve. ``npmle``,
+  ``maximum_exists`` and ``maximum_check()`` speak of all rows (#2447).
 - **A unit still running at age 0 no longer spoils a fit**: it says nothing about a life
   that starts at 0, but could turn ``maximum`` from ``"verified"`` into ``"unverified"``,
   with a warning, and stop an additive hazards or accelerated-life search short of the best
