@@ -1220,7 +1220,7 @@ turnbull_estimator, hr, solve
                 heuristic,
                 (model.bounds, model.param_map),
             )
-            plain = functools.partial(
+            searched = functools.partial(
                 self._fit_from_surpyval_data,
                 surv_data,
                 how,
@@ -1236,7 +1236,7 @@ turnbull_estimator, hr, solve
                 hr,
             )
             results, shown = solved_fit(
-                model, how, (offset, lfp, zi), fixed, start, plain
+                model, how, (offset, lfp, zi), fixed, start, searched
             )
 
         options = {"offset": offset, "lfp": lfp, "zi": zi, "hr": hr}

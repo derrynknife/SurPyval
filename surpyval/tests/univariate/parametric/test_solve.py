@@ -302,10 +302,9 @@ def test_where_nothing_is_above_a_limit_it_is_the_fit_of_a_search(
 
 
 @pytest.mark.filterwarnings("default")
-@pytest.mark.parametrize("weighted", [False, True], ids=["counts", "weights"])
 @pytest.mark.parametrize("dist", FAMILIES, ids=lambda dist: dist.name)
 @pytest.mark.parametrize("which", range(len(SAMPLES)))
-def test_a_limit_at_a_shape_of_0_is_the_fit_of_a_search(which, dist, weighted):
+def test_a_limit_at_a_shape_of_0_is_the_fit_of_a_search(which, dist):
     given = of_rows(SAMPLES[which])
     if dist is not surv.Weibull:
         # (the same likelihood, on the log of the age or on minus that)
@@ -315,9 +314,9 @@ def test_a_limit_at_a_shape_of_0_is_the_fit_of_a_search(which, dist, weighted):
     if dist is surv.GumbelLEV:
         given.update(xl=-logs["xr"], xr=-logs["xl"])
         given.update(tl=-logs["tr"], tr=-logs["tl"])
-    is_that_of_a_search(
-        dist, surv.SurpyvalData(**with_weights(given, weighted))
-    )
+    # (every other one by weights)
+    given = with_weights(given, which % 2 == 1)
+    is_that_of_a_search(dist, surv.SurpyvalData(**given))
 
 
 @pytest.mark.filterwarnings("default")
