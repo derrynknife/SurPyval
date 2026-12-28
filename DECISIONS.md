@@ -6735,6 +6735,7 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | With an offset, data proven to leave a Weibull, LogNormal, LogLogistic or Gamma no peak are refused | delegated | The fit warned and returned an offset on the first failure, with parameters that mean nothing | proposed |
 | A mixture-cure fit whose best share of failures is 1 is given with that share, not refused | delegated | The best answer exists: it is the fit without a cured share | proposed |
 | A mixture is "verified" only where no further part would make it more likely | delegated | That is what the proof shows; a mixture that a further part would help may still be the best of its size | proposed |
+| A degradation bootstrap's refit whose life fit ran off in one stress coefficient and nothing else, with every failed unit at 0 in it, and whose data leave no other way to run off, is read at its limit for `sf`, `ff` and `Hf` (not where `Hf` is infinite there). Any other refit, a quantile, and the regressions' own `cb` are still read where the refit's search stopped (#1684). | proposed | Where a search stops short of a limit differs by processor: an upper bound of 1 on the survival came out as 0.9999987 on one. | done |
 
 ### Data without a best answer: what is refused and what is kept (27 Dec 2026)
 
