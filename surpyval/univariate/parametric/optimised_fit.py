@@ -1166,7 +1166,7 @@ turnbull_estimator, hr, solve
         if surv_data.weighted:
             from ._weighted import check_weighted_fit
 
-            check_weighted_fit(surv_data, how)
+            check_weighted_fit(surv_data, how, self.name != "Uniform")
         x, c, n, t = surv_data.x, surv_data.c, surv_data.n, surv_data.t
         joined = joined_rows(self, surv_data, offset) if how == "MLE" else None
         if joined is not None:

@@ -633,6 +633,14 @@ def _place(
         # (no further than every row allows)
         return float(value(rows, min(x, data.alpha), max(y, data.beta))[0])
 
+    # (an end that is the last that every row allows, but for rounding, is
+    # that: a step back to it is none to another law)
+    near = 1e-6 * d
+    x = data.alpha if abs(a - data.alpha) <= near else a
+    y = data.beta if abs(b - data.beta) <= near else b
+    if (x, y) != (a, b) and x < y and at(x, y) >= level:
+        a, b, d = x, y, y - x
+        high = max(high, at(a, b))
     # A law that is far longer yet, and one that is just past every row
     far_a = a < data.first and at(a - 16.0 * d, b) >= high - 1e-9
     far_b = b > data.last and at(a, b + 16.0 * d) >= high - 1e-9

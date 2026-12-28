@@ -279,3 +279,69 @@ def test_other_ways_to_fit_are_as_they_were():
     assert _fit(dict(x=x, c=c), fixed={"a": 1}).optimizer != "direct"
     with pytest.raises(ValueError, match="cannot be offset"):
         sp.Uniform.fit(x, c=c, offset=True)
+
+
+#: Rows on which the best place, or its refusal, hung on the last digits, and
+#: the best ends (``None``: many are equally good)
+NEAR = {
+    "an end a rounding away from the first or last row": (
+        dict(xl=[4, 2, 1, 9, 9, 8, 2, 0, 4], xr=[4, 3, 2, 9, 9, 10, 5, 0, 4]),
+        [0, 9],
+    ),
+    "the same with fewer rows": (
+        dict(xl=[7, 7, 2, 8, 5, 3], xr=[7, 9, 2, 8, 5, 3]),
+        [2, 8],
+    ),
+    "level along a line that the ends do not follow": (
+        dict(
+            xl=[1, 1, 5, 1, 1, 5],
+            xr=[5, 5, 8, 5, 5, 8],
+            n=[6, 1, 5, 3, 3, 3],
+        ),
+        None,
+    ),
+    "level with a unit still running": (
+        dict(xl=[6.447, 9.667], xr=[9.667, INF], n=[12, 4]),
+        None,
+    ),
+    "every row touches one age": (
+        dict(xl=[-INF, 0, -INF], xr=[0, 3, 0], tr=[2, 4, 4]),
+        [-5.274917, 3],
+    ),
+    "running and found failed": (
+        dict(xl=[3, 5, 9, 12, -INF], xr=[3, 5, 9, INF, 7]),
+        [3, 14.25],
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    "unit, shift",
+    [
+        *((unit, by) for unit in (1.0, 1e-6, 1e6) for by in (0, 1, -7)),
+        *((1.0, by) for by in (1e9, 1e13, -1e13)),
+    ],
+)
+@pytest.mark.parametrize("name", NEAR)
+def test_the_last_digits_decide_nothing(name, unit, shift):
+    data, ends = NEAR[name]
+    moved = {
+        key: v if key == "n" else (np.array(v, dtype=float) + shift) * unit
+        for key, v in data.items()
+    }
+    if ends is None:
+        with pytest.raises(NoFiniteMaximumError, match="no single best"):
+            sp.Uniform.fit(**moved)
+        return
+    model = sp.Uniform.fit(**moved)
+    # (at 1e13 the ages have no digits past the second decimal)
+    apart = 1e-5 if abs(shift) < 1e10 else 0.01
+    np.testing.assert_allclose(model.params / unit - shift, ends, atol=apart)
+    assert model.maximum == "verified"
+
+
+def test_a_weighted_fit_speaks_of_no_robust_errors():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.Uniform.fit([3, 5, 9, 12], c=[0, 0, 0, 1], w=[1, 2, 1, 1])
+    assert "no covariance" in repr(model) and "robust" not in repr(model)

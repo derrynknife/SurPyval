@@ -2636,9 +2636,13 @@ class Parametric(
                     "\nWeights             : effective sample size "
                     f"{self.effective_n:.4g}; "
                     + (
-                        "robust covariance"
-                        if self._too_few_units is None
-                        else "too few units for standard errors"
+                        "too few units for standard errors"
+                        if self._too_few_units is not None
+                        else (
+                            "no covariance"
+                            if self.dist.name == "Uniform"
+                            else "robust covariance"
+                        )
                     )
                 )
 

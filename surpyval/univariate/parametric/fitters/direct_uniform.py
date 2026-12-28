@@ -15,6 +15,7 @@ from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import NoFiniteMaximumError, no_maximum_refusal
 from surpyval.utils.weights import mean_weight
 
+from .._maximum_exists import rounding_share
 from .._other_peaks import OtherPeak
 from ._truncated_maximum import Rows, rows_of
 from .direct_shape import DIRECT
@@ -77,7 +78,13 @@ def _without_far_ends(rows: Rows) -> Rows:
     if not len(near):
         return rows
     low, high = float(np.min(near)), float(np.max(near))
-    away = _FAR_OFF * ((high - low) or max(abs(low), 1e-300))
+    apart = high - low
+    if not apart > 0:
+        # (all at one age: the next end is what they are measured by)
+        ends = np.concatenate(rows[:4])
+        off = np.abs(ends[np.isfinite(ends)] - low)
+        apart = float(np.min(off[off > 0], initial=np.inf))
+    away = _FAR_OFF * apart
     first, last = low - away, high + away
     start, tl = (
         np.where(v < first, -np.inf, v) for v in (rows.start, rows.tl)
@@ -128,7 +135,9 @@ def _sharpened(rows: Rows, a: float, b: float) -> "tuple[float, float]":
         inside = bend[np.ix_(free, free)]
         if not np.all(np.isfinite(inside)):
             break
-        if not np.all(np.linalg.eigvalsh(inside) < 0):
+        bends = np.linalg.eigvalsh(inside)
+        if not np.max(bends) < -1e-12 * np.max(np.abs(bends)):
+            # (level along some line but for rounding)
             break
         step = np.zeros(2)
         step[free] = np.linalg.solve(inside, -slope[free])
@@ -141,7 +150,10 @@ def _sharpened(rows: Rows, a: float, b: float) -> "tuple[float, float]":
 
 
 def _rows(data: "SurpyvalData") -> Rows:
-    return _without_far_ends(rows_of(data, (-np.inf, np.inf)))
+    # (a law placed freely along the ages can tell two that differ in their
+    # last digits but one)
+    whole, rounding = (-np.inf, np.inf), rounding_share("age")
+    return _without_far_ends(rows_of(data, whole, rounding=rounding))
 
 
 def found_for(data: "SurpyvalData", budget: float = WORK) -> Found:
@@ -171,8 +183,8 @@ def results_for(dist: Any, data: "SurpyvalData") -> dict:
                 dist.name,
                 "a whole stretch of answers fits equally well"
                 + (one if np.isfinite(b - a) else ""),
-                "Provide more units, or units seen at other ages, or fix an "
-                "end with `fixed={'a': ...}` or `fixed={'b': ...}`",
+                "Provide more units, or units seen at other ages, or fit "
+                "another distribution",
                 "has no single best answer",
             )
         )
@@ -183,8 +195,8 @@ def results_for(dist: Any, data: "SurpyvalData") -> dict:
                 dist.name,
                 f"it is highest towards {found.toward}, and no Uniform "
                 f"{'is' if found.exists is False else 'was found'} as likely",
-                "Provide more failures at known ages, or fix an end with "
-                "`fixed={'a': ...}` or `fixed={'b': ...}`",
+                "Provide more failures at known ages, or fit another "
+                "distribution",
             )
         )
 
