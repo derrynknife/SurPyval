@@ -23,7 +23,7 @@ from typing import Any
 
 import numpy as np
 
-from surpyval.pymc._exact import exact_rows, given_windows
+from surpyval.pymc._exact import exact_rows, given_windows, lived
 from surpyval.pymc._given_window import (
     at_rows,
     given_window,
@@ -295,8 +295,10 @@ def _mixture_term(
             (data.mask_r, data.x_r, family.log_sf),
             (data.mask_l, data.x_l, family.log_ff),
         ):
-            if mask.any():
-                index = np.flatnonzero(mask)
+            index = np.flatnonzero(mask)
+            if fn is family.log_sf:
+                index, xs = lived(index, xs, support)
+            if index.size:
                 out = pt.set_subtensor(
                     out[index],
                     at_rows(pt, family, fn, xs.astype(float), p, off, index),

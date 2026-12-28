@@ -7,7 +7,7 @@ from typing import Any
 
 import numpy as np
 
-from surpyval.pymc._exact import exact_rows, given_windows
+from surpyval.pymc._exact import exact_rows, given_windows, lived
 from surpyval.pymc._given_window import (
     at_rows,
     given_window,
@@ -465,8 +465,11 @@ def _sum_rows(
         (data.mask_r, data.x_r, data.n_r, family.log_sf),
         (data.mask_l, data.x_l, data.n_l, family.log_ff),
     ):
-        if mask.any():
-            index = np.flatnonzero(mask)
+        index = np.flatnonzero(mask)
+        if fn is family.log_sf:
+            some = np.isin(index, lived(index, xs, support)[0])
+            index, xs, ns = index[some], xs[some], ns[some]
+        if index.size:
             terms = at_rows(
                 pt,
                 family,
