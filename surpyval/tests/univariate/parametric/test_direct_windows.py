@@ -273,9 +273,77 @@ def test_the_theorem_is_named():
     assert model.maximum_check().status == "proven"
 
 
-def test_running_units_beside_are_searched_for():
-    data = {"x": [2, 3, 4, 5, 6], "c": [0, 0, 0, 1, 1], "tl": 1}
-    assert sp.Normal.fit(**data).optimizer != "direct"
+def running(seed, law, units=30):
+    """Failures and units still running, some of both watched late."""
+    data = sample(seed, "late", law, units)
+    del data["tr"]
+    rng = np.random.default_rng([seed, 31])
+    x, tl = data["x"], data["tl"]
+    stop = np.quantile(x, 0.7) * rng.uniform(0.8, 1.2, units)
+    c = ((stop < x) & (stop > tl)).astype(int)
+    return {**data, "x": np.where(c == 1, stop, x), "c": c}
+
+
+@pytest.mark.parametrize("law", LAWS, ids=["Normal", "LogNormal"])
+def test_running_units_beside_late_entries(law, monkeypatch):
+    for seed in range(6):
+        data = running(seed, law)
+        found, before = law.fit(**data), searched(monkeypatch, law, data)
+        assert found.optimizer == "direct" and before.optimizer != "direct"
+        assert found.maximum == before.maximum == "verified"
+        assert found.maximum_gap < 1e-10
+        size = abs(before.neg_ll())
+        assert found.neg_ll() <= before.neg_ll() + 1e-9 * size
+        np.testing.assert_allclose(found.params, before.params, rtol=1e-3)
+        np.testing.assert_allclose(
+            found.standard_errors(), before.standard_errors(), rtol=1e-3
+        )
+        assert found.maximum_check().status == "proven"
+
+
+@pytest.mark.parametrize("law", LAWS, ids=["Normal", "LogNormal"])
+@pytest.mark.parametrize("unit", [1e-6, 1e6])
+def test_the_unit_of_time_with_running_units(law, unit):
+    data = running(3, law)
+    one = law.fit(**data)
+    there = {**data, "x": data["x"] * unit, "tl": data["tl"] * unit}
+    model = law.fit(**there)
+    assert model.optimizer == "direct"
+    want = unit * one.params
+    if law is sp.LogNormal:
+        want = one.params + [np.log(unit), 0]
+    np.testing.assert_allclose(model.params, want, rtol=1e-9)
+
+
+@pytest.mark.parametrize(
+    "law, tl", [(sp.LogNormal, 1e-300), (sp.Normal, -1e300)]
+)
+def test_a_window_that_cuts_nothing_off(law, tl):
+    data = running(4, law)
+    del data["tl"]
+    plain, cut = law.fit(**data), law.fit(**data, tl=tl)
+    assert plain.optimizer == cut.optimizer == "direct"
+    assert cut.maximum == "verified"
+    np.testing.assert_allclose(cut.params, plain.params, rtol=1e-12)
+    # (the likelihood without the failures' own count is that of the window)
+    assert cut.neg_ll() == pytest.approx(plain.neg_ll(), rel=1e-12)
+
+
+def test_running_units_and_no_best_answer():
+    data = {"x": [2.1, 9, 9, 9], "c": [0, 1, 1, 1], "tl": [2] * 4}
+    data = sp.SurpyvalData(**data)
+    assert direct_shape.solve(sp.LogNormal, data) is None
+
+
+def test_what_beside_a_window_is_searched_for():
+    one = {"x": [2, 3, 4, 5, 6], "tl": 1}
+    for more in (
+        {"c": [0, 0, 0, -1, 1]},
+        {"c": [0, 0, 0, 1, 1], "tr": 20},
+        {"c": [0, 0, 0, 1, 1], "w": [1, 2, 1, 1, 1]},
+    ):
+        data = sp.SurpyvalData(**one, **more)
+        assert direct_shape.solve(sp.Normal, data) is None
 
 
 @pytest.mark.parametrize(

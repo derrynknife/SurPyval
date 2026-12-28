@@ -43,11 +43,13 @@ from scipy.special import lambertw
 from surpyval.univariate.parametric.fitters.concave import family_of
 from surpyval.univariate.parametric.fitters.direct_normal import (
     Best,
+    best_late,
     best_normal,
 )
 from surpyval.univariate.parametric.fitters.direct_windows import (
     best_in_windows,
 )
+from surpyval.univariate.parametric.fitters.one_peak import short_of_the_peak
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
 
 #: A bound on how far off the shape is, as a share of it or of the data's
@@ -662,6 +664,8 @@ def solve_with_zeros(dist: Any, data: Any) -> "Solved | None":
     if name in _CLIMBED and np.any(np.isfinite(t[:, 1])):
         # (in a window that ends the share does not split off)
         return None
+    if name in _CLIMBED and np.any(c == 1) and np.any(t[:, 0] > 0):
+        return None
     law = _solved(dist, x[~zero], c[~zero], n[~zero], t[~zero])
     if law is None:
         return None
@@ -769,17 +773,22 @@ def _in_windows(
     n: npt.NDArray,
     t: npt.NDArray,
 ) -> "Solved | None":
-    """:func:`_climbed` for failures at known ages in the windows ``t``;
-    ``None`` with other units beside them."""
-    if not (np.all(c == 0) and np.all(np.isfinite(x))):
-        return None
+    """:func:`_climbed` for failures at known ages in the windows ``t``, or
+    for these and units still running where no window ends; ``None`` with
+    other units beside them."""
     start, end = t[:, 0], t[:, 1]
+    alone = bool(np.all(c == 0))
+    late = np.all((c == 0) | (c == 1)) and not np.any(np.isfinite(end))
+    if not ((alone or late) and np.all(np.isfinite(x))):
+        return None
     if of == _LOG:
         if np.any(x <= 0):
             return None
         start = np.where(start > 0, start, -np.inf)
     with np.errstate(all="ignore"):
         origin = float(x[np.argsort(x)[len(x) // 2]])
+        if not alone:
+            return _after_late_entries(of, x, c, n, start, origin)
         y, before, after = x - origin, x - start, end - x
         if of == _LOG:
             # (as in :func:`_climbed`, each difference from the ages)
@@ -790,6 +799,32 @@ def _in_windows(
             after = _log_apart(x, after, end)
             origin = float(np.log(origin))
     found = best_in_windows(y, n, before, after)
+    return _as_solved(found, of, origin, x, c, n)
+
+
+def _after_late_entries(
+    of: str,
+    x: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    start: npt.NDArray,
+    origin: float,
+) -> "Solved | None":
+    """:func:`_in_windows` for failures and units still running, the ages
+    counted from ``origin``."""
+    y, first = x - origin, start - origin
+    if of == _LOG:
+        y = _log_apart(origin, y, x)
+        entered = np.isfinite(start)
+        first = np.where(
+            entered,
+            _log_apart(origin, first, np.where(entered, start, origin)),
+            -np.inf,
+        )
+        origin = float(np.log(origin))
+    found = best_late(
+        y, c, n, first, lambda at: short_of_the_peak(y, c, n, first, at)
+    )
     return _as_solved(found, of, origin, x, c, n)
 
 

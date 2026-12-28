@@ -1091,7 +1091,7 @@ exists_on = "where the rows do not settle it, the fit has to beat the simpler la
 peaks = "no limit"
 peaks_on = "on units found failed or still running, with windows shut at both ends among them. One at most: for failures with any truncation, and for failures and units still running, with left truncation"
 proven = "some"
-on = "failures at known ages, however many windows they have, nearly always; and any rows in any windows, up to about 100 different ranges and windows (failures at known ages that share a window count once), where the ceiling over all the other laws comes out below the fit"
+on = "failures at known ages, however many windows they have, and these with units still running, late entries among them, nearly always; and any rows in any windows, up to about 100 different ranges and windows (failures at known ages that share a window count once), where the ceiling over all the other laws comes out below the fit"
 on_request = "any"
 where = [
     "univariate/parametric/fitters/direct_windows.py",

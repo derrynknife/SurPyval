@@ -453,6 +453,9 @@ def _solved_directly(model: Any) -> str:
     )
     split = f"; {_DIRECT_PAGE}: Theorem 7" if model.zi else ""
     if type(dist).__name__ in ("Normal_", "LogNormal_"):
+        if late and np.any(data.c != 0):
+            # (one peak at most: ``fitters.one_peak`` has the proof)
+            return ""
         if late:
             return f"{_WINDOWS_PAGE}: Theorem 1{split}"
         return f"{_NORMAL_PAGE}: Theorem 3{split}"
