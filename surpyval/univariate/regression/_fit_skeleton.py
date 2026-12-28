@@ -2265,6 +2265,8 @@ def judge_search(
 #: without, and still be said to come to the same. (A search stops up to 1e-3
 #: short of a limit that it nears as one over the square of a scale.)
 _AS_HIGH = 1e-2
+#: The most steps of a search for that.
+_HELD_STEPS = 50
 
 
 def _only_needed(
@@ -2299,8 +2301,7 @@ def _only_needed(
 
     def level(held: "list[int]") -> bool:
         """Whether the likelihood comes to the same with ``held`` at 0."""
-        there = _best_with(fun, held, begun, at, n_obs, unit)
-        return abs(there - ended) <= _AS_HIGH
+        return _comes_to(fun, ended, held, begun, at, n_obs, unit)
 
     ran = [(pos, k) for pos, k in coefs if k in verdict.runaway]
     spare = [pos for pos, _ in ran if level([pos])]
@@ -2310,16 +2311,21 @@ def _only_needed(
     return verdict._replace(runaway=[k for pos, k in ran if pos not in spare])
 
 
-def _best_with(
+def _comes_to(
     fun: Callable,
+    ended: float,
     still: "list[int]",
     begun: npt.NDArray,
     at: npt.NDArray,
     n_obs: float,
     unit: npt.NDArray,
-) -> float:
-    """The least of ``fun`` that a search finds with the positions ``still``
-    held at 0: from ``begun``, and from ``at``."""
+) -> bool:
+    """Whether the least of ``fun`` with the positions ``still`` held at 0 is
+    ``ended``, to ``_AS_HIGH``: as a search from ``at`` finds, where it ended,
+    or, if that comes to no such place, one from ``begun``. Each has
+    ``_HELD_STEPS``: where a coefficient need not run off, the likelihood is
+    level in it, and the search has next to nowhere to go; one that has not
+    got there by then is taken not to."""
     free = np.setdiff1d(np.arange(at.size), still)
 
     def of_the_rest(v: Any) -> Any:
@@ -2328,8 +2334,7 @@ def _best_with(
             whole[j] = v[k]
         return fun(np.array(whole))
 
-    least = np.inf
-    for place in (begun, at):
+    for place in (at, begun):
         with (
             np.errstate(all="ignore"),
             ignoring_warnings(message="Output seems independent"),
@@ -2340,14 +2345,19 @@ def _best_with(
                     place[free],
                     (),
                     Gradient(of_the_rest),
+                    options={"maxiter": _HELD_STEPS},
                     floor=unit[free],
                     obj_scale=n_obs,
                 )
             except (TypeError, ValueError, ArithmeticError):
                 continue
-        if np.isfinite(found.fun):
-            least = min(least, float(found.fun))
-    return least
+        if not np.isfinite(found.fun):
+            continue
+        if float(found.fun) <= ended + _AS_HIGH:
+            # (there, or higher than the likelihood was: then it had not
+            # reached its limit)
+            return bool(float(found.fun) >= ended - _AS_HIGH)
+    return False
 
 
 def _judged(
