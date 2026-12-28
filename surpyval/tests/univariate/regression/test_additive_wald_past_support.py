@@ -463,3 +463,46 @@ def test_an_adjusted_curve_with_no_negative_hazard_is_silent(adjusted):
     ph = sp.direct_adjustment(_fit(sp.WeibullPH), 0)
     no_warnings(ph.sf, EARLY, 0.0)
     no_warnings(ph.sf_diff, EARLY, 0.0, 1.0)
+
+
+# -- a bound that is nan is never without a word -----------------------------
+
+
+@pytest.mark.parametrize("on", ONS)
+def test_a_rate_far_below_a_step_of_a_coefficient_has_its_bound(
+    on, monkeypatch
+):
+    # (of 1,000 rows with windows that end, whose likelihood rises as the
+    # rate falls to 0: a difference in a coefficient of 0 went below H = 0,
+    # and the bound was nan with no warning)
+    x = [2.0, 3.0, 5.0, 7.0, 11.0, 13.0]
+    model = quietly(sp.ExponentialAH.fit, x, [0, 1, 0, 1, 0, 1])
+    params = np.array([6e-9, 0.0])
+    cov = np.diag([1.4e-3, 2e-3]) ** 2
+    monkeypatch.setattr(model, "_wald_state", lambda *a: (params, None, cov))
+    said, out = _said(model.cb, [5.0], [1.0], on)
+    assert "is negative at some times" in said
+    np.testing.assert_allclose(
+        out, [[0, 1 if on in ("sf", "ff") else np.inf]], atol=1e-12
+    )
+
+
+def test_a_quantile_that_is_infinite_says_why_it_has_no_bound(monkeypatch):
+    # (as where a Gumbel's hazard is below 0 before every failure)
+    model = _fit(sp.GumbelAH)
+    row = np.zeros(2)
+    monkeypatch.setattr(
+        model, "qf", lambda p, Z: np.full(np.shape(p), -np.inf)
+    )
+    said, out = _said(model.quantile_cb, [0.3], row)
+    assert np.isnan(out).all()
+    assert "the bound is nan at 1 of the 1 points" in said
+    assert "GumbelPH" in said
+
+
+def test_a_covariance_that_is_missing_is_still_said_once(monkeypatch):
+    model = _fit(sp.NormalAH)
+    params, center, cov = model._wald_state(False, None, "wald")
+    lost = (params, center, np.full_like(cov, np.nan))
+    monkeypatch.setattr(model, "_wald_state", lambda *a: lost)
+    assert np.isnan(no_warnings(model.cb, [X], [0.0, 0.0])).all()

@@ -2277,6 +2277,8 @@ class RestrictedMeanMixin:
         rows_c = np.asarray(self._centred(rows, center), dtype=float)
         slack = self._covariate_rounding(rows_c, size, center)
         known = ~np.isnan(np.asarray(out, dtype=float).reshape(n, -1))
+        if what in ("cb", "quantile_cb") and np.all(np.isfinite(cov)):
+            self._warn_no_standard_error(what, ~known.any(axis=1), named)
         with np.errstate(invalid="ignore"):
             reach = (low < -slack) & known.any(axis=1)
         own = np.zeros(n, dtype=bool)
@@ -2321,6 +2323,28 @@ class RestrictedMeanMixin:
             RuntimeWarning,
             stacklevel=caller_stacklevel(),
         )
+
+    def _warn_no_standard_error(
+        self, what: str, lost: npt.NDArray, named: npt.NDArray | None
+    ) -> None:
+        """Warn of the rows at which a Wald bound of an additive hazards
+        model is ``nan`` though its covariance is known, but for those
+        ``named`` already: a quantile whose estimate is infinite, the hazard
+        being negative before every failure."""
+        if named is not None:
+            lost = lost & ~np.asarray(named).reshape(lost.size, -1).any(axis=1)
+        if lost.any():
+            warnings.warn(
+                f"{what}(method='wald'): the bound is nan at "
+                f"{int(lost.sum())} of the {lost.size} points asked, where "
+                "the estimate has no finite value or no standard error: the "
+                "failure rate h_0(x) + beta'Z is negative there or beside "
+                "the fit, where the model is not a distribution. Ask at "
+                "covariates inside the data, or fit a proportional hazards "
+                f"model{ph_model_named(self.distribution)}.",
+                RuntimeWarning,
+                stacklevel=caller_stacklevel(),
+            )
 
     def _warn_mean_bound_past_support(
         self,
