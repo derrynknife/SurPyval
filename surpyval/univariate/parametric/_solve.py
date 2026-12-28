@@ -16,17 +16,18 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.weights import mean_weight
 
+from . import _solved_shapes
 from ._maximum_exists import read_data
 from ._other_peaks import OtherPeak
-from .fitters import _solved_peaks, _solved_shapes
+from .fitters import solved_peaks
 from .fitters._one_curve import others, peaks_of
 from .fitters._truncated_maximum import windows_prove_none
 from .fitters.direct_shape import DIRECT, Solved
 from .fitters.mle import (
     LaterResult,
-    _by_rows_that_tell,
-    _without_a_search,
+    by_rows_that_tell,
     fitted_covariance,
+    without_a_search,
 )
 
 #: What was shown, for a fit with this negative log-likelihood
@@ -99,21 +100,21 @@ def solved_fit(
             # (the line is worked out, and its offset searched for)
             refuse_a_search(dist, how, None)
         return None, None
-    with np.errstate(all="ignore"), _by_rows_that_tell(model):
+    with np.errstate(all="ignore"), by_rows_that_tell(model):
         data = model.surv_data
-        if not fixed and _without_a_search(model) is not None:
+        if not fixed and without_a_search(model) is not None:
             return None, None
         if any(options) or model.hr != 1 or fixed:
             refuse_a_search(dist, "MLE", None)
         shaped = type(dist).__name__ in _solved_shapes.FAMILIES
-        if shaped or type(dist).__name__ in _solved_peaks.FAMILIES:
+        if shaped or type(dist).__name__ in solved_peaks.FAMILIES:
             for proof in (windows_prove_none, read_data):
                 answer = proof(dist, data)
                 if answer is not None and answer.refusal is not None:
                     return None, None
-            if not shaped and _solved_peaks.ages_hidden(dist, data):
+            if not shaped and solved_peaks.ages_hidden(dist, data):
                 raise ValueError(_TOO_CLOSE)
-        found = (_solved_shapes if shaped else _solved_peaks).solve(dist, data)
+        found = (_solved_shapes if shaped else solved_peaks).solve(dist, data)
         if found is None:
             refuse_a_search(dist, "MLE", None)
         results = _as_results(model, data, found, start)
@@ -191,10 +192,10 @@ def _covariance(
     model: Any, data: Any, best: Any, start: Callable[[], dict]
 ) -> Any:
     """That of the parameters at the ``best`` answer."""
-    curve = _solved_peaks.solvable(model.dist, data)
+    curve = solved_peaks.solvable(model.dist, data)
     if curve is not None:
         model._covariance_by_steps = False
-        return _solved_peaks.covariance_at(curve, best.b)
+        return solved_peaks.covariance_at(curve, best.b)
     # (as after a search, on the scale that a start sets for one)
     model.fitting_info = start()
     x = np.asarray(model.fitting_info["transform"](best.params), dtype=float)

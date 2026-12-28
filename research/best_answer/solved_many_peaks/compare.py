@@ -15,7 +15,7 @@ from surpyval.univariate.parametric.fitters._one_curve import (
     curve_of,
     every_peak,
 )
-from surpyval.univariate.parametric.fitters._solved_peaks import solve
+from surpyval.univariate.parametric.fitters.solved_peaks import solve
 
 warnings.simplefilter("ignore")
 kind, count = sys.argv[1], int(sys.argv[2])

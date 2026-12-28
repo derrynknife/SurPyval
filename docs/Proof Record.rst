@@ -186,7 +186,7 @@ One sample, by maximum likelihood
      - More than one, the most not known, *argued*
      - No, *argued*
      - At the fit; on request: Wherever there is a best answer, but near a tie, in about the time of the fit, *proven*: :doc:`Theorem 4 </proofs/larger_families>`, :doc:`Theorem 5 </proofs/larger_families>`, :doc:`Theorem 6 </proofs/larger_families>` (with ``solve=True``, wherever there is a best answer, but near a tie)
-     - ``univariate/parametric/fitters/_solved_shapes.py``, ``univariate/parametric/_generalized_gamma_censored.py``, ``univariate/parametric/_power_law_limit.py``, ``univariate/parametric/_shape_profile.py``
+     - ``univariate/parametric/_solved_shapes.py``, ``univariate/parametric/_generalized_gamma_censored.py``, ``univariate/parametric/_power_law_limit.py``, ``univariate/parametric/_shape_profile.py``
    * - NegativeBinomial
      - Failures at known counts, without windows
      - Likelihood
@@ -258,7 +258,7 @@ One sample, by maximum likelihood
      - More than one, the most not known, *argued*
      - No, *argued*
      - At the fit; on request: Most data with a best answer, but near a tie or where mu is large, in one to a few times the time of the fit, *proven*: :doc:`Theorem 8 </proofs/larger_families>`, :doc:`Theorem 9 </proofs/larger_families>`, :doc:`Theorem 10 </proofs/larger_families>`, :doc:`Theorem 11 </proofs/larger_families>` (with ``solve=True``, most data with a best answer, but near a tie or where mu is large)
-     - ``univariate/parametric/fitters/_solved_shapes.py``, ``univariate/parametric/_expo_weibull_maximum.py``, ``univariate/parametric/_power_law_limit.py``, ``univariate/parametric/_shape_profile.py``
+     - ``univariate/parametric/_solved_shapes.py``, ``univariate/parametric/_expo_weibull_maximum.py``, ``univariate/parametric/_power_law_limit.py``, ``univariate/parametric/_shape_profile.py``
    * - GeneralizedF
      - Without windows, any censoring
      - Likelihood
@@ -346,7 +346,7 @@ One sample, by maximum likelihood
      - No limit, on units found failed or still running, with windows shut at both ends among them. One at most: for the Weibull and Gumbel, failures and units still running, with left truncation, *proven*: :doc:`Theorem 8 </proofs/counting_peaks>`
      - Open
      - At the fit; on request: any, *proven*: :doc:`Theorem 1 </proofs/weibull_direct_late>`, :doc:`Theorem 2 </proofs/weibull_direct_late>`, :doc:`Theorem 10a </proofs/counting_peaks>`, :doc:`Theorem 10b </proofs/counting_peaks>`, :doc:`Theorem 11 </proofs/counting_peaks>`, :doc:`Theorem 12 </proofs/truncated>`, :doc:`Theorem 1 </proofs/solved_many_peaks>` (failures and right censored rows, with left truncation (GumbelLEV: failures and left censored rows, with right truncation); any other rows in any windows, up to about 100 different rows (50 for a GumbelLEV), where the ceiling over all the other laws comes out below the fit; with ``solve=True`` any rows in any windows, up to about 10,000 different ones)
-     - ``univariate/parametric/fitters/_curve_ceiling.py``, ``univariate/parametric/fitters/_solved_peaks.py``, ``univariate/parametric/fitters/direct_shape.py``, ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/one_peak.py``, ``univariate/parametric/fitters/windowed_proof.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
+     - ``univariate/parametric/fitters/_curve_ceiling.py``, ``univariate/parametric/fitters/solved_peaks.py``, ``univariate/parametric/fitters/direct_shape.py``, ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/one_peak.py``, ``univariate/parametric/fitters/windowed_proof.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - LogNormal, Normal
      - With truncation, any censoring
      - Likelihood

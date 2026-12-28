@@ -518,7 +518,7 @@ exists_on = "not known where the best law that the family tends to is cut off be
 proven = "some"
 on = "with ``solve=True``, wherever there is a best answer, but near a tie"
 where = [
-    "univariate/parametric/fitters/_solved_shapes.py",
+    "univariate/parametric/_solved_shapes.py",
     "univariate/parametric/_generalized_gamma_censored.py",
     "univariate/parametric/_power_law_limit.py",
     "univariate/parametric/_shape_profile.py",
@@ -808,7 +808,7 @@ exists_on = "not known where no member is found above a Frechet law, or above a 
 proven = "some"
 on = "with ``solve=True``, most data with a best answer, but near a tie or where mu is large"
 where = [
-    "univariate/parametric/fitters/_solved_shapes.py",
+    "univariate/parametric/_solved_shapes.py",
     "univariate/parametric/_expo_weibull_maximum.py",
     "univariate/parametric/_power_law_limit.py",
     "univariate/parametric/_shape_profile.py",
@@ -1061,7 +1061,7 @@ on = "failures and right censored rows, with left truncation (GumbelLEV: failure
 on_request = "any"
 where = [
     "univariate/parametric/fitters/_curve_ceiling.py",
-    "univariate/parametric/fitters/_solved_peaks.py",
+    "univariate/parametric/fitters/solved_peaks.py",
     "univariate/parametric/fitters/direct_shape.py",
     "univariate/parametric/fitters/_truncated_maximum.py",
     "univariate/parametric/fitters/one_peak.py",

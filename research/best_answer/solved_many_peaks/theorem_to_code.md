@@ -1,7 +1,7 @@
 # From the page to the code
 
 `docs/proofs/solved_many_peaks.rst` beside the package. `S` is
-`surpyval/univariate/parametric/fitters/_solved_peaks.py`, `C` is
+`surpyval/univariate/parametric/fitters/solved_peaks.py`, `C` is
 `_curve_ceiling.py` there, `N` is `_curve_count.py` and `O` is `_one_curve.py`.
 The parts of `C` and `O` that only this method uses are behind the mark
 `by_rows` of the curve (`S.solvable` sets it; a fit without the option has a

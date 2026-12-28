@@ -15,7 +15,7 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.univariate.parametric.fitters._solved_peaks import (
+from surpyval.univariate.parametric.fitters.solved_peaks import (
     LEVEL,
     Found,
     Peak,
@@ -209,7 +209,7 @@ def solve(dist: Any, data: Any, within: float = WITHIN) -> "Found | None":
     Examples
     --------
     >>> from surpyval import ExpoWeibull, SurpyvalData
-    >>> from surpyval.univariate.parametric.fitters._solved_shapes import (
+    >>> from surpyval.univariate.parametric._solved_shapes import (
     ...     solve,
     ... )
     >>> x = [2, 3, 4, 5, 5, 6, 7, 9, 12, 20, 8, 15]

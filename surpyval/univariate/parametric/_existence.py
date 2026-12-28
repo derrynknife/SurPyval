@@ -30,7 +30,7 @@ from ._maximum_exists import (
 )
 from ._maximum_on_request import theorem_of
 from ._start_stop import joined_rows
-from .fitters import _solved_peaks
+from .fitters import solved_peaks
 from .fitters._curve_ceiling import ceiling_above, is_there_a_best
 from .fitters._logistic_peaks import ages_of
 from .fitters._one_curve import curve_of, peaks_of
@@ -443,7 +443,7 @@ def _solved_check(model: Any, why: str, top: float) -> MaximumCheck:
     ceiling could not be made, for the reason ``why``: the best answer is
     solved for, as with ``solve=True``."""
     dist, data = model.dist, model.surv_data
-    found = _solved_peaks.solve(dist, data)
+    found = solved_peaks.solve(dist, data)
     if found is None or not found.best:
         return MaximumCheck.not_known(why)
     unit, best = mean_weight(data.n, data.w), found.best[0]
@@ -496,10 +496,10 @@ def _solved_directly(model: Any) -> str:
     dist, data = model.dist, model.surv_data
     gompertz = type(dist).__name__ == "Gompertz_"
     if type(dist).__name__ in _LARGER:
-        # (one that was solved for: ``fitters._solved_shapes``)
+        # (one that was solved for: ``_solved_shapes``)
         number = 11 if type(dist).__name__ == "ExpoWeibull_" else 6
         return f"proofs/larger_families: Theorem {number}"
-    if type(dist).__name__ in _solved_peaks.FAMILIES and not model.zi:
+    if type(dist).__name__ in solved_peaks.FAMILIES and not model.zi:
         if not solved_directly(dist, telling(data, dist)):
             return _SOLVED
     # (start-stop rows that cancel are no late entry)

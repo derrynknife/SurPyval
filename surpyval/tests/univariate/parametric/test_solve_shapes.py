@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 import surpyval as surv
-from surpyval.univariate.parametric.fitters import _solved_shapes as shapes
+from surpyval.univariate.parametric import _solved_shapes as shapes
 from surpyval.univariate.parametric.fitters.direct_shape import DIRECT
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
