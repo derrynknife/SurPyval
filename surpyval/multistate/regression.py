@@ -3,6 +3,7 @@ transition and state occupation probabilities it predicts."""
 
 from __future__ import annotations
 
+import copy
 import warnings
 from typing import Any
 
@@ -41,8 +42,8 @@ _VARIANCES = ("aalen", "greenwood")
 _TIES = ("efron", "breslow")
 _CLOCKS = ("forward", "reset")
 _CB_METHODS = ("wald", "bootstrap")
-#: The most sets of bootstrap refits that a model keeps
-_KEPT_SETS = 4
+#: The most sets of bootstrap refits that a model keeps, and the bytes of one
+_KEPT_SETS, _KEPT_BYTES = 4, 100_000_000
 
 
 @refuses_fit_bayes(
@@ -1448,25 +1449,32 @@ class MultiStateProportionalHazards(SerialisableMixin):
         self, rs: Any, value: Any, n_boot: Any, random_state: Any
     ) -> tuple[Any, npt.NDArray]:
         """The bootstrap's refits and ``value`` of each. The refits are kept
-        for a whole number as the seed, the last :data:`_KEPT_SETS` sets of
-        them, so that bounds on other states, at other times or levels take
-        them again."""
-        from surpyval._bootstrap import bootstrap_draws
+        for a whole number as the seed, so that bounds on other states, at
+        other times or levels take them again: the last :data:`_KEPT_SETS`
+        sets of them, each of :data:`_KEPT_BYTES` at most, and none of what a
+        refit works out for a prediction."""
+        from surpyval._bootstrap import array_bytes, bootstrap_draws, keep_last
         from surpyval.utils.warnings import ignoring_warnings
 
         whole = isinstance(random_state, (int, np.integer))
         if whole and not isinstance(random_state, bool):
             kept = self.__dict__.setdefault("_boot_refits", {})
             key = (int(n_boot), int(random_state))
-            if key not in kept:
+            fits = kept.get(key)
+            if fits is None:
                 fits = bootstrap_draws(rs, None, n_boot, random_state)
-                while len(kept) >= _KEPT_SETS:
-                    kept.pop(next(iter(kept)), None)
-                kept[key] = fits
-            fits = kept[key]
+                if array_bytes(fits.fits) <= _KEPT_BYTES:
+                    keep_last(kept, key, fits, _KEPT_SETS)
+
+            def alone(fit: Any) -> Any:
+                # (with predictions of its own, gone after this one)
+                own = copy.copy(fit)
+                own._cache = {}
+                return value(own)
+
             try:
                 with ignoring_warnings(), np.errstate(all="ignore"):
-                    values = [value(fit) for fit in fits.fits]
+                    values = [alone(fit) for fit in fits.fits]
                 return fits, np.array(values, dtype=float)
             except rs.errors:
                 # (a refit without a value is to be left out and counted)

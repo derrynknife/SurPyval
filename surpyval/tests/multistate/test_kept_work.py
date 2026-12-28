@@ -3,6 +3,8 @@ parameters behind a standard error, and the refits of a seed. The bounds are
 what they are without it."""
 
 import pickle
+import sys
+import threading
 
 import numpy as np
 import pytest
@@ -166,3 +168,51 @@ def test_a_refit_without_the_value_is_left_out_and_counted(monkeypatch):
         model.cb(
             4.0, [1.0], "ill", method="bootstrap", n_boot=12, random_state=1
         )
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_what_the_refits_take_is_bounded(monkeypatch):
+    """Nothing that a refit works out for a prediction stays with it, however
+    many covariate rows are asked for, and a set over the limit is not
+    kept."""
+    ask = {"method": "bootstrap", "n_boot": 12, "random_state": 1}
+    model = _cox()
+    model.cb(4.0, [0.0], "ill", **ask)
+    (fits,) = model._boot_refits.values()
+    size = _bootstrap.array_bytes(fits.fits)
+    for z in (0.5, 1.0, 1.5):
+        model.cb(4.0, [z], "ill", **ask)
+    assert _bootstrap.array_bytes(fits.fits) == size
+    monkeypatch.setattr(regression, "_KEPT_BYTES", size - 1)
+    other = _cox()
+    bound = other.cb(4.0, [1.0], "ill", **ask)
+    assert not other._boot_refits
+    assert np.array_equal(bound, model.cb(4.0, [1.0], "ill", **ask))
+
+
+def test_threads_can_share_a_model():
+    model, wrong = _plain("forward"), []
+
+    def ask(start):
+        try:
+            for k in range(start, start + 10_000):
+                own = model._kept_moved((k % 40,), 1)
+                if own.setdefault("of", k % 40) != k % 40:
+                    wrong.append(k)
+        except (KeyError, RuntimeError) as err:
+            wrong.append(repr(err))
+
+    every = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)
+    try:
+        threads = [
+            threading.Thread(target=ask, args=(7 * k,)) for k in range(8)
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+    finally:
+        sys.setswitchinterval(every)
+    assert not wrong
+    assert len(model._cache["moved"]) <= parametric._KEPT_QUERIES

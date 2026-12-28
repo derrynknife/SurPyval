@@ -1854,12 +1854,14 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         :data:`_KEPT_BYTES`."""
         if 8 * count * self.transitions.n_states**2 > _KEPT_BYTES:
             return {}
+        from surpyval._bootstrap import keep_last
+
         every = self._cache.setdefault("moved", {})
-        if key not in every:
-            while len(every) >= _KEPT_QUERIES:
-                every.pop(next(iter(every)), None)
-            every[key] = {}
-        return every[key]
+        own = every.get(key)
+        if own is None:
+            own = {}
+            keep_last(every, key, own, _KEPT_QUERIES)
+        return own
 
     def _occupancy_se_values(
         self,
