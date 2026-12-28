@@ -35,6 +35,7 @@ from surpyval.serialisation import (
 from surpyval.univariate.competing_risks.aalen_johansen import (
     aalen_johansen_iif,
     aalen_johansen_variance,
+    survival_before,
     weighted_aalen_johansen,
 )
 from surpyval.univariate.competing_risks.labels import (
@@ -529,18 +530,24 @@ class CompetingRisks(SerialisableMixin):
 
         return self._within_support(x, H, 0.0)
 
-    def _product_limit(self, x: npt.ArrayLike, event: Any) -> npt.NDArray:
-        """The product-limit survival, all causes or one cause's (net)."""
-        validate_event(self.event_idx_map, event)
-        if event is None:
-            increments = self.h0
-        else:
-            increments = self.h0_e[self.event_idx_map[event]]
-        S = np.cumprod(1.0 - increments)
+    def _step(
+        self, x: npt.ArrayLike, values: npt.NDArray, start: float
+    ) -> npt.NDArray:
+        """Look up a curve on the observed times, carrying each step."""
         x = np.atleast_1d(np.asarray(x, dtype=float))
         idx = np.searchsorted(self.x, x, side="right") - 1
-        out = np.where(idx >= 0, S[np.maximum(idx, 0)], 1.0)
+        out = np.where(idx >= 0, values[np.maximum(idx, 0)], start)
         return np.where(np.isnan(x), np.nan, out)
+
+    def _increments(self, event: Any) -> npt.NDArray:
+        validate_event(self.event_idx_map, event)
+        if event is None:
+            return self.h0
+        return self.h0_e[self.event_idx_map[event]]
+
+    def _product_limit(self, x: npt.ArrayLike, event: Any) -> npt.NDArray:
+        """The product-limit survival, all causes or one cause's (net)."""
+        return self._step(x, np.cumprod(1.0 - self._increments(event)), 1.0)
 
     @keeps_query_shape
     def sf(self, x: npt.ArrayLike, event: Any = None) -> npt.NDArray:
@@ -590,10 +597,19 @@ class CompetingRisks(SerialisableMixin):
     @keeps_query_shape
     def df(self, x: npt.ArrayLike, event: Any = None) -> npt.NDArray:
         """
-        ``hf * sf``: the probability mass at each event time, all causes
-        (``event=None``) or from one cause's net survival.
+        The probability mass at each event time, the drop in :meth:`sf`
+        for all causes (``event=None``) or in one cause's net survival.
+        For a cause's incidence with the other causes still acting, use
+        :meth:`iif`.
         """
-        return self.hf(x, event=event) * self.sf(x, event=event)
+        h = self._increments(event)
+        # Work on the fitted steps, independent of the query spacing.
+        # Use expm1 to keep small drops in the Nelson-Aalen survival.
+        if self.how == "Kaplan-Meier":
+            mass = survival_before(np.cumprod(1.0 - h)) * h
+        else:
+            mass = survival_before(np.exp(-np.cumsum(h))) * -np.expm1(-h)
+        return self._within_support(x, lambda q: self._step(q, mass, 0.0), 0.0)
 
     @keeps_query_shape
     def iif(self, x: npt.ArrayLike, event: Any) -> npt.NDArray:

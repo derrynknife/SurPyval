@@ -429,6 +429,10 @@ v0.37 (unreleased)
 
 **Fixed.**
 
+- **The probability of failure at each event time.** ``CompetingRisks.df()`` now gives
+  the drop in the fitted survival curve, for all causes or for one cause. It used to
+  undercount failures, even giving zero at the last failure when no units survived
+  under Kaplan-Meier (#2514).
 - **A parametric model's mean now reflects its current parameters.** Calling
   ``mean()`` used to repeat the first answer after a change to ``params`` (including
   an edit in place), the offset ``gamma``, ``lfp_p`` or ``f0`` (#2404).
