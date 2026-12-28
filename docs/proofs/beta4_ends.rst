@@ -76,7 +76,7 @@ set, on which :math:`P \ge L`: they are in :math:`Q`. :math:`Q` is closed and bo
 
 The survival at an age inside the support rises with :math:`\alpha` and falls with :math:`\beta`: the density at a larger :math:`\alpha` over that at a smaller is a number times a power of :math:`y` that rises, so it gives more to every range up to the end. So do the quantiles. And each shape is such a function itself.
 
-**The furthest place has four conditions.** If it is inside :math:`A`, not at an edge, the slopes of :math:`g` there are a number :math:`1 / \lambda > 0` times those of :math:`- \ell`, and :math:`\ell = L`.
+**The furthest place has four conditions.** If it is inside :math:`A`, not at an edge, and is not itself a place where all four slopes of :math:`\ell` are 0, the slopes of :math:`g` there are a number :math:`1 / \lambda > 0` times those of :math:`- \ell`, and :math:`\ell = L`.
 
 What a quick bound rests on
 ---------------------------
@@ -92,6 +92,9 @@ and on 400 of each edge of the box, the edge of :math:`K(a, b)` is found in 24 d
 
 *What is checked, and not proven.* That the place is the furthest: the function is higher there than at every point of the 40 by 40, than at every other place solved for, and than at the furthest place with an end held at an edge of the box: that is solved for too, wherever the points on the edge come near. And that :math:`Q` is laid out right: the fine grid has no second piece of :math:`\{P \ge L\}`. What could be missed is a rise between
 the points of the fine grid that shows at none of them, in a part of :math:`Q` that comes near no edge.
+
+*How far a proof got.* As the piece is connected, a function does not pass a value :math:`c` on it if :math:`\ell < L` wherever :math:`g = c` and the ends are in the box. That can be shown with cells, each with a ceiling for :math:`\ell`. For a shape, and for the survival or a quantile where one end is given or both, it was shown at 1e-6 of the distance past the place found
+for 266 ends of 268, most of them in under a second. For the survival with no end given it was shown for 7 of 27, and took 14 seconds or more. It is not part of the package.
 
 *When it is not used.* If any of these checks fails, or the fit is not at a place as in Theorem 3, or the furthest place is at an edge of the box (at the ridge, or with an end on its way to infinity), or a unit is not a failure at a known age, or there is a window. For a parameter, also where the ridge is no higher than 1.05 times the critical value. Then the package searches as it does for other families.
 

@@ -71,3 +71,23 @@ Of 65 samples of 40 or 100 with a peak, 12 of 130 sides. The curve from the peak
 - `quick_on_hard_samples.py`: 1500 samples of 5 to 40 units, units of time from 1e-6 to 1e6, no end, one or both given, levels of 80 to 99.9% and by the ridge: of 841 questions 444 answered. No end was shorter than that of the searches by more than 2.1e-9 of its distance from the estimate. In 404 the two were the same to 1e-6 of it. In the other 40, all with a time unit of 1e-3 or less, the
   quick end went further; asked again of the same ages in ordinary units, the searches gave the quick ends in all 40, to the 8 digits printed. So the searches are short on ages that small, by up to 5% of the bound.
 - Since then a part of the region too thin for the grid is also looked for on one of 160 by 160, at each point of which the best shapes are known exactly.
+
+## A proof that no place is further: ceilings over cells
+
+The piece is connected and holds the estimate. So if a function is nowhere in the region (its ends in the box) a little past the place found, it is not past it in the piece. That turns "is this the furthest" into "is the log-likelihood below the level wherever the function has this one value", over a box of two numbers (a shape held) or three (the survival at an age, or a quantile, held). A box is cut into
+cells. Each has a ceiling from its value and slopes at the middle and an enclosure of its second slopes over all of it, and the cells whose ceiling is not below the level are cut again. "Shown" is that none is left, with the end found moved out by 1e-6 of its distance from the estimate.
+
+- `ceilings_cells.py`: a shape held, the other the best (its root rises with `t`). `ceilings_on_shapes.py`: 132 ends of bounds on the two shapes: 131 shown, all but one of them in under 2 s, the slowest in 7 s, and one not.
+- `ceilings_curve.py`: the survival at an age held. The second slopes of the incomplete Beta are means and variances of `E = -log s` and `D = log((1 - z s) / (1 - z))` under the density `s^(alpha - 1) (1 - z s)^(beta - 1)` on (0, 1), and as that law moves one way with each of its numbers, the means of `E`, `D` and their products have their extremes at the same two corners of a cell. Run by itself it compares its slopes
+  with differences and 6000 random places with their enclosures: none was outside.
+- `ceilings_on_survival.py`, by the ends that are given:
+
+| ends given | asked | shown | time |
+|---|---|---|---|
+| both | 90 | 90 | under 0.1 s |
+| one | 46 | 45 | most under 0.6 s, four over 5 s, the slowest 11 s |
+| none | 27 | 7 | 14 to 62 s |
+
+With no end given it is not good enough. Where both ends are far away the first shape is large (up to 1e6), and the terms of the second slopes, each as large as the shape, cancel; an enclosure that takes them one by one needs cells as small as one over the shape. It would take other coordinates there, such as the mean and the spread, with the cancelling done by hand.
+
+The arithmetic is ordinary floating point: rounding is not enclosed. The ends of the support as the thing bounded were not tried.
