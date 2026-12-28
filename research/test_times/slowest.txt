@@ -1,0 +1,257 @@
+The slowest tests of dev's run on 6c96cdb8d (3.12, twelve parts, 20 slowest of each):
+seconds now, seconds recorded on 22 December (- : not recorded), test
+
+## A univariate/parametric: 54 tests, 5.9 h
+
+  1855     -  univariate/parametric/test_beta4_no_highest_point.py::test_the_fit_is_as_it_was_but_for_the_word[False]
+  1202     -  univariate/parametric/test_offset_power_law_tail.py::test_no_end_of_sigma_with_lives_still_running[0.01]
+  1187     -  univariate/parametric/test_offset_power_law_tail.py::test_no_end_of_sigma_with_lives_still_running[0.05]
+  1028     -  univariate/parametric/test_generalized_f_lr_bounds.py::test_a_bound_from_a_fit_on_its_way_to_the_generalised_gamma
+  1021     -  univariate/parametric/test_generalized_f_lr_bounds.py::test_a_bound_from_a_fit_at_the_edge_of_p[11 lives, 2 below a detection limit]
+  1004     -  univariate/parametric/test_lr_share_two_minima.py::test_a_function_goes_as_far_as_the_share[ask0-0.616-0.6175]
+   905     -  univariate/parametric/test_beta4_no_highest_point.py::test_the_fit_is_as_it_was_but_for_the_word[True]
+   885     -  univariate/parametric/test_counts_maximum_beta_geometric.py::test_a_proven_fit_is_the_best_a_search_finds[intervals-True]
+   772   718  univariate/parametric/test_lr_band_call_order.py::test_a_band_is_its_points_each_alone_on_a_fresh_fit[ExpoWeibull-1e-10]
+   724     -  univariate/parametric/test_generalized_f_lr_bounds.py::test_a_bound_from_a_fit_that_stopped_further_on_its_way
+   669   349  univariate/parametric/test_beta4_no_maximum.py::test_the_alternatives_the_refusal_names_give_finite_bounds
+   534   275  univariate/parametric/test_lr_band_call_order.py::test_a_band_is_the_same_after_other_calls[ExpoWeibull-1e-10]
+   518     -  univariate/parametric/test_beta4_no_maximum.py::test_a_fit_that_ran_off_is_not_called_unbounded
+   468     -  univariate/parametric/test_likelihood_ratio_huge_exponents.py::test_the_bound_on_a_flat_ridge_of_the_gamma
+   465     -  univariate/parametric/test_generalized_f_lr_bounds.py::test_a_bound_from_a_fit_at_the_edge_of_p[13 lives, 1 still running]
+   387     -  univariate/parametric/test_lr_share_two_minima.py::test_a_function_goes_as_far_as_the_share[ask1-15.97-15.985]
+   373     -  univariate/parametric/test_offset_power_law_tail.py::test_no_end_of_sigma_where_a_power_law_fits
+   307   149  univariate/parametric/test_likelihood_ratio_extra_parameters.py::test_the_refusals_route_gives_a_bound[LogNormal]
+   283   324  univariate/parametric/test_lr_band_call_order.py::test_a_band_is_its_points_each_alone_on_a_fresh_fit[ExpoWeibull-0.05]
+   276   251  univariate/parametric/test_lr_band_call_order.py::test_a_band_is_the_same_after_one_side_alone[upper-ExpoWeibull-1e-10]
+   273   500  univariate/parametric/test_lr_band_call_order.py::test_a_band_is_the_same_after_one_side_alone[lower-ExpoWeibull-1e-10]
+   266   489  univariate/parametric/test_lr_band_call_order.py::test_a_band_is_the_same_in_reverse_order[ExpoWeibull-1e-10]
+   263     -  univariate/parametric/test_lr_other_fit.py::test_a_spread_with_no_upper_end_is_left_open
+   259   171  univariate/parametric/test_likelihood_ratio_extra_parameters.py::test_the_refusals_route_gives_a_bound[Gamma]
+   251   190  univariate/parametric/test_lr_band_call_order.py::test_a_band_is_the_same_after_other_calls[LogNormal[offset]-0.05]
+   243     -  univariate/parametric/test_generalized_f_lr_bounds.py::test_a_limit_with_an_end_is_not_searched_from
+   235     -  univariate/parametric/test_bound_check.py::test_a_refit_that_runs_off_is_followed_from_the_estimate
+   227   214  univariate/parametric/test_lr_band_call_order.py::test_a_band_is_its_points_each_alone_on_a_fresh_fit[LogNormal[offset]-0.05]
+   227     -  univariate/parametric/test_offset_power_law_tail.py::test_an_end_before_the_power_law_is_kept
+   226     -  univariate/parametric/test_generalized_f_tiny_p.py::test_a_bound_whose_other_parameters_run_there_is_kept
+   224     -  univariate/parametric/test_generalized_f_laplace_limit.py::test_the_bound_on_q_there[lives1-4--0.5564]
+   219   214  univariate/parametric/test_lr_band_call_order.py::test_a_band_is_the_same_after_other_calls[ExpoWeibull-0.05]
+   210     -  univariate/parametric/test_bounds_at_an_edge.py::test_the_survival_past_the_end_of_a_beta4_is_on_its_profile
+   210     -  univariate/parametric/test_wald_without_maximum.py::test_the_likelihood_ratio_bound_is_named_where_it_answers[to a Poisson]
+   205   156  univariate/parametric/test_likelihood_ratio_extra_parameters.py::test_the_refusals_route_gives_a_bound[Weibull]
+   202     -  univariate/parametric/test_beta4_truncated_lr.py::test_a_region_that_runs_off_with_the_support[4102-shapes1-0.6-100-0.3-0.516032]
+   191     -  univariate/parametric/test_offset_power_law_tail.py::test_no_end_of_sigma_with_a_limited_share[0.01]
+   178     -  univariate/parametric/test_lr_other_fit.py::test_a_shape_with_no_upper_end
+   176   130  univariate/parametric/test_bootstrap_bounds.py::test_286_an_offset_lfp_model_bounds_gamma_and_lfp_p
+   175     -  univariate/parametric/test_lr_share_two_minima.py::test_a_walk_goes_on_from_the_minimum_near_the_data
+   160   180  univariate/parametric/test_bootstrap_bounds.py::test_an_offset_bootstrap_warns_with_the_refits_beyond_the_first_failure
+   155     -  univariate/parametric/test_offset_power_law_tail.py::test_an_interrupted_call_leaves_no_false_end
+   150     -  univariate/parametric/test_maximum_exists_options.py::test_an_inspected_limited_share_agrees_with_a_direct_search
+   149     -  univariate/parametric/test_beta4_truncated_lr.py::test_a_region_that_runs_off_with_the_support[4101-shapes0-0.75-90-0.35-0.625236]
+   148     -  univariate/parametric/test_generalized_f_laplace_limit.py::test_the_bound_on_sigma_there
+   146     -  univariate/parametric/test_windows_with_a_share.py::test_no_end_where_the_other_parameter_stops_short_on_the_ridge
+   140    39  univariate/parametric/test_lr_band_call_order.py::test_a_side_is_the_same_whether_the_other_was_searched[df]
+   139     -  univariate/parametric/test_lr_share_two_minima.py::test_a_function_goes_as_far_as_the_share[ask2-0.3835-0.3839]
+   138     -  univariate/parametric/test_expo_weibull_power_law_limit.py::test_a_bound_measured_from_the_fit_says_so[hazard ratio]
+   132     -  univariate/parametric/test_lr_share_two_minima.py::test_the_region_of_the_share_reaches_1
+   110     -  univariate/parametric/test_counts_maximum_beta_geometric_windows.py::test_a_proven_fit_is_the_best_a_search_finds
+   109     -  univariate/parametric/test_negative_offset_zero_inflation.py::test_a_quantile_bound_goes_past_the_mass
+    98     -  univariate/parametric/test_offset_second_peak.py::test_the_bounds_about_it_are_right[1-levels0]
+    66     -  univariate/parametric/test_beta4_no_maximum.py::test_a_side_open_to_infinity_is_answered
+
+## B conformance/test_options.py: 92 tests, 5.6 h
+
+   583     -  conformance/test_options.py::test_bounds_contain_the_estimate[ParametricMultiStateRegression[interval]-param_cb[lr, healthy -> ill: failure_rate]]
+   546     -  conformance/test_options.py::test_bounds_contain_the_estimate[CompetingRisksFrailty[entry]-param_cb[lr]]
+   526     -  conformance/test_options.py::test_bounds_contain_the_estimate[CopulaRegression[dependence]-param_cb[lr]]
+   500     -  conformance/test_options.py::test_bounds_contain_the_estimate[ParametricMultiStateRegression-param_cb[lr]]
+   490   529  conformance/test_options.py::test_bounds_contain_the_estimate[WeibullMixtureCure-quantile_cb[lr]]
+   452     -  conformance/test_options.py::test_bounds_contain_the_estimate[CopulaRegression[dependence]-cb[lr]]
+   437     -  conformance/test_options.py::test_bounds_contain_the_estimate[CompetingRisksFrailty-cif[lr]]
+   423     -  conformance/test_options.py::test_bounds_contain_the_estimate[WeibullJointPH[markers+causes]-quantile_cb]
+   416   255  conformance/test_options.py::test_bounds_contain_the_estimate[JointFrailty-sf_cb[lr]]
+   390     -  conformance/test_options.py::test_bounds_contain_the_estimate[LogLogisticServiceAgeing-interval_effect_cb[lr]]
+   385     -  conformance/test_options.py::test_bounds_contain_the_estimate[LogLogisticServiceAgeing-mean_cb_at_interval[lr]]
+   383     -  conformance/test_options.py::test_bounds_contain_the_estimate[CopulaRegression-param_cb[lr]]
+   381   132  conformance/test_options.py::test_bounds_contain_the_estimate[MixtureModel-quantile_cb[lr]]
+   365   225  conformance/test_options.py::test_bounds_contain_the_estimate[RoystonParmarPH[bayes]-quantile_cri]
+   358     -  conformance/test_options.py::test_bounds_contain_the_estimate[CompetingRisksFrailty-param_cb[lr]]
+   338   215  conformance/test_options.py::test_bounds_contain_the_estimate[DegradationAnalysis[spline]-induced_cb[lr]]
+   312     -  conformance/test_options.py::test_bounds_contain_the_estimate[ParametricCompetingRisks[interval]-quantile_cb[lr]]
+   305     -  conformance/test_options.py::test_bounds_contain_the_estimate[ParametricCompetingRisksRegression[interval]-iif_cb[lr]]
+   291     -  conformance/test_options.py::test_bounds_contain_the_estimate[ProportionalIntensityNHPP[frailty=gamma,nested]-param_cb[lr]]
+   290   230  conformance/test_options.py::test_bounds_contain_the_estimate[WeibullDistributional-param_cb[lr]]
+   286     -  conformance/test_options.py::test_bounds_contain_the_estimate[CauseSpecificFrailty-param_cb[lr]]
+   279   209  conformance/test_options.py::test_bounds_contain_the_estimate[ParametricCompetingRisksRegression[bayes]-quantile_cri]
+   276    86  conformance/test_options.py::test_bounds_contain_the_estimate[ParametricMultiStateRegression[reset]-cb[log-log]]
+   270     -  conformance/test_options.py::test_bounds_contain_the_estimate[CompetingRisksFrailty[entry]-quantile_cb[lr]]
+   261   171  conformance/test_options.py::test_bounds_contain_the_estimate[GeneralizedGamma-mrl_cb[wald]]
+   257     -  conformance/test_options.py::test_bounds_contain_the_estimate[PromotionTime(Weibull)-rmst_cb[lr]]
+   257     -  conformance/test_options.py::test_bounds_contain_the_estimate[WeibullJointPH[weight]-quantile_cb]
+   257   156  conformance/test_options.py::test_bounds_contain_the_estimate[ParametricMultiStateRegression[reset]-cb[plain]]
+   256   143  conformance/test_options.py::test_bounds_contain_the_estimate[MixtureModel-param_cb[lr]]
+   244     -  conformance/test_options.py::test_bounds_contain_the_estimate[ParametricCompetingRisks-quantile_cb[lr]]
+   239     -  conformance/test_options.py::test_bounds_contain_the_estimate[RoystonParmar-mrl_cb[lr]]
+   238     -  conformance/test_options.py::test_bounds_contain_the_estimate[WeibullJointPH[markers]-quantile_cb]
+   238     -  conformance/test_options.py::test_bounds_are_ordered_and_in_range[ParametricMultiStateRegression[interval]-param_cb[bootstrap]]
+   236   106  conformance/test_options.py::test_bounds_are_ordered_and_in_range[MultiStateProportionalHazards-cb[bootstrap]]
+   235     -  conformance/test_options.py::test_bounds_contain_the_estimate[DiscreteTimeCompetingRisks-cb[lr]]
+   231   126  conformance/test_options.py::test_bounds_are_ordered_and_in_range[MultiStateProportionalHazards[reset]-cb[bootstrap]]
+   229     -  conformance/test_options.py::test_bounds_contain_the_estimate[ParametricMultiState[interval]-param_cb[lr]]
+   227     -  conformance/test_options.py::test_bounds_contain_the_estimate[WeibullJointPH[spline]-quantile_cb]
+   224   137  conformance/test_options.py::test_bounds_contain_the_estimate[CoxFrailty[positive_stable]-param_cb[lr]]
+   207     -  conformance/test_options.py::test_bounds_are_ordered_and_in_range[ParametricMultiStateRegression-param_cb[bootstrap]]
+   201   285  conformance/test_options.py::test_bounds_contain_the_estimate[WeibullMixtureCure-param_cb[lr]]
+   199     -  conformance/test_options.py::test_bounds_contain_the_estimate[WeibullFrailty[entry]-param_cb[lr]]
+   198     -  conformance/test_options.py::test_bounds_contain_the_estimate[DestructiveDegradation-mean_cb[lr]]
+   195     -  conformance/test_options.py::test_bounds_contain_the_estimate[ParametricMultiState[truncated]-param_cb[lr, ill -> dead: failure_rate]]
+   193    76  conformance/test_options.py::test_bounds_contain_the_estimate[CoxFrailty[inverse_gaussian]-param_cb[lr]]
+   189    84  conformance/test_options.py::test_bounds_contain_the_estimate[CoxFrailty-param_cb[lr]]
+   189     -  conformance/test_options.py::test_bounds_contain_the_estimate[CompetingRisksFrailty-quantile_cb[lr]]
+   188   104  conformance/test_options.py::test_bounds_contain_the_estimate[Uniform-mrl_cb[lr]]
+   188     -  conformance/test_options.py::test_bounds_contain_the_estimate[ParametricPanelMultiStateRegression[bayes]-length_of_stay_cri]
+   183     -  conformance/test_options.py::test_bounds_contain_the_estimate[ProportionalIntensityARA-next_failure_sf_cb[lr]]
+   183   211  conformance/test_options.py::test_bounds_contain_the_estimate[WeibullZeroInflated-param_cb[lr]]
+   181     -  conformance/test_options.py::test_bounds_contain_the_estimate[DegradationAnalysis[spline]-quantile_cb]
+   179   113  conformance/test_options.py::test_bounds_contain_the_estimate[GammaFrailty-param_cb[lr]]
+   176   174  conformance/test_options.py::test_bounds_contain_the_estimate[BetaGeometric-mrl_cb[wald]]
+   175     -  conformance/test_options.py::test_bounds_contain_the_estimate[ProportionalIntensityARI-next_failure_qf_cb[lr]]
+   174   138  conformance/test_options.py::test_bounds_contain_the_estimate[ParametricMultiStateRegression[reset]-length_of_stay_cb]
+   170     -  conformance/test_options.py::test_bounds_contain_the_estimate[WeibullFrailty[interval]-param_cb[lr]]
+   168   154  conformance/test_options.py::test_bounds_contain_the_estimate[LogNormalFrailty-param_cb[lr]]
+   164     -  conformance/test_options.py::test_bounds_contain_the_estimate[ProportionalIntensityRenewal[kijima ii]-next_failure_sf_cb[lr]]
+   158   498  conformance/test_options.py::test_bounds_contain_the_estimate[WeibullPromotionTimeCure-quantile_cb[lr]]
+   157     -  conformance/test_options.py::test_cb_method_every_spelling_gives_the_kind_itself[WeibullJointPH[weight]-quantile_cb]
+   153    74  conformance/test_options.py::test_bounds_contain_the_estimate[Uniform-rmst_cb[lr]]
+   148     -  conformance/test_options.py::test_bounds_contain_the_estimate[WeibullAH-quantile_cb[lr]]
+   145     -  conformance/test_options.py::test_bounds_contain_the_estimate[ParametricCompetingRisksRegression-iif_cb[lr]]
+   138     -  conformance/test_options.py::test_bounds_contain_the_estimate[DiscreteTimeMultiState[logit,log,reset]-probability_of_reaching_cb[lr]]
+   137     -  conformance/test_options.py::test_bounds_contain_the_estimate[ProportionalIntensityRenewal[kijima ii]-param_cb[lr]]
+   135    70  conformance/test_options.py::test_cb_method_every_spelling_gives_the_kind_itself[ParametricPanelMultiState-length_of_stay_cb]
+   132   224  conformance/test_options.py::test_bounds_contain_the_estimate[LogNormalDistributional-param_cb[lr]]
+   125     -  conformance/test_options.py::test_bounds_contain_the_estimate[WeibullJointAFT[causes]-quantile_cb]
+   112    61  conformance/test_options.py::test_bounds_are_ordered_and_in_range[MultiStateProportionalHazards[shared]-cb[bootstrap]]
+   112   249  conformance/test_options.py::test_bounds_contain_the_estimate[WeibullZeroInflated-quantile_cb[lr]]
+   112     -  conformance/test_options.py::test_bounds_contain_the_estimate[ProportionalIntensityRenewal-next_failure_sf_cb[lr]]
+   111     -  conformance/test_options.py::test_cb_method_each_kind_is_offered_or_refused_by_name[WeibullJointPH[weight]-quantile_cb]
+   111     -  conformance/test_options.py::test_bounds_contain_the_estimate[CopulaRegression-cb[lr]]
+   111    32  conformance/test_options.py::test_bounds_contain_the_estimate[MixtureModel-cb[lr]]
+   109   124  conformance/test_options.py::test_bounds_contain_the_estimate[CoxPH[interval]-param_cb[lr]]
+   104    17  conformance/test_options.py::test_estimation_options_agree_on_a_large_sample[Gompertz-how]
+   102    60  conformance/test_options.py::test_cb_method_every_spelling_gives_the_kind_itself[ParametricCompetingRisks[interval]-rmtl]
+   100     -  conformance/test_options.py::test_bounds_contain_the_estimate[PromotionTime(Weibull)-cb[lr]]
+    97     -  conformance/test_options.py::test_cb_method_every_spelling_gives_the_kind_itself[ProportionalIntensityNHPP[frailty=gamma,nested]-param_cb]
+    96     -  conformance/test_options.py::test_bounds_are_ordered_and_in_range[ParametricMultiStateRegression[reset]-param_cb[bootstrap]]
+    93     -  conformance/test_options.py::test_bounds_contain_the_estimate[ProportionalIntensityARA-param_cb[lr]]
+    93     -  conformance/test_options.py::test_bounds_are_ordered_and_in_range[DiscreteTimeMultiState[logit,log,reset]-length_of_stay_cb[bootstrap]]
+    91     -  conformance/test_options.py::test_bounds_contain_the_estimate[DiscreteTimeMultiState-cb[lr]]
+    89     -  conformance/test_options.py::test_cb_method_every_spelling_gives_the_kind_itself[LogLogisticServiceAgeing-mean_cb_at_interval]
+    89   275  conformance/test_options.py::test_bounds_contain_the_estimate[ProportionalIntensityNHPP[frailty=lognormal]-param_cb[lr]]
+    88     -  conformance/test_options.py::test_bounds_contain_the_estimate[WeibullJointPH[causes]-quantile_cb]
+    87   124  conformance/test_options.py::test_bounds_contain_the_estimate[ParametricMultiStateRegression[bayes]-length_of_stay_cri]
+    86     -  conformance/test_options.py::test_cb_method_every_kind_takes_the_level_and_the_side[CrowAMSAA[frailty=gamma,nested]-param_cb]
+    67     -  conformance/test_options.py::test_cb_method_each_kind_is_offered_or_refused_by_name[WeibullJointPH[causes]-quantile_cb]
+    66    44  conformance/test_options.py::test_cb_method_each_kind_is_offered_or_refused_by_name[WeibullJointPH[weight]-cb]
+    65    67  conformance/test_options.py::test_cb_method_each_kind_is_offered_or_refused_by_name[WeibullJointPH[weight]-param_cb]
+
+## C joint, recurrent, degradation: 37 tests, 3.0 h
+
+  1429   374  univariate/joint/test_joint_edge_bounds.py::test_a_parameter_s_profile_ranges_over_the_edge
+   656   308  univariate/joint/test_joint_edge_bounds.py::test_cb_is_over_the_same_region
+   515   106  univariate/joint/test_joint_bounds.py::test_the_cif_bounds
+   504   292  degradation/test_induced_cb.py::test_each_end_is_where_the_profile_deviance_is_critical[quadratic_falling-900.0-upper]
+   466   138  univariate/joint/test_joint_bounds.py::test_lr_cb_sides_and_scales
+   428     -  univariate/joint/test_joint_bounds.py::test_a_fit_with_a_mode_not_found_is_not_verified
+   406   264  univariate/joint/test_joint_marker_causes.py::test_a_shared_effect_is_nested_and_tested
+   372   590  univariate/joint/test_joint_marker_causes.py::test_recovers_each_modes_effect_of_each_marker
+   340   145  degradation/test_induced_cb.py::test_a_second_maximum_is_not_the_fit
+   335   159  univariate/joint/test_joint_spline.py::test_a_larger_model_is_never_worse_than_the_nested_one_with_modes
+   323   367  univariate/joint/test_joint_edge_bounds.py::test_a_spread_held_at_zero_has_its_interval_from_the_edge
+   294     -  recurrent/test_renewal_next_failure_bounds.py::test_a_ratio_bound_at_an_infinite_repair_parameter
+   268   196  univariate/joint/test_joint_bounds.py::test_bca_runs_on_param_cb
+   249     -  recurrent/test_renewal_next_failure_bounds.py::test_a_ratio_bound_at_an_infinite_q_of_kijima_s_second_model
+   242    38  univariate/joint/test_joint_causes.py::test_survival_is_of_every_mode_together
+   239   187  degradation/test_induced_cb.py::test_two_readings_a_unit_have_the_ml_fit
+   232   333  degradation/test_induced_cb.py::test_each_end_is_where_the_profile_deviance_is_critical[quadratic_falling-900.0-lower]
+   215     -  univariate/joint/test_joint_ends.py::test_a_bootstrap_does_not_look_for_the_limit
+   215   143  univariate/joint/test_joint_marker_causes.py::test_summary_and_printout_are_grouped_by_mode
+   214   224  univariate/joint/test_joint_marker_causes.py::test_survival_is_of_every_mode_together
+   212   184  degradation/test_induced_cb.py::test_each_end_is_where_the_profile_deviance_is_critical[linear-1200.0-upper]
+   209   158  univariate/joint/test_joint_marker_causes.py::test_round_trips_through_json_and_pickle
+   209   177  univariate/joint/test_joint_marker_causes.py::test_an_unknown_mode_is_the_sum_of_the_known_ones
+   206   208  recurrent/test_maturity_projection.py::test_finite_k_bootstrap_coverage_reduced
+   199   104  degradation/test_induced_cb.py::test_the_estimate_is_the_closed_form_at_the_ml_fit[quadratic_falling]
+   195   450  univariate/joint/test_joint_bounds.py::test_pickling_keeps_the_bounds
+   194   310  univariate/joint/test_joint_edge_bounds.py::test_the_chi_bar_edge_by_the_deviance_at_zero
+   191     -  univariate/joint/test_joint_ends.py::test_a_maximum_at_a_steep_hazard_is_found
+   170   113  degradation/test_induced_cb.py::test_small_noise_is_noise
+   164   227  univariate/joint/test_joint_marker_causes.py::test_a_mode_no_marker_follows_factors_out
+   162   222  univariate/joint/test_joint_marker_causes.py::test_modes_with_equal_hazards_are_the_pooled_model
+   158     -  univariate/joint/test_joint_aft_causes.py::test_several_markers
+   145   121  recurrent/test_parametric_bootstrap.py::test_several_hpp_causes_total_is_a_poisson_count_over_t
+   121   116  univariate/joint/test_joint_markers.py::test_likelihood_ratio_tests_of_an_effect_and_of_the_cross_correlations
+   118     -  univariate/joint/test_joint_ends.py::test_a_limit_of_steeper_hazards_is_no_finite_maximum[206-factory2-31.56173-20.848]
+   113    11  degradation/test_induced_cb.py::test_the_estimate_is_the_closed_form_at_the_ml_fit[linear]
+    62   179  univariate/joint/test_joint_bounds.py::test_lr_ends_are_where_an_independent_profile_crosses[marker_effect]
+
+## D regression, competing risks, multistate, pooled rate, diagnostics, copulas: 29 tests, 2.0 h
+
+   824     -  univariate/competing_risks/test_tied_causes_mixes.py::test_wald_against_the_bootstrap_at_a_shared_count[<lambda>-dist1]
+   671     -  multistate/test_panel_fit_ends.py::test_the_likelihood_climbed_is_one
+   500    99  univariate/test_pooled_rate.py::test_very_unequal_exposures
+   468    84  univariate/test_pooled_rate.py::test_mle_matches_scipy_beta_binomial
+   400     -  univariate/regression/test_every_peak.py::test_what_is_said
+   340     -  univariate/regression/test_far_covariates.py::test_the_size_of_the_weights_says_nothing[200.0-1.0]
+   326    45  multistate/test_panel_bounds.py::test_intensity_lr_bounds_are_msms_profile
+   324     -  univariate/competing_risks/test_parametric_competing_risks_regression_interval.py::test_the_nodes_are_set_again_where_the_search_moved_far[23]
+   288    26  multistate/test_panel_bounds.py::test_coefficient_lr_bounds_are_msms_profile
+   285   418  diagnostics/test_parametric_competing_risks.py::test_right_truncation_is_not_compared_with_aalen_johansen
+   249     -  multistate/test_parametric_parameter_bounds.py::test_a_panel_regression_s_coefficient
+   240    94  univariate/regression/test_cox_npmle.py::test_independent_optimiser_finds_the_same_maximum
+   218     -  univariate/competing_risks/test_parametric_competing_risks_regression_interval.py::test_the_nodes_are_set_again_where_the_search_moved_far[24]
+   172   106  univariate/regression/test_royston_parmar_regression.py::test_bounds_saving_and_pickling
+   169     -  univariate/regression/test_linear_region.py::test_a_higher_peak_is_told_of
+   167   168  multistate/test_parametric_panel_bootstrap.py::test_illness_death_bca_is_the_textbook_interval_of_subject_refits
+   164   158  univariate/regression/test_additive_whole_line_mean_bootstrap.py::test_past_half_the_refusal_names_the_restricted_mean[bca]
+   155    68  multistate/test_parametric_panel_regression.py::test_coarsen_is_the_fit_to_the_grouped_covariates[forward]
+   150     -  univariate/regression/test_far_covariates.py::test_a_year_that_cannot_be_fitted_at_0_says_so[PH-LogNormal]
+   148     -  univariate/regression/test_far_covariates.py::test_the_higher_peak_is_found[PH-LogLogistic-200]
+   138     -  multistate/test_leaping_hazard.py::test_a_refit_without_a_value_is_left_out_and_counted[forward-length_of_stay_cb-bca]
+   134   169  multistate/test_parametric_panel_regression.py::test_recovers_the_weibull_ph_hazards[reset]
+   131   169  multistate/test_parametric_panel_regression.py::test_coarsen_is_the_fit_to_the_grouped_covariates[reset]
+   114   152  multivariate/test_copula_rank_uncertainty.py::test_bootstrap_of_a_parametric_fit_agrees_with_its_wald_bound
+   102    17  univariate/test_pooled_rate.py::test_homogeneous_sources_have_no_spread_under_mle
+    99    76  diagnostics/test_parametric_competing_risks.py::test_a_right_model_passes
+    99     -  univariate/regression/test_far_covariates.py::test_a_date_does_not_make_an_estimate_infinite[PO-Weibull--0.005]
+    98     -  multistate/test_parametric_panel_bayes.py::test_criteria_saving_and_refused_checks
+    97    14  univariate/regression/test_no_maximum.py::test_728_lognormal_ph_towards_the_weibull_limit_has_no_finite_maximum
+
+## E serialisation, bayes, the rest of conformance and other folders: 28 tests, 2.5 h
+
+  1785   760  test_json_serialisation.py::test_json_round_trip_reproduces_every_public_method[parametric_offset]
+   784   315  conformance/test_query_order_long.py::test_long_query_order_equivariance[ParametricCompetingRisksRegression[bayes]-129]
+   505     -  conformance/test_aliasing.py::test_each_method_answers_an_aliased_coefficient_as_an_estimated_one[ParametricMultiStateRegression[reset]]
+   452   164  bayes/test_royston_parmar_bayes.py::test_units_and_origins_do_not_change_a_regressions_posterior[odds]
+   406   179  conformance/test_query_order_long.py::test_long_query_order_equivariance[ParametricCompetingRisksRegression[bayes]-64]
+   371   334  conformance/test_outside_data.py::test_data_bounded_cases_are_listed
+   352     -  conformance/test_aliasing.py::test_each_method_answers_an_aliased_coefficient_as_an_estimated_one[ParametricMultiStateRegression]
+   337     -  conformance/test_data_forms.py::test_every_form_is_used_or_refused[WeibullJointPH[diagonal]-t]
+   324   237  bayes/test_royston_parmar_bayes.py::test_units_and_origins_do_not_change_a_regressions_posterior[hazard]
+   314   347  conformance/test_aliasing.py::test_each_method_answers_an_aliased_coefficient_as_an_estimated_one[JointFrailty]
+   312     -  conformance/test_proof_record.py::test_a_cell_says_what_a_fit_to_standard_data_says[GeneralizedGamma-right-running]
+   274     -  conformance/test_aliasing.py::test_each_method_answers_an_aliased_coefficient_as_an_estimated_one[ParametricPanelMultiStateRegression]
+   273     0  test_json_serialisation.py::test_json_round_trip_reproduces_every_public_method[cox_frailty]
+   241     -  conformance/test_aliasing.py::test_each_method_answers_an_aliased_coefficient_as_an_estimated_one[ParametricMultiStateRegression[interval]]
+   239   249  bayes/test_tail_precision.py::test_random_follows_the_predictive[grid-Beta]
+   213   225  test_json_serialisation.py::test_json_round_trip_reproduces_every_public_method[parametric_truncated]
+   213     -  conformance/test_vectorisation.py::test_one_time_with_several_rows_bounds[JointFrailty-sf_cb[lr]]
+   203    26  test_json_serialisation.py::test_json_round_trip_reproduces_every_public_method[bayesian_renewal]
+   174     -  conformance/test_query_order_long.py::test_long_query_order_equivariance[DegradationAnalysis[bayes]-129]
+   165   223  conformance/test_aliasing.py::test_each_method_answers_an_aliased_coefficient_as_an_estimated_one[WeibullJointPH]
+   163    62  bayes/test_distributional_bayes.py::test_small_data_against_the_grid[PromotionTimeCure(Exponential)]
+   154    30  test_bootstrap_no_finite_maximum.py::test_separation_with_the_origin_outside_the_failing_group
+   127   134  bayes/test_distributional_bayes.py::test_small_data_against_the_grid[ZeroInflated(Exponential)]
+   120     -  conformance/test_vectorisation.py::test_one_time_with_several_rows_bounds[CompetingRisksFrailty-cif[lr]]
+   106     -  conformance/test_vectorisation.py::test_one_time_with_several_rows[RoystonParmarPH[bayes]]
+   103     -  test_json_serialisation.py::test_json_round_trip_reproduces_every_public_method[renewal_regression]
+    97     -  conformance/test_vectorisation.py::test_one_time_with_several_rows_bounds[WeibullMixtureCure-quantile_cb[lr]]
+    73     -  conformance/test_aliasing.py::test_each_method_answers_an_aliased_coefficient_as_an_estimated_one[LogLogisticMixtureCure]
