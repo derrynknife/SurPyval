@@ -20,8 +20,10 @@ def generators(rates):
 
 
 def in_120_digits(omega):
+    """The exponential, right to 120 digits (each squaring can double what it
+    is off by)."""
     mp = pytest.importorskip("mpmath").mp.clone()
-    mp.dps = 120
+    mp.dps = 120 + int(max(0.0, 2 * np.log10(1 + np.abs(omega).max())))
     A = mp.matrix(3, 3)
     for g in range(3):
         for h in range(3):
@@ -42,6 +44,11 @@ def drawn(kind):
     a, b, p, q = rates
     if isinstance(kind, int):
         rates *= 10.0 ** rng.uniform(0, kind, (4, 12))
+    elif kind == "past 1e30":
+        rates[:] = 10.0 ** rng.uniform(30, 60, (4, 12))
+    elif kind == "the largest":
+        rates[:] = 10.0 ** rng.uniform(290, 299, (4, 12))
+        rates[2:, ::2] = 1.0
     elif kind == "one way":
         b[:] = 0.0
     elif kind == "no way to the end":
@@ -57,7 +64,8 @@ def drawn(kind):
 
 @pytest.mark.parametrize(
     "kind",
-    [0, 6, 15, 27, "one way", "no way to the end", "one rate twice"]
+    [0, 6, 15, 27, 100, "past 1e30", "the largest"]
+    + ["one way", "no way to the end", "one rate twice"]
     # (rates close to one another, on both sides of where the series begins)
     + [1e-2, 1e-3, 1e-4, 1e-7, 1e-11, 1e-15],
 )
@@ -120,3 +128,13 @@ def test_only_a_likelihood_takes_it(monkeypatch):
     )
     with pytest.raises(AssertionError, match="in a prediction"):
         _forward._step_values(*step, fitting=True)
+
+
+def test_a_likelihood_keeps_the_ratio_of_two_rates_past_the_cap():
+    """1e40 to the one state and 1e45 back: the units are in the first, and
+    not in each with chance 1/2, as with both rates held at 1e30."""
+    none, some = np.zeros((1, 4)), np.array([[1e40, 1e45, 0.0, 0.0]])
+    step = (np.ones(1), some, some, none, some, FROM, TO, 3)
+    P = _forward._step_values(*step, fitting=True)[0]
+    np.testing.assert_allclose(P[:2, 1], 1e-5, rtol=1e-4)
+    np.testing.assert_allclose(P[:2, 0], 1.0, rtol=1e-4)

@@ -73,6 +73,9 @@ MAX_NODES = 2**16
 # of 700 gave a wrong likelihood wherever a step's increment passed it
 # (#1741). ``test_forward_cap`` checks the exponential at the cap.
 _CERTAIN = 1e30
+#: The same for the closed form of two states (:func:`_of_two_states`), of
+#: whose rates it adds up four.
+_LARGEST = 1e300
 
 
 def _generators(
@@ -244,19 +247,20 @@ def _of_two_states(
     f1 = np.where(u > 0, -np.expm1(-u) / np.where(u > 0, u, 1.0), 1.0)
     f2 = -np.expm1(-v) / v
     exp_apart = np.where(R > 0, -e1 * np.expm1(-2.0 * R) / apart, e1)
-    phi_apart = np.where(R > 0, (f1 - f2) / apart, 0.0)
+    # (by v: at the largest rates it is itself below the smallest number)
+    phi_apart = np.where(R > 0, (v * f1 - v * f2) / apart, 0.0)
     near = R < _NEAR
     if near.any():
-        phi_apart[near] = _moment(1, m[near]) + _moment(3, m[near]) * (
-            R[near] ** 2 / 6.0
+        phi_apart[near] = v[near] * (
+            _moment(1, m[near]) + _moment(3, m[near]) * (R[near] ** 2 / 6.0)
         )
     P = np.zeros(omega.shape)
     P[:, o, o] = 1.0
     P[:, i, i] = e1 * up + e2 * down
     P[:, j, j] = e1 * down + e2 * up
     P[:, i, j], P[:, j, i] = a * exp_apart, b * exp_apart
-    P[:, i, o] = (f1 * up + f2 * down) * p + a * phi_apart * q
-    P[:, j, o] = (f1 * down + f2 * up) * q + b * phi_apart * p
+    P[:, i, o] = (f1 * up + f2 * down) * p + a * phi_apart * (q / v)
+    P[:, j, o] = (f1 * down + f2 * up) * q + b * phi_apart * (p / v)
     return P
 
 
@@ -267,7 +271,8 @@ _NEAR = 1e-3
 
 def _moment(k: int, m: npt.NDArray) -> npt.NDArray:
     r""":math:`\int_0^1 s^k e^{-ms} ds`, by the incomplete gamma function."""
-    return gamma(k + 1) * gammainc(k + 1, m) / m ** (k + 1)
+    with np.errstate(over="ignore"):
+        return gamma(k + 1) * gammainc(k + 1, m) / m ** (k + 1)
 
 
 Hazards = Callable[[npt.NDArray, bool], npt.NDArray]
@@ -349,7 +354,11 @@ def _step_values(
         if fitting:
             past = np.isposinf(Ha) & np.isposinf(Hb)
             dH = np.where(past, 0.5 * d[:, None] * (r1 + r2), dH)
-        omega = _generators(dH, frm, to, k, signed=signed)
+        # (two rates past the cap would be the same, and the chances of the two
+        # states 1/2 each: the closed form takes them as they are)
+        two = fitting and k == 3 and np.unique(frm).size == 2
+        cap = _LARGEST if two else _CERTAIN
+        omega = _generators(dH, frm, to, k, cap, signed)
         comm = (_MAGNUS * d**2)[:, None, None] * (q1 @ q2 - q2 @ q1)
         # (its rows sum to 0, but for rounding: where the hazards are so large
         # that this is all there is of it, or past the largest number, it is
