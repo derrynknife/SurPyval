@@ -10,7 +10,6 @@ time before an estimated offset, the offset's unbounded corner and the
 summaries of a limited-failure model are checked as documented.
 """
 
-import functools
 import pickle
 import warnings
 
@@ -480,10 +479,7 @@ def test_a_region_reaching_the_unbounded_corner_gives_nan_and_says_so():
     assert np.isfinite(model.cb([9.0, 13.0], alpha_ci=0.2, method="lr")).all()
 
 
-@functools.lru_cache(maxsize=None)
 def _small_gamma_offset():
-    """One fit for the tests below, and so one search for each of its
-    parameters' bounds."""
     x, c, n = _small_offset_data()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -859,26 +855,6 @@ def test_an_offset_fit_beaten_by_its_limit_is_bounded_from_the_limit(
     )
 
 
-@functools.lru_cache(maxsize=None)
-def _near_normal_lognormal():
-    """An offset LogNormal's 90% bounds on ``mu``, ``sigma`` and ``gamma``
-    and then, of the same fit, on sf(18); with what each warned."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        model = sp.LogNormal.fit(_near_normal(1), offset=True)
-    found, said = {}, {}
-    for name in ("mu", "sigma", "gamma", "sf"):
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            if name == "sf":
-                bound = model.cb(18.0, on="sf", alpha_ci=0.1, method="lr")
-            else:
-                bound = model.param_cb(name, alpha_ci=0.1, method="lr")
-        found[name] = bound
-        said[name] = [str(w.message) for w in caught]
-    return found, said
-
-
 @fit_anyway()
 def test_an_offset_lognormal_beaten_by_the_normal_has_its_bounds():
     # Measured from the fit (not a maximum), mu's upper and sigma's lower
@@ -888,12 +864,17 @@ def test_an_offset_lognormal_beaten_by_the_normal_has_its_bounds():
     # -inf; and a function's bound is the Normal's own (the region holds
     # LogNormals as close to that Normal as you like): sf(18) at 90%,
     # 0.7745 to 0.9204, was 0.7680 to 0.9232.
+    x = _near_normal(1)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        normal = sp.Normal.fit(_near_normal(1))
-    found, said = _near_normal_lognormal()
-    mu, sigma, band = found["mu"], found["sigma"], found["sf"]
-    assert said["mu"] + said["sigma"] + said["sf"] == []
+        model = sp.LogNormal.fit(x, offset=True)
+        normal = sp.Normal.fit(x)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        mu = model.param_cb("mu", alpha_ci=0.1, method="lr")
+        sigma = model.param_cb("sigma", alpha_ci=0.1, method="lr")
+        band = model.cb(18.0, on="sf", alpha_ci=0.1, method="lr")
+    assert [str(w.message) for w in caught] == []
     assert mu[0] == pytest.approx(2.9011, abs=1e-3)
     assert mu[1] == np.inf
     assert sigma[0] == 0.0
@@ -918,8 +899,11 @@ def test_a_band_takes_no_start_from_a_walk_on_its_limit():
         normal = sp.Normal.fit(x)
         band = model.cb(18.0, on="sf", alpha_ci=0.1, method="lr")
         expected = normal.cb(18.0, on="sf", alpha_ci=0.1, method="lr")
-    # the same after the parameters' intervals were asked for first
-    band_after = _near_normal_lognormal()[0]["sf"]
+        # the same after the parameters' intervals were asked for first
+        after = sp.LogNormal.fit(x, offset=True)
+        for name in ("mu", "sigma", "gamma"):
+            after.param_cb(name, alpha_ci=0.1, method="lr")
+        band_after = after.cb(18.0, on="sf", alpha_ci=0.1, method="lr")
     # (On macOS arm64 mu's upper walk stops short of the Normal, levelled
     # off, where Linux reaches it; the side is not walked on either way,
     # so the band is the Normal's on both.)

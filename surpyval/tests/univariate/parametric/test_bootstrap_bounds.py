@@ -1,7 +1,6 @@
 """Bootstrap bounds for univariate models (the case bootstrap, #1630), and
 the warning on an offset model's Wald bounds (#645)."""
 
-import functools
 import pickle
 import warnings
 
@@ -469,18 +468,11 @@ def test_286_lfp_p_bootstrap_bounds_track_the_likelihood_ratio_bounds():
     np.testing.assert_allclose(boot, lr, atol=0.05)
 
 
-@functools.lru_cache(maxsize=None)
-def _lfp_model():
-    """One fit for the tests that read its refits, which it keeps by seed,
-    and so one jackknife of its units."""
-    return _fit(W, *_lfp_data(1), lfp=True)
-
-
 def test_286_a_quantile_beyond_lfp_p_is_infinite():
     # (refits whose lfp_p is below p give an infinite quantile, and count
     # at that end: it was nan, from inf - inf, when every refit was drawn
     # by case)
-    m = _lfp_model()
+    m = _fit(W, *_lfp_data(1), lfp=True)
     for method in ("bootstrap", "bca"):
         q = _boot(
             m.quantile_cb, [m.lfp_p + 0.1], method=method, random_state=1
@@ -534,7 +526,7 @@ def test_1630_bca_is_the_textbook_interval_with_the_jackknife_on_the_units():
     )
     from surpyval.univariate.parametric import _bootstrap as boot
 
-    m = _lfp_model()
+    m = _fit(W, *_lfp_data(1), lfp=True)
     q = _boot(m.quantile_cb, [0.1], method="bca", random_state=5)
     fits = m._bootstrap_refits[(40, 5)][1]
     rs = boot.resampling(m)
@@ -551,7 +543,7 @@ def test_1630_bca_is_the_textbook_interval_with_the_jackknife_on_the_units():
 def test_1630_bootstrap_is_the_percentile_interval_of_the_refits():
     from surpyval._bootstrap import percentile_interval
 
-    m = _lfp_model()
+    m = _fit(W, *_lfp_data(1), lfp=True)
     q = _boot(m.quantile_cb, [0.1], random_state=11)
     fits = m._bootstrap_refits[(40, 11)][1]
     draws = np.array([[f.model.qf(0.1)] for f in fits.fits])
