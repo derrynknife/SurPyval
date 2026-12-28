@@ -50,7 +50,7 @@ The 7 sets of the trial, whose true law is known. "Distance" is the largest diff
 - A limit for the shape alone misses the set with early failures: there the wrong peak has 3 failures and ordinary shapes. And a real part can be steep.
 - On 6 failures no rule helps. On data from one Weibull every mixture is wrong, and only a comparison with one Weibull says so.
 
-Seven sets are few, and the numbers 3 and 50 were chosen after seeing them. They should be tried on new data before anything rests on them.
+Seven sets are few, and the numbers 3 and 50 were chosen after seeing them. They were then tried on new sets: see the end.
 
 ## How long it takes
 
@@ -68,3 +68,33 @@ Seven sets are few, and the numbers 3 and 50 were chosen after seeing them. They
 The time goes where the shapes are above 50. A limit for the shape is what makes it quick, and (c) is what picks the peak. (c) alone can take longer than no rule: the peak that it keeps is lower, so fewer boxes go by their height.
 
 If there is no peak that obeys the rule, the boxes have to show that there is none, with no height to help. On 6 failures that did not end in 10 million boxes: the line of two equal parts stays. One Weibull's height could be given in place of a peak's then: a mixture that is no better than one Weibull is not wanted either.
+
+## New sets
+
+`fresh.py`: 12 sets, with their laws, seeds and what counts as right written and committed before the first was drawn (81ace0091). The numbers 3 and 50 were not changed. "Distance" is as above, "gain" the log-likelihood above one Weibull's, "units" after equal ages are put together.
+
+True laws: apart 0.5 W(30, 2.5) + 0.5 W(150, 4); close 0.5 W(40, 2) + 0.5 W(80, 3.5); early 0.2 W(10, 0.9) + 0.8 W(120, 3.5); one W(60, 2.2), as weight W(scale, shape).
+
+| Set | Kind, units | Highest peak of all | Kept by the rule | Distance, highest | Kept | Nearest | Gain | Right | Boxes | Seconds |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | apart, 10 | the same | 0.50 W(32, 4.6) + 0.50 W(146, 6.2) | 0.099 | 0.099 | 0.099 | 6.5 | yes | done | 0.1 |
+| 1 | apart, 39 | 0.08 W(29, 1029.5) + 0.92 W(91, 1.3) | 0.60 W(39, 1.6) + 0.40 W(159, 7.0) | 0.116 | 0.054 | 0.054 | 9.8 | yes | done | 2.0 |
+| 2 | apart, 80 | the same | 0.46 W(26, 3.2) + 0.54 W(135, 3.1) | 0.063 | 0.063 | 0.063 | 20.4 | yes | done | 6.5 |
+| 3 | close, 10 | 0.29 W(22, 9.0) + 0.71 W(76, 4.1) | none | 0.117 | - | 0.084 | - | NO | done | 8.1 |
+| 4 | close, 40 | 0.93 W(62, 2.1) + 0.07 W(63, 1108.6) | 0.92 W(59, 2.2) + 0.08 W(97, 50.0) | 0.058 | 0.046 | 0.046 | 2.1 | yes | done | 3.3 |
+| 5 | close, 79 | 0.02 W(25, 1988.8) + 0.98 W(60, 2.0) | 0.08 W(24, 20.6) + 0.92 W(62, 2.1) | 0.038 | 0.034 | 0.017 | 2.8 | yes | done | 9.6 |
+| 6 | early, 20 | the same | 0.20 W(11, 3.7) + 0.80 W(113, 3.6) | 0.075 | 0.075 | 0.075 | 7.5 | yes | done | 0.5 |
+| 7 | early, 40 | the same | 0.25 W(23, 0.9) + 0.75 W(126, 5.2) | 0.086 | 0.086 | 0.086 | 16.4 | yes | done | 1.2 |
+| 8 | early, 80 | the same | 0.22 W(10, 1.0) + 0.78 W(115, 3.6) | 0.048 | 0.048 | 0.048 | 27.8 | yes | done | 6.9 |
+| 9 | one, 10 | 0.80 W(55, 4.0) + 0.20 W(83, 645.6) | none | 0.142 | - | 0.132 | - | yes | done | 19.0 |
+| 10 | one, 40 | 0.95 W(55, 2.3) + 0.05 W(66, 15804.8) | 0.77 W(52, 3.6) + 0.23 W(67, 1.8) | 0.081 | 0.128 | 0.057 | 2.8 | yes | done | 4.7 |
+| 11 | one, 80 | 0.98 W(60, 2.2) + 0.02 W(74, 17882.2) | 0.84 W(57, 2.0) + 0.16 W(75, 12.5) | 0.025 | 0.062 | 0.011 | 2.5 | yes | done | 14.0 |
+
+**Every set finished, in 0.1 to 19 seconds. By the verdict fixed beforehand 11 of 12 are right.** That verdict was too kind, and it stands as written:
+
+- *Set 3 is wrong.* On 10 failures no peak obeys the rule. The boxes show that there is none.
+- *Sets 4 and 5 are right by the distance only.* The parts kept are not the true ones: a shape of 50 on 3 failures of 40, and one of 21 on 6 of 79. Set 4 sits just under the limit of 50. Both gain less than 3 on one Weibull (2.1 and 2.8), so a comparison by AIC would not take the mixture.
+- *The three sets from one Weibull* also gain less than 3 where a peak is kept, so AIC would send them back too.
+- The other six are the true parts as well as the data show them, with gains of 6.5 to 28.
+
+The rule made a difference in 7 of the 12: there the highest peak of all broke it, in 6 by a shape of 600 to 18,000. So the rule does what it is for, and is not enough by itself: **the comparison with one Weibull is needed with it.** With both, no wrong mixture was kept in these 12 sets, and none of the three close pairs was told apart. This remark on AIC was made after seeing the table; only the gain and the 3 for the sets from one Weibull were fixed before.
