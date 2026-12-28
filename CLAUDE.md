@@ -47,9 +47,9 @@ this summary, and fix them, not this file, when they are wrong.
     the test parts finish.
   - **nightly** (11:47 UTC, `dev`): 3.12 in full, the larger 3.11 and
     3.13 sample, doctests on these two, all PyMC tests and the calibration
-    smoke run. Where it does not pass, its last job opens an issue ("The
-    nightly test run on dev failed"), or comments on the open one: mend
-    the faults on `dev`, then close it. A schedule runs `main`'s copy of the workflow, so 3.12 in
+    smoke run. Where it does not pass, `failed-night.yml` opens an issue
+    ("The nightly test run on dev failed"), or comments on the open one:
+    mend the faults on `dev`, then close it. A schedule runs `main`'s copy of the workflow, so 3.12 in
     full starts only after the release of 0.37; until then only the
     release runs the slow tests on 3.12.
   - **weekly** (`calibration-weekly.yml`): the full studies on `main`,

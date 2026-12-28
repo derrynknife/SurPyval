@@ -2,11 +2,11 @@
 """Tell of a nightly run that failed: open an issue, or add a comment to the
 one that is open (#2528).
 
-The last job of ``.github/workflows/actions.yml`` runs this on the schedule,
-where another job failed or was stopped, with GitHub's own ``gh`` and the
-run's token. It reads the run's jobs and the logs of those that did not pass,
-and writes the commit, the link to the run, these jobs and the tests that
-failed. It needs the standard library alone.
+``.github/workflows/failed-night.yml`` runs this when a scheduled run of
+``actions.yml`` has ended without success, with GitHub's own ``gh``. It reads
+that run's jobs and the logs of those that did not pass, and writes the commit,
+the link to the run, these jobs and the tests that failed. It needs the
+standard library alone.
 
 GitHub calls a job that ran into its ``timeout-minutes`` "cancelled", not
 "failure" (seen in the night of 26 December 2026), so a stopped job is told of
@@ -42,12 +42,15 @@ BAD = {
 
 _STAMP = re.compile(r"^\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z ")
 _COLOUR = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
-_FAILED = re.compile(r"^(?:FAILED|ERROR) (\S+\.py(?:::.*)?)$")
+# (a module that cannot be imported has no ``::``)
+_FAILED = re.compile(r"^(?:FAILED|ERROR) (\S+\.py(?:(?:::| - ).*)?)$")
+#: What the ``plan`` job's log says of the commit that a night tests.
+_COMMIT = re.compile(r"^mode: nightly .*, dev at ([0-9a-f]{40})$")
 
 
 def bad_jobs(jobs: list[dict]) -> list[dict]:
     """The jobs that did not pass, by name. (One that was skipped waited for
-    one of these, and one with no result yet is the job that asks.)"""
+    one of these.)"""
     found = [job for job in jobs if job.get("conclusion") in BAD]
     return sorted(found, key=lambda job: str(job["name"]))
 
@@ -67,11 +70,27 @@ def _name(text: str) -> str:
     return text.split(" - ", 1)[0].strip()
 
 
+def _lines(log: str) -> list[str]:
+    """The lines of a job's log without GitHub's times and the colours."""
+    return [
+        _STAMP.sub("", _COLOUR.sub("", line)).rstrip()
+        for line in log.split("\n")
+    ]
+
+
+def tested_commit(log: str) -> str:
+    """The commit of ``dev`` that the run tested, from its ``plan`` job's
+    log. (GitHub gives a scheduled run the default branch's.)"""
+    for line in _lines(log):
+        if match := _COMMIT.match(line):
+            return match[1]
+    return ""
+
+
 def failed_tests(log: str) -> list[str]:
     """The tests that a job's log says failed, each once, in its order."""
     found: dict[str, None] = {}
-    for line in log.split("\n"):
-        line = _STAMP.sub("", _COLOUR.sub("", line)).rstrip()
+    for line in _lines(log):
         if match := _FAILED.match(line):
             found[_name(match[1])] = None
     return list(found)
@@ -98,7 +117,7 @@ def report(
     there to be read."""
     parts = [
         f"The nightly run of the whole test suite on `dev` did not pass.\n\n"
-        f"- Commit: {commit or 'not known, the run failed before it'}\n"
+        f"- Commit: {commit or 'not known'}\n"
         f"- Run: {link}",
         "**Jobs that did not pass**\n\n"
         + _block([f"{job['name']}: {BAD[job['conclusion']]}" for job in jobs]),
@@ -149,10 +168,19 @@ def command(repository: str, issue: "int | None", body: str) -> list[str]:
 
 
 def _gh(path: str) -> str:
-    done = subprocess.run(
-        ["gh", "api", path], capture_output=True, check=True
-    ).stdout
-    return done.decode("utf-8", errors="replace")
+    """GitHub's answer; what it says of an error goes to the log."""
+    done = subprocess.run(["gh", "api", path], stdout=subprocess.PIPE)
+    done.check_returncode()
+    return done.stdout.decode("utf-8", errors="replace")
+
+
+def _log(base: str, job: dict) -> "str | None":
+    """A job's log, or ``None`` where it cannot be had."""
+    try:
+        return _gh(f"{base}/jobs/{int(job['id'])}/logs")
+    except subprocess.CalledProcessError as error:
+        print(f"no log of {job['id']}: {error}", file=sys.stderr)
+        return None
 
 
 def _pages(path: str, key: "str | None" = None) -> list[dict]:
@@ -169,24 +197,26 @@ def _pages(path: str, key: "str | None" = None) -> list[dict]:
 
 def main() -> None:
     repository = os.environ["GITHUB_REPOSITORY"]
-    run = os.environ["GITHUB_RUN_ID"]
+    run = int(os.environ["RUN_TO_TELL_OF"])
     server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
     base = f"repos/{repository}/actions"
-    jobs = bad_jobs(_pages(f"{base}/runs/{run}/jobs?filter=latest", "jobs"))
+    every = _pages(f"{base}/runs/{run}/jobs?filter=latest", "jobs")
+    jobs = bad_jobs(every)
     if not jobs:
-        print("every job of this run passed or was skipped: nothing to tell")
+        print("no job of this run failed or was stopped: nothing to tell")
         return
+    plans = [_log(base, job) for job in every if job["name"] == "plan"]
+    commit = tested_commit("\n".join(log for log in plans if log))
     tests: dict[str, None] = {}
     unread = 0
     for job in jobs:
-        try:
-            log = _gh(f"{base}/jobs/{int(job['id'])}/logs")
-        except subprocess.CalledProcessError:
+        log = _log(base, job)
+        if log is None:
             unread += 1
             continue
         tests.update(dict.fromkeys(failed_tests(log)))
     text = report(
-        os.environ.get("TESTED_COMMIT", ""),
+        commit,
         f"{server}/{repository}/actions/runs/{run}",
         jobs,
         list(tests),
@@ -194,9 +224,8 @@ def main() -> None:
     )
     # (not the text itself: a runner reads commands from what a step prints)
     print(f"{len(jobs)} jobs did not pass; {len(tests)} tests named")
-    issues = _pages(
-        f"repos/{repository}/issues?state=open&creator=github-actions%5Bbot%5D"
-    )
+    # (all that are open: ``open_issue`` looks at who wrote them)
+    issues = _pages(f"repos/{repository}/issues?state=open")
     with tempfile.TemporaryDirectory() as folder:
         body = Path(folder) / "body.md"
         body.write_text(text, encoding="utf-8")

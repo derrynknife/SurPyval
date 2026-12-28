@@ -839,11 +839,13 @@ new test, one with no recorded time, runs on every push until the recorded
 times are refreshed, however long it takes.
 
 **A night that fails.** Where a job of the nightly run failed or was stopped (at
-its time limit, say), the run's last job opens an issue, "The nightly test run
-on dev failed", with the commit, the link to the run, the jobs and the tests
-that failed (``ci/report_failed_night.py``). While that issue is open, the next
-failed night adds a comment to it. Mend the faults on ``dev``, then close it. A
-pull request or a release opens none.
+its time limit, say), ``.github/workflows/failed-night.yml`` opens an issue,
+"The nightly test run on dev failed", with the commit, the link to the run, the
+jobs and the tests that failed (``ci/report_failed_night.py``). While that issue
+is open, the next failed night adds a comment to it. Mend the faults on ``dev``,
+then close it. A pull request or a release opens none. It works from the release
+that brings it to ``main``; run by hand from the Actions tab with a run's number,
+it tells of that run, which is also the way to try it.
 
 The publish check reads the release pull request's latest run, so that run
 must be a release run with no job skipped: a release run skips none. A job

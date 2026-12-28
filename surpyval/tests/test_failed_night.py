@@ -16,6 +16,9 @@ pytestmark = pytest.mark.skipif(
 
 STAMP = "2026-12-28T17:30:18.1234567Z "
 LINK = "https://github.com/derrynknife/SurPyval/actions/runs/1"
+COMMIT = "0123456789abcdef0123456789abcdef01234567"
+PLAN = f"mode: nightly (event schedule, draft ''), dev at {COMMIT}"
+WORKFLOWS = ROOT / ".github" / "workflows"
 
 
 @pytest.fixture(scope="module")
@@ -42,8 +45,7 @@ class GitHub:
         self.jobs, self.issues = jobs, list(issues)
         self.told = []
         monkeypatch.setenv("GITHUB_REPOSITORY", "derrynknife/SurPyval")
-        monkeypatch.setenv("GITHUB_RUN_ID", "1")
-        monkeypatch.setenv("TESTED_COMMIT", "0123abc")
+        monkeypatch.setenv("RUN_TO_TELL_OF", "1")
         monkeypatch.setattr(night.subprocess, "run", self.run)
 
     def run(self, command, **options):
@@ -57,13 +59,15 @@ class GitHub:
         if path.endswith("/logs"):
             found = self.logs.get(int(path.split("/")[-2]))
             if found is None:
-                raise self.night.subprocess.CalledProcessError(1, command)
+                done.returncode = 1
+                return done
             done.stdout = found.encode()
             return done
         first = "page=1" in path.split("&")
         if "/jobs?" in path:
             answer = {"jobs": self.jobs if first else []}
         else:
+            assert path.split("&")[0].endswith("/issues?state=open")
             answer = self.issues if first else []
         done.stdout = self.night.json.dumps(answer).encode()
         return done
@@ -77,7 +81,7 @@ class GitHub:
 
 
 def test_a_green_night_tells_nothing(night, monkeypatch):
-    jobs = [job("plan", "success"), job("lint", "skipped"), job("tell", None)]
+    jobs = [job("plan", "success"), job("lint", "skipped")]
     assert GitHub(night, monkeypatch, jobs, {}).tell() == []
 
 
@@ -87,11 +91,19 @@ def test_one_failed_test_opens_an_issue(night, monkeypatch):
         job("surpyval_ci (3.12, 5/12)", "failure", 7),
         job("plan", "success", 8),
     ]
-    logs = {7: log("..F.", f"FAILED {test} - assert 1 - 2 == [3]", "1 failed")}
+    logs = {
+        7: log("..F.", f"FAILED {test} - assert 1 - 2 == [3]", "1 failed"),
+        8: log("  echo dev at $ref", PLAN),
+    }
     ((command, body),) = GitHub(night, monkeypatch, jobs, logs).tell()
     assert command[1:5] == ["issue", "create", "--title", night.TITLE]
     assert "derrynknife/SurPyval" in command
-    for part in ("0123abc", LINK, "surpyval_ci (3.12, 5/12): failed", test):
+    for part in (
+        f"Commit: {COMMIT}",
+        LINK,
+        "surpyval_ci (3.12, 5/12): failed",
+        test,
+    ):
         assert part in body
     assert "plan" not in body and "assert 1" not in body
     assert "Tests that failed (1)" in body
@@ -113,6 +125,14 @@ def test_a_job_that_failed_before_its_tests(night, monkeypatch):
     assert "pymc: failed" in body and "No log names a test" in body
     # (and one whose log is not there)
     assert "The logs of 1 of these jobs could not be read" in body
+
+
+def test_a_module_that_cannot_be_imported_is_named(night, monkeypatch):
+    module = "surpyval/tests/test_a.py"
+    jobs = [job("surpyval_ci", "failure", 7)]
+    logs = {7: log(f"ERROR {module} - ModuleNotFoundError: no 'x[1]'")}
+    ((_, body),) = GitHub(night, monkeypatch, jobs, logs).tell()
+    assert module in body.split("\n") and "Commit: not known" in body
 
 
 def test_many_failures_are_named_up_to_a_number(night, monkeypatch):
@@ -173,14 +193,48 @@ def test_an_open_issue_gets_a_comment(night, monkeypatch):
     assert command[1:3] == ["issue", "create"]
 
 
-def test_the_job_waits_for_every_other_and_alone_may_write_issues():
-    text = (ROOT / ".github/workflows/actions.yml").read_text()
-    jobs = text.split("\njobs:\n", 1)[1]
+def _jobs(name):
+    """A workflow's head and its jobs' texts by name."""
+    head, jobs = (WORKFLOWS / name).read_text().split("\njobs:\n", 1)
     blocks = re.split(r"^  (\w+):\n", jobs, flags=re.M)
-    named = dict(zip(blocks[1::2], blocks[2::2]))
-    tell = named.pop("tell")
-    needs = re.findall(r"^      - (\w+)$", tell.split("    if:")[0], re.M)
-    assert sorted(needs) == sorted(named)
-    assert "github.event_name == 'schedule'" in tell
-    assert "issues: write" in tell
-    assert all("issues:" not in block for block in named.values())
+    return head, dict(zip(blocks[1::2], blocks[2::2]))
+
+
+def test_the_telling_workflow_alone_may_write_issues():
+    """The jobs of the tests may read the code and no more, and the one that
+    tells hears of scheduled runs alone."""
+    head, jobs = _jobs("actions.yml")
+    assert head.startswith("name: actions\n")
+    assert "\npermissions:\n  contents: read\n\n" in head
+    assert not any(
+        "write" in block for block in jobs.values() if "permis" in block
+    )
+    head, jobs = _jobs("failed-night.yml")
+    assert "workflows: [actions]" in head and "\npermissions: {}\n" in head
+    ((_, tell),) = jobs.items()
+    assert "workflow_run.event == 'schedule'" in tell
+    assert "workflow_run.conclusion != 'success'" in tell
+    assert re.findall(r"(\w+): write", tell) == ["issues"]
+    for path in WORKFLOWS.glob("*.yml"):
+        if path.name != "failed-night.yml":
+            assert "issues: write" not in path.read_text()
+
+
+def test_a_release_run_skips_no_job():
+    """The publish workflow asks a pass of every job of the release's run,
+    and a skipped one is none: the condition of a job of actions.yml may be
+    false at night or on a push alone."""
+    _, jobs = _jobs("actions.yml")
+    conditions = {
+        name: " ".join(found[1].split())
+        for name, block in jobs.items()
+        if (found := re.search(r"^    if: (.*(?:\n      .*)*)", block, re.M))
+    }
+    allowed = (
+        "github.event_name != 'schedule'",
+        "needs.plan.outputs.mode != 'push'",
+        ">- ${{ !cancelled() && needs.plan.result == 'success' "
+        "&& needs.plan.outputs.mode != 'push' }}",
+    )
+    other = {n: c for n, c in conditions.items() if c not in allowed}
+    assert len(conditions) > 5 and not other
