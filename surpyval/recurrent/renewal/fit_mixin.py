@@ -425,6 +425,11 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
                     given = RenewalFitMixin._life_data(data, neg_ll, r)
                     assert given is not None
                     x, c, n, tl = given
+                    if tl is not None:
+                        keep = np.asarray(x, dtype=float) > np.asarray(tl, dtype=float)
+                        if not np.any(keep):
+                            continue
+                        x, c, n, tl = np.asarray(x)[keep], np.asarray(c)[keep], np.asarray(n)[keep], np.asarray(tl)[keep]
                     params = RenewalFitMixin._aged_life(
                         dist, neg_ll, r, x, c, n, tl
                     )
@@ -881,7 +886,24 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
 
         if user_init is None:
             assert inits is not None
-            found = best_of([x0 for x0 in inits if feasible(x0)])
+            starts = [x0 for x0 in inits if feasible(x0)]
+            known = getattr(neg_ll, "known", None)
+            if known is not None and known[1].exists is False:
+                with np.errstate(all="ignore"):
+                    raw = list(map(fit_once, starts))
+                results = [r for r in raw if usable(r)]
+                if results:
+                    best = results[int(np.argmin([r.fun for r in results]))]
+                    with np.errstate(all="ignore"):
+                        return polished(best)
+                unbounded = [r for r in raw if r.fun == -np.inf]
+                if unbounded:
+                    return unbounded[0]
+                raise ValueError(
+                    "Could not find a good solution. "
+                    + "Try using `init` for better initial guess."
+                )
+            found = best_of(starts)
             if found is None:
                 raise ValueError(
                     "Could not find a good solution. "
