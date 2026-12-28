@@ -527,6 +527,9 @@ v0.37 (unreleased)
   time.** Where the readings were few or their noise small, some stopped just short (by up
   to 0.0001 on the normal scale, with no warning), and a few were ``nan`` or far off, with a
   warning. The ones that were ``nan`` on the samples tried are now numbers (#2521).
+- **Likelihood-ratio bounds of the frailty models of recurrent events are faster**: about
+  twice with a nested frailty, and three to seven times for a ``CauseSpecificFrailty``. The
+  bounds do not change, but for rounding (#2521).
 - **A Gompertz can have two peaks, and a fit that stopped on the lower one goes on to the
   higher**, where a best fit is known to exist. ``Gompertz.fit([0.8, 0.98, 1.09, 1.28, 1.96,
   5.64], c=[0, -1, 1, 1, 1, -1], n=[1, 37, 3, 30, 57, 14])`` gave a shape of -0.094 and a
