@@ -273,6 +273,22 @@ def _if_it_goes_on(
 _LOWER = 1e-2
 
 
+#: The most steps of a polish (BFGS) that begins where another used up its own
+#: (200 a parameter). As many again take as long again, and most gain nothing.
+_LAST_STEPS = 50
+#: A polish that these took further than this, in nats, was not at its end: it
+#: is made again with scipy's own number.
+_STILL_RISING = 1e-6
+#: What a search says that used up its steps.
+_USED_UP = "Maximum number of iterations has been exceeded."
+
+
+def _steps_after(res: Any) -> "int | None":
+    """The steps of a polish from where the search ``res`` ended: ``None`` for
+    scipy's own number."""
+    return _LAST_STEPS if getattr(res, "message", "") == _USED_UP else None
+
+
 class AdditiveHazardsFitter(
     HazardIdentitiesMixin,
     TVCFitMixin,
@@ -906,7 +922,7 @@ class AdditiveHazardsFitter(
         if found[1] or found[2] is not None:
             return found
         try:
-            again = search(init=found[0].x)
+            again = search(init=found[0].x, steps=_steps_after(found[0]))
         except (TypeError, ValueError, ArithmeticError):
             return found
         ended, now = float(found[0].fun), float(true_neg_ll(again[0].x))
@@ -921,6 +937,7 @@ class AdditiveHazardsFitter(
         n_obs: float,
         floor: npt.ArrayLike,
         params: tuple[Any, list[int], Any],
+        steps: int | None = None,
     ) -> tuple[Any, bool, float | None]:
         """The search where the gradient's found no verified maximum
         (:meth:`_gradient_first`): its answer, whether that is a verified
@@ -933,11 +950,31 @@ class AdditiveHazardsFitter(
         (``_boundary.held_at``) or inside it: on a likelihood with no highest
         point the climb can run off instead, and the fit stays where the
         steps before it stopped. ``params`` is the parameters as a function
-        of the search's coordinates, which of them move, and their bounds."""
+        of the search's coordinates, which of them move, and their bounds.
+        ``steps`` is the most that each polish takes, for scipy's own
+        number, unless it was still rising after them."""
         params_of, free, bounds = params
         free_ll = self._without_limits(data)
 
-        def climbed(res: Any) -> tuple[Any, bool, float | None]:
+        def polished(
+            res: Any, steps: "int | None" = steps
+        ) -> tuple[Any, bool]:
+            polish = functools.partial(
+                verify_or_polish, fun, res, n_obs, true_neg_ll, floor=floor
+            )
+            found, verified = polish(steps=steps)
+            if (
+                steps is not None
+                and not verified
+                and _steps_after(found) is not None
+                and float(res.fun) - float(found.fun) > _STILL_RISING
+            ):
+                return polish()
+            return found, verified
+
+        def climbed(
+            res: Any, steps: "int | None" = steps
+        ) -> tuple[Any, bool, float | None]:
             found = along_the_limit(
                 self, data, true_neg_ll, free_ll, params_of, free, res.x, n_obs
             )
@@ -955,9 +992,7 @@ class AdditiveHazardsFitter(
             if at is not None:
                 return best, False, at
             if found is not None:
-                inside, verified = verify_or_polish(
-                    fun, found, n_obs, true_neg_ll, floor=floor
-                )
+                inside, verified = polished(found, steps)
                 if verified:
                     return inside, True, None
             return res, False, None
@@ -973,15 +1008,13 @@ class AdditiveHazardsFitter(
         res = minimize(fun, res.x, method="TNC")
         # TNC's result was never checked: a Gamma baseline stopped at
         # alpha ~ 1e-282 on a "linear search failed", silently (#427).
-        res, converged = verify_or_polish(
-            fun, res, n_obs, true_neg_ll, floor=floor
-        )
+        res, converged = polished(res)
         if converged or (tried is not None and np.array_equal(res.x, tried)):
             return res, converged, None
         # (short of the boundary too: the climb's steps are in the
         # likelihood's own units, and the first ones stop at a coefficient
         # tiny beside 1)
-        return climbed(res)
+        return climbed(res, _steps_after(res) or steps)
 
     def _absorbs(self, center: bool, fixed: Any) -> "Callable | None":
         """:meth:`_rate_absorbs` where a level hazard is searched."""
@@ -1716,6 +1749,8 @@ class AdditiveHazardsFitter(
                 fixed,
                 bounds[self.k_dist :],
                 lambda: rarer_hazards(self, data, params),
+                # (one that is out of floats has said so)
+                unverified_too=below_floats(self, data, params) is None,
             )._replace(res=res)
             ran_off = verdict.maximum != judged
         maximum = verdict.maximum

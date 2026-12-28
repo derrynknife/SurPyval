@@ -31,6 +31,11 @@ Edges, each by the textbook definition:
   as returned;
 - a refit that raises is left out, and the count said in one warning;
 - fewer than 2 usable refits give ``nan``, with a warning;
+- where every kept refit is of one and the same resample (two units, of
+  which only the draw of both can be fitted, #2505), they are one refit,
+  counted as one, so the bounds are ``nan``: there is no spread to read, not
+  one of 0. This is told by the units drawn, not by the refits or the bound:
+  refits of different resamples can rightly agree;
 - a value that more than half of the kept refits leave undefined (``nan``,
   whatever the reason) has its bound refused, ``nan``, with a warning
   (:func:`past_half`, #1752): its percentile end would come from a
@@ -50,6 +55,7 @@ and how to refit it with a :class:`Resampling`.
 from __future__ import annotations
 
 import math
+import re
 import warnings
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -319,6 +325,11 @@ class Refits:
     #: (``no_maximum.noting_local_maxima``: not distributions and their
     #: regressions).
     local: int = 0
+    #: How many refits were kept, where all of them (one can be all) were of
+    #: one resample:
+    #: ``values``, ``fits`` and ``index`` then hold the first alone, and the
+    #: other counts are as drawn. 0 where the resamples differ.
+    of_one: int = 0
 
     def warn(
         self,
@@ -338,7 +349,11 @@ class Refits:
         ``unverified`` refits are those that did not converge;
         ``at_limit`` where the caller moves a refit with no finite maximum
         onto the limit it ran to (else it is said to be kept at the
-        estimate it reached), or how many of them it does so for."""
+        estimate it reached), or how many of them it does so for. Where
+        every kept refit is of one resample (``of_one``) the warning says
+        that, and that there are no bounds."""
+        if self.say_of_one(advice, what):
+            return
         bad = self.no_maximum + self.no_estimate + self.unverified
         bad += self.failed + self.held + self.local
         if likelihood and (
@@ -400,12 +415,84 @@ class Refits:
             stacklevel=caller_stacklevel(),
         )
 
+    def say_of_one(self, advice: str = "", what: str = "bounds") -> bool:
+        """The warning where every kept refit is of one resample, with what
+        ``advice`` offers besides treating the bounds as rough, and whether
+        that is so. (:meth:`warn` begins with it; for a caller that counts
+        its refits in words of its own.)"""
+        _OF_ONE.set(bool(self.of_one))
+        if not self.of_one:
+            return False
+        left_out, kept = self.failed + self.no_estimate, self.of_one
+        why = "every resample drew the same units"
+        if left_out:
+            others = (
+                "resample could not be fitted and was"
+                if left_out == 1
+                else f"{left_out} of the {self.n_boot} resamples could not be "
+                "fitted and were"
+            )
+            why = f"the other {others} left out"
+        if kept == 1:
+            what_is = (
+                "only one refit could be used, and bounds need at least 2"
+            )
+        else:
+            what_is = (
+                f"{'both' if kept == 2 else f'all {kept}'} refits that could "
+                "be used are of one and the same resample, and so are the "
+                "same fit"
+            )
+        # (there are no bounds to treat as rough, or to compare)
+        use = _AS_ROUGH.sub("", advice).strip(" ;.")
+        use = use.replace("compare them with", "use")
+        use = use[:1].upper() + use[1:] + ". " if use else ""
+        # (of a handful of resamples all can be the same by chance)
+        more = "More units"
+        if self.n_boot < 20 or kept == 1:
+            more += ", or a larger n_boot,"
+        nan = {
+            "bounds": "the bounds are nan",
+            "interval": "the interval is nan",
+        }.get(what, f"there is no telling the {what}")
+        warnings.warn(
+            BootstrapRefitWarning(
+                "The bootstrap says nothing of the uncertainty here, and "
+                f"{nan}: {what_is} ({why}). {use}{more} would give resamples "
+                "that differ.",
+                n_boot=self.n_boot,
+                no_maximum=self.no_maximum,
+                no_estimate=self.no_estimate,
+                unverified=self.unverified,
+                failed=self.failed,
+                held=self.held,
+                local=self.local,
+            ),
+            stacklevel=caller_stacklevel(),
+        )
+        return True
+
+
+#: What a caller's advice says of bounds that are there.
+_AS_ROUGH = re.compile(
+    r"treat the \w+ as rough(, or|, and|;|\.)?"
+    r"|their spread is a rough guide to its uncertainty"
+)
+
+#: Whether the refits last warned of were all of one resample, which has said
+#: why there is no bound: what a single refit, the refits past half and the
+#: jackknife would say besides is left out.
+_OF_ONE: ContextVar[bool] = ContextVar(
+    "surpyval_refits_of_one_resample", default=False
+)
+
 
 def bootstrap_draws(
     rs: Resampling | Simulation,
     g: Callable[[Any], Any] | None,
     n_boot: Any,
     random_state: Any,
+    point: bool = False,
 ) -> Refits:
     """``g`` of the model refitted to each of ``n_boot`` resamples of its
     units (see the module docstring), or, with a :class:`Simulation`, to
@@ -413,7 +500,10 @@ def bootstrap_draws(
     bootstrap); with ``g=None``, the refits alone.
 
     The refits' own warnings are held back: the caller says what happened
-    to them once (:meth:`Refits.warn`).
+    to them once (:meth:`Refits.warn`). Refits that are all of one resample
+    are counted as one (``Refits.of_one``), unless ``point`` says that the
+    caller sees to them itself, with a warning of its own (a probability of
+    0 or 1, #1632; the MCF of a single item).
 
     Examples
     --------
@@ -430,11 +520,15 @@ def bootstrap_draws(
     """
     n_boot = check_n_boot(n_boot)
     rng = as_generator(random_state)
+    _OF_ONE.set(False)
     values, fits, index = [], [], []
     no_maximum = unverified = held = local = 0
     no_estimate = failed = 0
     causes: dict = {}
     simulated = isinstance(rs, Simulation)
+    #: How often each unit is in the kept resamples, while it is always so
+    units: npt.NDArray | None = None
+    differ = simulated or point
     for b in range(n_boot):
         # (a case resample is drawn outside the guard, so an error in
         # drawing it is raised)
@@ -472,6 +566,13 @@ def bootstrap_draws(
             values.append(np.asarray(value, dtype=float))
         fits.append(fit)
         index.append(b)
+        if not differ:
+            if units is None:
+                units = resample.counts
+            differ = not np.array_equal(units, resample.counts)
+    of_one = 0 if differ else len(fits)
+    if of_one:
+        values, fits, index = values[:1], fits[:1], index[:1]
     return Refits(
         n_boot,
         np.array(values, dtype=float),
@@ -484,7 +585,29 @@ def bootstrap_draws(
         causes,
         int(held),
         int(local),
+        of_one,
     )
+
+
+def keep_last(kept: dict, key: Any, value: Any, most: int) -> None:
+    """Put ``value`` in ``kept`` under ``key``, and the oldest out so that it
+    holds no more than ``most``. Threads can share ``kept``: its keys are
+    read in one step, not one after another while another thread changes it,
+    and one that is gone already is passed over.
+
+    Examples
+    --------
+    >>> from surpyval._bootstrap import keep_last
+    >>> kept = {}
+    >>> for k in range(5):
+    ...     keep_last(kept, k, str(k), 3)
+    >>> kept
+    {2: '2', 3: '3', 4: '4'}
+    """
+    kept[key] = value
+    keys = list(kept)
+    for old in keys[: max(len(keys) - most, 0)]:
+        kept.pop(old, None)
 
 
 def at_limit(params: npt.ArrayLike, runaway: npt.ArrayLike) -> npt.NDArray:
@@ -715,7 +838,7 @@ def warn_past_half(
     the ``n_values`` asked for), with the count of the ``kept`` refits
     that lack it (``missing``), why, and what to use (``instead``)."""
     missing = np.atleast_1d(np.asarray(missing, dtype=int))
-    if not missing.size:
+    if not missing.size or _OF_ONE.get():
         return
     if n_values == 1 and missing.size == 1:
         on = "" if names is None else f" on {np.ravel(names)[0]}"
@@ -980,15 +1103,16 @@ def percentile_interval(
     """
     draws = np.asarray(draws, dtype=float)
     if draws.shape[0] < 2:
-        warnings.warn(
-            f"Only {draws.shape[0]} bootstrap refit"
-            f"{'' if draws.shape[0] == 1 else 's'} could be used, and a "
-            "percentile interval needs at least 2, so the bounds are nan. "
-            "Use more data, a larger n_boot, or bounds that need no "
-            "refits.",
-            UserWarning,
-            stacklevel=caller_stacklevel(),
-        )
+        if not (draws.shape[0] == 1 and _OF_ONE.get()):
+            warnings.warn(
+                f"Only {draws.shape[0]} bootstrap refit"
+                f"{'' if draws.shape[0] == 1 else 's'} could be used, and a "
+                "percentile interval needs at least 2, so the bounds are nan. "
+                "Use more data, a larger n_boot, or bounds that need no "
+                "refits.",
+                UserWarning,
+                stacklevel=caller_stacklevel(),
+            )
         shape = (
             draws.shape[1:] if estimate is None else np.shape(estimate)
         ) + ((2,) if bound == "two-sided" else ())
@@ -1047,7 +1171,7 @@ def jackknife_fits(rs: Resampling) -> list:
             cause = refit_cause(err)
             causes[cause] = causes.get(cause, 0) + 1
     failed = len(leave) - len(out)
-    if failed:
+    if failed and not _OF_ONE.get():
         why = [f"{no_estimate} had no finite maximum at all"] * bool(
             no_estimate
         ) + [describe_causes(causes)] * bool(causes)
@@ -1082,6 +1206,8 @@ class JackknifeFits(list):
 
     def warn(self) -> None:
         """Say again what was warned when the refits were drawn."""
+        if _OF_ONE.get():
+            return
         for message, category in self.said:
             warnings.warn(message, category, stacklevel=caller_stacklevel())
 
@@ -1103,8 +1229,12 @@ def kept_jackknife_fits(rs: Resampling) -> JackknifeFits:
     >>> len(fits), len(fits.said)
     (2, 1)
     """
-    with collecting_warnings(BootstrapRefitWarning) as caught:
-        fits = jackknife_fits(rs)
+    token = _OF_ONE.set(False)
+    try:
+        with collecting_warnings(BootstrapRefitWarning) as caught:
+            fits = jackknife_fits(rs)
+    finally:
+        _OF_ONE.reset(token)
     return JackknifeFits(fits, [(w.message, w.category) for w in caught])
 
 

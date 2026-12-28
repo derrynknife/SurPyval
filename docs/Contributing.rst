@@ -903,6 +903,8 @@ job's limit. Locally:
         --shard-durations=.github/test_durations.json \
         --store-durations=times.json
 
+The log of such a run also ends with the time of each test of a second or more.
+
 The parts balanced by the recorded times depend on the interpreter and on
 the packages installed, so run every part in one environment, as CI does. To
 spread a run over machines that differ, leave ``--shard-durations`` out: a

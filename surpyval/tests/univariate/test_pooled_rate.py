@@ -35,6 +35,14 @@ def _quiet(*args, **kwargs):
         return pooled_rate(*args, **kwargs)
 
 
+@pytest.fixture(scope="module")
+def no_spread():
+    """The fit of four sources at exactly 0.001 each. Two tests read it, and
+    neither changes it."""
+    x = np.array([10, 20, 30, 40], float)
+    return pooled_rate(x, 1000.0 * x, method="MLE", random_state=0)
+
+
 # --- worked and published examples -----------------------------------------
 
 
@@ -113,7 +121,11 @@ def test_pumps_posterior_matches_published_and_quadrature():
 
 
 def test_mle_matches_scipy_negative_binomial():
-    res = pooled_rate(PUMP_X, PUMP_T, method="MLE", random_state=1)
+    # Nothing of the bootstrap is read here, so it has one refit. The default
+    # number of refits is run, and its bounds are checked, in
+    # test_very_unequal_exposures and
+    # test_homogeneous_sources_have_no_spread_under_mle.
+    res = pooled_rate(PUMP_X, PUMP_T, method="MLE", n_boot=1, random_state=1)
 
     def nll(p):
         a, m = np.exp(p)
@@ -152,7 +164,13 @@ def test_mle_matches_scipy_negative_binomial():
 def test_mle_matches_scipy_beta_binomial():
     x = np.array([3, 0, 7, 2, 12, 1], float)
     n = np.array([200, 150, 300, 90, 400, 120], float)
-    res = pooled_rate(x, n, "probability", method="MLE", random_state=1)
+    # Nothing of the bootstrap is read here, so it has one refit. The default
+    # number of refits is run, and its bounds are checked, in
+    # test_very_unequal_exposures and
+    # test_homogeneous_sources_have_no_spread_under_mle.
+    res = pooled_rate(
+        x, n, "probability", method="MLE", n_boot=1, random_state=1
+    )
 
     def nll(p):
         a, b = np.exp(p)
@@ -255,10 +273,10 @@ def test_very_unequal_exposures():
         assert 0 < p["lower"] < p["median"] < p["upper"]
 
 
-def test_homogeneous_sources_have_no_spread_under_mle():
+def test_homogeneous_sources_have_no_spread_under_mle(no_spread):
     x = np.array([10, 20, 30, 40], float)
     T = 1000.0 * x  # every source at exactly 0.001
-    res = pooled_rate(x, T, method="MLE", random_state=0)
+    res = no_spread
     pp = res.population_params
     assert np.isinf(pp["shape"]) and pp["cv"] == 0.0
     assert pp["mean"] == pytest.approx(0.001, rel=1e-12)
@@ -349,13 +367,11 @@ def test_round_trip(kind, method):
     assert back.assumptions == res.assumptions
 
 
-def test_round_trip_unpooled_and_infinite_shape():
+def test_round_trip_unpooled_and_infinite_shape(no_spread):
     res = _quiet([3], [1000.0])
     back = PooledRate.from_dict(json.loads(json.dumps(res.to_dict())))
     assert back.message == res.message and not back.pooled
-    x = np.array([10, 20, 30, 40], float)
-    res = pooled_rate(x, 1000.0 * x, method="MLE", random_state=0)
-    text = json.dumps(res.to_dict(), allow_nan=False)
+    text = json.dumps(no_spread.to_dict(), allow_nan=False)
     back = PooledRate.from_dict(json.loads(text))
     assert np.isinf(back.population_params["shape"])
     with pytest.raises(ValueError, match="not a PooledRate"):

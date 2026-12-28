@@ -475,6 +475,9 @@ SHARED_BY_MODULE = (
     "surpyval/tests/calibration/test_sbc_competing_risks_bayes.py",
     # ``bend_varying``: 113 s (CI), 7 builds: about 680 s.
     "surpyval/tests/univariate/joint/test_joint_spline.py",
+    # ``_model()``, kept in the module: about 160 s (local) of 1,400 s, and
+    # about 200 s (CI), 7 builds in the run of 6c96cdb8d: about 1,200 s.
+    "surpyval/tests/univariate/joint/test_joint_marker_causes.py",
     # ``pair``: about 190 s (CI), 5 builds: about 760 s.
     "surpyval/tests/univariate/joint/test_joint_markers.py",
     # ``rate_in_level``: 63 s (CI), 5 builds: 250 s.
@@ -487,6 +490,8 @@ SHARED_BY_MODULE = (
     "surpyval/tests/univariate/regression/test_formula_prediction.py",
     # ``model``: 57 s (CI), 2 builds: 57 s.
     "surpyval/tests/reference/test_joint_spline.py",
+    # ``no_spread``: 28 s (local), 2 builds: 28 s.
+    "surpyval/tests/univariate/test_pooled_rate.py",
 )
 
 
@@ -701,6 +706,21 @@ def pytest_sessionfinish(session):
             f,
             indent=0,
         )
+
+
+def pytest_terminal_summary(terminalreporter, config):
+    """With ``--store-durations``, the tests of a second or more in the log
+    too: the file can be fetched only from where the run keeps it, the log
+    is read anywhere. They are nearly all of a run's time."""
+    if not config.getoption("--store-durations"):
+        return
+    slow = sorted(
+        ((v, k) for k, v in _durations.items() if v >= 1.0),
+        key=lambda pair: (-pair[0], pair[1]),
+    )
+    terminalreporter.section(f"{len(slow)} tests of a second or more")
+    for seconds, test in slow:
+        terminalreporter.write_line(f"time {seconds:.1f} {test}")
 
 
 def pytest_runtest_setup(item):

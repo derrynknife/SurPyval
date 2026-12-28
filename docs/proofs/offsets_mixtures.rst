@@ -521,6 +521,51 @@ its age, and that the number is finite is **not proven**.
 **Convergence** is false: by Theorem 5 a climb can run to the first failure, and by
 Theorems 6 to 7a it can stop at a lower peak.
 
+A LogNormal's peak without a search
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+*What is known already.* With the mean and the spread at their best one equation in the offset is
+left: Cohen (1951) and Hill (1963), for failures at known ages. Nothing of that is new here.
+
+*What is solved.* Let the data be those of Theorem 5, of failures, running units, units found failed
+and intervals, and let no one age explain every row. For an offset :math:`\gamma < x_1` let
+:math:`w_i` be the age of a row from it, :math:`z = (\log w - \mu) / \sigma`, and :math:`r_i` the
+slope of a row's term in :math:`\mu`, times :math:`\sigma`: :math:`z` for a failure, :math:`\phi(z) /
+\Phi(-z)` for a running unit, :math:`-\phi(z) / \Phi(z)` for one found failed; an interval has one
+such number at each end, :math:`p_1` and :math:`-p_2` of Lemma 2 of :doc:`/proofs/normal_direct`. The
+slope of the log-likelihood in :math:`\gamma` with :math:`\mu` and :math:`\sigma` held is
+
+.. math::
+
+    S(\gamma) = \sum_{\text{failures}} \frac{n_i}{w_i} + \frac1\sigma \sum_{\text{ends}}
+    \frac{n_i r_i}{w_i} .
+
+(1) *At each offset there is one best* :math:`(\mu, \sigma)`. Whether one age explains every row does not
+hang on the offset: a running unit whose age the offset passes never spoke against
+:math:`x_1`, and an interval whose first age it passes is a unit found failed. So P.Theorem 2 gives a
+best answer at each, and Theorem 1 of :doc:`/proofs/normal_direct` says that it is the only one. It
+moves continuously with :math:`\gamma`, as the terms do (the one of a unit whose age the offset passes
+tends to 0 with its slopes). (2) *The slope of the profile* :math:`P` *is* :math:`S` *at the best*
+:math:`(\mu, \sigma)`, as the other two slopes are 0 there. There :math:`\sum n_i r_i = 0` too, so
+:math:`1 / w_i` can be replaced by :math:`1 / w_i - 1 / (x_1 - \gamma)` in the second sum. Far out
+that keeps the digits which :math:`S` as it stands loses. (3) *Where* :math:`P` *rises at one offset and
+falls at a later one, the likelihood has a peak between them:* :math:`P` is continuous on the
+closed stretch, and its highest value there is not at an end. At such a point
+:math:`(\gamma^*, \mu^*, \sigma^*)` every point near it has a log-likelihood of at most
+:math:`P(\gamma) \le P(\gamma^*)`.
+
+The fit reads the sign of :math:`S` at offsets from 10,000 ranges of the ages before :math:`x_1` in
+to about where only the rise of Theorem 5 is left, and more closely where :math:`S` comes near 0 without
+passing it. It closes in on each turn from rising to falling, by secants and halving, and takes the
+highest of the peaks that it finds so. An offset nearer to :math:`x_1` than about
+:math:`10^{-8}` of the range counts as on the first failure: where the highest peak is there, the fit
+is left to the search.
+
+*What is not proven of it.* That it finds every peak, and so the highest. By Theorem 7 there is no limit to
+their number, and two between neighbouring offsets can go unseen. The cover below counts them all on
+the data in hand; a fit asks it only before data are refused for having no peak, and
+``model.maximum_check()`` on request.
+
 The peaks on the data in hand: a cover
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

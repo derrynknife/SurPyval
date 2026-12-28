@@ -404,19 +404,21 @@ Probability plotting needs an estimate of :math:`F` at each observation. The ``p
     from surpyval.univariate.nonparametric import plotting_positions
 
     x = [1, 2, 3, 4, 5, 6, 7, 8]
-    for heuristic in ['Blom', 'Filliben', 'Mean', 'Nelson-Aalen', 'Kaplan-Meier']:
+    for heuristic in ['Blom', 'Filliben', 'Mean', 'Nelson-Aalen',
+                      'Fleming-Harrington', 'Kaplan-Meier']:
         _, _, _, F = plotting_positions(x, heuristic=heuristic)
-        print(f'{heuristic:>12}:', F.round(3))
+        print(f'{heuristic:>18}:', F.round(3))
 
 .. jupyter-execute::
     :hide-code:
     :hide-output:
 
-    for _h in ['Blom', 'Filliben', 'Mean', 'Nelson-Aalen', 'Kaplan-Meier']:
+    for _h in ['Blom', 'Filliben', 'Mean', 'Nelson-Aalen',
+               'Fleming-Harrington', 'Kaplan-Meier']:
         _F = plotting_positions(x, heuristic=_h)[3]
         assert (_F[-1] == 1) == (_h == 'Kaplan-Meier'), (_h, _F)
 
-Note how the Kaplan-Meier reaches 1 at the largest value (which cannot be plotted on a Weibull axis), while the others stop short of it. ``plotting_positions`` also takes ``c``, ``n`` and ``t``: right censored data work with every heuristic (the rank based ones use adjusted ranks), left truncation needs one of the estimators, and left or interval censoring or right truncation need ``heuristic='Turnbull'`` (with ``turnbull_estimator`` to pick the estimator applied to the Turnbull ladder). Anything else raises an error. Here is the rank adjustment at work, with the items at 2 and 5 right censored:
+Note how the Kaplan-Meier reaches 1 at the largest value (which cannot be plotted on a Weibull axis), while the others stop short of it, and that the Nelson-Aalen and the Fleming-Harrington agree: no two of these failures are tied. ``plotting_positions`` also takes ``c``, ``n`` and ``t``: right censored data work with every heuristic (the rank based ones use adjusted ranks), left truncation needs one of the estimators, and left or interval censoring or right truncation need ``heuristic='Turnbull'`` (with ``turnbull_estimator`` to pick the estimator applied to the Turnbull ladder). Anything else raises an error. Here is the rank adjustment at work, with the items at 2 and 5 right censored:
 
 .. jupyter-execute::
 
@@ -427,7 +429,7 @@ The failure at 1 has rank 1. The censored item at 2 might have failed at any lat
 the failure at 3 gets rank :math:`1 + (5 + 1 - 1)/(1 + 3) = 2.25` rather than 3, and the one at 4 gets
 :math:`2.25 + (6 - 2.25)/(1 + 2) = 3.5`; Blom's formula then gives :math:`(2.25 - 0.375)/5.25 = 0.357`
 and :math:`(3.5 - 0.375)/5.25 = 0.595`. Censored values are returned too, carrying the previous
-failure's value, but only the failures are meant to be plotted. You rarely need to call it yourself: a parametric model's ``plot(heuristic=...)`` and ``fit(how='MPP', heuristic=...)`` use it, with ``'Nelson-Aalen'`` as the default (see :doc:`Parametric SurPyval Modelling`).
+failure's value, but only the failures are meant to be plotted. You rarely need to call it yourself: a parametric model's ``plot(heuristic=...)`` and ``fit(how='MPP', heuristic=...)`` use it, with ``'Fleming-Harrington'`` as the default (see :doc:`Parametric SurPyval Modelling`).
 
 .. jupyter-execute::
     :hide-code:

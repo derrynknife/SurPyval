@@ -39,14 +39,11 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.weights import OWN_SAY as _OWN_SAY
 from surpyval.utils.window_sums import tree_cover, tree_size
 
 from ._curve_variance import curve_components
 from ._weighted_cox import WeightedCox
-
-#: The share of the risk of all at risk above which the failure of a unit is
-#: given the variance of its count, and not that of its residual
-_OWN_SAY = 0.5
 
 
 def _by_rank(starts: npt.NDArray) -> list[npt.NDArray]:

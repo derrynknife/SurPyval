@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 import surpyval as surv
-from surpyval.multistate import _forward
+from surpyval.multistate import _forward, _panel_likelihood
 from surpyval.multistate.parametric_panel import ParametricPanelMultiState
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -141,3 +141,24 @@ def test_the_fit_reports_the_likelihood_of_its_laws():
     assert model.neg_ll() == pytest.approx(_own(laws, PATHS), abs=1e-6)
     # (level in the shape of a -> b from here on)
     assert model.neg_ll() == pytest.approx(13.1819647, abs=1e-6)
+
+
+def test_a_law_that_rises_at_1e_minus_134_is_seen_there():
+    """0 -> 1 has risen by 1 at 1e-134, and 0 -> 2 by 2,000: all
+    are in 2. No halving of the gap from 0 comes to such times, and a grid
+    without them gave each move a chance of its own."""
+    laws = [(1.5e-134, 0.303), (1e-200, 0.05), (1.0, 1.0)]
+
+    def cumhaz(t, rate):
+        at = np.maximum(np.asarray(t, dtype=float), 5e-324)[:, None]
+        alpha, beta = np.array(laws).T
+        H = np.exp(beta * (np.log(at) - np.log(alpha)))
+        return H * beta / at if rate else np.where(t[:, None] > 0, H, 0.0)
+
+    frm = np.array([0, 0, 1])
+    nodes = _panel_likelihood._where_they_leave(
+        cumhaz, np.array([0.0, 0.2, 1.0]), frm
+    )
+    H = cumhaz(nodes, False)[:, :2].sum(axis=1)
+    for level in _panel_likelihood._RISES:
+        assert np.min(np.abs(H / level - 1.0)) < 1e-9
