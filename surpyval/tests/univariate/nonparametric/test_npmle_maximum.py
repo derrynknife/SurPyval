@@ -535,7 +535,8 @@ def test_verified_is_said_only_within_the_limit_and_where_there_is_one(
 @pytest.mark.filterwarnings("ignore")
 def test_what_simpler_rows_decide_is_the_fits_verdict():
     """Data that the structure alone leaves "undetermined", and that are
-    decided once the rows that decide nothing are left out."""
+    decided once the rows that decide nothing are left out. Of a row that
+    says nothing, whatever the curve, the fit takes no notice (#2447)."""
     rng = np.random.default_rng(81)
     decided = {}
     for _ in range(400):
@@ -545,7 +546,12 @@ def test_what_simpler_rows_decide_is_the_fits_verdict():
         model = sp.Turnbull.fit(
             xl=a, xr=b + 1, c=[2] * m, n=n, tl=wl, tr=wh + 1, **KM
         )
-        bare = npmle_existence(a, b, wl, wh, n, K)[0]
+        read = turnbull._read(
+            np.c_[a, b + 1], np.full(m, 2), np.c_[wl, wh + 1].astype(float)
+        )
+        says = turnbull._telling(read, turnbull._windows_differ(read))
+        rows = (each[says] for each in (a, b, wl, wh, n))
+        bare = npmle_existence(*rows, K)[0]
         if bare != "undetermined":
             assert model.npmle == bare
         else:
