@@ -471,8 +471,9 @@ v0.37 (unreleased)
   :doc:`/proofs/solved_many_peaks` (#2516).
 - **solve=True for an ExpoWeibull and a GeneralizedGamma too**, on failures, units still
   running or found failed and intervals, with counts and without truncation. Of 60 samples
-  of 60 units the option proves 46 fits to be the best, which a search leaves ``"not
-  proven"``, in about the same time (0.3 s); the others are those of the search. All answers
+  of 60 units the option proves 46 fits to be the best, which the search leaves ``"not
+  proven"``; the others are those of the search. It takes longer than the search: about
+  0.3 s for 60 units, and up to about 10 s for 20,000. All answers
   that are as good as each other are in ``model.solution.optima``. Truncation, weights that
   differ, an offset, a limited share, zeros and fixed parameters are refused with the option.
   The proofs are in :doc:`/proofs/larger_families` (#2522).

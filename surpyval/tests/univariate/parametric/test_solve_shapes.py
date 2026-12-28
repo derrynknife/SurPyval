@@ -72,6 +72,8 @@ def test_two_answers_as_good_as_each_other_are_both_given():
     assert model.maximum == "verified"
     first, second, third = model.solution.optima
     assert second.below_best == pytest.approx(0.0, abs=1e-9)
+    # (the one with the larger Q first, whatever the last digits say)
+    assert first.params[2] > 0
     assert first.params == pytest.approx(second.params * [-1, 1, -1], rel=1e-4)
     # (and a lower one between them, which is shown to be a peak)
     assert abs(third.params[2]) < 1e-3

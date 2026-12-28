@@ -15,7 +15,12 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.univariate.parametric.fitters._solved_peaks import Found, Peak
+from surpyval.univariate.parametric.fitters._solved_peaks import (
+    LEVEL,
+    Found,
+    Peak,
+    in_order,
+)
 from surpyval.utils.aliases import is_own
 from surpyval.utils.maximum_proof import not_below_rounding
 
@@ -33,6 +38,8 @@ _SHAPES = 15_000
 #: Where the first is not shown, how far above anything can be is asked for in
 #: these steps
 _WIDER = (1e-4, 1e-2, 1.0)
+#: A shape beyond which no walk starts
+_FAR_OUT = 14.0
 #: How often it is begun again from a better member
 _AGAIN = 8
 
@@ -226,11 +233,22 @@ def _solved(kind: _Family, data: Any, within: float) -> "Found | None":
         return None
     highest, used, rounds = None, 0, 0
     asked = within
+    # (members come as near to the best limit as one likes, so nothing can be
+    # shown below it)
+    limit = proof.best_limit(data) - data.on_the_ages(0.0)
     for _ in range(_AGAIN):
         value, at, _ = tops[0]
-        level = value - _rounding(kind, rows, at)
+        level = max(value - _rounding(kind, rows, at), limit)
         rounds += 1
-        found = proof.ceiling(rows, at, level + asked, asked, left - used)
+        if limit > value and not abs(at[0]) < _FAR_OUT:
+            # (on its way to a limit: the walk starts nearer to the middle)
+            to = np.array([np.copysign(_FAR_OUT, at[0])])
+            top = _climbed(kind, rows, at, to)
+            at = float(to[0]), float(top.rho[0]), float(top.a[0])
+            value = float(top.value[0])
+        # (``within`` is how far the ceiling is above the member given)
+        far = level + asked - value
+        found = proof.ceiling(rows, at, level + asked, far, left - used)
         used += found.shapes
         if found.highest is not None:
             highest = found.highest
@@ -248,6 +266,7 @@ def _solved(kind: _Family, data: Any, within: float) -> "Found | None":
     level = value - _rounding(kind, rows, at)
     params = np.array(kind.params(data, at), dtype=float)
     said = proof.exists(data, params)
+    level = level if said.exists else max(level, limit)
     gap = np.inf if highest is None else max(highest - level, 0.0)
     gap = not_below_rounding(gap, max(rows.units, abs(value)))
     ended = gap <= within
@@ -260,15 +279,16 @@ def _solved(kind: _Family, data: Any, within: float) -> "Found | None":
             continue
         own = np.array(kind.params(data, at), dtype=float)
         peak = Peak(at[0], own, data.on_the_ages(value), np.nan, True)
-        level = tops[0][0] - 1e-9 * (1.0 + abs(value))
+        level = tops[0][0] - LEVEL * (1.0 + abs(value))
         (best if value >= level else lower).append(peak)
+    best = in_order(best)
     return Found(
         best if said.exists else [],
         float(gap),
         ended,
         why,
         bool(said.exists),
-        proof.best_limit(data),
+        data.on_the_ages(limit),
         used * each,
         used,
         rounds,

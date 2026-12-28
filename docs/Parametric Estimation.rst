@@ -1124,7 +1124,7 @@ worth knowing what they are, because they explain the warnings you may see.
    truncation: at each shape there is one best answer, and the ceilings of
    :doc:`/proofs/larger_families` say what is left between the shapes. Of 60
    samples of 60 units, a quarter still running, 46 are proven to be the best
-   this way, where a search proves none, in about 0.3 seconds as with a search.
+   this way, where a search proves none, in about 0.3 seconds each.
    The other 14 have no best answer, or one that is not shown, and are those of
    the search. Two answers that are as good as each other are both listed.
    ``solve=True`` is refused where only a search finds the answer: for most
