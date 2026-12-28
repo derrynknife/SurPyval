@@ -7,7 +7,7 @@ import warnings
 
 import numpy as np
 import pytest
-from scipy.optimize import minimize
+from scipy.optimize import minimize, minimize_scalar
 
 import surpyval as sp
 from surpyval.univariate.parametric import _shape_bounds as own
@@ -416,3 +416,106 @@ def test_a_ceiling_looks_between_the_shapes_it_has_tried():
                 rows, start, target, 0.1, 5_000, between=(0.5, high)
             )
             assert (over.highest is not None) is right
+
+
+def test_a_level_that_leaves_the_estimate_out_is_left():
+    """12 failures that the power law fits better by 0.9477, twice which is
+    past the critical value of an 80% bound and not that of a 95% one."""
+    x = [0.65, 1.33, 2.23, 3.78, 5.12, 6.78, 8.08, 8.91, 13.2, 17.49]
+    x += [24.67, 27.01]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.ExpoWeibull.fit(x)
+    found = own.for_model(model, model._lr_searches()._lr_full_neg_ll)
+    assert 2 * found.below_top == pytest.approx(1.8954, abs=1e-3)
+    t, p = np.array([5.0]), np.array([0.3])
+    for crit, inside in ((1.642374415149818, False), (CRIT, True)):
+        ends = found.band(t, None, "sf", crit, BOTH)
+        ends += found.quantiles(p, None, crit, BOTH)
+        assert np.isfinite(np.ravel(ends)).any() == inside
+
+
+@pytest.mark.parametrize("name", FAMILIES)
+@pytest.mark.parametrize("p", [0.1, 0.7])
+def test_the_two_ends_at_one_shape_are_of_one_quantile(name, p):
+    """The one from the chance to be alive and the other from that to have
+    failed: at either end the member has failed by then with the chance
+    ``p``, and the best member's quantile is between the two."""
+    _, found = fitted(name)
+    region, level = found.region, found._level(CRIT)
+    shape = region.hat[:1]
+    ages, asked = [], []
+    joined = region._slices
+
+    def slices(alive, level, y, value, shapes):
+        asked.append((alive, value))
+        return joined(alive, level, y, value, shapes)
+
+    with np.errstate(all="ignore"):
+        y = region._ages_of(region.hat[None], float(np.log1p(-p)), True)
+        for alive, value in ((True, np.log1p(-p)), (False, np.log(p))):
+            end, best = region._slices(
+                alive, level, float(y[0]), float(value), shape
+            )
+            ages.append(float(end.y[0]))
+            shares = [
+                region.family.law.tails(
+                    end.at[:, 1] * end.y - end.at[:, 2], end.at[:, 0]
+                )[k]
+                for k in (0, 1)
+            ]
+            np.testing.assert_allclose(np.exp(shares[0]), 1 - p, rtol=1e-8)
+            np.testing.assert_allclose(np.exp(shares[1]), p, rtol=1e-8)
+        assert ages[1] < y[0] < ages[0]
+        # ... and so they are asked for together
+        region._slices = slices
+        try:
+            region._joined(
+                True,
+                level,
+                float(y[0]),
+                float(np.log1p(-p)),
+                float(shape[0]),
+                ages[0],
+            )
+        finally:
+            del region._slices
+    np.testing.assert_allclose(
+        [v for _, v in sorted(asked)], [np.log(p), np.log1p(-p)]
+    )
+
+
+def test_an_end_at_a_law_cut_off_past_the_last_failure():
+    """The law's cut is no age of the sample there, and found to half the
+    digits: the end has all of them. By a formula of the test's own."""
+    x = np.array([2.411, 3.84, 4.956, 5.953, 6.903, 7.846, 8.816, 9.85])
+    x = np.r_[x, 10.997, 12.347, 14.096, 16.954]
+    c = np.array([0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0])
+    n = np.array([1, 1, 2, 1, 1, 1, 1, 3, 1, 1, 1, 1])
+    model = sp.GeneralizedGamma.fit(x, c=c, n=n)
+    found = own.for_model(model, model._lr_searches()._lr_full_neg_ll)
+    for t in (13.0, 14.0):
+        end = found.band(np.array([t]), None, "sf", CRIT, (False, True))[1][0]
+
+        def cut(log_r):
+            # That of F = (x / b)^r with S(t) = end
+            return t * (1 - end) ** (-1 / np.exp(log_r))
+
+        def neg_ll(log_r):
+            if not cut(log_r) > x.max():
+                return 1e9
+            log_f = np.exp(log_r) * np.log(x / cut(log_r))
+            failed = log_r - np.log(x) + log_f
+            each = np.where(c == 0, failed, np.log(-np.expm1(log_f)))
+            return -float(np.sum(n * each))
+
+        with np.errstate(all="ignore"):
+            best = minimize_scalar(
+                neg_ll,
+                bounds=(0.0, 1.2),
+                method="bounded",
+                options={"xatol": 1e-11},
+            )
+        assert cut(best.x) > 1.01 * x.max()
+        drop = 2 * (best.fun - model.neg_ll())
+        assert drop == pytest.approx(CRIT, abs=1e-9)
