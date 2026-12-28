@@ -1207,8 +1207,9 @@ def zeros_alone_refusal(name: str) -> str:
 #: The share of a bootstrap's refits that may stop at an unverified
 #: maximum, at a peak that is not the highest point or on the boundary of the
 #: model's support, or fail for a reason other than the data, before the
-#: bounds warn: a few in a thousand are expected of small samples. A refit with no finite maximum is always
-#: reported (:func:`warn_bootstrap_refits`).
+#: bounds warn: a few in a thousand are expected of small samples. A refit
+#: with no finite maximum is always reported
+#: (:func:`warn_bootstrap_refits`).
 FAILED_SHARE = 0.02
 
 #: The share of a bootstrap's refits that failed and were left out above
@@ -1347,9 +1348,9 @@ def warn_bootstrap_refits(
     and where more than :data:`FAILED_SHARE` of the ``n_boot`` stopped
     at an unverified maximum, are at one on the boundary of the model's
     support or at a peak that is not the highest point, or failed for another
-    reason (``unverified``, ``held`` and ``local``, kept; ``failed``, left out, each for one of ``causes``: the exception and
-    its message, with its count, as
-    :func:`describe_causes` says them). ``what`` names
+    reason (``unverified``, ``held`` and ``local``, kept; ``failed``, left
+    out, each for one of ``causes``: the exception and its message, with its
+    count, as :func:`describe_causes` says them). ``what`` names
     what the refits make (the bounds, the refits' spread, the p-values)
     and ``advice`` what to do. Where more than :data:`SELECTED_SHARE`
     failed, the warning says that the rest are a selection.
