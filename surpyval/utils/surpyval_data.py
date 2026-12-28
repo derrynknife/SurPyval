@@ -2541,7 +2541,11 @@ class SurpyvalData(MeasurementsMixin, ReshapeMixin):
     def _likelihood_counts(self) -> np.ndarray:
         """The multiplier of each row's term in a likelihood: its count
         ``n``, times its weight where the data is weighted (the weights
-        scaled to sum to the units, :attr:`likelihood_weights`)."""
+        scaled to sum to the units, :attr:`likelihood_weights`). Of a copy
+        with counts of its own (``utils.weights.with_counts``), those."""
+        own = self.__dict__.get("_row_counts")
+        if own is not None:
+            return own
         w = self.likelihood_weights
         if w is None:
             return self.n

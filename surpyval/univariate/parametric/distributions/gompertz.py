@@ -25,6 +25,7 @@ from surpyval.utils.no_maximum import (
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.weights import with_counts
 
 from ._quantile import broadcast_values
 from ._stable import log1mexp, on_support, positive_or_one
@@ -514,6 +515,11 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         if onp.all(late):
             return ll
         rest = data[~late]
+        if "_row_counts" in data.__dict__:
+            # (counts put in to read the rows' own terms, which can be traced)
+            counts = data._likelihood_counts()[~late]
+            rest = with_counts(rest, counts)
+            return ll + super()._log_likelihood(rest, *params, hr=hr)
         # (its weights are scaled to its own units, not to those of the data)
         scale = onp.sum(data._likelihood_counts()[~late])
         scale = scale / onp.sum(rest._likelihood_counts())

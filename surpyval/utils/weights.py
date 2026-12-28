@@ -366,6 +366,8 @@ def with_counts(data: Any, v: Any) -> Any:
     out.n_l = v[data.mask_l]
     out.n_i = v[data.mask_i]
     out.n_t = v[data.truncated_mask]
+    # (for a likelihood that splits the rows in another way)
+    out._row_counts = v
     # One window per truncated row (not per distinct window), so that
     # each row's truncation term is its own.
     out.tl_unique = data.x_tl
