@@ -210,3 +210,29 @@ new: `param_cb` of the marker's effect 34 | 2.2 (value), 35 | 3.4 (AFT), 75 | 5.
 Handed over: Laplace's approximation; a fit that is not "verified" or "not
 proven"; one beside which a higher likelihood is met; regions far out along an
 axis (small samples at high levels); steps that do not settle.
+
+## 7. A fading exposure (`weight=("exponential", 180)`)
+
+This model's likelihood was the dearest: two thirds of its bounds' time went to
+the ages and weights of the fading area, worked out again for every node at
+every likelihood although they depend on neither. Kept, and worked out once for
+the ages there are, the sums are the same to the last bit: `b` 36 s to 11 s,
+`sd_noise` 21 s to 4 s (one thread, alone).
+
+`weighted_against_search.py` (two at a time), Newton against the region search:
+
+| | Newton | search | seconds |
+|---|---|---|---|
+| `sd_noise` | 0.35909, 0.41703 | same to 9e-11 | 8, 484 |
+| `b` | 0.0020322, 0.0032736 | same to 6e-8 | 11, 450 |
+| `coef_0` | -0.26164, 1.30609 | same to 4e-10 | 9, 529 |
+| `cumulative_effect` | 0.0041113, **0.0110651** | 0.0041113, **infinite** | 26, 670 |
+
+The infinite end is wrong. `effect_of_a_fading_exposure.py` holds the effect and
+frees all else, from four starts that all come to the same lowest point: half
+the deviance is 1.9143 at 0.01106 and 1.9395 at 0.01108 (the critical value is
+1.9207), 5.1 at 0.013, 9.7 at 0.015 and 18.3 at 0.018. On the way the baseline's
+shape falls from 0.40 to 0.09, and `alpha` runs far past any number of days.
+
+`alpha` and `beta` of this fit are left to the search: the steps do not settle
+(`alpha` is estimated at 2.9e7 days: these 40 items do not tell it).

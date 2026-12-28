@@ -61,6 +61,20 @@ def test_an_accelerated_model(no_search):
     np.testing.assert_allclose(lower, [1.0784635158], rtol=1e-8)
 
 
+def test_the_effect_of_a_fading_exposure(no_search):
+    """The profile of the effect, all else free, has half the deviance 1.9143
+    at 0.01106 and 1.9395 at 0.01108, about the critical 1.9207, and 18.3 at
+    0.018; the region's search went on for ever."""
+    fading = sp.JointPH(
+        sp.Weibull, link="cumulative", weight=("exponential", 180.0)
+    )
+    m = fitted(fading, **joint_data())
+    upper = m.param_cb(
+        "cumulative_effect", bound="upper", method="lr", alpha_ci=0.025
+    )
+    assert 0.01106 < upper[0] < 0.01108
+
+
 def test_it_takes_few_likelihoods(model, monkeypatch, no_search):
     count, own = [0], _newton.Space.F
 
