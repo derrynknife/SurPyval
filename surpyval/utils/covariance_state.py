@@ -76,12 +76,17 @@ _PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + os.sep
 _TESTS = _PACKAGE + "tests" + os.sep
 
 
+def _any_nan(values: Any) -> bool:
+    return bool(np.isnan(np.asarray(values, dtype=float)).any())
+
+
 def says_its_state(method: F) -> F:
     """A decorator of a model's ``covariance`` or ``standard_errors``: called
     by the user, and not by the package's own code, it says so where the fit
     is not at a maximum (:func:`warn_not_at_a_maximum`). Not where a variance
     is ``nan``: the model has then marked what has none, or warned that there
-    is none."""
+    is none. A standard error that is ``nan`` as the root of a variance below
+    0 is no such mark: it is said, as ``covariance`` says it."""
 
     @functools.wraps(method)
     def said(self: Any, *args: Any, **kwargs: Any) -> Any:
@@ -95,7 +100,15 @@ def says_its_state(method: F) -> F:
             frame = frame.f_back or frame
         caller = os.path.abspath(frame.f_code.co_filename)
         own = caller.startswith(_PACKAGE) and not caller.startswith(_TESTS)
-        if own or np.isnan(np.asarray(out, dtype=float)).any():
+        if own:
+            return out
+        marked = out
+        if method.__name__ == "standard_errors" and _any_nan(out):
+            with warnings.catch_warnings():
+                # (what it says of itself, the call above has said)
+                warnings.simplefilter("ignore")
+                marked = self.covariance(*args, **kwargs)
+        if _any_nan(marked):
             return out
         ways = getattr(self, "_ways_without_wald", lambda *_: "")
         warn_not_at_a_maximum(
