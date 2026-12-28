@@ -547,12 +547,18 @@ def _gg_stirlerr(pt: Any, z: Any) -> Any:
     return pt.switch(small, series * zs, direct)
 
 
-def _gg_h(pt: Any, y: Any) -> Any:
-    """``(e^y - 1 - y) / y^2``, 1/2 at 0."""
+def _gg_h(pt: Any, y: Any, chain: bool = False) -> Any:
+    """``(e^y - 1 - y) / y^2``, 1/2 at 0. (Its series by a ``chain`` of
+    products is faster to run; for the density, whose graph is small.)"""
     small = pt.abs(y) < 0.1
     ys = pt.switch(small, y, 0.05)
     yl = pt.switch(small, 1.0, y)
-    series = _polynomials(pt, ys, np.array(_H_SERIES)[:, None])[..., 0]
+    if chain:
+        series: Any = _H_SERIES[-1]
+        for c in reversed(_H_SERIES[:-1]):
+            series = series * ys + c
+    else:
+        series = _polynomials(pt, ys, np.array(_H_SERIES)[:, None])[..., 0]
     return pt.switch(small, series, (pt.expm1(yl) - yl) / yl**2)
 
 
@@ -565,7 +571,7 @@ def _gg_log_df(pt: Any, x: Any, mu: Any, sigma: Any, Q: Any) -> Any:
     return (
         -_HALF_LOG_2PI
         - _gg_stirlerr(pt, Q * Q)
-        - (w * w) * _gg_h(pt, Q * w)
+        - (w * w) * _gg_h(pt, Q * w, chain=True)
         - pt.log(sigma)
         - pt.log(x)
     )
