@@ -475,6 +475,9 @@ SHARED_BY_MODULE = (
     "surpyval/tests/calibration/test_sbc_competing_risks_bayes.py",
     # ``bend_varying``: 113 s (CI), 7 builds: about 680 s.
     "surpyval/tests/univariate/joint/test_joint_spline.py",
+    # ``_model()``, kept in the module: about 160 s (local) of 1,400 s, and
+    # about 200 s (CI), 7 builds in the run of 6c96cdb8d: about 1,200 s.
+    "surpyval/tests/univariate/joint/test_joint_marker_causes.py",
     # ``pair``: about 190 s (CI), 5 builds: about 760 s.
     "surpyval/tests/univariate/joint/test_joint_markers.py",
     # ``rate_in_level``: 63 s (CI), 5 builds: 250 s.
