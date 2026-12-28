@@ -284,9 +284,13 @@ def test_the_start_of_another_fit_is_searched_for(monkeypatch):
     for option in options:
         sp.LogNormal.fit(x, c=c, **option)
         assert not any(asked)
-    # (the Normal fit of the logs, and then the fit itself)
-    sp.LogNormal.fit(x, c=c)
-    assert asked[-2:] == [True, True]
+    # A plain fit is solved without a start, and the start, once it is asked
+    # for, is the direct Normal fit of the logs
+    asked.clear()
+    model = sp.LogNormal.fit(x, c=c)
+    assert asked == [True]
+    assert np.all(np.isfinite(model.fitting_info["init"]))
+    assert asked == [True, True]
 
 
 def test_zeros_are_split_off(monkeypatch):

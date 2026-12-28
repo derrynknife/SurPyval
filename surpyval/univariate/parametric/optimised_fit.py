@@ -2258,8 +2258,13 @@ turnbull_estimator, hr
         parameters: tuple[Any, dict[str, int]],
     ) -> dict:
         """The ``fitting_info`` of a maximum-likelihood fit from its default
-        start, with every parameter free."""
-        with np.errstate(all="ignore"), ignoring_warnings():
+        start, with every parameter free. It is asked for of fits that were
+        solved without one, which are plain (:func:`start_of`)."""
+        with (
+            np.errstate(all="ignore"),
+            ignoring_warnings(),
+            start_of(True),
+        ):
             init = self._initial_guess(surv_data, *options, heuristic, "MLE")
             return _search_scale(init, *parameters, None)
 
