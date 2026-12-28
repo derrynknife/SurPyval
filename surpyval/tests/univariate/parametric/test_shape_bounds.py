@@ -10,7 +10,6 @@ import pytest
 from scipy.optimize import minimize
 
 import surpyval as sp
-from surpyval.tests._helpers import searches_alone
 from surpyval.univariate.parametric import _shape_bounds as own
 
 CRIT = 3.841458820694124
@@ -42,9 +41,8 @@ def deviance(model, params):
 
 
 @pytest.mark.parametrize("name", FAMILIES)
-def test_the_ends_are_those_of_the_searches(name, monkeypatch):
+def test_the_ends_are_those_of_the_searches(name, searched_for):
     """An independent way to the same ends."""
-    searches_alone(monkeypatch)
     x = _kinds()["x"][:10]
     model = getattr(sp, name).fit(x, n=[5] * 10)
     found = own.for_model(model, model._lr_searches()._lr_full_neg_ll)
@@ -375,3 +373,22 @@ def test_one_side_shown_is_the_same_in_a_two_sided_bound():
     one = model.quantile_cb([0.5], alpha_ci=0.025, bound="lower", method="lr")
     assert both[0] == pytest.approx(0.52853, abs=1e-5)
     assert one[0] == pytest.approx(both[0], rel=1e-8)
+
+
+@pytest.mark.parametrize("name", FAMILIES)
+def test_an_end_does_not_hang_on_what_else_is_asked(name):
+    """To the last bit: a band is its points each alone, in any order, and
+    the same after other bounds."""
+    model, _ = fitted(name)
+    _, found = fitted.__wrapped__(name)
+    t = np.array([3.0, 5.0, 10.0])
+    band = np.column_stack(found.band(t, None, "sf", CRIT, BOTH))
+    back = np.column_stack(found.band(t[::-1], None, "sf", CRIT, BOTH))
+    np.testing.assert_array_equal(back[::-1], band)
+    _, fresh = fitted.__wrapped__(name)
+    fresh.quantiles([0.3], None, 2.0, BOTH)
+    for i in (1, 0, 2):
+        for k, want in enumerate(((True, False), (False, True))):
+            alone = fresh.band(t[i : i + 1], None, "sf", CRIT, want)[k]
+            assert alone[0] == band[i, k]
+    assert np.all(np.isfinite(band)) and model.maximum != "local maximum"

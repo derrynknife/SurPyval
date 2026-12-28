@@ -33,7 +33,6 @@ from scipy.stats import chi2
 import surpyval as sp
 from surpyval import prior
 from surpyval._likelihood_ratio.check import UNSETTLED
-from surpyval.tests._helpers import searches_alone
 from surpyval.univariate.parametric._function_check import (
     _Surface,
     coordinate,
@@ -486,9 +485,8 @@ def test_a_level_that_holds_the_fit_is_bounded_from_the_limit():
     assert not caught
 
 
-def test_a_search_for_such_a_bound_says_it_can_be_short(monkeypatch):
+def test_a_search_for_such_a_bound_says_it_can_be_short(searched_for):
     # The same bounds where they are searched for
-    searches_alone(monkeypatch)
     model = _quietly(OUTSIDE)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -520,8 +518,9 @@ def test_a_search_for_such_a_bound_says_it_can_be_short(monkeypatch):
     ],
     ids=["quantile", "mean", "sf", "parameter"],
 )
-def test_a_bound_of_such_a_fit_says_how_to_check_it(bound, check, monkeypatch):
-    searches_alone(monkeypatch)
+def test_a_bound_of_such_a_fit_says_how_to_check_it(
+    bound, check, searched_for
+):
     found, said = _said(lambda: bound(_quietly(EIGHT)))
     assert len(said) == 1 and np.isfinite(np.ravel(found)[0])
     assert "can be short of the region's extreme: a limit of the" in said[0]
@@ -587,9 +586,8 @@ def test_another_familys_bound_there_says_it_can_be_short(monkeypatch):
     assert "starts at the fit, outside them, so it can be short" in said[0]
 
 
-def test_a_limit_is_the_fits_to_name_only_where_it_does(monkeypatch):
+def test_a_limit_is_the_fits_to_name_only_where_it_does(searched_for):
     # An unverified fit's own warning does not name the limit
-    searches_alone(monkeypatch)
     model = _quietly(EIGHT)
     model.maximum = "unverified"
     _, said = _said(lambda: model.quantile_cb(0.8, method="lr"))
@@ -623,9 +621,8 @@ def test_a_limit_is_the_fits_to_name_only_where_it_does(monkeypatch):
     ids=["quantile", "sf", "Hf", "parameter"],
 )
 def test_a_bound_of_a_fit_that_ran_off_says_it_can_be_short(
-    bound, check, monkeypatch
+    bound, check, searched_for
 ):
-    searches_alone(monkeypatch)
     model = _quietly(RAN_OFF)
     assert model.maximum == "no finite maximum"
     _, said = _said(lambda: bound(model))
@@ -679,7 +676,7 @@ def test_the_check_of_an_upper_bound_of_0_says_how_to_look(monkeypatch):
 
 
 @pytest.mark.parametrize("rows", [EIGHT, RAN_OFF], ids=["local", "ran off"])
-def test_a_function_at_time_0_is_known(rows, monkeypatch):
+def test_a_function_at_time_0_is_known(rows, request):
     model = _quietly(rows)
     for on, value in (("sf", 1.0), ("ff", 0.0), ("Hf", 0.0)):
         found, said = _said(lambda: model.cb(0.0, on=on, method="lr"))
@@ -688,7 +685,7 @@ def test_a_function_at_time_0_is_known(rows, monkeypatch):
     _, said = _said(lambda: model.cb([0.0, 8.0], on="sf", method="lr"))
     assert said == []
     # A search says it once
-    searches_alone(monkeypatch)
+    request.getfixturevalue("searched_for")
     _, said = _said(lambda: model.cb([0.0, 8.0], on="sf", method="lr"))
     assert len(said) == 1
 

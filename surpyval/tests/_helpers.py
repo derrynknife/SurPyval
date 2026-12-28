@@ -664,16 +664,3 @@ def aliased_answer(call, names):
         ), found[0]
         assert "Remove the columns from Z" in found[0], found[0]
     return out, [t for t in texts if t not in found]
-
-
-def searches_alone(monkeypatch):
-    """The likelihood-ratio bounds of a plain model by the searches alone,
-    also those that are solved directly."""
-    from surpyval.univariate.parametric import _likelihood_ratio
-
-    def none_solved(self, kind, at, alpha_ci, bound):
-        return np.zeros(0), np.ones(np.size(at), dtype=bool)
-
-    monkeypatch.setattr(
-        _likelihood_ratio.LikelihoodRatioMixin, "_lr_solved", none_solved
-    )
