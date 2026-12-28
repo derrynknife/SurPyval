@@ -143,6 +143,24 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 - Any other distribution, and the other families of Theorem 8 of `counting_peaks.rst`.
 - Parts (c) and (d) of Theorem 1 of `counting_peaks.rst` and of `ph_one_curve.rst`: the slopes of the curve, and when a top is a peak.
 
+## The non-parametric models
+
+The theorems of `docs/proofs/nonparametric.rst`. A rival is always **any probability measure**, never only a curve with steps at the failure ages. The rows, their chances and the likelihood are in
+`NonparametricData.lean`, a short file to compare with the page. The likelihood there is a product of chances and not a sum of logs, so a row with the chance 0 makes it 0, and nothing rests on what Lean takes for the log of 0.
+
+| The page | In one sentence | Theorem | File |
+| --- | --- | --- | --- |
+| **Theorem 6**, Kaplan-Meier | Of all distributions there is a best one exactly if the Kaplan-Meier estimate is above 0 at every entry. | `kaplan_meier_iff` | `KaplanMeier.lean` |
+| the same in plain words | There is none exactly if at some age every unit that is watched fails, and another enters at that age or later. | `kaplan_meier_iff_plain` | |
+| "Then the estimate is one" | Every distribution with the Kaplan-Meier curve up to the last age seen is a best answer, and there is such a distribution. | `kaplan_meier_best`, `exists_kaplan_meier` | |
+| "the shares are fixed at every failure time" | At every best answer the share of those left that fails at a failure age is `d / r`. | `best_shares` | |
+| "the product is the least upper bound and nothing reaches it" | If there is no best answer. | `lik_near`, `lik_lt_of_no_best` | |
+| from a distribution to its shares | The likelihood of any distribution is at most the product of its shares at the failure ages. | `lik_le_sharesLik` | |
+| Nelson-Aalen, Fleming-Harrington | With any failure these curves are not a best answer. | `nelson_aalen_not_best`, `fleming_harrington_not_best` | |
+
+**What these theorems do not cover.** Theorem 6: the sentence on where mass may lie between the failure ages and after the last age, beyond what `best_shares` says; and the arithmetic of a computer. The rows are those of `KaplanMeier.fit(x, c, n, tl)` with
+`c = 0` or `1`: a unit is at risk at `t` if its entry is before `t` and its age is `t` or later. That count, the estimate and SurPyval's `sf` agree on 300 random samples, a check of the definitions and no part of a proof.
+
 ## What the ceiling in SurPyval rests on
 
 Each step of `surpyval/univariate/parametric/fitters/_curve_ceiling.py` for a Weibull, and its theorem. Whoever changes the one should look at the other. `b` is the

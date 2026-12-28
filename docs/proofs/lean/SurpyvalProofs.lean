@@ -70,3 +70,5 @@ import SurpyvalProofs.SmallShapes
 import SurpyvalProofs.LargeShapes
 import SurpyvalProofs.CurvePeaks
 import SurpyvalProofs.StripKinds
+import SurpyvalProofs.NonparametricData
+import SurpyvalProofs.KaplanMeier
