@@ -1293,3 +1293,30 @@ def test_simultaneous_failure_peak_is_unit_invariant(scale):
     assert model.params[0] == pytest.approx(0.553255, abs=1e-4)
     assert model.params[1] / scale == pytest.approx(0.00225675, rel=1e-4)
     assert model.params[2] == pytest.approx(1.558401, abs=1e-4)
+
+
+@pytest.mark.parametrize("scale", [1e-3, 1.0, 1e3])
+@pytest.mark.parametrize(
+    "items",
+    [
+        [
+            [0.326, 0.326, 3.786, 4.111],
+            [0.087, 2.492, 2.836, 3.414],
+            [1.975, 4.346],
+        ],
+        [
+            [0.716, 0.716],
+            [0.13, 1.251, 1.838, 4.486],
+            [1.486, 1.672, 1.832, 9.403],
+        ],
+    ],
+)
+def test_a_refit_that_ends_at_an_infinite_likelihood_is_left_out(items, scale):
+    """The first item fails twice at one instant, and no ordinary peak is
+    found. A bootstrap's refit (``fit_anyway``) of such data has no estimates:
+    it is refused, and so counted, and not kept where its search stopped."""
+    x = np.concatenate([[*ages, ages[-1] + 0.5] for ages in items]) * scale
+    i = np.repeat(range(3), [len(ages) + 1 for ages in items])
+    c = np.concatenate([[0] * len(ages) + [1] for ages in items])
+    with fit_anyway(), pytest.raises(NoFiniteMaximumError, match="no maximum"):
+        GeneralizedRenewal.fit(x, i=i, c=c, kijima="i")

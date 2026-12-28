@@ -1040,6 +1040,10 @@ v0.37 (unreleased)
 - A model saved with ``to_dict(with_data=True)`` and read back gives every bound that the
   fit gives: the likelihood-ratio bounds of a ``GeneralizedF``, and ``quantile_cb`` of a
   ``Beta`` with ``lfp=True``, raised ``AttributeError`` (#2488).
+- ``GeneralizedRenewal``, ``ARA`` and ``ARI`` give the same answer in every unit of time
+  where an item failed twice at the same instant. In some units every search ended at an
+  infinite likelihood, and the fit stopped with "Could not find a good solution"; now the
+  ordinary peak is found, or the refusal says why there is none (#2489).
 - ``DestructiveDegradation`` with a Weibull, LogLogistic, Gamma or InverseGaussian response
   that falls along a straight line gave no usable life: the quantiles, the mean and the
   draws were ``inf``, or refused for the InverseGaussian, and bootstrap bounds ``nan`` or

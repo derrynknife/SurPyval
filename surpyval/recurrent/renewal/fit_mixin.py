@@ -535,7 +535,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
                     near = self._polish_unverified(neg_ll, near, bounds, n_obs)
                     if peak(near):
                         return near, "local maximum", answer
-            if refusal_wanted():
+            if refusal_wanted() or not self._finite_at(neg_ll, params):
                 raise NoFiniteMaximumError(
                     no_maximum_refusal(
                         type(self).__name__, answer.why, answer.advice
@@ -570,7 +570,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
             ]
             if near:
                 return min(near, key=neg_ll), "local maximum", answer
-            if refusal_wanted():
+            if refusal_wanted() or not self._finite_at(neg_ll, params):
                 raise NoFiniteMaximumError(
                     no_maximum_refusal(
                         type(self).__name__, answer.why, answer.advice
