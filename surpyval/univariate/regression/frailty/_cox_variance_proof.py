@@ -194,7 +194,12 @@ class _Solver:
         reach = 1.0 / diag_least[em.inv]
         if em.p:
             info = CoxInformation(
-                em.x, em.c, em.w, em._lin(beta) + offset, em.tie_method
+                em.x,
+                em.c,
+                em.w,
+                em._lin(beta) + offset,
+                em.tie_method,
+                sets=em.sets,
             )
             inv_t = em.inv[info.order]
             penalty = diag_least
@@ -245,7 +250,12 @@ def _in_full(
     f, jac = em.partial_likelihood(offset)
     slope = em.D - np.exp(log_u) * em.group_hazard(beta, offset)
     info = CoxInformation(
-        em.x, em.c, em.w, em._lin(beta) + offset, em.tie_method
+        em.x,
+        em.c,
+        em.w,
+        em._lin(beta) + offset,
+        em.tie_method,
+        sets=em.sets,
     )
     inv_t = em.inv[info.order]
     full = np.empty((p + G, p + G))

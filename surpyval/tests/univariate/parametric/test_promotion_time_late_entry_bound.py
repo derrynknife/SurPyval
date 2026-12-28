@@ -16,6 +16,9 @@ from scipy.stats import chi2
 import surpyval as sp
 from surpyval._likelihood_ratio import precision
 from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
+from surpyval.univariate.parametric.fitters.promotion_time_profile import (
+    shape_profile,
+)
 
 needs_mpmath = pytest.mark.skipif(
     not precision.available(),
@@ -31,7 +34,23 @@ SAMPLES = {
         [5.06, 0.73, 6.33, 2.52, 3.17, 0.35, 8.8, 4.1],
         [2.2, 0.1, 0.0, 1.9, 0.4, 0.0, 3.6, 0.0],
     ),
+    # The fit is all but a Weibull (theta and alpha without end), and near
+    # the upper end a member with a theta near 1 is likelier: the walk kept
+    # to the first and gave 1.616 or 1.704, by the processor
+    "seven": (
+        [3.16, 0.23, 3.14, 6.88, 4.92, 2.59, 14.91],
+        [2.11, 0.0, 2.09, 0.0, 0.0, 0.0, 0.0],
+    ),
+    # No late entry: the walk stopped far out, and the lower end was 0
+    "six": ([2.2, 3.0, 4.7, 6.0, 8.0, 21.6], [0.0] * 6),
 }
+
+
+def _by_the_walk_alone(monkeypatch):
+    """The ends as the walk finds them, not checked against the profile
+    worked out by itself."""
+    kind = type(sp.PromotionTime(sp.Weibull))
+    monkeypatch.setattr(kind, "_lr_profile_by_itself", lambda *_: None)
 
 
 def _least(beta, x, tl):
@@ -95,6 +114,80 @@ def test_both_ends_are_those_of_the_profile(name):
     np.testing.assert_allclose(got, _bounds(x, tl, 0.9), rtol=1e-3)
 
 
+@pytest.mark.parametrize("name", SAMPLES)
+@pytest.mark.parametrize("running", [False, True])
+def test_the_profile_worked_out_by_itself(name, running):
+    """At its own parameters the likelihood is the package's, and no scale
+    and theta near them, or far out, are more likely."""
+    x, tl = (np.array(v) for v in SAMPLES[name])
+    law = sp.PromotionTime(sp.Weibull)
+    n = np.arange(x.size) % 3 + 1
+    c = (np.arange(x.size) == x.argmax()).astype(int) * running
+    data = sp.SurpyvalData(x, c=c, n=n, tl=tl)
+    at = shape_profile(law, data)
+
+    def neg_ll(*params):
+        return float(law._neg_ll_func(data, *params, 0.0, 0.0, 1.0))
+
+    for shape in (0.3, 0.8, 1.6, 4.0):
+        least, params = at(shape)
+        assert params[1] == shape
+        if np.isfinite(params[0]):
+            assert neg_ll(*params) == pytest.approx(least, abs=1e-8)
+            alpha, _, theta = params
+            for up in (0.9, 0.999, 1.001, 1.1):
+                assert neg_ll(alpha * up, shape, theta) > least
+                assert neg_ll(alpha, shape, theta * up) > least
+        # (the hazard that it tends to, with theta alpha ** -shape held)
+        failed = c == 0
+        rate = n[failed].sum() / np.sum(n * (x**shape - tl**shape))
+        for alpha in (10.0 * x.max() * 10 ** (1 / shape), 1e4 ** (1 / shape)):
+            assert neg_ll(alpha, shape, rate * alpha**shape) >= least - 1e-8
+
+
+def test_the_profile_by_itself_of_units_that_all_enter_late():
+    """Watched for a short time at a great age, the hazard there is e^(-Q y)
+    with a y near 1 for all, which is 0 in a double at the best Q. (The
+    references are worked out at 60 digits.)"""
+    x = 1000 + np.array([0.12, 0.3, 0.41, 0.77, 1.3, 2.2, 4.9, 9.0])
+    tl = np.full(x.size, 1000.0)
+    law = sp.PromotionTime(sp.Weibull)
+    at = shape_profile(law, sp.SurpyvalData(x, tl=tl))
+    known = {
+        1e-3: 14.688952633,
+        1.0: 14.690323443,
+        30.0: 14.741431430,
+        250.0: 16.039466506,
+    }
+    for shape, least in known.items():
+        assert at(shape)[0] == pytest.approx(least, abs=1e-8)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = law.fit(x, tl=tl)
+        end = model.param_cb("beta", alpha_ci=0.1, bound="upper", method="lr")
+        deviance = 2.0 * (at(end[0])[0] - model.neg_ll())
+    assert deviance == pytest.approx(chi2.ppf(0.8, 1), rel=1e-3)
+
+
+def test_the_profile_by_itself_of_ages_far_apart():
+    """To the power of the shape these are up to 127 orders of magnitude
+    apart. (The reference is worked out at 700 digits.)"""
+    x = np.array([6.1e-4, 8.7e-4, 2.5e-3, 0.9979, 0.9982, 0.9991, 1.0])
+    tl = np.array([0.0, 0.0, 0.0, 0.9976, 0.9976, 0.9976, 0.9976])
+    data = sp.SurpyvalData(x, c=[0, 1, 0, 0, 0, 0, 0], tl=tl)
+    at = shape_profile(sp.PromotionTime(sp.Weibull), data)
+    assert at(39.0)[0] == pytest.approx(46.659663249, abs=1e-8)
+
+
+def test_no_profile_by_itself_for_other_rows_and_laws():
+    law, x = sp.PromotionTime(sp.Weibull), [1.0, 2.0, 3.0, 4.0]
+    assert shape_profile(law, sp.SurpyvalData(x)) is not None
+    assert shape_profile(law, sp.SurpyvalData(x, c=[0, 0, 0, -1])) is None
+    assert shape_profile(law, sp.SurpyvalData(x, tr=[9.0] * 4)) is None
+    gamma = sp.PromotionTime(sp.Gamma)
+    assert shape_profile(gamma, sp.SurpyvalData(x)) is None
+
+
 @needs_mpmath
 @pytest.mark.parametrize(
     "name, params",
@@ -130,6 +223,7 @@ def test_they_are_used_with_late_entry_only(offset):
 
 def test_without_mpmath_it_is_fitted_and_the_open_end_said(monkeypatch):
     monkeypatch.setitem(sys.modules, "mpmath", None)
+    _by_the_walk_alone(monkeypatch)
     x, tl = SAMPLES["five"]
     model = sp.PromotionTime(sp.Weibull).fit(x, tl=tl)
     with pytest.warns(RuntimeWarning, match="Install mpmath"):
@@ -146,6 +240,7 @@ def test_a_side_in_no_more_looks_than_it_may(monkeypatch):
     x = [14.03, 6.33, 10.25, 5.13, 5.4]
     tl = [1.17, 0.0, 0.0, 0.0, 0.0]
     law = sp.PromotionTime(sp.Weibull)
+    _by_the_walk_alone(monkeypatch)
     far = [0]
     look = LikelihoodRatioSearches._lr_raw_neg_ll
 
@@ -193,6 +288,7 @@ def test_an_end_does_not_depend_on_the_level_asked_first(monkeypatch):
     x = [7.68, 16.72, 5.55, 6.07, 10.11, 2.12, 6.99, 2.04]
     tl = [0.0, 0.0, 2.64, 1.23, 0.3, 0.0, 0.0, 0.54]
     law = sp.PromotionTime(sp.Weibull)
+    _by_the_walk_alone(monkeypatch)
     monkeypatch.setattr(type(law), "_LR_FAR_LOOKS", (1_500, 1_500))
 
     def ask(levels):

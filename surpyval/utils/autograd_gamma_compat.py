@@ -870,6 +870,10 @@ def log_gamma_ratio(y: Boxable, a: Boxable) -> Boxable:
     shifted = 0.0
     for _ in range(int(_ASYMPTOTIC_FROM)):
         below = z < _ASYMPTOTIC_FROM
+        if not np.any(below):
+            # Each later step would add 0 to the value and to every
+            # derivative. (A comparison gives plain numbers, not a box.)
+            break
         z_safe = anp.where(below, z, 1.0)
         shifted = shifted + anp.where(below, anp.log1p(a / z_safe), 0.0)
         z = anp.where(below, z + 1.0, z)

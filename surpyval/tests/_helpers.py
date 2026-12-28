@@ -494,7 +494,7 @@ def ks_distance(draws, ff):
 MONOTONE_SLACK = 1e-9
 
 
-def ks_distance_bracketed(draws, ff, start=64):
+def ks_distance_bracketed(draws, ff, start=64, band=0.0):
     """:func:`ks_distance`, the supremum over every time, with ``ff``
     evaluated at only as many times as it takes to know it.
 
@@ -517,6 +517,11 @@ def ks_distance_bracketed(draws, ff, start=64):
     that make the computed ``ff`` fall back by an ulp or two, and the
     values it does evaluate are checked to be in order to within half of
     that, so the assumption that makes the bound hold is itself tested.
+
+    With a ``band``, for a test that asks only whether the distance is
+    within it, the search ends as soon as every bracket is: the result is
+    then the largest gap met, and the distance is somewhere from that to the
+    band. A distance beyond the band is found in full, as without one.
     """
     finite = np.sort(draws[np.isfinite(draws)])
     times, counts = np.unique(finite, return_counts=True)
@@ -556,7 +561,7 @@ def ks_distance_bracketed(draws, ff, start=64):
         cell = np.searchsorted(at, todo)
         lo = F[at[cell - 1]] - MONOTONE_SLACK
         hi = F[at[cell]] + MONOTONE_SLACK
-        open_ = np.maximum(e[todo] - lo, hi - e[todo]) > D
+        open_ = np.maximum(e[todo] - lo, hi - e[todo]) > max(D, band)
         if not open_.any():
             return D
         # halve each bracket that may hold the supremum at the middle of

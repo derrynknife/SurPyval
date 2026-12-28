@@ -423,9 +423,11 @@ def test_rmtl_past_half_short_of_tau_is_refused(monkeypatch, n_short, refused):
     from surpyval.utils.no_maximum import BootstrapRefitWarning
 
     model = CompetingRisks.fit(X, E)
-    script_resamples(
-        monkeypatch, without(11, len(X), n_with=8 - n_short, n_without=n_short)
-    )
+    resamples = without(11, len(X), n_with=8 - n_short, n_without=n_short)
+    # (one that is not the data again: refits all of one resample have no
+    # spread, #2505)
+    resamples[-1] = np.where(np.arange(len(X)) == 2, 1, np.arange(len(X)))
+    script_resamples(monkeypatch, resamples)
     with pytest.warns(BootstrapRefitWarning) as caught:
         res = model.rmtl(
             "a", tau=11.5, method="bootstrap", n_boot=8, random_state=0
@@ -442,6 +444,21 @@ def test_rmtl_past_half_short_of_tau_is_refused(monkeypatch, n_short, refused):
         assert np.isfinite([res["lower"], res["upper"]]).all()
         assert not refusal
         assert any("4 of the 8 resamples stop short" in m for m in messages)
+
+
+def test_rmtl_of_one_resample_has_no_bound(monkeypatch):
+    # 4 of 8 resamples stop short of tau, and the others are the data
+    from surpyval.tests._helpers import script_resamples, without
+
+    model = CompetingRisks.fit(X, E)
+    script_resamples(monkeypatch, without(11, len(X), n_with=4, n_without=4))
+    with pytest.warns(UserWarning, match="one and the same") as caught:
+        res = model.rmtl(
+            "a", tau=11.5, method="bootstrap", n_boot=8, random_state=0
+        )
+    assert np.isnan([res["lower"], res["upper"]]).all()
+    assert len(caught) == 1
+    assert "Use a smaller tau, or method='wald'" in str(caught[0].message)
 
 
 def test_rmtl_names_why_other_refits_failed(monkeypatch):
@@ -466,7 +483,10 @@ def test_rmtl_names_why_other_refits_failed(monkeypatch):
 
     monkeypatch.setattr(module, "aalen_johansen_rmtl", once_singular)
     model = CompetingRisks.fit(X, E)
-    script_resamples(monkeypatch, without(11, len(X), n_with=6, n_without=2))
+    resamples = without(11, len(X), n_with=6, n_without=2)
+    # (one that is not the data again, as above)
+    resamples[-1] = np.where(np.arange(len(X)) == 2, 1, np.arange(len(X)))
+    script_resamples(monkeypatch, resamples)
     with pytest.warns(BootstrapRefitWarning) as caught:
         model.rmtl("a", tau=11.5, method="bootstrap", n_boot=8, random_state=0)
     (said,) = [

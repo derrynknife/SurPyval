@@ -656,6 +656,9 @@ side.
             return "worked out directly, no search"
         ended = getattr(getattr(self._model, "res", None), "success", None)
         if ended is None:
+            saved = getattr(self._model, "_saved_how_found", None) or {}
+            ended = saved.get("settled")
+        if ended is None:
             return "no likelihood: check() says what is known"
         settled = "settled" if ended else "did not settle"
         return f"found by a search ({how}), which {settled}"

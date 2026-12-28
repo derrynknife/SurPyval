@@ -157,7 +157,10 @@ class LogLogistic_(OptimisedFitMixin, ParametricFitter):
             # underflowed.
             return self._offset_seed(data)
         with starting_point():
-            start = self._fit_from_surpyval_data(data, how="MPP").params
+            # (named: the start of the search, whatever the plots' default)
+            start = self._fit_from_surpyval_data(
+                data, how="MPP", heuristic="Nelson-Aalen"
+            ).params
         return np.asarray(start, dtype=float)
 
     @staticmethod

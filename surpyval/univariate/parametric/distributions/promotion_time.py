@@ -278,6 +278,15 @@ class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
             and bool(onp.any(onp.asarray(tl, dtype=float) > self.support[0]))
         )
 
+    def _lr_profile_by_itself(self, data: SurpyvalData) -> tuple | None:
+        """The parameter whose likelihood-ratio interval is checked against
+        its profile worked out by itself, and that profile: a Weibull F0's
+        shape (``fitters.promotion_time_profile``), or ``None``."""
+        from ..fitters.promotion_time_profile import shape_profile
+
+        profile = shape_profile(self, data)
+        return None if profile is None else (1, profile)
+
     def _mp_log_sf(self, x: Any, *params: Any) -> Any:
         *law, theta = params
         return mp_log_value(-theta * mp_exp(self.latency._mp_log_ff(x, *law)))

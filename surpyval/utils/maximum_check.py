@@ -559,6 +559,9 @@ STATUSES = {
 
 #: In place of a theorem that cannot be looked up
 _NO_DATA = "not known, as the model was saved without its data"
+_NOT_SAID = "not known, as the saved model does not say how it was fitted"
+#: (both were known when it was fitted)
+_NOT_LOOKED_UP = (_NO_DATA, _NOT_SAID)
 
 
 #: What some proofs rest on besides
@@ -569,6 +572,12 @@ def _grounds(theorem: str) -> str:
     """How a claim is known, in words: *proven* only by a theorem."""
     if theorem == _NO_DATA:
         return "as was found when it was fitted"
+    if theorem == _NOT_SAID:
+        # (nor is it known whether there was one to name)
+        return (
+            "though the saved model does not say by what proof, or whether "
+            "one is written"
+        )
     if theorem:
         if not is_read(theorem):
             return "written, not read yet"
@@ -808,7 +817,7 @@ class MaximumCheck:
             of_both = self.exists_theorem is None
             by = self.theorem if of_both else str(self.exists_theorem)
             there_is += f", {_grounds(by)}"
-            if by not in ("", _NO_DATA, self.theorem):
+            if by not in ("", *_NOT_LOOKED_UP, self.theorem):
                 there_is += f" ({by})"
         equations = self.measure == "estimating equations"
         a_best = "A root exists    " if equations else "A best one exists"
@@ -1281,6 +1290,8 @@ def existence_in_words(model: Any) -> str:
     if known.exists is None or measure is None:
         return "not known"
     theorem = _with_theorem(model, measure, known).theorem
+    if not theorem and _of_an_older_version(model):
+        theorem = _NOT_SAID
     grounds = _grounds(theorem).split(":")[0]
     return f"{'yes' if known.exists else 'no'}, {grounds}"
 
@@ -1354,7 +1365,7 @@ def maximum_check(model: Any) -> MaximumCheck:
         short or model.maximum == "no finite maximum"
     ):
         answer = replace(answer, why=_both(_STOPPED_SHORT, answer.why))
-    return replace(answer, measure=measure)
+    return replace(_older(answer, model), measure=measure)
 
 
 def _with_theorem(model: Any, measure: str, known: Existence) -> Existence:
@@ -1402,7 +1413,27 @@ def _theorem(model: Any, measure: str) -> str:
             named = _function(entry.theorem)(model)
             if named:
                 return str(named)
-    return ""
+    return _NOT_SAID if _of_an_older_version(model) else ""
+
+
+def _of_an_older_version(model: Any) -> bool:
+    """Whether ``model`` was read from a dictionary that does not say how the
+    fit was found: there can be a theorem that is not known of it here."""
+    says = getattr(model, "_saved_how_found", {})
+    return bool(getattr(model, "_read_back", False)) and says is None
+
+
+def _older(answer: MaximumCheck, model: Any) -> MaximumCheck:
+    """``answer``, and where a model of an older version has no theorem for
+    it, that none is known here, and not that none is written."""
+    if answer.status == "not known" or not _of_an_older_version(model):
+        return answer
+    theorem, by = answer.theorem or _NOT_SAID, answer.exists_theorem
+    return replace(
+        answer,
+        theorem=theorem,
+        exists_theorem=by if by is None else by or _NOT_SAID,
+    )
 
 
 def _slow(model: Any, measure: str) -> MaximumCheck:
@@ -1530,8 +1561,9 @@ def _of_every_part(theorems: "dict[Any, str]") -> str:
     named = set(theorems.values())
     if "" in named or len(named) == 1:
         return "" if "" in named else named.pop()
-    if _NO_DATA in named:
-        return _NO_DATA
+    for lost in _NOT_LOOKED_UP:
+        if lost in named:
+            return lost
     return "; ".join(f"of {name!r}, {by}" for name, by in theorems.items())
 
 

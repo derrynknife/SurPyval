@@ -335,7 +335,7 @@ Using the gun violence data from `Kaggle <https://www.kaggle.com/jameslko/gun-vi
 
     # Inverse the data to get the maximum
     model = surv.Weibull.fit(1./x)
-    model.plot()
+    model.plot(heuristic='Nelson-Aalen')
 
 .. image:: images/applications-crime-1.png
     :align: center
@@ -345,8 +345,8 @@ It is worth remembering that since we have taken the reciprocal, it is the lower
 .. code:: python
 
     # Inverse the data to get the maximum
-    mpp_model = surv.Weibull.fit(1./x, how='MPP', offset=True)
-    mpp_model.plot()
+    mpp_model = surv.Weibull.fit(1./x, how='MPP', heuristic='Nelson-Aalen', offset=True)
+    mpp_model.plot(heuristic='Nelson-Aalen')
 
 .. image:: images/applications-crime-2.png
     :align: center

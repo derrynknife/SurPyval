@@ -16,6 +16,7 @@ resampled items by hand (the public ``fit``, on the same draws), and the
 interval against the percentile interval of those fits.
 """
 
+import copy
 import json
 import pickle
 import re
@@ -44,6 +45,7 @@ from surpyval.tests.univariate.joint._fleet import (
 )
 from surpyval.univariate.joint import _bounds
 from surpyval.univariate.joint import _likelihood as lk
+from surpyval.univariate.joint import joint_ph
 from surpyval.univariate.joint.joint_model import reported_params
 from surpyval.univariate.joint.joint_ph import likelihood_parts
 
@@ -166,8 +168,11 @@ def test_a_point_next_to_another_is_worth_what_it_is_alone(model, monkeypatch):
     whole.clear()
     together = [region.neg_ll(at) for at in points]
     assert len(whole) <= 7
-    whole.clear()
+    # (and another: that one keeps what it has given)
     monkeypatch.setattr(_bounds, "_NEAR", 0.0)
+    del model.__dict__["_lr_region"]
+    region = _bounds.region(model)
+    whole.clear()
     alone = [region.neg_ll(at) for at in points[1:] + points[:1]]
     assert len(whole) == len(points)
     np.testing.assert_allclose(
@@ -664,6 +669,61 @@ def test_the_cif_bounds(causes):
     )
 
 
+def test_a_point_asked_again_has_the_same_likelihood_to_the_last_bit():
+    # A point next to the last one has its modes searched for from there, and
+    # its last digits with them: 19 of these 60 points gave another number
+    # after other points, or asked twice running
+    from surpyval.tests._helpers import fresh_conformance_fit
+
+    model = fresh_conformance_fit("WeibullJointPH[value+slope]")
+    region = _bounds.region(model)
+    fit = np.array(region.params)
+    rng = np.random.default_rng(4)
+    for _ in range(60):
+        point = fit * (1 + 0.004 * rng.normal(size=fit.size))
+        beside = point * (1 + 0.002 * rng.normal(size=fit.size))
+        first = region.neg_ll(point)
+        assert region.neg_ll(point) == first
+        for other in (beside, fit * 1.05, fit):
+            region.neg_ll(other)
+            assert region.neg_ll(point) == first
+    # it is the region's own: no saved model, copy or other region has it
+    region.neg_ll(fit)
+    assert _bounds.region(model) is region
+    for other in (copy.deepcopy(model), pickle.loads(pickle.dumps(model))):
+        assert "_lr_region" not in other.__dict__
+    assert "_lr_region" not in str(model.to_dict())
+
+
+def test_a_likelihood_whose_modes_were_not_found_is_not_kept(monkeypatch):
+    # a search counts those (``guard_count``), each time that it asks
+    from surpyval.univariate.joint import _likelihood
+
+    count = [0]
+    monkeypatch.setattr(_likelihood, "unsettled_searches", lambda: count[0])
+
+    def likelihood(theta):
+        count[0] += int(theta[0] > 1)
+        return theta[0]
+
+    kept = _bounds._Kept(likelihood)
+    for _ in range(2):
+        assert [kept([0.5]), kept([2.0])] == [0.5, 2.0]
+    assert count[0] == 2
+
+
+def test_likelihoods_kept_are_let_go_by_the_half(monkeypatch):
+    monkeypatch.setattr(_bounds, "_KEPT", 3)
+    kept = _bounds._Kept(np.sum)
+    for k in range(8):
+        kept.put(bytes([k]), float(k))
+        assert kept.get(bytes([k])) == k
+    assert [kept.get(bytes([k])) for k in range(8)] == [
+        *[None] * 3,
+        *[3.0, 4.0, 5.0, 6.0, 7.0],
+    ]
+
+
 def test_the_likelihood_does_not_depend_on_the_point_asked_before():
     # Each item's mode is searched from its mode at the fit, whatever was
     # asked for before (#1964). It was searched from the last point's: from
@@ -1061,9 +1121,20 @@ def test_a_fit_with_a_mode_not_found_is_not_verified(data, monkeypatch):
     # (no search is as near as this asks)
     monkeypatch.setattr(lk, "_SETTLED", -1.0)
     monkeypatch.setattr(lk, "_SETTLED_SHARE", 0.0)
+    # (nor are the ends looked at where a search can run off to, as for any
+    # fit that is not verified: 98% of the time, and nothing is found there.
+    # test_joint_ends.py is about those)
+    looked = []
+
+    def no_end(model, arrays, answer, kept, *_):
+        looked.append(answer[3])
+        return answer, kept
+
+    monkeypatch.setattr(joint_ph, "_towards_an_end", no_end)
     with warnings.catch_warnings(record=True) as rec:
         warnings.simplefilter("always")
         fit = WeibullJointPH.fit(**data)
     assert fit.maximum == "unverified"
     said = [str(r.message) for r in rec]
     assert sum("own path parameters did not settle" in s for s in said) == 1
+    assert looked and set(looked) == {"unverified"}

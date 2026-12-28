@@ -6,8 +6,9 @@ time in the state (a semi-Markov model)."""
 from __future__ import annotations
 
 import warnings
+from contextlib import suppress
 from dataclasses import replace
-from typing import Any
+from typing import Any, Callable
 
 import numpy as np
 import numpy.typing as npt
@@ -18,7 +19,7 @@ from surpyval.multistate._entry import (
     refuses_surpyval_data,
 )
 from surpyval.multistate._hazards import TransitionHazards
-from surpyval.multistate._starts import every_start_active
+from surpyval.multistate._starts import every_start_active, one_search
 from surpyval.multistate.parametric import (
     ParametricMultiState,
     ParametricMultiStateRegression,
@@ -28,6 +29,7 @@ from surpyval.multistate.parametric import (
     _lows,
 )
 from surpyval.serialisation import require_model_tag, stamp_schema, to_native
+from surpyval.univariate.parametric.distributions.weibull import Weibull
 from surpyval.utils.dataframe import fit_from_columns, named_columns
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
@@ -131,6 +133,51 @@ def _exponential_starts(pdata: Any, fitters: list) -> list:
     return out
 
 
+def _of_one_search(make: Callable[[], list], first: list) -> list:
+    """The starting models (``make``) by the constant intensities where the
+    first search for them ends, in a list, or an empty one where they are the
+    ``first`` again: with the higher ones that further searches find the fit
+    can come to a lower end."""
+    try:
+        with one_search(), ignoring_warnings():
+            out = make()
+    except _NOT_MADE:
+        return []
+    if all(
+        np.allclose(a.params, b.params, rtol=1e-6, atol=0.0)
+        for a, b in zip(out, first)
+    ):
+        return []
+    return [out]
+
+
+def _counted_starts(spells: Any, fitters: list, Z: Any) -> list:
+    """Each transition's starting model by its moves in the ``spells``: its
+    distribution (with covariates, the regression on up to 20 of their rows)
+    fitted to the quantiles of the exponential with the rate of the moves over
+    the time in its state, one move in a hundred spans where there is none."""
+    entry = np.where(np.isfinite(spells.tl), spells.tl, 0.0)
+    span = float(spells.x.max() - entry.min()) or 1.0
+    if Z is not None:
+        rows = Z.drop_duplicates().sort_values(list(Z.columns))
+        some = np.linspace(0, len(rows) - 1, min(len(rows), 20))
+        rows = rows.iloc[some.round().astype(int)]
+    tm, out = spells.tm, []
+    for fitter, g, h in zip(fitters, tm.from_index(), tm.to_index()):
+        here = spells.g == g
+        stay = float(np.sum((spells.x - entry)[here]))
+        moves = np.count_nonzero(here & (spells.h == h))
+        rate = moves / stay if stay > 0 and moves else 0.01 / span
+        x = -np.log1p(-(np.arange(1, 41) - 0.5) / 40.0) / rate
+        if Z is None:
+            out.append(fitter.fit(x=x))
+            continue
+        each = np.repeat(np.arange(len(rows)), x.size)
+        at = rows.iloc[each].reset_index(drop=True)
+        out.append(fitter.fit(x=np.tile(x, len(rows)), Z=at))
+    return out
+
+
 def _regression_starts(pdata: Any, fitters: list, names: list) -> list:
     """Each transition's starting regression: fitted to the quantiles of
     the exponential with the intensity, for each of up to 20 of the
@@ -174,6 +221,20 @@ def _regression_starts(pdata: Any, fitters: list, names: list) -> list:
         found += aliased
     warn_collected(found, "in the fit of each transition")
     return out
+
+
+def _of_the_spells(pdata: Any, spells: Any, units: list, names: list) -> Any:
+    """The covariates (a table, by their ``names``) of each of the ``spells``
+    of the visits ``pdata``: those of its unit (``units``) at the last visit
+    before it ends."""
+    import pandas as pd
+
+    out = np.empty((spells.x.size, pdata.Z.shape[1]))
+    for k, (unit, end) in enumerate(zip(units, spells.x)):
+        rows = np.flatnonzero(pdata.unit == unit)
+        before = int(np.count_nonzero(pdata.x[rows] < end))
+        out[k] = pdata.Z[rows[max(before - 1, 0)]]
+    return pd.DataFrame(out, columns=list(names))
 
 
 def _patterns(pdata: Any) -> tuple[npt.NDArray, npt.NDArray]:
@@ -503,31 +564,103 @@ def _same(one: float, other: float) -> bool:
     return abs(one - other) <= 10.0 * PANEL_TOL * (1.0 + abs(other))
 
 
-#: The most calls of the likelihood of a search that a doubt of the first
-#: calls for, in those that the first took.
+#: What a search raises that cannot be made from its start.
+_NOT_MADE = (ValueError, ArithmeticError)
+#: The most work of a search that a doubt calls for on the reset clock, in what
+#: the first took.
 _AS_MUCH_AGAIN = 2
+#: On the forward clock the most of the first search and of the whole fit, in
+#: what the first took on its first two grids. (One that runs off could go on
+#: for minutes after them, on ever finer grids, for a thousandth of the
+#: log-likelihood.)
+_OF_THE_FIRST, _OF_ALL = 1.25, 1.5
+#: Of each further search there, at least this much: a few seconds.
+_AT_LEAST = 500_000
 
 
 class _Work:
-    """How often a search calls its likelihood, and the ``most`` that it may
-    (``None``: as often as it takes)."""
+    """The work of a search, its calls of the likelihood by the nodes of the
+    grid at each (1 without a grid), and the ``most`` that it may be
+    (``None``: as much as it takes). With ``ends`` the search after its first
+    two grids is given an end (:meth:`first_done`)."""
 
-    def __init__(self, most: "int | None" = None) -> None:
-        self.calls, self.most = 0, most
+    def __init__(self, most: "int | None" = None, ends: bool = False) -> None:
+        self.done, self.two, self.most, self.ends = 0, 0, most, ends
 
     def count(self, lik: Any) -> Any:
-        """``lik``, its calls counted."""
+        """``lik``, its work counted."""
         neg_ll = lik.neg_ll
 
         def counted(models: list) -> float:
-            self.calls += 1
+            nodes = getattr(lik, "nodes", None)
+            self.done += 1 if nodes is None else int(nodes.size)
             return neg_ll(models)
 
         lik.neg_ll = counted
         return lik
 
+    def first_done(self) -> None:
+        """The searches on the first two grids are made."""
+        if self.ends:
+            self.two = self.done
+            self.most = int(_OF_THE_FIRST * self.done)
+
     def spent(self) -> bool:
-        return self.most is not None and self.calls >= self.most
+        return self.most is not None and self.done >= self.most
+
+    def for_others(self) -> int:
+        """The most work of the searches after this one: of each of them on
+        the reset clock, of all on the forward one (:meth:`after`)."""
+        if self.ends:
+            return int(_OF_ALL * (self.two or self.done)) - self.done
+        return _AS_MUCH_AGAIN * self.done
+
+    def after(self, others: list) -> "_Work":
+        """The work of one more search after the ``others``."""
+        most = self.for_others()
+        if self.ends:
+            most -= sum(one.done for one in others)
+            most = max(most, _AT_LEAST)
+        return _Work(most)
+
+
+def _the_lost_rates(
+    model: Any,
+    t: npt.NDArray,
+    rates: npt.NDArray,
+    Hf: Callable[[npt.NDArray], npt.NDArray],
+) -> npt.NDArray:
+    """``rates``, the hazards of ``model`` at the times ``t``, with those that
+    a Weibull law lost found from its cumulative hazard (``Hf(k)``, of the
+    times ``t[k]``).
+
+    Where a Weibull law runs off (``alpha`` near 1e300, ``beta`` near 1e-28),
+    ``beta / alpha`` is 0 and the power that it multiplies infinite, so the
+    product is not a number, though the law and its cumulative hazard ``H``
+    are: the hazard is ``beta / t * H``, with proportional hazards and
+    accelerated failure times as without covariates (at 0, infinite with
+    ``beta`` below 1 and 0 above it). Every other law's ``nan`` is kept, and
+    refused by who asked."""
+    lost = np.flatnonzero(np.isnan(rates) & (t >= 0))
+    if not lost.size:
+        return rates
+    if getattr(model, "dist", None) is not Weibull:
+        return rates
+    kind = getattr(model, "kind", None)
+    if kind is None:
+        plain = model.gamma == 0 and model.lfp_p == 1 and model.f0 == 0
+        if not plain:
+            return rates
+    elif kind not in ("Proportional Hazard", "Accelerated Failure Time"):
+        return rates
+    params = model.params if kind is None else model.dist_params
+    out = rates.copy()
+    beta = float(params[1])
+    later = lost[t[lost] > 0]
+    out[lost] = np.inf if beta < 1 else 0.0
+    # (in this order: beta / t can be past the largest number)
+    out[later] = beta * np.asarray(Hf(later), dtype=float) / t[later]
+    return out
 
 
 def _on_its_grid(
@@ -550,12 +683,12 @@ def _on_its_grid(
 
     steps = SEARCH_STEPS
     best, least = models, np.inf
-    before = models
+    before, lost = models, False
     lik.plan(models)
     # (the second grid is searched twice: a search that stops at a step of the
     # likelihood can get on from there)
     for search in range(_GRIDS + 1):
-        if search == 2:
+        if search == 2 and not lost:
             lik.plan(before)
         before = models
         joint = _joint.fit(
@@ -568,6 +701,8 @@ def _on_its_grid(
             steps=steps,
             spent=work.spent,
         )
+        if search == 2:
+            work.first_done()
         stopped = joint.steps >= steps
         # (what is left of them, for the searches from its answer)
         steps = max(steps - joint.steps, _LAST_STEPS)
@@ -576,12 +711,19 @@ def _on_its_grid(
         value = float(lik.neg_ll(models))
         if value < least:
             best, least = models, value
-        if _same(value, joint.neg_ll) or work.spent():
+        # (the grid of its start did not see that nothing seen has a chance
+        # there: again from the last answer that has one, on the grid that
+        # sees it; and nothing comes of a start that has none)
+        lost = not np.isfinite(value)
+        if lost and joint.steps > 0 and not work.spent():
+            models = best if np.isfinite(least) else before
+            continue
+        if lost or _same(value, joint.neg_ll) or work.spent():
             break
         # (nor for ever after an answer that runs off)
         if search >= 2 and stopped:
             break
-    if least < value - 1e-6:
+    if lost or least < value - 1e-6:
         models = best
         lik.plan(models)
     return models, steps
@@ -658,7 +800,13 @@ class _PanelFit:
 
         def hazard(m: Any, t: npt.NDArray, rate: bool, p: int) -> Any:
             t = np.asarray(t, dtype=float)
-            return np.asarray(Hf(m, t.ravel(), rows[p], rate)).reshape(t.shape)
+            at, z = t.ravel(), rows[p]
+            out = np.asarray(Hf(m, at, z, rate), dtype=float)
+            if rate:
+                out = _the_lost_rates(
+                    m, at, out, lambda k: Hf(m, at[k], z, False)
+                )
+            return out.reshape(t.shape)
 
         if clock == "reset":
             _check_reset(
@@ -712,7 +860,12 @@ class _PanelFit:
             model: Any, t: npt.NDArray, p: npt.NDArray, rate: bool
         ) -> npt.NDArray:
             f = model.hf if rate else model.Hf
-            return np.asarray(f(t, rows[p]), dtype=float)
+            out = np.asarray(f(t, rows[p]), dtype=float)
+            if rate:
+                out = _the_lost_rates(
+                    model, t, out, lambda k: model.Hf(t[k], rows[p[k]])
+                )
+            return out
 
         return hazard
 
@@ -806,6 +959,117 @@ class _PanelFit:
             )
             joint = _constant_rates.prove_joint(joint, gap)
         return joint
+
+    @classmethod
+    def _searched(
+        cls,
+        pdata: Any,
+        fitters: list,
+        clock: str,
+        rates: Callable[[], list],
+        middle: Callable[[], list],
+        max_moves: int,
+        alone: "list | None",
+    ) -> Any:
+        """The joint fit from the starting models by constant intensities
+        (``rates``; the transitions' own fits, ``alone``, where the likelihood
+        is their product), or a higher one from another start: from the
+        intensities where the first search for them ends, if further searches
+        have changed them, and from ``middle`` where that leaves a doubt."""
+        found: list = []
+        every = every_start_active()
+        ends = clock == "forward" and not every
+
+        def search(start: list, work: _Work) -> None:
+            with collecting_warnings() as said:
+                joint = cls._search(
+                    pdata, fitters, clock, start, max_moves, alone, work
+                )
+            if work.spent() and ends and joint.maximum in PASSED_CHECKS:
+                # (on its way to a peak, where the checks can pass before it
+                # is there: it goes on to its end; one whose checks do
+                # not pass there is stopped, and says so. One that cannot go on
+                # stays where it is)
+                with suppress(*_NOT_MADE), collecting_warnings() as more:
+                    joint = cls._search(
+                        pdata, fitters, clock, joint.models, max_moves, alone
+                    )
+                    said = more
+            found.append((joint, said))
+
+        start = alone if alone and not cls._regression else rates()
+        starts = [start]
+        once = alone is not None or estimates_only_active()
+        if not once:
+            # (first: the others are given an end by its work)
+            starts = _of_one_search(rates, start) + starts
+        # (a clean stop is seldom beaten: maximum_check() asks, and then each
+        # search is made to its end)
+        first = _Work(ends=ends)
+        # (one that cannot be made takes nothing from another)
+        with suppress(*(_NOT_MADE if len(starts) > 1 else ())):
+            search(starts[0], first)
+        others: list = []
+
+        def another(start: list) -> None:
+            others.append(_Work() if every else first.after(others))
+            search(start, others[-1])
+
+        for other in starts[1:]:
+            with suppress(*(_NOT_MADE if found else ())):
+                another(other)
+        doubt = all(one.maximum not in PASSED_CHECKS for one, _ in found)
+        if not once and (doubt or every):
+            for other in middle():
+                with suppress(*_NOT_MADE):
+                    another(other)
+        # (the first, but for one that is higher: and an ordinary answer, where
+        # the first is one, as a fit that runs off says nothing of the hazards)
+        joint, said = found[0]
+        above = joint.neg_ll  # (of an end that is higher, and passed over)
+        for beside in found[1:]:
+            if not beside[0].neg_ll < joint.neg_ll - 1e-6:
+                continue
+            if (
+                beside[0].maximum in PASSED_CHECKS
+                or joint.maximum not in PASSED_CHECKS
+            ):
+                joint, said = beside
+            else:
+                above = min(above, beside[0].neg_ll)
+        higher = joint.neg_ll - above
+        if higher > 1e-6 and joint.maximum == reached(True):
+            joint = replace(joint, maximum="local maximum")
+            _warn_beside(higher)
+        for w in said:
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+        return joint
+
+    @classmethod
+    def _middle_starts(
+        cls, spells: Any, fitters: list, clock: str, Z: Any = None
+    ) -> list:
+        """Another start of the search, in a list: each distribution fitted
+        to the moves put half way between the visits (``spells``), whose
+        shapes are nearer the answer's than an exponential's. Where some
+        transition has no such fit (a move never seen, one time of all the
+        moves), all start from the rate of their moves over the time in their
+        state. Empty where the distributions have no shape."""
+        if _constant_rates.constant_fitters(fitters):
+            return []
+        fit = cls._fit_transitions  # type: ignore[attr-defined]
+        tm = spells.tm
+        rows = np.zeros((spells.x.size, 0)) if Z is None else Z
+        with fit_anyway(), quiet_maximum_warnings(), ignoring_warnings():
+            try:
+                models = fit(spells, rows, fitters, clock)
+                return [[models[pair] for pair in tm.transitions]]
+            except _NOT_MADE:
+                pass
+            try:
+                return [_counted_starts(spells, fitters, Z)]
+            except _NOT_MADE:
+                return []
 
     def _refit_panel(self, pdata: Any) -> Any:
         """The model fitted again, as it was, to the visits ``pdata``
@@ -1431,48 +1695,15 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
         cls._likelihood(pdata, fitters, clock)  # (its refusals first)
         _answers.refuse_lives(cls, pdata.tm, clock, fitters, pdata, None)
         alone = _constant_rates.one_way_fits(pdata, fitters, clock)
-        found: list = []
-
-        def search(start: list, work: _Work) -> str:
-            with collecting_warnings() as said:
-                joint = cls._search(
-                    pdata, fitters, clock, start, max_moves, alone, work
-                )
-            found.append((joint, said))
-            return joint.maximum
-
-        first = _Work()
-        doubt = (
-            search(alone or _exponential_starts(pdata, fitters), first)
-            not in PASSED_CHECKS
+        joint = cls._searched(
+            pdata,
+            fitters,
+            clock,
+            lambda: _exponential_starts(pdata, fitters),
+            lambda: cls._middle_starts(spells, fitters, clock),
+            max_moves,
+            alone,
         )
-        # (a clean stop is seldom beaten: maximum_check() asks, and then the
-        # search is made to its end)
-        most = None if every_start_active() else _AS_MUCH_AGAIN * first.calls
-        if alone is None and not estimates_only_active():
-            if doubt or every_start_active():
-                for start in cls._middle_starts(spells, fitters, clock):
-                    search(start, _Work(most))
-        # (the first, but for one that is higher: and an ordinary answer, where
-        # the first is one, as a fit that runs off says nothing of the hazards)
-        joint, said = found[0]
-        above = joint.neg_ll  # (of an end that is higher, and passed over)
-        for other in found[1:]:
-            if not other[0].neg_ll < joint.neg_ll - 1e-6:
-                continue
-            if (
-                other[0].maximum in PASSED_CHECKS
-                or joint.maximum not in PASSED_CHECKS
-            ):
-                joint, said = other
-            else:
-                above = min(above, other[0].neg_ll)
-        higher = joint.neg_ll - above
-        if higher > 1e-6 and joint.maximum == reached(True):
-            joint = replace(joint, maximum="local maximum")
-            _warn_beside(higher)
-        for w in said:
-            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
         out = cls()
         out.transitions = pdata.tm
         out.models = dict(zip(pdata.tm.transitions, joint.models))
@@ -1490,27 +1721,6 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
         out._check_truncation()
         out._check_moves()
         return out
-
-    @classmethod
-    def _middle_starts(cls, spells: Any, fitters: list, clock: str) -> list:
-        """Another start of the search, in a list: each distribution fitted
-        to the moves put half way between the visits (``spells``), whose
-        shapes are nearer the answer's than an exponential's; empty where
-        there is no such fit (a move never seen, one time of all the moves),
-        or the distributions have no shape."""
-        if _constant_rates.constant_fitters(fitters):
-            return []
-        try:
-            with (
-                fit_anyway(),
-                quiet_maximum_warnings(),
-                ignoring_warnings(),
-            ):
-                Z = np.zeros((spells.x.size, 0))
-                models = cls._fit_transitions(spells, Z, fitters, clock)
-        except (ValueError, ArithmeticError):
-            return []
-        return [[models[pair] for pair in spells.tm.transitions]]
 
     # -- serialisation ------------------------------------------------------
 
@@ -2022,11 +2232,24 @@ class ParametricPanelMultiStateRegression(
     ) -> ParametricPanelMultiStateRegression:
         from surpyval.multistate import _panel_likelihood as pl
 
-        spells = pl.midpoint_spells(pdata)
+        units: list = []
+        spells = pl.midpoint_spells(pdata, units)
         cls._likelihood(pdata, fitters, clock)  # (its refusals first)
         alone = _constant_rates.one_way_fits(pdata, fitters, clock, names)
-        starts = _regression_starts(pdata, fitters, names)
-        joint = cls._search(pdata, fitters, clock, starts, max_moves, alone)
+        joint = cls._searched(
+            pdata,
+            fitters,
+            clock,
+            lambda: _regression_starts(pdata, fitters, names),
+            lambda: cls._middle_starts(
+                spells,
+                fitters,
+                clock,
+                _of_the_spells(pdata, spells, units, names),
+            ),
+            max_moves,
+            alone,
+        )
         out = cls()
         out.transitions = pdata.tm
         out.models = dict(zip(pdata.tm.transitions, joint.models))

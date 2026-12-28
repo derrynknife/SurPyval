@@ -28,6 +28,9 @@ import numpy.typing as npt
 
 from surpyval.univariate.parametric import ExpoWeibull
 from surpyval.univariate.regression._closed_form_qf import baseline_inverse
+from surpyval.univariate.regression.frailty._entry_interval import (
+    log_hazard,
+)
 from surpyval.univariate.regression.frailty.frailty_fitter import (
     NUMPY_OPS,
     group_frailty_ll,
@@ -144,8 +147,8 @@ class Likelihood:
             if part.kept.size:
                 log_eta = raised + xp.dot(self.Z[:, part.kept], v[part.coef])
             f = part.failed
-            h0 = part.dist.hf(self.x[f], *params)
-            ll = ll + xp.sum(self.n[f] * (xp.log(h0) + log_eta[f]))
+            log_h0 = log_hazard(part.dist, self.x[f], params, xp)
+            ll = ll + xp.sum(self.n[f] * (log_h0 + log_eta[f]))
             rows = self.late
             at_x = at_x + xp.exp(log_eta[rows]) * part.dist.Hf(
                 self.x[rows], *params

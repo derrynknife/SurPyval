@@ -95,8 +95,9 @@ def _weighted_positions(
             f"The {heuristic!r} plotting positions",
             "they are built from the ranks of units counted, which "
             "weights do not give",
-            "Use heuristic='Kaplan-Meier', 'Nelson-Aalen' (the default), "
-            "'Fleming-Harrington' or 'Turnbull', which are weighted.",
+            "Use heuristic='Fleming-Harrington' (the default), "
+            "'Kaplan-Meier', 'Nelson-Aalen' or 'Turnbull', which are "
+            "weighted.",
         )
     c_arr = np.zeros(len(x), dtype=int) if c is None else np.asarray(c)
     if (
@@ -120,7 +121,7 @@ def probability_plot_data(
     c: npt.NDArray | None,
     n: npt.NDArray,
     t: npt.NDArray,
-    heuristic: str = "Nelson-Aalen",
+    heuristic: str = "Fleming-Harrington",
     gamma: float = 0.0,
     params: npt.NDArray | None = None,
     cb_func: Callable[..., Any] | None = None,
