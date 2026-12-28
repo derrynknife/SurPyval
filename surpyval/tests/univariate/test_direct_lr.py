@@ -364,7 +364,7 @@ def test_an_end_that_was_not_shown_is_not_given():
 # -- what is not solved ----------------------------------------------------
 
 
-class _Mine(type(surv.Weibull)):
+class _Mine(type(surv.Weibull)):  # type: ignore[misc]
     __module__ = "mine"
 
 
