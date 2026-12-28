@@ -3469,7 +3469,8 @@ class Parametric(
 
             raise ValueError(
                 f"{self.dist.name}.{name} has no bound on this fit, of any "
-                f"kind: {NO_BOUND}."
+                "kind (method='wald', the default, 'lr', 'bootstrap', 'bca' "
+                f"or 'exact'): {NO_BOUND}."
             )
         no_maximum = self._no_maximum()
         if no_maximum is None:
