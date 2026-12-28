@@ -487,6 +487,8 @@ SHARED_BY_MODULE = (
     "surpyval/tests/univariate/regression/test_formula_prediction.py",
     # ``model``: 57 s (CI), 2 builds: 57 s.
     "surpyval/tests/reference/test_joint_spline.py",
+    # ``no_spread``: 28 s (local), 2 builds: 28 s.
+    "surpyval/tests/univariate/test_pooled_rate.py",
 )
 
 
