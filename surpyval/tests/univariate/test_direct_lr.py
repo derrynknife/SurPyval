@@ -320,6 +320,8 @@ def test_no_member_is_beyond_what_the_page_allows(name, depth):
         rest = slope + by * v
         said = value + depth + region._most(about, rest)[0] - rest[0] @ x[0]
         said = said / by[0] + v[0] @ (x[0] - inside)
+        # (which is of a multiplier above 0: nothing is said without)
+        said = max(said, 0.0) if by[0] > 0 else np.inf
         assert gap[0] == pytest.approx(said, rel=1e-9, abs=1e-9)
         assert np.max((members - inside) @ v[0]) <= gap[0] + 1e-9
         v = v[0]
