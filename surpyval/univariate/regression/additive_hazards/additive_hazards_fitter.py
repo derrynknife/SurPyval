@@ -274,9 +274,11 @@ _LOWER = 1e-2
 
 
 #: The most steps of a polish (BFGS) that begins where another used up its own
-#: (200 a parameter). As many again took as long again, and none ended higher,
-#: of 3,000 fits to 6 to 15 units (a Weibull, a Gompertz and a Rayleigh).
+#: (200 a parameter). As many again take as long again, and most gain nothing.
 _LAST_STEPS = 50
+#: A polish that these took further than this, in nats, was not at its end: it
+#: is made again with scipy's own number.
+_STILL_RISING = 1e-6
 #: What a search says that used up its steps.
 _USED_UP = "Maximum number of iterations has been exceeded."
 
@@ -950,16 +952,25 @@ class AdditiveHazardsFitter(
         steps before it stopped. ``params`` is the parameters as a function
         of the search's coordinates, which of them move, and their bounds.
         ``steps`` is the most that each polish takes, for scipy's own
-        number."""
+        number, unless it was still rising after them."""
         params_of, free, bounds = params
         free_ll = self._without_limits(data)
 
         def polished(
             res: Any, steps: "int | None" = steps
         ) -> tuple[Any, bool]:
-            return verify_or_polish(
-                fun, res, n_obs, true_neg_ll, floor=floor, steps=steps
+            polish = functools.partial(
+                verify_or_polish, fun, res, n_obs, true_neg_ll, floor=floor
             )
+            found, verified = polish(steps=steps)
+            if (
+                steps is not None
+                and not verified
+                and _steps_after(found) is not None
+                and float(res.fun) - float(found.fun) > _STILL_RISING
+            ):
+                return polish()
+            return found, verified
 
         def climbed(
             res: Any, steps: "int | None" = steps

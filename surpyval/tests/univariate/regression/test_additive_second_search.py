@@ -97,6 +97,35 @@ def test_a_polish_after_one_that_used_up_its_steps_is_short(monkeypatch):
     assert set(given[first + 1 :]) == {additive._LAST_STEPS}
 
 
+def test_a_short_polish_that_still_rises_is_made_again_in_full(monkeypatch):
+    # A fit to 8 units ended 5.7e-5 lower where its short polish was cut off
+    # on its way (at a scale of 1e150, so its steps are not the same on every
+    # computer: here each short polish is told to have been cut off).
+    calls = []
+    polish = additive.verify_or_polish
+
+    def cut_off(fun, res, *args, steps=None, **kwargs):
+        calls.append((steps, tuple(res.x)))
+        if steps is None:
+            return polish(fun, res, *args, **kwargs)
+        higher = float(res.fun) - 2 * additive._STILL_RISING
+        return (
+            additive.OptimizeResult(
+                x=res.x, fun=higher, message=additive._USED_UP
+            ),
+            False,
+        )
+
+    monkeypatch.setattr(additive, "verify_or_polish", cut_off)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        sp.AH(sp.Rayleigh).fit(**LEVEL)
+    short = [i for i, (steps, _) in enumerate(calls) if steps is not None]
+    assert short
+    for i in short:
+        assert calls[i + 1] == (None, calls[i][1])
+
+
 def _named(limit):
     """A verdict that names the first of two parameters, of 3, as running
     off, for the function ``limit``."""
