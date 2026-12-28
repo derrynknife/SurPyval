@@ -110,6 +110,7 @@ from ._entry_interval import (
     EntryIntervalRows,
     check_entry_selects,
     check_interval_family,
+    log_hazard,
     log_multiplier,
     ran_off,
 )
@@ -1237,9 +1238,9 @@ class FrailtyFitter(FitterRepr):
         # (the hazard of the failures alone: that of a unit still running at
         # 0 can be infinite, and nothing reads it)
         event = c == 0
-        h0 = self.dist.hf(x[event], *dist_params)
+        log_h0 = log_hazard(self.dist, x[event], dist_params, xp)
         log_eta = log_multiplier(eta, line, xp)
-        ll = xp.sum(w[event] * (xp.log(h0) + log_eta[event]))
+        ll = xp.sum(w[event] * (log_h0 + log_eta[event]))
 
         n_groups = inv.max() + 1
         D = np.bincount(inv, weights=w * event, minlength=n_groups)
