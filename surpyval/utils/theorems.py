@@ -26,7 +26,7 @@ _READ = {
     "proofs/counts": "1-31, 5a, 15a, 15b, 15c, 26a; Lemma 1-5",
     "proofs/cox": "1-8; Lemma D, E",
     "proofs/degradation_joint": "1-26; Lemma 1-7",
-    "proofs/direct_moments_and_spacings": "1-5, 7, 8; Lemma 1-5",
+    "proofs/direct_moments_and_spacings": "1-8; Lemma 1-5",
     "proofs/equivalence_ageing": "1-14, 4a, 4b; Lemma 1-3; Proposition 1",
     "proofs/frailty": "1-22, 9a, 13a, 17a, 19a; Lemma 1-6",
     "proofs/gamma_beta_gompertz": "1-18, 7a; Lemma 1-7",
@@ -54,7 +54,7 @@ _READ = {
     "proofs/truncated": (
         "1-21, 4a, 7a, 7b, 7c, 7d, 7e, 8a, 9a; Lemma 1-3, E1-E2; Corollary 1-3"
     ),
-    "proofs/truncated_regressions": "1-21; Lemma 1-21; Corollary 1-12",
+    "proofs/truncated_regressions": "1-21; Lemma 1-21; Corollary 1-13",
     "proofs/weibull_direct_any": "1-4; Lemma 1-2",
     "proofs/weibull_direct_late": "1-9; Lemma 1-2",
     "proofs/weibull_direct_looks": "1-7; Lemma 1-2",

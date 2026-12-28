@@ -102,14 +102,25 @@ v0.37 (unreleased)
   ``n_optima``. ``count_optima()`` says how many optima there are and how that is known:
   ``"exactly"`` or ``"at most"`` only by a theorem that it names, ``"at least"`` where a
   search found them. ``compare(at=100)`` sets the optima side by side: parameters,
-  log-likelihood, relative likelihood, B10, median, mean and the survival at the ages given
-  (#2417).
+  log-likelihood, relative likelihood, B10, median, mean and the survival at the ages given;
+  for a regression give the covariates too, ``compare(at=100, Z=[1])``. The peaks of a
+  ``Weibull``, ``Gumbel`` or ``GumbelLEV`` fit are counted exactly, and one that the search
+  missed is then listed (#2417).
 - **A** ``Logistic`` **or** ``LogLogistic`` **fitted to truncated data can be proven to be
   the best**: it says ``"verified"``, with ``maximum_gap``, where it said ``"not proven"``.
   That is worked out at the fit for up to about 1,000 different ages, and for more by
   ``model.maximum_check()``. So can a ``Normal`` or ``LogNormal`` where units were found
   failed or failed between two times; with failures and running units alone it could be
   already (#2390).
+- **Fits by product of spacings to data seen in one window.** With ``tl``, ``tr`` or both,
+  the same for every unit, ``how="MPS"`` for a ``Weibull``, ``Gumbel``, ``GumbelLEV``,
+  ``Normal``, ``LogNormal``, ``Logistic`` or ``LogLogistic`` looks for every peak and takes
+  the highest. ``model.maximum`` is ``"verified"`` where that is proven, and
+  ``model.other_peaks`` lists the others; the fit warns of one that is nearly as good. **An
+  estimate can change, to a better one.** Where the product has no highest point the fit
+  says "No finite maximum" and names the law that it runs towards: a ``GumbelLEV`` could run
+  off in silence. Such a fit takes 0.1 to 0.3 s, where it took 0.02. A fit with an offset or
+  a fixed parameter is searched as before (#2425).
 
 **Changed.**
 
