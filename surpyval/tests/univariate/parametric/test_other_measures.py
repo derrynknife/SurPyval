@@ -165,7 +165,7 @@ _PAGE = "proofs/other_measures: "
     [
         ("Weibull", dict(how="MPS"), "Theorem 6", "Theorem 7"),
         ("Weibull", dict(how="MPS", fixed={"beta": 2.0}), "Theorem 6", ""),
-        ("Weibull", dict(how="MPS", tl=5.0), "", None),
+        ("Gamma", dict(how="MPS", tl=5.0), "", None),
         ("Weibull", dict(how="MPS", tl=9.0, offset=True), "", None),
         ("Exponential", dict(how="MPS"), "Theorem 8", "Theorem 8"),
         ("Exponential", dict(how="MPS", tl=5.0), "Theorem 25", "Theorem 25"),

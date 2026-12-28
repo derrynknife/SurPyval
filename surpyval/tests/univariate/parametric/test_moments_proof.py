@@ -113,3 +113,51 @@ def test_what_it_is_not_known_for():
     assert solution_exists(sp.ExpoWeibull, x)[0] is None
     assert solution_exists(sp.Normal, x, offset=True)[0] is None
     assert solution_exists(sp.Weibull, [2.0, 2.0])[0] is False
+
+
+@pytest.mark.parametrize("unit", [-1000, -700, -500, 500, 700, 1000])
+@pytest.mark.parametrize("offset", [False, True])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Weibull",
+        "LogNormal",
+        "LogLogistic",
+        "Gamma",
+        "BirnbaumSaunders",
+        "Uniform",
+        "Exponential",
+        "Rayleigh",
+    ],
+)
+def test_the_answer_is_the_same_in_any_unit(name, offset, unit):
+    """The squares and cubes of the ages were 0 in some units, and past the
+    largest number in others."""
+    for x in ([3.0, 5.0, 8.0, 13.0], [3.0, 14.0, 15.0, 16.0, 16.5]):
+        x = np.array(x)
+        known, why = solution_exists(getattr(sp, name), x, offset)
+        far = solution_exists(getattr(sp, name), np.ldexp(x, unit), offset)
+        assert far[0] is known
+        if "starts at" not in why:
+            assert far[1] == why
+        else:
+            # (the first failure, in the unit of the ages)
+            assert f"{np.ldexp(3.0, unit):.4g}" in far[1]
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("scale", [1e-200, 1e-300])
+@pytest.mark.parametrize("name", ["Weibull", "LogLogistic", "Uniform"])
+def test_nothing_is_said_of_a_fit_whose_moments_are_lost(name, scale):
+    """Its distance from them is 0 there, whatever the fit is."""
+    x = np.array([3.0, 5.0, 8.0, 13.0])
+    model = getattr(sp, name).fit(x * scale, how="MOM")
+    found = model.maximum_check()
+    assert model.maximum_exists is True
+    assert found.status == "exists"
+    assert "Fit the ages in a unit" in found.why
+    near = getattr(sp, name).fit(x * 1e-150, how="MOM").maximum_check()
+    assert near.status == "proven"
+    # (ages that are all the same have moments all the same)
+    alike = sp.Rayleigh.fit([scale] * 3, how="MOM").maximum_check()
+    assert alike.status == "exists"

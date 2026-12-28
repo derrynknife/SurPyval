@@ -110,6 +110,15 @@ v0.37 (unreleased)
   ``model.maximum_check()``. So can a ``Normal`` or ``LogNormal`` where units were found
   failed or failed between two times; with failures and running units alone it could be
   already (#2390).
+- **Fits by product of spacings to data seen in one window.** With ``tl``, ``tr`` or both,
+  the same for every unit, ``how="MPS"`` for a ``Weibull``, ``Gumbel``, ``GumbelLEV``,
+  ``Normal``, ``LogNormal``, ``Logistic`` or ``LogLogistic`` looks for every peak and takes
+  the highest. ``model.maximum`` is ``"verified"`` where that is proven, and
+  ``model.other_peaks`` lists the others; the fit warns of one that is nearly as good. **An
+  estimate can change, to a better one.** Where the product has no highest point the fit
+  says "No finite maximum" and names the law that it runs towards: a ``GumbelLEV`` could run
+  off in silence. Such a fit takes 0.1 to 0.3 s, where it took 0.02. A fit with an offset or
+  a fixed parameter is searched as before (#2425).
 
 **Changed.**
 

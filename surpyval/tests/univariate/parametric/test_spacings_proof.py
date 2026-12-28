@@ -159,7 +159,7 @@ def test_what_is_not_known_to_be_concave_is_not_proven():
     x = [3.0, 5.0, 8.0, 13.0]
     assert sp.Gamma.fit(x, how="MPS")._proof is None
     assert best_exists(sp.Gamma, spacings_of(x, [0] * 4, [1] * 4))[0]
-    assert sp.Weibull.fit(x, how="MPS", tl=2.0)._proof is None
+    assert sp.Gamma.fit(x, how="MPS", tl=2.0)._proof is None
 
 
 @pytest.mark.parametrize(
