@@ -32,7 +32,7 @@ from . import (
     results_of,
     search_floor,
 )
-from ._far_offset import offset_falls_on
+from ._far_offset import FALLS, far_offset
 from ._least_squares_starts import deeper_start, limit_family
 from .squares_proof import best_exists, is_the_least, least_squares_ceiling
 
@@ -126,15 +126,32 @@ def _warn_of_limit(
     )
 
 
-def _warn_of_a_falling_offset(model: "Parametric", params: Any) -> None:
-    """Say that the points are fitted as well or better the further the offset
-    falls, where no limit is known that this could be told by."""
-    name = model.dist.name
+def _warn_of_a_far_offset(
+    model: "Parametric", params: Any, reached: float
+) -> None:
+    """Say so where the offset falls without bound, though no limit is known
+    that this could be told by, or where the search stopped short far below the
+    data (``_far_offset``)."""
+    found = far_offset(model, float(params[0]), reached)
+    if not found:
+        return
+    name, gamma = model.dist.name, f"gamma ({float(params[0]):.4g})"
+    if found == FALLS:
+        what = (
+            f"No best least-squares fit was found: the {name}'s sum of "
+            f"squares keeps falling as {gamma} falls without bound. The "
+            "reported parameters are where the search stopped and are "
+            "meaningless"
+        )
+    else:
+        what = (
+            f"No best least-squares fit was found: the search for the {name} "
+            f"stopped short, with {gamma} far below the data, and one near "
+            "them has a smaller sum of squares. The reported parameters are "
+            "where it stopped"
+        )
     warnings.warn(
-        f"No best least-squares fit was found: the {name}'s sum of squares "
-        f"keeps falling as gamma ({float(params[0]):.4g}) falls without "
-        "bound. The reported parameters are where the search stopped and are "
-        "meaningless; fit without the offset, or use how='MLE', which says "
+        f"{what}; fit without the offset, or use how='MLE', which says "
         f"whether these data have a best {name}.",
         UserWarning,
         stacklevel=caller_stacklevel(),
@@ -308,8 +325,8 @@ def mse(model: "Parametric") -> Any:
     none = exists is False
     if limit is not None and (none or not beats_limit(res)):
         _warn_of_limit(model, params, limit, float(res.fun))
-    elif offset and offset_falls_on(model, float(params[0]), float(res.fun)):
-        _warn_of_a_falling_offset(model, params)
+    elif offset:
+        _warn_of_a_far_offset(model, params, float(res.fun))
 
     results = results_of(res, params, offset)
     if none:

@@ -3,12 +3,17 @@ so, whatever its search made of the answer (``fitters._far_offset``), and one
 with a best offset near the data does not."""
 
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 import surpyval as surv
 from surpyval.univariate.parametric.fitters import _far_offset
+from surpyval.univariate.parametric.fitters._far_offset import (
+    FALLS,
+    STOPPED_SHORT,
+)
 from surpyval.utils.no_maximum import quiet_maximum_warnings
 
 # Half of the units at one late age, and the others thinning out before it: the
@@ -56,28 +61,46 @@ def test_in_any_unit(how, unit):
 
 
 @pytest.mark.parametrize(
-    "distance, further, falls",
+    "distance, further, near, found",
     [
-        # no more than 10 ranges of the ages: not asked
-        (9.0, 0.5, False),
+        # no more than 3 ranges of the ages: not asked
+        (2.9, 0.5, 2.0, ""),
         # beyond, a further one is to be better, and very far as good
-        (50.0, 0.5, True),
-        (50.0, 1.0, False),
-        (500.0, 1.0, True),
-        (500.0, 1.1, False),
+        (50.0, 0.5, 2.0, FALLS),
+        (50.0, 1.0, 2.0, ""),
+        (500.0, 1.0, 2.0, FALLS),
+        (500.0, 1.1, 2.0, ""),
+        # so far out it is not looked at
+        (1e6, 1.1, 2.0, FALLS),
+        # one near the data is better than both
+        (50.0, 0.5, 0.4, STOPPED_SHORT),
+        (1e6, 1.1, 0.9, STOPPED_SHORT),
+        # but not where it only beats the answer
+        (50.0, 0.5, 0.9, FALLS),
     ],
 )
-def test_what_falls(distance, further, falls, monkeypatch):
-    class Fit:
-        res = type("Res", (), {"fun": further})
-
+def test_what_is_found(distance, further, near, found, monkeypatch):
     x = [1.0, 2.0, 4.0, 5.0]
     model = surv.Weibull.fit(x, offset=True, how="MPS")
-    monkeypatch.setattr(
-        type(surv.Weibull), "_fit_from_surpyval_data", lambda *a, **k: Fit
-    )
-    gamma = 1.0 - 4.0 * distance
-    assert _far_offset.offset_falls_on(model, gamma, 1.0) is falls
+
+    def held(self, data, how, offset, fixed):
+        ranges = (1.0 - fixed["gamma"]) / 4.0
+        value = near if ranges < 3 else further
+        return SimpleNamespace(res=SimpleNamespace(fun=value))
+
+    monkeypatch.setattr(type(surv.Weibull), "_fit_from_surpyval_data", held)
+    assert _far_offset.far_offset(model, 1.0 - 4.0 * distance, 1.0) == found
+
+
+def test_a_search_that_stopped_short_is_not_said_to_fall():
+    """The squares are least with the offset next to the first age."""
+    x = [2.4, 6.9, 10.1, 10.9, 11, 11, 11, 11, 11, 11, 11.1, 11.8]
+    x = 1e6 * np.array(x)
+    model, said = _fit(surv.ExpoWeibull, x, how="MSE")
+    assert len(said) == 1 and "stopped short" in said[0]
+    held = {"gamma": x[0] - 0.1 * np.ptp(x)}
+    near, _ = _fit(surv.ExpoWeibull, x, how="MSE", fixed=held)
+    assert near.res.fun < model.res.fun
 
 
 @pytest.mark.parametrize("how", ["MPS", "MSE"])
@@ -103,5 +126,5 @@ def test_nobody_is_told_where_nobody_asks():
         model, said = _fit(
             surv.ExpoWeibull, X, c=C, how="MPS", fixed={"mu": 1.0}
         )
-        assert not _far_offset.offset_falls_on(model, model.gamma, 1.0)
+        assert not _far_offset.far_offset(model, model.gamma, 1.0)
     assert not said and np.isfinite(model.gamma)

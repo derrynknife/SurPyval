@@ -29,7 +29,7 @@ from . import (
     results_of,
     search_floor,
 )
-from ._far_offset import offset_falls_on
+from ._far_offset import FALLS, far_offset
 from ._least_squares_starts import laws_over
 from .direct_moments_and_spacings import same_chances, solve_spacings
 from .direct_shape import DIRECT
@@ -408,17 +408,19 @@ class _RunsOff:
         self.found = self.check(nm.x) if _usable(nm) else ()
         return True
 
-    def by_a_far_offset(self, res: Any, params: npt.NDArray) -> bool:
-        """Whether the offset of the answer ``res`` falls without bound
+    def by_a_far_offset(self, res: Any, params: npt.NDArray) -> str:
+        """What is wrong with the offset of the answer ``res``
         (``_far_offset``), though it passed for a peak: far out the product is
         all but level, and what was found to run off on the way there was then
         not said."""
         if not self.model.offset or not _usable(res):
-            return False
-        if not offset_falls_on(self.model, float(params[0]), float(res.fun)):
-            return False
-        self.found = self.found or (0,)
-        return True
+            return ""
+        found = far_offset(self.model, float(params[0]), float(res.fun))
+        if found == FALLS:
+            self.found = self.found or (0,)
+        elif found:
+            self.found = ()
+        return found
 
     def warn(self, params: npt.NDArray) -> None:
         from .mle import _runaway_names
@@ -879,8 +881,8 @@ def mps(model: "Parametric") -> Any:
             verified = bool(there_is and res.success)
     # (one that is not verified is warned of below in any case)
     passes = verified and gap is None and not there_is
-    falls = passes and runs_off.by_a_far_offset(res, params)
-    verified, runs = verified and not falls, runs or falls
+    wrong = runs_off.by_a_far_offset(res, params) if passes else ""
+    verified, runs = verified and not wrong, runs or wrong == FALLS
     if none is not None:
         warn_no_maximum(
             f"on these data the {dist.name}'s product of spacings keeps "
