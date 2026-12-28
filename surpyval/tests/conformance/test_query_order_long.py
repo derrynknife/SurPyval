@@ -77,7 +77,12 @@ def _tiled(case, fname, length):
     x = x0[np.arange(length) % len(x0)]
     Z = None
     if case.Z is not None and fname != "qf":
-        Z = np.asarray(case.Z)[np.arange(length) % len(case.Z)]
+        k = np.arange(length)
+        if case.z_style == "single":
+            # (a row further each time round the times, so that each row
+            # meets several of them: ``_long_call`` asks for those together)
+            k = k + k // len(x0)
+        Z = np.asarray(case.Z)[k % len(case.Z)]
     return x, Z
 
 
