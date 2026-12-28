@@ -493,8 +493,8 @@ v0.37 (unreleased)
   the bound to seven digits of its distance from the estimate. With 100,000 units one bound
   of a ``Weibull`` takes about 20 ms, where it took 0.9 to 2.6 s; ``sf`` at 50 times with 30
   units takes 5 ms, where it took 1.3 s. A few bounds change: some that were 0 or infinite
-  are finite, and some that stopped just short are not. Fits with truncation, an offset, a
-  limited share, zeros or a fixed parameter are searched as before. The proof is in
+  are finite, and some that stopped just short are not. Fits with truncation, a limited
+  share, zeros or a fixed parameter are searched as before. The proof is in
   :doc:`/proofs/direct_lr_bounds` (#2456).
 - **So are the likelihood-ratio bounds of** ``GumbelPH``, ``LogisticPO`` **and**
   ``PO(LogLogistic)``, on the survival function, ``ff``, ``Hf``, quantiles and every
@@ -502,6 +502,14 @@ v0.37 (unreleased)
   for 9 to 77 s, and were the same to 2.5e-9. Fits with a late entry or a window, with a
   parameter held or limits on coefficients, and data of units that were each only looked at
   once are searched for as before (#2521).
+- **And some of those with an offset.** The likelihood-ratio bounds of a ``Weibull``, a
+  ``LogNormal`` or a ``LogLogistic`` with an offset, on a parameter, ``sf``, ``ff``, ``Hf``
+  or a quantile, are given without a search where they can be shown to be the bound: about a
+  third of such questions in a trial, three to five times faster there with 60 or 200 units
+  and no faster with 20. The others are searched for as before, among them every bound with
+  late entry, a failure known only to lie between two times, a limited share or zeros beside
+  the offset, more than 5,000 rows, an infinite end, or members of the region whose offset
+  comes up to the first failure. The proof is in :doc:`/proofs/offset_bounds` (#2521).
 - **Likelihood-ratio bounds at many times on a large sample** are about eight times faster
   again: with 100,000 units, ``sf`` of a ``Weibull`` at 50 times takes about 0.09 s, where
   the direct bounds alone took 0.66 s. From 10,000 different rows of data on, without
