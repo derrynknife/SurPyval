@@ -6283,6 +6283,15 @@ class Parametric(
                         )
                     return ends
             fns = self._lr_plain_fns(kind, args)
+            if kind == "qf" and hasattr(self.dist, "_lr_extremes"):
+                own, left = self._lr_of_its_own(kind, args, alpha_ci, bound)
+                if not left.any():
+                    return self._summary_cb_own(own, alpha_ci, bound, kind)
+                if not left.all():
+                    own[left] = self._lr_summary(
+                        kind, np.asarray(args)[left], alpha_ci, bound, scale
+                    )
+                    return own
             out = self._summary_cb_lr(
                 fns, alpha_ci, bound, kind, scale, limit_fns
             )

@@ -1765,6 +1765,34 @@ class LikelihoodRatioMixin:
             return np.column_stack([lower, upper]), left
         return (lower if want[0] else upper), left
 
+    def _lr_of_its_own(
+        self, kind: str, at: Any, alpha_ci: float, bound: str
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The likelihood-ratio bounds that the family finds and checks by a
+        way of its own, quicker than the searches, asked for as
+        ``_lr_closed_form``'s are, and which of ``at`` are left to the
+        searches. (``at`` is the position of a parameter for ``"param"``.)
+
+        A family with such a way defines ``_lr_extremes(model, kind, at,
+        crit, want)``: a row for each of ``at``, of the least and the
+        greatest value over the region that the searches take, those that
+        ``want`` asks for; ``nan`` where that is not settled. The warnings
+        are the caller's, and the same as after a search."""
+        own = getattr(self.dist, "_lr_extremes", None)
+        n = np.size(at)
+        if own is None or self.method != "MLE" or bound not in BOUNDS:
+            return np.zeros(0), np.ones(n, dtype=bool)
+        self._ensure_surv_data()
+        if getattr(self, "surv_data", None) is None:
+            return np.zeros(0), np.ones(n, dtype=bool)
+        level, side = signed_side(alpha_ci, bound)
+        want = (side in ("two-sided", "lower"), side in ("two-sided", "upper"))
+        found = own(self, kind, at, critical_value(level, side), want)
+        if side == "two-sided":
+            return found, np.isnan(found).any(axis=1)
+        one = found[:, 0 if want[0] else 1]
+        return one, np.isnan(one)
+
     def _param_cb_lr(
         self, name: str, alpha_ci: float, bound: str
     ) -> npt.NDArray:
@@ -1784,11 +1812,39 @@ class LikelihoodRatioMixin:
         if rest is not None:
             return rest._param_cb_lr(name, alpha_ci, bound)
         with bound_as_asked(instead=advice(self, name, alpha_ci, bound)):
-            out = self._lr_searches()._param_cb_lr(name, alpha_ci, bound)
+            quick = self._param_cb_own(name, alpha_ci, bound)
+            if quick is None:
+                out = self._lr_searches()._param_cb_lr(name, alpha_ci, bound)
+            else:
+                out = quick
             out = self._lr_up_to_a_gap(out, name, alpha_ci, bound)
             self._warn_may_be_short(
                 out, f"on '{name}'", alpha_ci, bound, function=False
             )
+        return out
+
+    def _param_cb_own(
+        self, name: str, alpha_ci: float, bound: str
+    ) -> npt.NDArray | None:
+        """The bound of ``_lr_of_its_own`` on a parameter, with the warnings
+        of a search; ``None`` where there is none."""
+        if getattr(self.dist, "_lr_extremes", None) is None:
+            return None
+        searches = self._lr_searches()
+        names = list(self.dist.parameter_names)
+        if name not in names or searches._is_fixed_param(name):
+            return None
+        idx = names.index(name)
+        found, left = self._lr_of_its_own("param", [idx], alpha_ci, bound)
+        if left.any():
+            return None
+        out = np.ravel(found)
+        level, side = signed_side(alpha_ci, bound)
+        crit = critical_value(level, side)
+        ways = {"two-sided": (-1, 1), "lower": (-1,)}.get(side, (1,))
+        with bound_as_asked(bound, alpha_ci=alpha_ci):
+            for way, value in zip(ways, out, strict=True):
+                searches._lr_side_warnings(name, idx, crit, way, float(value))
         return out
 
     def _cb_lr(self, t: Any, on: str, alpha_ci: float, bound: str) -> Any:
@@ -1811,7 +1867,18 @@ class LikelihoodRatioMixin:
         instead = function_advice(self, on, t, alpha_ci, bound)
         with bound_as_asked(instead=instead):
             searches = self._lr_searches()._lr_of_functions()
-            out = searches._cb_lr(t, on, alpha_ci, bound)
+            times = np.ravel(np.asarray(t, dtype=float))
+            own, left = self._lr_of_its_own(on, times, alpha_ci, bound)
+            if left.any():
+                out = searches._cb_lr(times[left], on, alpha_ci, bound)
+            else:
+                searches._warn_region_unbounded(
+                    f"{on} at each time", alpha_ci, bound
+                )
+            if not left.all():
+                if left.any():
+                    own[left] = out
+                out = own
             out = self._lr_out_to_a_second_range(
                 out,
                 lambda searches, crit: searches._cb_lr_at(
@@ -1858,6 +1925,17 @@ class LikelihoodRatioMixin:
                 alpha_ci,
                 bound,
             )
+        out = self._ends_at_an_edge(out, bound)
+        self._warn_may_be_short(out, f"on {what}", alpha_ci, bound)
+        return out
+
+    def _summary_cb_own(
+        self, out: npt.NDArray, alpha_ci: float, bound: str, what: str
+    ) -> npt.NDArray:
+        """The bounds ``out`` of ``_lr_of_its_own`` on ``what``, with the
+        warnings of ``_summary_cb_lr``."""
+        searches = self._lr_searches()._lr_of_functions()
+        searches._warn_region_unbounded(what, alpha_ci, bound)
         out = self._ends_at_an_edge(out, bound)
         self._warn_may_be_short(out, f"on {what}", alpha_ci, bound)
         return out

@@ -308,6 +308,20 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
                         members.append(tuple(float(v) for v in member))
         return members
 
+    def _lr_extremes(
+        self,
+        model: Any,
+        kind: str,
+        at: Any,
+        crit: float,
+        want: tuple[bool, bool],
+    ) -> npt.NDArray:
+        """The likelihood-ratio bounds on failures at known ages, from the
+        region over the two ends of the support (``_beta4_region``)."""
+        from .._beta4_region import extremes
+
+        return extremes(model, kind, at, crit, want)
+
     def _lr_can_be_short(self, fixed: Any) -> str | None:
         """When a likelihood-ratio bound can be short of its region with
         nothing else to say so (#1872), which every one then warns of;
