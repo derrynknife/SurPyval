@@ -350,6 +350,16 @@ v0.37 (unreleased)
   ``"direct"``. Estimates can move in the 5th to 7th digit, towards the maximum. A starting
   point given as ``init`` is not needed for these fits and not used, and ``model.res`` has
   no ``jac``, ``hess_inv`` or ``njev`` for them (#2431).
+- **So is a fit of** ``PO(LogLogistic)``, ``LogisticPO`` **and** ``AFT(LogLogistic)``, for
+  the same kinds of unit. A proportional odds fit of a LogLogistic with 2 covariates took 4
+  ms for 57 with 200 rows, 28 ms for 146 with 20,000, and 0.15 s for 0.72 with 100,000.
+  Estimates can move in the 4th to 7th digit, towards the maximum. ``init`` is not used here
+  either. Fits with a late entry or a right truncation (``tl``, ``tr``), with parameters
+  held (``fixed``) or with limits on coefficients are searched for as before, and so are the
+  other proportional odds models and ``LogisticAFT``. The proof is in
+  :doc:`/proofs/logistic_solved` (#2513).
+- A ``WeibullPH`` or ``WeibullAFT`` fit with a unit that failed between 0 and an age is
+  worked out directly too; it was searched for (#2513).
 - The standard errors of their coefficients and shape stay right where two covariates are
   nearly equal; they could be about 1% off (#2431).
 - **An offset: "verified" where the fit is shown to be the best.** Fits with ``offset=True``
@@ -438,6 +448,14 @@ v0.37 (unreleased)
   or more: the search had stopped short there. Other data, and a fit that is not shown to be
   the best this way (some with ten thousand running units or more, or a shape below about
   0.1), are searched for as before. The proof is in :doc:`/proofs/gamma_direct` (#2496).
+- **A** ``Logistic`` **or** ``LogLogistic`` **is worked out directly too**, with any
+  censoring and no truncation (``tl``, ``tr``): its log odds are a straight line, and the
+  likelihood has one peak at most in the numbers of that line. 30 to 200 units take 2 to 4
+  ms in place of 12 to 54, and 100,000 take 0.05 to 0.13 s in place of 0.19 to 0.34.
+  Estimates move in the last digits, towards the maximum. Some fits to very narrow ranges
+  that were ``"unverified"`` are ``"verified"``. Weights (``w``) that differ, an offset, a
+  limited share and held parameters are searched for as before. The proof is in
+  :doc:`/proofs/logistic_solved` (#2513).
 - **Likelihood-ratio bounds without a search.** For a ``Weibull``, ``Gumbel``,
   ``GumbelLEV``, ``Normal``, ``LogNormal``, ``Logistic`` and ``LogLogistic``, for their
   accelerated life regressions and for ``WeibullPH``, ``method="lr"`` on ``sf``, ``ff``,

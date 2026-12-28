@@ -9,6 +9,8 @@ down enough, end at it from any start (Theorem 3). And one look at the data, fro
 *What is known already.* That these likelihoods are concave: Pratt (1981) for grouped and censored data, Burridge (1981) for regressions. When a logistic regression has a best answer, and that separated data have none: Albert and Anderson (1984). Newton's steps for a logistic regression are its usual fit, and those with halving are in Boyd and Vandenberghe (2004), 9.5. That the slope of a function with a third slope bounded by its second says how far off the lowest point
 is: Bach (2010), who has it for the logistic, and Sun and Tran-Dinh (2019). Which data without covariates have a best answer is Theorems 2 and 3 of :doc:`/Proofs That a Fit Has a Solution`. This page puts these together for all four kinds of row. Nothing on it is claimed as new.
 
+**Checked by a machine.** Lemma 2 and Theorems 1, 2 and 4, for both laws and any covariates, are also proven in Lean, a program that checks every step of a proof, in the files of ``docs/proofs/lean`` in the source repository. So is Theorem 3, but for its last sentence, that from some step on the whole step is taken and how fast the distances then fall; and Lemma 1, with the bounds on how the second slopes change as what they come to over a whole step. The ``README.md`` there says which statement is which. What Lean checks is the mathematics, and not that the package's code does what the theorems speak of, nor its rounding.
+
 The unknowns
 ------------
 
