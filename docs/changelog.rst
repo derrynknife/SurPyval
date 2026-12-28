@@ -1098,6 +1098,18 @@ v0.37 (unreleased)
   and with 200 units it touches the last 2 to 4% of the event times. Estimates, fits without
   weights, and bounds before that failure are as they were. At those ages the bounds are now
   wider than those of R's ``timereg`` with ``robust = 1`` (#2504).
+- **Survival curves with weights have wide enough bounds at late ages.** With ``w=``, the
+  bounds of ``KaplanMeier``, ``NelsonAalen`` and ``FlemingHarrington``, of their quantiles
+  and restricted means, and of the incidences of ``CompetingRisks`` were mostly too narrow
+  from the first failure of a unit with more than half of the weight still at risk: 95%
+  bounds held the true value as little as 60% of the time there. **Do not rely on those of
+  0.36** at such ages. They are now about right, and mostly wider than those of R, which has
+  no such step. The bounds before that age are as they were (#2509).
+- **A weighted Kaplan-Meier is 0 where nobody is left.** At a last failure
+  ``KaplanMeier.fit(..., w=w)`` gave ``nan`` or a number such as 1e-17, by the chance of
+  rounding, and there the bounds could have no width. Four units with the weights 0.7, 0.1,
+  0.2 and 0.3, failing at 1, 2, 5 and 6, of which the last two enter at 3, have a survival
+  of 0.125 at 1 and of 0 from 2 on, and not ``nan``. No other estimate changes (#2509).
 - **Bounds of a weighted Cox model's curves are right, and do not depend on the scale of the
   weights.** Those of 0.36 took a weight for a count, as R's ``survfit`` does:
   doubling every weight made them narrower. They are now made of each unit's influence on
