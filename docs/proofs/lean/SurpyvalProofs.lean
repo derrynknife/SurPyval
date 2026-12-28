@@ -83,3 +83,4 @@ import SurpyvalProofs.Windows
 import SurpyvalProofs.ExactWindows
 import SurpyvalProofs.WindowBlocks
 import SurpyvalProofs.WindowsOneSided
+import SurpyvalProofs.FlemingHarrington

@@ -188,6 +188,10 @@ The theorems of `docs/proofs/nonparametric.rst`. A rival is always **any probabi
 | **Theorem 36**, ties | Nelson and Aalen's steps for tied failures pulled apart, in any order, add to Fleming and Harrington's step. | `fleming_harrington_pulled_apart` | |
 | **Theorem 37 (a)**, averages | Where failures happen at set times, Nelson and Aalen's sum is on average the sum of the chances to fail, each times the chance that somebody is at risk. | `nelson_aalen_mean`, `nelson_aalen_mean_sum` | `HazardAverages.lean` |
 | **Theorem 37 (b)** | Where ties come from rounding, Fleming and Harrington's is on average the cumulative hazard, less the integral of the chance that nobody is left; and Nelson and Aalen's step is too low. | `fleming_harrington_mean`, `fleming_harrington_mean_less`, `fleming_harrington_mean_sum`, `rounded_nelson_aalen_low` | |
+| **Theorem 39**, what singles out Fleming-Harrington | Its step is the only one that is `1 / r` for one failure and stays the same in all if one of the tied failures is put just before the others. | `fh_step_only` | `FlemingHarrington.lean` |
+| "Recording ages more coarsely" | If all failures from one age to another are recorded at the later one, and no unit enters or is last seen running in between, the curve is from there on what it was. | `fh_recorded_more_coarsely` | |
+| **Theorem 40**, never 0 | With `n` units that enter at `m` different ages the curve is at least `exp(-m (1 + 1/2 + ... + 1/n))`, and so at least `1 / (e n)^m`; and at least `exp(-D)` with `D` failures. | `fh_above_zero`, `fh_above_zero_plain`, `fh_above_failures` | |
+| **Theorem 41**, more units | With every number at risk going to infinity in probability, Kaplan-Meier's and Fleming-Harrington's reliability go to the true one, ties or not; Nelson-Aalen's goes to a larger one, if anything can fail. | `reliability_limits`, `nelson_aalen_limit_larger` | |
 
 **What these theorems do not cover.** Theorem 6: the sentence on where mass may lie between the failure ages and after the last age, beyond what `best_shares` says; and the arithmetic of a computer. The rows are those of `KaplanMeier.fit(x, c, n, tl)` with
 `c = 0` or `1`: a unit is at risk at `t` if its entry is before `t` and its age is `t` or later. That count, the estimate and SurPyval's `sf` agree on 300 random samples, a check of the definitions and no part of a proof.
@@ -205,6 +209,9 @@ As a check of the definitions, and no part of a proof: written out in full on 60
 Theorems 33 to 37 are on the page from its version with those numbers on. In Theorem 37 "given how many are at risk, the number that fail is binomial" is the hypothesis `BinomialGiven`; that independent lives with that hazard give it, if nobody is withdrawn by a rule that looks ahead, is not in Lean. The page's table
 with 12 units is worked out by a computer. `PulledApart` says what pulling apart may change; that any ties can be pulled apart so is plain, and not in Lean. Theorem 38 (the mean of the cumulative hazard at the `i`-th failure) is not in Lean.
 In `nelson_aalen_poisson` a hazard is a finite measure: a hazard with no end to it is covered by cutting it off after the last age seen; that step is not in Lean.
+
+Theorems 39 to 41: in Theorem 39 what the page says besides of the steps of Kaplan and Meier and of Nelson and Aalen, and that coarser ages leave Kaplan and Meier's curve as it was too, are not in Lean. In Theorem 40 every row is one unit (`n = 1`), and that two of its bounds are reached is not in Lean. In Theorem 41 the estimates are
+written with the numbers at risk and of failures at each time, not from rows; each sample size can have a probability space of its own; and `BinomialGiven` is the hypothesis, as in Theorem 37. Theorem 42 (the squared error where every unit is followed to its failure) is not in Lean.
 
 Theorem 7: each failure has one known cause and is at a known age. Theorem 8 (several states) is not in Lean.
 
