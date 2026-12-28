@@ -1696,6 +1696,15 @@ def mark_weighted(model: Any, data: SurpyvalData) -> None:
     model._neg_ll = as_weighted(model._neg_ll, data.n, data.w)
 
 
+#: The most steps of a search (BFGS). One that ended well took 284 at most, of
+#: some 800 fits of thirteen families, to 20,000 rows and ten covariates; one
+#: up a likelihood that has no top took all it was given, a second for every
+#: 50 with windows on the rows, and what it gained said nothing of the answer.
+_STEPS = 500
+#: The most of a polish that begins where a search used up its own.
+_LAST_STEPS = 50
+
+
 def optimise_ph(
     fun: Callable,
     init_t: npt.NDArray,
@@ -1742,8 +1751,9 @@ def optimise_ph(
         x0 = init_t if best is None else best.x
         if method == "BFGS":
             res = preconditioned_bfgs(
-                fun, x0, jac=jac, options={"maxiter": 1000}, floor=floor
+                fun, x0, jac=jac, options={"maxiter": _STEPS}, floor=floor
             )
+            used_up = getattr(res, "nit", 0) >= _STEPS
         elif method == "TNC":
             res = minimize_with_gradient(
                 fun, x0, (), jac, method="TNC", options={"maxfun": 1000}
@@ -1765,6 +1775,7 @@ def optimise_ph(
         # sees a failed OptimizeResult rather than a None (and
         # ``require_finite_fit`` refuses it).
         return res
+    best.used_up = used_up
     if not best.success and not _is_stationary(
         _gradient(fun, best.x), best.fun
     ):
@@ -2374,6 +2385,9 @@ def judge_search(
         # the parameters' sizes is next to nothing across so thin a ridge)
         there = filled_derivatives(fun, res.x, floor)
         verified = _nothing_left(res, there, held, one_sided)
+    if getattr(res, "still_rising", False):
+        # (its profiles are of a place on the way up, and take the longest)
+        walk = False
     if walk and not verified and derivatives is not None:
         # A baseline shape or scale on its way to a limit of the family,
         # or a fit stopped short of a maximum where the Hessian cannot be
@@ -2725,7 +2739,7 @@ def _further_out(
 
 
 #: The most steps of :func:`_climbed`.
-_CLIMB = 200
+_CLIMB = 50
 
 
 def _climbed(
@@ -2743,6 +2757,7 @@ def _climbed(
     taken at the points the climb comes to alone, as a step too long can have
     none, and it ends at the last that has them."""
     x, now = np.asarray(res.x, dtype=float), float(res.fun)
+    still_rising = False
     with np.errstate(all="ignore"), ignoring_warnings():
         found = search_derivatives(fun, x)
         for _ in range(_CLIMB):
@@ -2774,10 +2789,12 @@ def _climbed(
             x, now = x + share * step, there
             if far(x):
                 break
+        else:
+            still_rising = True
     if not now < res.fun:
         return res
     out = copy.copy(res)
-    out.x, out.fun = x, now
+    out.x, out.fun, out.still_rising = x, now, still_rising
     return out
 
 
@@ -2809,7 +2826,9 @@ def _taken_on(
     )
     if verified or far(risen.x):
         return risen, derivatives, verified
-    return _polish(fun, risen, derivatives, n_obs, held, floor, one_sided)
+    ended = _polish(fun, risen, derivatives, n_obs, held, floor, one_sided)
+    ended[0].still_rising = risen.still_rising
+    return ended
 
 
 def _polish(
@@ -2823,13 +2842,20 @@ def _polish(
 ) -> "tuple[Any, tuple[npt.NDArray, npt.NDArray] | None, bool]":
     """``(res, derivatives, verified)`` after a BFGS polish of ``res``,
     kept where it is no worse (see :func:`judge_search`)."""
+    steps = _LAST_STEPS if getattr(res, "used_up", False) else _STEPS
     with (
         np.errstate(all="ignore"),
         ignoring_warnings(message="Output seems independent"),
     ):
         try:
             polish = preconditioned_bfgs(
-                fun, res.x, (), Gradient(fun), floor=floor, obj_scale=n_obs
+                fun,
+                res.x,
+                (),
+                Gradient(fun),
+                options={"maxiter": steps},
+                floor=floor,
+                obj_scale=n_obs,
             )
         except (TypeError, ValueError, ArithmeticError):
             polish = None
