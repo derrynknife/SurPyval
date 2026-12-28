@@ -263,7 +263,9 @@ def test_other_fits_are_searched_for_or_have_a_formula(law):
     assert law.fit(x, c=c).optimizer == "direct"
     with direct_shape.by_a_search():
         assert law.fit(x, c=c).optimizer != "direct"
-    assert law.fit(x, c=c, tl=1).optimizer != "direct"
+    # (late entries beside running units are solved, one found failed is not)
+    assert law.fit(x, c=c, tl=1).optimizer == "direct"
+    assert law.fit(x, c=[0, 0, -1, 0, 1], tl=1).optimizer != "direct"
     assert law.fit(x, c=c, fixed={"sigma": 1.0}).optimizer != "direct"
 
 
@@ -281,9 +283,13 @@ def test_the_start_of_another_fit_is_searched_for(monkeypatch):
 
     monkeypatch.setattr(mle_module, "solve", spy)
     x, c = [2, 3, 4, 5, 7, 8], [0, 0, 1, 0, 1, 0]
-    options = ({"tl": 1}, {"lfp": True}, {"fixed": {"sigma": 0.5}})
+    options = (
+        {"c": [0, 0, -1, 0, 1, 0], "tl": 1},
+        {"c": c, "lfp": True},
+        {"c": c, "fixed": {"sigma": 0.5}},
+    )
     for option in options:
-        sp.LogNormal.fit(x, c=c, **option)
+        sp.LogNormal.fit(x, **option)
         assert not any(asked)
     # A plain fit is solved without a start, and the start, once it is asked
     # for, is the direct Normal fit of the logs

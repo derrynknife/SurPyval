@@ -26,6 +26,7 @@ _READ = {
     "proofs/counts": "1-31, 5a, 15a, 15b, 15c, 26a; Lemma 1-5",
     "proofs/cox": "1-8; Lemma D, E",
     "proofs/degradation_joint": "1-26; Lemma 1-7",
+    "proofs/direct_lr_bounds": "1-3; Lemma 1-2",
     "proofs/direct_moments_and_spacings": "1-8; Lemma 1-5",
     "proofs/equivalence_ageing": "1-14, 4a, 4b; Lemma 1-3; Proposition 1",
     "proofs/frailty": "1-22, 9a, 13a, 17a, 19a; Lemma 1-6",
@@ -40,11 +41,12 @@ _READ = {
     "proofs/multistate": "1-26; Lemma 1-2",
     "proofs/nonparametric": "1-32; Lemma 1",
     "proofs/normal_direct": "1-3; Lemma 1-3; Corollary 1",
+    "proofs/normal_direct_any": "1-2; Lemma 1",
     "proofs/number_of_peaks": "1-4; Lemma 1-3",
     "proofs/offsets_mixtures": "1-18, 2a, 7a, 7b",
     "proofs/other_measures": "1-33; Lemma A, B, C, D",
     "proofs/ph_one_curve": (
-        "1-10, 2a, 5a, 6a, 7a, 7b; Lemma 1-3; Corollary 1, 1a, 2"
+        "1-10, 2a, 5a, 6a, 7a, 7b, 8a; Lemma 1-3; Corollary 1, 1a, 2"
     ),
     "proofs/recurrent_frailty": "1-27; Lemma 1-10",
     "proofs/regressions": "1-16; Lemma 3-7; Corollary 1",
@@ -92,6 +94,7 @@ READ = frozenset(
 QUOTING = frozenset(
     {
         "proofs/copulas: Theorem 3",
+        "proofs/direct_lr_bounds: Lemma 1",
         "proofs/recurrent_frailty: Theorem 27",
         "proofs/repair: Theorem 19",
         "proofs/truncated: Theorem 7d",
