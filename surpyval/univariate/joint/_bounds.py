@@ -154,16 +154,71 @@ class _Enough(BaseException):
 _Search: Any = EstimateAtOneHalf._psi_search_class
 
 
+#: How far from a point, in standard errors, a function's value is read from
+#: its value and its exact slope there: the points of a difference, whose steps
+#: are of 1e-6 of one. (What that leaves out is of the order of the square.)
+_STEP = 1e-5
+
+
 class _LimitedSearch(_Search):
     """The search for a bound on a function, each side stopped at
     ``_MOST_LIKELIHOODS`` likelihoods. The bound is then the furthest point
     of the region that the search has evaluated, and the side is unsettled:
     the call warns that it is not confirmed as the region's extreme
-    (``warn_unsettled``)."""
+    (``warn_unsettled``).
+
+    The search takes the function's slopes by differences, two values a
+    parameter. Where the function gives its slope exactly (``gradient``, an
+    attribute of it: :func:`lr_cb`), the values beside a point come from it."""
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.stopped: set[float] = set()
+        #: The last point whose value was worked out, and its slope once asked
+        self._beside: tuple | None = None
+
+    def psi_u(self, u: npt.NDArray) -> float:
+        slope_of = getattr(self.psi_of, "gradient", None)
+        if slope_of is None or self.scale is None:
+            return super().psi_u(u)
+        u = np.array(u, dtype=float)
+        if u.tobytes() in self.psi_kept or not np.all(np.isfinite(u)):
+            value = super().psi_u(u)
+            if u.tobytes() in self.psi_kept:
+                self._at(u, value)
+            return value
+        if self._beside is not None:
+            at, value, slope = self._beside
+            step = u - at
+            if np.all(np.abs(step) <= _STEP * self.scale):
+                if slope is None:
+                    slope = self._slope(slope_of, at)
+                    self._beside = at, value, slope
+                if slope is not False:
+                    return value + float(slope @ step)
+                return super().psi_u(u)
+        value = super().psi_u(u)
+        self._at(u, value)
+        return value
+
+    def _at(self, u: npt.NDArray, value: float) -> None:
+        """``u`` as the point whose neighbours are read from it."""
+        low, high = self.ends
+        if self._beside is not None and np.array_equal(self._beside[0], u):
+            return
+        inside = low < value < high
+        self._beside = (u, value, None) if inside else None
+
+    def _slope(self, slope_of: Callable, u: npt.NDArray) -> Any:
+        """The function's slope at ``u`` in the search's coordinates, or
+        ``False`` where it gives none."""
+        theta = self.theta_of(u)
+        slope = slope_of(theta)
+        if slope is None:
+            return False
+        ways = [c.slope(theta[j]) for c, j in zip(self.free_coords, self.free)]
+        out = np.asarray(slope, dtype=float)[self.free] * np.array(ways)
+        return out if np.all(np.isfinite(out)) else False
 
     def solve_side(self, direction: float) -> float:
         # (kept by thread: a call on the same fit in another has no limit
@@ -530,21 +585,40 @@ def lr_cb(
     on: str,
     alpha_ci: float,
     bound: str,
+    slope: Any = None,
 ) -> npt.NDArray:
     """``cb(method='lr')`` at the ``j``-th age after ``given``: the
     extremes over the region of ``psi(theta)``, the log cumulative
     hazard of what ``on`` asks for (``f(theta)``, of all the reported
     parameters, is its log survival, or its log cumulative incidence for
-    ``on="cif"``), mapped back."""
+    ``on="cif"``), mapped back. ``slope(theta, j)`` is the exact slope of
+    ``f(theta)[j]``, with its value, or ``None`` where it has none."""
     if on == "cif":
 
-        def psi(theta: Any) -> float:
-            return float(np.log(-np.log1p(-np.exp(f(theta)[j]))))
+        def of(value: float) -> float:
+            return float(np.log(-np.log1p(-np.exp(value))))
+
+        def rise(value: float) -> float:
+            return float(
+                np.exp(value) / (-np.log1p(-np.exp(value)) * -np.expm1(value))
+            )
 
     else:
 
-        def psi(theta: Any) -> float:
-            return float(np.log(-f(theta)[j]))
+        def of(value: float) -> float:
+            return float(np.log(-value))
+
+        def rise(value: float) -> float:
+            return 1.0 / value
+
+    def psi(theta: Any) -> float:
+        return of(f(theta)[j])
+
+    def gradient(theta: Any) -> npt.NDArray | None:
+        found = None if slope is None else slope(theta, j)
+        return None if found is None else rise(found[0]) * found[1]
+
+    vars(psi)["gradient"] = gradient
 
     # psi rises with ff and the cif, and falls with sf
     side = bound
