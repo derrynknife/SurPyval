@@ -1268,6 +1268,10 @@ v0.37 (unreleased)
   the search could stop in the wrong place. Failures at 3, 5 and 9 with weights gave
   ``a`` = 0.0013, and give 3 now. A limited share is worked out from there. Such a fit has
   no covariance and no Wald bound, as a ``Uniform`` without weights has none (#2523).
+- A Bayesian fit that starts from a scale far from the posterior's is no longer refused on
+  some processors with "The posterior's curvature at its peak is not finite". It is searched
+  again in the right units, and that search was left out where its height came out lower by
+  the rounding of the last digit.
 - The lower likelihood-ratio bound on ``lfp_p``, of a fit with an offset that ran far below
   its data, could stop short, also where the estimate is 1: 0.77 in place of 0.67 on 28
   failures and 11 running units, on some processors.
