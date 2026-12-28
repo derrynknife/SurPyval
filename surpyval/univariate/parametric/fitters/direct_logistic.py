@@ -4,7 +4,7 @@ line in the age, its log, and any covariates, worked out by Newton's steps.
 The log odds of having failed by an age are ``z = b y + a + coefs'Z`` with
 ``b`` above 0. Minus the log-likelihood is convex in the unknowns for units
 found failed at a known age, by an age or between two, and for units still
-running (known since Pratt, 1981, and Burridge, 1981). So there is one best
+running (known since Pratt, 1981, and Burridge, 1981), so there is one best
 answer at most, and Newton's steps, halved while they do not go down enough,
 end at it. How far off it is where they end is Theorem 4 of
 ``docs/proofs/logistic_solved.rst``. ``fitters.direct_shape`` asks for the
@@ -35,13 +35,16 @@ class Line(NamedTuple):
     """The best straight line for the log odds: ``params`` are ``b``, ``a``
     and the coefficients, with their covariance; the log-likelihood there, but
     for what does not hang on them; the most that it can be higher anywhere;
-    and how many times the data were looked at."""
+    how many times the data were looked at; and the slope and the second
+    slopes of minus the log-likelihood there."""
 
     params: Array
     covariance: Array
     log_likelihood: float
     gap: float
     looks: int
+    slope: Array
+    information: Array
 
 
 class _Units(NamedTuple):
@@ -272,10 +275,15 @@ def _best(y: Array, c: Array, n: Array, long: Array, Z: Array) -> Any:
     back[1, 0] = -middle / spread
     back[1, 2:] = -centre / widths
     out = back @ out
+    there = np.diag(np.concatenate([[spread, 1.0], widths]))
+    there[1, 0] = middle
+    there[1, 2:] = centre
     return Line(
         back @ found.at,
         out @ out.T,
         float(-found.value - np.sum(n[known]) * np.log(spread)),
         found.gap,
         found.looks,
+        there.T @ found.slope,
+        there.T @ found.H @ there,
     )

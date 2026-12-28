@@ -490,8 +490,10 @@ def theorem_of_fit(model: Any) -> str:
     --------
     >>> import surpyval as surv
     >>> from surpyval.univariate.parametric._existence import theorem_of_fit
-    >>> theorem_of_fit(surv.Logistic.fit([4, 7, 9, 12, 15]))
+    >>> theorem_of_fit(surv.DiscreteWeibull.fit([4, 7, 9, 12, 15]))
     'Proofs That a Fit Has a Solution: Theorems 5 and 6'
+    >>> theorem_of_fit(surv.Logistic.fit([4, 7, 9, 12, 15]))
+    'proofs/logistic_solved: Theorem 4'
     >>> theorem_of_fit(surv.Weibull.fit([4, 7, 9, 12, 15]))
     'proofs/weibull_one_way: Theorem 4'
     >>> theorem_of_fit(surv.Weibull.fit([4, 7, 9, 12, 15], tl=3))

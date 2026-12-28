@@ -121,6 +121,13 @@ def test_the_slopes(rows, k):
         np.testing.assert_allclose(rise / 2e-5, H[i], rtol=1e-6, atol=1e-6)
 
 
+def test_the_information_is_that_of_the_columns_as_given():
+    _, found = lines(2, "mixed", 2)
+    whole = found.information @ found.covariance
+    np.testing.assert_allclose(whole, np.eye(4), atol=1e-8)
+    assert np.all(np.abs(found.slope) < 1e-6)
+
+
 @all_rows
 @pytest.mark.parametrize("k", [0, 2])
 def test_the_gap_holds(rows, k):
