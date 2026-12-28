@@ -11,7 +11,7 @@
 :class:`~surpyval.univariate.regression.proportional_hazards.cox_ph.CoxPH_`
 inherits, builds the ``(neg_ll, jac_hess)`` pair of each tie method
 (Efron, Breslow, exact and Kalbfleisch-Prentice) from the risk sets
-(``_CoxRiskSets``) and tie terms defined here. ``newton_raphson`` maximises
+(``CoxRiskSets``) and tie terms defined here. ``newton_raphson`` maximises
 the partial likelihood; ``baseline_at_origin`` moves a baseline fitted at
 the covariate means to ``Z = 0``, ``strata_labels`` reads stratum labels,
 and ``cox_at_risk_mask`` is the risk-set convention. The shared frailty
@@ -389,7 +389,7 @@ def _grouped_logsumexp(
         return np.log(total) + shift
 
 
-class _CoxRiskSets:
+class CoxRiskSets:
     """The data of an Efron or Breslow partial likelihood in event-time
     order (:func:`_sort_by_event_time`), with the risk-set bookkeeping both
     generators share: the grouping by exit and by entry time, the deaths
@@ -429,7 +429,7 @@ class _CoxRiskSets:
         self._last: tuple | None = None
         self._ties: list[_EfronTies] = []
 
-    def of(self, Z: npt.NDArray) -> "_CoxRiskSets":
+    def of(self, Z: npt.NDArray) -> "CoxRiskSets":
         """These sets with the covariates ``Z``, in the rows' given
         order."""
         out = copy.copy(self)
@@ -470,9 +470,10 @@ class _CoxRiskSets:
 
         The last answer is kept: the score at a ``beta`` is asked for after
         the likelihood there, of the same sums."""
-        if self._last is None or not np.array_equal(self._last[0], beta_z):
-            self._last = (beta_z, self._direct(beta_z))
-        return self._last[1]
+        last = self._last
+        if last is None or not np.array_equal(last[0], beta_z):
+            last = self._last = (beta_z, self._direct(beta_z))
+        return last[1]
 
     def _direct(self, beta_z: npt.NDArray) -> tuple | None:
         if not (np.abs(beta_z) <= _DIRECT_ETA).all():
@@ -661,7 +662,7 @@ def _log_at_risk(
     they enter, into a Fenwick tree of ``logaddexp`` keyed by their exit,
     and each time sums those still at risk: ``O((n + T) log m)``, in
     Python, so kept for the times where the difference is lost
-    (:meth:`_CoxRiskSets.log_risk_sums`)."""
+    (:meth:`CoxRiskSets.log_risk_sums`)."""
     exit_at = m - rows.exit  # 1-based, reversed: a suffix is a prefix
     assert rows.entered is not None  # (only with delayed entry)
     order = np.argsort(rows.entered, kind="stable")
@@ -738,7 +739,7 @@ def _cox_information(
     term of their own: each row collects ``s_u`` only over the times at
     which it is at risk. ``None`` where that sum is rounding
     (:meth:`_RiskSetRows.over_risk_set_kept`); the caller then takes the
-    information in logs (:meth:`_CoxRiskSets.log_score_information`).
+    information in logs (:meth:`CoxRiskSets.log_score_information`).
     """
     at_risk = rows.over_risk_set_kept(s_u)
     if at_risk is None:
@@ -795,7 +796,7 @@ class CoxInformation:
     these rows, for a caller that has them (whatever their covariates).
 
     Where the generators take the score and information in logs
-    (:meth:`_CoxRiskSets.log_score_information`: a linear predictor
+    (:meth:`CoxRiskSets.log_score_information`: a linear predictor
     beyond ``_DIRECT_ETA``, or a delayed-entry risk set all but cancelled
     by the rows yet to enter), so does the operator: every risk set's sums
     are divided by the set's own total before use, so that ``R v`` is the
@@ -813,14 +814,14 @@ class CoxInformation:
         eta: npt.NDArray,
         tie_method: str,
         tl: npt.NDArray | None = None,
-        sets: _CoxRiskSets | None = None,
+        sets: CoxRiskSets | None = None,
     ) -> None:
         rs = sets
         if rs is None:
             x = np.asarray(x, dtype=float)
             if tl is None:
                 tl = np.full(x.shape, -np.inf)
-            rs = _CoxRiskSets(x, np.zeros((x.size, 0)), c, n, tl)
+            rs = CoxRiskSets(x, np.zeros((x.size, 0)), c, n, tl)
         self.order = rs.order
         self.rs = rs
         self.tie_method = tie_method
@@ -1760,7 +1761,7 @@ class CoxLikelihoodMixin:
         c: npt.NDArray,
         n: npt.NDArray,
         tl: npt.NDArray,
-        sets: _CoxRiskSets | None = None,
+        sets: CoxRiskSets | None = None,
     ) -> tuple[Callable, Callable]:
         # The reference used to compute the jacobian and hessian
         # was https://mathweb.ucsd.edu/~rxu/math284/slect5.pdf
@@ -1768,7 +1769,7 @@ class CoxLikelihoodMixin:
         # (``Ri - TRi``) below, so delayed-entry data is fitted correctly.
         # ``sets`` are the risk sets of these rows, for a caller that has
         # them (whatever their covariates).
-        rs = _CoxRiskSets(x, Z, c, n, tl) if sets is None else sets.of(Z)
+        rs = CoxRiskSets(x, Z, c, n, tl) if sets is None else sets.of(Z)
         Z, gb_x, n_d_x, n = rs.Z, rs.gb_x, rs.n_d_x, rs.n
         death_n, risk_n, rows = rs.death_n, rs.risk_n, rs.rows
 
@@ -1875,7 +1876,7 @@ class CoxLikelihoodMixin:
         c: npt.NDArray,
         n: npt.NDArray,
         tl: npt.NDArray,
-        sets: _CoxRiskSets | None = None,
+        sets: CoxRiskSets | None = None,
     ) -> tuple[Callable, Callable]:
         # The reference used to compute the jacobian and hessian
         # was https://mathweb.ucsd.edu/~rxu/math284/slect5.pdf
@@ -1883,7 +1884,7 @@ class CoxLikelihoodMixin:
         # (``Ri - TRi``) below, so delayed-entry data is fitted correctly.
         # ``sets`` are the risk sets of these rows, for a caller that has
         # them (whatever their covariates).
-        rs = _CoxRiskSets(x, Z, c, n, tl) if sets is None else sets.of(Z)
+        rs = CoxRiskSets(x, Z, c, n, tl) if sets is None else sets.of(Z)
         Z, gb_x, n_d_x, n, n_d = rs.Z, rs.gb_x, rs.n_d_x, rs.n, rs.n_d
         risk_n, rows = rs.risk_n, rs.rows
         # The times with a death, the only ones the information sums over.

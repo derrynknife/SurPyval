@@ -87,7 +87,7 @@ from .._prediction import step_quantiles, unique_rows
 from ..proportional_hazards.cox_likelihood import (
     BaselineTimes,
     CoxInformation,
-    _CoxRiskSets,
+    CoxRiskSets,
     baseline_at_origin,
     log_baseline_sums,
     newton_raphson,
@@ -269,9 +269,9 @@ class _CoxFrailtyEM:
     # covariates (the offsets).
 
     @functools.cached_property
-    def sets(self) -> _CoxRiskSets:
+    def sets(self) -> CoxRiskSets:
         """The rows' risk sets, whatever the covariates."""
-        return _CoxRiskSets(self.x, self.Z[:, :0], self.c, self.w, self.tl)
+        return CoxRiskSets(self.x, self.Z[:, :0], self.c, self.w, self.tl)
 
     @functools.cached_property
     def times(self) -> BaselineTimes:
