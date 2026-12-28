@@ -384,6 +384,8 @@ v0.37 (unreleased)
   ``"unverified"``, and the warning says that the search stopped short.
 - An ``ExpoWeibull`` fit takes about 1.5 times as long and a ``GeneralizedGamma`` 1.1 times
   (medians); a few take several times as long.
+  weights (``w``) that differ, or a held parameter are searched for as before. The proof is
+  in :doc:`/proofs/normal_direct` (#2455).
 
 **Fixed.**
 

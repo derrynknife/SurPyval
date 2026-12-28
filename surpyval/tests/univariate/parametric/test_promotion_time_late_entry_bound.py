@@ -183,3 +183,31 @@ def test_a_side_in_no_more_looks_than_it_may(monkeypatch):
     assert lower_without == 0
     monkeypatch.setattr(kind, "_LR_FAR_LOOKS", (10**9, 10))
     assert ask("beta", "lower")[:2] == (0, said_of_lower)
+
+
+@needs_mpmath
+def test_an_end_does_not_depend_on_the_level_asked_first(monkeypatch):
+    """The points a walk solved at one level are kept for the others. Taken
+    from there they were not counted, and with few looks an end was 0 when
+    asked alone and 0.8042 after another level."""
+    x = [7.68, 16.72, 5.55, 6.07, 10.11, 2.12, 6.99, 2.04]
+    tl = [0.0, 0.0, 2.64, 1.23, 0.3, 0.0, 0.0, 0.54]
+    law = sp.PromotionTime(sp.Weibull)
+    monkeypatch.setattr(type(law), "_LR_FAR_LOOKS", (1_500, 1_500))
+
+    def ask(levels):
+        found = {}
+        with warnings.catch_warnings(record=True) as said:
+            warnings.simplefilter("always")
+            model = law.fit(x, tl=tl)
+            for level in levels:
+                said.clear()
+                end = model.param_cb(
+                    "beta", alpha_ci=level, bound="lower", method="lr"
+                )[0]
+                found[level] = end, [str(w.message) for w in said]
+        return found
+
+    alone = {**ask([0.025]), **ask([0.005])}
+    assert ask([0.025, 0.005]) == alone
+    assert ask([0.005, 0.025]) == alone
