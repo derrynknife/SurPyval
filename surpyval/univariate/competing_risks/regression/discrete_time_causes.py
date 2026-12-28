@@ -1007,12 +1007,13 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
         elif idx.size and method == "lr":
             crit = critical_value(alpha_ci, bound)
             sure = np.ones((idx.size, 2), dtype=bool)
+            sides = {"two-sided": [0, 1], "lower": [0], "upper": [1]}[side]
+            ways = tuple((-1.0, 1.0)[s] for s in sides)
             if crit > 0:
                 for r, i in enumerate(idx.tolist()):
                     (lo[i], hi[i]), sure[r] = self._profiled(
-                        self._functional(path(i), target), path(i), crit
+                        self._functional(path(i), target), path(i), crit, ways
                     )
-            sides = {"two-sided": [0, 1], "lower": [0], "upper": [1]}[side]
             if not np.all(sure[:, sides]):
                 with bound_as_asked(
                     asked[1], "Compare it with method='bootstrap'", asked[0]
@@ -1063,11 +1064,17 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
         g: Callable[[npt.NDArray], tuple[float, npt.NDArray, npt.NDArray]],
         path: Path | None,
         crit: float,
+        sides: tuple[float, ...] = (-1.0, 1.0),
     ) -> tuple[tuple[float, float], tuple[bool, bool]]:
-        """The likelihood-ratio ends of ``g``
+        """The likelihood-ratio ends of ``g`` on ``sides``
         (:func:`~surpyval.univariate.discrete_time_regression.
         profile_ends`), each side searched from the other corners of the
-        region too (none for a linear ``g``, ``path`` None)."""
+        region too (none for a linear ``g``, ``path`` None).
+
+        The log-likelihood is concave, as those ends need: a row of it is
+        linear in the causes' predictors plus ``G(u)``, ``u`` the log of
+        the sum of their exponentials, which is convex, and ``G`` falls and
+        is concave (``Design.observed`` has its slopes)."""
         d, link = self._design, self.link
         g = remembered(g)
         ends = [] if path is None else self._corners(path, crit)
@@ -1089,6 +1096,8 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
                 self._cov_s,
                 crit,
                 corners,
+                lambda b: d.observed(b, link),
+                sides,
             )
 
     def _corners(self, path: Path, crit: float) -> list[npt.NDArray]:
@@ -1228,11 +1237,14 @@ class DiscreteTimeCompetingRisksModel(CountModelMixin):
         elif method == "lr":
             crit = critical_value(alpha_ci, bound)
             flat = np.zeros((a.size, a.size))
+            sides = {"lower": [0], "upper": [1]}.get(bound, [0, 1])
             if crit > 0:
                 (lo, hi), sure = self._profiled(
-                    lambda b: (float(a @ b), a, flat), None, crit
+                    lambda b: (float(a @ b), a, flat),
+                    None,
+                    crit,
+                    tuple((-1.0, 1.0)[s] for s in sides),
                 )
-                sides = {"lower": [0], "upper": [1]}.get(bound, [0, 1])
                 if not all(sure[s] for s in sides):
                     warn_unsettled(f"on {called!r}", found=["search"])
         else:

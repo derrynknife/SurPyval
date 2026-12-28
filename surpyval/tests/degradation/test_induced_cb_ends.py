@@ -10,6 +10,7 @@ from scipy.optimize import fsolve
 from scipy.stats import chi2, norm
 
 from surpyval.degradation import DegradationAnalysis
+from surpyval.degradation import _induced_lr as induced
 from surpyval.degradation._induced_lr import InducedFit
 
 
@@ -74,3 +75,67 @@ def test_an_end_is_where_its_conditions_hold(monkeypatch, noise):
             assert np.max(np.abs(info["fvec"])) < 1e-8
             w, half = v[:-1], target
         assert end == pytest.approx(z(w), abs=2e-7)
+
+
+@pytest.mark.parametrize(
+    "seed, noise, age, level",
+    [
+        # (few readings a unit, Sigma singular at the fit: 4.6e-6 and 8e-6
+        # short, and a climb without a new scale at each place 4e-7)
+        ([281228, 91, 3], 0.1924, 900.0, 0.05),
+        ([281228, 91, 39], 0.0554, 1500.0, 0.05),
+    ],
+)
+def test_no_place_climbed_to_from_elsewhere_is_further_out(
+    seed, noise, age, level
+):
+    """Beside climbs from ten places about the fit, each kept to the
+    region."""
+    rng = np.random.default_rng(seed)
+    for sizes in ([4, 8, 15], [3, 6, 12]):
+        rng.choice(sizes)
+    rng.uniform()
+    x = np.tile(np.linspace(1, 10, 3) * 100, 8)
+    i = np.repeat(np.arange(8), 3)
+    a = np.repeat(rng.normal(10, 3, 8), 3)
+    b = np.repeat(np.maximum(rng.normal(0.3, 0.05, 8), 0.05), 3)
+    y = a + b * x + 2e-4 * x * x + rng.normal(0, noise, x.size)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = DegradationAnalysis.fit(
+            x, y, i, threshold=1.5 * np.quantile(y, 0.97), path="quadratic"
+        )
+        found = norm.ppf(model.induced_cb(age, on="ff", alpha_ci=level))
+        fit = InducedFit.of(model)
+    row = fit.design_at(np.array([age]))[0]
+    half = chi2.ppf(1 - level, 1) / 2
+    scale = induced._steps_of(fit._hessian(fit.theta))
+    places = np.random.default_rng(2521).normal(size=(10, fit.theta.size))
+    for way, end in zip((-1.0, 1.0), found):
+        for place in places:
+            seen = [(0.0, fit.theta + 0.5 * scale @ place)]
+            inner = np.arctan(fit.z(fit.theta, row[None, :])[0])
+            other = induced._finished(fit, row, inner, way, half, seen)
+            assert way * (np.tan(other) - end) < 1e-8
+
+
+@pytest.mark.parametrize("end", [np.nan, np.pi / 2, -np.pi / 2])
+def test_an_end_not_found_or_open_is_left(end):
+    assert induced._finished(None, None, end, 1.0, 1.0, []) is end
+
+
+def test_the_slope_of_the_bounded_function():
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        x, y, i = _readings(3.0)
+        fit = InducedFit.of(DegradationAnalysis.fit(x, y, i, threshold=450.0))
+    row, at = fit.design_at(np.array([1200.0]))[0], 1.1 * fit.theta
+    h = 1e-6 * np.maximum(1.0, np.abs(at))
+    want = [
+        np.diff([np.arctan(fit.z(at + v, row[None])[0]) for v in (-e, e)])[0]
+        / (2 * size)
+        for e, size in zip(np.diag(h), h)
+    ]
+    np.testing.assert_allclose(
+        fit.arctan_z_grad(at, row), want, rtol=1e-6, atol=1e-9
+    )

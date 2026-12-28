@@ -707,6 +707,8 @@ def neg_ll_of(
     parameter: ``inf`` outside their space. Each margin's arrays are kept
     for its last few parameters: a difference in one entry moves one
     margin, or none, and the margins are most of the work."""
+    from surpyval._bootstrap import keep_last
+
     weights = onp.asarray(data.n, dtype=float)
     dimensions = [data.dimension(d) for d in range(2)]
     kept: list[dict] = [{}, {}]
@@ -715,13 +717,11 @@ def neg_ll_of(
         key = margin.params.tobytes()
         found = kept[d].get(key)
         if found is None:
-            if len(kept[d]) >= 3:
-                kept[d].pop(next(iter(kept[d])))
             found = margin.prepare(*dimensions[d])
         else:
-            del kept[d][key]
+            kept[d].pop(key, None)
         # (the last used is the last to go)
-        kept[d][key] = found
+        keep_last(kept[d], key, found, 3)
         return found
 
     def f(vector: npt.NDArray) -> float:

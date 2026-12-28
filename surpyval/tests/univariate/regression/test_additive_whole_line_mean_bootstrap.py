@@ -17,6 +17,7 @@ by direct numerical integration of the hazard written out from scipy's
 baseline, its percentile (and BCa) interval formed from those values.
 """
 
+import copy
 import warnings
 
 import numpy as np
@@ -225,8 +226,21 @@ def test_a_centred_refits_mean_is_read_at_its_own_baseline_point(name, z):
     )
 
 
+@pytest.fixture(scope="module")
+def stopped():
+    """The centred NormalAH fit that stops at the boundary of its support,
+    with its 60 refits. Each test takes a copy of its own."""
+    with pytest.MonkeyPatch.context() as patch:
+        boundary.stop_at_the_support_boundary(patch)
+        model = _centred("NormalAH")
+        kept = _bootstrap.refits(model, 60, SEED)
+    return model, kept
+
+
 @pytest.mark.parametrize("method", ["bootstrap", "bca"])
-def test_past_half_the_refusal_names_the_restricted_mean(method, monkeypatch):
+def test_past_half_the_refusal_names_the_restricted_mean(
+    method, monkeypatch, stopped
+):
     # NormalAH centred at Z = [0, 1.8], the fit and its refits as they stop
     # where they meet the boundary of the support (#2190; at the maxima no
     # more than half were seen to lack a mean where the estimate has one):
@@ -235,7 +249,8 @@ def test_past_half_the_refusal_names_the_restricted_mean(method, monkeypatch):
     # centred fit's Wald bound is unreliable, so the refusal names rmst_cb
     # alone.
     boundary.stop_at_the_support_boundary(monkeypatch)
-    model, z, n_boot = _centred("NormalAH"), np.array([0.0, 1.8]), 60
+    model, z, n_boot = copy.copy(stopped[0]), np.array([0.0, 1.8]), 60
+    model._bootstrap_refits = {(n_boot, SEED): copy.copy(stopped[1])}
     assert np.isfinite(model.mean(z))
     fits = _bootstrap.refits(model, n_boot, SEED)
     lacking = sum(
