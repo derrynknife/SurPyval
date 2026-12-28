@@ -134,6 +134,34 @@ def test_the_information_is_that_of_the_likelihood(
 
 
 @every_model
+def test_robust_standard_errors_and_clusters(model, monkeypatch):
+    x, Z, c, n = sample(model, 4)
+
+    def fit():
+        return model.fit(x, Z, c=c, n=n)
+
+    found, before = fit(), searched_for(monkeypatch, fit)
+    for options in ({}, {"cluster": np.arange(len(x)) // 3}):
+        own, other = (
+            m.param_cb("coef_1", robust=True, **options)
+            for m in (found, before)
+        )
+        np.testing.assert_allclose(own, other, rtol=1e-4)
+        assert np.all(np.isfinite(own))
+
+
+@pytest.mark.parametrize("unit", [1e-170, 1e250])
+@pytest.mark.parametrize("model", [LogLogisticPO, LogLogisticAFT])
+def test_a_variance_out_of_range_is_said(model, unit):
+    """The variance of the scale is 0 or infinite in floating point."""
+    x, Z, _, _ = sample(model, 3, "failures")
+    fit = model.fit(x * unit, Z)
+    assert fit.optimizer == DIRECT
+    with pytest.warns(UserWarning, match="covariance"):
+        assert np.all(np.isnan(fit.standard_errors()))
+
+
+@every_model
 def test_standard_errors_of_covariates_that_are_nearly_equal(model):
     """The covariance is worked out in the unknowns that the steps are taken
     in: turning the information round loses these."""
