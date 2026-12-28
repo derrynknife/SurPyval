@@ -341,10 +341,17 @@ def test_a_graph_for_jax_has_no_size_that_depends_on_values(which):
 
 @pytest.mark.parametrize("which", [0, 1, 2])
 def test_with_jax(which):
-    pytest.importorskip("jax")
+    """The value and JAX's own slopes of it, which are those that numpyro
+    takes (pytensor 2 has slopes of a mixture that JAX does not compile)."""
+    jax = pytest.importorskip("jax")
+    graphs = pytest.importorskip("pymc.sampling.jax")
     term, variables, at = truncated_terms()[which]
-    outputs = [term, *pytensor.grad(term, variables)]
-    got = pytensor.function(variables, outputs, mode="JAX")(*at)
-    assert np.concatenate([np.ravel(v) for v in got]) == pytest.approx(
+    logp = graphs.get_jaxified_graph(inputs=variables, outputs=[term])
+    slopes = tuple(range(len(at)))
+    value, slope = jax.jit(
+        jax.value_and_grad(lambda *v: logp(*v)[0], argnums=slopes)
+    )(*at)
+    got = np.concatenate([np.ravel(v) for v in (value, *slope)])
+    assert got == pytest.approx(
         value_and_slopes(term, variables, at), rel=1e-10
     )

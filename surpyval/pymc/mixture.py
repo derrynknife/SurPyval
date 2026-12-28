@@ -23,6 +23,7 @@ from typing import Any
 
 import numpy as np
 
+from surpyval.pymc._exact import exact_rows, given_windows, lived
 from surpyval.pymc._given_window import (
     at_rows,
     given_window,
@@ -214,6 +215,26 @@ def _mixture_term(
     support = tuple(float(s) for s in dist.support)
     rows = len(data.c)
     log_w = pt.log(w)
+    if family.log_tails is not None:
+        parts = [
+            exact_rows(pt, family, support, data, [v[k] for v in theta])
+            for k in range(m)
+        ]
+        stacked = pt.stack(
+            [log_w[k] + own for k, (own, _) in enumerate(parts)]
+        )
+        terms, windows = pt.logsumexp(stacked, axis=0), None
+        if parts[0][1] is not None:
+            windows = pt.logsumexp(
+                pt.stack(
+                    [log_w[k] + seen for k, (_, seen) in enumerate(parts)]
+                ),
+                axis=0,
+            )
+        return pt.sum(
+            np.asarray(data.n, dtype=float)
+            * given_windows(pt, data, terms, windows)
+        )
     # The rows whose window has next to no chance under any component are
     # taken given it: the components' shares are those among the units that
     # reached the window (one whose chance rounds to 0 has none).
@@ -274,8 +295,10 @@ def _mixture_term(
             (data.mask_r, data.x_r, family.log_sf),
             (data.mask_l, data.x_l, family.log_ff),
         ):
-            if mask.any():
-                index = np.flatnonzero(mask)
+            index = np.flatnonzero(mask)
+            if fn is family.log_sf:
+                index, xs = lived(index, xs, support)
+            if index.size:
                 out = pt.set_subtensor(
                     out[index],
                     at_rows(pt, family, fn, xs.astype(float), p, off, index),

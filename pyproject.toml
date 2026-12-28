@@ -198,8 +198,10 @@ module = [
     # mpmath ships no type hints.
     'mpmath',
     'lifelines',
-    # The optional ``pymc`` extra: ``surpyval/pymc/_rows.py`` imports it.
+    # The optional ``pymc`` extra: ``surpyval/pymc/_rows.py`` imports the
+    # first, and a test of JAX's slopes the second.
     'pytensor.*',
+    'pymc.*',
     # Test tooling the root conftest uses (one BLAS thread in each xdist
     # worker, the shared-unit scheduler); neither ships type hints.
     'threadpoolctl',

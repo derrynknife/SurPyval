@@ -420,12 +420,32 @@ v0.37 (unreleased)
 - **PyMC models with truncated data.** ``surpyval.pymc.log_likelihood`` could be 0, with a
   slope of 0 or an enormous one, where one unit entered long after the others had failed;
   and a ``Gompertz`` with late entry could have ``nan`` slopes at ordinary parameters. Both
-  are right now. Each unit's chance to reach its window is looked at first, so that models
-  with truncated data can take up to about half as long again to sample (#2393, #2394).
+  are right now. Each unit's chance to reach its window is looked at first, so that such
+  models can take a few seconds more to compile, and up to about half as long again to
+  sample (#2393, #2394). An ``InverseGaussian`` with interval or left-censored rows and
+  truncation no longer takes minutes and more than 10 GB to compile with PyMC 5.
+- **PyMC models of a** ``GeneralizedGamma`` **are many times faster.** With 200 lives, some
+  still running, one compiles in about 15 seconds, where it took nearly 3 minutes, and
+  samples in 8, where it took over 2 minutes (PyMC 6). Models of a ``Gamma`` or an
+  ``InverseGaussian`` with truncated data compile and sample faster too. One of a ``Gamma``
+  without truncation takes about a third longer to sample, the price of slopes that are
+  right.
+- ``surpyval.pymc``: the likelihood of a ``Gamma`` or ``GeneralizedGamma`` row far in a
+  tail, where the probability rounds to 0, was ``-inf`` or ``nan`` with ``nan`` slopes, and
+  is now right (#2399).
+- **PyMC 5: a Gamma with units still running or found failed.** The slope of the likelihood
+  in the shape was wrong or ``nan``, most of all where lives spread by only a few per cent
+  of their mean: every draw diverged, and the posterior was wrong. If PyMC reported
+  divergences for such a model, sample it again. PyMC 6 was right (#2426).
+- ``surpyval.pymc``: a unit still running at age 0, which says nothing, gave slopes of
+  ``nan``, so that the sampler did not move. It is left out now.
+- **PyMC models sampled with JAX** (``nuts_sampler="numpyro"``) got stuck, every draw
+  divergent, where a unit was found failed very early or a window opened very early. Sample
+  such a model again; PyMC's own sampler was seldom touched (#2434).
 - ``surpyval.torch``: the loss of a ``Gamma`` or ``GeneralizedGamma`` with a unit far out in
   the tail was infinite or ``nan``, and so were the slopes of the whole batch. The slopes of
   a ``Gamma`` were also ``nan`` for a unit exactly at the mode, where the shape is above
-  19.5. ``surpyval.pymc`` still has the first of these (#2399).
+  19.5 (#2399).
 - **A fit with a** ``Logistic`` **or** ``LogLogistic`` **law and an age at its very middle
   could end "unverified", or short of its peak.** The curvature of the likelihood was wrong
   where an age equals the law's middle (``mu``, ``alpha``) to the last digit, and lost its
@@ -487,10 +507,10 @@ v0.37 (unreleased)
   to 0.005 in the samples tried. The estimates hardly move, and ``fit_bayes`` no longer
   stops on such data. A fit whose likelihood is 0 at its estimates, or cannot be settled
   there, now says so (#2357).
-- **GammaProcess on very precise readings.** The search stopped at ``alpha`` = 1e6 and
-  said "no finite maximum"; it now goes on to the best answer. The standard errors were
-  too small from an ``alpha`` of about 1e5 on, up to many times: **fit again** if yours
-  was above that.
+- **GammaProcess on very precise readings.** The search stopped at ``alpha`` = 1e6 and said
+  "no finite maximum"; it now goes on to the best answer. The standard errors could be too
+  small from an ``alpha`` of about 5,000 on (30% at 130,000): **fit again** if yours was
+  above that.
 - A ``GammaProcess`` with an increment of 0 over a time in which the others' rate gives
   far more than the resolution: such an increment hardly counted, and the fit could run
   off. It now counts in full.
