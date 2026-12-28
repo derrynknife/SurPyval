@@ -644,10 +644,9 @@ v0.37 (unreleased)
   powers of ten apart: the chance to have failed by then was taken as 0. Estimates change on
   such data only (#2499).
 - **What a fit says of itself no longer depends on the size of the weights.** With every weight
-  multiplied by one number the estimates are the same, but a fit with an offset, or of a
-  ``BetaGeometric``, ``GeneralizedF``, ``GeneralizedGamma``, ``ExpoWeibull`` or
-  ``NegativeBinomial``, could warn falsely that its limit is better, or leave out such a
-  warning (#2471).
+  multiplied by one number the estimates are the same, but a ``Weibull`` or ``LogNormal`` with an
+  offset, and other fits by search, could warn falsely that a limit is better, or leave out
+  such a warning (#2471).
 - **A parametric model's** ``mean()`` **is that of its current parameters.** It used to repeat
   the first answer after a change to ``params`` (also an edit in place), ``gamma``, ``lfp_p`` or
   ``f0`` (#2404). And a model saved with ``to_dict(with_data=True)`` and read back gives every
