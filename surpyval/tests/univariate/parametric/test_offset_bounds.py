@@ -5,7 +5,6 @@
 
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 from scipy.optimize import minimize_scalar
@@ -349,28 +348,31 @@ def test_the_floor_of_a_cell_holds(name, chart, looks):
             assert floor <= least + 1e-9
 
 
-#: The chances to be below and above, the density and the slope of its log
-LAWS = {
-    "smallest": (
-        lambda z: -mp.expm1(-mp.exp(z)),
-        lambda z: mp.exp(-mp.exp(z)),
-        lambda z: mp.exp(z - mp.exp(z)),
-        lambda z: 1 - mp.exp(z),
-    ),
-    "logistic": (
-        lambda z: 1 / (1 + mp.exp(-z)),
-        lambda z: 1 / (1 + mp.exp(z)),
-        lambda z: mp.exp(z) / (1 + mp.exp(z)) ** 2,
-        lambda z: (1 - mp.exp(z)) / (1 + mp.exp(z)),
-    ),
-    "normal": (mp.ncdf, lambda z: mp.ncdf(-z), mp.npdf, lambda z: -z),
-}
+def laws(mp):
+    """The chances to be below and above, the density and the slope of its
+    log."""
+    return {
+        "smallest": (
+            lambda z: -mp.expm1(-mp.exp(z)),
+            lambda z: mp.exp(-mp.exp(z)),
+            lambda z: mp.exp(z - mp.exp(z)),
+            lambda z: 1 - mp.exp(z),
+        ),
+        "logistic": (
+            lambda z: 1 / (1 + mp.exp(-z)),
+            lambda z: 1 / (1 + mp.exp(z)),
+            lambda z: mp.exp(z) / (1 + mp.exp(z)) ** 2,
+            lambda z: (1 - mp.exp(z)) / (1 + mp.exp(z)),
+        ),
+        "normal": (mp.ncdf, lambda z: mp.ncdf(-z), mp.npdf, lambda z: -z),
+    }
 
 
-@pytest.mark.parametrize("name", LAWS)
+@pytest.mark.parametrize("name", ["smallest", "logistic", "normal"])
 def test_the_ranges_of_a_failure_between_two_ages_hold(name):
     """Beside 40 digits, over ranges from next to nothing to a third."""
-    below, above, density, score = LAWS[name]
+    mp = pytest.importorskip("mpmath")
+    below, above, density, score = laws(mp)[name]
 
     def exact(z, D):
         z, end = mp.mpf(z), mp.mpf(z) + mp.mpf(D)
