@@ -562,6 +562,9 @@ v0.37 (unreleased)
 - **The bounds of competing risks with causes on counts** (a ``Geometric``, a ``Poisson``)
   and the fit of ``pooled_rate(method="MLE")`` are several times faster where they were
   slowest. The numbers are the same to about ten digits (#2520).
+- **Likelihood-ratio bounds of the discrete growth models are faster:** those of a
+  ``ModifiedGompertzGrowth`` take about 0.7 of the time, with the same answers to the last
+  bit (#2520).
 - **The likelihood-ratio bounds of** ``induced_cb`` **reach their ends, in about half the
   time.** Where the readings were few or their noise small, some stopped just short (by up
   to 0.0001 on the normal scale, with no warning), and a few were ``nan`` or far off, with a
