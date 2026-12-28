@@ -1273,6 +1273,12 @@ v0.37 (unreleased)
   large or too small for a float on the way: for eight lives with a covariate near 30 the
   upper bound of the coefficient was 43.1, and infinite once 60 was taken from the
   covariate. It is 43.1 for both (#2532).
+- **Standard errors and Wald bounds of such a model** could be too narrow, without a
+  warning. A covariate near 30 puts the baseline's scale as far off as 1e90, where the
+  second slopes of the likelihood lost their digits. For two samples of 12 lives with a
+  ``WeibullPO`` the standard error of the coefficient was 8.15 for 9.58, and 1.47 for 2.26.
+  A few such fits were called ``"no finite maximum"``, with a warning, and are at a peak
+  (#2539).
 - ``ParametricCompetingRisksRegression`` with left-censored or interval rows no longer stops
   with "Singular matrix" on some processors where a covariate makes no difference (#2475).
 - ``Turnbull`` says in more cases that its curve is not the only best one: ``npmle`` is
