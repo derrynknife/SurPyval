@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval.univariate.regression import _far_start
+from surpyval.univariate.regression import _far_start, _fit_skeleton
 from surpyval.univariate.regression.kinds import (
     ACCELERATED_FAILURE_TIME,
     PROPORTIONAL_HAZARD,
@@ -149,6 +149,69 @@ def test_the_size_of_the_weights_says_nothing(mean, sd):
         if fits[0].maximum == "not proven":
             values = [m.neg_ll() / v for m, v in zip(fits, sizes)]
             np.testing.assert_allclose(values, values[0], rtol=1e-8)
+
+
+CENTRE = "a covariate is far from 0, and so are the data from the baseline"
+
+
+def test_a_baseline_that_runs_off_far_from_0_names_the_centre():
+    # alpha is the life at Z = 0, 200 spreads from the data, and ran on to
+    # 1e78: the warning named other baselines and nothing else
+    x, Z, c = sample(0, 200.0)
+    w = np.random.default_rng(0).uniform(0.5, 1.5, x.size)
+    for given in ({}, {"w": w}):
+        model, said = _told(sp.WeibullPO, x, Z, c=c, **given)
+        assert model.maximum == "no finite maximum"
+        assert said.count("No finite maximum") == said.count(CENTRE) == 1
+        assert "use fit(..., center=True), which has the baseline" in said
+        assert said.index(CENTRE) < said.index("compare the fits with other")
+        # and that is a way out
+        centred, said = _told(sp.WeibullPO, x, Z, c=c, center=True, **given)
+        assert centred.maximum in ("verified", "not proven") and not said
+
+
+def test_a_coefficient_that_runs_off_with_the_baseline_names_the_centre():
+    x, Z, c = sample(2, 2010.0, sd=5.0)
+    model, said = _told(sp.LogNormalPH, x, Z, c=c)
+    assert model.maximum == "no finite maximum"
+    assert said.count(CENTRE) == 1
+    assert said.index(CENTRE) < said.index("removing or coarsening")
+    centred, said = _told(sp.LogNormalPH, x, Z, c=c, center=True)
+    assert centred.maximum in ("verified", "not proven") and not said
+
+
+def test_the_centre_is_named_only_where_it_can_help(monkeypatch):
+    asked = []
+    monkeypatch.setattr(
+        _fit_skeleton, "say_verdict", lambda *_, far, **__: asked.append(far)
+    )
+    x, Z, c = sample(3, 200.0)
+    fits = [
+        (sp.WeibullPO, Z, {}, True),
+        (sp.WeibullPO, Z, {"center": True}, False),
+        (sp.WeibullPO, Z - [200.0, 0.0], {}, False),
+        # (the same model wherever its baseline is)
+        (sp.WeibullPH, Z, {}, False),
+    ]
+    for fitter, at, how, far in fits:
+        quietly(fitter, x, at, c=c, **how)
+        # (the last: the fits made on the way are asked before it)
+        assert asked[-1] is far, (fitter, how)
+
+
+@pytest.mark.parametrize(
+    "runaway, baseline, named",
+    [([0], (), False), ([0], ("alpha",), True), ([], ("alpha",), True)],
+)
+def test_a_coefficient_that_runs_off_alone_is_not_the_centres(
+    runaway, baseline, named
+):
+    verdict = _fit_skeleton.SearchVerdict(
+        None, "no finite maximum", None, runaway, baseline
+    )
+    with pytest.warns(UserWarning, match="No finite maximum") as said:
+        _fit_skeleton.say_verdict(verdict, dist="Weibull", far=True)
+    assert (CENTRE in str(said[0].message)) == named
 
 
 def test_a_start_that_is_given_is_the_only_one(monkeypatch):
