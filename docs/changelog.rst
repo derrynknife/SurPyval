@@ -145,6 +145,16 @@ v0.37 (unreleased)
 
 **Changed.**
 
+- **Probability plots use Fleming-Harrington's plotting positions by default**, in
+  ``fit(how="MPP")`` and in ``plot()`` and ``get_plot_data()``, in place of Nelson-Aalen's.
+  Without tied failures nothing changes. With ties the fit moves, by a lot where many units
+  fail at one time: Nelson-Aalen's points lie too low there, and Fleming-Harrington's do not
+  depend on how the ties are pulled apart. On 296, 696, 634, 295, 68 and 11 failures at 4,
+  8, 12, 16, 20 and 24 a Weibull is now (9.37, 2.19) and was (11.19, 1.82); maximum
+  likelihood on the ranges 0 to 4, 4 to 8 and so on gives (9.43, 2.19).
+  ``heuristic="Nelson-Aalen"`` gives the old points, in ``fit`` and in ``plot``. Fits by the
+  other methods, their starting values and the bounds of saved models stay as they were
+  (#2511).
 - A weighted fit (``w=``) with no more different units than parameters has no standard
   errors or Wald bounds: a distribution refuses them, a parametric regression gives ``nan``
   and a warning. Some gave a number before, which said nothing: **do not rely on it**. The

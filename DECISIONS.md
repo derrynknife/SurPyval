@@ -6801,3 +6801,9 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | With weights, a failure of a unit with more than half of the weight at risk, or at a time that leaves nobody at risk, has the variance of its count in the survival curves and the incidences of competing risks too, as in Aalen's model (one constant, `weights.OWN_SAY`). R has no such step, and its variances are mostly smaller from there on (#2509). | proposed | The residual of such a failure is next to 0 whatever the data are, and 95% bounds held as little as 60%. | done |
 | For Kaplan-Meier the variance of the count is Greenwood's, `w^2 / (r (r - d))` (#2509). | proposed | It is what a fit without weights has. In simulations with weights of 1 and 10, `w^2 / r^2` stayed too narrow (0.73 to 0.84 for 0.95) and `w^2 / (r - d)^2` was too wide (0.99). | done |
 | A weighted Kaplan-Meier is exactly 0 from a time that leaves nobody at risk, decided by the count of the units and not by the difference of the weights (#2509). | proposed | The difference is rounding, and gave `nan` or 1e-17. Without weights it is 0. | done |
+
+### Defaults (28 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The default plotting position is Fleming-Harrington, not Nelson-Aalen (#2511). Starting values keep Nelson-Aalen by name, so no maximum-likelihood fit moves; a saved model that does not say its points is Nelson-Aalen's. | wanted by the maintainer | It is Nelson-Aalen's estimate without ties, and it does not depend on how ties are pulled apart (Theorems 36 and 39 of proofs/nonparametric). | done |
