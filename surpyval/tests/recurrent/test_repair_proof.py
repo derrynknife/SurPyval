@@ -1253,3 +1253,43 @@ def test_an_ordinary_peak_is_looked_for_beside_a_failure_at_once(
     steps = np.array(np.meshgrid(*[[-1, 0, 1]] * 3)).reshape(3, -1).T
     for step in steps[np.any(steps != 0, axis=1)]:
         assert log_likelihood(*(peak * np.exp(0.02 * step))) < value
+
+
+@pytest.mark.parametrize("scale", [1e-3, 1.0, 1.0 / 0.00158, 1e3])
+def test_simultaneous_failure_peak_is_unit_invariant(scale):
+    # Issue #2489: item 0 fails twice at the same instant, so every start can
+    # dive to -inf in a small time unit; _multistart must hand off to
+    # _judge_maximum, and _aged_starts must skip the zero-length row (x == tl)
+    # so the ordinary peak is recovered in every time unit.
+    x = np.array(
+        [
+            0.00189442,
+            0.00500702,
+            0.00500702,
+            0.00589656,
+            0.00792212,
+            0.0092035,
+            0.00928882,
+            0.0099303,
+            0.00121818,
+            0.00139356,
+            0.00140936,
+            0.00386784,
+            0.00391682,
+            0.00535778,
+            0.00761718,
+            0.00242372,
+            0.00343334,
+            0.00577174,
+        ]
+    )
+    i = [0] * 8 + [1] * 7 + [2] * 3
+    c = [0] * 17 + [1]
+
+    with pytest.warns(UserWarning, match="A local maximum"):
+        model = GeneralizedRenewal.fit(x * scale, i=i, c=c, kijima="i")
+    assert model.maximum == "local maximum"
+    assert model.maximum_exists is False
+    assert model.params[0] == pytest.approx(0.553255, abs=1e-4)
+    assert model.params[1] / scale == pytest.approx(0.00225675, rel=1e-4)
+    assert model.params[2] == pytest.approx(1.558401, abs=1e-4)
