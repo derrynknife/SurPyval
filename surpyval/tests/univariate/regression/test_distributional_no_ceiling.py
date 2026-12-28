@@ -7,16 +7,22 @@ import pickle
 import warnings
 from fractions import Fraction
 
+import autograd.numpy as anp
 import numpy as np
 import pytest
 from scipy import stats
-from scipy.optimize import linprog
+from scipy.optimize import OptimizeResult, linprog
 
 import surpyval as sp
+from surpyval.univariate.parametric.fitters.runaway import search_derivatives
+from surpyval.univariate.regression._fit_skeleton import SearchVerdict
 from surpyval.univariate.regression.distributional._no_ceiling import (
     _a_line_serves,
     _planes,
     has_no_ceiling,
+)
+from surpyval.univariate.regression.distributional.fitter import (
+    _joint_run_off,
 )
 from surpyval.utils.no_maximum import state_of_checks
 
@@ -360,3 +366,35 @@ def test_a_search_that_was_lost_to_rounding_arrives():
     model = sp.Distributional(sp.Logistic).fit(x, Z, n=count)
     assert model.maximum == "not proven"
     assert model.log_likelihood == pytest.approx(66.680239, abs=1e-5)
+
+
+def test_a_likelihood_next_to_one_is_no_maximum():
+    # Rows with no exact failure can all come to be as good as sure. A search
+    # that stopped 1e-9 short of that found every curvature alike, and next to
+    # nothing: only those far below the largest were looked along, so none was
+    def short_of_one(v):
+        return 1e-9 * (anp.exp(-v[0]) + anp.exp(-0.5 * v[1]))
+
+    at = np.zeros(2)
+    verdict = SearchVerdict(
+        OptimizeResult(x=at, fun=float(short_of_one(at))),
+        "not proven",
+        search_derivatives(short_of_one, at),
+        [],
+    )
+    said = _joint_run_off(short_of_one, verdict, 1.0, [(1, 0)], [(0, "shape")])
+    assert said.maximum == "no finite maximum"
+    assert said.runaway == [0]
+
+    # and a peak as flat is one still
+    def with_a_top(v):
+        return 1e-9 * (v[0] ** 2 + v[1] ** 2)
+
+    verdict = SearchVerdict(
+        OptimizeResult(x=at, fun=0.0),
+        "not proven",
+        search_derivatives(with_a_top, at),
+        [],
+    )
+    said = _joint_run_off(with_a_top, verdict, 1.0, [(1, 0)], [(0, "shape")])
+    assert said.maximum == "not proven"

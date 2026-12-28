@@ -2782,9 +2782,11 @@ def _to_the_top_beside(
     if top is None:
         return None
     x = np.asarray(model.fitting_info["transform"](top), dtype=float)
-    value = np.inf
-    if np.all(np.isfinite(x)):
-        value = float(fun(x, False, False, False, True))
+    value = (
+        float(fun(x, False, False, False, True))
+        if np.all(np.isfinite(x))
+        else np.inf
+    )
     if not value < neg_ll:
         return None
     res = OptimizeResult(search.res)

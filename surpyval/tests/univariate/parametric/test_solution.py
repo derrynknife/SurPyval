@@ -104,7 +104,7 @@ def test_ages_that_are_none_are_refused(at):
     [
         lambda: sp.Weibull.from_params([10, 2]),
         lambda: sp.Weibull.fit(X, how="MPS"),
-        lambda: sp.Weibull.fit(X, offset=True),
+        lambda: sp.ExpoWeibull.fit(X),
     ],
 )
 def test_where_there_is_no_peak_there_is_no_table(model):
@@ -301,7 +301,7 @@ MODELS = {
     "one sample": lambda: sp.Weibull.fit(X),
     "another measure": lambda: sp.Weibull.fit(X, how="MPS"),
     "given": lambda: sp.Weibull.from_params([10, 2]),
-    "ran off": lambda: sp.Weibull.fit(X, offset=True),
+    "ran off": lambda: sp.ExpoWeibull.fit(X),
     "regression": _regression,
     "Cox": lambda: sp.CoxPH.fit(X, [[0.0], [1.0], [0.0], [1.0], [1.0]]),
     "recurrent": lambda: sp.CrowAMSAA.fit(X),
@@ -357,7 +357,7 @@ def test_the_print(three):
         "by side."
     )
     assert "1, and no more by a theorem" in str(sp.Weibull.fit(X).solution)
-    ran_off = _quietly(sp.Weibull.fit, X, offset=True)
+    ran_off = _quietly(sp.ExpoWeibull.fit, X)
     assert "ended at none" in str(ran_off.solution)
 
 
@@ -375,7 +375,7 @@ def test_that_there_is_a_best_is_called_proven_only_when_read(monkeypatch):
         ("Weibull", "MSE", "the fit is the best"),
         ("Gamma", "MOM", "worked out directly, no search"),
         ("Weibull", "MPS", "verified"),
-        ("Weibull", "MOM", "found by a search (direct), which settled"),
+        ("Weibull", "MOM", "worked out directly, no search"),
     ],
 )
 def test_a_fit_by_another_measure_says_how_it_was_found(name, how, status):

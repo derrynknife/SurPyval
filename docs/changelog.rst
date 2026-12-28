@@ -92,6 +92,20 @@ v0.37 (unreleased)
   best there is**: ``maximum_exists`` and ``maximum_check()`` answer where a proof is known,
   and else say "not known". The same for the regressions that solve estimating equations.
   The proofs are in :doc:`/proofs/other_measures`.
+- **model.solution** is new, on every fitted model: the answer that the fit found, apart
+  from the life that the model describes. It has ``status``, ``gap``, ``exists``,
+  ``measure``, ``optima`` (the fit's own first, then the others, the highest first) and
+  ``n_optima``. ``count_optima()`` says how many optima there are and how that is known:
+  ``"exactly"`` or ``"at most"`` only by a theorem that it names, ``"at least"`` where a
+  search found them. ``compare(at=100)`` sets the optima side by side: parameters,
+  log-likelihood, relative likelihood, B10, median, mean and the survival at the ages given
+  (#2417).
+- **A** ``Logistic`` **or** ``LogLogistic`` **fitted to truncated data can be proven to be
+  the best**: it says ``"verified"``, with ``maximum_gap``, where it said ``"not proven"``.
+  That is worked out at the fit for up to about 1,000 different ages, and for more by
+  ``model.maximum_check()``. So can a ``Normal`` or ``LogNormal`` where units were found
+  failed or failed between two times; with failures and running units alone it could be
+  already (#2390).
 
 **Changed.**
 
@@ -724,6 +738,48 @@ v0.37 (unreleased)
   said so; other fits do not change.
 - A ``LogNormalPO`` with a covariate far from 0, such as a year, could stop far below its
   best fit, with a warning. In one case it now ends 32 higher in log-likelihood.
+- A regression whose baseline runs off no longer names, in its warning, a coefficient whose
+  value makes no difference to the limit. Where either of two coefficients can carry the
+  run-off, both are named. Which one was named could depend on the processor.
+- Bootstrap bounds on the survival of a degradation model, at a stress where a resample had
+  no failures, take that resample at its limit, a survival of 1, and no longer a little
+  short of it by an amount that depended on the processor.
+- **A** ``Normal``, ``LogNormal``, ``Logistic`` **or** ``LogLogistic`` **fitted to truncated
+  data could stop at a lower peak, without a word.** The fit now looks for all peaks and
+  goes to the highest it finds; the others are in ``model.solution.optima``, and it warns
+  where the data cannot tell one from its own. ``LogLogistic.fit([15, 4], n=[10, 1], tl=[10,
+  1])`` gave a median life of 5.6; it gives 14.0, and warns of the other peak, 0.2 lower in
+  log-likelihood (#2390).
+- **A unit that entered late at a steep hazard no longer ruins a fit.** Its huge cumulative
+  hazard took the digits of the other units: fits of a ``Gumbel``, ``Gompertz`` or
+  ``Weibull``, plain or as the baseline of a regression, could report a log-likelihood of 0
+  and end at a meaningless point, and the likelihood-ratio bounds of a plain fit could be 0
+  and 1. Most such fits warned. The same is mended for a window that closes long before the
+  others failed, a limited share, and ``MixtureModel``. **Fit again** if units entered your
+  data long after most others had failed. Other fits do not change, but for the last digits
+  of some log-likelihoods (#2367, #2388).
+- **An Exponential or a Rayleigh in proportional hazards or accelerated failure time could
+  stop at the lower of two peaks** on right-truncated data (``tr=``) without a word; so
+  could an accelerated life model of an ``Exponential``. The other peaks are now looked for.
+  The fit goes on to the highest found where the data are proven to have a best answer, or
+  where its search had arrived at no peak; elsewhere it stays and is a ``"local maximum"``,
+  and its warning names the ``init`` to fit from, or the law that the model only tends to
+  where that is what is higher. Estimates change upwards only. With two or more covariates
+  the search can still miss a peak (#2421).
+- Where the likelihood of such a fit is proven to have one peak, truncated or not, it can
+  say ``"verified"`` in place of ``"not proven"`` (#2421).
+- **A regression on truncated data no longer says "No finite maximum" where its search only
+  stopped on level ground.** Where units are in the data only because they failed by some
+  age, the likelihood is almost level once the failures of one group are rare. A
+  proportional hazards, accelerated failure time or proportional odds fit that ends there,
+  or at a peak below a limit, is searched again from one or two other starts, and a higher
+  answer that passes the checks is taken. So the estimates of such a fit can change, to a
+  higher likelihood only. Such a fit takes longer, by up to a few seconds where a better
+  answer is found. A fit with a Normal baseline in proportional odds, which starts from a
+  logistic one, can change as well. Fits with a parameter held or with bounds on the
+  coefficients are not searched again (#2400).
+- Where a fit leaves a lower peak in this way, the peak is kept in ``model.other_peaks``,
+  and a warning tells of it if it is close (#2400).
 
 v0.36 (27 December 2026)
 ------------------------

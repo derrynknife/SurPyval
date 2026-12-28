@@ -58,6 +58,9 @@ MOST_POINTS = 200
 #: many steps, none shorter than ``FEWEST_EFOLDS``: it is at its limit, to
 #: the last place, and each point further out takes longer to find.
 LEVEL_STEPS = 2
+#: Nothing, there, is so much per unit of the objective: far out the rounding
+#: of its terms is some 1e-12, more than that of its value.
+LEVEL_GAIN = 1e-11
 #: Newton steps on the other parameters at each point of the profile, and
 #: the gain (per unit of the objective) their quadratic model must promise
 #: for another.
@@ -346,9 +349,12 @@ def walk_profile(
     # (a step halved starts from the same point again: its tangent is kept)
     tangents: dict[float, Any] = {}
 
-    def towards(points: "list[tuple]", w: float) -> "tuple | None":
+    def towards(
+        points: "list[tuple]", w: float, rising: bool = True
+    ) -> "tuple | None":
         """The profile's point at ``w``, from the line through the last of
-        ``points``."""
+        ``points``; where the profile should be ``rising`` there and is not,
+        from the last point as well."""
         wb, _, yb = points[-1]
         slope = _kept_tangent(tangents, fun, yb, j, wb)
         if slope is None and len(points) > 1:
@@ -358,7 +364,9 @@ def walk_profile(
             slope = np.zeros(yb.size)
         guess = yb + slope * (w - wb)
         out = point(np.where(np.isfinite(guess), guess, yb), w)
-        if out is None or (out[0] > points[-1][1] and slope.any()):
+        if out is None and slope.any() and _is_far(points, w, nothing):
+            return None
+        if out is None or (rising and out[0] > points[-1][1] and slope.any()):
             # The line led astray: from the last point itself
             plain = point(yb, w)
             if plain is not None and (out is None or plain[0] < out[0]):
@@ -371,11 +379,13 @@ def walk_profile(
         return None
     here = (w0, *start)
     tol = 64.0 * np.finfo(float).eps * max(1.0, abs(here[1]))
-    sides = {}
-    for s in (1.0, -1.0):
-        found = towards([here], w0 + s * FIRST_STEP)
-        if found is not None:
-            sides[s] = found
+    nothing = LEVEL_GAIN * max(1.0, abs(here[1]))
+    both = {s: towards([here], w0 + s * FIRST_STEP) for s in (1.0, -1.0)}
+    sides = {s: found for s, found in both.items() if found is not None}
+    level = _level_outwards(towards, here, sides, nothing)
+    if level is not None:
+        running = {j, *_running(level, one_sided, floors)}
+        return ProfileVerdict("run-off", running=tuple(sorted(running)))
     lower = [s for s in sides if sides[s][1] < here[1] - tol]
     if not lower:
         if len(sides) < 2:
@@ -392,20 +402,22 @@ def walk_profile(
             if past is not None and s * (past[0] - points[-1][0]) > 0.0:
                 return None
             break
-        step *= 2.0
+        step = _next_step(points, step, nothing)
         w = points[-1][0] + s * step
         if not np.isfinite(from_log(w)):
             return _run_off(points, j, one_sided, floors, tol)
         found = towards(points, w)
         risen = None
         for _ in range(3):
-            if found is not None and not found[1] > points[-1][1] + tol:
+            if found is not None and not _rises(
+                points[-1], found, tol, nothing
+            ):
                 break
             # Risen again, or a step too long to follow: a shorter one
             risen = found or risen
             step *= 0.5
             found = towards(points, points[-1][0] + s * step)
-        if found is not None and found[1] > points[-1][1] + tol:
+        if found is not None and _rises(points[-1], found, tol, nothing):
             found, risen = None, found
         if found is None:
             if risen is None:
@@ -415,7 +427,7 @@ def walk_profile(
             return ProfileVerdict("interior", OptimizeResult(x=y, fun=f))
         past = risen or past
         points.append(found)
-        if _is_level(points, tol):
+        if _is_level(points, tol, nothing):
             break
     else:
         return _run_off(points, j, one_sided, floors, tol)
@@ -435,15 +447,86 @@ def _kept_tangent(
     return kept[w]
 
 
-def _is_level(points: "list[tuple]", tol: float) -> bool:
-    """Whether the profile has risen, and then gained nothing over the last
-    ``LEVEL_STEPS`` steps between ``points``."""
+def _level_outwards(
+    towards: Callable,
+    here: "tuple",
+    sides: "dict[float, tuple]",
+    nothing: float,
+) -> "list[tuple] | None":
+    """The points of a profile that is level already at ``here``, where the
+    search stopped, and stays so for ``LEVEL_STEPS`` steps outwards: the
+    search had run off to the limit, to the last place, and no rise is left to
+    see. ``None`` of any other, and where it is lower on the way back, or
+    never higher: the data then say nothing of the parameter, and there are
+    many equally good answers."""
+    out = -1.0 if here[0] < 0.0 else 1.0
+    if out not in sides or not abs(sides[out][1] - here[1]) <= nothing:
+        return None
+    points = [here]
+    for _ in range(LEVEL_STEPS):
+        found = towards(points, points[-1][0] + out * FEWEST_EFOLDS)
+        if found is None or not abs(found[1] - here[1]) <= nothing:
+            return None
+        points.append(found)
+    back, step = here, FEWEST_EFOLDS
+    while out * back[0] > step:
+        found = towards([back], back[0] - out * step, False)
+        if found is None or found[1] < here[1] - nothing:
+            return None
+        if found[1] > here[1] + nothing:
+            return points
+        back, step = found, 2.0 * step
+    return None
+
+
+def _is_level(points: "list[tuple]", tol: float, nothing: float) -> bool:
+    """Whether the profile has risen (by more than ``tol``), and then gained
+    no more than ``nothing`` over the last ``LEVEL_STEPS`` steps between
+    ``points``."""
     last = points[-LEVEL_STEPS - 1 :]
-    if len(points) <= LEVEL_STEPS + 1 or not points[0][1] - last[0][1] > tol:
+    if len(points) <= LEVEL_STEPS + 1 or not (
+        points[0][1] - last[0][1] > max(tol, nothing)
+    ):
         return False
     return all(
-        abs(b[0] - a[0]) >= FEWEST_EFOLDS and abs(a[1] - b[1]) <= tol
-        for a, b in zip(last, last[1:])
+        _gained_nothing([a, b], nothing) for a, b in zip(last, last[1:])
+    )
+
+
+def _next_step(points: "list[tuple]", step: float, nothing: float) -> float:
+    """Twice the last ``step``, but where that gained nothing: the profile
+    seems to be level, and a short step says whether it stays so."""
+    if _gained_nothing(points, nothing):
+        return min(2.0 * step, FEWEST_EFOLDS)
+    return 2.0 * step
+
+
+def _rises(last: "tuple", found: "tuple", tol: float, nothing: float) -> bool:
+    """Whether the objective is higher at ``found`` than at the ``last``
+    point. A long step that ends as low, but for rounding, is level."""
+    long = abs(found[0] - last[0]) >= FEWEST_EFOLDS
+    return bool(found[1] > last[1] + (nothing if long else tol))
+
+
+def _is_far(points: "list[tuple]", w: float, nothing: float) -> bool:
+    """Whether a search for the profile's point at ``w`` from the last of
+    ``points`` itself is not worth its time: it seldom arrives from so far,
+    or where the profile is level, and takes its most steps to say so. A
+    shorter step does better."""
+    return abs(w - points[-1][0]) >= FEWEST_EFOLDS or _gained_nothing(
+        points, nothing
+    )
+
+
+def _gained_nothing(points: "list[tuple]", nothing: float) -> bool:
+    """Whether the last step between ``points``, of ``FEWEST_EFOLDS`` or more,
+    gained no more than ``nothing``."""
+    if len(points) < 2:
+        return False
+    a, b = points[-2:]
+    return (
+        abs(b[0] - a[0]) >= FEWEST_EFOLDS * (1.0 - 1e-9)
+        and abs(a[1] - b[1]) <= nothing
     )
 
 
