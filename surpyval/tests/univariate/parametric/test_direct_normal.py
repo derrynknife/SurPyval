@@ -342,3 +342,23 @@ def test_units_without_a_spread_have_no_answer():
     assert direct.best_normal(one * INF, np.array([0, 1]), one) is None
     long = np.array([0.0, INF])
     assert direct.best_normal(one, np.array([0, 2]), one, long) is None
+
+
+def test_weights_that_differ_are_not_passed_over(monkeypatch):
+    """The best answer without the weights can have the same likelihood with
+    them: that of two failures alike far from their middle. It was taken for
+    the best."""
+    data = {"x": [1.4, 5.5, 5.9], "c": [1, 0, 0], "w": [2.0, 1.0, 3.0]}
+    model = sp.Normal.fit(**data)
+    assert model.maximum == "verified" and model.optimizer != "direct"
+    # (all but the closed form of the two failures: the third says nothing)
+    np.testing.assert_allclose(model.params, [5.8, 0.03**0.5], rtol=1e-6)
+    zeros = {"x": [0, 5.5, 5.9, 1.4], "c": [0, 0, 0, 1]}
+    zeros["w"] = [1.0, 1.0, 3.0, 2.0]
+    model = sp.LogNormal.fit(**zeros, zi=True)
+    assert model.optimizer != "direct"
+    # weights that are all the same say nothing
+    data["w"] = [2.0, 2.0, 2.0]
+    model = sp.Normal.fit(**data)
+    assert model.optimizer == "direct"
+    np.testing.assert_allclose(model.params, [5.7, 0.2], rtol=1e-6)
