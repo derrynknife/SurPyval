@@ -37,7 +37,12 @@ from ._truncated_maximum import (
     windows_prove_none,
 )
 from .windowed_gompertz import above_its_limits, gompertz_has_maximum
-from .windowed_proof import check_fit, check_fit_with_zeros, has_maximum
+from .windowed_proof import (
+    at_most,
+    check_fit,
+    check_fit_with_zeros,
+    has_maximum,
+)
 
 #: The page of the proofs, by its path under ``docs``
 WINDOWS_PAGE = "proofs/truncated"
@@ -224,6 +229,16 @@ def theorem_of_none(dist: Any, data: Any, hr: float = 1.0) -> str:
     return theorem(f"Theorem {number if hr == 1 else '21'}")
 
 
+#: The most work for a proof, in boxes times different rows: up to three
+#: minutes
+_WORK = 40_000_000
+#: and that many times as much for the families whose proofs end within it on
+#: larger samples: 1,500 units of a Beta, 7,000 of a BirnbaumSaunders. (A Beta
+#: has 0.3 million of these a second, a Gamma and an InverseGaussian 1 to 1.3,
+#: a BirnbaumSaunders 1.2 to 1.5.)
+_TIMES = {"Beta_": 1.25, "BirnbaumSaunders_": 2.25}
+
+
 def check_in_windows(model: Any) -> MaximumCheck:
     """The proof that a ``Parametric`` fitted to truncated data is at the
     highest point of its likelihood, or what is in its way.
@@ -249,10 +264,12 @@ def check_in_windows(model: Any) -> MaximumCheck:
             "a fit to truncated data with an offset, a known hazard ratio, a "
             "limited share or a fixed parameter has no slower proof"
         )
-    if model.zi:
-        found = check_fit_with_zeros(dist, data, model.params, float(model.f0))
-    else:
-        found = check_fit(dist, data, model.params)
+    with at_most(_WORK * _TIMES.get(type(dist).__name__, 1.0)):
+        if model.zi:
+            f0 = float(model.f0)
+            found = check_fit_with_zeros(dist, data, model.params, f0)
+        else:
+            found = check_fit(dist, data, model.params)
     if found.gap is not None:
         why = "a ceiling over all the parameter values, a region at a time"
         if cancels:

@@ -2277,6 +2277,9 @@ class RestrictedMeanMixin:
         rows_c = np.asarray(self._centred(rows, center), dtype=float)
         slack = self._covariate_rounding(rows_c, size, center)
         known = ~np.isnan(np.asarray(out, dtype=float).reshape(n, -1))
+        if what in ("cb", "quantile_cb") and np.all(np.isfinite(cov)):
+            asked = until if what == "cb" else None
+            self._warn_no_standard_error(what, out, asked, named)
         with np.errstate(invalid="ignore"):
             reach = (low < -slack) & known.any(axis=1)
         own = np.zeros(n, dtype=bool)
@@ -2321,6 +2324,38 @@ class RestrictedMeanMixin:
             RuntimeWarning,
             stacklevel=caller_stacklevel(),
         )
+
+    def _warn_no_standard_error(
+        self,
+        what: str,
+        out: npt.NDArray,
+        at: npt.ArrayLike | None,
+        named: npt.NDArray | None,
+    ) -> None:
+        """Warn of the points at which a Wald bound ``out`` of an additive
+        hazards model is ``nan`` though its covariance is known: a quantile
+        whose estimate is infinite, the hazard being negative before every
+        failure. Those ``named`` were told of already, and at a time ``at``
+        that is missing or infinite there is nothing to tell."""
+        many = np.shape(out)[0]
+        lost = np.isnan(np.asarray(out, dtype=float).reshape(many, -1))
+        lost = lost.any(axis=1)
+        if at is not None:
+            lost &= np.broadcast_to(np.isfinite(np.ravel(at)), many)
+        if named is not None:
+            lost &= ~np.broadcast_to(np.ravel(named), many)
+        if lost.any():
+            warnings.warn(
+                f"{what}(method='wald'): the bound is nan at "
+                f"{int(lost.sum())} of the {lost.size} points asked, where "
+                "the estimate has no finite value or no standard error: the "
+                "failure rate h_0(x) + beta'Z is negative there or beside "
+                "the fit, where the model is not a distribution. Ask at "
+                "covariates inside the data, or fit a proportional hazards "
+                f"model{ph_model_named(self.distribution)}.",
+                RuntimeWarning,
+                stacklevel=caller_stacklevel(),
+            )
 
     def _warn_mean_bound_past_support(
         self,

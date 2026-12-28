@@ -436,6 +436,11 @@ def numerical_gradient(
     return g
 
 
+#: The shares of a step of :func:`delta_method_se` that are tried where the
+#: whole of it leaves the function's domain.
+_SHORTER = (1e-2, 1e-4, 1e-6, 1e-8, 1e-10)
+
+
 def delta_method_se(
     func: Callable[[npt.NDArray], Any],
     mle: npt.NDArray,
@@ -451,7 +456,9 @@ def delta_method_se(
     the function's domain (a positive parameter smaller than the step:
     an accelerated life model's constant ``c`` of 6e-9 against a step of
     6e-8 gave a ``nan`` bound, #617) the difference is taken again in a
-    step relative to the parameter alone.
+    step relative to the parameter alone, and where that is no help (an
+    additive hazards coefficient of 0 beside a failure rate of 6e-9: any
+    step beyond the rate gives a negative hazard) in shorter ones.
 
     With ``scale_free=True`` the step is ``eps**(1/3)`` of the
     parameter's own standard error (``sqrt(cov[i, i])``) instead, where
@@ -490,6 +497,16 @@ def delta_method_se(
             if at is None:
                 at = np.asarray(func(mle), dtype=float)
             col = np.where(np.isfinite(at), column(small), col)
+        if not known[i] and not np.all(np.isfinite(col)):
+            if at is None:
+                at = np.asarray(func(mle), dtype=float)
+            for size in step[i] * np.array(_SHORTER):
+                miss = np.isfinite(at) & ~np.isfinite(col)
+                # (a step of a few last places of the parameter would tell
+                # the rounding, or a derivative of 0)
+                if not np.any(miss) or size < 1e4 * np.spacing(abs(mle[i])):
+                    break
+                col = np.where(miss, column(size), col)
         cols.append(np.where(np.isfinite(col), col, 0.0) if known[i] else col)
     J = np.stack(cols, axis=-1)
     var = np.einsum("...i,ij,...j->...", J, cov, J)
@@ -533,9 +550,10 @@ def log_transformed_cb(
     se = np.asarray(se, dtype=float)
     alpha, signs = bound_signs(alpha_ci, bound)
     z = norm.ppf(1.0 - alpha)
-    with np.errstate(divide="ignore", invalid="ignore"):
+    # (an end too far to be a number is inf)
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
         ratio = np.where(estimate > 0, se / estimate, 0.0)
-    cb = estimate[..., None] * np.exp(signs * z * ratio[..., None])
+        cb = estimate[..., None] * np.exp(signs * z * ratio[..., None])
     return cb if bound == "two-sided" else cb[..., 0]
 
 
