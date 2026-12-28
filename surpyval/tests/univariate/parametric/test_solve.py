@@ -431,3 +431,13 @@ def test_a_fit_at_a_lower_place_is_told_of_the_best():
     # (one short of it by less than a search leaves is at it)
     check = _existence._solved_check(model, "", -float(model.neg_ll()) - 1e-10)
     assert check.status == "proven"
+
+
+def test_a_function_of_ones_own_is_named_and_not_the_ages(monkeypatch):
+    own = surv.Weibull.log_df
+    monkeypatch.setattr(
+        surv.Weibull, "log_df", lambda x, *params: 1.05 * own(x, *params)
+    )
+    data = {"x": [4, 7, 9, 12, 15], "c": [0, -1, 0, 1, 0], "tr": 20}
+    with pytest.raises(ValueError, match="one of its functions .* replaced"):
+        surv.Weibull.fit(**data, solve=True)

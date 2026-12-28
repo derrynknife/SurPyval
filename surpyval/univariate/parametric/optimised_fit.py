@@ -805,8 +805,11 @@ class OptimisedFitMixin(FitInputsMixin):
             window opens (at which it closes, for a ``GumbelLEV``). It takes
             longer than a search on most data, a few tenths of a second for
             up to 200 different rows and about 2 ms for each one more. After
-            some 25 seconds it stops: the best answer found is then ``"not
-            proven"``, and a warning says how much higher another can be. It
+            about half a minute it stops, and it stops where rounding hides
+            the rest (counts of 1e9, or an age scale far wider than the
+            ages): the best answer found is then ``"not proven"``, and a
+            warning says how much higher another can be, or that nothing is
+            shown. It
             is never worse than a search: where no member is above the best
             law that the family only comes near to, the fit is that of the
             search, with what it says, and one sentence more. A bootstrap

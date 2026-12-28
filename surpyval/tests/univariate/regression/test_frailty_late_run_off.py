@@ -6,11 +6,13 @@ import warnings
 
 import numpy as np
 import pytest
+from autograd import grad
 from autograd import numpy as anp
 
 import surpyval as sp
 from surpyval.univariate.regression.frailty._entry_interval import (
     ASKED_PAST,
+    log_hazard,
     ran_off,
 )
 from surpyval.univariate.regression.frailty.frailty_fitter import (
@@ -182,3 +184,64 @@ def test_a_positive_stable_frailty_with_and_without_a_best():
     assert not said and model.maximum == "not proven"
     alpha, beta = model.dist_params
     assert (10 / alpha) ** beta > ASKED_PAST
+
+
+def test_a_hazard_past_the_largest_float_on_the_way_has_its_log():
+    """``shape / scale`` is past it, the hazard is 6e7 (1e-311 has 34 bits of
+    its digits left, so 1e-10 of the scale)."""
+    x, params = np.array([1.05, 21.0]), np.array([4.69e-311, 0.0315])
+    log_scale = np.log(4.69) - 311 * np.log(10)
+    exact = (
+        np.log(0.0315)
+        - 0.0315 * log_scale
+        + (0.0315 - 1) * np.array([np.log(1.05), np.log(21.0)])
+    )
+    with np.errstate(over="ignore"):
+        assert np.all(np.isposinf(sp.Weibull.hf(x, *params)))
+        for xp in (np, anp):
+            found = log_hazard(sp.Weibull, x, params, xp)
+            np.testing.assert_allclose(found, exact, rtol=1e-9)
+        slope = grad(
+            lambda b: anp.sum(log_hazard(sp.Weibull, x, [params[0], b], anp))
+        )(params[1])
+    np.testing.assert_allclose(
+        slope, np.sum(1 / 0.0315 + np.log(x) - log_scale), rtol=1e-9
+    )
+
+
+def test_an_infinite_hazard_elsewhere():
+    class NoLogs:
+        support = (0, np.inf)
+
+        @staticmethod
+        def hf(x, top):
+            return anp.where(x > 5, top, 2.0 * x)
+
+    # one that is infinite at the first age, one of a law without its log,
+    # and the ages beside them
+    x = np.array([0.0, 1.0])
+    with np.errstate(divide="ignore"):
+        at_0 = log_hazard(sp.Weibull, x, [2.0, 0.5], np)
+    np.testing.assert_allclose(at_0, [np.inf, 0.5 * np.log(0.125)])
+    found = log_hazard(NoLogs, np.array([3.0, 7.0, 4.0]), [np.inf], np)
+    np.testing.assert_array_equal(found, np.log([6.0, np.nan, 8.0]))
+
+
+@pytest.mark.parametrize("family", ["gamma", "lognormal"])
+def test_the_likelihood_there_is_finite(family):
+    """It was infinite, and the search ended there with an error on some
+    processors."""
+    fitter = FrailtyFitter.create(sp.Weibull, family)
+    data = told(lambda: fitter.fit(**ROWS))[0]._fit_data
+    params, theta = [4.69019844e-311, 3.15031608e-02], 0.6280836116008518
+    with np.errstate(all="ignore"):
+        assert np.all(np.isposinf(sp.Weibull.hf(ROWS["x"], *params)))
+        neg_ll = fitter._neg_ll_of(np.r_[params, theta], data, 0)
+    assert 20 < neg_ll < 1000
+
+
+def test_a_search_that_ended_where_no_larger_hazard_is_held():
+    """At a scale near 1e-152 the scales further out are floats still, but
+    their hazards are not: this said "unverified"."""
+    fitter = FrailtyFitter.create(sp.Rayleigh, "lognormal")
+    says_so(*told(lambda: fitter.fit(**ROWS)))

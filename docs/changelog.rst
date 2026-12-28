@@ -460,11 +460,12 @@ v0.37 (unreleased)
   failed, intervals and windows a likelihood can have several peaks. For a ``Weibull``, a
   ``Gumbel`` and a ``GumbelLEV`` fitted by maximum likelihood with no other option, the new
   option works out the best of them for any rows in any windows, and shows that nothing is
-  higher: ``"verified"`` also on data where a search ends at the best answer and cannot tell
-  that it is. It mostly takes longer than a search: 0.2 s for up to 50 different rows, 4 s
-  for 2,000, and at some 25 s it stops, says ``"not proven"`` and how much higher another
-  answer could be. It is never worse than the search: where nothing is above the best law
-  that the family only comes near to, the fit is that of the search, with what it says and a
+  higher, but for data where rounding hides it: ``"verified"`` also on data where a search
+  ends at the best answer and cannot tell that it is. It mostly takes longer than a search:
+  0.2 s for up to 50 different rows, 4 s for 2,000, and after about half a minute it stops,
+  says ``"not proven"`` and how much higher another answer could be, or that nothing is
+  shown. It is never worse than the search: where nothing is above the best law that the
+  family only comes near to, the fit is that of the search, with what it says and a
   sentence of what is shown. Where only a search finds the answer the option is refused.
   Without it no fit changes. ``model.maximum_check()`` uses the same method for these three where its own
   proof does not end. It is explained in :doc:`/Parametric Estimation`, and proven in
@@ -477,6 +478,9 @@ v0.37 (unreleased)
   that are as good as each other are in ``model.solution.optima``. Truncation, weights that
   differ, an offset, a limited share, zeros and fixed parameters are refused with the option.
   The proofs are in :doc:`/proofs/larger_families` (#2522).
+  Without it no fit changes. ``model.maximum_check()`` uses the same method for these three
+  where its own proof does not end. It is explained in :doc:`/Parametric Estimation`, and
+  proven in :doc:`/proofs/solved_many_peaks` (#2516).
 - **Likelihood-ratio bounds without a search.** For a ``Weibull``, ``Gumbel``,
   ``GumbelLEV``, ``Normal``, ``LogNormal``, ``Logistic`` and ``LogLogistic``, for their
   accelerated life regressions and for ``WeibullPH``, ``method="lr"`` on ``sf``, ``ff``,
@@ -810,8 +814,10 @@ v0.37 (unreleased)
 - ``ParametricPanelMultiState`` on the forward clock sees a law whose hazard leaps between
   two visits. Such a fit could stop short of a higher end, and in rare cases reported a
   log-likelihood that was off (by 0.0015 in one of 60 small data sets, without a warning). A
-  fit whose first search ends in doubt is searched once more from another start: small data
-  sets can take up to three times as long, a few four to seven times, and rarely more.
+  fit whose first search ends in doubt is searched once more from another start. Very small
+  samples whose fit has no clear maximum take longer for it: in our 340 test samples about
+  one and a half times as long on the whole, more than three times for about one in six, and
+  up to a few minutes for a few.
 - ``ParametricCompetingRisks`` with left- or interval-censored rows is searched again from
   ordinary slopes where a cause's law runs off, and can end higher. Where nothing better is
   found, ``maximum`` is ``"no finite maximum"``, with a warning that names the cause, the
@@ -859,6 +865,10 @@ v0.37 (unreleased)
 - A frailty fit to very large groups that entered late could stop far from the best point,
   less likely than the model without a frailty. It is now compared with that model and goes
   on from it where that is better (#2368).
+- A frailty fit with late entry could stop with "The fit did not converge: the
+  log-likelihood is not finite", where the likelihood has no highest point or none was
+  found: it was taken for infinite at an extreme scale. It now ends, and says "no finite
+  maximum" or "unverified", with a warning.
 - **A frailty fit is proven to be the best one** (``"verified"``, no other parameters better
   by more than 1e-6) for a gamma frailty with a Weibull or an Exponential baseline and up to
   400 rows, and for a ``CoxFrailty`` where no frailty is best; for other laws, units

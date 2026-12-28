@@ -155,9 +155,14 @@ def _as_results(
     if not (np.isfinite(top) and np.all(np.isfinite(best.params)) and inside):
         return None
     if not abs(top - best.log_likelihood) <= _SAME * max(1.0, abs(top)):
-        if type(dist).__name__ in _solved_shapes.FAMILIES:
-            return None
-        raise ValueError(_TOO_CLOSE)
+        raise ValueError(
+            "solve=True works out the best answer of another likelihood than "
+            f"the one that this {dist.name} has: one of its functions "
+            "(`log_df`, `log_sf`, ...) was replaced, or a `tr` far beyond "
+            "every age leaves too few digits of the ages. Put the package's "
+            "own function back, leave out such a `tr` (it changes nothing), "
+            "or leave `solve` out to search."
+        )
     proven = found.ended and found.gap <= PROVEN_WITHIN
     covariance = _covariance(model, data, best, start)
     solved = Solved(best.params, covariance, top, found.gap, found.looks)

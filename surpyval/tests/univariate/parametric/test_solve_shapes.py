@@ -143,3 +143,13 @@ def test_a_saved_model_keeps_what_it_said():
     again = surv.from_dict(json.loads(json.dumps(model.to_dict())))
     assert again.maximum == "verified" and again.optimizer == DIRECT
     assert again.maximum_gap == model.maximum_gap
+
+
+@pytest.mark.parametrize("dist", FAMILIES, ids=lambda dist: dist.name)
+def test_a_function_of_ones_own_is_named(dist, monkeypatch):
+    own = dist.log_df
+    monkeypatch.setattr(
+        dist, "log_df", lambda x, *params: 1.05 * own(x, *params)
+    )
+    with pytest.raises(ValueError, match="one of its functions .* replaced"):
+        dist.fit(**sample(1), solve=True)
