@@ -698,10 +698,10 @@ v0.37 (unreleased)
   -62 is right, and its estimates could be off. With ``how="IFM"``, the default, this could
   happen without a warning. The chance of such a pair is now worked out in logs. **Fit
   again** if your pairs entered late or were seen in narrow windows. The fault is in every
-  release from 0.21 on (#2408). So is the chance of a pair that entered further out than a
-  float can hold its margin's chance: with margins given that far from the data, a
-  ``StudentT`` could report a dependence of 0.41 to 0.74 where the data leave none but 0.
-  Such a fit takes longer than it did.
+  release from 0.21 on (#2408). It is in logs too for a pair that entered so late that a
+  float cannot hold its margin's chance: with margins given that far from the data, the
+  bounds on a ``StudentT``'s ``rho`` could be 0.41 and 0.74 where the data leave it next to
+  0. Such a fit, and its bounds, take longer than they did.
 - **Two clocks and service ageing: units found failed that entered late.** The two-clock
   fits (``WeibullEquivalence`` and the others) and the service-ageing fits
   (``WeibullServiceAgeing`` and the others) read a unit found failed (``c=-1``) that had
