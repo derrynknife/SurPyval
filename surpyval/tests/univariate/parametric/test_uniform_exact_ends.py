@@ -115,7 +115,7 @@ LIMITED = {
     "windows that end": dict(
         x=[3, 5, 9, 6, 12],
         c=[0, 0, 0, 1, 1],
-        tr=[9, 7, 10, INF, INF],
+        tr=[INF, 7, 10, INF, INF],
     ),
     "a held": dict(x=[3, 5, 9, 6, 12], c=[0, 0, 0, 1, 1], fixed={"a": 2.0}),
     "b held": dict(x=[3, 5, 9, 6, 12], c=[0, 0, 0, 1, 1], fixed={"b": 10.0}),
@@ -175,3 +175,93 @@ def test_what_is_refused_or_searched_is_as_it_was():
     )
     assert np.isfinite(late.neg_ll())
     assert late.maximum != "verified"
+
+
+def test_windows_that_end_leave_no_false_peak_at_a_share_of_nothing():
+    # (the log of a ratio near 1, times 5000 units, was taken for a peak at
+    # a share of 3e-16, 105 below the best)
+    data = dict(
+        x=[1.7, 8.2, 2.6, 3.6, 3.1, 4.6],
+        c=[0, 0, 0, 0, 0, 1],
+        n=[1, 5000, 1, 1, 38, 1],
+        tr=[INF, 8.6, INF, INF, 4.0, INF],
+    )
+    model = sp.Uniform.fit(**data, lfp=True)
+    assert model.params.tolist() == [1.7, 8.2]
+    # (all that ran past the last failure are none: every unit fails)
+    assert model.lfp_p == 1.0
+    assert -model.neg_ll() == pytest.approx(-9396.8677, abs=1e-3)
+    few = sp.Uniform.fit(
+        [7.6, 5.6, 1.8], n=[1, 6, 1], tr=[8.1, 6.0, 2.3], lfp=True
+    )
+    assert few.lfp_p > 1e-9
+
+
+def test_a_share_that_falls_to_nothing_is_not_read_off():
+    # (the likelihood rises all the way as the share falls to 0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.Uniform.fit(
+            [3, 5, 9, 6, 12],
+            c=[0, 0, 0, 1, 1],
+            tr=[9, 7, 10, INF, INF],
+            lfp=True,
+        )
+    assert model.maximum != "verified"
+
+
+def test_a_share_that_rounds_to_1_beside_a_running_unit_is_not_verified():
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.Uniform.fit(
+            [3, 5, 9, 12], c=[0, 0, 0, 1], w=[1, 1, 1, 1e-17], lfp=True
+        )
+    assert np.isfinite(model.neg_ll()) or model.maximum != "verified"
+
+
+@pytest.mark.parametrize("more", [dict(w=[1, 2, 1]), dict(fixed={"a": 2.0})])
+def test_a_law_of_the_users_own_is_searched(more):
+    from surpyval.univariate.parametric.distributions.uniform import Uniform_
+
+    class Squared(Uniform_):
+        """The later of the Uniform's survival, squared."""
+
+        def sf(self, x, a, b):
+            return super().sf(x, a, b) ** 2
+
+        def ff(self, x, a, b):
+            return 1 - self.sf(x, a, b)
+
+        def hf(self, x, a, b):
+            return 2 * super().hf(x, a, b)
+
+        def df(self, x, a, b):
+            return self.hf(x, a, b) * self.sf(x, a, b)
+
+        def log_sf(self, x, a, b):
+            return 2 * super().log_sf(x, a, b)
+
+        def log_ff(self, x, a, b):
+            return np.log(self.ff(x, a, b))
+
+        def log_df(self, x, a, b):
+            return (
+                np.log(2.0) + super().log_df(x, a, b) + super().log_sf(x, a, b)
+            )
+
+        def Hf(self, x, a, b):
+            return -self.log_sf(x, a, b)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = Squared("Squared").fit([3, 5, 9], **more)
+    # (their law has no density at the last failure)
+    assert np.isfinite(model.neg_ll())
+    assert model.b > 9.0
+
+
+def test_a_weighted_fit_says_that_a_uniform_has_no_covariance():
+    model = sp.Uniform.fit([3, 5, 9], w=[1, 2, 1])
+    with pytest.raises(ValueError, match="ends of its support") as said:
+        model.standard_errors()
+    assert "singular" not in str(said.value)

@@ -17,6 +17,9 @@ from surpyval.utils.surpyval_data import SurpyvalData
 
 from .._moments import power_product
 
+#: The functions that make a law.
+_LAW = ("sf", "ff", "df", "hf", "Hf", "log_sf", "log_ff", "log_df")
+
 
 def _hazard(x: npt.NDArray, a: float, b: float) -> npt.NDArray:
     """The hazard, ``1 / (b - x)`` on ``[a, b]``, without the rounding of
@@ -49,13 +52,17 @@ def _best_reach(
     late, closes = onp.any(start > a), onp.isfinite(data.tr)
     # (in units of b - a, from b back)
     wide = b - a
+    close = onp.clip(data.tr, a, b)
     to_start, to_end = (b - start) / wide, (b - end) / wide
-    to_close = (b - onp.clip(data.tr, a, b)) / wide
+    to_close = (b - close) / wide
+    # (the logs of ratios near 1 from their distance to it: a large reach
+    # leaves few digits of it, and the noise times the counts made a peak)
+    at_risk, open_for = (end - start) / wide, (close - start) / wide
 
     def height(reach: Any) -> float:
         with onp.errstate(all="ignore"):
-            risk = onp.log((reach + to_start) / (reach + to_end))
-            by = onp.log((reach + to_start) / (reach + to_close))
+            risk = onp.log1p(at_risk / (reach + to_end))
+            by = onp.log1p(open_for / (reach + to_close))
             each = onp.where(failed, -onp.log(reach + to_start), -risk)
             each = onp.where(closes, each - onp.log(-onp.expm1(-by)), each)
             total = float(onp.sum(n * each))
@@ -92,7 +99,9 @@ def _best_reach(
             method="bounded",
             options={"xatol": 1e-12},
         )
-        if -found.fun > best:
+        # (by more than rounding: a share of 1 is 1, and not 1 - 7e-16)
+        noise = 1e-13 * (float(onp.sum(n)) + abs(found.fun))
+        if -found.fun > best + noise:
             best, reach = -found.fun, float(onp.exp(found.x))
     if reach < 1e-9 and onp.any(start >= b):
         # (a unit that entered after the last failure is alive there, which a
@@ -642,6 +651,15 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
             )
         return np.array([np.min(data.x), np.max(data.x)])
 
+    def _has_the_uniform_law(self) -> bool:
+        """Whether the functions of this law are the Uniform's: a subclass
+        can have others, whose best ends are not these."""
+        return not any(
+            name in vars(self)
+            or getattr(type(self), name) is not getattr(Uniform_, name)
+            for name in _LAW
+        )
+
     def _exact_mle(
         self, data: SurpyvalData, lfp: bool, fixed: "dict | None"
     ) -> "tuple[npt.NDArray, float, bool] | None":
@@ -676,6 +694,7 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
             or np.any(~failed & np.isfinite(data.tr))
             or "lfp_p" in held
             or (not lfp and len(held) == self.k)
+            or not self._has_the_uniform_law()
         ):
             return None
         first, last = float(np.min(x[failed])), float(np.max(x[failed]))
