@@ -776,6 +776,10 @@ def test_bracketed_ks_with_ties_jumps_and_infinite_lives():
         want = ks_distance(draws, shifted)
         assert want > KS_BAND_20000
         assert ks_distance_bracketed(draws, shifted) == want
+        # (beyond a band it is the same; within one, it is not above it)
+        got = ks_distance_bracketed(draws, shifted, band=KS_BAND_20000)
+        assert got == want
+        assert ks_distance_bracketed(draws, shifted, band=want) <= want
 
 
 def test_bracketed_ks_refuses_a_curve_that_falls():
@@ -798,7 +802,7 @@ def test_random_follows_the_predictive(name):
     draws = model.random(N_DRAWS, random_state=SEED)
     assert draws.shape == (N_DRAWS,)
     assert not np.isnan(draws).any()
-    d = ks_distance_bracketed(draws, model.ff)
+    d = ks_distance_bracketed(draws, model.ff, band=KS_BAND_20000)
     assert d <= KS_BAND_20000, (
         f"{name}: largest gap {d:.4f} between the {N_DRAWS} draws' ECDF "
         f"and ff is beyond the KS 0.1% band {KS_BAND_20000:.4f}"

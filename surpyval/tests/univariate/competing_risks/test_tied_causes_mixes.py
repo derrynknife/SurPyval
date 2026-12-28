@@ -14,6 +14,7 @@ from scipy.integrate import quad
 from scipy.stats import geom, poisson
 
 from surpyval import (
+    CustomDistribution,
     ExactEventTime,
     FixedEventProbability,
     Geometric,
@@ -21,6 +22,10 @@ from surpyval import (
     Weibull,
 )
 from surpyval.univariate.competing_risks import ParametricCompetingRisks
+from surpyval.univariate.competing_risks.parametric.parametric_competing_risks import (  # noqa: E501
+    _at_a_block,
+)
+from surpyval.univariate.parametric.parametric import Parametric
 
 T = np.array([0.0, 0.5, 1.0, 2.0, 2.5, 3.0, 4.0, 6.0, 9.0, 18.0])
 
@@ -223,6 +228,59 @@ def test_wald_against_the_bootstrap_at_a_shared_count(second, dist):
             model.cb(method="bootstrap", n_boot=600, random_state=1, **kwargs)
         )
         assert np.diff(wald)[0] == pytest.approx(np.diff(boot)[0], rel=0.15)
+
+
+def test_a_cause_on_counts_asks_for_a_block_at_once(monkeypatch):
+    """The other cause's survival was asked for one count a call, 256 of
+    them for each block of the sum."""
+    model = ParametricCompetingRisks.from_fitted(
+        {"a": Geometric.from_params([0.5]), "b": Poisson.from_params([2.0])}
+    )
+    want = model.cif([2.0, 6.0], "a")
+    calls = []
+    own = Parametric.sf
+
+    def counted(self, *args, **kwargs):
+        calls.append(self)
+        return own(self, *args, **kwargs)
+
+    monkeypatch.setattr(Parametric, "sf", counted)
+    np.testing.assert_array_equal(model.cif([2.0, 6.0], "a"), want)
+    assert 0 < len(calls) < 30
+
+
+def test_a_law_of_the_users_own_is_asked_for_one_time_at_a_time():
+    """It was asked for a block of counts, which a law written for one time
+    cannot take, and one that looks at all it is asked can answer wrongly."""
+    asked = []
+
+    def hazard(x, a):
+        asked.append(np.size(x))
+        if x < 4:
+            return x / a
+        return 4 / a + 2 * (x - 4) / a
+
+    own = CustomDistribution("Bend", hazard, ["a"], ((0, None),), (0, np.inf))
+    model = ParametricCompetingRisks.from_fitted(
+        {"a": Geometric.from_params([0.3]), "b": own.from_params([10.0])}
+    )
+    # by hand: the units that fail of "a" at each count, of those left by "b"
+    k = np.arange(1.0, 16.0)
+    left = np.exp(-np.where(k < 4, k / 10, 0.4 + (k - 4) / 5))
+    by = np.cumsum(0.3 * 0.7 ** (k - 1) * left)
+    np.testing.assert_allclose(
+        model.cif([1, 3, 7, 15], "a"), by[[0, 2, 6, 14]], rtol=1e-12
+    )
+    # (its quantile tries whether it takes 9 times together, and lets it be)
+    assert max(asked) < 256
+
+
+def test_a_function_set_on_a_law_is_asked_for_one_time_at_a_time(monkeypatch):
+    one_a_call = object()
+    law = Weibull.from_params([10.0, 2.0])
+    assert _at_a_block(law, one_a_call) is not one_a_call
+    monkeypatch.setattr(law.dist, "sf", lambda x, *p: x, raising=False)
+    assert _at_a_block(law, one_a_call) is one_a_call
 
 
 def test_a_restored_model_keeps_the_terms_between_causes():
