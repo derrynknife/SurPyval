@@ -477,6 +477,22 @@ def _power_of_2(size: float) -> float:
     return float(np.ldexp(1.0, int(np.frexp(size)[1]) - 1))
 
 
+class FamilyLimits:
+    """A family's limits at the edges of its parameters' space, as the
+    searches read them (``LikelihoodProblem.limit_nlls``, set as a region's
+    family, ``dist``): the negative
+    log-likelihood at each, by the side ``(idx, direction)`` of a
+    parameter's interval that runs to it."""
+
+    def __init__(self, nlls: dict[tuple[int, float], float]) -> None:
+        self.nlls = nlls
+
+    def _lr_limit_nlls(
+        self, neg_ll: Any, params: Any, data: Any = None
+    ) -> dict:
+        return dict(self.nlls)
+
+
 class StableHalfLimit:
     """The limit of an inverse Gaussian frailty's likelihood as its
     variance ``theta`` grows, for the likelihood-ratio searches
