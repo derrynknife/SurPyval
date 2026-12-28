@@ -299,6 +299,13 @@ class PromotionTimeCureFitter(DistributionalFitter):
 
     _shortens = (THETA,)
 
+    def _lr_mp_neg_ll(self, data: Any) -> Any:
+        """The likelihood of ``data`` at 50 digits, for the likelihood-ratio
+        searches, or ``None`` (``_promotion_at_50_digits``)."""
+        from ._promotion_at_50_digits import neg_ll_at_50_digits
+
+        return neg_ll_at_50_digits(self, data)
+
     def _concave(self, data: Any, held: dict) -> Any:
         return _concave.cure(self, data, held, mixture=False)
 

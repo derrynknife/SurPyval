@@ -589,6 +589,12 @@ class RegressionProblem(RegionProblem):
 
     region: RegressionLikelihoodRatio
 
+    def mp_neg_ll(self) -> Callable[[list], Any] | None:
+        """The fitter's likelihood at 50 digits of the region's data, where it
+        gives one (``fitter._lr_mp_neg_ll``)."""
+        find = getattr(self.region.fitted.model, "_lr_mp_neg_ll", None)
+        return None if find is None else find(self.region.surv_data)
+
     def support(self) -> Callable[[npt.NDArray], npt.NDArray] | None:
         """An additive hazards model's support at the observed points
         (#828): ``H`` at every one, and ``h`` at the times and bounds,
