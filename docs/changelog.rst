@@ -679,6 +679,8 @@ v0.37 (unreleased)
   at that group's covariates; a warning and the printout name the coefficient. All others
   are the numbers they were. The same holds for a robust one, also where a group lies in
   one cluster only and there are more clusters than parameters (#2500).
+- ``standard_errors()`` **no longer gives** ``nan`` **without a word** where the fit is not
+  at a maximum: it warns, as ``covariance()`` does.
 - **A parametric model's mean now reflects its current parameters.** Calling
   ``mean()`` used to repeat the first answer after a change to ``params`` (including
   an edit in place), the offset ``gamma``, ``lfp_p`` or ``f0`` (#2404).
