@@ -2741,7 +2741,7 @@ def _further_out(
 
 
 #: The most steps of :func:`_climbed`.
-_CLIMB = 50
+_CLIMB = 200
 
 
 def _climbed(
