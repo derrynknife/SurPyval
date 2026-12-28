@@ -83,6 +83,12 @@ _WIDE = 4.0
 Margin = Callable[[str, npt.NDArray, npt.NDArray], npt.NDArray]
 
 
+#: The log-likelihood given to a row whose own is not known, as its chance
+#: was held at the last score: the least that a chance is read as
+#: (``copula._LOG_FLOOR``), which leaves the other rows their digits
+HELD = float(onp.log(1e-300))
+
+
 # -- what a margin gives -------------------------------------------------
 def small_parts(dim: dict) -> tuple[npt.NDArray, npt.NDArray]:
     """The rows of a prepared dimension whose interval, and whose truncation
@@ -955,17 +961,42 @@ def rows_loglik(
 ) -> npt.NDArray:
     """The log-likelihood of the rows ``rows`` (an index) of two prepared
     dimensions, each over its truncation window, from the margins' scores
-    and logs; ``nan`` where that is not known. ``theta`` is one value."""
+    and logs; ``nan`` where that is not known, and ``HELD`` where its chance
+    was held at the last score. ``theta`` is one value."""
     ends = [rows_of_windows(d, rows) for d in dims]
     with onp.errstate(all="ignore"):
-        out = _log_factor(family, theta, ends)
+        out = factor = _log_factor(family, theta, ends)
         for d, e in zip(dims, ends):
             out = out + onp.where(e["c"] == 0, d["logf"][rows], 0.0)
         if any(d["has_trunc"] for d in dims):
             out = out - _log_mass(
                 family, theta, *((e["zl"], e["zr"], e["lt"]) for e in ends)
             )
+    out = onp.where(onp.isposinf(factor), HELD, out)
     return onp.where(onp.isfinite(out), out, onp.nan)
+
+
+def _held(
+    family: Any, theta: Any, outer: int, ends: list, ranges: list, rows: Any
+) -> npt.NDArray:
+    """Where a range in a window, given the other's value, begins past the
+    last score or ends before the first (``Z_CAP``). Its chance is held at
+    ``e^(-5e11)``, where that of its window is not: read together they were
+    far above 1. How likely the row is is not known: it can be an ordinary
+    one, where the other series has a window as well."""
+    low, high, _ = (r[rows] for r in ranges[1 - outer])
+    z, own = ends[outer]["z"][rows], ends[1 - outer]
+
+    def score(end: npt.NDArray) -> npt.NDArray:
+        if outer == 0:
+            return second_given_first(family, z, end, theta)
+        return first_given_second(family, end, z, theta)
+
+    held = (onp.isfinite(low) & (score(low) >= Z_CAP)) | (
+        onp.isfinite(high) & (score(high) <= -Z_CAP)
+    )
+    windowed = onp.isfinite(own["zl"][rows]) | onp.isfinite(own["zr"][rows])
+    return held & windowed
 
 
 def _log_factor(family: Any, theta: Any, ends: list) -> npt.NDArray:
@@ -995,6 +1026,8 @@ def _log_factor(family: Any, theta: Any, ends: list) -> npt.NDArray:
                 family, theta, outer, *(r[one] for r in ranges[1 - outer])
             )
             out[one] = given(onp.arange(one.size), ends[outer]["z"][one])
+            held = _held(family, theta, outer, ends, ranges, one)
+            out[one[held]] = onp.inf
     neither = onp.flatnonzero(~(seen[0] | seen[1]))
     if neither.size:
         out[neither] = _log_mass(

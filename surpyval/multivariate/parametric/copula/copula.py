@@ -790,7 +790,7 @@ class Copula(ToldApart):
         """Put into ``ll`` the rows with an interval, or a truncation
         window, that holds next to none of its margin, from the margins'
         logs (``_small_windows.py``)."""
-        from ._small_windows import rows_loglik
+        from ._small_windows import HELD, rows_loglik
 
         rows = onp.zeros(ll.shape, dtype=bool)
         for d in (d0, d1):
@@ -810,7 +810,7 @@ class Copula(ToldApart):
             here = ~onp.isnan(found)
             ll[own[here]] = found[here]
             if known is not None:
-                known[own] = here
+                known[own] = here & (found != HELD)
 
     def _boundary_cdf(self, u: Any, v: Any, params: Any) -> Any:
         """``C(u, v)`` with the boundary values every copula shares.
