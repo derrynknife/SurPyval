@@ -52,6 +52,7 @@ from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.univariate.parametric._lr_other_fit import ByPlace, further_side
 from surpyval.univariate.parametric._lr_share_start import ShareStartSearch
+from surpyval.univariate.parametric._since_entry import is_huge
 from surpyval.utils.no_maximum import state_of_checks
 from surpyval.utils.rows_as_read import known_to_have_failed
 from surpyval.utils.share_window import FEW_DIGITS, log_alive
@@ -326,6 +327,7 @@ class _QuickLikelihood:
         self.exact = term(data.x_o, data.n_o)
         self.right = term(data.x_r, data.n_r)
         self.left = term(data.x_l, data.n_l)
+        self.entries = term(data.tl_unique, data.n_t_unique)
         terms = [t for t in (self.exact, self.right, self.left) if t]
         self.last = max(float(x.max()) for x, _ in terms)
         self.first = onp.inf if not self.exact else float(self.exact[0].min())
@@ -364,7 +366,8 @@ class _QuickLikelihood:
             or searches.hr != 1
             or searches._f0_idx is not None
             or len(data.n_i)
-            or len(data.n_t_unique)
+            or onp.isfinite(data.tr_unique).any()
+            or not onp.isfinite(data.tl_unique).all()
             or onp.isnan(onp.asarray(dist.support, dtype=float)).any()
             or any(
                 getattr(getattr(dist, name), "__func__", None)
@@ -410,7 +413,39 @@ class _QuickLikelihood:
                 x, n = self.left
                 log_ff = fns["log_ff"](dist, self._held(x - gamma), *core)
                 ll = ll + (onp.sum(n * log_ff) + n.sum() * onp.log(p))
+            if self.entries is not None:
+                entered = self._entered(core, gamma, p)
+                if entered is None:
+                    return None
+                ll = ll + 0.0 - entered
         return ll
+
+    def _entered(self, core: npt.NDArray, gamma: Any, p: Any) -> Any:
+        """The log-likelihood of having entered alive, as
+        ``ParametricFitter._window_log_probs`` works it out where no window
+        ends; ``None`` where some have next to no chance."""
+        assert self.entries is not None
+        dist, fns = self.dist, self.fns
+        xl, n = self.entries
+        seen = xl - gamma > self.low
+        if not seen.all():
+            return None
+        x = xl - gamma
+        lower = 0.0 * (xl > 0) + (p - 0.0) * fns["ff"](dist, x, *core)
+        alive = onp.maximum(1.0 - lower, 0.0)
+        few = alive < max(FEW_DIGITS, onp.finfo(float).tiny)
+        if p != 1:
+            if few.any():
+                return None
+            return onp.sum(n * onp.log(alive))
+        late = lower > 0.5
+        if not late.any():
+            return onp.sum(n * onp.log(alive))
+        at = onp.where(late, xl, float(xl[late][0])) - gamma
+        tail = fns["log_sf"](dist, at, *core)
+        body = onp.log(onp.where(late, 1.0, alive))
+        out = onp.sum(n * onp.where(late, tail, body))
+        return None if is_huge(out) else out
 
     def _log_alive(
         self, alive: npt.NDArray, x: npt.NDArray, core: npt.NDArray, p: Any
