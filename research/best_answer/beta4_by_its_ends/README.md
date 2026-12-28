@@ -60,3 +60,11 @@ Of 65 samples of 40 or 100 with a peak, 12 of 130 sides. The curve from the peak
 
 - A proof that there is one ordinary peak at most, or a ceiling for the data in hand: with 1 to 4, cells of `(a, b)` with bounds from two corners each, and an edge at infinity.
 - Censored rows in the bounds; bounds of other functions than the survival (the same steps, with another slope).
+
+## Afterwards: the quick bounds of the package
+
+`surpyval/univariate/parametric/_beta4_region.py` does not follow a curve from the peak. It lays the region out over the two ends and takes the furthest place on it (`docs/proofs/beta4_ends.rst`), as a curve can end at a nearer one.
+
+- `quick_beside_the_searches.py`: 97 bounds on the survival, the cumulative hazard, a quantile, `alpha` and `b`, seeds in the script, results in `quick_beside_the_searches.txt`: the same to 5e-10 of their size, with the same warnings.
+- `quick_on_a_finer_grid.py`: 240 samples at four levels, on the grid of the package and on one of 110 by 110 with 70 directions. It found one fault of a first version: a part of the region that ran out to the ridge, thinner than the grid (seed 86; 0.13010 for 0.13104). The edges of the box have points of their own since.
+- `quick_near_the_ridge.py`: 400 samples at 0.9 to 2 times the deviance of the lower ridge: of 320 questions 168 answered, all as the searches to 5e-12.

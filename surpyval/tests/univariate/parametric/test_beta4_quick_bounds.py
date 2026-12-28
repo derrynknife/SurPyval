@@ -134,3 +134,19 @@ def test_at_every_peak_the_shapes_follow_from_the_ends():
     h1, h2 = 1 / np.mean(1 / y), 1 / np.mean(1 / (1 - y))
     assert alpha == pytest.approx(1 + h1 / (1 - h1 - h2), rel=1e-5)
     assert beta == pytest.approx(1 + h2 / (1 - h1 - h2), rel=1e-5)
+
+
+def test_a_thin_part_of_the_region_is_not_missed():
+    """The region runs out to the ridge before the largest observation, whose
+    deviance is 2.654, in a part thinner than the grid. The survival at the
+    ninth decile goes on to 0.13104 there; the conditions of an extreme hold
+    at 0.13010 as well, before it."""
+    rng = np.random.default_rng([77, 86])
+    n = int(rng.choice([25, 40, 60, 100, 200]))
+    x = 2 + 8 * rng.beta(*10 ** rng.uniform(0.08, 0.9, 2), n)
+    model = sp.Beta4.fit(x)
+    top = min(t for _, t in model._lr_searches()._lr_ridges().values())
+    assert top == pytest.approx(2.654, abs=1e-3)
+    at = [np.quantile(x, 0.9)]
+    found = region.extremes(model, "sf", at, 2.7, (True, True))
+    assert np.isnan(found).all()

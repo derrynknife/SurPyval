@@ -45,6 +45,12 @@ _GRID = 40
 _FAR = 1e3
 #: Directions in which the edge of the shapes is found at a pair of ends
 _TURNS = 24
+#: Points on each edge of the box of the ends: a part of the piece that runs
+#: out to an edge can be thinner than the grid
+_ON_EDGE = 400
+#: A ridge no higher than this many times the critical value is too near it
+#: for a bound on a parameter to be told from the edge
+_CLEAR = 1.05
 #: The steps of the differences that slopes are taken by, in the logs of the
 #: shapes and of the distances of the ends
 _BY = 1e-5
@@ -259,8 +265,44 @@ class Region:
         rows, cols = np.nonzero(piece)
         self.where = rows, cols
         picked = [v[piece] for v in (*means, alpha, beta, height)]
-        self._edge_of_shapes(axes[0][rows], axes[1][cols], *picked)
-        return bool(np.all(np.isfinite(self.points)))
+        self.points = self._edge_of_shapes(
+            axes[0][rows], axes[1][cols], *picked
+        )
+        self.on_edges = self._along_edges()
+        return all(
+            bool(np.all(np.isfinite(points)))
+            for points in (self.points, *(each[1] for each in self.on_edges))
+        )
+
+    def _along_edges(self) -> list[tuple[int, npt.NDArray]]:
+        """The edge of the shapes within the level, at the pairs of ends
+        within it on the edges of the box, close together: a list for each
+        edge, with the end that is held there. (All of them, joined to the
+        piece or not.)"""
+        parts = []
+        for k in (0, 1):
+            if 2 + k in self.held:
+                continue
+            other = 3 - k
+            along = np.array([self.at[other]])
+            if other not in self.held:
+                from_, to = self.box[1 - k]
+                along = np.linspace(from_, to, _ON_EDGE)
+            for end in self.box[k]:
+                ends = [np.full(along.size, end), along]
+                low, high = ends if k == 0 else ends[::-1]
+                means = self.sample.means(
+                    self.sample.first - np.exp(low),
+                    self.sample.last + np.exp(high),
+                )
+                alpha, beta = best_shapes(means[0], means[1])
+                height = self.sample.log_lik(alpha, beta, means)
+                on = ~(height < self.level)
+                if on.any():
+                    picked = [v[on] for v in (*means, alpha, beta, height)]
+                    points = self._edge_of_shapes(low[on], high[on], *picked)
+                    parts.append((2 + k, points))
+        return parts
 
     def _edge_of_shapes(
         self,
@@ -272,7 +314,7 @@ class Region:
         alpha: npt.NDArray,
         beta: npt.NDArray,
         height: npt.NDArray,
-    ) -> None:
+    ) -> npt.NDArray:
         """The edge of the shapes within the level, at each pair of ends, in
         ``_TURNS`` directions from the best."""
         turn = 2.0 * np.pi * (np.arange(_TURNS) + 0.5) / _TURNS
@@ -316,7 +358,7 @@ class Region:
             r = to
         # (just within the level, so that no point is further than it is)
         r = near
-        points = np.stack(
+        return np.stack(
             [
                 a0 + r * da,
                 b0 + r * db,
@@ -325,7 +367,6 @@ class Region:
             ],
             axis=-1,
         )
-        self.points = points
 
     # -- the extreme of a function ----------------------------------------
 
@@ -453,8 +494,42 @@ class Region:
         rest = [k for k in range(high.size) if k not in starts]
         rivals.append(float(high[rest].max(initial=-np.inf)))
         reached, u = max(found, key=lambda each: each[0])
+        for held, points in self.on_edges:
+            most = self._most_on_edge(g, of, held, points, reached)
+            if most is None:
+                return None
+            rivals.append(most)
         size = _FURTHER * (held_at + abs(reached))
         return u if max(rivals) <= reached + size else None
+
+    def _most_on_edge(
+        self,
+        g: Callable[[npt.NDArray], npt.NDArray],
+        of: Callable[[npt.NDArray], Any],
+        held: int,
+        points: npt.NDArray,
+        reached: float,
+    ) -> float | None:
+        """The furthest of ``g`` on the edge of the box whose ``points``
+        those are, the end ``held`` there: solved where the points come near
+        ``reached``, and ``None`` where that is not settled."""
+        values = np.asarray(g(points), dtype=float)
+        if not np.all(np.isfinite(values)):
+            return None
+        best = np.argmax(values, axis=1)
+        high = values[np.arange(best.size), best]
+        near = reached - _GRID_MISSES * abs(reached - float(of(self.at)))
+        beside = np.pad(high, 1, constant_values=-np.inf)
+        tops = (high >= beside[:-2]) & (high >= beside[2:]) & (high > near)
+        most = float(high.max())
+        free = [i for i in self.free if i != held]
+        for k in np.flatnonzero(tops)[:20]:
+            u = self.sample.of(points[k, best[k]])
+            solved = self.solve(of, u, free)
+            if solved is None:
+                return None
+            most = max(most, float(of(solved)))
+        return most
 
     def _edges(self, u: npt.NDArray) -> list[int]:
         """The ends of the support of ``u`` that are at an edge of the box."""
@@ -588,6 +663,10 @@ def extremes(
     region = kept[key][0]
     first, last = region.sample.first, region.sample.last
     turned = kind in ("ff", "F", "Hf")
+    if kind == "param":
+        tops = [top for _, top in kept[key][1]._lr_ridges().values()]
+        if min(tops, default=np.inf) < _CLEAR * crit:
+            return out
     for k, v in enumerate(at):
         if kind == "param":
             if int(v) not in region.free:

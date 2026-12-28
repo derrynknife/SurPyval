@@ -84,14 +84,14 @@ What a quick bound rests on
 The package's likelihood-ratio bound of a function of a ``Beta4`` is the extreme over the piece of the region at the estimate, with the ends no nearer to a failure than the ridge before the part without limit. (Where the level is past that ridge the region goes on to that part, and the package says so in a warning.) A place that meets the four conditions need not be the *furthest*: a connected region
 can have several places that do, and a check of one of them passes at each. By Theorem 5 they can be told apart over two numbers.
 
-*What is done.* :math:`P` is worked out on a grid of 40 by 40 pairs of ends over the box, up to 1000 ranges of the data away, and then again on 40 by 40 over the part that :math:`Q` takes. At every pair in :math:`Q` the edge of :math:`K(a, b)` is found in 24 directions, and :math:`g` there. From each pair at which :math:`g` is higher than at its eight neighbours the
+*What is done.* :math:`P` is worked out on a grid of 40 by 40 pairs of ends over the box, up to 1000 ranges of the data away, and then again on 40 by 40 over the part that :math:`Q` takes. Besides, 400 points are taken on each edge of the box, as a part of :math:`Q` that runs out to an edge can be thinner than the grid. At every pair in :math:`Q`, and at those on the edges, the edge of :math:`K(a, b)` is found in 24 directions, and :math:`g` there. From each pair at which :math:`g` is higher than at its eight neighbours the
 four conditions are solved by Newton's steps.
 
 *What is proven.* That the extreme is over :math:`Q` of the extreme on the edge of :math:`K`; that at the place found the conditions hold, as far as rounding allows.
 
-*What is checked, and not proven.* That the place is the furthest: the function is higher there than at every point of the grid, than at every other place solved for, and than at the furthest with an end held at the edge of the box, wherever one is near. And that :math:`Q` is laid out right: the grid has no second piece of :math:`\{P \ge L\}`. What could be missed is a rise between
-the points of the grid that shows at none of them.
+*What is checked, and not proven.* That the place is the furthest: the function is higher there than at every point of the grid, than at every other place solved for, and than at the furthest place with an end held at an edge of the box: that is solved for too, wherever the points on the edge come near. And that :math:`Q` is laid out right: the grid has no second piece of :math:`\{P \ge L\}`. What could be missed is a rise between
+the points of the grid that shows at none of them, in a part of :math:`Q` that comes near no edge.
 
-*When it is not used.* If any of these checks fails, or the fit is not at a place as in Theorem 3, or the furthest place is at an edge of the box (at the ridge, or with an end on its way to infinity), or a unit is not a failure at a known age, or there is a window. Then the package searches as it does for other families.
+*When it is not used.* If any of these checks fails, or the fit is not at a place as in Theorem 3, or the furthest place is at an edge of the box (at the ridge, or with an end on its way to infinity), or a unit is not a failure at a known age, or there is a window. For a parameter, also where the ridge is no higher than 1.05 times the critical value. Then the package searches as it does for other families.
 
 *Seen, and not proven.* That there is one ordinary peak at most. In 1260 samples of 20 to 1000 failures from six Betas there was never a second.
