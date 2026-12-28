@@ -483,7 +483,10 @@ def test_rmtl_names_why_other_refits_failed(monkeypatch):
 
     monkeypatch.setattr(module, "aalen_johansen_rmtl", once_singular)
     model = CompetingRisks.fit(X, E)
-    script_resamples(monkeypatch, without(11, len(X), n_with=6, n_without=2))
+    resamples = without(11, len(X), n_with=6, n_without=2)
+    # (one that is not the data again, as above)
+    resamples[-1] = np.where(np.arange(len(X)) == 2, 1, np.arange(len(X)))
+    script_resamples(monkeypatch, resamples)
     with pytest.warns(BootstrapRefitWarning) as caught:
         model.rmtl("a", tau=11.5, method="bootstrap", n_boot=8, random_state=0)
     (said,) = [
