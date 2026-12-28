@@ -464,15 +464,16 @@ v0.37 (unreleased)
   where a search ends at the best answer and cannot tell that it is. A ``Gompertz`` is
   solved for over every shape, whether its hazard rises, falls or is level; where its rate
   at the age 0 is out of the range of a number, as the ages lie far from 0 beside their
-  spread, the fit is that of the search and a warning says so. It mostly takes longer than a
-  search: 0.2 s for up to 50 different rows, 4 s for 2,000, and after about half a minute it
-  stops, says ``"not proven"`` and how much higher another answer could be, or that nothing
-  is shown. It is never worse than the search: where nothing is above the best law that the
-  family only comes near to, the fit is that of the search, with what it says and a sentence
-  of what is shown. Where only a search finds the answer the option is refused. Without it
-  no fit changes. ``model.maximum_check()`` uses the same method for these four where its
-  own proof does not end. It is explained in :doc:`/Parametric Estimation`, and proven in
-  :doc:`/proofs/solved_many_peaks` and :doc:`/proofs/solved_gompertz` (#2516, #2531).
+  spread, the fit is that of the search and a warning says so. The option mostly takes
+  longer than a search: 0.2 s for up to 50 different rows, 4 s for 2,000, and after about
+  half a minute it stops, says ``"not proven"`` and how much higher another answer could be,
+  or that nothing is shown. It is never worse than the search: where nothing is above the
+  best law that the family only comes near to, the fit is that of the search, with what it
+  says and a sentence of what is shown. Where only a search finds the answer the option is
+  refused. Without it no fit changes. ``model.maximum_check()`` uses the same method for
+  these four where its own proof does not end. It is explained in :doc:`/Parametric
+  Estimation`, and proven in :doc:`/proofs/solved_many_peaks` and
+  :doc:`/proofs/solved_gompertz` (#2516, #2531).
 - **solve=True for an ExpoWeibull and a GeneralizedGamma too**, on failures, units still
   running or found failed and intervals, with counts and without truncation. Of 60 samples
   of 60 units the option proves 46 fits to be the best, which the search leaves ``"not
@@ -1237,12 +1238,6 @@ v0.37 (unreleased)
   units failed between 2 and 4, of those running at 1, and four failed by 1, of those that
   failed by 3, any share of failures by 1 is as likely. ``model.maximum_check()`` says
   whether another curve is as likely as the best one found, where that is known.
-- A regression without a finite maximum names, in its warning, only the parameters that have
-  to run off for the likelihood to reach its limit. It could name a coefficient whose value
-  makes no difference there, and which one it named could depend on the processor.
-- Bootstrap bounds on the survival of a degradation model, at a stress where a resample had
-  no failures, take that resample at its limit, a survival of 1, and no longer a little
-  short of it by an amount that depended on the processor.
 - The bounds of an ``IntervalCoxPH`` fitted to few failures (``cb``, by the bootstrap)
   raised ``IndexError: index 0 is out of bounds`` where a resample had no failure in it.
   Such a resample's hazard is now 0 throughout.
