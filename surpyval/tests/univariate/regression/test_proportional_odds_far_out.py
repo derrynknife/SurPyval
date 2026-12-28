@@ -103,6 +103,114 @@ def test_the_slopes_far_out_are_those_of_the_logs(name, function):
     assert np.all(np.isfinite(autograd.hessian(total)(at)))
 
 
+@pytest.mark.parametrize("name", list(_BASELINES))
+@pytest.mark.parametrize("b", [-800.0, 800.0])
+def test_the_values_where_the_multiplier_is_no_float(name, b):
+    # e^-800 is 0 and e^800 inf: the values were 0 / 0, or inf times 0,
+    # though the baseline makes up for it at the outer times
+    fitter = sp.PO(getattr(sp, name))
+    params = (*_BASELINES[name][2], b)
+    # (the last: the baseline's own survival has no log in a float, and with
+    # a hazard beyond them its product with it was nan)
+    for w in (-600.0, -39.0, -1.0, 2.0, 6.6, 34.0, 720.0):
+        if w == -600.0 and name in ("Normal", "LogNormal"):
+            continue
+        if w == 720.0 and _BASELINES[name][1]:
+            continue
+        t, (log_f, log_F, log_S) = _right(name, w, b)
+        x, Z = [t, 1.3 if _BASELINES[name][1] else 0.3], [[1.0], [0.0]]
+        # (a Gumbel's hazard at the last is e^720)
+        log_h = log_f - log_S if np.isfinite(log_S) else np.inf
+        right = [*np.exp([log_S, log_F, log_f, log_h]), -log_S]
+        functions = (fitter.sf, fitter.ff, fitter.df, fitter.hf, fitter.Hf)
+        found = [fn(x, Z, *params) for fn in functions]
+        assert np.array(found)[:, 0] == pytest.approx(
+            right, rel=1e-9, abs=1e-300
+        ), w
+        # (and a row at ordinary covariates keeps its own)
+        alone = [fn(x[1:], Z[1:], *params)[0] for fn in functions]
+        assert np.array(found)[:, 1] == pytest.approx(alone, rel=1e-12)
+
+
+_EVERY = {
+    "Weibull": (10.0, 1.7),
+    "Exponential": (0.1,),
+    "Rayleigh": (8.0,),
+    "Gumbel": (5.0, 2.0),
+    "GumbelLEV": (5.0, 2.0),
+    "Gompertz": (1.0, 0.1),
+    "Logistic": (5.0, 2.0),
+    "LogLogistic": (5.0, 2.0),
+    "Normal": (5.0, 2.0),
+    "LogNormal": (1.5, 0.6),
+    "Gamma": (2.0, 0.3),
+    "ExpoWeibull": (8.0, 1.5, 0.8),
+    "Uniform": (1.0, 12.0),
+    "DiscreteWeibull": (0.9, 1.2),
+}
+
+
+@pytest.mark.parametrize("line", [-900.0, 900.0])
+@pytest.mark.parametrize("name", list(_EVERY))
+def test_a_row_far_out_leaves_the_others_as_they_are(name, line):
+    # Late and early times, the end of a support and past it, and times that
+    # are none: to the last bit what the same rows give without the far one
+    fitter = sp.PO(getattr(sp, name))
+    b = 0.5
+    params = (*_EVERY[name], b)
+    x = np.array([1e-6, 1.0, 3.0, 9.0, 12.0, 13.0, 45.0, 60.0, 80.0, 1e5])
+    x = np.append(x, [np.inf, np.nan])
+    if name == "DiscreteWeibull":
+        x = np.append(np.ceil(x[:-3]), np.arange(3.0))
+    Z = np.resize([0.7, -1.1, 3.0], x.size)[:, None]
+    far = np.array([[line / b]])
+    for function in ("sf", "ff", "hf", "df", "Hf"):
+        fn = getattr(fitter, function)
+        with np.errstate(all="ignore"):
+            alone = fn(x, Z, *params)
+            np.testing.assert_array_equal(
+                getattr(fitter, f"_plain_{function}")(x, Z, *params), alone
+            )
+        for at in (0, 5, x.size):
+            with np.errstate(all="ignore"):
+                mixed = fn(
+                    np.insert(x, at, 3.0),
+                    np.insert(Z, at, far, axis=0),
+                    *params,
+                )
+            rest = np.delete(mixed, at)
+            np.testing.assert_array_equal(rest, alone, err_msg=function)
+            if name != "DiscreteWeibull" or function != "df":
+                assert np.isfinite(mixed[at]), function
+    # and one row of covariates for every time
+    sf, ff = (f(x[:9], far, *params) for f in (fitter.sf, fitter.ff))
+    np.testing.assert_allclose(sf + ff, 1.0, rtol=1e-12)
+    if name != "DiscreteWeibull":
+        with np.errstate(all="ignore"):
+            density = fitter.df(x[:10], far, *params)
+        assert not np.any(np.isnan(density))
+
+
+@pytest.mark.parametrize("name", ["Logistic", "Gumbel"])
+def test_draws_where_the_multiplier_is_no_float(name):
+    # A covariate near 2000 and a location that makes up for it: a logistic
+    # model is then the one with its covariate near 0
+    fitter = sp.PO(getattr(sp, name))
+    mu, sigma, b = (7.8, 3.2, -0.9) if name == "Logistic" else (3e3, 2.0, -0.9)
+    near, far = [[0.5], [1.5]], [[2000.5], [2001.5]]
+    moved = mu - sigma * b * 2000.0
+    draws, _ = fitter.random(40, far, moved, sigma, b, random_state=4)
+    if name == "Logistic":
+        want, _ = fitter.random(40, near, mu, sigma, b, random_state=4)
+        np.testing.assert_allclose(draws, want, rtol=1e-9)
+    # and each is where the survival is the uniform number it came from
+    u = np.random.default_rng(4).uniform(0, 1, 80)
+    Z = np.repeat(far, 40, axis=0)
+    np.testing.assert_allclose(
+        fitter.sf(draws, Z, moved, sigma, b), u, rtol=1e-8
+    )
+
+
 def test_a_time_with_no_density_has_none():
     # (the start of the support: 0, not a number that was lost)
     logs = sp.WeibullPO.log_ff([0.0, 1.0], [[0.0]], 2.0, 1.5, 0.3)

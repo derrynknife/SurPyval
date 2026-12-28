@@ -859,19 +859,23 @@ def measure_of(model: Any) -> "str | None":
     own = getattr(model, "_optimises", None)
     if state != "not applicable":
         # (a fit by spacings has such a state too, where it is proven)
-        how = getattr(model, "method", None)
-        by_another = isinstance(how, str) and how in MEASURES
-        return str(how) if by_another else own or "likelihood"
+        return _named_measure(model) or own or "likelihood"
     parts = _fitted_apart(model)
     if parts:
         # (of a model whose parts were fitted by another measure, its own)
         found = {measure_of(part) for part in parts.values()}
         return found.pop() if len(found) == 1 else None
+    named = _named_measure(model)
+    return named or (own if own == "estimating equations" else None)
+
+
+def _named_measure(model: Any) -> "str | None":
+    """The measure that ``model`` says it was fitted by, if it says so."""
     for name in ("method", "how"):
         how = getattr(model, name, None)
         if isinstance(how, str) and how in MEASURES:
             return how
-    return own if own == "estimating equations" else None
+    return None
 
 
 def _function(path: str) -> Callable[[Any], Any]:

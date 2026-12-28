@@ -102,8 +102,10 @@ v0.37 (unreleased)
   ``n_optima``. ``count_optima()`` says how many optima there are and how that is known:
   ``"exactly"`` or ``"at most"`` only by a theorem that it names, ``"at least"`` where a
   search found them. ``compare(at=100)`` sets the optima side by side: parameters,
-  log-likelihood, relative likelihood, B10, median, mean and the survival at the ages given
-  (#2417).
+  log-likelihood, relative likelihood, B10, median, mean and the survival at the ages given;
+  for a regression give the covariates too, ``compare(at=100, Z=[1])``. The peaks of a
+  ``Weibull``, ``Gumbel`` or ``GumbelLEV`` fit are counted exactly, and one that the search
+  missed is then listed (#2417).
 - **A** ``Logistic`` **or** ``LogLogistic`` **fitted to truncated data can be proven to be
   the best**: it says ``"verified"``, with ``maximum_gap``, where it said ``"not proven"``.
   That is worked out at the fit for up to about 1,000 different ages, and for more by
@@ -878,6 +880,16 @@ v0.37 (unreleased)
   coefficients are not searched again (#2400).
 - Where a fit leaves a lower peak in this way, the peak is kept in ``model.other_peaks``,
   and a warning tells of it if it is close (#2400).
+- **A proportional odds model with a covariate far from 0**, so far that ``exp(beta'Z)`` is
+  beyond the range of a float, gives its predictions: ``sf``, ``ff``, ``df`` and ``hf`` were
+  ``nan`` or wrong, the mean and the quantiles along a covariate path (``mean_tvc``,
+  ``qf_tvc``) infinite or 0. ``random`` is right too where the baseline is a ``Weibull``,
+  ``Exponential``, ``Gumbel``, ``Logistic`` or ``LogLogistic``; with other baselines its
+  draws there are 0, infinity or all the same, and ``qf`` is 0 with a ``LogNormal`` or
+  ``Gamma`` baseline far on the lower side. Center the covariates (``center=True``) to stay
+  clear of this.
+- ``ParametricCompetingRisksRegression`` with left-censored or interval rows no longer stops
+  with "Singular matrix" on some processors where a covariate makes no difference (#2475).
 
 v0.36 (27 December 2026)
 ------------------------

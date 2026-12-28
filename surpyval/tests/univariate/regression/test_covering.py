@@ -67,13 +67,11 @@ def test_a_likelihood_that_only_rises():
     tl = [7.4, 9.9, -INF, 2.7, 2.9, 5.3, 2.5, 3.0, 1.1]
     tr = [32.8, INF, INF, 8.4, 17.2, INF, INF, INF, INF]
 
-    def further_out(model):
+    def further_out(model, by):
         """What the log-likelihood gains with the location and the
-        coefficient half as large again. (The fit stops where exp(beta'Z) is
-        e^307 on two of the rows that failed; twice as far out and a little
-        more it is beyond a double, and the likelihood nan.)"""
+        coefficient ``by`` times as large."""
         out = np.array(model.params)
-        out[[0, 2]] *= 1.5
+        out[[0, 2]] *= by
         gain = log_likelihood(model, out) - log_likelihood(model, model.params)
         assert np.isfinite(gain)
         return gain
@@ -81,12 +79,16 @@ def test_a_likelihood_that_only_rises():
     model = fit(sp.LogisticPO, x, Z, c, tl, tr)
     found = maximum_of(model)
     assert found.exists is False and found.verified is False
-    # so further out it is higher still, or level to rounding
-    assert further_out(model) > -1e-9
+    # so further out it is higher still, or level to rounding. (The fit stops
+    # where exp(beta'Z) is e^587 on the last row; beyond e^709 it is no
+    # double, and the likelihood nan.)
+    furthest = 700.0 / (-1.2 * model.params[2])
+    assert furthest > 1.1
+    assert further_out(model, furthest) > -1e-9
     # and not where there is a maximum: the same rows without their windows
     ordinary = fit(sp.LogisticPO, x, Z, c, [-INF] * 9, [INF] * 9)
     assert maximum_of(ordinary).verified
-    assert further_out(ordinary) < -1.0
+    assert further_out(ordinary, 1.5) < -1.0
 
 
 def data(seed, positive=False, units=16):

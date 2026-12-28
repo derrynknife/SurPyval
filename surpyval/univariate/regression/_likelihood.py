@@ -426,7 +426,9 @@ def model_log_window(
 
 
 class _AtRows:
-    """``model``'s functions by name, each at the rows of ``Z`` asked."""
+    """``model``'s functions by name, each at the rows of ``Z`` asked: the
+    formula itself (``_plain_<name>``) where a model has another form of
+    it for some rows."""
 
     def __init__(self, model: Any, Z: npt.NDArray, params: tuple) -> None:
         self.model, self.Z, self.params = model, Z, params
@@ -435,7 +437,8 @@ class _AtRows:
         model, Z, params = self.model, self.Z, self.params
         if name in OWN_FORMS and not has_own(model.dist, OWN_FORMS[name]):
             raise AttributeError(name)
-        fn = getattr(model, name)
+        fn = getattr(model, f"_plain_{name}", None)
+        fn = getattr(model, name) if fn is None else fn
         return lambda x, rows: fn(x, Z[rows], *params)
 
     @property

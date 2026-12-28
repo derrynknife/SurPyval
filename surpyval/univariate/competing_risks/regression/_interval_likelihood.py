@@ -1134,6 +1134,18 @@ class JointRegressionFit:
     data: JointRegression
 
 
+def _inverse_at(information: npt.NDArray, theta: npt.NDArray) -> npt.NDArray:
+    """The inverse of the ``information`` at ``theta``, each parameter in
+    units of its own size: of its own spread where it is 0, or as good as
+    that (the coefficient of a covariate that makes no difference), which is
+    no unit."""
+    with np.errstate(divide="ignore"):
+        spread = 1.0 / np.sqrt(np.abs(np.diag(information)))
+    unit = np.where(np.abs(theta) > 1e-100, np.abs(theta), spread)
+    scale = np.outer(unit, unit)
+    return np.linalg.inv(information * scale) * scale
+
+
 def fit(
     causes: list[Cause],
     x: npt.NDArray,
@@ -1218,10 +1230,7 @@ def fit(
         cov = None
         if information is not None and not verdict.no_maximum:
             cov = np.zeros((full.size, full.size))
-            unit = np.maximum(np.abs(theta), 1e-300)
-            cov[np.ix_(data.free, data.free)] = np.linalg.inv(
-                information * np.outer(unit, unit)
-            ) * np.outer(unit, unit)
+            cov[np.ix_(data.free, data.free)] = _inverse_at(information, theta)
     models, reported = _place(data, full, cov, neg_ll, verdict)
     data.estimate, data.covariance = full, cov
     say_verdict(
