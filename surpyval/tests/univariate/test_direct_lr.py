@@ -4,7 +4,6 @@ the searches, against 60 digits, and each line of the page by itself."""
 
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 
@@ -13,6 +12,8 @@ from surpyval import AcceleratedLife, life_models
 from surpyval._likelihood_ratio.search import critical_value
 from surpyval.univariate import _direct_lr as direct
 from surpyval.univariate.regression._likelihood_ratio import lr_search
+
+mp = pytest.importorskip("mpmath")
 
 LAWS = {
     "Weibull": (10.0, 2.0),
