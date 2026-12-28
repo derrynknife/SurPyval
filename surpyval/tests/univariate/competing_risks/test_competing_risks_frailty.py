@@ -922,6 +922,107 @@ def test_gammas_whose_hazards_grow_without_bound():
     assert far.Hf(10.0, [0]) > 5.0
 
 
+def _groups_apart(seed=4, late=(0, 1)):
+    """Eight groups of four, a covariate the same for all of a group, and a
+    row that entered late in each group whose covariate is in ``late``."""
+    r = np.random.default_rng(seed)
+    g = np.repeat(np.arange(8), 4)
+    Z = (g % 2).astype(float)
+    u = r.gamma(2, 0.5, 8)[g]
+    wear = r.exponential(size=32) / (u * np.exp(0.5 * Z))
+    shock = r.exponential(size=32) / (u * np.exp(-0.3 * Z))
+    x, y = 10 * wear ** (1 / 1.5), 14 * shock ** (1 / 1.2)
+    e = np.where(x < y, "a", "b").astype(object)
+    x = np.minimum(x, y)
+    entered = r.uniform(size=32) < 0.5
+    entered[::4] = True
+    tl = np.where(entered & np.isin(Z, late), x * r.uniform(0.2, 0.9, 32), 0)
+    e[x > 15] = None
+    x = np.where(x > 15, np.maximum(15, tl * 1.1), x)
+    return {
+        "x": x,
+        "Z": Z[:, None],
+        "e": e,
+        "groups": g,
+        "tl": tl,
+        "entry_selects": "groups",
+        "distribution": Exponential,
+    }
+
+
+def test_the_hazards_of_some_groups_alone_can_have_no_end():
+    """With a covariate that is the same for all of a group the hazards at 0
+    of it can grow without bound and those at 1 stay, the coefficients
+    falling as the rates grow: the cumulative hazard at 0 has no upper end,
+    and was given one of 5,849 without a word. At 1 it has one."""
+    from scipy.optimize import minimize
+
+    model = CompetingRisksFrailty.fit(**_groups_apart())
+    assert model._limit_deviance() > chi2.ppf(0.95, 1)
+    with pytest.warns(UserWarning, match="size in some of the groups") as said:
+        (low, up), (low_1, up_1) = model.cb(
+            [5.0, 5.0], [[0], [1]], on="Hf", method="lr"
+        )
+    assert len(said) == 1
+    assert 0 < low < 2 and up == np.inf
+    assert 0 < low_1 < model.Hf(5.0, [1]) < up_1 < 10
+
+    # A member with a hazard so large, inside the region
+    def params(u):
+        a, b, theta = np.exp(np.clip(u[:3], -300, 300))
+        return np.array(
+            [1e5, np.log(a / 1e5), 1e5 * b, np.log(a / 1e5) + u[3], theta]
+        )
+
+    def deviance(u):
+        return 2 * (model._lik.neg_ll(params(u)) - model.neg_ll())
+
+    start = np.array([np.log(0.1), 0.0, 0.0, 0.0])
+    for _ in range(3):
+        best = minimize(deviance, start, method="Nelder-Mead", tol=1e-8)
+        start = best.x
+    ((_, limit),) = [
+        (way, d) for way, d in model._limits_of_some() if way.level[0] > 0
+    ]
+    np.testing.assert_allclose(best.fun, limit, atol=1e-3)
+    assert limit < chi2.ppf(0.95, 1)
+    # (the population's grows as the log of the hazard)
+    assert model.with_params(params(best.x)).Hf(5.0, [0]) > 50
+
+    # The same region, of a quantile and of a rate
+    with pytest.warns(UserWarning, match="no lower bound above 0"):
+        soon = model.quantile_cb([0.5, 0.5], [[1], [0]], method="lr")
+    assert soon[0, 0] > 0 and soon[1, 0] == 0 and (soon[:, 1] > 1).all()
+    with pytest.warns(UserWarning, match="rate are nan"):
+        rate = model.iif_cb([5.0, 5.0], [[1], [0]], "a", method="lr")
+    assert np.isfinite(rate[0]).all() and np.isnan(rate[1]).all()
+
+
+@pytest.mark.parametrize("late", [(0, 1), (1,), ()])
+def test_the_ways_for_the_hazards_of_some_groups_to_grow(late):
+    """Of the groups at 0, of those at 1, and only of ones entered late."""
+    from surpyval.univariate.competing_risks.regression._growing_groups import (  # noqa: E501
+        ways_to_grow,
+    )
+
+    rows = _groups_apart(late=late)
+    ways = ways_to_grow(CompetingRisksFrailty.fit(**rows)._lik)
+    grown = {
+        tuple(
+            bool(rate > 1e-7) for rate in way.at(np.array([[0.0], [1.0]]))[0]
+        )
+        for way in ways
+    }
+    assert grown == {(z == 0, z == 1) for z in late}
+
+    # None where the covariate varies within the groups, nor with no
+    # selection of groups
+    rows["Z"] = np.random.default_rng(1).normal(size=(32, 1))
+    assert not ways_to_grow(CompetingRisksFrailty.fit(**rows)._lik)
+    rows = {**_groups_apart(late=late), "entry_selects": "units"}
+    assert not ways_to_grow(CompetingRisksFrailty.fit(**rows)._lik)
+
+
 def test_the_region_ends_where_a_group_has_no_late_entry(data):
     rows = _all_late()
     units = CompetingRisksFrailty.fit(**rows, entry_selects="units")

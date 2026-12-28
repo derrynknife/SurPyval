@@ -205,6 +205,7 @@ from .._assembly import (
 )
 from ..labels import label_from_native, label_mask, ordered_labels
 from ..parametric._bounds import lr_curve
+from ._growing_groups import Growth, ways_to_grow
 from ._no_maximum import WORDS, refuse_separated_cause
 from ._shared_frailty_bounds import SharedFrailtyLifeBoundsMixin
 from ._shared_frailty_engine import Curves, Given, Likelihood, Population
@@ -579,6 +580,7 @@ class CompetingRisksFrailty(
         "_region",
         "_limit",
         "_limit_is_level",
+        "_limits_of_groups",
         "_refit_bounds",
         "_aic",
         "_bic",
@@ -955,8 +957,11 @@ class CompetingRisksFrailty(
             ``theta`` move off 0; on an incidence it is much slower (each
             step integrates it). With ``entry_selects="groups"`` and a
             late entry in every group, hazards of any size can be inside
-            its region at a high level; the cumulative hazard then has no
-            upper bound, and the incidence none (``nan``), with a warning.
+            its region at a high level (or those of some of the groups, of
+            covariates that are the same for all of a group, where these
+            entered late); the cumulative hazard then has no upper bound at
+            their covariates, and the incidence none (``nan``), with a
+            warning.
             ``"bootstrap"`` and ``"bca"`` are the
             percentile and BCa intervals of the cluster bootstrap: the
             groups drawn with replacement, each with all its rows. A
@@ -1039,12 +1044,23 @@ class CompetingRisksFrailty(
                 )
                 return float(np.ravel(out)[0])
 
-            curve = lr_curve
-            if self._region_is_open(alpha_ci, bound):
-                curve = self._open_lr_curve
-            return restore(
-                curve(self, region, on, est, value_at, alpha_ci, bound)
-            )
+            out = np.empty((t.size, 2) if bound == "two-sided" else t.size)
+            is_open = self._open_at(rows, alpha_ci, bound)
+            for curve, some in (
+                (lr_curve, np.flatnonzero(~is_open)),
+                (self._open_lr_curve, np.flatnonzero(is_open)),
+            ):
+                if some.size:
+                    out[some] = curve(
+                        self,
+                        region,
+                        on,
+                        est[some],
+                        lambda m, j, some=some: value_at(m, some[j]),
+                        alpha_ci,
+                        bound,
+                    )
+            return restore(out)
         if method != "wald":
 
             def of_refit(fit: _Refit) -> npt.NDArray:
@@ -1277,58 +1293,95 @@ class CompetingRisksFrailty(
         model's own: a region that it shows closed is closed to such hazards,
         and one that it leaves open need not be open. Hazards that grow in
         some of the groups alone, with a covariate that is the same in all of
-        a group, are taken where a search comes to them, and not looked for
-        by themselves."""
+        a group, are :meth:`_limits_of_some`'s."""
         lik = self._data("Likelihood-ratio")
         if not lik.levels_off:
             return np.inf
         kept = self.__dict__.get("_limit")
         if kept is None:
-            positive = lik.positive()
-            at = self.params[~np.isnan(self.params)]
-            fit = np.where(positive, np.log(np.maximum(at, 1e-3)), at)
-
-            def neg_ll(u: Any, raised: float) -> Any:
-                xp = AUTOGRAD_OPS.np
-                v = xp.array(
-                    [
-                        xp.exp(u[j]) if pos else u[j]
-                        for j, pos in enumerate(positive)
-                    ]
-                )
-                return lik.neg_ll(v, AUTOGRAD_OPS, raised)
-
-            least, level = np.inf, False
-            with np.errstate(all="ignore"), ignoring_warnings():
-                # (theta is the last. Next to 0 the search can stay where it
-                # starts, far above the least)
-                for theta, steps in (
-                    (fit[-1], _RAISED),
-                    *((np.log(theta), _RAISED[-1:]) for theta in _THETAS),
-                ):
-                    u = np.r_[fit[:-1], theta]
-                    for raised in steps:
-                        res = optimise_ph(
-                            lambda v, r=raised: neg_ll(v, r), u, quiet=True
-                        )
-                        u = np.asarray(res.x, dtype=float)
-                    if res.fun < least:
-                        least = float(res.fun)
-                        higher = float(neg_ll(u, 1.5 * _RAISED[-1]))
-                        level = abs(higher - least) < _LEVEL
-            assert self._neg_ll is not None
-            kept = 2 * (least - self._neg_ll)
+            kept, level = self._least_raised(1.0, _RAISED)
             self.__dict__["_limit"] = kept
             self.__dict__["_limit_is_level"] = level
         return kept
 
-    def _region_is_open(self, alpha_ci: float, bound: str) -> bool:
+    def _least_raised(
+        self, by: Any, steps: tuple[float, ...] = ()
+    ) -> tuple[float, bool]:
+        """The least deviance with every log hazard raised by ``by`` (or by
+        what it has for each cause and row) times the last of ``_RAISED``,
+        and whether it stays that as they are raised on. From the fit
+        ``steps`` are taken to there, if any."""
+        lik = self._data("Likelihood-ratio")
+        positive, top = lik.positive(), _RAISED[-1]
+        at = self.params[~np.isnan(self.params)]
+        fit = np.where(positive, np.log(np.maximum(at, 1e-3)), at)
+
+        def neg_ll(u: Any, raised: float) -> Any:
+            xp = AUTOGRAD_OPS.np
+            v = xp.array(
+                [
+                    xp.exp(u[j]) if pos else u[j]
+                    for j, pos in enumerate(positive)
+                ]
+            )
+            return lik.neg_ll(v, AUTOGRAD_OPS, raised * by)
+
+        starts: list[tuple[Any, tuple[float, ...]]] = [
+            (np.log(theta), (top,)) for theta in _THETAS
+        ]
+        if steps:
+            starts.insert(0, (fit[-1], steps))
+        least, level = np.inf, False
+        with np.errstate(all="ignore"), ignoring_warnings():
+            # (theta is the last. Next to 0 the search can stay where it
+            # starts, far above the least)
+            for theta, way in starts:
+                u = np.r_[fit[:-1], theta]
+                for raised in way:
+                    res = optimise_ph(
+                        lambda v, r=raised: neg_ll(v, r), u, quiet=True
+                    )
+                    u = np.asarray(res.x, dtype=float)
+                if res.fun < least:
+                    least = float(res.fun)
+                    higher = float(neg_ll(u, 1.5 * top))
+                    level = abs(higher - least) < _LEVEL
+        assert self._neg_ll is not None
+        return 2 * (least - self._neg_ll), level
+
+    def _limits_of_some(self) -> list[tuple[Growth, float]]:
+        """The ways for the hazards of some of the groups alone to grow
+        without bound (``ways_to_grow``), each with the deviance that it
+        tends to; of baselines that no parameter scales that of a larger
+        family, as :meth:`_limit_deviance`."""
+        kept = self.__dict__.get("_limits_of_groups")
+        if kept is None:
+            lik, kept = self._data("Likelihood-ratio"), []
+            for way in ways_to_grow(lik):
+                deviance, level = self._least_raised(way.at(lik.Z))
+                if level:
+                    kept.append((way, deviance))
+            self.__dict__["_limits_of_groups"] = kept
+        return kept
+
+    def _open_at(
+        self, rows: npt.NDArray, alpha_ci: float, bound: str
+    ) -> npt.NDArray:
         """Whether the likelihood region at this level holds hazards of
-        any size (:meth:`_limit_deviance`)."""
+        any size at each of the covariate ``rows``: of all the groups
+        (:meth:`_limit_deviance`), or of some of them
+        (:meth:`_limits_of_some`) and of a unit with those covariates."""
         sides = 1 if bound == "two-sided" else 2
+        out = np.zeros(len(rows), dtype=bool)
         if sides * alpha_ci >= 1:
-            return False
-        return self._limit_deviance() <= chi2.ppf(1 - sides * alpha_ci, 1)
+            return out
+        crit = chi2.ppf(1 - sides * alpha_ci, 1)
+        if self._limit_deviance() <= crit:
+            return ~out
+        for way, deviance in self._limits_of_some():
+            if deviance <= crit:
+                out |= (way.at(rows) > 1e-7).any(axis=0)
+        return out
 
     def _open_lr_curve(
         self,

@@ -142,23 +142,27 @@ class Likelihood:
         out[-1] = True
         return out
 
+    def _raised(self, raised: Any) -> npt.NDArray:
+        return np.broadcast_to(raised, (len(self.parts), self.x.size))
+
     def _cumulative(
-        self, v: Any, ops: Any, raised: float = 0.0
+        self, v: Any, ops: Any, raised: Any = 0.0
     ) -> tuple[Any, Any, Any]:
         """``(ll, H, A)``: the failures' log hazards, summed (without the
         frailty), and each group's summed all-cause cumulative hazard
         given ``u = 1``, to its rows' times and to their entries (with
         ``by_unit``, ``H`` counts only what is after them and ``A`` is
-        0). ``raised`` is added to every log hazard."""
+        0). ``raised`` is added to every log hazard: a number, or one for
+        each cause and row."""
         xp = ops.np
         ll: Any = 0.0
         at_x: Any = np.zeros(self.late.size)
         at_tl: Any = np.zeros(self.entry.size)
-        for part in self.parts:
+        for part, more in zip(self.parts, self._raised(raised)):
             params = v[part.base]
-            log_eta: Any = np.full(self.x.size, raised)
+            log_eta: Any = more
             if part.kept.size:
-                log_eta = raised + xp.dot(self.Z[:, part.kept], v[part.coef])
+                log_eta = more + xp.dot(self.Z[:, part.kept], v[part.coef])
             f = part.failed
             log_h0 = log_hazard(part.dist, self.x[f], params, xp)
             ll = ll + xp.sum(self.n[f] * (log_h0 + log_eta[f]))
@@ -203,10 +207,11 @@ class Likelihood:
         LogLogistic's in ``1 / t``, after an age ``c``)."""
         return all(part.scale is not None for part in self.parts)
 
-    def neg_ll(self, v: Any, ops: Any = NUMPY_OPS, raised: float = 0.0) -> Any:
+    def neg_ll(self, v: Any, ops: Any = NUMPY_OPS, raised: Any = 0.0) -> Any:
         """The marginal negative log-likelihood at ``v``; ``ops`` the
         functions it is written in (numpy's, or autograd's), ``raised``
-        an amount added to every log hazard."""
+        an amount added to every log hazard, or one for each cause and
+        row."""
         ll, H, A = self._cumulative(v, ops, raised)
         theta = v[-1]
         ll = ll + ops.np.sum(group_frailty_ll(self.D, H, theta, ops))
