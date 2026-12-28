@@ -155,6 +155,14 @@ v0.37 (unreleased)
   ``heuristic="Nelson-Aalen"`` gives the old points, in ``fit`` and in ``plot``. Fits by the
   other methods, their starting values and the bounds of saved models stay as they were
   (#2511).
+- **The non-parametric** ``CompetingRisks`` **uses Kaplan-Meier's survival by default**, and
+  not Nelson-Aalen's (``how=``), so that the survival and the incidences of all the causes
+  add up to 1 at every age. ``sf``, ``ff`` and ``Hf``, also those of one cause
+  (``event=k``), follow ``how`` and so change; the incidences and their bounds do not. With
+  six of ten units failing at 10 the survival at 10 is 0.4 and was 0.549. Where the last
+  unit at risk failed, ``sf`` is now 0 and ``Hf`` infinite. The ``Hf`` of the causes no
+  longer add up to the total where different causes fail at one time. ``how="Nelson-Aalen"``
+  gives the earlier estimator, and a saved model keeps the one it was fitted with (#2512).
 - A weighted fit (``w=``) with no more different units than parameters has no standard
   errors or Wald bounds: a distribution refuses them, a parametric regression gives ``nan``
   and a warning. Some gave a number before, which said nothing: **do not rely on it**. The
@@ -342,6 +350,16 @@ v0.37 (unreleased)
   ``"direct"``. Estimates can move in the 5th to 7th digit, towards the maximum. A starting
   point given as ``init`` is not needed for these fits and not used, and ``model.res`` has
   no ``jac``, ``hess_inv`` or ``njev`` for them (#2431).
+- **So is a fit of** ``PO(LogLogistic)``, ``LogisticPO`` **and** ``AFT(LogLogistic)``, for
+  the same kinds of unit. A proportional odds fit of a LogLogistic with 2 covariates took 4
+  ms for 57 with 200 rows, 28 ms for 146 with 20,000, and 0.15 s for 0.72 with 100,000.
+  Estimates can move in the 4th to 7th digit, towards the maximum. ``init`` is not used here
+  either. Fits with a late entry or a right truncation (``tl``, ``tr``), with parameters
+  held (``fixed``) or with limits on coefficients are searched for as before, and so are the
+  other proportional odds models and ``LogisticAFT``. The proof is in
+  :doc:`/proofs/logistic_solved` (#2513).
+- A ``WeibullPH`` or ``WeibullAFT`` fit with a unit that failed between 0 and an age is
+  worked out directly too; it was searched for (#2513).
 - The standard errors of their coefficients and shape stay right where two covariates are
   nearly equal; they could be about 1% off (#2431).
 - **An offset: "verified" where the fit is shown to be the best.** Fits with ``offset=True``
@@ -399,9 +417,9 @@ v0.37 (unreleased)
   ``"direct"``. It takes 3 to 7 ms in place of 14 to 24 for up to 2,000 units. The estimates
   are the same to about seven digits, and nearer to the maximum: ``maximum_gap`` is some
   1e-14 in place of 1e-8, and some fits that were ``"unverified"``, with ages that nearly
-  agree beside long ranges, are ``"verified"``. An offset, a limited share, weights (``w``)
-  that differ, a held parameter, and the truncations not named in the next entry are
-  searched for as before. The proof is in :doc:`/proofs/normal_direct` (#2455).
+  agree beside long ranges, are ``"verified"``. A limited share, weights (``w``) that
+  differ, a held parameter, and the truncations and offsets not named in the next two
+  entries are searched for as before. The proof is in :doc:`/proofs/normal_direct` (#2455).
 - **A truncated** ``Normal`` **or** ``LogNormal`` **is worked out directly too**, where
   every unit failed at a known age, with any windows (``tl``, ``tr``), or where units failed
   or are still running and some entered late (``tl`` alone). 200 units take 2.5 to 2.8 ms in
@@ -411,6 +429,15 @@ v0.37 (unreleased)
   bounds can move in about the fifth digit, as their refits end nearer to the maximum. A
   ``Normal`` with running units and a ``tl`` of -1e300 no longer ends in an
   ``OverflowError``. The proof is in :doc:`/proofs/normal_direct_any` (#2495).
+- **A** ``LogNormal`` **with an offset is worked out without a search**, where a failure is
+  at a known age and nothing is truncated: 5 to 21 ms in place of 28 to 80 for 200 units,
+  and about 45 in place of 70 to 100 for 20,000. ``model.optimizer`` is ``"direct"``. The
+  fit is the highest ordinary peak found, with the label and warnings as before. On some
+  data the search ran up to the first failure, or stopped on its way to an offset far below
+  the data, and said ``"unverified"`` or ``"no finite maximum"``. Those that have an
+  ordinary peak now have it for an answer (``"local maximum"``), mostly at a lower
+  likelihood than the point the search had stopped at. With some thousands of units that are
+  not failures at a known age it is searched for as before (#2495).
 - **A** ``Gamma`` **is worked out directly too**, where every unit failed at a known age or
   is still running, with counts or not. Where all failed this is the well-known equation for
   the shape; with running units it is a climb that ends at the maximum from any start. 200
@@ -421,6 +448,14 @@ v0.37 (unreleased)
   or more: the search had stopped short there. Other data, and a fit that is not shown to be
   the best this way (some with ten thousand running units or more, or a shape below about
   0.1), are searched for as before. The proof is in :doc:`/proofs/gamma_direct` (#2496).
+- **A** ``Logistic`` **or** ``LogLogistic`` **is worked out directly too**, with any
+  censoring and no truncation (``tl``, ``tr``): its log odds are a straight line, and the
+  likelihood has one peak at most in the numbers of that line. 30 to 200 units take 2 to 4
+  ms in place of 12 to 54, and 100,000 take 0.05 to 0.13 s in place of 0.19 to 0.34.
+  Estimates move in the last digits, towards the maximum. Some fits to very narrow ranges
+  that were ``"unverified"`` are ``"verified"``. Weights (``w``) that differ, an offset, a
+  limited share and held parameters are searched for as before. The proof is in
+  :doc:`/proofs/logistic_solved` (#2513).
 - **Likelihood-ratio bounds without a search.** For a ``Weibull``, ``Gumbel``,
   ``GumbelLEV``, ``Normal``, ``LogNormal``, ``Logistic`` and ``LogLogistic``, for their
   accelerated life regressions and for ``WeibullPH``, ``method="lr"`` on ``sf``, ``ff``,
@@ -1120,6 +1155,11 @@ v0.37 (unreleased)
   rounding, and there the bounds could have no width. Four units with the weights 0.7, 0.1,
   0.2 and 0.3, failing at 1, 2, 5 and 6, of which the last two enter at 3, have a survival
   of 0.125 at 1 and of 0 from 2 on, and not ``nan``. No other estimate changes (#2509).
+- ``CompetingRisks.df`` **is the chance of failing at each age.** It multiplied the hazard
+  by the survival after the failures of that age, and not before them, and so came out too
+  small: with six of ten units failing at 10 it gave 0.24 with ``how="Kaplan-Meier"``, for
+  0.6. It is now the drop of the model's own ``sf`` at that age. So is the ``df`` of a
+  survival tree or forest with competing causes and non-parametric leaves (#2514).
 - **Bounds of a weighted Cox model's curves are right, and do not depend on the scale of the
   weights.** Those of 0.36 took a weight for a count, as R's ``survfit`` does:
   doubling every weight made them narrower. They are now made of each unit's influence on

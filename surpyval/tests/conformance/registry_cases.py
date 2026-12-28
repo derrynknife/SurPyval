@@ -628,7 +628,7 @@ def _competing_risks():
     def cr_from_df(d):
         df = pd.DataFrame({"x": d["x"], "e": d["e"], "n": d["n"]})
         return cr.CompetingRisks.fit_from_df(
-            df, x_col="x", e_col="e", n_col="n"
+            df, x_col="x", e_col="e", n_col="n", how="Nelson-Aalen"
         )
 
     def pcr_from_df(d):

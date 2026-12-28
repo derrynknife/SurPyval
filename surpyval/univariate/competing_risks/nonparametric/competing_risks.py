@@ -257,8 +257,8 @@ class CompetingRisks(SerialisableMixin):
     #: masked causes); see :meth:`fit`.
     estimator: str = "Aalen-Johansen"
     #: The survival estimator ``sf``/``ff``/``Hf`` report:
-    #: ``"Nelson-Aalen"`` (``exp(-H)``) or ``"Kaplan-Meier"`` (product limit).
-    how: str = "Nelson-Aalen"
+    #: ``"Kaplan-Meier"`` (product limit) or ``"Nelson-Aalen"`` (``exp(-H)``).
+    how: str = "Kaplan-Meier"
     #: The ``(lower, upper)`` interval the estimate is defined on, set by
     #: :meth:`set_support`; ``None`` (the default) when it has not been set.
     support: tuple[float, float] | None = None
@@ -282,8 +282,8 @@ class CompetingRisks(SerialisableMixin):
     #: and right-censored rows that is so of the Aalen-Johansen estimate by
     #: its formula, but for ``"no finite maximum"``, where every unit at risk
     #: failed before others entered. (``sf`` is one less their sum with
-    #: ``how="Kaplan-Meier"``; with ``how="Nelson-Aalen"`` it is another
-    #: estimate.)
+    #: ``how="Kaplan-Meier"``, the default; with ``how="Nelson-Aalen"`` it is
+    #: another estimate.)
     maximum: str = "unknown"
     #: The most that any distribution's log-likelihood can be above theirs,
     #: where ``maximum`` is ``"verified"``.
@@ -375,7 +375,8 @@ class CompetingRisks(SerialisableMixin):
             for k, v in model_dict["event_idx_map"]
         }
         out.n_event_types = int(model_dict["n_event_types"])
-        # dicts written before the method was stored reported exp(-H)
+        # dicts written before the method was stored reported exp(-H),
+        # whatever the default of ``fit`` is now (#2512)
         out.how = model_dict.get("method", "Nelson-Aalen")
         for name in cls._SERIALISED_ARRAYS:
             setattr(out, name, np.array(model_dict[name], dtype=float))
@@ -488,7 +489,9 @@ class CompetingRisks(SerialisableMixin):
         elif f == "CIF":
             arr = self.CIF
 
-        if event is None:
+        if f == "df":
+            out = self._masses(event)[idx][rev]
+        elif event is None:
             out = arr.sum(axis=0)[idx][rev]
         else:
             e = self.event_idx_map[event]
@@ -505,18 +508,20 @@ class CompetingRisks(SerialisableMixin):
     @keeps_query_shape
     def hf(self, x: npt.ArrayLike, event: Any = None) -> npt.NDArray:
         """
-        Hazard (the Nelson-Aalen increment ``d / r`` at each event time, 0
-        between them), all causes (``event=None``) or one cause.
+        Hazard (the Nelson-Aalen increment ``d / r`` at the last observed
+        time at or before ``x``: a jump, not a rate), all causes
+        (``event=None``) or one cause.
         """
         return self._within_support(x, lambda q: self._f("h", q, event), 0.0)
 
     @keeps_query_shape
     def Hf(self, x: npt.ArrayLike, event: Any = None) -> npt.NDArray:
         """
-        Cumulative hazard, all causes (``event=None``) or one cause. With the
-        Nelson-Aalen method it is the sum of the hazard increments
-        ``d / r``; with Kaplan-Meier it is ``-log`` of the product-limit
-        survival, so that ``sf == exp(-Hf)`` either way.
+        Cumulative hazard, all causes (``event=None``) or one cause, by the
+        estimator the model was fitted with (``how``). With Kaplan-Meier (the
+        default) it is ``-log`` of the product-limit survival, infinite where
+        that is 0; with Nelson-Aalen it is the sum of the hazard increments
+        ``d / r``. So ``sf == exp(-Hf)`` either way.
         """
 
         def H(q: npt.ArrayLike) -> npt.NDArray:
@@ -546,8 +551,11 @@ class CompetingRisks(SerialisableMixin):
     def sf(self, x: npt.ArrayLike, event: Any = None) -> npt.NDArray:
         """
         Survival, all causes (``event=None``) or the net survival from one
-        cause, by the estimator the model was fitted with: ``exp(-H)``
-        (Nelson-Aalen, the default) or the product limit (Kaplan-Meier).
+        cause, by the estimator the model was fitted with (``how``): the
+        product limit (Kaplan-Meier, the default) or ``exp(-H)``
+        (Nelson-Aalen). By the product limit the all-cause survival and the
+        causes' cumulative incidences add up to 1 at every time, and it is 0
+        from the last time on if every unit still watched failed there.
         The one-cause survival treats the other causes as censoring, so it
         is *not* the probability of escaping that cause in the presence of
         the others -- use :meth:`cif` for that.
@@ -568,9 +576,13 @@ class CompetingRisks(SerialisableMixin):
 
         The all-cause ``ff`` is by the estimator the model was fitted with
         (``how``). The cumulative incidences always use the Kaplan-Meier
-        survival, so they add up to ``ff`` only for a model fitted with
-        ``how="Kaplan-Meier"``; with the default, Nelson-Aalen,
+        survival, so with ``how="Kaplan-Meier"`` (the default) they add up to
+        ``ff`` at every time; with ``how="Nelson-Aalen"``,
         ``ff = 1 - exp(-H)`` is below their sum from the first event on.
+
+        .. versionchanged:: 0.37
+           By Kaplan-Meier unless ``how`` says otherwise (it was by
+           Nelson-Aalen), as are ``sf`` and ``Hf``.
 
         Examples
         --------
@@ -578,29 +590,62 @@ class CompetingRisks(SerialisableMixin):
         >>> x, e = [5, 5, 8], ["A", "B", None]
         >>> model = CompetingRisks.fit(x, e)
         >>> float(model.ff(5).round(4))
-        0.4866
+        0.6667
         >>> float((model.cif(5, "A") + model.cif(5, "B")).round(4))
         0.6667
-        >>> km = CompetingRisks.fit(x, e, how="Kaplan-Meier")
-        >>> float(km.ff(5).round(4))
-        0.6667
+        >>> na = CompetingRisks.fit(x, e, how="Nelson-Aalen")
+        >>> float(na.ff(5).round(4))
+        0.4866
         """
         return 1 - self.sf(x, event=event)
 
     @keeps_query_shape
     def df(self, x: npt.ArrayLike, event: Any = None) -> npt.NDArray:
         """
-        ``hf * sf``: the probability mass at each event time, all causes
-        (``event=None``) or from one cause's net survival.
+        The probability mass at each event time: the drop of the model's own
+        ``sf`` there, all causes (``event=None``) or one cause's net
+        survival, by the estimator the model was fitted with (``how``). Like
+        :meth:`hf` and :meth:`iif` it is a jump, not a density per unit of
+        time, and between two observed times it is that of the earlier one.
+
+        By Kaplan-Meier (the default) it is ``hf`` times the survival just
+        before, and that of all causes is the sum of the causes'
+        :meth:`iif`. The masses up to a time add up to ``ff`` there.
+
+        .. versionchanged:: 0.37
+           It was ``hf * sf``, with the survival after the failures: too
+           small, and 0 where every unit at risk failed.
+
+        Examples
+        --------
+        >>> from surpyval import CompetingRisks
+        >>> x = [10, 10, 10, 20, 30]
+        >>> model = CompetingRisks.fit(x, ["a", "a", "b", "b", "a"])
+        >>> model.df([10, 20, 30]).round(4)
+        array([0.6, 0.2, 0.2])
+        >>> model.iif([10, 20, 30], "a").round(4)
+        array([0.4, 0. , 0.2])
         """
-        return self.hf(x, event=event) * self.sf(x, event=event)
+        return self._within_support(x, lambda q: self._f("df", q, event), 0.0)
+
+    def _masses(self, event: Any) -> npt.NDArray:
+        """The drop of the survival at each of the model's times, all causes
+        or one cause's (net): from the shares that failed, so that a small
+        one keeps its digits, and one from 1 to 0 is 1."""
+        h = self.h0 if event is None else self.h0_e[self.event_idx_map[event]]
+        if self.how == "Kaplan-Meier":
+            after, share = np.cumprod(1.0 - h), h
+        else:
+            after, share = np.exp(-np.cumsum(h)), -np.expm1(-h)
+        return np.concatenate([[1.0], after[:-1]]) * share
 
     @keeps_query_shape
     def iif(self, x: npt.ArrayLike, event: Any) -> npt.NDArray:
         """
         Instantaneous incidence of cause ``event``: the step of the
         cumulative incidence at each event time,
-        :math:`S(t_{i-1}) d_{ij} / r_i` (0 between event times).
+        :math:`S(t_{i-1}) d_{ij} / r_i`, of the last observed time at or
+        before ``x``.
         """
         validate_cif_event(event)
         return self._within_support(x, lambda q: self._f("IIF", q, event), 0.0)
@@ -812,10 +857,11 @@ class CompetingRisks(SerialisableMixin):
         >>> model.cb(5, 'a', bound='upper').round(4)
         np.float64(0.5787)
 
-        The all-cause survival, by the fitted ``how`` (here Nelson-Aalen):
+        The all-cause survival, by the fitted ``how`` (here Kaplan-Meier, the
+        default):
 
         >>> model.cb(5, on='sf').round(4)
-        array([0.2551, 0.8311])
+        array([0.2298, 0.8207])
         """
         method = self._check_aj_method("cb", method)
         if method != "bootstrap":
@@ -1307,6 +1353,7 @@ class CompetingRisks(SerialisableMixin):
         (``event=None``) or of one cause's (the other causes censored), by
         the fitted ``how``, with the model's support."""
         from surpyval import KaplanMeier, NelsonAalen
+        from surpyval.utils.no_maximum import quiet_maximum_warnings
 
         fitter = KaplanMeier if self.how == "Kaplan-Meier" else NelsonAalen
         if event is None:
@@ -1321,7 +1368,10 @@ class CompetingRisks(SerialisableMixin):
                 d, self.how, self.log_sf_var[row]
             )
         else:
-            model = fitter.from_xrd(self.x, self.r, d)
+            # (that the curve reaches 0 before others enter was said by the
+            # fit, once for all its curves)
+            with quiet_maximum_warnings():
+                model = fitter.from_xrd(self.x, self.r, d)
         if self.support is not None:
             model.set_support(*self.support)
         return model
@@ -1379,8 +1429,8 @@ class CompetingRisks(SerialisableMixin):
         Kaplan-Meier (Greenwood, or robust with weights) bounds of the
         all-cause failures, as
         ``KaplanMeier``'s plot of the same data draws them (``cb(x,
-        on="ff")`` of a model fitted with ``how="Kaplan-Meier"``), as two
-        thin grey step lines.
+        on="ff")`` of a model fitted with ``how="Kaplan-Meier"``, the
+        default), as two thin grey step lines.
 
         .. versionchanged:: 0.25
            Unstacked by default (it stacked), in the package's theme.
@@ -1422,6 +1472,7 @@ class CompetingRisks(SerialisableMixin):
         >>> plt.close(fig)
         """
         from surpyval import KaplanMeier
+        from surpyval.utils.no_maximum import quiet_maximum_warnings
 
         _refuse_bootstrap_options(n_boot, random_state)
         check_alpha_ci(alpha_ci)
@@ -1475,13 +1526,15 @@ class CompetingRisks(SerialisableMixin):
                 linewidth=0.8 if themed else None,
             )
             if plot_bounds:
-                all_cause = (
-                    self._robust_single_event(
-                        self.d, "Kaplan-Meier", self.log_sf_var_km
+                # (the fit has said it where the curve ends before an entry)
+                with quiet_maximum_warnings():
+                    all_cause = (
+                        self._robust_single_event(
+                            self.d, "Kaplan-Meier", self.log_sf_var_km
+                        )
+                        if self.weighted
+                        else KaplanMeier.from_xrd(self.x, self.r, self.d)
                     )
-                    if self.weighted
-                    else KaplanMeier.from_xrd(self.x, self.r, self.d)
-                )
                 cb = all_cause.cb(
                     self.x,
                     on="ff",
@@ -1545,7 +1598,7 @@ class CompetingRisks(SerialisableMixin):
         e_col: str,
         c_col: str | None = None,
         n_col: str | None = None,
-        how: str = "Nelson-Aalen",
+        how: str = "Kaplan-Meier",
         w_col: str | None = None,
         tl_col: str | float | None = None,
         xl_col: str | None = None,
@@ -1673,7 +1726,7 @@ class CompetingRisks(SerialisableMixin):
         e: npt.ArrayLike | None = None,
         c: npt.ArrayLike | None = None,
         n: npt.ArrayLike | None = None,
-        how: str = "Nelson-Aalen",
+        how: str = "Kaplan-Meier",
         w: npt.ArrayLike | None = None,
         tl: npt.ArrayLike | float | None = None,
         xl: npt.ArrayLike | None = None,
@@ -1692,8 +1745,8 @@ class CompetingRisks(SerialisableMixin):
         ``masked="include"``, get the non-parametric maximum-likelihood
         estimate (NPMLE) of Hudgens, Satten and Longini (2001), the
         competing-risks form of Turnbull's estimate; on exact data the two
-        agree (with ``how="Kaplan-Meier"``). The model's ``estimator`` says
-        which was used.
+        agree (with ``how="Kaplan-Meier"``, the default). The model's
+        ``estimator`` says which was used.
 
         The NPMLE puts each cause's probability mass on the innermost
         intervals of the windows that can hold it and chooses the masses
@@ -1736,12 +1789,16 @@ class CompetingRisks(SerialisableMixin):
         n : array_like, optional
             Counts. Defaults to 1.
         how : str, optional
-            The all-cause survival estimator that ``sf``, ``ff`` and ``Hf``
-            report: ``"Nelson-Aalen"`` (the default, ``exp(-H)``) or
-            ``"Kaplan-Meier"``. The cumulative incidence always uses the
-            Kaplan-Meier survival, so the CIFs add up to the Kaplan-Meier
-            failure probability either way: to the model's ``ff`` with
-            ``"Kaplan-Meier"``, but not with the default (see :meth:`ff`).
+            The survival estimator that ``sf``, ``ff`` and ``Hf`` report, of
+            all causes and of one: ``"Kaplan-Meier"`` (the default) or
+            ``"Nelson-Aalen"`` (``exp(-H)``). The cumulative incidence always
+            uses the Kaplan-Meier survival, so the CIFs add up to the
+            Kaplan-Meier failure probability either way: to the model's
+            ``ff`` with the default, but not with ``"Nelson-Aalen"`` (see
+            :meth:`ff`). Not used with left- or interval-censored rows.
+
+            .. versionchanged:: 0.37
+               The default was ``"Nelson-Aalen"``.
         w : array_like, optional
             Sampling or inverse-probability weights, one positive number
             per row (or one for every row): each unit stands for ``w``

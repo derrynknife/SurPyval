@@ -475,16 +475,17 @@ _A_ROW, _BESIDES = 200, 50_000
 _DIRECT_PAGE = "proofs/weibull_direct_late"
 _ONE_WAY_PAGE = "proofs/weibull_one_way"
 _NORMAL_PAGE = "proofs/normal_direct"
+_LOGISTIC_PAGE = "proofs/logistic_solved"
 _GAMMA_PAGE = "proofs/gamma_direct"
 _WINDOWS_PAGE = "proofs/normal_direct_any"
 
 
 def _solved_directly(model: Any) -> str:
     """The theorems of a fit worked out by the one equation for its shape
-    (``fitters.direct_shape``), or, for a Normal, a LogNormal and a Gamma, by
-    Newton's steps (``fitters.direct_normal``, ``direct_windows`` and
-    ``direct_gamma``), and not by a search: those that its gap is from. ``""``
-    for any other."""
+    (``fitters.direct_shape``), or, for a Normal, a LogNormal, a Logistic, a
+    LogLogistic and a Gamma, by Newton's steps (``fitters.direct_normal``,
+    ``direct_windows``, ``direct_logistic`` and ``direct_gamma``), and not by
+    a search: those that its gap is from. ``""`` for any other."""
     if model.method != "MLE" or getattr(model, "optimizer", "") != DIRECT:
         return ""
     if model.data is None:
@@ -493,7 +494,7 @@ def _solved_directly(model: Any) -> str:
     dist, data = model.dist, model.surv_data
     gompertz = type(dist).__name__ == "Gompertz_"
     if type(dist).__name__ in _solved_peaks.FAMILIES and not model.zi:
-        if not solved_directly(dist, telling(data, dist, 0.0, False)):
+        if not solved_directly(dist, telling(data, dist)):
             return _SOLVED
     # (start-stop rows that cancel are no late entry)
     late = (
@@ -508,6 +509,8 @@ def _solved_directly(model: Any) -> str:
         if late:
             return f"{_WINDOWS_PAGE}: Theorem 1{split}"
         return f"{_NORMAL_PAGE}: Theorem 3{split}"
+    if type(dist).__name__ in ("Logistic_", "LogLogistic_"):
+        return f"{_LOGISTIC_PAGE}: Theorem 4{split}"
     if gompertz or late:
         numbers = ["2", "6"] if gompertz else ["1", "2"]
         if model.zi:
@@ -534,8 +537,10 @@ def theorem_of_fit(model: Any) -> str:
     --------
     >>> import surpyval as surv
     >>> from surpyval.univariate.parametric._existence import theorem_of_fit
-    >>> theorem_of_fit(surv.Logistic.fit([4, 7, 9, 12, 15]))
+    >>> theorem_of_fit(surv.DiscreteWeibull.fit([4, 7, 9, 12, 15]))
     'Proofs That a Fit Has a Solution: Theorems 5 and 6'
+    >>> theorem_of_fit(surv.Logistic.fit([4, 7, 9, 12, 15]))
+    'proofs/logistic_solved: Theorem 4'
     >>> theorem_of_fit(surv.Weibull.fit([4, 7, 9, 12, 15]))
     'proofs/weibull_one_way: Theorem 4'
     >>> theorem_of_fit(surv.Weibull.fit([4, 7, 9, 12, 15], tl=3))

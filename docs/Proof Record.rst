@@ -73,8 +73,8 @@ One sample, by maximum likelihood
      - Exact condition, *proven*: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`
      - One, for data that are fitted, *proven*: :doc:`Theorem 1 </Proofs That a Fit Has a Solution>`
      - Yes, from any start, or, with only units found failed or still running, from one better than every flat law, *proven*: :doc:`Theorem 4 </Proofs That a Fit Has a Solution>`
-     - At the fit, *proven*: :doc:`Theorem 1 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 4 </proofs/weibull_one_way>`, :doc:`Theorem 3 </proofs/normal_direct>`
-     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, ``univariate/parametric/fitters/direct_normal.py``, ``univariate/parametric/fitters/direct_shape.py``, :doc:`Parametric Estimation`
+     - At the fit, *proven*: :doc:`Theorem 1 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 4 </proofs/weibull_one_way>`, :doc:`Theorem 3 </proofs/normal_direct>`, :doc:`Theorem 4 </proofs/logistic_solved>`
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, ``univariate/parametric/fitters/direct_normal.py``, ``univariate/parametric/fitters/direct_logistic.py``, ``univariate/parametric/fitters/direct_shape.py``, :doc:`Parametric Estimation`
    * - Exponential, Rayleigh
      - Without windows, any censoring
      - Likelihood
@@ -1096,9 +1096,9 @@ Parametric regression
      - Likelihood
      - Exact condition, *proven*: :doc:`Theorem 1 </proofs/regressions>`, :doc:`Theorem 3 </proofs/regressions>`
      - One, for data that are fitted, *proven*: :doc:`Theorem 2 </proofs/regressions>`, :doc:`Theorem 3 </proofs/regressions>`
-     - Yes, from any start, or, with every unit looked at once, from one better than every flat law, *proven*: :doc:`Theorem 4 </proofs/regressions>`
-     - At the fit, *proven*: :doc:`Theorem 5 </proofs/regressions>`
-     - ``univariate/regression/_no_maximum.py``, ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
+     - Yes, from any start, or, with every unit looked at once, from one better than every flat law, *proven*: :doc:`Theorem 4 </proofs/regressions>`, :doc:`Theorem 3 </proofs/logistic_solved>`
+     - At the fit, *proven*: :doc:`Theorem 5 </proofs/regressions>`, :doc:`Theorem 4 </proofs/logistic_solved>`
+     - ``univariate/regression/_direct_logistic.py``, ``univariate/regression/_no_maximum.py``, ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
    * - ``WeibullPH``, ``WeibullAFT``, ``GumbelPH``, ``LogNormalAFT``, ``AFT(LogLogistic)``, ``LogisticPO``, and ``AcceleratedLife`` of the same laws with a life model that is a sum
      - With truncation, other than above
      - Likelihood
@@ -1192,9 +1192,9 @@ Parametric regression
      - Likelihood
      - Exact condition, *proven*: :doc:`Theorem 1 </proofs/regressions>`, :doc:`Theorem 3 </proofs/regressions>`, :doc:`Theorem 6 </proofs/regressions>`
      - One, for data that are fitted, *proven*: :doc:`Theorem 2 </proofs/regressions>`, :doc:`Theorem 3 </proofs/regressions>`, :doc:`Theorem 6 </proofs/regressions>`
-     - Yes, from any start, or, with every unit looked at once, from one better than every flat law, *proven*: :doc:`Theorem 4 </proofs/regressions>`, :doc:`Theorem 6 </proofs/regressions>`
-     - At the fit, *proven*: :doc:`Theorem 5 </proofs/regressions>`
-     - ``univariate/regression/_no_maximum.py``, ``univariate/parametric/fitters/concave.py``
+     - Yes, from any start, or, with every unit looked at once, from one better than every flat law, *proven*: :doc:`Theorem 4 </proofs/regressions>`, :doc:`Theorem 6 </proofs/regressions>`, :doc:`Theorem 3 </proofs/logistic_solved>`
+     - At the fit, *proven*: :doc:`Theorem 5 </proofs/regressions>`, :doc:`Theorem 4 </proofs/logistic_solved>`
+     - ``univariate/regression/_direct_logistic.py``, ``univariate/regression/_no_maximum.py``, ``univariate/parametric/fitters/concave.py``
    * - ``PH(Gompertz)``
      - Failures and right censored rows
      - Likelihood

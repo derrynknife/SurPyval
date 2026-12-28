@@ -223,7 +223,7 @@ def test_one_solved_anyway_is_the_same(dist, given):
     "dist, given",
     [
         (surv.Gamma, {"tr": 9}),
-        (surv.Logistic, {}),
+        (surv.BirnbaumSaunders, {}),
         (surv.Weibull, {"offset": True}),
         (surv.Weibull, {"lfp": True, "c": [0, 0, 1, 1]}),
         (surv.Weibull, {"fixed": {"beta": 2}, "tr": 9}),

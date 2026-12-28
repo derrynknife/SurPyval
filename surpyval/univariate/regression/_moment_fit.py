@@ -17,6 +17,7 @@ import numpy.typing as npt
 from scipy.optimize import OptimizeResult
 
 from surpyval.univariate.parametric.fitters.concave import family_of
+from surpyval.univariate.parametric.fitters.direct_shape import DIRECT
 from surpyval.utils.ways_out import BY_MOMENTS
 
 from ._direct_moments import (
@@ -285,7 +286,7 @@ def fit_by_moments(
             success=True,
             status=0,
             nit=found.steps,
-            optimizer="direct",
+            optimizer=DIRECT,
             message="solved directly, without a search",
         ),
         params,

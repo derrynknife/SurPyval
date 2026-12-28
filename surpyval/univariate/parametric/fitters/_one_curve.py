@@ -322,7 +322,7 @@ def _rises_from_none(curve: Curve, b: Array) -> Array:
     return np.sum(curve.n * each, axis=1)
 
 
-def _best(curve: Curve, sizes: tuple, b: Array) -> Array:
+def _best(curve: Curve, sizes: tuple, b: "Array | None" = None) -> Array:
     """The log of the best ``k`` at each ``b``: the one place where the slope
     changes its sign, by Newton's steps held to a range that halves. The
     largest ``E`` before a range has the log 0."""
@@ -343,7 +343,7 @@ def _best(curve: Curve, sizes: tuple, b: Array) -> Array:
         ),
         axis=1,
     )
-    if curve.by_rows:
+    if curve.by_rows and b is not None:
         first = _rises_from_none(curve, b)
     down = (count <= 0) & (first <= 0)
     # (every range starts with its window)

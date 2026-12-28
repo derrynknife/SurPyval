@@ -99,6 +99,7 @@ where = [
     "univariate/parametric/_maximum_exists.py",
     "univariate/parametric/fitters/concave.py",
     "univariate/parametric/fitters/direct_normal.py",
+    "univariate/parametric/fitters/direct_logistic.py",
     "univariate/parametric/fitters/direct_shape.py",
     "Parametric Estimation",
 ]
@@ -140,7 +141,7 @@ climb_on = "from any start, or, with only units found failed or still running, f
 existence = ["Proofs That a Fit Has a Solution: Theorem 2", "Proofs That a Fit Has a Solution: Theorem 3"]
 peaks = ["Proofs That a Fit Has a Solution: Theorem 1"]
 climb = ["Proofs That a Fit Has a Solution: Theorem 4"]
-fit = ["Proofs That a Fit Has a Solution: Theorem 1", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6", "proofs/weibull_one_way: Theorem 4", "proofs/normal_direct: Theorem 3"]
+fit = ["Proofs That a Fit Has a Solution: Theorem 1", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6", "proofs/weibull_one_way: Theorem 4", "proofs/normal_direct: Theorem 3", "proofs/logistic_solved: Theorem 4"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -2081,6 +2082,7 @@ measure = "likelihood"
 exists = "tested"
 proven = "yes"
 where = [
+    "univariate/regression/_direct_logistic.py",
     "univariate/regression/_no_maximum.py",
     "univariate/regression/_fit_skeleton.py",
     "Parametric Estimation",
@@ -2106,8 +2108,8 @@ climb_on = "from any start, or, with every unit looked at once, from one better 
 [row.proofs]
 existence = ["proofs/regressions: Theorem 1", "proofs/regressions: Theorem 3"]
 peaks = ["proofs/regressions: Theorem 2", "proofs/regressions: Theorem 3"]
-climb = ["proofs/regressions: Theorem 4"]
-fit = ["proofs/regressions: Theorem 5"]
+climb = ["proofs/regressions: Theorem 4", "proofs/logistic_solved: Theorem 3"]
+fit = ["proofs/regressions: Theorem 5", "proofs/logistic_solved: Theorem 4"]
 
 [[row]]
 section = "Parametric regression"
@@ -2360,6 +2362,7 @@ measure = "likelihood"
 exists = "tested"
 proven = "yes"
 where = [
+    "univariate/regression/_direct_logistic.py",
     "univariate/regression/_no_maximum.py",
     "univariate/parametric/fitters/concave.py",
 ]
@@ -2386,8 +2389,8 @@ climb_on = "from any start, or, with every unit looked at once, from one better 
 [row.proofs]
 existence = ["proofs/regressions: Theorem 1", "proofs/regressions: Theorem 3", "proofs/regressions: Theorem 6"]
 peaks = ["proofs/regressions: Theorem 2", "proofs/regressions: Theorem 3", "proofs/regressions: Theorem 6"]
-climb = ["proofs/regressions: Theorem 4", "proofs/regressions: Theorem 6"]
-fit = ["proofs/regressions: Theorem 5"]
+climb = ["proofs/regressions: Theorem 4", "proofs/regressions: Theorem 6", "proofs/logistic_solved: Theorem 3"]
+fit = ["proofs/regressions: Theorem 5", "proofs/logistic_solved: Theorem 4"]
 
 [[row]]
 section = "Parametric regression"

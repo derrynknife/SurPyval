@@ -585,13 +585,14 @@ def _along(side: Side, lo: Array, hi: Array) -> _Along:
         more = _better(side, sizes, off)
         left = np.flatnonzero(~np.isfinite(more))
         if side.curve.by_rows and len(left):
-            pick = [
+            at, all_over, turns, spread = (
                 [_lines(one, left) for one in some]
                 for some in ((s0, s1, s2), sizes, (r0, r1, r2), varies)
-            ]
-            some = Iv(step.lo[left], step.hi[left])
+            )
+            step = Iv(step.lo[left], step.hi[left])
+            off = Iv(off.lo[left], off.hi[left])
             more[left] = _better_far_on(
-                side, *pick, some, Iv(off.lo[left], off.hi[left])
+                side, at, all_over, turns, spread, step, off
             )
         return _Along(
             value,

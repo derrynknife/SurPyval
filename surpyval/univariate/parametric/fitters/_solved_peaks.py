@@ -35,6 +35,7 @@ from surpyval.univariate.parametric.fitters._one_curve import (
     Curve,
     _grid,
     _sizes,
+    _some_rows,
     curve_from,
     every_peak,
     follow,
@@ -138,8 +139,7 @@ def _together(curve: Curve) -> Curve:
     if len(first) == len(each):
         return curve
     n = np.bincount(np.ravel(which), weights=curve.n)
-    kept = Curve(*(v[first] for v in parts), n, *curve[9:])
-    return kept
+    return _some_rows(curve, first, n)
 
 
 class _Work:
@@ -175,15 +175,15 @@ def _tops(curve: Curve, b: Array, work: _Work) -> "tuple[Array, Array]":
     value = follow(curve, b).value
     work.values(len(b))
     near = np.concatenate([[-np.inf], value, [-np.inf]])
-    at = (near[1:-1] >= near[:-2]) & (near[1:-1] > near[2:])
-    at = np.flatnonzero(at & np.isfinite(value))
+    hump = (near[1:-1] >= near[:-2]) & (near[1:-1] > near[2:])
+    at = np.flatnonzero(hump & np.isfinite(value))
     at = at[np.argsort(-value[at], kind="stable")][: 4 * _RIVALS]
     x, seen = b[at].copy(), value[at].copy()
     here = x.copy()
     step = np.minimum(0.5 * np.gradient(b)[at], 0.5 * here)
     for _ in range(8 if len(at) else 0):
-        v = follow(curve, np.concatenate([here - step, here, here + step]))
-        v = v.value.reshape(3, -1)
+        beside = np.concatenate([here - step, here, here + step])
+        v = follow(curve, beside).value.reshape(3, -1)
         work.values(3 * len(at))
         which = np.argmax(v, axis=0)
         most = v[which, np.arange(len(at))]
@@ -309,13 +309,13 @@ class _Pieces:
             some = slice(i, i + many)
             out[some] = over_strips(self.side, lo[some], hi[some])
         self.work.look(len(lo))
-        more = np.flatnonzero(out > enough) if self.none else ()
+        more = np.flatnonzero((out > enough) & self.none)
         for i in range(0, len(more), many):
-            some = more[i : i + many]
+            left = more[i : i + many]
             low = _next_to_no_rate(
-                self.side, self.rests, lo[some], hi[some], self.limit
+                self.side, self.rests, lo[left], hi[left], self.limit
             )
-            out[some] = np.minimum(out[some], low)
+            out[left] = np.minimum(out[left], low)
         return out
 
 

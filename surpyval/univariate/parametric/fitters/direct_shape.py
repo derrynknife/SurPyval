@@ -44,6 +44,7 @@ from scipy.special import lambertw
 
 from surpyval.univariate.parametric.fitters.concave import family_of
 from surpyval.univariate.parametric.fitters.direct_gamma import best_gamma
+from surpyval.univariate.parametric.fitters.direct_logistic import best_line
 from surpyval.univariate.parametric.fitters.direct_normal import (
     Best,
     best_late,
@@ -86,6 +87,8 @@ _FAMILIES = {
 }
 #: Those with two unknowns to climb in (``fitters.direct_normal``)
 _CLIMBED = {"Normal_": _AGE, "LogNormal_": _LOG}
+#: Those whose log odds are a straight line (``fitters.direct_logistic``)
+_LINES = {"Logistic_": _AGE, "LogLogistic_": _LOG}
 
 
 @contextlib.contextmanager
@@ -615,6 +618,12 @@ def solve(dist: Any, data: Any) -> "Solved | None":
     return _solved(dist, *_given(data))
 
 
+def searched_for(data: Any) -> bool:
+    """Whether a fit to ``data`` is searched for whatever its family: inside
+    :func:`by_a_search`, or as its units have weights of their own."""
+    return _BY_A_SEARCH.get() or _weighs_apart(data)
+
+
 def _weighs_apart(data: Any) -> bool:
     """Whether the units have weights ``w`` that are not all the same: such
     fits are searched for, as only the counts are looked at here."""
@@ -652,7 +661,7 @@ def solve_with_zeros(dist: Any, data: Any) -> "Solved | None":
         return None
     x, c, n, t = _given(data)
     name = family_of(dist)
-    of = _CLIMBED.get(name) or _FAMILIES.get(name, ("", ""))[1]
+    of = {**_CLIMBED, **_LINES}.get(name) or _FAMILIES.get(name, ("", ""))[1]
     if x.ndim != 1 or of not in (_LOG, _LIFE):
         return None
     if np.any((x <= 0) & (c != 0)) or not np.all((c == 0) | (c == 1)):
@@ -699,6 +708,8 @@ def _solved(
         return None
     if family_of(dist) in _CLIMBED:
         return _climbed(_CLIMBED[family_of(dist)], x, c, n, t)
+    if family_of(dist) in _LINES:
+        return _by_a_line(_LINES[family_of(dist)], x, c, n, t)
     if family_of(dist) == "Gamma_":
         return _of_a_gamma(x, c, n, t)
     rows = rows_for(dist, x, c, t)
@@ -763,15 +774,60 @@ def _climbed(
     """:func:`solve` for a Normal, or a LogNormal, of which the logs of the
     ages are taken. Where every unit failed at a known age there is a
     formula, and no use for this."""
-    if x.ndim == 2:
-        low, high = x[:, 0], x[:, 1]
-    else:
-        low = high = x
-    first = 0.0 if of == _LOG else -np.inf
-    if np.any(t[:, 0] > first) or np.any(np.isfinite(t[:, 1])):
-        return _in_windows(of, low, c, n, t)
+    if _any_window(of, t):
+        return _in_windows(of, x if x.ndim == 1 else x[:, 0], c, n, t)
     if np.all(c == 0):
         return None
+    ends = _ends(of, x, c, n)
+    if ends is None:
+        return None
+    y, c, n, long, low, origin = ends
+    return _as_solved(best_normal(y, c, n, long), of, origin, low, c, n)
+
+
+def _by_a_line(
+    of: str,
+    x: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    t: npt.NDArray,
+) -> "Solved | None":
+    """:func:`solve` for a Logistic, or a LogLogistic, of which the logs of
+    the ages are taken."""
+    ends = None if _any_window(of, t) else _ends(of, x, c, n)
+    if ends is None:
+        return None
+    y, c, n, long, low, origin = ends
+    found = best_line(y, c, n, long)
+    if found is None:
+        return None
+    b, a = found.params
+    with np.errstate(all="ignore"):
+        place, level = origin - a / b, found.log_likelihood
+        in_place = np.array([a / b, -1.0]) / b
+        if of == _LOG:
+            level -= float(n[c == 0] @ np.log(low[c == 0]))
+            params = np.array([np.exp(place), b])
+            slopes = np.array([params[0] * in_place, [1.0, 0.0]])
+        else:
+            params = np.array([place, 1.0 / b])
+            slopes = np.array([in_place, [-1.0 / b**2, 0.0]])
+        covariance = slopes @ found.covariance @ slopes.T
+    return _checked(params, covariance, level, found.gap, found.looks, n)
+
+
+def _any_window(of: str, t: npt.NDArray) -> bool:
+    first = 0.0 if of == _LOG else -np.inf
+    return bool(np.any(t[:, 0] > first) or np.any(np.isfinite(t[:, 1])))
+
+
+def _ends(
+    of: str, x: npt.NDArray, c: npt.NDArray, n: npt.NDArray
+) -> "tuple | None":
+    """The ages, or their logs, counted from one among them, the codes, the
+    counts, how much later the second age of a range is, the ages themselves,
+    and the one counted from; ``None`` where a row has no such age."""
+    low, high = (x[:, 0], x[:, 1]) if x.ndim == 2 else (x, x)
     # (of a unit found failed by an age, or still running, one end is known)
     low, high = np.where(c == -1, high, low), np.where(c == 1, low, high)
     if of == _LOG:
@@ -796,7 +852,7 @@ def _climbed(
                 long < 0.5 * low, np.log1p(long / low), np.log(high / low)
             )
             origin = float(np.log(origin))
-    return _as_solved(best_normal(y, c, n, long), of, origin, low, c, n)
+    return y, c, n, long, low, origin
 
 
 def _in_windows(
@@ -888,10 +944,22 @@ def _as_solved(
     level = found.log_likelihood
     if of == _LOG:
         level -= float(n[c == 0] @ np.log(low[c == 0]))
-    covariance = found.covariance
-    gap = not_below_rounding(found.gap, max(float(np.sum(n)), abs(level)))
+    return _checked(params, found.covariance, level, found.gap, found.looks, n)
+
+
+def _checked(
+    params: npt.NDArray,
+    covariance: npt.NDArray,
+    level: float,
+    gap: float,
+    looks: int,
+    n: npt.NDArray,
+) -> "Solved | None":
+    """The answer, its ``gap`` not below the rounding, where all of it is
+    finite and the gap a proof's."""
+    gap = not_below_rounding(gap, max(float(np.sum(n)), abs(level)))
     finite = np.all(np.isfinite(params)) and np.all(np.isfinite(covariance))
     positive = np.all(np.diag(covariance) > 0) and params[1] > 0
     if not (finite and positive and gap <= PROVEN_WITHIN):
         return None
-    return Solved(params, covariance, level, gap, found.looks)
+    return Solved(params, covariance, level, gap, looks)

@@ -45,6 +45,7 @@ from surpyval.utils.window_sums import tree_cover, tree_size
 from ._curve_variance import curve_components
 from ._weighted_cox import WeightedCox
 
+
 def _by_rank(starts: npt.NDArray) -> list[npt.NDArray]:
     """The places of the first of each group, of the second, and so on, of
     groups that lie one after another and begin where ``starts`` is true."""

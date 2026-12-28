@@ -92,7 +92,7 @@ def test_unit_weights_give_the_unweighted_estimate_with_robust_se(data):
 
 def test_single_event_bounds_are_the_weighted_fits(data):
     x, c, e, w, _ = data
-    model = _fit(x, e, c, w=w)
+    model = _fit(x, e, c, w=w, how="Nelson-Aalen")
     all_cause = sp.NelsonAalen.fit(x, c, w=w)
     assert_allclose(model.cb(Q, on="sf"), all_cause.cb(Q), rtol=1e-12)
     km = _fit(x, e, c, w=w, how="Kaplan-Meier")
