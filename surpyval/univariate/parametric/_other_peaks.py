@@ -93,6 +93,7 @@ def from_entry(model_dict: dict) -> "tuple[OtherPeak, ...]":
 
 def warn_of_a_near_one(
     model: Any,
+    *,
     names: "Any | None" = None,
     params: "Any | None" = None,
     at: "Callable[[OtherPeak], Any]" = lambda peak: peak.params,
