@@ -6,7 +6,9 @@ The Variance of Aalen's Additive Model With Weights
 This page is about the bounds of ``AalenAdditive.fit(..., w=w)``. Their variance is built
 from the squares of residuals. At late ages, where few units are at risk, a residual can
 be 0 or next to it whatever the data are, and the bounds then had no width, or far too
-little. It is shown when that happens, how much is lost, and what stands in its place.
+little. It is shown when that happens, how much is lost, and what stands in its place. The last
+section is about the survival curves (``KaplanMeier.fit(..., w=w)`` and its like) and the
+incidences of competing risks, which have the same fault and the same mend.
 
 The setting
 -----------
@@ -240,3 +242,210 @@ the hazards 1.6 and 0.4 times as large. There were 500 to 1,500 fits a line, 299
 A failure with :math:`h = 1` was in 61 to 71% of the weighted fits of 20 to 200 units with one or
 two covariates, nearly always one of the last few. One above 1/2 was in 85 to 99%. The event
 times from it on were 19 to 41% of all with 20 units, 8 to 17% with 50 and 2 to 4% with 200.
+
+Survival curves with weights
+----------------------------
+
+``KaplanMeier``, ``NelsonAalen`` and ``FlemingHarrington`` with ``w=`` have the same fault, and
+the same step mends it. Without covariates :math:`X_i = 1`, so that with :math:`r` the weight at
+risk at a time and :math:`d` that of the units that fail, the leverage is :math:`h_i = w_i / r`:
+the failures *set aside* are those of a unit with more than half of the weight at risk, and those
+at a time that leaves nobody at risk. The model of Theorem 1 then says that all units have one
+hazard.
+
+**Nelson-Aalen** is Aalen's model without covariates. Theorems 1 to 4 hold as they stand, with
+:math:`g_j = w_j / r`, and a failure set aside adds :math:`w_j^2 / r^2` to the variance of
+:math:`\log \hat S`. A single failure in the residuals has :math:`(1 - h_j)^2 (1 + \kappa)` of
+that, with :math:`\kappa = \sum_{i \ne j} w_i^2 / (r - w_j)^2`, which is at most 1.
+
+**Kaplan-Meier.** Let :math:`\Lambda^*(t) = \int_0^t \sum_i w_i \lambda_i / r\, ds`, where
+:math:`r > 0`, with the hazards :math:`\lambda_i` bounded, and :math:`S^* = e^{-\Lambda^*}`. (It
+is the survival itself if all units have one hazard.)
+
+**Theorem 5.** *(a) Up to a time with somebody at risk until then,*
+
+.. math::
+
+    E \Bigl( \frac{\hat S(t)}{S^*(t)} - 1 \Bigr)^2 =
+    E \sum_{s \le t} \Bigl( \frac{\hat S(s-)}{S^*(s)} \Bigr)^2 h_j(s)^2 ,
+
+*with* :math:`j` *the unit that fails at* :math:`s`. *(b) With* :math:`\hat S(s-)` *for*
+:math:`S^*(s)` *a term is* :math:`h^2`; *with* :math:`\hat S(s)` *it is* :math:`h^2 / (1 - h)^2`.
+*Their geometric mean is Greenwood's term with weights,*
+
+.. math::
+
+    \frac{h_j^2}{1 - h_j} = \frac{w_j^2}{r\, (r - w_j)} ,
+
+*and that is no less than the square of the fall of* :math:`\log \hat S` *at the failure. (c) In
+the squares of the influences a single failure has* :math:`(1 - h_j)(1 + \kappa)` *of this term:
+all of it if the weights are equal, and next to nothing as* :math:`h_j` *nears 1.*
+
+*Proof.* (a) :math:`\hat S` falls by :math:`\hat S(s-)\, d\hat\Lambda` and :math:`S^*` by
+:math:`S^* d\Lambda^*`, continuously, so that :math:`d(\hat S / S^*) = -(\hat S(s-) / S^*)\,
+(d\hat\Lambda - d\Lambda^*)`, and :math:`d\hat\Lambda - d\Lambda^* = \sum_i (w_i / r)\, dM_i`. The
+factor in front is known just before :math:`s` and bounded, as :math:`\Lambda^*` is. So the left
+side is a martingale, and the mean of its square is found as in Theorem 3. (b) The two terms are
+:math:`h^2` times 1 and times :math:`(\hat S(s-) / \hat S(s))^2 = 1 / (1 - h)^2`. For the last
+statement let :math:`u = \sqrt{1 - h}`, and :math:`f(u) = 1/u - u + 2 \log u`. Then
+:math:`f(1) = 0` and :math:`f'(u) = -(1 - 1/u)^2 \le 0`, so :math:`f \ge 0` up to 1, which is
+:math:`-\log(1 - h) \le h / \sqrt{1 - h}`. (c) A unit's influence on :math:`\log \hat S` at the
+time is :math:`-(dN_i - h_j) / (r - w_j)`. The sum of the :math:`w_i^2` times its squares is
+:math:`h_j^2 + h_j^2 \kappa`, as :math:`w_j (1 - h_j) / (r - w_j) = h_j`. With :math:`m` equal
+weights :math:`h = 1/m` and :math:`\kappa = 1 / (m - 1)`. :math:`\blacksquare`
+
+A failure set aside thus adds :math:`w_j^2 / (r (r - d))`. Where nobody is left,
+:math:`\hat S = 0` and the variance of its logarithm is infinite, as without weights. The bounds
+of the survival there are 0 and the least of the upper bounds before.
+
+**Fleming-Harrington** takes :math:`m` units that fail together one after the other, each at
+their mean weight :math:`a = d / m`. A unit set aside adds :math:`w_j^2` times the mean over the
+:math:`m` places, :math:`\frac1m \sum_{l < m} (r - l a)^{-2}`. With all weights 1 the units of a
+time that leaves nobody add the variance without weights, and with :math:`m = 1` it is
+Nelson-Aalen's.
+
+*Others that fail at the same time* keep their residuals. In these :math:`d` is that of the units
+not set aside, :math:`d'`; the term of each unit at risk is linear in it, and the influences of
+the time still add up to 0 with the weights.
+
+**Theorem 6.** (The incidences of competing risks.) *Let all units have the hazards*
+:math:`\lambda_k(s)` *of the causes, with the incidences* :math:`F^*_k` *and the survival*
+:math:`S^*`. *Then for the weighted Aalen-Johansen estimate* :math:`\hat F_k`, *at a* :math:`t`
+*up to which there is always somebody at risk,*
+
+.. math::
+
+    E (\hat F_k(t) - F^*_k(t))^2 = E \sum_{s \le t} \hat S(s-)^2 \frac{w_j^2}{r^2}
+    \bigl( 1\{e_j = k\} - Q_k(s) \bigr)^2 , \qquad
+    Q_k(s) = \frac{F^*_k(t) - F^*_k(s)}{S^*(s)} ,
+
+*with* :math:`j` *the unit that fails at* :math:`s`, *and* :math:`e_j` *its cause.*
+
+*Proof.* Let :math:`G(s) = \hat F_k(s) + \hat S(s) Q_k(s)`. Then :math:`G(0) = F^*_k(t)` and
+:math:`G(t) = \hat F_k(t)`. With :math:`\lambda = \sum_k \lambda_k`,
+:math:`dQ_k = (\lambda Q_k - \lambda_k)\, ds`, so that
+
+.. math::
+
+    dG = \hat S(s-) \bigl[ (d\hat\Lambda_k - \lambda_k ds) -
+    Q_k (d\hat\Lambda - \lambda ds) \bigr]
+    = \hat S(s-) \sum_i \frac{w_i}{r} \bigl( dM_{ik} - Q_k\, dM_i \bigr) .
+
+:math:`Q_k` is not random, and all factors are bounded. So :math:`G` is a martingale, and the mean
+of its square is again that of the squares of its jumps. :math:`\blacksquare`
+
+A failure set aside adds its term of this sum with the estimates in :math:`Q_k`, and with
+:math:`Q_k = 0` where nobody is left. That is the term that a fit without weights has for a
+single failure. With one cause it is the term with :math:`1 / (1 - h)^2` in Theorem 5 (b) and not
+Greenwood's, as it is without weights, so that the bounds of ``sf`` and those of the incidence of
+all causes together differ a little.
+
+**What follows from the variance of the curve.** The bounds of ``sf``, ``ff`` and ``Hf``, those
+of the quantiles and ``sf_diff`` read it off. A failure set aside at :math:`s` moves the area
+under the curve from :math:`s` on, :math:`A(s)`, by that part of it by which it moves the curve, so
+it adds its term times :math:`A(s)^2` to the variance of the restricted mean, as in the formula
+without weights. For the survival given survival to an age, the failures after that age count.
+
+**Where there is no such step.** The weighted log-rank test sums :math:`w_j (Z_j - \bar Z)`, with
+:math:`Z` the group and :math:`\bar Z` its weighted mean at risk. A unit with most of the weight is
+itself nearly that mean, so that such a failure adds next to nothing to the statistic, and not
+only to its variance. The weighted Turnbull estimate has no variance formula (its bounds are the
+bootstrap's), and simultaneous bands refuse weights.
+
+**What is not proven** here is what is not proven above, and that Greenwood's term is the right one
+of the three in Theorem 5 (b). It is what a fit without weights has, and in the simulations it was
+the one in the middle. With weights of 1 and 10 and 20 to 200 units, bounds of 95% held 0.73 to
+0.84 at the first failure set aside with :math:`h^2`, 0.94 to 0.98 with Greenwood's and 0.99 with
+:math:`h^2 / (1 - h)^2`; at the last failure but one 0.76 to 0.80, 0.90 to 0.92 and 0.95 to 0.96.
+
+**Simulations.** The share of 95% bounds on the survival (``log-log``) that held the true value, at
+the failures named. Units withdrawn at the rate 1/4 and failing at the rate 1; weights log-normal
+(the logarithm with the standard deviation 0.7), or 10 for a fifth of the units and 1 for the
+others, or "telling": weights 3 and 1 with the hazards 1.6 and 0.4. There were 1,000 samples a
+line, and the first failure set aside was in 632 to 918 of them. In "before", the estimate is
+exactly 0 where nobody is left, as it is now.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 15 15 15 15
+
+   * - Units, weights, failure
+     - Kaplan-Meier, before
+     - Kaplan-Meier
+     - Nelson-Aalen, before
+     - Nelson-Aalen
+   * - 50, log-normal, median failure
+     - 0.93
+     - 0.93
+     - 0.93
+     - 0.93
+   * - 50, log-normal, first set aside
+     - 0.85
+     - 0.97
+     - 0.78
+     - 0.97
+   * - 50, log-normal, last but one
+     - 0.84
+     - 0.93
+     - 0.86
+     - 0.93
+   * - 50, log-normal, last
+     - 0.91
+     - 0.98
+     - 0.69
+     - 0.96
+   * - 20, 1 and 10, first set aside
+     - 0.63
+     - 0.94
+     - 0.62
+     - 0.94
+   * - 20, 1 and 10, last
+     - 0.84
+     - 0.96
+     - 0.64
+     - 0.93
+   * - 50, 1 and 10, first set aside
+     - 0.64
+     - 0.97
+     - 0.69
+     - 0.97
+   * - 50, 1 and 10, last but one
+     - 0.71
+     - 0.92
+     - 0.81
+     - 0.90
+   * - 50, 1 and 10, last
+     - 0.84
+     - 0.97
+     - 0.64
+     - 0.94
+   * - 200, 1 and 10, first set aside
+     - 0.61
+     - 0.98
+     - 0.74
+     - 0.97
+   * - 200, 1 and 10, last
+     - 0.86
+     - 0.98
+     - 0.70
+     - 0.95
+   * - 50, telling, first set aside
+     - 0.97
+     - 0.99
+     - 0.75
+     - 0.99
+   * - 50, telling, last
+     - 0.97
+     - 0.98
+     - 0.80
+     - 0.97
+   * - 200, telling, last
+     - 0.98
+     - 0.98
+     - 0.76
+     - 0.96
+
+For the incidence of one of two causes (0.4 of the failures) with 50 units and these three kinds of
+weights the share at the last failure went from 0.91, 0.91 and 0.93 to 0.93, 0.94 and 0.94, and with
+200 units and weights of 1 and 10 from 0.94 to 0.95. For the restricted mean to the last time with
+20 units and weights of 1 and 10 it went from 0.84 to 0.89.

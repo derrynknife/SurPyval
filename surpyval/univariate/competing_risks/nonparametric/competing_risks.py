@@ -683,7 +683,9 @@ class CompetingRisks(SerialisableMixin):
         (infinitesimal jackknife) one instead: the cumulative incidence's
         is that of R's ``survfit(Surv(x, factor(e)) ~ 1, weights =
         w)$std.err`` (see
-        :func:`~surpyval.univariate.competing_risks.aalen_johansen.weighted_aalen_johansen`),
+        :func:`~surpyval.univariate.competing_risks.aalen_johansen.weighted_aalen_johansen`)
+        up to the first failure of a unit with more than half of the weight
+        at risk, and mostly larger from there on, where R's is too small;
         and the bounds on ``sf``, ``ff`` and ``Hf`` are those of the
         weighted ``KaplanMeier`` or ``NelsonAalen`` fit of the same data.
 
@@ -1746,8 +1748,11 @@ class CompetingRisks(SerialisableMixin):
             units of the population. The numbers at risk and of events
             count ``n * w``, and every variance is the robust
             (infinitesimal jackknife) one, as R's ``survfit(Surv(x,
-            factor(e)) ~ 1, weights = w)`` computes it; ``w = 1`` gives the
-            unweighted estimates with that robust variance, not Aalen's.
+            factor(e)) ~ 1, weights = w)`` computes it up to the first
+            failure of a unit with more than half of the weight at risk
+            (from there on it is mostly larger; see :meth:`cb`); ``w = 1``
+            gives the unweighted estimates with that robust variance, not
+            Aalen's.
             See :doc:`Weighted Data </Weighted Data>`.
         tl : array_like or scalar, optional
             Delayed entry (left truncation): each unit's entry time, or one
