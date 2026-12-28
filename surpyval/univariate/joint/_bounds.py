@@ -211,11 +211,9 @@ class _LimitedSearch(_Search):
         """The function's slope at ``u`` in the search's coordinates, or
         ``False`` where it gives none."""
         theta = self.theta_of(u)
-        slope = slope_of(theta)
-        if slope is None:
-            return False
+        slope = np.asarray(slope_of(theta), dtype=float)
         ways = [c.slope(theta[j]) for c, j in zip(self.free_coords, self.free)]
-        out = np.asarray(slope, dtype=float)[self.free] * np.array(ways)
+        out = slope[self.free] * np.array(ways)
         return out if np.all(np.isfinite(out)) else False
 
     def solve_side(self, direction: float) -> float:
@@ -567,7 +565,7 @@ def lr_cb(
     hazard of what ``on`` asks for (``f(theta)``, of all the reported
     parameters, is its log survival, or its log cumulative incidence for
     ``on="cif"``), mapped back. ``slope(theta, j)`` is the exact slope of
-    ``f(theta)[j]``, with its value, or ``None`` where it has none."""
+    ``f(theta)[j]``, with its value, ``None`` where it has none."""
     if on == "cif":
 
         def of(value: float) -> float:
@@ -589,9 +587,11 @@ def lr_cb(
     def psi(theta: Any) -> float:
         return of(f(theta)[j])
 
-    def gradient(theta: Any) -> npt.NDArray | None:
+    def gradient(theta: Any) -> npt.NDArray:
         found = None if slope is None else slope(theta, j)
-        return None if found is None else rise(found[0]) * found[1]
+        if found is None:
+            return np.full(np.size(theta), np.nan)
+        return rise(found[0]) * found[1]
 
     vars(psi)["gradient"] = gradient
 
