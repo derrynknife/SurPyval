@@ -1209,10 +1209,16 @@ FAILED_AGAIN_AT_ONCE = [
 ]
 
 
-def test_an_ordinary_peak_is_looked_for_beside_a_failure_at_once():
+@pytest.mark.parametrize(
+    "kijima, low, high", [("i", 0.02, 0.03), ("ii", 0.05, 0.1)]
+)
+def test_an_ordinary_peak_is_looked_for_beside_a_failure_at_once(
+    kijima, low, high
+):
     """These were refused: the search ran off, and the starts of the look for
     a peak were fits of the life to all rows, the one of no length too, which
-    no life can be fitted to, so there were none."""
+    no life can be fitted to, so there were none. By Kijima I the peak was
+    also between the repairs that the look started from."""
     x = [age for ages, end in FAILED_AGAIN_AT_ONCE for age in [*ages, end]]
     item = [k for k, (ages, _) in enumerate(FAILED_AGAIN_AT_ONCE)]
     i = np.repeat(item, [len(ages) + 1 for ages, _ in FAILED_AGAIN_AT_ONCE])
@@ -1221,8 +1227,8 @@ def test_an_ordinary_peak_is_looked_for_beside_a_failure_at_once():
     )
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = GeneralizedRenewal.fit(x, i=i, c=c, kijima="ii")
-    assert model.maximum == "local maximum" and 0.05 < model.q < 0.1
+        model = GeneralizedRenewal.fit(x, i=i, c=c, kijima=kijima)
+    assert model.maximum == "local maximum" and low < model.q < high
 
     def log_likelihood(q, alpha, beta):
         total = 0.0
@@ -1233,7 +1239,8 @@ def test_an_ordinary_peak_is_looked_for_beside_a_failure_at_once():
                 total -= (to / alpha) ** beta - (age / alpha) ** beta
                 if at != end:
                     total += np.log(beta / alpha * (to / alpha) ** (beta - 1))
-                age, before = q * to, at
+                kept = q * to if kijima == "ii" else age + q * (at - before)
+                age, before = kept, at
         return total
 
     peak = np.array([model.q, *model.model.params])

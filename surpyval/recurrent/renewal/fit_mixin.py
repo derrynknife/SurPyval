@@ -545,8 +545,10 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         ):
             # No upper limit, and the search went after it: an ordinary peak
             # by a repair of the usual size is the estimate, if there is one
+            # (a peak at a q of 0.02 or 0.09 is reached from near it only)
             most = np.inf if bounds[0][1] is None else bounds[0][1]
-            usual = tuple(r for r in (1e-4, 0.5, 1.0, 2.0) if r <= most)
+            sizes = (1e-4, 0.01, 0.1, 0.5, 0.9, 1.0, 2.0)
+            usual = tuple(r for r in sizes if r <= most)
             near = [
                 self._polish_unverified(neg_ll, np.array(at), bounds, n_obs)
                 for at in self._aged_starts(data, dist, neg_ll, usual)
