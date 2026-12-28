@@ -223,6 +223,8 @@ def _claim(row: dict[str, Any], statement: str) -> str:
         more = row.get("climb_on", "")
         return f"{said}, {more}" if more else said
     said = {"yes": "At the fit", "some": "At the fit", "no": ""}[row["proven"]]
+    if said and "within" in row:
+        said += f", the best of {row['within']}"
     if "on_request" in row:
         asked = f"on request: {row['on_request']}"
         said = f"{said}; {asked}" if said else asked[0].upper() + asked[1:]
@@ -435,6 +437,8 @@ def _words(state: str, proofs: dict[str, list[str]], on: str = "") -> str:
         "tested": "Condition checked",
         "mostly tested": "Condition mostly checked",
     }
+    if state == "none":
+        return f"No solution ({_said(proofs.get('existence'))})"
     if state in ("open", "not taken"):
         return state[0].upper() + state[1:]
     before, _, after = state.rpartition(", ")

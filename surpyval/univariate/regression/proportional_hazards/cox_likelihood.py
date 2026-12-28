@@ -11,7 +11,7 @@
 :class:`~surpyval.univariate.regression.proportional_hazards.cox_ph.CoxPH_`
 inherits, builds the ``(neg_ll, jac_hess)`` pair of each tie method
 (Efron, Breslow, exact and Kalbfleisch-Prentice) from the risk sets
-(``_CoxRiskSets``) and tie terms defined here. ``newton_raphson`` maximises
+(``CoxRiskSets``) and tie terms defined here. ``newton_raphson`` maximises
 the partial likelihood; ``baseline_at_origin`` moves a baseline fitted at
 the covariate means to ``Z = 0``, ``strata_labels`` reads stratum labels,
 and ``cox_at_risk_mask`` is the risk-set convention. The shared frailty
@@ -20,8 +20,12 @@ fit uses the solver, the baseline move and the labels too.
 
 from __future__ import annotations
 
+import copy
+import functools
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 
 import numpy as np
@@ -385,13 +389,16 @@ def _grouped_logsumexp(
         return np.log(total) + shift
 
 
-class _CoxRiskSets:
+class CoxRiskSets:
     """The data of an Efron or Breslow partial likelihood in event-time
     order (:func:`_sort_by_event_time`), with the risk-set bookkeeping both
     generators share: the grouping by exit and by entry time, the deaths
     ``n_d`` at each unique time, where each row sits on the time axis
     (``rows``) and the summed covariates of the deaths ``S_d``.
-    ``n_d_x`` (the deaths of each row) and ``n`` are columns."""
+    ``n_d_x`` (the deaths of each row) and ``n`` are columns.
+
+    All but ``Z`` and ``S_d`` is of the times alone: :meth:`of` gives the
+    sets of other covariates on the same rows, which share it."""
 
     def __init__(
         self,
@@ -401,7 +408,9 @@ class _CoxRiskSets:
         n: npt.NDArray,
         tl: npt.NDArray,
     ) -> None:
-        x, Z, c, n, tl = _sort_by_event_time(x, Z, c, n, tl)
+        #: The order that puts the rows as given in event-time order
+        self.order = np.argsort(x, kind="stable")
+        x, Z, c, n, tl = _sort_by_event_time(x, Z, c, n, tl, self.order)
         self.Z = Z
         self.gb_x = _GroupBy(x)
         self.gb_tl = _GroupBy(tl)
@@ -417,7 +426,29 @@ class _CoxRiskSets:
             self.gb_tl.unique, self.gb_x.unique, side="left"
         )
         self.rows = _RiskSetRows(x, self.gb_x.unique, tl)
-        self.S_d = self.gb_x.sum(self.n_d_x * Z)[1]
+        self._last: tuple | None = None
+        self._ties: list[_EfronTies] = []
+
+    def of(self, Z: npt.NDArray) -> "CoxRiskSets":
+        """These sets with the covariates ``Z``, in the rows' given
+        order."""
+        out = copy.copy(self)
+        out.Z, out._last = Z[self.order], None
+        out.__dict__.pop("S_d", None)
+        return out
+
+    @functools.cached_property
+    def S_d(self) -> npt.NDArray:
+        """The deaths' summed covariates at each time."""
+        return self.gb_x.sum(self.n_d_x * self.Z)[1]
+
+    @property
+    def ties(self) -> _EfronTies:
+        """Efron's tie terms, which depend on the deaths only: worked out
+        once for these sets and all :meth:`of` them."""
+        if not self._ties:
+            self._ties.append(_EfronTies(self.n_d))
+        return self._ties[0]
 
     def entered(self, R: npt.NDArray, w: npt.NDArray) -> npt.NDArray:
         """The at-risk sums ``R`` of the row weights ``w`` less the mass
@@ -435,8 +466,17 @@ class _CoxRiskSets:
         leaves less than ``_KEPT`` of a sum at a time with a death: the
         difference has then lost more than ``eps / _KEPT`` to rounding
         (all of it, at a large ``beta``, #728), and the partial likelihood
-        is worked out in logs instead (:meth:`log_risk_sums`)."""
-        if not np.all(np.abs(beta_z) <= _DIRECT_ETA):
+        is worked out in logs instead (:meth:`log_risk_sums`).
+
+        The last answer is kept: the score at a ``beta`` is asked for after
+        the likelihood there, of the same sums."""
+        last = self._last
+        if last is None or not np.array_equal(last[0], beta_z):
+            last = self._last = (beta_z, self._direct(beta_z))
+        return last[1]
+
+    def _direct(self, beta_z: npt.NDArray) -> tuple | None:
+        if not (np.abs(beta_z) <= _DIRECT_ETA).all():
             return None
         e_beta_z = np.exp(beta_z).reshape(-1, 1)
         total = at_risk_beta_Z(e_beta_z, self.n, self.gb_x)
@@ -622,7 +662,7 @@ def _log_at_risk(
     they enter, into a Fenwick tree of ``logaddexp`` keyed by their exit,
     and each time sums those still at risk: ``O((n + T) log m)``, in
     Python, so kept for the times where the difference is lost
-    (:meth:`_CoxRiskSets.log_risk_sums`)."""
+    (:meth:`CoxRiskSets.log_risk_sums`)."""
     exit_at = m - rows.exit  # 1-based, reversed: a suffix is a prefix
     assert rows.entered is not None  # (only with delayed entry)
     order = np.argsort(rows.entered, kind="stable")
@@ -699,7 +739,7 @@ def _cox_information(
     term of their own: each row collects ``s_u`` only over the times at
     which it is at risk. ``None`` where that sum is rounding
     (:meth:`_RiskSetRows.over_risk_set_kept`); the caller then takes the
-    information in logs (:meth:`_CoxRiskSets.log_score_information`).
+    information in logs (:meth:`CoxRiskSets.log_score_information`).
     """
     at_risk = rows.over_risk_set_kept(s_u)
     if at_risk is None:
@@ -752,10 +792,11 @@ class CoxInformation:
     with a vector at the cost of one :meth:`apply`.
 
     Rows are taken in the order given; ``tl`` (default untruncated) are
-    the entry times, as in the generators.
+    the entry times, as in the generators. ``sets`` are the risk sets of
+    these rows, for a caller that has them (whatever their covariates).
 
     Where the generators take the score and information in logs
-    (:meth:`_CoxRiskSets.log_score_information`: a linear predictor
+    (:meth:`CoxRiskSets.log_score_information`: a linear predictor
     beyond ``_DIRECT_ETA``, or a delayed-entry risk set all but cancelled
     by the rows yet to enter), so does the operator: every risk set's sums
     are divided by the set's own total before use, so that ``R v`` is the
@@ -773,12 +814,15 @@ class CoxInformation:
         eta: npt.NDArray,
         tie_method: str,
         tl: npt.NDArray | None = None,
+        sets: CoxRiskSets | None = None,
     ) -> None:
-        x = np.asarray(x, dtype=float)
-        if tl is None:
-            tl = np.full(x.shape, -np.inf)
-        self.order = np.argsort(x, kind="stable")
-        rs = _CoxRiskSets(x, np.zeros((x.size, 0)), c, n, tl)
+        rs = sets
+        if rs is None:
+            x = np.asarray(x, dtype=float)
+            if tl is None:
+                tl = np.full(x.shape, -np.inf)
+            rs = CoxRiskSets(x, np.zeros((x.size, 0)), c, n, tl)
+        self.order = rs.order
         self.rs = rs
         self.tie_method = tie_method
         self.logs = False
@@ -803,7 +847,7 @@ class CoxInformation:
             s_u[self.active] = n_d / R[self.active]
             self.s_u2 = n_d / R[self.active] ** 2
         else:
-            ties = _EfronTies(rs.n_d)
+            ties = rs.ties
             self.active = ties.active
             s_u2 = np.zeros(m)
             s_u[ties.one] = 1.0 / R[ties.one]
@@ -855,7 +899,7 @@ class CoxInformation:
             s_u[self.active] = rs.n_d[self.active]
             self.s_u2 = rs.n_d[self.active]
         else:
-            ties = _EfronTies(rs.n_d)
+            ties = rs.ties
             self.active = ties.active
             s_u2 = np.zeros(m)
             s_u[ties.one] = 1.0
@@ -970,14 +1014,77 @@ class CoxInformation:
         return out
 
 
+#: The most of Efron's terms that a baseline forms at once
+_BLOCK = 1 << 16
+
+
+class BaselineTimes:
+    """What ``CoxPH.baseline`` works out of the rows' times, counts and
+    censoring, whatever the coefficients: the distinct times ``x``, where
+    each row sits on them (``exit``), the deaths ``d`` at each and which rows
+    they are, the last time at or before each row's entry, and (``tied``) the
+    times with tied deaths, by how many they have."""
+
+    def __init__(
+        self,
+        x: npt.NDArray,
+        c: npt.NDArray,
+        n: npt.NDArray,
+        tl: npt.NDArray | None = None,
+    ) -> None:
+        self.x = np.unique(x)
+        self.size = self.x.size
+        self.exit = np.searchsorted(self.x, x)
+        self.event = c == 0
+        self.died = self.exit[self.event]
+        self.d = self.sum(self.died, n[self.event])
+        #: The rows that entered after a time, and the last such time
+        self.late = np.zeros(0, dtype=int)
+        self.entry = self.late
+        if tl is not None:
+            k = np.searchsorted(self.x, tl, side="right") - 1
+            self.late = np.flatnonzero(k >= 0)
+            self.entry = k[self.late]
+
+    @functools.cached_property
+    def tied(self) -> "list[tuple[npt.NDArray, npt.NDArray]]":
+        """``(l / m, times)``, the shares ``l = 0 .. m - 1`` of the times
+        with ``m`` tied deaths, at most ``_BLOCK`` terms at once."""
+        tied = np.flatnonzero(self.d > 1)
+        size = np.round(self.d[tied]).astype(int)
+        out = []
+        for m in np.unique(size).tolist():
+            at, some = tied[size == m], max(_BLOCK // m, 1)
+            share = np.arange(m) / m
+            for i in range(0, at.size, some):
+                out.append((share, at[i : i + some]))
+        return out
+
+    def sum(self, at: npt.NDArray, values: npt.NDArray) -> npt.NDArray:
+        """The ``values`` summed by the time ``at`` each is of, in order."""
+        return np.bincount(at, weights=values, minlength=self.size)
+
+    def efron(
+        self, r: npt.NDArray, r_tied: npt.NDArray, own: bool = False
+    ) -> Iterator[tuple[npt.NDArray, npt.NDArray]]:
+        """For each number of tied deaths, its times and Efron's sums there,
+        ``sum_l 1 / (r - (l / m) r_tied)``; with ``own`` each term times
+        ``1 - l / m``, the share of the step that a row dying at the time is
+        at risk for."""
+        for frac, at in self.tied:
+            steps = r[at, None] - frac * r_tied[at, None]
+            yield at, np.sum((1.0 - frac if own else 1.0) / steps, axis=1)
+
+
 def _sort_by_event_time(
     x: npt.NDArray,
     Z: npt.NDArray,
     c: npt.NDArray,
     n: npt.NDArray,
     tl: npt.NDArray,
+    order: npt.NDArray,
 ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray, npt.NDArray, npt.NDArray]:
-    """Put the rows in event-time order before building the closures.
+    """Put the rows in event-time ``order`` before building the closures.
 
     Nothing in the partial likelihood depends on the order of the rows --
     every quantity is aggregated to unique event times first -- but
@@ -989,7 +1096,6 @@ def _sort_by_event_time(
     for the residual and diagnostic code, and the closures only ever hand
     back beta-shaped or unique-time-shaped results.
     """
-    order = np.argsort(x, kind="stable")
     return x[order], Z[order], c[order], n[order], tl[order]
 
 
@@ -1213,6 +1319,88 @@ _EXACT_DROP = 60.0
 _EXACT_COARSE_STEP = 0.1
 _EXACT_NODES = 401
 
+#: While a proof of the maximum is made (:func:`slope_errors`): a list to
+#: which each exact-ties term adds the most that the integration can put
+#: each part of its slope wrong. ``None`` otherwise, and nothing is
+#: worked out.
+_SLOPE_ERRORS: ContextVar["list[npt.NDArray] | None"] = ContextVar(
+    "cox_exact_slope_errors", default=None
+)
+
+
+@contextmanager
+def slope_errors() -> Iterator["list[npt.NDArray]"]:
+    """A list that fills with the bounds on the integration's error in the
+    slope, one for each exact-ties term worked out inside the ``with``:
+    their sum bounds the error of the whole slope. No value of the
+    likelihood is changed."""
+    found: list[npt.NDArray] = []
+    token = _SLOPE_ERRORS.set(found)
+    try:
+        yield found
+    finally:
+        _SLOPE_ERRORS.reset(token)
+
+
+def trapezoid_error(d: int, step: float) -> float:
+    """The most that the trapezoid rule over the whole line, with this
+    ``step`` between its points, can be off for the exact-ties integral of
+    ``d`` deaths, as a share of the integral::
+
+        2 cos(a)^-(d + 1) / (exp(2 pi a / step) - 1)
+
+    for any ``a`` between 0 and ``pi / 2`` (Theorem 10 of
+    ``docs/proofs/semiparametric.rst``). Each value of ``a`` gives a
+    bound, and the lowest of 200 is returned.
+
+    Examples
+    --------
+    >>> from surpyval.univariate.regression.proportional_hazards import (
+    ...     cox_likelihood,
+    ... )
+    >>> cox_likelihood.trapezoid_error(2, 0.06) < 1e-50
+    True
+    >>> cox_likelihood.trapezoid_error(2, 6.0) > 1
+    True
+    """
+    a = np.linspace(0.005, 1.0, 200) * (np.pi / 2 - 0.005)
+    turns = 2 * np.pi * a / step
+    # log(e^t - 1), written not to overflow
+    log_error = (
+        np.log(2.0)
+        - (d + 1) * np.log(np.cos(a))
+        - turns
+        - np.log(-np.expm1(-turns))
+    )
+    return float(np.exp(min(log_error.min(), 700.0)))
+
+
+def _exact_mean_error(
+    d: int, nodes: npt.NDArray, g: npt.NDArray, total: float
+) -> float:
+    """The most that a mean of a quantity between 0 and 1 over the
+    exact-ties integrand can be off, taken by the trapezoid rule at
+    ``nodes``, where the integrand's log is ``g`` and its sum, as a share
+    of its largest value there, ``total``.
+
+    What the rule leaves out beyond an end is bounded by concavity: ``g``
+    falls on at least as steeply as from its highest node to that end. A
+    share ``e`` in both the integral and the quantity's is at most ``2 e /
+    (1 - e)`` in the mean."""
+    step = float(nodes[1] - nodes[0])
+    top = int(np.argmax(g))
+    left = 0.0
+    for end in (0, -1):
+        fall = float(g[top] - g[end])
+        away = abs(float(nodes[top] - nodes[end]))
+        if not fall > 0:
+            return np.inf
+        left += np.exp(-fall) * away / fall
+    left /= step * total
+    line = trapezoid_error(d, step)
+    share = line + left * (1 + line)
+    return 2 * share / (1 - share) if share < 1 else np.inf
+
 
 def _exact_tie_term(
     eta_d: npt.NDArray,
@@ -1310,6 +1498,11 @@ def _exact_tie_term(
     )
     prob = weight / total
     mean_dg = prob @ dg
+    errors = _SLOPE_ERRORS.get()
+    if errors is not None:
+        errors.append(
+            _exact_mean_error(d, nodes, g, total) * np.abs(Zc).sum(axis=0)
+        )
     hess = (
         np.einsum("n,npq->pq", prob, d2g)
         + np.einsum("n,np,nq->pq", prob, dg, dg)
@@ -1568,19 +1761,21 @@ class CoxLikelihoodMixin:
         c: npt.NDArray,
         n: npt.NDArray,
         tl: npt.NDArray,
+        sets: CoxRiskSets | None = None,
     ) -> tuple[Callable, Callable]:
         # The reference used to compute the jacobian and hessian
         # was https://mathweb.ucsd.edu/~rxu/math284/slect5.pdf
         # Left-truncation is handled by subtracting the pre-entry risk set
         # (``Ri - TRi``) below, so delayed-entry data is fitted correctly.
-
-        rs = _CoxRiskSets(x, Z, c, n, tl)
-        Z, gb_x, n_d_x, n, n_d = rs.Z, rs.gb_x, rs.n_d_x, rs.n, rs.n_d
-        death_n, risk_n, rows, S_d = rs.death_n, rs.risk_n, rs.rows, rs.S_d
+        # ``sets`` are the risk sets of these rows, for a caller that has
+        # them (whatever their covariates).
+        rs = CoxRiskSets(x, Z, c, n, tl) if sets is None else sets.of(Z)
+        Z, gb_x, n_d_x, n = rs.Z, rs.gb_x, rs.n_d_x, rs.n
+        death_n, risk_n, rows = rs.death_n, rs.risk_n, rs.rows
 
         # Efron's tie terms depend on the deaths only.
         m = len(gb_x.unique)
-        ties = _EfronTies(n_d)
+        ties = rs.ties
         one, tied = ties.one, ties.tied
 
         def log_like(beta: npt.NDArray) -> float:
@@ -1633,7 +1828,7 @@ class CoxLikelihoodMixin:
             sums = ties.sums(R, D) if tied.size else ()
             expected_S_d = ties.expected(R, ZRi, ZDi, sums)
 
-            diff = S_d - expected_S_d
+            diff = rs.S_d - expected_S_d
             jacobian = -diff.sum(axis=0)
 
             # Observed information (Hessian of the negative log-likelihood),
@@ -1681,15 +1876,17 @@ class CoxLikelihoodMixin:
         c: npt.NDArray,
         n: npt.NDArray,
         tl: npt.NDArray,
+        sets: CoxRiskSets | None = None,
     ) -> tuple[Callable, Callable]:
         # The reference used to compute the jacobian and hessian
         # was https://mathweb.ucsd.edu/~rxu/math284/slect5.pdf
         # Left-truncation is handled by subtracting the pre-entry risk set
         # (``Ri - TRi``) below, so delayed-entry data is fitted correctly.
-
-        rs = _CoxRiskSets(x, Z, c, n, tl)
+        # ``sets`` are the risk sets of these rows, for a caller that has
+        # them (whatever their covariates).
+        rs = CoxRiskSets(x, Z, c, n, tl) if sets is None else sets.of(Z)
         Z, gb_x, n_d_x, n, n_d = rs.Z, rs.gb_x, rs.n_d_x, rs.n, rs.n_d
-        risk_n, rows, S_d = rs.risk_n, rs.rows, rs.S_d
+        risk_n, rows = rs.risk_n, rs.rows
         # The times with a death, the only ones the information sums over.
         active = n_d > 0
         n_d_active = n_d[active]
@@ -1736,7 +1933,7 @@ class CoxLikelihoodMixin:
             EZ = ZRi / Ri
             EZ = n_d.reshape(-1, 1) * EZ
 
-            jacobian = -(S_d - EZ).sum(axis=0)
+            jacobian = -(rs.S_d - EZ).sum(axis=0)
 
             # Breslow's information is Efron's with every tie weight c = 0:
             # per death time n_d (Z2R / R - ZR ZR' / R^2); see

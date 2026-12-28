@@ -566,14 +566,21 @@ def _univariate():
         )
     # non-parametric
     out.append(_nonparametric("KaplanMeier"))
-    out.append(_nonparametric("NelsonAalen"))
-    out.append(_nonparametric("FlemingHarrington"))
+    not_most_likely = {
+        "maximum": "exp(-H) of an estimate of the cumulative hazard, which "
+        "is not the most likely distribution and does not claim to be "
+        "(maximum is 'not applicable')"
+    }
+    out.append(_nonparametric("NelsonAalen", exclude=not_most_likely))
+    out.append(_nonparametric("FlemingHarrington", exclude=not_most_likely))
     out.append(
         _nonparametric(
             "Turnbull",
             data=xcnt_data,
             rows=("x", "c", "n", "tl"),
             times=("x", "tl"),
+            # (so by default; test_maximum fits the Kaplan-Meier option)
+            exclude=not_most_likely,
         )
     )
     # mixtures and splines
@@ -621,7 +628,7 @@ def _competing_risks():
     def cr_from_df(d):
         df = pd.DataFrame({"x": d["x"], "e": d["e"], "n": d["n"]})
         return cr.CompetingRisks.fit_from_df(
-            df, x_col="x", e_col="e", n_col="n"
+            df, x_col="x", e_col="e", n_col="n", how="Nelson-Aalen"
         )
 
     def pcr_from_df(d):

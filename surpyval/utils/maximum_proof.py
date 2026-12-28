@@ -119,12 +119,16 @@ def not_below_rounding(gap: float, size: float) -> float:
     return max(gap, min(least, PROVEN_WITHIN))
 
 
-def _corners(d: int) -> npt.NDArray:
+def simplex_corners(d: int) -> npt.NDArray:
     """``d + 1`` directions in ``d`` dimensions, evenly spread, each of
     length 1 (the corners of a regular simplex)."""
     basis = np.linalg.qr(np.c_[np.ones(d + 1), np.eye(d + 1)[:, 1:]])[0]
     corners = basis[:, 1:]
     return corners / np.linalg.norm(corners[0])
+
+
+#: The function's earlier name: it goes when nothing uses it any more.
+_corners = simplex_corners
 
 
 def _root(matrix: Any) -> "npt.NDArray | None":
@@ -212,7 +216,7 @@ def ceiling(
     None
     """
     d = at.size
-    corners = _corners(d)
+    corners = simplex_corners(d)
     # Everything below is in standard errors from ``at``
     g = S.T @ (slope(at) if slope_at is None else slope_at)
     if not float(g @ g) <= PROVEN_WITHIN:
@@ -498,3 +502,7 @@ def log_sum_exp_shortfall(
     else:
         gap = (y + (1.0 - y) * float(np.log1p(-y))) / R**2
     return not_below_rounding(gap, terms)
+
+
+#: For the proofs that other packages make of their own models
+corners_of, root_of = _corners, _root

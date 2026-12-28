@@ -679,6 +679,7 @@ def test_it_does_not_load_the_likelihood_ratio_engine():
 # -- the warnings that send a user here ---------------------------------------
 
 
+@pytest.mark.usefixtures("searched_for")
 @pytest.mark.parametrize("bound", ["two-sided", "lower", "upper"])
 @pytest.mark.parametrize(
     "fixture, name, compare",
@@ -708,6 +709,7 @@ def test_a_bound_not_confirmed_says_to_check_it_here(
     )
 
 
+@pytest.mark.usefixtures("searched_for")
 def test_a_bound_being_checked_is_not_said_to_need_it(weibull, monkeypatch):
     monkeypatch.setattr(after_search, "_beyond", lambda *a: np.zeros(2))
     model = surv.Weibull.fit(X, c=C, n=N)

@@ -16,20 +16,31 @@ import warnings
 import numpy as np
 import pytest
 
-from surpyval import Exponential, ExponentialPH, Weibull
+from surpyval import (
+    CustomDistribution,
+    Exponential,
+    ExponentialPH,
+    Weibull,
+    WeibullAFT,
+    WeibullPH,
+)
 from surpyval.multistate import (
     ParametricPanelMultiState,
     ParametricPanelMultiStateRegression,
     TransitionMatrix,
     parametric_panel,
 )
-from surpyval.multistate.parametric_panel import observed_moves
+from surpyval.multistate.parametric_panel import (
+    _the_lost_rates,
+    observed_moves,
+)
 from surpyval.tests.multistate.test_parametric_panel_bootstrap import (
     ID,
     _draws,
     _illness_death,
     _rows_of,
 )
+from surpyval.utils.no_maximum import fit_anyway
 
 fit = ParametricPanelMultiState.fit
 
@@ -208,9 +219,10 @@ def test_the_others_not_definite_are_said_as_well(monkeypatch):
         "_conditional_cov",
         lambda joint, boundary, neg_ll: np.full((boundary.size,) * 2, np.nan),
     )
-    reg, messages = _caught(
-        lambda: ParametricPanelMultiStateRegression.fit(**_separating())
-    )
+    with fit_anyway():  # (these data are refused otherwise)
+        reg, messages = _caught(
+            lambda: ParametricPanelMultiStateRegression.fit(**_separating())
+        )
     assert reg.maximum == "no finite maximum"
     assert reg._joint.run_off == (1,)
     assert len(_no_maximum(messages)) == 1
@@ -223,9 +235,10 @@ def test_the_not_definite_warning_agrees_with_the_covariance():
     is named once, and the fit warns that the Hessian is not positive
     definite exactly where the others' covariance is not finite: what
     holds on every build, whichever sign the rounding gives."""
-    reg, messages = _caught(
-        lambda: ParametricPanelMultiStateRegression.fit(**_separating())
-    )
+    with fit_anyway():  # (these data are refused otherwise)
+        reg, messages = _caught(
+            lambda: ParametricPanelMultiStateRegression.fit(**_separating())
+        )
     assert reg.maximum == "no finite maximum"
     assert reg._joint.run_off == (1,)
     assert len(_no_maximum(messages)) == 1
@@ -304,3 +317,144 @@ def test_the_bootstrap_of_a_run_off_fit_advises_only_what_works(dist):
 
     verified = SimpleNamespace(maximum="verified")
     assert "method='lr' or method='wald'" in _bounds.refit_advice(verified)
+
+
+def test_a_step_past_the_largest_number_does_not_stop_the_fit():
+    """Four units, of which one moves: the scale of a law that ran off is
+    next to the largest number, and a step for the others' standard errors
+    went past it ("Params alpha, beta must be in bounds")."""
+    x = [0.0, 1.38, 0.0, 0.3, 1.29, 0.0, 0.86, 0.0, 1.83]
+    s = [0, 0, 0, 1, 1, 0, 0, 0, 0]
+    i = [0, 0, 1, 1, 1, 2, 2, 3, 3]
+    model, messages = _caught(
+        lambda: ParametricPanelMultiState.fit(
+            x, s, i=i, transitions=[(0, 1), (0, 2), (1, 2)], dist=Weibull
+        )
+    )
+    assert model.maximum == "no finite maximum"
+    assert _no_maximum(messages)
+
+
+def test_a_step_to_no_likelihood_gives_no_standard_error():
+    """At a step to either side for the Hessian the likelihood is 0: the
+    parameter was taken as known exactly, and its standard error was about
+    1e-154."""
+    from surpyval.multistate._truncation import _conditional_cov
+
+    class Joint:
+        models = [Weibull.from_params([3.0, 1.5]) for _ in range(2)]
+        est = np.array([3.0, 1.5, 3.0, 1.5])
+
+    def neg_ll(models):
+        alpha, beta = models[0].params
+        far = abs(alpha - 3.0) > 1e-9
+        return np.inf if far else float((alpha - 3) ** 2 + (beta - 1.5) ** 2)
+
+    held = np.array([False, False, True, True])
+    assert np.all(np.isnan(_conditional_cov(Joint, held, neg_ll)))
+
+
+def test_the_hessian_past_what_a_law_can_be():
+    """At the largest number itself, whatever a search's last digits: no
+    standard error, for the shape beside that scale neither."""
+    from surpyval.multistate._truncation import _conditional_cov
+
+    class Joint:
+        models = [
+            Weibull.from_params([1.7e308, 0.002]),
+            Weibull.from_params([3.0, 1.5]),
+        ]
+        est = np.array([1.7e308, 0.002, 3.0, 1.5])
+
+    def neg_ll(models):
+        at = np.concatenate([np.log(m.params) for m in models])
+        return float(np.sum((at - np.log(Joint.est)) ** 2))
+
+    held = np.array([False, False, True, True])
+    with np.errstate(all="ignore"):
+        cov = _conditional_cov(Joint, held, neg_ll)
+    assert np.all(np.isnan(cov))
+
+
+def test_a_run_off_whose_rates_are_lost_has_a_likelihood():
+    """The end of a search in which 0 -> 2 ran off to alpha 1.7e301 and beta
+    1.8e-28, where beta / alpha is 0 and the Weibull hazard's product not a
+    number. Its cumulative hazard is 1 from the first moment on, so a grid can
+    be planned there, and the fit goes on; it was refused as a law that is not
+    defined."""
+    i = [0, 0, 1, 1, 1, 1, 2, 2, 2, 3, 3]
+    x = [0, 0.39, 0, 1.56, 1.88, 2.6, 0, 12.11, 12.55, 0, 0.16]
+    s = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 2]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        fit = ParametricPanelMultiState.fit(
+            x,
+            s,
+            i=i,
+            transitions=[(0, 1), (1, 0), (0, 2), (1, 2)],
+            dist=Exponential,
+        )
+    lik = fit._likelihood(fit._panel, [Weibull] * 4, "forward")
+    laws = [
+        Weibull.from_params(p)
+        for p in (
+            [5.9e-177, 0.014],
+            [1.13e-29, 0.081],
+            [1.694e301, 1.83e-28],
+            [9.44e6, 1.97e19],
+        )
+    ]
+    with np.errstate(all="ignore"):
+        assert np.isnan(laws[2].hf(3e-20))
+    lik.plan(laws)
+    # (products of matrix exponentials over 20,000 steps, uniform in log
+    # time, give 6.05: they take what jumps at 0 as one step)
+    assert lik.neg_ll(laws) == pytest.approx(6.05, abs=0.05)
+
+
+@pytest.mark.parametrize("regression", [None, WeibullPH, WeibullAFT])
+def test_the_rates_a_weibull_law_lost(regression):
+    """The rates that are not a number are beta / t times the cumulative
+    hazard, and at 0 its limit; every other rate is the law's own."""
+    t = np.array([0.0, 3e-20, 1.0, 5.0])
+    law = Weibull.from_params([3.0, 1.5])
+    Z = np.array([[0.0], [1.0], [1.0], [0.0]])
+    if regression is None:
+        rate, H = law.hf(t), law.Hf
+        have = law
+    else:
+        x = Weibull.qf(np.linspace(0.05, 0.95, 12), 3.0, 1.5)
+        z = (np.arange(12) % 2.0)[:, None]
+        have = regression.fit(x=x, Z=z)
+        rate, H = have.hf(t, Z), lambda at: have.Hf(at, Z[1:])
+    assert _the_lost_rates(have, t, rate, None) is rate
+    found = _the_lost_rates(
+        have,
+        t,
+        np.full(4, np.nan),
+        lambda k: H(t[k]),
+    )
+    np.testing.assert_allclose(found, rate, rtol=1e-12)
+
+
+def test_another_law_not_defined_is_refused_as_before():
+    """A law of the caller's own with no hazard at some times is refused by
+    name; no rate is put in its place."""
+    own = CustomDistribution(
+        "Own",
+        lambda x, a: np.where(x > 1, np.nan, a * x),
+        parameter_names=["a"],
+        bounds=((0, None),),
+        support=(0, np.inf),
+    )
+    model = own.from_params([0.5])
+    t = np.array([0.5, 2.0])
+    rate = np.array([0.5, np.nan])
+    assert _the_lost_rates(model, t, rate, None) is rate
+    i = np.repeat(np.arange(6), 2)
+    x = np.tile([0.0, 3.0], 6)
+    s = np.tile([0, 1, 0, 0], 3)
+    with pytest.raises(ValueError, match="not defined"):
+        ParametricPanelMultiState.fit(
+            x, s, i=i, transitions=[(0, 1)], dist=own
+        )

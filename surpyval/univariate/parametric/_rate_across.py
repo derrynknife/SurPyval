@@ -34,6 +34,18 @@ _SAME_RATE = 1e-7
 _PIECE_RTOL = 1e-12
 _MOST_HALVINGS = 30
 _MOST_PIECES = 200
+#: A piece is not halved again for rounding: where that moves it by less than
+#: this share of the window, and neither it nor the other half of the piece it
+#: was cut from moves by less than a quarter of what that piece did. Of a
+#: smooth rate each halving takes nearly all that is left off (16 points are
+#: right to the 32nd power of the width). Where the rate goes at an end as a
+#: power, a Weibull's hazard at age 0, each takes a steady share off there,
+#: however far it goes, but the half away from the end settles; and the piece
+#: at the start of the window is always halved. (An InverseGaussian's hazard
+#: far down its tail has seven digits, and its windows were cut into 200 pieces
+#: at every step of a search. An end under rounding of its own size is lost
+#: with that.)
+_ROUNDING = 1e-7
 #: A piece with less than this share of its window is left out
 _NOTHING = 1e-17
 #: The windows cut into pieces at a time, so that many rows take no more memory
@@ -47,33 +59,39 @@ def where_it_changes(
     rows: npt.NDArray,
     rate: AtRows,
     by_log: bool,
+    plain: AtRows | None = None,
 ) -> Any:
     """``out``, the ``rate`` in the middle of each window from ``low`` to
     ``high`` times its width, with the sum over the window in its place where
     the two differ. The rate is taken as smooth in the log of the time
-    (``by_log``) or in the time.
+    (``by_log``) or in the time. ``plain`` is the rate at parameters without
+    autograd's boxes: with it, the pieces are found in much less time.
 
     A window keeps ``out`` where the rate is below 0 anywhere in it: an
     additive hazard can be at parameters that are no distribution, and what
     it adds up to there is no chance."""
     kept, changes = [], onp.zeros(len(low), dtype=bool)
+    sums = onp.zeros(len(low))
     for start in range(0, len(low), _BLOCK):
         some = slice(start, start + _BLOCK)
         old = onp.asarray(unboxed(out)[some], dtype=float)
-        pieces, values, valid = _pieces(
-            low[some], high[some], rows[some], rate, by_log
+        pieces, values, valid = pieces_across(
+            low[some], high[some], rows[some], plain or rate, by_log
         )
         whole = onp.bincount(pieces[0], values, minlength=len(old))
         with onp.errstate(invalid="ignore"):
             new = onp.abs(old - whole) > _SAME_RATE * onp.abs(whole)
         new[pieces[0][~valid]] = False
-        changes[some] = new
+        changes[some], sums[some] = new, whole
         of = new[pieces[0]] & (values > _NOTHING * whole[pieces[0]])
         if of.any():
             window, *others = (part[of] for part in pieces)
             kept.append((window + start, *others))
     if not kept:
         return out
+    if isinstance(out, onp.ndarray):
+        # (no slope is asked for, and the sums are there already)
+        return onp.where(changes, sums, out)
     window, ages, weights, by = (onp.concatenate(part) for part in zip(*kept))
     place = onp.cumsum(changes) - 1
     parts = (place[window], ages, weights, by)
@@ -103,7 +121,7 @@ def _sum_by_window(
     return np.sum(np.append(each, 0.0)[of], axis=1)
 
 
-def _pieces(
+def pieces_across(
     low: npt.NDArray,
     high: npt.NDArray,
     rows: npt.NDArray,
@@ -125,27 +143,45 @@ def _pieces(
         ages = a[:, None] * onp.exp(wide[:, None] * _GL_X)
         return ages, ages * wide[:, None] * _GL_W
 
-    def added(
-        w: npt.NDArray, ages: npt.NDArray, weights: npt.NDArray
-    ) -> tuple:
-        found = rate(ages.ravel(), onp.repeat(rows[w], ages.shape[1]))
-        found = onp.asarray(unboxed(found), dtype=float).reshape(ages.shape)
-        return onp.sum(found * weights, axis=1), (found >= 0).all(axis=1)
+    def added(w: npt.NDArray, *parts: tuple) -> list[tuple]:
+        """What each of the ``parts``, points and weights for the windows
+        ``w``, adds up to, and whether the rate is nowhere below 0 in it:
+        by one call of the rate, as most of its cost is the call."""
+        ages = onp.concatenate([part[0] for part in parts])
+        by = onp.repeat(onp.tile(rows[w], len(parts)), ages.shape[1])
+        found = onp.asarray(unboxed(rate(ages.ravel(), by)), dtype=float)
+        each = onp.split(found.reshape(ages.shape), len(parts))
+        return [
+            (onp.sum(f * part[1], axis=1), (f >= 0).all(axis=1))
+            for f, part in zip(each, parts)
+        ]
+
+    def halved(a: npt.NDArray, b: npt.NDArray) -> tuple:
+        middle = onp.sqrt(a) * onp.sqrt(b) if by_log else a + 0.5 * (b - a)
+        return middle, points(a, middle), points(middle, b)
 
     w, a, b = onp.arange(len(low)), low, high
     ages, weights = points(a, b)
-    here, valid = added(w, ages, weights)
+    with onp.errstate(all="ignore"):
+        middle, first, second = halved(a, b)
+        (here, valid), *halves = added(w, (ages, weights), first, second)
     done: list[tuple] = []
+    before = onp.full(len(low), onp.inf)
     with onp.errstate(all="ignore"):
         for left in range(_MOST_HALVINGS, -1, -1):
-            middle = onp.sqrt(a) * onp.sqrt(b) if by_log else a + 0.5 * (b - a)
-            first, second = points(a, middle), points(middle, b)
-            halves = added(w, *first), added(w, *second)
             both = halves[0][0] + halves[1][0]
             total = onp.bincount(w, both, minlength=len(low))
             for part, value, _ in done:
                 total += onp.bincount(part[0], value, minlength=len(low))
-            split = onp.abs(both - here) > _PIECE_RTOL * onp.abs(total[w])
+            moved, size = onp.abs(both - here), onp.abs(total[w])
+            split = moved > _PIECE_RTOL * size
+            # (the two halves of a piece are half of the arrays apart)
+            other = onp.roll(moved, len(moved) // 2)
+            split &= (
+                (moved > _ROUNDING * size)
+                | (onp.fmin(moved, other) < 0.25 * before)
+                | (a == low[w])
+            )
             split &= (middle > a) & (middle < b)
             split &= left > 0
             count = onp.bincount(w, minlength=len(low))
@@ -163,6 +199,7 @@ def _pieces(
             if not split.any():
                 break
             w = onp.concatenate([w[split], w[split]])
+            before = onp.concatenate([moved[split], moved[split]])
             a, b = (
                 onp.concatenate([a[split], middle[split]]),
                 onp.concatenate([middle[split], b[split]]),
@@ -175,6 +212,8 @@ def _pieces(
                 onp.concatenate([halves[0][k][split], halves[1][k][split]])
                 for k in (0, 1)
             )
+            middle, first, second = halved(a, b)
+            halves = added(w, first, second)
     pieces = tuple(
         onp.concatenate([part[k] for part, *_ in done]) for k in range(4)
     )

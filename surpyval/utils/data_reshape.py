@@ -165,10 +165,30 @@ def with_covariates(record: Any, columns: list) -> Any:
     return _rebuild(record, fields)
 
 
+def _as_read(lifetime: Any) -> Any:
+    """``lifetime`` as the likelihood reads it: one still running at ``x``
+    that is in the data only because it failed by its right truncation is
+    known to have failed in between, of a type not recorded
+    (:mod:`surpyval.utils.rows_as_read`)."""
+    if (
+        lifetime.outcome != "right_censored"
+        or lifetime.right_truncation is None
+        or not np.isfinite(lifetime.right_truncation)
+    ):
+        return lifetime
+    fields = lifetime._fields()
+    fields.pop("right_censored")
+    fields["interval_censored"] = [lifetime.value, lifetime.right_truncation]
+    return _rebuild(lifetime, fields)
+
+
 def relabel(record: Any, mapping: dict) -> Any:
     """``record`` with its event types renamed by ``mapping``; a ``None``
     key renames the failures whose type was not recorded (masked causes),
-    never a suspension."""
+    never a suspension, unless its right truncation says that it failed
+    (:func:`_as_read`)."""
+    if None in mapping and not _is_history(record):
+        record = _as_read(record)
     fields = record._fields()
     if _is_history(record):
         if not record.has_event_types:
@@ -205,11 +225,14 @@ def for_event_type(
     """``record`` as data of one failure mode, ``event_type``: the other
     modes' failures stop being failures, as do failures whose type was not
     recorded (masked causes) unless ``masked="count"``, which counts them
-    as of this type. A lifetime loses its right truncation (#923): it says
-    the item's first failure, of any mode, came by that age, which says
-    nothing of when this mode's would have come."""
+    as of this type (an item still running that is known to have failed by
+    its right truncation is one of them). A lifetime loses its right
+    truncation (#923): it says the item's first failure, of any mode, came
+    by that age, which says nothing of when this mode's would have come."""
     if _is_history(record):
         return _history_for_event_type(record, event_type, masked)
+    if masked == "count":
+        record = _as_read(record)
     fields = record._fields()
     fields.pop("right_truncation", None)
     if record.outcome == "right_censored":
@@ -802,6 +825,9 @@ class ReshapeMixin(ReadOnlyArrays):
         ``"censor"`` (the default) as not of it, with a warning that its
         rate is underestimated if some were; ``"count"`` as of it (then
         overestimated if some were not); ``"refuse"`` refuses the data.
+        An item still running that has a right truncation is one of
+        them: it is in the data only because it failed by that age, of a
+        type not recorded.
         """
         types = self._event_types()
         wanted = (
@@ -833,8 +859,11 @@ class ReshapeMixin(ReadOnlyArrays):
         )
         e, c = getattr(self, "e"), np.asarray(getattr(self, "c"))
         n = np.asarray(getattr(self, "n"))
+        failed = c != 1
+        if self._PARTS is LIFETIME_PARTS:
+            failed |= np.isfinite(np.asarray(getattr(self, "tr"), dtype=float))
         unrecorded = int(
-            sum(n[k] for k in range(len(c)) if c[k] != 1 and e[k] is None)
+            sum(n[k] for k in range(len(c)) if failed[k] and e[k] is None)
         )
         if unrecorded and masked == "refuse":
             raise ValueError(
@@ -878,7 +907,9 @@ class ReshapeMixin(ReadOnlyArrays):
 
     def relabel_event_types(self, mapping: dict) -> Any:
         """The data with its event types renamed by ``mapping`` (``{old:
-        new}``): to merge failure modes, map several to one. With states
+        new}``): to merge failure modes, map several to one. A ``None``
+        key names the failures whose type was not recorded, as
+        ``for_event_type``'s ``masked`` takes them. With states
         ``s`` (lifetime data), the event types are the states entered,
         so a state is renamed in ``s`` and ``e`` alike."""
         from surpyval.utils.item_history import missing_type

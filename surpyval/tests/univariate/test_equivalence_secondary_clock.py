@@ -320,7 +320,8 @@ def _weibull_nll(x, s, c, n=None, tl=None, sl=None):
                 [
                     np.log(f) + np.log1p(k * rho),
                     np.log(S(hi)),
-                    np.log(1 - S(hi)),
+                    # (alive at its entry, if it entered late)
+                    np.log((1 if tl is None else S(tl + k * sl)) - S(hi)),
                     np.log(S(lo) - S(hi)),
                 ],
             )
@@ -334,7 +335,7 @@ def _weibull_nll(x, s, c, n=None, tl=None, sl=None):
 def test_interval_fit_is_the_brute_force_maximum():
     x, s, c = _interval_data()
     model = WeibullEquivalence.fit(x, SecondaryClock(s, name="starts"), c=c)
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     nll = _weibull_nll(x, s, c)
     assert model.neg_ll() == pytest.approx(nll(*model.params), rel=1e-12)
     found = minimize(

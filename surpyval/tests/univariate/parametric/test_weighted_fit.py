@@ -136,7 +136,7 @@ def test_conditional_survival_is_the_ratio_of_weighted_sfs():
 @pytest.mark.parametrize(
     "heuristic, estimator",
     [
-        (None, sp.NelsonAalen),  # the default
+        (None, sp.FlemingHarrington),  # the default
         ("Kaplan-Meier", sp.KaplanMeier),
         ("Nelson-Aalen", sp.NelsonAalen),
         ("Fleming-Harrington", sp.FlemingHarrington),
@@ -147,7 +147,7 @@ def test_weighted_plotting_positions_are_the_weighted_estimates(
 ):
     """audit W-P: the plotting positions of a weighted fit are ``1 - S``
     of the weighted non-parametric estimate of the same name, at every
-    time of its ladder (the default heuristic is Nelson-Aalen's)."""
+    time of its ladder (the default heuristic is Fleming-Harrington's)."""
     data = weighted_reference_data()
     x, c, w = data["x"], data["c"], data["w"]
     model = quietly(sp.Weibull.fit, x, c, w=w)
@@ -294,3 +294,64 @@ def test_a_weighted_cox_fit_with_no_maximum_is_refused():
     # runaway coefficient
     assert model.maximum == "no finite maximum"
     assert np.isnan(model._se[0]) and np.isfinite(model._se[1])
+
+
+_AGES = np.array([2.5, 3.0, 4.1, 5.0, 6.2, 7.7, 8.0, 9.4, 11.0, 13.0])
+_ENTRY = np.array([1.0, 0.0, 2.0, 0.0, 4.5, 3.0, 0.0, 7.0, 5.0, 2.0])
+
+
+@pytest.mark.parametrize(
+    "window",
+    [
+        dict(tl=_ENTRY),
+        dict(tl=_ENTRY + 0.5),
+        dict(tr=_AGES + 3.0),
+        dict(tl=_ENTRY, tr=_AGES + 3.0),
+    ],
+)
+@pytest.mark.parametrize(
+    "dist, options",
+    [
+        (sp.Gompertz, {}),
+        (sp.Gompertz, dict(offset=True)),
+        (sp.Weibull, {}),
+        (sp.LogNormal, {}),
+        (sp.Gumbel, {}),
+        (sp.Logistic, {}),
+    ],
+)
+def test_robust_covariance_in_windows_is_that_of_the_rows(
+    dist, options, window
+):
+    """Of a Gompertz with units that entered late the standard errors were 0:
+    its likelihood took the rows' counts from the data, and not those that
+    the rows' scores are read by."""
+    w = np.linspace(0.6, 1.6, 10)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = dist.fit(_AGES, w=w, **window, **options)
+    assert not any("independent of input" in str(v.message) for v in caught)
+    cov = model._covariance
+    if cov is None or model.maximum == "no finite maximum":
+        pytest.skip("no maximum, and so no covariance to speak of")
+    # each row's score, by central differences of its own log-likelihood
+    params = np.asarray(model.params, dtype=float)
+    scores = np.zeros((10, params.size))
+    for i in range(10):
+        row = sp.SurpyvalData(
+            _AGES[i : i + 1], **{k: v[i : i + 1] for k, v in window.items()}
+        )
+        for k, value in enumerate(params):
+            step = np.zeros(params.size)
+            step[k] = 1e-5 * max(abs(value), 1e-3)
+            up, down = (
+                dist._neg_ll_func(row, *params + s, model.gamma, 0.0, 1.0)
+                for s in (step, -step)
+            )
+            scores[i, k] = (down - up) / (2 * step[k])
+    # (hess_inv has the weights as given, the scores a weight of 1)
+    middle = (scores * w[:, None] ** 2).T @ scores
+    expected = model.hess_inv @ middle @ model.hess_inv
+    size = params.size
+    np.testing.assert_allclose(cov[:size, :size], expected, rtol=1e-3)
+    assert np.all(np.diag(expected) > 0)

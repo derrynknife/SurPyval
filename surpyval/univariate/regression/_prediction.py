@@ -35,6 +35,8 @@ from surpyval.utils.validation import (
 from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
+from ._every_peak import warn_if_left_out
+
 
 def past_half_of(lacking: npt.NDArray) -> npt.NDArray:
     """Whether the engine's past-half rule refuses each column of
@@ -1206,7 +1208,7 @@ class RestrictedMeanMixin:
         method = bound_method(self, "rmst_cb", method, bca=True)
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
-        self._check_inference()
+        self._check_inference(method)
         check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         t, rows = self._rmst_pairs(tau, Z, "rmst_cb")
@@ -1225,9 +1227,19 @@ class RestrictedMeanMixin:
                 if constant and self._is_additive()
                 else rmst_cb_lr
             )
-            return search(
-                self, t, np.asarray(rows, float), alpha_ci, bound, undefined
+            rows = np.asarray(rows, float)
+            found = search(self, t, rows, alpha_ci, bound, undefined)
+            warn_if_left_out(
+                self,
+                found,
+                lambda m: m._rmst_at(
+                    t, np.asarray(m._centred(rows), float), m._eval_params()
+                ),
+                "the restricted mean",
+                alpha_ci,
+                bound,
             )
+            return found
         if method in ("bootstrap", "bca"):
             from ._bootstrap import function_bounds, refits
 
@@ -1916,7 +1928,7 @@ class RestrictedMeanMixin:
         method = bound_method(self, "mean_cb", method, bca=True)
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
-        self._check_inference()
+        self._check_inference(method)
         check_option("bound", bound, BOUNDS)
         rows = np.asarray(
             covariate_rows(self._prepare_Z(Z), self._n_covariates()),
@@ -1950,6 +1962,9 @@ class RestrictedMeanMixin:
                 asked = np.where(np.isnan(mean)[:, None], np.nan, rows)
             with bound_as_asked(instead=instead):
                 out = mean_cb_lr(self, asked, alpha_ci, bound)
+            warn_if_left_out(
+                self, out, lambda m: m.mean(asked), "the mean", alpha_ci, bound
+            )
             if self._is_additive():
                 out = self._undefined_mean_bounds(
                     rows, mean, params, center, out, method
@@ -2262,6 +2277,9 @@ class RestrictedMeanMixin:
         rows_c = np.asarray(self._centred(rows, center), dtype=float)
         slack = self._covariate_rounding(rows_c, size, center)
         known = ~np.isnan(np.asarray(out, dtype=float).reshape(n, -1))
+        if what in ("cb", "quantile_cb") and np.all(np.isfinite(cov)):
+            asked = until if what == "cb" else None
+            self._warn_no_standard_error(what, out, asked, named)
         with np.errstate(invalid="ignore"):
             reach = (low < -slack) & known.any(axis=1)
         own = np.zeros(n, dtype=bool)
@@ -2306,6 +2324,38 @@ class RestrictedMeanMixin:
             RuntimeWarning,
             stacklevel=caller_stacklevel(),
         )
+
+    def _warn_no_standard_error(
+        self,
+        what: str,
+        out: npt.NDArray,
+        at: npt.ArrayLike | None,
+        named: npt.NDArray | None,
+    ) -> None:
+        """Warn of the points at which a Wald bound ``out`` of an additive
+        hazards model is ``nan`` though its covariance is known: a quantile
+        whose estimate is infinite, the hazard being negative before every
+        failure. Those ``named`` were told of already, and at a time ``at``
+        that is missing or infinite there is nothing to tell."""
+        many = np.shape(out)[0]
+        lost = np.isnan(np.asarray(out, dtype=float).reshape(many, -1))
+        lost = lost.any(axis=1)
+        if at is not None:
+            lost &= np.broadcast_to(np.isfinite(np.ravel(at)), many)
+        if named is not None:
+            lost &= ~np.broadcast_to(np.ravel(named), many)
+        if lost.any():
+            warnings.warn(
+                f"{what}(method='wald'): the bound is nan at "
+                f"{int(lost.sum())} of the {lost.size} points asked, where "
+                "the estimate has no finite value or no standard error: the "
+                "failure rate h_0(x) + beta'Z is negative there or beside "
+                "the fit, where the model is not a distribution. Ask at "
+                "covariates inside the data, or fit a proportional hazards "
+                f"model{ph_model_named(self.distribution)}.",
+                RuntimeWarning,
+                stacklevel=caller_stacklevel(),
+            )
 
     def _warn_mean_bound_past_support(
         self,
@@ -2590,6 +2640,8 @@ class ConditionalBoundsMixin:
     ``_is_additive``.
     """
 
+    other_peaks: Any
+
     model: Any
     distribution: Any
     _prepare_Z: Callable[..., Any]
@@ -2765,7 +2817,7 @@ class ConditionalBoundsMixin:
         check_option("on", on, ("sf", "ff", "Hf"))
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
-        self._check_inference()
+        self._check_inference(method)
         check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         xs, gs, rows, shape = self._window_pairs(x, given, Z)
@@ -2844,4 +2896,13 @@ class ConditionalBoundsMixin:
                 until=np.where(xs > 0, xs + gs, -np.inf),
             )
         out = conditional_on(Hd, on, bound)
+        if method == "lr" and self.other_peaks:
+
+            def of(m: Any) -> npt.NDArray:
+                rows_c = np.asarray(m._centred(rows), float)
+                H = m._window_H(xs, gs, rows_c, m._eval_params())
+                return conditional_on(H, on, "upper")
+
+            what = f"{on} over the window"
+            warn_if_left_out(self, out, of, what, alpha_ci, bound)
         return out.reshape(shape + out.shape[1:])

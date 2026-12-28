@@ -53,7 +53,8 @@ SIDES = {
 
 #: How a refusal for want of a maximum begins where it is a plain ValueError
 REFUSALS = (
-    "The data has a single event|The data has no events|The data show no "
+    "The data has a single event|The data has no events|The data show no |"
+    r"\w+\.fit with how='(MOM|MPS)' has no answer for this data"
 )
 
 EXISTS = ("always", "tested", "when proven", "depends", "no", "not known")
@@ -64,7 +65,7 @@ KEYS = {
     *("cases", "examples", "silent"),
     *("needs", "needs_is", "none_where", "just_enough", "just_short"),
     *("on_request", "peaks", "peaks_on", "climb", "climb_on", "proofs"),
-    *("counted", "counted_fits", "rounding"),
+    *("counted", "counted_fits", "rounding", "within"),
 }
 
 
@@ -87,6 +88,8 @@ def _held_to(model, row):
         for by in (answer.theorem, answer.exists_theorem or ""):
             assert bool(by) == bool(theorems_in(by)), by
             assert theorems_in(by) <= READ, by
+        if answer.status == "proven":
+            assert answer.region == row.get("within", ""), "the best of what?"
     if row["proven"] == "yes":
         assert verified, "proven by the record, and not by the fit"
     if row["proven"] == "no":
@@ -158,9 +161,10 @@ def test_a_row_that_is_out_of_date_fails(wrong, why):
 
 
 def test_what_the_data_decide_is_held_to_the_fit():
-    row = ROW_OF["Weibull[offset]"]
-    x = [11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0]
-    model = sp.Weibull.fit(x, offset=True)
+    # (a family whose peak nothing proves)
+    row = next(r for r in ROWS if "offset: BirnbaumSaunders" in r["models"])
+    x = [11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 18.0]
+    model = sp.BirnbaumSaunders.fit(x, offset=True)
     assert model.maximum_exists is False
     _held_to(model, row)
     with pytest.raises(AssertionError, match="by the record alone"):
@@ -441,8 +445,9 @@ def test_a_row_is_whole(row):
     assert row.get("peak", "no") in PROVEN
     assert row.get("peak") != "some" or row.get("peak_on")
     # a proof is of a maximum that exists
-    if row["proven"] != "no":
+    if row["proven"] != "no" and "within" not in row:
         assert row["exists"] in ("always", "tested", "when proven")
+    assert "within" not in row or row["proven"] != "no"
     # so has what is said of refused data
     assert row["where"] or "refused" not in row.get("exists_on", "")
     # a claim has its argument, and it is there to read
@@ -475,9 +480,12 @@ WINDOW: dict = {
 #: Counts more dispersed than a geometric's, without which a BetaGeometric
 #: has no maximum
 DISPERSED = np.array([1, 1, 2, 30, 1, 3, 2, 60], dtype=float)
+#: The same for units seen through windows: counts for which there is one
+#: with each window and each kind of row
+DISPERSED_IN_WINDOWS = np.array([2, 10, 4, 3, 3, 4, 2, 19], dtype=float)
 STATES = {
     *("tested, proven", "tested", "mostly tested, proven", "mostly tested"),
-    *("proven", "open", "not taken"),
+    *("proven", "none", "open", "not taken"),
 }
 #: Families of three parameters and more, whose searches take seconds each
 SLOW = ("GeneralizedGamma", "GeneralizedF", "ExpoWeibull", "Beta4")
@@ -499,8 +507,7 @@ def _standard(family, window, kind):
     """The data of a cell for ``family``, inside its support."""
     x, limits = AGES, dict(WINDOW[window])
     if family == "BetaGeometric":
-        # (a count of 1 is no later than a window that opens at 1)
-        x = DISPERSED + ("tl" in limits)
+        x = DISPERSED_IN_WINDOWS if limits else DISPERSED
         limits = {k: 200.0 if k == "tr" else 1.0 for k in limits}
     scale = 31.0 if family in ("Beta", "Beta4") else 1.0
     if kind == "mixed":
@@ -530,7 +537,12 @@ def test_a_cell_says_what_a_fit_to_standard_data_says(
     said = (model.maximum, model.maximum_exists)
     assert (model.maximum == "verified") == state.endswith("proven"), said
     if "tested" in state:
-        assert model.maximum_exists is True, said
+        # (the test can find that there is none, and a peak below a limit of
+        # the family is kept, as a local maximum)
+        kept = said == ("local maximum", False)
+        assert model.maximum_exists is True or kept, said
+    if state == "none":
+        assert model.maximum_exists is False, said
     if state == "open":
         assert model.maximum_exists is None, said
 
@@ -596,7 +608,8 @@ def test_every_line_of_the_tables_is_whole():
             for window, kinds in line.get("proofs", {}).items():
                 for kind, claims in kinds.items():
                     state = line["cells"][window][kind]
-                    assert "existence" not in claims or "tested" in state
+                    has_condition = "tested" in state or state == "none"
+                    assert "existence" not in claims or has_condition
                     assert "fit" not in claims or state.endswith("proven")
                     assert set(claims) <= {"existence", "fit"}
         elif line["table"] == "checking":
@@ -656,7 +669,9 @@ def test_the_word_is_beside_a_theorem_wherever_it_is_printed():
             for found in WORD.finditer(line):
                 after = line[found.end() :]
                 assert re.match(
-                    r"\*?(, given [^:]*)?: :doc:`(Theorem|Lemma)", after
+                    r"\*?(, given [^:]*)?: "
+                    r":doc:`(Theorem|Lemma|Proposition|Corollary)",
+                    after,
                 ) or (
                     line.strip() == "- Proven"  # (a column of the totals)
                 ), line

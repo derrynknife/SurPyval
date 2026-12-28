@@ -45,6 +45,7 @@ import numpy as np
 
 if TYPE_CHECKING:
     from surpyval.utils.maximum_check import MaximumCheck
+    from surpyval.utils.solution import Solution
 
 # ``"model"`` tag -> defining module. The tag every class writes into
 # its dict is its own class name, so the registry only needs to find
@@ -1552,12 +1553,19 @@ def _writes_unit(to_dict: Callable[..., Any]) -> Callable[..., Any]:
             out["unit"] = unit
         if isinstance(out, dict):
             # Whether what it maximises has a highest point, of every model
-            from surpyval.utils.maximum_check import changed, existence_entry
+            from surpyval.utils.maximum_check import (
+                changed,
+                existence_entry,
+                only_own_laws,
+            )
 
             out.update(existence_entry(self))
-            if changed(self):
-                # (what was proven is not of the parameters it is saved with)
+            if changed(self) or not only_own_laws(self):
+                # (what was proven is not of the parameters, or of the
+                # distribution, that it is saved with)
                 out.pop("maximum_gap", None)
+                if out.get("maximum") == "verified":
+                    out["maximum"] = "not proven"
         return out
 
     setattr(wrapper, _UNIT_ATTR, True)
@@ -2112,6 +2120,11 @@ class SerialisableMixin:
     #: ``maximum_exists``, with the reason.
     _read_back: bool = False
     _saved_existence: tuple[bool, str] | None = None
+    #: Of a fit that ended at a limit of its family though a best answer is
+    #: shown to exist, a key of ``utils.no_maximum.STOPPED_SHORT``: it is
+    #: "unverified", and its Wald bounds are ``nan`` as those of a fit with
+    #: no finite maximum are (``utils.wald_maximum``).
+    _stopped_short: str = ""
     #: What was proven when the model was fitted by another measure than a
     #: likelihood, of which ``maximum`` does not speak.
     _proof: "MaximumCheck | None" = None
@@ -2179,6 +2192,27 @@ class SerialisableMixin:
             setattr(cls, "__repr__", _shows_unit(shown))
 
     @property
+    def solution(self) -> "Solution":
+        """The answer that the fit found, as one object: its ``status``,
+        whether a best answer ``exists``, how many optima are known
+        (``n_optima``), and ``compare()``, which sets them side by side. See
+        :class:`~surpyval.utils.solution.Solution`.
+
+        Examples
+        --------
+        >>> import surpyval as surv
+        >>> print(surv.Weibull.fit([4, 7, 9, 12, 15]).solution)
+        Solution of a fit by likelihood
+          Status             : verified
+          Best answer exists : yes, proven
+          Within             : 1e-06 of the best log-likelihood
+          Optima             : 1, and no more by a theorem
+        """
+        from surpyval.utils.solution import Solution
+
+        return Solution(self)
+
+    @property
     def maximum_exists(self) -> bool | None:
         """Whether what the fit optimises (the likelihood, most often) has
         a best value at all: ``True`` where it is shown that some
@@ -2214,15 +2248,21 @@ class SerialisableMixin:
         """Try to prove that the fit is the best there is, by an argument
         that is too slow to make at every fit, and say what came of it.
 
-        The answer is one of: the best, within how much; at a peak, though
-        it is not known to be the highest or there is no highest; that there
-        is a best one, but not that the fit is it; beaten, with the better
-        parameters; that there is none; or not known, and why. Of a fit that
-        solves equations it is whether the fit is a root of them. Printed, it
-        says *proven* only with the written theorem that it rests on
-        (``theorem``), and *argued* where there is none yet. A fit that is
-        ``"verified"`` was checked when it was made, and is not again. The
-        model is not changed: to use better parameters, fit again from them.
+        The answer is one of: the best, within how much; at a peak, though it
+        is not known to be the highest or there is no highest; that there is a
+        best one, but not that the fit is it; beaten, with the better
+        parameters where they can be named; that there is none; or not known,
+        and why. Of a fit that solves equations it is whether the fit is a root
+        of them. Printed, it says *proven* only with the written theorem that
+        it rests on (``theorem``), and *argued* where there is none yet. A fit
+        that is ``"verified"`` was checked when it was made, and is not again.
+        The model is not changed: to use better parameters, fit again from
+        them.
+
+        For a distribution fitted to truncated data it takes about 0.1 s for
+        tens of units, and seconds for a thousand. A Gamma or a Beta with few
+        failures among many units still running, entered late, can take half
+        a minute, and end in not known.
 
         The proofs are about SurPyval's own formulas. A distribution, or a
         class of fitter, of your own derived from one of ours gets none of

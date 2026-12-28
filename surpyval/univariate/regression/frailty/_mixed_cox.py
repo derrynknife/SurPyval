@@ -35,11 +35,14 @@ correlation matrix (each in ``(-1, 1)``; for two effects, the correlation
 itself).
 """
 
+import contextlib
+import contextvars
+from collections.abc import Iterator
 from typing import Any
 
 import numpy as np
 import numpy.typing as npt
-from scipy.optimize import minimize
+from scipy.optimize import minimize, minimize_scalar
 
 from ..proportional_hazards.cox_likelihood import combined_generators
 from ..proportional_hazards.cox_ph import CoxPH
@@ -49,14 +52,43 @@ from ..proportional_hazards.cox_ph import CoxPH
 # between groups a standard deviation apart), correlations strictly inside
 # (-1, 1).
 SD_MAX = 10.0
+# With one variance the search goes on past that where the likelihood still
+# rises there, as far as this
+SD_FURTHEST = 1e4
+# Where a higher peak of one variance is looked for
+_SCAN = (0.0, 0.15, 0.4, 1.0, 2.0, 4.0, 8.0, 20.0, 60.0, 300.0)
+# How closely a peak is followed there, in the log of the standard deviation:
+# in a fit, and in a refit of the bootstrap, whose spread is far wider
+_FOLLOW, _FOLLOW_REFIT = 1e-8, 1e-4
 _CORR_MAX = 1.0 - 1e-8
 _SD_START = 0.3
 # Newton on the penalised partial likelihood
 _NEWTON_MAX_ITER = 200
 _NEWTON_MAX_HALVINGS = 40
 _NEWTON_TOL = 1e-11
+# and where a refit of the bootstrap only looks, to choose where to follow:
+# the penalised likelihood is then within 1e-6 of its value, the integrated
+# one mostly within 1e-5, but some hundredths off at worst (its determinant
+# moves in proportion to the distance)
+_NEWTON_TOL_LOOK = 1e-3
 # The central-difference step of the outer gradient
 _FD_STEP = 1e-5
+
+# Set while a bootstrap refits a resample (:func:`a_refit`)
+_REFIT: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "surpyval_cox_random_effects_refit", default=False
+)
+
+
+@contextlib.contextmanager
+def a_refit() -> Iterator[None]:
+    """Within it, a fit is one of a bootstrap's many, and
+    :meth:`MixedCoxEngine.best_single` looks at the profile less closely."""
+    token = _REFIT.set(True)
+    try:
+        yield
+    finally:
+        _REFIT.reset(token)
 
 
 class TermDesign:
@@ -321,10 +353,14 @@ class MixedCoxEngine:
         return grad, (H + H.T) / 2, hess
 
     def solve(
-        self, psi: npt.NDArray, beta0: "npt.NDArray | None" = None
+        self,
+        psi: npt.NDArray,
+        beta0: "npt.NDArray | None" = None,
+        tol: float = _NEWTON_TOL,
     ) -> Solution:
         """The maximum of the PPL at the variance parameters ``psi`` and
-        the Laplace-approximated integrated log-likelihood there."""
+        the Laplace-approximated integrated log-likelihood there. One found
+        to a wider ``tol`` is not kept for a later call."""
         psi = np.asarray(psi, dtype=float)
         key = tuple(np.round(psi, 15))
         if key in self.evaluations:
@@ -338,6 +374,7 @@ class MixedCoxEngine:
             )
             value, pl = self.ppl(beta, a, L)
         converged = False
+        H = None
         for _ in range(_NEWTON_MAX_ITER):
             grad, H, _ = self.derivatives(beta, a, L)
             try:
@@ -347,7 +384,7 @@ class MixedCoxEngine:
             if not np.all(np.isfinite(step)):
                 break
             decrement = float(grad @ step)
-            if decrement <= _NEWTON_TOL**2 or np.max(np.abs(step)) < 1e-13:
+            if decrement <= tol**2 or np.max(np.abs(step)) < 1e-13:
                 converged = True
                 break
             t = 1.0
@@ -362,13 +399,14 @@ class MixedCoxEngine:
                 t /= 2
             else:
                 break
-            beta, a, value, pl = nb, na, new, new_pl
+            beta, a, value, pl, H = nb, na, new, new_pl, None
             if t == 1.0 and decrement <= 1e-20:
                 converged = True
                 break
         if not converged:
             self.not_converged += 1
-        grad, H, _ = self.derivatives(beta, a, L)
+        if H is None:
+            _, H, _ = self.derivatives(beta, a, L)
         with np.errstate(all="ignore"):
             try:
                 chol = np.linalg.cholesky(H[self.p :, self.p :])
@@ -388,6 +426,8 @@ class MixedCoxEngine:
         )
         if np.isfinite(sol.ilik):
             self.last = sol
+        if tol > _NEWTON_TOL:
+            return sol
         if len(self.evaluations) > 2000:
             self.evaluations.clear()
         self.evaluations[key] = sol
@@ -465,3 +505,62 @@ class MixedCoxEngine:
             if value >= best_value - 1e-9:
                 best, best_value = snapped, value
         return best, best_value, bool(res.success)
+
+    def best_single(self, psi: npt.NDArray) -> npt.NDArray:
+        """The standard deviation of the one random effect with the highest
+        integrated likelihood, from ``psi``, where the searches of
+        :meth:`maximise` stopped.
+
+        The profile can have two peaks, one of them at 0, so it is looked at
+        over its whole range (``_SCAN``) as well, and followed from every
+        value there that is higher than those beside it. In a refit of the
+        bootstrap (:func:`a_refit`) not from 0 where the searches found as
+        high: the profile is then lower at the next value than at 0, and
+        following it between the two, nearly always for nothing, took most of
+        the refit's time.
+
+        It has a highest point for a random intercept, 0 or finite, where the
+        Cox fit without it has a maximum and a failure in one group is
+        compared with a unit of another. The penalised partial likelihood is
+        never above 0, so it is enough that ``log det(L' I_bb L + I)`` grows
+        without end with the standard deviation ``s``. Were it bounded along
+        some sequence, ``s^2 I_bb`` would be too, and ``I_bb`` go to 0: in the
+        risk set of each failure one group would have all the weight, and it
+        would be the failure's own, as the likelihood would fall for ever
+        otherwise. The slope in an effect is then at most a constant times
+        the trace of ``I_bb``, and it is ``b / s^2`` at the best effects. So
+        ``b`` would be bounded, and ``beta`` with it, and with both bounded a
+        risk set of two groups keeps ``I_bb`` away from 0: a contradiction.
+        The growth can be as slow as that of ``log log s``, and the best
+        ``s`` beyond ``SD_MAX``."""
+        best, s_best = self.ilik(psi), float(psi[0])
+        at_the_end = s_best >= SD_MAX * (1 - 1e-9)
+        refit = _REFIT.get()
+        tol = _NEWTON_TOL_LOOK if refit else _NEWTON_TOL
+        scan = np.array(
+            [self.ilik(np.zeros(1))]
+            + [self.solve(np.array([s]), tol=tol).ilik for s in _SCAN[1:]]
+        )
+        scan = np.where(np.isfinite(scan), scan, -np.inf)
+        beside = np.r_[-np.inf, scan, -np.inf]
+        tops = (scan > beside[:-2]) & (scan >= beside[2:])
+        found = [(float(scan[0]), 0.0)] if tops[0] else []
+        for k in np.flatnonzero(tops):
+            low = _SCAN[k - 1] if k > 1 else 1e-3
+            high = _SCAN[k + 1] if k + 1 < len(_SCAN) else SD_FURTHEST
+            if low <= s_best <= high and not at_the_end:
+                # The peak that is known
+                continue
+            if refit and k == 0 and scan[0] <= best + 1e-9:
+                continue
+            res = minimize_scalar(
+                lambda t: -self.ilik(np.array([np.exp(t)])),
+                bounds=(np.log(low), np.log(high)),
+                method="bounded",
+                options={"xatol": _FOLLOW_REFIT if refit else _FOLLOW},
+            )
+            found.append((-float(res.fun), float(np.exp(res.x))))
+        value, s = max(found, default=(-np.inf, 0.0))
+        if value > best + 1e-9:
+            return np.array([s])
+        return psi

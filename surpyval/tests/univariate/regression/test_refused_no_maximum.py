@@ -785,3 +785,112 @@ def test_a_share_whose_covariate_separates_is_refused():
     assert model.maximum in PASSED_CHECKS
     share = np.asarray(model.parameters_at([[0.0], [1.0]]))[:, -1]
     np.testing.assert_allclose(share, [1 / 32, 7 / 8], atol=1e-5)
+
+
+@pytest.mark.parametrize("dist", ["WeibullPH", "LogNormalAFT"])
+@pytest.mark.parametrize("running", [False, True])
+def test_none_is_called_running_where_every_unit_failed(dist, running):
+    """A group in which all were found failed, with exact failures in the
+    other: no unit is running, that the covariate could set apart."""
+    c = [-1, -1, -1, 0, 0, 0] + [1] * running
+    x = [1, 2, 3, 4, 6, 7] + [9] * running
+    Z = np.array([1, 1, 1, 0, 0, 0] + [0] * running)[:, None]
+    with pytest.raises(NoFiniteMaximumError) as info:
+        getattr(sp, dist).fit(x, Z=Z, c=c)
+    said = str(info.value)
+    # (the one that runs in the other group is not what is separated)
+    assert "from the units still running" not in said
+    assert "every unit of a group was found failed" in said
+
+
+@pytest.mark.parametrize("running", [False, True])
+def test_ranges_with_one_age_in_each_name_none_running(running):
+    """Every unit failed in a range, and one age for each group lies in all of
+    its ranges: nothing is separated from a unit still running."""
+    x, c = [[1, 3], [2, 5], [4, 7], [6, 9]], [2, 2, 2, 2]
+    if running:
+        x[0], c[0] = [2, 2], 1
+    lives = sp.AcceleratedLife(sp.Weibull, sp.life_models.Power)
+    for fitter in (sp.WeibullPH, sp.LogNormalAFT, lives):
+        with pytest.raises(NoFiniteMaximumError) as info:
+            fitter.fit(x=x, Z=np.array([[1.0], [1], [2], [2]]), c=c)
+        said = str(info.value)
+        assert ("still running" in said) == running
+        assert ("lies in the range in which each unit" in said) != running
+
+
+def test_the_advice_where_all_units_of_a_stress_were_found_failed():
+    lives = sp.AcceleratedLife(sp.Weibull, sp.life_models.Power)
+    Z = np.array([1.0, 1, 1, 2, 2, 2])[:, None]
+    with pytest.raises(NoFiniteMaximumError, match="Give an age at which"):
+        lives.fit(x=[1, 2, 3, 4, 6, 7], Z=Z, c=[-1, -1, -1, 0, 0, 0])
+
+
+def test_ranges_that_start_with_their_window_are_said_to_be_open():
+    """A law that gathers before a unit entered gives all its chance to the
+    range that starts there: the one age need not lie in that range."""
+    lives = sp.AcceleratedLife(sp.Weibull, sp.life_models.Power)
+    shares = "counting a range as open at an end that it shares with its"
+    # An age at stress 2 is 7 or below, under the line from 7.2 up at stress 1
+    # to 8.9 up at stress 3
+    moving = {
+        "x": [[5.5, 8.3], [4.2, 7], [8.9, 11.2], [7.2, 13.7]],
+        "Z": np.array([[2.0], [2], [3], [1]]),
+        "tl": [5.5, 2.9, 8.9, 7.2],
+    }
+    with pytest.raises(NoFiniteMaximumError, match=shares) as info:
+        lives.fit(**moving, c=[2] * 4)
+    assert "one age, moving with the stresses" in str(info.value)
+    # ... and one age for all, between 1 and 2, with two failures after 4
+    one = {"x": [[4, 6], [1, 2], [4, 6]], "Z": np.array([[0.0], [1], [2]])}
+    with pytest.raises(NoFiniteMaximumError, match=shares) as info:
+        sp.WeibullPH.fit(**one, c=[2] * 3, tl=[4, 0.5, 4])
+    assert "between 1 and 2" in str(info.value)
+    # Without a window nothing is counted as open
+    with pytest.raises(NoFiniteMaximumError) as info:
+        sp.WeibullPH.fit(x=[[1, 6], [1, 2], [1, 6]], Z=one["Z"], c=[2] * 3)
+    assert "window" not in str(info.value)
+
+
+def _said(fitter, **data):
+    with pytest.raises(NoFiniteMaximumError) as info:
+        fitter.fit(**data)
+    return str(info.value)
+
+
+def test_a_group_found_failed_is_not_separated_from_running_units():
+    """All of group 1 were found failed. Group 0 has failures and a unit still
+    running, which nothing moves: the reason named that one."""
+    Z = np.array([1.0, 1, 1, 0, 0, 0, 0])[:, None]
+    c = [-1, -1, -1, 0, 0, 0, 1]
+    said = _said(sp.WeibullPH, x=[1, 2, 3, 4, 6, 7, 9], Z=Z, c=c)
+    assert "every unit of a group was found failed" in said
+    assert "still running" not in said
+    # ... and where nothing failed in group 1 it is the reason
+    said = _said(sp.WeibullPH, x=[1, 2, 3, 4, 6, 7, 9], Z=Z, c=[1] * 3 + c[3:])
+    assert "separates the failures from the units still running" in said
+
+
+def test_a_failure_whose_range_ends_with_its_window_is_not_running():
+    """Known to have failed after 3 and before its window closed at 8: the
+    likelihood gains as it lives longer, but it did fail."""
+    Z = np.array([1.0, 1, 0, 0, 0])[:, None]
+    x = [[3, 8], [4, 8], [2, 2], [5, 5], [6, 6]]
+    said = _said(sp.WeibullPH, x=x, Z=Z, c=[2, 2, 0, 0, 0], tr=[8] * 5)
+    assert "coefficient of 'coef_0' grows without bound" in said
+    assert "still running" not in said and "found failed" not in said
+    # ... and with nothing else in the data
+    said = _said(sp.WeibullPH, x=x[:2], Z=[[0.0], [1.0]], c=[2, 2], tr=[8, 8])
+    assert "no unit failed" not in said
+    assert "no unit is known to have failed" in said and "(tl, tr)" in said
+
+
+def test_a_running_unit_and_a_range_open_at_its_window():
+    """The one unit still running lived past 7, the ranges lie before it; that
+    from 2 to 6 fills its window and says nothing."""
+    x = [[2, 6], [5, 9], [7, 7]]
+    Z = np.array([[0.0], [1], [1]])
+    said = _said(
+        sp.WeibullPH, x=x, Z=Z, c=[2, 2, 1], tl=[2, 1, 1], tr=[6, 30, 30]
+    )
+    assert "counting a range as open at an end that it shares" in said

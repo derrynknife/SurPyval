@@ -35,6 +35,14 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.untold import (
+    carried,
+    known_part,
+    untold_of,
+    with_untold,
+)
+from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
+
 from ._likelihood import regression_row_ll
 
 if TYPE_CHECKING:
@@ -269,6 +277,86 @@ def _weighted_robust_covariance(
     return model._robust_covariance(p_hat, center, free, bread, group)
 
 
+def too_few_units_for_robust(
+    model: ParametricRegressionModel,
+    bread: npt.NDArray,
+    scores: npt.NDArray,
+    data: SurpyvalData,
+    center: npt.NDArray | None,
+) -> bool:
+    """Whether the units of ``data`` are too few in number for a robust
+    covariance with this ``bread``, about ``center``, as those of a weighted
+    fit can be (``utils.weights.units_too_few``). That is said. So are the
+    parameters that no unit tells of where the number is enough, which are
+    kept for :func:`robust_inference_state`."""
+    from surpyval.utils.weights import units_too_few, what_rows_are
+
+    n, one = np.asarray(data.n, dtype=float), np.ones(len(data))
+    rows = what_rows_are(data, np.asarray(data.Z))
+    few = units_too_few(bread, scores, n, one, rows)
+    if few is None:
+        return False
+    if few.different > few.parameters:
+        _keep_untold(model, bread, scores, n, center, "unit")
+        return False
+    model._too_few_for_robust = few
+    warn_no_covariance(
+        "The model has no robust covariance: "
+        f"{few.why('the robust standard errors')}. The robust "
+        "standard errors and bounds are nan. Use more units that differ, or "
+        "the standard errors without robust=."
+    )
+    return True
+
+
+def one_cluster_for_robust(
+    model: ParametricRegressionModel,
+    bread: npt.NDArray,
+    sums: npt.NDArray,
+    center: npt.NDArray | None,
+) -> bool:
+    """Whether there is one cluster only, whose ``sums`` of its rows' scores
+    are 0: then there is no robust covariance, and that is said.
+
+    A cluster holds many units, so the parameters do not follow each cluster
+    as they do each unit: all that binds the sums is that they add up to 0.
+    That costs one cluster whatever the number of parameters is, so few
+    clusters are not refused by a count of the parameters. (A column for each
+    clinic with the clinics as clusters is a common analysis.) Where there
+    are more clusters than parameters, a direction of which none tells, as of
+    a treatment that one clinic alone gives, is kept as for units. Where
+    there are not, some direction always is one, and it says nothing."""
+    if len(sums) == 1:
+        model._too_few_for_robust = 1
+        warn_no_covariance(
+            "The model has no robust covariance: the robust standard errors "
+            "come from how the clusters differ from each other, and there is "
+            "one cluster only. They and their bounds are nan. Give more "
+            "clusters, or leave cluster= out if the units are independent."
+        )
+        return True
+    if len(sums) > int(np.any(bread != 0, axis=0).sum()):
+        _keep_untold(model, bread, sums, np.ones(len(sums)), center, "cluster")
+    return False
+
+
+def _keep_untold(
+    model: ParametricRegressionModel,
+    bread: npt.NDArray,
+    scores: npt.NDArray,
+    n: npt.NDArray,
+    center: npt.NDArray | None,
+    unit: str,
+) -> None:
+    """Keep with ``model`` what no ``unit`` tells of, and say it."""
+    from surpyval.utils.weights import untold
+
+    found = untold(bread, scores, n, np.ones(len(n)))
+    if found is not None:
+        model._untold_for_robust = (found, center)
+        model._say_untold(unit)
+
+
 def robust_inference_state(
     model: ParametricRegressionModel,
     cluster: npt.ArrayLike | None = None,
@@ -279,9 +367,19 @@ def robust_inference_state(
     place of the model-based covariance: what ``cb``, ``quantile_cb`` and
     ``param_cb`` use with ``robust=True``. A model-based covariance that
     is not finite is returned as it is (its bounds are ``nan`` either
-    way)."""
+    way). It is ``nan``, with a warning, for one cluster, and without
+    ``cluster`` for no more different units than parameters (#2500). What
+    none of them tells of is carried with it (``utils.untold``)."""
     refuse_robust(model)
-    p_hat, center, cov = model._inference_state()
+    model._too_few_for_robust = model._untold_for_robust = None
+    if cluster is not None and getattr(model.data, "w", None) is not None:
+        # (what the units do not tell of is said of the clusters below)
+        with ignoring_warnings():
+            p_hat, center, cov = model._inference_state()
+        if not np.all(np.isfinite(cov)):
+            p_hat, center, cov = model._inference_state()
+    else:
+        p_hat, center, cov = model._inference_state()
     if not np.all(np.isfinite(cov)):
         return p_hat, center, cov
     data = model.data
@@ -300,15 +398,22 @@ def robust_inference_state(
         step = model._gradient_step(p_hat, cov)[free]
         scores = row_scores(model, data, p_hat, free, step)
         n = np.asarray(data.n, dtype=float)
+        none = np.full(cov.shape, np.nan)
         if cluster is None:
+            if too_few_units_for_robust(model, cov, scores, data, center):
+                return p_hat, center, none
             meat = (n[:, None] * scores).T @ scores
         else:
             labels = _cluster_labels(model, cluster)
             _, group = np.unique(labels, return_inverse=True)
             sums = np.zeros((group.max() + 1, scores.shape[1]))
             np.add.at(sums, group, n[:, None] * scores)
+            if one_cluster_for_robust(model, cov, sums, center):
+                return p_hat, center, none
             meat = sums.T @ sums
         out = cov @ meat @ cov
+    if model._untold_for_robust is not None:
+        out = with_untold(out, model._untold_for_robust[0])
     return p_hat, center, out
 
 
@@ -320,16 +425,15 @@ def robust_covariance(
     the order of :attr:`parameter_names`, with the model-based
     covariance's conventions: a fixed parameter's row and column 0, an
     aliased coefficient's ``nan``."""
+    from ._moment_fit import refuse_unless_by_likelihood
+
+    refuse_unless_by_likelihood(model, "robust covariance")
     refuse_robust(model)
-    _, _, cov = model._inference_state()
-    if not np.all(np.isfinite(cov)):
-        return model.covariance()
     _, _, out = robust_inference_state(model, cluster)
     if model._fit_centring is not None:
-        J = model._fit_centring[2]
-        out = J @ out @ J.T
+        out = carried(out, model._fit_centring[2])
     if model.aliased.size:
-        out = np.array(out, dtype=float)
+        out = with_untold(np.array(out, dtype=float), untold_of(out))
         out[model.k_dist + model.aliased, :] = np.nan
         out[:, model.k_dist + model.aliased] = np.nan
-    return out
+    return known_part(out)

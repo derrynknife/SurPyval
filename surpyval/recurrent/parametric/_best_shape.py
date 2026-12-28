@@ -137,6 +137,12 @@ def closest_shape(
     (0.667, array([1.  , 2.67, 2.67, 2.67]))
     """
 
+    from ._inflection_cover import closest
+
+    both = closest(fitter, q, mcf)
+    if both is not None:
+        return both
+
     def times(params: npt.NDArray) -> float:
         # (the MCF's regression on the curve, through the origin)
         curve = np.asarray(fitter.cif(q, *params), dtype=float)

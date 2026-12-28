@@ -16,6 +16,7 @@ from surpyval.recurrent.renewal._derivatives import (
     lifetime_derivatives,
     negated,
 )
+from surpyval.recurrent.renewal._g1_proof import G1Problem
 from surpyval.recurrent.renewal._search import renewal_search
 from surpyval.recurrent.renewal.fit_mixin import RenewalFitMixin
 from surpyval.recurrent.renewal.renewal_model import (
@@ -389,12 +390,25 @@ class GeneralizedOneRenewal(RenewalBayesMixin, RenewalFitMixin):
         # Delayed entry: as new at entry (#615).
         data = measure_from_entry(data, type(self).__name__)
         validate_renewal_times(
-            data, dist, type(self).__name__, every_gap_from_new=True
+            data,
+            dist,
+            type(self).__name__,
+            every_gap_from_new=True,
         )
         self._refuse_unseen_repair(data, type(self).__name__, "q")
 
         neg_ll = self.create_negll_func(
             data.interarrival_times, data.i, data.c, data.n, dist
+        )
+        self._known_maximum(
+            neg_ll,
+            lambda: G1Problem(
+                data.interarrival_times,
+                event_positions(data.i),
+                np.asarray(data.c) == 0,
+                dist,
+            ),
+            type(self).__name__,
         )
 
         bounds = [(-1, None), *dist.bounds]
@@ -439,7 +453,12 @@ class GeneralizedOneRenewal(RenewalBayesMixin, RenewalFitMixin):
             with quiet_maximum_warnings(), by_a_search():
                 return dist.fit(data.interarrival_times, data.c, data.n).params
 
-        dist_params = self._default_start(start, init)
+        dist_params = self._default_start(
+            start,
+            init,
+            neg_ll,
+            lambda: self._seed(data, dist),
+        )
         inits = None
         if dist_params is not None:
             inits = [[q_init, *dist_params] for q_init in (0.0001, 1.0, 2.0)]
@@ -464,6 +483,7 @@ class GeneralizedOneRenewal(RenewalBayesMixin, RenewalFitMixin):
         params, res.maximum, res.run_off = self._judge_maximum(
             data, dist, neg_ll, params, bounds, n_obs
         )
+        res.maximum_gap = getattr(neg_ll, "maximum_gap", None)
 
         underlying_model = dist.from_params(list(params[1:]))
         q = params[0]

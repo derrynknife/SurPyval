@@ -7,16 +7,22 @@ import pickle
 import warnings
 from fractions import Fraction
 
+import autograd.numpy as anp
 import numpy as np
 import pytest
 from scipy import stats
-from scipy.optimize import linprog
+from scipy.optimize import OptimizeResult, linprog
 
 import surpyval as sp
+from surpyval.univariate.parametric.fitters.runaway import search_derivatives
+from surpyval.univariate.regression._fit_skeleton import SearchVerdict
 from surpyval.univariate.regression.distributional._no_ceiling import (
     _a_line_serves,
     _planes,
     has_no_ceiling,
+)
+from surpyval.univariate.regression.distributional.fitter import (
+    _joint_run_off,
 )
 from surpyval.utils.no_maximum import state_of_checks
 
@@ -179,7 +185,11 @@ def test_what_the_fit_says(name):
             assert model.maximum not in ("verified", "not proven")
             said += model.maximum == "local maximum"
         else:
-            assert model.maximum != "local maximum"
+            assert not model._no_highest_point
+            if model.maximum == "local maximum":
+                # (one with a higher point known, short of no end)
+                assert model.maximum_exists is True
+                assert model.maximum_check().status == "beaten"
     assert said >= 1
 
 
@@ -328,12 +338,7 @@ def test_fits_of_two_covariates():
     assert min(said["no finite maximum"], said["not proven"]) >= 1
 
 
-@pytest.mark.parametrize(
-    "name, seed", [("Logistic", [52, 277]), ("Logistic", [61, 382])]
-)
-def test_a_search_lost_to_rounding_is_unverified(name, seed):
-    # One row of many units: the curvature at the top is lost to rounding, and
-    # the search does not arrive, but there is a maximum
+def _one_row_of_many(seed):
     rng = np.random.default_rng(seed)
     n = int(rng.integers(5, 15))
     z = rng.normal(size=n).round(2)
@@ -341,8 +346,55 @@ def test_a_search_lost_to_rounding_is_unverified(name, seed):
     count = np.ones(n, dtype=int)
     count[int(rng.integers(n))] = int(10 ** rng.uniform(0, 6))
     assert _way_up(x, z, np.zeros(n, dtype=int), count) is None
+    return x, z[:, None], count
+
+
+def test_a_search_lost_to_rounding_is_unverified():
+    # One row of many units: the curvature at the top is lost to rounding, and
+    # the search does not arrive, but there is a maximum
+    x, Z, count = _one_row_of_many([61, 382])
     with pytest.warns(UserWarning, match="did not reach a verified maximum"):
-        model = sp.Distributional(getattr(sp, name)).fit(
-            x, z[:, None], n=count
-        )
+        model = sp.Distributional(sp.Logistic).fit(x, Z, n=count)
     assert model.maximum == "unverified"
+
+
+def test_a_search_that_was_lost_to_rounding_arrives():
+    # The same, but here the search arrives since the logistic law's second
+    # derivative is given and not taken through its formula's kinks (#2364).
+    # It stopped at a log-likelihood of 65.28, "unverified"
+    x, Z, count = _one_row_of_many([52, 277])
+    model = sp.Distributional(sp.Logistic).fit(x, Z, n=count)
+    assert model.maximum == "not proven"
+    assert model.log_likelihood == pytest.approx(66.680239, abs=1e-5)
+
+
+def test_a_likelihood_next_to_one_is_no_maximum():
+    # Rows with no exact failure can all come to be as good as sure. A search
+    # that stopped 1e-9 short of that found every curvature alike, and next to
+    # nothing: only those far below the largest were looked along, so none was
+    def short_of_one(v):
+        return 1e-9 * (anp.exp(-v[0]) + anp.exp(-0.5 * v[1]))
+
+    at = np.zeros(2)
+    verdict = SearchVerdict(
+        OptimizeResult(x=at, fun=float(short_of_one(at))),
+        "not proven",
+        search_derivatives(short_of_one, at),
+        [],
+    )
+    said = _joint_run_off(short_of_one, verdict, 1.0, [(1, 0)], [(0, "shape")])
+    assert said.maximum == "no finite maximum"
+    assert said.runaway == [0]
+
+    # and a peak as flat is one still
+    def with_a_top(v):
+        return 1e-9 * (v[0] ** 2 + v[1] ** 2)
+
+    verdict = SearchVerdict(
+        OptimizeResult(x=at, fun=0.0),
+        "not proven",
+        search_derivatives(with_a_top, at),
+        [],
+    )
+    said = _joint_run_off(with_a_top, verdict, 1.0, [(1, 0)], [(0, "shape")])
+    assert said.maximum == "not proven"

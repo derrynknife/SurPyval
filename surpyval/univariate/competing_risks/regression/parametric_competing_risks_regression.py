@@ -79,12 +79,26 @@ from surpyval.univariate.competing_risks._assembly import (
     wald_cif_bound,
     warn_unsettled_incidence,
 )
+from surpyval.univariate.competing_risks._constant_rates import (
+    power_of as constant_power_of,
+)
+from surpyval.univariate.competing_risks._constant_rates import (
+    refuse_no_maximum as refuse_constant_rates,
+)
+from surpyval.univariate.competing_risks._constant_rates import (
+    regression_gap as constant_rate_regression_gap,
+)
+from surpyval.univariate.competing_risks._constant_rates import (
+    rows_of as constant_rate_rows,
+)
+from surpyval.univariate.competing_risks._early_ages import Early, EarlyAges
 from surpyval.univariate.competing_risks.labels import (
     label_from_native,
     label_mask,
     ordered_labels,
 )
 from surpyval.univariate.information_criteria import SummedCriteriaMixin
+from surpyval.univariate.parametric import ExpoWeibull
 from surpyval.univariate.regression import WeibullPH
 from surpyval.univariate.regression._aliasing import (
     collect_aliased,
@@ -96,6 +110,7 @@ from surpyval.univariate.regression._count_life import refuse_on_counts
 from surpyval.univariate.regression.kinds import (
     ACCELERATED_LIFE,
     ADDITIVE_HAZARD,
+    PROPORTIONAL_HAZARD,
 )
 from surpyval.univariate.regression.parametric_regression_model import (
     ParametricRegressionModel,
@@ -130,6 +145,7 @@ from surpyval.utils.no_maximum import (
     combined_held,
     combined_maximum,
     estimates_only,
+    reached,
     refused_in,
 )
 from surpyval.utils.rng import as_generator
@@ -141,6 +157,7 @@ from surpyval.utils.shapes import (
 )
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
+from surpyval.utils.unsettled import searched
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
@@ -159,6 +176,7 @@ from surpyval.utils.wald_maximum import (
 from surpyval.utils.warnings import ignoring_warnings
 from surpyval.utils.ways_out import names_its_missing_bounds
 
+from .._alone import ADVICE
 from ..parametric._bounds import (
     Refit,
     bca,
@@ -651,9 +669,11 @@ class ParametricCompetingRisksRegression(
             \\prod_{j \\neq k} S_j\\left(F_k^{-1}(p \\mid Z) \\mid Z
             \\right) dp,
 
-        by adaptive quadrature to a relative accuracy of about
-        :math:`10^{-11}`, each (time, row) pair on its own (a vector call
-        gives each pair its single-call value), the subintervals
+        to a relative accuracy of about :math:`10^{-11}`, each (time, row)
+        pair on its own (a vector call gives each pair its single-call
+        value). A smooth integrand is taken by one fixed rule, which is
+        checked against a second one with other nodes, and the rest by
+        adaptive quadrature, the subintervals
         at the ends of the range on the log of the distance from the end,
         so that mass decades of :math:`p` from an end (where the other
         causes have ended) or a steep fall just inside one is not missed.
@@ -1734,9 +1754,10 @@ class ParametricCompetingRisksRegression(
     def maximum_gap(self) -> "float | None":
         """The most the log-likelihood can be below its maximum, where
         that is proven of every cause's fit (:attr:`maximum`
-        ``"verified"``); otherwise ``None``."""
+        ``"verified"``), or of their fit together; otherwise ``None``."""
         if self._joint is not None:
-            return None
+            # (one gap, which every cause's model carries)
+            return getattr(self._first(), "maximum_gap", None)
         return combined_gap(self._parts())
 
     @property
@@ -1981,9 +2002,28 @@ class ParametricCompetingRisksRegression(
         fitters = _cause_fitters(model, causes)
         inits = _cause_inits(init, causes)
         with collect_aliased() as aliased:
-            begun = joint.starts(causes, fitters, inits, x, Z, e, c, n, tl)
+            begun, doubts = joint.starts(
+                causes, fitters, inits, x, Z, e, c, n, tl
+            )
         warn_collected(aliased, "in the fit of each cause")
-        found = joint.fit(begun, x, Z, e, c, n, tl)
+        power = constant_power_of(
+            [cause.model.distribution for cause in begun]
+        )
+        rows = None
+        if power is not None:
+            rows = constant_rate_rows(causes, x, c, n, e, tl, power)
+            refuse_constant_rates(rows, begun, Z)
+        found = searched(
+            lambda: joint.fit(begun, x, Z, e, c, n, tl),
+            lambda fit: combined_maximum(
+                m.maximum for m in fit.models.values()
+            ),
+            doubts,
+            "ParametricCompetingRisksRegression.fit",
+            ADVICE,
+        )
+        if rows is not None:
+            cls._prove(found, rows, Z)
         out = cls()
         out.causes = causes
         out.models = found.models
@@ -1995,6 +2035,25 @@ class ParametricCompetingRisksRegression(
         }
         out._joint_likelihood = found.data
         return out
+
+    @staticmethod
+    def _prove(found: Any, rows: Any, Z: npt.NDArray) -> None:
+        """Give each cause's model of the joint fit ``found`` the
+        ``maximum_gap`` of the whole, where the fit is proven to be the
+        maximum: causes that all have a constant hazard
+        (``_constant_rates``), of the data ``rows``."""
+        if any(m.maximum != reached(True) for m in found.models.values()):
+            return
+        data = found.data
+        gap = constant_rate_regression_gap(
+            rows, data.causes, data.split(data.estimate), Z, found.neg_ll
+        )
+        if gap is not None:
+            for model in found.models.values():
+                model.maximum = reached(True, proven=True)
+                model.maximum_gap = gap
+                # (proven of these parameters, not of those it started from)
+                model._keep_proven(anew=True)
 
     @classmethod
     @takes_unit
@@ -2362,6 +2421,35 @@ def _survival_at(own: Any, at: npt.NDArray) -> Any:
     return survival
 
 
+def _from_start(own: Any, at: npt.NDArray) -> Early:
+    """The cause ``own`` at the one covariate row ``at``, for its failures
+    next to an age of 0 (:class:`~.._early_ages.EarlyAges`)."""
+    ratio, power = 1.0, 1.0
+    dist = own.distribution
+    params = np.asarray(own._eval_params(), dtype=float)[: int(own.k_dist)]
+    if own.kind == PROPORTIONAL_HAZARD:
+        middle = np.atleast_1d(dist.qf(0.5, *params))
+        ratio = float(np.ravel(own.Hf(middle, at))[0]) / float(
+            np.ravel(dist.Hf(middle, *params))[0]
+        )
+    if type(dist) is type(ExpoWeibull):
+        power = float(params[2])
+
+    def failure(t: npt.NDArray) -> npt.NDArray:
+        with ignoring_warnings():
+            return own.ff(t, at)
+
+    return Early(
+        0.0,
+        failure,
+        _survival_at(own, at),
+        _quantile_at(own, at),
+        1.0,
+        ratio,
+        power,
+    )
+
+
 def _incidence_at(
     own: Any, others: list[Any], upper: npt.NDArray, row: Any
 ) -> tuple[npt.NDArray, npt.NDArray]:
@@ -2373,7 +2461,7 @@ def _incidence_at(
     # known kink is passed but the sides of another cause's narrow fall; a
     # kink where another cause's support starts within the cause's, as a
     # positive-support cause against one on the whole line, is left to the
-    # rule)
+    # adaptive rule, by the check of the fixed ones)
     with np.errstate(all="ignore"), ignoring_warnings():
         falls = []
         for m in others:
@@ -2387,5 +2475,10 @@ def _incidence_at(
                 narrow_falls(lambda t: own.ff(t, at), falls, upper)
                 if falls
                 else None
+            ),
+            early=EarlyAges.of(
+                _from_start(own, at),
+                lambda: [_from_start(m, at) for m in others],
+                upper,
             ),
         )

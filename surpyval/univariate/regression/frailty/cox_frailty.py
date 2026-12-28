@@ -37,6 +37,7 @@ the baseline at its nonparametric maximum, up to a constant; at
 ``theta = 0`` it is the Cox partial likelihood.
 """
 
+import functools
 import warnings
 from collections.abc import Callable
 from typing import Any
@@ -65,8 +66,10 @@ from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     combined_maximum,
+    estimates_only_active,
     maximum_entry,
     reached,
+    restored_gap,
     restored_maximum,
     warn_no_maximum,
     warn_unverified,
@@ -82,7 +85,9 @@ from .._aliasing import expand, fit_columns
 from .._fit_skeleton import covariate_center
 from .._prediction import step_quantiles, unique_rows
 from ..proportional_hazards.cox_likelihood import (
+    BaselineTimes,
     CoxInformation,
+    CoxRiskSets,
     baseline_at_origin,
     log_baseline_sums,
     newton_raphson,
@@ -99,8 +104,14 @@ from ..semi_parametric_regression_model import (
     hazard_steps,
 )
 from ._cox_curve_bounds import CoxFrailtyCurvesMixin
+from ._variance_proof import Ceiling
 from .families import LAPLACE_FAMILIES, check_family
-from .frailty_fitter import _log_rising_ratio, grouped_data
+from .frailty_fitter import (
+    FLAT,
+    _log_rising_ratio,
+    grouped_data,
+    warn_large_variance,
+)
 from .frailty_model import _SharedFrailty
 
 _TIE_METHODS = ("efron", "breslow")
@@ -122,6 +133,13 @@ AT_ANY_FRAILTY = "the partial likelihood, whatever the frailties,"
 # The search for theta, on its log: between 1e-6 (no detectable frailty;
 # the profile is then flat to rounding) and 100.
 _LOG_THETA_BOUNDS = (np.log(1e-6), np.log(100.0))
+# Where the profile still rises at the end of that, how much further it is
+# searched: the gamma frailty's best variance is always finite.
+_LOG_THETA_FURTHEST = np.log(1e8)
+# The variances at which a proof that no frailty is best may solve the model
+# in a fit: one or two do on most data.
+_SOLVES_IN_A_FIT = 40
+_SOLVES_IN_A_LONG_FIT = 8
 _EM_TOL = 1e-12
 _EM_MAX_ITER = 10000
 # Newton on the penalised partial likelihood, EM's fixed point: its steps,
@@ -132,6 +150,8 @@ _NEWTON_MAX_HALVINGS = 30
 # full step of _NEWTON_LAST_STEP: the error left is then about its square.
 _NEWTON_STEP_TOL = 1e-14
 _NEWTON_LAST_STEP = 1e-8
+# The coefficient of the offset, the last column of the covariates
+_ONE = np.ones(1)
 # The step, in log theta, of the profile's second difference that gives
 # theta's standard error.
 _CURVATURE_STEP = 0.02
@@ -150,27 +170,42 @@ def _conjugate_gradients(
     gradients preconditioned by ``diag``. ``None`` unless every column's
     residual (recomputed from ``x`` at the end) is within ``100 rtol`` of
     its ``b``."""
-    x = b / diag[:, None]
+    diag = diag[:, None]
+    # (ufuncs and not ``np.sum`` and ``np.linalg.norm``, which are the same
+    # sums: on a few groups their own work was most of the time)
+    total = np.add.reduce
+
+    def norm(v: npt.NDArray) -> npt.NDArray:
+        return np.sqrt(total(v * v))
+
+    x = b / diag
     r = b - apply(x)
-    z = r / diag[:, None]
+    z = r / diag
     p = z.copy()
-    rz = np.sum(r * z, axis=0)
-    size = np.linalg.norm(b, axis=0)
+    rz = total(r * z)
+    size = norm(b)
     for _ in range(max_iter):
-        active = np.linalg.norm(r, axis=0) > rtol * size
-        if not active.any():
+        active = norm(r) > rtol * size
+        on = np.count_nonzero(active)
+        if not on:
             break
         Ap = apply(p)
-        pAp = np.sum(p * Ap, axis=0)
-        alpha = np.where(active, rz / np.where(active, pAp, 1.0), 0.0)
+        pAp = total(p * Ap)
+        if on == active.size:
+            alpha = rz / pAp
+        else:
+            alpha = np.where(active, rz / np.where(active, pAp, 1.0), 0.0)
         x = x + alpha * p
         r = r - alpha * Ap
-        z = r / diag[:, None]
-        rz_new = np.sum(r * z, axis=0)
-        step = np.where(active, rz_new / np.where(active, rz, 1.0), 0.0)
+        z = r / diag
+        rz_new = total(r * z)
+        if on == active.size:
+            step = rz_new / rz
+        else:
+            step = np.where(active, rz_new / np.where(active, rz, 1.0), 0.0)
         p = z + step * p
         rz = rz_new
-    residual = np.linalg.norm(b - apply(x), axis=0)
+    residual = norm(b - apply(x))
     if not np.all(residual <= 100 * rtol * size):
         return None
     return x
@@ -227,6 +262,28 @@ class _CoxFrailtyEM:
         # A fixed offset in every row's linear predictor: a coefficient
         # held at a value, for its profile likelihood (#1726)
         self.fixed = np.zeros(x.shape[0])
+        self._last: tuple | None = None
+
+    # What the partial likelihood and the baseline work out of the rows'
+    # times, once: every solve asks for them hundreds of times with other
+    # covariates (the offsets).
+
+    @functools.cached_property
+    def sets(self) -> CoxRiskSets:
+        """The rows' risk sets, whatever the covariates."""
+        return CoxRiskSets(self.x, self.Z[:, :0], self.c, self.w, self.tl)
+
+    @functools.cached_property
+    def times(self) -> BaselineTimes:
+        """The rows' places on the baseline's times."""
+        return BaselineTimes(self.x, self.c, self.w, self.tl)
+
+    def let_go(self) -> None:
+        """Forget what is worked out again when asked for: a model keeps
+        its fit's engine, for the profile likelihood of ``theta``."""
+        self._last = None
+        for name in ("sets", "times"):
+            self.__dict__.pop(name, None)
 
     def _lin(self, beta: npt.NDArray) -> npt.NDArray:
         """Each row's linear predictor ``beta'Z`` and the fixed offset."""
@@ -239,21 +296,32 @@ class _CoxFrailtyEM:
     ) -> tuple[Callable, Callable]:
         """CoxPH's partial likelihood in ``beta`` with the offset as a
         last covariate whose coefficient is held at 1: its negative, and
-        its score and information in ``beta``."""
+        its score and information in ``beta``. The last one is kept to
+        the end of a solve, which asks again at the same offset."""
+        offset = offset + self.fixed
+        last = self._last
+        if last is None or not np.array_equal(last[0], offset):
+            last = self._last = (offset, self._partial_likelihood(offset))
+        return last[1]
+
+    def _partial_likelihood(
+        self, offset: npt.NDArray
+    ) -> tuple[Callable, Callable]:
         neg_ll, jac_hess = self.generator(
             self.x,
-            np.column_stack([self.Z, offset + self.fixed]),
+            np.column_stack([self.Z, offset]),
             self.c,
             self.w,
             self.tl,
+            self.sets,
         )
         p = self.p
 
         def f(beta: npt.NDArray) -> float:
-            return float(neg_ll(np.r_[beta, 1.0]))
+            return float(neg_ll(np.concatenate((beta, _ONE))))
 
         def jac(beta: npt.NDArray) -> tuple:
-            score, info = jac_hess(np.r_[beta, 1.0])
+            score, info = jac_hess(np.concatenate((beta, _ONE)))
             return np.atleast_1d(score)[:p], np.atleast_2d(info)[:p, :p]
 
         return f, jac
@@ -284,13 +352,14 @@ class _CoxFrailtyEM:
         frailties as weights: ``(times, risk sums, deaths, increments)``
         at ``Z = center`` and ``u = 1``."""
         return CoxPH.baseline(
-            np.r_[beta, 1.0],
+            np.concatenate((beta, _ONE)),
             self.x,
             self.c,
             self.w,
             np.column_stack([self.Z, offset + self.fixed]),
             self.tl,
             self.tie_method,
+            self.times,
         )
 
     def group_hazard(
@@ -315,22 +384,17 @@ class _CoxFrailtyEM:
             lin = self._lin(beta)
         if not (sums_directly(lin) and sums_directly(lin + offset)):
             return self._log_group_hazard(lin, offset)
-        times, r, d, h0 = self.baseline(beta, offset)
-        k = np.searchsorted(times, self.x)
+        _, r, _, h0 = self.baseline(beta, offset)
+        times = self.times
+        k = times.exit
         H = np.cumsum(h0)[k]
-        event = self.c == 0
-        if self.tie_method == "efron":
-            tied = np.flatnonzero(d > 1)
-            if tied.size:
-                risk_w = self.w * np.exp(lin + offset)
-                r_D = np.zeros_like(times)
-                np.add.at(r_D, k[event], risk_w[event])
-                own = h0.copy()
-                for t in tied:
-                    m = int(round(float(d[t])))
-                    frac = np.arange(m) / m
-                    own[t] = np.sum((1.0 - frac) / (r[t] - frac * r_D[t]))
-                H = np.where(event, H - h0[k] + own[k], H)
+        if self.tie_method == "efron" and times.tied:
+            risk_w = self.w * np.exp(lin + offset)
+            r_D = times.sum(times.died, risk_w[times.event])
+            own = h0.copy()
+            for at, sums in times.efron(r, r_D, own=True):
+                own[at] = sums
+            H = np.where(times.event, H - h0[k] + own[k], H)
         weight = self.w * np.exp(lin) * H
         return np.bincount(self.inv, weights=weight, minlength=self.G)
 
@@ -344,26 +408,20 @@ class _CoxFrailtyEM:
         # the cumulative hazard summed in logs. The term is the row's
         # expected count over its frailty, at most the deaths over u_g, so
         # it is representable wherever A_g is.
-        times = np.unique(self.x)
-        k = np.searchsorted(times, self.x)
-        event = self.c == 0
-        d = np.zeros_like(times)
-        np.add.at(d, k[event], self.w[event])
+        times = self.times
+        k, event, d = times.exit, times.event, times.d
         log_r, log_rD = log_baseline_sums(
-            self.x, self.c, self.w, lin + offset, self.tl, times
+            self.x, self.c, self.w, lin + offset, self.tl, times.x
         )
         with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
             log_h0 = np.where(d > 0, np.log(d) - log_r, -np.inf)
             log_own = log_h0.copy()
             if self.tie_method == "efron":
-                share = np.exp(log_rD - log_r)
-                for t in np.flatnonzero(d > 1):
-                    m = int(round(float(d[t])))
-                    frac = np.arange(m) / m
-                    steps = 1.0 - frac * share[t]
-                    log_h0[t] = np.log(np.sum(1.0 / steps)) - log_r[t]
-                    log_own[t] = np.log(np.sum((1.0 - frac) / steps))
-                    log_own[t] -= log_r[t]
+                share, ones = np.exp(log_rD - log_r), np.ones(d.size)
+                for at, sums in times.efron(ones, share):
+                    log_h0[at] = np.log(sums) - log_r[at]
+                for at, sums in times.efron(ones, share, own=True):
+                    log_own[at] = np.log(sums) - log_r[at]
             log_H = np.logaddexp.accumulate(log_h0)
             log_H_row = log_H[k]
             if self.tie_method == "efron":
@@ -432,6 +490,8 @@ class _CoxFrailtyEM:
         the groups' hazards), Newton needs a handful."""
         nu = 1.0 / theta
         p, G = self.p, self.G
+        # (the rows kept in the operator's time order)
+        inv_t = self.inv[self.sets.order]
         beta = np.asarray(beta, dtype=float)
         log_u = np.asarray(log_u, dtype=float)
         with np.errstate(all="ignore"):
@@ -449,15 +509,13 @@ class _CoxFrailtyEM:
                     self.w,
                     self._lin(beta) + offset,
                     self.tie_method,
+                    sets=self.sets,
                 )
                 penalty = u * nu
                 diag = (
                     np.bincount(self.inv, weights=info.q, minlength=G)
                     + penalty
                 )
-
-                # (the rows kept in the operator's time order)
-                inv_t = self.inv[info.order]
 
                 def C(y: npt.NDArray) -> npt.NDArray:
                     My = info.apply_sorted(y[inv_t])
@@ -568,6 +626,7 @@ class _CoxFrailtyEM:
         if not converged:
             self.not_converged += 1
         beta, neg_pl = self.m_step(beta, log_u[self.inv])
+        self._last = None
         self.solved[float(theta)] = (beta, log_u)
         return beta, log_u, neg_pl
 
@@ -633,7 +692,12 @@ class _CoxFrailtyEM:
         the full information)."""
         offset = log_u[self.inv]
         info = CoxInformation(
-            self.x, self.c, self.w, self._lin(beta) + offset, self.tie_method
+            self.x,
+            self.c,
+            self.w,
+            self._lin(beta) + offset,
+            self.tie_method,
+            sets=self.sets,
         )
         _, jac = self.partial_likelihood(offset)
         A = np.atleast_2d(jac(beta)[1])
@@ -699,6 +763,59 @@ class _CoxFrailtyEM:
         if not curvature > 0:
             return float("nan")
         return float(theta**2 / curvature)
+
+
+def _best_variance(
+    em: _CoxFrailtyEM, no_frailty: float, search: bool
+) -> "tuple[float, Ceiling, bool]":
+    """The variance with the highest integrated likelihood, what is proven
+    of it, and whether it is the end of the search. ``no_frailty`` is the
+    log-likelihood at 0.
+
+    The profile can have two peaks, one of them at 0 (no frailty). So what
+    the search along ``log theta`` finds is compared with 0, and 0 with
+    every variance (``_cox_variance_proof``, which takes one solve or two on
+    most data): the higher is the answer. ``search`` is off where the
+    coefficients run off, and nothing is asked but where the search
+    stopped."""
+
+    def between(low: float, high: float) -> Any:
+        return minimize_scalar(
+            em.profile,
+            bounds=(low, high),
+            method="bounded",
+            options={"xatol": 1e-7},
+        )
+
+    low, high = _LOG_THETA_BOUNDS
+    res = between(low, high)
+    if search and high - res.x < 1e-3:
+        # A best variance there is, always, and it is further out
+        high = _LOG_THETA_FURTHEST
+        res = between(res.x - 1.0, high)
+    theta = float(np.exp(res.x))
+    proof = Ceiling(None)
+    if not search:
+        none = res.x - low < 1e-3 and -res.fun <= no_frailty + 1e-9
+        return (0.0 if none else theta), proof, high - res.x < 1e-3
+    if -res.fun > no_frailty + 1e-9:
+        return theta, proof, high - res.x < 1e-3
+    # No detectable frailty: the profile is highest at its boundary, theta =
+    # 0, where the model is the Cox model (R reports a theta of 5e-9 there).
+    if not estimates_only_active():
+        # (which imports this module)
+        from ._cox_variance_proof import cox_ceiling
+
+        most = _SOLVES_IN_A_FIT if len(em.x) <= 500 else _SOLVES_IN_A_LONG_FIT
+        with np.errstate(all="ignore"):
+            proof = cox_ceiling(em, 0.0, no_frailty, most)
+    if proof.better is not None:
+        # Not so: there is a higher peak near a variance met on the way
+        near = float(np.log(proof.better[0]))
+        res = between(near - 2.0, near + 2.0)
+        if -res.fun > no_frailty:
+            return float(np.exp(res.x)), Ceiling(None), False
+    return 0.0, proof, False
 
 
 @refuses_fit_bayes(
@@ -865,7 +982,11 @@ class CoxFrailtyFitter(FitterRepr):
                 "theta must be a finite, non-negative frailty variance; "
                 "got {!r}.".format(theta)
             )
-        x, Zm, c, w, labels, inv = grouped_data(x, Z, c, n, groups)
+        x, Zm, c, w, labels, inv = grouped_data(
+            x, Z, c, n, groups, one_group=True
+        )
+        if family == "lognormal" and labels.size < 2:
+            raise ValueError(FLAT)
         n_obs = x.shape[0]
         n_groups = labels.shape[0]
         Zfull = np.zeros((n_obs, 0)) if Zm is None else Zm
@@ -960,26 +1081,16 @@ class CoxFrailtyFitter(FitterRepr):
         no_frailty = -em.m_step(em.cox_beta, np.zeros(n_obs))[1]
 
         theta_var = float("nan")
+        proof = Ceiling(None)
         if theta is None:
-            res = minimize_scalar(
-                em.profile,
-                bounds=_LOG_THETA_BOUNDS,
-                method="bounded",
-                options={"xatol": 1e-7},
+            theta_hat, proof, at_the_end = _best_variance(
+                em, no_frailty, search=not monotone
             )
-            theta_hat = float(np.exp(res.x))
-            if res.x - _LOG_THETA_BOUNDS[0] < 1e-3 and -res.fun <= (
-                no_frailty + 1e-9
-            ):
-                # No detectable frailty: the profile is maximal at its
-                # boundary, theta = 0, where the model is the Cox model
-                # (R reports a theta of 5e-9 there).
-                theta_hat = 0.0
-            elif _LOG_THETA_BOUNDS[1] - res.x < 1e-3:
+            if at_the_end:
                 maximum = "no finite maximum"
                 warn_no_maximum(
                     "the frailty variance theta runs to the edge of its "
-                    "search, 100, with the integrated likelihood still "
+                    "search, 1e8, with the integrated likelihood still "
                     "increasing (groups that differ more than any finite "
                     "variance explains)",
                     "The reported theta, its standard error and its "
@@ -1082,10 +1193,16 @@ class CoxFrailtyFitter(FitterRepr):
         # The negative integrated log-likelihood at a theta, beta and the
         # frailties profiled out (EM), for the likelihood-ratio bound on theta
         # (not saved, nor pickled)
+        em.let_go()
         model._theta_profile = lambda t: (
             em.profile(np.log(t)) if t > 0 else -no_frailty
         )
         model.maximum = maximum
+        if proof.gap is not None and maximum in PASSED_CHECKS:
+            model.maximum = reached(True, proven=True)
+            model.maximum_gap = proof.gap
+        if theta is None:
+            warn_large_variance(float(model.theta), model.maximum)
         return model
 
     @takes_unit
@@ -1242,6 +1359,9 @@ class CoxFrailtyModel(CoxFrailtyCurvesMixin, _SharedFrailty):
         self.log_likelihood = float("nan")
         self.log_likelihood_no_frailty: float = float("nan")
         self._data_summary: "str | None" = None
+        # The most that the log-likelihood can be above the fit's anywhere,
+        # where that is proven
+        self.maximum_gap: float | None = None
         self._fit_data: "dict | None" = None
         # The integrated likelihood's profile in theta (``fit``), for the
         # likelihood-ratio bound; not saved, nor pickled.
@@ -1505,7 +1625,7 @@ class CoxFrailtyModel(CoxFrailtyCurvesMixin, _SharedFrailty):
             "n_events_weighted": float(self.n_events_weighted),
             "n_obs_weighted": float(self.n_obs_weighted),
             "data_summary": self._data_summary,
-            **maximum_entry(self.maximum),
+            **maximum_entry(self.maximum, self.maximum_gap),
         }
         if self._covariance is not None:
             out["covariance"] = np.asarray(self._covariance, float).tolist()
@@ -1570,6 +1690,7 @@ class CoxFrailtyModel(CoxFrailtyCurvesMixin, _SharedFrailty):
             out._covariance = np.array(model_dict["covariance"], dtype=float)
         restore_covariate_meta(out, model_dict)
         out.maximum = restored_maximum(model_dict)
+        out.maximum_gap = restored_gap(model_dict)
         return out
 
 

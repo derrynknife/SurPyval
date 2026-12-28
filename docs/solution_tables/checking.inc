@@ -20,6 +20,8 @@
      - The condition, and the answer, with any censoring
    * - The families of a position and a spread, with truncation
      - The answer, and more of the data that have none
+   * - Gamma, Beta, InverseGaussian, BirnbaumSaunders and Gompertz, with truncation
+     - The answer, with any censoring
    * - Exponential, Rayleigh, Gompertz and InverseGaussian with an ``offset``; a known hazard ratio
      - The answer
    * - Weibull, LogNormal and LogLogistic with an ``offset``
@@ -30,8 +32,6 @@
      - The answer
    * - Additive hazards, ``Distributional``, ``AcceleratedLife`` with a life that is a line in the stress, ``ExcessHazard``
      - The answer, and some data that have none
-   * - ``IntervalCoxPH``, ``CoxPH`` by its full likelihood, ``ProportionalOdds``
-     - The answer
    * - Frailty models, of single and of recurrent events
      - The answer, and whether there is one
    * - ``Turnbull``, competing risks of interval censored data, panel counts
@@ -39,7 +39,7 @@
    * - ``GoelOkumoto``, ``YamadaDelayedS``, ``RayleighDefects``, ``MusaOkumoto``, ``InflectionS``, ``LittlewoodVerrall``, ``ChangePoint``; ``CrowAMSAA``, ``Duane`` and ``CoxLewis`` on counts
      - The answer, or that there is none
    * - ``GeneralizedOneRenewal``, ``GeneralizedRenewal``, ``ARA`` and ``ARI`` with a Weibull, Exponential or Rayleigh life (``ARI``: any of its rates)
-     - The condition, and the answer, for most data
+     - The condition, and the answer, for most data; with at most one covariate that is a number
    * - Equivalent time scales, service ageing
      - The answer
    * - Competing risks and panel multi-state models with constant rates; two causes with intervals
@@ -49,4 +49,4 @@
    * - Gamma and Wiener processes, destructive degradation, joint models
      - Whether there is an answer, and for the processes the answer
    * - ``MPS``, ``MSE``, ``MPP``, ``MOM``; ``RankAFT``, ``AdditiveHazards``, ``AalenAdditive``, ``CoxAalen``, ``QuantileRegression``
-     - When there is a best answer, and for most the answer
+     - When there is a best answer, and for most the answer; regressions by ``MOM`` too, and by ``MPS`` the baseline

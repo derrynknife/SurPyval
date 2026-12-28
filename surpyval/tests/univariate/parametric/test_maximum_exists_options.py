@@ -22,6 +22,7 @@ from surpyval.univariate.parametric._maximum_exists import (
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     NoFiniteMaximumError,
+    fit_anyway,
     quiet_maximum_warnings,
 )
 
@@ -463,7 +464,11 @@ def test_an_inverse_gaussian_offset_is_held_to_both_limits():
     normal = sp.Normal.fit(x)
     assert "a Normal" in limit.what
     assert limit.log_likelihood == pytest.approx(normal.log_likelihood)
-    model, caught = _fit(sp.InverseGaussian, x=x, offset=True)
+    # It is proven that no offset leaves a member as likely as that
+    with pytest.raises(NoFiniteMaximumError, match="a Normal with mean"):
+        sp.InverseGaussian.fit(x, offset=True)
+    with fit_anyway():
+        model, caught = _fit(sp.InverseGaussian, x=x, offset=True)
     assert model.maximum == "no finite maximum" and len(caught) == 1
 
 
@@ -535,7 +540,7 @@ def test_a_law_placed_along_the_ages_does_not_depend_on_where_they_lie(
         (sp.BirnbaumSaunders, dict(lfp=True)),
         (sp.GeneralizedGamma, dict(zi=True)),
         (sp.Weibull, dict(offset=True)),
-        (sp.InverseGaussian, dict(fixed={"mu": 9.0})),
+        (sp.BirnbaumSaunders, dict(fixed={"beta": 9.0})),
         # A hazard ratio
         (sp.Normal, dict(fixed={"mu": 9.0}, hr=2.0)),
     ],

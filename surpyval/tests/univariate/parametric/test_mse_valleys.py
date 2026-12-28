@@ -37,9 +37,10 @@ def _fit(dist, x, c=None, **options):
 
 
 def _first_valley(dist, x, c=None, **options):
-    """The fit without the look for a lower valley."""
+    """The fit without the looks for a lower valley."""
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(mse, "deeper_start", lambda *args: None)
+        patch.setattr(mse, "least_squares_ceiling", lambda *args: None)
         return _fit(dist, x, c, **options)
 
 

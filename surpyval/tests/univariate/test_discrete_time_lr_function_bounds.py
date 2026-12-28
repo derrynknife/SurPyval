@@ -192,6 +192,14 @@ def test_a_probit_hazard_that_underflows_has_its_bounds(x, c, z, at):
                 )
 
 
+def _without_the_climb(monkeypatch):
+    """The search alone, as where the climb along the region's edge that is
+    made before it has no answer."""
+    from surpyval.univariate import _edge_climb
+
+    monkeypatch.setattr(_edge_climb, "highest", lambda *args: None)
+
+
 def _model():
     x, c, Z = _data(3, "cloglog")
     return DiscreteTimeRegression.fit(x, Z, c, baseline="log"), Z[:1]
@@ -216,6 +224,7 @@ def test_the_upper_side_goes_on_from_another_corner(monkeypatch):
         seen.append(1)
         return others(self, *args)
 
+    _without_the_climb(monkeypatch)
     monkeypatch.setattr(module, "_held", missing)
     monkeypatch.setattr(corners, "_other_corners", tried)
     np.testing.assert_allclose(
@@ -237,6 +246,7 @@ def test_a_side_not_solved_warns_where_it_is_asked_for(monkeypatch):
             return start, -np.inf
         return held(ll_of, fisher, g, t, start)
 
+    _without_the_climb(monkeypatch)
     monkeypatch.setattr(module, "_held", failing)
     ask = {"method": "lr", "alpha_ci": 0.1}
     for on, bound in (("Hf", "upper"), ("ff", "upper"), ("sf", "lower")):

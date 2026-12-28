@@ -48,7 +48,9 @@ def test_a_flat_fit_is_taken_to_its_maximum():
     m = surv.Normal.fit([44, 49, 21, 71], c=[-1, -1, 1, 1])
     assert m.maximum == "verified"
     assert m.maximum_gap <= PROVEN_WITHIN
-    assert m.params == pytest.approx([46.3000, 1007.375], rel=1e-5)
+    # (the root of the two slopes in 50 digits, by mpmath)
+    exact = [46.302599010302053, 1007.3641761091682]
+    assert m.params == pytest.approx(exact, rel=1e-8)
 
 
 def test_a_maximum_far_out_is_not_taken_for_a_run_off():
@@ -482,12 +484,13 @@ def test_a_formula_and_a_fit_with_nothing_to_estimate_are_exact():
 @pytest.mark.parametrize(
     "fit",
     [
-        lambda x, c: surv.Gamma.fit(x, c=c),
+        lambda x, c: surv.Gamma.fit(x, c=c, tl=1.0),
         lambda x, c: surv.Weibull.fit(x, c=c, lfp=True, tl=1.0),
         lambda x, c: surv.Weibull.fit(x, c=c, offset=True),
-        lambda x, c: surv.Weibull.fit(x, c=c, tr=99.0),
-        lambda x, c: surv.Weibull.fit(x, c=c, hr=2.0),
-        lambda x, c: surv.Weibull.fit(x, how="MPS"),
+        lambda x, c: surv.Gamma.fit(x, c=c, tr=99.0),
+        lambda x, c: surv.Gamma.fit(x, hr=2.0),
+        lambda x, c: surv.Gamma.fit(x, how="MPS"),
+        lambda x, c: surv.Weibull.fit(x, how="MPS", offset=True),
         lambda x, c: surv.Weibull.from_params([3, 2]),
     ],
 )

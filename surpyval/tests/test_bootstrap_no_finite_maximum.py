@@ -306,9 +306,11 @@ def test_a_distribution_parameter_running_off_has_no_value():
             )
         assert np.isnan(mu).all()
         # The ExpoWeibull whose profile rises with beta without end
-        # (#584): mu, which moves with it, is missing too
+        # (#584): mu, which moves with it, is missing too. (These lives are
+        # proven to have no maximum, and refused: the fit made all the same)
         x = np.random.default_rng(5).weibull(2, 50) * 100
-        expo = sp.ExpoWeibull.fit(x)
+        with fit_anyway():
+            expo = sp.ExpoWeibull.fit(x)
         assert set(expo._runaway) == {"alpha", "beta", "mu"}
         assert all(np.isnan(v) for v in expo._runaway.values())
         # A fit with a maximum records none
@@ -559,7 +561,9 @@ def test_a_shape_coefficient_that_separates_enters_at_its_limit():
     t[Z == 1] = 5.0
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = sp.WeibullDistributional.fit(t, Z[:, None])
+        # (a fit asked for refuses such data)
+        with fit_anyway():
+            model = sp.WeibullDistributional.fit(t, Z[:, None])
     assert model.maximum == "no finite maximum"
     k = model.k_dist
     names = model.parameter_names
@@ -843,6 +847,7 @@ def test_a_weighted_fit_is_told_to_use_its_wald_bound():
     assert np.isnan(alpha).all()
 
 
+@fit_anyway()
 def test_an_offset_run_down_is_missing_and_one_on_the_first_failure_kept():
     # An offset LogNormal on symmetric data runs its offset down without
     # end: every parameter missing. A Weibull offset whose profile rises

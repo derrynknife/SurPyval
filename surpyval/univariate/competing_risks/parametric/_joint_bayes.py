@@ -33,8 +33,11 @@ grid's lattice), so the window's integral is taken afresh at each point,
 on the cause's own probability scale :math:`p = F_k(u)` at that point's
 parameters, where the integrand is the other causes' survival
 (bounded by 1): a 48-point Gauss-Legendre rule with its nodes gathered at
-both ends, as the Bayesian incidence's draws are taken. A window too far
-in the cause's tail for that scale to resolve is integrated in time.
+both ends, as the Bayesian incidence's draws are taken. Where those nodes do
+not follow the other causes' survival (it falls from 1 to 0 between two of
+them, as where another cause comes long before this one), or the window is
+too far in the cause's tail for that scale, the point is taken again with
+the nodes where the chance is (:func:`_where_the_chance_is`).
 """
 
 from __future__ import annotations
@@ -47,6 +50,12 @@ import numpy.typing as npt
 from surpyval.bayes.prior import JointPrior, PriorSpec
 from surpyval.bayes.target import Target
 from surpyval.serialisation import to_native
+from surpyval.univariate.competing_risks._given_entry import (
+    CauseLife,
+    Rows,
+    far_rows,
+    parts_of,
+)
 from surpyval.univariate.competing_risks.labels import label_from_native
 from surpyval.univariate.competing_risks.parametric import (
     _interval_likelihood as joint,
@@ -54,13 +63,38 @@ from surpyval.univariate.competing_risks.parametric import (
 from surpyval.utils.warnings import ignoring_warnings
 
 #: The rule on a window's probability scale (nodes gathered at both
-#: ends by ``p = 3 v^2 - 2 v^3``), and on its time scale.
+#: ends by ``p = 3 v^2 - 2 v^3``).
 _V, _W = np.polynomial.legendre.leggauss(48)
 _V = 0.5 * (_V + 1.0)
 _P_NODES = 3 * _V**2 - 2 * _V**3
 _P_WEIGHTS = 0.5 * _W * 6 * _V * (1 - _V)
-_T_NODES = _V
-_T_WEIGHTS = 0.5 * _W
+#: The rule is kept where the others' cumulative hazard rises by no more
+#: than the first of these between two of its nodes that count (hold more
+#: than ``_COUNTS`` of the integral): it is then right to about 1e-5 or
+#: better, over 80,000 windows of four laws. Past the second it is not used,
+#: and between them the one passes into the other, so that the likelihood
+#: has no jump for a curvature by differences to meet. (Beside a cause that
+#: starts steeply at an age of 0, a Normal or a Gumbel, whose window runs on
+#: below 0, can be off by up to 5e-3 with the rule kept: the others' hazard
+#: leaps in the middle of the window.)
+_STEPS = (0.3, 0.5)
+_COUNTS = 1e-9
+#: The rule is kept where the window holds more of the cause's probability
+#: by its end than this
+_THIN = 1e-8
+#: What lies this far below the top of the integrand, in logs, is left out
+_DEEP = 45.0
+#: The panels, as shares of the way from the integrand's top to where that
+#: is so: finer next to the top, on either side. (On the way up to it a
+#: LogLogistic beside another can be all but level over tens of units, and
+#: then falls within one)
+_LEFT = np.r_[
+    np.arange(12.0, 0.0, -1.0) / 12.0, 2.0 ** -np.arange(4.0, 11.0), 0.0
+]
+_RIGHT = np.r_[0.0, 2.0 ** -np.arange(8.0, -1.0, -1.0)]
+_PANEL_X, _PANEL_W = np.polynomial.legendre.leggauss(12)
+#: Windows a block of :func:`_where_the_chance_is`.
+_WINDOWS = 8192
 #: Parameter points a block of the vectorised likelihood.
 _BLOCK = 2048
 
@@ -110,35 +144,132 @@ def window_log_probability(
     width = Pb - Pa  # (N, R)
 
     def others(u: npt.NDArray) -> npt.NDArray:
+        """The cumulative hazard of the other causes."""
         H = np.zeros(u.shape)
         for j, d in enumerate(dists):
             if j != i:
                 H = H + _H(d, los[j], u, [q[:, :, None] for q in params[j]])
-        return np.exp(-H)
+        return H
 
     # On the cause's probability scale: int_{Pa}^{Pb} S_others(F^-1(p)) dp.
     P = Pa[..., None] + width[..., None] * _P_NODES  # (N, R, 48)
     with np.errstate(all="ignore"):
         U = np.asarray(dist.qf(np.clip(P, 0.0, 1.0), *p_i), dtype=float)
-    g = others(U)
+    # (a probability that rounds to 1 has no quantile but infinity)
+    U = np.where(np.isposinf(U), b[..., None], U)
+    ahead = np.where(from_start, lo_i, a)[..., None]
+    H = others(np.concatenate([ahead * np.ones((len(U), 1, 1)), U], axis=2))
+    g = np.exp(-H[..., 1:])
     g = np.where(np.isfinite(g), g, 0.0)
-    on_p = width * np.sum(g * _P_WEIGHTS, axis=-1)
-    # A window the probability scale cannot resolve: in time,
-    # int_a^b f_i(u) S_others(u) du.
-    coarse = ~(width > 1e-13 * np.maximum(Pb, 1e-300))
-    out = np.where(coarse, 0.0, on_p)
-    if coarse.any():
-        start = np.where(from_start, np.maximum(lo_i, b - 1.0), a)
-        start = np.broadcast_to(start, coarse.shape)
-        bb = np.broadcast_to(b, coarse.shape)
-        T = start[..., None] + (bb - start)[..., None] * _T_NODES
-        with np.errstate(all="ignore"):
-            f = np.asarray(dist.df(T, *p_i), dtype=float)
-        f = np.where(np.isfinite(f), f, 0.0)
-        on_t = (bb - start) * np.sum(f * others(T) * _T_WEIGHTS, axis=-1)
-        out = np.where(coarse, on_t, out)
+    parts = g * _P_WEIGHTS
+    share = np.sum(parts, axis=-1)
+    out = width * share
+    # Whether the rule followed the others' survival: no large step next to
+    # a node that counts
+    counts = parts > _COUNTS * share[..., None]
+    counts[..., 1:] |= counts[..., :-1]
     with np.errstate(all="ignore"):
-        return np.where(out > 0, np.log(np.where(out > 0, out, 1.0)), -np.inf)
+        steps = np.where(counts, np.diff(H, axis=-1), 0.0)
+        part = np.max(steps, axis=-1) - _STEPS[0]
+        part = np.clip(part / (_STEPS[1] - _STEPS[0]), 0.0, 1.0)
+        part = part**2 * (3.0 - 2.0 * part)
+        part[~((share > 0) & (width > _THIN * Pb))] = 1.0
+        out = np.where(out > 0, np.log(np.where(out > 0, out, 1.0)), -np.inf)
+    again = np.flatnonzero(~(part == 0) & (Pb > 0))
+    a, b = (np.broadcast_to(v, part.shape) for v in (a, b))
+    from_start = np.broadcast_to(from_start, part.shape)
+    for first in range(0, again.size, _WINDOWS):
+        at = np.unravel_index(again[first : first + _WINDOWS], part.shape)
+        columns = [[q[at[0], 0] for q in p] for p in params]
+        for start in (True, False):
+            some = from_start[at] == start
+            if some.any():
+                rows = tuple(k[some] for k in at)
+                found = _where_the_chance_is(
+                    i,
+                    None if start else a[rows],
+                    b[rows],
+                    dists,
+                    los,
+                    [[q[some] for q in p] for p in columns],
+                )
+                w, old = part[rows], out[rows]
+                with np.errstate(all="ignore"):
+                    mixed = (1.0 - w) * old + w * found
+                out[rows] = np.where(w < 1.0, mixed, found)
+    return out
+
+
+def _where_the_chance_is(
+    i: int,
+    a: npt.NDArray | None,
+    b: npt.NDArray,
+    dists: list,
+    los: list,
+    params: list,
+) -> npt.NDArray:
+    """
+    :func:`window_log_probability` for one window a parameter point, each
+    parameter a value a window, with the nodes about the top of the
+    integrand.
+
+    With no start ``a`` the integral is over the log of the cause's own
+    probability, and else over the log of the time since ``a``: there the
+    integrand has one top, with a width that can be seen, however far below
+    the window's end that is. The top, and the points on either side of it
+    past which nothing counts, are found by a search on a grid that is
+    narrowed, and the panels are set from them.
+    """
+    dist, every = dists[i], np.arange(b.size)[:, None]
+    own = [q[:, None] for q in params[i]]
+    b = b[:, None]
+
+    def logs(s: npt.NDArray) -> npt.NDArray:
+        """The log of the integrand."""
+        if a is None:
+            end = np.asarray(dist.ff(b, *own), dtype=float)
+            u = np.asarray(dist.qf(np.minimum(end * np.exp(s), 1.0), *own))
+            u = np.where(np.isposinf(u), b, u)
+            out = np.log(end) + s
+        else:
+            begin = a[:, None]
+            u = begin + (b - begin) * np.exp(s)
+            out = np.asarray(dist.log_df(u, *own), dtype=float)
+            out = out + np.log(b - begin) + s
+        for j, d in enumerate(dists):
+            if j != i:
+                out = out - _H(d, los[j], u, [q[:, None] for q in params[j]])
+        return np.where(np.isnan(out), -np.inf, out)
+
+    with np.errstate(all="ignore"):
+        low, high = np.full(b.shape, -690.0), np.zeros(b.shape)
+        for size in (65,) + (9,) * 9:
+            s = low + (high - low) * np.linspace(0.0, 1.0, size)
+            values = logs(s)
+            k = np.argmax(values, axis=1)[:, None]
+            low = s[every, np.maximum(k - 1, 0)]
+            high = s[every, np.minimum(k + 1, size - 1)]
+        top, peak = values[every, k], s[every, k]
+        ends = []
+        for end in (-690.0, 0.0):
+            near, far = peak, np.full(b.shape, end)
+            for size in (17,) + (9,) * 5:
+                s = near + (far - near) * np.linspace(0.0, 1.0, size)
+                gone = logs(s) < top - _DEEP
+                gone[:, -1] = True
+                k = np.argmax(gone, axis=1)[:, None]
+                near, far = s[every, np.maximum(k - 1, 0)], s[every, k]
+            ends.append(far - peak)
+        left, right = peak + ends[0] * _LEFT, peak + ends[1] * _RIGHT
+        edges = np.concatenate([left, right[:, 1:]], axis=1)
+        half = 0.5 * np.diff(edges, axis=1)[:, :, None]
+        s = edges[:, :-1, None] + half * (1.0 + _PANEL_X)
+        values = logs(s.reshape(b.size, -1)).reshape(s.shape)
+        total = np.sum(
+            np.exp(values - top[:, :, None]) * half * _PANEL_W, (1, 2)
+        )
+        found = top[:, 0] + np.log(total)
+    return np.where(np.isfinite(top[:, 0]), found, -np.inf)
 
 
 class JointCompetingRisksTarget(Target):
@@ -281,7 +412,54 @@ class JointCompetingRisksTarget(Target):
                         data.index_unknown,
                     )
                 )
+        far, values = self._given_entry(theta)
+        if far.any():
+            # (such a row has its entry in it)
+            out = [
+                (np.where(far[:, of], values[:, of], v), n, of)
+                for v, n, of in out
+            ]
+            if entry is not None:
+                v, n, of = entry
+                entry = (np.where(far[:, of], 0.0, v), n, of)
         return out, entry
+
+    def _given_entry(
+        self, theta: npt.NDArray
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """Which rows lie so far out at each parameter point that they are
+        taken given the unit was alive at their start (``_given_entry``),
+        and the log-likelihood of those a unit: both ``(N, rows)``."""
+        points, data = len(theta), self.prepared
+        size = data.n_rows
+        rows = Rows(*(np.tile(v, points) for v in data.table))
+
+        def life(dist: Any, lo: float, s: slice) -> CauseLife:
+            def at(name: str) -> Any:
+                def of(x: npt.NDArray, by: npt.NDArray) -> npt.NDArray:
+                    p = theta[by // size, s].T
+                    inside = np.isfinite(x) & (x > lo)
+                    safe = np.where(
+                        inside, x, lo + 1.0 if np.isfinite(lo) else 0.0
+                    )
+                    found = np.asarray(getattr(dist, name)(safe, *p), float)
+                    return np.where(inside, found, 0.0)
+
+                return of
+
+            return CauseLife(at("Hf"), at("hf"))
+
+        lives = [life(*v) for v in zip(self.dists, data.los, self.slices)]
+        values = np.zeros(size * points)
+        with np.errstate(all="ignore"):
+            far = far_rows(lives, rows, points)
+            every = np.flatnonzero(far)
+            for start in range(0, every.size, _BLOCK):
+                these = np.zeros(far.size, dtype=bool)
+                these[every[start : start + _BLOCK]] = True
+                for by, part in parts_of(lives, rows, these):
+                    values[by] += part
+        return far.reshape(points, size), values.reshape(points, size)
 
     def log_lik(self, theta: npt.NDArray) -> npt.NDArray:
         theta = np.atleast_2d(np.asarray(theta, dtype=float))

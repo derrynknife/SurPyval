@@ -224,11 +224,14 @@ def warn_no_search_from_the_boundary(
 class _Limits:
     """``H`` and ``h`` at the observed points, less the share ``left`` of
     the baseline's, as the constraints of the search, and their derivatives
-    in the parameters."""
+    in the parameters. A baseline hazard that is infinite (a Weibull's at 0
+    with a shape below 1) leaves no limit there: its constraint is 1, met
+    whatever the coefficients."""
 
     def __init__(self, fitter: Any, data: Any, left: float = 0.0) -> None:
         self.k = int(fitter.k_dist)
         self.keep = 1.0 - left
+        self.start = float(fitter.dist.support[0])
         self.parts = []
         for x, Z, observed in fitter._observed_points(data):
             x = onp.asarray(x, dtype=float).ravel()
@@ -245,14 +248,26 @@ class _Limits:
             self.keep * onp.asarray(f(x, *base), dtype=float) + A @ beta
             for f, x, A in self.parts
         ]
-        return onp.concatenate(out)
+        found = onp.concatenate(out)
+        return onp.where(onp.isposinf(found), 1.0, found)
 
     def slope(self, params: npt.NDArray) -> npt.NDArray:
         base = params[: self.k]
         rows = []
         for f, x, A in self.parts:
-            of_base = self.keep * _in_the_parameters(f, x, base)
-            rows.append(onp.hstack([of_base, A]))
+            # (at the start of the support by itself: a formula's derivative
+            # there can be 0 log 0, which is 0, and would be every row's)
+            first = x == self.start
+            of_base = onp.zeros((x.size, self.k))
+            for rows_of in (first, ~first):
+                if rows_of.any():
+                    of_base[rows_of] = self.keep * _in_the_parameters(
+                        f, x[rows_of], base
+                    )
+            of_base[first] = onp.nan_to_num(of_base[first], nan=0.0)
+            row = onp.hstack([of_base, A])
+            row[onp.isposinf(onp.asarray(f(x, *base), dtype=float))] = 0.0
+            rows.append(row)
         return onp.vstack(rows)
 
     def bend(self, params: npt.NDArray, by: npt.NDArray) -> npt.NDArray:
@@ -264,17 +279,21 @@ class _Limits:
         for f, x, _ in self.parts:
             w = by[at : at + x.size]
             at += x.size
-            on = w > 0
-            if not on.any():
-                continue
+            first = x == self.start
+            for on in ((w > 0) & ~first, (w > 0) & first):
+                if not on.any():
+                    continue
 
-            def total(
-                b: Any, f: Any = f, x: Any = x[on], w: Any = w[on]
-            ) -> Any:
-                return self.keep * np.sum(w * f(x, *b))
+                def total(
+                    b: Any, f: Any = f, x: Any = x[on], w: Any = w[on]
+                ) -> Any:
+                    return self.keep * np.sum(w * f(x, *b))
 
-            found = search_derivatives(total, params[: self.k])
-            out[: self.k, : self.k] += onp.nan if found is None else found[0]
+                found = search_derivatives(total, params[: self.k])
+                bent = onp.nan if found is None else found[0]
+                if first[on].all():
+                    bent = onp.nan_to_num(bent, nan=0.0)
+                out[: self.k, : self.k] += bent
         return out
 
 

@@ -142,6 +142,16 @@ one, and by which written theorem (see "Proof of the maximum" in :doc:`Parametri
 .. autoclass:: surpyval.utils.maximum_check.MaximumCheck
    :members:
 
+``model.solution``, on every fitted model, holds what is known of the fit's
+answer as one object.
+
+.. autoclass:: surpyval.utils.solution.Solution
+   :exclude-members: status, gap, exists, measure, optima, n_optima
+
+.. autoclass:: surpyval.utils.solution.Optimum
+
+.. autoclass:: surpyval.utils.solution.OptimaCount
+
 Abstract Base Classes
 ---------------------
 

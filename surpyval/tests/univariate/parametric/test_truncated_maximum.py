@@ -155,9 +155,34 @@ def test_what_the_rows_settle_is_what_the_definition_says():
     assert counts == {True: 3561, False: 5338, None: 3441}
 
 
+def likelihood(rows, law):
+    """Of ranges, exactly, under a law that is the weight of the failures in
+    each stretch between the ages of ``EVERY_ROW``."""
+    ages = sorted({v for row in EVERY_ROW for v in row[:4]})
+
+    def between(start, end):
+        return sum(
+            w
+            for a, b, w in zip(ages, ages[1:], law)
+            if start <= a and b <= end
+        )
+
+    out = Fraction(1)
+    for start, end, tl, tr, _ in rows:
+        out *= Fraction(between(start, end), between(tl, tr))
+    return out
+
+
 def test_each_reason_to_refuse_holds_for_every_row():
     """A law spread ever wider, and ranges that only touch, on every set of
-    one, two and three rows: the reason is checked row by row."""
+    one, two and three rows: the first checked row by row, the second on 300
+    laws, most with nearly all failures in a stretch or two."""
+    rng = np.random.default_rng(20261226)
+    stretches = len({v for row in EVERY_ROW for v in row[:4]}) - 1
+    every_law = [
+        [int(v) for v in 1 + np.floor(10 ** rng.uniform(0, 9, stretches))]
+        for _ in range(300)
+    ]
     wide = touch = 0
     for k in (1, 2, 3):
         for rows in itertools.combinations_with_replacement(EVERY_ROW, k):
@@ -181,14 +206,15 @@ def test_each_reason_to_refuse_holds_for_every_row():
                     if all(explained(row, age) > 0 for row in rows)
                 }
                 shares = [row for row in rows if explained(row, age) == 1]
-                # Neither side can do better than its share ...
-                assert all(row[2:4] == (-INF, INF) for row in shares)
-                assert {age} < {age} | {v for r in shares for v in r[:2]}
-                # ... and some row is always short of it
-                assert len(shares) < len(rows) or any(
-                    np.isfinite(row[:2]).all() for row in shares
-                )
-    assert (wide, touch) == (355, 101)
+                before = sum(row[1] == age for row in shares)
+                after = len(shares) - before
+                assert before and after
+                # No law with failures at every age reaches the shares
+                best = Fraction(before, before + after) ** before
+                best *= Fraction(after, before + after) ** after
+                for law in every_law:
+                    assert likelihood(rows, law) < best, (rows, law)
+    assert (wide, touch) == (355, 420)
 
 
 # A member's likelihood far out, in 60 digits
@@ -1104,7 +1130,7 @@ def test_a_verified_fit_beats_every_law():
             if state == "no finite maximum":
                 assert tm.member_above(dist, data) is None
         seen[state] = seen.get(state, 0) + 1
-    assert seen == {"refused": 70, "passed": 42, "no finite maximum": 9}
+    assert seen == {"refused": 73, "passed": 42, "no finite maximum": 6}
 
 
 #: Family, data, what the refusal says, and the least upper bound of the
@@ -1668,11 +1694,16 @@ TWO_PEAKS = {
 
 @pytest.mark.parametrize("case", TWO_PEAKS)
 def test_a_fit_on_the_lower_of_two_peaks_goes_on_to_the_higher(case):
-    """Each was verified on the lower one."""
+    """Each was verified on the lower one. That one is as near as the data
+    can tell, and is kept and told of (#2390)."""
     name, data, low, high = TWO_PEAKS[case]
     dist = getattr(sp, name)
     model, said = fitted(name, **data)
-    assert passed(model) and not said
+    assert passed(model)
+    assert len(said) == 1 and "nearly as well" in said[0]
+    (other,) = model.other_peaks
+    np.testing.assert_allclose(other.params, low[0], atol=2e-4)
+    assert other.below == pytest.approx(high[1] - low[1], abs=1e-5)
     assert -model.neg_ll() == pytest.approx(high[1], abs=1e-5)
     np.testing.assert_allclose(model.params, high[0], atol=2e-4)
     # Both are peaks: the likelihood is lower all round each
@@ -1832,8 +1863,8 @@ def test_the_way_to_each_law_with_a_hazard_ratio(way, name, hr):
 
 
 def test_a_fit_that_the_look_finds_nothing_above_stays_as_it_is(monkeypatch):
-    # (a LogLogistic's: with late entry a Weibull's and a LogNormal's are
-    # proven, and no look is needed)
+    # (a LogLogistic's, and without its ceiling: a proven fit needs no look)
+    monkeypatch.setattr(mle, "_ceiling_on_the_curve", lambda *args: None)
     rng = np.random.default_rng(20261225)
     lives = 100 * rng.weibull(2, 90)
     entry = rng.uniform(0, 80, 90)
@@ -2020,10 +2051,8 @@ def test_another_window_or_age_is_not_level():
     x, c = [5.0, 5.0, 5.0], [-1, 1, 1]
     # A unit that entered earlier lasted longer than that share has it: no
     # member does as well as failures ever closer to 5
-    with pytest.warns(UserWarning, match="No finite maximum"):
-        model = sp.Weibull.fit(x, c=c, tl=[2.0, 1.0, 2.0])
-    assert model.maximum == "no finite maximum"
-    assert -model.neg_ll() < np.log(1 / 3) + 2 * np.log(2 / 3)
+    with pytest.raises(NoFiniteMaximumError, match="concentrated at 5"):
+        sp.Weibull.fit(x, c=c, tl=[2.0, 1.0, 2.0])
     # The one that failed entered first: some members are above that, and a
     # power law, with that failure before 2, above them all
     with pytest.warns(UserWarning, match="No finite maximum"):

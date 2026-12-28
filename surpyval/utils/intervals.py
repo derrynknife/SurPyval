@@ -167,7 +167,8 @@ class Jet:
     def __sub__(self, other: Jet | float) -> Jet:
         return self + (-other)
 
-    def __mul__(self, other: Jet | float) -> Jet:
+    def __mul__(self, other: Jet | Interval | float) -> Jet:
+        # (an Interval, or a number, does not depend on the parameter)
         if not isinstance(other, Jet):
             return Jet(
                 self.v * other,

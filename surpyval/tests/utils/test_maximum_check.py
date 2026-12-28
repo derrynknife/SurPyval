@@ -13,11 +13,17 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.recurrent import LloydLipow
 from surpyval.serialisation import SerialisableMixin
 from surpyval.tests.conformance.registry import CASES, fitted
 from surpyval.univariate.competing_risks import ParametricCompetingRisks
+from surpyval.univariate.parametric import optimised_fit
 from surpyval.univariate.parametric._maximum_exists import limit_to_beat
 from surpyval.univariate.parametric.distributions.weibull import Weibull_
+from surpyval.univariate.parametric.fitters._truncated_maximum import (
+    best_limit,
+    likelihood_at,
+)
 from surpyval.univariate.regression._fit_skeleton import LogLinearPhi
 from surpyval.univariate.regression.accelerated_life.power import Power_
 from surpyval.univariate.regression.proportional_hazards.proportional_hazards_fitter import (  # noqa: E501
@@ -35,6 +41,7 @@ from surpyval.utils.maximum_check import (
 )
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
+    fit_anyway,
     quiet_maximum_warnings,
 )
 
@@ -83,6 +90,8 @@ def not_proven():
 
 def test_every_entry_of_the_table_can_be_called():
     classes = {case.model_class.rpartition(".")[2] for case in CASES}
+    # (the fits to failures and trials by stage are no case of the suite)
+    classes.add(type(LloydLipow.fit([5, 3, 1], [9, 9, 9])).__name__)
     for entry in PROOFS:
         assert entry.model in classes, f"{entry.model}: no such fitted model"
         assert set(entry.measures) <= set(MEASURES)
@@ -200,7 +209,7 @@ def test_a_model_without_its_data_says_so(plugged):
     "model",
     [
         lambda: sp.Weibull.from_params([10, 2]),
-        lambda: sp.KaplanMeier.fit(X),
+        lambda: sp.NelsonAalen.fit(X),
     ],
 )
 def test_a_model_with_nothing_to_maximise_refuses(model):
@@ -250,6 +259,48 @@ def test_a_proof_needs_a_gap(gap):
 def test_better_parameters_have_to_be_better():
     with pytest.raises(ValueError, match="by must be above 0"):
         MaximumCheck.beaten([1, 2], 0.0)
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+def test_better_parameters_need_not_be_named(plugged):
+    """That there are better ones can be shown where they have no name in the
+    model's own parameters. It is a claim, so it says on what grounds."""
+    with pytest.raises(ValueError, match="why must say"):
+        MaximumCheck.beaten(None, 0.3)
+    better = MaximumCheck.beaten(None, 0.3, "a law nearby is better")
+    model = not_proven()
+    for said in (None, True):
+        plugged(said, better)
+        answer = model.maximum_check()
+        assert (answer.status, answer.params, answer.by) == (
+            "beaten",
+            None,
+            0.3,
+        )
+        assert answer.maximum_exists is said
+        text = repr(answer)
+        assert "better parameter values than the fit's exist, by 0.3" in text
+        assert "argued" in text and "they are not named" in text
+        assert "Better parameters:" not in text
+    # with them, nothing has to be argued
+    named = repr(MaximumCheck.beaten([1, 2], 0.3))
+    assert "not named" not in named and "argued" not in named
+    # saved with a model, and of a model in parts
+    model._proof = better
+    again = sp.from_dict(json.loads(model.to_json()))
+    assert again._proof == better
+    # (parameters that were named are not kept, and that is what is said)
+    model._proof = MaximumCheck.beaten([1, 2], 0.3)
+    once = sp.from_dict(json.loads(model.to_json()))
+    twice = sp.from_dict(json.loads(once.to_json()))
+    for each in (once, twice):
+        text = repr(each._proof)
+        assert "Better parameters: not kept with the saved model" in text
+        assert "not named" not in text and "argued" not in text
+    parts = {"a": better, "b": MaximumCheck.beaten([1, 2], 0.5)}
+    both = mc._checked_parts(parts)
+    assert both.params == {"a": None, "b": [1, 2]} and both.by == 0.8
+    assert mc._checked_parts({"a": better}).params is None
 
 
 def test_a_saved_answer_of_another_kind_is_refused():
@@ -305,7 +356,8 @@ def test_a_proof_made_with_a_fit_by_another_measure_is_kept():
     model = sp.Weibull.fit(X, how="MPS")
     model._proof = MaximumCheck.proven(1e-9, "concave")
     for each in (model, sp.from_dict(json.loads(model.to_json()))):
-        assert each.maximum == "not applicable"
+        # (proven when it was fitted, and not of the likelihood)
+        assert each.maximum == "verified"
         assert each.maximum_exists is True
         answer = each.maximum_check()
         assert (answer.status, answer.gap) == ("proven", 1e-9)
@@ -379,6 +431,7 @@ def test_a_proof_is_of_the_parameters_that_were_proven():
         {"status": "peak", "maximum_exists": False},
         {"status": "peak", "distance": "near"},
         {"status": "beaten"},
+        {"status": "beaten", "by": 0.3, "params": [1, 2]},
         {"status": "none", "maximum_exists": True},
         {"status": "root"},
         {"status": "proven", "maximum_exists": True, "gap": 0.0, "why": 3},
@@ -391,7 +444,7 @@ def test_a_saved_proof_that_is_none_is_refused(entry):
 
 
 def test_a_proof_and_a_quick_answer_are_both_saved():
-    model = sp.Gamma.fit(X, c=[0, 0, 1, 0, 1])
+    model = sp.Hypoexponential.fit(X, c=[0, 0, 1, 0, 1], stages=3)
     model._proof = MaximumCheck.peak(1e-4, region="inside")
     again = sp.from_dict(json.loads(model.to_json()))
     for each in (model, again):
@@ -404,9 +457,15 @@ def test_a_proof_and_a_quick_answer_are_both_saved():
 def test_parts_and_their_measures(plugged):
     x, e = [1, 2, 3, 4, 6, 8], ["a", "b", "a", "b", "a", "b"]
     fit = ParametricCompetingRisks.fit
-    spacings = fit(x, e, dist=sp.Weibull, how="MPS")
-    answer = spacings.maximum_check()
-    assert (answer.status, answer.measure) == ("not known", "MPS")
+    # (proven where every cause is)
+    for dists, status in (
+        ({"a": sp.Weibull, "b": sp.Weibull}, "proven"),
+        ({"a": sp.Weibull, "b": sp.Gamma}, "exists"),
+        ({"a": sp.Gamma, "b": sp.Gamma}, "exists"),
+    ):
+        spacings = fit(x, e, dist=dists, how="MPS")
+        answer = spacings.maximum_check()
+        assert (answer.status, answer.measure) == (status, "MPS")
     plugged(True, measures=("MPS",))
     assert spacings.maximum_exists is True
     mixed = fit(x, e, dist=sp.Weibull)
@@ -538,20 +597,42 @@ PAGE = "Proofs That a Fit Has a Solution: "
 @pytest.mark.parametrize(
     "fit, theorem",
     [
-        (lambda: sp.Weibull.fit(X), PAGE + "Theorems 5 and 6"),
-        (lambda: sp.Gumbel.fit(X, c=[0, 0, 1, 0, 1]), PAGE + "Theorems 5"),
+        # one look at the slopes, where the solved fit ended
+        (lambda: sp.Logistic.fit(X), "proofs/logistic_solved: Theorem 4"),
+        (
+            lambda: sp.LogLogistic.fit(X, c=[0, 0, 1, 0, 1]),
+            "proofs/logistic_solved: Theorem 4",
+        ),
         (lambda: sp.DiscreteWeibull.fit(X), PAGE + "Theorems 5 and 6"),
+        (
+            lambda: sp.DiscreteWeibull.fit(X, c=[0, 0, 1, 0, 1]),
+            PAGE + "Theorems 5 and 6",
+        ),
         # a formula, on complete data
         (lambda: sp.Normal.fit(X), PAGE + "Theorem 1"),
         # start-stop rows of one unit, which cancel
         (
             lambda: sp.Weibull.fit([5, 7, 9], c=[1, 0, 0], tl=[0, 5, 0]),
-            PAGE + "Theorems 5 and 6",
+            "proofs/weibull_one_way: Theorem 4",
         ),
-        # what the page does not cover
-        (lambda: sp.Weibull.fit(X, tl=1), ""),
+        # the one equation for the shape
+        (lambda: sp.Weibull.fit(X), "proofs/weibull_one_way: Theorem 4"),
+        (
+            lambda: sp.Weibull.fit(X, tl=1),
+            "proofs/weibull_direct_late: Theorems 1 and 2",
+        ),
+        (
+            lambda: sp.Weibull.fit([0, *X], zi=True),
+            "proofs/weibull_one_way: Theorem 4; proofs/weibull_direct_late: ",
+        ),
+        # a ceiling over every other law
+        (
+            lambda: sp.Weibull.fit(X, tl=1, tr=30),
+            "proofs/counting_peaks: Theorems 10a, 10b and 11",
+        ),
+        # what the pages do not cover
+        (lambda: sp.Exponential.fit(X, tl=1), ""),
         (lambda: sp.Weibull.fit(X, fixed={"beta": 2.0}), ""),
-        (lambda: sp.Weibull.fit([0, *X], zi=True), ""),
         (lambda: sp.Exponential.fit(X), ""),
         (lambda: sp.CoxPH.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]]), ""),
     ],
@@ -564,15 +645,78 @@ def test_a_proven_fit_names_its_theorem(fit, theorem):
     assert bool(answer.theorem) == bool(theorem)
     text = repr(answer)
     if theorem:
-        assert f", proven\nA best one exists: yes, proven ({PAGE}The" in text
+        # (the ceiling is for the best one; that there is one is by the rows)
+        by_the_rows = theorem.startswith(PAGE) or theorem.endswith(
+            ("one_way: Theorem 4", "logistic_solved: Theorem 4")
+        )
+        by = PAGE if by_the_rows else "proofs/truncated: "
+        # (with zeros split off, that there is one is not written out)
+        zeros = "; " in theorem
+        there_is = "argued:" if zeros else f"proven ({by}The"
+        assert f", proven\nA best one exists: yes, {there_is}" in text
         assert f"Theorem          : {answer.theorem}\n" in text
-        assert "argued" not in text
+        assert ("argued" in text) is zeros
     else:
         said = "argued: the proof is not written out yet\n"
         assert text.count(said) == 2 and "proven" not in text
 
 
+ADDITIVE = "proofs/additive_distributional: Theorem"
+
+
+@pytest.mark.parametrize("dist", ["Exponential", "Rayleigh"])
+@pytest.mark.parametrize(
+    "rows, there_is",
+    [
+        ({}, " A13"),
+        ({"tl": 1.0}, " A13"),
+        ({"c": [0, 1, 0, 0, 1, 0]}, " A13"),
+        # one found failed at its first look, or a coefficient held: the
+        # words of A13 do not cover it
+        ({"c": [0, -1, 0, 0, 1, 0]}, ""),
+        ({"fixed": {"coef_0": 0.01}}, ""),
+    ],
+)
+def test_an_additive_hazard_names_its_theorems(dist, rows, there_is):
+    x, Z = [3, 5, 8, 9, 12, 15], [0, 1, 0, 1, 0, 1]
+    model = sp.AH(getattr(sp, dist)).fit(x, Z=Z, **rows)
+    answer = model.maximum_check()
+    assert model.maximum == "verified" and model.maximum_exists is True
+    assert answer.theorem == ADDITIVE + " A14"
+    assert answer.exists_theorem == (ADDITIVE + there_is if there_is else "")
+
+
+@pytest.mark.parametrize("dist", ["Exponential", "Rayleigh"])
+@pytest.mark.parametrize(
+    "Z",
+    [
+        # no weights cancel covariates that are all above 0, however small
+        np.array([1, 2, 1.5, 1, 3, 2]),
+        np.array([1, 2, 1.5, 1, 3, 2]) * 1e-9,
+        np.array([1, 2, 1.5, 1, 3, 1e12]),
+    ],
+)
+def test_covariates_that_cannot_cancel_name_no_theorem(dist, Z):
+    model = sp.AH(getattr(sp, dist)).fit([3, 5, 8, 9, 12, 15], Z=Z)
+    assert model.maximum_check().exists_theorem in ("", None)
+
+
+def test_an_additive_hazard_in_a_window_names_its_theorem():
+    x, Z = [3, 5, 8, 9, 12, 15], [0, 1, 0, 1, 0, 1]
+    answer = sp.ExponentialAH.fit(x, Z=Z, tr=20).maximum_check()
+    assert answer.theorem.startswith(ADDITIVE + " A15; ")
+    assert answer.exists_theorem == ADDITIVE + " A16"
+    # (early on the whole by its weights alone)
+    late = dict(x=[2, 8, 8, 3, 4], Z=[0, 0, 0, 1, 1], tr=10)
+    answer = sp.ExponentialAH.fit(**late, w=[9, 1, 1, 1, 1]).maximum_check()
+    assert answer.exists_theorem == ADDITIVE + " A16"
+    # (covariates that name no groups)
+    answer = sp.ExponentialAH.fit(x, Z=[0, 1, 2, 3, 1, 2], tr=30)
+    assert answer.maximum_check().exists_theorem == ""
+
+
 SHARE = "proofs/limited_share: Theorem"
+GAMMA = "proofs/gamma_beta_gompertz: Theorem 18"
 
 
 @pytest.mark.filterwarnings("ignore::UserWarning")
@@ -582,7 +726,8 @@ SHARE = "proofs/limited_share: Theorem"
         # failures and running units: Theorem 6; the condition by family
         ("Normal", [4, 7, 9, 12, 20, 20], [0] * 4 + [1] * 2, " 6", " 1"),
         ("Rayleigh", [4, 7, 9, 12, 20, 20], [0] * 4 + [1] * 2, " 6", " 3"),
-        ("Gamma", [4, 7, 9, 12, 20, 20], [0] * 4 + [1] * 2, " 6", ""),
+        ("Gamma", [4, 7, 9, 12, 20, 20], [0] * 4 + [1] * 2, " 6", GAMMA),
+        ("Gompertz", [4, 7, 9, 12, 20], [0, 0, 0, -1, 1], "", GAMMA),
         # shown by triangles, whose last step is not written out
         ("Weibull", [4, 7, 9, 12, 20, 20], [0] * 4 + [1] * 2, "", " 1"),
         ("Normal", [4, 7, 9, 12, 20], [0, 0, 0, -1, 1], "", " 1"),
@@ -593,13 +738,14 @@ SHARE = "proofs/limited_share: Theorem"
 def test_a_limited_share_names_its_theorems(dist, x, c, fit, there_is):
     model = getattr(sp, dist).fit(x, c=c, lfp=True)
     answer = model.maximum_check()
+    there_is = there_is if there_is == GAMMA else SHARE + there_is
     assert answer.theorem == (SHARE + fit if fit else "") or (
         answer.status == "exists"  # (whose theorem is of there being one)
-        and answer.theorem == SHARE + there_is
+        and answer.theorem == there_is
     )
     by = answer.exists_theorem
     by = answer.theorem if by is None else by
-    assert by == (SHARE + there_is if there_is else "")
+    assert by == there_is
 
 
 def test_a_saved_model_does_not_deny_its_theorem():
@@ -645,7 +791,7 @@ def test_a_model_in_parts_names_the_theorems_of_all_or_none():
     x, e = [1, 2, 3, 4, 6, 8], ["a", "b", "a", "b", "a", "b"]
     model = ParametricCompetingRisks.fit(x, e, dist=sp.Weibull)
     answer = model.maximum_check()
-    assert answer.theorem == PAGE + "Theorems 5 and 6"
+    assert answer.theorem == "proofs/weibull_one_way: Theorem 4"
     assert answer.exists_theorem == PAGE + "Theorems 2 and 3"
     model.models["b"] = sp.Exponential.fit(x)
     answer = model.maximum_check()
@@ -788,9 +934,14 @@ def test_a_law_of_the_users_own_is_not_refused_by_its_name(options):
 
 @pytest.mark.filterwarnings("ignore::UserWarning")
 def test_a_label_alone_does_not_say_that_there_is_none():
-    model = sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])
+    x, Z = [4, 5, 6, 9], [[1], [1], [1], [0]]
+    model = sp.WeibullAH.fit(x, Z=Z, center=True)
     assert model.maximum == "local maximum"
     assert model.maximum_exists is None
+    # (without the centring a theorem covers it, tried in fractions)
+    answer = sp.WeibullAH.fit(x, Z=Z).maximum_check()
+    assert answer.maximum_exists is False
+    assert "additive_distributional: Theorem A11" in repr(answer)
     # an offset's comes from comparing the ages
     x = [11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0]
     assert sp.Weibull.fit(x, offset=True).maximum_exists is False
@@ -891,7 +1042,7 @@ def test_the_list_of_those_read_is_spelled_out():
         assert f"{page}: Theorem {name}" in theorems.READ
     assert "proofs/additive_distributional: Theorem E1" not in theorems.READ
     assert "proofs/semiparametric: Lemma C" in theorems.READ
-    assert "proofs/multistate: Theorem 25" not in theorems.READ
+    assert "proofs/multistate: Theorem 27" not in theorems.READ
     assert theorems.QUOTING <= theorems.READ
 
 
@@ -1000,6 +1151,25 @@ def test_a_law_that_inherits_an_answer_is_not_proven_by_it(name):
         assert ("proven" in repr(model.maximum_check())) <= ours
 
 
+@pytest.mark.parametrize("what", ["law", "parameters"])
+def test_a_fit_changed_by_hand_is_not_saved_as_verified(what):
+    """What was proven is not about the law, or the parameters, that the
+    dictionary has."""
+    model = sp.Weibull.fit(X)
+    before = model.to_dict()
+    assert before["maximum"] == "verified" and "maximum_gap" in before
+    if what == "law":
+        model.dist = _users(sp.Weibull)
+    else:
+        model.params = [1.0, 9.0]
+    saved = model.to_dict()
+    assert saved["maximum"] == "not proven" and "maximum_gap" not in saved
+    assert model.maximum_check().status != "proven"
+    # (that there is a best answer is about the data and the law alone)
+    assert saved.get("maximum_exists") is model.maximum_exists
+    assert model.maximum_exists is (None if what == "law" else True)
+
+
 # Ten units with a covariate, and one beside it that the data cannot tell
 T = [4, 7, 9, 12, 15, 20, 3, 8, 11, 6]
 T_C = [0, 0, 1, 0, 0, 1, 0, 0, 0, 1]
@@ -1089,6 +1259,136 @@ def test_every_fitter_tells_a_class_of_the_users_own_apart():
     assert left == NOT_TOLD_APART
 
 
+#: A chance of failure that hardly rises with age: the best Gompertz is
+#: above a constant one by less than a double can tell
+LEVEL = {"x": [27, 28, 29], "c": [1, -1, 1], "n": [7, 32, 28]}
+#: The default start ends in the Geometric limit, 2e-4 below the best
+SHORT = {
+    "x": [2, 9, 15, 16, 20, 27],
+    "c": [1, 0, 0, 1, 0, 1],
+    "n": [1, 23, 1, 7, 7, 34],
+}
+
+
+def test_no_fit_denies_a_best_answer_that_is_shown_to_exist():
+    with pytest.warns(UserWarning, match="There is a best answer") as said:
+        model = sp.Gompertz.fit(**LEVEL)
+    assert len(said) == 1 and "No finite maximum" not in str(said[0].message)
+    assert "no other start that was tried" in str(said[0].message)
+    assert model.maximum == "unverified" and model.maximum_exists is True
+    assert "no other start that it tried" in model.maximum_check().why
+    # its curvature is no better than that of one with no finite maximum
+    again = sp.from_dict(json.loads(json.dumps(model.to_dict())))
+    for each in (model, copy.deepcopy(model), again):
+        assert each.maximum == "unverified" and each.maximum_exists is True
+        with pytest.warns(UserWarning, match="did not reach the maximum"):
+            assert np.isnan(each.param_cb("rate")).all()
+    saved = {**model.to_dict(), "stopped_short": "by a mile"}
+    with pytest.raises(ValueError, match="'stopped_short' must be one of"):
+        sp.from_dict(saved)
+    # (a refit whose caller reads its label ends as it did)
+    with quiet_maximum_warnings():
+        assert sp.Gompertz.fit(**LEVEL).maximum == "no finite maximum"
+
+
+def test_a_best_answer_that_exists_is_looked_for_from_other_starts():
+    with quiet_maximum_warnings():
+        stopped = sp.BetaGeometric.fit(**SHORT)
+    assert stopped.maximum == "no finite maximum"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.BetaGeometric.fit(**SHORT)
+    assert model.maximum == "verified" and model.maximum_exists is True
+    assert model.neg_ll() < stopped.neg_ll() - 1e-4
+
+
+def test_the_best_is_looked_for_by_the_data_too():
+    """The search ends at a shape of -18625, 0.30 below the best, and no
+    start about that is of use. (The ceiling over the shape proves the one
+    found.)"""
+    ages, n = [27, 23, 2, 1, 6, 16], [33, 28, 34, 21, 25, 1]
+    model = sp.Gompertz.fit(ages, c=[1, 1, -1, 1, 1, -1], n=n)
+    assert model.maximum == "verified"
+    assert model.neg_ll() == pytest.approx(78.9931, abs=1e-4)
+    assert model.params == pytest.approx([-2.28266, 0.65833], rel=1e-3)
+
+
+def test_a_likelihood_that_is_rounding_is_no_better_answer(monkeypatch):
+    """Seen through a window far from it, a narrow Gumbel's chance is 0 / 0
+    in doubles, and its log-likelihood came out at 0: it is -297."""
+    ages = {"x": [3, 3, 4, 20], "c": [1, -1, -1, -1], "tl": [0, 0, 0, 18]}
+    ages["n"] = [11, 33, 13, 11]
+    # (there is none, as the rows only touch at 3: no member is above the law
+    # that the family tends to. By a rounded likelihood one was, by 0.0006)
+    with pytest.raises(NoFiniteMaximumError, match="only touch"):
+        sp.Gumbel.fit(**ages)
+    with fit_anyway(), pytest.warns(UserWarning, match="No finite maximum"):
+        model = sp.Gumbel.fit(**ages)
+    assert model.maximum == "no finite maximum"
+    assert model.maximum_exists is False
+
+    # and were there one, the search from other starts would not take the 0
+    def yes(self):
+        self.answer = True
+        return True
+
+    monkeypatch.setattr(optimised_fit._BestExists, "__call__", yes)
+    with (
+        fit_anyway(),
+        pytest.warns(UserWarning, match="no other start that was tried"),
+    ):
+        model = sp.Gumbel.fit(**ages)
+    assert model.maximum == "unverified"
+    # (it is level with the limit, and no higher)
+    data = sp.SurpyvalData(**ages)
+    limit = best_limit(sp.Gumbel, data).log_likelihood
+    assert limit - 1e-6 < -model.neg_ll() < limit
+    assert likelihood_at(sp.Gumbel, data, model.params) < limit
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize("name", ["Logistic", "GumbelLEV", "Normal", "Gumbel"])
+def test_the_search_from_other_starts_takes_every_kind_of_row(
+    name, monkeypatch
+):
+    """The family's own start is of failures at known ages alone: a Logistic
+    refused left censored rows, and a Normal data without a failure at a
+    known age, in place of the fit."""
+
+    def yes(self):
+        self.answer = True
+        return True
+
+    monkeypatch.setattr(optimised_fit._BestExists, "__call__", yes)
+    law = getattr(sp, name)
+    for data in (
+        dict(x=[3, 3, 4, 20], c=[1, -1, -1, -1], tl=[0, 0, 0, 18]),
+        dict(x=[5, 6, 9, 2], c=[1, 1, 1, -1], tl=[4, 4, 8, 0]),
+    ):
+        with fit_anyway():
+            assert law.fit(**data).maximum == "unverified"
+    ranges = [[3, 5], [4, 9], [2, 2], [8, 8]]
+    for c in ([2, 2, 1, -1], [2, 2, 0, 1], [2, 2, -1, -1]):
+        starts = law._starts_by_data(sp.SurpyvalData(ranges, c))
+        assert len(starts) == 9 and np.isfinite(starts).all()
+
+
+def test_a_higher_fit_that_fails_its_checks_says_that_it_stopped_short(
+    monkeypatch,
+):
+    monkeypatch.setattr(optimised_fit, "PASSED_CHECKS", ())
+    with pytest.warns(UserWarning, match="this fit stopped short") as said:
+        model = sp.BetaGeometric.fit(**SHORT)
+    assert model.maximum == "unverified"
+    named = str(said[0].message).partition("near init=")[2].rstrip(".")
+    monkeypatch.undo()
+    better = sp.BetaGeometric.fit(**SHORT, init=json.loads(named))
+    assert better.maximum == "verified"
+    assert better.neg_ll() < model.neg_ll() - 1e-4
+    assert model.to_dict()["stopped_short"] == "short"
+    assert "stopped short of it" in model.maximum_check().why
+
+
 def _own(name):
     law = type(getattr(sp, name))
     return type("Mine", (law,), {"__module__": "mine"})(name)
@@ -1144,6 +1444,9 @@ LAWS = [
 @pytest.mark.parametrize("which", NONE_OR_DOUBT)
 @pytest.mark.parametrize("name", LAWS)
 def test_a_users_own_law_is_never_silent_where_ours_is_not(name, which, share):
+    """("MLE Failed" counts: it says that the numbers are where the search
+    began, and so no estimate.)"""
+
     def outcome(law):
         data = {k: np.array(v, float) for k, v in NONE_OR_DOUBT[which].items()}
         for key in {"x", "tl", "tr"} & set(data):
@@ -1155,7 +1458,8 @@ def test_a_users_own_law_is_never_silent_where_ours_is_not(name, which, share):
             except ValueError as refusal:
                 return None, type(refusal), str(refusal)
         texts = [str(w.message) for w in said]
-        told = [t for t in texts if "maximum" in t]
+        failed = "MLE Failed; returning the optimiser's starting point"
+        told = [t for t in texts if "maximum" in t or t.startswith(failed)]
         return model, None, " ".join(told)
 
     _, refused, said = outcome(getattr(sp, name))
@@ -1421,3 +1725,42 @@ def test_a_coefficient_that_the_user_changes_is_seen():
             if not in_place:
                 model.beta = beta
             assert mc.changed(model), (at, value, in_place)
+
+
+@pytest.mark.parametrize("how", ["MPS", "MSE", "MPP", "MOM"])
+@pytest.mark.parametrize(
+    "state, gap", [("not applicable", None), ("verified", 1e-9)]
+)
+def test_another_measure_is_never_called_the_likelihood(how, state, gap):
+    """Whatever ``maximum`` says of the fit: one by spacings can be proven the
+    highest, by a theorem that is not about the likelihood."""
+    model = sp.Weibull.fit(X, how=how)
+    model.maximum, model.maximum_gap = state, gap
+    by_likelihood = sp.Weibull.fit(X).maximum_check()
+    assert "Theorem" in by_likelihood.theorem
+    assert mc.measure_of(model) == how
+    answer = model.maximum_check()
+    assert answer.measure == how
+    assert MEASURES[how] in str(answer)
+    # Its theorems are those of the other measures
+    assert model.maximum_exists is True
+    # (``None``: that of the answer itself)
+    for named in (answer.theorem, answer.exists_theorem or answer.theorem):
+        assert not named or named.startswith("proofs/other_measures: ")
+    assert answer.exists_theorem or answer.theorem
+
+
+def test_the_best_of_some_is_said_to_be_that():
+    """A fit that is proven the best of some values only, with others held."""
+    some = "every baseline with these coefficients"
+    of_some = dataclasses.replace(
+        MaximumCheck.proven(1e-9, exists=None), region=some
+    )
+    said = repr(of_some)
+    assert f"the fit is the best of {some}, within 1e-09" in said
+    assert "A best one exists: not known" in said
+    assert "The highest" not in said
+    of_all = MaximumCheck.proven(1e-9)
+    both = mc._checked_parts({"a": of_some, "b": of_all})
+    assert (both.status, both.region) == ("proven", some)
+    assert both.maximum_exists is None
