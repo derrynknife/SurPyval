@@ -16,6 +16,7 @@ functions, and its own ``fit`` signature and docstring, which call
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable
 from typing import Any
 
@@ -352,7 +353,8 @@ class LogLinearRegressionFitter(
                 w,
                 options["reg_model"],
             )
-        return fit_log_linear(
+        fit = functools.partial(
+            fit_log_linear,
             self,
             x,
             Z,
@@ -366,3 +368,12 @@ class LogLinearRegressionFitter(
             kind=self._penalised_kind,
             **options,
         )
+        moved: list = []
+        try:
+            return fit(moved=moved)
+        except (TypeError, ValueError, ArithmeticError):
+            if not moved:
+                raise
+        # (what a second search found cannot be made a model of, its baseline
+        # at Z = 0 being beyond floating point, say: the first's answer)
+        return fit()
