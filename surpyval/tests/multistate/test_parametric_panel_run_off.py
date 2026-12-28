@@ -16,14 +16,24 @@ import warnings
 import numpy as np
 import pytest
 
-from surpyval import Exponential, ExponentialPH, Weibull
+from surpyval import (
+    CustomDistribution,
+    Exponential,
+    ExponentialPH,
+    Weibull,
+    WeibullAFT,
+    WeibullPH,
+)
 from surpyval.multistate import (
     ParametricPanelMultiState,
     ParametricPanelMultiStateRegression,
     TransitionMatrix,
     parametric_panel,
 )
-from surpyval.multistate.parametric_panel import observed_moves
+from surpyval.multistate.parametric_panel import (
+    _the_lost_rates,
+    observed_moves,
+)
 from surpyval.tests.multistate.test_parametric_panel_bootstrap import (
     ID,
     _draws,
@@ -364,3 +374,87 @@ def test_the_hessian_past_what_a_law_can_be():
     with np.errstate(all="ignore"):
         cov = _conditional_cov(Joint, held, neg_ll)
     assert np.all(np.isnan(cov))
+
+
+def test_a_run_off_whose_rates_are_lost_has_a_likelihood():
+    """The end of a search in which 0 -> 2 ran off to alpha 1.7e301 and beta
+    1.8e-28, where beta / alpha is 0 and the Weibull hazard's product not a
+    number. Its cumulative hazard is 1 from the first moment on, so a grid can
+    be planned there, and the fit goes on; it was refused as a law that is not
+    defined."""
+    i = [0, 0, 1, 1, 1, 1, 2, 2, 2, 3, 3]
+    x = [0, 0.39, 0, 1.56, 1.88, 2.6, 0, 12.11, 12.55, 0, 0.16]
+    s = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 2]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        fit = ParametricPanelMultiState.fit(
+            x,
+            s,
+            i=i,
+            transitions=[(0, 1), (1, 0), (0, 2), (1, 2)],
+            dist=Exponential,
+        )
+    lik = fit._likelihood(fit._panel, [Weibull] * 4, "forward")
+    laws = [
+        Weibull.from_params(p)
+        for p in (
+            [5.9e-177, 0.014],
+            [1.13e-29, 0.081],
+            [1.694e301, 1.83e-28],
+            [9.44e6, 1.97e19],
+        )
+    ]
+    with np.errstate(all="ignore"):
+        assert np.isnan(laws[2].hf(3e-20))
+    lik.plan(laws)
+    # (products of matrix exponentials over 20,000 steps, uniform in log
+    # time, give 6.05: they take what jumps at 0 as one step)
+    assert lik.neg_ll(laws) == pytest.approx(6.05, abs=0.05)
+
+
+@pytest.mark.parametrize("regression", [None, WeibullPH, WeibullAFT])
+def test_the_rates_a_weibull_law_lost(regression):
+    """The rates that are not a number are beta / t times the cumulative
+    hazard, and at 0 its limit; every other rate is the law's own."""
+    t = np.array([0.0, 3e-20, 1.0, 5.0])
+    law = Weibull.from_params([3.0, 1.5])
+    Z = np.array([[0.0], [1.0], [1.0], [0.0]])
+    if regression is None:
+        rate, H = law.hf(t), law.Hf
+        have = law
+    else:
+        x = Weibull.qf(np.linspace(0.05, 0.95, 12), 3.0, 1.5)
+        z = (np.arange(12) % 2.0)[:, None]
+        have = regression.fit(x=x, Z=z)
+        rate, H = have.hf(t, Z), lambda at: have.Hf(at, Z[1:])
+    assert _the_lost_rates(have, t, rate, None) is rate
+    found = _the_lost_rates(
+        have,
+        t,
+        np.full(4, np.nan),
+        lambda k: H(t[k]),
+    )
+    np.testing.assert_allclose(found, rate, rtol=1e-12)
+
+
+def test_another_law_not_defined_is_refused_as_before():
+    """A law of the caller's own with no hazard at some times is refused by
+    name; no rate is put in its place."""
+    own = CustomDistribution(
+        "Own",
+        lambda x, a: np.where(x > 1, np.nan, a * x),
+        parameter_names=["a"],
+        bounds=((0, None),),
+        support=(0, np.inf),
+    )
+    model = own.from_params([0.5])
+    t = np.array([0.5, 2.0])
+    rate = np.array([0.5, np.nan])
+    assert _the_lost_rates(model, t, rate, None) is rate
+    i = np.repeat(np.arange(6), 2)
+    x = np.tile([0.0, 3.0], 6)
+    s = np.tile([0, 1, 0, 0], 3)
+    with pytest.raises(ValueError, match="not defined"):
+        ParametricPanelMultiState.fit(
+            x, s, i=i, transitions=[(0, 1)], dist=own
+        )

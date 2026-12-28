@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import warnings
 from dataclasses import replace
-from typing import Any
+from typing import Any, Callable
 
 import numpy as np
 import numpy.typing as npt
@@ -28,6 +28,7 @@ from surpyval.multistate.parametric import (
     _lows,
 )
 from surpyval.serialisation import require_model_tag, stamp_schema, to_native
+from surpyval.univariate.parametric.distributions.weibull import Weibull
 from surpyval.utils.dataframe import fit_from_columns, named_columns
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
@@ -530,6 +531,45 @@ class _Work:
         return self.most is not None and self.calls >= self.most
 
 
+def _the_lost_rates(
+    model: Any,
+    t: npt.NDArray,
+    rates: npt.NDArray,
+    Hf: Callable[[npt.NDArray], npt.NDArray],
+) -> npt.NDArray:
+    """``rates``, the hazards of ``model`` at the times ``t``, with those that
+    a Weibull law lost found from its cumulative hazard (``Hf(k)``, of the
+    times ``t[k]``).
+
+    Where a Weibull law runs off (``alpha`` near 1e300, ``beta`` near 1e-28),
+    ``beta / alpha`` is 0 and the power that it multiplies infinite, so the
+    product is not a number, though the law and its cumulative hazard ``H``
+    are: the hazard is ``beta / t * H``, with proportional hazards and
+    accelerated failure times as without covariates (at 0, infinite with
+    ``beta`` below 1 and 0 above it). Every other law's ``nan`` is kept, and
+    refused by who asked."""
+    lost = np.flatnonzero(np.isnan(rates) & (t >= 0))
+    if not lost.size:
+        return rates
+    if getattr(model, "dist", None) is not Weibull:
+        return rates
+    kind = getattr(model, "kind", None)
+    if kind is None:
+        plain = model.gamma == 0 and model.lfp_p == 1 and model.f0 == 0
+        if not plain:
+            return rates
+    elif kind not in ("Proportional Hazard", "Accelerated Failure Time"):
+        return rates
+    params = model.params if kind is None else model.dist_params
+    out = rates.copy()
+    beta = float(params[1])
+    later = lost[t[lost] > 0]
+    out[lost] = np.inf if beta < 1 else 0.0
+    # (in this order: beta / t can be past the largest number)
+    out[later] = beta * np.asarray(Hf(later), dtype=float) / t[later]
+    return out
+
+
 def _on_its_grid(
     lik: Any,
     models: list,
@@ -658,7 +698,13 @@ class _PanelFit:
 
         def hazard(m: Any, t: npt.NDArray, rate: bool, p: int) -> Any:
             t = np.asarray(t, dtype=float)
-            return np.asarray(Hf(m, t.ravel(), rows[p], rate)).reshape(t.shape)
+            at, z = t.ravel(), rows[p]
+            out = np.asarray(Hf(m, at, z, rate), dtype=float)
+            if rate:
+                out = _the_lost_rates(
+                    m, at, out, lambda k: Hf(m, at[k], z, False)
+                )
+            return out.reshape(t.shape)
 
         if clock == "reset":
             _check_reset(
@@ -712,7 +758,12 @@ class _PanelFit:
             model: Any, t: npt.NDArray, p: npt.NDArray, rate: bool
         ) -> npt.NDArray:
             f = model.hf if rate else model.Hf
-            return np.asarray(f(t, rows[p]), dtype=float)
+            out = np.asarray(f(t, rows[p]), dtype=float)
+            if rate:
+                out = _the_lost_rates(
+                    model, t, out, lambda k: model.Hf(t[k], rows[p[k]])
+                )
+            return out
 
         return hazard
 
