@@ -495,7 +495,8 @@ def solve(
     if limit.log_likelihood == np.inf:
         why = "the likelihood has no upper limit"
         return Found([], np.inf, False, why, False, np.inf, 0, 0, 0)
-    if limit.log_likelihood == 0.0 and not curve.exact.any():
+    explained = curve.family == _BOTH and limit.log_likelihood == 0.0
+    if explained and not curve.exact.any():
         # (no row of ranges alone adds more than 0, and each member less)
         return Found([], 0.0, True, "", False, 0.0, 0, 0, 0)
     work = _Work(len(curve.n), most)
