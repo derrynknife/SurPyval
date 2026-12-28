@@ -91,7 +91,7 @@ as it is. The variance*
 **Theorem 3.** (Whose mean it has.) *Let the failures be counting processes, no two at one
 time, with intensities* :math:`Y_i e^{\beta' Z_i} \lambda(s)` *given the past, for the one*
 :math:`\lambda` *and the true* :math:`\beta`, *and let the weights and covariates be known just
-before each time and* :math:`w_i / S_0` *be bounded. With* :math:`\beta` *known, the variance of*
+before each time and* :math:`w_i / S_0` *and* :math:`w_i (Z_i - E)` *be bounded. With* :math:`\beta` *known, the variance of*
 :math:`\Lambda(t) - \int_0^t \mathbb 1(S_0 > 0) \lambda\, ds` *is*
 
 .. math::
@@ -111,8 +111,9 @@ the failures. The covariance is the mean of the integral of the products. With o
 :math:`w` it is :math:`w^2 \sum_i Y_i e^{\beta' Z_i} (Z_i - E) = w\, (S_1 - E S_0) = 0`.
 :math:`\blacksquare`
 
-So a weight that goes with a covariate makes the baseline and the coefficients depend on each
-other, and :math:`C` cannot be left out.
+So unequal weights make the baseline and the coefficients depend on each other in a sample,
+since :math:`\sum e_i w_i (Z_i - E)` is then not 0, and on average those that go with a
+covariate do. :math:`C` cannot be left out.
 
 The last ages
 -------------
@@ -179,7 +180,8 @@ What is not proven
 
 **Simulations.** The share of 95% ``log-log`` bounds on the survival at :math:`z = 1` that held
 the true value; hazards of 1 and 2.01 at the two levels of a covariate, some units withdrawn, 300
-to 600 fits for each number. "Independent": log-normal weights. "Telling": weights of 3 and 1 for
+to 600 fits for each number. "Independent": log-normal weights, whose logs
+have the standard deviation 0.7. "Telling": weights of 3 and 1 for
 units whose hazards are 1.6 and 0.4 times as large; the true value is the curve that the fit
 tends to in a population of 400,000.
 
