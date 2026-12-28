@@ -19,6 +19,8 @@ estimate. Everything else is left to them.
 from __future__ import annotations
 
 from collections.abc import Callable
+from itertools import product
+from math import factorial, prod
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -40,8 +42,13 @@ _NEAR, _SURE = 1e-11, 1e-7
 _LOOKS, _STEPS = 80, 60
 #: Columns nearer to one another than this are not told apart.
 _DISTINCT = 1e-9
-#: The most numbers in one table of a look.
-_TABLE = 2_000_000
+#: The most numbers in one table of a look: about what a processor keeps near
+#: (with 2,000,000 a look at 100,000 rows took twice as long).
+_TABLE = 100_000
+#: From how many rows of data the steps are led by the sums of
+#: :class:`_NearTop`, for how many unknowns at most, up to which power, and
+#: how many rows are taken at a time.
+_MANY, _FEW, _POWERS, _BLOCK = 10_000, 2, 8, 8_192
 _NODES, _WEIGHTS = (
     v / 2 for v in np.polynomial.legendre.leggauss(14)  # on (0, 1)
 )
@@ -53,12 +60,17 @@ _NODES = _NODES + 0.5
 # minus its second slope.
 
 
+# A fourth, ``series``, has for each of the three the numbers of the powers of
+# ``t`` in its slope at ``z + t``, up to the power ``_POWERS - 1``.
+
+
 class _Law(NamedTuple):
     known: Callable[[Array], tuple]
     above: Callable[[Array], tuple]
     below: Callable[[Array], tuple]
     #: The value with the share ``p`` below it
     at_share: Callable[[Array], Array]
+    series: tuple[Callable[[Array], list], ...]
 
 
 def _sev_known(z: Array) -> tuple:
@@ -113,18 +125,111 @@ def _logistic_above(z: Array) -> tuple:
     return -np.logaddexp(0, z), -F, F * expit(-z)
 
 
+def _powers_of(first: Array, after: Callable[[list, int], Array]) -> list:
+    """The numbers of the powers of ``t`` in a function that is ``first`` at
+    ``t = 0`` and whose slope has ``after(numbers so far, m)`` at the power
+    ``m``."""
+    out = [first]
+    for m in range(_POWERS - 1):
+        out.append(after(out, m) / (m + 1))
+    return out
+
+
+def _squared(numbers: list, m: int) -> Array:
+    """The number of the power ``m`` in the square."""
+    out: Array = sum(numbers[i] * numbers[m - i] for i in range(m + 1))
+    return out
+
+
+def _sev_above_series(z: Array) -> list:
+    return _powers_of(-np.exp(z), lambda w, m: w[m])
+
+
+def _sev_known_series(z: Array) -> list:
+    first, *others = _sev_above_series(z)
+    return [1.0 + first, *others]
+
+
+def _sev_below_series(z: Array) -> list:
+    # (r = w / (e^w - 1) with w = e^z has the slope r (1 - w - r))
+    w = [-each for each in _sev_above_series(np.minimum(z, 6.0))]
+
+    def after(r: list, m: int) -> Array:
+        with_w = sum(r[i] * w[m - i] for i in range(m + 1))
+        return r[m] - with_w - _squared(r, m)
+
+    return _powers_of(_sev_below(np.minimum(z, 6.0))[1], after)
+
+
+def _normal_known_series(z: Array) -> list:
+    return [-z, -np.ones_like(z)]
+
+
+def _normal_above_series(z: Array) -> list:
+    # (the hazard h has the slope h (h - z))
+    def after(h: list, m: int) -> Array:
+        return _squared(h, m) - z * h[m] - (h[m - 1] if m else 0.0)
+
+    return [-each for each in _powers_of(-_normal_above(z)[1], after)]
+
+
+def _logistic_above_series(z: Array) -> list:
+    # (F has the slope F (1 - F))
+    F = _powers_of(expit(z), lambda F, m: F[m] - _squared(F, m))
+    return [-each for each in F]
+
+
+def _logistic_known_series(z: Array) -> list:
+    first, *others = (2.0 * each for each in _logistic_above_series(z))
+    return [1.0 + first, *others]
+
+
+def _mirrored_series(of: Callable[[Array], list]) -> Callable[[Array], list]:
+    def mirror(z: Array) -> list:
+        return [each if m % 2 else -each for m, each in enumerate(of(-z))]
+
+    return mirror
+
+
 _SEV = _Law(
-    _sev_known, _sev_above, _sev_below, lambda p: np.log(-np.log1p(-p))
+    _sev_known,
+    _sev_above,
+    _sev_below,
+    lambda p: np.log(-np.log1p(-p)),
+    (_sev_known_series, _sev_above_series, _sev_below_series),
 )
 _LEV = _Law(
     _mirrored(_sev_known),
     _mirrored(_sev_below),
     _mirrored(_sev_above),
     lambda p: -np.log(-np.log(p)),
+    (
+        _mirrored_series(_sev_known_series),
+        _mirrored_series(_sev_below_series),
+        _mirrored_series(_sev_above_series),
+    ),
 )
-_NORMAL = _Law(_normal_known, _normal_above, _mirrored(_normal_above), ndtri)
+_NORMAL = _Law(
+    _normal_known,
+    _normal_above,
+    _mirrored(_normal_above),
+    ndtri,
+    (
+        _normal_known_series,
+        _normal_above_series,
+        _mirrored_series(_normal_above_series),
+    ),
+)
 _LOGISTIC = _Law(
-    _logistic_known, _logistic_above, _mirrored(_logistic_above), logit
+    _logistic_known,
+    _logistic_above,
+    _mirrored(_logistic_above),
+    logit,
+    (
+        _logistic_known_series,
+        _logistic_above_series,
+        _mirrored_series(_logistic_above_series),
+    ),
 )
 
 
@@ -264,6 +369,7 @@ class Region:
         )
         self.p = self.rows.shape[1]
         self.looks = 0
+        self._near: list[_NearTop | None] = []
         self._kept: dict[float, _Set | None] = {}
         self._least: dict[float, float] = {}
 
@@ -361,15 +467,18 @@ class Region:
                 ]
             )
 
-    def look(self, X: Array) -> tuple[Array, Array, Array]:
+    def look(self, X: Array, bends: bool = True) -> tuple[Array, Array, Array]:
         """At each of the rows of ``X``: the log-likelihood, less that at the
-        top; its slope; and minus its second slopes."""
+        top; its slope; and minus its second slopes, ``nan`` where the
+        ``bends`` are not asked for."""
         many = max(1, _TABLE // max(len(self.base), 1))
-        parts = [self._look(X[i : i + many]) for i in range(0, len(X), many)]
+        parts = [
+            self._look(X[i : i + many], bends) for i in range(0, len(X), many)
+        ]
         value, slope, second = (np.concatenate(v) for v in zip(*parts))
         return value, slope, second
 
-    def _look(self, X: Array) -> tuple[Array, Array, Array]:
+    def _look(self, X: Array, bends: bool) -> tuple[Array, Array, Array]:
         self.looks += 1
         c, n, (K, p) = self.cuts, self.n, X.shape
         # (each place by itself, so that its rounding does not hang on the
@@ -405,6 +514,9 @@ class Region:
             own = own + self.failed / b**2
             for k in range(K):
                 slope[k] = self.B.T @ (n * first[k]) + in_width[k] * self.in_b
+                if not bends:
+                    second[k] = np.nan
+                    continue
                 each = (self.B * (n * bend[k])[:, None]).T @ self.B
                 if ranges:
                     cross = self.B[late].T @ (n[late] * w * both[k])
@@ -413,6 +525,21 @@ class Region:
                 second[k] = each + own[k] * np.outer(self.in_b, self.in_b)
         lost = out | ~np.isfinite(value)
         return np.where(lost, -np.inf, value), slope, second
+
+    def near_top(self) -> _NearTop | None:
+        """The sums that lead the steps, worked out once; ``None`` where the
+        rows are too few to gain by them, or have a kind without them. (Not by
+        how much is asked for: a bound is to be the same whatever is asked for
+        beside it.)"""
+        if not self._near:
+            fit = len(self.base) >= _MANY and self.p <= _FEW
+            found = None
+            if fit and not len(self.width):
+                with np.errstate(all="ignore"):
+                    found = _NearTop(self)
+            good = found is not None and np.all(np.isfinite(found.numbers))
+            self._near.append(found if good else None)
+        return self._near[0]
 
     # -- the region -----------------------------------------------------------
     def within(self, depth: float) -> _Set | None:
@@ -568,7 +695,16 @@ class Region:
             size = np.sqrt(np.sum(V * V, axis=-1))
             size = np.where(size > 0, size, 1.0)
             X = np.sqrt(2.0 * depth) * V / size[:, None]
-            return self._steps(about, X, top, value_of, rows_of, size_of)
+            of = value_of, rows_of, size_of
+            near = self.near_top()
+            if near is None:
+                return self._steps(about, X, top, *of, self.look)[0]
+            # The sums only lead to a place: what is said of the end is from a
+            # look at every row there, and from more steps where it is not near
+            led, there = self._steps(about, X, top, *of, near.look)
+            good = np.isfinite(led.value) & np.all(np.isfinite(there), axis=1)
+            X = np.where(good[:, None], there, X)
+            return self._steps(about, X, top, *of, self.look, False)[0]
 
     def _steps(
         self,
@@ -578,10 +714,14 @@ class Region:
         value_of: Callable[[Array], Array],
         rows_of: Callable[[Array], Array],
         size_of: Callable[[Array], Array] | None,
-    ) -> _Ends:
+        look: Callable[..., tuple[Array, Array, Array]],
+        bends: bool = True,
+    ) -> tuple[_Ends, Array]:
+        """The ends, and the places that they were found from."""
         depth, K = about.depth, len(X)
         best, beyond = top.copy(), np.full(K, np.inf)
-        value, slope, H = self.look(X)
+        # (from a place that was led to, a step is mostly not needed)
+        value, slope, H = look(X, bends)
         share, last = np.ones(K), np.full(K, np.inf)
         move = np.zeros_like(X)
         # The place the last step was taken from, where it is still in doubt
@@ -634,9 +774,12 @@ class Region:
             if short.any():
                 X = pick(short, X_in, X)
                 at = np.flatnonzero(short)
-                value[at], slope[at], H[at] = self.look(X[at])
+                value[at], slope[at], H[at] = look(X[at])
                 share = np.where(short, 1.0, share)
             on = np.flatnonzero(going)
+            lack = on[np.isnan(H[on, 0, 0])]
+            if len(lack):
+                H[lack] = look(X[lack])[2]
             by_H = self._solve(H[on], np.stack([slope[on], V[on]], axis=-1))
             up, side = by_H[..., 0], by_H[..., 1]
             left = 2.0 * (value[on] + depth) + np.sum(slope[on] * up, axis=-1)
@@ -646,8 +789,8 @@ class Region:
             X = X.copy()
             X[on] += share[on][:, None] * move[on]
             value, slope, H = value.copy(), slope.copy(), H.copy()
-            value[on], slope[on], H[on] = self.look(X[on])
-        return _Ends(best, beyond + rounded, top)
+            value[on], slope[on], H[on] = look(X[on])
+        return _Ends(best, beyond + rounded, top), X
 
     @staticmethod
     def _solve(H: Array, right: Array) -> Array:
@@ -661,6 +804,120 @@ class Region:
                 except LinAlgError:
                     pass
             return out
+
+
+class _NearTop:
+    """The log-likelihood of a :class:`Region` near its top, by the powers of
+    how far the standard values are from those at the top: once their numbers
+    are summed over the units, a look costs the same however many there are."""
+
+    def __init__(self, region: Region) -> None:
+        self.region, n, z = region, region.n, region.base
+        # A standard value moves by ``U . v + s``: ``U`` its columns but that
+        # of ones, about their middle and as wide as one another
+        others = [k for k in range(region.p) if k != 1]
+        columns, kinds = region.rows[:, others], range(3)
+        cuts = region.cuts
+        bends = [region.law[i](z[cuts[i] : cuts[i + 1]])[2] for i in kinds]
+        weight = n * np.concatenate(bends)
+        weight = weight / np.sum(weight)
+        middle = weight @ columns
+        apart = columns - middle
+        sizes, ways = np.linalg.eigh((apart * weight[:, None]).T @ apart)
+        root = ways * np.sqrt(sizes)
+        turn = region._back(region.back)
+        self.to_place = np.vstack(
+            [root.T @ turn[others], turn[1] + middle @ turn[others]]
+        )
+        # The powers of the ``v``, up to _POWERS together
+        self.powers = np.array(
+            [
+                each
+                for each in product(range(_POWERS + 1), repeat=len(others))
+                if sum(each) <= _POWERS
+            ]
+        )
+        sums = np.zeros((len(self.powers), _POWERS))
+        for i in kinds:
+            for start in range(cuts[i], cuts[i + 1], _BLOCK):
+                at = slice(start, min(start + _BLOCK, cuts[i + 1]))
+                U = apart[at] @ (ways / np.sqrt(sizes))
+                series = region.law.series[i](z[at])
+                by = np.zeros((len(U), _POWERS))
+                for m, each in enumerate(series):
+                    by[:, m] = n[at] * each / (m + 1)
+                sums += self._products(list(U.T)).T @ by
+        # ``numbers[k, m]``: of the k-th product of powers times ``s^m``
+        self.numbers = np.zeros((len(self.powers), _POWERS + 1))
+        for k, each in enumerate(self.powers.tolist()):
+            for m in range(_POWERS + 1 - sum(each)):
+                j = sum(each) + m
+                if j:
+                    ways_to = prod(map(factorial, each)) * factorial(m)
+                    times = factorial(j) / ways_to
+                    self.numbers[k, m] = times * sums[k, j - 1]
+
+    @staticmethod
+    def _table(v: Array, slopes: int = 0) -> Array:
+        """The powers of ``v``, or their first or second ``slopes``."""
+        out = np.vander(v, _POWERS + 1, increasing=True)
+        for _ in range(slopes):
+            out = np.column_stack(
+                [np.zeros(len(v)), out[:, :-1] * np.arange(1, _POWERS + 1)]
+            )
+        return out
+
+    def _products(
+        self, v: "list[Array]", slopes: "list[int] | None" = None
+    ) -> Array:
+        """The products of the powers of the ``v``, or of their slopes."""
+        out: Array = np.ones((len(v[0]), len(self.powers)))
+        for k, each in enumerate(v):
+            table = self._table(each, slopes[k] if slopes else 0)
+            out = out * table[:, self.powers[:, k]]
+        return out
+
+    def look(self, X: Array, bends: bool = True) -> tuple[Array, Array, Array]:
+        """What :meth:`Region.look` gives, from the sums."""
+        region, p, K = self.region, self.region.p, len(X)
+        place = _times_rows(self.to_place, X)
+        *v, s = place.T
+
+        def of(*slopes: int) -> Array:
+            left = _times_rows(
+                self.numbers.T, self._products(v, list(slopes[:-1]))
+            )
+            out: Array = np.sum(left * self._table(s, slopes[-1]), axis=-1)
+            return out
+
+        one = np.eye(p, dtype=int)
+        value = of(*(0 * one[0]))
+        slope = np.stack([of(*each) for each in one], axis=-1)
+        second = np.full((K, p, p), np.nan)
+        for j in range(p if bends else 0):
+            for k in range(j, p):
+                second[:, j, k] = second[:, k, j] = -of(*(one[j] + one[k]))
+        slope = _times_rows(self.to_place.T, slope)
+        if bends:
+            second = np.stack(
+                [self.to_place.T @ each @ self.to_place for each in second]
+            )
+        # (the log of b, of the failures at known times, as it is)
+        more = np.sum(X * region.in_b, axis=-1)
+        b = region.b + more
+        out = ~(b > 0)
+        share = region.failed / np.where(out, 1.0, b)
+        value = value + region.failed * np.log1p(
+            np.where(out, 0.0, more / region.b)
+        )
+        slope = slope + share[:, None] * region.in_b
+        if bends:
+            bend = share / np.where(out, 1.0, b)
+            second = second + bend[:, None, None] * np.outer(
+                region.in_b, region.in_b
+            )
+        lost = out | ~np.isfinite(value)
+        return np.where(lost, -np.inf, value), slope, second
 
 
 # -- the models ---------------------------------------------------------------

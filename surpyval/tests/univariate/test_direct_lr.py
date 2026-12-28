@@ -511,3 +511,100 @@ def test_a_saved_model_keeps_none_of_it():
     model.param_cb("beta", method="lr")
     assert "_lr_direct" in model.__dict__
     assert "_lr_direct" not in model.__getstate__()
+
+
+# -- many units: the steps are led by sums --------------------------------
+
+
+def _of_many(law, size, seed=912820):
+    """Units that failed, still ran, or were found failed, and their region."""
+    rng = np.random.default_rng(seed)
+    x = 100 * rng.weibull(1.6, size)
+    if law not in LOGGED:
+        x = 100 + 20 * rng.gumbel(size=size)
+    end = np.quantile(x, 0.7)
+    c = np.where(x > end, 1, np.where(rng.random(size) < 0.2, -1, 0))
+    return getattr(surv, law).fit(np.minimum(x, end), c)
+
+
+def _ends_of(model, monkeypatch, many):
+    """Its bounds with the sums from ``many`` rows on, and the rows looked at
+    for them, in places."""
+    monkeypatch.setattr(direct, "_MANY", many)
+    solved, asked = _solved(model), []
+    real = direct.Region._look
+    monkeypatch.setattr(
+        direct.Region,
+        "_look",
+        lambda self, X, bends: asked.append(len(X)) or real(self, X, bends),
+    )
+    t = np.quantile(model.data["x"], np.linspace(0.01, 0.99, 20))
+    none = np.zeros((len(t), 0))
+    found = [solved.band(t, none, "Hf", CRIT, BOTH)]
+    found.append(solved.quantiles(np.array([0.1]), none[:1], CRIT, BOTH))
+    for name in model.dist.parameter_names:
+        found.append(np.array(solved.parameter(name, CRIT, BOTH))[:, None])
+    monkeypatch.setattr(direct.Region, "_look", real)
+    ends = np.concatenate([np.asarray(each) for each in found], axis=1)
+    at = [model.Hf(t), model.qf([0.1]), np.asarray(model.params)]
+    return ends, np.concatenate(at), sum(asked), solved
+
+
+@pytest.mark.parametrize("law", list(LAWS))
+def test_the_sums_say_what_every_row_does_near_the_top(law):
+    region = _solved(_of_many(law, 5_000)).region
+    turn = np.linspace(0, 2 * np.pi, 24)
+    X = 2.0 * np.column_stack([np.cos(turn), np.sin(turn)])
+    near, rows = direct._NearTop(region).look(X), region.look(X)
+    for ours, known in zip(near, rows):
+        np.testing.assert_allclose(ours, known, rtol=0, atol=1e-8)
+
+
+@pytest.mark.parametrize("law", list(LAWS))
+def test_bounds_led_by_the_sums_are_the_same(law, monkeypatch):
+    model = _of_many(law, 3_000)
+    plain, at, looks, _ = _ends_of(model, monkeypatch, 10**9)
+    ours, _, fewer, solved = _ends_of(model, monkeypatch, 0)
+    assert solved.region.near_top() is not None
+    assert np.all(np.isfinite(ours))
+    assert np.max(np.abs(ours - plain) / np.abs(plain - at)) < 1e-9
+    assert fewer < 0.5 * looks
+    # (each the same to the last bit whatever is asked for beside it)
+    t = np.quantile(model.data["x"], np.linspace(0.01, 0.99, 20))
+    for k in (0, 7, 19):
+        alone = solved.band(t[[k]], np.zeros((1, 0)), "Hf", CRIT, BOTH)
+        assert np.ravel(alone).tolist() == ours[:, k].tolist()
+
+
+@pytest.mark.parametrize("wrong", ["far off", "not a number", "elsewhere"])
+def test_nothing_rests_on_the_sums(wrong, monkeypatch):
+    """What is said of an end is from every row: sums that lead to a wrong
+    place cost steps."""
+    model = _of_many("Weibull", 2_000)
+    plain, at, _, _ = _ends_of(model, monkeypatch, 10**9)
+    real = direct._NearTop.look
+
+    def off(self, X, bends=True):
+        value, slope, second = real(self, X, bends)
+        if wrong == "not a number":
+            return value * np.nan, slope, second
+        if wrong == "far off":
+            return 0.2 * value, 0.2 * slope, 0.2 * second
+        return value, slope[:, ::-1], second
+
+    monkeypatch.setattr(direct._NearTop, "look", off)
+    ours, _, _, _ = _ends_of(model, monkeypatch, 0)
+    assert np.all(np.isfinite(ours))
+    assert np.max(np.abs(ours - plain) / np.abs(plain - at)) < 1e-7
+
+
+def test_where_there_are_no_sums(monkeypatch):
+    """Few rows, a failure between two times, or covariates."""
+    assert _solved(_of_many("Weibull", 500)).region.near_top() is None
+    monkeypatch.setattr(direct, "_MANY", 0)
+    assert _solved(_of_many("Weibull", 500)).region.near_top() is not None
+    x = [3.0, 4, 5, [6, 7], 8, 9]
+    assert _solved(surv.Weibull.fit(x)).region.near_top() is None
+    rng = np.random.default_rng(4)
+    model = surv.WeibullAFT.fit(rng.weibull(2, 40), rng.normal(size=(40, 1)))
+    assert lr_search(model, True).solved().region.near_top() is None
