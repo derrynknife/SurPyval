@@ -57,7 +57,7 @@ from autograd import hessian, jacobian, value_and_grad
 from scipy.optimize import minimize
 
 from surpyval.univariate.competing_risks._alone import (
-    _SCALES,
+    SCALES,
     at_a_limit,
     at_once_or_never,
     gathered,
@@ -1102,7 +1102,7 @@ def settled(
         again_from = [
             k
             for k in _held_by_nothing(causes, dists, found, rows)
-            if own_name(dists[k]) in _SCALES
+            if own_name(dists[k]) in SCALES
         ]
     ends: list[tuple[JointFit, RanOff | None, list]] = []
     if gone is not None:
