@@ -315,7 +315,9 @@ class Refits:
     #: (``no_maximum.ordinary_maximum``).
     held: int = 0
     #: Kept refits at an ordinary peak that is not the highest point of the
-    #: likelihood, as the fit would warn (``no_maximum.warn_local_maximum``).
+    #: likelihood, of the models whose refits say so
+    #: (``no_maximum.noting_local_maxima``: not distributions and their
+    #: regressions).
     local: int = 0
 
     def warn(

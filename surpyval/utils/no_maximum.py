@@ -1244,8 +1244,9 @@ class BootstrapRefitWarning(UserWarning):
         (:func:`ordinary_maximum`), kept.
     local : int
         Refits at an ordinary peak that is not the highest point of the
-        likelihood, as the fit would warn
-        (:func:`warn_local_maximum`), kept.
+        likelihood, of the models whose refits say so
+        (:func:`noting_local_maxima`: not distributions and their
+        regressions), kept.
 
     Examples
     --------
