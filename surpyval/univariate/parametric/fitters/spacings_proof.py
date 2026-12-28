@@ -87,7 +87,14 @@ from surpyval.utils.maximum_proof import PROVEN_WITHIN, Proof, prove
 
 from . import _line_laws as laws
 from ._line_laws import LineRows, log_likelihood
-from .concave import Flat, coordinates, family_of, flat_of, prove_in
+from .concave import (
+    Flat,
+    coordinates,
+    family_of,
+    flat_of,
+    prove_in,
+    running_at_start,
+)
 
 _Array = npt.NDArray[np.float64]
 
@@ -112,8 +119,12 @@ class Spacings(NamedTuple):
         return np.concatenate([self.left, self.right])
 
 
-def spacings_of(x: Any, c: Any, n: Any) -> Spacings:
-    """The made up rows of data ``x`` with flags ``c`` and counts ``n``.
+def spacings_of(
+    x: Any, c: Any, n: Any, dist: Any = None, offset: bool = False
+) -> Spacings:
+    """The made up rows of data ``x`` with flags ``c`` and counts ``n``: for
+    a fit of ``dist``, without the units still running at the start of its
+    support, which say nothing (``concave.running_at_start``).
 
     Examples
     --------
@@ -123,14 +134,19 @@ def spacings_of(x: Any, c: Any, n: Any) -> Spacings:
     >>> rows = spacings_of([3.0, 1.0, 3.0, 5.0], [0, 0, 0, 1], [1, 1, 1, 2])
     >>> rows.ages.tolist(), rows.ties.tolist(), rows.right.tolist()
     ([1.0, 3.0], [1.0, 2.0], [5.0])
+    >>> import surpyval as sp
+    >>> spacings_of([0.0, 3.0], [1, 0], [2, 1], sp.Weibull).right.size
+    0
     """
     x, n = np.asarray(x, dtype=float), np.asarray(n, dtype=float)
     c = np.asarray(c)
     ages, at = np.unique(x[c == 0], return_inverse=True)
     ties = np.bincount(at.ravel(), n[c == 0], ages.size)
     # (a unit found failed by an infinite age says nothing, nor one still
-    # running at minus infinity)
+    # running at minus infinity or at the start of the law)
     left, right = (c == -1) & (x < np.inf), (c == 1) & (x > -np.inf)
+    if dist is not None:
+        right &= ~running_at_start(dist, x, c, offset)
     return Spacings(ages, ties, x[left], n[left], x[right], n[right])
 
 

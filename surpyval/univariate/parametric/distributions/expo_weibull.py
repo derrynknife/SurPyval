@@ -552,7 +552,7 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
             gumb = para.Gumbel.fit(log_x, c, n, how="MLE" if refine else "MPP")
             # ``res`` is the optimiser result, present only on an MLE
             # fit -- which is the only branch that sets refine.
-            if refine and not gumb.res.success:  # type: ignore[attr-defined]
+            if refine and not gumb.res.success:
                 gumb = para.Gumbel.fit(log_x, c, n, how="MPP")
         mu, sigma = gumb.params
         alpha, beta = np.exp(mu), 1.0 / sigma

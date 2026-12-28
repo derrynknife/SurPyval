@@ -134,6 +134,11 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
     ),
     ProofEntry(
         "Parametric",
+        check="surpyval.univariate.parametric._negative_binomial_windows:"
+        "check",
+    ),
+    ProofEntry(
+        "Parametric",
         exists="surpyval.univariate.parametric.fitters.windowed_check"
         ":exists_in_windows",
         check="surpyval.univariate.parametric.fitters.windowed_check"
@@ -941,6 +946,14 @@ def _is_bounded(model: Any) -> bool:
     return any(end is not None for pair in bounds or () for end in pair)
 
 
+#: Kinds of value that are no law and hold none on an attribute of theirs
+#: (what a list or a dict holds is looked at by itself).
+_NO_LAWS = frozenset(
+    (type(None), bool, int, float, complex, str, bytes, tuple, list, dict)
+    + (set, frozenset, np.ndarray, np.bool_, np.int64, np.float64)
+)
+
+
 def _laws(model: Any) -> Iterator[Any]:
     """The distributions, and the processes of events, that ``model`` keeps,
     under whatever name, itself or on a fit or a fitter of SurPyval's within
@@ -963,6 +976,8 @@ def _laws(model: Any) -> Iterator[Any]:
                 kept += value
         for value in kept:
             kind = type(value)
+            if kind in _NO_LAWS:
+                continue
             if id(value) in seen or isinstance(value, type):
                 continue
             seen.add(id(value))
@@ -982,10 +997,11 @@ def _laws(model: Any) -> Iterator[Any]:
 def _derived(kind: type) -> bool:
     """Whether ``kind`` is a class of the user's own that is derived from one
     of SurPyval's, of which it can change any formula."""
-    ours = [
+    if f"{kind.__module__}.".startswith("surpyval."):
+        return False
+    return any(
         f"{cls.__module__}.".startswith("surpyval.") for cls in kind.__mro__
-    ]
-    return any(ours) and not ours[0]
+    )
 
 
 _USERS_CLASS = (
@@ -1230,6 +1246,26 @@ def asked(model: Any, measure: "str | None" = None) -> Existence:
             return answer
         found = answer if answer.why else found
     return found
+
+
+def existence_in_words(model: Any) -> str:
+    """Whether there is a best value, and how that is known, from the quick
+    proofs: ``"yes, proven"`` only by a written theorem that somebody has read
+    (:func:`_grounds`).
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.utils.maximum_check import existence_in_words
+    >>> existence_in_words(surv.Weibull.fit([4, 7, 9, 12, 15]))
+    'yes, proven'
+    """
+    known, measure = existence(model), measure_of(model)
+    if known.exists is None or measure is None:
+        return "not known"
+    theorem = _with_theorem(model, measure, known).theorem
+    grounds = _grounds(theorem).split(":")[0]
+    return f"{'yes' if known.exists else 'no'}, {grounds}"
 
 
 def maximum_check(model: Any) -> MaximumCheck:

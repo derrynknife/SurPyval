@@ -29,7 +29,7 @@ def _mixed_windows():
     ],
 )
 def test_two_sided_windows_among_one_sided_ones(fitter, params):
-    """Kills, in ``regression/_likelihood.py::truncation_correction``,
+    """Kills, in ``regression/_likelihood.py::truncation_log_mass``,
     ``stand_in(tl, both)`` -> ``stand_in(tl, None)``: the two-sided
     windows' branch then evaluates the distribution at the other rows'
     ``tl = -inf``, which ``np.where`` discards in value but not in the
