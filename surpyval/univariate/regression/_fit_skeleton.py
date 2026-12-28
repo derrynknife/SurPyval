@@ -1715,17 +1715,6 @@ def mark_weighted(model: Any, data: SurpyvalData) -> None:
     model._neg_ll = as_weighted(model._neg_ll, data.n, data.w)
 
 
-#: The steps of a search (BFGS) past which it is up a likelihood that has no
-#: top: one that ended well took 284 at most, of 1,000 fits of thirteen
-#: families, to 20,000 rows and ten covariates. It is not cut, as where it ends
-#: tells what runs off.
-_LONG = 500
-#: The most of a polish that begins where a long search ended: another as long
-#: took 15 seconds, with windows on the rows, and ended with the same said of
-#: the answer.
-_LAST_STEPS = 50
-
-
 def optimise_ph(
     fun: Callable,
     init_t: npt.NDArray,
@@ -1774,7 +1763,6 @@ def optimise_ph(
             res = preconditioned_bfgs(
                 fun, x0, jac=jac, options={"maxiter": 1000}, floor=floor
             )
-            long = getattr(res, "nit", 0) >= _LONG
         elif method == "TNC":
             res = minimize_with_gradient(
                 fun, x0, (), jac, method="TNC", options={"maxfun": 1000}
@@ -1794,7 +1782,6 @@ def optimise_ph(
         # sees a failed OptimizeResult rather than a None (and
         # ``require_finite_fit`` refuses it).
         return res
-    best.long = long
     if not best.success and not _is_stationary(
         _gradient(fun, best.x), best.fun
     ):
@@ -2579,9 +2566,6 @@ def _judged(
         # the parameters' sizes is next to nothing across so thin a ridge)
         there = filled_derivatives(fun, res.x, floor)
         verified = _nothing_left(res, there, held, one_sided)
-    if getattr(res, "still_rising", False):
-        # (its profiles are of a place on the way up, and take the longest)
-        walk = False
     if walk and not verified and derivatives is not None:
         # A baseline shape or scale on its way to a limit of the family,
         # or a fit stopped short of a maximum where the Hessian cannot be
@@ -2954,7 +2938,6 @@ def _climbed(
     taken at the points the climb comes to alone, as a step too long can have
     none, and it ends at the last that has them."""
     x, now = np.asarray(res.x, dtype=float), float(res.fun)
-    still_rising = False
     with np.errstate(all="ignore"), ignoring_warnings():
         found = search_derivatives(fun, x)
         for _ in range(_CLIMB):
@@ -2986,12 +2969,10 @@ def _climbed(
             x, now = x + share * step, there
             if far(x):
                 break
-        else:
-            still_rising = True
     if not now < res.fun:
         return res
     out = copy.copy(res)
-    out.x, out.fun, out.still_rising = x, now, still_rising
+    out.x, out.fun = x, now
     return out
 
 
@@ -3023,9 +3004,7 @@ def _taken_on(
     )
     if verified or far(risen.x):
         return risen, derivatives, verified
-    ended = _polish(fun, risen, derivatives, n_obs, held, floor, one_sided)
-    ended[0].still_rising = risen.still_rising
-    return ended
+    return _polish(fun, risen, derivatives, n_obs, held, floor, one_sided)
 
 
 def _polish(
@@ -3039,20 +3018,13 @@ def _polish(
 ) -> "tuple[Any, tuple[npt.NDArray, npt.NDArray] | None, bool]":
     """``(res, derivatives, verified)`` after a BFGS polish of ``res``,
     kept where it is no worse (see :func:`judge_search`)."""
-    given = {"maxiter": _LAST_STEPS} if getattr(res, "long", False) else None
     with (
         np.errstate(all="ignore"),
         ignoring_warnings(message="Output seems independent"),
     ):
         try:
             polish = preconditioned_bfgs(
-                fun,
-                res.x,
-                (),
-                Gradient(fun),
-                options=given,
-                floor=floor,
-                obj_scale=n_obs,
+                fun, res.x, (), Gradient(fun), floor=floor, obj_scale=n_obs
             )
         except (TypeError, ValueError, ArithmeticError):
             polish = None
