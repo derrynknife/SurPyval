@@ -34,6 +34,7 @@ from surpyval._likelihood_ratio.check import (
     reports,
     warn_unsettled,
 )
+from surpyval._likelihood_ratio.own_way import own_end
 from surpyval._likelihood_ratio.search import (
     _LN_MAX,
     _LN_TINY,
@@ -1063,6 +1064,9 @@ class LikelihoodRatioSearches:
         crit = critical_value(alpha_ci, bound)
 
         def solve_side(direction: Any) -> Any:
+            own = searches._lr_own_side(idx, crit, direction)
+            if own is not None:
+                return own
             value = searches._lr_param_side(idx, crit, direction)
             with bound_as_asked(asked, alpha_ci=asked_alpha):
                 searches._lr_side_warnings(name, idx, crit, direction, value)
@@ -2234,22 +2238,14 @@ class LikelihoodRatioSearches:
         upper = np.full(n, np.nan)
         failed = []
         with np.errstate(all="ignore"):
-            region = self._lr_region(free, crit)
             for i, f in enumerate(fns):
 
                 def psi(theta: npt.NDArray, f: Callable = f) -> float:
                     return to_psi(f(theta))
 
                 sides: set[float] = set()
-                lo, hi = self._cb_lr_psi_bounds(
-                    psi,
-                    free,
-                    crit,
-                    want_lower,
-                    want_upper,
-                    ends,
-                    *region,
-                    unsettled=sides,
+                lo, hi = self._lr_function_sides(
+                    psi, free, crit, (want_lower, want_upper), ends, sides
                 )
                 if (want_lower and np.isnan(lo)) or (
                     want_upper and np.isnan(hi)
@@ -2671,25 +2667,62 @@ class LikelihoodRatioSearches:
         ``_lr_unsettled`` where the search did not converge."""
         cache = self.__dict__.setdefault("_lr_bands", {})
         unsure = self.__dict__.setdefault("_lr_unsettled", set())
-        box, seeds, trace = self._lr_region(free, crit)
         sides: set[float] = set()
-        found = self._cb_lr_psi_bounds(
-            psi,
-            free,
-            crit,
-            needs[0],
-            needs[1],
-            ends,
-            box,
-            seeds,
-            trace,
-            unsettled=sides,
-        )
+        found = self._lr_function_sides(psi, free, crit, needs, ends, sides)
         for key, need, value, side in zip(keys, needs, found, (-1.0, 1.0)):
             if need:
                 cache[key] = value
                 if side in sides:
                     unsure.add(key)
+
+    def _lr_own_side(
+        self, idx: int, crit: float, direction: Any
+    ) -> float | None:
+        """The end of the interval on parameter ``idx`` that the family has
+        by its own way (``own_way``), kept; ``None`` where it is the
+        walk's."""
+        kept = self.__dict__.setdefault("_lr_own_sides", {})
+        key = self._lr_key(idx, crit, direction)
+        if key not in kept:
+            held = self._user_fixed_idx()
+            free = [j for j in range(len(self.params)) if j not in held]
+            way = float(np.sign(direction))
+            found = own_end(self, free.index(idx), free, crit, way)
+            # (as the parameter is, and not from its coordinate and back)
+            kept[key] = None if found is None else float(found.theta[idx])
+        return kept[key]
+
+    def _lr_function_sides(
+        self,
+        psi: Callable[[npt.NDArray], float],
+        free: list[int],
+        crit: float,
+        needs: tuple[bool, bool],
+        ends: tuple[float, float],
+        unsettled: set[float],
+    ) -> tuple[float, float]:
+        """The sides ``needs`` (lower, upper) of the bounds on ``psi`` at
+        ``crit``: those that the family has by its own way (``own_way``), and
+        the others over the region (``_cb_lr_psi_bounds``), with those whose
+        search did not converge in ``unsettled``."""
+        out, left = [np.nan, np.nan], list(needs)
+        for i, way in enumerate((-1.0, 1.0)):
+            own = own_end(self, psi, free, crit, way) if needs[i] else None
+            if own is not None and ends[0] < own.value < ends[1]:
+                out[i], left[i] = float(own.value), False
+        if any(left):
+            found = self._cb_lr_psi_bounds(
+                psi,
+                free,
+                crit,
+                left[0],
+                left[1],
+                ends,
+                *self._lr_region(free, crit),
+                unsettled=unsettled,
+            )
+            out = [f if w else v for f, w, v in zip(found, left, out)]
+        return out[0], out[1]
 
     def _lr_region(self, free: list[int], crit: float) -> tuple[
         list[tuple[Any, Any]],
