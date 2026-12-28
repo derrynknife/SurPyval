@@ -1562,11 +1562,22 @@ class DiscreteTimeMultiState(CountModelMixin):
         )
 
     def _fisher(self, b: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+        return self._of_every_state("fisher", b)
+
+    def _slopes_of_ll(self, b: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+        """The score, and minus the second derivative of :meth:`_ll`."""
+        return self._of_every_state("observed", b)
+
+    def _of_every_state(
+        self, name: str, b: npt.NDArray
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The score and the information that the designs' method ``name``
+        gives, each state's in its own place."""
         score = np.zeros(self._size)
         info = np.zeros((self._size, self._size))
         for a in self._from:
             at = self._at[a]
-            score[at], info[at, at] = self._subs[a]._design.fisher(
+            score[at], info[at, at] = getattr(self._subs[a]._design, name)(
                 b[at], self.link
             )
         return score, info
@@ -1645,6 +1656,8 @@ class DiscreteTimeMultiState(CountModelMixin):
                         self._cov_s,
                         crit,
                         corners,
+                        self._slopes_of_ll,
+                        tuple((-1.0, 1.0)[k] for k in sides),
                     )
                 settled = settled and all(sure[k] for k in sides)
                 done[key] = ask.span[i] * expit(
@@ -1679,6 +1692,11 @@ class DiscreteTimeMultiState(CountModelMixin):
         return remembered(g)
 
     # -- the bootstrap ------------------------------------------------------
+
+    def _table_bytes(self) -> int:
+        """The size of the tables of a fit's rows, in bytes: every
+        state's."""
+        return sum(sub._table_bytes() for sub in self._subs.values())
 
     def _resampling(self, on_curve: bool = False) -> Any:
         """The case bootstrap: the units, each with all its stays (each

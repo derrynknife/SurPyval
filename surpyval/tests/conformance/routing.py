@@ -114,7 +114,7 @@ def _critical_value(original, stop=True):
 def _bootstrap_draws(original, stop=True):
     from surpyval._bootstrap import Simulation
 
-    def record(rs, g, n_boot, random_state):
+    def record(rs, g, n_boot, random_state, *more, **named):
         simulated = isinstance(rs, Simulation)
         _record(
             "parametric_bootstrap" if simulated else "bootstrap",
@@ -127,7 +127,7 @@ def _bootstrap_draws(original, stop=True):
         )
         # The draws are made: what the bound does with them (the
         # percentile or BCa interval, the refits' warning) runs for real.
-        return original(rs, g, n_boot, random_state)
+        return original(rs, g, n_boot, random_state, *more, **named)
 
     record.__wrapped__ = original
     return record
