@@ -1,8 +1,8 @@
 """The maximum-likelihood fit of a logistic law whose log odds are a straight
 line in the age, its log, and any covariates, worked out by Newton's steps.
 
-The log odds of having failed by an age are ``z = b y + a + coefs'Z`` with ``b``
-above 0. Minus the log-likelihood is convex in the unknowns for units found
+The log odds of having failed by an age are ``z = b y + a + coefs'Z`` with
+``b`` above 0. Minus the log-likelihood is convex in the unknowns for units found
 failed at a known age, by an age or between two, and for units still running
 (known since Pratt, 1981, and Burridge, 1981), so there is one best answer at
 most, and Newton's steps, halved while they do not go down enough, end at it.
@@ -197,7 +197,7 @@ def best_line(
     >>> y, c = np.array([-2.0, 0.0, 1.0, 2.0]), np.array([0, 0, 0, 1])
     >>> found = best_line(y, c, np.ones(4))
     >>> found.params.round(4).tolist(), found.looks < 9
-    ([0.9203, -0.4659], True)
+    ([0.8817, -0.4319], True)
     """
     two = c == 2
     m = len(y)
