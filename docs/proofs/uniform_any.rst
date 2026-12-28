@@ -176,7 +176,7 @@ Between smooth formulas both parts are off by the square of the triangle's size.
 
 **Theorem 8.** *(a) Where* :math:`b \ge B`, *the part* :math:`\log N_i - \log D_i` *of a unit with a finite* :math:`r_i` *is constant on every ray from* :math:`(0, 0)`. *So over a triangle with the corners* :math:`(0, 0), P_1, P_2` *in* :math:`b \ge B` *(4) holds for these units with* :math:`c` *between* :math:`P_1` *and* :math:`P_2` *and the maximum over* :math:`P_1, P_2` *alone. (b) Where* :math:`a \le A` *the same holds for* :math:`(0, 1)` *and a finite* :math:`t_i`. *(c) Where both hold, a unit with both ends finite adds a constant.*
 
-*(d) In the triangle of (a) let* :math:`G` *be a set of units with a finite* :math:`r_i` *and* :math:`H` *a set of units without. Let* :math:`g_j` *be the sum in (4) of* :math:`G` *at* :math:`P_j`, *with* :math:`c` *between* :math:`P_1` *and* :math:`P_2`, *let* :math:`h_j` *be that of* :math:`H`, *with a* :math:`c` *of its own, and* :math:`h_0` *that of* :math:`H` *at* :math:`(0, 0)`. *Let the units in neither set be ranges. Then*
+*(d) In the triangle of (a) let* :math:`G` *be a set of units with a finite* :math:`r_i` *and* :math:`H` *a set of units without. Let* :math:`g_j` *be the sum in (4) of* :math:`G` *at* :math:`P_j`, *with* :math:`c` *between* :math:`P_1` *and* :math:`P_2`, *let* :math:`h_j` *be that of* :math:`H`, *with a* :math:`c` *of its own, and* :math:`h_0` *that of* :math:`H` *at* :math:`(0, 0)`. *Let the* :math:`D_i` *of the units in either set be above 0 at the corners, and the units in neither be ranges. Then*
 
 .. math:: L \le \max \left( g_1 + h_1, \; g_2 + h_2, \; \max(g_1, g_2) + h_0 \right) .
 
