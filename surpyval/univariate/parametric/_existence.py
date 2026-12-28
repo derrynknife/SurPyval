@@ -377,13 +377,14 @@ _WORK = 3_000_000
 _DIRECT_PAGE = "proofs/weibull_direct_late"
 _ONE_WAY_PAGE = "proofs/weibull_one_way"
 _NORMAL_PAGE = "proofs/normal_direct"
+_WINDOWS_PAGE = "proofs/normal_direct_any"
 
 
 def _solved_directly(model: Any) -> str:
     """The theorems of a fit worked out by the one equation for its shape
     (``fitters.direct_shape``), or, for a Normal and a LogNormal, by Newton's
-    steps (``fitters.direct_normal``), and not by a search: those that its gap
-    is from. ``""`` for any other."""
+    steps (``fitters.direct_normal`` and ``direct_windows``), and not by a
+    search: those that its gap is from. ``""`` for any other."""
     if model.method != "MLE" or getattr(model, "optimizer", "") != DIRECT:
         return ""
     if model.data is None:
@@ -396,6 +397,11 @@ def _solved_directly(model: Any) -> str:
         truncated_rows(dist, data) is not None
         and joined_rows(dist, data) is None
     )
+    split = f"; {_DIRECT_PAGE}: Theorem 7" if model.zi else ""
+    if type(dist).__name__ in ("Normal_", "LogNormal_"):
+        if late:
+            return f"{_WINDOWS_PAGE}: Theorem 1{split}"
+        return f"{_NORMAL_PAGE}: Theorem 3{split}"
     if gompertz or late:
         numbers = ["2", "6"] if gompertz else ["1", "2"]
         if model.zi:
@@ -403,9 +409,6 @@ def _solved_directly(model: Any) -> str:
             numbers.append("7")
         first, last = ", ".join(numbers[:-1]), numbers[-1]
         return f"{_DIRECT_PAGE}: Theorems {first} and {last}"
-    split = f"; {_DIRECT_PAGE}: Theorem 7" if model.zi else ""
-    if type(dist).__name__ in ("Normal_", "LogNormal_"):
-        return f"{_NORMAL_PAGE}: Theorem 3{split}"
     return f"{_ONE_WAY_PAGE}: Theorem 4{split}"
 
 

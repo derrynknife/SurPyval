@@ -86,6 +86,9 @@ def descend(
     short_by: "Callable[..., float | None]",
     at: npt.NDArray,
     size: float,
+    lower_end: "Callable[[npt.NDArray, float], npt.NDArray | None] | None" = (
+        None
+    ),
 ) -> "Down | None":
     """Newton's steps from ``at``, whose first number stays above 0; ``None``
     where they do not end, or it is not shown that they ended at the best.
@@ -93,7 +96,11 @@ def descend(
     ``look(at)`` looks at the data and has the ``value``; ``slope_of(look,
     at)`` and ``matrix_of(look, at)`` make the slope and the second slopes of
     it; ``short_by(look, at, slope, half)`` says how far above the lowest value
-    it can be. ``size`` is that of the sums, for their rounding."""
+    it can be. ``size`` is that of the sums, for their rounding.
+    ``lower_end(at, value)`` is asked once, at the first step that would bring
+    the first number to 0, for the place to go on from: where the value can
+    stay finite there the steps could creep up to it
+    (``docs/proofs/normal_direct_any``, Theorem 2)."""
     seen, looks, last = look(at), 1, np.inf
     for _ in range(_STEPS):
         if not np.isfinite(seen.value):
@@ -115,6 +122,13 @@ def descend(
         rounding = 1e-13 * max(1.0, abs(seen.value), size)
         share = 1.0
         if at[0] + move[0] <= 0:
+            if lower_end is not None:
+                on, lower_end = lower_end(at, float(seen.value)), None
+                if on is None:
+                    return None
+                at, seen, last = on, look(on), np.inf
+                looks += 1
+                continue
             share = -0.9 * at[0] / move[0]
         for _ in range(_HALVINGS):
             there = at + share * move

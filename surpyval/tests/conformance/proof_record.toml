@@ -922,9 +922,10 @@ exists_on = "where the rows do not settle it, the fit has to beat the simpler la
 peaks = "no limit"
 peaks_on = "on units found failed or still running, with windows shut at both ends among them. One at most: for failures with any truncation, and for failures and units still running, with left truncation"
 proven = "some"
-on = "any rows in any windows, up to about 100 different ranges and windows (failures at known ages that share a window count once), where the ceiling over all the other laws comes out below the fit"
+on = "failures at known ages, however many windows they have, nearly always; and any rows in any windows, up to about 100 different ranges and windows (failures at known ages that share a window count once), where the ceiling over all the other laws comes out below the fit"
 on_request = "any"
 where = [
+    "univariate/parametric/fitters/direct_windows.py",
     "univariate/parametric/fitters/_normal_ceiling.py",
     "univariate/parametric/fitters/_curve_ceiling.py",
     "univariate/parametric/fitters/_truncated_maximum.py",
@@ -949,7 +950,7 @@ just_short = [
 existence = ["proofs/truncated: Theorem 5"]
 none = ["proofs/truncated: Theorem 3", "proofs/truncated: Theorem 4", "proofs/truncated: Theorem 4a", "proofs/truncated: Theorem 7"]
 peaks = ["proofs/counting_peaks: Theorem 8"]
-fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15", "proofs/truncated: Theorem 12"]
+fit = ["proofs/normal_direct_any: Theorem 1", "proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15", "proofs/truncated: Theorem 12"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -1621,6 +1622,7 @@ counted_fits = ["sp.Weibull.fit(X, tl=1, lfp=True)"]
 
 [row.proofs]
 existence = ["proofs/truncated: Theorem 20"]
+fit = ["proofs/normal_direct_any: Theorem 1", "proofs/weibull_direct_late: Theorem 7"]
 
 [[row]]
 section = "One sample, with an option"
