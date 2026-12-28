@@ -99,6 +99,11 @@ def _is_proven(count: "OptimaCount | None") -> bool:
     )
 
 
+#: What has the optima, in words, by the measure
+_WHAT = {
+    "partial likelihood": "partial likelihood",
+    "MPS": "product of spacings",
+}
 _NO_SEARCH = "no search for others is made for this model"
 #: Why a number is known of a model that was saved
 _AS_FOUND = "as was found when it was fitted"
@@ -181,26 +186,31 @@ class HasOptima:
         try:
             number, known = self._number_of_optima(), self._known_optima()
         except Exception:
-            return {}
+            return self._others_to_save()
+        entry = self._others_to_save()
         if number is None:
-            return {}
+            return entry
         asked_again = again and bool(self._one_optimum_by())
-        entry: dict[str, Any] = {}
         if self._n_optima is not None or not asked_again:
             entry["optima"] = {"number": number, "how": known.how}
             if known.theorem:
                 entry["optima"]["theorem"] = known.theorem
             if self._fit_at_none:
                 entry["optima"]["fit_at_none"] = True
-        if self._other_peaks:
-            entry["other_peaks"] = [
-                {
-                    "params": np.asarray(peak.params).tolist(),
-                    "below": float(peak.below),
-                }
-                for peak in self._other_peaks
-            ]
         return entry
+
+    def _others_to_save(self) -> dict:
+        """The other optima that are listed, also where no number is known."""
+        if not self._other_peaks:
+            return {}
+        saved = [
+            {
+                "params": np.asarray(peak.params).tolist(),
+                "below": float(peak.below),
+            }
+            for peak in self._other_peaks
+        ]
+        return {"other_peaks": saved}
 
     def _restore_optima(self, model_dict: dict) -> None:
         """Read the number back (the others are read by the model)."""
@@ -532,12 +542,14 @@ side.
             why = _CHANGED
         elif self.status == _AT_NONE:
             why = (
-                "this fit ended at none: its likelihood has no finite maximum "
-                "that the search found"
+                f"this fit ended at none: its {_WHAT.get(measure, measure)} "
+                "has no finite maximum that the search found"
             )
         elif self.optima == []:
             why = "a count shows that these data give none"
-        elif measure != "likelihood":
+        elif measure != "likelihood" and not (
+            measure == "MPS" and self._model_knows()
+        ):
             why = f"this fit was made by another measure ({measure})"
         else:
             table = getattr(self._model, "_compare_optima", None)
@@ -551,7 +563,8 @@ side.
                 "of this fit."
             )
         raise NotAvailable(
-            "solution.compare() compares the optima of a likelihood, and "
+            "solution.compare() compares the optima of a likelihood, or of a "
+            "product of spacings where every one is looked for, and "
             f"{why}. For what the parameters say ask the model itself: "
             "qf(0.1), mean(), sf(100)."
         )
@@ -593,11 +606,14 @@ side.
             known = "the fit ended at none"
         lines.append(f"  Optima             : {known}")
         if number is not None and len(optima) > 1:
-            share = float(np.exp(-optima[1].below_best))
+            below = optima[1].below_best
+            share = float(np.exp(-below))
             shown = f"{share:.2f}" if share >= 0.01 else f"{share:.1g}"
+            next_one = f"a relative likelihood of {shown}"
+            if measure == "MPS":
+                next_one = f"a log product of spacings {below:.2g} lower"
             lines.append(
-                f"The next has a relative likelihood of {shown}: compare() "
-                "sets them side by side."
+                f"The next has {next_one}: compare() sets them side by side."
             )
         return "\n".join(lines)
 
