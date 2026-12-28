@@ -33,6 +33,7 @@ models; the names of tests; and what is in ``research/``, as a record.
 """
 
 import ast
+import hashlib
 import re
 import subprocess
 import sys
@@ -48,6 +49,9 @@ SOLUTION = "surpyval/utils/solution.py"
 MODEL = "surpyval/serialisation.py"
 PARAMETRIC = "surpyval/univariate/parametric/parametric.py"
 PEAKS = "surpyval/univariate/parametric/_other_peaks.py"
+REGRESSION = "surpyval/univariate/regression/parametric_regression_model.py"
+IN_A_WINDOW = "surpyval/univariate/parametric/fitters/spacings_in_a_window.py"
+SPACINGS = "surpyval/univariate/parametric/fitters/mps.py"
 
 #: The names that a ``MaximumCheck`` goes by; ``x.maximum_exists`` of any
 #: other is of a model. (``left`` compares this with what is assigned.)
@@ -70,6 +74,12 @@ KEYS = {
 #: Sentences that no rule reads right, by file
 SENTENCES = {
     CHECKS: [
+        # (a list that was put together in two pieces)
+        (
+            "_MULTI_STATE: tuple[ProofEntry, ...] = tuple(\n",
+            "_MULTI_STATE: tuple[ProofEntry, ...] = (\n    *(\n",
+        ),
+        ("    )\n)\n_MULTI_STATE += (\n", "    )\n    ),\n"),
         ("its ``maximum_exists`` included", "its ``exists`` included"),
         ('entry.get("maximum_exists")', 'entry.get("exists")'),
         ("true or false of maximum_exists;", "true or false of exists;"),
@@ -115,6 +125,36 @@ SENTENCES = {
             "said.check() == model.maximum_check()",
             "said.check() == maximum_check.maximum_check(model)",
         ),
+    ],
+    "surpyval/tests/univariate/regression/test_every_peak.py": [
+        # (parameters that no search gave: of their optima nothing is known)
+        (
+            "model.with_params(model.params).other_peaks == []",
+            "model.with_params(model.params).solution.optima is None",
+        ),
+    ],
+    "surpyval/tests/utils/test_maximum_check.py": [
+        ("both.maximum_exists is None", "both.exists is None"),
+    ],
+    "surpyval/tests/univariate/regression/test_curve_ceiling.py": [
+        ("and said.maximum_exists", "and said.exists"),
+    ],
+    # The others of a search, and not of a model
+    IN_A_WINDOW: [("    other_peaks: tuple = ()", "    others: tuple = ()")],
+    SPACINGS: [("found.other_peaks", "found.others")],
+    "surpyval/tests/univariate/parametric/test_solution_of_spacings.py": [
+        ("_replace(other_peaks=", "_replace(others="),
+    ],
+    "surpyval/tests/univariate/parametric/test_spacings_in_a_window.py": [
+        ("_replace(other_peaks=", "_replace(others="),
+        ("other_peaks=(OtherPeak(", "others=(OtherPeak("),
+        (
+            "maximum_gap, other_peaks = None, ()",
+            "maximum_gap, _other_peaks = None, ()",
+        ),  # noqa: E501
+    ],
+    "surpyval/univariate/regression/_prediction.py": [
+        ("    other_peaks: Any\n", "    _other_peaks: Any\n"),
     ],
     PEAKS: [
         # (lines that the longer name makes too long)
@@ -173,7 +213,10 @@ RULES = [
     (r"\bmaximum_exists=", "exists="),
     (r":attr:`maximum_exists`", "``solution.exists``"),
     # the others
-    (r"(?<=[\w\)\]])\.other_peaks\[0\]", ".solution.optima[1]"),
+    (
+        r"(?<=[\w\)\]])\.other_peaks\[(\d)\]",
+        lambda m: f".solution.optima[{int(m[1]) + 1}]",
+    ),
     (r"(?<=[\w\)\]])\.other_peaks\b", ".solution.optima[1:]"),
     (r"(?<![\w`])(`{1,2})other_peaks\1(?!`)", r"\1solution.optima\1"),
 ]
@@ -190,7 +233,11 @@ WORDS = [
 
 #: In the files that speak of other peaks
 BELOW = [
-    (r"\b(p|peak|one|first|other|a|b|c)\.below\b", r"\1.below_best"),
+    (
+        r"(\b(?:p|peak|one|two|first|second|other|lower|higher|a|b|c)|"
+        r"\bnew\[0\]|(?:optima|_other_peaks)\[\d\])\.below\b(?!\()",
+        r"\1.below_best",
+    ),
     (r"(OtherPeak\([^()\n]*\))\.below\b", r"\1.below_best"),
     (r"\"below\"", '"below_best"'),
     (r"(?m)^    below: float$", "    below_best: float"),
@@ -218,6 +265,24 @@ def _words(text: str) -> "list[tuple[int, int]]":
     ]
 
 
+def _in_code(path: str, text: str) -> str:
+    """``text`` with the package's own reading of a model's other peaks from
+    what the model keeps: ``optima`` is ``None`` of parameters that were
+    changed, and where the fit is at none of its optima what follows the first
+    is not all the others."""
+    if not path.startswith("surpyval/") or "/tests/" in path:
+        return text
+    if not path.endswith(".py"):
+        return text
+    words = _words(text)
+    for found in reversed(list(re.finditer(r"\.other_peaks\b", text))):
+        if not any(a <= found.start() < b for a, b in words):
+            text = (
+                text[: found.start()] + "._other_peaks" + text[found.end() :]
+            )
+    return text
+
+
 def _in_words(path: str, text: str) -> str:
     """``text`` with :data:`WORDS`, in its words alone."""
     if not path.endswith(".py"):
@@ -242,10 +307,10 @@ def _of_the_class(text: str) -> str:
 
 def rename(path: str, text: str) -> str:
     """``text``, the file at ``path``, with the new names."""
-    if not (OLD.search(text) or path in (SOLUTION, PEAKS)):
-        return text
     # (which files, before the name is gone)
     others = re.search(r"other_peaks|OtherPeak|optima\[1", text)
+    if not (OLD.search(text) or others or path in (SOLUTION, PEAKS)):
+        return text
     if path == CHECKS:
         a, b = _span(text, "MaximumCheck")
         text = text[:a] + _of_the_class(text[a:b]) + text[b:]
@@ -257,11 +322,14 @@ def rename(path: str, text: str) -> str:
         )
     for old, new in SENTENCES.get(path, []):
         text = text.replace(old, new)
+    text = _in_code(path, text)
     for pattern, by in RULES:
         text = re.sub(pattern, by, text)
     text = _in_words(path, text)
-    if others and "univariate/parametric" in path or path == SOLUTION:
+    if others and "univariate/" in path or path == SOLUTION:
         for pattern, by in BELOW:
+            if "/tests/" in path and pattern == "``below``":
+                continue  # (of a limit, in words)
             text = re.sub(pattern, by, text)
     return text
 
@@ -305,12 +373,18 @@ CHECK = '''    def check(self) -> MaximumCheck:
         The answer is one of: the best, within how much; at a peak, though it
         is not known to be the highest or there is no highest; that there is a
         best one, but not that the fit is it; beaten, with the better
-        parameters; that there is none; or not known, and why. Of a fit that
-        solves equations it is whether the fit is a root of them. Printed, it
-        says *proven* only with the written theorem that it rests on
-        (``theorem``), and *argued* where there is none yet. A fit that is
-        ``"verified"`` was checked when it was made, and is not again. The
-        model is not changed: to use better parameters, fit again from them.
+        parameters where they can be named; that there is none; or not known,
+        and why. Of a fit that solves equations it is whether the fit is a root
+        of them. Printed, it says *proven* only with the written theorem that
+        it rests on (``theorem``), and *argued* where there is none yet. A fit
+        that is ``"verified"`` was checked when it was made, and is not again.
+        The model is not changed: to use better parameters, fit again from
+        them.
+
+        For a distribution fitted to truncated data it takes about 0.1 s for
+        tens of units, and seconds for a thousand. A Gamma or a Beta with few
+        failures among many units still running, entered late, can take half
+        a minute, and end in not known.
 
         The proofs are about SurPyval's own formulas. A distribution, or a
         class of fitter, of your own derived from one of ours gets none of
@@ -339,20 +413,57 @@ CHECK = '''    def check(self) -> MaximumCheck:
         return maximum_check(self._model)
 '''
 
-#: What the documentation of ``Parametric.other_peaks`` said and that of
+#: What the documentation of the models' ``other_peaks`` said and that of
 #: ``optima`` did not
 _WHERE = """log-likelihood is ``below_best``, the fit's. Empty
-        where the fit ended at none.
+        where the fit ended at none, but for those that ``count_optima()`` has
+        found since: ``below_best`` is then from the best of them.
 """
 _WHERE_TOO = """log-likelihood is ``below_best``, the fit's. Empty
-        where the fit ended at none. Others are looked for in a
-        maximum-likelihood fit of a Weibull, Gumbel, GumbelLEV, Gompertz,
-        Normal or LogNormal to truncated data for which one peak is not
-        proven, with every parameter free and no option; that none is listed
-        does not say that there is none. The fit warns of one that the data
-        cannot tell from its own. To ask one something else make a model of
-        its parameters: ``surv.Weibull.from_params(optimum.params)``.
+        where the fit ended at none, but for those that ``count_optima()`` has
+        found since: ``below_best`` is then from the best of them.
+
+        Others are looked for in fits to truncated data for which one peak is
+        not proven: by maximum likelihood, or ``how="MPS"`` in a window, of a
+        Weibull, Gumbel, GumbelLEV, Gompertz, Normal, LogNormal, Logistic or
+        LogLogistic with every parameter free and no option; and in
+        regressions, along the shape or spread where there is one best value
+        of the other parameters at each (a Weibull in proportional hazards or
+        accelerated failure time, a Gumbel in proportional hazards, a
+        LogNormal in accelerated failure time, and a Normal or LogNormal
+        accelerated life model), and along the coefficients of an Exponential
+        or a Rayleigh. Of any other fit there is at most the one peak that it
+        was first at, and left for a higher.
+
+        That none is listed does not say that there is none. A search can
+        fail, and leaves out a peak more than 30 lower in log-likelihood. The
+        fit warns of one that the data cannot tell from its own. To ask one
+        something else make a model of its parameters:
+        ``surv.Weibull.from_params(optimum.params)``.
 """
+
+
+#: The documentation that ``EXISTS`` and ``CHECK`` were made from, by its
+#: words: where a merge has changed it, they have to follow
+_MADE_FROM = {
+    "maximum_exists": "6e9f18316ef65b4f",
+    "maximum_check": "d559edf093d23f54",
+}
+
+
+def _same_words(text: str) -> None:
+    """Refuse where the documentation that is moved is not what it was."""
+    for name, was in _MADE_FROM.items():
+        span = _span(text, "SerialisableMixin", name)
+        if span is None:
+            continue
+        said = " ".join(text[span[0] : span[1]].split())
+        now = hashlib.sha256(said.encode()).hexdigest()[:16]
+        if now != was:
+            raise SystemExit(
+                f"{MODEL}: {name} has other words now ({now}): put them in "
+                "EXISTS or CHECK"
+            )
 
 
 def _span(text: str, *names: str) -> "tuple[int, int] | None":
@@ -381,6 +492,7 @@ def _drop(text: str, *names: str) -> str:
 def move(path: str, text: str) -> str:
     """``text`` with the three members where they belong."""
     if path == MODEL:
+        _same_words(text)
         text = _drop(text, "SerialisableMixin", "maximum_exists")
         return _drop(text, "SerialisableMixin", "maximum_check")
     if path == PARAMETRIC:
@@ -390,10 +502,14 @@ def move(path: str, text: str) -> str:
             "",
             text,
         )
+    if path == REGRESSION:
+        return _drop(text, "ParametricRegressionModel", "other_peaks")
     if path == SOLUTION and "self._model.maximum_" in text:
         for name, new in (("exists", EXISTS), ("check", CHECK)):
             a, b = _span(text, "Solution", name)
             text = text[:a] + new + text[b:]
+        if _WHERE not in text:
+            raise SystemExit(f"{path}: the text on `optima` is another now")
         text = text.replace(_WHERE, _WHERE_TOO)
         return text.replace(
             "    changed,\n    existence_in_words,\n",
