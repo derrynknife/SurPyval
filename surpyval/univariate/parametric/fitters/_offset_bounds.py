@@ -51,6 +51,10 @@ class _Left(Exception):
     """A bound that is left to the searches, and why."""
 
 
+class _AtTheLimit(_Left):
+    """An end that is only reached as the offset runs off."""
+
+
 #: How far beyond a bound the true one may be, over its distance from the
 #: estimate, and how far short of it
 _SURE = 1e-7
@@ -673,6 +677,7 @@ class _Proven(_Region):
         self.data = data
         self.hat = np.asarray(e.params, dtype=float)
         self._walls: "tuple[float, float] | None" = None
+        self._limit: "bool | None" = None
 
     # -- between the coordinates ---------------------------------------------
     def q_of(self, log_gap: Any) -> Any:
@@ -783,7 +788,7 @@ class _Proven(_Region):
                     near[j] = self.rows.first - self.rows.range * np.exp(-q_)
                 if not abs(of(near) - of(theta)) <= most:
                     break
-                if shown.most_at(self.data, q_, at) <= self.level:
+                if shown.most_at(self.data, _Near, q_, at) <= self.level:
                     return self.path(q_)
         raise _Left("the end is not shown to be in the region")
 
@@ -796,8 +801,74 @@ class _Proven(_Region):
 
     def path(self, q: float) -> None:
         ends = float(self.q_of(self.here)), q
-        if not shown.joined(self.data, self.best, ends, self.level):
+        if not shown.joined(self.data, _Near, self.best, ends, self.level):
             raise _Left("not shown to be joined")
+
+    def far_best(self, s: Array) -> Array:
+        """The best ``(A, b)`` in the far chart, about."""
+        # (the limit is told from 1e-7 by a part in 1e7, and nothing rests on
+        # where a path goes)
+        s = np.maximum(s, 1e-7)
+        return self.best(np.log(s)) * np.stack([np.ones(len(s)), s], axis=1)
+
+    def to_the_limit(self) -> None:
+        """The region runs on to an offset of minus infinity, or it is
+        left."""
+        if self._limit is None:
+            here = float(self.q_of(self.here))
+            far = min(here, float(-np.log(_FAR)))
+            self.path(far)
+            # (the least above it, so that the two paths meet)
+            ends = 0.0, float(np.nextafter(np.exp(far), np.inf))
+            self._limit = shown.joined(
+                self.data, _Far, self.far_best, ends, self.level
+            )
+        if not self._limit:
+            raise _Left("not shown to run on")
+
+    def limit_end(
+        self, held: "Callable[[float], Any]", at: Any, hat: float, way: float
+    ) -> float:
+        """The end over the members at the limit, where what is bounded is
+        ``at((A, b))`` and ``held`` holds it: shown to be that of the whole
+        region."""
+        best = self.far_best(np.zeros(1))[0]
+        x, start = float(best[1]), float(at(best))
+
+        def over(v: float) -> float:
+            nonlocal x
+            value, found = shown.held_value(self.data, held(v), x)
+            x = found if np.isfinite(value) else x
+            return value - self.level
+
+        if not over(start) < 0:
+            raise _Left("the limit is not in the region")
+        step = way * abs(start - hat) + way * 1e-3 * (1.0 + abs(start))
+        inside, outside = start, start + step
+        for _ in range(60):
+            if over(outside) > 0:
+                break
+            inside, outside = outside, outside + 2.0 * (outside - inside)
+        else:
+            raise _Left("no end at the limit")
+        end = float(brentq(over, inside, outside, xtol=1e-14, rtol=1e-14))
+        far = abs(end - hat)
+        self.beyond(held(self._past(end, hat, way)))
+        over(end)
+        there = self.limit_place(held(end), x)
+        for back in _BACK:
+            near = (1.0 - back) * there + back * best
+            if not abs(at(near) - end) <= _SURE * far:
+                break
+            if shown.most_at(self.data, _Far, 0.0, near) <= self.level:
+                self.to_the_limit()
+                return end
+        raise _Left("the end is not shown to be in the region")
+
+    @staticmethod
+    def limit_place(held: Any, x: float) -> Array:
+        """The ``(A, b)`` at the limit, with ``held`` and the free number."""
+        return np.array([held.z - x * float(held.d.mid[0]), x])
 
     def _past(self, value: float, hat: float, way: float) -> float:
         if not way * (value - hat) > 0:
@@ -807,13 +878,19 @@ class _Proven(_Region):
     def _found(self, P: "Callable[[Array], Array]", way: float) -> Array:
         """The parameters of the end of ``P`` on the side ``way``, checked by
         the model's own likelihood."""
-        theta = _highest(self, lambda many: way * P(many))
+        try:
+            theta = _highest(self, lambda many: way * P(many))
+        except _Left as why:
+            if self.open:
+                # (flat, as the function is next to its limit)
+                raise _AtTheLimit(*why.args) from None
+            raise
+        gap = self.rows.first - theta[self.e._gamma_idx]
+        if self.open and np.log(gap) > self.high - 2.0:
+            raise _AtTheLimit("it is reached as the offset runs off")
         over = float(self.e._lr_neg_ll(theta)) - self.level - self.off
         if not abs(over) <= 1e-8 * self.crit:
             raise _Left("the place found is not on the edge")
-        gap = self.rows.first - theta[self.e._gamma_idx]
-        if self.open and np.log(gap) > self.high - 2.0:
-            raise _Left("it is reached as the offset runs off")
         return theta
 
     # -- the bounds ----------------------------------------------------------
@@ -824,7 +901,9 @@ class _Proven(_Region):
             return self._offset(way)
         normal, second = self.law.law is NORMAL, idx == e._core_idx[1]
         if self.open and way == (-1.0 if normal and second else 1.0):
-            raise _Left("it runs on without an end with the offset")
+            # (the shape is b s / s, and the place goes with the gap)
+            self.to_the_limit()
+            return 0.0 if normal and second else np.inf
 
         def P(theta: Array) -> Array:
             v = theta[:, idx]
@@ -847,7 +926,8 @@ class _Proven(_Region):
     def _offset(self, way: float) -> float:
         """The end of the offset, which is that of the stretch."""
         if way < 0 and self.open:
-            raise _Left("the offset runs on without an end")
+            self.to_the_limit()
+            return -np.inf
         first = self.rows.first
         end = first - float(np.exp(self.high if way < 0 else self.low))
         hat = float(self.hat[self.e._gamma_idx])
@@ -884,8 +964,23 @@ class _Proven(_Region):
         def P(theta: Array) -> Array:
             return np.array([self._z(one, time) for one in theta])
 
-        theta = self._found(P, way)
-        z, hat = self._z(theta, time), self._z(self.hat, time)
+        hat = self._z(self.hat, time)
+        try:
+            theta = self._found(P, way)
+        except _AtTheLimit:
+            t = float(d.mid[0])
+            z = self.limit_end(
+                lambda v: shown.AtTime(v, d),
+                lambda m: m[0] + m[1] * t,
+                hat,
+                way,
+            )
+            law = self.law.law
+            if on == "ff":
+                return float(np.exp(law.log_ff(z)))
+            log = float(law.log_sf(z))
+            return float(np.exp(log)) if on == "sf" else -log
+        z = self._z(theta, time)
         self.beyond(shown.AtTime(self._past(z, hat, way), d))
         self.holds(theta, lambda one: self._z(one, time), _SURE * abs(z - hat))
         core = theta[self.e._core_idx]
@@ -906,7 +1001,16 @@ class _Proven(_Region):
         def P(theta: Array) -> Array:
             return np.array([T(one) for one in theta])
 
-        theta = self._found(P, way)
+        try:
+            theta = self._found(P, way)
+        except _AtTheLimit:
+            return self.limit_end(
+                lambda v: shown.AtTime(z, self._after(v)),
+                lambda m: self.rows.first
+                + self.rows.range * (z - m[0]) / m[1],
+                T(self.hat),
+                way,
+            )
         end = T(theta)
         past = self._past(end, T(self.hat), way)
         self.beyond(shown.AtTime(z, self._after(past)))

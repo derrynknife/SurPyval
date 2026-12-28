@@ -119,6 +119,64 @@ def test_it_is_the_searches_bound(name, what, looks, monkeypatch):
     )
 
 
+#: Regions that run on to an offset of minus infinity
+OPEN = {
+    "LogNormal": {"n": 40, "seed": 8},
+    "LogLogistic": {"n": 40, "seed": 5},
+    "Weibull": {"n": 40, "seed": 8},
+}
+
+
+@pytest.mark.parametrize("looks", [None, 4.0])
+@pytest.mark.parametrize("name", OPEN)
+def test_a_region_that_runs_on_is_shown_too(name, looks, no_searches):
+    model = fit(name, looks=looks, **OPEN[name])
+    assert proven(model).open
+    gamma = ASKS["gamma"](model)
+    assert gamma[0] == -np.inf and np.isfinite(gamma[1])
+    assert ASKS["first"](model)[1] == np.inf
+    second = ASKS["second"](model)
+    if name == "LogNormal":
+        assert second[0] == 0.0 and np.isfinite(second[1])
+    else:
+        assert second[0] > 0.0 and second[1] == np.inf
+
+
+@pytest.mark.parametrize(
+    "name, what, at",
+    [
+        ("LogNormal", "sf", 60.0),
+        ("LogLogistic", "sf", 50.0),
+        ("LogLogistic", "qf", 0.97),
+        ("Weibull", "ff", 50.0),
+        ("Weibull", "Hf", 40.0),
+        ("Weibull", "qf", 0.1),
+    ],
+)
+def test_an_end_at_the_limit_is_the_searches(name, what, at, monkeypatch):
+    limits, end = [], own._Proven.limit_end
+
+    def counted(self, *args):
+        limits.append(end(self, *args))
+        return limits[-1]
+
+    monkeypatch.setattr(own._Proven, "limit_end", counted)
+
+    def ask():
+        model = fit(name, **OPEN[name])
+        if what == "qf":
+            return np.ravel(model.quantile_cb([at], method="lr"))
+        return np.ravel(model.cb([at], on=what, method="lr"))
+
+    found = ask()
+    assert limits
+    monkeypatch.setattr(own, "offset_bounds", lambda model: None)
+    searched = ask()
+    np.testing.assert_allclose(
+        found, searched, atol=1e-6 * np.ptp(searched), rtol=0
+    )
+
+
 def test_the_three_functions_are_one_band():
     model = fit("Weibull")
     sf = np.ravel(ASKS["sf"](model))
@@ -233,7 +291,9 @@ def test_a_floor_and_a_ceiling_hold(name, looks):
         # A ceiling on the way over a cell
         low, high = np.array([q]), np.array([q + 0.05])
         ends = region.best(np.r_[low, high])
-        most = shown._ceiling(region.data, low, high, ends[:, None, :])[0]
+        most = shown._ceiling(region.data, _Near, low, high, ends[:, None, :])[
+            0
+        ]
         on = [
             minus_log_lik(
                 model, region, q + 0.05 * s, *(ends[0] * (1 - s) + ends[1] * s)

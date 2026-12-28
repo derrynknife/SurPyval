@@ -44,6 +44,7 @@ from surpyval.univariate.parametric.fitters._offset_twos import (
     terms,
 )
 from surpyval.univariate.parametric.fitters.offset_cells import (
+    _Far,
     _hull,
     _Near,
     _pick,
@@ -444,34 +445,54 @@ def clears(
 # -- at one offset, whatever a and b (Theorem 1) ------------------------------
 
 
-def _lines(
-    data: Data, q: Array, at: Array, ahead: Array
+def _ages_of(rows: _Rows) -> Any:
+    return lambda chart, low, high: chart.ages(rows.d, low, high)
+
+
+def _moves(
+    chart: Any, of: Any, low: Array, high: Array
 ) -> "tuple[Iv, Iv, Iv]":
-    """``y``, and ``z = A + b y`` for ``at`` its ``(A, b)``, with ``y`` the
-    log of an age over the first failure's; and minus the log-likelihood of
-    the rows that are ``ahead``."""
+    """The log of an age over the first failure's (over the coordinate, in the
+    far chart) on cells, and its first two derivatives; ``of`` gives the ages'
+    own coordinates there."""
+    ages = of(chart, low, high)
+    if chart is not _Near:
+        return ages.y, ages.y1, ages.y2
+    # (log(1 + d e^q) rises with q for a later age and falls for an earlier)
+    ends = [of(chart, v, v).y + Iv(v[:, None]) for v in (low, high)]
+    return _hull(*ends), ages.y1 + 1.0, ages.y2
+
+
+def _lines(
+    data: Data, chart: Any, q: Array, at: Array, ahead: Array
+) -> "tuple[Iv, Iv, Iv]":
+    """``y``, and ``z = A + b y`` for ``at`` its ``(A, b)``, with ``y`` as
+    ``_moves`` has it; and minus the log-likelihood of the rows that are
+    ``ahead``."""
     rows = data.rows
     failed = rows.kind == 0
-    logs = _Near.ages(rows.d, q, q).y
-    y = _pick(ahead, logs + Iv(q[:, None]), Iv(0.0))
+    y = _pick(ahead, _moves(chart, _ages_of(rows), q, q)[0], Iv(0.0))
     z = Iv(at[:, :1]) + Iv(at[:, 1:]) * y
     b = Iv(at[:, 1])
     of = (_pick(ahead, rows.value(z), Iv(0.0)) * rows.n).sum()
-    own = (logs[:, failed] * rows.n[failed]).sum()
+    own = (chart.logs(rows.d[failed], q) * rows.n[failed]).sum()
     each = iv_log(b) - iv_log(Iv(data.unit))
     value = own - of - rows.failures * each
     twos = data.twos
     if twos is not None:
-        z_, D_ = _pair_at(twos, q, Iv(at[:, :1]), Iv(at[:, 1:]))[:2]
+        A_, b_ = Iv(at[:, :1]), Iv(at[:, 1:])
+        z_, D_ = _pair_at(twos, chart, q, A_, b_)[:2]
         value = value - twos.total(log_p(rows.name, z_, D_))
     return y, z, value
 
 
-def _pair_at(twos: Twos, q: Array, A: Iv, b: Iv) -> "tuple[Iv, Iv, Iv, Iv]":
+def _pair_at(
+    twos: Twos, chart: Any, q: Array, A: Iv, b: Iv
+) -> "tuple[Iv, Iv, Iv, Iv]":
     """The first standard value of those between two ages and how far the
     second is above it, at ``z = A + b y``; and the ``y`` of both."""
-    y = twos.ages(_Near, q, q).y + Iv(q[:, None])
-    apart = twos.apart(_Near, q, q)[0]
+    y = _moves(chart, twos.ages, q, q)[0]
+    apart = twos.apart(chart, q, q)[0]
     return A + b * y, b * apart, y, apart
 
 
@@ -489,7 +510,7 @@ def wall(data: Data, q: float, at: Array) -> float:
     def added(v: Iv) -> Iv:
         return (_pick(ahead, v, Iv(0.0)) * n).sum()
 
-    y, z, value = _lines(data, q_, at, ahead)
+    y, z, value = _lines(data, _Near, q_, at, ahead)
     t, u = rows.first(z), rows.bend(z)
     b = Iv(at[:, 1])
     # (the slopes and the second slopes in A at the middle c of the ages, and
@@ -499,7 +520,9 @@ def wall(data: Data, q: float, at: Array) -> float:
     one, two = -added(t), -added(t * w) - N / b
     first, second = added(u), added(u * w.square()) + N / b.square()
     if twos is not None:
-        z_, D_, y_, apart = _pair_at(twos, q_, Iv(at[:, :1]), b[:, None])
+        z_, D_, y_, apart = _pair_at(
+            twos, _Near, q_, Iv(at[:, :1]), b[:, None]
+        )
         ways = (Iv(1.0), Iv(0.0)), (y_ - c, apart)
         of = terms(rows.name, z_, D_)
         one, two = (
@@ -547,16 +570,19 @@ def _root(x: Array) -> Array:
 # -- a path (Theorem 3) -------------------------------------------------------
 
 
-def _ceiling(data: Data, low: Array, high: Array, at: Array) -> Array:
-    """The most that minus the log-likelihood is on each cell, on the way from
-    the ``(A, b)`` of ``at[0]`` at its start to those of ``at[1]`` at its
-    end."""
-    rows = data.rows
+def _ceiling(
+    data: Data, chart: Any, low: Array, high: Array, at: Array
+) -> Array:
+    """The most that minus the log-likelihood is on each cell of the chart, on
+    the way from the ``(A, b)`` of ``at[0]`` at its start to those of ``at[1]``
+    at its end."""
+    rows, twos = data.rows, data.twos
     n, N, zero = rows.n, rows.failures, Iv(0.0)
     failed = rows.kind == 0
+    d, m = rows.d[failed], n[failed]
     q0 = 0.5 * (low + high)
     half = Iv(np.maximum((Iv(high) - q0).hi, (Iv(q0) - low).hi))
-    ahead, passed = _Near.reached(rows.d, low, high)
+    ahead, passed = chart.reached(rows.d, low, high)
 
     def added(v: Iv) -> Iv:
         return (_pick(ahead, v, zero) * n).sum()
@@ -565,19 +591,16 @@ def _ceiling(data: Data, low: Array, high: Array, at: Array) -> Array:
     middle = 0.5 * (at[0] + at[1])
     way = (at[1] - at[0]) / np.where(high > low, high - low, 1.0)[:, None]
     A1, b1 = Iv(way[:, :1]), Iv(way[:, 1:])
-    y, z, value = _lines(data, q0, middle, ahead)
-    ages = _Near.ages(rows.d, q0, q0)
+    y, z, value = _lines(data, chart, q0, middle, ahead)
     b = Iv(middle[:, 1:])
-    z1 = A1 + b1 * y + b * (ages.y1 + 1.0)
-    own = (ages.y1[:, failed] * n[failed]).sum()
-    slope = own - added(rows.first(z) * z1) - N * b1[:, 0] / b[:, 0]
-    twos = data.twos
+    z1 = A1 + b1 * y + b * _moves(chart, _ages_of(rows), q0, q0)[1]
+    slope = -chart.own(d, m, q0, q0)[0] - added(rows.first(z) * z1)
+    slope = slope - N * b1[:, 0] / b[:, 0]
     if twos is not None:
-        z_, D_, y_, apart = _pair_at(twos, q0, Iv(middle[:, :1]), b)
-        turn, wider = twos.ages(_Near, q0, q0).y1 + 1.0, twos.apart(
-            _Near, q0, q0
-        )
-        go = A1 + b1 * y_ + b * turn, b1 * apart + b * wider[1]
+        z_, D_, y, apart = _pair_at(twos, chart, q0, Iv(middle[:, :1]), b)
+        turn = _moves(chart, twos.ages, q0, q0)[1]
+        wide = twos.apart(chart, q0, q0)[1]
+        go = A1 + b1 * y + b * turn, b1 * apart + b * wide
         slope = slope - twos.total(terms(rows.name, z_, D_).first(go))
     # Over the cell
     a_, b_ = (
@@ -587,52 +610,48 @@ def _ceiling(data: Data, low: Array, high: Array, at: Array) -> Array:
     )
     if np.any(b_.lo <= 0):
         return np.full(len(low), np.inf)
-    ages = _Near.ages(rows.d, low, high)
-    # (log(1 + d e^q) rises with q for a later age and falls for an earlier)
-    ends = [_Near.ages(rows.d, v, v).y + Iv(v[:, None]) for v in (low, high)]
-    y = _pick(ahead, _hull(*ends), zero)
+    y, turn, more = _moves(chart, _ages_of(rows), low, high)
+    y = _pick(ahead, y, zero)
     z = a_ + b_ * y
-    turn = ages.y1 + 1.0
     z1 = A1 + b1 * y + b_ * turn
-    z2 = 2.0 * b1 * turn + b_ * ages.y2
-    bend = (ages.y2[:, failed] * n[failed]).sum()
+    bend = -chart.own(d, m, low, high)[1]
     bend = bend + added(rows.bend(z) * z1.square())
-    bend = bend - added(rows.first(z) * z2)
+    bend = bend - added(rows.first(z) * (2.0 * b1 * turn + b_ * more))
     bend = bend + N * (b1[:, 0] / b_[:, 0]).square()
     if twos is not None:
-        ages = twos.ages(_Near, low, high)
-        ends = [twos.ages(_Near, v, v).y + Iv(v[:, None]) for v in (low, high)]
-        y_, turn = _hull(*ends), ages.y1 + 1.0
-        apart, wide, more = twos.apart(_Near, low, high)
-        go = A1 + b1 * y_ + b_ * turn, b1 * apart + b_ * wide
-        on = (
-            2.0 * b1 * turn + b_ * ages.y2,
-            2.0 * b1 * wide + b_ * more,
-        )
-        of = terms(rows.name, a_ + b_ * y_, b_ * apart)
+        y, turn, more = _moves(chart, twos.ages, low, high)
+        apart, wide, wider = twos.apart(chart, low, high)
+        go = A1 + b1 * y + b_ * turn, b1 * apart + b_ * wide
+        on = 2.0 * b1 * turn + b_ * more, 2.0 * b1 * wide + b_ * wider
+        of = terms(rows.name, a_ + b_ * y, b_ * apart)
         bend = bend + twos.total(of.twice(go) - of.first(on))
     top = Iv(value.hi) + Iv(slope.size) * half
     top = top + 0.5 * Iv(np.maximum(bend.hi, 0.0)) * half.square()
     if passed is not None:
         # What a unit still running adds rises with z, so it is at its most
         # where its age is
-        w = np.where(passed.some, passed.w, 1.0)
-        y = iv_log(Iv(w)) + Iv(high[:, None])
-        z = a_ + Iv(b_.lo, b_.hi) * y
+        w = iv_log(Iv(np.where(passed.some, passed.w, 1.0)))
+        # (a log of at most 0, in the far chart, times the least scale)
+        y = w + Iv(high[:, None]) if chart is _Near else w * passed.scale
+        z = a_ + Iv(b_.lo, b_.hi) * Iv(y.hi)
         most = -rows.value(Iv(z.hi))
         top = top + (_pick(passed.some, most, zero) * n).sum()
     out = np.where(np.isnan(top.hi), np.inf, top.hi)
     if twos is not None:
-        out = np.where(twos.there(_Near, low, high), out, np.inf)
+        out = np.where(twos.there(chart, low, high), out, np.inf)
     return out
 
 
 def joined(
-    data: Data, best: Any, ends: "tuple[float, float]", level: float
+    data: Data,
+    chart: Any,
+    best: Any,
+    ends: "tuple[float, float]",
+    level: float,
 ) -> bool:
     """Whether minus the log-likelihood is shown to be at most ``level`` all
-    along a path from one of the offsets ``ends`` (as ``q``) to the other;
-    ``best`` gives about the best ``(A, b)`` at some offsets, which it goes
+    along a path from one of the two places ``ends`` of the chart to the other;
+    ``best`` gives about the best ``(A, b)`` at some places, which it goes
     by."""
     q = np.linspace(min(ends), max(ends), 3)
     low, high = q[:-1], q[1:]
@@ -644,8 +663,8 @@ def joined(
         if work > _WORK:
             return False
         at = best(np.r_[low, high])
-        two = at[: len(low)], at[len(low) :]
-        left = ~(_ceiling(data, low, high, np.array(two)) <= level)
+        two = np.array([at[: len(low)], at[len(low) :]])
+        left = ~(_ceiling(data, chart, low, high, two) <= level)
         if not left.any():
             return True
         low, high = low[left], high[left]
@@ -654,15 +673,22 @@ def joined(
     return False
 
 
-def most_at(data: Data, q: float, at: Array) -> float:
-    """The most that minus the log-likelihood is at the offset ``exp(-q)``
-    before the first failure and the ``(A, b)`` ``at``."""
+def most_at(data: Data, chart: Any, q: float, at: Array) -> float:
+    """The most that minus the log-likelihood is at one place of the chart and
+    the ``(A, b)`` ``at``."""
     q_ = np.array([q])
-    ahead, passed = _Near.reached(data.rows.d, q_, q_)
-    if data.twos is not None and not data.twos.there(_Near, q_, q_)[0]:
-        return np.inf
-    if passed is not None and np.any(passed.some):
-        # (a cell of no length, for the units that are near)
-        at = np.asarray(at, dtype=float).reshape(1, 2)
-        return float(_ceiling(data, q_, q_, np.array([at, at]))[0])
-    return float(_lines(data, q_, np.reshape(at, (1, 2)), ahead)[2].hi[0])
+    at = np.asarray(at, dtype=float).reshape(1, 2)
+    # (a cell of no length)
+    return float(_ceiling(data, chart, q_, q_, np.array([at, at]))[0])
+
+
+def held_value(data: Data, held: Any, x: float) -> "tuple[float, float]":
+    """The least that minus the log-likelihood is at the limit, an offset of
+    minus infinity, with what is ``held``, as a number, and the free number
+    there, from ``x``."""
+    zero = np.zeros(1)
+    best = _best(data, _Far, held, zero, np.array([x]))
+    if not np.isfinite(best[0]) or not best[0] > 0:
+        return np.inf, x
+    value = _floor(data, _Far, held, zero, zero, best)[1]
+    return float(value[0]), float(best[0])

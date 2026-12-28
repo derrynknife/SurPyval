@@ -127,6 +127,21 @@ On a cell of middle :math:`q_c` and half width :math:`\eta` a function with the 
 
 :math:`\theta_*` is the end that was found, moved towards the best of its offset by a part in :math:`10^{10}` to :math:`10^6` of the way, until :math:`L \le l` is shown there. Where that best is itself next to the level, as it is by an end of the stretch, the offset is moved by such a part of the way to the estimate's too. A place is only used if :math:`\psi` has moved there by no more than :math:`10^{-7}` of the distance. For the offset's own bound the path goes to an offset that is short of the end by :math:`10^{-7}` of its distance from the estimate.
 
+An end that no member reaches
+-----------------------------
+
+In the far coordinate :math:`s = 1 / (x_{(1)} - \gamma)`, with :math:`\beta = b s`, :math:`z_i = A + \beta y_i` and :math:`y_i = \log(1 + s d_i) / s`, :math:`L` is a function of :math:`(s, A, \beta)` that is continuous at :math:`s = 0` too, where :math:`y_i = d_i`. That is the family's limit there: a location and scale law of the times themselves. It is not a member of the family.
+
+**Proposition 2.** *Let there be a path as in Theorem 3, in* :math:`(s, A, \beta)`, *from the estimate to a place with s = 0, all along which* :math:`L \le l` *and* :math:`\beta > 0`, *with* :math:`L < l` *at one place of the limit. Then*
+
+(a) *on C the offset has no lower bound, and b and m have no upper bound;*
+
+(b) *let* :math:`\psi` *be the standard value at t, or the time of the share p, let* :math:`v > \psi(\hat\theta)` *be as in conditions 1 and 2 of Proposition 1, and let* :math:`(A_*, \beta_*)` *be a place of the limit with* :math:`\beta_* > 0` *and* :math:`L \le l`. *Then the bound on* :math:`\psi` *is between its value there,* :math:`A_* + \beta_* d_t`, *or* :math:`x_{(1)} + (F_0^{-1}(p) - A_*) / \beta_*`, *and v.*
+
+*Proof.* The places of the path with :math:`s > 0` are members, joined to the estimate, so they are in :math:`C`. (a) As :math:`s` goes to 0 on it, :math:`\gamma = x_{(1)} - 1 / s` goes to minus infinity, :math:`\beta` stays above a number that is above 0, so :math:`b = \beta / s` goes to infinity, and as :math:`A = b (\log(1 / s) - m)` stays bounded, :math:`m = \log(1 / s) - A s / \beta` goes to infinity. (b) :math:`v` is Proposition 1's. At the limit :math:`L` is convex in :math:`(A, \beta)`. On the line from :math:`(A_*, \beta_*)` to the place where :math:`L < l`, all but the first are then places with :math:`L < l`. Near each of them, with a small :math:`s > 0`, there are members with :math:`L < l`, as :math:`L` is continuous, and those are in :math:`C`: at such an :math:`s` the slice of the region is convex and holds a place of the path. :math:`\psi` is continuous at :math:`s = 0`: the standard value at :math:`t` is :math:`A + \beta y_t`, and the time is where that is :math:`F_0^{-1}(p)`. So :math:`\psi` on :math:`C` comes as near as one likes to its value at each of these places, and so to that at :math:`(A_*, \beta_*)`. :math:`\blacksquare`
+
+The cells of condition 2 start at :math:`s = 0`, so :math:`v` past an end at the limit is asked of the limit too. The code has two places of the limit with :math:`L \le l`, the end of the path and one next to :math:`(A_*, \beta_*)`; between them :math:`L < l`, as it is strictly convex there. The end itself is looked for there as the value at which the least :math:`L` is :math:`l`, one free number at a time. The path is Theorem 3's with the ceilings in the far coordinate from a gap of four times the range on.
+
 What the code does
 ------------------
 
@@ -136,7 +151,7 @@ What the code does
 
 *The end* is looked for on a drawing of the region's edge: at 28 offsets the rays from the best of each, 16 of them, are followed to where they leave the slice, all at once, and from the highest places Newton's steps go to the highest one. A place that is not the highest is refused by Theorem 2.
 
-*What is left to the searches*, as if this had not been asked: the density, the hazard and the means, which are not monotone in one linear quantity; a truncation; a unit that failed between two times of which the first is before an offset of the stretch; a limited share, zeros or a known hazard ratio beside the offset; a parameter that is held; a region that reaches the first failure; a time that an offset of the region can be past; an offset's own lower bound where the region goes on to minus infinity, and a bound that is only reached there; more than 5,000 rows of data, for which the searches are quicker; and whatever was not shown.
+*What is left to the searches*, as if this had not been asked: the density, the hazard and the means, which are not monotone in one linear quantity; a truncation; a unit that failed between two times of which the first is before an offset of the stretch; a limited share, zeros or a known hazard ratio beside the offset; a parameter that is held; a region that reaches the first failure; a time that an offset of the region can be past; more than 5,000 rows of data, for which the searches are quicker; and whatever was not shown.
 
 References
 ----------
