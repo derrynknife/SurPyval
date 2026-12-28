@@ -336,7 +336,8 @@ def few_refits(monkeypatch):
 def near_ends(monkeypatch):
     """A likelihood-ratio side that ends next to the estimate, not searched
     for: for the same test as :func:`few_refits`. All that is before the
-    search (the refusals, the region) and after it is the model's own."""
+    search (the refusals, the region) and after it is the model's own. (So a
+    search that fails on a fit with an aliased column does not show there.)"""
 
     def next_to(self, idx, crit, direction):
         at = float(self.params[idx])
