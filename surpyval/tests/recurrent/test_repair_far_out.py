@@ -9,11 +9,16 @@ import pytest
 import surpyval as sp
 from surpyval.recurrent import (
     ARA,
+    ARI,
+    HPP,
     GeneralizedRenewal,
     ProportionalIntensityARA,
     ProportionalIntensityRenewal,
 )
+from surpyval.recurrent.renewal import _far_out
+from surpyval.recurrent.renewal.renewal_regression import ProportionalLife
 from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
+from surpyval.utils.recurrent_utils import handle_xicn
 
 # Samples of a survey of random histories: items, ages, and failures (0)
 FALLING = {
@@ -86,6 +91,46 @@ def test_a_life_without_an_age_is_said(fit, how, name):
     failures, watched = 13, 38.515 + 153.34 + 18.314
     limit = failures * (np.log(failures / watched) - 1)
     assert model.log_likelihood == pytest.approx(limit, abs=1e-6)
+
+
+@pytest.mark.parametrize("z", [None, [-1.26, 2.57, 0.48]])
+@pytest.mark.parametrize("mu", [-150.0, -272.9, -4417.0, -1e7])
+def test_where_the_search_stopped_does_not_matter(mu, z):
+    # Which place on the flat way out it is turns on rounding, and so on the
+    # processor: the same is said of all
+    how = {"dist": sp.Logistic, "m": 1}
+    if z is None:
+        model, _ = _fit(ARA.fit, **STEADY, **how)
+        dist, beta = sp.Logistic, []
+    else:
+        Z = np.array(z)[np.array(STEADY["i"]) - 1][:, None]
+        x, i, c = STEADY["x"], STEADY["i"], STEADY["c"]
+        model, _ = _fit(ProportionalIntensityARA.fit, x, Z, i, c, **how)
+        dist = ProportionalLife(sp.Logistic, Z, ["coef_0"])
+        beta = [model._mle[-1]]
+    data = handle_xicn(STEADY["x"], STEADY["i"], STEADY["c"])
+    at = np.r_[0.7, mu, model._mle[2], beta]
+    limit = _far_out.constant_rate(data, dist, at)
+    assert model.log_likelihood == pytest.approx(limit, abs=1e-6)
+    out = _far_out.life_forgets(
+        data, dist, model._neg_ll, at, [(0, 1)], ran_off=True
+    )
+    assert "the Logistic life runs off to a constant rate" in out.why
+    # A life with an age left is not on that way
+    at[1] = 5.0
+    assert not _far_out.life_forgets(
+        data, dist, model._neg_ll, at, [(0, 1)], ran_off=True
+    )
+
+
+@pytest.mark.parametrize("m", [1, np.inf])
+def test_minimal_repair_of_a_constant_rate_is_no_run_off(m):
+    # (ARI's best answer is a constant rate, which it reaches at rho = 0)
+    x = [9.0, 17.0, 23.0, 28.0, 32.0, 35.0, 37.0, 11.0, 20.0, 29.0, 33.0]
+    x += [36.0, 38.0, 39.0, 8.0, 15.0, 22.0, 26.0, 31.0, 33.0, 34.0]
+    model, said = _fit(ARI.fit, x, np.repeat([1, 2, 3], 7), baseline=HPP, m=m)
+    assert model.rho == pytest.approx(0, abs=1e-6)
+    assert model.maximum in ("verified", "not proven") and not said
 
 
 @pytest.mark.parametrize("kijima", ["i", "ii"])
@@ -172,8 +217,6 @@ def test_no_item_failed_again_is_kept_at_a_peak(unit):
 
 
 def test_a_bootstrap_does_not_search_further_out(monkeypatch):
-    from surpyval.recurrent.renewal import _far_out
-
     searches = []
     search = _far_out._best_at
 
