@@ -303,3 +303,31 @@ def test_the_first_search_is_left_too_where_the_fit_is_refused(monkeypatch):
             )
     assert "for cause 'b', one age fits every failure" in str(error.value)
     assert len(seen) < 600
+
+
+@pytest.mark.parametrize("second, ends_at", [(7.5, 7.4), (7.3, 7.3)])
+def test_a_peak_has_to_beat_where_the_first_search_would_have_ended(
+    second, ends_at, monkeypatch
+):
+    # The first search is left at 7.6, and would have ended at 7.4: a peak at
+    # 7.5, found by the second, is not the higher of the two.
+    first, other = np.array([1.0]), np.array([2.0])
+
+    def fitted(theta, value, maximum):
+        return joint.JointFit(theta, [theta], None, value, maximum, 1, 1.0)
+
+    def search(data, init, below=np.nan, refused=None):
+        if init is other:
+            return fitted(other, second, "not proven")
+        if refused is not None and refused(first):
+            return None
+        return fitted(first, 7.4, "unverified")
+
+    monkeypatch.setattr(joint, "_search", search)
+    monkeypatch.setattr(joint, "neg_ll", lambda theta, data: 7.6)
+    data = SimpleNamespace(adapt=lambda theta: None, sizes=[1], n_ic=1.0)
+    with collecting_warnings():
+        found = joint.fit(
+            data, first, lambda: other, refused=lambda theta: theta is first
+        )
+    assert found.neg_ll == ends_at
