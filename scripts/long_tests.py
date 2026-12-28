@@ -2,10 +2,10 @@
 """Write the list of long tests that the release run runs on 3.12 only.
 
 The release run runs the whole suite on Python 3.12, and on 3.11 and 3.13
-every test but the long ones (``--skip-listed .github/long_tests.txt``)
+every test but the long ones (``--skip-listed ci/long_tests.txt``)
 and a sample of the conformance suite (``--conformance-sample``); the
 weekly run runs the whole suite on 3.11 and 3.13 (DECISIONS.md, 17 Dec
-2026). A test is long when its recorded time (``.github/test_durations.json``,
+2026). A test is long when its recorded time (``ci/test_durations.json``,
 the mean over the interpreters) is over ``LIMIT`` seconds. The
 conformance suite is left out of the list: its sample is chosen by case,
 so that every model meets every conformance test on every interpreter.
@@ -13,7 +13,7 @@ The tests in ``NEVER_SKIP`` are left out too, however long they are.
 
 Regenerate the list with the recorded times, and commit both:
 
-    python scripts/long_tests.py > .github/long_tests.txt
+    python scripts/long_tests.py > ci/long_tests.txt
 
 ``surpyval/tests/test_long_tests.py`` checks that the committed list is
 what this script writes from the committed times.
@@ -26,7 +26,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DURATIONS = ROOT / ".github" / "test_durations.json"
+DURATIONS = ROOT / "ci" / "test_durations.json"
 #: Seconds over which a test is long.
 LIMIT = 60.0
 CONFORMANCE = "surpyval/tests/conformance/"
@@ -83,7 +83,7 @@ NEVER_SKIP = (
 HEADER = """\
 # The long tests: the release run runs them on Python 3.12 only; 3.11 and
 # 3.13 run them weekly (DECISIONS.md, 17 Dec 2026). Written by
-# scripts/long_tests.py from .github/test_durations.json (over {limit:g} s,
+# scripts/long_tests.py from ci/test_durations.json (over {limit:g} s,
 # conformance tests and the script's NEVER_SKIP left out); do not edit by
 # hand.
 # {count} tests, {hours:.1f} hours of recorded time.

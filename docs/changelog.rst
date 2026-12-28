@@ -525,6 +525,9 @@ v0.37 (unreleased)
 
 **Fixed.**
 
+- **Installing SurPyval installs** ``surpyval`` **alone.** The wheel also put the folders
+  ``docs``, ``research``, ``scripts`` and ``stubs`` of the source repository into
+  site-packages, where ``import scripts`` or ``import docs`` found them (#2527).
 - A likelihood-ratio bound on an incidence of ``DiscreteTimeCompetingRisks`` could lie just
   above the largest value that any coefficients give, where the search had said that it did
   not converge (0.14814822 for a chance that is at most 4/27 = 0.14814815, at 99.9% with 11
@@ -1186,6 +1189,10 @@ v0.37 (unreleased)
   of powers of ten apart: the chance to have failed by then was taken as 0. Estimates and
   log-likelihoods change on such data only, and fits that were ``"unverified"`` there can
   now be ``"verified"`` (#2499).
+- A Bayesian fit that starts from a scale far from the posterior's is no longer refused on
+  some processors with "The posterior's curvature at its peak is not finite". It is searched
+  again in the right units, and that search was left out where its height came out lower by
+  the rounding of the last digit.
 - The lower likelihood-ratio bound on ``lfp_p``, of a fit with an offset that ran far below
   its data, could stop short, also where the estimate is 1: 0.77 in place of 0.67 on 28
   failures and 11 running units, on some processors.
