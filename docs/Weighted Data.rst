@@ -572,6 +572,17 @@ same coefficients and standard errors larger by
 :math:`\sqrt{n / (n - 1)}`, a finite-sample factor SurPyval, as R's
 ``survival``, does not apply.
 
+The bounds of a weighted Cox model's *curves* (``cb``, ``quantile_cb``, and the
+curves of ``direct_adjustment``) add up each unit's squared influence too, on the
+baseline and the coefficients together, so they do not depend on how the weights
+are scaled (:doc:`proofs/cox_weights`). R's ``survfit`` of a weighted ``coxph``
+gives other ones: its variance takes a weight for a count, and halves when all
+weights are doubled, but for the coefficients' part. In simulations with weights
+that vary, its 95% bounds held the true value 84% to 89% of the time at the median
+age, and these 93% to 96%. Where one unit has more than half of the risk of all at
+risk, as at the last ages, its own residual says next to nothing, and its failure
+has the variance of its count.
+
 Aalen's additive hazards model with weights
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
