@@ -15,7 +15,7 @@ from surpyval._bootstrap import (
     bootstrap_draws,
     percentile_interval,
 )
-from surpyval.multivariate import Clayton
+from surpyval.multivariate import Clayton, Frank
 from surpyval.utils.no_maximum import BootstrapRefitWarning
 
 #: Of the resamples of two ages only the draw of both can be fitted
@@ -136,6 +136,31 @@ def test_units_that_are_all_alike():
         cb, said = _said(model.param_cb, "p", method="bootstrap", **HOW)
         assert cb.tolist() == [1.0, 1.0]
         assert not any("one and the same" in str(w) for w in said)
+
+
+def test_a_single_refit_has_no_spread():
+    # (of 2 resamples one is the same age twice)
+    model = sp.BuckleyJames.fit(TWO, [[0.0], [1.0]])
+    cb, said = _said(
+        model.param_cb, "coef_0", method="bootstrap", n_boot=2, random_state=2
+    )
+    assert np.isnan(cb).all() and len(said) == 1
+    text = str(said[0])
+    assert "the bounds are nan: the one refit that could be used has" in text
+    assert "(the other resample could not be fitted and was left" in text
+
+
+def test_what_other_refits_have_to_say_is_not_held_back():
+    # The words that this warning stands in for are said of the next model
+    x = [[12.0, 31.0], [25.0, 35.0], [25.0, 18.0], [25.0, 22.0], [25.0, 40.0]]
+    copula = Frank.fit(np.array(x), margins=[sp.Weibull, sp.Weibull])
+    how = {"method": "bca", "n_boot": 10, "random_state": 1}
+    one = sp.Weibull.fit(TWO)
+    before = [str(w) for w in _said(copula.param_cb, "theta", **how)[1]]
+    assert any("jackknife refits" in text for text in before)
+    _said(one.param_cb, "beta", **how)
+    after = [str(w) for w in _said(copula.param_cb, "theta", **how)[1]]
+    assert after == before
 
 
 def test_by_chance_a_larger_n_boot_is_named():

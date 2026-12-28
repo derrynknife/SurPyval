@@ -966,7 +966,8 @@ class ParametricBootstrap:
         The number of refits asked for.
     failed : int
         The refits whose fit raised; they are left out, so
-        ``len(models) == n_boot - failed``.
+        ``len(models) == n_boot - failed``; but refits that are all of one
+        and the same resample are one model, with a warning.
     no_estimate : int
         Of the ``failed``, the resamples whose likelihood has no maximum
         at all (no failures, or one failure time that explains every

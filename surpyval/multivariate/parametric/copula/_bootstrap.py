@@ -68,8 +68,7 @@ class Refits:
     drawn: Any = None
 
     def warn(self) -> None:
-        if self.drawn is not None and self.drawn.of_one:
-            self.drawn.warn(advice=_ADVICE)
+        if self.drawn is not None and self.drawn.say_of_one(_ADVICE):
             return
         warn_bootstrap_refits(
             self.n_boot,

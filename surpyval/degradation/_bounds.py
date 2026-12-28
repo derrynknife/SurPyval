@@ -730,7 +730,7 @@ def bootstrap_cb(
     finally:
         DEGRADATION_REFIT.reset(token)
     curves = fits.values
-    if len(curves) < 2 and not fits.of_one:
+    if len(curves) < 2 and fits.of_one < 2:
         detail = (
             " (a resample may not span enough stress levels to identify "
             "the covariate fit)"

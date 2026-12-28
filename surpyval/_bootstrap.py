@@ -325,7 +325,8 @@ class Refits:
     #: (``no_maximum.noting_local_maxima``: not distributions and their
     #: regressions).
     local: int = 0
-    #: How many refits were kept, where all of them were of one resample:
+    #: How many refits were kept, where all of them (one can be all) were of
+    #: one resample:
     #: ``values``, ``fits`` and ``index`` then hold the first alone, and the
     #: other counts are as drawn. 0 where the resamples differ.
     of_one: int = 0
@@ -422,12 +423,23 @@ class Refits:
         _OF_ONE.set(bool(self.of_one))
         if not self.of_one:
             return False
-        left_out = self.failed + self.no_estimate
+        left_out, kept = self.failed + self.no_estimate, self.of_one
         why = "every resample drew the same units"
         if left_out:
-            why = (
-                f"the other {left_out} of the {self.n_boot} resamples could "
-                "not be fitted and were left out"
+            others = (
+                "resample could not be fitted and was"
+                if left_out == 1
+                else f"{left_out} of the {self.n_boot} resamples could not be "
+                "fitted and were"
+            )
+            why = f"the other {others} left out"
+        if kept == 1:
+            what_is = "the one refit that could be used has no spread to read"
+        else:
+            what_is = (
+                f"{'both' if kept == 2 else f'all {kept}'} refits that could "
+                "be used are of one and the same resample, and so are the "
+                "same fit"
             )
         # (there are no bounds to treat as rough, or to compare)
         use = _AS_ROUGH.sub("", advice).strip(" ;.")
@@ -435,7 +447,7 @@ class Refits:
         use = use[:1].upper() + use[1:] + ". " if use else ""
         # (of a handful of resamples all can be the same by chance)
         more = "More units"
-        if self.n_boot < 20:
+        if self.n_boot < 20 or kept == 1:
             more += ", or a larger n_boot,"
         nan = {
             "bounds": "the bounds are nan",
@@ -444,9 +456,8 @@ class Refits:
         warnings.warn(
             BootstrapRefitWarning(
                 "The bootstrap says nothing of the uncertainty here, and "
-                f"{nan}: all {self.of_one} refits that could be used "
-                "are of one and the same resample, and so are the same fit "
-                f"({why}). {use}{more} would give resamples that differ.",
+                f"{nan}: {what_is} ({why}). {use}{more} would give resamples "
+                "that differ.",
                 n_boot=self.n_boot,
                 no_maximum=self.no_maximum,
                 no_estimate=self.no_estimate,
@@ -557,7 +568,7 @@ def bootstrap_draws(
             if units is None:
                 units = resample.counts
             differ = not np.array_equal(units, resample.counts)
-    of_one = 0 if differ or len(fits) < 2 else len(fits)
+    of_one = 0 if differ else len(fits)
     if of_one:
         values, fits, index = values[:1], fits[:1], index[:1]
     return Refits(
