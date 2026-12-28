@@ -1,5 +1,5 @@
 """Ranges for units that failed between two ages, for the floor and the ceiling
-of ``_offset_floor`` (``docs/proofs/offset_bounds.rst``, Lemma 2).
+of ``_offset_floor`` (``docs/proofs/offset_bounds.rst``, Lemma 3).
 
 Such a unit adds ``log P``, ``P = F(z + D) - F(z)``, with ``z`` the standard
 value of its first age and ``D > 0`` how far that of its second is above it.
@@ -81,7 +81,7 @@ class Terms(NamedTuple):
 
 
 def terms(name: str, z: Iv, D: Iv) -> Terms:
-    """The slopes over ranges (Lemma 2: each is at its ends at the ranges'
+    """The slopes over ranges (Lemma 3: each is at its ends at the ranges'
     corners)."""
     law = _KINDS[name][0]
 

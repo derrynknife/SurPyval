@@ -42,7 +42,7 @@ from surpyval.univariate.parametric.fitters._line_laws import (
 )
 from surpyval.univariate.parametric.fitters.concave import family_of
 from surpyval.univariate.parametric.fitters.offset_cells import _Far, _Near
-from surpyval.utils.enclosures import Iv, iv_log
+from surpyval.utils.enclosures import Iv, iv_exp, iv_log
 
 Array = npt.NDArray
 
@@ -739,8 +739,17 @@ class _Proven(_Region):
             if not np.isfinite(first):
                 raise _Left("not shown to end")
         near = max(first, far) if timed else first
+        graded = None
+        if timed and self.first_past(held.d) <= last:
+            # Offsets that come up to the time from before it: the cells are
+            # smaller with what is left to it, and the last bit has a floor of
+            # its own
+            graded = self._up_to(held, near)
         parts: list[tuple[Any, Array, Array]] = []
-        if near < last:
+        if graded is not None:
+            q = 0.5 * (graded[1:] + graded[:-1])
+            parts.append((_Near, graded, self._free(held, q)))
+        elif near < last:
             many = max(int(np.ceil((last - near) / _CELL)), 4)
             edges = np.linspace(near, last, many + 1)
             q = 0.5 * (edges[1:] + edges[:-1])
@@ -755,6 +764,27 @@ class _Proven(_Region):
         for chart, edges, x in parts:
             if not shown.clears(self.data, chart, held, edges, self.level, x):
                 raise _Left("not shown to end")
+
+    def first_past(self, d: Iv) -> float:
+        """The ``q`` of the offset that is a time ``d`` after the first
+        failure: infinity for a time that no offset reaches."""
+        before = -float(d.hi.max())
+        return float(-np.log(before)) if before > 0 else np.inf
+
+    def _up_to(self, held: Any, near: float) -> Array:
+        """Cells from ``near`` up to so near the time that is held that the
+        rest is shown."""
+        d = float(held.d.mid[0])
+        far = np.exp(-near) + d
+        if not far > 0:
+            raise _Left("a time that far offsets of the region can be past")
+        steps = np.arange(0.0, 25.0, _CELL)
+        q = -np.log(far * np.exp(-steps) - d)
+        for k in range(4, len(q)):
+            gap = (held.d + iv_exp(Iv(-q[k]))).hi[0]
+            if shown.next_to(self.data, held, gap) > self.level:
+                return q[: k + 1]
+        raise _Left("not shown to end next to the time")
 
     def _free(self, held: Any, q: Array) -> Array:
         """Starts for the free number at some offsets, from the best place at
@@ -945,24 +975,25 @@ class _Proven(_Region):
 
     def _z(self, theta: Array, time: float) -> float:
         place, b = self.place(theta)
-        return b * (float(np.log(time - theta[self.e._gamma_idx])) - place)
-
-    def _after(self, time: float) -> Iv:
-        """``time`` from the first failure, where it is after every offset of
-        the region."""
-        d = self.data.after_first(time)
-        if not (d + float(np.exp(-self.walls()[1]))).lo[0] > 0:
-            raise _Left("a time that an offset of the region can be past")
-        return d
+        left = time - theta[self.e._gamma_idx]
+        return b * (float(np.log(left)) - place) if left > 0 else -np.inf
 
     def survival(self, time: float, on: str, way: float) -> float:
         """The end of the standard value at ``time``, as ``on``."""
         if not np.isfinite(time):
             raise _Left("no time")
-        d, j = self._after(time), self.e._gamma_idx
+        d, j = self.data.after_first(time), self.e._gamma_idx
+        past = self.first_past(d)
+        if way < 0 and past <= self.walls()[1]:
+            # (nothing has failed by then where the offset is past the time)
+            self.path(past + 1e-9 * (1.0 + abs(past)))
+            return 1.0 if on == "sf" else 0.0
 
         def P(theta: Array) -> Array:
             return np.array([self._z(one, time) for one in theta])
+
+        if not self.hat[j] < time:
+            raise _Left("the fit has no failure by then")
 
         hat = self._z(self.hat, time)
         try:
@@ -1005,7 +1036,7 @@ class _Proven(_Region):
             theta = self._found(P, way)
         except _AtTheLimit:
             return self.limit_end(
-                lambda v: shown.AtTime(z, self._after(v)),
+                lambda v: shown.AtTime(z, self.data.after_first(v)),
                 lambda m: self.rows.first
                 + self.rows.range * (z - m[0]) / m[1],
                 T(self.hat),
@@ -1013,7 +1044,7 @@ class _Proven(_Region):
             )
         end = T(theta)
         past = self._past(end, T(self.hat), way)
-        self.beyond(shown.AtTime(z, self._after(past)))
+        self.beyond(shown.AtTime(z, self.data.after_first(past)))
         self.holds(theta, T, _SURE * abs(end - T(self.hat)))
         return end
 

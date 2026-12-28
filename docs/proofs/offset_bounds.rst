@@ -53,7 +53,7 @@ For a lower bound take :math:`- \psi`. If :math:`\psi` is the offset itself, 2 i
 - *the location*, held at :math:`m`: :math:`x = b`, :math:`g_i = \log(x_i - \gamma) - m`, :math:`h_i = 0`;
 - *the shape*, held at :math:`b`: :math:`x = a`, :math:`g_i = 1`, :math:`h_i = b \log (x_i - \gamma)`.
 
-In the first three :math:`x > 0` and the :math:`- N \log b` of :math:`L` is :math:`- N \log x`; in the last it is a constant. So :math:`L` is convex in :math:`x`. The time :math:`t` has to be after :math:`\gamma_2`, whether it is the time asked about or the value at which a quantile is held: at one that is not, some offsets of the stretch are past it, the standard value there is not defined for them, and nothing is shown. (The quantile, the location and the shape themselves are defined for every member.) The searches have those.
+In the first three :math:`x > 0` and the :math:`- N \log b` of :math:`L` is :math:`- N \log x`; in the last it is a constant. So :math:`L` is convex in :math:`x`. The quantile, the location and the shape are defined for every member. The standard value at :math:`t` is so only for an offset before :math:`t`; a time that offsets of the stretch are past is below. The searches have those.
 
 *Units that failed between two times.* Here :math:`D_i = x (g_i' - g_i)`, or :math:`b (\log(x_i' - \gamma) - \log(x_i - \gamma))` where the shape is held, so it is linear in :math:`x` as :math:`z_i` is. :math:`\log P_i` is concave in the two standard values together (:doc:`/proofs/direct_lr_bounds`, Lemma 1), so :math:`L` stays convex in :math:`x`, and in :math:`(a, b)` at one offset.
 
@@ -97,12 +97,27 @@ With a parameter held a far offset has no member:
 
 The code has :math:`e^{-0.9}` for the first supremum (it is 0.368, 0.399 and 0.25) and :math:`e^{-1.38} = 0.2516` for the second (0.193, 0.242 and 0.224). From the offset on at which this passes the level no cell is needed, and :math:`\gamma_1` is not either: Proposition 1 holds with :math:`- \infty` for it.
 
+A time that an offset can be past
+---------------------------------
+
+Let :math:`\gamma_1 < t \le \gamma_2`. A member with :math:`\gamma \ge t` has a survival of 1 at :math:`t`; take its standard value there as minus infinity, to which that of the members goes as :math:`\gamma` comes up to :math:`t`. With that it is continuous on the stretch, and the proof of Proposition 1 for an *upper* bound on it holds as it stands. Its *lower* bound is minus infinity, a survival of 1, if the path of Theorem 3 goes to an offset past :math:`t`: that is a member. A quantile held at :math:`t` is held by no member with :math:`\gamma \ge t`, as each of its lives is later. So condition 2 is asked for offsets before :math:`t` alone, with cells that get smaller as what is left to :math:`t` does. The last of them needs a floor of its own.
+
+**Lemma 2.** *Let the standard value at t be held at z,* :math:`t < x_{(1)}`, *and let* :math:`0 < \epsilon < x_{(1)} - t`. *At every offset with* :math:`0 < t - \gamma \le \epsilon`, *whatever b,*
+
+.. math:: L \ge \sum n_i \left( \log(x_i - t) + \log \log \frac{x_i - t}{\epsilon} + \kappa \right) , \qquad \kappa = \min_{c > 0} \left( - \log c - \log f_0(z + c) \right) ,
+
+*the sum over the failures at a known time. For each* :math:`c_0 > 0` *with* :math:`\sigma = - (\log f_0)'(z + c_0) > 0`, :math:`\kappa \ge 1 + \log \sigma - \sigma c_0 - \log f_0(z + c_0)`.
+
+*Proof.* The other units add 0 or more. A failure's age is above :math:`x_i - t`, and :math:`G_i = \log((x_i - \gamma) / (t - \gamma)) \ge \log((x_i - t) / \epsilon) > 0`. Its standard value is :math:`z + c` with :math:`c = b G_i`, and :math:`- \log b = \log G_i - \log c`. The second: :math:`- \log f_0` is convex, so it is above its tangent, :math:`- \log f_0(z + c) \ge - \log f_0(z + c_0) + \sigma (c - c_0)`, and :math:`- \log c + \sigma c` is least at :math:`c = 1 / \sigma`. :math:`\blacksquare`
+
+It goes to infinity as :math:`\epsilon` goes to 0, so there is an :math:`\epsilon` from which on nothing is left to cover; :math:`c_0` is where the minimum is, about.
+
 A unit that failed between two times
 ------------------------------------
 
 Theorems 1 to 3 ask for the slopes of :math:`\log P`, :math:`P = F_0(z + D) - F_0(z)`, over ranges of :math:`z` and :math:`D`. Let :math:`s = (\log f_0)'`, which falls, :math:`u = - s' > 0`, :math:`p_1 = f_0(z) / P`, :math:`p_2 = f_0(z + D) / P`, :math:`s_1 = s(z)`, :math:`s_2 = s(z + D)`, and let :math:`E` and :math:`V` be the mean and the variance under the density :math:`f_0 / P` on :math:`(z, z + D)`.
 
-**Lemma 2.** (a) *The slopes of* :math:`\log P` *in z and in D are* :math:`e = p_2 - p_1 = E s` *and* :math:`p_2`. *Minus its second derivatives are*
+**Lemma 3.** (a) *The slopes of* :math:`\log P` *in z and in D are* :math:`e = p_2 - p_1 = E s` *and* :math:`p_2`. *Minus its second derivatives are*
 
 .. math:: k_{zz} = e (e - s_2) + p_1 (s_1 - s_2) = E u - V s , \quad k_{zD} = p_2 (e - s_2) , \quad k_{DD} = p_2 (p_2 - s_2) ,
 
@@ -151,7 +166,7 @@ What the code does
 
 *The end* is looked for on a drawing of the region's edge: at 28 offsets the rays from the best of each, 16 of them, are followed to where they leave the slice, all at once, and from the highest places Newton's steps go to the highest one. A place that is not the highest is refused by Theorem 2.
 
-*What is left to the searches*, as if this had not been asked: the density, the hazard and the means, which are not monotone in one linear quantity; a truncation; a unit that failed between two times of which the first is before an offset of the stretch; a limited share, zeros or a known hazard ratio beside the offset; a parameter that is held; a region that reaches the first failure; a time that an offset of the region can be past; more than 5,000 rows of data, for which the searches are quicker; and whatever was not shown.
+*What is left to the searches*, as if this had not been asked: the density, the hazard and the means, which are not monotone in one linear quantity; a truncation; a unit that failed between two times of which the first is before an offset of the stretch; a limited share, zeros or a known hazard ratio beside the offset; a parameter that is held; a region that reaches the first failure; more than 5,000 rows of data, for which the searches are quicker; and whatever was not shown.
 
 References
 ----------

@@ -44,6 +44,7 @@ from surpyval.univariate.parametric.fitters._offset_twos import (
     terms,
 )
 from surpyval.univariate.parametric.fitters.offset_cells import (
+    _KINDS,
     _Far,
     _hull,
     _Near,
@@ -158,6 +159,28 @@ class AtTime:
         """The cells on which the time is after the offset throughout."""
         out: Array = chart.reached(self.d, low, high)[0][:, 0]
         return out
+
+
+def next_to(data: Data, held: AtTime, gap: float) -> float:
+    """A floor under minus the log-likelihood, with what is ``held``, at every
+    offset before that time by ``gap`` or less, in the unit (Lemma 2)."""
+    rows, law = data.rows, _KINDS[data.rows.name][0]
+    failed = rows.kind == 0
+    d, n = rows.d[failed], rows.n[failed]
+    # Where -log c - log g(z + c) is about least: 1 / c is minus the score
+    c = np.geomspace(1e-3, 1e3, 4001)
+    least = -np.log(c) - _NUMBERS[rows.name].log_g(held.z + c)
+    c_ = Iv(float(c[np.nanargmin(np.where(np.isfinite(least), least, 1e300))]))
+    s = -law.first(held.z + c_)
+    if not s.lo > 0:
+        return -np.inf
+    each = iv_log(s) + 1.0 - law.value(held.z + c_) - s * c_
+    after = d - held.d
+    far = iv_log(after / gap)
+    if not np.all(far.lo > 0):
+        return -np.inf
+    total = (iv_log(after) + iv_log(far) + each + iv_log(Iv(data.unit))) * n
+    return float(total.sum().lo)
 
 
 class AtPlace:

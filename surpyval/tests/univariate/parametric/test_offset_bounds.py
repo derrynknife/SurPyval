@@ -447,10 +447,61 @@ def test_a_first_look_that_an_offset_can_be_past_is_left():
     assert found is None or np.isnan(found).any()
 
 
-def test_a_time_that_an_offset_can_be_past_is_left():
-    region = proven(fit("Weibull"))
-    with pytest.raises(own._Left, match="can be past"):
-        region.survival(region.rows.first - 1.5 * np.exp(region.low), "sf", 1)
+@pytest.mark.parametrize("name", CORES)
+def test_a_time_that_an_offset_of_the_region_is_past(name, monkeypatch):
+    """The survival there is 1 for some members; a quantile there has a member
+    before it only."""
+    rows = {"run": 35.0}
+    region = proven(fit(name, **rows))
+    ends = region.rows.first, region.hat[region.e._gamma_idx]
+    time = sum(ends) / 2
+
+    def ask():
+        model = fit(name, **rows)
+        return np.concatenate(
+            [
+                np.ravel(model.cb([time], on="sf", method="lr")),
+                np.ravel(model.quantile_cb([0.005], method="lr")),
+            ]
+        )
+
+    with monkeypatch.context() as m:
+        m.setattr(LikelihoodRatioSearches, "_lr_region", None)
+        found = ask()
+    assert found[1] == 1.0 and found[2] < ends[0]
+    monkeypatch.setattr(own, "offset_bounds", lambda model: None)
+    searched = ask()
+    np.testing.assert_allclose(found[:2], searched[:2], rtol=0, atol=1e-8)
+    np.testing.assert_allclose(
+        found[2:], searched[2:], atol=1e-6 * np.ptp(searched[2:]), rtol=0
+    )
+
+
+@pytest.mark.parametrize("name", CORES)
+@pytest.mark.parametrize("z", [-4.0, -1.0, 0.5])
+def test_the_floor_next_to_a_time_holds(name, z):
+    x, c = data(name, run=35.0)
+    region = proven(fit(name, run=35.0))
+    law = shown._NUMBERS[region.data.rows.name]
+    first, unit = region.rows.first, region.rows.range
+    time = first - 0.1 * unit
+    held = shown.AtTime(z, region.data.after_first(time))
+    floors = []
+    for gap in (1e-2, 1e-4, 1e-8):
+        floors.append(shown.next_to(region.data, held, gap))
+        for part in (1.0, 0.3, 1e-3):
+            left = part * gap * unit
+
+            def value(log_b):
+                ages = x - time + left
+                b = np.exp(log_b)
+                at = z + b * np.log(ages / left)
+                known = log_b + law.log_g(at) - np.log(ages)
+                return -np.sum(np.where(c == 0, known, law.log_sf(at)))
+
+            many = [value(v) for v in np.linspace(-9.0, 3.0, 2000)]
+            assert floors[-1] <= np.nanmin(many) + 1e-9
+    assert floors[0] < floors[1] < floors[2]
 
 
 def test_one_that_is_left_is_as_if_not_asked(monkeypatch):
