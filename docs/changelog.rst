@@ -155,6 +155,14 @@ v0.37 (unreleased)
   ``heuristic="Nelson-Aalen"`` gives the old points, in ``fit`` and in ``plot``. Fits by the
   other methods, their starting values and the bounds of saved models stay as they were
   (#2511).
+- **The non-parametric** ``CompetingRisks`` **uses Kaplan-Meier's survival by default**, and
+  not Nelson-Aalen's (``how=``), so that the survival and the incidences of all the causes
+  add up to 1 at every age. ``sf``, ``ff`` and ``Hf``, also those of one cause
+  (``event=k``), follow ``how`` and so change; the incidences and their bounds do not. With
+  six of ten units failing at 10 the survival at 10 is 0.4 and was 0.549. Where the last
+  unit at risk failed, ``sf`` is now 0 and ``Hf`` infinite. The ``Hf`` of the causes no
+  longer add up to the total where different causes fail at one time. ``how="Nelson-Aalen"``
+  gives the earlier estimator, and a saved model keeps the one it was fitted with (#2512).
 - A weighted fit (``w=``) with no more different units than parameters has no standard
   errors or Wald bounds: a distribution refuses them, a parametric regression gives ``nan``
   and a warning. Some gave a number before, which said nothing: **do not rely on it**. The
@@ -1129,6 +1137,11 @@ v0.37 (unreleased)
   rounding, and there the bounds could have no width. Four units with the weights 0.7, 0.1,
   0.2 and 0.3, failing at 1, 2, 5 and 6, of which the last two enter at 3, have a survival
   of 0.125 at 1 and of 0 from 2 on, and not ``nan``. No other estimate changes (#2509).
+- ``CompetingRisks.df`` **is the chance of failing at each age.** It multiplied the hazard
+  by the survival after the failures of that age, and not before them, and so came out too
+  small: with six of ten units failing at 10 it gave 0.24 with ``how="Kaplan-Meier"``, for
+  0.6. It is now the drop of the model's own ``sf`` at that age. So is the ``df`` of a
+  survival tree or forest with competing causes and non-parametric leaves (#2514).
 - **Bounds of a weighted Cox model's curves are right, and do not depend on the scale of the
   weights.** Those of 0.36 took a weight for a count, as R's ``survfit`` does:
   doubling every weight made them narrower. They are now made of each unit's influence on

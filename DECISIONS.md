@@ -6808,3 +6808,4 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | The default plotting position is Fleming-Harrington, not Nelson-Aalen (#2511). Starting values keep Nelson-Aalen by name, so no maximum-likelihood fit moves; a saved model that does not say its points is Nelson-Aalen's. | wanted by the maintainer | It is Nelson-Aalen's estimate without ties, and it does not depend on how ties are pulled apart (Theorems 36 and 39 of proofs/nonparametric). | done |
+| The survival of the non-parametric `CompetingRisks` is Kaplan-Meier by default, not Nelson-Aalen (#2512). `how="Nelson-Aalen"` stays; a saved model that does not say its estimator is Nelson-Aalen's. | wanted by the maintainer | Kaplan-Meier's survival and the incidences add up to 1 at every age; Nelson-Aalen's and the incidences do not. | done |
