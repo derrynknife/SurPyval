@@ -108,6 +108,21 @@ AT_A_MAXIMUM = ("verified", "not proven", "local maximum")
 #: for ``"verified"``.
 PASSED_CHECKS = ("verified", "not proven")
 
+#: What a printout says of a fit that is ``"unverified"``: the warning raised
+#: at the fit is easy to miss, or filtered.
+UNVERIFIED_NOTE = (
+    "unverified -- not shown to be a maximum of the likelihood; "
+    "check the fit (see the warning raised by fit)"
+)
+
+
+def unverified_line(model: Any) -> str:
+    """The line of the printout of ``model`` for a fit that is
+    ``"unverified"``, after a line break; nothing for any other."""
+    if getattr(model, "maximum", None) != "unverified":
+        return ""
+    return f"\nMaximum             : {UNVERIFIED_NOTE}"
+
 
 #: What is said of an answer that the checks at it take for a maximum,
 #: where the likelihood is concave and the proof of one fails.

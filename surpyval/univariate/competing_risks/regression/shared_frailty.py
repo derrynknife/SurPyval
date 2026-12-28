@@ -169,6 +169,7 @@ from surpyval.utils.no_maximum import (
     refused_in,
     restored_gap,
     restored_maximum,
+    unverified_line,
 )
 from surpyval.utils.shapes import (
     check_paired_rows,
@@ -1517,7 +1518,7 @@ class CompetingRisksFrailty(
             )
         if self.maximum == "local maximum":
             out += local_line(self)
-        return out
+        return out + unverified_line(self)
 
     # -- saving ------------------------------------------------------------
 

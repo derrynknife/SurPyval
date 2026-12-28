@@ -61,6 +61,7 @@ from surpyval.utils.no_maximum import (
     maximum_entry,
     restored_gap,
     restored_maximum,
+    unverified_line,
 )
 from surpyval.utils.shapes import (
     check_paired_rows,
@@ -1318,7 +1319,7 @@ class FrailtyModel(CurveBoundsMixin, _SharedFrailty):
         )
         if self.maximum == "local maximum":
             out += local_line(self)
-        return out + self._edge_printout()
+        return out + unverified_line(self) + self._edge_printout()
 
     # -- serialisation -----------------------------------------------------
 

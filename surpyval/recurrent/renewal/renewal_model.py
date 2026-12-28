@@ -34,6 +34,7 @@ from surpyval.utils.no_maximum import (
     maximum_entry,
     restored_gap,
     restored_maximum,
+    unverified_line,
 )
 from surpyval.utils.numeric import solve_bracketed
 from surpyval.utils.recurrent_data import notes_text
@@ -2695,7 +2696,7 @@ class RenewalModel(
             lines.append(_NO_HIGHEST_POINT)
         elif self.maximum == "local maximum":
             lines.append(_BELOW_A_LIMIT)
-        return "\n".join(lines) + notes_text(self)
+        return "\n".join(lines) + unverified_line(self) + notes_text(self)
 
     def _given_params(self) -> list:
         """The names and values the printed model lists where it has no

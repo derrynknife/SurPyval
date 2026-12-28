@@ -10,11 +10,13 @@ without the value given or the values accepted.
 """
 
 import re
+import warnings
 
 import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.recurrent import CrowAMSAA, GeneralizedRenewal
 from surpyval.tests.conformance.registry import CASE_BY_NAME, fitted
 from surpyval.utils.validation import (
     BOUND_METHODS,
@@ -399,6 +401,43 @@ def test_printout_says_when_the_fit_is_not_a_verified_maximum():
     assert "Maximum             : unverified" in repr(model)
     model.maximum = "no finite maximum"
     assert "Maximum             : none finite" in repr(model)
+
+
+def _printed_models():
+    x = [2.1, 3.4, 1.7, 6.0, 4.4, 8.3, 5.1, 2.9, 7.2, 3.8, 9.4, 1.2]
+    Z = [[0.1], [1.2], [0.5], [0.3], [1.9], [0.7]] * 2
+    groups, times = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5], np.cumsum(x)
+    yield sp.WeibullPH.fit(x, Z=Z)
+    yield sp.WeibullFrailty.fit(x, Z=Z, groups=groups)
+    yield sp.CompetingRisksFrailty.fit(x, Z=Z, e=["a", "b"] * 6, groups=groups)
+    yield sp.MixtureModel.fit([*x, *(np.array(x) + 40)], dist=sp.Weibull, m=2)
+    yield CrowAMSAA.fit(times)
+    yield GeneralizedRenewal.fit(times)
+
+
+def test_every_printout_with_a_local_maximum_says_unverified_too():
+    # Regressions, frailties, mixtures and recurrence models said of a local
+    # maximum that it is one, and nothing of a fit that is unverified. The
+    # words are those of a univariate model, and nothing else is changed.
+    alone = sp.Weibull.fit([1.0, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    alone.maximum = "unverified"
+    (line,) = [
+        row for row in repr(alone).splitlines() if row.startswith("Maximum")
+    ]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        models = list(_printed_models())
+    for model in models:
+        # (a mixture's is local, whatever its data)
+        model._no_highest_point = False
+        model.maximum = "not proven"
+        before = repr(model).splitlines()
+        assert not [row for row in before if row.startswith("Maximum")]
+        model.maximum = "unverified"
+        after = repr(model).splitlines()
+        assert after.count(line) == 1
+        after.remove(line)
+        assert after == before
 
 
 def test_censoring_flag_refusal_names_interval_censoring():

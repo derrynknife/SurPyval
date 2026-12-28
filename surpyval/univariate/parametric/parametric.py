@@ -57,6 +57,7 @@ from surpyval.utils.linalg import (
 )
 from surpyval.utils.no_maximum import (  # noqa: F401 (re-exported)
     MAXIMUM_STATES,
+    UNVERIFIED_NOTE,
     gap_entry,
     restored_gap,
     restored_maximum,
@@ -739,10 +740,7 @@ _MAXIMUM_NOTES = {
         "estimates,"
         "\n                      and nothing is wrong with your data."
     ),
-    "unverified": (
-        "unverified -- not shown to be a maximum of the likelihood; "
-        "check the fit (see the warning raised by fit)"
-    ),
+    "unverified": UNVERIFIED_NOTE,
     "no finite maximum": (
         "none finite -- a parameter runs off to a limit of its range; "
         "the values are where the search stopped"
