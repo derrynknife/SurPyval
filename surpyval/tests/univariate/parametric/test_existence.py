@@ -280,7 +280,8 @@ def test_a_limit_is_compared_on_the_scale_of_the_search(dist, data, alike):
 
 
 def test_the_limit_of_a_negative_binomial_has_the_weights():
-    """Its Poisson was fitted to the rows without them."""
+    """Its Poisson was fitted to the rows without them. The best fit is 4.0
+    above it (with ``n=w``), and the fits are proven to be that."""
     x = [7, 4, 5, 4, 2, 3, 8, 1, 5, 8, 6, 3, 11, 4, 6, 2, 6, 4, 3, 11]
     c = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]
     w = np.array([2, 3, 1, 2, 3, 2, 2, 2, 3, 1, 1, 1, 3, 1, 1, 3, 3, 3, 2, 3])
@@ -288,4 +289,4 @@ def test_the_limit_of_a_negative_binomial_has_the_weights():
         sp.NegativeBinomial.fit(x, c=c, **given).maximum
         for given in (dict(n=w), dict(w=w), dict(w=0.4 * w))
     ]
-    assert said == ["not proven"] * 3
+    assert said == ["verified"] * 3
