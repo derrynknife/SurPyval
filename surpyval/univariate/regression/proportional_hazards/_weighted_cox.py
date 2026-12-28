@@ -368,11 +368,14 @@ def robust_covariance(
     beta: npt.NDArray,
     bread: npt.NDArray,
     cluster: npt.ArrayLike | None = None,
+    dfbeta: npt.NDArray | None = None,
 ) -> npt.NDArray:
     """The robust (sandwich) covariance of a weighted Cox fit; ``bread``
     the inverse of its information. With ``cluster`` (one label per row)
-    the dfbetas are summed within each cluster first."""
-    dfbeta = lik.score_residuals(beta) @ bread
+    the dfbetas are summed within each cluster first. ``dfbeta`` is that of
+    one unit of each row, where it is known already."""
+    if dfbeta is None:
+        dfbeta = lik.score_residuals(beta) @ bread
     if cluster is None:
         factor = lik.n * lik.w**2
         return (dfbeta * factor[:, None]).T @ dfbeta
@@ -573,7 +576,8 @@ def fit_weighted_cox(
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
-    cov_k = robust_covariance(lik, beta_k, bread, labels)
+    dfbeta = lik.score_residuals(beta_k) @ bread
+    cov_k = robust_covariance(lik, beta_k, bread, labels, dfbeta)
     if off.size:
         cov_k[off, :] = np.nan
         cov_k[:, off] = np.nan
@@ -619,6 +623,11 @@ def fit_weighted_cox(
     model._weighted_cox = full
     model._weighted_kept = kept
     model._weighted_cluster = labels
+    # Each row's influence on the coefficients, for the curves' bounds (none
+    # on one that is aliased, or that runs off and has no covariance)
+    model._weighted_dfbeta = np.zeros((lik.x.size, p))
+    model._weighted_dfbeta[:, kept] = w_arr[:, None] * dfbeta
+    model._weighted_dfbeta[:, kept[off]] = 0.0
     model.neg_ll_of = full.neg_ll
     model._ic_n = float(np.sum(n[np.asarray(c) == 0]))
     times, r, d, h0 = lik.baseline(beta_k)
