@@ -566,7 +566,8 @@ Now a row can be of more kinds, and a parameter can be held at a value. Unit :ma
 :math:`e_i \ge 0` (0 if it was watched from the start) and was alive for certain until the age
 :math:`a_i \ge e_i`. Then one of three things is known. It failed at :math:`a_i > e_i` (:math:`i \in F`); it was found
 failed at :math:`b_i > a_i` (:math:`i \in G`; a unit found failed at its first look has :math:`a_i = e_i`); or nothing
-more, with :math:`a_i > e_i` (a row that says nothing at all is left out). No row has a window that ends (right truncation), but for Theorem A15. With
+more. (A row that was seen alive for no time and says nothing more has no term in :math:`\ell`, but its conditions
+stay in :math:`S`, below: a unit still running at the age 0, say, asks that its hazard is not below 0 there.) No row has a window that ends (right truncation), but for Theorem A15. With
 
 .. math::
 
@@ -580,8 +581,8 @@ more, with :math:`a_i > e_i` (a row that says nothing at all is left out). No ro
     \ell = \sum_F n_i \log h_i(a_i) + \sum_G n_i \log\left(1 - e^{-u_i}\right) - \sum_i n_i \Lambda_i , \qquad
     \Lambda_i = H_i(a_i) - H_i(e_i) , \quad u_i = H_i(b_i) - H_i(a_i) .
 
-The support :math:`S`: :math:`\lambda \ge 0`; :math:`h_i \ge 0` and :math:`H_i \ge 0` at :math:`a_i` and :math:`b_i`,
-where only :math:`H_i \ge 0` is asked at an :math:`a_i` that is the age of entry; and :math:`H_i(e_i) \ge 0`. These are
+The support :math:`S`, as the code has it: :math:`\lambda \ge 0`; :math:`h_i \ge 0` and :math:`H_i \ge 0` at :math:`a_i` and :math:`b_i`, of
+every row, where only :math:`H_i \ge 0` is asked at an :math:`a_i` of a unit found failed that is the age of entry; and :math:`H_i(e_i) \ge 0`. These are
 finitely many linear conditions. Suppose that :math:`\ell` is finite somewhere on :math:`S`. (With nothing held it is, at
 :math:`\beta = 0`.)
 
@@ -634,26 +635,27 @@ In words: there is none exactly where some change, made for ever, costs no unit 
 alive, and makes some failure likelier.
 
 **Theorem A13.** (enough, in words) *Let nothing be held, and call a row* watched *if* :math:`a_i > e_i`.
+*Rows that are not watched were found failed at their first look, or have no term.*
 
-(a) *Exponential.* :math:`\ell` *has a highest point if every row is watched. More exactly, it has none if and only if
+(a) *Exponential.* :math:`\ell` *has a highest point if every row with a term is watched. More exactly, it has none if and only if
 some* :math:`(\dot\lambda, \dot\beta)`, :math:`\dot\lambda \ge 0`, *has* :math:`\dot\lambda + \dot\beta' Z_i = 0` *in every
-watched row, at least 0 in the others, and above 0 in one of those.*
+watched row, at least 0 in the others, and above 0 in one that was found failed at its first look.*
 
-(b) *Rayleigh.* :math:`\ell` *has a highest point if every row is watched, and either one of them has* :math:`e_i > 0` *or no*
-:math:`\beta` *has* :math:`\beta' Z_i = -a_i` *in every row.*
+(b) *Rayleigh.* :math:`\ell` *has a highest point if every row with a term is watched, and either one of them has* :math:`e_i > 0` *or no*
+:math:`\beta` *has* :math:`\beta' Z_i = -a_i` *in all of them.*
 
 (c) *If moreover some* :math:`w_i \ge 0` *have* :math:`\sum w_i Z_i = 0` *and* :math:`w_i > 0` *for a failure or a unit found
 failed, every highest point has* :math:`\lambda > 0`, *and is a member of the model.*
 
 *Proof.* (a) :math:`\dot h_i = \dot\lambda + \dot\beta' Z_i =: r_i` at every age, :math:`\dot\Lambda_i = (a_i - e_i) r_i` and
 :math:`\dot u_i = (b_i - a_i) r_i`. So a direction with every :math:`\dot\Lambda_i = 0` is one with :math:`r_i = 0` in the
-watched rows, and the conditions of :math:`S` are :math:`\dot\lambda \ge 0` and :math:`r_i \ge 0`, as every row has an age above 0.
-Every failure is watched, so the one that gains is a unit found failed that is not. Theorem A12.
+watched rows, and the conditions of :math:`S` are :math:`\dot\lambda \ge 0` and :math:`r_i \ge 0` (at the age 0 it is
+:math:`h_i` that asks it). Every failure is watched, so the one that gains is a unit found failed that is not. Theorem A12.
 
 (b) In a watched row :math:`\dot\Lambda_i = 0` says :math:`\dot\beta' Z_i = -\dot\lambda (a_i + e_i) / 2`. Then
 :math:`\dot H_i(a_i) = -\dot\lambda a_i e_i / 2`, which has to be at least 0. So with an :math:`e_i > 0`,
 :math:`\dot\lambda = 0`; without one :math:`\dot\lambda > 0` would give :math:`\beta = 2 \dot\beta / \dot\lambda` with
-:math:`\beta' Z_i = -a_i` in every row. So :math:`\dot\lambda = 0` and every :math:`\dot\beta' Z_i = 0`: no
+:math:`\beta' Z_i = -a_i` in every watched row. So :math:`\dot\lambda = 0` and each of those has :math:`\dot\beta' Z_i = 0`: no
 :math:`\dot h_i` or :math:`\dot u_i` is above 0. Theorem A12.
 
 (c) At :math:`\lambda = 0` the hazard of row :math:`i` is :math:`\beta' Z_i` at every age, at least 0 on :math:`S`, and
@@ -702,7 +704,10 @@ the :math:`c_k` those that hold the fit. :eq:`level` is a linear system :math:`C
 and convex set of those :math:`\delta` into itself, and has a fixed point (Brouwer), where
 :math:`T (\tau - C (\omega + \delta)) = 0`; and :math:`T z = 0` only for :math:`z = 0`. The terms that :math:`w` and :math:`m`
 multiply in the theorem are not below 0, so the ceiling with :math:`\omega + 2 \kappa` in the place of :math:`\omega` is one,
-and it is the gap that is reported. The size of :math:`E` is an estimate of the rounding, and no bound on it.
+and it is the gap that is reported. (For what
+rounding does to one failure's hazard the code takes :math:`|T \, h'|`, with :math:`h'` the row that reads that hazard, in place of
+:math:`|T| \, |h'|`: it is no larger, and bounds the same change.) The size of :math:`E` is an estimate of the rounding, and no bound
+on it.
 
 **Theorem A15.** (an Exponential in windows that end) *Let rows also have a window that ends at* :math:`f_i`, *with*
 :math:`a_i \le f_i` *and* :math:`b_i \le f_i`, *so that only units that failed by* :math:`f_i` *were seen. With an Exponential
@@ -735,7 +740,7 @@ not one, and the terms need not be concave in both. The code gives no proof for 
 :math:`Z` *that differ are 0 and vectors none of which is a combination of the others. What is known of a failure is a* range:
 *its age,* :math:`b_i = a_i`; :math:`a_i` *to* :math:`b_i`, *for a unit found failed; or* :math:`a_i` *to* :math:`b_i = f_i`, *for one
 still running* (:math:`f_i = \infty` *where the window does not end). Leave out the rows whose range is their window, which
-say nothing, and let each group have a row left. Write for a group* :math:`g`
+say nothing (the group is there, so their conditions ask nothing new), and let each group have a row left. Write for a group* :math:`g`
 
 .. math::
 
@@ -775,7 +780,8 @@ their windows. With other covariates it is not known here when a best answer exi
 How many peaks, and convergence
 -------------------------------
 
-- *Exponential, Rayleigh*: one (Theorems A5 and A12), or a flat set of equally good points. A
+- *Exponential, Rayleigh*: one (Theorems A5 and A12; for an Exponential in windows that end Theorem A15), or a flat set of
+  equally good points. A
   climb converges as in Theorem 4 of :doc:`../Proofs That a Fit Has a Solution`
   where the highest point is inside the support and is the only one. On the
   support's edge that theorem does not apply: *not proven*.

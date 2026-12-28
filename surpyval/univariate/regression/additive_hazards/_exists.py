@@ -372,6 +372,9 @@ def _of_a_linear_hazard(
         return unknown
     Z = np.asarray(data.Z, dtype=float)[:, [j - 1 for j in free if j]]
     Z, until, failed = Z[says], until[says], (c != 1)[says]
+    # (each covariate in its own units: the programme's tolerance is not)
+    size = np.max(np.abs(Z), axis=0, initial=0.0)
+    Z = Z / np.where(size > 0, size, 1.0)
     if baseline_kind(model.model.dist) == "Rayleigh":
         left = until - Z @ finite_lstsq(Z, until, rcond=None)[0]
         cancels = np.max(np.abs(left)) <= 1e-6 * np.max(until)
@@ -383,6 +386,11 @@ def _of_a_linear_hazard(
         b_eq=np.r_[np.zeros(Z.shape[1]), 1.0],
     )
     if balance.status != 0:
+        return unknown
+    # (and to within rounding of its own terms: values of one covariate can
+    # be of very different sizes)
+    left = np.abs(balance.x @ Z)
+    if np.any(left > 1e-9 * (balance.x @ np.abs(Z))):
         return unknown
     why = "each unit was seen alive for a time, and the baseline is not 0"
     return Existence(True, why, f"{PAGE}: Theorem A13")
