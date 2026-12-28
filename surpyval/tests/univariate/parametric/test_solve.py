@@ -1,0 +1,311 @@
+"""``fit(..., solve=True)``: the best answer worked out and not searched for
+(``docs/proofs/solved_many_peaks.rst``)."""
+
+import json
+
+import numpy as np
+import pytest
+
+import surpyval as surv
+from surpyval.univariate.parametric import _solve
+from surpyval.univariate.parametric._existence import curve_check
+from surpyval.univariate.parametric.fitters import _curve_ceiling as ceiling
+from surpyval.univariate.parametric.fitters import _one_curve
+from surpyval.univariate.parametric.fitters import _solved_peaks as peaks
+from surpyval.univariate.parametric.fitters.direct_shape import DIRECT
+from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+pytestmark = pytest.mark.filterwarnings("ignore")
+
+INF = np.inf
+FAMILIES = (surv.Weibull, surv.Gumbel, surv.GumbelLEV)
+
+#: Three peaks (``proofs/counting_peaks``, Theorem 7)
+THREE = [
+    *((0, 5, 0, 600, 2), (0, 10, 0, 30, 20), (0, 10, 0, 600, 4)),
+    *((0, 150, 0, 600, 60), (5, 250, 0, 600, 12), (5, 250, 2, INF, 7)),
+    *((5, INF, 2, INF, 65), (10, INF, 2, INF, 30)),
+]
+#: Late entries, windows that end, a unit found failed and one still running
+MIXED = {
+    "x": [3, 4, 5, 7],
+    "c": [0, -1, 1, 0],
+    "tl": [0, 1, 2, 3],
+    "tr": [9, 10, INF, 20],
+}
+#: The best shape is near 400, and the ceilings are needed far beyond it
+STEEP = [
+    (7.654685192912538, 11.960445613925842, 0, 14.804369147005755, 3),
+    (11.990337147033586, 11.990337147033586, 0, 20.289886046119804, 2),
+    (6.876165492139227, 26.15882220579433, 0, 26.15882220579433, 5),
+]
+
+
+def of_rows(rows):
+    return dict(zip(("xl", "xr", "tl", "tr", "n"), np.array(rows, float).T))
+
+
+def by_chance(seed):
+    """A few rows of any kind in any windows."""
+    rng = np.random.default_rng(seed)
+    many = int(rng.integers(3, 12))
+    ages = 10 * rng.weibull(rng.choice([0.7, 1.5, 4.0]), many) + 0.01
+    early, late = rng.random(many) < 0.5, rng.random(many) < 0.5
+    tl = np.where(early, ages * rng.uniform(0, 0.9, many), 0.0)
+    tr = np.where(late, ages * rng.uniform(1.05, 3, many), INF)
+    kind = rng.integers(0, 4, many)
+    low = np.where(kind == 1, np.maximum(0.7 * ages, tl), ages)
+    low = np.where(kind == 3, tl, low)
+    high = np.where(kind == 1, np.minimum(1.5 * ages, tr), ages)
+    high = np.where(kind == 2, INF, high)
+    n = rng.integers(1, 5, many)
+    return {"xl": low, "xr": high, "tl": tl, "tr": tr, "n": n}
+
+
+def test_three_peaks_are_solved_for():
+    model = surv.Weibull.fit(**of_rows(THREE), solve=True)
+    assert model.optimizer == DIRECT
+    assert model.maximum == "verified" and model.maximum_gap <= 1e-6
+    assert model.params == pytest.approx([36.2331579, 0.90575284], rel=1e-7)
+    optima = model.solution.optima
+    assert len(optima) == 3 and optima[0].below_best == 0
+    assert optima[1].params == pytest.approx([679.47, 0.12885], rel=1e-3)
+    searched = surv.Weibull.fit(**of_rows(THREE))
+    assert model.neg_ll() == pytest.approx(searched.neg_ll(), abs=1e-6)
+    assert model.covariance() == pytest.approx(searched.covariance(), rel=1e-4)
+
+
+@pytest.mark.parametrize("dist", FAMILIES, ids=lambda dist: dist.name)
+def test_it_is_the_fit_of_a_search_with_its_covariance(dist):
+    solved, searched = dist.fit(**MIXED, solve=True), dist.fit(**MIXED)
+    assert solved.optimizer == DIRECT and solved.maximum == "verified"
+    assert solved.params == pytest.approx(searched.params, rel=1e-4)
+    assert solved.covariance() == pytest.approx(
+        searched.covariance(), rel=1e-3
+    )
+    assert solved.neg_ll() <= searched.neg_ll() + solved.maximum_gap
+    if dist is surv.Weibull:
+        assert solved.cb([4.0], method="lr") == pytest.approx(
+            searched.cb([4.0], method="lr"), rel=1e-4
+        )
+    assert solved.res.success and solved.res.x.shape == (2,)
+
+
+def test_a_steep_one_is_proven_that_a_search_leaves_open():
+    data = of_rows(STEEP)
+    searched = surv.Weibull.fit(**data)
+    assert searched.maximum == "not proven"
+    model = surv.Weibull.fit(**data, solve=True)
+    assert model.maximum == "verified"
+    assert model.params == pytest.approx([11.969275, 396.90871], rel=1e-6)
+    # (and asked for a proof, the searched one has it by the same way)
+    check = curve_check(searched)
+    assert check.status == "proven" and check.gap <= 1e-6
+
+
+def seven_scales():
+    """Seven peaks, the best at a shape of 28 million
+    (``proofs/counting_peaks``, Theorem 8)."""
+    rows = [(0, 1, 0, INF, 8100), (1, INF, 0, INF, 900)]
+    for j in range(1, 8):
+        size = 20.0**-j
+        a, b = np.exp(-size), np.exp(9 * size)
+        rows += [(a, 1, a, b, 10), (1, b, a, b, 10)]
+    return of_rows(rows)
+
+
+def test_seven_scales_are_proven():
+    searched = surv.Weibull.fit(**seven_scales())
+    assert searched.maximum == "unverified"
+    model = surv.Weibull.fit(**seven_scales(), solve=True)
+    assert model.maximum == "verified"
+    assert model.params[1] == pytest.approx(28160013.0, rel=1e-6)
+    assert len(model.solution.optima) == 7
+
+
+def test_peaks_of_the_same_height_are_all_given():
+    # (a weight that makes the two highest of the three peaks level)
+    data, w = of_rows(THREE), np.ones(8)
+    w[5] = 0.919204952881058
+    found = peaks.solve(surv.Weibull, surv.SurpyvalData(**data, w=w))
+    assert found.ended and len(found.best) == 2
+    assert all(one.one for one in found.best)
+    model = surv.Weibull.fit(**data, w=w, solve=True)
+    first, second, third = model.solution.optima
+    assert first.below_best == 0 and second.below_best < 1e-9
+    assert third.below_best > 1
+    assert sorted([first.params[0], second.params[0]]) == pytest.approx(
+        [36.16887, 1145.03272], rel=1e-6
+    )
+
+
+@pytest.mark.parametrize("seed", range(12))
+def test_no_search_is_higher(seed):
+    dist = FAMILIES[seed % 3]
+    data = by_chance(seed)
+    try:
+        model = dist.fit(**data, solve=True)
+    except NoFiniteMaximumError:
+        with pytest.raises(NoFiniteMaximumError):
+            dist.fit(**data)
+        return
+    searched = dist.fit(**data)
+    assert model.neg_ll() <= searched.neg_ll() + 2e-5
+    if model.maximum == "verified":
+        assert model.neg_ll() <= searched.neg_ll() + 1e-6
+        assert searched.maximum not in ("no finite maximum", "local maximum")
+
+
+@pytest.mark.parametrize("dist", FAMILIES, ids=lambda dist: dist.name)
+def test_no_value_is_above_a_ceiling(dist):
+    # The two bounds that only this method uses, on pieces of any length
+    rng = np.random.default_rng(7)
+    looked = 0
+    for seed in range(40):
+        try:
+            data = surv.SurpyvalData(**by_chance(seed))
+        except ValueError:
+            continue
+        curve = peaks.solvable(dist, data)
+        limit = None if curve is None else peaks._the_limit(dist, data)
+        if limit is None:
+            continue
+        side = ceiling.side_of(curve)
+        work = peaks._Work(len(curve.n), INF)
+        pieces = peaks._Pieces(side, limit, work)
+        lo = np.exp(rng.uniform(-3, 5, 12))
+        hi = lo * np.exp(rng.exponential(0.1, 12))
+        with np.errstate(all="ignore"):
+            top = pieces.over(lo, hi, -INF)
+            for part in np.linspace(0, 1, 5):
+                b = lo + part * (hi - lo)
+                value = _one_curve.follow(curve, b).value
+                size = 1e-9 * (1 + np.abs(value))
+                assert np.all(value <= top + size)
+        looked += int(np.sum(np.isfinite(top)))
+    assert looked > 100
+
+
+def test_without_the_option_nothing_is_other():
+    # (the curve that the option uses has a mark, that of a fit has none)
+    data = surv.SurpyvalData(**of_rows(STEEP))
+    assert not _one_curve.curve_of(surv.Weibull, data).by_rows
+    assert peaks.solvable(surv.Weibull, data).by_rows
+    for given in (MIXED, {"x": [1, 2, 4], "c": [0, 0, 1]}):
+        one = surv.Weibull.fit(**given)
+        other = surv.Weibull.fit(**given, solve=False)
+        assert np.array_equal(one.params, other.params)
+        assert one.optimizer == other.optimizer
+        assert one.neg_ll() == other.neg_ll()
+
+
+@pytest.mark.parametrize(
+    "dist, given",
+    [
+        (surv.Weibull, {}),
+        (surv.Gamma, {}),
+        (surv.Normal, {"tr": 9}),
+        (surv.Exponential, {}),
+        (surv.Weibull, {"how": "MPS"}),
+        (surv.Weibull, {"how": "MOM"}),
+        (surv.Weibull, {"how": "MPP"}),
+    ],
+    ids=lambda v: v if isinstance(v, dict) else v.name,
+)
+def test_one_solved_anyway_is_the_same(dist, given):
+    x = [1, 2.5, 3, 4]
+    one, other = dist.fit(x, **given), dist.fit(x, solve=True, **given)
+    assert np.array_equal(one.params, other.params)
+    assert one.optimizer == other.optimizer
+
+
+@pytest.mark.parametrize(
+    "dist, given",
+    [
+        (surv.Gamma, {"tr": 9}),
+        (surv.Logistic, {}),
+        (surv.Weibull, {"offset": True}),
+        (surv.Weibull, {"lfp": True, "c": [0, 0, 1, 1]}),
+        (surv.Weibull, {"fixed": {"beta": 2}, "tr": 9}),
+        (surv.Weibull, {"how": "MSE"}),
+        (surv.Weibull, {"how": "MPP", "offset": True}),
+        (surv.Weibull, {"hr": 2.0, "tr": 9}),
+    ],
+    ids=str,
+)
+def test_what_only_a_search_finds_is_refused(dist, given):
+    with pytest.raises(ValueError, match="no solved method.*Leave `solve`"):
+        dist.fit([1, 2.5, 3, 4], solve=True, **given)
+
+
+def test_data_with_no_best_answer_are_refused_as_ever():
+    data = {"x": [1, 2, 3, 4], "c": [-1, -1, 1, -1]}
+    with pytest.raises(NoFiniteMaximumError):
+        surv.Weibull.fit(**data, solve=True)
+
+
+@pytest.mark.filterwarnings("default")
+def test_where_nothing_is_above_a_limit_it_says_so():
+    found = None
+    for seed in range(200):
+        try:
+            data = surv.SurpyvalData(**by_chance(seed))
+        except ValueError:
+            continue
+        found = peaks.solve(surv.GumbelLEV, data)
+        if found is not None and not found.exists:
+            break
+    with pytest.warns(UserWarning, match="not known whether these data have"):
+        model = surv.GumbelLEV.fit(data, solve=True)
+    assert model.maximum == "unverified" and model.maximum_gap is None
+    assert np.all(np.isfinite(model.params))
+
+
+@pytest.mark.filterwarnings("default")
+def test_at_the_limit_of_its_work_it_says_how_far_it_came(monkeypatch):
+    monkeypatch.setattr(peaks, "WORK", 1.0)
+    real = peaks.solve
+    monkeypatch.setattr(
+        peaks, "solve", lambda dist, data: real(dist, data, most=3000.0)
+    )
+    with pytest.warns(UserWarning, match="not proven to be the best of all"):
+        model = surv.Weibull.fit(**of_rows(THREE), solve=True)
+    assert model.maximum == "not proven" and model.maximum_gap is None
+    assert model.optimizer == DIRECT
+    assert model.params == pytest.approx([36.2331579, 0.90575284], rel=1e-5)
+
+
+def test_sampling_weights_have_their_robust_errors():
+    w = [1.0, 2.0, 0.5, 3.0]
+    solved = surv.Weibull.fit(**MIXED, w=w, solve=True)
+    searched = surv.Weibull.fit(**MIXED, w=w)
+    assert solved.maximum == "verified"
+    assert solved.params == pytest.approx(searched.params, rel=1e-5)
+    assert solved.standard_errors() == pytest.approx(
+        searched.standard_errors(), rel=1e-4
+    )
+
+
+def test_equal_rows_are_looked_at_once():
+    data = of_rows(THREE)
+    apart = {k: np.repeat(v, data["n"].astype(int)) for k, v in data.items()}
+    apart["n"] = np.ones(len(apart["n"]))
+    dist = surv.Weibull
+    one, other = (
+        peaks.solve(dist, surv.SurpyvalData(**some)) for some in (data, apart)
+    )
+    assert one.looks == other.looks and one.work == other.work
+    assert one.best[0].b == pytest.approx(other.best[0].b, rel=1e-9)
+
+
+def test_a_saved_model_keeps_what_it_said():
+    model = surv.Weibull.fit(**of_rows(THREE), solve=True)
+    again = surv.from_dict(json.loads(json.dumps(model.to_dict())))
+    assert again.maximum == "verified"
+    assert again.maximum_gap == model.maximum_gap
+    assert again.optimizer == DIRECT
+    assert len(again.solution.optima) == 3
+
+
+def test_the_words_give_no_less_than_the_gap():
+    assert _solve._up(2.211e-5) == "2.3e-05" and _solve._up(0.0) == "0"

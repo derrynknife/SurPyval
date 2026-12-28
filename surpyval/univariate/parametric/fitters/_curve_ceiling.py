@@ -40,6 +40,7 @@ from surpyval.univariate.parametric.fitters import (
 from surpyval.univariate.parametric.fitters._one_curve import (
     _NORMAL,
     Curve,
+    _some_rows,
     curve_of,
     follow,
     likelihood,
@@ -306,10 +307,10 @@ def _numbers(side: Side, c: Array, middle: "Sequence[_At]") -> _Numbers:
 
 
 def _line(
-    side: Side, b: Array, middle: "Sequence[_At]"
+    side: Side, b: Array, middle: "Sequence[_At]", small: float = _LEAST
 ) -> "tuple[Array, Array]":
     """The line at the middles and its slope: close to the best ``k``, or
-    where that is next to 0, at a small one."""
+    where that is next to 0, at a ``small`` one."""
     signed = side.sign * b[:, 0]
     c = follow(side.curve, signed).log_k + signed * side.middle
     logs = [
@@ -319,7 +320,7 @@ def _line(
     # (the largest hazard of any stretch, over all of them)
     every = np.concatenate(logs, axis=1)
     largest = np.argmax(every, axis=1)[:, None]
-    least = _LEAST - np.take_along_axis(every, largest, axis=1)[:, 0]
+    least = small - np.take_along_axis(every, largest, axis=1)[:, 0]
     means = np.concatenate(
         [np.broadcast_to(one.mean.mid, one.log.shape) for one in middle],
         axis=1,
@@ -378,12 +379,37 @@ def _chi(v: Array) -> "tuple[Array, Array]":
     )
 
 
+def _bend_by_rows(side: Side, sizes: "Sequence[Iv]", far: Array) -> Array:
+    """:func:`_bend_in_k` with each range beside its own window: no row's part
+    is below 0 then (``docs/proofs/solved_many_peaks.rst``, Lemma 4 (a))."""
+    _, across, window = sizes
+    up = Iv(1.0 + far[:, None])
+    down = Iv(np.maximum(1.0 - far[:, None], 0.0))
+    exact, ranged = side.exact > 0, side.across.there
+    shut = side.window.there
+    seen = Iv(_chi((Iv(window.lo) * up).lo)[0]) / up.square()
+    given = np.where(shut, seen.lo, (1.0 / up.square()).lo)
+    longest = np.where(ranged, across.hi, 0.0)
+    whole = Iv(_chi((Iv(longest) * down).hi)[1]) / down.square()
+    most = (Iv(longest).square() / 12.0).hi
+    # (the first is no bound where k can go to 0)
+    most = np.where(far[:, None] < 1.0, np.minimum(whole.hi, most), most)
+    apart = (Iv(given) - Iv(most)).lo
+    left = 1.0 - Iv(_chi((Iv(longest) * up).hi)[1])
+    beside = np.where(shut, 0.0, np.maximum((left / up.square()).lo, 0.0))
+    terms = np.where(exact, given, 0.0)
+    terms = np.where(ranged, np.maximum(apart, beside), terms)
+    return (side.n * Iv(terms)).sum().lo
+
+
 def _bend_in_k(side: Side, sizes: "Sequence[Iv]", far: Array) -> Array:
     """The least that minus the second derivative in ``k`` is over the strips,
     for ``k`` in units of the line's from ``1 - far``, or 0, to ``1 + far``. In
     those units it is the count of the failures in no shut window over ``k^2``,
     and for each shut window :func:`_chi` over ``k^2``, less the same for a
     range."""
+    if side.curve.by_rows:
+        return _bend_by_rows(side, sizes, far)
     _, across, window = sizes
     up = Iv(1.0 + far[:, None])
     down = Iv(np.maximum(1.0 - far[:, None], 0.0))
@@ -441,6 +467,50 @@ def _better(side: Side, sizes: "Sequence[Iv]", off: Iv) -> Array:
     return out
 
 
+#: How much larger each ``k`` is than the last on the way to one at which the
+#: likelihood falls, and how many there are at most
+_LARGER, _WAYS = 4.0, 40
+
+
+def _better_far_on(
+    side: Side,
+    at: "Sequence[Iv]",
+    sizes: "Sequence[Iv]",
+    rates: "Sequence[Iv]",
+    varies: "Sequence[Iv]",
+    step: "Iv | None",
+    off: Iv,
+) -> Array:
+    """What a better ``k`` can add, by the slope at some ``k`` ever larger, up
+    to one at which it is shown to be below 0
+    (``docs/proofs/solved_many_peaks.rst``, Lemma 4 (b)). The curvature can be
+    next to nothing, with every hazard very large or very small, and
+    :func:`_better` shows nothing then. ``at`` are the hazards at the middle
+    of each strip and ``sizes`` those all over it, or with no ``step`` both
+    are."""
+    up = Iv(np.maximum(off.hi, 0.0))
+    gain, down = np.zeros(len(off.lo)), np.maximum(-off.lo, 0.0)
+    falls, x = up.hi == 0, 1.0
+    # (what adds more than that is of no use)
+    units = float(np.sum(side.n))
+    for _ in range(_WAYS):
+        # (from one k to the next the slope in k is at most what it is at the
+        # first)
+        gain = np.where(falls, gain, (Iv(gain) + (_LARGER - 1.0) * up).hi)
+        x *= _LARGER
+        there = _aside(side, [one * x for one in at])
+        if step is not None:
+            larger = [one * x for one in sizes]
+            drift = second_derivative(side, larger, rates, varies)[1]
+            there = there + step * drift
+        falls = falls | (there.hi < 0)
+        up = Iv(np.maximum(there.hi, 0.0))
+        if np.all(falls | ~np.isfinite(up.hi) | (gain > units)):
+            break
+    out = np.where(falls, np.maximum(gain, down), np.inf)
+    return np.where(np.isnan(out), np.inf, out)
+
+
 class _Along(NamedTuple):
     """Over strips: the log-likelihood on the line at the middle, its slope
     there, its second derivative along the line, how far the ends are, and
@@ -476,6 +546,13 @@ def over_strips(side: "Side | Sequence[Side]", lo: Array, hi: Array) -> Array:
     return np.where(np.isnan(out), np.inf, out)
 
 
+def _lines(some: Iv, left: Array) -> Iv:
+    """The lines ``left`` of ``some``, one for each strip, or the one that is
+    the same for all of them."""
+    lo, hi = np.atleast_2d(some.lo), np.atleast_2d(some.hi)
+    return some if len(lo) == 1 else Iv(lo[left], hi[left])
+
+
 def _along(side: Side, lo: Array, hi: Array) -> _Along:
     lo, hi = (np.asarray(v, dtype=float)[:, None] for v in (lo, hi))
     mid = 0.5 * (lo + hi)
@@ -506,6 +583,16 @@ def _along(side: Side, lo: Array, hi: Array) -> _Along:
         step = Iv(h.lo[:, 0], h.hi[:, 0])
         off = _aside(side, (s0, s1, s2)) + step * drift
         more = _better(side, sizes, off)
+        left = np.flatnonzero(~np.isfinite(more))
+        if side.curve.by_rows and len(left):
+            pick = [
+                [_lines(one, left) for one in some]
+                for some in ((s0, s1, s2), sizes, (r0, r1, r2), varies)
+            ]
+            some = Iv(step.lo[left], step.hi[left])
+            more[left] = _better_far_on(
+                side, *pick, some, Iv(off.lo[left], off.hi[left])
+            )
         return _Along(
             value,
             (side.n * slope).sum(),
@@ -522,11 +609,30 @@ def _along(side: Side, lo: Array, hi: Array) -> _Along:
 def ceiling_to(side: Side, v: float) -> float:
     """A number that the log-likelihood does not pass at any ``b`` from 0 to
     ``v`` (Theorem 11 (a))."""
+    if side.curve.by_rows:
+        # (where the best k goes to 0 with v, so does the one that is held)
+        way = min(np.log(v), 0.0)
+        whole = np.isneginf(side.curve.opens)
+        if not np.any(side.before.whole) and np.any(whole):
+            # Units watched from the start of time of which none is known to
+            # have been running at some age: they add at most 0, and are left
+            # out, as their hazards are infinite at a slope of 0
+            keep = np.flatnonzero(~whole)
+            some = _some_rows(side.curve, keep, side.n[keep])
+            side = side_of(some, side.sign)
+        held = (_LEAST, _LEAST + way, _LEAST + 2.0 * way)
+        return min(_ceiling_to(side, v, small) for small in held)
+    return _ceiling_to(side, v)
+
+
+def _ceiling_to(side: Side, v: float, small: float = _LEAST) -> float:
+    """:func:`ceiling_to` with the log of ``k`` held at the best one's at
+    ``v``, or at a ``small`` one."""
     at, b = np.array([[v]]), Iv(np.zeros((1, 1)), np.full((1, 1), v))
     kinds = (side.before, side.across, side.window)
     with np.errstate(all="ignore"):
         top = [known_at(one, at) for one in kinds]
-        c = _line(side, at, top)[0]
+        c = _line(side, at, top, small)[0]
         # In the scale of k / b where a unit was watched from the start of
         # time and did not simply fail
         by_rate = bool(np.any(side.before.whole))
@@ -550,7 +656,11 @@ def ceiling_to(side: Side, v: float) -> float:
         sizes = [sizes_of(one) for one in logs]
         value = most_at_0(side, b, c, log_b, by_rate, sizes, ratios)
         off = _aside(side, sizes)
-        out = float((Iv(value) + Iv(_better(side, sizes, off)[0])).hi)
+        more = _better(side, sizes, off)
+        if side.curve.by_rows and not np.isfinite(more[0]):
+            # (over all of the strip at once)
+            more = _better_far_on(side, sizes, sizes, (), (), None, off)
+        out = float((Iv(value) + Iv(more[0])).hi)
     return np.inf if np.isnan(out) else out
 
 

@@ -51,6 +51,7 @@ from surpyval.utils.weights import as_weighted
 from ._fit_inputs import FitInputsMixin, normalise_how
 from ._maximum_exists import read_data
 from ._other_peaks import keep_peaks, warn_of_a_near_one
+from ._solve import refuse_a_search, say_what_is_shown, solved_fit
 from ._start_stop import joined_rows
 from ._weighted import searched_neg_ll
 from .fitters import bounds_convert
@@ -637,6 +638,8 @@ class OptimisedFitMixin(FitInputsMixin):
         turnbull_estimator: str = "Fleming-Harrington",
         w: npt.ArrayLike | Number | None = None,
         hr: float | None = None,
+        *,
+        solve: bool = False,
     ) -> Parametric:
         """
 
@@ -782,6 +785,28 @@ class OptimisedFitMixin(FitInputsMixin):
             carries it. It is never estimated (it is confounded with the
             scale). MLE only. See :doc:`/Hazard Ratio`.
 
+        solve : bool, optional
+            Whether the answer is to be worked out, and not searched for.
+            With units found failed, intervals and windows a likelihood can
+            have several peaks, and a search ends at one of them. For a
+            ``Weibull``, a ``Gumbel`` and a ``GumbelLEV`` fitted by maximum
+            likelihood with no other option, ``solve=True`` finds the best
+            of them without a start, however many there are, and shows that
+            nothing is higher (:doc:`/proofs/solved_many_peaks`):
+            ``model.maximum`` is ``"verified"``, and peaks of the same
+            height are all in ``model.solution.optima``. (Lower ones are
+            listed as they are seen, and more can be there.) It is refused,
+            with a ``ValueError``, where only a search finds the answer: for
+            another distribution, option or ``how`` whose fit is not worked
+            out anyway, and for a failure at the very age at which its own
+            window opens (at which it closes, for a ``GumbelLEV``). It takes
+            longer than a search on most data, a few tenths of a second for
+            up to 200 different rows and about 2 ms for each one more. After
+            some 25 seconds it stops: the best answer found is then ``"not
+            proven"``, and a warning says how much higher another can be. A
+            bootstrap refits by a search. Without it (the default) nothing
+            changes.
+
         Returns
         -------
 
@@ -851,6 +876,7 @@ class OptimisedFitMixin(FitInputsMixin):
                 on_d_is_0=on_d_is_0,
                 turnbull_estimator=turnbull_estimator,
                 hr=hr,
+                solve=solve,
             )
         warn_of_a_near_one(model)
         return model
@@ -1076,6 +1102,7 @@ class OptimisedFitMixin(FitInputsMixin):
         on_d_is_0: bool = False,
         turnbull_estimator: str = "Fleming-Harrington",
         hr: float | None = None,
+        solve: bool = False,
     ) -> Parametric:
         """
 
@@ -1091,7 +1118,7 @@ class OptimisedFitMixin(FitInputsMixin):
         surv_data : SurpyvalData
             Survival data in the SurpyvalData class.
         how, offset, zi, lfp, fixed, heuristic, init, rr, on_d_is_0, \
-turnbull_estimator, hr
+turnbull_estimator, hr, solve
             As for :meth:`fit`.
 
         Returns
@@ -1141,6 +1168,7 @@ turnbull_estimator, hr
                 on_d_is_0,
                 turnbull_estimator,
                 hr,
+                solve,
             )
             model.data = {"x": x, "c": c, "n": n, "t": t}
             model.surv_data = surv_data
@@ -1180,6 +1208,16 @@ turnbull_estimator, hr
         results = self._try_closed_form_mle(
             surv_data, how, offset, lfp, zi, fixed, hr
         )
+
+        if solve and results is None:
+            start = functools.partial(
+                self._default_scale,
+                surv_data,
+                (offset, zi, lfp),
+                heuristic,
+                (model.bounds, model.param_map),
+            )
+            results = solved_fit(model, how, (offset, lfp, zi), fixed, start)
 
         options = {"offset": offset, "lfp": lfp, "zi": zi, "hr": hr}
         # (what a family's proof keeps across the starts of this fit, and
@@ -1486,6 +1524,8 @@ turnbull_estimator, hr
             )
         )
         maximum = "local maximum" if model._no_highest_point else maximum
+        # (one that was solved for, short of a proof)
+        maximum = say_what_is_shown(results, maximum)
         self._refuse_few_without_a_peak(
             surv_data, how, maximum, (offset, lfp, zi, fixed)
         )
@@ -1522,6 +1562,8 @@ turnbull_estimator, hr
         # MSE fits.
         if not hasattr(model, "optimizer"):
             model.optimizer = _optimizer_label(how, results.get("res"))
+
+        refuse_a_search(self, how, model.optimizer, solve and how != "MLE")
 
         self._refuse_what_is_not_finite(model)
 

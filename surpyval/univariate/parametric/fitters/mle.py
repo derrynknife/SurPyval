@@ -2969,7 +2969,10 @@ def _for_a_search(model: "Parametric") -> "tuple[_Search, Solved] | None":
 
 
 def _as_a_search(
-    x: npt.NDArray, neg_ll: float, found: Solved
+    x: npt.NDArray,
+    neg_ll: float,
+    found: Solved,
+    message: str = "The one solution of the likelihood equations was found.",
 ) -> OptimizeResult:
     """The direct solution ``found`` as the result of a search that ended
     at ``x``."""
@@ -2978,7 +2981,7 @@ def _as_a_search(
         success=True,
         status=0,
         fun=neg_ll,
-        message="The one solution of the likelihood equations was found.",
+        message=message,
         nit=found.evaluations - 1,
         nfev=found.evaluations,
     )
@@ -2995,18 +2998,23 @@ class LaterResult:
     (``res``). Nothing in the fit reads them, so they are worked out when
     first asked for (``Parametric.fitting_info``)."""
 
-    __slots__ = ("start", "neg_ll", "found")
+    __slots__ = ("start", "neg_ll", "found", "said")
 
     def __init__(
-        self, start: Callable[[], dict], neg_ll: float, found: Solved
+        self,
+        start: Callable[[], dict],
+        neg_ll: float,
+        found: Solved,
+        *said: str,
     ) -> None:
         self.start, self.neg_ll, self.found = start, neg_ll, found
+        self.said = said
 
     def __call__(self) -> "dict[str, Any]":
         info = self.start()
         with np.errstate(all="ignore"):
             x = np.asarray(info["transform"](self.found.params), dtype=float)
-        res = _as_a_search(x, self.neg_ll, self.found)
+        res = _as_a_search(x, self.neg_ll, self.found, *self.said)
         return {"fitting_info": info, "res": res}
 
 

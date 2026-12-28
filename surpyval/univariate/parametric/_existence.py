@@ -15,6 +15,8 @@ from typing import Any
 import numpy as np
 
 from surpyval.utils.maximum_check import Existence, MaximumCheck
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.silent_rows import telling
 from surpyval.utils.theorems import is_read
 from surpyval.utils.weights import mean_weight
 
@@ -28,6 +30,7 @@ from ._maximum_exists import (
 )
 from ._maximum_on_request import theorem_of
 from ._start_stop import joined_rows
+from .fitters import _solved_peaks
 from .fitters._curve_ceiling import ceiling_above, is_there_a_best
 from .fitters._logistic_peaks import ages_of
 from .fitters._one_curve import curve_of, peaks_of
@@ -40,6 +43,7 @@ from .fitters._truncated_maximum import (
 )
 from .fitters.concave import coordinates, kinds_of_data
 from .fitters.direct_shape import DIRECT
+from .fitters.direct_shape import solve as solved_directly
 from .fitters.no_ceiling import (
     mixture_has_no_ceiling,
     offset_has_no_ceiling,
@@ -348,6 +352,8 @@ def _on_the_page(model: Any) -> bool:
 
 
 _CURVE_PAGE = "proofs/counting_peaks"
+#: One that was solved for, with any number of peaks (``fit(solve=True)``)
+_SOLVED = f"proofs/solved_many_peaks: Theorem 1; {_CURVE_PAGE}: Theorem 10a"
 
 
 def _on_one_curve(model: Any) -> str:
@@ -406,9 +412,17 @@ def curve_check(model: Any) -> MaximumCheck:
         return MaximumCheck.beaten(
             top.params, by, "the likelihood has a higher peak"
         )
-    proof = ceiling_above(*fit, _WORK)
+    # (what nearly every proof needs; where that is not enough the best answer
+    # is solved for, and only then is the ceiling given all the work)
+    small = min(_A_ROW * len(data.n) + _BESIDES, _WORK)
+    proof = ceiling_above(*fit, small)
     if proof.gap is None:
-        return MaximumCheck.not_known(proof.why)
+        solved = _solved_check(model, proof.why, -fit[3])
+        if solved.status != "not known" or small == _WORK:
+            return solved
+        proof = ceiling_above(*fit, _WORK)
+    if proof.gap is None:
+        return solved if solved.why else MaximumCheck.not_known(proof.why)
     if not is_there_a_best(model.dist, data, model.params, proof):
         return MaximumCheck.not_known(
             "nothing is higher than the fit by more than "
@@ -424,8 +438,38 @@ def curve_check(model: Any) -> MaximumCheck:
     return replace(answer, theorem=theorem)
 
 
+def _solved_check(model: Any, why: str, top: float) -> MaximumCheck:
+    """:func:`curve_check` for a fit of the log-likelihood ``top`` whose own
+    ceiling could not be made, for the reason ``why``: the best answer is
+    solved for, as with ``solve=True``."""
+    dist, data = model.dist, model.surv_data
+    found = _solved_peaks.solve(dist, data)
+    if found is None or not found.best:
+        return MaximumCheck.not_known(why)
+    unit, best = mean_weight(data.n, data.w), found.best[0]
+    more = best.log_likelihood - top
+    gap = found.gap + max(more, 0.0)
+    if found.exists and more > 0 and gap > PROVEN_WITHIN:
+        return MaximumCheck.beaten(
+            best.params, more * unit, "the best answer was solved for"
+        )
+    if not (found.ended and found.exists):
+        by = gap * unit
+        shown = f", and nothing is higher than the fit by more than {by:.3g}"
+        shown = shown if np.isfinite(gap) else ""
+        return MaximumCheck.not_known((found.why or why) + shown)
+    answer = MaximumCheck.proven(
+        gap * unit,
+        "the best answer was solved for, and the fit is at it",
+        exists=None,
+    )
+    return replace(answer, theorem=_SOLVED)
+
+
 #: The most work, in strips times rows, for that: a minute or so
 _WORK = 3_000_000
+#: The part of it that is tried first
+_A_ROW, _BESIDES = 200, 50_000
 
 
 _DIRECT_PAGE = "proofs/weibull_direct_late"
@@ -448,6 +492,9 @@ def _solved_directly(model: Any) -> str:
     model._ensure_surv_data()
     dist, data = model.dist, model.surv_data
     gompertz = type(dist).__name__ == "Gompertz_"
+    if type(dist).__name__ in _solved_peaks.FAMILIES and not model.zi:
+        if not solved_directly(dist, telling(data, dist, 0.0, False)):
+            return _SOLVED
     # (start-stop rows that cancel are no late entry)
     late = (
         truncated_rows(dist, data) is not None
