@@ -521,6 +521,9 @@ v0.37 (unreleased)
 
 **Fixed.**
 
+- **Installing SurPyval installs** ``surpyval`` **alone.** The wheel also put the folders
+  ``docs``, ``research``, ``scripts`` and ``stubs`` of the source repository into
+  site-packages, where ``import scripts`` or ``import docs`` found them (#2527).
 - A likelihood-ratio bound on an incidence of ``DiscreteTimeCompetingRisks`` could lie just
   above the largest value that any coefficients give, where the search had said that it did
   not converge (0.14814822 for a chance that is at most 4/27 = 0.14814815, at 99.9% with 11
