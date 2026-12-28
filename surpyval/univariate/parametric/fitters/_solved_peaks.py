@@ -256,11 +256,13 @@ def _rests(side: Side) -> ceiling._Stretches:
     return ceiling._Stretches(top, np.where(there, span, 1.0), none, there)
 
 
-def _hidden(side: Side, b: float, value: float) -> float:
+def _hidden(side: Side, b: float) -> float:
     """What rounding leaves open of the curve at ``b``: no ceiling can come
     nearer to a value there."""
-    low, high = _between(side, b, value)
-    return high - low if np.isfinite(high) else 0.0
+    at = np.array([b])
+    value = ceiling._along(side, at, at).value
+    wide = float(value.hi[0] - value.lo[0])
+    return wide if np.isfinite(wide) else 0.0
 
 
 def _next_to_no_rate(
@@ -484,7 +486,7 @@ def _narrowed(
         if work.over(work.of(len(lo))):
             return ended(_TOO_MUCH, top, nothing)
         narrow = np.any(hi - lo < 1e-12 * hi)
-        if narrow or (work.rounds > 1 and _hidden(side, at, H) > within):
+        if narrow or (work.rounds > 1 and _hidden(side, at) > within):
             return ended(_ROUNDING, top, nothing)
         U = pieces.over(lo, hi, H + within)
         work.rounds += 1

@@ -286,6 +286,19 @@ def test_a_window_end_far_beyond_every_age_is_refused_or_solved():
     assert on_the_log.maximum == "verified"
 
 
+@pytest.mark.parametrize("seed", range(3000, 3030))
+def test_the_method_ends_on_a_few_rows(seed):
+    dist = FAMILIES[seed % 3]
+    try:
+        data = surv.SurpyvalData(**by_chance(seed))
+        dist.fit(data)
+    except ValueError:
+        return
+    found = peaks.solve(dist, data)
+    assert found.ended and found.gap < 1e-6 or not found.exists
+    assert found.ended, found.why
+
+
 def test_where_rounding_hides_the_rest_it_is_not_proven():
     data = {**MIXED, "n": [10**9, 3, 10**7, 5]}
     model = surv.GumbelLEV.fit(**data, solve=True)
