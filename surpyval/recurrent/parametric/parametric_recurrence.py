@@ -25,7 +25,7 @@ from surpyval.serialisation import (
 )
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
 from surpyval.utils.model_data import RecurrentData, event_data
-from surpyval.utils.no_maximum import unverified_line
+from surpyval.utils.no_maximum import maximum_line
 from surpyval.utils.recurrent_data import notes_text
 from surpyval.utils.removed_names import removed_value
 from surpyval.utils.rng import as_generator
@@ -274,7 +274,7 @@ class ParametricRecurrenceModel(
             + "\nParameters          :\n"
             + param_string
             + (_NO_HIGHEST_POINT if self._no_highest_point else "")
-            + unverified_line(self)
+            + maximum_line(self)
             + notes_text(self)
         )
 

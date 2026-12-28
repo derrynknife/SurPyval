@@ -29,10 +29,10 @@ from surpyval.utils.maximum_check import existence
 from surpyval.utils.no_maximum import (
     held_entry,
     maximum_entry,
+    maximum_line,
     restored_gap,
     restored_held,
     restored_maximum,
-    unverified_line,
 )
 from surpyval.utils.record_predict import PredictsRecordsMixin
 from surpyval.utils.shapes import (
@@ -1495,7 +1495,7 @@ class ParametricRegressionModel(
                 "\n                      sensible estimates, and nothing is "
                 "wrong with your data."
             )
-        out += unverified_line(self)
+        out += maximum_line(self)
         if self.held_at is not None:
             out += (
                 "\nBoundary            : on the boundary of the model's "

@@ -18,6 +18,7 @@ import pytest
 import surpyval as sp
 from surpyval.recurrent import CrowAMSAA, GeneralizedRenewal
 from surpyval.tests.conformance.registry import CASE_BY_NAME, fitted
+from surpyval.utils.no_maximum import fit_anyway
 from surpyval.utils.validation import (
     BOUND_METHODS,
     BOUNDS,
@@ -415,12 +416,13 @@ def _printed_models():
     yield GeneralizedRenewal.fit(times)
 
 
-def test_every_printout_with_a_local_maximum_says_unverified_too():
+@pytest.mark.parametrize("state", ["unverified", "no finite maximum"])
+def test_every_printout_with_a_local_maximum_says_the_others_too(state):
     # Regressions, frailties, mixtures and recurrence models said of a local
-    # maximum that it is one, and nothing of a fit that is unverified. The
-    # words are those of a univariate model, and nothing else is changed.
+    # maximum that it is one, and nothing of a fit that is unverified or has
+    # no finite maximum. The words are those of a univariate model.
     alone = sp.Weibull.fit([1.0, 2, 3, 4, 5, 6, 7, 8, 9, 10])
-    alone.maximum = "unverified"
+    alone.maximum = state
     (line,) = [
         row for row in repr(alone).splitlines() if row.startswith("Maximum")
     ]
@@ -433,11 +435,27 @@ def test_every_printout_with_a_local_maximum_says_unverified_too():
         model.maximum = "not proven"
         before = repr(model).splitlines()
         assert not [row for row in before if row.startswith("Maximum")]
-        model.maximum = "unverified"
+        model.maximum = state
         after = repr(model).splitlines()
-        assert after.count(line) == 1
-        after.remove(line)
-        assert after == before
+        said = [row for row in after if row.startswith("Maximum")]
+        assert said == [line]
+        if state == "unverified":
+            # nothing else is changed (a regression that runs off also
+            # prints no Wald limits of its baseline)
+            after.remove(line)
+            assert after == before
+
+
+def test_a_regression_that_runs_off_prints_that_it_does():
+    # a fit that ends so by itself, not one that is given the label
+    x = [2.1, 3.4, 1.7, 6.0, 4.4, 8.3, 5.1, 2.9]
+    c, z = [0, 0, 0, 0, 1, 1, 1, 1], [0, 0, 0, 0, 1, 1, 1, 1]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with fit_anyway():
+            model = sp.WeibullPH.fit(x, Z=np.array(z)[:, None], c=c)
+    assert model.maximum == "no finite maximum"
+    assert repr(model).count("\nMaximum             : none finite -- ") == 1
 
 
 def test_censoring_flag_refusal_names_interval_censoring():

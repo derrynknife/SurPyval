@@ -48,11 +48,11 @@ from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     gap_entry,
     maximum_entry,
+    maximum_line,
     quiet_maximum_warnings,
     reached,
     restored_gap,
     restored_maximum,
-    unverified_line,
     warn_no_maximum,
     warn_unverified,
 )
@@ -815,7 +815,7 @@ class MixtureModel(
                 f"\nSub-Distributions   : {self.m}"
                 f"\nFitted by           : {fitted_by}"
                 f"{_NO_HIGHEST_POINT if self._no_highest_point else ''}"
-                f"{unverified_line(self)}"
+                f"{maximum_line(self)}"
                 f"{self._data_repr()}"
                 f"\nWeights             : \n\t{weight_string}"
                 f"\nParameters          :\n{param_string}"

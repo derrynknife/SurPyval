@@ -57,6 +57,7 @@ from surpyval.utils.linalg import (
 )
 from surpyval.utils.no_maximum import (  # noqa: F401 (re-exported)
     MAXIMUM_STATES,
+    NONE_FINITE_NOTE,
     UNVERIFIED_NOTE,
     gap_entry,
     restored_gap,
@@ -741,10 +742,7 @@ _MAXIMUM_NOTES = {
         "\n                      and nothing is wrong with your data."
     ),
     "unverified": UNVERIFIED_NOTE,
-    "no finite maximum": (
-        "none finite -- a parameter runs off to a limit of its range; "
-        "the values are where the search stopped"
-    ),
+    "no finite maximum": NONE_FINITE_NOTE,
 }
 
 #: Added where maximum product of spacings, whose objective has a highest

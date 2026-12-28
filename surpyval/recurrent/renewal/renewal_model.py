@@ -32,9 +32,9 @@ from surpyval.utils.linalg import scale_free_hessian, wald_bound_on_support
 from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.no_maximum import (
     maximum_entry,
+    maximum_line,
     restored_gap,
     restored_maximum,
-    unverified_line,
 )
 from surpyval.utils.numeric import solve_bracketed
 from surpyval.utils.recurrent_data import notes_text
@@ -2696,7 +2696,7 @@ class RenewalModel(
             lines.append(_NO_HIGHEST_POINT)
         elif self.maximum == "local maximum":
             lines.append(_BELOW_A_LIMIT)
-        return "\n".join(lines) + unverified_line(self) + notes_text(self)
+        return "\n".join(lines) + maximum_line(self) + notes_text(self)
 
     def _given_params(self) -> list:
         """The names and values the printed model lists where it has no

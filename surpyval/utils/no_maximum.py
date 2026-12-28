@@ -115,13 +115,23 @@ UNVERIFIED_NOTE = (
     "check the fit (see the warning raised by fit)"
 )
 
+#: What a printout says of a fit whose likelihood has no finite maximum.
+NONE_FINITE_NOTE = (
+    "none finite -- a parameter runs off to a limit of its range; "
+    "the values are where the search stopped"
+)
 
-def unverified_line(model: Any) -> str:
+
+def maximum_line(model: Any) -> str:
     """The line of the printout of ``model`` for a fit that is
-    ``"unverified"``, after a line break; nothing for any other."""
-    if getattr(model, "maximum", None) != "unverified":
-        return ""
-    return f"\nMaximum             : {UNVERIFIED_NOTE}"
+    ``"unverified"`` or has ``"no finite maximum"``, after a line break;
+    nothing for any other."""
+    notes = {
+        "unverified": UNVERIFIED_NOTE,
+        "no finite maximum": NONE_FINITE_NOTE,
+    }
+    note = notes.get(getattr(model, "maximum", ""))
+    return "" if note is None else f"\nMaximum             : {note}"
 
 
 #: What is said of an answer that the checks at it take for a maximum,
