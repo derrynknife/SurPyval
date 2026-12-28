@@ -927,10 +927,18 @@ def mps(model: "Parametric") -> Any:
     proof = _what_is_proven(gap, none, there_is)
     if proof is not None:
         results["_proof"] = _by_theorem(model, proof, there_is is False)
-    if towards is not None:
+    if towards is not None or _said_to_have_none(proof):
         results["maximum"] = "no finite maximum"
     results["_other_peaks"] = others
     return results
+
+
+def _said_to_have_none(proof: "MaximumCheck | None") -> bool:
+    """Whether a fit that a user asked for is proven to have no best answer.
+    (A bootstrap's refit is counted as before.)"""
+    from .mle import asked_by_a_user
+
+    return proof is not None and proof.status == "none" and asked_by_a_user()
 
 
 def _what_is_proven(
