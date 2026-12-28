@@ -413,3 +413,51 @@ def test_nothing_is_fitted_on_the_way_to_a_limit():
     for rows in (dict(xl=low, xr=high), turned):
         with pytest.raises(NoFiniteMaximumError, match="ever wider"):
             sp.Uniform.fit(**rows, n=n)
+
+
+def test_one_failure_among_millions():
+    # (b is N / (failures) times as far as the running units: no width of a
+    # law says that it is on its way to a limit)
+    n = [1, 5_000_000]
+    for more in ({}, {"tl": [0, 0]}, {"tl": [-INF, 2]}):
+        model = sp.Uniform.fit([3, 5], c=[0, 1], n=n, **more)
+        np.testing.assert_allclose(model.params, [3, 10000005], rtol=1e-12)
+        assert model.maximum == "verified"
+        assert model.maximum_exists is True
+        assert model.solution.count_optima().how == "exactly"
+    mirror = sp.Uniform.fit([-3, -5], c=[0, -1], n=n, tr=[0, 0])
+    np.testing.assert_allclose(mirror.params, [-10000005, -3], rtol=1e-12)
+    # late entry: Theorem 4 has a best answer, which the search finds
+    late = _fit(dict(x=[3, 5], c=[0, 1], n=n, tl=[0, 4]))
+    assert late.maximum_exists is True and late.b > 1e6
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_one_equation_gives_what_the_search_does(seed, monkeypatch):
+    from surpyval.univariate.parametric.fitters import (
+        direct_uniform,
+        uniform_search,
+    )
+
+    rng = np.random.default_rng([25241, seed])
+    size = int(rng.integers(2, 12))
+    x = np.round(rng.uniform(1, 9, size), int(rng.integers(0, 3)))
+    c = (rng.random(size) < 0.5).astype(int)
+    c[:2] = 0, 1
+    sign = rng.choice([-1, 1])
+    data = sp.SurpyvalData(sign * x, sign * c, rng.integers(1, 30, size))
+    solved = direct_uniform.found_for(data)
+    monkeypatch.setattr(uniform_search, "_by_one_equation", lambda *rows: None)
+    searched = direct_uniform.found_for(data)
+    assert (solved.exists, solved.level) == (searched.exists, searched.level)
+    if solved.peaks:
+        np.testing.assert_allclose(
+            solved.peaks[0], searched.peaks[0], rtol=1e-6
+        )
+
+
+@pytest.mark.parametrize("n", [[1, 1], [3, 2], [1, 3000]])
+def test_a_share_at_one_age_has_no_single_best(n):
+    # (not "ever wider": each narrow law about 7 with that share is as good)
+    with pytest.raises(NoFiniteMaximumError, match="no single best"):
+        sp.Uniform.fit(xl=[-INF, 7], xr=[7, INF], n=n)

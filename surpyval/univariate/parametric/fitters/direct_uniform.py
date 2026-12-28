@@ -308,12 +308,14 @@ def one_peak_by(data: "SurpyvalData") -> str:
     late, shut = np.isfinite(rows.tl), np.isfinite(rows.tr)
     if not np.any(late | shut):
         return f"{PAGE}: Theorem 3"
-    if np.any(shut) or not np.all(exact | np.isposinf(rows.end)):
-        return ""
     if not np.any(exact):
         return ""
-    first = np.min(start[exact])
-    return f"{PAGE}: Theorem 4" if np.all(rows.tl <= first) else ""
+    # (or the mirror image of these rows)
+    running = not np.any(shut) and np.all(exact | np.isposinf(rows.end))
+    found = not np.any(late) and np.all(exact | np.isneginf(start))
+    early = running and np.all(rows.tl <= np.min(start[exact]))
+    early = early or (found and np.all(rows.tr >= np.max(start[exact])))
+    return f"{PAGE}: Theorem 4" if early else ""
 
 
 def check(model: Any) -> MaximumCheck:

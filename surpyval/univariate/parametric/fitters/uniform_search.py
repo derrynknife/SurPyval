@@ -26,6 +26,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
+from scipy.optimize import brentq
 
 Array = npt.NDArray
 
@@ -1072,6 +1073,9 @@ def solve(rows: Any, budget: float = WORK) -> Found:
     end = _without_a_search(s, e, t, r, known, alpha, beta)
     if end is not None:
         return end
+    solved = _by_one_equation(s, e, t, r, known, n)
+    if solved is not None:
+        return solved
     looked = search(s, e, t, r, known, n, most=budget)
     first = looked.best
     laws = [one for one in looked.places if not (one.limit_a or one.limit_b)]
@@ -1083,6 +1087,9 @@ def solve(rows: Any, budget: float = WORK) -> Found:
     if not np.any(np.isfinite(t)) and not np.any(np.isfinite(r)):
         by = "Theorems 3, 7, 8 and 9"
         exists = _exists_without_windows(s, e, known, n)
+        if exists is False and alpha == beta:
+            # (Theorem 3 (b): narrow laws, all as good)
+            exists = None
         if exists is False:
             # (whatever was seen last on the way there)
             return Found(
@@ -1097,6 +1104,10 @@ def solve(rows: Any, budget: float = WORK) -> Found:
                 looked.work,
                 looked.why,
             )
+    elif _failed_and_running(s, e, t, r, known) or _failed_and_running(
+        -e, -s, -r, -t, known
+    ):
+        exists, by = True, "Theorems 4, 7, 8 and 9"
     return Found(
         tuple((one.a, one.b, one.log_likelihood) for one in laws),
         max((one.log_likelihood for one in limits), default=-np.inf),
@@ -1109,6 +1120,72 @@ def solve(rows: Any, budget: float = WORK) -> Found:
         looked.work,
         looked.why,
     )
+
+
+def _failed_and_running(
+    s: Array, e: Array, t: Array, r: Array, known: Array
+) -> bool:
+    """Whether the rows are failures and units still running with no window
+    end, and some failure has none either (Theorem 4: there is a best
+    answer)."""
+    running = ~known & np.isposinf(e) & np.isposinf(r)
+    return bool(np.all(known | running) and np.any(known & np.isposinf(r)))
+
+
+def _by_one_equation(
+    s: Array, e: Array, t: Array, r: Array, known: Array, n: Array
+) -> "Found | None":
+    """The best ends for failures and units still running, none of which
+    entered after the first failure or has a window that ends, by Theorem 4,
+    or for the mirror image: the first failure, and the one ``b`` at which the
+    slope is 0, or the last failure; ``None`` for other rows."""
+    if not np.any(known):
+        return None
+    if not _failed_and_running(s, e, t, r, known):
+        found = None
+        if _failed_and_running(-e, -s, -r, -t, known):
+            found = _by_one_equation(-e, -s, -r, -t, known, n)
+        if found is None:
+            return None
+        a, b, top = found.peaks[0]
+        return found._replace(peaks=((-b, -a, top),))
+    first, last = float(np.min(s[known])), float(np.max(s[known]))
+    run = ~known & (s > first)
+    if np.any(np.isfinite(r)) or np.any(t > first) or not run.any():
+        return None
+    failed, at, w = float(np.sum(n[known])), s[run], n[run]
+    furthest = float(np.max(at))
+    if not max(last, furthest) > first:
+        return None
+
+    # In z = b - (the last running age), with b - first = z + wide
+    behind, wide = furthest - at, furthest - first
+
+    def slope(z: float) -> float:
+        # (each term less the 1 that it falls to)
+        return float(np.sum(w * (at - first) / (z + behind))) - failed
+
+    low = wide * float(np.sum(w[behind == 0])) / failed
+    high = wide * float(np.sum(w)) / failed
+    beyond = max(last - furthest, 0.0)
+    if beyond > 0 and slope(beyond) <= 0:
+        b = last
+    else:
+        low = max(low, beyond)
+        z = low
+        if slope(low) > 0 and high > low:
+            top = high * (1.0 + 1e-9)
+            z = brentq(slope, low, top, xtol=1e-300, rtol=1e-15)
+        b = furthest + z
+    d = b - first
+    value = -float(np.sum(n)) * float(np.log(d))
+    value += float(np.sum(n[~known & ~run])) * float(np.log(d))
+    value += float(np.sum(w * np.log(b - at)))
+    peak = first, float(b), value
+    by = "Theorem 4"
+    # (at the one root of an equation: b is off by its last digits, and the
+    # log-likelihood by the square of that)
+    return Found((peak,), -np.inf, "", True, False, 0.0, True, by, len(n), "")
 
 
 def _exists_without_windows(

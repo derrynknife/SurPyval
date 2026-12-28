@@ -337,7 +337,7 @@ One sample, by maximum likelihood
      - Exact condition, *proven*: :doc:`Theorem 3 </proofs/uniform_any>`
      - One, *proven*: :doc:`Theorem 3 </proofs/uniform_any>`
      - Open
-     - At the fit, *proven*: :doc:`Theorem 3 </proofs/uniform_any>`, :doc:`Theorem 7 </proofs/uniform_any>`, :doc:`Theorem 8 </proofs/uniform_any>`, :doc:`Theorem 9 </proofs/uniform_any>` (within a limit of work that 20,000 different ages do not reach)
+     - At the fit, *proven*: :doc:`Theorem 3 </proofs/uniform_any>`, :doc:`Theorem 4 </proofs/uniform_any>`, :doc:`Theorem 7 </proofs/uniform_any>`, :doc:`Theorem 8 </proofs/uniform_any>`, :doc:`Theorem 9 </proofs/uniform_any>` (within a limit of work that 20,000 different ages do not reach)
      - ``univariate/parametric/fitters/direct_uniform.py``, ``univariate/parametric/fitters/uniform_search.py``, :doc:`Parametric Estimation`
    * - Uniform
      - Any censoring, with truncation
@@ -345,7 +345,7 @@ One sample, by maximum likelihood
      - Exact condition, *proven*: :doc:`Theorem 5 </proofs/uniform_any>`, :doc:`Theorem 10 </proofs/uniform_any>`
      - More than one, the most not known, *argued*
      - Open
-     - At the fit, *proven*: :doc:`Theorem 5 </proofs/uniform_any>`, :doc:`Theorem 7 </proofs/uniform_any>`, :doc:`Theorem 8 </proofs/uniform_any>`, :doc:`Theorem 9 </proofs/uniform_any>` (all but some that are all but level with a limit, within a limit of work that 20,000 different ages do not reach)
+     - At the fit, *proven*: :doc:`Theorem 4 </proofs/uniform_any>`, :doc:`Theorem 5 </proofs/uniform_any>`, :doc:`Theorem 7 </proofs/uniform_any>`, :doc:`Theorem 8 </proofs/uniform_any>`, :doc:`Theorem 9 </proofs/uniform_any>` (all but some that are all but level with a limit, within a limit of work that 20,000 different ages do not reach)
      - ``univariate/parametric/fitters/direct_uniform.py``, ``univariate/parametric/fitters/uniform_search.py``, :doc:`Parametric Estimation`
    * - Binomial, Bernoulli, FixedEventProbability, ExactEventTime
      - Any that they take

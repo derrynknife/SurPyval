@@ -1054,7 +1054,7 @@ peaks = "one"
 [row.proofs]
 existence = ["proofs/uniform_any: Theorem 3"]
 peaks = ["proofs/uniform_any: Theorem 3"]
-fit = ["proofs/uniform_any: Theorem 3", "proofs/uniform_any: Theorem 7", "proofs/uniform_any: Theorem 8", "proofs/uniform_any: Theorem 9"]
+fit = ["proofs/uniform_any: Theorem 3", "proofs/uniform_any: Theorem 4", "proofs/uniform_any: Theorem 7", "proofs/uniform_any: Theorem 8", "proofs/uniform_any: Theorem 9"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -1079,7 +1079,7 @@ peaks = "more than one"
 
 [row.proofs]
 existence = ["proofs/uniform_any: Theorem 5", "proofs/uniform_any: Theorem 10"]
-fit = ["proofs/uniform_any: Theorem 5", "proofs/uniform_any: Theorem 7", "proofs/uniform_any: Theorem 8", "proofs/uniform_any: Theorem 9"]
+fit = ["proofs/uniform_any: Theorem 4", "proofs/uniform_any: Theorem 5", "proofs/uniform_any: Theorem 7", "proofs/uniform_any: Theorem 8", "proofs/uniform_any: Theorem 9"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -6938,7 +6938,7 @@ cells.none = {failures = "tested, proven", running = "tested, proven", mixed = "
 
 [line.proofs.none]
 failures = {existence = ["proofs/uniform_any: Theorem 1"], fit = ["proofs/uniform_any: Theorem 1"]}
-running = {existence = ["proofs/uniform_any: Theorem 3"], fit = ["proofs/uniform_any: Theorem 3", "proofs/uniform_any: Theorem 7", "proofs/uniform_any: Theorem 8", "proofs/uniform_any: Theorem 9"]}
+running = {existence = ["proofs/uniform_any: Theorem 3"], fit = ["proofs/uniform_any: Theorem 4"]}
 mixed = {existence = ["proofs/uniform_any: Theorem 3"], fit = ["proofs/uniform_any: Theorem 3", "proofs/uniform_any: Theorem 7", "proofs/uniform_any: Theorem 8", "proofs/uniform_any: Theorem 9"]}
 inspected = {existence = ["proofs/uniform_any: Theorem 3"], fit = ["proofs/uniform_any: Theorem 3", "proofs/uniform_any: Theorem 7", "proofs/uniform_any: Theorem 8", "proofs/uniform_any: Theorem 9"]}
 
@@ -7074,7 +7074,7 @@ cells.both = {failures = "tested, proven", running = "tested, proven", mixed = "
 
 [line.proofs.left]
 failures = {existence = ["proofs/uniform_any: Theorem 1"], fit = ["proofs/uniform_any: Theorem 1"]}
-running = {existence = ["proofs/uniform_any: Theorem 5"], fit = ["proofs/uniform_any: Theorem 5", "proofs/uniform_any: Theorem 7", "proofs/uniform_any: Theorem 8", "proofs/uniform_any: Theorem 9"]}
+running = {existence = ["proofs/uniform_any: Theorem 4"], fit = ["proofs/uniform_any: Theorem 4"]}
 mixed = {existence = ["proofs/uniform_any: Theorem 5"], fit = ["proofs/uniform_any: Theorem 5", "proofs/uniform_any: Theorem 7", "proofs/uniform_any: Theorem 8", "proofs/uniform_any: Theorem 9"]}
 inspected = {existence = ["proofs/uniform_any: Theorem 5"], fit = ["proofs/uniform_any: Theorem 5", "proofs/uniform_any: Theorem 7", "proofs/uniform_any: Theorem 8", "proofs/uniform_any: Theorem 9"]}
 

@@ -83,7 +83,7 @@
      - Condition checked (argued); fit shown to be the best (argued) (as the family)
    * - Uniform
      - Condition checked (proven: :doc:`Theorem 1 </proofs/uniform_any>`); fit shown to be the best (proven: :doc:`Theorem 1 </proofs/uniform_any>`)
-     - Condition checked (proven: :doc:`Theorem 3 </proofs/uniform_any>`); fit shown to be the best (proven: :doc:`Theorem 3 </proofs/uniform_any>`, :doc:`Theorem 7 </proofs/uniform_any>`, :doc:`Theorem 8 </proofs/uniform_any>`, :doc:`Theorem 9 </proofs/uniform_any>`)
+     - Condition checked (proven: :doc:`Theorem 3 </proofs/uniform_any>`); fit shown to be the best (proven: :doc:`Theorem 4 </proofs/uniform_any>`)
      - Condition checked (proven: :doc:`Theorem 3 </proofs/uniform_any>`); fit shown to be the best (proven: :doc:`Theorem 3 </proofs/uniform_any>`, :doc:`Theorem 7 </proofs/uniform_any>`, :doc:`Theorem 8 </proofs/uniform_any>`, :doc:`Theorem 9 </proofs/uniform_any>`)
      - Condition checked (proven: :doc:`Theorem 3 </proofs/uniform_any>`); fit shown to be the best (proven: :doc:`Theorem 3 </proofs/uniform_any>`, :doc:`Theorem 7 </proofs/uniform_any>`, :doc:`Theorem 8 </proofs/uniform_any>`, :doc:`Theorem 9 </proofs/uniform_any>`)
    * - GeneralizedF, a Hypoexponential of more stages, ``PromotionTime``, a ``CustomDistribution``
