@@ -1110,7 +1110,7 @@ def cover(
                     return _found(law, at, first, gap, cells, True)
         if _far(law, at, spread):
             # it ran off: is there a maximum at all?
-            at = _further(law, at, spread)
+            at = _out_of_rounding(law, _further(law, at, spread))
             search = _Search(law, at, spread, most, exact, True)
             none, more = search.run()
             cells += more
@@ -1168,6 +1168,20 @@ def _nearer(law: Law, at: Array, spread: bool) -> Array:
     if spread:
         out[-1] = max(float(at[-1]), 1.0)
     return out
+
+
+def _out_of_rounding(law: Law, at: Array) -> Array:
+    """The point ``at``, or one as high nearer in on its way, where rounding
+    adds less: from too far out a search cannot see which way the likelihood
+    rises. (It is only where the search begins.)"""
+    lost = float(law.noise(at)[0])
+    least = float(law.value(at)[0]) - lost
+    while lost > TOLERANCE:
+        new = np.r_[0.1 * at[:-1], at[-1]]
+        if not float(law.value(new)[0]) >= least:
+            break
+        at, lost = new, float(law.noise(new)[0])
+    return at
 
 
 def _further(law: Law, at: Array, spread: bool) -> Array:

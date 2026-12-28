@@ -18,9 +18,12 @@ from surpyval.univariate.regression import (
 )
 from surpyval.univariate.regression._covering import (
     Maximum,
+    _log_linear,
+    _scaled,
     exists,
     maximum_of,
 )
+from surpyval.utils.covering_proof import cover
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.theorems import is_read
 
@@ -80,6 +83,12 @@ def test_a_likelihood_that_only_rises():
     model = fit(sp.LogisticPO, x, Z, c, tl, tr)
     found = maximum_of(model)
     assert found.exists is False and found.verified is False
+    # wherever on its way out the fit stopped, also where rounding hides which
+    # way the likelihood rises
+    scaled = _scaled(model, _log_linear(model))
+    for by in (0.8, 30.0):
+        there = np.append(scaled.at[:-1] * by, scaled.at[-1])
+        assert cover(scaled.law, there, exact=scaled.exact).none
     # so on the way out it is higher and higher: from exp(beta'Z) of e^480 on
     # the last row past e^709, where that is no double and the likelihood was
     # nan (#2532), to where the fit stops
