@@ -18,11 +18,14 @@ age, a row :math:`i` has the weight :math:`n_i > 0`, and a member of the family 
 What a bound is
 ---------------
 
-:math:`\ell(\theta)` is the log-likelihood of the member :math:`\theta`. Its
-*reference* :math:`\ell^*` is the highest value over the family and its limit laws
-or, where that is not known to be another, that of the fit. The *level* is
-:math:`h = \ell^* - \chi / 2`, :math:`\chi` the critical value of the deviance. The
-*region* :math:`R` is the set of the members with :math:`\ell(\theta) \ge h`. The
+:math:`\ell(\theta)` is the log-likelihood of the member :math:`\theta`, and
+:math:`h` is a number, the *level*. The *region* :math:`R` is the set of the members
+with :math:`\ell(\theta) \ge h`. All that follows holds for any level. (The package
+has :math:`h = \ell^* - \chi / 2`, with :math:`\chi` the critical value of the deviance and
+:math:`\ell^*` the reference that every likelihood-ratio bound of the fit is measured from:
+the log-likelihood of the fit, or that of a limit law where the package found on its way that
+this is higher. Where a limit law is higher and that was not taken, the level is lower and
+the bound wider than with the highest value over the family and its limits.) The
 upper bound on the chance to be alive at the age :math:`t` is the least number that
 no member of :math:`R` is above. Where no member has it, some come as near to it as
 one likes.
@@ -62,7 +65,12 @@ numbers above 0*, so for the row with the weight :math:`m`:
   with :math:`N` as it is.
 - Theorem 9 bounds the second derivative by a weighted sum of one bound for each unit
   of weight, and the best :math:`\rho` and :math:`a` of the rows make the weighted sum of
-  the means of :math:`f'` 0.
+  the means of :math:`f'` 0. The new rows have a best :math:`\rho` and :math:`a` at each
+  :math:`\mu`, or need none: no age explains every row of the data, so none explains one row
+  more. With a failure at a known age or an interval there is one at every :math:`\mu`. With
+  one-sided rows only there is one at every :math:`\mu` if the mean of :math:`y` over the
+  units found failed is above that over the units running (Theorem 3 there); if not, the best
+  value is :math:`V` at every :math:`\mu`, and its second derivative is 0.
 - Theorem 10 has the least weight of a row, :math:`\nu`, and the weight of the failures,
   :math:`E`. With the new row :math:`\nu` is the least of :math:`m` and the others, and the
   :math:`d` there is that of all the rows.
@@ -92,7 +100,8 @@ The bounds of Lemma 3 of *Larger families* are for a stretch between two shapes,
 Theorem 5 for a cell, and that of Theorem 10 for all shapes past one. So the ceiling over
 the shapes of :math:`A_j` alone is the greatest of the bounds of the stretches that meet
 :math:`A_j`. The shapes that the lines of Lemma 3 go through may lie outside
-:math:`A_j`: the lemma is of all shapes.
+:math:`A_j`, as the lemma is of every shape for which its :math:`C` holds: those on the same side
+of :math:`Q = 0`, and with Theorem 9 those with :math:`\mu \ge 1`.
 
 An end that no member has
 -------------------------
@@ -181,6 +190,9 @@ What is not proven
 
 - *That Newton's method finds the end*, and that finitely many parts are always enough. Where
   they are not, nothing is said.
+- *An end at the third kind of limit.* With one-sided rows only, the laws with the same chance of
+  failure at every age are limits too. Where their :math:`V` is above the level the region runs
+  there, and Theorem 3 does not speak of it.
 - *An end at a Frechet law* (an ExpoWeibull with :math:`\mu` without limit). No finite :math:`L`
   in Theorem 10 brings its number down to that law's. The searches have it.
 - *The parameters, the density, the hazard and the mean lives.* None is the chance of an age.

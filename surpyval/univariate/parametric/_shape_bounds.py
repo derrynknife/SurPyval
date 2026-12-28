@@ -12,17 +12,18 @@ So if no member at all has that above ``C``, no allowed member has ``psi``
 above ``(C - level) / m`` (``docs/proofs/quick_shapes.rst``, Theorem 1). With
 the log of the chance to have failed by ``t`` the extra unit is one found failed
 at ``t``. The ceilings ``C`` are those of ``_generalized_gamma_censored`` and
-``_expo_weibull_maximum``, which hold for rows of these kinds with any weights.
-The best ``m`` is the multiplier at the end itself: there the two sides meet.
+``_expo_weibull_maximum``, which hold for rows of these kinds with any
+weights. The best ``m`` is the multiplier at the end itself: there the two
+sides meet.
 
 **An end** is found by Newton's method on the conditions for it: the slope of
 ``l + m psi`` is 0, and ``l`` is the level. Or it is that of a law that the
 family tends to, which no member has but some come as near to as one likes
 (a power law cut off, Theorem 3). It is then shown to be the furthest: no
 allowed member is beyond it by more than :data:`SURE` of its distance from the
-estimate. Where one ``m`` does not show that for every shape, the shapes are cut
-in two and the others are given an ``m`` of their own (Theorem 2). What is not
-shown is ``nan``, and left to the searches.
+estimate. Where one ``m`` does not show that for every shape, the shapes are
+cut in two and the others are given an ``m`` of their own (Theorem 2). What is
+not shown is ``nan``, and left to the searches.
 """
 
 from __future__ import annotations
@@ -407,7 +408,11 @@ class Region:
         root = brentq(over, low, high, xtol=1e-11, rtol=1e-14)
         if root not in kept:
             over(root)
-        return kept[root]
+        psi, m, law = kept[root]
+        # (the best law could jump with m, past the level)
+        if not abs(law.value - m * psi - level) < 1e-8:
+            return None
+        return psi, m, law
 
     def _at_a_limit(
         self,

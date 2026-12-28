@@ -96,6 +96,10 @@ class _GeneralizedGamma(Law):
     #: measured and not proven: what is said to be proven rests on it
     tail = 4e-13
 
+    def share(self, shape: npt.NDArray) -> npt.NDArray:
+        # (against 120 digits, 7e-11 for |Q| from 3e3 to 1e5)
+        return np.where(np.abs(shape) > 1e3, 3e-10, self.tail)
+
     def log_g(self, w: npt.NDArray, shape: npt.NDArray) -> npt.NDArray:
         return _log_g(w, shape)
 
