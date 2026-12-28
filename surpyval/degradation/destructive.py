@@ -42,12 +42,13 @@ moves), the standard destructive-degradation / degradation-distribution model
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from numbers import Number
 from typing import Any
 
 import numpy as np
 import numpy.typing as npt
-from scipy.optimize import minimize
+from scipy.optimize import OptimizeResult, minimize
 
 from surpyval._bootstrap import (
     bootstrap_draws,
@@ -68,6 +69,7 @@ from surpyval.univariate.information_criteria import (
     ic_sample_size,
 )
 from surpyval.univariate.parametric import LogNormal
+from surpyval.univariate.parametric.fitters import verify_or_polish
 from surpyval.univariate.parametric.parametric import resolve_distribution
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.dataframe import fit_from_columns
@@ -132,6 +134,20 @@ _TRANSFORMS = {
 # the log scale, so ordinary-least-squares initial values use log(y).
 _LOG_RESPONSE = {"LogNormal", "LogLogistic"}
 
+#: The location for the limit of a law as its location falls to 0
+_NEXT_TO_0 = 1e-300
+
+# Distributions whose location and sigma are not a location and a scale: how
+# each changes with the unit of the response (its power of the unit), and the
+# sigma to start a search from, given the means of the response at each time,
+# in units of about 1, and the standard deviation of its log.
+_UNITS: dict[str, tuple[float, float, Callable]] = {
+    "Weibull": (1.0, 0.0, lambda mean, sd: np.pi / np.sqrt(6.0) / sd),
+    "LogLogistic": (1.0, 0.0, lambda mean, sd: np.pi / np.sqrt(3.0) / sd),
+    "Gamma": (0.0, -1.0, lambda mean, sd: 1.0 / (np.mean(mean) * sd**2)),
+    "InverseGaussian": (1.0, 1.0, lambda mean, sd: np.mean(mean) / sd**2),
+}
+
 
 def _resolve_distribution(distribution: Any) -> Any:
     """
@@ -146,6 +162,12 @@ def _resolve_distribution(distribution: Any) -> Any:
     if isinstance(distribution, str):
         return resolve_distribution(distribution)
     return distribution
+
+
+def _in_unit(v: npt.NDArray, unit: npt.NDArray) -> npt.NDArray:
+    """``(beta0, beta1, log sigma)`` taken from the search's own unit of the
+    response to that of the data."""
+    return np.r_[v[:2] * unit[:2], v[2] + unit[2]]
 
 
 def _transform_ok(transform: str, x: npt.NDArray) -> bool:
@@ -405,6 +427,38 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         t = np.atleast_1d(np.asarray(t, dtype=float))
         return self.beta[0] + self.beta[1] * self._phi(t)
 
+    def _path(self, t: npt.ArrayLike) -> tuple[npt.NDArray, npt.NDArray]:
+        """The location at each time, and where it has come to its end.
+
+        The location of a ``Weibull``, ``LogLogistic``, ``Gamma`` or
+        ``InverseGaussian`` response is above 0, and a straight path can
+        cross 0. The response's law tends to a limit as the location falls
+        to 0 (all of it at 0, for these four), and that limit is the law
+        from there on: the location is held at :data:`_NEXT_TO_0`."""
+        loc = self._loc(t)
+        bounds = getattr(self.distribution, "bounds", None)
+        if not bounds or bounds[0][0] != 0:
+            return loc, np.zeros(loc.shape, dtype=bool)
+        ended = loc <= 0
+        return np.where(ended, _NEXT_TO_0, loc), ended
+
+    def _at_threshold(self, name: str, x: npt.ArrayLike) -> npt.NDArray:
+        """``sf`` or ``ff`` of the response at the threshold, or the log of
+        one, at each time ``x``; 0 or 1, exactly, where the path has ended."""
+        loc, ended = self._path(x)
+        fn = getattr(self.distribution, name)
+        out = np.asarray(fn(self.threshold, loc, self.sigma), dtype=float)
+        if not ended.any():
+            return out
+        with np.errstate(all="ignore"):
+            p = self.distribution.ff(self.threshold, _NEXT_TO_0, self.sigma)
+        sure = (float(np.ravel(p)[0]) >= 0.5) == name.endswith("ff")
+        if name.startswith("log"):
+            limit = 0.0 if sure else -np.inf
+        else:
+            limit = 1.0 if sure else 0.0
+        return np.where(ended, limit, out)
+
     def degradation_quantile(
         self, p: npt.ArrayLike, x: npt.ArrayLike
     ) -> npt.NDArray:
@@ -420,8 +474,10 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
             Time(s) at which to read the degradation distribution; a
             scalar ``x`` gives a scalar result.
         """
-        loc = self._loc(x)
+        loc, ended = self._path(x)
         out = np.asarray(self.distribution.qf(p, loc, self.sigma), dtype=float)
+        # (0 but for the location's own 1e-300)
+        out = np.where(ended & (np.abs(out) < 1e-200), 0.0, out)
         return out[0] if np.ndim(x) == 0 else out
 
     def median_degradation(self, x: npt.ArrayLike) -> npt.NDArray:
@@ -433,31 +489,19 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
     @keeps_query_shape
     def ff(self, x: npt.ArrayLike) -> npt.NDArray:
         """Failure (CDF) of the lifetime induced by crossing the threshold."""
-        loc = self._loc(x)
-        thr = self.threshold
-        if self.direction == "increasing":
-            # failed once degradation exceeds the threshold
-            out = np.asarray(
-                self.distribution.sf(thr, loc, self.sigma), dtype=float
-            )
-        else:
-            out = np.asarray(
-                self.distribution.ff(thr, loc, self.sigma), dtype=float
-            )
-        return out
+        # failed once degradation exceeds the threshold, or falls below it
+        return self._at_threshold(
+            "sf" if self.direction == "increasing" else "ff", x
+        )
 
     @keeps_query_shape
     def sf(self, x: npt.ArrayLike) -> npt.NDArray:
         """Reliability of the induced lifetime distribution, from the
         distribution's own survival (or failure, for increasing
         degradation), exact where ``ff`` rounds to 1."""
-        loc = self._loc(x)
-        fn = (
-            self.distribution.sf
-            if self.direction == "decreasing"
-            else self.distribution.ff
+        return self._at_threshold(
+            "sf" if self.direction == "decreasing" else "ff", x
         )
-        return np.asarray(fn(self.threshold, loc, self.sigma), dtype=float)
 
     @keeps_query_shape
     def Hf(self, x: npt.ArrayLike) -> npt.NDArray:
@@ -465,14 +509,9 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         sf`` from the distribution's own log survival (or log failure, for
         increasing degradation), so it stays exact far into the tail,
         where ``sf`` underflows."""
-        loc = self._loc(x)
-        log_sf = (
-            self.distribution.log_sf
-            if self.direction == "decreasing"
-            else self.distribution.log_ff
-        )
+        name = "log_sf" if self.direction == "decreasing" else "log_ff"
         with np.errstate(divide="ignore"):
-            out = np.asarray(log_sf(self.threshold, loc, self.sigma), float)
+            out = self._at_threshold(name, x)
         # 0.0 - log, not -log: where sf is 1, -log(1) is -0.0 (#746).
         return 0.0 - out
 
@@ -1129,10 +1168,78 @@ class DestructiveDegradation_(FitterRepr):
             res = minimize(fun, init, method="Nelder-Mead")
             res2 = minimize(fun, res.x, method="BFGS")
             res = res2 if res2.success else res
+            if canonical_name(dist) in _UNITS:
+                res = self._in_any_unit(dist, phi_t, y, c, (fun, res))
 
         beta = res.x[:2]
         sigma = float(np.exp(res.x[2]))
         return beta, sigma, float(res.fun), res, fun
+
+    def _in_any_unit(
+        self,
+        dist: Any,
+        phi_t: npt.NDArray,
+        y: npt.NDArray,
+        c: npt.NDArray,
+        search: tuple,
+    ) -> Any:
+        """The answer of ``search`` (its likelihood and its result), or, where
+        that did not end at a peak, the answer of one with the measurements
+        in units of their geometric mean.
+
+        The search starts sigma at the scatter of the measurements, which is
+        right for a scale. For a Weibull response, whose sigma is a shape,
+        that is a shape of 3e5 for readings in millions, where the
+        likelihood is 0 to a double. In its own units the search is the same
+        whatever the data were read in; ``own`` of the result has the
+        likelihood and the answer there, and the unit of each parameter."""
+        fun, res = search
+        level, scale, start = _UNITS[canonical_name(dist)]
+        log_unit = float(np.mean(np.log(y)))
+        own = np.exp(np.log(y) - log_unit)
+
+        def fun_own(p: npt.NDArray) -> float:
+            return self._neg_ll(dist, phi_t, own, c, p)
+
+        unit = np.array([np.exp(level * log_unit)] * 2 + [scale * log_unit])
+        settled = False
+        if np.isfinite(res.fun):
+            at = np.r_[res.x[:2] / unit[:2], res.x[2] - unit[2]]
+            here = OptimizeResult(x=at, fun=float(fun_own(at)))
+            here, peak = verify_or_polish(
+                fun_own, here, len(y), numerical=True
+            )
+            settled = verify_or_polish(fun, res, len(y), numerical=True)[1]
+            if peak and settled:
+                return res
+            if peak:
+                at = _in_unit(here.x, unit)
+                return OptimizeResult(
+                    x=at, fun=float(fun(at)), own=(fun_own, here, unit)
+                )
+
+        A = np.column_stack([np.ones_like(phi_t), phi_t])
+        coef, *_ = finite_lstsq(A, own, rcond=None)
+        if not np.min(A @ coef) > 1e-3:
+            coef = np.array([1.0, 0.0])
+        mean = A @ coef
+        sigma = start(mean, max(float(np.std(np.log(own / mean))), 1e-3))
+        if level == 0.0:
+            # (the location is the mean times the rate)
+            coef = coef * sigma
+        first = minimize(
+            fun_own, np.r_[coef, np.log(sigma)], method="Nelder-Mead"
+        )
+        second = minimize(fun_own, first.x, method="BFGS")
+        found = second if second.success else first
+        at = _in_unit(found.x, unit)
+        value = float(fun(at))
+        # (one as high but for the search's own digits is as good, and can
+        # be checked in these units)
+        least = res.fun + (-1e-6 if settled else 1e-6)
+        if not np.isfinite(value) or value > least:
+            return res
+        return OptimizeResult(x=at, fun=value, own=(fun_own, found, unit))
 
     @takes_unit
     def fit_from_df(
@@ -1224,7 +1331,9 @@ class DestructiveDegradation_(FitterRepr):
             positive response), ``Normal``, or another such as
             ``Logistic`` or ``LogLogistic`` -- as the object or its name.
             A distribution with positive support needs every measurement
-            positive.
+            positive. The location of a ``Weibull``, ``LogLogistic``,
+            ``Gamma`` or ``InverseGaussian`` is above 0: where a falling
+            path comes to 0 the response is 0, and every unit has failed.
         transform : str, optional
             Time transform :math:`\varphi(t)` for the location: ``"linear"``,
             ``"log"``, ``"sqrt"``, ``"reciprocal"``, or ``"best"`` to pick the
@@ -1440,10 +1549,11 @@ class DestructiveDegradation_(FitterRepr):
                 proven = verify(dist, phi, y, c, res.x)
             if proven is not None:
                 return proven[0], reached(True, proven=True), proven[1]
+        fun, res, unit = res.get("own", (fun, res, None))
         v, maximum = verified_search(
             fun, res, x.shape[0], "The destructive degradation fit"
         )
-        return v, maximum, None
+        return v if unit is None else _in_unit(v, unit), maximum, None
 
 
 #: Singleton fitter -- call ``DestructiveDegradation.fit(...)``.

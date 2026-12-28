@@ -87,6 +87,7 @@ from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     NoFiniteMaximumError,
     estimates_only_active,
+    fitted_anyway,
     maximum_entry,
     no_maximum_refusal,
     quiet_maximum_warnings,
@@ -517,7 +518,8 @@ def _refuse_no_maximum(
 ) -> None:
     """Refuse increments on which ``exists`` proves that the process has no
     maximum (``_process_proof``), unless the caller wants the fit all the
-    same (a bootstrap, which counts such resamples)."""
+    same (a bootstrap, which counts such resamples, and
+    :meth:`GammaProcess._run_off`)."""
     if not refusal_wanted():
         return
     found, why = exists()
@@ -4296,27 +4298,37 @@ class GammaProcess(ToldApart):
             dt, dy = _increments(x, y, i)
             cls._check_monotone(dy)
             zero, delta = cls._zero_increments(dy, resolution)
-            _refuse_no_maximum(
-                "gamma process",
-                lambda: gamma_exists(
+
+            def found() -> tuple["bool | None", str]:
+                return gamma_exists(
                     dt,
                     dy,
                     zero,
                     resolution,
                     None,
                     lambda: exact_increments(x, y, i),
-                ),
-            )
+                )
+
+            _refuse_no_maximum("gamma process", found)
             gap = None
-            if zero.any():
+            if (
+                zero.any()
+                and (fitted_anyway() or estimates_only_active())
+                and found()[0] is False
+            ):
+                # a bootstrap's refit: there is nothing to search for (a
+                # posterior starts from the search's answer, as it can have
+                # one where the likelihood has no maximum)
+                alpha, beta = cls._run_off(dt[~zero], dy[~zero], " above 0")
+                maximum = "no finite maximum"
+            elif zero.any():
                 alpha, beta, _, maximum = cls._censored_fit(
                     dt, dy, zero, delta, None
                 )
             else:
                 alpha, beta, gap = cls._profile_fit(dt, dy)
                 if nearly_noise_free(dt, dy, None):
-                    alpha, beta = cls._start(dt, dy)
-                    cls._warn_noise_free(alpha, beta)
+                    alpha, beta = cls._run_off(dt, dy)
                     maximum, gap = "no finite maximum", None
                 elif gap is not None and gap <= PROVEN_WITHIN:
                     maximum = reached(True, proven=True)
@@ -4975,8 +4987,24 @@ class GammaProcess(ToldApart):
         alpha = min(gamma_rate(dt, dy)[0], MOST_SHAPE / float(np.mean(dt)))
         return alpha, alpha * float(dt.sum() / dy.sum())
 
+    @classmethod
+    def _run_off(
+        cls, dt: npt.NDArray, dy: npt.NDArray, those: str = ""
+    ) -> tuple[float, float]:
+        """``(alpha, beta)``, with a warning, for increments proportional to
+        their steps: the best mean rate, and a shape so large that the life
+        is all but one time, short of where the rounding of the readings
+        would stop it. (At least 1e6 a unit of time, and a million a
+        step.)"""
+        alpha = max(cls._start(dt, dy)[0], min(gamma_rate(dt, dy)[0], 1e6))
+        beta = alpha * float(dt.sum() / dy.sum())
+        cls._warn_noise_free(alpha, beta, those=those)
+        return alpha, beta
+
     @staticmethod
-    def _warn_noise_free(alpha: float, beta: float, clock: str = "") -> None:
+    def _warn_noise_free(
+        alpha: float, beta: float, clock: str = "", those: str = ""
+    ) -> None:
         """Warn that the readings are noise-free to rounding (#392).
 
         Increments exactly proportional to their time steps (on some stress
@@ -4988,7 +5016,7 @@ class GammaProcess(ToldApart):
         for the last digits of a double, whose fit is of their rounding.
         """
         warn_no_maximum(
-            f"every increment is proportional to its time step{clock} "
+            f"every increment{those} is proportional to its time step{clock} "
             "(noise-free readings), so the gamma process likelihood keeps "
             "increasing as the shape rate alpha grows, the increments' "
             "variance shrinking to 0",
