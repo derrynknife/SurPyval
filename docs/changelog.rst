@@ -714,6 +714,11 @@ v0.37 (unreleased)
 - ``how="MPS"`` without an offset, and ``how="MSE"``, warn wherever there is proven to be no
   best fit. By ``"MPS"`` such a fit was returned in silence: one failure at 7 and a unit
   found failed by 12.
+- **What a fit says of itself no longer depends on the size of the weights** (#2471). With
+  every weight multiplied by one number the estimates are the same, but a fit with an
+  offset, or of a ``BetaGeometric``, ``GeneralizedF``, ``GeneralizedGamma``,
+  ``ExpoWeibull`` or ``NegativeBinomial``, could warn falsely that its limit is better, or
+  leave out such a warning.
 - ``how="MPP"`` with an offset looks over every offset: it takes a better one where the
   search had missed it, and warns of a plot that is straighter the lower the offset
   (#2405).
