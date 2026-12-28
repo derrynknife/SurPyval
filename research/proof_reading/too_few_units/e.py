@@ -2,7 +2,7 @@ import numpy as np,surpyval as sp,warnings,sys,pickle,collections; print(sp.__fi
 def ask(f):
     with warnings.catch_warnings(record=True) as W:
         warnings.simplefilter("always"); v=f()
-    return v,[str(x.message).split(" too small")[0] for x in W if "too small to use" in str(x.message)]
+    return v,[str(x.message).split(" too small")[0] for x in W if "no standard" in str(x.message)]
 r=np.random.default_rng(4); N=400; x=r.weibull(2,N)*10; c=(r.random(N)<.3)*1; c[0]=0; w=r.gamma(3,1,N); g=r.normal(size=N)
 one=np.zeros(N); one[0]=1; s=r.integers(0,4,N); s2=r.integers(1,4,N); s2[0]=0; two=one.copy(); two[1]=1; one2=np.zeros(N); one2[1]=1; c[1]=0
 D={"own":np.column_stack([g,np.eye(4)[s][:,1:],one]),"reference":np.column_stack([g,np.eye(4)[s2][:,1:]]),"two of a group":np.column_stack([g,two]),"two groups of one":np.column_stack([g+7,one,one2]),"plain":np.column_stack([g,np.eye(4)[s][:,1:]]),"by 1e4":np.column_stack([g*1e4,one]),"far":np.column_stack([g+300,one])}
@@ -11,7 +11,7 @@ for F in("WeibullPH","WeibullAFT","LogNormalAFT","WeibullPO","ExponentialPH","Lo
     for l,Z in D.items():
         try:
             m=getattr(sp,F).fit(x,Z,c=c,w=w); cov,q=ask(m.covariance); res[F,l]=cov
-            if "u1" in sp.__file__: print(F,"|",l,"|",m._untold)
+            if "u1" in sp.__file__: print(F,"|",l,"|",m._names_untold() if hasattr(m,"_names_untold") else "")
         except Exception as e: print(F,l,type(e).__name__,str(e)[:90])
 m=sp.WeibullPH.fit(x,D["own"],c=c,w=w)
 if "u1" in sp.__file__:
@@ -26,9 +26,11 @@ for i in range(300):
     res[i]=C
     if "u1" in sp.__file__:
         size=[int(np.sum((G==j))) for j in range(3)]; fails=[int(np.sum((G==j)&(cc==0))) for j in range(3)]; alone=1 in size
-        n["named" if M._untold else ("nan" if np.isnan(C).all() else "not named"),"a group of one" if alone else "none of one"]+=1
-        if bool(M._untold)!=alone and not np.isnan(C).any(): print(i,F,k,size,fails,M._untold)
+        n["named" if (M._names_untold() if hasattr(M,"_names_untold") else ()) else ("nan" if np.isnan(C).all() else "not named"),"a group of one" if alone else "none of one"]+=1
+        if bool((M._names_untold() if hasattr(M,"_names_untold") else ()))!=alone and not np.isnan(C).any(): print(i,F,k,size,fails,(M._names_untold() if hasattr(M,"_names_untold") else ()))
 print(dict(n)); f=sys.argv[1]
 if "u0" in sp.__file__: pickle.dump(res,open(f,"wb"))
 else:
     old=pickle.load(open(f,"rb")); print("covariances",len(old),"same to the bit",sum(np.array_equal(old[k],res[k],equal_nan=True) for k in old),"now nan",sum(np.isnan(res[k]).all() and not np.isnan(old[k]).all() for k in old))
+if "u1" in sp.__file__:
+    d=sum(np.isnan(res[k]).any() and not np.isnan(res[k]).all() and not np.isnan(old[k]).any() for k in old); e=sum(np.array_equal(np.where(np.isnan(res[k]),old[k],res[k]),old[k],equal_nan=True) for k in old); print("nan in part",d,"rest the same to the bit",e,"of",len(old))
