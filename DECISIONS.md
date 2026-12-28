@@ -16,6 +16,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-26
 
+### The lowest versions of the packages SurPyval needs (27 Dec 2026, #2445)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The lower bounds are the first versions that work together: `autograd>=1.9`, `pint>=0.24.4`, `pandas>=2.2.2`, `formulaic>=1.2.1`. pandas 2 stays supported: what it and 3.0 do differently is handled in the code (`utils/pandas_string_compat.py`, #2446). | proposed | Found by running tests at the lowest versions, which no CI job does. `numpy` 2.0.0 and `scipy` 1.13.0 work and stay, but for a `StudentT` copula: before 1.17, `scipy`'s Student's t function (`stdtrit`) is good to about 1e-11, stops at -1e100 and is wrong far out, so that the likelihood can be wrong for `nu` of about 0.1 or less, and for values past about 37 standard deviations at a larger `nu`; 43 tests of that copula fail there, and v0.36 has the same fault. `scipy` 1.17 mends these, but not `nu` of about 0.01 and below with three or more series, where the chance of all is wrong with every `scipy` (#2464). A few more tests fail there and are harmless: they ask for the last digits, stop at a warning of `scipy` 1.13 itself, or find a fit "not proven" that newer versions verify. `pandas>=3` would shut out everyone on pandas 2. | done |
+
 ### The weekly calibration run with v0.36's studies (26 Dec 2026)
 
 | Decision | By | Reason | Status |
@@ -6726,6 +6732,17 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Fits by least squares and by spacings warn where there is no best answer and are not refused for it. Too few distinct failures are refused, but for data proven to have a best answer; a whole line of equally good answers is refused. | proposed | These measures have a limit at worst; the likelihood can grow without one. | done |
 | Estimating equations have roots, not maxima: "root", "not a root" or "not known". | proposed | Nothing is maximised. | done |
 | `BuckleyJames` has converged only where its coefficients solve the equations. Its estimate is reported unchanged where they do not. | proposed | The iteration can go back and forth for ever; the middle of the cycle is what is commonly reported (#2428). | done |
+| With an offset, data proven to leave a Weibull, LogNormal, LogLogistic or Gamma no peak are refused | delegated | The fit warned and returned an offset on the first failure, with parameters that mean nothing | proposed |
+| A mixture-cure fit whose best share of failures is 1 is given with that share, not refused | delegated | The best answer exists: it is the fit without a cured share | proposed |
+| A mixture is "verified" only where no further part would make it more likely | delegated | That is what the proof shows; a mixture that a further part would help may still be the best of its size | proposed |
+| A degradation bootstrap's refit whose life fit ran off in one stress coefficient and nothing else, with every failed unit at 0 in it, and whose data leave no other way to run off, is read at its limit for `sf`, `ff` and `Hf` (not where `Hf` is infinite there). Any other refit, a quantile, and the regressions' own `cb` are still read where the refit's search stopped (#1684). | proposed | Where a search stops short of a limit differs by processor: an upper bound of 1 on the survival came out as 0.9999987 on one. | done |
+| The answer of a fit is an object of its own, `model.solution`, apart from the life the model describes. Its other peaks are `optima`, and the relative likelihood is in the table that sets them side by side. | maintainer | What a fit found is about the solution, not the model (#2417). | done |
+| "Exactly" and "at most" so many optima are said only by a written theorem that somebody other than its author has read. A number that a search found is "at least". | delegated | The same rule as for "proven". | done |
+| A count of the optima is made when it is asked for, never by the fit. | proposed | It can take longer than the fit. | done |
+| `compare()` says in its documentation that the relative likelihood is not the probability that an optimum is the right one. | proposed | It is easily read so. | done |
+| A model is saved whatever a proof does: a proof that fails or runs out of time is "not known". | proposed | Saving must not depend on it. | done |
+| A regression on truncated data whose search ended on level ground, or at a peak below a limit, is searched again from at most two other starts. Only a higher answer that passes the checks is taken, never a place on the way to a limit. | proposed | Such a fit was reported as "no finite maximum" though a better answer exists (#2400). | done |
+| An `Exponential` or `Rayleigh` regression on right-truncated data goes on to a higher peak only where a best answer is proven to exist, or where its search had arrived at no peak. Elsewhere it stays, is a "local maximum", and its warning names the `init` to fit from. | proposed | A peak is not left for another without knowing that the likelihood has a highest point (#2421). | done |
 
 ### Data without a best answer: what is refused and what is kept (27 Dec 2026)
 

@@ -86,8 +86,14 @@ def test_the_same_on_other_scales(name):
     assert _count(_curve(name, **y, c=c, n=THREE["n"])).number == 3
 
 
-def test_a_peak_that_the_search_misses_is_counted():
-    # A shoulder 20 below the best, all but level
+@pytest.mark.parametrize("between", [True, False])
+def test_a_peak_that_the_search_misses_is_counted(between, monkeypatch):
+    """A shoulder 20 below the best, all but level: the search finds it since
+    it looks between the points of its grid, and the count does either way."""
+    if not between:
+        monkeypatch.setattr(
+            oc, "_looked_between", lambda _, b, along: (b, along)
+        )
     data = {
         "x": [[4.5, 4.5], [9.7, 9.7], [10.1, 10.1], [139.0, 139.0]]
         + [[5.3, 265.0], [5.5, 275.0], [4.9, 4.9], [10.4, 10.4]],
@@ -103,7 +109,8 @@ def test_a_peak_that_the_search_misses_is_counted():
         found, counted = len(oc.every_peak(curve)), _count(curve)
         assert counted.number >= found
         seen.add((found, counted.number))
-    assert (2, 3) in seen or (1, 2) in seen
+    missed = (2, 3) in seen or (1, 2) in seen
+    assert missed != between
 
 
 @pytest.mark.parametrize("k", range(24))

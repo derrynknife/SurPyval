@@ -4,7 +4,8 @@ is nearly as high, and at a likelihood-ratio bound that leaves out a piece of
 its region around one.
 
 They are found for the families whose likelihood has one best second parameter
-at each value of the first (:mod:`.fitters._one_curve`)."""
+at each value of the first (:mod:`.fitters._one_curve`), and for the Logistic
+and the LogLogistic (:mod:`.fitters._logistic_peaks`)."""
 
 import warnings
 from collections.abc import Callable
@@ -119,6 +120,12 @@ def warn_of_a_near_one(
         if not more
         else f" ({more} more {'is' if more == 1 else 'are'} as near)"
     )
+    advice = (
+        "model.solution.compare() sets what each peak says side by side."
+        if hasattr(model, "_compare_optima")
+        else "see model.other_peaks, and compare what both say of the "
+        "quantity you need."
+    )
     warnings.warn(
         f"The data fit two sets of {model.dist.name} parameters nearly as "
         f"well. The fit is the better, {in_words(names, params)}; the "
@@ -126,8 +133,7 @@ def warn_of_a_near_one(
         f"whose log-likelihood is only {first.below:.3g} lower{also}. That is "
         f"inside the {LEVEL:.0%} likelihood region of the parameters, so the "
         "data do not rule it out. Standard errors, Wald bounds and one "
-        "likelihood-ratio bound describe the fit's own peak alone: "
-        "model.solution.compare() sets what each peak says side by side.",
+        f"likelihood-ratio bound describe the fit's own peak alone: {advice}",
         UserWarning,
         stacklevel=caller_stacklevel(),
     )

@@ -34,7 +34,6 @@ from surpyval.univariate.parametric.fitters._curve_ceiling import (
     _aside,
     _bend_in_k,
     _line,
-    edges_of_strips,
     etas_of,
     only_rows,
     second_derivative,
@@ -48,6 +47,7 @@ from surpyval.univariate.parametric.fitters._one_curve import (
     follow,
     params_at,
 )
+from surpyval.univariate.parametric.fitters._strips import edges_about
 from surpyval.utils.enclosures import Iv, trusted
 
 Array = npt.NDArray
@@ -482,7 +482,7 @@ def count(curve: Curve, near: "list[float]", most: int) -> Counted:
     start = low if low > 0 else min([1e-3, *(0.1 * b for b in near)])
     inside = [b for b in near if start < b < high]
     edges = np.concatenate(
-        [edges_of_strips(start, high, b) for b in inside or [1.0]]
+        [edges_about(start, high, b) for b in inside or [1.0]]
     )
     if low == 0:
         edges = np.append(edges, 0.0)

@@ -35,10 +35,11 @@ _READ = {
     "proofs/growth_covariates": "1-3",
     "proofs/larger_families": "1-14; Lemma 1-7",
     "proofs/limited_share": "1-9; Lemma 1-2",
+    "proofs/logistic_peaks": "1-8; Lemma 1",
     "proofs/multistate": "1-26; Lemma 1-2",
     "proofs/nonparametric": "1-31; Lemma 1",
     "proofs/number_of_peaks": "1-4; Lemma 1-3",
-    "proofs/offsets_mixtures": "1, 3-15, 17, 18",
+    "proofs/offsets_mixtures": "1-18, 2a, 7a, 7b",
     "proofs/other_measures": "1-33; Lemma A, B, C, D",
     "proofs/ph_one_curve": (
         "1-10, 2a, 5a, 6a, 7a, 7b; Lemma 1-3; Corollary 1, 1a, 2"

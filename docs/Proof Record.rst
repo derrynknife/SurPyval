@@ -32,25 +32,25 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 175
+     - 176
      - 0
-     - 73
+     - 72
      - 52
    * - How many peaks?
-     - 117
+     - 119
      - 0
      - 15
-     - 168
+     - 166
    * - Does a climb with halved steps reach it?
-     - 58
+     - 61
      - 0
      - 11
-     - 231
+     - 228
    * - Is the fit in hand it?
-     - 143
+     - 144
      - 0
      - 84
-     - 73
+     - 72
 
 One sample, by maximum likelihood
 ---------------------------------
@@ -219,14 +219,30 @@ One sample, by maximum likelihood
      - Open
      - At the fit; on request: any, *proven*: :doc:`Theorem 1 </proofs/weibull_direct_late>`, :doc:`Theorem 2 </proofs/weibull_direct_late>`, :doc:`Theorem 10a </proofs/counting_peaks>`, :doc:`Theorem 10b </proofs/counting_peaks>`, :doc:`Theorem 11 </proofs/counting_peaks>`, :doc:`Theorem 12 </proofs/truncated>` (failures and right censored rows, with left truncation (GumbelLEV: failures and left censored rows, with right truncation); any other rows in any windows, up to about 100 different rows (50 for a GumbelLEV), where the ceiling over all the other laws comes out below the fit)
      - ``univariate/parametric/fitters/_curve_ceiling.py``, ``univariate/parametric/fitters/direct_shape.py``, ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/one_peak.py``, ``univariate/parametric/fitters/windowed_proof.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
-   * - LogNormal, LogLogistic, Normal, Logistic, DiscreteWeibull
+   * - LogNormal, Normal
      - With truncation, any censoring
      - Likelihood
      - Enough, *proven*: :doc:`Theorem 5 </proofs/truncated>`
-     - No limit, for the LogNormal and the Normal, on units found failed or still running, with windows shut at both ends among them; for the Logistic and the LogLogistic, on failures alone. One at most: for the LogNormal and Normal, failures with any truncation, and failures and units still running, with left truncation; for the Logistic and LogLogistic, failures and units still running that all entered at one age, *proven*: :doc:`Theorem 8 </proofs/counting_peaks>`, :doc:`Theorem 10 </proofs/truncated>`
+     - No limit, on units found failed or still running, with windows shut at both ends among them. One at most: for failures with any truncation, and for failures and units still running, with left truncation, *proven*: :doc:`Theorem 8 </proofs/counting_peaks>`
      - Open
-     - At the fit; on request: any, *proven*: :doc:`Theorem 12 </proofs/truncated>` (Normal and LogNormal: failures, truncated on either side, or failures and right censored rows, with left truncation)
-     - ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/one_peak.py``, ``univariate/parametric/fitters/windowed_proof.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
+     - At the fit; on request: any, *proven*: :doc:`Theorem 13 </proofs/counting_peaks>`, :doc:`Theorem 14 </proofs/counting_peaks>`, :doc:`Theorem 15 </proofs/counting_peaks>`, :doc:`Theorem 12 </proofs/truncated>` (any rows in any windows, up to about 100 different ranges and windows (failures at known ages that share a window count once), where the ceiling over all the other laws comes out below the fit)
+     - ``univariate/parametric/fitters/_normal_ceiling.py``, ``univariate/parametric/fitters/_curve_ceiling.py``, ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/windowed_proof.py``, ``univariate/parametric/fitters/one_peak.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
+   * - LogLogistic, Logistic
+     - With truncation, any censoring
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 5 </proofs/truncated>`
+     - No limit, on failures alone. One at most: for failures and units still running that all entered at one age, *proven*: :doc:`Theorem 10 </proofs/truncated>`
+     - Open
+     - At the fit; on request: any, *proven*: :doc:`Theorem 4 </proofs/logistic_peaks>`, :doc:`Theorem 5 </proofs/logistic_peaks>`, :doc:`Theorem 6 </proofs/logistic_peaks>`, :doc:`Theorem 7 </proofs/logistic_peaks>`, :doc:`Theorem 8 </proofs/logistic_peaks>`, :doc:`Theorem 12 </proofs/truncated>` (any rows in any windows, up to about 1,000 different ages, where the ceiling over all the other laws comes out below the fit)
+     - ``univariate/parametric/fitters/_logistic_ceiling.py``, ``univariate/parametric/fitters/_logistic_peaks.py``, ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/windowed_proof.py``, :doc:`Parametric Estimation`
+   * - DiscreteWeibull
+     - With truncation, any censoring
+     - Likelihood
+     - Enough, *proven*: :doc:`Theorem 5 </proofs/truncated>`
+     - Open
+     - Open
+     - On request: any, *proven*: :doc:`Theorem 12 </proofs/truncated>`
+     - ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/windowed_proof.py``, :doc:`Parametric Estimation`
    * - Gompertz
      - With truncation
      - Likelihood
@@ -365,12 +381,26 @@ One sample, by maximum likelihood
   - *Just enough:* ``sp.Weibull.fit([6, 6, 3, 2, 2, 4, 5], c=[-1, -1, -1, 1, 1, 1, 1], tl=[0] * 6 + [1])``, ``sp.Weibull.fit([[3, 3], [2, 2], [3, 3], [2, 8]], c=[-1, -1, -1, 2], n=[3, 1, 2, 3], tl=[0, 0, 0, 1], tr=[8, 6, 6, float('inf')])``
   - *Just short:* ``sp.Weibull.fit([2.1, 9, 9, 9], c=[0, 1, 1, 1], tl=[2] * 4)``, ``sp.Weibull.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])``, ``sp.GumbelLEV.fit([2, 5, 6], tr=[2, float('inf'), float('inf')])``
 
-- **LogNormal, LogLogistic, Normal, Logistic, DiscreteWeibull** (With truncation, any censoring)
+- **LogNormal, Normal** (With truncation, any censoring)
 
   - *Enough:* (*proven*: :doc:`Theorem 5 </proofs/truncated>`) Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. (An interval that starts where its own window does only says that the unit failed by its end, and one that ends where its window does only that it was running at its start.) Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to.
-  - *There is none where:* (*proven*: :doc:`Theorem 3 </proofs/truncated>`, :doc:`Theorem 4 </proofs/truncated>`, :doc:`Theorem 4a </proofs/truncated>`, :doc:`Theorem 7 </proofs/truncated>`, :doc:`Theorem 7a </proofs/truncated>`) One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running; or, for a LogNormal and a Normal with every unit entered late, the failures come too early: with y the age (its log for a LogNormal) and l its value at entry, their mean y is not above sum(y^2 - l^2) / (2 sum(y - l)) over all the units; or, for a Logistic and a LogLogistic with failures and running units that all entered at one age l, with t = y - l (y the log of the age for the second) and H the failures over the sum of all t, the sum of exp(-H t), a failure counted twice, is not below the number of units; or ranges only touch at one age and one window does at least as well as each of theirs. Data for which the fit is below the best law that the family tends to can have none as well: ``maximum_check()`` finds that out.
+  - *There is none where:* (*proven*: :doc:`Theorem 3 </proofs/truncated>`, :doc:`Theorem 4 </proofs/truncated>`, :doc:`Theorem 4a </proofs/truncated>`, :doc:`Theorem 7 </proofs/truncated>`) One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running; or, for a LogNormal and a Normal with every unit entered late, the failures come too early: with y the age (its log for a LogNormal) and l its value at entry, their mean y is not above sum(y^2 - l^2) / (2 sum(y - l)) over all the units; or ranges only touch at one age and one window does at least as well as each of theirs. Data for which the fit is below the best law that the family tends to can have none as well: ``maximum_check()`` finds that out.
   - *Just enough:* ``sp.LogNormal.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])``
-  - *Just short:* ``sp.LogNormal.fit([2.1, 9, 9, 9], c=[0, 1, 1, 1], tl=[2] * 4)``, ``sp.Logistic.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])``, ``sp.LogLogistic.fit([12, 14, 20, 900], tl=10)``
+  - *Just short:* ``sp.LogNormal.fit([2.1, 9, 9, 9], c=[0, 1, 1, 1], tl=[2] * 4)``, ``sp.Normal.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])``
+
+- **LogLogistic, Logistic** (With truncation, any censoring)
+
+  - *Enough:* (*proven*: :doc:`Theorem 5 </proofs/truncated>`) Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. (An interval that starts where its own window does only says that the unit failed by its end, and one that ends where its window does only that it was running at its start.) Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to.
+  - *There is none where:* (*proven*: :doc:`Theorem 3 </proofs/truncated>`, :doc:`Theorem 4 </proofs/truncated>`, :doc:`Theorem 4a </proofs/truncated>`, :doc:`Theorem 7a </proofs/truncated>`) One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running; or, for a Logistic and a LogLogistic with failures and running units that all entered at one age l, with t = y - l (y the log of the age for the second) and H the failures over the sum of all t, the sum of exp(-H t), a failure counted twice, is not below the number of units; or ranges only touch at one age and one window does at least as well as each of theirs. Data for which the fit is below the best law that the family tends to can have none as well: ``maximum_check()`` finds that out.
+  - *Just enough:* ``sp.LogLogistic.fit([1, 5], c=[0, 1], n=[3, 2], tl=[0, 1])``
+  - *Just short:* ``sp.Logistic.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])``, ``sp.LogLogistic.fit([12, 14, 20, 900], tl=10)``
+
+- **DiscreteWeibull** (With truncation, any censoring)
+
+  - *Enough:* (*proven*: :doc:`Theorem 5 </proofs/truncated>`) Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. (An interval that starts where its own window does only says that the unit failed by its end, and one that ends where its window does only that it was running at its start.) Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to.
+  - *There is none where:* (*proven*: :doc:`Theorem 3 </proofs/truncated>`, :doc:`Theorem 4 </proofs/truncated>`, :doc:`Theorem 4a </proofs/truncated>`) One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running; or ranges only touch at one age and one window does at least as well as each of theirs. Data for which the fit is below the best law that the family tends to can have none as well: ``maximum_check()`` finds that out.
+  - *Just enough:* ``sp.DiscreteWeibull.fit([2, 5], c=[0, 1], n=[3, 2], tl=[0, 1])``
+  - *Just short:* ``sp.DiscreteWeibull.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])``
 
 - **Gompertz** (With truncation)
 
@@ -506,7 +536,23 @@ One sample, with an option
      - Open
      - At the fit, *argued* (the families of a limited share, on its data)
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/share_proof.py``, :doc:`Parametric Estimation`
-   * - With an offset: Weibull, Gamma, LogLogistic, LogNormal, BirnbaumSaunders, ExpoWeibull, GeneralizedGamma, GeneralizedF
+   * - With an offset: Weibull, LogLogistic, LogNormal
+     - Without windows, any censoring
+     - Likelihood
+     - None on some data, *argued*
+     - No limit, *proven*: :doc:`Theorem 7a </proofs/offsets_mixtures>`, :doc:`Theorem 7 </proofs/offsets_mixtures>`
+     - No, *proven*: :doc:`Theorem 5 </proofs/offsets_mixtures>`
+     - Open
+     - ``univariate/parametric/fitters/no_ceiling.py``, ``univariate/parametric/fitters/offset_verdict.py``, ``univariate/parametric/fitters/offset_profile.py``, ``univariate/parametric/fitters/offset_cells.py``, :doc:`Parametric Estimation`
+   * - With an offset: Gamma
+     - Without windows, any censoring
+     - Likelihood
+     - None on some data, *argued*
+     - Open
+     - No, *proven*: :doc:`Theorem 5 </proofs/offsets_mixtures>`
+     - Open
+     - ``univariate/parametric/fitters/no_ceiling.py``, ``univariate/parametric/fitters/offset_formula.py``
+   * - With an offset: BirnbaumSaunders, ExpoWeibull, GeneralizedGamma, GeneralizedF
      - Without windows, any censoring
      - Likelihood
      - None on some data, *argued*
@@ -514,22 +560,30 @@ One sample, with an option
      - Open
      - Open
      - ``univariate/parametric/fitters/no_ceiling.py``, :doc:`Parametric Estimation`
-   * - With an offset: Exponential, Rayleigh, Gompertz
+   * - With an offset: Exponential, Rayleigh
      - Failures and right censored rows
      - Likelihood
-     - Exact condition, *argued*
+     - Exact condition, *proven*: :doc:`Theorem 2 </proofs/offsets_mixtures>`
      - Open
      - Open
+     - At the fit, *proven*: :doc:`Theorem 2 </proofs/offsets_mixtures>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/offset_proof.py``
+   * - With an offset: Gompertz
+     - Failures and right censored rows
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 2 </proofs/offsets_mixtures>`, :doc:`Theorem 6 </proofs/weibull_direct_late>`
      - Open
-     - ``univariate/parametric/_maximum_exists.py``
+     - Open
+     - At the fit, *argued*
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/offset_proof.py``
    * - With an offset: InverseGaussian
      - Failures
      - Likelihood
-     - Enough, *argued*
+     - Enough, *proven*: :doc:`Theorem 3 </proofs/offsets_mixtures>`
      - Open
      - Open
-     - Open
-     - ``univariate/parametric/_maximum_exists.py``
+     - At the fit, *proven*: :doc:`Theorem 3 </proofs/offsets_mixtures>`, :doc:`Theorem 4 </proofs/offsets_mixtures>` (more than three failures for each one at the first age)
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/offset_formula.py``
    * - With the position or the spread ``fixed``: Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV
      - Without windows, any censoring
      - Likelihood
@@ -561,7 +615,15 @@ One sample, with an option
      - Open
      - Open
      - Open
-     - ``univariate/parametric/fitters/no_ceiling.py``, :doc:`Parametric Estimation`
+     - ``univariate/parametric/fitters/no_ceiling.py``, ``univariate/parametric/_mixture_peak.py``, :doc:`Parametric Estimation`
+   * - MixtureModel of an Exponential, Rayleigh, Geometric or Poisson
+     - Any censoring (of a Poisson, failures alone)
+     - Likelihood
+     - Open
+     - No limit, for the Exponential, the Rayleigh and the Geometric, *proven*: :doc:`Theorem 13 </proofs/offsets_mixtures>`
+     - No, *proven*: :doc:`Theorem 13 </proofs/offsets_mixtures>`
+     - At the fit, *proven*: :doc:`Theorem 12 </proofs/offsets_mixtures>` (where no further component would make it more likely, and none can run to a rate of 0 or without end)
+     - ``univariate/parametric/_mixture_proof.py``
    * - RoystonParmar
      - Any censoring
      - Likelihood
@@ -645,22 +707,41 @@ One sample, with an option
   - *Just enough:* ``sp.Weibull.fit([0, 4, 5, 20], c=[0, 0, 0, 1], lfp=True, zi=True)``
   - *Just short:* ``sp.Weibull.fit([0, 5, 20], c=[0, 0, 1], lfp=True, zi=True)``
 
-- **With an offset: Weibull, Gamma, LogLogistic, LogNormal, BirnbaumSaunders, ExpoWeibull, GeneralizedGamma, GeneralizedF** (Without windows, any censoring)
+- **With an offset: Weibull, LogLogistic, LogNormal** (Without windows, any censoring)
+
+  - *There is none where:* (*proven*: :doc:`Theorem 5 </proofs/offsets_mixtures>`) The first failure is at a known age, and no unit is known to have failed by then. Where that is not so, nothing is known. For a peak: hold the offset at a value and fit the rest. There is a peak exactly where, at some offset before the first failure, that likelihood changes from rising to falling as the offset is moved later. That is exact, and worked out for the data: no simpler rule is known. For a Weibull, failures at 14.197, 15, 17, 18, 20, 21, 22, 25, 26 and 30 leave a peak, and with 14.198 for the first of them none. Data shown to leave none are refused, after a search that ended without a peak.
+  - *Rounding:* the numbers that the fit's ceiling rests on are enclosed by interval arithmetic.
+  - *Still refused by a count:* those whose peaks are not settled
+  - *Just short:* ``sp.Weibull.fit([11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0], offset=True)``
+
+- **With an offset: Gamma** (Without windows, any censoring)
+
+  - *There is none where:* (*proven*: :doc:`Theorem 5 </proofs/offsets_mixtures>`) The first failure is at a known age, and no unit is known to have failed by then. Where that is not so, nothing is known. For a peak: hold the offset at a value and fit the rest. There is a peak exactly where, at some offset before the first failure, that likelihood changes from rising to falling as the offset is moved later. That is exact, and worked out for the data: no simpler rule is known. Failures that are shown to leave none are refused before the search.
+  - *Rounding:* the numbers that the fit's ceiling rests on are enclosed by interval arithmetic.
+  - *Still refused by a count:* those with units not seen to fail
+
+- **With an offset: BirnbaumSaunders, ExpoWeibull, GeneralizedGamma, GeneralizedF** (Without windows, any censoring)
 
   - *There is none where:* (*argued*) The first failure is at a known age, and no unit is known to have failed by then. Where that is not so, nothing is known.
   - *Still refused by a count:* all, and a Hypoexponential
-  - *Just short:* ``sp.Weibull.fit([11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0], offset=True)``
 
-- **With an offset: Exponential, Rayleigh, Gompertz** (Failures and right censored rows)
+- **With an offset: Exponential, Rayleigh** (Failures and right censored rows)
 
-  - *Exactly when:* (*argued*) For the Exponential and the Rayleigh, some unit lasted beyond the first failure. For the Gompertz, failures at two different ages.
-  - *Just enough:* ``sp.Exponential.fit([4, 5], offset=True)``, ``sp.Gompertz.fit([4, 5], offset=True)``
-  - *Just short:* ``sp.Exponential.fit([5, 5], offset=True)``, ``sp.Gompertz.fit([4, 5], c=[0, 1], offset=True)``
+  - *Exactly when:* (*proven*: :doc:`Theorem 2 </proofs/offsets_mixtures>`) Some unit lasted beyond the first failure.
+  - *Just enough:* ``sp.Exponential.fit([4, 5], offset=True)``, ``sp.Rayleigh.fit([4, 5], offset=True)``
+  - *Just short:* ``sp.Exponential.fit([5, 5], offset=True)``, ``sp.Rayleigh.fit([5, 5], offset=True)``
+
+- **With an offset: Gompertz** (Failures and right censored rows)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 2 </proofs/offsets_mixtures>`, :doc:`Theorem 6 </proofs/weibull_direct_late>`) Failures at two different ages.
+  - *Just enough:* ``sp.Gompertz.fit([4, 5], offset=True)``
+  - *Just short:* ``sp.Gompertz.fit([4, 5], c=[0, 1], offset=True)``
 
 - **With an offset: InverseGaussian** (Failures)
 
-  - *Enough:* (*argued*) More than three failures for each one at the first age, and ages that are skewed to the right.
-  - *There is none where:* (*argued*) Fewer than three failures for each one at the first age: two in all, say.
+  - *Enough:* (*proven*: :doc:`Theorem 3 </proofs/offsets_mixtures>`) More than three failures for each one at the first age, and ages that are skewed to the right.
+  - *There is none where:* (*argued*) Fewer than three failures for each one at the first age: two in all, say. Or more than three, not skewed to the right, and no member, at any offset, as likely as the Normal of the same mean and variance.
+  - *Rounding:* the numbers that the fit's ceiling rests on are enclosed by interval arithmetic.
   - *Just enough:* ``sp.InverseGaussian.fit([4, 5, 6, 9], offset=True)``
   - *Just short:* ``sp.InverseGaussian.fit([4, 5], offset=True)``
 
@@ -682,8 +763,12 @@ One sample, with an option
 
 - **MixtureModel** (Any)
 
-  - *There is none where:* (*argued*) A component can shrink onto one failure at a known age. Those of an Exponential, a Rayleigh, a Hypoexponential and a discrete family cannot.
+  - *There is none where:* (*proven*: :doc:`Theorem 14 </proofs/offsets_mixtures>`) A component can shrink onto one failure at a known age. Those of an Exponential, a Rayleigh, a Hypoexponential and a discrete family cannot.
   - *Just short:* ``sp.MixtureModel.fit([1, 2, 3, 4, 6, 9, 20, 30, 33, 40], dist=sp.Weibull, m=2)``
+
+- **MixtureModel of an Exponential, Rayleigh, Geometric or Poisson** (Any censoring (of a Poisson, failures alone))
+
+  - *Rounding:* the numbers that the fit's ceiling rests on are enclosed by interval arithmetic.
 
 - **RoystonParmar** (Any censoring)
 
@@ -757,10 +842,18 @@ Parametric regression
      - With truncation, other than above
      - Likelihood
      - Enough, *proven*: :doc:`Theorem 8 </proofs/truncated_regressions>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 5 </proofs/ph_one_curve>`
+     - No, *argued*
+     - At the fit; on request: any censoring and truncation, with up to three covariates, unless the work runs out, *proven*: :doc:`Theorem 2 </proofs/ph_one_curve>`, :doc:`Theorem 4 </proofs/ph_one_curve>`, :doc:`Theorem 6 </proofs/ph_one_curve>`, :doc:`Theorem 4 </proofs/truncated_regressions>` (where each failure in a window that ends is late in it, or enough other units with the same covariates were watched for long enough; or where the covariates only name groups, one for each coefficient and one more; and any censoring with left truncation alone)
+     - ``univariate/regression/_along_a_coefficient.py``, ``univariate/regression/_every_peak.py``, ``univariate/regression/_covering.py``, ``utils/covering_proof.py``, ``utils/covering_laws.py``, :doc:`Parametric Estimation`
+   * - ``PH(Rayleigh)`` and ``AFT(Rayleigh)``
+     - Any
+     - Likelihood
      - Open
      - Open
-     - On request: any censoring and truncation, with up to three covariates, unless the work runs out, *proven*: :doc:`Theorem 4 </proofs/truncated_regressions>`
-     - ``univariate/regression/_covering.py``, ``utils/covering_proof.py``, ``utils/covering_laws.py``, :doc:`Parametric Estimation`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 2 </proofs/ph_one_curve>`, :doc:`Theorem 4 </proofs/ph_one_curve>`, :doc:`Theorem 6 </proofs/ph_one_curve>`, :doc:`Theorem 9 </proofs/ph_one_curve>` (any censoring, with or without left truncation; with right truncation where each failure in a window that ends is late in it, or enough other units with the same covariates were watched for long enough; or where the covariates only name groups, one for each coefficient and one more)
+     - ``univariate/regression/_along_a_coefficient.py``, ``univariate/regression/_every_peak.py``
    * - ``GammaAFT``
      - Any
      - Likelihood
@@ -1215,7 +1308,7 @@ Parametric regression
 
 - **WeibullMixtureCure, and that of a LogNormal, Gamma or Exponential** (Failures and right censored rows)
 
-  - *There is none where:* (*argued*) The covariates explain every failure age exactly, so that one failure age in each group is enough for it; or no unit was still running; or the units still running were not followed for long enough to show that some never fail (where the log-likelihood is concave).
+  - *There is none where:* (*argued*) The covariates explain every failure age exactly, so that one failure age in each group is enough for it. With covariates on the share also where no unit was still running, or the units still running in a group were not followed for long enough to show that some never fail (where the log-likelihood is concave). Without them such data are best fitted by ``lfp_p`` = 1, which is a value of it: that fit is given.
   - *Just short:* ``sp.WeibullMixtureCure.fit([4, 5, 9], Z=[[0], [0], [0]])``
 
 - **BinomialRegression, DiscreteTimeRegression, with any link** (Any that they take)

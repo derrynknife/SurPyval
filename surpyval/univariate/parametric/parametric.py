@@ -1931,12 +1931,13 @@ class Parametric(
         ``below`` the fit's.
 
         They are looked for in a maximum-likelihood fit of a Weibull, Gumbel,
-        GumbelLEV, Gompertz, Normal or LogNormal to truncated data for which
-        one peak is not proven, with every parameter free and no option. An
-        empty list says that none is known, not that there is none. The fit
-        warns of a peak that the data cannot tell from its own. To compare
-        what they say of the life, call ``model.solution.compare()``; for
-        anything else ask a model of the other's parameters, as below.
+        GumbelLEV, Gompertz, Normal, LogNormal, Logistic or LogLogistic to
+        truncated data for which one peak is not proven, with every parameter
+        free and no option. An empty list says that none is known, not that
+        there is none. The fit warns of a peak that the data cannot tell from
+        its own. To compare what they say of the life, call
+        ``model.solution.compare()``; for anything else ask a model of the
+        other's parameters, as below.
 
         Examples
         --------

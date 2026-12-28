@@ -104,7 +104,7 @@ def test_ages_that_are_none_are_refused(at):
     [
         lambda: sp.Weibull.from_params([10, 2]),
         lambda: sp.Weibull.fit(X, how="MPS", tr=20),
-        lambda: sp.Weibull.fit(X, offset=True),
+        lambda: sp.ExpoWeibull.fit(X),
     ],
 )
 def test_where_there_is_no_peak_there_is_no_table(model):
@@ -141,6 +141,7 @@ COUNTED = "proofs/counting_peaks: Theorems 1, 2, 16, 17 and 18"
         ("Weibull", {"tr": 20}, "exactly", COUNTED),
         ("GumbelLEV", LATE, "exactly", COUNTED),
         ("LogNormal", {"c": [-1, 0, 1, 0, 1], **LATE}, "at least", ""),
+        ("LogLogistic", LATE, "at least", ""),
     ],
 )
 def test_one_peak_and_how_that_is_known(name, data, how, theorem):
@@ -156,7 +157,6 @@ def test_one_peak_and_how_that_is_known(name, data, how, theorem):
 @pytest.mark.parametrize(
     "name, data",
     [
-        ("LogLogistic", LATE),
         ("Logistic", {"tr": 20}),
         ("Gamma", {"tr": 20}),
         ("Gamma", {"c": [0, 1, 1, 0, 1]}),
@@ -302,7 +302,7 @@ MODELS = {
     "one sample": lambda: sp.Weibull.fit(X),
     "another measure": lambda: sp.Weibull.fit(X, how="MPS"),
     "given": lambda: sp.Weibull.from_params([10, 2]),
-    "ran off": lambda: sp.Weibull.fit(X, offset=True),
+    "ran off": lambda: sp.ExpoWeibull.fit(X),
     "regression": _regression,
     "Cox": lambda: sp.CoxPH.fit(X, [[0.0], [1.0], [0.0], [1.0], [1.0]]),
     "recurrent": lambda: sp.CrowAMSAA.fit(X),
@@ -366,7 +366,7 @@ def test_the_print(three):
         "by side."
     )
     assert "1, and no more by a theorem" in str(sp.Weibull.fit(X).solution)
-    ran_off = _quietly(sp.Weibull.fit, X, offset=True)
+    ran_off = _quietly(sp.ExpoWeibull.fit, X)
     assert "ended at none" in str(ran_off.solution)
 
 
@@ -381,19 +381,26 @@ def test_that_there_is_a_best_is_called_proven_only_when_read(monkeypatch):
     "name, how, status",
     [
         ("Weibull", "MPP", "the fit is the best"),
+        ("Weibull", "MSE", "the fit is the best"),
         ("Gamma", "MOM", "worked out directly, no search"),
+        ("Weibull", "MPS", "verified"),
         ("Weibull", "MOM", "worked out directly, no search"),
-        ("ExpoWeibull", "MPS", "found by a search (BFGS), which settled"),
     ],
 )
 def test_a_fit_by_another_measure_says_how_it_was_found(name, how, status):
-    model = _quietly(getattr(sp, name).fit, X, how=how)
-    said = model.solution
-    assert said.status == "not applicable"
+    said = getattr(sp, name).fit(X, how=how).solution
+    # (a fit by spacings can be proven the best of its own measure)
+    by_spacings = how == "MPS"
+    assert said.status == ("verified" if by_spacings else "not applicable")
     lines = str(said).splitlines()
     assert lines[0] == f"Solution of a fit by {how}"
     assert lines[1] == f"  Status             : {status}"
-    assert ("exists" in str(said)) == (model.maximum_exists is not None)
+    assert lines[2] == "  Best answer exists : yes, proven"
+    # and no theorem on the likelihood counts its optima
+    found = "1 found, not known whether more" if by_spacings else "not known"
+    assert lines[-1] == f"  Optima             : {found}"
+    assert said.count_optima().how != "exactly"
+    assert said.n_optima == (1 if by_spacings else None)
 
 
 @pytest.mark.parametrize("data", [{}, SOME, {"tl": 3}, {"tr": 20}])
