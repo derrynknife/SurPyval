@@ -344,6 +344,24 @@ logistic and the largest value's law; :math:`a_k \to 0` with :math:`a_k b_k = H`
 for the normal, and with :math:`a_k e^{b_k} = H` for the smallest value's.
 :math:`\blacksquare`
 
+**Corollary (likelihood-ratio bounds with no end).** *Let* :math:`\hat\ell` *be the highest
+log-likelihood, and let the law that falls exponentially not be ruled out, with* :math:`X_+` *its
+highest value. If* :math:`2 (\hat\ell - X_+)` *is below the critical value of a level, then at that
+level the likelihood-ratio bounds have no lower end for* :math:`\mu` *(for the* :math:`\alpha` *of a
+Weibull or a LogLogistic: 0), and no upper end for the spread of a Normal, a LogNormal, a Gumbel or
+a Weibull (whose* :math:`\beta` *has the lower end 0). In the mirror image, with* :math:`X_-`,
+:math:`\mu` *has no upper end, and the spread has none for a Normal, a LogNormal and a GumbelLEV.*
+
+*Proof.* The members at the end of the proof of Theorem 1, for an :math:`H` with :math:`X_+(H)` near
+enough to :math:`X_+`, have a log-likelihood that tends to :math:`X_+(H)`, so from some
+:math:`k` on they are allowed at the level. Along them :math:`b_k \to \infty` with :math:`a_k` at or
+below :math:`H`, so :math:`\mu = - b_k / a_k \to -\infty`, and :math:`\alpha = e^{\mu} \to 0`; and for
+the normal and the smallest value's law :math:`a_k \to 0`, so :math:`\sigma = 1 / a_k \to \infty`.
+:math:`\blacksquare`
+
+The allowed values need not be in one piece. A bound ends at the first value outside of them, seen
+from the estimate, and a side is given as open where the search met no such value on its way.
+
 The list is the same for the four laws. What differs is how fast each is
 approached, and from which side.
 

@@ -11,6 +11,12 @@ likelihood tends to the exponential law's, so where that is within a bound's
 level the parameters that run off have no end on that side
 (``ParametricProblem.limit_nlls``). The walk alone gave up on the way, at a
 number of its own.
+
+That is Theorem 1 of ``docs/proofs/truncated.rst`` (case 2a, and the end of its
+proof), with the units' entries as different as they are: the density past an
+entry tends to the exponential one uniformly on bounded sets, so every unit's
+term tends to its own at once. A unit without an entry time may be there if it
+was found failed: its chance tends to 1.
 """
 
 from __future__ import annotations
@@ -21,6 +27,10 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 from scipy.optimize import minimize_scalar
+
+#: What the limit's log-likelihood is lowered by, as a share of it: more than
+#: its rounding, so that a side is never called open for that alone.
+_ROUNDING = 1e-11
 
 #: By the sign of ``k``, the sides of the parameters that run to the limit, as
 #: ``(index, direction)``. The scale grows without end where the tail on that
@@ -65,14 +75,19 @@ def _exponential_nll(
     start = np.where(c == -1, t[:, 0], low)
     end = np.where(c == 1, t[:, 1], high)
     # (from one place, so that nothing large cancels)
-    ref = float(np.min(np.where(np.isfinite(t[:, 0]), t[:, 0], t[:, 1])))
+    ref = float(np.median(np.where(np.isfinite(low), low, high)))
     y, start, end, t = low - ref, start - ref, end - ref, t - ref
+    # Found failed with no entry time, or running with no exit time
+    before = (c == -1) & ~np.isfinite(t[:, 0])
+    after = (c == 1) & ~np.isfinite(t[:, 1])
 
     def nll(k: float) -> float:
         with np.errstate(all="ignore"):
             seen = np.where(exact, -k * y, _log_chance(k, start, end))
             window = _log_chance(k, t[:, 0], t[:, 1])
-            total = float(np.sum(n * (seen - window))) - jacobian
+            sure = before if k > 0 else after
+            part = np.where(sure, 0.0, seen - window)
+            total = float(np.sum(n * part)) - jacobian
         return -total if np.isfinite(total) else np.inf
 
     return nll
@@ -81,8 +96,9 @@ def _exponential_nll(
 def tail_limit_nlls(neg_ll: Any, params: Any, data: Any, dist: Any) -> dict:
     """The least negative log-likelihood of the exponential laws that ``dist``
     tends to on ``data``, by the side of a parameter that runs to them;
-    empty where there is none (a unit without a window on that side, or a
-    likelihood ``neg_ll`` that is not the distribution's own)."""
+    empty where there is none: a unit without a window on that side that did
+    not fail before it, or a likelihood ``neg_ll`` that is not the
+    distribution's own."""
     # (it imports this module's own users)
     from .distributions._limits import plain_likelihood
 
@@ -93,12 +109,13 @@ def tail_limit_nlls(neg_ll: Any, params: Any, data: Any, dist: Any) -> dict:
     late, early = np.isfinite(t[:, 0]), np.isfinite(t[:, 1])
     if dist.name in _OF_LOG:
         late &= t[:, 0] > 0
+    c = np.asarray(data.c)
+    late, early = late | (c == -1), early | (c == 1)
     x = np.asarray(data.x, dtype=float)
     ends = (x[:, 0], x[:, 1]) if x.ndim == 2 else x
     n = np.asarray(data.n, dtype=float)
     if getattr(data, "w", None) is not None:
         return {}
-    c = np.asarray(data.c)
     out: dict = {}
     for sign, there in ((1, late), (-1, early)):
         if not np.all(there):
@@ -123,6 +140,7 @@ def tail_limit_nlls(neg_ll: Any, params: Any, data: Any, dist: Any) -> dict:
             options={"xatol": 1e-9},
         )
         least = min(float(best.fun), float(at[j]))
+        least += _ROUNDING * max(abs(least), float(np.sum(n)))
         for side in sides[sign]:
             out[side] = min(out.get(side, np.inf), least)
     return out

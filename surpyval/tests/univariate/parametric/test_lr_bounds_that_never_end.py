@@ -8,6 +8,7 @@ import warnings
 import numpy as np
 import pytest
 from scipy.optimize import minimize_scalar
+from scipy.stats import chi2
 
 import surpyval as sp
 from surpyval.univariate.parametric._lr_tails import tail_limit_nlls
@@ -40,7 +41,7 @@ def test_a_normal_after_an_entry_time_has_no_upper_sigma():
     closed = 6 + 6 * np.log(since.mean())
     limits = _limits(model)
     assert set(limits) == {(0, -1.0), (1, 1.0)}
-    np.testing.assert_allclose(list(limits.values()), closed, rtol=1e-12)
+    np.testing.assert_allclose(list(limits.values()), closed, rtol=1e-10)
     # ... and members come as near to it as one likes
     k = 1 / since.mean()
     near = [
@@ -114,6 +115,94 @@ def test_exit_times_are_entry_times_the_other_way_round(name):
     np.testing.assert_allclose(
         sorted(a.values()), sorted(b.values()), rtol=1e-9
     )
+
+
+FAMILIES = (
+    "Normal",
+    "LogNormal",
+    "Gumbel",
+    "GumbelLEV",
+    "Logistic",
+    "LogLogistic",
+    "Weibull",
+)
+
+
+def _far_member(name, k, size):
+    """A member whose tail falls at the rate ``k`` (of the time, or of its
+    log), ``size`` of its scales from the times (Theorem 1's sequences)."""
+    log = name in ("LogNormal", "LogLogistic", "Weibull")
+    if name in ("Normal", "LogNormal"):
+        scale = size / k
+        place = -k * scale**2
+    elif name in ("Logistic", "GumbelLEV", "LogLogistic"):
+        scale = 1 / k
+        place = -size * scale
+    else:
+        scale = np.exp(size) / k
+        place = -scale * size
+    if name in ("LogLogistic", "Weibull"):
+        return [np.exp(place), 1 / scale]
+    return [place, scale], log
+
+
+@pytest.mark.parametrize("unit", [1e-6, 1.0, 1e6])
+@pytest.mark.parametrize("name", FAMILIES)
+def test_members_reach_the_limit_through_different_entries(name, unit):
+    """Entries of the units' own, counts, a unit still running, a range, and
+    two found failed, one of them with no entry time: the log-likelihood of
+    members on the way of Theorem 1 of docs/proofs/truncated.rst tends to the
+    limit's."""
+    x = unit * np.array([[3, 3], [4, 4], [5, 5], [6, 7.5], [9, 9], [4, 4],
+                         [3.5, 3.5], [7, 7.0]])  # fmt: skip
+    c = np.array([0, 0, 0, 2, 0, -1, -1, 1])
+    start = (
+        -np.inf if name not in ("LogNormal", "Weibull", "LogLogistic") else 0
+    )
+    tl = np.array([1, 2, 4, 5, 2.5, 1.5, start / unit, 1]) * unit
+    n = [2, 1, 1, 3, 1, 1, 2, 2]
+    model = getattr(sp, name).fit(x=x.tolist(), c=c, n=n, tl=tl)
+    limits = _limits(model)
+    down = [v for (i, d), v in limits.items() if i == 0]
+    assert len(down) == 1
+    log = name in ("LogNormal", "LogLogistic", "Weibull")
+    if name == "Weibull":
+        # (its scale would be exp(-1e4) on the way: the law of the log of the
+        # time is the LogNormal's, whose members are looked at)
+        other = _limits(sp.LogNormal.fit(x=x.tolist(), c=c, n=n, tl=tl))
+        np.testing.assert_allclose(down[0], other[(0, -1.0)], rtol=1e-12)
+        return
+
+    def member(u, size):
+        out = _far_member(name, np.exp(u) / (1 if log else unit), size)
+        return out[0] if isinstance(out, tuple) else out
+
+    # (a Gumbel's scale grows as exp(size); each to where digits last)
+    size = 9.0 if name == "Gumbel" else 25.0
+    size = 2000.0 if name in ("Normal", "LogNormal") else size
+    best = minimize_scalar(
+        lambda u: -model.log_likelihood_at(member(u, size)),
+        bounds=(-6, 4),
+        method="bounded",
+        options={"xatol": 1e-9},
+    )
+    np.testing.assert_allclose(best.fun, down[0], atol=3e-3)
+
+
+def test_a_hair_to_each_side_of_the_level():
+    model = sp.Normal.fit(LIVES, tl=ENTRY)
+    fall = 2 * (_limits(model)[(1, 1.0)] + model.log_likelihood)
+    for share, open_side in ((1 + 1e-6, True), (1 - 1e-4, False)):
+        level = float(chi2.sf(fall * share, 1))
+        with warnings.catch_warnings(record=True) as said:
+            warnings.simplefilter("always")
+            high = model.param_cb("sigma", alpha_ci=level, method="lr")[1]
+        if open_side:
+            assert high == np.inf and not said
+        else:
+            # (it ends, a hundred spreads out: a number, or a word about it)
+            assert said or np.isfinite(high)
+            assert high > 0.1
 
 
 def test_no_limit_without_a_window_for_every_unit():
