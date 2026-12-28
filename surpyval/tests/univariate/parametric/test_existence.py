@@ -222,43 +222,55 @@ def test_what_a_fit_says_does_not_hang_on_the_scale_of_the_weights(dist, data):
 
 
 _DRAWN = np.random.default_rng(3).lognormal(1, 1, 60)
+_CYCLES = [1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 5, 6, 9, 14, 21, 40]
+_ENTERED_LATE = dict(
+    x=[8.3, 6.7, 23.5, 8.6, 18.8, 14.6, 3.2, 10.2, 8.3],
+    c=[1, 1, 1, 0, 0, 0, 0, -1, -1],
+    tl=[5.71, 1.13, 3.43, 5.04, 5.27, 7.8, 2.12, 3.34, 3.22],
+)
 
 
+@pytest.mark.parametrize("alike", [True, False])
 @pytest.mark.parametrize(
     "dist, data",
     [
         # (each is compared with a limit of its family, a fit of its own)
-        (
-            sp.BetaGeometric,
-            dict(x=[1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 5, 6, 9, 14, 21, 40]),
-        ),
+        (sp.Weibull, dict(_ENTERED_LATE, offset=True)),
         (sp.LogNormal, dict(x=_DRAWN[:20], offset=True)),
+        (sp.Gamma, dict(x=_DRAWN[:20], offset=True)),
+        (sp.LogLogistic, dict(x=_DRAWN[:20], offset=True)),
+        (sp.BirnbaumSaunders, dict(x=_DRAWN[:20], offset=True)),
         (sp.GeneralizedGamma, dict(x=_DRAWN[:30], offset=True)),
+        (sp.GeneralizedGamma, dict(x=_DRAWN[:30])),
         (sp.GeneralizedF, dict(x=_DRAWN)),
-        (
-            sp.Weibull,
-            dict(
-                x=[8.3, 6.7, 23.5, 8.6, 18.8, 14.6, 3.2, 10.2, 8.3],
-                c=[1, 1, 1, 0, 0, 0, 0, -1, -1],
-                tl=[5.71, 1.13, 3.43, 5.04, 5.27, 7.8, 2.12, 3.34, 3.22],
-                offset=True,
-            ),
-        ),
+        (sp.ExpoWeibull, dict(x=_DRAWN[:20])),
+        (sp.BetaGeometric, dict(x=_CYCLES)),
+        (sp.NegativeBinomial, dict(x=_CYCLES)),
+        (sp.Gompertz, dict(_ENTERED_LATE)),
     ],
 )
-def test_a_limit_is_compared_on_the_scale_of_the_search(dist, data):
+def test_a_limit_is_compared_on_the_scale_of_the_search(dist, data, alike):
     """A limit of the family, a finished fit, states its log-likelihood with
     the weights as given, and the search has them at a mean of 1: with weights
-    of 0.5 each "a higher limit" was found that is not higher."""
-    said = []
-    for scale in (None, 0.5, 3.0):
-        w = None if scale is None else np.full(len(data["x"]), scale)
+    of 0.5 each "a higher limit" was found that is not higher, and with ones
+    of 3 one that is higher was not."""
+    size = len(data["x"])
+    w = np.ones(size) if alike else np.linspace(0.6, 1.5, size)
+    said, found = [], []
+    # (the proof of a plain GeneralizedGamma is of data without weights only)
+    proven = dist is sp.GeneralizedGamma and "offset" not in data
+    without = [None] if alike and not proven else []
+    for given in [*without, 0.5 * w, w, 3.0 * w]:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            model = dist.fit(**data, w=w)
+            model = dist.fit(**data, w=given)
         texts = [str(v.message).split(" (")[0] for v in caught]
-        said.append((model.maximum, [t for t in texts if "maximum" in t]))
-    assert said[0] == said[1] == said[2]
+        texts = [text for text in texts if "maximum" in text]
+        said.append((model.maximum, model.maximum_exists, texts))
+        found.append([model.gamma, *model.params])
+    assert all(one == said[0] for one in said)
+    if model.maximum != "no finite maximum":
+        np.testing.assert_allclose(found[1:], found[:-1], rtol=1e-4)
 
 
 def test_the_limit_of_a_negative_binomial_has_the_weights():
