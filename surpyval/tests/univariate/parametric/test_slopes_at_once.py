@@ -343,15 +343,22 @@ def test_a_search_within_a_budget_counts_each_likelihood():
 
 
 @pytest.mark.parametrize(
-    "kwargs", [{"offset": True}, {"lfp": True}], ids=["offset", "lfp"]
+    "name, kwargs",
+    [("LogNormal", {"offset": True}), ("Weibull", {"lfp": True})],
+    ids=["offset", "lfp"],
 )
-def test_so_are_those_with_an_offset_or_a_limited_share(kwargs, monkeypatch):
+def test_so_are_those_with_an_offset_or_a_limited_share(
+    name, kwargs, monkeypatch
+):
+    # (two whose bounds are searched for)
+    dist = getattr(sp, name)
+
     def bounds():
-        model = with_more(sp.Weibull, **kwargs)
+        model = with_more(dist, **kwargs)
         with warnings.catch_warnings(record=True) as told:
             warnings.simplefilter("always")
             found = [
-                model.param_cb("beta", method="lr"),
+                model.param_cb(dist.parameter_names[1], method="lr"),
                 model.cb([8.0], on="sf", method="lr"),
             ]
         return [hexes(v) for v in found], [str(w.message) for w in told]
