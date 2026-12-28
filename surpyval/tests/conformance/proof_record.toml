@@ -1074,7 +1074,7 @@ just_short = ["sp.Uniform.fit([3, 5, 4], c=[0, 0, 1], tr=[3, float('inf'), float
 peaks = "more than one"
 
 [row.proofs]
-existence = ["proofs/uniform_any: Theorem 5"]
+existence = ["proofs/uniform_any: Theorem 5", "proofs/uniform_any: Theorem 10"]
 fit = ["proofs/uniform_any: Theorem 5", "proofs/uniform_any: Theorem 7", "proofs/uniform_any: Theorem 8", "proofs/uniform_any: Theorem 9"]
 
 [[row]]

@@ -342,7 +342,7 @@ One sample, by maximum likelihood
    * - Uniform
      - Any censoring, with truncation
      - Likelihood
-     - Exact condition, *proven*: :doc:`Theorem 5 </proofs/uniform_any>`
+     - Exact condition, *proven*: :doc:`Theorem 5 </proofs/uniform_any>`, :doc:`Theorem 10 </proofs/uniform_any>`
      - More than one, the most not known, *argued*
      - Open
      - At the fit, *proven*: :doc:`Theorem 5 </proofs/uniform_any>`, :doc:`Theorem 7 </proofs/uniform_any>`, :doc:`Theorem 8 </proofs/uniform_any>`, :doc:`Theorem 9 </proofs/uniform_any>` (all but some that are all but level with a limit, within a limit of work that 20,000 different ages do not reach)
@@ -632,7 +632,7 @@ One sample, by maximum likelihood
 
 - **Uniform** (Any censoring, with truncation)
 
-  - *Exactly when:* (*proven*: :doc:`Theorem 5 </proofs/uniform_any>`) Some Uniform is as likely as every limit: as its b, its a or both run off, or as its a comes up to the end of the window of a unit known to have failed by it (or b down to the start of one). And no failure is at the end of its own window with every other row's range open there. The search settles both.
+  - *Exactly when:* (*proven*: :doc:`Theorem 5 </proofs/uniform_any>`, :doc:`Theorem 10 </proofs/uniform_any>`) Some Uniform is as likely as every limit: as its b, its a or both run off, or as its a comes up to the end of the window of a unit known to have failed by it (or b down to the start of one). And no failure is at the end of its own window with every other row's range open there. The search settles both.
   - *Just enough:* ``sp.Uniform.fit([8, 26, 5, 19], c=[0, 0, 1, 1], tl=[0, 24, 4, 8])``
   - *Just short:* ``sp.Uniform.fit([3, 5, 4], c=[0, 0, 1], tr=[3, float('inf'), float('inf')])``
 

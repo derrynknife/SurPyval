@@ -1070,6 +1070,8 @@ def solve(rows: Any, budget: float = WORK) -> Found:
     limits = [one for one in looked.places if one.limit_a or one.limit_b]
     at_limit = bool(first.limit_a or first.limit_b)
     exists, by = looked.law, "Theorems 5, 7, 8 and 9"
+    if exists is False:
+        by = "Theorems 5, 7, 8, 9 and 10"
     if not np.any(np.isfinite(t)) and not np.any(np.isfinite(r)):
         by = "Theorems 3, 7, 8 and 9"
         exists = _exists_without_windows(s, e, known, n)
