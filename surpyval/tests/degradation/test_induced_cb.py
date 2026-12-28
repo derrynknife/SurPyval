@@ -28,6 +28,9 @@ from surpyval.degradation import DegradationAnalysis
 THRESHOLD = 450.0
 D_TOL = 1e-4
 CRIT = float(chi2.ppf(0.95, 1))
+#: The least eigenvalue of a covariance that ``multivariate_normal`` takes for
+#: one that is not singular, as a share of its largest
+_SINGULAR = 1e6 * np.finfo(float).eps
 
 
 def _readings(seed, sd_a=3.0, quadratic=False):
@@ -87,7 +90,10 @@ def quadratic_falling():
 class _Reference:
     """The marginal likelihood written densely, in the readings' units:
     ``y_i ~ N(X_i mu, X_i L L' X_i' + sigma^2 I)``, ``L`` lower triangular
-    with a diagonal free in sign, searched on the scale ``scale``."""
+    with a diagonal free in sign, searched on the scale ``scale``. The units
+    that were read as often are worked out at once, with the slopes
+    (``test_the_dense_likelihood_and_its_slopes`` holds both against SciPy's
+    density)."""
 
     def __init__(self, data, threshold, side, design, scale):
         x, y, i = data
@@ -97,6 +103,13 @@ class _Reference:
         self.scale = np.asarray(scale, dtype=float)
         self.p = self.X[0].shape[1]
         self.tril = np.tril_indices(self.p)
+        self.sizes = [
+            (
+                np.array([X for X in self.X if len(X) == k]),
+                np.array([y for y in self.Y if len(y) == k]),
+            )
+            for k in sorted({len(X) for X in self.X})
+        ]
         # starts: the unit vector, its negative, and the units' own
         # least-squares path coefficients (their mean and covariance, and
         # the residual variance), each on the search's scale
@@ -120,14 +133,19 @@ class _Reference:
             / self.scale
         )
         tried = [
-            minimize(self.nll, s0, method=m)
+            minimize(of, s0, method=m, jac=jac)
             for s0 in (start, -start, own)
-            for m in ("BFGS", "Nelder-Mead")
+            for of, m, jac in (
+                (self.nll_and_slopes, "BFGS", True),
+                (self.nll, "Nelder-Mead", None),
+            )
         ]
         best = min(tried, key=lambda r: r.fun)
         # the two methods in turn until neither gains
         while True:
-            again = minimize(self.nll, best.x, method="BFGS")
+            again = minimize(
+                self.nll_and_slopes, best.x, method="BFGS", jac=True
+            )
             again = minimize(
                 self.nll,
                 min((again, best), key=lambda r: r.fun).x,
@@ -150,22 +168,55 @@ class _Reference:
         L[self.tril] = theta[self.p : -1]
         return theta[: self.p], L @ L.T, np.exp(2.0 * theta[-1])
 
-    def nll(self, u):
+    def nll_and_slopes(self, u):
+        """The negative log-likelihood at ``u``, and its slopes: with ``V`` a
+        unit's covariance, ``r`` what is left of its mean and ``G = V^-1 -
+        V^-1 r r' V^-1``, ``-X' V^-1 r`` in ``mu``, ``X' G X L`` in ``L`` and
+        ``sigma^2 tr G`` in ``log sigma``."""
         mu, S, s2 = self.unpack(u)
-        try:
-            return -sum(
-                multivariate_normal.logpdf(
-                    y, X @ mu, X @ S @ X.T + s2 * np.eye(len(y))
-                )
-                for X, y in zip(self.X, self.Y)
+        L = np.zeros((self.p, self.p))
+        L[self.tril] = (u * self.scale)[self.p : -1]
+        value, by_mu, by_L, by_noise = 0.0, 0.0, 0.0, 0.0
+        for X, Y in self.sizes:
+            V = X @ S @ X.transpose(0, 2, 1) + s2 * np.eye(X.shape[1])
+            try:
+                d, Q = np.linalg.eigh(V)
+            except np.linalg.LinAlgError:
+                return 1e10, np.zeros(u.size)
+            # (what SciPy's density takes for a singular covariance)
+            if not np.all(d > _SINGULAR * np.max(np.abs(d), 1)[:, None]):
+                return 1e10, np.zeros(u.size)
+            r = Y - X @ mu
+            inverse = (Q / d[:, None, :]) @ Q.transpose(0, 2, 1)
+            w = np.einsum("ijk,ik->ij", inverse, r)
+            value += 0.5 * (
+                Y.size * np.log(2 * np.pi) + np.sum(np.log(d)) + np.sum(r * w)
             )
-        except (ValueError, np.linalg.LinAlgError):
-            return 1e10
+            G = inverse - w[:, :, None] * w[:, None, :]
+            by_mu = by_mu - np.einsum("ijk,ij->k", X, w)
+            by_L = by_L + (X.transpose(0, 2, 1) @ G @ X).sum(axis=0) @ L
+            by_noise += s2 * np.trace(G, axis1=1, axis2=2).sum()
+        slopes = np.r_[by_mu, by_L[self.tril], by_noise] * self.scale
+        return float(value), slopes
+
+    def nll(self, u):
+        return self.nll_and_slopes(u)[0]
 
     def z(self, u, t):
         mu, S, _ = self.unpack(u)
         a = self.design(np.array([t]))[0]
         return self.side * (a @ mu - self.threshold) / np.sqrt(a @ S @ a)
+
+    def z_slopes(self, u, t):
+        """The slopes of :meth:`z` in ``u``."""
+        mu, S, _ = self.unpack(u)
+        a = self.design(np.array([t]))[0]
+        L = np.zeros((self.p, self.p))
+        L[self.tril] = (u * self.scale)[self.p : -1]
+        q = a @ S @ a
+        by_L = -self.z(u, t) / q * np.outer(a, a @ L)
+        by_mu = self.side * a / np.sqrt(q)
+        return np.r_[by_mu, by_L[self.tril], 0.0] * self.scale
 
     def ff(self, t):
         return norm.cdf(self.z(self.free.x, t))
@@ -174,7 +225,11 @@ class _Reference:
         """Twice the log-likelihood lost under ``F(t) = end``: the best of
         two methods from the free maximum and two starts beside it."""
         target = norm.ppf(end)
-        con = {"type": "eq", "fun": lambda u: self.z(u, t) - target}
+        con = {
+            "type": "eq",
+            "fun": lambda u: self.z(u, t) - target,
+            "jac": lambda u: self.z_slopes(u, t),
+        }
         rng = np.random.default_rng(0)
         best = np.inf
         for k in range(3):
@@ -188,8 +243,9 @@ class _Reference:
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore")
                     r = minimize(
-                        self.nll,
+                        self.nll_and_slopes,
                         start,
+                        jac=True,
                         method=method,
                         constraints=[con],
                         options=options,
@@ -230,6 +286,35 @@ def _build_reference(name, request):
     else:
         ref = _Reference(data, THRESHOLD, 1.0, _linear_design, _LINEAR_SCALE)
     return model, ref
+
+
+@pytest.mark.parametrize("name", ["linear", "quadratic_falling"])
+def test_the_dense_likelihood_and_its_slopes(name, request):
+    # the likelihood is the sum of SciPy's densities of the units, and its
+    # slopes and those of z are the differences of the two
+    _, ref = _reference(name, request)
+    rng = np.random.default_rng(0)
+    for spread in (0.05, 0.3):
+        u = ref.free.x * (1 + spread * rng.standard_normal(ref.free.x.size))
+        mu, S, s2 = ref.unpack(u)
+        value, slopes = ref.nll_and_slopes(u)
+        assert value == pytest.approx(
+            -sum(
+                multivariate_normal.logpdf(
+                    y, X @ mu, X @ S @ X.T + s2 * np.eye(len(y))
+                )
+                for X, y in zip(ref.X, ref.Y)
+            ),
+            rel=1e-11,
+        )
+        for of, found in (
+            (ref.nll, slopes),
+            (lambda v: ref.z(v, 1200.0), ref.z_slopes(u, 1200.0)),
+        ):
+            for j, h in enumerate(1e-5 * np.maximum(np.abs(u), 1e-2)):
+                step = h * np.eye(u.size)[j]
+                by_hand = (of(u + step) - of(u - step)) / (2 * h)
+                assert found[j] == pytest.approx(by_hand, rel=1e-4, abs=1e-4)
 
 
 # -- the estimate --------------------------------------------------------

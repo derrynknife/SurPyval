@@ -6,11 +6,14 @@ import warnings
 
 import numpy as np
 import pytest
+from autograd import grad
 from autograd import numpy as anp
 
 import surpyval as sp
+from surpyval.univariate.regression import _fit_skeleton
 from surpyval.univariate.regression.frailty._entry_interval import (
     ASKED_PAST,
+    log_hazard,
     ran_off,
 )
 from surpyval.univariate.regression.frailty.frailty_fitter import (
@@ -120,6 +123,30 @@ def test_large_groups_reach_large_sums_with_ordinary_hazards():
     assert np.all(np.isfinite(model.param_cb("failure_rate")))
 
 
+@pytest.mark.parametrize("steps", [5, _fit_skeleton.FINISH_STEPS])
+def test_no_difference_between_large_groups_is_no_variance_to_speak_of(
+    steps, monkeypatch
+):
+    """The search went down to a variance of 7e-11 there, a likelihood 3e-6
+    short, and the steps for the rest of the way ran out: "unverified", by
+    the rounding of one processor and not of another. It goes on now, with
+    fewer steps too, and the fit is that without a frailty, whose rate is the
+    failures over the time watched."""
+    monkeypatch.setattr(_fit_skeleton, "FINISH_STEPS", steps)
+    rng = np.random.default_rng([9004, 1])
+    x = 10 + rng.exponential(1, 240000) / 0.1
+    groups = np.repeat(np.arange(8), 30000)
+    model, _ = told(
+        lambda: sp.ExponentialFrailty.fit(x, groups=groups, tl=10.0)
+    )
+    assert model.maximum == "not proven" and 0 <= model.theta < 1e-10
+    rate = x.size / np.sum(x - 10)
+    assert model.dist_params[0] == pytest.approx(rate, rel=1e-6)
+    assert model.neg_ll() == pytest.approx(
+        x.size * (1 - np.log(rate)), abs=2e-6
+    )
+
+
 def _asked(hazard, limit, late=True, baseline=sp.Exponential):
     """``ran_off`` of a likelihood that is ``limit`` far out, and 0 lower at
     a fit where the hazard at entry is ``hazard``."""
@@ -182,3 +209,64 @@ def test_a_positive_stable_frailty_with_and_without_a_best():
     assert not said and model.maximum == "not proven"
     alpha, beta = model.dist_params
     assert (10 / alpha) ** beta > ASKED_PAST
+
+
+def test_a_hazard_past_the_largest_float_on_the_way_has_its_log():
+    """``shape / scale`` is past it, the hazard is 6e7 (1e-311 has 34 bits of
+    its digits left, so 1e-10 of the scale)."""
+    x, params = np.array([1.05, 21.0]), np.array([4.69e-311, 0.0315])
+    log_scale = np.log(4.69) - 311 * np.log(10)
+    exact = (
+        np.log(0.0315)
+        - 0.0315 * log_scale
+        + (0.0315 - 1) * np.array([np.log(1.05), np.log(21.0)])
+    )
+    with np.errstate(over="ignore"):
+        assert np.all(np.isposinf(sp.Weibull.hf(x, *params)))
+        for xp in (np, anp):
+            found = log_hazard(sp.Weibull, x, params, xp)
+            np.testing.assert_allclose(found, exact, rtol=1e-9)
+        slope = grad(
+            lambda b: anp.sum(log_hazard(sp.Weibull, x, [params[0], b], anp))
+        )(params[1])
+    np.testing.assert_allclose(
+        slope, np.sum(1 / 0.0315 + np.log(x) - log_scale), rtol=1e-9
+    )
+
+
+def test_an_infinite_hazard_elsewhere():
+    class NoLogs:
+        support = (0, np.inf)
+
+        @staticmethod
+        def hf(x, top):
+            return anp.where(x > 5, top, 2.0 * x)
+
+    # one that is infinite at the first age, one of a law without its log,
+    # and the ages beside them
+    x = np.array([0.0, 1.0])
+    with np.errstate(divide="ignore"):
+        at_0 = log_hazard(sp.Weibull, x, [2.0, 0.5], np)
+    np.testing.assert_allclose(at_0, [np.inf, 0.5 * np.log(0.125)])
+    found = log_hazard(NoLogs, np.array([3.0, 7.0, 4.0]), [np.inf], np)
+    np.testing.assert_array_equal(found, np.log([6.0, np.nan, 8.0]))
+
+
+@pytest.mark.parametrize("family", ["gamma", "lognormal"])
+def test_the_likelihood_there_is_finite(family):
+    """It was infinite, and the search ended there with an error on some
+    processors."""
+    fitter = FrailtyFitter.create(sp.Weibull, family)
+    data = told(lambda: fitter.fit(**ROWS))[0]._fit_data
+    params, theta = [4.69019844e-311, 3.15031608e-02], 0.6280836116008518
+    with np.errstate(all="ignore"):
+        assert np.all(np.isposinf(sp.Weibull.hf(ROWS["x"], *params)))
+        neg_ll = fitter._neg_ll_of(np.r_[params, theta], data, 0)
+    assert 20 < neg_ll < 1000
+
+
+def test_a_search_that_ended_where_no_larger_hazard_is_held():
+    """At a scale near 1e-152 the scales further out are floats still, but
+    their hazards are not: this said "unverified"."""
+    fitter = FrailtyFitter.create(sp.Rayleigh, "lognormal")
+    says_so(*told(lambda: fitter.fit(**ROWS)))
