@@ -1,6 +1,6 @@
 import json,sys,numpy as np; sys.path.insert(0,"rest"); from gu3 import case,LL
 from collections import Counter
-for t in("gb","gu"):
+for t in(sys.argv[1:] or ("gb","gu")):
     D=[json.loads(s) for s in open(f"rest/gu3_{t}.jsonl")]; o=[];near=0
     for d in D:
         if "p" not in d or not min(d["p"])>0: continue
