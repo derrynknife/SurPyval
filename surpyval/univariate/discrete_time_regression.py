@@ -102,7 +102,7 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 from surpyval.utils.wald_maximum import wald_needs_a_maximum
-from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.ways_out import (
     names_its_missing_bounds,
     refuses_other_letters,
@@ -132,6 +132,9 @@ _CONFIRMED = 1e-6
 # covariates is checked from.
 _CORNERS = 8
 _HAIR = 1e-6
+# The bootstrap's refits a model keeps: the bytes of one set of them at
+# most, and how many sets.
+_KEPT_BYTES, _KEPT_SETS = 100_000_000, 4
 
 
 # ---------------------------------------------------------------------------
@@ -1041,15 +1044,24 @@ class CountModelMixin(SerialisableMixin):
 
         alpha_ci = 2.0 * tail if bound == "two-sided" else tail
         rs = self._resampling(on_curve)
+        values = self._boot(rs, value, n_boot, random_state, limits, on_curve)
         if method == "bootstrap":
-            values = self._boot(rs, value, n_boot, random_state, limits)
             warn_end_refits(values, alpha_ci, bound, default_rule=True)
             return _percentiles(values, tail)
-        from surpyval._bootstrap import jackknife_draws
+        from surpyval._bootstrap import (
+            jackknife_draws,
+            kept_jackknife_fits,
+            warn_jackknife,
+        )
         from surpyval.univariate._refit_bounds import bca_bounds
 
-        values = self._boot(rs, value, n_boot, random_state, limits)
-        jack, weights = jackknife_draws(rs, value)
+        left = self._kept_refits(
+            ("jackknife", on_curve),
+            rs.counts.size,
+            lambda: kept_jackknife_fits(rs),
+        )
+        warn_jackknife(left)
+        jack, weights = jackknife_draws(rs, value, left)
         ends = bca_bounds(
             values,
             value(curve),
@@ -1070,21 +1082,62 @@ class CountModelMixin(SerialisableMixin):
         n_boot: int,
         random_state: Any,
         limits: bool,
+        on_curve: bool,
     ) -> Any:
         """``value(curve)`` for each of ``n_boot`` refits of the case
-        bootstrap ``rs``, stacked. ``limits`` is whether ``value`` of a
+        bootstrap ``rs``, stacked. The refits are kept for a whole number as
+        the seed, so that bounds on other parameters, at other counts or
+        levels, take them again. ``limits`` is whether ``value`` of a
         refit at its limit (:attr:`_Curve.at_limit`) is that limit, for
         the warning's text: a coefficient of one is not, as such a refit
         does not estimate it."""
-        from surpyval._bootstrap import bootstrap_draws
+        from surpyval._bootstrap import bootstrap_draws, check_n_boot
 
-        fits = bootstrap_draws(rs, value, n_boot, random_state)
+        n_boot = check_n_boot(n_boot)
+
+        def draw() -> Any:
+            return bootstrap_draws(rs, None, n_boot, random_state)
+
+        whole = isinstance(random_state, (int, np.integer))
+        if whole and not isinstance(random_state, bool):
+            key = (n_boot, int(random_state), on_curve)
+            fits = self._kept_refits(key, n_boot, draw)
+        else:
+            fits = draw()
+        with ignoring_warnings(), np.errstate(all="ignore"):
+            values = [np.asarray(value(fit), dtype=float) for fit in fits.fits]
         fits.warn(
             advice="a bound may be 0 or 1; with so few failures, "
             "method='lr' is the bound to use",
             at_limit=limits and sum(fit.at_limit for fit in fits.fits),
         )
-        return fits.values
+        return np.array(values, dtype=float)
+
+    def _kept_refits(self, key: tuple, size: int, draw: Any) -> Any:
+        """What ``draw()`` gives, about ``size`` refits, or what it gave
+        before for this ``key``. Refits that would take more than
+        :data:`_KEPT_BYTES` in all (each has a table of the data's rows) are
+        not kept, and of the others the last :data:`_KEPT_SETS`."""
+        kept = self.__dict__.setdefault("_boot_refits", {})
+        if key in kept:
+            return kept[key]
+        found = draw()
+        if size * self._table_bytes() <= _KEPT_BYTES:
+            while len(kept) >= _KEPT_SETS:
+                del kept[next(iter(kept))]
+            kept[key] = found
+        return found
+
+    def _table_bytes(self) -> int:
+        """The size of the tables of a fit's rows, in bytes."""
+        X = self._design.X
+        return sum(x.nbytes for x in (X if isinstance(X, list) else [X]))
+
+    def __getstate__(self) -> dict:
+        """What pickles: everything but the refits kept."""
+        state = self.__dict__.copy()
+        state.pop("_boot_refits", None)
+        return state
 
 
 # ---------------------------------------------------------------------------
