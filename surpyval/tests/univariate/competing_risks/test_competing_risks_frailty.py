@@ -816,11 +816,11 @@ def test_a_likelihood_region_with_no_end():
 
 
 def test_a_scale_stops_at_the_limit_of_hazards_without_bound(monkeypatch):
-    """At 99% (99.5% one-sided) the likelihood's limit is inside the region, and the lower end
-    of a baseline's scale is 0: the walk to it ends once it is level with the
-    limit. It was followed on to scales whose hazards no double holds, in
-    111,000 likelihoods. At 95% the profile crosses before the limit, at the
-    same place whether the searches know it or not."""
+    """At 99% (99.5% one-sided) the likelihood's limit is inside the region,
+    and the lower end of a baseline's scale is 0: the walk to it ends once it
+    is level with the limit. It was followed on to scales whose hazards no
+    double holds, in 111,000 likelihoods. At 95% the profile crosses before
+    the limit, at the same place whether the searches know it or not."""
     rows = _all_late()
     model = CompetingRisksFrailty.fit(**rows)
     name = model.parameter_names[0]
