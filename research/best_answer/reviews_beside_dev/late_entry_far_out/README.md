@@ -8,3 +8,4 @@ Seeds are fixed. Run each with `PYTHONPATH` set to the tree to test.
 - `nar.py OUT PART OF` (with SEEDS, FAMS and FNS in the environment), `see.py KEY`, `widec.py OLD NEW`: every kind of row in every kind of window, one line for each fit; one of them alone; two trees side by side.
 - `gw.py`, `sw.py`: weighted Gompertz fits with late entry, their likelihood and their covariance worked out again.
 - `walk.py`: the walk along a baseline parameter on profiles whose answer is known.
+- `back.py`: the same walk from a start on the level, with a peak on the way back.
