@@ -64,6 +64,7 @@ from surpyval.univariate.parametric.fitters.concave import (
     lost_proof_tells,
     prove_in,
 )
+from surpyval.univariate.parametric.fitters.direct_any import peak
 from surpyval.univariate.parametric.fitters.direct_shape import (
     DIRECT,
     Solved,
@@ -86,7 +87,10 @@ from surpyval.univariate.parametric.fitters.offset_proof import (
 from surpyval.univariate.parametric.fitters.offset_verdict import (
     offset_verdict,
 )
-from surpyval.univariate.parametric.fitters.one_peak import prove_one_peak
+from surpyval.univariate.parametric.fitters.one_peak import (
+    has_one_peak,
+    prove_one_peak,
+)
 from surpyval.univariate.parametric.fitters.runaway import (
     runaway_coefficients,
     search_derivatives,
@@ -3077,14 +3081,54 @@ def mle(model: "Parametric") -> Any:
     its derivatives and the proof of its maximum (``utils.silent_rows``).
     """
     with _by_rows_that_tell(model):
-        return _mle(model)
+        climbed = _up_a_peak(model)
+        if climbed is None:
+            return _mle(model)
+        results = _mle(model, climbed)
+        if results["_proven"] or (
+            results["_verified"]
+            and estimates_only_active()
+            and has_one_peak(model.dist, model.surv_data)
+        ):
+            return results
+        # (not shown to be the highest peak: the search from the start may
+        # end at another)
+        by_steps = model._covariance_by_steps
+        searched = _mle(model)
+        if searched["_neg_ll"] <= results["_neg_ll"] + 1e-9 * max(
+            1.0, abs(results["_neg_ll"])
+        ) or not np.isfinite(results["_neg_ll"]):
+            return searched
+        model._covariance_by_steps = by_steps
+        return results
 
 
-def _mle(model: "Parametric") -> Any:
+def _up_a_peak(model: "Parametric") -> "npt.NDArray | None":
+    """The start moved up to a peak by Newton's steps
+    (``fitters.direct_any``), for a plain Normal or LogNormal on data with
+    windows; ``None`` for any other fit."""
+    info = model.fitting_info
+    init = np.asarray(info["init"], dtype=float)
+    if not _is_plain(model) or len(info["fixed_idx"]) or len(init) != 2:
+        return None
+    if estimates_only_active() and not has_one_peak(
+        model.dist, model.surv_data
+    ):
+        return None
+    with np.errstate(all="ignore"):
+        start = info["inv_trans"](info["const"](init))
+        found = peak(model.dist, model.surv_data, start)
+        if found is None:
+            return None
+        x = np.asarray(info["transform"](found), dtype=float)
+    return x if np.all(np.isfinite(x)) else None
+
+
+def _mle(model: "Parametric", start: "npt.NDArray | None" = None) -> Any:
     const = model.fitting_info["const"]
     inv_trans = model.fitting_info["inv_trans"]
     # Initial guess
-    init = model.fitting_info["init"]
+    init = model.fitting_info["init"] if start is None else start
     # Offset, Limited Failure Population, Zero Inflated logic.
     offset, lfp, zi = model.offset, model.lfp, model.zi
 

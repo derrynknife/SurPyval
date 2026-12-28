@@ -109,6 +109,11 @@ def by_a_search() -> Iterator[None]:
         _BY_A_SEARCH.reset(token)
 
 
+def searched_for() -> bool:
+    """Whether the fits are searched for all the same (:func:`by_a_search`)."""
+    return _BY_A_SEARCH.get()
+
+
 #: Whether the start that is asked for is that of a fit that has a direct
 #: solution itself (:func:`start_of`)
 _PLAIN_START: contextvars.ContextVar[bool] = contextvars.ContextVar(
