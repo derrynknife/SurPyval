@@ -175,3 +175,47 @@ def test_the_theorem_is_named_only_where_its_condition_holds(law, x, c, n):
 def test_the_condition_of_the_theorem(x, c, n, holds):
     data = {"x": np.array(x), "c": np.array(c), "n": np.array(n)}
     assert table._settled_by_failures(data) is holds
+
+
+@pytest.mark.parametrize("law, number", [("Weibull", 1), ("LogLogistic", 3)])
+def test_just_one_has_the_samples_mean_and_variance(law, number):
+    model = getattr(sp, law).fit(X, how="MOM")
+    backs = [
+        sp.from_dict(json.loads(json.dumps(model.to_dict(with_data=data))))
+        for data in (False, True)
+    ]
+    for one in (model, *backs):
+        count = one.solution.count_optima()
+        assert (count.number, count.how) == (1, "exactly")
+        assert count.theorem == f"{PAGE}: Theorem {number}"
+        assert "1, and no more by a theorem" in str(one.solution)
+    with pytest.raises(NotAvailable, match=r"another measure \(MOM\)"):
+        model.solution.compare()
+    model.params = np.array([30.0, 1.0])
+    assert model.solution.n_optima is None
+
+
+@pytest.mark.parametrize(
+    "law, options",
+    [
+        ("Gamma", {}),
+        ("LogNormal", {}),
+        ("Weibull", {"offset": True}),
+        ("Weibull", {"fixed": {"beta": 2.0}}),
+    ],
+)
+def test_no_theorem_says_so_of_other_moments(law, options):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = getattr(sp, law).fit(X, how="MOM", **options)
+    assert model.solution.count_optima().number is None
+
+
+@pytest.mark.parametrize("law", ["Weibull", "LogNormal", "LogLogistic"])
+def test_a_proven_fit_in_a_window_names_what_says_that_one_exists(law):
+    model = getattr(sp, law).fit([3, 5, 8, 9, 14], how="MPS", tl=2, tr=20)
+    check = model.maximum_check()
+    assert check.status == "proven" and check.maximum_exists
+    assert check.exists_theorem.startswith(f"{PAGE}: Theorem 6; proofs/")
+    assert "Best answer exists : yes, proven" in str(model.solution)
+    assert "argued" not in str(check)

@@ -124,6 +124,9 @@ class HasOptima:
     _optima_proven: "OptimaCount | None" = None
     #: Whether a count showed that the fit is at none of its optima
     _fit_at_none: bool = False
+    #: Whether a model is saved with the number that was worked out already,
+    #: and no proof is made for it: where that is slow beside the rest
+    _saves_what_it_knows: bool = False
     #: Whether the parameters were set by hand before the model was saved
     _was_changed: bool = False
 
@@ -150,12 +153,14 @@ class HasOptima:
         return self._optima_proven if _is_proven(self._optima_proven) else None
 
     def _number_of_optima(self) -> "int | None":
-        if self.maximum in (_NO_LIKELIHOOD, _AT_NONE):
+        if self.maximum == _AT_NONE:
             return None
         if self._one_optimum_by():
             return 1
         known = self._remembered()
-        return self._n_optima if known is None else known.number
+        if known is not None:
+            return known.number
+        return None if self.maximum == _NO_LIKELIHOOD else self._n_optima
 
     def _other_optima(self) -> "list[Optimum]":
         # (from the fit, or where that is at none from the best of them)
@@ -184,12 +189,20 @@ class HasOptima:
         if changed(self) or not self._is_as_fitted():
             return {"optima": {"number": None, "how": "changed"}}
         try:
-            number, known = self._number_of_optima(), self._known_optima()
+            if self._saves_what_it_knows:
+                known = self._remembered()
+                if known is None:
+                    known = OptimaCount(self._n_optima, "at least", "")
+                number = known.number
+            else:
+                number, known = self._number_of_optima(), self._known_optima()
         except Exception:
             return self._others_to_save()
         entry = self._others_to_save()
         if number is None:
             return entry
+        # (how close a fit by moments came is not saved)
+        again = again and self.maximum != _NO_LIKELIHOOD
         asked_again = again and bool(self._one_optimum_by())
         if self._n_optima is not None or not asked_again:
             entry["optima"] = {"number": number, "how": known.how}

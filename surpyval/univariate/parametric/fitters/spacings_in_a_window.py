@@ -45,9 +45,10 @@ class Windowed(NamedTuple):
     """The parameters of the highest peak found, the log of the product of
     spacings there, the most that this can be higher anywhere (``None`` where
     that is not shown), the other peaks, and whether the search for it
-    ``passed`` its checks, with the ``theorem`` that ``gap`` is by. Or, where
-    there is no highest point: ``towards``, the law that the product keeps
-    rising towards, with the log of its own product."""
+    ``passed`` its checks, with the ``theorem`` that ``gap`` is by and the one
+    that says that there is a highest. Or, where there is no highest point:
+    ``towards``, the law that the product keeps rising towards, with the log of
+    its own product."""
 
     params: npt.NDArray
     log_product: float
@@ -56,6 +57,7 @@ class Windowed(NamedTuple):
     passed: bool = True
     towards: "str | None" = None
     theorem: str = ""
+    exists_theorem: str = ""
 
 
 #: That the product is the likelihood of the made up rows
@@ -196,6 +198,8 @@ def solve_in_a_window(
     """
     if family_of(dist) not in _FAMILIES:
         return None
+    from surpyval.utils.maximum_check import asked, existence
+
     from .._existence import theorem_of_fit
     from ._truncated_maximum import limit_to_beat
     from .mle import asked_for
@@ -224,6 +228,10 @@ def solve_in_a_window(
     if fit is None or not (passed or fit.maximum == "unverified"):
         return None
     by = "" if fit.maximum_gap is None else theorem_of_fit(fit)
+    there = existence(fit) if by else None
+    there_is = ""
+    if there is not None and there.exists:
+        there_is = there.theorem or asked(fit).theorem
     return Windowed(
         np.asarray(fit.params, dtype=float),
         -float(fit._neg_ll),
@@ -231,4 +239,5 @@ def solve_in_a_window(
         tuple(fit.other_peaks),
         passed,
         theorem=f"{_THEOREM}; {by}" if by else "",
+        exists_theorem=f"{_THEOREM}; {there_is}" if there_is else "",
     )

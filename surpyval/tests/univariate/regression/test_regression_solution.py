@@ -118,6 +118,7 @@ def test_an_exponential_seen_late_has_one_once_that_is_read(monkeypatch):
     assert count.theorem == f"{page}: Corollary 13; {page}: Theorem 8"
     assert model.to_dict()["optima"]["theorem"] == count.theorem
     monkeypatch.setattr(_optima, "is_read", lambda t: t != new and was(t))
+    model._optima_proven = None
     assert model.solution.count_optima().how == "at least"
     # (nor with a unit known only to have failed)
     c = [0, 0, -1, 0, 0, 1, 0, 0]
@@ -173,6 +174,11 @@ def test_it_is_saved_and_forgotten_when_changed(three):
 
 def test_one_known_by_a_theorem_is_so_when_it_is_read_back():
     model = sp.WeibullPH.fit(X, Z, **SOME)
+    # (no proof is made to save a model)
+    assert "optima" not in model.to_dict()
+    unasked = type(model).from_dict(model.to_dict()).solution.count_optima()
+    assert unasked[:2] == (1, "at least")
+    model.solution.count_optima()
     back = type(model).from_dict(json.loads(json.dumps(model.to_dict())))
     count, again = (m.solution.count_optima() for m in (model, back))
     assert again[:2] == count[:2] == (1, "exactly")

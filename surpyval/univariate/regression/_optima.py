@@ -284,11 +284,17 @@ def _one_row(model: Any, Z: Any, needed: bool) -> Any:
 class HasOptimaMixin(HasOptima):
     """What ``model.solution`` asks a parametric regression of its optima."""
 
+    _saves_what_it_knows = True
+
     def _one_optimum_by(self) -> str:
         return "" if self.maximum in _NO_PEAK else one_at_most(self)
 
     def _known_optima(self) -> OptimaCount:
-        return known_of(self)
+        known = known_of(self)
+        if known.theorem and self._is_as_fitted():
+            # (remembered, and saved)
+            self._optima_proven = known
+        return known
 
     def _compare_optima(
         self, at: "npt.ArrayLike | None", Z: Any = None

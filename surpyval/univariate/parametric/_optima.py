@@ -27,6 +27,7 @@ from surpyval.utils.theorems import is_read, theorems_in
 from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.weights import mean_weight
 
+from ._other_measures import check_moments
 from ._other_peaks import LEVEL, OtherPeak, warn_of_a_near_one
 from .fitters._curve_count import FAMILIES, count, is_at_none, missing, places
 from .fitters._one_curve import curve_of, follow, member_at, params_at
@@ -88,7 +89,8 @@ def one_at_most(model: Any) -> str:
         return ""
     if measure_of(model) != "likelihood":
         # (the others are of its peaks)
-        return _of_spacings(model) if is_read(_SPACINGS) else ""
+        found = _of_spacings(model) or _of_moments(model)
+        return found if is_read(found) else ""
     name = type(model.dist).__name__
     model._ensure_surv_data()
     data = model.surv_data
@@ -113,6 +115,27 @@ def _of_spacings(model: Any) -> str:
     windows = np.any(t[:, 0] > low) or np.any(t[:, 1] < high)
     known = type(model.dist).__name__ in _BY_SPACINGS and not windows
     return _SPACINGS if known and _settled_by_failures(model.data) else ""
+
+
+#: The theorem that just one member has the mean and variance of a sample
+_BY_MOMENTS = {
+    "Weibull_": "proofs/direct_moments_and_spacings: Theorem 1",
+    "LogLogistic_": "proofs/direct_moments_and_spacings: Theorem 3",
+}
+
+
+def _of_moments(model: Any) -> str:
+    """:func:`one_at_most` for a fit by moments that has those of the
+    sample."""
+    theorem = _BY_MOMENTS.get(type(model.dist).__name__, "")
+    if not theorem or measure_of(model) != "MOM":
+        return ""
+    if not _is_plain(model) or model.data is None:
+        return ""
+    x = np.asarray(model.data["x"], dtype=float)
+    if not (np.all(x > 0) and np.min(x) < np.max(x)):
+        return ""
+    return theorem if check_moments(model).status == "proven" else ""
 
 
 def _settled_by_failures(data: Any) -> bool:
@@ -178,7 +201,9 @@ _WITH_RUNNING = {
 
 def _at_a_peak(model: Any) -> bool:
     """Whether ``model`` is a fit by its likelihood, or by spacings, that ended
-    at a peak of that."""
+    at a peak of that, or the one with the moments of the sample."""
+    if measure_of(model) == "MOM":
+        return bool(_of_moments(model))
     measured = measure_of(model) in ("likelihood", "MPS")
     return measured and model.maximum not in _NO_PEAK
 
@@ -186,7 +211,7 @@ def _at_a_peak(model: Any) -> bool:
 def known_of(model: Any) -> OptimaCount:
     """What is known at once of the number of optima, of a fit that ended at
     one."""
-    if not _at_a_peak(model):
+    if not _at_a_peak(model) and model._remembered() is None:
         # (what follows is about peaks)
         return OptimaCount(None, "not known", _not_known(model))
     theorem = one_at_most(model)
@@ -425,7 +450,7 @@ def _late_entry_has_a_best(model: Any) -> bool:
 def _that_there_is_one(model: Any, theorem: str) -> str:
     """The theorem by which the likelihood, which has one peak at most by
     ``theorem``, has a best value; ``""`` where none is known, or read."""
-    if theorem == _SPACINGS:
+    if theorem == _SPACINGS or theorem in _BY_MOMENTS.values():
         # (it says that there is one, and how to work it out)
         return theorem
     if theorem == _WITH_RUNNING["Weibull_"] and _late_entry_has_a_best(model):

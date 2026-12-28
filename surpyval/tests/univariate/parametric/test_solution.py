@@ -391,15 +391,16 @@ def test_a_fit_by_another_measure_says_how_it_was_found(name, how, status):
     said = getattr(sp, name).fit(X, how=how).solution
     # (a fit by spacings can be proven the best of its own measure)
     by_spacings = how == "MPS"
+    one = by_spacings or (name, how) == ("Weibull", "MOM")
     assert said.status == ("verified" if by_spacings else "not applicable")
     lines = str(said).splitlines()
     assert lines[0] == f"Solution of a fit by {how}"
     assert lines[1] == f"  Status             : {status}"
     assert lines[2] == "  Best answer exists : yes, proven"
-    found = "1, and no more by a theorem" if by_spacings else "not known"
+    found = "1, and no more by a theorem" if one else "not known"
     assert lines[-1] == f"  Optima             : {found}"
-    assert (said.count_optima().how == "exactly") == by_spacings
-    assert said.n_optima == (1 if by_spacings else None)
+    assert (said.count_optima().how == "exactly") == one
+    assert said.n_optima == (1 if one else None)
 
 
 @pytest.mark.parametrize("data", [{}, SOME, {"tl": 3}, {"tr": 20}])

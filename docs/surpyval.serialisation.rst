@@ -330,7 +330,9 @@ Keys any model writes when they apply
        ``number``, its own included (``model.solution.n_optima``); ``how``
        that is known (``"exactly"``, ``"at most"`` or ``"at least"``); and the
        ``theorem``, where it is proven. Not written where the data are saved
-       too and the rows say it again. For parameters that were changed after
+       too and the rows say it again, nor for a regression before it was asked
+       for: ``model.solution`` works it out from the data, which a saved
+       regression has not. For parameters that were changed after
        the fit ``number`` is ``null`` and ``how`` is ``"changed"``: nothing is
        then said of their optima. ``fit_at_none`` is ``true`` where a count
        showed that the fit is at none of them.
