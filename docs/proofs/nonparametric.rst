@@ -18,9 +18,8 @@ converge, and `What is not proven`_ which are not.
 and 39 to 41 are also proven in Lean, a program that checks every step of a proof, in
 the files of ``docs/proofs/lean`` in the source repository. So are the ceiling of
 Theorem 19, and that a fit that meets its condition with :math:`a = 1` is a best
-one; and that
-the isotonic regression of Theorem 21 is best, but not that pooling finds it. The
-``README.md`` there says which statement is which theorem, and what of the text round
+one, and that the isotonic regression of Theorem 21 is best, but not that pooling
+finds it. The ``README.md`` there says which statement is which theorem, and what of the text round
 a theorem is left out. Theorems 8, 12 to 17, 20, 22 to 26, 29 to 32, 38 and 42 are
 proven on this page only. What Lean checks is the mathematics, and not that the
 package's code does what the theorems speak of, nor its rounding.
