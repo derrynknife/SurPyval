@@ -1358,7 +1358,12 @@ turnbull_estimator, hr
             seeks
             and offset
             and self._warn_if_offset_at_limit(
-                surv_data, results, model.fitting_info, zi, lfp
+                surv_data,
+                results,
+                # (no search went anywhere in a direct solution)
+                model.fitting_info if "res" in results else {},
+                zi,
+                lfp,
             )
         ):
             warning = None
