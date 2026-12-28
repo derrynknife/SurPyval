@@ -44,7 +44,7 @@ from autograd.numpy.numpy_boxes import ArrayBox
 from autograd.numpy.numpy_vjps import unbroadcast_f
 from autograd.scipy.special import betaln as _ag_betaln
 from autograd.scipy.special import gammaln as _ag_gammaln
-from autograd.tracer import getval
+from autograd.tracer import getval, isbox
 from scipy.special import betainc as _sc_betainc
 from scipy.special import betaincc as _sc_betaincc
 from scipy.special import digamma as _sc_digamma
@@ -997,6 +997,22 @@ def _lngamma1p(a: npt.NDArray) -> npt.NDArray:
         series = c + a_s * series
     series = a_s * (-_EULER + a_s * series)
     return np.where(small, series, _sc_gammaln(1.0 + np.where(small, 1.0, a)))
+
+
+def log_gamma_1p(a: Boxable) -> Boxable:
+    """:func:`_lngamma1p` of an ``a`` above 0, in autograd numpy."""
+    value = a
+    while isbox(value):
+        value = getval(value)
+    small = np.asarray(value, dtype=float) < _LNGAMMA1P_SERIES
+    a_s = anp.where(small, a, 0.0)
+    series: Any = 0.0
+    for c in _LNGAMMA1P_COEFFS[::-1]:
+        series = c + a_s * series
+    series = a_s * (a_s * series - _EULER)
+    return anp.where(
+        small, series, _ag_gammaln(1.0 + anp.where(small, 1.0, a))
+    )
 
 
 #: The most terms of ``_beta_series_log``; it is used where b x < a + 1,

@@ -197,6 +197,8 @@ with equality exactly when there is a single death/failure at that time (:math:`
 
 In the worked example the survival at time 1 (two tied failures among seven) is 0.714, 0.734 and 0.751 respectively. The Fleming-Harrington and Nelson-Aalen estimates are particularly useful for small samples, see [FH]_.
 
+Which of them is right on average where failures are tied, and of what (the cumulative hazard or the reliability), and what the Fleming-Harrington has from each of the other two, is worked out with proofs in :doc:`Theorems 33 to 42 </proofs/nonparametric>`.
+
 The variance of :math:`\hat{H}` uses the same tie-splitting as the estimator,
 
 .. math::

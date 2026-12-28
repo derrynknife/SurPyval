@@ -26,6 +26,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 from surpyval.utils.autograd_gamma_compat import gammainc as agammainc
 from surpyval.utils.autograd_gamma_compat import gammainccln as agammainccln
 from surpyval.utils.autograd_gamma_compat import gammaincln as agammaincln
+from surpyval.utils.autograd_gamma_compat import log_gamma_1p
 from surpyval.utils.saddle_point import (
     LARGE_SHAPE,
     gamma_logs_large,
@@ -35,7 +36,13 @@ from surpyval.utils.saddle_point import (
 from surpyval.utils.surpyval_data import SurpyvalData
 
 from .._moments import power_product
-from ._stable import on_support, positive_or_one, power_at_zero
+from ._stable import (
+    _value,
+    log1mexp,
+    on_support,
+    positive_or_one,
+    power_at_zero,
+)
 
 #: The standard-Gamma time past which (and past ``a + 2 sqrt(a) + 1``)
 #: the hazard is taken from the continued fraction (``Gamma_.hf``), which
@@ -346,6 +353,36 @@ def _polish_large_shape(y: Any, alpha: Any, p: Any, lower: Any) -> Any:
     return y_arr if y_arr.ndim else float(y_arr)
 
 
+#: Below this rate times age (the least number with all its digits) the
+#: tails are taken from its log (``_next_to_0``).
+_LEAST = float(onp.finfo(float).tiny)
+
+
+def _next_to_0(x: Any, alpha: Any, beta: Any, y: Any) -> Any:
+    """Which of the ages ``x`` are so near 0 that ``y``, their product with
+    the rate ``beta``, has lost its digits or is 0 though they are not;
+    ``None`` where none is, as in all but the most extreme data. ``F`` need
+    not be small there: at a shape of 0.003 it is 0.13 at 1e-300."""
+    y_v = _value(y)
+    if not y_v.size or y_v.min() >= _LEAST:
+        return None
+    near = (y_v < _LEAST) & (_value(x) > 0) & (_value(beta) > 0)
+    if not onp.any(near):
+        return None
+    return near & onp.ones(onp.shape(_value(alpha)), dtype=bool)
+
+
+def _log_ff_next_to_0(x: Any, alpha: Any, beta: Any, near: Any) -> Any:
+    r""":math:`\ln F = \alpha (\ln \beta + \ln x) - \ln \Gamma(1 + \alpha)`
+    at the ages ``near`` 0 (:func:`_next_to_0`), where the rest of the series,
+    :math:`1 - \beta x \alpha / (\alpha + 1) + \cdots`, is 1; and -1 at the
+    others."""
+    none = onp.zeros(near.shape)
+    x, a, b = (np.where(near, v + none, 1.0) for v in (x, alpha, beta))
+    log_ff = a * (np.log(b) + np.log(x)) - log_gamma_1p(a)
+    return np.where(near, log_ff, -1.0)
+
+
 #: The bits by which ``y`` or ``alpha`` outgrows the other for the first
 #: term of a tail to hold to 50 digits (``_mp_log_tail``).
 _MP_APART = 200
@@ -633,7 +670,13 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
         array([0.32332358, 0.76189669, 0.9380312 , 0.98624603, 0.9972306 ])
         """
         x = np.array(x)
-        return agammainc(alpha, beta * x)
+        y = beta * x
+        near = _next_to_0(x, alpha, beta, y)
+        if near is None:
+            return agammainc(alpha, y)
+        log_ff = _log_ff_next_to_0(x, alpha, beta, near)
+        rest = agammainc(alpha, np.where(near, 1.0, y))
+        return np.where(near, np.exp(log_ff), rest)
 
     def df(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""
@@ -1070,10 +1113,22 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
         return _mp_log_tail(alpha, beta * x, upper=True)
 
     def log_ff(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
-        return agammaincln(alpha, beta * x)
+        y = beta * x
+        near = _next_to_0(x, alpha, beta, y)
+        if near is None:
+            return agammaincln(alpha, y)
+        log_ff = _log_ff_next_to_0(x, alpha, beta, near)
+        rest = agammaincln(alpha, np.where(near, 1.0, y))
+        return np.where(near, log_ff, rest)
 
     def log_sf(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
-        return agammainccln(alpha, beta * x)
+        y = beta * x
+        near = _next_to_0(x, alpha, beta, y)
+        if near is None:
+            return agammainccln(alpha, y)
+        less = -_log_ff_next_to_0(x, alpha, beta, near)
+        rest = agammainccln(alpha, np.where(near, 1.0, y))
+        return np.where(near, log1mexp(less, np.log(less))[0], rest)
 
     def mpp_y_transform(self, y: npt.NDArray, *params: Boxable) -> Boxable:
         alpha = params[0]

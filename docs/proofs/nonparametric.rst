@@ -216,6 +216,279 @@ of 1 is excluded. :math:`\blacksquare`
 
 Where nobody is at risk in a state its chances are free.
 
+What the Nelson-Aalen and Fleming-Harrington estimates are the answer to
+------------------------------------------------------------------------
+
+By Theorem 6 neither is the most likely distribution. Each is the answer to another question. This section
+says to which. The estimates and most of what follows are known; the names are from memory and not looked up: Nelson (1969, 1972), Altshuler (1970),
+Aalen (1978), Johansen (1983), Fleming and Harrington (1984), and Rényi (1953) for Theorem 38. No source is claimed for the bound in Theorem 35 or
+the integral in Theorem 37 (b).
+
+The rows are those of Theorem 6. :math:`H` is a cumulative hazard: :math:`H \ge 0`, never falling, 0 at the start. Nelson and Aalen's
+rises by :math:`d_j / r_j` at each failure time :math:`x_j`, and Fleming and Harrington's by
+
+.. math::
+
+    \frac{1}{r_j} + \frac{1}{r_j - 1} + \dots + \frac{1}{r_j - d_j + 1} ,
+
+for whole numbers :math:`d_j`. (Running units and late entry are in :math:`r_j`; running units can have weights.) As the estimate of the survival each is :math:`e^{-H}`.
+
+**Theorem 33.** (Balance.) *Of the cumulative hazards that rise at the failure times alone, Nelson and Aalen's is the only one that expects, up to every
+failure time* :math:`t`, *as many failures as were seen:*
+
+.. math::
+
+    \sum_i n_i \left[ H(\min(x_i, t)) - H(\min(e_i, t)) \right] = \sum_{i \text{ failed}, \; x_i \le t} n_i .
+
+*Proof.* Let :math:`a_j` be the steps. Unit :math:`i` gains :math:`a_j` where :math:`e_i < x_j \le x_i` and :math:`x_j \le t`. So the left side is
+:math:`\sum_{x_j \le t} r_j a_j`, and the right side :math:`\sum_{x_j \le t} d_j`. They agree at every failure time exactly if :math:`r_j a_j =
+d_j` for every :math:`j`. :math:`\blacksquare`
+
+Agreement in total alone, over the whole time, is not enough to single it out. Nor is it the only one if :math:`H` may rise at other times too.
+
+**Theorem 34.** (The Poisson form.) *For any cumulative hazard* :math:`H`, *as a measure, let a unit add* :math:`e^{-H(e_i, x_i]}` *to the likelihood, and a failure*
+:math:`H\{x_i\}` *besides, each to the power* :math:`n_i`. *Nelson and Aalen's* :math:`H` *makes this highest, on all data. Any other that is as high has the same steps at
+the failure times.*
+
+*Proof.* With :math:`a_j = H\{x_j\}`, :math:`H(e_i, x_i]` is at least the sum of the :math:`a_j` with :math:`e_i < x_j \le x_i`. So the product is at most
+:math:`\prod_j a_j^{d_j} e^{-r_j a_j}`, and equal to it if :math:`H` rises at the failure times alone. By :math:`\log x < x - 1` for :math:`x = a_j r_j / d_j \ne 1`
+each factor is highest at :math:`a_j = d_j / r_j`, and only there. :math:`\blacksquare`
+
+*How it differs from Theorem 6.* There a unit that lives past :math:`x_j` has the factor :math:`1 - h_j`, and one that fails at it :math:`h_j`: the chances of one
+trial for each unit. Here they are :math:`e^{-a_j}` and :math:`a_j e^{-a_j}`, those of a Poisson count of 0 and of 1, as if a unit could fail more than
+once. So this is not the likelihood of the rows under a distribution, and its best answer is not the best distribution. For small steps the two differ little:
+:math:`1 - h` and :math:`e^{-h}` by :math:`h^2 / 2`. No condition on the entries is needed here, as a step of 1 or more leaves :math:`e^{-H}` above 0.
+
+**Theorem 35.** (Order.) *At every time*
+
+.. math::
+
+    S_{KM} \le e^{-H_{FH}} \le e^{-H_{NA}} .
+
+*Without ties, all* :math:`d_j = 1`, *the last two are the same. Up to a time by which* :math:`d_j < r_j` *at every failure time,*
+
+.. math::
+
+    e^{-H_{NA}} - S_{KM} \le e^{-H_{NA}} \sum_{x_j \le t} \frac{d_j^2}{2 r_j (r_j - d_j)} .
+
+*Proof.* Step by step. Each of the :math:`d_j` terms :math:`1 / (r_j - l)` is at least :math:`1 / r_j`. And by the remark after Theorem 6 :math:`\sum_{l <
+d} 1 / (r - l) \le -\log(1 - d / r)`. For the last claim let :math:`x = d_j / r_j < 1`. Then :math:`-\log(1 - x) - x = \sum_{k \ge 2} x^k / k \le \tfrac12 x^2 / (1 - x)`,
+which is :math:`d_j^2 / (2 r_j (r_j - d_j))`. With :math:`g` the sum of these, :math:`S_{KM} \ge e^{-H_{NA}} e^{-g} \ge e^{-H_{NA}} (1 - g)`. :math:`\blacksquare`
+
+**Theorem 36.** (Ties pulled apart.) *Move failures that are tied at one time to times of their own, in any order, so near that no entry, no last sight of a running unit and no
+other failure changes its place among them. Running units last seen at the tied time stay at risk throughout. Then Nelson and Aalen's steps at the new times add to Fleming and Harrington's step at the old one.*
+
+*Proof.* At the first of the :math:`d` new times all :math:`r` are at risk, at the next one fewer, and so on: the steps are :math:`1 / r, 1 / (r - 1), \dots, 1 / (r - d + 1)`. :math:`\blacksquare`
+
+So the choice between the two is a choice of what a tie means. The next theorem says it with averages.
+
+**Theorem 37.** (Averages.) *Let there be finitely many times. At time* :math:`j` *let* :math:`R_j` *units be at risk, however that came about, and let the number* :math:`D_j` *that fail be, given*
+:math:`R_j`, *binomial with the chance* :math:`p_j` *for each. A step with nobody at risk is 0.*
+
+*(a) Failures happen at set times only,* :math:`p_j` *being the hazard at time* :math:`j`. *Then*
+
+.. math:: E \sum_j \frac{D_j}{R_j} = \sum_j p_j \Pr(R_j > 0) .
+
+*(b) Lives are continuous,* :math:`a_j > 0` *of the cumulative hazard goes by in interval* :math:`j`, *so* :math:`p_j = 1 - e^{-a_j}`, *units enter and are withdrawn between the intervals only, and each failure is
+recorded at the end of its interval. Then*
+
+.. math::
+
+    E \sum_j \sum_{l < D_j} \frac{1}{R_j - l} = \sum_j \int_0^{a_j} \Pr(\text{somebody is left when } u \text{ of } a_j \text{ has gone by}) \, du ,
+
+*while* :math:`E (D_j / R_j) \le 1 - e^{-a_j} < a_j`.
+
+*Proof.* (a) Given :math:`R_j = k > 0` the mean of :math:`D_j` is :math:`k p_j`.
+
+(b) Let :math:`A_k` be the mean of :math:`\sum_{l < D} 1 / (k - l)` for a binomial :math:`D` of :math:`k` units with the chance :math:`p`. Give the number at risk one unit more. If :math:`D = l` among the first :math:`k`, the sum for
+:math:`k + 1` units is :math:`\sum_{j < l} 1 / (k - j) + 1 / (k + 1)` where the new unit fails too, and less than that by :math:`1 / (k + 1 - l)` where it does not. So :math:`A_{k + 1} = A_k + \tfrac{1}{k + 1} - (1 - p) \, E
+\tfrac{1}{k + 1 - D}`. As :math:`\binom{k}{l} / (k + 1 - l) = \binom{k + 1}{l} / (k + 1)`, the last term is :math:`(1 - p^{k + 1}) / (k + 1)`, the chance that not all of :math:`k + 1` fail, over :math:`k + 1`. So :math:`A_{k + 1} =
+A_k + p^{k + 1} / (k + 1)`, and :math:`A_k = \sum_{i = 1}^{k} p^i / i`. On the other side, when :math:`u` has gone by, somebody of :math:`k` is left with the chance :math:`1 - (1 - e^{-u})^k`. The integral of this over :math:`[0, a]` is 0 for :math:`k =
+0`, and grows by :math:`\int_0^a (1 - e^{-u})^k e^{-u} du = p^{k + 1} / (k + 1)` from :math:`k` to :math:`k + 1`. The two are the same. For the last claim use (a) and :math:`1 - e^{-a} < a`. :math:`\blacksquare`
+
+So **where failures can only happen at set times, Nelson and Aalen's sum is right on average**, but for the chance that nobody is left. Fleming and Harrington's is then too high: :math:`\sum_{i \le k} p^i / i` for :math:`p`. **Where lives are
+continuous and the ties come from rounding, Fleming and Harrington's is right on average**, but for the same chance, and Nelson and Aalen's too low. With 12 units, all watched from the start and none withdrawn, over three times (worked out exactly):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 20 20 20
+
+   * - 
+     - True sum
+     - Nelson-Aalen
+     - Fleming-Harrington
+   * - Set times, :math:`p_j = 0.25`
+     - 0.75
+     - 0.7500
+     - 0.8629
+   * - Rounded, :math:`a_j = 0.3`
+     - 0.90
+     - 0.7775
+     - 0.8998
+
+**All of this is about the cumulative hazard, and not about the reliability.** In both worlds the true reliability at the times of the ties is :math:`\prod_j (1 - p_j)`, over the times until then;
+where the ties come from rounding, :math:`1 - p_j = e^{-a_j}`. At set times that is not :math:`e^{-\sum p_j}` but less. So there too :math:`e^{-H}` of Nelson and Aalen is too high on average, although its :math:`H` is right on average.
+
+Where every unit is watched from the start and followed to its failure or to the last time, Kaplan and Meier's estimate of the reliability is right on average, exactly: it is the number of units left over :math:`n`, and each is left with the
+chance :math:`\prod_j (1 - p_j)`. By Theorem 35 the other two are nowhere below it, in any sample, and Nelson and Aalen's
+nowhere below Fleming and Harrington's. So on average both are too high or right, and Fleming and Harrington's is no further from the truth than Nelson and Aalen's. With 20 units and four times, :math:`1 - p_j = e^{-0.6}`, the means are (worked out exactly):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 15 15 15 15
+
+   * - Time
+     - 1
+     - 2
+     - 3
+     - 4
+   * - True reliability
+     - 0.549
+     - 0.301
+     - 0.165
+     - 0.091
+   * - Kaplan-Meier
+     - 0.549
+     - 0.301
+     - 0.165
+     - 0.091
+   * - Fleming-Harrington
+     - 0.560
+     - 0.319
+     - 0.186
+     - 0.114
+   * - Nelson-Aalen
+     - 0.641
+     - 0.413
+     - 0.269
+     - 0.179
+
+So where failures happen at set times Nelson and Aalen's is right on average for the *cumulative hazard*, and not for the reliability. This is about averages only: the typical error of one
+estimate is another matter, and with few units and few failures it can be smallest for Nelson and Aalen's reliability.
+
+**Theorem 38.** (Every unit followed to its failure.) *Let* :math:`n` *independent lives have the same continuous distribution, with the cumulative hazard* :math:`\Lambda`, *and let* :math:`X_{(i)}` *be the*
+:math:`i`-*th failure. Then Nelson and Aalen's estimate at it is*
+
+.. math:: \frac1n + \frac{1}{n - 1} + \dots + \frac{1}{n - i + 1} = E \, \Lambda(X_{(i)}) .
+
+*Proof.* :math:`\Lambda` of a life has the chance :math:`e^{-u}` to be above :math:`u`. So :math:`\Lambda(X_{(i)}) > u` exactly if at most :math:`i - 1` of :math:`n` are below :math:`u`, and its mean is :math:`\sum_{l < i} \binom{n}{l} \int_0^\infty (1
+- e^{-u})^l e^{-(n - l) u} du`. With :math:`v = 1 - e^{-u}` the integral is :math:`\int_0^1 v^l (1 - v)^{n - l - 1} dv = l! \, (n - l - 1)! / n!`, and times :math:`\binom{n}{l}` it is :math:`1 / (n - l)`. :math:`\blacksquare`
+
+What Fleming and Harrington's estimate keeps of the other two
+-------------------------------------------------------------
+
+It is the default estimator of ``Turnbull``. The next four theorems say what it has from each of the others, and what it has not. In all of them the :math:`d_j` are whole numbers. No source is claimed for
+Theorems 39 to 41, nor for (a) and (b) of Theorem 42.
+
+**Theorem 39.** (What singles it out.) *Let the step of a cumulative hazard at a failure time be a number* :math:`f(r, d)` *that depends on the number* :math:`r` *at risk and the number* :math:`d` *that fail alone,*
+:math:`1 \le d \le r`. *Let (i)* :math:`f(r, 1) = 1 / r`, *as Nelson and Aalen's without ties, and (ii)* :math:`f(r, d) = f(r, 1) + f(r - 1, d - 1)` *for* :math:`d \ge 2`: *the sum stays the same if one of the tied failures is put just before the others.
+Then* :math:`f` *is Fleming and Harrington's step.*
+
+*Proof.* Use (ii) :math:`d - 1` times: :math:`f(r, d) = f(r, 1) + f(r - 1, 1) + \dots + f(r - d + 1, 1)`, and by (i) this is :math:`\sum_{l < d} 1 / (r - l)`. That sum has (i) and (ii). :math:`\blacksquare`
+
+Kaplan and Meier's step :math:`-\log(1 - d / r)` has (ii) and not (i): it starts from :math:`-\log(1 - 1 / r)`, and is infinite at :math:`d = r`. Nelson and Aalen's :math:`d / r` has (i) and not (ii).
+
+*Recording ages more coarsely.* Let failure times :math:`x_1 < \dots < x_q` all be recorded as :math:`x_q`, and let no unit enter, and no running unit be last seen, from :math:`x_1` until just before :math:`x_q`. Then :math:`r_{j + 1} = r_j - d_j`, and at the one time
+:math:`r_1` are at risk and :math:`d_1 + \dots + d_q` fail. By (ii) the step there is the sum of the :math:`q` steps. So from there on the estimate is what it was. The same is so of Kaplan and Meier's, and not of Nelson and Aalen's. If a unit
+does enter or leave in between, all three can change.
+
+**Theorem 40.** (It never says 0.) *Let there be* :math:`n` *units, that enter at* :math:`m` *different ages in all (*:math:`m = 1` *without late entry). Then at every age*
+
+.. math:: e^{-H_{FH}} \ge e^{-m (1 + 1/2 + \dots + 1/n)} \ge \frac{1}{(e n)^m} ,
+
+*and* :math:`e^{-H_{FH}} \ge e^{-D}` *with* :math:`D` *the number of failures until then.*
+
+*Proof.* Pull the ties apart (Theorem 36). Now each failure adds one over the number at risk at it. From one age of entry to the next nobody comes in, so from one failure to the next the number at risk falls by 1 or more. So there those
+numbers are different whole numbers from 1 to :math:`n`, and what they add is at most :math:`1 + 1/2 + \dots + 1/n \le 1 + \log n`. There are :math:`m` such stretches, the last without an end. And each failure adds at most 1. :math:`\blacksquare`
+
+Kaplan and Meier's is 0 from the first time at which all at risk fail. With late entry that can be early, with most of the units still to come (this is when Theorem 6 has no best answer). By Theorem 35 Nelson and Aalen's estimate is above 0 too, and no lower. Two of the bounds are
+reached: one unit after another, each failing before the next one enters, give :math:`e^{-D}`, and :math:`n` units from the start that all fail give the other.
+
+**Theorem 41.** (More and more units.) *Let there be finitely many times. At time* :math:`j` *let* :math:`R_j` *units be at risk, however that came about, and let the number* :math:`D_j` *that fail be, given* :math:`R_j`, *binomial with the chance*
+:math:`p_j < 1`. *Let the number of units grow, with the times and the* :math:`p_j` *held, so that every* :math:`R_j \to \infty` *in probability. Then, in probability,*
+
+.. math:: S_{KM} \to \prod_j (1 - p_j) , \qquad e^{-H_{FH}} \to \prod_j (1 - p_j) , \qquad e^{-H_{NA}} \to e^{-\sum_j p_j} .
+
+*The last is larger, if some* :math:`p_j > 0`.
+
+*Proof.* Given :math:`R_j = r > 0` the variance of :math:`D_j / R_j` is at most :math:`1 / (4 r)`, so by Chebyshev :math:`D_j / R_j \to p_j`. This gives the first and the last. As :math:`1 / x` falls, comparing the sum with integrals gives for :math:`d < r`
+
+.. math:: \log \frac{r + 1}{r + 1 - d} \le \sum_{l < d} \frac{1}{r - l} \le \log \frac{r}{r - d} ,
+
+and with :math:`r \to \infty` and :math:`d / r \to p_j < 1` both ends go to :math:`-\log(1 - p_j)`. For the last claim, :math:`-\log(1 - p) > p` for :math:`0 < p < 1`. :math:`\blacksquare`
+
+The true reliability is :math:`\prod_j (1 - p_j)`, both where failures happen at set times and where the ties come from rounding, with entries and withdrawals between the intervals only (after Theorem 37). So **with ties whose share does not shrink, Nelson and Aalen's
+reliability does not come to the truth however many units there are, and Fleming and Harrington's does**, as Kaplan and Meier's.
+
+**Theorem 42.** (The error, with every unit followed to its failure.) *Let* :math:`n` *independent lives have the same continuous distribution, with the reliability* :math:`S`, *and none be withdrawn. Let* :math:`H_k = 1 + 1/2 + \dots + 1/k` *and* :math:`H_0 = 0`.
+*At an age at which* :math:`k` *of the units are left, Fleming and Harrington's estimate is* :math:`c_k = e^{H_k - H_n}`, *and Kaplan and Meier's* :math:`k / n`.
+
+*(a) Over the whole curve, for every* :math:`n`,
+
+.. math::
+
+    E \int (S_{KM} - S)^2 \, dF = \frac{1}{6 n} , \qquad E \int (e^{-H_{FH}} - S)^2 \, dF < \frac{1}{6 n} - \frac{0.82}{6 n (2 n + 1)} .
+
+*(b) At an age with the reliability* :math:`0 < s < 1`
+
+.. math:: n^2 \left[ E (e^{-H_{FH}} - s)^2 - E (S_{KM} - s)^2 \right] \to \tfrac14 (1 - s) (1 - 5 s) .
+
+*(c) Of all estimates that depend on* :math:`k` *alone,* :math:`(k + 1) / (n + 2)` *has the smallest mean of the integral in (a),* :math:`1 / (6 (n + 2))`.
+
+*Proof.* The numbers at risk at the failures until then, ties pulled apart, are :math:`n, n - 1, \dots, k + 1`. That gives :math:`c_k`.
+
+*What the integral is.* Let an estimate say :math:`a_k` where :math:`k` units are left. Given :math:`S = s` at an age, :math:`k` is binomial with the chance :math:`s`, and under :math:`dF` the reliability :math:`s` is uniform on 0 to 1. So the mean of the integral is
+
+.. math:: \sum_{k = 0}^{n} \binom{n}{k} \int_0^1 s^k (1 - s)^{n - k} (a_k - s)^2 ds = \frac{1}{n + 1} \sum_{k = 0}^n \left[ (a_k - m_k)^2 + v_k \right] ,
+
+as :math:`(n + 1) \binom{n}{k} s^k (1 - s)^{n - k}` is a beta density, with the mean :math:`m_k = (k + 1) / (n + 2)` and some variance :math:`v_k`. The variance of :math:`s`, :math:`1/12`, is the mean of the :math:`v_k` and the variance of :math:`m_k`, for :math:`k`
+uniform on 0 to :math:`n`, which is :math:`n (n + 2) / 12` over :math:`(n + 2)^2`. So the mean of the :math:`v_k` is :math:`1 / (6 (n + 2))`. This is (c).
+
+*Straight lines.* For :math:`b \ge 0` let :math:`a_k = (k + b) / (n + b)`. Then :math:`a_k - m_k = [(2 - b) k - (1 - b) n + b] / [(n + b)(n + 2)]`. As :math:`k` has the mean :math:`n / 2` and the variance :math:`n (n + 2) / 12`,
+
+.. math:: \sum_k (a_k - m_k)^2 = \frac{n + 1}{(n + b)^2 (n + 2)} \left[ \frac{b^2 (n + 2)}{4} + \frac{(2 - b)^2 n}{12} \right] .
+
+For :math:`b = 0`, Kaplan and Meier's, this is :math:`\frac{n + 1}{3 n (n + 2)}`, and with the mean of the :math:`v_k` the total is :math:`\frac{1}{6 n}`. For :math:`b = \frac12` it is :math:`\frac{n + 1}{(4 n + 2)(n + 2)}`, which is less by :math:`G = \frac{n + 1}{6 n (2 n + 1)}`.
+
+*Fleming and Harrington's is close to the line with* :math:`b = \frac12`. Let :math:`\beta = 1 / (e - 1) = 0.58197 \dots` For :math:`0 \le k \le n`
+
+.. math:: \frac{k + \frac12}{n + \frac12} \le c_k \le \frac{k + \beta}{n + \beta} .
+
+For :math:`c_k` is the product of :math:`e^{-1 / i}` over :math:`i = k + 1, \dots, n`, and the line :math:`b` is that of :math:`(i - 1 + b) / (i + b)`. The first is at least the second exactly if :math:`b \le g(1 / i) + 1` with :math:`g(x) = 1 / (e^x - 1) - 1 / x`.
+This :math:`g` rises for :math:`x > 0`, as its slope is :math:`1 / x^2 - 1 / (4 \sinh^2(x / 2)) > 0`; it goes to :math:`-\frac12` at 0, and :math:`g(1) + 1 = \beta`. So :math:`\frac12 < g(1 / i) + 1 \le \beta`.
+
+*(a)* Let :math:`A_k` be :math:`(k + \frac12) / (n + \frac12) - m_k = (3 k - n + 1) / [2 (n + \frac12)(n + 2)]`, :math:`\delta = \beta - \frac12 < 0.082`, and :math:`\epsilon_k = \delta (n - k) / [(n + \frac12)(n + \beta)]`, the difference of the two lines. Then
+:math:`c_k - m_k = A_k + e_k` with :math:`0 \le e_k \le \epsilon_k`, so
+
+.. math:: \sum_k (c_k - m_k)^2 \le \sum_k A_k^2 + \sum_k \epsilon_k^2 + 2 \sum_{k : A_k > 0} A_k \epsilon_k .
+
+The first sum is Kaplan and Meier's less :math:`G`. The second is :math:`\delta^2 n (n + 1) / [3 (n + \frac12)(n + \beta)^2] < 4 \delta^2 G`. For the third put :math:`u = n - k` and :math:`M = (2 n + 1) / 3`, so that :math:`(3 k - n + 1)(n - k) = 3 u (M - u)`. The sum of
+:math:`u (M - u)` over the whole numbers :math:`0 \le u \le M` is at most :math:`M^3 / 6`: with :math:`M = q + z`, :math:`q` whole and :math:`0 \le z < 1`, it is :math:`q (q + 1)(q + 3 z - 1) / 6`, and :math:`6` times the difference is :math:`q (3 z^2 - 3 z + 1) + z^3 \ge 0`. So the third is at most
+
+.. math:: \frac{\delta}{(n + \frac12)^2 (n + \beta)(n + 2)} \cdot \frac{(2 n + 1)^3}{54} = \frac{2 \delta (2 n + 1)}{27 (n + \beta)(n + 2)} = \frac{16 \delta}{9} \cdot \frac{n (n + \frac12)^2}{(n + \beta)(n + 1)(n + 2)} \, G < \frac{16 \delta}{9} \, G .
+
+Together the last two are below :math:`(4 \cdot 0.082^2 + 16 \cdot 0.082 / 9) \, G < 0.173 \, G`. So the sum is below Kaplan and Meier's by more than :math:`0.82 \, G`. Divide by :math:`n + 1`.
+
+*(b)* Let :math:`a_k = (k + \frac12) / (n + \frac12)`, with :math:`k` binomial. Its mean is :math:`s + \frac12 (1 - s) / (n + \frac12)` and its variance :math:`n s (1 - s) / (n + \frac12)^2`. Kaplan and Meier's has the mean :math:`s` and the variance :math:`s (1 - s) / n`. So :math:`n^2`
+times the difference of the mean squared errors goes to :math:`\frac14 (1 - s)^2 - s (1 - s) = \frac14 (1 - s)(1 - 5 s)`. It is left to show that :math:`c_k` may stand for :math:`a_k`. By the series of the logarithm
+
+.. math:: 0 < \log \frac{i + \frac12}{i - \frac12} - \frac1i \le \frac{C}{i^3} ,
+
+here and below with some number :math:`C`, not always the same. Adding over :math:`i > k`, :math:`0 \le \log(c_k / a_k) \le C / (k + 1)^2`, so :math:`0 \le c_k - a_k \le C / [n (k + 1)]`. Now :math:`(k + 1)^{-2} \le 2 / [(k + 1)(k + 2)]`, whose mean is at most :math:`2 / [(n + 1)(n + 2) s^2]`. So the
+mean of :math:`(c_k - a_k)^2` is at most :math:`C / (n^4 s^2)`, that of :math:`(a_k - s)^2` is at most :math:`C / n`, and by Cauchy and Schwarz the two mean squared errors differ by at most :math:`C / (n^{5/2} s) + C / (n^4 s^2)`. Times :math:`n^2` this goes to 0. :math:`\blacksquare`
+
+*What (a) to (c) say.* The gain in (a) is there with any number of units, and small: worked out, 33% of the error with 1 unit, 9.4% with 5, 5.0% with 10, 1.0% with 50 and 0.05% with 1000. It is a gain over the whole curve and not at each age. By (b), with many units Fleming and Harrington's is the better one at ages with a reliability
+above :math:`\frac15`, and Kaplan and Meier's below it. Worked out on a fine grid, the two change places at one reliability only: 0.183 with 10 units, 0.195 with 50 and 0.1998 with 1000. By (c) neither is the best of all. That :math:`(k + 1) / (n + 2)` is the best is known: Aggarwal (1955), *Some minimax invariant procedures for estimating a
+cumulative distribution function*, from memory and from later papers that cite it, and not read.
+
+*What is not said.* **Theorem 42 is for data without running units and without late entry.** With them nothing is proven here on the error of one estimate, Fleming and Harrington's or another: Theorem 41 is about more and more units, and Theorems 35 to 37 about order and averages.
+
+**Is it the best of both, then?** In these senses, yes. Without ties it is Nelson and Aalen's. With ties it does not depend on how they were pulled apart. Under the conditions of Theorem 41 it comes to the truth with more
+and more units, as Kaplan and Meier's does. And like Nelson and Aalen's it never says that nobody can live longer. It is not the best in every sense. It is not the most likely distribution: where there is one, that is
+Kaplan and Meier's (Theorem 6). Where failures happen at set times its cumulative hazard is on average too high or right, and Nelson and Aalen's is right, but for the chance that nobody is left (Theorem 37). Its reliability is on
+average too high or right where Kaplan and Meier's is right (after Theorem 37). And with many units, all followed to their failure, Kaplan and Meier's has the smaller mean squared error at ages with a reliability below
+:math:`\frac15` (Theorem 42 (b)). With running units or late entry nothing is proven here on the error.
+
 Turnbull with truncation: the setting
 -------------------------------------
 
