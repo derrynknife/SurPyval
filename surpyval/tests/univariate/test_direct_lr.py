@@ -345,6 +345,22 @@ def test_nothing_is_open_where_one_unit_is_known_to_have_failed():
     assert 0 < low[0] < 1e-200 and 1e7 < high[0] < 1e10
 
 
+def test_an_end_that_was_not_shown_is_not_given():
+    """It is left to the searches, alone among the others."""
+    ends = direct._Ends(
+        value=np.array([2.0, 2.0, np.inf]),
+        beyond=np.array([1e-9, 1e-3, 0.0]),
+        at_top=np.zeros(3),
+    )
+    shown = direct._shown(ends)
+    assert shown[0] == 2.0 and np.all(np.isnan(shown[1:]))
+    solved = _solved(surv.Weibull.fit(X))
+    lower, _, left = direct.filled(
+        lambda: solved, CRIT, (True, False), 3, lambda _: (shown, shown)
+    )
+    assert left.tolist() == [False, True, True] and lower[0] == 2.0
+
+
 # -- what is not solved ----------------------------------------------------
 
 
