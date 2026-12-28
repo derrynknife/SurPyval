@@ -238,3 +238,10 @@ def test_the_likelihood_there_is_finite(family):
         assert np.all(np.isposinf(sp.Weibull.hf(ROWS["x"], *params)))
         neg_ll = fitter._neg_ll_of(np.r_[params, theta], data, 0)
     assert 20 < neg_ll < 1000
+
+
+def test_a_search_that_ended_where_no_larger_hazard_is_held():
+    """At a scale near 1e-152 the scales further out are floats still, but
+    their hazards are not: this said "unverified"."""
+    fitter = FrailtyFitter.create(sp.Rayleigh, "lognormal")
+    says_so(*told(lambda: fitter.fit(**ROWS)))

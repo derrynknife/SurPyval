@@ -216,15 +216,18 @@ def ran_off(
     # 1), and the lognormal's but where its variance grows.
     slope = grad(lower)
     limit = float(neg_ll(np.asarray(u, dtype=float))) + _AS_HIGH
+    held = False
     with np.errstate(all="ignore"):
         for theta in (u[-1], u[-1] + _FAR, 0.0):
             start = np.r_[theta, far[free[1:]]]
             if not np.isfinite(lower(start)):
                 continue
+            held = True
             found = minimize(lower, start, jac=slope, method="BFGS")
             if min(float(found.fun), float(lower(start))) <= limit:
                 return True
-    return False
+    # (where no float holds the hazards further out, as above)
+    return not held and bool(np.all(at_entry > _PAST_ALL * units))
 
 
 def warn_ran_off(at_entry: npt.NDArray) -> None:
