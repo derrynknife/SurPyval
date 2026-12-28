@@ -126,3 +126,52 @@ ends of the effect and of the shape are right to 5e-12. Those of the spreads
 are off by up to 2e-2 (15 a side: 2e-4). So holding is safe for the lifetime's
 parameters here, and not for the spreads. Written down, they need no holding:
 1e-12 at every end.
+
+## 5. In the package's own likelihood, numpy only
+
+The nodes written down are one linear solve with a function the package has
+(`_mode_objective` with the survival left out), so they can be put into its
+likelihood as it is (`in_package.py`). They are nodes for the same integral:
+the likelihood is the same, the error of the grid another. Against a finer grid
+(the conformance suite's data, 40 or 80 items; the worst of 5 points at 1 and 2
+standard errors):
+
+| Model | At the fit: today, written (7) | 1 se | 2 se | 2 se, written, more nodes |
+|---|---|---|---|---|
+| value | 1e-10, 4e-12 | 4e-09, 4e-10 | 9e-09, 3e-08 | 15: 6e-14 |
+| slope | 9e-07, 3e-06 | 3e-05, 2e-04 | 5e-04, 4e-03 | 15: 4e-05 |
+| area | 6e-14, 0 | 1e-13, 1e-13 | 2e-11, 5e-07 | 15: 1e-13 |
+| value and slope | 5e-11, 2e-11 | not read (a nan) | 9e-07, 6e-06 | 15: 2e-11 |
+| lag | 2e-11, 6e-12 | 8e-10, 3e-10 | 5e-08, 1e-06 | 15: 8e-13 |
+| diagonal | 7e-11, 4e-12 | 1e-08, 7e-09 | 1e-06, 9e-05 | 13: 1e-07 |
+| spline | 1e-10, 4e-12 | 2e-08, 8e-09 | 3e-06, 1e-03 | 13: 1e-07 |
+| AFT (readings alone) | 5e-11, 5e-11 | 7e-10, 1e-09 | 3e-10, 3e-10 | 13: 6e-14 |
+| late entry | 4e-08, 3e-08 | 1e-06, 5e-07 | 3e-04, 2e-04 | 13: 2e-06 |
+| intervals | 2e-10, 2e-10 | 5e-09, 8e-09 | 3e-08, 3e-08 | 13: 1e-10 |
+| two causes | 3e-09, 1e-09 | 2e-08, 2e-08 | 5e-08, **3e-01** | 13: 1e-05 |
+| AFT, two causes | 1e-09, 1e-09 | 9e-09, 2e-08 | 2e-09, 2e-09 | 13: 2e-13 |
+| two markers | 4e-11, 4e-12 | 5e-09, 2e-09 | 2e-08, 2e-05 | 9: 9e-07 |
+
+Near the fit as good as today's; further out sometimes far worse, so a check is
+needed. The package has one: how far the grid of 5 is from that of 7.
+
+**The nodes alone save little** (`swapped.py`: today's search, the nodes
+written down where 7 and 5 agree to 1e-4). `param_cb` and `cb`: value 40 to 18
+s, 18 to 12 s; two causes 101 to 103 s, 33 to 29 s. The ends agree to 4e-8. One
+likelihood and its slopes are 3 to 5 times quicker (two markers' slopes 1.8),
+but the rest of the search's time stays.
+
+**Newton is what saves** (`newton_in_package.py`): slopes by autograd with the
+nodes held, second slopes by differences of them.
+
+| `marker_effect`, both ends | Here | Today | Apart |
+|---|---|---|---|
+| value | 1.4 s | 34 s | 1e-8 |
+| AFT | 2.0 s | 54 s | 1e-11 |
+| two causes | 4.1 s | 119 s | 4e-8 |
+| spline | 8.2 s | 141 s | 1e-8 |
+| two markers | 37 s | 322 s | 1e-8 |
+
+Three ran at once, on 4 cores. 6 or 7 evaluations an end. The weighted area
+and late entry failed in this trial: Newton stepped to where there is no
+likelihood. It has no such guard, nor one for a fit on an edge.
