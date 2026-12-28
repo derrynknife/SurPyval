@@ -5,7 +5,9 @@ for d in (json.loads(s) for f in sorted(glob.glob('ua/r.*.jl')) for s in open(f)
     if 'whole stretch' not in d.get('err',''): continue
     n+=1; kw,_=case(d['j']); u=d['unit']; R=rows(**kw); R=tuple(v/u if k<4 else v for k,v in enumerate(R)); 
     if not d.get('best'): continue
-    v,a,b=d['best'][0]; e=d['edge']; a=e[0] if abs(a-e[0])<1e-7*(b-a) else a; b=e[1] if abs(b-e[1])<1e-7*(b-a) else b; 
+    v,a,b=d['best'][0]; e=d['edge']
+    if e[1]<=e[0] and b-a<1e-3: continue   # (all agree with one age: narrow laws)
+    a=e[0] if abs(a-e[0])<1e-7*(b-a) else a; b=e[1] if abs(b-e[1])<1e-7*(b-a) else b; 
     if not a<b: continue
     v=float(L(R,a,b)); w=b-a; hi=-1e99
     for q in (1e-3,1e-2,.1,.5):
