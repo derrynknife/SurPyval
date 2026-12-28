@@ -1073,6 +1073,10 @@ v0.37 (unreleased)
 - A likelihood-ratio bound of a truncated fit with three or more free parameters, or of a
   ``PromotionTime`` model, could be given as having no end (0 or infinity) where the
   profile crosses the limit further out. It is now found.
+- ``PromotionTime(Weibull)``: the likelihood-ratio interval on the shape is checked against
+  its profile. The lower bound was often 0, with a warning, where there is one well above:
+  ``fit([2.2, 3.0, 4.7, 6.0, 8.0, 21.6]).param_cb("beta", method="lr")`` gave ``[0, 2.663]``
+  and gives ``[0.666, 2.663]``. An upper bound could be too short with no warning (#2490).
 - A Wald bound of an additive hazards model whose failure rate is close to 0 is no longer
   ``nan`` without a warning, and a quantile bound that has no value says why.
 - A model saved with ``to_dict(with_data=True)`` and read back gives every bound that the
