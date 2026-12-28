@@ -241,7 +241,8 @@ _ENTERED_LATE = dict(
         # (each is compared with a limit of its family, a fit of its own)
         (sp.Weibull, dict(_ENTERED_LATE, offset=True)),
         (sp.LogNormal, dict(x=_DRAWN[:20], offset=True)),
-        (sp.Gamma, dict(x=_DRAWN[:20], offset=True)),
+        # (the first 20 are refused: no offset gives a Gamma of them a peak)
+        (sp.Gamma, dict(x=_DRAWN[40:], offset=True)),
         (sp.LogLogistic, dict(x=_DRAWN[:20], offset=True)),
         (sp.BirnbaumSaunders, dict(x=_DRAWN[:20], offset=True)),
         (sp.GeneralizedGamma, dict(x=_DRAWN[:30], offset=True)),
