@@ -31,9 +31,11 @@ from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
+from scipy.optimize import brentq
 
 from . import _expo_weibull_maximum as _expo
 from . import _generalized_gamma_censored as _gamma
+from ._power_law_limit import EXPO_WEIBULL, GENERALIZED_GAMMA, Cut, cut_off
 from ._shape_profile import Law, Rows, Scaled, climb, scaled, terms
 
 Array = npt.NDArray
@@ -45,7 +47,9 @@ SURE = 1e-6
 _STEP = 1e-4
 #: Newton's steps, the rounds of a better start, how often the shapes are
 #: cut, and the most shapes in a ceiling
-_NEWTON, _STARTS, _CUTS, _MOST = 40, 4, 8, 6_000
+_NEWTON, _STARTS, _CUTS, _MOST = 40, 4, 8, 15_000
+#: The most shapes times rows, and the rounds for an age at a limit law
+_WORK, _ROUNDS = 2_000_000, 12
 
 
 class _Family(NamedTuple):
@@ -56,14 +60,39 @@ class _Family(NamedTuple):
     #: parameter from the shape of the ceiling
     shape: int
     of_shape: Callable[[float], float]
+    #: For each of the power laws cut off that the family tends to: whether it
+    #: is that of the reversed ages, and the numbers of its small shapes
+    limits: tuple[tuple[bool, Any], ...]
+    #: ``settled`` of the ceiling, from one number for each of these
+    settled: Callable[[list[float]], Any]
+    #: The shape of the ceiling at a small ``k``, for each of these
+    small: tuple[Callable[[float], float], ...]
+    #: More for the ceiling
+    more: dict[str, Any]
 
 
 _FAMILIES = {
     "ExpoWeibull_": _Family(
-        _expo.LAW, _expo.member, _expo.ceiling, 2, lambda s: float(np.exp(s))
+        _expo.LAW,
+        _expo.member,
+        _expo.ceiling,
+        2,
+        lambda s: float(np.exp(s)),
+        ((False, EXPO_WEIBULL),),
+        lambda k: k[0],
+        (lambda k: float(np.log(k)),),
+        {},
     ),
     "GeneralizedGamma_": _Family(
-        _gamma._LAW, _gamma.member, _gamma.ceiling, 2, float
+        _gamma._LAW,
+        _gamma.member,
+        _gamma.ceiling,
+        2,
+        float,
+        ((False, GENERALIZED_GAMMA), (True, GENERALIZED_GAMMA)),
+        lambda k: (k[0], k[1]),
+        (lambda k: float(k**-0.5), lambda k: -float(k**-0.5)),
+        {"furthest": 1e5},
     ),
 }
 
@@ -241,12 +270,14 @@ class Region:
         level: float,
         start: tuple[Array, float],
         between: tuple[float, float],
+        limits: bool = False,
         cuts: int = _CUTS,
     ) -> tuple[bool, tuple[Array, float] | None]:
         """Whether no allowed member with a shape in ``between`` has ``psi``
         at or above ``top`` at the age ``y``, shown from the member and the
         multiplier of ``start``; and where one has, that member and its
-        multiplier."""
+        multiplier. With ``limits`` the small shapes are bounded by the laws
+        that the family tends to there."""
         at, m = start
         family = self.family
         if m > 0:
@@ -257,8 +288,18 @@ class Region:
         within = target - float(t.value[0] + t.error[0])
         if not within > 0:
             return False, None
+        more = dict(family.more)
+        if limits:
+            laws = [self._law(rows, i) for i in range(len(family.limits))]
+            more["settled"] = family.settled(
+                [
+                    v.settled if v is not None and v.high < target else 0.0
+                    for v in laws
+                ]
+            )
+        most = min(_MOST, _WORK // (sum(map(len, rows)) // 2 + 1))
         found = family.ceiling(
-            rows, tuple(at), target, within, _MOST, between=between
+            rows, tuple(at), target, within, most, between=between, **more
         )
         if found.highest is not None:
             return True, None
@@ -299,7 +340,7 @@ class Region:
             halves = [(start, (between[0], cut)), (own, (cut, between[1]))]
         for one, part in halves[::-1]:
             shown, better = self._none_above(
-                asked, y, top, level, one, part, cuts - 1
+                asked, y, top, level, one, part, limits, cuts - 1
             )
             if not shown:
                 return False, better
@@ -332,7 +373,131 @@ class Region:
                         break
                     first = better[0][None], [better[1]], sd
                     end = self._newton(asked, level, first, end.y, value)
+                if np.isnan(out[i]) and asked.y is not None:
+                    out[i] = self._at_a_limit(
+                        asked, level, float(y[i]), float(of_hat[i]), value
+                    )
         return out
+
+    # -- where a law that the family tends to is the end
+
+    def _law(self, rows: Rows, i: int) -> Cut | None:
+        """The best of the power laws cut off, of the ``i``-th kind."""
+        mirrored, small = self.family.limits[i]
+        return cut_off(rows.mirrored() if mirrored else rows, small)
+
+    def _of_law(self, asked: _Asked, i: int, law: Cut, y: float) -> tuple:
+        """What is bounded, at the age ``y``, and its slope in ``y``."""
+        mirrored = self.family.limits[i][0]
+        w = law.rate * ((-y if mirrored else y) - law.cut)
+        way = -law.rate if mirrored else law.rate
+        if not w < 0:
+            return (-np.inf if asked.alive != mirrored else 0.0), 0.0
+        if asked.alive == mirrored:
+            return w, way
+        return float(np.log(-np.expm1(w))), way / float(np.expm1(-w)) * -1.0
+
+    def _limit_end(
+        self,
+        asked: _Asked,
+        level: float,
+        y: float,
+        i: int,
+        about: float | None = None,
+    ) -> tuple[float, float, Cut] | None:
+        """The greatest ``psi`` at ``y`` of the power laws of the ``i``-th
+        kind that the level allows, its multiplier (``about`` this, if it is
+        given) and its law."""
+        kept: dict[float, Any] = {}
+
+        def over(log_m: float) -> float:
+            m = float(np.exp(log_m))
+            law = self._law(self._with(asked, y, m), i)
+            if law is None:
+                return np.nan
+            psi = self._of_law(asked, i, law, y)[0]
+            kept[log_m] = psi, m, law
+            return law.value - m * psi - level
+
+        low, high = -6.0, 6.0
+        if about is not None:
+            near = float(np.log(about))
+            low, high = near - 0.3, near + 0.3
+        if not over(low) > 0 > over(high):
+            if about is None:
+                return None
+            return self._limit_end(asked, level, y, i)
+        root = brentq(over, low, high, xtol=1e-11, rtol=1e-14)
+        if root not in kept:
+            over(root)
+        return kept[root]
+
+    def _at_a_limit(
+        self,
+        asked: _Asked,
+        level: float,
+        y: float,
+        of_hat: float,
+        value: float | None,
+    ) -> float:
+        """The end where a power law cut off is the furthest that the level
+        allows; ``nan`` where it is not shown to be."""
+        best = None
+        for i in range(len(self.family.limits)):
+            plain = self._law(self.data.rows, i)
+            if plain is None or not plain.value > level:
+                continue
+            age, end = y, None
+            for _ in range(_ROUNDS):
+                about = None if end is None else end[1]
+                end = self._limit_end(asked, level, age, i, about)
+                if end is None or value is None:
+                    break
+                # (the slope of the greatest is that of its law)
+                step = (value - end[0]) / self._of_law(asked, i, end[2], age)[
+                    1
+                ]
+                age += float(np.clip(step, -1.0, 1.0))
+                if abs(step) < 1e-10:
+                    break
+            else:
+                continue
+            if end is None:
+                continue
+            out = end[0] - of_hat if value is None else (age - y)
+            if value is not None and not asked.alive:
+                out = -out
+            if out > 0 and (best is None or out > best[0]):
+                best = out, i, age, end
+        if best is None:
+            return np.nan
+        out, i, age, (psi, m, law) = best
+        top, at_age = psi + SURE * out, age
+        if value is not None:
+            top, at_age = value, age + SURE * (age - y)
+        # A member next to the law
+        k = np.r_[max(law.settled, 1e-5), 1e-4, 1e-3, 1e-2, 0.1]
+        shape = np.array([self.family.small[i](v) for v in k])
+        sign = -1.0 if self.family.limits[i][0] else 1.0
+        size = np.abs(shape) if len(self.family.limits) > 1 else np.ones(5)
+        near = climb(
+            self.family.law,
+            self._with(asked, at_age, m),
+            shape,
+            law.rate * size,
+            sign * law.rate * law.cut * size,
+        )
+        j = int(
+            np.argmax(np.where(np.isfinite(near.value), near.value, -np.inf))
+        )
+        at = np.array([shape[j], near.rho[j], near.a[j]])
+        whole = (-np.inf, np.inf)
+        shown, _ = self._none_above(
+            asked, at_age, top, level, (at, m), whole, True
+        )
+        if not shown:
+            return np.nan
+        return psi if value is None else age
 
     def _furthest(
         self,

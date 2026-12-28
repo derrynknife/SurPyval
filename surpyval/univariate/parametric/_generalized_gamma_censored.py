@@ -446,6 +446,7 @@ def ceiling(
     most: int = _MOST,
     settled: tuple[float, float] = (0.0, 0.0),
     between: tuple[float, float] = (-np.inf, np.inf),
+    furthest: float = 1e3,
 ) -> Ceiling:
     """A number that no member's log-likelihood is above, below ``target``;
     ``start`` is a member ``(Q, rho, a)`` near the best, from which the
@@ -453,7 +454,8 @@ def ceiling(
     ``settled`` are the shapes ``k``, for ``Q > 0`` and for ``Q < 0``, below
     which every member is known to be below ``target`` or a law that no
     member reaches (``_power_law_limit``): they are left out. Only the
-    members with ``Q`` in ``between`` are asked about."""
+    members with ``Q`` in ``between`` are asked about; ``furthest`` is the
+    largest ``|Q|`` tried."""
     units = rows.units
     cuts = (
         cut_off(rows, GENERALIZED_GAMMA),
@@ -560,7 +562,7 @@ def ceiling(
             new[low_end] = s.shape[0] * 1.5
             i = high[~low_end]
             new[~low_end] = sign * np.sqrt(s.shape[i - 1] * s.shape[i])
-            if np.any(np.abs(new) > 1e3) or np.any(
+            if np.any(np.abs(new) > furthest) or np.any(
                 np.abs(new[~low_end] / s.shape[i] - 1) < 1e-3 * first
             ):
                 return result(None)
