@@ -164,6 +164,11 @@ def with_small_windows(
     # (a failure's own chance has underflowed there: its density is not
     # that of a point with nothing below it, e^(5e11))
     found["z"][onp.isneginf(found["z"]) & (dim["c"] == 0)] = onp.nan
+    # (nor has one whose hazard is no float: its own log density, no float
+    # either, does not outweigh the copula's at the last score)
+    none = ~(onp.asarray(dim["logf"]) > onp.log(1e-300) + 1e-9)
+    none &= onp.isposinf(found["z"]) & (dim["c"] == 0)
+    found["z"][none] = onp.nan
     return {**dim, "small": rows, "windows": found}
 
 
