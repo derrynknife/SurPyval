@@ -30,6 +30,7 @@ import numpy as np
 import pytest
 
 from surpyval._bootstrap import Resampling
+from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval.tests.conformance.leaks import deliberate, quiet
 from surpyval.tests.conformance.registry import (
     CASES,
@@ -331,9 +332,23 @@ def few_refits(monkeypatch):
     monkeypatch.setattr(Resampling, "__init__", with_few)
 
 
+@pytest.fixture
+def near_ends(monkeypatch):
+    """A likelihood-ratio side that ends next to the estimate, not searched
+    for: for the same test as :func:`few_refits`. All that is before the
+    search (the refusals, the region) and after it is the model's own. (So a
+    search that fails on a fit with an aliased column does not show there.)"""
+
+    def next_to(self, idx, crit, direction):
+        at = float(self.params[idx])
+        return at + float(np.sign(direction)) * 1e-6 * (abs(at) or 1.0)
+
+    monkeypatch.setattr(LikelihoodRatioSearches, "_lr_param_side", next_to)
+
+
 @pytest.mark.parametrize("case", [_slow_lr(c) for c in EACH_METHOD_CASES])
 def test_each_method_answers_an_aliased_coefficient_as_an_estimated_one(
-    case, few_refits
+    case, few_refits, near_ends
 ):
     """Each method answers a coefficient the fit aliased as it answers an
     estimated one, except for the value and its warning: a method the

@@ -160,9 +160,7 @@ def test_the_share_of_units_that_all_ran_past_the_last_failure():
     assert model.lfp_p == pytest.approx(0.75, rel=1e-12)
 
 
-def test_what_is_refused_or_searched_is_as_it_was():
-    with pytest.raises(ValueError, match="does not support censored"):
-        sp.Uniform.fit([3, 5, 9, 12], c=[0, 0, 0, 1])
+def test_what_is_searched_is_as_it_was():
     # an end held inside the failures: no likelihood, and the fit says so
     with pytest.warns(UserWarning, match="MLE Failed"):
         sp.Uniform.fit([3, 5, 9], fixed={"a": 4.0})

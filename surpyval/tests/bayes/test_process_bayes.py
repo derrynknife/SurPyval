@@ -416,7 +416,14 @@ def test_a_gauge_fit_is_saved_and_loaded(gauged):
 # ---------------------------------------------------------------------------
 # Stress profiles (a StepSchedule as Z)
 # ---------------------------------------------------------------------------
-@pytest.fixture(scope="module", params=["wiener", "gamma"])
+@pytest.fixture(
+    scope="module",
+    # (each on one worker, for what its tests share)
+    params=[
+        pytest.param(kind, marks=pytest.mark.xdist_group(f"process-{kind}"))
+        for kind in ("wiener", "gamma")
+    ],
+)
 def stressed(request):
     kind = request.param
     t, y, i = _readings(kind, units=6)
@@ -425,6 +432,59 @@ def stressed(request):
     y = np.where(i < 3, y, y * np.exp(0.5))
     fitter = WienerProcess if kind == "wiener" else GammaProcess
     return fitter.fit_bayes(t, y, i, threshold=100, Z=Z)
+
+
+class LivesKept:
+    """What ``ProcessLife`` works out at every posterior point, kept from one
+    question to the next, as the tests below ask for the same many times: a
+    function of the process, the points, the stress, the level it starts at
+    and the times alone, all of them in the key. Every median, quantile and
+    search over the points is made in full."""
+
+    def __init__(self):
+        self.kept, self.held = {}, {}
+
+    def use(self, monkeypatch):
+        begin = ProcessLife.__init__
+
+        def init(life, target, theta, Z, start):
+            begin(life, target, theta, Z, start)
+            if isinstance(Z, sp.StepSchedule):
+                Z = self._name(Z)
+            elif Z is not None:
+                Z = np.asarray(Z, dtype=float).tobytes()
+            points = life.theta.tobytes()
+            life.asked = (self._name(target), points, Z, start)
+
+        monkeypatch.setattr(ProcessLife, "__init__", init)
+        for name in ("sf", "ff", "quantile", "mean"):
+            monkeypatch.setattr(ProcessLife, name, self._keeping(name))
+
+    def _name(self, thing):
+        """The id of ``thing``, which is held so that no other gets it."""
+        self.held[id(thing)] = thing
+        return id(thing)
+
+    def _keeping(self, name):
+        work = getattr(ProcessLife, name)
+
+        def ask(life, *at):
+            kept = self.kept.setdefault((name, *life.asked), {})
+            arrays = [np.asarray(v, dtype=float) for v in at]
+            key = tuple((v.shape, v.tobytes()) for v in arrays)
+            if key not in kept:
+                kept[key] = work(life, *at)
+                kept[key].flags.writeable = False
+            return kept[key]
+
+        return ask
+
+
+@pytest.fixture(scope="module", autouse=True)
+def lives_kept():
+    with pytest.MonkeyPatch.context() as patched:
+        LivesKept().use(patched)
+        yield
 
 
 PROFILE = sp.StepSchedule.from_changepoints([0, 60, 120], [1.0, 2.0, 1.5])

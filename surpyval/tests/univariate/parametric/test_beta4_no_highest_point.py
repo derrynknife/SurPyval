@@ -9,8 +9,12 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests._helpers import keeping_likelihoods
 from surpyval.univariate.parametric import optimised_fit
 from surpyval.utils.no_maximum import state_of_checks
+
+#: (Most of these tests' time is that of the likelihood)
+likelihoods_kept = keeping_likelihoods()
 
 
 def lives(running):

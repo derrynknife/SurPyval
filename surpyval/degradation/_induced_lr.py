@@ -68,6 +68,7 @@ from surpyval.univariate.regression._likelihood_ratio import LikelihoodRegion
 from surpyval.utils.linalg import (
     finite_lstsq,
     finite_pinv,
+    finite_svd,
     psd_floor,
     scale_free_hessian,
 )
@@ -824,7 +825,7 @@ def _finished(
                 return share * fit.neg_ll_grad(at) - slope(at)
 
             # (the directions along the edge, and the curvatures in them)
-            along = np.linalg.svd(back[None, :])[2][1:].T
+            along = finite_svd(back[None, :])[2][1:].T
             bend = scale.T @ _slopes_of(both, theta) @ scale
             values, vectors = np.linalg.eigh(along.T @ bend @ along)
             rise = vectors.T @ (along.T @ out)

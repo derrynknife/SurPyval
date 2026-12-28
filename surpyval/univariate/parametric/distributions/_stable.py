@@ -18,6 +18,7 @@ from collections.abc import Callable
 from typing import Any
 
 import autograd.numpy as np
+import numpy as onp
 from autograd.extend import defjvp, defvjp, primitive
 from autograd.tracer import getval, isbox
 from scipy.special import erfcx as _sc_erfcx
@@ -38,6 +39,9 @@ _HUGE = float(np.finfo(float).max)
 # autograd takes of its log divide by its square, and those of a density's
 # power, beta - 1, by up to its cube, which is 0 to a floating-point number.
 _SMALL_RATIO = 1e-100
+# Above this z, z^2 e^z, of which the second derivatives of e^z are made, is
+# next to the largest number (exp_without_end).
+_STEEP = 690.0
 
 
 def _value(x: Any) -> Any:
@@ -47,17 +51,31 @@ def _value(x: Any) -> Any:
     return np.asarray(x, dtype=float)
 
 
+def numpy_for(*values: Any) -> Any:
+    """numpy itself where none of ``values`` is traced, and autograd's
+    otherwise. They are the same functions; autograd's look for a trace in
+    every call, which takes longer than the arithmetic on a few values."""
+    for value in values:
+        if isbox(value):
+            return np
+    return onp
+
+
 def _squares(scale: Boxable) -> bool:
-    """Whether the square of ``scale`` is a normal double. The derivative of
-    ``x / scale`` that autograd takes divides by it: at a scale of 1e-161 it
-    has two digits, and the slope of a likelihood was -0.62 for 0.07."""
+    """Whether the powers of ``scale`` that autograd divides by are normal
+    doubles. In the derivative of ``x / scale`` that is the square: at a scale
+    of 1e-161 it has two digits, and the slope of a likelihood was -0.62 for
+    0.07. In the second derivative it is the fourth power: at a scale of 6e90
+    the second slope of a likelihood was a third too low, and the matrix of
+    them no use for a standard error. (``_at_many`` asks for a scale out of
+    this range alone.)"""
     size = np.abs(_value(scale))
-    return bool(np.all((size > 1e-150) & (size < 1e150)))
+    return bool(np.all((size > 1e-75) & (size < 1e75)))
 
 
 def ratio_power(x: Numeric, scale: Boxable, power: Boxable) -> Boxable:
     r"""
-    :math:`(x / s)^p`, through the logs where the square of :math:`s` cannot
+    :math:`(x / s)^p`, through the logs where the powers of :math:`s` cannot
     be held (:func:`_squares`) or the cube of :math:`x / s`, so that its
     derivatives have their digits, and so that it is not inf where only
     :math:`x / s` overflows.
@@ -97,7 +115,7 @@ def log_ratio(x: Numeric, scale: Boxable) -> Boxable:
     :math:`\ln(x / s)` for :math:`x, s > 0`: the log of the rounded ratio
     where that is a normal double (one rounding, however close
     :math:`x` is to :math:`s`), and :math:`\ln x - \ln s` where the ratio
-    overflows or is below ``_SMALL_RATIO``, or the square of :math:`s`
+    overflows or is below ``_SMALL_RATIO``, or a power of :math:`s`
     under- or overflows (:func:`_squares`).
     """
     if not _squares(scale):
@@ -116,6 +134,20 @@ def log_ratio(x: Numeric, scale: Boxable) -> Boxable:
     )
 
 
+def exp_without_end(z: Boxable) -> Boxable:
+    """``e^z``, whose slopes are 0 where they would pass the largest number.
+    What is made of it there, ``exp(-e^z)``, is 0 with every slope 0, and
+    came out as 0 times inf: a Gumbel's range to 1e4 on ages of 2 to 5, for
+    no end, left its curvature nan (#2515)."""
+    at = onp.asarray(getval(z), dtype=float)
+    past = at > _STEEP
+    if not onp.any(past):
+        return np.exp(z)
+    with onp.errstate(over="ignore"):
+        there = onp.exp(at)
+    return np.where(past, there, np.exp(np.where(past, 0.0, z)))[()]
+
+
 def log1mexp(r: Boxable, log_r: Boxable) -> tuple[Boxable, Boxable]:
     r"""
     :math:`\log(1 - e^{-r})` for :math:`r \geq 0`, and
@@ -126,6 +158,7 @@ def log1mexp(r: Boxable, log_r: Boxable) -> tuple[Boxable, Boxable]:
     the -inf of ``log(-expm1(-r))``. At :math:`r = 0` (``log_r`` -inf)
     both are -inf and 0.
     """
+    np = numpy_for(r, log_r)
     small = log_r < _LOG_SMALL
     if not np.any(small):
         # the common case, without the branches it does not need
@@ -198,7 +231,8 @@ def softplus(z: Boxable) -> Boxable:
     0, not 1/4, at :math:`z = 0`, an age at the very middle of a logistic
     law, and lost its digits beside it (#2364).
     """
-    return np.maximum(z, 0.0) + np.log1p(np.exp(-np.abs(z)))
+    # (a primitive's own values are never traced)
+    return onp.maximum(z, 0.0) + onp.log1p(onp.exp(-onp.abs(z)))
 
 
 # (forward mode too, which the bounds take their gradients by)

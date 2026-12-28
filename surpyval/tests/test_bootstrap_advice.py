@@ -492,7 +492,7 @@ def test_a_uniforms_warning_names_what_it_takes(options, exact, other):
         assert np.isfinite(_quiet(refit.cb, [5.0], method="lr")).all()
 
 
-def test_a_censored_uniform_by_plotting_is_not_sent_to_a_refused_fit():
+def test_a_censored_uniform_by_plotting_is_not_sent_to_a_fit_without_one():
     c = [0] * 9 + [1] * 3
     model = _quiet(sp.Uniform.fit, UNIFORM, c=c, how="MPP")
     said = _said(
@@ -500,5 +500,7 @@ def test_a_censored_uniform_by_plotting_is_not_sent_to_a_refused_fit():
     )
     (text,) = [t for t in said if "inconsistent at a Uniform" in t]
     assert text.endswith("This fit has no bound that needs no refits.")
-    with pytest.raises(ValueError, match="does not support censored"):
-        sp.Uniform.fit(UNIFORM, c=c)
+    # (its maximum-likelihood fit has the estimates alone, #2524)
+    fitted = sp.Uniform.fit(UNIFORM, c=c)
+    with pytest.raises(ValueError, match="only the estimates are known"):
+        fitted.cb([5.0], method="lr")
