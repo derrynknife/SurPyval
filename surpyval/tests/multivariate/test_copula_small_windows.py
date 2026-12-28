@@ -757,3 +757,17 @@ def test_the_two_forms_of_a_t_tail_meet(nu):
     assert (exact[:2] > -700).all() and (exact[2:] < -700).all()
     got = _scores._log_t_tail(nu, log_t)
     np.testing.assert_allclose(got, exact, rtol=1e-12)
+
+
+@pytest.mark.parametrize("name", UNDERFLOWN)
+def test_failures_whose_hazard_overflows_are_no_peak(name):
+    """No window at all: values of 3 to 15 of a Weibull(1, 1e4) have a
+    hazard that is no float, and the copula's density at the last score was
+    e^(5e11) for each."""
+    family = UNDERFLOWN[name][0]
+    x = np.array([[15.0, 8.0], [11.0, 14.6], [3.0, 5.0], [6.5, 9.4], [9, 3.5]])
+    margin = sp.Weibull.from_params([1.0, 1e4])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = family.fit(x, margins=[margin, margin])
+    assert 1e3 < model.neg_ll() < 1e5
