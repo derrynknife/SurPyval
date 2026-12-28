@@ -142,7 +142,12 @@ def with_small_windows(
             out[some] = _score(logs["log_ff"][name], logs["log_sf"][name])
         # (an end with nothing below it, or above it)
         beyond = onp.abs(out) >= Z_CAP
-        return onp.where(beyond, onp.sign(out) * onp.inf, out)
+        out = onp.where(beyond, onp.sign(out) * onp.inf, out)
+        if name == "z":
+            # (a failure's own chance has underflowed there: its density is
+            # not that of a point with nothing below it, e^(5e11))
+            out[onp.isneginf(out) & (dim["c"] == 0)] = onp.nan
+        return out
 
     def functions(at: npt.NDArray) -> Any:
         """The margin's functions as ``log_window`` calls them, for the
