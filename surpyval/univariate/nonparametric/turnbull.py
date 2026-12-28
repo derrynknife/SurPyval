@@ -1433,7 +1433,7 @@ def _turnbull(
             out = _by_those_that_tell((x, c, n, t), w, estimate, read, kept)
     said = out.pop("_warning")
     unseen = ~kept & (_window_chances(read, out["R"]) <= _LEFT_BEFORE)
-    if unseen.any():
+    if any_truncated and not kept.all():
         said.update(_as_of_all_rows(out, read, n, unseen))
     _warn_fit(**said)
     return out
@@ -1466,24 +1466,32 @@ def _window_chances(read: _Read, R: npt.NDArray) -> npt.NDArray:
 def _as_of_all_rows(
     out: dict, read: _Read, n: npt.NDArray, unseen: npt.NDArray[np.bool_]
 ) -> dict:
-    """What a fit says of its maximum where its curve, that of the other rows,
-    gives the windows of the rows ``unseen`` no chance: put in ``out``, and
-    returned for the warning.
+    """What a fit says of its maximum where rows were left out of its curve:
+    put in ``out``, and returned for the warning. The curve gives the windows
+    of the rows ``unseen`` no chance.
 
-    A row whose range fills its window has a chance of 1 under every curve
-    that gives the window some, and says nothing of those. It does say that
-    the window has a chance. The likelihood of all rows is then as high as that
-    of the others, but at another curve or at none, so the verdict is that on
-    all of them (and there is no maximum where the others have none)."""
+    The numbers are those of the rows that say something, and the verdict is on
+    all of the data. The likelihood of all rows is as high as that of the
+    others: a row whose range fills its window has a chance of 1 under every
+    curve that gives the window some. Where all rows leave open whether there
+    is a best curve, the others tell (if the curve gives every window a
+    chance). At a curve that gives a window none the likelihood of all rows is
+    no number, so that it is not a maximum, though it can be the limit of
+    some."""
+    said: dict = {}
+    if unseen.any():
+        said["unseen"] = _no_chance_in_words(read, out["R"], n, unseen)
     npmle, piece, reason = _verdict(read, n)
-    said = {"unseen": _no_chance_in_words(read, out["R"], n, unseen)}
-    if out["npmle"] == DOES_NOT_EXIST:
-        return said
-    out["npmle"] = npmle
     if npmle == DOES_NOT_EXIST:
         out["maximum"], out["maximum_gap"] = "no finite maximum", None
-    elif npmle == UNDETERMINED and out["maximum"] == "verified":
+    elif out["npmle"] == DOES_NOT_EXIST:
+        # (then all rows have none either)
+        return said
+    elif unseen.any() and out["maximum"] == "verified":
         out["maximum"], out["maximum_gap"] = reached(True), None
+    elif npmle == UNDETERMINED and not unseen.any():
+        return said
+    out["npmle"] = npmle
     return {
         **said,
         "npmle": npmle,

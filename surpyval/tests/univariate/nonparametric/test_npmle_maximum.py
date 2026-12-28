@@ -2,7 +2,6 @@
 of ``_npmle_proof`` against likelihoods written directly from the rows, on
 random small samples whose seeds were fixed before the results were seen."""
 
-import itertools
 import pickle
 import warnings
 from fractions import Fraction
@@ -538,7 +537,7 @@ def test_what_simpler_rows_decide_is_the_fits_verdict():
     """Data that the structure alone leaves "undetermined", and that are
     decided once the rows that decide nothing are left out."""
     rng = np.random.default_rng(81)
-    decided, fewer = {}, 0
+    decided = {}
     for _ in range(400):
         K, m = 4, 4
         wl, a, b, wh = np.sort(rng.integers(0, K, (m, 4)), axis=1).T
@@ -547,29 +546,11 @@ def test_what_simpler_rows_decide_is_the_fits_verdict():
             xl=a, xr=b + 1, c=[2] * m, n=n, tl=wl, tr=wh + 1, **KM
         )
         bare = npmle_existence(a, b, wl, wh, n, K)[0]
-        if bare == "not unique" and model.npmle != bare:
-            # A row that is certain under the curve, in a window that has a
-            # chance, says nothing beside it: the verdict can be that of the
-            # rows without some of these, and of these only (#2447)
-            curve = np.append(1.0, model.sf(np.arange(1.0, K + 1)))
-            window = curve[wl] - curve[wh + 1]
-            assert np.all(window > 1e-6)
-            sure = curve[a] - curve[b + 1] >= window - 1e-9
-            rows = np.column_stack([a, b, wl, wh, n])
-            of_some = [
-                npmle_existence(*rows[list(some)].T, K)[0]
-                for some in itertools.product([False, True], repeat=m)
-                if any(some) and np.all(sure | some)
-            ]
-            assert model.npmle in of_some
-            fewer += 1
-            continue
         if bare != "undetermined":
             assert model.npmle == bare
         else:
             decided[model.npmle] = decided.get(model.npmle, 0) + 1
     assert decided.get("exists", 0) and decided.get("undetermined", 0)
-    assert 0 < fewer < 20
 
 
 def test_a_search_that_settles_too_soon_is_said_to():

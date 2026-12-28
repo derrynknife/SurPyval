@@ -426,9 +426,9 @@ at 0 says something. It says nothing where every row lies above 0.
 With windows, a curve without a law can give a window no chance at all, which no law of
 the theorem does. Of such a curve a row that fills its window does say something: that
 the window has a chance. It says nothing only beside the curves that give the window a
-chance above 0. ``Turnbull`` gives the curve of the other rows all the same, but where
-that has no chance in the window, whether there is a best curve is said of all rows, with
-a warning that names the units and their range.
+chance above 0. ``Turnbull`` gives the curve of the other rows all the same. Whether there
+is a best curve, and whether it is the only one, it says of all rows; and where its curve
+gives the window no chance, a warning names the units and their range.
 
 Theorem 5: the result of the other rows alone
 ---------------------------------------------

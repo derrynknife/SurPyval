@@ -264,7 +264,9 @@ def test_the_estimate_is_that_of_the_rows_that_say_something(truncated):
                 continue
             more = _fit(estimator, **rows)
             _same(more, without, np.linspace(0, 30, 31))
-            assert more.npmle == without.npmle
+            if not truncated:
+                # (else that of all rows, which can leave more than one curve)
+                assert more.npmle == without.npmle
             silent = ~told & (rows["c"] == 1)
             if estimator == "Kaplan-Meier" and without.converged:
                 entry = rows["tl"] if truncated else np.full(told.size, -INF)
@@ -353,7 +355,6 @@ def test_many_units_running_before_the_first_failure(truncated):
         dict(x=[6, 9], c=[0, -1], tl=[5, 5]),
         # the others say nothing, and it is the one failure that is fitted
         dict(x=[6, 5.5], c=[0, 1], tl=[5, 3]),
-        dict(x=[1, 6], c=[1, 0], tl=[0, 5]),
     ],
 )
 def test_a_curve_that_falls_at_one_age_has_not_collapsed(rows):
@@ -439,7 +440,9 @@ def test_a_range_that_the_curve_gives_no_chance_is_spoken_of(
     assert model.npmle == npmle
     if estimator == "Kaplan-Meier":
         assert model.maximum_exists is (npmle == "not unique")
-        assert model.maximum_check().status in ("proven", "none")
+        # (the curve itself, which gives the window no chance, is no maximum)
+        assert model.maximum != "verified" and model.maximum_gap is None
+        assert model.maximum_check().status != "proven"
     if npmle == "does not exist":
         assert model.maximum == "no finite maximum"
         assert model.maximum_gap is None
@@ -498,3 +501,53 @@ def test_a_curve_that_falls_by_its_second_age_has_not_collapsed():
         )
     assert model.maximum == "verified" and not model.degenerate
     np.testing.assert_allclose(model.sf([1, 2, 3]), [1, 2 / 3, 0], atol=1e-9)
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_that_there_is_no_best_curve_is_said_by_every_estimator():
+    """A curve that is not the most likely can give every window a chance."""
+    rows = dict(
+        x=[[1, 3], [2, 3], [0, 1], [1, 2]],
+        c=[2] * 4,
+        n=[4, 4, 2, 3],
+        tl=[0, 2, 0, 0],
+        tr=[4, 4, 3, 3],
+    )
+    for estimator in ("Kaplan-Meier", "Fleming-Harrington", "Nelson-Aalen"):
+        with pytest.warns(UserWarning, match="No finite maximum"):
+            model = sp.Turnbull.fit(**rows, turnbull_estimator=estimator)
+        assert model.npmle == "does not exist"
+        assert model.maximum == "no finite maximum"
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_a_curve_that_gives_a_window_no_chance_is_not_proven():
+    """The likelihood of all rows is 0 / 0 at it, though some other curves
+    are the most likely."""
+    model = sp.Turnbull.fit(
+        x=[[2, 3], [1, 3], [0, 2], [0, 3]],
+        c=[2] * 4,
+        n=[3, 1, 2, 2],
+        tl=[1, 1, 0, 0],
+        tr=[4, 4, 2, 4],
+        turnbull_estimator="Kaplan-Meier",
+    )
+    assert model.npmle == "exists" and model.maximum_exists
+    assert model.maximum == "not proven" and model.maximum_gap is None
+    assert model.maximum_check().status == "exists"
+
+
+@pytest.mark.parametrize("estimator", ["Kaplan-Meier", "Fleming-Harrington"])
+def test_the_verdict_is_on_all_of_the_data(estimator):
+    """The unit seen running at 1 leaves the ages up to 5 open, before the
+    other entered: that there are more best curves is said, and the curve is
+    that of the other."""
+    rows = dict(x=[1, 6], c=[1, 0], tl=[0, 5])
+    with pytest.warns(UserWarning, match="is not unique for this data"):
+        model = sp.Turnbull.fit(**rows, turnbull_estimator=estimator)
+    assert model.npmle == "not unique" and not model.degenerate
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        without = sp.Turnbull.fit([6], tl=5, turnbull_estimator=estimator)
+    assert without.npmle == "exists"
+    np.testing.assert_array_equal(model.sf(AT), without.sf(AT))
