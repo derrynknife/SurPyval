@@ -156,7 +156,8 @@ def test_the_ends_are_fenced_in():
             assert above - most <= 1e-7 * (most - top)
             # No member that is looked at is beyond either
             angles = np.linspace(-np.pi, np.pi, 200)
-            values = figure.f(figure.ends(angles, 1.0)[1])[0]
+            members = figure.ends(angles, 1.0)[1]
+            values = figure.f(figure.at(members))[0]
             assert np.all((values >= below) & (values <= above))
 
 
