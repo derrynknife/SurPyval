@@ -72,6 +72,7 @@ from surpyval.utils.covariates import (
 )
 from surpyval.utils.fitter_repr import FitterRepr, baseline_name
 from surpyval.utils.linalg import finite_pinv
+from surpyval.utils.maximum_check import existence
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
@@ -2454,6 +2455,81 @@ def _comes_to(
     return False
 
 
+#: How far to either side of where a parameter seems to run off its profile is
+#: looked at (:func:`_at_a_peak`), in the units of ``runaways_in_units``
+_LOOK_ASIDE = 2.0
+#: ... and by how much of it the likelihood has to be lower there: more than
+#: its rounding
+_LOWER = 1e-9
+
+
+def _at_a_peak(
+    fun: Callable,
+    res: Any,
+    ran: "list[int]",
+    n_obs: float,
+    unit: npt.NDArray,
+    one_sided: "tuple[int, ...]",
+) -> bool:
+    """Whether the likelihood is lower on both sides of ``res.x`` along the
+    profile of each parameter ``ran`` that seemed to run off there: then it is
+    an ordinary peak, whatever its curvature was read as. The curvature is of
+    rounding, or worse, where a parameter is far out only as a covariate is far
+    from 0 (a WeibullPO's alpha of 6e90 beside a covariate near 30, #2532).
+    What a search over the others may not have found yet is allowed for by the
+    most that Newton's method has left to gain."""
+    at = np.asarray(res.x, dtype=float)
+    ended = float(res.fun)
+    if at.size < 2 or not np.isfinite(ended):
+        return False
+    lower = ended + _LOWER * max(1.0, abs(ended))
+
+    def falls(j: int, way: float) -> bool:
+        there = at.copy()
+        if j in one_sided and at[j] >= 0.0:
+            there[j] = np.expm1(np.log1p(at[j]) + way * _LOOK_ASIDE)
+        else:
+            there[j] += way * _LOOK_ASIDE * max(abs(at[j]), unit[j])
+        free = np.setdiff1d(np.arange(at.size), [j])
+
+        def of_the_rest(v: Any) -> Any:
+            whole: list = list(there)
+            for k, i in enumerate(free):
+                whole[i] = v[k]
+            return fun(np.array(whole))
+
+        found = preconditioned_bfgs(
+            of_the_rest,
+            at[free],
+            (),
+            Gradient(of_the_rest),
+            options={"maxiter": _HELD_STEPS},
+            floor=unit[free],
+            obj_scale=n_obs,
+        )
+        slopes = search_derivatives(of_the_rest, found.x)
+        if slopes is None or not np.isfinite(found.fun):
+            return False
+        bend, slope = slopes
+        size = np.maximum(np.abs(found.x), unit[free])
+        bend, slope = np.outer(size, size) * bend, size * slope
+        if not (np.all(np.isfinite(bend)) and np.all(np.isfinite(slope))):
+            return False
+        if not np.linalg.eigvalsh(bend)[0] > 0.0:
+            return False
+        left = float(slope @ np.linalg.solve(bend, slope))
+        return bool(float(found.fun) - left > lower)
+
+    with (
+        np.errstate(all="ignore"),
+        ignoring_warnings(),
+    ):
+        try:
+            return all(falls(j, way) for j in ran for way in (1.0, -1.0))
+        except (TypeError, ValueError, ArithmeticError):
+            return False
+
+
 def _judged(
     fun: Callable,
     res: Any,
@@ -2522,6 +2598,15 @@ def _judged(
                 if k < len(coefs) or positions[k] in one_sided
             ]
             on_the_way[:] = [np.array(res.x, dtype=float), js, numbers, names]
+            return None
+        if _at_a_peak(
+            fun,
+            res,
+            [positions[k] for k in runaway],
+            n_obs,
+            unit,
+            one_sided,
+        ):
             return None
         return SearchVerdict(
             res, "no finite maximum", derivatives, numbers, names
@@ -3319,6 +3404,26 @@ def unless_level(
     return verdict._replace(
         maximum="unverified", runaway=[], baseline=(), reason=_LEVEL
     )
+
+
+def _with_what_is_known(
+    assembled: "Callable[[SearchVerdict], ParametricRegressionModel]",
+    verdict: SearchVerdict,
+) -> "tuple[ParametricRegressionModel, SearchVerdict]":
+    """The model that ``assembled`` makes of ``verdict``, and the verdict,
+    put right as :func:`with_the_answer` does by what every quick proof says
+    of the data once there is a model to ask it of: a fit is never told to
+    have no finite maximum where ``model.maximum_exists`` is true (#2532)."""
+    model = assembled(verdict)
+    if not verdict.no_maximum:
+        return model, verdict
+    model.maximum = verdict.maximum
+    if not existence(model).exists:
+        return model, verdict
+    verdict = verdict._replace(
+        maximum="unverified", runaway=[], baseline=(), exists=True
+    )
+    return assembled(verdict), verdict
 
 
 def with_the_answer(
@@ -5568,22 +5673,25 @@ def fit_log_linear(
             )
         )
 
-    model = assemble_regression_model(
-        fitter,
-        kind,
-        reg_model(pmap),
-        data,
-        res,
-        params,
-        bounds,
-        pmap,
-        fixed,
-        neg_ll=neg_ll,
-        centring=centring,
-        runaway=verdict.runaway,
-        baseline=verdict.baseline,
-        verified=verdict.maximum != "unverified",
-    )
+    def assembled(verdict: SearchVerdict) -> ParametricRegressionModel:
+        return assemble_regression_model(
+            fitter,
+            kind,
+            reg_model(pmap),
+            data,
+            res,
+            params,
+            bounds,
+            pmap,
+            fixed,
+            neg_ll=neg_ll,
+            centring=centring,
+            runaway=verdict.runaway,
+            baseline=verdict.baseline,
+            verified=verdict.maximum != "unverified",
+        )
+
+    model, verdict = _with_what_is_known(assembled, verdict)
     # The baseline's run-offs as the model has it, at Z = 0 (#760)
     verdict = baseline_at_origin(
         verdict,
