@@ -1052,7 +1052,7 @@ The underlying caution still stands, though, and it is worth keeping in mind for
 
 - **Judge an offset fit by what it predicts, not only by the printed parameters.** Plot it against the non-parametric estimate, or compare the survival function, quantiles, mean and variance. Two parameter tuples that look very different can imply nearly the same distribution.
 - **If you need ``gamma`` itself to be meaningful** - you are interpreting it as a guaranteed minimum life, say - prefer ``MLE``, which remains the most accurate on the parameters, and treat a single point estimate of a threshold with care regardless of method. ``param_cb('gamma', method='lr')`` gives an interval for it.
-- **If the MLE struggles** - a small sample, or a shape that puts an infinite density at the threshold - try ``how='MPS'``, which was designed for exactly this case (see the section on alternate estimation methods below). The likelihood of an offset fit has no finite maximum when ``gamma`` can run onto the first failure: with a Weibull, Gamma or LogLogistic shape below 1 the density there is infinite (for the LogNormal, the scale grows without bound on the way). Such a fit warns "No finite maximum", returns where its search stopped, with ``gamma`` on the smallest observation, and recommends ``how='MPS'``, whose spacings have no such limit. On the seven failures ``[55, 60, 70, 80, 95, 120, 140]`` the three-parameter Weibull does this (with its shape at 0.82, below 1), while its MPS fit puts ``gamma`` at 49.8, with a shape of 0.95. The two-parameter Exponential is the exception: its density is finite at the threshold, so its maximum at ``gamma`` equal to the first failure is a genuine one.
+- **If the MLE struggles** - a small sample, or a shape that puts an infinite density at the threshold - try ``how='MPS'``, which was designed for exactly this case (see the section on alternate estimation methods below). The likelihood of an offset fit has no finite maximum when ``gamma`` can run onto the first failure: with a Weibull, Gamma or LogLogistic shape below 1 the density there is infinite (for the LogNormal, the scale grows without bound on the way). What a fit reports is the peak on the way there, where there is one. Data proven to leave no peak at any offset are refused, with ``how='MPS'`` recommended, whose spacings have no such limit; where that is not proven, a fit whose ``gamma`` ran onto the smallest observation warns "No finite maximum". The seven failures ``[55, 60, 70, 80, 95, 120, 140]`` leave the three-parameter Weibull no peak, and are refused, while its MPS fit puts ``gamma`` at 49.8, with a shape of 0.95. The two-parameter Exponential is the exception: its density is finite at the threshold, so its maximum at ``gamma`` equal to the first failure is a genuine one.
 
 .. jupyter-execute::
     :hide-code:
@@ -1060,15 +1060,16 @@ The underlying caution still stands, though, and it is worth keeping in mind for
 
     import warnings
     _x = [55, 60, 70, 80, 95, 120, 140]
-    with warnings.catch_warnings(record=True) as _caught:
-        warnings.simplefilter("always")
-        _m = surv.Weibull.fit(_x, offset=True)
-    assert [str(w.message)[:18] for w in _caught] == ["No finite maximum:"]
-    assert abs(_m.gamma - 55) < 1e-5 and _m.params[1] < 1
+    try:
+        surv.Weibull.fit(_x, offset=True)
+        _said = ""
+    except ValueError as _error:
+        _said = str(_error)
+    assert "proven to have no peak" in _said and "how='MPS'" in _said, _said
     _m = surv.Weibull.fit(_x, offset=True, how="MPS")
     assert round(_m.gamma, 1) == 49.8 and round(_m.params[1], 2) == 0.95
 
-- **An offset can also run the other way**, down towards :math:`-\infty`, when the data are skewed more to the left than any member of the family can be: the shifted family then approaches its limit -- the Normal for the LogNormal and the Gamma, the smallest extreme value distribution (``Gumbel``) for the Weibull, the ``Logistic`` for the LogLogistic, the law of the log of a GeneralizedGamma for the GeneralizedGamma itself -- and the likelihood rises towards the limit's without reaching it. Such a fit warns "No finite maximum" and recommends the limit itself. The fit returned is where the search stopped, not a maximum, so its standard errors mean nothing and its Wald bounds are ``nan``, with a warning; its likelihood-ratio bounds are measured from the limit's fit, the best the family can approach, which is what a likelihood-ratio region asks for. On data that are close to Normal this happens even without an outlier: there the data simply do not support an offset, and the limit is the model to fit. With one failure at -1 well below the rest (9 to 22), the offset LogNormal's ``gamma`` runs down past -100 before the search stops, and the Normal (log-likelihood -42.27) fits better than any LogNormal it reached. Maximum product of spacings is no way out here: its product of spacings rises towards the Normal's in the same way, and an ``how="MPS"`` fit warns "No finite maximum" too.
+- **An offset can also run the other way**, down towards :math:`-\infty`, when the data are skewed more to the left than any member of the family can be: the shifted family then approaches its limit -- the Normal for the LogNormal and the Gamma, the smallest extreme value distribution (``Gumbel``) for the Weibull, the ``Logistic`` for the LogLogistic, the law of the log of a GeneralizedGamma for the GeneralizedGamma itself -- and the likelihood rises towards the limit's without reaching it. Data proven to leave no peak at any offset are refused, and the limit itself is recommended (for the LogNormal, Gamma, Weibull and LogLogistic). Where that is not proven the fit warns "No finite maximum" and recommends the limit. The fit returned then is where the search stopped, not a maximum, so its standard errors mean nothing and its Wald bounds are ``nan``, with a warning; its likelihood-ratio bounds are measured from the limit's fit, the best the family can approach, which is what a likelihood-ratio region asks for. On data that are close to Normal this happens even without an outlier: there the data simply do not support an offset, and the limit is the model to fit. With one failure at -1 well below the rest (9 to 22), no offset gives a LogNormal a peak, and its fit is refused: the Normal (log-likelihood -42.27) is the one to fit. Maximum product of spacings is no way out here: its product of spacings rises towards the Normal's in the same way, and an ``how="MPS"`` fit warns "No finite maximum" too.
 
 .. jupyter-execute::
     :hide-code:
@@ -1078,14 +1079,14 @@ The underlying caution still stands, though, and it is worth keeping in mind for
           17.347, 19.096, 21.954]
     _c = [0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0]
     _n = [1, 1, 2, 1, 1, 1, 1, 3, 1, 1, 1, 1]
-    with warnings.catch_warnings(record=True) as _caught:
-        warnings.simplefilter("always")
-        _m = surv.LogNormal.fit(_x, _c, _n, offset=True)
-    assert [str(w.message)[:18] for w in _caught] == ["No finite maximum:"]
-    assert "surpyval.Normal" in str(_caught[0].message)
-    assert _m.gamma < -100
+    try:
+        surv.LogNormal.fit(_x, _c, _n, offset=True)
+        _said = ""
+    except ValueError as _error:
+        _said = str(_error)
+    assert "Fit a Normal" in _said, _said
     _normal = surv.Normal.fit(_x, _c, _n).neg_ll()
-    assert round(-_normal, 2) == -42.27 and _m.neg_ll() > _normal
+    assert round(-_normal, 2) == -42.27
     with warnings.catch_warnings(record=True) as _caught:
         warnings.simplefilter("always")
         _m = surv.LogNormal.fit(_x, _c, _n, offset=True, how="MPS")
@@ -1333,24 +1334,23 @@ The other important use case is when, for some reason, an alternate estimation m
 
     import surpyval as surv
     import numpy as np
-    import warnings
 
     np.random.seed(30)
     x = surv.LogLogistic.random(10, 4., 2) + 10
 
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        model = surv.LogLogistic.fit(x, how='MLE', offset=True)
-        model.plot(plot_bounds=False)
-    print(str(caught[0].message).splitlines()[0])
+    try:
+        surv.LogLogistic.fit(x, how='MLE', offset=True)
+    except ValueError as error:
+        refusal = str(error)
+        print(refusal)
 
-This shows that the Maximum Likelihood Estimation has failed for this data, and why: the fitted shape is below one, where the LogLogistic density is infinite at its origin, so the likelihood grows without bound as the offset approaches the first failure. There is no maximum to find, and SurPyval warns rather than presenting the point where the search stopped as an estimate. The warning is captured and printed above; in your own code it simply appears as a ``UserWarning``. Such a fit has no Wald bounds either (they are ``nan``, with a warning), so the plot is drawn without them. However, because we have access to other methods, we can use an alternate estimation method:
+This shows that Maximum Likelihood Estimation has no answer for this data, and why: with a shape below one the LogLogistic density is infinite at its origin, so the likelihood grows without bound as the offset approaches the first failure, and it is proven to have no peak on the way. There is nothing to find, and SurPyval refuses the fit rather than presenting the point where a search stopped as an estimate. The error is caught and printed above. However, because we have access to other methods, we can use an alternate estimation method:
 
 .. jupyter-execute::
     :hide-code:
     :hide-output:
 
-    assert str(caught[0].message).startswith("No finite maximum")
+    assert "proven to have no peak" in refusal
 
 .. jupyter-execute::
 
