@@ -45,6 +45,31 @@ def check_weighted_fit(surv_data: Any, how: str) -> None:
     warn_if_few_effective(surv_data.n, surv_data.w)
 
 
+def searched_neg_ll(model: Any) -> float:
+    """The negative log-likelihood of a fitted ``model`` on the scale that a
+    search has it on, with the weights scaled to a mean of 1
+    (:func:`make_robust` states it with the weights as given). A family's
+    limit, or a fit from another start, is a finished model that is compared
+    with a search's own value: how large the weights are must not decide
+    which is higher.
+
+    Examples
+    --------
+    >>> import surpyval as sp
+    >>> from surpyval.univariate.parametric._weighted import searched_neg_ll
+    >>> x = list(range(3, 23))
+    >>> alike = sp.Exponential.fit(x, w=[5.0] * 20)
+    >>> plain = sp.Exponential.fit(x)
+    >>> round(searched_neg_ll(alike) - plain.neg_ll(), 9)
+    0.0
+    """
+    value = float(model._neg_ll)
+    if not model.weighted:
+        return value
+    data = model.surv_data
+    return value / mean_weight(data.n, data.w)
+
+
 def make_robust(model: Any) -> None:
     """Give a parametric ``model`` fitted to weighted data its robust
     covariance: ``covariance()`` becomes the sandwich, which every Wald

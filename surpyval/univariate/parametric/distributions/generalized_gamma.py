@@ -30,6 +30,7 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
+from .._weighted import searched_neg_ll
 from . import _temme
 from ._cut_off_laws import best_cut_off_law
 from ._quantile import broadcast_values
@@ -1263,15 +1264,16 @@ def warn_if_below_a_limit(
     )
     law = best_cut_off_law(surv_data, logs=not offset)
     limit = _log_gamma_fit(surv_data) if offset else None
-    if limit is not None and above(-float(limit._neg_ll)):
+    reached = -onp.inf if limit is None else -searched_neg_ll(limit)
+    if limit is not None and above(reached):
         # (whatever its own search made of it: any member of it will do)
-        if law is None or -float(limit._neg_ll) >= law.log_likelihood:
+        if law is None or reached >= law.log_likelihood:
             mu, sigma, Q = (float(v) for v in limit.params)
             warn_local_maximum(
                 f"the {dist.name} likelihood is higher in its limit as gamma "
                 "runs to -inf, the log-gamma distribution of the times "
                 f"themselves (mu = {mu:.6g}, sigma = {sigma:.4g}, Q = "
-                f"{Q:.4g}; log-likelihood {-limit._neg_ll:.7g} against "
+                f"{Q:.4g}; log-likelihood {reached:.7g} against "
                 f"{-neg_ll:.7g}), which no {dist.name} reaches",
                 consequence,
                 "the data do not support an offset, and that law fits them "

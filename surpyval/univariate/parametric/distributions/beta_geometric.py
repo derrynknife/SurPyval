@@ -21,6 +21,7 @@ from surpyval.utils.no_maximum import warn_no_maximum
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
+from .._weighted import searched_neg_ll
 from ._discrete_tails import log_gamma_ratio
 
 #: Up to this whole k, ``BetaGeometric.log_sf`` sums the logs of its
@@ -163,8 +164,9 @@ class BetaGeometric_(OptimisedFitMixin, DiscreteParametricFitter):
                 )
         except ValueError:
             return super()._warn_if_at_limit(surv_data, results, zi, lfp)
-        margin = 1e-9 * max(1.0, abs(limit._neg_ll))
-        if neg_ll < limit._neg_ll - margin:
+        limit_neg_ll = searched_neg_ll(limit)
+        margin = 1e-9 * max(1.0, abs(limit_neg_ll))
+        if neg_ll < limit_neg_ll - margin:
             # (the family has a second limit, whose units fail at 1 or
             # never, which the Geometric's says nothing of)
             return super()._warn_if_at_limit(surv_data, results, zi, lfp)
@@ -174,7 +176,7 @@ class BetaGeometric_(OptimisedFitMixin, DiscreteParametricFitter):
             "Geometric limit (a and b growing without bound, a / (a + b) "
             "fixed), which the Geometric fit to the same data reaches "
             f"(p = {limit.params[0]:.4g}, log-likelihood "
-            f"{-limit._neg_ll:.6g} against {-neg_ll:.6g}): the data show no "
+            f"{-limit_neg_ll:.6g} against {-neg_ll:.6g}): the data show no "
             "variation in the per-cycle failure probability between units",
             f"The reported a = {a:.4g} and b = {b:.4g}, their standard "
             "errors and their bounds are meaningless",
