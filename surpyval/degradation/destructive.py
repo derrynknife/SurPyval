@@ -1217,9 +1217,11 @@ class DestructiveDegradation_(FitterRepr):
         The search starts sigma at the scatter of the measurements, which is
         right for a scale. For a Weibull response, whose sigma is a shape,
         that is a shape of 3e5 for readings in millions, where the
-        likelihood is 0 to a double. In its own units the search is the same
-        whatever the data were read in; ``own`` of the result has the
-        likelihood and the answer there, and the unit of each parameter."""
+        likelihood is 0 to a double. The second search is the same whatever
+        the data were read in; which of the two answers is kept can depend
+        on it, among those within 1e-6 of each other. ``own`` of the result
+        has the likelihood and the answer in the search's units, and the
+        unit of each parameter."""
         fun, res = search
         level, scale, start = _UNITS[canonical_name(dist)]
         log_unit = float(np.mean(np.log(y)))
@@ -1232,9 +1234,12 @@ class DestructiveDegradation_(FitterRepr):
         settled = False
         if np.isfinite(res.fun):
             at = np.r_[res.x[:2] / unit[:2], res.x[2] - unit[2]]
-            here = OptimizeResult(x=at, fun=float(fun_own(at)))
+            before = float(fun_own(at))
             here, peak = verify_or_polish(
-                fun_own, here, len(y), numerical=True
+                fun_own,
+                OptimizeResult(x=at, fun=before),
+                len(y),
+                numerical=True,
             )
             checked, settled = verify_or_polish(
                 fun, res, len(y), numerical=True
@@ -1244,7 +1249,9 @@ class DestructiveDegradation_(FitterRepr):
                 # rise by 1e-3 on: here a search goes to its end
                 on = minimize(fun_own, here.x, method="BFGS")
                 if np.isfinite(on.fun) and on.fun < here.fun - 1e-6:
-                    here, settled = on, False
+                    here = on
+                # a higher point is the answer, whichever step came to it
+                settled = settled and not here.fun < before - 1e-6
             if peak and settled:
                 res.settled = checked is res
                 return res
