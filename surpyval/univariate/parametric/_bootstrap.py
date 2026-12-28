@@ -34,7 +34,7 @@ threshold the likelihood-ratio bounds use for an estimate on the edge.
 from __future__ import annotations
 
 import warnings
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -344,39 +344,6 @@ class _Solved:
             fit.params = np.array(self.point[1:])
             self._model = fit
         return self._model
-
-
-class _Models(Sequence):
-    """The models of a bootstrap's refits, in their order, each fitted in
-    full when it is first asked for where its parameters are known without
-    (:class:`_Solved`)."""
-
-    def __init__(self, fits: list) -> None:
-        self._fits = fits
-
-    def __len__(self) -> int:
-        return len(self._fits)
-
-    def __getitem__(self, i: Any) -> Any:
-        if isinstance(i, slice):
-            return [fit.model for fit in self._fits[i]]
-        return self._fits[i].model
-
-    def __repr__(self) -> str:
-        return repr(list(self))
-
-    def __add__(self, other: Any) -> list:
-        return list(self) + list(other)
-
-    def __radd__(self, other: Any) -> list:
-        return list(other) + list(self)
-
-    def __eq__(self, other: object) -> bool:
-        if not isinstance(other, (list, _Models)):
-            return NotImplemented
-        return list(self) == list(other)
-
-    __hash__ = None  # type: ignore[assignment]
 
 
 #: The most rows of which the refits are worked out together, without a late
@@ -1093,13 +1060,13 @@ class ParametricBootstrap:
 
     Attributes
     ----------
-    models : sequence of Parametric
+    models : list of Parametric
         The refitted models, one per kept refit, each fitted with the
         model's own options (offset, ``lfp``, ``zi``, fixed parameters).
         Where ``params`` could be worked out without them (a Weibull, a
         Gumbel or a Gompertz on failures and running units, watched from the
-        start or from a later age on) each is fitted when it is first looked
-        at; ``list(boot.models)`` fits them all.
+        start or from a later age on) the list is made when it is first
+        asked for.
     params : numpy array
         ``(n_kept, len(names))``: each kept refit's parameters in the
         order of ``names``, the model's ``covariance_names``, so
@@ -1140,7 +1107,7 @@ class ParametricBootstrap:
     ['failed', 'gamma', 'n_boot']
     """
 
-    models: Sequence
+    models: list
     params: npt.NDArray
     gamma: npt.NDArray | None
     names: list
@@ -1150,13 +1117,23 @@ class ParametricBootstrap:
     unverified: int
     no_estimate: int = 0
 
+    def __getattr__(self, name: str) -> Any:
+        # (asked only for what is not there: the ``models`` of refits that
+        # :func:`bootstrap` has left to be fitted in full)
+        if name == "models" and "_fits" in self.__dict__:
+            self.models = [fit.model for fit in self.__dict__.pop("_fits")]
+            return self.models
+        raise AttributeError(
+            f"{type(self).__name__!r} object has no attribute {name!r}"
+        )
+
     def __len__(self) -> int:
-        return len(self.models)
+        return len(self.params)
 
     def __repr__(self) -> str:
         return (
             f"ParametricBootstrap(n_boot={self.n_boot}, "
-            f"kept={len(self.models)}, failed={self.failed}, "
+            f"kept={len(self)}, failed={self.failed}, "
             f"names={self.names!r})"
         )
 
@@ -1213,7 +1190,6 @@ def bootstrap(model: Any, n_boot: Any, random_state: Any) -> Any:
         )
     fits = refits(model, n_boot, random_state, public=True)
     _warn(model, fits, _alternative(model, "cb"), public=True)
-    models = _Models(fits.fits)
     names = list(model.covariance_names)
     params = np.array(
         [
@@ -1221,14 +1197,14 @@ def bootstrap(model: Any, n_boot: Any, random_state: Any) -> Any:
             for f in fits.fits
         ],
         dtype=float,
-    ).reshape(len(models), len(names))
+    ).reshape(len(fits.fits), len(names))
     gamma = (
         np.array([float(f.model.gamma) for f in fits.fits], dtype=float)
         if model.offset
         else None
     )
-    return ParametricBootstrap(
-        models=models,
+    out = ParametricBootstrap(
+        models=[],
         params=params,
         gamma=gamma,
         names=names,
@@ -1238,3 +1214,9 @@ def bootstrap(model: Any, n_boot: Any, random_state: Any) -> Any:
         unverified=fits.unverified,
         no_estimate=fits.no_estimate,
     )
+    if any(isinstance(fit, _Solved) for fit in fits.fits):
+        del out.models
+        out.__dict__["_fits"] = fits.fits
+    else:
+        out.models = [fit.model for fit in fits.fits]
+    return out

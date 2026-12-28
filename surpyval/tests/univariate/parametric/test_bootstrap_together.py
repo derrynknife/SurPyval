@@ -92,7 +92,7 @@ def test_resamples_without_a_best_answer_are_left_out(monkeypatch):
         assert also == said
 
 
-def test_a_model_is_fitted_when_it_is_asked_for(monkeypatch):
+def test_the_models_are_fitted_when_they_are_asked_for(monkeypatch):
     model = sp.Weibull.fit(*sample("Weibull", 20, 0.3, 1))
     fitted = []
     real = type(model.dist)._fit_from_surpyval_data
@@ -105,20 +105,23 @@ def test_a_model_is_fitted_when_it_is_asked_for(monkeypatch):
     boot = model.bootstrap(30, random_state=1)
     model.cb(5.0, method="bootstrap", n_boot=30, random_state=1)
     model.mean_cb(method="bca", n_boot=30, random_state=1)
-    assert len(boot.models) == 30 and not fitted
+    assert len(boot) == 30 and "kept=30" in repr(boot) and not fitted
     refit = boot.models[3]
-    assert len(fitted) == 1 and boot.models[3] is refit
-    # A whole model, of its own resample
-    np.testing.assert_array_equal(refit.params, boot.params[3])
+    assert len(fitted) == len(boot.models) == 30
+    # A list as any other, made once
+    assert type(boot.models) is list and boot.models[3] is refit
+    boot.models.append(refit)
+    assert len(boot.models) == 31 and len(fitted) == 30
+    # Each a whole model, of its own resample
+    np.testing.assert_array_equal(
+        [m.params for m in boot.models[:30]], boot.params
+    )
     assert refit.maximum == "verified" and refit.data["n"].sum() == 20
     assert np.isfinite(refit.standard_errors()).all()
     assert refit.cb(5.0).shape[-1] == 2
-    assert [m is refit for m in boot.models].count(True) == 1
-    assert len(fitted) == 30
-    assert boot.models[-1] is boot.models[29]
-    assert [m is refit for m in boot.models[2:5]] == [False, True, False]
-    # (it was a list)
-    assert (boot.models + [refit])[-1] is ([refit] + boot.models)[0]
+    # (what is not there is said so)
+    with pytest.raises(AttributeError, match="no attribute 'model'"):
+        boot.model
 
 
 def test_they_can_be_pickled_and_written():
