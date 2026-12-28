@@ -289,7 +289,14 @@ class SharedFrailtyLifeBoundsMixin:
         deviance = min([of_all, *of_some])
         some = deviance < of_all
         which = " in those groups" if some else ""
-        if lik.scaled:
+        if not self.__dict__.get("_ways_are_all", True):
+            how = (
+                "is not shown to have an end",
+                "the hazards of some groups alone can grow in more ways than "
+                "were looked at, by covariates that are the same for all of a "
+                "group",
+            )
+        elif lik.scaled:
             how = (
                 "has no end",
                 f"the data do not rule out hazards of any size{which} (their "

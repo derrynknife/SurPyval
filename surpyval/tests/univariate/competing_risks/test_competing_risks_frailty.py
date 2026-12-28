@@ -1027,7 +1027,8 @@ def test_the_ways_for_the_hazards_of_some_groups_to_grow(late):
     )
 
     rows = _groups_apart(late=late)
-    ways = ways_to_grow(CompetingRisksFrailty.fit(**rows)._lik)
+    ways, every = ways_to_grow(CompetingRisksFrailty.fit(**rows)._lik)
+    assert every
     grown = {
         tuple(
             bool(rate > 1e-7) for rate in way.at(np.array([[0.0], [1.0]]))[0]
@@ -1039,9 +1040,79 @@ def test_the_ways_for_the_hazards_of_some_groups_to_grow(late):
     # None where the covariate varies within the groups, nor with no
     # selection of groups
     rows["Z"] = np.random.default_rng(1).normal(size=(32, 1))
-    assert not ways_to_grow(CompetingRisksFrailty.fit(**rows)._lik)
+    assert ways_to_grow(CompetingRisksFrailty.fit(**rows)._lik) == ([], True)
     rows = {**_groups_apart(late=late), "entry_selects": "units"}
-    assert not ways_to_grow(CompetingRisksFrailty.fit(**rows)._lik)
+    assert ways_to_grow(CompetingRisksFrailty.fit(**rows)._lik) == ([], True)
+
+
+def _two_covariates(seed):
+    """Twelve groups of three, all entered late, and two covariates that are
+    the same for all of a group: three groups of each pattern."""
+    r = np.random.default_rng([77, seed])
+    g = np.repeat(np.arange(12), 3)
+    patterns = np.array([[0, 0], [0, 1], [1, 0], [1, 1]] * 3)
+    Z = r.permutation(patterns)[g].astype(float)
+    u = r.gamma(2, 0.5, 12)[g]
+    x = 10 * r.exponential(size=36) / (u * np.exp(Z @ [0.5, -0.4]))
+    y = 14 * r.exponential(size=36) / (u * np.exp(Z @ [-0.3, 0.5]))
+    e = np.where(x < y, "a", "b").astype(object)
+    x = np.minimum(x, y)
+    late = r.uniform(size=36) < 0.5
+    late[::3] = True
+    tl = np.where(late, x * r.uniform(0.2, 0.9, 36), 0)
+    e[x > 25] = None
+    x = np.where(x > 25, np.maximum(25, tl * 1.1), x)
+    return CompetingRisksFrailty.fit(
+        x,
+        Z,
+        e=e,
+        groups=g,
+        tl=tl,
+        entry_selects="groups",
+        distribution=Exponential,
+    )
+
+
+@pytest.mark.parametrize(
+    "seed, limits",
+    [
+        (0, {"00 01": 7.883, "10 11": 2.672, "00 10": 8.916, "01 11": 0.0}),
+        # (of the last the least is on the way of the first as well)
+        (13, {"00 01": 1.477, "10 11": 0.729, "00 10": 0.17, "01 11": 1.848}),
+    ],
+)
+def test_every_set_of_groups_that_can_grow_by_itself(seed, limits):
+    """Each value of each of two covariates is such a set; the limits by
+    a likelihood written for them, each group's hazards raised by hand."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = _two_covariates(seed)
+    patterns = np.array([[0, 0], [0, 1], [1, 0], [1, 1]])
+    found = {}
+    for way, deviance in model._limits_of_some():
+        grow = patterns[(way.at(patterns) > 1e-7).any(axis=0)]
+        found[" ".join(f"{a}{b}" for a, b in grow)] = deviance
+    assert found.keys() == limits.keys()
+    for some, limit in limits.items():
+        np.testing.assert_allclose(found[some], limit, atol=1e-3)
+    if seed == 0:
+        with pytest.warns(UserWarning, match="size in those groups"):
+            upper = model.cb([5.0] * 4, patterns, on="Hf", method="lr")[:, 1]
+        assert np.isinf(upper).tolist() == [False, True, True, True]
+
+
+def test_more_ways_than_are_looked_at_leave_the_end_open(monkeypatch):
+    from surpyval.univariate.competing_risks.regression import (
+        _growing_groups,
+    )
+
+    monkeypatch.setattr(_growing_groups, "_MOST", 3)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = _two_covariates(2)
+    with pytest.warns(UserWarning, match="more ways than were looked at"):
+        lower, upper = model.cb(5.0, [0, 0], on="Hf", method="lr")
+    assert 0 < lower < model.Hf(5.0, [0, 0]) and upper == np.inf
 
 
 def test_the_region_ends_where_a_group_has_no_late_entry(data):

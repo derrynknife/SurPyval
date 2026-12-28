@@ -46,6 +46,7 @@ built.
 from __future__ import annotations
 
 import copy
+import itertools
 import warnings
 from dataclasses import dataclass
 from functools import partial
@@ -581,6 +582,7 @@ class CompetingRisksFrailty(
         "_limit",
         "_limit_is_level",
         "_limits_of_groups",
+        "_ways_are_all",
         "_refit_bounds",
         "_aic",
         "_bic",
@@ -1326,17 +1328,16 @@ class CompetingRisksFrailty(
             )
             return lik.neg_ll(v, AUTOGRAD_OPS, raised * by)
 
-        starts: list[tuple[Any, tuple[float, ...]]] = [
-            (np.log(theta), (top,)) for theta in _THETAS
+        # (theta is the last. Next to 0 the search can stay where it starts,
+        # far above the least)
+        starts = [
+            (np.r_[fit[:-1], np.log(theta)], (top,)) for theta in _THETAS
         ]
         if steps:
-            starts.insert(0, (fit[-1], steps))
+            starts.insert(0, (fit, steps))
         least, level = np.inf, False
         with np.errstate(all="ignore"), ignoring_warnings():
-            # (theta is the last. Next to 0 the search can stay where it
-            # starts, far above the least)
-            for theta, way in starts:
-                u = np.r_[fit[:-1], theta]
+            for u, way in starts:
                 for raised in way:
                     res = optimise_ph(
                         lambda v, r=raised: neg_ll(v, r), u, quiet=True
@@ -1349,6 +1350,12 @@ class CompetingRisksFrailty(
         assert self._neg_ll is not None
         return 2 * (least - self._neg_ll), level
 
+    def _least_level(self, by: npt.NDArray) -> float:
+        """:meth:`_least_raised`'s deviance, ``inf`` where it does not stay
+        that."""
+        deviance, level = self._least_raised(by)
+        return deviance if level else np.inf
+
     def _limits_of_some(self) -> list[tuple[Growth, float]]:
         """The ways for the hazards of some of the groups alone to grow
         without bound (``ways_to_grow``), each with the deviance that it
@@ -1356,12 +1363,26 @@ class CompetingRisksFrailty(
         family, as :meth:`_limit_deviance`."""
         kept = self.__dict__.get("_limits_of_groups")
         if kept is None:
-            lik, kept = self._data("Likelihood-ratio"), []
-            for way in ways_to_grow(lik):
-                deviance, level = self._least_raised(way.at(lik.Z))
-                if level:
-                    kept.append((way, deviance))
+            lik = self._data("Likelihood-ratio")
+            ways, every = ways_to_grow(lik)
+            by = [way.at(lik.Z) for way in ways]
+            least = [self._least_level(one) for one in by]
+            # (a way's limit can be on the way of another too: one and then
+            # the other. Beside the likeliest ones, as they can be many)
+            order = np.argsort(least)[:3].tolist()
+            for j, k in itertools.combinations(range(len(by)), 2):
+                if j in order or k in order:
+                    both = self._least_level(by[j] + by[k])
+                    least[j], least[k] = min(least[j], both), min(
+                        least[k], both
+                    )
+            kept = [
+                (way, deviance)
+                for way, deviance in zip(ways, least)
+                if deviance < np.inf
+            ]
             self.__dict__["_limits_of_groups"] = kept
+            self.__dict__["_ways_are_all"] = every
         return kept
 
     def _open_at(
@@ -1370,7 +1391,9 @@ class CompetingRisksFrailty(
         """Whether the likelihood region at this level holds hazards of
         any size at each of the covariate ``rows``: of all the groups
         (:meth:`_limit_deviance`), or of some of them
-        (:meth:`_limits_of_some`) and of a unit with those covariates."""
+        (:meth:`_limits_of_some`) and of a unit with those covariates. So it
+        is taken to be where the ways for some to grow are too many to look
+        at each."""
         sides = 1 if bound == "two-sided" else 2
         out = np.zeros(len(rows), dtype=bool)
         if sides * alpha_ci >= 1:
@@ -1381,7 +1404,7 @@ class CompetingRisksFrailty(
         for way, deviance in self._limits_of_some():
             if deviance <= crit:
                 out |= (way.at(rows) > 1e-7).any(axis=0)
-        return out
+        return out if self.__dict__["_ways_are_all"] else ~np.zeros_like(out)
 
     def _open_lr_curve(
         self,
