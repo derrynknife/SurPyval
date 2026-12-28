@@ -205,7 +205,9 @@ class PromotionTimeDistribution:
         ``theta`` run off; none elsewhere, for a search that is started twice
         on a level goes further along it."""
         k = self.k - 1
-        if searches.names[idx] == THETA or self.latency._time_roles is None:
+        if k not in searches._free() or idx == k:
+            return []
+        if self.latency._time_roles is None:
             return []
         data = searches.surv_data
         middle = onp.mean(onp.atleast_2d(data.Z), axis=0, keepdims=True)
