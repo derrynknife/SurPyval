@@ -103,8 +103,8 @@ def test_ages_that_are_none_are_refused(at):
     "model",
     [
         lambda: sp.Weibull.from_params([10, 2]),
-        lambda: sp.Weibull.fit(X, how="MPS"),
         lambda: sp.ExpoWeibull.fit(X),
+        lambda: _quietly(sp.ExpoWeibull.fit, X, how="MPS"),
     ],
 )
 def test_where_there_is_no_peak_there_is_no_table(model):
@@ -117,9 +117,10 @@ def test_where_there_is_no_peak_there_is_no_table(model):
 
 
 FIRST = "Proofs That a Fit Has a Solution: Theorems 1, 2 and 3"
-LATE_7, NORMAL = "proofs/truncated: Theorem 7", "proofs/truncated: Theorems 8"
-THERE_IS = "proofs/truncated: Theorem 16"
+LATE_7 = "proofs/truncated: Theorem 7"
+NORMAL = "proofs/truncated: Theorems {} and {}"
 GAMMA = "proofs/gamma_beta_gompertz: Theorem 7"
+GOMPERTZ = f"{GAMMA}; proofs/truncated: Theorem 16"
 ONE = "proofs/counting_peaks: Theorems 2 and 19"
 COUNTED = "proofs/counting_peaks: Theorems 1, 2, 16, 17 and 18"
 
@@ -131,9 +132,9 @@ COUNTED = "proofs/counting_peaks: Theorems 1, 2, 16, 17 and 18"
         *((n, SOME, "exactly", FIRST) for n in ("Normal", "GumbelLEV")),
         *((n, LATE, "exactly", LATE_7) for n in ("Weibull", "Gumbel")),
         ("Weibull", {**SOME, **LATE}, "exactly", LATE_7),
-        ("LogNormal", {"tr": 20}, "exactly", f"{NORMAL} and 2"),
-        ("Normal", {**SOME, **LATE}, "exactly", f"{NORMAL}a and 7"),
-        ("Gompertz", {**SOME, **LATE}, "exactly", f"{GAMMA}; {THERE_IS}"),
+        ("LogNormal", {"tr": 20}, "exactly", NORMAL.format(2, 8)),
+        ("Normal", {**SOME, **LATE}, "exactly", NORMAL.format(7, "8a")),
+        ("Gompertz", {**SOME, **LATE}, "exactly", GOMPERTZ),
         ("Gamma", SOME, "at most", GAMMA),
         ("InverseGaussian", SOME, "at most", GAMMA),
         ("Exponential", {"tr": 40}, "exactly", ONE),
@@ -164,11 +165,12 @@ def test_one_peak_and_how_that_is_known(name, data, how, theorem):
         ("Weibull", {"lfp": True}),
     ],
 )
-def test_where_nobody_has_looked_it_is_not_known(name, data):
+def test_where_nobody_has_looked_there_is_the_fits_own(name, data):
     model = _quietly(getattr(sp, name).fit, X, **data)
     count = model.solution.count_optima()
-    assert model.solution.n_optima is None and count.number is None
-    assert count.how == "not known" and "no search" in count.why
+    assert model.solution.n_optima == 1 == count.number
+    assert str(count) == "at least 1 found, not known whether more"
+    assert count.how == "at least" and "no search" in count.why
 
 
 def test_a_found_failed_row_ends_the_proof_for_late_entry():
@@ -200,7 +202,7 @@ def test_all_units_seen_late_have_a_best_answer_only_above_the_middle():
 
 def test_a_law_of_the_users_own_is_not_counted_by_ours():
     own = type("Mine", (type(sp.Weibull),), {"__module__": "mine"})("Weibull")
-    assert _quietly(own.fit, X).solution.n_optima is None
+    assert _quietly(own.fit, X).solution.count_optima().how == "at least"
 
 
 def test_the_number_is_saved(three):
@@ -231,9 +233,8 @@ def test_the_number_is_saved(three):
     # (a file of an earlier version)
     saved.pop("optima")
     old = type(model).from_dict(saved)
-    assert old.solution.n_optima is None and "without its data" in str(
-        old.solution.count_optima()
-    )
+    count = old.solution.count_optima()
+    assert count.how == "at least" and "without its data" in count.why
 
 
 def test_in_another_unit(three):
@@ -323,7 +324,13 @@ def test_every_model_has_one_and_it_says_what_the_model_says(name):
     assert said.gap == getattr(model, "maximum_gap", None)
     assert said.exists is model.maximum_exists
     assert said.measure == measure_of(model)
-    assert said.count_optima().how in ("exactly", "at most", "not known")
+    count = said.count_optima()
+    if name in ("Cox", "recurrent", "a curve", "another measure"):
+        # (the fit's own, and nobody has looked for others)
+        assert str(count) == "at least 1 found, not known whether more"
+        assert said.n_optima == 1
+    else:
+        assert count.how in ("exactly", "at most", "not known")
     assert str(said).startswith(
         "No solution" if said.measure is None else "Solution of a fit by"
     )
@@ -333,7 +340,9 @@ def test_every_model_has_one_and_it_says_what_the_model_says(name):
         assert said.optima == []
     if name == "one sample":
         assert said.check() == model.maximum_check()
-    elif name in ("regression", "Cox", "recurrent"):
+    elif name == "regression":
+        assert list(said.compare().columns) == ["fit"]
+    elif name in ("Cox", "recurrent", "a curve"):
         with pytest.raises(sp.utils.errors.NotAvailable, match="no table|by"):
             said.compare()
 
@@ -388,8 +397,19 @@ def test_a_fit_by_another_measure_says_how_it_was_found(name, how, status):
     assert lines[1] == f"  Status             : {status}"
     assert lines[2] == "  Best answer exists : yes, proven"
     # and no theorem on the likelihood counts its optima
-    assert lines[-1] == "  Optima             : not known"
-    assert said.count_optima().number is None and said.n_optima is None
+    found = "1 found, not known whether more" if by_spacings else "not known"
+    assert lines[-1] == f"  Optima             : {found}"
+    assert said.count_optima().how != "exactly"
+    assert said.n_optima == (1 if by_spacings else None)
+
+
+@pytest.mark.parametrize("data", [{}, SOME, {"tl": 3}, {"tr": 20}])
+@pytest.mark.parametrize("name", ["Weibull", "Gumbel", "Normal"])
+def test_no_theorem_of_the_likelihood_is_used_for_spacings(name, data):
+    model = _quietly(getattr(sp, name).fit, X, how="MPS", **data)
+    count = model.solution.count_optima()
+    assert count.how in ("at least", "not known") and not count.theorem
+    assert "theorem" not in str(model.solution)
 
 
 def test_what_it_is_within_is_never_claimed_too_small():
@@ -402,5 +422,7 @@ def test_what_it_is_within_is_never_claimed_too_small():
 def test_an_offset_of_a_probability_plot_is_searched_for():
     x = [14, 17, 19, 22, 25, 40]
     model = sp.Weibull.fit(x, how="MPP", offset=True)
-    # (proven the best of all offsets, which says more than how it was found)
-    assert "Status             : the fit is the best" in str(model.solution)
+    assert "  Status             : the fit is the best" in str(model.solution)
+    # (where nothing is proven of it)
+    model._proof = None
+    assert "its offset found by a search" in str(model.solution)

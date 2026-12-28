@@ -51,6 +51,7 @@ from surpyval.univariate.parametric.fitters._one_curve import (
     Curve,
     Top,
 )
+from surpyval.univariate.parametric.fitters._truncated_limits import higher
 from surpyval.univariate.parametric.fitters._truncated_maximum import Rows
 from surpyval.utils.aliases import canonical_name
 
@@ -887,13 +888,18 @@ def keep_other_peaks(
     ``neg_ll`` are the fit's, in the coordinates of ``peaks``; ``moved`` takes
     those to the model's, and ``unit`` is what the weights as given make of a
     unit of the log-likelihood."""
+    model._optima_of = np.array(model.params, dtype=float)
     if not peaks or model.maximum == "no finite maximum":
         return
     if -_LEVEL_AT_0 <= neg_ll <= _LEVEL_AT_0:
         # (every row is all but certain: the humps are of rounding)
         return
     others = []
-    for top in one.others(list(peaks), params, -neg_ll):
+    apart = one.others(list(peaks), params, -neg_ll)
+    if apart or (len(peaks) == 1 and not higher(neg_ll_of(peaks), neg_ll)):
+        # (the fit is at one of them)
+        model._n_optima = 1 + len(apart)
+    for top in apart:
         with np.errstate(all="ignore"):
             at = np.asarray(moved(np.array(top.params)), dtype=float)
         at[np.isnan(np.asarray(model.params, dtype=float))] = np.nan
@@ -903,6 +909,11 @@ def keep_other_peaks(
     if all(peak.below >= 0 for peak in others):
         # (a fit that is not at the highest has been told so)
         warn_of_a_near_one(model, **_estimated(model))
+
+
+def neg_ll_of(peaks: "Peaks") -> float:
+    """The negative log-likelihood of the highest."""
+    return -float(peaks[0].log_likelihood)
 
 
 def _estimated(model: Any) -> dict:
