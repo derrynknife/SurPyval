@@ -5178,6 +5178,24 @@ fit = [
 
 [[row]]
 section = "Other measures"
+models = "Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic, LogLogistic, with ``how=\"MPS\"`` and a window"
+data = "One window for all the units, any censored units, with no offset and no parameter held"
+measure = "MPS"
+exists = "when proven"
+proven = "some"
+on = "where the ceiling over all the other laws comes out below the fit, as in a fit by maximum likelihood of the made up rows in that window"
+where = ["univariate/parametric/fitters/spacings_in_a_window.py"]
+examples = [
+    "sp.Weibull.fit(X, how=\"MPS\", tl=0.5)",
+    "sp.Normal.fit(X, how=\"MPS\", tl=0.5)",
+    "sp.Logistic.fit(X, how=\"MPS\", tl=0.5)",
+]
+
+[row.proofs]
+fit = ["proofs/direct_moments_and_spacings: Theorem 6", "proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15", "proofs/logistic_peaks: Theorem 4", "proofs/logistic_peaks: Theorem 5", "proofs/logistic_peaks: Theorem 6", "proofs/logistic_peaks: Theorem 7", "proofs/logistic_peaks: Theorem 8"]
+
+[[row]]
+section = "Other measures"
 models = "The other fits with ``how=\"MPS\"``"
 data = "Other families, windows and options"
 measure = "MPS"
@@ -5185,7 +5203,7 @@ exists = "not known"
 proven = "no"
 where = []
 examples = [
-    "sp.Weibull.fit(X, how=\"MPS\", tl=2)",
+    "sp.Gamma.fit(X, how=\"MPS\", tl=0.5)",
     "sp.ExpoWeibull.fit(X, how=\"MPS\")",
 ]
 counted = "all"
@@ -6080,19 +6098,15 @@ cells.right = {failures = "mostly tested, proven", running = "mostly tested, pro
 cells.both = {failures = "mostly tested, proven", running = "mostly tested, proven", mixed = "mostly tested, proven", inspected = "mostly tested, proven"}
 
 [line.proofs.left]
-failures = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
-running = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
 mixed = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
 inspected = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
 
 [line.proofs.right]
-failures = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
 running = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
 mixed = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
 inspected = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
 
 [line.proofs.both]
-failures = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
 running = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
 mixed = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
 inspected = {fit = ["proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15"]}
