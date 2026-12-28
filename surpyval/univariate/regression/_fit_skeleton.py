@@ -1697,11 +1697,12 @@ def mark_weighted(model: Any, data: SurpyvalData) -> None:
 
 
 #: The most steps of a search (BFGS). One that ended well took 284 at most, of
-#: some 800 fits of thirteen families, to 20,000 rows and ten covariates; one
-#: up a likelihood that has no top took all it was given, a second for every
-#: 50 with windows on the rows, and what it gained said nothing of the answer.
-_STEPS = 500
-#: The most of a polish that begins where a search used up its own.
+#: 1,000 fits of thirteen families, to 20,000 rows and ten covariates; one up a
+#: likelihood that has no top takes all it is given.
+_STEPS = 1000
+#: The most of a polish that begins where a search used up its own: as many
+#: again took as long again, 20 seconds of it with windows on the rows, and
+#: ended with the same said of the answer.
 _LAST_STEPS = 50
 
 
@@ -2842,7 +2843,9 @@ def _polish(
 ) -> "tuple[Any, tuple[npt.NDArray, npt.NDArray] | None, bool]":
     """``(res, derivatives, verified)`` after a BFGS polish of ``res``,
     kept where it is no worse (see :func:`judge_search`)."""
-    steps = _LAST_STEPS if getattr(res, "used_up", False) else _STEPS
+    given = (
+        {"maxiter": _LAST_STEPS} if getattr(res, "used_up", False) else None
+    )
     with (
         np.errstate(all="ignore"),
         ignoring_warnings(message="Output seems independent"),
@@ -2853,7 +2856,7 @@ def _polish(
                 res.x,
                 (),
                 Gradient(fun),
-                options={"maxiter": steps},
+                options=given,
                 floor=floor,
                 obj_scale=n_obs,
             )
