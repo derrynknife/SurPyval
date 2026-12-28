@@ -1743,6 +1743,7 @@ class LikelihoodRatioMixin:
         def make() -> Any:
             kept = self.__dict__.get("_lr_direct")
             if kept is None or kept[0] != key:
+                found: Any = None
                 extended = self._lr_extended() if self.zi else None
                 if extended is not None:
                     full = extended._lr_full_neg_ll

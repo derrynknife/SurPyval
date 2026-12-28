@@ -147,7 +147,7 @@ def test_the_ends_are_fenced_in():
         for t in (0.1, 5.0, 30.0):
             y = np.array([np.log(t)])
             lines = found._lines(y, np.array([[0.4, -1.0]]))
-            figure = found._figure(*(v[0] for v in lines), crit)
+            figure = found._figure(*(v[0] for v in lines), crit=crit)
             top = figure.f(np.zeros((1, 2)))[0][0]
             least, below, _ = zeros._least(figure)
             most, above, _ = zeros._greatest(figure)

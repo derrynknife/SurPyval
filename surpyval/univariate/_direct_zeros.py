@@ -72,7 +72,7 @@ class _Figure(NamedTuple):
 
     def ends(self, angles: Array, way: float) -> tuple[Array, Array]:
         """How far the figure goes in the directions ``way`` times (cos, sin)
-        of the ``angles``, no less than it does, and a place of it at each."""
+        of the ``angles``, no less than it does, and a member at each."""
         turned = np.column_stack([np.cos(angles), np.sin(angles)])
         found = self.region.furthest_places(
             self.depth, way * turned @ self.rows
@@ -83,7 +83,11 @@ class _Figure(NamedTuple):
         far = ends.value + ends.beyond
         if not np.all(np.isfinite(far)):
             raise _NotShown
-        return far, X @ self.rows.T
+        return far, X
+
+    def at(self, X: Array) -> Array:
+        """Where in the figure the members ``X`` are."""
+        return X @ self.rows.T
 
 
 class _NotShown(Exception):
@@ -96,12 +100,16 @@ def _own_angle(figure: _Figure, q: Array) -> Array:
     return np.arctan2(rise[:, 1], rise[:, 0])
 
 
-def _greatest(figure: _Figure) -> tuple[float, float, Array]:
+def _greatest(
+    figure: _Figure, within: float = np.inf
+) -> tuple[float, float, Array]:
     """The greatest ``f`` that was found on the figure, what none is above, and
-    the place."""
+    the member: the two no further apart than ``within``, if it can be, and
+    than :data:`_SURE` allows."""
     angles = np.linspace(0.0, 0.5 * np.pi, _FIRST)
-    far, places = figure.ends(angles, 1.0)
+    far, X = figure.ends(angles, 1.0)
     for turn in range(_ROUNDS):
+        places = figure.at(X)
         value = figure.f(places)[0]
         k = int(np.argmax(value))
         best = float(value[k])
@@ -119,22 +127,23 @@ def _greatest(figure: _Figure) -> tuple[float, float, Array]:
         above = figure.f(corners)[0]
         most = max(float(np.max(above)), best)
         way = best - float(figure.f(np.zeros((1, 2)))[0][0])
-        near = 0.3 * _SURE * way
+        near = min(0.3 * _SURE * way, within)
         if most - best <= near:
             break
         # (the end's own direction, and one to either side of it: the corners
         # there are next to it)
         own = float(_own_angle(figure, places[[k]])[0])
         new = [own] if turn else []
+        beside = _BESIDE * 0.25 ** max(turn - 2, 0)
         if turn > 1:
-            new += [own - _BESIDE, own + _BESIDE]
+            new += [own - beside, own + beside]
         for i in np.flatnonzero(above > best + near):
-            if angles[i + 1] - angles[i] > _BESIDE:
+            if angles[i + 1] - angles[i] > beside:
                 cuts = np.linspace(angles[i], angles[i + 1], _PARTS + 1)
                 new += list(cuts[1:-1])
         fresh = np.setdiff1d(np.clip(new, 0.0, 0.5 * np.pi), angles)
         fresh = fresh[
-            np.min(np.abs(fresh[:, None] - angles), axis=1) > 0.01 * _BESIDE
+            np.min(np.abs(fresh[:, None] - angles), axis=1) > 0.01 * beside
         ]
         if not len(fresh):
             break
@@ -143,26 +152,29 @@ def _greatest(figure: _Figure) -> tuple[float, float, Array]:
         order = np.argsort(angles)
         angles = angles[order]
         far = np.append(far, more)[order]
-        places = np.vstack([places, there])[order]
-    return best, most, places[k]
+        X = np.vstack([X, there])[order]
+    return best, most, X[k]
 
 
-def _least(figure: _Figure) -> tuple[float, float, Array]:
+def _least(
+    figure: _Figure, within: float = np.inf
+) -> tuple[float, float, Array]:
     """The least ``f`` that was found on the figure, what none is below, and
-    the place."""
+    the member (``_greatest``)."""
     low, high = 0.0, 0.5 * np.pi
-    best, least, place = np.inf, -np.inf, np.zeros(2)
+    best, least, member = np.inf, -np.inf, np.zeros(0)
     way0 = float(figure.f(np.zeros((1, 2)))[0][0])
     ask, wide = np.linspace(low, high, _FIRST), _radius(figure)
     for _ in range(_ROUNDS):
-        far, places = figure.ends(ask, -1.0)
+        far, X = figure.ends(ask, -1.0)
+        places = figure.at(X)
         value, rise = figure.f(places)
         # ``f`` is above its tangents: at a place that is the end in the
         # direction in which ``f`` falls there it is the least
         size = np.linalg.norm(rise, axis=1)
         k = int(np.argmin(value))
         if value[k] < best:
-            best, place = float(value[k]), places[k]
+            best, member = float(value[k]), X[k]
         turned = np.column_stack([np.cos(ask), np.sin(ask)])
         rest = rise / size[:, None] - turned
         # (no place is further than ``far`` along ``-turned``, and no member
@@ -170,7 +182,7 @@ def _least(figure: _Figure) -> tuple[float, float, Array]:
         left = np.linalg.norm(rest @ figure.rows, axis=1) * 2.0 * wide
         under = value - size * (far + np.sum(turned * places, axis=1) + left)
         least = max(least, float(np.max(under)))
-        if best - least <= 0.3 * _SURE * (way0 - best):
+        if best - least <= min(0.3 * _SURE * (way0 - best), within):
             break
         own = np.arctan2(rise[:, 1], rise[:, 0])
         off = own - ask
@@ -192,7 +204,9 @@ def _least(figure: _Figure) -> tuple[float, float, Array]:
                 line = low + (high - low) * off[i] / (off[i] - off[j])
                 ask = np.append(ask, line)
         ask = np.unique(ask)
-    return best, least, place
+    if not len(member):
+        raise _NotShown
+    return best, least, member
 
 
 def _radius(figure: _Figure) -> float:
@@ -286,8 +300,8 @@ class DirectZeros(NamedTuple):
                 if t == 0:
                     return self._at_0(Z, crit, side)
                 y = np.log(t) if self.direct.logged else t
-                lines = self._lines(np.array([y]), Z)
-                figure = self._figure(*(v[0] for v in lines), crit)
+                V_l, V_z, at_l, at_z = self._lines(np.array([y]), Z)
+                figure = self._figure(V_l[0], V_z[0], at_l[0], at_z[0], crit)
                 end, fence, _ = (_least, _greatest)[side](figure)
                 top = float(figure.f(np.zeros((1, 2)))[0][0])
             except _NotShown:
@@ -334,51 +348,98 @@ class DirectZeros(NamedTuple):
         V_l, V_0, at_l, a = (v[0] for v in self._lines(np.zeros(1), Z))
         _, V_1, _, b_a = (v[0] for v in self._lines(np.ones(1), Z))
         V_b, b = V_1 - V_0, b_a - a
-        solve = (_least, _greatest)[side]
 
-        def look(y: float) -> tuple[float, float, float]:
-            """What is above the goal at ``y``, what is shown of it, and the
-            slope in ``y``."""
-            figure = self._figure(V_l, V_0 + y * V_b, at_l, a + y * b, crit)
-            end, fence, q = solve(figure)
-            # (along ``y`` the member stays, and its ``z`` rises by its ``b``)
-            z = float(figure.at_top[1] + figure.sizes[1] * q[1])
-            inside = np.linalg.lstsq(figure.rows, q, rcond=None)[0]
-            steep = -float(d.region.law.above(np.array([z]))[1][0])
-            return end - goal, fence - goal, steep * (b + float(V_b @ inside))
+        def figure_at(y: float) -> _Figure:
+            return self._figure(V_l, V_0 + y * V_b, at_l, a + y * b, crit)
+
+        def slope(figure: _Figure, X: Array) -> float:
+            """How fast the hazard of the member ``X`` rises with ``y``."""
+            z = figure.at_top[1] + figure.sizes[1] * figure.at(X)[1]
+            steep = d.region.law.above(np.array([z]))[1][0]
+            return float(-steep * (b + V_b @ X))
 
         odds = float(np.logaddexp(0.0, at_l))
         middle = self._at_goal(goal - odds, a, b)
-        y, low, high = middle, -np.inf, np.inf
+        y = self._led(goal, side, middle, 1.0 / b, figure_at, slope)
+        low, high, wide = -np.inf, np.inf, 1.0 / b
+        steep = np.nan
         for _ in range(_TIMES):
-            over, _, slope = look(y)
-            low, high = (low, y) if over > 0 else (y, high)
-            step = -over / slope if slope > 0 else np.nan
-            there = y + step
-            if not low <= there <= high:
-                wide = 1.0 / b
+            aside = 0.5 * _SURE * abs(y - middle)
+            # On either side of it the goal is passed, or not yet reached, by
+            # all that can be there
+            if aside > 0:
+                sides = figure_at(y - aside), figure_at(y + aside)
+                # (how much the hazard changes on the way there)
+                small = 0.2 * aside * steep if steep > 0 else np.inf
+                if self._passed(goal, side, *sides, small):
+                    return float(np.exp(y) if d.logged else y)
+            figure = figure_at(y)
+            try:
+                end, _, X = (_least, _greatest)[side](figure)
+                # (the log of the hazard is the straighter)
+                steep = slope(figure, X)
+                there = y - np.log(end / goal) * end / steep
+            except _NotShown:
+                # (too far out for a number, on the one side or the other)
+                end, there = (np.inf if y > middle else 0.0), np.nan
+            low, high = (low, y) if end > goal else (y, high)
+            if not low < there < high:
                 if np.isfinite(low) and np.isfinite(high):
                     there = 0.5 * (low + high)
                 else:
-                    there = y + wide if over < 0 else y - wide
-            done = abs(there - y) <= 0.02 * _SURE * abs(there - middle)
-            y = there
-            if done:
+                    there = y + (wide if end < goal else -wide)
+                    wide *= 2.0
+            if there == y:
                 break
-        else:
-            raise _NotShown
-        # On either side of it the goal is passed, or not yet reached, by all
-        # that can be there
-        aside = 0.5 * _SURE * abs(y - middle)
-        below, above = look(y - aside), look(y + aside)
-        if side == 0:
-            shown = above[1] > 0 and below[0] <= 0
-        else:
-            shown = below[1] < 0 and above[0] >= 0
-        if not (shown and aside > 0):
-            raise _NotShown
-        _, add = d._rows(Z)
-        return float(np.exp(y) if d.logged else y)
+            y = there
+        raise _NotShown
+
+    @staticmethod
+    def _passed(
+        goal: float,
+        side: int,
+        before: _Figure,
+        after: _Figure,
+        small: float,
+    ) -> bool:
+        """Whether the least (``side`` 0) or the greatest hazard is shown to
+        reach the ``goal`` between two times."""
+        try:
+            if side == 0:
+                return _least(before)[0] <= goal < _least(after, small)[1]
+            return _greatest(before, small)[1] < goal <= _greatest(after)[0]
+        except _NotShown:
+            return False
+
+    @staticmethod
+    def _led(
+        goal: float,
+        side: int,
+        y: float,
+        wide: float,
+        figure_at: Callable[[float], _Figure],
+        slope: Callable[[_Figure, Array], float],
+    ) -> float:
+        """About where the end is, by steps in the time and in the direction
+        at once: one end a step, and nothing shown."""
+        way, angle, last = (-1.0, 1.0)[side], 0.25 * np.pi, np.inf
+        start = y
+        for _ in range(_TIMES):
+            figure = figure_at(y)
+            X = figure.ends(np.array([angle]), way)[1]
+            q = figure.at(X)
+            turned = float(_own_angle(figure, q)[0])
+            end = float(figure.f(q)[0][0])
+            step = np.log(goal / end) * end / slope(figure, X[0])
+            if not np.isfinite(step + turned):
+                return y
+            step = float(np.clip(step, -4.0 * wide, 4.0 * wide))
+            off = abs(step) + abs(turned - angle) * wide
+            y, angle = y + step, min(max(turned, 0.0), 0.5 * np.pi)
+            if off <= 1e-9 * abs(y - start) or off > 10.0 * last:
+                break
+            last = off
+        return y
 
     def _at_goal(self, left: float, a: float, b: float) -> float:
         """About where the top has the quantile."""
@@ -503,8 +564,11 @@ def _zeros(
         parameters[names[3 + p + j]] = _Parameter(
             "rate", _unit(2 + p + j, size)
         )
-    # (the rows of one kind with no unit in them say nothing)
-    rows = share_at(Z)[:, 1:]
+    # (a row for each of the covariates that there are)
+    rows, which = np.unique(share_at(Z)[:, 1:], axis=0, return_inverse=True)
+    did, did_not = (
+        np.bincount(np.ravel(which), n, len(rows)) for n in (did, did_not)
+    )
     direct = _direct(
         dist,
         lives,
