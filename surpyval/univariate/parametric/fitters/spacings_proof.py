@@ -142,7 +142,9 @@ def spacings_of(
     c = np.asarray(c)
     ages, at = np.unique(x[c == 0], return_inverse=True)
     ties = np.bincount(at.ravel(), n[c == 0], ages.size)
-    left, right = c == -1, c == 1
+    # (a unit found failed by an infinite age says nothing, nor one still
+    # running at minus infinity)
+    left, right = (c == -1) & (x < np.inf), (c == 1) & (x > -np.inf)
     if dist is not None:
         right &= ~running_at_start(dist, x, c, offset)
     return Spacings(ages, ties, x[left], n[left], x[right], n[right])
@@ -153,20 +155,25 @@ def as_data(rows: Spacings, tl: float = -np.inf, tr: float = np.inf) -> Any:
     window ``(tl, tr]``."""
     from surpyval.utils.surpyval_data import SurpyvalData
 
+    # (a unit still running where the window opens says nothing, nor one found
+    # failed by its end; as a row of data either is refused)
+    late, early = rows.right > tl, rows.left < tr
+    right, n_right = rows.right[late], rows.n_right[late]
+    left, n_left = rows.left[early], rows.n_left[early]
     ages, tied = rows.ages, rows.ties > 1
     ends = np.concatenate([ages[:1], ages[1:], ages[-1:], ages[tied]])
     starts = np.concatenate([ages[:1], ages[:-1], ages[-1:], ages[tied]])
     first = np.array([-1, *[2] * (ages.size - 1), 1] if ages.size else [])
     flags = np.r_[first, np.zeros(tied.sum())]
     counts = np.r_[np.ones(first.size), rows.ties[tied] - 1.0]
-    starts = np.concatenate([starts, rows.left, rows.right])
-    ends = np.concatenate([ends, rows.left, rows.right])
+    starts = np.concatenate([starts, left, right])
+    ends = np.concatenate([ends, left, right])
     return SurpyvalData(
         np.column_stack([starts, ends]),
-        c=np.r_[
-            flags, np.full(rows.left.size, -1), np.ones(rows.right.size)
-        ].astype(int),
-        n=np.concatenate([counts, rows.n_left, rows.n_right]),
+        c=np.r_[flags, np.full(left.size, -1), np.ones(right.size)].astype(
+            int
+        ),
+        n=np.concatenate([counts, n_left, n_right]),
         tl=np.full(starts.size, tl),
         tr=np.full(starts.size, tr),
     )
