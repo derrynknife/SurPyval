@@ -223,9 +223,15 @@ def terms(
         return _terms(law, rows, Q, rho, a)
     some = [slice(i, i + many) for i in range(0, len(Q), many)]
     parts = [_terms(law, rows, Q[i], rho[i], a[i]) for i in some]
-    out = [np.concatenate(v) for v in zip(*(one[:-1] for one in parts))]
-    held = (np.concatenate(v) for v in zip(*(one.held for one in parts)))
-    return Terms(*out, tuple(held))
+    held = tuple(np.concatenate(v) for v in zip(*(one.held for one in parts)))
+    return Terms(
+        np.concatenate([one.value for one in parts]),
+        np.concatenate([one.slope for one in parts]),
+        np.concatenate([one.curve for one in parts]),
+        np.concatenate([one.error for one in parts]),
+        np.concatenate([one.slope_error for one in parts]),
+        held,
+    )
 
 
 def _terms(
