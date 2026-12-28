@@ -1263,6 +1263,8 @@ class CompetingRisks(SerialisableMixin):
                 f"the time lost to tau = {tau:g}",
             )
             return np.nan, np.nan
+        if fits.say_of_one("use a smaller tau, or method='wald'"):
+            return np.nan, np.nan
         if short:
             # (the short resamples raised too: the others' causes alone)
             others = dict(fits.causes)
