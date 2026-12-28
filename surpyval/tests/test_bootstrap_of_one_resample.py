@@ -124,6 +124,20 @@ def test_a_single_unit_has_one_resample():
     assert "More units would give" in str(said[0])
 
 
+def test_units_that_are_all_alike():
+    # Every resample is the data: a rate has no bound, and a probability at
+    # the end of its range is given as the point it is, with its own warning
+    model = sp.Exponential.fit([5.0, 5.0, 5.0])
+    cb, said = _said(
+        model.param_cb, model.parameter_names[0], method="bootstrap", **HOW
+    )
+    assert np.isnan(cb).all() and "one and the same" in str(said[0])
+    for model in (sp.Bernoulli.fit([1] * 10), sp.Geometric.fit([1] * 10)):
+        cb, said = _said(model.param_cb, "p", method="bootstrap", **HOW)
+        assert cb.tolist() == [1.0, 1.0]
+        assert not any("one and the same" in str(w) for w in said)
+
+
 def test_by_chance_a_larger_n_boot_is_named():
     model = sp.Weibull.fit(TWO)
     cb, said = _said(

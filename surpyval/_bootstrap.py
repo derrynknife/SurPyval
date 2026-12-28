@@ -479,6 +479,7 @@ def bootstrap_draws(
     g: Callable[[Any], Any] | None,
     n_boot: Any,
     random_state: Any,
+    point: bool = False,
 ) -> Refits:
     """``g`` of the model refitted to each of ``n_boot`` resamples of its
     units (see the module docstring), or, with a :class:`Simulation`, to
@@ -486,7 +487,10 @@ def bootstrap_draws(
     bootstrap); with ``g=None``, the refits alone.
 
     The refits' own warnings are held back: the caller says what happened
-    to them once (:meth:`Refits.warn`).
+    to them once (:meth:`Refits.warn`). Refits that are all of one resample
+    are counted as one (``Refits.of_one``), unless ``point`` says that the
+    caller gives the estimate itself there and warns that it is no bound (a
+    probability of 0 or 1, #1632).
 
     Examples
     --------
@@ -511,7 +515,7 @@ def bootstrap_draws(
     simulated = isinstance(rs, Simulation)
     #: How often each unit is in the kept resamples, while it is always so
     units: npt.NDArray | None = None
-    differ = simulated
+    differ = simulated or point
     for b in range(n_boot):
         # (a case resample is drawn outside the guard, so an error in
         # drawing it is raised)

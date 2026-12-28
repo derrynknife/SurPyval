@@ -361,7 +361,10 @@ def refits(
         if kept is not None and key in kept and kept[key][0] == point:
             return kept[key][1]
     rs = resampling(model, public)
-    out = bootstrap_draws(rs, lambda f: f.point, n_boot, random_state)
+    # (at an end of the parameter's range ``_warn`` says that the bounds are
+    # the estimate itself)
+    end = bool(getattr(model, "_at_an_end", ""))
+    out = bootstrap_draws(rs, lambda f: f.point, n_boot, random_state, end)
     if key is not None:
         if getattr(model, "_bootstrap_refits", None) is None:
             model._bootstrap_refits = {}
