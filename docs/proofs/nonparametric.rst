@@ -326,7 +326,43 @@ continuous and the ties come from rounding, Fleming and Harrington's is right on
      - 0.7775
      - 0.8998
 
-This is about the cumulative hazard. The survival :math:`e^{-H}` of an :math:`H` that is right on average is not itself right on average.
+**All of this is about the cumulative hazard, and not about the reliability.** In both worlds the true reliability at the times of the ties is :math:`\prod_j (1 - p_j)`, over the times until then;
+where the ties come from rounding, :math:`1 - p_j = e^{-a_j}`. At set times that is not :math:`e^{-\sum p_j}` but less. So there too :math:`e^{-H}` of Nelson and Aalen is too high, although its :math:`H` is right on average.
+
+Where every unit is watched from the start and followed to its failure or to the last time, Kaplan and Meier's estimate of the reliability is right on average, exactly: it is the number of units left over :math:`n`, and each is left with the
+chance :math:`\prod_j (1 - p_j)`. By Theorem 35 the other two are nowhere below it, and Fleming and Harrington's lies nearer to it. With 20 units and four times, :math:`1 - p_j = e^{-0.6}`, the means are (worked out exactly):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 15 15 15 15
+
+   * - Time
+     - 1
+     - 2
+     - 3
+     - 4
+   * - True reliability
+     - 0.549
+     - 0.301
+     - 0.165
+     - 0.091
+   * - Kaplan-Meier
+     - 0.549
+     - 0.301
+     - 0.165
+     - 0.091
+   * - Fleming-Harrington
+     - 0.560
+     - 0.319
+     - 0.186
+     - 0.114
+   * - Nelson-Aalen
+     - 0.641
+     - 0.413
+     - 0.269
+     - 0.179
+
+So Nelson and Aalen's is the one to take for the *cumulative hazard* where failures happen at set times, and not for the reliability.
 
 **Theorem 38.** (Every unit followed to its failure.) *Let* :math:`n` *independent lives have the same continuous distribution, with the cumulative hazard* :math:`\Lambda`, *and let* :math:`X_{(i)}` *be the*
 :math:`i`-*th failure. Then Nelson and Aalen's estimate at it is*
