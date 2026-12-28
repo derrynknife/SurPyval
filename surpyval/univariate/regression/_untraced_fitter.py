@@ -72,8 +72,8 @@ def _names_in(code: Any) -> set[str]:
 def _quick(dist: Any, name: str, seen: dict[int, Any]) -> Any:
     """``dist``'s function ``name`` for an array of times: inside its checks
     where one look at the times and the parameters says that they change
-    nothing, and as it is elsewhere. ``seen`` has the arrays, those of the data,
-    that were looked at once."""
+    nothing, and as it is elsewhere. ``seen`` has the arrays, those of the
+    data, that were looked at once."""
     own = getattr(dist, name)
     checked = getattr(getattr(type(dist), name, None), "_unchecked", None)
     inside = None
