@@ -187,6 +187,11 @@ equals SurPyval's own log-likelihood to 1e-10 or better, for every family,
 row type and truncation pattern, and its gradient, which PyMC's samplers
 use, matches a numerical derivative of SurPyval's (both are tested).
 
+With PyMC 5, whose pytensor has less exact incomplete gamma functions, keep
+a Gamma's shape below about 10,000 (lives that spread by more than 1% of
+their mean): at a shape of 100,000 the probabilities of units still running
+or found failed are off in the fourth digit, and beyond it by more.
+
 The term is a ``pm.Potential``. It counts in ``pm.sample`` and
 ``pm.find_MAP`` as an observed variable would, but, like any potential, it
 is not drawn by the prior or posterior predictive samplers and is not in
