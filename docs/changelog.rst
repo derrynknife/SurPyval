@@ -940,6 +940,19 @@ v0.37 (unreleased)
 - Bootstrap bounds on the survival of a degradation model, at a stress where a resample had
   no failures, take that resample at its limit, a survival of 1, and no longer a little
   short of it by an amount that depended on the processor.
+- The bounds of an ``IntervalCoxPH`` fitted to few failures (``cb``, by the bootstrap)
+  raised ``IndexError: index 0 is out of bounds`` where a resample had no failure in it.
+  Such a resample's hazard is now 0 throughout.
+- A fit by ``how="MSE"`` or ``how="MPS"`` with ``offset=True`` whose offset falls without
+  bound says so. An ``ExpoWeibull`` by least squares, or a ``BirnbaumSaunders`` by spacings,
+  could end with an offset thousands of times the range of the ages below them, without a
+  word. The estimates are unchanged; they mean nothing in such a fit, and the warning says
+  what to do instead.
+- The likelihood-ratio bounds of a ``PromotionTime`` model, and of a ``PromotionTimeCure``
+  regression, on data with late entry could be given as infinite, or 0 for a shape, where
+  they are finite. With a Weibull, Gamma or (in the regression) Exponential F0 they now end
+  where the likelihood does; this needs mpmath (``pip install surpyval[precision]``). With
+  the other F0s a bound can still be given as open, with a warning.
 
 v0.36 (27 December 2026)
 ------------------------
