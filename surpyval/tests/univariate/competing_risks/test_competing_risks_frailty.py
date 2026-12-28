@@ -815,6 +815,36 @@ def test_a_likelihood_region_with_no_end():
     np.testing.assert_allclose(least, 0.5, rtol=1e-3)
 
 
+def test_a_scale_stops_at_the_limit_of_hazards_without_bound(monkeypatch):
+    """At 99% (99.5% one-sided) the likelihood's limit is inside the region, and the lower end
+    of a baseline's scale is 0: the walk to it ends once it is level with the
+    limit. It was followed on to scales whose hazards no double holds, in
+    111,000 likelihoods. At 95% the profile crosses before the limit, at the
+    same place whether the searches know it or not."""
+    rows = _all_late()
+    model = CompetingRisksFrailty.fit(**rows)
+    name = model.parameter_names[0]
+    assert name == "a: alpha"
+    crossing = model.param_cb(name, method="lr")
+    asked = []
+    plain = type(model._lik).neg_ll
+
+    def counted(self, *args):
+        asked.append(1)
+        return plain(self, *args)
+
+    monkeypatch.setattr(type(model._lik), "neg_ll", counted)
+    lower = model.param_cb(name, method="lr", alpha_ci=0.005, bound="lower")
+    assert lower == 0
+    assert len(asked) < 2000
+    monkeypatch.setattr(
+        CompetingRisksFrailty, "_limits_of_the_sides", lambda self: {}
+    )
+    alone = CompetingRisksFrailty.fit(**rows).param_cb(name, method="lr")
+    np.testing.assert_allclose(crossing, alone, rtol=1e-9)
+    assert (crossing > 0).all()
+
+
 def test_the_region_ends_where_a_group_has_no_late_entry(data):
     rows = _all_late()
     units = CompetingRisksFrailty.fit(**rows, entry_selects="units")
