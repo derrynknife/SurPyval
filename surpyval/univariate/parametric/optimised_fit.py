@@ -50,12 +50,13 @@ from ._other_peaks import keep_peaks, warn_of_a_near_one
 from ._start_stop import joined_rows
 from .fitters import bounds_convert
 from .fitters._truncated_maximum import far_out, likelihood_at
-from .fitters.closed_form import closed_form_results
+from .fitters.closed_form import at_an_end_results, closed_form_results
 from .fitters.mle import (
     MLE_FAILED,
     asked_for,
     better_offset_limit,
     mle,
+    mle_without_a_start,
     offset_limit_fits,
     one_fit,
 )
@@ -121,6 +122,43 @@ def _search_units(
         if np.isfinite(distance) and distance > 0:
             units[i] = distance
     return units
+
+
+def _search_scale(
+    start: npt.ArrayLike,
+    bounds: Any,
+    param_map: dict[str, int],
+    fixed: dict[str, float] | None,
+) -> dict[str, Any]:
+    """The maps between the parameters and the scale they are searched on,
+    and the ``start`` on that scale, as ``fitting_info`` holds them."""
+    init: npt.NDArray = np.atleast_1d(start)
+    _, _, _, _, not_fixed = bounds_convert(None, bounds, fixed, param_map)
+    if fixed and len(init) == len(not_fixed):
+        # The initial guess covers only the free parameters;
+        # merge it with the fixed values to get the full vector
+        full_init = np.zeros(len(param_map))
+        full_init[not_fixed] = init
+        for name, value in fixed.items():
+            full_init[param_map[name]] = value
+        init = full_init
+
+    # Every parameter with one bound is searched in units of its
+    # own starting distance from that bound (see ``_search_units``;
+    # #366: fits without an offset used units of 1).
+    units = _search_units(
+        init, bounds, [param_map[name] for name in (fixed or {})]
+    )
+    transform, inv_trans, const, fixed_idx, not_fixed = bounds_convert(
+        None, bounds, fixed, param_map, units
+    )
+    return {
+        "transform": transform,
+        "inv_trans": inv_trans,
+        "const": const,
+        "fixed_idx": fixed_idx,
+        "init": transform(init)[not_fixed],
+    }
 
 
 def _optimizer_label(how: str, res: Any) -> str:
@@ -1035,13 +1073,8 @@ turnbull_estimator, hr
         # machinery below -- both of which exist only to seed and run the
         # optimiser. Returns None whenever the closed form does not apply,
         # and the numerical path proceeds untouched.
-        # A closed form is the likelihood's without a hazard ratio
-        results = (
-            None
-            if hr != 1
-            else self._try_closed_form_mle(
-                surv_data, how, offset, lfp, zi, fixed
-            )
+        results = self._try_closed_form_mle(
+            surv_data, how, offset, lfp, zi, fixed, hr
         )
 
         # (what a family's proof keeps across the starts of this fit, and
@@ -1218,6 +1251,10 @@ turnbull_estimator, hr
         )
         limits = results.pop("_runaway_limits", {})
         by_limit = results.pop("_runaway_by_limit", False)
+        plain = seeks and not (offset or zi or lfp or fixed or hr != 1)
+        runaway, warning, unverified, maximum = self._unless_proven(
+            surv_data, results, plain, (runaway, warning, unverified, maximum)
+        )
         self._refuse_too_few_without_peak(
             surv_data,
             {**results, "hr": hr},
@@ -1301,6 +1338,9 @@ turnbull_estimator, hr
             and offset_has_no_ceiling(self, surv_data, fixed, zi)
         )
         maximum = "local maximum" if model._no_highest_point else maximum
+        self._refuse_few_without_a_peak(
+            surv_data, how, maximum, (offset, lfp, zi, fixed)
+        )
         if warning is not None and not maximum_warnings_quiet():
             warnings.warn(warning, stacklevel=caller_stacklevel())
         plain = seeks and not (offset or zi or lfp or fixed)
@@ -1468,10 +1508,17 @@ turnbull_estimator, hr
             advice = "try another `init`"
         unbeaten = looked and higher is None
         model._stopped_short = "unbeaten" if unbeaten else "short"
+        known = STOPPED_SHORT[model._stopped_short]
+        plain = not (any(options) or fixed or hr != 1)
+        if plain:
+            # (a family can know what it is short of, and that a higher point
+            # leads only to the next)
+            known, advice = self._known_of_the_best(model.surv_data) or (
+                known,
+                advice,
+            )
         warn_unverified(
-            "The maximum-likelihood search",
-            known=STOPPED_SHORT[model._stopped_short],
-            advice=advice,
+            "The maximum-likelihood search", known=known, advice=advice
         )
         return None, "unverified"
 
@@ -1569,8 +1616,27 @@ turnbull_estimator, hr
         if above is None:
             return results
         with ignoring_warnings():
-            found = from_start(above)
+            try:
+                found = from_start(above)
+            except (ValueError, ArithmeticError, RuntimeError):
+                # (the search that was there is kept)
+                return results
         return self._better_fit(model, results, *found)
+
+    def _unless_proven(
+        self, surv_data: SurpyvalData, results: dict, plain: bool, said: tuple
+    ) -> tuple:
+        """What is ``said`` of a search that ran off, or stopped where the
+        checks could not verify it (which parameters ran, the warning, whether
+        it is unverified, and the maximum), unless a ceiling proves of a
+        ``plain`` fit that it is at the top of a long ridge."""
+        gap = None
+        if (said[0] or said[2]) and plain:
+            gap = self._gap_where_it_ran(surv_data, results)
+        if gap is not None:
+            results["maximum_gap"] = gap
+            return [], None, False, "verified"
+        return said
 
     def _searched_again(
         self,
@@ -2127,6 +2193,7 @@ turnbull_estimator, hr
         lfp: bool,
         zi: bool,
         fixed: dict[str, float] | None,
+        hr: float = 1.0,
     ) -> dict | None:
         """An exact analytic MLE, or ``None`` to use the optimiser.
 
@@ -2149,6 +2216,13 @@ turnbull_estimator, hr
             return None
         if offset or lfp or zi or fixed:
             return None
+        end = self._mle_at_an_end(surv_data)
+        if end is not None:
+            # (certain data stay certain at any hazard ratio)
+            return at_an_end_results(self, surv_data, end)
+        # The others are the likelihood's without a hazard ratio
+        if hr != 1:
+            return None
         # A closed form reads the counts of the data, not its weights
         if getattr(surv_data, "w", None) is not None:
             return None
@@ -2166,6 +2240,19 @@ turnbull_estimator, hr
         label = getattr(self, "_closed_form_optimizer", None)
         optimizer = "closed-form" if label is None else label(surv_data)
         return closed_form_results(self, surv_data, params, optimizer)
+
+    def _default_scale(
+        self,
+        surv_data: SurpyvalData,
+        options: tuple[bool, bool, bool],
+        heuristic: str,
+        parameters: tuple[Any, dict[str, int]],
+    ) -> dict:
+        """The ``fitting_info`` of a maximum-likelihood fit from its default
+        start, with every parameter free."""
+        with np.errstate(all="ignore"), ignoring_warnings():
+            init = self._initial_guess(surv_data, *options, heuristic, "MLE")
+            return _search_scale(init, *parameters, None)
 
     def _fit_numerically(
         self,
@@ -2195,12 +2282,23 @@ turnbull_estimator, hr
             model.tr = tr[0]
 
         if how != "MPP":
-            _, _, _, _, not_fixed = bounds_convert(
-                surv_data.x, model.bounds, fixed, model.param_map
-            )
             # ``len``-based check: comparing an ndarray to ``[]`` raises a
             # broadcast error (#261).
-            if init is None or len(np.atleast_1d(init)) == 0:
+            own_start = init is None or len(np.atleast_1d(init)) == 0
+            if own_start and how == "MLE" and not fixed:
+                results = mle_without_a_start(
+                    model,
+                    functools.partial(
+                        self._default_scale,
+                        surv_data,
+                        (offset, zi, lfp),
+                        heuristic,
+                        (model.bounds, model.param_map),
+                    ),
+                )
+                if results is not None:
+                    return results
+            if own_start:
                 init = self._initial_guess(
                     surv_data, offset, zi, lfp, heuristic, how
                 )
@@ -2209,36 +2307,9 @@ turnbull_estimator, hr
                     init = mps_offset_start(
                         self, surv_data, tl[0], tr[0], init
                     )
-
-            init = np.atleast_1d(init)
-            if fixed and len(init) == len(not_fixed):
-                # The initial guess covers only the free parameters;
-                # merge it with the fixed values to get the full vector
-                full_init = np.zeros(len(model.param_map))
-                full_init[not_fixed] = init
-                for name, value in fixed.items():
-                    full_init[model.param_map[name]] = value
-                init = full_init
-
-            # Every parameter with one bound is searched in units of its
-            # own starting distance from that bound (see ``_search_units``;
-            # #366: fits without an offset used units of 1).
-            units = _search_units(
-                init,
-                model.bounds,
-                [model.param_map[name] for name in (fixed or {})],
+            fitting_info.update(
+                _search_scale(init, model.bounds, model.param_map, fixed)
             )
-            transform, inv_trans, const, fixed_idx, not_fixed = bounds_convert(
-                surv_data.x, model.bounds, fixed, model.param_map, units
-            )
-            fitting_info["transform"] = transform
-            fitting_info["inv_trans"] = inv_trans
-            fitting_info["const"] = const
-            fitting_info["fixed_idx"] = fixed_idx
-
-            init = transform(init)
-            init = init[not_fixed]
-            fitting_info["init"] = init
         else:
             # Probability plotting method does not need an initial estimate
             fitting_info["rr"] = rr

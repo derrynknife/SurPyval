@@ -529,16 +529,16 @@ adds :math:`\log S(u_r) - \log S(v_r) \ge \log S(\tau) \ge \log \kappa`.
 :math:`\blacksquare`
 
 **Theorem 17.** (a very old item). *Take Kijima I or II without covariates, and a
-LogNormal* :math:`(g = 1/2)` *or LogLogistic* :math:`(g = 1)` *life. Let no failure
+LogNormal* :math:`(g = 1/2)` *or LogLogistic* :math:`(g = 1)` *life. (a) Let no failure
 be tied, every first gap that ended in a failure be the same,* :math:`x_1`, *and no
 first gap be longer. With* :math:`n_1` *the number of these failures, the likelihood
 has no upper limit if* :math:`g \, n_1 > \sum (d_r - 1)`, *summed over the later
-failures.*
+failures. (b) If no item failed twice, there is no best answer.*
 
-(For Kijima I the sum is 0. So with one item, that failed at least once, there is
+(In (a), for Kijima I the sum is 0. So with one item, that failed at least once, there is
 never a best answer, whatever the data. Several items rarely share a first gap.)
 
-*Proof.* *LogNormal.* Put :math:`\mu = \log x_1` and :math:`\sigma^2 = \log q / q`,
+*Proof.* (a) *LogNormal.* Put :math:`\mu = \log x_1` and :math:`\sigma^2 = \log q / q`,
 and let :math:`q \to \infty`. A first failure adds :math:`-\log(\sigma x_1 \sqrt{2
 \pi}) = \frac{1}{2} \log q - \frac{1}{2} \log \log q + C`, and a first gap without
 one at least :math:`\log \frac{1}{2}`. In a later row the ages are :math:`t = a_r
@@ -556,7 +556,14 @@ is :math:`-(d_r - 1) \log q + O(1)`. All together :math:`[n_1 / 2 - \sum (d_r - 
 :math:`x_1` and the shape at :math:`\beta = q`. A first failure adds :math:`\log(q /
 4 x_1)`, a first gap without one at least :math:`\log \frac{1}{2}`, and the hazard
 in a later row is :math:`(q / t) (1 + o(1)) = q^{1 - d_r} / a_r \, (1 + o(1))`.
-:math:`\blacksquare`
+
+(b) A first gap does not depend on :math:`q`. A later row, of which there is one, ended
+without a failure and adds :math:`-\int h` over the ages from :math:`v_r` to
+:math:`v_r + x_r`, which is below 0, as :math:`h > 0` at every age above 0. With the
+life held and :math:`q \to \infty`, :math:`v_r \to \infty`. The hazard of these lives
+goes to 0 with age, so each of these integrals goes to 0. So at any parameter values
+the likelihood is higher with the same life and some larger :math:`q`: none is the
+highest. :math:`\blacksquare`
 
 ARA has no such way out, as its :math:`q` ends at 1. That there is a maximum for these
 lives on other data is *not proven*.

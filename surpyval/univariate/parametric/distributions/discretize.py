@@ -86,6 +86,16 @@ class DiscretizedFitter(OptimisedFitMixin, DiscreteParametricFitter):
             dtype=float,
         )
 
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
+        """How far below the maximum the fit ``params`` is at most, by the
+        continuous family's own proof, if it has one for intervals: the
+        likelihood is that of its interval data (``fitters.count_rows``)."""
+        from ..fitters.count_rows import as_ranges
+
+        return self.dist._ceiling_above_fit(as_ranges(surv_data), params, memo)
+
     def sf(self, x: Numeric, *params: Boxable) -> Boxable:
         r"""Survival :math:`R_K(k) = R(k)` (the continuous survival)."""
         return self.dist.sf(x, *params)
@@ -108,9 +118,26 @@ class DiscretizedFitter(OptimisedFitMixin, DiscreteParametricFitter):
         inside = np.where(at_start, start + 1.0, before)
         return np.where(at_start, 1.0, self.dist.sf(inside, *params))
 
+    def _mass(self, x: Numeric, *params: Boxable) -> tuple:
+        """The mass at ``x``, and whether it was taken as ``F(k) - F(k -
+        1)``: up to the median, where both survivals are next to 1 and their
+        difference has lost its digits (all but three of them for a mass of
+        1e-13)."""
+        late = self._sf_before(x, *params) - self.dist.sf(x, *params)
+        ff = self.dist.ff(x, *params)
+        early = _value(ff) < 0.5
+        if not np.any(early):
+            return late, early
+        start = self.dist.support[0]
+        before = x - 1.0
+        none = before <= start
+        inside = np.where(none, start + 1.0, before)
+        before = np.where(none, 0.0, self.dist.ff(inside, *params))
+        return np.where(early, ff - before, late), early
+
     def df(self, x: Numeric, *params: Boxable) -> Boxable:
         r"""PMF :math:`P(K = k) = R(k - 1) - R(k)`."""
-        return self._sf_before(x, *params) - self.dist.sf(x, *params)
+        return self._mass(x, *params)[0]
 
     def hf(self, x: Numeric, *params: Boxable) -> Boxable:
         r"""Discrete hazard :math:`h(k) = P(K = k)/R(k - 1)`."""
@@ -182,15 +209,21 @@ class DiscretizedFitter(OptimisedFitMixin, DiscreteParametricFitter):
 
     def log_df(self, x: Numeric, *params: Boxable) -> Boxable:
         before = self._sf_before(x, *params)
-        mass = before - self.dist.sf(x, *params)
+        mass, early = self._mass(x, *params)
         k, start = _value(x), self.dist.support[0]
         # Of two survivals next to the least double the difference has no
         # digits left, or is the first of them (a log mass 8.5 too high). It
         # is then log R(k - 1) plus the log of 1 - R(k) / R(k - 1), from the
         # logs.
         low = (_value(before) < _FEW_DIGITS) & (k - 1.0 > start) & (k < np.inf)
+        # (and of two failure functions, from log F(k) in the same way)
+        first = early & (_value(mass) < _FEW_DIGITS) & (k > start)
+        out = np.log(np.where(low | first, 1.0, mass))
+        if np.any(first):
+            at = np.where(first, k, start + 2.0)
+            out = np.where(first, self._log_first(at, *params), out)
         if not np.any(low):
-            return np.log(mass)
+            return out
         inside = np.where(low, k, start + 2.0)
         log_before = self.dist.log_sf(inside - 1.0, *params)
         with np.errstate(invalid="ignore"):
@@ -200,10 +233,27 @@ class DiscretizedFitter(OptimisedFitMixin, DiscreteParametricFitter):
         fall = np.where(told, fall, 1.0)
         far = np.where(told, log_before, -np.inf)
         far = far + log1mexp(fall, np.log(fall))[0]
-        return np.where(low, far, np.log(np.where(low, 1.0, mass)))
+        return np.where(low, far, out)
+
+    def _log_first(self, k: npt.NDArray, *params: Boxable) -> Boxable:
+        """``log F(k)`` plus the log of ``1 - F(k - 1) / F(k)``."""
+        start = self.dist.support[0]
+        log_ff = self.dist.log_ff(k, *params)
+        alone = k - 1.0 <= start
+        behind = np.where(alone, start + 1.0, k - 1.0)
+        with np.errstate(invalid="ignore"):
+            rise = log_ff - self.dist.log_ff(behind, *params)
+        told = ~alone & (_value(rise) > 0.0) & (_value(rise) < np.inf)
+        rise = np.where(told, rise, 1.0)
+        return log_ff + np.where(told, log1mexp(rise, np.log(rise))[0], 0.0)
 
     def log_sf(self, x: Numeric, *params: Boxable) -> Boxable:
-        return self.dist.log_sf(x, *params)
+        at_start = _value(x) <= self.dist.support[0]
+        if not np.any(at_start):
+            return self.dist.log_sf(x, *params)
+        # (0 there, and so are its derivatives: ``_sf_before``)
+        inside = np.where(at_start, self.dist.support[0] + 1.0, x)
+        return np.where(at_start, 0.0, self.dist.log_sf(inside, *params))
 
 
 def Discretize(distribution: ParametricFitter) -> DiscretizedFitter:

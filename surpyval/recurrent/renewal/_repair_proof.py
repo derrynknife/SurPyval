@@ -55,6 +55,7 @@ from surpyval.recurrent.renewal._repair_ceiling import (
     tail_ceiling,
     tail_way,
 )
+from surpyval.recurrent.renewal.renewal_model import event_positions
 from surpyval.utils.linalg import finite_lstsq, finite_svd
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
 from surpyval.utils.no_maximum_proof import exactly
@@ -520,7 +521,9 @@ class OtherLife:
     def __init__(self, data: Any, dist: Any, kind: str, m: float) -> None:
         gap = np.asarray(data.get_interarrival_times(), dtype=float)
         failed = np.asarray(data.c) == 0
-        self.kind, self.name = kind, life_of(dist)
+        self.kind, self.name, self.dist = kind, life_of(dist), dist
+        #: In the data's units (``h`` has its own)
+        self.gap, self.place = gap, event_positions(data.i)
         self.h = History(
             gap, failed, data.i, kind, m, _exact_gaps(data.x, data.i)
         )
@@ -545,10 +548,31 @@ class OtherLife:
                 "Weibull life",
                 spike=True,
             )
+        if self._older_is_likelier():
+            return Answer(
+                False,
+                "it keeps rising as q runs off (no item failed again after a "
+                "repair, and the hazard of this life falls to 0 with age, so "
+                "that this is the likelier the older the repair leaves the "
+                "item)",
+                "Watch the items for longer, or fit ARA, whose repairs "
+                "cannot make an item older",
+                spike=True,
+            )
         return Answer(None)
 
+    def _older_is_likelier(self) -> bool:
+        """The condition of Theorem 17 (b)."""
+        falls = self.name in ("LogNormal", "LogLogistic")
+        if not falls or self.kind == "ara":
+            return False
+        later = self.h.position > 0
+        return bool(
+            not np.any(self.h.fails[later]) and np.any(self.h.gap[later] > 0)
+        )
+
     def _old_as_new(self) -> bool:
-        """The condition of Theorem 17."""
+        """The condition of Theorem 17 (a)."""
         gain = {"LogNormal": 0.5, "LogLogistic": 1.0}.get(self.name)
         if gain is None or self.kind == "ara":
             return False
@@ -567,7 +591,22 @@ class OtherLife:
 
     def running(self, params: Array) -> bool:
         """Whether a fit is on the way of Theorem 17, or far out."""
-        return self.kind != "ara" and bool(params[0] > 1e6)
+        if self.kind == "ara":
+            return False
+        if params[0] > 1e6:
+            return True
+        if not self._older_is_likelier():
+            return False
+        # The likelihood changes with q only through the hazard at the two
+        # ends of each gap after a repair: no peak where it falls over all
+        later = np.flatnonzero((self.place > 0) & (self.gap > 0))
+        begins = float(params[0]) * self.gap[later - 1]
+        ends = begins + self.gap[later]
+        with np.errstate(all="ignore"):
+            falls = self.dist.hf(ends, *params[1:]) < self.dist.hf(
+                begins, *params[1:]
+            )
+        return bool(np.all(falls & (begins > 0)))
 
     def settle(self, params: Array, log_likelihood: float) -> tuple:
         """No ceiling is known."""

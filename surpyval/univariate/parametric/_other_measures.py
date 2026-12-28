@@ -84,7 +84,7 @@ def data_have_one(
         if None in held or offset and fixed:
             return False
         window = (float(surv_data.tl[0]), float(surv_data.tr[0]))
-        rows = spacings_proof.spacings_of(x, c, n)
+        rows = spacings_proof.spacings_of(x, c, n, dist, offset)
         known, many = spacings_proof.best_exists(
             dist, rows, offset, held, window
         )
@@ -102,7 +102,9 @@ def data_have_one(
 
 def _rows(model: Any) -> spacings_proof.Spacings:
     data = model.data
-    return spacings_proof.spacings_of(data["x"], data["c"], data["n"])
+    return spacings_proof.spacings_of(
+        data["x"], data["c"], data["n"], model.dist, bool(model.offset)
+    )
 
 
 def _with_offset(model: Any) -> list:
