@@ -1,0 +1,126 @@
+"""A repair fit that ran off to a flat place far out says so (it passed for a
+peak, ``"not proven"``, without a warning)."""
+
+import warnings
+
+import numpy as np
+import pytest
+
+import surpyval as sp
+from surpyval.recurrent import (
+    ARA,
+    GeneralizedRenewal,
+    ProportionalIntensityARA,
+    ProportionalIntensityRenewal,
+)
+
+# Samples of a survey of random histories: items, ages, and failures (0)
+FALLING = {
+    "x": [4.62, 5.278, 10.295, 4.05, 6.364, 7.403, 8.664, 8.788, 10.078]
+    + [10.503, 18.962, 9.32, 9.932, 10.99, 11.216, 13.514, 14.553, 15.416]
+    + [16.176],
+    "i": [1] * 3 + [2] * 8 + [3] * 8,
+    "c": [0, 0, 1] + [0] * 7 + [1] + [0] * 7 + [1],
+}
+OBSERVED = {
+    "x": [8.481, 9.405, 9.449, 11.594, 18.63, 32.088, 38.492],
+    "i": [1, 1, 1, 1, 2, 2, 2],
+    "c": [0] * 7,
+}
+STEADY = {
+    "x": [1.129, 12.797, 37.905, 38.515, 0.025, 9.344, 12.262, 25.17]
+    + [73.852, 113.769, 147.538, 153.34, 7.563, 8.847, 13.454, 18.314],
+    "i": [1] * 4 + [2] * 8 + [3] * 4,
+    "c": [0, 0, 0, 1] + [0] * 7 + [1] + [0, 0, 0, 1],
+}
+A_PEAK = {
+    "x": [9.975, 10.138, 10.781, 12.361, 14.165, 7.248, 7.622, 8.389]
+    + [8.598, 9.271],
+    "i": [1] * 5 + [2] * 5,
+    "c": [0] * 10,
+}
+
+
+def _fit(fit, *args, **how):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = fit(*args, **how)
+    return model, [str(w.message) for w in caught]
+
+
+@pytest.mark.parametrize("data, kijima", [(FALLING, "ii"), (OBSERVED, "i")])
+def test_a_repair_that_runs_off_is_said(data, kijima):
+    model, said = _fit(
+        GeneralizedRenewal.fit, **data, dist=sp.Gamma, kijima=kijima
+    )
+    assert model.maximum == "no finite maximum"
+    assert len(said) == 1 and said[0].startswith("No finite maximum: ")
+    assert f"q runs off: from the fitted {model.q:.4g} on" in said[0]
+    # It nears a law of its own: a Gamma life to the first failure, and
+    # gaps of a constant rate, the Gamma's own at the highest ages, after it
+    shape, rate = model.model.params
+    x, i, c = (np.asarray(data[k]) for k in "xic")
+    first = np.r_[True, i[1:] != i[:-1]]
+    gap = np.where(first, x, np.diff(x, prepend=0))
+    new = sp.Gamma.log_df(x[first], shape, rate).sum()
+    later = np.sum((c[~first] == 0) * np.log(rate) - rate * gap[~first])
+    assert model.log_likelihood == pytest.approx(new + later, abs=1e-4)
+
+
+@pytest.mark.parametrize(
+    "fit, how, name",
+    [
+        (GeneralizedRenewal.fit, {"kijima": "i"}, "q"),
+        (GeneralizedRenewal.fit, {"kijima": "ii"}, "q"),
+        (ARA.fit, {"m": 1}, "rho"),
+        (ARA.fit, {"m": np.inf}, "rho"),
+    ],
+)
+def test_a_life_without_an_age_is_said(fit, how, name):
+    model, said = _fit(fit, **STEADY, dist=sp.Logistic, **how)
+    assert model.maximum == "no finite maximum" and len(said) == 1
+    assert "the Logistic life runs off to a constant rate" in said[0]
+    assert f"every {name} is as good as the fitted" in said[0]
+    # The limit is the homogeneous Poisson process's likelihood
+    failures, watched = 13, 38.515 + 153.34 + 18.314
+    limit = failures * (np.log(failures / watched) - 1)
+    assert model.log_likelihood == pytest.approx(limit, abs=1e-6)
+
+
+def test_a_peak_far_out_is_kept():
+    # q = 97.5 is 2e-5 better than any further one
+    model, said = _fit(
+        GeneralizedRenewal.fit, **A_PEAK, dist=sp.Gamma, kijima="i"
+    )
+    assert model.q == pytest.approx(97.5, rel=1e-2)
+    assert model.maximum == "not proven" and not said
+
+
+@pytest.mark.parametrize(
+    "fit, data, z, dist, how, why",
+    [
+        (
+            ProportionalIntensityRenewal.fit,
+            FALLING,
+            [0.82, 0.33, -1.3],
+            sp.Gamma,
+            {"kijima": "ii"},
+            "q runs off",
+        ),
+        (
+            ProportionalIntensityARA.fit,
+            STEADY,
+            [-1.26, 2.57, 0.48],
+            sp.Logistic,
+            {},
+            "the Logistic life runs off to a constant rate",
+        ),
+    ],
+)
+def test_with_covariates_too(fit, data, z, dist, how, why):
+    Z = np.array(z)[np.array(data["i"]) - 1][:, None]
+    model, said = _fit(
+        fit, data["x"], Z, data["i"], data["c"], dist=dist, **how
+    )
+    assert model.maximum == "no finite maximum"
+    assert len(said) == 1 and why in said[0]

@@ -450,6 +450,13 @@ v0.37 (unreleased)
   refused, where two failures' effective ages nearly tie with another item's (#2351).
 - A repair fit that stopped at the lower of two peaks goes to the higher one where the
   check finds it.
+- **A repair fit that ran off says so.** With a Gamma or a Logistic life, mostly,
+  ``GeneralizedRenewal`` could return a ``q`` of 1e7 and more, or a life with no memory of
+  age left, under which every repair fits equally well, without a warning and with
+  ``maximum`` ``"not proven"``: the likelihood is so flat there that it passed for a peak.
+  Such a fit, and one of ``ARA`` and of the models with covariates, is now
+  ``"no finite maximum"``, with a warning that names ``q`` (or ``rho``) and says what to
+  fit instead. The estimates are as they were.
 - Growth models of counts from several systems: an interval in which nothing was seen and
   nothing is expected made the likelihood ``nan``, and the fit could stop at a lower peak.
   A ``RayleighDefects`` in the tests ended 4.6 lower in log-likelihood, ``"unverified"``.
