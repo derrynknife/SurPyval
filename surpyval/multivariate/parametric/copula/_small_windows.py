@@ -98,10 +98,13 @@ def with_small_windows(
     x, xl, xr, tl, tr = (onp.asarray(t, dtype=float) for t in times)
     # (a value at the start itself has no score)
     far = (dim["u"] < FAR) & (x > start) | (dim["u"] > 1.0 - FAR)
+    # (where some never fail, F is not near 1 at a density that is no float)
+    far |= (dim["c"] == 0) & ~(onp.asarray(dim["logf"]) > _LOG_LEAST)
     rows = interval | window | (far & (dim["c"] != 2))
     if not rows.any():
         return dim
     ranged = rows & (dim["c"] == 2)
+    margin = _with_its_lower_tail(margin, has, start)
 
     def score(t: npt.NDArray, at: npt.NDArray, without: float) -> npt.NDArray:
         """The scores of ``t`` at the rows ``at``; ``without`` at one that
@@ -148,6 +151,14 @@ def with_small_windows(
             out[both] = _chance_between(
                 low[both], high[both], functions(both), start
             )
+            # (both ends' chances under the smallest float)
+            lost = both[~(out[both] > _FLOOR)]
+            if lost.size:
+                upper = margin("log_ff", high[lost], lost)
+                step = upper - margin("log_ff", low[lost], lost)
+                step = upper + onp.asarray(log1mexp(step), dtype=float)
+                deep = onp.isfinite(step) & (upper < _FLOOR)
+                out[lost[deep]] = step[deep]
         # (``log_window``'s floor is no likelihood)
         return onp.where(out == _FLOOR, onp.nan, out)
 
@@ -164,12 +175,169 @@ def with_small_windows(
     # (a failure's own chance has underflowed there: its density is not
     # that of a point with nothing below it, e^(5e11))
     found["z"][onp.isneginf(found["z"]) & (dim["c"] == 0)] = onp.nan
-    # (nor has one whose hazard is no float: its own log density, no float
-    # either, does not outweigh the copula's at the last score)
-    none = ~(onp.asarray(dim["logf"]) > onp.log(1e-300) + 1e-9)
-    none &= onp.isposinf(found["z"]) & (dim["c"] == 0)
-    found["z"][none] = onp.nan
-    return {**dim, "small": rows, "windows": found}
+    logf = onp.asarray(dim["logf"], dtype=float)
+    lost = onp.flatnonzero(rows & (dim["c"] == 0) & ~(logf > _LOG_LEAST))
+    if lost.size and has("log_df"):
+        with onp.errstate(all="ignore"):
+            logs = margin("log_df", x[lost], lost)
+        deep = onp.isfinite(logs) & (logs < _LOG_LEAST)
+        logf = logf.copy()
+        logf[lost[deep]] = logs[deep]
+        # (a failure whose hazard is no float has no score either: at the
+        # last one the copula's density is e^(5e11))
+        none = lost[~deep & ~(logs >= _LOG_LEAST)]
+        found["z"][none] = onp.nan
+    dim = {**dim, "logf": logf, "small": rows, "windows": found}
+    return _past_the_scores(dim, (x, xl, xr, tl, tr), margin)
+
+
+#: The log of the density a margin is given where its own is no float
+#: (``copula._LOG_FLOOR``'s)
+_LOG_LEAST = float(onp.log(1e-300)) + 1e-9
+
+
+def _with_its_lower_tail(
+    margin: Margin, has: Callable[[str], bool], start: float
+) -> Margin:
+    """``margin`` with the log of ``F`` where ``F`` is below the smallest
+    float, from the log density, which is still known there: with ``g`` the
+    log density of ``s = log(t - start)``, ``F = e^g / g' (1 + g'' / g'^2 +
+    ...)``, whose first term is exact for a power law, as a Weibull's lower
+    tail is, and whose next are 1e-6 for a LogNormal's."""
+    if not onp.isfinite(start) or not has("log_df"):
+        return margin
+    h = 0.05
+
+    def asked(name: str, t: npt.NDArray, rows: npt.NDArray) -> npt.NDArray:
+        out = margin(name, t, rows)
+        if name != "log_ff" or not onp.size(t):
+            return out
+        lost = onp.flatnonzero(onp.isneginf(out) & (t > start))
+        if lost.size:
+            s = onp.log(t[lost] - start)
+            before, here, after = (
+                margin("log_df", start + onp.exp(at), rows[lost]) + at
+                for at in (s - h, s, s + h)
+            )
+            slope = (after - before) / (2.0 * h)
+            bend = (after - 2.0 * here + before) / h**2
+            tail = here - onp.log(slope) + onp.log1p(bend / slope**2)
+            known = onp.isfinite(tail) & (tail < _FLOOR) & (slope > 0)
+            out = out.copy()
+            out[lost[known]] = tail[known]
+        return out
+
+    return asked
+
+
+#: The log of the share of a row that not even the logs give: its entry is
+#: past its margin's last float, so that its cumulative hazard since then is
+#: beyond 1e308 (or its window ends before the first)
+IMPOSSIBLE = -1e200
+#: The score at which a window past the scores stands: the copula given a
+#: value past it is that at its end
+_AT_THE_END = 38.0
+
+
+def _past_the_scores(dim: dict, times: tuple, margin: Margin) -> dict:
+    """``dim`` with its rows past what a score holds (``Z_CAP``, a chance of
+    ``e^(-5e11)``), where there are any: ``place`` 1 for a window that begins
+    past the last score and -1 for one that ends before the first, 2 and -2
+    for an interval there whose window does not, 0 elsewhere; and ``share``,
+    from the margin's logs the log of the part of its window that the row
+    is, or of the interval's chance. (The chance and the window were both
+    taken as the least float, and the row as about 1.)"""
+    x, xl, xr, tl, tr = times
+    found, c, small = dim["windows"], dim["c"], dim["small"]
+    above = small & onp.isposinf(found["zl"])
+    below = small & onp.isneginf(found["zr"])
+    gone = above | below
+    place = onp.where(above, 1, onp.where(below, -1, 0))
+    apart = small & (c == 2) & ~gone
+    place[apart & onp.isposinf(found["zlo"])] = 2
+    place[apart & onp.isneginf(found["zhi"])] = -2
+    if not place.any():
+        return dim
+    share = onp.zeros(gone.shape)
+    lt = found["lt"]
+    with onp.errstate(all="ignore"):
+        failed = gone & (c == 0)
+        logf = onp.asarray(dim["logf"], dtype=float)
+        share[failed] = (logf - lt)[failed]
+        share[failed & (onp.abs(logf - _LOG_LEAST) < 1e-6)] = onp.nan
+        firsts = onp.flatnonzero(below & (c == -1) & (x < tr))
+        if firsts.size:
+            share[firsts] = margin("log_ff", x[firsts], firsts) - lt[firsts]
+        lasts = onp.flatnonzero(above & (c == 1) & (x > tl))
+        if lasts.size:
+            share[lasts] = margin("log_sf", x[lasts], lasts) - lt[lasts]
+        part = gone & (c == 2) & ~((xl <= tl) & (xr >= tr))
+        # (from the entry on, all of it is over at once)
+        part &= ~(above & (xl <= tl) & (xr > tl))
+        share[part] = onp.minimum((found["lw"] - lt)[part], 0.0)
+        far = onp.abs(place) == 2
+        share[far] = found["lw"][far]
+    share = onp.where(onp.isfinite(share), share, IMPOSSIBLE)
+    return {**dim, "place": place, "share": share}
+
+
+def at_the_ends(dim: dict) -> dict:
+    """``dim`` for a pair's likelihood, its rows past the scores
+    (``_past_the_scores``) as intervals at the copula's end: the whole of the
+    window there, or the interval over a window that is not; ``share`` is
+    then what the row's log-likelihood has beside the copula's part."""
+    if "place" not in dim:
+        return dim
+    place, found = dim["place"], dim["windows"]
+    whole, far = onp.abs(place) == 1, onp.abs(place) == 2
+    end = onp.where(place > 0, _AT_THE_END, -onp.inf)
+    stop = onp.where(place > 0, onp.inf, -_AT_THE_END)
+    chance = log_ndtr(-_AT_THE_END)
+    changed = {
+        "z": onp.where(whole, onp.nan, found["z"]),
+        "zlo": onp.where(place != 0, end, found["zlo"]),
+        "zhi": onp.where(place != 0, stop, found["zhi"]),
+        "lw": onp.where(place != 0, chance, found["lw"]),
+        "zl": onp.where(whole, end, found["zl"]),
+        "zr": onp.where(whole, stop, found["zr"]),
+        "lt": onp.where(whole, chance, found["lt"]),
+    }
+    return {
+        **dim,
+        "c": onp.where(whole, 2, dim["c"]),
+        "ulo": onp.where(whole, dim["ul"], dim["ulo"]),
+        "uhi": onp.where(whole, dim["ur"], dim["uhi"]),
+        "windows": changed,
+        "share": onp.where(far, dim["share"] - chance, dim["share"]),
+    }
+
+
+def without_windows(dim: dict) -> dict:
+    """``dim`` as if it had no truncation windows."""
+    out = {k: v for k, v in dim.items() if k not in ("place", "share")}
+    return {**out, "has_trunc": False}
+
+
+def with_shares(ll: npt.NDArray, dims: list, known: Any) -> npt.NDArray:
+    """The log-likelihoods ``ll`` of rows of three series or more, those with
+    a series whose window is past the scores by that series' share of it
+    alone, and the densities of the others: not known, and no peak."""
+    for d in dims:
+        if "place" not in d:
+            continue
+        gone = (onp.abs(d["place"]) == 1) & (d["share"] < 0.0)
+        if gone.any():
+            own = onp.zeros(ll.shape)
+            for e in dims:
+                past = "place" in e and onp.abs(e["place"]) == 1
+                failed = (e["c"] == 0) & ~onp.asarray(past)
+                own = own + onp.where(failed, e["logf"], 0.0)
+                if "place" in e:
+                    own = own + onp.where(past, e["share"], 0.0)
+            ll = onp.where(gone, own, ll)
+            if known is not None:
+                known[gone] = False
+    return ll
 
 
 def _chance_between(
@@ -232,6 +400,19 @@ def with_model_windows(dim: dict, model: Any, times: tuple) -> dict:
             return onp.log(model.sf(t))
         return onp.log1p(-onp.asarray(model.ff(t), dtype=float))
 
+    def _log_df(t: npt.NDArray) -> Any:
+        """The log density: the distribution's own form of it, with the
+        share that fails and not at 0, where the density is no float."""
+        out = onp.log(model.df(t))
+        lost = ~onp.isfinite(out)
+        own = getattr(getattr(model, "dist", None), "log_df", None)
+        if lost.any() and own is not None:
+            gamma = float(getattr(model, "gamma", 0.0) or 0.0)
+            share = float(getattr(model, "lfp_p", 1.0) or 1.0)
+            share -= float(getattr(model, "f0", 0.0) or 0.0)
+            out[lost] = own(t[lost] - gamma, *model.params) + onp.log(share)
+        return out
+
     def margin(name: str, t: npt.NDArray, rows: npt.NDArray) -> npt.NDArray:
         if name == "log_sf":
             out = log_sf(t)
@@ -240,7 +421,7 @@ def with_model_windows(dim: dict, model: Any, times: tuple) -> dict:
             F = onp.asarray(model.ff(t), dtype=float)
             out = onp.where(F < 0.5, onp.log(F), log1mexp(-log_sf(t)))
         elif name == "log_df":
-            out = onp.log(model.df(t))
+            out = _log_df(t)
         else:
             out = getattr(model, name)(t)
         return onp.asarray(out, dtype=float)

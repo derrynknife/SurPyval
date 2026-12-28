@@ -683,6 +683,9 @@ class Copula(ToldApart):
         """Per-row log-likelihood for two prepared dimensions ``d0, d1``.
         ``known``, a boolean array where given, is set to ``False`` for the
         rows that stand at the floor."""
+        from ._small_windows import IMPOSSIBLE, at_the_ends
+
+        d0, d1 = at_the_ends(d0), at_the_ends(d1)
         c0, c1 = d0["c"], d1["c"]
         N = len(c0)
         ll = onp.zeros(N)
@@ -734,6 +737,16 @@ class Copula(ToldApart):
             ll = ll - self._trunc_logmass(params, d0, d1, known)
         if "windows" in d0 or "windows" in d1:
             self._small_windows(ll, params, d0, d1, known)
+        for d in (d0, d1):
+            if "place" in d:
+                # (the part of its window that a row is, where that is past
+                # a float; below the first score, a dependence there is not
+                # that at the copula's end)
+                ll = ll + d["share"]
+                if known is not None:
+                    known[(d["place"] < 0) | (d["share"] <= IMPOSSIBLE)] = (
+                        False
+                    )
         return ll
 
     def _small_windows(
