@@ -208,6 +208,8 @@ def compared(model: Any, at: "npt.ArrayLike | None", Z: Any) -> "pd.DataFrame":
     for k, peak in enumerate(model.solution.optima):
         params = np.asarray(peak.params, dtype=float)
         row: dict[str, Any] = dict(zip(names, map(float, params)))
+        # (its place holds a 1: the life is that of the covariates)
+        row.pop(str(model.life_parameter), None)
         row["log_likelihood"] = top - peak.below_best
         row["relative_likelihood"] = float(np.exp(-peak.below_best))
         row["below_best"] = peak.below_best
@@ -268,6 +270,13 @@ def _one_row(model: Any, Z: Any, needed: bool) -> Any:
         raise ValueError(
             f"`Z` is one row of covariates to compare the lives at; got {rows}"
             " rows. Call compare once for each."
+        )
+    # (the model says what is wrong with a row that it cannot read)
+    read = np.asarray(model._prepare_Z(Z), dtype=float)
+    if len(read) != 1 or not np.all(np.isfinite(read)):
+        raise ValueError(
+            "`Z` has a value that is missing or not finite. The lives are "
+            "compared at one known value of every covariate."
         )
     return Z
 

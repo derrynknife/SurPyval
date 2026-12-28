@@ -268,7 +268,9 @@ class Solution:
     optima : list of Optimum or None
         The optima that are known, the fit's own first and then the others,
         the highest first: the ``params`` of each, and how far its
-        log-likelihood is ``below_best``, the fit's. Empty
+        log-likelihood is ``below_best``, the fit's. In an accelerated life
+        model the place of the parameter that its covariates give holds a 1,
+        as in ``model.params``. Empty
         where the fit ended at none, but for those that ``count_optima()`` has
         found since: ``below_best`` is then from the best of them.
     n_optima : int or None
@@ -372,6 +374,10 @@ side.
     def n_optima(self) -> "int | None":
         """How many optima are known (see the class's attributes)."""
         return self._counted("_known_optima").number
+
+    def _is_there_one(self) -> bool:
+        count = self._counted("_known_optima")
+        return bool(count.number) and count.how == "exactly"
 
     def _model_knows(self) -> bool:
         """Whether a search or a theorem has told the model a number."""
@@ -493,7 +499,9 @@ side.
             A column for each known optimum: ``"fit"`` first, then 2, 3 and so
             on, the highest first. A fit with one has one column. The rows are
 
-            - each parameter;
+            - each parameter (but for the one that an accelerated life model
+              gives through its covariates, as ``alpha`` of a
+              ``Weibull``, which has no value of its own);
             - ``log_likelihood``;
             - ``relative_likelihood``: how likely the data are there, as a
               share of that at the fit (1 for the fit, 0.5 for half as likely);
@@ -566,7 +574,7 @@ side.
             "solution.compare() compares the optima of a likelihood, or of a "
             "product of spacings where every one is looked for, and "
             f"{why}. For what the parameters say ask the model itself: "
-            "qf(0.1), mean(), sf(100)."
+            "qf(0.1), mean(), sf(100), of a regression with its Z."
         )
 
     def _table(self, table: Any, at: Any, Z: Any) -> "pd.DataFrame":
@@ -590,6 +598,9 @@ side.
         ]
         if self.exists is not None or self.status != _NO_LIKELIHOOD:
             exists = existence_in_words(self._model)
+            if exists == "yes, argued" and self._is_there_one():
+                # (the theorem of the count says that too)
+                exists = "yes, proven"
             lines.append(f"  Best answer exists : {exists}")
         if self.gap is not None:
             # (what every proof is within, but for the weights of a fit)

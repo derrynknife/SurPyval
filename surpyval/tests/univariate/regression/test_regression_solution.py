@@ -13,7 +13,7 @@ from surpyval.tests.univariate.regression.test_every_peak import (
     _quietly,
     _two_groups,
 )
-from surpyval.univariate.regression import _optima
+from surpyval.univariate.regression import AcceleratedLife, Power, _optima
 from surpyval.utils.theorems import is_read
 
 X = [4, 7, 9, 12, 15, 19, 22, 30]
@@ -227,3 +227,55 @@ def test_no_theorem_of_the_likelihood_is_used_for_another_measure(fitter, how):
     # (whatever its state is called)
     model.maximum = "verified"
     assert not model.solution.count_optima().theorem
+
+
+@pytest.mark.parametrize("row", [[0, 1], [], [[0, 1]]])
+def test_covariates_that_the_model_cannot_read_are_refused(row):
+    model = sp.WeibullPH.fit(X, Z)
+    with pytest.raises(ValueError, match="The model has 1 covariate"):
+        model.solution.compare(at=5, Z=row)
+    with pytest.raises(ValueError, match="The model has 1 covariate"):
+        model.solution.compare(Z=row)
+
+
+def test_a_frame_for_a_model_of_arrays_is_refused_as_by_the_model():
+    model, row = sp.WeibullPH.fit(X, Z), pd.DataFrame({"a": [1.0]})
+    with pytest.raises(ValueError) as own:
+        model.sf([5.0], row)
+    with pytest.raises(ValueError) as told:
+        model.solution.compare(at=5, Z=row)
+    assert str(told.value) == str(own.value)
+
+
+@pytest.mark.parametrize("value", [np.nan, np.inf])
+def test_a_covariate_that_is_missing_is_refused(value):
+    named = pd.DataFrame({"x": X, "load": Z})
+    for model, row in (
+        (sp.WeibullPH.fit(X, Z), [value]),
+        (
+            sp.WeibullPH.fit_from_df(named, x_col="x", Z_cols="load"),
+            pd.DataFrame({"load": [value]}),
+        ),
+    ):
+        with pytest.raises(ValueError, match="missing or not finite"):
+            model.solution.compare(at=5, Z=row)
+
+
+def test_the_life_of_an_accelerated_life_model_has_no_row_of_its_own():
+    stress = np.array([1.0, 2, 1, 2, 3, 3, 1, 2])
+    model = _quietly(AcceleratedLife(sp.Weibull, Power).fit, X, stress)
+    assert model.life_parameter == "alpha"
+    found = model.solution.compare(at=5, Z=[2.0])
+    assert "alpha" not in found.index
+    assert list(found.index)[: len(model.params) - 1] == [
+        name for name in model.parameter_names if name != "alpha"
+    ]
+    assert found.loc["sf(5)", "fit"] == pytest.approx(
+        float(model.sf([5.0], [2.0])[0])
+    )
+
+
+def test_one_that_is_proven_by_its_count_is_said_to_be_there():
+    model = sp.ExponentialPH.fit(X, Z)
+    assert model.solution.count_optima().how == "exactly"
+    assert "Best answer exists : yes, proven" in str(model.solution)
