@@ -51,7 +51,7 @@ from surpyval.utils.validation import BOUNDS, CB_ON
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._lr_split_start import SplitStartSearch
-from ._lr_tails import tail_limit_nlls, tail_start
+from ._lr_tails import crossing, open_ends, tail_limit_nlls, tail_start
 from ._since_entry import is_huge
 
 if TYPE_CHECKING:
@@ -896,6 +896,7 @@ class ParametricSearches(EstimateAtOneHalf):
             key = self._lr_key(idx, crit, direction)
             for kept in ("_lr_open", "_lr_rejected"):
                 self.__dict__[kept].pop(key)
+        value = self._lr_not_left_open(idx, crit, direction, value)
         if crit > 0 and idx in self._lr_reached_ends(crit):
             lo, hi = self._problem.support_limits()[idx]
             if (direction > 0) == bool(np.isfinite(hi)):
@@ -910,6 +911,30 @@ class ParametricSearches(EstimateAtOneHalf):
         if np.isfinite(value) and idx in self._lr_endless(crit):
             value = np.inf if direction > 0 else -np.inf
         return value
+
+    def _lr_not_left_open(
+        self, idx: int, crit: float, direction: Any, value: float
+    ) -> float:
+        """``value``, or the crossing of a side that the engine left open
+        where the family can run to an exponential law
+        (``_lr_tails.crossing``)."""
+        key = self._lr_key(idx, crit, direction)
+        if key not in self.__dict__.get("_lr_open", {}):
+            return value
+        if self._user_fixed_idx() or not crit > 0:
+            return value
+        end = crossing(self, idx, crit, float(direction))
+        if end is None:
+            return value
+        for kept in (
+            "_lr_open",
+            "_lr_rejected",
+            "_lr_rejected_why",
+            "_lr_far_stop",
+        ):
+            self.__dict__.get(kept, {}).pop(key, None)
+        self.__dict__["_lr_sides"][key] = end
+        return end
 
     def _lr_level_to_the_edge(
         self, idx: int, crit: float, direction: Any
@@ -1430,17 +1455,27 @@ class ParametricSearches(EstimateAtOneHalf):
         **options: Any,
     ) -> tuple[float, float]:
         """``EstimateAtOneHalf._cb_lr_psi_bounds``, taken out to the family's
-        limits (``_lr_out_to_the_limits``)."""
-        found = super()._cb_lr_psi_bounds(
-            psi_of,
-            free,
-            crit,
-            want_lower,
-            want_upper,
-            ends,
-            *region,
-            **options,
+        limits (``_lr_out_to_the_limits``); and a side that has no end on the
+        way to an exponential law (``_lr_tails.open_ends``) is not searched
+        for: the search ran out along the way, and gave where it stopped."""
+        low, high = open_ends(self, psi_of, crit, ends)
+        want_lower, want_upper = (
+            want_lower and not low,
+            want_upper and not high,
         )
+        found = (np.nan, np.nan)
+        if want_lower or want_upper:
+            found = super()._cb_lr_psi_bounds(
+                psi_of,
+                free,
+                crit,
+                want_lower,
+                want_upper,
+                ends,
+                *region,
+                **options,
+            )
+        found = ends[0] if low else found[0], ends[1] if high else found[1]
         return self._lr_out_to_the_limits(psi_of, crit, ends, found)
 
     def __getattr__(self, name: str) -> Any:

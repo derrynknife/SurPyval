@@ -22,11 +22,11 @@ was found failed: its chance tends to 1.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
-from scipy.optimize import minimize_scalar
+from scipy.optimize import brentq, minimize_scalar
 
 #: What the limit's log-likelihood is lowered by, as a share of it: more than
 #: its rounding, so that a side is never called open for that alone.
@@ -93,21 +93,29 @@ def _exponential_nll(
     return nll
 
 
-def tail_limit_nlls(neg_ll: Any, params: Any, data: Any, dist: Any) -> dict:
-    """The least negative log-likelihood of the exponential laws that ``dist``
-    tends to on ``data``, by the side of a parameter that runs to them;
-    empty where there is none: a unit without a window on that side that did
-    not fail before it, or a likelihood ``neg_ll`` that is not the
-    distribution's own."""
-    # (it imports this module's own users)
-    from .distributions._limits import plain_likelihood
+class _Law(NamedTuple):
+    """An exponential law that a family tends to on some data."""
 
-    sides = _SIDES.get(dist.name)
-    if sides is None or not plain_likelihood(dist, neg_ll, params, data):
-        return {}
+    #: 1 where every unit has an entry time (the location runs down), -1
+    #: where every one has an exit time
+    sign: int
+    #: The negative log-likelihood as a function of the rate, and the log of
+    #: the rate at its least
+    nll: Callable[[float], float]
+    log_rate: float
+    least: float
+    #: The middle and the range of the times (of their logs)
+    middle: float
+    wide: float
+
+
+def _laws(data: Any, dist: Any) -> list[_Law]:
+    """The exponential laws that ``dist`` tends to on ``data``: none where a
+    unit has no window on that side and did not fail before it."""
     t = np.asarray(data.t, dtype=float)
     late, early = np.isfinite(t[:, 0]), np.isfinite(t[:, 1])
-    if dist.name in _OF_LOG:
+    log = dist.name in _OF_LOG
+    if log:
         late &= t[:, 0] > 0
     c = np.asarray(data.c)
     late, early = late | (c == -1), early | (c == 1)
@@ -115,14 +123,14 @@ def tail_limit_nlls(neg_ll: Any, params: Any, data: Any, dist: Any) -> dict:
     ends = (x[:, 0], x[:, 1]) if x.ndim == 2 else x
     n = np.asarray(data.n, dtype=float)
     if getattr(data, "w", None) is not None:
-        return {}
-    out: dict = {}
+        return []
+    out = []
     for sign, there in ((1, late), (-1, early)):
         if not np.all(there):
             continue
-        nll = _exponential_nll(ends, c, n, t, dist.name in _OF_LOG)
+        nll = _exponential_nll(ends, c, n, t, log)
         known = np.concatenate([x[c == 0].ravel(), x[c == 2].ravel()])
-        if dist.name in _OF_LOG:
+        if log:
             known = np.log(known[known > 0])
         wide = float(np.ptp(known)) if known.size else 0.0
         if not wide > 0:
@@ -134,16 +142,150 @@ def tail_limit_nlls(neg_ll: Any, params: Any, data: Any, dist: Any) -> dict:
         if not np.isfinite(at[j]):
             continue
         best = minimize_scalar(
-            lambda u, sign=sign: nll(sign * float(np.exp(u))),
+            lambda u, sign=sign, nll=nll: nll(sign * float(np.exp(u))),
             bounds=(logs[max(j - 1, 0)], logs[min(j + 1, len(logs) - 1)]),
             method="bounded",
             options={"xatol": 1e-9},
         )
-        least = min(float(best.fun), float(at[j]))
+        lower = best.fun <= at[j]
+        least = float(best.fun if lower else at[j])
         least += _ROUNDING * max(abs(least), float(np.sum(n)))
-        for side in sides[sign]:
-            out[side] = min(out.get(side, np.inf), least)
+        rate = float(best.x if lower else logs[j])
+        out.append(_Law(sign, nll, rate, least, float(np.median(known)), wide))
     return out
+
+
+def tail_limit_nlls(neg_ll: Any, params: Any, data: Any, dist: Any) -> dict:
+    """The least negative log-likelihood of the exponential laws that ``dist``
+    tends to on ``data`` (``_laws``), by the side of a parameter that runs to
+    them; empty where there is none, or a likelihood ``neg_ll`` that is not
+    the distribution's own."""
+    # (it imports this module's own users)
+    from .distributions._limits import plain_likelihood
+
+    sides = _SIDES.get(dist.name)
+    if sides is None or not plain_likelihood(dist, neg_ll, params, data):
+        return {}
+    out: dict = {}
+    for law in _laws(data, dist):
+        for side in sides[law.sign]:
+            out[side] = min(out.get(side, np.inf), law.least)
+    return out
+
+
+#: How far out the members are that a function is looked at along, in units of
+#: the scale of the exponential law, and the most that the log of a time may be
+_FAR_OUT = 480.0
+_MOST_LOG = 600.0
+
+
+def _member(name: str, law: _Law, rate: float, size: float) -> npt.NDArray:
+    """A member on the way of Theorem 1 to the exponential law at ``rate``,
+    with its location ``size`` or more of that law's scales away."""
+    turned = {"Gumbel": "GumbelLEV", "GumbelLEV": "Gumbel"}
+    kind = {"LogNormal": "Normal", "LogLogistic": "Logistic"}.get(name, name)
+    kind = "Gumbel" if name == "Weibull" else kind
+    if law.sign < 0:
+        kind = turned.get(kind, kind)
+    spread, away = size / rate, size
+    if kind == "Normal":
+        away = size * size
+    elif kind == "Gumbel":
+        away = size * np.log(size)
+    else:
+        spread = 1.0 / rate
+    place = law.middle - law.sign * away / rate
+    if name in ("Weibull", "LogLogistic"):
+        return np.array([np.exp(place), 1.0 / spread])
+    return np.array([place, spread])
+
+
+def _ways_out(searches: Any, crit: float) -> list[list[npt.NDArray]]:
+    """Members on the way to each exponential law that the critical value
+    ``crit`` allows, at the least, the most and the best rate that it does,
+    where the sides of the parameters that run to it have no end. Kept."""
+    kept = searches.__dict__.setdefault("_lr_ways_out", {})
+    key = (np.asarray(searches.params, dtype=float).tobytes(), float(crit))
+    if key in kept:
+        return kept[key]
+    out: list[list[npt.NDArray]] = []
+    dist = searches.dist
+    if searches._lr_family_limits() and dist.name in _SIDES:
+        most = searches._lr_reference_nll() + crit / 2.0
+        for law in _laws(searches.surv_data, dist):
+            sides = _SIDES[dist.name][law.sign]
+            if not law.least < most or any(
+                np.isfinite(v) and v != 0.0
+                for v in (
+                    searches._lr_param_side(i, crit, d) for i, d in sides
+                )
+            ):
+                continue
+
+            def over(u: float, law: _Law = law) -> float:
+                nll = law.nll(law.sign * float(np.exp(u)))
+                return min(nll, 1e300) - most
+
+            rates = [law.log_rate]
+            for way in (-1.0, 1.0):
+                step = 0.25
+                while step < 64.0 and over(law.log_rate + way * step) < 0:
+                    step *= 2.0
+                if step < 64.0:
+                    u = brentq(over, law.log_rate, law.log_rate + way * step)
+                    # (inside: a rate that the level allows)
+                    rates.append(u - way * 1e-6 * abs(u - law.log_rate))
+            for u in rates:
+                rate, size = float(np.exp(u)), _FAR_OUT
+                if dist.name in ("Weibull", "LogLogistic"):
+                    # (as far as a double holds alpha)
+                    room = _MOST_LOG * rate
+                    size = min(size, room)
+                    if dist.name == "Weibull" and law.sign > 0:
+                        size = min(size, room / np.log(max(room, 3.0)))
+                if size >= 16.0:
+                    sizes = size * np.array([0.125, 0.25, 0.5, 1.0])
+                    out.append(
+                        [_member(dist.name, law, rate, v) for v in sizes]
+                    )
+    kept[key] = out
+    return out
+
+
+def open_ends(
+    searches: Any,
+    psi: Callable[[npt.NDArray], float],
+    crit: float,
+    ends: tuple[float, float],
+) -> tuple[bool, bool]:
+    """Whether the bounds of a function ``psi`` of the parameters have no end
+    below, and above, as it runs off to that end of its scale (``ends``) along
+    the members that tend to an exponential law which ``crit`` allows
+    (``_ways_out``). Every quantile does, to the side that the location runs
+    off to: its distance from the location is less than the location's own."""
+    low = high = False
+    if not crit > 0:
+        return low, high
+    unit = 1.0
+    if not max(map(abs, ends)) < 1e3:
+        # (its own scale, and not the log or the logit)
+        unit = float(np.ptp(np.asarray(searches.surv_data.x, dtype=float)))
+    with np.errstate(all="ignore"):
+        for way in _ways_out(searches, crit):
+            v = np.array([float(psi(theta)) for theta in way])
+            if np.isnan(v).any():
+                continue
+            v = np.clip(v, *ends)
+            low |= bool(v[-1] == ends[0])
+            high |= bool(v[-1] == ends[1])
+            steps = np.diff(v)
+            # (each time twice as far out: it goes on by as much, or more;
+            # one that comes to rest goes on by less)
+            grows = np.all(np.abs(steps[1:]) >= 0.95 * np.abs(steps[:-1]))
+            if grows and abs(v[-1] - v[0]) > unit:
+                low |= bool(np.all(steps < 0))
+                high |= bool(np.all(steps > 0))
+    return low, high
 
 
 #: How far a start for the profile is looked for: the points along the free
@@ -151,6 +293,8 @@ def tail_limit_nlls(neg_ll: Any, params: Any, data: Any, dist: Any) -> dict:
 _LOOK = 36
 #: ... and how much higher than the lowest one still counts as it
 _AS_LOW = 1e-8
+#: The most steps, each half as long again as the last, out to a crossing
+_STEPS = 60
 
 
 def tail_start(
@@ -188,8 +332,11 @@ def tail_start(
 
     else:
         # The location: near the data, and out on the side it runs off to
-        side = max(d for i, d in limits if i == 0)
+        ways = {d for i, d in limits if i == 0}
+        side = max(ways)
         looks = np.linspace(-3.0, 16.0, _LOOK)
+        if len(ways) > 1:
+            looks = np.linspace(-16.0, 16.0, 2 * _LOOK - 9)
 
         def there(u: float) -> float:
             v = middle + side * wide * float(np.sinh(u))
@@ -207,13 +354,66 @@ def tail_start(
             return None
         # (the nearest as low: level all the way out, the last is the lowest
         # by rounding alone, and a walk stops where a parameter is that far)
-        j = int(np.argmax(values <= np.min(values) + _AS_LOW))
+        low = np.flatnonzero(values <= np.min(values) + _AS_LOW)
+        j = int(low[np.argmin(np.abs(looks[low]))]) if idx else int(low[0])
         best = minimize_scalar(
             nll,
-            bounds=(looks[max(j - 1, 0)], looks[min(j + 1, _LOOK - 1)]),
+            bounds=(looks[max(j - 1, 0)], looks[min(j + 1, looks.size - 1)]),
             method="bounded",
             options={"xatol": 1e-8},
         )
     if best.fun <= values[j]:
         return float(best.fun), there(float(best.x))
     return float(values[j]), there(float(looks[j]))
+
+
+def crossing(
+    searches: Any, idx: int, crit: float, direction: float
+) -> float | None:
+    """Where the profile of parameter ``idx`` first reaches ``crit`` on a side
+    that the engine left open: by the look along the other parameter
+    (:func:`tail_start`), in steps of the data's range. The engine's walk goes
+    by the standard errors of a fit that ran off, and does not trust the
+    crossing it finds within a step of thousands of ranges. ``None`` where
+    there is none in reach."""
+    if not searches._lr_family_limits() or len(searches.params) != 2:
+        return None
+    log = searches.dist.name in _OF_LOG
+    x = np.asarray(searches.surv_data.x, dtype=float).ravel()
+    x = x[np.isfinite(x) & ((x > 0) | (not log))]
+    unit = 1.0 if idx else float(np.ptp(np.log(x) if log else x))
+    coord = searches._lr_coords()[0][idx]
+    ref = searches._lr_reference_nll()
+    if not unit > 0:
+        return None
+
+    def above(u: float) -> float:
+        found = tail_start(searches, float(coord.from_u(u)), idx)
+        out = np.nan if found is None else 2.0 * (found[0] - ref) - crit
+        # (brentq takes no infinite value)
+        return min(out, 1e300)
+
+    at, step = float(coord.to_u(searches.params[idx])), 0.25 * unit
+    if not above(at) < 0:
+        return None
+    for _ in range(_STEPS):
+        there = at + direction * step
+        if not coord.ends[0] < there < coord.ends[1]:
+            return None
+        if not above(there) < 0:
+            break
+        at, step = there, 1.5 * step
+    else:
+        return None
+    # The first of them, where the profile turns within the step
+    points = np.linspace(at, there, 9)
+    for a, b in zip(points, points[1:]):
+        end = above(b)
+        if np.isnan(end):
+            return None
+        if end >= 0:
+            break
+    root = float(brentq(above, a, b, xtol=1e-12 * unit, rtol=1e-14))
+    if not all(abs(above(root + s * 1e-6 * unit)) < 1e-3 for s in (-1, 1)):
+        return None
+    return float(coord.from_u(root))

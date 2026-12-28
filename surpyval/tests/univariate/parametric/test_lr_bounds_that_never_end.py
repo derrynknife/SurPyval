@@ -128,6 +128,9 @@ FAMILIES = (
 )
 
 
+OF_LOG = ("LogNormal", "LogLogistic", "Weibull")
+
+
 def _far_member(name, k, size):
     """A member whose tail falls at the rate ``k`` (of the time, or of its
     log), ``size`` of its scales from the times (Theorem 1's sequences)."""
@@ -260,3 +263,138 @@ def test_the_fit_is_as_it_was():
     model = sp.Normal.fit(LIVES, tl=ENTRY)
     assert model.maximum == "verified"
     assert not hasattr(model.dist, "_lr_limit_nlls")
+
+
+SHORT = [-0.489269728416561, 1.9752753817874247, 1.347684427782886,
+         3.2987221142555474, 3.8944924981021, 3.9746243784114528]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "name, unit",
+    [(name, 1.0) for name in FAMILIES]
+    + [("Normal", 1e-6), ("Gumbel", 1e-6), ("LogNormal", 1e6)],
+)
+def test_no_quantile_has_an_end_where_the_location_has_none(name, unit):
+    """The search went out along the way to the limit and gave where it
+    stopped (8.8e14), at times with no warning. The distance of a quantile
+    from the location grows less than the location's own does."""
+    x = unit * (np.array(SHORT) + (1.0 if name not in OF_LOG else 5.0))
+    line = name not in OF_LOG
+    for window in ({"tl": min(x) - 0.3 * unit}, {"tr": max(x) + 0.05 * unit}):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = getattr(sp, name).fit(x, **window)
+        location = list(model.dist.param_map)[0]
+        for level in (0.05, 0.5):
+            with warnings.catch_warnings(record=True) as said:
+                warnings.simplefilter("always")
+                own = model.param_cb(location, alpha_ci=level, method="lr")
+                bands = model.quantile_cb(
+                    [0.1, 0.95], alpha_ci=level, method="lr"
+                )
+                mean = model.mean_cb(alpha_ci=level, method="lr")
+            if "tl" in window:
+                open_, end = own[0] == (-np.inf if line else 0.0), 0
+            else:
+                open_, end = own[1] == np.inf, 1
+            ends = np.array(bands)[:, end]
+            if open_:
+                gone = np.isinf(ends) if line or end else ends < 1e-300
+                assert np.all(gone)
+                assert np.isinf(np.ravel(mean)[end]) or not line
+                assert not said
+            else:
+                assert np.all(np.isfinite(ends) & (np.abs(ends) > 1e-300))
+            other = np.array(bands)[:, 1 - end]
+            assert np.all(np.isfinite(other))
+
+
+def test_what_tends_to_a_number_has_an_end():
+    """The hazard past the entry times tends to the exponential law's, and the
+    mean residual life to its mean; the density and the survival do not."""
+    model = sp.Normal.fit(LIVES, tl=ENTRY)
+    t = float(np.median(LIVES))
+    low, high = np.ravel(model.cb([t], on="hf", method="lr"))
+    assert 0 < low < high < 1e4
+    assert np.ravel(model.cb([t], on="sf", method="lr"))[0] < 1e-300
+    assert np.ravel(model.cb([t], on="df", method="lr"))[0] < 1e-300
+
+
+def test_a_mean_that_can_go_either_way():
+    """The mean of a LogNormal on the way is exp(s^2 (1/2 - k)): it goes to 0
+    at a rate ``k`` above one half and out of bounds at one below it."""
+    r = np.random.default_rng(3)
+    for rate in (0.2, 3.0):
+        x = np.exp(r.exponential(1 / rate, 40))
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = sp.LogNormal.fit(x, tl=0.999)
+            assert model.param_cb("mu", method="lr")[0] == -np.inf
+            low, high = np.ravel(model.mean_cb(method="lr"))
+        assert (high == np.inf or high > 1e300) if rate < 0.5 else low < 1e-300
+
+
+def _by_group(x, cut, high, low):
+    return np.where(np.array(x) > cut, high, low)
+
+
+FAR_APART = [3.5624888e-05, 1.154587e-06, 1.230694e-06, 3.6644438e-05,
+             1.237725e-06, 1.349816e-06, 3.7683456e-05,
+             1.308003e-06]  # fmt: skip
+NEARER = [1.50165e-06, 1.187189e-06, 4.581338e-06, 1.353624e-06, 5.347639e-06,
+          1.476767e-06, 1.056182e-06, 5.739311e-06]  # fmt: skip
+FOUR = [30585028.0, 30325595.0, 1549747.0, 30420409.0]
+
+
+@pytest.mark.parametrize(
+    "name, x, window, parameter, level, ends",
+    [
+        (
+            "GumbelLEV",
+            FAR_APART,
+            {"tl": _by_group(FAR_APART, 3e-5, 3e-5, 1e-6)},
+            "mu",
+            0.3,
+            (-np.inf, -2.40497e-06),
+        ),
+        (
+            "GumbelLEV",
+            FAR_APART,
+            {"tl": _by_group(FAR_APART, 3e-5, 3e-5, 1e-6)},
+            "mu",
+            0.05,
+            (-np.inf, 6.50596e-07),
+        ),
+        (
+            "GumbelLEV",
+            NEARER,
+            {
+                "tl": _by_group(NEARER, 4e-6, 4e-6, 1e-6),
+                "tr": _by_group(NEARER, 4e-6, 7.5e-6, 2.1e-6),
+            },
+            "mu",
+            0.3,
+            (-np.inf, 1.248364e-06),
+        ),
+        (
+            "LogLogistic",
+            FOUR,
+            {"tr": _by_group(FOUR, 1e7, 31.1e6, 2.1e6)},
+            "beta",
+            0.05,
+            (3.375808, 25.2609),
+        ),
+    ],
+)
+def test_a_crossing_that_is_there_is_given(
+    name, x, window, parameter, level, ends
+):
+    """The walk found it by steps of a fit that ran off, thousands of the
+    data's ranges, did not trust it, and gave the edge with a warning."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = getattr(sp, name).fit(x, **window)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = model.param_cb(parameter, alpha_ci=level, method="lr")
+    np.testing.assert_allclose(got, ends, rtol=3e-5)
