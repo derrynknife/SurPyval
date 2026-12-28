@@ -461,3 +461,11 @@ def test_a_share_at_one_age_has_no_single_best(n):
     # (not "ever wider": each narrow law about 7 with that share is as good)
     with pytest.raises(NoFiniteMaximumError, match="no single best"):
         sp.Uniform.fit(xl=[-INF, 7], xr=[7, INF], n=n)
+
+
+def test_large_counts_take_no_digits_of_the_root():
+    # (three of four failed before 12, whatever the counts)
+    x, c = [3, 5, 9, 12], [0, 0, 0, 1]
+    for count in (1, 10**6, 10**9):
+        model = sp.Uniform.fit(x, c=c, n=[count] * 4)
+        np.testing.assert_allclose(model.params, [3, 15], rtol=1e-14)

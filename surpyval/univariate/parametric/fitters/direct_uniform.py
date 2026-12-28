@@ -173,7 +173,9 @@ def found_for(data: "SurpyvalData", budget: float = WORK) -> Found:
     """The best Uniform for ``data``."""
     rows = _rows(data)
     found = solve(rows, budget)
-    if not found.peaks:
+    if not found.peaks or found.theorems == "Theorem 4":
+        # (the root of one equation has its digits: large counts would take
+        # some of them away again)
         return found
     a, b, top = found.peaks[0]
     with np.errstate(all="ignore"):
