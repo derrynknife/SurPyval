@@ -103,7 +103,7 @@ def test_ages_that_are_none_are_refused(at):
     "model",
     [
         lambda: sp.Weibull.from_params([10, 2]),
-        lambda: sp.Weibull.fit(X, how="MPS", tr=20),
+        lambda: sp.ExpoWeibull.fit(X, how="MPS"),
         lambda: sp.ExpoWeibull.fit(X),
     ],
 )
