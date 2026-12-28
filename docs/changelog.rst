@@ -283,7 +283,9 @@ v0.37 (unreleased)
   risks, for one) can move in later digits. The covariance of a Gumbel with counts of a
   million was 0.3% off and is right now. ``model.optimizer`` says ``"direct"``. On one
   computer a Weibull of 30 failures took 3 ms for 19, and a Gompertz of 60 units, half of
-  them entering late, 6 ms for 186 (#2407).
+  them entering late, 6 ms for 186 (#2407). The refits of their bootstrap bounds are solved
+  together: 600 of a Weibull's on 40 units, some still running, took 0.15 s for 21, and the
+  bounds agree to six digits (#2520).
 - **A fit to truncated data finds every peak of its likelihood and takes the highest**, for
   a Weibull, Gumbel, GumbelLEV, Gompertz, Normal or LogNormal, where it could stop on a
   lower one. The others are in ``model.other_peaks``, and the fit and the likelihood-ratio
