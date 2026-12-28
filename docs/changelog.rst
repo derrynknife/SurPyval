@@ -507,9 +507,9 @@ v0.37 (unreleased)
   to 0.005 in the samples tried. The estimates hardly move, and ``fit_bayes`` no longer
   stops on such data. A fit whose likelihood is 0 at its estimates, or cannot be settled
   there, now says so (#2357).
-- **GammaProcess on very precise readings.** The search stopped at ``alpha`` = 1e6 and
-  said "no finite maximum"; it now goes on to the best answer. The standard errors were
-  too small from an ``alpha`` of about 1e5 on, up to many times: **fit again** if yours
+- **GammaProcess on very precise readings.** The search stopped at ``alpha`` = 1e6 and said
+  "no finite maximum"; it now goes on to the best answer. The standard errors were too small
+  from an ``alpha`` of about 5,000 on (4% at 7,700, 30% at 130,000): **fit again** if yours
   was above that.
 - A ``GammaProcess`` with an increment of 0 over a time in which the others' rate gives
   far more than the resolution: such an increment hardly counted, and the fit could run
