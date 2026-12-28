@@ -402,8 +402,9 @@ def test_a_fit_with_a_fixed_parameter_is_proven_in_the_others(
 @pytest.mark.parametrize(
     "name, life, kind, fixed",
     [
-        # A suspension is not concave in the Gamma's coordinates
-        ("Gamma", "Power", "right", {}),
+        # A window's chance, which divides, is not concave in the Gamma's
+        # coordinates
+        ("Gamma", "Power", "late", {}),
         # A life that is the wrong kind of sum, at three stresses (a Weibull's
         # that is a line is proven another way, but not with late entry)
         ("Weibull", "Linear", "late", {}),

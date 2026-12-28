@@ -577,7 +577,14 @@ def test_unverified_refits_are_counted():
     """An ExpoWeibull fit to ten points: some refits do not reach a
     verified maximum; the check counts them, as a loop over its own
     replicates finds them. One that a limit of the family fits better
-    than has reached a maximum, and is not among them."""
+    than has reached a maximum, and is not among them. (Refits proven to have
+    no maximum are refused, and counted apart: here each is made all the
+    same.)"""
+    with fit_anyway():
+        _count_the_unverified()
+
+
+def _count_the_unverified():
     x = [2.1, 3.4, 4.0, 5.5, 6.2, 7.9, 8.8, 9.6, 11.0, 13.5]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")

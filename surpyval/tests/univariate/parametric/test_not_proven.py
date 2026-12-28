@@ -13,6 +13,7 @@ import pytest
 from scipy.optimize import minimize_scalar
 
 import surpyval as sp
+from surpyval.univariate.parametric.fitters.gompertz_proof import gap
 from surpyval.utils.no_maximum import (
     AT_A_MAXIMUM,
     MAXIMUM_STATES,
@@ -38,8 +39,8 @@ UNIT = np.random.default_rng([13, 2]).beta(2.0, 3.0, 60)
     "dist, x, c, extra",
     [
         # Families with no proof on these data
-        (sp.Gamma, LIVES, CENSORED, {}),
-        (sp.Beta, UNIT, CENSORED, {}),
+        (sp.Gamma, LIVES, CENSORED, {"tl": 0.5}),
+        (sp.Beta, UNIT, CENSORED, {"tl": 1e-3}),
         (sp.GeneralizedGamma, LIVES, CENSORED, {}),
         # ... with a limited share, or zeros, on data that have none
         (sp.Weibull, LIVES, CENSORED, {"lfp": True, "tl": 0.5}),
@@ -63,10 +64,9 @@ def test_no_proof_is_not_proven_and_warns_of_nothing(dist, x, c, extra):
     "fit",
     [
         lambda z: sp.WeibullPO.fit(LIVES, z, c=CENSORED),
-        lambda z: sp.GammaAFT.fit(LIVES, z, c=CENSORED),
         lambda z: sp.WeibullAH.fit(LIVES, np.exp(z), c=CENSORED),
     ],
-    ids=["WeibullPO", "GammaAFT", "WeibullAH"],
+    ids=["WeibullPO", "WeibullAH"],
 )
 def test_a_regression_with_no_proof_is_not_proven(fit):
     z = np.random.default_rng([13, 3]).normal(size=(60, 1))
@@ -81,6 +81,8 @@ def test_a_regression_with_no_proof_is_not_proven(fit):
     [
         (sp.Weibull, LIVES, CENSORED, {}),
         (sp.Gamma, LIVES, None, {}),
+        (sp.Gamma, LIVES, CENSORED, {}),
+        (sp.Beta, UNIT, CENSORED, {}),
         (sp.GeneralizedGamma, LIVES, None, {}),
         (sp.Exponential, LIVES, CENSORED, {"tl": 0.5}),
         (sp.Weibull, LIVES, CENSORED, {"lfp": True}),
@@ -95,7 +97,7 @@ def test_verified_comes_with_its_proof(dist, x, c, extra):
     assert 0 <= model.maximum_gap <= 1e-6
 
 
-def test_two_peaks_are_never_verified():
+def test_of_two_peaks_the_higher_is_verified():
     # A Gompertz whose units were found failed by 1, 2 and 4: one peak has a
     # falling hazard (shape -1.106, log-likelihood -121.6573) and one a
     # rising hazard (shape 1.0107, -119.0408), both with a zero gradient and
@@ -106,19 +108,27 @@ def test_two_peaks_are_never_verified():
         c=[-1, -1, 0, 1, 1],
         n=[13, 30, 2, 7, 180],
     )
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified" and model.maximum_gap <= 1e-6
     assert model.neg_ll() == pytest.approx(119.0408, abs=1e-4)
 
-    def profile(shape):
+    def at_shape(shape):
         def at(log_scale):
             values = (shape, np.exp(log_scale), 0.0, 0.0, 1.0)
             return float(sp.Gompertz._neg_ll_func(model.surv_data, *values))
 
-        return minimize_scalar(at, bounds=(-15, 5), method="bounded").fun
+        return at
+
+    def profile(shape):
+        return minimize_scalar(
+            at_shape(shape), bounds=(-15, 5), method="bounded"
+        ).fun
 
     lower_peak, beside = profile(-1.1060), (profile(-1.3), profile(-0.9))
     assert lower_peak == pytest.approx(121.6573, abs=1e-4)
     assert lower_peak < min(beside)
+    # ... and the lower one is not taken for it, a fit from beside it included
+    rate = float(np.exp(minimize_scalar(at_shape(-1.1060)).x))
+    assert gap(model.surv_data, [-1.1060, rate]) is None
 
 
 def test_two_peaks_with_a_share_of_zeros_and_the_higher_is_proven():
@@ -136,17 +146,22 @@ def test_the_word_changes_no_choice_and_no_bound():
     # ``fit_best`` ranks a fit that is not proven among the proven ones,
     # and its bounds are offered with no word said
     best, said = _fit(
-        sp.fit_best, LIVES, c=CENSORED, include=["Weibull", "Gamma"]
+        sp.fit_best,
+        LIVES,
+        c=CENSORED,
+        tl=0.5,
+        include=["Weibull", "Gamma"],
     )
     assert best.dist.name in ("Weibull", "Gamma") and said == []
-    gamma, _ = _fit(sp.Gamma.fit, LIVES, c=CENSORED)
+    gamma, _ = _fit(sp.Gamma.fit, LIVES, c=CENSORED, tl=0.5)
+    assert gamma.maximum == "not proven"
     for method in ("wald", "lr"):
         bound, said = _fit(gamma.cb, 5.0, on="sf", method=method)
         assert np.all(np.isfinite(bound)) and said == []
 
 
 def test_the_word_survives_a_save():
-    model, _ = _fit(sp.Gamma.fit, LIVES, c=CENSORED)
+    model, _ = _fit(sp.Gamma.fit, LIVES, c=CENSORED, tl=0.5)
     saved = model.to_dict()
     assert saved["maximum"] == "not proven" and "maximum_gap" not in saved
     again = sp.Gamma.fit(LIVES, c=CENSORED).from_dict(saved)

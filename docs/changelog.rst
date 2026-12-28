@@ -122,6 +122,14 @@ v0.37 (unreleased)
   off in silence. Such a fit mostly takes 0.1 to 1 s, where it took 0.02, and a few seconds
   where there is no highest point. A fit with an offset or a fixed parameter is searched as
   before (#2425).
+- **More fits are proven to be the best** (``"verified"``): a ``Gamma``, ``Beta``,
+  ``Gompertz`` or ``InverseGaussian`` with units still running, found failed by an age or
+  failed in an interval, and a ``GammaAFT`` with such rows. A ``Beta`` needs exact failures
+  at two different ages. A ``Gompertz`` can have late entry (``tl``), and ``tr`` too on up
+  to about 50 different rows; the other three with ``tl`` or ``tr`` stay ``"not proven"``,
+  as do some fits with thousands of units each looked at once. ``maximum_check()`` can prove
+  a ``GeneralizedGamma`` and an ``ExpoWeibull`` without truncation on request, and say that
+  a best answer exists for one fitted by product spacings.
 
 **Changed.**
 
@@ -350,6 +358,32 @@ v0.37 (unreleased)
   agree beside long ranges, are ``"verified"``. A truncation, an offset, a limited share,
   weights (``w``) that differ, or a held parameter are searched for as before. The proof is
   in :doc:`/proofs/normal_direct` (#2455).
+- **A Gompertz can have two peaks, and a fit that stopped on the lower one goes on to the
+  higher**, where a best fit is known to exist. ``Gompertz.fit([0.8, 0.98, 1.09, 1.28, 1.96,
+  5.64], c=[0, -1, 1, 1, 1, -1], n=[1, 37, 3, 30, 57, 14])`` gave a shape of -0.094 and a
+  log-likelihood of -100.28; it gives -3.74 and -95.77. A ``GeneralizedGamma`` or
+  ``ExpoWeibull`` no longer stops at a lower peak that a look at a few shapes can tell.
+  **Such estimates change, always to a higher likelihood: fit again** if you fitted a
+  ``Gompertz`` to units found failed (``c=-1``).
+- A ``GeneralizedGamma`` with censored rows, and an ``ExpoWeibull``, are refused with
+  ``NoFiniteMaximumError`` where the data are proven to have no best answer and the search
+  ends at no ordinary peak; the message names the limiting law and what to fit instead. They
+  came back with a warning. A fit that ends at a peak below such a law is kept as a ``"local
+  maximum"``. An ``ExpoWeibull`` whose best limit is a power law is refused where the search
+  ends at no peak: ``[4, 7, 9, 12, 15]``, say. One of two different failures is given where
+  it ends at a peak; all were refused, and to say so can take a few seconds where there is
+  none. An ``InverseGaussian`` with ``lam`` held is refused where its mean is
+  proven to run to infinity.
+- **A good Beta4 fit is a** ``"local maximum"`` when a failure is at a known age, as its
+  likelihood has no upper limit. Estimates, bounds and warnings are as they were, and
+  ``fit_best`` ranks it as before. A check ``model.maximum in ("verified", "not proven")``
+  is now ``False`` for it: add ``"local maximum"`` to the list.
+- Where a ``GeneralizedGamma``, ``GeneralizedF`` or ``ExpoWeibull`` fit ran off and it is
+  not proven that there is no best answer, the warning says "No finite maximum found", and
+  that whether there is one is not known. Where there is proven to be one, the fit is
+  ``"unverified"``, and the warning says that the search stopped short.
+- An ``ExpoWeibull`` fit takes about 1.5 times as long and a ``GeneralizedGamma`` 1.1 times
+  (medians); a few take several times as long.
 
 **Fixed.**
 
@@ -972,6 +1006,19 @@ v0.37 (unreleased)
 - A Gamma or InverseGaussian response of a ``DestructiveDegradation`` could be fitted with a
   path below 0 at a measured time; it no longer can. Fit again if your strengths come near
   0.
+- **A limited share** (``lfp=True``) **on units only found failed or still running is fitted
+  where it can be.** A ``Gamma`` or ``Beta`` was refused on all such data whose failures one
+  age could explain, though many have a best fit (#2348); a ``Gompertz`` often came back
+  without a warning where it had run off, and is refused now where one age explains every
+  failure and no unit tells against it: **do not rely on an earlier fit of this kind**.
+  Now a fit at an ordinary peak below what a share that fails at one age explains is a
+  ``"local maximum"``, with both log-likelihoods in its warning; where the search ends at no
+  such peak the data are refused with ``NoFiniteMaximumError``; and any other fit is more
+  likely than every such share. It takes about a second, and now and then ten or more; a
+  ``Beta`` can take half a minute to be refused.
+- A fit with a parameter between two limits that is best on one of them could be called
+  ``"unverified"``, depending on the processor, where the likelihood has no highest point.
+  It now says ``"no finite maximum"``.
 
 v0.36 (27 December 2026)
 ------------------------

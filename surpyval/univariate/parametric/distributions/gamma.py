@@ -545,6 +545,21 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
             return self._offset_seed(data)
         return np.asarray(self._moment_estimate(data.x), dtype=float)
 
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
+        """How far below the maximum the fit ``params`` is at most, on
+        censored rows without windows, where a ceiling over the shape shows
+        it to be within ``PROVEN_WITHIN`` of it for little work
+        (``fitters.gamma_proof``)."""
+        from surpyval.univariate.parametric.fitters.gamma_proof import (
+            AT_A_FIT,
+            gap,
+        )
+
+        # (the fit itself takes longer with more rows)
+        return gap(surv_data, params, AT_A_FIT + 12 * len(surv_data.c))
+
     def sf(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""
 

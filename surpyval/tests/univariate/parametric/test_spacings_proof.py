@@ -571,7 +571,8 @@ def test_one_age_for_other_families():
     rows = spacings_of([5.0], [0], [1])
     assert best_exists(sp.Exponential, rows) == (True, "")
     assert best_exists(sp.Gamma, rows)[0]
-    assert best_exists(sp.ExpoWeibull, rows)[0] is None
+    assert best_exists(sp.GeneralizedGamma, rows)[0]
+    assert best_exists(sp.ExpoWeibull, rows)[0]
 
 
 @pytest.mark.parametrize("unit", [1.0, 3e8, 1 / 3e8])
