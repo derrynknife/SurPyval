@@ -59,7 +59,6 @@ from typing import Any
 import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
-from autograd import grad
 from autograd import hessian as _ag_hessian
 from autograd.extend import defvjp, primitive
 from autograd.tracer import getval
@@ -81,6 +80,7 @@ from surpyval.recurrent.inference import (
 from surpyval.recurrent.joint_frailty import (
     _is_maximum,
     log_frailty_integral,
+    log_frailty_slopes,
     minimise,
 )
 from surpyval.recurrent.parametric.spline_nhpp import event_times
@@ -642,11 +642,11 @@ class _FloatLikelihood:
 
 class _LikelihoodGradient:
     """The gradient of a log-normal frailty's negative log-likelihood at a
-    plain array, by autograd: what the likelihood-ratio searches take in
-    place of differences (the frailty integral is most of a likelihood, and
+    plain array: what the likelihood-ratio searches take in place of
+    differences (the frailty integral is most of a likelihood, and
     differences cost one or two of it for each parameter). The integral's
     nodes are held, which is its own derivative to the rule's accuracy
-    (``log_frailty_integral``). Below a ``theta`` of 1e-3 it is differences:
+    (``log_frailty_slopes``). Below a ``theta`` of 1e-3 it is differences:
     there the density's terms in ``1 / theta`` cancel, and the likelihood at
     ``theta`` of 0 has no ``theta`` in it. A class, as
     ``_FloatLikelihood`` is."""
@@ -659,7 +659,15 @@ class _LikelihoodGradient:
         with np.errstate(all="ignore"):
             if not at[self.lik.k] >= 1e-3:
                 return central_gradient(_FloatLikelihood(self.lik), at)
-            return np.asarray(grad(self.lik)(at), dtype=float)
+            n = np.asarray(self.lik.layout.n_events, dtype=float)
+            A = self.lik.exposure(at)
+            theta = float(at[self.lik.k])
+            _, by_A, _, _, by_theta = log_frailty_slopes(
+                n, A, 1.0, theta, "lognormal", np.full(n.shape, -np.inf)
+            )
+            out = self.lik.slopes(at, -by_A)
+            out[self.lik.k] = -np.sum(by_theta)
+            return out
 
 
 class _Search:
