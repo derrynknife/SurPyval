@@ -26,6 +26,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import expit, log_ndtr, ndtr, ndtri, ndtri_exp
 
+from surpyval.utils.certain import certain
 from surpyval.utils.validation import BOUNDS, option_error
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
@@ -642,6 +643,15 @@ def bootstrap_quantile(
     return out
 
 
+def of_one_refit(value: npt.ArrayLike, bound: str) -> npt.NDArray:
+    """The bootstrap bound where there is one refit to go by, which gave
+    ``value``: ``nan``, as it has no spread, but where the value is certain
+    (:func:`surpyval.utils.certain.certain`), and is its own bound."""
+    value = np.asarray(value, dtype=float)
+    out = np.where(certain(value), value, np.nan)
+    return np.stack([out, out], axis=-1) if bound == "two-sided" else out
+
+
 def percentile_bounds(
     draws: npt.ArrayLike,
     alpha_ci: float,
@@ -656,10 +666,10 @@ def percentile_bounds(
     smallest). Shared by the Kaplan-Meier, degradation,
     destructive-degradation and Buckley-James bootstraps (#351).
     ``nan_skip`` is :func:`bootstrap_quantile`'s. A single resample has no
-    spread to read, and gives ``nan``."""
+    spread to read (:func:`of_one_refit`)."""
     draws = np.asarray(draws)
     if draws.shape[0] == 1:
-        draws = np.full(draws.shape, np.nan)
+        return of_one_refit(draws[0], bound)
     if bound == "lower":
         return bootstrap_quantile(draws, alpha_ci, nan_skip)
     if bound == "upper":

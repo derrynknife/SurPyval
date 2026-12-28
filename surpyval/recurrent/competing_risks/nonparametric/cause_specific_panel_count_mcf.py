@@ -40,6 +40,7 @@ from surpyval.serialisation import (
     require_model_tag,
     stamp_schema,
 )
+from surpyval.utils.certain import asks_a_bound
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.no_bayes import STEP_FUNCTION, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
@@ -415,6 +416,7 @@ class CauseSpecificPanelCountMCF(SerialisableMixin):
             stacklevel=caller_stacklevel(),
         )
 
+    @asks_a_bound
     def mcf_cb(
         self,
         x: npt.ArrayLike,

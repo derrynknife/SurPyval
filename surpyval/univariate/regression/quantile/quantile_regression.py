@@ -72,7 +72,7 @@ from surpyval.univariate.regression.regression_data import COVARIATE_META
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
-from surpyval.utils.linalg import bootstrap_quantile
+from surpyval.utils.linalg import bootstrap_quantile, of_one_refit
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.shapes import (
@@ -208,7 +208,9 @@ def _percentile(
     out = np.array(out, dtype=float)
     if draws.shape[0] < 2:
         # (a single refit has no spread to read)
-        return np.full(out.shape, np.nan)
+        if len(draws):
+            return of_one_refit(draws[0], bound)
+        return out
     # (a column no refit is asked for has no estimate: the rule leaves it)
     estimate = None if rule is None else np.where(rule, 0.0, np.nan)
     warn_end_refits(draws, alpha_ci, bound, nan_skip=True)

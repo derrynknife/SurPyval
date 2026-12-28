@@ -65,6 +65,7 @@ from surpyval.serialisation import (
 )
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression.regression_data import COVARIATE_META
+from surpyval.utils.certain import asks_a_bound
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_bayes import refuses_fit_bayes
@@ -961,6 +962,7 @@ class AalenAdditiveModel(
 
         return draws_by_row(size, rows, random_state, invert)
 
+    @asks_a_bound
     def cb(
         self,
         x: npt.ArrayLike,

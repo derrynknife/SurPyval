@@ -39,6 +39,7 @@ from surpyval.multivariate.nonparametric.dabrowska import (
     plot_surface,
 )
 from surpyval.serialisation import SerialisableMixin
+from surpyval.utils.certain import asks_a_bound
 from surpyval.utils.dataframe import fit_from_columns, float_columns
 from surpyval.utils.fitter_repr import ToldApart
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
@@ -387,6 +388,7 @@ class BivariateTurnbullModel(SerialisableMixin):
     # ------------------------------------------------------------------
     # Uncertainty
 
+    @asks_a_bound
     def cb(
         self,
         x: npt.ArrayLike,

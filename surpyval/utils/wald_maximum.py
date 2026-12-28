@@ -39,6 +39,7 @@ from typing import Any, TypeVar
 
 import numpy as np
 
+from surpyval.utils.certain import asking
 from surpyval.utils.validation import not_a_caller
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
 
@@ -182,7 +183,8 @@ def wald_needs_a_maximum(method: F, default: str = "wald") -> F:
     @functools.wraps(method)
     def bound(self: Any, *args: Any, **kwargs: Any) -> Any:
         if not has_no_maximum(self):
-            return method(self, *args, **kwargs)
+            with asking(signature, name, (self, *args), kwargs):
+                return method(self, *args, **kwargs)
         try:
             given = signature.bind(self, *args, **kwargs)
         except TypeError:
@@ -194,10 +196,11 @@ def wald_needs_a_maximum(method: F, default: str = "wald") -> F:
         if not _is_wald(asked.get("method", "wald"), default):
             with wald_as_computed():
                 stays = _stays(self, name, asked)
-            if stays is True:
-                return method(self, *args, **kwargs)
-            with _no_wald_advised():
-                return method(self, *args, **kwargs)
+            with asking(signature, name, (self, *args), kwargs):
+                if stays is True:
+                    return method(self, *args, **kwargs)
+                with _no_wald_advised():
+                    return method(self, *args, **kwargs)
         with wald_as_computed():
             stays = _stays(self, name, asked)
             with taking_the_limit(stays is not False):

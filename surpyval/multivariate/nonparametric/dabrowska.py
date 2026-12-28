@@ -62,6 +62,7 @@ from surpyval.multivariate.nonparametric.lin_ying import (
     check_common_censoring,
 )
 from surpyval.serialisation import SerialisableMixin
+from surpyval.utils.certain import asks_a_bound
 from surpyval.utils.dataframe import fit_from_columns, float_columns
 from surpyval.utils.no_bayes import STEP_FUNCTION, refuses_fit_bayes
 from surpyval.utils.shapes import keeps_query_shape
@@ -692,6 +693,7 @@ class BivariateNonParametric(SerialisableMixin):
         se = np.sqrt(np.sum(self.n[:, None] * infl**2, axis=0))
         return se[0] if single else se.reshape(shape)
 
+    @asks_a_bound
     def cb(
         self,
         x: npt.ArrayLike,

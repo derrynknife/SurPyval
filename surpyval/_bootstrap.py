@@ -67,7 +67,12 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import ndtr, ndtri
 
-from surpyval.utils.linalg import bootstrap_quantile, percentile_bounds
+from surpyval.utils.certain import some_are_certain
+from surpyval.utils.linalg import (
+    bootstrap_quantile,
+    of_one_refit,
+    percentile_bounds,
+)
 from surpyval.utils.no_maximum import (
     AT_A_MAXIMUM,
     FAILED_SHARE,
@@ -453,6 +458,8 @@ class Refits:
             "bounds": "the bounds are nan",
             "interval": "the interval is nan",
         }.get(what, f"there is no telling the {what}")
+        if what == "bounds" and some_are_certain():
+            nan += " but where the value is certain"
         warnings.warn(
             BootstrapRefitWarning(
                 "The bootstrap says nothing of the uncertainty here, and "
@@ -1090,9 +1097,10 @@ def percentile_interval(
                 UserWarning,
                 stacklevel=caller_stacklevel(),
             )
-        shape = (
-            draws.shape[1:] if estimate is None else np.shape(estimate)
-        ) + ((2,) if bound == "two-sided" else ())
+        shape = draws.shape[1:] if estimate is None else np.shape(estimate)
+        if draws.shape[0]:
+            return of_one_refit(draws[0].reshape(shape), bound)
+        shape += (2,) if bound == "two-sided" else ()
         return np.full(shape, np.nan)
     if estimate is not None:
         _warn_one_sided(draws, estimate, nan_skip, alternative, left_out)

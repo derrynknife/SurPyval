@@ -28,6 +28,7 @@ from typing import Any, TypeVar
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.certain import asking, is_a_bound
 from surpyval.utils.warnings import ignoring_warnings
 
 F = TypeVar("F", bound=Callable[..., Any])
@@ -192,7 +193,9 @@ def keeps_query_shape(
     """
 
     def decorate(method: F) -> F:
-        names = list(inspect.signature(method).parameters)
+        signature = inspect.signature(method)
+        names = list(signature.parameters)
+        noted = is_a_bound(method.__name__)
         name = names[1]
         # where the covariate rows are, among what follows the query
         z_at = names.index("Z") - 2 if "Z" in names[2:] else None
@@ -239,6 +242,11 @@ def keeps_query_shape(
 
                 return restore(_of_no_points(call, flat, axis), axis=axis)
             # (called from here, so that a warning's stacklevel holds)
+            if noted:
+                asked = (self, flat, *args)
+                with asking(signature, method.__name__, asked, kwargs):
+                    out = method(self, flat, *args, **kwargs)
+                return restore(out, axis=axis)
             return restore(method(self, flat, *args, **kwargs), axis=axis)
 
         return wrapper  # type: ignore[return-value]

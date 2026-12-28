@@ -18,6 +18,7 @@ from surpyval._bootstrap import (
 )
 from surpyval.distribution import NonParametricDistribution
 from surpyval.serialisation import SerialisableMixin, stamp_schema
+from surpyval.utils.certain import asks_a_bound
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.no_maximum import (
     maximum_entry,
@@ -2362,6 +2363,7 @@ class NonParametric(
             "estimate, method='lr') takes tau up to the largest time."
         )
 
+    @asks_a_bound
     def mean_cb(
         self,
         tau: float | None = None,
@@ -2792,6 +2794,7 @@ class NonParametric(
         out = out.reshape(np.shape(x_b))
         return out[()] if scalar else out
 
+    @asks_a_bound
     def cs_cb(
         self,
         x: npt.ArrayLike,

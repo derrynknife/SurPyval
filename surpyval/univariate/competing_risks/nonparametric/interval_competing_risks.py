@@ -27,6 +27,7 @@ from surpyval.univariate.competing_risks.nonparametric import _ic_npmle
 from surpyval.univariate.competing_risks.nonparametric.competing_risks import (
     CompetingRisks,
 )
+from surpyval.utils.certain import asks_a_bound
 from surpyval.utils.deprecation import positional_option
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
@@ -471,6 +472,7 @@ class _IntervalCompetingRisks(CompetingRisks):
             self._boot[key] = out
         return out
 
+    @asks_a_bound
     def cb(
         self,
         x: npt.ArrayLike,

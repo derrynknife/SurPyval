@@ -47,6 +47,7 @@ from surpyval.serialisation import (
     Maximum,
     SerialisableMixin,
 )
+from surpyval.utils.certain import asks_a_bound
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
@@ -1776,6 +1777,7 @@ class JelinskiMorandaModel(SerialisableMixin):
             self.phi * left, [self.phi, left], 0.0, alpha_ci, bound, what
         )
 
+    @asks_a_bound
     def next_failure_sf_cb(
         self,
         x: ArrayLike,
