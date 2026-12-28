@@ -41,7 +41,15 @@ import numpy.typing as npt
 from scipy.special import lambertw
 
 from surpyval.univariate.parametric.fitters.concave import family_of
-from surpyval.univariate.parametric.fitters.direct_normal import best_normal
+from surpyval.univariate.parametric.fitters.direct_normal import (
+    Best,
+    best_late,
+    best_normal,
+)
+from surpyval.univariate.parametric.fitters.direct_windows import (
+    best_in_windows,
+)
+from surpyval.univariate.parametric.fitters.one_peak import short_of_the_peak
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
 
 #: A bound on how far off the shape is, as a share of it or of the data's
@@ -653,6 +661,11 @@ def solve_with_zeros(dist: Any, data: Any) -> "Solved | None":
         return None
     if np.any(np.isfinite(t[zero, 1])):
         return None
+    if name in _CLIMBED and np.any(np.isfinite(t[:, 1])):
+        # (in a window that ends the share does not split off)
+        return None
+    if name in _CLIMBED and np.any(c == 1) and np.any(t[:, 0] > 0):
+        return None
     law = _solved(dist, x[~zero], c[~zero], n[~zero], t[~zero])
     if law is None:
         return None
@@ -723,7 +736,7 @@ def _climbed(
         low = high = x
     first = 0.0 if of == _LOG else -np.inf
     if np.any(t[:, 0] > first) or np.any(np.isfinite(t[:, 1])):
-        return None
+        return _in_windows(of, low, c, n, t)
     if np.all(c == 0):
         return None
     # (of a unit found failed by an age, or still running, one end is known)
@@ -745,17 +758,97 @@ def _climbed(
         y, long = low - origin, high - low
         if of == _LOG:
             # (ages close to one another differ by more than their logs hold)
-            apart = y / origin
-            y = np.where(
-                np.abs(apart) < 0.5,
-                np.log1p(apart),
-                np.log(low) - np.log(origin),
-            )
+            y = _log_apart(origin, y, low)
             long = np.where(
                 long < 0.5 * low, np.log1p(long / low), np.log(high / low)
             )
             origin = float(np.log(origin))
-    found = best_normal(y, c, n, long)
+    return _as_solved(best_normal(y, c, n, long), of, origin, low, c, n)
+
+
+def _in_windows(
+    of: str,
+    x: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    t: npt.NDArray,
+) -> "Solved | None":
+    """:func:`_climbed` for failures at known ages in the windows ``t``, or
+    for these and units still running where no window ends; ``None`` with
+    other units beside them."""
+    start, end = t[:, 0], t[:, 1]
+    alone = bool(np.all(c == 0))
+    late = np.all((c == 0) | (c == 1)) and not np.any(np.isfinite(end))
+    if not ((alone or late) and np.all(np.isfinite(x))):
+        return None
+    if of == _LOG:
+        if np.any(x <= 0):
+            return None
+        start = np.where(start > 0, start, -np.inf)
+    with np.errstate(all="ignore"):
+        origin = float(x[np.argsort(x)[len(x) // 2]])
+        if not alone:
+            return _after_late_entries(of, x, c, n, start, origin)
+        y, before, after = x - origin, x - start, end - x
+        if of == _LOG:
+            # (as in :func:`_climbed`, each difference from the ages)
+            y = _log_apart(origin, y, x)
+            before = np.where(
+                np.isfinite(start), _log_apart(start, before, x), np.inf
+            )
+            after = _log_apart(x, after, end)
+            origin = float(np.log(origin))
+    found = best_in_windows(y, n, before, after)
+    return _as_solved(found, of, origin, x, c, n)
+
+
+def _after_late_entries(
+    of: str,
+    x: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    start: npt.NDArray,
+    origin: float,
+) -> "Solved | None":
+    """:func:`_in_windows` for failures and units still running, the ages
+    counted from ``origin``."""
+    y, first = x - origin, start - origin
+    if of == _LOG:
+        y = _log_apart(origin, y, x)
+        entered = np.isfinite(start)
+        first = np.where(
+            entered,
+            _log_apart(origin, first, np.where(entered, start, origin)),
+            -np.inf,
+        )
+        origin = float(np.log(origin))
+    found = best_late(
+        y, c, n, first, lambda at: short_of_the_peak(y, c, n, first, at)
+    )
+    return _as_solved(found, of, origin, x, c, n)
+
+
+def _log_apart(
+    first: Any, apart: npt.NDArray, second: npt.NDArray
+) -> npt.NDArray:
+    """``log(second / first)``, ``apart`` their difference."""
+    share = apart / first
+    return np.where(
+        np.abs(share) < 0.5,
+        np.log1p(share),
+        np.log(second) - np.log(first),
+    )
+
+
+def _as_solved(
+    found: "Best | None",
+    of: str,
+    origin: float,
+    low: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+) -> "Solved | None":
+    """What was ``found`` of the ages, or their logs, from ``origin``."""
     if found is None:
         return None
     params = found.params + np.array([origin, 0.0])
