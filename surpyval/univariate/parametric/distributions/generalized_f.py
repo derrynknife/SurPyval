@@ -102,7 +102,9 @@ def _shapes(Q: Boxable, P: Boxable) -> tuple:
     :math:`P \ll Q^2`; it is taken from :math:`s_1 s_2 = 2 / (P (Q^2 +
     2P))` instead."""
     np = numpy_for(Q, P)
-    plain = np is onp and onp.ndim(Q) == onp.ndim(P) == 0
+    # (np.float64 is a float. An array is not kept, not even of one value: it
+    # is the same object after a change made to it in place)
+    plain = isinstance(Q, float) and isinstance(P, float)
     if plain:
         # (four times for one likelihood, at the same shapes)
         at, found = _LAST_SHAPES[0]

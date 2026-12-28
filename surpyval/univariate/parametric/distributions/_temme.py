@@ -336,6 +336,8 @@ def _few(*values: Any) -> tuple | None:
     they are few enough to go value by value; else ``None``."""
     if any(isbox(v) for v in values):
         return None
+    if any(onp.size(v) > _BY_VALUE for v in values):
+        return None
     arrays = onp.broadcast_arrays(
         *(onp.asarray(v, dtype=float) for v in values)
     )

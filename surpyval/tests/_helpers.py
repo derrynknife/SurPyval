@@ -673,6 +673,8 @@ class LikelihoodsKept:
     def __init__(self) -> None:
         self.kept: dict = {}
         self.data: dict = {}
+        # (each distribution asked of, so that no other gets its id)
+        self.dists: dict = {}
 
     def _of(self, data):
         """The bytes of a data object, worked out once for each."""
@@ -707,6 +709,7 @@ class LikelihoodsKept:
         full, lean = ParametricFitter._neg_ll_func, lr._lean_neg_ll
 
         def full_kept(dist, data, *params, hr=1.0):
+            self.dists[id(dist)] = dist
             return self._asked(
                 ("full", id(dist), self._of(data)),
                 (*params, hr),
@@ -715,6 +718,7 @@ class LikelihoodsKept:
 
         def lean_kept(dist, rows, theta):
             *_, extra, data = rows
+            self.dists[id(dist)] = dist
             return self._asked(
                 ("lean", id(dist), self._of(data)),
                 (*theta, *extra),
