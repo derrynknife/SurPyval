@@ -91,7 +91,8 @@ def exact_rows(
         if mask.any():
             index = np.flatnonzero(mask)
             single.append((index, ages.ask(xs, index), of_s))
-    inside = seen = None
+    inside: Any = None
+    seen: Any = None
     if data.mask_i.any():
         i_rows = np.flatnonzero(data.mask_i)
         inside = window(
@@ -104,7 +105,9 @@ def exact_rows(
             np.flatnonzero(data.truncated_mask),
         )
 
-    log_s = log_f = place = None
+    log_s: Any = None
+    log_f: Any = None
+    place: Any = None
     if ages.size:
         log_s, log_f, place = ages.work_out(pt, family, theta)
 
