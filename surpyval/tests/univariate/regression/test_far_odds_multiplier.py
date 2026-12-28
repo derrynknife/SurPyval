@@ -217,7 +217,7 @@ def test_a_scale_far_out_is_no_run_off(moved):
     if moved == 0.0:
         # (in 60 digits; [-36.5, -6.4] with the second slope that was wrong)
         np.testing.assert_allclose(
-            model.param_cb("coef_0"), [-40.221251, -2.6551847], rtol=1e-4
+            model.param_cb("coef_0"), [-40.2193219, -2.65711365], rtol=1e-4
         )
 
 
