@@ -598,8 +598,8 @@ class InferenceMixin:
                 else "one unit alone in its group, say, whatever its age. "
             )
             + f"Wald bounds that rest on {'them' if many else 'it'} are nan "
-            f"too, and all others are good. Give the group more {unit}s, or join "
-            "it to another."
+            f"too, and all others are good. Give the group more {unit}s, or "
+            "join it to another."
         )
 
     def _untold_entry(self, cov: npt.NDArray) -> dict:
