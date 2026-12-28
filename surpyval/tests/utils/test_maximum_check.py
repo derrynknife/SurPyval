@@ -656,6 +656,56 @@ def test_a_proven_fit_names_its_theorem(fit, theorem):
         assert text.count(said) == 2 and "proven" not in text
 
 
+ADDITIVE = "proofs/additive_distributional: Theorem"
+
+
+@pytest.mark.parametrize("dist", ["Exponential", "Rayleigh"])
+@pytest.mark.parametrize(
+    "rows, there_is",
+    [
+        ({}, " A13"),
+        ({"tl": 1.0}, " A13"),
+        ({"c": [0, 1, 0, 0, 1, 0]}, " A13"),
+        # one found failed at its first look, or a coefficient held: the
+        # words of A13 do not cover it
+        ({"c": [0, -1, 0, 0, 1, 0]}, ""),
+        ({"fixed": {"coef_0": 0.01}}, ""),
+    ],
+)
+def test_an_additive_hazard_names_its_theorems(dist, rows, there_is):
+    x, Z = [3, 5, 8, 9, 12, 15], [0, 1, 0, 1, 0, 1]
+    model = sp.AH(getattr(sp, dist)).fit(x, Z=Z, **rows)
+    answer = model.maximum_check()
+    assert model.maximum == "verified" and model.maximum_exists is True
+    assert answer.theorem == ADDITIVE + " A14"
+    assert answer.exists_theorem == (ADDITIVE + there_is if there_is else "")
+
+
+@pytest.mark.parametrize("dist", ["Exponential", "Rayleigh"])
+@pytest.mark.parametrize(
+    "Z",
+    [
+        # no weights cancel covariates that are all above 0, however small
+        np.array([1, 2, 1.5, 1, 3, 2]),
+        np.array([1, 2, 1.5, 1, 3, 2]) * 1e-9,
+        np.array([1, 2, 1.5, 1, 3, 1e12]),
+    ],
+)
+def test_covariates_that_cannot_cancel_name_no_theorem(dist, Z):
+    model = sp.AH(getattr(sp, dist)).fit([3, 5, 8, 9, 12, 15], Z=Z)
+    assert model.maximum_check().exists_theorem in ("", None)
+
+
+def test_an_additive_hazard_in_a_window_names_its_theorem():
+    x, Z = [3, 5, 8, 9, 12, 15], [0, 1, 0, 1, 0, 1]
+    answer = sp.ExponentialAH.fit(x, Z=Z, tr=20).maximum_check()
+    assert answer.theorem.startswith(ADDITIVE + " A15; ")
+    assert answer.exists_theorem == ADDITIVE + " A16"
+    # (covariates that name no groups)
+    answer = sp.ExponentialAH.fit(x, Z=[0, 1, 2, 3, 1, 2], tr=30)
+    assert answer.maximum_check().exists_theorem == ""
+
+
 SHARE = "proofs/limited_share: Theorem"
 GAMMA = "proofs/gamma_beta_gompertz: Theorem 18"
 

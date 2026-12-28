@@ -2543,17 +2543,72 @@ climb = ["proofs/counts: Theorem 31"]
 [[row]]
 section = "Parametric regression"
 models = "``ExponentialAH``, ``AH(Rayleigh)``"
-data = "Any censoring and truncation"
+data = "Any censoring, with or without left truncation"
 measure = "likelihood"
 exists = "when proven"
+needs = "Every unit was seen alive for a time (none was found failed at its first look), and among units whose covariates are all 0 (or cancel, taken together with weights) one failed or was found failed. For a Rayleigh also: some unit entered late, or no coefficients cancel the baseline's cumulative hazard at every unit's last age, that is, no weighted sum of the covariates is the age itself for every unit."
+needs_is = "enough"
+just_enough = [
+    "sp.ExponentialAH.fit([4, 7], Z=[[0], [1]])",
+    "sp.AH(sp.Rayleigh).fit([4, 7], Z=[[0], [1]])",
+]
+none_where = "Some change of the hazards, made for ever, costs no unit anything while it was known to be alive, and makes a failure likelier: the hazard of a group in which every unit was found failed at its first look can rise for ever."
+just_short = ["sp.ExponentialAH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, -1])"]
 proven = "some"
-on = "any censoring, with or without left truncation, unless the baseline is estimated at 0; for ``ExponentialAH`` with any truncation where the rate and every row's hazard are above 0"
+on = "unless the baseline is estimated at 0"
+peaks = "one"
 where = [
     "univariate/regression/additive_hazards/_proof.py",
+    "univariate/regression/additive_hazards/_exists.py",
     "Parametric Estimation",
 ]
 cases = ["ExponentialAH"]
 examples = ['sp.AH(sp.Rayleigh).fit(X, Z=Z, c=C)']
+
+[row.proofs]
+existence = ["proofs/additive_distributional: Theorem A13"]
+none = ["proofs/additive_distributional: Theorem A12"]
+peaks = ["proofs/additive_distributional: Theorem A12"]
+fit = ["proofs/additive_distributional: Theorem A14"]
+
+[[row]]
+section = "Parametric regression"
+models = "``ExponentialAH``"
+data = "With right truncation"
+measure = "likelihood"
+exists = "when proven"
+needs = "The covariates name groups, one of them with covariates of 0, and in every group: some unit was seen alive for a time, and either a unit whose window does not end failed or was found failed, or the failures came early. That is, the middle of each unit's window less the middle of what is known of its failure (its age; between two looks; from its last age to the end of its window) adds up to more than 0, where a unit still running in a window that does not end counts as minus the time it was watched. (Units about which nothing more is known than that they failed within their window are left out.)"
+needs_is = "enough"
+just_enough = ["sp.ExponentialAH.fit([4, 5, 3, 6], Z=[[0], [0], [1], [1]], tr=10)"]
+none_where = "The covariates name groups, and one of the groups falls short of that (none with every hazard above 0)."
+just_short = ["sp.ExponentialAH.fit([4, 5, 9], Z=[[0], [0], [1]], c=[0, 0, -1], tr=10)"]
+proven = "some"
+on = "where the rate and every row's hazard are above 0"
+peaks = "one"
+peaks_on = "where every row's hazard is above 0"
+where = [
+    "univariate/regression/additive_hazards/additive_hazards_fitter.py",
+    "univariate/parametric/fitters/concave.py",
+]
+cases = []
+examples = ["sp.ExponentialAH.fit(X, Z=Z, tr=30)"]
+
+[row.proofs]
+existence = ["proofs/additive_distributional: Theorem A16"]
+none = ["proofs/additive_distributional: Theorem A16"]
+peaks = ["proofs/additive_distributional: Theorem A15"]
+fit = ["proofs/additive_distributional: Theorem A15", "Proofs That a Fit Has a Solution: Theorem 6"]
+
+[[row]]
+section = "Parametric regression"
+models = "``AH(Rayleigh)``"
+data = "With right truncation"
+measure = "likelihood"
+exists = "not known"
+proven = "no"
+where = []
+cases = []
+examples = ["sp.AH(sp.Rayleigh).fit(X, Z=Z, tr=30)"]
 
 [[row]]
 section = "Parametric regression"
@@ -7129,8 +7184,8 @@ state = "Open (``RoystonParmar``, with or without covariates: argued where the f
 [[line]]
 table = "covariates"
 models = "Additive hazards: ``ExponentialAH``, ``AH(Rayleigh)``"
-needs = "Not known in advance"
-state = "Fit argued for most data: any censoring, with or without left truncation, and for ``ExponentialAH`` any truncation"
+needs = "Without right truncation, enough: every unit was seen alive for a time, and a failure is among units whose covariates are 0 or cancel ([[proofs/additive_distributional: Theorem A13]]). Else not known in advance"
+state = "Fit, for most data: any censoring, with or without left truncation ([[proofs/additive_distributional: Theorem A14]]), and for ``ExponentialAH`` right truncation too ([[proofs/additive_distributional: Theorem A15; Proofs That a Fit Has a Solution: Theorem 6]])"
 
 [[line]]
 table = "covariates"

@@ -97,14 +97,18 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
+from scipy.optimize import linprog
 
 from surpyval.univariate.parametric.fitters.concave import family_of
+from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.maximum_check import Existence
 from surpyval.utils.no_maximum_proof import Model, prove, rows_of
 
+from .._prediction import baseline_kind
 from ..kinds import ADDITIVE_HAZARD
 from . import _other_shapes, _shape_ceiling
 from ._earlier_ridge import gathers_last, rises_earlier
+from ._linear_region import BASELINES, concave
 from ._ridge import find_ridge
 
 #: The baselines covered, and whether the hazard grows as the cumulative one.
@@ -301,6 +305,9 @@ def exists(model: Any) -> "Existence | None":
     if fitted is None:
         return None
     free, held = fitted
+    if baseline_kind(model.model.dist) in BASELINES:
+        # (the hazard is linear in the parameters: no ridge)
+        return _of_a_linear_hazard(model, free, held)
     k = int(model.model.k_dist)
     if held or not set(range(k)) <= set(free):
         return Existence(None, "not known with a parameter held at a value")
@@ -338,6 +345,92 @@ def exists(model: Any) -> "Existence | None":
     return Existence(*found)
 
 
+def _of_a_linear_hazard(
+    model: Any, free: "list[int]", held: bool
+) -> Existence:
+    """Which theorem says that there is a best answer, of an Exponential or a
+    Rayleigh baseline's fit that is known to be it: that of data on which each
+    unit was seen alive for a time, and some with a failure among them have
+    covariates that cancel. No other fit is answered for."""
+    unknown = Existence(None, "")
+    data = model.data
+    if held or 0 not in free or model.maximum != "verified":
+        return unknown
+    if not concave(data):
+        if _in_windows(model, free):
+            why = "each group's failures were early in their windows"
+            return Existence(True, why, f"{PAGE}: Theorem A16")
+        return unknown
+    x = np.asarray(data.x, dtype=float)
+    first = x if x.ndim == 1 else x[:, 0]
+    c = np.asarray(data.c)
+    entry = np.asarray(data.t, dtype=float)[:, 0]
+    entry = np.where(np.isfinite(entry), np.maximum(entry, 0.0), 0.0)
+    until = np.where(c == -1, entry, np.maximum(first, entry))
+    says = (until > entry) | (c != 1)
+    if not np.all((until > entry)[says]):
+        return unknown
+    Z = np.asarray(data.Z, dtype=float)[:, [j - 1 for j in free if j]]
+    Z, until, failed = Z[says], until[says], (c != 1)[says]
+    # (each covariate in its own units: the programme's tolerance is not)
+    size = np.max(np.abs(Z), axis=0, initial=0.0)
+    Z = Z / np.where(size > 0, size, 1.0)
+    if baseline_kind(model.model.dist) == "Rayleigh":
+        left = until - Z @ finite_lstsq(Z, until, rcond=None)[0]
+        cancels = np.max(np.abs(left)) <= 1e-6 * np.max(until)
+        if cancels and not np.any(entry[says] > 0):
+            return unknown
+    balance = linprog(
+        np.zeros(len(Z)),
+        A_eq=np.vstack([Z.T, failed.astype(float)]),
+        b_eq=np.r_[np.zeros(Z.shape[1]), 1.0],
+    )
+    if balance.status != 0:
+        return unknown
+    # (and to within rounding of its own terms: values of one covariate can
+    # be of very different sizes)
+    left = np.abs(balance.x @ Z)
+    if np.any(left > 1e-9 * (balance.x @ np.abs(Z))):
+        return unknown
+    why = "each unit was seen alive for a time, and the baseline is not 0"
+    return Existence(True, why, f"{PAGE}: Theorem A13")
+
+
+def _in_windows(model: Any, free: "list[int]") -> bool:
+    """Whether Theorem A16 says that there is a best answer: with an
+    Exponential baseline, windows that end and covariates that name groups."""
+    data = model.data
+    if baseline_kind(model.model.dist) != "Exponential":
+        return False
+    Z = np.asarray(data.Z, dtype=float)[:, [j - 1 for j in free if j]]
+    named, group = np.unique(Z, axis=0, return_inverse=True)
+    apart = named[np.any(named != 0, axis=1)]
+    if len(apart) == len(named) or (
+        len(apart) and np.linalg.matrix_rank(apart) < len(apart)
+    ):
+        return False
+    x, c = np.asarray(data.x, dtype=float), np.asarray(data.c)
+    first, last = (x, x) if x.ndim == 1 else (x[:, 0], x[:, 1])
+    entry, end = np.asarray(data.t, dtype=float).T
+    entry = np.where(np.isfinite(entry), np.maximum(entry, 0.0), 0.0)
+    a = np.where(c == -1, entry, np.maximum(first, entry))
+    b = np.where(c == 1, end, np.minimum(last, end))
+    says = (a > entry) | (b < end) | (c == 0)
+    n, ends = np.asarray(data.n, dtype=float), np.isfinite(end)
+    with np.errstate(invalid="ignore"):
+        early = np.where(ends, (entry + end - a - b) / 2.0, entry - a)
+    for g in range(len(named)):
+        of = says & (np.ravel(group) == g)
+        if not np.any(a[of] > entry[of]):
+            return False
+        if np.any(~ends[of] & (c[of] != 1)):
+            continue
+        size = n[of] @ (entry[of] + np.where(ends[of], end[of], a[of]))
+        if not n[of] @ early[of] > 1e-9 * size:
+            return False
+    return True
+
+
 def searched(model: Any) -> "tuple[list[int], bool] | None":
     """The places of the parameters of an additive hazards ``model`` that were
     searched, and whether one is held at a value other than a coefficient's 0;
@@ -362,3 +455,29 @@ def searched(model: Any) -> "tuple[list[int], bool] | None":
         if name not in fixed and np.isfinite(params[j])
     ]
     return free, given
+
+
+def theorem_of_fit(model: Any) -> str:
+    """The theorem that a ``"verified"`` fit with an Exponential or a Rayleigh
+    baseline is the best by, with its page; ``""`` for any other model.
+
+    Examples
+    --------
+    >>> from surpyval import ExponentialAH
+    >>> from surpyval.univariate.regression.additive_hazards._exists import (
+    ...     theorem_of_fit,
+    ... )
+    >>> x, Z = [4, 7, 9, 12, 15], [0, 1, 0, 1, 0]
+    >>> theorem_of_fit(ExponentialAH.fit(x, Z))
+    'proofs/additive_distributional: Theorem A14'
+    """
+    if searched(model) is None or model.data is None:
+        return ""
+    kind = baseline_kind(model.model.dist)
+    if kind not in BASELINES:
+        return ""
+    if concave(model.data):
+        return f"{PAGE}: Theorem A14"
+    if kind != "Exponential":
+        return ""
+    return f"{PAGE}: Theorem A15; Proofs That a Fit Has a Solution: Theorem 6"

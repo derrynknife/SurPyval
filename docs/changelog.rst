@@ -132,6 +132,10 @@ v0.37 (unreleased)
   as do some fits with thousands of units each looked at once. ``maximum_check()`` can prove
   a ``GeneralizedGamma`` and an ``ExpoWeibull`` without truncation on request, and say that
   a best answer exists for one fitted by product spacings.
+- The proof that a ``"verified"`` ``ExponentialAH`` or ``AH(Rayleigh)`` fit is the best one
+  is written out, and says when there is a best one: for ``ExponentialAH`` with right
+  truncation and covariates that name groups, exactly when. ``maximum_check()`` names the
+  theorem (:doc:`proofs/additive_distributional`).
 
 **Changed.**
 
