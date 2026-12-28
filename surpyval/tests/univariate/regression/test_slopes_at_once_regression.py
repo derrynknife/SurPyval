@@ -39,7 +39,7 @@ def data_of(n, seed):
     return x, Z, (rng.random(n) < 0.3).astype(int), rng.integers(1, 3, n)
 
 
-def fitted(name, n=40, seed=1):
+def fitted(name, n=40, seed=1, late=False):
     x, Z, c, weight = data_of(n, seed)
     if "Cure" in name or "Promotion" in name:
         # (a third never fail, and are seen to 60)
@@ -47,12 +47,17 @@ def fitted(name, n=40, seed=1):
         x, c = np.where(never, 60.0, x), np.where(never, 1, c)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return FITTERS[name].fit(x, Z, c=c, n=weight)
+        # (two in three entered late; the rest at 0 or never cut off)
+        tl = np.where(np.arange(n) % 3 == 0, -np.inf, 0.3 * x)
+        tl = np.where(np.arange(n) % 6 == 0, 0.0, tl)
+        more = {"tl": tl} if late else {}
+        return FITTERS[name].fit(x, Z, c=c, n=weight, **more)
 
 
+@pytest.mark.parametrize("late", [False, True])
 @pytest.mark.parametrize("name", FITTERS)
-def test_many_parameters_together_give_what_each_gives_alone(name):
-    model = fitted(name)
+def test_many_parameters_together_give_what_each_gives_alone(name, late):
+    model = fitted(name, late=late)
     fitter, data = model.model, model.data
     many = neg_ll_many(fitter, data)
     rng = np.random.default_rng(20261228)
