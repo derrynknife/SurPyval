@@ -426,7 +426,7 @@ cause :math:`k`'s cumulative incidence is
 and the variance is :math:`\sum_i n_i w_i^2 U_{ik}(t)^2`. From the first
 failure of a unit with more than half of the weight at risk on, or where a
 time leaves nobody at risk, such failures have the variance of their count
-instead, and the bounds are wider than R's (see The formulas below). Delayed
+instead, and the bounds are mostly wider than R's (see The formulas below). Delayed
 entry (``tl``) is taken, as without weights; Gray's test refuses weights (see
 below).
 
@@ -540,8 +540,8 @@ variance is the same jackknife of the area under the curve.
 A unit with more than half of the weight at risk makes most of
 :math:`d_k / r_k` by its own failure, so that its :math:`dN_i - d_k / r_k` is
 next to 0 whatever the data are, and the bounds from the influences alone
-would be far too narrow from there on: in simulations 95% bounds held the true
-value 61 to 87% of the time. It happens at late ages, in most samples with
+would mostly be too narrow from there on: in simulations 95% bounds held the
+true value as little as 60% of the time. It happens at late ages, in most samples with
 uneven weights. Such a failure, and those at a time that leaves nobody at
 risk, are therefore left out of :math:`U_i` and have the variance of their
 count, that of a fit without weights with :math:`w_j^2` for each 1:
@@ -554,10 +554,10 @@ count, that of a fit without weights with :math:`w_j^2` for each 1:
 and for Fleming-Harrington :math:`w_j^2` times the mean of
 :math:`(r_k - l a_k)^{-2}` over :math:`l < m_k` (:doc:`proofs/aalen_weights`).
 **R's** ``survfit(..., robust = TRUE)`` **has no such step**: the standard
-errors are the same up to the first such failure, and R's are smaller from
-there on. The incidences of competing risks (above), the restricted mean,
-``quantile_cb``, ``cs_cb`` and ``sf_diff`` have the same step. The estimates do
-not change.
+errors are the same up to the first such failure, and R's are mostly smaller
+from there on. The incidences of competing risks (above), the restricted mean,
+``quantile_cb``, ``cs_cb`` and ``sf_diff`` have the same step. The estimates
+have no part in it.
 
 A parametric or regression fit maximises the pseudo-likelihood
 :math:`\sum_i n_i w_i \ell_i(\theta)`. With :math:`H` the Hessian of its

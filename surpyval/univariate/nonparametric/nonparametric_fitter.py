@@ -269,7 +269,7 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             infinitesimal-jackknife variance (R's ``survfit(...,
             weights = w, robust = TRUE)``). From the first failure of a
             unit with more than half of the weight at risk on, as at late
-            ages, the bounds are wider than R's, whose are too narrow
+            ages, the bounds are mostly wider than R's, which are too narrow
             there: such a failure has the variance of its count, as in a
             fit without weights (:doc:`/Weighted Data`). ``band`` and
             ``cb(method='bootstrap')`` refuse. A ``Turnbull`` fit is the

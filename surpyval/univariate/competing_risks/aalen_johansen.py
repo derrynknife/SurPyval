@@ -217,7 +217,7 @@ def weighted_aalen_johansen(
     whatever the data are. Before the first such failure this is R's
     ``survfit(Surv(x, factor(e)) ~ 1, weights = w)$std.err`` squared, and
     with entry times that of ``survfit(Surv(tl, x, factor(e)) ~ 1, weights =
-    w)``; from there on R, which has no such step, gives less.
+    w)``; from there on R, which has no such step, mostly gives less.
 
     Parameters
     ----------
