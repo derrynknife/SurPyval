@@ -1030,6 +1030,9 @@ class Parametric(
     #: found (:meth:`_how_found`); ``None`` of one that does not, saved by
     #: 0.36 or earlier.
     _saved_how_found: dict[str, Any] | None = None
+    #: Whether a fitter of the user's own class made the model
+    #: (``utils.maximum_check.by_a_users_fitter``).
+    _users_fitter: bool
     maximum: str
     tl: Any
     # The printout's "Data" line of a model restored without its
@@ -1236,9 +1239,15 @@ class Parametric(
         # a round-tripped model's criteria equal to the fitted one's.
         # Dicts written before this key existed have none.
         fixed_names = model_dict.get("fixed") or []
-        out._saved_how_found = model_dict.get("found")
-        if out._saved_how_found:
-            out.optimizer = str(out._saved_how_found["optimizer"])
+        found = model_dict.get("found")
+        if isinstance(found, dict) and "optimizer" in found:
+            # (anything else says nothing, as an older version did)
+            out._saved_how_found = dict(found)
+            out.optimizer = str(found["optimizer"])
+            if found.get("users_class"):
+                # (read back as SurPyval's law of that name, whose proofs
+                # were not asked of the fit)
+                out._users_fitter = True
         # (a dict that says how the fit was found names all that was fixed)
         if fixed_names or out._saved_how_found:
             out.fitting_info = {
@@ -3471,6 +3480,8 @@ class Parametric(
         if optimizer is None:
             return {}
         found: dict[str, Any] = {"optimizer": str(optimizer)}
+        if getattr(self, "_users_fitter", False):
+            found["users_class"] = True
         if self.method == "MLE":
             return found
         res = getattr(self, "res", None)

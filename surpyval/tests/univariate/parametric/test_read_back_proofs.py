@@ -90,7 +90,7 @@ def test_a_model_read_back_says_what_the_fit_said(law, how, data):
 @pytest.mark.parametrize("law", LAWS)
 @pytest.mark.parametrize("how", HOWS)
 def test_a_dictionary_that_does_not_say_how_it_was_fitted(law, how):
-    # (0.36 wrote no "found". No answer says that a proof is not written)
+    # (0.36 wrote no "found". No answer says that there is no proof)
     model = _fit(law, how, HOWS[how][0])
     for with_data in (True, False):
         saved = _saved(model, with_data)
@@ -122,3 +122,35 @@ def test_the_mismatch_of_a_fit_by_moments_is_kept():
 
 def test_a_model_from_parameters_was_not_found():
     assert "found" not in sp.Weibull.from_params([10, 2]).to_dict()
+
+
+def test_an_older_dictionary_does_not_say_that_there_is_a_proof():
+    # (none is written for a fit with a parameter held)
+    model = sp.Weibull.fit(X, C, fixed={"alpha": 15.0})
+    assert "argued" in str(model.maximum_check())
+    saved = _saved(model)
+    assert "argued" in str(sp.from_dict(saved).maximum_check())
+    del saved["found"]
+    old = sp.from_dict(saved)
+    said = "does not say by what proof, or whether one is written"
+    assert said in str(old.maximum_check()) and said in str(old.solution)
+
+
+@pytest.mark.parametrize("found", ["direct", ["direct"], 3, {}, None])
+def test_a_found_that_says_nothing_is_that_of_an_older_version(found):
+    saved = _saved(sp.Gamma.fit(X))
+    older = {k: v for k, v in saved.items() if k != "found"}
+    again = sp.from_dict({**saved, "found": found})
+    assert _says(again) == _says(sp.from_dict(older))
+
+
+def test_a_law_of_the_users_is_not_taken_for_the_package_s():
+    class Mine(type(sp.Weibull)):
+        __module__ = "mine"
+
+    model = Mine("Weibull").fit(X)
+    fitted = _says(model)
+    assert fitted[0] == "not known" and "of the user's own" in fitted[3]
+    again = sp.from_dict(_saved(model))
+    assert _says(again) == fitted
+    assert _says(sp.from_dict(_saved(again))) == fitted

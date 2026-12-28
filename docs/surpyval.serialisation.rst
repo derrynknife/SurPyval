@@ -393,8 +393,9 @@ it:
    * - ``found``
      - How the fit was found: its ``optimizer`` and, by another method than
        maximum likelihood, whether the search ``settled`` and the
-       ``mismatch`` that a fit by moments left. ``maximum_check()`` of a
-       model read back needs it to name the theorem of its proof.
+       ``mismatch`` that a fit by moments left; and ``users_class`` where a
+       class of your own made the fit. ``maximum_check()`` of a model read
+       back needs it to say what it said of the fit.
    * - ``distribution`` or ``dist``
      - The name of the distribution (``"Weibull"``).
    * - ``how``

@@ -571,7 +571,11 @@ def _grounds(theorem: str) -> str:
     if theorem == _NO_DATA:
         return "as was found when it was fitted"
     if theorem == _NOT_SAID:
-        return "by a proof that is not named with a model of an older version"
+        # (nor is it known whether there was one to name)
+        return (
+            "though the saved model does not say by what proof, or whether "
+            "one is written"
+        )
     if theorem:
         if not is_read(theorem):
             return "written, not read yet"
