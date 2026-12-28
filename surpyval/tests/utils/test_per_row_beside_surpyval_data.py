@@ -185,7 +185,7 @@ NOT_PER_ROW = set("""
     marker_reference marker_unit masked max_iter method metric model offset
     on_d_is_0 options path_covariates penalizer penalty_groups points priors
     profile proportional_baselines rank_weights reached return_table rr scale
-    self set_lower_limit shared stages standardise step strata_censoring theta
+    self set_lower_limit shared solve stages standardise step strata_censoring theta
     tie_method time_interaction
     time_varying_covariates tol transitions turnbull_algorithm
     turnbull_estimator unit variance zi
