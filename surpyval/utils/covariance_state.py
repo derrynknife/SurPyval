@@ -98,7 +98,10 @@ def says_its_state(method: F) -> F:
     is not at a maximum (:func:`warn_not_at_a_maximum`). Not where a variance
     is ``nan``: the model has then marked what has none, or warned that there
     is none. A standard error that is ``nan`` as the root of a variance below
-    0 is no such mark: it is said, as ``covariance`` says it."""
+    0 is no such mark: it is said, as ``covariance`` says it. That is seen
+    where ``standard_errors`` asks for its variances through
+    ``self.covariance()``; one that works them out otherwise has to mark a
+    variance below 0 itself."""
 
     @functools.wraps(method)
     def said(self: Any, *args: Any, **kwargs: Any) -> Any:
