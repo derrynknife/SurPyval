@@ -573,9 +573,9 @@ _AS_MUCH_AGAIN = 2
 #: what the first took on its first two grids. (One that runs off could go on
 #: for minutes after them, on ever finer grids, for a thousandth of the
 #: log-likelihood.)
-_OF_THE_FIRST, _OF_ALL = 1.5, 2.0
+_OF_THE_FIRST, _OF_ALL = 1.25, 1.5
 #: Of each further search there, at least this much: a few seconds.
-_AT_LEAST = 1_000_000
+_AT_LEAST = 500_000
 
 
 class _Work:
@@ -609,11 +609,19 @@ class _Work:
         return self.most is not None and self.done >= self.most
 
     def for_others(self) -> int:
-        """The most work of each search after this one."""
+        """The most work of the searches after this one: of each of them on
+        the reset clock, of all on the forward one (:meth:`after`)."""
         if self.ends:
-            left = int(_OF_ALL * (self.two or self.done)) - self.done
-            return max(left, _AT_LEAST)
+            return int(_OF_ALL * (self.two or self.done)) - self.done
         return _AS_MUCH_AGAIN * self.done
+
+    def after(self, others: list) -> "_Work":
+        """The work of one more search after the ``others``."""
+        most = self.for_others()
+        if self.ends:
+            most -= sum(one.done for one in others)
+            most = max(most, _AT_LEAST)
+        return _Work(most)
 
 
 def _the_lost_rates(
@@ -1000,15 +1008,20 @@ class _PanelFit:
         # (one that cannot be made takes nothing from another)
         with suppress(*(_NOT_MADE if len(starts) > 1 else ())):
             search(starts[0], first)
-        most = None if every else first.for_others()
+        others: list = []
+
+        def another(start: list) -> None:
+            others.append(_Work() if every else first.after(others))
+            search(start, others[-1])
+
         for other in starts[1:]:
             with suppress(*(_NOT_MADE if found else ())):
-                search(other, _Work(most))
+                another(other)
         doubt = all(one.maximum not in PASSED_CHECKS for one, _ in found)
         if not once and (doubt or every):
             for other in middle():
                 with suppress(*_NOT_MADE):
-                    search(other, _Work(most))
+                    another(other)
         # (the first, but for one that is higher: and an ordinary answer, where
         # the first is one, as a fit that runs off says nothing of the hazards)
         joint, said = found[0]

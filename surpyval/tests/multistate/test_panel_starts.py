@@ -162,10 +162,10 @@ def test_a_start_from_the_half_way_moves(monkeypatch):
 
 
 def test_a_search_that_a_doubt_calls_for_is_not_for_ever(monkeypatch):
-    """The first search is given an end after its first two grids, half their
-    work again, and each other one from its start, but for their last steps
-    and the looks at their ends: and one of them ends higher than the first
-    here."""
+    """The first search is given an end after its first two grids, a quarter
+    of their work again, and the others share what is left of half of it, but
+    for a least each, their last steps and the looks at their ends: and one of
+    them ends higher than the first here."""
     made = []
 
     class Work(parametric_panel._Work):
@@ -176,7 +176,7 @@ def test_a_search_that_a_doubt_calls_for_is_not_for_ever(monkeypatch):
         def first_done(self):
             super().first_done()
             if self.ends:
-                assert self.most == int(1.5 * self.done)
+                assert self.most == int(1.25 * self.done)
 
     monkeypatch.setattr(parametric_panel, "_Work", Work)
     paths = ["abd", "bbd", "abd", "bd", "aad", "aabd"]
@@ -194,10 +194,12 @@ def test_a_search_that_a_doubt_calls_for_is_not_for_ever(monkeypatch):
         )
     first, *others = made
     assert first.ends and others
+    left, least = first.for_others(), parametric_panel._AT_LEAST
     for work in others:
         assert not work.ends
-        assert work.most == first.for_others() >= parametric_panel._AT_LEAST
-        assert work.done < 1.5 * work.most
+        assert work.most == max(left, least)
+        assert work.done < 2.5 * work.most
+        left -= work.done
     assert model.maximum == "unverified"
     # (the first ends at 19.0)
     assert model.neg_ll() < 18.43
