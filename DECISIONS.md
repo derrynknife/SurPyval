@@ -16,6 +16,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-26
 
+### The tests of `method=` without a time limit (28 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The two conformance tests that ask each bound method for every kind of bound, and for every spelling of it, have no time limit. The engines (likelihood-ratio searches, bootstrap, jackknife) answer them at once, with an answer made up from the question (`conformance/given.py`): the same question has the same answer; another level, side, function, parameter or likelihood has another. All that the bound method does before its engine and with the answer runs. | maintainer (28 Dec 2026): no test may pass because its call was stopped | A call still running after 20 seconds was left and the test passed, so what it showed hung on the speed of the machine: 374 calls in 168 of the 1,441 pairs of case and method. The tests are about names and options, which need no bound worked out. They now take 64 minutes of computing for 304, on the same four cores, and compare every spelling, those of `"bca"` too. | done |
+| A kind of bound that a model class offers and no sweep of the registry works out for it is worked out once, to its end, on the class's case with the fewest rows (`test_cb_method_a_kind_never_swept_is_worked_out`). The list is made from the registry. | delegated (the coordinating session) | 86 calls, 6.4 minutes. All 3,556 calls of a kind that a case offers and does not sweep would have taken hours. That an engine's numbers are right is for the engine's own tests. | done |
+| Given up: the numbers of the offered kinds that no sweep covers, for every case and method, which the old tests worked out where they could in 20 seconds (and looked at only for being given); and the check that a search asked the same twice gives the same to the last bit. | delegated (the coordinating session) | The price of the two rows above. | done |
+
 ### The lowest versions of the packages SurPyval needs (27 Dec 2026, #2445)
 
 | Decision | By | Reason | Status |

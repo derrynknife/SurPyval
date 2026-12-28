@@ -2499,11 +2499,11 @@ def test_routing_records_the_engines_and_puts_them_back():
         None: {},
     }
     for engine, kwargs in asked.items():
-        expected = model.cb(10.0, **kwargs)
+        # (first in the block: a model keeps its refits)
         with routing() as reached:
             got = model.cb(10.0, **kwargs)
         assert {name for name, _ in reached} == {engine} - {None}
-        np.testing.assert_array_equal(got, expected)
+        np.testing.assert_array_equal(got, model.cb(10.0, **kwargs))
     # put back, everywhere
     assert search.critical_value.__module__ == search.__name__
     assert not hasattr(search.critical_value, "__wrapped__")
@@ -2782,7 +2782,7 @@ def _spelling_refusal_problem(kind, spelling, expected, got):
     return None
 
 
-def spelling_problems(call, kinds, refused=(), asked=None):
+def spelling_problems(call, kinds, refused=(), asked=None, warm=False):
     """What is wrong with the other spellings of ``kinds`` (the values a
     bound method gives bounds for): each must give exactly what the kind
     itself gives: the same bounds, or the same refusal, its message
@@ -2794,6 +2794,9 @@ def spelling_problems(call, kinds, refused=(), asked=None):
     ``check_bound_method``) gives the wrong kind of bound under another
     name.
 
+    ``warm`` says that the model has been asked before, so that each kind is
+    asked once.
+
     ``asked()`` is what the last call asked its engine, which must be the
     same too (``None`` where it asked none: it gave what the model kept)."""
     problems = []
@@ -2801,8 +2804,10 @@ def spelling_problems(call, kinds, refused=(), asked=None):
         # (the kind asked twice, the second compared: a method's first
         # call may differ in the last bit from the next ones, whose state
         # it caches -- InverseGaussian.cs_cb's does)
-        _outcome(call, kind)
-        question = asked and asked()
+        question = None
+        if not warm:
+            _outcome(call, kind)
+            question = asked and asked()
         expected = _outcome(call, kind)
         question = question or (asked and asked())
         for spelling in BOUND_METHOD_SPELLINGS.get(kind, ()):
@@ -2964,7 +2969,8 @@ def _every_spelling_problems(probe):
     """What is wrong with the spellings of ``probe``'s bound method: "LR",
     "profile", "Wald", ... give exactly the bounds (or the refusal) of "lr"
     and "wald", and ask its engine the same, for every kind the method gives;
-    and a lower bound where it takes a side."""
+    and a lower bound, of a kind that an engine computes, where it takes a
+    side."""
     kinds = probe.swept() | set(also_offered(probe.case, probe.name))
     # (the kinds it refuses too: a spelling of one is refused alike)
     problems = spelling_problems(
@@ -2976,8 +2982,11 @@ def _every_spelling_problems(probe):
     if probe.base.sides:
         problems += spelling_problems(
             lambda how: probe.at(how, "lower", 0.1),
-            sorted(kinds & BOUND_METHOD_SPELLINGS.keys()),
+            sorted(
+                kinds & BOUND_METHOD_SPELLINGS.keys() & ENGINE_OF_KIND.keys()
+            ),
             asked=probe.asked,
+            warm=True,
         )
     # None is the default: where the signature's default is a value
     # ("wald"), method=None gives what leaving it out does (a method that
