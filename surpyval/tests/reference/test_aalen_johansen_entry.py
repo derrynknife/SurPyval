@@ -43,6 +43,7 @@ from surpyval.datasets import load_pbc2
 from surpyval.univariate.competing_risks.aalen_johansen import (
     aalen_johansen_variance,
 )
+from surpyval.univariate.nonparametric import _weighted
 
 PBC_TIMES = np.array([45, 50, 55, 60, 65, 70, 75, 80.0])
 TIES_TIMES = np.array([2, 3, 5, 6, 8, 10.0])
@@ -107,7 +108,11 @@ def test_cumulative_incidence_matches_survfit(case):
 
 
 @pytest.mark.parametrize("case", sorted(R))
-def test_robust_standard_error_matches_survfit(case):
+def test_robust_standard_error_matches_survfit(case, monkeypatch):
+    if case == "ties":
+        # Its last failure leaves nobody at risk, and has the variance of its
+        # count in SurPyval, which R has not (#2509)
+        monkeypatch.setattr(_weighted, "OWN_SAY", np.inf)
     x, tl, e, w, times = _data(case)
     w = np.ones(len(x)) if w is None else w
     with warnings.catch_warnings():

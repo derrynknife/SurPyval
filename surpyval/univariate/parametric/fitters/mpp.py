@@ -48,7 +48,10 @@ def starting_point() -> Iterator[None]:
     >>> from surpyval import Weibull
     >>> from surpyval.univariate.parametric.fitters.mpp import starting_point
     >>> with starting_point():
-    ...     Weibull.fit([10, 10, 10], how="MPP").params
+    ...     start = Weibull.fit(
+    ...         [10, 10, 10], how="MPP", heuristic="Nelson-Aalen"
+    ...     )
+    >>> start.params
     array([10.,  1.])
     """
     token = _STARTING_POINT.set(True)
@@ -93,7 +96,7 @@ def _refuse_too_few_points(
             f"The data have {failures} distinct failure times, but "
             f"heuristic={heuristic!r} puts the others at a probability of "
             "0 or 1, which the plot cannot show: use another, such as the "
-            "default 'Nelson-Aalen'."
+            "default 'Fleming-Harrington'."
         )
     else:
         message += "Provide failures at more distinct times, " + (

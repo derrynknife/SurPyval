@@ -19,6 +19,39 @@ _EVERY: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "surpyval_every_panel_start", default=False
 )
 
+_ONE: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "surpyval_one_panel_search", default=False
+)
+
+
+@contextlib.contextmanager
+def one_search() -> Iterator[None]:
+    """Fits of constant intensities to visits inside the block end where the
+    first search ends, whatever its doubts: starting values for another fit.
+
+    Examples
+    --------
+    >>> from surpyval.multistate._starts import (
+    ...     one_search,
+    ...     one_search_active,
+    ... )
+    >>> with one_search():
+    ...     one_search_active()
+    True
+    >>> one_search_active()
+    False
+    """
+    token = _ONE.set(True)
+    try:
+        yield
+    finally:
+        _ONE.reset(token)
+
+
+def one_search_active() -> bool:
+    """Whether the caller is inside :func:`one_search`."""
+    return _ONE.get()
+
 
 @contextlib.contextmanager
 def every_start() -> Iterator[None]:

@@ -74,6 +74,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
+from numpy.polynomial.polynomial import polyval
 from scipy.optimize import brentq
 from scipy.special import digamma
 
@@ -493,6 +494,11 @@ def _end(ages: _Ages, gamma: bool) -> "float | None":
     return None
 
 
+#: ``(t - log(1 + t)) / t^2`` in powers of ``t``, to its last digit for
+#: ``|t| < 0.1``
+_GAP_SERIES = (-1.0) ** np.arange(17) / np.arange(2.0, 19.0)
+
+
 def _top(f: _Slope, low: float, high: float) -> float:
     """Where the slope passes 0 between ``low`` and ``high``, as a number to
     start from: what is claimed of it is worked out in ranges."""
@@ -504,11 +510,13 @@ def _top(f: _Slope, low: float, high: float) -> float:
         C = float(np.sum(each))
         if not f.gamma:
             return 1.5 * s * C + 0.5 * float(np.sum(each * d / w)) / C
+        # (t - log(1 + t)) / t^2, for a small t by its series: the two nearly
+        # cancel, and the offset is far off where every t is small
         t = s * d
-        small = np.abs(t) < 1e-3
+        small = np.abs(t) < 0.1
         some = np.where(small, 1.0, t)
-        q = (some - np.log(np.where(small, 1.0, w))) / some**2
-        q = np.where(small, 0.5 - t / 3.0 + t * t / 4.0, q)
+        q = (some - np.log1p(some)) / some**2
+        q = np.where(small, polyval(np.where(small, t, 0.0), _GAP_SERIES), q)
         B = C / (1.0 + s * s * C)
         k = 1.0 / max(s * s * B, 1e-300)
         gap = 0.5 + 1.0 / (12.0 * k) - 1.0 / (120.0 * k**3)

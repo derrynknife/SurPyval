@@ -632,7 +632,7 @@ class Exponential_(OptimisedFitMixin, ParametricFitter):
         c: npt.NDArray | None = None,
         n: npt.NDArray | None = None,
         t: npt.NDArray | None = None,
-        heuristic: str = "Nelson-Aalen",
+        heuristic: str = "Fleming-Harrington",
         rr: str = "y",
         on_d_is_0: bool = False,
         offset: bool = False,

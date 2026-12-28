@@ -434,7 +434,9 @@ class Refits:
             )
             why = f"the other {others} left out"
         if kept == 1:
-            what_is = "the one refit that could be used has no spread to read"
+            what_is = (
+                "only one refit could be used, and bounds need at least 2"
+            )
         else:
             what_is = (
                 f"{'both' if kept == 2 else f'all {kept}'} refits that could "
@@ -500,8 +502,8 @@ def bootstrap_draws(
     The refits' own warnings are held back: the caller says what happened
     to them once (:meth:`Refits.warn`). Refits that are all of one resample
     are counted as one (``Refits.of_one``), unless ``point`` says that the
-    caller gives the estimate itself there and warns that it is no bound (a
-    probability of 0 or 1, #1632).
+    caller sees to them itself, with a warning of its own (a probability of
+    0 or 1, #1632; the MCF of a single item).
 
     Examples
     --------

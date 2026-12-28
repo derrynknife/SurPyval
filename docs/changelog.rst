@@ -145,6 +145,24 @@ v0.37 (unreleased)
 
 **Changed.**
 
+- **Probability plots use Fleming-Harrington's plotting positions by default**, in
+  ``fit(how="MPP")`` and in ``plot()`` and ``get_plot_data()``, in place of Nelson-Aalen's.
+  Without tied failures nothing changes. With ties the fit moves, by a lot where many units
+  fail at one time: Nelson-Aalen's points lie too low there, and Fleming-Harrington's do not
+  depend on how the ties are pulled apart. On 296, 696, 634, 295, 68 and 11 failures at 4,
+  8, 12, 16, 20 and 24 a Weibull is now (9.37, 2.19) and was (11.19, 1.82); maximum
+  likelihood on the ranges 0 to 4, 4 to 8 and so on gives (9.43, 2.19).
+  ``heuristic="Nelson-Aalen"`` gives the old points, in ``fit`` and in ``plot``. Fits by the
+  other methods, their starting values and the bounds of saved models stay as they were
+  (#2511).
+- **The non-parametric** ``CompetingRisks`` **uses Kaplan-Meier's survival by default**, and
+  not Nelson-Aalen's (``how=``), so that the survival and the incidences of all the causes
+  add up to 1 at every age. ``sf``, ``ff`` and ``Hf``, also those of one cause
+  (``event=k``), follow ``how`` and so change; the incidences and their bounds do not. With
+  six of ten units failing at 10 the survival at 10 is 0.4 and was 0.549. Where the last
+  unit at risk failed, ``sf`` is now 0 and ``Hf`` infinite. The ``Hf`` of the causes no
+  longer add up to the total where different causes fail at one time. ``how="Nelson-Aalen"``
+  gives the earlier estimator, and a saved model keeps the one it was fitted with (#2512).
 - A weighted fit (``w=``) with no more different units than parameters has no standard
   errors or Wald bounds: a distribution refuses them, a parametric regression gives ``nan``
   and a warning. Some gave a number before, which said nothing: **do not rely on it**. The
@@ -332,6 +350,16 @@ v0.37 (unreleased)
   ``"direct"``. Estimates can move in the 5th to 7th digit, towards the maximum. A starting
   point given as ``init`` is not needed for these fits and not used, and ``model.res`` has
   no ``jac``, ``hess_inv`` or ``njev`` for them (#2431).
+- **So is a fit of** ``PO(LogLogistic)``, ``LogisticPO`` **and** ``AFT(LogLogistic)``, for
+  the same kinds of unit. A proportional odds fit of a LogLogistic with 2 covariates took 4
+  ms for 57 with 200 rows, 28 ms for 146 with 20,000, and 0.15 s for 0.72 with 100,000.
+  Estimates can move in the 4th to 7th digit, towards the maximum. ``init`` is not used here
+  either. Fits with a late entry or a right truncation (``tl``, ``tr``), with parameters
+  held (``fixed``) or with limits on coefficients are searched for as before, and so are the
+  other proportional odds models and ``LogisticAFT``. The proof is in
+  :doc:`/proofs/logistic_solved` (#2513).
+- A ``WeibullPH`` or ``WeibullAFT`` fit with a unit that failed between 0 and an age is
+  worked out directly too; it was searched for (#2513).
 - The standard errors of their coefficients and shape stay right where two covariates are
   nearly equal; they could be about 1% off (#2431).
 - **An offset: "verified" where the fit is shown to be the best.** Fits with ``offset=True``
@@ -389,9 +417,9 @@ v0.37 (unreleased)
   ``"direct"``. It takes 3 to 7 ms in place of 14 to 24 for up to 2,000 units. The estimates
   are the same to about seven digits, and nearer to the maximum: ``maximum_gap`` is some
   1e-14 in place of 1e-8, and some fits that were ``"unverified"``, with ages that nearly
-  agree beside long ranges, are ``"verified"``. An offset, a limited share, weights (``w``)
-  that differ, a held parameter, and the truncations not named in the next entry are
-  searched for as before. The proof is in :doc:`/proofs/normal_direct` (#2455).
+  agree beside long ranges, are ``"verified"``. A limited share, weights (``w``) that
+  differ, a held parameter, and the truncations and offsets not named in the next two
+  entries are searched for as before. The proof is in :doc:`/proofs/normal_direct` (#2455).
 - **A truncated** ``Normal`` **or** ``LogNormal`` **is worked out directly too**, where
   every unit failed at a known age, with any windows (``tl``, ``tr``), or where units failed
   or are still running and some entered late (``tl`` alone). 200 units take 2.5 to 2.8 ms in
@@ -401,6 +429,15 @@ v0.37 (unreleased)
   bounds can move in about the fifth digit, as their refits end nearer to the maximum. A
   ``Normal`` with running units and a ``tl`` of -1e300 no longer ends in an
   ``OverflowError``. The proof is in :doc:`/proofs/normal_direct_any` (#2495).
+- **A** ``LogNormal`` **with an offset is worked out without a search**, where a failure is
+  at a known age and nothing is truncated: 5 to 21 ms in place of 28 to 80 for 200 units,
+  and about 45 in place of 70 to 100 for 20,000. ``model.optimizer`` is ``"direct"``. The
+  fit is the highest ordinary peak found, with the label and warnings as before. On some
+  data the search ran up to the first failure, or stopped on its way to an offset far below
+  the data, and said ``"unverified"`` or ``"no finite maximum"``. Those that have an
+  ordinary peak now have it for an answer (``"local maximum"``), mostly at a lower
+  likelihood than the point the search had stopped at. With some thousands of units that are
+  not failures at a known age it is searched for as before (#2495).
 - **A** ``Gamma`` **is worked out directly too**, where every unit failed at a known age or
   is still running, with counts or not. Where all failed this is the well-known equation for
   the shape; with running units it is a climb that ends at the maximum from any start. 200
@@ -411,6 +448,28 @@ v0.37 (unreleased)
   or more: the search had stopped short there. Other data, and a fit that is not shown to be
   the best this way (some with ten thousand running units or more, or a shape below about
   0.1), are searched for as before. The proof is in :doc:`/proofs/gamma_direct` (#2496).
+- **A** ``Logistic`` **or** ``LogLogistic`` **is worked out directly too**, with any
+  censoring and no truncation (``tl``, ``tr``): its log odds are a straight line, and the
+  likelihood has one peak at most in the numbers of that line. 30 to 200 units take 2 to 4
+  ms in place of 12 to 54, and 100,000 take 0.05 to 0.13 s in place of 0.19 to 0.34.
+  Estimates move in the last digits, towards the maximum. Some fits to very narrow ranges
+  that were ``"unverified"`` are ``"verified"``. Weights (``w``) that differ, an offset, a
+  limited share and held parameters are searched for as before. The proof is in
+  :doc:`/proofs/logistic_solved` (#2513).
+- **The best of several peaks, without a search: fit(..., solve=True).** With units found
+  failed, intervals and windows a likelihood can have several peaks. For a ``Weibull``, a
+  ``Gumbel`` and a ``GumbelLEV`` fitted by maximum likelihood with no other option, the new
+  option works out the best of them for any rows in any windows, and shows that nothing is
+  higher, but for data where rounding hides it: ``"verified"`` also on data where a search
+  ends at the best answer and cannot tell that it is. It mostly takes longer than a search:
+  0.2 s for up to 50 different rows, 4 s for 2,000, and after about half a minute it stops,
+  says ``"not proven"`` and how much higher another answer could be, or that nothing is
+  shown. It is never worse than the search: where nothing is above the best law that the
+  family only comes near to, the fit is that of the search, with what it says and a
+  sentence of what is shown. Where only a search finds the answer the option is refused.
+  Without it no fit changes. ``model.maximum_check()`` uses the same method for these three
+  where its own proof does not end. It is explained in :doc:`/Parametric Estimation`, and
+  proven in :doc:`/proofs/solved_many_peaks` (#2516).
 - **Likelihood-ratio bounds without a search.** For a ``Weibull``, ``Gumbel``,
   ``GumbelLEV``, ``Normal``, ``LogNormal``, ``Logistic`` and ``LogLogistic``, for their
   accelerated life regressions and for ``WeibullPH``, ``method="lr"`` on ``sf``, ``ff``,
@@ -730,11 +789,31 @@ v0.37 (unreleased)
   ``ParametricPanelMultiState`` without covariates tells of a law that runs off to a move at
   the start of the clock, or never: the warning names the transition, the chance and what to
   fit instead. These fits said ``"not proven"`` or ``"unverified"``.
+- **Panel fits on few units, with a way back, that ran off.** ``ParametricPanelMultiState``
+  and ``ParametricPanelMultiStateRegression`` (``clock="forward"``) could stop with a
+  ``ValueError``, or give a ``neg_ll()`` of 1e300, where a hazard was past the largest
+  number. They give the fit, and say that there is no finite maximum where that is so.
+- ``PanelMultiState`` and ``PanelMultiStateRegression`` on a few units could stop with
+  ``LinAlgError: Singular matrix``, or say that a parameter must be in its bounds, where
+  rates run off. They return the fit, with ``"no finite maximum"`` and its warning (#2463).
+- **A wrong likelihood where a move and its way back are both very fast.** In a panel model
+  of two states and an end, two rates past 1e30 were taken as equal, so each state had
+  chance 1/2 however far apart they were. ``neg_ll()`` could be far too low, for a fit
+  without a finite maximum. The rates are taken as they are.
+- **A wrong likelihood where a law rises next to time 0.** The forward clock's grid did not
+  see a move before about 1e-19 of the first visit. It does now, and ``neg_ll()`` of such a
+  fit can be higher than before.
+- **A panel fit that is in doubt is searched from more starts**, also with covariates and
+  where a move is never seen. An estimate can change, to a likelier one, but for a few fits
+  without a finite maximum, which can stop at another point on their way. The likelihood of
+  two states and an end is worked out faster.
 - ``ParametricPanelMultiState`` on the forward clock sees a law whose hazard leaps between
   two visits. Such a fit could stop short of a higher end, and in rare cases reported a
   log-likelihood that was off (by 0.0015 in one of 60 small data sets, without a warning). A
-  fit whose first search ends in doubt is searched once more from another start: small data
-  sets can take up to three times as long, a few four to seven times, and rarely more.
+  fit whose first search ends in doubt is searched once more from another start. Very small
+  samples whose fit has no clear maximum take longer for it: in our 340 test samples about
+  one and a half times as long on the whole, more than three times for about one in six, and
+  up to a few minutes for a few.
 - ``ParametricCompetingRisks`` with left- or interval-censored rows is searched again from
   ordinary slopes where a cause's law runs off, and can end higher. Where nothing better is
   found, ``maximum`` is ``"no finite maximum"``, with a warning that names the cause, the
@@ -782,6 +861,10 @@ v0.37 (unreleased)
 - A frailty fit to very large groups that entered late could stop far from the best point,
   less likely than the model without a frailty. It is now compared with that model and goes
   on from it where that is better (#2368).
+- A frailty fit with late entry could stop with "The fit did not converge: the
+  log-likelihood is not finite", where the likelihood has no highest point or none was
+  found: it was taken for infinite at an extreme scale. It now ends, and says "no finite
+  maximum" or "unverified", with a warning.
 - **A frailty fit is proven to be the best one** (``"verified"``, no other parameters better
   by more than 1e-6) for a gamma frailty with a Weibull or an Exponential baseline and up to
   400 rows, and for a ``CoxFrailty`` where no frailty is best; for other laws, units
@@ -1105,6 +1188,23 @@ v0.37 (unreleased)
   and with 200 units it touches the last 2 to 4% of the event times. Estimates, fits without
   weights, and bounds before that failure are as they were. At those ages the bounds are now
   wider than those of R's ``timereg`` with ``robust = 1`` (#2504).
+- **Survival curves with weights have wide enough bounds at late ages.** With ``w=``, the
+  bounds of ``KaplanMeier``, ``NelsonAalen`` and ``FlemingHarrington``, of their quantiles
+  and restricted means, and of the incidences of ``CompetingRisks`` were mostly too narrow
+  from the first failure of a unit with more than half of the weight still at risk: 95%
+  bounds held the true value as little as 60% of the time there. **Do not rely on those of
+  0.36** at such ages. They are now about right, and mostly wider than those of R, which has
+  no such step. The bounds before that age are as they were (#2509).
+- **A weighted Kaplan-Meier is 0 where nobody is left.** At a last failure
+  ``KaplanMeier.fit(..., w=w)`` gave ``nan`` or a number such as 1e-17, by the chance of
+  rounding, and there the bounds could have no width. Four units with the weights 0.7, 0.1,
+  0.2 and 0.3, failing at 1, 2, 5 and 6, of which the last two enter at 3, have a survival
+  of 0.125 at 1 and of 0 from 2 on, and not ``nan``. No other estimate changes (#2509).
+- ``CompetingRisks.df`` **is the chance of failing at each age.** It multiplied the hazard
+  by the survival after the failures of that age, and not before them, and so came out too
+  small: with six of ten units failing at 10 it gave 0.24 with ``how="Kaplan-Meier"``, for
+  0.6. It is now the drop of the model's own ``sf`` at that age. So is the ``df`` of a
+  survival tree or forest with competing causes and non-parametric leaves (#2514).
 - **Bounds of a weighted Cox model's curves are right, and do not depend on the scale of the
   weights.** Those of 0.36 took a weight for a count, as R's ``survfit`` does:
   doubling every weight made them narrower. They are now made of each unit's influence on
@@ -1118,10 +1218,11 @@ v0.37 (unreleased)
 - **A bootstrap that can draw one resample only gives no bound** (#2505). On two ages every
   resample that can be fitted is the data again, so all the refits are the same fit:
   ``Weibull.fit([87.93, 69.09]).param_cb("beta", method="bootstrap")`` gave
-  ``[9.9504, 9.9504]``, a bound of no width. It is ``nan``, with a warning that says why and
-  names a bound that needs no refits where there is one, for every model with a bootstrap
-  of its units, BCa bounds too; ``bootstrap()`` gives the one refit. Where resamples differ
-  no bound changes.
+  ``[9.9504, 9.9504]``, a bound of no width. It is ``nan``, with a warning that says why,
+  for the bootstrap of the units of any model, BCa bounds too; for many models the warning
+  names a bound that needs no refits. ``bootstrap()`` gives the one refit. A probability
+  best at 0 or 1 keeps its point, with its own warning. Where resamples differ no bound
+  changes.
 - A ``GeneralizedRenewal`` or ``ARA`` fit of data in which an item failed twice at the same
   instant no longer stops with "Could not find a good solution" because of the unit of time,
   for a Weibull life: where every search ended at an infinite likelihood, the ordinary peak

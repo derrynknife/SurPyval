@@ -17,7 +17,7 @@ from collections.abc import Iterator
 #: that are missing.
 _READ = {
     "Proofs That a Fit Has a Solution": "1-6; Lemma 1-2",
-    "proofs/aalen_weights": "1-4",
+    "proofs/aalen_weights": "1-6",
     "proofs/additive_distributional": (
         "A1-A16, E2-E8, D1-D6, L1-L4; Lemma A1-A2, E1"
     ),
@@ -40,6 +40,7 @@ _READ = {
     "proofs/larger_families": "1-14; Lemma 1-7",
     "proofs/limited_share": "1-9; Lemma 1-2",
     "proofs/logistic_peaks": "1-8; Lemma 1",
+    "proofs/logistic_solved": "1-4; Lemma 1-2",
     "proofs/mixture_highest_peak": "1-7; Lemma 1",
     "proofs/multistate": "1-26; Lemma 1-2",
     "proofs/nonparametric": "1-42; Lemma 1",
@@ -58,6 +59,7 @@ _READ = {
     "proofs/repair": "1-20; Lemma 1-6",
     "proofs/rows": "1-6; Lemma 1-2",
     "proofs/semiparametric": "1-10, 3a, 3b, 5a; Lemma A, B, C",
+    "proofs/solved_many_peaks": "1-4; Lemma 1-5",
     "proofs/truncated": (
         "1-21, 4a, 7a, 7b, 7c, 7d, 7e, 8a, 9a; Lemma 1-3, E1-E2; Corollary 1-3"
     ),

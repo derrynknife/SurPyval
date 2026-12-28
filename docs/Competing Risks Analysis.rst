@@ -297,7 +297,7 @@ SurPyval estimates the non-parametric CIF for each cause with the
 :class:`~surpyval.univariate.competing_risks.nonparametric.competing_risks.CompetingRisks`
 class, which uses this cause-specific-hazard construction directly. The
 incidence increments are always weighted by the Kaplan-Meier :math:`\hat{S}(x_j^-)`,
-whichever ``how`` (``"Nelson-Aalen"``, the default, or ``"Kaplan-Meier"``)
+whichever ``how`` (``"Kaplan-Meier"``, the default, or ``"Nelson-Aalen"``)
 is requested; the shared helper
 :func:`~surpyval.univariate.competing_risks.aalen_johansen.aalen_johansen_iif`
 implements the weighting once for the non-parametric CIF, the cause-specific
@@ -316,18 +316,25 @@ functions follow ``how``:
    * - ``how``
      - ``sf(t, event=k)``
      - ``Hf(t, event=k)``
-   * - ``"Nelson-Aalen"`` (default)
+   * - ``"Kaplan-Meier"`` (default)
+     - :math:`\prod_{x_j \leq t} (1 - d_{k,j}/r_j)`
+     - :math:`-\log` of that product
+   * - ``"Nelson-Aalen"``
      - :math:`\exp\{-\hat{H}_k(t)\}`, with
        :math:`\hat{H}_k(t) = \sum_{x_j \leq t} d_{k,j}/r_j`
      - :math:`\hat{H}_k(t)`
-   * - ``"Kaplan-Meier"``
-     - :math:`\prod_{x_j \leq t} (1 - d_{k,j}/r_j)`
-     - :math:`-\log` of that product
 
 so that ``sf == exp(-Hf)`` and ``ff == 1 - sf`` for either method. With an
 ``event`` these are the *net* quantities discussed above (cause :math:`k`
 acting alone, the other causes treated as censoring); without one they refer
-to all causes combined, using :math:`d_j` in place of :math:`d_{k,j}`. The
+to all causes combined, using :math:`d_j` in place of :math:`d_{k,j}`. By
+the product limit the all-cause ``sf`` and the CIFs add up to one at every
+time (they are the most likely distribution of the time and the cause:
+Theorem 7 of :doc:`proofs/nonparametric`); with ``how="Nelson-Aalen"`` they
+add up to more, and with many failures at one time to much more. If every
+unit still watched at the last time failed there, the product limit is 0 from
+then on and its ``Hf`` infinite, where the Nelson-Aalen survival stays above
+0. The
 two methods differ little while the risk sets are large: since
 :math:`e^{-h} \geq 1 - h`, the Nelson-Aalen survival is never below the
 product limit, and the gap grows in the tail, where the risk sets are small

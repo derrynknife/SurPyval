@@ -291,7 +291,7 @@ Not every estimator can use every type of data. For the univariate estimators:
      - Yes
      - With ``heuristic="Turnbull"``
      - With ``heuristic="Turnbull"``
-     - Yes, with the (default) Nelson-Aalen, Kaplan-Meier, Fleming-Harrington or Turnbull heuristic
+     - Yes, with the (default) Fleming-Harrington, Kaplan-Meier, Nelson-Aalen or Turnbull heuristic
      - With ``heuristic="Turnbull"``
    * - Mean Square Error (MSE)
      - Yes

@@ -54,7 +54,10 @@ from surpyval.multistate._hidden_covariates import (
     named_columns_of,
 )
 from surpyval.multistate._mirrored import as_named
-from surpyval.multistate._starts import every_start_active
+from surpyval.multistate._starts import (
+    every_start_active,
+    one_search_active,
+)
 from surpyval.multistate.transitions import TransitionMatrix
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -1207,13 +1210,19 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         n_obs = lik.n_obs
         passed: list[float] = [-np.inf]  # (what is higher, and ran off)
         usual = _Usual(out, lik, passed)
+        once = one_search_active()
         theta = _searched(
-            lik, theta0, _other_starts(hidden, theta0, Pq), usual
+            lik,
+            theta0,
+            () if once else _other_starts(hidden, theta0, Pq),
+            usual,
         )
-        theta = _second_look(lik, theta, theta0, data, out._layout, usual)
+        if not once:
+            theta = _second_look(lik, theta, theta0, data, out._layout, usual)
         H = out._layout.H
-        if _ever_faster(lik, theta, data.tm, H) or (
-            Pq == H and np.any(_run_offs(lik, theta[:Pq], H)[1])
+        if not once and (
+            _ever_faster(lik, theta, data.tm, H)
+            or (Pq == H and np.any(_run_offs(lik, theta[:Pq], H)[1]))
         ):
             theta = _slower_end(lik, theta, H, usual)
         maximum = reached(True)
@@ -3478,7 +3487,8 @@ def _newton_polish(lik: Any, theta: npt.NDArray) -> npt.NDArray:
     """A few Newton steps from the search's answer (on the Hessian at
     its answer), each kept only if it lowers the negative
     log-likelihood: BFGS's own stopping rule leaves the gradient a
-    little short of 0."""
+    little short of 0. Where the Hessian gives no step, the answer as it
+    is."""
     if not theta.size:
         return theta
     f = lik.fun(theta)
@@ -3488,7 +3498,11 @@ def _newton_polish(lik: Any, theta: npt.NDArray) -> npt.NDArray:
     except np.linalg.LinAlgError:
         return theta
     for _ in range(6):
-        step = np.linalg.solve(H, lik.jac(theta))
+        try:
+            step = np.linalg.solve(H, lik.jac(theta))
+        except np.linalg.LinAlgError:
+            # (singular, though rounding let its factors be taken)
+            break
         trial = theta - step
         ft = lik.fun(trial)
         if not np.isfinite(ft) or ft > f + 1e-12 * max(abs(f), 1.0):

@@ -5,8 +5,9 @@ alongside.
 The truth: a Weibull with scale 100 and shape 1.5. Samples of n = 5, 10
 and 20, complete or censored after the ``r``-th failure (type II, r =
 3, 6 and 12, the rest suspended at that failure), each fitted with
-``Weibull.fit(x, c=c, how="MPP")`` (the defaults: Nelson-Aalen
-positions, y on x). Checked over 1000 replicates each, at the 90%
+``Weibull.fit(x, c=c, how="MPP")`` (the defaults:
+Fleming-Harrington positions, the same as Nelson-Aalen's here as nothing
+is tied, y on x). Checked over 1000 replicates each, at the 90%
 two-sided level: ``param_cb`` on the shape and the scale,
 ``quantile_cb`` on the B10 life, ``cb`` on the survival at t = 100 (the
 true scale, sf = 0.368), and the 90% lower bound on the B10 life,
