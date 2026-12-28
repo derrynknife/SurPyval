@@ -122,7 +122,7 @@ end of a window, to say in which order the rows are kept; the terms are a sum, i
 the order has no say.) So let :math:`g` be an increasing function that leaves
 :math:`-\infty` and :math:`\infty` where they are. Every comparison has the same answer
 for the ages :math:`g(a), g(b), g(l), g(r)` as for :math:`a, b, l, r`, so the same
-branches are taken, and the terms are the same with :math:`g` of each age. :math:`\square`
+branches are taken, and the terms are the same with :math:`g` of each age. :math:`\blacksquare`
 
 **Lemma 2.** *The terms of many rows are the terms of each, added up; where there are
 weights, each times its weight and the one scale* :math:`k = \sum n / \sum n w`\ *. And many rows are
@@ -136,7 +136,7 @@ columns with equal ends become one: the ages are the same. And rows equal in ``x
 equal in both ends: equal rows have equal terms, so their sum has the added counts.
 And the weights are multiplied by one number, :math:`k`, worked out from all rows; the
 added counts leave it as it is.
-:math:`\square`
+:math:`\blacksquare`
 
 **Theorem 1.** *Let the ages typed be numbers, or infinite where a range or a window is
 open, and let the counts be whole numbers above 0, and the weights above 0. If*
@@ -171,7 +171,7 @@ them (one column; two; ``xl`` and ``xr``; the window as ``t``; two columns besid
 them, and compares the terms with the table above, which it takes from this page and not
 from the code. All are right: 322 legal rows in two columns, 110 in one. (The terms are
 compared as ages, not as numbers of some law, so the result is for every law.)
-:math:`\square`
+:math:`\blacksquare`
 
 What the check cannot show is that the code is as Lemma 1 says it is, which was read.
 Two tests stand by it: the terms are the same for ages next to each other in the
@@ -236,7 +236,7 @@ ends by name, and the rows are read back without being changed. (e) The chance t
 :math:`X / q` falls in :math:`(a / q, b / q]` is the chance that :math:`X` falls in
 :math:`(a, b]`, so all terms but the densities are equal; the density of :math:`X / q`
 at :math:`x / q` is :math:`q f(x)`. The rest is the same number for every law.
-:math:`\square`
+:math:`\blacksquare`
 
 In (a) and (c) the numbers are added in another order, which can change a last digit,
 and a search that begins from there can stop at another last digit.
@@ -351,7 +351,7 @@ rows it gives have at :math:`x_j` the number at risk
     \sum_{i \ge j} (d_i + q_i - e_i) = r_j - r_{m+1} = r_j
 
 by the same line; and an age goes only where :math:`d_j = 0` and :math:`q_j = e_j`.
-:math:`\square`
+:math:`\blacksquare`
 
 **What does not survive, and is not told.** By (b) the loss is seen only where more
 units came than left running. Take two units running at 2 that entered at 1, and two
@@ -386,7 +386,7 @@ family: such a row cannot be in the data of one, and its term is no number.)
 
 *Proof.* The window without :math:`K` is what the two chances differ by. If it lies below
 :math:`x_0` it has none. If some of it lies above, it holds a range there, as :math:`K`
-and the window are ranges, and that range has a chance. :math:`\square`
+and the window are ranges, and that range has a chance. :math:`\blacksquare`
 
 These are, in words:
 
@@ -437,7 +437,7 @@ score.
 
 *Proof.* If nothing changes, take away the rows of :math:`D` that say nothing, one after
 the other: :math:`T(D) = T(D_0)`. If :math:`T(D) = T(D_0)` for all data, two data sets
-that differ in such rows only have the same :math:`D_0`. :math:`\square`
+that differ in such rows only have the same :math:`D_0`. :math:`\blacksquare`
 
 So what a result has to be is settled: that of the rows that say something. A computation
 can leave the others out, which always gives it. Or it can use them, where its formula
@@ -571,7 +571,7 @@ own covariates.*
 ``mask_i`` and ``truncated_mask``), kept from there, so the :math:`k`-th covariates of a
 part are those of its :math:`k`-th row. The windows are not put together in a
 regression: ``regression_neg_ll`` takes ``x_tl``, ``x_tr``, ``n_t`` and ``Z_t``, one for
-each row with a window. The rest is Theorem 1, for each row on its own. :math:`\square`
+each row with a window. The rest is Theorem 1, for each row on its own. :math:`\blacksquare`
 
 ``test_the_covariates_follow_their_rows`` numbers the 322 rows by their covariate and
 finds each number at its own ages, and ``test_a_regressions_likelihood_is_each_rows_own``
