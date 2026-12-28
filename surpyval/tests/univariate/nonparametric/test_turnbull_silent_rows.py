@@ -172,7 +172,10 @@ def test_the_window_of_a_row_that_says_nothing_says_nothing(which, weighted):
     close = dict(rtol=1e-6) if weighted else dict(rtol=1e-12)
     np.testing.assert_allclose(model.sf(AT), without.sf(AT), **close)
     assert model.turnbull_algorithm == without.turnbull_algorithm
-    assert model.npmle == without.npmle
+    # (the verdict is that of all rows: the last age that it reaches is seen by
+    # no other in one of these, which leaves more than one best curve)
+    reaches = "nobody else" in which
+    assert model.npmle == ("not unique" if reaches else without.npmle)
     # and a resample is fitted, with the row or without it
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -491,14 +494,15 @@ def test_no_warning_is_lost_of_a_window_without_a_chance():
 
 def test_a_curve_that_falls_by_its_second_age_has_not_collapsed():
     x = dict(x=[[1, 2], [1, 3], [2, 3], [0, 4]], c=[2] * 4, n=[1, 1, 2, 4])
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
+    # (S(1) = 0.75 and S(2) = 0.5 are as likely, and that is all it says)
+    with pytest.warns(UserWarning, match="is not unique") as said:
         model = sp.Turnbull.fit(
             **x,
             tl=[1, 1, 1, 0],
             tr=[3, 3, 4, 4],
             turnbull_estimator="Kaplan-Meier",
         )
+    assert len(said) == 1
     assert model.maximum == "verified" and not model.degenerate
     np.testing.assert_allclose(model.sf([1, 2, 3]), [1, 2 / 3, 0], atol=1e-9)
 
@@ -532,7 +536,7 @@ def test_a_curve_that_gives_a_window_no_chance_is_not_proven():
         tr=[4, 4, 2, 4],
         turnbull_estimator="Kaplan-Meier",
     )
-    assert model.npmle == "exists" and model.maximum_exists
+    assert model.npmle == "not unique" and model.maximum_exists
     assert model.maximum == "not proven" and model.maximum_gap is None
     assert model.maximum_check().status == "exists"
 
