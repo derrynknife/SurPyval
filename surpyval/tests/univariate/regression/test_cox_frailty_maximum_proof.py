@@ -329,3 +329,86 @@ def _engine(x, offset, g):
         "efron",
         offset,
     )
+
+
+def _solves(monkeypatch, call):
+    """What ``call`` returns, and how often it solved the penalised fit."""
+    from surpyval.univariate.regression.frailty._mixed_cox import (
+        MixedCoxEngine,
+    )
+
+    count, derivatives = [0], MixedCoxEngine.derivatives
+
+    def counted(self, *args):
+        count[0] += 1
+        return derivatives(self, *args)
+
+    with monkeypatch.context() as m:
+        m.setattr(MixedCoxEngine, "derivatives", counted)
+        return call(), count[0]
+
+
+@pytest.mark.parametrize("mixed", [True, False])
+def test_a_refit_looks_once_for_a_higher_peak(monkeypatch, mixed):
+    """With no difference between the groups, most of a refit's time went to
+    following the profile down from its peak at 0."""
+    rng = np.random.default_rng(2)
+    g, Z = np.arange(40) % 8, rng.normal(size=(40, 1))
+    x = rng.exponential(size=40) * np.exp(-0.5 * Z[:, 0])
+    if mixed:
+        model = CoxMixedEffects.fit(x, Z, groups=g)
+    else:
+        model = CoxFrailty.fit(x, Z, groups=g, family="lognormal")
+    refits, count = _solves(
+        monkeypatch,
+        lambda: model._cluster_bootstrap().refits(20, 1).fits,
+    )
+    assert count < 90 * len(refits)
+
+    # and each refit is the plain fit of its resample
+    from surpyval.univariate.regression.frailty import _mixed_cox
+
+    monkeypatch.setattr(_mixed_cox, "_REFIT", _Never())
+    del model.__dict__["_refit_bounds"]
+    plain, more = _solves(
+        monkeypatch,
+        lambda: model._cluster_bootstrap().refits(20, 1).fits,
+    )
+    assert more > 1.5 * count
+    for one, other in zip(refits, plain, strict=True):
+        np.testing.assert_allclose(
+            one._param_vector(), other._param_vector(), rtol=1e-6, atol=1e-9
+        )
+
+
+class _Never:
+    """In place of ``_REFIT``: no fit is taken for a refit."""
+
+    def get(self):
+        return False
+
+    def set(self, value):
+        return None
+
+    def reset(self, token):
+        pass
+
+
+def test_a_refit_finds_the_higher_peak_too():
+    """The higher peak beside the one at no frailty, in a refit too."""
+    from surpyval.univariate.regression.frailty._mixed_cox import a_refit
+
+    x, Z, c, g, ties = sample(182, part=31)
+
+    def fit():
+        return CoxFrailty.fit(
+            x, Z=Z, c=c, groups=g, tie_method=ties, family="lognormal"
+        )
+
+    with a_refit():
+        refit = fit()
+    np.testing.assert_allclose(refit.theta, fit().theta, rtol=1e-3)
+    x, g = np.arange(1.0, 41.0), np.repeat(np.arange(4), 10)
+    with a_refit():
+        refit = CoxFrailty.fit(x, groups=g, family="lognormal")
+    np.testing.assert_allclose(refit.theta, 856.2, rtol=1e-3)
