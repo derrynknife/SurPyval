@@ -2467,25 +2467,14 @@ def _without_a_search(
     size = max(abs(neg_ll), float(np.sum(model.surv_data.n)), 1.0)
     if not abs(neg_ll + found.log_likelihood) <= 1e-8 * size:
         return None
-    # On the scale of a search each parameter is a function of one number: the
-    # slopes and the inverse of the second derivatives there
-    step = 1e-5 * np.maximum(1.0, np.abs(x))
-    rates = np.asarray(
-        (info["inv_trans"](x + step) - info["inv_trans"](x - step))
-        / (2.0 * step),
-        dtype=float,
-    )
     res = OptimizeResult(
         x=x,
         success=True,
         status=0,
         fun=neg_ll,
-        jac=found.slopes * rates,
-        hess_inv=found.covariance / np.outer(rates, rates),
         message="The one root of the likelihood equation was found.",
         nit=found.evaluations - 1,
         nfev=found.evaluations,
-        njev=found.evaluations,
     )
     return _Search(res, DIRECT, True), found
 
