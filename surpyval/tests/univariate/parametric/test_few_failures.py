@@ -11,6 +11,7 @@ import pytest
 import surpyval as sp
 from surpyval import AFT, PH
 from surpyval.univariate.parametric import _expo_weibull_maximum as E
+from surpyval.univariate.parametric import _limits_touched as limits
 from surpyval.univariate.parametric._maximum_exists import read_data
 from surpyval.univariate.parametric.fitters import mle
 from surpyval.utils.no_maximum import NoFiniteMaximumError
@@ -133,3 +134,56 @@ def test_an_ordinary_peak_is_given_all_the_same(above, monkeypatch):
         assert model.maximum == "local maximum" and len(said) == 1
         assert "A local maximum" in str(said[0].message)
         assert model.maximum_exists is None
+
+
+@pytest.mark.parametrize(
+    "x, failed",
+    [
+        ([11.62, 15.1, 20.34, 4.71, 5.76, 8.59, 0.84, 4.66], (1, 3)),
+        (
+            [10.78, 9.69, 0.91, 3.73, 8.47, 19.83]
+            + [6.29, 15.61, 8.79, 3.58, 1.25, 6.53],
+            (10,),
+        ),
+    ],
+)
+def test_a_fit_on_its_way_to_a_limit_is_at_no_peak(x, failed):
+    """An ExpoWeibull with a mu of 2e17 and an alpha of 1e-59, or 1e-297: a
+    Frechet law but for the last digits, on which the checks passed. The count
+    refuses it, as it refuses a search that runs off."""
+    c = [0 if i in failed else 1 for i in range(len(x))]
+    with pytest.raises(NoFiniteMaximumError, match="too few to pin that many"):
+        sp.ExpoWeibull.fit(x, c)
+
+
+def test_a_real_peak_below_a_limit_comes_back():
+    """Only 1.2e-4 below a Pareto law, but not near to one: that which touches
+    the fit is less likely than it."""
+    x = [9.4, 8.2, 6.5, 9.2, 13.6, 6.6, 5.3, 19.3]
+    with pytest.warns(UserWarning, match="A local maximum"):
+        model = sp.GeneralizedGamma.fit(x, c=[1, 1, 1, 0, 1, -1, 1, 1])
+    assert model.maximum == "local maximum"
+    np.testing.assert_allclose(model.params, [2.0224, 0.7315, -3.244], 1e-3)
+
+
+@pytest.mark.parametrize(
+    "family, params, which",
+    [
+        ("GeneralizedGamma", [2.0, 0.01, 60.0], 0),
+        ("GeneralizedGamma", [-1.0, 0.02, -60.0], 0),
+        ("ExpoWeibull", [10.0, 900.0, 1e-3], 1),
+        ("ExpoWeibull", [1e-60, 0.02, 3e16], 0),
+    ],
+)
+def test_far_out_a_member_is_the_limit_law_that_touches_it(
+    family, params, which
+):
+    model = getattr(sp, family).from_params(params)
+    x = model.qf(np.array([0.2, 0.4, 0.6, 0.8]))
+    y = np.log(x)
+    laws = limits._touching(f"{family}_", params, float(np.mean(y)))
+    law, mirrored = laws[which]
+    log_cdf, log_sf, density = law(-y if mirrored else y)
+    cdf = np.exp(log_sf if mirrored else log_cdf)
+    np.testing.assert_allclose(cdf, model.ff(x), rtol=0.02)
+    np.testing.assert_allclose(np.exp(density) / x, model.df(x), rtol=0.05)
