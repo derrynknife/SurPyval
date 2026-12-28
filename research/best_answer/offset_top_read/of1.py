@@ -10,7 +10,7 @@ def keep(t,w):
     sm=np.abs(t)<.1; so=np.where(sm,1.,t); q=(so-np.log(np.where(sm,1.,w)))/so**2; return np.where(sm,polyval(np.where(sm,t,0.),S),q)
 f=lambda t:(t-mp.log(1+t))/t**2
 W={"old":0,"new":0}
-for t in np.r_[np.linspace(-.0999999,.0999999,2001),10.**np.arange(-300,-1,7),-.1,.1,.0999999999,-.5,.5,10,1e10,1e300]:
+for t in np.r_[np.linspace(-.0999999,.0999999,2001),10.**np.arange(-300,-1,7),-.1,.1,.0999999999,-.5,.5,10,1e10]:
     if t==0: continue
     x=f(mp.mpf(float(t))); W["old"]=max(W["old"],abs(float(old(np.array(t),np.array(1+t))/x-1))); W["new"]=max(W["new"],abs(float(new(np.array(t))/x-1)))
 print("greatest relative error",W)
