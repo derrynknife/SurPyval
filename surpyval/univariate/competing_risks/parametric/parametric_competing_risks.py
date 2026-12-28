@@ -125,6 +125,7 @@ from surpyval.univariate.parametric.mixture_model import MixtureModel
 from surpyval.univariate.parametric.parametric import Parametric
 from surpyval.utils import check_e_and_x, is_missing_event, xcnt_handler
 from surpyval.utils._value_method import value_method
+from surpyval.utils.aliases import is_own
 from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.data_formats import resolve_cr_censoring
 from surpyval.utils.dataframe import exact_or_range_frame, frame_column
@@ -323,13 +324,16 @@ def _at_a_block(
     model: Any, one_a_call: Callable[[npt.NDArray], Any]
 ) -> Callable[[npt.NDArray], Any]:
     """The survival of another cause for :func:`incidence_over_counts`: a
-    distribution's is asked for a whole block of counts in one call. The
-    blocks are the same whatever the times asked for, so each time still has
-    its single-call value, also where a function's value depends on what is
-    asked with it. A model of the caller's own keeps ``one_a_call``."""
-    if type(model) in (Parametric, MixtureModel):
-        return _formula(model, "sf")
-    return one_a_call
+    distribution of SurPyval's, or a mixture of one, is asked for a whole
+    block of counts in one call. A model or a law of the caller's own, which
+    comes as a ``Parametric`` too, keeps ``one_a_call``: it can be written
+    for one time, or give a time another value beside others."""
+    if type(model) not in (Parametric, MixtureModel):
+        return one_a_call
+    dist = model.dist
+    if not is_own(dist) or any(callable(v) for v in vars(dist).values()):
+        return one_a_call
+    return _formula(model, "sf")
 
 
 @names_its_missing_bounds
