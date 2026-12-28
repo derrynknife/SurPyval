@@ -615,6 +615,12 @@ def solve(dist: Any, data: Any) -> "Solved | None":
     return _solved(dist, *_given(data))
 
 
+def searched_for(data: Any) -> bool:
+    """Whether a fit to ``data`` is searched for whatever its family: inside
+    :func:`by_a_search`, or as its units have weights of their own."""
+    return _BY_A_SEARCH.get() or _weighs_apart(data)
+
+
 def _weighs_apart(data: Any) -> bool:
     """Whether the units have weights ``w`` that are not all the same: such
     fits are searched for, as only the counts are looked at here."""

@@ -64,6 +64,9 @@ from surpyval.univariate.parametric.fitters.concave import (
     lost_proof_tells,
     prove_in,
 )
+from surpyval.univariate.parametric.fitters.direct_offset import (
+    solve_offset,
+)
 from surpyval.univariate.parametric.fitters.direct_shape import (
     DIRECT,
     Solved,
@@ -2937,15 +2940,20 @@ def _without_a_search(model: "Parametric") -> "tuple[Solved, float] | None":
     (``fitters.direct_shape``), and its negative log-likelihood; ``None`` for
     any other fit with no parameter held, and where the likelihood there is
     not what the solution says: some function of the family was replaced."""
-    if model.offset or model.lfp or model.hr != 1:
+    if model.lfp or model.hr != 1 or (model.offset and model.zi):
         return None
-    zi = bool(model.zi)
-    found = (solve_with_zeros if zi else solve)(model.dist, model.surv_data)
+    zi, offset = bool(model.zi), bool(model.offset)
+    way = solve_offset if offset else solve_with_zeros if zi else solve
+    found = way(model.dist, model.surv_data)
     if found is None:
         return None
-    law, share = found.params[:2], found.params[2] if zi else 0.0
+    gamma = found.params[0] if offset else 0.0
+    law = found.params[1:] if offset else found.params[:2]
+    share = found.params[2] if zi else 0.0
     neg_ll = float(
-        model.dist._neg_ll_func(model.surv_data, *law, 0.0, share, 1.0, hr=1.0)
+        model.dist._neg_ll_func(
+            model.surv_data, *law, gamma, share, 1.0, hr=1.0
+        )
     )
     size = max(abs(neg_ll), float(np.sum(model.surv_data.n)), 1.0)
     if not abs(neg_ll + found.log_likelihood) <= 1e-8 * size:
@@ -2956,9 +2964,11 @@ def _without_a_search(model: "Parametric") -> "tuple[Solved, float] | None":
 def _for_a_search(model: "Parametric") -> "tuple[_Search, Solved] | None":
     """:func:`_without_a_search`, as the answer of a search on the scale that
     the fit's start sets, and as it was found; ``None`` too with a parameter
-    held."""
+    held, and with an offset, whose likelihood can have more than one peak: a
+    start is then where to look for one."""
     info = model.fitting_info
-    known = None if len(info["fixed_idx"]) else _without_a_search(model)
+    searched = len(info["fixed_idx"]) or model.offset
+    known = None if searched else _without_a_search(model)
     if known is None:
         return None
     found, neg_ll = known
@@ -2969,16 +2979,21 @@ def _for_a_search(model: "Parametric") -> "tuple[_Search, Solved] | None":
 
 
 def _as_a_search(
-    x: npt.NDArray, neg_ll: float, found: Solved
+    x: npt.NDArray, neg_ll: float, found: Solved, of_all: bool = True
 ) -> OptimizeResult:
     """The direct solution ``found`` as the result of a search that ended
-    at ``x``."""
+    at ``x``; not ``of_all`` where there can be others."""
+    solution = (
+        "The one solution of the likelihood equations"
+        if of_all
+        else "The highest peak seen of the likelihood"
+    )
     return OptimizeResult(
         x=x,
         success=True,
         status=0,
         fun=neg_ll,
-        message="The one solution of the likelihood equations was found.",
+        message=f"{solution} was found.",
         nit=found.evaluations - 1,
         nfev=found.evaluations,
     )
@@ -3006,7 +3021,9 @@ class LaterResult:
         info = self.start()
         with np.errstate(all="ignore"):
             x = np.asarray(info["transform"](self.found.params), dtype=float)
-        res = _as_a_search(x, self.neg_ll, self.found)
+        # (an offset is the third number)
+        of_all = len(self.found.params) == len(self.found.covariance)
+        res = _as_a_search(x, self.neg_ll, self.found, of_all)
         return {"fitting_info": info, "res": res}
 
 
@@ -3024,25 +3041,29 @@ def mle_without_a_start(
     if known is None:
         return None
     found, neg_ll = known
+    offset = bool(model.offset)
     size = np.abs(found.params)
-    if not np.all((size > _ORDINARY[0]) & (size < _ORDINARY[1])):
+    # (an offset, and the mean log of the ages from it, can be 0)
+    above = size[2:] if offset else size
+    if not (np.all(above > _ORDINARY[0]) and np.all(size < _ORDINARY[1])):
         return None
     covariance = found.covariance
     model._covariance_by_steps = False
     model._later = LaterResult(start, neg_ll, found)
     return {
-        "gamma": 0.0,
+        "gamma": float(found.params[0]) if offset else 0.0,
         "f0": 0.0,
         "lfp_p": 1.0,
-        "params": found.params[:2].copy(),
+        "params": found.params[int(offset) :].copy(),
         "_covariance": covariance,
         "hess_inv": covariance[:2, :2].copy(),
         "_placed": False,
         "_neg_ll": neg_ll,
         "log_likelihood": -neg_ll,
         "_verified": True,
-        "maximum_gap": found.gap,
-        "_proven": True,
+        # (with an offset it is of a peak, and not of the highest point)
+        "maximum_gap": None if offset else found.gap,
+        "_proven": not offset,
         "_unproven": False,
         "_higher_peak": None,
         "_peaks": [],
