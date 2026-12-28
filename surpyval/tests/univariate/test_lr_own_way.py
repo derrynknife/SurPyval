@@ -40,9 +40,13 @@ def region(own):
     return out
 
 
-def right(row, crit, way, short_by=None):
+#: Why there is no further end
+CONVEX = "the region is an ellipse, and what is bounded is linear"
+
+
+def right(row, crit, way, short_by=None, no_further=CONVEX):
     theta = way * np.sqrt(crit / (row @ COV @ row)) * COV @ row
-    return End(float(row @ theta), theta, short_by)
+    return End(float(row @ theta), theta, short_by, no_further)
 
 
 def bounds(searches, what):
@@ -62,7 +66,8 @@ def no_searches(monkeypatch):
 @pytest.mark.parametrize("what", ["a", "b", None])
 @pytest.mark.parametrize("short_by", [None, 1e-12])
 def test_an_end_that_holds_is_the_bound(what, short_by, no_searches):
-    searches = region(lambda *at: right(*at, short_by))
+    why = CONVEX if short_by is None else ""
+    searches = region(lambda *at: right(*at, short_by, why))
     row = {"a": [1, 0], "b": [0, 1], None: A}[what]
     end = np.sqrt(3.841458820694124 * np.dot(row, COV @ row))
     np.testing.assert_allclose(bounds(searches, what), [-end, end], rtol=1e-12)
@@ -78,7 +83,7 @@ def _elsewhere(row, crit, way):
     end = right(row, crit, way).theta
     beside = end + 0.05 * np.array([1.0, 1.0])
     beside *= np.sqrt(crit / (beside @ np.linalg.inv(COV) @ beside))
-    return End(float(row @ beside), beside)
+    return End(float(row @ beside), beside, None, CONVEX)
 
 
 def _another_value(row, crit, way):
@@ -98,7 +103,13 @@ def _no_number(row, crit, way):
     return End(np.nan, np.full(2, np.nan), 0.0)
 
 
+def _without_a_reason(row, crit, way):
+    """The right end, and neither an allowance nor an argument."""
+    return right(row, crit, way, None, "")
+
+
 WRONG = [
+    _without_a_reason,
     _inside,
     _elsewhere,
     _another_value,

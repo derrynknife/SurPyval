@@ -12,9 +12,12 @@ as if it had not been asked, from the state they had. So it is not to change
 that state, nor to warn.
 
 An end is taken only where what it says of itself holds: its place is on the
-edge of the region and has that value there, and the family has shown how far
-beyond it the true end can be, or the conditions for an extreme hold there
-(:func:`holds`). Any other is left to the searches.
+edge of the region and has that value there; and either the family has shown
+how far beyond it the true end can be, or the conditions for an extreme hold
+there and the family names the written argument for there being no further one
+(:func:`holds`). Those conditions alone are met wherever the bounded quantity
+turns on the edge, and the door cannot tell which of them is the furthest. Any
+other end is left to the searches.
 """
 
 from __future__ import annotations
@@ -42,11 +45,13 @@ _LEFT, _STEPS = 1e-3, (1e-3, 1e-2)
 class End(NamedTuple):
     """An end: its value on the scale of what is bounded, the parameters
     there, and the most that the true end can be beyond it where the family
-    has proven that, else ``None``."""
+    has proven that, else ``None``. Without that, ``no_further`` names what
+    says that no end is further: a theorem and its page, or a note."""
 
     value: float
     theta: Array
     short_by: float | None = None
+    no_further: str = ""
 
 
 def own_end(
@@ -104,6 +109,8 @@ def holds(
         return False
     if end.short_by is not None:
         return bool(0 <= end.short_by <= _SURE * out)
+    if not end.no_further:
+        return False
     # The slope of the deviance is that of what is bounded, times a number
     # above 0
     sizes = searches._lr_wald_sd_u(coords, free, hat)
