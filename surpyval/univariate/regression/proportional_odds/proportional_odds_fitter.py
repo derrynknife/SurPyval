@@ -151,7 +151,7 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
     ) -> Boxable:
         """The function ``name`` (``sf``, ``ff``, ``hf``, ``df``, ``Hf``, and
         the logs of the first two and of the density): by its formula
-        (``_whole_<name>``) at the rows whose ``phi`` is in the normal range
+        (``_plain_<name>``) at the rows whose ``phi`` is in the normal range
         of a double, as if they were alone, and from the logs
         (:meth:`_by_logs`) at the others, where the formula is 0 / 0 or
         ``inf`` times 0 though the baseline can make up for ``phi``
@@ -160,7 +160,7 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         The likelihood is made of these too. It was ``nan`` at an infinite
         ``phi`` well inside a region, and a search for a bound stopped there
         (#2532)."""
-        plain = getattr(self, f"_whole_{name}")
+        plain = getattr(self, f"_plain_{name}")
         ages: Any = np.atleast_1d(
             x if isbox(x) else np.asarray(x, dtype=float)
         )
@@ -243,7 +243,7 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         """
         return self._by_rows("sf", x, Z, params)
 
-    def _whole_sf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+    def _plain_sf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         x, dist_params, phi = split_log_linear(self, x, Z, params)
         S0 = self.sf_dist(x, *dist_params)
         F0 = self.ff_dist(x, *dist_params)
@@ -256,7 +256,7 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         """
         return self._by_rows("ff", x, Z, params)
 
-    def _whole_ff(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+    def _plain_ff(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         x, dist_params, phi = split_log_linear(self, x, Z, params)
         S0 = self.sf_dist(x, *dist_params)
         F0 = self.ff_dist(x, *dist_params)
@@ -269,7 +269,7 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         """
         return self._by_rows("hf", x, Z, params)
 
-    def _whole_hf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+    def _plain_hf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         x, dist_params, phi = split_log_linear(self, x, Z, params)
         h0 = self.hf_dist(x, *dist_params)
         S0 = self.sf_dist(x, *dist_params)
@@ -290,7 +290,7 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         """
         return self._by_rows("Hf", x, Z, params)
 
-    def _whole_Hf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+    def _plain_Hf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         return -self.log_sf(x, Z, *params)
 
     def df(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
@@ -301,10 +301,10 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         :math:`S(x - 1 \\mid Z) - S(x \\mid Z)`.
         """
         if is_discrete(self.dist):
-            return self._whole_df(x, Z, *params)
+            return self._plain_df(x, Z, *params)
         return self._by_rows("df", x, Z, params)
 
-    def _whole_df(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
+    def _plain_df(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         if is_discrete(self.dist):
             return np.exp(self.log_df(x, Z, *params))
         x, dist_params, phi = split_log_linear(self, x, Z, params)
@@ -320,7 +320,7 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         """
         return self._by_rows("log_sf", x, Z, params)
 
-    def _whole_log_sf(
+    def _plain_log_sf(
         self, x: Numeric, Z: Numeric, *params: Boxable
     ) -> Boxable:
         x, dist_params, phi = split_log_linear(self, x, Z, params)
@@ -351,7 +351,7 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         where ``F_0`` is below the normal range (``_log_far_out``)."""
         return self._by_rows("log_ff", x, Z, params)
 
-    def _whole_log_ff(
+    def _plain_log_ff(
         self, x: Numeric, Z: Numeric, *params: Boxable
     ) -> Boxable:
         x, dist_params, phi = split_log_linear(self, x, Z, params)
@@ -427,7 +427,7 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         discrete baseline."""
         return self._by_rows("log_df", x, Z, params)
 
-    def _whole_log_df(
+    def _plain_log_df(
         self, x: Numeric, Z: Numeric, *params: Boxable
     ) -> Boxable:
         if is_discrete(self.dist):
