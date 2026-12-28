@@ -522,6 +522,9 @@ v0.37 (unreleased)
   about twenty times: a smooth integrand is taken by one fixed rule, checked against a
   second one, and the rest goes to the adaptive integral as before. Values can differ in the
   last digits (#2521).
+- A ``BetaGeometric`` fit whose best ``b`` is large takes less than half the time (64 s in
+  place of 161 for one of 40 intervals, where the likelihood is nearly level). Its numbers
+  are the same to the last bit (#2520).
 
 **Fixed.**
 
