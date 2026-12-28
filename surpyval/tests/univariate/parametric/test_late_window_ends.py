@@ -211,3 +211,22 @@ def test_an_end_far_off_that_leaves_digits_keeps_its_proof(name, tl, end):
     late = {} if tl is None else {"tl": tl}
     model = getattr(sp, name).fit([2, 3, 5, 7, 4, 8.5], tr=end, **late)
     assert model.maximum == "verified"
+
+
+@pytest.mark.parametrize("start", [1e5, 1e7, 1e9, 1e13, 1e18])
+@pytest.mark.parametrize("seed", range(8))
+def test_a_far_start_is_a_far_end_in_a_mirror(seed, start):
+    # (two numbers of the size of such a start cancelled, and their last
+    # digits were a peak that is not there: a right fit was "beaten")
+    rng = np.random.default_rng([25150, seed])
+    x = np.round(rng.uniform(1, 9, 7), 1)
+    c = rng.choice([0, 0, 0, 1], 7)
+    tl = np.where(rng.random(7) < 0.7, -start, -np.inf)
+    tr = np.where(rng.random(7) < 0.4, x + 3.0, np.inf)
+    model = sp.Logistic.fit(x, c=c, tl=tl, tr=tr)
+    mirror = sp.Logistic.fit(-x, c=-c, tl=-tr, tr=-tl)
+    np.testing.assert_allclose(model.params[0], -mirror.params[0], rtol=1e-5)
+    assert model.maximum == mirror.maximum
+    status = model.maximum_check().status
+    assert status == mirror.maximum_check().status
+    assert status != "beaten"
