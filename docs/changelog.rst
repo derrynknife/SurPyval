@@ -401,6 +401,11 @@ v0.37 (unreleased)
   needed. The robust standard errors of a parametric regression say the same of too few
   units or clusters: two clusters could give a narrow bound that meant nothing. A fit with
   enough units, or clusters, has the numbers it had (#2500).
+  needed. A fit with enough units has the numbers it had (#2500).
+- **One unit alone in its group, in a weighted regression,** gives that group's coefficient
+  a standard error that is far too small. A warning now names the coefficient, and so does
+  the printout. The other parameters' standard errors are good. The same is said of a robust
+  one where a group lies in one cluster only (#2500).
 - **A text column recoded in a formula is read alike on every pandas.** A pandas
   ``"string"`` column of numbers is read as numbers. Some recodes of the column itself were
   read as categories instead, without a word: a fit with other coefficients and another

@@ -81,3 +81,27 @@ def test_a_fixed_parameter_needs_no_cluster():
     )
     assert not said
     assert errors[1] == 0 and errors[0] > 0 and errors[2] > 0
+
+
+@pytest.mark.parametrize("weights", [False, True])
+def test_a_group_in_one_cluster_only_is_named(weights):
+    # twelve clinics, and a treatment that one of them alone gives
+    rng = np.random.default_rng(2500)
+    clinic = np.repeat(np.arange(12), 20)
+    load, alone = rng.normal(size=240), (clinic == 11).astype(float)
+    x = 50 * np.exp(-0.3 * load) * rng.weibull(1.5, 240)
+    given = {"w": rng.uniform(0.3, 3, 240)} if weights else {}
+    model = sp.WeibullPH.fit(x, np.c_[load, alone], **given)
+    errors, said = _said(lambda: model.robust_standard_errors(clinic))
+    assert np.all(errors > 0)
+    assert len(said) == 1
+    assert "standard error of coef_1 is too small to use" in said[0]
+    assert "too few clusters tell of this parameter" in said[0]
+    # the others' are those of the clinics without it
+    keep = clinic < 11
+    given = {"w": given["w"][keep]} if weights else {}
+    without = sp.WeibullPH.fit(x[keep], load[keep], **given)
+    other = without.robust_standard_errors(clinic[keep])
+    np.testing.assert_allclose(errors[2], other[2], rtol=0.15)
+    # ... and each unit its own cluster tells of all
+    assert not _said(model.robust_standard_errors)[1]

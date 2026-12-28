@@ -273,50 +273,50 @@ def _weighted_robust_covariance(
 
 
 def clusters_too_few(
-    model: ParametricRegressionModel, bread: npt.NDArray, sums: npt.NDArray
+    model: ParametricRegressionModel,
+    bread: npt.NDArray,
+    sums: npt.NDArray,
+    center: npt.NDArray | None,
 ) -> bool:
     """Whether the clusters, each with its ``sums`` of its rows' scores (a
-    line for each), are too few for a covariance with this ``bread``, as the
-    units of a weighted fit can be (``utils.weights.units_too_few``); if so
-    it is said."""
-    from surpyval.utils.weights import units_too_few
-
-    one = np.ones(len(sums))
-    rows = np.arange(len(sums))[:, None]
-    few = units_too_few(bread, sums, one, one, rows)
-    return _say_too_few(model, few, "cluster")
+    line for each), are too few in number for a covariance with this
+    ``bread``, about ``center``, as the units of a weighted fit can be
+    (``utils.weights.units_too_few``). That is said, and so are the
+    parameters that no cluster tells of where the number is enough."""
+    one, rows = np.ones(len(sums)), np.arange(len(sums))[:, None]
+    return _too_few(model, bread, sums, one, rows, center, "cluster")
 
 
-def _units_too_few(
+def _too_few(
     model: ParametricRegressionModel,
     bread: npt.NDArray,
     scores: npt.NDArray,
-    data: SurpyvalData,
+    n: npt.NDArray,
+    rows: npt.NDArray,
+    center: npt.NDArray | None,
+    unit: str,
 ) -> bool:
-    """:func:`clusters_too_few`, where each unit is its own cluster."""
-    from surpyval.utils.weights import units_too_few, what_rows_are
+    """:func:`clusters_too_few` of any ``unit``, each line of ``scores``
+    standing for ``n`` of what ``rows`` says it is."""
+    from surpyval.utils.weights import units_too_few
 
-    rows = what_rows_are(data, np.asarray(data.Z))
-    few = units_too_few(bread, scores, data.n, np.ones(len(data)), rows)
-    return _say_too_few(model, few, "unit")
-
-
-def _say_too_few(
-    model: ParametricRegressionModel, few: TooFew | None, unit: str
-) -> bool:
-    """Keep ``few`` with the model, and warn of it where it is not None."""
-    model._too_few_for_robust = few
+    errors, one = "The robust standard errors", np.ones(len(n))
+    few = units_too_few(bread, scores, n, one, rows)
+    model._too_few_for_robust = None
     if few is None:
         return False
-    plain = (
-        "cluster=" if getattr(model.data, "w", None) is not None else "robust="
-    )
+    if few.different > few.parameters:
+        names = model._names_untold(bread, scores, n, one, center)
+        model._say_untold(names, errors, unit)
+        return False
+    model._too_few_for_robust = few
+    weighted = getattr(model.data, "w", None) is not None
     warn_no_covariance(
         "The model has no robust covariance: "
-        + few.why(unit, "the robust standard errors")
+        + few.why(unit, errors[0].lower() + errors[1:])
         + f". The robust standard errors and bounds are nan. Use more {unit}s "
         "that differ or, where the units are independent, the standard errors "
-        f"without {plain}."
+        f"without {'cluster=' if weighted else 'robust='}."
     )
     return True
 
@@ -334,6 +334,8 @@ def robust_inference_state(
     way). It is ``nan``, with a warning, where there are no more different
     clusters (or units, without ``cluster``) than parameters: the scores add
     up to 0, so the sandwich is singular (#2500)."""
+    from surpyval.utils.weights import what_rows_are
+
     refuse_robust(model)
     p_hat, center, cov = model._inference_state()
     if not np.all(np.isfinite(cov)):
@@ -356,7 +358,8 @@ def robust_inference_state(
         n = np.asarray(data.n, dtype=float)
         none = np.full(cov.shape, np.nan)
         if cluster is None:
-            if _units_too_few(model, cov, scores, data):
+            rows = what_rows_are(data, np.asarray(data.Z))
+            if _too_few(model, cov, scores, n, rows, center, "unit"):
                 return p_hat, center, none
             meat = (n[:, None] * scores).T @ scores
         else:
@@ -364,7 +367,7 @@ def robust_inference_state(
             _, group = np.unique(labels, return_inverse=True)
             sums = np.zeros((group.max() + 1, scores.shape[1]))
             np.add.at(sums, group, n[:, None] * scores)
-            if clusters_too_few(model, cov, sums):
+            if clusters_too_few(model, cov, sums, center):
                 return p_hat, center, none
             meat = sums.T @ sums
         out = cov @ meat @ cov
