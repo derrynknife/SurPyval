@@ -801,16 +801,19 @@ def mps(model: "Parametric") -> Any:
             return True
         return runs_off(res)
 
-    res = fallback_minimize(
-        mps_fun,
-        init,
-        args,
-        jac,
-        hess,
-        newton_tol=1e-15,
-        floor=floor,
-        give_up=give_up,
-    )
+    # (far out the product does not change: autograd says so, and what is told
+    # of the answer is told below)
+    with ignoring_warnings(message="Output seems independent"):
+        res = fallback_minimize(
+            mps_fun,
+            init,
+            args,
+            jac,
+            hess,
+            newton_tol=1e-15,
+            floor=floor,
+            give_up=give_up,
+        )
     if runs_off.result is not None:
         res = runs_off.result
     res, gap = _prove(model, args, res)
