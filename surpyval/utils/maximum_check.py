@@ -1307,6 +1307,9 @@ def maximum_check(model: Any) -> MaximumCheck:
             "Please report it, with the data."
         )
     answer = _agreed(answer, known)
+    others = getattr(model, "_of_other_curves", None)
+    if answer.status == "proven" and others is not None:
+        answer = replace(answer, why=_both(answer.why, others()))
     short = getattr(model, "_stopped_short", "")
     if answer.status == "exists" and short == "unbeaten":
         answer = replace(answer, why=_both(_UNBEATEN, answer.why))

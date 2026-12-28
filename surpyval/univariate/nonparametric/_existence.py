@@ -16,6 +16,7 @@ from surpyval.utils.maximum_check import Existence, MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.weights import as_weighted
 
+from ._other_bests import MOST_ASKED
 from ._turnbull_npmle import DOES_NOT_EXIST, EXISTS, NOT_UNIQUE
 
 _PAGE = "proofs/nonparametric"
@@ -100,6 +101,21 @@ def curve_exists(model: Any) -> Existence:
         "units truncated on both sides, some of them censored: no condition "
         "that decides it for all such data is known",
     )
+
+
+def of_other_curves(model: Any) -> str:
+    """What is known of other curves as likely as a ``Turnbull`` fit that is
+    proven to be a best one, for ``maximum_check()``."""
+    from .turnbull import only_best
+
+    if model.model != "Turnbull" or "x" not in (model.data or {}):
+        return ""
+    return {
+        True: "no other is as likely, but for where in an interval the "
+        "failures lie",
+        False: "it is not the only one",
+        None: "whether another curve is as likely is not known",
+    }[only_best(model.data, MOST_ASKED)]
 
 
 def curve_check(model: Any) -> MaximumCheck:
