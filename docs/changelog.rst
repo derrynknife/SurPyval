@@ -399,9 +399,9 @@ v0.37 (unreleased)
   ``"direct"``. It takes 3 to 7 ms in place of 14 to 24 for up to 2,000 units. The estimates
   are the same to about seven digits, and nearer to the maximum: ``maximum_gap`` is some
   1e-14 in place of 1e-8, and some fits that were ``"unverified"``, with ages that nearly
-  agree beside long ranges, are ``"verified"``. An offset, a limited share, weights (``w``)
-  that differ, a held parameter, and the truncations not named in the next entry are
-  searched for as before. The proof is in :doc:`/proofs/normal_direct` (#2455).
+  agree beside long ranges, are ``"verified"``. A limited share, weights (``w``) that
+  differ, a held parameter, and the truncations and offsets not named in the next two
+  entries are searched for as before. The proof is in :doc:`/proofs/normal_direct` (#2455).
 - **A truncated** ``Normal`` **or** ``LogNormal`` **is worked out directly too**, where
   every unit failed at a known age, with any windows (``tl``, ``tr``), or where units failed
   or are still running and some entered late (``tl`` alone). 200 units take 2.5 to 2.8 ms in
@@ -411,6 +411,15 @@ v0.37 (unreleased)
   bounds can move in about the fifth digit, as their refits end nearer to the maximum. A
   ``Normal`` with running units and a ``tl`` of -1e300 no longer ends in an
   ``OverflowError``. The proof is in :doc:`/proofs/normal_direct_any` (#2495).
+- **A** ``LogNormal`` **with an offset is worked out without a search**, where a failure is
+  at a known age and nothing is truncated: 5 to 21 ms in place of 28 to 80 for 200 units,
+  and about 45 in place of 70 to 100 for 20,000. ``model.optimizer`` is ``"direct"``. The
+  fit is the highest ordinary peak found, with the label and warnings as before. On some
+  data the search ran up to the first failure, or stopped on its way to an offset far below
+  the data, and said ``"unverified"`` or ``"no finite maximum"``. Those that have an
+  ordinary peak now have it for an answer (``"local maximum"``), mostly at a lower
+  likelihood than the point the search had stopped at. With some thousands of units that are
+  not failures at a known age it is searched for as before (#2495).
 - **A** ``Gamma`` **is worked out directly too**, where every unit failed at a known age or
   is still running, with counts or not. Where all failed this is the well-known equation for
   the shape; with running units it is a climb that ends at the maximum from any start. 200
