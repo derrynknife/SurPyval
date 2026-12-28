@@ -43,8 +43,8 @@
      - *None* where there is such a direction
      - Open (``RoystonParmar``, with or without covariates: argued where the fitted spline rises everywhere)
    * - Additive hazards: ``ExponentialAH``, ``AH(Rayleigh)``
-     - Not known in advance
-     - Fit argued for most data: any censoring, with or without left truncation, and for ``ExponentialAH`` any truncation
+     - Without right truncation, enough: every unit was seen alive for a time, and a failure is among units whose covariates are 0 or cancel (proven: :doc:`Theorem A13 </proofs/additive_distributional>`). Else not known in advance
+     - Fit, for most data: any censoring, with or without left truncation (proven: :doc:`Theorem A14 </proofs/additive_distributional>`), and for ``ExponentialAH`` right truncation too (proven: :doc:`Theorem A15 </proofs/additive_distributional>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
    * - The other parametric additive hazards models
      - *None* where no unit outlives the last failure and some coefficients give a hazard above 0 at every other one, and no unit a cumulative hazard below 0: the baseline can gather at that failure (proven: :doc:`Theorem A1 </proofs/additive_distributional>`, :doc:`Theorem A11 </proofs/additive_distributional>`). Enough, for failures and running units: two failures at different times, or a failure and a unit still running later, among units whose covariates are all 0 (a Weibull or a Gumbel: one of these seen as late as the last failure too) (proven: :doc:`Theorem A3 </proofs/additive_distributional>`)
      - Known, and said (``"local maximum"``). ``maximum_check()`` can show that no fit with a baseline up to a stated shape is better (argued), and for a Weibull or a Gompertz that none at all is (proven: :doc:`Theorem 6 </proofs/additive_weibull>`, :doc:`Theorem 10 </proofs/additive_weibull>`), with late entry too (proven: :doc:`Theorem 17 </proofs/additive_weibull>`). Else open

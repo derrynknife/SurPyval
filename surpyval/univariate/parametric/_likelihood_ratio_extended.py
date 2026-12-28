@@ -2276,20 +2276,23 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         if not toward and d_edge < _LR_ON_EDGE:
             value = self._lr_side_from_edge(idx, crit, direction, key)
             cache[key] = value
-            return value
-        value = super()._lr_param_side(idx, crit, direction)
-        if idx == self._p_idx and toward and value < edge:
+        else:
+            value = super()._lr_param_side(idx, crit, direction)
+        if idx == self._p_idx and 0.0 < value < 1.0:
             if not self.__dict__.get("_lr_share_alone"):
-                value = self._share_end_by_the_data(crit, key, value)
+                way = float(onp.sign(direction))
+                value = self._share_end_by_the_data(crit, key, value, way)
         return value
 
     def _share_end_by_the_data(
-        self, crit: float, key: tuple, value: float
+        self, crit: float, key: tuple, value: float, way: float
     ) -> float:
-        """The limited share's upper end, whose walk crossed at ``value``:
-        that, or the end further out with the offset by the data
+        """The limited share's end up or down (``way``), whose walk crossed at
+        ``value``: that, or the end further out with the offset by the data
         (``_lr_share_near_the_data``) where that is still below ``crit``
-        there. (A share of 1 is not, ``_edge_deviance``.) Solved on that
+        there. (A share of 1 is not, ``_edge_deviance``.) Which of the two
+        a walk had followed hung on the last digits of the fit: a LogLogistic's
+        95% lower bound was 0.6885 or 0.6900 by the processor. Solved on that
         profile itself: a walk that went on from there took a step to where
         the least of the two did not settle, and gave ``nan``."""
         q = cast(int, self._p_idx)
@@ -2316,7 +2319,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         last = float(coord.to_u(value))
         if not deviance(last) < crit - _LR_RESOLVED:
             return value
-        out, step = None, _LR_SHARE_STEP
+        out, step = None, way * _LR_SHARE_STEP
         for _ in range(_LR_SHARE_STEPS):
             dev = deviance(last + step)
             if dev >= crit:
@@ -2343,7 +2346,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 float(coord.from_u(last)),
                 deviance(last),
             )
-            found = 1.0
+            found = 1.0 if way > 0 else 0.0
         else:
             self.__dict__.get("_lr_open", {}).pop(key, None)
             found = float(coord.from_u(end))

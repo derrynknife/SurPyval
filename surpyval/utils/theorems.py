@@ -17,14 +17,16 @@ from collections.abc import Iterator
 #: that are missing.
 _READ = {
     "Proofs That a Fit Has a Solution": "1-6; Lemma 1-2",
+    "proofs/aalen_weights": "1-4",
     "proofs/additive_distributional": (
-        "A1-A11, E2-E8, D1-D6, L1-L4; Lemma A1, E1"
+        "A1-A16, E2-E8, D1-D6, L1-L4; Lemma A1-A2, E1"
     ),
     "proofs/additive_weibull": "1-17; Lemma 1-2",
     "proofs/copulas": "1-15; Lemma 1-9",
     "proofs/counting_peaks": "1-19, 10a, 10b; Lemma 1",
     "proofs/counts": "1-31, 5a, 15a, 15b, 15c, 26a; Lemma 1-5",
     "proofs/cox": "1-8; Lemma D, E",
+    "proofs/cox_weights": "1-5",
     "proofs/degradation_joint": "1-26; Lemma 1-7",
     "proofs/direct_lr_bounds": "1-3; Lemma 1-2",
     "proofs/direct_moments_and_spacings": "1-8; Lemma 1-5",
@@ -38,8 +40,9 @@ _READ = {
     "proofs/larger_families": "1-14; Lemma 1-7",
     "proofs/limited_share": "1-9; Lemma 1-2",
     "proofs/logistic_peaks": "1-8; Lemma 1",
+    "proofs/mixture_highest_peak": "1-7; Lemma 1",
     "proofs/multistate": "1-26; Lemma 1-2",
-    "proofs/nonparametric": "1-32; Lemma 1",
+    "proofs/nonparametric": "1-42; Lemma 1",
     "proofs/normal_direct": "1-3; Lemma 1-3; Corollary 1",
     "proofs/normal_direct_any": "1-2; Lemma 1",
     "proofs/number_of_peaks": "1-4; Lemma 1-3",

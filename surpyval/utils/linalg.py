@@ -26,6 +26,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import expit, log_ndtr, ndtr, ndtri, ndtri_exp
 
+from surpyval.utils.untold import untold_of
 from surpyval.utils.validation import BOUNDS, option_error
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
@@ -467,8 +468,12 @@ def delta_method_se(
     the model is written in. The floor of the default rule is a fixed
     amount of a parameter, far too long a step for a slope of ``1e-8``
     per second.
+
+    It is ``nan`` where the function rests on what the units do not tell of,
+    for a covariance that carries that (``surpyval.utils.untold``).
     """
     h = np.finfo(float).eps ** (1.0 / 3.0)
+    untold, cov = untold_of(cov), np.asarray(cov)
     mle = np.asarray(mle, dtype=float)
     step = h * np.maximum(np.abs(mle), 1e-2)
     if scale_free:
@@ -510,6 +515,8 @@ def delta_method_se(
         cols.append(np.where(np.isfinite(col), col, 0.0) if known[i] else col)
     J = np.stack(cols, axis=-1)
     var = np.einsum("...i,ij,...j->...", J, cov, J)
+    if untold is not None:
+        var = np.where(untold.touched(J), np.nan, var)
     with np.errstate(invalid="ignore"):
         return np.sqrt(var)
 
