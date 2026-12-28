@@ -1676,6 +1676,8 @@ def test_a_walk_ends_on_a_level_that_only_rounding_moves(monkeypatch):
         (lambda w: 1e-3 * (w + 470.0) ** 2, "interior"),
         # level outwards, but better on the way back
         (lambda w: 1e-3 / (1.0 + anp.exp(10.0 * (w + 465.0))), None),
+        # level all along: the data say nothing of the parameter
+        (lambda w: 0.0 * w, None),
     ],
 )
 def test_a_walk_that_starts_on_the_level(of, kind):
