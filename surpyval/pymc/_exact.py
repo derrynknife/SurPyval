@@ -13,6 +13,16 @@ import numpy as np
 from surpyval.pymc._logp import Family, log1mexp
 
 
+def lived(
+    index: np.ndarray, xs: np.ndarray, support: tuple
+) -> tuple[np.ndarray, np.ndarray]:
+    """Of the running rows ``index``, last seen at ``xs``, those that say
+    something: one seen at the start of the support, at age 0, or before has
+    a term of 0 whatever the parameters, and ``log 0`` in its slopes."""
+    some = np.asarray(xs, dtype=float) > support[0]
+    return index[some], np.asarray(xs)[some]
+
+
 class _Ages:
     """The ages at which ``S`` and ``F`` are asked for, each with its row,
     and the answers."""
@@ -88,8 +98,10 @@ def exact_rows(
         (data.mask_r, data.x_r, True),
         (data.mask_l, data.x_l, False),
     ):
-        if mask.any():
-            index = np.flatnonzero(mask)
+        index = np.flatnonzero(mask)
+        if of_s:
+            index, xs = lived(index, xs, support)
+        if index.size:
             single.append((index, ages.ask(xs, index), of_s))
     inside: Any = None
     seen: Any = None
