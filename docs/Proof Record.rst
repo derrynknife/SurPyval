@@ -47,8 +47,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - 15
      - 215
    * - Is the fit in hand it?
-     - 153
-     - 2
+     - 155
+     - 0
      - 81
      - 64
 
@@ -137,15 +137,15 @@ One sample, by maximum likelihood
      - Exact condition, *proven*: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 2 </proofs/gamma_beta_gompertz>`
      - One, *proven*: :doc:`Theorem 7 </proofs/gamma_beta_gompertz>`
      - Yes, *proven*: :doc:`Theorem 9 </proofs/gamma_beta_gompertz>`
-     - At the fit, *written, not read*: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 1 </proofs/gamma_direct>`, :doc:`Theorem 3 </proofs/gamma_direct>`
+     - At the fit, *proven*: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 1 </proofs/gamma_direct>`, :doc:`Theorem 3 </proofs/gamma_direct>`
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, ``univariate/parametric/fitters/direct_gamma.py``, :doc:`Parametric Estimation`
    * - Gamma
      - Without windows: failures at known ages, and units still running that weigh more than them
      - Likelihood
      - Exact condition, *proven*: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 2 </proofs/gamma_beta_gompertz>`
      - One, *proven*: :doc:`Theorem 19 </proofs/gamma_beta_gompertz>`
-     - Yes, *written, not read*: :doc:`Theorem 2 </proofs/gamma_direct>`
-     - At the fit, *written, not read*: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 11 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 16 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 3 </proofs/gamma_direct>` (but with weights that differ only within a limit of work (from thousands of censored rows; model.maximum_check() goes on), and but for rounding)
+     - Yes, *proven*: :doc:`Theorem 2 </proofs/gamma_direct>`
+     - At the fit, *proven*: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 11 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 16 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 3 </proofs/gamma_direct>` (but with weights that differ only within a limit of work (from thousands of censored rows; model.maximum_check() goes on), and but for rounding)
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/direct_gamma.py``, ``univariate/parametric/fitters/gamma_proof.py``, :doc:`Parametric Estimation`
    * - Gamma, Beta
      - Without windows, any other rows
