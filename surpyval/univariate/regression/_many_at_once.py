@@ -5,7 +5,7 @@ array calculation, for the likelihood-ratio searches' slopes
 The fitters' own functions take many ways round what a double can hold: a
 baseline below 1e-50 on the log scale, a multiplier that overflows, a scaled
 age far from 1. Written here is what they come to for exact and
-right-censored rows, entered late or not, where every number on the way is
+censored rows, entered late or not, where every number on the way is
 of an ordinary size, in the same operations and order, and so the same to
 the bit (``tests/univariate/regression/test_slopes_at_once_regression.py``).
 A parameter vector with any number that is not is given as ``None``, to be
@@ -25,8 +25,11 @@ from surpyval.univariate.parametric._at_many import (
     gives_many_at_once,
 )
 from surpyval.univariate.parametric._since_entry import is_huge
+from surpyval.univariate.parametric.parametric_fitter import log1mexp
+from surpyval.utils.share_window import FEW_DIGITS
 
 from ._fit_skeleton import LogLinearPhi
+from ._likelihood import _window_forms
 from ._log_age import _FAR
 from .accelerated_failure_time.aft_fitter import AFTFitter
 from .distributional import _links
@@ -41,6 +44,10 @@ from .proportional_hazards.proportional_hazards_fitter import (
     _SMALL_BASELINE,
     ProportionalHazardsFitter,
 )
+from .proportional_odds.proportional_odds_fitter import (
+    _SMALL_BASELINE as _SMALL_ODDS_BASELINE,
+)
+from .proportional_odds.proportional_odds_fitter import ProportionalOddsFitter
 
 Many = Callable[[npt.NDArray], list[float | None]]
 
@@ -52,25 +59,47 @@ _Terms = Callable[
     tuple[npt.NDArray, npt.NDArray],
 ]
 
+#: ``(F, log F, log S, known)`` at the same: of the rows found failed by a
+#: time, or between two
+_Chances = Callable[
+    [npt.NDArray, npt.NDArray, npt.NDArray],
+    tuple[npt.NDArray, npt.NDArray, npt.NDArray, npt.NDArray],
+]
+
 _TINY = np.finfo(float).tiny
 
 
 def neg_ll_many(fitter: Any, data: Any) -> Many | None:
     """The ``fitter``'s ``neg_ll`` of ``data`` at each row of an array of
     parameter vectors, ``None`` for one to be asked for alone; or ``None``
-    where it has no such form: for another family, for data with
-    left-censored times, intervals or right truncation, or with a time at
-    the end of the support."""
-    if data.x_l.size or data.x_il.size or np.any(np.isfinite(data.x_tr)):
+    where it has no such form: for another family, for data with right
+    truncation, or with a time at the end of the support."""
+    if np.any(np.isfinite(data.x_tr)):
         return None
     low, high = (float(v) for v in fitter.dist.support)
     entered = np.isfinite(data.x_tl) & (data.x_tl > low)
-    x = np.concatenate([data.x_o, data.x_r, data.x_tl[entered]]).astype(float)
+    # (an interval from the start of the support is ``F`` at its other end)
+    opens = np.asarray(data.x_il > low)
+    x = np.concatenate(
+        [
+            data.x_o,
+            data.x_r,
+            data.x_tl[entered],
+            data.x_l,
+            data.x_ir,
+            data.x_il[opens],
+        ]
+    ).astype(float)
     if not (x.size and np.all((low < x) & (x < high)) and _finite(x)):
         return None
     terms = _terms_of(fitter, x)
     if terms is None:
         return None
+    chances = None
+    if data.x_l.size or data.x_il.size:
+        chances = _chances_of(fitter, terms)
+        if chances is None:
+            return None
     rows = [
         (np.asarray(x, dtype=float), np.asarray(Z, dtype=float), n, exact)
         for x, Z, n, exact in (
@@ -87,6 +116,16 @@ def neg_ll_many(fitter: Any, data: Any) -> Many | None:
             for x, Z, n, exact in rows:
                 values, ordinary = terms(x, Z, thetas, exact)
                 ll = ll + (n * values).sum(axis=-1)
+                known &= ordinary
+            if data.x_l.size:
+                assert chances is not None
+                _, values, _, ordinary = chances(data.x_l, data.Z_l, thetas)
+                ll = ll + (data.n_l * values).sum(axis=-1)
+                known &= ordinary & np.all(values > np.log(_TINY), axis=-1)
+            if data.x_il.size:
+                assert chances is not None
+                values, ordinary = _between(chances, data, opens, thetas)
+                ll = ll + (data.n_i * values).sum(axis=-1)
                 known &= ordinary
             windows: Any = 0.0
             if entered.any():
@@ -116,10 +155,80 @@ def _terms_of(fitter: Any, x: npt.NDArray) -> _Terms | None:
         return None
     if kind is ProportionalHazardsFitter and fitter.phi is LogLinearPhi.phi:
         return _proportional(fitter)
+    if kind is ProportionalOddsFitter:
+        return _odds(fitter)
     # (a time below 0 has no log, which an age far from 1 is taken by)
     if kind is AFTFitter and np.all((x > 1.0 / _FAR) & (x < _FAR)):
         return _accelerated(fitter)
     return None
+
+
+def _chances_of(fitter: Any, terms: _Terms) -> _Chances | None:
+    """The chances to have failed, of a ``fitter`` with these ``terms``."""
+    kind, dist, k = type(fitter), fitter.dist, fitter.k_dist
+
+    def by_hazard(
+        x: npt.NDArray, Z: npt.NDArray, thetas: npt.NDArray
+    ) -> tuple[npt.NDArray, ...]:
+        log_S, known = terms(x, Z, thetas, False)
+        F = -np.expm1(log_S)
+        return F, np.log(F), log_S, known
+
+    def by_odds(
+        x: npt.NDArray, Z: npt.NDArray, thetas: npt.NDArray
+    ) -> tuple[npt.NDArray, ...]:
+        log_S, known = terms(x, Z, thetas, False)
+        (S0, F0), also = at_many(dist, ("sf", "ff"), x, _columns(thetas, k))
+        total = F0 + _multipliers(Z, thetas, k) * S0
+        known &= also & _within(F0, _SMALL_ODDS_BASELINE, np.inf)
+        known &= _within(total, _TINY, np.inf)
+        return F0 / total, np.log(F0) - np.log(total), log_S, known
+
+    def by_law(
+        x: npt.NDArray, Z: npt.NDArray, thetas: npt.NDArray
+    ) -> tuple[npt.NDArray, ...]:
+        names = ("ff", "log_ff", "log_sf")
+        found, known = at_many(
+            dist, names, x, tuple(_at_rows(fitter, Z, thetas))
+        )
+        return *found, known
+
+    if kind is ProportionalOddsFitter:
+        return by_odds
+    if kind in (ProportionalHazardsFitter, AFTFitter):
+        return by_hazard
+    # (units that may never fail have their windows another way)
+    return by_law if kind is DistributionalFitter else None
+
+
+def _between(
+    chances: _Chances, data: Any, opens: npt.NDArray, thetas: npt.NDArray
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """``_likelihood.log_window`` of the intervals, and which vectors have
+    each in one of its two forms for windows of an ordinary size."""
+    low, high, Z = data.x_il, data.x_ir, data.Z_i
+    upper, _, _, known = chances(high, Z, thetas)
+    # (at the start of the support nothing has failed. Each is asked for at
+    # the rows that the fitter asks for: BLAS sums a row of ``Z`` by the others
+    # that it is with)
+    lower = np.zeros(upper.shape)
+    if opens.any():
+        lower[:, opens], _, _, also = chances(low[opens], Z[opens], thetas)
+        known &= also
+    tail, small, narrow = _window_forms(lower, upper)
+    known &= ~np.any(small | narrow, axis=-1)
+    out = np.log(np.where(tail, 1.0, upper - lower))
+    for rows in np.unique(tail[known], axis=0):
+        if not rows.any():
+            continue
+        which = np.flatnonzero(known & np.all(tail == rows, axis=-1))
+        _, _, at_low, also = chances(low[rows], Z[rows], thetas[which])
+        _, _, at_high, too = chances(high[rows], Z[rows], thetas[which])
+        gap = at_low - at_high
+        few = np.any(~(gap > FEW_DIGITS * np.abs(at_low)), axis=-1)
+        known[which] = also & too & ~few
+        out[np.ix_(which, rows)] = at_low + log1mexp(gap)
+    return out, known
 
 
 def _finite(values: Any) -> bool:
@@ -160,6 +269,33 @@ def _proportional(fitter: Any) -> _Terms:
             return -H, known
         h = phi * base[1]
         return np.log(h) - H, known & _within(h, _TINY, np.inf)
+
+    return terms
+
+
+def _odds(fitter: Any) -> _Terms:
+    """``ProportionalOddsFitter``: ``log S = -log(1 + F0 / (phi S0))``, and
+    ``log f = log(phi f0) - 2 log(F0 + phi S0)``."""
+    dist, k = fitter.dist, fitter.k_dist
+
+    def terms(
+        x: npt.NDArray, Z: npt.NDArray, thetas: npt.NDArray, exact: bool
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        names = ("df", "sf", "ff") if exact else ("log_ff", "log_sf")
+        found, known = at_many(dist, names, x, _columns(thetas, k))
+        phi = _multipliers(Z, thetas, k)
+        known &= _within(phi, _TINY, np.inf)
+        if not exact:
+            return -np.logaddexp(0.0, found[0] - np.log(phi) - found[1]), known
+        f0, S0, F0 = found
+        total = F0 + phi * S0
+        for values, low in (
+            (f0, _SMALL_ODDS_BASELINE),
+            (S0, _SMALL_ODDS_BASELINE),
+            (total, _TINY),
+        ):
+            known &= _within(values, low, np.inf)
+        return np.log(phi) + np.log(f0) - 2.0 * np.log(total), known
 
     return terms
 
