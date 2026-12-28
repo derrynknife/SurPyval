@@ -1202,8 +1202,8 @@ v0.37 (unreleased)
 - **A Uniform fitted by maximum likelihood with weights, with one end held or with a limited
   share** has its ends at the first and the last failure, worked out and not searched for:
   the search could stop in the wrong place. Failures at 3, 5 and 9 with weights gave
-  ``a`` = 0.0013, and give 3 now. A limited share is worked out from there. Such a fit has no
-  covariance and no Wald bound, as a ``Uniform`` without weights has none (#2523).
+  ``a`` = 0.0013, and give 3 now. A limited share is worked out from there. Such a fit has
+  no covariance and no Wald bound, as a ``Uniform`` without weights has none (#2523).
 - The lower likelihood-ratio bound on ``lfp_p``, of a fit with an offset that ran far below
   its data, could stop short, also where the estimate is 1: 0.77 in place of 0.67 on 28
   failures and 11 running units, on some processors.
