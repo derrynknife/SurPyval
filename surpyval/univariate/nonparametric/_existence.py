@@ -116,8 +116,8 @@ def curve_check(model: Any) -> MaximumCheck:
     rows = fitted_masses(model.data, model.x, model.R)
     if rows is None:
         return MaximumCheck.not_known(
-            "some units are known to have failed where the curve gives no "
-            "chance"
+            "the curve is that of the other units, and gives no chance to a "
+            "range in which some units are known to have failed"
         )
     found = search(*rows)
     if found.better is not None:
