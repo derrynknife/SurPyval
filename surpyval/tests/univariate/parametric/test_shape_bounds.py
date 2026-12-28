@@ -7,12 +7,11 @@ import warnings
 
 import numpy as np
 import pytest
+from scipy.optimize import minimize
 
 import surpyval as sp
+from surpyval.tests._helpers import searches_alone
 from surpyval.univariate.parametric import _shape_bounds as own
-from surpyval.univariate.parametric._likelihood_ratio import (
-    LikelihoodRatioMixin,
-)
 
 CRIT = 3.841458820694124
 BOTH = (True, True)
@@ -42,19 +41,10 @@ def deviance(model, params):
     return 2 * (float(at) - best)
 
 
-@pytest.fixture
-def searched(monkeypatch):
-    """The searches alone."""
-
-    def nothing(self, kind, at, alpha_ci, bound):
-        return np.zeros(0), np.ones(np.size(at), dtype=bool)
-
-    monkeypatch.setattr(LikelihoodRatioMixin, "_lr_solved", nothing)
-
-
 @pytest.mark.parametrize("name", FAMILIES)
-def test_the_ends_are_those_of_the_searches(name, searched):
+def test_the_ends_are_those_of_the_searches(name, monkeypatch):
     """An independent way to the same ends."""
+    searches_alone(monkeypatch)
     x = _kinds()["x"][:10]
     model = getattr(sp, name).fit(x, n=[5] * 10)
     found = own.for_model(model, model._lr_searches()._lr_full_neg_ll)
@@ -220,7 +210,7 @@ def test_another_likelihood_is_left():
 
 
 def test_a_sample_of_many_ages_is_left():
-    x = np.random.default_rng(5).weibull(2.0, 2_100) * 10
+    x = np.random.default_rng(5).weibull(2.0, 1_100) * 10
     model = sp.GeneralizedGamma.fit(x)
     assert own.for_model(model, model.neg_ll) is None
 
@@ -330,3 +320,58 @@ def test_the_parts_cover_every_shape(monkeypatch):
     assert parts[0][0] == -np.inf and parts[-1][1] == np.inf
     assert len(parts) == 4
     assert all(a[1] == b[0] for a, b in zip(parts, parts[1:]))
+
+
+#: 20 failures and 14 units still running at 3.372: the search had the lower
+#: end of the median at 2.9780, and the upper at 3.5369
+FAILED = [1.77, 2.846, 2.675, 1.646, 2.976, 2.069, 2.895, 3.329, 2.048, 3.302]
+FAILED += [3.361, 1.885, 3.257, 3.052, 1.705, 2.336, 3.038, 3.127, 3.285, 2.61]
+
+
+def test_the_median_of_a_sample_on_the_way_to_a_power_law():
+    """Both ends, by a search of the test's own for the best member with that
+    median."""
+    model = sp.GeneralizedGamma.fit(
+        FAILED + [3.372] * 14, c=[0] * 20 + [1] * 14
+    )
+    low, high = model.quantile_cb([0.5], method="lr")[0]
+    assert low == pytest.approx(2.922066, rel=1e-6)
+    assert high == pytest.approx(3.571290, rel=1e-6)
+
+    def drop(median):
+        def of(v):
+            sigma, Q = np.exp(v[0]), v[1]
+            if not (abs(Q) < 8 and 1e-4 < sigma < 1e3):
+                return 1e6
+            at = np.log(model.dist.qf(0.5, 0.0, sigma, Q))
+            out = deviance(model, (np.log(median) - at, sigma, Q))
+            return out if np.isfinite(out) else 1e6
+
+        starts = [(-1.5, 0.0), (-2.0, 1.0), (-2.0, 3.0), (-1.0, -1.0)]
+        tight = {"xatol": 1e-9, "fatol": 1e-11, "maxiter": 900}
+        with np.errstate(all="ignore"):
+            return min(
+                minimize(of, v, method="Nelder-Mead", options=tight).fun
+                for v in starts
+            )
+
+    assert drop(low) == pytest.approx(CRIT, abs=1e-5)
+    assert drop(high) == pytest.approx(CRIT, abs=1e-5)
+    assert max(drop(2.9780), drop(3.5369)) < CRIT - 0.1
+
+
+def test_one_side_shown_is_the_same_in_a_two_sided_bound():
+    """Of a sample of intervals whose lower end is a power law's: the search
+    stopped at 0.62936, and gave that where its other side was asked for
+    too."""
+    model = sp.GeneralizedGamma.fit(
+        xl=[0.5377, 0.4516, 0.5562, 1.0434, 0.7612, 0.3955]
+        + [0.7041, 0.7658, 0.6808, 1.1775, 1.1914],
+        xr=[0.5377, 0.4516, np.inf, 1.0434, 0.7612, 0.3955]
+        + [0.7041, 0.7658, 0.6808, 1.1775, 1.1914],
+        n=[5, 5, 5, 2, 1, 7, 2, 7, 3, 6, 6],
+    )
+    both = model.quantile_cb([0.5], method="lr")[0]
+    one = model.quantile_cb([0.5], alpha_ci=0.025, bound="lower", method="lr")
+    assert both[0] == pytest.approx(0.52853, abs=1e-5)
+    assert one[0] == pytest.approx(both[0], rel=1e-8)

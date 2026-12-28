@@ -54,7 +54,7 @@ _NEWTON, _STARTS, _CUTS, _MOST = 40, 4, 8, 15_000
 #: The most shapes times rows, the most rows (a ceiling takes some hundred
 #: shapes on any data, and with more rows the searches are as quick), and the
 #: rounds for an age at a limit law
-_WORK, _ROWS, _ROUNDS = 2_000_000, 2_000, 16
+_WORK, _ROWS, _ROUNDS = 2_000_000, 1_000, 16
 
 
 class _Family(NamedTuple):
@@ -119,6 +119,11 @@ class Region:
         self.family, self.data, self.hat = family, data, hat
         #: The log-likelihood at the estimate, in the terms used here
         self.value = value
+        #: The best of the laws that the family tends to
+        with np.errstate(all="ignore"):
+            self.laws = [
+                self._law(data.rows, i) for i in range(len(family.limits))
+            ]
         #: The shapes that may still be looked at for the end in hand
         self.left = 0
 
@@ -336,17 +341,20 @@ class Region:
     ) -> Array:
         """The greatest ``psi`` at each of the ages ``y``; or with ``value``
         the furthest age (from ``y``, that of the estimate) at which an
-        allowed member has that ``psi``. ``nan`` where it was not shown."""
-        n = len(y)
-        out = np.full(n, np.nan)
+        allowed member has that ``psi``. ``nan`` where it was not shown, and
+        where the level leaves the estimate out."""
+        out = np.full(len(y), np.nan)
+        if not self.value > level:
+            return out
         with np.errstate(all="ignore"):
-            hat = np.tile(self.hat, (n, 1))
-            of_hat = self._psi(alive, hat, y)[0]
-            at, m, sd = self._start(alive, level, y)
-            found = self._newton(alive, level, (at, m, sd), y, value)
-            for i in range(n):
-                here, hats = float(y[i]), float(of_hat[i])
-                end = _End(*(v[i : i + 1] for v in found))
+            for i in range(len(y)):
+                # (each alone, so that a bound doesn't hang on the others
+                # asked for with it)
+                one, here = y[i : i + 1], float(y[i])
+                hats = float(self._psi(alive, self.hat[None], one)[0][0])
+                start = self._start(alive, level, one)
+                sd = start[2]
+                end = self._newton(alive, level, start, one, value)
                 out[i] = self._shown(alive, level, end, sd, here, hats, value)
                 if np.isnan(out[i]):
                     out[i] = self._at_a_limit(alive, level, here, hats, value)
@@ -374,53 +382,164 @@ class Region:
             if np.isnan(end.psi[0]):
                 break
             shown, better = self._furthest(alive, level, end, y, of_hat, value)
-            if shown:
-                return float(end.psi[0] if value is None else end.y[0])
-            if better is None:
+            last = float(end.psi[0] if value is None else end.y[0])
+            at = float(end.at[0, 0])
+            if shown and self._joined(alive, level, y, value, at, last):
+                return last
+            if shown or better is None:
                 break
             first = better[0][None], [better[1]], sd
             end = self._newton(alive, level, first, end.y, value)
         return np.nan
 
+    def _joined(
+        self,
+        alive: bool,
+        level: float,
+        y: float,
+        value: float | None,
+        shape: float,
+        end: float,
+    ) -> bool:
+        """Whether the level allows every value between the estimate's and the
+        end ``end``, met at ``shape`` or tended to from there. The allowed
+        members of one shape are a convex set, and what is bounded has every
+        value between those of any two of them: so it is asked whether the
+        stretches of some shapes overlap all the way (Theorem 5). Where they
+        do not, the bound is the end of the range about the estimate, and left
+        to the searches."""
+        between = np.linspace(np.arcsinh(self.hat[0]), np.arcsinh(shape), 24)
+        shapes = np.unique(
+            np.r_[self.family.shapes, np.sinh(between), self.hat[0], shape]
+        )
+
+        def on_one_scale(psi: Any, alive: bool) -> Any:
+            # The log odds to be alive
+            far = psi - np.log(-np.expm1(psi))
+            return far if alive else -far
+
+        # From the best member of a shape to one end (from the chance alive)
+        # and the other (from that to have failed; for a quantile the same
+        # share of both)
+        reach = []
+        for one in (True, False):
+            share = value
+            if value is not None and one != alive:
+                share = float(np.log(-np.expm1(value)))
+            found, peaks = self._slices(one, level, y, share, shapes)
+            if value is None:
+                reach.append(on_one_scale(found.psi, one))
+            else:
+                reach.append(np.where(np.isnan(found.psi), np.nan, found.y))
+        if not len(peaks):
+            return False
+        if value is None:
+            middle = on_one_scale(
+                self._psi(True, peaks, np.full(len(peaks), y))[0], True
+            )
+            last = on_one_scale(end, alive)
+        else:
+            middle, last = self._ages_of(peaks, value, alive), end
+        parts = np.array([middle, *reach])
+        low, high = np.nanmin(parts, axis=0), np.nanmax(parts, axis=0)
+        at_end = peaks[:, 0] == shape
+        low = np.where(at_end, np.fmin(low, last), low)
+        high = np.where(at_end, np.fmax(high, last), high)
+        wanted = at_end | (peaks[:, 0] == self.hat[0])
+        # (the estimate's shape and the end's, or one that is both)
+        missing, so_far, held = int(wanted.sum()), -np.inf, 0
+        if not at_end.any() or not (peaks[:, 0] == self.hat[0]).any():
+            return False
+        for k in np.argsort(low):
+            if low[k] > so_far and held:
+                return False
+            so_far = max(so_far, high[k])
+            held += int(wanted[k])
+            if held == missing:
+                return True
+        return False
+
+    def _ages_of(self, at: Array, value: float, alive: bool) -> Array:
+        """The age at which each member ``at`` has ``psi`` of ``value``, by
+        halving."""
+        shape, rho, a = at.T
+        low, high = np.full(len(at), -1e6), np.full(len(at), 1e6)
+        for _ in range(80):
+            w = 0.5 * (low + high)
+            log = self.family.law.tails(w, shape)[0 if alive else 1]
+            past = log <= value if alive else log > value
+            past = np.where(np.isnan(log), w > 0, past)
+            low, high = np.where(past, low, w), np.where(past, w, high)
+        out: Array = (0.5 * (low + high) + a) / rho
+        return out
+
+    def _near(self, shapes: Array) -> tuple[Array, Array, Array]:
+        """``shapes`` with a ``rho`` and ``a`` to start from: those of the
+        estimate on the scale of each shape, or of the law that the family
+        tends to on that side where the likelihood is higher."""
+        rows, family = self.data.rows, self.family
+        size = np.ones(len(shapes))
+        if len(family.limits) > 1:
+            size = np.maximum(np.abs(shapes), 0.7)
+            size /= max(abs(self.hat[0]), 0.7)
+        rho, a = self.hat[1] * size, self.hat[2] * size
+        best = terms(family.law, rows, shapes, rho, a).value
+        for i, (mirrored, _) in enumerate(family.limits):
+            law = self.laws[i]
+            if law is None:
+                continue
+            size = np.abs(shapes) if len(family.limits) > 1 else 1.0 + 0 * a
+            r1 = law.rate * size
+            a1 = (-1.0 if mirrored else 1.0) * law.cut * r1
+            there = terms(family.law, rows, shapes, r1, a1).value
+            better = np.isfinite(there) & ~(best >= there)
+            best = np.where(better, there, best)
+            rho, a = np.where(better, r1, rho), np.where(better, a1, a)
+        return shapes, rho, a
+
+    def _slices(
+        self,
+        alive: bool,
+        level: float,
+        y: float,
+        value: float | None,
+        shapes: Array,
+    ) -> tuple[_End, Array]:
+        """The ends among the allowed members of one shape alone, for each
+        of ``shapes`` that has any, and the best of those members. At one
+        shape they are a convex set, and Newton's method finds its end."""
+        top = climb(self.family.law, self.data.rows, *self._near(shapes))
+        on = np.isfinite(top.value) & (top.value > level)
+        at = np.c_[shapes, top.rho, top.a][on]
+        ages = np.full(len(at), y)
+        if not len(at):
+            return _End(at, ages, ages, ages), at
+        slope = self._psi(alive, at, ages)[1][:, 1:]
+        cov = np.linalg.inv(-top.curve[on])
+        way = np.einsum("nij,nj->ni", cov, slope)
+        spread = np.sqrt((way * slope).sum(1))
+        m = np.sqrt(2 * (top.value[on] - level)) / spread
+        first = at.copy()
+        first[:, 1:] += 0.6 * m[:, None] * way
+        first[:, 1] = np.maximum(first[:, 1], 0.3 * at[:, 1])
+        sd = np.c_[np.ones(len(at)), np.sqrt(cov[:, [0, 1], [0, 1]])]
+        return (
+            self._newton(alive, level, (first, m, sd), ages, value, held=True),
+            at,
+        )
+
     def _over_the_shapes(
         self, alive: bool, level: float, y: float, value: float | None
     ) -> _End:
-        """The furthest of the ends among the members of one shape alone,
-        over many shapes, and more and more of them about the best. At one
-        shape the allowed members are a convex set, and Newton's method finds
-        its end."""
-        shapes, family = self.family.shapes, self.family
+        """The furthest of the ends of :meth:`_slices` over many shapes, and
+        more and more of them about the best."""
+        shapes = self.family.shapes
         best = _End(*(np.full(k, np.nan) for k in ((1, 3), 1, 1, 1)))
         far = -np.inf
         for _ in range(6):
-            size = np.ones(len(shapes))
-            if len(family.limits) > 1:
-                size = np.maximum(np.abs(shapes), 0.7)
-                size /= max(abs(self.hat[0]), 0.7)
-            top = climb(
-                family.law,
-                self.data.rows,
-                shapes,
-                self.hat[1] * size,
-                self.hat[2] * size,
-            )
-            on = np.isfinite(top.value) & (top.value > level)
-            if not on.any():
+            found, _ = self._slices(alive, level, y, value, shapes)
+            if not len(found.psi):
                 break
-            at = np.c_[shapes, top.rho, top.a][on]
-            ages = np.full(len(at), y)
-            slope = self._psi(alive, at, ages)[1][:, 1:]
-            cov = np.linalg.inv(-top.curve[on])
-            way = np.einsum("nij,nj->ni", cov, slope)
-            spread = np.sqrt((way * slope).sum(1))
-            m = np.sqrt(2 * (top.value[on] - level)) / spread
-            first = at.copy()
-            first[:, 1:] += 0.6 * m[:, None] * way
-            first[:, 1] = np.maximum(first[:, 1], 0.3 * at[:, 1])
-            sd = np.c_[np.ones(len(at)), np.sqrt(cov[:, [0, 1], [0, 1]])]
-            found = self._newton(
-                alive, level, (first, m, sd), ages, value, held=True
-            )
             out = found.psi
             if value is not None:
                 sign = 1.0 if alive else -1.0
@@ -432,10 +551,8 @@ class Region:
             if not np.isfinite(far):
                 break
             j = int(np.searchsorted(shapes, best.at[0, 0]))
-            low, high = (
-                shapes[max(j - 1, 0)],
-                shapes[min(j + 1, len(shapes) - 1)],
-            )
+            low = shapes[max(j - 1, 0)]
+            high = shapes[min(j + 1, len(shapes) - 1)]
             shapes = np.unique(
                 np.r_[best.at[0, 0], np.linspace(low, high, 11)]
             )
@@ -516,7 +633,7 @@ class Region:
         allows; ``nan`` where it is not shown to be."""
         best = None
         for i in range(len(self.family.limits)):
-            plain = self._law(self.data.rows, i)
+            plain = self.laws[i]
             if plain is None or not plain.value > level:
                 continue
             age, end = y, None
@@ -546,6 +663,10 @@ class Region:
         if best is None:
             return np.nan
         out, i, age, (psi, m, law) = best
+        edge = self.family.small[i](1e-5)
+        last = psi if value is None else age
+        if not self._joined(alive, level, y, value, edge, last):
+            return np.nan
         if value is None and psi == 0:
             # (no chance is above 1)
             return 0.0
@@ -661,7 +782,8 @@ class Direct:
                 y = self._ages(t[inside])
                 psi = self.region.ends(alive, level, y)
                 if on == "Hf":
-                    v = -psi if alive else -np.log(-np.expm1(psi))
+                    with np.errstate(divide="ignore"):
+                        v = -psi if alive else -np.log(-np.expm1(psi))
                 elif (on == "sf") == alive:
                     v = np.exp(psi)
                 else:
@@ -688,21 +810,9 @@ class Direct:
         return ends[0], ends[1]
 
     def _quantile(self, value: float, alive: bool, level: float) -> float:
-        # The age of the estimate, by halving
         region = self.region
-        shape, rho, a = (np.full(64, v) for v in region.hat)
-        low, high = -60.0, 60.0
-        k = 0 if alive else 1
         with np.errstate(all="ignore"):
-            for _ in range(10):
-                w = np.linspace(low, high, 64)
-                log = region.family.law.tails(w, shape)[k]
-                past = log <= value if alive else log >= value
-                i = int(np.argmax(past))
-                if not past[i] or i == 0:
-                    return np.nan
-                low, high = w[i - 1], w[i]
-        y = np.array([(0.5 * (low + high) + a[0]) / rho[0]])
+            y = region._ages_of(region.hat[None], value, alive)
         return float(region.ends(alive, level, y, value)[0])
 
     def parameter(

@@ -28,7 +28,9 @@ this is higher. Where a limit law is higher and that was not taken, the level is
 the bound wider than with the highest value over the family and its limits.) The
 upper bound on the chance to be alive at the age :math:`t` is the least number that
 no member of :math:`R` is above. Where no member has it, some come as near to it as
-one likes.
+one likes. That holds where the members of :math:`R` have every value between the estimate's and
+that number. Where they leave some of them out, a bound in this package is the end of the range
+of values about the estimate, and this page does not give it (Theorem 5 tells the two apart).
 
 Write :math:`S_\theta(t)` for the chance to be alive at :math:`t` and
 :math:`F_\theta = 1 - S_\theta`. Both are strictly between 0 and 1 for every member and
@@ -150,6 +152,25 @@ So an end :math:`\hat t` of the bound on a quantile is shown by Theorem 2 at an 
 :math:`\hat t`, with :math:`T = \log(1 - p)` or :math:`\log p`. There is no such way to the
 parameters: they are not the chance of an age.
 
+One range of values
+-------------------
+
+**Theorem 5.** *Let two members of* :math:`R` *have the same shape. Then every value of*
+:math:`S(t)` *between theirs is that of a member of* :math:`R`, *and so is every value of*
+:math:`q` *between theirs. In Theorem 3 the same holds of the values between that of the best power
+law and that of* :math:`P`.
+
+*Proof.* At one shape :math:`\ell` is concave in :math:`(\rho, a)` (Lemma 1), so :math:`R` has all
+members on the line between the two, along which :math:`S(t)` and :math:`q` are continuous. For
+the power laws the line is that in the proof of Theorem 3. Every law on it but :math:`P` is above the
+level, and so are members near it, with values as near as one likes on either side of it; two of
+those with the same shape have its value between theirs. :math:`\blacksquare`
+
+So take some shapes, and at each the stretch from the value of one of its members in :math:`R` to
+that of another. If the stretch that has the estimate's value and that which has the end's are
+joined by stretches that overlap, no value between the two is left out.
+(For an end at a power law the code takes the best member at :math:`k = 10^{-5}` for the best law.)
+
 What the code does
 ------------------
 
@@ -195,6 +216,8 @@ that rests on a measured error of the logs of the chances, a share of :math:`4 \
 What is not proven
 ------------------
 
+- *That the values are one range* is shown by Theorem 5 or not at all: where the stretches at some
+  seventy shapes leave a gap, the search has the bound.
 - *That Newton's method finds the end*, and that finitely many parts are always enough. Where
   they are not, nothing is said.
 - *An end at the third kind of limit.* With one-sided rows only, the laws with the same chance of
