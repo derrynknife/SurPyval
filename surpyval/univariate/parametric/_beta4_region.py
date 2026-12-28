@@ -20,7 +20,9 @@ pairs next to it, the four conditions of an extreme are solved
 
 *When it is taken.* Only if the conditions hold there, the second-order one
 among them, the place is inside the piece, and no point of the grid goes
-further. That nothing between the points of the grid goes further is checked
+further. A part of the piece too thin for that grid is looked for on one 16
+times as dense, on which a best member is worked out at every point
+(``_thin``). That nothing goes further between the points of that is checked
 by the grid and not proven. Where the furthest point of the grid is at an end
 of it (a support on its way to infinity, or next to an observation) the
 question is left to ``ParametricSearches``.
@@ -37,10 +39,14 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
-from scipy.special import betainc, betaincinv, digamma, gammaln, zeta
+from scipy.ndimage import label
+from scipy.special import betainc, betaincinv, digamma, gammaln
 
 #: Pairs of ends a side of the grid, of which the piece is laid out twice
 _GRID = 40
+#: The same for the grid that says which pairs of ends are in the piece, on
+#: which a part too thin for the other is looked for
+_FINE = 160
 #: How far the grid goes, in ranges of the data
 _FAR = 1e3
 #: Directions in which the edge of the shapes is found at a pair of ends
@@ -64,6 +70,25 @@ _GRID_MISSES = 0.02
 _LEAST_FAILURES = 5
 
 
+def _trigamma(x: Any) -> Any:
+    """The slope of ``digamma``, to about 1e-13 of itself: by its series from
+    8 on, and to there by its recurrence. (``zeta(2, x)`` takes ten times as
+    long, and here it only steers the steps.)"""
+    x = np.asarray(x, dtype=float)
+    out = np.zeros_like(x)
+    for _ in range(8):
+        small = x < 8.0
+        if not small.any():
+            break
+        out = out + np.where(small, 1.0 / (x * x), 0.0)
+        x = np.where(small, x + 1.0, x)
+    v = 1.0 / (x * x)
+    series = 1 / 6 - v * (
+        1 / 30 - v * (1 / 42 - v * (1 / 30 - v * (5 / 66 - v * 691 / 2730)))
+    )
+    return out + 1.0 / x + 0.5 * v + series * v / x
+
+
 def best_shapes(
     s: npt.NDArray, t: npt.NDArray
 ) -> tuple[npt.NDArray, npt.NDArray]:
@@ -82,10 +107,10 @@ def best_shapes(
     left = np.maximum(1.0 - low - high, 1e-300)
     a, b = 0.5 + low / (2.0 * left), 0.5 + high / (2.0 * left)
     for _ in range(60):
-        both = zeta(2, a + b)
+        both = _trigamma(a + b)
         fa = s - digamma(a) + digamma(a + b)
         fb = t - digamma(b) + digamma(a + b)
-        haa, hbb = zeta(2, a) - both, zeta(2, b) - both
+        haa, hbb = _trigamma(a) - both, _trigamma(b) - both
         size = haa * hbb - both * both
         da = (hbb * fa + both * fb) / size
         db = (haa * fb + both * fa) / size
@@ -200,79 +225,162 @@ class Region:
         self.free = [i for i in range(4) if i not in held]
         self.held = held
         self.nearest = nearest
+        self.spread_of: tuple[Any, Any] = (None, None)
         self.ok = self.lay_out()
 
     # -- the piece over the ends ------------------------------------------
 
     def _heights(self, low: npt.NDArray, high: npt.NDArray) -> Any:
-        a = self.sample.first - np.exp(low)[:, None] * np.ones(high.size)
-        b = self.sample.last + np.exp(high) * np.ones((low.size, 1))
-        means = self.sample.means(a, b)
+        # (a mean for each end, and the width alone is of both)
+        x, share = self.sample.x, self.sample.n / self.sample.total
+        a = self.sample.first - np.exp(low)
+        b = self.sample.last + np.exp(high)
+        width = np.log(b - a[:, None])
+        s = (np.log(x - a[:, None]) @ share)[:, None] - width
+        t = np.log(b[:, None] - x) @ share - width
+        means = s, t, width
         alpha, beta = best_shapes(means[0], means[1])
         return means, alpha, beta, self.sample.log_lik(alpha, beta, means)
 
-    def _piece(self, inside: npt.NDArray, i: int, j: int) -> npt.NDArray:
-        """The points of ``inside`` joined to the point ``i, j``."""
-        piece = np.zeros_like(inside)
-        piece[i, j] = True
-        while True:
-            wide = np.pad(piece, 1)
-            for axis in (0, 1):
-                wide = wide | np.roll(wide, 1, axis) | np.roll(wide, -1, axis)
-            grown = wide[1:-1, 1:-1] & inside
-            grown[i, j] = True
-            if np.array_equal(grown, piece):
-                return piece
-            piece = grown
-
-    def _axis(self, which: int, low: float, high: float) -> npt.NDArray:
+    def _axis(
+        self, which: int, low: float, high: float, size: int
+    ) -> npt.NDArray:
         """The points of the grid for one end, the estimate's among them."""
         at = self.at[2 + which]
         if 2 + which in self.held:
             return np.array([at])
-        points = np.linspace(low, high, _GRID)
+        points = np.linspace(low, high, size)
         points[np.argmin(np.abs(points - at))] = at
         return points
 
+    def _taken(self, box: list, size: int) -> tuple | None:
+        """The grid of ``size`` pairs of ends a side over ``box``: its axes,
+        which of its points are in the piece, and what ``_heights`` gives;
+        ``None`` where the region has points there that are not joined to the
+        estimate's."""
+        axes = [self._axis(k, box[k][0], box[k][1], size) for k in (0, 1)]
+        means, alpha, beta, height = self._heights(*axes)
+        if not np.all(np.isfinite(height)):
+            return None
+        i, j = (
+            int(np.flatnonzero(axes[k] == self.at[2 + k])[0]) for k in (0, 1)
+        )
+        inside = height >= self.level
+        inside[i, j] = True
+        parts, many = label(inside, structure=np.ones((3, 3)))
+        if many != 1:
+            return None
+        return axes, inside, (*means, alpha, beta, height)
+
     def lay_out(self) -> bool:
-        """The grid over the piece: first over all that the ends may be, then
-        again over the part that the piece takes. ``False`` where the
-        region has another piece beside it, or the grid cannot hold it."""
+        """The grids over the piece: a fine one over all that the ends may
+        be, and again over the part that the piece takes, for which pairs of
+        ends are in it; and one on which the shapes are gone through.
+        ``False`` where the region has another piece beside it, or a grid
+        cannot hold it."""
         far = np.log(_FAR * self.sample.spread)
         box = [
             [np.log(max(near, 1e-300)), max(far, self.at[2 + k] + 1.0)]
             for k, near in enumerate(self.nearest)
         ]
         self.box = [tuple(ends) for ends in box]
-        for _ in range(2):
-            axes = [self._axis(k, *box[k]) for k in (0, 1)]
-            means, alpha, beta, height = self._heights(*axes)
-            i, j = (
-                int(np.flatnonzero(axes[k] == self.at[2 + k])[0])
-                for k in (0, 1)
-            )
-            inside = height >= self.level
-            piece = self._piece(inside, i, j)
-            if not np.all(np.isfinite(height)) or np.any(inside & ~piece):
+        for _ in range(3):
+            found = self._taken(box, _FINE)
+            if found is None:
                 return False
+            axes, piece, heights = found
+            self.fine = self._middles(axes, piece, heights)
             for k, axis in enumerate(axes):
                 taken = np.flatnonzero(piece.any(axis=1 - k))
                 box[k] = [
                     axis[max(taken[0] - 1, 0)],
                     axis[min(taken[-1] + 1, axis.size - 1)],
                 ]
-        self.axes, self.piece = axes, piece
+        found = self._taken(box, _GRID)
+        if found is None:
+            return False
+        self.axes, self.piece, heights = found
+        axes, piece = self.axes, self.piece
         rows, cols = np.nonzero(piece)
         self.where = rows, cols
-        picked = [v[piece] for v in (*means, alpha, beta, height)]
+        picked = [v[piece] for v in heights]
         self.points = self._edge_of_shapes(
             axes[0][rows], axes[1][cols], *picked
         )
         self.on_edges = self._along_edges()
-        return all(
-            bool(np.all(np.isfinite(points)))
-            for points in (self.points, *(each[1] for each in self.on_edges))
+        every = [self.points] + [points for _, points in self.on_edges]
+        return all(bool(np.all(np.isfinite(points))) for points in every)
+
+    def _middles(
+        self, axes: list, piece: npt.NDArray, heights: tuple
+    ) -> tuple:
+        """The best shapes at the points of the fine grid that are in the
+        piece, how far the level lets them move, and the points' places."""
+        rows, cols = np.nonzero(piece)
+        alpha, beta, height = (v[piece] for v in heights[-3:])
+        both = _trigamma(alpha + beta)
+        haa = self.sample.total * (_trigamma(alpha) - both)
+        hbb = self.sample.total * (_trigamma(beta) - both)
+        hab = -self.sample.total * both
+        u = np.stack(
+            [np.log(alpha), np.log(beta), axes[0][rows], axes[1][cols]],
+            axis=-1,
         )
+        drop = np.maximum(height - self.level, 0.0)
+        return u, (alpha, beta), (haa, hbb, hab), drop, (rows, cols, piece)
+
+    def _spread_of(
+        self, g: Callable[[npt.NDArray], npt.NDArray]
+    ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
+        """``g`` at the best shapes for the points of the fine grid, how much
+        more it is at the most within the level by its slopes there, and the
+        step of the logs of the shapes that goes there."""
+        u, shapes, (haa, hbb, hab), drop, _ = self.fine
+        slopes = []
+        for i in (0, 1):
+            up, down = u.copy(), u.copy()
+            up[:, i] += _BY
+            down[:, i] -= _BY
+            rise = g(self.sample.params(up)) - g(self.sample.params(down))
+            slopes.append(rise / (2.0 * _BY * shapes[i]))
+        ga, gb = slopes
+        size = haa * hbb - hab * hab
+        da, db = (hbb * ga - hab * gb) / size, (haa * gb - hab * ga) / size
+        length = np.sqrt(np.maximum(ga * da + gb * db, 1e-300))
+        most = np.sqrt(2.0 * drop)
+        step = np.stack([da / shapes[0], db / shapes[1]], axis=-1)
+        step *= (most / length)[:, None]
+        values = np.asarray(g(self.sample.params(u)), dtype=float)
+        return values, most * length, step
+
+    def _thin(
+        self,
+        found: tuple[npt.NDArray, npt.NDArray, npt.NDArray],
+        sign: float,
+        above: float,
+    ) -> list[npt.NDArray] | None:
+        """Places near the points of the fine grid from which a function may
+        come above ``above``: where the shapes within the level are few, as
+        in a thin part of the piece, it comes about as far as its slopes at
+        the best shapes say (``_spread_of``). The highest of each
+        neighbourhood; ``None`` for too many."""
+        values, more, step = found
+        u, _, _, _, (rows, cols, piece) = self.fine
+        far = sign * values + more
+        if not np.all(np.isfinite(far)):
+            return None
+        table = np.full((piece.shape[0] + 2, piece.shape[1] + 2), -np.inf)
+        table[rows + 1, cols + 1] = far
+        top = far > above
+        for i in (-1, 0, 1):
+            for j in (-1, 0, 1):
+                top &= far >= table[rows + 1 + i, cols + 1 + j]
+        places = np.flatnonzero(top)
+        if places.size > 40:
+            return None
+        starts = u[places].copy()
+        starts[:, :2] += np.clip(sign * step[places], -1.0, 1.0)
+        return list(starts)
 
     def _along_edges(self) -> list[tuple[int, npt.NDArray]]:
         """The edge of the shapes within the level, at the pairs of ends
@@ -318,9 +426,9 @@ class Region:
         """The edge of the shapes within the level, at each pair of ends, in
         ``_TURNS`` directions from the best."""
         turn = 2.0 * np.pi * (np.arange(_TURNS) + 0.5) / _TURNS
-        both = zeta(2, alpha + beta)
-        haa = self.sample.total * (zeta(2, alpha) - both)
-        hbb = self.sample.total * (zeta(2, beta) - both)
+        both = _trigamma(alpha + beta)
+        haa = self.sample.total * (_trigamma(alpha) - both)
+        hbb = self.sample.total * (_trigamma(beta) - both)
         hab = -self.sample.total * both
         # directions of the same fall at first: from a square root of the
         # matrix of second slopes
@@ -443,11 +551,15 @@ class Region:
         )
 
     def extreme(
-        self, g: Callable[[npt.NDArray], npt.NDArray]
+        self, base: Callable[[npt.NDArray], npt.NDArray], sign: float
     ) -> npt.NDArray | None:
-        """The place in the piece at which ``g``, a function of the
-        parameters that rises or falls in one of the shapes all the way, is
-        highest; ``None`` where that is not settled here."""
+        """The place in the piece at which ``sign`` times ``base``, a
+        function of the parameters that rises or falls in one of the shapes
+        all the way, is highest; ``None`` where that is not settled here."""
+
+        def g(p: npt.NDArray) -> npt.NDArray:
+            return sign * base(p)
+
         values = np.asarray(g(self.points), dtype=float)
         if not np.all(np.isfinite(values)):
             return None
@@ -494,6 +606,19 @@ class Region:
         rest = [k for k in range(high.size) if k not in starts]
         rivals.append(float(high[rest].max(initial=-np.inf)))
         reached, u = max(found, key=lambda each: each[0])
+        close = reached - _GRID_MISSES * abs(reached - float(of(self.at)))
+        if self.spread_of[0] is not base:
+            self.spread_of = base, self._spread_of(base)
+        others = self._thin(self.spread_of[1], sign, close)
+        if others is None:
+            return None
+        for start in others:
+            solved = self.solve(of, start, self.free)
+            if solved is not None and self._within(solved):
+                rivals.append(float(of(solved)))
+            elif not self._edges(start):
+                # (at an edge the points there decide)
+                return None
         for held, points in self.on_edges:
             most = self._most_on_edge(g, of, held, points, reached)
             if most is None:
@@ -604,13 +729,18 @@ def _made(model: Any, crit: float) -> tuple[Region, Any] | None:
         or not np.all(n > 0)
     ):
         return None
-    sample = Sample(x, n)
-    if not (params[2] < sample.first and params[3] > sample.last):
+    # In units of the data's range, from the first of them
+    first, spread = float(x.min()), float(np.ptp(x))
+    if not (params[2] < first and params[3] > first + spread):
         return None
+    below, above = first - params[2], params[3] - float(x.max())
+    sample = Sample((x - first) / spread, n)
     # At a peak both shapes are above 1 (Theorem 3), and the slopes are 0
-    at = sample.of(params)
+    at = np.log([params[0], params[1], below / spread, above / spread])
     free = [i for i in range(4) if i not in held]
     value, slopes = sample.slope(at)
+    units = sample.total * float(np.log(spread))
+    value -= units
     if (len(held) == 0 and not np.all(params[:2] > 1.0)) or np.max(
         np.abs(slopes[free])
     ) > 1e-2:
@@ -621,14 +751,14 @@ def _made(model: Any, crit: float) -> tuple[Region, Any] | None:
     ):
         return None
     ridges = searches._lr_ridges()
-    nearest = [1e-12 * sample.spread, 1e-12 * sample.spread]
+    nearest = [1e-12, 1e-12]
     if 2 in ridges:
-        nearest[0] = sample.first - ridges[2][0]
+        nearest[0] = (first - ridges[2][0]) / spread
     if 3 in ridges:
-        nearest[1] = ridges[3][0] - sample.last
+        nearest[1] = (ridges[3][0] - float(x.max())) / spread
     if not min(nearest) > 0:
         return None
-    level = -nll - 0.5 * crit
+    level = units - nll - 0.5 * crit
     return (
         Region(sample, at, level, held, (nearest[0], nearest[1])),
         searches,
@@ -661,7 +791,8 @@ def extremes(
     if kept[key] is None or not kept[key][0].ok:
         return out
     region = kept[key][0]
-    first, last = region.sample.first, region.sample.last
+    x = np.asarray(data.x_o, dtype=float)
+    first, spread = float(x.min()), float(np.ptp(x))
     turned = kind in ("ff", "F", "Hf")
     if kind == "param":
         tops = [top for _, top in kept[key][1]._lr_ridges().values()]
@@ -676,8 +807,8 @@ def extremes(
             if not 0.0 < v < 1.0:
                 continue
             g = _quantile(float(v))
-        elif first < v < last:
-            g = _log_odds(float(v))
+        elif first < v < float(x.max()):
+            g = _log_odds((float(v) - first) / spread)
         else:
             continue
         ends = [np.nan, np.nan]
@@ -685,12 +816,14 @@ def extremes(
             if not want[1 - side if turned else side]:
                 continue
             with np.errstate(all="ignore"):
-                u = region.extreme(lambda p, s=sign, g=g: s * g(p))
+                u = region.extreme(g, sign)
                 if u is None:
                     break
                 value = float(g(region.sample.params(u)))
             if kind == "param" and v < 2:
                 value = float(np.exp(value))
+            elif kind in ("param", "qf"):
+                value = first + spread * value
             elif kind in _FROM_ODDS:
                 value = float(_FROM_ODDS[kind](value))
             ends[1 - side if turned else side] = value

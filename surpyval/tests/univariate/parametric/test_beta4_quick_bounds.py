@@ -150,3 +150,14 @@ def test_a_thin_part_of_the_region_is_not_missed():
     at = [np.quantile(x, 0.9)]
     found = region.extremes(model, "sf", at, 2.7, (True, True))
     assert np.isnan(found).all()
+
+
+@pytest.mark.parametrize("scale", [1e-6, 1e6])
+def test_the_same_in_any_units(scale):
+    x = lives(8, 40, (3, 4))
+    both = (True, True)
+    model = sp.Beta4.fit(x, fixed={"b": 10.5})
+    want = region.extremes(model, "qf", [0.1, 0.5], CRIT, both)
+    model = sp.Beta4.fit(scale * x, fixed={"b": 10.5 * scale})
+    found = region.extremes(model, "qf", [0.1, 0.5], CRIT, both)
+    np.testing.assert_allclose(found / scale, want, rtol=1e-8)
