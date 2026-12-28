@@ -1253,3 +1253,70 @@ def test_an_ordinary_peak_is_looked_for_beside_a_failure_at_once(
     steps = np.array(np.meshgrid(*[[-1, 0, 1]] * 3)).reshape(3, -1).T
     for step in steps[np.any(steps != 0, axis=1)]:
         assert log_likelihood(*(peak * np.exp(0.02 * step))) < value
+
+
+@pytest.mark.parametrize("scale", [1e-3, 1.0, 1.0 / 0.00158, 1e3])
+def test_simultaneous_failure_peak_is_unit_invariant(scale):
+    # Issue #2489: item 0 fails twice at the same instant, so every start can
+    # dive to -inf in a small time unit; _multistart must hand off to
+    # _judge_maximum, and _aged_starts must skip the zero-length row (x == tl)
+    # so the ordinary peak is recovered in every time unit.
+    x = np.array(
+        [
+            0.00189442,
+            0.00500702,
+            0.00500702,
+            0.00589656,
+            0.00792212,
+            0.0092035,
+            0.00928882,
+            0.0099303,
+            0.00121818,
+            0.00139356,
+            0.00140936,
+            0.00386784,
+            0.00391682,
+            0.00535778,
+            0.00761718,
+            0.00242372,
+            0.00343334,
+            0.00577174,
+        ]
+    )
+    i = [0] * 8 + [1] * 7 + [2] * 3
+    c = [0] * 17 + [1]
+
+    with pytest.warns(UserWarning, match="A local maximum"):
+        model = GeneralizedRenewal.fit(x * scale, i=i, c=c, kijima="i")
+    assert model.maximum == "local maximum"
+    assert model.maximum_exists is False
+    assert model.params[0] == pytest.approx(0.553255, abs=1e-4)
+    assert model.params[1] / scale == pytest.approx(0.00225675, rel=1e-4)
+    assert model.params[2] == pytest.approx(1.558401, abs=1e-4)
+
+
+@pytest.mark.parametrize("scale", [1e-3, 1.0, 1e3])
+@pytest.mark.parametrize(
+    "items",
+    [
+        [
+            [0.326, 0.326, 3.786, 4.111],
+            [0.087, 2.492, 2.836, 3.414],
+            [1.975, 4.346],
+        ],
+        [
+            [0.716, 0.716],
+            [0.13, 1.251, 1.838, 4.486],
+            [1.486, 1.672, 1.832, 9.403],
+        ],
+    ],
+)
+def test_a_refit_that_ends_at_an_infinite_likelihood_is_left_out(items, scale):
+    """The first item fails twice at one instant, and no ordinary peak is
+    found. A bootstrap's refit (``fit_anyway``) of such data has no estimates:
+    it is refused, and so counted, and not kept where its search stopped."""
+    x = np.concatenate([[*ages, ages[-1] + 0.5] for ages in items]) * scale
+    i = np.repeat(range(3), [len(ages) + 1 for ages in items])
+    c = np.concatenate([[0] * len(ages) + [1] for ages in items])
+    with fit_anyway(), pytest.raises(NoFiniteMaximumError, match="no maximum"):
+        GeneralizedRenewal.fit(x, i=i, c=c, kijima="i")
