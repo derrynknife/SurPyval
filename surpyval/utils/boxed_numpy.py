@@ -35,6 +35,12 @@ _PLAIN = frozenset({_numpy.ndarray, _numpy.float64, _numpy.bool_})
 _NO_LIST = _PLAIN | {float, int, bool}
 
 
+def _said_of(name: str) -> str:
+    """What a function here says of itself. (Numpy's own text would be read
+    as this module's, its examples as ours.)"""
+    return f"``autograd.numpy.{name}``; see the module and ``numpy.{name}``."
+
+
 def _quick(primitive: Callable[..., Any]) -> Callable[..., Any]:
     """The primitive of autograd, called only for a box."""
     plain = primitive.fun  # type: ignore[attr-defined]
@@ -46,7 +52,7 @@ def _quick(primitive: Callable[..., Any]) -> Callable[..., Any]:
         return plain(*args, **kwargs)
 
     function.__name__ = function.__qualname__ = primitive.__name__
-    function.__doc__ = primitive.__doc__
+    function.__doc__ = _said_of(primitive.__name__)
     # (what a primitive says of itself: ``parametric_fitter._unwrapped``)
     function.fun = plain  # type: ignore[attr-defined]
     function._is_autograd_primitive = True  # type: ignore[attr-defined]
@@ -64,7 +70,7 @@ def _quick_shape(primitive: Callable[..., Any], plain: Any) -> Any:
         return plain(*args, **kwargs)
 
     function.__name__ = function.__qualname__ = primitive.__name__
-    function.__doc__ = primitive.__doc__
+    function.__doc__ = _said_of(primitive.__name__)
     function._is_primitive = True  # type: ignore[attr-defined]
     return function
 
@@ -95,7 +101,7 @@ def _names() -> dict[str, Any]:
                 value.__closure__,
             )
             out.__kwdefaults__ = value.__kwdefaults__
-            out.__doc__ = value.__doc__
+            out.__doc__ = _said_of(value.__name__)
         made[id(value)] = out
         return out
 
@@ -125,7 +131,7 @@ def _quick_where(own: Callable[..., Any]) -> Callable[..., Any]:
         return own(condition, *args, **kwargs)
 
     function.__name__ = function.__qualname__ = "where"
-    function.__doc__ = own.__doc__
+    function.__doc__ = _said_of(own.__name__)
     return function
 
 
@@ -140,7 +146,7 @@ def _quick_array(own: Callable[..., Any]) -> Callable[..., Any]:
         return own(A, *args, **kwargs)
 
     function.__name__ = function.__qualname__ = "array"
-    function.__doc__ = own.__doc__
+    function.__doc__ = _said_of(own.__name__)
     return function
 
 

@@ -2,6 +2,8 @@
 arguments gives what that gives, to the last bit and of the same type, and
 its derivatives."""
 
+import doctest
+
 import autograd
 import autograd.numpy as anp
 import numpy as np
@@ -94,3 +96,8 @@ def test_a_formula_runs_untraced_through_its_helpers(monkeypatch):
     for name in ("sf", "ff", "df", "hf", "Hf", "log_df", "log_sf", "log_ff"):
         getattr(Weibull, name)(X, 3.0, 2.0)
     assert not looked
+
+
+def test_no_example_of_numpys_is_collected_as_the_packages():
+    found = doctest.DocTestFinder().find(quick)
+    assert not any(test.examples for test in found)
