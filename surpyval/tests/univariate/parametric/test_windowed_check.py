@@ -482,7 +482,7 @@ def test_a_proof_stops_at_its_count_of_work(name, monkeypatch):
 
 def test_a_large_birnbaum_saunders_still_has_its_proof(monkeypatch):
     # (3,000 units that came late take 40.4 million boxes times rows, each
-    # less long than a Gamma's: the next test. 1,500 of a Beta take 19)
+    # less long than a Gamma's: the next test. 1,500 of a Beta can take 44)
     given = []
     at_most = wc.at_most
 
@@ -496,7 +496,7 @@ def test_a_large_birnbaum_saunders_still_has_its_proof(monkeypatch):
         model = getattr(sp, name).fit(x, tl=x / 3)
         assert wc.check_in_windows(model).status == "proven"
     gamma, birnbaum_saunders, beta = given
-    assert birnbaum_saunders > 2 * 40.4e6 > gamma > beta > 19e6
+    assert birnbaum_saunders > 2 * 40.4e6 and beta > 44e6 > gamma
 
 
 @pytest.mark.slow

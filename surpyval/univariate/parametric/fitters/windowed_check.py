@@ -229,12 +229,14 @@ def theorem_of_none(dist: Any, data: Any, hr: float = 1.0) -> str:
     return theorem(f"Theorem {number if hr == 1 else '21'}")
 
 
-#: The most work for a proof, in boxes times different rows: a minute or two
+#: The most work for a proof, in boxes times different rows: up to three
+#: minutes
 _WORK = 40_000_000
-#: and that many times as much for the families whose boxes take longer or
-#: less long each (a Beta has 0.3 million of these a second, a Gamma and an
-#: InverseGaussian 1 to 1.3, a BirnbaumSaunders 1.2 to 1.5).
-_TIMES = {"Beta_": 0.6, "BirnbaumSaunders_": 2.25}
+#: and that many times as much for the families whose proofs end within it on
+#: larger samples: 1,500 units of a Beta, 7,000 of a BirnbaumSaunders. (A Beta
+#: has 0.3 million of these a second, a Gamma and an InverseGaussian 1 to 1.3,
+#: a BirnbaumSaunders 1.2 to 1.5.)
+_TIMES = {"Beta_": 1.25, "BirnbaumSaunders_": 2.25}
 
 
 def check_in_windows(model: Any) -> MaximumCheck:
