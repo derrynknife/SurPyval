@@ -811,6 +811,8 @@ class Centring:
     raw: "SurpyvalData | None" = None
     #: The units, where ``raw`` holds stretches of their lives.
     units: "SurpyvalData | None" = None
+    #: Whether ``e^(beta'Z)`` multiplies the odds (:meth:`_odds_are_lost`).
+    odds: bool = False
 
     def __init__(
         self,
@@ -856,7 +858,9 @@ class Centring:
         mean = covariate_center(Z, n)
         if not np.all(np.isfinite(mean)) or not np.any(mean):
             return None
-        return cls(mean, fitter.k_dist, move, moved)
+        planned = cls(mean, fitter.k_dist, move, moved)
+        planned.odds = kind == PROPORTIONAL_ODDS
+        return planned
 
     @property
     def maps_back(self) -> bool:
@@ -877,6 +881,18 @@ class Centring:
     def from_origin(self, params: Any) -> Any:
         """The parameters with the baseline at Z = 0 moved to the centre."""
         return self._shifted(params, -1.0)
+
+    def _odds_are_lost(self, params: npt.NDArray) -> bool:
+        """Whether ``e^(beta'Z)`` is outside the normal range of a double at
+        some row of the data as given, for a model that multiplies the odds
+        by it. Such a baseline is not reported at ``Z = 0``: its functions
+        take ``e^(beta'Z)`` from its log there, and not all that is made of
+        them does (the draws of some baselines, the bounds)."""
+        if not self.odds or self.raw is None:
+            return False
+        limits = np.finfo(float)
+        phi = np.exp(np.dot(self.raw.Z, params[self.k_dist :]))
+        return not np.all((phi >= limits.tiny) & (phi <= limits.max))
 
     def finish(
         self,
@@ -948,7 +964,11 @@ class Centring:
                 )
             else:
                 ll_0 = float(raw_neg_ll(*params_0))
-                if not (
+                # (a fit that ran off is told as that, and has no values)
+                lost = not (runaway or baseline) and self._odds_are_lost(
+                    params_0
+                )
+                if lost or not (
                     np.isfinite(ll_0)
                     and abs(ll_0 - neg_ll_c) <= 1e-8 * max(1.0, abs(neg_ll_c))
                 ):

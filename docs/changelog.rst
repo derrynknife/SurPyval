@@ -858,6 +858,16 @@ v0.37 (unreleased)
   coefficients are not searched again (#2400).
 - Where a fit leaves a lower peak in this way, the peak is kept in ``model.other_peaks``,
   and a warning tells of it if it is close (#2400).
+- **A proportional odds model with a covariate far from 0**, so far that ``exp(beta'Z)`` is
+  beyond the range of a float, gives its predictions: ``sf``, ``ff``, ``df`` and ``hf`` were
+  ``nan`` or wrong, the mean and the quantiles along a covariate path (``mean_tvc``,
+  ``qf_tvc``) infinite or 0. ``random`` is right too where the baseline is a ``Weibull``,
+  ``Exponential``, ``Gumbel``, ``Logistic`` or ``LogLogistic``; with other baselines its
+  draws there are 0, infinity or all the same, and ``qf`` is 0 with a ``LogNormal`` or
+  ``Gamma`` baseline far on the lower side. Center the covariates (``center=True``) to stay
+  clear of this.
+- ``ParametricCompetingRisksRegression`` with left-censored or interval rows no longer stops
+  with "Singular matrix" on some processors where a covariate makes no difference (#2475).
 
 v0.36 (27 December 2026)
 ------------------------

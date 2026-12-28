@@ -30,7 +30,11 @@ import surpyval as sp
 from surpyval.serialisation import required_schema
 from surpyval.tests._helpers import no_warnings
 from surpyval.univariate.regression import StepSchedule
-from surpyval.univariate.regression._fit_skeleton import ORIGIN_MAPS, Centring
+from surpyval.univariate.regression._fit_skeleton import (
+    ORIGIN_MAPS,
+    BaselineAtOriginError,
+    Centring,
+)
 
 OFFSETS = [0.0, 300.0, 2000.0, 1e5]
 TIMES = np.array([0.5, 2.0, 5.0, 10.0, 20.0])
@@ -222,6 +226,28 @@ def test_by_default_a_baseline_that_cannot_be_represented_is_refused(
     x, Z, c = _data()
     with pytest.raises(ValueError, match="center=True"):
         getattr(sp, name).fit(x, Z + _shift(offset), c=c)
+
+
+@pytest.mark.parametrize("offset", [2000.0, -2000.0])
+@pytest.mark.parametrize("route", ["spline", "fit_tvc", "causes"])
+def test_odds_out_of_range_are_refused_by_every_route(route, offset):
+    # A baseline at Z = 0 is not reported where e^(beta'Z) is out of the
+    # doubles' range at the covariates as given, also not where the
+    # likelihood, from the logs, is known: not all of the model's functions
+    # are (the spline's draws)
+    x, Z, c = _data()
+    Z = Z + _shift(offset)
+    with pytest.raises(BaselineAtOriginError, match="center=True"):
+        if route == "spline":
+            sp.RoystonParmarPO.fit(x, Z, c=c)
+        elif route == "fit_tvc":
+            i = np.arange(x.size)
+            sp.LogisticPO.fit_tvc(i, np.zeros(x.size), x, c, Z)
+        else:
+            e = np.where(c == 1, None, np.where(np.arange(x.size) % 2, 1, 2))
+            sp.ParametricCompetingRisksRegression.fit(
+                x, Z, e, c=c, model=sp.LogisticPO
+            )
 
 
 @pytest.mark.parametrize("offset", [2000.0, 1e5])
