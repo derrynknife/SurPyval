@@ -184,6 +184,8 @@ Between smooth formulas both parts are off by the square of the triangle's size.
 
 (d) Let :math:`P` be a point of the triangle but its corner :math:`(0, 0)`, and :math:`Q` the one where its ray meets :math:`P_1 P_2`. By (a) the units of :math:`G` add at :math:`P` what they add at :math:`Q`, at most :math:`g(Q)`, with :math:`g` the sum in (4) of :math:`G`, a convex function between :math:`P_1` and :math:`P_2`. Those of :math:`H` add at most :math:`h(P)`, with :math:`h` the sum of :math:`H`, which is convex on the triangle: at most the larger of :math:`h(Q)` and :math:`h_0`. In the first case :math:`g + h` is convex between :math:`P_1` and :math:`P_2`, so that :math:`g(Q) + h(Q) \le \max(g_1 + h_1, g_2 + h_2)`. In the second the sum is at most :math:`g(Q) + h_0 \le \max(g_1, g_2) + h_0`. A unit in neither set adds at most 0. :math:`\blacksquare`
 
+*Between two ends.* On a box with :math:`b_1 \le b \le b_2` an :math:`e_i` or :math:`r_i` that is :math:`b_2` or more is as good as none: (1) gives the same :math:`N_i` and :math:`D_i` with :math:`\infty` in its place. If no :math:`e_i` and no :math:`r_i` lies between :math:`b_1` and :math:`b_2`, then after this change all finite ones are :math:`b_1` or less. So Theorem 8 (a) and (d) hold with :math:`b_1` for :math:`B`, over the triangle with the corners :math:`(0, 0)` and the points of :math:`(a_1, b_1)` and :math:`(a_2, b_1)`, which holds the box. The mirror image is for :math:`a`.
+
 Where a figure has the whole side :math:`u = 0`, the units with a finite :math:`r_i` are bounded by rays from :math:`(0, 0)`, those with a finite :math:`t_i` by rays from :math:`(0, 1)`, and those with both are constants, with one maximum for each kind, by the last sentence of Theorem 7.
 
 **The search.** Begin with the four parts cut into triangles or boxes. Keep the best value :math:`L^*` of any point looked at. Drop each triangle whose ceiling is below :math:`L^* + \epsilon`, and halve the others, a triangle at a corner of :math:`T` by its angle there or by its reach. If none is left, :math:`L^*` is within :math:`\epsilon` of the best there is, by Theorems 7 and 8: no law has more. If those that are left all lie next to :math:`u = 0`, no law was found that is better than the limits there.
@@ -197,3 +199,28 @@ Where a figure has the whole side :math:`u = 0`, the units with a finite :math:`
 *Proof.* Where the formulas hold the second slopes of :math:`L` are :math:`- \sum w_i \nu_i \nu_i' / N_i^2 + \sum w_i \delta_i \delta_i' / D_i^2`, at most the matrix above. A unit left out has a concave :math:`\log N_i`. :math:`\blacksquare`
 
 So a small set about the best point is dropped at once, once the slope at that point is nearly 0, or points out of :math:`T`.
+
+*At a limit.* Let :math:`P^*` be a corner of :math:`K` at which a range has :math:`N_i = D_i = 0`, as one with :math:`e_i = r_i = \alpha` has at :math:`a = \alpha`, and let its chance :math:`N_i / D_i` go to 1 there. It adds at most 0 on :math:`K`, and 0 in the limit at :math:`P^*`. So leave it out of both sums and of :math:`L`. The bound by the others, with their value and their slope at :math:`P^*`, is one for all.
+
+No best answer
+--------------
+
+The search shows with a ceiling below :math:`L^*` on all the parts next to a limit that :math:`L^* \ge \Lambda`, so that there is a best answer, by Theorem 5. That there is none is shown so:
+
+**Theorem 10.** *Let* :math:`\alpha < \beta`, *and let no unit have failed at a known age* :math:`x_i = \alpha = r_i`.
+
+*(a) Let every unit with* :math:`r_i = \infty` *be still running, and one of them have* :math:`s_i > \alpha`. *Then every law with* :math:`b \ge B` *is below the limit of* :math:`L` *for* :math:`b \to \infty` *with its own* :math:`a`.
+
+*(b) Let some range have* :math:`e_i = r_i = \alpha`. *On a box with* :math:`a_1 \le a < a_2 = \alpha` *let*
+
+.. math:: \sum_{t_i \le a_1} \frac{w_i}{\max |W_i|_{ab}} > \sum_{\text{ranges}, \; s_i < \alpha} \frac{w_i}{\min |S_i|_{ab}} ,
+
+*with the greatest and the least over the box, and the ranges with* :math:`e_i = r_i = \alpha` *in neither sum. Then every law in it is below the limit of* :math:`L` *for* :math:`a \to \alpha` *with its own* :math:`b`.
+
+*(c) If (a), (b) or a mirror image of theirs holds for a part of the laws, and all others are below some value that* :math:`L` *has as a limit of one of the three kinds, there is no best answer.*
+
+*Proof.* (a) Hold :math:`a` and let :math:`b \ge B` rise. A unit still running with :math:`r_i = \infty` adds :math:`w_i \log (b - \max(a, s_i)) - w_i \log (b - \max(a, t_i))`, which does not fall, as :math:`t_i < s_i`. It rises strictly where :math:`s_i > \alpha \ge a`. The others have :math:`r_i \le B` and do not depend on :math:`b`.
+
+(b) Hold :math:`b`. For a range with :math:`e_i = r_i = \alpha` the chance is :math:`(\alpha - \max(a, s_i)) / (\alpha - \max(a, t_i))`, which does not fall as :math:`a` rises. Of the others, :math:`- w_i \log |W_i|_{ab}` rises with the slope :math:`w_i / |W_i|_{ab}` where :math:`t_i < a`, and stays elsewhere. A range adds :math:`w_i \log |S_i|_{ab}`, with the slope :math:`- w_i / |S_i|_{ab}` where :math:`s_i < a` and 0 elsewhere. A known age adds nothing to the slope but by its window. So :math:`L` rises strictly in :math:`a`, up to :math:`\alpha`.
+
+(c) No law has :math:`L \ge \Lambda`: each is below a limit of :math:`L`. So Theorem 5 says that there is no best answer. :math:`\blacksquare`
