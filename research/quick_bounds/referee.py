@@ -27,15 +27,18 @@ that is there (``th``) and ``exact`` works out its deviance in 40 digits by
 other formulas: a member whose deviance is under the critical value proves that
 the region gets that far, so "short" is never a matter of this search alone.
 
-**The verdict** on a bound ``b`` (``judge``): ``right`` within 0.1% of the end
-(of its distance from the estimate if that is larger, for a target that can be
-negative); ``short`` if values between it and the end are allowed all the way;
-``wide`` if the profile at ``b`` is over the critical value; ``open where an end`` and ``end where none`` where one
-says that there is no end and the other gives one (``far where none``: a number more
-than exp(12) times the estimate, or less than exp(-12) of it, where there is no
-end). ``gap`` is said of a bound
-beyond the first end that is allowed itself: the region's values there are a
-second range.
+**The verdict** on a bound ``b`` (``judge``):
+
+- ``right``: within 0.1% of the end (of its distance from the estimate if that
+  is larger, for a target that can be negative);
+- ``short``: the values between it and the end are allowed all the way;
+  ``right (a gap)``: some between them are not, and it is where they begin;
+- ``wide``: the profile at ``b`` is over the critical value; ``gap``: it is
+  not, but values nearer to the estimate are not allowed;
+- ``open where an end``, ``end where none``, and ``far where none`` for a
+  number more than exp(12) times the estimate (or less than exp(-12) of it)
+  where there is no end;
+- ``fit rejected``: the estimate itself is not allowed at the level.
 """
 
 from __future__ import annotations
@@ -314,7 +317,7 @@ class Referee:
         """About the best point, by smaller and smaller clouds, and Newton's
         steps from the best of them."""
         rng = np.random.default_rng(self.seed)
-        best, value = u[0].copy(), at[0]
+        best = u[0].copy()
         starts = []
         for size in (1.0, 0.3, 0.1, 0.03):
             cloud = best + size * rng.normal(size=(24, len(best)))

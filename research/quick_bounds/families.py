@@ -5,7 +5,7 @@ A family works on rows of natural parameters ``th`` (rows by parameters, in
 SurPyval's order) and gives ``logs(th, x)``: the logs of the density, of the
 survival and of the distribution function at the times ``x``, rows by times.
 ``place`` puts a target (a parameter, the survival at a time, a quantile) at a
-value and leaves the rest to unbounded coordinates ``v``, so that a profile is a
+value and leaves the rest to unbounded coordinates, so that a profile is a
 search without constraints. ``exact`` is the log-likelihood of one row in 40
 digits, by mpmath, from other formulas.
 """
@@ -28,7 +28,6 @@ from scipy.special import (
     gammaln,
     log_ndtr,
     ndtri,
-    ndtri_exp,
 )
 
 L2PI = math.log(2 * math.pi)

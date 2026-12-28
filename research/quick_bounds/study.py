@@ -120,7 +120,6 @@ def draw(i):
         x = np.asarray(qf(lo + (hi - lo) * u), float)
         c = np.zeros(n, int)
         xr = None
-        times = None
         if kind in ("right", "mixed", "entry"):
             end = np.quantile(x, rng.uniform(0.4, 1.0))
             c = (x > end).astype(int)
