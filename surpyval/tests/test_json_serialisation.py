@@ -21,6 +21,7 @@ method of the restored model with the original's.
 
 import contextlib
 import copy
+import dataclasses
 import functools
 import hashlib
 import inspect
@@ -1280,6 +1281,7 @@ class _Refits:
         self.given = None
         self.first = None
         self.in_a_method = False
+        self.all_made = False
 
     @contextlib.contextmanager
     def of_a_call(self):
@@ -1308,7 +1310,7 @@ class _Refits:
                 return fit(*args, **kwargs)
             given = pickle.dumps((args, sorted(kwargs.items())))
             self.given.append(hashlib.sha256(given).hexdigest())
-            if self.first is None:
+            if self.first is None or self.all_made:
                 self.in_a_method = False
                 try:
                     self.first = fit(*args, **kwargs)
@@ -1328,7 +1330,9 @@ def _refits_by_what_they_are_given():
     tests by simulation as the original is, at one seed. That each of their
     refits is the original's too needs no second search, nor a first: the
     samples, the options and the start that each is given say so, bit for
-    bit, and ``_call`` gives them with the answer. One refit a call is made.
+    bit, and ``_call`` gives them with the answer. One refit a call is made,
+    but for the case ``parametric``, which makes them all, of each kind
+    (``test_json_round_trip_reproduces_every_public_method``).
     (1,000 of the offset Weibull's ``coverage_check`` were made three times
     over, 999 of the renewal regression's ``cramer_von_mises`` twice.)
 
@@ -1338,12 +1342,14 @@ def _refits_by_what_they_are_given():
     from surpyval.recurrent import ProportionalIntensityARA, diagnostics
     from surpyval.recurrent.renewal import _posterior_counts
     from surpyval.univariate import _refit_bounds
-    from surpyval.univariate.parametric import _coverage_check
+    from surpyval.univariate.parametric import _bootstrap, _coverage_check
     from surpyval.univariate.parametric.optimised_fit import OptimisedFitMixin
 
     makers = (
         (_coverage_check, "_replicate"),
         (_refit_bounds, "bootstrap_draws"),
+        (_bootstrap, "bootstrap_draws"),
+        (_bootstrap, "kept_jackknife_fits"),
         (diagnostics, "_cvm_pvalue"),
         (univariate, "bootstrap"),
     )
@@ -1599,7 +1605,14 @@ def _same(a, b):
         # diagnose(): the whole report (its rows, advice and notes), not
         # only that one came back
         return _same(a.to_dict(), b.to_dict())
-    # other objects (fitted sub-models, result records): same type
+    record = dataclasses.is_dataclass(a) and type(b) is type(a)
+    if record and type(a).__name__ != "MaximumCheck":
+        # a result record: every field, but how long it took. (A maximum
+        # check says of a model saved without its data that it cannot tell
+        # all that it could with them.)
+        fields = [f.name for f in dataclasses.fields(a) if f.name != "seconds"]
+        return all(_same(getattr(a, k), getattr(b, k)) for k in fields)
+    # other objects (fitted sub-models, other result records): same type
     return type(a) is type(b)
 
 
@@ -1684,8 +1697,13 @@ _EVERY_METHOD_WITH_DATA = (
 def test_json_round_trip_reproduces_every_public_method(
     name, models, monkeypatch
 ):
-    if name == "parametric":
+    in_full = name == "parametric"
+    if in_full:
+        # The case whose refits are all made, and whose ranking is of every
+        # distribution: a coverage check and a goodness-of-fit test by
+        # simulation among its methods, and the bootstrap's bounds below
         monkeypatch.setitem(_RANKED, "include", None)
+        monkeypatch.setattr(_REFITS, "all_made", True)
     model = models[name]
     expected = {}
     if name in _EVERY_METHOD_WITH_DATA:
@@ -1708,6 +1726,16 @@ def test_json_round_trip_reproduces_every_public_method(
         # ``diagnose`` included, on another xdist worker.)
         strict = kind == "with_data" and name in _EVERY_METHOD_WITH_DATA
         assert _compare_every_method(model, restored, expected, strict) > 0
+        if in_full and strict:
+            for seed, method in enumerate(("bootstrap", "bca")):
+                # (a seed each: a model keeps the refits of one it has drawn)
+                kwargs = dict(method=method, n_boot=200, random_state=seed)
+                got, want = (
+                    _call(functools.partial(m.cb, _T, **kwargs), ())
+                    for m in (restored, model)
+                )
+                assert len(want[1]) >= 200, method
+                assert _same(want, got), method
 
 
 # -- old dictionaries (NaN/Infinity literals) still load ----------------------
