@@ -369,12 +369,14 @@ class _Mine(type(surv.Weibull)):  # type: ignore[misc]
 
 
 X = [3.0, 4.0, 5.0, 6.0, 8.0, 9.0, 11.0]
+#: Ages whose likelihood has a peak with an offset (X has none, and is refused)
+PEAKED = [13.0, 14.0, 15.0, 15.5, 16.0, 16.5, 17.0, 18.0, 19.0, 21.0]
 
 
 @pytest.mark.parametrize(
     "fit",
     [
-        lambda: surv.Weibull.fit(X, offset=True),
+        lambda: surv.Weibull.fit(PEAKED, offset=True),
         lambda: surv.Weibull.fit(
             X + [30.0] * 3, c=[0] * 7 + [1] * 3, lfp=True
         ),
