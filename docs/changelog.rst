@@ -514,6 +514,16 @@ v0.37 (unreleased)
   again: with 100,000 units, ``sf`` of a ``Weibull`` at 50 times takes about 0.09 s, where
   the direct bounds alone took 0.66 s. From 10,000 different rows of data on, without
   covariates and without failures known only between two times (#2497).
+- **Likelihood-ratio bounds that are searched for are found faster, with the same values to
+  the last bit:** the searches work out the likelihoods of a slope as one array calculation,
+  and not one after the other. One ``param_cb`` of a ``WeibullDistributional`` fit to 30
+  units took 13.1 s and takes 2.2 s, one of a ``WeibullMixtureCure`` fit to 60 units 14.7 s
+  and 2.5 s. It holds for most continuous distributions, also with an offset or a limited
+  failure population, and for the ``Distributional``, ``MixtureCure``,
+  ``PromotionTimeCure``, proportional hazards and accelerated failure time regressions, on
+  failures and units still running (units found failed as well without covariates), and for
+  regressions with late entry. Bounds on intervals, right-truncated data and frailty models
+  take the time they took, as do samples of more than 10,000 units (#2521).
 - **Likelihood-ratio bounds of joint models and of repair processes take less time**, and no
   bound changes. ``cb`` of a joint model looks 5 to 7 times less often at the function that
   it bounds: one bound on a cumulative incidence takes 36 s where it took 86 s. Bounds on a
