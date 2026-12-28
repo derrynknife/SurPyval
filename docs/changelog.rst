@@ -222,7 +222,14 @@ v0.37 (unreleased)
   in place of 7e27, with a lower log-likelihood (-45.99 for -44.54), as the higher one
   belongs to a limit that no model reaches. Such a fit has no ``repair_test()``, no
   likelihood-ratio bound, and no interval for a ``q`` or ``rho`` at the end of its range.
-  Wald and bootstrap bounds are as before.
+  Wald bounds are as before. A bootstrap's refits are kept at such a peak too, so its
+  bounds can be narrower where many of them had run off.
+- **A bootstrap counts the refits that are not at the highest point**, for the repair
+  models and others whose refits tell of a better fit (not distributions and their
+  regressions). The warning about the refits says how many were kept at an ordinary peak
+  although a better fit is known ("10 at an ordinary peak that is not the highest point of
+  the likelihood, kept"), and to treat the bounds as rough, from the same share on as for
+  refits at an unverified maximum. No bound changes by this.
 - **More reliability growth data that are proven to have no best answer are refused**,
   with a ``NoFiniteMaximumError`` that says why: a ``LittlewoodVerrall`` of gaps that
   shrink to nothing where the test ended at a failure, or no more scattered than
