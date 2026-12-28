@@ -313,9 +313,14 @@ def test_no_member_is_beyond_what_the_page_allows(name, depth):
         assert np.max(members @ v) <= v @ x[0] + gap / by + 1e-9
         # (as the steps ask it, in the direction they would look in)
         v = -slope + 0.3 * rng.normal(size=(1, 2))
-        gap, _ = region._beyond(
+        gap, by = region._beyond(
             about, v, x, inside[None], np.array([value]), slope
         )
+        # (Theorem 2 written out once more)
+        rest = slope + by * v
+        said = value + depth + region._most(about, rest)[0] - rest[0] @ x[0]
+        said = said / by[0] + v[0] @ (x[0] - inside)
+        assert gap[0] == pytest.approx(said, rel=1e-9, abs=1e-9)
         assert np.max((members - inside) @ v[0]) <= gap[0] + 1e-9
         v = v[0]
         # The time (q - m . x) / b, from the member inside
