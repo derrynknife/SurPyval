@@ -7,14 +7,22 @@ name: failed night
 #
 # A workflow of its own, not a job of actions.yml: such a job would be skipped
 # on the release run, and publish.yml asks a pass of every job of that run.
-# GitHub starts it, from the default branch's copy as with the schedule, when
-# a run of actions.yml has ended, however it ended. It goes on for a scheduled
-# run that did not succeed: one whose job ran into its time limit has the
-# conclusion "cancelled" (the night of 26 December 2026). A night that a newer
-# one replaced before it began has no job, and the script then tells nothing.
+# GitHub starts it when a run of actions.yml has ended, and, as with the
+# schedule, from the default branch's copy: it works from the release that
+# brings it to ``main``.
 #
-# The one workflow that may write issues. It installs nothing and runs no code
-# of the package or of ``dev``: the script is the default branch's.
+# It goes on for a scheduled run of this repository that failed or was
+# stopped. A job that runs into its time limit has the conclusion
+# "cancelled", and so has its run if no other job failed (the night of 26
+# December 2026); a run stopped by hand looks the same, so that is told of
+# too, and the text says that it may be either. A night that a newer one
+# replaced before it began is "cancelled" with no job, and the script then
+# tells nothing; one that has begun is never replaced (``concurrency`` in
+# actions.yml).
+#
+# It checks out the default branch, never the commit that was tested, runs no
+# code of the package and takes no artifact: the names of the tests come from
+# the jobs' logs, and reach ``gh`` in a file.
 #
 # By hand (Actions -> failed night -> Run workflow, with the number of a run
 # from its address) it tells of that run: to try it, or for a night it missed.
@@ -29,7 +37,10 @@ on:
         required: true
         type: string
 
-permissions: {}
+permissions:
+  contents: read
+  actions: read
+  issues: write
 
 jobs:
   tell:
@@ -37,16 +48,16 @@ jobs:
       github.repository == 'derrynknife/SurPyval'
       && (github.event_name == 'workflow_dispatch'
       || (github.event.workflow_run.event == 'schedule'
-      && github.event.workflow_run.conclusion != 'success'))
+      && github.event.workflow_run.head_repository.full_name
+      == github.repository
+      && contains(fromJSON('["failure", "timed_out", "cancelled"]'),
+      github.event.workflow_run.conclusion)))
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read
-      issues: write
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.repository.default_branch }}
           sparse-checkout: ci
           persist-credentials: false
 

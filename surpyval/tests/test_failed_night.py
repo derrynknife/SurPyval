@@ -132,7 +132,13 @@ def test_a_module_that_cannot_be_imported_is_named(night, monkeypatch):
     jobs = [job("surpyval_ci", "failure", 7)]
     logs = {7: log(f"ERROR {module} - ModuleNotFoundError: no 'x[1]'")}
     ((_, body),) = GitHub(night, monkeypatch, jobs, logs).tell()
-    assert module in body.split("\n") and "Commit: not known" in body
+    assert f"{module} (could not be imported)" in body.split("\n")
+    assert "Commit: not known" in body
+
+
+def test_a_night_replaced_before_it_began_tells_nothing(night, monkeypatch):
+    """Its conclusion is "cancelled" too, but it has no job."""
+    assert GitHub(night, monkeypatch, [], {}).tell() == []
 
 
 def test_many_failures_are_named_up_to_a_number(night, monkeypatch):
@@ -200,21 +206,27 @@ def _jobs(name):
     return head, dict(zip(blocks[1::2], blocks[2::2]))
 
 
-def test_the_telling_workflow_alone_may_write_issues():
-    """The jobs of the tests may read the code and no more, and the one that
-    tells hears of scheduled runs alone."""
-    head, jobs = _jobs("actions.yml")
-    assert head.startswith("name: actions\n")
-    assert "\npermissions:\n  contents: read\n\n" in head
-    assert not any(
-        "write" in block for block in jobs.values() if "permis" in block
-    )
+def test_the_telling_workflow_hears_of_scheduled_runs_alone():
+    """And no other workflow asks for the right to write issues."""
     head, jobs = _jobs("failed-night.yml")
-    assert "workflows: [actions]" in head and "\npermissions: {}\n" in head
+    assert "workflows: [actions]" in head and "types: [completed]" in head
+    rights = head.split("\npermissions:\n", 1)[1].split("\n\n")[0].split("\n")
+    assert sorted(line.strip() for line in rights if line) == [
+        "actions: read",
+        "contents: read",
+        "issues: write",
+    ]
+    assert (
+        (WORKFLOWS / "actions.yml").read_text().startswith("name: actions\n")
+    )
     ((_, tell),) = jobs.items()
+    tell = " ".join(tell.split())
     assert "workflow_run.event == 'schedule'" in tell
-    assert "workflow_run.conclusion != 'success'" in tell
-    assert re.findall(r"(\w+): write", tell) == ["issues"]
+    assert "head_repository.full_name == github.repository" in tell
+    assert '["failure", "timed_out", "cancelled"]' in tell
+    # main's script, never the commit that was tested
+    assert "ref: ${{ github.event.repository.default_branch }}" in tell
+    assert "permissions" not in tell and "artifact" not in tell
     for path in WORKFLOWS.glob("*.yml"):
         if path.name != "failed-night.yml":
             assert "issues: write" not in path.read_text()

@@ -9,9 +9,9 @@ the link to the run, these jobs and the tests that failed. It needs the
 standard library alone.
 
 GitHub calls a job that ran into its ``timeout-minutes`` "cancelled", not
-"failure" (seen in the night of 26 December 2026), so a stopped job is told of
-too. A night that a newer one replaced before it began runs no job, and so not
-this one.
+"failure" (seen in the night of 26 December 2026), and one stopped by hand the
+same, so both are told of, and the text says that it may be either. A night
+that a newer one replaced before it began has no job: nothing is told.
 
 What a log says is data: it goes to ``gh`` in a file, inside a block that
 nothing in it can end, and never through a shell.
@@ -123,7 +123,12 @@ def report(
         + _block([f"{job['name']}: {BAD[job['conclusion']]}" for job in jobs]),
     ]
     if tests:
-        named = _block(tests[:MOST])
+        named = _block(
+            [
+                test if "::" in test else f"{test} (could not be imported)"
+                for test in tests[:MOST]
+            ]
+        )
         more = len(tests) - MOST
         parts.append(
             f"**Tests that failed ({len(tests)})**\n\n{named}"

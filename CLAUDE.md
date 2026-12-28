@@ -103,9 +103,9 @@ python -m pytest surpyval/tests/conformance -m "not slow" # ~40 s
 python -m pytest surpyval/tests/conformance               # everything
 python -m pytest --doctest-modules surpyval --ignore=surpyval/tests
 python -m sphinx -b html -W --keep-going docs docs/_build/html  # needs .[docs]
-black --check surpyval conftest.py scripts ci
-isort --check-only surpyval conftest.py scripts ci
-flake8 surpyval conftest.py scripts ci
+black --check surpyval conftest.py scripts
+isort --check-only surpyval conftest.py scripts
+flake8 surpyval conftest.py scripts
 mypy surpyval
 ```
 

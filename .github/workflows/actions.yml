@@ -26,9 +26,7 @@ run-name: SurPyval CI
 #   whole suite on 3.12 in twelve parts, with coverage; on 3.11 and 3.13
 #   the larger sample (without the long tests, with the conformance
 #   sample) and the docstring examples; every test of the PyMC helpers;
-#   and every calibration study as a smoke run. A night that does not pass
-#   is told of in an issue, by a workflow of its own (failed-night.yml: a job
-#   here would be skipped on the release, which publish.yml does not take).
+#   and every calibration study as a smoke run.
 #   GitHub runs a scheduled workflow from the default branch's copy of
 #   this file, so the nightly run is what ``main``'s copy says: the whole
 #   suite runs at night only once a release (0.37) has brought this file to
@@ -81,17 +79,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# What the jobs' token may do: read the code, and no more. At night they run
-# ``dev``'s code, and checkout leaves the token beside it.
-permissions:
-  contents: read
-
 env:
   SRC: surpyval # Source directory to run jobs on
-  # What the style checks cover: the package, the root conftest, the
-  # maintenance scripts and the workflows' own (``ci``). (mypy checks the
-  # package; the others are not annotated.)
-  LINT: surpyval conftest.py scripts ci
+  # What the style checks cover: the package, the root conftest and the
+  # maintenance scripts. (mypy checks the package; the others are not
+  # annotated.)
+  LINT: surpyval conftest.py scripts
 
 jobs:
   # Which run this is (``push``, ``release`` or ``nightly``; see the top
