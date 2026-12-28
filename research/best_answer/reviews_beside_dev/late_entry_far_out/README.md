@@ -10,3 +10,4 @@ Seeds are fixed. Run each with `PYTHONPATH` set to the tree to test.
 - `walk.py`: the walk along a baseline parameter on profiles whose answer is known.
 - `back.py`: the same walk from a start on the level, with a peak on the way back.
 - `slow_ph.py`: a WeibullPH run-off that takes far longer since the likelihood is right far out.
+- `cut.py`: a rate added up over a window beside its known sum, with rounding laid on the rate.
