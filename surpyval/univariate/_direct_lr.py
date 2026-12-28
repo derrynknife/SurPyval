@@ -524,12 +524,11 @@ class Region:
             )
 
         def rows(X: Array) -> Array:
-            return -way * V - value(X)[:, None] * self.in_b
+            # (over the least ``b``: what Theorem 2 says along these is then
+            # what Theorem 3 does of the time, in the time's own unit)
+            return (-way * V - value(X)[:, None] * self.in_b) / least
 
-        found = self._climb(depth, value, rows)
-        if found is None:
-            return None
-        return found._replace(beyond=found.beyond / least)
+        return self._climb(depth, value, rows)
 
     def _least_b(self, depth: float) -> float | None:
         """``b`` is above this at every member."""
@@ -589,6 +588,8 @@ class Region:
         eye = np.broadcast_to(np.eye(self.p), H.shape)
         here = (np.zeros_like(X), np.zeros(K), np.zeros_like(X), eye)
         rounded = np.zeros(K)
+        # What a value can lose by rounding, over its distance
+        rounding = 1e-12 + self.rounding / depth
         going = np.ones(K, dtype=bool)
 
         def inside(X: Array, value: Array) -> Array:
@@ -603,7 +604,7 @@ class Region:
         for _ in range(_LOOKS):
             X_in = inside(X, value)
             reached = value_of(X_in)
-            slack = 1e-12 * np.abs(best - top)
+            slack = rounding * np.abs(best - top)
             better = np.isfinite(value) & (reached >= best - slack)
             # A step that gained nothing is taken back, and a shorter one made
             X, value, slope, H = (
@@ -692,6 +693,11 @@ class Direct(NamedTuple):
     def _depth(self, crit: float) -> float:
         return 0.5 * crit + self.below_top
 
+    def _rows(self, Z: Array) -> tuple[Array, Array]:
+        """``rows_at``, quietly: a stress with no log has no bound here."""
+        with np.errstate(all="ignore"):
+            return self.rows_at(Z)
+
     def _middled(self, b: Array, rows: Array) -> Array:
         """Multipliers of ``(b, a, g)`` as those with the ``a`` of the
         middle."""
@@ -763,7 +769,7 @@ class Direct(NamedTuple):
                 out[settled] = np.where(start[settled], first, last)
         if inside.any():
             y = np.log(t[inside]) if self.logged else t[inside]
-            rows, add = self.rows_at(Z[inside])
+            rows, add = self._rows(Z[inside])
             found = self._straight(
                 y - add, rows, crit, want[::-1] if falling else want
             )
@@ -783,7 +789,7 @@ class Direct(NamedTuple):
     ) -> tuple[Array, Array] | None:
         """The least and the greatest time by which the share ``p[k]`` has
         failed at the row ``Z[k]``."""
-        rows, add = self.rows_at(Z)
+        rows, add = self._rows(Z)
         over = self.region.law.at_share(np.asarray(p, dtype=float))
         found = self._times(over, rows, crit, want)
         if found is None:
@@ -791,7 +797,9 @@ class Direct(NamedTuple):
         with np.errstate(over="ignore"):
             ends = [add + end for end in found]
             if self.logged:
+                # (one past the largest double is left to the searches)
                 ends = [np.exp(end) for end in ends]
+                ends = [np.where(end == np.inf, np.nan, end) for end in ends]
         return ends[0], ends[1]
 
     def parameter(

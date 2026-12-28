@@ -468,6 +468,42 @@ def test_times_of_every_kind_together():
     np.testing.assert_allclose(found[1], alone, rtol=1e-12)
 
 
+@pytest.mark.parametrize("unit", [1e-9, 1e6, 1e9])
+@pytest.mark.parametrize("name", ["Normal", "Gumbel", "Logistic"])
+def test_the_unit_of_the_times_makes_no_difference(name, unit):
+    """A quantile and a location are found in as many looks, and as well."""
+    dist, x, c, n = _units(name)
+    asked = np.array([0.01, 0.3, 0.95]), np.zeros((3, 0)), CRIT, BOTH
+    found, looks = [], []
+    for by in (1.0, unit):
+        solved = _solved(dist.fit(by * x, c=c, n=n))
+        assert solved.region.within(0.5 * CRIT + solved.below_top)
+        before = solved.region.looks
+        found.append(np.array(solved.quantiles(*asked)) / by)
+        looks.append(solved.region.looks - before)
+        found.append(np.array(solved.parameter("mu", CRIT, BOTH)) / by)
+    np.testing.assert_allclose(found[2], found[0], rtol=1e-7)
+    np.testing.assert_allclose(found[3], found[1], rtol=1e-7)
+    assert max(looks) <= 20
+
+
+@pytest.mark.parametrize("stress", [0.0, -1.0])
+def test_a_stress_with_no_log_says_nothing_of_its_own(stress, searched):
+    fitter = AcceleratedLife(surv.Weibull, life_models.Power)
+
+    def make():
+        return fitter.fit(X * 3, Z=[[1.0]] * 7 + [[1.5]] * 7 + [[2.0]] * 7)
+
+    def said(model):
+        with warnings.catch_warnings(record=True) as told:
+            warnings.simplefilter("always")
+            model.cb([3.0], [[stress]], method="lr")
+            model.quantile_cb([0.3], [[stress]], method="lr")
+        return sorted({str(w.message) for w in told})
+
+    assert said(make()) == searched(make, said)
+
+
 def test_a_saved_model_keeps_none_of_it():
     model = surv.Weibull.fit(X)
     model.param_cb("beta", method="lr")
