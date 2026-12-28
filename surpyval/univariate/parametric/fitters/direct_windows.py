@@ -42,9 +42,10 @@ _NOTHING = 50.0
 _WIDE = 4.0
 #: How many ranges are summed at a time
 _BLOCK = 512
-#: How often the lower end of ``k`` is looked for a tenth further down, and
-#: the steps in ``h`` alone at each
-_TENTHS, _STEPS = 40, 60
+#: How far down the lower end of ``k`` is looked for once the first tenth is
+#: none, how often a tenth further on the way there, and the steps in ``h``
+#: alone at each
+_FAR_DOWN, _TENTHS, _STEPS = 1e-12, 13, 60
 
 
 class _Units(NamedTuple):
@@ -239,7 +240,7 @@ def _lower_end(units: _Units, at: Array, value: float) -> "Array | None":
     0 (Theorem 2): a place with a ``k`` below the best, or ``at`` where that
     is as good, its ``value`` given; ``None`` where none is found."""
     k, h = float(at[0]), float(at[1])
-    for _ in range(_TENTHS):
+    for tenth in range(_TENTHS):
         # (the mean stays where it is to begin with)
         k, h = 0.1 * k, 0.1 * h
         found = _best_h(units, k, h)
@@ -248,6 +249,12 @@ def _lower_end(units: _Units, at: Array, value: float) -> "Array | None":
         look, h = found
         if look.slope[0] < 0:
             return at if value <= look.value else np.array([k, h])
+        if tenth == 0:
+            # (the slope rises with k: where it is not below 0 far down there
+            # is no lower end before that, as where there is no best answer)
+            down = _best_h(units, _FAR_DOWN * k, h)
+            if down is None or down[0].slope[0] >= 0:
+                return None
     return None
 
 

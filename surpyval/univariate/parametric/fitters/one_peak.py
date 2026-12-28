@@ -281,6 +281,8 @@ def short_of_the_peak(
         return None
     mu, sigma = (float(p) for p in np.asarray(params, dtype=float))
     with np.errstate(all="ignore"):
+        # (nor do they add anything elsewhere in the circle: in one that a gap
+        # this small comes from, b changes by far less than a tenth)
         tells = (start - mu) / sigma > _BEFORE_ANY
         rows = _scaled(
             (y[failed], n[failed]),

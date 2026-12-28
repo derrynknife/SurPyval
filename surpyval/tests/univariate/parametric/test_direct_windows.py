@@ -237,6 +237,18 @@ def test_no_best_answer():
     assert model.maximum != "verified" and model.optimizer != "direct"
 
 
+def test_no_time_is_lost_without_a_best_answer(monkeypatch):
+    """One look far down says that there is no lower end."""
+    looks = []
+    look = direct._look
+    monkeypatch.setattr(
+        direct, "_look", lambda *given: looks.append(1) or look(*given)
+    )
+    x = np.random.default_rng(1).beta(0.8, 0.8, 1000)
+    assert direct.best_in_windows(x, np.ones(1000), x, 1 - x) is None
+    assert len(looks) < 40
+
+
 def test_a_window_from_0_says_nothing_of_a_lognormal():
     x = [1.0, 2.0, 3.0, 5.0]
     plain, zero = sp.LogNormal.fit(x), sp.LogNormal.fit(x, tl=0)
