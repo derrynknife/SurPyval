@@ -266,6 +266,16 @@ def _where_they_leave(
         mid = 0.5 * (low + high)
         under = out_of(mid)[row, state] < level
         low, high = np.where(under, mid, low), np.where(under, high, mid)
+    # (a law that runs off can rise at 1e-100, which no halving comes to: by
+    # its logarithm from there)
+    if np.any(low == 0.0):
+        early = low == 0.0
+        lo, hi = np.full(gap.size, -744.0), np.log(high)
+        for _ in range(60):
+            mid = 0.5 * (lo + hi)
+            under = out_of(np.exp(mid))[row, state] < level
+            lo, hi = np.where(under, mid, lo), np.where(under, hi, mid)
+        high = np.where(early, np.exp(hi), high)
     return np.unique(np.concatenate([nodes, high]))
 
 
