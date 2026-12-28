@@ -31,7 +31,7 @@ contributing :math:`\\theta f_0 e^{-\\theta F_0}`, a unit still running
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 import autograd.numpy as np
@@ -207,24 +207,32 @@ class PromotionTimeDistribution:
         k = self.k - 1
         if k not in searches._free() or idx == k:
             return []
-        if self.latency._time_roles is None:
+        fitter = searches.fitted.model
+        if self.latency._time_roles is None or fitter.links[k] != "log":
             return []
         data = searches.surv_data
         middle = onp.mean(onp.atleast_2d(data.Z), axis=0, keepdims=True)
-        fitted = searches.fitted.model._dist_params_at(middle, searches.params)
+        fitted = fitter._dist_params_at(middle, searches.params)
         *lat, theta = onp.ravel(fitted)
         if not theta > _NO_PLATEAU:
             return []
+
+        def at_middle(at: npt.NDArray) -> float:
+            """``theta`` at the mean covariates, over that at 0."""
+            return float(fitter._dist_params_at(middle, at)[k][0] / at[k])
+
         t = float(onp.median(data.x))
         with onp.errstate(all="ignore"):
             H = theta * onp.ravel(self._F0(t, lat))[0]
-            unit = params[k] / theta
+            unit = 1.0 / at_middle(params)
             few = self._with_theta(params, idx, _FEW, unit, t, H)
-            found, value = self._best_from(searches, few, idx, _RUN_OFF * unit)
-            if not found[k] < 0.99 * _RUN_OFF * unit:
+            found, value = self._best_from(searches, few, idx, at_middle, True)
+            theta = found[k] * at_middle(found)
+            if not theta < 0.99 * _RUN_OFF:
                 return []
+            unit = 1.0 / at_middle(found)
             far = self._with_theta(found, idx, _FAR_OFF, unit, t, H)
-            _, off = self._best_from(searches, far, idx, None)
+            _, off = self._best_from(searches, far, idx, at_middle, False)
         return [found] if value < off - 1e-6 else []
 
     def _with_theta(
@@ -255,31 +263,59 @@ class PromotionTimeDistribution:
         return out
 
     def _best_from(
-        self, searches: Any, start: npt.NDArray, idx: int, most: float | None
+        self,
+        searches: Any,
+        start: npt.NDArray,
+        idx: int,
+        at_middle: Callable[[npt.NDArray], float],
+        few: bool,
     ) -> tuple[npt.NDArray, float]:
         """The best parameters found from ``start`` with the one at ``idx``
-        held and ``theta`` at most ``most`` (``None``: held too), and their
-        negative log-likelihood; not a number where there is none."""
-        k, coords = self.k - 1, searches._lr_coords()[0]
-        still = {idx} if most is not None else {idx, k}
-        free = [j for j in searches._free() if j not in still]
-        u = onp.array([coords[j].to_u(start[j]) for j in free])
+        held, and ``theta`` at the mean covariates held too or, for a ``few``,
+        at most ``_RUN_OFF``; and their negative log-likelihood. Not a number
+        where there is none, or the search did not leave a place that is not
+        the best.
 
-        def params_at(u: npt.NDArray) -> npt.NDArray:
-            out = start.copy()
-            out[free] = [coords[j].from_u(v) for j, v in zip(free, u)]
+        The search moves over that ``theta``, and over each coefficient by the
+        spread of its covariate, so that neither the unit of a covariate nor
+        its 0 has a part in it."""
+        k, coords = self.k - 1, searches._lr_coords()[0]
+        free = [j for j in searches._free() if j not in (idx, k)]
+        lost = onp.full(start.size, onp.nan), onp.nan
+        size = onp.ones(start.size)
+        columns = onp.concatenate(
+            searches.fitted.model._require_positions()
+        ).astype(int)
+        spread = onp.std(onp.atleast_2d(searches.surv_data.Z), axis=0)
+        spread = spread[columns]
+        size[self.k :] = 1.0 / onp.where(spread > 0, spread, 1.0)
+        size = onp.append(size[free], [1.0] if few else [])
+
+        def params_at(v: npt.NDArray) -> npt.NDArray:
+            out, u = start.copy(), v * size
+            out[free] = [coords[j].from_u(w) for j, w in zip(free, u)]
+            theta = onp.exp(u[-1]) if few else theta_0
+            out[k] = theta / at_middle(out)
             return out
 
-        def nll(u: npt.NDArray) -> float:
-            value = float(searches.neg_ll(params_at(u)))
+        def nll(v: npt.NDArray) -> float:
+            value = float(searches.neg_ll(params_at(v)))
             return value if onp.isfinite(value) else 1e300
 
-        if not onp.all(onp.isfinite(u)) or not nll(u) < 1e300:
-            return onp.full(start.size, onp.nan), onp.nan
-        if not free:
-            return start, nll(u)
-        ends = [(None, coords[j].to_u(most) if j == k else None) for j in free]
-        found = minimize(nll, u, method="L-BFGS-B", bounds=ends)
+        theta_0 = float(start[k] * at_middle(start))
+        v = [coords[j].to_u(start[j]) for j in free]
+        if few:
+            v.append(onp.log(theta_0))
+        v = onp.array(v, dtype=float) / size
+        if not onp.all(onp.isfinite(v)) or not nll(v) < 1e300:
+            return lost
+        if not v.size:
+            return params_at(v), nll(v)
+        ends = [(None, None)] * len(free)
+        ends += [(None, onp.log(_RUN_OFF))] if few else []
+        found = minimize(nll, v, method="L-BFGS-B", bounds=ends)
+        if not found.success and not found.fun < nll(v) - 1e-6:
+            return lost
         return params_at(found.x), float(found.fun)
 
     def _latency_start(

@@ -130,6 +130,88 @@ def test_the_short_bound_of_twelve_rows():
     )
 
 
+UNITS_X = [
+    12.67,
+    11.79,
+    10.56,
+    18.0,
+    11.26,
+    5.18,
+    18.0,
+    14.36,
+    3.2,
+    10.89,
+    8.61,
+    4.79,
+    13.64,
+    4.8,
+    4.48,
+    2.85,
+    3.31,
+    4.74,
+    14.48,
+    13.13,
+    7.3,
+    16.72,
+    13.24,
+    10.04,
+    4.14,
+]
+UNITS_Z = [
+    [1.19, 0.15],
+    [1.0, 0.34],
+    [-0.58, 1.49],
+    [1.7, -0.68],
+    [-0.86, 0.55],
+    [-0.36, -1.26],
+    [-0.05, 0.69],
+    [0.37, 1.53],
+    [-0.8, 0.11],
+    [-0.67, -1.73],
+    [-0.67, -0.25],
+    [0.05, 0.57],
+    [-0.6, 0.51],
+    [-0.51, -1.16],
+    [-1.61, -0.58],
+    [-0.93, 0.2],
+    [0.1, -1.53],
+    [-0.3, 0.63],
+    [0.6, 0.83],
+    [0.11, 1.49],
+    [-1.2, -0.99],
+    [0.37, -0.25],
+    [0.52, -0.79],
+    [0.34, 1.42],
+    [-0.17, -0.39],
+]
+
+
+@pytest.mark.parametrize("unit", [1e4, 1e-4])
+def test_the_unit_of_a_covariate_does_not_move_a_bound(unit):
+    """In a unit of 1e4 the search for a start of its own did not leave its
+    first place, and this upper bound was open, with a warning."""
+
+    def ends(unit):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = sp.PromotionTimeCure(sp.LogLogistic).fit(
+                UNITS_X,
+                Z=np.array(UNITS_Z) * unit,
+                c=[int(x == 18.0) for x in UNITS_X],
+            )
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            coef = model.param_cb(
+                "theta_coef_1", alpha_ci=0.01, bound="upper", method="lr"
+            )
+            beta = model.param_cb("beta", method="lr")
+        return [*np.ravel(coef) * unit, *beta]
+
+    here = ends(1.0)
+    np.testing.assert_allclose(here, [0.276, 1.681, 3.409], atol=2e-3)
+    np.testing.assert_allclose(ends(unit), here, rtol=1e-6)
+
+
 def test_a_fit_with_a_plateau_is_searched_as_it_was():
     rng = np.random.default_rng(1)
     x, c = 10 * rng.weibull(1.7, 40), np.zeros(40, dtype=int)
