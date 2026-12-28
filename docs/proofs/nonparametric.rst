@@ -327,10 +327,11 @@ continuous and the ties come from rounding, Fleming and Harrington's is right on
      - 0.8998
 
 **All of this is about the cumulative hazard, and not about the reliability.** In both worlds the true reliability at the times of the ties is :math:`\prod_j (1 - p_j)`, over the times until then;
-where the ties come from rounding, :math:`1 - p_j = e^{-a_j}`. At set times that is not :math:`e^{-\sum p_j}` but less. So there too :math:`e^{-H}` of Nelson and Aalen is too high, although its :math:`H` is right on average.
+where the ties come from rounding, :math:`1 - p_j = e^{-a_j}`. At set times that is not :math:`e^{-\sum p_j}` but less. So there too :math:`e^{-H}` of Nelson and Aalen is too high on average, although its :math:`H` is right on average.
 
 Where every unit is watched from the start and followed to its failure or to the last time, Kaplan and Meier's estimate of the reliability is right on average, exactly: it is the number of units left over :math:`n`, and each is left with the
-chance :math:`\prod_j (1 - p_j)`. By Theorem 35 the other two are nowhere below it, and Fleming and Harrington's lies nearer to it. With 20 units and four times, :math:`1 - p_j = e^{-0.6}`, the means are (worked out exactly):
+chance :math:`\prod_j (1 - p_j)`. By Theorem 35 the other two are nowhere below it, in any sample, and Nelson and Aalen's
+nowhere below Fleming and Harrington's. So on average both are too high or right, and Fleming and Harrington's is no further from the truth than Nelson and Aalen's. With 20 units and four times, :math:`1 - p_j = e^{-0.6}`, the means are (worked out exactly):
 
 .. list-table::
    :header-rows: 1
@@ -362,7 +363,8 @@ chance :math:`\prod_j (1 - p_j)`. By Theorem 35 the other two are nowhere below 
      - 0.269
      - 0.179
 
-So Nelson and Aalen's is the one to take for the *cumulative hazard* where failures happen at set times, and not for the reliability.
+So where failures happen at set times Nelson and Aalen's is right on average for the *cumulative hazard*, and not for the reliability. This is about averages only: the typical error of one
+estimate is another matter, and with few units and few failures it can be smallest for Nelson and Aalen's reliability.
 
 **Theorem 38.** (Every unit followed to its failure.) *Let* :math:`n` *independent lives have the same continuous distribution, with the cumulative hazard* :math:`\Lambda`, *and let* :math:`X_{(i)}` *be the*
 :math:`i`-*th failure. Then Nelson and Aalen's estimate at it is*
