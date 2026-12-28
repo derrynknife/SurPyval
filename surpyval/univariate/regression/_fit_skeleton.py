@@ -5267,7 +5267,7 @@ def fit_log_linear(
                 (transform, lambda u: inv_trans(const(u))),
                 searched_for,
                 (
-                    lambda u: optimiser(fun, u, quiet=True, floor=floor),
+                    lambda u: optimise_ph(fun, u, quiet=True, floor=floor),
                     judged,
                 ),
                 verdict,
