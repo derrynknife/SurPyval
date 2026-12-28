@@ -11,3 +11,5 @@ Run with `PYTHONPATH` at the version read. Seeds are fixed in each script.
 
 At f0c5e1701 the proof holds; the share with windows that end is wrong by
 rounding in some sets.
+
+At 561d51319 that is cured. `save.py w|r FILE` writes and reads models.
