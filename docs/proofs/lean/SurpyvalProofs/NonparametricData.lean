@@ -189,6 +189,34 @@ noncomputable def emStep (B : ι → Set X) (n : ι → ℝ) (T : Finset X) (p :
 /-- The masses after `t` steps from `p`. -/
 noncomputable def em (B : ι → Set X) (n : ι → ℝ) (T : Finset X) (p : T → ℝ) (t : ℕ) : T → ℝ := (emStep B n T)^[t] p
 
+/-! ## Windows: units seen only because they failed in a range of ages -/
+
+/-- Rows with windows: the row `i` was seen only because its failure lay in `W i`, and says that it lay in the part `S i` of it. The page has them on finitely many
+pieces, runs of ages; here they are any sets that can be measured, in any space. -/
+structure IsWindows (S W : ι → Set X) (n : ι → ℝ) : Prop where
+  sub : ∀ i, S i ⊆ W i
+  nonempty : ∀ i, (S i).Nonempty
+  measS : ∀ i, MeasurableSet (S i)
+  measW : ∀ i, MeasurableSet (W i)
+  n_pos : ∀ i, 0 < n i
+
+/-- The likelihood of the rows under `P`: each has the chance of its support, given its window. -/
+noncomputable def windowLik (S W : ι → Set X) (n : ι → ℝ) (P : Measure X) : ℝ := ∏ i, (P.real (S i) / P.real (W i)) ^ n i
+
+/-- `P` is a best answer among all distributions under which every row could have been seen. -/
+def WindowBest (S W : ι → Set X) (n : ι → ℝ) (P : Measure X) : Prop :=
+  IsProbabilityMeasure P ∧ (∀ i, 0 < P.real (W i)) ∧
+    ∀ Q : Measure X, IsProbabilityMeasure Q → (∀ i, 0 < Q.real (W i)) → windowLik S W n Q ≤ windowLik S W n P
+
+/-- The page's closed sets: every row whose window meets `A` has a support that meets `A`. -/
+def ClosedSet (S W : ι → Set X) (A : Set X) : Prop := ∀ i, (W i ∩ A).Nonempty → (S i ∩ A).Nonempty
+
+/-- Two failures, at the ages `x i` and `x j`, that one window holds. -/
+def Linked (x : ι → X) (W : ι → Set X) (i j : ι) : Prop := ∃ k, x i ∈ W k ∧ x j ∈ W k
+
+/-- The failures `i` and `j` are in one block: linked, directly or through others. -/
+def Joined (x : ι → X) (W : ι → Set X) : ι → ι → Prop := Relation.ReflTransGen (Linked x W)
+
 /-- The log of this likelihood is the page's `∑ n_i log P(B_i)`, where no row has the chance 0. -/
 theorem log_setLik (B : ι → Set X) (n : ι → ℝ) (P : Measure X) (h : ∀ i, 0 < P.real (B i)) :
     Real.log (setLik B n P) = ∑ i, n i * Real.log (P.real (B i)) := by

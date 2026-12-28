@@ -79,3 +79,5 @@ import SurpyvalProofs.HazardAverages
 import SurpyvalProofs.AalenJohansen
 import SurpyvalProofs.PanelData
 import SurpyvalProofs.PanelCounts
+import SurpyvalProofs.Windows
+import SurpyvalProofs.ExactWindows

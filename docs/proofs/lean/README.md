@@ -170,6 +170,11 @@ The theorems of `docs/proofs/nonparametric.rst`. A rival is always **any probabi
 | **Theorem 7**, Aalen-Johansen | With causes: of all distributions of the pair of the age and the cause there is a best one exactly under the condition of Theorem 6. | `aalen_johansen_iff` | `AalenJohansen.lean` |
 | | Then every distribution with the Aalen-Johansen incidences is one, and there is such a distribution. | `aalen_johansen_best`, `exists_aalen_johansen` | |
 | | At every best answer the share of those left that fails of a cause at a failure age is `d_jk / r_j`. | `best_cause_shares` | |
+| **Theorem 9**, windows | If every closed set of points of the supports that is not empty meets every window, there is a best answer among all distributions. | `exists_windowBest` | `Windows.lean` |
+| | The masses with the sum 1 and a likelihood of `d > 0` or more are then a closed and bounded set, on which every window has a mass above some number above 0. | `level_compact` | |
+| **Theorem 11**, exact failures | There is a best answer exactly if in every block every closed set of failures that is not empty meets every window of the block. | `exact_windowBest_iff` | `ExactWindows.lean` |
+| | Of the best answers with all their mass at the failures there is only one exactly if there is one block; in a block any two are in proportion. | `exact_unique_iff`, `exact_proportional` | |
+| **Theorem 27**, a piece that costs nothing | Its condition leaves no best answer. | `no_windowBest_of_free` | `Windows.lean` |
 | **Theorem 18**, panel counts | There is always a best mean function; from anything less likely than another every step towards that one gains; with no events 0 is a best one. | `exists_panelBest`, `panel_no_lower_peak`, `zero_panelBest` | `PanelCounts.lean` |
 | **Theorem 19**, the ceiling | From any fit, for every mean function; and with `a = 1` a fit that passes is a best one. | `panel_ceiling`, `panel_best_of_gain` | |
 | **Theorem 21** | For the pseudo-likelihood the isotonic regression of the mean counts is a best mean function. | `isotonic_panelBest` | |
@@ -185,6 +190,9 @@ The theorems of `docs/proofs/nonparametric.rst`. A rival is always **any probabi
 
 Lemma 1 and Theorems 1 to 5: the rows are any sets that can be measured, in any space, so points, ranges, rectangles, and pairs of an age and a cause, but no truncation. `n_i > 0`, and no row's set is empty where the theorem says so. `em_rate_equal` asks for a
 rival that gives every row a chance; any other has the likelihood 0. The page's example of masses that are not determined, and the package's tests of when to stop, are not in Lean. A fit of the package is on finitely many ages, and these theorems hold for whatever masses it has; that it has the largest `G` right is arithmetic of a computer.
+
+Theorems 9, 11 and 27: the supports and windows are any sets that can be measured, in any space, with each support in its window, and a rival is any distribution under which every row could have been seen. The page's pieces are not in the statements but in `level_compact`: there they are any finite set, and the
+condition is on every set of them. In Theorem 11 each failure is at a known point, so the page's "support that is one piece" is a point. That a best answer has free mass between the failures and beyond the windows is why the uniqueness is said of the mass at the failures.
 
 Theorems 33 to 37 are on the page from its version with those numbers on. In Theorem 37 "given how many are at risk, the number that fail is binomial" is the hypothesis `BinomialGiven`; that independent lives with that hazard give it, if nobody is withdrawn by a rule that looks ahead, is not in Lean. The page's table
 with 12 units is worked out by a computer. `PulledApart` says what pulling apart may change; that any ties can be pulled apart so is plain, and not in Lean. Theorem 38 (the mean of the cumulative hazard at the `i`-th failure) is not in Lean.
