@@ -3864,11 +3864,11 @@ def _from_a_level_hazard(
     search ended, its steps in the units of that place: the answer from there
     where it is an ordinary peak, and higher, and else those given. Whatever
     else the second search comes to, or fails in, is left. ``searches`` are
-    the optimiser alone and with what is said of its answer: that takes ten
-    times as long on the way to a limit, and is asked only of an answer that
-    is higher (by ``_MISSED``, which a search farther out towards a limit
-    does not gain). ``maps`` go to the search's scale and back, and ``moved`` gets
-    an entry where the answer is the second's (:func:`fit_log_linear`)."""
+    the optimiser, and what is said of its answer. That takes ten times as long
+    on the way to a limit, for the walk of the profiles, and so is asked in
+    full only of an answer that is higher and seems a peak without.
+    ``maps`` go to the search's scale and back, and ``moved`` gets an entry
+    where the answer is the second's (:func:`fit_log_linear`)."""
     if name_of_ours(fitter.dist) != "Gompertz" or not nothing_bounded(
         phi_bounds, data.Z
     ):
@@ -3879,11 +3879,14 @@ def _from_a_level_hazard(
         if level is None:
             level = np.asarray(natural(verdict.res.x), dtype=float)
         second = np.asarray(transform(level), dtype=float)[searched_for]
-        optimised, searched = searches
-        least = float(verdict.res.fun) - _MISSED
-        if not float(optimised(second).fun) < least:
+        optimised, judged = searches
+        least = float(verdict.res.fun) - GAIN_TOL
+        res = optimised(second)
+        if not float(res.fun) < least:
             return verdict, start
-        other = searched(second)
+        if judged(res, second, walk=False).maximum not in PASSED_CHECKS:
+            return verdict, start
+        other = judged(res, second)
     except (TypeError, ValueError, ArithmeticError):
         return verdict, start
     if other.maximum not in PASSED_CHECKS or not (
@@ -4810,7 +4813,7 @@ def fit_log_linear(
                 searched_for,
                 (
                     lambda u: optimiser(fun, u, quiet=True, floor=floor),
-                    searched,
+                    judged,
                 ),
                 verdict,
                 init_t,
