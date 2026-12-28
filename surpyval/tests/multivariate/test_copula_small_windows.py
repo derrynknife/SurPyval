@@ -5,6 +5,7 @@ import warnings
 
 import numpy as np
 import pytest
+from scipy.special import log_ndtr
 
 import surpyval as sp
 from surpyval.multivariate import (
@@ -19,6 +20,7 @@ from surpyval.multivariate import (
     MultivariateSurpyvalData,
     StudentT,
 )
+from surpyval.multivariate.parametric.copula import _scores
 from surpyval.multivariate.parametric.copula._proof import rows_of
 from surpyval.multivariate.parametric.copula._regression_engine import (
     Series,
@@ -702,3 +704,38 @@ def test_a_regressions_failures_whose_chance_underflows_are_no_peak():
         far = np.array([2.0, 1e3, shape, 0.1, 1e3, shape])
         # (1e12 by the score of minus infinity)
         assert 1e3 < model._lr_region().neg_ll(far) < 1e8
+
+
+def _far_t_tail(nu, log_t):
+    """``log T_nu(-t)`` as the density times its series in ``1 / t^2``, or
+    by the hypergeometric function where that is quick."""
+    a, r = mp.mpf(nu) / 2, nu / mp.exp(2 * mp.mpf(log_t))
+    term = total = mp.mpf(1)
+    k = 0
+    while abs(term) > mp.mpf(10) ** -45:
+        term = -term * (k + mp.mpf(1) / 2) * r / (a + 1 + k)
+        total, k = total + term, k + 1
+    if nu < 1000:
+        total = mp.hyp2f1(1, mp.mpf(1) / 2, a + 1, -r)
+    head = mp.log(total / 2 / a) - mp.log(mp.pi) / 2
+    head += mp.loggamma(a + mp.mpf(1) / 2) - mp.loggamma(a)
+    return head - a * mp.log1p(1 / r) + mp.log1p(r) / 2
+
+
+@pytest.mark.parametrize("nu", (100.0, 1e3, 1e5, 1e8, 1e10, 1e12, 1e14, 1e16))
+def test_a_far_t_tail_in_50_digits(nu):
+    """Below ``exp(-700)``, for as many degrees of freedom as a fit runs off
+    to: 5,000 terms and 4e-8 off at 1e15 by the continued fraction."""
+    log_t = np.array([3.7, 4.0, 5.0, 8.0, 15.0, 30.0])
+    with mp.workdps(50):
+        exact = np.array([float(_far_t_tail(nu, s)) for s in log_t])
+    far = exact < -700
+    assert far.any()
+    got = _scores._log_t_tail(nu, log_t)[far]
+    np.testing.assert_allclose(got, exact[far], rtol=1e-14)
+    # and back to the score it is of
+    z = -np.array([37.5, 45.0, 100.0, 1e3])
+    sign, log_score = _scores._t_scores(z, nu)
+    back = _scores._log_t_tail(nu, log_score)
+    np.testing.assert_array_equal(sign, -1.0)
+    np.testing.assert_allclose(back, log_ndtr(z), rtol=1e-13)
