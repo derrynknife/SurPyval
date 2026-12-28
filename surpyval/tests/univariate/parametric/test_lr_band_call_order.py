@@ -16,8 +16,11 @@ import warnings
 import numpy as np
 import pytest
 
-from surpyval.tests._helpers import lift_weibull_ah_lr_gap
+from surpyval.tests._helpers import keeping_likelihoods, lift_weibull_ah_lr_gap
 from surpyval.tests.conformance.registry import CASE_BY_NAME
+
+#: (Most of these tests' time is that of the likelihood)
+likelihoods_kept = keeping_likelihoods()
 
 #: (case, level): two-parameter families, whose bands start from the
 #: traced boundary; an offset family; a regression; and ExpoWeibull,
