@@ -90,6 +90,7 @@ def descend(
         None
     ),
     above_of: "Callable[[Any, npt.NDArray], npt.NDArray] | None" = None,
+    anywhere: bool = False,
 ) -> "Down | None":
     """Newton's steps from ``at``, whose first number stays above 0; ``None``
     where they do not end, or it is not shown that they ended at the best.
@@ -104,7 +105,10 @@ def descend(
     (``docs/proofs/normal_direct_any``, Theorem 2). ``above_of(look, at)``,
     for a value that is not convex everywhere, makes second slopes that are
     above its own and positive: they are taken for a step where its own are
-    not positive, which is a way down too, and not to say where it ends."""
+    not positive, which is a way down too, and not to say where it ends.
+    ``anywhere`` is for a value that is finite and convex at a first number of
+    0 and below as well: the steps are then not kept above it
+    (``docs/proofs/logistic_direct``, Theorem 3)."""
     seen, looks, last = look(at), 1, np.inf
     for _ in range(_STEPS):
         if not np.isfinite(seen.value):
@@ -127,7 +131,7 @@ def descend(
         move = -solve_triangular(L.T, down, lower=False) / scale
         rounding = 1e-13 * max(1.0, abs(seen.value), size)
         share = 1.0
-        if at[0] + move[0] <= 0:
+        if at[0] + move[0] <= 0 and not anywhere:
             if lower_end is not None:
                 on, lower_end = lower_end(at, float(seen.value)), None
                 if on is None:
