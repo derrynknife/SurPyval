@@ -3469,9 +3469,7 @@ class Parametric(
 
             raise ValueError(
                 f"{self.dist.name}.{name} has no bound on this fit, of any "
-                f"kind, and no standard error: {NO_BOUND}. Use the estimates "
-                "alone (sf, qf, mean), or fit another distribution for a "
-                "bound."
+                f"kind: {NO_BOUND}."
             )
         no_maximum = self._no_maximum()
         if no_maximum is None:
@@ -6846,9 +6844,7 @@ class Parametric(
 
             return ValueError(
                 "This Uniform has no parameter covariance, no standard error "
-                f"and no bound of any kind: {NO_BOUND}. Use the estimates "
-                "alone (sf, qf, mean), or fit another distribution for a "
-                "bound."
+                f"and no bound of any kind: {NO_BOUND}."
             )
         if self._too_few_units is not None:
             error = no_covariance_error(self._too_few_units.why())

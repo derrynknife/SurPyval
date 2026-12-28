@@ -3,10 +3,11 @@
 of it, and what is refused. The theorems are in ``docs/proofs/uniform_any.rst``.
 """
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
 
+from surpyval.utils.asked_fit import is_asked_for
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import NoFiniteMaximumError, no_maximum_refusal
 from surpyval.utils.weights import mean_weight
@@ -14,7 +15,7 @@ from surpyval.utils.weights import mean_weight
 from .._other_peaks import OtherPeak
 from ._truncated_maximum import rows_of
 from .direct_shape import DIRECT
-from .uniform_search import Found, solve
+from .uniform_search import search
 
 if TYPE_CHECKING:
     from surpyval.utils.surpyval_data import SurpyvalData
@@ -24,10 +25,26 @@ PAGE = "proofs/uniform_any"
 
 #: Why such a fit has no bound of any kind, and no standard error
 NO_BOUND = (
-    "the data have censored rows, for which the best ends of a Uniform are "
-    "solved for, and how far off they can be is not worked out: its "
-    "likelihood has corners there, and none of the usual limits holds"
+    "of a Uniform fitted to censored rows only the estimates are known, as "
+    "its likelihood has corners at the best ends, where none of the usual "
+    "limits holds. Use the estimates alone (sf, qf, mean), or fit another "
+    "distribution for a bound"
 )
+
+
+class Found(NamedTuple):
+    """What the rows say of the best Uniform: the ``peaks``, each ``(a, b,
+    log-likelihood)``, the best first; ``toward``, what the likelihood rises
+    to where no Uniform is the best; whether one ``exists`` (``None``: not
+    known); whether many are equally good (``level``); how much higher another
+    can be at most (``gap``); and the ``theorems`` that say so."""
+
+    peaks: "tuple[tuple[float, float, float], ...]"
+    toward: str
+    exists: "bool | None"
+    level: bool
+    gap: float
+    theorems: str
 
 
 def is_solved(
@@ -35,7 +52,9 @@ def is_solved(
 ) -> bool:
     """Whether a fit is solved here: a Uniform by maximum likelihood, with a
     censored row and with none of ``options`` (an offset, a limited share,
-    zeros and fixed parameters).
+    zeros and fixed parameters), asked for by the user. (A Uniform inside
+    another model, a mixture or a regression, is refused such rows as it was:
+    nothing is known of that model's own answer.)
 
     Examples
     --------
@@ -49,12 +68,40 @@ def is_solved(
     law = getattr(dist, "_has_the_uniform_law", None)
     if law is None or how != "MLE" or hr != 1 or any(options):
         return False
-    return bool(np.any(np.asarray(data.c) != 0)) and law()
+    if not np.any(np.asarray(data.c) != 0) or not is_asked_for(dist):
+        return False
+    return bool(law())
 
 
 def found_for(data: "SurpyvalData") -> Found:
     """The best Uniform for ``data``."""
-    return solve(rows_of(data, (-np.inf, np.inf)))
+    rows = rows_of(data, (-np.inf, np.inf))
+    known, n = rows.exact, rows.n
+    if not len(n):
+        return Found((), "", True, True, 0.0, "")
+    first = float(np.min(np.where(known, rows.start, rows.end)))
+    last = float(np.max(np.where(known, rows.end, rows.start)))
+    spike = f"a law with every failure ever closer to {first:g}"
+    if last < first:
+        held = f"every one from {last:g} to {first:g}"
+        return Found((), held, True, True, 0.0, "Theorem 3")
+    at_end = known & (rows.start == first) & (rows.tr == first)
+    at_start = known & (rows.end == last) & (rows.tl == last)
+    if last == first and known.any() or at_end.any() or at_start.any():
+        spike = (
+            spike
+            if not at_start.any()
+            else spike.replace(f"{first:g}", f"{last:g}")
+        )
+        return Found((), spike, False, False, 0.0, "Theorem 3")
+    if last == first:
+        near = (
+            f"every narrow one about {first:g} with the same share before it"
+        )
+        return Found((), near, True, True, 0.0, "Theorem 3")
+    found = search(*rows[:4], known, n)
+    a, b, top = found.a, found.b, found.log_likelihood
+    return Found(((a, b, top),), "", None, False, found.gap, "")
 
 
 def results_for(dist: Any, data: "SurpyvalData") -> dict:
@@ -65,9 +112,11 @@ def results_for(dist: Any, data: "SurpyvalData") -> dict:
         raise NoFiniteMaximumError(
             no_maximum_refusal(
                 dist.name,
-                f"many Uniforms fit equally well ({found.toward})"
-                if found.toward
-                else "many Uniforms fit equally well",
+                (
+                    f"many Uniforms fit equally well ({found.toward})"
+                    if found.toward
+                    else "many Uniforms fit equally well"
+                ),
                 "Provide more units, or units seen at other ages, or fix an "
                 "end with `fixed={'a': ...}` or `fixed={'b': ...}`",
                 "has no single best answer",

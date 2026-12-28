@@ -440,7 +440,7 @@ def _uniform_warning(
         return UNIFORM_WARNING + f"Use {named}."
     out = UNIFORM_WARNING + "This fit has no bound that needs no refits"
     if model.method != "MLE" and offered_alternative(complete, ("lr",)):
-        # (a Uniform's maximum likelihood takes no censored row)
+        # (a Uniform's maximum likelihood has no bound with a censored row)
         out += ": refit by maximum likelihood (how='MLE') for one"
     return out + "."
 
@@ -1059,12 +1059,17 @@ def bootstrap(model: Any, n_boot: Any, random_state: Any) -> Any:
     of ``covariance_names`` -- not moved onto an edge, as the bounds'
     values are, so that ``with_params`` of a row is that refit. Refused
     where the data are not independent draws (a sensitivity test's
-    sequential design, ``_bootstrap_refusal``)."""
+    sequential design, ``_bootstrap_refusal``), and of a Uniform fitted to
+    censored rows, which has no bound of any kind."""
     why = getattr(model, "_bootstrap_refusal", None)
     if why is not None:
         raise ValueError(
             f"bootstrap() is refused on this fit: {why}. {REFITS_INSTEAD}"
         )
+    if model._is_solved_uniform():
+        from .fitters.direct_uniform import NO_BOUND
+
+        raise ValueError(f"bootstrap() is refused on this fit: {NO_BOUND}.")
     fits = refits(model, n_boot, random_state, public=True)
     _warn(model, fits, _alternative(model, "cb"), public=True)
     models = [f.model for f in fits.fits]
