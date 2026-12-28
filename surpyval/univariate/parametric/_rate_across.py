@@ -41,9 +41,6 @@ _MOST_PIECES = 200
 #: of the rate. (An InverseGaussian's far down its tail has seven digits, and
 #: its windows were cut into 200 pieces at every step of a search.)
 _ROUNDING = 1e-7
-#: Nor is any piece of a window that adds up to less than this, the smallest
-#: float with all of its digits
-_TINY = onp.finfo(float).tiny
 #: A piece with less than this share of its window is left out
 _NOTHING = 1e-17
 #: The windows cut into pieces at a time, so that many rows take no more memory
@@ -173,7 +170,6 @@ def pieces_across(
                 total += onp.bincount(part[0], value, minlength=len(low))
             moved, size = onp.abs(both - here), onp.abs(total[w])
             split = moved > _PIECE_RTOL * size
-            split &= size > _TINY
             split &= (moved > _ROUNDING * size) | (moved < 0.25 * before)
             split &= (middle > a) & (middle < b)
             split &= left > 0
