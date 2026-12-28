@@ -431,15 +431,16 @@ _WORK = 3_000_000
 _DIRECT_PAGE = "proofs/weibull_direct_late"
 _ONE_WAY_PAGE = "proofs/weibull_one_way"
 _NORMAL_PAGE = "proofs/normal_direct"
+_LOGISTIC_PAGE = "proofs/logistic_direct"
 _GAMMA_PAGE = "proofs/gamma_direct"
 _WINDOWS_PAGE = "proofs/normal_direct_any"
 
 
 def _solved_directly(model: Any) -> str:
     """The theorems of a fit worked out by the one equation for its shape
-    (``fitters.direct_shape``), or, for a Normal, a LogNormal and a Gamma, by
-    Newton's steps (``fitters.direct_normal``, ``direct_windows`` and
-    ``direct_gamma``), and not by a search: those that its gap is from. ``""``
+    (``fitters.direct_shape``), or, for a Normal, a LogNormal, a Logistic, a
+    LogLogistic and a Gamma, by Newton's steps (``fitters.direct_normal``,
+    ``direct_windows``, ``direct_logistic`` and ``direct_gamma``), and not by a search: those that its gap is from. ``""``
     for any other."""
     if model.method != "MLE" or getattr(model, "optimizer", "") != DIRECT:
         return ""
@@ -461,6 +462,8 @@ def _solved_directly(model: Any) -> str:
         if late:
             return f"{_WINDOWS_PAGE}: Theorem 1{split}"
         return f"{_NORMAL_PAGE}: Theorem 3{split}"
+    if type(dist).__name__ in ("Logistic_", "LogLogistic_"):
+        return f"{_LOGISTIC_PAGE}: Theorem 4{split}"
     if gompertz or late:
         numbers = ["2", "6"] if gompertz else ["1", "2"]
         if model.zi:

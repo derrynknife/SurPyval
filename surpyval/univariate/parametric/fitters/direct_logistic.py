@@ -2,11 +2,11 @@
 line in the age, its log, and any covariates, worked out by Newton's steps.
 
 The log odds of having failed by an age are ``z = b y + a + coefs'Z`` with
-``b`` above 0. Minus the log-likelihood is convex in the unknowns for units found
-failed at a known age, by an age or between two, and for units still running
-(known since Pratt, 1981, and Burridge, 1981), so there is one best answer at
-most, and Newton's steps, halved while they do not go down enough, end at it.
-How far off it is where they end is Theorem 4 of
+``b`` above 0. Minus the log-likelihood is convex in the unknowns for units
+found failed at a known age, by an age or between two, and for units still
+running (known since Pratt, 1981, and Burridge, 1981). So there is one best
+answer at most, and Newton's steps, halved while they do not go down enough,
+end at it. How far off it is where they end is Theorem 4 of
 ``docs/proofs/logistic_direct.rst``. ``fitters.direct_shape`` asks for the
 answer without covariates.
 """
