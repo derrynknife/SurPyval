@@ -154,3 +154,18 @@ def test_with_covariates_too(fit, data, z, dist, how, why):
     )
     assert model.maximum == "no finite maximum"
     assert len(said) == 1 and why in said[0]
+
+
+@pytest.mark.parametrize("unit", [1e-6, 1.0, 1e6])
+def test_no_item_failed_again_is_kept_at_a_peak(unit):
+    # The search went out to q = 1e8, and there is a peak at perfect repair
+    x = np.array([4.0, 5.5, 6.0, 8.0, 9.0, 11.0, 5.0, 7.5])
+    i, c = [0, 0, 1, 1, 2, 2, 3, 3], [0, 1] * 4
+    model, said = _fit(
+        GeneralizedRenewal.fit, x * unit, i, c, dist=sp.LogNormal
+    )
+    assert model.maximum == "local maximum" and model.q < 1e-3
+    assert len(said) == 1 and "no highest point" in said[0]
+    # (there the hazard rises over the gaps after a repair)
+    neg_ll, life = model._neg_ll, model.model.params
+    assert neg_ll(np.r_[0.1, life]) > neg_ll(np.r_[0.0, life])
