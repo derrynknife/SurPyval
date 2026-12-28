@@ -42,6 +42,8 @@ Array = npt.NDArray
 
 #: Below this slope the end of the range is taken in closed form.
 _LEVEL = 0.25
+#: The share of a gamma law past a point below which its closed form is lost.
+_LOST = 1e-200
 _HALF_LOG_2PI = 0.5 * np.log(2.0 * np.pi)
 #: How near the sums of the two rules must be, over the whole.
 _NEAR = 1e-12
@@ -112,12 +114,19 @@ def _log_sf(eta: Any, scale: str) -> Any:
 
 
 def _past(
-    at: float, slope: float, scale: str, rule: tuple[Array, Array]
+    at: float,
+    slope: float,
+    scale: str,
+    rule: tuple[Array, Array],
+    lead: float,
 ) -> float:
-    """The integral of the survival over its value at the start, from there
-    on, for ``eta`` a straight line in ``log t`` with ``slope``, ``at`` where
-    it starts: in units of the time it starts at."""
+    """The integral of the survival from a time on, for ``eta`` a straight
+    line in ``log t`` with ``slope``, ``at`` where it starts; ``lead`` is the
+    log of the survival there times that time. (The two are added as logs
+    where what follows can be past the largest double, and the survival below
+    the least one.)"""
     w, weights = rule
+    unit = np.exp(lead)
     if scale == "hazard":
         # H(t) = h + w
         h = np.exp(at)
@@ -125,12 +134,14 @@ def _past(
             # Gamma(a, h) exp(h) h**-a a, a = 1 / slope: what is left comes
             # from far out, where the rule's places are few
             a = 1.0 / slope
-            whole = gammaln(a) + np.log(gammaincc(a, h)) + h - a * at
-            return float(a * np.exp(whole))
-        grown = 1.0 + w / h
-        return float(
-            weights @ (np.exp(-w) * grown ** (1.0 / slope - 1.0)) / slope / h
-        )
+            beyond = gammaincc(a, h)
+            if beyond > _LOST:
+                whole = np.log(a) + gammaln(a) + np.log(beyond)
+                return float(np.exp(whole + (h + lead) - a * at))
+            # (where it is lost ``h`` is far past ``a``, and all that is left
+            # is near the start)
+        grown = (1.0 + w / h) ** (1.0 / slope - 1.0)
+        return float(unit * (weights @ (np.exp(-w) * grown)) / slope / h)
     if scale == "odds":
         # (the integrand falls as exp(-w (1 - 1 / slope)))
         fall = 1.0 - 1.0 / slope
@@ -138,17 +149,21 @@ def _past(
         # 1 + O(t) = (1 + o) exp(w): O(t) / o, and what it grows by
         more = np.expm1(w) * (1.0 + np.exp(-at)) + 1.0
         rate = np.exp(w) * (1.0 + np.exp(-at)) / (slope * more)
-        return float(weights @ (np.exp(-w) * more ** (1.0 / slope) * rate))
+        grown = more ** (1.0 / slope)
+        return float(unit * (weights @ (np.exp(-w) * grown * rate)))
     if slope < _LEVEL:
         # (the same: a life whose log is normal, past a time)
         sd = 1.0 / slope
         ratio = log_ndtr(sd - at) - log_ndtr(-at)
-        return float(np.expm1(sd * (0.5 * sd - at) + ratio))
+        whole = sd * (0.5 * sd - at) + ratio
+        if whole < 1:
+            return float(unit * np.expm1(whole))
+        return float(np.exp(whole + lead) - unit)
     eta = -ndtri_exp(log_ndtr(-at) - w)
     # (the slope of log S in eta)
     hazard = np.exp(-0.5 * eta**2 - _HALF_LOG_2PI - log_ndtr(-eta))
     grown = np.exp((eta - at) / slope - w)
-    return float(weights @ (grown / hazard) / slope)
+    return float(unit * (weights @ (grown / hazard)) / slope)
 
 
 def life_left(
@@ -184,14 +199,19 @@ def life_left(
         if age <= 0 and not before > 0:
             # (a survival that rises from 0, no member of the family)
             return None
+        tail = max(start, high)
+        at_tail = at_high + past * (tail - high)
         here = 0.0
-        if places.own is not None:
+        if start >= high:
+            # (from the line itself: far out the cubics are the small
+            # difference of large numbers)
+            here = float(_log_sf(at_tail, scale))
+        elif places.own is not None:
             here = float(_log_sf((places.own @ params)[0], scale))
         if not np.isfinite(here):
             return None
         first = float(np.exp(low))
-        tail = max(start, high)
-        at_tail = at_high + past * (tail - high)
+        lead = float(_log_sf(at_tail, scale)) - here + tail
         sums = []
         for k in range(2):
             x = places.x[k]
@@ -204,9 +224,8 @@ def life_left(
                 total += (first - age) * (
                     w @ np.exp(_log_sf(eta, scale) - here)
                 )
-            there = np.exp(_log_sf(at_tail, scale) - here + tail)
-            if there > 0:
-                total += there * _past(at_tail, past, scale, _HALF_LINE[k])
+            if lead > -np.inf:
+                total += _past(at_tail, past, scale, _HALF_LINE[k], lead)
             sums.append(float(total))
     if sums[0] == sums[1] == np.inf:
         # (longer than the largest double)
