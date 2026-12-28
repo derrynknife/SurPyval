@@ -953,6 +953,18 @@ v0.37 (unreleased)
   they are finite. With a Weibull, Gamma or (in the regression) Exponential F0 they now end
   where the likelihood does; this needs mpmath (``pip install surpyval[precision]``). With
   the other F0s a bound can still be given as open, with a warning.
+- ``DestructiveDegradation`` with a Weibull, LogLogistic, Gamma or InverseGaussian response
+  that falls along a straight line gave no usable life: the quantiles, the mean and the
+  draws were ``inf``, or refused for the InverseGaussian, and bootstrap bounds ``nan`` or
+  refused. With strengths 51, 57, 62 at 1 month, 48, 55, 58 at 2, 41, 49, 53 at 4 and 30,
+  36, 40 at 8, a Weibull response and a threshold of 25, the B10 and B50 lives are 10.6 and
+  11.9 months and the mean 11.8; they were ``inf`` (#2483).
+- The fit of such a response could depend on the unit of the measurements: the same
+  strengths times 100,000 ended ``"unverified"``, with a shape of 446,008 in place of 13.0.
+  It is now the same in any unit.
+- A Gamma or InverseGaussian response of a ``DestructiveDegradation`` could be fitted with a
+  path below 0 at a measured time; it no longer can. Fit again if your strengths come near
+  0.
 
 v0.36 (27 December 2026)
 ------------------------
