@@ -466,6 +466,8 @@ def theorem_of_fit(model: Any) -> str:
     'proofs/regressions: Theorem 5'
     >>> theorem_of_fit(surv.WeibullPH.fit(x, Z))
     'proofs/weibull_direct_regressions: Theorem 3'
+    >>> theorem_of_fit(surv.LogisticPO.fit(x, Z))
+    'proofs/logistic_solved: Theorem 4'
     >>> theorem_of_fit(surv.WeibullPH.fit(x, Z, tl=1))
     ''
     """
@@ -476,6 +478,8 @@ def theorem_of_fit(model: Any) -> str:
         return ""
     if model.optimizer == DIRECT:
         # (its gap is from one look, and not from planes)
+        if family_of(model.distribution) in ("LogLogistic_", "Logistic_"):
+            return "proofs/logistic_solved: Theorem 4"
         return "proofs/weibull_direct_regressions: Theorem 3"
     dist = model.distribution
     data = _data_of(model)
