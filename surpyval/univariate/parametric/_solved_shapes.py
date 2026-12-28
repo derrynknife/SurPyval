@@ -133,12 +133,15 @@ def _climbed(
 
 def _polished(
     kind: _Family, rows: Any, at: "tuple[float, float, float]", step: float
-) -> "tuple[float, tuple[float, float, float]]":
+) -> "tuple[float, tuple[float, float, float], bool]":
     """The top of the curve over the shape by the member ``at``, by parabolas
-    through three of its values ever closer together, and its value."""
+    through three of its values ever closer together, and its value; and
+    whether it is a top: level to a twentieth of the way over which the curve
+    falls by a number that is well above the values' rounding, on either
+    side."""
     best, seen = at, -np.inf
     here = at[0]
-    for _ in range(14):
+    for _ in range(30):
         step = min(step, 0.25 * (kind.ends[1] - kind.ends[0]))
         here = float(np.clip(here, kind.ends[0] + step, kind.ends[1] - step))
         to = np.array([here - step, here, here + step])
@@ -148,34 +151,47 @@ def _polished(
         if value[i] > seen:
             seen = float(value[i])
             best = float(to[i]), float(top.rho[i]), float(top.a[i])
+        off = float(np.max(np.where(np.isfinite(top.error), top.error, 0.0)))
         bend = value[0] - 2.0 * value[1] + value[2]
-        if not np.isfinite(bend) or bend >= 0:
+        if not np.isfinite(bend) or bend >= -4.0 * off:
+            # (level to rounding, or a valley)
             here, step = float(to[i]), step * (2.0 if i != 1 else 0.3)
+            if abs(bend) <= 4.0 * off and step < 1e-6:
+                break
             continue
         away = float(np.clip(0.5 * (value[0] - value[2]) / bend, -2.0, 2.0))
         here += step * away
-        # (a fall of 1e-6 from the top is well above the values' rounding,
-        # and tells its place to 1e-4 of the shape's standard error)
-        close = np.sqrt(-1e-6 / bend) * step
-        if abs(away) < 0.05 and step <= 3.0 * close:
+        # (a fall of 1e-6 from the top tells its place to 1e-4 of the shape's
+        # standard error)
+        fall = max(1e-6, 8.0 * off)
+        close = np.sqrt(-fall / bend) * step
+        if abs(away) < 0.05 and close / 2.0 <= step <= 2.0 * close:
             top = _climbed(kind, rows, best, np.array([here]))
             if top.value[0] >= seen - 1e-12 * (1.0 + abs(seen)):
                 seen = max(seen, float(top.value[0]))
                 best = here, float(top.rho[0]), float(top.a[0])
-            break
+            return seen, best, True
         step = max(close, 0.2 * step) if i == 1 else step
-    return seen, best
+    return seen, best, False
 
 
 def _shown(
-    kind: _Family, rows: Any, value: float, at: tuple, step: float
+    kind: _Family,
+    rows: Any,
+    value: float,
+    at: tuple,
+    step: float,
+    others: "list[float]",
 ) -> bool:
     """Whether there is a peak within ``step`` of the shape of the member
-    ``at``: the curve is lower at both ends of that, whatever the other two
+    ``at`` and nearer than each of the ``others``: the curve is lower at both
+    ends of a stretch about it that holds none of them, whatever the other two
     numbers are."""
     from surpyval.univariate.parametric._shape_profile import RADIUS, shapes
 
-    for part in (0.03, 0.3, 1.0):
+    for part in (0.003, 0.03, 0.3, 1.0):
+        if any(abs(one - at[0]) <= part * step for one in others):
+            break
         to = at[0] + part * step * np.array([-1.0, 1.0])
         each = (np.full(2, v) for v in at)
         rho, a = kind.moved(*each, to)
@@ -183,6 +199,18 @@ def _shown(
         if np.all(ends.high < value - _rounding(kind, rows, at)):
             return True
     return False
+
+
+def _top(
+    kind: _Family,
+    rows: Any,
+    at: "tuple[float, float, float]",
+    step: float,
+    wide: float,
+) -> "tuple[float, tuple[float, float, float], float]":
+    """:func:`_polished`, with ``wide`` where that is a top, else 0."""
+    value, best, is_top = _polished(kind, rows, at, step)
+    return value, best, wide if is_top else 0.0
 
 
 def _condensed(rows: Any) -> Any:
@@ -213,7 +241,7 @@ def _humps(
 ) -> "list[tuple[float, tuple[float, float, float], float]]":
     """The tops of the curve that its values on a grid of shapes show, the
     highest first, each with the distance to its neighbours on the grid; 0
-    where it is at an end of that."""
+    where it is at an end of that, or no top was found by it."""
     every, rows = data.rows, _condensed(data.rows)
     y = np.concatenate([rows.x, rows.r, rows.l, rows.s, rows.e])
     middle = 0.0, 1.0, float(np.mean(y))
@@ -229,14 +257,14 @@ def _humps(
         at = float(shape[i]), float(top.rho[i]), float(top.a[i])
         if 0 < i < len(shape) - 1:
             wide = float(min(np.diff(shape[i - 1 : i + 2])))
-            out.append((*_polished(kind, rows, at, 0.3 * wide), wide))
+            out.append(_top(kind, rows, at, 0.3 * wide, wide))
         else:
-            out.append((*_polished(kind, rows, at, 0.3), 0.0))
+            out.append(_top(kind, rows, at, 0.3, 0.0))
     if rows is not every:
         # (each is made exact on all the rows, from within about a standard
         # error)
         step = 1.0 / np.sqrt(every.units)
-        out = [(*_polished(kind, every, at, step), w) for _, at, w in out]
+        out = [_top(kind, every, at, step, w) for _, at, w in out]
     return sorted(out, key=lambda one: -one[0])
 
 
@@ -296,7 +324,7 @@ def _solved(kind: _Family, data: Any, within: float) -> "Found | None":
             highest = found.highest
             break
         if found.best > level + asked:
-            tops.insert(0, (*_polished(kind, rows, found.member, 0.05), 0.1))
+            tops.insert(0, _top(kind, rows, found.member, 0.05, 0.1))
             tops.sort(key=lambda one: -one[0])
             asked = enough[0]
         else:
@@ -313,15 +341,23 @@ def _solved(kind: _Family, data: Any, within: float) -> "Found | None":
     gap = not_below_rounding(gap, max(rows.units, abs(value)))
     ended = gap <= within
     why = "" if ended else "its bounds did not come nearer"
+    hidden = 4.0 * _rounding(kind, rows, tops[0][1]) > within
     if gap > within and (used >= left or not enough or enough[0] > within):
         why = "that would have taken too much work"
+    if not ended and hidden:
+        why = "rounding hides the rest"
     best: "list[Peak]" = []
     lower: "list[Peak]" = []
+    places: "list[float]" = []
     for k, (value, at, wide) in enumerate(tops):
-        # (a second top is a peak only if it is shown to be one)
-        shown = k == 0 or (wide > 0 and _shown(kind, rows, value, at, wide))
-        if not shown or any(abs(at[0] - one.b) < 1e-3 for one in best + lower):
+        if any(abs(at[0] - one) < 1e-3 for one in places):
             continue
+        # (a second top is a peak only if it is shown to be one)
+        if k and not (
+            wide > 0 and _shown(kind, rows, value, at, wide, places)
+        ):
+            continue
+        places.append(at[0])
         own = np.array(kind.params(data, at), dtype=float)
         peak = Peak(at[0], own, data.on_the_ages(value), np.nan, True)
         (best if k in as_good else lower).append(peak)

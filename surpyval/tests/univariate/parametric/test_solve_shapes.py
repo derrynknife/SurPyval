@@ -101,6 +101,23 @@ def test_the_higher_of_two_peaks_is_given_however_large_the_counts():
     assert second.below_best == pytest.approx(3.70e-4, rel=1e-2)
 
 
+def test_a_climb_that_stops_on_a_level_stretch_is_no_peak():
+    # Towards a mu of 0 the curve is level to rounding: a hump of the grid's
+    # values there is the rounding's
+    data = surv.SurpyvalData(**sample(1), n=np.full(60, 10_000))
+    rows = shapes.rows_of(surv.ExpoWeibull, data).rows
+    kind = shapes._family(surv.ExpoWeibull)
+    x = np.concatenate([rows.x, rows.r, rows.l, rows.s, rows.e])
+    with np.errstate(all="ignore"):
+        start = (0.0, 1.0, float(np.mean(x)))
+        top = shapes._climbed(kind, rows, start, np.array([-15.0]))
+        far = -15.0, float(top.rho[0]), float(top.a[0])
+        value, at, is_top = shapes._polished(kind, rows, far, 0.1)
+        best, there, peak = shapes._polished(kind, rows, start, 0.1)
+    assert peak and best >= value - 1e-6
+    assert not is_top or at[0] == pytest.approx(there[0], abs=1e-3)
+
+
 @pytest.mark.parametrize("dist", FAMILIES, ids=lambda dist: dist.name)
 def test_with_less_work_a_wider_gap_is_shown(dist, monkeypatch):
     # (enough for a ceiling, and not for one within 1e-6)
