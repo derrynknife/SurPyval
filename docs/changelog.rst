@@ -1197,10 +1197,13 @@ v0.37 (unreleased)
   no failures, take that resample at its limit, a survival of 1, and no longer a little
   short of it by an amount that depended on the processor.
 - **Rows that say nothing about the life stay in the data and no longer move these
-  answers.** Such a row is a unit still running at age 0, or a range as wide as the window
-  it was seen through. The default ``Turnbull`` curve fell with units still running before
-  the first failure: with 30 of them at age 0 beside ``x=[3, 5, 8, 9]``, ``c=[0, 0, 0, 1]``,
-  survival at 8 was 0.260, and is 0.338 as without them. ``aic_c()`` and ``bic()`` counted
+  answers.** Such a row is a unit still running at age 0, a range as wide as the window it
+  was seen through, or, in a ``Turnbull`` curve, a unit found failed after the last age at
+  which the others can have failed. The default ``Turnbull`` curve fell with units still
+  running before the first failure: with 30 of them at age 0 beside ``x=[3, 5, 8, 9]``,
+  ``c=[0, 0, 0, 1]``, survival at 8 was 0.260, and is 0.338 as without them; with
+  ``x=[[10, 11], [11, 11]]``, ``c=[2, -1]``, survival past 11 was 0.223, and is 0.368, as
+  without the second unit. ``aic_c()`` and ``bic()`` counted
   such a range as a failure. The ranked plotting positions counted such units:
   ``how="MPP"``, ``heuristic="Blom"`` on ``x=[3, 5, 8, 9, 14]`` gave a Weibull shape of
   1.539 with 30 units still running at 0, and gives 1.831 as without them. Where units are
