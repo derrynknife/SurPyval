@@ -617,7 +617,7 @@ class Region:
         # leaves its square. (A best law that jumps with m, past the level, is
         # no end.)
         off = law.value - m * psi - level
-        if not abs(off) < 1e-4:
+        if not abs(off) < 1e-4 or (psi < 0 and not psi + off / m < 0):
             return None
         return psi + off / m, m, law
 

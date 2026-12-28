@@ -392,3 +392,27 @@ def test_an_end_does_not_hang_on_what_else_is_asked(name):
             alone = fresh.band(t[i : i + 1], None, "sf", CRIT, want)[k]
             assert alone[0] == band[i, k]
     assert np.all(np.isfinite(band)) and model.maximum != "local maximum"
+
+
+def test_a_ceiling_looks_between_the_shapes_it_has_tried():
+    """The best member lies in the last stretch before the end of
+    ``between``, between two shapes that are tried: a number just below it is
+    not shown to be a ceiling, though every member met by then is below it."""
+    family = own._FAMILIES["GeneralizedGamma_"]
+    p = (np.arange(12) + 0.5) / 12
+    x = sp.GeneralizedGamma.qf(p, 0.0, 1.0, 1.2)
+    rows = own.scaled(x, x, np.full(12, 5_000.0)).rows
+    shapes = np.linspace(0.8, 3.0, 400)
+    one = np.ones(400)
+    with np.errstate(all="ignore"):
+        top = own.climb(family.law, rows, shapes, one, 0 * one)
+        i = int(np.argmax(top.value))
+        best, high = float(top.value[i]), 1.2 * shapes[i]
+        assert 0 < i < 399
+        start = (high, float(np.interp(high, shapes, top.rho)))
+        start += (float(np.interp(high, shapes, top.a)),)
+        for target, right in ((best + 0.1, True), (best - 0.1, False)):
+            over = family.ceiling(
+                rows, start, target, 0.1, 5_000, between=(0.5, high)
+            )
+            assert (over.highest is not None) is right
