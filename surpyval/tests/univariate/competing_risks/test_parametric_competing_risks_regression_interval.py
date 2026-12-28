@@ -789,3 +789,25 @@ def test_a_law_that_spreads_out_without_end_keeps_its_chances():
         for p in params
     )
     npt.assert_allclose(got, -np.expm1(-H), rtol=1e-9)
+
+
+def test_the_covariance_at_an_estimate_of_0():
+    # Two groups with the same windows: the coefficients are 0, by the
+    # processor 1e-17 or 0 itself, and with 0 for their unit the information
+    # was singular, which ended the fit in a LinAlgError
+    information = np.array([[50.0, 3.0, 0.0], [3.0, 2.0, 0.4], [0, 0.4, 1.0]])
+    right = np.linalg.inv(information)
+    for size in (0.7, 1e-17, 1e-160, 0.0):
+        found = joint._inverse_at(information, np.array([0.25, size, -size]))
+        npt.assert_allclose(found, right, rtol=1e-12)
+    model = Fit(
+        [[1, 2], [2, 3], [1, 2], [2, 3]],
+        [[0], [0], [1], [1]],
+        ["a", "b", "a", "b"],
+        c=[2, 2, 2, 2],
+        model=ExponentialPH,
+    )
+    for cause in ("a", "b"):
+        assert abs(model.models[cause].params[1]) < 1e-12
+        se = model.models[cause].standard_errors()
+        assert np.all(np.isfinite(se)) and np.all(se > 0)

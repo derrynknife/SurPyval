@@ -18,6 +18,7 @@ from surpyval.utils.distribution_argument import require_distribution
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 
+from .._closed_form_qf import closed_form_times
 from .._count_life import before, is_discrete
 from .._fit_skeleton import (
     LogLinearPhi,
@@ -145,12 +146,82 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         factors = [phi, self.ff_dist(ages, *dist_params)]
         return in_range(self.dist.name, ages, factors, dist_params)
 
+    def _by_rows(
+        self, name: str, x: Numeric, Z: Numeric, params: tuple
+    ) -> Boxable:
+        """The function ``name`` (``sf``, ``ff``, ``hf``, ``df``, ``Hf``):
+        by its formula (``_plain_<name>``) at the rows whose ``phi`` is in the
+        normal range of a double, as if they were alone, and from the logs
+        (:meth:`_by_logs`) at the others, where the formula is 0 / 0 or
+        ``inf`` times 0 though the baseline can make up for ``phi``
+        (covariates measured far from 0).
+
+        The model's values are taken so, and not its likelihood, whose
+        search looks at such places as it always did."""
+        plain = getattr(self, f"_plain_{name}")
+        ages: Any = np.atleast_1d(np.asarray(x, dtype=float))
+        rows: Any = np.atleast_2d(np.asarray(Z, dtype=float))
+        size = unboxed(self._phi(rows, *params[self.k_dist :]))
+        far = (size < _TINY) | (size == onp.inf)
+        if not far.any():
+            return plain(ages, rows, *params)
+        with np.errstate(all="ignore"):
+            if far.all():
+                return self._by_logs(name, ages, rows, params)
+            ages = np.broadcast_to(ages, far.shape)
+            others = self._by_logs(name, ages[far], rows[far], params)
+        own = plain(ages[~far], rows[~far], *params)
+        back = onp.argsort(
+            onp.append(onp.flatnonzero(~far), onp.flatnonzero(far))
+        )
+        return np.concatenate([own, others])[back]
+
+    def _by_logs(
+        self, name: str, x: Numeric, Z: Numeric, params: tuple
+    ) -> Boxable:
+        """The function ``name`` from the logs of ``F_0``, ``phi S_0`` and
+        their sum ``D``."""
+        x, dist_params, log_S0, log_odds = self._log_odds_far(x, Z, params)
+        log_F0 = self.dist.log_ff(x, *dist_params)
+        log_D = np.logaddexp(log_F0, log_odds)
+        if name == "sf":
+            return np.exp(log_odds - log_D)
+        if name == "ff":
+            return np.exp(log_F0 - log_D)
+        if name == "Hf":
+            return np.logaddexp(0.0, log_F0 - log_odds)
+        # The hazard of the baseline is its own, which has its digits at late
+        # ages (the logs of f_0 and S_0 lose them, and are both -inf in the
+        # end), and from those two where it is very small
+        h0 = self.hf_dist(x, *dist_params)
+        if is_discrete(self.dist):
+            return h0 * np.exp(-log_D)
+
+        def difference(x: Numeric, *p: Boxable) -> Boxable:
+            return self.dist.log_df(x, *p) - self.log_sf_dist(x, *p)
+
+        log_h0 = _log_far_out(h0, difference, x, dist_params)
+        if name == "hf":
+            return np.exp(log_h0 - log_D)
+        # (f_0 is h_0 S_0, but where S_0 is 0: at and past the end of the
+        # support, or so far out that no log of it is a float)
+        ended = unboxed(log_S0) == -onp.inf
+        log_f = np.where(ended, 0.0, log_h0) + np.where(ended, 0.0, log_odds)
+        if ended.any():
+            line = np.dot(Z, np.array(params[self.k_dist :]))
+            last = self.dist.log_df(x, *dist_params) + line
+            log_f = np.where(ended, last, log_f)
+        return np.exp(log_f - 2.0 * log_D)
+
     def sf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         """
         Survival function :math:`\\phi S_0 / (F_0 + \\phi S_0)` at ``x`` for
         covariates ``Z``; ``params`` are the distribution parameters
         followed by the covariate coefficients.
         """
+        return self._by_rows("sf", x, Z, params)
+
+    def _plain_sf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         x, dist_params, phi = split_log_linear(self, x, Z, params)
         S0 = self.sf_dist(x, *dist_params)
         F0 = self.ff_dist(x, *dist_params)
@@ -161,6 +232,9 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         Failure (CDF) function :math:`F_0 / (F_0 + \\phi S_0)` at ``x`` for
         covariates ``Z``; ``params`` as for :meth:`sf`.
         """
+        return self._by_rows("ff", x, Z, params)
+
+    def _plain_ff(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         x, dist_params, phi = split_log_linear(self, x, Z, params)
         S0 = self.sf_dist(x, *dist_params)
         F0 = self.ff_dist(x, *dist_params)
@@ -171,6 +245,9 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         Hazard rate :math:`h_0 / (F_0 + \\phi S_0)` at ``x`` for covariates
         ``Z``; ``params`` as for :meth:`sf`.
         """
+        return self._by_rows("hf", x, Z, params)
+
+    def _plain_hf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         x, dist_params, phi = split_log_linear(self, x, Z, params)
         h0 = self.hf_dist(x, *dist_params)
         S0 = self.sf_dist(x, *dist_params)
@@ -189,6 +266,9 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         finite there (``-log(sf)`` is ``inf``, and a difference of two such
         values along a time-varying path would be ``nan``).
         """
+        return self._by_rows("Hf", x, Z, params)
+
+    def _plain_Hf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         return -self.log_sf(x, Z, *params)
 
     def df(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
@@ -198,6 +278,11 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         baseline the probability of failing at the count ``x``,
         :math:`S(x - 1 \\mid Z) - S(x \\mid Z)`.
         """
+        if is_discrete(self.dist):
+            return self._plain_df(x, Z, *params)
+        return self._by_rows("df", x, Z, params)
+
+    def _plain_df(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         if is_discrete(self.dist):
             return np.exp(self.log_df(x, Z, *params))
         x, dist_params, phi = split_log_linear(self, x, Z, params)
@@ -369,6 +454,13 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
             phi = self._phi(row, *coefs)
             with np.errstate(over="ignore", divide="ignore"):
                 h0 = np.log1p(phi * (1.0 - U) / U)
+            if not _TINY <= float(phi) < np.inf:
+                # (the odds from their logs, as the quantiles have them)
+                rows = np.tile(row, (len(U), 1))
+                known = np.array(params, dtype=float)
+                times = closed_form_times(self, known, rows, -np.log(U))
+                if times is not None and np.all(np.isfinite(times)):
+                    return times
             return self._invert_cumulative_hazard(h0, dist_params)
 
         return draws_by_row(size, Z, random_state, invert)
