@@ -15,6 +15,7 @@ from scipy.stats import chi2
 
 import surpyval as sp
 from surpyval._likelihood_ratio import precision
+from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 
 needs_mpmath = pytest.mark.skipif(
     not precision.available(),
@@ -134,3 +135,51 @@ def test_without_mpmath_it_is_fitted_and_the_open_end_said(monkeypatch):
     with pytest.warns(RuntimeWarning, match="Install mpmath"):
         got = model.param_cb("beta", alpha_ci=0.05, bound="upper", method="lr")
     assert got[0] == np.inf
+
+
+@needs_mpmath
+def test_a_side_in_no_more_looks_than_it_may(monkeypatch):
+    """The upper end of alpha is infinite either way. The walk with the
+    likelihood at 50 digits takes some 41,000 looks far from the estimate on
+    the way there. Past the most it may take, the end and what is said of it
+    are those of the walk without."""
+    x = [14.03, 6.33, 10.25, 5.13, 5.4]
+    tl = [1.17, 0.0, 0.0, 0.0, 0.0]
+    law = sp.PromotionTime(sp.Weibull)
+    far = [0]
+    look = LikelihoodRatioSearches._lr_raw_neg_ll
+
+    def counted(self, theta):
+        far[0] += precision.is_far(theta, self.params)
+        return look(self, theta)
+
+    monkeypatch.setattr(LikelihoodRatioSearches, "_lr_raw_neg_ll", counted)
+
+    def ask(name, bound):
+        with warnings.catch_warnings(record=True) as said:
+            warnings.simplefilter("always")
+            model = law.fit(x, tl=tl)
+            said.clear()
+            far[0] = 0
+            end = model.param_cb(
+                name, alpha_ci=0.05, bound=bound, method="lr"
+            )[0]
+        return end, [str(w.message) for w in said], far[0]
+
+    kind = type(law)
+    most = kind._LR_FAR_LOOKS[0]
+    end, said, looks = ask("alpha", "upper")
+    lower = ask("beta", "lower")[0]
+    assert lower > 0
+    with monkeypatch.context() as patch:
+        patch.setattr(kind, "_lr_at_50_digits", lambda self, data: False)
+        without, said_without, looks_without = ask("alpha", "upper")
+        lower_without, said_of_lower, _ = ask("beta", "lower")
+    assert end == without == np.inf
+    assert said == said_without != []
+    assert looks_without < looks <= most + 1 + looks_without
+    # An end that the walk finds is found as without in too few looks at the
+    # 50 digits
+    assert lower_without == 0
+    monkeypatch.setattr(kind, "_LR_FAR_LOOKS", (10**9, 10))
+    assert ask("beta", "lower")[:2] == (0, said_of_lower)
