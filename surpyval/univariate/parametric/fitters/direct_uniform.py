@@ -4,11 +4,13 @@ of it, and what is refused. The theorems are in
 ``docs/proofs/uniform_any.rst``.
 """
 
-from typing import TYPE_CHECKING, Any, NamedTuple
+from dataclasses import replace
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from surpyval.utils.asked_fit import is_asked_for
+from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import NoFiniteMaximumError, no_maximum_refusal
 from surpyval.utils.weights import mean_weight
@@ -16,7 +18,7 @@ from surpyval.utils.weights import mean_weight
 from .._other_peaks import OtherPeak
 from ._truncated_maximum import Rows, rows_of
 from .direct_shape import DIRECT
-from .uniform_search import search
+from .uniform_search import WORK, Found, solve
 
 if TYPE_CHECKING:
     from surpyval.utils.surpyval_data import SurpyvalData
@@ -31,21 +33,6 @@ NO_BOUND = (
     "limits holds. Use the estimates alone (sf, qf, mean), or fit another "
     "distribution for a bound"
 )
-
-
-class Found(NamedTuple):
-    """What the rows say of the best Uniform: the ``peaks``, each ``(a, b,
-    log-likelihood)``, the best first; ``toward``, what the likelihood rises
-    to where no Uniform is the best; whether one ``exists`` (``None``: not
-    known); whether many are equally good (``level``); how much higher another
-    can be at most (``gap``); and the ``theorems`` that say so."""
-
-    peaks: "tuple[tuple[float, float, float], ...]"
-    toward: str
-    exists: "bool | None"
-    level: bool
-    gap: float
-    theorems: str
 
 
 def is_solved(
@@ -153,40 +140,23 @@ def _sharpened(rows: Rows, a: float, b: float) -> "tuple[float, float]":
     return float(at[0]), float(at[1])
 
 
-def found_for(data: "SurpyvalData") -> Found:
+def _rows(data: "SurpyvalData") -> Rows:
+    return _without_far_ends(rows_of(data, (-np.inf, np.inf)))
+
+
+def found_for(data: "SurpyvalData", budget: float = WORK) -> Found:
     """The best Uniform for ``data``."""
-    rows = _without_far_ends(rows_of(data, (-np.inf, np.inf)))
-    known, n = rows.exact, rows.n
-    if not len(n):
-        return Found((), "", True, True, 0.0, "")
-    first = float(np.min(np.where(known, rows.start, rows.end)))
-    last = float(np.max(np.where(known, rows.end, rows.start)))
-    spike = f"a law with every failure ever closer to {first:g}"
-    if last < first:
-        held = f"every one from {last:g} to {first:g}"
-        return Found((), held, True, True, 0.0, "Theorem 3")
-    at_end = known & (rows.start == first) & (rows.tr == first)
-    at_start = known & (rows.end == last) & (rows.tl == last)
-    if last == first and known.any() or at_end.any() or at_start.any():
-        spike = (
-            spike
-            if not at_start.any()
-            else spike.replace(f"{first:g}", f"{last:g}")
-        )
-        return Found((), spike, False, False, 0.0, "Theorem 3")
-    if last == first:
-        near = (
-            f"every narrow one about {first:g} with the same share before it"
-        )
-        return Found((), near, True, True, 0.0, "Theorem 3")
-    found = search(*rows[:4], known, n)
-    top = found.log_likelihood
-    a, b = found.a, found.b
+    rows = _rows(data)
+    found = solve(rows, budget)
+    if not found.peaks:
+        return found
+    a, b, top = found.peaks[0]
     with np.errstate(all="ignore"):
         nearer = _sharpened(rows, a, b)
-        if _value(rows, *nearer) >= _value(rows, a, b) - 1e-13 * np.sum(n):
+        least = _value(rows, a, b) - 1e-13 * np.sum(rows.n)
+        if _value(rows, *nearer) >= least:
             a, b = nearer
-    return Found(((a, b, top),), "", None, False, found.gap, "")
+    return found._replace(peaks=((a, b, top), *found.peaks[1:]))
 
 
 def results_for(dist: Any, data: "SurpyvalData") -> dict:
@@ -194,25 +164,24 @@ def results_for(dist: Any, data: "SurpyvalData") -> dict:
     is the best, or none alone."""
     found = found_for(data)
     if found.level:
+        a, b, _ = found.peaks[0]
         raise NoFiniteMaximumError(
             no_maximum_refusal(
                 dist.name,
-                (
-                    f"many Uniforms fit equally well ({found.toward})"
-                    if found.toward
-                    else "many Uniforms fit equally well"
-                ),
+                "a whole stretch of answers fits equally well, the one from "
+                f"{a:.6g} to {b:.6g} among them",
                 "Provide more units, or units seen at other ages, or fix an "
                 "end with `fixed={'a': ...}` or `fixed={'b': ...}`",
                 "has no single best answer",
             )
         )
-    if found.exists is False or not found.peaks:
+    if found.toward:
+        # (where it is not shown that no law is as high, none was found)
         raise NoFiniteMaximumError(
             no_maximum_refusal(
                 dist.name,
-                f"it keeps rising towards {found.toward}, which no Uniform "
-                "reaches",
+                f"it is highest towards {found.toward}, and no Uniform "
+                f"{'is' if found.exists is False else 'was found'} as likely",
                 "Provide more failures at known ages, or fix an end with "
                 "`fixed={'a': ...}` or `fixed={'b': ...}`",
             )
@@ -272,3 +241,54 @@ def theorem_of(model: Any) -> str:
     other."""
     found = solution_of(model)
     return f"{PAGE}: {found.theorems}" if found and found.theorems else ""
+
+
+def one_peak_by(data: "SurpyvalData") -> str:
+    """The theorem by which the likelihood of a Uniform on ``data`` has one
+    peak at most, ``""`` where none says so.
+
+    Examples
+    --------
+    >>> from surpyval import SurpyvalData
+    >>> from surpyval.univariate.parametric.fitters import direct_uniform
+    >>> data = SurpyvalData([3, 5, 9, 12], c=[0, 0, 0, 1])
+    >>> direct_uniform.one_peak_by(data)
+    'proofs/uniform_any: Theorem 3'
+    """
+    rows = _rows(data)
+    start, exact = rows.start, rows.exact
+    late, shut = np.isfinite(rows.tl), np.isfinite(rows.tr)
+    if not np.any(late | shut):
+        return f"{PAGE}: Theorem 3"
+    if np.any(shut) or not np.all(exact | np.isposinf(rows.end)):
+        return ""
+    if not np.any(exact):
+        return ""
+    first = np.min(start[exact])
+    return f"{PAGE}: Theorem 4" if np.all(rows.tl <= first) else ""
+
+
+def check(model: Any) -> MaximumCheck:
+    """``maximum_check()`` of a Uniform solved here that was not proven to be
+    the best: with ten times the work of the fit."""
+    data = model.surv_data
+    unit = mean_weight(data.n, data.w)
+    top = -float(model.neg_ll()) / unit
+    found = found_for(data, 10.0 * WORK)
+    if not found.peaks:
+        return MaximumCheck.not_known(found.why)
+    a, b, best = found.peaks[0]
+    level = 1e-9 * max(1.0, abs(top))
+    if best > top + level:
+        return MaximumCheck.beaten(
+            np.array([a, b]), (best - top) * unit, "a better one was found"
+        )
+    gap = max(found.gap, 0.0) * unit
+    if found.exists is not True or gap > PROVEN_WITHIN * unit:
+        shown = f"nothing is higher than the fit by more than {gap:.3g}"
+        why = f"{found.why}: {shown}" if found.why else shown
+        return MaximumCheck.not_known(why)
+    answer = MaximumCheck.proven(
+        gap, "the best answer was worked out directly, and the fit is at it"
+    )
+    return replace(answer, theorem=f"{PAGE}: {found.theorems}")

@@ -405,6 +405,8 @@ def curve_check(model: Any) -> MaximumCheck:
     >>> model.maximum, curve_check(model).status
     ('not proven', 'proven')
     """
+    if direct_uniform.solution_of(model) is not None:
+        return direct_uniform.check(model)
     theorem = _on_one_curve(model)
     if not theorem or model.maximum == "no finite maximum":
         return MaximumCheck.not_known("")

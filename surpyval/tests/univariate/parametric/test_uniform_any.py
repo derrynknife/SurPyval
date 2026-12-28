@@ -111,6 +111,55 @@ def test_failures_and_one_unit_still_running():
     # log(b - 12) - 4 log(b - 3) is highest at b = 15
     model = sp.Uniform.fit([3, 5, 9, 12], c=[0, 0, 0, 1])
     np.testing.assert_allclose(model.params, [3, 15], rtol=1e-14)
+    assert model.maximum == "verified"
+    assert model.maximum_exists is True
+    count = model.solution.count_optima()
+    assert (count.number, count.how) == (1, "exactly")
+    check = model.maximum_check()
+    assert check.status == "proven"
+    assert check.theorem.startswith("proofs/uniform_any: Theorem")
+
+
+def test_two_peaks_are_both_given():
+    # (the example of docs/proofs/uniform_any.rst)
+    data = dict(
+        x=[8, 26, 5, 19],
+        c=[0, 0, 1, 1],
+        n=[1, 1, 6, 5],
+        tl=[-INF, 24, 4, 8],
+    )
+    with pytest.warns(UserWarning, match="hardly tells the two apart"):
+        model = sp.Uniform.fit(**data)
+    first, second = model.solution.optima
+    np.testing.assert_allclose(first.params, [8, 26])
+    np.testing.assert_allclose(second.params, [8, 34.79436], rtol=1e-6)
+    assert second.below_best == pytest.approx(0.0040807, rel=1e-3)
+    assert model.solution.count_optima().how == "at least"
+    table = model.solution.compare()
+    assert table.loc["in_95_region"].isna().all()
+    assert _read_back(model, False).solution.optima[1].below_best > 0
+
+
+def test_parameters_changed_by_hand_are_not_proven():
+    model = sp.Uniform.fit([3, 5, 9, 12], c=[0, 0, 0, 1])
+    model.params = np.array([3.0, 14.0])
+    assert model.maximum_check().status != "proven"
+
+
+def test_work_that_is_not_enough_is_told(monkeypatch):
+    from surpyval.univariate.parametric.fitters import direct_uniform
+
+    whole = direct_uniform.solve
+    monkeypatch.setattr(
+        direct_uniform, "solve", lambda rows, budget: whole(rows, budget / 1e7)
+    )
+    data = dict(x=[3, 5, 9, 12, 7], c=[0, 0, 0, 1, -1], tl=[1, 2, 1, 2, 1])
+    model = sp.Uniform.fit(**data)
+    monkeypatch.undo()
+    assert model.maximum == "not proven"
+    assert model.maximum_gap is None
+    # (asked again, with the work that it takes)
+    assert model.maximum_check().status == "proven"
 
 
 @pytest.mark.parametrize("unit", [1e-6, 1e-3, 1e3, 1e6])

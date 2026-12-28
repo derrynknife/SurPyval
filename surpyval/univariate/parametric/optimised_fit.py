@@ -54,9 +54,8 @@ from ._other_peaks import keep_peaks, warn_of_a_near_one
 from ._solve import refuse_a_search, solved_fit, tell_besides
 from ._start_stop import joined_rows
 from ._weighted import searched_neg_ll
-from .fitters import bounds_convert
+from .fitters import bounds_convert, direct_uniform
 from .fitters._truncated_maximum import far_out, likelihood_at
-from .fitters import direct_uniform
 from .fitters.closed_form import (
     at_an_end_results,
     closed_form_results,
