@@ -168,3 +168,28 @@ def test_a_search_that_stalls_in_large_numbers_is_told_apart():
     np.testing.assert_allclose(
         large.neg_ll() - 8 * np.log(1e8), small.neg_ll(), rtol=0, atol=1e-6
     )
+
+
+@pytest.mark.parametrize("seed", [4, 5, 25])
+@pytest.mark.parametrize("dist", [Weibull, Gamma, InverseGaussian])
+def test_no_path_is_below_0_at_a_measured_time(dist, seed):
+    # Strengths that come near 0 by the last times. A Gamma's likelihood of
+    # a shape below 0 is a number, and a path that was there at 18 passed
+    # for the best; a Weibull's search stopped at one whose likelihood is nan
+    rng = np.random.default_rng([61, seed])
+    x = np.sort(rng.choice([1.0, 4, 8, 14, 16, 18], [4, 6, 10][seed % 3]))
+    noise = np.exp(0.3 * rng.normal(size=x.size))
+    y = np.maximum(60 - 3.5 * x, 1) * noise
+    c = np.where(rng.random(x.size) < 0.3 * (seed % 2), -1, 0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = DestructiveDegradation.fit(x, y, 10, c=c, distribution=dist)
+    loc = model.beta[0] + model.beta[1] * x
+    assert np.all(loc > 0)
+    assert np.isfinite(model.neg_ll())
+    exact = c == 0
+    log_lik = (
+        dist.log_df(y[exact], loc[exact], model.sigma).sum()
+        + dist.log_ff(y[~exact], loc[~exact], model.sigma).sum()
+    )
+    np.testing.assert_allclose(model.neg_ll(), -log_lik, rtol=1e-9)

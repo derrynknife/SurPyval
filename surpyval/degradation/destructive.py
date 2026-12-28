@@ -1126,6 +1126,22 @@ class DestructiveDegradation_(FitterRepr):
         beta0, beta1, log_sigma = params
         sigma = np.exp(log_sigma)
         loc = beta0 + beta1 * phi_t
+        if canonical_name(dist) in _UNITS and np.min(loc) <= 0:
+            # No law there. (A Weibull's density is nan of itself; a Gamma's
+            # or an InverseGaussian's is a number, of no meaning.)
+            return np.nan
+        return self._neg_ll_at(dist, loc, sigma, y, c)
+
+    @staticmethod
+    def _neg_ll_at(
+        dist: Any,
+        loc: npt.NDArray,
+        sigma: float,
+        y: npt.NDArray,
+        c: npt.NDArray,
+    ) -> float:
+        """The negative log-likelihood of the locations ``loc``, whatever
+        they are."""
         ll = 0.0
         obs = c == 0
         if obs.any():
@@ -1165,10 +1181,16 @@ class DestructiveDegradation_(FitterRepr):
             def fun(p: npt.NDArray) -> float:
                 return self._neg_ll(dist, phi_t, y, c, p)
 
-            res = minimize(fun, init, method="Nelder-Mead")
-            res2 = minimize(fun, res.x, method="BFGS")
+            def anywhere(p: npt.NDArray) -> float:
+                # (a search may pass through where there is no law)
+                loc = p[0] + p[1] * phi_t
+                return self._neg_ll_at(dist, loc, np.exp(p[2]), y, c)
+
+            res = minimize(anywhere, init, method="Nelder-Mead")
+            res2 = minimize(anywhere, res.x, method="BFGS")
             res = res2 if res2.success else res
             if canonical_name(dist) in _UNITS:
+                res.fun = fun(res.x)
                 res = self._in_any_unit(dist, phi_t, y, c, (fun, res))
 
         beta = res.x[:2]
@@ -1209,7 +1231,9 @@ class DestructiveDegradation_(FitterRepr):
             here, peak = verify_or_polish(
                 fun_own, here, len(y), numerical=True
             )
-            settled = verify_or_polish(fun, res, len(y), numerical=True)[1]
+            checked, settled = verify_or_polish(
+                fun, res, len(y), numerical=True
+            )
             if peak:
                 # The check allows a slope that a long ridge (a Gamma's) can
                 # rise by 1e-3 on: here a search goes to its end
@@ -1217,6 +1241,7 @@ class DestructiveDegradation_(FitterRepr):
                 if np.isfinite(on.fun) and on.fun < here.fun - 1e-6:
                     here, settled = on, False
             if peak and settled:
+                res.settled = checked is res
                 return res
             if peak:
                 at = _in_unit(here.x, unit)
@@ -1224,27 +1249,45 @@ class DestructiveDegradation_(FitterRepr):
                     x=at, fun=float(fun(at)), own=(fun_own, here, unit)
                 )
 
+        first, last = float(np.min(phi_t)), float(np.max(phi_t))
         A = np.column_stack([np.ones_like(phi_t), phi_t])
         coef, *_ = finite_lstsq(A, own, rcond=None)
-        if not np.min(A @ coef) > 1e-3:
-            coef = np.array([1.0, 0.0])
-        mean = A @ coef
+        mean = np.maximum(A @ coef, 0.02)
         sigma = start(mean, max(float(np.std(np.log(own / mean))), 1e-3))
+        ends = np.maximum(coef[0] + coef[1] * np.array([first, last]), 0.02)
         if level == 0.0:
             # (the location is the mean times the rate)
-            coef = coef * sigma
-        first = minimize(
-            fun_own, np.r_[coef, np.log(sigma)], method="Nelder-Mead"
-        )
-        second = minimize(fun_own, first.x, method="BFGS")
-        found = second if second.success else first
+            ends = ends * sigma
+
+        def path(u: npt.NDArray) -> npt.NDArray:
+            # by the logs of its locations at the first and the last time,
+            # it is above 0 at each (by more than its rounding)
+            low, high = np.exp(np.maximum(u[:2], np.log(1e-9)))
+            slope = (high - low) / (last - first) if last > first else 0.0
+            return np.array([low - slope * first, slope, u[2]])
+
+        def by_ends(u: npt.NDArray) -> float:
+            return fun_own(path(u))
+
+        u0 = np.log(np.r_[ends, sigma])
+        nm = minimize(by_ends, u0, method="Nelder-Mead")
+        bfgs = minimize(by_ends, nm.x, method="BFGS")
+        end = bfgs if np.isfinite(bfgs.fun) and bfgs.fun <= nm.fun else nm
+        found = OptimizeResult(x=path(end.x), fun=float(end.fun))
         at = _in_unit(found.x, unit)
         value = float(fun(at))
-        # (one as high but for the search's own digits is as good, and can
-        # be checked in these units)
-        least = res.fun + (-1e-6 if settled else 1e-6)
-        if not np.isfinite(value) or value > least:
+        if not np.isfinite(value) or value > res.fun + 1e-6:
             return res
+        if value > res.fun - 1e-6:
+            # as high, but for the search's own digits: it is the answer only
+            # where it can be checked, and the one before could not be
+            if (
+                settled
+                or not verify_or_polish(
+                    fun_own, found, len(y), numerical=True
+                )[1]
+            ):
+                return res
         return OptimizeResult(x=at, fun=value, own=(fun_own, found, unit))
 
     @takes_unit
@@ -1555,6 +1598,9 @@ class DestructiveDegradation_(FitterRepr):
                 proven = verify(dist, phi, y, c, res.x)
             if proven is not None:
                 return proven[0], reached(True, proven=True), proven[1]
+        if res.get("settled", False):
+            # (checked as below already)
+            return res.x, reached(True), None
         fun, res, unit = res.get("own", (fun, res, None))
         v, maximum = verified_search(
             fun, res, x.shape[0], "The destructive degradation fit"
