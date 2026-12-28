@@ -944,9 +944,11 @@ class Copula(ToldApart):
         # An interval may start at the edge of a margin's support (0 for a
         # LogNormal, whose ff takes log(0) = -inf on the way to the correct
         # value 0); that is not an error, so it is not reported as one.
-        with onp.errstate(divide="ignore"):
-            ulo = scale * onp.asarray(margin.ff(xl), dtype=float)
-            uhi = scale * onp.asarray(margin.ff(xr), dtype=float)
+        ulo = uhi = u
+        if onp.any(onp.asarray(c) == 2):
+            with onp.errstate(divide="ignore"):
+                ulo = scale * onp.asarray(margin.ff(xl), dtype=float)
+                uhi = scale * onp.asarray(margin.ff(xr), dtype=float)
         ulo = onp.clip(ulo, _U_CLIP, 1 - _U_CLIP)
         uhi = onp.clip(uhi, _U_CLIP, 1 - _U_CLIP)
         if semiparametric:

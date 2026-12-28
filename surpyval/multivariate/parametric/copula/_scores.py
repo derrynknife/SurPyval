@@ -81,6 +81,10 @@ Z_CAP = 1e6
 _LOG_ROOT_2PI = 0.5 * float(onp.log(2.0 * onp.pi))
 
 
+#: The scores past which scipy's own are not good to all digits
+_FAR_SCORE = 30.0
+
+
 def _score(log_p: Any, log_q: Any) -> Any:
     """The normal score of a probability given its log ``log_p`` and the
     log of its complement ``log_q``, each used where it is the smaller
@@ -94,6 +98,16 @@ def _score(log_p: Any, log_q: Any) -> Any:
             ndtri_exp(onp.where(low, log_p, -1.0)),
             -ndtri_exp(onp.where(low, -1.0, log_q)),
         )
+        far = onp.abs(out) > _FAR_SCORE
+        if onp.any(far):
+            # (there it is 1e-12 off, and the chance read back from it 1e-7
+            # for one of e^-300,000: a step of Newton's, by the hazard of
+            # the normal, which is the score itself but for a share)
+            size = onp.where(far, onp.abs(out), _FAR_SCORE)
+            gap = log_ndtr(-size) - onp.where(low, log_p, log_q)
+            step = gap / (size + 1.0 / size)
+            step = onp.where(far & (onp.abs(step) < 1e-6 * size), step, 0.0)
+            out = out + onp.sign(out) * step
     return onp.clip(out, -Z_CAP, Z_CAP)
 
 

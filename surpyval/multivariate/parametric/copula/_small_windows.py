@@ -38,9 +38,17 @@ from ._scores import (
     _log_diff_ndtr,
     _log_quadrant,
     _score,
+    _unclipped,
     first_given_second,
     log_pdf,
     second_given_first,
+)
+from .archimedean import (
+    AMHCopula,
+    ClaytonCopula,
+    FrankCopula,
+    GumbelCopula,
+    JoeCopula,
 )
 
 #: A window, or an interval, that holds less of its margin than this is
@@ -103,17 +111,35 @@ def with_small_windows(
         return dim
     ranged = rows & (dim["c"] == 2)
 
-    def score(t: npt.NDArray, at: npt.NDArray, without: float) -> npt.NDArray:
-        """The scores of ``t`` at the rows ``at``; ``without`` at one that
-        is no end."""
+    # Every end's logs at once: the calls are most of the work
+    ends = {
+        "z": (x, rows & ~ranged, -onp.inf),
+        "zlo": (xl, ranged, -onp.inf),
+        "zhi": (xr, ranged, onp.inf),
+        "zl": (tl, rows, -onp.inf),
+        "zr": (tr, rows, onp.inf),
+    }
+    asked = {
+        name: onp.flatnonzero(at & onp.isfinite(t) & (t > start))
+        for name, (t, at, _) in ends.items()
+    }
+    sizes = onp.cumsum([some.size for some in asked.values()])
+    ages = onp.concatenate([ends[name][0][asked[name]] for name in ends])
+    owners = onp.concatenate(list(asked.values()))
+    logs = {}
+    with onp.errstate(all="ignore"):
+        for name in ("log_sf", "log_ff"):
+            found = margin(name, ages, owners) if ages.size else ages
+            logs[name] = dict(zip(ends, onp.split(found, sizes[:-1])))
+
+    def score(name: str) -> npt.NDArray:
+        """The scores of an end, ``without`` at a row where it is none."""
+        _, at, without = ends[name]
         out = onp.full(rows.shape, onp.nan)
         out[at] = without
-        at = at & onp.isfinite(t) & (t > start)
-        if at.any():
-            some = onp.flatnonzero(at)
-            out[some] = _score(
-                *(margin(name, t[some], some) for name in ("log_ff", "log_sf"))
-            )
+        some = asked[name]
+        if some.size:
+            out[some] = _score(logs["log_ff"][name], logs["log_sf"][name])
         # (an end with nothing below it, or above it)
         beyond = onp.abs(out) >= Z_CAP
         return onp.where(beyond, onp.sign(out) * onp.inf, out)
@@ -130,19 +156,21 @@ def with_small_windows(
 
         return named
 
-    def chance(
-        low: npt.NDArray, high: npt.NDArray, at: npt.NDArray
-    ) -> npt.NDArray:
-        """The log chance of the windows ``(low, high]`` of ``at``."""
+    def chance(below: str, above: str) -> npt.NDArray:
+        """The log chance of the windows between the ends of the two
+        names."""
+        (low, at, _), (high, _, _) = ends[below], ends[above]
         out = onp.full(rows.shape, onp.nan)
         opens, closes = low > start, onp.isfinite(high)
         out[at & ~opens & ~closes] = 0.0
-        for some, name, t in (
-            (at & opens & ~closes, "log_sf", low),
-            (at & ~opens & closes, "log_ff", high),
+        for some, name, end in (
+            (at & opens & ~closes, "log_sf", below),
+            (at & ~opens & closes, "log_ff", above),
         ):
             if some.any():
-                out[some] = margin(name, t[some], onp.flatnonzero(some))
+                every = onp.full(rows.shape, onp.nan)
+                every[asked[end]] = logs[name][end]
+                out[some] = every[some]
         both = onp.flatnonzero(at & opens & closes)
         if both.size:
             out[both] = _chance_between(
@@ -152,16 +180,12 @@ def with_small_windows(
         return onp.where(out == _FLOOR, onp.nan, out)
 
     with onp.errstate(all="ignore"):
-        found = {
-            "z": score(x, rows & ~ranged, -onp.inf),
-            "zlo": score(xl, ranged, -onp.inf),
-            "zhi": score(xr, ranged, onp.inf),
-            "lw": chance(xl, xr, ranged),
-            "zl": score(tl, rows, -onp.inf),
-            "zr": score(tr, rows, onp.inf),
-            "lt": chance(tl, tr, rows),
+        windows = {
+            **{name: score(name) for name in ends},
+            "lw": chance("zlo", "zhi"),
+            "lt": chance("zl", "zr"),
         }
-    return {**dim, "small": rows, "windows": found}
+    return {**dim, "small": rows, "windows": windows}
 
 
 def _chance_between(
@@ -224,13 +248,17 @@ def with_model_windows(dim: dict, model: Any, times: tuple) -> dict:
             return onp.log(model.sf(t))
         return onp.log1p(-onp.asarray(model.ff(t), dtype=float))
 
+    last: list = [None, None]
+
     def margin(name: str, t: npt.NDArray, rows: npt.NDArray) -> npt.NDArray:
         if name == "log_sf":
             out = log_sf(t)
+            last[:] = t, out
         elif name == "log_ff":
             # (by the survival function where that is the smaller)
             F = onp.asarray(model.ff(t), dtype=float)
-            out = onp.where(F < 0.5, onp.log(F), log1mexp(-log_sf(t)))
+            left = last[1] if last[0] is t else log_sf(t)
+            out = onp.where(F < 0.5, onp.log(F), log1mexp(-left))
         elif name == "log_df":
             out = onp.log(model.df(t))
         else:
@@ -398,7 +426,11 @@ def _log_mass(
     # (a series that may have any value leaves the other's own chance)
     out = onp.where(everything[1], first[2], out)
     out = onp.where(everything[0], second[2], out)
-    left = ~(everything[0] | everything[1])
+    # (a window past the last score there is holds nothing)
+    for low, high, _ in (first, second):
+        nothing = onp.isnan(out) & onp.isinf(low) & (low == high)
+        out = onp.where(nothing, -onp.inf, out)
+    left = onp.isnan(out)
     # The mean over a narrow window, of the other's chance given it
     for outer, (own, other) in enumerate(((first, second), (second, first))):
         rows = onp.flatnonzero(left & onp.isnan(out) & _narrow(own[0], own[1]))
@@ -409,23 +441,14 @@ def _log_mass(
                 low,
                 high,
             )
-    # A quadrant, from the family's own form of it in logs
-    codes = [_side_of(low, high) for low, high, _ in (first, second)]
-    at = [
-        onp.where(code == 1, low, high)
-        for code, (low, high, _) in zip(codes, (first, second))
-    ]
-    for a in (-1, 1):
-        for b in (-1, 1):
-            rows = onp.flatnonzero(
-                left & onp.isnan(out) & (codes[0] == a) & (codes[1] == b)
-            )
-            if rows.size:
-                logs = _log_quadrant(
-                    family, a, b, at[0][rows], at[1][rows], theta
-                )
-                if logs is not None:
-                    out[rows] = onp.where(onp.isfinite(logs), logs, onp.nan)
+    # What the family's own forms of a quadrant in logs say of the rest
+    rows = onp.flatnonzero(left & onp.isnan(out))
+    if rows.size:
+        out[rows] = _by_corners(
+            family,
+            theta,
+            *(tuple(e[rows] for e in w) for w in (first, second)),
+        )
     rows = onp.flatnonzero(left & onp.isnan(out))
     if rows.size:
         out[rows] = _integrated(
@@ -435,6 +458,243 @@ def _log_mass(
             tuple(e[rows] for e in second),
         )
     return out
+
+
+def _by_corners(
+    family: Any, theta: Any, first: tuple, second: tuple
+) -> npt.NDArray:
+    """:func:`_log_mass` from the masses of quadrants: one, or for a window
+    closed on both sides the difference of two (of four, for two such), in
+    the corner where they are the smallest; ``nan`` where that has lost its
+    digits, or the family has no form of them in logs."""
+    size = first[0].size
+    out, best = onp.full(size, onp.nan), onp.full(size, _KEPT_OF_FOUR)
+    codes = [_side_of(low, high) for low, high, _ in (first, second)]
+    known: dict = {}
+
+    def corner(a: int, b: int, x: str, y: str) -> Any:
+        """The mass beyond the ends ``x`` and ``y`` on the sides ``a`` and
+        ``b``."""
+        if (a, b, x, y) not in known:
+            ends = first[_ENDS[x]], second[_ENDS[y]]
+            logs = _log_quadrant(family, a, b, *ends, theta)
+            # (the chance beyond the one end of an open window is its own)
+            own = [
+                onp.where(code == side, w[2], onp.nan)
+                for code, side, w in zip(codes, (a, b), (first, second))
+            ]
+            if logs is None:
+                logs = _log_corner(family, a, b, *ends, theta, *own)
+            known[a, b, x, y] = logs
+        return known[a, b, x, y]
+
+    # A window's own end on each side, and the one beyond it
+    near, beyond = {1: "low", -1: "high"}, {1: "high", -1: "low"}
+    for a in (-1, 1):
+        for b in (-1, 1):
+            here = onp.isin(codes[0], (a, 2)) & onp.isin(codes[1], (b, 2))
+            if not here.any():
+                continue
+            top = corner(a, b, near[a], near[b])
+            if top is None:
+                return out
+            left = onp.ones(size)
+            for sign, x, y, closed in (
+                (-1.0, beyond[a], near[b], codes[0] == 2),
+                (-1.0, near[a], beyond[b], codes[1] == 2),
+                (1.0, beyond[a], beyond[b], (codes[0] == 2) & (codes[1] == 2)),
+            ):
+                if (closed & here).any():
+                    less = onp.exp(corner(a, b, x, y) - top)
+                    left = left + onp.where(closed, sign * less, 0.0)
+            single = (codes[0] != 2) & (codes[1] != 2)
+            better = here & onp.isfinite(top) & (single | (left > best))
+            out = onp.where(better, top + onp.log(left), out)
+            best = onp.where(better, left, best)
+    return out
+
+
+#: A difference of quadrants is taken where it is more than this of the
+#: largest of them: each is good to 1e-13
+_KEPT_OF_FOUR = 1e-3
+#: Where a window of scores has its ends
+_ENDS = {"low": 0, "high": 1}
+#: A mass that is a difference is taken where it is more than this of what it
+#: is a difference of: it has eleven digits there
+_KEPT = 1e-5
+#: The log of a share so small that its square is nothing beside it
+_BESIDE = -36.0
+
+
+def _log_corner(
+    family: Any,
+    a: int,
+    b: int,
+    x: npt.NDArray,
+    y: npt.NDArray,
+    theta: Any,
+    log_p: npt.NDArray,
+    log_q: npt.NDArray,
+) -> "npt.NDArray | None":
+    """The log of the mass of a quadrant (as ``_log_quadrant``, which has no
+    form in logs of these) from the chances ``p`` and ``q`` of its two sides
+    alone, which the scores keep in full however small (``log_p`` and
+    ``log_q`` are theirs where they are known otherwise): in the corners
+    along a family's diagonal, and in every corner of an AMH. ``nan`` where
+    the difference that some of them are has lost its digits, and ``None``
+    for a family with no such form (the Student-t)."""
+    base, f0, f1, _ = _unclipped(family)
+    corners = _CORNERS.get(type(base))
+    if corners is None:
+        return None
+    # (one series, or both, seen from the other end)
+    a, x = (-a, -x) if f0 else (a, x)
+    b, y = (-b, -y) if f1 else (b, y)
+    t = float(theta[0])
+    if type(base) is FrankCopula and t < 0:
+        b, y, t = -b, -y, -t
+    p = onp.where(onp.isnan(log_p), log_ndtr(-a * x), log_p)
+    q = onp.where(onp.isnan(log_q), log_ndtr(-b * y), log_q)
+    if a == b:
+        out = corners[a == 1](p, q, t)
+        # (a side that holds everything leaves the other's own chance)
+        return onp.where(p == 0.0, q, onp.where(q == 0.0, p, out))
+    if type(base) is not AMHCopula:
+        return None
+    # P(U < u, V > v) = u q (1 - t (1 - u)) / (1 - t (1 - u) q)
+    p, q = (q, p) if a == 1 else (p, q)
+    rest = (1.0 - t) + t * onp.exp(p)
+    return p + q + onp.log(rest) - onp.log1p(t * onp.expm1(p) * onp.exp(q))
+
+
+def _log_share(e: Any, t: float, power: Any) -> Any:
+    """``log(1 - e^power)``, where ``power`` is ``- t e^e`` but for a share
+    that is next to nothing where ``e^e`` is."""
+    first = e + onp.log(t)
+    return onp.where(first < _BESIDE, first, onp.log(-onp.expm1(power)))
+
+
+def _log_one_less(p: Any) -> Any:
+    """``log(1 - e^p)``."""
+    return onp.asarray(log1mexp(-p), dtype=float)
+
+
+def _log_left(one: Any, two: Any, both: Any) -> Any:
+    """``log(1 - both)``, ``both = (1 - e^one) (1 - e^two)``: where next to
+    nothing is left of 1, from the sum that this is."""
+    left = onp.logaddexp(one, two + _log_one_less(one))
+    return onp.where(both < 0.5, onp.log1p(-both), left)
+
+
+def _amh_low(p: Any, q: Any, t: float) -> Any:
+    u, v = onp.exp(p), onp.exp(q)
+    return p + q - onp.log((1.0 - t) + t * (u - v * onp.expm1(p)))
+
+
+def _amh_high(p: Any, q: Any, t: float) -> Any:
+    u, v = onp.exp(p), onp.exp(q)
+    return p + q + onp.log((1.0 + t) - t * (u + v)) - onp.log1p(-t * u * v)
+
+
+def _clayton_low(p: Any, q: Any, t: float) -> Any:
+    if t < 1e-12:
+        return p + q
+    more, less = -t * onp.minimum(p, q), -t * onp.maximum(p, q)
+    # (e^more + e^less - 1, over e^more)
+    rest = onp.log1p(onp.exp(less - more) * -onp.expm1(-less))
+    return -(more + rest) / t
+
+
+def _clayton_high(p: Any, q: Any, t: float) -> Any:
+    """``u q + (1 - u) (1 - q) ((1 - s_u s_q)^(-1/t) - 1)``, ``s = 1 - (1 -
+    u)^t``: a sum, with nothing lost, for ``u = e^p`` and ``q`` alike."""
+    if t < 1e-12:
+        return p + q
+    ones = [_log_one_less(e) for e in (p, q)]
+    both = _log_share(p, t, t * ones[0]) + _log_share(q, t, t * ones[1])
+    gone = _log_left(t * ones[0], t * ones[1], onp.exp(both))
+    more = onp.where(
+        both < _BESIDE, both - onp.log(t), onp.log(onp.expm1(-gone / t))
+    )
+    return onp.logaddexp(p + q, ones[0] + ones[1] + more)
+
+
+def _gumbel_low(p: Any, q: Any, t: float) -> Any:
+    more, less = -onp.minimum(p, q), -onp.maximum(p, q)
+    return -more * onp.exp(onp.log1p((less / more) ** t) / t)
+
+
+def _joe_low(p: Any, q: Any, t: float) -> Any:
+    one, two = t * _log_one_less(p), t * _log_one_less(q)
+    both = _log_share(p, t, one) + _log_share(q, t, two)
+    gone = _log_left(one, two, onp.exp(both))
+    return onp.where(
+        both < _BESIDE, both - onp.log(t), onp.log(-onp.expm1(gone / t))
+    )
+
+
+def _frank_low(p: Any, q: Any, t: float) -> Any:
+    if t < 1e-12:
+        return p + q
+    u, v = onp.exp(p), onp.exp(q)
+    whole = -onp.expm1(-t)
+    both = _log_share(p, t, -t * u) + _log_share(q, t, -t * v)
+    both = both - onp.log(whole)
+    # (what is left of 1, a sum, where next to nothing is)
+    left = -onp.exp(-t * u) * onp.expm1(t * onp.expm1(p))
+    left = (left - onp.exp(-t * v) * onp.expm1(-t * u)) / whole
+    gone = onp.exp(both)
+    gone = onp.where(gone < 0.5, onp.log1p(-gone), onp.log(left))
+    out = onp.where(both < _BESIDE, both, onp.log(-gone))
+    return out - onp.log(t)
+
+
+def _above(beyond: Callable[[Any, Any, float], Any]) -> Callable:
+    """The corner above of a family: ``e^p + e^q`` less one less the copula
+    ``C`` at ``1 - e^p`` and ``1 - e^q``. ``beyond(p, q, t)``, ``p`` the
+    larger, is how far ``1 - C`` goes beyond ``e^p``, over ``e^q``."""
+
+    def corner(p: Any, q: Any, t: float) -> Any:
+        more, less = onp.maximum(p, q), onp.minimum(p, q)
+        left = 1.0 - beyond(more, less, t)
+        return onp.where(left > _KEPT, less + onp.log(left), onp.nan)
+
+    return corner
+
+
+def _gumbel_beyond(p: Any, q: Any, t: float) -> Any:
+    one = -_log_one_less(p)
+    logs = [
+        onp.where(e < _BESIDE, e, onp.log(-_log_one_less(e))) for e in (p, q)
+    ]
+    ratio = logs[1] - logs[0]
+    further = onp.expm1(onp.log1p(onp.exp(t * ratio)) / t)
+    near = onp.where(
+        p < _BESIDE,
+        further * onp.exp(p - q),
+        -onp.exp(-one - q) * onp.expm1(-one * further),
+    )
+    # (``e^q`` next to nothing beside ``e^p``: the first term of it)
+    far = onp.exp((t - 1.0) * ratio - one) / t
+    return onp.where(q - p > _BESIDE, near, far)
+
+
+def _joe_beyond(p: Any, q: Any, t: float) -> Any:
+    rest = -onp.expm1(t * p)
+    near = onp.expm1(onp.log1p(onp.exp(t * (q - p)) * rest) / t)
+    far = onp.exp((t - 1.0) * (q - p)) * rest / t
+    return onp.where(q - p > _BESIDE, near * onp.exp(p - q), far)
+
+
+#: The corners below and above, by the class of the family
+_CORNERS: dict[type, tuple[Callable, Callable]] = {
+    AMHCopula: (_amh_low, _amh_high),
+    ClaytonCopula: (_clayton_low, _clayton_high),
+    GumbelCopula: (_gumbel_low, _above(_gumbel_beyond)),
+    JoeCopula: (_joe_low, _above(_joe_beyond)),
+    # (the same from either end)
+    FrankCopula: (_frank_low, _frank_low),
+}
 
 
 def _side_of(low: npt.NDArray, high: npt.NDArray) -> npt.NDArray:
