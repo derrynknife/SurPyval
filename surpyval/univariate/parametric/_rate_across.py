@@ -39,7 +39,10 @@ _MOST_PIECES = 200
 #: of a smooth rate each halving takes nearly all that is left off (16 points
 #: are right to the 32nd power of the width), so what is left is the rounding
 #: of the rate. (An InverseGaussian's far down its tail has seven digits, and
-#: its windows were cut into 200 pieces at every step of a search.)
+#: its windows were cut into 200 pieces at every step of a search.) The piece
+#: at the start of the window is: a rate can go there as a power of the time
+#: since, a Weibull's hazard at age 0, and each halving then takes off a steady
+#: share, less the smaller the power.
 _ROUNDING = 1e-7
 #: A piece with less than this share of its window is left out
 _NOTHING = 1e-17
@@ -170,7 +173,11 @@ def pieces_across(
                 total += onp.bincount(part[0], value, minlength=len(low))
             moved, size = onp.abs(both - here), onp.abs(total[w])
             split = moved > _PIECE_RTOL * size
-            split &= (moved > _ROUNDING * size) | (moved < 0.25 * before)
+            split &= (
+                (moved > _ROUNDING * size)
+                | (moved < 0.25 * before)
+                | (a == low[w])
+            )
             split &= (middle > a) & (middle < b)
             split &= left > 0
             count = onp.bincount(w, minlength=len(low))
