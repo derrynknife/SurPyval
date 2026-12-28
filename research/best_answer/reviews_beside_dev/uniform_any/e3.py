@@ -1,0 +1,4 @@
+import warnings,numpy as np,surpyval as sp; warnings.simplefilter("ignore"); inf=np.inf
+for n,k in {"one age: found by 7, running at 7":dict(xl=[-inf,7],xr=[7,inf]),"same, counts":dict(xl=[-inf,7],xr=[7,inf],n=[3,2]),"same, 3 rows":dict(xl=[-inf,7,-inf],xr=[7,inf,7]),"avg equal, apart":dict(xl=[-inf,5,-inf,7],xr=[4,inf,8,inf]),"found lower":dict(xl=[-inf,5],xr=[4,inf]),"found 7, run 7 with tl":dict(xl=[-inf,7],xr=[7,inf],tl=[0,0]),"found 7, running at 3 and 7":dict(xl=[-inf,3,7],xr=[7,inf,inf]),"one of 1e7 fails":dict(xl=[3,5.],xr=[3,inf],n=[1,10**7]),"same, late":dict(xl=[3,5.],xr=[3,inf],n=[1,10**7],tl=[1,1.]),"same, tl after":dict(xl=[3,5.],xr=[3,inf],n=[1,10**7],tl=[1,4.]),"same, tl and tr":dict(xl=[3,5.,2],xr=[3,inf,6],n=[1,10**7,5],tl=[1,4.,0],tr=[inf,inf,9])}.items():
+    try: M=sp.Uniform.fit(**k); print(n,M.params,M.maximum,M.maximum_gap)
+    except Exception as e: print(n,str(e)[:210])
