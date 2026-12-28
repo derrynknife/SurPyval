@@ -1,5 +1,7 @@
 """The maximum-likelihood fit of a Weibull, a Gumbel, a GumbelLEV and a
-Gompertz, worked out without a search.
+Gompertz, worked out without a search. (Those of a Normal, a LogNormal and a
+Gamma are asked for here too: ``fitters.direct_normal`` and
+``fitters.direct_gamma``.)
 
 With failures at known ages and units still running, some or all of them
 watched only from a later age on, the best shape is the one root of one
@@ -41,6 +43,7 @@ import numpy.typing as npt
 from scipy.special import lambertw
 
 from surpyval.univariate.parametric.fitters.concave import family_of
+from surpyval.univariate.parametric.fitters.direct_gamma import best_gamma
 from surpyval.univariate.parametric.fitters.direct_normal import best_normal
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
 
@@ -584,8 +587,9 @@ def _covariance(
 
 def solve(dist: Any, data: Any) -> "Solved | None":
     """The best parameters of ``dist``, one of the package's own Weibull,
-    Gumbel, GumbelLEV and Gompertz, on ``data``, a ``SurpyvalData``: ``None``
-    for other laws and other data, and where there is no best one.
+    Gumbel, GumbelLEV, Gompertz, Normal, LogNormal and Gamma, on ``data``, a
+    ``SurpyvalData``: ``None`` for other laws and other data, and where there
+    is no best one.
 
     Examples
     --------
@@ -682,6 +686,8 @@ def _solved(
         return None
     if family_of(dist) in _CLIMBED:
         return _climbed(_CLIMBED[family_of(dist)], x, c, n, t)
+    if family_of(dist) == "Gamma_":
+        return _of_a_gamma(x, c, n, t)
     rows = rows_for(dist, x, c, t)
     if rows is None:
         return None
@@ -705,6 +711,33 @@ def _solved(
     if not (finite and positive and gap <= PROVEN_WITHIN):
         return None
     return Solved(params, covariance, level, gap, int(found.evaluations[0]))
+
+
+def _of_a_gamma(
+    x: npt.NDArray, c: npt.NDArray, n: npt.NDArray, t: npt.NDArray
+) -> "Solved | None":
+    """:func:`solve` for a Gamma, on failures at known ages and units still
+    running (``fitters.direct_gamma``)."""
+    if x.ndim != 1 or not np.all((c == 0) | (c == 1)):
+        return None
+    if np.any(t[:, 0] > 0) or np.any(np.isfinite(t[:, 1])):
+        return None
+    # (a unit still running at age 0 says nothing)
+    kept = (c == 0) | (x > 0)
+    x, c, n = x[kept], c[kept], n[kept]
+    found = best_gamma(x, c == 0, n)
+    if found is None:
+        return None
+    level = found.log_likelihood
+    gap = not_below_rounding(found.gap, max(float(np.sum(n)), abs(level)))
+    covariance = found.covariance
+    finite = np.all(np.isfinite(found.params)) and np.all(
+        np.isfinite(covariance)
+    )
+    positive = np.all(np.diag(covariance) > 0) and np.all(found.params > 0)
+    if not (finite and positive and gap <= PROVEN_WITHIN):
+        return None
+    return Solved(found.params, covariance, level, gap, found.looks)
 
 
 def _climbed(

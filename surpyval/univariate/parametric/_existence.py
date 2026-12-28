@@ -431,13 +431,14 @@ _WORK = 3_000_000
 _DIRECT_PAGE = "proofs/weibull_direct_late"
 _ONE_WAY_PAGE = "proofs/weibull_one_way"
 _NORMAL_PAGE = "proofs/normal_direct"
+_GAMMA_PAGE = "proofs/gamma_direct"
 
 
 def _solved_directly(model: Any) -> str:
     """The theorems of a fit worked out by the one equation for its shape
-    (``fitters.direct_shape``), or, for a Normal and a LogNormal, by Newton's
-    steps (``fitters.direct_normal``), and not by a search: those that its gap
-    is from. ``""`` for any other."""
+    (``fitters.direct_shape``), or, for a Normal, a LogNormal and a Gamma, by
+    Newton's steps (``fitters.direct_normal``, ``fitters.direct_gamma``), and
+    not by a search: those that its gap is from. ``""`` for any other."""
     if model.method != "MLE" or getattr(model, "optimizer", "") != DIRECT:
         return ""
     if model.data is None:
@@ -460,6 +461,9 @@ def _solved_directly(model: Any) -> str:
     split = f"; {_DIRECT_PAGE}: Theorem 7" if model.zi else ""
     if type(dist).__name__ in ("Normal_", "LogNormal_"):
         return f"{_NORMAL_PAGE}: Theorem 3{split}"
+    if type(dist).__name__ == "Gamma_":
+        number = 1 if np.all(np.asarray(data.c) == 0) else 3
+        return f"{_GAMMA_PAGE}: Theorem {number}"
     return f"{_ONE_WAY_PAGE}: Theorem 4{split}"
 
 

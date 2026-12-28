@@ -88,8 +88,8 @@ Units still running
 a strict peak.*
 
 *(ii) Let there be a best answer. From any start let each step be taken so. Let* :math:`G` *be the slope of* :math:`L`, :math:`H` *minus the matrix of its second slopes, and* :math:`J = W \, \text{diag}(A, k)`. *Let* :math:`w_1, w_2` *and* :math:`V` *be the eigenvalues and the eigenvectors of* :math:`J^{-1/2} H J^{-1/2}`, *let* :math:`M` *be the matrix with the same eigenvectors and the eigenvalues*
-:math:`\max(|w_i|, 10^{-6})`, *put back on the scale of* :math:`H`, *and let* :math:`h = M^{-1} G`, :math:`\lambda^2 = G' h`. *The step is* :math:`t h`, *where* :math:`t` *is 1, or less where one of the unknowns would move by more than 2, and is halved until* :math:`L` *has gained* :math:`t \lambda^2 / 10` *at least. Then the steps go to* :math:`z^*`. *Where the* :math:`w_i` *at* :math:`z^*` *are
-above* :math:`10^{-6}`, *from some step on* :math:`t = 1`, :math:`M = H`, *and each distance to* :math:`z^*` *is at most a constant times the square of the one before.*
+:math:`\max(|w_i|, 10^{-9})`, *put back on the scale of* :math:`H`, *and let* :math:`h = M^{-1} G`, :math:`\lambda^2 = G' h`. *The step is* :math:`t h`, *where* :math:`t` *is 1, or less where one of the unknowns would move by more than 2, and is halved until* :math:`L` *has gained* :math:`t \lambda^2 / 10` *at least. Then the steps go to* :math:`z^*`. *Where the* :math:`w_i` *at* :math:`z^*` *are
+above* :math:`10^{-9}`, *from some step on* :math:`t = 1`, :math:`M = H`, *and each distance to* :math:`z^*` *is at most a constant times the square of the one before.*
 
 *Proof.* *(i)* Failures at one age :math:`a` and all others running at :math:`a` at most: the age :math:`a` explains every row, and there is no best answer (Theorem 1 of the page on the Gamma). Otherwise none explains every row, and Theorem 2 *(i)* of that page has the best answer; its proof shows that :math:`L \to - \infty` on every way out of the open quadrant of :math:`(k, r)`, and
 these are the ways out of the plane of :math:`(\kappa, \theta)`. At the highest value the slope is zero. By Theorem 19 there is no other such point. By its proof (Lemma 8) the second slope of :math:`L` there along every direction :math:`(1, s)` in :math:`(k, \log r)` is below 0, and along :math:`\log r` alone too; where the slope is zero the second slopes in other unknowns are those with
@@ -97,14 +97,18 @@ the directions changed.
 
 *(ii)* The points with :math:`L \ge L(\text{start})` are a closed and bounded set :math:`K`, by *(i)*, and the steps stay in it. On the bounded set of the points within 3 of :math:`K` the slopes are continuous and bounded, :math:`A` and :math:`k` are between two numbers above 0, and so are the eigenvalues of :math:`M`. So :math:`c_1 |G| \le |h| \le c_2 |G|` and :math:`\lambda^2 \ge c_3
 |G|^2`. A step :math:`t h` with a small :math:`t` gains at least :math:`t \lambda^2 - c_4 t^2 |h|^2`, which is above :math:`t \lambda^2 / 10` for :math:`t` below some :math:`t_0 > 0`; so no :math:`t` that is used is below :math:`t_0 / 2`, or below 2 over the largest move of :math:`h`, which is bounded too. Each step gains :math:`c_5 |G|^2` at least, and :math:`L` is bounded on :math:`K`: so :math:`G \to
-0`. Every limit of a part of the steps is in :math:`K` and has no slope, so it is :math:`z^*`; so the steps go there. Near :math:`z^*` the :math:`w_i` are above :math:`10^{-6}`, so :math:`M = H`: these are Newton's steps to a strict peak. A whole one gains :math:`\lambda^2 / 2`, but for a share of it that goes to 0, so :math:`t = 1` is taken, and the last claim is the known one. :math:`\blacksquare`
+0`. Every limit of a part of the steps is in :math:`K` and has no slope, so it is :math:`z^*`; so the steps go there. Near :math:`z^*` the :math:`w_i` are above :math:`10^{-9}`, so :math:`M = H`: these are Newton's steps to a strict peak. A whole one gains :math:`\lambda^2 / 2`, but for a share of it that goes to 0, so :math:`t = 1` is taken, and the last claim is the known one. :math:`\blacksquare`
 
 How far off, from one look
 --------------------------
 
-Let :math:`q = \max(1, k^{-1/2})` and :math:`\Pi = 1 + P`. For a failure let :math:`R = \Pi`, and for a unit still running at :math:`c`, with the means of the law cut off at :math:`c`,
+Let :math:`q = \max(1, k^{-1/2})`, :math:`\Pi = 1 + P` and :math:`h = \Pi^3 e^{\Pi / 100}`. For a failure let :math:`R = \Pi`. For a unit still running at :math:`c` let :math:`S = T / N` be its chance to run on so long, :math:`w_c = \log c - \theta`, and let :math:`R` be the smaller of
 
-.. math:: R = E \left[ \Pi^3 e^{\Pi / 100} \right] \, e^{E[\Pi] / 100} .
+.. math::
+
+    R_1 = E[h] \, e^{E[\Pi] / 100} , \qquad R_2 = \frac{e^{0.06 / S}}{S^3} \, \frac1N \int_{- \infty}^{w_c} h \, e^{- P} \, dw ,
+
+the means in :math:`R_1` being those of the law cut off at :math:`c`. :math:`R_2` is next to nothing for a unit at an age that nearly all of its kind pass.
 
 Lengths are measured by :math:`|h|^2 = A h_\kappa^2 + k h_\theta^2`, with :math:`A, k` those at the point looked from.
 
@@ -125,8 +129,18 @@ For a failure that is all: :math:`40 \cdot 1.0085 \le 1030`.
 
 *(4)* For a unit still running, with means on the way, :math:`|\text{Cov}(g', g'')| \le E|g' g''| + E|g'| E|g''| \le 2 \cdot 58.8 \, q^3 E_\tau[\Pi_\tau^2]` and :math:`|E(g' - E g')^3| \le 8 E|g'|^3 \le 593 \, q^3 E_\tau[\Pi_\tau^3]`. As :math:`\Pi_\tau \ge 1`, all together with Lemma 1 is at most :math:`(40 + 353 + 593) \, q^3 E_\tau[\Pi_\tau^3] \le 986 \, q^3 E_\tau[\Pi_\tau^3]`.
 
-*(5)* :math:`E_\tau` is the mean with the density :math:`e^{- P_\tau}` over the ages above :math:`c`, divided by its integral. By (2) :math:`e^{- P_\tau} \le e^{- P + \Pi / 100}`, and the integral is at least :math:`\int e^{- P - \Pi / 100} \ge e^{- E[\Pi] / 100} \int e^{- P}` (Jensen). So :math:`E_\tau[\Pi_\tau^3] \le 1.0085^3 R \le 1.0258 R`, and :math:`986 \cdot 1.0258 \le 1030` leaves
-some room. :math:`\blacksquare`
+*(5)* *With* :math:`R_1`. :math:`E_\tau` is the mean with the density :math:`e^{- P_\tau}` over the ages above :math:`c`, divided by its integral. By (2) :math:`e^{- P_\tau} \le e^{- P + \Pi / 100}`, and the integral is at least :math:`\int e^{- P - \Pi / 100} \ge e^{- E[\Pi] / 100} \int e^{- P}` (Jensen). So :math:`E_\tau[\Pi_\tau^3] \le 1.0085^3 R \le 1.0258 R`, and :math:`986 \cdot 1.0258 \le 1030`.
+
+*(6)* *With* :math:`R_2`. The unit adds :math:`l = \log(1 - p)`, :math:`p` being the integral of :math:`e^g` over the ages up to :math:`c`. With :math:`E_b` for the mean by :math:`e^g` over these,
+
+.. math:: p' = p \, E_b[g'] , \quad p'' = p \, E_b[g'' + g'^2] , \quad p''' = p \, E_b[g''' + 3 g' g'' + g'^3] ,
+
+.. math:: l''' = - \frac{p'''}{1 - p} - \frac{3 \, p' p''}{(1 - p)^2} - \frac{2 \, p'^3}{(1 - p)^3} .
+
+By (3) the three are at most :math:`4.2 \, q`, :math:`32 \, q^2` and :math:`291 \, q^3` times :math:`p` and the mean of :math:`\Pi_\tau`, :math:`\Pi_\tau^2` and :math:`\Pi_\tau^3`. As :math:`p \le 1`, and the products of these means are at most the mean of the cube, :math:`|l'''| \le (291 + 404 + 149) \, q^3 \, p \, E_b[\Pi_\tau^3] \, (1 - p)^{-3}`, all on the way.
+
+There :math:`p \, E_b[\Pi_\tau^3] = \frac{1}{N_\tau} \int_b \Pi_\tau^3 e^{- P_\tau} \le \frac{1.0258}{N_\tau} \int_b h \, e^{- P}`. Over the whole line :math:`E[P] = \beta < 1`, as the mean of :math:`g_\kappa` is 0. So as in (5) :math:`N_\tau \ge e^{- 0.02} N`. And :math:`N_\tau \le e^{0.01} \int e^{- 0.99 P} = e^{0.01} N(0.99 k) \le 1.0203 \, N`, as :math:`k N(k)` rises with :math:`k`
+(the slope of its log in :math:`\kappa` is :math:`1 - \beta > 0`). The mean of :math:`\Pi` beyond :math:`c` is at most :math:`2 / S`, so :math:`1 - p = T_\tau / N_\tau \ge S e^{- 0.02 / S} / 1.0203`. Together the number is at most :math:`844 \cdot 1.0258 \cdot 1.0203 \cdot 1.0203^3 \le 1030`, times :math:`R_2`. :math:`\blacksquare`
 
 **Theorem 3.** *At a point let* :math:`G` *be the slope of* :math:`L` *and* :math:`H` *minus the matrix of its second slopes. Let* :math:`\mu` *be the least eigenvalue of* :math:`H` *on the scale of* :math:`\text{diag}(A, k)`, *and*
 
@@ -136,6 +150,14 @@ some room. :math:`\blacksquare`
 
 *Proof.* Along a line from the point, :math:`|h| = 1`, let :math:`F(\tau) = - L`. :math:`F'(0) \ge - \gamma` and :math:`F''(0) \ge \mu`. By Lemma 2 :math:`F''(\tau) \ge \mu - \Lambda \tau \ge \frac{\mu}{2}` for :math:`\tau \le \rho`. So :math:`F(\tau) \ge F(0) - \gamma \tau + \frac{\mu}{4} \tau^2`, and at :math:`\tau = \rho` this is :math:`F(0) + \frac54 \frac{\gamma^2}{\mu}`, above :math:`F(0)` (where
 :math:`\gamma = 0` the point is the answer itself). So the lowest value of :math:`F` over the points within :math:`\rho` is not at the rim: it is at a point with no slope. By Theorem 19 there is no other, and it is the best answer. The lowest value of :math:`- \gamma \tau + \frac{\mu}{4} \tau^2` is :math:`- \gamma^2 / \mu`. :math:`\blacksquare`
+
+**Corollary 1.** *(fewer places to look at)* :math:`R_2` *rises with* :math:`w_c`. :math:`R_1` *rises with it above 0, and for* :math:`w_c \le 0` *it is at most*
+
+.. math:: R_0 = \frac{I[h]}{I_0} \, \exp \frac{I[\Pi]}{100 \, I_0} ,
+
+:math:`I` *being the integral with* :math:`e^{- P}` *over the whole line, and* :math:`I_0` *that of 1 from 0 on. So in Theorem 3 the* :math:`R` *of all the units still running of which the last is at* :math:`w_c` *can be replaced by the smaller of* :math:`R_2` *there and the larger of* :math:`R_0` *and, where* :math:`w_c > 0`, :math:`R_1` *there.*
+
+*Proof.* Theorem 3 holds with a larger :math:`\Lambda`. In :math:`R_2` the integral rises and :math:`S` falls. Above 0 :math:`P` rises with :math:`w`, so the mean of a function that rises with :math:`P`, over what is beyond :math:`w_c`, rises with :math:`w_c`. For :math:`w_c \le 0` the integrals above :math:`w_c` of :math:`h` and :math:`\Pi` are at most those over the whole line, and that of 1 is at least the one above 0. :math:`\blacksquare`
 
 The numbers are far larger than they need be. That costs nothing: where the steps end, :math:`\gamma` is some :math:`10^{-14} W`.
 
@@ -148,8 +170,16 @@ How it is worked out
 
 :math:`e^w - 1 - w`, :math:`\beta`, :math:`A` and :math:`\log N` are taken from their series where the closed forms are small differences (the last three from :math:`k = 12` on, with their known expansions in :math:`1 / k`, whose error is below the first term left out).
 
-*The units still running.* All of them need integrals of the one function :math:`e^{- P}` of :math:`w`, with 1, :math:`P`, :math:`e` and their products, from their own :math:`w_c` on. So the line is cut into short pieces, by a fixed net and by the :math:`w_c` themselves, each piece is summed over six places of Gauss, and the sums are added up from the far end. Every term of the integral and of
-those with :math:`P`, :math:`P^2` and :math:`e^2` is at least 0, so nothing is lost. The net is even in :math:`\pm \sqrt{2 P}`, in which :math:`e^{- P}` is a normal curve, whatever :math:`k` is. No formula for a small or a large shape is needed, and no difference of the chance beyond :math:`c`.
+*The units still running.* All of them need integrals of the one function :math:`e^{- P}` of :math:`w`, with 1, :math:`P`, :math:`e` and their products, from their own :math:`w_c` on. So the line is cut into short pieces, by a fixed net and by the :math:`w_c` themselves, each piece is summed over six places of Gauss, and the sums are added up from the far end. Every term of the chance and of the mean squares is at least 0, so nothing is lost there. The net is even in :math:`\pm \sqrt{2 P}`, in which :math:`e^{- P}` is a normal curve, whatever :math:`k` is. No formula for a small or a large shape is needed.
+
+*A unit that nearly all of its kind outlast.* Its chance is next to 1 and its slopes next to 0, as differences of numbers near 1: with two failures among a million units their rounding would be all that is left. So where less than half of the law is before :math:`w_c`, that part is summed, from its own end, and taken from the whole. Over the whole line, with :math:`\sigma = \beta - P`,
+
+.. math:: E[\sigma] = E[e] = E[\sigma e] = 0 , \qquad E[\sigma^2] = A , \qquad E[e^2] = \frac1k
+
+(the means of the slopes are 0, and those of their products are minus the means of the second slopes). With :math:`B[\cdot]` for the integral with :math:`e^{- P}` before :math:`w_c`, the means beyond are so :math:`- B[\sigma] / T`, :math:`- B[e] / T`, :math:`- B[\sigma e] / T`, :math:`E[\sigma^2] - A = (A B[1] - B[\sigma^2]) / T` and :math:`k E[e^2] - 1 = (B[1] - k B[e^2]) / T`, small numbers as sums of small
+numbers.
+
+*Many units.* With a thousand units still running or more, the climb is begun on groups of them, each at its mean log age. That only chooses the start, and any start will do (Theorem 2).
 
 *What is not in here.* Units found failed by an age or between two, truncations, an offset, a share of units that never fail, parameters held, weights in the place of counts that differ. A unit still running at the age 0 says nothing and is left out.
 
