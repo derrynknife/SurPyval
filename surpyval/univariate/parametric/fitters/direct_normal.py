@@ -11,7 +11,8 @@ where it does not say that the best is found the fit is searched for as any
 other. ``fitters.direct_shape`` asks for the answer.
 """
 
-from typing import NamedTuple
+from collections.abc import Callable
+from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
@@ -196,6 +197,13 @@ def _second_rows(units: _Units) -> Array:
     return rows
 
 
+def _matrix_above(units: _Units, look: _Look, at: Array) -> Array:
+    """The second slopes without the rows that have counts below 0: a sum of
+    convex terms, and above the whole."""
+    kept = np.maximum(units.n_one, 0.0)
+    return _matrix(units._replace(n_one=kept), look, at)
+
+
 def _slope(units: _Units, look: _Look, at: Array) -> Array:
     b, a = at
     off = b * units.mean - a
@@ -308,7 +316,55 @@ def best_normal(
         return _best(y, c, n, long)
 
 
-def _best(y: Array, c: Array, n: Array, long: Array) -> "Best | None":
+def best_late(
+    y: Array,
+    c: Array,
+    n: Array,
+    start: Array,
+    short_by: "Callable[[Array], float | None]",
+) -> "Best | None":
+    """:func:`best_normal` for failures and units still running, first watched
+    at ``start``, minus infinity for one watched all along. Such data have one
+    peak at most (``fitters.one_peak``) and are not convex everywhere;
+    ``short_by`` says of a mean and a spread how far the log-likelihood there
+    can be below it, or ``None``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.univariate.parametric.fitters.direct_normal import (
+    ...     best_late,
+    ... )
+    >>> y, c = np.array([-2.0, 0.0, 1.0, 2.0]), np.array([0, 0, 0, 1])
+    >>> start = np.array([-np.inf, -3.0, -1.0, -np.inf])
+    >>> found = best_late(y, c, np.ones(4), start, lambda params: 0.0)
+    >>> found.params.round(4).tolist()
+    [0.2353, 2.0633]
+    """
+    late = np.isfinite(start)
+    if not (np.all(np.isfinite(y)) and np.all(n > 0) and np.any(c == 0)):
+        return None
+    if not (np.all((c == 0) | (c == 1)) and np.all(start < np.inf)):
+        return None
+    with np.errstate(all="ignore"):
+        return _best(
+            y,
+            c,
+            n,
+            np.zeros(len(y)),
+            (start[late], n[late]),
+            short_by,
+        )
+
+
+def _best(
+    y: Array,
+    c: Array,
+    n: Array,
+    long: Array,
+    late: "tuple[Array, Array] | None" = None,
+    short_of: "Callable[[Array], float | None] | None" = None,
+) -> "Best | None":
     known, two, one = c == 0, c == 2, (c == 1) | (c == -1)
     centre = y + 0.5 * long
     failed = float(np.sum(n[known]))
@@ -329,23 +385,44 @@ def _best(y: Array, c: Array, n: Array, long: Array) -> "Best | None":
     y, long, first = y / spread, long / spread, first / spread
     sign = np.where(c[one] == 1, -1.0, 1.0)
     mean = float(n[known] @ y[known]) / failed if failed else 0.0
+    one_y, one_n = sign * y[one], n[one]
+    if late is not None:
+        # (a late entry takes away what a unit still running there adds)
+        start = (late[0] - middle) / spread
+        one_y, one_n = np.append(one_y, -start), np.append(one_n, -late[1])
+        sign = np.append(sign, np.full(len(start), -1.0))
     units = _Units(
         failed,
         mean,
         float(n[known] @ (y[known] - mean) ** 2) / failed if failed else 0.0,
-        np.column_stack([sign * y[one], -sign]),
-        n[one],
+        np.column_stack([one_y, -sign]),
+        one_n,
         np.column_stack([y[two], np.full(int(two.sum()), -1.0)]),
         long[two],
         n[two],
     )
+
+    def params_at(at: Array) -> Array:
+        b, a = at
+        return np.array([middle + spread * a / b, spread / b])
+
+    def short_by(look: _Look, at: Array, *rest: Any) -> "float | None":
+        if short_of is None:
+            return _short_by(units, look, at, *rest)
+        return short_of(params_at(at))
+
     found = descend(
         lambda at: _look(units, at),
         lambda look, at: _slope(units, look, at),
         lambda look, at: _matrix(units, look, at),
-        lambda *seen: _short_by(units, *seen),
+        short_by,
         np.array([1.0, first]),
         total,
+        above_of=(
+            None
+            if late is None
+            else lambda look, at: _matrix_above(units, look, at)
+        ),
     )
     if found is None:
         return None
@@ -360,7 +437,7 @@ def _best(y: Array, c: Array, n: Array, long: Array) -> "Best | None":
     out = moves @ out
     level = -found.value - failed * (np.log(spread) + _LOG_ROOT_2PI)
     return Best(
-        np.array([middle + spread * a / b, spread / b]),
+        params_at(found.at),
         out @ out.T,
         float(level),
         found.gap,

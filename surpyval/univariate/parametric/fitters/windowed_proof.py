@@ -141,7 +141,9 @@ share, so they cover what they came from.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -990,6 +992,31 @@ class NotBelow(Exception):
         self.why, self.at = why, at
 
 
+#: The entries (boxes times rows) that the proof being worked out may take
+#: yet, in a list of one; ``None`` where it may take all it asks for.
+_LEFT: "ContextVar[list[float] | None]" = ContextVar("_LEFT", default=None)
+
+
+@contextmanager
+def at_most(entries: float) -> Iterator[None]:
+    """A proof inside takes no more than ``entries``, and says that it is too
+    much work. (The boxes have a budget of their own, whatever the rows.)"""
+    token = _LEFT.set([float(entries)])
+    try:
+        yield
+    finally:
+        _LEFT.reset(token)
+
+
+def spend(entries: float) -> None:
+    """Take ``entries`` from what :func:`at_most` leaves."""
+    left = _LEFT.get()
+    if left is not None:
+        left[0] -= entries
+        if left[0] < 0:
+            raise NotBelow("it takes too much work for so many ages")
+
+
 class _Cover:
     """Boxes that are halved until each has a ceiling under ``below``, or,
     with ``edges``, is below the laws at the edge that it begins at."""
@@ -1020,6 +1047,7 @@ class _Cover:
             left = []
             for k in range(0, len(todo), each):
                 some = todo[k : k + each]
+                spend(len(some) * self.p.units.p.size)
                 found = test(some)
                 j = int(np.argmax(found.centre))
                 if found.centre[j] > self.below:
