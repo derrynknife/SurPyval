@@ -23,14 +23,10 @@ from surpyval.univariate.parametric.parametric_fitter import (
     OptimisedFitMixin,
     ParametricFitter,
 )
-from surpyval.utils.autograd_gamma_compat import (
-    _EULER,
-    _LNGAMMA1P_COEFFS,
-    _LNGAMMA1P_SERIES,
-)
 from surpyval.utils.autograd_gamma_compat import gammainc as agammainc
 from surpyval.utils.autograd_gamma_compat import gammainccln as agammainccln
 from surpyval.utils.autograd_gamma_compat import gammaincln as agammaincln
+from surpyval.utils.autograd_gamma_compat import log_gamma_1p
 from surpyval.utils.saddle_point import (
     LARGE_SHAPE,
     gamma_logs_large,
@@ -383,15 +379,8 @@ def _log_ff_next_to_0(x: Any, alpha: Any, beta: Any, near: Any) -> Any:
     others."""
     none = onp.zeros(near.shape)
     x, a, b = (np.where(near, v + none, 1.0) for v in (x, alpha, beta))
-    # (from its series at a small shape, where 1 + a has lost the shape)
-    small = _value(a) < _LNGAMMA1P_SERIES
-    a_s = np.where(small, a, 0.0)
-    series: Any = 0.0
-    for c in _LNGAMMA1P_COEFFS[::-1]:
-        series = c + a_s * series
-    series = a_s * (a_s * series - _EULER)
-    size = np.where(small, series, agammaln(1.0 + np.where(small, 1.0, a)))
-    return np.where(near, a * (np.log(b) + np.log(x)) - size, -1.0)
+    log_ff = a * (np.log(b) + np.log(x)) - log_gamma_1p(a)
+    return np.where(near, log_ff, -1.0)
 
 
 #: The bits by which ``y`` or ``alpha`` outgrows the other for the first
