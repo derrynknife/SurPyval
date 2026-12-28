@@ -535,7 +535,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
                     near = self._polish_unverified(neg_ll, near, bounds, n_obs)
                     if peak(near):
                         return near, "local maximum", answer
-            if refusal_wanted():
+            if refusal_wanted() or not self._finite_at(neg_ll, params):
                 raise NoFiniteMaximumError(
                     no_maximum_refusal(
                         type(self).__name__, answer.why, answer.advice
@@ -570,7 +570,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
             ]
             if near:
                 return min(near, key=neg_ll), "local maximum", answer
-            if refusal_wanted():
+            if refusal_wanted() or not self._finite_at(neg_ll, params):
                 raise NoFiniteMaximumError(
                     no_maximum_refusal(
                         type(self).__name__, answer.why, answer.advice
@@ -899,7 +899,24 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
 
         if user_init is None:
             assert inits is not None
-            found = best_of([x0 for x0 in inits if feasible(x0)])
+            starts = [x0 for x0 in inits if feasible(x0)]
+            known = getattr(neg_ll, "known", None)
+            if known is not None and known[1].exists is False:
+                with np.errstate(all="ignore"):
+                    raw = list(map(fit_once, starts))
+                results = [r for r in raw if usable(r)]
+                if results:
+                    best = results[int(np.argmin([r.fun for r in results]))]
+                    with np.errstate(all="ignore"):
+                        return polished(best)
+                unbounded = [r for r in raw if r.fun == -np.inf]
+                if unbounded:
+                    return unbounded[0]
+                raise ValueError(
+                    "Could not find a good solution. "
+                    + "Try using `init` for better initial guess."
+                )
+            found = best_of(starts)
             if found is None:
                 raise ValueError(
                     "Could not find a good solution. "

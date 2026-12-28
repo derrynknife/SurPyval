@@ -1056,6 +1056,11 @@ v0.37 (unreleased)
   and with 200 units it touches the last 2 to 4% of the event times. Estimates, fits without
   weights, and bounds before that failure are as they were. At those ages the bounds are now
   wider than those of R's ``timereg`` with ``robust = 1`` (#2504).
+- A ``GeneralizedRenewal`` or ``ARA`` fit of data in which an item failed twice at the same
+  instant no longer stops with "Could not find a good solution" because of the unit of time,
+  for a Weibull life: where every search ended at an infinite likelihood, the ordinary peak
+  is looked for, and where none is found the refusal says why the likelihood has no maximum
+  (#2489).
 - ``DestructiveDegradation`` with a Weibull, LogLogistic, Gamma or InverseGaussian response
   that falls along a straight line gave no usable life: the quantiles, the mean and the
   draws were ``inf``, or refused for the InverseGaussian, and bootstrap bounds ``nan`` or
