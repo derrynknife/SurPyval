@@ -56,10 +56,14 @@ _STEPS, _HALVINGS = 60, 40
 #: The step, in standard errors, from which no other is needed: the next
 #: would be about its square. (To read the sign of a slope, and to close in)
 _ROUGH, _SMALL = 1e-3, 1e-7
-#: From this many units on that are no failures at a known age, all offsets are
-#: read for about ``_SOME`` of them first. Then those next to a turn, and one
-#: in ``_EACH`` of the others, are for all
-_MANY, _SOME, _EACH = 2000, 400, 8
+#: The most ``q`` for an offset ``e^-q`` ranges before the first failure: a
+#: double holds no smaller distance
+_END = 650.0
+#: From this many units on that are no failures at a known age the fit is
+#: searched for, which is faster there. (One that failed between two ages
+#: takes as long as ``_AS`` others.) All offsets are read for all units: read
+#: for a part of them, a higher peak was missed
+_MANY, _AS = 5000, 12
 
 
 class _Units(NamedTuple):
@@ -103,6 +107,8 @@ def _units(dist: Any, data: Any) -> "_Units | None":
         return None
     low, high = (x[:, 0], x[:, 1]) if x.ndim == 2 else (x, x)
     known, two, one = c == 0, c == 2, (c == 1) | (c == -1)
+    if np.sum(one) + _AS * np.sum(two) >= _MANY:
+        return None
     end = np.where(c == 1, low, high)[one]
     used = np.concatenate([low[known], end, low[two], high[two]])
     if not np.all(np.isfinite(used)) or np.any(high[two] <= low[two]):
@@ -346,6 +352,13 @@ def _slope(
     return _At(slope, at)
 
 
+def _rise(units: _Units) -> float:
+    """``q`` from which on, about, an offset ``e^-q`` ranges before the first
+    failure has only the rise to it left."""
+    first = float(np.sum(units.n_failed[units.failed == 0]))
+    return max(1.5 * float(np.sum(units.n_failed)) / first, 1.0)
+
+
 def _readings(units: _Units) -> Array:
     """The distances of the offsets read, from the furthest in to about where
     there is only the rise to the first failure left: that begins as far
@@ -354,11 +367,9 @@ def _readings(units: _Units) -> Array:
     Theorem 10)."""
     ages = np.concatenate([units.failed, units.one, units.low, units.high])
     last = _FURTHEST * units.range
-    first = float(np.sum(units.n_failed[units.failed == 0]))
-    rise = 1.5 * float(np.sum(units.n_failed)) / first
     near = min(
         _NEAREST * float(np.min(ages[ages > 0])),
-        units.range * float(np.exp(-max(rise, 1.0))),
+        units.range * float(np.exp(-_rise(units))),
     )
     near = max(near, _LEAST * units.range)
     # (closer than ``close`` an offset is on the first failure: there it only
@@ -404,53 +415,32 @@ def _into(units: _Units, log_v: Array, slope: Array, best: Array) -> tuple:
     return log_v, slope, best
 
 
-def _thinned(units: _Units) -> _Units:
-    """The failures, and some of the others, for their number."""
-    every = (units.one.size + units.low.size) // _SOME
-    return units._replace(
-        one=units.one[::every],
-        sign=units.sign[::every],
-        n_one=units.n_one[::every] * every,
-        low=units.low[::every],
-        high=units.high[::every],
-        n_two=units.n_two[::every] * every,
-    )
-
-
 def _read(units: _Units) -> "list[tuple[Array, Array, Array]]":
     """The slopes at stretches of offsets, by the logs of their distances
     from the first failure, and the best ``b`` and ``a`` there."""
     v = _readings(units)
-    near = np.tile([1.0, 0.0], (len(v), 1))
-    place = np.arange(len(v))
-
-    def at(units: _Units, v: Array, near: Array) -> "tuple[Array, Array]":
-        rows = units.failed.size + units.one.size + 2 * units.low.size
-        each = max(int(_AT_ONCE // rows), 1)
-        found = [
-            _slope(units, v[i : i + each], near[i : i + each], _ROUGH)
-            for i in range(0, len(v), each)
-        ]
-        slope = np.concatenate([one.slope for one in found])
-        return slope, np.concatenate([one.best for one in found])
-
-    if units.one.size + units.low.size >= _MANY:
-        slope, told = at(_thinned(units), v, near)
-        near = np.where(np.isfinite(told), told, near)
-        read = np.arange(len(v)) % _EACH == 0
-        read[-1] = True
-        signs = np.sign(slope)
-        for i in [*np.flatnonzero(signs[1:] != signs[:-1]), *_dips(slope)]:
-            read[max(i - 1, 0) : i + 3] = True
-        v, near = v[read], near[read]
-        place = np.flatnonzero(read)
-    slope, best = at(units, v, near)
+    rows = units.failed.size + units.one.size + 2 * units.low.size
+    each = max(int(_AT_ONCE // rows), 1)
+    found = [
+        _slope(units, v[i : i + each], small=_ROUGH)
+        for i in range(0, len(v), each)
+    ]
+    slope = np.concatenate([one.slope for one in found])
+    best = np.concatenate([one.best for one in found])
     log_v = np.log(v)
+    if slope[-1] > 0:
+        # (it can turn still nearer, if that is no rise without an end yet)
+        q = np.log(units.range) - log_v[-1]
+        last = min(_rise(units), _END)
+        if last > q:
+            further = np.geomspace(q, last, int(6.0 * np.log(last / q)) + 2)
+            log_far = np.log(units.range) - further[1:]
+            far = _slope(units, np.exp(log_far), small=_ROUGH)
+            log_v = np.append(log_v, log_far)
+            slope = np.append(slope, far.slope)
+            best = np.concatenate([best, far.best])
     out = [(log_v, slope, best)]
     for i in _dips(slope):
-        if place[i + 1] - place[i - 1] > 2:
-            # (there were readings of some units in between, without one)
-            continue
         part = slice(i - 1, i + 2)
         out.append(_into(units, log_v[part], slope[part], best[part]))
     return out

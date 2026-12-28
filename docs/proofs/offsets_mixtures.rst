@@ -555,7 +555,7 @@ closed stretch, and its highest value there is not at an end. At such a point
 :math:`P(\gamma) \le P(\gamma^*)`.
 
 The fit reads the sign of :math:`S` at offsets from 10,000 ranges of the ages before :math:`x_1` in
-to where only the rise of Theorem 5 is left, and more closely where :math:`S` comes near 0 without
+to about where only the rise of Theorem 5 is left, and more closely where :math:`S` comes near 0 without
 passing it. It closes in on each turn from rising to falling, by secants and halving, and takes the
 highest of the peaks that it finds so. An offset nearer to :math:`x_1` than about
 :math:`10^{-8}` of the range counts as on the first failure: where the highest peak is there, the fit

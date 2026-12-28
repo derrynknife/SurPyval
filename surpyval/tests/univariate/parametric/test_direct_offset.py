@@ -247,18 +247,56 @@ def test_ages_nearly_equal_and_a_start_of_life_far_before():
     assert far.params == pytest.approx(near.params, rel=1e-6)
 
 
-@pytest.mark.parametrize("rows", ["running", "mixed"])
-def test_many_units(rows):
-    """Above ``_MANY`` only some offsets are read for all of them."""
-    data = sample(9, rows, units=9000)
-    model = fitted(data)
-    units = direct._units(sp.LogNormal, model.surv_data)
-    with np.errstate(all="ignore"):
-        slope = direct._slope(units, direct._readings(units)).slope
-    turns = np.sum((slope[:-1] > 0) & (slope[1:] <= 0))
-    assert len(direct._peaks(units)) == turns == 1
+def near_groups(seed, most):
+    """Failures at four ages, the first two next to one another, and many
+    units, nearly all still running."""
+    rng = np.random.default_rng(seed)
+    x1 = 10 ** rng.uniform(-6, -2)
+    x2 = 10 ** rng.uniform(-2.5, -1)
+    d = np.r_[0, np.sort(np.r_[x1, x2, 1])] * 10
+    n = np.r_[
+        1, rng.integers(5, 60), rng.integers(100, 400), rng.integers(40, 150)
+    ]
+    m, s = int(rng.integers(*most)), rng.uniform(0, 1.2)
+    ages = rng.choice(d[1:], m, p=n[1:] / n[1:].sum())
+    ages = ages * np.exp(s * rng.normal(size=m) - rng.uniform(0, 3))
+    codes = rng.choice([1, -1], m, p=[0.95, 0.05])
+    return {
+        "x": np.r_[d, ages],
+        "c": np.r_[np.zeros(4, int), codes],
+        "n": np.r_[n, np.ones(m, int)],
+    }
+
+
+def test_a_higher_peak_of_many_units_is_not_missed(monkeypatch):
+    """With the offsets read for a part of the units only, a peak 3.45 lower
+    than the search's was taken here."""
+    data = near_groups([20261228, 98, 130], (2000, 3000))
+    model, other = fitted(data), searched(monkeypatch, data)
     assert model.optimizer == "direct"
-    assert model.gamma == pytest.approx(10.0, abs=0.5)
+    assert model.log_likelihood == pytest.approx(-1454.696, abs=1e-3)
+    assert model.log_likelihood >= other.log_likelihood - 1e-7
+
+
+def test_a_highest_peak_far_nearer_than_the_readings_is_seen():
+    """It is 2e-22 before the first failure, and 0.9 above the other."""
+    data = near_groups([20261228, 2495, 215], (200, 4500))
+    known = sp.SurpyvalData(**data)
+    units = direct._units(sp.LogNormal, known)
+    with np.errstate(all="ignore"):
+        assert min(direct._peaks(units)) == pytest.approx(2.04e-22, rel=0.01)
+    assert highest_peak(sp.LogNormal, known).peaks == 2
+    assert direct.solve_offset(sp.LogNormal, known) is None
+
+
+@pytest.mark.parametrize("rows", ["running", "mixed"])
+def test_very_many_units_are_searched_for(rows):
+    """That is faster there; failures alone are never too many."""
+    data = sample(9, rows, units=20_000)
+    known = sp.SurpyvalData(**data)
+    assert direct.solve_offset(sp.LogNormal, known) is None
+    ages = sample(9, "failures", units=20_000)
+    assert fitted(ages).optimizer == "direct"
 
 
 def test_a_bootstraps_refits_are_searched_for(monkeypatch):
