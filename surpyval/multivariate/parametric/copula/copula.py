@@ -683,6 +683,8 @@ class Copula(ToldApart):
         """Per-row log-likelihood for two prepared dimensions ``d0, d1``.
         ``known``, a boolean array where given, is set to ``False`` for the
         rows that stand at the floor."""
+        if "place" in d0 or "place" in d1:
+            return self._past_the_ends(params, d0, d1, known)
         c0, c1 = d0["c"], d1["c"]
         N = len(c0)
         ll = onp.zeros(N)
@@ -733,8 +735,54 @@ class Copula(ToldApart):
         if d0["has_trunc"] or d1["has_trunc"]:
             ll = ll - self._trunc_logmass(params, d0, d1, known)
         if "windows" in d0 or "windows" in d1:
+            from ._small_windows import IMPOSSIBLE
+
             self._small_windows(ll, params, d0, d1, known)
+            if known is not None:
+                known[ll <= IMPOSSIBLE] = False
+        for d in (d0, d1):
+            if "beside" in d:
+                ll = ll + d["beside"]
         return ll
+
+    def _past_the_ends(
+        self, params: Any, d0: Any, d1: Any, known: Any
+    ) -> npt.NDArray:
+        """:meth:`_pair_loglik` where a row of a series lies past a margin's
+        scores (``_small_windows.at_the_ends``): the copula's part is worked
+        out at two scores for that end, and a row is known where they agree.
+        They do not for a copula whose dependence goes on into that tail,
+        whose part depends on how far out the row is; the value is then, if
+        lower, that next to the last score."""
+        from ._small_windows import (
+            AT_THE_ENDS,
+            IMPOSSIBLE,
+            LAST_SCORE,
+            at_the_ends,
+        )
+
+        placed = onp.zeros(len(d0["c"]), dtype=bool)
+        share = onp.zeros(placed.shape)
+        for d in (d0, d1):
+            if "place" in d:
+                placed |= d["place"] != 0
+                share = share + d["share"]
+
+        def at(end: float) -> npt.NDArray:
+            ends = at_the_ends(d0, end), at_the_ends(d1, end)
+            return self._pair_loglik(params, *ends, known)
+
+        near, far = (at(end) for end in AT_THE_ENDS)
+        agree = onp.abs(near - far) <= 1e-9 * onp.maximum(onp.abs(near), 1.0)
+        apart = placed & ~agree
+        if apart.any():
+            last = at(LAST_SCORE)
+            last = onp.where(last > IMPOSSIBLE, last, onp.nan)
+            lowest = onp.fmin(onp.fmin(near, far), last)
+            near = onp.where(apart, lowest, near)
+        if known is not None:
+            known[placed & (~agree | (share <= IMPOSSIBLE))] = False
+        return near + share
 
     def _small_windows(
         self, ll: Any, params: Any, d0: Any, d1: Any, known: Any
@@ -742,7 +790,7 @@ class Copula(ToldApart):
         """Put into ``ll`` the rows with an interval, or a truncation
         window, that holds next to none of its margin, from the margins'
         logs (``_small_windows.py``)."""
-        from ._small_windows import rows_loglik
+        from ._small_windows import HELD, rows_loglik
 
         rows = onp.zeros(ll.shape, dtype=bool)
         for d in (d0, d1):
@@ -762,7 +810,7 @@ class Copula(ToldApart):
             here = ~onp.isnan(found)
             ll[own[here]] = found[here]
             if known is not None:
-                known[own] = here
+                known[own] = here & (found != HELD)
 
     def _boundary_cdf(self, u: Any, v: Any, params: Any) -> Any:
         """``C(u, v)`` with the boundary values every copula shares.
@@ -944,9 +992,11 @@ class Copula(ToldApart):
         # An interval may start at the edge of a margin's support (0 for a
         # LogNormal, whose ff takes log(0) = -inf on the way to the correct
         # value 0); that is not an error, so it is not reported as one.
-        with onp.errstate(divide="ignore"):
-            ulo = scale * onp.asarray(margin.ff(xl), dtype=float)
-            uhi = scale * onp.asarray(margin.ff(xr), dtype=float)
+        ulo = uhi = u
+        if onp.any(onp.asarray(c) == 2):
+            with onp.errstate(divide="ignore"):
+                ulo = scale * onp.asarray(margin.ff(xl), dtype=float)
+                uhi = scale * onp.asarray(margin.ff(xr), dtype=float)
         ulo = onp.clip(ulo, _U_CLIP, 1 - _U_CLIP)
         uhi = onp.clip(uhi, _U_CLIP, 1 - _U_CLIP)
         if semiparametric:
@@ -1408,9 +1458,13 @@ class Copula(ToldApart):
         return model
 
     def _prepared(self, margin_models: list, data: Any) -> list:
-        """Each dimension's data in the unit square (``_prepare_dim``)."""
+        """Each dimension's data in the unit square (``_prepare_dim``), for
+        the copula's likelihood as a function of its own parameters
+        (``_small_windows.of_theta``)."""
+        from ._small_windows import of_theta
+
         return [
-            self._prepare_dim(margin_models[d], *data.dimension(d))
+            of_theta(self._prepare_dim(margin_models[d], *data.dimension(d)))
             for d in range(data.D)
         ]
 
@@ -1928,10 +1982,7 @@ class Copula(ToldApart):
         if not self.parameter_names:
             # (the independence copula: nothing to estimate)
             return onp.zeros(0), True, [onp.zeros(0)]
-        dims = [
-            self._prepare_dim(margin_models[d], *data.dimension(d))
-            for d in range(data.D)
-        ]
+        dims = self._prepared(margin_models, data)
         to_unbounded, to_bounded = self._bounds_transforms()
 
         def obj(phi: npt.NDArray) -> float:
