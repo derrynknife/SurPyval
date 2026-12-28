@@ -220,8 +220,9 @@ What the Nelson-Aalen and Fleming-Harrington estimates are the answer to
 ------------------------------------------------------------------------
 
 By Theorem 6 neither is the most likely distribution. Each is the answer to another question. This section
-says to which. *All of it is known; from memory, and not looked up:* Nelson (1969, 1972), Altshuler (1970), Aalen (1978),
-Johansen (1983), Fleming and Harrington (1984), and Rényi (1953) for Theorem 38.
+says to which. The estimates and most of what follows are known; the names are from memory and not looked up: Nelson (1969, 1972), Altshuler (1970),
+Aalen (1978), Johansen (1983), Fleming and Harrington (1984), and Rényi (1953) for Theorem 38. No source is claimed for the bound in Theorem 35 or
+the integral in Theorem 37 (b).
 
 The rows are those of Theorem 6. :math:`H` is a cumulative hazard: :math:`H \ge 0`, never falling, 0 at the start. Nelson and Aalen's
 rises by :math:`d_j / r_j` at each failure time :math:`x_j`, and Fleming and Harrington's by
@@ -288,7 +289,7 @@ So the choice between the two is a choice of what a tie means. The next theorem 
 
 .. math:: E \sum_j \frac{D_j}{R_j} = \sum_j p_j \Pr(R_j > 0) .
 
-*(b) Lives are continuous,* :math:`a_j` *of the cumulative hazard goes by in interval* :math:`j`, *so* :math:`p_j = 1 - e^{-a_j}`, *units enter and are withdrawn between the intervals only, and each failure is
+*(b) Lives are continuous,* :math:`a_j > 0` *of the cumulative hazard goes by in interval* :math:`j`, *so* :math:`p_j = 1 - e^{-a_j}`, *units enter and are withdrawn between the intervals only, and each failure is
 recorded at the end of its interval. Then*
 
 .. math::
