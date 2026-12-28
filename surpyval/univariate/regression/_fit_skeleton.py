@@ -117,6 +117,7 @@ from ._far_start import (
     STARTS_INSIDE,
     FarStart,
     can_begin_below,
+    constant_hazard,
     far_start,
     inside_starts,
     is_far,
@@ -3950,19 +3951,21 @@ def _from_another(
     params: "npt.ArrayLike | None",
     verdict: SearchVerdict,
     start: npt.NDArray,
+    or_higher: bool = False,
 ) -> "tuple[SearchVerdict, npt.NDArray]":
     """``(verdict, start)`` of a fit searched from ``params`` too (if any):
     the answer from there and its start, where it passes the checks or runs
     off, and is higher, else those given. Of one that did not arrive, what a
-    search from there saw run off as high up as it (``_MISSED``) is said."""
+    search from there saw run off as high up as it (``_MISSED``) is said. With
+    ``or_higher``, one that did not arrive is taken as well, for one that did
+    not either and is lower."""
     if params is None:
         return verdict, start
     second = np.asarray(transform(np.asarray(params)), dtype=float)
     other = searched(second)
     if (
-        other.maximum != "unverified"
-        and other.res.fun < verdict.res.fun - GAIN_TOL
-    ):
+        other.maximum != "unverified" or or_higher
+    ) and other.res.fun < verdict.res.fun - GAIN_TOL:
         return other, second
     if (
         other.no_maximum
@@ -3975,6 +3978,38 @@ def _from_another(
             baseline=other.baseline,
         )
     return verdict, start
+
+
+def _from_a_level_hazard(
+    fitter: Any,
+    kind: str,
+    data: SurpyvalData,
+    fixed: "dict[str, float]",
+    phi_bounds: Any,
+    maps: "tuple[Callable, Callable]",
+    searched_for: "list[int]",
+    searched: Callable,
+    verdict: SearchVerdict,
+    start: npt.NDArray,
+) -> "tuple[SearchVerdict, npt.NDArray]":
+    """:func:`_from_another`, of a Gompertz whose search settled nowhere, from
+    next to the exponential law that it contains (:func:`constant_hazard`), or,
+    with the baseline held, from where the search ended, its steps in the units
+    of that place. ``maps`` go to the search's scale and back."""
+    if name_of_ours(fitter.dist) != "Gompertz" or not nothing_bounded(
+        phi_bounds, data.Z
+    ):
+        return verdict, start
+    transform, natural = maps
+    level = constant_hazard(kind, fitter.dist, data, fixed)
+    return _from_another(
+        searched,
+        lambda params: transform(params)[searched_for],
+        natural(verdict.res.x) if level is None else level,
+        verdict,
+        start,
+        or_higher=True,
+    )
 
 
 #: The most steps of :func:`_by_newton`, in all its rounds: a search that came
@@ -4873,6 +4908,23 @@ def fit_log_linear(
                     verdict,
                     init_t,
                 )
+        if (
+            log_linear
+            and direct is None
+            and verdict.maximum not in PASSED_CHECKS
+        ):
+            verdict, init_t = _from_a_level_hazard(
+                fitter,
+                kind,
+                data,
+                fixed,
+                phi_bounds,
+                (transform, lambda u: inv_trans(const(u))),
+                searched_for,
+                searched,
+                verdict,
+                init_t,
+            )
         if direct is None and ridge and init is None and inside is None:
             far = law()
             if far is not None:

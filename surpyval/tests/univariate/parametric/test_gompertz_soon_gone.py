@@ -1,0 +1,76 @@
+"""A Gompertz fitted to units inspected once, whose hazard falls over the
+first few ages: the search went past the peak, to where the likelihood is
+level."""
+
+import warnings
+
+import numpy as np
+import pytest
+
+import surpyval as sp
+
+#: 150 units inspected once: still running (+) or found failed (-).
+AGES = """
+3.869 2.83 27.494 27.72 9.566 28.226 63.5 4.607 18.022 25.587 1.457
+7.806 3.532 5.913 14.965 1.743 3.369 11.473 3.178 32.531 44.265 23.46
+6.383 4.228 9.383 3.523 2.3 9.075 3.866 14.083 1.321 1.484 1.181 7.31
+4.203 41.693 0.206 18.749 6.889 6.842 1.295 50.154 15.577 3.763 52.79
+2.942 4.229 1.984 7.502 0.967 7.06 70.803 40.021 10.605 27.747 2.014
+11.317 14.561 10.132 1.636 18.367 0.614 10.486 242.504 7.301 28.574
+23.98 3.493 27.374 15.823 0.218 56.136 15.608 9.432 2.22 51.757 1.951
+36.686 15.194 3.22 22.261 8.412 9.548 8.046 57.234 0.598 50.663 21.844
+5.48 78.574 2.154 8.537 7.196 20.785 15.498 123.883 16.339 3.492 2.806
+9.558 3.7 8.24 11.467 2.676 4.49 1.633 12.801 3.217 3.004 3.299 18.352
+9.951 57.945 12.687 5.674 14.394 9.298 2.358 2.188 30.605 25.931 9.636
+5.238 17.928 3.718 12.055 3.699 251.223 29.137 0.826 2.991 2.06 6.936
+3.195 3.218 7.702 11.009 8.188 0.696 1.784 2.954 5.7 15.698 26.471
+26.37 8.146 5.973 38.55 7.279 6.538
+"""
+FOUND = """
++----++-++++++-+---+-++---+--++--+-+---+-+---++-+-+---++-------+++-++-
++-------++-++-+--++--+-++++++-++--+-+-----+-+---+---+-----+-++--+--++-
+--+-++--++
+"""
+
+
+def test_a_finite_answer_is_not_left_for_a_share_that_fails_at_once():
+    # It said "no finite maximum" at a shape of -11,000, 0.003 lower.
+    x = np.array(AGES.split(), dtype=float)
+    c = np.array([1 if v == "+" else -1 for v in "".join(FOUND.split())])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.Gompertz.fit(x, c)
+    assert model.neg_ll() == pytest.approx(102.631785, abs=2e-4)
+    np.testing.assert_allclose(model.params, [-11.33, 9.487], rtol=5e-3)
+
+
+@pytest.mark.parametrize("unit", [0.01, 1.0, 100.0])
+def test_the_peak_is_found_in_any_unit_of_age(unit):
+    # It ended at a shape of -423 for ages from 5 to 11,000, 0.36 lower, and
+    # said nothing.
+    rng = np.random.default_rng(252)
+    n = int(rng.choice([8, 20, 50, 150]))
+    shape = rng.choice([0.5, 0.8, 1.5])
+    rng.choice([0.01, 1, 100])
+    x = np.round(10 * rng.weibull(shape, n) + 0.05, 2) * unit
+    c = rng.choice([1, -1], n)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.Gompertz.fit(x, c)
+    assert model.neg_ll() == pytest.approx(103.5994455, abs=1e-6)
+    np.testing.assert_allclose(
+        model.params * unit, [-8.34394, 6.07642], rtol=1e-4
+    )
+
+
+def test_a_sample_without_such_a_peak_keeps_its_answer():
+    # Where the likelihood is highest in the limit a lower peak is not taken
+    # for it.
+    rng = np.random.default_rng(237)
+    n = int(rng.choice([8, 20, 50, 150]))
+    shape, unit = rng.choice([0.5, 0.8, 1.5]), rng.choice([0.01, 1, 100])
+    x = np.round(10 * rng.weibull(shape, n) + 0.05, 2) * unit
+    c = rng.choice([1, -1], n)
+    with pytest.warns(UserWarning, match="No finite maximum"):
+        model = sp.Gompertz.fit(x, c)
+    assert model.neg_ll() < 103.7596333
