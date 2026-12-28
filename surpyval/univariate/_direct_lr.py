@@ -19,8 +19,7 @@ estimate. Everything else is left to them.
 from __future__ import annotations
 
 from collections.abc import Callable
-from itertools import product
-from math import factorial, prod
+from math import comb
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -46,9 +45,8 @@ _DISTINCT = 1e-9
 #: (with 2,000,000 a look at 100,000 rows took twice as long).
 _TABLE = 100_000
 #: From how many rows of data the steps are led by the sums of
-#: :class:`_NearTop`, for how many unknowns at most, up to which power, and
-#: how many rows are taken at a time.
-_MANY, _FEW, _POWERS, _BLOCK = 10_000, 2, 8, 8_192
+#: :class:`_NearTop`, up to which power, and how many rows are taken at a time.
+_MANY, _POWERS, _BLOCK = 10_000, 8, 8_192
 _NODES, _WEIGHTS = (
     v / 2 for v in np.polynomial.legendre.leggauss(14)  # on (0, 1)
 )
@@ -532,7 +530,7 @@ class Region:
         how much is asked for: a bound is to be the same whatever is asked for
         beside it.)"""
         if not self._near:
-            fit = len(self.base) >= _MANY and self.p <= _FEW
+            fit = len(self.base) >= _MANY and self.p == 2
             found = None
             if fit and not len(self.width):
                 with np.errstate(all="ignore"):
@@ -807,58 +805,44 @@ class Region:
 
 
 class _NearTop:
-    """The log-likelihood of a :class:`Region` near its top, by the powers of
-    how far the standard values are from those at the top: once their numbers
-    are summed over the units, a look costs the same however many there are."""
+    """The log-likelihood of a :class:`Region` without covariates near its
+    top, by the powers of how far the standard values are from those at the
+    top: once their numbers are summed over the units, a look costs the same
+    however many there are."""
 
     def __init__(self, region: Region) -> None:
         self.region, n, z = region, region.n, region.base
-        # A standard value moves by ``U . v + s``: ``U`` its columns but that
-        # of ones, about their middle and as wide as one another
-        others = [k for k in range(region.p) if k != 1]
-        columns, kinds = region.rows[:, others], range(3)
-        cuts = region.cuts
+        cuts, kinds = region.cuts, range(3)
+        # A standard value moves by ``u v + s``: ``u`` its time about their
+        # middle, over their spread, by what each says of the likelihood
         bends = [
             of(z[cuts[i] : cuts[i + 1]])[2]
             for i, of in enumerate(region.law[:3])
         ]
         weight = n * np.concatenate(bends)
         weight = weight / np.sum(weight)
-        middle = weight @ columns
-        apart = columns - middle
-        sizes, ways = np.linalg.eigh((apart * weight[:, None]).T @ apart)
-        root = ways * np.sqrt(sizes)
+        times = region.rows[:, 0]
+        middle = float(weight @ times)
+        spread = float(np.sqrt(weight @ (times - middle) ** 2))
         turn = region._back(region.back)
-        self.to_place = np.vstack(
-            [root.T @ turn[others], turn[1] + middle @ turn[others]]
+        self.to_place = np.stack(
+            [spread * turn[0], turn[1] + middle * turn[0]]
         )
-        # The powers of the ``v``, up to _POWERS together
-        self.powers = np.array(
-            [
-                each
-                for each in product(range(_POWERS + 1), repeat=len(others))
-                if sum(each) <= _POWERS
-            ]
-        )
-        sums = np.zeros((len(self.powers), _POWERS))
+        # ``sums[k, j]``: of ``u^k`` times the number of the power ``j + 1``
+        sums = np.zeros((_POWERS + 1, _POWERS))
         for i in kinds:
             for start in range(cuts[i], cuts[i + 1], _BLOCK):
                 at = slice(start, min(start + _BLOCK, cuts[i + 1]))
-                U = apart[at] @ (ways / np.sqrt(sizes))
-                series = region.law.series[i](z[at])
-                by = np.zeros((len(U), _POWERS))
-                for m, each in enumerate(series):
-                    by[:, m] = n[at] * each / (m + 1)
-                sums += self._products(list(U.T)).T @ by
-        # ``numbers[k, m]``: of the k-th product of powers times ``s^m``
-        self.numbers = np.zeros((len(self.powers), _POWERS + 1))
-        for k, each in enumerate(self.powers.tolist()):
-            for m in range(_POWERS + 1 - sum(each)):
-                j = sum(each) + m
-                if j:
-                    ways_to = prod(map(factorial, each)) * factorial(m)
-                    times = factorial(j) / ways_to
-                    self.numbers[k, m] = times * sums[k, j - 1]
+                u = (times[at] - middle) / spread
+                by = np.zeros((len(u), _POWERS))
+                for j, each in enumerate(region.law.series[i](z[at])):
+                    by[:, j] = n[at] * each / (j + 1)
+                sums += self._table(u).T @ by
+        # ``numbers[k, m]``: of ``v^k s^m``
+        self.numbers = np.zeros((_POWERS + 1, _POWERS + 1))
+        for j in range(1, _POWERS + 1):
+            for k in range(j + 1):
+                self.numbers[k, j - k] = comb(j, k) * sums[k, j - 1]
 
     @staticmethod
     def _table(v: Array, slopes: int = 0) -> Array:
@@ -870,55 +854,39 @@ class _NearTop:
             )
         return out
 
-    def _products(
-        self, v: "list[Array]", slopes: "list[int] | None" = None
-    ) -> Array:
-        """The products of the powers of the ``v``, or of their slopes."""
-        out: Array = np.ones((len(v[0]), len(self.powers)))
-        for k, each in enumerate(v):
-            table = self._table(each, slopes[k] if slopes else 0)
-            out = out * table[:, self.powers[:, k]]
-        return out
-
     def look(self, X: Array, bends: bool = True) -> tuple[Array, Array, Array]:
         """What :meth:`Region.look` gives, from the sums."""
-        region, p, K = self.region, self.region.p, len(X)
-        place = _times_rows(self.to_place, X)
-        *v, s = place.T
+        region, turn = self.region, self.to_place
+        v, s = _times_rows(turn, X).T
+        in_v = [
+            _times_rows(self.numbers.T, self._table(v, k)) for k in range(3)
+        ]
+        in_s = [self._table(s, k) for k in range(3)]
 
-        def of(*slopes: int) -> Array:
-            left = _times_rows(
-                self.numbers.T, self._products(v, list(slopes[:-1]))
-            )
-            out: Array = np.sum(left * self._table(s, slopes[-1]), axis=-1)
+        def of(k: int, m: int) -> Array:
+            """The ``k``-th slope in ``v`` of the ``m``-th in ``s``."""
+            out: Array = np.sum(in_v[k] * in_s[m], axis=-1)
             return out
 
-        one = np.eye(p, dtype=int)
-        value = of(*(0 * one[0]))
-        slope = np.stack([of(*each) for each in one], axis=-1)
-        second = np.full((K, p, p), np.nan)
-        for j in range(p if bends else 0):
-            for k in range(j, p):
-                second[:, j, k] = second[:, k, j] = -of(*(one[j] + one[k]))
-        slope = _times_rows(self.to_place.T, slope)
+        value, slope = of(0, 0), np.stack([of(1, 0), of(0, 1)], axis=-1)
+        slope = _times_rows(turn.T, slope)
+        second = np.full((len(X), 2, 2), np.nan)
         if bends:
+            both = of(1, 1)
+            flat = np.stack([of(2, 0), both, both, of(0, 2)], axis=-1)
             second = np.stack(
-                [self.to_place.T @ each @ self.to_place for each in second]
+                [-turn.T @ each.reshape(2, 2) @ turn for each in flat]
             )
         # (the log of b, of the failures at known times, as it is)
         more = np.sum(X * region.in_b, axis=-1)
         b = region.b + more
         out = ~(b > 0)
-        share = region.failed / np.where(out, 1.0, b)
-        value = value + region.failed * np.log1p(
-            np.where(out, 0.0, more / region.b)
-        )
-        slope = slope + share[:, None] * region.in_b
+        b, more = np.where(out, 1.0, b), np.where(out, 0.0, more)
+        value = value + region.failed * np.log1p(more / region.b)
+        slope = slope + (region.failed / b)[:, None] * region.in_b
         if bends:
-            bend = share / np.where(out, 1.0, b)
-            second = second + bend[:, None, None] * np.outer(
-                region.in_b, region.in_b
-            )
+            square = np.outer(region.in_b, region.in_b)
+            second = second + (region.failed / b**2)[:, None, None] * square
         lost = out | ~np.isfinite(value)
         return np.where(lost, -np.inf, value), slope, second
 
