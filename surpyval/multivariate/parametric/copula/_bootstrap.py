@@ -61,6 +61,8 @@ class Refits:
     #: others raised (each exception with its count).
     no_estimate: int = 0
     causes: dict = field(default_factory=dict)
+    #: Those at a peak that is not the highest point, kept.
+    local: int = 0
 
     def warn(self) -> None:
         warn_bootstrap_refits(
@@ -71,6 +73,7 @@ class Refits:
             failed=self.failed - self.no_estimate,
             advice=_ADVICE,
             causes=self.causes,
+            local=self.local,
         )
 
     def vectors(self) -> npt.NDArray:
@@ -185,4 +188,5 @@ def refits(model: Any, n_boot: int, random_state: Any) -> Refits:
         fits.failed + fits.no_estimate,
         fits.no_estimate,
         fits.causes,
+        fits.local,
     )
