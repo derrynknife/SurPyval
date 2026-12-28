@@ -37,6 +37,7 @@ from ._fit_inputs import (  # noqa: F401
 )
 from ._moments import central_variance, shifted_moment
 from ._residual_life import continuous_mrl, discrete_mrl
+from ._since_entry import Life, is_huge, ll_given_windows, ways_of, without
 from .optimised_fit import METHOD_FUNC_DICT, OptimisedFitMixin  # noqa: F401
 from .parametric import Parametric, uniform_draws
 
@@ -1548,6 +1549,13 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         (:meth:`_log_likelihood_hr`)."""
         if hr != 1:
             return self._log_likelihood_hr(data, params, hr)
+        windows = self.ll_interval_or_truncated(
+            data.tl_unique, data.tr_unique, data.n_t_unique, *params
+        )
+        if is_huge(windows):
+            ways = self._steep_windows(data, params, hr)
+            if ways is not None:
+                return self._ll_given_windows(data, ways, params, hr)
         return (
             self.ll_observed(data.x_o, data.n_o, *params)
             + self.ll_right_censored(data.x_r, data.n_r, *params)
@@ -1555,9 +1563,79 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             + self.ll_interval_or_truncated(
                 data.x_il, data.x_ir, data.n_i, *params
             )
-            - self.ll_interval_or_truncated(
-                data.tl_unique, data.tr_unique, data.n_t_unique, *params
-            )
+            - windows
+        )
+
+    def _steep_windows(
+        self, data: SurpyvalData, params: tuple, hr: float
+    ) -> npt.NDArray | None:
+        """How the rows of each window (of ``data.x_tl``) are taken where
+        some have next to no chance (``_since_entry``), or ``None`` where
+        none has. With a limited share a unit in a window that does not end is
+        alive at its entry with at least the chance never to fail; one that
+        fails by its window's end is of the share that does, in its row as in
+        its window. (At a share of 1 to the last digit all can fail, and the
+        search has no slope in the share.)"""
+        *dist_params, gamma, f0, p = params
+        if self.discrete:
+            return None
+        shift, zeros = float(unboxed(gamma)), float(unboxed(f0)) != 0
+        own = [unboxed(v) for v in dist_params]
+
+        def log_sf(x: npt.NDArray, of: npt.NDArray) -> Any:
+            return hr * unboxed(self.log_sf(x - shift, *own))
+
+        def log_ff(x: npt.NDArray, of: npt.NDArray) -> Any:
+            return unboxed(self.log_ff(x - shift, *own))
+
+        def ways(entry: npt.NDArray, end: npt.NDArray) -> npt.NDArray:
+            entry, end = onp.asarray(entry), onp.asarray(end)
+            # (a mass of zeros is behind one that entered after 0, and in a
+            # window that begins before it)
+            behind = (entry > 0) | (not zeros)
+            # (the units that never fail are outside a window that ends)
+            all_fail = (float(unboxed(p)) == 1) | onp.isfinite(end)
+            alive = behind & (entry > shift) & all_fail
+            return ways_of(entry, end, log_sf, log_ff, (alive, behind))
+
+        if not ways(data.tl_unique, data.tr_unique).any():
+            return None
+        return ways(data.x_tl, data.x_tr)
+
+    def _ll_given_windows(
+        self, data: SurpyvalData, ways: npt.NDArray, params: tuple, hr: float
+    ) -> Any:
+        """:meth:`_log_likelihood` with the rows that their windows' ``ways``
+        take given those windows."""
+        *own, gamma, _, _ = params
+
+        def log_sf(x: Any, of: npt.NDArray) -> Any:
+            return hr * self.log_sf(x - gamma, *own)
+
+        def log_ff(x: Any, of: npt.NDArray) -> Any:
+            # (asked for where next to none have failed: with a hazard ratio
+            # that is as many times the chance)
+            return np.log(hr) + self.log_ff(x - gamma, *own)
+
+        def log_df(x: Any, of: npt.NDArray) -> Any:
+            power = (hr - 1.0) * self.log_sf(x - gamma, *own) if hr != 1 else 0
+            return np.log(hr) + self.log_df(x - gamma, *own) + power
+
+        def hf(x: Any, of: npt.NDArray) -> Any:
+            return hr * self.hf(x - gamma, *own)
+
+        start = float(self.support[0])
+        start = (
+            start + float(unboxed(gamma)) if np.isfinite(start) else -np.inf
+        )
+        life = Life(log_df, log_sf, log_ff, hf)
+        ll = ll_given_windows(data, ways, life, start)
+        rest: Any = without(data, ways)
+        if not len(rest.truncated_mask):
+            return ll
+        # (not a family's own, which can ask for the rows as they were given)
+        return ll + ParametricFitter._log_likelihood(
+            self, rest, *params, hr=hr
         )
 
     def _neg_ll_func(
@@ -1718,12 +1796,17 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
                 )
             )
         if len(data.n_t_unique):
-            ll = ll - np.sum(
+            windows = np.sum(
                 data.n_t_unique
                 * self._log_windows_hr(
                     data.tl_unique, data.tr_unique, dist_params, extra, hr
                 )
             )
+            if is_huge(windows):
+                ways = self._steep_windows(data, params, hr)
+                if ways is not None:
+                    return self._ll_given_windows(data, ways, params, hr)
+            ll = ll - windows
         return ll
 
     def _moment(self, n: Any, *params: Any, offset: bool = False) -> Any:

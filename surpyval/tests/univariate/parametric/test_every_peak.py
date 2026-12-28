@@ -8,6 +8,10 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+
+# (it takes names of ``_one_curve`` as it is imported, which a fit does late:
+# imported while a test here has one of them replaced, it would keep that)
+import surpyval.univariate.parametric._existence  # noqa: F401
 from surpyval.univariate.parametric.fitters import _one_curve as oc
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
@@ -475,3 +479,60 @@ def test_a_window_s_bound_is_told_of_in_its_own_words():
     value = float(other.sf(100) / other.sf(40))
     assert not low <= value <= high
     assert f"is {value:.4g}" in str(said[0].message)
+
+
+#: Its second peak is 0.004 above the dip beside it, and stands between two
+#: points of the grid
+NARROW = {
+    "x": [[v, v] for v in (6.546, 8.522, 9.297, 159.864)]
+    + [[5.592, 279.583], [4.272, 213.586]]
+    + [[v, v] for v in (5.561, 12.12, 20)],
+    "c": [-1, -1, -1, -1, 2, 2, 1, 1, 0],
+    "n": [3, 15, 6, 30, 7, 18, 48, 26, 1],
+    "tl": [0, 0, 0, 0, 0, 2, 2, 2, 0],
+    "tr": [600, 30, 600, 600, 600, inf, inf, inf, inf],
+}
+
+
+def test_a_peak_between_two_points_of_the_grid_is_told_too(monkeypatch):
+    with pytest.warns(UserWarning, match="nearly as well"):
+        model = sp.Weibull.fit(**NARROW)
+    np.testing.assert_allclose(model.params, [36.53, 0.7431], rtol=1e-3)
+    (other,) = model.other_peaks
+    np.testing.assert_allclose(other.params, [31.44, 0.2849], rtol=1e-3)
+    assert other.below == pytest.approx(1.37, abs=0.01)
+    # (the grid alone does not have it)
+    monkeypatch.setattr(
+        oc, "_looked_between", lambda curve, b, along: (b, along)
+    )
+    curve = oc.curve_of(sp.Weibull, model.surv_data)
+    assert len(oc.every_peak(curve)) == 1
+
+
+@pytest.mark.parametrize("law", ["Weibull", "GumbelLEV", "LogNormal"])
+def test_as_many_peaks_as_a_fine_grid_has(law, monkeypatch):
+    """Data like those above, moved at random: a third have several peaks."""
+    several = 0
+    for seed in range(20):
+        rng = np.random.default_rng([2390, 21, seed])
+        move = np.exp(rng.choice([0.05, 0.2]) * rng.normal(size=(9, 1)))
+        x = np.array(NARROW["x"]) * move
+        n = np.ceil(NARROW["n"] * np.exp(0.3 * rng.normal(size=9)))
+        c, tl, tr = (np.array(NARROW[k]) for k in ("c", "tl", "tr"))
+        tl = np.where(tl < x[:, 0], tl, 0.5 * x[:, 0])
+        tr = np.where(tr > x[:, 1], tr, 2.0 * x[:, 1])
+        if law == "GumbelLEV":
+            with np.errstate(divide="ignore"):
+                x, tl, tr = -np.log(x[:, ::-1]), -np.log(tr), -np.log(tl)
+            c = np.where(c == 2, 2, -c)
+        data = sp.SurpyvalData(x, c=c, n=n, tl=tl, tr=tr)
+        curve = oc.curve_of(getattr(sp, law), data)
+        found = oc.every_peak(curve)
+        with monkeypatch.context() as patch:
+            patch.setattr(oc, "_A_DECADE", 300)
+            b = oc._grid(curve)
+        along = oc.follow(curve, b)
+        fine = oc._humps(along.value, np.isfinite(along.log_k))
+        assert len(found) == len(fine)
+        several += len(fine) > 1
+    assert several >= 3
