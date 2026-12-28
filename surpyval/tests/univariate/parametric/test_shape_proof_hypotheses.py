@@ -76,10 +76,15 @@ def test_nothing_is_claimed_of_another_likelihood(family, option):
 
 
 @pytest.mark.parametrize("family", FAMILIES)
-def test_nothing_is_claimed_of_another_method(family):
+def test_no_more_is_claimed_of_another_method_than_is_known(family):
     model = fitted(family, how="MPS")
-    assert model.maximum_exists is None
-    assert model.maximum_check().status == "not known"
+    check = model.maximum_check()
+    if family in ("GeneralizedGamma", "ExpoWeibull"):
+        # (a product of spacings is the likelihood of the ranges between the
+        # ages: that there is a best answer holds of it, and no more)
+        assert model.maximum_exists is True and check.status == "exists"
+    else:
+        assert model.maximum_exists is None and check.status == "not known"
     assert not model._no_highest_point
 
 

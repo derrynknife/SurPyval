@@ -509,6 +509,9 @@ def best_exists(
     if answer.limit is None and answer.refusal is None:
         return True, ""
     law = "" if answer.limit is None else answer.limit.what
+    if answer.level:
+        # (refused as a fit, for having no single best answer)
+        return True, _MANY
     if answer.refusal is None:
         return None, f"it has to beat {law}"
     return False, law or "a law that gathers at one time"

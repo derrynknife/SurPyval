@@ -65,6 +65,8 @@ def test_a_window(family, window):
     model = quiet_fit(family, data)
     late = "tl" in window and family == "Gompertz"
     assert (model.maximum == "verified") == late
+    # (a Beta's by a cover of its own: proofs/truncated, Theorem 18)
+    late |= "tl" in window and family == "Beta"
     assert (model.maximum_check().status == "proven") == late
 
 
