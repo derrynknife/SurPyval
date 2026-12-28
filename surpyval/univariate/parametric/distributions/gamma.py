@@ -358,6 +358,22 @@ def _polish_large_shape(y: Any, alpha: Any, p: Any, lower: Any) -> Any:
 _LEAST = float(onp.finfo(float).tiny)
 
 
+#: Below this shape ``F`` is 1 less ``S``, which is as small, and the log of
+#: ``Gamma(alpha)`` is ``-log(alpha)``: from 5.6e-309 down scipy has both as
+#: infinite, its reciprocal being no double.
+_LEAST_SHAPE = 1e-300
+
+
+def _log_gamma(alpha: Any) -> Any:
+    """``log Gamma(alpha)``, at every shape a double holds."""
+    tiny = _value(alpha) < _LEAST_SHAPE
+    if not onp.any(tiny):
+        return agammaln(alpha)
+    small = np.where(tiny, alpha, _LEAST_SHAPE)
+    rest = agammaln(np.where(tiny, 1.0, alpha))
+    return np.where(tiny, -np.log(small), rest)
+
+
 def _next_to_0(x: Any, alpha: Any, beta: Any, y: Any) -> Any:
     """Which of the ages ``x`` are so near 0 that ``y``, their product with
     the rate ``beta``, has lost its digits or is 0 though they are not;
@@ -1054,7 +1070,7 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
         at_inf = x_pos == np.inf
         if np.any(at_inf):
             x_pos = np.where(at_inf, 1.0, x_pos)
-        log_scale = alpha * np.log(beta) - agammaln(alpha)
+        log_scale = alpha * np.log(beta) - _log_gamma(alpha)
         inside = log_scale + (alpha - 1) * np.log(x_pos) - beta * x_pos
         large = onp.asarray(getval(alpha)) >= LARGE_SHAPE
         if onp.any(large):
@@ -1116,6 +1132,11 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
         y = beta * x
         near = _next_to_0(x, alpha, beta, y)
         if near is None:
+            tiny = _value(alpha) < _LEAST_SHAPE
+            if onp.any(tiny):
+                whole = agammaincln(np.where(tiny, 1.0, alpha), y)
+                less = np.log1p(-np.exp(agammainccln(alpha, y)))
+                return np.where(tiny & (_value(y) > 0), less, whole)
             return agammaincln(alpha, y)
         log_ff = _log_ff_next_to_0(x, alpha, beta, near)
         rest = agammaincln(alpha, np.where(near, 1.0, y))
