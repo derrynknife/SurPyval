@@ -35,7 +35,8 @@ always with the nodes placed there.
 smaller regions (:data:`_LEVELS`), so that it is the first one that the
 profile comes to and not another further out. By the second slopes there
 the function does not go on along the region's edge. Nor does the edge go
-beyond it along the coordinates' axes, nor do the same steps come to a further
+beyond it along the coordinates' axes, where it may not be much further out
+than a parabola's (:data:`_TOO_LONG`), nor do the same steps come to a further
 end from the furthest of those places (:meth:`Space.around`). That no other
 place is further is looked for in these ways, not shown.
 
@@ -89,6 +90,13 @@ _ASIDE, _AGAIN = 0.2, 3
 #: steps at most, and how near to the end, of half the region's size, they
 #: are on their way to it
 _ELSEWHERE, _OTHER_STEPS, _SAME = 3, 10, 0.2
+#: How many times as far as the estimate's parabola has it the edge may be
+#: along an axis. Further, and the region has room for ends that the steps do
+#: not come to: with 15 items at 99% and one at 1.98, a second branch of the
+#: profile, with the marker's effect turned round, went further. Past the first
+#: of these the steps are taken from all the places around that are beyond the
+#: estimate. (With 25 items and more it was below 1.4.)
+_LONG, _TOO_LONG = 1.25, 1.5
 
 
 class NotFound(Exception):
@@ -314,6 +322,7 @@ class Space:
     def around(self, c: float) -> list[Array]:
         """Where the edge of the region ``{F <= c}`` is along each axis, both
         ways, to about a twentieth of ``c``; kept."""
+        size = np.sqrt(2 * c)
         if c not in self.edges:
             out = []
             for axis in np.eye(self.w_hat.size):
@@ -330,7 +339,12 @@ class Space:
                             closed = np.isfinite(high)
                             r = 0.5 * (low + high) if closed else 2 * low
             self.edges[c] = out
-        return self.edges[c]
+        out = self.edges[c]
+        if len(out) < 2 * self.w_hat.size or any(
+            float(np.linalg.norm(z)) > _TOO_LONG * size for z in out
+        ):
+            raise NotFound("the region goes far out along an axis")
+        return out
 
     def bend(self, z: Array, h: float) -> Array:
         """The second slopes of ``F`` at ``z``, by differences of its slopes
@@ -524,6 +538,7 @@ def end(space: Space, P: Aim, crit: float) -> tuple[float, Array]:
     """Where ``P`` is greatest on the edge of the region at ``crit``: its value
     and ``z``."""
     c_last = 0.5 * crit
+    space.around(c_last)
     nowhere = np.zeros(space.w_hat.size)
     gP = P.slope(nowhere)
     long = float(np.linalg.norm(gP))
@@ -583,7 +598,12 @@ def _none_further(
         if float(np.linalg.norm(z - at.z)) > 0.5 * size
     ]
     others.sort(key=lambda one: -one[0])
-    for reached, z in others[:_ELSEWHERE]:
+    if max(float(np.linalg.norm(z)) for z in space.around(c)) > _LONG * size:
+        at_fit = P(np.zeros(at.z.size))
+        others = [one for one in others if one[0] > at_fit]
+    else:
+        others = others[:_ELSEWHERE]
+    for reached, z in others:
         if reached > value + much:
             raise NotFound("another place on the edge is further")
         other = _Place(space, P, z)

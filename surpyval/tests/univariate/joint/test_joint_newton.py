@@ -202,6 +202,18 @@ def test_a_place_that_leaves_the_edge(no_search):
     np.testing.assert_allclose(low, 0.0056255251, rtol=1e-7)
 
 
+def test_a_region_that_goes_far_out_is_left_to_the_search(model):
+    """Of 15 items at 99%, the steps came to an upper end of the marker's level
+    at 2.0934 where the profile goes on to 2.1887, with the effect turned
+    round, as the search finds (in 4 minutes). The region was twice as far out
+    on one side as a parabola's. Here it is so for a much higher level."""
+    space = _newton._space(model, float(model.neg_ll()))
+    assert len(space.around(0.5 * 6.63)) == 2 * len(model.params)
+    with np.errstate(all="ignore"):
+        with pytest.raises(_newton.NotFound, match="far out"):
+            _newton.bounds(model, "a", 60.0, (1.0,), space.best)
+
+
 def test_what_is_not_found_is_the_search_s(model, monkeypatch):
     """The search is run as if Newton had not been, with the same answer."""
 
