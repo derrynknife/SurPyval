@@ -26,7 +26,7 @@ _READ = {
     "proofs/counts": "1-31, 5a, 15a, 15b, 15c, 26a; Lemma 1-5",
     "proofs/cox": "1-8; Lemma D, E",
     "proofs/degradation_joint": "1-26; Lemma 1-7",
-    "proofs/direct_moments_and_spacings": "1-5, 7, 8; Lemma 1-5",
+    "proofs/direct_moments_and_spacings": "1-8; Lemma 1-5",
     "proofs/equivalence_ageing": "1-14, 4a, 4b; Lemma 1-3; Proposition 1",
     "proofs/frailty": "1-22, 9a, 13a, 17a, 19a; Lemma 1-6",
     "proofs/gamma_beta_gompertz": "1-18, 7a; Lemma 1-7",
