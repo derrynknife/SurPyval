@@ -150,7 +150,7 @@ open, and let the counts be whole numbers above 0, and the weights above 0. If*
     - \sum_{\text{windows}} n \log P(l < X \le r) ,
 
 *with* :math:`n k w` *in the place of* :math:`n` *where there are weights, are, for every
-law, the sum over the rows of the log of the chance of what is known,
+law that gives each window a chance above 0, the sum over the rows of the log of the chance of what is known,
 given the window. It refuses the rows if one is not legal, and then only, but for two
 kinds of row:*
 
