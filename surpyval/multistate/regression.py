@@ -42,7 +42,7 @@ _VARIANCES = ("aalen", "greenwood")
 _TIES = ("efron", "breslow")
 _CLOCKS = ("forward", "reset")
 _CB_METHODS = ("wald", "bootstrap")
-#: The most sets of bootstrap refits that a model keeps, and the bytes of one
+#: The most sets of bootstrap refits that a model keeps, and the bytes of all
 _KEPT_SETS, _KEPT_BYTES = 4, 100_000_000
 
 
@@ -1451,20 +1451,25 @@ class MultiStateProportionalHazards(SerialisableMixin):
         """The bootstrap's refits and ``value`` of each. The refits are kept
         for a whole number as the seed, so that bounds on other states, at
         other times or levels take them again: the last :data:`_KEPT_SETS`
-        sets of them, each of :data:`_KEPT_BYTES` at most, and none of what a
-        refit works out for a prediction."""
+        sets of them, of :data:`_KEPT_BYTES` in all at most, and none of what
+        a refit works out for a prediction. They are taken again only while
+        all that they were drawn from is as it was (:meth:`_drawn_from`)."""
         from surpyval._bootstrap import array_bytes, bootstrap_draws, keep_last
         from surpyval.utils.warnings import ignoring_warnings
 
         whole = isinstance(random_state, (int, np.integer))
         if whole and not isinstance(random_state, bool):
             kept = self.__dict__.setdefault("_boot_refits", {})
-            key = (int(n_boot), int(random_state))
+            key = (int(n_boot), int(random_state), self._drawn_from())
             fits = kept.get(key)
             if fits is None:
                 fits = bootstrap_draws(rs, None, n_boot, random_state)
-                if array_bytes(fits.fits) <= _KEPT_BYTES:
-                    keep_last(kept, key, fits, _KEPT_SETS)
+                keep_last(kept, key, fits, _KEPT_SETS)
+                for old in list(kept):
+                    held = [one.fits for one in list(kept.values())]
+                    if array_bytes(held) <= _KEPT_BYTES:
+                        break
+                    kept.pop(old, None)
 
             def alone(fit: Any) -> Any:
                 # (with predictions of its own, gone after this one)
@@ -1481,6 +1486,33 @@ class MultiStateProportionalHazards(SerialisableMixin):
                 pass
         fits = bootstrap_draws(rs, value, n_boot, random_state)
         return fits, fits.values
+
+    def _drawn_from(self) -> bytes:
+        """A digest of the data and the options that a refit is made from, by
+        their values: the arrays can be the user's own, and be changed in
+        place after the fit, as an option can be set by hand."""
+        import hashlib
+
+        d = self._data
+        options = (
+            d.ids_given,
+            d.n_clusters,
+            d.reached,
+            tuple(d.tm.states),
+            np.asarray(self.shared).tolist(),
+            [str(name) for name in self.covariate_names],
+            self.tie_method,
+            self.clock,
+            self.start,
+            self.shared_groups,
+            self.baseline_groups,
+        )
+        digest = hashlib.sha256(repr(options).encode())
+        for held in (*vars(d).values(), self._Z):
+            if isinstance(held, np.ndarray):
+                digest.update(repr((held.shape, held.dtype.str)).encode())
+                digest.update(np.ascontiguousarray(held).tobytes())
+        return digest.digest()
 
     def __getstate__(self) -> dict:
         """What pickles: everything but the refits kept."""
