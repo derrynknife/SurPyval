@@ -15,7 +15,7 @@ import numpy as np
 import numpy.typing as npt
 from autograd import grad
 
-from .parametric.cox_lewis import _LATE, CoxLewis, _expm1_over_slope
+from .parametric.cox_lewis import LARGE_EXPONENT, CoxLewis, expm1_over_slope
 from .parametric.crow_amsaa import CrowAMSAA
 from .parametric.duane import Duane
 from .parametric.hpp import HPP
@@ -41,7 +41,7 @@ def _cox_lewis(
     alpha: float, beta: float, x: npt.NDArray, weight: npt.NDArray
 ) -> npt.NDArray:
     over = x if beta == 0 else np.expm1(beta * x) / beta
-    by_beta = weight @ _expm1_over_slope(beta, x)
+    by_beta = weight @ expm1_over_slope(beta, x)
     return np.exp(alpha) * np.array([weight @ over, by_beta], dtype=float)
 
 
@@ -96,7 +96,7 @@ def baseline_slopes(
     known = kind in _OF_CIF
     if known and kind is not type(CoxLewis) and min(at) < _LEAST:
         return np.full(len(at), np.nan)
-    if kind is type(CoxLewis) and np.any(at[1] * ends > _LATE):
+    if kind is type(CoxLewis) and np.any(at[1] * ends > LARGE_EXPONENT):
         # (its terms are then infinite, and their product is not)
         known = False
     if known:
