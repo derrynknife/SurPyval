@@ -27,3 +27,7 @@ takes more than 90 seconds is ended.
   lists what raises now, is missing now, takes much longer, or differs by more
   than 1% at the same estimates.
 - `look.py SEED..`: one call, its fit and what it says.
+- `inspected_gompertz.py FIRST LAST`: Gompertz fits of units inspected once, with
+  counts, `lfp` and `zi`; prints a line for each.
+
+`ONLY=Gompertz` makes `run.py` fit one family only.

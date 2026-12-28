@@ -9,6 +9,7 @@ from data import one, reg
 
 LIMIT = 90
 ASK = os.environ.get("ASK", "")
+ONLY = os.environ.get("ONLY", "")
 OTHERS = ("MPS", "MSE", "MPP", "MOM")
 
 
@@ -108,6 +109,8 @@ if __name__ == "__main__":
         name, kind, call = make(seed)
         # (the fits by a method other than maximum likelihood can be asked of
         # a version of their own)
+        if ONLY and name != ONLY:
+            continue
         if ASK and (kind.split()[0] in OTHERS) != (ASK == "others"):
             continue
         start = time.time()
