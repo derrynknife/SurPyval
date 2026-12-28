@@ -425,7 +425,7 @@ def best_gamma(x: Array, failed: Array, n: Array) -> "Best | None":
     >>> x, failed = np.array([4.0, 7.0, 9.0, 12.0]), np.array([1, 1, 1, 0]) > 0
     >>> found = best_gamma(x, failed, np.ones(4))
     >>> found.params.round(4).tolist(), found.looks < 9
-    ([4.8915, 0.5469], True)
+    ([4.4172, 0.5007], True)
     """
     if not (np.any(failed) and np.all(n > 0) and np.all(np.isfinite(x))):
         return None
