@@ -164,7 +164,12 @@ def _log_window_from_sf(
     narrow = ~none & (narrow | _few(gap, at_low))
     if narrow.any():
         across = _across(
-            low[narrow], high[narrow], rows[narrow], functions("hf"), start
+            low[narrow],
+            high[narrow],
+            rows[narrow],
+            functions("hf"),
+            _at_numbers(functions)("hf"),
+            start,
         )
         gap = _put(across, narrow, gap)
     return at_low + log1mexp(np.where(none, 1.0, gap))
@@ -181,6 +186,7 @@ def _across(
     high: npt.NDArray,
     rows: npt.NDArray,
     rate: AtRows,
+    value: AtRows,
     start: float,
 ) -> Boxable:
     """What a hazard ``rate`` gathers across windows that hold next to
@@ -197,7 +203,8 @@ def _across(
     it is added up over as many pieces as that takes (``_rate_across``): a
     Gompertz whose hazard falls by many powers of ten in a window had a
     chance above 1 there, and a log-likelihood of 67.6 for units that were
-    only seen running or found failed."""
+    only seen running or found failed. ``value`` is the ``rate`` at the
+    parameters' values, which says where to cut (:func:`_at_numbers`)."""
     by_log = start >= 0
     if by_log:
         middle = onp.sqrt(low) * onp.sqrt(high)
@@ -205,7 +212,7 @@ def _across(
     else:
         middle, width = low + 0.5 * (high - low), high - low
     return where_it_changes(
-        rate(middle, rows) * width, low, high, rows, rate, by_log
+        rate(middle, rows) * width, low, high, rows, rate, by_log, value
     )
 
 
@@ -248,7 +255,12 @@ def _log_lower_window(
     narrow = both & _few(gap, at_high)
     if narrow.any():
         across = _across(
-            low[narrow], high[narrow], rows[narrow], reversed_hazard, start
+            low[narrow],
+            high[narrow],
+            rows[narrow],
+            reversed_hazard,
+            _reversed_hazard(_at_numbers(functions)),
+            start,
         )
         gap = _put(across, narrow, gap)
     inside = log1mexp(np.where(both, gap, 1.0))
@@ -415,7 +427,17 @@ def _at_rows(
         fn = getattr(model, name)
         return lambda x, rows: fn(x, Z[rows], *params)
 
+    named.at_numbers = lambda: _at_rows(  # type: ignore[attr-defined]
+        model, Z, tuple(unboxed(p) for p in params)
+    )
     return named
+
+
+def _at_numbers(functions: Functions) -> Functions:
+    """``functions`` at the values of their parameters, with nothing kept
+    for a gradient, where they can be had so."""
+    plain = getattr(functions, "at_numbers", None)
+    return functions if plain is None else plain()
 
 
 def model_log_window_error(

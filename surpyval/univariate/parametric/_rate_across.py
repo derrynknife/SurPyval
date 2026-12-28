@@ -34,6 +34,13 @@ _SAME_RATE = 1e-7
 _PIECE_RTOL = 1e-12
 _MOST_HALVINGS = 30
 _MOST_PIECES = 200
+#: A piece whose halving moves it by less than this share of the window, and by
+#: more than a quarter of what the halving before it did, is not halved again:
+#: of a smooth rate each halving takes nearly all that is left off (16 points
+#: are right to the 32nd power of the width), so what is left is the rounding
+#: of the rate. (An InverseGaussian's far down its tail has seven digits, and
+#: its windows were cut into 200 pieces at every step of a search.)
+_ROUNDING = 1e-7
 #: A piece with less than this share of its window is left out
 _NOTHING = 1e-17
 #: The windows cut into pieces at a time, so that many rows take no more memory
@@ -47,11 +54,14 @@ def where_it_changes(
     rows: npt.NDArray,
     rate: AtRows,
     by_log: bool,
+    value: "AtRows | None" = None,
 ) -> Any:
     """``out``, the ``rate`` in the middle of each window from ``low`` to
     ``high`` times its width, with the sum over the window in its place where
     the two differ. The rate is taken as smooth in the log of the time
-    (``by_log``) or in the time.
+    (``by_log``) or in the time. ``value`` is the same rate for the numbers
+    alone, which are all that cutting the windows takes: at parameters that a
+    gradient is asked for, the rate itself is several times as dear.
 
     A window keeps ``out`` where the rate is below 0 anywhere in it: an
     additive hazard can be at parameters that are no distribution, and what
@@ -61,7 +71,7 @@ def where_it_changes(
         some = slice(start, start + _BLOCK)
         old = onp.asarray(unboxed(out)[some], dtype=float)
         pieces, values, valid = pieces_across(
-            low[some], high[some], rows[some], rate, by_log
+            low[some], high[some], rows[some], value or rate, by_log
         )
         whole = onp.bincount(pieces[0], values, minlength=len(old))
         with onp.errstate(invalid="ignore"):
@@ -136,6 +146,7 @@ def pieces_across(
     ages, weights = points(a, b)
     here, valid = added(w, ages, weights)
     done: list[tuple] = []
+    before = onp.full(len(low), onp.inf)
     with onp.errstate(all="ignore"):
         for left in range(_MOST_HALVINGS, -1, -1):
             middle = onp.sqrt(a) * onp.sqrt(b) if by_log else a + 0.5 * (b - a)
@@ -145,7 +156,9 @@ def pieces_across(
             total = onp.bincount(w, both, minlength=len(low))
             for part, value, _ in done:
                 total += onp.bincount(part[0], value, minlength=len(low))
-            split = onp.abs(both - here) > _PIECE_RTOL * onp.abs(total[w])
+            moved, size = onp.abs(both - here), onp.abs(total[w])
+            split = moved > _PIECE_RTOL * size
+            split &= (moved > _ROUNDING * size) | (moved < 0.25 * before)
             split &= (middle > a) & (middle < b)
             split &= left > 0
             count = onp.bincount(w, minlength=len(low))
@@ -163,6 +176,7 @@ def pieces_across(
             if not split.any():
                 break
             w = onp.concatenate([w[split], w[split]])
+            before = onp.concatenate([moved[split], moved[split]])
             a, b = (
                 onp.concatenate([a[split], middle[split]]),
                 onp.concatenate([middle[split], b[split]]),
