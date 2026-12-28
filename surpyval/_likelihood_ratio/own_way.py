@@ -7,17 +7,17 @@ distribution. ``psi`` is a function of every parameter, or the place in
 ``free`` of the parameter whose search coordinate is bounded; ``crit`` is the
 critical value of the deviance, measured from ``_lr_reference_nll``; ``way`` is
 -1 for the lower side and 1 for the upper. It answers with an :class:`End`, or
-with ``None`` where the side is not its own: at once, as the searches then run
-as if it had not been asked, from the state they had. So it is not to change
-that state, nor to warn.
+with ``None``, at once, where the side is not its own or where its way fails:
+it is not to raise, as that would reach the user. The searches then run as if
+it had not been asked, from the state they had; so it is not to change that
+state, nor to warn.
 
-An end is taken only where what it says of itself holds: its place is on the
-edge of the region and has that value there; and either the family has shown
-how far beyond it the true end can be, or the conditions for an extreme hold
-there and the family names the written argument for there being no further one
-(:func:`holds`). Those conditions alone are met wherever the bounded quantity
-turns on the edge, and the door cannot tell which of them is the furthest. Any
-other end is left to the searches.
+It is not asked of a fit that is not at the top (:func:`at_the_top`): what the
+searches say of such a one would be lost. An end is taken only where its place
+is on the edge of the region and has that value there, and where the family has
+shown how far beyond it the true end can be (:func:`holds`). That the
+conditions for an extreme hold at a place is not enough: they do wherever the
+bounded quantity turns on the edge. Any other end is left to the searches.
 """
 
 from __future__ import annotations
@@ -28,6 +28,8 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.no_maximum import state_of_checks
+
 Array = npt.NDArray
 
 #: How far from the critical value an end's deviance may be, over it; how far
@@ -36,22 +38,21 @@ _ON_THE_EDGE, _THE_SAME = 1e-7, 1e-8
 #: How far beyond an end the true one may be, over the distance from the
 #: estimate to it
 _SURE = 1e-6
-#: What may be left of the conditions, over the slope of the deviance; and the
-#: steps of the differences, in standard errors: both are to say so, as one
-#: alone can be below what a function has of digits
-_LEFT, _STEPS = 1e-3, (1e-3, 1e-2)
+#: How much higher the likelihood may be than at the fit, by its slopes there;
+#: and the step they are taken with, in standard errors
+_LIFT, _STEP = 1e-6, 1e-2
+#: What a fit says of itself that is not at the top, or not known to be
+_NOT_AT_THE_TOP = ("local maximum", "no finite maximum", "unverified")
 
 
 class End(NamedTuple):
     """An end: its value on the scale of what is bounded, the parameters
-    there, and the most that the true end can be beyond it where the family
-    has proven that, else ``None``. Without that, ``no_further`` names what
-    says that no end is further: a theorem and its page, or a note."""
+    there, and the most that the true end can be beyond it, which the family
+    has proven."""
 
     value: float
     theta: Array
-    short_by: float | None = None
-    no_further: str = ""
+    short_by: float
 
 
 def own_end(
@@ -68,12 +69,56 @@ def own_end(
     if not crit > 0 or (asked is None and theirs is None):
         return None
     with np.errstate(all="ignore"):
+        if not at_the_top(searches, free):
+            return None
         found = None if asked is None else asked(psi, free, crit, way)
         if found is None and theirs is not None:
             found = theirs(searches, psi, free, crit, way)
         if found is None or not holds(searches, psi, free, crit, way, found):
             return None
     return found
+
+
+def at_the_top(searches: Any, free: list[int]) -> bool:
+    """Whether the fit is at the top of the likelihood, as far as is seen from
+    it: no limit of the family is better, it says nothing against it, and the
+    likelihood has no slope there. Kept."""
+    kept = searches.__dict__.setdefault("_lr_own_top", {})
+    key = searches._lr_key(-1, 0.0, 0.0)
+    if key not in kept:
+        kept[key] = _at_the_top(searches, free)
+    return kept[key]
+
+
+def _at_the_top(searches: Any, free: list[int]) -> bool:
+    fit = getattr(searches, "model", None) or getattr(searches, "fitted", None)
+    if fit is not None and state_of_checks(fit) in _NOT_AT_THE_TOP:
+        return False
+    if searches._lr_reference_deviance() > 0:
+        return False
+    coords, _ = searches._lr_coords()
+    hat = np.asarray(searches.params, dtype=float)
+    try:
+        cov = searches._lr_wald_cov_u(coords, free, hat)
+        axes = np.linalg.cholesky(np.asarray(cov, dtype=float)).T
+    except (np.linalg.LinAlgError, TypeError, ValueError):
+        return False
+    u = np.array([coords[j].to_u(hat[j]) for j in free])
+    best, lift = searches._lr_neg_ll(hat), 0.0
+    # (along the covariance's own axes: the parameters can move together)
+    for axis in axes:
+        sides = []
+        for way in (_STEP, -_STEP):
+            there = hat.copy()
+            there[free] = [
+                coords[j].from_u(v) for j, v in zip(free, u + way * axis)
+            ]
+            # (``nan`` where it is above the fit's by more than rounding)
+            sides.append(searches._lr_neg_ll(there))
+        if not np.isfinite(sides[0] + sides[1] + best):
+            return False
+        lift += 0.5 * ((sides[0] - sides[1]) / (2.0 * _STEP)) ** 2
+    return bool(lift <= _LIFT)
 
 
 def holds(
@@ -107,35 +152,4 @@ def holds(
     out = way * (end.value - value(hat))
     if not out > 0:
         return False
-    if end.short_by is not None:
-        return bool(0 <= end.short_by <= _SURE * out)
-    if not end.no_further:
-        return False
-    # The slope of the deviance is that of what is bounded, times a number
-    # above 0
-    sizes = searches._lr_wald_sd_u(coords, free, hat)
-    if sizes is None or not np.all(np.isfinite(sizes) & (sizes > 0)):
-        return False
-    u = np.array([coords[j].to_u(theta[j]) for j in free])
-
-    def at(moved: Array) -> Array:
-        there = theta.copy()
-        there[free] = [coords[j].from_u(v) for j, v in zip(free, moved)]
-        return there
-
-    for step in _STEPS:
-        slopes = []
-        for f in (deviance, value):
-            slopes.append(
-                [
-                    (f(at(u + e)) - f(at(u - e))) / (2.0 * step)
-                    for e in np.diag(step * sizes)
-                ]
-            )
-        D, V = np.array(slopes[0]), way * np.array(slopes[1])
-        if not (np.all(np.isfinite(D)) and V @ V > 0 and D @ V > 0):
-            return False
-        left = D - (D @ V) / (V @ V) * V
-        if not np.linalg.norm(left) <= _LEFT * np.linalg.norm(D):
-            return False
-    return True
+    return bool(0 <= end.short_by <= _SURE * out)

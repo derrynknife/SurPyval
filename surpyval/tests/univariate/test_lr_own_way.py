@@ -40,13 +40,9 @@ def region(own):
     return out
 
 
-#: Why there is no further end
-CONVEX = "the region is an ellipse, and what is bounded is linear"
-
-
-def right(row, crit, way, short_by=None, no_further=CONVEX):
+def right(row, crit, way, short_by=1e-12):
     theta = way * np.sqrt(crit / (row @ COV @ row)) * COV @ row
-    return End(float(row @ theta), theta, short_by, no_further)
+    return End(float(row @ theta), theta, short_by)
 
 
 def bounds(searches, what):
@@ -64,10 +60,8 @@ def no_searches(monkeypatch):
 
 
 @pytest.mark.parametrize("what", ["a", "b", None])
-@pytest.mark.parametrize("short_by", [None, 1e-12])
-def test_an_end_that_holds_is_the_bound(what, short_by, no_searches):
-    why = CONVEX if short_by is None else ""
-    searches = region(lambda *at: right(*at, short_by, why))
+def test_an_end_that_holds_is_the_bound(what, no_searches):
+    searches = region(right)
     row = {"a": [1, 0], "b": [0, 1], None: A}[what]
     end = np.sqrt(3.841458820694124 * np.dot(row, COV @ row))
     np.testing.assert_allclose(bounds(searches, what), [-end, end], rtol=1e-12)
@@ -83,7 +77,7 @@ def _elsewhere(row, crit, way):
     end = right(row, crit, way).theta
     beside = end + 0.05 * np.array([1.0, 1.0])
     beside *= np.sqrt(crit / (beside @ np.linalg.inv(COV) @ beside))
-    return End(float(row @ beside), beside, None, CONVEX)
+    return End(float(row @ beside), beside, 0.1)
 
 
 def _another_value(row, crit, way):
@@ -103,13 +97,12 @@ def _no_number(row, crit, way):
     return End(np.nan, np.full(2, np.nan), 0.0)
 
 
-def _without_a_reason(row, crit, way):
-    """The right end, and neither an allowance nor an argument."""
-    return right(row, crit, way, None, "")
+def _an_allowance_that_is_no_number(row, crit, way):
+    return right(row, crit, way, np.nan)
 
 
 WRONG = [
-    _without_a_reason,
+    _an_allowance_that_is_no_number,
     _inside,
     _elsewhere,
     _another_value,
@@ -128,6 +121,68 @@ def test_any_other_is_searched_for_as_if_not_asked(own, what, monkeypatch):
     plain = region(own)
     monkeypatch.setattr(type(plain), "_lr_own_end", None)
     np.testing.assert_array_equal(found, bounds(plain, what))
+
+
+def off_the_top(by):
+    """The region with its top beside the fit, and an own way that knows
+    nothing of it."""
+
+    class Family(LikelihoodRegion):
+        def _lr_own_end(self, psi, free, crit, way):
+            asked.append(way)
+            theta = way * np.sqrt(crit / 2) * np.array([1.0, -1.0])
+            theta = theta + [by, 0]
+            return End(float(theta[0] - theta[1]), theta, 0.0)
+
+    asked = []
+    out = Family(
+        lambda t: 0.5 * ((t[0] - by) ** 2 + t[1] ** 2),
+        np.zeros(2),
+        ["a", "b"],
+        [(None, None)] * 2,
+        set(),
+        np.eye(2),
+    )
+    out.asked = asked
+    return out
+
+
+def _heard(ask):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = np.asarray(ask(), dtype=float)
+    return out, [str(w.message) for w in caught]
+
+
+def test_a_fit_that_is_not_at_the_top_is_the_searches(monkeypatch):
+    """With what they say of it: the family is not asked."""
+
+    def ask(searches):
+        return _heard(
+            lambda: profile_bounds(
+                searches, lambda t: float(t[0] - t[1]), 0.05, "two-sided"
+            )
+        )
+
+    searches = off_the_top(0.05)
+    found, said = ask(searches)
+    assert searches.asked == []
+    at_top = off_the_top(0.0)
+    ask(at_top)
+    assert at_top.asked == [-1.0, 1.0]
+    plain = off_the_top(0.05)
+    monkeypatch.setattr(type(plain), "_lr_own_end", None)
+    before, warned = ask(plain)
+    np.testing.assert_array_equal(found, before)
+    assert said == warned and "could not be found" in said[0]
+
+
+@pytest.mark.parametrize("state", ["local maximum", "unverified"])
+def test_a_fit_that_says_so_itself_is_the_searches(state):
+    searches = region(right)
+    searches.fitted = type("Fit", (), {"maximum": state})()
+    bounds(searches, "a")
+    assert searches.asked == []
 
 
 def test_one_side_of_its_own_and_the_other_searched_for():
