@@ -607,7 +607,12 @@ v0.37 (unreleased)
   found, ``maximum`` is ``"no finite maximum"``, with a warning that names the cause, the
   age or the chance, and the distribution to fit instead; its estimates mean nothing. Some
   of these data were refused, with "whether there is one is not known"; they are fitted now,
-  with that warning (#2383).
+  with that warning, and so are such data with covariates. Data shown to have no best answer
+  are still refused (#2383).
+- ``ParametricCompetingRisksRegression`` with left- or interval-censored rows could report a
+  ``neg_ll()``, and with it ``aic()`` and ``bic()``, too low for its own parameters, where
+  the search ran off or did not reach a verified maximum: by 0.2 to 18 in 8 of 185 small
+  data sets. Such fits already warned. It is now the value where the search ended.
 - **Parametric competing risks with failures found in a window** gave an infinite ``neg_ll``
   and no bounds, with a warning, where a unit had entered long after most others had failed
   and was found failed; ``fit_bayes`` refused such data and blamed the priors. The fit works
