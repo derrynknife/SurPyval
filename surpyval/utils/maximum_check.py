@@ -182,6 +182,8 @@ _REGRESSION: tuple[ProofEntry, ...] = (
         ":exists",
         check="surpyval.univariate.regression.additive_hazards._peak"
         ":maximum_check",
+        theorem="surpyval.univariate.regression.additive_hazards._exists"
+        ":theorem_of_fit",
         allows=("fixed",),
     ),
     ProofEntry(

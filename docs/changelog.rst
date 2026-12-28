@@ -16,6 +16,12 @@ v0.37 (unreleased)
 - **Three new pages.** :doc:`Proof Record` lists what is proven, argued and open for every
   model; :doc:`When a Fit Has a Solution` says what the data need; and :doc:`Proofs That a
   Fit Has a Solution` has written proofs.
+- **Proofs that a machine has checked.** The proofs about the best answer of a Weibull,
+  many of those for other distributions and Weibull regressions, and most of those for
+  ``KaplanMeier``, ``Turnbull``, ``NelsonAalen``, ``FlemingHarrington`` and the
+  Aalen-Johansen estimate are also written in Lean, a program that checks every step. They
+  are in ``docs/proofs/lean`` of the source repository, and its ``README.md`` says in plain
+  words what each one states.
 - **More regressions are proven to be at the maximum of their likelihood** and say
   ``"verified"`` where they said ``"not proven"``: ``PH(Rayleigh)``, ``AFT(Rayleigh)`` and
   ``PO(LogLogistic)`` with any censoring; ``PH(Gompertz)`` on failures and running units;
@@ -132,9 +138,20 @@ v0.37 (unreleased)
   as do some fits with thousands of units each looked at once. ``maximum_check()`` can prove
   a ``GeneralizedGamma`` and an ``ExpoWeibull`` without truncation on request, and say that
   a best answer exists for one fitted by product spacings.
+- The proof that a ``"verified"`` ``ExponentialAH`` or ``AH(Rayleigh)`` fit is the best one
+  is written out, and says when there is a best one: for ``ExponentialAH`` with right
+  truncation and covariates that name groups, exactly when. ``maximum_check()`` names the
+  theorem (:doc:`proofs/additive_distributional`).
 
 **Changed.**
 
+- A weighted fit (``w=``) with no more different units than parameters has no standard
+  errors or Wald bounds: a distribution refuses them, a parametric regression gives ``nan``
+  and a warning. Some gave a number before, which said nothing: **do not rely on it**. The
+  same holds for the robust standard errors of a parametric regression (``robust=True``,
+  ``robust_covariance()``) with no more different units than parameters or, with
+  ``cluster=``, with one cluster: some that 0.36 gave are now ``nan``. The estimates are as
+  they were (#2500).
 - The lowest versions that SurPyval installs beside are ones that work: ``autograd>=1.9``,
   ``pint>=0.24.4``, ``pandas>=2.2.2`` and ``formulaic>=1.2.1``. With ``autograd`` 1.8 the
   frailty fits of recurrent events stopped with a ``TypeError``, ``pint`` 0.24 to 0.24.3
@@ -429,6 +446,19 @@ v0.37 (unreleased)
 
 **Fixed.**
 
+- **Too few units for the weights are said to be too few.** With weights the standard errors
+  come from how the units differ from each other, so a ``Weibull`` needs three different
+  units, not two. With two, by the chance of rounding, ``covariance()`` gave a standard
+  error of 0, gave a number that meant nothing, or refused for a wrong reason, and ``cb``
+  gave bounds all the same. All of them now say how many units there are and how many are
+  needed. The robust standard errors of a parametric regression say the same, and that one
+  cluster gives none. A fit with enough units has the numbers it had (#2500).
+- **Only the standard errors that rest on a single unit are lost.** One unit alone in its
+  group fits that group's coefficient exactly, whatever its age, so a weighted regression
+  gave it a standard error that was far too small. It is ``nan`` now, and so are the bounds
+  at that group's covariates; a warning and the printout name the coefficient. All others
+  are the numbers they were. The same holds for a robust one, also where a group lies in
+  one cluster only and there are more clusters than parameters (#2500).
 - **A parametric model's mean now reflects its current parameters.** Calling
   ``mean()`` used to repeat the first answer after a change to ``params`` (including
   an edit in place), the offset ``gamma``, ``lfp_p`` or ``f0`` (#2404).
@@ -1040,6 +1070,32 @@ v0.37 (unreleased)
 - A model saved with ``to_dict(with_data=True)`` and read back gives every bound that the
   fit gives: the likelihood-ratio bounds of a ``GeneralizedF``, and ``quantile_cb`` of a
   ``Beta`` with ``lfp=True``, raised ``AttributeError`` (#2488).
+- ``Gamma`` and ``GammaAFT`` are right where a rate times an age is too small for a
+  floating-point number and the rate itself is not, as at a shape of 0.003 and ages hundreds
+  of powers of ten apart: the chance to have failed by then was taken as 0. Estimates and
+  log-likelihoods change on such data only, and fits that were ``"unverified"`` there can
+  now be ``"verified"`` (#2499).
+- The lower likelihood-ratio bound on ``lfp_p``, of a fit with an offset that ran far below
+  its data, could stop short, also where the estimate is 1: 0.77 in place of 0.67 on 28
+  failures and 11 running units, on some processors.
+- Bounds of a weighted ``AalenAdditive`` are wider at late ages. Those of 0.36 were too
+  narrow there, and had no width where the last unit of a group failed: in simulations with
+  50 units, 95% bounds on a covariate's effect held the true value 70% of the time at the
+  last age, and now 95%. They change from the first failure of a unit that has more of a say
+  in its own fitted hazard than all others at risk together. That is in most weighted fits,
+  and with 200 units it touches the last 2 to 4% of the event times. Estimates, fits without
+  weights, and bounds before that failure are as they were. At those ages the bounds are now
+  wider than those of R's ``timereg`` with ``robust = 1`` (#2504).
+- **Bounds of a weighted Cox model's curves are right, and do not depend on the scale of the
+  weights.** Those of 0.36 took a weight for a count, as R's ``survfit`` does:
+  doubling every weight made them narrower. They are now made of each unit's influence on
+  the curve (each subject's, for ``fit_tvc``). In simulations with weights that vary, 95%
+  bounds at the median age held the true value 84% to 89% of the time before, and 93% to 96%
+  now. This changes ``cb`` and ``quantile_cb`` of ``CoxPH.fit(..., w=)`` and
+  ``CoxPH.fit_tvc(..., w=)``, the curves of a single cause, and the bounds of
+  ``direct_adjustment`` on such a fit. They can be wider or narrower than before, and no
+  longer equal ``survfit``'s. Estimates, the coefficients' standard errors and fits without
+  weights are as they were (#2508).
 - A ``GeneralizedRenewal`` or ``ARA`` fit of data in which an item failed twice at the same
   instant no longer stops with "Could not find a good solution" because of the unit of time,
   for a Weibull life: where every search ended at an infinite likelihood, the ordinary peak

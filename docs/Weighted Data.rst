@@ -572,6 +572,18 @@ same coefficients and standard errors larger by
 :math:`\sqrt{n / (n - 1)}`, a finite-sample factor SurPyval, as R's
 ``survival``, does not apply.
 
+The bounds of a weighted Cox model's *curves* (``cb``, ``quantile_cb``, and the
+curves of ``direct_adjustment``) add up each unit's squared influence too, on the
+baseline and the coefficients together, so they do not depend on how the weights
+are scaled (:doc:`proofs/cox_weights`). R's ``survfit`` of a weighted ``coxph``
+gives other ones: its variance takes a weight for a count, and halves when all
+weights are doubled, but for the coefficients' part. In simulations with log-normal
+weights, whose logs had a standard deviation of 0.7, its 95% bounds held the true
+value 84% to 89% of the time at the median age, and these 93% to 96%; with one of 1
+and 200 units, 76% and 94%. Where one unit has more than half of the risk of all at
+risk, as at the last ages, its own residual says next to nothing, and its failure
+has the variance of its count.
+
 Aalen's additive hazards model with weights
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -602,7 +614,16 @@ influence, its martingale residuals mapped as the increments are:
     \widehat{Var}\, B(t) = \sum_i n_i \psi_i(t) \psi_i(t)^\top.
 
 This is R's ``timereg::aalen(..., weights = w, robust = 1)``
-(``robvar.cum``), checked to about :math:`10^{-15}`. Every bound of the
+(``robvar.cum``), checked to about :math:`10^{-15}`, up to the first failure
+of a unit that has more of a say in its own fitted hazard than all others at
+risk have together. That happens at late ages, in most samples. The residual
+of such a unit is next to 0 whatever the data are, and the bounds from the
+residuals alone would be far too narrow there: in simulations 95% bounds held
+the true value 70% of the time at the last age. So such a failure has the
+variance of its count instead, :math:`g_j g_j^\top` with
+:math:`g_j = (X^\top W X + P)^{-1} X_j w_j`, as in a fit without weights
+(:doc:`proofs/aalen_weights`). R has no such step, and its later variances are
+smaller. Every bound of the
 model (``cumulative_coefficients_cb``, ``summary`` and ``cb`` on ``sf``,
 ``ff`` and ``Hf``) takes it. With a penalty, :math:`P` is ``penalizer``
 times each covariate's weighted sum of squares about its weighted mean,

@@ -46,7 +46,9 @@ def test_the_life_where_a_falling_path_comes_to_0(dist, transform):
     b0, b1 = model.beta
     end = b0 / -b1
     end = {"linear": end, "sqrt": end**2, "log": np.exp(end)}[transform]
-    t = np.array([5.0, 8.0, 0.999 * end, end, 1.001 * end, 2 * end, 1e6])
+    # (a hair past the end: at it the path is 0, or 7e-15 by rounding)
+    past = end * (1 + 1e-12)
+    t = np.array([5.0, 8.0, 0.999 * end, past, 1.001 * end, 2 * end, 1e6])
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         sf, ff, Hf = model.sf(t), model.ff(t), model.Hf(t)

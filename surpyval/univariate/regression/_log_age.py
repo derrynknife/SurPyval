@@ -149,6 +149,27 @@ def by_the_log_age(
     return getattr(surpyval, name), np.log(x), (location - log_phi(), spread)
 
 
+def by_the_rate(
+    dist: Any, x: Any, phi: Boxable, dist_params: Any
+) -> tuple[Any, Any] | None:
+    """``(alpha, beta phi)``: a Gamma's parameters at each row with the
+    covariates' factor in its rate and not in the age, where an age times
+    ``phi`` is too small for a double though the rate times it is not; its
+    tails are then taken from the logs (``Gamma``). ``None`` elsewhere, and
+    for any other distribution."""
+    if name_of_ours(dist) != "Gamma":
+        return None
+    least, ages = onp.finfo(float).tiny, unboxed(x)
+    with onp.errstate(all="ignore"):
+        if not onp.any((unboxed(phi) * ages < least) & (ages > 0)):
+            return None
+        alpha, beta = dist_params
+        rate = unboxed(beta) * unboxed(phi)
+    if not onp.all((rate >= least) & onp.isfinite(rate)):
+        return None
+    return alpha, beta * phi
+
+
 def in_range(name: str, age: Any, factors: Any, params: Any) -> npt.NDArray:
     """Whether the distribution called ``name`` is given the ``age`` of each
     row, reached by way of ``factors``, and divides it by its scale, with no

@@ -11,6 +11,10 @@ as R's ``survreg(..., weights = w, robust = TRUE)`` computes it. It is
 covariance is. ``hess_inv`` stays what its name says, the inverse Hessian
 of the weighted log-likelihood (R's ``naive.var``), which is not a
 variance of the estimate.
+
+The scores add up to 0 at the estimates, so where the units are too few for
+the parameters the sandwich is singular, and the model has no covariance
+(``weights.units_too_few``, #2500).
 """
 
 from __future__ import annotations
@@ -26,7 +30,9 @@ from surpyval.utils.weights import (
     refuse_weighted,
     row_scores,
     sandwich,
+    units_too_few,
     warn_if_few_effective,
+    what_rows_are,
 )
 
 
@@ -109,8 +115,14 @@ def make_robust(model: Any) -> None:
 
     scores = row_scores(loglik, data, np.asarray(theta, dtype=float))
     weights = data.likelihood_weights
-    robust = sandwich(np.asarray(cov, dtype=float), scores, data.n, weights)
-    model._covariance = robust
+    bread = np.asarray(cov, dtype=float)
+    robust = sandwich(bread, scores, data.n, weights)
+    if model._event_counts is None:
+        # (a probability's is nan on purpose where every outcome is one)
+        model._too_few_units = units_too_few(
+            bread, scores, data.n, weights, what_rows_are(data)
+        )
+    model._covariance = None if model._too_few_units else robust
     # The fit's Hessian is of the weights scaled to sum to the units; with
     # the weights as given it is ``scale`` times that.
     classical = np.asarray(cov, dtype=float)[:n_core, :n_core] / scale

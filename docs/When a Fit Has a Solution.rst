@@ -70,6 +70,8 @@ There can be more than one solution:
 ``maximum`` is ``"verified"`` was found to be a solution: no parameters are more
 likely (by more than :math:`10^{-6}` in the log-likelihood).
 :doc:`proofs/number_of_peaks` says how many peaks there can be.
+For a mixture of Weibulls, :doc:`proofs/mixture_highest_peak` shows how the highest
+peak could be found and be known to be the highest; no fit does so yet.
 
 One description for all data
 ----------------------------

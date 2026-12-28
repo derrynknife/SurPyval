@@ -559,10 +559,231 @@ every :math:`\dot h_i = \dot\lambda x_i / 2 > 0`, no :math:`H_i` moves, and
 :math:`\ell` rises without limit. A concave function has no peak that is not a highest
 point. :math:`\blacksquare`
 
+Exponential and Rayleigh, with every kind of row
+------------------------------------------------
+
+Now a row can be of more kinds, and a parameter can be held at a value. Unit :math:`i` entered at the age
+:math:`e_i \ge 0` (0 if it was watched from the start) and was alive for certain until the age
+:math:`a_i \ge e_i`. Then one of three things is known. It failed at :math:`a_i > e_i` (:math:`i \in F`); it was found
+failed at :math:`b_i > a_i` (:math:`i \in G`; a unit found failed at its first look has :math:`a_i = e_i`); or nothing
+more. (A row that was seen alive for no time and says nothing more has no term in :math:`\ell`, but its conditions
+stay in :math:`S`, below: a unit still running at the age 0, say, asks that its hazard is not below 0 there.) No row has a window that ends (right truncation), but for Theorem A15. With
+
+.. math::
+
+    h_i(t) = \lambda g(t) + \beta' Z_i , \qquad H_i(t) = \lambda G(t) + t \beta' Z_i , \qquad G' = g , \; G(0) = 0 ,
+
+:math:`g = 1` for the Exponential, :math:`g(t) = t` for the Rayleigh (:math:`\lambda = 1 / \sigma^2`),
+
+.. math::
+    :label: everyrow
+
+    \ell = \sum_F n_i \log h_i(a_i) + \sum_G n_i \log\left(1 - e^{-u_i}\right) - \sum_i n_i \Lambda_i , \qquad
+    \Lambda_i = H_i(a_i) - H_i(e_i) , \quad u_i = H_i(b_i) - H_i(a_i) .
+
+The support :math:`S`, as the code has it: :math:`\lambda \ge 0`; :math:`h_i \ge 0` and :math:`H_i \ge 0` at :math:`a_i` and :math:`b_i`, of
+every row, where only :math:`H_i \ge 0` is asked at an :math:`a_i` of a unit found failed that is the age of entry; and :math:`H_i(e_i) \ge 0`. These are
+finitely many linear conditions. Suppose that :math:`\ell` is finite somewhere on :math:`S`. (With nothing held it is, at
+:math:`\beta = 0`.)
+
+**Lemma A2.** *On* :math:`S` *every* :math:`\Lambda_i \ge 0` *and* :math:`u_i \ge 0`, *and* :math:`\ell` *is concave.*
+
+*Proof.* If :math:`H_i(a) \ge 0` at an age :math:`a > 0`, then for :math:`0 \le e \le a`
+
+.. math::
+
+    H_i(a) - H_i(e) \ge 0 .
+
+For the Exponential this is :math:`(a - e) / a` times :math:`H_i(a)`. For the Rayleigh it is
+:math:`(a - e) (\lambda (a + e) / 2 + \beta' Z_i)`, and :math:`H_i(a) \ge 0` says that
+:math:`\beta' Z_i \ge - \lambda a / 2`, so it is at least :math:`(a - e) \lambda e / 2 \ge 0`. Taken at :math:`a_i` and
+:math:`e_i`, and at :math:`b_i` and :math:`a_i`, that is the first part. (At :math:`a_i = 0`, :math:`\Lambda_i = 0`.)
+:math:`h_i`, :math:`\Lambda_i` and :math:`u_i` are linear in the parameters, or a constant more where some are held;
+:math:`\log h` is concave, and so is :math:`\log(1 - e^{-u})`, whose slope :math:`1 / (e^u - 1)` falls.
+:math:`\blacksquare`
+
+A *direction* is a :math:`d = (\dot\lambda, \dot\beta) \ne 0`, with 0 for what is held, that can be followed for ever
+from any point of :math:`S`: :math:`\dot\lambda \ge 0`, and the conditions of :math:`S` hold for the hazards that
+:math:`d` itself gives, :math:`\dot h_i(t) = \dot\lambda g(t) + \dot\beta' Z_i`. By Lemma A2 it has every
+:math:`\dot\Lambda_i \ge 0` and :math:`\dot u_i \ge 0`.
+
+**Theorem A12.** (exactly when) :math:`\ell` *has a highest point on* :math:`S` *if and only if there is no direction with*
+:math:`\dot\Lambda_i = 0` *in every row, and* :math:`\dot h_i(a_i) > 0` *for a failure or* :math:`\dot u_i > 0` *for a unit
+found failed. Every peak is a highest point, and all highest points give each failure the same hazard* :math:`h_i(a_i)`
+*and each unit found failed the same* :math:`u_i`.
+
+*Proof.* *None.* From a point where :math:`\ell` is finite, go along such a :math:`d`. No :math:`\Lambda_i` changes, no
+:math:`h_i(a_i)` or :math:`u_i` falls, and one of them rises for ever. So :math:`\ell` rises all the way, from every such point,
+and none is a highest.
+
+*One.* Let :math:`A` take a point of :math:`S` to its numbers :math:`y = (h_i(a_i))_F, (u_i)_G, (\Lambda_i)`, all at least 0.
+:math:`\ell` depends on :math:`y` alone, by :eq:`everyrow`: :math:`\ell = \varphi(y)`, and :math:`\varphi` is concave, and
+continuous with values in :math:`[-\infty, \infty)`. :math:`S` is the convex hull of finitely many points plus the cone of
+its directions (Minkowski and Weyl), so :math:`A(S)` is the hull of their images plus the cone of the images of the
+directions, and is closed and convex. A ray in :math:`A(S)` goes along such an image :math:`\dot y \ne 0`, of a direction
+:math:`d`. If some :math:`\dot\Lambda_i > 0`, :math:`\varphi` loses in proportion to the way gone, and gains at most logs of
+it. If none is, some :math:`\dot h_i(a_i)` or :math:`\dot u_i` is above 0, as :math:`\dot y \ne 0`, which was ruled out. So
+:math:`\varphi` falls to :math:`-\infty` along every ray. The set of :math:`y` in :math:`A(S)` with
+:math:`\varphi(y) \ge \varphi(y_0)`, with :math:`\varphi(y_0)` finite, is closed, convex and holds no ray, so it is
+bounded, and :math:`\varphi` has a highest value on it.
+
+*Peaks.* A concave function has no peak that is not a highest point. Between two highest points :math:`\ell` is constant. If an
+:math:`h_i(a_i)` or a :math:`u_i` were not the same at both, :math:`\ell` would be higher between them, as
+:math:`\log h` and :math:`\log(1 - e^{-u})` are strictly concave and the rest is concave. :math:`\blacksquare`
+
+In words: there is none exactly where some change, made for ever, costs no unit anything while it was known to be
+alive, and makes some failure likelier.
+
+**Theorem A13.** (enough, in words) *Let nothing be held, and call a row* watched *if* :math:`a_i > e_i`.
+*Rows that are not watched were found failed at their first look, or have no term.*
+
+(a) *Exponential.* :math:`\ell` *has a highest point if every row with a term is watched. More exactly, it has none if and only if
+some* :math:`(\dot\lambda, \dot\beta)`, :math:`\dot\lambda \ge 0`, *has* :math:`\dot\lambda + \dot\beta' Z_i = 0` *in every
+watched row, at least 0 in the others, and above 0 in one that was found failed at its first look.*
+
+(b) *Rayleigh.* :math:`\ell` *has a highest point if every row with a term is watched, and either one of them has* :math:`e_i > 0` *or no*
+:math:`\beta` *has* :math:`\beta' Z_i = -a_i` *in all of them.*
+
+(c) *If moreover some* :math:`w_i \ge 0` *have* :math:`\sum w_i Z_i = 0` *and* :math:`w_i > 0` *for a failure or a unit found
+failed, every highest point has* :math:`\lambda > 0`, *and is a member of the model.*
+
+*Proof.* (a) :math:`\dot h_i = \dot\lambda + \dot\beta' Z_i =: r_i` at every age, :math:`\dot\Lambda_i = (a_i - e_i) r_i` and
+:math:`\dot u_i = (b_i - a_i) r_i`. So a direction with every :math:`\dot\Lambda_i = 0` is one with :math:`r_i = 0` in the
+watched rows, and the conditions of :math:`S` are :math:`\dot\lambda \ge 0` and :math:`r_i \ge 0` (at the age 0 it is
+:math:`h_i` that asks it). Every failure is watched, so the one that gains is a unit found failed that is not. Theorem A12.
+
+(b) In a watched row :math:`\dot\Lambda_i = 0` says :math:`\dot\beta' Z_i = -\dot\lambda (a_i + e_i) / 2`. Then
+:math:`\dot H_i(a_i) = -\dot\lambda a_i e_i / 2`, which has to be at least 0. So with an :math:`e_i > 0`,
+:math:`\dot\lambda = 0`; without one :math:`\dot\lambda > 0` would give :math:`\beta = 2 \dot\beta / \dot\lambda` with
+:math:`\beta' Z_i = -a_i` in every watched row. So :math:`\dot\lambda = 0` and each of those has :math:`\dot\beta' Z_i = 0`: no
+:math:`\dot h_i` or :math:`\dot u_i` is above 0. Theorem A12.
+
+(c) At :math:`\lambda = 0` the hazard of row :math:`i` is :math:`\beta' Z_i` at every age, at least 0 on :math:`S`, and
+:math:`\sum w_i \beta' Z_i = 0`. So it is 0 in the row of that failure, and :math:`\ell = -\infty`. :math:`\blacksquare`
+
+For failures and units still running, watched from 0, (a) and (b) are Theorem A5. A group in which every unit was found
+failed at its first look, with a covariate of its own, is what (a) is about: any higher hazard there explains it better.
+
+**Theorem A14.** (the fit in hand) *Let* :math:`c_k(v) \ge 0` *be the conditions of* :math:`S`, *for the free parameters*
+:math:`v`, *and* :math:`\hat v` *the fit. Let* :math:`p_j` *be points where* :math:`\ell` *is finite, with slopes* :math:`s_j`,
+*let* :math:`\hat s` *be the slope at* :math:`\hat v`, *and let* :math:`w_j > 0`, :math:`m_k > 0` *(for some of the* :math:`k`\ *) with*
+
+.. math::
+    :label: level
+
+    \sum_j w_j = 1 , \qquad \sum_j w_j s_j + \sum_k m_k \nabla c_k = 0 .
+
+*Then on all of* :math:`S`
+
+.. math::
+
+    \ell(v) \le \ell(\hat v) + \sum_j w_j (\hat s - s_j)' (p_j - \hat v) + \sum_k m_k c_k(\hat v) .
+
+*Proof.* A concave function is nowhere above its tangent planes, and :math:`m_k c_k(v) \ge 0`:
+
+.. math::
+
+    \ell(v) \le \sum_j w_j \left[ \ell(p_j) + s_j' (v - p_j) \right] + \sum_k m_k c_k(v) .
+
+By :eq:`level` the right side is the same at every :math:`v`: take it at :math:`\hat v`. There
+:math:`\ell(p_j) \le \ell(\hat v) + \hat s' (p_j - \hat v)`, again by concavity. :math:`\blacksquare`
+
+*What the gap rests on.* The code (``_proof.py``) places the :math:`p_j` about the end of the next Newton step, and takes for
+the :math:`c_k` those that hold the fit. :eq:`level` is a linear system :math:`C \omega = \tau` for
+:math:`\omega = (w, m)`, which the computer solves only nearly. Let :math:`\tilde C` be the matrix it has, with
+:math:`|C - \tilde C| \le E` in every entry, :math:`T` a matrix with :math:`\tilde C T = 1`, and
+
+.. math::
+
+    \kappa = |T| \left( |\tau - \tilde C \omega| + E \omega \right) .
+
+*If* :math:`2 \kappa < \omega` *in every entry, there is an* :math:`\omega^* > 0` *with* :math:`C \omega^* = \tau` *and*
+:math:`\omega^* \le \omega + 2 \kappa`. For the map :math:`\delta \to \delta + T (\tau - C (\omega + \delta))`, on the
+:math:`\delta = T z`, is :math:`\delta \to T (\tau - C \omega) + T (\tilde C - C) \delta`. Where
+:math:`|\delta| \le 2 \kappa < \omega` that is at most :math:`\kappa + |T| E \omega \le 2 \kappa`. So it takes the closed, bounded
+and convex set of those :math:`\delta` into itself, and has a fixed point (Brouwer), where
+:math:`T (\tau - C (\omega + \delta)) = 0`; and :math:`T z = 0` only for :math:`z = 0`. The terms that :math:`w` and :math:`m`
+multiply in the theorem are not below 0, so the ceiling with :math:`\omega + 2 \kappa` in the place of :math:`\omega` is one,
+and it is the gap that is reported. (For what
+rounding does to one failure's hazard the code takes :math:`|T \, h'|`, with :math:`h'` the row that reads that hazard, in place of
+:math:`|T| \, |h'|`: it is no larger, and bounds the same change.) The size of :math:`E` is an estimate of the rounding, and no bound
+on it.
+
+**Theorem A15.** (an Exponential in windows that end) *Let rows also have a window that ends at* :math:`f_i`, *with*
+:math:`a_i \le f_i` *and* :math:`b_i \le f_i`, *so that only units that failed by* :math:`f_i` *were seen. With an Exponential
+baseline* :math:`\ell` *is concave where every row's hazard is above 0.*
+
+*Proof.* The hazard :math:`r = \lambda + \beta' Z_i` of a row is linear in the parameters, so it is enough that each row's term is
+concave in :math:`r > 0`. Let :math:`D = f_i - e_i`. A failure has, with :math:`x = a_i - e_i`,
+
+.. math::
+
+    \log \frac{r e^{-r x}}{1 - e^{-r D}} = - r x - \log \int_0^D e^{-r s} \, ds ,
+
+and the log of an integral of :math:`e^{-r s}` is convex in :math:`r` (Hölder). A unit that was found failed at
+:math:`b_i`, or was still running at :math:`a_i` and failed by :math:`b_i = f_i`, has with :math:`\delta = b_i - a_i \le D`
+
+.. math::
+
+    - r (a_i - e_i) + \log\left(1 - e^{-r \delta}\right) - \log\left(1 - e^{-r D}\right) .
+
+The second derivative of :math:`\log(1 - e^{-r \delta})` is
+:math:`- [\delta / (2 \sinh(r \delta / 2))]^2`. As :math:`\delta / \sinh(r \delta / 2)` falls in :math:`\delta`, that is no higher than the same with
+:math:`D`, and the difference of the two is not above 0. :math:`\blacksquare`
+
+So there every peak is a highest point, and the fit in hand is shown to be one as in Theorems 5 and 6 of
+:doc:`../Proofs That a Fit Has a Solution`, whose ceilings ask only that :math:`\ell` is concave. The code leaves a fit
+on the edge of the model without a proof. *With a Rayleigh baseline this is not known*: the hazard of a row is then two numbers and
+not one, and the terms need not be concave in both. The code gives no proof for it.
+
+**Theorem A16.** (an Exponential in windows, groups) *Let nothing be held, and let the covariates name groups: the rows of*
+:math:`Z` *that differ are 0 and vectors none of which is a combination of the others. What is known of a failure is a* range:
+*its age,* :math:`b_i = a_i`; :math:`a_i` *to* :math:`b_i`, *for a unit found failed; or* :math:`a_i` *to* :math:`b_i = f_i`, *for one
+still running* (:math:`f_i = \infty` *where the window does not end). Leave out the rows whose range is their window, which
+say nothing (the group is there, so their conditions ask nothing new), and let each group have a row left. Write for a group* :math:`g`
+
+.. math::
+
+    M_g = \sum_{f_i < \infty} n_i \left( \frac{e_i + f_i}{2} - \frac{a_i + b_i}{2} \right) - \sum_{f_i = \infty} n_i (a_i - e_i) .
+
+*There is a best answer in the model, with every hazard above 0, if and only if in every group*
+
+(a) *some unit was seen alive for a time* (:math:`a_i > e_i`), *and*
+
+(b) *some unit whose window does not end failed or was found failed, or* :math:`M_g > 0`.
+
+*Its hazards are then the only ones, and its coefficients too if the columns of* :math:`Z` *are independent.*
+
+*Proof.* The hazards :math:`r_g > 0` of the groups can be chosen freely, one by one (:math:`\lambda` is that of the group at 0), and
+:math:`\ell = \sum_g \ell_g(r_g)`. So take one group. By the proof of Theorem A15 each row's term is concave in :math:`r`. It is
+strictly so but for a unit still running whose window does not end, :math:`- n_i r (a_i - e_i)`: the difference of the second
+derivatives there is below 0 as :math:`b_i - a_i < f_i - e_i`, and a failure's is less the variance of a law on its window, or
+:math:`-1 / r^2`. If a group has only such running units, :math:`\ell_g` falls everywhere and has no highest
+point, and (b) fails, as :math:`M_g < 0`. Else :math:`\ell_g` is strictly concave.
+
+*As* :math:`r \to \infty`, a row with :math:`a_i > e_i` falls to :math:`-\infty` in proportion to :math:`r`, but for a log, and a row with
+:math:`a_i = e_i` rises to 0. So with (a) :math:`\ell_g` falls in the end, and without it :math:`\ell_g` rises for ever and has no
+highest point.
+
+*As* :math:`r \to 0`, a failure or a unit found failed whose window does not end has a term that falls to :math:`-\infty`, and no
+other term rises without limit: then :math:`\ell_g` rises from 0 on. If there is none, :math:`\log[(1 - e^{-r \delta}) / r] = \log \delta - r \delta / 2 +
+O(r^2)` gives each term with a window that ends a limit at :math:`r = 0`, and there the slope :math:`(f_i - e_i) / 2 - (a_i - e_i)` for a
+failure, and :math:`(f_i - e_i) / 2 - (a_i - e_i) - (b_i - a_i) / 2` for the others: the middle of the window less that of the range. So
+:math:`\ell_g` has the slope :math:`M_g` at 0. If :math:`M_g > 0` it rises at first, and if not it falls all the way, as it is strictly concave,
+and is highest only in the limit of a hazard of 0.
+
+With (a) and (b) it rises at first and falls in the end, so it has a highest point, and only one. :math:`\blacksquare`
+
+In words: units that were seen only because they failed in time show a hazard above 0 only if they failed, on the whole, before the middle of
+their windows. A group that falls short of (b)
+can still have its highest point on the edge of the support, at a hazard of 0: one with covariates that are not 0, whose units are all
+still running in windows that do not end, say. With other covariates it is not known here when a best answer exists.
+
 How many peaks, and convergence
 -------------------------------
 
-- *Exponential, Rayleigh*: one (Theorem A5), or a flat set of equally good points. A
+- *Exponential, Rayleigh*: one (Theorems A5 and A12; for an Exponential in windows that end Theorem A15), or a flat set of
+  equally good points. A
   climb converges as in Theorem 4 of :doc:`../Proofs That a Fit Has a Solution`
   where the highest point is inside the support and is the only one. On the
   support's edge that theorem does not apply: *not proven*.
