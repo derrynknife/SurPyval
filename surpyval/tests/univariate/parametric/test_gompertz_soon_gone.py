@@ -139,10 +139,10 @@ def test_no_way_of_fitting_ends_in_a_bare_error(name):
     assert models or name == "offset"
 
 
-def test_a_run_off_keeps_its_warning_with_units_that_never_fail():
+def test_a_run_off_with_units_that_never_fail_is_refused():
     # The likelihood rises to a level as the shape grows. A second search went
-    # farther out on it, for 3e-6 more, and the fit said nothing.
+    # farther out on it, for 3e-6 more, and the fit said nothing. It is proven
+    # to have no maximum: one age explains every row.
     x = [0.32, 19.3, 15.1, 19.55, 13.65, 18.53, 2.28, 8.39, 16.65, 12.81]
-    with pytest.warns(UserWarning, match="No finite maximum"):
-        model = sp.Gompertz.fit(x, [1] + [-1] * 9, lfp=True)
-    assert model.maximum == "no finite maximum"
+    with pytest.raises(NoFiniteMaximumError, match="a single failure time"):
+        sp.Gompertz.fit(x, [1] + [-1] * 9, lfp=True)
