@@ -13,3 +13,6 @@ clustered and its plain standard error. Results of 964602043, 2 times 400:
 | 10 clinics, 3 parameters | 0.17 | 0.15 | 0.08 |
 | 10 clinics, 13 parameters | 0.18 | 0.15 | 0.08 |
 | 10 clinics, a column for each (12) | 0.18 | 0.17 | 0.09 |
+
+`some.py FILE`: 12 clinics with a column for some or all of them, clustered by
+clinic, on six families; read at 01574afc3.
