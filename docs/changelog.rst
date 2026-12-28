@@ -480,6 +480,12 @@ v0.37 (unreleased)
   are finite, and some that stopped just short are not. Fits with truncation, an offset, a
   limited share, zeros or a fixed parameter are searched as before. The proof is in
   :doc:`/proofs/direct_lr_bounds` (#2456).
+- **So are the likelihood-ratio bounds of** ``GumbelPH``, ``LogisticPO`` **and**
+  ``PO(LogLogistic)``, on the survival function, ``ff``, ``Hf``, quantiles and every
+  parameter. On one computer 21 such bounds on 40 rows with 2 covariates took 0.07 to 0.21 s
+  for 9 to 77 s, and were the same to 2.5e-9. Fits with a late entry or a window, with a
+  parameter held or limits on coefficients, and data of units that were each only looked at
+  once are searched for as before (#2521).
 - **Likelihood-ratio bounds at many times on a large sample** are about eight times faster
   again: with 100,000 units, ``sf`` of a ``Weibull`` at 50 times takes about 0.09 s, where
   the direct bounds alone took 0.66 s. From 10,000 different rows of data on, without
