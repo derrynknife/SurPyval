@@ -450,6 +450,7 @@ def test_a_side_above_crit_all_the_way_out_ends(w):
     assert got == (-np.inf, False)
 
 
+@pytest.mark.usefixtures("searched_for")
 def test_a_ray_with_no_deviance_on_the_way_has_no_crossing():
     # nan between the estimate and a point above crit: brentq refuses it,
     # and the bounds on a function raised its error (#2078).
@@ -946,6 +947,7 @@ def test_a_nuisance_held_on_its_edge_is_profiled_past_a_zero_likelihood(
     np.testing.assert_allclose(got, [0.6349311068, 2.83801246], rtol=1e-6)
 
 
+@pytest.mark.usefixtures("searched_for")
 def test_a_profile_that_meets_no_zero_likelihood_is_searched_as_before(
     monkeypatch,
 ):

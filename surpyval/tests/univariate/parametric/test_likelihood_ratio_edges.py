@@ -560,6 +560,7 @@ def test_601_99_quantile_bound_is_the_extreme_on_alphas_face(ew):
     )
 
 
+@pytest.mark.usefixtures("searched_for")
 def test_601_unsettled_bound_warns_once_at_the_caller(monkeypatch):
     # A bound whose search was still moving out when its continuations
     # ran out is the most extreme point found, with one warning saying
@@ -846,6 +847,7 @@ def test_lr_band_does_not_collapse_onto_the_estimate():
     assert lower == pytest.approx((1 - p_hi) ** 2, rel=1e-3)
 
 
+@pytest.mark.usefixtures("searched_for")
 def test_lr_band_is_nan_with_a_warning_when_every_search_fails(monkeypatch):
     np.random.seed(1)
     model = W.fit(W.random(30, 10, 3))
@@ -864,6 +866,7 @@ def test_lr_band_is_nan_with_a_warning_when_every_search_fails(monkeypatch):
     assert np.isnan(band).all()
 
 
+@pytest.mark.usefixtures("searched_for")
 def test_lr_param_bound_is_nan_with_a_warning_when_unsolved(monkeypatch):
     np.random.seed(1)
     model = W.fit(W.random(30, 10, 3))

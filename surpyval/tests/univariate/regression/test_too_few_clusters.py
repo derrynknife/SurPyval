@@ -83,25 +83,49 @@ def test_a_fixed_parameter_needs_no_cluster():
     assert errors[1] == 0 and errors[0] > 0 and errors[2] > 0
 
 
-@pytest.mark.parametrize("weights", [False, True])
-def test_a_group_in_one_cluster_only_is_named(weights):
-    # twelve clinics, and a treatment that one of them alone gives
+def _clinics():
+    """Twelve clinics, and a treatment that one of them alone gives."""
     rng = np.random.default_rng(2500)
     clinic = np.repeat(np.arange(12), 20)
     load, alone = rng.normal(size=240), (clinic == 11).astype(float)
     x = 50 * np.exp(-0.3 * load) * rng.weibull(1.5, 240)
-    given = {"w": rng.uniform(0.3, 3, 240)} if weights else {}
+    return clinic, load, alone, x, rng.uniform(0.3, 3, 240)
+
+
+@pytest.mark.parametrize("weights", [False, True])
+def test_a_group_in_one_cluster_only_has_no_robust_standard_error(weights):
+    clinic, load, alone, x, w = _clinics()
+    given = {"w": w} if weights else {}
     model = sp.WeibullPH.fit(x, np.c_[load, alone], **given)
     errors, said = _said(lambda: model.robust_standard_errors(clinic))
-    assert np.all(errors > 0)
+    assert np.array_equal(np.isnan(errors), [0, 0, 0, 1])
     assert len(said) == 1
-    assert "standard error of coef_1 is too small to use" in said[0]
+    assert said[0].startswith("coef_1 has no robust standard error (nan)")
     assert "too few clusters tell of this parameter" in said[0]
-    # the others' are those of the clinics without it
-    keep = clinic < 11
-    given = {"w": given["w"][keep]} if weights else {}
-    without = sp.WeibullPH.fit(x[keep], load[keep], **given)
-    other = without.robust_standard_errors(clinic[keep])
-    np.testing.assert_allclose(errors[2], other[2], rtol=0.15)
-    # ... and each unit its own cluster tells of all
-    assert not _said(model.robust_standard_errors)[1]
+    robust = {"robust": True, "cluster": clinic}
+    for ask in (
+        lambda z: model.cb([10.0], [z], **robust),
+        lambda z: model.quantile_cb(0.1, [z], **robust),
+        lambda z: model.mean_cb([z], **robust),
+        lambda z: model.rmst_cb(30.0, [z], **robust),
+    ):
+        assert np.all(np.isfinite(_said(lambda: ask([0.5, 0.0]))[0]))
+        assert np.all(np.isnan(_said(lambda: ask([0.5, 1.0]))[0]))
+    out, said = _said(lambda: model.param_cb("coef_1", **robust))
+    assert np.all(np.isnan(out)) and len(said) == 1
+    table = _said(lambda: model.summary(**robust)["se(coef)"])[0]
+    assert np.array_equal(np.isnan(table), np.isnan(errors))
+    # each unit its own cluster tells of all, and the plain ones are there
+    out, said = _said(model.robust_standard_errors)
+    assert np.all(out > 0) and not said
+    assert np.all(model.standard_errors() > 0)
+    assert "No standard error" not in repr(model)
+
+
+def test_a_unit_alone_in_its_group_has_no_robust_standard_error():
+    _, load, _, x, _ = _clinics()
+    model = sp.WeibullPH.fit(x, np.c_[load, np.arange(240) == 7])
+    errors, said = _said(model.robust_standard_errors)
+    assert np.array_equal(np.isnan(errors), [0, 0, 0, 1])
+    assert len(said) == 1 and "one unit alone in its group" in said[0]
+    assert np.all(model.standard_errors() > 0)
