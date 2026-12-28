@@ -39,10 +39,11 @@ Array = npt.NDArray
 #: searches leave, and rounding.
 AS_HIGH = 1e-7
 
-#: A ``q`` from which a fit is far out whatever is further (a repair that
-#: leaves an item a million times older): the ages are then too large for the
-#: likelihood to be told apart further out.
+#: From this ``q`` on (a repair that leaves an item a million times older) the
+#: ages are so large that rounding tells in the likelihood: it is lower
+#: further out only where that is :data:`CLEARLY` so.
 FAR = 1e6
+CLEARLY = 1e-2
 
 
 def _best_at(
@@ -80,19 +81,23 @@ def _best_at(
 def repair_runs_off(
     neg_ll: Callable, params: Array, bounds: list, search: bool = True
 ) -> Answer | None:
-    """That the fit ``params`` is on its way out with the repair ``q``: for
-    a ``q`` up to :data:`FAR` that takes two searches, and is not known
-    without them (``search`` false)."""
+    """That the fit ``params`` is on its way out with the repair ``q``:
+    two searches tell. Without them (``search`` false) a ``q`` past
+    :data:`FAR` is taken for one."""
     q = float(params[0])
     if bounds[0][1] is not None or not q > 1:
         return None
     if q <= FAR and not search:
         return None
-    if q <= FAR:
+    if search:
         value, others = float(neg_ll(params)), params[1:]
+        lower = AS_HIGH if q <= FAR else CLEARLY
         for r in (2.0 * q, 10.0 * q):
             further, others = _best_at(neg_ll, r, others, bounds)
-            if not further <= value + AS_HIGH:
+            if further <= value + lower:
+                continue
+            # (past FAR one that cannot be worked out says nothing)
+            if q <= FAR or further < 1e300:
                 return None
     return Answer(
         None,

@@ -211,3 +211,17 @@ def test_an_exponential_life_is_no_run_off(kijima, q):
     assert model.maximum == "not proven"
     assert len(said) == 1 and "cannot be estimated" in said[0]
     assert model.model.params[0] == pytest.approx(13 / 210.169, rel=1e-5)
+
+
+def test_a_peak_past_a_million_is_kept():
+    # Two items whose first gaps are nearly the same: a life that is nearly
+    # all there, and a very old item after it (near Theorem 17 (a))
+    x = [0.167, 0.4717, 0.9791, 5.0661, 5.8744]
+    x += [0.1682, 1.3038, 2.3251, 4.7901, 5.3997, 8.7754]
+    i, c = [0] * 5 + [1] * 6, [0] * 4 + [1] + [0] * 5 + [1]
+    model, said = _fit(GeneralizedRenewal.fit, x, i, c, dist=sp.LogNormal)
+    assert model.q > 1e6 and model.maximum == "not proven" and not said
+    # It is lower at a larger q, with the best life there
+    for q in (3 * model.q, 10 * model.q):
+        lowest, _ = model._restricted_maximum(q, [model.model.params])
+        assert -lowest < model.log_likelihood - 0.1
