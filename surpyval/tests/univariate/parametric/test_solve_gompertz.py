@@ -245,13 +245,33 @@ def test_a_rate_out_of_the_range_of_the_numbers_is_said():
     # (the rate is that at the age 0: here about e^750)
     rows = np.array(TWO, dtype=float)
     rows[:, :4] += 3000.0
-    with pytest.warns(UserWarning, match="Measure the ages from a later"):
+    with pytest.warns(UserWarning, match="measure the ages from the first"):
         model = Gompertz.fit(**of_rows(rows), solve=True)
     assert model.maximum != "verified"
-    rows[:, :4] -= 2900.0
-    model = Gompertz.fit(**of_rows(rows), solve=True)
-    assert model.maximum == "verified"
-    assert model.params[0] == pytest.approx(-0.2512687351, rel=1e-8)
+    # (from the first entry on, as it says, and from 100 before it)
+    for later in (3000.0, 2900.0):
+        moved = rows - np.array([later] * 4 + [0.0])
+        model = Gompertz.fit(**of_rows(moved), solve=True)
+        assert model.maximum == "verified"
+        assert model.params[0] == pytest.approx(-0.2512687351, rel=1e-8)
+
+
+def test_a_rate_with_few_digits_left_is_out_of_range_too():
+    # The best has a rate of 5.9e-323 at the age 0, from which some were seen
+    at = 320.0833563081869
+    windows = [
+        *((0.0, INF, 108, 80), (306.65734356799567, 330.5918128062634, 8, 2)),
+        (250.42937126543214, 729.313088729663, 73, 3),
+        (319.2525510407419, 326.4511761790731, 45, 31),
+        (292.1394047905274, 499.8720029042244, 4, 19),
+    ]
+    rows = []
+    for tl, tr, failed, running in windows:
+        rows += [(tl, at, tl, tr, failed), (at, tr, tl, tr, running)]
+    found = solved(of_rows(rows))
+    assert found.why == peaks._OUT_OF_RANGE and not found.exists
+    with pytest.warns(UserWarning, match="seen from the age 0 .* another mod"):
+        Gompertz.fit(**of_rows(rows), solve=True)
 
 
 @pytest.mark.parametrize("unit", [1e-9, 1e6])

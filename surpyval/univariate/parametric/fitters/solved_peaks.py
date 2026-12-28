@@ -696,9 +696,11 @@ def _edges_across(low: float, high: float, rivals: Array) -> Array:
 
 def _in_range(curve: Curve, one: Peak) -> bool:
     """Whether the numbers of a computer hold the parameters: the rate of a
-    Gompertz is that at the age 0, which can be far from every age seen."""
+    Gompertz is that at the age 0, which can be far from every age seen. (One
+    below the least normal number has lost its digits.)"""
     held = bool(np.all(np.isfinite(one.params)))
-    return held and (curve.family != _BOTH or bool(one.params[1] > 0))
+    least = float(np.finfo(float).tiny)
+    return held and (curve.family != _BOTH or bool(one.params[1] >= least))
 
 
 def _climbed(sides: _Sides, b: float) -> float:

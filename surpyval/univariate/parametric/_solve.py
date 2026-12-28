@@ -211,13 +211,22 @@ def _what_is_shown(dist: Any, found: Any, data: Any, neg_ll: float) -> str:
     negative log-likelihood ``neg_ll``: its own, or that of a search."""
     unit, name = mean_weight(data.n, data.w), dist.name
     if found.why == solved_peaks._OUT_OF_RANGE:
+        if np.min(data.tl) > 0:
+            advice = (
+                "Every unit entered late, so measure the ages from the first "
+                "entry: take it off every age, `tl` and `tr`. The shape is "
+                "the same, and the rate is that at the first entry."
+            )
+        else:
+            advice = (
+                "Some units were seen from the age 0 on, so the ages cannot "
+                "be measured from a later start: that is another model."
+            )
         return (
             f"solve=True finds the best {name}, but its rate at the age 0 is "
             "out of the range of the numbers that a computer holds, as the "
             "ages lie far from 0 beside the stretch that they cover. So the "
-            "fit is that of the search, with what it says. Measure the ages "
-            "from a later start (take the same number off every age, `tl` "
-            "and `tr`)."
+            f"fit is that of the search, with what it says. {advice}"
         )
     if not found.exists:
         law = (
