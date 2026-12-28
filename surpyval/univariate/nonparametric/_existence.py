@@ -113,7 +113,17 @@ def curve_check(model: Any) -> MaximumCheck:
 
     if not any(_truncated(model)):
         return MaximumCheck.not_known("the search stopped short")
-    found = search(*fitted_masses(model.data, model.x, model.R))
+    rows = fitted_masses(model.data, model.x, model.R)
+    if rows is None:
+        return MaximumCheck.not_known(
+            "some units are known to have failed where the curve gives no "
+            "chance"
+        )
+    found = search(*rows)
+    if found.better is not None:
+        # (that curve may be one that gives a row left out no chance)
+        every = fitted_masses(model.data, model.x, model.R, every=True)
+        found = found if every is None else search(*every)
     # (searched with weights of mean 1, and said of those given)
     unit = as_weighted(1.0, model.data["n"], model.data.get("w"))
     by = _named(12, 14, 15, 29, 30, 31)

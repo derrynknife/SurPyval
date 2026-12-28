@@ -423,6 +423,13 @@ failure it would be among the units at risk.) Turnbull's puts a chance on the ag
 found failed by 5, with no ``tl``, may have failed before 0), and there a unit running
 at 0 says something. It says nothing where every row lies above 0.
 
+With windows, a curve without a law can give a window no chance at all, which no law of
+the theorem does. Of such a curve a row that fills its window does say something: that
+the window has a chance. It says nothing only beside the curves that give the window a
+chance above 0. ``Turnbull`` gives the curve of the other rows all the same, but where
+that has no chance in the window, whether there is a best curve is said of all rows, with
+a warning that names the units and their range.
+
 Theorem 5: the result of the other rows alone
 ---------------------------------------------
 
@@ -456,7 +463,8 @@ Nelson-Aalen's, Fleming-Harrington's and Aalen-Johansen's estimates, their varia
 the log-rank statistics, and the partial likelihood of a Cox model. The table has an age
 more, 0, where nothing happened.
 
-**(c) Turnbull's estimate.** Let every row lie above 0, but for those running at 0. The
+**(c) Turnbull's estimate.** Let every row lie above 0, but for those running at 0, and let
+the estimate give every window a chance above 0. The
 estimate gives each row's units to the ages in the row, in proportion
 to the estimate :math:`p` itself, and takes the new :math:`p` in proportion to the
 counts. A row that says nothing is given to all ages in proportion to :math:`p` (with a
