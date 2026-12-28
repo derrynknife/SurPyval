@@ -499,10 +499,10 @@ v0.37 (unreleased)
   200 lives, a likelihood-ratio bound takes 0.4 to 0.9 of the time and a bootstrap bound
   0.6 to 1.3; a fit takes 0.6 to 1.0 on 200 to 1,000 lives, but can take up to four times as
   long on 40 (0.03 s for 0.01 s), as it now looks for a second peak (#2520).
-- **Predictions of a Bayesian multi-state model are several times faster** on the clock going
-  forward (``occupancy``, ``transition_probabilities``, ``length_of_stay`` and their credible
-  intervals): the equations of its draws are solved together. The numbers do not change, but
-  for rounding (#2520).
+- **Predictions of a Bayesian multi-state model are several times faster** on the clock
+  going forward (``occupancy``, ``transition_probabilities``, ``length_of_stay`` and their
+  credible intervals): the equations of its draws are solved together. The numbers do not
+  change, but for rounding (#2520).
 - **A Gompertz can have two peaks, and a fit that stopped on the lower one goes on to the
   higher**, where a best fit is known to exist. ``Gompertz.fit([0.8, 0.98, 1.09, 1.28, 1.96,
   5.64], c=[0, -1, 1, 1, 1, -1], n=[1, 37, 3, 30, 57, 14])`` gave a shape of -0.094 and a
