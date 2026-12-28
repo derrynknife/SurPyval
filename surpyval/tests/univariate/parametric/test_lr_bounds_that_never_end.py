@@ -398,3 +398,42 @@ def test_a_crossing_that_is_there_is_given(
         warnings.simplefilter("error")
         got = model.param_cb(parameter, alpha_ci=level, method="lr")
     np.testing.assert_allclose(got, ends, rtol=3e-5)
+
+
+EXITS = {
+    "LogLogistic": [6549206.0] * 2 + [7549206.0] * 4,
+    "LogNormal": [6620912.0, 6620912.0, 5620912.0, 7620912.0, 7620912.0,
+                  6620912.0],
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "name, x, c, parameter, level, ends",
+    [
+        (
+            "LogLogistic",
+            [2500000.0, 4018289.0, 4188243.0, 5894201.0, 6295553.0, 6397755.0],
+            [-1, 1, 1, 0, -1, -1],
+            "beta",
+            0.3,
+            (0.7557816, 3.7405120),
+        ),
+        (
+            "LogNormal",
+            [2500000.0, 3289726.0, 3884985.0, 4778264.0, 5386000.0, 5710203.0],
+            [-1, -1, 1, 1, -1, 0],
+            "sigma",
+            0.05,
+            (0.3372491, np.inf),
+        ),
+    ],
+)
+def test_one_known_failure_is_enough(name, x, c, parameter, level, ends):
+    """The data's range was that of the failures at known ages."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = getattr(sp, name).fit(x, c=c, tr=EXITS[name])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = model.param_cb(parameter, alpha_ci=level, method="lr")
+    np.testing.assert_allclose(got, ends, rtol=1e-5)

@@ -129,7 +129,8 @@ def _laws(data: Any, dist: Any) -> list[_Law]:
         if not np.all(there):
             continue
         nll = _exponential_nll(ends, c, n, t, log)
-        known = np.concatenate([x[c == 0].ravel(), x[c == 2].ravel()])
+        # (the times of units still running too: one failure is enough)
+        known = x[np.isfinite(x)]
         if log:
             known = np.log(known[known > 0])
         wide = float(np.ptp(known)) if known.size else 0.0
