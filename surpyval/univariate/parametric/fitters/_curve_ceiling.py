@@ -48,6 +48,7 @@ from surpyval.univariate.parametric.fitters._one_curve import (
 )
 from surpyval.univariate.parametric.fitters._strips import edges_about
 from surpyval.univariate.parametric.fitters._truncated_maximum import (
+    FAR_FOR_A_PROOF,
     best_limit,
     likelihood_at,
     limits_bound,
@@ -1099,7 +1100,7 @@ def ceiling_above(
     """How far any member of ``dist`` can be above the fit ``params``, whose
     negative log-likelihood is ``neg_ll``, on truncated ``data``
     (:func:`prove`)."""
-    curve = curve_of(dist, data)
+    curve = curve_of(dist, data, FAR_FOR_A_PROOF)
     if curve is None:
         fit = dist, data, params, neg_ll
         found = _logistic_ceiling.ceiling_above(*fit, _CELLS * most)
@@ -1112,6 +1113,16 @@ def ceiling_above(
     if curve.family in _NORMAL:
         return prove_normal(curve, level, b, most=most)
     return prove(curve, level, b, most=most)
+
+
+def an_end_is_far_off(dist: Any, data: Any) -> bool:
+    """Whether some finite end of the rows is so far beyond the ages that it
+    is no part of their scale (``_truncated_maximum.FAR_FOR_A_PROOF``)."""
+    curve = curve_of(dist, data, FAR_FOR_A_PROOF)
+    if curve is None:
+        return False
+    ends = np.concatenate(curve[:4])
+    return bool(np.any(np.abs(ends[np.isfinite(ends)]) > 1.0))
 
 
 def is_there_a_best(
@@ -1149,7 +1160,7 @@ def is_there_a_best(
     # A Gompertz whose hazard rises is a Gumbel seen from the age 0 on, and
     # has its limits; so has one whose hazard is low at all ages. One that
     # falls has another, with every failure right after its entry.
-    curve = curve_of(dist, data)
+    curve = curve_of(dist, data, FAR_FOR_A_PROOF)
     if curve is None:
         return False
     rows = rows_of(data, dist.support, rounding=rounding_share("age"))

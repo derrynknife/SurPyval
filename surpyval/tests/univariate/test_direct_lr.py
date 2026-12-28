@@ -460,7 +460,8 @@ def test_each_reason_is_asked_for_by_itself():
     free = surv.WeibullPH.fit(x, Z=Z)
     held = surv.WeibullPH.fit(x, Z=Z, fixed={"beta": float(free.params[1])})
     assert lr_search(free, True).solved() is not None
-    assert lr_search(held, True).solved() is None
+    ends = held.param_cb("alpha", method="lr")
+    assert np.ptp(ends) < 0.99999 * np.ptp(free.param_cb("alpha", method="lr"))
 
 
 def test_another_likelihood_is_left_to_the_searches():
@@ -485,8 +486,6 @@ def test_other_regressions_are_left_to_the_searches():
     x = 10 * rng.weibull(2, 30)
     for fitter, more in (
         (surv.WeibullPH, {"tl": 0.5 * np.min(x)}),
-        (surv.WeibullPH, {"fixed": {"beta": 2.0}}),
-        (surv.ExponentialPH, {}),
         (surv.LogNormalPH, {}),
         (surv.WeibullPO, {}),
         (surv.PH(surv.LogLogistic), {}),

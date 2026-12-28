@@ -370,6 +370,19 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     "Bernoulli": {
         "param_cb": ("bootstrap", "bca"),
     },
+    # Censored rows: the estimates alone, and no bound of any kind (#2524)
+    "Uniform[censored]": {
+        method: ()
+        for method in (
+            "cb",
+            "cs_cb",
+            "mean_cb",
+            "mrl_cb",
+            "param_cb",
+            "quantile_cb",
+            "rmst_cb",
+        )
+    },
     # The fixture's fit ran a onto the smallest observation, where the
     # likelihood is unbounded: no maximum, so no bound of any kind, each
     # refused by name whatever its method= (#1862, the maintainer, 19 Dec

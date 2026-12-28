@@ -340,6 +340,8 @@ SURVIVING_LEVEL = frozenset(
 _NO_DERIVATIVES = "the fit takes no derivatives: "
 NOT_DIFFERENTIATED = {
     "Uniform": _NO_DERIVATIVES + "the MLE is the sample extremes",
+    "Uniform[censored]": _NO_DERIVATIVES + "it is solved for, a region at a "
+    "time",
     "Binomial": _NO_DERIVATIVES + "a closed-form estimate",
     "Bernoulli": _NO_DERIVATIVES + "a closed-form estimate",
     "FixedEventProbability": _NO_DERIVATIVES + "a closed-form estimate",
@@ -814,6 +816,24 @@ def fitted(case):
     The same object is shared by every test, so tests must not change it.
     """
     return _fitted(case.name)
+
+
+@functools.cache
+def _reference(name):
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+
+    case = CASE_BY_NAME[name]
+    out = {}
+    for key, value in predictions(case, _fitted(name)).items():
+        out[key] = value.copy()
+        out[key].setflags(write=False)
+    return out
+
+
+def reference(case):
+    """:func:`predictions` of the case's :func:`fitted` model at its own
+    query (worked out once per session; the arrays cannot be written to)."""
+    return dict(_reference(case.name))
 
 
 def skip_without_finite_maximum(case):

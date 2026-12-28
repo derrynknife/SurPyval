@@ -365,13 +365,16 @@ def test_stopped_early_it_is_never_worse_than_a_search(monkeypatch):
     assert model.optimizer == searched.optimizer
 
 
-def test_a_window_end_far_beyond_every_age_is_refused_or_solved():
-    # On the age itself the digits of the ages are lost beside such an end
+def test_a_window_end_far_beyond_every_age_is_solved():
+    # (the ages were measured from the middle between them and such an end,
+    # lost their digits beside 1e17, and the fit was refused before #2515)
     near = surv.Gumbel.fit([3, 4, 5], solve=True)
-    far = surv.Gumbel.fit([3, 4, 5], tr=1e6, solve=True)
-    assert far.params == pytest.approx(near.params, rel=1e-6)
+    for end in (1e6, 1e13, 1e17):
+        far = surv.Gumbel.fit([3, 4, 5], tr=end, solve=True)
+        assert far.params == pytest.approx(near.params, rel=1e-6)
+    # ages that are themselves lost beside another are refused
     with pytest.raises(ValueError, match="cannot tell some of the ages"):
-        surv.Gumbel.fit([3, 4, 5], tr=1e17, solve=True)
+        surv.Gumbel.fit([1e-9, 3e-9, 2e3], tr=1e7, solve=True)
     on_the_log = surv.Weibull.fit([3, 4, 5], tr=1e17, solve=True)
     assert on_the_log.maximum == "verified"
 

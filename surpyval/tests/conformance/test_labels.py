@@ -24,9 +24,8 @@ from surpyval.tests.conformance.leaks import quiet
 from surpyval.tests.conformance.registry import (
     CASE_BY_NAME,
     CASES,
-    call,
-    fitted,
-    query,
+    predictions,
+    reference,
 )
 
 # Each fixture's causes are "a" and "b".
@@ -101,31 +100,27 @@ def _fit(name, labels):
         return case, case.fit(data)
 
 
-def _per_cause(case, model, names, mapping=None):
-    """Every function at the case's query, keyed by function and the
-    fixture's original cause name (``names``)."""
-    out = {}
-    for fname in case.functions:
-        # Probabilities for qf, the case's times otherwise.
-        xq = query(case, fname)
-        out[fname] = np.asarray(call(case, model, fname, xq), float)
-    for fname in case.event_functions:
-        for e in names:
-            label = e if mapping is None else mapping[e]
-            out[f"{fname}[{e}]"] = np.asarray(
-                call(case, model, fname, case.x, event=label), float
-            )
-    return out
+@functools.cache
+def _answers(name, labels):
+    """What the relabelled model predicts, for the two tests of it."""
+    case, model = _fit(name, labels)
+    return predictions(case, model)
 
 
 @pytest.mark.parametrize("name, labels", _params())
 def test_labels_fit_and_predict(name, labels):
     """Relabelled causes predict what the original labels did."""
-    case, model = _fit(name, labels)
+    case, _ = _fit(name, labels)
     original = CASE_BY_NAME[name]
     mapping = _mapping(original, labels)
-    got = _per_cause(case, model, list(mapping), mapping)
-    ref = _per_cause(original, fitted(original), list(mapping))
+    # (a cause's functions are under its new label)
+    old = {
+        f"{fname}[{new}]": f"{fname}[{e}]"
+        for fname in case.event_functions
+        for e, new in mapping.items()
+    }
+    got = {old.get(k, k): v for k, v in _answers(name, labels).items()}
+    ref = reference(original)
     assert got.keys() == ref.keys()
     for key in ref:
         np.testing.assert_allclose(
@@ -141,4 +136,4 @@ def test_labels_fit_and_predict(name, labels):
 def test_labels_round_trip(name, labels):
     """Relabelled causes survive a strict-JSON round trip."""
     case, model = _fit(name, labels)
-    check_round_trip(case, model)
+    check_round_trip(case, model, ref=_answers(name, labels))

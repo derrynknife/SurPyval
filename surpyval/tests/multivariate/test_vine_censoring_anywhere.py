@@ -257,9 +257,53 @@ def _ranges(U, c, lo, hi, r, over):
     return ends
 
 
+#: The nodes of QUADPACK's 21-point rule (``quad``'s on a finite range) on
+#: the right half of [-1, 1]
+QK21 = np.array(
+    [
+        0.995657163025808080735527280689003,
+        0.973906528517171720077964012084452,
+        0.930157491355708226001207180059508,
+        0.865063366688984510732096688423493,
+        0.780817726586416897063717578345042,
+        0.679409568299024406234327365114874,
+        0.562757134668604683339000099272694,
+        0.433395394129247190799265943165784,
+        0.294392862701460198131126603103866,
+        0.148874338981631210884826001129720,
+    ]
+)
+
+
+def _a_rule_at_once(f, a, b):
+    """``f``, a function of an array, for ``scipy.integrate.quad`` over
+    ``[a, b]``, which asks for one point at a time. It takes the 21 nodes of
+    an interval, the middle first, and then halves one: so where a middle is
+    asked for, the interval's other nodes are worked out with it, and are
+    there when asked for. A point that is none of them is worked out by
+    itself. The integral and its error are ``quad``'s own."""
+    known = {}
+    middles = {0.5 * (a + b): (a, b)}
+
+    def one(z):
+        if z in known:
+            return known[z]
+        if z not in middles:
+            return float(f(np.array([z]))[0])
+        low, high = middles.pop(z)
+        for part in ((low, z), (z, high)):
+            middles[0.5 * (part[0] + part[1])] = part
+        away = 0.5 * (high - low) * QK21
+        nodes = np.concatenate([[z], z - away, z + away])
+        known.update(zip(nodes.tolist(), f(nodes).tolist()))
+        return known[z]
+
+    return one
+
+
 def _brute(vine, params, U, c, lo, hi):
     """Each row's log density integrated over its censored series by
-    ``scipy.integrate`` (``quad`` for one, ``dblquad`` for two), on the
+    ``scipy.integrate`` (``quad``, one inside the other for two), on the
     normal scores of the censoring ranges (the vine's density from
     ``_zlog_density``, on that scale). A range to 0 or 1 is cut at a
     normal score of 8, beyond which these rows' integrands are below
@@ -273,18 +317,31 @@ def _brute(vine, params, U, c, lo, hi):
         ]
 
         def f(*z):
-            row = ndtri(U[r : r + 1])
-            row[0, over] = z
-            log = vine._zlog_density(row, params)[0]
-            log -= 0.5 * np.sum(np.square(z)) + len(z) / 2 * np.log(2 * np.pi)
-            return float(np.exp(log))
+            """At the first scores and an array of the last."""
+            rows = np.repeat(ndtri(U[r : r + 1]), len(z[-1]), axis=0)
+            square = 0.0
+            for d, score in zip(over, z):
+                rows[:, d] = score
+                square = square + np.square(score)
+            log = vine._zlog_density(rows, params)
+            log = log - (0.5 * square + len(z) / 2 * np.log(2 * np.pi))
+            return np.exp(log)
 
-        options = {"epsabs": 0, "epsrel": 1e-10, "limit": 200}
+        def last(*first):
+            """Integrated over the last series, given the first."""
+            return integrate.quad(
+                _a_rule_at_once(lambda z: f(*first, z), *ends[-1]),
+                *ends[-1],
+                epsabs=0,
+                epsrel=1e-10,
+                limit=200,
+            )[0]
+
         if len(over) == 1:
-            value = integrate.quad(f, *ends[0], **options)[0]
+            value = last()
         else:
-            value = integrate.nquad(
-                lambda y, x: f(x, y), [ends[1], ends[0]], opts=options
+            value = integrate.quad(
+                last, *ends[0], epsabs=0, epsrel=1e-10, limit=200
             )[0]
         out[r] = np.log(value)
     return out

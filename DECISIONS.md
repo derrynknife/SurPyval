@@ -6812,6 +6812,15 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | For Kaplan-Meier the variance of the count is Greenwood's, `w^2 / (r (r - d))` (#2509). | proposed | It is what a fit without weights has. In simulations with weights of 1 and 10, `w^2 / r^2` stayed too narrow (0.73 to 0.84 for 0.95) and `w^2 / (r - d)^2` was too wide (0.99). | done |
 | A weighted Kaplan-Meier is exactly 0 from a time that leaves nobody at risk, decided by the count of the units and not by the difference of the weights (#2509). | proposed | The difference is rounding, and gave `nan` or 1e-17. Without weights it is 0. | done |
 
+### A Uniform on censored rows (28 Dec 2026, #2524)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A maximum-likelihood fit of a `Uniform` to any mix of censoring and truncation is solved for by default, with no option (`docs/proofs/uniform_any.rst`). Censored rows were refused (#460). | wanted by the maintainer (28 Dec 2026) | The best ends can be worked out and proven, in a few hundredths of a second for 60 units. | done |
+| Such a fit has its estimates alone: every bound, the covariance, the standard errors and `bootstrap()` are refused, with one sentence. | delegated | Its likelihood has corners at the best ends, where neither Wilks' limit nor the curvature nor the bootstrap holds. | done |
+| `fit_best` leaves a `Uniform` out on censored rows, also when it is named, and a mixture, a regression or competing risks with a `Uniform` inside refuse such rows as before. | delegated | Its likelihood is not regular (#492), and nothing is shown of the best answer of those models. | done |
+| A window or range end more than 1e9 times as far off as the ages are apart counts as none. | delegated | It was written for none, and beside it the ages lose their digits. The likelihood is the same for every law that does not reach so far. | done |
+
 ### Defaults (28 Dec 2026)
 
 | Decision | By | Reason | Status |

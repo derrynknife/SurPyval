@@ -1,8 +1,10 @@
 """Likelihood-ratio bounds solved directly, for the laws whose log-likelihood
 is concave in one over the scale and the location over the scale: Weibull,
 Gumbel, GumbelLEV, Normal, LogNormal, Logistic and LogLogistic, their
-accelerated regressions, the proportional hazards of the Weibull and the
-Gumbel, and the proportional odds of the LogLogistic and the Logistic.
+accelerated regressions and those with covariates on the location alone, the
+proportional hazards of the Weibull and the Gumbel, and the proportional odds
+of the LogLogistic and the Logistic; and for the same with parameters held,
+which the regressions of the Exponential and the Rayleigh are by their law.
 
 The members that a likelihood-ratio bound allows are then a convex set, and
 each bound is the end of it in one direction: Newton's steps on the condition
@@ -317,6 +319,15 @@ class Shares(NamedTuple):
     did_not: Array
 
 
+class _Space(NamedTuple):
+    """The members whose bounds these are, where some parameters are held:
+    ``(b, a, g) = start + turn . (those of them that are free)``."""
+
+    start: Array
+    turn: Array
+    free: Array
+
+
 class _Set(NamedTuple):
     """The planes round the members within ``depth`` of the top:
     ``slopes . x <= ends`` for each of them (Lemma 2 of the page), with the
@@ -365,6 +376,7 @@ class Region:
         between: Units,
         width: Array,
         shares: Shares | None = None,
+        space: _Space | None = None,
     ) -> None:
         self.law, self.width = law, width
         kinds = (known, above, below, between)
@@ -389,7 +401,20 @@ class Region:
         more = 0 if shares is None else len(shares.rows)
         end = self.cuts[4]
         self.cuts = np.append(self.cuts, [end + more, end + 2 * more])
-        self.p = self.rows.shape[1]
+        self.full = self.rows.shape[1]
+        self.space = space = space or _Space(
+            np.zeros(self.full), np.eye(self.full), np.arange(self.full)
+        )
+        self.p = len(space.free)
+        # (the same of the ``a`` of the middle; where that is free, whatever
+        # goes with another unknown is taken up by it)
+        self.start, self.turn = space.start.copy(), space.turn.copy()
+        if 1 in space.free:
+            self.start[1], self.turn[1] = 0.0, 1.0 * (space.free == 1)
+        else:
+            to_middle = np.array([self.y_mid, 1.0, *self.Z_mid])
+            self.start[1] = to_middle @ space.start
+            self.turn[1] = to_middle @ space.turn
         self.looks = 0
         self._near: list[_NearTop | None] = []
         self._kept: dict[float, _Set | None] = {}
@@ -399,21 +424,22 @@ class Region:
     def settle(self, theta: Array) -> bool:
         """The top, by Newton's steps from ``theta = (b, a, g)``, and the
         unknowns ``x`` about it; ``False`` where it was not reached."""
-        size = np.sqrt(np.mean(self.rows**2, axis=0))
+        rows = self.rows @ self.turn
+        size = np.sqrt(np.mean(rows**2, axis=0))
         size[size == 0] = 1.0
-        if len(self.rows) < self.p:
+        if not 0 < self.p <= len(rows):
             return False
         # (from the last column on, so that the first unknown is ``b`` times
         # a number)
-        Q, R = np.linalg.qr((self.rows / size)[:, ::-1])
+        Q, R = np.linalg.qr((rows / size)[:, ::-1])
         if not np.min(np.abs(np.diag(R))) > _DISTINCT * np.sqrt(len(Q)):
             return False
         root, sign = np.sqrt(len(Q)), np.sign(np.diag(R))
         Q, R = (Q * sign)[:, ::-1], (R * sign[:, None])[::-1, ::-1]
         self.R = R * size / root
         self.B, eye = Q * root, np.eye(self.p)
-        self.in_b = self._back(eye[0], turned=True)
-        self.base, self.b = np.zeros(len(Q)), 0.0
+        self.in_b = self._back(self.turn[0], turned=True)
+        self.base, self.b = self.rows @ self.start, float(self.start[0])
         self.levels, self.log_b = np.zeros(len(Q)), 0.0
 
         def look(x: Array) -> _Down:
@@ -426,18 +452,20 @@ class Region:
             lambda seen, _: seen.slope,
             lambda seen, _: seen.second,
             lambda *_: 0.0,
-            self.R @ self._middled(theta),
+            self.R @ self._middled(theta)[self.space.free],
             float(np.sum(self.n)),
+            anywhere=0 not in self.space.free,
         )
         half = None if found is None else half_of(found.H)
         if found is None or half is None:
             return False
         x, L = found.at, half[1][:, None] * half[0]
         self.at, self.back = x, solve_triangular(L, eye, lower=True).T
-        self.base, self.b = self.B @ x, float(self.in_b @ x)
+        self.base = self.base + self.B @ x
+        self.b = self.b + float(self.in_b @ x)
         self.B, self.in_b = self.B @ self.back, self.back.T @ self.in_b
-        self.to_x = self.back.T @ self._back(eye, turned=True)
-        self.to_top = self._back(self.at)
+        self.to_x = self.back.T @ self._back(self.turn.T, turned=True)
+        self.to_top = self.start + self.turn @ self._back(self.at)
         self.levels, self.log_b = self._levels(), float(np.log(self.b))
         # What the logs of the units' chances are rounded by, a few parts in
         # the last place of each
@@ -459,12 +487,13 @@ class Region:
     def x_of(self, theta: Array) -> Array:
         """The unknowns at ``theta = (b, a, g)``."""
         return np.linalg.solve(
-            self.back, self.R @ self._middled(theta) - self.at
+            self.back,
+            self.R @ self._middled(theta)[self.space.free] - self.at,
         )
 
     def theta_of(self, x: Array) -> Array:
         """``(b, a, g)`` at the unknowns ``x``."""
-        out = self._back(self.at + self.back @ x)
+        out = self.start + self.turn @ self._back(self.at + self.back @ x)
         out[1] -= out[0] * self.y_mid + out[2:] @ self.Z_mid
         return out
 
@@ -560,7 +589,7 @@ class Region:
         how much is asked for: a bound is to be the same whatever is asked for
         beside it.)"""
         if not self._near:
-            fit = len(self.base) >= _MANY and self.p == 2
+            fit = len(self.base) >= _MANY and self.p == self.full == 2
             found = None
             if fit and not len(self.width):
                 with np.errstate(all="ignore"):
@@ -709,6 +738,8 @@ class Region:
 
     def _least_b(self, depth: float) -> float | None:
         """``b`` is above this at every member."""
+        if not self.in_b.any():
+            return self.b
         if depth not in self._least:
             # (to a part of what is left of ``b``, which can be next to 0)
             found = self._climb(
@@ -948,10 +979,10 @@ class _NearTop:
 
 class _Parameter(NamedTuple):
     """How a parameter is read from ``(b, a, g)``: ``b`` itself, one over it
-    (``"scale"``), or ``-row . (a, g) / b`` (``"time"``), which is the log of
-    the parameter where ``logged``; or, where ``row`` stands alone
-    (``"rate"``), ``row . (a, g)``, which are the log odds of the parameter
-    where it is a ``"share"``."""
+    (``"scale"``), or ``-row . (a, g) / b`` (``"time"``); or, where ``row``
+    stands alone (``"rate"``), ``row . (a, g)``. The last two are the log of
+    the parameter where ``logged``. ``row . (a, g)`` are the log odds of the
+    parameter where it is a ``"share"``."""
 
     kind: str
     row: Array | None = None
@@ -1090,7 +1121,7 @@ class Direct(NamedTuple):
         how = self.parameters.get(name)
         if how is None:
             return None
-        none = np.zeros((1, self.region.p - 1))
+        none = np.zeros((1, self.region.full - 1))
         if how.kind == "time":
             assert how.row is not None
             found = self._times(np.zeros(1), how.row[None, :], crit, want)
@@ -1127,7 +1158,6 @@ def _shown(found: _Ends) -> Array:
     return out
 
 
-_NONE = Units(np.zeros(0), np.zeros((0, 0)), np.zeros(0))
 #: The law and whether it is that of the log, by the family's class
 _LAWS = {
     "Weibull_": (_SEV, True),
@@ -1138,6 +1168,16 @@ _LAWS = {
     "Logistic_": (_LOGISTIC, False),
     "LogLogistic_": (_LOGISTIC, True),
 }
+#: Weibulls of one shape: it, and what is taken from the log of the time for
+#: the law's own parameter to be the scale
+_ONE_SHAPE = {
+    "Exponential_": (1.0, 0.0),
+    "Rayleigh_": (2.0, 0.5 * np.log(2.0)),
+}
+
+
+def _law_of(family: str) -> tuple[_Law, bool]:
+    return _LAWS["Weibull_" if family in _ONE_SHAPE else family]
 
 
 def _unit(k: int, size: int, value: float = 1.0) -> Array:
@@ -1146,12 +1186,40 @@ def _unit(k: int, size: int, value: float = 1.0) -> Array:
     return out
 
 
+def _space(
+    size: int, held: list[tuple[_Parameter, float]], b: float | None
+) -> _Space:
+    """The members with the parameters ``held``, each at its value, and with
+    this ``b``, or any where it is ``None``. Each ``row`` has one number, 1 or
+    -1: a parameter that is a time gives that unknown as a multiple of ``b``,
+    one that is a rate gives it."""
+    start, turn = np.zeros(size), np.eye(size)
+    free = np.ones(size, dtype=bool)
+    for how, value in held:
+        if how.row is None:
+            b = value if how.kind == "shape" else 1.0 / value
+            continue
+        if how.logged:
+            value = float(np.log(value))
+        j = 1 + int(np.flatnonzero(how.row)[0])
+        free[j] = False
+        if how.kind == "time":
+            turn[j, 0] = -value * how.row[j - 1]
+        else:
+            start[j] = value * how.row[j - 1]
+    if b is not None:
+        free[0] = False
+        start = start + b * turn[:, 0]
+    return _Space(start, turn[:, free], np.flatnonzero(free))
+
+
 def _region(
     law: _Law,
     logged: bool,
     data: Any,
     rows_at: Callable[[Array], tuple[Array, Array]],
     shares: Shares | None = None,
+    space: _Space | None = None,
 ) -> Region | None:
     """The region of ``data`` (a ``SurpyvalData``), ``None`` where the page
     says nothing of it: units that are only known to have come late or not at
@@ -1187,7 +1255,9 @@ def _region(
             close = high < 1.5 * low
             width = np.where(close, np.log1p(width / low), np.log(high / low))
     kinds = (known, above, below, between)
-    if not len(known.y) + len(between.y):
+    if not len(known.y) + len(between.y) and (
+        space is None or 0 in space.free
+    ):
         return None
     finite = all(
         np.all(np.isfinite(v)) for each in kinds for v in each
@@ -1195,7 +1265,7 @@ def _region(
     counted = all(np.all(each.n > 0) for each in kinds)
     if not (finite and counted and np.all(width > 0)):
         return None
-    return Region(law, *kinds, width, shares)
+    return Region(law, *kinds, width, shares, space)
 
 
 def _direct(
@@ -1208,12 +1278,13 @@ def _direct(
     theta_of: Callable[[Array], Array],
     params_of: Callable[[Array], Array],
     shares: Shares | None = None,
+    space: _Space | None = None,
 ) -> Direct | None:
     """The bounds of a fit at ``params``, ``theta_of`` them ``(b, a, g)``;
     ``None`` where it is not at the top, or where ``neg_ll``, the model's own
     likelihood, is not the page's."""
-    law, logged = _LAWS[family_of(dist)]
-    region = _region(law, logged, data, rows_at, shares)
+    law, logged = _law_of(family_of(dist))
+    region = _region(law, logged, data, rows_at, shares, space)
     if region is None:
         return None
     with np.errstate(all="ignore"):
@@ -1297,6 +1368,7 @@ def for_regression(search: Any) -> Any:
     from surpyval.univariate.regression.kinds import (
         ACCELERATED_FAILURE_TIME,
         ACCELERATED_LIFE,
+        DISTRIBUTIONAL,
         PROPORTIONAL_HAZARD,
         PROPORTIONAL_ODDS,
     )
@@ -1307,28 +1379,40 @@ def for_regression(search: Any) -> Any:
 
         return zeros_of_regression(search)
     family = family_of(dist)
-    if family not in _LAWS or getattr(model, "penalty", None) is not None:
+    known = family in _LAWS or family in _ONE_SHAPE
+    if not known or getattr(model, "penalty", None) is not None:
         return None
-    _, logged = _LAWS[family]
+    _, logged = _law_of(family)
     names, k = list(model.parameter_names), model.k_dist
-    idle = {names[k + j] for j in model.aliased.tolist()}
+    params = np.asarray(search.params, dtype=float)
     life = model.kind == ACCELERATED_LIFE
+    held = {names[i] for i in search._user_fixed_idx()}
+    # (a coefficient held at 0, as one that the data cannot tell is, has no
+    # part in anything)
+    idle = {names[i] for i in range(k, len(names)) if params[i] == 0} & held
     if life:
-        idle.add(model.life_parameter)
-    if set(model.fixed) - idle:
-        return None
+        idle = {model.life_parameter}
+    held -= idle
+    one_shape, less = _ONE_SHAPE.get(family, (None, 0.0))
     shape = family in ("Weibull_", "LogLogistic_")
+    # (whether the first parameter is the scale of a law of the log, or one
+    # over it)
+    scale, rate = shape or family == "Rayleigh_", family == "Exponential_"
     kept = [i for i in range(k, len(names)) if names[i] not in idle]
     size = 1 + len(kept)
-    params = np.asarray(search.params, dtype=float)
-    parameters = {names[1]: _Parameter("shape" if shape else "scale")}
+    parameters = {}
+    if one_shape is None:
+        parameters[names[1]] = _Parameter("shape" if shape else "scale")
 
     def b_of(params: Array) -> float:
+        if one_shape is not None:
+            return one_shape
         return float(params[1] if shape else 1.0 / params[1])
 
     def written(theta: Array) -> Array:
         out = params.copy()
-        out[1] = theta[0] if shape else 1.0 / theta[0]
+        if one_shape is None:
+            out[1] = theta[0] if shape else 1.0 / theta[0]
         return out
 
     if life:
@@ -1359,9 +1443,9 @@ def for_regression(search: Any) -> Any:
                 if how != "as it is":
                     z = np.log(z) if how == "log" else 1.0 / z
                 columns.append(sign * z)
-            add = np.zeros(len(Z))
+            add = np.full(len(Z), less)
             if form.power:
-                add = form.power * np.log(Z[:, 0])
+                add = add + form.power * np.log(Z[:, 0])
             return np.column_stack(columns), add
 
         def theta_of(params: Array) -> Array:
@@ -1383,10 +1467,18 @@ def for_regression(search: Any) -> Any:
         for j, (name, _) in enumerate(form.terms, 1):
             parameters[name] = _Parameter("time", _unit(j, size))
     else:
+        columns = [i - k for i in kept]
         accelerated = model.kind == ACCELERATED_FAILURE_TIME and logged
-        hazards = model.kind == PROPORTIONAL_HAZARD and family in (
-            "Weibull_",
-            "Gumbel_",
+        if model.kind == DISTRIBUTIONAL:
+            # (covariates on the place alone: b g is then linear in them)
+            at, *others = model.model._require_positions()
+            link = "log" if scale or rate else "identity"
+            accelerated = model.model.links[0] == link
+            if any(len(each) for each in others):
+                return None
+            columns = [int(at[j]) for j in columns]
+        hazards = model.kind == PROPORTIONAL_HAZARD and (
+            family in ("Weibull_", "Gumbel_") or family in _ONE_SHAPE
         )
         # (the log odds of failure are b times the age or its log, and less
         # by the covariates' line, which multiplies the odds of survival)
@@ -1401,27 +1493,34 @@ def for_regression(search: Any) -> Any:
             limits = model._parameter_bounds()[k:]
             if any(v is not None for pair in limits for v in pair):
                 return None
-        columns = [i - k for i in kept]
+        # (its value is at covariates of 0, and the search's not)
+        if names[0] in held and search.center is not None:
+            if np.any(search.center):
+                return None
 
         def rows_at(Z: Array) -> tuple[Array, Array]:
             return (
                 np.column_stack([np.ones(len(Z)), Z[:, columns]]),
-                np.zeros(len(Z)),
+                np.full(len(Z), less),
             )
 
         def theta_of(params: Array) -> Array:
             b = b_of(params)
-            at = np.log(params[0]) if shape else params[0]
+            at = np.log(params[0]) if scale or rate else params[0]
+            at = -at if rate else at
             g = params[kept] * (b if accelerated else sign)
             return np.concatenate([[b, -b * at], g])
 
         def params_of(theta: Array) -> Array:
             out, at = written(theta), -theta[1] / theta[0]
-            out[0] = np.exp(at) if shape else at
+            at = -at if rate else at
+            out[0] = np.exp(at) if scale or rate else at
             out[kept] = theta[2:] / (theta[0] if accelerated else sign)
             return out
 
-        parameters[names[0]] = _Parameter("time", _unit(0, size), shape)
+        parameters[names[0]] = _Parameter(
+            "time", _unit(0, size, -1.0 if rate else 1.0), scale or rate
+        )
         for j, i in enumerate(kept, 1):
             parameters[names[i]] = (
                 _Parameter("time", _unit(j, size, -1.0))
@@ -1437,6 +1536,11 @@ def for_regression(search: Any) -> Any:
         parameters,
         theta_of,
         params_of,
+        space=_space(
+            1 + size,
+            [(parameters[name], params[names.index(name)]) for name in held],
+            one_shape,
+        ),
     )
 
 

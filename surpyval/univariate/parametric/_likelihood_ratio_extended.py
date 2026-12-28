@@ -50,6 +50,10 @@ from surpyval._likelihood_ratio.search import LRCoord as _LRCoord
 from surpyval._likelihood_ratio.search import LRPath as _LRPath
 from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
+from surpyval.univariate.parametric._at_many import (
+    at_many,
+    gives_many_at_once,
+)
 from surpyval.univariate.parametric._lr_other_fit import ByPlace, further_side
 from surpyval.univariate.parametric._lr_share_start import ShareStartSearch
 from surpyval.utils.no_maximum import state_of_checks
@@ -412,6 +416,59 @@ class _QuickLikelihood:
                 ll = ll + (onp.sum(n * log_ff) + n.sum() * onp.log(p))
         return ll
 
+    def many(
+        self, core: npt.NDArray, gamma: npt.NDArray, p: npt.NDArray
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The log-likelihood at each of many: a row of ``core``, and a row
+        of the one column of ``gamma`` and ``p``, for each; and which are
+        known (``at_many``). The others are to be asked for alone: those that
+        this gives ``None`` for, and any whose survival has few digits
+        left."""
+        params = tuple(core[:, [j]] for j in range(core.shape[1]))
+        known = onp.isfinite(core).all(axis=1)
+        known &= (self.low < self.first - gamma)[:, 0]
+        known &= (self.last - gamma < self.high)[:, 0]
+        if not known.all():
+            out, inside = onp.full(len(known), onp.nan), known.copy()
+            if known.any():
+                out[known], inside[known] = self.many(
+                    core[known], gamma[known], p[known]
+                )
+            return out, inside
+        whole = (p == 1)[:, 0]
+        ll: Any = 0
+
+        def value(name: str, x: npt.NDArray) -> npt.NDArray:
+            nonlocal known
+            (found,), ordinary = at_many(self.dist, (name,), x, params)
+            known = known & ordinary
+            return found
+
+        with onp.errstate(all="ignore"):
+            if self.exact is not None:
+                x, n = self.exact
+                total = (n * value("log_df", x - gamma)).sum(axis=-1)
+                ll = total + 0 + onp.sum(n) * onp.log(p - 0.0)[:, 0]
+            if self.right is not None:
+                x, n = self.right
+                if whole.all():
+                    log_sf = value("log_sf", self._held(x - gamma))
+                    ll = ll + onp.sum(n * (onp.log1p(-0.0) + log_sf), axis=-1)
+                else:
+                    alive = (
+                        1
+                        - 0.0
+                        - (p - 0.0) * value("ff", self._held(x - gamma))
+                    )
+                    known &= ~whole & (alive >= FEW_DIGITS).all(axis=1)
+                    ll = ll + onp.sum(n * onp.log(alive), axis=-1)
+            if self.left is not None:
+                x, n = self.left
+                log_ff = value("log_ff", self._held(x - gamma))
+                more = n.sum() * onp.log(p)[:, 0]
+                ll = ll + (onp.sum(n * log_ff, axis=-1) + more)
+        return ll, known
+
     def _log_alive(
         self, alive: npt.NDArray, x: npt.NDArray, core: npt.NDArray, p: Any
     ) -> npt.NDArray:
@@ -471,17 +528,41 @@ class ExtendedProblem(LikelihoodProblem):
             self._share_guarded = self.__dict__.get("_share_guarded", 0) + 1
         return nll
 
-    def _neg_ll_at(
-        self, core: npt.NDArray, gamma: Any, p: Any, f0: Any
-    ) -> float:
-        """The model's own negative log-likelihood."""
+    def _quickly(self) -> _QuickLikelihood | None:
+        """The model's ``_QuickLikelihood``, kept for its data."""
         e = self.searches
         kept = self.__dict__.get("_quick")
         if kept is None or kept[0] is not e.surv_data:
             kept = (e.surv_data, _QuickLikelihood.of(e))
             self._quick = kept
-        if kept[1] is not None:
-            ll = kept[1](core, gamma, p)
+        return kept[1]
+
+    def gives_many(self) -> bool:
+        e = self.searches
+        return (
+            e._lr_entries() is None
+            and gives_many_at_once(e.dist)
+            and self._quickly() is not None
+        )
+
+    def neg_ll_many(self, thetas: npt.NDArray) -> list[float | None]:
+        e, quick = self.searches, self._quickly()
+        assert quick is not None
+        alike = onp.ones((len(thetas), 1))
+        gamma, p = (
+            alone * alike if idx is None else thetas[:, [idx]]
+            for idx, alone in ((e._gamma_idx, 0.0), (e._p_idx, 1.0))
+        )
+        ll, known = quick.many(thetas[:, list(e._core_idx)], gamma, p)
+        return [float(-v) if ok else None for v, ok in zip(ll, known)]
+
+    def _neg_ll_at(
+        self, core: npt.NDArray, gamma: Any, p: Any, f0: Any
+    ) -> float:
+        """The model's own negative log-likelihood."""
+        e, quick = self.searches, self._quickly()
+        if quick is not None:
+            ll = quick(core, gamma, p)
             if ll is not None:
                 return float(-ll)
         return float(
