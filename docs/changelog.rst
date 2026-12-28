@@ -838,6 +838,10 @@ v0.37 (unreleased)
 - A frailty fit to very large groups that entered late could stop far from the best point,
   less likely than the model without a frailty. It is now compared with that model and goes
   on from it where that is better (#2368).
+- A frailty fit with late entry could stop with "The fit did not converge: the
+  log-likelihood is not finite", where the likelihood has no highest point or none was
+  found: it was taken for infinite at an extreme scale. It now ends, and says "no finite
+  maximum" or "unverified", with a warning.
 - **A frailty fit is proven to be the best one** (``"verified"``, no other parameters better
   by more than 1e-6) for a gamma frailty with a Weibull or an Exponential baseline and up to
   400 rows, and for a ``CoxFrailty`` where no frailty is best; for other laws, units
