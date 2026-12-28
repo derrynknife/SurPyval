@@ -1045,6 +1045,9 @@ v0.37 (unreleased)
   of powers of ten apart: the chance to have failed by then was taken as 0. Estimates and
   log-likelihoods change on such data only, and fits that were ``"unverified"`` there can
   now be ``"verified"`` (#2499).
+- The lower likelihood-ratio bound on ``lfp_p``, of a fit with an offset that ran far below
+  its data, could stop short, also where the estimate is 1: 0.77 in place of 0.67 on 28
+  failures and 11 running units, on some processors.
 - ``DestructiveDegradation`` with a Weibull, LogLogistic, Gamma or InverseGaussian response
   that falls along a straight line gave no usable life: the quantiles, the mean and the
   draws were ``inf``, or refused for the InverseGaussian, and bootstrap bounds ``nan`` or
