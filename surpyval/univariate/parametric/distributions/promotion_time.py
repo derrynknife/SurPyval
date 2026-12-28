@@ -43,6 +43,12 @@ _TAKES = (
 #: the others have no functions at 50 digits.
 _AT_50_DIGITS = ("Weibull", "Gamma")
 
+#: The most looks that one end of a likelihood-ratio interval may take for it:
+#: at the likelihood far from the estimate, and at the one at 50 digits. The
+#: ends it finds took up to 6,832 and 400 on some 40 data sets; those of an
+#: end that is infinite either way went past 160,000.
+LR_FAR_LOOKS = (15_000, 1_500)
+
 #: The shares that fail that a search may start from.
 _START = (0.02, 0.98)
 
@@ -58,6 +64,7 @@ class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
     """
 
     _counted_after = "all"
+    _LR_FAR_LOOKS = LR_FAR_LOOKS
 
     def __init__(self, distribution: ParametricFitter) -> None:
         name = str(getattr(distribution, "canonical_name", None))
