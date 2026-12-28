@@ -95,9 +95,6 @@ any laws at all.*
 *(b) Let* :math:`y_p` *be such an age,* :math:`\delta` *its distance to the nearest other age, and* :math:`\nu` *the larger of 1 and
 the number* :math:`n_p` *divided by the smallest* :math:`n_j` *of another age. Then* :math:`b \, \delta < \nu + 2.7`.
 
-So with no two failures at the same age every part has :math:`b \, d < 3.7`, where :math:`d` is the smallest gap between two
-log ages. The number of units is not in it.
-
 *Proof.* (a) The slope along :math:`\log b` with :math:`a` held is :math:`\sum n_i r_i g(z_i) = 0` with :math:`g(z) = 1 + z - z
 e^z`. (It is :eq:`mixturn` plus :math:`z_p` times :eq:`mixslope`.) :math:`g' = 1 - e^z - z e^z` has the sign of :math:`-z`, so
 :math:`g` rises up to :math:`g(0) = 1` and falls after it. It is below 0 at -1.35 and at 0.8066, hence outside of these two.
@@ -136,6 +133,9 @@ as :math:`h_j'' = -(1 + u_j) - t_j^2 x_j`. By :eq:`mixsmall`, :math:`B_j > u_j -
   - 2.7` that is more than :math:`9.1 t - 2 t + 1.7 - (0.15 + 0.11 \, t) > 0`.
 
 As :math:`r_p \le 1`, the second derivative along the turn is above 0. So the point is no peak. :math:`\blacksquare`
+
+By (b), with no two failures at the same age every part has :math:`b \, d < 3.7`, where :math:`d` is the smallest gap between two
+log ages. The number of units is not in it.
 
 What the theorem says of a runaway: on the way from a peak to a part shrunk onto one failure the likelihood
 goes through a pass, and beyond the shape of the theorem it can only rise along the turn once it is level.
