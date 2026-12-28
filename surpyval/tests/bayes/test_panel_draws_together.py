@@ -15,6 +15,7 @@ from surpyval.multistate import (
     _draws,
     parametric_panel,
 )
+from surpyval.multistate._bounds import rebuild
 from surpyval.multistate.panel_bayes import PanelTarget
 from surpyval.utils.aliases import is_own
 
@@ -265,6 +266,31 @@ def test_a_users_own_law(monkeypatch):
     assert np.isneginf(compared(target, theta)).sum() == 1
 
 
+@pytest.mark.parametrize("value", [np.inf, np.nan])
+def test_a_law_without_a_finite_hazard_at_a_time(monkeypatch, value):
+    """No likelihood for the draw that has none at an exact time."""
+    target = target_of(
+        ONE_WAY, [EXP, EXP, _Mine("Weibull")], timed=True, units=30
+    )
+    theta = spread(target, 5, 0.1)
+    pdata = target.lik.pdata
+    at = pdata.x[(pdata.kind == 2) & (pdata.x > 0)]
+    alphas = theta[:, target.names.index("worn -> dead: alpha")]
+    real = _Mine.hf
+
+    def hf(self, x, alpha, beta):
+        out = real(self, x, alpha, beta)
+        return np.where(np.isin(x, at) & (alpha == alphas[2]), value, out)
+
+    monkeypatch.setattr(_Mine, "hf", hf)
+    want = compared(target, theta)
+    np.testing.assert_array_equal(np.isneginf(want), np.arange(5) == 2)
+    many = [rebuild(target.mle._models(), row) for row in theta]
+    with np.errstate(all="ignore"):
+        lost = np.isnan(target.lik.neg_ll_of(many))
+    np.testing.assert_array_equal(lost, np.isnan(value) & np.isneginf(want))
+
+
 def test_the_reset_clock_is_as_it_was(monkeypatch):
     target = target_of(ONE_WAY, [EXP] * 3, clock="reset", units=8)
     monkeypatch.setattr(
@@ -302,7 +328,17 @@ def test_a_fit(monkeypatch, Z):
             **data, **{kind: dict(zip(ONE_WAY, laws))}, priors=priors
         )
 
+    rows = []
+    real = PanelTarget.log_lik_of_draws
+    monkeypatch.setattr(
+        PanelTarget,
+        "log_lik_of_draws",
+        lambda self, t: rows.append(len(t)) or real(self, t),
+    )
     new = fit()
+    # (the curvature's points, the peak and the two sets of draws)
+    size = PanelTarget.laplace_draws
+    assert rows.count(size) == 2 and rows[0] > 1 and 1 in rows
     monkeypatch.setattr(
         PanelTarget, "log_lik_of_draws", lambda self, t: self.log_lik(t)
     )
