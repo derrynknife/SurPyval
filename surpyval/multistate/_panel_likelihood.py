@@ -497,6 +497,7 @@ class ForwardPanelLikelihood:
                     self.frm,
                     self.to,
                     K,
+                    fitting=True,
                 )
         else:
             steps = np.zeros((0, K, K))

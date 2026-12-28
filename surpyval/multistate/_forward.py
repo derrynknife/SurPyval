@@ -199,7 +199,8 @@ def _step(
     r1 = _checked(cumhaz, c - _GAUSS * d, True)
     r2 = _checked(cumhaz, c + _GAUSS * d, True)
     signed = is_signed(cumhaz)
-    return _step_values(d, r1, r2, Ha, Hb, frm, to, k, signed)
+    fitting = getattr(cumhaz, "fitting", False)
+    return _step_values(d, r1, r2, Ha, Hb, frm, to, k, signed, fitting)
 
 
 def gauss_points(
@@ -222,16 +223,25 @@ def _step_values(
     to: npt.NDArray,
     k: int,
     signed: bool = False,
+    fitting: bool = False,
 ) -> npt.NDArray:
     """:func:`_step` from the hazards ``r1``, ``r2`` at the
-    :func:`gauss_points` of intervals of lengths ``d``."""
+    :func:`gauss_points` of intervals of lengths ``d``.
+
+    Where a cumulative hazard is past the largest number at both ends its
+    increment is not a number: a prediction is ``nan`` there, and says so. In
+    a likelihood (``fitting``) it is taken from the hazards: the units have
+    left long before, and what is seen of the others has a chance."""
     q1 = _generators(r1, frm, to, k, np.inf, signed)
     q2 = _generators(r2, frm, to, k, np.inf, signed)
     # (P' = P Q multiplies on the right, so the commutator is [Q(c1),
     # Q(c2)], the transpose of the usual Y' = A Y's [A(c2), A(c1)])
     with np.errstate(over="ignore", invalid="ignore"):
-        # (past the largest number the increment is nan, and said so)
-        omega = _generators(Hb - Ha, frm, to, k, signed=signed)
+        dH = Hb - Ha
+        if fitting:
+            past = np.isposinf(Ha) & np.isposinf(Hb)
+            dH = np.where(past, 0.5 * d[:, None] * (r1 + r2), dH)
+        omega = _generators(dH, frm, to, k, signed=signed)
         comm = (_MAGNUS * d**2)[:, None, None] * (q1 @ q2 - q2 @ q1)
         # (its rows sum to 0, but for rounding: where the hazards are so large
         # that this is all there is of it, or past the largest number, it is
