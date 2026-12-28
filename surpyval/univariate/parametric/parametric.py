@@ -57,9 +57,8 @@ from surpyval.utils.linalg import (
 )
 from surpyval.utils.no_maximum import (  # noqa: F401 (re-exported)
     MAXIMUM_STATES,
-    NONE_FINITE_NOTE,
-    UNVERIFIED_NOTE,
     gap_entry,
+    maximum_line,
     restored_gap,
     restored_maximum,
 )
@@ -741,8 +740,6 @@ _MAXIMUM_NOTES = {
         "estimates,"
         "\n                      and nothing is wrong with your data."
     ),
-    "unverified": UNVERIFIED_NOTE,
-    "no finite maximum": NONE_FINITE_NOTE,
 }
 
 #: Added where maximum product of spacings, whose objective has a highest
@@ -2576,6 +2573,8 @@ class Parametric(
                 maximum = "no highest point"
             if maximum in _MAXIMUM_NOTES:
                 out += f"\nMaximum             : {_MAXIMUM_NOTES[maximum]}"
+            else:
+                out += maximum_line(self)
             if self._no_highest_point and not (self.lfp or self.zi):
                 out += _MPS_HAS_ONE
             data_line = self._data_repr()

@@ -67,8 +67,12 @@ F = TypeVar("F", bound=Callable[..., Any])
 #:   law, which the fit warns of (:func:`warn_local_maximum`).
 #: - ``"unverified"``: the search did not end at a point that passes the
 #:   checks, and the fit warned so (:func:`warn_unverified`).
-#: - ``"no finite maximum"``: the likelihood has none on these data, and
-#:   the fit warned so (:func:`warn_no_maximum`).
+#: - ``"no finite maximum"``: the search came to none, as a parameter runs
+#:   off to a limit of its range, and the fit warned so
+#:   (:func:`warn_no_maximum`). Where the model's ``maximum_exists`` is
+#:   ``False`` the likelihood has none on these data. Where it is ``None``
+#:   that is not known: the fit is at a limit, and whether other parameters
+#:   are better is not known. (Where it is ``True`` there is one, elsewhere.)
 #: - ``"not applicable"``: the parameters do not come from maximising a
 #:   likelihood.
 #:
@@ -115,23 +119,38 @@ UNVERIFIED_NOTE = (
     "check the fit (see the warning raised by fit)"
 )
 
-#: What a printout says of a fit whose likelihood has no finite maximum.
-NONE_FINITE_NOTE = (
-    "none finite -- a parameter runs off to a limit of its range; "
-    "the values are where the search stopped"
-)
+#: What a printout says of a fit that has ``"no finite maximum"``, by the
+#: model's ``maximum_exists``.
+RAN_OFF_NOTES = {
+    False: (
+        "none finite -- a parameter runs off to a limit of its range; "
+        "the values are where the search stopped"
+    ),
+    None: (
+        "none found -- a parameter runs off to a limit of its range; "
+        "whether other parameters are better is not known; "
+        "the values are where the search stopped"
+    ),
+    True: (
+        "none found -- a parameter runs off to a limit of its range, but "
+        "there is a best answer elsewhere; "
+        "the values are where the search stopped"
+    ),
+}
 
 
 def maximum_line(model: Any) -> str:
     """The line of the printout of ``model`` for a fit that is
     ``"unverified"`` or has ``"no finite maximum"``, after a line break;
     nothing for any other."""
-    notes = {
-        "unverified": UNVERIFIED_NOTE,
-        "no finite maximum": NONE_FINITE_NOTE,
-    }
-    note = notes.get(getattr(model, "maximum", ""))
-    return "" if note is None else f"\nMaximum             : {note}"
+    state = getattr(model, "maximum", None)
+    if state == "unverified":
+        note = UNVERIFIED_NOTE
+    elif state == "no finite maximum":
+        note = RAN_OFF_NOTES[getattr(model, "maximum_exists", None)]
+    else:
+        return ""
+    return f"\nMaximum             : {note}"
 
 
 #: What is said of an answer that the checks at it take for a maximum,
