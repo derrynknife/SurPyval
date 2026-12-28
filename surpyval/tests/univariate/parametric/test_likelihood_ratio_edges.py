@@ -1043,7 +1043,7 @@ def _limit_and_crit(searches, alpha_ci, bound):
     return fit, theirs, crit - d
 
 
-def test_an_offset_band_reaches_the_limit_model():
+def test_an_offset_band_reaches_the_limit_model(monkeypatch):
     # An offset LogNormal tends to the Normal as its offset runs to minus
     # infinity (sigma -> 0, mu -> infinity), and members as near it as any
     # are in the region where its deviance is below the critical value.
@@ -1051,12 +1051,19 @@ def test_an_offset_band_reaches_the_limit_model():
     # stalled: the 99% Hf(6) upper bound was 0.2039, or 0.1016 with a
     # change of one ulp in the critical value. It is the Normal's own
     # bound over its part of the region, and so is the Hf(13) lower one.
+    def asked(model):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return model.cb([6.0, 13.0], on="Hf", alpha_ci=0.01, method="lr")
+
+    shown = asked(_fresh("LogNormal[offset]"))
+    # (the searches' band, without the bounds that are shown to be it)
+    monkeypatch.setattr(_offset_bounds, "offset_bounds", lambda _: None)
     model = _fresh("LogNormal[offset]")
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        band = model.cb(
-            [6.0, 13.0], on="Hf", alpha_ci=0.01, bound="two-sided", method="lr"
-        )
+    band = asked(model)
+    np.testing.assert_allclose(
+        shown, band, rtol=0, atol=1e-7 * np.ptp(band, axis=1).min()
+    )
     searches = model._lr_extended()
     fit, theirs, crit = _limit_and_crit(searches, 0.01, "two-sided")
     assert fit.model.dist.name == "Normal"
