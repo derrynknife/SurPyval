@@ -561,9 +561,8 @@ v0.37 (unreleased)
 - **Likelihood-ratio bounds of the frailty models of recurrent events are faster**: about
   twice with a nested or a log-normal frailty and for a ``JointFrailty``, and three to seven
   times for a ``CauseSpecificFrailty``. A few bounds of a ``JointFrailty`` move outwards, by
-  up to 4e-5 of their size, towards the true end; no other moved in our trials (#2521).
-  twice with a nested frailty, and three to seven times for a ``CauseSpecificFrailty``. The
-  bounds do not change, but for rounding (#2521).
+  up to 4e-5 of their size, towards the true end; the others do not change, but for
+  rounding (#2521).
 - **A Gompertz can have two peaks, and a fit that stopped on the lower one goes on to the
   higher**, where a best fit is known to exist. ``Gompertz.fit([0.8, 0.98, 1.09, 1.28, 1.96,
   5.64], c=[0, -1, 1, 1, 1, -1], n=[1, 37, 3, 30, 57, 14])`` gave a shape of -0.094 and a
