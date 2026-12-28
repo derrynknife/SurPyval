@@ -18,11 +18,11 @@ from surpyval.utils.weights import mean_weight
 
 from ._maximum_exists import read_data
 from ._other_peaks import OtherPeak
-from .fitters import _solved_peaks
+from .fitters import solved_peaks
 from .fitters._one_curve import others, peaks_of
 from .fitters._truncated_maximum import windows_prove_none
 from .fitters.direct_shape import DIRECT, Solved
-from .fitters.mle import LaterResult, _by_rows_that_tell, _without_a_search
+from .fitters.mle import LaterResult, by_rows_that_tell, without_a_search
 
 #: What was shown, for a fit with this negative log-likelihood
 Told = Callable[[float], str]
@@ -92,20 +92,20 @@ def solved_fit(
             # (the line is worked out, and its offset searched for)
             refuse_a_search(dist, how, None)
         return None, None
-    with np.errstate(all="ignore"), _by_rows_that_tell(model):
+    with np.errstate(all="ignore"), by_rows_that_tell(model):
         data = model.surv_data
-        if not fixed and _without_a_search(model) is not None:
+        if not fixed and without_a_search(model) is not None:
             return None, None
         if any(options) or model.hr != 1 or fixed:
             refuse_a_search(dist, "MLE", None)
-        if type(dist).__name__ in _solved_peaks.FAMILIES:
+        if type(dist).__name__ in solved_peaks.FAMILIES:
             for proof in (windows_prove_none, read_data):
                 answer = proof(dist, data)
                 if answer is not None and answer.refusal is not None:
                     return None, None
-            if _solved_peaks.ages_hidden(dist, data):
+            if solved_peaks.ages_hidden(dist, data):
                 raise ValueError(_TOO_CLOSE)
-        found = _solved_peaks.solve(dist, data)
+        found = solved_peaks.solve(dist, data)
         if found is None:
             refuse_a_search(dist, "MLE", None)
         results = _as_results(model, data, found, start)
@@ -135,9 +135,9 @@ def _as_results(
     if not found.exists:
         return None
     dist, best = model.dist, found.best[0]
-    curve = _solved_peaks.solvable(dist, data)
+    curve = solved_peaks.solvable(dist, data)
     assert curve is not None
-    covariance = _solved_peaks.covariance_at(curve, best.b)
+    covariance = solved_peaks.covariance_at(curve, best.b)
 
     def level(params: Any) -> float:
         return -float(dist._neg_ll_func(data, *params, 0.0, 0.0, 1.0, hr=1.0))

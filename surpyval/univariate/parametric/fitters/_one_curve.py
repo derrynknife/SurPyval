@@ -111,7 +111,7 @@ class Curve(NamedTuple):
     turned: bool
     family: str
     #: Whether every number is worked out row by row, so that none is lost in
-    #: a difference of two sums: for :mod:`._solved_peaks`
+    #: a difference of two sums: for :mod:`.solved_peaks`
     by_rows: bool = False
 
 

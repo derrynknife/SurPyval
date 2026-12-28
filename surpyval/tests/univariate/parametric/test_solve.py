@@ -12,7 +12,7 @@ from surpyval.univariate.parametric import _existence, _solve
 from surpyval.univariate.parametric._existence import curve_check
 from surpyval.univariate.parametric.fitters import _curve_ceiling as ceiling
 from surpyval.univariate.parametric.fitters import _one_curve
-from surpyval.univariate.parametric.fitters import _solved_peaks as peaks
+from surpyval.univariate.parametric.fitters import solved_peaks as peaks
 from surpyval.univariate.parametric.fitters.direct_shape import DIRECT
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 

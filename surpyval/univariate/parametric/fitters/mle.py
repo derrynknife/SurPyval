@@ -3294,6 +3294,9 @@ def _mle(model: "Parametric") -> Any:
     return results
 
 
+#: For ``fit(..., solve=True)`` (``_solve``)
+without_a_search, by_rows_that_tell = _without_a_search, _by_rows_that_tell
+
 # Temporary aliases for the names these helpers had before they became
 # public. Remove them once the open branches that import the old names have
 # landed.

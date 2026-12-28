@@ -5,7 +5,7 @@ import warnings
 from samples import THREE, data, scales
 
 import surpyval as sp
-from surpyval.univariate.parametric.fitters._solved_peaks import solve
+from surpyval.univariate.parametric.fitters.solved_peaks import solve
 
 warnings.simplefilter("ignore")
 for name, rows in (

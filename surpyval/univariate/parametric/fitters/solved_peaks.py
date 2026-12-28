@@ -386,7 +386,7 @@ def solve(
     Failures seen in windows that end:
 
     >>> from surpyval import SurpyvalData, Weibull
-    >>> from surpyval.univariate.parametric.fitters._solved_peaks import solve
+    >>> from surpyval.univariate.parametric.fitters.solved_peaks import solve
     >>> data = SurpyvalData([4, 7, 9, 12, 15], c=[0, -1, 0, 0, 0], tr=20)
     >>> found = solve(Weibull, data)
     >>> found.best[0].params.round(3).tolist(), found.gap < 1e-6

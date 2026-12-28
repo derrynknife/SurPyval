@@ -3,7 +3,7 @@
 For `docs/proofs/solved_many_peaks.rst`. Nothing in the proofs rests on these.
 
 - The method is `fit(..., solve=True)`:
-  `surpyval/univariate/parametric/fitters/_solved_peaks.py`.
+  `surpyval/univariate/parametric/fitters/solved_peaks.py`.
 - `examples.py`: the table of the page.
 - `samples.py`, `compare.py`: random data, and the method beside the fit that
   the package has.

@@ -1057,7 +1057,7 @@ on = "failures and right censored rows, with left truncation (GumbelLEV: failure
 on_request = "any"
 where = [
     "univariate/parametric/fitters/_curve_ceiling.py",
-    "univariate/parametric/fitters/_solved_peaks.py",
+    "univariate/parametric/fitters/solved_peaks.py",
     "univariate/parametric/fitters/direct_shape.py",
     "univariate/parametric/fitters/_truncated_maximum.py",
     "univariate/parametric/fitters/one_peak.py",
