@@ -1176,7 +1176,13 @@ def test_a_chance_held_at_the_last_score_is_no_peak(family):
 def test_one_unit_past_the_scores_leaves_the_fit_to_the_others(family, entry):
     """One unit of 61 still running at a cumulative hazard of 1e12 or 1e13
     of the margin given: next to it, the others' likelihood keeps its digits
-    and theta moves from where its search began."""
+    and theta moves from where its search began.
+
+    With an entry past the last score (16, a hazard of 1.1e12) what the row
+    says is worked out, and for a Gumbel or a Gaussian outweighs the sixty: so
+    long a life beside an ordinary one is e^(1e13 (theta - 1)) or e^(1e13
+    rho^2 / 2) times less likely than with no dependence. The Clayton and the
+    Frank have none that far out."""
     margins = [sp.Weibull.from_params(p) for p in ([10.0, 2.0], [1.0, 10.0])]
     x = Clayton.from_params([1.5], margins).random(60, random_state=3)
     x = np.vstack([x, [8.0, 16.0 if entry < 0 else 20.0]])
@@ -1189,7 +1195,10 @@ def test_one_unit_past_the_scores_leaves_the_fit_to_the_others(family, entry):
         model = family.fit(x, c=c, t=t, margins=margins)
         ordinary = family.fit(x[:-1], margins=margins)
     tau, others = model.kendall_tau(), ordinary.kendall_tau()
-    assert 0.1 < tau < others + 0.1
+    if entry == 16.0 and family in (Gumbel, Gaussian):
+        assert abs(tau) < 1e-4
+    else:
+        assert 0.1 < tau < others + 0.1
 
 
 @pytest.mark.parametrize("entry, end", [(15.0, 20.0), (1e35, 1e40)])
