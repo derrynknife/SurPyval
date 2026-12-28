@@ -44,10 +44,12 @@ from surpyval.utils.surpyval_data import (
 )
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.weights import as_weighted
 
 from ._fit_inputs import FitInputsMixin, normalise_how
 from ._other_peaks import other_peaks_of, warn_of_a_near_one
 from ._start_stop import joined_rows
+from ._weighted import searched_neg_ll
 from .fitters import bounds_convert
 from .fitters._truncated_maximum import far_out, likelihood_at
 from .fitters.closed_form import closed_form_results
@@ -259,6 +261,12 @@ class _BestExists:
 
             for name in ("params", "gamma", "lfp_p", "f0", "_neg_ll"):
                 setattr(self.model, name, self.results[name])
+            # (a model's own is with the weights as given, the search's with
+            # their mean taken out, and what is asked takes it out itself)
+            data = self.model.surv_data
+            self.model._neg_ll = as_weighted(
+                self.model._neg_ll, data.n, data.w
+            )
             try:
                 self.answer = asked(self.model, "likelihood").exists is True
             except (ValueError, ArithmeticError):
@@ -1539,7 +1547,7 @@ turnbull_estimator, hr
                     other = fit(init=[*before, *start, *after])
                 except (ValueError, ArithmeticError):
                     continue
-                ended = height(other.params, other._neg_ll)
+                ended = height(other.params, searched_neg_ll(other))
                 if ended > best:
                     best, found = ended, other
                     at = [other.gamma] * offset + [*other.params]
@@ -1769,7 +1777,7 @@ turnbull_estimator, hr
         warn_local_maximum(
             f"the {self.name} likelihood is higher in its limit as the "
             f"offset runs to minus infinity, a {name}, which no {self.name} "
-            f"reaches (log-likelihood {-limit._neg_ll:.7g} against "
+            f"reaches (log-likelihood {-searched_neg_ll(limit):.7g} against "
             f"{-results['_neg_ll']:.7g})",
             "The standard errors and the Wald bounds describe the "
             "likelihood around the reported parameters only, and a "

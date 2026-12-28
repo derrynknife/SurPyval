@@ -195,3 +195,83 @@ def test_no_answer_is_at_odds_with_the_fit(seed):
             if model.maximum == "verified":
                 assert exists is True, (x, c)
     assert asked > 20
+
+
+@pytest.mark.parametrize(
+    "dist, data",
+    [
+        # towards a Geometric, which no BetaGeometric reaches
+        (sp.BetaGeometric, dict(x=[14, 3, 7, 8, 10])),
+        # no unit is known to have failed between two ages
+        (sp.InverseGaussian, dict(x=[2, 1, 4], c=[-1, 1, 1])),
+        (sp.Gamma, dict(x=X, c=[0, 0, 1, 0, 1])),
+        (sp.LogLogistic, dict(x=X, tl=[0, 0, 5, 5, 6])),
+    ],
+)
+def test_what_a_fit_says_does_not_hang_on_the_scale_of_the_weights(dist, data):
+    """With a mean weight above 1 a search that ran to a limit was taken to
+    be above it: "There is a best answer", which there is not."""
+    size = len(data["x"])
+    w, said = np.linspace(0.8, 1.2, size), []
+    for scale in (0.5, 1.0, 3.0):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            model = dist.fit(**data, w=scale * w)
+        texts = [str(v.message) for v in caught]
+        assert not any("There is a best answer" in text for text in texts)
+        ran_off = any("No finite maximum" in text for text in texts)
+        assert ran_off is (model.maximum == "no finite maximum")
+        said.append((model.maximum, model.maximum_exists))
+    assert said[0] == said[1] == said[2]
+
+
+_DRAWN = np.random.default_rng(3).lognormal(1, 1, 60)
+
+
+@pytest.mark.parametrize(
+    "dist, data",
+    [
+        # (each is compared with a limit of its family, a fit of its own)
+        (
+            sp.BetaGeometric,
+            dict(x=[1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 5, 6, 9, 14, 21, 40]),
+        ),
+        (sp.LogNormal, dict(x=_DRAWN[:20], offset=True)),
+        (sp.GeneralizedGamma, dict(x=_DRAWN[:30], offset=True)),
+        (sp.GeneralizedF, dict(x=_DRAWN)),
+        (
+            sp.Weibull,
+            dict(
+                x=[8.3, 6.7, 23.5, 8.6, 18.8, 14.6, 3.2, 10.2, 8.3],
+                c=[1, 1, 1, 0, 0, 0, 0, -1, -1],
+                tl=[5.71, 1.13, 3.43, 5.04, 5.27, 7.8, 2.12, 3.34, 3.22],
+                offset=True,
+            ),
+        ),
+    ],
+)
+def test_a_limit_is_compared_on_the_scale_of_the_search(dist, data):
+    """A limit of the family, a finished fit, states its log-likelihood with
+    the weights as given, and the search has them at a mean of 1: with weights
+    of 0.5 each "a higher limit" was found that is not higher."""
+    said = []
+    for scale in (None, 0.5, 3.0):
+        w = None if scale is None else np.full(len(data["x"]), scale)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            model = dist.fit(**data, w=w)
+        texts = [str(v.message).split(" (")[0] for v in caught]
+        said.append((model.maximum, [t for t in texts if "maximum" in t]))
+    assert said[0] == said[1] == said[2]
+
+
+def test_the_limit_of_a_negative_binomial_has_the_weights():
+    """Its Poisson was fitted to the rows without them."""
+    x = [7, 4, 5, 4, 2, 3, 8, 1, 5, 8, 6, 3, 11, 4, 6, 2, 6, 4, 3, 11]
+    c = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]
+    w = np.array([2, 3, 1, 2, 3, 2, 2, 2, 3, 1, 1, 1, 3, 1, 1, 3, 3, 3, 2, 3])
+    said = [
+        sp.NegativeBinomial.fit(x, c=c, **given).maximum
+        for given in (dict(n=w), dict(w=w), dict(w=0.4 * w))
+    ]
+    assert said == ["not proven"] * 3
