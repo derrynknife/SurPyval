@@ -143,6 +143,32 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 - Any other distribution, and the other families of Theorem 8 of `counting_peaks.rst`.
 - Parts (c) and (d) of Theorem 1 of `counting_peaks.rst` and of `ph_one_curve.rst`: the slopes of the curve, and when a top is a peak.
 
+## The solved Logistic and LogLogistic
+
+The theorems of `docs/proofs/logistic_solved.rst`. The rows are of the four kinds (failed at a known age, still running, failed by an age, failed between two), in any number, each with a count or weight above 0 and any finite number of covariates, none included. No row has a late entry or a right truncation. The likelihood is the
+product of the chances of the rows under the Logistic (the density for a known age), `logisLik` in `LogisticSolved.lean`; that of the LogLogistic is `loglogisLik` in `LogisticAges.lean`.
+
+| The page | In one sentence | Theorem | File |
+| --- | --- | --- | --- |
+| **Lemma 1** | Minus the log-likelihood is, but for a number, a sum of convex functions of one number each, with their slopes and second slopes. | `lineLogLik_eq`, `row_log` | `LogisticSolved.lean`, `LogisticConvex.lean` |
+| **Theorem 1** | In the numbers of the line, `1 / σ`, `-μ / σ` and the coefficients, the log-likelihood is concave; strictly if the rows determine the unknowns. | `lineLogLik_concave`, `lineLogLik_strictConcave` | `LogisticSolved.lean` |
+| | So there is one best answer at most, and no other place where the slope is 0. | `logistic_one_best`, `logistic_flat_best` | |
+| **Theorem 2 (a)** | With a failure at a known age or between two there is a best answer exactly if no direction, but 0, with `b` not falling agrees with every row. | `logistic_best_iff` | |
+| **Theorem 2 (b)** | For units that were only looked at the log-likelihood is concave for every `b`; there is a best answer exactly if no direction agrees with every row and the one highest place of all has `b > 0`. | `lookedLik_concave`, `looked_highest`, `logistic_best_iff_looked` | |
+| Theorem 2 without covariates | (a) there is a best answer exactly if no one age explains every row; (b) there is a best answer, and one only, exactly if no one age explains every row and the units found failed were found at a later age, on average, than those still running were seen. | `logistic_plain_iff`, `logistic_plain_iff_looked` | `LogisticAges.lean` |
+| **Theorem 3**, Newton's steps | The halving ends at every step, and from any start with `b > 0` the steps go to the best answer, if there is one and the rows determine the unknowns. | `Looks.halving_ends`, `logistic_newton`, `loglogistic_newton` | `LogisticNewton.lean` |
+| **Lemma 2** | At `θ + h` the second slope is, in every direction, at least `e^(-M |h|)` times what it is at `θ`. | `Looks.bend_slow` | `LogisticLook.lean` |
+| **Theorem 4**, one look | If the matrix of second slopes is positive definite and `u = λ M ≤ 1/2`, there is a best answer, one only; the log-likelihood is below its by at most `(u + (1 - u) log(1 - u)) / u² · λ²`; and it is at most `-log(1 - u) / M` away. | `logistic_verified`, `loglogistic_verified` | `LogisticVerified.lean` |
+| | That bound is at most `1.23 λ² / 2`; and `g` and `H` are the slopes and second slopes of minus the log-likelihood. | `verified_simple`, `lineLogLik_slopes` | |
+| the LogLogistic | Its best answer is that of the Logistic on the logs of the ages, so all of this holds for it. | `isLoglogisBest_iff`, `loglogistic_one_best`, `loglogistic_best_iff_dir`, `loglogistic_plain_iff`, `loglogistic_plain_iff_looked` | |
+
+In Theorem 4 `M` is any number that is at least each of those that the page takes the largest of (`Covers`), so the largest too.
+
+**What these theorems do not cover.** Late entry and right truncation, which the page leaves out as well; the package's code, and its rounding. Theorem 2 for covariates asks that the rows determine the unknowns, as the page does. Of Theorem 3 its last sentence is not in Lean: that from some step on `s = 1`, and each distance is then at most a constant
+times the square of the one before. The bounds of Lemma 1 on the change of the second slopes are in Lean as what they come to over a whole step (`lookBend_slow`, `gap_slow`), not as bounds on a third slope.
+
+As a check of the definitions, and no part of a proof: on 400 random samples of up to 8 rows of all kinds, without covariates, the likelihood is that of `Logistic` to 1.1e-14, there is a best answer by Theorem 2 exactly where `Logistic.fit` gives one, and at 792 places near a best answer it was within both bounds of Theorem 4.
+
 ## The non-parametric models
 
 The theorems of `docs/proofs/nonparametric.rst`. A rival is always **any probability measure**, never only a curve with steps at the failure ages. The rows, their chances and the likelihood are in
