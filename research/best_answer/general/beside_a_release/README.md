@@ -18,3 +18,6 @@ three quarters of an hour a version for the first two, a quarter for the third.
 
 `results/` has the answers of 0.36, on Python 3.13 and one thread a process:
 unpack each to `full_v036_0`, `ext_v036_0` and `new_v036_0` to compare with.
+
+`./compare_all.sh VERSION RESULTS` does all of it, about 45 minutes, and writes
+what differs to `RESULTS/summary.txt`.
