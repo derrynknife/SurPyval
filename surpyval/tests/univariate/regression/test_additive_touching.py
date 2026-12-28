@@ -338,3 +338,17 @@ def test_open_ends_of_a_baseline_that_is_not_there():
         rate = np.ravel(quietly(model.param_cb, "rate", **ask))
         np.testing.assert_array_equal(shape, [-np.inf, np.inf])
         np.testing.assert_array_equal(rate, [0, np.inf])
+
+
+def test_a_direction_in_which_nothing_moves():
+    """A hazard and a cumulative hazard that read the same of the parameters,
+    at a time before any of the baseline: the direction between them can
+    cancel, and any point of the region is then the furthest."""
+    model, Z = _fit("Weibull", 1)
+    region = lr_search(model, False)._linear().about
+    gone = np.zeros(region.estimate.size)
+    gone[0] = 1e-300
+    assert region._unit(gone[region.free], 3.84) == 0
+    np.testing.assert_array_equal(region.furthest(gone, 3.84), region.estimate)
+    low = np.ravel(quietly(model.cb, 5.0, Z[:1], on="df", method="lr"))[0]
+    assert low == pytest.approx(0.0633479199, rel=1e-8)

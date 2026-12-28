@@ -829,6 +829,9 @@ class LinearRegion:
         if not np.all(np.isfinite(to)):
             return None, False
         about, unit = self.estimate[self.free], self._unit(to, crit)
+        if unit == 0:
+            # (two directions that cancel: it is the same all over the region)
+            return self.estimate, False
         flat = np.zeros((0, to.size))
         found = self._climb(
             lambda v: (float(to @ (v - about)), to, flat), unit, crit, also
