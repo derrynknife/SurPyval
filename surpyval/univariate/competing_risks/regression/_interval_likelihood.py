@@ -1212,6 +1212,10 @@ def fit(
             moved = np.abs(res.x - before) / np.maximum(np.abs(res.x), floor)
             if verdict.maximum not in PASSED_CHECKS or np.max(moved) < 1e-7:
                 break
+        # (one that ran off has moved on since the nodes were set, and a law
+        # that concentrates between them looks likelier than it is)
+        data.adapt(data.full(natural(res.x)))
+        res.fun = float(objective(res.x))
         if res.fun > at_start + 1e-6:
             verdict = _above_its_start(
                 lambda v: data.adapt(data.full(natural(v))),

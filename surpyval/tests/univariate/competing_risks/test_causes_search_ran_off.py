@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from scipy.integrate import quad
 
 import surpyval as sp
 from surpyval.univariate.competing_risks.parametric import (
@@ -61,6 +62,58 @@ def test_a_regression_whose_search_ran_off_comes_back_with_its_warning():
     a = model.models["a"]
     assert a.sf([37000.0], [[-0.24]])[0] > 0.999
     assert a.sf([37100.0], [[-0.24]])[0] < 0.001
+
+
+def test_the_likelihood_reported_is_the_one_at_the_parameters():
+    # Cause c's law runs off, to a shape of 3e4 here, after the nodes of the
+    # windows were set: neg_ll said 27.12, and 29.69 is right at the very
+    # parameters reported.
+    x = [[120.0, 130.0], [30.0, 40.0], [105.10496590751508] * 2]
+    x += [[10.0, 20.0], [67.24104300959008] * 2, [90.0, 100.0]]
+    x = 1000.0 * np.array(x)
+    causes, Z = list("cbabac"), np.array([-1.4, 1.1, -0.95, 0.24, -0.04, 0.08])
+    with collecting_warnings():
+        model = sp.ParametricCompetingRisksRegression.fit(
+            x, Z[:, None], causes, c=[2, 2, 0, 2, 0, 2], model=sp.WeibullAFT
+        )
+    assert model.maximum == "no finite maximum"
+    total = 0.0
+    for (low, high), cause, z in zip(x, causes, Z):
+        # each law by its scale at this covariate and its shape
+        laws = {
+            k: (m.params[0] * np.exp(-m.params[2] * z), m.params[1])
+            for k, m in model.models.items()
+        }
+        scale, shape = laws.pop(cause)
+
+        def others(age, laws=laws):
+            return np.exp(-sum((age / a) ** b for a, b in laws.values()))
+
+        if low == high:
+            H = (low / scale) ** shape
+            chance = shape / low * H * np.exp(-H) * others(low)
+        else:
+            # over the chance to have failed from the cause by an age, which
+            # is exact however steep its law is
+            def integrand(u, others=others, scale=scale, shape=shape):
+                return others(scale * (-np.log1p(-u)) ** (1 / shape))
+
+            with np.errstate(over="ignore"):
+                ends = -np.expm1(-((np.array([low, high]) / scale) ** shape))
+                # (cut where another law is steep)
+                ages = [
+                    a * v ** (1 / b)
+                    for a, b in laws.values()
+                    for v in (1e-4, 0.1, 1.0, 3.0, 10.0, 40.0)
+                ]
+                cuts = -np.expm1(-((np.array(ages) / scale) ** shape))
+            cuts = np.unique(np.clip([*ends, *cuts], *ends))
+            chance = sum(
+                quad(integrand, a, b, limit=200)[0]
+                for a, b in zip(cuts, cuts[1:])
+            )
+        total -= np.log(chance)
+    assert model.neg_ll() == pytest.approx(total, abs=1e-5)
 
 
 def _finish(raw, **told):
