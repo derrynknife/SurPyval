@@ -16,6 +16,12 @@ v0.37 (unreleased)
 - **Three new pages.** :doc:`Proof Record` lists what is proven, argued and open for every
   model; :doc:`When a Fit Has a Solution` says what the data need; and :doc:`Proofs That a
   Fit Has a Solution` has written proofs.
+- **Proofs that a machine has checked.** The proofs about the best answer of a Weibull,
+  many of those for other distributions and Weibull regressions, and most of those for
+  ``KaplanMeier``, ``Turnbull``, ``NelsonAalen``, ``FlemingHarrington`` and the
+  Aalen-Johansen estimate are also written in Lean, a program that checks every step. They
+  are in ``docs/proofs/lean`` of the source repository, and its ``README.md`` says in plain
+  words what each one states.
 - **More regressions are proven to be at the maximum of their likelihood** and say
   ``"verified"`` where they said ``"not proven"``: ``PH(Rayleigh)``, ``AFT(Rayleigh)`` and
   ``PO(LogLogistic)`` with any censoring; ``PH(Gompertz)`` on failures and running units;
