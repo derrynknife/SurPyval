@@ -87,7 +87,7 @@ def test_the_requested_survival_estimator_is_reported():
     q = np.array([0.5, 1.0, 2.0])
 
     km = CompetingRisks.fit(x, e, how="Kaplan-Meier")
-    na = CompetingRisks.fit(x, e)
+    na = CompetingRisks.fit(x, e, how="Nelson-Aalen")
     assert np.allclose(km.sf(q), KaplanMeier.fit(x).sf(q))
     assert np.allclose(na.sf(q), NelsonAalen.fit(x).sf(q))
     assert np.allclose(km.ff(q), 1 - km.sf(q))

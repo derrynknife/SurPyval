@@ -1348,11 +1348,10 @@ class ParametricCompetingRisks(
         were. The data cannot check that (Tsiatis 1975): a cause that
         shares a weakness with the one removed would in truth change too.
 
-        For the non-parametric estimate, the same quantity is
-        ``exp(-sum(cr.Hf(x, k) for k in kept))`` from
-        :class:`~surpyval.univariate.competing_risks.CompetingRisks`, the
-        product of the kept causes' Nelson-Aalen net survivals, under the
-        same assumption.
+        For the non-parametric estimate, the same quantity is the product of
+        the kept causes' net survivals, ``cr.sf(x, k)`` of a
+        :class:`~surpyval.univariate.competing_risks.CompetingRisks`, under
+        the same assumption.
 
         Parameters
         ----------
