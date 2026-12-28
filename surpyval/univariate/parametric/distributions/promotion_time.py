@@ -20,6 +20,8 @@ from surpyval.utils.no_maximum import warn_unverified
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
+from ._mp_limits import mp_exp, mp_log_value
+
 #: The distributions F0 it takes: continuous lifetimes on the positive
 #: half-line that everyone reaches. The Exponential is left out because the
 #: result is a Gompertz (see :func:`PromotionTime`).
@@ -246,6 +248,62 @@ class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
         return np.where(
             small, np.log(theta) + self.latency.log_ff(x, *law), inside
         )
+
+    # -- its likelihood at 50 digits ----------------------------------------
+    # With late entry a search over the other parameters runs far out along
+    # the level stretch where theta and F0's scale grow together, and a walk
+    # to a bound stops at a point that far for a law with no likelihood at 50
+    # digits to check a crossing with: the bound was then given as open.
+    # (These are F0's, so there are none where it has none.)
+    def _lr_at_50_digits(self, data: SurpyvalData) -> bool:
+        """Whether the likelihood-ratio searches use the functions at 50
+        digits on ``data``: with late entry."""
+        tl = getattr(data, "tl", None)
+        return tl is not None and bool(
+            onp.any(onp.asarray(tl, dtype=float) > self.support[0])
+        )
+
+    def _mp_functions(self) -> tuple[Any, Any]:
+        """F0's log density and log CDF at 50 digits, or an
+        ``AttributeError``, which reads as having none."""
+        return self.latency._mp_log_df, self.latency._mp_log_ff
+
+    @property
+    def _mp_log_sf(self) -> Any:
+        _, log_F0 = self._mp_functions()
+
+        def log_sf(x: Any, *params: Any) -> Any:
+            *law, theta = params
+            return mp_log_value(-theta * mp_exp(log_F0(x, *law)))
+
+        return log_sf
+
+    @property
+    def _mp_log_ff(self) -> Any:
+        log_sf = self._mp_log_sf
+
+        def log_ff(x: Any, *params: Any) -> Any:
+            # (in here, as it is optional: the fits read this module's names)
+            from surpyval._likelihood_ratio.precision import mpmath
+
+            return mpmath.log(-mpmath.expm1(log_sf(x, *params)))
+
+        return log_ff
+
+    @property
+    def _mp_log_df(self) -> Any:
+        log_f0, _ = self._mp_functions()
+        log_sf = self._mp_log_sf
+
+        def log_df(x: Any, *params: Any) -> Any:
+            from surpyval._likelihood_ratio.precision import mpmath
+
+            *law, theta = params
+            return mp_log_value(
+                mpmath.log(theta) + log_f0(x, *law) + log_sf(x, *params)
+            )
+
+        return log_df
 
     def _time_at_H(self, H: Any, *params: Any) -> Any:
         """The time at which the cumulative hazard is ``H``: F0's quantile

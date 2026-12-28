@@ -233,7 +233,9 @@ class ParametricProblem(LikelihoodProblem):
         (``precision.parametric_neg_ll``), at the model's offset, where
         the family gives its functions at 50 digits and the model has no
         zero inflation, limited failure proportion or hazard ratio (whose
-        fitted parameters' own searches are ``ExtendedProblem``'s)."""
+        fitted parameters' own searches are ``ExtendedProblem``'s). A
+        family may have them used on some data only
+        (``family._lr_at_50_digits``)."""
         from surpyval._likelihood_ratio.precision import parametric_neg_ll
 
         m = self.model
@@ -242,6 +244,9 @@ class ParametricProblem(LikelihoodProblem):
             or float(m.f0) != 0.0
             or float(m.lfp_p) != 1.0
         ):
+            return None
+        asks = getattr(m.dist, "_lr_at_50_digits", None)
+        if asks is not None and not asks(m.surv_data):
             return None
         base = parametric_neg_ll(m.dist, m.surv_data)
         if base is None:
