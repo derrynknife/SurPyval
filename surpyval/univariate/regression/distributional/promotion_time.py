@@ -38,6 +38,9 @@ import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 
+from surpyval.univariate.parametric.distributions.promotion_time import (
+    LR_FAR_LOOKS,
+)
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -91,6 +94,8 @@ class PromotionTimeDistribution:
     """A lifetime distribution whose cumulative hazard is bounded: the
     latency's parameters, then ``theta``, with :math:`S(t) =
     \\exp\\{-\\theta F_0(t)\\}`."""
+
+    _LR_FAR_LOOKS = LR_FAR_LOOKS
 
     def __init__(self, latency: Any) -> None:
         self.latency = latency

@@ -213,3 +213,98 @@ def test_2483_strength_that_falls_by_3_a_month(dist):
         np.testing.assert_allclose(q, normal.qf([0.1, 0.5]), rtol=0.1)
         np.testing.assert_allclose(model.mean(), normal.mean(), rtol=0.05)
         assert 0.4 < sf[0] < 0.65 and sf[1] == 0
+
+
+def _near_0(seed):
+    rng = np.random.default_rng([61, seed])
+    x = np.sort(rng.choice([1.0, 4, 8, 14, 16, 18], [4, 6, 10][seed % 3]))
+    noise = np.exp(0.3 * rng.normal(size=x.size))
+    y = np.maximum(60 - 3.5 * x, 1) * noise
+    return x, y, np.where(rng.random(x.size) < 0.3 * (seed % 2), -1, 0)
+
+
+def test_a_search_goes_to_the_end_of_a_long_ridge():
+    # The check passes a point 3.6e-5 below the maximum of this Gamma
+    x, y, c = _near_0(89)
+    heights = []
+    for unit in (1.0, 1e8):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            m = DestructiveDegradation.fit(
+                x, y * unit, 10 * unit, c=c, distribution=Gamma
+            )
+        assert m.maximum == "not proven"
+        heights.append(m.neg_ll() - np.sum(c == 0) * np.log(unit))
+    np.testing.assert_allclose(heights[1], heights[0], rtol=0, atol=1e-6)
+
+
+def test_a_second_search_that_ends_lower_is_not_the_answer(monkeypatch):
+    from scipy.optimize import OptimizeResult
+
+    from surpyval.degradation import destructive
+
+    x, y = _strengths(5)
+    c = np.zeros(x.size, dtype=int)
+    best = DestructiveDegradation.fit(x, y, 30, distribution=Weibull)
+    at = np.r_[best.beta, np.log(best.sigma)]
+
+    def fun(v):
+        return DestructiveDegradation._neg_ll(Weibull, x, y, c, v)
+
+    first = OptimizeResult(x=at, fun=fun(at))
+    # The first answer passes neither check, and the second search stays
+    # where it starts, which does pass: a lower peak
+    checks = iter([False, False, True])
+    monkeypatch.setattr(
+        destructive,
+        "verify_or_polish",
+        lambda f, res, *a, **k: (res, next(checks)),
+    )
+    monkeypatch.setattr(
+        destructive,
+        "minimize",
+        lambda f, x0, **k: OptimizeResult(x=x0, fun=f(x0), success=True),
+    )
+    kept = DestructiveDegradation._in_any_unit(Weibull, x, y, c, (fun, first))
+    assert kept is first
+
+
+#: Two samples whose first search, in units of 1e-8, stopped short
+SHORT = [
+    (
+        np.repeat([1.0, 2.0, 3.0, 8.0, 12.0], 6),
+        [59.988, 20.418, 73.872, 103.679, 48.823, 31.099]
+        + [190.013, 122.347, 25.411, 24.156, 10.886, 84.262]
+        + [124.24, 24.917, 64.009, 173.802, 17.415, 6.032]
+        + [22.812, 86.685, 98.358, 62.627, 188.833, 59.647]
+        + [30.203, 11.504, 54.574, 18.832, 91.271, 56.227],
+        "log",
+    ),
+    (
+        np.repeat([8.0, 12.0, 16.0], 3),
+        [58.622, 61.937, 58.551, 57.742, 59.634, 57.085]
+        + [57.256, 60.054, 65.19],
+        "reciprocal",
+    ),
+]
+
+
+@pytest.mark.parametrize("x, y, transform", SHORT, ids=["log", "reciprocal"])
+def test_a_polish_that_rises_is_the_answer(x, y, transform):
+    def fit(unit):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            m = DestructiveDegradation.fit(
+                x,
+                np.array(y) * unit,
+                30 * unit,
+                distribution=LogLogistic,
+                transform=transform,
+            )
+        return m.neg_ll() - x.size * np.log(unit), m._loc(x) / unit
+
+    height, path = fit(1.0)
+    for unit in (1e-3, 1e5, 1e8):
+        there = fit(unit)
+        np.testing.assert_allclose(there[0], height, rtol=0, atol=1e-6)
+        np.testing.assert_allclose(there[1], path, rtol=1e-4)

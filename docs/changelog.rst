@@ -995,8 +995,8 @@ v0.37 (unreleased)
   11.9 months and the mean 11.8; they were ``inf`` (#2483).
 - The fit of such a response could depend on the unit of the measurements: the same
   strengths times 100,000 ended ``"unverified"``, with a shape of 446,008 in place of 13.0.
-  It is now the same in any unit (#2483). Bootstrap bounds of these four responses take up
-  to twice as long.
+  It is now the same in any unit, wherever the likelihood has a maximum that the fit can
+  check (#2483). Bootstrap bounds of these four responses take up to twice as long.
 - A Gamma or InverseGaussian response of a ``DestructiveDegradation`` could be fitted with a
   path below 0 at a measured time; it no longer can. Fit again if your strengths come near
   0.
