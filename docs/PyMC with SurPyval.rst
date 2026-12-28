@@ -44,8 +44,8 @@ Normal, Gumbel, Logistic, Rayleigh, Gompertz, InverseGaussian,
 GeneralizedGamma and BirnbaumSaunders distributions
 (``surpyval.pymc.SUPPORTED``); any other is refused with that list. (The
 generalised gamma's likelihood, with Temme's expansion for small ``Q``,
-is a larger graph than the others': pytensor takes about a minute to
-compile it, once per model.) The
+is a larger graph than the others': it takes seconds to compile with PyMC
+6 and up to about a minute with PyMC 5, once per model.) The
 likelihood helpers also take the proportional hazards, accelerated failure
 time and accelerated life fitters on those distributions
 (``surpyval.pymc.REGRESSION``), with covariates.
@@ -365,6 +365,7 @@ gives each system (or each group of systems, ``group=``) its own
 
 .. code:: python
 
+    from surpyval.pymc import group_models, pooled_likelihood, shrinkage
     from surpyval.recurrent import CrowAMSAA
 
     with pm.Model():
