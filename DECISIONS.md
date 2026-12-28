@@ -14,16 +14,6 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
-## 2026-12-28
-
-### Too few units for a weighted fit's standard errors (#2500)
-
-| Decision | By | Reason | Status |
-|---|---|---|---|
-| A weighted fit with no more different units than free parameters has no covariance, by the count and not by the size of a number: a distribution refuses it, a parametric regression gives `nan` and a warning, as each does wherever it has none. Where the count is enough and the scores' rank is not, a distribution refuses all the same (a regression: the next row). The estimates and the label stay. | proposed | The weighted scores add up to 0 at the estimates, so the scores of G units have a rank of G - 1 at most and the sandwich is singular; rounding decided whether it was a number. | done |
-| In a weighted regression only the standard errors and bounds that rest on a single unit are `nan`: those of a quantity that rests, for more than a tenth of its standard error, on a direction in which every unit's score is 0 (`utils/untold.py`). All others stay as they were. A direction is untold below 20 times what the scores fail to add up to 0 (at least 1e-6 and at most 1e-3 of a standard error). | delegated (the coordinating session) | One unit alone in its group has a score of 0 whatever its age, so its group's variance came out far too small and the others were good. In 870 random fits the untold directions were at most 0.07 of the first limit and the others at least 280 times it; the parameters had a share of at most 1e-10 in them, or at least 0.19. A share of a tenth that is missing makes a standard error 0.5% too small, and an average over all units (`direct_adjustment`) has a small share only. | done |
-| The refusal does not send the reader to the bootstrap. | proposed | With two units it gives bounds of no width: it only draws the same two again. | done |
-
 ## 2026-12-26
 
 ### The lowest versions of the packages SurPyval needs (27 Dec 2026, #2445)
@@ -6801,3 +6791,6 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 |---|---|---|---|
 | The variance of a weighted `AalenAdditive` takes the variance of the count for a failure of leverage above 1/2 (`_OWN_SAY`), and the residuals' below. | delegated | A residual keeps 1 less the leverage of what it should tell, so nothing is left where a unit makes its own fit. `nan` from there on would have taken the default `summary()` of two fits in three; the count's variance at every time came out 10 to 50% too wide where the weights tell of the hazard. The bounds depart from `timereg` at late ages. The limit of 1/2 rests on simulation. | done |
 | Several heavy units that fail at one time beside a light survivor still get bounds with next to no width. | delegated | A rule for what they say together would widen the bounds of grouped data, where half of many units may fail at one inspection. It is written on the page and in the docstring. | done |
+| A weighted fit with no more different units than free parameters has no covariance, by the count and not by the size of a number: a distribution refuses it, a parametric regression gives `nan` and a warning, as each does wherever it has none. Where the count is enough and the scores' rank is not, a distribution refuses all the same (a regression: the next row). The estimates and the label stay. | proposed | The weighted scores add up to 0 at the estimates, so the scores of G units have a rank of G - 1 at most and the sandwich is singular; rounding decided whether it was a number. | done |
+| In a weighted regression only the standard errors and bounds that rest on a single unit are `nan`: those of a quantity that rests, for more than a tenth of its standard error, on a direction in which every unit's score is 0 (`utils/untold.py`). All others stay as they were. A direction is untold below 20 times what the scores fail to add up to 0 (at least 1e-6 and at most 1e-3 of a standard error). | delegated | One unit alone in its group has a score of 0 whatever its age, so its group's variance came out far too small and the others were good. In 870 random fits the untold directions were at most 0.07 of the first limit and the others at least 280 times it; the parameters had a share of at most 1e-10 in them, or at least 0.19. A share of a tenth that is missing makes a standard error 0.5% too small, and an average over all units (`direct_adjustment`) has a small share only. | done |
+| The refusal does not send the reader to the bootstrap. | proposed | With two units it gives bounds of no width: it only draws the same two again. | done |
