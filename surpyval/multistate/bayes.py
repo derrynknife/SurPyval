@@ -27,6 +27,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.multistate._draws import in_pieces
 from surpyval.serialisation import (
     SerialisableMixin,
     require_model_tag,
@@ -124,17 +125,19 @@ class StatePredictions:
             tuple(z.tolist()),
         )
         if key not in self._cache:
+            numbers = K * K * uniq.size
             if self.clock == "forward":
                 # (the solver's grid set by the fitted model, as for its
                 # standard errors)
-                mle._grid(z, s, uniq)
+                numbers = K * K * mle._grid(z, s, uniq).size()
             else:
                 mle._reset_step(z)
-            vals = np.empty((len(draws), uniq.size, K))
+            parts = []
             with ignoring_warnings(), np.errstate(all="ignore"):
-                for d, models in enumerate(draws):
-                    P = mle._matrices(models, z, s, uniq, what)
-                    vals[d] = np.einsum("a,tab->tb", p0, P)
+                for piece in in_pieces(draws, numbers):
+                    P = mle._matrices_of(piece, z, s, uniq, what)
+                    parts.append(np.einsum("a,dtab->dtb", p0, P))
+            vals = np.concatenate(parts)
             self._cache[key] = vals
         out[:, ok, :] = self._cache[key][:, np.ravel(inverse), :]
         return out, ok
