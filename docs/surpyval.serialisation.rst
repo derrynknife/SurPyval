@@ -390,6 +390,11 @@ it:
        ``"not proven"``.
    * - ``data_summary``
      - The "Data" line of the model's printout.
+   * - ``found``
+     - How the fit was found: its ``optimizer`` and, by another method than
+       maximum likelihood, whether the search ``settled`` and the
+       ``mismatch`` that a fit by moments left. ``maximum_check()`` of a
+       model read back needs it to name the theorem of its proof.
    * - ``distribution`` or ``dist``
      - The name of the distribution (``"Weibull"``).
    * - ``how``
@@ -421,7 +426,7 @@ with its own ``schema``.
      - When it applies
    * - ``Parametric``
      - ``"parameterization": "parametric"``
-     - ``distribution``, ``how``, ``param_names``, ``params``, ``lfp``, ``p``, ``zi``, ``f0``, ``offset``, ``gamma``, ``hess_inv``, ``covariance``, ``_neg_ll``, ``maximum``, ``data_summary``, ``ic_n``
+     - ``distribution``, ``how``, ``param_names``, ``params``, ``lfp``, ``p``, ``zi``, ``f0``, ``offset``, ``gamma``, ``hess_inv``, ``covariance``, ``_neg_ll``, ``maximum``, ``data_summary``, ``ic_n``, ``found``
      - ``fixed``, ``custom``, ``event_counts``, ``n_trials``, ``hr`` (a hazard ratio other than 1; schema 5), ``offset_bound`` (an offset fit: the largest ``gamma`` its data allow)
    * - ``NonParametric``
      - ``"parameterization": "non-parametric"``

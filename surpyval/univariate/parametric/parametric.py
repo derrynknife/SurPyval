@@ -1026,6 +1026,10 @@ class Parametric(
     #: The result of the search.
     res = _WorkedOutLater()
     optimizer: str
+    #: What a dictionary that the model was read from says of how the fit was
+    #: found (:meth:`_how_found`); ``None`` of one that does not, saved by
+    #: 0.36 or earlier.
+    _saved_how_found: dict[str, Any] | None = None
     maximum: str
     tl: Any
     # The printout's "Data" line of a model restored without its
@@ -1232,7 +1236,11 @@ class Parametric(
         # a round-tripped model's criteria equal to the fitted one's.
         # Dicts written before this key existed have none.
         fixed_names = model_dict.get("fixed") or []
-        if fixed_names:
+        out._saved_how_found = model_dict.get("found")
+        if out._saved_how_found:
+            out.optimizer = str(out._saved_how_found["optimizer"])
+        # (a dict that says how the fit was found names all that was fixed)
+        if fixed_names or out._saved_how_found:
             out.fitting_info = {
                 "fixed_idx": [
                     out.param_map[_lfp_key(dist, name)] for name in fixed_names
@@ -1413,6 +1421,10 @@ class Parametric(
         out.update(
             {"no_highest_point": True} if self._no_highest_point else {}
         )
+        # Informational too: how the fit was found, by which the proofs of it
+        # know what they are about.
+        found = self._how_found()
+        out.update({"found": found} if found else {})
         # The plotting options of a probability-plotting fit, which its
         # pivotal bounds refit simulated samples with (with the data).
         plotted = self.method == "MPP"
@@ -3447,6 +3459,28 @@ class Parametric(
         # fixed_idx indexes param_map (which leads with gamma for an
         # offset model and ends with p / f0), so look the name up there.
         return self.param_map.get(name) in self._user_fixed_idx()
+
+    def _how_found(self) -> dict[str, Any]:
+        """How the fit was found, for a saved model: its ``optimizer``, and by
+        another measure than a likelihood whether the search ``settled`` and,
+        by moments, the ``mismatch`` that it left. Empty for a model that was
+        not fitted, or was read from a dictionary that did not say."""
+        if self._saved_how_found is not None:
+            return self._saved_how_found
+        optimizer = getattr(self, "optimizer", None)
+        if optimizer is None:
+            return {}
+        found: dict[str, Any] = {"optimizer": str(optimizer)}
+        if self.method == "MLE":
+            return found
+        res = getattr(self, "res", None)
+        ended = getattr(res, "success", None)
+        if ended is not None:
+            found["settled"] = bool(ended)
+        if self.method == "MOM":
+            # (a closed form leaves none)
+            found["mismatch"] = 0.0 if res is None else float(res.fun)
+        return found
 
     def _user_fixed_idx(self) -> set:
         """``param_map`` indices of the parameters the user fixed at fit
