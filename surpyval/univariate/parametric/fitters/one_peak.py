@@ -231,6 +231,24 @@ def _short_by(
     return not_below_rounding(0.5 * short**2 / least, float(n.sum())), S @ s
 
 
+def has_one_peak(dist: Any, data: Any) -> bool:
+    """Whether the likelihood of ``dist`` on ``data`` is known to have one
+    peak at most, for :func:`prove_one_peak`.
+
+    Examples
+    --------
+    >>> from surpyval import Normal, SurpyvalData
+    >>> from surpyval.univariate.parametric.fitters.one_peak import (
+    ...     has_one_peak,
+    ... )
+    >>> has_one_peak(Normal, SurpyvalData([4, 7, 9], c=[0, 0, 1], tl=3))
+    True
+    >>> has_one_peak(Normal, SurpyvalData([4, 7, 9], c=[0, 0, -1], tl=3))
+    False
+    """
+    return _rows(dist, data) is not None
+
+
 def prove_one_peak(
     dist: Any, data: Any, params: npt.ArrayLike
 ) -> "tuple[npt.NDArray, float] | None":

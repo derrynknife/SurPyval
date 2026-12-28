@@ -30,6 +30,7 @@ from .fitters import (
     spacings_proof,
     squares_proof,
 )
+from .fitters.concave import family_of
 
 _NO_RULE = "SurPyval has no proof for this family and these options"
 
@@ -333,6 +334,35 @@ def moments_exist(model: Any) -> Existence:
     return Existence(None, _NO_RULE)
 
 
+#: What to do where the distance of a fit's moments says nothing
+_NOT_COMPARED = (
+    "How far the fit is from it cannot be said: the powers of ages of this "
+    "size are past the numbers of the computer, and the fit itself can be "
+    "wrong. Fit the ages in a unit in which they are nearer 1"
+)
+
+
+def _moments_can_be_compared(model: Any) -> bool:
+    """Whether the powers of the ages that a fit by moments works with, as
+    many as it has parameters and two at least, are numbers with all their
+    digits. Else the distance between the moments is 0 or nan whatever the
+    fit is. (A LogNormal's moments are those of the logs, without an
+    offset.)"""
+    if family_of(model.dist) == "LogNormal_" and not model.offset:
+        return True
+    x = np.asarray(model.data["x"], dtype=float)
+    unit = float(np.frexp(np.max(np.abs(x)))[1])
+    n = np.asarray(model.data["n"], dtype=float)
+    own = np.ldexp(x, -int(unit))
+    mean = n @ own / n.sum()
+    spread = float(np.sqrt(n @ (own - mean) ** 2 / n.sum()))
+    power = max(len(np.atleast_1d(model.params)) + bool(model.offset), 2)
+    # (the numbers go from 2^-1022 to 2^1024)
+    least = np.log2(spread) if spread > 0 else 0.0
+    low, high = power * (least + unit), power * unit
+    return bool(low > -1000.0 and high < 1020.0)
+
+
 def check_moments(model: Any) -> MaximumCheck:
     """The proof of a fit by moments: how far its own are from the
     sample's."""
@@ -341,6 +371,9 @@ def check_moments(model: Any) -> MaximumCheck:
     known = moments_exist(model)
     res = getattr(model, "res", None)
     off = 0.0 if res is None else float(res.fun)
+    if known.exists and not _moments_can_be_compared(model):
+        why = f"{known.why}. {_NOT_COMPARED}"
+        return _said(known.exists, why, known.theorem)
     if known.exists and off <= MATCHED:
         # (that the moments agree is seen, to a tolerance, and no theorem)
         said = MaximumCheck.proven(off, known.why)
