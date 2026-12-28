@@ -638,9 +638,7 @@ class CopulaModel(
         kept = self.__dict__.get("_lr_region_kept")
         if kept is not None:
             return kept
-        from surpyval.univariate.regression._likelihood_ratio import (
-            LikelihoodRegion,
-        )
+        from ._region import CopulaRegion
 
         layout = self._parameter_layout()
         data = self.data
@@ -671,7 +669,7 @@ class CopulaModel(
             off = layout.run_off
             cov = onp.where(off[:, None] | off, 0.0, cov)
             cov[off, off] = layout.values[off] ** 2
-        region = LikelihoodRegion(
+        region = CopulaRegion(
             neg_ll,
             layout.values,
             layout.names,

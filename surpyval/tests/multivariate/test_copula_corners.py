@@ -4,7 +4,6 @@ form of it in logs (``copula/_small_windows``: ``_log_corner``,
 
 import itertools
 
-import mpmath as mp
 import numpy as np
 import pytest
 from scipy.special import ndtri_exp
@@ -21,6 +20,8 @@ from surpyval.multivariate import (
 from surpyval.multivariate.parametric.copula import _small_windows as small
 from surpyval.multivariate.parametric.copula._scores import _score
 from surpyval.multivariate.parametric.copula.copula import RotatedCopula
+
+mp = pytest.importorskip("mpmath")
 
 
 def _clayton(t, u, v):
@@ -184,3 +185,32 @@ def test_a_margin_is_worked_out_only_where_it_moved(monkeypatch):
     region.neg_ll(moved)
     assert calls["margins"] == 3
     assert region.neg_ll(at) == first and calls["margins"] == 3
+
+
+def test_a_step_past_the_floats_starts_no_other_search(monkeypatch):
+    """Along the level ridge beside a Clayton's end a line search steps to a
+    scale of e^-900: 4,000 steps without gradients followed each time, 1,283
+    s for this interval's kind, where the likelihood has not said 0."""
+    from surpyval._likelihood_ratio import engine
+
+    x = np.array([[7.0, 5.6], [7.4, 4.7], [17.7, 18.2], [15.3, 15.6]])
+    x = np.concatenate([x, [[4.8, 1.2]]])
+    t = np.array([[[4.4, np.inf], [1.1, np.inf]]] * 5)
+    model = Clayton.fit(x, margins=[surv.Weibull] * 2, how="MLE", t=t)
+    region, search, used = model._lr_region(), engine.minimize, []
+
+    def seen(*args, method=None, **kwargs):
+        used.append(method)
+        return search(*args, method=method, **kwargs)
+
+    monkeypatch.setattr(engine, "minimize", seen)
+    far = np.array(region.params, dtype=float)
+    for theta in (1e4, 1e5, 1e6):
+        assert np.isfinite(region._profile_neg_ll(0, theta))
+    assert "L-BFGS-B" in used and "Nelder-Mead" not in used
+    # An infinity at ordinary parameters is a support's end, and still does
+    likelihood = region.neg_ll
+    region.neg_ll = lambda v: np.inf if v[1] > far[1] else likelihood(v)
+    region.__dict__.pop("_lr_nll_memo")
+    region._profile_neg_ll(0, 2.0 * far[0])
+    assert "Nelder-Mead" in used
