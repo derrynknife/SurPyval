@@ -175,3 +175,38 @@ nodes held, second slopes by differences of them.
 Three ran at once, on 4 cores. 6 or 7 evaluations an end. The weighted area
 and late entry failed in this trial: Newton stepped to where there is no
 likelihood. It has no such guard, nor one for a fit on an edge.
+
+## 6. In the package: `joint/_newton.py`
+
+`param_cb`, `cb` (and so `quantile_cb`) with `method="lr"` ask Newton first and
+today's search where it hands over. The likelihood is today's, so no fit, AIC or
+label changes. What it needed beyond section 5:
+
+- The spreads by the entries of their triangular factor, and the life by its
+  shape and the log level of its hazard (`beta (log t - log alpha)` at a middle
+  age). In `alpha` the region of the area links is a crescent, and the steps
+  did not settle on it.
+- Second slopes at every end. A fit with a correlation of 1 can have an end that
+  leaves that edge to both sides, and the steps stay on it by symmetry.
+- Where a spread may be 0, its correlations may be anything: their bounds are -1
+  and 1. The steps came to an end at -0.66 (today's search: -1).
+- A look at the region along each axis. Of 15 items at 99% it went out 1.98
+  times as far as a parabola's, and the steps missed a second branch of the
+  profile (2.0934 for 2.1887; today's search finds it). Past 1.5 it is today's
+  search that answers. With 25 items and more it was below 1.4.
+
+Trials, seeds fixed before the first run:
+
+| | |
+|---|---|
+| Against today's search (`trial_against_search.py`), several versions of the code in turn | 48 bounds that both gave, all within 1e-6; today's was stopped after 200 s on others |
+| Against a constrained optimiser from 3 or 6 random starts (`trial_further_out.py`), the last version | 187 ends, 15 to 25 items, 95% and 99%: none with anything further out. Before the look along the axes: 1 in 356 |
+| Made-up wavy regions in two dimensions (`made_up_regions.py`) | 700: 2 short ends and 8 handed over; today's search 2 short ends. (Before the look along the axes; not run again) |
+
+Seconds on the conformance fits, one thread, one other program running, today |
+new: `param_cb` of the marker's effect 34 | 2.2 (value), 35 | 3.4 (AFT), 75 | 5.6
+(two causes); `cb` 10 | 3.6, 9 | 3.3, 17 | 5.2; `quantile_cb` 62 | 20 and 83 | 40.
+
+Handed over: Laplace's approximation; a fit that is not "verified" or "not
+proven"; one beside which a higher likelihood is met; regions far out along an
+axis (small samples at high levels); steps that do not settle.
