@@ -349,9 +349,12 @@ def walk_profile(
     # (a step halved starts from the same point again: its tangent is kept)
     tangents: dict[float, Any] = {}
 
-    def towards(points: "list[tuple]", w: float) -> "tuple | None":
+    def towards(
+        points: "list[tuple]", w: float, rising: bool = True
+    ) -> "tuple | None":
         """The profile's point at ``w``, from the line through the last of
-        ``points``."""
+        ``points``; where the profile should be ``rising`` there and is not,
+        from the last point as well."""
         wb, _, yb = points[-1]
         slope = _kept_tangent(tangents, fun, yb, j, wb)
         if slope is None and len(points) > 1:
@@ -363,7 +366,7 @@ def walk_profile(
         out = point(np.where(np.isfinite(guess), guess, yb), w)
         if out is None and slope.any() and _is_far(points, w, nothing):
             return None
-        if out is None or (out[0] > points[-1][1] and slope.any()):
+        if out is None or (rising and out[0] > points[-1][1] and slope.any()):
             # The line led astray: from the last point itself
             plain = point(yb, w)
             if plain is not None and (out is None or plain[0] < out[0]):
@@ -453,7 +456,9 @@ def _level_outwards(
     """The points of a profile that is level already at ``here``, where the
     search stopped, and stays so for ``LEVEL_STEPS`` steps outwards: the
     search had run off to the limit, to the last place, and no rise is left to
-    see. ``None`` of any other, and where it is lower on the way back."""
+    see. ``None`` of any other, and where it is lower on the way back, or
+    never higher: the data then say nothing of the parameter, and there are
+    many equally good answers."""
     out = -1.0 if here[0] < 0.0 else 1.0
     if out not in sides or not abs(sides[out][1] - here[1]) <= nothing:
         return None
@@ -463,10 +468,15 @@ def _level_outwards(
         if found is None or not abs(found[1] - here[1]) <= nothing:
             return None
         points.append(found)
-    back = towards([here], here[0] - out * FEWEST_EFOLDS)
-    if back is not None and back[1] < here[1] - nothing:
-        return None
-    return points
+    back, step = here, FEWEST_EFOLDS
+    while out * back[0] > step:
+        found = towards([back], back[0] - out * step, False)
+        if found is None or found[1] < here[1] - nothing:
+            return None
+        if found[1] > here[1] + nothing:
+            return points
+        back, step = found, 2.0 * step
+    return None
 
 
 def _is_level(points: "list[tuple]", tol: float, nothing: float) -> bool:
