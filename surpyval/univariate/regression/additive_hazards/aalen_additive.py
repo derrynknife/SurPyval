@@ -71,6 +71,7 @@ from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression.regression_data import COVARIATE_META
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
+from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.removed_names import RemovedName, removed_arguments
 from surpyval.utils.rng import as_generator
@@ -236,7 +237,9 @@ def _seen_by_nobody_else(
     little of, of the rows ``U`` at risk then: one whose own ``leverage`` is
     above :data:`_OWN_SAY` (1 where no other tells of its covariates), or
     several that fail together where no survivor tells of theirs, which make
-    up most of their hazard ``fitted``."""
+    up most of their hazard ``fitted``. (Not those of a great weight that fail
+    together while a light unit like them survives: their residuals leave
+    out most of the variance still.)"""
     margin = _OWN_SAY + 1e-9  # (two units alike have a half, to rounding)
     alone = failed & (leverage > margin)
     together = failed & ~alone & (fitted > margin)
@@ -244,7 +247,7 @@ def _seen_by_nobody_else(
         rows = np.flatnonzero(together)
         left = U[~failed]
         if left.shape[0]:
-            told = np.linalg.lstsq(left.T, U[rows].T, rcond=None)[0]
+            told = finite_lstsq(left.T, U[rows].T)[0]
             off = np.max(np.abs(left.T @ told - U[rows].T), axis=0)
             size = np.max(np.abs(U[rows]), axis=1)
             rows = rows[off > 1e-9 * size]
@@ -1709,6 +1712,8 @@ class AalenAdditive_(FitterRepr):
     one unit makes most of its own fitted hazard, as at late ages, its failure
     has the variance of its count instead, and the bounds are wider there than
     those of R's ``timereg``.
+    (Units of a great weight that fail at one time, while a light one with
+    their covariates survives, still have bounds that are too narrow.)
     """
 
     fitter_kind = "non-parametric (Aalen) additive hazards fitter"

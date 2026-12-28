@@ -129,7 +129,8 @@ where :math:`\tilde\psi` is :math:`\psi` made of the failures that are not set a
 **Theorem 3.** (Its mean.) *Let* :math:`B^*(t) = \int_0^t \sum_i g_i \lambda_i\, ds`, *with*
 :math:`g_i = 0` *for a unit that is not at risk, and let* :math:`g` *be bounded up to*
 :math:`t`. *(Where the model holds for every unit and* :math:`P = 0`, :math:`dB^* = b\, ds`.)
-*Then*
+*In both let* :math:`g = 0` *from the first event time on at which* :math:`A` *has no
+inverse, where the fit stops, so that* :math:`dB^* = b\, ds` *up to there alone. Then*
 
 .. math::
 
@@ -166,7 +167,8 @@ What is not proven
 ------------------
 
 - *The limit 1/2.* Theorem 3 holds with any limit. Above a half a unit has more of a say in its
-  own fitted hazard than all others at risk have together, and two units alike keep the
+  own fitted hazard than all others at risk have together (the sum of their shares is
+  :math:`1 - h`, in which some can be below 0), and two units alike keep the
   residuals. That the bounds are then about right was seen in simulations alone (below).
 - *Why not at every time.* With the limit 0 the variance would be that of Theorem 3 alone.
   That is right given the weights and the hazards of the units. But if units of a different
@@ -175,8 +177,18 @@ What is not proven
   counts alone came out 10 to 50% too large, at the middle and the late ages.
 - *Units that fail at one time.* The theorems on the mean are of units that fail one at a time.
   For ties SurPyval sets aside each unit above the limit, and units that fail together where no
-  survivor tells of their covariates (Theorem 2 (c)). It gives each the variance of its own
-  count, as the fit without weights does.
+  survivor tells of their covariates (more than Theorem 2 (c) covers, as their residuals need
+  not all be 0: that errs to the wide side). It gives each the variance of its own count, as the
+  fit without weights does.
+- *Ties of heavy units that a light one survives* still lose most of their variance. Of three
+  units alike, two of the weight 100 that fail together and one of the weight 1 that survives,
+  each has a leverage of 0.4975, and the residuals have :math:`3.7 \cdot 10^{-5}` where the
+  counts have 0.495. This is a known limit. A rule for the units that fail together would also
+  take in grouped ages, at which half of a thousand units can rightly fail at one inspection and
+  the residuals are right.
+- *Below the limit* the residuals keep leaving out the part :math:`h`. In simulations with 50
+  units, at a fixed time before the middle, the variance of the estimate was 0.28, the mean of
+  the residuals' variance 0.19, and that of this one 0.23.
 - *With a penalty* :math:`B^*` is not the cumulative hazard but what the penalised fit is on
   average about, and the bounds are about that, as before.
 - *Theorem 3 is of the mean of the variance*, and the bounds take the estimate as normal. With a
