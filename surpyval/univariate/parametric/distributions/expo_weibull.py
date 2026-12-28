@@ -33,6 +33,7 @@ from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
 from .._moments import gamma_variance
+from .._weighted import searched_neg_ll
 from .gumbel_lev import GumbelLEV, GumbelLEV_
 
 # ln 2: log(1 - e^-r) is taken as log1p(-e^-r) above it and as
@@ -1075,7 +1076,7 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
             if hr == 1:
                 # (no lower than the limit itself, there is no maximum on
                 # the way to it)
-                reached = min(reached, float(limit._neg_ll))
+                reached = min(reached, searched_neg_ll(limit))
             if not onp.isfinite(at).all():
                 return None
 

@@ -230,6 +230,49 @@ class _BudgetedGradient(Gradient):
         return super().value_and_grad(x, *args)
 
 
+def _if_it_goes_on(
+    fun: Callable,
+    verdict: SearchVerdict,
+    coefs: "list[tuple[int, int]]",
+    n_obs: float,
+    floor: npt.ArrayLike,
+) -> SearchVerdict:
+    """``verdict``, "unverified" where it names coefficients alone as running
+    off, and none does: with each at twice its value, and the others searched
+    again, the likelihood is lower. Beside a baseline at the edge of its
+    family (a rate of 1e-22), where the derivatives are rounding, a
+    coefficient of an ordinary size could seem to."""
+    if not verdict.no_maximum or verdict.baseline or not verdict.runaway:
+        return verdict
+    at = np.asarray(verdict.res.x, dtype=float)
+    for pos in [p for p, number in coefs if number in verdict.runaway]:
+        rest = np.delete(np.arange(at.size), pos)
+
+        def beyond(v: Any, pos: int = pos) -> Any:
+            whole = [v[k - (k > pos)] for k in range(at.size) if k != pos]
+            whole.insert(pos, 2.0 * at[pos])
+            return fun(np.array(whole))
+
+        if not np.isfinite(beyond(at[rest])):
+            return verdict  # (off the edge of the model: nothing is known)
+        with ignoring_warnings():
+            res = preconditioned_bfgs(
+                beyond,
+                at[rest],
+                jac=Gradient(beyond),
+                floor=np.asarray(floor)[rest],
+                obj_scale=n_obs,
+            )
+        if not float(res.fun) > float(verdict.res.fun) + _LOWER:
+            return verdict
+    return verdict._replace(maximum="unverified", runaway=[])
+
+
+#: How much lower, in nats, the likelihood has to be past where a coefficient
+#: stopped, for it not to be running off.
+_LOWER = 1e-2
+
+
 class AdditiveHazardsFitter(
     HazardIdentitiesMixin,
     TVCFitMixin,
@@ -829,6 +872,44 @@ class AdditiveHazardsFitter(
     #: Where the search has come this near the boundary of the support (as
     #: ``SUPPORT_BOUNDARY_FRACTION``), its last steps are taken along it.
     NEAR_THE_BOUNDARY = 1e-3
+
+    def _search(
+        self,
+        data: SurpyvalData,
+        fun: Any,
+        true_neg_ll: Any,
+        init: npt.ArrayLike,
+        n_obs: float,
+        floor: npt.ArrayLike,
+        params: tuple[Any, list[int], Any],
+    ) -> tuple[Any, bool, float | None]:
+        """The search on the gradient (:meth:`_gradient_first`), and where
+        that finds no verified maximum the one without
+        (:meth:`_derivative_free`), as that gives its answer. One that stops
+        on its way is made again from where it did, its steps in the units of
+        that place, and the higher answer is taken."""
+        res, converged = self._gradient_first(
+            fun, true_neg_ll, init, n_obs, floor=floor
+        )
+        if converged:
+            return res, True, None
+        search = functools.partial(
+            self._derivative_free,
+            data,
+            fun,
+            true_neg_ll,
+            n_obs=n_obs,
+            floor=floor,
+            params=params,
+        )
+        found = search(init=init)
+        if found[1] or found[2] is not None:
+            return found
+        again = search(init=found[0].x)
+        ended = float(found[0].fun)
+        return (
+            again if float(again[0].fun) < ended - gain_tol(ended) else found
+        )
 
     def _derivative_free(
         self,
@@ -1491,20 +1572,15 @@ class AdditiveHazardsFitter(
             coefs = free_coefficients(self, fixed, pmap)
             floor = self._search_floor(data, np.size(init), coefs, fixed)
             free = free_parameters(self, fixed, pmap)
-            held = None
-            res, converged = self._gradient_first(
-                fun, true_neg_ll, init, n_obs, floor=floor
+            res, converged, held = self._search(
+                data,
+                fun,
+                true_neg_ll,
+                init,
+                n_obs,
+                floor,
+                (lambda u: inv_trans(const(u)), free, bounds),
             )
-            if not converged:
-                res, converged, held = self._derivative_free(
-                    data,
-                    fun,
-                    true_neg_ll,
-                    init,
-                    n_obs,
-                    floor,
-                    (lambda u: inv_trans(const(u)), free, bounds),
-                )
             other, rise = self._at_another_shape(
                 data,
                 fun,
@@ -1611,6 +1687,7 @@ class AdditiveHazardsFitter(
             verdict = judge_search(
                 true_neg_ll, res, coefs, init, n_obs, verified=converged
             )
+            verdict = _if_it_goes_on(true_neg_ll, verdict, coefs, n_obs, floor)
             verdict = unless_level(
                 true_neg_ll, verdict, data, self.dist, COVARIATES
             )

@@ -104,7 +104,7 @@ class MusaOkumoto(GrowthNHPPFitter):
         bend = lambda0 * theta * x
         # A product that a float holds to no digits, or as 0, is no bend: a
         # constant rate (a baseline at covariates far from the data's)
-        none = bend < _NO_BEND
+        none = np.abs(bend) < _NO_BEND
         if not np.any(none):
             return np.log1p(bend) / theta
         held = np.where(none, 1.0, theta)

@@ -8,6 +8,10 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+
+# (it takes names of ``_one_curve`` as it is imported, which a fit does late:
+# imported while a test here has one of them replaced, it would keep that)
+import surpyval.univariate.parametric._existence  # noqa: F401
 from surpyval.univariate.parametric.fitters import _one_curve as oc
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 

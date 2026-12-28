@@ -499,6 +499,14 @@ v0.37 (unreleased)
 - A Gompertz fit to data with a ``tr`` is also started from an Exponential, and can find a
   higher maximum. Some truncated fits that stopped 1e-6 to 3e-5 short of the highest
   log-likelihood now reach it.
+- **A Gompertz fit could say "no finite maximum" though a better answer exists**: of units
+  inspected once (without ``lfp``, ``zi`` or an offset, whose fits are as before), of
+  regressions on data in windows, and of regressions with a coefficient or the baseline
+  held (``fixed=``). The search had ended at a limit of the family. It now starts again
+  from an exponential law, or from hazards that are gone early, so that estimates of such
+  data can change, to likelier ones.
+- An additive hazards fit could stop on its way where a rate came next to 0. It now goes on,
+  and can end higher.
 - ``lfp=True`` warns that every share is equally likely where every unit has a ``tr``.
 - **Multi-state models fitted to inspections say when a law has run off.**
   ``PanelMultiState`` is fitted again from slower rates where its search comes to transition
@@ -707,8 +715,22 @@ v0.37 (unreleased)
 - ``how="MPS"`` without an offset, and ``how="MSE"``, warn wherever there is proven to be no
   best fit. By ``"MPS"`` such a fit was returned in silence: one failure at 7 and a unit
   found failed by 12.
+- **A copula fit could stop at the lower of two answers** on small samples: an ``AMH``
+  whose likelihood is highest at an end of its range (``theta`` of 1 or -1) or has a second
+  peak; a ``Clayton`` that said independence where some dependence is likelier; more rarely
+  a ``Frank``, with the sign of the dependence wrong, or a ``Joe``; and a ``StudentT`` of
+  two series that ran off to an infinite ``nu`` past a better answer at a small one. The fit
+  now looks along the range of the parameter, also with ``how="MLE"``, and in
+  ``CopulaRegression`` where the dependence has no covariates (``Z_dependence``). Estimates
+  can change, only to likelier ones: fit again if you have a small sample.
+- **What a fit says of itself no longer depends on the size of the weights** (#2471). With
+  every weight multiplied by one number the estimates are the same, but a fit with an
+  offset, or of a ``BetaGeometric``, ``GeneralizedF``, ``GeneralizedGamma``,
+  ``ExpoWeibull`` or ``NegativeBinomial``, could warn falsely that its limit is better, or
+  leave out such a warning.
 - ``how="MPP"`` with an offset looks over every offset: it takes a better one where the
-  search had missed it, and warns of a plot that is straighter the lower the offset.
+  search had missed it, and warns of a plot that is straighter the lower the offset
+  (#2405).
 - ``how="MPP"`` with ``on_d_is_0=True`` and failures at one age is refused for a family with
   two parameters to find, as it is without that option. The fit was meaningless and silent:
   a ``Normal`` came back with a ``sigma`` of -5e15 (#2350).
