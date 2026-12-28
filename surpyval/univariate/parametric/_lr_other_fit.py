@@ -63,7 +63,7 @@ class ByPlace:
             if i not in (self.at, idx, *self.pair)
         ]
         self.reference = searches._lr_reference_nll()
-        cap = searches.__dict__.get("_lr_offset_cap")
+        cap = searches._lr_cap()
         first = float(searches._bounds[self.at][1])
         self.most = first if cap is None else float(cap)
         self.least = float(searches._lr_offset_reach())

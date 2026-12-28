@@ -545,7 +545,7 @@ class ExtendedProblem(LikelihoodProblem):
             (-np.inf if lo is None else lo, np.inf if hi is None else hi)
             for lo, hi in self.searches._bounds
         ]
-        cap = self.searches.__dict__.get("_lr_offset_cap")
+        cap = self.searches._lr_cap()
         if cap is not None:
             # At a level whose region ends before the offset's corner, the
             # offset stays on the estimate's side of it (``_at_level``)
@@ -1034,6 +1034,17 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         self._scratch = copy(model)
         self.hess_inv = self._wald_covariance()
 
+    def _lr_quick_end(
+        self, psi: Any, free: list[int], crit: float, way: float
+    ) -> tuple[float, npt.NDArray] | None:
+        """The end asked of the quick search (``quick.extreme``) for a model
+        with an offset (``_quick_offsets``); ``None`` for one without."""
+        if self._gamma_idx is None or self._gamma_idx in self._held:
+            return None
+        from surpyval.univariate.parametric._quick_offsets import offset_end
+
+        return offset_end(self, psi, free, crit, way)
+
     # -- what the searches read --------------------------------------------
     def _user_fixed_idx(self) -> set:
         return self._held
@@ -1165,20 +1176,61 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         its own crossing the offset's profile stays above ``crit`` up to
         that point."""
         before = self.__dict__.get("_lr_offset_cap")
-        cap = None
-        if self._ends_before_corner(crit):
-            # (the first of the profile's humps that is above the level)
-            humps = self.__dict__["_lr_offset_humps"]
-            cap = next(at for top, at in humps if top > crit)
+        # (where the quick search has the region, that point is only looked
+        # for if another search asks for it)
+        later = self._lr_quick_region(crit)
+        cap = (lambda: self._cap_at(crit)) if later else self._cap_at(crit)
         self.__dict__["_lr_offset_cap"] = cap
         try:
             yield
         finally:
             self.__dict__["_lr_offset_cap"] = before
 
+    def _cap_at(self, crit: float) -> float | None:
+        """The point of ``_at_level``; ``None`` for none."""
+        between = self._lr_offset_pass()
+        if between is None or not crit < between[0]:
+            return None
+        # (the first of the profile's humps that is above the level)
+        humps = self.__dict__["_lr_offset_humps"]
+        return next(at for top, at in humps if top > crit)
+
+    def _lr_cap(self) -> float | None:
+        """The offset's upper limit at the level that is searched
+        (``_at_level``), or ``None``."""
+        cap = self.__dict__.get("_lr_offset_cap")
+        if callable(cap) and "_lr_quickly" in self.__dict__:
+            # (the quick search has the region's own end)
+            return None
+        if callable(cap):
+            cap = self.__dict__["_lr_offset_cap"] = cap()
+        return cap
+
+    def _lr_quick_region(self, crit: float) -> bool:
+        """Whether the region at ``crit`` is known to the quick search of a
+        model with an offset (``_quick_offsets``), which ends before the
+        corner."""
+        if self._gamma_idx is None or self._gamma_idx in self._held:
+            return False
+        if not self._lr_quick:
+            return False
+        from surpyval.univariate.parametric._quick_offsets import region_at
+
+        return not isinstance(region_at(self, crit), str)
+
+    def _lr_quick_corner(self, crit: float) -> bool:
+        """Whether that search has seen the region reach the corner."""
+        if self._gamma_idx in self._held or not self._lr_quick:
+            return False
+        from surpyval.univariate.parametric import _quick_offsets as quick
+
+        return bool(quick.region_at(self, crit) == quick.CORNER)
+
     def _ends_before_corner(self, crit: float) -> bool:
         """Whether the region at ``crit`` is known to end before the
         offset's corner."""
+        if self._lr_quick_region(crit):
+            return True
         between = self._lr_offset_pass()
         return between is not None and crit < between[0]
 
@@ -1424,7 +1476,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         another one, as ``_lr_key`` says)."""
         kept = self.__dict__.setdefault("_lr_edge_dev", {})
         alone = bool(self.__dict__.get("_lr_share_alone"))
-        key = (idx, self.__dict__.get("_lr_offset_cap") is not None, alone)
+        key = (idx, self._lr_cap() is not None, alone)
         if key not in kept:
             nll_hat = self._lr_neg_ll(onp.asarray(self.params, dtype=float))
             edge = self._closed_edges[idx]
@@ -1996,7 +2048,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         to_size, from_size, _ = ridge
         j, q = cast(int, self._gamma_idx), cast(int, self._p_idx)
         hi, width = float(self._bounds[j][1]), far[1]
-        cap = self.__dict__.get("_lr_offset_cap")
+        cap = self._lr_cap()
         least = -onp.inf if cap is None else onp.log((hi - cap) / width)
         most = onp.log(max(_LR_LEVEL_GAPS[1], far[0] / width))
         size, spread = to_size(*self.params[self._core_idx])
@@ -2209,6 +2261,15 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         """``_lr_param_side``, at its level (``_at_level``)."""
         edge = self._closed_edges.get(idx)
         if edge is None:
+            if (
+                idx == self._gamma_idx
+                and direction < 0
+                and self._lr_quick_region(crit)
+                and self._lr_runs_on(crit)
+            ):
+                limit = self._limit_deviance()
+                if limit is not None and limit + _LR_RESOLVED < crit:
+                    return self._side_is_edge(idx, crit, direction)
             if self._corner_side(idx, crit, direction):
                 coords, _ = self._lr_coords()
                 return float(coords[idx].edge(direction))
@@ -2724,6 +2785,8 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         processor and not on the next."""
         if idx != self._gamma_idx or not direction > 0:
             return value
+        if "_lr_quickly" in self.__dict__ and self._lr_quick_region(crit):
+            return value
         hi = self._bounds[idx][1]
         key = self._lr_key(idx, crit, direction)
         between = self._lr_offset_pass()
@@ -2779,6 +2842,23 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         values stopped at gamma = -68.1, its deviance from the Normal
         0.375: its bounds were measured from that point, and too wide."""
         return self._lr_limit_nll()
+
+    def _lr_limit_deviance(self, fit: LimitFit, crit: float) -> float | None:
+        """``LikelihoodRatioSearches._lr_limit_deviance``; where the quick
+        search has the region (``_quick_offsets``) it knows whether that
+        runs on without an end as the offset falls."""
+        if self._lr_leaves_fit_out(crit) or not self._lr_quick_region(crit):
+            return super()._lr_limit_deviance(fit, crit)
+        theirs = fit.model._lr_searches()._lr_reference_nll()
+        d = 2.0 * (float(theirs) - self._lr_reference_nll())
+        return max(d, 0.0) if self._lr_runs_on(crit) and d < crit else None
+
+    def _lr_runs_on(self, crit: float) -> bool:
+        """Whether the region at ``crit``, which the quick search has, runs
+        on without an end as the offset falls."""
+        from surpyval.univariate.parametric._quick_offsets import region_at
+
+        return bool(region_at(self, crit).open)
 
     def _limit_deviance(self) -> float | None:
         """The deviance of the family's limit as the offset runs to -inf
@@ -2945,7 +3025,12 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         the corner, which are told by that. On the way to a power law past
         the entry (``_TAILS``) the location runs off with the square of the
         spread, and a double has no share close enough to 1: a side there
-        that goes on past its crossing is left open."""
+        that goes on past its crossing is left open.
+
+        Not a side of the quick search of an offset (``_quick_offsets``),
+        which has the best of the others at every offset."""
+        if "_lr_quickly" in self.__dict__ and self._lr_quick_region(crit):
+            return value
         coords, _ = self._lr_coords()
         ridge = _PLACES.get(self.dist.name)
         if (
@@ -3535,8 +3620,10 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         is not defined. An Exponential's density is finite and positive
         at its origin, and its maximum on the first failure is genuine.
         """
-        if not self._has_corner():
+        if not self._has_corner() or self._lr_quick_region(crit):
             return False
+        if self._lr_quick_corner(crit):
+            return True
         between = self._lr_offset_pass()
         if between is not None:
             return crit >= between[0]

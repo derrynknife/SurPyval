@@ -1,0 +1,28 @@
+"""key -> (model, what, at, alpha, bound)"""
+A=[]
+def add(m,*asks):
+    for what,at,al,bd in asks: A.append((m,what,at,al,bd))
+T='two-sided'
+add('WO',('param','gamma',.05,T),('param','alpha',.05,T),('param','beta',.01,T),('sf',25.,.05,T),('q',.1,.2,T),('mean',None,.05,T),('sf',14.5,.05,'lower'))
+add('WOr',('param','gamma',.05,'upper'),('param','beta',.2,T),('sf',20.,.05,T))
+add('LO',('param','gamma',.05,T),('param','sigma',.05,T),('sf',30.,.01,T),('q',.5,.05,T),('mean',None,.2,T))
+add('LOm',('param','gamma',.2,T),('param','mu',.05,T),('q',.1,.05,'lower'))
+add('GO',('param','gamma',.05,T),('param','alpha',.05,T),('sf',25.,.05,T))
+add('LLO',('param','alpha',.05,T),('sf',30.,.2,T),('q',.9,.05,T))
+add('WL',('param','lfp_p',.05,T),('param','beta',.05,T),('sf',30.,.05,T),('q',.1,.05,T),('param','lfp_p',.01,'lower'))
+add('WLs',('param','lfp_p',.05,T),('param','alpha',.05,T),('sf',40.,.05,T))
+add('LL',('param','lfp_p',.05,T),('param','sigma',.2,T),('sf',20.,.05,'upper'))
+add('WLt',('param','lfp_p',.05,T),('param','alpha',.01,T),('sf',20.,.05,T))
+add('WZ',('param','f0',.05,T),('param','beta',.05,T),('sf',15.,.05,T))
+add('WZL',('param','lfp_p',.05,T),('param','f0',.2,T),('sf',20.,.05,T))
+add('WOL',('param','gamma',.05,T),('param','lfp_p',.05,T),('sf',25.,.05,T))
+add('TWO',('param','lfp_p',.05,T))
+add('TAIL',('param','sigma',.05,T),('sf',22.,.05,T))
+add('MW',('param','alpha_0',.05,T),('param','beta_1',.05,T),('param','w_0',.05,T),('sf',20.,.05,T),('q',.5,.2,T))
+add('MWr',('param','alpha_1',.2,T),('sf',30.,.05,'lower'),('q',.1,.05,T))
+add('ML',('param','mu_0',.05,T),('param','w_0',.01,T),('sf',30.,.05,T))
+add('PW',('param','alpha',.05,T),('param','theta',.05,T),('sf',20.,.05,T),('q',.1,.05,T))
+add('PWc',('param','theta',.2,T),('param','beta',.05,T),('sf',30.,.01,T))
+# the conformance suite's own (381 s and 257 s with their other calls)
+add('MC',('param','alpha_1',.05,T),('sf',10.,.05,T),('q',.5,.05,T))
+add('PC',('param','theta',.05,T),('sf',10.,.05,T),('q',.05,.05,T))

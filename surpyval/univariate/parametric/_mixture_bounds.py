@@ -164,6 +164,8 @@ def _region(model: MixtureModel) -> Any:
         cov,
         point,
     )
+    # (with fewer likelihoods, and in no less time)
+    search._lr_quick = False
     model.__dict__["_lr_search"] = search
     return search
 
