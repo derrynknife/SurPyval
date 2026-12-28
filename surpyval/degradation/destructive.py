@@ -1210,6 +1210,12 @@ class DestructiveDegradation_(FitterRepr):
                 fun_own, here, len(y), numerical=True
             )
             settled = verify_or_polish(fun, res, len(y), numerical=True)[1]
+            if peak:
+                # The check allows a slope that a long ridge (a Gamma's) can
+                # rise by 1e-3 on: here a search goes to its end
+                on = minimize(fun_own, here.x, method="BFGS")
+                if np.isfinite(on.fun) and on.fun < here.fun - 1e-6:
+                    here, settled = on, False
             if peak and settled:
                 return res
             if peak:
