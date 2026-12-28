@@ -409,12 +409,28 @@ v0.37 (unreleased)
 - **PyMC models with truncated data.** ``surpyval.pymc.log_likelihood`` could be 0, with a
   slope of 0 or an enormous one, where one unit entered long after the others had failed;
   and a ``Gompertz`` with late entry could have ``nan`` slopes at ordinary parameters. Both
-  are right now. Each unit's chance to reach its window is looked at first, so that models
-  with truncated data can take up to about half as long again to sample (#2393, #2394).
+  are right now. Each unit's chance to reach its window is looked at first, so that such
+  models can take up to about half as long again to sample (#2393, #2394). An
+  ``InverseGaussian`` with interval or left-censored rows and truncation can take minutes
+  and more than 10 GB to compile with PyMC 5, as before; PyMC 6 takes about a minute and
+  1 GB.
+- **PyMC models of a** ``GeneralizedGamma`` **compile in seconds** where they took minutes,
+  and sample several times faster; models of a ``Gamma`` or an ``InverseGaussian`` with
+  truncated data compile and sample faster too.
+- ``surpyval.pymc``: the likelihood of a ``Gamma`` or ``GeneralizedGamma`` row far in a
+  tail, where the probability rounds to 0, was ``-inf`` or ``nan`` with ``nan`` slopes, and
+  is now right (#2399).
+- **PyMC 5: a Gamma with units still running or found failed.** The slope of the likelihood
+  in the shape was wrong or ``nan``, most of all where lives spread by only a few per cent
+  of their mean: every draw diverged, and the posterior was wrong. If PyMC reported
+  divergences for such a model, sample it again. PyMC 6 was right (#2426).
+- **PyMC models sampled with JAX** (``nuts_sampler="numpyro"``) got stuck, every draw
+  divergent, where a unit was found failed very early or a window opened very early. Sample
+  such a model again; PyMC's own sampler was seldom touched (#2434).
 - ``surpyval.torch``: the loss of a ``Gamma`` or ``GeneralizedGamma`` with a unit far out in
   the tail was infinite or ``nan``, and so were the slopes of the whole batch. The slopes of
   a ``Gamma`` were also ``nan`` for a unit exactly at the mode, where the shape is above
-  19.5. ``surpyval.pymc`` still has the first of these (#2399).
+  19.5 (#2399).
 - **A fit with a** ``Logistic`` **or** ``LogLogistic`` **law and an age at its very middle
   could end "unverified", or short of its peak.** The curvature of the likelihood was wrong
   where an age equals the law's middle (``mu``, ``alpha``) to the last digit, and lost its
