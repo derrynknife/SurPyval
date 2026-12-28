@@ -1089,8 +1089,9 @@ worth knowing what they are, because they explain the warnings you may see.
    below a value already seen is dropped, and the rest is cut again, until
    nothing is left that could be higher by more than a millionth
    (:doc:`/proofs/solved_many_peaks`). Here are 9,140 units with seven peaks,
-   the best of them at a shape of 28 million. A search ends at it as well, but
-   cannot tell that it is the best:
+   the best of them at a shape of 28 million. A search ends next to it as well,
+   and it hangs on the last digits of where it stopped whether it can tell that
+   this is the best:
 
    .. jupyter-execute::
 
@@ -1105,10 +1106,8 @@ worth knowing what they are, because they explain the warnings you may see.
     data = dict(xl=xl, xr=xr, tl=tl, tr=tr, n=n)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        searched = surv.Weibull.fit(**data)
         solved = surv.Weibull.fit(**data, solve=True)
-    print("searched for:", searched.maximum)
-    print("solved for  :", solved.maximum, "within", solved.maximum_gap)
+    print(solved.params[1], solved.maximum, "within", solved.maximum_gap)
 
    What it gives is the proof. On most data it takes longer than a search,
    which finds the same answer: 0.2 seconds for 5 to 50 different rows where a
