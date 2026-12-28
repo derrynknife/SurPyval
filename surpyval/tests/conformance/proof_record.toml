@@ -1291,6 +1291,7 @@ on_request = "any"
 where = [
     "univariate/parametric/fitters/gompertz_proof.py",
     "univariate/parametric/fitters/_curve_ceiling.py",
+    "univariate/parametric/fitters/solved_peaks.py",
     "univariate/parametric/fitters/windowed_gompertz.py",
     "Parametric Estimation",
 ]
@@ -1310,7 +1311,7 @@ peaks = "more than one"
 existence = ["proofs/truncated: Theorem 16"]
 none = ["proofs/truncated: Theorem 16"]
 peaks = ["proofs/truncated: Theorem 9a"]
-fit = ["proofs/truncated: Theorem 18", "proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 12", "proofs/gamma_beta_gompertz: Theorem 16", "proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12"]
+fit = ["proofs/truncated: Theorem 18", "proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 12", "proofs/gamma_beta_gompertz: Theorem 16", "proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12", "proofs/solved_gompertz: Theorem 1"]
 
 [[row]]
 section = "One sample, by maximum likelihood"

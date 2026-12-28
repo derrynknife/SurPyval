@@ -65,9 +65,9 @@ def refuse_a_search(
         f"There is no solved method for {_one(dist.name)} fitted by {how} to "
         "these data with these options: only a search finds the answer. "
         "Leave `solve` out to search. (solve=True serves these fitted by "
-        "maximum likelihood with no option: a Weibull, a Gumbel and a "
-        "GumbelLEV to any data, but for a failure at the very age at which "
-        "its own window opens or closes; and an ExpoWeibull and a "
+        "maximum likelihood with no option: a Weibull, a Gumbel, a GumbelLEV "
+        "and a Gompertz to any data, but for a failure at the very age at "
+        "which its own window opens or closes; and an ExpoWeibull and a "
         "GeneralizedGamma to data without truncation (`tl`, `tr`) or weights "
         "that differ. It serves other fits only where they are worked out "
         "without it.)"
@@ -234,6 +234,24 @@ def _what_is_shown(dist: Any, found: Any, data: Any, neg_ll: float) -> str:
     """What the method shows of an answer that it has no proof of, with the
     negative log-likelihood ``neg_ll``: its own, or that of a search."""
     unit, name = mean_weight(data.n, data.w), dist.name
+    if found.why == solved_peaks._OUT_OF_RANGE:
+        if np.min(data.tl) > 0:
+            advice = (
+                "Every unit entered late, so measure the ages from the first "
+                "entry: take it off every age, `tl` and `tr`. The shape is "
+                "the same, and the rate is that at the first entry."
+            )
+        else:
+            advice = (
+                "Some units were seen from the age 0 on, so the ages cannot "
+                "be measured from a later start: that is another model."
+            )
+        return (
+            f"solve=True finds the best {name}, but its rate at the age 0 is "
+            "out of the range of the numbers that a computer holds, as the "
+            "ages lie far from 0 beside the stretch that they cover. So the "
+            f"fit is that of the search, with what it says. {advice}"
+        )
     if not found.exists:
         law = (
             f"the best law that {_one(name)} comes near to without reaching "
