@@ -2219,6 +2219,14 @@ class Copula(ToldApart):
         if higher is not None:
             again = climbed(start_at(higher, [best[0].x[n_cop:]]))
             best = min((best, again), key=lost)
+        first, last = onp.concatenate(rest), best[0].x[n_cop:]
+        if best[1] and onp.any(onp.abs(last) > _FAR_MARGIN * onp.abs(first)):
+            # A margin far from its own fit can be on its way to nowhere,
+            # along a ridge so flat that each place on it passes for a
+            # maximum: a second search says whether it goes on
+            again = climbed(best[0].x)
+            if lost(again) < lost(best) - _GOES_ON:
+                best = (*again[:1], False, *again[2:])
         res, verified, theta, models, natural = best
         if natural is None or not self._on_a_closed_bound(theta):
             return theta, models, verified
@@ -2348,6 +2356,12 @@ class Copula(ToldApart):
 # The base class's own dependence measures check their parameters too.
 for _name in _DOMAIN_CHECKED:
     setattr(Copula, _name, _domain_checked(Copula.__dict__[_name]))
+
+
+#: How many times its size in the margin's own fit makes a parameter of a
+#: margin far from it in a joint fit, and how much higher a second search from
+#: there ends that had not come to rest
+_FAR_MARGIN, _GOES_ON = 100.0, 1e-6
 
 
 class _JointMargin:

@@ -237,3 +237,15 @@ def test_margins_fitted_together_are_climbed_from_each_top(sample, init):
     model = AMH.fit(x, c=c, margins=WEIBULLS, how="MLE", init=init)
     assert -model.neg_ll() == pytest.approx(best, abs=1e-6)
     assert model.params.tolist() == [1.0]
+
+
+def test_a_joint_fit_on_its_way_to_nowhere_says_so():
+    # The second margin's scale is at 6e4, for 1.9 in its own fit, and the
+    # likelihood goes on rising by next to nothing: 0.0035 up to 1e18. Each
+    # place on the way is flat enough to pass for a maximum
+    x = np.array([[1, 1], [5, 1], [1, 2], [1, 2], [1, 1], [1, 1]], dtype=float)
+    c = np.array([[0, 0], [0, 1], [1, 1], [0, 0], [0, 1], [0, 0]])
+    with pytest.warns(UserWarning, match="did not reach a verified maximum"):
+        model = Clayton.fit(x, c=c, margins=WEIBULLS, how="MLE")
+    assert model.maximum == "unverified"
+    assert model.margins[1].params[0] > 1e3
