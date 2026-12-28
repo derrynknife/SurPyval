@@ -510,9 +510,21 @@ v0.37 (unreleased)
   ``"unverified"``, and the warning says that the search stopped short.
 - An ``ExpoWeibull`` fit takes about 1.5 times as long and a ``GeneralizedGamma`` 1.1 times
   (medians); a few take several times as long.
+- The bootstrap and BCa bounds of the discrete-time models (``DiscreteTimeRegression``,
+  ``DiscreteTimeCompetingRisks``, ``DiscreteTimeMultiState``) keep their refits for a
+  whole-number ``random_state``, as the other multi-state models do: further bounds with the
+  same seed take no new refits. The bounds do not change. The refits are kept for small data
+  only, such as 1,000 refits of 250 units.
+- Likelihood-ratio bounds of the discrete-time models are quicker: those of
+  ``DiscreteTimeCompetingRisks`` on incidences and of ``DiscreteTimeMultiState`` on chances
+  of reaching a state take about a tenth of the time or less (#2521).
 
 **Fixed.**
 
+- A likelihood-ratio bound on an incidence of ``DiscreteTimeCompetingRisks`` could lie just
+  above the largest value that any coefficients give, where the search had said that it did
+  not converge (0.14814822 for a chance that is at most 4/27 = 0.14814815, at 99.9% with 11
+  lives). It is now the end itself, 0.14814787.
 - **Too few units for the weights are said to be too few.** With weights the standard errors
   come from how the units differ from each other, so a ``Weibull`` needs three different
   units, not two. With two, by the chance of rounding, ``covariance()`` gave a standard
