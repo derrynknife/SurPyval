@@ -88,7 +88,6 @@ from surpyval.univariate.regression._fit_skeleton import (
     require_finite_fit,
     say_verdict,
 )
-from surpyval.univariate.regression._log_age import name_of_ours
 from surpyval.univariate.regression._no_maximum import (
     baseline_start,
     refusal_wanted,
@@ -213,10 +212,6 @@ from ._shared_frailty_engine import Curves, Given, Likelihood, Population
 #: The steps on the way to hazards without bound, in the log hazard: at
 #: the last the likelihood is its limit to the floats' accuracy.
 _RAISED = (1.0, 3.0, 8.0, 40.0)
-
-#: The baselines a parameter of which scales the hazard: its position, and
-#: the direction in which the hazard grows without bound.
-_SCALES = {"Weibull": (0, -1.0), "Exponential": (0, 1.0)}
 
 #: How far below the fit, in deviance, the likelihood's limit is to be for
 #: the walks to be told of it.
@@ -1239,25 +1234,24 @@ class CompetingRisksFrailty(
         with hazards of any size (:meth:`_limit_deviance`), by its position
         and direction, for the walks along the profiles to stop at
         (``_lr_walk``): there the profile is level, and further out no double
-        holds the hazards. Of the baselines whose hazard one parameter
-        scales (``_SCALES``); none where the likelihood does not level off,
-        or levels off at the fit's own height."""
+        holds the hazards. None where the likelihood does not level off, or
+        levels off at the fit's own height."""
         deviance = self._limit_deviance()
         if self._held() or not _SHOWN_BELOW < deviance < np.inf:
             return {}
         assert self._neg_ll is not None
         nll, sides = self._neg_ll + 0.5 * deviance, {}
         for part in self._data("Likelihood-ratio").parts:
-            scale = _SCALES.get(name_of_ours(part.dist))
-            if scale is not None:
-                at, direction = scale
+            if part.scale is not None:
+                at, direction = part.scale
                 sides[(part.base.start + at, direction)] = nll
         return sides
 
     def _limit_deviance(self) -> float:
         """The deviance, over every other parameter, as all the hazards
-        grow without bound: ``inf`` except with ``entry_selects="groups"``
-        and a late entry in every group (``Likelihood.levels_off``)."""
+        grow without bound: ``inf`` except with ``entry_selects="groups"``,
+        a late entry in every group, and baselines that a parameter scales
+        (``Likelihood.levels_off``)."""
         lik = self._data("Likelihood-ratio")
         if not lik.levels_off:
             return np.inf

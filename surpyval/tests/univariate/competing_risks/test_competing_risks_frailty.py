@@ -868,6 +868,21 @@ def test_an_open_end_is_warned_of_where_the_limit_does_not_show_it(twice):
     assert len(said) == twice
 
 
+@pytest.mark.parametrize(
+    "dist", [LogLogistic, LogNormal, Gamma, {"a": Weibull, "b": LogNormal}]
+)
+def test_a_baseline_that_nothing_scales_has_no_limit_of_that_kind(dist):
+    """A multiple of a LogNormal's hazard is no LogNormal's: the limit was
+    that of a larger family, likelier than the fit itself, and every upper
+    bound on ``Hf`` was infinite, at any level."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = CompetingRisksFrailty.fit(**_all_late(), distribution=dist)
+    assert model._limit_deviance() == np.inf
+    lower, upper = model.cb(20.0, [0], on="Hf", method="lr")
+    assert 0.5 < lower < model.Hf(20.0, [0]) < upper < 4.0
+
+
 def test_the_region_ends_where_a_group_has_no_late_entry(data):
     rows = _all_late()
     units = CompetingRisksFrailty.fit(**rows, entry_selects="units")
