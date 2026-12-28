@@ -1,0 +1,19 @@
+diff --git a/surpyval/univariate/parametric/_rate_across.py b/surpyval/univariate/parametric/_rate_across.py
+index c5a4ec1e9..1aa3c5570 100644
+--- a/surpyval/univariate/parametric/_rate_across.py
++++ b/surpyval/univariate/parametric/_rate_across.py
+@@ -172,11 +172,13 @@ def pieces_across(
+             for part, value, _ in done:
+                 total += onp.bincount(part[0], value, minlength=len(low))
+             moved, size = onp.abs(both - here), onp.abs(total[w])
++            fell = moved < 0.25 * before
++            sibling_fell = onp.roll(fell, len(fell) // 2) if left < _MOST_HALVINGS else fell
+             split = moved > _PIECE_RTOL * size
+             split &= (
+                 (moved > _ROUNDING * size)
+                 | (moved < 0.25 * before)
+-                | (a == low[w])
++                | sibling_fell
+             )
+             split &= (middle > a) & (middle < b)
+             split &= left > 0

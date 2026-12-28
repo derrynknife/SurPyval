@@ -11,3 +11,4 @@ Seeds are fixed. Run each with `PYTHONPATH` set to the tree to test.
 - `back.py`: the same walk from a start on the level, with a peak on the way back.
 - `slow_ph.py`: a WeibullPH run-off that takes far longer since the likelihood is right far out.
 - `cut.py`: a rate added up over a window beside its known sum, with rounding laid on the rate.
+- `zero.py`, `zi.py`, `inside.py`, `right.py`: windows from age 0, windows in which the support begins or ends, beside known sums; `sibling.patch`: a rule for rounding that asks the other half too.
