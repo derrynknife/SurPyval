@@ -518,6 +518,10 @@ v0.37 (unreleased)
 - Likelihood-ratio bounds of the discrete-time models are quicker: those of
   ``DiscreteTimeCompetingRisks`` on incidences and of ``DiscreteTimeMultiState`` on chances
   of reaching a state take about a tenth of the time or less (#2521).
+- The cumulative incidence of parametric competing risks (``cif``) is quicker, one look
+  about twenty times: a smooth integrand is taken by one fixed rule, checked against a
+  second one, and the rest goes to the adaptive integral as before. Values can differ in the
+  last digits (#2521).
 
 **Fixed.**
 

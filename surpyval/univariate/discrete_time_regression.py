@@ -1119,14 +1119,14 @@ class CountModelMixin(SerialisableMixin):
         before for this ``key``. Refits that would take more than
         :data:`_KEPT_BYTES` in all (each has a table of the data's rows) are
         not kept, and of the others the last :data:`_KEPT_SETS`."""
+        from surpyval._bootstrap import keep_last
+
         kept = self.__dict__.setdefault("_boot_refits", {})
-        if key in kept:
-            return kept[key]
-        found = draw()
-        if size * self._table_bytes() <= _KEPT_BYTES:
-            while len(kept) >= _KEPT_SETS:
-                del kept[next(iter(kept))]
-            kept[key] = found
+        found = kept.get(key)
+        if found is None:
+            found = draw()
+            if size * self._table_bytes() <= _KEPT_BYTES:
+                keep_last(kept, key, found, _KEPT_SETS)
         return found
 
     def _table_bytes(self) -> int:
