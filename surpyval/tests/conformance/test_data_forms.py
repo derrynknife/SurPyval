@@ -61,6 +61,7 @@ import pandas as pd
 import pytest
 
 import surpyval as sp
+from surpyval.tests._shared_fits import once
 from surpyval.tests.conformance.leaks import quiet
 from surpyval.tests.conformance.registry import (
     BIVARIATE,
@@ -606,6 +607,20 @@ def _case(name):
 # ---------------------------------------------------------------------------
 # The fit of each form
 # ---------------------------------------------------------------------------
+@pytest.fixture(autouse=True, scope="module")
+def _each_joint_fit_once():
+    """A joint model's search made once for each set of records it is given
+    (``_shared_fits.once``): it takes minutes, and the two spellings of a
+    window (:data:`SPELLINGS`) are to come to the same records. A spelling
+    that comes to others, as one that is dropped or misread does, is fitted
+    to them."""
+    from surpyval.univariate.joint import joint_ph
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(joint_ph, "_fit", once(joint_ph._fit))
+        yield
+
+
 def _numbers(case, model):
     """Every prediction, and the parameters where they are numbers. A
     model with covariates its case does not have (a degradation path given

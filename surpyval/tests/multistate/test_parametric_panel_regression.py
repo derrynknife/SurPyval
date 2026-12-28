@@ -25,6 +25,7 @@ from surpyval.tests.multistate._inspected import (
     TRANSITIONS,
     visits_covariates,
 )
+from surpyval.tests.multistate._refits import asked, assert_same_fit, refits
 
 TM = TransitionMatrix(TRANSITIONS)
 PARS = {
@@ -408,9 +409,10 @@ def test_coarsen_is_the_fit_to_the_grouped_covariates(measured, clock):
     hand = w.groupby(pd.qcut(w, 4), observed=True).transform("mean")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        a = ParametricPanelMultiStateRegression.fit(
-            transitions=TM, clock=clock, coarsen=4, **measured
-        )
+        with refits(ParametricPanelMultiStateRegression) as made:
+            a = ParametricPanelMultiStateRegression.fit(
+                transitions=TM, clock=clock, coarsen=4, **measured
+            )
         b = ParametricPanelMultiStateRegression.fit(
             transitions=TM, clock=clock, **_by_hand(measured, hand)
         )
@@ -437,17 +439,20 @@ def test_coarsen_is_the_fit_to_the_grouped_covariates(measured, clock):
     if clock == "forward":
         assert_allclose(a.params, b.params, rtol=1e-4, atol=1e-6)
     # Fed the model's own grouped covariates back by hand (bit for bit),
-    # the fit is the same, estimates included, on both clocks.
+    # the fit is the same, estimates included, on both clocks: its search is
+    # given the same visits and settings, digit for digit, and so is not made
+    # a third time.
     grouped = pd.DataFrame(np.empty((len(w), 2)), columns=["male", "w"])
     order = np.lexsort((measured["x"], pd.factorize(measured["i"])[0]))
     grouped.iloc[order] = a._panel.Z
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        c = ParametricPanelMultiStateRegression.fit(
+    ((given, _),) = made
+    by_hand = asked(
+        ParametricPanelMultiStateRegression,
+        lambda: ParametricPanelMultiStateRegression.fit(
             transitions=TM, clock=clock, **{**measured, "Z": grouped}
-        )
-    assert_allclose(c.params, a.params, rtol=0, atol=0)
-    assert c.log_likelihood == a.log_likelihood
+        ),
+    )
+    assert_same_fit(given, by_hand)
 
 
 def test_coarsen_with_a_function_or_by_name(measured):

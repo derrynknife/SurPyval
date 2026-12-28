@@ -515,8 +515,10 @@ data = "Any other"
 measure = "likelihood"
 exists = "tested"
 exists_on = "not known where the best law that the family tends to is cut off between two ages or at the end of an interval, and no member is found above it"
-proven = "no"
+proven = "some"
+on = "with ``solve=True``, wherever there is a best answer, but near a tie"
 where = [
+    "univariate/parametric/_solved_shapes.py",
     "univariate/parametric/_generalized_gamma_censored.py",
     "univariate/parametric/_power_law_limit.py",
     "univariate/parametric/_shape_profile.py",
@@ -803,8 +805,10 @@ data = "Without windows, any censoring"
 measure = "likelihood"
 exists = "tested"
 exists_on = "not known where no member is found above a Frechet law, or above a power law that is cut off between two ages or at the end of an interval"
-proven = "no"
+proven = "some"
+on = "with ``solve=True``, most data with a best answer, but near a tie or where mu is large"
 where = [
+    "univariate/parametric/_solved_shapes.py",
     "univariate/parametric/_expo_weibull_maximum.py",
     "univariate/parametric/_power_law_limit.py",
     "univariate/parametric/_shape_profile.py",

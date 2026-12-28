@@ -507,6 +507,10 @@ def _solved_directly(model: Any) -> str:
     if dist.name == "Uniform":
         return direct_uniform.theorem_of(model)
     gompertz = type(dist).__name__ == "Gompertz_"
+    if type(dist).__name__ in _LARGER:
+        # (one that was solved for: ``_solved_shapes``)
+        number = 11 if type(dist).__name__ == "ExpoWeibull_" else 6
+        return f"proofs/larger_families: Theorem {number}"
     if type(dist).__name__ in solved_peaks.FAMILIES and not model.zi:
         if not solved_directly(dist, telling(data, dist)):
             return _SOLVED

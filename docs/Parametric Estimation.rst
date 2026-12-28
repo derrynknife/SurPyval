@@ -1143,6 +1143,13 @@ worth knowing what they are, because they explain the warnings you may see.
    there can be more. Where no Weibull is found that is more likely than the
    simpler laws above, the fit is that of the search, with its warning or
    refusal, and a sentence of what is shown is added.
+   An ExpoWeibull and a GeneralizedGamma are solved for too, on data without
+   truncation: at each shape there is one best answer, and the ceilings of
+   :doc:`/proofs/larger_families` say what is left between the shapes. Of 60
+   samples of 60 units, a quarter still running, 46 are proven to be the best
+   this way, where a search proves none, in about 0.3 seconds each.
+   The other 14 have no best answer, or one that is not shown, and are those of
+   the search. Two answers that are as good as each other are both listed.
    ``solve=True`` is refused where only a search finds the answer: for most
    other distributions, with an offset, ``lfp`` or a fixed parameter. Without
    it nothing changes, and ``model.maximum_check()`` uses the same method on
