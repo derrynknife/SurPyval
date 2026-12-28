@@ -124,15 +124,18 @@ the order has no say.) So let :math:`g` be an increasing function that leaves
 for the ages :math:`g(a), g(b), g(l), g(r)` as for :math:`a, b, l, r`, so the same
 branches are taken, and the terms are the same with :math:`g` of each age. :math:`\square`
 
-**Lemma 2.** *The terms of many rows are the terms of each, added up; and many rows are
+**Lemma 2.** *The terms of many rows are the terms of each, added up; where there are
+weights, each times its weight and the one scale* :math:`k = \sum n / \sum n w`\ *. And many rows are
 refused if and only if one of them is. A row typed with both an age in* ``x`` *and a range
 in* ``xl``\ *,* ``xr`` *is left out first, with a warning, and is not one of the rows.*
 
 *Proof.* Each step above is a mask over the rows, and each check asks whether any row
-breaks it, but for two steps that see all rows at once. Where no row is a range, two
+breaks it, but for three steps that see all rows at once. Where no row is a range, two
 columns with equal ends become one: the ages are the same. And rows equal in ``x``,
 ``c``, ``t`` (and ``w``) are put together, with their counts added, as are the windows
 equal in both ends: equal rows have equal terms, so their sum has the added counts.
+And the weights are multiplied by one number, :math:`k`, worked out from all rows; the
+added counts leave it as it is.
 :math:`\square`
 
 **Theorem 1.** *Let the ages typed be numbers, or infinite where a range or a window is
@@ -146,7 +149,8 @@ open, and let the counts be whole numbers above 0, and the weights above 0. If*
     + \sum_{\text{x\_il, x\_ir}} n \log P(a < X \le b)
     - \sum_{\text{windows}} n \log P(l < X \le r) ,
 
-*are, for every law, the sum over the rows of the log of the chance of what is known,
+*with* :math:`n k w` *in the place of* :math:`n` *where there are weights, are, for every
+law, the sum over the rows of the log of the chance of what is known,
 given the window. It refuses the rows if one is not legal, and then only, but for two
 kinds of row:*
 
