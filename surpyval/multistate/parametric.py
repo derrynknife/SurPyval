@@ -19,6 +19,7 @@ from surpyval.multistate._base import (
     time_fraction_bounds,
 )
 from surpyval.multistate._data import SpellData, check_spells
+from surpyval.multistate._draws import Together
 from surpyval.multistate._entry import multistate_data, other_name
 from surpyval.multistate._hazards import TransitionHazards
 from surpyval.multistate._jumps import BEFORE_ZERO, Jumps
@@ -67,6 +68,9 @@ _METHODS = ("wald", "lr", "bootstrap", "bca")
 #: How far past 0 or 1 a probability can be by the solvers' own accuracy, and
 #: the times looked at on the way to a length of stay
 _ROUNDED, _LOOKED = 1e-6, 65
+#: The matrices at moved parameters that a model keeps for the standard errors
+#: of its predictions: of how many queries, and the bytes of one at most
+_KEPT_QUERIES, _KEPT_BYTES = 8, 20_000_000
 #: What ``warn_unverified`` says of a search
 _UNVERIFIED = "did not reach a verified maximum of the likelihood"
 #: And what an additive hazards fit says where it is on the edge of its
@@ -1619,6 +1623,34 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             out[n] = occ if what == "P" else los
         return out
 
+    def _matrices_of(
+        self,
+        draws: list,
+        z: npt.NDArray,
+        s: float,
+        uniq: npt.NDArray,
+        what: str,
+    ) -> npt.NDArray:
+        """:meth:`_matrices` for the models of each of the ``draws``,
+        ``(len(draws), len(uniq), K, K)``: on the clock going forward in one
+        go, where no hazard has a mass of its own or can be below 0."""
+        if self.clock == "forward" and not _tvc.is_path(z):
+            hazards = [self._cumhaz(models, z) for models in draws]
+            if all(c.jumps is None and not c.signed for c in hazards):
+                tm = self.transitions
+                return _forward.of_many(
+                    Together(draws, z, self._Hf),
+                    hazards,
+                    self._grid(z, s, uniq),
+                    tm.from_index(),
+                    tm.to_index(),
+                    tm.n_states,
+                    integrals=what != "P",
+                )
+        return np.stack(
+            [self._matrices(models, z, s, uniq, what) for models in draws]
+        )
+
     def _semi_model(self, models: list, z: npt.NDArray) -> Any:
         tm = self.transitions
         return _semimarkov.Model(
@@ -1844,6 +1876,22 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             P = np.where((p0 > 0)[None, :, None], P, 0.0)
         return (p0 @ P)[:, b]
 
+    def _kept_moved(self, key: tuple, count: int) -> dict:
+        """Where the matrices at moved parameters are kept for the query
+        ``key``, those of the last :data:`_KEPT_QUERIES`; a dictionary that
+        is not kept where the ``count`` of them takes more than
+        :data:`_KEPT_BYTES`."""
+        if 8 * count * self.transitions.n_states**2 > _KEPT_BYTES:
+            return {}
+        from surpyval._bootstrap import keep_last
+
+        every = self._cache.setdefault("moved", {})
+        own = every.get(key)
+        if own is None:
+            own = {}
+            keep_last(every, key, own, _KEPT_QUERIES)
+        return own
+
     def _occupancy_se_values(
         self,
         z: npt.NDArray,
@@ -1876,13 +1924,24 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         else:
             self._reset_step(z)
 
+        # (every state and start, and each level of a bound, reads the same
+        # matrices)
+        kept = self._kept_moved(
+            (what, self._zkey(z), s, uniq.tobytes(), est.tobytes()),
+            2 * est.size * uniq.size,
+        )
+
         def occ(values: npt.NDArray) -> npt.NDArray:
-            rebuilt = []
-            start = 0
-            for m, size in zip(models, sizes):
-                rebuilt.append(m.with_params(values[start : start + size]))
-                start += size
-            P = self._matrices(rebuilt, z, s, uniq, what)
+            key = values.tobytes()
+            P = kept.get(key)
+            if P is None:
+                rebuilt = []
+                start = 0
+                for m, size in zip(models, sizes):
+                    rebuilt.append(m.with_params(values[start : start + size]))
+                    start += size
+                P = self._matrices(rebuilt, z, s, uniq, what)
+                kept[key] = P
             return (p0 @ P[idx])[:, b]
 
         with ignoring_warnings():
