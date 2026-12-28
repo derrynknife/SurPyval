@@ -157,10 +157,10 @@ def test_a_side_is_the_same_whether_the_other_was_searched(on, monkeypatch):
     x, Z = np.array([AH_X]), np.array(AH_Z)
     two = _band(_fit(case), x, Z, 1e-10, on=on)
     for k, side in enumerate(("lower", "upper")):
-        alone = _band(_fit(case), x, Z, 5e-11, bound=side, on=on)
-        np.testing.assert_array_equal(alone, two[:, k])
+        # (the side alone on a fresh fit, and the band after it on that fit)
         model = _fit(case)
-        _band(model, x, Z, 5e-11, bound=side, on=on)
+        alone = _band(model, x, Z, 5e-11, bound=side, on=on)
+        np.testing.assert_array_equal(alone, two[:, k])
         np.testing.assert_array_equal(_band(model, x, Z, 1e-10, on=on), two)
     if on == "hf":
         assert two[0, 1] == pytest.approx(AH_HF_UPPER, rel=1e-8)
