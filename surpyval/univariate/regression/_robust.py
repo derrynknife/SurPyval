@@ -41,7 +41,6 @@ from ._likelihood import regression_row_ll
 
 if TYPE_CHECKING:
     from surpyval.utils.surpyval_data import SurpyvalData
-    from surpyval.utils.weights import TooFew
 
     from .parametric_regression_model import ParametricRegressionModel
 
