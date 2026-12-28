@@ -1914,9 +1914,8 @@ class Copula(ToldApart):
         data: Any,
         init: npt.NDArray | None = None,
     ) -> tuple[npt.NDArray, bool, list]:
-        """:meth:`_search_theta`'s answer, and the other tops of the
-        likelihood that were seen, the one that the search itself ended on
-        among them.
+        """:meth:`_search_theta`'s answer, and every top of the likelihood
+        that was seen, the one that the search itself ended on first.
 
         The search is by Nelder-Mead in the unbounded space, and its answer
         verified as a maximum (principle 13; ``verified_maximum``, by
@@ -1928,7 +1927,7 @@ class Copula(ToldApart):
         rise off it."""
         if not self.parameter_names:
             # (the independence copula: nothing to estimate)
-            return onp.zeros(0), True, []
+            return onp.zeros(0), True, [onp.zeros(0)]
         dims = [
             self._prepare_dim(margin_models[d], *data.dimension(d))
             for d in range(data.D)
@@ -1969,7 +1968,7 @@ class Copula(ToldApart):
         theta = onp.asarray(to_bounded(res.x), dtype=float)
         n_obs = float(onp.sum(data.n))
         if not onp.isfinite(res.fun):
-            return theta, False, []
+            return theta, False, [theta]
 
         def natural(params: npt.NDArray) -> float:
             return float(self.neg_ll(params, dims, data.n))
@@ -1987,10 +1986,9 @@ class Copula(ToldApart):
             )
         # The search ends at the peak that it started on the side of; the
         # likelihood can be higher at another, or at the end of the range
-        tops = self._other_tops(theta, natural)
-        higher = self._highest(theta, natural, tops)
+        tops = [theta, *self._other_tops(theta, natural)]
+        higher = self._highest(theta, natural, tops[1:])
         if higher is not None:
-            tops = [theta, *(top for top in tops if top is not higher)]
             theta, verified = higher, False
         if not verified:
             verified = verified_maximum(natural, theta, self.bounds, n_obs)
@@ -2132,9 +2130,9 @@ class Copula(ToldApart):
             _JointMargin(margin_models[d], data, d) for d in range(data.D)
         ]
         if type(self)._search_theta is Copula._search_theta:
-            theta0, _, tops = self._first_stage(margin_models, data, init)
+            tops = self._first_stage(margin_models, data, init)[2]
         else:
-            theta0, tops = self._fit_theta(margin_models, data, init), []
+            tops = [self._fit_theta(margin_models, data, init)]
         n_cop = len(self.parameter_names)
         splits = onp.cumsum([j.n_free for j in joint])[:-1]
         to_unbounded, to_bounded = self._bounds_transforms()
@@ -2207,8 +2205,12 @@ class Copula(ToldApart):
         # Which of the tops that were seen with the margins held is the best
         # once they move as well only a climb from each says
         rest = [j.start for j in joint]
-        ends = [climbed(start_at(theta, rest)) for theta in (theta0, *tops)]
-        best = min(ends, key=lost)
+        ends = [climbed(start_at(theta, rest)) for theta in tops]
+        best = ends[0]
+        for end in ends[1:]:
+            # (as good is not better: the first stage's own stays)
+            if lost(end) < lost(best) - 1e-9 * max(1.0, abs(lost(best))):
+                best = end
         # With these margins another top can be higher (as in
         # ``_search_theta``): the search goes on from there
         higher = None
