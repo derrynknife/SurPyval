@@ -25,6 +25,7 @@ parameters whose second derivatives overflow (a WeibullPO's alpha at
 verified is walked.
 """
 
+import itertools
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
@@ -54,6 +55,10 @@ FEWEST_EFOLDS = 7.0
 #: Nor is it of a walk that has used up the most points.
 SMALLEST_STEP = FIRST_STEP / 64.0
 MOST_POINTS = 200
+#: Nor of one that has taken so many looks at the likelihood: the longest
+#: that gave a fit its answer, of 92 in 1,500 random fits, took 1,086. (One on
+#: four rows, each of its points a long search, went on for 150,000.)
+MOST_LOOKS = 2500
 #: A walk ends where the profile, having risen, has gained nothing over so
 #: many steps, none shorter than ``FEWEST_EFOLDS``: it is at its limit, to
 #: the last place, and each point further out takes longer to find.
@@ -316,7 +321,33 @@ def _tangent(
     return out if np.all(np.isfinite(out)) else None
 
 
+class _TooFar(Exception):
+    """A walk has taken all of its ``MOST_LOOKS``."""
+
+
 def walk_profile(
+    fun: Callable,
+    x: npt.ArrayLike,
+    j: int,
+    one_sided: "tuple[int, ...]" = (),
+    floor: "float | npt.ArrayLike" = 1.0,
+) -> "ProfileVerdict | None":
+    """:func:`_walked`, but ``None`` of a walk that takes more than
+    ``MOST_LOOKS`` looks at ``fun``."""
+    looks = itertools.count(1)
+
+    def counted(y: Any) -> Any:
+        if next(looks) > MOST_LOOKS:
+            raise _TooFar
+        return fun(y)
+
+    try:
+        return _walked(counted, x, j, one_sided, floor)
+    except _TooFar:
+        return None
+
+
+def _walked(
     fun: Callable,
     x: npt.ArrayLike,
     j: int,
