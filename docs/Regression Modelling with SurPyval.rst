@@ -719,9 +719,10 @@ where :math:`S_0(s)` sums :math:`e^{\beta'(Z_i - c)}` over the units at risk
 at event time :math:`s`, :math:`\bar Z(s)` is their risk-weighted mean
 covariate, :math:`dN(s)` the deaths at :math:`s` and :math:`V` the
 coefficients' covariance. After an Efron fit (the default), each time's tied
-deaths are spread over Efron's shrinking risk sets, as the baseline is; with
-case weights ``w`` every sum is weighted and :math:`V` is the robust
-covariance; for a stratified model the sums run over the stratum's units.
+deaths are spread over Efron's shrinking risk sets, as the baseline is; for a
+stratified model the sums run over the stratum's units. A fit with weights
+``w`` does not use this formula, and its bounds are not ``survfit``'s: they add
+up each unit's squared influence on the curve (see :doc:`Weighted Data`).
 
 The default is log-log, the same as Kaplan-Meier, so two curves on one chart
 get bounds by the same rule; use ``bound_type="log"`` to match R's

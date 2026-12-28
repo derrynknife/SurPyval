@@ -26,6 +26,7 @@ _READ = {
     "proofs/counting_peaks": "1-19, 10a, 10b; Lemma 1",
     "proofs/counts": "1-31, 5a, 15a, 15b, 15c, 26a; Lemma 1-5",
     "proofs/cox": "1-8; Lemma D, E",
+    "proofs/cox_weights": "1-5",
     "proofs/degradation_joint": "1-26; Lemma 1-7",
     "proofs/direct_lr_bounds": "1-3; Lemma 1-2",
     "proofs/direct_moments_and_spacings": "1-8; Lemma 1-5",

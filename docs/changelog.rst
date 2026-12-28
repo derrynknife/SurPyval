@@ -1071,6 +1071,16 @@ v0.37 (unreleased)
   and with 200 units it touches the last 2 to 4% of the event times. Estimates, fits without
   weights, and bounds before that failure are as they were. At those ages the bounds are now
   wider than those of R's ``timereg`` with ``robust = 1`` (#2504).
+- **Bounds of a weighted Cox model's curves are right, and do not depend on the scale of the
+  weights.** Those of 0.36 took a weight for a count, as R's ``survfit`` does:
+  doubling every weight made them narrower. They are now made of each unit's influence on
+  the curve (each subject's, for ``fit_tvc``). In simulations with weights that vary, 95%
+  bounds at the median age held the true value 84% to 89% of the time before, and 93% to 96%
+  now. This changes ``cb`` and ``quantile_cb`` of ``CoxPH.fit(..., w=)`` and
+  ``CoxPH.fit_tvc(..., w=)``, the curves of a single cause, and the bounds of
+  ``direct_adjustment`` on such a fit. They can be wider or narrower than before, and no
+  longer equal ``survfit``'s. Estimates, the coefficients' standard errors and fits without
+  weights are as they were (#2508).
 - A ``GeneralizedRenewal`` or ``ARA`` fit of data in which an item failed twice at the same
   instant no longer stops with "Could not find a good solution" because of the unit of time,
   for a Weibull life: where every search ended at an infinite likelihood, the ordinary peak
