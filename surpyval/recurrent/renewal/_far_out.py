@@ -77,11 +77,15 @@ def _best_at(
 
 
 def repair_runs_off(
-    neg_ll: Callable, params: Array, bounds: list
+    neg_ll: Callable, params: Array, bounds: list, search: bool = True
 ) -> Answer | None:
-    """That the fit ``params`` is on its way out with the repair ``q``."""
+    """That the fit ``params`` is on its way out with the repair ``q``: for
+    a ``q`` up to :data:`FAR` that takes two searches, and is not known
+    without them (``search`` false)."""
     q = float(params[0])
     if bounds[0][1] is not None or not q > 1:
+        return None
+    if q <= FAR and not search:
         return None
     if q <= FAR:
         value, others = float(neg_ll(params)), params[1:]
@@ -140,10 +144,16 @@ def life_forgets(
 
 
 def far_out(
-    data: Any, dist: Any, neg_ll: Callable, params: Array, bounds: list
+    data: Any,
+    dist: Any,
+    neg_ll: Callable,
+    params: Array,
+    bounds: list,
+    search: bool = True,
 ) -> Answer | None:
     """Why the fit ``params`` is no peak but a flat place on a run-off, or
-    ``None``."""
+    ``None``; with ``search`` false only what a few values of the likelihood
+    show."""
     return life_forgets(data, dist, neg_ll, params, bounds) or repair_runs_off(
-        neg_ll, params, bounds
+        neg_ll, params, bounds, search
     )

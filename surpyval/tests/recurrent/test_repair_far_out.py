@@ -169,3 +169,24 @@ def test_no_item_failed_again_is_kept_at_a_peak(unit):
     # (there the hazard rises over the gaps after a repair)
     neg_ll, life = model._neg_ll, model.model.params
     assert neg_ll(np.r_[0.1, life]) > neg_ll(np.r_[0.0, life])
+
+
+def test_a_bootstrap_does_not_search_further_out(monkeypatch):
+    from surpyval.recurrent.renewal import _far_out
+
+    searches = []
+    search = _far_out._best_at
+
+    def counted(*args):
+        searches.append(args[1])
+        return search(*args)
+
+    monkeypatch.setattr(_far_out, "_best_at", counted)
+    model, _ = _fit(
+        GeneralizedRenewal.fit, **FALLING, dist=sp.Gamma, kijima="ii"
+    )
+    assert len(searches) == 2
+    with fit_anyway():
+        _fit(GeneralizedRenewal.fit, **FALLING, dist=sp.Gamma, kijima="ii")
+    _fit(model.param_cb, "q", method="bootstrap", n_boot=5, random_state=1)
+    assert len(searches) == 2

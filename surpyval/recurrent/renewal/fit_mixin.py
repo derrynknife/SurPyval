@@ -621,12 +621,16 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
     ) -> Any:
         """Why the search's answer is a flat place on a run-off and no peak
         (:mod:`~surpyval.recurrent.renewal._far_out`), or ``None``; not asked
-        for a caller that needs the estimates alone (a bootstrap)."""
+        for a caller that needs the estimates alone. The refits of a
+        bootstrap (``fit_anyway``), which counts those that ran off, are
+        spared the searches."""
         if not (refusal_wanted() or fitted_anyway()):
             return None
         from surpyval.recurrent.renewal._far_out import far_out
 
-        return far_out(data, dist, neg_ll, params, bounds)
+        return far_out(
+            data, dist, neg_ll, params, bounds, search=refusal_wanted()
+        )
 
     def _unverified(
         self,
