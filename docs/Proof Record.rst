@@ -42,13 +42,13 @@ The models of the conformance suite, on the data that each is registered with. T
      - 17
      - 153
    * - Does a climb with halved steps reach it?
-     - 70
-     - 0
+     - 67
+     - 3
      - 15
      - 215
    * - Is the fit in hand it?
-     - 145
-     - 11
+     - 142
+     - 14
      - 80
      - 64
 
@@ -1096,9 +1096,9 @@ Parametric regression
      - Likelihood
      - Exact condition, *proven*: :doc:`Theorem 1 </proofs/regressions>`, :doc:`Theorem 3 </proofs/regressions>`
      - One, for data that are fitted, *proven*: :doc:`Theorem 2 </proofs/regressions>`, :doc:`Theorem 3 </proofs/regressions>`
-     - Yes, from any start, or, with every unit looked at once, from one better than every flat law, *proven*: :doc:`Theorem 4 </proofs/regressions>`
-     - At the fit, *proven*: :doc:`Theorem 5 </proofs/regressions>`
-     - ``univariate/regression/_no_maximum.py``, ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
+     - Yes, from any start, or, with every unit looked at once, from one better than every flat law, *written, not read*: :doc:`Theorem 4 </proofs/regressions>`, :doc:`Theorem 3 </proofs/logistic_solved>`
+     - At the fit, *written, not read*: :doc:`Theorem 5 </proofs/regressions>`, :doc:`Theorem 4 </proofs/logistic_solved>`
+     - ``univariate/regression/_direct_logistic.py``, ``univariate/regression/_no_maximum.py``, ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
    * - ``WeibullPH``, ``WeibullAFT``, ``GumbelPH``, ``LogNormalAFT``, ``AFT(LogLogistic)``, ``LogisticPO``, and ``AcceleratedLife`` of the same laws with a life model that is a sum
      - With truncation, other than above
      - Likelihood
@@ -1192,9 +1192,9 @@ Parametric regression
      - Likelihood
      - Exact condition, *proven*: :doc:`Theorem 1 </proofs/regressions>`, :doc:`Theorem 3 </proofs/regressions>`, :doc:`Theorem 6 </proofs/regressions>`
      - One, for data that are fitted, *proven*: :doc:`Theorem 2 </proofs/regressions>`, :doc:`Theorem 3 </proofs/regressions>`, :doc:`Theorem 6 </proofs/regressions>`
-     - Yes, from any start, or, with every unit looked at once, from one better than every flat law, *proven*: :doc:`Theorem 4 </proofs/regressions>`, :doc:`Theorem 6 </proofs/regressions>`
-     - At the fit, *proven*: :doc:`Theorem 5 </proofs/regressions>`
-     - ``univariate/regression/_no_maximum.py``, ``univariate/parametric/fitters/concave.py``
+     - Yes, from any start, or, with every unit looked at once, from one better than every flat law, *written, not read*: :doc:`Theorem 4 </proofs/regressions>`, :doc:`Theorem 6 </proofs/regressions>`, :doc:`Theorem 3 </proofs/logistic_solved>`
+     - At the fit, *written, not read*: :doc:`Theorem 5 </proofs/regressions>`, :doc:`Theorem 4 </proofs/logistic_solved>`
+     - ``univariate/regression/_direct_logistic.py``, ``univariate/regression/_no_maximum.py``, ``univariate/parametric/fitters/concave.py``
    * - ``PH(Gompertz)``
      - Failures and right censored rows
      - Likelihood
