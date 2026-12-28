@@ -32,6 +32,7 @@ from . import (
     results_of,
     search_floor,
 )
+from ._far_offset import offset_falls_on
 from ._least_squares_starts import deeper_start, limit_family
 from .squares_proof import best_exists, is_the_least, least_squares_ceiling
 
@@ -120,6 +121,21 @@ def _warn_of_limit(
         f"({reached:.6g}) is not below that of the limit in which {what} "
         f"({squares:.6g}), which no {name} reaches. The reported {values} "
         f"are where the search stopped; {advice}.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
+def _warn_of_a_falling_offset(model: "Parametric", params: Any) -> None:
+    """Say that the points are fitted as well or better the further the offset
+    falls, where no limit is known that this could be told by."""
+    name = model.dist.name
+    warnings.warn(
+        f"No best least-squares fit was found: the {name}'s sum of squares "
+        f"keeps falling as gamma ({float(params[0]):.4g}) falls without "
+        "bound. The reported parameters are where the search stopped and are "
+        "meaningless; fit without the offset, or use how='MLE', which says "
+        f"whether these data have a best {name}.",
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
@@ -292,6 +308,8 @@ def mse(model: "Parametric") -> Any:
     none = exists is False
     if limit is not None and (none or not beats_limit(res)):
         _warn_of_limit(model, params, limit, float(res.fun))
+    elif offset and offset_falls_on(model, float(params[0]), float(res.fun)):
+        _warn_of_a_falling_offset(model, params)
 
     results = results_of(res, params, offset)
     if none:
