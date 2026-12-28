@@ -145,7 +145,7 @@ One sample, by maximum likelihood
      - Exact condition, *proven*: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 2 </proofs/gamma_beta_gompertz>`
      - One, *proven*: :doc:`Theorem 19 </proofs/gamma_beta_gompertz>`
      - Yes, *written, not read*: :doc:`Theorem 2 </proofs/gamma_direct>`
-     - At the fit, *written, not read*: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 11 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 16 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 3 </proofs/gamma_direct>` (but with weights that differ only within a limit of work (from thousands of censored rows; model.maximum_check() goes on), and but for rounding)
+     - At the fit, *written, not read*: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 11 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 16 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 3 </proofs/gamma_direct>` (but with weights that differ only within a limit of work (from thousands of censored rows; model.maximum_check() goes on), not always with counts of ten thousand running units or more or with a shape below about 0.1, and but for rounding)
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/direct_gamma.py``, ``univariate/parametric/fitters/gamma_proof.py``, :doc:`Parametric Estimation`
    * - Gamma, Beta
      - Without windows, any other rows

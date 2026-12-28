@@ -376,7 +376,7 @@ data = "Without windows: failures at known ages, and units still running that we
 measure = "likelihood"
 exists = "tested"
 proven = "yes"
-on = "but with weights that differ only within a limit of work (from thousands of censored rows; model.maximum_check() goes on), and but for rounding"
+on = "but with weights that differ only within a limit of work (from thousands of censored rows; model.maximum_check() goes on), not always with counts of ten thousand running units or more or with a shape below about 0.1, and but for rounding"
 where = [
     "univariate/parametric/_maximum_exists.py",
     "univariate/parametric/fitters/direct_gamma.py",
