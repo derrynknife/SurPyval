@@ -200,7 +200,7 @@ Lemma 1 and Theorems 1 to 5: the rows are any sets that can be measured, in any 
 rival that gives every row a chance; any other has the likelihood 0. The page's example of masses that are not determined, and the package's tests of when to stop, are not in Lean. A fit of the package is on finitely many ages, and these theorems hold for whatever masses it has; that it has the largest `G` right is arithmetic of a computer.
 
 Theorems 9 to 11, 27 and 28: the supports and windows are any sets that can be measured, in any space, with each support in its window, and a rival is any distribution under which every row could have been seen. The page's pieces are not in the statements but in `level_compact`: there they are any finite set, and the
-condition is on every set of them. In Theorem 11 each failure is at a known point, so the page's "support that is one piece" is a point. That a best answer has free mass between the failures and beyond the windows is why the uniqueness is said of the mass at the failures.
+condition is on every set of them. In Theorem 11 each failure is at a known point, so the page's "support that is one piece" is a point. That a best answer has free mass at points that no window holds is why the uniqueness is said of the mass at the failures.
 In Theorem 10 the points are in any order whose half-lines can be measured, and a gap is a point and not a piece; windows with an end and no start are the same with the order turned round. Blocks are said of rows, two rows being linked if their windows share a point of some support. Not in Lean: Theorem 12 (leaving out rows
 and pieces), Theorem 13 (its two sets of counts), Theorems 14 to 17, 26 and 29 to 32, and the search for a stable run, which is a program.
 
@@ -210,7 +210,7 @@ Theorems 33 to 37 are on the page from its version with those numbers on. In The
 with 12 units is worked out by a computer. `PulledApart` says what pulling apart may change; that any ties can be pulled apart so is plain, and not in Lean. Theorem 38 (the mean of the cumulative hazard at the `i`-th failure) is not in Lean.
 In `nelson_aalen_poisson` a hazard is a finite measure: a hazard with no end to it is covered by cutting it off after the last age seen; that step is not in Lean.
 
-Theorems 39 to 41: in Theorem 39 what the page says besides of the steps of Kaplan and Meier and of Nelson and Aalen, and that coarser ages leave Kaplan and Meier's curve as it was too, are not in Lean. In Theorem 40 every row is one unit (`n = 1`), and that two of its bounds are reached is not in Lean. In Theorem 41 the estimates are
+Theorems 39 to 41: in Theorem 39 the number at risk `r` is whole; on the page it may be other than whole, as running units can have weights. What the page says besides of the steps of Kaplan and Meier and of Nelson and Aalen, and that coarser ages leave Kaplan and Meier's curve as it was too, are not in Lean. In Theorem 40 every row is one unit (`n = 1`), and that two of its bounds are reached is not in Lean. In Theorem 41 the estimates are
 written with the numbers at risk and of failures at each time, not from rows; each sample size can have a probability space of its own; and `BinomialGiven` is the hypothesis, as in Theorem 37. Theorem 42 (the squared error where every unit is followed to its failure) is not in Lean.
 
 Theorem 7: each failure has one known cause and is at a known age. Theorem 8 (several states) is not in Lean.
