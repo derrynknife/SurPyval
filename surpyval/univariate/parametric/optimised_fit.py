@@ -1370,9 +1370,11 @@ turnbull_estimator, hr
         )
         limits = results.pop("_runaway_limits", {})
         by_limit = results.pop("_runaway_by_limit", False)
-        plain = seeks and not (offset or zi or lfp or fixed or hr != 1)
         runaway, warning, unverified, maximum = self._unless_proven(
-            surv_data, results, plain, (runaway, warning, unverified, maximum)
+            surv_data,
+            results,
+            plain and hr == 1,
+            (runaway, warning, unverified, maximum),
         )
         self._refuse_too_few_without_peak(
             surv_data,

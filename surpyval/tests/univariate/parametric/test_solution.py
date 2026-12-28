@@ -104,7 +104,7 @@ def test_ages_that_are_none_are_refused(at):
     [
         lambda: sp.Weibull.from_params([10, 2]),
         lambda: sp.Weibull.fit(X, how="MPS"),
-        lambda: sp.ExpoWeibull.fit(X),
+        lambda: sp.ExpoWeibull.fit(X, tl=1),
     ],
 )
 def test_where_there_is_no_peak_there_is_no_table(model):
@@ -119,7 +119,7 @@ def test_where_there_is_no_peak_there_is_no_table(model):
 FIRST = "Proofs That a Fit Has a Solution: Theorems 1, 2 and 3"
 LATE_7, NORMAL = "proofs/truncated: Theorem 7", "proofs/truncated: Theorems 8"
 THERE_IS = "proofs/truncated: Theorem 16"
-GAMMA = "proofs/gamma_beta_gompertz: Theorem 7"
+GAMMA = "proofs/gamma_beta_gompertz: Theorem"
 ONE = "proofs/counting_peaks: Theorems 2 and 19"
 COUNTED = "proofs/counting_peaks: Theorems 1, 2, 16, 17 and 18"
 
@@ -133,9 +133,9 @@ COUNTED = "proofs/counting_peaks: Theorems 1, 2, 16, 17 and 18"
         ("Weibull", {**SOME, **LATE}, "exactly", LATE_7),
         ("LogNormal", {"tr": 20}, "exactly", f"{NORMAL} and 2"),
         ("Normal", {**SOME, **LATE}, "exactly", f"{NORMAL}a and 7"),
-        ("Gompertz", {**SOME, **LATE}, "exactly", f"{GAMMA}; {THERE_IS}"),
-        ("Gamma", SOME, "at most", GAMMA),
-        ("InverseGaussian", SOME, "at most", GAMMA),
+        ("Gompertz", {**SOME, **LATE}, "exactly", f"{GAMMA} 7; {THERE_IS}"),
+        ("Gamma", SOME, "exactly", f"{GAMMA}s 7 and 2"),
+        ("InverseGaussian", SOME, "exactly", f"{GAMMA}s 7 and 4"),
         ("Exponential", {"tr": 40}, "exactly", ONE),
         ("Weibull", {"tr": 20}, "exactly", COUNTED),
         ("GumbelLEV", LATE, "exactly", COUNTED),
@@ -301,7 +301,7 @@ MODELS = {
     "one sample": lambda: sp.Weibull.fit(X),
     "another measure": lambda: sp.Weibull.fit(X, how="MPS"),
     "given": lambda: sp.Weibull.from_params([10, 2]),
-    "ran off": lambda: sp.ExpoWeibull.fit(X),
+    "ran off": lambda: sp.ExpoWeibull.fit(X, tl=1),
     "regression": _regression,
     "Cox": lambda: sp.CoxPH.fit(X, [[0.0], [1.0], [0.0], [1.0], [1.0]]),
     "recurrent": lambda: sp.CrowAMSAA.fit(X),
@@ -357,7 +357,7 @@ def test_the_print(three):
         "by side."
     )
     assert "1, and no more by a theorem" in str(sp.Weibull.fit(X).solution)
-    ran_off = _quietly(sp.ExpoWeibull.fit, X)
+    ran_off = _quietly(sp.ExpoWeibull.fit, X, tl=1)
     assert "ended at none" in str(ran_off.solution)
 
 
