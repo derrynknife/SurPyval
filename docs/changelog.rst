@@ -523,6 +523,9 @@ v0.37 (unreleased)
 - **The bounds of competing risks with causes on counts** (a ``Geometric``, a ``Poisson``)
   and the fit of ``pooled_rate(method="MLE")`` are several times faster where they were
   slowest. The numbers are the same to about ten digits (#2520).
+- **Likelihood-ratio bounds of the discrete growth models are faster:** those of a
+  ``ModifiedGompertzGrowth`` take about 0.7 of the time, with the same answers to the last
+  bit (#2520).
 - **A Gompertz can have two peaks, and a fit that stopped on the lower one goes on to the
   higher**, where a best fit is known to exist. ``Gompertz.fit([0.8, 0.98, 1.09, 1.28, 1.96,
   5.64], c=[0, -1, 1, 1, 1, -1], n=[1, 37, 3, 30, 57, 14])`` gave a shape of -0.094 and a
