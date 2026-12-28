@@ -35,10 +35,13 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.warnings import warn_no_covariance
+
 from ._likelihood import regression_row_ll
 
 if TYPE_CHECKING:
     from surpyval.utils.surpyval_data import SurpyvalData
+    from surpyval.utils.weights import TooFew
 
     from .parametric_regression_model import ParametricRegressionModel
 
@@ -269,6 +272,55 @@ def _weighted_robust_covariance(
     return model._robust_covariance(p_hat, center, free, bread, group)
 
 
+def clusters_too_few(
+    model: ParametricRegressionModel, bread: npt.NDArray, sums: npt.NDArray
+) -> bool:
+    """Whether the clusters, each with its ``sums`` of its rows' scores (a
+    line for each), are too few for a covariance with this ``bread``, as the
+    units of a weighted fit can be (``utils.weights.units_too_few``); if so
+    it is said."""
+    from surpyval.utils.weights import units_too_few
+
+    one = np.ones(len(sums))
+    rows = np.arange(len(sums))[:, None]
+    few = units_too_few(bread, sums, one, one, rows)
+    return _say_too_few(model, few, "cluster")
+
+
+def _units_too_few(
+    model: ParametricRegressionModel,
+    bread: npt.NDArray,
+    scores: npt.NDArray,
+    data: SurpyvalData,
+) -> bool:
+    """:func:`clusters_too_few`, where each unit is its own cluster."""
+    from surpyval.utils.weights import units_too_few, what_rows_are
+
+    rows = what_rows_are(data, np.asarray(data.Z))
+    few = units_too_few(bread, scores, data.n, np.ones(len(data)), rows)
+    return _say_too_few(model, few, "unit")
+
+
+def _say_too_few(
+    model: ParametricRegressionModel, few: TooFew | None, unit: str
+) -> bool:
+    """Keep ``few`` with the model, and warn of it where it is not None."""
+    model._too_few_for_robust = few
+    if few is None:
+        return False
+    plain = (
+        "cluster=" if getattr(model.data, "w", None) is not None else "robust="
+    )
+    warn_no_covariance(
+        "The model has no robust covariance: "
+        + few.why(unit, "the robust standard errors")
+        + f". The robust standard errors and bounds are nan. Use more {unit}s "
+        "that differ or, where the units are independent, the standard errors "
+        f"without {plain}."
+    )
+    return True
+
+
 def robust_inference_state(
     model: ParametricRegressionModel,
     cluster: npt.ArrayLike | None = None,
@@ -279,7 +331,9 @@ def robust_inference_state(
     place of the model-based covariance: what ``cb``, ``quantile_cb`` and
     ``param_cb`` use with ``robust=True``. A model-based covariance that
     is not finite is returned as it is (its bounds are ``nan`` either
-    way)."""
+    way). It is ``nan``, with a warning, where there are no more different
+    clusters (or units, without ``cluster``) than parameters: the scores add
+    up to 0, so the sandwich is singular (#2500)."""
     refuse_robust(model)
     p_hat, center, cov = model._inference_state()
     if not np.all(np.isfinite(cov)):
@@ -300,13 +354,18 @@ def robust_inference_state(
         step = model._gradient_step(p_hat, cov)[free]
         scores = row_scores(model, data, p_hat, free, step)
         n = np.asarray(data.n, dtype=float)
+        none = np.full(cov.shape, np.nan)
         if cluster is None:
+            if _units_too_few(model, cov, scores, data):
+                return p_hat, center, none
             meat = (n[:, None] * scores).T @ scores
         else:
             labels = _cluster_labels(model, cluster)
             _, group = np.unique(labels, return_inverse=True)
             sums = np.zeros((group.max() + 1, scores.shape[1]))
             np.add.at(sums, group, n[:, None] * scores)
+            if clusters_too_few(model, cov, sums):
+                return p_hat, center, none
             meat = sums.T @ sums
         out = cov @ meat @ cov
     return p_hat, center, out

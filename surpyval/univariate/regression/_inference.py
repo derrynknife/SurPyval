@@ -89,6 +89,9 @@ class InferenceMixin:
     #: Of a fit with weights whose units are too few for a covariance, once
     #: that was asked for: what is too few (``weights.units_too_few``).
     _too_few_units: Any = None
+    #: The same of the clusters (or units) of the robust covariance that was
+    #: last asked for.
+    _too_few_for_robust: Any = None
 
     if TYPE_CHECKING:
         # Supplied by ParametricRegressionModel, the one class that
@@ -483,6 +486,10 @@ class InferenceMixin:
         omega = onp.asarray(data.n, dtype=float) * weights
         sums = onp.zeros((int(group.max()) + 1, scores.shape[1]))
         onp.add.at(sums, group, omega[:, None] * scores)
+        from ._robust import clusters_too_few
+
+        if clusters_too_few(self, bread, sums):  # type: ignore[arg-type]
+            return np.full(cov.shape, np.nan)
         clustered = bread @ (sums.T @ sums) @ bread
         out[np.ix_(free, free)] = 0.5 * (clustered + clustered.T)
         return out
@@ -694,7 +701,10 @@ class InferenceMixin:
         Returns
         -------
         numpy.ndarray
-            The ``(k, k)`` covariance, ``k = len(params)``.
+            The ``(k, k)`` covariance, ``k = len(params)``. Filled with
+            ``nan``, with a warning, where there are too few clusters (or
+            different units, without ``cluster``): it needs at least one more
+            than there are free parameters.
 
         Examples
         --------
@@ -904,7 +914,10 @@ class InferenceMixin:
             var = float(self.robust_covariance(cluster)[idx, idx])
         else:
             var = float(self.covariance()[idx, idx])
-        if np.isnan(var) and self._too_few_units is not None:
+        few = self._too_few_units
+        if robust and few is None:
+            few = self._too_few_for_robust
+        if np.isnan(var) and few is not None:
             # (the covariance has said why)
             return np.full(bound_signs(alpha_ci, bound)[1].shape, np.nan)
 
