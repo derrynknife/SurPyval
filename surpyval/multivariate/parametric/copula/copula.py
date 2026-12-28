@@ -683,9 +683,8 @@ class Copula(ToldApart):
         """Per-row log-likelihood for two prepared dimensions ``d0, d1``.
         ``known``, a boolean array where given, is set to ``False`` for the
         rows that stand at the floor."""
-        from ._small_windows import IMPOSSIBLE, at_the_ends
-
-        d0, d1 = at_the_ends(d0), at_the_ends(d1)
+        if "place" in d0 or "place" in d1:
+            return self._past_the_ends(params, d0, d1, known)
         c0, c1 = d0["c"], d1["c"]
         N = len(c0)
         ll = onp.zeros(N)
@@ -736,18 +735,54 @@ class Copula(ToldApart):
         if d0["has_trunc"] or d1["has_trunc"]:
             ll = ll - self._trunc_logmass(params, d0, d1, known)
         if "windows" in d0 or "windows" in d1:
+            from ._small_windows import IMPOSSIBLE
+
             self._small_windows(ll, params, d0, d1, known)
+            if known is not None:
+                known[ll <= IMPOSSIBLE] = False
+        for d in (d0, d1):
+            if "beside" in d:
+                ll = ll + d["beside"]
+        return ll
+
+    def _past_the_ends(
+        self, params: Any, d0: Any, d1: Any, known: Any
+    ) -> npt.NDArray:
+        """:meth:`_pair_loglik` where a row of a series lies past a margin's
+        scores (``_small_windows.at_the_ends``): the copula's part is worked
+        out at two scores for that end, and a row is known where they agree.
+        They do not for a copula whose dependence goes on into that tail,
+        whose part depends on how far out the row is; the value is then, if
+        lower, that next to the last score."""
+        from ._small_windows import (
+            AT_THE_ENDS,
+            IMPOSSIBLE,
+            LAST_SCORE,
+            at_the_ends,
+        )
+
+        placed = onp.zeros(len(d0["c"]), dtype=bool)
+        share = onp.zeros(placed.shape)
         for d in (d0, d1):
             if "place" in d:
-                # (the part of its window that a row is, where that is past
-                # a float; below the first score, a dependence there is not
-                # that at the copula's end)
-                ll = ll + d["share"]
-                if known is not None:
-                    known[(d["place"] < 0) | (d["share"] <= IMPOSSIBLE)] = (
-                        False
-                    )
-        return ll
+                placed |= d["place"] != 0
+                share = share + d["share"]
+
+        def at(end: float) -> npt.NDArray:
+            ends = at_the_ends(d0, end), at_the_ends(d1, end)
+            return self._pair_loglik(params, *ends, known)
+
+        near, far = (at(end) for end in AT_THE_ENDS)
+        agree = onp.abs(near - far) <= 1e-9 * onp.maximum(onp.abs(near), 1.0)
+        apart = placed & ~agree
+        if apart.any():
+            last = at(LAST_SCORE)
+            last = onp.where(last > IMPOSSIBLE, last, onp.nan)
+            lowest = onp.fmin(onp.fmin(near, far), last)
+            near = onp.where(apart, lowest, near)
+        if known is not None:
+            known[placed & (~agree | (share <= IMPOSSIBLE))] = False
+        return near + share
 
     def _small_windows(
         self, ll: Any, params: Any, d0: Any, d1: Any, known: Any

@@ -234,9 +234,11 @@ def _with_its_lower_tail(
 #: past its margin's last float, so that its cumulative hazard since then is
 #: beyond 1e308 (or its window ends before the first)
 IMPOSSIBLE = -1e200
-#: The score at which a window past the scores stands: the copula given a
-#: value past it is that at its end
-_AT_THE_END = 38.0
+#: The scores at which a window past the last one is put: the copula given a
+#: value there is that at its end, where the two agree
+AT_THE_ENDS = (38.0, 100.0)
+#: One nearer to the last (``Z_CAP``), for where they do not
+LAST_SCORE = 0.1 * Z_CAP
 
 
 def _past_the_scores(dim: dict, times: tuple, margin: Margin) -> dict:
@@ -281,19 +283,19 @@ def _past_the_scores(dim: dict, times: tuple, margin: Margin) -> dict:
     return {**dim, "place": place, "share": share}
 
 
-def at_the_ends(dim: dict) -> dict:
+def at_the_ends(dim: dict, score: float) -> dict:
     """``dim`` for a pair's likelihood, its rows past the scores
-    (``_past_the_scores``) as intervals at the copula's end: the whole of the
-    window there, or the interval over a window that is not; ``share`` is
-    then what the row's log-likelihood has beside the copula's part."""
+    (``_past_the_scores``) as intervals at the copula's end, from ``score``
+    on: the whole of the window there, or the interval over a window that is
+    not, by the chance that it has there."""
     if "place" not in dim:
         return dim
     place, found = dim["place"], dim["windows"]
     whole, far = onp.abs(place) == 1, onp.abs(place) == 2
-    end = onp.where(place > 0, _AT_THE_END, -onp.inf)
-    stop = onp.where(place > 0, onp.inf, -_AT_THE_END)
-    chance = log_ndtr(-_AT_THE_END)
-    changed = {
+    end = onp.where(place > 0, score, -onp.inf)
+    stop = onp.where(place > 0, onp.inf, -score)
+    chance = log_ndtr(-score)
+    windows = {
         "z": onp.where(whole, onp.nan, found["z"]),
         "zlo": onp.where(place != 0, end, found["zlo"]),
         "zhi": onp.where(place != 0, stop, found["zhi"]),
@@ -302,13 +304,14 @@ def at_the_ends(dim: dict) -> dict:
         "zr": onp.where(whole, stop, found["zr"]),
         "lt": onp.where(whole, chance, found["lt"]),
     }
+    out = {k: v for k, v in dim.items() if k not in ("place", "share")}
     return {
-        **dim,
+        **out,
         "c": onp.where(whole, 2, dim["c"]),
         "ulo": onp.where(whole, dim["ul"], dim["ulo"]),
         "uhi": onp.where(whole, dim["ur"], dim["uhi"]),
-        "windows": changed,
-        "share": onp.where(far, dim["share"] - chance, dim["share"]),
+        "windows": windows,
+        "beside": onp.where(far, -chance, 0.0),
     }
 
 

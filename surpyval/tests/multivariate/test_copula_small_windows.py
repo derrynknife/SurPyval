@@ -969,8 +969,11 @@ def test_an_interval_past_a_margins_scores():
             (margins[1], 30.6, 2, 30.0 * one, 31.0 * one),
         )
     ]
-    got = Gumbel._pair_loglik((2.0,), *dims)[0]
-    np.testing.assert_allclose(got, -float(margins[1].Hf(30.0)), rtol=1e-9)
+    known = np.ones(1, dtype=bool)
+    got = Gumbel._pair_loglik((2.0,), *dims, known)[0]
+    # (and what a Gumbel's dependence adds that far out, which is not known)
+    assert not known[0]
+    np.testing.assert_allclose(got, -float(margins[1].Hf(30.0)), rtol=1e-2)
 
 
 def test_a_density_that_is_no_float_keeps_the_share_that_fails():
@@ -1106,3 +1109,38 @@ def test_margins_with_a_share_that_fails_at_0_or_never(
         else:
             # (an interval of no width in F: at the floor, and said to be)
             assert code == 2 and got < -600 and exact < -450
+
+
+@pytest.mark.parametrize(
+    "family, theta, exact",
+    [
+        (Gaussian, 0.5, -7.08e11),
+        (Gaussian, 0.05, -5.3e9),
+        (RotatedCopula(Clayton, 180), 2.0, -4.2e12),
+        (Frank, 3.0, -3.3972406),
+        (Clayton, 2.0, -3.7813423),
+    ],
+)
+def test_a_dependence_that_goes_on_past_the_scores(family, theta, exact):
+    """A first series that is over at once after an entry past its scores,
+    and what it says of the second, a failure at 5: a value where the copula
+    comes to an end there, and else none (-5.27, known, for a Gaussian of
+    0.05)."""
+    one, none = np.ones(1), np.full(1, np.inf)
+    far = sp.Weibull.from_params([1.0, 36.0])
+    near = sp.Weibull.from_params([9.0, 1.8])
+    dims = [
+        family._prepare_dim(
+            far, one, np.array([2]), 2.2 * one, 6.5 * one, 2.2 * one, none
+        ),
+        family._prepare_dim(
+            near, 5 * one, np.array([0]), 5 * one, 5 * one, -none, none
+        ),
+    ]
+    known = np.ones(1, dtype=bool)
+    got = family._pair_loglik((theta,), *dims, known)[0]
+    if exact > -10:
+        assert known[0]
+        np.testing.assert_allclose(got, exact, atol=1e-6)
+    else:
+        assert not known[0] and got < -1e6
