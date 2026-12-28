@@ -112,15 +112,11 @@ def test_where_the_search_stopped_does_not_matter(mu, z):
     at = np.r_[0.7, mu, model._mle[2], beta]
     limit = _far_out.constant_rate(data, dist, at)
     assert model.log_likelihood == pytest.approx(limit, abs=1e-6)
-    out = _far_out.life_forgets(
-        data, dist, model._neg_ll, at, [(0, 1)], ran_off=True
-    )
+    out = _far_out.life_forgets(data, dist, model._neg_ll, at, [(0, 1)])
     assert "the Logistic life runs off to a constant rate" in out.why
     # A life with an age left is not on that way
     at[1] = 5.0
-    assert not _far_out.life_forgets(
-        data, dist, model._neg_ll, at, [(0, 1)], ran_off=True
-    )
+    assert not _far_out.life_forgets(data, dist, model._neg_ll, at, [(0, 1)])
 
 
 @pytest.mark.parametrize("m", [1, np.inf])
