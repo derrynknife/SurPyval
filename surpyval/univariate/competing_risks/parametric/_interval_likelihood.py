@@ -46,7 +46,7 @@ be one (a Weibull of shape 0.005 and scale 1 has 2% of them below
 from __future__ import annotations
 
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -57,8 +57,10 @@ from autograd import hessian, jacobian, value_and_grad
 from scipy.optimize import minimize
 
 from surpyval.univariate.competing_risks._alone import (
+    _SCALES,
     at_a_limit,
     at_once_or_never,
+    gathered,
     lacks,
     refusal,
     runs_off_to,
@@ -79,6 +81,7 @@ from surpyval.univariate.parametric.fitters import is_local_minimum
 from surpyval.univariate.parametric.fitters.direct_shape import by_a_search
 from surpyval.univariate.parametric.parametric_fitter import ParametricFitter
 from surpyval.univariate.regression._no_maximum import refusal_wanted
+from surpyval.utils.aliases import own_name
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     NoFiniteMaximumError,
@@ -978,17 +981,31 @@ class RanOff:
     which: list
 
 
+def _held_by_nothing(
+    causes: list, dists: list, found: JointFit, rows: tuple
+) -> list:
+    """The laws of a fit, by position, that lie inside a window with all the
+    failures of their cause (:func:`.._alone.gathered`)."""
+    laws = [d.from_params(p) for d, p in zip(dists, found.params)]
+    return gathered(dict(zip(causes, laws)), causes, *rows)
+
+
 def ran_off(
     causes: list,
     dists: list,
     data: JointData,
     found: JointFit,
     rows: tuple,
+    doubted: Collection[int] = (),
 ) -> "RanOff | None":
     """Where one cause's law has run off to a failure at the start or never
     (:func:`.._alone.at_once_or_never`) or to a single age
     (:func:`.._alone.runs_off_to`), or the laws have together
-    (:func:`.._alone.at_a_limit`). It can be as flat there as a peak."""
+    (:func:`.._alone.at_a_limit`). It can be as flat there as a peak, and
+    pass its checks or not by the last digits of the processor. So where some
+    causes are ``doubted`` (by position: alone they have no best law), for
+    which a search that comes to nothing is refused, a fit that did not pass
+    has run off too if the law of every one of them has, to an age."""
     if not np.isfinite(found.neg_ll):
         return None
     flat = at_once_or_never(dists, found.params, causes, rows, found.neg_ll)
@@ -1007,7 +1024,8 @@ def ran_off(
             max(up for *_, up in flat),
             [k for k, *_ in flat],
         )
-    if found.maximum not in PASSED_CHECKS:
+    passed = found.maximum in PASSED_CHECKS
+    if not passed and not doubted:
         return None
     ages = np.unique(np.asarray(rows[0], dtype=float))
     ages = ages[np.isfinite(ages)]
@@ -1017,10 +1035,15 @@ def ran_off(
             data.adapt(theta)
             return float(neg_ll(theta, data))
 
+    begins = min(float(dist.support[0]) for dist in dists)
+    x, c, n, e, entry = rows
+    limit = at_a_limit(x, c, n, e, entry, begins, found.neg_ll, near=1e-6)
     try:
-        gone = runs_off_to(dists, found.params, ages, value)
+        gone = runs_off_to(dists, found.params, ages, value, limit)
     finally:
         data.adapt(found.theta)
+    if not passed and not set(doubted) <= {k for k, _ in gone}:
+        return None
     if gone:
         return RanOff(
             "; ".join(
@@ -1035,9 +1058,7 @@ def ran_off(
             0.0,
             [k for k, _ in gone],
         )
-    begins = min(float(dist.support[0]) for dist in dists)
-    x, c, n, e, entry = rows
-    if at_a_limit(x, c, n, e, entry, begins, found.neg_ll, near=1e-6):
+    if limit:
         return RanOff(
             "the chances of the windows and causes seen come to their shares "
             "in the data, the most that there is, which no laws reach: the "
@@ -1056,29 +1077,55 @@ def settled(
     data: JointData,
     search: Callable[[], JointFit],
     rows: tuple,
+    doubted: Collection[int] = (),
 ) -> JointFit:
     """The joint fit that ``search`` finds. Where that has run off
     (:func:`ran_off`), the search is made again with the laws that did at
     ordinary slopes, their chance to fail by the middle age kept, and the
     highest end is taken, one that has run off by its limit. If that is such
     a one, ``maximum`` is ``"no finite maximum"``, with a warning that says
-    what ran off, and the fit is the highest of those that ran off."""
+    what ran off, and the fit is the highest of those that ran off.
+
+    Where some causes are ``doubted`` (by position: alone they have no best
+    law), for which a search that comes to nothing is refused, so too where it
+    came to no peak and a law lies inside a window (:func:`.._alone.gathered`):
+    one so steep can hold a search up far below the top, or not, by the last
+    digits of the processor. Those of the searches made again then count that
+    pass their checks or have run off, no lower than the first."""
     with collecting_warnings() as said:
         found = search()
-    gone = ran_off(causes, dists, data, found, rows)
-    if gone is not None and not maximum_warnings_quiet():
-        ends: list[tuple[JointFit, RanOff | None, list]] = [
-            (found, gone, said)
+    gone = ran_off(causes, dists, data, found, rows, doubted)
+    again_from = [] if gone is None else gone.which
+    held_up = (
+        gone is None and bool(doubted) and found.maximum not in PASSED_CHECKS
+    )
+    if held_up:
+        again_from = [
+            k
+            for k in _held_by_nothing(causes, dists, found, rows)
+            if own_name(dists[k]) in _SCALES
         ]
-        for init in _ordinary(dists, found.params, gone.which, rows):
-            # (left as soon as it is seen not to come below what is found)
-            other = _search(data, init, min(end[0].neg_ll for end in ends))
-            if other is not None and np.isfinite(other.neg_ll):
-                with collecting_warnings() as again:
-                    if other.maximum not in PASSED_CHECKS:
-                        _warn_not_a_peak()
-                off = ran_off(causes, dists, data, other, rows)
-                ends.append((other, off, again))
+    ends: list[tuple[JointFit, RanOff | None, list]] = []
+    if gone is not None:
+        ends.append((found, gone, said))
+    if not maximum_warnings_quiet():
+        for init in _ordinary(dists, found.params, again_from, rows):
+            # (left as soon as it is seen not to come below what is found; one
+            # that has to pass its checks is polished first, if it is near)
+            level = min([found.neg_ll] + [end[0].neg_ll for end in ends])
+            other = _search(data, init, level + (1e-3 if held_up else 0.0))
+            if other is None or not np.isfinite(other.neg_ll):
+                continue
+            peak = other.maximum in PASSED_CHECKS
+            off = ran_off(causes, dists, data, other, rows, doubted)
+            known = peak or off is not None
+            if held_up and not (known and other.neg_ll <= level + 1e-6):
+                continue
+            with collecting_warnings() as again:
+                if not peak:
+                    _warn_not_a_peak()
+            ends.append((other, off, again))
+    if ends:
         # (a limit is counted for the fit that is on its way there; of those
         # whose limits no finite end passes, the fit that is highest itself)
         finite = min(

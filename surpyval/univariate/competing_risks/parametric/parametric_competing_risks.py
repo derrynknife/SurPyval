@@ -2970,7 +2970,7 @@ class ParametricCompetingRisks(
             laws = {
                 k: d.from_params(p) for k, d, p in zip(causes, dists, params)
             }
-            return gathered(laws, causes, *rows_seen)
+            return bool(gathered(laws, causes, *rows_seen))
 
         def refused(theta: npt.NDArray) -> bool:
             # (what ``searched`` refuses, wherever the search goes on to)
@@ -2987,6 +2987,7 @@ class ParametricCompetingRisks(
                 return "unverified"
             return fit.maximum
 
+        doubted = [k for k, z in enumerate(causes) if f"cause {z!r}" in doubts]
         firsts: list = []
 
         def first() -> joint.JointFit:
@@ -2998,7 +2999,9 @@ class ParametricCompetingRisks(
         # the fit: not one that is told of as having run off, nor one whose
         # first search passed its checks)
         found = searched(
-            lambda: joint.settled(causes, dists, data, first, rows_seen),
+            lambda: joint.settled(
+                causes, dists, data, first, rows_seen, doubted
+            ),
             lambda fit: (
                 reached(True)
                 if firsts[0] in PASSED_CHECKS

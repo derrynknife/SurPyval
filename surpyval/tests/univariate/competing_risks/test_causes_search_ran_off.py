@@ -170,3 +170,40 @@ def test_what_is_refused_whatever_the_search_ends_at_is_refused_soon(
             )
     assert "for cause 'c', one age fits every failure" in str(error.value)
     assert len(seen) < 400
+
+
+@pytest.mark.parametrize("digits", [13, 16])
+def test_the_last_digits_do_not_decide_between_a_fit_and_a_refusal(
+    digits, monkeypatch
+):
+    # The data of test_alone.test_a_law_that_shrinks_inside_a_window_is_no_
+    # peak: a law of b with a shape of 800 held the search up at 23.8, or
+    # not, by the processor. Played here by noise in the last digits of the
+    # likelihood and its slopes: 5 of 42 such draws were refused, these two
+    # among them.
+    rng = np.random.default_rng(digits)
+    real = joint.value_and_grad
+
+    def noisy(function):
+        exact = real(function)
+
+        def value_and_slopes(u):
+            value, slopes = exact(u)
+            value = value * (1 + 1e-15 * rng.normal())
+            slopes = slopes * (1 + 1e-15 * rng.normal(size=slopes.shape))
+            return value, slopes + 1e-16 * rng.normal(size=slopes.shape)
+
+        return value_and_slopes
+
+    monkeypatch.setattr(joint, "value_and_grad", noisy)
+    with pytest.warns(UserWarning, match="No finite maximum"):
+        model = sp.ParametricCompetingRisks.fit(
+            [[0, 1], [0, 1], [1, 2], [1, 2], [1, 2]],
+            ["a", NONE, "a", "b", NONE],
+            c=[2] * 5,
+            n=[4, 1, 5, 6, 1],
+        )
+    assert model.maximum == "no finite maximum"
+    shares = np.array([5 / 17, 12 / 17, 5 / 11, 6 / 11])
+    most = np.sum([5, 12, 5, 6] * np.log(shares))
+    assert model.neg_ll() == pytest.approx(-most, abs=1e-5)
