@@ -55,7 +55,11 @@ from ._start_stop import joined_rows
 from ._weighted import searched_neg_ll
 from .fitters import bounds_convert
 from .fitters._truncated_maximum import far_out, likelihood_at
-from .fitters.closed_form import at_an_end_results, closed_form_results
+from .fitters.closed_form import (
+    at_an_end_results,
+    closed_form_results,
+    exact_results,
+)
 from .fitters.direct_shape import start_of
 from .fitters.mle import (
     MLE_FAILED,
@@ -1258,6 +1262,18 @@ turnbull_estimator, hr
                     model, results, options, from_start
                 )
             else:
+                if lfp or fixed:
+                    # (what is held, and the scale that bounds are searched
+                    # on, as a search from the default start has them)
+                    with ignoring_warnings(), np.errstate(all="ignore"):
+                        start = self._initial_guess(
+                            surv_data, offset, zi, lfp, heuristic, how
+                        )
+                    fitting_info.update(
+                        _search_scale(
+                            start, model.bounds, model.param_map, fixed
+                        )
+                    )
                 model.fitting_info = fitting_info
 
         self._refuse_without_a_peak(surv_data, results.pop("_no_peak", None))
@@ -2543,6 +2559,12 @@ turnbull_estimator, hr
         """
         if how != "MLE":
             return None
+        exact = getattr(self, "_exact_mle", None)
+        if exact is not None and not (offset or zi) and hr == 1:
+            if lfp or fixed or surv_data.w is not None:
+                found = exact(surv_data, lfp, fixed)
+                if found is not None:
+                    return exact_results(self, surv_data, *found)
         if offset or lfp or zi or fixed:
             return None
         end = self._mle_at_an_end(surv_data)
