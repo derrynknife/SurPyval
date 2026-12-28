@@ -375,6 +375,15 @@ _LAGUERRE = 10
 _NEXT_TO_0 = 1e-250
 
 
+def _put_back(pt: Any, like: Any, at: Any, values: Any) -> Any:
+    """0 in the shape of ``like``, with the ``values`` at the places ``at`` of
+    it flattened."""
+    out = pt.set_subtensor(
+        pt.zeros_like(like, dtype=float).flatten()[at], values
+    )
+    return out if like.ndim == 1 else out.reshape(like.shape, ndim=like.ndim)
+
+
 def _log_gamma_tails(pt: Any, a: Any, y: Any, log_y: Any, shape: Any) -> Any:
     """``(log P(a, y), log Q(a, y))``; ``y`` may round to 0, its log
     not. Where the parameter ``shape`` that ``a`` is made of is a number, the
@@ -437,13 +446,13 @@ def _log_gamma_tails(pt: Any, a: Any, y: Any, log_y: Any, shape: Any) -> Any:
         )
     rest = pt.log1p(-pt.exp(tail))
 
-    def every(values: Any) -> Any:
-        out = pt.set_subtensor(pt.zeros_like(where, dtype=float)[at], values)
-        return out if far.ndim == 1 else out.reshape(far.shape, ndim=far.ndim)
-
     return (
-        pt.switch(far, every(pt.switch(above, rest, tail)), log_p),
-        pt.switch(far, every(pt.switch(above, tail, rest)), log_q),
+        pt.switch(
+            far, _put_back(pt, far, at, pt.switch(above, rest, tail)), log_p
+        ),
+        pt.switch(
+            far, _put_back(pt, far, at, pt.switch(above, tail, rest)), log_q
+        ),
     )
 
 
@@ -547,12 +556,18 @@ def _gg_stirlerr(pt: Any, z: Any) -> Any:
     return pt.switch(small, series * zs, direct)
 
 
-def _gg_h(pt: Any, y: Any) -> Any:
-    """``(e^y - 1 - y) / y^2``, 1/2 at 0."""
+def _gg_h(pt: Any, y: Any, chain: bool = False) -> Any:
+    """``(e^y - 1 - y) / y^2``, 1/2 at 0. (Its series by a ``chain`` of
+    products is faster to run; for the density, whose graph is small.)"""
     small = pt.abs(y) < 0.1
     ys = pt.switch(small, y, 0.05)
     yl = pt.switch(small, 1.0, y)
-    series = _polynomials(pt, ys, np.array(_H_SERIES)[:, None])[..., 0]
+    if chain:
+        series: Any = _H_SERIES[-1]
+        for c in reversed(_H_SERIES[:-1]):
+            series = series * ys + c
+    else:
+        series = _polynomials(pt, ys, np.array(_H_SERIES)[:, None])[..., 0]
     return pt.switch(small, series, (pt.expm1(yl) - yl) / yl**2)
 
 
@@ -565,7 +580,7 @@ def _gg_log_df(pt: Any, x: Any, mu: Any, sigma: Any, Q: Any) -> Any:
     return (
         -_HALF_LOG_2PI
         - _gg_stirlerr(pt, Q * Q)
-        - (w * w) * _gg_h(pt, Q * w)
+        - (w * w) * _gg_h(pt, Q * w, chain=True)
         - pt.log(sigma)
         - pt.log(x)
     )
@@ -597,20 +612,25 @@ _LOG_MOST = 680.0
 
 def _gg_tails(pt: Any, x: Any, mu: Any, sigma: Any, Q: Any) -> Any:
     """``(ln S, ln F)``."""
+    from importlib import import_module
+
     from surpyval.univariate.parametric.distributions._temme import (
         ETA_MAX,
         Q_MAX,
     )
 
+    still = _still()
     w = _gg_w(pt, x, mu, sigma)
-    y = Q * w
-    hy = _gg_h(pt, y)
-    root = pt.sqrt(hy)
-    eta = y * root * _SQRT2
-    temme = (pt.abs(Q) < Q_MAX) & (pt.abs(eta) <= ETA_MAX)
-    # Temme's expansion on its own points
-    w_t = pt.switch(temme, w, 1.0)
-    Q_t = pt.switch(temme, Q, 0.05)
+    held_Q = still(Q)
+    y = held_Q * still(w)
+    eta = y * pt.sqrt(_gg_h(pt, y, chain=True)) * _SQRT2
+    temme = (pt.abs(held_Q) < Q_MAX) & (pt.abs(eta) <= ETA_MAX)
+    # Temme's expansion, for the rows that it serves (under JAX for all of
+    # them, the others at (1, 0.05), and dropped)
+    where = temme.flatten()
+    at = import_module("surpyval.pymc._rows").rows_first(where)
+    w_t = pt.switch(where[at], (w + pt.zeros_like(y)).flatten()[at], 1.0)
+    Q_t = pt.switch(where[at], (Q + pt.zeros_like(y)).flatten()[at], 0.05)
     y_t = Q_t * w_t
     h_t = _gg_h(pt, y_t)
     r_t = pt.sqrt(h_t)
@@ -623,8 +643,8 @@ def _gg_tails(pt: Any, x: Any, mu: Any, sigma: Any, Q: Any) -> Any:
     ) / math.sqrt(2.0 * math.pi)
     small_t = -(w_t * w_t) * h_t + pt.log(bracket)
     big_t = log1mexp(pt, small_t)
-    s_t = pt.switch(upper, small_t, big_t)
-    f_t = pt.switch(upper, big_t, small_t)
+    s_t = _put_back(pt, temme, at, pt.switch(upper, small_t, big_t))
+    f_t = _put_back(pt, temme, at, pt.switch(upper, big_t, small_t))
     # the incomplete gamma at shape q elsewhere, as the Gamma family's
     Q_c = pt.switch(temme, 0.5, Q)
     w_c = pt.switch(temme, 1.0, w)
