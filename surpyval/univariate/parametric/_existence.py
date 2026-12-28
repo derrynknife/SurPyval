@@ -354,6 +354,14 @@ def _on_the_page(model: Any) -> bool:
 _CURVE_PAGE = "proofs/counting_peaks"
 #: One that was solved for, with any number of peaks (``fit(solve=True)``)
 _SOLVED = f"proofs/solved_many_peaks: Theorem 1; {_CURVE_PAGE}: Theorem 10a"
+#: And a Gompertz, whose shapes lie on both sides of 0
+_SOLVED_GOMPERTZ = (
+    f"proofs/solved_gompertz: Theorem 1; {_CURVE_PAGE}: Theorem 10a"
+)
+
+
+def _solved_by(dist: Any) -> str:
+    return _SOLVED_GOMPERTZ if type(dist).__name__ == "Gompertz_" else _SOLVED
 
 
 def _on_one_curve(model: Any) -> str:
@@ -465,7 +473,7 @@ def _solved_check(model: Any, why: str, top: float) -> MaximumCheck:
         "the best answer was worked out directly, and the fit is at it",
         exists=None,
     )
-    return replace(answer, theorem=_SOLVED)
+    return replace(answer, theorem=_solved_by(dist))
 
 
 #: The most work, in strips times rows, for that: a minute or so
@@ -501,7 +509,7 @@ def _solved_directly(model: Any) -> str:
         return f"proofs/larger_families: Theorem {number}"
     if type(dist).__name__ in solved_peaks.FAMILIES and not model.zi:
         if not solved_directly(dist, telling(data, dist)):
-            return _SOLVED
+            return _solved_by(dist)
     # (start-stop rows that cancel are no late entry)
     late = (
         truncated_rows(dist, data) is not None
