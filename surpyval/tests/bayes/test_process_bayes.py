@@ -470,7 +470,8 @@ class LivesKept:
 
         def ask(life, *at):
             kept = self.kept.setdefault((name, *life.asked), {})
-            key = tuple(np.asarray(v, dtype=float).tobytes() for v in at)
+            arrays = [np.asarray(v, dtype=float) for v in at]
+            key = tuple((v.shape, v.tobytes()) for v in arrays)
             if key not in kept:
                 kept[key] = work(life, *at)
                 kept[key].flags.writeable = False
