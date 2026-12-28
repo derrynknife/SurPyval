@@ -125,11 +125,11 @@ v0.37 (unreleased)
 - **More fits are proven to be the best** (``"verified"``): a ``Gamma``, ``Beta``,
   ``Gompertz`` or ``InverseGaussian`` with units still running, found failed by an age or
   failed in an interval, and a ``GammaAFT`` with such rows. A ``Beta`` needs exact failures
-  at two different ages. A ``Gompertz`` can have late entry (``tl``); the others with
-  ``tl``, and all four with ``tr``, stay ``"not proven"``, as do some fits with thousands of
-  units each looked at once. ``maximum_check()`` can prove a ``GeneralizedGamma`` and an
-  ``ExpoWeibull`` without truncation on request, and say that a best answer exists for one
-  fitted by product spacings.
+  at two different ages. A ``Gompertz`` can have late entry (``tl``), and ``tr`` too on up
+  to about 50 different rows; the other three with ``tl`` or ``tr`` stay ``"not proven"``,
+  as do some fits with thousands of units each looked at once. ``maximum_check()`` can prove
+  a ``GeneralizedGamma`` and an ``ExpoWeibull`` without truncation on request, and say that
+  a best answer exists for one fitted by product spacings.
 
 **Changed.**
 
