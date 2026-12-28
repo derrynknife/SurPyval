@@ -22,10 +22,12 @@ from .._fit_skeleton import (
     draws_by_row,
     split_log_linear,
 )
+from .._how_argument import how_from_df
 from .._log_age import by_the_log_age, in_range, takes_logs
 from .._regression_fitter import LogLinearRegressionFitter
 from ..kinds import ACCELERATED_FAILURE_TIME
 from ..parametric_regression_model import ParametricRegressionModel
+from ..regression_data import DataFrameRegressionMixin
 from .aft_tvc_fit import AFTTVCFitMixin, _aft_tvc_neg_ll
 
 
@@ -191,6 +193,8 @@ class AFTFitter(
         tl: npt.ArrayLike | None = None,
         tr: npt.ArrayLike | None = None,
         w: npt.ArrayLike | float | None = None,
+        *,
+        how: str = "MLE",
     ) -> ParametricRegressionModel:
         """
         Fit the accelerated failure time model by maximum likelihood.
@@ -242,6 +246,27 @@ class AFTFitter(
             and the bootstrap bounds resample the units with their
             weights (see :doc:`/Weighted Data`).
 
+        how : {'MLE', 'MOM', 'MPS'}, optional
+            How the model is fitted. ``'MLE'`` (the default) is maximum
+            likelihood. For a Weibull, a LogNormal and a LogLogistic there
+            are two more, for units that all failed at known ages above 0,
+            with no window and no weights:
+
+            - ``'MOM'``, moments: the coefficients make the ages, each over
+              its fitted mean, 1 on average and unrelated to every
+              covariate; the shape is from how much these ratios spread. A
+              LogLogistic gets a shape above 2, whatever the ages are. For a
+              LogNormal the moments are those of the logs of the ages, as in
+              ``LogNormal.fit``, and the answer is that of ``'MLE'``.
+            - ``'MPS'``: the same coefficients for a Weibull, and those of
+              least squares on the logs of the ages for the other two; the
+              baseline is that with the highest product of spacings of the
+              ages brought to one value of the covariates.
+
+            Both have one answer, found without a search or a start. Such a
+            model has bounds by the bootstrap alone, which refits by the
+            same method. See :doc:`/Regression Modelling with SurPyval`.
+
         Returns
         -------
 
@@ -260,7 +285,9 @@ class AFTFitter(
         >>> model.params.round(3)
         array([9.629, 1.751, 0.473])
         """
-        return self._fit(x, Z, c, n, t, init, fixed, center, tl, tr, w)
+        return self._fit(x, Z, c, n, t, init, fixed, center, tl, tr, w, how)
+
+    fit_from_df = how_from_df(DataFrameRegressionMixin.fit_from_df)
 
 
 class AFTTVCFitter(AFTFitter):

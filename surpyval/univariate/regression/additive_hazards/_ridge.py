@@ -30,6 +30,9 @@ coefficients by ``g(r) u``, for a direction ``u`` with (:func:`_lifts`)
    other time that a unit is known alive;
 2. ``u'Z >= 0`` where a unit is known to be dead by a time before ``r``, and
    ``u'Z >= -1`` where by ``r`` or later;
+3. ``u'Z >= 0`` at a unit that failed or was looked at at 0, where a baseline
+   that starts below 0 has a hazard: ``H`` is the baseline's alone there, and
+   the hazard ``h_0(0) + beta'Z`` has to stay at 0 or more;
 
 and do so for each such age, ``r_1 < r_2 < ...``, the negative parts of the
 ``u_k'Z`` of (2) adding to no less than -1. In the limit:
@@ -54,9 +57,10 @@ and do so for each such age, ``r_1 < r_2 < ...``, the negative parts of the
 A unit dead by a time at which ``H`` grows without limit has a likelihood
 that goes to 1. So every unit's goes to a positive number but for the failures
 at ``x*``, whose hazard grows without bound, and the log-likelihood rises
-without limit as before. The conditions are sufficient, not necessary: a ridge
-with a unit dead by an age that they do not allow, or with an observed time
-below 0, is not claimed.
+without limit as before. (One dead by 0 has the baseline's chance alone, which
+falls to 0: with such a unit no ridge is claimed.) The conditions are
+sufficient, not necessary: a ridge with a unit dead by an age that they do not
+allow, or with an observed time below 0, is not claimed.
 
 The fit is then a local maximum, as an offset model's is at its first failure
 (Smith 1985), and its model's ``maximum`` says so (a fit on the boundary of
@@ -495,13 +499,28 @@ def _feasible(
 allowed_coefficients = _feasible
 
 
+def looked_at_0(data: Any, start: float) -> npt.NDArray:
+    """The covariates of the units that failed or were looked at at 0, with a
+    baseline whose support starts at ``start``."""
+    seen = [(data.x_o, data.Z_o), (data.x_r, data.Z_r)]
+    seen += [(x, Z) for x, Z, hazard in interval_ends(data, start) if hazard]
+    rows = [np.asarray(Z)[np.ravel(x) == 0] for x, Z in seen if np.size(x)]
+    return np.concatenate([np.zeros((0, np.shape(data.Z)[1])), *rows])
+
+
+def _dead_by_0(data: Any) -> bool:
+    ends = (data.x_l, data.x_ir, data.x_tr)
+    return any(bool(np.any(np.asarray(x) == 0)) for x in ends)
+
+
 def _lifts(
-    data: Any, x_star: float, reach: float, free: list[int]
+    data: Any, x_star: float, reach: float, free: list[int], start: float = 0.0
 ) -> tuple[tuple[float, npt.NDArray], ...] | None:
     """The ages past ``x*`` at which units are known alive, each with the
     direction ``u`` that cancels the baseline there (the module's proof);
     ``None`` where one has none of those looked for. The coefficients at
-    ``free`` move, and no other."""
+    ``free`` move, and no other. The baseline's support starts at
+    ``start``."""
     everyone = np.zeros((0, np.shape(data.Z)[1]))
 
     def rows(*parts: tuple) -> tuple[npt.NDArray, npt.NDArray]:
@@ -532,6 +551,10 @@ def _lifts(
         or np.any(dead < 0)
     ):
         return None
+    # (a hazard at 0 may not fall, as one at an age before every ``r``)
+    at_0 = looked_at_0(data, start)
+    dead = np.append(dead, np.zeros(len(at_0)))
+    Z_dead = np.concatenate([Z_dead, at_0])
     Z, Z_dead = Z[:, free], Z_dead[:, free]
     unit = np.max(np.abs(Z), axis=0, initial=0.0)
     unit[unit == 0] = 1.0
@@ -653,17 +676,18 @@ def find_ridge(
         return None
     x_o = np.asarray(data.x_o, dtype=float)
     x_star = float(np.max(x_o))
-    if path.positive and not x_star > 0:
+    if (path.positive and not x_star > 0) or _dead_by_0(data):
         return None
     coef = np.array(params, dtype=float)[k:]
     free = [j for j in range(coef.size) if j + k not in held]
-    lifts = _lifts(data, x_star, path.reach, free)
+    start_at = float(dist.support[0])
+    lifts = _lifts(data, x_star, path.reach, free, start_at)
     if lifts is None:
         return None
     rows = _limit_rows(data, x_star, path.H, lifts)
     if rows is None:
         return None
-    positive, signed = _signs(data, x_star, float(dist.support[0]), lifts)
+    positive, signed = _signs(data, x_star, start_at, lifts)
     start = _feasible(positive, signed, coef, free)
     if start is None:
         return None

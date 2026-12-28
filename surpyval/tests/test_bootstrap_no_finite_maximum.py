@@ -559,7 +559,9 @@ def test_a_shape_coefficient_that_separates_enters_at_its_limit():
     t[Z == 1] = 5.0
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = sp.WeibullDistributional.fit(t, Z[:, None])
+        # (a fit asked for refuses such data)
+        with fit_anyway():
+            model = sp.WeibullDistributional.fit(t, Z[:, None])
     assert model.maximum == "no finite maximum"
     k = model.k_dist
     names = model.parameter_names
@@ -843,6 +845,7 @@ def test_a_weighted_fit_is_told_to_use_its_wald_bound():
     assert np.isnan(alpha).all()
 
 
+@fit_anyway()
 def test_an_offset_run_down_is_missing_and_one_on_the_first_failure_kept():
     # An offset LogNormal on symmetric data runs its offset down without
     # end: every parameter missing. A Weibull offset whose profile rises

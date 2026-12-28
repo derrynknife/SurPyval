@@ -47,6 +47,7 @@ from ._maximum_exists import (
     position_is_fixed,
     read_data,
 )
+from ._other_measures import data_have_one
 from .fitters import offset_step
 from .fitters._truncated_maximum import (
     best_limit,
@@ -60,6 +61,10 @@ from .fitters._truncated_maximum import (
     windows_decide,
     windows_prove_none,
 )
+from .fitters.concave import family_of
+from .fitters.no_ceiling import offset_has_no_ceiling
+from .fitters.offset_formula import a_peak_is_in_sight
+from .fitters.offset_verdict import no_peak_refusal, offset_verdict
 from .fitters.share_proof import split_zeros, zero_share, zeros_alone
 from .fitters.windowed_gompertz import (
     gompertz_has_maximum,
@@ -374,6 +379,7 @@ class FitInputsMixin:
         lfp: bool,
         zi: bool,
         fixed: dict[str, float] | None,
+        how: str = "MLE",
     ) -> Any:
         """
         Reject data with too few distinct failures for the free
@@ -394,6 +400,11 @@ class FitInputsMixin:
         Weibull fit to a single observation with ``beta`` fixed is well
         posed and recovers ``alpha = (sum x^beta / n) ** (1 / beta)``.
         That is why this cannot be a per-distribution constant.
+
+        Data that are proven to have a best answer by the measure of
+        ``how="MPS"`` or ``"MSE"`` are fitted whatever the count says
+        (``_other_measures.data_have_one``): failures at 1 and 1 and a unit
+        still running at 2 have one best Weibull by spacings.
         """
         n_free = (
             self.k
@@ -408,7 +419,11 @@ class FitInputsMixin:
         distinct = too_few_distinct(
             surv_data, n_free, plain=not (offset or lfp or zi)
         )
-        if distinct is not None:
+        if distinct is not None and not (
+            how in ("MPS", "MSE")
+            and not (lfp or zi)
+            and data_have_one(self, surv_data, how, offset, fixed)
+        ):
             raise NoFiniteMaximumError(
                 f"{self.name} has {n_free} free parameter(s) but the data "
                 f"contains only {distinct} distinct non-right-censored "
@@ -417,6 +432,33 @@ class FitInputsMixin:
                 f"with `fixed=`, or choose a distribution with fewer "
                 f"parameters."
             )
+
+    def _leaves_a_peak(self, surv_data: SurpyvalData, hr: float) -> bool:
+        """Whether the likelihood with an offset is proven to have a peak
+        before the first failure (``fitters.offset_verdict``). Data proven to
+        leave none are refused. Asked of a Gamma, for which a peak is as a
+        rule seen in some milliseconds, and else only of data with fewer
+        distinct failures than parameters: the proof takes longer than most
+        fits, and data that leave no peak are told after the search
+        (``optimised_fit``)."""
+        if family_of(self) != "Gamma_" and (
+            too_few_distinct(surv_data, self.k + 1, plain=False) is None
+        ):
+            return False
+        if not offset_has_no_ceiling(self, surv_data, None, False):
+            return False
+        if hr == 1 and a_peak_is_in_sight(self, surv_data):
+            return True
+        known = offset_verdict(self, surv_data, hr)
+        if known is None:
+            return False
+        if known.peaks:
+            return True
+        if not (maximum_warnings_quiet() or fitted_anyway()):
+            raise NoFiniteMaximumError(
+                no_peak_refusal(self, surv_data, known.rises)
+            )
+        return False
 
     def _refuse_too_few_without_peak(
         self, surv_data: SurpyvalData, results: dict, plain: bool, maximum: str
@@ -950,6 +992,14 @@ class FitInputsMixin:
                 law, surv_data, offset, lfp, zi, fixed, hr
             )
             read = none is None
+        # With an offset it is asked whether they leave a peak, where that is
+        # quickly known, and where the count would refuse them
+        read = read or (
+            how == "MLE"
+            and offset
+            and not (lfp or zi or fixed)
+            and self._leaves_a_peak(surv_data, hr)
+        )
         # Probability plotting is exempt. It is a regression through the
         # plotting positions, not a likelihood maximisation, and counts the
         # points it plots itself (``fitters.mpp._refuse_too_few_points``).
@@ -957,7 +1007,7 @@ class FitInputsMixin:
         # internal call does not carry the caller's ``fixed``, so checking
         # it would reject well posed fits.
         if how != "MPP" and not read:
-            self._check_identifiable(surv_data, offset, lfp, zi, fixed)
+            self._check_identifiable(surv_data, offset, lfp, zi, fixed, how)
         if how == "MLE" and not read:
             self._check_has_maximum(surv_data, offset, lfp, zi, fixed)
         self._check_method(surv_data, how, offset, lfp, zi, fixed)

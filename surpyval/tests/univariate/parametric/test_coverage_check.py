@@ -20,7 +20,7 @@ import surpyval as surv
 from surpyval.tests.calibration._montecarlo import check_coverage
 from surpyval.univariate.parametric import _coverage_check
 from surpyval.utils._coverage import rate_se
-from surpyval.utils.no_maximum import AT_A_MAXIMUM
+from surpyval.utils.no_maximum import AT_A_MAXIMUM, fit_anyway
 from surpyval.utils.rng import as_generator
 
 #: Fixed before the first run (18 December 2026).
@@ -677,6 +677,7 @@ OFFSET_LR = 20 + surv.Weibull.random(
 )
 
 
+@fit_anyway()
 def test_an_offset_wald_check_reports_its_bound_failures():
     """The Wald bound on the offset needs a shape above 2: it exists for
     the fit, and refuses the refits whose shape is below 2. Those are
@@ -704,6 +705,7 @@ def test_an_offset_wald_check_reports_its_bound_failures():
     assert check.coverage[0] == check.covered[0] / 40
 
 
+@fit_anyway()
 def test_an_offset_likelihood_ratio_check_reports_its_bound_failures():
     """The likelihood-ratio bound of an offset fit whose refit has a
     shape below 1 (an unbounded likelihood): a miss, not a refusal."""

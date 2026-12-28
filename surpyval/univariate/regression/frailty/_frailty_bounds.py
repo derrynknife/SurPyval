@@ -85,6 +85,11 @@ def refit_bounds(
         return held
 
     members = _members(inv)
+    if len(members) < 2:
+        raise ValueError(
+            "The bootstrap draws whole groups, and there is only one. Use "
+            "method='wald' or method='lr'."
+        )
     estimated = ~np.isnan(np.asarray(model._param_vector(), dtype=float))
 
     def resampling() -> Resampling:

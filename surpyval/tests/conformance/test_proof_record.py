@@ -53,7 +53,8 @@ SIDES = {
 
 #: How a refusal for want of a maximum begins where it is a plain ValueError
 REFUSALS = (
-    "The data has a single event|The data has no events|The data show no "
+    "The data has a single event|The data has no events|The data show no |"
+    r"\w+\.fit with how='(MOM|MPS)' has no answer for this data"
 )
 
 EXISTS = ("always", "tested", "when proven", "depends", "no", "not known")
@@ -64,7 +65,7 @@ KEYS = {
     *("cases", "examples", "silent"),
     *("needs", "needs_is", "none_where", "just_enough", "just_short"),
     *("on_request", "peaks", "peaks_on", "climb", "climb_on", "proofs"),
-    *("counted", "counted_fits", "rounding"),
+    *("counted", "counted_fits", "rounding", "within"),
 }
 
 
@@ -87,6 +88,8 @@ def _held_to(model, row):
         for by in (answer.theorem, answer.exists_theorem or ""):
             assert bool(by) == bool(theorems_in(by)), by
             assert theorems_in(by) <= READ, by
+        if answer.status == "proven":
+            assert answer.region == row.get("within", ""), "the best of what?"
     if row["proven"] == "yes":
         assert verified, "proven by the record, and not by the fit"
     if row["proven"] == "no":
@@ -158,9 +161,10 @@ def test_a_row_that_is_out_of_date_fails(wrong, why):
 
 
 def test_what_the_data_decide_is_held_to_the_fit():
-    row = ROW_OF["Weibull[offset]"]
-    x = [11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0]
-    model = sp.Weibull.fit(x, offset=True)
+    # (a family whose peak nothing proves)
+    row = next(r for r in ROWS if "offset: BirnbaumSaunders" in r["models"])
+    x = [11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 18.0]
+    model = sp.BirnbaumSaunders.fit(x, offset=True)
     assert model.maximum_exists is False
     _held_to(model, row)
     with pytest.raises(AssertionError, match="by the record alone"):
@@ -441,8 +445,9 @@ def test_a_row_is_whole(row):
     assert row.get("peak", "no") in PROVEN
     assert row.get("peak") != "some" or row.get("peak_on")
     # a proof is of a maximum that exists
-    if row["proven"] != "no":
+    if row["proven"] != "no" and "within" not in row:
         assert row["exists"] in ("always", "tested", "when proven")
+    assert "within" not in row or row["proven"] != "no"
     # so has what is said of refused data
     assert row["where"] or "refused" not in row.get("exists_on", "")
     # a claim has its argument, and it is there to read

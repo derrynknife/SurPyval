@@ -26,18 +26,23 @@ is concave where ``log g`` is, as it is for all five. So:
 phi(t)`` (above 0 at every time of the data). ``z = b log(y / alpha)`` is not
 linear in anything that ``alpha`` is.
 
-1. Exact readings on one path, with the censored ones on the right side of it
-   or on it: no maximum.
-2. Else, with exact readings at two times or more, and none known only to be
-   below a level at a time outside theirs, there is one. An exact reading adds
-   at most ``log b - c b |log(y / alpha)|`` and a constant, for some ``c > 0``;
-   the sum of ``|log(y / alpha)|`` is not near 0 for any path, so ``b``
-   cannot run off to 0 or infinity, nor then ``alpha`` at two of the times,
-   which keeps ``beta0`` and ``beta1`` in a closed set. In it ``alpha`` can
-   go to 0 only at a time outside those of the exact readings, where a
-   reading above a level makes the likelihood 0. One below a level does not:
-   the best path may be one that is at 0 there, which is no law. Not known.
-3. With readings at just two times, ``alpha`` can take any two values, and
+With an exact reading and two times or more (Theorem 26 of
+``docs/proofs/degradation_joint.rst``):
+
+1. The readings on one path, or on the right side of it, which may be at 0 at
+   the first or the last time: no maximum (``"law"``).
+2. The exact readings at one time, and the others on such sides that the path
+   can turn about its value there and lower no reading's probability: none
+   (``"turn"``).
+3. Else there is one, but where every reading at the first or at the last time
+   is known only to be below a level. The best path may then be at 0 there,
+   which is no law. The likelihood on such a path is that of one sample, the
+   readings over their distance from that end, and has one best value. The
+   sign of its slope as the path is lifted off 0 says that there is a maximum
+   (above 0; of a LogLogistic with a shape above 1), or, with three times,
+   that there is none (below 0: ``"below"``). In between, and where the slope
+   is not clearly either, it is not known.
+4. With readings at just two times, ``alpha`` can take any two values, and
    ``(b, b log alpha_1, b log alpha_2)`` are coordinates as above: the proof
    is the same. With more times it is open whether there can be two peaks.
 
@@ -141,8 +146,9 @@ def exists(
     """Whether there is a maximum: ``(True, "")``; ``(True, why)`` where many
     are equally good, with ``why`` in :data:`MANY` (``"one time"``, or
     ``"level"``: every ``b`` is as good); ``(False, why)``, proven, with
-    ``why`` ``"law"`` (the readings are on a path), ``"path"`` (it runs off)
-    or ``"flat"`` (``b = 0`` is best); or ``(None, why)``.
+    ``why`` ``"law"`` (the readings are on a path), ``"path"`` (it runs off),
+    ``"flat"`` (``b = 0`` is best), ``"turn"`` or ``"below"`` (of a Weibull or
+    a LogLogistic: the module's docstring); or ``(None, why)``.
 
     Examples
     --------
@@ -160,7 +166,6 @@ def exists(
         return None, "this law"
     if not np.all(np.isfinite(phi)):
         return None, "times too large or small to work with"
-    exact_Z, logs = _exact_phi(transform, x)
     low = np.where(c == -1, -np.inf, y)
     high = np.where(c == 1, np.inf, y)
     if law.turned:
@@ -176,7 +181,8 @@ def exists(
             return True, "one time"
         return None, "the exact arithmetic did not settle it"
     if law.alpha:
-        return _alpha_exists(phi, x, c, (low, high, start, exact_Z, logs))
+        return _alpha_exists(law, transform, (phi, x, y, c))
+    exact_Z, logs = _exact_phi(transform, x)
     rows = rows_of(
         low, high, phi[:, None], start=start, exact_Z=exact_Z, logs=logs
     )
@@ -190,34 +196,184 @@ def exists(
     return None, "the exact arithmetic did not settle it"
 
 
+#: How far from 0 a number that decides is to be, as a part of the sizes that
+#: went into it: far above their rounding.
+_MARGIN = 1e-6
+_NEAR = 1e-9
+
+
 def _alpha_exists(
-    phi: Array, x: Array, c: Array, given: tuple
+    law: _Law, transform: str, given: tuple
 ) -> "tuple[bool | None, str]":
-    """:func:`exists` where ``alpha`` follows the path."""
-    low, high, _, exact_Z, logs = given
+    """:func:`exists` where ``alpha`` follows the path, with readings at two
+    times or more."""
+    phi, x, y, c = given
     exact = c == 0
-    # the path in the reading itself, not its log. (What is on a path of
-    # readings above 0 has alpha above 0 wherever there is a reading that
-    # is exact, or that is above a level.)
-    inside = exact | (c == 1)
-    span = phi[inside] if inside.any() else phi
-    within = (phi >= span.min()) & (phi <= span.max())
-    rows = rows_of(
-        low, high, phi[:, None], start=-np.inf, exact_Z=exact_Z, logs=logs
-    )
-    if exact.any() and np.all(within) and tightens(rows, Model(log=False)):
+    if not exact.any():
+        return None, "no exact reading"
+    more = [int(np.argmin(phi)), int(np.argmax(phi))]
+    times = np.unique(phi)
+    apart = np.min(np.diff(times), initial=np.inf) > _MARGIN * abs(times).max()
+    # (exact arithmetic is slow, and only asked where it may find a path)
+    off = apart and _on_no_path(phi, y, c)
+    if not off and _on_a_path(transform, given, more):
         return False, "law"
-    if np.unique(x[exact]).size < 2:
-        return None, "exact readings at fewer than two times"
-    design = np.column_stack([np.ones(exact.sum()), phi[exact]])
-    y = low[exact]
-    off = y - design @ finite_lstsq(design, y, rcond=None)[0]
-    if np.max(np.abs(off)) <= 1e-9 * np.max(np.abs(y)):
+    at = phi[exact]
+    if at.min() == at.max():
+        # (up on the side of the readings above a level, and down on the
+        # other)
+        side = np.sign(phi - at[0]) * c
+        if np.all(side >= 0) or np.all(side <= 0):
+            return False, "turn"
+    if not apart:
+        return None, "times too near each other to work with"
+    if not off:
         return None, "readings nearly on a path"
-    ends = phi[exact].min(), phi[exact].max()
-    if np.any((c == -1) & ((phi < ends[0]) | (phi > ends[1]))):
-        return None, "readings below a level outside the exact ones' times"
-    return True, ""
+    ends = [e for e in more if np.all(c[phi == phi[e]] == -1)]
+    if not ends:
+        return True, ""
+    return _open_ends(law, phi, y, c, phi[ends])
+
+
+def _on_a_path(transform: str, given: tuple, ends: list) -> bool:
+    """Whether a line goes through every exact reading, has the others on
+    their sides, and is not below 0 at the first and the last time (the rows
+    ``ends``), in exact arithmetic: the path in the reading itself, not its
+    log."""
+    phi, x, y, c = given
+    exact_Z, logs = _exact_phi(transform, x)
+    rows = rows_of(
+        np.r_[np.where(c == -1, -np.inf, y), 0.0, 0.0],
+        np.r_[np.where(c == 1, np.inf, y), np.inf, np.inf],
+        np.r_[phi, phi[ends]][:, None],
+        start=-np.inf,
+        exact_Z=np.vstack([exact_Z, exact_Z[ends]]),
+        logs=logs,
+    )
+    return tightens(rows, Model(log=False))
+
+
+def _on_no_path(phi: Array, y: Array, c: Array) -> bool:
+    """Whether surely no line, above 0 or at 0 at the first or last time,
+    goes through every exact reading and has the others on their sides."""
+    exact, span = c == 0, np.ptp(phi)
+    at, values = phi[exact], y[exact]
+    ends = np.array([phi.min(), phi.max()])
+    # (what the line is to be at least, and at most)
+    where = np.r_[phi[c == 1], ends, phi[c == -1]]
+    bound = np.r_[y[c == 1], 0.0, 0.0, y[c == -1]]
+    sign = np.r_[np.ones((c == 1).sum() + 2), -np.ones((c == -1).sum())]
+    if at.min() == at.max():
+        if np.any(values != values[0]):
+            return True
+        # the slopes that suit each of the others
+        off = where - at[0]
+        here = off == 0
+        if np.any(sign[here] * (bound[here] - values[0]) > 0):
+            return True
+        slope = (bound[~here] - values[0]) / off[~here]
+        least = sign[~here] * off[~here] > 0
+        low = np.max(slope[least], initial=-np.inf)
+        high = np.min(slope[~least], initial=np.inf)
+        return bool(low - high > _NEAR * np.max(np.abs(slope)))
+    centre = float(np.mean(at))
+    # (over the span: beside times of 1e16 a column of ones is rounding)
+    design = np.column_stack([np.ones(at.size), (at - centre) / span])
+    line = finite_lstsq(design, values, rcond=None)[0]
+    size = np.max(np.abs(values))
+    if np.max(np.abs(values - design @ line)) > _NEAR * size:
+        return True
+    far = size * (1.0 + span / np.ptp(at))
+    short = sign * (bound - line[0] - line[1] * (where - centre) / span)
+    return bool(np.max(short) > _NEAR * far)
+
+
+def _open_ends(
+    law: _Law, phi: Array, y: Array, c: Array, ends: Array
+) -> "tuple[bool | None, str]":
+    """:func:`exists` where every reading at each of the times ``ends``, the
+    first or the last, is known only to be below a level."""
+    found = [_lifted(law, phi, y, c, e) for e in ends]
+    known = [f for f in found if f is not None]
+    three = np.unique(phi).size == 3
+    if three and any(slope < -_MARGIN for _, _, slope in known):
+        return False, "below"
+    if len(known) == len(found):
+        best = max(value for value, _, _ in known)
+        # (of two ends that rounding cannot tell apart, both are to rise)
+        top = [f for f in known if f[0] >= best - _MARGIN * (1 + abs(best))]
+        if all(
+            slope > _MARGIN and (law.link != "logit" or b > 1 + _MARGIN)
+            for _, b, slope in top
+        ):
+            return True, ""
+    return None, (
+        "every reading at the first or the last time is below a level, and "
+        "a path that is at 0 there may be better than any above it"
+    )
+
+
+def _lifted(
+    law: _Law, phi: Array, y: Array, c: Array, end: float
+) -> "tuple[float, float, float] | None":
+    """The best log-likelihood of a path that is at 0 at ``end``, its ``b``,
+    and the slope of the log-likelihood as the path is lifted there, as a
+    part of the sizes that it is a sum of. ``None`` where the search for the
+    best, of a concave function of two numbers, did not settle."""
+    kept = phi != end
+    away, exact, right = abs(phi[kept] - end), c[kept] == 0, c[kept] == 1
+    u = np.log(y[kept]) - np.log(away)
+    n, centre = float(exact.sum()), float(np.mean(u[exact]))
+    X = np.column_stack([np.ones(u.size), u - centre])
+
+    def parts(t: Array) -> tuple:
+        z = X @ t
+        log_g, d1, d2, log_F, log_S = law.of(z)
+        h, r = np.exp(log_g - log_S), np.exp(log_g - log_F)
+        one = np.where(exact, d1, np.where(right, -h, r))
+        two = np.where(exact, d2, np.where(right, -h * (d1 + h), r * (d1 - r)))
+        ll = np.where(exact, log_g, np.where(right, log_S, log_F))
+        return float(ll.sum() + n * np.log(t[1])), one, two
+
+    spread = float(np.std(u[exact]))
+    t = np.array([0.0, 1.0 / spread if spread > 0 else 1.0])
+    with np.errstate(all="ignore"):
+        value, one, two = parts(t)
+        for _ in range(200):
+            slope = X.T @ one + np.array([0.0, n / t[1]])
+            H = -(X.T * two) @ X
+            H[1, 1] += n / t[1] ** 2
+            size = np.sqrt(np.diag(H))
+            if not np.all(np.isfinite(H)) or not np.all(size > 0):
+                return None
+            scaled = H / np.outer(size, size)
+            if np.linalg.det(scaled) <= _NEAR:
+                return None
+            step = np.linalg.solve(scaled, slope / size) / size
+            gain = float(slope @ step)
+            if gain < 1e-20 * (1.0 + n):
+                break
+            part = 1.0
+            while part > 1e-12:
+                new = t + part * step
+                if new[1] > 0:
+                    at = parts(new)
+                    if at[0] >= value + 0.1 * part * gain:
+                        break
+                    if gain < 1e-12 * (1 + abs(value)) and np.isfinite(at[0]):
+                        break  # (the gain is below the rounding of a value)
+                part /= 2
+            else:
+                return None
+            t, (value, one, two) = new, at
+        else:
+            return None
+    each = -one / away
+    total = float(np.sum(np.abs(each)))
+    if not total > 0:
+        return None
+    # (per unit of log y, which is per unit of log u: no term of ``away``)
+    return value, float(t[1]), float(np.sum(each)) / total
 
 
 def verify(

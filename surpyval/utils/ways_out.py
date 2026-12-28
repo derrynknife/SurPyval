@@ -63,6 +63,12 @@ F = TypeVar("F", bound=Callable[..., Any])
 Entry = tuple[str, str]
 
 
+#: The regressions with ``how="MOM"`` and ``how="MPS"``
+BY_MOMENTS = (
+    "WeibullAFT.fit, WeibullPH.fit, LogNormalAFT.fit and AFT(LogLogistic).fit"
+)
+
+
 class MissingBound(ValueError, AttributeError):
     """A bound that the model does not have was asked for.
 
@@ -1812,8 +1818,23 @@ def refuse_other_letters(
         else []
     )
     no_formula = method.__name__ == "fit_from_df" and "formula" not in params
+    # (the regressions that are fitted by more than their likelihood have it)
+    no_how = (
+        method.__name__.startswith("fit")
+        and "how" not in params
+        and not any_keyword
+        and bool({"Z", "Z_cols"} & set(params))
+    )
 
     def check(args: tuple, kwargs: dict) -> None:
+        if no_how and "how" in kwargs:
+            owner = args[0] if args else None
+            raise ValueError(
+                f"{public_name(owner, method.__qualname__)}."
+                f"{method.__name__} does not take how: only {BY_MOMENTS} "
+                "are fitted by moments (how='MOM') or product of spacings "
+                "(how='MPS') too. Leave how out."
+            )
         for option in options:
             if kwargs.get(option) is not None:
                 owner = args[0] if args else None

@@ -112,6 +112,9 @@ class InferenceMixin:
         is_tvc: bool
         _ran_off: frozenset
 
+        @property
+        def _by_moments(self) -> bool: ...
+
         def _columns_of(self, coefficients: list[int]) -> set[int]: ...
 
         @property
@@ -165,8 +168,11 @@ class InferenceMixin:
 
     # -- confidence bounds -------------------------------------------------
 
-    def _check_inference(self) -> None:
-        # A penalised fit has no covariance or bounds (_penalised).
+    def _check_inference(self, method: str = "wald") -> None:
+        if method in ("bootstrap", "bca") and self._by_moments:
+            return
+        # A penalised fit has no covariance or bounds (_penalised), and one
+        # by moments or spacings only the bootstrap's (_moment_fit).
         from ._penalised import refuse_if_penalised
 
         refuse_if_penalised(self)
@@ -342,7 +348,7 @@ class InferenceMixin:
         if cached is not None and same and not known:
             return cached[1].copy()
         names = self.parameter_names
-        held = self._held() | set(known)
+        held = self._held() | self._on_an_end() | set(known)
         free = [i for i, nm in enumerate(names) if nm not in held]
         n = len(names)
         cov = np.zeros((n, n))
@@ -583,6 +589,12 @@ class InferenceMixin:
         near = plain < h * np.maximum(np.abs(p_hat), 1e-2)
         return np.where(near, np.minimum(step, plain), step)
 
+    def _on_an_end(self) -> set:
+        """The estimated parameters at an end of their range, which have no
+        standard error and are taken as known by the others' (none, but for a
+        model that says so)."""
+        return set()
+
     @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """
@@ -592,10 +604,14 @@ class InferenceMixin:
         life parameter, whose slot in ``params`` holds a placeholder 1
         (the life model gives the life at each stress): index the
         life-model parameters by name, or use :meth:`summary`, which
-        leaves the placeholder out.
+        leaves the placeholder out. That of a mixture-cure model's ``lfp_p``
+        whose estimate is 1, the end of its range, is ``nan``.
         """
         with np.errstate(invalid="ignore"):
-            return np.sqrt(np.diag(self.covariance()))
+            errors = np.sqrt(np.diag(self.covariance()))
+        ends = [name in self._on_an_end() for name in self.parameter_names]
+        errors[ends] = np.nan
+        return errors
 
     def robust_covariance(
         self, cluster: npt.ArrayLike | None = None
@@ -806,7 +822,7 @@ class InferenceMixin:
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
         lr = method == "lr"
-        self._check_inference()
+        self._check_inference(method)
         names = self.parameter_names
         if name not in names:
             raise ValueError(
@@ -1037,7 +1053,7 @@ class InferenceMixin:
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
         lr = method == "lr"
-        self._check_inference()
+        self._check_inference(method)
         check_option("on", on, CB_ON)
         check_option("bound", bound, BOUNDS)
         x = np.atleast_1d(np.asarray(x, dtype=float))
@@ -1260,7 +1276,7 @@ class InferenceMixin:
         method = bound_method(self, "quantile_cb", method, bca=True)
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
-        self._check_inference()
+        self._check_inference(method)
         check_option("bound", bound, BOUNDS)
         probs = np.atleast_1d(np.asarray(p, dtype=float)).reshape(-1)
         rows = covariate_rows(self._prepare_Z(Z), self._n_covariates())
@@ -1633,6 +1649,10 @@ def offered_without_data(
     cannot: those of :func:`_offered_by_data`, less a likelihood-ratio
     bound the model refuses as a documented gap (its ``_lr_gap``, a
     ``(why, use)`` pair, or ``None`` where it has the bound)."""
+    if getattr(owner, "_by_moments", False):
+        from ._moment_fit import offered_bounds
+
+        return offered_bounds(owner, name, offered)
     offered, reasons = _offered_by_data(owner, name, offered)
     lr_gap = getattr(owner, "_lr_gap", None)
     gap = lr_gap(name) if callable(lr_gap) and "lr" in offered else None

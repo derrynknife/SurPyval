@@ -79,7 +79,9 @@ def test_a_beta4_with_no_finite_maximum_says_so():
 
 
 def test_an_offset_run_onto_the_first_failure_has_no_finite_maximum():
-    model, messages = _fit(sp.Weibull.fit, OFFSET_X, offset=True)
+    # (refused, as it is proven to have no peak)
+    with fit_anyway():
+        model, messages = _fit(sp.Weibull.fit, OFFSET_X, offset=True)
     assert model.maximum == "no finite maximum"
     assert len(messages) == 1
     assert messages[0].startswith("No finite maximum: the offset gamma")
@@ -210,7 +212,7 @@ def test_584_a_maximum_on_a_finite_bound_is_not_a_runaway():
     # finite bound.
     case = CASE_BY_NAME["Exponential[offset]"]
     model, rec = _caught(case.fit, case.data())
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     assert not rec
 
 
@@ -553,8 +555,15 @@ def test_the_flag_agrees_with_the_warnings_when_they_are_held_back():
 
 @pytest.mark.parametrize("how", ["MPS", "MSE", "MPP", "MOM"])
 def test_other_estimators_do_not_maximise_the_likelihood(how):
-    model, _ = _fit(sp.Weibull.fit, WEIBULL_50, how=how)
-    assert model.maximum == "not applicable"
+    # (a product of spacings that is proven the highest says that of itself,
+    # searched for, as an Exponential's is, or not)
+    for law in (sp.Exponential, sp.Weibull):
+        model, _ = _fit(law.fit, WEIBULL_50, how=how)
+        says = "verified" if how == "MPS" else "not applicable"
+        assert model.maximum == says
+    if how == "MPS":  # (nothing is proven of a Gamma's)
+        gamma = sp.Gamma.fit(WEIBULL_50, how=how)
+        assert gamma.maximum == "not applicable"
 
 
 def test_models_not_fitted_by_maximum_likelihood():

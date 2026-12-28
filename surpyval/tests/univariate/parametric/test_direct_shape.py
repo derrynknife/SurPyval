@@ -14,6 +14,7 @@ from surpyval.univariate.parametric.distributions.weibull import Weibull_
 from surpyval.univariate.parametric.fitters import direct_shape
 from surpyval.univariate.parametric.fitters import mle as mle_module
 from surpyval.univariate.regression._no_maximum import baseline_start
+from surpyval.utils.no_maximum import fit_anyway
 
 LAWS = ("Weibull", "Gumbel", "GumbelLEV")
 RUNNING = {"Weibull": 1, "Gumbel": 1, "GumbelLEV": -1}
@@ -337,13 +338,15 @@ def test_data_without_a_best_shape_are_refused_as_before(x, c):
         {"offset": True},
         {"lfp": True},
         {"fixed": {"beta": 2.0}},
-        {"how": "MPS"},
+        {"how": "MSE"},
         {"hr": 2.0},
     ],
     ids=lambda options: next(iter(options)),
 )
 def test_other_fits_are_searched_for(options):
-    model = sp.Weibull.fit([3.0, 5.0, 8.0, 9.0, 12.0], **options)
+    # (with an offset these ages leave no peak: a plain fit refuses them)
+    with fit_anyway():
+        model = sp.Weibull.fit([3.0, 5.0, 8.0, 9.0, 12.0], **options)
     assert model.optimizer != "direct"
 
 

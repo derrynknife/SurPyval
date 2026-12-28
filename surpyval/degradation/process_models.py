@@ -89,6 +89,7 @@ from surpyval.utils.no_maximum import (
     estimates_only_active,
     maximum_entry,
     no_maximum_refusal,
+    quiet_maximum_warnings,
     reached,
     restored_gap,
     restored_maximum,
@@ -491,6 +492,25 @@ def _log_below(log_k: npt.NDArray, log_b: Any) -> npt.NDArray:
     return out
 
 
+#: The largest shape of a step of average length that a search starts from.
+MOST_SHAPE = 1e6
+#: And that a gauge's search starts from where the fit before it went past
+#: that: with a coarse gauge its likelihood is flat, or noise, so far out.
+MOST_GAUGE_SHAPE = 1e3
+
+
+def capped_start(
+    alpha: float, beta: float, dt: npt.NDArray, most: float = MOST_SHAPE
+) -> tuple[float, float]:
+    """``(alpha, beta)`` for a search to start at: with a shape of no more
+    than ``most`` a step, and the same mean rate. A fit to readings without a
+    maximum ends anywhere up to 1e308, where every likelihood is lost."""
+    top = most / float(np.mean(dt))
+    if not alpha > top:
+        return alpha, beta
+    return top, top * (beta / alpha)
+
+
 def _refuse_no_maximum(
     name: str,
     exists: Callable[[], tuple["bool | None", str]],
@@ -503,6 +523,21 @@ def _refuse_no_maximum(
     found, why = exists()
     if found is not False:
         return
+    if why == "noise-free above 0":
+        raise NoFiniteMaximumError(
+            no_maximum_refusal(
+                name,
+                "every increment above 0 is proportional to its time step "
+                "(on some stress clock, with stress), and at that rate the "
+                "others, below the resolution, can read 0 (readings that are "
+                "noise-free but for what a gauge did not show), so the "
+                "likelihood keeps rising as the increments' variance shrinks "
+                "to 0",
+                "The rounding hides how much the increments vary: provide "
+                "the readings with more digits, or say what is known of the "
+                "parameters (`GammaProcess.fit_bayes` with a prior for each)",
+            )
+        )
     if why == "noise-free":
         raise NoFiniteMaximumError(
             no_maximum_refusal(
@@ -1495,7 +1530,9 @@ class FirstPassageProcessModel(
         rebuilds it by repeating the call."""
         if self._likelihood is None and self._fit_call is not None:
             fitter, call = self._fit_call
-            with ignoring_warnings():
+            # (quietly: this model was fitted, on readings without a
+            # maximum too where a Bayesian fit began from it)
+            with ignoring_warnings(), quiet_maximum_warnings():
                 self._likelihood = fitter.fit(**call)._likelihood
         return self._likelihood
 
@@ -4683,7 +4720,11 @@ class GammaProcess(ToldApart):
         v, maximum = np.asarray(res.x, dtype=float), "unverified"
         if verify:
             v, maximum = verified_search(neg_ll, res, len(dt), cls._WHAT)
-        return float(np.exp(v[0])), float(np.exp(v[1])), v[2:], maximum
+        alpha, beta = float(np.exp(v[0])), float(np.exp(v[1]))
+        if not np.isfinite([alpha, beta]).all():
+            # (run off beyond the largest double, without a maximum)
+            alpha, beta = alpha0, beta0
+        return alpha, beta, v[2:], maximum
 
     @classmethod
     def _verified_profile(
@@ -4823,6 +4864,9 @@ class GammaProcess(ToldApart):
         alpha0, beta0, g0, _ = cls._censored_fit(
             dt, delta, zero, gauge, s, verify=False
         )
+        if alpha0 * float(np.mean(dt)) > MOST_SHAPE:
+            # (it ran off; a large shape with a fine gauge is where to start)
+            alpha0, beta0 = capped_start(alpha0, beta0, dt, MOST_GAUGE_SHAPE)
         v0 = np.concatenate([[np.log(alpha0), np.log(beta0)], g0])
         # The recursion sums many second differences, so the log-likelihood
         # carries round-off noise (around 1e-13 for a few hundred
@@ -4928,7 +4972,7 @@ class GammaProcess(ToldApart):
     def _start(cls, dt: npt.NDArray, dy: npt.NDArray) -> tuple[float, float]:
         """:meth:`_profile_fit`'s ``(alpha, beta)`` for a search to start
         at, with a shape of no more than a million a step."""
-        alpha = min(gamma_rate(dt, dy)[0], 1e6 / float(np.mean(dt)))
+        alpha = min(gamma_rate(dt, dy)[0], MOST_SHAPE / float(np.mean(dt)))
         return alpha, alpha * float(dt.sum() / dy.sum())
 
     @staticmethod

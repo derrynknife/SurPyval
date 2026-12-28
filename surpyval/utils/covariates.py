@@ -81,6 +81,18 @@ def finite_covariate_mask(Z: npt.ArrayLike) -> npt.NDArray:
     return finite
 
 
+def read_formula(source: Any, df: Any, **kwargs: Any) -> Any:
+    """The model matrix ``formulaic`` gives for a ``Formula`` or a
+    ``ModelSpec`` on ``df``: every formula is read here, so that the text
+    of a pandas ``"string"`` column is read alike on every pandas
+    (:mod:`surpyval.utils.pandas_string_compat`, #2446)."""
+    from surpyval.utils.pandas_string_compat import formula_frame
+
+    # (named, as formulaic knows a frame by its class)
+    kwargs.setdefault("materializer", "pandas")
+    return source.get_model_matrix(formula_frame(df), **kwargs)
+
+
 def formula_model_matrix(source: Any, df: Any, **kwargs: Any) -> Any:
     """Materialise a formula (or a fitted ``ModelSpec``) against ``df``
     with one row per row of ``df``.
@@ -106,6 +118,7 @@ def formula_model_matrix(source: Any, df: Any, **kwargs: Any) -> Any:
     )
 
     from surpyval.univariate.regression.regression_data import (
+        categories_kept,
         record_empty_levels,
         refuse_empty_levels,
         refuse_unknown_levels,
@@ -116,15 +129,16 @@ def formula_model_matrix(source: Any, df: Any, **kwargs: Any) -> Any:
 
     def materialise() -> Any:
         if isinstance(source, str):
-            return Formula(source).get_model_matrix(positional, **kwargs)
+            return read_formula(Formula(source), positional, **kwargs)
         # On a copy of the fitted state: ``formulaic`` writes to it as it
         # reads the data, before it finds that they do not fit, and a
         # failed prediction left the model unable to make another.
         own = source.update(
             transform_state=copy.deepcopy(source.transform_state),
             encoder_state=copy.deepcopy(source.encoder_state),
+            formula=categories_kept(source, positional),
         )
-        return own.get_model_matrix(positional, **kwargs)
+        return read_formula(own, positional, **kwargs)
 
     # The levels are checked here, before ``formulaic`` sees the data,
     # wherever they can be: for a fitted spec, each term that codes a
@@ -263,6 +277,50 @@ def coefficient_floor(
         ):
             floor[pos] = 1.0 / spread[j]
     return floor
+
+
+def in_age_units(
+    floor: npt.NDArray, dist: Any, at: "Iterable[int]", x: npt.ArrayLike
+) -> npt.NDArray:
+    """``floor`` (:func:`coefficient_floor`) with the unit of each parameter
+    of the baseline ``dist`` that is a rate of age with no bound, as the
+    Gompertz's shape is: it is the coefficient of the age ``x``, counted from
+    0, and gets the unit of one (1 where the greatest age is from 1 to 100).
+    ``at`` gives each search component's index among the model's parameters,
+    of which ``dist``'s are the first.
+
+    With a floor of 1 a frailty fit to ages of 10,000, whose shape is near
+    1e-5, stopped where it began (#2373). Where all but a tenth of the ages
+    are above three quarters of the greatest, ``floor`` is returned as it
+    is: among ages from 300 to 315 a shape of 0.3 is ordinary, and a search
+    in units of 1 / 315 could run off (#2374).
+
+    Examples
+    --------
+    A Gompertz's shape and rate, and a coefficient:
+
+    >>> import numpy as np
+    >>> from surpyval import Gompertz
+    >>> from surpyval.utils.covariates import in_age_units
+    >>> in_age_units(np.ones(3), Gompertz, range(3), [500.0, 20000.0])
+    array([5.e-05, 1.e+00, 1.e+00])
+    """
+    roles = getattr(dist, "_time_roles", None) or ()
+    rates = [
+        (pos, 0)
+        for pos, i in enumerate(at)
+        if i < len(roles)
+        and roles[i] == "rate"
+        and tuple(dist.bounds[i]) == (None, None)
+    ]
+    ages = np.asarray(x, dtype=float).ravel()
+    # (one of 0, as those of a zero-inflated law, says nothing of the shape)
+    ages = ages[np.isfinite(ages) & (ages > 0.0)]
+    if not rates or ages.size == 0:
+        return floor
+    if np.quantile(ages, 0.1) > 0.75 * np.max(ages):
+        return floor
+    return floor * coefficient_floor(len(floor), rates, np.r_[0.0, ages])
 
 
 def coefficient_names(

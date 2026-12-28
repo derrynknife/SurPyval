@@ -624,12 +624,12 @@ def test_integral_from_the_log_of_b_is_that_from_b():
             np.testing.assert_allclose(logged, plain, rtol=1e-13)
 
             def f(v):
-                return np.sum(
+                return anp.sum(
                     log_frailty_integral(D, A, B * v[0], v[1], theta, family)
                 )
 
             def g(v):
-                return np.sum(
+                return anp.sum(
                     log_frailty_integral(
                         D,
                         A,
@@ -653,6 +653,8 @@ def test_integral_tends_to_no_frailty():
 
 
 def test_integral_gradient_matches_finite_differences():
+    import autograd.numpy as anp
+
     D = np.array([0.0, 2.0, 9.0])
     A = np.array([0.3, 1.0, 5.0])
     B = np.array([0.2, 0.4, 1.5])
@@ -660,7 +662,7 @@ def test_integral_gradient_matches_finite_differences():
     for family in ("gamma", "lognormal"):
 
         def f(v):
-            return np.sum(
+            return anp.sum(
                 log_frailty_integral(D, A * v[2], B, v[1], v[0], family)
             )
 
