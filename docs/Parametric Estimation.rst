@@ -325,7 +325,7 @@ Then take the log again:
 
 	\mathrm{ln}(-\mathrm{ln}(1 - F(x))) = \beta \mathrm{ln}(x) - \beta\mathrm{ln}(\alpha)
 
-From here, we can see that there is a relationship between the CDF and x. That is, the log of the log of (1 - CDF) has a linear relationship with the log of x. Therefore, if we take the log of x, and take the log of the negative log of 1 minus the CDF and plot these, we will get a straight line whose slope is :math:`\beta` and whose intercept is :math:`-\beta\ln\alpha`. To make this work, we therefore need a method to estimate the CDF empirically. Traditionally, there have been heuristics used to create the CDF. However, we can also use the non-parametric estimate as discussed in the :doc:`Non-Parametric Estimation` section. Concretely, we can use the Kaplan-Meier, the Nelson-Aalen, Fleming-Harrington, or Turnbull estimates to approximate the CDF, F(x), transform it, plot, and then do the linear regression. SurPyval uses as a default, the Nelson-Aalen estimator for the plotting point.
+From here, we can see that there is a relationship between the CDF and x. That is, the log of the log of (1 - CDF) has a linear relationship with the log of x. Therefore, if we take the log of x, and take the log of the negative log of 1 minus the CDF and plot these, we will get a straight line whose slope is :math:`\beta` and whose intercept is :math:`-\beta\ln\alpha`. To make this work, we therefore need a method to estimate the CDF empirically. Traditionally, there have been heuristics used to create the CDF. However, we can also use the non-parametric estimate as discussed in the :doc:`Non-Parametric Estimation` section. Concretely, we can use the Kaplan-Meier, the Nelson-Aalen, Fleming-Harrington, or Turnbull estimates to approximate the CDF, F(x), transform it, plot, and then do the linear regression. By default SurPyval uses the Fleming-Harrington estimator for the plotting points; without tied failures it is the same as the Nelson-Aalen, which was the default before v0.37.
 
 Other methods are available. The simplest estimate, for complete data, is the empirical CDF:
 
@@ -465,7 +465,7 @@ an approximation to the *median* of each uniform order statistic:
   :align: center
 
 The last group of options are the non-parametric estimators themselves:
-``'Nelson-Aalen'`` (the default), ``'Kaplan-Meier'``, ``'Fleming-Harrington'``
+``'Fleming-Harrington'`` (the default), ``'Kaplan-Meier'``, ``'Nelson-Aalen'``
 and ``'Turnbull'`` (see :doc:`Non-Parametric Estimation`).
 
 Censoring and truncation in a probability plot

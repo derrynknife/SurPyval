@@ -139,7 +139,7 @@ Then, since we know that the reliability, or survival function, is related to th
 .. math::
    R(x) = e^{-H(x)}
 
-So we now have the survival/reliability function. One benefit of the Nelson-Aalen estimator is that it does not estimate a probability of 0 for the highest value (in a completely observed data set). This means that for a completely observed data set the whole estimation can be plotted on a transformed y-axis. For this reason SurPyval uses the Nelson-Aalen as the default plotting position.
+So we now have the survival/reliability function. One benefit of the Nelson-Aalen estimator is that it does not estimate a probability of 0 for the highest value (in a completely observed data set). This means that for a completely observed data set the whole estimation can be plotted on a transformed y-axis. The Fleming-Harrington estimate below has the same benefit, and is SurPyval's default plotting position (the Nelson-Aalen was, before v0.37).
 
 **How it relates to the Kaplan-Meier.** Compare the factor each estimator applies at a failure time: Kaplan-Meier multiplies by :math:`1 - d_i/r_i`, Nelson-Aalen by :math:`e^{-d_i/r_i}`. Since :math:`e^{-u} \geq 1 - u` for all :math:`u`, the Nelson-Aalen survival estimate is always at least as large as the Kaplan-Meier. When :math:`d_i/r_i` is small (large risk set, few ties) the two factors are almost equal and so are the estimates; they separate when a large fraction of the risk set fails at once — with many ties, or in the tail where the risk set is small. In the worked example above, the survival at time 1 is 0.714 by Kaplan-Meier and 0.751 by Nelson-Aalen, and at the last value 0 versus 0.077.
 
@@ -359,15 +359,19 @@ The Turnbull estimator is the only non-parametric method that can handle left ce
 On Surpyval's recommended estimator
 -----------------------------------
 
-Two distinct "defaults" are worth separating. When a non-parametric estimate is
-used *internally* as the plotting position for a parametric probability plot,
-surpyval uses the Nelson-Aalen estimator (as noted above), because for a
+The Fleming-Harrington estimator is the recommended choice, and the default
+wherever surpyval has to choose for you: it gives the plotting positions of a
+parametric probability plot (``how="MPP"`` and ``plot()``), and it is the
+estimator applied to a Turnbull ladder. (Until v0.37 the plotting positions
+were the Nelson-Aalen's; ``heuristic="Nelson-Aalen"`` still gives them.) For a
 completely observed data set it never assigns probability 1 to the largest
-value and so plots cleanly on a transformed axis. When you want a *standalone*
-non-parametric survival estimate, however, the Fleming-Harrington estimator is
-the recommended choice (and is the default estimator applied to a Turnbull
-ladder). The rationale is that it has near-optimal behaviour: it
-performs well where the Kaplan-Meier and the Nelson-Aalen behave poorly.
+value, and so plots cleanly on a transformed axis. And it does not depend on
+how ties are pulled apart: move the failures tied at one time a little apart,
+in any order, and the Nelson-Aalen estimate of the new data adds up to the
+Fleming-Harrington estimate of the old. It is the only estimator of its kind
+that does so and is the Nelson-Aalen without ties (Theorems 36 and 39 of
+:doc:`proofs/nonparametric`). So it performs well where the Kaplan-Meier and
+the Nelson-Aalen behave poorly.
 
 The Kaplan-Meier, since its estimate of the probability of failure reaches 1 at the last failure of a completely observed sample, results in cases where it overstates the probability of failure in the tail: having seen every one of a finite sample fail says little about whether the population could last longer. (A related but distinct warning applies to competing risks: one minus a Kaplan-Meier that treats failures from other causes as censored overstates the probability of failing from the cause of interest, and the Nelson-Aalen construction has the same problem. Use the cumulative incidence methods described in :doc:`Competing Risks Analysis` there.) As an example, a comparison between a Nelson-Aalen and Kaplan-Meier estimate over time (I have plotted the Fleming-Harrington estimate for later discussion):
 

@@ -183,11 +183,15 @@ METHOD_FUNC_DICT = {"MPP": mpp, "MOM": mom, "MLE": mle, "MPS": mps, "MSE": mse}
 #: The options of ``fit`` that only probability plotting (``how="MPP"``)
 #: reads, each with its default.
 MPP_ONLY_OPTIONS: dict[str, Any] = {
-    "heuristic": "Nelson-Aalen",
+    "heuristic": "Fleming-Harrington",
     "rr": "y",
     "on_d_is_0": False,
     "turnbull_estimator": "Fleming-Harrington",
 }
+
+#: The default of ``heuristic`` before v0.37. Code that names it with another
+#: method asked for nothing but the default, and is still accepted.
+_FORMER_HEURISTIC = "Nelson-Aalen"
 
 
 def refuse_mpp_only_options(name: str, how: str, **given: Any) -> None:
@@ -195,7 +199,8 @@ def refuse_mpp_only_options(name: str, how: str, **given: Any) -> None:
     ``how="MPP"`` reads (:data:`MPP_ONLY_OPTIONS`) with another method:
     the option would change nothing, so the call would not do what it
     says. (v0.30 warned and fitted without it; v0.31 refuses.) An option
-    left at its default (given or not) is not reported.
+    left at its default (given or not) is not reported, nor is the default
+    of ``heuristic`` before v0.37, ``"Nelson-Aalen"``.
 
     Examples
     --------
@@ -216,7 +221,7 @@ def refuse_mpp_only_options(name: str, how: str, **given: Any) -> None:
     for option, value in given.items():
         default = MPP_ONLY_OPTIONS[option]
         if option == "heuristic":
-            same = canonical_heuristic(value) == default
+            same = canonical_heuristic(value) in (default, _FORMER_HEURISTIC)
         else:
             same = value == default
         if not same:
@@ -625,7 +630,7 @@ class OptimisedFitMixin(FitInputsMixin):
         xl: npt.ArrayLike | None = None,
         xr: npt.ArrayLike | None = None,
         fixed: dict[str, float] | None = None,
-        heuristic: str = "Nelson-Aalen",
+        heuristic: str = "Fleming-Harrington",
         init: npt.ArrayLike = [],
         rr: str = "y",
         on_d_is_0: bool = False,
@@ -729,7 +734,8 @@ class OptimisedFitMixin(FitInputsMixin):
             MPP, method. One of the heuristics accepted by
             ``plotting_positions`` (``"Blom"``, ``"Median"``,
             ``"Kaplan-Meier"``, ``"Turnbull"``, ...). Defaults to
-            ``"Nelson-Aalen"``.
+            ``"Fleming-Harrington"`` (``"Nelson-Aalen"`` before v0.37;
+            the two are the same without tied failures).
 
         init : array like, optional
             initial guess of parameters. Instead of finding an initial guess
@@ -1064,7 +1070,7 @@ class OptimisedFitMixin(FitInputsMixin):
         zi: bool = False,
         lfp: bool = False,
         fixed: dict[str, float] | None = None,
-        heuristic: str = "Nelson-Aalen",
+        heuristic: str = "Fleming-Harrington",
         init: npt.ArrayLike = [],
         rr: str = "y",
         on_d_is_0: bool = False,

@@ -139,7 +139,8 @@ Extra `fit` options on parametric distributions: `how` (`"MLE"` default, or
 location/threshold `gamma`, e.g. 3-parameter Weibull), `zi=True`
 (zero-inflation), `lfp=True` (limited failure population / cure fraction),
 `fixed={"beta": 2}` (hold parameters), `init=[...]`. For `how="MPP"`,
-`heuristic` picks the plotting positions (`"Nelson-Aalen"` default), with
+`heuristic` picks the plotting positions (`"Fleming-Harrington"` default;
+`"Nelson-Aalen"` before v0.37, the same without ties), with
 `rr`, `on_d_is_0` and `turnbull_estimator`; only MPP reads these four, and
 another `how` refuses them. An
 MPP fit's bounds are `method="pivotal"` on `cb`/`quantile_cb`/`param_cb`

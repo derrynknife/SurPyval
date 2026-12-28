@@ -478,8 +478,8 @@ saying what to use instead:
   Wald ``cb`` refuses and ``cb(method='bootstrap')`` gives its bounds
   (above).
 - **Rank-based plotting positions** (Blom, median ranks, ...): a weighted
-  model's probability plot uses the weighted Kaplan-Meier, Nelson-Aalen,
-  Fleming-Harrington or Turnbull positions.
+  model's probability plot uses the weighted Fleming-Harrington (the default),
+  Kaplan-Meier, Nelson-Aalen or Turnbull positions.
 - **Methods other than maximum likelihood** (``how="MPP"``, ``"MOM"``,
   ``"MSE"``, ``"MPS"``).
 - The Cox model's residuals and ``diagnose()``, strata and

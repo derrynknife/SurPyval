@@ -93,8 +93,13 @@ class Normal_(OptimisedFitMixin, ParametricFitter):
         if 2 in c:
             raise ValueError(c)
         with starting_point():
+            # (named: the start of the search, whatever the plots' default)
             start = para.Normal.fit(
-                x[c != -1], c[c != -1], n[c != -1], how="MPP"
+                x[c != -1],
+                c[c != -1],
+                n[c != -1],
+                how="MPP",
+                heuristic="Nelson-Aalen",
             ).params
         return np.asarray(start, dtype=float)
 
