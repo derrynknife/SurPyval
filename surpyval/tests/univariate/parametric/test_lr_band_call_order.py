@@ -174,6 +174,8 @@ def _after_other_calls(fresh, x, Z, alpha, first):
     _band(model, x[:1], Z[:1], alpha)
     _band(model, x * 1.01, Z, alpha)
     _band(model, x, Z, 0.2)
+    # (and these times with each other's covariates)
+    _band(model, x, Z[::-1], alpha)
     np.testing.assert_array_equal(_band(model, x, Z, alpha), first)
 
 
