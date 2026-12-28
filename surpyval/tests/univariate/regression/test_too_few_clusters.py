@@ -142,3 +142,38 @@ def test_a_unit_alone_in_its_group_has_no_robust_standard_error():
     assert np.array_equal(np.isnan(errors), [0, 0, 0, 1])
     assert len(said) == 1 and "one unit alone in its group" in said[0]
     assert np.all(model.standard_errors() > 0)
+
+
+@pytest.mark.parametrize("columns", ["none", "six more", "each clinic"])
+def test_six_clinics_give_the_sandwich_whatever_the_parameters(columns):
+    # 3, 9 and 8 parameters: the plain sandwich of the six sums, to the bit
+    # of rounding, with the scores by differences of the log-likelihood
+    rng = np.random.default_rng(2501)
+    clinic = np.repeat(np.arange(6), 60)
+    treated = rng.integers(0, 2, 360).astype(float)
+    effect = 0.5 + rng.normal(0, 0.5, 6)
+    x = 20 * np.exp(-effect[clinic] * treated / 1.5) * rng.weibull(1.5, 360)
+    more = {
+        "none": np.empty((360, 0)),
+        "six more": rng.normal(size=(360, 6)),
+        "each clinic": (clinic[:, None] == np.arange(1, 6)).astype(float),
+    }[columns]
+    Z = np.c_[treated, more]
+    model = sp.WeibullPH.fit(x, Z)
+    got, said = _said(lambda: model.robust_covariance(clinic))
+    assert np.all(np.isfinite(got)) and not said
+    p, A = model.params, model.covariance()
+
+    def loglik(q):
+        return np.log(model.with_params(q).df(x, Z))
+
+    steps = 1e-5 * np.sqrt(np.diag(A)) * np.eye(len(p))
+    scores = np.stack(
+        [(loglik(p + s) - loglik(p - s)) / (2 * s.sum()) for s in steps], 1
+    )
+    sums = np.stack([scores[clinic == g].sum(axis=0) for g in range(6)])
+    want = A @ sums.T @ sums @ A
+    size = np.sqrt(np.diag(want))
+    np.testing.assert_allclose(
+        got / size / size[:, None], want / size / size[:, None], atol=1e-3
+    )
