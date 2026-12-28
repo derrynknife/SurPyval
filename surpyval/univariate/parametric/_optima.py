@@ -112,7 +112,22 @@ def _of_spacings(model: Any) -> str:
     t = np.asarray(model.data["t"], dtype=float)
     windows = np.any(t[:, 0] > low) or np.any(t[:, 1] < high)
     known = type(model.dist).__name__ in _BY_SPACINGS and not windows
-    return _SPACINGS if known else ""
+    return _SPACINGS if known and _settled_by_failures(model.data) else ""
+
+
+def _settled_by_failures(data: Any) -> bool:
+    """What that theorem asks of the data: failures at two ages, or two at one
+    age and a unit found failed before it or still running after it. (Another
+    fit can be proven the best too, by a ceiling.)"""
+    x, c, n = (np.asarray(data[name], dtype=float) for name in "xcn")
+    if x.ndim != 1:
+        return False
+    failed = c == 0
+    ages = np.unique(x[failed])
+    if len(ages) != 1:
+        return len(ages) > 1
+    beside = np.any(x[c == -1] < ages[0]) or np.any(x[c == 1] > ages[0])
+    return bool(np.sum(n[failed]) >= 2 and beside)
 
 
 def _by_the_rows(name: str, dist: Any, data: Any) -> str:

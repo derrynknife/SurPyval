@@ -139,3 +139,39 @@ def test_other_peaks_are_saved_also_where_no_number_is_known(monkeypatch):
     monkeypatch.setattr(type(model), "_number_of_optima", lambda self: None)
     back = sp.from_dict(json.loads(json.dumps(model.to_dict())))
     assert [p.below for p in back.other_peaks] == [0.7]
+
+
+@pytest.mark.parametrize(
+    "law, x, c, n",
+    [
+        ("LogNormal", [2, 5, 3], [1, 1, -1], [2, 1, 2]),
+        ("Weibull", [2, 3, 5, 5], [1, -1, 0, -1], [1, 1, 1, 2]),
+    ],
+)
+def test_the_theorem_is_named_only_where_its_condition_holds(law, x, c, n):
+    """No failure, and one alone: the best by a ceiling, and not by that
+    theorem."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = getattr(sp, law).fit(x, c=c, n=n, how="MPS")
+    assert model.maximum == "verified"
+    count = model.solution.count_optima()
+    assert (count.number, count.how, count.theorem) == (1, "at least", "")
+
+
+@pytest.mark.parametrize(
+    "x, c, n, holds",
+    [
+        ([3, 5], [0, 0], [1, 1], True),
+        ([5], [0], [4], False),
+        ([5, 7], [0, 1], [2, 1], True),
+        ([5, 7], [0, 1], [1, 1], False),
+        ([5, 4], [0, 1], [2, 1], False),
+        ([5, 5], [0, 1], [2, 1], False),
+        ([5, 4], [0, -1], [2, 1], True),
+        ([5, 5], [0, -1], [2, 1], False),
+    ],
+)
+def test_the_condition_of_the_theorem(x, c, n, holds):
+    data = {"x": np.array(x), "c": np.array(c), "n": np.array(n)}
+    assert table._settled_by_failures(data) is holds
