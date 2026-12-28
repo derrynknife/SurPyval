@@ -185,3 +185,14 @@ def test_a_step_that_leaves_the_domain_is_shortened():
     with np.errstate(invalid="ignore"):
         se = delta_method_se(np.sqrt, np.zeros(2), cov, scale_free=True)
     assert np.isnan(se).all()
+
+
+@pytest.mark.parametrize("edge", [1.0, 1e-3, 1e6])
+def test_a_step_is_not_shortened_until_it_rounds_away(edge):
+    # (a difference of two equal numbers gave a standard error of 0)
+    cov = np.array([[1e-4]]) * edge**2
+    with np.errstate(invalid="ignore"):
+        se = delta_method_se(
+            lambda p: np.sqrt(p - edge), [edge], cov, scale_free=True
+        )
+    assert np.isnan(se).all()

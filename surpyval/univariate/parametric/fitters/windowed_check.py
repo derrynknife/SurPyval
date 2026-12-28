@@ -229,8 +229,12 @@ def theorem_of_none(dist: Any, data: Any, hr: float = 1.0) -> str:
     return theorem(f"Theorem {number if hr == 1 else '21'}")
 
 
-#: The most work for a proof, in boxes times different rows: some 40 seconds.
+#: The most work for a proof, in boxes times different rows: a minute or two
 _WORK = 40_000_000
+#: and that many times as much for the families whose boxes take longer or
+#: less long each (a Beta has 0.3 million of these a second, a Gamma and an
+#: InverseGaussian 1 to 1.3, a BirnbaumSaunders 1.2 to 1.5).
+_TIMES = {"Beta_": 0.6, "BirnbaumSaunders_": 2.25}
 
 
 def check_in_windows(model: Any) -> MaximumCheck:
@@ -258,7 +262,7 @@ def check_in_windows(model: Any) -> MaximumCheck:
             "a fit to truncated data with an offset, a known hazard ratio, a "
             "limited share or a fixed parameter has no slower proof"
         )
-    with at_most(_WORK):
+    with at_most(_WORK * _TIMES.get(type(dist).__name__, 1.0)):
         if model.zi:
             f0 = float(model.f0)
             found = check_fit_with_zeros(dist, data, model.params, f0)

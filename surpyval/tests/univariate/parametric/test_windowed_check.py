@@ -478,3 +478,30 @@ def test_a_proof_stops_at_its_count_of_work(name, monkeypatch):
     assert sum(spent[:-1]) <= most / 2 < sum(spent)
     # (outside that check a proof has no such end)
     assert wp.check_fit(model.dist, data, model.params).gap
+
+
+def test_a_large_birnbaum_saunders_still_has_its_proof(monkeypatch):
+    # (3,000 units that came late take 40.4 million boxes times rows, each
+    # less long than a Gamma's: the next test. 1,500 of a Beta take 19)
+    given = []
+    at_most = wc.at_most
+
+    def seen(entries):
+        given.append(entries)
+        return at_most(entries)
+
+    monkeypatch.setattr(wc, "at_most", seen)
+    for name in ("Gamma", "BirnbaumSaunders", "Beta"):
+        x = np.array([4.0, 7.0, 9.0, 12.0, 15.0, 11.0]) / 20
+        model = getattr(sp, name).fit(x, tl=x / 3)
+        assert wc.check_in_windows(model).status == "proven"
+    gamma, birnbaum_saunders, beta = given
+    assert birnbaum_saunders > 2 * 40.4e6 > gamma > beta > 19e6
+
+
+@pytest.mark.slow
+def test_three_thousand_late_units_of_a_birnbaum_saunders_are_proven():
+    rng = np.random.default_rng([107, 3000])
+    x = rng.gamma(2.5, 1, 3000) * 3
+    model = sp.BirnbaumSaunders.fit(x, tl=x * rng.uniform(0, 0.8, 3000))
+    assert model.maximum_check().status == "proven"

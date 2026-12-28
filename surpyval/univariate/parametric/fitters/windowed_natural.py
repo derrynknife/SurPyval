@@ -836,13 +836,13 @@ def check_natural(
     latest, earliest = _shared_age(rows)
     touching = None
     with np.errstate(all="ignore"):
-        value, off = look.value(u, v)
-        value -= float(off)
-        if not np.isfinite(value):
-            return Verdict(None, None, "out of digits")
-        if latest == earliest:
-            touching = _touching(f, rows, units, unit, latest)
         try:
+            value, off = look.value(u, v)
+            value -= float(off)
+            if not np.isfinite(value):
+                return Verdict(None, None, "out of digits")
+            if latest == earliest:
+                touching = _touching(f, rows, units, unit, latest)
             below_everywhere(look, value + WITHIN, value, touching, budget)
         except NotBelow as short:
             higher = None

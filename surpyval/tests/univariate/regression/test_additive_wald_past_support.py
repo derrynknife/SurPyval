@@ -506,3 +506,28 @@ def test_a_covariance_that_is_missing_is_still_said_once(monkeypatch):
     lost = (params, center, np.full_like(cov, np.nan))
     monkeypatch.setattr(model, "_wald_state", lambda *a: lost)
     assert np.isnan(no_warnings(model.cb, [X], [0.0, 0.0])).all()
+
+
+@pytest.mark.parametrize("on, x", [("sf", np.nan), ("hf", np.inf)])
+def test_a_time_that_is_no_number_is_not_blamed_on_the_hazard(on, x):
+    model = _fit(sp.WeibullAH)
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=".*the bound is nan")
+        out = model.cb([x], [0.0, 0.0], on)
+    assert np.isnan(out).all()
+
+
+def test_one_point_without_a_bound_among_others_is_told_of(monkeypatch):
+    model = _fit(sp.NormalAH)
+    given = model._sf_bounds
+
+    def one_lost(*args):
+        out = np.array(given(*args))
+        out[1] = np.nan
+        return out
+
+    monkeypatch.setattr(model, "_sf_bounds", one_lost)
+    # (three times at one row of covariates)
+    said, out = _said(model.cb, [X, X, np.nan], [0.0, 0.0])
+    assert np.isnan(out[1:]).all() and np.isfinite(out[0]).all()
+    assert "the bound is nan at 1 of the 3 points" in said

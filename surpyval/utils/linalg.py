@@ -500,11 +500,13 @@ def delta_method_se(
         if not known[i] and not np.all(np.isfinite(col)):
             if at is None:
                 at = np.asarray(func(mle), dtype=float)
-            for shorter in _SHORTER:
+            for size in step[i] * np.array(_SHORTER):
                 miss = np.isfinite(at) & ~np.isfinite(col)
-                if not np.any(miss):
+                # (a step of a few last places of the parameter would tell
+                # the rounding, or a derivative of 0)
+                if not np.any(miss) or size < 1e4 * np.spacing(abs(mle[i])):
                     break
-                col = np.where(miss, column(shorter * step[i]), col)
+                col = np.where(miss, column(size), col)
         cols.append(np.where(np.isfinite(col), col, 0.0) if known[i] else col)
     J = np.stack(cols, axis=-1)
     var = np.einsum("...i,ij,...j->...", J, cov, J)
