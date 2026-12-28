@@ -413,7 +413,7 @@ PEAKED = [13.0, 14.0, 15.0, 15.5, 16.0, 16.5, 17.0, 18.0, 19.0, 21.0]
 @pytest.mark.parametrize(
     "fit",
     [
-        lambda: surv.Weibull.fit(PEAKED, offset=True),
+        lambda: surv.Weibull.fit(PEAKED, offset=True, tl=1.0),
         lambda: surv.Weibull.fit(
             X + [30.0] * 3, c=[0] * 7 + [1] * 3, lfp=True
         ),
@@ -426,7 +426,7 @@ PEAKED = [13.0, 14.0, 15.0, 15.5, 16.0, 16.5, 17.0, 18.0, 19.0, 21.0]
         lambda: _Mine("Weibull").fit(X),
     ],
     ids=[
-        "offset",
+        "offset and late entry",
         "limited share",
         "zeros",
         "held",

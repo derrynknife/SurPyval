@@ -209,6 +209,11 @@ def _log_between(
     return far, error
 
 
+#: The most numbers, shapes times rows, worked on at once: many more do not
+#: fit into the processor's own memory, and take up to three times as long
+_AT_ONCE = 1 << 16
+
+
 def terms(
     law: Law,
     rows: Rows,
@@ -218,6 +223,31 @@ def terms(
 ) -> Terms:
     """The log-likelihood (of densities on the scaled log age) at each
     ``(Q, rho, a)``, ``Q`` the shape."""
+    each = len(rows.x) + len(rows.r) + len(rows.l) + len(rows.s)
+    many = max(_AT_ONCE // max(each, 1), 1)
+    if len(Q) <= many:
+        return _terms(law, rows, Q, rho, a)
+    some = [slice(i, i + many) for i in range(0, len(Q), many)]
+    parts = [_terms(law, rows, Q[i], rho[i], a[i]) for i in some]
+    held = tuple(np.concatenate(v) for v in zip(*(one.held for one in parts)))
+    return Terms(
+        np.concatenate([one.value for one in parts]),
+        np.concatenate([one.slope for one in parts]),
+        np.concatenate([one.curve for one in parts]),
+        np.concatenate([one.error for one in parts]),
+        np.concatenate([one.slope_error for one in parts]),
+        held,
+    )
+
+
+def _terms(
+    law: Law,
+    rows: Rows,
+    Q: npt.NDArray,
+    rho: npt.NDArray,
+    a: npt.NDArray,
+) -> Terms:
+    """That of :func:`terms`, at once."""
     m = len(Q)
     value, error = np.zeros(m), np.zeros(m)
     slope, curve = np.zeros((m, 2)), np.zeros((m, 2, 2))

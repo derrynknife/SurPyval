@@ -61,6 +61,7 @@ import pandas as pd
 import pytest
 
 import surpyval as sp
+from surpyval.tests._shared_fits import once
 from surpyval.tests.conformance.leaks import quiet
 from surpyval.tests.conformance.registry import (
     BIVARIATE,
@@ -88,7 +89,7 @@ NOT_FITTED = {
 
 _UNIFORM = (
     "the likelihood is largest with the ends at the smallest and largest "
-    "value, whatever the counts and windows"
+    "value, whatever the counts, weights and windows"
 )
 _CONSTANT = (
     "with a constant intensity the likelihood depends on how many events "
@@ -96,7 +97,7 @@ _CONSTANT = (
 )
 #: Where the fit with the form is rightly the fit without it.
 SAME: dict[tuple[str, str], str] = {
-    **{("Uniform", form): _UNIFORM for form in ("n", "tl", "tr", "t")},
+    **{("Uniform", form): _UNIFORM for form in ("n", "w", "tl", "tr", "t")},
     ("ExactEventTime", "n"): "one event time, bracketed whatever the counts",
     ("ExactEventTime", "c=-1"): "the rows are left censored already",
     ("SurvivalTree[exponential]", "e"): (
@@ -596,6 +597,20 @@ def _case(name):
 # ---------------------------------------------------------------------------
 # The fit of each form
 # ---------------------------------------------------------------------------
+@pytest.fixture(autouse=True, scope="module")
+def _each_joint_fit_once():
+    """A joint model's search made once for each set of records it is given
+    (``_shared_fits.once``): it takes minutes, and the two spellings of a
+    window (:data:`SPELLINGS`) are to come to the same records. A spelling
+    that comes to others, as one that is dropped or misread does, is fitted
+    to them."""
+    from surpyval.univariate.joint import joint_ph
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(joint_ph, "_fit", once(joint_ph._fit))
+        yield
+
+
 def _numbers(case, model):
     """Every prediction, and the parameters where they are numbers. A
     model with covariates its case does not have (a degradation path given

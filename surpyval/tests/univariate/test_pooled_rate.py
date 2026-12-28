@@ -470,3 +470,29 @@ def test_sources_with_no_spread_have_none_to_rounding():
     assert pooled.population_params["cv"] == 0.0
     assert pooled.population_params["mean"] == pytest.approx(9 / 179)
     assert pooled.maximum == "verified" and not said
+
+
+@pytest.mark.parametrize(
+    "fam, x, T",
+    [
+        (pr_module._Poisson, [3000, 2, 0, 5, 1], [1e9, 1e3, 50, 2e3, 400]),
+        (
+            pr_module._Binomial,
+            [3, 0, 7, 2, 12, 1],
+            [200, 150, 300, 90, 400, 120],
+        ),
+    ],
+    ids=["rate", "probability"],
+)
+def test_a_longer_polish_moves_nothing(fam, x, T, monkeypatch):
+    # About a third of the refits of these ran on to the most iterations, for
+    # the rounding of the likelihood, which 5000 of them moved by 1e-10
+    x, T = np.asarray(x, dtype=float), np.asarray(T, dtype=float)
+    a, b = fam.params(*pr_module._mle(fam, x, T)[:2])
+    rng = np.random.default_rng(0)
+    draws = [fam.simulate(rng, a, b, T) for _ in range(12)]
+    draws = [d for d in draws if d.sum() > 0]
+    found = [pr_module._mle(fam, d, T)[:2] for d in draws]
+    monkeypatch.setattr(pr_module, "_MOST_ITERATIONS", 5000)
+    longer = [pr_module._mle(fam, d, T)[:2] for d in draws]
+    np.testing.assert_allclose(found, longer, rtol=1e-8, atol=1e-8)

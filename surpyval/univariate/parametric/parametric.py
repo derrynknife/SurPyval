@@ -6828,7 +6828,13 @@ class Parametric(
         if self._too_few_units is not None:
             error = no_covariance_error(self._too_few_units.why())
             return ValueError(f"{error} {ENOUGH_UNITS}")
-        error = no_covariance_error(_NO_COVARIANCE_WHY)
+        uniform = self.dist.name == "Uniform" and self.method == "MLE"
+        error = no_covariance_error(
+            "a Uniform's parameters are the ends of its support, where the "
+            "likelihood has no curvature to give one"
+            if uniform
+            else _NO_COVARIANCE_WHY
+        )
         from ._bootstrap import REFIT_METHODS
 
         if self.method in REFIT_METHODS and self.data is not None:
@@ -6843,14 +6849,6 @@ class Parametric(
             return error
         # A maximum likelihood fit still has the bounds that need no
         # covariance: say which (principles 2 and 22).
-        why = ""
-        uniform = self.dist.name == "Uniform"
-        if uniform:
-            why = (
-                " A Uniform's estimates are the sample's extremes, where "
-                "the likelihood's curvature says nothing about their "
-                "uncertainty, so it has no Wald bounds."
-            )
         discrete = bool(getattr(self.dist, "discrete", False))
         boot = (
             "method='bootstrap' (on cb, param_cb, quantile_cb, rmst_cb "
@@ -6886,7 +6884,7 @@ class Parametric(
             if not discrete:
                 use += " or " + boot
         return ValueError(
-            f"{error}{why} The bounds that need no covariance are "
+            f"{error} The bounds that need no covariance are "
             f"available: use {use}."
         )
 
