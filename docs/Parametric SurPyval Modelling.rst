@@ -976,15 +976,17 @@ Offsets only make sense for distributions supported on the half real line ``[0, 
     model = surv.Beta4.fit(x)
     print(model)
 
-With both shapes above 1, as here, maximum likelihood is fine. The
-Beta4's likelihood is unbounded when a shape is below 1, though: the
-density is infinite at that end of the support, so the fit can run the end
-onto the smallest or largest observation and stop wherever its search
-gave up. Such a fit warns "No finite maximum", and records it in
-``model.maximum``; every bound of it is refused, Wald, likelihood-ratio
-and bootstrap alike, as the fit is where the search stopped and no
-interval about it has a meaning (#1862). Fit with ``how="MPS"``
-instead: maximum product of spacings has no such limit, and its estimates
+With both shapes above 1, as here, maximum likelihood is fine: the fit is at
+an ordinary peak of the likelihood. The print calls it a local one because
+the likelihood has no highest point, here and on nearly any data with a
+failure at a known age, once the ends are estimated. Where a shape is below 1
+the density is infinite at that end of the support, and with the end moved
+onto the smallest or largest observation the likelihood has no limit. On some
+data a fit does run there, and stops wherever its search gave up. Such a fit
+warns "No finite maximum", and records it in ``model.maximum``; every bound of
+it is refused, Wald, likelihood-ratio and bootstrap alike, as the fit is where
+the search stopped and no interval about it has a meaning (#1862). Fit with
+``how="MPS"`` instead: maximum product of spacings has no such limit, and its estimates
 are the same whatever the units of the data.
 
 It can also have no maximum because the data have no use for an end: as
