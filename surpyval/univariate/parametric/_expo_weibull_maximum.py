@@ -540,7 +540,7 @@ def ceiling(
         count &= s.shape > between[0]
         over = np.flatnonzero(count & ~(up < target))
         if not len(over):
-            highest = max(highest, float(np.max(up[count])))
+            highest = max(highest, float(np.max(up[count], initial=-np.inf)))
             return Ceiling(highest, best, at, used)
         new = np.where(
             over == 0,

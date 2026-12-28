@@ -9,9 +9,10 @@ chance to be alive at an age ``t``. For any number ``m > 0``
     of the weight ``m``, still running at ``t``.
 
 So if no member at all has that above ``C``, no allowed member has ``psi``
-above ``(C - level) / m`` (``docs/proofs/quick_shapes.rst``, Theorem 1). With
-the log of the chance to have failed by ``t`` the extra unit is one found failed
-at ``t``. The ceilings ``C`` are those of ``_generalized_gamma_censored`` and
+above ``(C - level) / m`` (``docs/proofs/quick_shapes.rst``, Theorem 1).
+With the log of the chance to have failed by ``t`` the extra unit is one found
+failed at ``t``. The ceilings ``C`` are those of
+``_generalized_gamma_censored`` and
 ``_expo_weibull_maximum``, which hold for rows of these kinds with any
 weights. The best ``m`` is the multiplier at the end itself: there the two
 sides meet.
@@ -51,7 +52,7 @@ _STEP = 1e-4
 #: cut, and the most shapes in a ceiling
 _NEWTON, _STARTS, _CUTS, _MOST = 40, 4, 8, 15_000
 #: The most shapes times rows, and the rounds for an age at a limit law
-_WORK, _ROUNDS = 2_000_000, 12
+_WORK, _ROUNDS = 2_000_000, 16
 
 
 class _Family(NamedTuple):
@@ -67,8 +68,11 @@ class _Family(NamedTuple):
     small: tuple[Callable[[float], float], ...]
     #: More for the ceiling
     more: dict[str, Any]
+    #: Shapes to look for an end at
+    shapes: Array
 
 
+_SIZES = np.r_[np.arange(0.2, 3, 0.2), 3.0 * 1.4 ** np.arange(13)]
 _FAMILIES = {
     "ExpoWeibull_": _Family(
         _expo.LAW,
@@ -78,6 +82,7 @@ _FAMILIES = {
         lambda k: k[0],
         (lambda k: float(np.log(k)),),
         {},
+        np.r_[np.arange(-12, 6, 0.5), 6, 7, 8, 10, 13, 17, 22, 30, 45, 70],
     ),
     "GeneralizedGamma_": _Family(
         _gamma._LAW,
@@ -87,6 +92,7 @@ _FAMILIES = {
         lambda k: (k[0], k[1]),
         (lambda k: float(k**-0.5), lambda k: -float(k**-0.5)),
         {"furthest": 1e5},
+        np.r_[-_SIZES[::-1], 0.0, _SIZES],
     ),
 }
 
@@ -337,25 +343,101 @@ class Region:
             at, m, sd = self._start(alive, level, y)
             found = self._newton(alive, level, (at, m, sd), y, value)
             for i in range(n):
+                here, hats = float(y[i]), float(of_hat[i])
                 end = _End(*(v[i : i + 1] for v in found))
-                self.left = _MOST
-                for _ in range(_STARTS):
-                    if np.isnan(end.psi[0]):
-                        break
-                    shown, better = self._furthest(
-                        alive, level, end, float(y[i]), float(of_hat[i]), value
-                    )
-                    if shown:
-                        out[i] = end.psi[0] if value is None else end.y[0]
-                    if shown or better is None:
-                        break
-                    first = better[0][None], [better[1]], sd
-                    end = self._newton(alive, level, first, end.y, value)
+                out[i] = self._shown(alive, level, end, sd, here, hats, value)
                 if np.isnan(out[i]):
-                    out[i] = self._at_a_limit(
-                        alive, level, float(y[i]), float(of_hat[i]), value
+                    out[i] = self._at_a_limit(alive, level, here, hats, value)
+                if np.isnan(out[i]):
+                    end = self._over_the_shapes(alive, level, here, value)
+                    out[i] = self._shown(
+                        alive, level, end, sd, here, hats, value
                     )
         return out
+
+    def _shown(
+        self,
+        alive: bool,
+        level: float,
+        end: _End,
+        sd: Array,
+        y: float,
+        of_hat: float,
+        value: float | None,
+    ) -> float:
+        """``end``, or a better one that was met on the way, where it is
+        shown to be the furthest; else ``nan``."""
+        self.left = _MOST
+        for _ in range(_STARTS):
+            if np.isnan(end.psi[0]):
+                break
+            shown, better = self._furthest(alive, level, end, y, of_hat, value)
+            if shown:
+                return float(end.psi[0] if value is None else end.y[0])
+            if better is None:
+                break
+            first = better[0][None], [better[1]], sd
+            end = self._newton(alive, level, first, end.y, value)
+        return np.nan
+
+    def _over_the_shapes(
+        self, alive: bool, level: float, y: float, value: float | None
+    ) -> _End:
+        """The furthest of the ends among the members of one shape alone,
+        over many shapes, and more and more of them about the best. At one
+        shape the allowed members are a convex set, and Newton's method finds
+        its end."""
+        shapes, family = self.family.shapes, self.family
+        best = _End(*(np.full(k, np.nan) for k in ((1, 3), 1, 1, 1)))
+        far = -np.inf
+        for _ in range(6):
+            size = np.ones(len(shapes))
+            if len(family.limits) > 1:
+                size = np.maximum(np.abs(shapes), 0.7)
+                size /= max(abs(self.hat[0]), 0.7)
+            top = climb(
+                family.law,
+                self.data.rows,
+                shapes,
+                self.hat[1] * size,
+                self.hat[2] * size,
+            )
+            on = np.isfinite(top.value) & (top.value > level)
+            if not on.any():
+                break
+            at = np.c_[shapes, top.rho, top.a][on]
+            ages = np.full(len(at), y)
+            slope = self._psi(alive, at, ages)[1][:, 1:]
+            cov = np.linalg.inv(-top.curve[on])
+            way = np.einsum("nij,nj->ni", cov, slope)
+            spread = np.sqrt((way * slope).sum(1))
+            m = np.sqrt(2 * (top.value[on] - level)) / spread
+            first = at.copy()
+            first[:, 1:] += 0.6 * m[:, None] * way
+            first[:, 1] = np.maximum(first[:, 1], 0.3 * at[:, 1])
+            sd = np.c_[np.ones(len(at)), np.sqrt(cov[:, [0, 1], [0, 1]])]
+            found = self._newton(
+                alive, level, (first, m, sd), ages, value, held=True
+            )
+            out = found.psi
+            if value is not None:
+                sign = 1.0 if alive else -1.0
+                out = np.where(np.isnan(out), np.nan, sign * (found.y - y))
+            out = np.where(np.isnan(out), -np.inf, out)
+            i = int(np.argmax(out))
+            if out[i] > far:
+                far, best = out[i], _End(*(v[i : i + 1] for v in found))
+            if not np.isfinite(far):
+                break
+            j = int(np.searchsorted(shapes, best.at[0, 0]))
+            low, high = (
+                shapes[max(j - 1, 0)],
+                shapes[min(j + 1, len(shapes) - 1)],
+            )
+            shapes = np.unique(
+                np.r_[best.at[0, 0], np.linspace(low, high, 11)]
+            )
+        return best
 
     # -- where a law that the family tends to is the end
 
@@ -403,16 +485,22 @@ class Region:
             low, high = near - 0.3, near + 0.3
         if not over(low) > 0 > over(high):
             if about is None:
+                if over(low) > 0 and high in kept and kept[high][0] == 0:
+                    return kept[high]
                 return None
             return self._limit_end(alive, level, y, i)
         root = brentq(over, low, high, xtol=1e-11, rtol=1e-14)
         if root not in kept:
             over(root)
         psi, m, law = kept[root]
-        # (the best law could jump with m, past the level)
-        if not abs(law.value - m * psi - level) < 1e-8:
+        # The best law's cut is found to about its square root's digits, so it
+        # can be a little off the level: what that is worth is added, which
+        # leaves its square. (A best law that jumps with m, past the level, is
+        # no end.)
+        off = law.value - m * psi - level
+        if not abs(off) < 1e-4:
             return None
-        return psi, m, law
+        return psi + off / m, m, law
 
     def _at_a_limit(
         self,
@@ -435,10 +523,12 @@ class Region:
                 end = self._limit_end(alive, level, age, i, about)
                 if end is None or value is None:
                     break
-                # (the slope of the greatest is that of its law)
-                step = (value - end[0]) / self._of_law(alive, i, end[2], age)[
-                    1
-                ]
+                # (the slope of the greatest is that of its law; where that is
+                # 0 the chance is 1, and the age further on)
+                slope = self._of_law(alive, i, end[2], age)[1]
+                step = 0.25 if alive else -0.25
+                if slope:
+                    step = (value - end[0]) / slope
                 age += float(np.clip(step, -1.0, 1.0))
                 if abs(step) < 1e-10:
                     break
@@ -454,6 +544,9 @@ class Region:
         if best is None:
             return np.nan
         out, i, age, (psi, m, law) = best
+        if value is None and psi == 0:
+            # (no chance is above 1)
+            return 0.0
         self.left = _MOST
         top, at_age = psi + SURE * out, age
         if value is not None:
@@ -570,7 +663,7 @@ class Direct:
                 elif (on == "sf") == alive:
                     v = np.exp(psi)
                 else:
-                    v = -np.expm1(psi)
+                    v = 0.0 - np.expm1(psi)
                 ends[inside] = v
             out.append(ends)
         return out[0], out[1]

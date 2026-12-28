@@ -162,7 +162,13 @@ and one more, and with the shapes of one stretch (``between``).
 :math:`t` unknown. Slopes in the shape are differences. *Nothing rests on how it was found.* What
 is given is :math:`\psi` of a member whose :math:`\ell` is within :math:`10^{-8}` of the level.
 Where the furthest is a power law, the end is that of the best one for the rows with a unit of
-the weight :math:`m`, and :math:`m` is found by halving, for which :math:`\ell = h`.
+the weight :math:`m`, and :math:`m` is found by halving, for which :math:`\ell = h`. The law that is
+found can be off the level by a :math:`\delta`, at most :math:`10^{-4}`; then
+:math:`\psi + \delta / m` is taken, which is the end but for a share of
+:math:`\delta^2`: at the best law the slope of :math:`\ell` is :math:`-m` times that of
+:math:`\psi`. Where neither is shown to be the furthest, the ends of the members with one shape alone
+are found at some fifty shapes, then at more and more of them about the best. Where a law that the
+level allows has :math:`F(t) = 1` or :math:`S(t) = 1`, that is the end: no chance is higher.
 
 *That it is the furthest.* With :math:`g` the distance of the end from the estimate, in
 :math:`\log S` or :math:`\log F`, or for a quantile in the log of the age, Theorem 2 is asked for
@@ -183,7 +189,8 @@ part in :math:`10^9`. The reference is that of the searches.
 
 *What rounding does* is as on the page *Larger families*: each value has a bound on its rounding
 that rests on a measured error of the logs of the chances, a share of :math:`4 \cdot 10^{-13}`
-(:math:`10^{-13}` for the ExpoWeibull). It is measured and not proven.
+(:math:`10^{-13}` for the ExpoWeibull, and :math:`3 \cdot 10^{-10}` for a GeneralizedGamma with
+:math:`|Q| > 1000`). They are measured and not proven.
 
 What is not proven
 ------------------

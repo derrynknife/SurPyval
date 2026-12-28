@@ -559,7 +559,9 @@ def ceiling(
             inside &= np.r_[np.inf, np.abs(s.shape[:-1])] > least
             high = np.flatnonzero(inside & ~(up < target))
             if not len(high):
-                highest = max(highest, float(np.max(up[inside])))
+                highest = max(
+                    highest, float(np.max(up[inside], initial=-np.inf))
+                )
                 break
             new = np.empty(len(high))
             low_end = high == 0
