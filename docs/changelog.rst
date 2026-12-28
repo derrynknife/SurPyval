@@ -509,9 +509,9 @@ v0.37 (unreleased)
   the bound to seven digits of its distance from the estimate. With 100,000 units one bound
   of a ``Weibull`` takes about 20 ms, where it took 0.9 to 2.6 s; ``sf`` at 50 times with 30
   units takes 5 ms, where it took 1.3 s. A few bounds change: some that were 0 or infinite
-  are finite, and some that stopped just short are not. Fits with truncation, a limited
-  share or zeros, and those without covariates that hold a parameter, are searched as
-  before. The proof is in :doc:`/proofs/direct_lr_bounds` (#2456).
+  are finite, and some that stopped just short are not. Fits with truncation or a limited
+  share, and those without covariates that hold a parameter, are searched as before. The
+  proof is in :doc:`/proofs/direct_lr_bounds` (#2456).
 - **So are the likelihood-ratio bounds of** ``GumbelPH``, ``LogisticPO`` **and**
   ``PO(LogLogistic)``, on the survival function, ``ff``, ``Hf``, quantiles and every
   parameter. On one computer 21 such bounds on 40 rows with 2 covariates took 0.07 to 0.21 s
@@ -525,6 +525,12 @@ v0.37 (unreleased)
   ``Weibull``). In 169 random cases the bounds of a case took 0.02 s, where they took 3.8 s
   (medians). Some coefficients whose bound was said to have no end, with covariates far from
   0, now have it (#2521).
+- **And those of lives with zeros:** of a ``Weibull``, ``LogNormal`` and ``LogLogistic``
+  fitted with ``zi=True`` and of their zero-inflated regressions, on ``sf``, ``ff``, ``Hf``,
+  quantiles and every parameter. In a trial 360 bounds of 40 regressions took 27 s for
+  902 s, and were the same to 4e-9. Fits with a late entry or a window, with a parameter
+  held, with covariates on the spread, with a limited share or an offset besides, and with a
+  unit of which it is not known whether it failed at 0 are searched for as before (#2521).
 - **And some of those with an offset.** The likelihood-ratio bounds of a ``Weibull``, a
   ``LogNormal`` or a ``LogLogistic`` with an offset, on a parameter, ``sf``, ``ff``, ``Hf``
   or a quantile, are given without a search where they can be shown to be the bound: about a
