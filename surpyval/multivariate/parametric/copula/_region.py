@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable
 from typing import Any
 
@@ -30,12 +31,23 @@ class CopulaRegion(LikelihoodRegion):
     #: Whether the last point asked for was past the floats
     _past_floats = False
 
+    @functools.cached_property
+    def _lowest(self) -> npt.NDArray:
+        """The lower end of each parameter's space, ``-inf`` where it has
+        none."""
+        return onp.array(
+            [-onp.inf if low is None else low for low, _ in self._bounds],
+            dtype=float,
+        )
+
     def _lr_neg_ll(self, theta: npt.NDArray) -> float:
         with onp.errstate(all="ignore"):
             logs = onp.log(onp.abs(onp.asarray(theta, dtype=float)))
-        # (a parameter at 0 is at its edge, or has underflowed to it; at the
-        # edge the likelihood is finite)
-        self._past_floats = not bool(onp.all(onp.abs(logs) < _FAR_LOG))
+        # (a 0 is an underflow only where the parameter's space starts at 0:
+        # a coefficient or a correlation of 0 is an ordinary value)
+        far = onp.abs(logs) >= _FAR_LOG
+        far &= ~(onp.isneginf(logs) & (self._lowest != 0.0))
+        self._past_floats = bool(far.any()) or bool(onp.isnan(logs).any())
         return super()._lr_neg_ll(theta)
 
     def _lr_search_from(
@@ -50,6 +62,7 @@ class CopulaRegion(LikelihoodRegion):
     ) -> Any:
         def asked(z: npt.NDArray) -> float:
             before = met_zero[0]
+            self._past_floats = False
             value = obj_z(z)
             if value == onp.inf and self._past_floats:
                 met_zero[0] = before

@@ -6,7 +6,7 @@ import itertools
 
 import numpy as np
 import pytest
-from scipy.special import ndtri_exp
+from scipy.special import log_ndtr, ndtri_exp
 
 import surpyval as surv
 from surpyval.multivariate import (
@@ -17,6 +17,7 @@ from surpyval.multivariate import (
     Gumbel,
     Joe,
 )
+from surpyval.multivariate.parametric.copula import _scores
 from surpyval.multivariate.parametric.copula import _small_windows as small
 from surpyval.multivariate.parametric.copula._scores import _score
 from surpyval.multivariate.parametric.copula.copula import RotatedCopula
@@ -214,3 +215,45 @@ def test_a_step_past_the_floats_starts_no_other_search(monkeypatch):
     region.__dict__.pop("_lr_nll_memo")
     region._profile_neg_ll(0, 2.0 * far[0])
     assert "Nelder-Mead" in used
+    # and so is one where a parameter that can be 0 is 0, as a coefficient
+    region._bounds[1] = (None, None)
+    region.__dict__.pop("_lowest")
+    region._lr_neg_ll(np.where(np.arange(far.size) == 1, 0.0, far))
+    assert not region._past_floats
+    region._lr_neg_ll(np.where(np.arange(far.size) == 2, 0.0, far))
+    assert region._past_floats
+
+
+def _far_t_tail(nu, log_t):
+    """``log T_nu(-t)`` as the density times its series in ``1 / t^2``, or
+    by the hypergeometric function where that is quick."""
+    a, r = mp.mpf(nu) / 2, nu / mp.exp(2 * mp.mpf(log_t))
+    term = total = mp.mpf(1)
+    k = 0
+    while abs(term) > mp.mpf(10) ** -45:
+        term = -term * (k + mp.mpf(1) / 2) * r / (a + 1 + k)
+        total, k = total + term, k + 1
+    if nu < 1000:
+        total = mp.hyp2f1(1, mp.mpf(1) / 2, a + 1, -r)
+    head = mp.log(total / 2 / a) - mp.log(mp.pi) / 2
+    head += mp.loggamma(a + mp.mpf(1) / 2) - mp.loggamma(a)
+    return head - a * mp.log1p(1 / r) + mp.log1p(r) / 2
+
+
+@pytest.mark.parametrize("nu", (100.0, 1e3, 1e5, 1e8, 1e10, 1e12, 1e14, 1e16))
+def test_a_far_t_tail_in_50_digits(nu):
+    """Below ``exp(-700)``, for as many degrees of freedom as a fit runs off
+    to: 5,000 terms and 4e-8 off at 1e15 by the continued fraction."""
+    log_t = np.array([3.7, 4.0, 5.0, 8.0, 15.0, 30.0])
+    with mp.workdps(50):
+        exact = np.array([float(_far_t_tail(nu, s)) for s in log_t])
+    far = exact < -700
+    assert far.any()
+    got = _scores._log_t_tail(nu, log_t)[far]
+    np.testing.assert_allclose(got, exact[far], rtol=1e-14)
+    # and back to the score it is of
+    z = -np.array([37.5, 45.0, 100.0, 1e3])
+    sign, log_score = _scores._t_scores(z, nu)
+    back = _scores._log_t_tail(nu, log_score)
+    np.testing.assert_array_equal(sign, -1.0)
+    np.testing.assert_allclose(back, log_ndtr(z), rtol=1e-13)
