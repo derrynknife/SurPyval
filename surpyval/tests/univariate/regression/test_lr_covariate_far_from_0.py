@@ -126,17 +126,18 @@ def test_other_kinds_and_baselines(baseline, make):
 
 
 @pytest.mark.parametrize("far", [0.0, 100.0, -200.0])
-def test_a_side_with_no_end_stays_open(far):
-    # Two failures: the deviance on the coefficient's upper side levels off
-    # below the critical value
+def test_a_side_with_a_far_end_has_it(far):
+    # Two failures: the deviance on the coefficient's upper side rises as 4
+    # times its log, and is past the critical value at 29.916068 (its profile
+    # in 40 digits). The searches took it for one that levels off, and said
+    # that there is no end; with a failure at a known age there is always one
+    # (docs/proofs/direct_lr_bounds, Theorem 1)
     x = np.array([7.35] * 7 + [0.63])
     c = np.array([1, 0, 1, 1, 1, 1, 1, 0])
     z = np.array([0.24, 0.68, -0.59, -0.91, -1.99, 0.97, 0.02, 0.21])
     model = sp.WeibullAFT.fit(x, z[:, None] + far, c=c)
-    with pytest.warns(RuntimeWarning, match="'coef_0' has no upper end"):
-        lower, upper = model.param_cb("coef_0", alpha_ci=0.01, method="lr")
-    np.testing.assert_allclose(lower, -3.348718, rtol=1e-6)
-    assert upper == np.inf
+    lower, upper = model.param_cb("coef_0", alpha_ci=0.01, method="lr")
+    np.testing.assert_allclose([lower, upper], [-3.348718, 29.916068], 1e-6)
 
 
 @pytest.mark.parametrize("baseline", ["Normal", "Logistic"])

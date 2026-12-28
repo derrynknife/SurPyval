@@ -31,6 +31,7 @@ from typing import Any, NamedTuple, overload
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.untold import Untold
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 #: Below this effective sample size a weighted fit warns that its robust
@@ -543,27 +544,12 @@ def _nothing(total: npt.NDArray) -> float:
     return min(max(_NOTHING_TOLD, _TIMES_THE_FIT * off), _MOST_NOTHING)
 
 
-#: The share of its standard error that a parameter must have in a direction
-#: of which nothing is told, to be one of those named.
-_NAMED = 1e-3
-
-
-def parameters_untold(
-    bread: npt.NDArray,
-    scores: npt.NDArray,
-    n: npt.ArrayLike,
-    w: npt.ArrayLike,
-    back: npt.NDArray | None = None,
-) -> npt.NDArray:
-    """Which parameters have no standard error of their own in the
-    :func:`sandwich` although the units are enough (``units_too_few``): a
-    truth for each. ``back`` is the derivative of the parameters reported in
-    those of ``bread``, where they are others (a fit about the covariates'
-    centre).
-
-    A direction in which every score is 0 is one that no unit tells of. A
-    parameter that moves in it has a part of its spread missing; the others
-    have all of theirs.
+def untold(
+    bread: npt.NDArray, scores: npt.NDArray, n: npt.ArrayLike, w: npt.ArrayLike
+) -> "Untold | None":
+    """The directions of the parameters that no unit tells of although the
+    units are enough (:func:`units_too_few`), with
+    ``surpyval.utils.untold``; None where there are none.
 
     Examples
     --------
@@ -571,30 +557,28 @@ def parameters_untold(
     the estimates.
 
     >>> import numpy as np
-    >>> from surpyval.utils.weights import parameters_untold
+    >>> from surpyval.utils.weights import untold
     >>> scores = np.array([[1.0, 0.0], [-2.0, 0.0], [1.0, 0.0]])
-    >>> parameters_untold(np.eye(2), scores, np.ones(3), np.ones(3))
+    >>> found = untold(np.eye(2), scores, np.ones(3), np.ones(3))
+    >>> found.touched(np.eye(2))
     array([False,  True])
     """
     bread = np.asarray(bread, dtype=float)
-    out = np.zeros(len(bread), dtype=bool)
     free = np.any(bread != 0, axis=0)
     turned = _in_standard_errors(bread, scores, free)
     if turned is None or not free.any():
-        return out
+        return None
     in_se, root = turned
     n, w = np.asarray(n, dtype=float), np.asarray(w, dtype=float)
     each = in_se * (np.sqrt(n) * w)[:, None]
     _, told, ways = np.linalg.svd(each, full_matrices=len(each) < len(root))
     told = np.append(told, np.zeros(len(ways) - len(told)))
     ways = ways[told <= _nothing((n * w) @ in_se)]
-    moves = np.zeros((len(out), len(ways)))
-    moves[free] = root @ ways.T
-    errors = bread
-    if back is not None:
-        moves, errors = back @ moves, back @ bread @ back.T
-    size = np.sqrt(np.diag(errors))
-    return np.any(np.abs(moves) > _NAMED * size[:, None], axis=1)
+    if not len(ways):
+        return None
+    out = np.zeros((len(bread), len(ways)))
+    out[free] = root @ ways.T
+    return Untold(out, bread)
 
 
 def _how_many(rows: npt.NDArray, k: int) -> int:

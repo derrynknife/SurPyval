@@ -4,6 +4,7 @@ import warnings
 from collections import namedtuple
 from collections.abc import Callable
 from copy import copy, deepcopy
+from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
 import autograd.numpy as np
@@ -1021,7 +1022,6 @@ class Parametric(
     #: What is said of a weighted fit whose units are too few for a
     #: covariance (``utils.weights.units_too_few``), else None.
     _too_few_units: TooFew | None = None
-    surv_data: SurpyvalData
     #: What a fit without a search leaves until it is asked for: the two
     #: below, for a fit that has them (``fitters.mle.LaterResult``).
     _later: Callable[[], dict[str, Any]] | None = None
@@ -3317,18 +3317,28 @@ class Parametric(
             f"Unknown parameter {name!r}; expected one of {valid}"
         )
 
-    def _ensure_surv_data(self) -> None:
-        """Make ``surv_data`` available for the likelihood-ratio bounds.
+    @cached_property
+    def surv_data(self) -> SurpyvalData:  # type: ignore[override]
+        """The data of the fit, which gives them. A model restored from a
+        dictionary written with ``to_dict(with_data=True)`` holds the same
+        as its ``x``, ``c``, ``n`` and ``t`` arrays, and they are rebuilt from
+        those when first asked for, by whichever method. A model without its
+        data has no such attribute."""
+        data = getattr(self, "data", None)
+        if data is None:
+            raise AttributeError("this model does not have its data")
+        return SurpyvalData(
+            x=data["x"],
+            c=data["c"],
+            n=data["n"],
+            t=data["t"],
+            w=data.get("w"),
+        )
 
-        A fitted model holds it; a model restored from a dictionary
-        written with ``to_dict(with_data=True)`` holds the same data as
-        its ``x``, ``c``, ``n`` and ``t`` arrays, so the ``SurpyvalData``
-        is rebuilt from those. Only without the data at all is there
-        nothing to profile.
-        """
-        if hasattr(self, "surv_data"):
-            return
-        if self.data is None:
+    def _ensure_surv_data(self) -> None:
+        """Refuse a likelihood-ratio bound of a model without its data
+        (``surv_data``): there is nothing to profile."""
+        if not hasattr(self, "surv_data"):
             raise ValueError(
                 "Likelihood-ratio bounds need the original data, which this "
                 "model does not have (it was built from parameters, or "
@@ -3336,13 +3346,6 @@ class Parametric(
                 "with to_dict(with_data=True) to keep them); use "
                 "method='wald' (which uses the stored covariance)."
             )
-        self.surv_data = SurpyvalData(
-            x=self.data["x"],
-            c=self.data["c"],
-            n=self.data["n"],
-            t=self.data["t"],
-            w=self.data.get("w"),
-        )
 
     def _no_maximum(self) -> tuple[str, str] | None:
         """Why this fit has no bounds of any kind because it is not a
@@ -4789,14 +4792,11 @@ class Parametric(
         if self.lfp_p < 1 and not defective:
             # A fraction 1 - p never fails, so E[T] is infinite (#404).
             return np.inf
-        if not hasattr(self, "_mean"):
-            # Defective mean: the zero-inflated mass f0 sits at 0 and
-            # contributes nothing, so the continuous part carries (p - f0)
-            # — ``p`` alone ignored f0 (#256).
-            self._mean = (self.lfp_p - self.f0) * (
-                self.dist.mean(*self.params) + self.gamma
-            )
-        return self._mean
+        # The zero-inflated mass f0 sits at 0 and contributes nothing,
+        # so the continuous part carries (p - f0) (#256).
+        return (self.lfp_p - self.f0) * (
+            self.dist.mean(*self.params) + self.gamma
+        )
 
     def var(self, defective: bool = False) -> float:
         r"""
@@ -6219,6 +6219,13 @@ class Parametric(
         own = self._lr_closed_form(kind, args, alpha_ci, bound)
         if own is not None:
             return own
+        found, left = self._lr_solved(kind, args, alpha_ci, bound)
+        if not left.all():
+            if left.any():
+                found[left] = self._lr_summary(
+                    kind, np.asarray(args)[left], alpha_ci, bound, scale
+                )
+            return found
         fns: list[Callable[..., Any]]
         if extended is None:
             ends = self._lr_infinite_ends(kind, args, alpha_ci, bound)

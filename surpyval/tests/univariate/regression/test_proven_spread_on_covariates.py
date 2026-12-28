@@ -13,6 +13,8 @@ from scipy import stats
 from scipy.optimize import minimize, minimize_scalar
 
 import surpyval as sp
+from surpyval._bootstrap import bootstrap_draws
+from surpyval.univariate.regression._bootstrap import resampling
 from surpyval.univariate.regression.distributional import (
     _normal_spread,
     _spread_lines,
@@ -443,6 +445,26 @@ def test_a_higher_peak_with_no_spread_is_told_and_not_taken():
     assert found.status == "beaten" and found.by > 0.1
     higher = -model.model.neg_ll(model.data, *found.params)
     assert higher + model.neg_ll() == pytest.approx(found.by, abs=1e-6)
+
+
+def test_a_bootstrap_is_not_rough_for_a_higher_peak_with_no_spread():
+    # Some refits are at the usual peak with a higher one that has next to no
+    # spread at some failures. They are the usual answers, and not counted
+    # among the refits at a peak that is not the highest point
+    rng = np.random.default_rng([2026, 1230, 5])
+    n = int(rng.integers(6, 16))
+    z = np.round(rng.normal(size=(n, 1)), 2)
+    noise = np.exp(-0.5 + 0.6 * z[:, 0]) * rng.normal(size=n)
+    x = np.round(np.log(np.round(np.exp(2 + 0.5 * z[:, 0] + noise), 3)), 4)
+    c = (rng.random(n) < 0.2).astype(int)
+    c[0] = 0
+    model = sp.NormalDistributional.fit(x, Z=z, c=c)
+    fits = bootstrap_draws(resampling(model), None, 20, 1)
+    assert "local maximum" in [fit.maximum for fit in fits.fits]
+    assert fits.local == 0
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        fits.warn()
 
 
 @pytest.mark.filterwarnings("ignore")

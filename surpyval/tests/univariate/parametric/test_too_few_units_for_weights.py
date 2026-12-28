@@ -197,39 +197,117 @@ def _five_sites(seed=2500):
     return x, Z.astype(float), c, rng.uniform(0.3, 3, 401)
 
 
-@pytest.mark.parametrize("name", ["WeibullPH", "WeibullAFT", "ExponentialPH"])
-def test_one_unit_alone_in_its_group_takes_no_other_standard_error(name):
+def _quietly(ask):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return np.asarray(ask(), dtype=float)
+
+
+ALONE = [
+    "WeibullPH",
+    "WeibullAFT",
+    "LogNormalAFT",
+    "WeibullPO",
+    "ExponentialPH",
+]
+ELSEWHERE, THERE = [[0.5, 1, 0, 0, 0]], [[0.5, 0, 0, 0, 1]]
+
+
+def _bounds(model, Z):
+    return {
+        "cb": lambda: model.cb([10.0, 40.0], Z * 2),
+        "hf": lambda: model.cb([10.0], Z, on="hf"),
+        "quantile_cb": lambda: model.quantile_cb(0.1, Z),
+        "mean_cb": lambda: model.mean_cb(Z),
+        "rmst_cb": lambda: model.rmst_cb(30.0, Z),
+        "cs_cb": lambda: model.cs_cb([5.0], [10.0], Z),
+    }
+
+
+@pytest.mark.parametrize("name", ALONE)
+def test_one_unit_alone_in_its_group_loses_that_group_only(name):
     x, Z, c, w = _five_sites()
     model = getattr(sp, name).fit(x, Z, c, w=w)
     without = getattr(sp, name).fit(x[:-1], Z[:-1, :4], c[:-1], w=w[:-1])
-    with pytest.warns(UserWarning, match=r"standard error of coef_4 is too"):
+    with pytest.warns(UserWarning, match=r"^coef_4 has no standard error"):
         errors = model.standard_errors()
-    assert np.all(np.isfinite(errors))
+    assert np.isnan(errors[-1])
+    # the unit tells a little of the shape, so they are nearly the same
     np.testing.assert_allclose(
         errors[:-1], without.standard_errors(), rtol=0.02
     )
-    # it is said each time, of the table and in the printout too
-    with pytest.warns(UserWarning, match="of coef_4 is too small"):
-        model.summary()
-    with pytest.warns(UserWarning, match="of coef_4 is too small"):
-        assert np.all(np.isfinite(model.cb([10.0], [[0, 0, 0, 0, 0.0]])))
-    assert "Too small to use    : the standard error of coef_4" in repr(model)
-    assert "robust covariance" in repr(model)
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", UserWarning)
-        without.standard_errors()
+    # ... and they are the sandwich's own numbers
+    whole = np.asarray(_quietly(model._whole_covariance))
+    assert np.array_equal(errors[:-1], np.sqrt(np.diag(whole))[:-1])
+    cov = _quietly(model.covariance)
+    assert np.all(np.isnan(cov[-1])) and np.all(np.isnan(cov[:, -1]))
+    assert np.array_equal(cov[:-1, :-1], whole[:-1, :-1])
+    assert np.all(np.isnan(_quietly(lambda: model.param_cb("coef_4"))))
+    assert np.all(np.isfinite(_quietly(lambda: model.param_cb("coef_1"))))
+    saved = sp.from_dict(json.loads(json.dumps(model.to_dict())))
+    for one in (model, saved, sp.from_dict(saved.to_dict())):
+        for label, ask in _bounds(one, ELSEWHERE).items():
+            got = _quietly(ask)
+            assert np.all(np.isfinite(got)), label
+            near = _quietly(_bounds(without, [ELSEWHERE[0][:4]])[label])
+            np.testing.assert_allclose(got, near, rtol=0.03, err_msg=label)
+            assert np.array_equal(
+                got, _quietly(_bounds(model, ELSEWHERE)[label])
+            )
+        for label, ask in _bounds(one, THERE).items():
+            assert np.all(np.isnan(_quietly(ask))), label
+        assert "No standard error   : coef_4 (too few units" in repr(one)
+        table = _quietly(lambda: one.summary()["se(coef)"])
+        assert np.array_equal(np.isnan(table), np.isnan(errors))
+        with pytest.warns(UserWarning, match="^coef_4 has no standard"):
+            np.testing.assert_array_equal(one.standard_errors(), errors)
 
 
 def test_one_unit_alone_in_the_group_compared_with():
     # then the scale and every group are of that unit; the shape and the
-    # load are not
+    # load are not, and nor is a difference of two others
     x, Z, c, w = _five_sites()
     Z[:, 4] = np.all(Z[:, 1:4] == 0, axis=1) & (Z[:, 4] == 0)
     model = sp.WeibullPH.fit(x, Z, c, w=w)
-    with pytest.warns(
-        UserWarning, match="alpha, coef_1, coef_2, coef_3, coef"
-    ):
-        model.covariance()
+    with pytest.warns(UserWarning, match="^alpha, coef_1, coef_2, coef_3, co"):
+        errors = model.standard_errors()
+    assert np.array_equal(np.isfinite(errors), [0, 1, 1, 0, 0, 0, 0])
+    for ask in _bounds(model, ELSEWHERE).values():
+        assert np.all(np.isfinite(_quietly(ask)))
+    for ask in _bounds(model, [[0.5, 0, 0, 0, 0]]).values():
+        assert np.all(np.isnan(_quietly(ask)))
+
+
+def test_a_group_of_two_units_and_two_groups_of_one():
+    x, Z, c, w = _five_sites()
+    # two units at the fifth site: all numbers stay
+    two = Z.copy()
+    two[0] = [two[0, 0], 0, 0, 0, 1]
+    c[0] = 0
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        model = sp.WeibullPH.fit(x, two, c, w=w)
+        assert np.all(np.isfinite(model.standard_errors()))
+    # a sixth site of one unit too
+    six = np.column_stack([Z, np.zeros(401)])
+    six[0] = [six[0, 0], 0, 0, 0, 0, 1]
+    model = sp.WeibullPH.fit(x, six, c, w=w)
+    with pytest.warns(UserWarning, match="^coef_4, coef_5 have no standard"):
+        errors = model.standard_errors()
+    assert np.array_equal(np.isnan(errors), [0, 0, 0, 0, 0, 0, 1, 1])
+
+
+def test_a_distributional_group_of_one_age_too_few():
+    # a scale and a shape for each site, and two units at the last
+    x, Z, c, w = _five_sites()
+    z = np.zeros(401)
+    z[[0, 1]], c[:2] = 1, 0
+    model = sp.WeibullDistributional.fit(x, z, c, w=w)
+    errors = _quietly(model.standard_errors)
+    assert np.array_equal(np.isnan(errors), [0, 0, 1, 1])
+    for name in ("alpha", "beta"):
+        got = _quietly(lambda: model.param_cb(name, Z=[[0.0], [1.0]]))
+        assert np.array_equal(np.isnan(got), [[0, 0], [1, 1]])
 
 
 def test_a_parameter_of_a_distributional_fit_has_no_bound_of_no_width():

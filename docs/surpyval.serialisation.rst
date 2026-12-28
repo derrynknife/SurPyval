@@ -283,6 +283,14 @@ Keys any model writes when they apply
        different units there are, how many parameters were estimated, and how
        many of these the units tell of. A reader without the key refuses the
        standard errors too, for another reason.
+   * - ``untold``
+     - A weighted parametric regression with a unit alone in its group: the
+       directions of the parameters that no unit tells of (``ways``, a row a
+       parameter) and the inverse information (``bread``), of the reported
+       parameters and (``inner_ways``, ``inner_bread``) of those the bounds
+       are computed in. ``covariance`` is then the whole one, and what rests
+       on a direction is ``nan`` when it is asked for. A reader without the
+       key gives that group's standard error, which is far too small.
    * - ``data``
      - ``to_dict(with_data=True)`` (``Parametric`` and ``NonParametric``):
        the fitted data, ``x``, ``c``, ``n``, ``t`` (and ``w``). Some

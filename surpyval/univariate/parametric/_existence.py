@@ -431,13 +431,16 @@ _WORK = 3_000_000
 _DIRECT_PAGE = "proofs/weibull_direct_late"
 _ONE_WAY_PAGE = "proofs/weibull_one_way"
 _NORMAL_PAGE = "proofs/normal_direct"
+_GAMMA_PAGE = "proofs/gamma_direct"
+_WINDOWS_PAGE = "proofs/normal_direct_any"
 
 
 def _solved_directly(model: Any) -> str:
     """The theorems of a fit worked out by the one equation for its shape
-    (``fitters.direct_shape``), or, for a Normal and a LogNormal, by Newton's
-    steps (``fitters.direct_normal``), and not by a search: those that its gap
-    is from. ``""`` for any other."""
+    (``fitters.direct_shape``), or, for a Normal, a LogNormal and a Gamma, by
+    Newton's steps (``fitters.direct_normal``, ``direct_windows`` and
+    ``direct_gamma``), and not by a search: those that its gap is from. ``""``
+    for any other."""
     if model.method != "MLE" or getattr(model, "optimizer", "") != DIRECT:
         return ""
     if model.data is None:
@@ -450,6 +453,14 @@ def _solved_directly(model: Any) -> str:
         truncated_rows(dist, data) is not None
         and joined_rows(dist, data) is None
     )
+    split = f"; {_DIRECT_PAGE}: Theorem 7" if model.zi else ""
+    if type(dist).__name__ in ("Normal_", "LogNormal_"):
+        if late and np.any(data.c != 0):
+            # (one peak at most: ``fitters.one_peak`` has the proof)
+            return ""
+        if late:
+            return f"{_WINDOWS_PAGE}: Theorem 1{split}"
+        return f"{_NORMAL_PAGE}: Theorem 3{split}"
     if gompertz or late:
         numbers = ["2", "6"] if gompertz else ["1", "2"]
         if model.zi:
@@ -457,9 +468,9 @@ def _solved_directly(model: Any) -> str:
             numbers.append("7")
         first, last = ", ".join(numbers[:-1]), numbers[-1]
         return f"{_DIRECT_PAGE}: Theorems {first} and {last}"
-    split = f"; {_DIRECT_PAGE}: Theorem 7" if model.zi else ""
-    if type(dist).__name__ in ("Normal_", "LogNormal_"):
-        return f"{_NORMAL_PAGE}: Theorem 3{split}"
+    if type(dist).__name__ == "Gamma_":
+        number = 1 if np.all(np.asarray(data.c) == 0) else 3
+        return f"{_GAMMA_PAGE}: Theorem {number}"
     return f"{_ONE_WAY_PAGE}: Theorem 4{split}"
 
 
@@ -483,6 +494,8 @@ def theorem_of_fit(model: Any) -> str:
     >>> theorem_of_fit(surv.Weibull.fit([4, 7, 9, 12, 15], tl=3))
     'proofs/weibull_direct_late: Theorems 1 and 2'
     >>> theorem_of_fit(surv.Gamma.fit([4, 7, 9, 12, 15]))
+    'proofs/gamma_direct: Theorem 1'
+    >>> theorem_of_fit(surv.Beta.fit([0.2, 0.3, 0.5, 0.6]))
     ''
     """
     directly = _solved_directly(model)
