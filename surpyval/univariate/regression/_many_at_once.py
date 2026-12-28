@@ -5,10 +5,10 @@ array calculation, for the likelihood-ratio searches' slopes
 The fitters' own functions take many ways round what a double can hold: a
 baseline below 1e-50 on the log scale, a multiplier that overflows, a scaled
 age far from 1. Written here is what they come to for exact and
-right-censored rows, entered late or not, where every number on the way is of an ordinary size, in
-the same operations and order, and so the same to the bit
-(``tests/univariate/regression/test_slopes_at_once_regression.py``). A
-parameter vector with any number that is not is given as ``None``, to be
+right-censored rows, entered late or not, where every number on the way is
+of an ordinary size, in the same operations and order, and so the same to
+the bit (``tests/univariate/regression/test_slopes_at_once_regression.py``).
+A parameter vector with any number that is not is given as ``None``, to be
 asked of the fitter alone.
 """
 
