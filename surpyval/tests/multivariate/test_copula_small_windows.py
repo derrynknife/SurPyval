@@ -739,3 +739,21 @@ def test_a_far_t_tail_in_50_digits(nu):
     back = _scores._log_t_tail(nu, log_score)
     np.testing.assert_array_equal(sign, -1.0)
     np.testing.assert_allclose(back, log_ndtr(z), rtol=1e-13)
+
+
+@pytest.mark.parametrize("nu", (30.0, 300.0, 1e4, 1e8, 1e14))
+def test_the_two_forms_of_a_t_tail_meet(nu):
+    """On either side of ``exp(-700)``, where the series takes over from
+    ``stdtr``."""
+    low, high = 1.0, 60.0
+    for _ in range(80):
+        middle = 0.5 * (low + high)
+        with mp.workdps(50):
+            deep = _far_t_tail(nu, middle) < -700
+        low, high = (low, middle) if deep else (middle, high)
+    log_t = low + np.array([-1e-3, -1e-6, 1e-6, 1e-3])
+    with mp.workdps(50):
+        exact = np.array([float(_far_t_tail(nu, s)) for s in log_t])
+    assert (exact[:2] > -700).all() and (exact[2:] < -700).all()
+    got = _scores._log_t_tail(nu, log_t)
+    np.testing.assert_allclose(got, exact, rtol=1e-12)
