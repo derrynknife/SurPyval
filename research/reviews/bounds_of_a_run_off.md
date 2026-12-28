@@ -38,7 +38,7 @@ a parameter with one bound) where the covariance has none, in
 `surpyval/_likelihood_ratio/`.
 
 How common: of the first 200 PH regressions 11 have such a covariance, and of
-the first 300 parametric frailty fits (of a gamma or lognormal frailty) 20.
+the first 300 parametric frailty fits (of a gamma or lognormal frailty) 22.
 Of the bounds of the frailty fits that move with the scale, by the profile
 (Nelder-Mead from four starts, so an upper limit of the deviance):
 
