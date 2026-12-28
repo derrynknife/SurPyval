@@ -319,6 +319,19 @@ def _formula(model: Any, name: str) -> Callable[[npt.NDArray], Any]:
     return call
 
 
+def _at_a_block(
+    model: Any, one_a_call: Callable[[npt.NDArray], Any]
+) -> Callable[[npt.NDArray], Any]:
+    """The survival of another cause for :func:`incidence_over_counts`: a
+    distribution's is asked for a whole block of counts in one call. The
+    blocks are the same whatever the times asked for, so each time still has
+    its single-call value, also where a function's value depends on what is
+    asked with it. A model of the caller's own keeps ``one_a_call``."""
+    if type(model) in (Parametric, MixtureModel):
+        return _formula(model, "sf")
+    return one_a_call
+
+
 @names_its_missing_bounds
 class ParametricCompetingRisks(
     LifeBoundsMixin,
@@ -1223,7 +1236,13 @@ class ParametricCompetingRisks(
                     first = float(np.ravel(model.qf(np.array([1e-300])))[0])
                     if np.isfinite(first):
                         value = incidence_over_counts(
-                            upper, first, model.ff, survivals
+                            upper,
+                            first,
+                            model.ff,
+                            [
+                                _at_a_block(m, one)
+                                for m, one in zip(others, survivals)
+                            ],
                         )
             many = [m for m in others if _on_counts(m)]
             if not _on_counts(model) and any(
