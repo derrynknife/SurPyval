@@ -176,6 +176,10 @@ def test_a_coefficient_that_runs_off_with_the_baseline_names_the_centre():
     assert model.maximum == "no finite maximum"
     assert said.count(CENTRE) == 1
     assert said.index(CENTRE) < said.index("removing or coarsening")
+    # nothing separates these units (the centred fit has a best answer), and
+    # the warning gave that as the reason
+    assert "as coefficient(s) [0] grow without bound, and as" in said
+    assert "separates" not in said and "infinite" not in said
     centred, said = _told(sp.LogNormalPH, x, Z, c=c, center=True)
     assert centred.maximum in ("verified", "not proven") and not said
 

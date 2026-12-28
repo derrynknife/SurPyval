@@ -144,6 +144,7 @@ from ._no_maximum import (
     SEARCHED_TWICE,
     Answer,
     baseline_start,
+    covariates_separate,
     one_look_start,
     own_search,
     refusal_wanted,
@@ -3592,6 +3593,7 @@ def say_verdict(
     data: Any = None,
     seen: bool = False,
     far: bool = False,
+    separated: "Callable[[], bool] | None" = None,
 ) -> None:
     """The one warning for a :class:`SearchVerdict` that is not a verified
     maximum: "No finite maximum", naming the coefficients and the
@@ -3604,10 +3606,15 @@ def say_verdict(
     ``seen`` it says that this is what the search saw, and not proven. With
     ``far`` (a covariate far from 0, and a baseline at Z = 0 that is another
     model at the covariate means) it names ``center=True`` where the baseline
-    ran off, alone or with a coefficient."""
+    ran off, alone or with a coefficient. ``separated``, where given, says
+    whether the covariates are shown to separate the units: the reason of a
+    coefficient that ran off is given only if they do."""
     if verdict.no_maximum:
+        survivors = has_survivors(data)
+        if verdict.runaway and survivors and separated is not None:
+            survivors = separated()
         message, advice = _no_maximum_message(
-            verdict, dist, values, has_survivors(data), far
+            verdict, dist, values, survivors, far
         )
         if seen:
             message += ". That is what the search saw, and it is not proven"
@@ -5614,6 +5621,9 @@ def fit_log_linear(
                 not center
                 and not (centring is not None and centring.maps_back)
                 and is_far(kind, np.asarray(data.Z, dtype=float))
+            ),
+            separated=lambda: covariates_separate(
+                data, [i for _, i in coefs], fitter.dist.support
             ),
         )
     model._no_maximum_said = no_maximum_said()
