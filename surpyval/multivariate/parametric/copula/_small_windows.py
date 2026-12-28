@@ -75,9 +75,10 @@ _WIDE = 4.0
 Margin = Callable[[str, npt.NDArray, npt.NDArray], npt.NDArray]
 
 
-#: The log-likelihood of a row that is next to impossible, how much is not
-#: known
-IMPOSSIBLE = -1e200
+#: The log-likelihood given to a row whose own is not known, as its chance
+#: was held at the last score: the least that a chance is read as
+#: (``copula._LOG_FLOOR``), which leaves the other rows their digits
+HELD = float(onp.log(1e-300))
 
 
 # -- what a margin gives -------------------------------------------------
@@ -496,7 +497,8 @@ def rows_loglik(
 ) -> npt.NDArray:
     """The log-likelihood of the rows ``rows`` (an index) of two prepared
     dimensions, each over its truncation window, from the margins' scores
-    and logs; ``nan`` where that is not known. ``theta`` is one value."""
+    and logs; ``nan`` where that is not known, and ``HELD`` where its chance
+    was held at the last score. ``theta`` is one value."""
     ends = [rows_of_windows(d, rows) for d in dims]
     with onp.errstate(all="ignore"):
         out = factor = _log_factor(family, theta, ends)
@@ -506,30 +508,31 @@ def rows_loglik(
             out = out - _log_mass(
                 family, theta, *((e["zl"], e["zr"], e["lt"]) for e in ends)
             )
-    # (no window makes up for a chance that was held)
-    out = onp.where(factor <= IMPOSSIBLE, IMPOSSIBLE, out)
+    out = onp.where(onp.isposinf(factor), HELD, out)
     return onp.where(onp.isfinite(out), out, onp.nan)
 
 
 def _held(
     family: Any, theta: Any, outer: int, ends: list, ranges: list, rows: Any
 ) -> npt.NDArray:
-    """Where a range given the other's value begins past the last score, or
-    ends before the first (``Z_CAP``). Its chance is under ``e^(-5e11)`` and
-    was held there, where that of its window, which is itself short of the
-    last score, was not: the row is next to impossible, and read as far
-    likelier than 1."""
+    """Where a range in a window, given the other's value, begins past the
+    last score or ends before the first (``Z_CAP``). Its chance is held at
+    ``e^(-5e11)``, where that of its window is not: read together they were
+    far above 1. How likely the row is is not known: it can be an ordinary
+    one, where the other series has a window as well."""
     low, high, _ = (r[rows] for r in ranges[1 - outer])
-    z = ends[outer]["z"][rows]
+    z, own = ends[outer]["z"][rows], ends[1 - outer]
 
     def score(end: npt.NDArray) -> npt.NDArray:
         if outer == 0:
             return second_given_first(family, z, end, theta)
         return first_given_second(family, end, z, theta)
 
-    return (onp.isfinite(low) & (score(low) >= Z_CAP)) | (
+    held = (onp.isfinite(low) & (score(low) >= Z_CAP)) | (
         onp.isfinite(high) & (score(high) <= -Z_CAP)
     )
+    windowed = onp.isfinite(own["zl"][rows]) | onp.isfinite(own["zr"][rows])
+    return held & windowed
 
 
 def _log_factor(family: Any, theta: Any, ends: list) -> npt.NDArray:
@@ -560,7 +563,7 @@ def _log_factor(family: Any, theta: Any, ends: list) -> npt.NDArray:
             )
             out[one] = given(onp.arange(one.size), ends[outer]["z"][one])
             held = _held(family, theta, outer, ends, ranges, one)
-            out[one[held]] = IMPOSSIBLE
+            out[one[held]] = onp.inf
     neither = onp.flatnonzero(~(seen[0] | seen[1]))
     if neither.size:
         out[neither] = _log_mass(
