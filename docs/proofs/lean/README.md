@@ -172,7 +172,7 @@ The theorems of `docs/proofs/nonparametric.rst`. A rival is always **any probabi
 | | At every best answer the share of those left that fails of a cause at a failure age is `d_jk / r_j`. | `best_cause_shares` | |
 | **Theorem 9**, windows | If every closed set of points of the supports that is not empty meets every window, there is a best answer among all distributions. | `exists_windowBest` | `Windows.lean` |
 | | The masses with the sum 1 and a likelihood of `d > 0` or more are then a closed and bounded set, on which every window has a mass above some number above 0. | `level_compact` | |
-| **Theorem 10**, late entry | With windows that run on without an end there is no best answer exactly if some gap lies in a support that is wholly before another support. | `late_no_best_iff` | `LateEntry.lean` |
+| **Theorem 10**, late entry | With windows that run on without an end there is no best answer exactly if some gap lies in a support that is wholly before another support. | `late_no_best_iff` | `WindowsOneSided.lean` |
 | | If there are gaps, and none of that kind, there are two best answers, with all their mass in the supports, that differ in the chance to live to the entry of some row. | `late_not_unique` | |
 | **Theorem 11**, exact failures | There is a best answer exactly if in every block every closed set of failures that is not empty meets every window of the block. | `exact_windowBest_iff` | `ExactWindows.lean` |
 | | Of the best answers with all their mass at the failures there is only one exactly if there is one block; in a block any two are in proportion. | `exact_unique_iff`, `exact_proportional` | |

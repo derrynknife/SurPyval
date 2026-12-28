@@ -1,418 +1,921 @@
-import SurpyvalProofs.Windows
+import SurpyvalProofs.Rate
 
 /-!
-# Windows that are open on one side
+# Failures and running units with late entry: one peak or none, and which
 
-Theorem 10 of `docs/proofs/nonparametric.rst`, late entry: every window runs on without an end. There is no best answer exactly when some gap lies in a support that is wholly
-before another support. The definition of a gap is in `NonparametricData.lean`, under "Windows".
+Every row is a failure at a known age or a unit still running, and no window has an end; each unit may
+have come under watch at an age of its own (`Row.Followed`). At least one unit failed. Then
+
+* two tops are the same point, and a top is higher than every other Weibull
+  (`one_top_followed`, `top_is_best_followed`);
+* if every unit came late there is a best answer exactly if the mean log age of the failures is later than the middle of
+  the time watched, on the log of the age, and no one age explains every row (`best_iff_late`);
+* if some unit was watched from the start there is one exactly if no one age explains every row
+  (`best_iff_from_start`).
+
+This is Theorem 7 of `docs/proofs/truncated.rst` for the Weibull.
 -/
 
-open MeasureTheory Set
+open Real Set Filter Topology
 
-namespace Surpyval.NP
+namespace Surpyval
 
-variable {ι : Type*} [Fintype ι]
+/-! ## The data, and the two means -/
 
-/-! ## Masses as shares of what is left -/
+/-- A failure at a known age or a unit still running, in a window without an end. -/
+def Row.Followed (row : Row) : Prop :=
+  row.r = ⊤ ∧ ∃ x, row.seen = .failedAt x ∨ row.seen = .running x
 
-section Pieces
+/-- The age up to which a unit was watched. -/
+def Row.last (row : Row) : ℝ :=
+  match row.seen with
+  | .failedAt x => x
+  | .running x => x
+  | .failedBy x => x
+  | .failedBetween _ b => b
 
-variable {κ : Type*} [Fintype κ] [LinearOrder κ] {S W : ι → Set κ} {n : ι → ℝ} {p q h : κ → ℝ}
+/-- The weight of the row's failures at a known age. -/
+def Row.failed (row : Row) : ℝ :=
+  match row.seen with
+  | .failedAt _ => row.n
+  | _ => 0
 
-open Classical in
-/-- The chance to live past the points outside `U`. -/
-noncomputable def past (h : κ → ℝ) (U : Set κ) : ℝ := ∏ k with k ∉ U, (1 - h k)
+/-- The weight of all failures at a known age. -/
+def failedWeight (rows : List Row) : ℝ := (rows.map Row.failed).sum
 
-/-- The masses with the shares `h` of what is left. -/
-noncomputable def fromShares (h : κ → ℝ) (k : κ) : ℝ := h k * ∏ j with j < k, (1 - h j)
+/-- The mean log age of the failures. -/
+noncomputable def meanLogAge (rows : List Row) : ℝ :=
+  (rows.map fun row => row.failed * log row.last).sum / failedWeight rows
 
-/-- The shares of the masses `q`. -/
-noncomputable def toShares (q : κ → ℝ) (k : κ) : ℝ := q k / massOf q {j | k ≤ j}
+/-- The time watched, on the log of the age: a unit is watched from `log l` to `log x`. -/
+noncomputable def timeWatched (rows : List Row) : ℝ :=
+  (rows.map fun row => row.n * (log row.last - log row.l)).sum
 
-omit [LinearOrder κ] in
-lemma massOf_split (q : κ → ℝ) {A B C : Set κ} (h : ∀ y, y ∈ A ↔ y ∈ B ∨ y ∈ C) (hd : ∀ y ∈ B, y ∉ C) : massOf q A = massOf q B + massOf q C := by
-  classical
-  rw [massOf, massOf, massOf, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun y _ => ?_
-  by_cases h1 : y ∈ B
-  · simp [(h y).2 (.inl h1), h1, hd y h1]
-  · by_cases h2 : y ∈ C
-    · simp [(h y).2 (.inr h2), h1, h2]
-    · simp [show y ∉ A from fun h' => ((h y).1 h').elim h1 h2, h1, h2]
+/-- The middle of the time watched, on the log of the age: the mean of `v` over all the time watched. (The
+integral of `v` from `log l` to `log x` is half the difference of the squares.) -/
+noncomputable def middleWatched (rows : List Row) : ℝ :=
+  (rows.map fun row => row.n * ((log row.last ^ 2 - log row.l ^ 2) / 2)).sum / timeWatched rows
 
-/-- The mass of an upper set, from the shares. -/
-lemma massOf_fromShares {z : κ} (hz : h z = 1) {U : Set κ} (hU : IsUpperSet U) : massOf (fromShares h) U = past h U := by
-  classical
-  have key : ∀ s : Finset κ, (∀ a ∈ s, ∀ b < a, b ∈ s) → ∑ k ∈ s, fromShares h k = 1 - ∏ k ∈ s, (1 - h k) := fun s hs => by
-    rw [Finset.prod_one_sub_ordered, sub_sub_cancel]
-    refine Finset.sum_congr rfl fun k hk => ?_
-    rw [fromShares]; congr 2; ext j
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    exact ⟨fun hj => ⟨hs k hk j hj, hj⟩, fun hj => hj.2⟩
-  have h1 := key Finset.univ fun _ _ b _ => Finset.mem_univ b
-  rw [Finset.prod_eq_zero (Finset.mem_univ z) (by rw [hz, sub_self]), sub_zero] at h1
-  have h2 := key (Finset.univ.filter (· ∉ U)) fun a ha b hb => by
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at ha ⊢
-    exact fun hbU => ha (hU hb.le hbU)
-  have h3 := Finset.sum_filter_add_sum_filter_not Finset.univ (· ∈ U) (fromShares h)
-  have e : massOf (fromShares h) U = ∑ k with k ∈ U, fromShares h k := by rw [massOf, Finset.sum_filter]
-  rw [e, past]; linarith
+/-- Every unit that was watched at all came later than the age `0`. -/
+def AllLate (rows : List Row) : Prop := ∀ row ∈ rows, row.Says → 0 < row.l
 
-/-- The same for the shares of masses. -/
-lemma massOf_toShares (hq : ∀ y, 0 ≤ q y) {U : Set κ} (hU : IsUpperSet U) : massOf q U = (∑ y, q y) * past (toShares q) U := by
-  classical
-  have key : ∀ s : Finset κ, (∀ a ∈ s, ∀ b < a, b ∈ s) → massOf q {y | y ∉ s} = (∑ y, q y) * ∏ k ∈ s, (1 - toShares q k) := fun s => by
-    induction s using Finset.induction_on_max with
-    | empty => intro _; simp [massOf]
-    | insert a s ha ih =>
-      intro hs
-      have hlow : ∀ b, b ∈ s ↔ b < a := fun b => ⟨ha b, fun hb => (Finset.mem_insert.1 (hs a (Finset.mem_insert_self a s) b hb)).resolve_left hb.ne⟩
-      have has : a ∉ s := fun h => lt_irrefl a (ha a h)
-      have e1 : {y | y ∉ s} = {y | a ≤ y} := by ext y; simp [hlow]
-      have e2 : massOf q {y | a ≤ y} = q a + massOf q {y | y ∉ insert a s} := by
-        rw [massOf_split (A := {y | a ≤ y}) (B := {a}) (C := {y | y ∉ insert a s}) q (fun y => ?_) (by rintro y rfl; simp)]
-        · congr 1
-          exact (Finset.sum_eq_single a (fun z _ h => ite_eq_right (show z ∉ ({a} : Set κ) from h)) fun h => absurd (Finset.mem_univ a) h).trans (ite_eq_left rfl)
-        · simp only [mem_ofPred_eq, mem_singleton_iff, Finset.mem_insert, hlow, not_or, not_lt]
-          exact ⟨fun h => or_iff_not_imp_left.2 fun h' => ⟨h', h⟩, fun h => h.elim (fun h => h.ge) fun h => h.2⟩
-      have ih := ih fun b hb c hc => (hlow c).2 (hc.trans (ha b hb))
-      rw [e1] at ih
-      rw [Finset.prod_insert has, mul_left_comm, ← ih, toShares]
-      have a0 : 0 ≤ massOf q {y | a ≤ y} := massOf_nonneg hq _
-      rcases a0.eq_or_lt with h | h
-      · have : massOf q {y | y ∉ insert a s} = 0 := le_antisymm (by rw [e2] at h; linarith [hq a]) (massOf_nonneg hq _)
-        rw [this, ← h, mul_zero]
-      · field_simp
-        linarith
-  have := key (Finset.univ.filter (· ∉ U)) fun a ha b hb => by
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at ha ⊢
-    exact fun hbU => ha (hU hb.le hbU)
-  rw [past, ← this]; congr 1; ext y; simp
+/-- Some unit was watched from the age `0` on. -/
+def SomeFromStart (rows : List Row) : Prop := ∃ row ∈ rows, row.Says ∧ row.l = 0
 
-open Classical in
-/-- What the row `i` gives in terms of shares: to live from its entry to its support, and then to fail in it. -/
-noncomputable def shareTerm (S W : ι → Set κ) (h : κ → ℝ) (i : ι) : ℝ :=
-  (∏ k with k ∈ W i ∧ ∀ s ∈ S i, k < s, (1 - h k)) * (1 - ∏ k with k ∈ S i, (1 - h k))
+/-! ## A top is the best where the log-likelihood is strictly concave in other parameters -/
 
-omit [Fintype ι] in
-lemma ratio_eq (hSW : ∀ i, S i ⊆ W i) (hS : ∀ i, (S i).Nonempty) (hSc : ∀ i, (S i).OrdConnected) (hW : ∀ i, IsUpperSet (W i)) {c : ℝ}
-    (hm : ∀ U : Set κ, IsUpperSet U → massOf p U = c * past h U) (i : ι) (hp : massOf p (W i) ≠ 0) : massOf p (S i) / massOf p (W i) = shareTerm S W h i := by
-  classical
-  obtain ⟨s0, hs0⟩ := hS i
-  let U : Set κ := {k | ∃ s ∈ S i, s ≤ k}
-  let V : Set κ := {k | ∀ s ∈ S i, s < k}
-  have hU : IsUpperSet U := fun a b hab ⟨s, hs, hsa⟩ => ⟨s, hs, hsa.trans hab⟩
-  have hV : IsUpperSet V := fun a b hab ha s hs => (ha s hs).trans_le hab
-  have hSU : ∀ y, y ∈ U ↔ y ∈ S i ∨ y ∈ V := fun y => by
-    constructor
-    · rintro ⟨s, hs, hsy⟩
-      by_cases hy : y ∈ V
-      · exact .inr hy
-      · obtain ⟨t, ht, hty⟩ : ∃ t ∈ S i, ¬ t < y := by simpa [V] using hy
-        exact .inl ((hSc i).out hs ht ⟨hsy, not_lt.1 hty⟩)
-    · rintro (hy | hy)
-      · exact ⟨y, hy, le_rfl⟩
-      · exact ⟨s0, hs0, (hy s0 hs0).le⟩
-  have e1 : massOf p U = massOf p (S i) + massOf p V := massOf_split p hSU fun y hy hyV => lt_irrefl y (hyV y hy)
-  have split : ∀ {A B C : Finset κ}, (∀ y, y ∈ A ↔ y ∈ B ∨ y ∈ C) → (∀ y ∈ B, y ∉ C) →
-      ∏ k ∈ A, (1 - h k) = (∏ k ∈ B, (1 - h k)) * ∏ k ∈ C, (1 - h k) := fun {A B C} h1 h2 => by
-    rw [← Finset.prod_union (Finset.disjoint_left.2 fun y hy => h2 y hy)]
-    refine Finset.prod_congr ?_ fun _ _ => rfl
-    ext y; simp [h1]
-  have e2 : past h U = past h (W i) * ∏ k with k ∈ W i ∧ ∀ s ∈ S i, k < s, (1 - h k) :=
-    split (fun y => by
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-      have hU' : y ∉ U ↔ ∀ s ∈ S i, y < s := by simp [U]
-      rw [hU']
-      constructor
-      · intro hy; by_cases hyW : y ∈ W i
-        exacts [.inr ⟨hyW, hy⟩, .inl hyW]
-      · rintro (hy | hy) s hs
-        · exact not_le.1 fun h' => hy (hW i h' (hSW i hs))
-        · exact hy.2 s hs) fun y hy hy' => (Finset.mem_filter.1 hy).2 (Finset.mem_filter.1 hy').2.1
-  have e3 : past h V = past h U * ∏ k with k ∈ S i, (1 - h k) :=
-    split (fun y => by
-      have := hSU y
-      have hd : y ∈ S i → y ∉ V := fun hy hyV => lt_irrefl y (hyV y hy)
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]; tauto) fun y hy hyS => by
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hy hyS
-      exact hy ((hSU y).2 (.inl hyS))
-  have g : massOf p (S i) = massOf p (W i) * shareTerm S W h i := by
-    rw [hm _ (hW i), shareTerm]
-    have e4 := hm U hU
-    have e5 := hm V hV
-    rw [e3] at e5
-    rw [e2] at e4 e5
-    linear_combination -e1 + e4 - e5
-  rw [g, mul_div_cancel_left₀ _ hp]
+lemma top_is_best_of_chart {rows : List Row} {A : ℝ × ℝ → ℝ} {C : ℝ → ℝ → ℝ}
+    (hc : StrictConcaveOn ℝ {p : ℝ × ℝ | 0 < p.1} (fun p => logLik rows (A p) p.1))
+    (hA : ∀ p : ℝ × ℝ, 0 < p.1 → ContinuousAt A p)
+    (hC : ∀ a b, 0 < a → 0 < b → A (b, C a b) = a) {alpha beta : ℝ} (ht : IsTop rows alpha beta) :
+    ∀ a b : ℝ, 0 < a → 0 < b → (a, b) ≠ (alpha, beta) → logLik rows a b < logLik rows alpha beta := by
+  obtain ⟨ha, hb, ht⟩ := ht
+  set f := fun p : ℝ × ℝ => logLik rows (A p) p.1 with hf
+  have hv : ∀ a b, 0 < a → 0 < b → f (b, C a b) = logLik rows a b := by
+    intro a b ha hb; simp only [hf]; rw [hC a b ha hb]
+  have hloc : IsLocalMaxOn f {p : ℝ × ℝ | 0 < p.1} (beta, C alpha beta) := by
+    have hcont : ContinuousAt (fun p : ℝ × ℝ => (A p, p.1)) (beta, C alpha beta) :=
+      (hA _ hb).prodMk continuousAt_fst
+    have e0 : (fun p : ℝ × ℝ => (A p, p.1)) (beta, C alpha beta) = (alpha, beta) :=
+      Prod.ext (hC alpha beta ha hb) rfl
+    have := hcont.eventually (by rw [e0]; exact ht)
+    refine Filter.Eventually.filter_mono nhdsWithin_le_nhds ?_
+    filter_upwards [this] with p hp
+    rw [hv alpha beta ha hb]; exact hp
+  have hm : IsMaxOn f {p : ℝ × ℝ | 0 < p.1} (beta, C alpha beta) :=
+    IsMaxOn.of_isLocalMaxOn_of_concaveOn hb hloc hc.concaveOn
+  intro a b ha' hb' hne
+  have hle : f (b, C a b) ≤ f (beta, C alpha beta) := hm (show (0:ℝ) < b from hb')
+  rw [hv a b ha' hb', hv alpha beta ha hb] at hle
+  refine lt_of_le_of_ne hle fun heq => hne ?_
+  have hm' : IsMaxOn f {p : ℝ × ℝ | 0 < p.1} (b, C a b) := by
+    intro q hq
+    show f q ≤ _
+    rw [hv a b ha' hb', heq, ← hv alpha beta ha hb]; exact hm hq
+  have e := hc.eq_of_isMaxOn hm' hm (show (0:ℝ) < b from hb') (show (0:ℝ) < beta from hb)
+  have e1 : b = beta := congrArg Prod.fst e
+  have e2 : a = alpha := by rw [← hC a b ha' hb', e, hC alpha beta ha hb]
+  exact Prod.ext e2 e1
 
-/-- The likelihood in terms of shares. -/
-noncomputable def shareLik (S W : ι → Set κ) (n : ι → ℝ) (h : κ → ℝ) : ℝ := ∏ i, shareTerm S W h i ^ n i
+lemma IsBest.isTop {rows : List Row} {a b : ℝ} (h : IsBest rows a b) : IsTop rows a b := by
+  refine ⟨h.1, h.2.1, ?_⟩
+  have h1 : ∀ᶠ p : ℝ × ℝ in 𝓝 (a, b), 0 < p.1 := continuousAt_fst.eventually (lt_mem_nhds h.1)
+  have h2 : ∀ᶠ p : ℝ × ℝ in 𝓝 (a, b), 0 < p.2 := continuousAt_snd.eventually (lt_mem_nhds h.2.1)
+  filter_upwards [h1, h2] with p h1 h2 using h.2.2 _ _ h1 h2
 
-omit [Fintype ι] in
-lemma shareTerm_nonneg (h0 : ∀ k, 0 ≤ h k) (h1 : ∀ k, h k ≤ 1) (i : ι) : 0 ≤ shareTerm S W h i :=
-  mul_nonneg (Finset.prod_nonneg fun k _ => sub_nonneg.2 (h1 k))
-    (sub_nonneg.2 (Finset.prod_le_one₀ (fun k _ => sub_nonneg.2 (h1 k)) fun k _ => sub_le_self _ (h0 k)))
+/-! ## The rows, in `beta` and `g`, the log of `beta * alpha ^ (-beta)` -/
 
-lemma continuous_shareLik (hn : ∀ i, 0 < n i) : Continuous (shareLik S W n) := by
-  classical
-  have c : ∀ s : Finset κ, Continuous fun h : κ → ℝ => ∏ k ∈ s, (1 - h k) := fun s => continuous_finsetProd _ fun k _ => continuous_const.sub (continuous_apply k)
-  exact continuous_finsetProd _ fun i _ => ((c _).mul (continuous_const.sub (c _))).rpow_const fun _ => Or.inr (hn i).le
+/-- the scale with the shape `beta` and `g = log (beta * alpha ^ (-beta))` -/
+noncomputable def scaleOf (p : ℝ × ℝ) : ℝ := scaleAt p.1 (exp p.2 / p.1)
 
-/-- **The heart of Theorem 10.** If no gap lies in a support wholly before another, there are best masses for any shares `g` below 1 at the gaps. -/
-theorem exists_pieceBest_late [Nonempty ι] (hSW : ∀ i, S i ⊆ W i) (hS : ∀ i, (S i).Nonempty) (hSc : ∀ i, (S i).OrdConnected) (hW : ∀ i, IsUpperSet (W i)) (hn : ∀ i, 0 < n i)
-    (hgap : ∀ k j l, Gap S W k → k ∈ S j → ¬ ∀ s ∈ S j, ∀ t ∈ S l, s < t) :
-    ∃ h : κ → ℝ, ∀ g : κ → ℝ, (∀ k, 0 ≤ g k) → (∀ k, g k < 1) → ∃ (p : κ → ℝ) (h' : κ → ℝ), PieceBest S W n p ∧ (∑ y, p y = 1) ∧
-      (∀ i, massOf p (W i) = past h' (W i)) ∧ (∀ i, ∀ k ∉ W i, h' k < 1) ∧ (∀ i, ∀ k ∉ W i, Gap S W k → h' k = g k) ∧ ∀ i, ∀ k ∉ W i, ¬ Gap S W k → h' k = h k := by
-  classical
-  -- the first point of each support, and the last of these
-  have hmin : ∀ i, ∃ a ∈ S i, ∀ s ∈ S i, a ≤ s := fun i => by
-    obtain ⟨a, ha, h⟩ := (Set.toFinite (S i)).exists_minimalFor id (S i) (hS i)
-    exact ⟨a, ha, fun s hs => (le_total a s).elim id fun h' => h hs h'⟩
-  choose a haS ha using hmin
-  obtain ⟨l, -, hl⟩ := Finset.exists_max_image Finset.univ a Finset.univ_nonempty
-  have hl : ∀ i, a i ≤ a l := fun i => hl i (Finset.mem_univ i)
-  -- the highest point of the cube
-  obtain ⟨h, hh, hmax⟩ := (isCompact_univ_pi fun _ : κ => isCompact_Icc (a := (0 : ℝ)) (b := 1)).exists_isMaxOn ⟨fun _ => 0, fun _ _ => by simp⟩ (continuous_shareLik (S := S) (W := W) hn).continuousOn
-  have h0 : ∀ k, 0 ≤ h k := fun k => (hh k trivial).1
-  have h1 : ∀ k, h k ≤ 1 := fun k => (hh k trivial).2
-  have rival : ∀ q : κ → ℝ, (∀ y, 0 ≤ q y) → (∀ i, 0 < massOf q (W i)) → pieceLik S W n q ≤ shareLik S W n h := fun q hq hqW => by
-    have hs : 0 < ∑ y, q y := by
-      obtain ⟨y, -, hy⟩ := (massOf_pos hq).1 (hqW l)
-      exact Finset.sum_pos' (fun y _ => hq y) ⟨y, Finset.mem_univ y, hy⟩
-    have e : pieceLik S W n q = shareLik S W n (toShares q) := Finset.prod_congr rfl fun i _ => by
-      rw [ratio_eq hSW hS hSc hW (fun U hU => massOf_toShares hq hU) i (hqW i).ne']
-    rw [e]
-    exact hmax fun k _ => ⟨div_nonneg (hq k) (massOf_nonneg hq _), div_le_one_of_le₀ (le_massOf hq (show k ∈ {j | k ≤ j} from le_refl k)) (massOf_nonneg hq _)⟩
-  have hpos : 0 < shareLik S W n h := (pieceLik_one_pos hSW hS).trans_le
-    (rival _ (fun _ => zero_le_one) fun i => (massOf_pos fun _ => zero_le_one).2 ⟨_, hSW i (haS i), one_pos⟩)
-  have hterm : ∀ i, shareTerm S W h i ≠ 0 := fun i e => hpos.ne' (Finset.prod_eq_zero (Finset.mem_univ i) (by rw [e, Real.zero_rpow (hn i).ne']))
-  refine ⟨h, fun g g0 g1 => ?_⟩
-  let h' : κ → ℝ := fun k => if a l ≤ k then 1 else if Gap S W k then g k else h k
-  have h'0 : ∀ k, 0 ≤ h' k := fun k => by simp only [h']; split_ifs; exacts [zero_le_one, g0 k, h0 k]
-  have h'1 : ∀ k, h' k ≤ 1 := fun k => by simp only [h']; split_ifs; exacts [le_rfl, (g1 k).le, h1 k]
-  have before : ∀ i, ∀ k ∉ W i, ¬ a l ≤ k := fun i k hk hlk => hk (hW i ((hl i).trans hlk) (hSW i (haS i)))
-  have hlt : ∀ i, ∀ k ∉ W i, h' k < 1 := fun i k hk => by
-    simp only [h']
-    rw [ite_eq_right (before i k hk)]
-    split_ifs with hG
-    · exact g1 k
-    · -- not a gap: some row is known to have outlived `k`
-      have : ∃ r, k ∈ W r ∧ ∀ s ∈ S r, k < s := by
-        by_contra hc
-        push Not at hc
-        exact hG ⟨⟨i, hk⟩, hc⟩
-      obtain ⟨r, hr⟩ := this
-      refine lt_of_le_of_ne (h1 k) fun e => hterm r ?_
-      rw [shareTerm, Finset.prod_eq_zero (Finset.mem_filter.2 ⟨Finset.mem_univ k, hr⟩) (by rw [e, sub_self]), zero_mul]
-  have hp0 : ∀ y, 0 ≤ fromShares h' y := fun y => mul_nonneg (h'0 y) (Finset.prod_nonneg fun j _ => sub_nonneg.2 (h'1 j))
-  have hz : h' (a l) = 1 := ite_eq_left le_rfl
-  have hm : ∀ U : Set κ, IsUpperSet U → massOf (fromShares h') U = past h' U := fun U hU => massOf_fromShares hz hU
-  have hpW : ∀ i, 0 < massOf (fromShares h') (W i) := fun i => by
-    rw [hm _ (hW i)]
-    exact Finset.prod_pos fun k hk => sub_pos.2 (hlt i k (Finset.mem_filter.1 hk).2)
-  refine ⟨fromShares h', h', ⟨hp0, hpW, fun q hq hqW => (rival q hq hqW).trans ?_⟩, ?_, fun i => hm _ (hW i), hlt, fun i k hk hG => ?_, fun i k hk hG => ?_⟩
-  · have e : pieceLik S W n (fromShares h') = shareLik S W n h' := Finset.prod_congr rfl fun i _ => by
-      rw [ratio_eq hSW hS hSc hW (c := 1) (fun U hU => by rw [one_mul]; exact hm U hU) i (hpW i).ne']
-    rw [e]
-    refine Finset.prod_le_prod₀ (fun i _ => Real.rpow_nonneg (shareTerm_nonneg h0 h1 i) _) fun i _ => Real.rpow_le_rpow (shareTerm_nonneg h0 h1 i) ?_ (hn i).le
-    have eA : ∏ k with k ∈ W i ∧ ∀ s ∈ S i, k < s, (1 - h' k) = ∏ k with k ∈ W i ∧ ∀ s ∈ S i, k < s, (1 - h k) := by
-      refine Finset.prod_congr rfl fun k hk => ?_
-      obtain ⟨hkW, hks⟩ := (Finset.mem_filter.1 hk).2
-      have hG : ¬ Gap S W k := fun hG => by obtain ⟨s, hs, hsk⟩ := hG.2 i hkW; exact not_lt.2 hsk (hks s hs)
-      simp only [h']
-      rw [ite_eq_right (not_le.2 ((hks _ (haS i)).trans_le (hl i))), ite_eq_right hG]
-    rw [shareTerm, shareTerm, eA]
-    refine mul_le_mul_of_nonneg_left (sub_le_sub_left ?_ _) (Finset.prod_nonneg fun k _ => sub_nonneg.2 (h1 k))
-    by_cases hr : ∃ s ∈ S i, a l ≤ s
-    · obtain ⟨s, hs, hls⟩ := hr
-      rw [Finset.prod_eq_zero (Finset.mem_filter.2 ⟨Finset.mem_univ s, hs⟩) (by simp only [h']; rw [ite_eq_left hls, sub_self])]
-      exact Finset.prod_nonneg fun k _ => sub_nonneg.2 (h1 k)
-    · push Not at hr
-      refine le_of_eq (Finset.prod_congr rfl fun k hk => ?_)
-      have hk := (Finset.mem_filter.1 hk).2
-      simp only [h']
-      rw [ite_eq_right (not_le.2 (hr k hk)), ite_eq_right fun hG => hgap k i l hG hk fun s hs t ht => (hr s hs).trans_le (ha l t ht)]
-  · have := hm univ isUpperSet_univ
-    simpa [massOf, past] using this
-  · simp only [h']; rw [ite_eq_right (before i k hk), ite_eq_left hG]
-  · simp only [h']; rw [ite_eq_right (before i k hk), ite_eq_right hG]
+lemma scaleOf_pos {p : ℝ × ℝ} (hp : 0 < p.1) : 0 < scaleOf p := scaleAt_pos (by positivity)
 
-end Pieces
+lemma scaleOf_chart (a b : ℝ) (ha : 0 < a) (hb : 0 < b) :
+    scaleOf (b, log (b * a ^ (-b))) = a := by
+  have h : 0 < a ^ (-b) := rpow_pos_of_pos ha _
+  simp only [scaleOf]
+  rw [exp_log (by positivity), mul_div_cancel_left₀ _ hb.ne', scaleAt_rate ha hb]
 
-/-! ## Any distribution -/
+lemma scaleOf_continuous (p : ℝ × ℝ) (hp : 0 < p.1) : ContinuousAt scaleOf p := by
+  unfold scaleOf scaleAt
+  apply ContinuousAt.rpow
+  · exact continuousAt_snd.rexp.div continuousAt_fst hp.ne'
+  · exact continuousAt_const.div continuousAt_fst hp.ne'
+  · exact Or.inl (by positivity)
 
-section Measures
+/-- the cumulative hazard of a unit while it was watched, for `beta * alpha ^ (-beta) = 1` -/
+noncomputable def Row.watch (row : Row) (beta : ℝ) : ℝ := (row.last ^ beta - row.l ^ beta) / beta
 
-variable {X : Type*} [MeasurableSpace X] [LinearOrder X] {S W : ι → Set X} {n : ι → ℝ} {P Q : Measure X}
+lemma Row.ages {row : Row} (h : row.Legal) (hf : row.Followed) :
+    0 < row.n ∧ 0 ≤ row.l ∧ row.l ≤ row.last ∧ (row.Says ↔ row.l < row.last) ∧ 0 ≤ row.failed ∧
+      (0 < row.failed → row.Says) := by
+  obtain ⟨seen, l, r, n⟩ := row
+  obtain ⟨rfl, x, hx⟩ := hf
+  obtain ⟨hn, hl, h⟩ := h
+  rcases hx with rfl | rfl
+  · exact ⟨hn, hl, h.1.le, ⟨fun _ => h.1, fun _ => trivial⟩, hn.le, fun _ => trivial⟩
+  · exact ⟨hn, hl, h.1, Iff.rfl, le_rfl, fun h => absurd h (lt_irrefl _)⟩
 
-/-- The data of Theorem 10: supports that are runs, and windows without a last age. -/
-structure IsLate (S W : ι → Set X) (n : ι → ℝ) : Prop extends IsWindows S W n where
-  run : ∀ i, (S i).OrdConnected
-  upper : ∀ i, IsUpperSet (W i)
+lemma row_followed {row : Row} (h : row.Legal) (hf : row.Followed) {p : ℝ × ℝ} (hp : 0 < p.1) :
+    row.logLik (scaleOf p) p.1 = row.failed * (p.2 + p.1 * log row.last - log row.last) -
+      row.n * (exp p.2 * row.watch p.1) := by
+  obtain ⟨seen, l, r, n⟩ := row
+  obtain ⟨rfl, x, hx⟩ := hf
+  obtain ⟨hn, hl, h⟩ := h
+  obtain ⟨b, g⟩ := p
+  have hb : 0 < b := hp
+  have hlam : 0 < exp g / b := by positivity
+  rcases hx with rfl | rfl
+  · have hx : 0 < x := lt_of_le_of_lt hl h.1
+    simp only [Row.logLik, Row.seenChance, Row.windowChance, Row.failed, Row.watch, Row.last, scaleOf]
+    rw [log_dens_scaleAt hb hlam hx, log_between_scaleAt hb hlam hl (WithTop.coe_lt_top l),
+      log_div (exp_ne_zero _) hb.ne', log_exp, log_div (by positivity) hx.ne',
+      log_mul hb.ne' (by positivity), log_rpow hx]
+    simp only [gap, logMass]
+    field_simp; ring
+  · have hx : 0 ≤ x := hl.trans h.1
+    simp only [Row.logLik, Row.seenChance, Row.windowChance, Row.failed, Row.watch, Row.last, scaleOf]
+    rw [log_between_scaleAt hb hlam hx (WithTop.coe_lt_top x),
+      log_between_scaleAt hb hlam hl (WithTop.coe_lt_top l)]
+    simp only [gap, logMass]
+    field_simp; ring
 
-omit [MeasurableSpace X] in
-/-- One point for each piece, with `k` as the point of its own. -/
-lemma exists_pieces_with {k : X} (hk : ∃ i, k ∈ S i) : ∃ T : Finset X, IsPieces S W T ∧ k ∈ T := by
-  classical
-  obtain ⟨T, hT⟩ := exists_pieces S W
-  let f : X → X := fun y => if piece S W y = piece S W k then k else y
-  have hf : ∀ y, piece S W (f y) = piece S W y := fun y => by simp only [f]; split_ifs with h; exacts [h.symm, rfl]
-  refine ⟨T.image f, ⟨fun y hy => ?_, fun x hx => ?_, fun y hy z hz e => ?_⟩, ?_⟩
-  · obtain ⟨u, hu, rfl⟩ := Finset.mem_image.1 hy
-    obtain ⟨i, hi⟩ := hT.inside u hu
-    exact ⟨i, (piece_iff (hf u) i).1.2 hi⟩
-  · obtain ⟨y, hy, e⟩ := hT.covers x hx
-    exact ⟨f y, Finset.mem_image_of_mem f hy, e.trans (hf y).symm⟩
-  · obtain ⟨u, hu, rfl⟩ := Finset.mem_image.1 hy; obtain ⟨v, hv, rfl⟩ := Finset.mem_image.1 hz
-    rw [hf, hf] at e; rw [hT.distinct u hu v hv e]
-  · obtain ⟨y, hy, e⟩ := hT.covers k hk
-    exact Finset.mem_image.2 ⟨y, hy, ite_eq_left e.symm⟩
+/-- the length of the time watched on the log of the age, `⊤` from the age `0` -/
+noncomputable def Row.span (row : Row) : WithTop ℝ :=
+  if row.l = 0 then ⊤ else ((log row.last - log row.l : ℝ) : WithTop ℝ)
 
-omit [Fintype ι] in
-/-- A gap in a support wholly before another, among the points of `T`, is one among all points. -/
-lemma late_on (h : IsLate S W n) {T : Finset X} (hT : IsPieces S W T) (hgap : ∀ k j l, Gap S W k → k ∈ S j → ¬ ∀ s ∈ S j, ∀ t ∈ S l, s < t)
-    (k : T) (j l : ι) (hG : Gap (on T S) (on T W) k) (hk : k ∈ on T S j) : ¬ ∀ s ∈ on T S j, ∀ t ∈ on T S l, s < t := by
-  intro hlt
-  have hG' : Gap S W (k : X) := ⟨hG.1, fun i hi => by obtain ⟨s, hs, hsk⟩ := hG.2 i hi; exact ⟨s, hs, hsk⟩⟩
-  refine hgap k j l hG' hk fun s hs t ht => ?_
-  by_contra hst
-  rw [not_lt] at hst
-  have hkl : (k : X) ∉ W l := fun hkl => by obtain ⟨u, hu, huk⟩ := hG.2 l hkl; exact not_lt.2 huk (hlt k hk u hu)
-  have hkt : (k : X) ≤ t := by
-    by_contra h'
-    exact hkl (h.upper l (not_le.1 h').le (h.sub l ht))
-  have htj : t ∈ S j := (h.run j).out hk hs ⟨hkt, hst⟩
-  obtain ⟨z, hz, e⟩ := hT.covers t ⟨j, htj⟩
-  exact lt_irrefl _ (hlt ⟨z, hz⟩ ((piece_iff e j).1.1 htj) ⟨z, hz⟩ ((piece_iff e l).1.1 ht))
+lemma Row.span_pos {row : Row} (hl : 0 ≤ row.l) (h : row.l < row.last) : 0 < row.span := by
+  unfold Row.span
+  split_ifs with h0
+  · exact WithTop.coe_lt_top 0
+  · exact WithTop.coe_pos.mpr (sub_pos.mpr (log_lt_log (lt_of_le_of_ne hl (Ne.symm h0)) h))
 
-lemma late_pieces [Nonempty ι] (h : IsLate S W n) (hgap : ∀ k j l, Gap S W k → k ∈ S j → ¬ ∀ s ∈ S j, ∀ t ∈ S l, s < t) {T : Finset X} (hT : IsPieces S W T) :
-    ∃ e : T → ℝ, ∀ g : T → ℝ, (∀ k, 0 ≤ g k) → (∀ k, g k < 1) → ∃ (p : T → ℝ) (h' : T → ℝ), PieceBest (on T S) (on T W) n p ∧ (∑ y, p y = 1) ∧
-      (∀ i, massOf p (on T W i) = past h' (on T W i)) ∧ (∀ i, ∀ k ∉ on T W i, h' k < 1) ∧ (∀ i, ∀ k ∉ on T W i, Gap (on T S) (on T W) k → h' k = g k) ∧
-        ∀ i, ∀ k ∉ on T W i, ¬ Gap (on T S) (on T W) k → h' k = e k :=
-  exists_pieceBest_late (fun i _ hy => h.sub i hy) (on_nonempty h.toIsWindows hT) (fun i => ⟨fun _ ha _ hb _ hc => (h.run i).out ha hb hc⟩) (fun i _ _ hab ha => h.upper i hab ha) h.n_pos
-    (late_on h hT hgap)
+/-- minus the log of `Row.watch` -/
+noncomputable def Row.watchLog (row : Row) (beta : ℝ) : ℝ :=
+  (log beta + 0) + (-log row.last * beta - logMass row.span beta)
 
-/-- A gap in a support wholly before another: half of the mass after it goes to it, and the rows become more likely. -/
-lemma no_best_of_gap (h : IsLate S W n) (hIoi : ∀ k : X, MeasurableSet (Ioi k)) {k : X} {j l : ι} (hG : Gap S W k) (hk : k ∈ S j) (hjl : ∀ s ∈ S j, ∀ t ∈ S l, s < t) : ¬ ∃ P, WindowBest S W n P := by
-  classical
-  have : Nonempty ι := ⟨j⟩
-  rintro ⟨P, hP⟩
-  have := hP.1
-  have hs := windowLik_support h.toIsWindows (hP.lik_pos h.toIsWindows)
-  let c := P.real (Ioi k) / 2
-  have c0 : 0 ≤ c := div_nonneg measureReal_nonneg zero_le_two
-  let Q : Measure X := P.restrict (Ioi k)ᶜ + ENNReal.ofReal (1 / 2) • P.restrict (Ioi k) + ENNReal.ofReal c • Measure.dirac k
-  have f1 : IsFiniteMeasure (ENNReal.ofReal (1 / 2) • P.restrict (Ioi k)) := Measure.smul_finite _ ENNReal.ofReal_ne_top
-  have f2 : IsFiniteMeasure (ENNReal.ofReal c • Measure.dirac k) := Measure.smul_finite _ ENNReal.ofReal_ne_top
-  have hQ : ∀ A, MeasurableSet A → Q.real A = P.real A - P.real (A ∩ Ioi k) / 2 + if k ∈ A then c else 0 := fun A hA => by
-    have e1 : P.real (A ∩ (Ioi k)ᶜ) = P.real A - P.real (A ∩ Ioi k) := by
-      have := measureReal_inter_add_sdiff (μ := P) (s := A) (hIoi k)
-      rw [← sdiff_eq]; linarith
-    have e2 : (Measure.dirac k).real A = if k ∈ A then 1 else 0 := by
-      rw [measureReal_def, Measure.dirac_apply' _ hA]; by_cases hx : k ∈ A <;> simp [hx]
-    rw [measureReal_add_apply, measureReal_add_apply, measureReal_ennreal_smul_apply, measureReal_ennreal_smul_apply, measureReal_restrict_apply hA, measureReal_restrict_apply hA,
-      ENNReal.toReal_ofReal c0, ENNReal.toReal_ofReal (by norm_num), e1, e2]
-    split_ifs <;> ring
-  have hQp : IsProbabilityMeasure Q := by
-    have hu := hQ univ MeasurableSet.univ
-    rw [univ_inter, ite_eq_left (mem_univ k), probReal_univ (μ := P)] at hu
-    refine ⟨?_⟩
-    rw [← ENNReal.toReal_eq_one_iff]
-    exact hu.trans (by simp only [c]; ring)
-  -- a window that `k` is before has half of its mass, and one that holds `k` all of it
-  have out : ∀ i, k ∉ W i → ∀ A ⊆ W i, MeasurableSet A → Q.real A = P.real A / 2 := fun i hi A hA hAm => by
-    have : A ⊆ Ioi k := fun y hy => not_le.1 fun hyk => hi (h.upper i hyk (hA hy))
-    rw [hQ A hAm, inter_eq_left.2 this, ite_eq_right fun hkA => hi (hA hkA)]; ring
-  have inW : ∀ i, k ∈ W i → Q.real (W i) = P.real (W i) := fun i hi => by
-    have : Ioi k ⊆ W i := fun y hy => h.upper i (le_of_lt hy) hi
-    rw [hQ _ (h.measW i), inter_eq_right.2 this, ite_eq_left hi]; simp only [c]; ring
-  have inS : ∀ i, k ∈ W i → P.real (S i) ≤ Q.real (S i) := fun i hi => by
-    rw [hQ _ (h.measS i)]
-    by_cases hkS : k ∈ S i
-    · rw [ite_eq_left hkS]
-      have := measureReal_mono (μ := P) (inter_subset_right : S i ∩ Ioi k ⊆ Ioi k)
-      simp only [c]; linarith
-    · have : S i ∩ Ioi k = ∅ := eq_empty_iff_forall_notMem.2 fun y hy => by
-        obtain ⟨s, hs', hsk⟩ := hG.2 i hi
-        exact hkS ((h.run i).out hs' hy.1 ⟨hsk, le_of_lt hy.2⟩)
-      rw [this, ite_eq_right hkS]; simp
-  have hQW : ∀ i, 0 < Q.real (W i) := fun i => by
-    by_cases hi : k ∈ W i
-    · rw [inW i hi]; exact hP.2.1 i
-    · rw [out i hi _ Subset.rfl (h.measW i)]; exact half_pos (hP.2.1 i)
-  refine absurd (hP.2.2 Q hQp hQW) (not_le.2 (Finset.prod_lt_prod₀ (fun i _ => ?_) (fun i _ => ?_) ⟨j, Finset.mem_univ j, ?_⟩))
-  · exact Real.rpow_pos_of_pos (div_pos (hs i) (hP.2.1 i)) _
-  · refine Real.rpow_le_rpow (div_nonneg measureReal_nonneg measureReal_nonneg) ?_ (h.n_pos i).le
-    by_cases hi : k ∈ W i
-    · rw [inW i hi]; exact div_le_div_of_nonneg_right (inS i hi) (hP.2.1 i).le
-    · rw [out i hi _ Subset.rfl (h.measW i), out i hi _ (h.sub i) (h.measS i), div_div_div_cancel_right₀ two_ne_zero]
-  · refine Real.rpow_lt_rpow (div_nonneg measureReal_nonneg measureReal_nonneg) ?_ (h.n_pos j)
-    rw [inW j (h.sub j hk)]
-    refine div_lt_div_of_pos_right ?_ (hP.2.1 j)
-    have hd : Disjoint (S j ∩ Ioi k) (S l) := Set.disjoint_left.2 fun y hy hy' => lt_irrefl y (hjl y hy.1 y hy')
-    have h1 := measureReal_union (μ := P) hd (h.measS l)
-    have h2 := measureReal_mono (μ := P) (union_subset inter_subset_right fun t ht => hjl k hk t ht : S j ∩ Ioi k ∪ S l ⊆ Ioi k)
-    rw [hQ _ (h.measS j), ite_eq_left hk]
-    simp only [c]; linarith [hs l]
+lemma watch_eq_exp {row : Row} (hl : 0 ≤ row.l) (h : row.l < row.last) {beta : ℝ} (hb : 0 < beta) :
+    row.watch beta = exp (-row.watchLog beta) := by
+  have hx : 0 < row.last := lt_of_le_of_lt hl h
+  have e : -row.watchLog beta = log row.last * beta + logMass row.span beta - log beta := by
+    unfold Row.watchLog; ring
+  rw [e, exp_sub, exp_add, exp_log hb, ← rpow_def_of_pos hx]
+  unfold Row.watch Row.span
+  split_ifs with h0
+  · simp [logMass, h0, zero_rpow hb.ne']
+  · have hl' : 0 < row.l := lt_of_le_of_ne hl (Ne.symm h0)
+    have hd : 0 < (log row.last - log row.l) * beta :=
+      mul_pos (sub_pos.mpr (log_lt_log hl' h)) hb
+    have : exp (-((log row.last - log row.l) * beta)) < 1 := by rw [exp_lt_one_iff]; linarith
+    simp only [logMass]
+    rw [exp_log (by linarith), mul_sub, mul_one, rpow_def_of_pos hx, ← exp_add,
+      rpow_def_of_pos hl']
+    congr 3; ring
 
-/-- **Theorem 10.** With windows that are open on one side there is no best answer exactly when some gap lies in the support of a row that is wholly before the support of another. -/
-theorem late_no_best_iff [Nonempty ι] (h : IsLate S W n) (hIoi : ∀ k : X, MeasurableSet (Ioi k)) :
-    (¬ ∃ P, WindowBest S W n P) ↔ ∃ k j l, Gap S W k ∧ k ∈ S j ∧ ∀ s ∈ S j, ∀ t ∈ S l, s < t := by
-  constructor
-  · intro hno
-    by_contra hc
-    obtain ⟨T, hT⟩ := exists_pieces S W
-    obtain ⟨_, he⟩ := late_pieces h (fun k j l h1 h2 h3 => hc ⟨k, j, l, h1, h2, h3⟩) hT
-    obtain ⟨p, _, hp, -⟩ := he (fun _ => 0) (fun _ => le_rfl) fun _ => one_pos
-    obtain ⟨P, hP, -⟩ := hp.measure h.toIsWindows hT
-    exact hno ⟨P, hP⟩
-  · rintro ⟨k, j, l, h1, h2, h3⟩; exact no_best_of_gap h hIoi h1 h2 h3
+lemma watchLog_falls {row : Row} (hl : 0 ≤ row.l) (h : row.l < row.last) :
+    Falls True row.watchLog := falls_exact _ _ (Row.span_pos hl h)
 
-/-- **Theorem 10**, last sentence. If there are gaps, and none of that kind, there are two best answers, with all their mass at points of the supports, that differ in the chance to live to the entry of some row. -/
-theorem late_not_unique (h : IsLate S W n) (hgap : ∀ k j l, Gap S W k → k ∈ S j → ¬ ∀ s ∈ S j, ∀ t ∈ S l, s < t) {k : X} (hG : Gap S W k) (hk : ∃ i, k ∈ S i) :
-    ∃ P Q, WindowBest S W n P ∧ WindowBest S W n Q ∧ P.real (⋃ i, S i) = 1 ∧ Q.real (⋃ i, S i) = 1 ∧ ∃ i, P.real (W i) ≠ Q.real (W i) := by
-  classical
-  have : Nonempty ι := ⟨hk.choose⟩
-  obtain ⟨T, hT, hkT⟩ := exists_pieces_with (S := S) (W := W) hk
-  obtain ⟨e, he⟩ := late_pieces h hgap hT
-  obtain ⟨p, u, hp, p1, pW, pl, pg, pn⟩ := he (fun _ => 0) (fun _ => le_rfl) fun _ => one_pos
-  obtain ⟨q, v, hq, q1, qW, ql, qg, qn⟩ := he (fun y => if y = ⟨k, hkT⟩ then 1 / 2 else 0) (fun _ => by split_ifs <;> norm_num) fun _ => by split_ifs <;> norm_num
-  obtain ⟨P, hP, mP⟩ := hp.measure h.toIsWindows hT
-  obtain ⟨Q, hQ, mQ⟩ := hq.measure h.toIsWindows hT
-  have full : ∀ r : T → ℝ, massOf r {y : T | (y : X) ∈ ⋃ i, S i} = ∑ y, r y := fun r => Finset.sum_congr rfl fun y _ => ite_eq_left (mem_iUnion.2 (hT.inside y y.2))
-  have hm := MeasurableSet.iUnion h.measS
-  refine ⟨P, Q, hP, hQ, by rw [mP _ hm, full, p1]; norm_num, by rw [mQ _ hm, full, q1]; norm_num, ?_⟩
-  obtain ⟨i, hi⟩ := hG.1
-  refine ⟨i, ?_⟩
-  -- `k` is a gap among the points of `T` too
-  have hGT : Gap (on T S) (on T W) ⟨k, hkT⟩ := ⟨⟨i, hi⟩, fun r hr => by
-    by_cases hkr : k ∈ S r
-    · exact ⟨⟨k, hkT⟩, hkr, le_rfl⟩
-    · obtain ⟨s, hs, hsk⟩ := hG.2 r hr
-      obtain ⟨z, hz⟩ := on_nonempty h.toIsWindows hT r
-      refine ⟨z, hz, ?_⟩
-      by_contra hzk
-      exact hkr ((h.run r).out hs hz ⟨hsk, (not_le.1 hzk).le⟩)⟩
-  have eP : P.real (W i) = past u (on T W i) := by rw [mP _ (h.measW i), p1, inv_one, one_mul]; exact pW i
-  have eQ : Q.real (W i) = past v (on T W i) := by rw [mQ _ (h.measW i), q1, inv_one, one_mul]; exact qW i
-  have hmem : (⟨k, hkT⟩ : T) ∈ Finset.univ.filter (· ∉ on T W i) := Finset.mem_filter.2 ⟨Finset.mem_univ _, hi⟩
-  have hrest : ∏ y ∈ (Finset.univ.filter (· ∉ on T W i)).erase ⟨k, hkT⟩, (1 - v y) = ∏ y ∈ (Finset.univ.filter (· ∉ on T W i)).erase ⟨k, hkT⟩, (1 - u y) := by
-    refine Finset.prod_congr rfl fun y hy => ?_
-    obtain ⟨hyk, hy⟩ := Finset.mem_erase.1 hy
-    have hy := (Finset.mem_filter.1 hy).2
-    by_cases hGy : Gap (on T S) (on T W) y
-    · rw [pg i y hy hGy, qg i y hy hGy, ite_eq_right hyk]
-    · rw [pn i y hy hGy, qn i y hy hGy]
-  have hpos : 0 < ∏ y ∈ (Finset.univ.filter (· ∉ on T W i)).erase ⟨k, hkT⟩, (1 - u y) :=
-    Finset.prod_pos fun y hy => sub_pos.2 (pl i y (Finset.mem_filter.1 (Finset.mem_of_mem_erase hy)).2)
-  rw [eP, eQ, past, past, ← Finset.mul_prod_erase _ _ hmem, ← Finset.mul_prod_erase _ _ hmem, hrest, pg i _ hi hGT, qg i _ hi hGT, ite_eq_left rfl]
-  intro hne
+lemma watch_nonneg {row : Row} (hl : 0 ≤ row.l) (h : row.l ≤ row.last) {beta : ℝ} (hb : 0 < beta) :
+    0 ≤ row.watch beta :=
+  div_nonneg (sub_nonneg.mpr (rpow_le_rpow hl h hb.le)) hb.le
+
+lemma watch_pos {row : Row} (hl : 0 ≤ row.l) (h : row.l < row.last) {beta : ℝ} (hb : 0 < beta) :
+    0 < row.watch beta := by rw [watch_eq_exp hl h hb]; exact exp_pos _
+
+/-- Measured in an age `t` that is not before the end, the watch falls as the shape grows. -/
+lemma watch_gather {row : Row} (hl : 0 ≤ row.l) (hlt : row.l < row.last) {t : ℝ} (hxt : row.last ≤ t)
+    {b b' : ℝ} (hb : 0 < b) (hbb : b < b') :
+    row.watch b' * exp (-(b' * log t)) < row.watch b * exp (-(b * log t)) := by
+  have hb' : 0 < b' := hb.trans hbb
+  have hx : 0 < row.last := lt_of_le_of_lt hl hlt
+  have hxt : log row.last ≤ log t := log_le_log hx hxt
+  have hd' := Row.span_pos hl hlt
+  have key : StrictMonoOn (fun r => row.watchLog r + r * log t) (Ioi 0) := by
+    have der : ∀ r : ℝ, 0 < r → HasDerivAt (fun r => row.watchLog r + r * log t)
+        (r⁻¹ + (-log row.last - massSlope row.span r) + log t) r := by
+      intro r hr
+      have h0 : HasDerivAt (fun r : ℝ => -log row.last * r) (-log row.last) r := by
+        simpa using (hasDerivAt_id r).const_mul (-log row.last)
+      have h1 : HasDerivAt (fun r : ℝ => r * log t) (log t) r := by
+        simpa using (hasDerivAt_id r).mul_const (log t)
+      exact (((hasDerivAt_log hr.ne').add_const 0).add
+        (h0.sub (hasDeriv_mass hd' hr).1)).add h1
+    apply strictMonoOn_of_deriv_pos (convex_Ioi 0)
+    · exact fun r hr => (der r hr).continuousAt.continuousWithinAt
+    · intro r hr
+      rw [interior_Ioi] at hr
+      have hr : 0 < r := hr
+      rw [(der r hr).deriv]
+      have : massSlope row.span r < r⁻¹ := by
+        revert hd'
+        generalize row.span = d
+        intro hd'
+        induction d with
+        | top => show (0:ℝ) < r⁻¹; positivity
+        | coe d =>
+          have hd0 : 0 < d := WithTop.coe_pos.mp hd'
+          have h2 := add_one_lt_exp (mul_pos hd0 hr).ne'
+          show d / (exp (d * r) - 1) < r⁻¹
+          rw [inv_eq_one_div, div_lt_div_iff₀ (by nlinarith [mul_pos hd0 hr]) hr]
+          linarith
+      linarith
+  have k := key hb hb' hbb
+  simp only at k
+  rw [watch_eq_exp hl hlt hb, watch_eq_exp hl hlt hb', ← exp_add, ← exp_add]
+  refine exp_lt_exp.mpr ?_
   linarith
 
-end Measures
+lemma row_followed_mean {row : Row} (h : row.Legal) (hf : row.Followed) {s0 g0 s1 g1 a b : ℝ}
+    (h0 : 0 < s0) (h1 : 0 < s1) (hne : (s0, g0) ≠ (s1, g1)) (ha : 0 < a) (hb : 0 < b)
+    (hab : a + b = 1) :
+    a * row.logLik (scaleOf (s0, g0)) s0 + b * row.logLik (scaleOf (s1, g1)) s1 ≤
+        row.logLik (scaleOf (a * s0 + b * s1, a * g0 + b * g1)) (a * s0 + b * s1) ∧
+      (row.Says → a * row.logLik (scaleOf (s0, g0)) s0 + b * row.logLik (scaleOf (s1, g1)) s1 <
+        row.logLik (scaleOf (a * s0 + b * s1, a * g0 + b * g1)) (a * s0 + b * s1)) := by
+  obtain ⟨hn, hl, hlx, hs, -, -⟩ := Row.ages h hf
+  have hm : 0 < a * s0 + b * s1 := by positivity
+  rw [row_followed h hf (p := (s0, g0)) h0, row_followed h hf (p := (s1, g1)) h1,
+    row_followed h hf (p := (a * s0 + b * s1, a * g0 + b * g1)) hm]
+  simp only
+  have line : a * (row.failed * (g0 + s0 * log row.last - log row.last)) +
+      b * (row.failed * (g1 + s1 * log row.last - log row.last)) =
+      row.failed * (a * g0 + b * g1 + (a * s0 + b * s1) * log row.last - log row.last) := by
+    have : b = 1 - a := by linarith
+    subst this; ring
+  have strict : row.l < row.last → exp (a * g0 + b * g1) * row.watch (a * s0 + b * s1) <
+      a * (exp g0 * row.watch s0) + b * (exp g1 * row.watch s1) := by
+    intro hlt
+    rw [watch_eq_exp hl hlt h0, watch_eq_exp hl hlt h1, watch_eq_exp hl hlt hm, ← exp_add, ← exp_add,
+      ← exp_add]
+    have hc := (watchLog_falls hl hlt).strict trivial
+    by_cases hss : s0 = s1
+    · have hg : g0 ≠ g1 := fun hg => hne (Prod.ext hss hg)
+      subst hss
+      have e : a * s0 + b * s0 = s0 := by rw [← add_mul, hab, one_mul]
+      have := strictConvexOn_exp.2 (mem_univ (g0 + -row.watchLog s0))
+        (mem_univ (g1 + -row.watchLog s0)) (fun h => hg (add_right_cancel h)) ha hb hab
+      simp only [smul_eq_mul] at this
+      rw [e]
+      convert this using 2
+      have : b = 1 - a := by linarith
+      subst this; ring
+    · have k := hc.2 h0 h1 hss ha hb hab
+      simp only [smul_eq_mul] at k
+      have k2 := convexOn_exp.2 (mem_univ (g0 + -row.watchLog s0))
+        (mem_univ (g1 + -row.watchLog s1)) ha.le hb.le hab
+      simp only [smul_eq_mul] at k2
+      refine lt_of_lt_of_le (exp_lt_exp.mpr ?_) k2
+      linarith
+  have weak : exp (a * g0 + b * g1) * row.watch (a * s0 + b * s1) ≤
+      a * (exp g0 * row.watch s0) + b * (exp g1 * row.watch s1) := by
+    rcases hlx.eq_or_lt with h' | h'
+    · simp [Row.watch, h']
+    · exact (strict h').le
+  constructor
+  · nlinarith [mul_le_mul_of_nonneg_left weak hn.le]
+  · intro hS
+    nlinarith [mul_lt_mul_of_pos_left (strict (hs.mp hS)) hn]
 
-end Surpyval.NP
+lemma one_says {rows : List Row} (h : ∀ row ∈ rows, row.Legal) (hf : ∀ row ∈ rows, row.Followed)
+    (hd : ∃ row ∈ rows, ∃ x, row.seen = .failedAt x) : ∃ row ∈ rows, 0 < row.failed ∧ row.Says := by
+  obtain ⟨row, hrow, x, hx⟩ := hd
+  have hn : 0 < row.failed := by simp only [Row.failed, hx]; exact (h row hrow).1
+  exact ⟨row, hrow, hn, (Row.ages (h row hrow) (hf row hrow)).2.2.2.2.2 hn⟩
 
-#print axioms Surpyval.NP.late_no_best_iff
-#print axioms Surpyval.NP.late_not_unique
+/-- **Strictly concave in both parameters at once**, in `beta` and the log of `beta * alpha ^ (-beta)`. -/
+theorem strict_followed {rows : List Row} (h : ∀ row ∈ rows, row.Legal)
+    (hf : ∀ row ∈ rows, row.Followed) (hd : ∃ row ∈ rows, ∃ x, row.seen = .failedAt x) :
+    StrictConcaveOn ℝ {p : ℝ × ℝ | 0 < p.1} (fun p => logLik rows (scaleOf p) p.1) := by
+  refine ⟨?_, ?_⟩
+  · exact (convex_Ioi (0:ℝ)).is_linear_preimage (IsLinearMap.mk (fun _ _ => rfl) fun _ _ => rfl)
+  · rintro ⟨s0, g0⟩ h0 ⟨s1, g1⟩ h1 hne a b ha hb hab
+    obtain ⟨row, hrow, -, hs⟩ := one_says h hf hd
+    have e : (rows.map fun row => a * row.logLik (scaleOf (s0, g0)) s0 +
+        b * row.logLik (scaleOf (s1, g1)) s1).sum =
+        a * logLik rows (scaleOf (s0, g0)) s0 + b * logLik rows (scaleOf (s1, g1)) s1 := by
+      rw [List.sum_map_add, List.sum_map_mul_left, List.sum_map_mul_left]; rfl
+    show a * logLik rows (scaleOf (s0, g0)) s0 + b * logLik rows (scaleOf (s1, g1)) s1 < _
+    rw [← e]
+    exact List.sum_lt_sum _ _
+      (fun row hrow => (row_followed_mean (h row hrow) (hf row hrow) h0 h1 hne ha hb hab).1)
+      ⟨row, hrow, (row_followed_mean (h row hrow) (hf row hrow) h0 h1 hne ha hb hab).2 hs⟩
+
+/-- **A top is the best answer, and strictly better than every other Weibull.** -/
+theorem top_is_best_followed {rows : List Row} (h : ∀ row ∈ rows, row.Legal)
+    (hf : ∀ row ∈ rows, row.Followed) (hd : ∃ row ∈ rows, ∃ x, row.seen = .failedAt x)
+    {alpha beta : ℝ} (ht : IsTop rows alpha beta) :
+    ∀ a b : ℝ, 0 < a → 0 < b → (a, b) ≠ (alpha, beta) → logLik rows a b < logLik rows alpha beta :=
+  top_is_best_of_chart (strict_followed h hf hd) scaleOf_continuous scaleOf_chart ht
+
+/-- **One peak at most.** Two tops are the same point. -/
+theorem one_top_followed {rows : List Row} (h : ∀ row ∈ rows, row.Legal)
+    (hf : ∀ row ∈ rows, row.Followed) (hd : ∃ row ∈ rows, ∃ x, row.seen = .failedAt x)
+    {a b a' b' : ℝ} (ht : IsTop rows a b) (ht' : IsTop rows a' b') : a = a' ∧ b = b' := by
+  by_contra hne
+  have hne : (a, b) ≠ (a', b') := fun e => hne (Prod.mk.inj e)
+  exact lt_asymm (top_is_best_followed h hf hd ht' a b ht.1 ht.2.1 hne)
+    (top_is_best_followed h hf hd ht a' b' ht'.1 ht'.2.1 hne.symm)
+
+/-! ## The best scale at each shape is taken out -/
+
+/-- the cumulative hazard of all units while they were watched, for `beta * alpha ^ (-beta) = 1` -/
+noncomputable def total (rows : List Row) (beta : ℝ) : ℝ :=
+  (rows.map fun row => row.n * row.watch beta).sum
+
+/-- the same with the age measured in the mean log age `m` of the failures; the best shape makes this the
+lowest -/
+noncomputable def scaled (rows : List Row) (m beta : ℝ) : ℝ := total rows beta * exp (-(beta * m))
+
+lemma failedWeight_pos {rows : List Row} (h : ∀ row ∈ rows, row.Legal)
+    (hf : ∀ row ∈ rows, row.Followed) (hd : ∃ row ∈ rows, ∃ x, row.seen = .failedAt x) :
+    0 < failedWeight rows := by
+  obtain ⟨row, hrow, hn, -⟩ := one_says h hf hd
+  have := List.sum_lt_sum (l := rows) (fun _ => (0:ℝ)) Row.failed
+    (fun row hrow => (Row.ages (h row hrow) (hf row hrow)).2.2.2.2.1) ⟨row, hrow, hn⟩
+  simpa [failedWeight] using this
+
+lemma total_pos {rows : List Row} (h : ∀ row ∈ rows, row.Legal)
+    (hf : ∀ row ∈ rows, row.Followed) (hd : ∃ row ∈ rows, ∃ x, row.seen = .failedAt x) {beta : ℝ}
+    (hb : 0 < beta) : 0 < total rows beta := by
+  obtain ⟨row, hrow, -, hs⟩ := one_says h hf hd
+  have := List.sum_lt_sum (l := rows) (fun _ => (0:ℝ)) (fun row => row.n * row.watch beta)
+    (fun row hrow => by
+      obtain ⟨hn, hl, hlx, -⟩ := Row.ages (h row hrow) (hf row hrow)
+      exact mul_nonneg hn.le (watch_nonneg hl hlx hb)) ⟨row, hrow, by
+      obtain ⟨hn, hl, hlx, hs', -⟩ := Row.ages (h row hrow) (hf row hrow)
+      exact mul_pos hn (watch_pos hl (hs'.mp hs) hb)⟩
+  simpa [total] using this
+
+lemma sum_followed {rows : List Row} (h : ∀ row ∈ rows, row.Legal)
+    (hf : ∀ row ∈ rows, row.Followed) (hD : failedWeight rows ≠ 0) {beta : ℝ} (g : ℝ) (hb : 0 < beta) :
+    logLik rows (scaleOf (beta, g)) beta =
+      failedWeight rows * (g + beta * meanLogAge rows - meanLogAge rows) -
+        exp g * total rows beta := by
+  have e : failedWeight rows * meanLogAge rows =
+      (rows.map fun row => row.failed * log row.last).sum := by
+    unfold meanLogAge; field_simp
+  have e2 : failedWeight rows * (g + beta * meanLogAge rows - meanLogAge rows) =
+      failedWeight rows * g + (beta - 1) * (failedWeight rows * meanLogAge rows) := by ring
+  rw [e2, e]
+  clear e e2 hD
+  unfold logLik failedWeight total
+  induction rows with
+  | nil => simp
+  | cons row rows ih =>
+    have ih := ih (fun r hr => h r (List.mem_cons_of_mem _ hr))
+      (fun r hr => hf r (List.mem_cons_of_mem _ hr))
+    have h1 := row_followed (h row List.mem_cons_self) (hf row List.mem_cons_self)
+      (p := (beta, g)) hb
+    simp only [List.map_cons, List.sum_cons]
+    simp only at h1
+    rw [ih, h1]; ring
+
+/-- the highest value at the shape `beta` -/
+noncomputable def ridge (rows : List Row) (beta : ℝ) : ℝ :=
+  failedWeight rows * (log (failedWeight rows) - log (scaled rows (meanLogAge rows) beta) -
+    meanLogAge rows - 1)
+
+section
+variable {rows : List Row} (h : ∀ row ∈ rows, row.Legal) (hf : ∀ row ∈ rows, row.Followed)
+  (hd : ∃ row ∈ rows, ∃ x, row.seen = .failedAt x)
+include h hf hd
+
+lemma log_scaled {beta : ℝ} (hb : 0 < beta) (m : ℝ) :
+    log (scaled rows m beta) = log (total rows beta) - beta * m := by
+  unfold scaled
+  rw [log_mul (total_pos h hf hd hb).ne' (exp_ne_zero _), log_exp]; ring
+
+lemma le_ridge {beta : ℝ} (hb : 0 < beta) (g : ℝ) :
+    logLik rows (scaleOf (beta, g)) beta ≤ ridge rows beta := by
+  have hD := failedWeight_pos h hf hd
+  have hT := total_pos h hf hd hb
+  rw [sum_followed h hf hD.ne' g hb, ridge, log_scaled h hf hd hb]
+  have k := log_le_sub_one_of_pos (x := exp g * total rows beta / failedWeight rows) (by positivity)
+  rw [log_div (by positivity) hD.ne', log_mul (exp_ne_zero _) hT.ne', log_exp] at k
+  have k2 := mul_le_mul_of_nonneg_left k hD.le
+  have k3 : failedWeight rows * (exp g * total rows beta / failedWeight rows - 1) =
+      exp g * total rows beta - failedWeight rows := by field_simp
+  rw [k3] at k2
+  linarith
+
+lemma eq_ridge {beta : ℝ} (hb : 0 < beta) :
+    logLik rows (scaleOf (beta, log (failedWeight rows / total rows beta))) beta =
+      ridge rows beta := by
+  have hD := failedWeight_pos h hf hd
+  have hT := total_pos h hf hd hb
+  rw [sum_followed h hf hD.ne' _ hb, ridge, log_scaled h hf hd hb, exp_log (by positivity),
+    log_div hD.ne' hT.ne', div_mul_cancel₀ _ hT.ne']
+  ring
+
+lemma scaled_pos {beta : ℝ} (hb : 0 < beta) (m : ℝ) : 0 < scaled rows m beta :=
+  mul_pos (total_pos h hf hd hb) (exp_pos _)
+
+lemma ridge_le_iff {b b' : ℝ} (hb : 0 < b) (hb' : 0 < b') :
+    ridge rows b' ≤ ridge rows b ↔
+      scaled rows (meanLogAge rows) b ≤ scaled rows (meanLogAge rows) b' := by
+  have hD := failedWeight_pos h hf hd
+  rw [← log_le_log_iff (scaled_pos h hf hd hb _) (scaled_pos h hf hd hb' _)]
+  unfold ridge
+  rw [mul_le_mul_iff_right₀ hD]
+  constructor <;> intro k <;> linarith
+
+/-- There is a best answer exactly if `scaled` has a lowest value over the shapes. -/
+lemma best_iff_lowest : (∃ a b, IsBest rows a b) ↔ ∃ b, 0 < b ∧ ∀ b', 0 < b' →
+    scaled rows (meanLogAge rows) b ≤ scaled rows (meanLogAge rows) b' := by
+  constructor
+  · rintro ⟨a, b, ha, hb, hbest⟩
+    refine ⟨b, hb, fun b' hb' => (ridge_le_iff h hf hd hb hb').mp ?_⟩
+    rw [← eq_ridge h hf hd hb']
+    refine (hbest _ _ (scaleOf_pos (p := (b', _)) hb') hb').trans ?_
+    have := le_ridge h hf hd hb (log (b * a ^ (-b)))
+    rwa [scaleOf_chart a b ha hb] at this
+  · rintro ⟨b, hb, hlow⟩
+    refine ⟨_, b, scaleOf_pos (p := (b, log (failedWeight rows / total rows b))) hb, hb,
+      fun a' b' ha' hb' => ?_⟩
+    rw [eq_ridge h hf hd hb, ← scaleOf_chart a' b' ha' hb']
+    exact (le_ridge h hf hd hb' _).trans ((ridge_le_iff h hf hd hb hb').mpr (hlow b' hb'))
+
+/-! ## If one age explains every row -/
+
+lemma none_if_explained (he : OneAgeExplains rows) : ¬∃ a b, IsBest rows a b := by
+  obtain ⟨t, ht, he⟩ := he
+  have hD := failedWeight_pos h hf hd
+  -- every failure is at `t`, and no unit is watched for longer
+  have at_t : ∀ row ∈ rows, row.failed * log row.last = row.failed * log t := by
+    intro row hrow
+    have h1 := he row hrow
+    obtain ⟨hr, x, hx | hx⟩ := hf row hrow
+    · simp only [Row.ExplainedBy, hx, hr] at h1
+      have : x = t := le_antisymm h1.1 (h1.2 (WithTop.coe_lt_top x))
+      simp [Row.last, hx, this]
+    · simp [Row.failed, hx]
+  have to_t : ∀ row ∈ rows, row.Says → row.last ≤ t := by
+    intro row hrow hs
+    have h1 := he row hrow
+    obtain ⟨hr, x, hx | hx⟩ := hf row hrow
+    · simp only [Row.ExplainedBy, hx] at h1; simpa [Row.last, hx] using h1.1
+    · simp only [Row.ExplainedBy, hx] at h1
+      simp only [Row.Says, hx] at hs
+      simpa [Row.last, hx] using h1 hs
+  have hm : meanLogAge rows = log t := by
+    unfold meanLogAge
+    rw [List.map_congr_left at_t, List.sum_map_mul_right]
+    exact mul_div_cancel_left₀ _ hD.ne'
+  -- so `scaled` falls for ever
+  have falls : StrictAntiOn (scaled rows (log t)) (Ioi 0) := by
+    intro b hb b' hb' hbb
+    have hb : 0 < b := hb
+    have hb' : 0 < b' := hb'
+    have row_falls : ∀ row ∈ rows, row.Says →
+        row.n * row.watch b' * exp (-(b' * log t)) < row.n * row.watch b * exp (-(b * log t)) := by
+      intro row hrow hs
+      obtain ⟨hn, hl, hlx, hs', -⟩ := Row.ages (h row hrow) (hf row hrow)
+      have hlt := hs'.mp hs
+      rw [mul_assoc, mul_assoc]
+      exact mul_lt_mul_of_pos_left (watch_gather hl hlt (to_t row hrow hs) hb hbb) hn
+    unfold scaled total
+    rw [← List.sum_map_mul_right, ← List.sum_map_mul_right]
+    obtain ⟨row, hrow, -, hs⟩ := one_says h hf hd
+    refine List.sum_lt_sum _ _ ?_ ⟨row, hrow, row_falls row hrow hs⟩
+    intro row hrow
+    by_cases hs : row.Says
+    · exact (row_falls row hrow hs).le
+    · obtain ⟨hn, hl, hlx, hs', -⟩ := Row.ages (h row hrow) (hf row hrow)
+      have e : row.l = row.last := le_antisymm hlx (not_lt.mp fun h' => hs (hs'.mpr h'))
+      simp [Row.watch, e]
+  rw [best_iff_lowest h hf hd]
+  rintro ⟨b, hb, hlow⟩
+  rw [hm] at hlow
+  have := falls (show (0:ℝ) < b from hb) (show (0:ℝ) < b + 1 by linarith) (lt_add_one b)
+  exact absurd (hlow (b + 1) (by linarith)) (not_le.mpr this)
+
+/-! ## If none does -/
+
+omit hd in
+/-- One unit's share is no more than the total. -/
+lemma one_le_total {row : Row} (hrow : row ∈ rows) {b : ℝ} (hb : 0 < b) :
+    row.n * row.watch b ≤ total rows b := by
+  unfold total
+  refine List.single_le_sum ?_ _ (List.mem_map_of_mem hrow)
+  intro y hy
+  obtain ⟨row', hrow', rfl⟩ := List.mem_map.mp hy
+  obtain ⟨hn, hl, hlx, -⟩ := Row.ages (h row' hrow') (hf row' hrow')
+  exact mul_nonneg hn.le (watch_nonneg hl hlx hb)
+
+/-- Some unit was watched to a log age later than the mean of the failures. -/
+lemma watched_later (hn : ¬OneAgeExplains rows) :
+    ∃ row ∈ rows, row.Says ∧ meanLogAge rows < log row.last := by
+  have hD := failedWeight_pos h hf hd
+  obtain ⟨row0, hrow0, -, hs0⟩ := one_says h hf hd
+  obtain ⟨top, ⟨htop, hstop⟩, hmax⟩ := Set.exists_max_image {row | row ∈ rows ∧ row.Says} Row.last
+    ((List.finite_toSet rows).subset fun _ h => h.1) ⟨row0, hrow0, hs0⟩
+  obtain ⟨-, hl, -, hs', -⟩ := Row.ages (h top htop) (hf top htop)
+  have ht : 0 < top.last := lt_of_le_of_lt hl (hs'.mp hstop)
+  refine ⟨top, htop, hstop, ?_⟩
+  have : ∃ row ∈ rows, ¬row.ExplainedBy top.last := by
+    by_contra hc
+    push Not at hc
+    exact hn ⟨top.last, ht, hc⟩
+  obtain ⟨row, hrow, hr⟩ := this
+  have early : 0 < row.failed ∧ 0 < row.last ∧ row.last < top.last := by
+    have hl' := h row hrow
+    obtain ⟨hr', x, hx | hx⟩ := hf row hrow
+    · have hs : row.Says := by simp [Row.Says, hx]
+      have h1 := hmax row ⟨hrow, hs⟩
+      have hl2 : row.l < x := by have := hl'.2.2; simp only [hx] at this; exact this.1
+      simp only [Row.ExplainedBy, hx, hr', not_and] at hr
+      simp only [Row.last, hx] at h1 ⊢
+      refine ⟨by simp only [Row.failed, hx]; exact hl'.1, lt_of_le_of_lt hl'.2.1 hl2, ?_⟩
+      by_contra hc
+      exact hr h1 fun _ => not_lt.mp hc
+    · simp only [Row.ExplainedBy, hx] at hr
+      push Not at hr
+      have hs : row.Says := by simp only [Row.Says, hx]; exact hr.1
+      have h1 := hmax row ⟨hrow, hs⟩
+      simp only [Row.last, hx] at h1
+      exact absurd h1 (not_le.mpr hr.2)
+  have k : (rows.map fun row => row.failed * log row.last).sum <
+      (rows.map fun row => row.failed * log top.last).sum := by
+    refine List.sum_lt_sum _ _ ?_
+      ⟨row, hrow, mul_lt_mul_of_pos_left (log_lt_log early.2.1 early.2.2) early.1⟩
+    intro row hrow
+    obtain ⟨-, hl, -, hs', hf0, hfs⟩ := Row.ages (h row hrow) (hf row hrow)
+    rcases hf0.eq_or_lt with h0 | h0
+    · rw [← h0]; simp
+    · exact mul_le_mul_of_nonneg_left (log_le_log (lt_of_le_of_lt hl (hs'.mp (hfs h0)))
+        (hmax row ⟨hrow, hfs h0⟩)) hf0
+  rw [List.sum_map_mul_right] at k
+  unfold meanLogAge
+  rw [div_lt_iff₀ hD, mul_comm]
+  exact k
+
+/-- Far out `scaled` is as large as one likes. -/
+lemma large_far_out (hn : ¬OneAgeExplains rows) (K : ℝ) :
+    ∃ q, 0 < q ∧ ∀ b, q < b → K < scaled rows (meanLogAge rows) b := by
+  obtain ⟨row, hrow, hs, hlt⟩ := watched_later h hf hd hn
+  obtain ⟨hw, hl, -, hs', -⟩ := Row.ages (h row hrow) (hf row hrow)
+  have hlx := hs'.mp hs
+  have hx : 0 < row.last := lt_of_le_of_lt hl hlx
+  set m := meanLogAge rows
+  set d := log row.last - m with hd'
+  have hd0 : 0 < d := sub_pos.mpr hlt
+  set c := 1 - row.l / row.last with hc
+  have hc0 : 0 < c := by rw [hc, sub_pos, div_lt_one hx]; exact hlx
+  set k := row.n * c * (d ^ 2 / 2) with hk
+  have hk0 : 0 < k := by positivity
+  refine ⟨max 1 (|K| / k), lt_of_lt_of_le one_pos (le_max_left _ _), fun b hb => ?_⟩
+  have hb1 : 1 < b := lt_of_le_of_lt (le_max_left _ _) hb
+  have hb0 : 0 < b := by linarith
+  have hbK : |K| < k * b := by
+    have := lt_of_le_of_lt (le_max_right _ _) hb
+    rw [div_lt_iff₀ hk0] at this; linarith
+  have e1 : row.last ^ b - row.l ^ b = row.last ^ b * (1 - (row.l / row.last) ^ b) := by
+    rw [div_rpow hl hx.le]
+    have := (rpow_pos_of_pos hx b).ne'
+    field_simp
+  have e2 : (row.l / row.last) ^ b ≤ row.l / row.last := by
+    have := rpow_le_rpow_of_exponent_ge' (div_nonneg hl hx.le) ((div_le_one hx).mpr hlx.le)
+      zero_le_one hb1.le
+    rwa [rpow_one] at this
+  have e3 : (d * b) ^ 2 / 2 ≤ exp (d * b) := by
+    have := quadratic_le_exp_of_nonneg (x := d * b) (by positivity)
+    nlinarith [mul_pos hd0 hb0]
+  have e4 : row.last ^ b * exp (-(b * m)) = exp (d * b) := by
+    rw [rpow_def_of_pos hx, ← exp_add]; congr 1; rw [hd']; ring
+  calc K ≤ |K| := le_abs_self K
+    _ < k * b := hbK
+    _ = row.n * (((d * b) ^ 2 / 2) * c / b) := by rw [hk]; field_simp
+    _ ≤ row.n * (exp (d * b) * (1 - (row.l / row.last) ^ b) / b) := by
+        gcongr
+        rw [hc]; linarith
+    _ = row.n * row.watch b * exp (-(b * m)) := by
+        have e5 : row.watch b = row.last ^ b * (1 - (row.l / row.last) ^ b) / b := by
+          rw [← e1]; rfl
+        rw [← e4, e5]; ring
+    _ ≤ scaled rows m b := by
+        unfold scaled
+        exact mul_le_mul_of_nonneg_right (one_le_total h hf hrow hb0) (exp_pos _).le
+
+omit hd in
+lemma scaled_continuous (m : ℝ) : ContinuousOn (scaled rows m) (Ioi 0) := by
+  unfold scaled total
+  refine ContinuousOn.mul ?_ (by fun_prop)
+  apply continuousOn_list_sum
+  intro row hrow
+  obtain ⟨-, hl, hlx, -⟩ := Row.ages (h row hrow) (hf row hrow)
+  have hw : ContinuousOn row.watch (Ioi 0) := by
+    intro b hb
+    have hb : 0 < b := hb
+    exact (((continuousAt_const.rpow continuousAt_id (Or.inr hb)).sub
+      (continuousAt_const.rpow continuousAt_id (Or.inr hb))).div continuousAt_id
+        hb.ne').continuousWithinAt
+  exact continuousOn_const.mul hw
+
+/-- If near 0 `scaled` is no lower than somewhere, it has a lowest value. -/
+lemma lowest_of_ends (hn : ¬OneAgeExplains rows) {b1 p : ℝ} (hb1 : 0 < b1) (hp : 0 < p)
+    (near : ∀ b, 0 < b → b < p →
+      scaled rows (meanLogAge rows) b1 ≤ scaled rows (meanLogAge rows) b) :
+    ∃ a b, IsBest rows a b := by
+  rw [best_iff_lowest h hf hd]
+  obtain ⟨q, hq, far⟩ := large_far_out h hf hd hn (scaled rows (meanLogAge rows) b1)
+  set lo := min p b1
+  set hi := max q b1
+  have hlo : 0 < lo := lt_min hp hb1
+  have hmem : b1 ∈ Icc lo hi := ⟨min_le_right _ _, le_max_right _ _⟩
+  obtain ⟨b, hbm, hmin⟩ := isCompact_Icc.exists_isMinOn ⟨b1, hmem⟩
+    ((scaled_continuous h hf (meanLogAge rows)).mono fun b hb => lt_of_lt_of_le hlo hb.1)
+  refine ⟨b, lt_of_lt_of_le hlo hbm.1, fun b' hb' => ?_⟩
+  have h1 : scaled rows (meanLogAge rows) b ≤ scaled rows (meanLogAge rows) b1 := hmin hmem
+  by_cases c1 : b' < lo
+  · exact h1.trans (near b' hb' (lt_of_lt_of_le c1 (min_le_left _ _)))
+  · by_cases c2 : hi < b'
+    · exact h1.trans (far b' (lt_of_le_of_lt (le_max_left _ _) c2)).le
+    · exact hmin ⟨not_lt.mp c1, not_lt.mp c2⟩
+
+/-- **Some unit was watched from the start.** Then there is a best answer exactly if no one age explains
+every row. -/
+theorem best_iff_from_start (hs : SomeFromStart rows) :
+    (∃ a b, IsBest rows a b) ↔ ¬OneAgeExplains rows := by
+  refine ⟨fun hb he => none_if_explained h hf hd he hb, fun hn => ?_⟩
+  obtain ⟨row, hrow, hs, hl0⟩ := hs
+  obtain ⟨hw, hl, -, hs', -⟩ := Row.ages (h row hrow) (hf row hrow)
+  have hx : 0 < row.last := lt_of_le_of_lt hl (hs'.mp hs)
+  set m := meanLogAge rows
+  set K := scaled rows m 1 with hK
+  have hK0 : 0 < K := scaled_pos h hf hd one_pos m
+  set c := row.n * exp (-|log row.last - m|) with hc
+  have hc0 : 0 < c := by positivity
+  refine lowest_of_ends h hf hd hn one_pos (p := min 1 (c / K)) (lt_min one_pos (by positivity)) ?_
+  intro b hb hbp
+  have hb1 : b < 1 := lt_of_lt_of_le hbp (min_le_left _ _)
+  have hbK : b * K < c := by
+    have := lt_of_lt_of_le hbp (min_le_right _ _); rwa [lt_div_iff₀ hK0] at this
+  have e1 : row.n * row.watch b * exp (-(b * m)) = row.n * exp (b * (log row.last - m)) / b := by
+    unfold Row.watch
+    rw [hl0, zero_rpow hb.ne', sub_zero, rpow_def_of_pos hx,
+      show b * (log row.last - m) = log row.last * b + -(b * m) by ring, exp_add]
+    ring
+  have e2 : -|log row.last - m| ≤ b * (log row.last - m) := by
+    have h1 := neg_abs_le (log row.last - m)
+    nlinarith [abs_nonneg (log row.last - m)]
+  show K ≤ scaled rows m b
+  calc K ≤ c / b := by rw [le_div_iff₀ hb]; linarith
+    _ ≤ row.n * exp (b * (log row.last - m)) / b := by rw [hc]; gcongr
+    _ = row.n * row.watch b * exp (-(b * m)) := e1.symm
+    _ ≤ scaled rows m b := by
+        unfold scaled
+        exact mul_le_mul_of_nonneg_right (one_le_total h hf hrow hb) (exp_pos _).le
+
+end
+
+/-! ## Every unit came late -/
+
+/-- the time watched and its middle, for one unit -/
+noncomputable def Row.len (row : Row) : ℝ := log row.last - log row.l
+noncomputable def Row.mid (row : Row) : ℝ := (log row.last + log row.l) / 2
+
+/-- a bound from above that is smooth at 0 -/
+noncomputable def upper (rows : List Row) (m beta : ℝ) : ℝ :=
+  (rows.map fun row => row.n * (row.len * (exp (beta * (row.mid - m)) * cosh (beta * row.len / 2)))).sum
+
+lemma watch_late {row : Row} (hl : 0 < row.l) (h : row.l < row.last) {b : ℝ} (m : ℝ) :
+    row.watch b * exp (-(b * m)) = 2 * exp (b * (row.mid - m)) * sinh (b * row.len / 2) / b := by
+  unfold Row.watch Row.mid Row.len
+  rw [sinh_eq, rpow_def_of_pos (hl.trans h), rpow_def_of_pos hl]
+  have e1 : exp (log row.last * b) * exp (-(b * m)) =
+      exp (b * ((log row.last + log row.l) / 2 - m)) * exp (b * (log row.last - log row.l) / 2) := by
+    rw [← exp_add, ← exp_add]; ring_nf
+  have e2 : exp (log row.l * b) * exp (-(b * m)) =
+      exp (b * ((log row.last + log row.l) / 2 - m)) *
+        exp (-(b * (log row.last - log row.l) / 2)) := by
+    rw [← exp_add, ← exp_add]; ring_nf
+  rw [div_mul_eq_mul_div, sub_mul, e1, e2]; ring
+
+lemma sinh_le_mul_cosh {z : ℝ} (hz : 0 ≤ z) : sinh z ≤ z * cosh z := by
+  have hm : MonotoneOn (fun z => z * cosh z - sinh z) (Ici 0) := by
+    have der : ∀ z : ℝ, HasDerivAt (fun z => z * cosh z - sinh z) (z * sinh z) z := by
+      intro z
+      refine (((hasDerivAt_id z).mul (hasDerivAt_cosh z)).sub (hasDerivAt_sinh z)).congr_deriv ?_
+      simp
+    apply monotoneOn_of_deriv_nonneg (convex_Ici 0)
+    · exact fun z _ => (der z).continuousAt.continuousWithinAt
+    · exact fun z _ => (der z).differentiableAt.differentiableWithinAt
+    · intro z hz
+      rw [interior_Ici] at hz
+      rw [(der z).deriv]
+      exact mul_nonneg (le_of_lt hz) (sinh_pos_iff.mpr hz).le
+  have := hm (mem_Ici.mpr le_rfl) (mem_Ici.mpr hz) hz
+  simp only [zero_mul, sinh_zero, sub_zero] at this
+  linarith
+
+section
+variable {rows : List Row} (h : ∀ row ∈ rows, row.Legal) (hf : ∀ row ∈ rows, row.Followed)
+  (hd : ∃ row ∈ rows, ∃ x, row.seen = .failedAt x) (hlate : AllLate rows)
+include h hf
+
+/-- a row that says nothing was watched for no time -/
+lemma len_zero {row : Row} (hrow : row ∈ rows) (hs : ¬row.Says) : row.l = row.last := by
+  obtain ⟨-, -, hlx, hs', -⟩ := Row.ages (h row hrow) (hf row hrow)
+  exact le_antisymm hlx (not_lt.mp fun h' => hs (hs'.mpr h'))
+
+include hlate
+
+lemma len_pos {row : Row} (hrow : row ∈ rows) (hs : row.Says) :
+    0 < row.l ∧ row.l < row.last ∧ 0 < row.len := by
+  obtain ⟨-, -, -, hs', -⟩ := Row.ages (h row hrow) (hf row hrow)
+  have hl := hlate row hrow hs
+  exact ⟨hl, hs'.mp hs, sub_pos.mpr (log_lt_log hl (hs'.mp hs))⟩
+
+lemma len_nonneg {row : Row} (hrow : row ∈ rows) : 0 ≤ row.len := by
+  by_cases hs : row.Says
+  · exact (len_pos h hf hlate hrow hs).2.2.le
+  · simp [Row.len, len_zero h hf hrow hs]
+
+/-- `scaled` between two bounds, row by row -/
+lemma row_bounds {row : Row} (hrow : row ∈ rows) {b : ℝ} (hb : 0 < b) (m : ℝ) :
+    (row.Says → row.len * exp (b * (row.mid - m)) < row.watch b * exp (-(b * m))) ∧
+    row.len * exp (b * (row.mid - m)) ≤ row.watch b * exp (-(b * m)) ∧
+    row.watch b * exp (-(b * m)) ≤ row.len * (exp (b * (row.mid - m)) * cosh (b * row.len / 2)) := by
+  by_cases hs : row.Says
+  · obtain ⟨hl, hlx, hL⟩ := len_pos h hf hlate hrow hs
+    rw [watch_late hl hlx m]
+    have hz : 0 < b * row.len / 2 := by positivity
+    have hE := exp_pos (b * (row.mid - m))
+    have k1 : b * row.len / 2 < sinh (b * row.len / 2) := self_lt_sinh_iff.mpr hz
+    have k2 := sinh_le_mul_cosh hz.le
+    have low : row.len * exp (b * (row.mid - m)) <
+        2 * exp (b * (row.mid - m)) * sinh (b * row.len / 2) / b := by
+      rw [lt_div_iff₀ hb]
+      nlinarith [mul_lt_mul_of_pos_left k1 hE]
+    refine ⟨fun _ => low, low.le, ?_⟩
+    rw [div_le_iff₀ hb]
+    nlinarith [mul_le_mul_of_nonneg_left k2 hE.le]
+  · have e := len_zero h hf hrow hs
+    refine ⟨fun h' => absurd h' hs, ?_, ?_⟩ <;> simp [Row.len, Row.watch, e]
+
+include hd
+
+lemma timeWatched_pos : 0 < timeWatched rows := by
+  obtain ⟨row, hrow, -, hs⟩ := one_says h hf hd
+  have := List.sum_lt_sum (l := rows) (fun _ => (0:ℝ)) (fun row => row.n * row.len)
+    (fun row hrow => mul_nonneg (h row hrow).1.le (len_nonneg h hf hlate hrow))
+    ⟨row, hrow, mul_pos (h row hrow).1 (len_pos h hf hlate hrow hs).2.2⟩
+  simpa [timeWatched, Row.len] using this
+
+lemma middle_sum (m : ℝ) : (rows.map fun row => row.n * (row.len * (row.mid - m))).sum =
+    timeWatched rows * (middleWatched rows - m) := by
+  have hT := (timeWatched_pos h hf hd hlate).ne'
+  have e : timeWatched rows * middleWatched rows =
+      (rows.map fun row => row.n * ((log row.last ^ 2 - log row.l ^ 2) / 2)).sum := by
+    unfold middleWatched; field_simp
+  rw [mul_sub, e, eq_sub_iff_add_eq]
+  unfold timeWatched
+  rw [← List.sum_map_mul_right, ← List.sum_map_add]
+  congr 1
+  apply List.map_congr_left
+  intro row _
+  unfold Row.len Row.mid; ring
+
+/-- `scaled` is above `T e^(beta (M - m))` -/
+lemma scaled_gt {b : ℝ} (hb : 0 < b) (m : ℝ) :
+    timeWatched rows * (1 + b * (middleWatched rows - m)) < scaled rows m b := by
+  obtain ⟨row, hrow, -, hs⟩ := one_says h hf hd
+  have e : timeWatched rows * (1 + b * (middleWatched rows - m)) =
+      (rows.map fun row => row.n * (row.len * (1 + b * (row.mid - m)))).sum := by
+    have e1 : (rows.map fun row => row.n * (row.len * (1 + b * (row.mid - m)))).sum =
+        timeWatched rows + b * (rows.map fun row => row.n * (row.len * (row.mid - m))).sum := by
+      unfold timeWatched
+      rw [← List.sum_map_mul_left, ← List.sum_map_add]
+      congr 1
+      apply List.map_congr_left
+      intro row _
+      unfold Row.len; ring
+    rw [e1, middle_sum h hf hd hlate m]; ring
+  rw [e]
+  unfold scaled total
+  rw [← List.sum_map_mul_right]
+  have tan : ∀ row : Row, 1 + b * (row.mid - m) ≤ exp (b * (row.mid - m)) := fun row => by
+    linarith [add_one_le_exp (b * (row.mid - m))]
+  refine List.sum_lt_sum _ _ ?_ ⟨row, hrow, ?_⟩
+  · intro row hrow
+    have h1 := (row_bounds h hf hlate hrow hb m).2.1
+    have h2 := mul_le_mul_of_nonneg_left (tan row) (len_nonneg h hf hlate hrow)
+    rw [mul_assoc]
+    exact mul_le_mul_of_nonneg_left (h2.trans h1) (h row hrow).1.le
+  · have h1 := (row_bounds h hf hlate hrow hb m).1 hs
+    have h2 := mul_le_mul_of_nonneg_left (tan row) (len_nonneg h hf hlate hrow)
+    rw [mul_assoc]
+    exact mul_lt_mul_of_pos_left (lt_of_le_of_lt h2 h1) (h row hrow).1
+
+omit hd in
+lemma scaled_le_upper {b : ℝ} (hb : 0 < b) (m : ℝ) : scaled rows m b ≤ upper rows m b := by
+  unfold scaled total upper
+  rw [← List.sum_map_mul_right]
+  refine List.sum_le_sum fun row hrow => ?_
+  rw [mul_assoc]
+  exact mul_le_mul_of_nonneg_left (row_bounds h hf hlate hrow hb m).2.2 (h row hrow).1.le
+
+omit h hf hd hlate in
+lemma upper_zero (m : ℝ) : upper rows m 0 = timeWatched rows := by
+  simp [upper, timeWatched, Row.len]
+
+lemma upper_deriv (m : ℝ) :
+    HasDerivAt (upper rows m) (timeWatched rows * (middleWatched rows - m)) 0 := by
+  rw [← middle_sum h hf hd hlate m]
+  clear h hf hd hlate
+  unfold upper
+  induction rows with
+  | nil => simpa using hasDerivAt_const (0:ℝ) (0:ℝ)
+  | cons row rows ih =>
+    simp only [List.map_cons, List.sum_cons]
+    refine HasDerivAt.add ?_ ih
+    refine ((HasDerivAt.const_mul row.len ?_)).const_mul row.n
+    have h1 : HasDerivAt (fun b : ℝ => b * (row.mid - m)) (row.mid - m) 0 := by
+      simpa using (hasDerivAt_id (0:ℝ)).mul_const (row.mid - m)
+    have h2 : HasDerivAt (fun b : ℝ => b * row.len / 2) (row.len / 2) 0 := by
+      simpa using ((hasDerivAt_id (0:ℝ)).mul_const row.len).div_const 2
+    refine (h1.exp.mul h2.cosh).congr_deriv ?_
+    simp
+
+/-- **Every unit came late.** There is a best answer exactly if the mean log age of the failures is later
+than the middle of the time watched, and no one age explains every row. -/
+theorem best_iff_late :
+    (∃ a b, IsBest rows a b) ↔ middleWatched rows < meanLogAge rows ∧ ¬OneAgeExplains rows := by
+  have hT := timeWatched_pos h hf hd hlate
+  set m := meanLogAge rows with hm
+  constructor
+  · intro hbest
+    refine ⟨?_, fun he => none_if_explained h hf hd he hbest⟩
+    by_contra hc
+    have hc : m ≤ middleWatched rows := not_lt.mp hc
+    obtain ⟨b, hb, hlow⟩ := (best_iff_lowest h hf hd).mp hbest
+    -- every value is above the limit at 0, and some come near it
+    have h1 : timeWatched rows < scaled rows m b := by
+      refine lt_of_le_of_lt ?_ (scaled_gt h hf hd hlate hb m)
+      nlinarith [mul_nonneg hb.le (sub_nonneg.mpr hc)]
+    have h2 : ∀ᶠ b' in 𝓝 (0:ℝ), upper rows m b' < scaled rows m b := by
+      have := (upper_deriv h hf hd hlate m).continuousAt.eventually_lt_const
+        (u := scaled rows m b) (by rw [upper_zero]; exact h1)
+      exact this
+    have h3 : ∀ᶠ b' in 𝓝[>] (0:ℝ), upper rows m b' < scaled rows m b :=
+      h2.filter_mono nhdsWithin_le_nhds
+    obtain ⟨b', hlt, hb'⟩ := (h3.and (self_mem_nhdsWithin (s := Ioi (0:ℝ)))).exists
+    exact absurd (hlow b' hb') (not_le.mpr (lt_of_le_of_lt (scaled_le_upper h hf hlate hb' m) hlt))
+  · rintro ⟨hlt, hn⟩
+    -- somewhere `scaled` is below its limit at 0
+    have hneg : timeWatched rows * (middleWatched rows - m) < 0 :=
+      mul_neg_of_pos_of_neg hT (sub_neg.mpr hlt)
+    have h1 : ∃ b1, 0 < b1 ∧ scaled rows m b1 < timeWatched rows := by
+      have h2 := (hasDerivAt_iff_tendsto_slope_zero.mp
+        (upper_deriv h hf hd hlate m)).eventually_lt_const hneg
+      have h3 : ∀ᶠ t in 𝓝[>] (0:ℝ), t⁻¹ • (upper rows m (0 + t) - upper rows m 0) < 0 :=
+        h2.filter_mono (nhdsWithin_mono _ fun t ht => (ne_of_gt ht))
+      obtain ⟨t, h4, ht⟩ := (h3.and (self_mem_nhdsWithin (s := Ioi (0:ℝ)))).exists
+      have ht : 0 < t := ht
+      refine ⟨t, ht, lt_of_le_of_lt (scaled_le_upper h hf hlate ht m) ?_⟩
+      rw [zero_add, upper_zero, smul_eq_mul] at h4
+      by_contra hc
+      exact absurd h4 (not_lt.mpr (mul_nonneg (inv_pos.mpr ht).le
+        (sub_nonneg.mpr (not_lt.mp hc))))
+    obtain ⟨b1, hb1, h1⟩ := h1
+    set gapT := timeWatched rows - scaled rows m b1 with hg
+    have hg0 : 0 < gapT := sub_pos.mpr h1
+    set s := timeWatched rows * (m - middleWatched rows) with hs
+    have hs0 : 0 < s := mul_pos hT (sub_pos.mpr hlt)
+    refine lowest_of_ends h hf hd hn hb1 (p := gapT / s) (by positivity) fun b hb hbp => ?_
+    have h2 := scaled_gt h hf hd hlate hb m
+    rw [lt_div_iff₀ hs0] at hbp
+    have e : timeWatched rows * (1 + b * (middleWatched rows - m)) = timeWatched rows - b * s := by
+      rw [hs]; ring
+    rw [e] at h2
+    show scaled rows m b1 ≤ scaled rows m b
+    linarith
+
+end
+
+end Surpyval
+
+#print axioms Surpyval.top_is_best_followed
+#print axioms Surpyval.one_top_followed
+#print axioms Surpyval.best_iff_from_start
+#print axioms Surpyval.best_iff_late
