@@ -1,0 +1,163 @@
+:orphan:
+
+The Gamma Without a Search
+==========================
+
+*In plain words.* A Gamma fitted to units that failed at a known age, and to units still running, is worked out directly. Where every unit failed, one equation for the shape is left, and Newton's steps from a stated start are at its root, to the digits of a double, after five steps, whatever the data are (Theorem 1). With units still running there are two unknowns. The likelihood is not concave in
+them, but it has one peak at most (:doc:`Theorem 19 <gamma_beta_gompertz>` of the page on the Gamma), and it falls without end on every way out of the range of the parameters. So a climb that gains enough at each step ends at the best answer from any start; the data that have none are told before it begins (Theorem 2). One look at the data, from where the climb ended, shows that there is a best answer
+close by and how much higher the log-likelihood is there at most (Theorem 3). No unit has a truncation here.
+
+*What is known already.* The equation for complete data and Newton's steps for it are old: Greenwood and Durand (1960), Choi and Wette (1969); Minka (2002) has faster steps. For censored data Wilk, Gnanadesikan and Huyett (1962) solve the two equations. Steps halved until they gain enough: Boyd and Vandenberghe (2004), 9.5. The number of steps in Theorem 1 with its proof, and Theorem 3, are worked out
+here; that there is one peak is Theorem 19 of that page, which rests on a computation.
+
+The unknowns
+------------
+
+The shape is :math:`k` and the rate :math:`r`; :math:`m = k / r` is the mean. The unknowns of the climb are
+
+.. math:: \kappa = \log k , \qquad \theta = \log m .
+
+Failures at :math:`x_i` have the counts or weights :math:`n_i > 0`, :math:`D = \sum n_i > 0`; units still running at :math:`c_j > 0` have :math:`w_j > 0`; :math:`W = D + \sum w_j`. For an age :math:`x` let
+
+.. math:: w = \log x - \theta , \qquad e = e^w - 1 = \frac{x}{m} - 1 , \qquad P = k \, (e^w - 1 - w) \ge 0 .
+
+Put into the density of :math:`\log x`, :math:`(r x)^k e^{- r x} / \Gamma(k)`, this gives
+
+.. math:: \frac{e^{- P}}{N(k)} , \qquad N(k) = \int_{- \infty}^\infty e^{- P} \, dw = \Gamma(k) \, e^k k^{- k} .
+
+So a failure adds :math:`- \log N - P - \log x` to the log-likelihood :math:`L`, and a unit still running :math:`\log T - \log N`, :math:`T` being the integral of :math:`e^{- P}` over :math:`w > \log c - \theta`.
+
+Let :math:`\beta(k) = k (\log k - \psi(k))` and :math:`A(k) = k^2 \psi'(k) - k`. By Lemma 5 of the page on the Gamma :math:`A` falls from 1 to 1/2 as :math:`k` rises, and :math:`\psi'(k) = \int_0^\infty e^{-kt} t / (1 - e^{-t}) \, dt`. So with
+
+.. math:: f(k) = \log k - \psi(k) = \int_0^\infty \eta(t) \, e^{- k t} \, dt , \qquad \eta(t) = \frac{1}{1 - e^{- t}} - \frac1t ,
+
+(both sides go to 0 as :math:`k \to \infty` and have the same slope), where :math:`\eta` rises from 1/2 to 1, also :math:`\frac12 < \beta < 1`. And :math:`A = - k^2 f'(k)`.
+
+**Lemma 1.** *The slopes of* :math:`g = - \log N - P` *at a given age* :math:`x` *are*
+
+.. math::
+
+    g_\kappa = \beta - P , \quad g_\theta = k e , \quad g_{\kappa \kappa} = \beta - A - P , \quad g_{\kappa \theta} = k e , \quad g_{\theta \theta} = - k (1 + e) ,
+
+.. math:: g_{\kappa \kappa \kappa} = \beta - A - k A'(k) - P , \quad g_{\kappa \kappa \theta} = k e , \quad g_{\kappa \theta \theta} = - k (1 + e) , \quad g_{\theta \theta \theta} = k (1 + e) ,
+
+*and* :math:`- \frac{1}{\sqrt{12}} \le k A'(k) \le 0`. *A unit still running has the slopes, by any one parameter along a line,*
+
+.. math:: l' = E[g'] , \quad l'' = E[g''] + \text{Var}(g') , \quad l''' = E[g'''] + 3 \, \text{Cov}(g', g'') + E[(g' - E[g'])^3] ,
+
+*the means being those of the law cut off to ages above* :math:`c`.
+
+*Proof.* :math:`\log N = \log \Gamma(k) + k - k \log k` has the slope :math:`\psi - \log k` in :math:`k`, so :math:`- \beta` in :math:`\kappa`; and :math:`d \beta / d \kappa = \beta + k^2 f' = \beta - A`. In :math:`\kappa` the slope of :math:`P` is :math:`P`, and in :math:`\theta`, as :math:`w` falls by what :math:`\theta` rises, it is :math:`- k e`; that of :math:`e` is :math:`- (1 + e)`. The rest is these
+taken again. By Lemma 5 of that page, :math:`- k A'(k) = \int_0^\infty e^{- v} v \, \frac{v}{k} \eta'(\frac{v}{k}) \, dv`, and :math:`0 < t \, \eta'(t) = \frac1t - \frac{t}{4 \sinh^2 (t / 2)}` is at most :math:`\frac1t` and, as :math:`\eta' \le \frac{1}{12}`, at most :math:`\frac{t}{12}`: so at most :math:`1 / \sqrt{12}`, and :math:`\int_0^\infty e^{- v} v \, dv = 1`. (:math:`\eta' \le \frac{1}{12}`:
+:math:`\frac{1}{\sinh^2 y} \ge \frac{1}{y^2} - \frac13`.) A running unit adds the log of the integral of :math:`e^g` over the logs of the ages above :math:`c`, a range that does not move, so its slopes are the first three cumulants of :math:`e^{g(\tau + h) - g(\tau)}`. :math:`\blacksquare`
+
+Every unit failed
+-----------------
+
+Let :math:`\bar x` be the mean of the failures and :math:`s = \log \bar x - \overline{\log x}`. :math:`s \ge 0`, and it is 0 only where all are at one age: then no Gamma is the best, as a law ever closer about that age is ever more likely.
+
+**Theorem 1.** *Let every unit have failed, at two different ages at least. The best Gamma has the mean* :math:`\bar x` *and the one shape* :math:`k^*` *with* :math:`f(k^*) = s`. *Let* :math:`g(u) = f(1/u)`, :math:`u_0 = 2 s` *and*
+
+.. math:: u_{j + 1} = u_j - \frac{g(u_j) - s}{g'(u_j)} , \qquad g'(u) = A(1 / u) .
+
+*Then* :math:`u_0 \ge u_1 \ge u_2 \ge \dots \ge u^* = 1 / k^*`: *the steps never pass the root. And* :math:`e_j = u_j / u^* - 1` *has*
+
+.. math:: e_0 \le 1 , \qquad e_{j + 1} \le 0.289 \, e_j^2 ,
+
+*so* :math:`e_1, \dots, e_5` *are at most 0.29, 0.025,* :math:`1.8 \cdot 10^{-4}`, :math:`9 \cdot 10^{-9}` *and* :math:`3 \cdot 10^{-17}`. *At any* :math:`u \ge u^*` *let* :math:`\delta = g(u) - s \ge 0`. *If* :math:`2 \delta < u`, *the log-likelihood with the shape* :math:`1 / u` *and the mean* :math:`\bar x` *is below the highest by at most*
+
+.. math:: \frac{2 D \, \delta^2}{u \, (u - 2 \delta)} .
+
+*Proof.* For a given :math:`k` the sum of :math:`k e_i` is 0 at :math:`m = \bar x` alone, above 0 for a smaller and below 0 for a larger :math:`m`. There :math:`L` is :math:`- D \log N(k) - D k s` and what does not hang on :math:`k`, with the slope :math:`D (f(k) - s)`. :math:`f` falls from infinity to 0, so this is above 0 up to :math:`k^*` and below 0 from there.
+
+:math:`g' = A(1/u)` is between 1/2 and 1 and rises with :math:`u`, by Lemma 5 of that page. So :math:`g` rises, is convex, and :math:`g(0) = 0`; :math:`\frac{u}{2} \le g(u) \le u`. From the first :math:`u^* \le 2 s = u_0`, and from the second :math:`u^* \ge s`, so :math:`e_0 \le 1`. From a point at or above the root of a convex function that rises, Newton's step goes down and does not pass
+the root. By Taylor's formula
+
+.. math:: u_{j + 1} - u^* = \frac{g''(\xi)}{2 g'(u_j)} (u_j - u^*)^2 , \qquad u^* \le \xi \le u_j .
+
+:math:`g' \ge \frac12`, and :math:`u^* g''(\xi) \le \xi g''(\xi) = - k A'(k) \le 1 / \sqrt{12} < 0.289` at :math:`k = 1 / \xi` (Lemma 1). That is the bound on :math:`e_{j+1}`.
+
+The slope of :math:`g` is at least 1/2, so :math:`u - u^* \le 2 \delta` and :math:`k^* - k = \frac1{u^*} - \frac1u \le \frac{2 \delta}{u (u - 2 \delta)}`. Between :math:`k` and :math:`k^*` the slope :math:`D (f - s)` is between 0 and :math:`D \delta`. :math:`\blacksquare`
+
+This case is well known; the only news is that the number of steps has a limit that holds for all data.
+
+Units still running
+-------------------
+
+**Theorem 2.** *Let one unit at least have failed. (i) There is a best Gamma exactly where the failures are at two different ages or more, or where some unit is still running at an age later than theirs. Then* :math:`L \to - \infty` *wherever* :math:`(\kappa, \theta)` *leaves every bounded set, and* :math:`L` *has one point with no slope,* :math:`z^*`, *the best answer; the second slopes there are those of
+a strict peak.*
+
+*(ii) Let there be a best answer. From any start let each step be taken so. Let* :math:`G` *be the slope of* :math:`L`, :math:`H` *minus the matrix of its second slopes, and* :math:`J = W \, \text{diag}(A, k)`. *Let* :math:`w_1, w_2` *and* :math:`V` *be the eigenvalues and the eigenvectors of* :math:`J^{-1/2} H J^{-1/2}`, *let* :math:`M` *be the matrix with the same eigenvectors and the eigenvalues*
+:math:`\max(|w_i|, 10^{-6})`, *put back on the scale of* :math:`H`, *and let* :math:`h = M^{-1} G`, :math:`\lambda^2 = G' h`. *The step is* :math:`t h`, *where* :math:`t` *is 1, or less where one of the unknowns would move by more than 2, and is halved until* :math:`L` *has gained* :math:`t \lambda^2 / 10` *at least. Then the steps go to* :math:`z^*`. *Where the* :math:`w_i` *at* :math:`z^*` *are
+above* :math:`10^{-6}`, *from some step on* :math:`t = 1`, :math:`M = H`, *and each distance to* :math:`z^*` *is at most a constant times the square of the one before.*
+
+*Proof.* *(i)* Failures at one age :math:`a` and all others running at :math:`a` at most: the age :math:`a` explains every row, and there is no best answer (Theorem 1 of the page on the Gamma). Otherwise none explains every row, and Theorem 2 *(i)* of that page has the best answer; its proof shows that :math:`L \to - \infty` on every way out of the open quadrant of :math:`(k, r)`, and
+these are the ways out of the plane of :math:`(\kappa, \theta)`. At the highest value the slope is zero. By Theorem 19 there is no other such point. By its proof (Lemma 8) the second slope of :math:`L` there along every direction :math:`(1, s)` in :math:`(k, \log r)` is below 0, and along :math:`\log r` alone too; where the slope is zero the second slopes in other unknowns are those with
+the directions changed.
+
+*(ii)* The points with :math:`L \ge L(\text{start})` are a closed and bounded set :math:`K`, by *(i)*, and the steps stay in it. On the bounded set of the points within 3 of :math:`K` the slopes are continuous and bounded, :math:`A` and :math:`k` are between two numbers above 0, and so are the eigenvalues of :math:`M`. So :math:`c_1 |G| \le |h| \le c_2 |G|` and :math:`\lambda^2 \ge c_3
+|G|^2`. A step :math:`t h` with a small :math:`t` gains at least :math:`t \lambda^2 - c_4 t^2 |h|^2`, which is above :math:`t \lambda^2 / 10` for :math:`t` below some :math:`t_0 > 0`; so no :math:`t` that is used is below :math:`t_0 / 2`, or below 2 over the largest move of :math:`h`, which is bounded too. Each step gains :math:`c_5 |G|^2` at least, and :math:`L` is bounded on :math:`K`: so :math:`G \to
+0`. Every limit of a part of the steps is in :math:`K` and has no slope, so it is :math:`z^*`; so the steps go there. Near :math:`z^*` the :math:`w_i` are above :math:`10^{-6}`, so :math:`M = H`: these are Newton's steps to a strict peak. A whole one gains :math:`\lambda^2 / 2`, but for a share of it that goes to 0, so :math:`t = 1` is taken, and the last claim is the known one. :math:`\blacksquare`
+
+How far off, from one look
+--------------------------
+
+Let :math:`q = \max(1, k^{-1/2})` and :math:`\Pi = 1 + P`. For a failure let :math:`R = \Pi`, and for a unit still running at :math:`c`, with the means of the law cut off at :math:`c`,
+
+.. math:: R = E \left[ \Pi^3 e^{\Pi / 100} \right] \, e^{E[\Pi] / 100} .
+
+Lengths are measured by :math:`|h|^2 = A h_\kappa^2 + k h_\theta^2`, with :math:`A, k` those at the point looked from.
+
+**Lemma 2.** *In a move from a point by* :math:`\tau h`, :math:`|h| = 1`, :math:`0 \le \tau \le \frac{1}{500 \, q}`, *the third slope of the log-likelihood of one unit along the line is at most* :math:`1030 \, q^3 R` *in size.*
+
+*Proof.* Write :math:`a = h_\kappa`, :math:`b = \sqrt k h_\theta`, so that :math:`|a| \le \sqrt 2` and :math:`|b| \le 1`. A mark :math:`\tau` is for what belongs to the point on the way. :math:`k_\tau / k = e^{a \tau} \le 1.003`.
+
+*(1)* :math:`k |e| \le 2 P + \sqrt{2 k P}`. For :math:`e > 0`, :math:`P / k = e - \log(1 + e) \ge \frac{e^2}{2 (1 + e)}` (at 0 both are 0, and the slopes are :math:`\frac{e}{1 + e}` and :math:`\frac{e (2 + e)}{2 (1 + e)^2}`), so :math:`e` is at most the root :math:`\frac Pk + \sqrt{\frac{P^2}{k^2} + \frac{2P}{k}}`. For :math:`e < 0`, :math:`P / k \ge e^2 / 2`. Also
+:math:`\sqrt{2 P} \le 0.71 \, \Pi`.
+
+*(2)* At a given age the slope of :math:`P_\tau` along the line is :math:`a P_\tau - \frac{b}{\sqrt k} k_\tau e_\tau`, of the size :math:`(1.42 + 2 q + 0.72) \Pi_\tau \le 4.2 \, q \, \Pi_\tau` at most. So :math:`\Pi_\tau` is within a factor :math:`e^{4.2 q \tau} \le 1.0085` of :math:`\Pi`, and :math:`|P_\tau - P| \le \Pi / 100`.
+
+*(3)* With Lemma 1, :math:`|\beta - A| \le \frac12`, :math:`1 + |e| \le 1 + 2 \frac Pk + \sqrt{2 \frac Pk} \le 3.75 \, q^2 \Pi`, the slopes of :math:`g` along the line are at most
+
+.. math:: |g'| \le 4.2 \, q \, \Pi_\tau , \qquad |g''| \le (2 + 7.8 + 3.8) \, q^2 \Pi_\tau \le 14 \, q^2 \Pi_\tau , \qquad |g'''| \le (2.9 + 16.5 + 16.2 + 3.8) \, q^3 \Pi_\tau \le 40 \, q^3 \Pi_\tau .
+
+For a failure that is all: :math:`40 \cdot 1.0085 \le 1030`.
+
+*(4)* For a unit still running, with means on the way, :math:`|\text{Cov}(g', g'')| \le E|g' g''| + E|g'| E|g''| \le 2 \cdot 58.8 \, q^3 E_\tau[\Pi_\tau^2]` and :math:`|E(g' - E g')^3| \le 8 E|g'|^3 \le 593 \, q^3 E_\tau[\Pi_\tau^3]`. As :math:`\Pi_\tau \ge 1`, all together with Lemma 1 is at most :math:`(40 + 353 + 593) \, q^3 E_\tau[\Pi_\tau^3] \le 986 \, q^3 E_\tau[\Pi_\tau^3]`.
+
+*(5)* :math:`E_\tau` is the mean with the density :math:`e^{- P_\tau}` over the ages above :math:`c`, divided by its integral. By (2) :math:`e^{- P_\tau} \le e^{- P + \Pi / 100}`, and the integral is at least :math:`\int e^{- P - \Pi / 100} \ge e^{- E[\Pi] / 100} \int e^{- P}` (Jensen). So :math:`E_\tau[\Pi_\tau^3] \le 1.0085^3 R \le 1.0258 R`, and :math:`986 \cdot 1.0258 \le 1030` leaves
+some room. :math:`\blacksquare`
+
+**Theorem 3.** *At a point let* :math:`G` *be the slope of* :math:`L` *and* :math:`H` *minus the matrix of its second slopes. Let* :math:`\mu` *be the least eigenvalue of* :math:`H` *on the scale of* :math:`\text{diag}(A, k)`, *and*
+
+.. math:: \gamma = \sqrt{\frac{G_\kappa^2}{A} + \frac{G_\theta^2}{k}} , \qquad \Lambda = 1030 \, q^3 \sum n R .
+
+*If* :math:`\mu > 0` *and* :math:`\rho = 5 \gamma / \mu` *is at most* :math:`\frac{1}{500 q}` *and* :math:`\frac{\mu}{2 \Lambda}`, *then there is a best answer, within the length* :math:`\rho`, *and* :math:`L` *is higher there by* :math:`\gamma^2 / \mu` *at most.*
+
+*Proof.* Along a line from the point, :math:`|h| = 1`, let :math:`F(\tau) = - L`. :math:`F'(0) \ge - \gamma` and :math:`F''(0) \ge \mu`. By Lemma 2 :math:`F''(\tau) \ge \mu - \Lambda \tau \ge \frac{\mu}{2}` for :math:`\tau \le \rho`. So :math:`F(\tau) \ge F(0) - \gamma \tau + \frac{\mu}{4} \tau^2`, and at :math:`\tau = \rho` this is :math:`F(0) + \frac54 \frac{\gamma^2}{\mu}`, above :math:`F(0)` (where
+:math:`\gamma = 0` the point is the answer itself). So the lowest value of :math:`F` over the points within :math:`\rho` is not at the rim: it is at a point with no slope. By Theorem 19 there is no other, and it is the best answer. The lowest value of :math:`- \gamma \tau + \frac{\mu}{4} \tau^2` is :math:`- \gamma^2 / \mu`. :math:`\blacksquare`
+
+The numbers are far larger than they need be. That costs nothing: where the steps end, :math:`\gamma` is some :math:`10^{-14} W`.
+
+How it is worked out
+--------------------
+
+*What rounding does.* The theorems are of exact sums. The ages are taken from the mean of the failures before their logs, :math:`x = o (1 + d)`, so that ages that agree to twelve digits keep what is left. Then :math:`s` is the mean of :math:`d - \log(1 + d)`, all of whose terms are at least 0, and with :math:`\theta` counted from :math:`\log o` the failures need :math:`D` and :math:`s` alone:
+
+.. math:: \frac{\sum n P}{D} = k \left( s + e^{- \theta} - 1 + \theta \right) , \qquad \frac{\sum n e}{D} = e^{- \theta} - 1 .
+
+:math:`e^w - 1 - w`, :math:`\beta`, :math:`A` and :math:`\log N` are taken from their series where the closed forms are small differences (the last three from :math:`k = 12` on, with their known expansions in :math:`1 / k`, whose error is below the first term left out).
+
+*The units still running.* All of them need integrals of the one function :math:`e^{- P}` of :math:`w`, with 1, :math:`P`, :math:`e` and their products, from their own :math:`w_c` on. So the line is cut into short pieces, by a fixed net and by the :math:`w_c` themselves, each piece is summed over six places of Gauss, and the sums are added up from the far end. Every term of the integral and of
+those with :math:`P`, :math:`P^2` and :math:`e^2` is at least 0, so nothing is lost. The net is even in :math:`\pm \sqrt{2 P}`, in which :math:`e^{- P}` is a normal curve, whatever :math:`k` is. No formula for a small or a large shape is needed, and no difference of the chance beyond :math:`c`.
+
+*What is not in here.* Units found failed by an age or between two, truncations, an offset, a share of units that never fail, parameters held, weights in the place of counts that differ. A unit still running at the age 0 says nothing and is left out.
+
+References
+----------
+
+- Boyd, S. and Vandenberghe, L. (2004). *Convex Optimization*. Cambridge University Press.
+- Choi, S. C. and Wette, R. (1969). Maximum likelihood estimation of the parameters of the gamma distribution and their bias. *Technometrics* 11, 683-690.
+- Greenwood, J. A. and Durand, D. (1960). Aids for fitting the gamma distribution by maximum likelihood. *Technometrics* 2, 55-65.
+- Minka, T. P. (2002). Estimating a Gamma distribution. Technical report, Microsoft Research.
+- Wilk, M. B., Gnanadesikan, R. and Huyett, M. J. (1962). Estimation of parameters of the gamma distribution using order statistics. *Biometrika* 49, 525-545.
