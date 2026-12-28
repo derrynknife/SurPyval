@@ -78,15 +78,15 @@ Cells, one per case, bound function and target, and kind:
      - 0
      - 3
    * - not feasible
-     - 17
-     - 133
+     - 24
+     - 140
      - 0
-     - 19
-     - 7
+     - 26
+     - 14
      - 0
      - 0
      - 0
-     - 176
+     - 204
    * - offered (coverage study recorded)
      - 562
      - 297
@@ -118,15 +118,15 @@ Cells, one per case, bound function and target, and kind:
      - 0
      - 70
    * - refused (by design)
-     - 160
-     - 228
+     - 153
+     - 221
      - 141
-     - 140
-     - 91
+     - 133
+     - 84
      - 0
      - 0
      - 72
-     - 832
+     - 804
    * - refused (not built)
      - 23
      - 78
@@ -592,7 +592,7 @@ Parametric univariate
      - ○
      - ·
      - ·
-     - Bernoulli, Binomial, ExactEventTime, FixedEventProbability, Uniform[censored]
+     - Bernoulli, Binomial, ExactEventTime, FixedEventProbability
    * - Parametric
      - cb (undeclared)
      - ⊘
@@ -604,7 +604,7 @@ Parametric univariate
      - ⊘
      - ·
      - ·
-     - Beta4
+     - Beta4, Uniform[censored]
    * - Parametric
      - cs_cb
      - ●c
@@ -700,7 +700,7 @@ Parametric univariate
      - ○
      - ·
      - ·
-     - Bernoulli, Binomial, ExactEventTime, FixedEventProbability, Uniform[censored]
+     - Bernoulli, Binomial, ExactEventTime, FixedEventProbability
    * - Parametric
      - cs_cb (undeclared)
      - ⊘
@@ -712,7 +712,7 @@ Parametric univariate
      - ⊘
      - ·
      - ·
-     - Beta4
+     - Beta4, Uniform[censored]
    * - Parametric
      - cs_cb (undeclared)
      - ○
@@ -820,7 +820,7 @@ Parametric univariate
      - ○
      - ·
      - ·
-     - Bernoulli, Binomial, ExactEventTime, FixedEventProbability, Uniform[censored]
+     - Bernoulli, Binomial, ExactEventTime, FixedEventProbability
    * - Parametric
      - mean_cb (undeclared)
      - ⊘
@@ -832,7 +832,7 @@ Parametric univariate
      - ⊘
      - ·
      - ·
-     - Beta4
+     - Beta4, Uniform[censored]
    * - Parametric
      - mean_cb (undeclared)
      - ○
@@ -1012,7 +1012,7 @@ Parametric univariate
      - ○
      - ·
      - ·
-     - Bernoulli, Binomial, ExactEventTime, FixedEventProbability, Uniform[censored]
+     - Bernoulli, Binomial, ExactEventTime, FixedEventProbability
    * - Parametric
      - mrl_cb (undeclared)
      - ⊘
@@ -1024,7 +1024,7 @@ Parametric univariate
      - ⊘
      - ·
      - ·
-     - Beta4
+     - Beta4, Uniform[censored]
    * - Parametric
      - mrl_cb (undeclared)
      - ○
@@ -1324,7 +1324,7 @@ Parametric univariate
      - ⊘
      - ·
      - ·
-     - Beta4
+     - Beta4, Uniform[censored]
    * - Parametric
      - param_cb (undeclared)
      - ○
@@ -1336,7 +1336,7 @@ Parametric univariate
      - ○
      - ·
      - ·
-     - ExactEventTime, Uniform[censored]
+     - ExactEventTime
    * - Parametric
      - quantile_cb
      - ●c
@@ -1564,7 +1564,7 @@ Parametric univariate
      - ○
      - ·
      - ·
-     - Bernoulli, Binomial, ExactEventTime, FixedEventProbability, Uniform[censored]
+     - Bernoulli, Binomial, ExactEventTime, FixedEventProbability
    * - Parametric
      - quantile_cb (undeclared)
      - ⊘
@@ -1576,7 +1576,7 @@ Parametric univariate
      - ⊘
      - ·
      - ·
-     - Beta4
+     - Beta4, Uniform[censored]
    * - Parametric
      - rmst (undeclared)
      - ·
@@ -1792,7 +1792,7 @@ Parametric univariate
      - ○
      - ·
      - ·
-     - Bernoulli, BetaGeometric, Binomial, DiscreteWeibull, Discretize(Weibull) (+6 more)
+     - Bernoulli, BetaGeometric, Binomial, DiscreteWeibull, Discretize(Weibull) (+5 more)
    * - Parametric
      - rmst_cb (undeclared)
      - ⊘
@@ -1804,7 +1804,7 @@ Parametric univariate
      - ⊘
      - ·
      - ·
-     - Beta4
+     - Beta4, Uniform[censored]
    * - Parametric
      - rmst_cb (undeclared)
      - ○
@@ -7511,14 +7511,14 @@ Found on the fitted model by name (``*_cb``, ``*_cri``, ``cb``, ``band``, ``rmst
 - StudentTCopula[D=3]: ``spearman_rho_cb`` (not feasible 1, refused 5)
 - Turnbull: ``band`` (refused 6)
 - Uniform: ``rmst`` (refused 1)
-- Uniform[censored]: ``cb`` (refused 6)
-- Uniform[censored]: ``cs_cb`` (refused 6)
-- Uniform[censored]: ``mean_cb`` (refused 6)
-- Uniform[censored]: ``mrl_cb`` (refused 6)
-- Uniform[censored]: ``param_cb`` (refused 6)
-- Uniform[censored]: ``quantile_cb`` (refused 6)
+- Uniform[censored]: ``cb`` (not feasible 4, refused 2)
+- Uniform[censored]: ``cs_cb`` (not feasible 4, refused 2)
+- Uniform[censored]: ``mean_cb`` (not feasible 4, refused 2)
+- Uniform[censored]: ``mrl_cb`` (not feasible 4, refused 2)
+- Uniform[censored]: ``param_cb`` (not feasible 4, refused 2)
+- Uniform[censored]: ``quantile_cb`` (not feasible 4, refused 2)
 - Uniform[censored]: ``rmst`` (refused 1)
-- Uniform[censored]: ``rmst_cb`` (refused 6)
+- Uniform[censored]: ``rmst_cb`` (not feasible 4, refused 2)
 - VineCopula[D=3]: ``cb`` (refused 6)
 - VineCopula[D=3]: ``kendall_tau_cb`` (not feasible 1, refused 5)
 - VineCopula[D=3]: ``spearman_rho_cb`` (not feasible 1, refused 5)
