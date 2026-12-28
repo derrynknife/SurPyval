@@ -473,7 +473,9 @@ v0.37 (unreleased)
 - **CoxFrailty is faster, with the same answers to the last bit.** What a fit works out of
   the rows' times is worked out once, and tied times are summed together. A likelihood-ratio
   bound on a coefficient of the gamma frailty takes about 0.55 of the time, and a fit 0.6
-  with 40 rows and 0.6 to 0.85 with 1,000 to 20,000 (#2520).
+  with 40 rows and 0.6 to 0.85 with 1,000 to 20,000. The refits of a bootstrap bound look
+  for a second peak since this version, and still take half to 1.3 times as long as in 0.36
+  (#2520).
 - **A Gompertz can have two peaks, and a fit that stopped on the lower one goes on to the
   higher**, where a best fit is known to exist. ``Gompertz.fit([0.8, 0.98, 1.09, 1.28, 1.96,
   5.64], c=[0, -1, 1, 1, 1, -1], n=[1, 37, 3, 30, 57, 14])`` gave a shape of -0.094 and a

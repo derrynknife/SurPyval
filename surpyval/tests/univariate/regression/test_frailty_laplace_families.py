@@ -605,3 +605,27 @@ def test_against_r_frailtyem(family):  # pragma: no cover - needs the file
     assert model.log_likelihood - model.log_likelihood_no_frailty == (
         pytest.approx(ref["loglik"] - ref["loglik_no_frailty"], abs=1e-3)
     )
+
+
+@pytest.mark.parametrize("family", ["inverse_gaussian", "positive_stable"])
+def test_a_kept_integral_is_the_one_worked_out(family):
+    # What the integrals work out of the events (and, for the positive
+    # stable, theta) is kept between calls, and an untraced call asks numpy
+    # itself: the values are the traced call's, which keeps nothing of
+    # theta, to the last bit, in whatever order they are asked for.
+    from surpyval.univariate.regression.frailty import families
+
+    rng = np.random.default_rng(5)
+    cases = []
+    for top in (1, 3, 12, 130):
+        D = rng.integers(0, top + 1, 9)
+        for theta in (1e-5, 0.2, 0.8):
+            cases.append((D, rng.gamma(1.0, 3.0, 9), theta))
+    first = [families.laplace_log_integral(family, *k) for k in cases]
+    for (D, H, theta), one in zip(cases, first, strict=True):
+
+        def of(t, D=D, H=H):
+            return families.laplace_log_integral(family, D, H, t)
+
+        np.testing.assert_array_equal(of(theta), one)
+        np.testing.assert_array_equal(autograd.make_vjp(of)(theta)[1], one)

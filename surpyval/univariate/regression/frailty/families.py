@@ -33,6 +33,7 @@ transform of the frailty, which is the marginal survival
   (:func:`positive_stable_log_integral`).
 """
 
+import functools
 from typing import Any
 
 import autograd.numpy as anp
@@ -41,7 +42,7 @@ import numpy.typing as npt
 from autograd.scipy.special import logsumexp as _ad_logsumexp
 from autograd.tracer import Box, getval
 from scipy.integrate import quad
-from scipy.special import exp1, gammaln, roots_hermite, wrightomega
+from scipy.special import exp1, gammaln, logsumexp, roots_hermite, wrightomega
 
 from surpyval.utils.validation import check_option
 
@@ -323,6 +324,37 @@ def whole_counts(D: npt.ArrayLike, family: str) -> npt.NDArray:
     return whole
 
 
+def _traced(*values: Any) -> bool:
+    """Whether autograd traces one of ``values``: where not, its functions
+    are numpy's and scipy's own, asked with more ado."""
+    return any(isinstance(v, Box) for v in values)
+
+
+@functools.lru_cache(maxsize=32)
+def _inverse_gaussian_terms(
+    counts: bytes, shape: tuple[int, ...]
+) -> "tuple[npt.NDArray, npt.NDArray] | None":
+    """What :func:`inverse_gaussian_log_integral` works out of the groups'
+    events alone (``counts``, the bytes of ``D`` in doubles): ``k`` and the
+    logs of the sum's coefficients, or ``None`` where the sum is 1. A fit
+    asks for them at every step."""
+    Di = whole_counts(np.frombuffer(counts).reshape(shape), "inverse_gaussian")
+    top = int(np.max(Di, initial=0))
+    if top <= 1:
+        return None
+    k = np.arange(top, dtype=float)
+    with np.errstate(invalid="ignore"):
+        log_c = (
+            gammaln(Di[..., None] + k)
+            - gammaln(k + 1.0)
+            - gammaln(np.maximum(Di[..., None] - k, 1.0))
+        )
+    log_c = np.where(k < Di[..., None], log_c, -np.inf)
+    log_c[..., 0] = 0.0
+    k.flags.writeable = log_c.flags.writeable = False
+    return k, log_c
+
+
 def inverse_gaussian_log_integral(D: npt.ArrayLike, H: Any, theta: Any) -> Any:
     """
     ``log I(D, H)`` for the inverse Gaussian frailty of mean 1 and variance
@@ -363,25 +395,30 @@ def inverse_gaussian_log_integral(D: npt.ArrayLike, H: Any, theta: Any) -> Any:
     H = H + 0.0 * D
     if not float(getval(theta)) > 0:
         return -1.0 * H
-    Di = whole_counts(D, "inverse_gaussian")
+    of_counts = _inverse_gaussian_terms(D.tobytes(), shape)
+    xp, total = (anp, _ad_logsumexp) if _traced(H, theta) else (np, logsumexp)
     two_theta_h = 2.0 * theta * H
-    q = anp.sqrt(1.0 + two_theta_h)
-    value = -2.0 * H / (1.0 + q) - 0.5 * D * anp.log1p(two_theta_h)
-    top = int(np.max(Di, initial=0))
-    if top <= 1:
+    q = xp.sqrt(1.0 + two_theta_h)
+    value = -2.0 * H / (1.0 + q) - 0.5 * D * xp.log1p(two_theta_h)
+    if of_counts is None:
         return value
-    k = np.arange(top, dtype=float)
-    with np.errstate(invalid="ignore"):
-        log_c = (
-            gammaln(Di[..., None] + k)
-            - gammaln(k + 1.0)
-            - gammaln(np.maximum(Di[..., None] - k, 1.0))
-        )
-    log_c = np.where(k < Di[..., None], log_c, -np.inf)
-    log_c[..., 0] = 0.0
-    log_r = anp.log(theta) - anp.log(2.0 * q)
-    terms = log_c + k * anp.expand_dims(log_r, -1)
-    return value + _ad_logsumexp(terms, axis=-1)
+    k, log_c = of_counts
+    log_r = xp.log(theta) - xp.log(2.0 * q)
+    terms = log_c + k * xp.expand_dims(log_r, -1)
+    return value + total(terms, axis=-1)
+
+
+#: The most events in a group whose coefficients are kept
+_STABLE_KEPT = 100
+
+
+@functools.lru_cache(maxsize=8)
+def _kept_stable_coefficients(top: int, theta: float) -> npt.NDArray:
+    """:func:`_stable_coefficients` at a number ``theta``, kept: each step
+    of an EM fit asks for them at the same one."""
+    table = np.asarray(_stable_coefficients(top, theta))
+    table.flags.writeable = False
+    return table
 
 
 def _stable_coefficients(top: int, theta: Any) -> Any:
@@ -473,7 +510,10 @@ def positive_stable_log_integral(D: npt.ArrayLike, H: Any, theta: Any) -> Any:
     top = int(np.max(Di, initial=0))
     if top == 0:
         return value
-    table = _stable_coefficients(top, theta)
+    if top <= _STABLE_KEPT and not _traced(theta):
+        table = _kept_stable_coefficients(top, float(theta))
+    else:
+        table = _stable_coefficients(top, theta)
     j = np.arange(top + 1, dtype=float)
     terms = table[Di] + (j * alpha - anp.expand_dims(D, -1)) * anp.expand_dims(
         log_h, -1
