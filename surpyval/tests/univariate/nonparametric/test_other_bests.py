@@ -12,10 +12,13 @@ from scipy.optimize import linprog
 import surpyval as sp
 from surpyval.univariate.nonparametric._npmle_proof import Rows
 from surpyval.univariate.nonparametric._other_bests import (
+    _by_the_steps,
+    _joined_for_good,
     falls_apart,
     on_held_pieces,
     only_one,
 )
+from surpyval.univariate.nonparametric._turnbull_npmle import npmle_existence
 
 INF = np.inf
 KM = dict(turnbull_estimator="Kaplan-Meier")
@@ -200,3 +203,45 @@ def test_a_large_sample_is_looked_at_when_it_is_asked():
     rows = on_held_pieces(*rows)
     assert falls_apart(rows, most=1e4) is None
     assert falls_apart(rows, most=1e9) in (True, False)
+
+
+def test_the_check_says_what_the_fit_does():
+    """All of the rows leave open whether there is a best curve, and those that
+    say something tell the fit, and so the check, that there are more."""
+    with pytest.warns(UserWarning, match="is not unique"):
+        model = sp.Turnbull.fit(
+            xl=[0, 2, 2, 0],
+            xr=[1, 4, 4, 2],
+            c=[2] * 4,
+            n=[2, 4, 2, 4],
+            tl=[0, 2, 1, 0],
+            tr=[3, 4, 4, 2],
+            **KM,
+        )
+    assert model.npmle == "not unique" and model.maximum == "verified"
+    restored = sp.from_dict(model.to_dict(with_data=True))
+    for each in (model, restored):
+        assert "it is not the only one" in each.maximum_check().why
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_the_quick_look_never_hides_what_the_steps_show(seed):
+    """A failure's own row can be left out, and its piece for one alike, as in
+    the first of these; the look holds all the same."""
+    rows = Rows(
+        *np.array([[1, 1, 1, 2], [0, 2, 0, 3], [3, 3, 0, 3]]).T, np.ones(3), 4
+    )
+    assert _joined_for_good(rows) and not _by_the_steps(rows)
+    rng = np.random.default_rng([34, seed])
+    looked = 0
+    for _ in range(1500):
+        K, m = int(rng.integers(3, 7)), int(rng.integers(3, 9))
+        wl, a, b, wh = np.sort(rng.integers(0, K, (m, 4)), axis=1).T
+        exact = rng.random(m) < 0.5
+        rows = on_held_pieces(a, np.where(exact, a, b), wl, wh, np.ones(m), K)
+        if npmle_existence(*rows)[0] in ("does not exist", "undetermined"):
+            continue
+        if _joined_for_good(rows):
+            looked += 1
+            assert not _by_the_steps(rows)
+    assert looked > 100

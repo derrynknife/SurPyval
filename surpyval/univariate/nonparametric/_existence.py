@@ -115,7 +115,7 @@ def of_other_curves(model: Any) -> str:
         "failures lie",
         False: "it is not the only one",
         None: "whether another curve is as likely is not known",
-    }[only_best(model.data, MOST_ASKED)]
+    }[only_best(model.data, model.R, MOST_ASKED)]
 
 
 def curve_check(model: Any) -> MaximumCheck:

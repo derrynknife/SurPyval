@@ -852,10 +852,20 @@ worth less. If they were alike before, only the rows that say nothing cut them a
 is free within one interval, as it is in each innermost interval of an estimate without
 truncation, and that is not reported. The steps cost the number of different rows times
 the square of the number of pieces, so a large sample is only looked at in a quick way
-first: the piece of a failure at a known time is never left out, as no other is in its
-support, and neither is a row that has such a piece in its window and not in its support.
-Where the windows of these rows join all the pieces, neither (i) nor (ii) holds. Else a
-large sample is left as it is, and ``model.maximum_check()`` does the work.
+first. If that does not settle it, it is left as it is, and
+``model.maximum_check()`` does the work.
+
+*The quick look.* Let the data have a best answer. The piece of a failure at a known
+time has mass at it, and so has, at every step, the piece whose class has it: by Theorem
+12 the masses that go with the steps are a best answer of the rows left. That piece is
+only ever left out for one that is alike. While the row of the failure is left, no other
+piece is in its support. After that, take away its mass, if it lies in a window that is
+left and in no support, or move it to a piece that is not alike, as in (b): some
+support gains or some window loses mass, and none the other way, so the likelihood would be
+above the bound. A row with the piece in its window and not in its support
+holds the class of it in the same way, so it is never left out. So if the windows of
+these rows hold every piece, and join each piece of such a failure to the next, all the
+pieces left at the end are in one group, and none is free: neither (i) nor (ii) holds.
 
 *What it does not say.* The condition is not necessary: by Theorem 26 (iii) the counts can
 decide it. ``maximum_check()`` says that there is no other best curve where Theorem 5,

@@ -40,9 +40,10 @@ _Mask = npt.NDArray[np.bool_]
 
 def _joined_for_good(rows: Rows) -> bool:
     """A quick look that settles most data: whether rows that are never left
-    out join all of the pieces. The piece of a failure at a known time is never
-    left out, as no other is in its support. So neither is a row with such a
-    piece in its window and not in its support."""
+    out join all of the pieces, for data with a best curve. The piece of a
+    failure at a known time has mass at it, so it is only ever left out for one
+    alike. A row with such a piece in its window and not in its support holds
+    those alike to it in the same way, and is never left out."""
     says = (rows.lo > rows.wl) | (rows.hi < rows.wh)
     fixed = np.zeros(rows.K, dtype=np.int64)
     fixed[rows.lo[says & (rows.lo == rows.hi)]] = 1
@@ -113,6 +114,11 @@ def falls_apart(rows: Rows, most: float = MOST_AT_FIT) -> "bool | None":
     rows = distinct(rows)
     if float(len(rows.lo)) * rows.K**2 > most:
         return None
+    return _by_the_steps(rows)
+
+
+def _by_the_steps(rows: Rows) -> bool:
+    """:func:`falls_apart`, leaving out rows and pieces one after another."""
     at = np.arange(rows.K)
     support = (rows.lo[:, None] <= at) & (at <= rows.hi[:, None])
     window = (rows.wl[:, None] <= at) & (at <= rows.wh[:, None])

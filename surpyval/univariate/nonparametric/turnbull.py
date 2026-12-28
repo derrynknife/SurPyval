@@ -415,15 +415,29 @@ def windowed_pieces(
     return bounds, lo, hi, w_lo, w_hi
 
 
-def only_best(data: "dict[str, Any]", most: float) -> "bool | None":
-    """Whether a best curve of ``data`` is the only one, but for where in an
-    interval the failures lie; ``None`` where it is not known, or takes more
+def only_best(
+    data: "dict[str, Any]", R: npt.NDArray, most: float
+) -> "bool | None":
+    """Whether a best curve ``R`` of ``data`` is the only one, but for where in
+    an interval the failures lie; ``None`` where it is not known, or takes more
     than ``most`` to tell (``_other_bests``)."""
     x, c = np.asarray(data["x"], dtype=float), np.asarray(data["c"])
     n, t = np.asarray(data["n"], dtype=float), np.asarray(data["t"])
     read = _read(x, c, t)
-    if np.isfinite(t).any() and _verdict(read, n, most)[0] == NOT_UNIQUE:
-        return False
+    if np.isfinite(t).any():
+        npmle = _verdict(read, n, most)[0]
+        kept = _telling(read, _windows_differ(read))
+        if npmle == UNDETERMINED and np.all(
+            _window_chances(read, R)[~kept] > _LEFT_BEFORE
+        ):
+            # As the fit does: the rows that say something tell. (Another best
+            # curve of theirs that is near enough to this one gives every
+            # window a chance too, and the rows left out a chance of 1.)
+            npmle = _verdict(_read(x[kept], c[kept], t[kept]), n[kept], most)[
+                0
+            ]
+        if npmle == NOT_UNIQUE:
+            return False
     ends = (read.lo, read.hi, read.w_lo, read.w_hi)
     return only_one(on_held_pieces(*ends, n, read.bounds.size), most) or None
 
