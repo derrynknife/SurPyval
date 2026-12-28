@@ -8,6 +8,7 @@ code to be read and `OMP_NUM_THREADS=1`.
   digits; the second for variances of 5 and more, where the first's own integral is too coarse.
 - `fits.py OUT cause|nested N`: fits and all their likelihood-ratio bounds, kept in `OUT`;
   `cmpf.py` compares `nf/{cause,nested}.{nf,rb}.pkl`.
+- `fitsB.py`: the same on far smaller samples, where more ends are at an edge.
 - `ends.py`: how far each moved bound is from the critical deviance, by a search of its own.
 - `mend.py`, `zfix.py`: two small changes that put the bounds right again.
 - `zero.py`, `why.py`, `tb.py`: where a parameter underflows to 0, and the slope at an edge.
