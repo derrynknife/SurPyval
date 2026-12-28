@@ -545,3 +545,26 @@ def test_issue_2043_a_long_sum_is_not_stepped_through(monkeypatch):
     _, total = ag.beta_b_sum_parts(a, b, x, 1.0 - x)
     assert total == expected
     assert len(calls) < 200
+
+
+def test_a_continued_fraction_by_rows_is_that_of_the_arrays(monkeypatch):
+    # A few rows go one by one in Python's floats: the same to the last bit,
+    # whether it converges, runs out of terms or has no value
+    from surpyval.utils import autograd_gamma_compat as compat
+
+    rng = np.random.default_rng(1)
+    for k in range(400):
+        size = int(rng.integers(1, 9))
+        a, b = 10 ** rng.uniform(-6, 12, (2, size))
+        x = np.minimum((a + 1) / (a + b + 2) * rng.uniform(0, 1.2, size), 1.0)
+        if k % 10 == 0:
+            a[0] = [np.inf, -1.0, np.nan, 0.0][k // 10 % 4]
+        if k % 11 == 0:
+            x[0] = [0.0, 1.0, np.nan][k % 3]
+        both = []
+        for most in (64, 0):
+            monkeypatch.setattr(compat, "_CF_BY_ROW", most)
+            with np.errstate(all="ignore"):
+                both.append(compat.beta_cf(a, b, x, 300 if k % 3 else 20))
+        np.testing.assert_array_equal(*both)
+        assert both[0].shape == x.shape

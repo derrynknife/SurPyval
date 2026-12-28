@@ -632,3 +632,27 @@ def test_searches_start_further_in_than_a_p_beside_0(P, start):
     assert found.params.tolist() == [*params[:3], start]
     # A parameter's bound is still walked to from the fit
     assert searches.params.tolist() == params
+
+
+def test_the_functions_without_a_trace_are_those_with_one():
+    """Where no gradient is asked for, numpy itself is called, each tail is
+    worked out only at its own rows, and the shapes are kept from one
+    function to the next: to the last bit as under autograd."""
+    from autograd import make_vjp
+
+    rng = np.random.default_rng(3)
+    x = np.array([0.0, 1e-3, 0.4, 1.0, 2.5, 7.0, 40.0, 1e6, np.inf])
+    for _ in range(60):
+        theta = np.array(
+            [
+                rng.normal(1, 1),
+                10 ** rng.uniform(-3, 1),
+                rng.normal() * 10 ** rng.uniform(-3, 3),
+                10 ** rng.uniform(-13, 5),
+            ]
+        )
+        for name in ("log_sf", "log_ff", "log_df"):
+            f = getattr(GeneralizedF, name)
+            with np.errstate(all="ignore"):
+                traced = make_vjp(lambda v: f(x, *v))(theta)[1]
+                np.testing.assert_array_equal(f(x, *theta), traced)

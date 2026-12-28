@@ -18,6 +18,7 @@ from collections.abc import Callable
 from typing import Any
 
 import autograd.numpy as np
+import numpy as onp
 from autograd.extend import defjvp, defvjp, primitive
 from autograd.tracer import getval, isbox
 from scipy.special import erfcx as _sc_erfcx
@@ -45,6 +46,16 @@ def _value(x: Any) -> Any:
     while isbox(x):
         x = getval(x)
     return np.asarray(x, dtype=float)
+
+
+def numpy_for(*values: Any) -> Any:
+    """numpy itself where none of ``values`` is traced, and autograd's
+    otherwise. They are the same functions; autograd's look for a trace in
+    every call, which takes longer than the arithmetic on a few values."""
+    for value in values:
+        if isbox(value):
+            return np
+    return onp
 
 
 def _squares(scale: Boxable) -> bool:
@@ -126,6 +137,7 @@ def log1mexp(r: Boxable, log_r: Boxable) -> tuple[Boxable, Boxable]:
     the -inf of ``log(-expm1(-r))``. At :math:`r = 0` (``log_r`` -inf)
     both are -inf and 0.
     """
+    np = numpy_for(r, log_r)
     small = log_r < _LOG_SMALL
     if not np.any(small):
         # the common case, without the branches it does not need
@@ -198,7 +210,8 @@ def softplus(z: Boxable) -> Boxable:
     0, not 1/4, at :math:`z = 0`, an age at the very middle of a logistic
     law, and lost its digits beside it (#2364).
     """
-    return np.maximum(z, 0.0) + np.log1p(np.exp(-np.abs(z)))
+    # (a primitive's own values are never traced)
+    return onp.maximum(z, 0.0) + onp.log1p(onp.exp(-onp.abs(z)))
 
 
 # (forward mode too, which the bounds take their gradients by)

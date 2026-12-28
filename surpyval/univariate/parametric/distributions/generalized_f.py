@@ -42,6 +42,7 @@ from ._limits import plain_likelihood
 from ._quantile import broadcast_values, solve_log_tails
 from ._stable import (
     log1mexp,
+    numpy_for,
     on_support,
     positive_or_one,
     power_at_zero,
@@ -100,6 +101,13 @@ def _shapes(Q: Boxable, P: Boxable) -> tuple:
     One of the two denominators is a difference that cancels when
     :math:`P \ll Q^2`; it is taken from :math:`s_1 s_2 = 2 / (P (Q^2 +
     2P))` instead."""
+    np = numpy_for(Q, P)
+    plain = np is onp and onp.ndim(Q) == onp.ndim(P) == 0
+    if plain:
+        # (four times for one likelihood, at the same shapes)
+        at, found = _LAST_SHAPES[0]
+        if at == (Q, P) and type(at[0]) is type(Q) and type(at[1]) is type(P):
+            return found
     tmp = Q * Q + 2.0 * P
     delta = np.sqrt(tmp)
     # (numpy's division: P squared is 0 below 1e-162, and the shape is inf,
@@ -114,7 +122,26 @@ def _shapes(Q: Boxable, P: Boxable) -> tuple:
     positive = Q >= 0
     s1 = np.where(positive, s_small, s_large)
     s2 = np.where(positive, s_large, s_small)
+    if plain:
+        _LAST_SHAPES[0] = ((Q, P), (delta, s1, s2))
     return delta, s1, s2
+
+
+#: The last shapes that :func:`_shapes` was asked for as numbers, and what it
+#: found (one tuple, replaced whole, so that threads can share it).
+_LAST_SHAPES: list = [((None, None), None)]
+
+
+def _where_asked(asked: Any, a: Any, b: Any, x: Any) -> npt.NDArray:
+    """The log of the regularised incomplete beta function at the rows
+    ``asked``, and -1 at the others."""
+    asked, a, b, x = onp.broadcast_arrays(asked, a, b, x)
+    if onp.all(asked):
+        return abetaincln(a, b, x)
+    out = onp.full(asked.shape, -1.0)
+    if onp.any(asked):
+        out[asked] = abetaincln(a[asked], b[asked], x[asked])
+    return out
 
 
 def _mp_log_beta(a: Any, b: Any) -> Any:
@@ -1084,6 +1111,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
     def _z(x: Numeric, mu: Boxable, sigma: Boxable, delta: Boxable) -> tuple:
         """``z = delta (ln x - mu) / sigma`` and ``x``, with the points at
         and below 0, and at infinity, replaced by 1 (for ``_edges``)."""
+        np = numpy_for(x, mu, sigma, delta)
         x_pos = positive_or_one(x)
         if onp.any(onp.isposinf(getval(x_pos))):
             x_pos = np.where(np.isinf(x_pos), 1.0, x_pos)
@@ -1104,6 +1132,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         variable :math:`B`, at :math:`B` and its complement :math:`1 - B =
         s_2 / (s_2 + s_1 e^z)`, each computed from logs so neither rounds
         (:math:`\ln B = -\operatorname{softplus}(-(z + \ln(s_1/s_2)))`)."""
+        np = numpy_for(x, mu, sigma, Q, P)
         delta, s1, s2 = _shapes(Q, P)
         z, _ = self._z(x, mu, sigma, delta)
         v = z + np.log(s1) - np.log(s2)
@@ -1123,8 +1152,13 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         far = np.abs(v) > _FAR_V
         b_in = np.where(small_b & ~far, b, 0.25)
         c_in = np.where(small_b | far, 0.25, one_minus_b)
-        direct_f = abetaincln(s1, s2, b_in)
-        direct_s = abetaincln(s2, s1, c_in)
+        if np is onp:
+            # (without a gradient, each only at its own rows)
+            direct_f = _where_asked(small_b & ~far, s1, s2, b_in)
+            direct_s = _where_asked(~(small_b | far), s2, s1, c_in)
+        else:
+            direct_f = abetaincln(s1, s2, b_in)
+            direct_s = abetaincln(s2, s1, c_in)
         if np.any(far):
             # and their complements from a log of -1, not of a tail that
             # may round to 0 at extreme shapes
@@ -1324,6 +1358,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         # softplus(v): the same, since softplus(v) - v = softplus(-v), but
         # without s1 v and s1 softplus(v) cancelling far out (they lost 3
         # digits at s1 = 200, v = 24)
+        np = numpy_for(x, mu, sigma, Q, P)
         delta, s1, s2 = _shapes(Q, P)
         z, x_pos = self._z(x, mu, sigma, delta)
         v = z + np.log(s1) - np.log(s2)
