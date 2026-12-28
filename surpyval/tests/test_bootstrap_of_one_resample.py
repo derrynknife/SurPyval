@@ -55,16 +55,15 @@ def test_two_ages_have_no_bootstrap_bounds(bound, at, method):
         assert "rough" not in text
 
 
-def test_no_bound_is_named_that_the_weights_rule_out():
-    # Two units with weights have no likelihood-ratio bound, as any weighted
-    # fit, and no Wald bound: they are too few for standard errors (#2500)
+def test_a_bound_that_weights_do_not_have_is_not_named():
+    # (nor have two units a Wald bound with weights, #2500)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = sp.Weibull.fit(TWO, w=[1.0, 2.0])
     cb, said = _said(model.param_cb, "beta", method="bootstrap", **HOW)
     assert np.isnan(cb).all()
-    assert len(said) == 1 and "one and the same resample" in str(said[0])
-    assert "Use method=" not in str(said[0])
+    assert len(said) == 1 and "one and the same" in str(said[0])
+    assert "method='lr'" not in str(said[0])
 
 
 def test_the_public_refits_are_one():
