@@ -487,6 +487,735 @@
   "dev": "The likelihood of the causes together has no maximum on this data: whatever the laws of the others, that of 'c' explains the data ever better as it runs to an edge of its family. Provide failures of that cause at known ages, or in windows that open at more than one age after the start, or fit it a distribution of one parameter (Exponential)."
  },
  {
+  "case": "ParametricCompetingRisksRegression LogNormalAFT ranges",
+  "seed": 59,
+  "data": {
+   "x": [
+    [
+     5.0,
+     6.0
+    ],
+    [
+     1.1880028157925229,
+     1.1880028157925229
+    ],
+    [
+     1.4034531325577382,
+     1.4034531325577382
+    ],
+    [
+     1.3420382731391332,
+     1.3420382731391332
+    ],
+    [
+     1.8357820245576402,
+     1.8357820245576402
+    ],
+    [
+     4.177055369851782,
+     4.177055369851782
+    ],
+    [
+     7.604160574853044,
+     7.604160574853044
+    ],
+    [
+     11.0,
+     12.0
+    ],
+    [
+     3.0607352155573087,
+     3.0607352155573087
+    ],
+    [
+     7.0,
+     8.0
+    ],
+    [
+     4.186392202593336,
+     4.186392202593336
+    ],
+    [
+     2.0,
+     3.0
+    ],
+    [
+     1.9184834356827494,
+     1.9184834356827494
+    ],
+    [
+     5.0,
+     6.0
+    ],
+    [
+     3.5248464120243503,
+     3.5248464120243503
+    ],
+    [
+     0.039790950121107234,
+     0.039790950121107234
+    ],
+    [
+     1.0,
+     2.0
+    ],
+    [
+     11.097442296008625,
+     11.097442296008625
+    ],
+    [
+     12.0,
+     13.0
+    ],
+    [
+     2.317423527764315,
+     2.317423527764315
+    ],
+    [
+     3.421192980985991,
+     3.421192980985991
+    ],
+    [
+     1.0,
+     2.0
+    ],
+    [
+     0.9180374253915489,
+     0.9180374253915489
+    ],
+    [
+     1.0,
+     2.0
+    ],
+    [
+     13.152056828075843,
+     13.152056828075843
+    ],
+    [
+     2.0,
+     3.0
+    ],
+    [
+     17.0,
+     18.0
+    ],
+    [
+     2.6192256203587316,
+     2.6192256203587316
+    ],
+    [
+     0.16666768698666504,
+     0.16666768698666504
+    ],
+    [
+     10.0,
+     11.0
+    ],
+    [
+     3.4593001698494095,
+     3.4593001698494095
+    ],
+    [
+     5.307552789560646,
+     5.307552789560646
+    ],
+    [
+     1.8200394260417605,
+     1.8200394260417605
+    ],
+    [
+     6.121581853817145,
+     6.121581853817145
+    ],
+    [
+     4.988755067428023,
+     4.988755067428023
+    ],
+    [
+     3.0424842484586305,
+     3.0424842484586305
+    ],
+    [
+     4.882848854497941,
+     4.882848854497941
+    ],
+    [
+     2.0,
+     3.0
+    ],
+    [
+     1.679269427682871,
+     1.679269427682871
+    ],
+    [
+     6.18859251946512,
+     6.18859251946512
+    ],
+    [
+     4.865181847786898,
+     4.865181847786898
+    ],
+    [
+     7.672641530921734,
+     7.672641530921734
+    ],
+    [
+     0.5190670371783392,
+     0.5190670371783392
+    ],
+    [
+     1.0,
+     2.0
+    ],
+    [
+     2.0,
+     3.0
+    ],
+    [
+     1.0,
+     2.0
+    ],
+    [
+     4.236781623530616,
+     4.236781623530616
+    ],
+    [
+     6.0,
+     7.0
+    ],
+    [
+     0.714467577954802,
+     0.714467577954802
+    ],
+    [
+     4.0,
+     5.0
+    ],
+    [
+     2.0,
+     3.0
+    ],
+    [
+     7.0,
+     8.0
+    ],
+    [
+     3.9116455770358654,
+     3.9116455770358654
+    ],
+    [
+     8.240100199540917,
+     8.240100199540917
+    ]
+   ],
+   "e": [
+    "a",
+    "a",
+    null,
+    null,
+    "a",
+    "a",
+    null,
+    "a",
+    null,
+    "a",
+    "a",
+    "b",
+    null,
+    "a",
+    "a",
+    null,
+    "a",
+    "a",
+    "b",
+    null,
+    null,
+    "a",
+    null,
+    "a",
+    "b",
+    "b",
+    "b",
+    null,
+    "a",
+    "c",
+    null,
+    null,
+    null,
+    null,
+    null,
+    "a",
+    null,
+    "a",
+    null,
+    null,
+    "a",
+    null,
+    null,
+    "a",
+    "b",
+    "a",
+    null,
+    "a",
+    "b",
+    "a",
+    "b",
+    "a",
+    null,
+    null
+   ],
+   "c": [
+    2,
+    0,
+    1,
+    1,
+    0,
+    0,
+    1,
+    2,
+    1,
+    2,
+    0,
+    2,
+    1,
+    2,
+    0,
+    1,
+    2,
+    0,
+    2,
+    1,
+    1,
+    2,
+    1,
+    2,
+    0,
+    2,
+    2,
+    1,
+    0,
+    2,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    2,
+    1,
+    1,
+    0,
+    1,
+    1,
+    2,
+    2,
+    2,
+    1,
+    2,
+    0,
+    2,
+    2,
+    2,
+    1,
+    1
+   ],
+   "Z": [
+    [
+     0.88
+    ],
+    [
+     1.35
+    ],
+    [
+     -0.36
+    ],
+    [
+     -1.68
+    ],
+    [
+     -0.54
+    ],
+    [
+     -0.8
+    ],
+    [
+     -0.22
+    ],
+    [
+     -1.08
+    ],
+    [
+     -0.94
+    ],
+    [
+     0.0
+    ],
+    [
+     1.06
+    ],
+    [
+     -1.37
+    ],
+    [
+     1.12
+    ],
+    [
+     0.43
+    ],
+    [
+     0.47
+    ],
+    [
+     0.41
+    ],
+    [
+     -0.08
+    ],
+    [
+     -2.24
+    ],
+    [
+     -0.1
+    ],
+    [
+     -0.15
+    ],
+    [
+     -0.04
+    ],
+    [
+     0.05
+    ],
+    [
+     -1.42
+    ],
+    [
+     2.74
+    ],
+    [
+     0.34
+    ],
+    [
+     0.46
+    ],
+    [
+     -0.98
+    ],
+    [
+     -1.07
+    ],
+    [
+     2.79
+    ],
+    [
+     0.99
+    ],
+    [
+     -1.45
+    ],
+    [
+     0.05
+    ],
+    [
+     -1.22
+    ],
+    [
+     -0.61
+    ],
+    [
+     0.59
+    ],
+    [
+     0.44
+    ],
+    [
+     -0.38
+    ],
+    [
+     -0.31
+    ],
+    [
+     0.4
+    ],
+    [
+     0.56
+    ],
+    [
+     0.16
+    ],
+    [
+     -0.29
+    ],
+    [
+     -0.6
+    ],
+    [
+     -1.0
+    ],
+    [
+     -2.13
+    ],
+    [
+     -0.06
+    ],
+    [
+     0.22
+    ],
+    [
+     0.14
+    ],
+    [
+     -0.8
+    ],
+    [
+     -0.45
+    ],
+    [
+     0.53
+    ],
+    [
+     -1.76
+    ],
+    [
+     -1.36
+    ],
+    [
+     0.13
+    ]
+   ]
+  },
+  "release": {
+   "maximum": "no finite maximum",
+   "neg_ll": 86.62474959697272,
+   "params": [
+    1.8763017022431039,
+    1.0283132652084557,
+    0.5247411811277084,
+    2.9790735571552323,
+    1.2248951033793136,
+    -0.27137367946646274,
+    2.750363052666602,
+    3.041230201666341e-16,
+    0.45082547597442507
+   ],
+   "warned": [
+    "UserWarning: No finite maximum: the likelihood keeps increasing as coefficient(s) ['a: coef_0', 'b: coef_0', 'c: coef_0'] grow without bound, so the estimate is infinite (a covariate separates the events from the survivors, as one level with no events does), and as the Log"
+   ]
+  },
+  "dev": "No finite maximum: the search found the likelihood increasing as coefficient(s) ['c: coef_0'] grow without bound (a covariate that separates the events from the survivors), and as the LogNormal baseline's c: sigma runs on, towards a limit of the family that none of its members reaches, and as the LogNormal baseline's c: mu at the covariate means, where the fit runs, runs on. The baseline at Z = 0 cannot be represented for these covariates. The fit runs at their means, [-0.17], where the linear predictor is beta'center = -0.1077 and the LogNormal baseline has c: mu = 3.108, c: sigma = 6.838e-15"
+ },
+ {
+  "case": "ParametricCompetingRisks Weibull ranges",
+  "seed": 97,
+  "data": {
+   "x": [
+    [
+     22784.435628419244,
+     22784.435628419244
+    ],
+    [
+     46116.71149907419,
+     46116.71149907419
+    ],
+    [
+     59115.80144161252,
+     59115.80144161252
+    ],
+    [
+     5389.174785867661,
+     5389.174785867661
+    ],
+    [
+     21890.817602946445,
+     21890.817602946445
+    ],
+    [
+     23540.67092478208,
+     23540.67092478208
+    ],
+    [
+     13132.433842009186,
+     13132.433842009186
+    ],
+    [
+     30000.0,
+     40000.0
+    ],
+    [
+     37516.807436374576,
+     37516.807436374576
+    ],
+    [
+     39143.67269829689,
+     39143.67269829689
+    ],
+    [
+     6600.057552839364,
+     6600.057552839364
+    ],
+    [
+     0.0,
+     10000.0
+    ],
+    [
+     20274.975555912893,
+     20274.975555912893
+    ]
+   ],
+   "e": [
+    null,
+    null,
+    "a",
+    null,
+    null,
+    null,
+    null,
+    "a",
+    null,
+    null,
+    null,
+    "b",
+    null
+   ],
+   "c": [
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    2,
+    1,
+    1,
+    1,
+    2,
+    1
+   ]
+  },
+  "release": {
+   "maximum": "unverified",
+   "neg_ll": 16.621760469036076,
+   "params": [
+    55779.32641086387,
+    6.518153257463295,
+    9.151837018308909e+34,
+    0.03560731114436473
+   ],
+   "warned": [
+    "UserWarning: 2 causes have fewer than 10 events ('a': 2, 'b': 1): each such cause's distribution, and the cumulative incidence and bounds built on it, rest on few failures. Check how wide cb() is, give the cause a one-parameter distribution (dist={cause: Exponential, ...})",
+    "UserWarning: The joint competing-risks fit (left- or interval-censored rows) did not reach a verified maximum of the likelihood (a point where the gradient is zero and the log-likelihood curves down in every direction); the parameters returned are the best point it found. "
+   ]
+  },
+  "dev": "The likelihood of the causes together has no maximum on this data: whatever the laws of the others, that of 'b' explains the data ever better as it runs to an edge of its family. Provide failures of that cause at known ages, or in windows that open at more than one age after the start, or fit it a distribution of one parameter (Exponential)."
+ },
+ {
+  "case": "ParametricCompetingRisksRegression LogNormalAFT ranges",
+  "seed": 101,
+  "data": {
+   "x": [
+    [
+     1779.506356067226,
+     1779.506356067226
+    ],
+    [
+     0.0,
+     10000.0
+    ],
+    [
+     50000.0,
+     60000.0
+    ],
+    [
+     28622.450120879847,
+     28622.450120879847
+    ],
+    [
+     11635.824370748993,
+     11635.824370748993
+    ],
+    [
+     6628.732843523554,
+     6628.732843523554
+    ],
+    [
+     37045.403999271264,
+     37045.403999271264
+    ],
+    [
+     0.0,
+     10000.0
+    ]
+   ],
+   "e": [
+    null,
+    "c",
+    "a",
+    null,
+    "b",
+    null,
+    "a",
+    "b"
+   ],
+   "c": [
+    1,
+    2,
+    2,
+    1,
+    0,
+    1,
+    0,
+    2
+   ],
+   "Z": [
+    [
+     0.12
+    ],
+    [
+     -1.38
+    ],
+    [
+     -2.09
+    ],
+    [
+     1.01
+    ],
+    [
+     0.4
+    ],
+    [
+     -1.94
+    ],
+    [
+     -0.24
+    ],
+    [
+     -0.34
+    ]
+   ]
+  },
+  "release": {
+   "maximum": "no finite maximum",
+   "neg_ll": -4.450843982978308,
+   "params": [
+    10.471492332855355,
+    2.5728072309841795e-15,
+    0.20169683988144307,
+    11.697336178117077,
+    3.3915044854929746,
+    1.6386991825883943,
+    24.795848920030437,
+    10.844023255926146,
+    -3.286470427503943
+   ],
+   "warned": [
+    "UserWarning: No finite maximum: the likelihood keeps increasing as coefficient(s) ['a: coef_0', 'b: coef_0', 'c: coef_0'] grow without bound, so the estimate is infinite (a covariate separates the events from the survivors, as one level with no events does), and as the Log"
+   ]
+  },
+  "dev": "No finite maximum: the search found the likelihood increasing as coefficient(s) ['a: coef_0'] grow without bound (a covariate that separates the events from the survivors), and as the LogNormal baseline's a: sigma runs on, towards a limit of the family that none of its members reaches. The baseline at Z = 0 cannot be represented for these covariates. The fit runs at their means, [-0.5575], where the linear predictor is beta'center = -0.1124 and the LogNormal baseline has a: mu = 10.58, a: sigma = 1.715e-15; moved to Z = 0, its parameters, a: mu = 10.47, a: sigma = 1.715e-15, do not reproduce t"
+ },
+ {
   "case": "DestructiveDegradation Weibull",
   "seed": 12,
   "data": {
@@ -637,6 +1366,120 @@
    ]
   },
   "dev": "The destructive degradation likelihood has no maximum on this data: the censored measurements let the path beta0 + beta1*t run off: ever higher or steeper paths lower no measurement's probability and raise some. Provide exact measurements (c = 0) at more times, or check that c = 1 marks the measurements that are above y and c = -1 those that are below it."
+ },
+ {
+  "case": "DestructiveDegradation LogNormal",
+  "seed": 68,
+  "data": {
+   "x": [
+    10.0,
+    20.0,
+    30.0,
+    40.0
+   ],
+   "y": [
+    46.36331315732255,
+    37.558919787220354,
+    29.327023191984622,
+    25.94300664760155
+   ],
+   "c": [
+    1,
+    1,
+    1,
+    0
+   ],
+   "threshold": 20.0
+  },
+  "release": {
+   "maximum": "no finite maximum",
+   "neg_ll": -29.67398941340814,
+   "params": [
+    9.858700872041105,
+    -0.16506996980244382,
+    1.9421672027784003e-15
+   ],
+   "warned": [
+    "UserWarning: No finite maximum: every measurement lies on the fitted path, location 9.8587 + -0.16507*t (noise-free readings), so the likelihood keeps increasing as the scale sigma shrinks. The reported sigma = 1.942e-15 (where the search stopped), its standard error and t"
+   ]
+  },
+  "dev": "The destructive degradation likelihood has no maximum on this data: the censored measurements let the path beta0 + beta1*t run off: ever higher or steeper paths lower no measurement's probability and raise some. Provide exact measurements (c = 0) at more times, or check that c = 1 marks the measurements that are above y and c = -1 those that are below it."
+ },
+ {
+  "case": "DestructiveDegradation Normal",
+  "seed": 72,
+  "data": {
+   "x": [
+    10.0,
+    20.0,
+    30.0,
+    40.0
+   ],
+   "y": [
+    50.22435653014348,
+    28.052141186584556,
+    24.06566155279467,
+    21.237333289779006
+   ],
+   "c": [
+    1,
+    1,
+    1,
+    0
+   ],
+   "threshold": 20.0
+  },
+  "release": {
+   "maximum": "no finite maximum",
+   "neg_ll": -30.240753484814906,
+   "params": [
+    194.5992378662694,
+    -4.33404761441226,
+    2.9126410616437855e-14
+   ],
+   "warned": [
+    "UserWarning: No finite maximum: every measurement lies on the fitted path, location 194.599 + -4.33405*t (noise-free readings), so the likelihood keeps increasing as the scale sigma shrinks. The reported sigma = 2.913e-14 (where the search stopped), its standard error and "
+   ]
+  },
+  "dev": "The destructive degradation likelihood has no maximum on this data: the censored measurements let the path beta0 + beta1*t run off: ever higher or steeper paths lower no measurement's probability and raise some. Provide exact measurements (c = 0) at more times, or check that c = 1 marks the measurements that are above y and c = -1 those that are below it."
+ },
+ {
+  "case": "DestructiveDegradation Weibull",
+  "seed": 76,
+  "data": {
+   "x": [
+    10.0,
+    20.0,
+    30.0,
+    40.0
+   ],
+   "y": [
+    48.519453750705296,
+    37.59967743779887,
+    27.758310980518004,
+    25.830636494380833
+   ],
+   "c": [
+    1,
+    1,
+    1,
+    0
+   ],
+   "threshold": 20.0
+  },
+  "release": {
+   "maximum": "no finite maximum",
+   "neg_ll": -27.931618901615906,
+   "params": [
+    753.7633963180924,
+    -18.19831899559279,
+    96324952276981.34
+   ],
+   "warned": [
+    "UserWarning: No finite maximum: every measurement lies on the fitted path, location 753.763 + -18.1983*t (noise-free readings), so the likelihood keeps increasing as the scale sigma shrinks. The reported sigma = 9.632e+13 (where the search stopped), its standard error and "
+   ]
+  },
+  "dev": "The destructive degradation likelihood has no maximum on this data: a path, beta0 + beta1*t, goes through the one exact measurement and has every censored one on its side, so the likelihood keeps rising as the scale sigma tends to its limit. Provide more exact measurements (c = 0)."
  },
  {
   "case": "GeneralizedRenewal dist=LogNormal one item",
@@ -2607,5 +3450,1833 @@
    "warned": []
   },
   "dev": "The GeneralizedOneRenewal likelihood has no maximum on this data: it keeps rising as q runs off (the times that ended in a failure are told apart from those that did not by how many failures came before, as where no item failed twice). Watch the items for longer, or fit a model without a trend, such as GeneralizedRenewal."
+ },
+ {
+  "case": "GeneralizedRenewal kijima=i",
+  "seed": 57,
+  "data": {
+   "x": [
+    2.771,
+    6.529,
+    27.74135568834796,
+    3.371,
+    20.97414977816723,
+    10.561,
+    11.253196133123122
+   ],
+   "i": [
+    0,
+    0,
+    0,
+    1,
+    1,
+    2,
+    2
+   ],
+   "c": [
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    1
+   ]
+  },
+  "release": {
+   "maximum": "unverified",
+   "neg_ll": 12.922326804393592,
+   "params": [
+    9.055042410368342e+306,
+    5.574264507372617,
+    0.9971258470648598
+   ],
+   "warned": [
+    "UserWarning: The Generalized Renewal fit did not reach a verified maximum of the likelihood (a point where the gradient is zero and the log-likelihood curves down in every direction); the parameters returned are the best point it found. The likelihood may have no maximum -"
+   ]
+  },
+  "dev": "The GeneralizedRenewal likelihood has no maximum on this data: it keeps rising as q runs off and the life's shape goes to 1 (whatever q and the life are, gaps of a constant rate that changes with the repairs are likelier, and that is the limit). Fit GeneralizedOneRenewal, whose gaps grow or shrink with the repairs, or ARA, whose repairs cannot make an item older."
+ },
+ {
+  "case": "GeneralizedOneRenewal dist=Exponential to the last failure",
+  "seed": 57,
+  "data": {
+   "x": [
+    1.0,
+    22.0947591040394,
+    19.658989139830588
+   ],
+   "i": [
+    0,
+    0,
+    1
+   ],
+   "c": [
+    0,
+    1,
+    1
+   ]
+  },
+  "release": {
+   "maximum": "not proven",
+   "neg_ll": 4.028150564021139,
+   "params": [
+    34151617.383014046,
+    0.048405090439543
+   ],
+   "warned": []
+  },
+  "dev": "The GeneralizedOneRenewal likelihood has no maximum on this data: it keeps rising as q runs off (the times that ended in a failure are told apart from those that did not by how many failures came before, as where no item failed twice). Watch the items for longer, or fit a model without a trend, such as GeneralizedRenewal."
+ },
+ {
+  "case": "ARA m=2 one item",
+  "seed": 60,
+  "data": {
+   "x": [
+    0.011408999999999999,
+    0.014609,
+    0.015064224434052883
+   ],
+   "c": [
+    0,
+    0,
+    1
+   ]
+  },
+  "release": {
+   "maximum": "unverified",
+   "neg_ll": -76.97177932479299,
+   "params": [
+    0.28048032255237104,
+    0.011408999999999997,
+    1750963448233757.8
+   ],
+   "warned": [
+    "UserWarning: The ARA Renewal fit did not reach a verified maximum of the likelihood (a point where the gradient is zero and the log-likelihood curves down in every direction); the parameters returned are the best point it found. The likelihood may have no maximum -- a para"
+   ]
+  },
+  "dev": "The ARA likelihood has no maximum on this data: it has no upper limit as the life concentrates on one age (with rho = 0.2805, every failure is at the same age, and no item reached a higher one). Give more failures, or a life whose shape is known (Exponential or Rayleigh)."
+ },
+ {
+  "case": "GeneralizedRenewal kijima=ii one item",
+  "seed": 64,
+  "data": {
+   "x": [
+    0.063,
+    0.159,
+    0.242,
+    1.1649999999999998,
+    1.557,
+    2.012,
+    3.3209999999999997,
+    5.884,
+    11.304,
+    12.229638646238168
+   ],
+   "c": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  "release": {
+   "maximum": "unverified",
+   "neg_ll": 3.991290647678348,
+   "params": [
+    3.408730406739708e+33,
+    0.067436907305679,
+    0.993087916697703
+   ],
+   "warned": [
+    "UserWarning: The Generalized Renewal fit did not reach a verified maximum of the likelihood (a point where the gradient is zero and the log-likelihood curves down in every direction); the parameters returned are the best point it found. The likelihood may have no maximum -"
+   ]
+  },
+  "dev": "The GeneralizedRenewal likelihood has no maximum on this data: it keeps rising as q runs off and the life's shape goes to 1 (whatever q and the life are, gaps of a constant rate that changes with the repairs are likelier, and that is the limit). Fit GeneralizedOneRenewal, whose gaps grow or shrink with the repairs, or ARA, whose repairs cannot make an item older."
+ },
+ {
+  "case": "GeneralizedRenewal kijima=ii one item",
+  "seed": 67,
+  "data": {
+   "x": [
+    3.2e-05,
+    0.000104,
+    0.000115,
+    0.00015,
+    0.000303,
+    0.000326,
+    0.000352,
+    0.0010799999999999998,
+    0.0021639999999999997,
+    0.0025229999999999996,
+    0.0025859999999999998,
+    0.002793,
+    0.0031759999999999996,
+    0.003584,
+    0.004292000000000001,
+    0.0055720000000000006,
+    0.005952,
+    0.007062000000000001,
+    0.009902999999999999,
+    0.011014,
+    0.014176000000000001,
+    0.016007,
+    0.02038141207827898
+   ],
+   "c": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  "release": {
+   "maximum": "unverified",
+   "neg_ll": -148.56233883936684,
+   "params": [
+    93420973405962.75,
+    4.9322590186258954e-05,
+    0.9936073510790618
+   ],
+   "warned": [
+    "UserWarning: The Generalized Renewal fit did not reach a verified maximum of the likelihood (a point where the gradient is zero and the log-likelihood curves down in every direction); the parameters returned are the best point it found. The likelihood may have no maximum -"
+   ]
+  },
+  "dev": "The GeneralizedRenewal likelihood has no maximum on this data: it keeps rising as q runs off and the life's shape goes to 1 (whatever q and the life are, gaps of a constant rate that changes with the repairs are likelier, and that is the limit). Fit GeneralizedOneRenewal, whose gaps grow or shrink with the repairs, or ARA, whose repairs cannot make an item older."
+ },
+ {
+  "case": "GeneralizedOneRenewal dist=Gamma one item",
+  "seed": 68,
+  "data": {
+   "x": [
+    9.942,
+    13.564,
+    13.941938041945004
+   ],
+   "c": [
+    0,
+    0,
+    1
+   ]
+  },
+  "release": {
+   "maximum": "unverified",
+   "neg_ll": -55.51334103315419,
+   "params": [
+    -0.6356869845101428,
+    3.4881835238307254e+26,
+    3.5085330153196374e+25
+   ],
+   "warned": [
+    "UserWarning: The G1 Renewal fit did not reach a verified maximum of the likelihood (a point where the gradient is zero and the log-likelihood curves down in every direction); the parameters returned are the best point it found. The likelihood may have no maximum -- a param"
+   ]
+  },
+  "dev": "The GeneralizedOneRenewal likelihood has no maximum on this data: it has no upper limit as the life concentrates on one time (with the right q every time between failures is that life stretched, and no item ran longer without a failure). Give more failures, or a life whose shape is known (Exponential or Rayleigh)."
+ },
+ {
+  "case": "ProportionalIntensityRenewal ii",
+  "seed": 72,
+  "data": {
+   "x": [
+    0.001334,
+    0.001589,
+    0.0022370000000000003,
+    0.0023899999999999998,
+    0.002569,
+    0.003388,
+    0.0063750000000000005,
+    0.0064540000000000005,
+    0.007304000000000001,
+    0.007737,
+    0.007781000000000001,
+    0.009981,
+    0.010202000000000001,
+    0.010362999999999999,
+    0.011257999999999999,
+    0.012046,
+    0.013866,
+    0.013994,
+    0.01567,
+    0.016179000000000002,
+    0.016710000000000003,
+    0.017034000000000004,
+    0.017860000000000004,
+    0.021076,
+    0.021668000000000003,
+    0.022147000000000003,
+    0.023023000000000002,
+    0.023023000000000002,
+    0.02341,
+    0.024621000000000004,
+    0.026619,
+    0.026944617805340854,
+    0.000823,
+    0.001053,
+    0.001337,
+    0.0036399999999999996,
+    0.0045460000000000006,
+    0.0058850000000000005,
+    0.006159,
+    0.006237,
+    0.007090000000000001,
+    0.007202,
+    0.007887,
+    0.008454,
+    0.008992,
+    0.009221,
+    0.009415999999999999,
+    0.009519999999999999,
+    0.010093999999999999,
+    0.013924,
+    0.014411,
+    0.016932000000000003,
+    0.022488,
+    0.023858,
+    0.026335493969395923
+   ],
+   "i": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "c": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Z": [
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     1.0
+    ],
+    [
+     0.0
+    ],
+    [
+     0.0
+    ],
+    [
+     0.0
+    ],
+    [
+     0.0
+    ],
+    [
+     0.0
+    ],
+    [
+     0.0
+    ],
+    [
+     0.0
+    ],
+    [
+     0.0
+    ],
+    [
+     0.0
+    ],
+    [
+     0.0
+    ],
+    [
+     0.0
+    ],
+    [
+     0.0
+    ],
+    [
+     0.0
+    ],
+    [
+     0.0
+    ],
+    [
+     0.0
+    ],
+    [
+     0.0
+    ],
+    [
+     0.0
+    ],
+    [
+     0.0
+    ],
+    [
+     0.0
+    ],
+    [
+     0.0
+    ],
+    [
+     0.0
+    ],
+    [
+     0.0
+    ],
+    [
+     0.0
+    ]
+   ]
+  },
+  "release": {
+   "maximum": "unverified",
+   "neg_ll": -315.7325723361716,
+   "params": [
+    10875202312.547546,
+    0.0007773955526495806,
+    0.9986313797640383,
+    0.36732966703828485
+   ],
+   "warned": [
+    "UserWarning: The Proportional Intensity Generalized Renewal fit did not reach a verified maximum of the likelihood (a point where the gradient is zero and the log-likelihood curves down in every direction); the parameters returned are the best point it found. The likelihoo"
+   ]
+  },
+  "dev": "The ProportionalIntensityRenewal likelihood has no maximum on this data: it has no upper limit as a repair leaves an item as good as new under a falling hazard (some item failed again at the same instant, and that hazard is infinite at age 0). Make the failures of one instant one row."
+ },
+ {
+  "case": "GeneralizedRenewal dist=LogNormal one item",
+  "seed": 74,
+  "data": {
+   "x": [
+    42700.00000000001,
+    47580.0,
+    69650.00000000001,
+    70630.0,
+    100770.0,
+    124319.99999999999,
+    137560.0,
+    181100.00000000003,
+    196500.83471727377
+   ],
+   "c": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  "release": {
+   "maximum": "unverified",
+   "neg_ll": 54.63159497121525,
+   "params": [
+    1.2832403288621608e+30,
+    10.661954199216714,
+    3.5485654065654704e-15
+   ],
+   "warned": [
+    "UserWarning: The Generalized Renewal fit did not reach a verified maximum of the likelihood (a point where the gradient is zero and the log-likelihood curves down in every direction); the parameters returned are the best point it found. The likelihood may have no maximum -"
+   ]
+  },
+  "dev": "The GeneralizedRenewal likelihood has no maximum on this data: it has no upper limit as the life concentrates on the first time between failures and q runs off (the hazard of this life falls with age in the end, so that a very old item can have any rate of failure). Fit ARA, whose repairs cannot make an item older, or a Weibull life."
+ },
+ {
+  "case": "GeneralizedOneRenewal dist=Exponential one item",
+  "seed": 78,
+  "data": {
+   "x": [
+    6.73,
+    14.674604428168681
+   ],
+   "c": [
+    0,
+    1
+   ]
+  },
+  "release": {
+   "maximum": "not proven",
+   "neg_ll": 2.906575483070462,
+   "params": [
+    3477983.750867389,
+    0.14858831329214944
+   ],
+   "warned": []
+  },
+  "dev": "The GeneralizedOneRenewal likelihood has no maximum on this data: it keeps rising as q runs off (the times that ended in a failure are told apart from those that did not by how many failures came before, as where no item failed twice). Watch the items for longer, or fit a model without a trend, such as GeneralizedRenewal."
+ },
+ {
+  "case": "GeneralizedRenewal kijima=ii one item",
+  "seed": 81,
+  "data": {
+   "x": [
+    0.007,
+    0.009999999999999998,
+    0.153,
+    3.2889999999999997,
+    12.514999999999999,
+    23.555,
+    25.331328336750055
+   ],
+   "c": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  "release": {
+   "maximum": "unverified",
+   "neg_ll": 1.9542778905943712,
+   "params": [
+    1.4562281042713327e+51,
+    0.005488547614031497,
+    0.9846883127442201
+   ],
+   "warned": [
+    "UserWarning: The Generalized Renewal fit did not reach a verified maximum of the likelihood (a point where the gradient is zero and the log-likelihood curves down in every direction); the parameters returned are the best point it found. The likelihood may have no maximum -"
+   ]
+  },
+  "dev": "The GeneralizedRenewal likelihood has no maximum on this data: it keeps rising as q runs off and the life's shape goes to 1 (whatever q and the life are, gaps of a constant rate that changes with the repairs are likelier, and that is the limit). Fit GeneralizedOneRenewal, whose gaps grow or shrink with the repairs, or ARA, whose repairs cannot make an item older."
+ },
+ {
+  "case": "ProportionalIntensityRenewal",
+  "seed": 84,
+  "data": {
+   "x": [
+    0.757,
+    16.224165188078683,
+    15.230440396170406
+   ],
+   "i": [
+    0,
+    0,
+    1
+   ],
+   "c": [
+    0,
+    1,
+    1
+   ],
+   "Z": [
+    [
+     0.0
+    ],
+    [
+     0.0
+    ],
+    [
+     0.0
+    ]
+   ]
+  },
+  "release": {
+   "maximum": "not proven",
+   "neg_ll": 3.099247731689959,
+   "params": [
+    461981369140.07007,
+    27.114841997569567,
+    0.4259140434643729,
+    NaN
+   ],
+   "warned": [
+    "UserWarning: Covariate column(s) 0 of Z cannot be estimated: they are constant (the baseline intensity's scale is the model's intercept) or a linear combination of the other columns. Their coefficients are aliased -- reported as nan, with nan standard errors and p-values, "
+   ]
+  },
+  "dev": "The ProportionalIntensityRenewal likelihood has no maximum on this data: it keeps rising as q runs off (no item failed again after a repair, and with a falling hazard that is the likelier the older the repair leaves the item). Watch the items for longer, or fit ARA, whose repairs cannot make an item older."
+ },
+ {
+  "case": "GeneralizedRenewal dist=LogNormal one item",
+  "seed": 95,
+  "data": {
+   "x": [
+    1.402,
+    1.972,
+    4.122000000000001,
+    6.753,
+    20.883000000000003,
+    21.071,
+    24.483,
+    28.91480510977895
+   ],
+   "c": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  "release": {
+   "maximum": "unverified",
+   "neg_ll": -20.78146419723187,
+   "params": [
+    1.0084528376566338e+34,
+    0.33789978861239833,
+    7.865518619264331e-17
+   ],
+   "warned": [
+    "UserWarning: The Generalized Renewal fit did not reach a verified maximum of the likelihood (a point where the gradient is zero and the log-likelihood curves down in every direction); the parameters returned are the best point it found. The likelihood may have no maximum -"
+   ]
+  },
+  "dev": "The GeneralizedRenewal likelihood has no maximum on this data: it has no upper limit as the life concentrates on the first time between failures and q runs off (the hazard of this life falls with age in the end, so that a very old item can have any rate of failure). Fit ARA, whose repairs cannot make an item older, or a Weibull life."
+ },
+ {
+  "case": "GeneralizedOneRenewal dist=Exponential",
+  "seed": 96,
+  "data": {
+   "x": [
+    3250.0,
+    222671.09235950414,
+    105024.66296740582
+   ],
+   "i": [
+    0,
+    0,
+    1
+   ],
+   "c": [
+    0,
+    1,
+    1
+   ]
+  },
+  "release": {
+   "maximum": "not proven",
+   "neg_ll": 12.592426697564887,
+   "params": [
+    8297493.291342445,
+    9.235769444783337e-06
+   ],
+   "warned": []
+  },
+  "dev": "The GeneralizedOneRenewal likelihood has no maximum on this data: it keeps rising as q runs off (the times that ended in a failure are told apart from those that did not by how many failures came before, as where no item failed twice). Watch the items for longer, or fit a model without a trend, such as GeneralizedRenewal."
+ },
+ {
+  "case": "GeneralizedRenewal kijima=ii to the last failure",
+  "seed": 99,
+  "data": {
+   "x": [
+    1.6179999999999999,
+    1.9209999999999998,
+    2.258,
+    2.5069999999999997,
+    2.988,
+    4.656000000000001,
+    7.583,
+    8.366999999999999,
+    9.66,
+    9.972999999999999,
+    11.145,
+    12.264999999999999,
+    12.963999999999999,
+    13.014,
+    16.326,
+    16.445,
+    17.372,
+    17.397000000000002,
+    17.992,
+    20.619,
+    20.997,
+    22.518,
+    22.526,
+    22.673000000000002,
+    23.768,
+    0.261,
+    1.775,
+    6.8100000000000005,
+    11.331,
+    12.732999999999999,
+    14.607,
+    0.045,
+    1.4349999999999998,
+    2.151,
+    2.267,
+    3.008,
+    3.203,
+    7.954000000000001,
+    8.42,
+    8.461,
+    8.616,
+    8.873,
+    9.206,
+    10.741999999999999,
+    11.613999999999999,
+    12.168,
+    12.817,
+    12.974,
+    13.415999999999999,
+    13.92,
+    14.295,
+    14.632,
+    16.477,
+    16.771,
+    18.654,
+    19.137,
+    21.467000000000002,
+    24.654,
+    25.037000000000003,
+    2.791,
+    5.74,
+    6.168,
+    6.195,
+    7.430000000000001,
+    7.468,
+    7.6370000000000005,
+    7.663,
+    7.732,
+    8.427999999999999,
+    10.280999999999999,
+    11.360999999999999,
+    11.484,
+    11.493,
+    11.927,
+    12.375,
+    13.591,
+    15.123,
+    0.484,
+    1.851,
+    1.94,
+    2.5,
+    2.564,
+    2.602,
+    4.5120000000000005,
+    7.025,
+    7.083,
+    7.409000000000001,
+    8.11,
+    9.615,
+    10.020999999999999,
+    10.955,
+    15.596,
+    16.298000000000002,
+    18.604000000000003,
+    18.837,
+    22.87,
+    23.227,
+    23.369,
+    23.967000000000002,
+    24.363,
+    0.04,
+    2.118,
+    3.729,
+    6.668,
+    10.248,
+    10.277,
+    10.732,
+    13.103,
+    13.270999999999999,
+    13.936,
+    0.163,
+    2.7529999999999997,
+    3.021,
+    3.6149999999999998,
+    7.986000000000001,
+    8.051,
+    8.097999999999999,
+    8.913,
+    9.683,
+    12.76,
+    1.248,
+    2.2439999999999998,
+    4.439,
+    7.019,
+    7.138,
+    8.434,
+    11.395999999999999,
+    11.633,
+    12.324,
+    14.206,
+    2.762,
+    2.879,
+    4.026000000000001,
+    4.703,
+    4.946000000000001,
+    5.767,
+    9.184999999999999,
+    9.276,
+    9.681999999999999,
+    10.116,
+    13.718,
+    13.831999999999999,
+    15.719,
+    15.866999999999999,
+    17.325000000000003,
+    17.952,
+    18.733,
+    20.099,
+    20.391000000000002,
+    23.227,
+    24.655,
+    4.356000000000001,
+    5.258,
+    5.916,
+    9.179,
+    9.469999999999999,
+    9.715,
+    10.099,
+    11.106,
+    14.681,
+    22.242,
+    22.494,
+    2.8859999999999997,
+    3.8729999999999998,
+    5.453,
+    5.760000000000001,
+    5.922000000000001,
+    6.12,
+    8.378,
+    8.594999999999999,
+    8.955,
+    9.532,
+    9.979,
+    11.368,
+    11.812,
+    12.616999999999999,
+    13.353,
+    15.671999999999999,
+    17.319000000000003,
+    17.407,
+    0.024,
+    1.053,
+    1.408,
+    2.113,
+    3.44,
+    3.687,
+    3.822,
+    3.9139999999999997,
+    4.625,
+    5.864000000000001,
+    6.283,
+    7.548,
+    8.325999999999999,
+    8.581,
+    9.26,
+    9.554,
+    9.677,
+    10.673,
+    10.729999999999999,
+    10.956,
+    11.315,
+    11.417,
+    11.45,
+    14.112,
+    17.237000000000002,
+    17.25,
+    18.64,
+    19.358,
+    21.19,
+    21.718,
+    21.766000000000002,
+    22.498,
+    23.496000000000002,
+    23.514000000000003,
+    24.377000000000002,
+    25.187,
+    26.592000000000002,
+    0.76,
+    3.956,
+    4.550000000000001,
+    6.785,
+    6.982,
+    7.482,
+    8.257,
+    10.516,
+    13.805,
+    14.809,
+    19.071,
+    22.487000000000002,
+    22.73,
+    23.029,
+    4.906000000000001,
+    6.681,
+    7.014,
+    8.131,
+    10.600999999999999,
+    11.633,
+    13.049,
+    13.524,
+    0.587,
+    0.719,
+    1.246,
+    2.7319999999999998,
+    2.9659999999999997,
+    5.007000000000001,
+    5.853000000000001,
+    7.543,
+    7.5920000000000005,
+    9.667,
+    13.01,
+    14.574,
+    16.363,
+    16.996000000000002,
+    17.271,
+    17.722,
+    17.874000000000002,
+    18.071,
+    19.172,
+    19.846,
+    21.21,
+    22.349,
+    23.874000000000002,
+    23.955000000000002,
+    25.0,
+    25.029,
+    0.67,
+    3.138,
+    3.8859999999999997,
+    5.066000000000001,
+    10.687,
+    11.606,
+    11.843,
+    12.331,
+    12.395,
+    15.850999999999999,
+    18.815,
+    0.246,
+    5.224,
+    5.228000000000001,
+    9.391,
+    12.376,
+    0.485,
+    1.867,
+    3.416,
+    3.416,
+    4.838,
+    4.867,
+    6.639,
+    7.448,
+    7.495,
+    8.011,
+    8.956999999999999,
+    10.171999999999999,
+    10.245999999999999,
+    12.639,
+    13.168,
+    16.251
+   ],
+   "i": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    9,
+    9,
+    9,
+    9,
+    9,
+    9,
+    9,
+    9,
+    9,
+    9,
+    9,
+    10,
+    10,
+    10,
+    10,
+    10,
+    10,
+    10,
+    10,
+    10,
+    10,
+    10,
+    10,
+    10,
+    10,
+    10,
+    10,
+    10,
+    10,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    11,
+    12,
+    12,
+    12,
+    12,
+    12,
+    12,
+    12,
+    12,
+    12,
+    12,
+    12,
+    12,
+    12,
+    12,
+    13,
+    13,
+    13,
+    13,
+    13,
+    13,
+    13,
+    13,
+    14,
+    14,
+    14,
+    14,
+    14,
+    14,
+    14,
+    14,
+    14,
+    14,
+    14,
+    14,
+    14,
+    14,
+    14,
+    14,
+    14,
+    14,
+    14,
+    14,
+    14,
+    14,
+    14,
+    14,
+    14,
+    14,
+    15,
+    15,
+    15,
+    15,
+    15,
+    15,
+    15,
+    15,
+    15,
+    15,
+    15,
+    16,
+    16,
+    16,
+    16,
+    16,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17
+   ],
+   "c": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  "release": {
+   "maximum": "unverified",
+   "neg_ll": 338.2528720796006,
+   "params": [
+    405158653.0259243,
+    1.3466787807833123,
+    1.0008075976050985
+   ],
+   "warned": [
+    "UserWarning: Output seems independent of input.",
+    "UserWarning: The Generalized Renewal fit did not reach a verified maximum of the likelihood (a point where the gradient is zero and the log-likelihood curves down in every direction); the parameters returned are the best point it found. The likelihood may have no maximum -"
+   ]
+  },
+  "dev": "The GeneralizedRenewal likelihood has no maximum on this data: it has no upper limit as a repair leaves an item as good as new under a falling hazard (some item failed again at the same instant, and that hazard is infinite at age 0). Make the failures of one instant one row."
+ },
+ {
+  "case": "GeneralizedRenewal kijima=ii one item",
+  "seed": 106,
+  "data": {
+   "x": [
+    0.196,
+    0.55,
+    0.56,
+    0.5630000000000001,
+    1.1809999999999998,
+    2.3819999999999997,
+    3.3489999999999998,
+    3.686,
+    5.885000000000001,
+    7.688000000000001,
+    13.66,
+    14.227,
+    16.162000000000003,
+    16.757,
+    17.378,
+    22.157,
+    22.895,
+    23.96034481205998
+   ],
+   "c": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  "release": {
+   "maximum": "unverified",
+   "neg_ll": 18.50494492549871,
+   "params": [
+    9.01755678716109e+17,
+    0.25990684198037955,
+    0.995664373664721
+   ],
+   "warned": [
+    "UserWarning: The Generalized Renewal fit did not reach a verified maximum of the likelihood (a point where the gradient is zero and the log-likelihood curves down in every direction); the parameters returned are the best point it found. The likelihood may have no maximum -"
+   ]
+  },
+  "dev": "The GeneralizedRenewal likelihood has no maximum on this data: it keeps rising as q runs off and the life's shape goes to 1 (whatever q and the life are, gaps of a constant rate that changes with the repairs are likelier, and that is the limit). Fit GeneralizedOneRenewal, whose gaps grow or shrink with the repairs, or ARA, whose repairs cannot make an item older."
+ },
+ {
+  "case": "ARA m=inf one item",
+  "seed": 109,
+  "data": {
+   "x": [
+    0.018954000000000002,
+    0.020977,
+    0.02140014469615836
+   ],
+   "c": [
+    0,
+    0,
+    1
+   ]
+  },
+  "release": {
+   "maximum": "unverified",
+   "neg_ll": -78.2852810449164,
+   "params": [
+    0.10673208821356928,
+    0.018954000000000006,
+    1.008196420183784e+16
+   ],
+   "warned": [
+    "UserWarning: The ARA Renewal fit did not reach a verified maximum of the likelihood (a point where the gradient is zero and the log-likelihood curves down in every direction); the parameters returned are the best point it found. The likelihood may have no maximum -- a para"
+   ]
+  },
+  "dev": "The ARA likelihood has no maximum on this data: it has no upper limit as the life concentrates on one age (with rho = 0.1067, every failure is at the same age, and no item reached a higher one). Give more failures, or a life whose shape is known (Exponential or Rayleigh)."
  }
 ]
