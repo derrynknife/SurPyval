@@ -556,6 +556,9 @@ v0.37 (unreleased)
   it bounds: one bound on a cumulative incidence takes 36 s where it took 86 s. Bounds on a
   repair model's next failure take about half the time: 44 of them on 12 samples took 340 s
   for 673 s (#2521).
+- **Likelihood-ratio bounds of a copula fitted with its margins take less time**
+  (``how="MLE"``), about a fifth of it where units entered late: the bound on the dependence
+  took 7.0 s for 8.9 s, the median of 20 fits, with the same ends (#2521).
 - **CoxFrailty is faster, with the same answers to the last bit:** beside 0.36, on 40 and
   200 lives, a likelihood-ratio bound takes 0.4 to 0.9 of the time and a bootstrap bound
   0.6 to 1.3; a fit takes 0.6 to 1.0 on 200 to 1,000 lives, but can take up to four times as
@@ -695,7 +698,10 @@ v0.37 (unreleased)
   -62 is right, and its estimates could be off. With ``how="IFM"``, the default, this could
   happen without a warning. The chance of such a pair is now worked out in logs. **Fit
   again** if your pairs entered late or were seen in narrow windows. The fault is in every
-  release from 0.21 on (#2408).
+  release from 0.21 on (#2408). So is the chance of a pair that entered further out than a
+  float can hold its margin's chance: with margins given that far from the data, a
+  ``StudentT`` could report a dependence of 0.41 to 0.74 where the data leave none but 0.
+  Such a fit takes longer than it did.
 - **Two clocks and service ageing: units found failed that entered late.** The two-clock
   fits (``WeibullEquivalence`` and the others) and the service-ageing fits
   (``WeibullServiceAgeing`` and the others) read a unit found failed (``c=-1``) that had
