@@ -21,6 +21,7 @@ from surpyval import (
     Weibull,
 )
 from surpyval.univariate.competing_risks import ParametricCompetingRisks
+from surpyval.univariate.parametric.parametric import Parametric
 
 T = np.array([0.0, 0.5, 1.0, 2.0, 2.5, 3.0, 4.0, 6.0, 9.0, 18.0])
 
@@ -223,6 +224,25 @@ def test_wald_against_the_bootstrap_at_a_shared_count(second, dist):
             model.cb(method="bootstrap", n_boot=600, random_state=1, **kwargs)
         )
         assert np.diff(wald)[0] == pytest.approx(np.diff(boot)[0], rel=0.15)
+
+
+def test_a_cause_on_counts_asks_for_a_block_at_once(monkeypatch):
+    """The other cause's survival was asked for one count a call, 256 of
+    them for each block of the sum."""
+    model = ParametricCompetingRisks.from_fitted(
+        {"a": Geometric.from_params([0.5]), "b": Poisson.from_params([2.0])}
+    )
+    want = model.cif([2.0, 6.0], "a")
+    calls = []
+    own = Parametric.sf
+
+    def counted(self, *args, **kwargs):
+        calls.append(self)
+        return own(self, *args, **kwargs)
+
+    monkeypatch.setattr(Parametric, "sf", counted)
+    np.testing.assert_array_equal(model.cif([2.0, 6.0], "a"), want)
+    assert 0 < len(calls) < 30
 
 
 def test_a_restored_model_keeps_the_terms_between_causes():
