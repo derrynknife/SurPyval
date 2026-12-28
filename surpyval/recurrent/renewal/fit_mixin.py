@@ -617,11 +617,16 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
                 params
             ):
                 params = further
-        return (
-            self._climb_run_off(neg_ll, params, bounds),
-            "no finite maximum",
-            said,
+        params = self._climb_run_off(neg_ll, params, bounds)
+        # (whether the search ended at a flat place that passes for a peak or
+        # just short of one is a matter of rounding: the same is asked, and
+        # said, of both)
+        from surpyval.recurrent.renewal._far_out import life_forgets
+
+        forgets = life_forgets(
+            data, dist, neg_ll, params, bounds, ran_off=True
         )
+        return params, "no finite maximum", forgets or said
 
     @staticmethod
     def _far_out(

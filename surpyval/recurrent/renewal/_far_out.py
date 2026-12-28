@@ -45,6 +45,9 @@ AS_HIGH = 1e-7
 FAR = 1e6
 CLEARLY = 1e-2
 
+#: The lives that near a constant rate as their location runs off below.
+FORGETFUL = ("Logistic", "Gumbel", "Normal", "GumbelLEV")
+
 
 def _best_at(
     neg_ll: Callable, r: float, others: Array, bounds: list
@@ -110,28 +113,48 @@ def repair_runs_off(
     )
 
 
+def constant_rate(data: Any, dist: Any, params: Array) -> float:
+    """The log-likelihood of a homogeneous Poisson process, at its best rate:
+    the limit that a life whose times reach below 0 nears, whatever the
+    repair, and never reaches. With covariates, at the coefficients of
+    ``params``."""
+    gap = np.asarray(data.get_interarrival_times(), dtype=float)
+    failed = np.asarray(data.c) == 0
+    log_factor = np.zeros(gap.size)
+    life = getattr(dist, "dist", dist)
+    if life is not dist:
+        log_factor = dist.Z @ params[1 + len(life.parameter_names) :]
+    with np.errstate(all="ignore"):
+        exposure = float(np.sum(np.exp(log_factor) * gap))
+        failures = float(np.sum(failed))
+        level = failures * (np.log(failures / exposure) - 1.0)
+        return float(level + np.sum(log_factor[failed]))
+
+
 def life_forgets(
-    data: Any, dist: Any, neg_ll: Callable, params: Array, bounds: list
+    data: Any,
+    dist: Any,
+    neg_ll: Callable,
+    params: Array,
+    bounds: list,
+    ran_off: bool = False,
 ) -> Answer | None:
     """That the life of the fit ``params`` has run off to a constant rate,
-    under which every repair is as good."""
+    under which every repair is as good. ``ran_off`` says that the life is
+    known to have run off, and only where to is asked: it can have stopped
+    anywhere on the way, a little below the limit."""
     life = getattr(dist, "dist", dist)
-    support = getattr(life, "support", None)
-    if support is None or not np.isneginf(support[0]):
-        return None
-    if bounds[0][0] != 0:
-        # (G1's repair stretches the gaps, whatever the life)
+    if life_of(life) not in FORGETFUL or bounds[0][0] != 0:
+        # (ARI's baseline is an intensity, whose constant rate is a model of
+        # its own; G1's repair stretches the gaps, whatever the life)
         return None
     value = float(neg_ll(params))
     with np.errstate(all="ignore"):
         ends = [float(neg_ll(np.r_[r, params[1:]])) for r in (0.0, 0.5, 1.0)]
-    same = max(abs(end - value) for end in ends) <= AS_HIGH
-    if not same and life is dist:
-        # The limit, which no such life reaches: a homogeneous Poisson process
-        gap = np.asarray(data.get_interarrival_times(), dtype=float)
-        failures = float(np.sum(np.asarray(data.c) == 0))
-        limit = failures * (np.log(failures / gap.sum()) - 1.0)
-        same = -value <= limit + AS_HIGH
+        apart = max(abs(end - value) for end in ends)
+    same = apart <= AS_HIGH
+    if not same and (apart <= CLEARLY if ran_off else life is dist):
+        same = -value <= constant_rate(data, dist, params) + AS_HIGH
     if not same:
         return None
     name = "q" if bounds[0][1] is None else "rho"
