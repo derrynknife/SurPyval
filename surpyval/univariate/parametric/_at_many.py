@@ -85,9 +85,9 @@ def _alone(
         # number they are given together has converged
         alone = alone | (params[0] >= LARGE_SHAPE)
         if hazard:
-            from .distributions.gamma import _FRACTION_FROM
+            from .distributions.gamma import FRACTION_FROM
 
-            alone = alone | (params[1] * x > _FRACTION_FROM)
+            alone = alone | (params[1] * x > FRACTION_FROM)
     if dist.name == "BirnbaumSaunders" and hazard:
         # (the square of a single number is a power)
         alone = alone | True
