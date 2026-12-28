@@ -95,6 +95,9 @@ from surpyval.univariate.parametric.fitters.runaway import (
     search_derivatives,
 )
 from surpyval.univariate.parametric.fitters.share_proof import prove_shares
+from surpyval.univariate.parametric.fitters.windowed_generalized_gamma import (
+    runs_to_a_law,
+)
 from surpyval.utils.aliases import canonical_name, is_own
 from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
@@ -1465,6 +1468,20 @@ def _search(
         if judge.runs_to_limit(best_result.x):
             runaway, by_limit = (0,), True
             break
+        # Or towards one that a family with a shape besides tends to there
+        off = (
+            runs_to_a_law(
+                model.dist,
+                model.surv_data,
+                float(best_result.fun),
+                _ONE_FIT.get(),
+            )
+            if _is_plain(model)
+            else ()
+        )
+        if off:
+            runaway, by_limit = off, True
+            break
         # Or towards a law that the family tends to on truncated data
         # (``_beside_a_limit`` then says so). Data that are refused but
         # for an ordinary peak are searched for that alone: the first search
@@ -2641,6 +2658,11 @@ def one_fit() -> Iterator[None]:
     finally:
         _ASKED.reset(inner)
         _ONE_FIT.reset(token)
+
+
+def kept_in_this_fit() -> dict | None:
+    """What :func:`one_fit` keeps; ``None`` outside it."""
+    return _ONE_FIT.get()
 
 
 def asked_by_a_user() -> bool:
