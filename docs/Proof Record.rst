@@ -33,14 +33,14 @@ The models of the conformance suite, on the data that each is registered with. T
      - Open
    * - Is there a best answer?
      - 183
-     - 0
+     - 1
      - 66
-     - 51
+     - 50
    * - How many peaks?
      - 125
-     - 0
+     - 1
      - 15
-     - 160
+     - 159
    * - Does a climb with halved steps reach it?
      - 66
      - 0
@@ -48,8 +48,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - 223
    * - Is the fit in hand it?
      - 151
-     - 0
-     - 82
+     - 1
+     - 81
      - 67
 
 One sample, by maximum likelihood
@@ -1130,13 +1130,29 @@ Parametric regression
      - Open
      - :doc:`proofs/counts`, ``univariate/regression/_no_maximum.py``
    * - ``ExponentialAH``, ``AH(Rayleigh)``
-     - Any censoring and truncation
+     - Any censoring, with or without left truncation
+     - Likelihood
+     - Enough, *written, not read*: :doc:`Theorem A13 </proofs/additive_distributional>`
+     - One, *written, not read*: :doc:`Theorem A12 </proofs/additive_distributional>`
+     - Open
+     - At the fit, *written, not read*: :doc:`Theorem A14 </proofs/additive_distributional>` (unless the baseline is estimated at 0)
+     - ``univariate/regression/additive_hazards/_proof.py``, ``univariate/regression/additive_hazards/_exists.py``, :doc:`Parametric Estimation`
+   * - ``ExponentialAH``
+     - With right truncation
+     - Likelihood
+     - Open
+     - One, where every row's hazard is above 0, *written, not read*: :doc:`Theorem A15 </proofs/additive_distributional>`
+     - Open
+     - At the fit, *written, not read*: :doc:`Theorem A15 </proofs/additive_distributional>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>` (where the rate and every row's hazard are above 0)
+     - ``univariate/regression/additive_hazards/additive_hazards_fitter.py``, ``univariate/parametric/fitters/concave.py``
+   * - ``AH(Rayleigh)``
+     - With right truncation
      - Likelihood
      - Open
      - Open
      - Open
-     - At the fit, *argued* (any censoring, with or without left truncation, unless the baseline is estimated at 0; for ``ExponentialAH`` with any truncation where the rate and every row's hazard are above 0)
-     - ``univariate/regression/additive_hazards/_proof.py``, :doc:`Parametric Estimation`
+     - Open
+     -
    * - The other parametric additive hazards models
      - Any
      - Likelihood
@@ -1454,6 +1470,13 @@ Parametric regression
 - **PO(DiscreteWeibull)** (Any)
 
   - *There is none where:* (*argued*) There is a direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier: that of a group in which nobody failed, say.
+
+- **ExponentialAH, AH(Rayleigh)** (Any censoring, with or without left truncation)
+
+  - *Enough:* (*written, not read*: :doc:`Theorem A13 </proofs/additive_distributional>`) Every unit was seen alive for a time (none was found failed at its first look), and among units whose covariates are all 0 (or cancel, taken together with weights) one failed or was found failed. For a Rayleigh also: some unit entered late, or no coefficients cancel the baseline's cumulative hazard at every unit's last age, that is, no weighted sum of the covariates is the age itself for every unit.
+  - *There is none where:* (*written, not read*: :doc:`Theorem A12 </proofs/additive_distributional>`) Some change of the hazards, made for ever, costs no unit anything while it was known to be alive, and makes a failure likelier: the hazard of a group in which every unit was found failed at its first look can rise for ever.
+  - *Just enough:* ``sp.ExponentialAH.fit([4, 7], Z=[[0], [1]])``, ``sp.AH(sp.Rayleigh).fit([4, 7], Z=[[0], [1]])``
+  - *Just short:* ``sp.ExponentialAH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, -1])``
 
 - **The other parametric additive hazards models** (Any)
 
