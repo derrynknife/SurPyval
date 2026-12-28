@@ -564,15 +564,35 @@ def _places(
             groups.append([a, b])
     found = [_on_a_stretch(pieces, a, b, H, at) for a, b in groups]
     out = [one for one in found if one is not None]
-    out.sort(key=lambda one: -one[0].log_likelihood)
     # (those that are shown to be lower are no best answers)
     ends = [_between(pieces.side, one.b, one.log_likelihood) for one, _ in out]
     first = max((low for low, _ in ends), default=0.0)
-    return [
-        one
-        for (one, short), (_, high) in zip(out, ends)
-        if not high + short < first
-    ]
+    return in_order(
+        [
+            one
+            for (one, short), (_, high) in zip(out, ends)
+            if not high + short < first
+        ]
+    )
+
+
+#: Two answers no further apart than this share of the log-likelihood are as
+#: good as each other
+LEVEL = 1e-9
+
+
+def in_order(best: "list[Peak]") -> "list[Peak]":
+    """The highest first; of those that are as good as each other, whose last
+    digits hang on the processor, the one with the largest shape (the largest
+    ``b``) first."""
+    top = max((one.log_likelihood for one in best), default=0.0)
+    near = top - LEVEL * (1.0 + abs(top))
+
+    def key(one: Peak) -> "tuple[float, float]":
+        level = one.log_likelihood
+        return (-top if level >= near else -level), -one.b
+
+    return sorted(best, key=key)
 
 
 def _on_a_stretch(
