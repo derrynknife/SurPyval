@@ -33,7 +33,7 @@ Let :math:`\hat\theta` be the fit, :math:`l` the level (the height of the fit th
 What is to be shown
 -------------------
 
-**Proposition 1.** *Let* :math:`\gamma_1 < \hat\gamma < \gamma_2` *be two offsets, let* :math:`\psi` *be defined and continuous at every member of the family whose offset is between them, and let* :math:`v > \psi(\hat\theta)`. *Let*
+**Proposition 1.** *Let* :math:`\gamma_1 < \hat\gamma < \gamma_2` *be two offsets, let* :math:`\psi` *be defined and continuous at every member of the family whose offset is between them, and let* :math:`v > \psi(\hat\theta)`. *Suppose that*
 
 1. :math:`L > l` *wherever the offset is* :math:`\gamma_1` *or* :math:`\gamma_2`;
 2. :math:`L > l` *wherever the offset is between them and* :math:`\psi = v` *(nothing is asked where no member of the family has that value);*
