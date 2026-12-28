@@ -205,6 +205,20 @@ def pytest_addoption(parser):
         ),
     )
     parser.addoption(
+        "--quicker-than",
+        type=float,
+        default=None,
+        metavar="SECONDS",
+        help=(
+            "deselect the tests whose recorded time in the "
+            "--shard-durations file is this long or longer; those that "
+            "share what they compute are kept or left out together, by "
+            "their time in all. A test with no recorded time runs: it is "
+            "new. A push to dev runs the tests under 2 seconds this way. "
+            "Without a file of times this is an error"
+        ),
+    )
+    parser.addoption(
         "--calibration-smoke",
         action="store_true",
         default=False,
@@ -617,15 +631,42 @@ def _sampled_out(items):
     return out
 
 
+def _not_quicker(nodeids, durations, limit):
+    """The tests of ``nodeids`` that ``--quicker-than`` leaves out: those of
+    a ``_shared_unit`` whose recorded times add up to ``limit`` seconds or
+    more. The time of a unit is that of all its recorded tests, also of
+    those not among ``nodeids``: what they share takes as long for one of
+    them. So a new test of such a unit is left out with it; any other test
+    with no recorded time is kept."""
+    seconds: dict = {}
+    for i in sorted(durations):
+        u = _shared_unit(i)
+        seconds[u] = seconds.get(u, 0.0) + durations[i]
+    return {i for i in nodeids if seconds.get(_shared_unit(i), 0.0) >= limit}
+
+
 def _subset(config, items):
-    """``--skip-listed`` and ``--conformance-sample``: drop what they
-    leave out, before the parts are chosen."""
+    """``--skip-listed``, ``--conformance-sample`` and ``--quicker-than``:
+    drop what they leave out, before the parts are chosen. Each chooses from
+    all of ``items``, so what is left with all three is part of what is left
+    with any of them."""
     drop = set()
     path = config.getoption("--skip-listed")
     if path:
         drop |= _listed(path)
     if config.getoption("--conformance-sample"):
         drop |= _sampled_out(items)
+    limit = config.getoption("--quicker-than")
+    if limit is not None:
+        times = config.getoption("--shard-durations")
+        durations = _read_durations(times)
+        if durations is None:
+            raise pytest.UsageError(
+                f"--quicker-than {limit:g} needs the recorded times: name "
+                "their file with --shard-durations"
+                + (f" ({times} is not there)" if times else "")
+            )
+        drop |= _not_quicker([i.nodeid for i in items], durations, limit)
     if not drop:
         return
     keep = [item for item in items if item.nodeid not in drop]
