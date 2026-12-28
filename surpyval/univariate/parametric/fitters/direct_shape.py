@@ -41,6 +41,7 @@ import numpy.typing as npt
 from scipy.special import lambertw
 
 from surpyval.univariate.parametric.fitters.concave import family_of
+from surpyval.univariate.parametric.fitters.direct_normal import best_normal
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
 
 #: A bound on how far off the shape is, as a share of it or of the data's
@@ -72,6 +73,8 @@ _FAMILIES = {
     "GumbelLEV_": (-1, _BACK),
     "Gompertz_": (1, _LIFE),
 }
+#: Those with two unknowns to climb in (``fitters.direct_normal``)
+_CLIMBED = {"Normal_": _AGE, "LogNormal_": _LOG}
 
 
 @contextlib.contextmanager
@@ -98,6 +101,34 @@ def by_a_search() -> Iterator[None]:
         yield
     finally:
         _BY_A_SEARCH.reset(token)
+
+
+#: Whether the start that is asked for is that of a fit that has a direct
+#: solution itself (:func:`start_of`)
+_PLAIN_START: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "surpyval_plain_start", default=False
+)
+
+
+@contextlib.contextmanager
+def start_of(plain: bool) -> Iterator[None]:
+    """Inside the block the start is worked out of a fit that is ``plain``:
+    one by maximum likelihood on data without windows, with no parameter held,
+    no offset and no limited share. Nothing hangs on the last digits of its
+    start."""
+    token = _PLAIN_START.set(plain)
+    try:
+        yield
+    finally:
+        _PLAIN_START.reset(token)
+
+
+def for_a_start() -> "contextlib.AbstractContextManager[None]":
+    """What a fit inside the start of another is made in: searched for, as in
+    :func:`by_a_search`, unless the other is a plain one (:func:`start_of`)."""
+    if _PLAIN_START.get():
+        return contextlib.nullcontext()
+    return by_a_search()
 
 
 class Solved(NamedTuple):
@@ -597,10 +628,12 @@ def solve_with_zeros(dist: Any, data: Any) -> "Solved | None":
     [7.71, 2.263, 0.2]
     """
     x, c, n, t = _given(data)
-    if x.ndim != 1 or _FAMILIES.get(family_of(dist), ("", ""))[1] not in (
-        _LOG,
-        _LIFE,
-    ):
+    name = family_of(dist)
+    of = _CLIMBED.get(name) or _FAMILIES.get(name, ("", ""))[1]
+    if x.ndim != 1 or of not in (_LOG, _LIFE):
+        return None
+    if np.any((x <= 0) & (c != 0)) or not np.all((c == 0) | (c == 1)):
+        # (a unit found failed by an age can have failed at 0)
         return None
     zero = (x == 0) & (c == 0)
     zeros = float(np.sum(n[zero]))
@@ -636,6 +669,8 @@ def _solved(
     """:func:`solve` for the rows given."""
     if _BY_A_SEARCH.get():
         return None
+    if family_of(dist) in _CLIMBED:
+        return _climbed(_CLIMBED[family_of(dist)], x, c, n, t)
     rows = rows_for(dist, x, c, t)
     if rows is None:
         return None
@@ -659,3 +694,67 @@ def _solved(
     if not (finite and positive and gap <= PROVEN_WITHIN):
         return None
     return Solved(params, covariance, level, gap, int(found.evaluations[0]))
+
+
+def _climbed(
+    of: str,
+    x: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    t: npt.NDArray,
+) -> "Solved | None":
+    """:func:`solve` for a Normal, or a LogNormal, of which the logs of the
+    ages are taken. Where every unit failed at a known age there is a
+    formula, and no use for this."""
+    if x.ndim == 2:
+        low, high = x[:, 0], x[:, 1]
+    else:
+        low = high = x
+    first = 0.0 if of == _LOG else -np.inf
+    if np.any(t[:, 0] > first) or np.any(np.isfinite(t[:, 1])):
+        return None
+    if np.all(c == 0):
+        return None
+    # (of a unit found failed by an age, or still running, one end is known)
+    low, high = np.where(c == -1, high, low), np.where(c == 1, low, high)
+    if of == _LOG:
+        # (a unit still running at age 0 says nothing,
+        # and one that failed between 0 and an age had failed by it)
+        from_0 = (c == 2) & (low <= 0)
+        low, c = np.where(from_0, high, low), np.where(from_0, -1, c)
+        kept = ~((c == 1) & (low <= 0))
+        low, high, c, n = low[kept], high[kept], c[kept], n[kept]
+        if np.any(low <= 0):
+            return None
+    if not (np.all(np.isfinite(low)) and np.all(np.isfinite(high))):
+        return None
+    with np.errstate(all="ignore"):
+        failed = low[c == 0] if np.any(c == 0) else low
+        origin = float(failed[np.argsort(failed)[len(failed) // 2]])
+        y, long = low - origin, high - low
+        if of == _LOG:
+            # (ages close to one another differ by more than their logs hold)
+            apart = y / origin
+            y = np.where(
+                np.abs(apart) < 0.5,
+                np.log1p(apart),
+                np.log(low) - np.log(origin),
+            )
+            long = np.where(
+                long < 0.5 * low, np.log1p(long / low), np.log(high / low)
+            )
+            origin = float(np.log(origin))
+    found = best_normal(y, c, n, long)
+    if found is None:
+        return None
+    params = found.params + np.array([origin, 0.0])
+    level = found.log_likelihood
+    if of == _LOG:
+        level -= float(n[c == 0] @ np.log(low[c == 0]))
+    covariance = found.covariance
+    gap = not_below_rounding(found.gap, max(float(np.sum(n)), abs(level)))
+    finite = np.all(np.isfinite(params)) and np.all(np.isfinite(covariance))
+    positive = np.all(np.diag(covariance) > 0) and params[1] > 0
+    if not (finite and positive and gap <= PROVEN_WITHIN):
+        return None
+    return Solved(params, covariance, level, gap, found.looks)
