@@ -752,7 +752,7 @@ say nothing (the group is there, so their conditions ask nothing new), and let e
 
 (b) *some unit whose window does not end failed or was found failed, or* :math:`M_g > 0`.
 
-*It is then the only one.*
+*Its hazards are then the only ones, and its coefficients too if the columns of* :math:`Z` *are independent.*
 
 *Proof.* The hazards :math:`r_g > 0` of the groups can be chosen freely, one by one (:math:`\lambda` is that of the group at 0), and
 :math:`\ell = \sum_g \ell_g(r_g)`. So take one group. By the proof of Theorem A15 each row's term is concave in :math:`r`. It is
@@ -775,7 +775,9 @@ and is highest only in the limit of a hazard of 0.
 With (a) and (b) it rises at first and falls in the end, so it has a highest point, and only one. :math:`\blacksquare`
 
 In words: units that were seen only because they failed in time show a hazard above 0 only if they failed, on the whole, before the middle of
-their windows. With other covariates it is not known here when a best answer exists.
+their windows. A group that falls short of (b)
+can still have its highest point on the edge of the support, at a hazard of 0: one with covariates that are not 0, whose units are all
+still running in windows that do not end, say. With other covariates it is not known here when a best answer exists.
 
 How many peaks, and convergence
 -------------------------------

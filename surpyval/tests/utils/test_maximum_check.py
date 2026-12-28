@@ -701,6 +701,10 @@ def test_an_additive_hazard_in_a_window_names_its_theorem():
     answer = sp.ExponentialAH.fit(x, Z=Z, tr=20).maximum_check()
     assert answer.theorem.startswith(ADDITIVE + " A15; ")
     assert answer.exists_theorem == ADDITIVE + " A16"
+    # (early on the whole by its weights alone)
+    late = dict(x=[2, 8, 8, 3, 4], Z=[0, 0, 0, 1, 1], tr=10)
+    answer = sp.ExponentialAH.fit(**late, w=[9, 1, 1, 1, 1]).maximum_check()
+    assert answer.exists_theorem == ADDITIVE + " A16"
     # (covariates that name no groups)
     answer = sp.ExponentialAH.fit(x, Z=[0, 1, 2, 3, 1, 2], tr=30)
     assert answer.maximum_check().exists_theorem == ""

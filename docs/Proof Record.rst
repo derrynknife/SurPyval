@@ -1481,7 +1481,7 @@ Parametric regression
 - **ExponentialAH** (With right truncation)
 
   - *Enough:* (*written, not read*: :doc:`Theorem A16 </proofs/additive_distributional>`) The covariates name groups, one of them with covariates of 0, and in every group: some unit was seen alive for a time, and either a unit whose window does not end failed or was found failed, or the failures came early. That is, the middle of each unit's window less the middle of what is known of its failure (its age; between two looks; from its last age to the end of its window) adds up to more than 0, where a unit still running in a window that does not end counts as minus the time it was watched. (Units about which nothing more is known than that they failed within their window are left out.)
-  - *There is none where:* (*written, not read*: :doc:`Theorem A16 </proofs/additive_distributional>`) The covariates name groups, and one of the groups falls short of that.
+  - *There is none where:* (*written, not read*: :doc:`Theorem A16 </proofs/additive_distributional>`) There is none with every hazard above 0 where the covariates name groups and one of the groups falls short of that. (The highest point can then be at a hazard of 0 in that group, as where all its units are still running.)
   - *Just enough:* ``sp.ExponentialAH.fit([4, 5, 3, 6], Z=[[0], [0], [1], [1]], tr=10)``
   - *Just short:* ``sp.ExponentialAH.fit([4, 5, 9], Z=[[0], [0], [1]], c=[0, 0, -1], tr=10)``
 

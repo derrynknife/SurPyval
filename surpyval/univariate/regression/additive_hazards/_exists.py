@@ -358,7 +358,7 @@ def _of_a_linear_hazard(
         return unknown
     if not concave(data):
         if _in_windows(model, free):
-            why = "each group's failures were early in their windows"
+            why = "each group's rows bound its hazard from both sides"
             return Existence(True, why, f"{PAGE}: Theorem A16")
         return unknown
     x = np.asarray(data.x, dtype=float)
@@ -417,6 +417,8 @@ def _in_windows(model: Any, free: "list[int]") -> bool:
     b = np.where(c == 1, end, np.minimum(last, end))
     says = (a > entry) | (b < end) | (c == 0)
     n, ends = np.asarray(data.n, dtype=float), np.isfinite(end)
+    if getattr(data, "w", None) is not None:
+        n = n * np.asarray(data.w, dtype=float)
     with np.errstate(invalid="ignore"):
         early = np.where(ends, (entry + end - a - b) / 2.0, entry - a)
     for g in range(len(named)):
