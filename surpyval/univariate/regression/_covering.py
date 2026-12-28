@@ -689,18 +689,20 @@ def _named(theorem: str) -> str:
 def _full_rank(Z: Array) -> bool:
     """Whether no mix of the columns of ``Z`` and a constant is 0 on every
     row, in fractions."""
-    rows = {tuple(z) for z in Z.tolist()}
-    left = [[Fraction(1), *map(Fraction, row)] for row in sorted(rows)]
-    for j in range(Z.shape[1] + 1):
-        pivot = next((row for row in left if row[j]), None)
-        if pivot is None:
-            return False
-        left.remove(pivot)
-        left = [
-            [p - row[j] / pivot[j] * q for p, q in zip(row, pivot)]
-            for row in left
-        ]
-    return True
+    held: "list[tuple[int, list[Fraction]]]" = []
+    for z in sorted({tuple(z) for z in Z.tolist()}):
+        row = [Fraction(1), *map(Fraction, z)]
+        for j, pivot in held:
+            if row[j]:
+                share = row[j] / pivot[j]
+                row = [p - share * q for p, q in zip(row, pivot)]
+        j = next((j for j, p in enumerate(row) if p), -1)
+        if j >= 0:
+            held.append((j, row))
+            # (a few rows show it: none after them is asked)
+            if len(held) > Z.shape[1]:
+                return True
+    return False
 
 
 _ALL_ROWS = "the ages and windows of the units show it"

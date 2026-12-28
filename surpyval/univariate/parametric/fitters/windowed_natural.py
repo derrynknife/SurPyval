@@ -107,6 +107,7 @@ from .windowed_proof import (
     NotBelow,
     Verdict,
     _doubling,
+    spend,
 )
 
 Array = npt.NDArray
@@ -291,9 +292,14 @@ def log_mass(f: _Family, u: Array, v: Array, a: Array, b: Array) -> Array:
     return out
 
 
+#: An integral by quadrature is as much work as this many entries.
+_A_QUADRATURE = 17
+
+
 def _by_quadrature(
     f: _Family, u: Array, v: Array, a: Array, b: Array
 ) -> Array:
+    spend(_A_QUADRATURE * u.size)
     top = np.clip(f.mode(u, v), a, b)
     lost = ~np.isfinite(top)
     at = np.where(lost, 0.0, top)
@@ -625,6 +631,7 @@ def _cover(look: _Look, corners: Array, below: float, budget: int) -> int:
         left = []
         for k in range(0, len(todo), each):
             some = todo[k : k + each]
+            spend(len(some) * look.u.p.size)
             top, centre = look.ceilings(some)
             j = int(np.argmax(centre))
             if centre[j] > below:
@@ -829,13 +836,13 @@ def check_natural(
     latest, earliest = _shared_age(rows)
     touching = None
     with np.errstate(all="ignore"):
-        value, off = look.value(u, v)
-        value -= float(off)
-        if not np.isfinite(value):
-            return Verdict(None, None, "out of digits")
-        if latest == earliest:
-            touching = _touching(f, rows, units, unit, latest)
         try:
+            value, off = look.value(u, v)
+            value -= float(off)
+            if not np.isfinite(value):
+                return Verdict(None, None, "out of digits")
+            if latest == earliest:
+                touching = _touching(f, rows, units, unit, latest)
             below_everywhere(look, value + WITHIN, value, touching, budget)
         except NotBelow as short:
             higher = None

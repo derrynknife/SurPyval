@@ -158,7 +158,9 @@ class _Climb:
         self.by_group = False
         #: The groups' levels at each ``b`` of the last call.
         self.last: "tuple[Array, Array] | None" = None
-        self.shares: "Array | None" = None
+        #: The units in the order of their rows of covariates, and where
+        #: each different row begins in it.
+        self.kinds: "tuple[Array, Array] | None" = None
         if self.normal or not shut.any():
             return
         seen, group = np.unique(X, axis=0, return_inverse=True)
@@ -168,9 +170,17 @@ class _Climb:
             self.levels = np.linalg.inv(seen)
             self.groups = [self._of(group == j) for j in range(len(seen))]
         else:
-            self.shares = (group == np.arange(len(seen))[:, None]).astype(
-                float
-            )
+            order = np.argsort(group, kind="stable")
+            first = np.searchsorted(group[order], np.arange(len(seen)))
+            self.kinds = order, first
+
+    def _by_kind(self, each: Array) -> Array:
+        """The sums of the columns of ``each``, a unit's each, over the units
+        with each different row of covariates. (There may be as many rows as
+        units: a table of the one by the other had 3 GB for 20,000.)"""
+        assert self.kinds is not None
+        order, first = self.kinds
+        return np.add.reduceat(each[:, order], first, axis=1)
 
     def _of(self, keep: Array) -> Curve:
         """The rows of one group, as a sample of their own."""
@@ -197,7 +207,7 @@ class _Climb:
         allows: there may be no such place."""
         curve = self.curve
         b = one._grid(curve)
-        if self.by_group or self.shares is not None:
+        if self.by_group or self.kinds is not None:
             return b
         missed = self._missed()
         if not missed > 0:
@@ -553,7 +563,7 @@ class _Climb:
         if self.normal:
             return None
         sizes = one._sizes(self.curve, b[:, None])
-        if self.shares is None:
+        if self.kinds is None:
             return sizes
         before, across, window = sizes
         shut = np.isfinite(window)
@@ -562,8 +572,8 @@ class _Climb:
         most = np.max(np.maximum(ends, before), axis=1, keepdims=True)
         beyond = np.exp(ends - most) - np.exp(inside - most)
         ran = 2.0 * np.exp(before - most)
-        by_group = (self.curve.n * (beyond - ran)) @ self.shares.T
-        slack = _ROUNDED * ((self.curve.n * (beyond + ran)) @ self.shares.T)
+        by_group = self._by_kind(self.curve.n * (beyond - ran))
+        slack = _ROUNDED * self._by_kind(self.curve.n * (beyond + ran))
         if np.any(by_group > slack):
             raise _NotKnown("windows that end long after the failures")
         return sizes

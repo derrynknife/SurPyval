@@ -608,6 +608,7 @@ def test_a_bound_whose_point_cannot_be_found_warns():
     assert float(out[0, 1]) == pytest.approx(579.626316, rel=1e-8)
 
 
+@pytest.mark.usefixtures("searched_for")
 def test_the_check_cannot_fail_a_call():
     # A check that raises (here, any error from the probes) leaves the
     # bound as it was, unconfirmed, with a warning.
@@ -661,6 +662,7 @@ def test_a_parameter_bound_is_checked(direction):
     assert not parameter_side_confirmed(region, 0, crit, direction, planted)
 
 
+@pytest.mark.usefixtures("searched_for")
 def test_a_parameter_bound_not_confirmed_warns():
     model = fresh_conformance_fit("Weibull")
     _, messages = _call(lambda: model.param_cb("alpha", method="lr"))
@@ -932,6 +934,7 @@ def _registry_call(
     raise AssertionError(f"no {method} on {fname} for {name}")
 
 
+@pytest.mark.usefixtures("searched_for")
 @pytest.mark.parametrize(
     "name, method, per_cause",
     [
@@ -965,6 +968,7 @@ def test_a_lower_bound_on_sf_warns_of_the_lower_bound(name, method, per_cause):
         assert "upper" not in m, m
 
 
+@pytest.mark.usefixtures("searched_for")
 def test_a_cause_fitted_alone_is_told_what_its_model_offers():
     # A ParametricCompetingRisks fitted a cause at a time bounds a cause's
     # sf through the cause's Parametric fit, which has coverage_check; the

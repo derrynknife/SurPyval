@@ -64,7 +64,9 @@ v0.37 (unreleased)
 - **A truncated fit can be proven to be the best one**, for a Weibull, LogNormal,
   LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, Gompertz, Gamma, Beta, InverseGaussian
   and BirnbaumSaunders: ``model.maximum_check()`` does it on request, and
-  ``model.maximum_exists`` says whether there is a best answer where that is proven.
+  ``model.maximum_exists`` says whether there is a best answer where that is proven. On a
+  large sample ``maximum_check()`` stops after a fixed amount of work and says that it does
+  not know: within a minute or two, up to about three minutes for a Beta.
 - **from_moments: a distribution with a given mean and standard deviation**, for when these
   two numbers are all there is: ``sp.Weibull.from_moments(mean=100, sd=40)`` has ``alpha``
   112.5 and ``beta`` 2.70. ``gamma=`` gives a known offset. It is there for the families
@@ -220,7 +222,14 @@ v0.37 (unreleased)
   in place of 7e27, with a lower log-likelihood (-45.99 for -44.54), as the higher one
   belongs to a limit that no model reaches. Such a fit has no ``repair_test()``, no
   likelihood-ratio bound, and no interval for a ``q`` or ``rho`` at the end of its range.
-  Wald and bootstrap bounds are as before.
+  Wald bounds are as before. A bootstrap's refits are kept at such a peak too, so its
+  bounds can be narrower where many of them had run off.
+- **A bootstrap counts the refits that are not at the highest point**, for the repair
+  models and others whose refits tell of a better fit (not distributions and their
+  regressions). The warning about the refits says how many were kept at an ordinary peak
+  although a better fit is known ("10 at an ordinary peak that is not the highest point of
+  the likelihood, kept"), and to treat the bounds as rough, from the same share on as for
+  refits at an unverified maximum. No bound changes by this.
 - **More reliability growth data that are proven to have no best answer are refused**,
   with a ``NoFiniteMaximumError`` that says why: a ``LittlewoodVerrall`` of gaps that
   shrink to nothing where the test ended at a failure, or no more scattered than
@@ -355,9 +364,42 @@ v0.37 (unreleased)
   ``"direct"``. It takes 3 to 7 ms in place of 14 to 24 for up to 2,000 units. The estimates
   are the same to about seven digits, and nearer to the maximum: ``maximum_gap`` is some
   1e-14 in place of 1e-8, and some fits that were ``"unverified"``, with ages that nearly
-  agree beside long ranges, are ``"verified"``. A truncation, an offset, a limited share,
-  weights (``w``) or a held parameter are searched for as before. The proof is in
-  :doc:`/proofs/normal_direct` (#2455).
+  agree beside long ranges, are ``"verified"``. An offset, a limited share, weights (``w``)
+  that differ, a held parameter, and the truncations not named in the next entry are
+  searched for as before. The proof is in :doc:`/proofs/normal_direct` (#2455).
+- **A truncated** ``Normal`` **or** ``LogNormal`` **is worked out directly too**, where
+  every unit failed at a known age, with any windows (``tl``, ``tr``), or where units failed
+  or are still running and some entered late (``tl`` alone). 200 units take 2.5 to 2.8 ms in
+  place of 22 to 53, and 20,000 take 15 to 16 ms in place of 48 to 70, with late entries.
+  Such a likelihood has one peak at most. Truncated data with units found failed, with
+  ranges, or with running units in a window that ends are searched for as before. Bootstrap
+  bounds can move in about the fifth digit, as their refits end nearer to the maximum. A
+  ``Normal`` with running units and a ``tl`` of -1e300 no longer ends in an
+  ``OverflowError``. The proof is in :doc:`/proofs/normal_direct_any` (#2495).
+- **A** ``Gamma`` **is worked out directly too**, where every unit failed at a known age or
+  is still running, with counts or not. Where all failed this is the well-known equation for
+  the shape; with running units it is a climb that ends at the maximum from any start. 200
+  units take 1 ms in place of 11, or 4 in place of 31 with a third still running, and
+  100,000 take 31 ms in place of 68, or 0.12 to 0.2 s in place of 0.35. Estimates and
+  standard errors move towards the maximum, mostly by less than 1e-4 of themselves; by some
+  per cent, and now and then far more, where a few failed among ten thousand running units
+  or more: the search had stopped short there. Other data, and a fit that is not shown to be
+  the best this way (some with ten thousand running units or more, or a shape below about
+  0.1), are searched for as before. The proof is in :doc:`/proofs/gamma_direct` (#2496).
+- **Likelihood-ratio bounds without a search.** For a ``Weibull``, ``Gumbel``,
+  ``GumbelLEV``, ``Normal``, ``LogNormal``, ``Logistic`` and ``LogLogistic``, for their
+  accelerated life regressions and for ``WeibullPH``, ``method="lr"`` on ``sf``, ``ff``,
+  ``Hf``, quantiles, parameters and coefficients is worked out directly, and is proven to be
+  the bound to seven digits of its distance from the estimate. With 100,000 units one bound
+  of a ``Weibull`` takes about 20 ms, where it took 0.9 to 2.6 s; ``sf`` at 50 times with 30
+  units takes 5 ms, where it took 1.3 s. A few bounds change: some that were 0 or infinite
+  are finite, and some that stopped just short are not. Fits with truncation, an offset, a
+  limited share, zeros or a fixed parameter are searched as before. The proof is in
+  :doc:`/proofs/direct_lr_bounds` (#2456).
+- **Likelihood-ratio bounds at many times on a large sample** are about eight times faster
+  again: with 100,000 units, ``sf`` of a ``Weibull`` at 50 times takes about 0.09 s, where
+  the direct bounds alone took 0.66 s. From 10,000 different rows of data on, without
+  covariates and without failures known only between two times (#2497).
 - **A Gompertz can have two peaks, and a fit that stopped on the lower one goes on to the
   higher**, where a best fit is known to exist. ``Gompertz.fit([0.8, 0.98, 1.09, 1.28, 1.96,
   5.64], c=[0, -1, 1, 1, 1, -1], n=[1, 37, 3, 30, 57, 14])`` gave a shape of -0.094 and a
@@ -387,6 +429,9 @@ v0.37 (unreleased)
 
 **Fixed.**
 
+- **A parametric model's mean now reflects its current parameters.** Calling
+  ``mean()`` used to repeat the first answer after a change to ``params`` (including
+  an edit in place), the offset ``gamma``, ``lfp_p`` or ``f0`` (#2404).
 - **A text column recoded in a formula is read alike on every pandas.** A pandas
   ``"string"`` column of numbers is read as numbers. Some recodes of the column itself were
   read as categories instead, without a word: a fit with other coefficients and another
@@ -987,6 +1032,14 @@ v0.37 (unreleased)
   they are finite. With a Weibull, Gamma or (in the regression) Exponential F0 they now end
   where the likelihood does; this needs mpmath (``pip install surpyval[precision]``). With
   the other F0s a bound can still be given as open, with a warning.
+- A likelihood-ratio bound of a truncated fit with three or more free parameters, or of a
+  ``PromotionTime`` model, could be given as having no end (0 or infinity) where the
+  profile crosses the limit further out. It is now found.
+- A Wald bound of an additive hazards model whose failure rate is close to 0 is no longer
+  ``nan`` without a warning, and a quantile bound that has no value says why.
+- A model saved with ``to_dict(with_data=True)`` and read back gives every bound that the
+  fit gives: the likelihood-ratio bounds of a ``GeneralizedF``, and ``quantile_cb`` of a
+  ``Beta`` with ``lfp=True``, raised ``AttributeError`` (#2488).
 - ``DestructiveDegradation`` with a Weibull, LogLogistic, Gamma or InverseGaussian response
   that falls along a straight line gave no usable life: the quantiles, the mean and the
   draws were ``inf``, or refused for the InverseGaussian, and bootstrap bounds ``nan`` or

@@ -149,6 +149,7 @@ def test_the_univariate_precision_loss_says_so_in_the_same_words(
     # "Precision was lost, try: ..." was a second wording of an
     # unverified maximum-likelihood answer.
     from surpyval.univariate.parametric.fitters import mle
+    from surpyval.univariate.parametric.fitters.direct_shape import by_a_search
 
     def lost(real):
         def search(*args, **kwargs):
@@ -173,7 +174,7 @@ def test_the_univariate_precision_loss_says_so_in_the_same_words(
     monkeypatch.setattr(mle, "_concave_in", lambda model: None)
     monkeypatch.setattr(mle, "_family_ceiling", lambda *a: None)
     x = sp.Weibull.random(30, 10, 2, random_state=0)
-    with warnings.catch_warnings(record=True) as caught:
+    with by_a_search(), warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         model = sp.Gamma.fit(x)
     found = _unverified(caught)
