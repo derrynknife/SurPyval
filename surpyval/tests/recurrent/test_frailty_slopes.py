@@ -1,10 +1,11 @@
 """The slopes of the frailty models' likelihoods that are written by hand,
 beside automatic differentiation and beside differences."""
 
+from decimal import Decimal, localcontext
+
 import numpy as np
 import pytest
 from autograd import grad
-from mpmath import mp
 
 from surpyval.recurrent import (
     HPP,
@@ -229,17 +230,17 @@ def test_the_slope_in_a_gamma_frailty_s_variance(theta):
     *_, found = joint_frailty.log_frailty_slopes(
         D, A, 1.0, theta, "gamma", np.full(3, -np.inf)
     )
-    with mp.workdps(40):
-        t = mp.mpf(theta)
+    with localcontext() as digits:
+        digits.prec = 50
+        t = Decimal(theta)
 
-        def value(t, d, a):
-            k = 1 / t
-            by = sum(mp.log1p(j * t) for j in range(int(d)))
-            return by - (d + k) * mp.log1p(t * a)
+        def slope(d, a):
+            # (of sum(log(1 + j t), j < d) - (d + 1 / t) log(1 + t a))
+            a, inside = Decimal(a), 1 + t * Decimal(a)
+            events = sum(j / (1 + j * t) for j in range(int(d)))
+            return events - (int(d) + 1 / t) * a / inside + inside.ln() / t**2
 
-        want = [
-            float(mp.diff(lambda t: value(t, d, a), t)) for d, a in zip(D, A)
-        ]
+        want = [float(slope(d, a)) for d, a in zip(D, A)]
     np.testing.assert_allclose(found, want, rtol=1e-8)
 
 
