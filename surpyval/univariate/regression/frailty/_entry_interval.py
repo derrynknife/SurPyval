@@ -44,10 +44,12 @@ import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd import grad
+from autograd.tracer import getval
 from scipy.optimize import minimize
 
 from surpyval.utils.no_maximum import warn_no_maximum
 
+from ..proportional_hazards.proportional_hazards_fitter import _log_baseline
 from ._interval_integral import DENSITY_FAMILIES, interval_log_integral
 
 #: The cumulative hazard at entry of a group's units, on average and for a
@@ -58,6 +60,15 @@ ASKED_PAST = 10.0
 _FAR = float(np.log(1e6))
 #: How much lower the likelihood may be there and still be as high
 _AS_HIGH = 1e-6
+#: The hazard at entry of a unit past which a search has run off, where the
+#: larger ones to ask at are of a scale that no float holds: a frailty of a
+#: finite variance leaves no group alive there
+_PAST_ALL = 1e100
+#: The logs of the smallest and largest normal floats
+_FLOATS = (
+    float(np.log(np.finfo(float).tiny)),
+    float(np.log(np.finfo(float).max)),
+)
 #: The parameter that takes the hazards of a baseline without end, whatever
 #: the others are, and by how much its log moves for ``_FAR``: the rate or the
 #: scale, or how steep the law of the log age is. (Of a Weibull's scale, for
@@ -82,6 +93,40 @@ def log_multiplier(eta: Any, line: Any, xp: Any) -> Any:
     if not lost.any():
         return xp.log(eta)
     return xp.where(lost, line, xp.log(xp.where(lost, 1.0, eta)))
+
+
+def log_hazard(dist: Any, x: npt.NDArray, params: Any, xp: Any) -> Any:
+    """The log of the hazard of the law ``dist`` at the ages ``x``. ``xp`` is
+    numpy or autograd's.
+
+    A hazard can pass the largest float where it is finite, on the way to it:
+    a Weibull's is ``shape / scale`` times a power of ``x / scale``, and the
+    first is past it at a scale of 1e-311, where the hazard was 7e7. Taken as
+    it came out, the likelihood was infinite, and the search ended there. The
+    log is then found from the logs, where the law has them
+    (``_log_baseline``); where not it is nan, no value, so that no search ends
+    there. An infinite hazard at the first age the law allows
+    (a Weibull's of a shape below 1 at the age 0) is what it is, and stays.
+    """
+    h = dist.hf(x, *params)
+    lost = np.isposinf(np.asarray(getval(h), dtype=float)) & (
+        np.asarray(x) > dist.support[0]
+    )
+    if not lost.any():
+        return xp.log(h)
+    rest = ~lost
+    # (the others from a call of their own: the slopes of an infinite hazard
+    # would be nan in theirs)
+    of_rest = xp.log(dist.hf(x[rest], *params)) if rest.any() else np.zeros(1)
+    logs = _log_baseline(dist, params, True)
+    of_lost = np.full(1, np.nan) if logs is None else logs(x[lost])
+    at = np.where(lost, np.cumsum(lost), np.cumsum(rest)) - 1
+    at = np.maximum(at, 0)
+    return xp.where(
+        lost,
+        of_lost[np.minimum(at, len(of_lost) - 1)],
+        of_rest[np.minimum(at, len(of_rest) - 1)],
+    )
 
 
 #: What survival to entry selected (``fit``'s ``entry_selects``), and how a
@@ -150,6 +195,8 @@ def ran_off(
         if dist.name in ("Weibull", "ExpoWeibull"):
             way /= min(float(np.exp(far[first + 1])), 1.0)
         far[first + k] += way * _FAR
+        if not _FLOATS[0] < far[first + k] < _FLOATS[1]:
+            return bool(np.all(at_entry > _PAST_ALL * units))
         size = len(dist.bounds)
         free += [first + i for i in range(size) if i != k]
 
@@ -329,11 +376,11 @@ class EntryIntervalRows:
         ev = self.event
         ll = 0.0
         if ev.size:
-            h0 = dist.hf(self.x[ev, 0], *params)
+            log_h0 = log_hazard(dist, self.x[ev, 0], params, anp)
             log_eta = anp.log(eta[ev])
             if line is not None:
                 log_eta = log_multiplier(eta[ev], line[ev], anp)
-            ll = anp.sum(self.w[ev] * (anp.log(h0) + log_eta))
+            ll = anp.sum(self.w[ev] * (log_h0 + log_eta))
         H, A, d = self.cumulative(dist, params, eta, ops)
         for part in self.log_integral(self.D, H, d, theta, term, family):
             ll = ll + anp.sum(part)
