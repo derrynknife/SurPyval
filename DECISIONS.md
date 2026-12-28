@@ -6748,6 +6748,9 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | A model is saved whatever a proof does: a proof that fails or runs out of time is "not known". | proposed | Saving must not depend on it. | done |
 | A regression on truncated data whose search ended on level ground, or at a peak below a limit, is searched again from at most two other starts. Only a higher answer that passes the checks is taken, never a place on the way to a limit. | proposed | Such a fit was reported as "no finite maximum" though a better answer exists (#2400). | done |
 | An `Exponential` or `Rayleigh` regression on right-truncated data goes on to a higher peak only where a best answer is proven to exist, or where its search had arrived at no peak. Elsewhere it stays, is a "local maximum", and its warning names the `init` to fit from. | proposed | A peak is not left for another without knowing that the likelihood has a highest point (#2421). | done |
+| A fit by product of spacings to units that were all seen through one window is looked at as the likelihood of rows made up of its spacings, and what is proven of that likelihood holds for it. | proposed | The two are the same function of the parameters (#2425). | done |
+| The refits of a bootstrap by spacings in a window only search; they do not prove. | proposed | A proof for each of hundreds of refits is slow and nobody reads it. | done |
+| A fit by spacings with a failure at the very end of its window has a last spacing of 0 whatever the law, so it warns and is not refused. | proposed | The other spacings still say which parameters are best. | done |
 
 ### Data without a best answer: what is refused and what is kept (27 Dec 2026)
 

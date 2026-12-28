@@ -389,10 +389,9 @@ def test_other_fits_by_spacings_are_searched(law):
     held = dist.fit(x, how="MPS", fixed={name: 5.0})
     late = dist.fit(x, tl=10.0, how="MPS")
     ended = dist.fit(x, tr=60.0, how="MPS")
+    # (``test_spacings_in_a_window`` has more of these two)
     for model in (held, late, ended):
         assert model.optimizer != "direct"
-    for model in (late, ended):
-        assert (model.maximum, model.maximum_gap) == ("not applicable", None)
     # (it is proven of the search's answer with a parameter held)
     assert held.maximum == "verified"
     assert held.maximum_gap <= 1e-6

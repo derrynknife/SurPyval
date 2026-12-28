@@ -189,6 +189,11 @@ def solution_exists(
     known = known if offset else {*_ALWAYS, *_ONE, "BirnbaumSaunders_"}
     if family not in known:
         return None, "no rule is proven for this fit"
+    # In a unit in which the oldest is about 1: the squares and the cubes of
+    # very small ages are 0, and of very large ones infinite. (A power of 2,
+    # so that nothing is rounded; the answer is the same in any unit.)
+    unit = int(np.frexp(np.max(np.abs(x)))[1])
+    x = np.asarray(np.ldexp(x, -unit), dtype=float)
     m = float(x.mean())
     away = x - m
     v = float((away**2).mean())
@@ -227,7 +232,8 @@ def solution_exists(
         return None, "the one member starts at the first failure, to rounding"
     if gamma < first:
         return True, only
+    starts, first = (float(np.ldexp(at, unit)) for at in (gamma, first))
     return False, (
         f"the one {dist.name} with the sample's moments starts at "
-        f"{gamma:.4g}, after the first failure ({first:.4g})"
+        f"{starts:.4g}, after the first failure ({first:.4g})"
     )
