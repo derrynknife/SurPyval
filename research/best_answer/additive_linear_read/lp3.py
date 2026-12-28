@@ -1,0 +1,5 @@
+exec(open("../lp2.py").read().split('print("no silent"')[0])
+print("E no silent",f("E",x=[4,7,9],Z=[[0],[0],[1]],c=[0,0,-1]))
+print("E silent -1 at 0",f("E",x=[4,7,9,0],Z=[[0],[0],[1],[-1]],c=[0,0,-1,1]))
+print("R no silent",f("R",x=[4,7,9,5],Z=[[0],[0],[1],[1]],c=[0,0,0,1]))
+print("R silent +1 at 0",f("R",x=[4,7,9,5,0],Z=[[0],[0],[1],[1],[1]],c=[0,0,0,1,1]))
