@@ -18,4 +18,4 @@ for k in K:
             n+=1
             if u==v or (np.isnan(u) and np.isnan(v)): continue
             e=d*(u-v)/abs(v) if v else 9*d; mv.append((e if np.isfinite(e) else 9,k,x["D"],q,u,v,x["p"]))
-mv.sort(key=lambda t:-abs(t[0])); print(len(K),"fits,",edge,"with the repair at 0 or 1;",n,"ends; time",round(ta),"before",round(tb),"slower",sl); print("over 1e-9:",sum(abs(m[0])>1e-9 for m in mv)); [print("  %.1e"%m[0],*m[1:]) for m in mv[:8]]
+mv.sort(key=lambda t:-abs(t[0])); print(len(K),"fits,",edge,"with the repair at 0 or 1;",n,"ends; time",round(ta),"before",round(tb),"slower",sl); print("over 1e-9:",sum(abs(m[0])>1e-9 for m in mv)); [print("  %.1e"%m[0],*m[1:]) for m in mv[:12]]
