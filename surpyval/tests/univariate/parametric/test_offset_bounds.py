@@ -1,5 +1,6 @@
 """Likelihood-ratio bounds of a model with an offset without a search
-(``surpyval/univariate/parametric/_offset_bounds.py`` and ``_offset_floor.py``,
+(``_offset_bounds.py`` and ``_offset_floor.py`` of
+``surpyval/univariate/parametric/fitters``,
 ``docs/proofs/offset_bounds.rst``)."""
 
 import warnings
@@ -11,8 +12,8 @@ from scipy.optimize import minimize_scalar
 import surpyval as sp
 from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval._likelihood_ratio.search import critical_value
-from surpyval.univariate.parametric import _offset_bounds as own
-from surpyval.univariate.parametric import _offset_floor as shown
+from surpyval.univariate.parametric.fitters import _offset_bounds as own
+from surpyval.univariate.parametric.fitters import _offset_floor as shown
 from surpyval.univariate.parametric.fitters.offset_cells import _Far, _Near
 from surpyval.utils.enclosures import Iv
 

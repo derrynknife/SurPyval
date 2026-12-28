@@ -28,7 +28,7 @@ from surpyval.tests._helpers import (
     no_warnings,
 )
 from surpyval.tests.conformance.registry import CASE_BY_NAME
-from surpyval.univariate.parametric import _offset_bounds
+from surpyval.univariate.parametric.fitters import _offset_bounds
 
 CRIT_95 = z(0.975) ** 2
 CRIT_80 = z(0.9) ** 2

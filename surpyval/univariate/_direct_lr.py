@@ -1199,7 +1199,9 @@ def for_model(model: Any, neg_ll: Callable[[Array], float]) -> Any:
     if family_of(model.dist) not in _LAWS or model.method != "MLE":
         return None
     if model.offset:
-        from surpyval.univariate.parametric._offset_bounds import offset_bounds
+        from surpyval.univariate.parametric.fitters._offset_bounds import (
+            offset_bounds,
+        )
 
         return offset_bounds(model)
     changed = model.lfp or model.zi

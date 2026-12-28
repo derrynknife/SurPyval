@@ -33,7 +33,7 @@ import numpy.typing as npt
 from scipy.optimize import brentq
 from scipy.special import logit, ndtri
 
-from surpyval.univariate.parametric import _offset_floor as shown
+from surpyval.univariate.parametric.fitters import _offset_floor as shown
 from surpyval.univariate.parametric.fitters._line_laws import (
     LOGISTIC,
     NORMAL,
