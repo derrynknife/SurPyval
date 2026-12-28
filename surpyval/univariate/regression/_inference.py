@@ -594,7 +594,8 @@ class InferenceMixin:
                 else "one unit alone in its group, say, whatever its age. "
             )
             + f"Wald bounds that rest on {'them' if many else 'it'} are nan "
-            f"too, and all others are good. Give the group more {unit}s, or "
+            f"too, and all others {'stay' if robust else 'are good'}. Give "
+            f"the group more {unit}s, or "
             "join it to another."
         )
 
