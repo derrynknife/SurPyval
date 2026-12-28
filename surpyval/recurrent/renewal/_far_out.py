@@ -41,7 +41,8 @@ AS_HIGH = 1e-7
 
 #: From this ``q`` on (a repair that leaves an item a million times older) the
 #: ages are so large that rounding tells in the likelihood: it is lower
-#: further out only where that is :data:`CLEARLY` so.
+#: further out only where that is :data:`CLEARLY` so. (On its way to a
+#: constant rate a life has less than that between any two repairs.)
 FAR = 1e6
 CLEARLY = 1e-2
 
@@ -132,17 +133,12 @@ def constant_rate(data: Any, dist: Any, params: Array) -> float:
 
 
 def life_forgets(
-    data: Any,
-    dist: Any,
-    neg_ll: Callable,
-    params: Array,
-    bounds: list,
-    ran_off: bool = False,
+    data: Any, dist: Any, neg_ll: Callable, params: Array, bounds: list
 ) -> Answer | None:
     """That the life of the fit ``params`` has run off to a constant rate,
-    under which every repair is as good. ``ran_off`` says that the life is
-    known to have run off, and only where to is asked: it can have stopped
-    anywhere on the way, a little below the limit."""
+    under which every repair is as good. The search can have stopped anywhere
+    on the way there, as rounding has it: no higher than the limit, which is
+    at least as good then, and with next to nothing between the repairs."""
     life = getattr(dist, "dist", dist)
     if life_of(life) not in FORGETFUL or bounds[0][0] != 0:
         # (ARI's baseline is an intensity, whose constant rate is a model of
@@ -152,10 +148,10 @@ def life_forgets(
     with np.errstate(all="ignore"):
         ends = [float(neg_ll(np.r_[r, params[1:]])) for r in (0.0, 0.5, 1.0)]
         apart = max(abs(end - value) for end in ends)
-    same = apart <= AS_HIGH
-    if not same and (apart <= CLEARLY if ran_off else life is dist):
-        same = -value <= constant_rate(data, dist, params) + AS_HIGH
-    if not same:
+    if not apart <= CLEARLY:
+        return None
+    limit = constant_rate(data, dist, params)
+    if apart > AS_HIGH and not -value <= limit + AS_HIGH:
         return None
     name = "q" if bounds[0][1] is None else "rho"
     where = ", ".join(

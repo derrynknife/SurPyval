@@ -623,9 +623,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         # said, of both)
         from surpyval.recurrent.renewal._far_out import life_forgets
 
-        forgets = life_forgets(
-            data, dist, neg_ll, params, bounds, ran_off=True
-        )
+        forgets = life_forgets(data, dist, neg_ll, params, bounds)
         return params, "no finite maximum", forgets or said
 
     @staticmethod
