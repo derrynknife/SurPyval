@@ -456,6 +456,17 @@ v0.37 (unreleased)
   that were ``"unverified"`` are ``"verified"``. Weights (``w``) that differ, an offset, a
   limited share and held parameters are searched for as before. The proof is in
   :doc:`/proofs/logistic_solved` (#2513).
+- **The best of several peaks, without a search: fit(..., solve=True).** With units found
+  failed, intervals and windows a likelihood can have several peaks. For a ``Weibull``, a
+  ``Gumbel`` and a ``GumbelLEV`` fitted by maximum likelihood with no other option, the new
+  option works out the best of them for any rows in any windows, and shows that nothing is
+  higher: ``"verified"`` also on data where a search ends at the best answer and cannot tell
+  that it is. It mostly takes longer than a search: 0.2 s for up to 50 different rows, 4 s
+  for 2,000, and at some 25 s it stops, says ``"not proven"`` and how much higher another
+  answer could be. Where only a search finds the answer it is refused. Without the option no
+  fit changes. ``model.maximum_check()`` uses the same method for these three where its own
+  proof does not end. It is explained in :doc:`/Parametric Estimation`, and proven in
+  :doc:`/proofs/solved_many_peaks` (#2516).
 - **Likelihood-ratio bounds without a search.** For a ``Weibull``, ``Gumbel``,
   ``GumbelLEV``, ``Normal``, ``LogNormal``, ``Logistic`` and ``LogLogistic``, for their
   accelerated life regressions and for ``WeibullPH``, ``method="lr"`` on ``sf``, ``ff``,

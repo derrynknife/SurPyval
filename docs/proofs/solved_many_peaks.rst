@@ -3,7 +3,7 @@
 The Best Answer Where There Are Several Peaks
 =============================================
 
-*In plain words.* With units found failed, intervals and windows, the likelihood of a Weibull can have any number of peaks. A search that climbs from a start finds one of them. Here the best answer is solved for without a start. At each shape there is one best scale, so the likelihood is one curve over the shapes. The shapes are cut into pieces, and for each piece a number is worked out that the curve does not pass on it. A piece whose number is below a value already seen
+*In plain words.* With units found failed, intervals and windows, the likelihood of a Weibull can have any number of peaks. A search that climbs from a start finds one of them. Here the best answer is solved for without a start: ``fit(..., solve=True)``. At each shape there is one best scale, so the likelihood is one curve over the shapes. The shapes are cut into pieces, and for each piece a number is worked out that the curve does not pass on it. A piece whose number is below a value already seen
 is dropped, the others are halved. It is proven that this ends for all data that have a best answer, but for those with an exact failure at the start of its own window (Theorem 1), how many looks it takes (Theorem 2), where the best shape is (Theorem 3), and when all peaks are found and not only the highest (Theorem 4).
 
 **What is known.** A search by pieces with a ceiling for each is old: from a bound of the first slope (Piyavskii 1972, Shubert 1972), or of the second. So are Newton's method on intervals (Moore, Hansen) and the likelihood with the other parameters at their best. *These are named from memory and were not looked up. Nothing here is claimed as new.* What is worked out here is that the ceilings of this family do what such a search asks for, at the two ends of the shapes as well, and at a rate of 0.
@@ -91,7 +91,7 @@ largest of 0,*
 
 *Why it is needed.* In the sum of Theorem 10b all ranges are taken at one end of the rates and all windows at the other. A unit simply found failed, of a very large hazard, adds next to nothing to the curvature, and is counted as :math:`(1 + f)^{-2} - (1 - f)^{-2} < 0`. If the true curvature is less than that, no length of the piece makes the bound come out above 0. That is so for one unit found failed at a late age among failures in windows that end, far out in the shapes. *And why (b):* between two ages far apart the likelihood can be all but level in the rate, over many factors of ten, so that the curvature is next to nothing. With each :math:`x_i` four times the one before, a slope that is known to within :math:`w` costs :math:`3 w` for each factor of 4, where the way to :math:`x_m` in one step costs :math:`w x_m`.
 
-*The ceilings of the script* are those of Theorem 10a with Lemma 4, along a line in :math:`\log \theta`, or that of Lemma 3 if it is lower. They are not those of Lemma 1, but serve Theorem 1 as well. That theorem needs only this: *as pieces shrink to a shape* :math:`\bar b`, *the ceilings tend to no more than the larger of* :math:`\ell^*(\bar b)` *and* :math:`B^\infty`. (Then it is so evenly on a closed stretch, and :math:`H \ge B^\infty`.) If the best rate is above 0 at :math:`\bar b`, the line is one through the best rates, all ranges shrink to a
+*The ceilings of the package* are those of Theorem 10a with Lemma 4, along a line in :math:`\log \theta`, or that of Lemma 3 if it is lower. They are not those of Lemma 1, but serve Theorem 1 as well. That theorem needs only this: *as pieces shrink to a shape* :math:`\bar b`, *the ceilings tend to no more than the larger of* :math:`\ell^*(\bar b)` *and* :math:`B^\infty`. (Then it is so evenly on a closed stretch, and :math:`H \ge B^\infty`.) If the best rate is above 0 at :math:`\bar b`, the line is one through the best rates, all ranges shrink to a
 point, and the bound in (a) tends to the curvature there, which is above 0. If it is 0, :math:`\ell_\theta(\bar b, 0) \le 0`, so :math:`g` in Lemma 3 tends to 0 or less, and :math:`\mu` for a small K to a number above 0.
 
 The two ends
@@ -245,7 +245,7 @@ says so. The shape is known to about :math:`\sqrt{\delta / c}` by the ceilings a
 In numbers
 ----------
 
-By ``research/best_answer/solved_many_peaks/solver.py``, with :math:`\epsilon = 10^{-6}`. *Nothing on this page rests on these.*
+By the package's own code (``fit(..., solve=True)``, ``research/best_answer/solved_many_peaks/examples.py``), with :math:`\epsilon = 10^{-6}`. *Nothing on this page rests on these.*
 
 .. list-table::
    :header-rows: 1
@@ -263,7 +263,7 @@ By ``research/best_answer/solved_many_peaks/solver.py``, with :math:`\epsilon = 
      - 3.4e-7
    * - The same, every count times 100
      - 0.90575284
-     - 120
+     - 113
      - 2
      - 1.6e-8
    * - Theorem 8, :math:`K = 3, \rho = 40, N = 2000`

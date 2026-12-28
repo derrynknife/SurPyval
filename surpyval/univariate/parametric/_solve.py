@@ -24,6 +24,19 @@ from .fitters.mle import LaterResult, _by_rows_that_tell, _without_a_search
 _NOT_SEARCHED = (DIRECT, "closed-form", "least squares")
 
 
+#: How far the log-likelihood on the ages as they are scaled here can be from
+#: that on the ages as given, as a share of it
+_SAME = 1e-5
+
+_TOO_CLOSE = (
+    "solve=True cannot tell some of the ages apart: beside the stretch from "
+    "the first age or window end to the last they differ in their last "
+    "digits only. Leave out a `tr` far beyond every age (it changes "
+    "nothing), measure the ages from a later start, or leave `solve` out "
+    "to search."
+)
+
+
 def refuse_a_search(
     dist: Any, how: str, optimizer: "str | None", solve: bool = True
 ) -> None:
@@ -75,6 +88,8 @@ def solved_fit(
                 answer = proof(dist, data)
                 if answer is not None and answer.refusal is not None:
                     return None
+            if _solved_peaks.ages_hidden(dist, data):
+                raise ValueError(_TOO_CLOSE)
         found = _solved_peaks.solve(dist, data)
         if found is None or not found.best:
             refuse_a_search(dist, "MLE", None)
@@ -99,6 +114,8 @@ def _as_results(
         return -float(dist._neg_ll_func(data, *params, 0.0, 0.0, 1.0, hr=1.0))
 
     top = level(best.params)
+    if not abs(top - best.log_likelihood) <= _SAME * max(1.0, abs(top)):
+        raise ValueError(_TOO_CLOSE)
     proven = found.ended and found.exists and found.gap <= PROVEN_WITHIN
     model._covariance_by_steps = False
     solved = Solved(best.params, covariance, top, found.gap, found.looks)

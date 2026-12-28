@@ -9,13 +9,13 @@ import warnings
 
 import numpy as np
 from samples import data, groups, in_windows, like_three, scales
-from solver import solve
 
 import surpyval as sp
 from surpyval.univariate.parametric.fitters._one_curve import (
     curve_of,
     every_peak,
 )
+from surpyval.univariate.parametric.fitters._solved_peaks import solve
 
 warnings.simplefilter("ignore")
 kind, count = sys.argv[1], int(sys.argv[2])
@@ -59,7 +59,10 @@ for i in range(count):
             i, law.name, round(mine), round(other), str(got)[:150], flush=True
         )
     label = getattr(fit, "maximum", type(fit).__name__)
-    why = got.why if not isinstance(got, Exception) else repr(got)[:60]
+    if isinstance(got, Exception) or got is None:
+        why = repr(got)[:60]
+    else:
+        why = got.why or ("" if got.exists else "none above the limit")
     key = (label, why or "solved")
     says[key] = says.get(key, 0) + 1
     if why:

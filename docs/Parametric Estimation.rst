@@ -1082,6 +1082,48 @@ worth knowing what they are, because they explain the warnings you may see.
    46% live to 100 and not 8%. It is not the probability that an optimum is
    the right one.
 
+   *The best of several peaks, without a search.* For a Weibull, a Gumbel and
+   a GumbelLEV, ``fit(..., solve=True)`` works the answer out, whatever the
+   number of peaks and in any windows. It cuts the shapes into pieces, and for
+   each piece works out a number that no likelihood on it passes. What is
+   below a value already seen is dropped, and the rest is cut again, until
+   nothing is left that could be higher by more than a millionth
+   (:doc:`/proofs/solved_many_peaks`). Here are 9,140 units with seven peaks,
+   the best of them at a shape of 28 million. A search ends at it as well, but
+   cannot tell that it is the best:
+
+   .. jupyter-execute::
+
+    import numpy as np
+
+    rows = [(0, 1, 0, inf, 8100), (1, inf, 0, inf, 900)]
+    for j in range(1, 8):
+        size = 20.0**-j
+        start, end = np.exp(-size), np.exp(9 * size)
+        rows += [(start, 1, start, end, 10), (1, end, start, end, 10)]
+    xl, xr, tl, tr, n = np.array(rows).T
+    data = dict(xl=xl, xr=xr, tl=tl, tr=tr, n=n)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        searched = surv.Weibull.fit(**data)
+        solved = surv.Weibull.fit(**data, solve=True)
+    print("searched for:", searched.maximum)
+    print("solved for  :", solved.maximum, "within", solved.maximum_gap)
+
+   What it gives is the proof. On most data it takes longer than a search,
+   which finds the same answer: 0.2 seconds for 5 to 50 different rows where a
+   search took 0.1, 0.4 to 0.8 for 200 where it took 0.06, 4 for 2,000 and 23
+   for 10,000 where it took 0.1 to 0.2 (equal rows count as one). At some 25
+   seconds it stops, and the fit is ``"not proven"`` with a warning that says
+   how much higher another could be. Peaks of the same height are all in
+   ``solution.optima``; the lower ones there are those that were seen, and
+   there can be more. Where no Weibull is found that is more likely than the
+   simpler laws above, the fit is ``"unverified"`` and says what is shown.
+   ``solve=True`` is refused where only a search finds the answer: for most
+   other distributions, with an offset, ``lfp`` or a fixed parameter. Without
+   it nothing changes, and ``model.maximum_check()`` uses the same method on
+   request.
+
    An offset fit on lives entered late (``tl=``) can have two peaks too. A
    life counts by its survival past its entry time :math:`t_l`, and that is
    1 once the offset is beyond :math:`t_l`: the likelihood has a kink there,

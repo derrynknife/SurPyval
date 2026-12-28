@@ -275,6 +275,26 @@ def test_at_the_limit_of_its_work_it_says_how_far_it_came(monkeypatch):
     assert model.params == pytest.approx([36.2331579, 0.90575284], rel=1e-5)
 
 
+def test_a_window_end_far_beyond_every_age_is_refused_or_solved():
+    # On the age itself the digits of the ages are lost beside such an end
+    near = surv.Gumbel.fit([3, 4, 5], solve=True)
+    far = surv.Gumbel.fit([3, 4, 5], tr=1e6, solve=True)
+    assert far.params == pytest.approx(near.params, rel=1e-6)
+    with pytest.raises(ValueError, match="cannot tell some of the ages"):
+        surv.Gumbel.fit([3, 4, 5], tr=1e17, solve=True)
+    on_the_log = surv.Weibull.fit([3, 4, 5], tr=1e17, solve=True)
+    assert on_the_log.maximum == "verified"
+
+
+def test_where_rounding_hides_the_rest_it_is_not_proven():
+    data = {**MIXED, "n": [10**9, 3, 10**7, 5]}
+    model = surv.GumbelLEV.fit(**data, solve=True)
+    assert model.maximum == "not proven" and model.maximum_gap is None
+    searched = surv.GumbelLEV.fit(**data)
+    # (the log-likelihood is 2e9: its last digit is 2e-7)
+    assert model.neg_ll() <= searched.neg_ll() + 1e-5
+
+
 def test_sampling_weights_have_their_robust_errors():
     w = [1.0, 2.0, 0.5, 3.0]
     solved = surv.Weibull.fit(**MIXED, w=w, solve=True)

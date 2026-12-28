@@ -3,9 +3,9 @@
 import warnings
 
 from samples import THREE, data, scales
-from solver import solve
 
 import surpyval as sp
+from surpyval.univariate.parametric.fitters._solved_peaks import solve
 
 warnings.simplefilter("ignore")
 for name, rows in (
@@ -18,8 +18,8 @@ for name, rows in (
     got = solve(sp.Weibull, data(rows))
     best = got.best[0]
     print(
-        f"{name}: shape {best.params[1]:.8g}, off by {best.b_off:.1e} in "
+        f"{name}: shape {best.params[1]:.8g}, off by {best.off:.1e} in "
         f"b = {best.b:.6g}, value {best.log_likelihood:.9f}, looks "
-        f"{got.looks} and {got.climbs} values, rounds {got.rounds}, gap "
+        f"{got.looks}, rounds {got.rounds}, gap "
         f"{got.gap:.1e}, one peak there: {best.one}"
     )

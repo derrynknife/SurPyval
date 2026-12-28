@@ -62,6 +62,9 @@ FAMILIES = ("Weibull_", "Gumbel_", "GumbelLEV_")
 
 #: How far above the answer anything may be, for it to be called the best
 WITHIN = 1e-6
+#: The least distance of two ages, as a share of all, for this method: closer,
+#: their difference has no digits
+CLOSE = 1e-15
 #: The most work, in pieces times rows (of different rows): 20 to 30 s
 WORK = 1_200_000
 #: A value of the curve is this share of the work of a ceiling
@@ -98,8 +101,8 @@ class Found(NamedTuple):
     is shown to be lower than another. The ``gap``: no member anywhere is
     higher than the first by more. Whether that is within :data:`WITHIN`
     (``ended``), and ``why`` not. Whether a best answer is shown to exist
-    (``exists``). The ``work``, in pieces times rows, and the ``looks``, the
-    pieces."""
+    (``exists``), and the best ``limit``. The ``work``, in pieces times rows,
+    the ``looks``, the pieces, and the ``rounds``."""
 
     best: "list[Peak]"
     gap: float
@@ -109,12 +112,14 @@ class Found(NamedTuple):
     limit: float
     work: int
     looks: int
+    rounds: int
 
 
 def solvable(dist: Any, data: Any) -> "Curve | None":
     """The curve of ``dist`` on ``data`` with every number worked out row by
     row and equal rows as one; ``None`` where this method does not serve:
-    another family, one age alone, or a failure at the very start of its own
+    another family, one age alone, ages that differ in their last digits
+    (:func:`ages_hidden`), or a failure at the very start of its own
     window (at its end, for a ``GumbelLEV``)."""
     if not is_own(dist) or type(dist).__name__ not in FAMILIES:
         return None
@@ -126,7 +131,28 @@ def solvable(dist: Any, data: Any) -> "Curve | None":
     curve = curve_from(type(dist).__name__, rows)
     if curve is None or np.any(curve.exact & ~(curve.before > 0)):
         return None
+    if _nearest(curve) < CLOSE:
+        return None
     return _together(curve._replace(by_rows=True))
+
+
+def _nearest(curve: Curve) -> float:
+    """The least distance of two ages, as a share of the stretch from the
+    first to the last (on the scale of the law)."""
+    ages = np.concatenate(curve[:4])
+    ends = np.concatenate([curve.before, curve.across, curve.window])
+    apart = np.diff(np.unique(ages[np.isfinite(ages)]))
+    ends = ends[ends > 0]
+    return float(min(np.min(apart, initial=1.0), np.min(ends, initial=1.0)))
+
+
+def ages_hidden(dist: Any, data: Any) -> bool:
+    """Whether some ages are so close to each other, beside the last window
+    end or age, that none of their digits are left."""
+    rows = truncated_rows(dist, data)
+    rows = rows_of(data, dist.support) if rows is None else rows
+    curve = curve_from(type(dist).__name__, rows) if len(rows.n) else None
+    return curve is not None and _nearest(curve) < CLOSE
 
 
 def _together(curve: Curve) -> Curve:
@@ -147,7 +173,7 @@ class _Work:
 
     def __init__(self, rows: int, most: float) -> None:
         self.rows, self.most = rows, most
-        self.done, self.looks = 0.0, 0
+        self.done, self.looks, self.rounds = 0.0, 0, 0
         self.many = max(min(64, 40_000 // rows), 10_000 // rows, 1)
 
     def of(self, pieces: int) -> float:
@@ -228,6 +254,13 @@ def _rests(side: Side) -> ceiling._Stretches:
     top = np.where(there, curve.closes - side.middle, 0.0)
     none = np.zeros(len(span), dtype=bool)
     return ceiling._Stretches(top, np.where(there, span, 1.0), none, there)
+
+
+def _hidden(side: Side, b: float, value: float) -> float:
+    """What rounding leaves open of the curve at ``b``: no ceiling can come
+    nearer to a value there."""
+    low, high = _between(side, b, value)
+    return high - low if np.isfinite(high) else 0.0
 
 
 def _next_to_no_rate(
@@ -377,7 +410,7 @@ def solve(
             grid = np.unique(np.outer(grid, (0.97, 1.0, 1.03)))
         x, seen = _tops(curve, grid, work)
         if not len(x):
-            return Found([], np.inf, False, "", False, np.inf, 0, 0)
+            return Found([], np.inf, False, "", False, np.inf, 0, 0, 0)
         return _narrowed(pieces, x, seen, limit, within)
 
 
@@ -401,7 +434,7 @@ def _narrowed(
         # (a rate of 0 is no member, and what is lower no best answer)
         best = [one for one in best if np.all(np.isfinite(one.params))]
         if not best or best[0].log_likelihood < H - within:
-            best = [_a_member(curve, at)]
+            best = [_a_member(curve, _climbed(side, at))]
         value = best[0].log_likelihood
         above = limit.passed or limit.beaten_by(value)
         low = _surely(side, best[0].b, value)
@@ -416,6 +449,7 @@ def _narrowed(
             limit.log_likelihood,
             int(work.done),
             work.looks,
+            work.rounds,
         )
 
     nothing = np.empty(0), np.empty(0)
@@ -449,9 +483,11 @@ def _narrowed(
     while len(lo):
         if work.over(work.of(len(lo))):
             return ended(_TOO_MUCH, top, nothing)
-        if np.any(hi - lo < 1e-12 * hi):
+        narrow = np.any(hi - lo < 1e-12 * hi)
+        if narrow or (work.rounds > 1 and _hidden(side, at, H) > within):
             return ended(_ROUNDING, top, nothing)
         U = pieces.over(lo, hi, H + within)
+        work.rounds += 1
         work.done, before = work.done + before, 0.0
         # (never more than was shown before of all the pieces)
         top = min(top, float(np.max(np.concatenate([kept[2], U, tops]))))
@@ -476,13 +512,37 @@ def _narrowed(
         # off by the square of the length
         room = np.maximum(H + within - v, within)
         off = np.where(np.isfinite(U), U - v, np.inf)
-        cut = np.clip(np.ceil(1.3 * np.sqrt(off / room)), 2, _CUTS)
+        many = np.nan_to_num(1.3 * np.sqrt(off / room), nan=_CUTS)
+        cut = np.clip(np.ceil(many), 2, _CUTS)
         parts = [np.linspace(a, b, int(c) + 1) for a, b, c in zip(lo, hi, cut)]
         lo = np.concatenate([one[:-1] for one in parts])
         hi = np.concatenate([one[1:] for one in parts])
     left = kept[2] >= H
     top = float(np.max(np.concatenate([kept[2], tops])))
     return ended("", top, (kept[0][left], kept[1][left]))
+
+
+def _climbed(side: Side, b: float) -> float:
+    """``b`` after some of Newton's steps for the slope of the curve, in the
+    middles of its ranges: the values alone tell a top to half their digits."""
+
+    def at(x: float) -> "tuple[float, float]":
+        found = slopes_over(side, np.array([x]), np.array([x]))
+        return float(found.slope.mid[0]), float(found.bend.mid[0])
+
+    with np.errstate(all="ignore"):
+        slope, bend = at(b)
+        for _ in range(4):
+            if not (np.isfinite(slope) and bend < 0):
+                break
+            new = b - slope / bend
+            if not 0.9 * b < new < 1.1 * b:
+                break
+            beside = at(new)
+            if not abs(beside[0]) < 0.5 * abs(slope):
+                break
+            b, (slope, bend) = new, beside
+    return b
 
 
 #: The log of the largest cumulative hazard that is as good as none
