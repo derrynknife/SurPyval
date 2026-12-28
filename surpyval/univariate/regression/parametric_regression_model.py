@@ -1338,6 +1338,8 @@ class ParametricRegressionModel(
             table = pd.concat([table, rows.reset_index(drop=True)])
             index += [(part, name) for name in rows.index]
         table.index = pd.MultiIndex.from_tuples(index, names=["part", "name"])
+        if not robust:
+            self._say_untold()
         return table
 
     def _robust_summary_se(self, cluster: npt.ArrayLike | None) -> npt.NDArray:
@@ -1505,7 +1507,8 @@ class ParametricRegressionModel(
         data_line = self._data_repr()
         if data_line:
             out += "\nData                : " + data_line
-        table = self.summary()
+        with ignoring_warnings():
+            table = self.summary()
         if self.weighted:
             # A penalised fit has no covariance, robust or not
             out += (
@@ -1520,6 +1523,12 @@ class ParametricRegressionModel(
                         else "; too few units for standard errors"
                     )
                 )
+            )
+        if self.weighted and self._untold:
+            out += (
+                "\nToo small to use    : the standard error of "
+                + ", ".join(self._untold)
+                + "\n                      (too few units tell of it)"
             )
         if self._has_center():
             # A fit with center=True (#463): say where the baseline

@@ -397,6 +397,9 @@ v0.37 (unreleased)
   error of 0, gave a number that meant nothing, or refused for a wrong reason, and ``cb``
   gave bounds all the same. All of them now say how many units there are and how many are
   needed. A fit with enough units has the numbers it had (#2500).
+- **One unit alone in its group, in a weighted regression,** gives that group's coefficient
+  a standard error that is far too small. A warning now names the coefficient, and so does
+  the printout. The other parameters' standard errors are good (#2500).
 - **A text column recoded in a formula is read alike on every pandas.** A pandas
   ``"string"`` column of numbers is read as numbers. Some recodes of the column itself were
   read as categories instead, without a word: a fit with other coefficients and another

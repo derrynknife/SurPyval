@@ -433,7 +433,8 @@ class TooFew(NamedTuple):
         units = f"{n} different unit{'' if n == 1 else 's'}"
         of = f"{k} parameter{'' if k == 1 else 's'}"
         here = (
-            f"{units} for {of}, where at least {k + 1} are needed"
+            f"{units} for {of}, where at least {k + 1} are needed (a unit "
+            "that tells next to nothing of them is not counted)"
             if n <= k
             else f"{units}, which tell of {self.told} of the {of} only"
         )
@@ -501,15 +502,15 @@ def units_too_few(
     else:
         rank = k
     n, w = np.asarray(n, dtype=float), np.asarray(w, dtype=float)
-    in_se = _in_standard_errors(np.asarray(bread, dtype=float), scores, free)
-    if in_se is not None:
+    turned = _in_standard_errors(np.asarray(bread, dtype=float), scores, free)
+    if turned is not None:
+        in_se = turned[0]
         each = in_se * (np.sqrt(n) * w)[:, None]
         length = np.sqrt(np.sum(each**2, axis=1))
         says = length > 1e-9 * np.max(length, initial=0.0)
         # (where none says anything, as units of one age and one parameter)
         different = max(_how_many(rows[says], k), 1)
-        off = float(np.max(np.abs((n * w) @ in_se), initial=0.0))
-        nothing = min(max(_NOTHING_TOLD, _TIMES_THE_FIT * off), _MOST_NOTHING)
+        nothing = _nothing((n * w) @ in_se)
         told = np.linalg.svd(each, compute_uv=False)
         rank = min(rank, int(np.sum(told > nothing)), different - 1)
     return None if rank >= k else TooFew(different, k, rank)
@@ -517,22 +518,83 @@ def units_too_few(
 
 def _in_standard_errors(
     bread: npt.NDArray, scores: npt.NDArray, free: npt.NDArray
-) -> "npt.NDArray | None":
+) -> "tuple[npt.NDArray, npt.NDArray] | None":
     """The scores in the ``free`` parameters, turned to have the weighted
-    information as their unit; None where it is not positive definite, or by
-    rounding not usable."""
+    information as their unit, and what turned them; None where it is not
+    positive definite, or by rounding not usable."""
     own = bread[np.ix_(free, free)]
     if not (np.all(np.isfinite(own)) and np.all(np.diag(own) > 0)):
         return None
     try:
         # (its scale first: the parameters' units differ by powers of ten)
         size = np.sqrt(np.diag(own))
-        root = np.linalg.cholesky(own / size[:, None] / size)
+        root = size[:, None] * np.linalg.cholesky(own / size[:, None] / size)
     except np.linalg.LinAlgError:
         return None
     with np.errstate(over="ignore", invalid="ignore"):
-        out = (np.asarray(scores, dtype=float)[:, free] * size) @ root
-    return out if np.all(np.abs(out) < 1e100) else None
+        out = np.asarray(scores, dtype=float)[:, free] @ root
+    return (out, root) if np.all(np.abs(out) < 1e100) else None
+
+
+def _nothing(total: npt.NDArray) -> float:
+    """How little of a standard error is nothing told, for scores that add
+    up to ``total`` at the estimates."""
+    off = float(np.max(np.abs(total), initial=0.0))
+    return min(max(_NOTHING_TOLD, _TIMES_THE_FIT * off), _MOST_NOTHING)
+
+
+#: The share of its standard error that a parameter must have in a direction
+#: of which nothing is told, to be one of those named.
+_NAMED = 1e-3
+
+
+def parameters_untold(
+    bread: npt.NDArray,
+    scores: npt.NDArray,
+    n: npt.ArrayLike,
+    w: npt.ArrayLike,
+    back: npt.NDArray | None = None,
+) -> npt.NDArray:
+    """Which parameters have no standard error of their own in the
+    :func:`sandwich` although the units are enough (``units_too_few``): a
+    truth for each. ``back`` is the derivative of the parameters reported in
+    those of ``bread``, where they are others (a fit about the covariates'
+    centre).
+
+    A direction in which every score is 0 is one that no unit tells of. A
+    parameter that moves in it has a part of its spread missing; the others
+    have all of theirs.
+
+    Examples
+    --------
+    One unit alone in a group: its score in the group's coefficient is 0 at
+    the estimates.
+
+    >>> import numpy as np
+    >>> from surpyval.utils.weights import parameters_untold
+    >>> scores = np.array([[1.0, 0.0], [-2.0, 0.0], [1.0, 0.0]])
+    >>> parameters_untold(np.eye(2), scores, np.ones(3), np.ones(3))
+    array([False,  True])
+    """
+    bread = np.asarray(bread, dtype=float)
+    out = np.zeros(len(bread), dtype=bool)
+    free = np.any(bread != 0, axis=0)
+    turned = _in_standard_errors(bread, scores, free)
+    if turned is None or not free.any():
+        return out
+    in_se, root = turned
+    n, w = np.asarray(n, dtype=float), np.asarray(w, dtype=float)
+    each = in_se * (np.sqrt(n) * w)[:, None]
+    _, told, ways = np.linalg.svd(each, full_matrices=len(each) < len(root))
+    told = np.append(told, np.zeros(len(ways) - len(told)))
+    ways = ways[told <= _nothing((n * w) @ in_se)]
+    moves = np.zeros((len(out), len(ways)))
+    moves[free] = root @ ways.T
+    errors = bread
+    if back is not None:
+        moves, errors = back @ moves, back @ bread @ back.T
+    size = np.sqrt(np.diag(errors))
+    return np.any(np.abs(moves) > _NAMED * size[:, None], axis=1)
 
 
 def _how_many(rows: npt.NDArray, k: int) -> int:

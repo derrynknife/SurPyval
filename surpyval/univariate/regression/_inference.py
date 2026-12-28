@@ -89,6 +89,9 @@ class InferenceMixin:
     #: Of a fit with weights whose units are too few for a covariance, once
     #: that was asked for: what is too few (``weights.units_too_few``).
     _too_few_units: Any = None
+    #: The names of the parameters of a fit with weights that no unit tells
+    #: of (``weights.parameters_untold``), of units enough in all.
+    _untold: tuple = ()
 
     if TYPE_CHECKING:
         # Supplied by ParametricRegressionModel, the one class that
@@ -233,7 +236,9 @@ class InferenceMixin:
         A parameter driven to a boundary breaks the Wald approximation; the
         covariance is then returned filled with ``nan`` (with a warning). So
         it is for a fit with weights ``w`` whose units are too few: it needs
-        at least one more that differs than there are free parameters.
+        at least one more that differs than there are free parameters. Where
+        one unit alone tells of a coefficient, as the only one of its group,
+        that standard error is far too small, and a warning names it.
 
         For a fit on centred covariates (#463) the information is that of
         the centred fit, carried to the reported parameters (the baseline
@@ -352,6 +357,7 @@ class InferenceMixin:
         cached = self._covariance_cache
         same = cached is not None and _same_point(cached[0], point)
         if cached is not None and same and not known:
+            self._say_untold()
             return cached[1].copy()
         names = self.parameter_names
         held = self._held() | self._on_an_end() | set(known)
@@ -467,8 +473,17 @@ class InferenceMixin:
                 weights,
                 what_rows_are(data, np.asarray(data.Z)),
             )
-            self._too_few_units = few
-            if few is not None:
+            by_count = few is not None and few.different <= few.parameters
+            self._too_few_units = few if by_count else None
+            self._untold = ()
+            if few is not None and not by_count:
+                # (a group of one unit, say: the others' are good, and what
+                # a bound needs of the group's is not known here)
+                self._untold = self._names_untold(
+                    cov, scores, free, data.n, weights, center
+                )
+                self._say_untold()
+            elif few is not None:
                 why = few.why()
                 warn_no_covariance(
                     "The model has no covariance: "
@@ -486,6 +501,48 @@ class InferenceMixin:
         clustered = bread @ (sums.T @ sums) @ bread
         out[np.ix_(free, free)] = 0.5 * (clustered + clustered.T)
         return out
+
+    def _names_untold(
+        self,
+        cov: npt.NDArray,
+        scores: npt.NDArray,
+        free: list,
+        n: npt.ArrayLike,
+        w: npt.ArrayLike,
+        center: npt.NDArray | None,
+    ) -> tuple:
+        """The names of the reported parameters that no unit tells of, for
+        the ``scores`` in the ``free`` ones about ``center``."""
+        from surpyval.utils.weights import parameters_untold
+
+        whole = np.zeros((len(scores), len(cov)))
+        whole[:, free] = scores
+        back = None
+        if self._fit_centring is not None and np.array_equal(
+            np.asarray(center), self._fit_centring[1]
+        ):
+            back = self._fit_centring[2]
+        at = parameters_untold(cov, whole, n, w, back)
+        return tuple(np.array(self.parameter_names)[at].tolist())
+
+    def _say_untold(self) -> None:
+        """Warn of the parameters that no unit tells of, if any."""
+        names = self._untold
+        if not names:
+            return
+        many = len(names) > 1
+        warn_no_covariance(
+            f"The standard error{'s' if many else ''} of "
+            f"{', '.join(names)} {'are' if many else 'is'} too small to use. "
+            "With weights (w) they come from how the units differ from each "
+            "other, and too few units tell of "
+            f"{'these parameters' if many else 'this parameter'}, such as "
+            "one unit alone in its group. The same holds for a bound at "
+            "covariates that use "
+            f"{'them' if many else 'it'}. The other parameters' are good. "
+            "Give the group more units, join it to another, or fit without "
+            "it."
+        )
 
     def _covariance_point(
         self, p_hat: npt.ArrayLike, center: npt.ArrayLike | None

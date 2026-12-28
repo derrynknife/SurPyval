@@ -185,8 +185,55 @@ def test_a_regression_has_no_covariance_and_says_why(name):
     assert "robust covariance" in repr(enough)
 
 
-def test_a_group_of_one_unit_has_no_standard_error():
-    x, z = [12.0, 20, 33, 41, 18], [0.0, 0, 0, 0, 1]
-    model = sp.WeibullPH.fit(x, z, w=W)
-    with pytest.warns(UserWarning, match="tell of 2 of the 3 parameters"):
-        assert np.all(np.isnan(model.covariance()))
+def _five_sites(seed=2500):
+    """400 units of uneven weights at four sites, and one at a fifth."""
+    rng = np.random.default_rng(seed)
+    site = np.append(rng.integers(0, 4, 400), 4)
+    load = rng.normal(size=401)
+    x = 50 * np.exp(-0.3 * load) * rng.weibull(1.5, 401)
+    c = (rng.random(401) < 0.2).astype(int)
+    c[-1] = 0
+    Z = np.column_stack([load, *(site == k for k in range(1, 5))])
+    return x, Z.astype(float), c, rng.uniform(0.3, 3, 401)
+
+
+@pytest.mark.parametrize("name", ["WeibullPH", "WeibullAFT", "ExponentialPH"])
+def test_one_unit_alone_in_its_group_takes_no_other_standard_error(name):
+    x, Z, c, w = _five_sites()
+    model = getattr(sp, name).fit(x, Z, c, w=w)
+    without = getattr(sp, name).fit(x[:-1], Z[:-1, :4], c[:-1], w=w[:-1])
+    with pytest.warns(UserWarning, match=r"standard error of coef_4 is too"):
+        errors = model.standard_errors()
+    assert np.all(np.isfinite(errors))
+    np.testing.assert_allclose(
+        errors[:-1], without.standard_errors(), rtol=0.02
+    )
+    # it is said each time, of the table and in the printout too
+    with pytest.warns(UserWarning, match="of coef_4 is too small"):
+        model.summary()
+    with pytest.warns(UserWarning, match="of coef_4 is too small"):
+        assert np.all(np.isfinite(model.cb([10.0], [[0, 0, 0, 0, 0.0]])))
+    assert "Too small to use    : the standard error of coef_4" in repr(model)
+    assert "robust covariance" in repr(model)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        without.standard_errors()
+
+
+def test_one_unit_alone_in_the_group_compared_with():
+    # then the scale and every group are of that unit; the shape and the
+    # load are not
+    x, Z, c, w = _five_sites()
+    Z[:, 4] = np.all(Z[:, 1:4] == 0, axis=1) & (Z[:, 4] == 0)
+    model = sp.WeibullPH.fit(x, Z, c, w=w)
+    with pytest.warns(
+        UserWarning, match="alpha, coef_1, coef_2, coef_3, coef"
+    ):
+        model.covariance()
+
+
+def test_a_parameter_of_a_distributional_fit_has_no_bound_of_no_width():
+    x, z = [12.0, 20, 33, 41], [0.0, 1, 0, 1]
+    model = sp.WeibullDistributional.fit(x, z, w=[1.0, 2, 1.5, 1])
+    with pytest.warns(UserWarning, match="4 different units for 4"):
+        assert np.all(np.isnan(model.param_cb("alpha", Z=[[1.0]])))

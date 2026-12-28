@@ -924,7 +924,10 @@ class DistributionalRegressionModel(ParametricRegressionModel):
                 jacobian(lambda v: self._link_value(name, rows, v))(p),
                 dtype=float,
             ).reshape(rows.shape[0], -1)
-        cov = np.nan_to_num(np.asarray(self.covariance(), dtype=float))
+        cov = np.asarray(self.covariance(), dtype=float)
+        if not np.all(np.isnan(cov)):
+            # (an aliased coefficient's; a fit with no covariance has no bound)
+            cov = np.nan_to_num(cov)
         se = np.sqrt(np.einsum("ij,jk,ik->i", J, cov, J))
         if bound == "two-sided":
             z = norm.ppf(1 - alpha_ci / 2)
