@@ -562,6 +562,18 @@ class ZeroInflatedFitter(DistributionalFitter):
         kinds = row_kinds(data.x, data.c, data.t)
         return _concave.zero_inflated(self, data, held, kinds)
 
+    def _own_gap(
+        self,
+        data: SurpyvalData,
+        held: dict,
+        params: npt.NDArray,
+        log_likelihood: float,
+    ) -> float | None:
+        kinds = row_kinds(data.x, data.c, data.t)
+        return _concave.zero_inflated_gamma_gap(
+            self, data, held, kinds, params, log_likelihood
+        )
+
     def _call(self, fn: str, x: Numeric, Z: Numeric, params: tuple) -> Any:
         """As the family's, with the jump at 0: at ``x = 0`` the
         survival is ``1 - f0`` and the distribution function ``f0`` (the

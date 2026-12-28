@@ -791,14 +791,20 @@ def fit(
     """Maximise the joint likelihood from ``init`` (the causes' own
     approximate fits), and where that search does not end at a peak that
     passes the checks, from what ``milder`` gives (:func:`milder_start`)
-    too: the higher of the two. The second is left where ``refused`` says of
-    where it comes to that a fit there is refused whatever it ends at."""
-    found = _search(data, init)
-    assert found is not None
+    too: the higher of the two. Each is left where ``refused`` says of where
+    it comes to that a fit there is refused whatever it ends at; the first is
+    taken to its end after all where the second ends at a peak."""
+    found, left = _first_search(data, init, refused)
     passed = found.maximum in PASSED_CHECKS
     again = None if passed or milder is None else milder()
     if again is not None:
         other = _search(data, again, found.neg_ll, refused)
+        if left and other is not None and other.maximum in PASSED_CHECKS:
+            # (a peak has to be higher than where the first would have ended)
+            polished = _search(data, init)
+            assert polished is not None
+            found = polished
+            data.adapt(other.theta)
         if other is not None and not other.neg_ll >= found.neg_ll:
             found = other
         else:
@@ -806,6 +812,47 @@ def fit(
     if found.maximum not in PASSED_CHECKS:
         _warn_not_a_peak()
     return found
+
+
+def _first_search(
+    data: JointData,
+    init: npt.NDArray,
+    refused: Callable[[npt.NDArray], bool] | None,
+) -> tuple[JointFit, bool]:
+    """The search from ``init``, and whether it was left. It is where its
+    first steps come to where ``refused`` says that a fit is refused: then
+    the point they came to, as not verified, for the second to beat."""
+    at: list[npt.NDArray] = []
+
+    def leave(theta: npt.NDArray) -> bool:
+        if refused is not None and refused(theta):
+            at.append(theta)
+            return True
+        # (it goes on with the nodes that it had)
+        data.adapt(np.asarray(init, dtype=float))
+        return False
+
+    found = None
+    if refused is not None:
+        found = _search(data, init, np.inf, leave)
+    if at:
+        theta = at[-1]
+        fit = JointFit(
+            theta=theta,
+            params=[
+                np.asarray(p, dtype=float) for p in split(theta, data.sizes)
+            ],
+            covariance=None,
+            neg_ll=float(neg_ll(theta, data)),
+            maximum=reached(False),
+            k=int(theta.size),
+            n_ic=data.n_ic,
+        )
+        return fit, True
+    if found is None:
+        found = _search(data, init)
+    assert found is not None
+    return found, False
 
 
 def _warn_not_a_peak() -> None:

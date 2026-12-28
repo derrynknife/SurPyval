@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+from collections.abc import Iterator
 from typing import Any
 
 import autograd.numpy as np
@@ -24,6 +26,7 @@ from surpyval.utils.autograd_gamma_compat import betaln_accurate
 from surpyval.utils.no_maximum import (
     estimates_only,
     estimates_only_active,
+    fit_anyway,
     quiet_maximum_warnings,
     warn_no_maximum,
 )
@@ -67,6 +70,18 @@ _LARGE_TAILS = 1e10
 #: of 0.178, and quantiles of 1e304. A bound whose region reaches P = 0 is
 #: searched for at such a P.
 _ONE_LARGE = 1e16
+
+
+@contextlib.contextmanager
+def _to_compare(data: SurpyvalData) -> Iterator[None]:
+    """For a GeneralizedGamma fitted to ``data`` to compare with: without
+    its warnings and, where some rows are censored, made though it is proven
+    to have no maximum. (On failures alone it is refused: the laws cut off at
+    one end are compared with by themselves.)"""
+    censored = bool(onp.any(onp.asarray(data.c) != 0))
+    with ignoring_warnings():
+        with fit_anyway() if censored else contextlib.nullcontext():
+            yield
 
 
 def _next_to_the_limit(s1: Any, s2: Any, P: Any, past: float) -> Any:
@@ -396,7 +411,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         from surpyval.univariate.parametric import GeneralizedGamma
 
         try:
-            with ignoring_warnings(), onp.errstate(all="ignore"):
+            with _to_compare(surv_data), onp.errstate(all="ignore"):
                 limit = GeneralizedGamma._fit_from_surpyval_data(
                     surv_data,
                     how="MLE",
@@ -531,7 +546,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         from surpyval.univariate.parametric import GeneralizedGamma
 
         try:
-            with ignoring_warnings(), onp.errstate(all="ignore"):
+            with _to_compare(surv_data), onp.errstate(all="ignore"):
                 limit = GeneralizedGamma._fit_from_surpyval_data(
                     surv_data,
                     how="MLE",
@@ -931,7 +946,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         from surpyval.univariate.parametric import GeneralizedGamma
 
         try:
-            with ignoring_warnings(), onp.errstate(all="ignore"):
+            with _to_compare(data), onp.errstate(all="ignore"):
                 limit = GeneralizedGamma._fit_from_surpyval_data(
                     data, how="MLE"
                 )
@@ -980,7 +995,10 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
 
             gg = None
             try:
-                with ignoring_warnings(), onp.errstate(all="ignore"):
+                with (
+                    _to_compare(model.surv_data),
+                    onp.errstate(all="ignore"),
+                ):
                     fit = GeneralizedGamma._fit_from_surpyval_data(
                         model.surv_data, how="MLE"
                     )

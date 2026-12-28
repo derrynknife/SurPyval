@@ -130,8 +130,10 @@ def test_584_a_runaway_ends_the_search_with_one_warning():
     # power law ending at the largest observation (-248.4433). The search
     # ran every rung of the ladder and ended "unverified" (4.0 s); it now
     # stops at the first, at a point where Newton's method cannot
-    # converge along the profile of beta.
-    model, rec = _caught(sp.ExpoWeibull.fit, WEIBULL_50)
+    # converge along the profile of beta. (The sample is proven to have no
+    # maximum, and refused: this is the fit made all the same.)
+    with fit_anyway():
+        model, rec = _caught(sp.ExpoWeibull.fit, WEIBULL_50)
     assert model.maximum == "no finite maximum"
     assert len(rec) == 1 and rec[0].filename == __file__
     message = str(rec[0].message)
@@ -521,12 +523,13 @@ def test_a_starved_search_is_unverified(monkeypatch, dist, x):
     # silent: the exemption meant for the Uniform (whose parameters are
     # its support's ends) matched every family with k = 2. (Data on
     # which each has a maximum: on WEIBULL_50 the ExpoWeibull has none,
-    # and its search finds that, #584.) The Weibull and the Gamma have a
-    # proof of their maximum that needs no search, and the Weibull is solved
+    # and its search finds that, #584.) The Weibull and the Gamma have
+    # proofs of their maximum that need no search, and the Weibull is solved
     # without one: both are withheld here.
     monkeypatch.setattr(mle_module, "_without_a_search", lambda model: None)
     monkeypatch.setattr(mle_module, "is_local_minimum", lambda *a, **k: False)
     monkeypatch.setattr(mle_module, "_concave_in", lambda model: None)
+    monkeypatch.setattr(mle_module, "_family_ceiling", lambda *a: None)
     model, messages = _fit(dist.fit, x)
     assert model.maximum == "unverified"
     assert len(messages) == 1
@@ -596,7 +599,8 @@ def test_models_not_fitted_by_maximum_likelihood():
     ],
 )
 def test_the_flag_round_trips(fit):
-    model, _ = _fit(fit)
+    with fit_anyway():
+        model, _ = _fit(fit)
     stored = json.loads(json.dumps(model.to_dict()))
     assert stored["maximum"] == model.maximum
     assert stored["schema"] == 1  # an older reader ignores it

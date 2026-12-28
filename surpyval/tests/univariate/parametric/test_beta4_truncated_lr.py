@@ -19,7 +19,7 @@ from scipy.stats import chi2
 
 import surpyval as sp
 from surpyval.univariate._lr_edge_start import EdgeStartSearch
-from surpyval.utils.no_maximum import PASSED_CHECKS
+from surpyval.utils.no_maximum import PASSED_CHECKS, state_of_checks
 
 CRIT = chi2.ppf(0.95, 1)
 
@@ -167,7 +167,7 @@ def test_a_ridge_that_rises_past_the_last_double():
     u = (np.arange(400) + 0.5) / 400
     x = np.round(10 + betaincinv(1.26, 1.26, u), 4)
     model = sp.Beta4.fit(x)
-    assert model.maximum in PASSED_CHECKS
+    assert state_of_checks(model) in PASSED_CHECKS
     height = _through_one(model, x, "b")
     assert height == pytest.approx(7.2367, abs=1e-3)
     ridges = model._lr_searches()._lr_ridges()
