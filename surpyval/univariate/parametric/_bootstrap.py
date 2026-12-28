@@ -361,7 +361,10 @@ def refits(
         if kept is not None and key in kept and kept[key][0] == point:
             return kept[key][1]
     rs = resampling(model, public)
-    out = bootstrap_draws(rs, lambda f: f.point, n_boot, random_state)
+    # (at an end of the parameter's range ``_warn`` says that the bounds are
+    # the estimate itself)
+    end = bool(getattr(model, "_at_an_end", ""))
+    out = bootstrap_draws(rs, lambda f: f.point, n_boot, random_state, end)
     if key is not None:
         if getattr(model, "_bootstrap_refits", None) is None:
             model._bootstrap_refits = {}
@@ -684,7 +687,7 @@ def _bounds(
     )
     a = jackknife_acceleration(jack, weights)
     return bca_interval(
-        draws, est, a.reshape(est.shape), alpha_ci, bound, alternative
+        draws, est, a.reshape(-1), alpha_ci, bound, alternative
     )
 
 
@@ -963,7 +966,8 @@ class ParametricBootstrap:
         The number of refits asked for.
     failed : int
         The refits whose fit raised; they are left out, so
-        ``len(models) == n_boot - failed``.
+        ``len(models) == n_boot - failed``; but refits that are all of one
+        and the same resample are one model, with a warning.
     no_estimate : int
         Of the ``failed``, the resamples whose likelihood has no maximum
         at all (no failures, or one failure time that explains every

@@ -1249,7 +1249,7 @@ class CompetingRisks(SerialisableMixin):
             return aalen_johansen_rmtl(ux, r, d, d_e[k], tau)[0]
 
         fits = bootstrap_draws(self._resampling(), lost, n_boot, random_state)
-        kept = len(fits.fits) + short
+        kept = (fits.of_one or len(fits.fits)) + short
         if past_half([short], kept)[0]:
             # Past half the kept refits (those that stop short are kept
             # for this rule: what they lack is the value at tau), the bound
@@ -1262,6 +1262,8 @@ class CompetingRisks(SerialisableMixin):
                 "a smaller tau, or method='wald'",
                 f"the time lost to tau = {tau:g}",
             )
+            return np.nan, np.nan
+        if fits.say_of_one("use a smaller tau, or method='wald'"):
             return np.nan, np.nan
         if short:
             # (the short resamples raised too: the others' causes alone)
