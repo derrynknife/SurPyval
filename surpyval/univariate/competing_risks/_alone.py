@@ -369,10 +369,12 @@ def gathered(
     n: npt.NDArray,
     e: npt.NDArray,
     entry: "npt.NDArray | None",
-) -> bool:
-    """Whether a cause's fitted law lies, but for next to nothing, inside a
-    window that holds all its failures: nothing holds its spread there."""
-    for k in causes:
+) -> list:
+    """The causes, by position, whose fitted law lies, but for next to
+    nothing, inside a window that holds all their failures: nothing holds its
+    spread there."""
+    found = []
+    for i, k in enumerate(causes):
         model = models[k]
         rows = seen_by(
             k, causes, float(model.dist.support[0]), x, c, n, e, entry
@@ -384,8 +386,15 @@ def gathered(
         if low < high:
             within = np.diff(np.ravel(model.ff(np.array([low, high]))))[0]
             if within > 1.0 - _OUTSIDE:
-                return True
-    return False
+                found.append(i)
+    return found
+
+
+def can_run_off(dists: list) -> bool:
+    """Whether a law of one of the families can be seen to have run off to an
+    age, or to the start or never (:func:`runs_off_to`,
+    :func:`at_once_or_never`): one of a location and a slope."""
+    return any(own_name(dist) in _SCALES for dist in dists)
 
 
 def runs_off_to(
@@ -393,13 +402,20 @@ def runs_off_to(
     params: list,
     ages: npt.NDArray,
     neg_ll: Callable[[npt.NDArray], float],
+    at_the_most: bool = False,
 ) -> "list[tuple[int, float]]":
     """The laws of a fit that have run off to a single age, by position, each
     with the age: laws of a location and a slope that lie, but for a
-    thousandth, within a hundredth of an age (or of the spread of the
+    thousandth, within a tenth of an age (or of the spread of the
     ``ages`` of the data), and by which the likelihood is no lower when they
     are ten and a hundred times as steep, the chance to fail by that age held.
-    ``neg_ll`` is of all the parameters together."""
+    ``neg_ll`` is of all the parameters together.
+
+    Where the fit is ``at_the_most`` that there is (:func:`at_a_limit`), which
+    is no peak, it is asked once, of laws ten times as steep, and a likelihood
+    lower by 1e-4 will do: the other laws are held, and have yet to give way,
+    and the integrals of a law a hundred times as steep can be worse."""
+    slack, by = (1e-4, (10.0,)) if at_the_most else (1e-6, (10.0, 100.0))
     found = []
     level = neg_ll(np.concatenate(params))
     for k, (dist, p) in enumerate(zip(dists, params)):
@@ -410,19 +426,17 @@ def runs_off_to(
             dist.qf(np.array([5e-4, 0.5, 0.9995]), *p)
         )
         size = middle if axis == "log" else float(np.ptp(ages))
-        if not 0 < high - low < 0.01 * size:
+        if not 0 < high - low < 0.1 * size:
             continue
         # (the age of the data that it gathers about, if there is one)
         near = float(ages[np.argmin(np.abs(ages - middle))])
         at = near if low <= near <= high else float(middle)
-        steeper = [
-            _steeper(own_name(dist), p, at, times) for times in (10.0, 100.0)
-        ]
+        steeper = [_steeper(own_name(dist), p, at, times) for times in by]
         ends = [
             neg_ll(np.concatenate([*params[:k], q, *params[k + 1 :]]))
             for q in steeper
         ]
-        if all(end <= level + 1e-6 for end in ends):
+        if all(end <= level + slack for end in ends):
             found.append((k, at))
     return found
 

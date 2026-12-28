@@ -53,6 +53,7 @@ from surpyval.serialisation import (
 from surpyval.univariate.competing_risks._alone import (
     ADVICE,
     at_a_limit,
+    can_run_off,
     gathered,
 )
 from surpyval.univariate.competing_risks._assembly import (
@@ -134,6 +135,7 @@ from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     combined_gap,
     combined_maximum,
+    fitted_anyway,
     likelihood_maximum,
     reached,
     refused_in,
@@ -1584,15 +1586,16 @@ class ParametricCompetingRisks(
         -------
         numpy array
             The ``(P, P)`` covariance, ``P`` the number of
-            :attr:`covariance_names`.
+            :attr:`covariance_names`. All ``nan`` for a joint fit whose
+            Hessian was not positive definite where its search stopped, and
+            so are the standard errors and Wald bounds.
 
         Raises
         ------
         ValueError
             Where a cause has no covariance (fitted by ``how="MPS"``,
             ``"MSE"`` or ``"MPP"``, built from parameters, or with a
-            singular Hessian), naming the cause; or where a joint fit's
-            Hessian was not positive definite at its optimum.
+            singular Hessian), naming the cause.
 
         Examples
         --------
@@ -1610,10 +1613,8 @@ class ParametricCompetingRisks(
         if self._joint is not None:
             cov = self._joint["covariance"]
             if cov is None:
-                raise no_covariance_error(
-                    "the joint fit's Hessian was not positive definite at "
-                    "its optimum"
-                )
+                # (where the search ran off, which the fit warned of)
+                return np.full((self._joint["k"],) * 2, np.nan)
             return np.array(cov, dtype=float)
         covs = [self._cause_covariance(k) for k in self.causes]
         out = block_diagonal(covs)
@@ -2966,21 +2967,35 @@ class ParametricCompetingRisks(
         begins = min(float(d.support[0]) for d in dists)
         rows_seen = (x, c, n, e, t[:, 0])
 
-        def came_to(fit: joint.JointFit) -> str:
+        def at_one_age(params: list) -> bool:
             laws = {
-                k: d.from_params(p)
-                for k, d, p in zip(causes, dists, fit.params)
+                k: d.from_params(p) for k, d, p in zip(causes, dists, params)
             }
-            if at_a_limit(*rows_seen, begins, fit.neg_ll) or gathered(
-                laws, causes, *rows_seen
+            return bool(gathered(laws, causes, *rows_seen))
+
+        def refused(theta: npt.NDArray) -> bool:
+            # (what ``searched`` refuses, wherever the search goes on to: with
+            # a law of a location and a slope, or near the most that there
+            # is, ``settled`` can yet tell of the fit as having run off)
+            if not doubts or fitted_anyway() or can_run_off(dists):
+                return False
+            params = joint.split(theta, data.sizes)
+            return at_one_age(params) and not at_a_limit(
+                *rows_seen, begins, float(joint.neg_ll(theta, data))
+            )
+
+        def came_to(fit: joint.JointFit) -> str:
+            if at_a_limit(*rows_seen, begins, fit.neg_ll) or at_one_age(
+                fit.params
             ):
                 return "unverified"
             return fit.maximum
 
+        doubted = [k for k, z in enumerate(causes) if f"cause {z!r}" in doubts]
         firsts: list = []
 
         def first() -> joint.JointFit:
-            fit = joint.fit(data, init, other if milder else None)
+            fit = joint.fit(data, init, other if milder else None, refused)
             firsts.append(came_to(fit))
             return fit
 
@@ -2988,7 +3003,9 @@ class ParametricCompetingRisks(
         # the fit: not one that is told of as having run off, nor one whose
         # first search passed its checks)
         found = searched(
-            lambda: joint.settled(causes, dists, data, first, rows_seen),
+            lambda: joint.settled(
+                causes, dists, data, first, rows_seen, doubted
+            ),
             lambda fit: (
                 reached(True)
                 if firsts[0] in PASSED_CHECKS
