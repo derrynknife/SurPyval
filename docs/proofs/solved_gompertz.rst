@@ -87,7 +87,7 @@ of the chance after :math:`p`, so :math:`\beta` times as much. Both fall in :mat
 *The limit.* The supremum is never above 0. If I is not empty the first sum goes to :math:`- \infty`, as :math:`B d` beats :math:`\log B`, and :math:`R` is ruled out. Let I be empty. If F is empty then :math:`E_2 = 0`, and so is :math:`R`. Else all of F start at :math:`c`; let :math:`u` be their weight. If some unit of H entered before :math:`c`, the factor of :math:`- \Lambda` is some :math:`K` that goes to :math:`\infty` with :math:`B`, and :math:`u \log (1 - e^{- \Lambda}) - \Lambda K \le u \log \Lambda - \Lambda K \le u \log
 \frac{u}{K}` goes to :math:`- \infty`; :math:`R` is ruled out. If those of H all entered at :math:`c`, that factor tends to their weight :math:`v` from below, and the highest value, which is continuous in it, to that of :math:`u \log (1 - e^{- \Lambda}) - \Lambda v`, which is :math:`R`. If H is empty the supremum is 0 and :math:`R = 0`. :math:`\blacksquare`
 
-(With :math:`c` the first start of any window this is Theorem 12 of the counting page. Every :math:`c` gives a ceiling, so the least of a few does.)
+(With :math:`c` the first start of any window this is Theorem 12 of the counting page. Every :math:`c` gives a ceiling, so the least of a few does. That is what the package takes: with the first start, and with up to six ages at which a unit of F entered, the last among them. In what follows :math:`E_2` *is such a least one.*)
 
 The method
 ----------
@@ -105,7 +105,7 @@ round on they are at most :math:`H + \epsilon`. (No values of :math:`\ell^*` are
 
 *By Lemma 1 (c) the number C has no* :math:`1 / b_0` *in it here.* So on data with an exact failure in a window without an end pieces near 0 are no shorter than others.
 
-**Whether there is a best answer.** By the page on windows, Theorem 16: there is one if and only if some member has :math:`\ell \ge B^\infty`. It has none if :math:`R = 0`, as every member adds less than 0 to some row (all rows are ranges then, and one of them says more than its window). There is one for sure if :math:`s^* > e^*` and some unit in a window without an end failed at a known age, or was running at one after its entry and had failed by another. In the other cases it is a number that is compared: a member seen above
+**Whether there is a best answer.** By the page on windows, Theorem 16: there is one if and only if some member has :math:`\ell \ge B^\infty`. It has none if :math:`R = 0`: all rows are ranges then, so none adds more than 0, and those that say more than their window add less, at every member. Then :math:`L = 0`, and no look is needed. There is one for sure if :math:`s^* > e^*` and some unit in a window without an end failed at a known age, or was running at one after its entry and had failed by another. In the other cases it is a number that is compared: a member seen above
 :math:`B^\infty` by more than rounding shows that there is one. If none is seen the method says only that no Gompertz is higher than the best limit by more than :math:`\epsilon`.
 
 *What is not claimed.* That *all* peaks are found: the counting page's Theorems 16 and 17 have an end for the slopes on the side of :math:`b > 0` only.
@@ -113,4 +113,4 @@ round on they are at most :math:`H + \epsilon`. (No values of :math:`\ell^*` are
 Rounding
 --------
 
-As on the first page. The sum in Lemma 2 is worked out with outward rounding. The highest value over :math:`\Lambda` is that of a concave function: with a slope that is above 0 at :math:`a_1` and below 0 at :math:`a_2 > a_1` it is at most the value at :math:`a_1` and the slope there times :math:`a_2 - a_1`.
+As on the first page. The sum in Lemma 2 is worked out with outward rounding. Where :math:`e^{B (c - l)}` is out of the range of the numbers a smaller one is put for it, which gives a ceiling as well. The highest value over :math:`\Lambda` is that of a concave function: with a slope that is above 0 at :math:`a_1` and below 0 at :math:`a_2 > a_1` it is at most the value at :math:`a_1` and the slope there times :math:`a_2 - a_1`.

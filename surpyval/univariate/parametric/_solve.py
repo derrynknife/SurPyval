@@ -58,11 +58,11 @@ def refuse_a_search(
     raise ValueError(
         f"There is no solved method for {_one(dist.name)} fitted by {how} to "
         "these data with these options: only a search finds the answer. "
-        "Leave `solve` out to search. (solve=True serves a Weibull, a Gumbel "
-        "and a GumbelLEV fitted by maximum likelihood with no option to any "
-        "data, but for a failure at the very age at which its own window "
-        "opens or closes, and other fits only where they are worked out "
-        "without it.)"
+        "Leave `solve` out to search. (solve=True serves a Weibull, a "
+        "Gumbel, a GumbelLEV and a Gompertz fitted by maximum likelihood "
+        "with no option to any data, but for a failure at the very age at "
+        "which its own window opens or closes, and other fits only where "
+        "they are worked out without it.)"
     )
 
 
@@ -210,6 +210,15 @@ def _what_is_shown(dist: Any, found: Any, data: Any, neg_ll: float) -> str:
     """What the method shows of an answer that it has no proof of, with the
     negative log-likelihood ``neg_ll``: its own, or that of a search."""
     unit, name = mean_weight(data.n, data.w), dist.name
+    if found.why == solved_peaks._OUT_OF_RANGE:
+        return (
+            f"solve=True finds the best {name}, but its rate at the age 0 is "
+            "out of the range of the numbers that a computer holds, as the "
+            "ages lie far from 0 beside the stretch that they cover. So the "
+            "fit is that of the search, with what it says. Measure the ages "
+            "from a later start (take the same number off every age, `tl` "
+            "and `tr`)."
+        )
     if not found.exists:
         law = (
             f"the best law that a {name} comes near to without reaching it "

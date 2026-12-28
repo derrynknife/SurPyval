@@ -789,10 +789,11 @@ class OptimisedFitMixin(FitInputsMixin):
             Whether the answer is to be worked out, and not searched for.
             With units found failed, intervals and windows a likelihood can
             have several peaks, and a search ends at one of them. For a
-            ``Weibull``, a ``Gumbel`` and a ``GumbelLEV`` fitted by maximum
-            likelihood with no other option, ``solve=True`` finds the best
-            of them without a start, however many there are, and shows that
-            nothing is higher (:doc:`/proofs/solved_many_peaks`):
+            ``Weibull``, a ``Gumbel``, a ``GumbelLEV`` and a ``Gompertz``
+            fitted by maximum likelihood with no other option,
+            ``solve=True`` finds the best of them without a start, however
+            many there are, and shows that nothing is higher
+            (:doc:`/proofs/solved_many_peaks`, :doc:`/proofs/solved_gompertz`):
             ``model.maximum`` is ``"verified"``, and peaks of the same
             height are all in ``model.solution.optima``. (Lower ones are
             listed as they are seen, and more can be there.) It is refused,

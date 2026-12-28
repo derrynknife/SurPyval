@@ -796,9 +796,12 @@ def ceiling_from(side: Side, B: float) -> float:
     return top + 1e-9 * (1.0 + abs(top) + abs(each) + abs(curve.density))
 
 
-def _falling(side: Side, B: float) -> float:
+def _falling(side: Side, B: float, age: "float | None" = None) -> float:
     """A number that the log-likelihood of a Gompertz does not pass at any
-    ``b`` from ``-B`` down; infinite where none is shown (Theorem 12)."""
+    ``b`` from ``-B`` down; infinite where none is shown (Theorem 12). With an
+    ``age`` the units that had failed by then or were running are weighed as
+    of that age, and not of the first (``docs/proofs/solved_gompertz.rst``,
+    Lemma 2)."""
     curve = side.curve
     opens, start, end, closes = curve[:4]
     n, exact = curve.n, curve.exact
@@ -815,6 +818,10 @@ def _falling(side: Side, B: float) -> float:
             total = total + (n[inside] * terms).sum()
         failed = (start == opens) & np.isposinf(closes) & np.isfinite(end)
         running = (start > opens) & np.isposinf(end) & (opens == first)
+        if age is not None:
+            first = age
+            failed &= opens >= age
+            running = (start > opens) & np.isposinf(end) & (opens <= age)
         if failed.any() and running.any():
             total = total + Iv(
                 np.zeros(1), _most_of_all(side, B, first, failed, running)
@@ -832,6 +839,14 @@ def _most_of_all(
     curve = side.curve
     left = exp(-B * (Iv(curve.opens[failed]) - first))
     lived = 1.0 - exp(-B * (Iv(curve.start[running]) - first))
+    before = curve.opens[running] < first
+    if before.any():
+        # (more was to come for those that entered before; a part of it, where
+        # it is out of the range of the numbers, gives a ceiling as well)
+        more = (B * (first - Iv(curve.opens[running]))).lo
+        more = np.clip(np.where(before, more, 0.0), 0.0, 600.0)
+        own = 1.0 - exp(-B * Iv(curve.before[running]))
+        lived = choose(before, exp(Iv(more)) * own, lived)
     lost = (curve.n[running] * lived).sum()
     n = curve.n[failed]
 
