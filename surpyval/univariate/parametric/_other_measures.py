@@ -374,6 +374,9 @@ def check_moments(model: Any) -> MaximumCheck:
     if known.exists and not _moments_can_be_compared(model):
         why = f"{known.why}. {_NOT_COMPARED}"
         return _said(known.exists, why, known.theorem)
+    if known.exists and not model._is_as_fitted():
+        why = f"{known.why}; the parameters were changed after the fit"
+        return _said(known.exists, why, known.theorem)
     if known.exists and off <= MATCHED:
         # (that the moments agree is seen, to a tolerance, and no theorem)
         said = MaximumCheck.proven(off, known.why)

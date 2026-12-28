@@ -23,7 +23,7 @@ from .fitters._one_curve import Top, others
 from .fitters._truncated_limits import higher
 
 #: The level of the region that a peak is told of within, at the fit.
-_LEVEL = 0.95
+LEVEL = 0.95
 
 
 class OtherPeak(NamedTuple):
@@ -46,6 +46,13 @@ def keep_peaks(dist: Any, model: Any, results: dict) -> None:
     """Keep on ``model`` the peaks that its fit found: the others, and how many
     there are with its own (``_n_optima``): ``None`` where nobody has looked
     for them, or the fit is at none of those found."""
+    if "_other_peaks" in results:
+        # (a fit by spacings, which has seen to it that it is the highest)
+        model._other_peaks = tuple(results.pop("_other_peaks"))
+        if model.maximum != "no finite maximum":
+            model._n_optima = 1 + len(model._other_peaks)
+        model._optima_of = np.array(results["params"], dtype=float)
+        return
     peaks: "list[Top]" = results.pop("_peaks", None) or []
     out = _other_peaks_of(dist, model, results, peaks)
     model._other_peaks = out
@@ -92,23 +99,13 @@ def from_entry(model_dict: dict) -> "tuple[OtherPeak, ...]":
     )
 
 
-def to_entry(peaks: "tuple[OtherPeak, ...]") -> dict:
-    """The entry of a saved model: none where there is no other peak."""
-    if not peaks:
-        return {}
-    saved = [
-        {"params": np.asarray(p.params).tolist(), "below": float(p.below)}
-        for p in peaks
-    ]
-    return {"other_peaks": saved}
-
-
 def warn_of_a_near_one(
     model: Any,
-    peaks: "tuple[OtherPeak, ...] | None" = None,
+    *,
     names: "Any | None" = None,
     params: "Any | None" = None,
     at: "Callable[[OtherPeak], Any]" = lambda peak: peak.params,
+    peaks: "tuple[OtherPeak, ...] | None" = None,
 ) -> None:
     """Warn of the highest of the other peaks (or of ``peaks``, some of them)
     where the data cannot tell it from the fit's: within the likelihood-ratio
@@ -119,7 +116,7 @@ def warn_of_a_near_one(
         return
     names = model.dist.parameter_names if names is None else names
     params = model.params if params is None else params
-    region = float(chdtri(len(names), 1.0 - _LEVEL))
+    region = float(chdtri(len(names), 1.0 - LEVEL))
     near = [p for p in peaks if 2.0 * p.below < region]
     if not near:
         return
@@ -146,9 +143,8 @@ def warn_of_a_near_one(
         warnings.warn(
             f"{two}product of spacings {where} is only {first.below:.3g} "
             f"lower{also}. A likelihood ratio as small would not tell the two "
-            f"apart at {_LEVEL:.0%}. A bootstrap's refits can end at either: "
-            "see model.other_peaks, and compare what both say of the "
-            "quantity you need.",
+            f"apart at {LEVEL:.0%}. A bootstrap's refits can end at either: "
+            f"{advice}",
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
@@ -156,7 +152,7 @@ def warn_of_a_near_one(
     warnings.warn(
         f"{two}likelihood {where}-likelihood is only {first.below:.3g} "
         f"lower{also}. That is "
-        f"inside the {_LEVEL:.0%} likelihood region of the parameters, so the "
+        f"inside the {LEVEL:.0%} likelihood region of the parameters, so the "
         "data do not rule it out. Standard errors, Wald bounds and one "
         f"likelihood-ratio bound describe the fit's own peak alone: {advice}",
         UserWarning,
