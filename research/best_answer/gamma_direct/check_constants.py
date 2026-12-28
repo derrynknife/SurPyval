@@ -84,7 +84,39 @@ def lemma_2(points=4000):
         print(name + ":", mp.nstr(most, 4), "bound", bound)
 
 
+def lemma_3():
+    tail = mp.quad(
+        lambda t: (1 + t) ** 3 * mp.exp(t / 100 - t), [60.5, 80, 200, 2000]
+    )
+    print("beyond the net:", mp.nstr(tail, 3), "bound 5e-21")
+    first = 2 * mp.mpf(2.01) + 2 * mp.mpf(2.01) + 2.01 + 0.05
+    print("first entry:", mp.nstr(first, 4), "bound 10.1")
+    ways = 2.01 * 2.71 + 3.72
+    print("second:", 2 * 3.72 + ways, "bound 16.7")
+    # (E e^2 - 1 / k: beyond c, and up to c)
+    third = max(1.001 * (1 + 2.71**2), 1.001 * (2 + 1 + 2.71**2))
+    print("third:", third + 3.72 + 2.001 * 2.71 * 3.72, "bound 34.5")
+    print("slope:", (2 * 2.01**2 + 3.72**2) ** 0.5, "bound 5")
+    size = (20.2**2 + 2 * (16.7 * 2**0.5) ** 2 + 34.5**2) ** 0.5
+    print("matrix:", size, "bound 60")
+    seen = 0
+    for k in np.geomspace(1e-3, 1e4, 15):
+        k = mp.mpf(float(k))
+
+        def P(w):
+            return k * (mp.expm1(w) - w)
+
+        left, right = -mp.sqrt(120 / k) - 60 / k, mp.log(1 + 60 / k) + 10
+        right = min(right, mp.sqrt(120 / k))
+        ends = [left, left / 4, left / 20, left / 200, 0]
+        ends += [right / 4, right / 2, right]
+        mean = mp.quad(lambda w: (1 + P(w)) ** 2 * mp.exp(-P(w)), ends)
+        seen = max(seen, mean / mp.quad(lambda w: mp.exp(-P(w)), ends))
+    print("mean of Pi^2:", mp.nstr(seen, 4), "bound 7.15")
+
+
 if __name__ == "__main__":
     lemma_1()
     theorem_1()
     lemma_2()
+    lemma_3()

@@ -3,8 +3,8 @@ and units still running, worked out without a search.
 
 Where every unit failed, the mean is that of the ages, and one equation is
 left for the shape: ``log k - digamma(k)`` is the log of the mean less the
-mean of the logs. Newton's steps in ``1 / k`` never pass its root and are at
-it, to the digits of a double, after five, for all data (Theorem 1 of
+mean of the logs. Newton's steps in ``1 / k`` never pass its root and are
+within 3e-17 of it, as a share, after five, for all data (Theorem 1 of
 ``docs/proofs/gamma_direct.rst``; the case is old, the number is not).
 
 With units still running the log-likelihood is climbed in ``log k`` and the log
@@ -12,8 +12,9 @@ of the mean. It is not concave, but has one point with no slope at most
 (Theorem 19 of ``gamma_beta_gompertz``), so a climb that gains enough at each
 step ends at the best answer from any start (Theorem 2). How much higher the
 log-likelihood can be than where it ended is shown from the last look at the
-data (Theorem 3). It is what is reported, and where it does not say that the
-best is found the fit is searched for as any other.
+data (Theorem 3), with what the sums can be off by (Corollary 2). It is what is
+reported, and where it does not say that the best is found the fit is searched
+for as any other.
 ``fitters.direct_shape`` asks for the answer.
 """
 
@@ -34,12 +35,18 @@ _SIZE = (-1 / 12, 1 / 360, -1 / 1260, 1 / 1680, -1 / 1188, 691 / 360360)
 _ROOT_STEPS = 6
 
 #: Places and weights on [0, 1] for a piece of the net
-_PLACES, _WEIGHTS = np.polynomial.legendre.leggauss(6)
+_PLACES, _WEIGHTS = np.polynomial.legendre.leggauss(12)
 _PLACES, _WEIGHTS = 0.5 * (_PLACES + 1.0), 0.5 * _WEIGHTS
 #: The net in ``sqrt(2 P)``, in which the law is a normal curve: how far it
-#: goes, and its pieces
-_REACH, _PIECE = 9.3, 0.15
-_NET = np.arange(0.0, _REACH + _PIECE, _PIECE)
+#: goes; the longest piece; and the most that ``P`` changes over one
+_REACH, _PIECE, _FALL = 11.0, 0.4, 1.5
+_FAR_LEFT = -40.0 * 1.5 ** np.arange(80.0)
+#: Sizes of the ellipses about a piece on which the terms are bounded, and the
+#: largest share of the sums that they may be off by (gamma_direct, Lemma 3)
+_ELLIPSES = np.geomspace(3.0, 64.0, 12)
+_SURE = 1e-6
+#: The share of them that is beyond the ends of the net
+_PAST = 1e-20
 #: Beyond this ``P`` a running unit has no chance that a double can hold
 _MOST = 600.0
 
@@ -141,23 +148,51 @@ def _log_size(k: float) -> float:
 
 
 def _net(k: float, most: float) -> Array:
-    """Places on the line of ``w``, evenly spaced in ``sqrt(2 P)`` and at most
-    1 apart where ``e^w`` counts, up to beyond a ``P`` of ``most``."""
-    up = [_NET]
-    end = np.sqrt(2.0 * most + _REACH**2)
-    if end > _NET[-1]:
-        # (closer to one another where the curve is steeper)
-        far = np.sqrt(np.arange(_NET[-1] ** 2, end**2 + 2.7, 2.7))
-        up.append(far[1:])
-    right, left = np.concatenate(up) / np.sqrt(k), _NET[:0:-1] / np.sqrt(k)
+    """Places on the line of ``w``, evenly spaced in ``sqrt(2 P)`` up to where
+    ``P`` changes by more than 1.5 from one to the next, from there evenly in
+    ``P``, at most 1 apart where ``e^w`` counts, and up to a ``P`` of 60.5
+    more than ``most``."""
+    turn, end = _FALL / _PIECE, np.sqrt(2.0 * most + _REACH**2)
+    near = np.arange(0.0, turn, _PIECE)
+    far = np.arange(turn**2, end**2 + 2.0 * _FALL, 2.0 * _FALL)
+    right = np.concatenate([near, np.sqrt(far)])
+    left = right[1 : np.searchsorted(right, _REACH) + 1][::-1] / np.sqrt(k)
+    right = right / np.sqrt(k)
     net = np.concatenate(
         [-left * (1.0 + 0.5 * left), np.log1p(right * (1.0 + 0.5 * right))]
     )
-    low, high = max(-40.0, net[0]), net[-1]
+    low, high = net[0], net[-1]
     if high - low > 1.0:
-        net = np.concatenate([net, np.arange(np.ceil(low), high)])
-        net = np.unique(net)
+        more = [net, np.arange(np.ceil(max(-40.0, low)), high)]
+        if low < -40.0:
+            # (from there on in steps of half of what is behind)
+            more.append(np.maximum(_FAR_LEFT, low))
+        net = np.unique(np.concatenate(more))
     return net
+
+
+def _off(k: float, net: Array) -> float:
+    """The share of themselves, at most, that the sums over the pieces of
+    ``net``, or over shorter ones, are off by (gamma_direct, Lemma 3)."""
+    low, high = net[:-1, None], net[1:, None]
+    half, middle = 0.5 * (high - low), 0.5 * (high + low)
+    wide = 0.5 * half * (_ELLIPSES + 1.0 / _ELLIPSES)
+    tall = 0.5 * half * (_ELLIPSES - 1.0 / _ELLIPSES)
+    first, last = middle - wide, middle + wide
+    nearest = np.where(first > 0, first, np.minimum(last, 0.0))
+    size, up = np.hypot(np.maximum(-first, last), tall), np.exp(last)
+    P = k * np.minimum(0.5 * size**2 * np.maximum(1.0, up), up + 1.0 + size)
+    e = np.sqrt(k) * np.minimum(size * np.maximum(1.0, up), up + 1.0)
+    most = np.maximum(1.0 + P, min(1.0, np.sqrt(k)) * e)
+    grows = k * up * np.minimum(2.0, 0.5 * tall**2) - k * _fall(nearest)
+    ends = k * _fall(net)
+    # (0 is a place of the net)
+    least = np.minimum(ends[1:], ends[:-1])[:, None]
+    there = np.maximum(ends[1:], ends[:-1])[:, None]
+    log_share = grows + there + most / 100.0 - 24.0 * np.log(_ELLIPSES)
+    share = np.exp(log_share) * (most / (1.0 + least)) ** 3
+    share *= 32.0 / 15.0 / (1.0 - _ELLIPSES**-2)
+    return float(np.max(np.min(share, axis=1))) + _PAST
 
 
 class _Cut(NamedTuple):
@@ -293,28 +328,33 @@ def _all_failed(units: _Units) -> "tuple[Array, _Look, float, int] | None":
 
 def _short_by(units: _Units, at: Array, seen: _Look) -> "float | None":
     """How much higher the log-likelihood can be anywhere than at ``at``
-    (gamma_direct, Theorem 3), ``None`` where the look does not say."""
+    (gamma_direct, Theorem 3 with Corollary 2), ``None`` where the look does
+    not say.
+    """
     k, theta = float(np.exp(at[0])), float(at[1])
     P = k * (units.spread + float(_fall(np.array(-theta))))
-    size = units.failed * (1.0 + P)
-    if len(units.running):
-        size += _of_the_running(k, units.running - theta, units.n)
+    running, off = _of_the_running(k, units.running - theta, units.n)
+    size = units.failed * (1.0 + P) + running
     scale = np.sqrt(seen.one)
     least = float(np.linalg.eigvalsh(seen.H / np.outer(scale, scale))[0])
     slope = float(np.linalg.norm(seen.slope / scale))
     q = max(1.0, 1.0 / np.sqrt(k))
     third = 1030.0 * q**3 * size
-    if not (least > 0 and np.isfinite(third)):
+    # (how far off the sums can be, and the ends that they leave out)
+    allowed = off * running + _PAST * float(np.sum(units.n))
+    slope, least = slope + 75.0 * q * allowed, least - 900.0 * q**2 * allowed
+    if not (off <= _SURE and least > 0 and np.isfinite(third)):
         return None
     if not 5.0 * slope / least <= min(1.0 / (500.0 * q), least / (2 * third)):
         return None
     return slope**2 / least
 
 
-def _of_the_running(k: float, w: Array, n: Array) -> float:
+def _of_the_running(k: float, w: Array, n: Array) -> "tuple[float, float]":
     """A number not below the sum of ``n R`` (gamma_direct, Theorem 3) over the
     units still running at ``w``: in groups, each with the number of its last
-    unit (Corollary 1)."""
+    unit (Corollary 1). And the share that the sums over the net for these
+    units can be off by."""
     first = np.linspace(0, len(w), min(len(w), _GROUPS) + 1).astype(int)
     last, count = w[first[1:] - 1], np.add.reduceat(n, first[:-1])
     top = max(float(last[-1]), 0.0)
@@ -339,7 +379,9 @@ def _of_the_running(k: float, w: Array, n: Array) -> float:
     beyond = beyond * np.exp(by_size[here] / one[here] / 100.0)
     beyond = np.where(last > 0, np.maximum(beyond, whole), whole)
     # (and what of the law is before the net, with the rounding)
-    return float(1.001 * (count @ (np.minimum(second, beyond) + 1e-15)))
+    size = 1.001 * (count @ (np.minimum(second, beyond) + 1e-15))
+    with np.errstate(over="ignore", invalid="ignore"):
+        return float(size), _off(k, net)
 
 
 def _grouped(units: _Units) -> _Units:

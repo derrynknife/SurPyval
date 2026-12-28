@@ -291,12 +291,77 @@ def test_the_third_slope_of_a_unit_has_its_bound():
         one, q = direct._information(k), max(1.0, k**-0.5)
         angle = rng.uniform(0, 2 * np.pi)
         h = np.array([np.cos(angle) / one**0.5, np.sin(angle) / k**0.5])
-        most = 1030 * q**3 * direct._of_the_running(k, w, np.ones(1))
+        most = 1030 * q**3 * direct._of_the_running(k, w, np.ones(1))[0]
         bends = []
         for way in (0.0, 1 / (500 * q)):
             look = direct._look(units, np.array([np.log(k), 0.0]) + way * h)
             bends.append(h @ look.H @ h)
         assert abs(bends[1] - bends[0]) * 500 * q <= most
+
+
+@pytest.mark.parametrize("k", [1e-4, 0.003, 0.1, 1.0, 1.7, 30.0, 1e4, 1e13])
+@pytest.mark.parametrize("most", [0.0, 5.0, 500.0])
+def test_how_far_off_the_sums_can_be(k, most):
+    """Lemma 3: what is allowed for is next to nothing at every shape, and
+    seen to be more where the net is coarse."""
+    net = direct._net(k, most)
+    assert 0.0 in net and k * direct._fall(net[:1])[0] >= 60.5
+    assert k * direct._fall(net[-1:])[0] >= most + 60.5
+    with np.errstate(over="ignore", invalid="ignore"):
+        assert direct._off(k, net) < 1e-17
+        assert not direct._off(k, net[::-6][::-1]) < 1e-12
+
+
+@pytest.mark.parametrize("k", [0.01, 1.0, 40.0])
+def test_the_sums_are_off_by_less_than_is_allowed(k):
+    """Lemma 3 (i), on pieces far too long: against 40 digits."""
+    mp = pytest.importorskip("mpmath")
+    places, weights = np.polynomial.legendre.leggauss(12)
+    with mp.workdps(40):
+        x = [
+            mp.findroot(lambda t: mp.legendre(12, t), mp.mpf(float(v)))
+            for v in places
+        ]
+        weights = [
+            2 / ((1 - t**2) * mp.diff(lambda v: mp.legendre(12, v), t) ** 2)
+            for t in x
+        ]
+        shape = mp.mpf(k)
+
+        def cube(w):
+            P = shape * (mp.expm1(w) - w)
+            return (1 + P) ** 3 * mp.exp((1 + P) / 100 - P)
+
+        net = direct._net(k, 5.0)
+        for low, high in ((0, 9), (len(net) // 2, len(net) // 2 + 6)):
+            ends = net[[low, high]]
+            if ends[0] < 0 < ends[1]:
+                ends[0] = 0.0
+            middle = (mp.mpf(float(ends[0])) + mp.mpf(float(ends[1]))) / 2
+            half = mp.mpf(float(ends[1])) - middle
+            parts = mp.linspace(middle - half, middle + half, 9)
+            exact = mp.quad(cube, parts)
+            found = half * mp.fsum(
+                v * cube(middle + half * t) for t, v in zip(x, weights)
+            )
+            with np.errstate(over="ignore", invalid="ignore"):
+                off = direct._off(k, ends)
+            assert abs(found / exact - 1) <= off
+
+
+def test_the_gap_allows_for_the_sums(monkeypatch):
+    """Corollary 2: sums that may be far off show nothing, and ones that may
+    be a little off a larger gap."""
+    units = units_of(sample(1))
+    with np.errstate(all="ignore"):
+        at, look, _ = direct._climb(units, direct._start(units), 1e-10)
+        known = direct._short_by(units, at, look)
+        gaps = []
+        for off in (1e-12, 1e-10, 1e-5):
+            monkeypatch.setattr(direct, "_off", lambda k, net, off=off: off)
+            gaps.append(direct._short_by(units, at, look))
+    assert known < gaps[0] < 1e-9 and gaps[2] is None
+    assert gaps[1] is None or gaps[1] > gaps[0]
 
 
 @pytest.mark.parametrize(

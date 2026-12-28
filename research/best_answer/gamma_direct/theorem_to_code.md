@@ -14,6 +14,8 @@ All in `surpyval/univariate/parametric/fitters/direct_gamma.py`.
 | Theorem 3 | `_short_by` | `least` is mu, `slope` is gamma, `third` is Lambda; the scale is `diag(A, k)`, without `W` |
 | `R` of a failure | `_short_by`, `size` | the sum over the failures of `1 + P`, with the counts |
 | `R_1`, `R_2`, Corollary 1 | `_of_the_running` | `share` is `e^-P`; `third` is `h`; a group has the number of its last unit; 1.001 and 1e-15 for the rounding |
+| Lemma 3, epsilon | `_off` | `wide`, `tall` are X, Y; `up` is e^u; `most` is M; `nearest` is where P_0 is; `least`, `there` are P_1, P_2; a grid of ellipses `_ELLIPSES`, any of which will do; 1e-20 for what is beyond the net |
+| Corollary 2 | `_short_by`, `allowed` | nu; the same net as `_cut_off`, for the same last unit |
 | the covariance | `_best` | the inverse of `H` in `(log k, log m)`, turned to `(k, k / m)` |
 
 The fit is asked for in `fitters/direct_shape.py`, `_of_a_gamma`: failures and
