@@ -7,8 +7,9 @@ the same subjects is given, without making it: the two are compared
 (:func:`assert_same_fit`), so that a refit of the wrong subjects, or with
 other settings, fails the test as it did. That such a refit ends where the
 user's fit ends is kept by the tests that fit every resample
-(``test_parametric_panel_bootstrap.py``: the two-state and the first
-illness-death test; ``test_panel_bounds.py``: all but the BCa one)."""
+(``test_parametric_panel_bootstrap.py``: the percentile tests;
+``test_panel_bounds.py``: all but the BCa one).
+"""
 
 import contextlib
 import dataclasses

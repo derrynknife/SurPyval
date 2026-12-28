@@ -194,13 +194,14 @@ def test_regression_bootstrap_is_the_percentile_of_subject_refits():
 
     model = fitted(d)
     t = np.array([3.0])
-    with refits(ParametricPanelMultiStateRegression) as made:
-        band = model.cb(
-            t, [1.0], "ill", s=0.0, from_state="healthy", method="bootstrap",
-            n_boot=12, random_state=6,
-        )  # fmt: skip
-    assert_made_of(made, lambda k: _rows_of(d, k), _draws(60, 12, 6), fitted)
-    draws = [m.occupancy(t, [1.0], "ill", 0.0, "healthy") for _, m in made]
+    draws = [
+        fitted(_rows_of(d, drawn)).occupancy(t, [1.0], "ill", 0.0, "healthy")
+        for drawn in _draws(60, 12, 6)
+    ]
+    band = model.cb(
+        t, [1.0], "ill", s=0.0, from_state="healthy", method="bootstrap",
+        n_boot=12, random_state=6,
+    )  # fmt: skip
     np.testing.assert_allclose(
         band, percentile_interval(np.array(draws), 0.05), rtol=1e-6
     )
