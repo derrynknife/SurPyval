@@ -76,3 +76,6 @@ import SurpyvalProofs.MassesOnSets
 import SurpyvalProofs.EM
 import SurpyvalProofs.NelsonAalen
 import SurpyvalProofs.HazardAverages
+import SurpyvalProofs.AalenJohansen
+import SurpyvalProofs.PanelData
+import SurpyvalProofs.PanelCounts

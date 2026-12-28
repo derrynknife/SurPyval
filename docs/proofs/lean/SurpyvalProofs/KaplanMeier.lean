@@ -19,6 +19,12 @@ namespace Surpyval.NP
 
 variable {ι : Type*} [Fintype ι] {D : ι → Watched} {P : Measure ℝ}
 
+lemma measurableSet_after (e : WithBot ℝ) : MeasurableSet (after e) := by
+  induction e using WithBot.recBotCoe with
+  | bot => simp [after]
+  | coe t => have : after (t : WithBot ℝ) = Ioi t := by ext y; simp [after]
+             rw [this]; exact measurableSet_Ioi
+
 /-! ## From a distribution to its shares -/
 
 lemma share_nonneg (P : Measure ℝ) (t : ℝ) : 0 ≤ share P t := by unfold share; positivity

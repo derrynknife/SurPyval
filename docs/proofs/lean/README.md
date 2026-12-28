@@ -167,6 +167,12 @@ The theorems of `docs/proofs/nonparametric.rst`. A rival is always **any probabi
 | **Theorem 4**, the EM | It never makes the rows less likely. | `em_never_falls` | `EM.lean` |
 | | After `t` steps from masses `p0`, all above 0, it is within `N / (t + 1) * sum p* log(p* / p0)` of the best. | `em_rate` | |
 | | From equal masses on `K` points it is within `N log K / (t + 1)` of every distribution. | `em_rate_equal` | |
+| **Theorem 7**, Aalen-Johansen | With causes: of all distributions of the pair of the age and the cause there is a best one exactly under the condition of Theorem 6. | `aalen_johansen_iff` | `AalenJohansen.lean` |
+| | Then every distribution with the Aalen-Johansen incidences is one, and there is such a distribution. | `aalen_johansen_best`, `exists_aalen_johansen` | |
+| | At every best answer the share of those left that fails of a cause at a failure age is `d_jk / r_j`. | `best_cause_shares` | |
+| **Theorem 18**, panel counts | There is always a best mean function; from anything less likely than another every step towards that one gains; with no events 0 is a best one. | `exists_panelBest`, `panel_no_lower_peak`, `zero_panelBest` | `PanelCounts.lean` |
+| **Theorem 19**, the ceiling | From any fit, for every mean function; and with `a = 1` a fit that passes is a best one. | `panel_ceiling`, `panel_best_of_gain` | |
+| **Theorem 21** | For the pseudo-likelihood the isotonic regression of the mean counts is a best mean function. | `isotonic_panelBest` | |
 | **Theorem 33**, balance | Of the cumulative hazards that rise at the failure ages alone, Nelson and Aalen's is the only one that expects, up to every failure age, as many failures as were seen. | `nelson_aalen_balance` | `NelsonAalen.lean` |
 | **Theorem 34**, the Poisson form | Of all cumulative hazards, any finite measures, it makes the Poisson form of the likelihood highest; any other that is as high has the same steps at the failure ages. | `nelson_aalen_poisson`, `poisson_shares` | |
 | **Theorem 35**, order | Kaplan-Meier's curve is nowhere above Fleming-Harrington's, nor that above Nelson-Aalen's; without ties the last two are the same; and how far apart the first and the last can be. | `km_le_fh`, `fh_le_na`, `fh_eq_na`, `na_sub_km_le` | |
@@ -182,6 +188,16 @@ rival that gives every row a chance; any other has the likelihood 0. The page's 
 
 Theorems 33 to 37 are on the page from its version with those numbers on. In Theorem 37 "given how many are at risk, the number that fail is binomial" is the hypothesis `BinomialGiven`; that independent lives with that hazard give it, if nobody is withdrawn by a rule that looks ahead, is not in Lean. The page's table
 with 12 units is worked out by a computer. `PulledApart` says what pulling apart may change; that any ties can be pulled apart so is plain, and not in Lean. Theorem 38 (the mean of the cumulative hazard at the `i`-th failure) is not in Lean.
+In `nelson_aalen_poisson` a hazard is a finite measure: a hazard with no end to it is covered by cutting it off after the last age seen; that step is not in Lean.
+
+Theorem 7: each failure has one known cause and is at a known age. Theorem 8 (several states) is not in Lean.
+
+Theorems 18, 19 and 21: the definitions are in `PanelData.lean`, another short file to compare with the page. A rival is any function that is 0 at time 0 and never falls. The two likelihoods of the page are two ways to make the rows, as that file says, and
+each row has its Poisson chance, with the factor that the page leaves out as a constant. Not in Lean: the last remark after Theorem 19 beyond `panel_best_of_gain` (that every best answer has `G ≤ R`), Theorem 20, and in Theorem 21 that pooling gives the isotonic regression, in finitely many steps. The regression there is
+over the rows; to put the rows of one time together, with the sum of their events over the sum of their weights, changes the sum of squares by a constant.
+
+As checks of the definitions, and no part of a proof: on 150 random samples with causes and late entry the incidences agree with `CompetingRisks` to 1.1e-16. On 60 random samples of panel counts, by both likelihoods, `PanelCountMCF` has `G - R` at most 5e-8 and expects as many events as there were to 1e-7. On 60 samples of ranges
+`Turnbull` with `turnbull_estimator="Kaplan-Meier"` has `G - N` at most 4e-10.
 
 ## What the ceiling in SurPyval rests on
 

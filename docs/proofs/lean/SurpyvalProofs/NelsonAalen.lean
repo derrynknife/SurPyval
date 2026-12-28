@@ -192,12 +192,6 @@ lemma nelsonAalenMeasure_real (hD : ∀ i, (D i).Legal) {A : Set ℝ} (hA : Meas
     by_cases h : t ∈ A <;> simp [Measure.dirac_apply' _ hA, h, show 0 ≤ deaths D t / atRisk D t from kmShare_nonneg hD t]
   · exact fun t _ => ENNReal.mul_ne_top ENNReal.ofReal_ne_top (measure_ne_top _ _)
 
-lemma measurableSet_after (e : WithBot ℝ) : MeasurableSet (after e) := by
-  induction e using WithBot.recBotCoe with
-  | bot => simp [after]
-  | coe t => have : after (t : WithBot ℝ) = Ioi t := by ext y; simp [after]
-             rw [this]; exact measurableSet_Ioi
-
 lemma hazardLik_nelsonAalen (hD : ∀ i, (D i).Legal) : hazardLik D (nelsonAalenMeasure D) = poissonProd D fun t => deaths D t / atRisk D t := by
   classical
   rw [← prod_poisson_rows hD (a := fun t => deaths D t / atRisk D t) fun t => kmShare_nonneg hD t, hazardLik]

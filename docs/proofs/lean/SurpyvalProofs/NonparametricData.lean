@@ -97,6 +97,36 @@ theorem log_lik (D : ι → Watched) (P : Measure ℝ) (h : ∀ i, 0 < (D i).cha
   rw [lik, Real.log_prod fun i _ => (Real.rpow_pos_of_pos (h i) _).ne']
   exact Finset.sum_congr rfl fun i _ => Real.log_rpow (h i) _
 
+/-! ## Failures of several causes -/
+
+section Causes
+
+variable {κ : Type*} [Fintype κ] [MeasurableSpace κ]
+
+/-- The likelihood with causes: `P` is a distribution of the pair of the age and the cause, and `c i` the cause of the failure `i` (of a unit still running it says nothing). -/
+noncomputable def causeLik (D : ι → Watched) (c : ι → κ) (P : Measure (ℝ × κ)) : ℝ :=
+  ∏ i, ((if (D i).failed then P.real {((D i).age, c i)} else P.real (Ioi (D i).age ×ˢ univ)) / P.real (after (D i).entry ×ˢ univ)) ^ (D i).n
+
+/-- `P` is a best answer among all distributions of the pair under which every unit had a chance to live past its entry. -/
+def CauseBest (D : ι → Watched) (c : ι → κ) (P : Measure (ℝ × κ)) : Prop :=
+  IsProbabilityMeasure P ∧ (∀ i, 0 < P.real (after (D i).entry ×ˢ univ)) ∧
+    ∀ Q : Measure (ℝ × κ), IsProbabilityMeasure Q → (∀ i, 0 < Q.real (after (D i).entry ×ˢ univ)) → causeLik D c Q ≤ causeLik D c P
+
+open Classical in
+/-- How many failed of the cause `k` at `t`: the page's `d_jk`. -/
+noncomputable def deathsBy (D : ι → Watched) (c : ι → κ) (t : ℝ) (k : κ) : ℝ :=
+  ∑ i, if (D i).failed = true ∧ (D i).age = t ∧ c i = k then (D i).n else 0
+
+/-- The Aalen-Johansen estimate of the chance to have failed of the cause `k` by the age `t`: at each failure age the Kaplan-Meier estimate just before it, times `d_jk / r_j`. -/
+noncomputable def aalenJohansen (D : ι → Watched) (c : ι → κ) (k : κ) (t : ℝ) : ℝ :=
+  ∑ s ∈ (failTimes D).filter (· ≤ t), (∏ u ∈ (failTimes D).filter (· < s), (1 - kmShare D u)) * (deathsBy D c s k / atRisk D s)
+
+/-- `P` has these cumulative incidences up to the last age at which a unit was seen. -/
+def HasIncidences (D : ι → Watched) (P : Measure (ℝ × κ)) (F : κ → ℝ → ℝ) : Prop :=
+  ∀ k t, (∃ i, t ≤ (D i).age) → P.real (Iic t ×ˢ {k}) = F k t
+
+end Causes
+
 /-! ## Cumulative hazards, for what the Nelson-Aalen estimate is the answer to -/
 
 /-- A cumulative hazard that moves at the failure ages alone, by the step `a s` at the age `s`. -/
