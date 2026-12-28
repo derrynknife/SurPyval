@@ -15,8 +15,15 @@ from surpyval.univariate.parametric.fitters import (
 )
 
 INF = float("inf")
-SEVEN = ("Weibull", "Gumbel", "GumbelLEV", "Normal", "LogNormal")
-SEVEN += ("Logistic", "LogLogistic")
+SEVEN = (
+    "Weibull",
+    "Gumbel",
+    "GumbelLEV",
+    "Normal",
+    "LogNormal",
+    "Logistic",
+    "LogLogistic",
+)
 #: Those of which these ages have no best answer in a window with both ends
 NONE = ("Gumbel", "GumbelLEV", "Normal", "Logistic")
 X = np.array([3.0, 5.0, 8.0, 9.0, 14.0])
