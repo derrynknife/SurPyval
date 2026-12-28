@@ -41,6 +41,11 @@ from surpyval._likelihood_ratio.search import (
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.univariate._lr_outline import subtraction_lost
 from surpyval.univariate._search_budget import ON_STEP
+from surpyval.univariate.parametric._at_many import (
+    at_many,
+    gives_many_at_once,
+)
+from surpyval.univariate.parametric._at_many import unguarded as _unguarded
 from surpyval.utils.no_maximum import PASSED_CHECKS, state_of_checks
 from surpyval.utils.validation import BOUNDS, CB_ON
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
@@ -123,16 +128,6 @@ def _well_inside(kind: str, near: float, far: float) -> str | None:
     return text if low + room < float(text) < high - room else None
 
 
-def _unguarded(dist: Any, name: str) -> Callable[..., Any]:
-    """The distribution's function ``name`` without the wrappers of
-    ``parametric_fitter`` (``_array_inputs`` and ``_support_guarded``),
-    unbound: called as ``f(dist, x, *params)``."""
-    fn = getattr(type(dist), name)
-    while hasattr(fn, "__wrapped__"):
-        fn = fn.__wrapped__
-    return fn
-
-
 def _lean_neg_ll(dist: Any, lean: tuple, theta: npt.NDArray) -> float:
     """The negative log-likelihood of ``Parametric._lr_lean_data``'s data
     ``lean`` at core parameters ``theta``: the terms of
@@ -176,66 +171,6 @@ def _lean_log_likelihood(dist: Any, lean: tuple, theta: Any) -> Any:
                 return dist._ll_given_windows(data, ways, at, 1.0)
         ll = ll - inside
     return ll
-
-
-#: The families whose ``log_df``, ``log_sf`` and ``log_ff`` give at a column
-#: of each parameter, a row of times for each, what they give at each alone,
-#: to the bit (``tests/univariate/parametric/test_slopes_at_once.py``).
-_MANY_AT_ONCE = frozenset(
-    {
-        "Beta",
-        "BirnbaumSaunders",
-        "ExpoWeibull",
-        "Exponential",
-        "Galton",
-        "Gamma",
-        "Gauss",
-        "Gompertz",
-        "Gumbel",
-        "GumbelLEV",
-        "InverseGaussian",
-        "LogLogistic",
-        "LogNormal",
-        "Logistic",
-        "Normal",
-        "Rayleigh",
-        "Weibull",
-    }
-)
-
-
-def gives_many_at_once(dist: Any) -> bool:
-    """Whether the functions of ``dist`` can be asked at a column of each
-    parameter (``_MANY_AT_ONCE``): one of the package's own, not one made
-    from it."""
-    return dist.name in _MANY_AT_ONCE and type(dist).__module__.startswith(
-        "surpyval.univariate.parametric.distributions."
-    )
-
-
-def _exponent_apart(thetas: npt.NDArray) -> npt.NDArray:
-    """Which rows of ``thetas`` have a parameter of a few quarters: numpy
-    takes a power with a single exponent of 2, 1/2 or -1 as a square, a
-    root or a reciprocal, which can differ in the last bit from the power
-    it takes with an array of them."""
-    quarters = 4.0 * thetas
-    return np.any(quarters == np.round(quarters), axis=1)
-
-
-def _lean_neg_ll_many(
-    dist: Any, lean: tuple, thetas: npt.NDArray
-) -> npt.NDArray:
-    """``_lean_neg_ll`` at each row of ``thetas``, for data ``lean``
-    without windows: each parameter a column, so that the terms are a row
-    of times for each, summed along it as one row is alone."""
-    params = tuple(thetas[:, [j]] for j in range(thetas.shape[1]))
-    ll: Any = 0
-    for term, name in zip(lean, ("log_df", "log_sf", "log_ff")):
-        if term is not None:
-            x, n = term
-            value = _unguarded(dist, name)(dist, x, *params)
-            ll = ll + (n * value).sum(axis=-1)
-    return -ll
 
 
 #: The gradient of ``_lean_log_likelihood`` in ``theta`` (autograd's).
@@ -294,9 +229,19 @@ class ParametricProblem(LikelihoodProblem):
     def neg_ll_many(self, thetas: npt.NDArray) -> list[float | None]:
         lean = self.lean_data()
         assert lean is not None
-        found = _lean_neg_ll_many(self.model.dist, lean, thetas)
-        alone = _exponent_apart(thetas)
-        return [None if own else float(nll) for nll, own in zip(found, alone)]
+        params = tuple(thetas[:, [j]] for j in range(thetas.shape[1]))
+        ll: Any = 0
+        known = np.ones(len(thetas), dtype=bool)
+        for term, name in zip(lean, ("log_df", "log_sf", "log_ff")):
+            if term is not None:
+                # (a row of times for each of thetas, summed along it as
+                # ``_lean_log_likelihood`` sums the one)
+                x, n = term
+                dist = self.model.dist
+                (value,), ordinary = at_many(dist, (name,), x, params)
+                ll = ll + (n * value).sum(axis=-1)
+                known &= ordinary
+        return [float(-v) if ok else None for v, ok in zip(ll, known)]
 
     def functions_many(
         self, names: tuple[str, ...]
@@ -310,8 +255,8 @@ class ParametricProblem(LikelihoodProblem):
             if not ((x >= lo).all() and (x <= hi).all()):
                 return None
             params = tuple(thetas[:, [j]] for j in range(thetas.shape[1]))
-            values = [_unguarded(dist, k)(dist, x, *params) for k in names]
-            return [v[:, 0] for v in values], _exponent_apart(thetas)
+            values, known = at_many(dist, names, x, params)
+            return [v[:, 0] for v in values], ~known
 
         return f
 

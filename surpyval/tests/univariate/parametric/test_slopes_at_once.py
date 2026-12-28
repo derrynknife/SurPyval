@@ -16,6 +16,7 @@ from surpyval._likelihood_ratio.ahead import (
     three_point_steps,
 )
 from surpyval._likelihood_ratio.search import central_gradient
+from surpyval.univariate.parametric import _at_many as many_at
 from surpyval.univariate.parametric import _likelihood_ratio as lr
 
 
@@ -23,58 +24,81 @@ def hexes(values):
     return [float(v).hex() for v in np.ravel(values)]
 
 
+NAMES = ("log_df", "log_sf", "log_ff", "sf", "ff", "df", "hf", "Hf")
+
+
 def draws(dist, rng):
-    """Parameters inside their bounds, near 1 or far from it, and times
+    """Parameter vectors near one that is near 1 or far from it, and times
     inside the support."""
-    size, spread = int(rng.integers(2, 16)), rng.choice([0.1, 1.0, 4.0])
-    away = np.exp(spread * rng.normal(size=(size, len(dist.bounds))))
-    for j, (low, high) in enumerate(dist.bounds):
-        if low is None:
-            away[:, j] *= rng.choice([-1, 1], size)
-        elif high is None:
-            away[:, j] += low
-        else:
-            away[:, j] = low + (high - low) / (1 + away[:, j])
-    low, high = dist.support
-    n = int(rng.choice([1, 2, 3, 7, 8, 9, 30, 200]))
+    k, low, high = len(dist.bounds), *dist.support
+    base = np.exp(rng.choice([0.1, 1, 3, 10, 60]) * rng.normal(size=k))
+    for j, (least, most) in enumerate(dist.bounds):
+        if least is None:
+            base[j] *= rng.choice([-1, 1])
+        elif most is not None:
+            base[j] = least + (most - least) / (1 + base[j])
+    size, spread = int(rng.integers(2, 14)), rng.choice([1e-8, 6e-6, 0.01, 1])
+    thetas = base * np.exp(spread * rng.normal(size=(size, k)))
+    n = int(rng.choice([1, 2, 3, 7, 8, 9, 30, 64]))
     x = np.exp(rng.choice([0.5, 3.0]) * rng.normal(size=n))
     if np.isfinite(high):
         x = low + (high - low) / (1 + x)
     elif np.isfinite(low):
-        x = low + x
+        x = low + x * rng.choice([1.0, abs(base[0])])
     else:
         x *= rng.choice([-1, 1], n)
-    return away, x
+    return thetas, x[(x > low) & (x < high) & np.isfinite(x)]
 
 
-@pytest.mark.parametrize("name", sorted(lr._MANY_AT_ONCE))
+@pytest.mark.parametrize("name", sorted(many_at.MANY_AT_ONCE))
 def test_many_parameters_together_give_what_each_gives_alone(name):
     dist = getattr(sp, name)
-    assert lr.gives_many_at_once(dist)
+    assert many_at.gives_many_at_once(dist)
     rng = np.random.default_rng(20261228)
-    for _ in range(40):
+    fns = [many_at.unguarded(dist, fn) for fn in NAMES]
+    asked = 0
+    for _ in range(120):
         thetas, x = draws(dist, rng)
-        n = rng.integers(1, 4, x.size)
-        lean = ((x, n), (x[::-1], n), (x[::2], n[::2]), None, None, (), None)
-        with np.errstate(all="ignore"):
-            many = lr._lean_neg_ll_many(dist, lean, thetas)
-            alone = [lr._lean_neg_ll(dist, lean, theta) for theta in thetas]
-            assert hexes(many) == hexes(alone)
-            for fn in ("sf", "ff", "df", "hf"):
-                f = lr._unguarded(dist, fn)
-                together = f(dist, x[:1], *thetas.T[:, :, None])[:, 0]
-                each = [f(dist, x[:1], *theta)[0] for theta in thetas]
-                assert hexes(together) == hexes(each), fn
+        if not x.size:
+            continue
+        columns = tuple(thetas.T[:, :, None])
+        for fn, f in zip(NAMES, fns):
+            with np.errstate(all="ignore"):
+                (many,), known = many_at.at_many(dist, (fn,), x, columns)
+                asked += known.sum()
+                for i in np.flatnonzero(known):
+                    alone = hexes(f(dist, x, *thetas[i]))
+                    assert hexes(many[i]) == alone, (fn, thetas[i])
+    assert asked > 1000
 
 
-def test_a_parameter_of_whole_quarters_is_asked_for_alone():
-    # (numpy squares a time for the exponent 2 alone)
-    thetas = np.array([[10.0, 2.1], [10.1, 2.0], [10.1, 0.5], [10.1, 2.1]])
-    assert lr._exponent_apart(thetas).tolist() == [True, True, True, False]
+def test_what_would_differ_is_asked_for_alone():
+    def known(dist, fn, x, *thetas):
+        columns = tuple(np.array(thetas, dtype=float).T[:, :, None])
+        return many_at.at_many(dist, (fn,), np.array(x), columns)[1].tolist()
+
+    # (numpy squares a time for the exponent 2 alone; the square of a scale
+    # of 1e-160 is no double; a Weibull's 1e-20 - 1 is -1)
+    odd = [(10.1, 2.0), (1e-160, 2.1), (10.1, 1e-20), (10.1, 2.1)]
+    alone = [False, False, False, True]
+    assert known(sp.Weibull, "log_sf", [3.0, 5.0], *odd) == alone
+    # (series and fractions taken until every number has converged)
+    shapes = [(99.1, 0.31), (100.1, 0.31)]
+    assert known(sp.Gamma, "log_sf", [3.0, 95.0], *shapes) == [True, False]
+    assert known(sp.Gamma, "hf", [3.0, 95.0], *shapes) == [True, False]
+    assert known(sp.Gamma, "hf", [3.0, 99.0], *shapes) == [False, False]
+
+
+def test_a_vector_asked_for_alone_leaves_the_others_as_they_are():
     searches = sp.Weibull.fit([3.0, 5.0, 8.0, 12.0])._lr_searches()
+    thetas = np.array([[1e-160, 2.1], [10.1, 2.0], [10.1, 2.1]])
     found = searches._lr_problem().neg_ll_many(thetas)
-    assert found[:3] == [None, None, None]
-    assert found[3].hex() == searches._lr_raw_neg_ll(thetas[3]).hex()
+    assert found[:2] == [None, None]
+    each = [searches._lr_raw_neg_ll(theta) for theta in thetas]
+    assert found[2].hex() == each[2].hex()
+    assert hexes(searches._lr_neg_ll_many(thetas)) == hexes(
+        [searches._lr_neg_ll(theta) for theta in thetas]
+    )
 
 
 def test_a_family_made_from_one_of_the_packages_own_is_asked_one_by_one():
@@ -83,8 +107,8 @@ def test_a_family_made_from_one_of_the_packages_own_is_asked_one_by_one():
 
     mine = Mine.__new__(Mine)
     mine.__dict__.update(sp.Weibull.__dict__)
-    assert not lr.gives_many_at_once(mine)
-    assert lr.gives_many_at_once(sp.Weibull)
+    assert not many_at.gives_many_at_once(mine)
+    assert many_at.gives_many_at_once(sp.Weibull)
 
 
 BOXES = [

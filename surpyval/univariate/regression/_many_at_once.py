@@ -20,18 +20,21 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.univariate.parametric._likelihood_ratio import (
-    _exponent_apart,
-    _unguarded,
+from surpyval.univariate.parametric._at_many import (
+    at_many,
     gives_many_at_once,
 )
 
 from ._fit_skeleton import LogLinearPhi
-from ._log_age import _FAR, OF_THE_LOG, _SCALE, name_of_ours
+from ._log_age import _FAR
 from .accelerated_failure_time.aft_fitter import AFTFitter
 from .distributional import _links
 from .distributional.fitter import DistributionalFitter
 from .distributional.mixture_cure import CuredDistribution, MixtureCureFitter
+from .distributional.promotion_time import (
+    PromotionTimeCureFitter,
+    PromotionTimeDistribution,
+)
 from .proportional_hazards.proportional_hazards_fitter import (
     _LARGE_BASELINE,
     _SMALL_BASELINE,
@@ -97,6 +100,10 @@ def _terms_of(fitter: Any, x: npt.NDArray) -> _Terms | None:
     if kind is MixtureCureFitter and type(dist) is CuredDistribution:
         if gives_many_at_once(dist.latency):
             return _distributional(fitter, _cured(dist.latency))
+    if kind is PromotionTimeCureFitter:
+        if type(dist) is PromotionTimeDistribution:
+            if gives_many_at_once(dist.latency):
+                return _distributional(fitter, _promoted(dist.latency))
     if not gives_many_at_once(dist):
         return None
     if kind is DistributionalFitter:
@@ -118,9 +125,7 @@ def _columns(thetas: npt.NDArray, k: int) -> tuple[npt.NDArray, ...]:
     return tuple(thetas[:, [j]] for j in range(k))
 
 
-def _multipliers(
-    Z: npt.NDArray, thetas: npt.NDArray, k: int
-) -> npt.NDArray:
+def _multipliers(Z: npt.NDArray, thetas: npt.NDArray, k: int) -> npt.NDArray:
     """``e^(beta'Z)`` at each row of ``Z``, a row for each of ``thetas``.
     Each product with ``Z`` is taken alone, as BLAS sums it."""
     return np.exp(np.array([np.dot(Z, np.array(t[k:])) for t in thetas]))
@@ -134,24 +139,21 @@ def _within(values: Any, low: float, high: float) -> npt.NDArray:
 def _proportional(fitter: Any) -> _Terms:
     """``ProportionalHazardsFitter``: ``log(phi h0) - phi H0``."""
     dist, k = fitter.dist, fitter.k_dist
-    Hf, hf = _unguarded(dist, "Hf"), _unguarded(dist, "hf")
 
     def terms(
         x: npt.NDArray, Z: npt.NDArray, thetas: npt.NDArray, exact: bool
     ) -> tuple[npt.NDArray, npt.NDArray]:
-        own = _columns(thetas, k)
+        names = ("Hf", "hf") if exact else ("Hf",)
+        base, known = at_many(dist, names, x, _columns(thetas, k))
         phi = _multipliers(Z, thetas, k)
-        base = Hf(dist, x, *own)
-        H = phi * base
-        known = _within(base, _SMALL_BASELINE, _LARGE_BASELINE)
-        known &= _within(phi, _TINY, np.inf) & ~_exponent_apart(thetas[:, :k])
+        known &= _within(phi, _TINY, np.inf)
+        for values in base:
+            known &= _within(values, _SMALL_BASELINE, _LARGE_BASELINE)
+        H = phi * base[0]
         if not exact:
             return -H, known
-        base = hf(dist, x, *own)
-        h = phi * base
-        known &= _within(base, _SMALL_BASELINE, _LARGE_BASELINE)
-        known &= _within(h, _TINY, np.inf)
-        return np.log(h) - H, known
+        h = phi * base[1]
+        return np.log(h) - H, known & _within(h, _TINY, np.inf)
 
     return terms
 
@@ -159,25 +161,20 @@ def _proportional(fitter: Any) -> _Terms:
 def _accelerated(fitter: Any) -> _Terms:
     """``AFTFitter``: ``log(phi h0(phi x)) - H0(phi x)``."""
     dist, k = fitter.dist, fitter.k_dist
-    Hf, hf = _unguarded(dist, "Hf"), _unguarded(dist, "hf")
-    name = name_of_ours(dist)
-    scale_of = _SCALE.get(name) if name in OF_THE_LOG else None
     low, high = (float(v) for v in dist.support)
 
     def terms(
         x: npt.NDArray, Z: npt.NDArray, thetas: npt.NDArray, exact: bool
     ) -> tuple[npt.NDArray, npt.NDArray]:
-        own = _columns(thetas, k)
+        # (a parameter that ``at_many`` takes is far inside ``_FAR``)
         phi = _multipliers(Z, thetas, k)
         ages = phi * x
-        known = _within(phi, 1.0 / _FAR, _FAR) & _within(ages, low, high)
-        known &= ~_exponent_apart(thetas[:, :k])
-        if scale_of is not None:
-            known &= _within(scale_of(own), 1.0 / _FAR, _FAR)
-        H = Hf(dist, ages, *own)
+        inside = _within(phi, 1.0 / _FAR, _FAR) & _within(ages, low, high)
+        names = ("Hf", "hf") if exact else ("Hf",)
+        found, known = at_many(dist, names, ages, _columns(thetas, k))
         if not exact:
-            return -H, known
-        return np.log(phi * hf(dist, ages, *own)) - H, known
+            return -found[0], known & inside
+        return np.log(phi * found[1]) - found[0], known & inside
 
     return terms
 
@@ -187,13 +184,12 @@ _Law = Callable[..., tuple[npt.NDArray, npt.NDArray]]
 
 
 def _own(dist: Any) -> _Law:
-    log_df, log_sf = _unguarded(dist, "log_df"), _unguarded(dist, "log_sf")
-
     def law(
         exact: bool, x: npt.NDArray, *params: npt.NDArray
     ) -> tuple[npt.NDArray, npt.NDArray]:
-        values = (log_df if exact else log_sf)(dist, x, *params)
-        return values, np.ones(len(values), dtype=bool)
+        name = "log_df" if exact else "log_sf"
+        (values,), known = at_many(dist, (name,), x, params)
+        return values, known
 
     return law
 
@@ -207,12 +203,30 @@ def _cured(latency: Any) -> _Law:
         exact: bool, x: npt.NDArray, *params: npt.NDArray
     ) -> tuple[npt.NDArray, npt.NDArray]:
         *lat, p = params
-        alone, _ = of_latency(exact, x, *lat)
+        alone, known = of_latency(exact, x, *lat)
         if exact:
             values = np.log(p) + alone
         else:
             values = np.logaddexp(np.log1p(-p), np.log(p) + alone)
-        return values, _within(p, 0.0, 1.0)
+        return values, known & _within(p, 0.0, 1.0)
+
+    return law
+
+
+def _promoted(latency: Any) -> _Law:
+    """``PromotionTimeDistribution``'s, whose cumulative hazard is ``theta``
+    times the latency's distribution function."""
+
+    def law(
+        exact: bool, x: npt.NDArray, *params: npt.NDArray
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        *lat, theta = params
+        names = ("ff", "log_df") if exact else ("ff",)
+        found, known = at_many(latency, names, x, tuple(lat))
+        H = theta * found[0]
+        if exact:
+            return np.log(theta) + found[1] - H, known
+        return -H, known
 
     return law
 
