@@ -181,3 +181,59 @@ def test_a_regression_goes_there_too(how):
     alone = AMH.fit(TWO_PLACES, margins=WEIBULLS, how=how)
     for model in fits:
         assert model.neg_ll() == pytest.approx(alone.neg_ll(), abs=1e-6)
+
+
+#: Two samples whose best answer is on one top with the margins of the first
+#: stage and on another once they move too
+MOVES_OVER = {
+    "failures": (
+        [
+            [1.297, 1.7002],
+            [0.9401, 0.9001],
+            [0.2362, 0.1007],
+            [0.5386, 3.3134],
+            [0.8023, 0.6606],
+            [0.8585, 0.7577],
+            [0.7656, 0.5837],
+            [0.6955, 0.5009],
+            [0.3606, 6.9836],
+        ],
+        [[0, 0]] * 9,
+        -15.274941,
+    ),
+    "running": (
+        [
+            [1.55536, 3.33],
+            [1.55536, 3.42296],
+            [1.55536, 3.42296],
+            [1.4228, 3.42296],
+            [0.775, 0.4368],
+            [1.2083, 3.42296],
+            [0.5639, 1.8957],
+            [0.8576, 1.2331],
+            [1.55536, 0.5464],
+        ],
+        [
+            [1, 0],
+            [1, 1],
+            [1, 1],
+            [0, 1],
+            [0, 0],
+            [0, 1],
+            [0, 0],
+            [0, 0],
+            [1, 0],
+        ],
+        -18.639403,
+    ),
+}
+
+
+@pytest.mark.parametrize("init", [None, [0.95], [-0.5]])
+@pytest.mark.parametrize("sample", MOVES_OVER)
+def test_margins_fitted_together_are_climbed_from_each_top(sample, init):
+    x, c, best = MOVES_OVER[sample]
+    x, c = np.array(x), np.array(c)
+    model = AMH.fit(x, c=c, margins=WEIBULLS, how="MLE", init=init)
+    assert -model.neg_ll() == pytest.approx(best, abs=1e-6)
+    assert model.params.tolist() == [1.0]

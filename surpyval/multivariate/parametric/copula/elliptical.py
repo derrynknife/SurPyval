@@ -796,18 +796,18 @@ class StudentTCopula(_AnyAxes):
     def _run_off(self, params: Any) -> npt.NDArray:
         return onp.array([False, float(params[1]) > _NU_RUN_OFF])
 
-    def _higher_elsewhere(
+    def _other_tops(
         self, theta: npt.NDArray, natural: Callable[..., float]
-    ) -> npt.NDArray | None:
-        """A likelier peak than ``theta``, from a look along ``nu`` at its
+    ) -> list:
+        """One likelier peak than ``theta``, from a look along ``nu`` at its
         ``rho`` and, where it ran off, at half of it (the likelihood can
         have a peak at a small ``nu`` with a weaker ``rho``, and rise again
-        towards the Gaussian copula); ``None`` where there is none. A search
+        towards the Gaussian copula); empty where there is none. A search
         from the likeliest place is made where that is likelier than
         ``theta``, or where ``theta`` ran off and the place is on a peak of
         its own."""
         if len(self.bounds) != 2:
-            return None
+            return []
 
         def lost(phi: npt.NDArray) -> float:
             with onp.errstate(all="ignore"):
@@ -825,7 +825,7 @@ class StudentTCopula(_AnyAxes):
         with onp.errstate(all="ignore"):
             here = natural(onp.asarray(theta, dtype=float))
         if not onp.isfinite(here):
-            return None
+            return []
         inner = values[:, 1:-1]
         peak = (inner < values[:, :-2]) & (inner < values[:, 2:])
         # (at half of a rho the likelihood can rise and fall with nu on the
@@ -833,7 +833,7 @@ class StudentTCopula(_AnyAxes):
         peak = peak & (inner <= onp.min(inner, axis=0))
         tried = peak if ran else peak & (inner < here)
         if not tried.any():
-            return None
+            return []
         r, v = onp.unravel_index(
             int(onp.argmin(onp.where(tried, inner, onp.inf))), inner.shape
         )
@@ -845,12 +845,12 @@ class StudentTCopula(_AnyAxes):
             options={"xatol": 0.05, "fatol": 1e-3},
         )
         if found.fun > here + 0.01:
-            return None
+            return []
         found = minimize(lost, found.x, method="Nelder-Mead")
         nu = float(onp.exp(found.x[1]))
         if nu > _NU_RUN_OFF or not found.fun < here - 1e-9 * max(1, abs(here)):
-            return None
-        return onp.array([float(onp.tanh(found.x[0])), nu])
+            return []
+        return [onp.array([float(onp.tanh(found.x[0])), nu])]
 
     @staticmethod
     def _args(u: Any, v: Any, rho: Any, nu: Any) -> tuple:
