@@ -735,7 +735,9 @@ def _proven_in_a_window(
         if value > found.log_product:
             params, res.x, res.fun = there, near.x, -value / total
     proof = MaximumCheck.proven(gap, _HIGHEST)
-    proof = replace(proof, theorem=found.theorem, exists_theorem="")
+    proof = replace(
+        proof, theorem=found.theorem, exists_theorem=found.exists_theorem
+    )
     return {
         **results_of(res, params, False),
         "maximum_gap": gap,

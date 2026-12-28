@@ -23,7 +23,7 @@ they are turned round there.
 | 17 (2), (3), (4), (5) | `whole & shut`, `found`, `both`, `sure` | a row can have more than one number, and they are added: (1), (2) and (5) for a failure seen from the start and right truncated |
 | 18 (a) | `_nearness` | f at most 0.9; s from both signs |
 | 18 (a), mu | `ceiling._bend_in_k` | in units of the line's k |
-| 18 (b), Q and C | `ceiling._second` on `wide` | the sizes over the strip times 1 -+ delta |
+| 18 (b), Q and C | `ceiling.second_derivative` on `wide` | the sizes over the strip times 1 -+ delta |
 | 18 (b), D(m, c_0) | `slope` in `slopes_over` | exact failures have phi and p |
 | 18 (c) | `count` | the slope at each end from a strip of no length |
 | 18 (c), a peak that a search missed | `missing` | by the sign of the slope at the middle; it is listed, and nothing is proven by it |

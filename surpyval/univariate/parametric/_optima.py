@@ -6,6 +6,7 @@ A number is known in two ways, which are kept apart: a theorem says that there
 is one peak at most; or a search found that many, which says nothing of
 others, and is never called the number there are."""
 
+import re
 import warnings
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
@@ -22,11 +23,12 @@ from surpyval.utils.maximum_check import (
 )
 from surpyval.utils.no_maximum import maximum_warnings_quiet
 from surpyval.utils.solution import HasOptima, OptimaCount
-from surpyval.utils.theorems import is_read
+from surpyval.utils.theorems import is_read, theorems_in
 from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.weights import mean_weight
 
-from ._other_peaks import _LEVEL, OtherPeak, warn_of_a_near_one
+from ._other_measures import check_moments
+from ._other_peaks import LEVEL, OtherPeak, warn_of_a_near_one
 from .fitters._curve_count import FAMILIES, count, is_at_none, missing, places
 from .fitters._one_curve import curve_of, follow, member_at, params_at
 from .fitters._truncated_maximum import rows_of, truncated_rows
@@ -85,11 +87,70 @@ def one_at_most(model: Any) -> str:
     """
     if not _is_plain(model) or not only_own_laws(model) or model.data is None:
         return ""
+    if measure_of(model) != "likelihood":
+        # (the others are of its peaks)
+        found = _of_spacings(model) or _of_moments(model)
+        return found if is_read(found) else ""
     name = type(model.dist).__name__
     model._ensure_surv_data()
     data = model.surv_data
     found = _by_the_rows(name, model.dist, data)
     return found if is_read(found) else ""
+
+
+#: One best answer by spacings without a window, which is worked out directly
+_SPACINGS = "proofs/direct_moments_and_spacings: Theorem 5"
+_BY_SPACINGS = (
+    *("Weibull_", "Gumbel_", "GumbelLEV_", "Logistic_", "LogLogistic_"),
+    *("Normal_", "LogNormal_"),
+)
+
+
+def _of_spacings(model: Any) -> str:
+    """:func:`one_at_most` for a fit by spacings that is proven the best."""
+    if measure_of(model) != "MPS" or model.maximum != "verified":
+        return ""
+    low, high = model.dist.support
+    t = np.asarray(model.data["t"], dtype=float)
+    windows = np.any(t[:, 0] > low) or np.any(t[:, 1] < high)
+    known = type(model.dist).__name__ in _BY_SPACINGS and not windows
+    return _SPACINGS if known and _settled_by_failures(model.data) else ""
+
+
+#: The theorem that just one member has the mean and variance of a sample
+_BY_MOMENTS = {
+    "Weibull_": "proofs/direct_moments_and_spacings: Theorem 1",
+    "LogLogistic_": "proofs/direct_moments_and_spacings: Theorem 3",
+}
+
+
+def _of_moments(model: Any) -> str:
+    """:func:`one_at_most` for a fit by moments that has those of the
+    sample."""
+    theorem = _BY_MOMENTS.get(type(model.dist).__name__, "")
+    if not theorem or measure_of(model) != "MOM":
+        return ""
+    if not _is_plain(model) or model.data is None:
+        return ""
+    x = np.asarray(model.data["x"], dtype=float)
+    if not (np.all(x > 0) and np.min(x) < np.max(x)):
+        return ""
+    return theorem if check_moments(model).status == "proven" else ""
+
+
+def _settled_by_failures(data: Any) -> bool:
+    """What that theorem asks of the data: failures at two ages, or two at one
+    age and a unit found failed before it or still running after it. (Another
+    fit can be proven the best too, by a ceiling.)"""
+    x, c, n = (np.asarray(data[name], dtype=float) for name in "xcn")
+    if x.ndim != 1:
+        return False
+    failed = c == 0
+    ages = np.unique(x[failed])
+    if len(ages) != 1:
+        return len(ages) > 1
+    beside = np.any(x[c == -1] < ages[0]) or np.any(x[c == 1] > ages[0])
+    return bool(np.sum(n[failed]) >= 2 and beside)
 
 
 def _by_the_rows(name: str, dist: Any, data: Any) -> str:
@@ -139,18 +200,19 @@ _WITH_RUNNING = {
 
 
 def _at_a_peak(model: Any) -> bool:
-    """Whether ``model`` is a fit by its likelihood that ended at a peak of it.
-    (One by spacings can be ``"verified"`` too, and the theorems here are not
-    about their product.)"""
-    by_likelihood = measure_of(model) == "likelihood"
-    return by_likelihood and model.maximum not in _NO_PEAK
+    """Whether ``model`` is a fit by its likelihood, or by spacings, that ended
+    at a peak of that, or the one with the moments of the sample."""
+    if measure_of(model) == "MOM":
+        return bool(_of_moments(model))
+    measured = measure_of(model) in ("likelihood", "MPS")
+    return measured and model.maximum not in _NO_PEAK
 
 
 def known_of(model: Any) -> OptimaCount:
     """What is known at once of the number of optima, of a fit that ended at
     one."""
-    if not _at_a_peak(model):
-        # (what follows is about the likelihood)
+    if not _at_a_peak(model) and model._remembered() is None:
+        # (what follows is about peaks)
         return OptimaCount(None, "not known", _not_known(model))
     theorem = one_at_most(model)
     if theorem:
@@ -160,7 +222,7 @@ def known_of(model: Any) -> OptimaCount:
                 1,
                 "exactly",
                 "there is a best answer, and one peak at most",
-                _together(theorem, there),
+                together(theorem, there),
             )
         return OptimaCount(
             1,
@@ -253,6 +315,9 @@ def can_be_counted(model: Any) -> bool:
     ``model``, and the data to make it on."""
     if model.data is None or not _is_plain(model) or not only_own_laws(model):
         return False
+    if measure_of(model) != "likelihood":
+        # (it would count the peaks of a likelihood)
+        return False
     model._ensure_surv_data()
     return type(model.dist).__name__ in FAMILIES
 
@@ -280,7 +345,7 @@ def _add_those_missed(model: Any, missed: "list[npt.NDArray]") -> None:
         model.maximum_gap = None
         _say_better(model, new[0])
         return
-    warn_of_a_near_one(model, tuple(new))
+    warn_of_a_near_one(model, peaks=tuple(new))
 
 
 #: The least by which another log-likelihood is higher, as a share of its size
@@ -301,19 +366,34 @@ def _say_better(model: Any, peak: OtherPeak) -> None:
     )
 
 
-def _together(one: str, other: str) -> str:
-    """The names of two theorems as one, the page named once if it is the
-    same."""
-    if one == other:
-        return one
-    (page, first), (again, second) = one.split(": "), other.split(": ")
-    if page != again:
-        return f"{one}; {other}"
-    numbers = f"{first} {second}".replace("Theorems", "").replace(
-        "Theorem", ""
-    )
-    every = numbers.replace(",", " ").replace(" and ", " ").split()
-    return f"{page}: Theorems {', '.join(every[:-1])} and {every[-1]}"
+def together(one: str, other: str) -> str:
+    """The names of two theorems, or of several, as one: each page and kind
+    once, with its numbers in order.
+
+    Examples
+    --------
+    >>> from surpyval.univariate.parametric._optima import together
+    >>> together("p/a: Theorem 10", "p/a: Theorems 2 and 4a")
+    'p/a: Theorems 2, 4a and 10'
+    >>> together("p/a: Corollary 13", "p/a: Theorem 8")
+    'p/a: Corollary 13; p/a: Theorem 8'
+    """
+    of: dict[str, list[tuple[int, str]]] = {}
+    for name in sorted(theorems_in(one) | theorems_in(other)):
+        head, _, number = name.rpartition(" ")
+        size = int(re.sub(r"\D", "", number) or 0)
+        of.setdefault(head, []).append((size, number))
+    both, said = f"{one}; {other}", []
+    # (a page and a kind at a time, in the order named)
+    for head in sorted(of, key=both.find):
+        *most, last = [number for _, number in sorted(of[head])]
+        if not most:
+            said.append(f"{head} {last}")
+        elif head.endswith("y"):
+            said.extend(f"{head} {number}" for number in (*most, last))
+        else:
+            said.append(f"{head}s {', '.join(most)} and {last}")
+    return "; ".join(said)
 
 
 def _one_rate_has_a_best(model: Any) -> bool:
@@ -370,6 +450,9 @@ def _late_entry_has_a_best(model: Any) -> bool:
 def _that_there_is_one(model: Any, theorem: str) -> str:
     """The theorem by which the likelihood, which has one peak at most by
     ``theorem``, has a best value; ``""`` where none is known, or read."""
+    if theorem == _SPACINGS or theorem in _BY_MOMENTS.values():
+        # (it says that there is one, and how to work it out)
+        return theorem
     if theorem == _WITH_RUNNING["Weibull_"] and _late_entry_has_a_best(model):
         return theorem
     if theorem == _ONE_RATE and _one_rate_has_a_best(model):
@@ -384,7 +467,10 @@ def _that_there_is_one(model: Any, theorem: str) -> str:
 
 def _not_known(model: Any) -> str:
     if measure_of(model) != "likelihood" or model.maximum == _NO_PEAK[0]:
-        return "others are looked for in a fit by maximum likelihood alone"
+        return (
+            "others are looked for in a fit by maximum likelihood, and in one "
+            "by spacings whose units were all seen in one window"
+        )
     if model.data is None and model._read_back:
         return "the model was saved without its data"
     return "no search for others is made for this family and these data"
@@ -394,8 +480,10 @@ def compared(model: Any, at: "npt.ArrayLike | None") -> "pd.DataFrame":
     """``model.solution.compare(at)``."""
     import pandas as pd
 
-    ages = _ages(at)
+    ages = ages_of(at)
     peaks = model.solution.optima
+    # (what a product of spacings is short by is no likelihood ratio)
+    by_likelihood = measure_of(model) == "likelihood"
     try:
         top = -float(model.neg_ll())
     except ValueError:
@@ -405,25 +493,27 @@ def compared(model: Any, at: "npt.ArrayLike | None") -> "pd.DataFrame":
     if at_none:
         # (the first is the best of the optima, and not the fit)
         top -= min(peak.below for peak in model._other_peaks)
-    region = float(chdtri(len(model.params), 1.0 - _LEVEL))
+    region = float(chdtri(len(model.params), 1.0 - LEVEL))
     rows = []
     for k, peak in enumerate(peaks):
         own = k == 0 and not at_none
         one = model if own else model.dist.from_params(list(peak.params))
         row = dict(zip(model.parameter_names, map(float, peak.params)))
         row.update(model.extras if own else {})
-        row["log_likelihood"] = top - peak.below_best
-        row["relative_likelihood"] = float(np.exp(-peak.below_best))
+        if by_likelihood:
+            row["log_likelihood"] = top - peak.below_best
+            row["relative_likelihood"] = float(np.exp(-peak.below_best))
         row["below_best"] = peak.below_best
-        # (with sampling weights the likelihood has no such region)
-        inside = None if model.weighted else 2.0 * peak.below_best < region
-        row["in_95_region"] = pd.NA if inside is None else inside
+        if by_likelihood:
+            # (with sampling weights the likelihood has no such region)
+            inside = None if model.weighted else 2.0 * peak.below_best < region
+            row["in_95_region"] = pd.NA if inside is None else inside
         with np.errstate(all="ignore"):
-            row["B10"] = _number(lambda: one.qf(0.1))
-            row["median"] = _number(lambda: one.qf(0.5))
-            row["mean"] = _number(one.mean)
+            row["B10"] = number_of(lambda: one.qf(0.1))
+            row["median"] = number_of(lambda: one.qf(0.5))
+            row["mean"] = number_of(one.mean)
             for name, age in ages:
-                row[name] = _number(lambda: one.sf(age))
+                row[name] = number_of(lambda: one.sf(age))
         rows.append(row)
     first = 1 if at_none else "fit"
     names = pd.Index([first, *range(2, len(rows) + 1)], name="optimum")
@@ -431,7 +521,7 @@ def compared(model: Any, at: "npt.ArrayLike | None") -> "pd.DataFrame":
     return table.set_axis(names, axis="columns")
 
 
-def _ages(at: "npt.ArrayLike | None") -> "list[tuple[str, float]]":
+def ages_of(at: "npt.ArrayLike | None") -> "list[tuple[str, float]]":
     """The names of the columns for the ages ``at``, and the ages."""
     if at is None:
         return []
@@ -447,7 +537,7 @@ def _ages(at: "npt.ArrayLike | None") -> "list[tuple[str, float]]":
     return [(f"sf({age:.15g})", float(age)) for age in dict.fromkeys(ages)]
 
 
-def _number(value: Callable[[], Any]) -> float:
+def number_of(value: Callable[[], Any]) -> float:
     """A number that a model gives, and ``nan`` where it has none."""
     try:
         return float(np.asarray(value(), dtype=float).reshape(-1)[0])
