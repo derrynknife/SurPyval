@@ -80,6 +80,7 @@ from surpyval.univariate.regression._aliasing import (
     dataframe_covariates,
     fit_columns,
 )
+from surpyval.univariate.trial_newton import trial_curvature, trial_score
 from surpyval.univariate.trials_maximum import (
     binomial_shortfall,
     exact_columns,
@@ -1118,14 +1119,14 @@ class CountModelMixin(SerialisableMixin):
         before for this ``key``. Refits that would take more than
         :data:`_KEPT_BYTES` in all (each has a table of the data's rows) are
         not kept, and of the others the last :data:`_KEPT_SETS`."""
+        from surpyval._bootstrap import keep_last
+
         kept = self.__dict__.setdefault("_boot_refits", {})
-        if key in kept:
-            return kept[key]
-        found = draw()
-        if size * self._table_bytes() <= _KEPT_BYTES:
-            while len(kept) >= _KEPT_SETS:
-                del kept[next(iter(kept))]
-            kept[key] = found
+        found = kept.get(key)
+        if found is None:
+            found = draw()
+            if size * self._table_bytes() <= _KEPT_BYTES:
+                keep_last(kept, key, found, _KEPT_SETS)
         return found
 
     def _table_bytes(self) -> int:
@@ -1607,8 +1608,9 @@ class DiscreteTimeRegressionModel(CountModelMixin):
           target at which the profile log-likelihood is :math:`z^2 / 2`
           below its maximum. For ``hf`` the profile of a linear function
           of the coefficients, as the binomial regression's; for the
-          others the likelihood maximised with :math:`\log H(k \mid z)`
-          held, by sequential quadratic programming.
+          others the lowest and highest :math:`\log H(k \mid z)` over
+          the coefficients the likelihood does not reject, each climbed to
+          along the edge of that set.
         - ``method="bootstrap"``: the case bootstrap's percentile bounds,
           the units resampled with replacement and refitted ``n_boot``
           times. A refit with no finite maximum (a covariate level left
@@ -1853,7 +1855,7 @@ class DiscreteTimeRegressionModel(CountModelMixin):
                 for j, i in enumerate(idx):
                     upto, zrow = counts(i)
                     (lo[i], hi[i]), sure[j] = self._profile_logH(
-                        upto, zrow, crit
+                        upto, zrow, crit, tuple((-1.0, 1.0)[k] for k in sides)
                     )
             if not np.all(sure[:, sides]):
                 warn_unsettled(
@@ -1875,7 +1877,11 @@ class DiscreteTimeRegressionModel(CountModelMixin):
         return lo, hi
 
     def _profile_logH(
-        self, j: npt.NDArray, zrow: npt.NDArray, crit: float
+        self,
+        j: npt.NDArray,
+        zrow: npt.NDArray,
+        crit: float,
+        sides: tuple[float, ...],
     ) -> tuple[tuple[float, float], tuple[bool, bool]]:
         """The likelihood-ratio bounds on ``log H``, the cumulative hazard
         summed over the counts ``j`` with the scaled covariates ``zrow``
@@ -1906,7 +1912,18 @@ class DiscreteTimeRegressionModel(CountModelMixin):
             lambda side: (
                 self._other_corners(j, zrow, crit) if side > 0 else []
             ),
+            self._slopes,
+            sides,
         )
+
+    def _slopes(self, b: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+        """The score, and minus the second derivative of the
+        log-likelihood."""
+        d, link = self._design, self.link
+        eta = d.X @ b
+        bend = trial_curvature(d.y, d.m, link, eta)
+        score = d.X.T @ trial_score(d.y, d.m, link, eta)
+        return score, d.X.T @ (bend[:, None] * d.X)
 
     def _other_corners(
         self, j: npt.NDArray, zrow: npt.NDArray, crit: float
@@ -2337,6 +2354,8 @@ def profile_ends(
     cov: npt.NDArray,
     crit: float,
     corners: Callable[[float], list[npt.NDArray]],
+    slopes: Callable[[npt.NDArray], tuple[npt.NDArray, npt.NDArray]],
+    sides: tuple[float, ...] = (-1.0, 1.0),
 ) -> tuple[tuple[float, float], tuple[bool, bool]]:
     """The likelihood-ratio bounds on a function of the coefficients:
     the lowest and the highest values of ``g`` (which gives its value,
@@ -2346,8 +2365,17 @@ def profile_ends(
     maximum and ``cov`` the covariance there, and ``fisher`` gives its
     score and information. ``corners(side)`` are the other points a side
     (-1 lower, 1 upper) is checked from: the search goes on from one that
-    reaches further."""
+    reaches further. A side not in ``sides`` is ``nan`` and not searched.
+
+    As ``ll`` is concave the coefficients allowed are a convex set, and each
+    end is first climbed to along its edge (``_edge_climb``), from the
+    estimate's own way out and from every corner, with the exact ``slopes``
+    of ``ll`` (its score, and minus its second derivative). Where a climb
+    has no answer (a side that is open, a hazard that underflows) the side
+    is searched as said above."""
     from scipy.optimize import brentq
+
+    from surpyval.univariate._edge_climb import Region, highest
 
     t_hat, grad, _ = g(b_hat)
     se = float(np.sqrt(grad @ cov @ grad))
@@ -2398,12 +2426,24 @@ def profile_ends(
             # (from the estimate, a far point is not always solved)
             return walked(t_hat, b_hat, side)
 
+    region = Region(ll, slopes, b_hat, crit)
+    out = np.sqrt(crit) * (cov @ grad) / se
     ends, sure = [], []
     for side in (-1.0, 1.0):
+        if side not in sides:
+            ends.append(np.nan)
+            sure.append(True)
+            continue
+        others = corners(side)
+        climbed = highest(region, g, side, [b_hat + side * out, *others])
+        if climbed is not None:
+            ends.append(climbed[0])
+            sure.append(True)
+            continue
         t = crossing(side)
         if np.isfinite(t) and not abs(gap(t)) < _CONFIRMED:
             t = walked(t_hat, b_hat, side)
-        others = corners(side) if np.isfinite(t) else []
+        others = others if np.isfinite(t) else []
         if others:
             further = t + side * _HAIR * (1.0 + abs(t))
             own = start["b"]
