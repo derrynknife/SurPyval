@@ -199,6 +199,10 @@ NONE = {
         dict(x=[5, 5, 5], c=[0, 1, -1]),
         "no maximum",
     ),
+    "ever wider, level but for rounding": (
+        dict(x=[9, 1, 5], c=[1, 0, 1], tl=[8, -3, 3], tr=[INF, 5, 7]),
+        "no maximum .* an ever wider Uniform",
+    ),
     "a failure at the end of its window": (
         dict(x=[3, 5, 4], c=[0, 0, 1], tr=[3, INF, INF]),
         "no maximum",

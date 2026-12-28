@@ -175,6 +175,11 @@ def results_for(dist: Any, data: "SurpyvalData") -> dict:
     """The results of a fit that :func:`is_solved`; refused where no Uniform
     is the best, or none alone."""
     found = found_for(data)
+    if found.level and found.exists is False:
+        # (so far out that the laws there differ by rounding alone, and every
+        # one is below the limit)
+        wide = "an ever wider Uniform"
+        found = found._replace(level=False, toward=found.toward or wide)
     if found.level:
         a, b, _ = found.peaks[0]
         one = f", the one from {a:.6g} to {b:.6g} among them"
