@@ -89,7 +89,7 @@ NOT_FITTED = {
 
 _UNIFORM = (
     "the likelihood is largest with the ends at the smallest and largest "
-    "value, whatever the counts and windows"
+    "value, whatever the counts, weights and windows"
 )
 _CONSTANT = (
     "with a constant intensity the likelihood depends on how many events "
@@ -97,7 +97,7 @@ _CONSTANT = (
 )
 #: Where the fit with the form is rightly the fit without it.
 SAME: dict[tuple[str, str], str] = {
-    **{("Uniform", form): _UNIFORM for form in ("n", "tl", "tr", "t")},
+    **{("Uniform", form): _UNIFORM for form in ("n", "w", "tl", "tr", "t")},
     ("ExactEventTime", "n"): "one event time, bracketed whatever the counts",
     ("ExactEventTime", "c=-1"): "the rows are left censored already",
     ("SurvivalTree[exponential]", "e"): (
