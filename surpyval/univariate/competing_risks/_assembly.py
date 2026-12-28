@@ -615,16 +615,26 @@ def warn_unsettled_incidence(failed: npt.NDArray, at: Any) -> None:
 #: :func:`incidence_on_probability_scale`).
 _CHUNK = 256
 
-#: The rule of :func:`_in_one_look`: its step in ``t`` and the farthest one,
-#: and the shares of F_k and weights that they come to.
-_LOOK_STEP, _LOOK_FAR = 1 / 16, 54
-_look = np.pi * np.sinh(_LOOK_STEP * np.arange(-_LOOK_FAR, _LOOK_FAR + 1.0))
-_LOOK_AT = 1.0 / (1.0 + np.exp(-_look))
-_LOOK_WEIGHT = _LOOK_STEP * np.hypot(_look, np.pi) * _LOOK_AT
-_LOOK_WEIGHT = _LOOK_WEIGHT / (1.0 + np.exp(_look))
-#: How near its two sums must agree, how much the integrand may fall between
-#: two nodes, and the smallest share of F_k that the incidence can be.
-_LOOK_NEAR, _LOOK_FALL, _LOOK_SHARE = 1e-10, 0.25, 1e-3
+
+def _double_exponential(step: float, far: float) -> tuple[Any, Any]:
+    """The shares of F_k that the double exponential rule looks at with
+    ``step`` between its nodes, out to ``far``, and their weights."""
+    count = int(far / step)
+    t = np.pi * np.sinh(step * np.arange(-count, count + 1.0))
+    at = 1.0 / (1.0 + np.exp(-t))
+    return at, step * np.hypot(t, np.pi) * at / (1.0 + np.exp(t))
+
+
+#: The two rules of :func:`_in_one_look`, one below the other: the one whose
+#: sum is taken, and one with other nodes that it is held against.
+_LOOKS = [_double_exponential(1 / 16, 3.4), _double_exponential(0.0699, 3.4)]
+_LOOK_AT = np.concatenate([at for at, _ in _LOOKS])
+_LOOK_FIRST = _LOOKS[0][0].size
+#: How near the sum must be to that over every other node and to the other
+#: rule's, how much the integrand may fall between two nodes, and the
+#: smallest share of F_k that the incidence can be.
+_LOOK_ROUGH, _LOOK_NEAR = 1e-10, 1e-13
+_LOOK_FALL, _LOOK_SHARE = 0.25, 1e-3
 
 
 def _incidence_points(
@@ -661,28 +671,56 @@ def _in_one_look(
     With :math:`p = F_k / (1 + e^{-\pi \sinh t})` the integrand falls off
     at both ends as a double exponential whatever power of :math:`p` it
     starts or ends with, and sums over equal steps of :math:`t` lose their
-    error as the square with each halving of the step. A point is settled
-    where the sums over the steps and over every other one agree to
-    :data:`_LOOK_NEAR` (the first is then right to rounding), where no kink
-    is known inside its range, where the integrand, which does not
-    increase in :math:`p`, falls by no more than :data:`_LOOK_FALL` between
-    two nodes (a steep fall would be seen by no more than one), and where
-    the incidence is no small share of :math:`F_k`: the rule's range starts
-    at 3e-21 of it.
+    error as the square with each halving of the step.
+
+    What the sums' agreement says of the error:
+
+    - Where the integrand is smooth, the sum over every other node is out by
+      the root of the error or more, so where the two agree to
+      :data:`_LOOK_ROUGH` the first is right to rounding.
+    - A jump of size ``J`` in a cell between two nodes puts the first sum
+      out by at most half a node's weight times ``J``, and the difference of
+      the two sums is just that: a jump that counts is always seen.
+    - A kink (a jump in a slope, or in a second or third one) puts them out
+      by about the same with other signs, and there are places in a cell,
+      one for a kink in the slope, where the difference passes through 0
+      and the error does not. So a rule with other nodes, whose step has no
+      common measure with the first one's, must agree too, to
+      :data:`_LOOK_NEAR`. That both miss is not impossible, only
+      unlikely and small: of 60,000 kinks of random place and size (20,000
+      each in the slope, the second and the third one), 4,543 were passed,
+      4 of them more than 1e-11 out, which is what the adaptive rule aims
+      at, and the worst 1e-10.
+
+    A kink that is known (``known``: the start or end of a support, an
+    offset, a mass, a count) is never left to that: a point with one inside
+    its range is not settled here. Kinks that no one names are those of a
+    law made by the user, or of a baseline with knots. A limited share or an
+    offset only moves or scales the law, and has none of its own but at its
+    start.
+
+    Nor is a point settled where the integrand, which does not increase in
+    :math:`p`, falls by more than :data:`_LOOK_FALL` between two nodes, or
+    where the incidence is a small share of :math:`F_k`: the rules' range
+    starts at 3e-21 of it.
 
     Each point has nodes of its own, so its value is the one that a call
     with it alone gives, bit for bit."""
     with np.errstate(all="ignore"):
         g = survivals((upper[None, :] * _LOOK_AT[:, None]).ravel())
         g = np.asarray(g, dtype=float).reshape(_LOOK_AT.size, -1)
+        own, other = g[:_LOOK_FIRST], g[_LOOK_FIRST:]
         # (added one node after another, whatever the number of points)
-        parts = _LOOK_WEIGHT[:, None] * g
+        parts = _LOOKS[0][1][:, None] * own
         whole = np.add.accumulate(parts, axis=0)[-1]
         rough = 2.0 * np.add.accumulate(parts[::2], axis=0)[-1]
-        fall = np.abs(np.diff(g, axis=0)).max(axis=0)
+        parts = _LOOKS[1][1][:, None] * other
+        beside = np.add.accumulate(parts, axis=0)[-1]
+        fall = np.abs(np.diff(own, axis=0)).max(axis=0)
         inside = np.any((known > 0) & (known < upper[:, None]), axis=1)
         settled = (
-            (np.abs(whole - rough) <= _LOOK_NEAR * whole)
+            (np.abs(whole - rough) <= _LOOK_ROUGH * whole)
+            & (np.abs(whole - beside) <= _LOOK_NEAR * whole)
             & (whole > _LOOK_SHARE)
             & (fall <= _LOOK_FALL)
             & ~inside

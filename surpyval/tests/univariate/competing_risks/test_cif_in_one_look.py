@@ -122,3 +122,25 @@ def test_what_it_does_not_settle_is_taken_in_steps(monkeypatch):
     )
     assert asked == [[0.9, 0.7]]
     assert found == pytest.approx([0.2, 0.6, 0.4, 0.55], rel=1e-13)
+
+
+@pytest.mark.parametrize("order", [0, 1, 2, 3])
+def test_a_kink_that_no_one_names(order):
+    """Jumps in the integrand or in its first, second or third slope, at
+    places and of sizes drawn at random: none that is passed is far out."""
+    rng = np.random.default_rng(2521 + order)
+    smooth = -np.expm1(-1.0)
+    passed = 0
+    for _ in range(1000):
+        at, size = rng.uniform(0.001, 0.999), 10 ** rng.uniform(-6, -0.5)
+
+        def g(p, at=at, size=size):
+            return np.exp(-p) - size * np.where(p > at, (p - at) ** order, 0.0)
+
+        found, settled = _in_one_look(np.ones(1), g, NONE)
+        if settled[0]:
+            passed += 1
+            exact = smooth - size * (1 - at) ** (order + 1) / (order + 1)
+            assert found[0] == pytest.approx(exact, rel=2e-10)
+    # (a jump is always seen, and nearly every kink in the slope)
+    assert passed <= (0, 5, 60, 300)[order]
