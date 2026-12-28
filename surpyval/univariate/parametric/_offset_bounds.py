@@ -771,7 +771,7 @@ class _Proven(_Region):
         the model's own likelihood."""
         theta = _highest(self, lambda many: way * P(many))
         over = float(self.e._lr_neg_ll(theta)) - self.level - self.off
-        if not abs(over) < 1e-8 * max(1.0, abs(self.level)):
+        if not abs(over) <= 1e-8 * self.crit:
             raise _Left("the place found is not on the edge")
         gap = self.rows.first - theta[self.e._gamma_idx]
         if self.open and np.log(gap) > self.high - 2.0:
