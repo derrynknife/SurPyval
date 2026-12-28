@@ -243,10 +243,8 @@ from .fitters.share_proof import Split, split_zeros, zero_share
 if TYPE_CHECKING:
     from surpyval.utils.surpyval_data import SurpyvalData
 
-#: Two ages closer than this share of their size are the same age. So are
-#: the ends of two intervals closer than this share of the narrower one's
-#: width: an edge at 0 has no size of its own, and ``0.1 * 3 - 0.3`` is
-#: 5.6e-17.
+#: Two ages closer than this share of their size are the same age. (An edge
+#: at 0 has no size of its own: :func:`same_age`.)
 ROUNDING = 1e-12
 
 #: The same for a law placed freely along the ages (a Normal, or one with
@@ -389,27 +387,61 @@ def rounding_share(scale: str | None) -> float:
     return LAST_DIGITS if scale == "age" else ROUNDING
 
 
+def same_age(
+    one: float, other: float, ages: npt.NDArray, rounding: float
+) -> bool:
+    """Whether two finite ages differ by rounding alone: by no more than a
+    share ``rounding`` of their size.
+
+    For a law placed freely along the ages (:data:`LAST_DIGITS`) an edge can
+    be at 0, and has no size there: ``0.1 * 3 - 0.3`` is 5.6e-17. Then it is
+    a share of the way to the nearest other of the ``ages``, the numbers that
+    it was worked out with. Whole numbers are held as they are. (Not a share
+    of the width of a range: one up to 1e15, for no limit, made 2 and 5 the
+    same age.)
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.univariate.parametric._maximum_exists import (
+    ...     LAST_DIGITS,
+    ...     ROUNDING,
+    ...     same_age,
+    ... )
+    >>> same_age(0.1 * 3, 0.3, np.array([0.1, 0.5]), ROUNDING)
+    True
+    >>> same_age(0.1 * 3 - 0.3, 0.0, np.array([-0.1, 0.1]), LAST_DIGITS)
+    True
+    >>> same_age(5.0, 2.0, np.array([1.0, 1e15]), ROUNDING)
+    False
+    """
+    apart, size = abs(one - other), max(abs(one), abs(other))
+    if apart <= rounding * size:
+        return True
+    at_0 = min(abs(one), abs(other)) <= 1e-3 * size or one * other < 0
+    if rounding != LAST_DIGITS or not at_0:
+        return False
+    if one == np.rint(one) and other == np.rint(other):
+        return False
+    rest = ages[np.isfinite(ages) & (ages != one) & (ages != other)]
+    near = np.minimum(np.abs(rest - one), np.abs(rest - other))
+    return len(near) > 0 and bool(apart <= ROUNDING * np.min(near))
+
+
 def meeting_time(
     rows: Ranges, rounding: float = ROUNDING
 ) -> tuple[float, float] | None:
     """Test 1: ``(latest start, earliest end)`` where one failure time
     lies in every row's range, or where the ranges only touch at one;
     ``None`` where no time does. The latest start is above the earliest
-    end only where the two differ by rounding, a share ``rounding`` of
-    their size (or ``ROUNDING`` of the narrower interval's width)."""
+    end only where the two differ by rounding (:func:`same_age`)."""
     if rows.start.size == 0:
         return -np.inf, np.inf
     last, first = float(np.max(rows.start)), float(np.min(rows.end))
     if last <= first:
         return last, first
-    size = max(abs(first), abs(last))
-    # (an exact failure has no width, and a censored row has no end)
-    meet = (rows.end == first) | (rows.start == last)
-    width = float(np.min((rows.end - rows.start)[meet]))
-    allowed = rounding * size
-    if np.isfinite(width):
-        allowed = max(allowed, ROUNDING * width)
-    return (last, first) if last - first <= allowed else None
+    ages = np.concatenate([rows.start, rows.end])
+    return (last, first) if same_age(last, first, ages, rounding) else None
 
 
 #: What test 2 averages

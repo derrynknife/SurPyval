@@ -37,6 +37,7 @@ from surpyval.univariate.parametric._maximum_exists import (
     LimitLaw,
     range_in_words,
     rounding_share,
+    same_age,
     spread_of_any_share,
     spread_parameter,
 )
@@ -133,19 +134,15 @@ def _same_ages(rows: Rows, rounding: float) -> Rows:
     where they differ by rounding alone, as data without windows are read
     (``_maximum_exists.meeting_time``): bin edges worked out as a width times
     a count differ in the last digit, and then only seem to rule out a law
-    with every failure there. By how much is a share ``rounding`` of the ages,
-    less for a family placed freely along them than for one on their log
+    with every failure there. By how much is a share ``rounding`` of the ages
+    (``_maximum_exists.same_age``), less for a family placed freely along them than for one on their log
     (``_maximum_exists.rounding_share``): in nanoseconds since 1970, a
     millisecond is 6e-13 of an age."""
     latest, earliest = _shared_age(rows)
     if not (np.isfinite(earliest) and earliest < latest < np.inf):
         return rows
-    meet = (rows.end == earliest) | (rows.start == latest)
-    allowed = rounding * max(abs(earliest), abs(latest))
-    width = float(np.min((rows.end - rows.start)[meet]))
-    if np.isfinite(width):
-        allowed = max(allowed, SAME_AGE * width)
-    if latest - earliest > allowed:
+    ages = np.concatenate(rows[:4])
+    if not same_age(latest, earliest, ages, rounding):
         return rows
     near = (rows.start > earliest) & (rows.start <= latest)
     start = np.where(near, earliest, rows.start)

@@ -454,6 +454,13 @@ v0.37 (unreleased)
 
 **Fixed.**
 
+- **A very late end of a range or a window, given for no limit, no longer costs a good fit
+  its label and bounds.** With ``xr`` or ``tr`` at 1e13 or later on data without failures at
+  known ages, such as units looked at once, a ``Weibull``, ``LogNormal``, ``LogLogistic`` or
+  ``Gamma`` could be called ``"no finite maximum"``, with ``nan`` for its Wald bounds. The
+  estimates were right. Ages as far apart as 2 and 5 were taken for the same age, but for
+  rounding. How much rounding can be is judged by the ages themselves now, and not by the
+  width of a range.
 - **Too few units for the weights are said to be too few.** With weights the standard errors
   come from how the units differ from each other, so a ``Weibull`` needs three different
   units, not two. With two, by the chance of rounding, ``covariance()`` gave a standard
