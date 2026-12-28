@@ -111,6 +111,16 @@ def gap_raw(z: Any) -> Any:
     return _by_tail(z, lambda z: z + _ratio_near(z), lambda t: _tail(t)[0])
 
 
+def _gap_far_out(z: Any) -> Any:
+    """:func:`gap_raw`, by the first terms of its series below -100, where
+    the next is less than a double's last place."""
+    if not onp.all(z < -100.0):
+        return gap_raw(z)
+    x2 = 1.0 / (z * z)
+    series = 1.0 - x2 * (2.0 - x2 * (10.0 - x2 * (74.0 - x2 * 706.0)))
+    return -series / z
+
+
 def log_ratio(z: Any) -> Any:
     """The log of :func:`ratio_raw`, for a ``z`` of -1e300 too."""
     return 0.5 * onp.log(2.0 / onp.pi) - onp.log(special.erfcx(-z / _ROOT_2))
@@ -135,8 +145,8 @@ def log_ndtr_apart(z: Any, by: Any) -> Any:
         close = onp.abs(by) < _CLOSE
         if close.any():
             # (the ratio is 1 but for its rounding: by the slope of its log)
-            middle = onp.where(close, z - 0.5 * by, 0.0)
-            rest = onp.where(close, by * gap_raw(middle), rest)
+            middle = onp.where(close, z - 0.5 * by, -1e3)
+            rest = onp.where(close, by * _gap_far_out(middle), rest)
         return rest - 0.5 * by * (z + other)
 
 
