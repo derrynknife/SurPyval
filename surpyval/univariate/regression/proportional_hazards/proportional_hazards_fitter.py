@@ -68,13 +68,13 @@ def _times_phi(phi: Boxable, base: Boxable) -> Boxable:
 #: its square, in the second derivatives of its log, underflows long before
 #: it does, and it underflows to 0 itself while the hazard it is multiplied
 #: into is finite (#728).
-_SMALL_BASELINE = 1e-50
+SMALL_BASELINE = 1e-50
 #: One above this is too, for a Weibull and for a Gumbel, which is its law on
 #: the log of the age (:func:`log_baseline`): it overflows
 #: at a large shape where ``e^(beta'Z)`` underflows, and their product is what
 #: any other hazard is. Taken for infinite, the likelihood of lifetimes nearly
 #: on one Weibull law was lost on the way to its maximum.
-_LARGE_BASELINE = 1e50
+LARGE_BASELINE = 1e50
 #: The log of the smallest normal float: a scaled hazard below it is taken
 #: as the product, as it was.
 _LOG_TINY = float(onp.log(onp.finfo(float).tiny))
@@ -95,13 +95,13 @@ def _small_on_log_scale(
     base: Boxable, log_base: Callable, x: Numeric
 ) -> tuple[Any, Boxable] | None:
     """``(rows, log_values)``: the rows where the baseline (cumulative)
-    hazard ``base`` at ``x`` is below ``_SMALL_BASELINE`` (0 included,
+    hazard ``base`` at ``x`` is below ``SMALL_BASELINE`` (0 included,
     where it underflowed) and its log, ``log_base(x)``, is finite, with
     that log there (and a stand-in elsewhere, :func:`_stand_in`); ``None``
     where there are none. A baseline that is 0 itself (``x = 0``) is
     left as it is."""
     with onp.errstate(invalid="ignore"):
-        rows = onp.asarray(base < _SMALL_BASELINE)
+        rows = onp.asarray(base < SMALL_BASELINE)
     for _ in range(2):
         if not rows.any():
             return None
@@ -137,7 +137,7 @@ def _without_large(
     baseline: Callable, log_large: Callable | None, x: Numeric, start: float
 ) -> tuple[Boxable, Any]:
     """``(base, large)``: the baseline's (cumulative) hazard ``baseline(x)``
-    and the rows where it is above ``_LARGE_BASELINE``, for one that has its
+    and the rows where it is above ``LARGE_BASELINE``, for one that has its
     log, ``log_large``, and ages above ``start``. It is 0 there, and not
     evaluated: its derivatives overflow before it does, which autograd would
     give the other rows too."""
@@ -148,7 +148,7 @@ def _without_large(
     with onp.errstate(invalid="ignore"):
         # (at the first age, or an infinite one, what it is itself stands)
         inside = (getval(x) > start) & onp.isfinite(getval(x))
-        large = onp.asarray(base > _LARGE_BASELINE) & inside
+        large = onp.asarray(base > LARGE_BASELINE) & inside
     if not large.any():
         return base, large
     rest = ~large

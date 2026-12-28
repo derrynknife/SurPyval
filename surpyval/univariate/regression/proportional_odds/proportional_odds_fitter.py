@@ -35,7 +35,7 @@ from ..tvc_fit import TVCFitMixin
 _TINY = float(np.finfo(float).tiny)
 #: Below this a value of the baseline's is taken by its own log: its square,
 #: in the second derivatives of its log, underflows long before it does
-#: (as ``_SMALL_BASELINE`` of the proportional hazards)
+#: (as ``SMALL_BASELINE`` of the proportional hazards)
 _SMALL_BASELINE = 1e-50
 
 
