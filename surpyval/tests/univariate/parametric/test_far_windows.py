@@ -99,6 +99,30 @@ def test_who_has_formulas():
     assert family_of(Mine("Normal")) == ""
 
 
+@pytest.mark.parametrize("name", LAWS)
+def test_what_is_no_law_has_no_value(name):
+    """A search that overshoots to an edge of the parameters has to see it: a
+    finite number there held it on a level part of the likelihood."""
+    data, ways = rows(0), np.ones(len(rows(0).x_tl), dtype=int)
+    first, second = LAWS[name][0]
+    outside = [(first, 0.0), (first, -1.0), (first, INF), (first, np.nan)]
+    outside += [(INF, second), (np.nan, second)]
+    if name in ("Weibull", "LogLogistic"):
+        outside += [(0.0, second), (-1.0, second)]
+    for params in outside:
+        given = (data, ways, f"{name}_", params, 0.0, 1.0)
+        assert far.ll_far_out(*given) is None
+
+
+def test_a_bound_from_a_level_start():
+    model = sp.LogLogistic.fit(
+        [1.48, 0.282, 0.0525, 4.22], c=[1, 0, 1, 1], tl=0.042, tr=4.845125
+    )
+    # (by the profile in 80 digits the deviance is 3.8415 there)
+    end = model.param_cb("beta", method="lr")[1]
+    assert end == pytest.approx(2.359689, rel=1e-5)
+
+
 def test_a_bound_far_out_is_the_same(monkeypatch):
     x = [130000.0, 169000.0, 155000.0, 134000.0, 155000.0]
     model = sp.Normal.fit(x, tr=174850.0)
