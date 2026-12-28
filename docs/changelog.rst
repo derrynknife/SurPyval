@@ -435,6 +435,8 @@ v0.37 (unreleased)
   in the shape was wrong or ``nan``, most of all where lives spread by only a few per cent
   of their mean: every draw diverged, and the posterior was wrong. If PyMC reported
   divergences for such a model, sample it again. PyMC 6 was right (#2426).
+- ``surpyval.pymc``: a unit still running at age 0, which says nothing, gave slopes of
+  ``nan``, so that the sampler did not move. It is left out now.
 - **PyMC models sampled with JAX** (``nuts_sampler="numpyro"``) got stuck, every draw
   divergent, where a unit was found failed very early or a window opened very early. Sample
   such a model again; PyMC's own sampler was seldom touched (#2434).
