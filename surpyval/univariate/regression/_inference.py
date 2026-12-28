@@ -101,7 +101,12 @@ class InferenceMixin:
     #: of (``utils.untold``), in the parameters its bounds are computed in,
     #: with their centre.
     _untold: tuple | None = None
-    #: The same of a model restored from a dict: in the reported parameters,
+    #: The two of the robust covariance last asked for, over its clusters or
+    #: units.
+    _too_few_for_robust: Any = None
+    _untold_for_robust: tuple | None = None
+    #: What no unit tells of in a model restored from a dict: in the reported
+    #: parameters,
     #: and in those.
     _restored_untold: tuple | None = None
 
@@ -523,19 +528,32 @@ class InferenceMixin:
         omega = onp.asarray(data.n, dtype=float) * weights
         sums = onp.zeros((int(group.max()) + 1, scores.shape[1]))
         onp.add.at(sums, group, omega[:, None] * scores)
+        from ._robust import one_cluster_for_robust
+
+        whole = onp.zeros((len(sums), len(cov)))
+        whole[:, free] = sums
+        if one_cluster_for_robust(
+            self,  # type: ignore[arg-type]
+            cov,
+            whole,
+            center,
+        ):
+            return np.full(cov.shape, np.nan)
         clustered = bread @ (sums.T @ sums) @ bread
         out[np.ix_(free, free)] = 0.5 * (clustered + clustered.T)
         return out
 
-    def _names_untold(self) -> tuple:
+    def _names_untold(self, robust: bool = False) -> tuple:
         """The names of the reported parameters that rest on what no unit
-        tells of."""
+        tells of; with ``robust``, no cluster (or unit) of the robust
+        covariance last asked for."""
+        found = self._untold_for_robust if robust else self._untold
         if self._restored_untold is not None:
             untold = self._restored_untold[0]
-        elif self._untold is None:
+        elif found is None:
             return ()
         else:
-            untold, center = self._untold
+            untold, center = found
             if self._fit_centring is not None and np.array_equal(
                 np.asarray(center), self._fit_centring[1]
             ):
@@ -555,21 +573,30 @@ class InferenceMixin:
             f"and Wald bounds are nan. {ENOUGH_UNITS}"
         )
 
-    def _say_untold(self) -> None:
+    def _say_untold(self, robust: str | None = None) -> None:
         """Warn of the parameters that rest on what no unit tells of, if
-        any."""
-        names = self._names_untold()
+        any; or of the robust covariance, over its ``robust`` (``"unit"`` or
+        ``"cluster"``)."""
+        names = self._names_untold(robust is not None)
+        unit = robust or "unit"
         if not names:
             return
         many = len(names) > 1
         warn_no_covariance(
-            f"{', '.join(names)} {'have' if many else 'has'} no standard "
-            "error (nan). With weights (w) it comes from how the units "
-            "differ from each other, and too few units tell of "
-            f"{'these parameters' if many else 'this parameter'}: one unit "
-            "alone in its group, say, whatever its age. Wald bounds that rest "
-            f"on {'them' if many else 'it'} are nan too, and all others are "
-            "good. Give the group more units, or join it to another."
+            f"{', '.join(names)} {'have' if many else 'has'} no "
+            f"{'robust ' if robust else ''}standard error (nan). "
+            f"{'It' if robust else 'With weights (w) it'} comes from how the "
+            f"{unit}s differ from each other, and too few {unit}s tell of "
+            f"{'these parameters' if many else 'this parameter'}: "
+            + (
+                "a group that lies in one cluster only, say. "
+                if unit == "cluster"
+                else "one unit alone in its group, say, whatever its age. "
+            )
+            + f"Wald bounds that rest on {'them' if many else 'it'} are nan "
+            f"too, and all others {'stay' if robust else 'are good'}. Give "
+            f"the group more {unit}s, or "
+            "join it to another."
         )
 
     def _untold_entry(self, cov: npt.NDArray) -> dict:
@@ -818,7 +845,11 @@ class InferenceMixin:
         Returns
         -------
         numpy.ndarray
-            The ``(k, k)`` covariance, ``k = len(params)``.
+            The ``(k, k)`` covariance, ``k = len(params)``. Filled with
+            ``nan``, with a warning, where there is one cluster only or,
+            without ``cluster``, no more different units than free
+            parameters. It is no better than the number of clusters: with a
+            few it is a guess, and often too small.
 
         Examples
         --------
@@ -1028,8 +1059,13 @@ class InferenceMixin:
             var = float(self.robust_covariance(cluster)[idx, idx])
         else:
             var = float(self.covariance()[idx, idx])
+        few = self._too_few_units
+        if robust and few is None:
+            few = self._too_few_for_robust
         if np.isnan(var) and (
-            self._too_few_units is not None or name in self._names_untold()
+            few is not None
+            or name in self._names_untold()
+            or name in self._names_untold(robust=True)
         ):
             # (the covariance has said why)
             return np.full(bound_signs(alpha_ci, bound)[1].shape, np.nan)

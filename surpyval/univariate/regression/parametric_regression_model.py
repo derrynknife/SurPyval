@@ -3056,6 +3056,8 @@ class ParametricRegressionModel(
         "effective_n",
         "_too_few_units",
         "_untold",
+        "_too_few_for_robust",
+        "_untold_for_robust",
         "_restored_untold",
         "maximum_gap",
         "_no_highest_point",
