@@ -126,11 +126,17 @@ AGES = """179.1182794759963 -660.4578185067827 58.72640811215798
 45.42357864627318"""
 
 
+@functools.lru_cache
+def to_a_power_law():
+    signed = np.array(AGES.split(), dtype=float)
+    model = sp.GeneralizedGamma.fit(np.abs(signed), c=(signed > 0).astype(int))
+    return signed, model
+
+
 def test_an_end_that_is_a_limit_law():
     """The furthest of the region is a power law cut off, which no member
     is."""
-    signed = np.array(AGES.split(), dtype=float)
-    model = sp.GeneralizedGamma.fit(np.abs(signed), c=(signed > 0).astype(int))
+    signed, model = to_a_power_law()
     low, high = model.quantile_cb([0.5], method="lr")[0]
     assert high == pytest.approx(376.5483, abs=1e-4)
     # The law of the end: F = (x / b)^r up to the last failure b
@@ -211,3 +217,116 @@ def test_what_the_theorems_do_not_cover_is_left(more):
 def test_another_likelihood_is_left():
     model, _ = fitted("ExpoWeibull")
     assert own.for_model(model, lambda p: model.neg_ll() + 1e-3) is None
+
+
+def test_a_sample_of_many_ages_is_left():
+    x = np.random.default_rng(5).weibull(2.0, 2_100) * 10
+    model = sp.GeneralizedGamma.fit(x)
+    assert own.for_model(model, model.neg_ll) is None
+
+
+def test_a_side_that_is_not_shown_is_searched_for(monkeypatch):
+    """That side alone is the searches', and nothing is asked twice."""
+    model = sp.GeneralizedGamma.fit(_kinds()["x"][:10], n=[5] * 10)
+    whole = model.cb([6.0, 8.0], on="sf", method="lr")
+    ends = own.Region.ends
+    asked = []
+
+    def one_side(self, alive, level, y, value=None):
+        out = ends(self, alive, level, y, value)
+        asked.append(alive)
+        if alive:
+            out[0] = np.nan
+        return out
+
+    def searched(self, t, on, alpha_ci, bound):
+        np.testing.assert_array_equal(t, [6.0])
+        return np.array([[0.25, 0.75]])
+
+    monkeypatch.setattr(own.Region, "ends", one_side)
+    searches = type(model._lr_searches()._lr_of_functions())
+    monkeypatch.setattr(searches, "_cb_lr", searched)
+    monkeypatch.setattr(
+        type(model), "_lr_out_to_a_second_range", lambda self, out, *_: out
+    )
+    found = model.cb([6.0, 8.0], on="sf", method="lr")
+    whole[0, 1] = 0.75
+    np.testing.assert_array_equal(found, whole)
+    assert asked == [False, True]
+
+
+def test_small_shapes_are_settled_by_a_law_below_only():
+    """Beside the end at a power law: a little beyond it nothing is, a little
+    before it the members next to the law are, and the ceiling over larger
+    and larger shapes says so."""
+    _, model = to_a_power_law()
+    found = own.for_model(model, model._lr_searches()._lr_full_neg_ll)
+    region, level = found.region, found._level(CRIT)
+    y = float(found._ages(np.array([376.5483]))[0])
+    with np.errstate(all="ignore"):
+        psi, m, _ = region._limit_end(True, level, y, 0)
+        start = region._over_the_shapes(True, level, y, None).at[0], m
+        for top, right in ((psi + 1e-4, True), (psi - 1e-4, False)):
+            region.left = 15_000
+            shown, _ = region._none_above(
+                True, y, top, level, start, (-np.inf, np.inf), True
+            )
+            assert shown is right
+        # (with the unit at y the best shape is the largest there is)
+        rows, family = region._with(True, y, m), region.family
+        shapes = np.linspace(1.0, 3.0, 20)
+        one = np.ones(20)
+        ends = own.climb(family.law, rows, shapes, shapes, 0 * one)
+        i = int(np.argmax(ends.value))
+        assert i == 19
+        at = (shapes[i], float(ends.rho[i]), float(ends.a[i]))
+        best = float(ends.value[i])
+        for target, right in ((best + 1e-4, True), (best - 1e-4, False)):
+            over = family.ceiling(
+                rows, at, target, 1e-4, 5_000, between=(1.0, 3.0)
+            )
+            assert (over.highest is not None) is right
+
+
+def test_the_parts_cover_every_shape(monkeypatch):
+    """Where one multiplier is not enough, the shapes are cut in two."""
+    _, found = fitted("GeneralizedGamma")
+    region, level = found.region, found._level(CRIT)
+    y = found._ages(np.array([5.0]))
+    parts, turns = [], [2.0, 4.0, -3.0]
+    ceiling = region.family.ceiling
+
+    def fake(rows, at, target, within, most, between, **more):
+        low, high = between
+        if turns and low < turns[0] < high:
+            shape = turns.pop(0)
+            member = (shape, region.hat[1], region.hat[2])
+            return ceiling(rows, at, target, within, 1)._replace(
+                highest=None, best=target + 1, member=member, shapes=1
+            )
+        parts.append(between)
+        return ceiling(rows, at, target, within, 1)._replace(
+            highest=target - 1, shapes=1
+        )
+
+    with np.errstate(all="ignore"):
+        start = region._start(True, level, y)
+        end = region._newton(True, level, start, y)
+        region.left = 1_000
+        monkeypatch.setattr(
+            region, "family", region.family._replace(ceiling=fake)
+        )
+        top = float(end.psi[0]) + 1e-3
+        shown, _ = region._none_above(
+            True,
+            float(y[0]),
+            top,
+            level,
+            (end.at[0], float(end.m[0])),
+            (-np.inf, np.inf),
+        )
+    assert shown and not turns
+    parts.sort()
+    assert parts[0][0] == -np.inf and parts[-1][1] == np.inf
+    assert len(parts) == 4
+    assert all(a[1] == b[0] for a, b in zip(parts, parts[1:]))

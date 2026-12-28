@@ -51,8 +51,10 @@ _STEP = 1e-4
 #: Newton's steps, the rounds of a better start, how often the shapes are
 #: cut, and the most shapes in a ceiling
 _NEWTON, _STARTS, _CUTS, _MOST = 40, 4, 8, 15_000
-#: The most shapes times rows, and the rounds for an age at a limit law
-_WORK, _ROUNDS = 2_000_000, 16
+#: The most shapes times rows, the most rows (a ceiling takes some hundred
+#: shapes on any data, and with more rows the searches are as quick), and the
+#: rounds for an age at a limit law
+_WORK, _ROWS, _ROUNDS = 2_000_000, 2_000, 16
 
 
 class _Family(NamedTuple):
@@ -726,7 +728,7 @@ def for_model(model: Any, neg_ll: Callable[[Array], float]) -> Direct | None:
     if np.any(np.asarray(rows.tl) > 0) or np.any(np.asarray(rows.tr) < np.inf):
         return None
     data = scaled(*failure_ranges(model.dist, rows)[:3])
-    if data is None:
+    if data is None or sum(map(len, data.rows)) // 2 > _ROWS:
         return None
     params = np.asarray(model.params, dtype=float)
     with np.errstate(all="ignore"):

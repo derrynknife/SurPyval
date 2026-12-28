@@ -1768,6 +1768,25 @@ class LikelihoodRatioMixin:
             return np.column_stack([lower, upper]), left
         return (lower if want[0] else upper), left
 
+    def _lr_solved_and(
+        self,
+        kind: str,
+        at: Any,
+        alpha_ci: float,
+        bound: str,
+        search: Callable[[npt.NDArray], Any],
+    ) -> npt.NDArray | None:
+        """The bounds of ``_lr_solved``, and those of ``search`` for the sides
+        that are not solved; ``None`` where none is."""
+        at = np.atleast_1d(np.asarray(at)).reshape(-1)
+        out, left = self._lr_solved(kind, at, alpha_ci, bound)
+        if not out.size or np.isnan(out).all():
+            return None
+        if left.any():
+            rest = np.asarray(search(at[left]), dtype=float)
+            out[left] = np.where(np.isnan(out[left]), rest, out[left])
+        return out
+
     def _param_cb_lr(
         self, name: str, alpha_ci: float, bound: str
     ) -> npt.NDArray:
@@ -1794,9 +1813,16 @@ class LikelihoodRatioMixin:
             )
         return out
 
-    def _cb_lr(self, t: Any, on: str, alpha_ci: float, bound: str) -> Any:
+    def _cb_lr(
+        self,
+        t: Any,
+        on: str,
+        alpha_ci: float,
+        bound: str,
+        solve: bool = True,
+    ) -> Any:
         """The family's own bounds (``_lr_closed_form``), or those solved
-        directly (``_lr_solved``), or
+        directly (``_lr_solved``, but not without ``solve``), or
         ``LikelihoodRatioSearches._cb_lr``, whose warnings say to check
         the bound with ``bound_check``."""
         from ._bound_check import function_advice
@@ -1805,11 +1831,15 @@ class LikelihoodRatioMixin:
             own = self._lr_closed_form(on, t, alpha_ci, bound)
             if own is not None:
                 return own
-            out, left = self._lr_solved(on, t, alpha_ci, bound)
-            if not left.all():
-                if left.any():
-                    rest = np.ravel(np.asarray(t, dtype=float))[left]
-                    out[left] = self._cb_lr(rest, on, alpha_ci, bound)
+        if on in CB_ON and solve:
+            out = self._lr_solved_and(
+                on,
+                np.asarray(t, dtype=float),
+                alpha_ci,
+                bound,
+                lambda rest: self._cb_lr(rest, on, alpha_ci, bound, False),
+            )
+            if out is not None:
                 return out
         instead = function_advice(self, on, t, alpha_ci, bound)
         with bound_as_asked(instead=instead):

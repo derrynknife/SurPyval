@@ -6223,12 +6223,14 @@ class Parametric(
         alpha_ci: float,
         bound: str,
         scale: tuple | None = None,
+        solve: bool = True,
     ) -> npt.NDArray:
         """The likelihood-ratio bounds on the quantiles ``qf(args)``, the
         mean (``args`` ``[None]``) or the mean residual lives
         ``mrl(args)`` (``kind``), on the ``scale`` of ``_summary_scale``
         (or the one given), through ``_summary_cb_lr``, or from the
-        family's closed form where it has one (``_lr_closed_form``).
+        family's closed form where it has one (``_lr_closed_form``), or
+        solved directly (``_lr_solved``, but not without ``solve``).
 
         For an offset, limited-failure or zero-inflated model they are
         functions of every fitted parameter (``ExtendedLikelihoodRatio``),
@@ -6259,13 +6261,18 @@ class Parametric(
         own = self._lr_closed_form(kind, args, alpha_ci, bound)
         if own is not None:
             return own
-        found, left = self._lr_solved(kind, args, alpha_ci, bound)
-        if not left.all():
-            if left.any():
-                found[left] = self._lr_summary(
-                    kind, np.asarray(args)[left], alpha_ci, bound, scale
-                )
-            return found
+        if solve:
+            found = self._lr_solved_and(
+                kind,
+                args,
+                alpha_ci,
+                bound,
+                lambda rest: self._lr_summary(
+                    kind, rest, alpha_ci, bound, scale, False
+                ),
+            )
+            if found is not None:
+                return found
         fns: list[Callable[..., Any]]
         if extended is None:
             ends = self._lr_infinite_ends(kind, args, alpha_ci, bound)

@@ -189,8 +189,7 @@ def _log_between(
     # (a chance of 0 has no rounding)
     other = np.where(np.isneginf(gone), 0.0, big + gone)
     error = (
-        tail * (np.abs(big) + 1)
-        + tail * (np.abs(other) + 1) * np.exp(gone)
+        tail * (np.abs(big) + 1) + tail * (np.abs(other) + 1) * np.exp(gone)
     ) / share
     half = 0.5 * (w2 - w1)
     steep = np.maximum(np.abs(law.slope(w1, q)), np.abs(law.slope(w2, q)))
