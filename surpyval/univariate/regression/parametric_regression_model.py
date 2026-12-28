@@ -1343,6 +1343,9 @@ class ParametricRegressionModel(
             table = pd.concat([table, rows.reset_index(drop=True)])
             index += [(part, name) for name in rows.index]
         table.index = pd.MultiIndex.from_tuples(index, names=["part", "name"])
+        if not robust:
+            # (the standard errors were asked for without their warnings)
+            self._say_too_few()
         return table
 
     def _robust_summary_se(self, cluster: npt.ArrayLike | None) -> npt.NDArray:
@@ -1510,7 +1513,8 @@ class ParametricRegressionModel(
         data_line = self._data_repr()
         if data_line:
             out += "\nData                : " + data_line
-        table = self.summary()
+        with ignoring_warnings():
+            table = self.summary()
         if self.weighted:
             # A penalised fit has no covariance, robust or not
             out += (

@@ -54,6 +54,7 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.wald_maximum import wald_at_the_limit, wald_needs_a_maximum
 from surpyval.utils.warnings import warn_no_covariance
+from surpyval.utils.weights import ENOUGH_UNITS
 
 from ._aliasing import aliased_bound
 from ._bounds import logit_sf_bound, logit_transformed_cb
@@ -469,7 +470,6 @@ class InferenceMixin:
         ``sum_g u_g u_g'`` instead, ``u_g`` the sum of ``n w s`` over
         cluster ``g``'s rows."""
         from surpyval.utils.weights import (
-            ENOUGH_UNITS,
             row_scores,
             sandwich,
             units_too_few,
@@ -507,12 +507,7 @@ class InferenceMixin:
             self._too_few_units = None
             if few is not None and few.different <= few.parameters:
                 self._too_few_units = few
-                why = few.why()
-                warn_no_covariance(
-                    "The model has no covariance: "
-                    f"{why}. Its standard errors and Wald bounds are nan. "
-                    f"{ENOUGH_UNITS}"
-                )
+                self._say_too_few()
                 return np.full(cov.shape, np.nan)
             out[np.ix_(free, free)] = sandwich(bread, scores, data.n, weights)
             if few is None:
@@ -548,6 +543,18 @@ class InferenceMixin:
         at = untold.touched(np.eye(len(untold.bread)))
         return tuple(np.array(self.parameter_names)[at].tolist())
 
+    def _say_too_few(self) -> None:
+        """Warn that a fit with weights has too few units for a covariance,
+        or for some of it, if so."""
+        few = self._too_few_units
+        if few is None:
+            self._say_untold()
+            return
+        warn_no_covariance(
+            f"The model has no covariance: {few.why()}. Its standard errors "
+            f"and Wald bounds are nan. {ENOUGH_UNITS}"
+        )
+
     def _say_untold(self) -> None:
         """Warn of the parameters that rest on what no unit tells of, if
         any."""
@@ -560,8 +567,8 @@ class InferenceMixin:
             "error (nan). With weights (w) it comes from how the units "
             "differ from each other, and too few units tell of "
             f"{'these parameters' if many else 'this parameter'}: one unit "
-            "alone in its group, say, whatever its age. Bounds that rest on "
-            f"{'them' if many else 'it'} are nan too, and all others are "
+            "alone in its group, say, whatever its age. Wald bounds that rest "
+            f"on {'them' if many else 'it'} are nan too, and all others are "
             "good. Give the group more units, or join it to another."
         )
 

@@ -35,6 +35,13 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.untold import (
+    carried,
+    known_part,
+    untold_of,
+    with_untold,
+)
+
 from ._likelihood import regression_row_ll
 
 if TYPE_CHECKING:
@@ -324,15 +331,11 @@ def robust_covariance(
 
     refuse_unless_by_likelihood(model, "robust covariance")
     refuse_robust(model)
-    _, _, cov = model._inference_state()
-    if not np.all(np.isfinite(cov)):
-        return model.covariance()
     _, _, out = robust_inference_state(model, cluster)
     if model._fit_centring is not None:
-        J = model._fit_centring[2]
-        out = J @ out @ J.T
+        out = carried(out, model._fit_centring[2])
     if model.aliased.size:
-        out = np.array(out, dtype=float)
+        out = with_untold(np.array(out, dtype=float), untold_of(out))
         out[model.k_dist + model.aliased, :] = np.nan
         out[:, model.k_dist + model.aliased] = np.nan
-    return out
+    return known_part(out)

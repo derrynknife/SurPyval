@@ -19,9 +19,10 @@ import numpy as np
 import numpy.typing as npt
 
 #: The share of its standard error that a quantity must have in a direction
-#: of which nothing is told, to have none. (What is 0 comes out of a search
-#: at up to 1e-4 or so.)
-TOUCHES = 1e-3
+#: of which nothing is told, to have none. A share ``s`` that is missing makes
+#: a standard error too small by ``s**2 / 2`` of itself: 0.5% here. So an
+#: average over many units, one of them alone in its group, keeps its bounds.
+TOUCHES = 0.1
 
 
 class Untold(NamedTuple):
