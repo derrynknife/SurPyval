@@ -635,6 +635,13 @@ v0.37 (unreleased)
 - **Installing SurPyval installs** ``surpyval`` **alone.** The wheel also put the folders
   ``docs``, ``research``, ``scripts`` and ``stubs`` of the source repository into
   site-packages, where ``import scripts`` or ``import docs`` found them (#2527).
+- **A very late end of a range or a window, given for no limit, no longer costs a good fit
+  its label and bounds.** With ``xr`` or ``tr`` at 1e13 or later on data without failures at
+  known ages, such as units looked at once, a ``Weibull``, ``LogNormal``, ``LogLogistic`` or
+  ``Gamma`` could be called ``"no finite maximum"``, with ``nan`` for its Wald bounds. The
+  estimates were right. Ages as far apart as 2 and 5 were taken for the same age, but for
+  rounding. How much rounding can be is judged by the ages themselves now, and not by the
+  width of a range (#2515).
 - A likelihood-ratio bound on an incidence of ``DiscreteTimeCompetingRisks`` could lie just
   above the largest value that any coefficients give, where the search had said that it did
   not converge (0.14814822 for a chance that is at most 4/27 = 0.14814815, at 99.9% with 11
