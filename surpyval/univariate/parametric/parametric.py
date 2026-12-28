@@ -90,6 +90,7 @@ from surpyval.utils.warnings import (
     collecting_warnings,
     ignoring_warnings,
 )
+from surpyval.utils.weights import ENOUGH_UNITS, TooFew
 
 from . import _hazard_ratio as _hr
 from . import _other_peaks as _peaks
@@ -1018,6 +1019,9 @@ class Parametric(
     weighted: bool = False
     #: The effective sample size of the weights of a weighted fit.
     effective_n: float | None = None
+    #: What is said of a weighted fit whose units are too few for a
+    #: covariance (``utils.weights.units_too_few``), else None.
+    _too_few_units: TooFew | None = None
     #: What a fit without a search leaves until it is asked for: the two
     #: below, for a fit that has them (``fitters.mle.LaterResult``).
     _later: Callable[[], dict[str, Any]] | None = None
@@ -1221,6 +1225,8 @@ class Parametric(
         if model_dict.get("weighted") is True:
             out.weighted = True
             out.effective_n = model_dict.get("effective_n")
+            few = model_dict.get("too_few_units")
+            out._too_few_units = None if few is None else TooFew(*few)
 
         # The sample size of bic() and aic_c(), so they work -- and agree
         # with the fitted model -- without the data. Dicts written before
@@ -1405,6 +1411,8 @@ class Parametric(
             # v0.26 would read "hess_inv" as the robust covariance.
             out["weighted"] = True
             out["effective_n"] = self.effective_n
+            few = self._too_few_units
+            out |= {} if few is None else {"too_few_units": list(few)}
         # Informational: a reader that predates it ignores it and restores
         # the same model, so it needs no newer schema.
         out["maximum"] = self.maximum
@@ -2610,7 +2618,12 @@ class Parametric(
             if self.weighted:
                 out += (
                     "\nWeights             : effective sample size "
-                    f"{self.effective_n:.4g}; robust covariance"
+                    f"{self.effective_n:.4g}; "
+                    + (
+                        "robust covariance"
+                        if self._too_few_units is None
+                        else "too few units for standard errors"
+                    )
                 )
 
             out = out + "\nParameters          :\n" + param_string
@@ -2686,8 +2699,11 @@ class Parametric(
         ValueError
             Where the model has none: one built with ``from_params``, one
             whose information was singular or whose inverse is not finite
-            and positive definite, or a closed-form fit with no Wald
-            covariance (``Uniform``).
+            and positive definite, a closed-form fit with no Wald
+            covariance (``Uniform``), or a fit with weights ``w`` whose
+            units are too few: the robust covariance comes from how they
+            differ, and needs at least one more that differs than there are
+            parameters.
 
         Warns
         -----
@@ -6605,6 +6621,8 @@ class Parametric(
         bound of any kind (#1862)."""
         self._refuse_no_maximum(name)
         what = f"{self.dist.name}.{name}"
+        if self._too_few_units is not None:
+            raise self._no_covariance_error()
         if not self._has_core_covariance():
             raise ValueError(
                 f"{what} has no bound here: this model {_WITHOUT_DATA} and "
@@ -6760,6 +6778,9 @@ class Parametric(
                 + note[0].upper()
                 + note[1:]
             )
+        if self._too_few_units is not None:
+            error = no_covariance_error(self._too_few_units.why())
+            return ValueError(f"{error} {ENOUGH_UNITS}")
         error = no_covariance_error(_NO_COVARIANCE_WHY)
         from ._bootstrap import REFIT_METHODS
 

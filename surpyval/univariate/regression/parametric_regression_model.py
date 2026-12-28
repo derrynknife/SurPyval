@@ -632,13 +632,17 @@ class ParametricRegressionModel(
         # repeated save/load cycles do not silently lose it (#261).
         if hasattr(self, "data") and getattr(self, "res", None) is not None:
             try:
-                cov = self.covariance()
+                cov = self._whole_covariance()
             except Exception:
                 cov = None
         else:
-            cov = self._restored_covariance
+            with ignoring_warnings():
+                cov = self._restored_covariance
+                if cov is not None:
+                    cov = self._whole_covariance()
         if cov is not None and np.all(np.isfinite(cov)):
             out["covariance"] = np.asarray(cov, dtype=float).tolist()
+            out.update(self._untold_entry(cov))
             # The parameterisation the bounds are computed in, where it is
             # the centred fit's (#463), so the restored model computes
             # them by the same route (#664).
@@ -909,6 +913,7 @@ class ParametricRegressionModel(
             out._restored_covariance = np.array(
                 model_dict["covariance"], dtype=float
             )
+            out._restore_untold(model_dict)
         state = model_dict.get("inference_centring")
         if isinstance(state, dict) and "covariance" in model_dict:
             n_par = len(params)
@@ -1338,6 +1343,9 @@ class ParametricRegressionModel(
             table = pd.concat([table, rows.reset_index(drop=True)])
             index += [(part, name) for name in rows.index]
         table.index = pd.MultiIndex.from_tuples(index, names=["part", "name"])
+        if not robust:
+            # (the standard errors were asked for without their warnings)
+            self._say_too_few()
         return table
 
     def _robust_summary_se(self, cluster: npt.ArrayLike | None) -> npt.NDArray:
@@ -1505,12 +1513,29 @@ class ParametricRegressionModel(
         data_line = self._data_repr()
         if data_line:
             out += "\nData                : " + data_line
+        with ignoring_warnings():
+            table = self.summary()
         if self.weighted:
             # A penalised fit has no covariance, robust or not
             out += (
                 "\nWeights             : effective sample size "
                 f"{self.effective_n:.4g}"
-                + ("; robust covariance" if self.penalty is None else "")
+                + (
+                    ""
+                    if self.penalty is not None
+                    else (
+                        "; robust covariance"
+                        if self._too_few_units is None
+                        else "; too few units for standard errors"
+                    )
+                )
+            )
+        if untold := self._names_untold():
+            out += (
+                "\nNo standard error   : "
+                + ", ".join(untold)
+                + " (too few units tell of "
+                + ("it)" if len(untold) == 1 else "them)")
             )
         if self._has_center():
             # A fit with center=True (#463): say where the baseline
@@ -1535,7 +1560,6 @@ class ParametricRegressionModel(
                 ", ".join(f"{k} = {v:.6g}" for k, v in fixed.items())
             )
         out += self._penalty_printout()
-        table = self.summary()
         estimates = {
             "coef": "estimate",
             "se(coef)": "se",
@@ -3030,6 +3054,9 @@ class ParametricRegressionModel(
         "penalty",
         "weighted",
         "effective_n",
+        "_too_few_units",
+        "_untold",
+        "_restored_untold",
         "maximum_gap",
         "_no_highest_point",
         "held_at",

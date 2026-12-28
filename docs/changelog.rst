@@ -135,6 +135,10 @@ v0.37 (unreleased)
 
 **Changed.**
 
+- A weighted fit (``w=``) with no more different units than parameters has no standard
+  errors or Wald bounds: a distribution refuses them, a parametric regression gives ``nan``
+  and a warning. Some gave a number before, which said nothing: **do not rely on it**. The
+  estimates are as they were (#2500).
 - The lowest versions that SurPyval installs beside are ones that work: ``autograd>=1.9``,
   ``pint>=0.24.4``, ``pandas>=2.2.2`` and ``formulaic>=1.2.1``. With ``autograd`` 1.8 the
   frailty fits of recurrent events stopped with a ``TypeError``, ``pint`` 0.24 to 0.24.3
@@ -429,6 +433,17 @@ v0.37 (unreleased)
 
 **Fixed.**
 
+- **Too few units for the weights are said to be too few.** With weights the standard errors
+  come from how the units differ from each other, so a ``Weibull`` needs three different
+  units, not two. With two, by the chance of rounding, ``covariance()`` gave a standard
+  error of 0, gave a number that meant nothing, or refused for a wrong reason, and ``cb``
+  gave bounds all the same. All of them now say how many units there are and how many are
+  needed. A fit with enough units has the numbers it had (#2500).
+- **Only the standard errors that rest on a single unit are lost.** One unit alone in its
+  group fits that group's coefficient exactly, whatever its age, so a weighted regression
+  gave it a standard error that was far too small. It is ``nan`` now, and so are the bounds
+  at that group's covariates; a warning and the printout name the coefficient. All others
+  are the numbers they were (#2500).
 - **A parametric model's mean now reflects its current parameters.** Calling
   ``mean()`` used to repeat the first answer after a change to ``params`` (including
   an edit in place), the offset ``gamma``, ``lfp_p`` or ``f0`` (#2404).
