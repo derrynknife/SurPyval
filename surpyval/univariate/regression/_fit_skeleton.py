@@ -1696,13 +1696,14 @@ def mark_weighted(model: Any, data: SurpyvalData) -> None:
     model._neg_ll = as_weighted(model._neg_ll, data.n, data.w)
 
 
-#: The most steps of a search (BFGS). One that ended well took 284 at most, of
-#: 1,000 fits of thirteen families, to 20,000 rows and ten covariates; one up a
-#: likelihood that has no top takes all it is given.
-_STEPS = 1000
-#: The most of a polish that begins where a search used up its own: as many
-#: again took as long again, 20 seconds of it with windows on the rows, and
-#: ended with the same said of the answer.
+#: The steps of a search (BFGS) past which it is up a likelihood that has no
+#: top: one that ended well took 284 at most, of 1,000 fits of thirteen
+#: families, to 20,000 rows and ten covariates. It is not cut, as where it ends
+#: tells what runs off.
+_LONG = 500
+#: The most of a polish that begins where a long search ended: another as long
+#: took 15 seconds, with windows on the rows, and ended with the same said of
+#: the answer.
 _LAST_STEPS = 50
 
 
@@ -1752,9 +1753,9 @@ def optimise_ph(
         x0 = init_t if best is None else best.x
         if method == "BFGS":
             res = preconditioned_bfgs(
-                fun, x0, jac=jac, options={"maxiter": _STEPS}, floor=floor
+                fun, x0, jac=jac, options={"maxiter": 1000}, floor=floor
             )
-            used_up = getattr(res, "nit", 0) >= _STEPS
+            long = getattr(res, "nit", 0) >= _LONG
         elif method == "TNC":
             res = minimize_with_gradient(
                 fun, x0, (), jac, method="TNC", options={"maxfun": 1000}
@@ -1776,7 +1777,7 @@ def optimise_ph(
         # sees a failed OptimizeResult rather than a None (and
         # ``require_finite_fit`` refuses it).
         return res
-    best.used_up = used_up
+    best.long = long
     if not best.success and not _is_stationary(
         _gradient(fun, best.x), best.fun
     ):
@@ -2843,9 +2844,7 @@ def _polish(
 ) -> "tuple[Any, tuple[npt.NDArray, npt.NDArray] | None, bool]":
     """``(res, derivatives, verified)`` after a BFGS polish of ``res``,
     kept where it is no worse (see :func:`judge_search`)."""
-    given = (
-        {"maxiter": _LAST_STEPS} if getattr(res, "used_up", False) else None
-    )
+    given = {"maxiter": _LAST_STEPS} if getattr(res, "long", False) else None
     with (
         np.errstate(all="ignore"),
         ignoring_warnings(message="Output seems independent"),
