@@ -394,9 +394,11 @@ def same_age(
     share ``rounding`` of their size.
 
     For a law placed freely along the ages (:data:`LAST_DIGITS`) an edge can
-    be at 0, and has no size there: ``0.1 * 3 - 0.3`` is 5.6e-17. Then it is
-    a share of the way to the nearest other of the ``ages``, the numbers that
-    it was worked out with. Whole numbers are held as they are. (Not a share
+    be what is left of larger numbers, and says less than its own digits:
+    ``0.1 * 3 - 0.3`` is 5.6e-17 for 0, and ``1000.1 - 1000`` is 2.3e-14
+    above 0.1. Then it is a share of the way to the nearest other of the
+    ``ages``, the numbers that it was worked out with, for two that are next
+    to each other or at 0. Whole numbers are held as they are. (Not a share
     of the width of a range: one up to 1e15, for no limit, made 2 and 5 the
     same age.)
 
@@ -412,6 +414,8 @@ def same_age(
     True
     >>> same_age(0.1 * 3 - 0.3, 0.0, np.array([-0.1, 0.1]), LAST_DIGITS)
     True
+    >>> same_age(1000.1 - 1000, 0.1, np.array([0.0, 0.2]), LAST_DIGITS)
+    True
     >>> same_age(5.0, 2.0, np.array([1.0, 1e15]), ROUNDING)
     False
     """
@@ -419,7 +423,7 @@ def same_age(
     if apart <= rounding * size:
         return True
     at_0 = min(abs(one), abs(other)) <= 1e-3 * size or one * other < 0
-    if rounding != LAST_DIGITS or not at_0:
+    if rounding != LAST_DIGITS or not (at_0 or apart <= 1e-6 * size):
         return False
     if one == np.rint(one) and other == np.rint(other):
         return False

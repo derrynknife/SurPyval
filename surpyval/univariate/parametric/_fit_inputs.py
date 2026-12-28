@@ -148,7 +148,7 @@ def _offset_start(x: npt.ArrayLike) -> float:
     return float(np.min(finite[np.isfinite(finite)])) - offset_step(x)
 
 
-#: How many times the largest age a range is wide whose far end is taken for
+#: How many times the largest age half a range is whose far end is taken for
 #: no end, where a search is to start
 _NO_END = 1e4
 
@@ -177,7 +177,7 @@ def ranges_to_start_from(
     if not np.any(both):
         return x, c
     near = np.where(np.abs(low) <= np.abs(high), low, high)
-    # (half of it, as from -1e308 to 1e308 there is no number)
+    # (halves of the width, as from -1e308 to 1e308 there is no number)
     wide = np.where(both, high / 2.0 - low / 2.0, 0.0)
     ages = np.abs(near[np.isfinite(near)])
     size = float(np.max(ages)) or 2.0 * float(np.min(wide[both]))

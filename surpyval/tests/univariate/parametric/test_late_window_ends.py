@@ -12,6 +12,7 @@ from surpyval.univariate.parametric._maximum_exists import (
     LAST_DIGITS,
     Ranges,
     meeting_time,
+    same_age,
 )
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
@@ -145,3 +146,36 @@ def test_an_edge_at_0_is_measured_by_the_ages_beside_it(unit):
     # but not by an end that is far off
     for far in FAR:
         assert met([-5.0 * unit, 3.0 * unit], [0.0, far * unit]) is None
+
+
+@pytest.mark.parametrize("dist", FREE + POSITIVE[:1])
+@pytest.mark.parametrize("off", [10, 100, 1000])
+def test_edges_that_are_differences_of_larger_numbers_touch(dist, off):
+    edge = (off + 0.1) - off
+    assert edge != 0.1 and abs(edge - 0.1) < 1e-12
+    first, second = sorted([edge, 0.1])
+    with pytest.raises(NoFiniteMaximumError, match="that only touch"):
+        dist.fit(xl=[0, second], xr=[first, 0.2])
+
+
+def test_two_ages_far_from_any_other_are_two():
+    ages = np.array([1e15])
+    assert not same_age(5.1, 2.5, ages, LAST_DIGITS)
+    # nanoseconds since 1970, an hour's ranges, a millisecond between them
+    now, hour = 1.7e18, 3.6e12
+    ages = np.array([now - hour, now + hour])
+    assert not same_age(now + 1e6, now, ages, LAST_DIGITS)
+
+
+@pytest.mark.parametrize("end", [1e5, 1e9, 1e15, 1e17, 1e18, 1e100])
+@pytest.mark.parametrize("dist", FREE)
+def test_windows_that_all_end_far_off_hide_no_maximum(dist, end):
+    """The ages were measured from the middle of all the ends, 5e17, and had
+    no digits left: a good fit was taken for one that ran off."""
+    ages = dict(x=[2, 3, 5, 7, 4, 9], c=[0, 0, 1, 0, 0, 1], tl=0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        there = dist.fit(**ages, tr=end)
+    want = dist.fit(**ages)
+    assert there.maximum in ("verified", "not proven")
+    np.testing.assert_allclose(there.params, want.params, rtol=1e-3)

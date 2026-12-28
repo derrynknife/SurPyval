@@ -288,6 +288,24 @@ class _Scaled(NamedTuple):
     density: float
 
 
+#: How many times the ages an end is that is far beyond them
+_FAR_OFF = 1e4
+
+
+def _in_sight(ends: list) -> npt.NDArray:
+    """The finite ones of the rows' ends (start, end, and those of the
+    window), without those that are far beyond every row's nearer end, as
+    1e18 written for no end: measured from the middle between them the ages
+    2 and 5 have no digits left (#2515)."""
+    seen = np.concatenate([v[np.isfinite(v)] for v in ends])
+    near = np.fmin(
+        *(np.where(np.isfinite(v), np.abs(v), np.inf) for v in ends[:2])
+    )
+    size = float(np.max(near[np.isfinite(near)], initial=0.0))
+    close = seen[np.abs(seen) <= _FAR_OFF * size]
+    return close if len(close) and np.ptp(close) > 0 else seen
+
+
 def _scaled(rows: Rows, logs: bool) -> _Scaled:
     """``rows`` on the scale of a family, on the logs of the ages with
     ``logs``."""
@@ -295,7 +313,7 @@ def _scaled(rows: Rows, logs: bool) -> _Scaled:
     with np.errstate(divide="ignore", invalid="ignore"):
         if logs:
             ends = [np.where(np.isinf(v), v, np.log(v)) for v in ends]
-        seen = np.concatenate([v[np.isfinite(v)] for v in ends])
+        seen = _in_sight(ends)
         middle = float(np.min(seen)) / 2.0 + float(np.max(seen)) / 2.0
         wide = float(np.ptp(seen))
         unit = wide or 1.0
