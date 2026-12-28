@@ -33,10 +33,10 @@ Let :math:`\hat\theta` be the fit, :math:`l` the level (the height of the fit th
 What is to be shown
 -------------------
 
-**Proposition 1.** *Let* :math:`\psi` *be continuous where it is defined, and let* :math:`v > \psi(\hat\theta)`. *Let* :math:`\gamma_1 < \hat\gamma < \gamma_2` *be two offsets such that*
+**Proposition 1.** *Let* :math:`\gamma_1 < \hat\gamma < \gamma_2` *be two offsets, let* :math:`\psi` *be defined and continuous at every member of the family whose offset is between them, and let* :math:`v > \psi(\hat\theta)`. *Let*
 
 1. :math:`L > l` *wherever the offset is* :math:`\gamma_1` *or* :math:`\gamma_2`;
-2. :math:`L > l` *wherever the offset is between them,* :math:`\psi` *is defined and* :math:`\psi = v` *(nothing is asked where no member of the family has that value);*
+2. :math:`L > l` *wherever the offset is between them and* :math:`\psi = v` *(nothing is asked where no member of the family has that value);*
 3. *there is a path in* :math:`R` *from* :math:`\hat\theta` *to a* :math:`\theta_*`.
 
 *Then the bound is between* :math:`\psi(\theta_*)` *and* :math:`v`. *The same holds with* :math:`\gamma_1 = - \infty` *and the first condition for* :math:`\gamma_2` *alone.*
@@ -52,7 +52,7 @@ For a lower bound take :math:`- \psi`. If :math:`\psi` is the offset itself, 2 i
 - *the location*, held at :math:`m`: :math:`x = b`, :math:`g_i = \log(x_i - \gamma) - m`, :math:`h_i = 0`;
 - *the shape*, held at :math:`b`: :math:`x = a`, :math:`g_i = 1`, :math:`h_i = b \log (x_i - \gamma)`.
 
-In the first three :math:`x > 0` and the :math:`- N \log b` of :math:`L` is :math:`- N \log x`; in the last it is a constant. So :math:`L` is convex in :math:`x`. The time :math:`t` has to be after :math:`\gamma_2`, whether it is the time asked about or the value at which a quantile is held: at one that is not, some offsets of the stretch are past it, the standard value there is not defined for them, and nothing is shown. The searches have those.
+In the first three :math:`x > 0` and the :math:`- N \log b` of :math:`L` is :math:`- N \log x`; in the last it is a constant. So :math:`L` is convex in :math:`x`. The time :math:`t` has to be after :math:`\gamma_2`, whether it is the time asked about or the value at which a quantile is held: at one that is not, some offsets of the stretch are past it, the standard value there is not defined for them, and nothing is shown. (The quantile, the location and the shape themselves are defined for every member.) The searches have those.
 
 A floor at one offset
 ---------------------
