@@ -489,7 +489,9 @@ class CompetingRisks(SerialisableMixin):
         elif f == "CIF":
             arr = self.CIF
 
-        if event is None:
+        if f == "df":
+            out = self._masses(event)[idx][rev]
+        elif event is None:
             out = arr.sum(axis=0)[idx][rev]
         else:
             e = self.event_idx_map[event]
@@ -506,8 +508,9 @@ class CompetingRisks(SerialisableMixin):
     @keeps_query_shape
     def hf(self, x: npt.ArrayLike, event: Any = None) -> npt.NDArray:
         """
-        Hazard (the Nelson-Aalen increment ``d / r`` at each event time, 0
-        between them), all causes (``event=None``) or one cause.
+        Hazard (the Nelson-Aalen increment ``d / r`` at the last observed
+        time at or before ``x``: a jump, not a rate), all causes
+        (``event=None``) or one cause.
         """
         return self._within_support(x, lambda q: self._f("h", q, event), 0.0)
 
@@ -599,17 +602,50 @@ class CompetingRisks(SerialisableMixin):
     @keeps_query_shape
     def df(self, x: npt.ArrayLike, event: Any = None) -> npt.NDArray:
         """
-        ``hf * sf``: the probability mass at each event time, all causes
-        (``event=None``) or from one cause's net survival.
+        The probability mass at each event time: the drop of the model's own
+        ``sf`` there, all causes (``event=None``) or one cause's net
+        survival, by the estimator the model was fitted with (``how``). Like
+        :meth:`hf` and :meth:`iif` it is a jump, not a density per unit of
+        time, and between two observed times it is that of the earlier one.
+
+        By Kaplan-Meier (the default) it is ``hf`` times the survival just
+        before, and that of all causes is the sum of the causes'
+        :meth:`iif`. The masses up to a time add up to ``ff`` there.
+
+        .. versionchanged:: 0.37
+           It was ``hf * sf``, with the survival after the failures: too
+           small, and 0 where every unit at risk failed.
+
+        Examples
+        --------
+        >>> from surpyval import CompetingRisks
+        >>> x = [10, 10, 10, 20, 30]
+        >>> model = CompetingRisks.fit(x, ["a", "a", "b", "b", "a"])
+        >>> model.df([10, 20, 30]).round(4)
+        array([0.6, 0.2, 0.2])
+        >>> model.iif([10, 20, 30], "a").round(4)
+        array([0.4, 0. , 0.2])
         """
-        return self.hf(x, event=event) * self.sf(x, event=event)
+        return self._within_support(x, lambda q: self._f("df", q, event), 0.0)
+
+    def _masses(self, event: Any) -> npt.NDArray:
+        """The drop of the survival at each of the model's times, all causes
+        or one cause's (net): from the shares that failed, so that a small
+        one keeps its digits, and one from 1 to 0 is 1."""
+        h = self.h0 if event is None else self.h0_e[self.event_idx_map[event]]
+        if self.how == "Kaplan-Meier":
+            after, share = np.cumprod(1.0 - h), h
+        else:
+            after, share = np.exp(-np.cumsum(h)), -np.expm1(-h)
+        return np.concatenate([[1.0], after[:-1]]) * share
 
     @keeps_query_shape
     def iif(self, x: npt.ArrayLike, event: Any) -> npt.NDArray:
         """
         Instantaneous incidence of cause ``event``: the step of the
         cumulative incidence at each event time,
-        :math:`S(t_{i-1}) d_{ij} / r_i` (0 between event times).
+        :math:`S(t_{i-1}) d_{ij} / r_i`, of the last observed time at or
+        before ``x``.
         """
         validate_cif_event(event)
         return self._within_support(x, lambda q: self._f("IIF", q, event), 0.0)

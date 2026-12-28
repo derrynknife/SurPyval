@@ -98,6 +98,50 @@ def test_the_incidences_hang_on_neither(name):
             )
 
 
+@pytest.mark.parametrize("how", [KM, NA])
+@pytest.mark.parametrize("name", list(DATA))
+def test_the_masses_are_the_drops_of_the_survival(name, how):
+    """``df`` was ``hf`` times the survival after the failures (#2514)."""
+    model = fit(DATA[name], how=how)
+    for one in (model, sp.from_dict(model.to_dict())):
+        for cause in (None, "a", "b"):
+            before = np.concatenate([[1.0], one.sf(one.x[:-1], cause)])
+            mass = one.df(one.x, cause)
+            np.testing.assert_allclose(
+                mass, before - one.sf(one.x, cause), atol=1e-14
+            )
+            np.testing.assert_allclose(
+                np.cumsum(mass), one.ff(one.x, cause), atol=1e-14
+            )
+        if how == KM:
+            parts = one.iif(one.x, "a") + one.iif(one.x, "b")
+            np.testing.assert_allclose(one.df(one.x), parts, atol=1e-14)
+
+
+def test_the_masses_of_the_example():
+    model = fit(TIES)
+    t = np.array([10.0, 20.0, 30.0, 40.0, 50.0])
+    np.testing.assert_allclose(model.df(t), [0.6, 0.1, 0.1, 0.1, 0.1])
+    # as every step of the model: 0 before the first time, held between two
+    # and after the last, and no value for a missing time
+    np.testing.assert_allclose(model.df([-1.0, 5, 15, 60]), [0, 0, 0.6, 0.1])
+    assert np.isnan(model.df(np.nan)) and model.df([t, t]).shape == (2, 5)
+    model.set_support(0, 55)
+    got = model.df([-1.0, 0.0, 10.0, 55.0, 56.0])
+    np.testing.assert_allclose(got, [np.nan, 0.0, 0.6, 0.1, np.nan])
+
+
+def test_the_masses_of_a_curve_that_ends_before_an_entry():
+    """All of the mass is where it ends; Nelson-Aalen's goes on."""
+    data = {"x": [1, 3, 4, 5, 6], "e": ["a", "b", "a", None, "b"]}
+    data["tl"] = [0, 2, 2, 2, 2]
+    assert fit(data).df([1, 3, 4, 6]).tolist() == [1, 0, 0, 0]
+    old = fit(data, how=NA)
+    drops = -np.diff(np.concatenate([[1.0], old.sf([1, 3, 4, 6])]))
+    np.testing.assert_allclose(old.df([1, 3, 4, 6]), drops, rtol=1e-12)
+    assert np.all(drops > 0)
+
+
 def test_nelson_aalen_is_there_to_be_asked_for():
     model = fit(TIES, how=NA)
     share = np.array([6 / 10, 1 / 4, 1 / 3, 1 / 2, 1.0])

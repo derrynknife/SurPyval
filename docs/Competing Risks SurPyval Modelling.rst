@@ -362,7 +362,9 @@ one, for ``sf``) before the first observed time.
        ``event`` these are the *net* quantities (the cause acting alone);
        with ``event=None`` they are all-cause.
    * - ``df(x, event=None)``
-     - ``hf * sf``.
+     - The drop of ``sf`` at the most recent observed time at or before
+       ``x`` (a probability mass, not a density). By default that of all
+       causes is the sum of the causes' ``iif``.
 
 .. jupyter-execute::
 
