@@ -714,12 +714,14 @@ v0.37 (unreleased)
 - ``how="MPS"`` without an offset, and ``how="MSE"``, warn wherever there is proven to be no
   best fit. By ``"MPS"`` such a fit was returned in silence: one failure at 7 and a unit
   found failed by 12.
-- **A copula fit could stop at the lower of two answers**: an ``AMH`` whose likelihood is
-  highest at an end of its range (``theta`` of 1 or -1) or has a second peak, rarely a
-  ``Joe``, and a ``StudentT`` of two series that ran off to an infinite ``nu`` past a better
-  answer at a small one. The fit now looks along the range of the parameter, also with
-  ``how="MLE"`` and in ``CopulaRegression``. Estimates can change on small samples, only to
-  likelier ones.
+- **A copula fit could stop at the lower of two answers** on small samples: an ``AMH``
+  whose likelihood is highest at an end of its range (``theta`` of 1 or -1) or has a second
+  peak; a ``Clayton`` that said independence where some dependence is likelier; more rarely
+  a ``Frank``, with the sign of the dependence wrong, or a ``Joe``; and a ``StudentT`` of
+  two series that ran off to an infinite ``nu`` past a better answer at a small one. The fit
+  now looks along the range of the parameter, also with ``how="MLE"``, and in
+  ``CopulaRegression`` where the dependence has no covariates (``Z_dependence``). Estimates
+  can change, only to likelier ones: fit again if you have a small sample.
 - **What a fit says of itself no longer depends on the size of the weights** (#2471). With
   every weight multiplied by one number the estimates are the same, but a fit with an
   offset, or of a ``BetaGeometric``, ``GeneralizedF``, ``GeneralizedGamma``,
