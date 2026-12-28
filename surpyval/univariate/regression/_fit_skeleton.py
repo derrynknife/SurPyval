@@ -3858,18 +3858,22 @@ def _from_a_level_hazard(
     searched: Callable,
     verdict: SearchVerdict,
     start: npt.NDArray,
+    centring: "Centring | None",
+    bounds: tuple,
 ) -> "tuple[SearchVerdict, npt.NDArray]":
     """:func:`_from_another`, of a Gompertz whose search settled nowhere, from
     next to the exponential law that it contains (:func:`constant_hazard`), or,
     with the baseline held, from where the search ended, its steps in the units
-    of that place. ``maps`` go to the search's scale and back."""
+    of that place. ``maps`` go to the search's scale and back. An answer whose
+    baseline cannot be moved from the centre of the covariates to ``Z = 0``,
+    where the fit would be refused, does not take the place of one that can."""
     if name_of_ours(fitter.dist) != "Gompertz" or not nothing_bounded(
         phi_bounds, data.Z
     ):
         return verdict, start
     transform, natural = maps
     level = constant_hazard(kind, fitter.dist, data, fixed)
-    return _from_another(
+    found, there = _from_another(
         searched,
         lambda params: transform(params)[searched_for],
         natural(verdict.res.x) if level is None else level,
@@ -3877,6 +3881,25 @@ def _from_a_level_hazard(
         start,
         or_higher=True,
     )
+
+    def refused(one: SearchVerdict) -> bool:
+        if centring is None or centring.raw is None:
+            return False
+        raw = centring.raw
+        try:
+            centring.finish(
+                np.asarray(natural(one.res.x), dtype=float),
+                float(one.res.fun),
+                lambda *p: fitter.neg_ll(raw, *p),
+                bounds,
+            )
+        except ValueError:
+            return True
+        return False
+
+    if found is not verdict and refused(found) and not refused(verdict):
+        return verdict, start
+    return found, there
 
 
 #: The most steps of :func:`_by_newton`, in all its rounds: a search that came
@@ -4791,6 +4814,8 @@ def fit_log_linear(
                 searched,
                 verdict,
                 init_t,
+                centring,
+                bounds,
             )
         if direct is None and ridge and init is None and inside is None:
             far = law()
