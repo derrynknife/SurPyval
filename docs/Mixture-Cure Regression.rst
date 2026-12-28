@@ -290,19 +290,19 @@ A small example shows why. Of 40 units on test 14 failed, ever closer
 together, and the test stopped at hour 12 with 26 still running. Are those 26
 units that never fail, or only units whose time had not come? A plain Weibull, in
 which every unit fails in the end, explains them all: failures were coming
-faster and faster when the test stopped. So a cured share adds nothing, the
-best one is 0, and the fit says so rather than give a number:
+faster and faster when the test stopped. So a cured share adds nothing, and the
+best one is 0. The fit says so in a warning: ``lfp_p``, the share that can fail,
+is 1, and the life is the plain Weibull's:
 
 .. jupyter-execute::
+    :stderr:
 
     failed = [2, 4, 6, 7, 8, 9, 9.5, 10, 10.4, 10.8, 11.1, 11.4, 11.7, 11.9]
     x = np.r_[failed, np.full(26, 12.0)]
     c = np.r_[np.zeros(14), np.ones(26)].astype(int)
     nothing = np.zeros((40, 0))  # no covariates
-    try:
-        sp.WeibullMixtureCure.fit(x, nothing, c=c)
-    except ValueError as error:
-        print(error)
+    short = sp.WeibullMixtureCure.fit(x, nothing, c=c)
+    print("share that can fail:", short.params[2])
 
 The check behind that is a sum. Under the best plain fit, take each running
 unit's odds of having failed by its age, :math:`F/S`, and add them up. A
@@ -327,6 +327,7 @@ the failures seen can account for.
     :hide-code:
     :hide-output:
 
+    assert short.params[2] == 1 and short.maximum == "verified"
     assert odds(x, c) > 14 > odds(np.minimum(x, 12.0), c)
     assert model_30.maximum == "verified"
     assert round(model_30.params[2], 2) == 0.35
@@ -364,6 +365,7 @@ at an end of the range errs on the wide side):
 
 .. jupyter-execute::
     :hide-output:
+    :stderr:
 
     x_all = [5, 8, 11, 14, 15, 19, 22, 26, 30, 41]   # every unit failed
     z_all = [0, 1, 0, 1, 1, 0, 1, 0, 1, 0]
