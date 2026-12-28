@@ -566,13 +566,24 @@ class InducedFit:
             + [f"L{a}{b}" for a, b in zip(*self.tril)]
             + ["s"]
         )
+        # The scale and the slopes for the search, which it finds by itself
+        # without them, at 5 to 45 times the likelihoods, and up to 2e-6
+        # short of an end where the readings' noise is small.
+        H, cov = self._hessian(self.theta), None
+        try:
+            np.linalg.cholesky(H)
+            cov = np.linalg.inv(H)
+        except np.linalg.LinAlgError:
+            # (on the edge of the range, where Sigma is singular)
+            pass
         return LikelihoodRegion(
             self.neg_ll,
             self.theta,
             names,
             [(None, None)] * len(names),
             set(),
-            None,
+            cov,
+            neg_ll_grad=self.neg_ll_grad,
         )
 
     def z_se(self, xt: npt.NDArray) -> npt.NDArray:
