@@ -602,6 +602,8 @@ curves with weights were too narrow at late ages: work those out again.
   between 0 and 1, mostly without a warning, or refuse the data; ``method="laplace"`` was
   wrong at the most extreme entries. **Fit again** if units entered long after most others
   had failed. Other fits do not change (#2387).
+- A Bayesian fit that starts from a scale far from the posterior's is no longer refused on
+  some processors with "The posterior's curvature at its peak is not finite".
 - **PyMC models with truncated data.** ``surpyval.pymc.log_likelihood`` could be 0, with a
   slope of 0 or an enormous one, where one unit entered long after the others had failed;
   and a ``Gompertz`` with late entry could have ``nan`` slopes at ordinary parameters. Both
@@ -1000,6 +1002,9 @@ curves with weights were too narrow at late ages: work those out again.
 - Bootstrap bounds on the survival of a degradation model, at a stress where a resample had
   no failures, take that resample at its limit, a survival of 1, and no longer a little
   short of it by an amount that depended on the processor.
+- **Installing SurPyval installs** ``surpyval`` **alone.** The wheel also put the folders
+  ``docs``, ``research``, ``scripts`` and ``stubs`` of the source repository into
+  site-packages, where ``import scripts`` or ``import docs`` found them (#2527).
 
 v0.36 (27 December 2026)
 ------------------------

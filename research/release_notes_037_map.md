@@ -1,6 +1,6 @@
 # The 0.37 notes: old line -> new entry
 
-Old lines are those of docs/changelog.rst at e61bdcf11, late ones those at 02fa6fa66; new entries are counted from the top of the section. OUT: left out, and why.
+Old lines are those of docs/changelog.rst at e61bdcf11, late ones those at 0dfcf0305; new entries are counted from the top of the section. OUT: left out, and why.
 
 | Old line | Old entry | New |
 |---|---|---|
@@ -65,57 +65,57 @@ Old lines are those of docs/changelog.rst at e61bdcf11, late ones those at 02fa6
 | 324 | ``PromotionTime`` refuses data whose failures do not slow do | 37, 49 |
 | 330 | ``PromotionTime`` fits without windows are no longer refused | 49 |
 | 333 | **A** ``NegativeBinomial`` **or** ``BetaGeometric`` **of cou | 5, 37, 50 |
-| 343 | **A text column recoded in a formula is read alike on every  | 1, 91 |
-| 352 | **A regression on truncated data no longer calls its best fi | 92 |
-| 357 | A proportional hazards fit with a link and limits of your ow | 94 |
-| 359 | **Regressions with a Gompertz baseline could be wrong in 0.3 | 1, 73 |
-| 366 | **Copulas on pairs seen in a late or narrow window.** Where  | 1, 117 |
-| 373 | **Two clocks and service ageing: units found failed that ent | 1, 114 |
-| 383 | **Two clocks with a ``k`` of 0: standard errors.** Those of  | 1, 115 |
-| 389 | **Joint models: items still running that have a right trunca | 1, 116 |
-| 395 | **The reason for refusing a regression is true of data seen  | 93 |
-| 402 | Copula fits count a pair far out in the tails of its margins | 1, 117 |
-| 405 | **Copula fits count a censored life inside its own truncatio | 1, 117 |
+| 343 | **A text column recoded in a formula is read alike on every  | 1, 92 |
+| 352 | **A regression on truncated data no longer calls its best fi | 93 |
+| 357 | A proportional hazards fit with a link and limits of your ow | 95 |
+| 359 | **Regressions with a Gompertz baseline could be wrong in 0.3 | 1, 74 |
+| 366 | **Copulas on pairs seen in a late or narrow window.** Where  | 1, 118 |
+| 373 | **Two clocks and service ageing: units found failed that ent | 1, 115 |
+| 383 | **Two clocks with a ``k`` of 0: standard errors.** Those of  | 1, 116 |
+| 389 | **Joint models: items still running that have a right trunca | 1, 117 |
+| 395 | **The reason for refusing a regression is true of data seen  | 94 |
+| 402 | Copula fits count a pair far out in the tails of its margins | 1, 118 |
+| 405 | **Copula fits count a censored life inside its own truncatio | 1, 118 |
 | 412 | **Bayesian fits with a unit that entered late at a steep haz | 1, 69 |
-| 418 | **PyMC models with truncated data.** ``surpyval.pymc.log_lik | 5, 70 |
-| 423 | ``surpyval.torch``: the loss of a ``Gamma`` or ``Generalized | 72 |
-| 427 | **A fit with a** ``Logistic`` **or** ``LogLogistic`` **law a | 83 |
-| 432 | The bounds on ``sf``, ``ff``, ``Hf`` and ``hf`` of a ``Gener | 84 |
-| 439 | ``ParametricCompetingRisks.fit_bayes``: the likelihood of a  | 111 |
-| 443 | **Pivotal bounds after a probability plot that shows the run | 1, 89 |
-| 449 | **A regression whose scale runs off warns again.** Where uni | 92 |
-| 455 | **A case-cohort fit without a best answer says so.** In some | 1, 105 |
-| 463 | Where every unit failed, the warning that a regression has n | 93 |
-| 466 | An accelerated failure time fit with covariates that change  | 93 |
-| 471 | A ``Beta`` with a limited share (``lfp=True``) refused data  | 87 |
-| 473 | **Data next to the edge of having no best fit are fitted.**  | 82 |
-| 483 | ``ParametricPanelMultiState`` (forward clock): ``neg_ll``, a | 112 |
-| 488 | **GammaProcess on very precise readings.** The search stoppe | 1, 121 |
-| 492 | A ``GammaProcess`` with an increment of 0 over a time in whi | 121 |
-| 495 | ``GammaProcess`` and ``WienerProcess`` with one stress can h | 121 |
+| 418 | **PyMC models with truncated data.** ``surpyval.pymc.log_lik | 5, 71 |
+| 423 | ``surpyval.torch``: the loss of a ``Gamma`` or ``Generalized | 73 |
+| 427 | **A fit with a** ``Logistic`` **or** ``LogLogistic`` **law a | 84 |
+| 432 | The bounds on ``sf``, ``ff``, ``Hf`` and ``hf`` of a ``Gener | 85 |
+| 439 | ``ParametricCompetingRisks.fit_bayes``: the likelihood of a  | 112 |
+| 443 | **Pivotal bounds after a probability plot that shows the run | 1, 90 |
+| 449 | **A regression whose scale runs off warns again.** Where uni | 93 |
+| 455 | **A case-cohort fit without a best answer says so.** In some | 1, 106 |
+| 463 | Where every unit failed, the warning that a regression has n | 94 |
+| 466 | An accelerated failure time fit with covariates that change  | 94 |
+| 471 | A ``Beta`` with a limited share (``lfp=True``) refused data  | 88 |
+| 473 | **Data next to the edge of having no best fit are fitted.**  | 83 |
+| 483 | ``ParametricPanelMultiState`` (forward clock): ``neg_ll``, a | 113 |
+| 488 | **GammaProcess on very precise readings.** The search stoppe | 1, 122 |
+| 492 | A ``GammaProcess`` with an increment of 0 over a time in whi | 122 |
+| 495 | ``GammaProcess`` and ``WienerProcess`` with one stress can h | 122 |
 | 497 | Some fits of ``CoxPH`` on intervals, ``IntervalCoxPH`` and ` | 54 |
-| 501 | **Limits of your own on the coefficients of a proportional h | 94 |
-| 507 | **A distribution of your own with the name of one of SurPyva | 95 |
-| 513 | A proportional hazards fit with a link and limits of your ow | 94 |
-| 517 | A service-ageing fit with ``theta`` held and ``p`` free coul | 115 |
+| 501 | **Limits of your own on the coefficients of a proportional h | 95 |
+| 507 | **A distribution of your own with the name of one of SurPyva | 96 |
+| 513 | A proportional hazards fit with a link and limits of your ow | 95 |
+| 517 | A service-ageing fit with ``theta`` held and ``p`` free coul | 116 |
 | 519 | A repair fit that stopped at the lower of two peaks goes to  | 62 |
 | 521 | **A repair fit that ran off says so.** With a Gamma or a Log | 37, 62 |
-| 530 | Growth models of counts from several systems: an interval in | 119 |
+| 530 | Growth models of counts from several systems: an interval in | 120 |
 | 533 | ``InflectionS``: a least-squares fit could miss the closest  | 63 |
-| 536 | ``JelinskiMoranda``: data within rounding of having no best  | 119 |
+| 536 | ``JelinskiMoranda``: data within rounding of having no best  | 120 |
 | 538 | A truncated ``WeibullPH``, ``WeibullAFT`` or ``GumbelPH`` wh | 52 |
 | 540 | ``maximum_exists`` is ``True`` for more regressions on units | 6 |
-| 545 | Where failures are rare in one group alone, or in some mix o | 92 |
-| 548 | Where only the search saw a truncated regression run off, th | 92 |
+| 545 | Where failures are rare in one group alone, or in some mix o | 93 |
+| 548 | Where only the search saw a truncated regression run off, th | 93 |
 | 552 | Where one line explains every row of truncated data, a fit n | OUT: 0.36 does not show it (some 200 fits to small data sets on one line: none) |
 | 555 | A Gompertz fit to data with a ``tr`` is also started from an | 46 |
-| 558 | ``lfp=True`` warns that every share is equally likely where  | 87 |
-| 559 | **Multi-state models fitted to inspections say when a law ha | 112 |
-| 566 | ``ParametricPanelMultiState`` on the forward clock sees a la | 5, 112 |
-| 571 | ``ParametricCompetingRisks`` with left- or interval-censored | 111 |
-| 577 | **Parametric competing risks with failures found in a window | 111 |
-| 581 | Competing risks: ``cif`` of ``ParametricCompetingRisks``, of | 111 |
-| 586 | **Turnbull's bounds were too narrow where units were withdra | 1, 107 |
+| 558 | ``lfp=True`` warns that every share is equally likely where  | 88 |
+| 559 | **Multi-state models fitted to inspections say when a law ha | 113 |
+| 566 | ``ParametricPanelMultiState`` on the forward clock sees a la | 5, 113 |
+| 571 | ``ParametricCompetingRisks`` with left- or interval-censored | 112 |
+| 577 | **Parametric competing risks with failures found in a window | 112 |
+| 581 | Competing risks: ``cif`` of ``ParametricCompetingRisks``, of | 112 |
+| 586 | **Turnbull's bounds were too narrow where units were withdra | 1, 108 |
 | 595 | **A shared frailty fit could stop at the lower of two peaks. | 2, 58 |
 | 599 | A parametric frailty fit that ended at a variance of 0 could | 58 |
 | 603 | **Where every group entered late** (``tl``, ``entry_selects= | 5, 59 |
@@ -127,40 +127,40 @@ Old lines are those of docs/changelog.rst at e61bdcf11, late ones those at 02fa6
 | 633 | Recurrent events that are all at the very end of their own c | 60 |
 | 638 | An inverse Gaussian frailty of recurrent events can come out | 60 |
 | 645 | ``pooled_rate(..., kind="probability", method="MLE")`` refus | 37 |
-| 648 | **A Gompertz is fitted alike in any unit of age.** A ``Frail | 74 |
-| 654 | **The higher of two peaks of a right-truncated Gompertz** is | 74 |
+| 648 | **A Gompertz is fitted alike in any unit of age.** A ``Frail | 75 |
+| 654 | **The higher of two peaks of a right-truncated Gompertz** is | 75 |
 | 657 | **Non-parametric fits say whether they are the most likely c | 23 |
 | 667 | ``maximum_check()`` of a ``Turnbull`` fit with the Kaplan-Me | 23 |
 | 672 | ``DestructiveDegradation`` with a Weibull or LogLogistic res | 37 |
-| 678 | Causes fitted together to inspection intervals (``Parametric | 111 |
+| 678 | Causes fitted together to inspection intervals (``Parametric | 112 |
 | 685 | **A check of the whole parameter space covers regressions on | 19 |
 | 696 | **Whether an additive hazards fit is the best there is** can | 20 |
-| 703 | **An additive hazards fit with late entry could stop at the  | 2, 57, 100 |
+| 703 | **An additive hazards fit with late entry could stop at the  | 2, 57, 101 |
 | 710 | ``AcceleratedLife`` with ``Linear`` or ``GeneralLinear`` in  | 2, 57 |
-| 714 | ``ExcessHazard`` refuses all the data on which the covariate | 37, 101 |
-| 720 | A regression on truncated data warns where its scale runs of | 92 |
-| 723 | ``ProportionalIntensityNHPP`` with a growth model as its bas | 37, 120 |
+| 714 | ``ExcessHazard`` refuses all the data on which the covariate | 37, 102 |
+| 720 | A regression on truncated data warns where its scale runs of | 93 |
+| 723 | ``ProportionalIntensityNHPP`` with a growth model as its bas | 37, 121 |
 | 729 | A ``Gompertz`` with late entry could report a wrong log-like | 68 |
-| 732 | A ``ProportionalOdds`` fit, plain or with a ``penalizer`` of | 96 |
-| 736 | A penalised ``ProportionalOdds`` fit whose coefficients run  | 96 |
-| 740 | An additive hazards fit with a Rayleigh baseline stopped wit | 100 |
-| 744 | **A unit still running at** ``x`` **with a finite right trun | 90 |
-| 752 | A gauge fit of a gamma process (``GammaProcess.fit(gauge=... | 1, 121 |
-| 756 | ``how="MPS"`` and ``"MSE"`` fit data that were refused for h | 88 |
-| 759 | ``how="MPS"`` with a ``Weibull``, ``LogNormal`` or ``LogLogi | 88 |
-| 763 | ``how="MPS"`` without an offset, and ``how="MSE"``, warn whe | 88 |
-| 766 | ``how="MPP"`` with an offset looks over every offset: it tak | 88 |
-| 768 | ``how="MPP"`` with ``on_d_is_0=True`` and failures at one ag | 88 |
-| 771 | ``BuckleyJames`` says ``converged=True`` only where its coef | 106 |
-| 776 | Proportional hazards, proportional odds and parametric frail | 97 |
-| 781 | A ``LogNormalPO`` with a covariate far from 0, such as a yea | 97 |
-| 783 | A regression whose baseline runs off no longer names, in its | 93 |
-| 786 | Bootstrap bounds on the survival of a degradation model, at  | 123 |
+| 732 | A ``ProportionalOdds`` fit, plain or with a ``penalizer`` of | 97 |
+| 736 | A penalised ``ProportionalOdds`` fit whose coefficients run  | 97 |
+| 740 | An additive hazards fit with a Rayleigh baseline stopped wit | 101 |
+| 744 | **A unit still running at** ``x`` **with a finite right trun | 91 |
+| 752 | A gauge fit of a gamma process (``GammaProcess.fit(gauge=... | 1, 122 |
+| 756 | ``how="MPS"`` and ``"MSE"`` fit data that were refused for h | 89 |
+| 759 | ``how="MPS"`` with a ``Weibull``, ``LogNormal`` or ``LogLogi | 89 |
+| 763 | ``how="MPS"`` without an offset, and ``how="MSE"``, warn whe | 89 |
+| 766 | ``how="MPP"`` with an offset looks over every offset: it tak | 89 |
+| 768 | ``how="MPP"`` with ``on_d_is_0=True`` and failures at one ag | 89 |
+| 771 | ``BuckleyJames`` says ``converged=True`` only where its coef | 107 |
+| 776 | Proportional hazards, proportional odds and parametric frail | 98 |
+| 781 | A ``LogNormalPO`` with a covariate far from 0, such as a yea | 98 |
+| 783 | A regression whose baseline runs off no longer names, in its | 94 |
+| 786 | Bootstrap bounds on the survival of a degradation model, at  | 124 |
 | 789 | **Rows that say nothing about the life stay in the data and  | 2, 66 |
 | 801 | **A unit still running at age 0 no longer spoils a fit**: it | 66 |
-| 806 | A ``Poisson`` of counts that are all 0 is fitted with ``mu`` | 85 |
-| 811 | A weighted ``NegativeBinomial`` is compared with a Poisson f | 86 |
-| 816 | ``Turnbull.fit`` with ``turnbull_estimator="Kaplan-Meier"``  | 110 |
+| 806 | A ``Poisson`` of counts that are all 0 is fitted with ``mu`` | 86 |
+| 811 | A weighted ``NegativeBinomial`` is compared with a Poisson f | 87 |
+| 816 | ``Turnbull.fit`` with ``turnbull_estimator="Kaplan-Meier"``  | 111 |
 | 823 | **A** ``Normal``, ``LogNormal``, ``Logistic`` **or** ``LogLo | 46 |
 | 829 | **A unit that entered late at a steep hazard no longer ruins | 1, 67 |
 | 837 | **An Exponential or a Rayleigh in proportional hazards or ac | 52 |
@@ -168,7 +168,7 @@ Old lines are those of docs/changelog.rst at e61bdcf11, late ones those at 02fa6
 | 847 | **A regression on truncated data no longer says "No finite m | 53 |
 | 857 | Where a fit leaves a lower peak in this way, the peak is kep | 52 |
 
-The entries that came or changed since, at 02fa6fa66:
+The entries that came or changed since, at 0dfcf0305:
 
 | Line | Entry | New |
 |---|---|---|
@@ -205,57 +205,59 @@ The entries that came or changed since, at 02fa6fa66:
 | 513 | The bootstrap and BCa bounds of the discrete-time models (`` | 65 |
 | 518 | Likelihood-ratio bounds of the discrete-time models are quic | 65 |
 | 521 | The cumulative incidence of parametric competing risks (``ci | 65 |
-| 528 | A likelihood-ratio bound on an incidence of ``DiscreteTimeCo | 80 |
-| 532 | **Too few units for the weights are said to be too few.** Wi | 1, 34 |
-| 539 | **Only the standard errors that rest on a single unit are lo | 34 |
-| 545 | **A parametric model's mean now reflects its current paramet | 79 |
-| 623 | **PyMC models with truncated data.** ``surpyval.pymc.log_lik | 70 |
-| 630 | **PyMC models of a** ``GeneralizedGamma`` **are many times f | 71 |
-| 636 | ``surpyval.pymc``: the likelihood of a ``Gamma`` or ``Genera | 72 |
-| 639 | **PyMC 5: a Gamma with units still running or found failed.* | 1, 71 |
-| 643 | ``surpyval.pymc``: a unit still running at age 0, which says | 71 |
-| 645 | **PyMC models sampled with JAX** (``nuts_sampler="numpyro"`` | 1, 71 |
-| 648 | ``surpyval.torch``: the loss of a ``Gamma`` or ``Generalized | 72 |
-| 713 | **GammaProcess on very precise readings.** The search stoppe | 121 |
-| 783 | **A Gompertz fit could say "no finite maximum" though a bett | 75 |
-| 791 | An additive hazards fit could stop on its way where a rate c | 75 |
-| 801 | **Panel fits on few units, with a way back, that ran off.**  | 113 |
-| 805 | ``PanelMultiState`` and ``PanelMultiStateRegression`` on a f | 113 |
-| 808 | **A wrong likelihood where a move and its way back are both  | 113 |
-| 812 | **A wrong likelihood where a law rises next to time 0.** The | 112 |
-| 815 | **A panel fit that is in doubt is searched from more starts* | 112 |
-| 819 | ``ParametricPanelMultiState`` on the forward clock sees a la | 5, 112 |
-| 826 | ``ParametricCompetingRisks`` with left- or interval-censored | 111 |
-| 833 | ``ParametricCompetingRisksRegression`` with left- or interva | 111 |
-| 873 | A frailty fit with late entry could stop with "The fit did n | 99 |
-| 1030 | **A copula fit could stop at the lower of two answers** on s | 1, 118 |
-| 1038 | **What a fit says of itself no longer depends on the size of | 78 |
-| 1043 | ``how="MPP"`` with an offset looks over every offset: it tak | 88 |
-| 1137 | **A proportional odds model with a covariate far from 0**, s | 98 |
-| 1145 | ``ParametricCompetingRisksRegression`` with left-censored or | 111 |
-| 1147 | ``Turnbull`` says in more cases that its curve is not the on | 108 |
-| 1153 | A regression without a finite maximum names, in its warning, | 93 |
-| 1159 | The bounds of an ``IntervalCoxPH`` fitted to few failures (` | 104 |
-| 1162 | A fit by ``how="MSE"`` or ``how="MPS"`` with ``offset=True`` | 88 |
-| 1167 | The likelihood-ratio bounds of a ``PromotionTime`` model, an | 80 |
-| 1172 | A likelihood-ratio bound of a truncated fit with three or mo | 80 |
-| 1175 | ``PromotionTime(Weibull)``: the likelihood-ratio interval on | 80 |
-| 1179 | A Wald bound of an additive hazards model whose failure rate | 80 |
-| 1181 | A model saved with ``to_dict(with_data=True)`` and read back | 79 |
-| 1184 | ``Gamma`` and ``GammaAFT`` are right where a rate times an a | 77 |
-| 1189 | The lower likelihood-ratio bound on ``lfp_p``, of a fit with | 80 |
-| 1192 | Bounds of a weighted ``AalenAdditive`` are wider at late age | 1, 103 |
-| 1200 | **Survival curves with weights have wide enough bounds at la | 1, 103 |
-| 1207 | **A weighted Kaplan-Meier is 0 where nobody is left.** At a  | 103 |
-| 1212 | ``CompetingRisks.df`` **is the chance of failing at each age | 109 |
-| 1217 | **Bounds of a weighted Cox model's curves are right, and do  | 1, 102 |
-| 1227 | **A bootstrap that can draw one resample only gives no bound | 81 |
-| 1235 | A ``GeneralizedRenewal`` or ``ARA`` fit of data in which an  | 61 |
-| 1240 | ``DestructiveDegradation`` with a Weibull, LogLogistic, Gamm | 122 |
-| 1246 | The fit of such a response could depend on the unit of the m | 1, 122 |
-| 1250 | A Gamma or InverseGaussian response of a ``DestructiveDegrad | 1, 122 |
-| 1253 | **A limited share** (``lfp=True``) **on units only found fai | 1, 5, 37, 76 |
-| 1263 | A fit with a parameter between two limits that is best on on | 40 |
+| 528 | **Installing SurPyval installs** ``surpyval`` **alone.** The | 125 |
+| 531 | A likelihood-ratio bound on an incidence of ``DiscreteTimeCo | 81 |
+| 535 | **Too few units for the weights are said to be too few.** Wi | 1, 34 |
+| 542 | **Only the standard errors that rest on a single unit are lo | 34 |
+| 548 | **A parametric model's mean now reflects its current paramet | 80 |
+| 626 | **PyMC models with truncated data.** ``surpyval.pymc.log_lik | 71 |
+| 633 | **PyMC models of a** ``GeneralizedGamma`` **are many times f | 72 |
+| 639 | ``surpyval.pymc``: the likelihood of a ``Gamma`` or ``Genera | 73 |
+| 642 | **PyMC 5: a Gamma with units still running or found failed.* | 1, 72 |
+| 646 | ``surpyval.pymc``: a unit still running at age 0, which says | 72 |
+| 648 | **PyMC models sampled with JAX** (``nuts_sampler="numpyro"`` | 1, 72 |
+| 651 | ``surpyval.torch``: the loss of a ``Gamma`` or ``Generalized | 73 |
+| 716 | **GammaProcess on very precise readings.** The search stoppe | 122 |
+| 786 | **A Gompertz fit could say "no finite maximum" though a bett | 76 |
+| 794 | An additive hazards fit could stop on its way where a rate c | 76 |
+| 804 | **Panel fits on few units, with a way back, that ran off.**  | 114 |
+| 808 | ``PanelMultiState`` and ``PanelMultiStateRegression`` on a f | 114 |
+| 811 | **A wrong likelihood where a move and its way back are both  | 114 |
+| 815 | **A wrong likelihood where a law rises next to time 0.** The | 113 |
+| 818 | **A panel fit that is in doubt is searched from more starts* | 113 |
+| 822 | ``ParametricPanelMultiState`` on the forward clock sees a la | 5, 113 |
+| 829 | ``ParametricCompetingRisks`` with left- or interval-censored | 112 |
+| 836 | ``ParametricCompetingRisksRegression`` with left- or interva | 112 |
+| 876 | A frailty fit with late entry could stop with "The fit did n | 100 |
+| 1033 | **A copula fit could stop at the lower of two answers** on s | 1, 119 |
+| 1041 | **What a fit says of itself no longer depends on the size of | 79 |
+| 1046 | ``how="MPP"`` with an offset looks over every offset: it tak | 89 |
+| 1140 | **A proportional odds model with a covariate far from 0**, s | 99 |
+| 1148 | ``ParametricCompetingRisksRegression`` with left-censored or | 112 |
+| 1150 | ``Turnbull`` says in more cases that its curve is not the on | 109 |
+| 1156 | A regression without a finite maximum names, in its warning, | 94 |
+| 1162 | The bounds of an ``IntervalCoxPH`` fitted to few failures (` | 105 |
+| 1165 | A fit by ``how="MSE"`` or ``how="MPS"`` with ``offset=True`` | 89 |
+| 1170 | The likelihood-ratio bounds of a ``PromotionTime`` model, an | 81 |
+| 1175 | A likelihood-ratio bound of a truncated fit with three or mo | 81 |
+| 1178 | ``PromotionTime(Weibull)``: the likelihood-ratio interval on | 81 |
+| 1182 | A Wald bound of an additive hazards model whose failure rate | 81 |
+| 1184 | A model saved with ``to_dict(with_data=True)`` and read back | 80 |
+| 1187 | ``Gamma`` and ``GammaAFT`` are right where a rate times an a | 78 |
+| 1192 | A Bayesian fit that starts from a scale far from the posteri | 70 |
+| 1196 | The lower likelihood-ratio bound on ``lfp_p``, of a fit with | 81 |
+| 1199 | Bounds of a weighted ``AalenAdditive`` are wider at late age | 1, 104 |
+| 1207 | **Survival curves with weights have wide enough bounds at la | 1, 104 |
+| 1214 | **A weighted Kaplan-Meier is 0 where nobody is left.** At a  | 104 |
+| 1219 | ``CompetingRisks.df`` **is the chance of failing at each age | 110 |
+| 1224 | **Bounds of a weighted Cox model's curves are right, and do  | 1, 103 |
+| 1234 | **A bootstrap that can draw one resample only gives no bound | 82 |
+| 1242 | A ``GeneralizedRenewal`` or ``ARA`` fit of data in which an  | 61 |
+| 1247 | ``DestructiveDegradation`` with a Weibull, LogLogistic, Gamm | 123 |
+| 1253 | The fit of such a response could depend on the unit of the m | 1, 123 |
+| 1257 | A Gamma or InverseGaussian response of a ``DestructiveDegrad | 1, 123 |
+| 1260 | **A limited share** (``lfp=True``) **on units only found fai | 1, 5, 37, 77 |
+| 1270 | A fit with a parameter between two limits that is best on on | 40 |
 
 ## New entries
 
@@ -328,57 +330,59 @@ The entries that came or changed since, at 02fa6fa66:
 67. Fixed: **A unit that entered late at a steep hazard no longer ruins a fit.** 
 68. Fixed: A ``Gompertz`` with late entry could report a wrong log-likelihood at 
 69. Fixed: **Bayesian fits with a unit that entered late at a steep hazard, or wa
-70. Fixed: **PyMC models with truncated data.** ``surpyval.pymc.log_likelihood`` 
-71. Fixed: **More of PyMC.**
-72. Fixed: ``surpyval.torch`` and ``surpyval.pymc``: the likelihood of a ``Gamma`
-73. Fixed: **Regressions with a Gompertz baseline could be wrong in 0.36 on data 
-74. Fixed: **A Gompertz is fitted alike in any unit of age.** A ``Frailty(Gompert
-75. Fixed: **A Gompertz fit could say "no finite maximum" though a better answer 
-76. Fixed: **A limited share** (``lfp=True``) **on units only found failed or sti
-77. Fixed: ``Gamma`` and ``GammaAFT`` are right where a rate times an age is too 
-78. Fixed: **What a fit says of itself no longer depends on the size of the weigh
-79. Fixed: **A parametric model's** ``mean()`` **is that of its current parameter
-80. Fixed: **Bounds that stopped short or had no end.**
-81. Fixed: **A bootstrap that can draw one resample only gives no bound.** On two
-82. Fixed: **Data next to the edge of having no best fit are fitted.** Whether da
-83. Fixed: **A** ``Logistic`` **or** ``LogLogistic`` **fit with an age at the ver
-84. Fixed: The bounds on ``sf``, ``ff``, ``Hf`` and ``hf`` of a ``GeneralizedGamm
-85. Fixed: A ``Poisson`` of counts that are all 0 is fitted with ``mu`` = 0, and 
-86. Fixed: A weighted ``NegativeBinomial`` is compared with a Poisson fitted with
-87. Fixed: With ``lfp=True`` a ``Beta`` refused data in which a unit failed in a 
-88. Fixed: **Fits by other methods than likelihood.**
-89. Fixed: **Pivotal bounds after a probability plot that shows the running units
-90. Fixed: **A unit still running at** ``x`` **with a finite right truncation** `
-91. Fixed: **A text column recoded in a formula is read alike on every pandas.** 
-92. Fixed: **What a regression on truncated data says of itself is right more oft
-93. Fixed: **The reasons that a regression gives are true of its data.** A refusa
-94. Fixed: **Limits of your own on the coefficients of a proportional hazards fit
-95. Fixed: **A distribution of your own with the name of one of SurPyval's** (a s
-96. Fixed: A ``ProportionalOdds`` fit whose coefficients run away, plain or with 
-97. Fixed: Proportional hazards, proportional odds and parametric frailty fits wh
-98. Fixed: **A proportional odds model with a covariate far from 0**, so far that
-99. Fixed: A frailty fit with late entry could stop with "The fit did not converg
-100. Fixed: Additive hazards: a fit with a Rayleigh baseline stopped with a ``Zero
-101. Fixed: ``ExcessHazard`` fits data without events, with an excess hazard of 0;
-102. Fixed: **Bounds of a weighted Cox model's curves are right, and do not depend
-103. Fixed: **Curves with weights have wide enough bounds at late ages.** With ``w
-104. Fixed: The bounds of an ``IntervalCoxPH`` fitted to few failures (``cb``, by 
-105. Fixed: **A case-cohort fit without a best answer says so.** In some small sam
-106. Fixed: ``BuckleyJames`` says ``converged=True`` only where its coefficients s
-107. Fixed: **Turnbull's bounds were too narrow where units were withdrawn early**
-108. Fixed: ``Turnbull`` says in more cases that its curve is not the only best on
-109. Fixed: ``CompetingRisks.df`` **is the chance of failing at each age.** It mul
-110. Fixed: ``Turnbull.fit`` with ``turnbull_estimator="Kaplan-Meier"`` no longer 
-111. Fixed: **ParametricCompetingRisks and its regression.**
-112. Fixed: **Multi-state models fitted to inspections.** ``PanelMultiState`` is f
-113. Fixed: **Panel fits on few units, with a way back, that ran off.** ``Parametr
-114. Fixed: **Two clocks and service ageing: units found failed that entered late.
-115. Fixed: **Two clocks with a** ``k`` **of 0:** the standard errors of an ``Expo
-116. Fixed: **Joint models: items still running that have a right truncation.** ``
-117. Fixed: **Copulas on pairs seen through windows.**
-118. Fixed: **A copula fit could stop at the lower of two answers** on small sampl
-119. Fixed: Growth models of counts from several systems: an interval in which not
-120. Fixed: A ``ProportionalIntensityNHPP`` with a growth model as its baseline th
-121. Fixed: **GammaProcess.**
-122. Fixed: **DestructiveDegradation.** With a Weibull, LogLogistic, Gamma or Inve
-123. Fixed: Bootstrap bounds on the survival of a degradation model, at a stress w
+70. Fixed: A Bayesian fit that starts from a scale far from the posterior's is no
+71. Fixed: **PyMC models with truncated data.** ``surpyval.pymc.log_likelihood`` 
+72. Fixed: **More of PyMC.**
+73. Fixed: ``surpyval.torch`` and ``surpyval.pymc``: the likelihood of a ``Gamma`
+74. Fixed: **Regressions with a Gompertz baseline could be wrong in 0.36 on data 
+75. Fixed: **A Gompertz is fitted alike in any unit of age.** A ``Frailty(Gompert
+76. Fixed: **A Gompertz fit could say "no finite maximum" though a better answer 
+77. Fixed: **A limited share** (``lfp=True``) **on units only found failed or sti
+78. Fixed: ``Gamma`` and ``GammaAFT`` are right where a rate times an age is too 
+79. Fixed: **What a fit says of itself no longer depends on the size of the weigh
+80. Fixed: **A parametric model's** ``mean()`` **is that of its current parameter
+81. Fixed: **Bounds that stopped short or had no end.**
+82. Fixed: **A bootstrap that can draw one resample only gives no bound.** On two
+83. Fixed: **Data next to the edge of having no best fit are fitted.** Whether da
+84. Fixed: **A** ``Logistic`` **or** ``LogLogistic`` **fit with an age at the ver
+85. Fixed: The bounds on ``sf``, ``ff``, ``Hf`` and ``hf`` of a ``GeneralizedGamm
+86. Fixed: A ``Poisson`` of counts that are all 0 is fitted with ``mu`` = 0, and 
+87. Fixed: A weighted ``NegativeBinomial`` is compared with a Poisson fitted with
+88. Fixed: With ``lfp=True`` a ``Beta`` refused data in which a unit failed in a 
+89. Fixed: **Fits by other methods than likelihood.**
+90. Fixed: **Pivotal bounds after a probability plot that shows the running units
+91. Fixed: **A unit still running at** ``x`` **with a finite right truncation** `
+92. Fixed: **A text column recoded in a formula is read alike on every pandas.** 
+93. Fixed: **What a regression on truncated data says of itself is right more oft
+94. Fixed: **The reasons that a regression gives are true of its data.** A refusa
+95. Fixed: **Limits of your own on the coefficients of a proportional hazards fit
+96. Fixed: **A distribution of your own with the name of one of SurPyval's** (a s
+97. Fixed: A ``ProportionalOdds`` fit whose coefficients run away, plain or with 
+98. Fixed: Proportional hazards, proportional odds and parametric frailty fits wh
+99. Fixed: **A proportional odds model with a covariate far from 0**, so far that
+100. Fixed: A frailty fit with late entry could stop with "The fit did not converg
+101. Fixed: Additive hazards: a fit with a Rayleigh baseline stopped with a ``Zero
+102. Fixed: ``ExcessHazard`` fits data without events, with an excess hazard of 0;
+103. Fixed: **Bounds of a weighted Cox model's curves are right, and do not depend
+104. Fixed: **Curves with weights have wide enough bounds at late ages.** With ``w
+105. Fixed: The bounds of an ``IntervalCoxPH`` fitted to few failures (``cb``, by 
+106. Fixed: **A case-cohort fit without a best answer says so.** In some small sam
+107. Fixed: ``BuckleyJames`` says ``converged=True`` only where its coefficients s
+108. Fixed: **Turnbull's bounds were too narrow where units were withdrawn early**
+109. Fixed: ``Turnbull`` says in more cases that its curve is not the only best on
+110. Fixed: ``CompetingRisks.df`` **is the chance of failing at each age.** It mul
+111. Fixed: ``Turnbull.fit`` with ``turnbull_estimator="Kaplan-Meier"`` no longer 
+112. Fixed: **ParametricCompetingRisks and its regression.**
+113. Fixed: **Multi-state models fitted to inspections.** ``PanelMultiState`` is f
+114. Fixed: **Panel fits on few units, with a way back, that ran off.** ``Parametr
+115. Fixed: **Two clocks and service ageing: units found failed that entered late.
+116. Fixed: **Two clocks with a** ``k`` **of 0:** the standard errors of an ``Expo
+117. Fixed: **Joint models: items still running that have a right truncation.** ``
+118. Fixed: **Copulas on pairs seen through windows.**
+119. Fixed: **A copula fit could stop at the lower of two answers** on small sampl
+120. Fixed: Growth models of counts from several systems: an interval in which not
+121. Fixed: A ``ProportionalIntensityNHPP`` with a growth model as its baseline th
+122. Fixed: **GammaProcess.**
+123. Fixed: **DestructiveDegradation.** With a Weibull, LogLogistic, Gamma or Inve
+124. Fixed: Bootstrap bounds on the survival of a degradation model, at a stress w
+125. Fixed: **Installing SurPyval installs** ``surpyval`` **alone.** The wheel als
