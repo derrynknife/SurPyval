@@ -53,6 +53,7 @@ from surpyval.serialisation import (
 from surpyval.univariate.competing_risks._alone import (
     ADVICE,
     at_a_limit,
+    can_run_off,
     gathered,
 )
 from surpyval.univariate.competing_risks._assembly import (
@@ -2973,11 +2974,14 @@ class ParametricCompetingRisks(
             return bool(gathered(laws, causes, *rows_seen))
 
         def refused(theta: npt.NDArray) -> bool:
-            # (what ``searched`` refuses, wherever the search goes on to)
-            return (
-                bool(doubts)
-                and not fitted_anyway()
-                and at_one_age(joint.split(theta, data.sizes))
+            # (what ``searched`` refuses, wherever the search goes on to: with
+            # a law of a location and a slope, or near the most that there
+            # is, ``settled`` can yet tell of the fit as having run off)
+            if not doubts or fitted_anyway() or can_run_off(dists):
+                return False
+            params = joint.split(theta, data.sizes)
+            return at_one_age(params) and not at_a_limit(
+                *rows_seen, begins, float(joint.neg_ll(theta, data))
             )
 
         def came_to(fit: joint.JointFit) -> str:

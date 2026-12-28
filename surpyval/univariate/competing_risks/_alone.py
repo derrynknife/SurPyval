@@ -390,6 +390,13 @@ def gathered(
     return found
 
 
+def can_run_off(dists: list) -> bool:
+    """Whether a law of one of the families can be seen to have run off to an
+    age, or to the start or never (:func:`runs_off_to`,
+    :func:`at_once_or_never`): one of a location and a slope."""
+    return any(own_name(dist) in _SCALES for dist in dists)
+
+
 def runs_off_to(
     dists: list,
     params: list,

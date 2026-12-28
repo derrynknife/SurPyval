@@ -260,3 +260,22 @@ def test_the_last_digits_do_not_decide_between_a_fit_and_a_refusal(
     shares = np.array([5 / 17, 12 / 17, 5 / 11, 6 / 11])
     most = np.sum([5, 12, 5, 6] * np.log(shares))
     assert model.neg_ll() == pytest.approx(-most, abs=1e-5)
+
+
+def test_a_search_is_not_left_where_another_cause_can_be_told_of():
+    # Cause a's law gathers inside its window, at which the second search was
+    # left and the data refused: but it goes on to where cause b's law is
+    # seen to run off, to a failure at the start or never.
+    x = [[0.9068238662067418] * 2, [0.6086160585993281] * 2]
+    x += [[1.4395822975544713] * 2, [0.0, 1.0], [1.0, 2.0]]
+    with pytest.warns(UserWarning, match="No finite maximum.*cause 'b'"):
+        model = sp.ParametricCompetingRisks.fit(
+            0.001 * np.array(x),
+            [NONE, NONE, NONE, "b", "a"],
+            c=[1] * 3 + [2] * 2,
+        )
+    assert model.maximum == "no finite maximum"
+    # On its way to the limit, never there: one in five fails from b at the
+    # start, and the other four outlive every age but the last.
+    limit = -np.log(0.2 * 0.8**4)
+    assert limit < model.neg_ll() < limit + 0.01
