@@ -53,6 +53,7 @@ from dataclasses import dataclass
 import numpy as np
 import numpy.typing as npt
 from scipy.linalg import expm
+from scipy.special import gamma, gammainc
 
 from surpyval.multistate._core import with_diagonal
 from surpyval.multistate._hazards import is_signed, refuse_undefined
@@ -162,6 +163,113 @@ def exponential(omega: npt.NDArray) -> npt.NDArray:
     return out
 
 
+def _of_two_states(
+    omega: npt.NDArray, frm: npt.NDArray, to: npt.NDArray
+) -> npt.NDArray:
+    r""":func:`exponential` of the matrices of a model of three states of which
+    one is never left, in closed form.
+
+    With the rates :math:`a` (``i`` to ``j``) and :math:`b` (back), and
+    :math:`p` and :math:`q` (from ``i`` and ``j`` to the end), the block of the
+    two states is
+
+    .. math::
+
+        B = \begin{pmatrix} -(a + p) & a \\ b & -(b + q) \end{pmatrix},
+        \qquad x = \frac{(b + q) - (a + p)}{2}, \quad R = \sqrt{x^2 + ab}.
+
+    Its eigenvalues are :math:`-m \pm R` with :math:`m` the mean of
+    :math:`a + p` and :math:`b + q`: the slow and the fast rate of leaving,
+    :math:`u = m - R` and :math:`v = m + R`, whose product is
+    :math:`\det B = aq + p(b + q)`, so that :math:`u = \det B / v` without a
+    difference. By Sylvester's formula, for any function :math:`f`,
+
+    .. math::
+
+        f(B) = \frac{1}{2R} \begin{pmatrix}
+        (R + x) f(-u) + (R - x) f(-v) & a \, (f(-u) - f(-v)) \\
+        b \, (f(-u) - f(-v)) & (R - x) f(-u) + (R + x) f(-v)
+        \end{pmatrix}
+
+    with :math:`(R + x)(R - x) = ab`, which gives the smaller of the two. The
+    chances of the two states are this with :math:`f = \exp`, and those of the
+    end are :math:`\varphi(B) (p, q)^T` with
+    :math:`\varphi(z) = (e^z - 1) / z = \int_0^1 e^{zs} ds`. All terms are
+    positive: each element is right to rounding at any size of the rates,
+    without a scaling and its squarings (up to a hundred where a hazard runs
+    off, most of the time of such a fit).
+
+    The two divided differences are not taken as such: that of the exponential
+    is :math:`e^{-u} (1 - e^{-2R}) / 2R` (``expm1``), and that of
+    :math:`\varphi` where the rates are close is the series in :math:`R` of
+    :math:`\int_0^1 s e^{-ms} \sinh(Rs) / (Rs) \, ds`.
+
+    A matrix of another model, a small one, and one with an element below 0
+    off its diagonal (of the commutator) are left to :func:`exponential`."""
+    k = omega.shape[-1]
+    ends = np.setdiff1d(np.arange(k), frm)
+    if k != 3 or ends.size != 1:
+        return exponential(omega)
+    o = int(ends[0])
+    i, j = (int(s) for s in np.delete(np.arange(k), o))
+    a, b, p, q = omega[:, i, j], omega[:, j, i], omega[:, i, o], omega[:, j, o]
+    with np.errstate(invalid="ignore", over="ignore"):
+        x = 0.5 * ((b + q) - (a + p))
+        both = np.sqrt(np.abs(a)) * np.sqrt(np.abs(b))
+        R = np.hypot(x, both)
+        m = 0.5 * ((a + p) + (b + q))
+        here = (np.minimum(np.minimum(a, b), np.minimum(p, q)) >= 0.0) & (
+            m > _SERIES
+        )
+        here &= np.isfinite(m + R)
+    if not here.all():
+        out = np.empty(omega.shape)
+        out[~here] = exponential(omega[~here])
+        if here.any():
+            out[here] = _of_two_states(omega[here], frm, to)
+        return out
+    v = m + R
+    u = a * (q / v) + p * ((b + q) / v)
+    # (R + x and R - x over 2 R, of which one is a difference; halves where
+    # both are 0, and the two rates one)
+    apart = np.where(R > 0, 2.0 * R, 1.0)
+    large = np.where(R > 0, (R + np.abs(x)) / apart, 0.5)
+    small = np.where(
+        R > 0,
+        (both / np.where(R > 0, R + np.abs(x), 1.0)) * (both / apart),
+        0.5,
+    )
+    up, down = np.where(x >= 0, large, small), np.where(x >= 0, small, large)
+    e1, e2 = np.exp(-u), np.exp(-v)
+    f1 = np.where(u > 0, -np.expm1(-u) / np.where(u > 0, u, 1.0), 1.0)
+    f2 = -np.expm1(-v) / v
+    exp_apart = np.where(R > 0, -e1 * np.expm1(-2.0 * R) / apart, e1)
+    phi_apart = np.where(R > 0, (f1 - f2) / apart, 0.0)
+    near = R < _NEAR
+    if near.any():
+        phi_apart[near] = _moment(1, m[near]) + _moment(3, m[near]) * (
+            R[near] ** 2 / 6.0
+        )
+    P = np.zeros(omega.shape)
+    P[:, o, o] = 1.0
+    P[:, i, i] = e1 * up + e2 * down
+    P[:, j, j] = e1 * down + e2 * up
+    P[:, i, j], P[:, j, i] = a * exp_apart, b * exp_apart
+    P[:, i, o] = (f1 * up + f2 * down) * p + a * phi_apart * q
+    P[:, j, o] = (f1 * down + f2 * up) * q + b * phi_apart * p
+    return P
+
+
+#: Half the difference of two rates below which their divided difference is
+#: taken by its series: two terms, the next of which is under R^4 / 120.
+_NEAR = 1e-3
+
+
+def _moment(k: int, m: npt.NDArray) -> npt.NDArray:
+    r""":math:`\int_0^1 s^k e^{-ms} ds`, by the incomplete gamma function."""
+    return gamma(k + 1) * gammainc(k + 1, m) / m ** (k + 1)
+
+
 Hazards = Callable[[npt.NDArray, bool], npt.NDArray]
 #: The most that the commutator of a step may take from the rates out of a
 #: state: what its "probabilities" can be above 1, relative. On a grid
@@ -256,6 +364,8 @@ def _step_values(
         held = np.flatnonzero(~(most <= _MOST_BELOW))
         comm[held] *= (_MOST_BELOW / most[held])[:, None, None]
     comm[~(off <= _LOST)] = 0.0
+    if fitting:
+        return _of_two_states(omega + comm, frm, to)
     return exponential(omega + comm)
 
 

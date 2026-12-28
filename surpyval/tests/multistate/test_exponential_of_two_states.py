@@ -1,0 +1,122 @@
+"""The closed form of a panel likelihood's step (``_forward._of_two_states``)
+in a model of three states of which one is never left, against the matrix
+exponential in 120 digits."""
+
+import numpy as np
+import pytest
+
+from surpyval.multistate import _forward
+
+MOVES = ((0, 1), (1, 0), (0, 2), (1, 2))
+FROM, TO = np.array(MOVES).T
+
+
+def generators(rates):
+    out = np.zeros((rates.shape[1], 3, 3))
+    for (g, h), rate in zip(MOVES, rates):
+        out[:, g, h] = rate
+    out[:, range(3), range(3)] = -out.sum(axis=-1)
+    return out
+
+
+def in_120_digits(omega):
+    mp = pytest.importorskip("mpmath").mp.clone()
+    mp.dps = 120
+    A = mp.matrix(3, 3)
+    for g in range(3):
+        for h in range(3):
+            if g != h:
+                A[g, h] = mp.mpf(float(omega[g, h]))
+                A[g, g] -= A[g, h]
+    norm = max(1, *(-4 * A[g, g] for g in range(3)))
+    halvings = int(mp.ceil(mp.log(norm, 2)))
+    P = mp.expm(A / mp.mpf(2) ** halvings)
+    for _ in range(halvings):
+        P = P * P
+    return np.array(P.tolist(), dtype=float)
+
+
+def drawn(kind):
+    rng = np.random.default_rng(5)
+    rates = 10.0 ** rng.uniform(-9, 2, (4, 12))
+    a, b, p, q = rates
+    if isinstance(kind, int):
+        rates *= 10.0 ** rng.uniform(0, kind, (4, 12))
+    elif kind == "one way":
+        b[:] = 0.0
+    elif kind == "no way to the end":
+        p[:] = q[:] = 0.0
+    elif kind == "one rate twice":
+        b[:], q[:] = 0.0, a + p
+    else:
+        a[:], p[:] = 10.0 ** rng.uniform(-1, 1.5, (2, 12))
+        b[:] = a * kind**2
+        q[:] = (a + p) * (1 + kind * rng.uniform(-1, 1, 12)) - b
+    return generators(rates)
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [0, 6, 15, 27, "one way", "no way to the end", "one rate twice"]
+    # (rates close to one another, on both sides of where the series begins)
+    + [1e-2, 1e-3, 1e-4, 1e-7, 1e-11, 1e-15],
+)
+def test_right_in_every_digit(kind):
+    omega = drawn(kind)
+    P = _forward._of_two_states(omega, FROM, TO)
+    exact = np.array([in_120_digits(one) for one in omega])
+    seen = exact > 1e-250
+    np.testing.assert_allclose(P[seen], exact[seen], rtol=1e-11)
+    np.testing.assert_allclose(P[~seen], 0.0, atol=1e-249)
+
+
+@pytest.mark.parametrize(
+    "omega, frm, to",
+    [
+        # (an element below 0, of the commutator)
+        (generators(np.array([[3.0], [-0.01], [1.0], [2.0]])), FROM, TO),
+        # (small ones)
+        (generators(np.full((4, 1), 0.01)), FROM, TO),
+        # (no state that is never left)
+        (
+            np.array([[[-2.0, 2.0, 0.0], [0.0, -3.0, 3.0], [1.0, 0.0, -1.0]]]),
+            np.array([0, 1, 2]),
+            np.array([1, 2, 0]),
+        ),
+    ],
+)
+def test_the_others_are_left_to_the_general_one(omega, frm, to):
+    np.testing.assert_array_equal(
+        _forward._of_two_states(omega, frm, to), _forward.exponential(omega)
+    )
+
+
+def test_states_in_any_order():
+    """The state that is never left first, and a stack of both kinds."""
+    omega = np.concatenate([drawn(6), generators(np.full((4, 2), 0.01))])
+    order = np.array([1, 2, 0])  # (0, 1 and 2 are now called 1, 2 and 0)
+    back = np.argsort(order)
+    P = _forward._of_two_states(
+        omega[:, back][:, :, back], order[FROM], order[TO]
+    )
+    np.testing.assert_allclose(
+        P[:, order][:, :, order],
+        _forward._of_two_states(omega, FROM, TO),
+        rtol=1e-12,
+    )
+
+
+def test_only_a_likelihood_takes_it(monkeypatch):
+    """A prediction's step is the general exponential."""
+
+    def not_here(*args):
+        raise AssertionError("the closed form in a prediction")
+
+    monkeypatch.setattr(_forward, "_of_two_states", not_here)
+    one = np.ones((1, 4))
+    step = (np.ones(1), one, one, one, 2 * one, FROM, TO, 3)
+    np.testing.assert_allclose(
+        _forward._step_values(*step).sum(axis=-1), 1.0, rtol=1e-14
+    )
+    with pytest.raises(AssertionError, match="in a prediction"):
+        _forward._step_values(*step, fitting=True)
