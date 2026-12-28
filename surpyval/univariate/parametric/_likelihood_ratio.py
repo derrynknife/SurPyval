@@ -51,7 +51,7 @@ from surpyval.utils.validation import BOUNDS, CB_ON
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._lr_split_start import SplitStartSearch
-from ._lr_tails import tail_limit_nlls
+from ._lr_tails import tail_limit_nlls, tail_starts
 from ._since_entry import is_huge
 
 if TYPE_CHECKING:
@@ -287,6 +287,14 @@ class ParametricProblem(LikelihoodProblem):
         if own is not None or not np.isfinite(self.model.surv_data.t).any():
             return own
         return functools.partial(tail_limit_nlls, dist=self.model.dist)
+
+    def profile_starts(self) -> Callable[..., list] | None:
+        """The family's own (``family._lr_profile_starts``) or, where there
+        may be such a law to run to, a look along the other parameter."""
+        own = super().profile_starts()
+        if own is not None or not np.isfinite(self.model.surv_data.t).any():
+            return own
+        return tail_starts
 
     def mp_neg_ll(self) -> Callable[[list], Any] | None:
         """The distribution's likelihood of the model's data at 50 digits

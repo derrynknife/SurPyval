@@ -205,6 +205,50 @@ def test_a_hair_to_each_side_of_the_level():
             assert high > 0.1
 
 
+ONE = [
+    [6.968397, 2.630201, 3.541294, 3.963755, 4.463419, 8.310441, 4.625001,
+     3.665611, 18.947817, 2.227905, 4.246365, 8.080382, 4.50224, 3.843736,
+     1.066645],
+    [0, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1],
+    [1, 2, 1, 2, 3, 1, 2, 2, 3, 2, 2, 1, 2, 2, 1],
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("turned", [False, True])
+@pytest.mark.parametrize(
+    "level, low", [(0.3, 3.2563657), (0.300003, None), (0.05, 2.1324341)]
+)
+def test_the_other_side_of_a_fit_that_ran_off(level, low, turned):
+    """The profile of sigma was searched by the standard errors of a mu many
+    ranges of the data away, and stopped short of its least (1.12 for 0.32 at
+    a sigma of 4.3): the lower end was 0 or a number by the last digits of
+    the level."""
+    x, c, t = np.array(ONE)
+    window = {"tr": -t} if turned else {"tl": t}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.Logistic.fit(
+            -x if turned else x, c=-c if turned else c, **window
+        )
+    assert model.maximum == "no finite maximum"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = model.param_cb("sigma", alpha_ci=level, method="lr")[0]
+    if low is not None:
+        np.testing.assert_allclose(got, low, rtol=1e-6)
+    side = -1 if turned else 1
+    best = minimize_scalar(
+        lambda q: -model.log_likelihood_at([side * np.sinh(q), got]),
+        bounds=(-6, 6),
+        method="bounded",
+        options={"xatol": 1e-10},
+    )
+    lowest = min(_limits(model).values())
+    np.testing.assert_allclose(
+        2 * (best.fun - lowest), chi2.isf(level, 1), rtol=1e-4
+    )
+
+
 def test_no_limit_without_a_window_for_every_unit():
     entry = [ENTRY] * 5 + [-np.inf]
     assert _limits(sp.Normal.fit(LIVES, tl=entry)) == {}

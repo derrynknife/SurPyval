@@ -144,3 +144,72 @@ def tail_limit_nlls(neg_ll: Any, params: Any, data: Any, dist: Any) -> dict:
         for side in sides[sign]:
             out[side] = min(out.get(side, np.inf), least)
     return out
+
+
+#: How far a start for the profile is looked for: the points along the free
+#: parameter, on a scale whose steps grow with the distance from the data
+_LOOK = 36
+
+
+def tail_starts(searches: Any, theta: Any, idx: int) -> list:
+    """A start for the profile of parameter ``idx`` at its value in
+    ``theta``: the least over the other one, from a look along it. The
+    searches move by the estimate's standard errors, and those of a fit that
+    ran off towards the exponential law are many times the data's range:
+    nearer in they stopped short of the least, and read a crossing there or
+    none. Only where there is such a law (``tail_limit_nlls``)."""
+    limits = searches._lr_family_limits()
+    dist = searches.dist
+    if dist.name not in _SIDES or not limits:
+        return []
+    log = dist.name in _OF_LOG
+    x = np.asarray(searches.surv_data.x, dtype=float).ravel()
+    x = x[np.isfinite(x)]
+    with np.errstate(all="ignore"):
+        y = np.log(x[x > 0]) if log else x
+    middle, wide = float(np.median(y)), float(np.ptp(y))
+    if not wide > 0:
+        return []
+    at = np.array(theta, dtype=float)
+    positive = log and dist.name != "LogNormal"
+
+    def put(j: int, u: float) -> Any:
+        th = at.copy()
+        th[j] = u
+        return th
+
+    if idx == 0:
+        # The spread, by its log: from the data's to the location's distance
+        held = float(np.log(at[0])) if positive else float(at[0])
+        top = np.log(wide + abs(held - middle)) + 3.0
+        looks = np.linspace(np.log(wide) - 6.0, top, _LOOK)
+        turn = -1.0 if positive else 1.0
+
+        def there(u: float) -> Any:
+            return put(1, float(np.exp(turn * u)))
+
+    else:
+        # The location: near the data, and out on the side it runs off to
+        side = max(d for i, d in limits if i == 0)
+        looks = np.linspace(-3.0, 16.0, _LOOK)
+
+        def there(u: float) -> Any:
+            v = middle + side * wide * float(np.sinh(u))
+            return put(0, float(np.exp(v)) if positive else v)
+
+    def nll(u: float) -> float:
+        value = float(searches._lr_raw_neg_ll(there(u)))
+        return value if np.isfinite(value) else np.inf
+
+    with np.errstate(all="ignore"):
+        values = [nll(float(u)) for u in looks]
+        j = int(np.argmin(values))
+        if not np.isfinite(values[j]):
+            return []
+        best = minimize_scalar(
+            nll,
+            bounds=(looks[max(j - 1, 0)], looks[min(j + 1, _LOOK - 1)]),
+            method="bounded",
+            options={"xatol": 1e-8},
+        )
+    return [there(float(best.x if best.fun <= values[j] else looks[j]))]
