@@ -25,6 +25,10 @@ from surpyval.univariate.parametric.fitters._curve_ceiling import (
     ceiling_above,
     is_there_a_best,
 )
+from surpyval.univariate.parametric.fitters._logistic_peaks import (
+    ages_of,
+    top_beside,
+)
 from surpyval.univariate.parametric.fitters._offset_peaks import (
     held_minimum,
     higher_peak,
@@ -53,8 +57,8 @@ from surpyval.univariate.parametric.fitters._truncated_maximum import (
 )
 from surpyval.univariate.parametric.fitters.concave import (
     Coordinates,
-    coordinates,
     flat_of,
+    lost_proof_tells,
     prove_in,
 )
 from surpyval.univariate.parametric.fitters.direct_shape import (
@@ -62,6 +66,22 @@ from surpyval.univariate.parametric.fitters.direct_shape import (
     Solved,
     solve,
     solve_with_zeros,
+)
+from surpyval.univariate.parametric.fitters.hazard_ratio_proof import (
+    coordinates_with_ratio,
+)
+from surpyval.univariate.parametric.fitters.no_ceiling import (
+    offset_has_no_ceiling,
+)
+from surpyval.univariate.parametric.fitters.offset_formula import (
+    higher_by_formula,
+)
+from surpyval.univariate.parametric.fitters.offset_proof import (
+    prove_offset,
+    seen_from,
+)
+from surpyval.univariate.parametric.fitters.offset_verdict import (
+    offset_verdict,
 )
 from surpyval.univariate.parametric.fitters.one_peak import prove_one_peak
 from surpyval.univariate.parametric.fitters.runaway import (
@@ -73,6 +93,7 @@ from surpyval.utils.aliases import canonical_name, is_own
 from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import PASSED_CHECKS, estimates_only_active
+from surpyval.utils.silent_rows import telling
 from surpyval.utils.warnings import ignoring_warnings
 
 # The optimiser ladder: gradient methods first, then the derivative-free
@@ -86,7 +107,7 @@ _LADDER = (
     ("Powell", None, None),
 )
 
-_MLE_FAILED = (
+MLE_FAILED = (
     "MLE Failed; returning the optimiser's starting point "
     "(a probability-plot fit, or a rougher initial guess where "
     "the distribution has none) instead. "
@@ -1659,7 +1680,7 @@ def _unverified_outcome(search: _Search) -> tuple[Any, Any, bool]:
             False,
         )
     if (not res.success) or (np.isnan(res.x).any()):
-        return _MLE_FAILED, None, True
+        return MLE_FAILED, None, True
     return None, None, False
 
 
@@ -2163,7 +2184,8 @@ def _held_at(
 
 
 #: Where on the search's scale a parameter is on its end in floating point.
-_FAR_OUT = (20.0, 40.0, 80.0, 400.0, 740.0, 0.0)
+#: (Beyond 745 the distance from an end of 0 is 0.)
+_FAR_OUT = (20.0, 40.0, 80.0, 400.0, 740.0, 800.0, 0.0)
 
 
 def _polished(
@@ -2207,8 +2229,11 @@ def _prove_with_shares(
     that fit better, the search is to go on from them (``off_bound``)."""
     info = model.fitting_info
     x = np.asarray(search.res.x, dtype=float)
+    seen = _known_offset(model)
     if (
-        model.offset
+        seen is None
+        # (zeros have a place of their own beside an offset)
+        or (model.offset and model.zi)
         or model.hr != 1
         or not np.all(np.isfinite(x))
         or (model.lfp and model.param_map["lfp_p"] in info["fixed_idx"])
@@ -2218,24 +2243,30 @@ def _prove_with_shares(
         return search, None, on_an_end
     full = np.asarray(info["const"](x), dtype=float)
     values = np.asarray(info["inv_trans"](full), dtype=float)
+    data, start = seen
     k, names = model.dist.k, model.param_map
+    core = slice(start, start + k)
     free = [i for i in range(len(values)) if i not in info["fixed_idx"]]
     p = float(values[names["lfp_p"]]) if model.lfp else 1.0
     f0 = float(values[names["f0"]]) if model.zi else 0.0
     options = (bool(model.lfp), bool(model.zi))
     proof = prove_shares(
         model.dist,
-        model.surv_data,
-        (values[:k], p, f0),
+        data,
+        (values[core], p, f0),
         options,
-        _covariance_at(model, hess_at, x, k),
-        {i: v for i, v in held_values(model).items() if i < k},
+        _covariance_at(model, hess_at, x, core),
+        {
+            i - start: v
+            for i, v in held_values(model).items()
+            if start <= i < start + k
+        },
         bool(model.zi) and names["f0"] in info["fixed_idx"],
     )
     if proof.short_by is None and not proof.higher:
         return search, None, on_an_end
     found = values.copy()
-    found[:k] = proof.params
+    found[core] = proof.params
     if model.lfp:
         found[names["lfp_p"]] = proof.p
     if model.zi:
@@ -2274,9 +2305,9 @@ def _prove_with_shares(
 
 
 def _covariance_at(
-    model: "Parametric", hess_at: dict, x: npt.NDArray, k: int
+    model: "Parametric", hess_at: dict, x: npt.NDArray, core: slice
 ) -> "npt.NDArray | None":
-    """The covariance of the first ``k`` parameters from the Hessian that
+    """The covariance of the family's own parameters from the Hessian that
     the search was verified with at ``x``, where it was kept."""
     info = model.fitting_info
     H = hess_at.get(x.tobytes())
@@ -2291,7 +2322,7 @@ def _covariance_at(
         cov = J @ np.linalg.inv(np.atleast_2d(H)) @ J.T
     except np.linalg.LinAlgError:
         return None
-    return cov[:k, :k]
+    return cov[core, core]
 
 
 def _concave_in(model: "Parametric") -> "Coordinates | None":
@@ -2299,10 +2330,27 @@ def _concave_in(model: "Parametric") -> "Coordinates | None":
     concave (``fitters.concave``), so that its maximum can be proven;
     ``None`` where none are known: for a family not listed there, on data
     it is not listed for, and for a fit with an offset, a limited share or
-    zero inflation (:func:`_prove_with_shares`), or a known hazard ratio."""
-    if model.offset or model.lfp or model.zi or model.hr != 1:
+    zero inflation (:func:`_prove_with_shares`). An offset held at a value
+    is not one: the data are as seen from it (:func:`_known_offset`)."""
+    known = _known_offset(model)
+    if known is None or model.lfp or model.zi:
         return None
-    return coordinates(model.dist, model.surv_data, held_values(model))
+    data, start = known
+    held = held_values(model)
+    held = {i - start: v for i, v in held.items() if i >= start}
+    return coordinates_with_ratio(model.dist, data, held, model.hr)
+
+
+def _known_offset(model: "Parametric") -> "tuple[Any, int] | None":
+    """The data as a fit without an offset would have them
+    (``fitters.offset_proof.seen_from``) and the position of the family's
+    first parameter, where the offset is held at a value or there is none;
+    ``None`` where it is estimated."""
+    if not model.offset:
+        return model.surv_data, 0
+    gamma = held_values(model).get(0)
+    data = None if gamma is None else seen_from(model.surv_data, gamma)
+    return None if data is None else (data, 1)
 
 
 def held_values(model: "Parametric") -> "dict[int, float]":
@@ -2332,6 +2380,11 @@ def _prove(
     rest of the way, and the proof is of where that ends."""
     info = model.fitting_info
     held = held_values(model)
+    seen = _known_offset(model)
+    if seen is None:
+        return search, None
+    data, start = seen
+    core = slice(start, start + model.dist.k)
 
     def natural(u: Any) -> Any:
         return info["inv_trans"](info["const"](u))
@@ -2345,26 +2398,32 @@ def _prove(
     if H is not None and np.all(np.isfinite(H)):
         try:
             J = np.atleast_2d(jacobian(natural)(x))
-            cov = J @ np.linalg.inv(np.atleast_2d(H)) @ J.T
+            cov = (J @ np.linalg.inv(np.atleast_2d(H)) @ J.T)[core, core]
         except np.linalg.LinAlgError:
             cov = None
-    params = np.asarray(natural(x), dtype=float)
+    params = np.array(natural(x), dtype=float)
     proven = prove_in(
-        lambda p: model.dist._neg_ll_func(model.surv_data, *p, 0.0, 0.0, 1.0),
+        lambda p: model.dist._neg_ll_func(
+            data, *p, 0.0, 0.0, 1.0, hr=model.hr
+        ),
         (known.to, known.back, known.positive),
-        flat_of(len(params), [known.held[i](v) for i, v in held.items()]),
-        params,
+        flat_of(
+            model.dist.k,
+            [known.held[i - start](v) for i, v in held.items() if i >= start],
+        ),
+        params[core],
         cov,
     )
     if proven is None or not proven[0].holds:
         return search, None
-    proof, values = proven
+    proof, values = proven[0], params
+    values[core] = proven[1]
     res = search.res
     if proof.moved or not np.array_equal(x, res.x):
         free = [i for i in range(len(values)) if i not in held]
         x = np.asarray(info["transform"](values), dtype=float)[free]
         res = OptimizeResult(res)
-        res.x, res.fun = x, float(fun(x, *_PLAIN))
+        res.x, res.fun = x, float(fun(x, model.offset, False, False, True))
     res.success = True
     return (
         _Search(res, search.optimizer, True),
@@ -2372,34 +2431,159 @@ def _prove(
     )
 
 
+def _prove_the_offset(
+    model: "Parametric",
+    fun: Callable[..., Any],
+    search: _Search,
+    on_an_end: "tuple[int, ...]",
+) -> "tuple[_Search, float | None, tuple[int, ...]]":
+    """:func:`_prove` for an estimated offset, on a family whose likelihood
+    has an upper limit with one (``fitters.offset_proof``), and the positions
+    of the parameters on an end of their range: the offset, where the first
+    failure is proven to be its best value."""
+    info = model.fitting_info
+    x = np.asarray(search.res.x, dtype=float)
+    if (
+        not model.offset
+        or model.lfp
+        or model.zi
+        or model.hr != 1
+        or info["fixed_idx"]
+        or not np.all(np.isfinite(x))
+    ):
+        return search, None, on_an_end
+    values = np.asarray(info["inv_trans"](x), dtype=float)
+    proven = prove_offset(
+        model.dist, model.surv_data, float(values[0]), values[1:]
+    )
+    if proven is None:
+        return _to_the_formula(model, fun, search), None, on_an_end
+    found = np.append(proven[0], proven[1])
+    res = OptimizeResult(search.res)
+    on_it = on_an_end
+    if found.tolist() != values.tolist():
+        u = np.asarray(info["transform"](found), dtype=float)
+        if found[0] == values[0]:
+            u[0] = x[0]
+        elif found[0] == model.bounds[0][1]:
+            for far in _FAR_OUT[:-1]:
+                u[0] = np.copysign(far, x[0])
+                if info["inv_trans"](u)[0] == found[0]:
+                    break
+            on_it = (*on_an_end, 0)
+        f = float(fun(u, True, False, False, True))
+        if not f <= search.res.fun + 1e-9 * max(abs(search.res.fun), 1.0):
+            return search, None, on_an_end
+        res.x, res.fun = u, f
+    res.success = True
+    return _Search(res, search.optimizer, True), proven[2], on_it
+
+
+#: How far before the first failure, in ranges of the failures, an offset is
+#: from where the likelihood is so level that a search can stop short.
+_FAR_OFFSET = 2.0
+
+
+def _peaks_of_none(
+    model: "Parametric", fun: Callable[..., Any], search: _Search
+) -> "tuple[_Search, bool | None]":
+    """``search``, of a fit with an offset that ended without a peak, and
+    whether the likelihood is proven to have none (``True`` where it rises
+    from far below the data, else ``False``), or ``None``. Where it is proven
+    to have one after all, the search is taken there."""
+    info = model.fitting_info
+    if (
+        not model.offset
+        or model.lfp
+        or model.zi
+        or info["fixed_idx"]
+        or (search.verified and not search.runaway)
+        or not offset_has_no_ceiling(
+            model.dist, model.surv_data, None, bool(model.zi)
+        )
+    ):
+        return search, None
+    kept = _ONE_FIT.get()
+    kept = {} if kept is None else kept
+    if "offset" not in kept:
+        kept["offset"] = offset_verdict(
+            model.dist, model.surv_data, float(model.hr)
+        )
+    known = kept["offset"]
+    if known is None:
+        return search, None
+    if not known.peaks:
+        return search, bool(known.rises)
+    res = OptimizeResult(search.res)
+    with np.errstate(all="ignore"):
+        u = info["transform"](np.append(known.gamma, known.params))
+        res.x = np.asarray(u, dtype=float)
+        res.fun = float(fun(res.x, True, False, False, True))
+    if not (np.all(np.isfinite(res.x)) and np.isfinite(res.fun)):
+        return search, None
+    res.success = True
+    return _Search(res, search.optimizer, True), None
+
+
+def _to_the_formula(
+    model: "Parametric", fun: Callable[..., Any], search: _Search
+) -> _Search:
+    """``search``, or the highest peak of a Gamma with an offset on complete
+    data (``fitters.offset_formula``) where the search stopped short of it,
+    as it does far out on the way to the Normal: asked where it is not
+    verified, or far enough out (:data:`_FAR_OFFSET`)."""
+    values = model.fitting_info["inv_trans"](np.asarray(search.res.x, float))
+    x = np.asarray(model.surv_data.x_o, dtype=float)
+    if search.verified and x.size:
+        near = np.min(x) - values[0] <= _FAR_OFFSET * np.ptp(x)
+        if near:
+            return search
+    found = higher_by_formula(
+        model.dist, model.surv_data, float(search.res.fun)
+    )
+    if found is None:
+        return search
+    res = OptimizeResult(search.res)
+    with np.errstate(all="ignore"):
+        u = model.fitting_info["transform"](np.append(*found))
+        res.x = np.asarray(u, dtype=float)
+        res.fun = float(fun(res.x, True, False, False, True))
+    if not (np.all(np.isfinite(res.x)) and np.isfinite(res.fun)):
+        return search
+    res.success = True
+    return _Search(res, search.optimizer, True)
+
+
 def _prove_by_one_peak(
     model: "Parametric", fun: Callable[..., Any], search: _Search
 ) -> "tuple[_Search, float | None]":
     """:func:`_prove` for a likelihood that is not known to be concave and
     is known to have one peak at most (``fitters.one_peak``)."""
-    if model.offset or model.lfp or model.zi or model.hr != 1:
+    if model.lfp or model.zi or model.hr != 1:
         return search, None
     info = model.fitting_info
     x = np.asarray(search.res.x, dtype=float)
-    if info["fixed_idx"] or not np.all(np.isfinite(x)):
+    seen = _known_offset(model)
+    if seen is None or not np.all(np.isfinite(x)):
         return search, None
-    values = np.asarray(info["inv_trans"](info["const"](x)), dtype=float)
-    proven = prove_one_peak(model.dist, model.surv_data, values)
+    data, start = seen
+    if len(x) != model.dist.k:
+        # (a parameter of the family is held)
+        return search, None
+    values = np.array(info["inv_trans"](info["const"](x)), dtype=float)
+    proven = prove_one_peak(model.dist, data, values[start:])
     if proven is None:
         return search, None
     res = OptimizeResult(search.res)
-    if proven[0].tolist() != values.tolist():
-        res.x = np.asarray(info["transform"](proven[0]), dtype=float)
-        res.fun = float(fun(res.x, *_PLAIN))
+    if proven[0].tolist() != values[start:].tolist():
+        values[start:] = proven[0]
+        res.x = np.asarray(info["transform"](values), dtype=float)[start:]
+        res.fun = float(fun(res.x, model.offset, False, False, True))
         if res.fun > search.res.fun + 1e-9 * max(abs(search.res.fun), 1.0):
             # (it is not of this likelihood)
             return search, None
     res.success = True
     return _Search(res, search.optimizer, True), proven[1]
-
-
-#: ``(offset, lfp, zi, transform)`` of a plain fit's objective.
-_PLAIN = (False, False, False, True)
 
 
 #: What a family's proof (``_ceiling_above_fit``) keeps across the starts of
@@ -2519,7 +2703,11 @@ def _at_a_known_peak(
     if limit is not None and not limit.beaten_by(top.log_likelihood):
         return search
     x = np.asarray(model.fitting_info["transform"](top.params), dtype=float)
-    value = float(fun(x, *_PLAIN)) if np.all(np.isfinite(x)) else np.inf
+    value = (
+        float(fun(x, False, False, False, True))
+        if np.all(np.isfinite(x))
+        else np.inf
+    )
     if not value <= neg_ll + 1e-9 * max(1.0, abs(neg_ll)):
         return search
     res = OptimizeResult(search.res)
@@ -2544,7 +2732,11 @@ def _ceiling_on_the_curve(
     ):
         return None
     peaks = peaks_of(model.dist, model.surv_data, _ONE_FIT.get())
-    if not peaks or higher(-peaks[0].log_likelihood, neg_ll):
+    if peaks and higher(-peaks[0].log_likelihood, neg_ll):
+        return None
+    # (a Logistic's ceiling is for the whole likelihood: for one that is level
+    # about its top, too, or has one peak at most, where none was looked for)
+    if not peaks and ages_of(model.dist, model.surv_data) is None:
         return None
     info = model.fitting_info
     params = np.asarray(info["inv_trans"](info["const"](x)), dtype=float)
@@ -2559,6 +2751,43 @@ def _ceiling_on_the_curve(
     if not is_there_a_best(model.dist, model.surv_data, params, proof):
         return None
     return proof.gap
+
+
+def _to_the_top_beside(
+    model: "Parametric", fun: Callable[..., Any], search: _Search
+) -> _Search | None:
+    """``search`` moved to the top of the peak that it ended beside, for a
+    Logistic or a LogLogistic, or ``None`` where that is no higher: with 1e5
+    units and more it can end 1e-3 short, which is next to nothing of the
+    log-likelihood and too much for a proof."""
+    neg_ll = float(search.res.fun)
+    if (
+        not (_ONE_FIT.get() or {}).get("asked")
+        or estimates_only_active()
+        or not _is_plain(model)
+        or search.runaway
+        or search.falling
+        or not np.isfinite(neg_ll)
+        or ages_of(model.dist, model.surv_data) is None
+    ):
+        return None
+    params = model.fitting_info["inv_trans"](
+        model.fitting_info["const"](search.res.x)
+    )
+    top = top_beside(model.dist, model.surv_data, params)
+    if top is None:
+        return None
+    x = np.asarray(model.fitting_info["transform"](top), dtype=float)
+    value = (
+        float(fun(x, False, False, False, True))
+        if np.all(np.isfinite(x))
+        else np.inf
+    )
+    if not value < neg_ll:
+        return None
+    res = OptimizeResult(search.res)
+    res.x, res.fun = x, value
+    return search._replace(res=res)
 
 
 def _higher_on_the_curve(
@@ -2607,23 +2836,16 @@ def _off_a_level(
     return np.where(changed, info["transform"](values), u_full)
 
 
-def _without_a_search(
-    model: "Parametric",
-) -> "tuple[_Search, Solved] | None":
+def _without_a_search(model: "Parametric") -> "tuple[Solved, float] | None":
     """The answer of a plain fit whose likelihood has a direct solution
-    (``fitters.direct_shape``), as a search's and as it was found;
-    ``None`` for any other fit, and where the likelihood there is not what
-    the solution says: some function of the family was replaced."""
-    others = model.offset or model.lfp or model.hr != 1
-    if others or len(model.fitting_info["fixed_idx"]):
+    (``fitters.direct_shape``), and its negative log-likelihood; ``None`` for
+    any other fit with no parameter held, and where the likelihood there is
+    not what the solution says: some function of the family was replaced."""
+    if model.offset or model.lfp or model.hr != 1:
         return None
     zi = bool(model.zi)
     found = (solve_with_zeros if zi else solve)(model.dist, model.surv_data)
     if found is None:
-        return None
-    info = model.fitting_info
-    x = np.asarray(info["transform"](found.params), dtype=float)
-    if not np.all(np.isfinite(x)):
         return None
     law, share = found.params[:2], found.params[2] if zi else 0.0
     neg_ll = float(
@@ -2632,7 +2854,30 @@ def _without_a_search(
     size = max(abs(neg_ll), float(np.sum(model.surv_data.n)), 1.0)
     if not abs(neg_ll + found.log_likelihood) <= 1e-8 * size:
         return None
-    res = OptimizeResult(
+    return found, neg_ll
+
+
+def _for_a_search(model: "Parametric") -> "tuple[_Search, Solved] | None":
+    """:func:`_without_a_search`, as the answer of a search on the scale that
+    the fit's start sets, and as it was found; ``None`` too with a parameter
+    held."""
+    info = model.fitting_info
+    known = None if len(info["fixed_idx"]) else _without_a_search(model)
+    if known is None:
+        return None
+    found, neg_ll = known
+    x = np.asarray(info["transform"](found.params), dtype=float)
+    if not np.all(np.isfinite(x)):
+        return None
+    return _Search(_as_a_search(x, neg_ll, found), DIRECT, True), found
+
+
+def _as_a_search(
+    x: npt.NDArray, neg_ll: float, found: Solved
+) -> OptimizeResult:
+    """The direct solution ``found`` as the result of a search that ended
+    at ``x``."""
+    return OptimizeResult(
         x=x,
         success=True,
         status=0,
@@ -2641,14 +2886,105 @@ def _without_a_search(
         nit=found.evaluations - 1,
         nfev=found.evaluations,
     )
-    return _Search(res, DIRECT, True), found
+
+
+#: The parameters for which a search's scale cannot be out of the range of a
+#: double, whatever the start (:func:`mle_without_a_start`).
+_ORDINARY = (1e-100, 1e100)
+
+
+class LaterResult:
+    """What a fit without a search would have had for one: the start, the
+    scale that it sets (``fitting_info``), and the answer on that scale
+    (``res``). Nothing in the fit reads them, so they are worked out when
+    first asked for (``Parametric.fitting_info``)."""
+
+    __slots__ = ("start", "neg_ll", "found")
+
+    def __init__(
+        self, start: Callable[[], dict], neg_ll: float, found: Solved
+    ) -> None:
+        self.start, self.neg_ll, self.found = start, neg_ll, found
+
+    def __call__(self) -> "dict[str, Any]":
+        info = self.start()
+        with np.errstate(all="ignore"):
+            x = np.asarray(info["transform"](self.found.params), dtype=float)
+        res = _as_a_search(x, self.neg_ll, self.found)
+        return {"fitting_info": info, "res": res}
+
+
+def mle_without_a_start(
+    model: "Parametric", start: Callable[[], dict]
+) -> "dict | None":
+    """What :func:`mle` gives for a plain fit that has a direct solution,
+    without the start that a search would have needed: ``start`` gives that,
+    with the scale it sets, when it is asked for (:class:`LaterResult`).
+    ``None`` for any other fit."""
+    if model.zi:
+        return None
+    with np.errstate(all="ignore"), _by_rows_that_tell(model):
+        known = _without_a_search(model)
+    if known is None:
+        return None
+    found, neg_ll = known
+    size = np.abs(found.params)
+    if not np.all((size > _ORDINARY[0]) & (size < _ORDINARY[1])):
+        return None
+    covariance = found.covariance
+    model._covariance_by_steps = False
+    model._later = LaterResult(start, neg_ll, found)
+    return {
+        "gamma": 0.0,
+        "f0": 0.0,
+        "lfp_p": 1.0,
+        "params": found.params[:2].copy(),
+        "_covariance": covariance,
+        "hess_inv": covariance[:2, :2].copy(),
+        "_placed": False,
+        "_neg_ll": neg_ll,
+        "log_likelihood": -neg_ll,
+        "_verified": True,
+        "maximum_gap": found.gap,
+        "_proven": True,
+        "_unproven": False,
+        "_higher_peak": None,
+        "_peaks": [],
+        "_warning": None,
+        "_unverified_reason": None,
+        "_runaway": [],
+        "_runaway_limits": {},
+        "_falling_to_0": [],
+        "_runaway_by_limit": False,
+        "_off_bound": None,
+        "optimizer": DIRECT,
+    }
+
+
+@contextmanager
+def _by_rows_that_tell(model: "Parametric") -> Iterator[None]:
+    """Inside the block ``model`` has its data without the rows that say
+    nothing about the life (``utils.silent_rows``)."""
+    given = model.surv_data
+    model.surv_data = telling(given, model.dist, model.offset, model.zi)
+    try:
+        yield
+    finally:
+        model.surv_data = given
 
 
 def mle(model: "Parametric") -> Any:
     """
     Maximum Likelihood Estimation (MLE)
 
+    The rows that say nothing about the life are left out of the likelihood,
+    its derivatives and the proof of its maximum (``utils.silent_rows``).
     """
+    with _by_rows_that_tell(model):
+        return _mle(model)
+
+
+def _mle(model: "Parametric") -> Any:
     const = model.fitting_info["const"]
     inv_trans = model.fitting_info["inv_trans"]
     # Initial guess
@@ -2666,7 +3002,7 @@ def mle(model: "Parametric") -> Any:
     args = (offset, lfp, zi, True)
 
     with np.errstate(all="ignore"):
-        direct = _without_a_search(model)
+        direct = _for_a_search(model)
         search = (
             _search(model, fun, (jac, hess), hess_kept, init, args)
             if direct is None
@@ -2698,13 +3034,25 @@ def mle(model: "Parametric") -> Any:
             search, gap, on_an_end = _prove_with_shares(
                 model, fun, hess_at, search, on_an_end
             )
+        if offset and gap is None and not estimates_only_active():
+            search, gap, on_an_end = _prove_the_offset(
+                model, fun, search, on_an_end
+            )
+        no_peak = None
+        if offset and gap is None and not estimates_only_active():
+            search, no_peak = _peaks_of_none(model, fun, search)
         proven = gap is not None
-        if not proven and not on_an_end:
+        if not proven and not on_an_end and no_peak is None:
             search = _at_a_known_peak(model, fun, search)
             search = _to_the_top(model, fun, (jac, hess_kept), args, search)
             ceiling = _family_ceiling(model, search)
             if ceiling is None:
                 ceiling = _ceiling_on_the_curve(model, search)
+            if ceiling is None:
+                nearer = _to_the_top_beside(model, fun, search)
+                if nearer is not None:
+                    ceiling = _ceiling_on_the_curve(model, nearer)
+                    search = search if ceiling is None else nearer
             if ceiling is not None:
                 res = OptimizeResult(search.res)
                 res.success = True
@@ -2780,8 +3128,11 @@ def mle(model: "Parametric") -> Any:
         # (nothing is estimated where every parameter is fixed)
         results["maximum_gap"] = 0.0 if len(init) == 0 else gap
         results["_proven"] = proven
+        results["_no_peak"] = no_peak
         # (whether there would be a proof if this were a maximum)
-        results["_unproven"] = known is not None and not proven
+        results["_unproven"] = (
+            known is not None and not proven and lost_proof_tells(model.dist)
+        )
         results["_higher_peak"] = (
             None
             if proven

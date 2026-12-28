@@ -93,6 +93,7 @@ from surpyval.utils.shapes import (
     keeps_query_shape,
     numeric_array,
 )
+from surpyval.utils.silent_rows import says_nothing
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
@@ -1652,8 +1653,10 @@ class CoxNPMLEModel(
     def _ic_sample_size_from_data(self) -> float:
         if self._fit_data is not None:
             rows = self._fit_data
+            t = np.column_stack([rows.tl, rows.tr])
+            x = np.column_stack([rows.xl, rows.xr])
             return ic_sample_size(
-                rows.c, rows.n, t=np.column_stack([rows.tl, rows.tr])
+                rows.c, rows.n, t=t, silent=says_nothing(x, rows.c, t)
             )
         return float(np.nan)
 

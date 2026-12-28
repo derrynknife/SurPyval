@@ -30,6 +30,7 @@ parameter's intercept.
 from __future__ import annotations
 
 import copy
+import itertools
 from collections.abc import Collection, Mapping
 from typing import Any, NamedTuple, cast
 
@@ -370,6 +371,31 @@ class DistributionalFitter(
         if found is None:
             found = _by_groups.coordinates_of(self, data, held)
         return found
+
+    def _inside(self, start: npt.NDArray) -> npt.NDArray:
+        """The parameters ``start`` given to start from, with any at an end of
+        its range that the search does not reach moved off it."""
+        return start
+
+    def _at_an_end(
+        self,
+        fun: Any,
+        verdict: Any,
+        data: SurpyvalData,
+        held: dict,
+        space: Any,
+    ) -> Any:
+        """The verdict on the best fit with a parameter at an end of its range
+        that the model can take, where that is as likely as the one that the
+        search made ``verdict`` of; ``None`` for none."""
+        return None
+
+    def _share_alone(
+        self, data: SurpyvalData, held: dict, at: npt.NDArray
+    ) -> Any:
+        """The maximum of a cure model without covariates, where that is
+        proven (:func:`._by_univariate.share_alone`)."""
+        return None
 
     def _start(
         self,
@@ -979,7 +1005,7 @@ class DistributionalFitter(
         user_init = init is not None and len(np.atleast_1d(init)) > 0
         with np.errstate(all="ignore"):
             if user_init:
-                nat = space.with_held(np.atleast_1d(init))
+                nat = space.with_held(bound._inside(np.atleast_1d(init)))
                 if moves and not center:
                     nat = np.asarray(space.shift(nat, 1.0), dtype=float)
                 init_t = space.to_search(nat)
@@ -1006,7 +1032,12 @@ class DistributionalFitter(
         n_obs = float(np.sum(data.n))
         with np.errstate(all="ignore"):
             res = optimise_ph(fun, init_t, quiet=True, floor=floor)
-            verdict = judge_search(
+            at_an_end = None
+            if estimates_only_active():
+                # (before the search is judged, which takes far longer)
+                reach = SearchVerdict(res, reached(False), None, [])
+                at_an_end = bound._at_an_end(fun, reach, data_c, held, space)
+            verdict = at_an_end or judge_search(
                 fun,
                 res,
                 coef_free,
@@ -1018,29 +1049,33 @@ class DistributionalFitter(
             )
             if verdict.maximum not in PASSED_CHECKS:
                 verdict = _unless_climbed(fun, verdict, floor)
-            if verdict.maximum in PASSED_CHECKS:
+            if verdict.maximum in PASSED_CHECKS and at_an_end is None:
                 verdict = _joint_run_off(
                     fun, verdict, floor, coef_free, baseline
                 )
-            verdict, higher = _settle(
-                bound,
-                fun,
-                verdict,
-                (data, data_c, Z_data),
-                held,
-                space,
-                refuse,
-                default_init if user_init else None,
-                lambda res, at: judge_search(
+            verdict, higher = (
+                (at_an_end, None)
+                if at_an_end
+                else _settle(
+                    bound,
                     fun,
-                    res,
-                    coef_free,
-                    at,
-                    n_obs,
-                    floor=floor,
-                    one_sided=(),
-                    baseline=baseline,
-                ),
+                    verdict,
+                    (data, data_c, Z_data),
+                    held,
+                    space,
+                    refuse,
+                    default_init if user_init else None,
+                    lambda res, at: judge_search(
+                        fun,
+                        res,
+                        coef_free,
+                        at,
+                        n_obs,
+                        floor=floor,
+                        one_sided=(),
+                        baseline=baseline,
+                    ),
+                )
             )
         if verdict.runaway:
             # Named, not numbered: a coefficient per column per parameter
@@ -1967,7 +2002,9 @@ def _alias(
 
 
 #: A direction of the search is walked when its curvature is below this
-#: fraction of the largest (in units of each parameter's size).
+#: fraction of the largest (in units of each parameter's size), or where a
+#: whole unit is worth less than ``PROVEN_WITHIN``: next to a likelihood of 1,
+#: which no law has, every curvature is next to nothing, the largest too.
 _FLAT = 1e-6
 #: The steps of the walk along it, in those units.
 _STEPS = (1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0)
@@ -2165,10 +2202,26 @@ def _prove(
     shapes = bound._shapes(data, held)
     if shapes is not None:
         return _prove_shapes(shapes, fun, verdict, space)
+    free = np.array(space.free, dtype=int)
+    with np.errstate(all="ignore"):
+        at = np.asarray(space.to_natural(x), dtype=float)
+        found = bound._share_alone(data, held, at)
+    if found is not None:
+        res, derivatives = verdict.res, verdict.derivatives
+        if found.moved or derivatives is None:
+            full = np.array(space.values)
+            full[: found.params.size] = found.params
+            x = space.to_search(full)
+            res = copy.copy(res)
+            with np.errstate(all="ignore"):
+                res.x, res.fun, res.success = x, float(fun(x)), True
+                derivatives = search_derivatives(fun, x)
+        return SearchVerdict(
+            res, "verified", derivatives, [], (), found.short_by
+        )
     where = bound._concave(data, held)
     if where is None:
         return verdict
-    free = np.array(space.free, dtype=int)
 
     def natural(v: Any) -> Any:
         return space.to_natural(v)[free]
@@ -2311,6 +2364,10 @@ def _settle(
             verdict, higher = _judge_form(
                 bound, fun, verdict, centred, held, space, judge
             )
+    if verdict.gap is None:
+        at_an_end = bound._at_an_end(fun, verdict, centred, held, space)
+        if at_an_end is not None:
+            return at_an_end, None
     if verdict.maximum == "unverified" and not estimates_only_active():
         off = bound._likelier_limit(centred, space, verdict.res)
         # (or of a fit asked for anyway, wherever its search stopped)
@@ -2571,7 +2628,8 @@ def _joint_run_off(
     tol = 64 * np.finfo(float).eps * max(1.0, abs(f0))
     running: set = set()
     higher: tuple[float, Any] = (f0 - max(tol, PROVEN_WITHIN), None)
-    flat = [V[:, k] for k in np.flatnonzero(w <= _FLAT * top)]
+    bend = max(_FLAT * top, PROVEN_WITHIN)
+    flat = [V[:, k] for k in np.flatnonzero(w <= bend)]
     # The flat directions, and each parameter with a share of one alone
     # (the valley a run-off follows can curve away from both)
     shares = [np.abs(d) >= 0.1 * np.max(np.abs(d)) for d in flat]
@@ -2579,23 +2637,25 @@ def _joint_run_off(
     candidates = list(zip(flat, shares)) + [
         (np.eye(x.size)[i], np.eye(x.size, dtype=bool)[i]) for i in alone
     ]
-    for direction, share in candidates:
-        for sign in (1.0, -1.0):
-            walked = _profile_walk(fun, x, sign * direction * size, size)
-            higher = min([higher, *walked], key=lambda step: step[0])
-            # The walk until it first rises (far out, the inner search can
-            # lose the valley): eight units out at least, never less likely
-            # than the step before, and more likely than the answer at its
-            # end. (Near a limit the gains are of the size of the inner
-            # search's own error: a tenth of what is gained is no fall)
-            kept: list = []
-            for v, _ in walked:
-                least = min([f0, *kept])
-                if v > least + max(tol, 0.1 * (f0 - least)):
-                    break
-                kept.append(v)
-            if len(kept) >= _MIN_STEPS and kept[-1] < f0 - tol:
-                running |= set(np.flatnonzero(share).tolist())
+    for (direction, share), sign in itertools.product(candidates, (1.0, -1.0)):
+        walked = _profile_walk(fun, x, sign * direction * size, size)
+        higher = min([higher, *walked], key=lambda step: step[0])
+        # The walk until it first rises (far out, the inner search can
+        # lose the valley): eight units out at least, never less likely
+        # than the step before, and more likely than the answer at its
+        # end. (Near a limit the gains are of the size of the inner
+        # search's own error: a tenth of what is gained is no fall)
+        kept: list = []
+        for v, _ in walked:
+            least = min([f0, *kept])
+            if v > least + max(tol, 0.1 * (f0 - least)):
+                break
+            kept.append(v)
+        if len(kept) >= _MIN_STEPS and kept[-1] < f0 - tol:
+            running |= set(np.flatnonzero(share).tolist())
+        if running and abs(f0) < PROVEN_WITHIN:
+            # (next to a likelihood of 1: nothing higher is to be found)
+            break
     if higher[1] is None:
         if not running:
             return verdict

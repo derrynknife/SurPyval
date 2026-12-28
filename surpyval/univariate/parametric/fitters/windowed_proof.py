@@ -154,12 +154,12 @@ from ._truncated_maximum import (
     _FAMILIES,
     Rows,
     _law_behind,
-    _params_at,
     _scaled,
     best_limit,
     limits_bound,
     member_above,
     number_to_beat,
+    params_at,
     place_and_spread,
     settled,
     truncated_rows,
@@ -1433,7 +1433,7 @@ def check_fit(dist: Any, data: Any, params: npt.ArrayLike) -> Verdict:
     found = check(behind, rows, place, spread)
     higher = None
     if found.higher is not None:
-        higher = _params_at(dist, *found.higher)
+        higher = params_at(dist, *found.higher)
     return Verdict(found.gap, higher, found.why)
 
 

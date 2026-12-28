@@ -1,3 +1,4 @@
+import functools
 import warnings
 from collections.abc import Callable
 from typing import Any, NamedTuple
@@ -414,31 +415,35 @@ def windowed_pieces(
 
 
 def fitted_masses(
-    data: "dict[str, Any]", x: npt.NDArray, R: npt.NDArray
-) -> "tuple[npt.NDArray, ...]":
-    """The rows of a truncated ``Turnbull`` fit to ``data`` as pieces, their
-    counts, and the masses of its curve ``R`` at the ladder ``x``: ``(lo, hi,
-    w_lo, w_hi, n, p)``, as :func:`turnbull` has them."""
+    data: "dict[str, Any]",
+    x: npt.NDArray,
+    R: npt.NDArray,
+    every: bool = False,
+) -> "tuple[npt.NDArray, ...] | None":
+    """The rows of a truncated ``Turnbull`` fit to ``data`` as pieces, but
+    for those that say nothing (:func:`_telling`; with ``every``, all rows),
+    their counts, and the masses of its curve ``R`` at the ladder ``x``:
+    ``(lo, hi, w_lo, w_hi, n, p)``, as :func:`turnbull` has them. ``None``
+    where the curve gives the window of a row left out no chance."""
     x_, c = np.asarray(data["x"], dtype=float), np.asarray(data["c"])
     n, t = np.asarray(data["n"], dtype=float), np.asarray(data["t"])
     if data.get("w") is not None:
         w = np.broadcast_to(np.asarray(data["w"], dtype=float), n.shape)
         n = n * (w * (n.sum() / np.sum(n * w)))
-    bounds = _bounds(x_, c, t)
-    exact_times = np.unique(x_[c == 0])
-    if x_.ndim == 1:
-        x_ = np.column_stack([x_, x_])
-    xl = np.where(c == -1, -np.inf, x_[:, 0])
-    xr = np.where(c == 1, np.inf, x_[:, 1])
-    lo, hi, _, _, _ = _censoring_supports(bounds, xl, xr, exact_times)
-    w_lo, w_hi = _truncation_windows(bounds, t[:, 0], t[:, 1], exact_times)
-    lo, hi = _intersect_windows(lo, hi, w_lo, w_hi)
+    read = _read(x_, c, t)
+    bounds = read.bounds
     p = np.zeros(bounds.size)
     after = np.concatenate([[1.0], R])
     p[: len(R)] = np.maximum(-np.diff(after), 0.0)
     # (what is left lies after the last time of the ladder)
     p[len(x)] = max(float(after[-1]), 0.0)
-    return lo, hi, w_lo, w_hi, n, p
+    kept = _telling(read, _windows_differ(read))
+    if np.any(_window_chances(read, R)[~kept] <= _LEFT_BEFORE):
+        return None
+    if every:
+        kept[:] = True
+    rows = (read.lo, read.hi, read.w_lo, read.w_hi, n)
+    return (*(row[kept] for row in rows), p)
 
 
 def piece_coverage(lo: npt.NDArray, hi: npt.NDArray, M: int) -> npt.NDArray:
@@ -781,6 +786,14 @@ def _emicm(
     return _EMResult(p, r, d, iters, converged, False)
 
 
+def _certain(p: npt.NDArray, lo: npt.NDArray, hi: npt.NDArray) -> bool:
+    """Whether every row holds all of the mass ``p``: then each has a chance
+    of 1, which no other curve can better. So with one age of failure, at
+    which a Kaplan-Meier falls from 1 to 0 at once: it has not collapsed."""
+    up_to = np.concatenate([[0.0], np.cumsum(p)])
+    return bool(np.all(up_to[hi + 1] - up_to[lo] >= 1.0 - 1e-8))
+
+
 def _collapsed(
     R: npt.NDArray,
     k: int,
@@ -802,9 +815,8 @@ def _collapsed(
         min_tl = (
             np.min(tl[np.isfinite(tl)]) if np.isfinite(tl).any() else -np.inf
         )
-        idx0 = int(
-            np.searchsorted(bounds[: reported.shape[0]], min_tl, side="right")
-        )
+        # (``R[j]`` is reported at the end of its piece, ``bounds[j + 1]``)
+        idx0 = int(np.searchsorted(bounds[1 : k + 1], min_tl, side="right"))
         inspect = reported[idx0:] if idx0 < reported.shape[0] else reported
     else:
         inspect = reported
@@ -935,15 +947,18 @@ def _warn_fit(
     algorithm: str = "EM",
     truncated: bool = True,
     state: str = "not applicable",
+    unseen: "tuple[str, str] | None" = None,
 ) -> None:
-    """At most one warning about the fit.
+    """At most one warning about the fit. ``unseen`` is of the rows left out
+    whose window the curve gives no chance (:func:`_no_chance_in_words`).
 
     The warnings follow the structural verdict computed before the EM
     (#327), not a cut-off on ``exploitable_mass``: the verdict needs no
     constant, and it also catches fits that only *look* settled.
     """
     where = f" (at t = {at:.4g})" if np.isfinite(at) else ""
-    if degenerate:
+    more = "" if unseen is None else " {}; {}.".format(*unseen)
+    if degenerate and unseen is None:
         warnings.warn(
             "The Turnbull EM reached a degenerate, non-identifiable fixed "
             "point: all probability mass migrated outside the observable "
@@ -951,6 +966,14 @@ def _warn_fit(
             "left truncation), so the survival estimate has collapsed. The "
             "result is unreliable -- more data or a narrower truncation range "
             "is needed."
+        )
+    elif npmle == DOES_NOT_EXIST and unseen is not None:
+        warn_no_maximum(
+            "the Turnbull estimate is not identifiable from this data, as the "
+            f"NPMLE does not exist (`npmle` is {npmle!r}). The likelihood "
+            "only nears its highest value as some observations' truncation "
+            "windows lose all of their probability",
+            *unseen,
         )
     elif npmle == DOES_NOT_EXIST:
         warn_no_maximum(
@@ -970,8 +993,8 @@ def _warn_fit(
         warnings.warn(
             "The Turnbull estimate is not unique for this data (`npmle` is "
             "{!r}): {}. The likelihood is flat in that direction, and the "
-            "returned curve is one of many that fit equally well.".format(
-                npmle, _not_unique_reason(npmle_reason, at)
+            "returned curve is one of many that fit equally well.{}".format(
+                npmle, _not_unique_reason(npmle_reason, at), more
             )
         )
     elif not converged:
@@ -995,7 +1018,7 @@ def _warn_fit(
         warnings.warn(
             "The Turnbull {} did not converge to within `tol` ({}) in "
             "`max_iter` ({}) iterations; the estimate may be "
-            "inaccurate.{}{}".format(
+            "inaccurate.{}{}{}".format(
                 name,
                 tol,
                 max_iter,
@@ -1005,15 +1028,20 @@ def _warn_fit(
                     if state == "unverified"
                     else ""
                 ),
+                more,
             )
         )
     elif state == "unverified":
         warnings.warn(
             "The Turnbull {} settled, but did not reach a verified maximum "
             "of the likelihood: the estimate may be inaccurate. A smaller "
-            "`tol` and a larger `max_iter` take it further.".format(
-                "EM-ICM" if algorithm == "EMICM" else "EM"
+            "`tol` and a larger `max_iter` take it further.{}".format(
+                "EM-ICM" if algorithm == "EMICM" else "EM", more
             )
+        )
+    elif unseen is not None:
+        warnings.warn(
+            f"Some units say what the Turnbull curve does not:{more}"
         )
 
 
@@ -1134,6 +1162,159 @@ def _observed_variance_ladder(
     return var_r, var_d
 
 
+class _Read(NamedTuple):
+    """The rows as index ranges of the Turnbull pieces."""
+
+    bounds: npt.NDArray
+    #: The rows' two ends, a censored one's as an interval
+    xl: npt.NDArray
+    xr: npt.NDArray
+    #: Each row's support, inside its window, and its kind
+    lo: npt.NDArray
+    hi: npt.NDArray
+    exact: npt.NDArray[np.bool_]
+    right: npt.NDArray[np.bool_]
+    interval: npt.NDArray[np.bool_]
+    #: Its window (every piece, without truncation)
+    w_lo: npt.NDArray
+    w_hi: npt.NDArray
+
+
+def _read(x: npt.NDArray, c: npt.NDArray, t: npt.NDArray) -> _Read:
+    """The rows ``x``, ``c`` and ``t`` (arrays) as :class:`_Read`."""
+    bounds = _bounds(x, c, t)
+    exact_times = np.unique(x[c == 0])
+    if x.ndim == 1:
+        x = np.column_stack([x, x])
+    xl, xr = x[:, 0].astype(float), x[:, 1].astype(float)
+    tl, tr = t[:, 0], t[:, 1]
+    # If there are left and right censored observations,
+    # convert them to interval censored observations
+    # (a unit still running that is in the data only because it failed by
+    # ``tr`` is known to have failed: it is the interval (x, tr])
+    xl[c == -1] = -np.inf
+    xr[c == 1] = tr[c == 1]
+    lo, hi, exact, right, interval = _censoring_supports(
+        bounds, xl, xr, exact_times
+    )
+    w_lo = np.zeros(lo.size, dtype=np.int64)
+    w_hi = np.full(lo.size, bounds.size - 1, dtype=np.int64)
+    if np.isfinite(t).any():
+        w_lo, w_hi = _truncation_windows(bounds, tl, tr, exact_times)
+        lo, hi = _intersect_windows(lo, hi, w_lo, w_hi)
+    return _Read(bounds, xl, xr, lo, hi, exact, right, interval, w_lo, w_hi)
+
+
+#: How many rounds leave rows out one after another, as others are
+#: (:func:`_telling`), and how many put a group of them at a time back before
+#: all that still have to go back do so at once: so many, or as many as look
+#: at so many rows and pieces in all. A few do for most data; what more rounds
+#: would leave out is kept
+_ROUNDS, _LOOKS = 50, 20_000_000
+
+
+def _telling(read: _Read, anywhere: bool) -> npt.NDArray[np.bool_]:
+    """Which rows say something about the curve (all, if none does, or none
+    but units still running).
+
+    There is no law here, so a row says nothing only beside others: where its
+    range covers every piece in its window on which the curve that the
+    others give can have mass. Its chance is then 1 whatever that curve is:
+    a unit still running before the first failure, or a range as wide as its
+    window. The pieces are Turnbull's innermost intervals, or, where the curve
+    can have mass ``anywhere`` in some row's range (with windows that differ,
+    say), all of these.
+
+    The pieces are those of the rows that are kept. Of two rows that would
+    each say nothing beside the other, the one with the shorter range is
+    kept: with a unit found failed by 5 and one still running at 3, a second
+    one still running at 2 says nothing, and the one at 3 that the failure
+    was after 3. A unit whose failure was seen always says something. (A row
+    whose range alone reaches where no other could have been seen to fail says
+    nothing either: how much of the curve is there is free with it too.)"""
+    lo, hi, M = read.lo, read.hi, read.bounds.size
+
+    def within(pieces: npt.NDArray, a: Any, b: Any) -> npt.NDArray:
+        """How many of the ``pieces`` are in each range ``[a, b]``."""
+        before = np.concatenate([[0], np.cumsum(pieces)])
+        return before[b + 1] - before[a]
+
+    def beside(kept: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
+        """The pieces of the rows ``kept``, and whether a row covers all of
+        them that are in its window."""
+        if anywhere:
+            pieces = _coverage(lo[kept], hi[kept], M) > 0
+        else:
+            pieces = _innermost(lo[kept], hi[kept], M)
+        inside = within(pieces, lo, hi)
+        return pieces, inside == within(pieces, read.w_lo, read.w_hi)
+
+    wide = (lo == read.w_lo) & (hi == read.w_hi) & ~read.exact
+    kept = ~wide
+    rounds = max(_ROUNDS, _LOOKS // (lo.size + M))
+    for _ in range(rounds):
+        more = kept & ~read.exact & beside(kept)[1]
+        if not more.any():
+            break
+        kept &= ~more
+    # Those that say something beside what is left, the shortest first
+    size = hi - lo
+    for k in range(kept.size):
+        pieces, covers = beside(kept)
+        silent = covers & (wide | (within(pieces, lo, hi) > 0))
+        back = ~kept & ~silent
+        if not back.any():
+            break
+        if k < rounds:
+            back &= size == np.min(size[back])
+        kept |= back
+    # (units still running alone say as little together as each does)
+    says = bool(np.any(kept & ~read.right))
+    return kept if says else np.ones(kept.size, dtype=bool)
+
+
+def _windows_differ(read: _Read) -> bool:
+    """Whether the rows were seen through different windows. (One window for
+    all is none: each chance is of what is inside it. The window of a row that
+    fills it says as little as the row.)"""
+    tell = (read.lo != read.w_lo) | (read.hi != read.w_hi) | read.exact
+    return bool(
+        np.any(tell) and (np.ptp(read.w_lo[tell]) or np.ptp(read.w_hi[tell]))
+    )
+
+
+def _at_every_time(out: dict, bounds: npt.NDArray) -> dict:
+    """The estimate ``out`` of the rows that say something, with the other
+    rows' times on its ladder too: the curve does not fall there."""
+    x = out["x"]
+    # (the first bound is where the ladder starts from)
+    new = np.setdiff1d(bounds[1:][np.isfinite(bounds[1:])], x)
+    out["bounds"] = np.sort(
+        np.concatenate([out["bounds"], np.setdiff1d(bounds, out["bounds"])])
+    )
+    if not new.size:
+        return out
+    at = np.searchsorted(x, new)
+    for name in ("r", "d", "var_r", "var_d", "R", "F", "R_upper"):
+        if name not in out:
+            continue
+        held = out[name]
+        if name in ("d", "var_d"):
+            there = np.zeros(new.size)
+        elif name in ("r", "var_r"):
+            # those at risk up to the next time: past the last, who is left
+            fell = out["d" if name == "r" else "var_d"]
+            past = held[-1] - fell[-1] if held.size else 0.0
+            there = np.append(held, past)[at]
+        else:
+            first = 0.0 if name == "F" else 1.0
+            there = np.append(first, held)[at]
+        out[name] = np.insert(held.astype(float), at, there)
+    out["R_lower"] = np.append(out["R"][1:], out["R_lower"][-1:])
+    out["x"] = np.insert(x, at, new)
+    return out
+
+
 def turnbull(
     x: npt.ArrayLike,
     c: npt.ArrayLike,
@@ -1151,6 +1332,10 @@ def turnbull(
     the default; ``"EM"`` or ``"EMICM"`` to choose, #620; see
     ``turnbull_algorithm`` in :meth:`Turnbull.fit
     <surpyval.univariate.nonparametric.nonparametric_fitter.NonParametricFitter.fit>`).
+
+    A row that says nothing about the curve (:func:`_telling`: a unit still
+    running before the first failure, say, or a range as wide as its window)
+    changes nothing in it.
 
     Every observation's support -- the set of Turnbull interval endpoints
     its event could have occurred at -- is a *contiguous* run of indices
@@ -1218,6 +1403,177 @@ def _turnbull(
     c = np.asarray(c)
     n = np.asarray(n)
     t = np.asarray(t)
+    any_truncated = bool(np.isfinite(t).any())
+    if algorithm == "EMICM" and any_truncated:
+        # The ICM step needs a concave likelihood, which truncation's
+        # denominators break.
+        raise ValueError(
+            "turnbull_algorithm='EMICM' fits untruncated data only; with "
+            "truncation (tl or tr) use 'EM' or the default, 'auto'."
+        )
+    read = _read(x, c, t)
+    windows = _windows_differ(read)
+    estimate = functools.partial(
+        _estimate,
+        estimator=estimator,
+        tol=tol,
+        max_iter=max_iter,
+        algorithm=algorithm,
+    )
+    kept = _telling(read, windows)
+    out = _by_those_that_tell((x, c, n, t), w, estimate, read, kept)
+    # The iterations of the estimators that are not the NPMLE can leave some
+    # of the curve off the innermost intervals, before the age that a unit
+    # that was left out was still running at, say: it then says something
+    if not windows and estimator != "Kaplan-Meier":
+        fallen = np.r_[0.0, 1.0 - out["R"], 1.0]
+        before = fallen[read.lo] - fallen[read.w_lo]
+        if np.any(before[~_telling(read, False)] > _LEFT_BEFORE):
+            kept = _telling(read, True)
+            out = _by_those_that_tell((x, c, n, t), w, estimate, read, kept)
+    said = out.pop("_warning")
+    unseen = ~kept & (_window_chances(read, out["R"]) <= _LEFT_BEFORE)
+    if any_truncated and not kept.all():
+        said.update(_as_of_all_rows(out, read, n, unseen))
+    _warn_fit(**said)
+    return out
+
+
+#: How much of a curve is taken for none, in a row's window before its range or
+#: in all of it
+_LEFT_BEFORE = 1e-6
+
+
+def _verdict(read: _Read, n: npt.NDArray) -> "tuple[str, int, str]":
+    """Whether the likelihood of truncated rows has a maximum at all, and
+    whether it is unique, with the piece it rests on and why: a property of the
+    data alone; see ``_turnbull_npmle``."""
+    rows = (read.lo, read.hi, read.w_lo, read.w_hi, n, read.bounds.size)
+    npmle, piece, reason = npmle_existence(*rows)
+    if npmle == UNDETERMINED:
+        npmle = settle(*rows)
+        reason = "blocks" if npmle == NOT_UNIQUE else ""
+    return npmle, piece, reason
+
+
+def _window_chances(read: _Read, R: npt.NDArray) -> npt.NDArray:
+    """The chance that the curve ``R`` gives each row's window."""
+    fallen = np.r_[0.0, 1.0 - R, 1.0]
+    after = np.minimum(read.w_hi + 1, fallen.size - 1)
+    return fallen[after] - fallen[read.w_lo]
+
+
+def _as_of_all_rows(
+    out: dict, read: _Read, n: npt.NDArray, unseen: npt.NDArray[np.bool_]
+) -> dict:
+    """What a fit says of its maximum where rows were left out of its curve:
+    put in ``out``, and returned for the warning. The curve gives the windows
+    of the rows ``unseen`` no chance.
+
+    The numbers are those of the rows that say something, and the verdict is on
+    all of the data. The likelihood of all rows is as high as that of the
+    others: a row whose range fills its window has a chance of 1 under every
+    curve that gives the window some. Where all rows leave open whether there
+    is a best curve, the others tell (if the curve gives every window a
+    chance). At a curve that gives a window none the likelihood of all rows is
+    no number, so that it is not a maximum, though it can be the limit of
+    some."""
+    said: dict = {}
+    if unseen.any():
+        said["unseen"] = _no_chance_in_words(read, out["R"], n, unseen)
+    npmle, piece, reason = _verdict(read, n)
+    if npmle == DOES_NOT_EXIST:
+        out["maximum"], out["maximum_gap"] = "no finite maximum", None
+    elif out["npmle"] == DOES_NOT_EXIST:
+        # (then all rows have none either)
+        return said
+    elif unseen.any() and out["maximum"] == "verified":
+        out["maximum"], out["maximum_gap"] = reached(True), None
+    elif npmle == UNDETERMINED and not unseen.any():
+        return said
+    out["npmle"] = npmle
+    return {
+        **said,
+        "npmle": npmle,
+        "at": _npmle_time(read.bounds, piece, reason),
+        "npmle_reason": reason,
+        "truncated": True,
+        "state": out["maximum"],
+    }
+
+
+def _no_chance_in_words(
+    read: _Read,
+    R: npt.NDArray,
+    n: npt.NDArray,
+    unseen: npt.NDArray[np.bool_],
+) -> "tuple[str, str]":
+    """That units are known to have failed where the curve gives no chance,
+    and how to read the curve then."""
+    fallen = np.r_[0.0, 1.0 - R, 1.0]
+    ends = np.r_[read.bounds, np.inf]
+    known, reads = [], []
+    ranges = np.unique(np.column_stack([read.w_lo, read.w_hi])[unseen], axis=0)
+    for first, last in ranges[:3]:
+        same = unseen & (read.w_lo == first) & (read.w_hi == last)
+        units = float(np.sum(n[same]))
+        low, high = ends[first], ends[last + 1]
+        many = f"{units:g} unit{'s are' if units != 1 else ' is'} known to "
+        if np.isinf(high):
+            known.append(f"{many}have lived past {low:.4g}")
+        elif np.isinf(low):
+            known.append(f"{many}have failed by {high:.4g}")
+        else:
+            known.append(
+                f"{many}have failed after {low:.4g} and by {high:.4g}"
+            )
+        if fallen[first] <= _LEFT_BEFORE:
+            reads.append(f"that has reached {high:.4g}")
+        elif fallen[first] >= 1.0 - _LEFT_BEFORE:
+            reads.append(f"that fails by {low:.4g}")
+        else:
+            reads.append(
+                f"that does not fail between {low:.4g} and {high:.4g}"
+            )
+    if len(ranges) > 3:
+        known.append(f"so on for {len(ranges) - 3} more such ranges")
+    return (
+        " and ".join(known)
+        + ", and the curve gives that no chance, because nothing in the data "
+        "says how large it is",
+        "the curve is that of the other units: read it as for a unit "
+        + " and ".join(dict.fromkeys(reads)),
+    )
+
+
+def _by_those_that_tell(
+    rows: tuple,
+    w: "npt.ArrayLike | None",
+    estimate: Callable[..., dict],
+    read: _Read,
+    kept: npt.NDArray[np.bool_],
+) -> dict:
+    """The estimate of the ``rows`` ``kept``, with the times of them all."""
+    if kept.all():
+        return estimate(*rows, w=w)
+    if w is not None:
+        w = np.broadcast_to(np.asarray(w, dtype=float), kept.shape)[kept]
+    out = estimate(*(row[kept] for row in rows), w=w)
+    return _at_every_time(out, read.bounds)
+
+
+def _estimate(
+    x: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    t: npt.NDArray,
+    estimator: str,
+    tol: float,
+    max_iter: int,
+    algorithm: str,
+    w: "npt.ArrayLike | None",
+) -> dict:
+    """:func:`turnbull` for rows that all say something."""
     # The units' own counts (for the tied deaths of the weighted
     # Fleming-Harrington) and, with weights, the weighted counts the EM
     # works with: n w, the weights scaled to sum to the units.
@@ -1229,43 +1585,13 @@ def _turnbull(
         n = np.asarray(n_f * (w_arr * (n_f.sum() / np.sum(n_f * w_arr))))
     any_truncated = np.isfinite(t).any()
     algorithm = resolve_turnbull_algorithm(algorithm, t)
-    if algorithm == "EMICM" and any_truncated:
-        # The ICM step needs a concave likelihood, which truncation's
-        # denominators break.
-        raise ValueError(
-            "turnbull_algorithm='EMICM' fits untruncated data only; with "
-            "truncation (tl or tr) use 'EM' or the default, 'auto'."
-        )
-    bounds = _bounds(x, c, t)
-    exact_times = np.unique(x[c == 0])
-
-    if x.ndim == 1:
-        x_new = np.empty(shape=(x.shape[0], 2))
-        x_new[:, 0] = x
-        x_new[:, 1] = x
-        x = x_new
-
-    # Unpack x array
-    xl = x[:, 0].astype(float)
-    xr = x[:, 1].astype(float)
-
-    # Unpack t array
-    tl = t[:, 0]
-    tr = t[:, 1]
-
-    # If there are left and right censored observations,
-    # convert them to interval censored observations
-    # (a unit still running that is in the data only because it failed by
-    # ``tr`` is known to have failed: it is the interval (x, tr])
-    xl[c == -1] = -np.inf
-    xr[c == 1] = tr[c == 1]
+    read = _read(x, c, t)
+    bounds, lo, hi = read.bounds, read.lo, read.hi
+    exact, right, interval = read.exact, read.right, read.interval
+    tl, tr = t[:, 0], t[:, 1]
 
     # The count of intervals
     M = bounds.size
-
-    lo, hi, exact, right, interval = _censoring_supports(
-        bounds, xl, xr, exact_times
-    )
 
     # Exact + right-censored (possibly weighted) untruncated data -- in
     # either 1-D or degenerate-interval form -- is the regime where
@@ -1277,7 +1603,7 @@ def _turnbull(
     km_reducible = not (any_truncated or interval.any() or weighted)
     if km_reducible:
         raw = (
-            xl.copy(),
+            read.xl,
             np.where(exact, 0, 1),
             np.asarray(n).copy(),
             np.asarray(t).copy(),
@@ -1287,8 +1613,7 @@ def _turnbull(
     ranges = _Ranges(lo, hi, n, no_rows, no_rows, no_rows)
     units = _Ranges(lo, hi, units_n, no_rows, no_rows, no_rows)
     if any_truncated:
-        w_lo_all, w_hi_all = _truncation_windows(bounds, tl, tr, exact_times)
-        lo, hi = _intersect_windows(lo, hi, w_lo_all, w_hi_all)
+        w_lo_all, w_hi_all = read.w_lo, read.w_hi
         truncated = np.isfinite(tl) | np.isfinite(tr)
         ranges = _Ranges(
             lo,
@@ -1299,14 +1624,7 @@ def _turnbull(
             n[truncated],
         )
         units = ranges._replace(n=units_n, n_truncated=units_n[truncated])
-        # Whether the likelihood has a maximum at all, and whether it is
-        # unique, is a property of the data alone; see _turnbull_npmle.
-        npmle, npmle_piece, npmle_reason = npmle_existence(
-            lo, hi, w_lo_all, w_hi_all, n, M
-        )
-        if npmle == UNDETERMINED:
-            npmle = settle(lo, hi, w_lo_all, w_hi_all, n, M)
-            npmle_reason = "blocks" if npmle == NOT_UNIQUE else ""
+        npmle, npmle_piece, npmle_reason = _verdict(read, n)
     else:
         # No denominators: the likelihood is continuous on the compact
         # simplex and attains its maximum.
@@ -1410,23 +1728,12 @@ def _turnbull(
 
     degenerate = em.degenerate
     if not degenerate and k > 0:
-        degenerate = _collapsed(R, k, bounds, tl, any_truncated)
+        degenerate = _collapsed(
+            R, k, bounds, tl, any_truncated
+        ) and not _certain(p, lo, hi)
 
     if degenerate and state != "no finite maximum" and gap is None:
         state = "unverified" if estimator == "Kaplan-Meier" else state
-
-    _warn_fit(
-        em.converged,
-        degenerate,
-        npmle,
-        _npmle_time(bounds, npmle_piece, npmle_reason),
-        npmle_reason,
-        tol,
-        max_iter,
-        algorithm,
-        bool(any_truncated),
-        state,
-    )
 
     # Heterogeneous by design: arrays, the estimator name, and the
     # convergence flags all go out in the one dictionary.
@@ -1440,6 +1747,19 @@ def _turnbull(
     # not yet dropped, and ``cb()`` on interval-censored data would give
     # bounds like [0, 1] where the survival estimate is still 1.
     out: dict[str, Any] = {}
+    # (what there is to warn of, when the rows left out have been looked at)
+    out["_warning"] = {
+        "converged": em.converged,
+        "degenerate": degenerate,
+        "npmle": npmle,
+        "at": _npmle_time(bounds, npmle_piece, npmle_reason),
+        "npmle_reason": npmle_reason,
+        "tol": tol,
+        "max_iter": max_iter,
+        "algorithm": algorithm,
+        "truncated": bool(any_truncated),
+        "state": state,
+    }
     out["x"] = bounds[1 : k + 1]
     out["r"] = r[:k]
     out["d"] = d[:k]

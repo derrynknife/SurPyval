@@ -43,6 +43,7 @@ from ..nonparametric import plotting_positions as pp
 from ..nonparametric._heuristics import canonical_heuristic
 from ._maximum_exists import (
     covered,
+    failure_ranges,
     limit_to_beat,
     position_is_fixed,
     read_data,
@@ -61,6 +62,10 @@ from .fitters._truncated_maximum import (
     windows_decide,
     windows_prove_none,
 )
+from .fitters.concave import family_of
+from .fitters.no_ceiling import offset_has_no_ceiling
+from .fitters.offset_formula import a_peak_is_in_sight
+from .fitters.offset_verdict import no_peak_refusal, offset_verdict
 from .fitters.share_proof import split_zeros, zero_share, zeros_alone
 from .fitters.windowed_gompertz import (
     gompertz_has_maximum,
@@ -368,6 +373,42 @@ class FitInputsMixin:
             self, data: SurpyvalData, offset: bool = False
         ) -> npt.NDArray: ...
 
+    #: The end of the range of a family's one parameter at which it still has
+    #: a law of its own, under which every unit has the first possible value;
+    #: ``None`` for a family with no such law (an Exponential's units never
+    #: fail as its rate falls to 0).
+    _law_at_end: float | None = None
+
+    def _mle_at_an_end(self, data: SurpyvalData) -> npt.NDArray | None:
+        """The parameter at that end, where every row allows the first
+        possible value; else ``None``. The data are then certain, and under
+        any other value they are not, so it is the maximum, and the only one:
+        no law of any kind gives data more than a probability of 1."""
+        if self._law_at_end is None:
+            return None
+        if np.any(np.isfinite(data.tr)) or np.any(data.tl > self.support[0]):
+            return None
+        rows = failure_ranges(self, data)
+        if not rows.start.size or np.any(np.isfinite(rows.start)):
+            return None
+        return np.array([self._law_at_end])
+
+    #: The fits that a count of the failures refuses only after a search that
+    #: ran to no peak (:meth:`_refuse_few_without_a_peak`): ``"all"``, or
+    #: those with ``"zi"``, as of every discrete family
+    _counted_after: str = ""
+
+    def _refuse_few_without_a_peak(
+        self, surv_data: SurpyvalData, how: str, maximum: str, options: tuple
+    ) -> None:
+        """Refuse data with too few failures of which nothing was known
+        before the fit, and whose search ran to no peak: such a fit has no
+        meaning, and says no more than the count."""
+        after = self._counted_after or ("zi" if self.discrete else "")
+        asked = after == "all" or (after == "zi" and options[2])
+        if asked and how == "MLE" and maximum == "no finite maximum":
+            self._check_identifiable(surv_data, *options)
+
     def _check_identifiable(
         self,
         surv_data: SurpyvalData,
@@ -428,6 +469,33 @@ class FitInputsMixin:
                 f"with `fixed=`, or choose a distribution with fewer "
                 f"parameters."
             )
+
+    def _leaves_a_peak(self, surv_data: SurpyvalData, hr: float) -> bool:
+        """Whether the likelihood with an offset is proven to have a peak
+        before the first failure (``fitters.offset_verdict``). Data proven to
+        leave none are refused. Asked of a Gamma, for which a peak is as a
+        rule seen in some milliseconds, and else only of data with fewer
+        distinct failures than parameters: the proof takes longer than most
+        fits, and data that leave no peak are told after the search
+        (``optimised_fit``)."""
+        if family_of(self) != "Gamma_" and (
+            too_few_distinct(surv_data, self.k + 1, plain=False) is None
+        ):
+            return False
+        if not offset_has_no_ceiling(self, surv_data, None, False):
+            return False
+        if hr == 1 and a_peak_is_in_sight(self, surv_data):
+            return True
+        known = offset_verdict(self, surv_data, hr)
+        if known is None:
+            return False
+        if known.peaks:
+            return True
+        if not (maximum_warnings_quiet() or fitted_anyway()):
+            raise NoFiniteMaximumError(
+                no_peak_refusal(self, surv_data, known.rises)
+            )
+        return False
 
     def _refuse_too_few_without_peak(
         self, surv_data: SurpyvalData, results: dict, plain: bool, maximum: str
@@ -961,6 +1029,14 @@ class FitInputsMixin:
                 law, surv_data, offset, lfp, zi, fixed, hr
             )
             read = none is None
+        # With an offset it is asked whether they leave a peak, where that is
+        # quickly known, and where the count would refuse them
+        read = read or (
+            how == "MLE"
+            and offset
+            and not (lfp or zi or fixed)
+            and self._leaves_a_peak(surv_data, hr)
+        )
         # Probability plotting is exempt. It is a regression through the
         # plotting positions, not a likelihood maximisation, and counts the
         # points it plots itself (``fitters.mpp._refuse_too_few_points``).
@@ -974,7 +1050,10 @@ class FitInputsMixin:
         self._check_method(surv_data, how, offset, lfp, zi, fixed)
         # (rows that are all left, or all right, censored are read too
         # where the position alone is fixed)
-        if not (read and position_is_fixed(self, fixed)):
+        # (or their answer is known, at the end of a parameter's range)
+        plain = how == "MLE" and not (offset or lfp or zi or fixed)
+        known = plain and self._mle_at_an_end(surv_data) is not None
+        if not (known or (read and position_is_fixed(self, fixed))):
             self._check_censoring_for_method(surv_data, how, heuristic)
 
         if (
@@ -1510,7 +1589,12 @@ class FitInputsMixin:
             # f0's bounds, which the optimiser's arctanh transform maps to
             # -inf: every evaluation then warned (35 RuntimeWarnings for a
             # small lfp + zi fit). Start just inside instead.
-            init = np.concatenate([init, [np.clip(f_0_init, 1e-3, 0.999)]])
+            f0 = np.clip(f_0_init, 1e-3, 0.999)
+            if lfp and init[-1] <= f0:
+                # (p is the share of all of the units that ever fail, the
+                # zeros among them: at or below f0 there is no likelihood)
+                init[-1] = 0.5 * (1.0 + f0)
+            init = np.concatenate([init, [f0]])
 
         return init
 
@@ -1588,6 +1672,23 @@ class FitInputsMixin:
         level = 1e-9 * max(1.0, abs(there))
         reached = -float(results["_neg_ll"])
         return best if there > reached + level else None
+
+    def _gap_where_it_ran(
+        self, surv_data: SurpyvalData, results: dict
+    ) -> float | None:
+        """How far a fit whose search looked like running off to a limit is
+        below the maximum, at most, where the family can prove that it is at
+        it all the same; ``None`` by default. A slower proof than that of
+        every fit (:meth:`_ceiling_above_fit`) can serve, for the few."""
+        return None
+
+    def _known_of_the_best(
+        self, surv_data: SurpyvalData
+    ) -> tuple[str, str] | None:
+        """What the family knows of the best answer to a plain fit that
+        stopped short of it, and what to do then, for the warning; nothing by
+        default."""
+        return None
 
     def _ceiling_above_fit(
         self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None

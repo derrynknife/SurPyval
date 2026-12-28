@@ -37,6 +37,7 @@ from scipy.optimize import linprog
 import surpyval.univariate.parametric.fitters._curve_ceiling as sample
 from surpyval.univariate.parametric.fitters._curve_ceiling import Side
 from surpyval.univariate.parametric.fitters._one_curve import Curve
+from surpyval.univariate.parametric.fitters._strips import edges_about
 from surpyval.utils.enclosures import Iv, iv_log, trusted
 
 from ._covering import _Terms
@@ -443,7 +444,7 @@ def prove(climb: _Climb, within: float = 1e-6, most: float = 3e6) -> Proof:
             return Proof(None, False, why, int(work))
         ends.append(b)
         beyond = max(beyond, top)
-    edges = sample.edges_of_strips(ends[0], ends[1], near)
+    edges = edges_about(ends[0], ends[1], near)
     lo, hi, top = edges[:-1], edges[1:], beyond
     many = max(_NUMBERS // found.size, 1)
     while len(lo):

@@ -215,6 +215,10 @@ def _fixed(model: Any) -> dict:
     }
 
 
+#: The same under a name that the proofs import
+held_parameters = _fixed
+
+
 def _method_options(model: Any) -> dict:
     """The estimation method a refit uses: the model's own, with its
     probability-plotting options for an MPP fit, and its known hazard
@@ -226,8 +230,8 @@ def _method_options(model: Any) -> dict:
     if how not in REFIT_METHODS:
         return out
     out["how"] = how
-    info = getattr(model, "fitting_info", None) or {}
     if how == "MPP":
+        info = getattr(model, "fitting_info", None) or {}
         for key in ("heuristic", "rr", "on_d_is_0", "turnbull_estimator"):
             if key in info:
                 out[key] = info[key]
@@ -305,6 +309,9 @@ def resampling(model: Any, public: bool = False) -> Resampling:
     weighted = getattr(model, "weighted", False)
     truncated = bool(np.isfinite(rows["t"]).any())
     fixed, init = _refit_options(model)
+    if getattr(model, "_at_an_end", ""):
+        # (no place to start a search from)
+        init = None
     options = _method_options(model)
 
     def refit(resample: Resample) -> _Fit:
@@ -593,6 +600,30 @@ def _warn(
                 else "bounds are about a meaningless estimate. They are not "
                 "a confidence bound" + note + "."
             ),
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+        return
+    end = getattr(model, "_at_an_end", "")
+    if end:
+        # (every row allows the first value, so every resample does)
+        use = (
+            f": use {alternative}, which needs no refits"
+            if alternative
+            else ""
+        )
+        warnings.warn(
+            f"The maximum of this model's likelihood is at {end}, the end of "
+            "its range, and so is that of every resample: the bootstrap "
+            + (
+                "refits do not spread, which says nothing of the uncertainty "
+                "of the fit"
+                if public
+                else "bounds are the estimate itself, and not a confidence "
+                "bound" + note
+            )
+            + use
+            + ".",
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
