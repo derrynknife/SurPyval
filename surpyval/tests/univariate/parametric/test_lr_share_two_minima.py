@@ -38,7 +38,7 @@ def _fit():
     return x, c, quietly(fit, x, c, tl=ENTRY, offset=True, lfp=True)
 
 
-def _neg_ll(x, c, gamma, alpha, beta, share):
+def _neg_ll(x, c, gamma, alpha, beta, share, entry=ENTRY):
     """The model's, written out."""
 
     def log_sf(t):
@@ -48,7 +48,7 @@ def _neg_ll(x, c, gamma, alpha, beta, share):
     log_f = np.log(beta / alpha) + (beta - 1) * np.log((e - gamma) / alpha)
     log_f += 2 * log_sf(e)
     still = 1 - share + share * np.exp(log_sf(x[c == 1]))
-    entered = 1 - share + share * np.exp(log_sf(ENTRY))
+    entered = 1 - share + share * np.exp(log_sf(entry))
     out = (np.log(share) + log_f).sum() + np.log(still).sum()
     return x.size * np.log(entered) - out
 
@@ -88,6 +88,31 @@ def test_the_region_of_the_share_reaches_1():
     # A share of 1, with the offset by the first failure, is allowed
     point = (14.1644, 5.3289, 1.392)
     assert 2 * (_neg_ll(x, c, *point, 1.0) - model.neg_ll()) < 3.8415
+
+
+FEW = (
+    "17.582 17.109 18.208 17.424 19.913 19.815 18.707 18.583 19.307 18.528 "
+    "19.275 20.041 17.859 18.514 20.106 17.798 17.001 20.027 19.709 19.784 "
+    "17.219 17.625 19.275 16.879 19.875 16.272 16.327 19.62"
+)
+
+
+@pytest.mark.slow
+def test_the_lower_end_of_the_share_is_looked_for_by_the_data_too():
+    """The walk down crossed at 0.7676 on one processor and at 0.6663 on
+    another, and the first was given."""
+    x = np.r_[np.array(FEW.split(), dtype=float), [20.684] * 11]
+    c = (x == 20.684).astype(int)
+    model = quietly(
+        surv.LogLogistic.fit, x, c, tl=16.063, offset=True, lfp=True
+    )
+    # A share of 0.68 is allowed
+    point = (-1955.487272, 1974.029665, 2153.09956)
+    own = _neg_ll(x, c, *point, 0.68, entry=16.063)
+    assert 2 * (own - model.neg_ll()) < 3.8
+    low, high = quietly(model.param_cb, "lfp_p", method="lr")
+    assert high == 1.0
+    assert low == pytest.approx(0.6665, abs=1e-3)
 
 
 WEIBULL = (
