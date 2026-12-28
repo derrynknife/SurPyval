@@ -1146,7 +1146,7 @@ Be aware, though, that the truncated NPMLE is a delicate object: on some data it
 do not pin down a unique curve. Which applies is a property of the data, and SurPyval decides it
 before the EM runs and warns rather than silently returning a meaningless curve:
 
-- ``npmle`` is ``'exists'``, ``'not unique'`` (with a warning: some probability is left free, so many curves fit equally well), ``'does not exist'`` (with a warning that the estimate is not identifiable) or ``'undetermined'`` (windows truncated on both sides together with censoring, where the structure alone does not decide);
+- ``npmle`` is ``'exists'`` (which does not promise that no other curve is as likely: ``model.maximum_check()`` of a Kaplan-Meier Turnbull says whether that is known), ``'not unique'`` (with a warning: some probability is left free, so many curves fit equally well), ``'does not exist'`` (with a warning that the estimate is not identifiable) or ``'undetermined'`` (windows truncated on both sides together with censoring, where the structure alone does not decide);
 - ``degenerate`` is set, with a warning, if the survival estimate collapses (for example all probability mass escaping below every entry time);
 - ``exploitable_mass`` is the share of the fitted mass in pieces where mass never lowers the likelihood: some item could have failed there, and every item whose truncation window covers the piece could have too. It is a diagnostic; its size depends on how far the EM got, so the warnings follow ``npmle``;
 - ``converged`` is ``False`` if the EM ran out of iterations (with a warning saying so, unless one of the more specific warnings above was raised instead).

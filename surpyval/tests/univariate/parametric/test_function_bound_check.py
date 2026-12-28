@@ -584,6 +584,7 @@ def test_it_uses_nothing_of_the_likelihood_ratio_searches():
 # -- the warnings that send a user here ---------------------------------------
 
 
+@pytest.mark.usefixtures("searched_for")
 @pytest.mark.parametrize("bound", ["two-sided", "upper"])
 @pytest.mark.parametrize(
     "fixture, ask, compare",
@@ -875,7 +876,9 @@ BY_THE_POWER_LAW = [
 
 
 def _expo_weibull(x):
-    with warnings.catch_warnings():
+    # (some of these samples are proven to have no maximum and refused: this
+    # is the fit that a bootstrap makes of them, by the power law)
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         return surv.ExpoWeibull.fit(x)
 

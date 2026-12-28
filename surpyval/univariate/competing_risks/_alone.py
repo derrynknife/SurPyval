@@ -75,7 +75,7 @@ from surpyval.utils.aliases import own_name
 _RATES = ("Exponential", "Rayleigh")
 #: Families that are a location and a scale on the log of the age, or on the
 #: age itself, with a log-concave density.
-_SCALES = {
+SCALES = {
     "Weibull": "log",
     "LogNormal": "log",
     "LogLogistic": "log",
@@ -89,7 +89,7 @@ _SCALES = {
 #: factor on the age, or by a shift of it.
 _MOVED = (
     *_RATES,
-    *_SCALES,
+    *SCALES,
     "Gamma",
     "BirnbaumSaunders",
     "InverseGaussian",
@@ -208,7 +208,7 @@ def proven_none(dist: Any, rows: Alone, start: float) -> bool:
         or np.any(rows.low[other] <= start)
     ):
         return False
-    scale = _SCALES.get(name)
+    scale = SCALES.get(name)
     ranges = _ranges(rows, start)
     if scale is None or np.all(np.isneginf(ranges.start)):
         return False
@@ -261,7 +261,7 @@ def together(
         return None
     last = float(np.max(rows.low))
     first = float(np.min(rows.high[failed]))
-    scales = {_SCALES.get(name) for name in names}
+    scales = {SCALES.get(name) for name in names}
     if len(scales) == 1 and None not in scales and last < first:
         # (windows that are the whole support say nothing of when)
         told = (rows.low > min(starts)) | np.isfinite(rows.high)
@@ -278,7 +278,7 @@ def together(
     for name, start in zip(names, starts):
         if np.any(opens > start):
             # (this law gives a chance to the ages before the window)
-            if name not in _SCALES or np.any(opens != opens[0]):
+            if name not in SCALES or np.any(opens != opens[0]):
                 return None
             early = True
     seen = np.asarray(e, dtype=object)[c != 1]
@@ -369,10 +369,12 @@ def gathered(
     n: npt.NDArray,
     e: npt.NDArray,
     entry: "npt.NDArray | None",
-) -> bool:
-    """Whether a cause's fitted law lies, but for next to nothing, inside a
-    window that holds all its failures: nothing holds its spread there."""
-    for k in causes:
+) -> list:
+    """The causes, by position, whose fitted law lies, but for next to
+    nothing, inside a window that holds all their failures: nothing holds its
+    spread there."""
+    found = []
+    for i, k in enumerate(causes):
         model = models[k]
         rows = seen_by(
             k, causes, float(model.dist.support[0]), x, c, n, e, entry
@@ -384,8 +386,15 @@ def gathered(
         if low < high:
             within = np.diff(np.ravel(model.ff(np.array([low, high]))))[0]
             if within > 1.0 - _OUTSIDE:
-                return True
-    return False
+                found.append(i)
+    return found
+
+
+def can_run_off(dists: list) -> bool:
+    """Whether a law of one of the families can be seen to have run off to an
+    age, or to the start or never (:func:`runs_off_to`,
+    :func:`at_once_or_never`): one of a location and a slope."""
+    return any(own_name(dist) in SCALES for dist in dists)
 
 
 def runs_off_to(
@@ -393,36 +402,41 @@ def runs_off_to(
     params: list,
     ages: npt.NDArray,
     neg_ll: Callable[[npt.NDArray], float],
+    at_the_most: bool = False,
 ) -> "list[tuple[int, float]]":
     """The laws of a fit that have run off to a single age, by position, each
     with the age: laws of a location and a slope that lie, but for a
-    thousandth, within a hundredth of an age (or of the spread of the
+    thousandth, within a tenth of an age (or of the spread of the
     ``ages`` of the data), and by which the likelihood is no lower when they
     are ten and a hundred times as steep, the chance to fail by that age held.
-    ``neg_ll`` is of all the parameters together."""
+    ``neg_ll`` is of all the parameters together.
+
+    Where the fit is ``at_the_most`` that there is (:func:`at_a_limit`), which
+    is no peak, it is asked once, of laws ten times as steep, and a likelihood
+    lower by 1e-4 will do: the other laws are held, and have yet to give way,
+    and the integrals of a law a hundred times as steep can be worse."""
+    slack, by = (1e-4, (10.0,)) if at_the_most else (1e-6, (10.0, 100.0))
     found = []
     level = neg_ll(np.concatenate(params))
     for k, (dist, p) in enumerate(zip(dists, params)):
-        axis = _SCALES.get(own_name(dist))
+        axis = SCALES.get(own_name(dist))
         if axis is None:
             continue
         low, middle, high = np.ravel(
             dist.qf(np.array([5e-4, 0.5, 0.9995]), *p)
         )
         size = middle if axis == "log" else float(np.ptp(ages))
-        if not 0 < high - low < 0.01 * size:
+        if not 0 < high - low < 0.1 * size:
             continue
         # (the age of the data that it gathers about, if there is one)
         near = float(ages[np.argmin(np.abs(ages - middle))])
         at = near if low <= near <= high else float(middle)
-        steeper = [
-            _steeper(own_name(dist), p, at, times) for times in (10.0, 100.0)
-        ]
+        steeper = [_steeper(own_name(dist), p, at, times) for times in by]
         ends = [
             neg_ll(np.concatenate([*params[:k], q, *params[k + 1 :]]))
             for q in steeper
         ]
-        if all(end <= level + 1e-6 for end in ends):
+        if all(end <= level + slack for end in ends):
             found.append((k, at))
     return found
 
@@ -450,7 +464,7 @@ def at_once_or_never(
     if len(causes) != 2:
         return found
     for k, (dist, p) in enumerate(zip(dists, params)):
-        if _SCALES.get(own_name(dist)) != "log":
+        if SCALES.get(own_name(dist)) != "log":
             continue
         rows_k = seen_by(causes[k], causes, 0.0, *rows)
         own, window, n = rows_k.own, rows_k.window, rows_k.n
@@ -494,7 +508,7 @@ def with_slope(
     between a twentieth and 19 of them. (Not worked out from ``p``, which can
     be at the end of what a number holds.)"""
     name = own_name(dist)
-    log = _SCALES[name] == "log"
+    log = SCALES[name] == "log"
     with np.errstate(all="ignore"):
         gone = float(np.ravel(dist.ff(np.array([at]), *p))[0])
     gone = min(max(gone, 0.05), 0.95) if np.isfinite(gone) else 0.5
@@ -627,7 +641,7 @@ def alone_is_enough(dist: Any, rows: Alone, start: float) -> bool:
     if name in _RATES:
         since = np.maximum(rows.entry, start)
         return bool(np.any(rows.low > since))
-    if name not in _SCALES or np.any(rows.entry > start):
+    if name not in SCALES or np.any(rows.entry > start):
         return False
     if not np.any(own & (~rows.window | (rows.low > start))):
         return False

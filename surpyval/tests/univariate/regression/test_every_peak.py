@@ -4,13 +4,14 @@ best value of the other parameters at each shape or spread
 
 import json
 import warnings
+from fractions import Fraction
 
 import numpy as np
 import pytest
 
 import surpyval as sp
 from surpyval.tests.univariate.parametric.test_every_peak import THREE, _built
-from surpyval.univariate.regression import Linear, Power
+from surpyval.univariate.regression import Linear, Power, _covering
 from surpyval.univariate.regression import _every_peak as ep
 
 inf = np.inf
@@ -610,3 +611,51 @@ def test_a_fit_above_the_curve_is_of_rounding():
         found = _peaks(sp.WeibullPH, model)
     assert not found.fit_stands
     assert _peaks(sp.WeibullPH, model).fit_stands
+
+
+@pytest.mark.parametrize("distinct", [1500, 40])
+def test_no_table_has_a_line_for_each_row_and_a_column_too(
+    distinct, monkeypatch
+):
+    # (units found failed before a window of their own ended; their rows of
+    # covariates are all different, or a few)
+    N, climbs, exact = 1500, [], []
+    rng = np.random.default_rng([2500, N])
+    Z = rng.normal(size=(distinct, 2))[np.arange(N) % distinct]
+    x = 100 * (rng.exponential(size=N) * np.exp(-0.3 * Z[:, 0])) ** 0.6
+
+    class Watched(ep._Climb):
+        def _by_kind(self, each):
+            climbs.append((self, np.array(each), super()._by_kind(each)))
+            return climbs[-1][-1]
+
+    def fraction(*args):
+        exact.append(args)
+        return Fraction(*args)
+
+    monkeypatch.setattr(ep, "_Climb", Watched)
+    monkeypatch.setattr(_covering, "Fraction", fraction)
+    _quietly(sp.WeibullPH.fit, x=x, Z=Z, tr=x * rng.uniform(1.05, 2, N))
+    assert climbs
+    for climb, each, sums in climbs[:3]:
+        held = [v for v in vars(climb).values() if isinstance(v, tuple)]
+        for array in [a for v in held for a in v]:
+            assert np.size(array) <= climb.X.size
+        rows, which = np.unique(climb.X, axis=0, return_inverse=True)
+        table = np.ravel(which) == np.arange(len(rows))[:, None]
+        by_hand = each @ table.T
+        np.testing.assert_allclose(sums, by_hand, rtol=1e-12, atol=1e-12)
+    # (that the covariates have full rank is seen from the first rows)
+    assert len(exact) <= 30
+
+
+def test_full_rank_in_fractions():
+    rank = _covering._full_rank
+    z = np.arange(6.0)
+    assert rank(z[:, None]) and rank(np.column_stack([z, z**2]))
+    assert not rank(np.ones((6, 1)))
+    assert not rank(np.column_stack([z, 2 * z + 1]))
+    # (one row, the last, is out of the line; by the last bit of a number)
+    line = np.column_stack([z, 2 * z + 1])
+    line[-1, 1] = np.nextafter(line[-1, 1], 99)
+    assert rank(line)

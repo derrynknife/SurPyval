@@ -38,6 +38,9 @@ import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 
+from surpyval.univariate.parametric.distributions.promotion_time import (
+    LR_FAR_LOOKS,
+)
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -91,6 +94,8 @@ class PromotionTimeDistribution:
     """A lifetime distribution whose cumulative hazard is bounded: the
     latency's parameters, then ``theta``, with :math:`S(t) =
     \\exp\\{-\\theta F_0(t)\\}`."""
+
+    _LR_FAR_LOOKS = LR_FAR_LOOKS
 
     def __init__(self, latency: Any) -> None:
         self.latency = latency
@@ -197,6 +202,10 @@ class PromotionTimeDistribution:
 
         with ignoring_warnings():
             try:
+                # (where one time explains the failures the fit with a share
+                # is one of few that is not refused, and no better a start)
+                if self.latency._unread_share(data) is not None:
+                    raise ValueError("one time explains the failures")
                 fitted = self.latency._fit_from_surpyval_data(data, lfp=True)
                 params = [float(v) for v in fitted.params]
                 p = float(fitted.lfp_p)
@@ -298,6 +307,13 @@ class PromotionTimeCureFitter(DistributionalFitter):
     name_suffix = ""
 
     _shortens = (THETA,)
+
+    def _lr_mp_neg_ll(self, data: Any) -> Any:
+        """The likelihood of ``data`` at 50 digits, for the likelihood-ratio
+        searches, or ``None`` (``_promotion_at_50_digits``)."""
+        from ._promotion_at_50_digits import neg_ll_at_50_digits
+
+        return neg_ll_at_50_digits(self, data)
 
     def _concave(self, data: Any, held: dict) -> Any:
         return _concave.cure(self, data, held, mixture=False)

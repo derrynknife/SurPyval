@@ -732,6 +732,59 @@ STOPPED_SHORT = {
 }
 
 
+#: Whether it is shown that the data have no maximum, asked where a warning
+#: says so; ``None`` where the one that warns has seen to it.
+_SHOWN: contextvars.ContextVar["Callable[[], bool] | None"] = (
+    contextvars.ContextVar("surpyval_no_maximum_shown", default=None)
+)
+#: What a warning says besides, where it is not
+NOT_KNOWN = (
+    " The fit is no better than that limit, and whether these data have a "
+    "maximum is not known."
+)
+
+
+def said_of_none(text: str) -> "tuple[str, str] | None":
+    """What a warning by :func:`warn_no_maximum` begins with and goes on to
+    say, for a model that gives it as its own; ``None`` for another text.
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum import said_of_none
+    >>> said_of_none("No finite maximum found: theta runs away.")
+    ('No finite maximum found: ', 'theta runs away.')
+    >>> said_of_none("Something else.")
+    """
+    for start in ("No finite maximum: ", "No finite maximum found: "):
+        if text.startswith(start):
+            return start, text[len(start) :]
+    return None
+
+
+@contextlib.contextmanager
+def none_only_if(shown: "Callable[[], bool]") -> Iterator[None]:
+    """Inside the block :func:`warn_no_maximum` says that there is no maximum
+    only where ``shown()``; else that none was found, that the fit is no better
+    than its limit, and that whether there is one is not known.
+
+    Examples
+    --------
+    >>> import warnings
+    >>> from surpyval.utils.no_maximum import none_only_if, warn_no_maximum
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter("always")
+    ...     with none_only_if(lambda: False):
+    ...         warn_no_maximum("theta runs away", "It means nothing", "stop")
+    >>> str(caught[0].message)[:42]
+    'No finite maximum found: theta runs away. '
+    """
+    token = _SHOWN.set(shown)
+    try:
+        yield
+    finally:
+        _SHOWN.reset(token)
+
+
 def warn_no_maximum(what: str, consequence: str, advice: str) -> None:
     """Warn that a fit's likelihood has no finite maximum.
 
@@ -767,8 +820,12 @@ def warn_no_maximum(what: str, consequence: str, advice: str) -> None:
     exists = _ASK_FIRST.get()
     if _QUIET.get() or (exists is not None and exists()):
         return
+    shown = _SHOWN.get()
+    found, but = (
+        ("", "") if shown is None or shown() else (" found", NOT_KNOWN)
+    )
     warnings.warn(
-        f"No finite maximum: {what}. {consequence}; {advice}.",
+        f"No finite maximum{found}: {what}.{but} {consequence}; {advice}.",
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
@@ -785,7 +842,7 @@ def reason_of(said: str) -> str:
     'all failed at 1'
     """
     said = said.partition("on this data: ")[2] or said
-    said = said.removeprefix("No finite maximum: ")
+    said = (said_of_none(said) or ("", said))[1]
     return re.split(r"\.\s+(?=[A-Z])", said)[0].rstrip(".")
 
 
@@ -805,6 +862,44 @@ def warn_as_of_ours(
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
+
+
+#: Where the texts of :func:`warn_local_maximum` are noted, for a caller that
+#: holds the fits' warnings back; ``None`` where nobody asked.
+_LOCAL_NOTED: contextvars.ContextVar["list[str] | None"] = (
+    contextvars.ContextVar("surpyval_local_maximum_noted", default=None)
+)
+
+
+@contextlib.contextmanager
+def noting_local_maxima() -> Iterator[list[str]]:
+    """Inside the block, the texts of :func:`warn_local_maximum`, in the list
+    it gives: which of the fits at a ``"local maximum"`` say that a better fit
+    is known, whatever is done with their warnings. Fits that are told to
+    keep still (:func:`quiet_maximum_warnings`: the refits of distributions
+    and of their regressions) say nothing here either. (For an additive hazards
+    fit, one with an offset or a mixture it is the usual estimate, and they
+    say nothing.)
+
+    Examples
+    --------
+    >>> import warnings
+    >>> from surpyval.utils.no_maximum import (
+    ...     noting_local_maxima,
+    ...     warn_local_maximum,
+    ... )
+    >>> with noting_local_maxima() as noted, warnings.catch_warnings():
+    ...     warnings.simplefilter("ignore")
+    ...     warn_local_maximum("the limit fits better", "Mind it", "look")
+    >>> noted
+    ['A local maximum: the limit fits better. Mind it; look.']
+    """
+    noted: list[str] = []
+    token = _LOCAL_NOTED.set(noted)
+    try:
+        yield noted
+    finally:
+        _LOCAL_NOTED.reset(token)
 
 
 def warn_local_maximum(what: str, consequence: str, advice: str) -> None:
@@ -836,8 +931,12 @@ def warn_local_maximum(what: str, consequence: str, advice: str) -> None:
     """
     if _QUIET.get():
         return
+    text = f"A local maximum: {what}. {consequence}; {advice}."
+    noted = _LOCAL_NOTED.get()
+    if noted is not None:
+        noted.append(text)
     warnings.warn(
-        f"A local maximum: {what}. {consequence}; {advice}.",
+        text,
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
@@ -1009,12 +1108,18 @@ def no_maximum_refusal(
     return f"The {name} likelihood {wrong} on this data: {why}. {advice}."
 
 
+def _fix(spread: str) -> str:
+    """How to hold ``spread``, a parameter or two ("beta and mu")."""
+    held = ", ".join(f"'{name}': ..." for name in spread.split(" and "))
+    return f"fix {spread} with `fixed={{{held}}}`"
+
+
 def one_time_refusal(
     name: str, when: str, spread: str, of: str = "every observation"
 ) -> str:
     """The refusal of data that one failure time ``when`` explains
-    ("100", "any time after 150"). ``spread`` is the parameter to fix, and
-    ``of`` says which rows the time explains."""
+    ("100", "any time after 150"). ``spread`` is the parameter to fix, or
+    two ("beta and mu"), and ``of`` says which rows the time explains."""
     return no_maximum_refusal(
         name,
         f"a single failure time ({when}) is consistent with {of}, "
@@ -1022,7 +1127,7 @@ def one_time_refusal(
         "explains the data ever better, and the fit would run off to a "
         "degenerate spike",
         "Provide observations that disagree about when the failures "
-        f"happened, or fix {spread} with `fixed={{'{spread}': ...}}`",
+        f"happened, or {_fix(spread)}",
     )
 
 
@@ -1050,7 +1155,7 @@ def touching_refusal(
         name,
         why + f", and no {name} reaches that limit",
         "Provide observations that disagree about when the failures "
-        f"happened, or fix {spread} with `fixed={{'{spread}': ...}}`",
+        f"happened, or {_fix(spread)}",
     )
 
 
@@ -1076,8 +1181,7 @@ def one_age_refusal(
         f"every unit was only seen to have failed by {at:g} or to have "
         f"lasted past it, so every {name} with a chance of failure of "
         f"{share:.3g} by {at:g}{seen} fits equally well",
-        "Provide observations at a second age, or fix "
-        f"{spread} with `fixed={{'{spread}': ...}}`",
+        f"Provide observations at a second age, or {_fix(spread)}",
         # (the highest value is reached, by a whole curve of parameters)
         "has no single best answer",
     )
@@ -1147,10 +1251,11 @@ def zeros_alone_refusal(name: str) -> str:
 
 
 #: The share of a bootstrap's refits that may stop at an unverified
-#: maximum or on the boundary of the model's support, or fail for a reason
-#: other than the data, before the bounds warn: a few in a thousand are
-#: expected of small samples. A refit with no finite maximum is always
-#: reported (:func:`warn_bootstrap_refits`).
+#: maximum, at a peak that is not the highest point or on the boundary of the
+#: model's support, or fail for a reason other than the data, before the
+#: bounds warn: a few in a thousand are expected of small samples. A refit
+#: with no finite maximum is always reported
+#: (:func:`warn_bootstrap_refits`).
 FAILED_SHARE = 0.02
 
 #: The share of a bootstrap's refits that failed and were left out above
@@ -1181,6 +1286,11 @@ class BootstrapRefitWarning(UserWarning):
     held : int
         Refits at a maximum on the boundary of the model's support
         (:func:`ordinary_maximum`), kept.
+    local : int
+        Refits at an ordinary peak that is not the highest point of the
+        likelihood, of the models whose refits say so
+        (:func:`noting_local_maxima`: not distributions and their
+        regressions), kept.
 
     Examples
     --------
@@ -1206,6 +1316,7 @@ class BootstrapRefitWarning(UserWarning):
         unverified: int = 0,
         failed: int = 0,
         held: int = 0,
+        local: int = 0,
     ) -> None:
         super().__init__(message)
         self.n_boot = n_boot
@@ -1214,6 +1325,7 @@ class BootstrapRefitWarning(UserWarning):
         self.unverified = unverified
         self.failed = failed
         self.held = held
+        self.local = local
 
 
 def _plural(count: int, one: str, many: str) -> str:
@@ -1272,6 +1384,7 @@ def warn_bootstrap_refits(
     causes: dict | None = None,
     at_limit: bool | int = False,
     held: int = 0,
+    local: int = 0,
 ) -> None:
     """One :class:`BootstrapRefitWarning` for the refits of a bootstrap
     that reached no verified maximum of the likelihood: always where any
@@ -1281,10 +1394,10 @@ def warn_bootstrap_refits(
     ``at_limit`` the count of those; ``no_estimate`` left out),
     and where more than :data:`FAILED_SHARE` of the ``n_boot`` stopped
     at an unverified maximum, are at one on the boundary of the model's
-    support or failed for another reason (``unverified`` and ``held``, kept;
-    ``failed``, left out, each for one of ``causes``: the exception and
-    its message, with its count, as
-    :func:`describe_causes` says them). ``what`` names
+    support or at a peak that is not the highest point, or failed for another
+    reason (``unverified``, ``held`` and ``local``, kept; ``failed``, left
+    out, each for one of ``causes``: the exception and its message, with its
+    count, as :func:`describe_causes` says them). ``what`` names
     what the refits make (the bounds, the refits' spread, the p-values)
     and ``advice`` what to do. Where more than :data:`SELECTED_SHARE`
     failed, the warning says that the rest are a selection.
@@ -1299,7 +1412,7 @@ def warn_bootstrap_refits(
     >>> caught
     []
     """
-    bad = no_maximum + no_estimate + unverified + failed + held
+    bad = no_maximum + no_estimate + unverified + failed + held + local
     if not (no_maximum or no_estimate) and bad <= FAILED_SHARE * n_boot:
         return
     if failed > SELECTED_SHARE * n_boot:
@@ -1337,6 +1450,11 @@ def warn_bootstrap_refits(
         )
     if unverified:
         parts.append(f"{unverified} at an unverified maximum, kept")
+    if local:
+        parts.append(
+            f"{local} at an ordinary peak that is not the highest point of "
+            "the likelihood, kept"
+        )
     if held:
         parts.append(
             f"{held} at a maximum on the boundary of the model's support "
@@ -1360,6 +1478,7 @@ def warn_bootstrap_refits(
             unverified=unverified,
             failed=failed,
             held=held,
+            local=local,
         ),
         stacklevel=caller_stacklevel(),
     )

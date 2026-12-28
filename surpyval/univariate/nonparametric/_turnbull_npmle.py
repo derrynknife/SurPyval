@@ -132,16 +132,21 @@ above (``_npmle_proof.simplify`` and ``settle``: about a quarter of the random
 small structures that got here). What remains is reported as
 "undetermined".
 
+A fit says "not unique" as well where these arguments give "exists" and what
+is left, when the rows and pieces that decide nothing are left out, comes in
+groups that no window joins (``_other_bests``).
+
 What is not claimed: "exists" rules out a free relative scale between
 parts of the data, the non-uniqueness these arguments are about. It does
 not rule out the usual Turnbull ambiguity of where inside a piece the mass
 sits (the ``R_upper`` and ``R_lower`` range), nor a ridge of maxima with
 the same likelihood, which truncated data can have and two of the 176
-"exists" samples below did. (Without truncation there is none: the masses of
-the innermost intervals are the same at every maximum, ``_npmle_proof``.) Nor
-does it say that a peak is the highest: with censored rows whose windows are
-closed on both sides there can be two (the same module, which proves the fit
-to be the maximum in the other cases).
+"exists" samples below did: ``maximum_check()`` says whether another curve
+is as likely, where that is known. (Without truncation there is none: the
+masses of the innermost intervals are the same at every maximum,
+``_npmle_proof``.) Nor does it say that a peak is the highest: with censored
+rows whose windows are closed on both sides there can be two (the same
+module, which proves the fit to be the maximum in the other cases).
 
 Verification
 ------------

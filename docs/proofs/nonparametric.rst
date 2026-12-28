@@ -795,6 +795,83 @@ three is :math:`[1 - S(2)] \, S(1) \, S(2) / S(1)`: it is highest where the
 survival :math:`S(2)` is a half, whatever :math:`S(1)` is from a half to 1. With
 units watched only up to a time read time backwards.
 
+**Theorem 32.** (Any windows: when there are others, from the data alone.) *Let the
+data have a best answer, and leave out rows and pieces by the steps of Theorem 12, but
+keep in (a) the pieces that no window of a row that is left holds. Call a piece that is
+left at the end and that no window of a row left holds* free. *When a piece* :math:`a`
+*is left out for a* :math:`b` *that the rows left at that step hold with it, both in a
+support or neither, and both in a window or neither, put* :math:`a` *and its class in
+the* class *of* :math:`b`. *(A piece is in its own class.) Let each old row's support
+hold a piece of the class of a free piece, or, for some row that is left, a piece of the
+class of each piece in the support of that row. Then there is more than one best answer
+if*
+
+*(i) the pieces that are left come in two or more groups, no window of a row that is
+left holding pieces of two; or*
+
+*(ii) some free piece has another in its class.*
+
+*Proof.* The new rows have a best answer (Theorem 12 (ii); any masses, if no row is
+left). No row that is left sees a free piece, so let each of those have some mass. Share
+the mass of every piece that is left equally among its class, and give the other pieces
+none. *These masses are a best answer of the old rows.*
+
+*A row that is left* holds, of each class, all or nothing in its support, and all or
+nothing in its window: it was left at each step that made the class. So its ratio is
+that of the new masses.
+
+*A row* :math:`i` *that is left out* has the ratio 1 if its support has mass. For let
+:math:`a`, in the class of a :math:`b` that is left at the end, be in its window. Then
+:math:`a` is in its support: when the row was left out, its support and its window held
+the same of the pieces left then. If :math:`a` was one of these, that is it. If not,
+:math:`a` had been left out before for some :math:`a'`, with row :math:`i` still there,
+which so holds :math:`a'` as it holds :math:`a`; and :math:`a'` was left then, or left out
+in the same way for some :math:`a''` in the class, and so on, to a piece that was left
+then, as :math:`b` was. That piece is in the window, so in the support, and with it
+:math:`a`.
+
+*Its support has mass* by the condition: a free piece has some and shares it, and so has
+some piece in the support of every row that is left. So the likelihood is that of the new
+rows, which is the bound (Theorem 12 (i)).
+
+*(i)* Multiply the masses in one group of joined pieces, and those of their classes, by a
+:math:`\lambda > 0`. No window that is left holds pieces of two groups, so no new ratio
+changes: every :math:`\lambda` gives another best answer. Each group has mass, a free
+piece by itself or a support of a row that is left. *(ii)* The mass of a free piece need
+not be shared equally with its class: any shares above 0 do as well.
+:math:`\blacksquare`
+
+The smallest case: three units failed between 2 and 4, of those that were running at 1
+and are watched to 4, and four by 1, of those that failed by 3. Failures between 1 and
+3 would only make the first or the second less likely. Without those ages each unit is
+certain, whatever share of the units fails by 1.
+
+*What the fit says.* ``npmle`` is ``"not unique"`` in case (i), and in case (ii) if the
+two were not held by the same rows until some other piece had been left out for being
+worth less. If they were alike before, only the rows that say nothing cut them apart: the mass
+is free within one interval, as it is in each innermost interval of an estimate without
+truncation, and that is not reported. The steps cost the number of different rows times
+the square of the number of pieces, so a large sample is only looked at in a quick way
+first. If that does not settle it, it is left as it is, and
+``model.maximum_check()`` does the work.
+
+*The quick look.* Let the data have a best answer. The piece of a failure at a known
+time has mass at it, and so has, at every step, the piece whose class has it: by Theorem
+12 the masses that go with the steps are a best answer of the rows left. That piece is
+only ever left out for one that is alike. While the row of the failure is left, no other
+piece is in its support. After that, take away its mass, if it lies in a window that is
+left and in no support, or move it to a piece that is not alike, as in (b): some
+support gains or some window loses mass, and none the other way, so the likelihood would be
+above the bound. A row with the piece in its window and not in its support
+holds the class of it in the same way, so it is never left out. So if the windows of
+these rows hold every piece, and join each piece of such a failure to the next, all the
+pieces left at the end are in one group, and none is free: neither (i) nor (ii) holds.
+
+*What it does not say.* The condition is not necessary: by Theorem 26 (iii) the counts can
+decide it. ``maximum_check()`` says that there is no other best curve where Theorem 5,
+Theorem 11 or Theorem 26 (i) with the arrows of (a) and (ii) shows it, that there are others where
+this theorem or Theorem 10 does, and otherwise that it is not known.
+
 A ceiling for a few windows
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

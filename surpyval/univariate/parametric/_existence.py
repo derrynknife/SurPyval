@@ -20,11 +20,13 @@ from surpyval.utils.weights import mean_weight
 
 from ._bootstrap import _fixed
 from ._maximum_exists import (
+    _GATHER_OR_FLATTEN,
     _POSITION_SPREAD,
     Answer,
     failure_ranges,
     read_data,
 )
+from ._maximum_on_request import theorem_of
 from ._start_stop import joined_rows
 from .fitters._curve_ceiling import ceiling_above, is_there_a_best
 from .fitters._logistic_peaks import ages_of
@@ -139,7 +141,7 @@ def one_sample_exists(model: Any) -> Existence:
     ... )
     >>> model = surv.Gamma.fit([4, 7, 9, 12, 15], c=[0, 0, 1, 0, 1])
     >>> model.maximum, one_sample_exists(model).exists
-    ('not proven', True)
+    ('verified', True)
     """
     dist, fixed = model.dist, _fixed(model)
     offset, lfp, zi = bool(model.offset), bool(model.lfp), bool(model.zi)
@@ -188,13 +190,51 @@ _PROOFS_PAGE = "Proofs That a Fit Has a Solution"
 
 
 _SHARE_PAGE = "proofs/limited_share"
+_FAMILY_PAGE = "proofs/gamma_beta_gompertz"
 _OFFSETS_PAGE = "proofs/offsets_mixtures"
+
+#: What the rows say of a best member, and the ceilings, of the families that
+#: are not concave on every kind of rows
+_CONDITIONS = {
+    "Gamma_": "Theorem 2",
+    "Beta_": "Theorem 2",
+    "Gompertz_": "Theorem 3",
+    "InverseGaussian_": "Theorem 4",
+}
+_CEILINGS = {
+    "Gamma_": "Theorem 11",
+    "Gompertz_": "Theorem 12",
+    "InverseGaussian_": "Theorem 14",
+    "Beta_": "Theorem 15",
+}
+
+
+def _on_its_page(model: Any) -> bool:
+    """Whether the theorems about the plain fit of a Gamma, Beta, Gompertz or
+    InverseGaussian cover ``model``, but for windows."""
+    options = model.offset or model.lfp or model.zi or model.hr != 1
+    if type(model.dist).__name__ not in _CEILINGS or options:
+        return False
+    if model._user_fixed_idx() or model.data is None:
+        return False
+    model._ensure_surv_data()
+    return True
 
 
 def _share_alone(model: Any) -> bool:
     """Whether a limited share is the one option of the fit."""
     others = model.offset or model.zi or model.hr != 1
     return bool(model.lfp and not others and not model._user_fixed_idx())
+
+
+_LARGER = ("GeneralizedGamma_", "ExpoWeibull_")
+
+
+def _without_options(model: Any) -> bool:
+    """Whether every parameter was free, on data without windows."""
+    options = model.offset or model.lfp or model.zi or model.hr != 1
+    windows = np.any(np.isfinite(np.asarray(model.surv_data.t)))
+    return not (options or model._user_fixed_idx() or windows)
 
 
 _COUNTS_PAGE = "proofs/counts"
@@ -233,17 +273,31 @@ def _theorem_of_rows(model: Any, exists: bool) -> str:
         return counts
     if _on_the_page(model):
         return f"{_PROOFS_PAGE}: Theorems 2 and 3"
+    name = type(model.dist).__name__
+    if name in _LARGER and _without_options(model):
+        return theorem_of(model, exists)
+    if _on_its_page(model):
+        windows = np.isfinite(np.asarray(model.surv_data.t, dtype=float))
+        theorem = _CONDITIONS[name]
+        return "" if np.any(windows) else f"{_FAMILY_PAGE}: {theorem}"
     if not _share_alone(model):
         return _theorem_of_offset(model, model.surv_data)
-    name = type(model.dist).__name__
     rows = failure_ranges(model.dist, model.surv_data)
     if name in ("Exponential_", "Rayleigh_"):
         both = bool(np.any(rows.failed) and not np.all(rows.failed))
         number = "4" if rows.one_sided and both else "3"
         return f"{_SHARE_PAGE}: Theorem {number}"
+    exact = bool(np.any(rows.start == rows.end))
+    if name in _GATHER_OR_FLATTEN:
+        data = model.surv_data
+        x = np.asarray(data.x, dtype=float).reshape(len(data.c), -1)[:, -1]
+        by_the_end = name == "Beta_" and np.any((data.c != 1) & (x >= 1))
+        if not exact and (by_the_end or not exists):
+            return ""
+        return f"{_FAMILY_PAGE}: Theorem 18"
     if name not in _POSITION_SPREAD:
         return ""
-    if np.any(rows.start == rows.end):
+    if exact:
         return f"{_SHARE_PAGE}: Theorem 1"
     if exists:
         return f"{_SHARE_PAGE}: Theorem 2"
@@ -376,12 +430,17 @@ _WORK = 3_000_000
 
 _DIRECT_PAGE = "proofs/weibull_direct_late"
 _ONE_WAY_PAGE = "proofs/weibull_one_way"
+_NORMAL_PAGE = "proofs/normal_direct"
+_GAMMA_PAGE = "proofs/gamma_direct"
+_WINDOWS_PAGE = "proofs/normal_direct_any"
 
 
 def _solved_directly(model: Any) -> str:
     """The theorems of a fit worked out by the one equation for its shape
-    (``fitters.direct_shape``), and not by a search: those that its gap is
-    from. ``""`` for any other."""
+    (``fitters.direct_shape``), or, for a Normal, a LogNormal and a Gamma, by
+    Newton's steps (``fitters.direct_normal``, ``direct_windows`` and
+    ``direct_gamma``), and not by a search: those that its gap is from. ``""``
+    for any other."""
     if model.method != "MLE" or getattr(model, "optimizer", "") != DIRECT:
         return ""
     if model.data is None:
@@ -394,6 +453,14 @@ def _solved_directly(model: Any) -> str:
         truncated_rows(dist, data) is not None
         and joined_rows(dist, data) is None
     )
+    split = f"; {_DIRECT_PAGE}: Theorem 7" if model.zi else ""
+    if type(dist).__name__ in ("Normal_", "LogNormal_"):
+        if late and np.any(data.c != 0):
+            # (one peak at most: ``fitters.one_peak`` has the proof)
+            return ""
+        if late:
+            return f"{_WINDOWS_PAGE}: Theorem 1{split}"
+        return f"{_NORMAL_PAGE}: Theorem 3{split}"
     if gompertz or late:
         numbers = ["2", "6"] if gompertz else ["1", "2"]
         if model.zi:
@@ -401,16 +468,20 @@ def _solved_directly(model: Any) -> str:
             numbers.append("7")
         first, last = ", ".join(numbers[:-1]), numbers[-1]
         return f"{_DIRECT_PAGE}: Theorems {first} and {last}"
-    split = f"; {_DIRECT_PAGE}: Theorem 7" if model.zi else ""
+    if type(dist).__name__ == "Gamma_":
+        number = 1 if np.all(np.asarray(data.c) == 0) else 3
+        return f"{_GAMMA_PAGE}: Theorem {number}"
     return f"{_ONE_WAY_PAGE}: Theorem 4{split}"
 
 
 def theorem_of_fit(model: Any) -> str:
     """The theorem that a ``"verified"`` fit is the best by, with its page:
     for the families that are a location and a scale, on data without
-    windows and with no option, for a limited share on failures and running
-    units, for a fit solved directly, and for one under a ceiling on the
-    curve of its peaks. ``""`` for any other.
+    windows and with no option, for a Gamma, Beta, Gompertz or
+    InverseGaussian on rows that need a ceiling, for a limited share on
+    failures and running units, for an offset alone, for a fit solved
+    directly, and for one under a ceiling on the curve of its peaks. ``""``
+    for any other.
 
     Examples
     --------
@@ -423,11 +494,20 @@ def theorem_of_fit(model: Any) -> str:
     >>> theorem_of_fit(surv.Weibull.fit([4, 7, 9, 12, 15], tl=3))
     'proofs/weibull_direct_late: Theorems 1 and 2'
     >>> theorem_of_fit(surv.Gamma.fit([4, 7, 9, 12, 15]))
+    'proofs/gamma_direct: Theorem 1'
+    >>> theorem_of_fit(surv.Beta.fit([0.2, 0.3, 0.5, 0.6]))
     ''
     """
     directly = _solved_directly(model)
     if directly:
         return directly
+    if _on_its_page(model):
+        data = model.surv_data
+        planes = coordinates(model.dist, data, {}) is not None
+        if not (planes or np.any(np.isfinite(data.tr_unique))):
+            return f"{_FAMILY_PAGE}: {_CEILINGS[type(model.dist).__name__]}"
+        # (elsewhere tangent planes serve, or a window ends: a ceiling on the
+        # one curve of the peaks can still be made)
     if not _on_the_page(model):
         if type(model.dist).__name__ in ("Poisson_", "Geometric_"):
             theorem = _count_theorem(model)

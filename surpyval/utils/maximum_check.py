@@ -128,9 +128,13 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
     ProofEntry(
         "Parametric",
         exists="surpyval.univariate.parametric._existence:one_sample_exists",
-        check="surpyval.univariate.parametric._existence:curve_check",
+        check="surpyval.univariate.parametric._family_checks:one_sample_check",
         theorem="surpyval.univariate.parametric._existence:theorem_of_fit",
         allows=("fixed",),
+    ),
+    ProofEntry(
+        "Parametric",
+        check="surpyval.univariate.parametric._existence:curve_check",
     ),
     ProofEntry(
         "Parametric",
@@ -159,6 +163,13 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
     ProofEntry(
         "MixtureModel",
         check="surpyval.univariate.parametric._mixture_peak:check_mixture",
+    ),
+    ProofEntry(
+        "Parametric",
+        exists="surpyval.univariate.parametric._maximum_on_request:"
+        "beta4_exists",
+        check="surpyval.univariate.parametric._maximum_on_request:"
+        "one_sample_check",
     ),
 )
 
@@ -1331,6 +1342,9 @@ def maximum_check(model: Any) -> MaximumCheck:
             "Please report it, with the data."
         )
     answer = _agreed(answer, known)
+    others = getattr(model, "_of_other_curves", None)
+    if answer.status == "proven" and others is not None:
+        answer = replace(answer, why=_both(answer.why, others()))
     short = getattr(model, "_stopped_short", "")
     if answer.status == "exists" and short == "unbeaten":
         answer = replace(answer, why=_both(_UNBEATEN, answer.why))

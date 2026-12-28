@@ -34,12 +34,17 @@ _SAME_RATE = 1e-7
 _PIECE_RTOL = 1e-12
 _MOST_HALVINGS = 30
 _MOST_PIECES = 200
-#: A piece whose halving moves it by less than this share of the window, and by
-#: more than a quarter of what the halving before it did, is not halved again:
-#: of a smooth rate each halving takes nearly all that is left off (16 points
-#: are right to the 32nd power of the width), so what is left is the rounding
-#: of the rate. (An InverseGaussian's far down its tail has seven digits, and
-#: its windows were cut into 200 pieces at every step of a search.)
+#: A piece is not halved again for rounding: where that moves it by less than
+#: this share of the window, and neither it nor the other half of the piece it
+#: was cut from moves by less than a quarter of what that piece did. Of a
+#: smooth rate each halving takes nearly all that is left off (16 points are
+#: right to the 32nd power of the width). Where the rate goes at an end as a
+#: power, a Weibull's hazard at age 0, each takes a steady share off there,
+#: however far it goes, but the half away from the end settles; and the piece
+#: at the start of the window is always halved. (An InverseGaussian's hazard
+#: far down its tail has seven digits, and its windows were cut into 200 pieces
+#: at every step of a search. An end under rounding of its own size is lost
+#: with that.)
 _ROUNDING = 1e-7
 #: A piece with less than this share of its window is left out
 _NOTHING = 1e-17
@@ -170,7 +175,13 @@ def pieces_across(
                 total += onp.bincount(part[0], value, minlength=len(low))
             moved, size = onp.abs(both - here), onp.abs(total[w])
             split = moved > _PIECE_RTOL * size
-            split &= (moved > _ROUNDING * size) | (moved < 0.25 * before)
+            # (the two halves of a piece are half of the arrays apart)
+            other = onp.roll(moved, len(moved) // 2)
+            split &= (
+                (moved > _ROUNDING * size)
+                | (onp.fmin(moved, other) < 0.25 * before)
+                | (a == low[w])
+            )
             split &= (middle > a) & (middle < b)
             split &= left > 0
             count = onp.bincount(w, minlength=len(low))

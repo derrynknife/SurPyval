@@ -33,6 +33,8 @@ import numpy.typing as npt
 from surpyval._bootstrap import Resample, Resampling
 from surpyval.univariate._refit_bounds import RefitBounds, warn_absent
 
+from ._mixed_cox import a_refit
+
 
 def cluster_rows(
     inv: npt.NDArray, drawn: npt.NDArray, members: list | None = None
@@ -95,7 +97,8 @@ def refit_bounds(
     def resampling() -> Resampling:
         def refit(resample: Resample) -> Any:
             resample_rows = cluster_rows(inv, resample.drawn, members)
-            fit = refit_rows(*resample_rows)
+            with a_refit():
+                fit = refit_rows(*resample_rows)
             own = ~np.isnan(np.asarray(fit._param_vector(), dtype=float))
             lost = estimated & ~own
             allowed = (

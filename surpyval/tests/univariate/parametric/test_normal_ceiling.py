@@ -293,24 +293,28 @@ def test_a_fit_above_the_spike_is_the_best(name, rows):
     assert limit.log_likelihood < -model.neg_ll() - 0.1
 
 
+CEILING = "proofs/counting_peaks: Theorems 13, 14 and 15"
+WINDOWS = "proofs/normal_direct_any: Theorem 1"
+
+
 @pytest.mark.parametrize("law", ["Normal", "LogNormal"])
 @pytest.mark.parametrize(
-    "c, window, by_the_ceiling",
+    "c, window, named",
     [
-        ([0, 0, 0, 0, 0, 0], {"tl": 3}, False),
-        ([0, 0, 0, 0, 0, 0], {"tl": 3, "tr": 30}, False),
-        ([0, 0, 1, 0, 0, 1], {"tl": 3}, False),
-        ([0, 0, 1, 0, 0, 1], {"tr": 30}, True),
-        ([0, -1, 1, 0, 0, 1], {"tl": 3}, True),
+        ([0, 0, 0, 0, 0, 0], {"tl": 3}, WINDOWS),
+        ([0, 0, 0, 0, 0, 0], {"tl": 3, "tr": 30}, WINDOWS),
+        ([0, 0, 1, 0, 0, 1], {"tl": 3}, ""),
+        ([0, 0, 1, 0, 0, 1], {"tr": 30}, CEILING),
+        ([0, -1, 1, 0, 0, 1], {"tl": 3}, CEILING),
     ],
 )
 def test_the_ceiling_is_named_only_where_it_was_worked_out(
-    law, c, window, by_the_ceiling
+    law, c, window, named
 ):
-    """Failures alone have a concave likelihood, and with units still running
-    after a late entry it has one peak: each is a proof of its own."""
+    """Failures alone have a concave likelihood and are solved directly, and
+    with units still running after a late entry it has one peak: each is a
+    proof of its own."""
     x = [4.0, 6.5, 8.0, 9.0, 11.0, 13.0]
     model = getattr(sp, law).fit(x, c, **window)
     assert model.maximum == "verified"
-    named = "proofs/counting_peaks: Theorems 13, 14 and 15"
-    assert model.maximum_check().theorem == by_the_ceiling * named
+    assert model.maximum_check().theorem == named

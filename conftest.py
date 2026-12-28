@@ -716,9 +716,11 @@ def pytest_runtest_setup(item):
 
 # ``surpyval/utils/score.py`` raises on import, to say where its function
 # went (#653): the ``--doctest-modules`` run must not import it.
-# ``surpyval/pymc/_rows.py`` imports pytensor at its top, which comes with
-# PyMC and is not installed for that run; it has no examples.
+# ``surpyval/pymc/_rows.py`` and ``_still.py`` import pytensor at their top,
+# which comes with PyMC and is not installed for that run; they have no
+# examples.
 collect_ignore = [
     "surpyval/utils/score.py",
     "surpyval/pymc/_rows.py",
+    "surpyval/pymc/_still.py",
 ]

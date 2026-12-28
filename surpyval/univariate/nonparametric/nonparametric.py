@@ -855,6 +855,12 @@ class NonParametric(
             support = (first, last)
         return on_support(support, first, last, x, f, start)
 
+    def _of_other_curves(self) -> str:
+        """What ``maximum_check()`` says of other curves as likely."""
+        from ._existence import of_other_curves
+
+        return of_other_curves(self)
+
     @keeps_query_shape
     def sf(self, x: npt.ArrayLike, interp: str = "step") -> npt.NDArray:
         r"""
