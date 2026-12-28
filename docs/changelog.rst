@@ -1041,10 +1041,10 @@ v0.37 (unreleased)
   fit gives: the likelihood-ratio bounds of a ``GeneralizedF``, and ``quantile_cb`` of a
   ``Beta`` with ``lfp=True``, raised ``AttributeError`` (#2488).
 - ``Gamma`` and ``GammaAFT`` are right where a rate times an age is too small for a
-  floating-point number, as at a shape of 0.003 and ages hundreds of powers of ten apart:
-  the chance to have failed by then was taken as 0. Estimates and log-likelihoods change on
-  such data only, and fits that were ``"unverified"`` there can now be ``"verified"``
-  (#2499).
+  floating-point number and the rate itself is not, as at a shape of 0.003 and ages hundreds
+  of powers of ten apart: the chance to have failed by then was taken as 0. Estimates and
+  log-likelihoods change on such data only, and fits that were ``"unverified"`` there can
+  now be ``"verified"`` (#2499).
 - ``DestructiveDegradation`` with a Weibull, LogLogistic, Gamma or InverseGaussian response
   that falls along a straight line gave no usable life: the quantiles, the mean and the
   draws were ``inf``, or refused for the InverseGaussian, and bootstrap bounds ``nan`` or
