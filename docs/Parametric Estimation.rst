@@ -1082,15 +1082,16 @@ worth knowing what they are, because they explain the warnings you may see.
    46% live to 100 and not 8%. It is not the probability that an optimum is
    the right one.
 
-   *The best of several peaks, without a search.* For a Weibull, a Gumbel and
-   a GumbelLEV, ``fit(..., solve=True)`` works the answer out, whatever the
-   number of peaks and in any windows. It cuts the shapes into pieces, and for
+   *The best of several peaks, without a search.* For a Weibull, a Gumbel, a
+   GumbelLEV and a Gompertz, ``fit(..., solve=True)`` works the answer out,
+   whatever the number of peaks and in any windows. It cuts the shapes into pieces, and for
    each piece works out a number that no likelihood on it passes. What is
    below a value already seen is dropped, and the rest is cut again, until
    nothing is left that could be higher by more than a millionth
    (:doc:`/proofs/solved_many_peaks`). Here are 9,140 units with seven peaks,
-   the best of them at a shape of 28 million. A search ends at it as well, but
-   cannot tell that it is the best:
+   the best of them at a shape of 28 million. A search ends next to it as well,
+   and it hangs on the last digits of where it stopped whether it can tell that
+   this is the best:
 
    .. jupyter-execute::
 
@@ -1105,10 +1106,8 @@ worth knowing what they are, because they explain the warnings you may see.
     data = dict(xl=xl, xr=xr, tl=tl, tr=tr, n=n)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        searched = surv.Weibull.fit(**data)
         solved = surv.Weibull.fit(**data, solve=True)
-    print("searched for:", searched.maximum)
-    print("solved for  :", solved.maximum, "within", solved.maximum_gap)
+    print(solved.params[1], solved.maximum, "within", solved.maximum_gap)
 
    What it gives is the proof. On most data it takes longer than a search,
    which finds the same answer: 0.2 seconds for 5 to 50 different rows where a
@@ -1123,6 +1122,18 @@ worth knowing what they are, because they explain the warnings you may see.
    there can be more. Where no Weibull is found that is more likely than the
    simpler laws above, the fit is that of the search, with its warning or
    refusal, and a sentence of what is shown is added.
+   For a Gompertz the shapes below 0, where the hazard falls and some units
+   never fail, are in the same row as those above
+   (:doc:`/proofs/solved_gompertz`). Its rate is that at the age 0. With ages
+   far from 0 beside their spread that can be too large or too small for a
+   number: the fit is then that of the search, and a warning says so.
+   An ExpoWeibull and a GeneralizedGamma are solved for too, on data without
+   truncation: at each shape there is one best answer, and the ceilings of
+   :doc:`/proofs/larger_families` say what is left between the shapes. Of 60
+   samples of 60 units, a quarter still running, 46 are proven to be the best
+   this way, where a search proves none, in about 0.3 seconds each.
+   The other 14 have no best answer, or one that is not shown, and are those of
+   the search. Two answers that are as good as each other are both listed.
    ``solve=True`` is refused where only a search finds the answer: for most
    other distributions, with an offset, ``lfp`` or a fixed parameter. Without
    it nothing changes, and ``model.maximum_check()`` uses the same method on

@@ -41,6 +41,11 @@ from surpyval._likelihood_ratio.search import (
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.univariate._lr_outline import subtraction_lost
 from surpyval.univariate._search_budget import ON_STEP
+from surpyval.univariate.parametric._at_many import (
+    at_many,
+    gives_many_at_once,
+)
+from surpyval.univariate.parametric._at_many import unguarded as _unguarded
 from surpyval.utils.no_maximum import PASSED_CHECKS, state_of_checks
 from surpyval.utils.validation import BOUNDS, CB_ON
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
@@ -122,16 +127,6 @@ def _well_inside(kind: str, near: float, far: float) -> str | None:
     if not (np.isfinite(value) and abs(value) > np.finfo(float).tiny):
         return None
     return text if low + room < float(text) < high - room else None
-
-
-def _unguarded(dist: Any, name: str) -> Callable[..., Any]:
-    """The distribution's function ``name`` without the wrappers of
-    ``parametric_fitter`` (``_array_inputs`` and ``_support_guarded``),
-    unbound: called as ``f(dist, x, *params)``."""
-    fn = getattr(type(dist), name)
-    while hasattr(fn, "__wrapped__"):
-        fn = fn.__wrapped__
-    return fn
 
 
 def _lean_neg_ll(dist: Any, lean: tuple, theta: npt.NDArray) -> float:
@@ -222,6 +217,49 @@ class ParametricProblem(LikelihoodProblem):
         if self._lr_at_an_edge(theta):
             return self.full_neg_ll(theta)
         return _lean_neg_ll(self.model.dist, lean, theta)
+
+    def gives_many(self) -> bool:
+        lean = self.lean_data()
+        return (
+            lean is not None
+            and lean[3] is None
+            and lean[4] is None
+            and gives_many_at_once(self.model.dist)
+        )
+
+    def neg_ll_many(self, thetas: npt.NDArray) -> list[float | None]:
+        lean = self.lean_data()
+        assert lean is not None
+        params = tuple(thetas[:, [j]] for j in range(thetas.shape[1]))
+        ll: Any = 0
+        known = np.ones(len(thetas), dtype=bool)
+        for term, name in zip(lean, ("log_df", "log_sf", "log_ff")):
+            if term is not None:
+                # (a row of times for each of thetas, summed along it as
+                # ``_lean_log_likelihood`` sums the one)
+                x, n = term
+                dist = self.model.dist
+                (value,), ordinary = at_many(dist, (name,), x, params)
+                ll = ll + (n * value).sum(axis=-1)
+                known &= ordinary
+        return [float(-v) if ok else None for v, ok in zip(ll, known)]
+
+    def functions_many(
+        self, names: tuple[str, ...]
+    ) -> Callable[[npt.NDArray, npt.NDArray], tuple | None] | None:
+        dist = self.model.dist
+        if not self.plain() or not gives_many_at_once(dist):
+            return None
+        lo, hi = (float(v) for v in dist.support)
+
+        def f(x: npt.NDArray, thetas: npt.NDArray) -> tuple | None:
+            if not ((x >= lo).all() and (x <= hi).all()):
+                return None
+            params = tuple(thetas[:, [j]] for j in range(thetas.shape[1]))
+            values, known = at_many(dist, names, x, params)
+            return [v[:, 0] for v in values], ~known
+
+        return f
 
     def _lr_at_an_edge(self, theta: npt.NDArray) -> bool:
         """Whether ``theta`` is where the distribution's own likelihood
@@ -572,6 +610,11 @@ class ParametricSearches(EstimateAtOneHalf):
             lo, hi = limits[idx]
             limits[idx] = (lo, ridge) if np.isfinite(hi) else (ridge, hi)
         return limits
+
+    def _lr_one_by_one(self) -> bool:
+        """Where the family has a least value of a parameter
+        (``_lr_raw_neg_ll``)."""
+        return hasattr(self.dist, "_LR_LEAST") or super()._lr_one_by_one()
 
     def _lr_raw_neg_ll(self, theta: npt.NDArray) -> float:
         """The engine's, ``nan`` where a parameter is below the least that
@@ -1444,6 +1487,10 @@ class InsideSearches(ParametricSearches):
         if spend is not None:
             spend()
         return super()._lr_neg_ll(theta)
+
+    def _lr_one_by_one(self) -> bool:
+        """Where each likelihood is counted (``_within_budget``)."""
+        return ON_STEP.get() is not None or super()._lr_one_by_one()
 
     def _lr_gives_gradient(self) -> bool:
         """Whether ``_lr_neg_ll_gradient`` gives the gradient."""

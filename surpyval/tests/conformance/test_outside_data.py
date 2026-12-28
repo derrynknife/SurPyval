@@ -275,6 +275,12 @@ def _looks_data_bounded(case):
     x = np.array([first, last, 10 * last, 100 * last, 1000 * last])
     for label, fname, event in _curves(case):
         try:
+            near = _values(case, model, fname, x[:3], event)
+            if not (np.isnan(near[2]) or near[2] == near[1]):
+                # It moves past the data, so it does not stop there: the
+                # times further on, to which a simulated count takes minutes,
+                # could not say otherwise
+                continue
             v = _values(case, model, fname, x, event)
         except ValueError:  # outside the support, refused (Bernoulli)
             continue

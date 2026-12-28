@@ -516,6 +516,7 @@ def laplace_cox_frailty(
     # The negative marginal log-likelihood at a theta, beta and the
     # frailties profiled out (EM), for the likelihood-ratio bound on theta
     # (not saved, nor pickled)
+    em.let_go()
     model._theta_profile = lambda t: (
         em.profile(np.log(t)) if t > 0 else -no_frailty
     )

@@ -515,7 +515,8 @@ def _top(f: _Slope, low: float, high: float) -> float:
         t = s * d
         small = np.abs(t) < 0.1
         some = np.where(small, 1.0, t)
-        q = (some - np.log1p(some)) / some**2
+        # (1 + t is w, which keeps the digits of an age next to the first)
+        q = (some - np.log(np.where(small, 1.0, w))) / some**2
         q = np.where(small, polyval(np.where(small, t, 0.0), _GAP_SERIES), q)
         B = C / (1.0 + s * s * C)
         k = 1.0 / max(s * s * B, 1e-300)
