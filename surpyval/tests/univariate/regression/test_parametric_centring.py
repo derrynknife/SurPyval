@@ -231,9 +231,10 @@ def test_by_default_a_baseline_that_cannot_be_represented_is_refused(
 @pytest.mark.parametrize("offset", [2000.0, -2000.0])
 @pytest.mark.parametrize("route", ["spline", "fit_tvc", "causes"])
 def test_odds_out_of_range_are_refused_by_every_route(route, offset):
-    # The likelihood is known from the logs where e^(beta'Z) is below the
-    # doubles, but the model's sf, ff, hf and df there are 0 / 0: these were
-    # fitted, the spline "verified", with a survival of nan
+    # A baseline at Z = 0 is not reported where e^(beta'Z) is out of the
+    # doubles' range at the covariates as given, also not where the
+    # likelihood, from the logs, is known: not all of the model's functions
+    # are (the spline's draws)
     x, Z, c = _data()
     Z = Z + _shift(offset)
     with pytest.raises(BaselineAtOriginError, match="center=True"):

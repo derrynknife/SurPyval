@@ -868,8 +868,9 @@ class Centring:
     def _odds_are_lost(self, params: npt.NDArray) -> bool:
         """Whether ``e^(beta'Z)`` is outside the normal range of a double at
         some row of the data as given, for a model that multiplies the odds
-        by it: its likelihood is then taken from the logs and is right, but
-        its survival, distribution function, hazard and density are 0 / 0."""
+        by it. Such a baseline is not reported at ``Z = 0``: its functions
+        take ``e^(beta'Z)`` from its log there, and not all that is made of
+        them does (the draws of some baselines, the bounds)."""
         if not self.odds or self.raw is None:
             return False
         limits = np.finfo(float)

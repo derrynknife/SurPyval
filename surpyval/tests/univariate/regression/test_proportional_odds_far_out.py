@@ -132,6 +132,65 @@ def test_the_values_where_the_multiplier_is_no_float(name, b):
         assert np.array(found)[:, 1] == pytest.approx(alone, rel=1e-12)
 
 
+_EVERY = {
+    "Weibull": (10.0, 1.7),
+    "Exponential": (0.1,),
+    "Rayleigh": (8.0,),
+    "Gumbel": (5.0, 2.0),
+    "GumbelLEV": (5.0, 2.0),
+    "Gompertz": (1.0, 0.1),
+    "Logistic": (5.0, 2.0),
+    "LogLogistic": (5.0, 2.0),
+    "Normal": (5.0, 2.0),
+    "LogNormal": (1.5, 0.6),
+    "Gamma": (2.0, 0.3),
+    "ExpoWeibull": (8.0, 1.5, 0.8),
+    "Uniform": (1.0, 12.0),
+    "DiscreteWeibull": (0.9, 1.2),
+}
+
+
+@pytest.mark.parametrize("line", [-900.0, 900.0])
+@pytest.mark.parametrize("name", list(_EVERY))
+def test_a_row_far_out_leaves_the_others_as_they_are(name, line):
+    # Late and early times, the end of a support and past it, and times that
+    # are none: to the last bit what the same rows give without the far one
+    fitter = sp.PO(getattr(sp, name))
+    b = 0.5
+    params = (*_EVERY[name], b)
+    x = np.array([1e-6, 1.0, 3.0, 9.0, 12.0, 13.0, 45.0, 60.0, 80.0, 1e5])
+    x = np.append(x, [np.inf, np.nan])
+    if name == "DiscreteWeibull":
+        x = np.append(np.ceil(x[:-3]), np.arange(3.0))
+    Z = np.resize([0.7, -1.1, 3.0], x.size)[:, None]
+    far = np.array([[line / b]])
+    for function in ("sf", "ff", "hf", "df", "Hf"):
+        fn = getattr(fitter, function)
+        with np.errstate(all="ignore"):
+            alone = fn(x, Z, *params)
+            np.testing.assert_array_equal(
+                getattr(fitter, f"_plain_{function}")(x, Z, *params), alone
+            )
+        for at in (0, 5, x.size):
+            with np.errstate(all="ignore"):
+                mixed = fn(
+                    np.insert(x, at, 3.0),
+                    np.insert(Z, at, far, axis=0),
+                    *params,
+                )
+            rest = np.delete(mixed, at)
+            np.testing.assert_array_equal(rest, alone, err_msg=function)
+            if name != "DiscreteWeibull" or function != "df":
+                assert np.isfinite(mixed[at]), function
+    # and one row of covariates for every time
+    sf, ff = (f(x[:9], far, *params) for f in (fitter.sf, fitter.ff))
+    np.testing.assert_allclose(sf + ff, 1.0, rtol=1e-12)
+    if name != "DiscreteWeibull":
+        with np.errstate(all="ignore"):
+            density = fitter.df(x[:10], far, *params)
+        assert not np.any(np.isnan(density))
+
+
 @pytest.mark.parametrize("name", ["Logistic", "Gumbel"])
 def test_draws_where_the_multiplier_is_no_float(name):
     # A covariate near 2000 and a location that makes up for it: a logistic

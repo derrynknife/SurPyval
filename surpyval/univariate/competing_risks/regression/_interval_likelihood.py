@@ -1139,7 +1139,8 @@ def _inverse_at(information: npt.NDArray, theta: npt.NDArray) -> npt.NDArray:
     units of its own size: of its own spread where it is 0, or as good as
     that (the coefficient of a covariate that makes no difference), which is
     no unit."""
-    spread = 1.0 / np.sqrt(np.abs(np.diag(information)))
+    with np.errstate(divide="ignore"):
+        spread = 1.0 / np.sqrt(np.abs(np.diag(information)))
     unit = np.where(np.abs(theta) > 1e-100, np.abs(theta), spread)
     scale = np.outer(unit, unit)
     return np.linalg.inv(information * scale) * scale
