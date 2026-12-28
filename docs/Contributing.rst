@@ -170,9 +170,10 @@ through each property that applies to it:
   class (``test_attributes.py``);
 - every option of every confidence bound, ``interp=`` value and estimation
   option (``test_options.py``; that each kind of bound a ``method=``
-  asks for is offered or refused by name is checked where the call
-  chooses its engine: a likelihood-ratio search is stopped there and a
-  small bootstrap is made and recorded, ``conformance/routing.py``),
+  asks for is offered or refused by name, and each spelling of it read
+  alike, is checked with the engines answering at once, by an answer made
+  up from the question, ``conformance/given.py``; a kind that a model class
+  offers and no case of it sweeps is worked out once by its engine),
   behaviour outside the data
   (``test_outside_data.py``), that a fit which cannot converge says
   so (``test_convergence.py``), and that a covariate column the data

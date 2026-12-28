@@ -1,31 +1,26 @@
-"""Where a bound method's ``method=`` sends a call, without computing
-the bound (``test_options.py``, property ``cb_method``).
+"""Which engine a bound method's ``method=`` sends a call to
+(``test_options.py``, property ``cb_method``).
 
-Inside :func:`routing`, the entry points of the likelihood-ratio engine
-raise :class:`Routed` the moment a call reaches them, carrying the kind
-of bound the engine computes and the arguments it was given:
+:func:`routing` records each call of the engines' entry points, with the
+kind of bound the engine computes and the arguments it was given:
 
-- the likelihood-ratio searches (``engine="lr"``): the critical value
-  of the deviance (``surpyval._likelihood_ratio.search.critical_value``),
-  a parameter's profile interval and one side of it
+- the likelihood-ratio searches (``"lr"``): the critical value of the
+  deviance (``surpyval._likelihood_ratio.search.critical_value``), a
+  parameter's profile interval and one side of it
   (``LikelihoodRatioSearches._param_cb_lr`` and ``_lr_param_side``), the
   search for the extreme of a function over the region
   (``_PsiBoundSearch``) and a region's profile interval
-  (``profile_bounds``).
+  (``profile_bounds``);
+- the bootstrap's draws (``surpyval._bootstrap.bootstrap_draws``):
+  ``"bootstrap"`` for a case resample (:class:`Resampling`, the percentile
+  and BCa intervals of ``method='bootstrap'`` and ``'bca'``),
+  ``"parametric_bootstrap"`` for data simulated from the fit
+  (:class:`Simulation`); and a BCa interval's jackknife
+  (``jackknife_fits``).
 
-The bootstrap's draws (``surpyval._bootstrap.bootstrap_draws``) are not
-stopped: a probe's bootstrap is small (five refits) and what the bound
-does after them (the percentile or BCa interval, its refusals and
-errors) is part of what a probe checks, so they run for real. The block
-records that the call reached them: ``"bootstrap"`` for a case resample
-(:class:`Resampling`, the percentile and BCa intervals of
-``method='bootstrap'`` and ``'bca'``), ``"parametric_bootstrap"`` for
-data simulated from the fit (:class:`Simulation`). A BCa interval's
-jackknife (``jackknife_fits``) runs in full too, and is recorded.
-
-A call that reaches neither returns, or raises, as it would: the Wald
-and exact bounds, the refusals, and the few bounds with an engine of
-their own (``test_options.OWN_ENGINES``).
+A call that reaches none is recorded nowhere: the Wald and exact bounds, the
+refusals, and the few bounds with an engine of their own
+(``test_options.OWN_ENGINES``).
 
 The entry points are imported by name into the modules that use them,
 so each is replaced wherever a module of the package holds it, and put
@@ -33,26 +28,9 @@ back on leaving, including in a module first imported inside the block.
 """
 
 import contextlib
-import functools
 import sys
 
 import numpy as np
-
-
-class Routed(BaseException):
-    """Raised by an engine's entry point inside :func:`routing`: the call
-    has chosen its engine. (A ``BaseException``, so that no guard of the
-    package that catches a failed step and goes on catches it.)
-
-    ``engine`` is ``"lr"``, ``"bootstrap"`` or ``"parametric_bootstrap"``;
-    ``detail`` the entry point and its plain arguments, which the
-    spellings of one kind must give alike."""
-
-    def __init__(self, engine, detail):
-        super().__init__(engine, detail)
-        self.engine = engine
-        self.detail = detail
-
 
 #: The engine each kind of bound must reach (the Wald and exact bounds
 #: are computed in place, and reach none).
@@ -83,35 +61,23 @@ def _record(engine, detail):
         _REACHED[-1].append((engine, detail))
 
 
-def _lr_entry(name, original, positions, stop=True):
-    def entry(*args, **kwargs):
-        detail = (name,) + tuple(
-            _plain(args[k]) for k in positions if k < len(args)
-        )
-        detail += tuple(sorted((k, _plain(v)) for k, v in kwargs.items()))
-        if stop:
-            raise Routed("lr", detail)
-        _record("lr", detail)
-        return original(*args, **kwargs)
+def _lr_entry(name, positions=()):
+    def make(original):
+        def entry(*args, **kwargs):
+            detail = (name,) + tuple(
+                _plain(args[k]) for k in positions if k < len(args)
+            )
+            detail += tuple(sorted((k, _plain(v)) for k, v in kwargs.items()))
+            _record("lr", detail)
+            return original(*args, **kwargs)
 
-    entry.__wrapped__ = original
-    return entry
+        entry.__wrapped__ = original
+        return entry
 
-
-def _critical_value(original, stop=True):
-    def entry(alpha_ci, bound):
-        value = original(alpha_ci, bound)  # (its own checks of the level)
-        detail = ("critical_value", _plain(alpha_ci), bound)
-        if stop:
-            raise Routed("lr", detail)
-        _record("lr", detail)
-        return value
-
-    entry.__wrapped__ = original
-    return entry
+    return make
 
 
-def _bootstrap_draws(original, stop=True):
+def _bootstrap_draws(original):
     from surpyval._bootstrap import Simulation
 
     def record(rs, g, n_boot, random_state, *more, **named):
@@ -125,18 +91,14 @@ def _bootstrap_draws(original, stop=True):
                 _plain(random_state),
             ),
         )
-        # The draws are made: what the bound does with them (the
-        # percentile or BCa interval, the refits' warning) runs for real.
         return original(rs, g, n_boot, random_state, *more, **named)
 
     record.__wrapped__ = original
     return record
 
 
-def _jackknife_fits(original, stop=True):
+def _jackknife_fits(original):
     def record(rs):
-        """``jackknife_fits`` itself, every unit left out in turn,
-        recorded."""
         _record("bootstrap", ("jackknife_fits",))
         return original(rs)
 
@@ -151,29 +113,13 @@ def _module_entries():
 
     searches = engine.LikelihoodRatioSearches
     return [
-        (search, "critical_value", _critical_value),
+        (search, "critical_value", _lr_entry("critical_value", (0, 1))),
         (_bootstrap, "bootstrap_draws", _bootstrap_draws),
         (_bootstrap, "jackknife_fits", _jackknife_fits),
-        (
-            profile,
-            "profile_bounds",
-            lambda f, stop: _lr_entry("profile_bounds", f, (2, 3), stop),
-        ),
-        (
-            searches,
-            "_param_cb_lr",
-            lambda f, stop: _lr_entry("_param_cb_lr", f, (1, 2, 3), stop),
-        ),
-        (
-            searches,
-            "_lr_param_side",
-            lambda f, stop: _lr_entry("_lr_param_side", f, (1, 2, 3), stop),
-        ),
-        (
-            search._PsiBoundSearch,
-            "__init__",
-            lambda f, stop: _lr_entry("_PsiBoundSearch", f, (), stop),
-        ),
+        (profile, "profile_bounds", _lr_entry("profile_bounds", (2, 3))),
+        (searches, "_param_cb_lr", _lr_entry("_param_cb_lr", (1, 2, 3))),
+        (searches, "_lr_param_side", _lr_entry("_lr_param_side", (1, 2, 3))),
+        (search._PsiBoundSearch, "__init__", _lr_entry("_PsiBoundSearch")),
     ]
 
 
@@ -224,22 +170,12 @@ def _swapped(entries):
 
 
 @contextlib.contextmanager
-def routing(stop=True):
-    """Within the block, a call that reaches the likelihood-ratio engine
-    raises :class:`Routed`, and the bootstrap's draws are made and
-    recorded (see the module's docstring). Yields the list of
-    ``(engine, detail)`` the block's calls reached.
-
-    With ``stop=False`` nothing is stopped: every call runs as it would,
-    and the likelihood-ratio entries it reaches are recorded too (how
-    ``test_options.method_contract_problems`` sees the engines of a
-    bound method called for real, by a test outside the probes)."""
-    entries = [
-        (owner, attr, functools.partial(make, stop=stop))
-        for owner, attr, make in _module_entries()
-    ]
+def routing():
+    """Within the block, the engines record that they are reached (see the
+    module's docstring). Yields the list of ``(engine, detail)`` of the
+    block's calls."""
     reached: list = []
-    with _swapped(entries):
+    with _swapped(_module_entries()):
         _REACHED.append(reached)
         try:
             yield reached
