@@ -607,6 +607,9 @@ def prove_in_window(
     >>> prove_in_window(sp.Exponential, rows, model.params, window).holds
     True
     """
+    if rows.ages.size and rows.ages[-1] >= window[1]:
+        # (the last spacing is 0 for every member)
+        return None
     data = as_data(rows, *window)
     known = coordinates(dist, data, fixed or {})
     if known is None:

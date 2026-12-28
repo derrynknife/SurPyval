@@ -2625,6 +2625,12 @@ def one_fit() -> Iterator[None]:
         _ONE_FIT.reset(token)
 
 
+def asked_by_a_user() -> bool:
+    """Whether the fit being made is one by the public ``fit``
+    (:func:`asked_for`)."""
+    return bool((_ONE_FIT.get() or {}).get("asked"))
+
+
 def _family_ceiling(model: "Parametric", search: _Search) -> float | None:
     """How far below the maximum the answer of ``search`` is at most, by
     the family's own proof (``dist._ceiling_above_fit``: the
@@ -2725,7 +2731,7 @@ def _ceiling_on_the_curve(
     x = np.asarray(search.res.x, dtype=float)
     neg_ll = float(search.res.fun)
     if (
-        not (_ONE_FIT.get() or {}).get("asked")
+        not asked_by_a_user()
         or estimates_only_active()
         or not _is_plain(model)
         or search.runaway
@@ -2764,7 +2770,7 @@ def _to_the_top_beside(
     log-likelihood and too much for a proof."""
     neg_ll = float(search.res.fun)
     if (
-        not (_ONE_FIT.get() or {}).get("asked")
+        not asked_by_a_user()
         or estimates_only_active()
         or not _is_plain(model)
         or search.runaway
