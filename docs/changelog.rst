@@ -527,6 +527,10 @@ v0.37 (unreleased)
   time.** Where the readings were few or their noise small, some stopped just short (by up
   to 0.0001 on the normal scale, with no warning), and a few were ``nan`` or far off, with a
   warning. The ones that were ``nan`` on the samples tried are now numbers (#2521).
+- **The mean life of a** ``RoystonParmar`` **and what is left of it at an age** (``mean``,
+  ``mrl``) are worked out by a rule with fixed places and not by an adaptive one, which
+  makes their bounds faster: 0.2 s for 1.3 s and 1 s for 76 s in two examples. The numbers
+  agree to nine digits (#2521).
 - **Likelihood-ratio bounds of the frailty models of recurrent events are faster**: about
   twice with a nested frailty, and three to seven times for a ``CauseSpecificFrailty``. The
   bounds do not change, but for rounding (#2521).
