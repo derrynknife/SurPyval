@@ -508,14 +508,21 @@ v0.37 (unreleased)
   of a ``Weibull`` takes about 20 ms, where it took 0.9 to 2.6 s; ``sf`` at 50 times with 30
   units takes 5 ms, where it took 1.3 s. A few bounds change: some that were 0 or infinite
   are finite, and some that stopped just short are not. Fits with truncation, a limited
-  share, zeros or a fixed parameter are searched as before. The proof is in
-  :doc:`/proofs/direct_lr_bounds` (#2456).
+  share or zeros, and those without covariates that hold a parameter, are searched as
+  before. The proof is in :doc:`/proofs/direct_lr_bounds` (#2456).
 - **So are the likelihood-ratio bounds of** ``GumbelPH``, ``LogisticPO`` **and**
   ``PO(LogLogistic)``, on the survival function, ``ff``, ``Hf``, quantiles and every
   parameter. On one computer 21 such bounds on 40 rows with 2 covariates took 0.07 to 0.21 s
-  for 9 to 77 s, and were the same to 2.5e-9. Fits with a late entry or a window, with a
-  parameter held or limits on coefficients, and data of units that were each only looked at
-  once are searched for as before (#2521).
+  for 9 to 77 s, and were the same to 2.5e-9. Fits with a late entry or a window, with
+  limits on coefficients, and data of units that were each only looked at once are searched
+  for as before (#2521).
+- **And those of more regressions:** of the ones above with parameters held (``fixed=``), of
+  proportional hazards, accelerated failure time and accelerated life with an
+  ``Exponential``, of the first two with a ``Rayleigh``, and of ``Distributional`` with
+  covariates on the first parameter alone (``mu`` of a ``Normal``, ``alpha`` of a
+  ``Weibull``). In 169 random cases the bounds of a case took 0.02 s, where they took 3.8 s
+  (medians). Some coefficients whose bound was said to have no end, with covariates far from
+  0, now have it (#2521).
 - **And some of those with an offset.** The likelihood-ratio bounds of a ``Weibull``, a
   ``LogNormal`` or a ``LogLogistic`` with an offset, on a parameter, ``sf``, ``ff``, ``Hf``
   or a quantile, are given without a search where they can be shown to be the bound: about a
