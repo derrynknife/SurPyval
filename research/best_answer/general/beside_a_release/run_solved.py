@@ -1,6 +1,6 @@
 """run_solved.py shard of out [every]: a second set beside a release, in the
 form of run.py: the families whose fits by maximum likelihood are solved and no
-longer searched for, three regressions, plotted fits and competing risks.
+longer searched for, other regressions than the Weibull's, plotted fits and competing risks.
 Defaults that changed after 0.36 are given by name, as they were."""
 
 import json
@@ -8,11 +8,24 @@ import sys
 import zlib
 
 import numpy as np
-import run
+import run_more as run
 import surpyval as sp
 
-sp.LogLogisticAFT = sp.AFT(sp.LogLogistic)
-sp.LogLogisticPO = sp.PO(sp.LogLogistic)
+#: The regressions by the names that the samples have
+REGRESSIONS = {
+    "LogisticPO": sp.LogisticPO,
+    "LogLogisticPO": sp.PO(sp.LogLogistic),
+    "WeibullPO": sp.PO(sp.Weibull),
+    "LogLogisticAFT": sp.AFT(sp.LogLogistic),
+    "LogNormalAFT": sp.LogNormalAFT,
+    "GammaAFT": sp.AFT(sp.Gamma),
+    "LogNormalPH": sp.PH(sp.LogNormal),
+    "GompertzPH": sp.PH(sp.Gompertz),
+    "WeibullAH": sp.AH(sp.Weibull),
+    "LogNormalAH": sp.AH(sp.LogNormal),
+}
+for name, regression in REGRESSIONS.items():
+    setattr(sp, name, regression)
 SOLVED = ("Normal", "LogNormal", "Logistic", "LogLogistic", "Gamma")
 
 
@@ -37,8 +50,8 @@ def cases():
                         id=i, t="one", law=law, how="MLE", o=o, c=c, size=size
                     )
                     i += 1
-    for law in ("LogisticPO", "LogLogisticPO", "LogLogisticAFT"):
-        for o in ("plain", "tied", "w", "tl", "tr", "group", "two"):
+    for law in REGRESSIONS:
+        for o in ("plain", "tied", "w", "tl", "tr", "two"):
             for c in rows:
                 for size in ("small", "mid"):
                     yield dict(

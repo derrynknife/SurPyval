@@ -1,8 +1,8 @@
 # The numbers of a version beside those of 0.36
 
 `run.py` (2,798 samples) and `run_more.py` (162) fit by maximum likelihood,
-product spacings and moments; `run_solved.py` (1,143) has the families whose
-fits are solved in 0.37, three regressions, plotted fits and competing risks,
+product spacings and moments; `run_solved.py` (1,455) has the families whose
+fits are solved in 0.37, ten regressions, plotted fits and competing risks,
 with the defaults that changed (`heuristic`, `how`) given as they were in 0.36.
 The seeds are fixed. Each takes `SHARD OF FILE [EVERY]`, with the version on
 the path:
