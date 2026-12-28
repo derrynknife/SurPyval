@@ -469,6 +469,13 @@ v0.37 (unreleased)
   Without it no fit changes. ``model.maximum_check()`` uses the same method for these three where its own
   proof does not end. It is explained in :doc:`/Parametric Estimation`, and proven in
   :doc:`/proofs/solved_many_peaks` (#2516).
+- **solve=True for an ExpoWeibull and a GeneralizedGamma too**, on failures, units still
+  running or found failed and intervals, with counts and without truncation. Of 60 samples
+  of 60 units the option proves 46 fits to be the best, which a search leaves ``"not
+  proven"``, in about the same time (0.3 s); the others are those of the search. All answers
+  that are as good as each other are in ``model.solution.optima``. Truncation, weights that
+  differ, an offset, a limited share, zeros and fixed parameters are refused with the option.
+  The proofs are in :doc:`/proofs/larger_families` (#2522).
 - **Likelihood-ratio bounds without a search.** For a ``Weibull``, ``Gumbel``,
   ``GumbelLEV``, ``Normal``, ``LogNormal``, ``Logistic`` and ``LogLogistic``, for their
   accelerated life regressions and for ``WeibullPH``, ``method="lr"`` on ``sf``, ``ff``,

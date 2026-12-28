@@ -795,7 +795,10 @@ class OptimisedFitMixin(FitInputsMixin):
             nothing is higher (:doc:`/proofs/solved_many_peaks`):
             ``model.maximum`` is ``"verified"``, and peaks of the same
             height are all in ``model.solution.optima``. (Lower ones are
-            listed as they are seen, and more can be there.) It is refused,
+            listed as they are seen, and more can be there.) The same goes
+            for an ``ExpoWeibull`` and a ``GeneralizedGamma`` on data without
+            truncation or weights that differ
+            (:doc:`/proofs/larger_families`). It is refused,
             with a ``ValueError``, where only a search finds the answer: for
             another distribution, option or ``how`` whose fit is not worked
             out anyway, and for a failure at the very age at which its own

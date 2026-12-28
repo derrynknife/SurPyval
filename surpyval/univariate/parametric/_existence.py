@@ -495,6 +495,10 @@ def _solved_directly(model: Any) -> str:
     model._ensure_surv_data()
     dist, data = model.dist, model.surv_data
     gompertz = type(dist).__name__ == "Gompertz_"
+    if type(dist).__name__ in _LARGER:
+        # (one that was solved for: ``fitters._solved_shapes``)
+        number = 11 if type(dist).__name__ == "ExpoWeibull_" else 6
+        return f"proofs/larger_families: Theorem {number}"
     if type(dist).__name__ in _solved_peaks.FAMILIES and not model.zi:
         if not solved_directly(dist, telling(data, dist)):
             return _SOLVED

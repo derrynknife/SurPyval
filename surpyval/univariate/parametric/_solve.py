@@ -18,11 +18,16 @@ from surpyval.utils.weights import mean_weight
 
 from ._maximum_exists import read_data
 from ._other_peaks import OtherPeak
-from .fitters import _solved_peaks
+from .fitters import _solved_peaks, _solved_shapes
 from .fitters._one_curve import others, peaks_of
 from .fitters._truncated_maximum import windows_prove_none
 from .fitters.direct_shape import DIRECT, Solved
-from .fitters.mle import LaterResult, _by_rows_that_tell, _without_a_search
+from .fitters.mle import (
+    LaterResult,
+    _by_rows_that_tell,
+    _without_a_search,
+    fitted_covariance,
+)
 
 #: What was shown, for a fit with this negative log-likelihood
 Told = Callable[[float], str]
@@ -44,6 +49,10 @@ _TOO_CLOSE = (
 )
 
 
+def _one(name: str) -> str:
+    return f"an {name}" if name[0] in "AEIOU" else f"a {name}"
+
+
 def refuse_a_search(
     dist: Any, how: str, optimizer: "str | None", solve: bool = True
 ) -> None:
@@ -52,12 +61,14 @@ def refuse_a_search(
     if not solve or optimizer in _NOT_SEARCHED:
         return
     raise ValueError(
-        f"There is no solved method for a {dist.name} fitted by {how} to "
+        f"There is no solved method for {_one(dist.name)} fitted by {how} to "
         "these data with these options: only a search finds the answer. "
-        "Leave `solve` out to search. (solve=True serves a Weibull, a Gumbel "
-        "and a GumbelLEV fitted by maximum likelihood with no option to any "
-        "data, but for a failure at the very age at which its own window "
-        "opens or closes, and other fits only where they are worked out "
+        "Leave `solve` out to search. (solve=True serves these fitted by "
+        "maximum likelihood with no option: a Weibull, a Gumbel and a "
+        "GumbelLEV to any data, but for a failure at the very age at which "
+        "its own window opens or closes; and an ExpoWeibull and a "
+        "GeneralizedGamma to data without truncation (`tl`, `tr`) or weights "
+        "that differ. It serves other fits only where they are worked out "
         "without it.)"
     )
 
@@ -94,14 +105,15 @@ def solved_fit(
             return None, None
         if any(options) or model.hr != 1 or fixed:
             refuse_a_search(dist, "MLE", None)
-        if type(dist).__name__ in _solved_peaks.FAMILIES:
+        shaped = type(dist).__name__ in _solved_shapes.FAMILIES
+        if shaped or type(dist).__name__ in _solved_peaks.FAMILIES:
             for proof in (windows_prove_none, read_data):
                 answer = proof(dist, data)
                 if answer is not None and answer.refusal is not None:
                     return None, None
-            if _solved_peaks.ages_hidden(dist, data):
+            if not shaped and _solved_peaks.ages_hidden(dist, data):
                 raise ValueError(_TOO_CLOSE)
-        found = _solved_peaks.solve(dist, data)
+        found = (_solved_shapes if shaped else _solved_peaks).solve(dist, data)
         if found is None:
             refuse_a_search(dist, "MLE", None)
         results = _as_results(model, data, found, start)
@@ -131,21 +143,23 @@ def _as_results(
     if not found.exists:
         return None
     dist, best = model.dist, found.best[0]
-    curve = _solved_peaks.solvable(dist, data)
-    assert curve is not None
-    covariance = _solved_peaks.covariance_at(curve, best.b)
 
     def level(params: Any) -> float:
         return -float(dist._neg_ll_func(data, *params, 0.0, 0.0, 1.0, hr=1.0))
 
     top = level(best.params)
-    spread = best.params[0 if type(dist).__name__ == "Weibull_" else 1]
-    if not (np.isfinite(top) and spread > 0):
+    inside = all(
+        (low is None or low < v) and (high is None or v < high)
+        for v, (low, high) in zip(best.params, dist.bounds)
+    )
+    if not (np.isfinite(top) and np.all(np.isfinite(best.params)) and inside):
         return None
     if not abs(top - best.log_likelihood) <= _SAME * max(1.0, abs(top)):
+        if type(dist).__name__ in _solved_shapes.FAMILIES:
+            return None
         raise ValueError(_TOO_CLOSE)
     proven = found.ended and found.gap <= PROVEN_WITHIN
-    model._covariance_by_steps = False
+    covariance = _covariance(model, data, best, start)
     solved = Solved(best.params, covariance, top, found.gap, found.looks)
     model._later = LaterResult(
         start, -top, solved, "The best answer was worked out directly."
@@ -156,7 +170,7 @@ def _as_results(
         "lfp_p": 1.0,
         "params": best.params.copy(),
         "_covariance": covariance,
-        "hess_inv": covariance.copy(),
+        "hess_inv": None if covariance is None else covariance.copy(),
         "_neg_ll": -top,
         "log_likelihood": top,
         "_verified": True,
@@ -166,6 +180,21 @@ def _as_results(
         "_other_peaks": _the_others(dist, data, found, level),
         "optimizer": DIRECT,
     }
+
+
+def _covariance(
+    model: Any, data: Any, best: Any, start: Callable[[], dict]
+) -> Any:
+    """That of the parameters at the ``best`` answer."""
+    curve = _solved_peaks.solvable(model.dist, data)
+    if curve is not None:
+        model._covariance_by_steps = False
+        return _solved_peaks.covariance_at(curve, best.b)
+    # (as after a search, on the scale that a start sets for one)
+    model.fitting_info = start()
+    x = np.asarray(model.fitting_info["transform"](best.params), dtype=float)
+    plain = (0.0, 0.0, 1.0), (False, False, False)
+    return fitted_covariance(model, x, len(x), *plain, {})[0]
 
 
 def _the_others(
@@ -182,7 +211,7 @@ def _the_others(
     top = level(first.params)
     out = [
         OtherPeak(one.params, max(top - level(one.params), 0.0) * unit)
-        for one in [*known[1:], *tops]
+        for one in [*known[1:], *tops, *found.lower]
     ]
     return tuple(sorted(out, key=lambda one: one.below))
 
@@ -201,8 +230,8 @@ def _what_is_shown(dist: Any, found: Any, data: Any, neg_ll: float) -> str:
     unit, name = mean_weight(data.n, data.w), dist.name
     if not found.exists:
         law = (
-            f"the best law that a {name} comes near to without reaching it "
-            f"(a log-likelihood of {found.limit * unit:.6g})"
+            f"the best law that {_one(name)} comes near to without reaching "
+            f"it (a log-likelihood of {found.limit * unit:.6g})"
         )
         if np.isfinite(found.gap):
             shown = f"no {name} is more than {_up(found.gap * unit)} above"
