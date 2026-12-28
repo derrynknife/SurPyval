@@ -1763,9 +1763,7 @@ def optimise_ph(
                 fun, x0, (), jac, method="TNC", options={"maxfun": 1000}
             )
         else:
-            res = minimize(
-                fun, init_t, method="Nelder-Mead", options={"maxiter": 1000}
-            )
+            res = without_slopes(fun, init_t)
 
         if not np.isfinite(res.fun) or np.isnan(res.x).any():
             continue
@@ -1789,6 +1787,38 @@ def optimise_ph(
         if not quiet:
             warn_if_not_converged(best)
     return best
+
+
+class _Endless(Exception):
+    """A search met a likelihood without end."""
+
+
+def without_slopes(fun: Callable, x0: npt.NDArray) -> Any:
+    """Nelder-Mead on ``fun`` from ``x0``, ended where ``fun`` is -inf.
+
+    Far out in a likelihood that only rises its numbers can be infinite,
+    where a truncated law has no chance left in its window. No other point is
+    then lower, and the search used to go on around that one to its last step,
+    4,000 looks at the dearest of points, for an answer that is not finite and
+    is not taken."""
+
+    def look(x: npt.NDArray) -> Any:
+        value = fun(x)
+        if np.isneginf(value):
+            raise _Endless(np.array(x, dtype=float))
+        return value
+
+    try:
+        return minimize(
+            look, x0, method="Nelder-Mead", options={"maxiter": 1000}
+        )
+    except _Endless as found:
+        return OptimizeResult(
+            x=found.args[0],
+            fun=-np.inf,
+            success=False,
+            message="The likelihood is infinite where the search went",
+        )
 
 
 def warn_if_not_converged(res: Any) -> None:
@@ -3782,9 +3812,7 @@ def optimise_nm_tnc(
         stopped_short = getattr(fast, "stopped_short", False)
         if np.isfinite(fast.fun) and not stopped_short:
             return fast
-    res = minimize(
-        fun, init_t, method="Nelder-Mead", options={"maxiter": 1000}
-    )
+    res = without_slopes(fun, init_t)
     res2 = minimize(fun, res.x, method="TNC")
     best = res2 if res2.success else res
     g = _gradient(fun, best.x)
