@@ -18,7 +18,9 @@ Some models make the object that searches, or one that the function closes
 over, anew at each call (a ``LikelihoodRegion`` over the likelihood of
 competing risks). Those of :data:`MADE_ANEW` are compared by what they hold
 at the time they are asked, as a function is, so that a name that led to
-another likelihood, cause or cost is searched for itself too.
+another likelihood, cause or cost is searched for itself too. That is by
+what the objects hold: what a likelihood reads from its module, or from a
+context variable, is not seen.
 
 So the names compared read one answer, and that a search gives the same
 answer each time it is made is checked apart: with ``again``, one asked
@@ -38,8 +40,10 @@ import numpy as np
 
 #: The package's objects that a bound method makes anew at each call, and
 #: that hold no more than what they were made with (and, under ``_lr_``, what
-#: the searches left on them, which they find again): classes, and modules
-#: for every class of theirs.
+#: the searches left on them, which they find again; but a function there is
+#: one that the model gave its searches, as the joint models'
+#: ``_lr_edge_scale``, and is compared): classes, and modules for every class
+#: of theirs.
 MADE_ANEW = frozenset(
     {
         "surpyval.degradation._induced_lr.InducedFit",
@@ -52,6 +56,9 @@ MADE_ANEW = frozenset(
         "surpyval.univariate.regression._likelihood_ratio.LikelihoodRegion",
     }
 )
+
+
+_FUNCTIONS = (types.FunctionType, types.MethodType, functools.partial)
 
 
 class Held(list):
@@ -116,7 +123,11 @@ def token(value, held, _within=()):
         # (one seen before is itself, whatever it has kept since)
         seen = getattr(held, "seen", {})
         if id(value) not in seen:
-            own = {k: v for k, v in vars(value).items() if k[:4] != "_lr_"}
+            own = {
+                k: v
+                for k, v in vars(value).items()
+                if k[:4] != "_lr_" or isinstance(v, _FUNCTIONS)
+            }
             seen[id(value)] = _name(kind), token(own, held, within)
             held.append(value)
         return seen[id(value)]

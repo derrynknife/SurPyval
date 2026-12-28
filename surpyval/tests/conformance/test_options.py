@@ -4879,6 +4879,12 @@ def test_a_likelihood_made_anew_is_the_same_question_only_if_it_is():
         _region_made_anew(times, held=(0,)),
     ):
         assert first != token(other, held)
+    # what the searches keep is no part of it, but a function given to them is
+    searched, given = _region_made_anew(times), _region_made_anew(times)
+    searched._lr_kept = {"found": 1.0}
+    assert first == token(searched, held)
+    given._lr_edge_scale = lambda *edge: 1.0
+    assert first != token(given, held)
     # one seen before is itself, whatever its searches left on it since
     region = _region_made_anew(times)
     before = token(region, held)
