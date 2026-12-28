@@ -17,7 +17,7 @@ from collections.abc import Iterator
 #: that are missing.
 _READ = {
     "Proofs That a Fit Has a Solution": "1-6; Lemma 1-2",
-    "proofs/aalen_weights": "1-4",
+    "proofs/aalen_weights": "1-6",
     "proofs/additive_distributional": (
         "A1-A16, E2-E8, D1-D6, L1-L4; Lemma A1-A2, E1"
     ),
