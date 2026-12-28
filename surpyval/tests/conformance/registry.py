@@ -231,6 +231,7 @@ from surpyval.tests.conformance.registry_fixtures import (  # noqa: F401
     stress_data,
     uni_data,
     uni_exact_data,
+    uni_open_data,
     unit_interval_data,
     xcnt_data,
     zi_data,

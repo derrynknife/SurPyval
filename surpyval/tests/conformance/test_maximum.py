@@ -124,6 +124,7 @@ NOT_DIFFERENTIABLE = {
         "the maximum is on the sample's extremes, the support's ends, "
         "where the likelihood is not differentiable"
     ),
+    "Uniform[censored]": "the first age is that of the first failure",
     "Binomial": "the number of trials is an integer parameter",
     "JelinskiMoranda": (
         "the number of faults is a whole number: the fit is the best of "

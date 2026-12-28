@@ -27,6 +27,7 @@ import inspect
 from collections.abc import Callable
 from typing import Any, TypeVar
 
+from surpyval.utils.asked_fit import fit_asked_of
 from surpyval.utils.ways_out import (
     in_bayesian_words,
     refuse_other_letters,
@@ -353,11 +354,12 @@ def takes_unit(method: Callable[..., R]) -> Callable[..., R]:
                 module=method.__module__,
             )
         canonical = normalise_unit(unit)
-        if bayesian:
-            with in_bayesian_words():
+        with fit_asked_of(args[0] if args else None):
+            if bayesian:
+                with in_bayesian_words():
+                    model = method(*args, **kwargs)
+            else:
                 model = method(*args, **kwargs)
-        else:
-            model = method(*args, **kwargs)
         if canonical is not None and model is not None:
             held = getattr(model, "unit", None)
             if held is not None and not same_unit(held, canonical):
