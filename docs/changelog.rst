@@ -641,7 +641,9 @@ v0.37 (unreleased)
   ``Gamma`` could be called ``"no finite maximum"``, with ``nan`` for its Wald bounds. The
   estimates were right. Ages as far apart as 2 and 5 were taken for the same age, but for
   rounding. How much rounding can be is judged by the ages themselves now, and not by the
-  width of a range (#2515).
+  width of a range. A ``Normal``, ``Logistic``, ``Gumbel`` or ``GumbelLEV`` on ranges that
+  end at 1e18 gave where its search started, and warned ``MLE Failed``: it is fitted
+  (#2515).
 - A likelihood-ratio bound on an incidence of ``DiscreteTimeCompetingRisks`` could lie just
   above the largest value that any coefficients give, where the search had said that it did
   not converge (0.14814822 for a chance that is at most 4/27 = 0.14814815, at 99.9% with 11
