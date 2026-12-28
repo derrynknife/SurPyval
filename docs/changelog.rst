@@ -680,8 +680,10 @@ curves with weights were too narrow at late ages: work those out again.
     an upper bound could be too short with no warning (#2490).
   - Those of ``PromotionTime`` and ``PromotionTimeCure`` on data with late entry end where
     the likelihood does, with a Weibull, Gamma or (in the regression) Exponential F0; this
-    needs mpmath (``pip install surpyval[precision]``). With the other F0s a bound can still
-    be given as open, with a warning.
+    needs mpmath (``pip install surpyval[precision]``). A bound can still be given as open,
+    with a warning, where ``theta`` runs so far out that its end cannot be confirmed: on a
+    few data sets that is so where 0.36 gave an end. In a fit with no finite maximum some
+    bounds are wider than in 0.36.
   - The lower bound on ``lfp_p`` of a fit with an offset that ran far below its data could
     stop short: 0.77 in place of 0.67 in one example, on some processors.
   - A bound on an incidence of ``DiscreteTimeCompetingRisks`` could lie just above the
