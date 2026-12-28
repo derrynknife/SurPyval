@@ -3,7 +3,6 @@ docs/proofs/normal_direct)."""
 
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 
@@ -82,6 +81,7 @@ def test_it_is_what_the_search_ends_at(law, rows, monkeypatch):
 
 def exactly(first, long):
     """What ``_between`` gives, in many digits."""
+    mp = pytest.importorskip("mpmath")
     mp.mp.dps = 80
     a = mp.mpf(float(first))
     b = a + mp.mpf(float(long))
@@ -106,6 +106,7 @@ def test_a_range_of_the_law_keeps_its_digits():
 
 
 def test_the_mean_below_a_cut_keeps_its_digits():
+    mp = pytest.importorskip("mpmath")
     mp.mp.dps = 60
     v = np.concatenate([-np.geomspace(1e-2, 1e8, 80), np.linspace(0, 35, 40)])
     h, m = direct._below(v)
