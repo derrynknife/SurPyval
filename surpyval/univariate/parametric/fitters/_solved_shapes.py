@@ -168,7 +168,8 @@ def _shown(
     for part in (0.03, 0.3, 1.0):
         to = at[0] + part * step * np.array([-1.0, 1.0])
         each = (np.full(2, v) for v in at)
-        ends = shapes(kind.law, rows, to, *kind.moved(*each, to), RADIUS)
+        rho, a = kind.moved(*each, to)
+        ends = shapes(kind.law, rows, to, rho, a, RADIUS)
         if np.all(ends.high < value - _rounding(kind, rows, at)):
             return True
     return False
@@ -271,7 +272,8 @@ def _solved(kind: _Family, data: Any, within: float) -> "Found | None":
     gap = not_below_rounding(gap, max(rows.units, abs(value)))
     ended = gap <= within
     why = "" if ended else "its bounds did not come nearer"
-    best, lower = [], []
+    best: "list[Peak]" = []
+    lower: "list[Peak]" = []
     for k, (value, at, wide) in enumerate(tops):
         # (a second top is a peak only if it is shown to be one)
         shown = k == 0 or (wide > 0 and _shown(kind, rows, value, at, wide))
