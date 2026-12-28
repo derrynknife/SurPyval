@@ -649,6 +649,13 @@ class RenewalRegressionModel(RenewalModel):
     #: ... and the rows paired with the times of a query
     _query_rows: Any = ProportionalIntensityModel._query_rows
 
+    def _neg_ll_slopes(self) -> None:
+        """None: the searches take differences. With covariates the
+        likelihood is often highest at a ``q`` within its range and again far
+        out, and with its own slopes some searches between the two left a
+        bound open that has an end."""
+        return None
+
     def with_params(self, params: ArrayLike) -> RenewalRegressionModel:
         """
         The same model at other parameters: the repair model, baseline

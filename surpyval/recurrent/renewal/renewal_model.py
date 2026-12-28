@@ -37,6 +37,7 @@ from surpyval.utils.no_maximum import (
     restored_maximum,
 )
 from surpyval.utils.numeric import solve_bracketed
+from surpyval.utils.pickling import Rebuilt
 from surpyval.utils.recurrent_data import notes_text
 from surpyval.utils.validation import (
     BOUNDS,
@@ -1290,6 +1291,11 @@ class UnitStates:
                 else self.intensity_ratio[rows]
             ),
         )
+
+
+#: The change of a log-likelihood, for its size, that is its round-off
+#: (``RenewalModel._neg_ll_slopes``)
+_LEVEL = 1e-12
 
 
 @names_its_missing_bounds
@@ -3032,7 +3038,9 @@ class RenewalModel(
             return np.atleast_1d(out[0])
         from surpyval._likelihood_ratio.profile import profile_bounds
 
-        return profile_bounds(self._lr_region(), name, alpha_ci, bound)
+        return profile_bounds(
+            self._lr_region(slopes=True), name, alpha_ci, bound
+        )
 
     def _bound_kind(self, name: str, method: Any) -> str:
         """The kind of bound asked of the bound method ``name``, refused
@@ -3588,10 +3596,47 @@ class RenewalModel(
             options["m"] = self.m
         return fitter.fit(data, **options)
 
-    def _lr_region(self) -> Any:
+    def _neg_ll_slopes(self) -> "Callable[[np.ndarray], np.ndarray] | None":
+        """The slopes of the negative log-likelihood where the fit's own
+        search has them written by hand (``value_and_grad``), else
+        ``None``."""
+        neg_ll = self._neg_ll
+        if isinstance(neg_ll, Rebuilt):
+            neg_ll = neg_ll._function()
+        both = getattr(neg_ll, "value_and_grad", None)
+        if both is None:
+            return None
+
+        ends = np.array(
+            [
+                (-np.inf if lo is None else lo, np.inf if hi is None else hi)
+                for lo, hi in self._parameter_bounds()
+            ]
+        ).T
+
+        def slopes(theta: np.ndarray) -> np.ndarray:
+            value, found = both(theta)
+            if not np.isfinite(value):
+                # (none where there is no likelihood)
+                return np.full(len(theta), np.nan)
+            # The likelihood is level along a parameter so near an end of its
+            # range that all of the way there changes it by less than its
+            # round-off: followed, a slope of that size sent the searches from
+            # a q of 3e-16 down its log without end
+            way = np.where(found > 0, theta - ends[0], ends[1] - theta)
+            with np.errstate(invalid="ignore"):
+                level = np.abs(found) * way < _LEVEL * max(1.0, abs(value))
+            return np.where(level, 0.0, found)
+
+        return slopes
+
+    def _lr_region(self, slopes: bool = False) -> Any:
         """The likelihood-ratio searches over every parameter of the fit
         (``LikelihoodRegion``), kept on the model while its parameters
-        are as they are."""
+        are as they are. With ``slopes`` they take the likelihood's own
+        where it has them, as a parameter's bounds do; a function's take
+        differences of both (its own is most of the work, and with the
+        likelihood's slopes alone some of its ends were 2e-7 short)."""
         from surpyval.univariate.regression._likelihood_ratio import (
             LikelihoodRegion,
         )
@@ -3603,7 +3648,8 @@ class RenewalModel(
                 "bootstrap."
             )
         point = np.asarray(self._mle, dtype=float).tobytes()
-        kept = self.__dict__.get("_lr_region_kept")
+        regions = self.__dict__.setdefault("_lr_region_kept", {})
+        kept = regions.get(slopes)
         if kept is not None and kept.point == point:
             return kept
         with ignoring_warnings():
@@ -3618,8 +3664,9 @@ class RenewalModel(
             set(np.flatnonzero(~self._estimated()).tolist()),
             cov,
             point=point,
+            neg_ll_grad=self._neg_ll_slopes() if slopes else None,
         )
-        self.__dict__["_lr_region_kept"] = region
+        regions[slopes] = region
         return region
 
     def __getstate__(self) -> dict:
