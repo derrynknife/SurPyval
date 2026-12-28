@@ -212,7 +212,7 @@ class Family:
         """The target of this law that ``target`` of the family is, or None
         where every member of this law has the same value of it."""
         if target[0] != "param":
-            return target
+            return None if target[0] in self.toward else target
         there = self.toward[target[1]]
         return ("param", there) if isinstance(there, str) else None
 
@@ -269,6 +269,10 @@ class Family:
                 x, xr = mp.mpf(float(x)), mp.mpf(float(xr))
                 if kind == 0:
                     part = mp.log(self.mp_pdf(th, x))
+                elif kind == 1 and np.isfinite(tr):
+                    part = mp.log(self._mp_between(th, x, tr))
+                elif kind == -1 and np.isfinite(tl):
+                    part = mp.log(self._mp_between(th, tl, x))
                 elif kind == 1:
                     part = mp.log(self.mp_sf(th, x))
                 elif kind == -1:
@@ -359,6 +363,62 @@ class PowerLaw(Limit):
         return th[1] / x * self.mp_cdf(th, x)
 
 
+class Tail(Limit):
+    """Where every unit has an entry time, a location and scale family can run
+    off below them: only the shape of its far tail counts, and that is an
+    exponential law of the time (or of its log), from the entry on. The
+    survival is known but for a factor, which every unit's window takes out.
+    With ``way = -1``: every unit has an exit time, and the family runs off
+    above them."""
+
+    names = ("rate",)
+    way = 1
+    log_time = False
+    tau = 0.0
+
+    def fits(self, data):
+        return np.all(np.isfinite(data.tl if self.way > 0 else data.tr))
+
+    def logs(self, th, x):
+        y = np.log(np.maximum(x, 0.0)) if self.log_time else x
+        y = y[None, :]
+        s = -th[:, :1] * self.way * (y - self.tau)
+        f = np.log(th[:, :1]) + s - (y if self.log_time else 0.0)
+        # (``_between`` takes the tail that is the smaller)
+        other = np.full_like(s, np.inf)
+        return (f, s, other) if self.way > 0 else (f, other, s)
+
+    def place(self, target, v, u):
+        return np.exp(u[:, :1])
+
+    def middle(self, target, th, spread):
+        return np.array([-math.log(spread)]), np.array([9.0])
+
+    def exact(self, th, rows):
+        with mp.workdps(40):
+            k, way = mp.mpf(float(th[0])), self.way
+            total = mp.mpf(0)
+
+            def s(x):
+                if x in (np.inf, -np.inf):
+                    return mp.mpf(0)
+                x = mp.mpf(float(x))
+                y = mp.log(x) if self.log_time else x
+                return mp.exp(-k * way * (y - self.tau))
+
+            for kind, x, xr, tl, tr, n in rows:
+                if kind == 0:
+                    part = k * s(x) / (x if self.log_time else 1)
+                elif kind == 1:
+                    part = (s(x) - s(tr)) * way
+                elif kind == -1:
+                    part = (s(tl) - s(x)) * way
+                else:
+                    part = (s(x) - s(xr)) * way
+                total += n * mp.log(part / ((s(tl) - s(tr)) * way))
+            return total
+
+
 class LocationScale(Family):
     """A location and a scale of the time, or of its log; ``shapes`` further
     coordinates of the standard law."""
@@ -377,6 +437,10 @@ class LocationScale(Family):
 
     def logs(self, th, x):
         loc, scale, shape = self.split(th)
+        if shape is None:
+            # (past here a tail has lost its digits, and is a ``Tail``)
+            far = np.abs(self.tau - loc) > 1e5 * scale
+            loc = np.where(far, np.nan, loc)
         if self.log_time:
             y = np.log(np.maximum(x, 0.0))[None, :]
         else:
@@ -394,15 +458,15 @@ class TwoLocationScale(LocationScale):
         return np.column_stack([loc, scale])
 
     #: A typical time (its log): with the scale free or given, the location
-    #: is told by how many scales it is from there, which stays put where the
-    #: scale runs off on truncated data
+    #: is told by (the asinh of) how many scales it is from there, which has a
+    #: straight valley where the scale runs off on truncated data
     tau = 0.0
 
     def place(self, target, v, u):
         what, at = target
         if target[0] == "full":
             scale = np.exp(u[:, 1])
-            return self.join(self.tau - scale * u[:, 0], scale)
+            return self.join(self.tau - scale * np.sinh(u[:, 0]), scale)
         if what == "param":
             loc, scale = self.fixed(at, v, u[:, 0])
         else:
@@ -418,17 +482,18 @@ class TwoLocationScale(LocationScale):
     def fixed(self, at, v, u):
         if at == "mu":
             return np.full(len(u), v), np.exp(u)
-        return self.tau - math.exp(v) * u, np.full(len(u), math.exp(v))
+        scale = np.full(len(u), math.exp(v))
+        return self.tau - scale * np.sinh(u), scale
 
     def middle(self, target, th, spread):
         """The coordinates at ``th`` and how wide to look about them."""
         loc, scale, _ = self.split(np.atleast_2d(th))
         loc, scale = loc[0, 0], scale[0, 0]
-        ls, z = math.log(scale), (self.tau - loc) / scale
+        ls, z = math.log(scale), math.asinh((self.tau - loc) / scale)
         if target[0] == "full":
-            return np.array([z, ls]), np.array([8.0 + abs(z), 6.0])
+            return np.array([z, ls]), np.array([5.0 + abs(z), 6.0])
         if target[0] == "param" and target[1] in self.of_scale:
-            return np.array([z]), np.array([12.0 + abs(z)])
+            return np.array([z]), np.array([6.0 + abs(z)])
         return np.array([ls]), np.array([9.0])
 
     of_scale: tuple = ("sigma",)
@@ -551,7 +616,8 @@ class _Rated(TwoLocationScale):
     def fixed(self, at, v, u):
         if at == "alpha":
             return np.full(len(u), v), np.exp(u)
-        return self.tau - math.exp(-v) * u, np.full(len(u), math.exp(-v))
+        scale = np.full(len(u), math.exp(-v))
+        return self.tau - scale * np.sinh(u), scale
 
 
 class Weibull(_Rated):
@@ -586,9 +652,9 @@ class Frechet(_Rated, Limit):
     def middle(self, target, th, spread):
         ls = math.log(spread) - 1.5
         if target[0] == "full":
-            return np.array([0.0, ls]), np.array([8.0, 6.0])
+            return np.array([0.0, ls]), np.array([5.0, 6.0])
         if target == ("param", "k"):
-            return np.array([0.0]), np.array([12.0])
+            return np.array([0.0]), np.array([6.0])
         return np.array([ls]), np.array([9.0])
 
     def mp_h(self, th, x):
@@ -1420,6 +1486,28 @@ def limits_of(name):
         ],
     }
     out = []
+    family = FAMILIES[name]
+    if issubclass(family, TwoLocationScale):
+        # The scale grows without end where the tail on that side is not an
+        # exponential one already
+        light = {
+            1: ("Normal", "LogNormal", "Gumbel", "Weibull"),
+            -1: ("Normal", "LogNormal", "GumbelLEV"),
+        }
+        rated = issubclass(family, _Rated)
+        for way in (1, -1):
+            one = Tail()
+            one.way, one.log_time = way, family.log_time
+            low = 0.0 if family.log_time else -inf
+            grows = name in light[way]
+            ends = (low if way > 0 else inf) if rated else -way * inf
+            one.toward = {
+                family.names[0]: ends,
+                family.names[1]: (0.0 if rated else inf) if grows else None,
+                "sf": 0.0 if way > 0 else 1.0,
+                "quantile": low if way > 0 else inf,
+            }
+            out.append(one)
     for law, ends in toward.get(name, []):
         one = law()
         one.toward = ends

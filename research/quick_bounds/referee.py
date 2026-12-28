@@ -97,8 +97,13 @@ class Data:
         self.at, self.at_r = find(x), find(xr)
         self.at_tl = np.where(np.isfinite(tl), find(tl), 0)
         self.at_tr = np.where(np.isfinite(tr), find(tr), 0)
+        self.none_l, self.none_r = ~np.isfinite(tl), ~np.isfinite(tr)
         self.at_tl = np.minimum(self.at_tl, len(self.times) - 1)
         self.at_tr = np.minimum(self.at_tr, len(self.times) - 1)
+
+
+def _yes(data):
+    return True
 
 
 def _between(ls0, lF0, ls1, lF1):
@@ -113,6 +118,7 @@ class Referee:
         self.f = family
         self.laws = [family] + limits_of(type(family).__name__)
         self.d = data
+        self.laws = [w for w in self.laws if getattr(w, "fits", _yes)(data)]
         self.th0 = family.inner(np.asarray(estimate, float))
         self.seed = seed
         self.count = 0
@@ -146,7 +152,16 @@ class Referee:
             Data(s.x, s.c, s.n, s.t),
             np.asarray(model.params, float),
             seed,
-        )
+        )._like(model)
+
+    def _like(self, model):
+        """The same, where the likelihood is SurPyval's (its counts and
+        windows are read as SurPyval reads them)."""
+        here = self.loglik(self.th0[None])[0]
+        there = float(model.log_likelihood)
+        if not abs(here - there) < 1e-5 * (1 + abs(there)):
+            raise ValueError(f"The log-likelihood is {here}, not {there}.")
+        return self
 
     # ------------------------------------------------------- the likelihood
 
@@ -166,26 +181,38 @@ class Referee:
         with np.errstate(all="ignore"):
             f, s, F = f_.logs(th, d.times)
             total = np.zeros(len(th))
-            for kind, logs in ((0, f), (1, s), (-1, F)):
-                rows = d.kind[kind]
-                if rows.any():
-                    total += logs[:, d.at[rows]] @ d.n[rows]
-            rows = d.kind[2]
-            if rows.any():
-                a, b = d.at[rows], d.at_r[rows]
-                part = _between(s[:, a], F[:, a], s[:, b], F[:, b])
-                total += part @ d.n[rows]
+            rows = d.kind[0]
+            total += f[:, d.at[rows]] @ d.n[rows]
+            # Every other row is a chance to be between two times, inside
+            # its window: a right censored one's end is its exit time, a left
+            # censored one's start its entry time
+            low = np.where(d.kind[-1], d.at_tl, d.at)
+            high = np.where(d.kind[1], d.at_tr, d.at)
+            high = np.where(d.kind[2], d.at_r, high)
+            part = self._window(
+                s, F, low, high, d.kind[-1] & d.none_l, d.kind[1] & d.none_r
+            )
+            rows = ~d.kind[0]
+            total += part[:, rows] @ d.n[rows]
             if d.cut.any():
-                a, b = d.at_tl[d.cut], d.at_tr[d.cut]
-                none_l = ~np.isfinite(d.tl[d.cut])
-                none_r = ~np.isfinite(d.tr[d.cut])
-                s0 = np.where(none_l, 0.0, s[:, a])
-                F0 = np.where(none_l, -np.inf, F[:, a])
-                s1 = np.where(none_r, -np.inf, s[:, b])
-                F1 = np.where(none_r, 0.0, F[:, b])
-                total -= _between(s0, F0, s1, F1) @ d.n[d.cut]
+                part = self._window(s, F, d.at_tl, d.at_tr, d.none_l, d.none_r)
+                total -= part[:, d.cut] @ d.n[d.cut]
         good = np.isfinite(total) & np.all(np.isfinite(th), axis=1)
         return np.where(good, total, -np.inf)
+
+    @staticmethod
+    def _window(s, F, low, high, none_l, none_r):
+        """The log of the chance to be between two times, by their columns;
+        ``none_l`` and ``none_r`` say where there is no such time."""
+        # (a ``Tail`` knows one of the two logs only, the other is +inf)
+        s_all = np.where(np.isposinf(s[:, :1]), np.inf, 0.0)
+        F_all = np.where(np.isposinf(F[:, :1]), np.inf, 0.0)
+        return _between(
+            np.where(none_l, s_all, s[:, low]),
+            np.where(none_l, -np.inf, F[:, low]),
+            np.where(none_r, -np.inf, s[:, high]),
+            np.where(none_r, F_all, F[:, high]),
+        )
 
     def exact(self, th):
         """The deviance of a member in 40 digits, from the highest
@@ -517,11 +544,13 @@ class Referee:
     def _runs(self, target, way, c):
         """Whether the parameter runs off this way to a limit that the level
         allows."""
-        if target[0] != "param":
-            return False
+        what, at = target
+        ends = (math.inf,) if way > 0 else (0.0, -math.inf)
+        if what == "sf":
+            ends = (1.0,) if way > 0 else (0.0,)
         for law, top in zip(self.laws[1:], self.law_tops[1:]):
-            to = law.toward[target[1]]
-            there = to == math.inf if way > 0 else to in (0.0, -math.inf)
+            to = law.toward.get(at if what == "param" else what)
+            there = to in ends
             if there and 2 * (self.top - top) <= c:
                 return True
         return False
