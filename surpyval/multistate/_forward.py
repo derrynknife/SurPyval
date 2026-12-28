@@ -204,7 +204,15 @@ def _of_two_states(
 
     The two divided differences are not taken as such: that of the exponential
     is :math:`e^{-u} (1 - e^{-2R}) / 2R` (``expm1``), and that of
-    :math:`\varphi` where the rates are close is the series in :math:`R` of
+    :math:`\varphi` is
+
+    .. math::
+
+        \frac{\varphi(-u) - \varphi(-v)}{2R} =
+        \frac{1}{uv} \left(1 - e^{-u} - u \, \frac{e^{-u} - e^{-v}}{2R}\right)
+
+    where :math:`u \ge 1`, whose bracket is above :math:`1 - 2 / e`, and for a
+    slower rate, where the two are close, the series in :math:`R` of
     :math:`\int_0^1 s e^{-ms} \sinh(Rs) / (Rs) \, ds`.
 
     A matrix of another model, a small one, and one with an element below 0
@@ -232,7 +240,13 @@ def _of_two_states(
             out[here] = _of_two_states(omega[here], frm, to)
         return out
     v = m + R
-    u = a * (q / v) + p * ((b + q) / v)
+    # (the products by the larger rate first, which is no smaller than v / 4: a
+    # quotient by v can be below the smallest number)
+    aq, bp, pq = (
+        (np.maximum(c, d) / v) * np.minimum(c, d)
+        for c, d in ((a, q), (b, p), (p, q))
+    )
+    u = aq + bp + pq
     # (R + x and R - x over 2 R, of which one is a difference; halves where
     # both are 0, and the two rates one)
     apart = np.where(R > 0, 2.0 * R, 1.0)
@@ -247,9 +261,16 @@ def _of_two_states(
     f1 = np.where(u > 0, -np.expm1(-u) / np.where(u > 0, u, 1.0), 1.0)
     f2 = -np.expm1(-v) / v
     exp_apart = np.where(R > 0, -e1 * np.expm1(-2.0 * R) / apart, e1)
-    # (by v: at the largest rates it is itself below the smallest number)
-    phi_apart = np.where(R > 0, (v * f1 - v * f2) / apart, 0.0)
-    near = R < _NEAR
+    # (by v: at the largest rates it is itself below the smallest number. And
+    # where the slow rate is not small, from that of the exponential: two
+    # rates of 1e14 can differ in their last digits alone)
+    far = u >= 1.0
+    phi_apart = np.where(
+        far,
+        (1.0 - e1 - u * exp_apart) / np.where(far, u, 1.0),
+        np.where(R > 0, (v * f1 - v * f2) / apart, 0.0),
+    )
+    near = (R < _NEAR) & ~far
     if near.any():
         phi_apart[near] = v[near] * (
             _moment(1, m[near]) + _moment(3, m[near]) * (R[near] ** 2 / 6.0)
@@ -259,8 +280,8 @@ def _of_two_states(
     P[:, i, i] = e1 * up + e2 * down
     P[:, j, j] = e1 * down + e2 * up
     P[:, i, j], P[:, j, i] = a * exp_apart, b * exp_apart
-    P[:, i, o] = (f1 * up + f2 * down) * p + a * phi_apart * (q / v)
-    P[:, j, o] = (f1 * down + f2 * up) * q + b * phi_apart * (p / v)
+    P[:, i, o] = (f1 * up + f2 * down) * p + aq * phi_apart
+    P[:, j, o] = (f1 * down + f2 * up) * q + bp * phi_apart
     return P
 
 

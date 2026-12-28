@@ -49,6 +49,14 @@ def drawn(kind):
     elif kind == "the largest":
         rates[:] = 10.0 ** rng.uniform(290, 299, (4, 12))
         rates[2:, ::2] = 1.0
+    elif kind == "far and close":
+        # (large, and the same but for their last digits, one way)
+        a[:] = 10.0 ** rng.uniform(0, 14, 12)
+        b[:] = p[:] = 0.0
+        q[:] = a * (1 + 10.0 ** rng.uniform(-16, -10, 12))
+    elif kind == "far apart":
+        a[:], q[:] = 1e209, 10.0 ** rng.uniform(-220, -200, 12)
+        b[:] = p[:] = 0.0
     elif kind == "one way":
         b[:] = 0.0
     elif kind == "no way to the end":
@@ -65,6 +73,7 @@ def drawn(kind):
 @pytest.mark.parametrize(
     "kind",
     [0, 6, 15, 27, 100, "past 1e30", "the largest"]
+    + ["far and close", "far apart"]
     + ["one way", "no way to the end", "one rate twice"]
     # (rates close to one another, on both sides of where the series begins)
     + [1e-2, 1e-3, 1e-4, 1e-7, 1e-11, 1e-15],
@@ -76,6 +85,7 @@ def test_right_in_every_digit(kind):
     seen = exact > 1e-250
     np.testing.assert_allclose(P[seen], exact[seen], rtol=1e-11)
     np.testing.assert_allclose(P[~seen], 0.0, atol=1e-249)
+    np.testing.assert_allclose(P.sum(axis=-1), 1.0, rtol=1e-12)
 
 
 @pytest.mark.parametrize(
