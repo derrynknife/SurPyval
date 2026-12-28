@@ -602,7 +602,16 @@ influence, its martingale residuals mapped as the increments are:
     \widehat{Var}\, B(t) = \sum_i n_i \psi_i(t) \psi_i(t)^\top.
 
 This is R's ``timereg::aalen(..., weights = w, robust = 1)``
-(``robvar.cum``), checked to about :math:`10^{-15}`. Every bound of the
+(``robvar.cum``), checked to about :math:`10^{-15}`, up to the first failure
+of a unit that has more of a say in its own fitted hazard than all others at
+risk have together. That happens at late ages, in most samples. The residual
+of such a unit is next to 0 whatever the data are, and the bounds from the
+residuals alone would be far too narrow there: in simulations 95% bounds held
+the true value 70% of the time at the last age. So such a failure has the
+variance of its count instead, :math:`g_j g_j^\top` with
+:math:`g_j = (X^\top W X + P)^{-1} X_j w_j`, as in a fit without weights
+(:doc:`proofs/aalen_weights`). R has no such step, and its later variances are
+smaller. Every bound of the
 model (``cumulative_coefficients_cb``, ``summary`` and ``cb`` on ``sf``,
 ``ff`` and ``Hf``) takes it. With a penalty, :math:`P` is ``penalizer``
 times each covariate's weighted sum of squares about its weighted mean,
