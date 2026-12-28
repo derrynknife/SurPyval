@@ -172,7 +172,7 @@ class _Closed:
     def both(self, phi: npt.NDArray) -> tuple:
         """The negative log-likelihood at ``phi`` and its gradient."""
         theta = self.theta(phi)
-        f, g = self.lik(theta)
+        f, g = self.lik.with_slope(theta)
         if self.crossed(theta):
             f = np.inf
         return f, self.by_phi(phi, g)
