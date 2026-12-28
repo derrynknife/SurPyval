@@ -476,10 +476,11 @@ v0.37 (unreleased)
   proven"``; the others are those of the search. It takes longer than the search: about
   0.3 s for 60 to 200 units, 0.8 s for 2,000, 3 s for 10,000, 4 to 6 s for 20,000, 11 to
   13 s for 50,000 and 30 to 40 s for 100,000 different ages. Each interval counts as about
-  sixteen other rows: with one unit in five in an interval 10,000 take 11 s, and 50,000 are not
-  proven. With more rows than that it stops after up to about a minute; the warning then
-  says how much higher another answer can be, or that nothing is shown. A small sample without
-  a clear best answer can take half a minute. All answers that are as good as each other are
+  sixteen other rows: with one unit in five in an interval 10,000 take 11 s, 20,000 are not
+  always proven and 50,000 are not. It then stops after about half a minute, with many more
+  ages up to a minute; the warning says how much higher another answer can be, or that nothing
+  is shown. A small sample without a clear best answer can take half a minute. All answers that
+  are as good as each other are
   in ``model.solution.optima``. Truncation, weights that differ, an offset, a limited share,
   zeros and fixed parameters are refused with the option.
   The proofs are in :doc:`/proofs/larger_families` (#2522).

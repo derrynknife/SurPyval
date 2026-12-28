@@ -809,11 +809,15 @@ class OptimisedFitMixin(FitInputsMixin):
             the rest (counts of 1e9, or an age scale far wider than the
             ages): the best answer found is then ``"not proven"``, and a
             warning says how much higher another can be, or that nothing is
-            shown. It
-            is never worse than a search: where no member is above the best
-            law that the family only comes near to, the fit is that of the
-            search, with what it says, and one sentence more. A bootstrap
-            refits by a search. Without it (the default) nothing changes.
+            shown. (An ``ExpoWeibull`` and a ``GeneralizedGamma`` are proven
+            on up to about 100,000 different ages, in 20 to 45 s, and on far
+            fewer with many intervals, each of which takes as long as about
+            16 other ages: with a fifth in intervals 10,000 are, and 20,000
+            not always.) It is never worse than a search: where no member is
+            above the best law that the family only comes near to, the fit is
+            that of the search, with what it says, and one sentence more. A
+            bootstrap refits by a search. Without it (the default) nothing
+            changes.
 
         Returns
         -------

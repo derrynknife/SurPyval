@@ -36,6 +36,9 @@ _SHAPES = 15_000
 #: Where the first is not shown, how far above anything can be is asked for in
 #: these steps
 _WIDER = (1e-4, 1e-2, 1.0)
+#: The rows from which on a ceiling takes about the same number of shapes on
+#: any data
+_MANY = 20_000
 #: The rows of a kind that are enough to look for the places on
 _ENOUGH = 1_000
 #: A shape beyond which no walk starts
@@ -296,6 +299,10 @@ def _solved(kind: _Family, data: Any, within: float) -> "Found | None":
     # (an interval takes about as long as sixteen other rows)
     each = len(rows.x) + len(rows.r) + len(rows.l) + 16 * len(rows.s) + 1
     left = min(_SHAPES, WORK // each)
+    if each > _MANY:
+        # (with that many a ceiling that takes far more shapes than it should
+        # does not come nearer: an interval far down the tail can keep it so)
+        left = min(left, kind.take[0] * 3 // 2)
     tops = _humps(kind, data)
     if not tops:
         return None
