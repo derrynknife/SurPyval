@@ -40,6 +40,9 @@ _HUGE = float(np.finfo(float).max)
 _SMALL_RATIO = 1e-100
 
 
+_FLOAT64, _ARRAY = type(np.float64(0.0)), type(np.zeros(1))
+
+
 def _value(x: Any) -> Any:
     """``x`` as an array of doubles, out of every trace of autograd."""
     while isbox(x):
@@ -62,6 +65,16 @@ def ratio_power(x: Numeric, scale: Boxable, power: Boxable) -> Boxable:
     derivatives have their digits, and so that it is not inf where only
     :math:`x / s` overflows.
     """
+    if (
+        type(scale) is _FLOAT64
+        and type(x) is _ARRAY
+        and 1e-150 < scale < 1e150
+        and x.size
+        and x.dtype == float
+        and x.min() > _SMALL_RATIO * scale
+    ):
+        # (what the checks below come to, for the usual call untraced)
+        return (x / scale) ** power
     if _squares(scale):
         age, size = _value(x), _value(scale)
         # (one comparison is enough for nearly every call)

@@ -232,6 +232,8 @@ class Population:
             return np.log(h)
         v = self.theta * h
         big = v > 1
+        if not big.any():
+            return np.log(np.expm1(v)) - np.log(self.theta)
         log_expm1 = np.where(
             big,
             v + np.log1p(-np.exp(-np.where(big, v, 1.0))),
@@ -321,6 +323,42 @@ class Curves:
         """Cause ``k``'s hazard at ``u = 1``."""
         return self._at("hf", k, t, log_eta)
 
+    def _cumulatives(self, causes: list[int], log_eta: npt.NDArray) -> Any:
+        """:meth:`cumulative` of each of ``causes`` at its ``log_eta``, as one
+        function of the times, to be called where numpy's warnings are off:
+        an integral asks it tens of times. Times that are all inside every
+        support go straight to the laws' formulas
+        (``parametric_fitter._array_inputs`` does no more with them); others
+        take the usual way."""
+
+        def usual(t: npt.NDArray) -> list:
+            return [self.cumulative(k, t, log_eta[k]) for k in causes]
+
+        low, high, laws = 0.0, np.inf, []
+        for k in causes:
+            dist = self.dists[k]
+            inside = getattr(getattr(type(dist), "Hf", None), "_inside", None)
+            if inside is None or dist.discrete or "Hf" in vars(dist):
+                return usual
+            params = tuple(np.float64(v) for v in self.base[k])
+            first, last = dist._support_edges(*params)
+            low, high = max(low, first), min(high, last)
+            laws.append((np.exp(log_eta[k]), inside, dist, params))
+
+        def direct(t: npt.NDArray) -> list:
+            if (
+                t.size
+                and low < np.minimum.reduce(t)
+                and np.maximum.reduce(t) <= high
+            ):
+                return [
+                    ratio * inside(dist, t, *params)
+                    for ratio, inside, dist, params in laws
+                ]
+            return usual(t)
+
+        return direct
+
     def all_causes(self, t: npt.NDArray, log_eta: npt.NDArray) -> npt.NDArray:
         """The all-cause cumulative hazard at ``u = 1``."""
         out = np.zeros(t.shape)
@@ -337,7 +375,11 @@ class Curves:
             with np.errstate(all="ignore"):
                 h = -np.log1p(-np.asarray(p, dtype=float))
                 t = inverse(mix.log_target(h) - log_eta, *self.base[k])
-            return np.where(h == 0, 0.0, np.where(h == np.inf, np.inf, t))
+            never = h == np.inf
+            if never.any():
+                t = np.where(never, np.inf, t)
+            now = h == 0
+            return np.where(now, 0.0, t) if now.any() else t
 
         return quantile
 
@@ -399,11 +441,15 @@ class Curves:
                 out[some] = upper
                 continue
 
-            def held(v: npt.NDArray, log_eta: Any = log_eta) -> npt.NDArray:
-                own = self.cumulative(k, v, log_eta[k])
+            cumulatives = self._cumulatives([k, *others], log_eta)
+
+            def held(
+                v: npt.NDArray, cumulatives: Any = cumulatives
+            ) -> npt.NDArray:
+                own, *of_others = cumulatives(v)
                 rest = np.zeros(v.shape)
-                for j in others:
-                    rest = rest + self.cumulative(j, v, log_eta[j])
+                for one in of_others:
+                    rest = rest + one
                 return mix.others_held(own, rest)
 
             def failure(v: npt.NDArray, log_eta: Any = log_eta) -> Any:

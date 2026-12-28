@@ -822,3 +822,60 @@ def test_the_region_ends_where_a_group_has_no_late_entry(data):
     rows["tl"] = np.where(rows["groups"] == 0, 0.0, rows["tl"])
     assert CompetingRisksFrailty.fit(**rows)._limit_deviance() == np.inf
     assert CompetingRisksFrailty.fit(**data)._limit_deviance() == np.inf
+
+
+_LAWS = {
+    "Weibull": (10.0, 1.7),
+    "Exponential": (0.08,),
+    "LogNormal": (2.1, 0.6),
+    "LogLogistic": (9.0, 2.2),
+    "Gamma": (2.3, 0.2),
+    "Normal": (12.0, 4.0),
+}
+
+
+@pytest.mark.parametrize("name", list(_LAWS))
+@pytest.mark.parametrize("extra", [None, 0.0, np.inf, np.nan, -1.0])
+def test_an_integral_s_hazards_are_the_curves_own(name, extra):
+    """What an incidence's integrand asks of the laws, without their checks
+    where every time is inside the support, is the cumulative hazard to the
+    last bit, at times outside it too."""
+    from surpyval.univariate.competing_risks.regression import (
+        _shared_frailty_engine as engine,
+    )
+
+    log_eta = np.array([0.3, -0.7])
+    curves = engine.Curves(
+        [getattr(surpyval, name), Weibull],
+        [np.array(_LAWS[name]), np.array([8.0, 0.8])],
+        np.zeros((2, 0)),
+    )
+    t = np.random.default_rng(1).exponential(10, 40)
+    if extra is not None:
+        t[7] = extra
+    with np.errstate(all="ignore"):
+        got = curves._cumulatives([1, 0], log_eta)(t)
+    for k, values in zip([1, 0], got, strict=True):
+        np.testing.assert_array_equal(
+            values, curves.cumulative(k, t, log_eta[k])
+        )
+
+
+@pytest.mark.parametrize("low, high", [(-2, 2), (-320, 300), (-101, -99)])
+def test_a_power_of_a_ratio_is_the_same_by_its_short_way(low, high):
+    """The usual call of ``ratio_power`` skips its checks; with the scale as
+    an array of one value it does not."""
+    from surpyval.univariate.parametric.distributions._stable import (
+        ratio_power,
+    )
+
+    rng = np.random.default_rng(3)
+    with np.errstate(all="ignore"):
+        for _ in range(200):
+            x = 10.0 ** rng.uniform(low, high, 9)
+            x[0] = rng.choice([x[0], 0.0, np.inf, np.nan])
+            s = np.float64(10.0 ** rng.uniform(max(low, -300), high))
+            p = np.float64(rng.uniform(0.1, 6))
+            np.testing.assert_array_equal(
+                ratio_power(x, s, p), ratio_power(x, np.array([s]), p)
+            )

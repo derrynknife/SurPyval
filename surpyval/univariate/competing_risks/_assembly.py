@@ -278,14 +278,16 @@ def incidence_with_failures(
         # (under the errstate of the whole integral, below: one context,
         # not one per evaluation, #1695)
         s = np.asarray(quantile(p), dtype=float).ravel()
-        val = np.ones_like(s)
-        far = np.isposinf(s)
+        val = np.ones(s.shape)
+        far = s == np.inf
+        any_far = far.any()
         for survival, end in zip(others, s_end):
             sj = np.asarray(survival(s), dtype=float).ravel()
-            val = val * np.where(far, end, sj)
+            val = val * (np.where(far, end, sj) if any_far else sj)
         # Below a model's support its survival formula can give NaN; it
         # is 1 there.
-        return np.where(np.isfinite(val), val, 1.0)
+        fine = np.isfinite(val)
+        return val if fine.all() else np.where(fine, val, 1.0)
 
     known = np.empty((n, 0)) if kinks is None else np.asarray(kinks)
     known = np.broadcast_to(known, (n, known.shape[-1]))
@@ -649,9 +651,15 @@ def _incidence_points(
         left = np.take_along_axis(knots[:, :-1], order, axis=1)
         width = np.take_along_axis(width, order, axis=1)
         pieces = used.sum(axis=1)
+        # One point with one piece, as a bound asks for it
+        whole_range = n == 1 and pieces[0] == 1
 
         def on_pieces(point: npt.NDArray, w: npt.NDArray) -> npt.NDArray:
             """g at w, for each w's point, times the piece's width."""
+            if whole_range:
+                return survivals((left[0, 0] + w * width[0, 0]) * upper[0]) * (
+                    width[0, 0]
+                )
             s = np.minimum(np.trunc(w).astype(int), pieces[point] - 1)
             size = width[point, s]
             u = left[point, s] + (w - s) * size
@@ -893,6 +901,11 @@ _GK21_NODES = np.array(
     + tuple(-x for x in reversed(_KRONROD_21_NODES[:-1]))
 )
 _GK21_WEIGHTS = _KRONROD_21_WEIGHTS + tuple(reversed(_KRONROD_21_WEIGHTS[:-1]))
+#: The 4-point Gauss-Legendre rule, for a rough value
+_GAUSS_4 = np.polynomial.legendre.leggauss(4)
+#: Both rules' weights as columns, one row a node
+_GK21_COLUMN = np.array(_GK21_WEIGHTS)[:, None]
+_GAUSS_10_COLUMN = np.array(_GAUSS_10_WEIGHTS)[:, None]
 
 
 #: The same for the pieces between two counts, as arrays.
@@ -910,6 +923,16 @@ def _nodes(a: npt.NDArray, b: npt.NDArray) -> tuple[Any, Any, Any]:
     return c[None, :] + h[None, :] * _GK21_NODES[:, None], c, h
 
 
+def _at_nodes(
+    f: Callable[[npt.NDArray, npt.NDArray], npt.NDArray],
+    job: npt.NDArray,
+    x: npt.NDArray,
+) -> npt.NDArray:
+    """``f`` at the nodes ``x`` of the intervals of ``job``."""
+    every = job[None, :].repeat(x.shape[0], axis=0).ravel()
+    return f(every, x.ravel()).reshape(x.shape)
+
+
 def _kronrod_21(
     f: Callable[[npt.NDArray, npt.NDArray], npt.NDArray],
     job: npt.NDArray,
@@ -922,7 +945,7 @@ def _kronrod_21(
     if job.size == 0:
         return np.zeros(0)
     x, _, h = _nodes(a, b)
-    values = f(np.tile(job, 21), x.ravel()).reshape(21, -1)
+    values = _at_nodes(f, job, x)
     total: Any = 0.0
     for k, w in enumerate(_GK21_WEIGHTS):
         total = total + w * values[k]
@@ -940,15 +963,13 @@ def _gk21(
     error, each as scipy computes it for a one-point ``quad_vec`` (the
     error's power in Python floats, as there)."""
     x, _, h = _nodes(a, b)
-    fv = f(np.tile(job, 21), x.ravel()).reshape(21, -1)
+    fv = _at_nodes(f, job, x)
     # (np.add.accumulate adds one node after another, as scipy's loop
     # does; a sum can add them in another order)
-    weights = np.array(_GK21_WEIGHTS)[:, None]
+    weights = _GK21_COLUMN
     s_k = np.add.accumulate(weights * fv, axis=0)[-1]
     s_k_abs = np.add.accumulate(weights * np.abs(fv), axis=0)[-1]
-    s_g = np.add.accumulate(
-        np.array(_GAUSS_10_WEIGHTS)[:, None] * fv[1::2], axis=0
-    )[-1]
+    s_g = np.add.accumulate(_GAUSS_10_COLUMN * fv[1::2], axis=0)[-1]
     y0 = s_k / 2.0
     s_k_dabs = np.add.accumulate(weights * np.abs(fv - y0), axis=0)[-1]
     raw = np.abs((s_k - s_g) * h).tolist()
@@ -1206,7 +1227,7 @@ def _log_p_integral(
     # g(p) p seen, which is no more than the integral, since
     # int_0^p g >= g(p) p), so that the integrator's one relative
     # tolerance is about that tolerance on each job.
-    nodes, weights = np.polynomial.legendre.leggauss(4)
+    nodes, weights = _GAUSS_4
     most = int(pieces.max())
     probe_job = np.repeat(every, 4 * most)
     probe_u = np.tile(
