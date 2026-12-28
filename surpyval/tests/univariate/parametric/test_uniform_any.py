@@ -1,0 +1,232 @@
+"""A Uniform fitted by maximum likelihood to censored and truncated rows is
+solved for (#2524): against the likelihood from its definition, on a grid and
+from many random places, on every kind of row in every kind of window."""
+
+import json
+import warnings
+
+import numpy as np
+import pytest
+
+import surpyval as sp
+from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+INF = np.inf
+
+
+def _length(low, high, a, b):
+    return np.minimum(high, b) - np.maximum(low, a)
+
+
+def _log_likelihood(rows, a, b):
+    """From the definition: the chance of each row's range, given its window,
+    for laws on ``[a, b]`` (arrays)."""
+    a, b = np.atleast_1d(a)[:, None], np.atleast_1d(b)[:, None]
+    start, end, tl, tr, n = rows
+    exact = start == end
+    held = (a <= start) & (start <= b)
+    with np.errstate(all="ignore"):
+        inside = np.where(exact, 1.0 * held, _length(start, end, a, b))
+        window = _length(tl, tr, a, b)
+        good = np.all((inside > 0) & (window > 0), axis=1)
+        out = np.sum(n * np.log(inside / window), axis=1)
+    return np.where(good, out, -INF)
+
+
+def _sample(rng, units=1.0):
+    """Rows of every kind in windows of every kind, some with an end at that
+    of another row: ``fit``'s arguments, and the rows of the definition."""
+    size = int(rng.integers(3, 14))
+    x = np.round(rng.uniform(1, 9, size), 1)
+    c = rng.choice([0, 0, 1, -1, 2], size)
+    c[0] = rng.choice([1, -1, 2])
+    high = np.where(c == 2, x + np.round(rng.uniform(0.2, 2, size), 1), x)
+    late, shut = rng.random(size) < 0.4, rng.random(size) < 0.4
+    tl = np.where(late, np.round(x - rng.uniform(0.1, 1, size), 1), -INF)
+    tr = np.where(shut, np.round(high + rng.uniform(0.1, 1, size), 1), INF)
+    n = rng.integers(1, 5, size)
+    x, high, tl, tr = (v * units for v in (x, high, tl, tr))
+    given = [[p, q] if k == 2 else p for p, q, k in zip(x, high, c)]
+    start = np.where(c == -1, tl, x)
+    end = np.where(c == 1, tr, high)
+    data = dict(x=given, c=c, n=n, tl=tl, tr=tr)
+    return data, (start, end, tl, tr, n)
+
+
+def _highest_elsewhere(rows, rng):
+    """The highest log-likelihood on a grid and at random places, the best of
+    them followed uphill."""
+    ends = np.concatenate(rows[:4])
+    ends = np.unique(ends[np.isfinite(ends)])
+    wide = ends[-1] - ends[0]
+    far = wide * np.geomspace(1e-3, 1e5, 25)
+    some = rng.uniform(ends[0] - wide, ends[-1] + wide, 60)
+    places = np.concatenate([ends, ends[0] - far, ends[-1] + far, some])
+    a, b = (v.ravel() for v in np.meshgrid(places, places))
+    a, b = a[a < b], b[a < b]
+    values = _log_likelihood(rows, a, b)
+    order = np.argsort(-values)[:6]
+    best = float(values[order[0]])
+    for k in order:
+        at, value, step = np.array([a[k], b[k]]), values[k], 0.1 * wide
+        while step > 1e-9 * wide and np.isfinite(value):
+            tries = at + step * rng.normal(size=(60, 2))
+            tries = tries[tries[:, 0] < tries[:, 1]]
+            found = _log_likelihood(rows, *tries.T)
+            j = int(np.argmax(found))
+            if found[j] > value:
+                at, value = tries[j], found[j]
+            else:
+                step *= 0.4
+        best = max(best, float(value))
+    return best
+
+
+def _fit(data, **more):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return sp.Uniform.fit(**data, **more)
+
+
+@pytest.mark.parametrize("seed", range(60))
+def test_nothing_is_higher_than_the_fit(seed):
+    rng = np.random.default_rng([2524, seed])
+    data, rows = _sample(rng)
+    highest = _highest_elsewhere(rows, rng)
+    try:
+        model = _fit(data)
+    except NoFiniteMaximumError as refusal:
+        # (a limit, or many as good: nothing found may be clearly below what
+        # is found further on)
+        assert "Uniform likelihood has no" in str(refusal)
+        return
+    own = float(_log_likelihood(rows, *model.params)[0])
+    assert -model.neg_ll() == pytest.approx(own, abs=1e-9)
+    assert own >= highest - 1e-6
+    assert model.optimizer == "direct"
+    assert model.maximum in ("verified", "not proven")
+
+
+def test_failures_and_one_unit_still_running():
+    # log(b - 12) - 4 log(b - 3) is highest at b = 15
+    model = sp.Uniform.fit([3, 5, 9, 12], c=[0, 0, 0, 1])
+    np.testing.assert_allclose(model.params, [3, 15], rtol=1e-14)
+
+
+@pytest.mark.parametrize("unit", [1e-6, 1e-3, 1e3, 1e6])
+def test_the_unit_of_time_changes_nothing(unit):
+    x, c = np.array([3.0, 5, 9, 12, 7]), [0, 0, 0, 1, -1]
+    plain = sp.Uniform.fit(x, c=c, tl=[1, 2, 1, 2, 1])
+    other = sp.Uniform.fit(x * unit, c=c, tl=np.array([1, 2, 1, 2, 1]) * unit)
+    np.testing.assert_allclose(other.params, plain.params * unit, rtol=1e-9)
+    assert other.maximum == plain.maximum
+
+
+def test_weights_count_as_units_do():
+    x, c = [3, 5, 9, 12, 7], [0, 0, 0, 1, -1]
+    counts = [2, 1, 3, 4, 1]
+    as_counts = sp.Uniform.fit(x, c=c, n=counts)
+    as_weights = _fit(dict(x=x, c=c, w=counts))
+    np.testing.assert_allclose(as_weights.params, as_counts.params, rtol=1e-9)
+    assert as_weights.optimizer == "direct"
+
+
+@pytest.mark.parametrize("end", [1e13, 1e15, 1e18])
+def test_a_window_end_written_for_none_is_as_none(end):
+    x, c = [3, 5, 9, 12, 7], [0, 0, 0, 1, -1]
+    plain = sp.Uniform.fit(x, c=c, tl=[1, 2, 1, 2, 1])
+    other = sp.Uniform.fit(x, c=c, tl=[1, 2, 1, 2, 1], tr=end)
+    np.testing.assert_allclose(other.params, plain.params, rtol=1e-6)
+
+
+#: Rows that no single Uniform is the best for, and what the refusal says
+NONE = {
+    "many hold every row": (dict(x=[3, 5], c=[1, -1]), "no single best"),
+    "ranges that only touch": (
+        dict(x=[[1, 4], [4, 6]], c=[2, 2]),
+        "no single best",
+    ),
+    "a failure where the ranges meet": (
+        dict(x=[5, 5, 5], c=[0, 1, -1]),
+        "no maximum",
+    ),
+    "a failure at the end of its window": (
+        dict(x=[3, 5, 4], c=[0, 0, 1], tr=[3, INF, INF]),
+        "no maximum",
+    ),
+}
+
+
+@pytest.mark.parametrize("name", NONE)
+def test_no_single_best_answer_is_refused_with_the_reason(name):
+    data, said = NONE[name]
+    with pytest.raises(NoFiniteMaximumError, match=said):
+        sp.Uniform.fit(**data)
+
+
+@pytest.fixture(scope="module")
+def solved():
+    return sp.Uniform.fit([3, 5, 9, 12, 7], c=[0, 0, 0, 1, -1])
+
+
+def _read_back(model, with_data):
+    saved = json.loads(json.dumps(model.to_dict(with_data=with_data)))
+    return sp.Parametric.from_dict(saved)
+
+
+@pytest.mark.parametrize("how", ["fit", "saved", "saved with data"])
+def test_the_estimates_are_there_and_every_bound_is_refused(solved, how):
+    model = solved
+    if how != "fit":
+        model = _read_back(solved, how == "saved with data")
+    a, b = model.params
+    assert model.maximum == solved.maximum
+    assert model.sf(8) == pytest.approx((b - 8) / (b - a))
+    assert model.ff(8) == pytest.approx((8 - a) / (b - a))
+    assert model.qf(0.25) == pytest.approx(a + 0.25 * (b - a))
+    assert model.mean() == pytest.approx((a + b) / 2)
+    assert np.isfinite(model.aic())
+    kinds = ("wald", "lr", "bootstrap", "bca", "exact")
+    asked = [
+        lambda kind: model.cb([5], method=kind),
+        lambda kind: model.param_cb("a", method=kind),
+        lambda kind: model.quantile_cb(0.5, method=kind),
+        lambda kind: model.mean_cb(method=kind),
+        lambda kind: model.rmst_cb(8, method=kind),
+        lambda kind: model.mrl_cb([4], method=kind),
+        lambda kind: model.standard_errors(),
+        lambda kind: model.covariance(),
+    ]
+    for kind in kinds:
+        for ask in asked:
+            with pytest.raises(ValueError, match="only the estimates are"):
+                ask(kind)
+    if how != "saved":
+        with pytest.raises(ValueError, match="only the estimates are"):
+            model.bootstrap(n_boot=5)
+
+
+def test_it_is_not_ranked_beside_others_on_censored_rows():
+    x, c = [3, 5, 9, 12, 6, 7, 8], [0, 0, 0, 1, 0, 0, 1]
+    with pytest.warns(UserWarning, match="Uniform .*not compared"):
+        best = sp.fit_best(x, c=c, include=["Uniform", "Weibull"])
+    assert best.dist.name == "Weibull"
+
+
+def test_a_uniform_inside_another_model_is_refused_as_before():
+    x, c = [3, 5, 9, 12, 6, 7, 8, 4], [0, 0, 0, 1, 0, 0, 1, 0]
+    refused = pytest.raises(ValueError, match="does not support censored")
+    with refused:
+        sp.MixtureModel.fit(x, c=c, dist=sp.Uniform, m=2)
+    with refused:
+        sp.PH(sp.Uniform).fit(x, np.arange(8.0), c=c)
+
+
+def test_other_ways_to_fit_are_as_they_were():
+    x, c = [3, 5, 9, 12, 6, 7, 8], [0, 0, 0, 1, 0, 0, 1]
+    for how in ("MPS", "MPP"):
+        assert sp.Uniform.fit(x, c=c, how=how).optimizer != "direct"
+    assert sp.Uniform.fit(x, c=c, lfp=True).optimizer == "closed-form"
+    assert _fit(dict(x=x, c=c), fixed={"a": 1}).optimizer != "direct"
+    with pytest.raises(ValueError, match="cannot be offset"):
+        sp.Uniform.fit(x, c=c, offset=True)

@@ -1,6 +1,7 @@
 """The best Uniform for data with censored rows, worked out by
 :mod:`.uniform_search` and not searched for from a start: what the fit makes
-of it, and what is refused. The theorems are in ``docs/proofs/uniform_any.rst``.
+of it, and what is refused. The theorems are in
+``docs/proofs/uniform_any.rst``.
 """
 
 from typing import TYPE_CHECKING, Any, NamedTuple
@@ -13,7 +14,7 @@ from surpyval.utils.no_maximum import NoFiniteMaximumError, no_maximum_refusal
 from surpyval.utils.weights import mean_weight
 
 from .._other_peaks import OtherPeak
-from ._truncated_maximum import rows_of
+from ._truncated_maximum import Rows, rows_of
 from .direct_shape import DIRECT
 from .uniform_search import search
 
@@ -73,9 +74,88 @@ def is_solved(
     return bool(law())
 
 
+#: How many times as far away as the ages are apart an end is that stands for
+#: none
+_FAR_OFF = 1e9
+
+
+def _without_far_ends(rows: Rows) -> Rows:
+    """``rows`` with no end where one is so far away (1e18, say) that it was
+    written for none: beside it the ages lose their digits, and the
+    likelihood is the same for every law that does not reach so far."""
+    both = np.stack(rows[:2])
+    size = np.where(np.isfinite(both), np.abs(both), np.inf)
+    near = both[np.argmin(size, axis=0), np.arange(len(rows.n))]
+    near = near[np.isfinite(near)]
+    if not len(near):
+        return rows
+    low, high = float(np.min(near)), float(np.max(near))
+    away = _FAR_OFF * ((high - low) or max(abs(low), 1e-300))
+    first, last = low - away, high + away
+    start, tl = (
+        np.where(v < first, -np.inf, v) for v in (rows.start, rows.tl)
+    )
+    end, tr = (np.where(v > last, np.inf, v) for v in (rows.end, rows.tr))
+    return rows._replace(start=start, end=end, tl=tl, tr=tr)
+
+
+def _value(rows: Rows, a: float, b: float) -> float:
+    """The log-likelihood of ``[a, b]``, ``nan`` where it has none."""
+    start, end, tl, tr, n, exact = rows
+    inside = np.minimum(end, b) - np.maximum(start, a)
+    window = np.minimum(tr, b) - np.maximum(tl, a)
+    return float(np.sum(n * np.log(np.where(exact, 1.0, inside) / window)))
+
+
+def _sharpened(rows: Rows, a: float, b: float) -> "tuple[float, float]":
+    """``(a, b)``, the place of a peak to some digits, to nearly all of them.
+    An end that is an age of the rows, but for rounding, is that age; one
+    between two ages is where the slope there is 0 (Theorem 6), by Newton's
+    steps."""
+    ages = np.concatenate(rows[:4])
+    ages = np.unique(ages[np.isfinite(ages)])
+    wide = b - a
+    at = np.array([a, b])
+    near = np.array([ages[int(np.argmin(np.abs(ages - v)))] for v in at])
+    held = np.abs(near - at) <= 1e-7 * wide
+    at = np.where(held, near, at)
+    if held.all():
+        return float(at[0]), float(at[1])
+    start, end, tl, tr, n, exact = rows
+    ranged = ~exact
+    for _ in range(20):
+        low, high = at
+        slope, bend = np.zeros(2), np.zeros((2, 2))
+        for first, last, some, w in (
+            (start, end, ranged, n),
+            (tl, tr, np.ones(len(n), bool), -n),
+        ):
+            # (how the length changes with a and with b)
+            by = np.stack([-1.0 * (first < low), 1.0 * (last > high)])
+            size = np.minimum(last, high) - np.maximum(first, low)
+            size = np.where(some, size, 1.0)
+            by = np.where(some, by, 0.0)
+            slope += (by / size) @ w
+            bend -= (by / size**2 * w) @ by.T
+        free = ~held
+        inside = bend[np.ix_(free, free)]
+        if not np.all(np.isfinite(inside)):
+            break
+        if not np.all(np.linalg.eigvalsh(inside) < 0):
+            break
+        step = np.zeros(2)
+        step[free] = np.linalg.solve(inside, -slope[free])
+        if np.max(np.abs(step)) > 1e-3 * wide:
+            break
+        at = at + step
+        if np.max(np.abs(step)) <= 1e-15 * wide:
+            break
+    return float(at[0]), float(at[1])
+
+
 def found_for(data: "SurpyvalData") -> Found:
     """The best Uniform for ``data``."""
-    rows = rows_of(data, (-np.inf, np.inf))
+    rows = _without_far_ends(rows_of(data, (-np.inf, np.inf)))
     known, n = rows.exact, rows.n
     if not len(n):
         return Found((), "", True, True, 0.0, "")
@@ -100,7 +180,12 @@ def found_for(data: "SurpyvalData") -> Found:
         )
         return Found((), near, True, True, 0.0, "Theorem 3")
     found = search(*rows[:4], known, n)
-    a, b, top = found.a, found.b, found.log_likelihood
+    top = found.log_likelihood
+    a, b = found.a, found.b
+    with np.errstate(all="ignore"):
+        nearer = _sharpened(rows, a, b)
+        if _value(rows, *nearer) >= _value(rows, a, b) - 1e-13 * np.sum(n):
+            a, b = nearer
     return Found(((a, b, top),), "", None, False, found.gap, "")
 
 
