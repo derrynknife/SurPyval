@@ -1247,6 +1247,11 @@ v0.37 (unreleased)
   draws there are 0, infinity or all the same, and ``qf`` is 0 with a ``LogNormal`` or
   ``Gamma`` baseline far on the lower side. Center the covariates (``center=True``) to stay
   clear of this.
+- **Likelihood-ratio bounds of a proportional odds model with covariates far from 0.** A
+  bound could depend on where the zero of a covariate is, as ``exp(beta'Z)`` can be too
+  large or too small for a float on the way: for eight lives with a covariate near 30 the
+  upper bound of the coefficient was 43.1, and infinite once 60 was taken from the
+  covariate. It is 43.1 for both (#2532).
 - ``ParametricCompetingRisksRegression`` with left-censored or interval rows no longer stops
   with "Singular matrix" on some processors where a covariate makes no difference (#2475).
 - ``Turnbull`` says in more cases that its curve is not the only best one: ``npmle`` is
