@@ -53,7 +53,7 @@ For :math:`|u| \le 1`, :math:`K \le 9`. For :math:`|u| \ge 1`, :math:`K \le \fra
 
 which is below :math:`1565.1 \, v^3`. The sum is below :math:`1614 \, v^3`. :math:`\blacksquare`
 
-*How good that number is.* By trial the largest third moment of a normal law in a window is :math:`12.74 \, v^3`, for an exponential law, to which the normal ones tend far out, and a polynomial with two terms that nearly cancel. The number is only used where the steps are about to end, and there it costs nothing (below).
+*How good that number is.* By trial the largest :math:`E |T|^3` of a normal law in a window is about :math:`12.8 \, v^3`, for an exponential law, to which the normal ones tend far out, and a polynomial with two terms that nearly cancel. The number is only used where the steps are about to end, and there it costs nothing (below).
 
 How far off, from one look
 --------------------------
@@ -68,9 +68,9 @@ Units with one and the same window count together here: let :math:`n` be the lea
 
 .. math:: |q'''| \le \sum_w N_w C V_w^{3/2} = \sum_w \frac{C}{\sqrt{N_w}} (N_w V_w)^{3/2} \le \Lambda \Big( \sum_w N_w V_w \Big)^{3/2} = \Lambda \, q''^{\,3/2} .
 
-So the slope of :math:`q''^{\,-1/2}` is at most :math:`\Lambda / 2` in size. It is 1 at 0, as :math:`q''(0) = |d|^2 = 1`. So :math:`q''(t) \ge (1 + \Lambda t / 2)^{-2} \ge e^{- \Lambda t}`. And :math:`q'(0) = G' d \ge - \lambda`. The rest is steps (2) and (3) of the proof of Theorem 3 of ``weibull_direct_regressions``, word for word, with :math:`F` convex on :math:`k > 0`. :math:`\blacksquare`
+So the slope of :math:`q''^{\,-1/2}` is at most :math:`\Lambda / 2` in size. It is 1 at 0, as :math:`q''(0) = |d|^2 = 1`. So :math:`q''(t) \ge (1 + \Lambda t / 2)^{-2} \ge e^{- \Lambda t}`. And :math:`q'(0) = G' d \ge - \lambda`. The rest is steps (2) and (3) of the proof of Theorem 3 of ``weibull_direct_regressions``. That there is one lowest point only, step (3) has from second slopes in every direction; here it is that :math:`F` is strictly convex on :math:`k > 0`. :math:`\blacksquare`
 
-*What it costs.* The first bound is :math:`\lambda^2 (\frac12 + \frac u6 + \ldots)`: that of a function with a level second slope, but for a factor of at most 1.23. So a gap of :math:`10^{-6}` is shown by every place with :math:`\lambda \le 3 \cdot 10^{-4} \sqrt n`, and the steps end at about :math:`10^{-10}`. The number :math:`C` only decides from where on the theorem says anything.
+*What it costs.* The first bound is :math:`\lambda^2 (\frac12 + \frac u6 + \ldots)`: that of a function with a level second slope, but for a factor of at most 1.23. So a gap of :math:`10^{-6}` is shown by every place with :math:`\lambda` at most :math:`3 \cdot 10^{-4} \sqrt n` and at most :math:`1.27 \cdot 10^{-3}`, and the steps end at about :math:`10^{-10}`. The number :math:`C` only decides from where on the theorem says anything.
 
 *Small weights.* A weight of :math:`10^{-6}` beside weights of 1, on a unit with a window of its own, makes :math:`\Lambda` a thousand times larger, 1.6 million. Then :math:`\lambda \le 3 \cdot 10^{-7}` is needed, which the steps still reach. From about :math:`10^{-13}` down they do not. There nothing is shown, and the fit is searched for.
 
@@ -83,7 +83,7 @@ The climb
 
 **Theorem 2.** *Let the condition hold, so that* :math:`F` *has a lowest point* :math:`\theta^*` *with* :math:`k^* > 0`. *Then from any start with* :math:`k > 0` *the steps go to* :math:`\theta^*`. *The lower end is found in finitely many tenths. From some step on* :math:`r = 1`, *and each distance to* :math:`\theta^*` *is then at most a constant times the square of the one before.*
 
-*Proof.* *(1) Bounded.* :math:`F` is strictly convex with a lowest point, so for every :math:`c` the set :math:`K_c` of the points with :math:`k > 0` and :math:`F \le c` is bounded.
+*Proof.* *(1) Bounded.* :math:`F` is strictly convex with a lowest point, so for every :math:`c` the set :math:`K_c` of the points with :math:`k > 0` and :math:`F \le c` is bounded: on a small circle about :math:`\theta^*` :math:`F` is above :math:`F(\theta^*)` by some :math:`\delta > 0` or more, and by convexity its rise beyond the circle is at least in proportion to the distance.
 
 *(2) The curve.* At a held :math:`k` the points with :math:`F \le c` are a bounded and closed set of :math:`h`, as :math:`F` is continuous for :math:`k > 0`. So :math:`h(k)` exists, and it is one, by strict convexity. The steps in :math:`h` alone get there: their set of points not above the start is compact, and the proof of Theorem 2 of ``weibull_direct_regressions`` holds with one unknown and no edge. :math:`\varphi` is strictly convex, as the least over one unknown of a strictly convex function that is taken, and its slope is :math:`F_k(h(k), k)`. It has its lowest
 value at :math:`k^*`. So its slope is below 0 for every :math:`k < k^*`, and the tenths end.
