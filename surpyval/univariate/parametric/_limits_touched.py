@@ -4,16 +4,20 @@ a law that its family tends to and does not reach.
 Far enough out a member is all but such a law over the ages of the data, and
 the likelihood all but level: a search stops there, and the checks of a peak
 can pass on the last digits. How large a parameter is does not tell it. Where
-the fit stands does: the limit law that touches it, which has its height and
-its slope, is no less likely than the fit itself.
+the fit stands does: the limit law that touches it is no less likely than the
+fit itself.
 
 - ExpoWeibull, ``F = (1 - exp(-w))^mu`` with ``w = (x / alpha)^beta``. As
   ``beta`` falls to 0 and ``mu`` grows, ``log(-log F)`` becomes a line in the
-  log age, a Frechet law. As ``beta`` grows and ``mu`` falls,
+  log age, a Frechet law: the one with its height and slope at the mean log age
+  of the data. As ``beta`` grows and ``mu`` falls,
   ``F = (x / alpha)^(beta mu)`` up to ``alpha``, a power law.
 - GeneralizedGamma, with ``k = 1 / Q^2``: as ``Q`` grows ``F`` is
   ``k^k (x / e^mu)^(1 / (sigma Q)) / Gamma(k + 1)`` until it is 1, a power law
   that stops; as ``Q`` falls ``1 - F`` is the same of ``1 / x``, a Pareto law.
+
+The power and Pareto laws touch the member only far out, and are some way from
+one that is not.
 """
 
 from typing import Any, Callable
@@ -21,6 +25,9 @@ from typing import Any, Callable
 import numpy as np
 import numpy.typing as npt
 from scipy.special import gammaln
+
+from ._maximum_exists import failure_ranges
+from .fitters.concave import family_of
 
 _Array = npt.NDArray
 #: ``log F``, ``log (1 - F)`` and ``log f`` (of the log age) at log ages
@@ -60,15 +67,15 @@ def _power(cut: float, rate: float) -> _Law:
 
 def _touching(family: str, params: Any, centre: float) -> "list[tuple]":
     """The limit laws that touch a member, each with whether it is of
-    ``1 / x``."""
+    ``1 / x``, and the position of the parameter that grows on the way."""
     if family == "ExpoWeibull_":
         alpha, beta, mu = (float(v) for v in params)
         w = np.exp(beta * (centre - np.log(alpha)))
         level = -mu * np.log1p(-np.exp(-w))
         rise = mu * beta * w / np.expm1(w)
         return [
-            (_frechet(level, rise / level, centre), False),
-            (_power(np.log(alpha), beta * mu), False),
+            (_frechet(level, rise / level, centre), False, 2),
+            (_power(np.log(alpha), beta * mu), False, 1),
         ]
     mu, sigma, Q = (float(v) for v in params)
     if Q == 0:
@@ -77,7 +84,7 @@ def _touching(family: str, params: Any, centre: float) -> "list[tuple]":
     rate = 1.0 / (sigma * abs(Q))
     # (F = 1 where rate (y -+ mu) = log(Gamma(k + 1) / k^k))
     cut = mu * np.sign(Q) + (gammaln(k + 1) - k * np.log(k)) / rate
-    return [(_power(cut, rate), Q < 0)]
+    return [(_power(cut, rate), Q < 0, 2)]
 
 
 def _log_likelihood(law: _Law, rows: Any, mirrored: bool) -> float:
@@ -95,31 +102,43 @@ def _log_likelihood(law: _Law, rows: Any, mirrored: bool) -> float:
     return float(np.sum(rows.weight * known))
 
 
-def on_the_way(family: str, params: Any, rows: Any, reached: float) -> bool:
-    """Whether a limit law that touches the member of ``family`` with
-    ``params`` is no less likely on ``rows`` than the member, whose
-    log-likelihood is ``reached``.
+def on_the_way(
+    dist: Any, surv_data: Any, params: Any, reached: float
+) -> "tuple[int, ...]":
+    """The position of the parameter that runs off, where a limit law that
+    touches the member of ``dist`` with ``params`` is no less likely on
+    ``surv_data`` than the member, whose log-likelihood is ``reached``; empty
+    where none is, for another family, and for data with windows.
 
     Examples
     --------
-    Two failures among ten units, and the best ExpoWeibull:
+    Eight units, and an ExpoWeibull that is a Frechet law but for its last
+    digits, and one that is not:
 
     >>> from surpyval import ExpoWeibull, SurpyvalData
     >>> from surpyval.univariate.parametric._limits_touched import on_the_way
-    >>> from surpyval.univariate.parametric._maximum_exists import (
-    ...     failure_ranges,
-    ... )
-    >>> x = [2.13, 4.36, 2.12, 2.27, 2.34, 0.23, 9.91, 3.3, 22.84, 15.4]
-    >>> data = SurpyvalData(x, [1, 1, 1, 0, 1, 1, 1, 1, 1, 0])
-    >>> rows = failure_ranges(ExpoWeibull, data)
-    >>> model = ExpoWeibull.fit(data.x, data.c)
-    >>> on_the_way("ExpoWeibull_", model.params, rows, -model.neg_ll())
-    False
+    >>> x = [12.67, 5.55, 4.01, 17.22, 1.49, 1.67, 18.18, 14.03]
+    >>> data = SurpyvalData(x, [-1, 1, 0, -1, -1, 1, 1, 1])
+    >>> far, near = [3.148e-136, 0.011772, 2.354e17], [2.0, 0.5, 3.0]
+    >>> for params in (far, near):
+    ...     value = -ExpoWeibull._neg_ll_func(data, *params, 0, 0, 1)
+    ...     print(on_the_way(ExpoWeibull, data, params, value))
+    (2,)
+    ()
     """
+    family = family_of(getattr(dist, "dist", dist))
+    windows = np.isfinite(np.asarray(surv_data.t, dtype=float))
+    if family not in ("ExpoWeibull_", "GeneralizedGamma_") or np.any(windows):
+        return ()
+    rows = failure_ranges(dist, surv_data)
+    # (to rounding: a real peak of 4,500 units is 7e-5 above its law)
+    level = reached - 1e-12 * max(1.0, abs(reached))
     with np.errstate(all="ignore"):
         ends = np.concatenate([rows.start, rows.end])
         ages = np.log(ends[np.isfinite(ends) & (ends > 0)])
-        laws = _touching(family, params, float(np.mean(ages)))
-        touched = [_log_likelihood(law, rows, m) for law, m in laws]
-    level = reached - 1e-6 * max(1.0, abs(reached))
-    return any(value >= level for value in touched)
+        if not len(ages):
+            return ()
+        for law, mirrored, grows in _touching(family, params, np.mean(ages)):
+            if _log_likelihood(law, rows, mirrored) >= level:
+                return (grows,)
+    return ()

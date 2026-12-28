@@ -182,8 +182,36 @@ def test_far_out_a_member_is_the_limit_law_that_touches_it(
     x = model.qf(np.array([0.2, 0.4, 0.6, 0.8]))
     y = np.log(x)
     laws = limits._touching(f"{family}_", params, float(np.mean(y)))
-    law, mirrored = laws[which]
+    law, mirrored, _ = laws[which]
     log_cdf, log_sf, density = law(-y if mirrored else y)
     cdf = np.exp(log_sf if mirrored else log_cdf)
     np.testing.assert_allclose(cdf, model.ff(x), rtol=0.02)
     np.testing.assert_allclose(np.exp(density) / x, model.df(x), rtol=0.05)
+
+
+@pytest.mark.parametrize(
+    "x, c",
+    [
+        (
+            [12.67, 5.55, 4.01, 17.22, 1.49, 1.67, 18.18, 14.03],
+            [-1, 1, 0, -1, -1, 1, 1, 1],
+        ),
+        (
+            [1.98, 4.32, 0.97, 6.53, 6.53, 6.53, 6.09, 3.99, 3.99, 3.99]
+            + [2.48, 1.63, 3.94, 16.8, 20.88, 94.69],
+            [-1, -1, 1, 1, 1, 1, 0, -1, -1, -1, -1, 1, 1, -1, 1, -1],
+        ),
+        (
+            [0.97, 0.48, 1.72, 29.43, 6.42, 54.02, 29.42, 29.42, 29.42]
+            + [14.04, 0.35, 2.47, 2.51, 10.84, 10.84, 10.84],
+            [0, -1, 0, -1, 1, -1, 1, 1, 1, 1, -1, 1, -1, -1, -1, -1],
+        ),
+    ],
+)
+def test_with_failures_enough_it_is_told(x, c):
+    """The same way out where the count refuses nothing: these came back "not
+    proven", with a mu of 2e17, and without a word."""
+    with pytest.warns(UserWarning, match="No finite maximum") as said:
+        model = sp.ExpoWeibull.fit(x, c)
+    assert model.maximum == "no finite maximum" and len(said) == 1
+    assert "as mu" in str(said[0].message)

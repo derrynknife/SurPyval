@@ -43,7 +43,6 @@ from surpyval.utils.warnings import (
 
 from ..nonparametric import plotting_positions as pp
 from ..nonparametric._heuristics import canonical_heuristic
-from ._limits_touched import on_the_way
 from ._maximum_exists import (
     LimitLaw,
     covered,
@@ -700,12 +699,7 @@ class FitInputsMixin:
             and not any(results.get(name) for name in ran_off)
         )
         if answer.few:
-            # (nor is one as high as a limit law that touches it at a peak,
-            # though its last digits pass for one)
-            rows = failure_ranges(self, surv_data)
-            family = family_of(getattr(self, "dist", self))
-            stands = family, results["params"], rows
-            if not at_a_peak or on_the_way(*stands, -results["_neg_ll"]):
+            if not at_a_peak:
                 distinct = too_few_distinct(surv_data, self.k)
                 raise NoFiniteMaximumError(self._too_few(self.k, distinct))
             assert answer.limit is not None

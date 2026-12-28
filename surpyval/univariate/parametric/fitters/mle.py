@@ -12,6 +12,7 @@ from autograd import hessian, jacobian
 from autograd.numpy.linalg import inv
 from scipy.optimize import OptimizeResult
 
+from surpyval.univariate.parametric._limits_touched import on_the_way
 from surpyval.univariate.parametric._maximum_exists import read_data
 from surpyval.univariate.parametric._weighted import searched_neg_ll
 from surpyval.univariate.parametric.fitters import (
@@ -1944,6 +1945,9 @@ def _held_to_a_law(
     past = past_the_family(dist, data, neg_ll)
     if past:
         return search._replace(falling=past, by_limit=True)
+    running = on_the_way(dist, data, params, -neg_ll)
+    if running:
+        return search._replace(verified=False, runaway=running, by_limit=True)
     start = another_peak(dist, data, neg_ll, params)
     return search if start is None else search._replace(off_bound=start)
 
