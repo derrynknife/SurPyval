@@ -216,11 +216,7 @@ _RAISED = (1.0, 3.0, 8.0, 40.0)
 
 #: The baselines a parameter of which scales the hazard: its position, and
 #: the direction in which the hazard grows without bound.
-_SCALES = {
-    "Weibull": (0, -1.0),
-    "Exponential": (0, 1.0),
-    "Rayleigh": (0, -1.0),
-}
+_SCALES = {"Weibull": (0, -1.0), "Exponential": (0, 1.0)}
 
 #: How far below the fit, in deviance, the likelihood's limit is to be for
 #: the walks to be told of it.
