@@ -36,6 +36,7 @@ from surpyval.utils.saddle_point import log_binomial_mass
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
+from .._weighted import searched_neg_ll
 from ._discrete_tails import refine_quantile
 from .gamma import _hazard_over_rate
 from .poisson import Poisson, Poisson_
@@ -171,14 +172,19 @@ class NegativeBinomial_(OptimisedFitMixin, DiscreteParametricFitter):
             return super()._warn_if_at_limit(surv_data, results, zi, lfp)
         try:
             shifted = SurpyvalData(
-                surv_data.x - 1.0, surv_data.c, surv_data.n, surv_data.t - 1.0
+                surv_data.x - 1.0,
+                surv_data.c,
+                surv_data.n,
+                surv_data.t - 1.0,
+                w=surv_data.w,
             )
             with ignoring_warnings():
                 limit = Poisson._fit_from_surpyval_data(shifted, lfp=lfp)
         except ValueError:
             return super()._warn_if_at_limit(surv_data, results, zi, lfp)
-        margin = 1e-9 * max(1.0, abs(limit._neg_ll))
-        if neg_ll < limit._neg_ll - margin:
+        limit_neg_ll = searched_neg_ll(limit)
+        margin = 1e-9 * max(1.0, abs(limit_neg_ll))
+        if neg_ll < limit_neg_ll - margin:
             return super()._warn_if_at_limit(surv_data, results, zi, lfp)
         r, p = params
         warn_no_maximum(
@@ -186,7 +192,7 @@ class NegativeBinomial_(OptimisedFitMixin, DiscreteParametricFitter):
             "Poisson limit (r growing without bound, the mean r (1 - p) / p "
             "fixed), which the Poisson fit to x - 1 reaches "
             f"(mu = {limit.params[0]:.4g}, log-likelihood "
-            f"{-limit._neg_ll:.6g} against {-neg_ll:.6g}): the data are "
+            f"{-limit_neg_ll:.6g} against {-neg_ll:.6g}): the data are "
             "no more dispersed than a Poisson",
             f"The reported r = {r:.4g} and p = {p:.4g}, their standard "
             "errors and their bounds are meaningless",

@@ -37,7 +37,7 @@ import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd import elementwise_grad
-from scipy.optimize import minimize
+from scipy.optimize import minimize, minimize_scalar
 
 from surpyval.multivariate.parametric.data import series_columns
 from surpyval.univariate.parametric.fitters import (
@@ -1904,8 +1904,21 @@ class Copula(ToldApart):
         init: npt.NDArray | None = None,
     ) -> tuple[npt.NDArray, bool]:
         """``(theta, verified)``: the copula's parameters for the fitted
-        margins, by Nelder-Mead in the unbounded space, and whether they
-        are a verified maximum (principle 13; ``verified_maximum``, by
+        margins, and whether they are a verified maximum
+        (:meth:`_first_stage`)."""
+        return self._first_stage(margin_models, data, init)[:2]
+
+    def _first_stage(
+        self,
+        margin_models: list,
+        data: Any,
+        init: npt.NDArray | None = None,
+    ) -> tuple[npt.NDArray, bool, list]:
+        """:meth:`_search_theta`'s answer, and every top of the likelihood
+        that was seen, the one that the search itself ended on first.
+
+        The search is by Nelder-Mead in the unbounded space, and its answer
+        verified as a maximum (principle 13; ``verified_maximum``, by
         central differences: the likelihood is not written for autograd).
         Nelder-Mead's tolerances are absolute, so an answer that is not
         verified is polished (``verify_or_polish``). A parameter on a bound
@@ -1914,7 +1927,7 @@ class Copula(ToldApart):
         rise off it."""
         if not self.parameter_names:
             # (the independence copula: nothing to estimate)
-            return onp.zeros(0), True
+            return onp.zeros(0), True, [onp.zeros(0)]
         dims = [
             self._prepare_dim(margin_models[d], *data.dimension(d))
             for d in range(data.D)
@@ -1955,7 +1968,7 @@ class Copula(ToldApart):
         theta = onp.asarray(to_bounded(res.x), dtype=float)
         n_obs = float(onp.sum(data.n))
         if not onp.isfinite(res.fun):
-            return theta, False
+            return theta, False, [theta]
 
         def natural(params: npt.NDArray) -> float:
             return float(self.neg_ll(params, dims, data.n))
@@ -1964,14 +1977,109 @@ class Copula(ToldApart):
         # highest (the AMH's theta = 1, a Clayton at its independence end)
         # is checked there (``verified_maximum``).
         theta = self._onto_closed_bounds(theta, natural)
-        if verified_maximum(natural, theta, self.bounds, n_obs):
-            return theta, True
+        verified = verified_maximum(natural, theta, self.bounds, n_obs)
+        if not verified:
+            with onp.errstate(all="ignore"):
+                res, _ = verify_or_polish(obj, res, n_obs, numerical=True)
+            theta = self._onto_closed_bounds(
+                onp.asarray(to_bounded(res.x), dtype=float), natural
+            )
+        # The search ends at the peak that it started on the side of; the
+        # likelihood can be higher at another, or at the end of the range
+        tops = [theta, *self._other_tops(theta, natural)]
+        higher = self._highest(theta, natural, tops[1:])
+        if higher is not None:
+            theta, verified = higher, False
+        if not verified:
+            verified = verified_maximum(natural, theta, self.bounds, n_obs)
+        return theta, verified, tops
+
+    def _higher_elsewhere(
+        self, theta: npt.NDArray, natural: Callable[..., float]
+    ) -> npt.NDArray | None:
+        """The likeliest of :meth:`_other_tops`, where that is likelier than
+        ``theta``; else ``None``."""
+        return self._highest(theta, natural, self._other_tops(theta, natural))
+
+    @staticmethod
+    def _highest(
+        theta: npt.NDArray, natural: Callable[..., float], tops: list
+    ) -> npt.NDArray | None:
         with onp.errstate(all="ignore"):
-            res, _ = verify_or_polish(obj, res, n_obs, numerical=True)
-        theta = self._onto_closed_bounds(
-            onp.asarray(to_bounded(res.x), dtype=float), natural
-        )
-        return theta, verified_maximum(natural, theta, self.bounds, n_obs)
+            best, at = natural(theta), None
+            best -= 1e-9 * max(1.0, abs(best))
+            for top in tops:
+                value = natural(top)
+                if value < best:
+                    best, at = value, top
+        return at
+
+    def _other_tops(
+        self, theta: npt.NDArray, natural: Callable[..., float]
+    ) -> list:
+        """The tops of the likelihood of the one parameter of the family, but
+        for the one that ``theta`` is on, that a look along its range shows:
+        of other peaks, and ends that belong to the range. None for a family
+        of more than one parameter. An end that the range only tends to is no
+        answer: where the likelihood rises to one, or past the last place
+        looked at, that is left as it is."""
+        if len(self.bounds) != 1:
+            return []
+        places = _along(self.bounds[0], bool(self.closed_bounds))
+
+        def lost(value: float) -> float:
+            """The negative log-likelihood, past every other where it is not
+            known."""
+            with onp.errstate(all="ignore"):
+                found = natural(onp.array([value]))
+            return found if onp.isfinite(found) else onp.inf
+
+        here = lost(float(theta[0]))
+        if not onp.isfinite(here):
+            return []
+        last = len(places) - 1
+        values = onp.array([lost(at) for at in places])
+        around = onp.r_[onp.inf, values, onp.inf]
+        tops = []
+        for i, at in enumerate(places):
+            end = at in self.bounds[0]
+            if not onp.isfinite(values[i]) or not (0 < i < last or end):
+                continue
+            if values[i] > min(around[i], around[i + 2]):
+                continue
+            if not end and (
+                values[i] >= here and places[i - 1] < theta[0] < places[i + 1]
+            ):
+                # (the peak that the search ended on)
+                continue
+
+            def top_within(low: float, high: float) -> tuple:
+                # (to all digits only where it can be the answer)
+                size = max(1.0, abs(low), abs(high))
+                for within in (1e-3, 1e-9):
+                    found = minimize_scalar(
+                        lost,
+                        bounds=(low, high),
+                        method="bounded",
+                        options={"xatol": within * size},
+                    )
+                    if found.fun > here + 0.01:
+                        break
+                return found.fun, float(found.x)
+
+            low, high = places[max(i - 1, 0)], places[min(i + 1, last)]
+            found = [min((values[i], at), top_within(low, high))]
+            if end:
+                # A peak can be hidden between the two places before an end
+                low, high = (1, 2) if i == 0 else (last - 2, last - 1)
+                hidden = top_within(places[low], places[high])
+                if hidden[0] < min(values[low], values[high]):
+                    found.append(hidden)
+            for _, top in found:
+                moved = self._onto_closed_bounds(onp.array([top]), natural)
+                if abs(moved[0] - theta[0]) > 1e-6 * max(1.0, abs(theta[0])):
+                    tops.append(moved)
+        return tops
 
     def _onto_closed_bounds(
         self, theta: npt.NDArray, natural: Callable[..., float]
@@ -2021,7 +2129,10 @@ class Copula(ToldApart):
         joint = [
             _JointMargin(margin_models[d], data, d) for d in range(data.D)
         ]
-        theta0 = self._fit_theta(margin_models, data, init)
+        if type(self)._search_theta is Copula._search_theta:
+            tops = self._first_stage(margin_models, data, init)[2]
+        else:
+            tops = [self._fit_theta(margin_models, data, init)]
         n_cop = len(self.parameter_names)
         splits = onp.cumsum([j.n_free for j in joint])[:-1]
         to_unbounded, to_bounded = self._bounds_transforms()
@@ -2041,41 +2152,128 @@ class Copula(ToldApart):
             ]
             return self.neg_ll(theta, dims, data.n)
 
-        # The two-stage estimate may sit on a closed bound (the AMH's
-        # theta = 1, where the search's transform saturated), which the
-        # unbounded space cannot hold: the joint search starts just inside.
-        with onp.errstate(divide="ignore", invalid="ignore"):
-            theta_start = onp.asarray(to_unbounded(theta0), dtype=float)
-        if not onp.all(onp.isfinite(theta_start)):
-            theta_start = onp.asarray(
-                to_unbounded(self._just_inside(theta0)), dtype=float
-            )
-        start = onp.concatenate([theta_start] + [j.start for j in joint])
-        with onp.errstate(all="ignore"):  # as in ``_fit_theta``
-            res = minimize(
-                obj,
-                start,
-                method="Nelder-Mead",
-                options={"xatol": 1e-6, "fatol": 1e-6},
-            )
-            # Accepted as a maximum only where it is one (principle 13),
-            # polished where it is not, as in ``_search_theta``.
-            verified = False
-            if onp.isfinite(res.fun):
-                res, verified = verify_or_polish(
-                    obj, res, float(onp.sum(data.n)), numerical=True
+        def start_at(theta: npt.NDArray, rest: list) -> npt.NDArray:
+            # The two-stage estimate may sit on a closed bound (the AMH's
+            # theta = 1, where the search's transform saturated), which the
+            # unbounded space cannot hold: the joint search starts just inside.
+            with onp.errstate(divide="ignore", invalid="ignore"):
+                start = onp.asarray(to_unbounded(theta), dtype=float)
+            if not onp.all(onp.isfinite(start)):
+                start = onp.asarray(
+                    to_unbounded(self._just_inside(theta)), dtype=float
                 )
-        theta, models = unpack(res.x)
-        if all(m is not None for m in models):
+            return onp.concatenate([start, *rest])
+
+        def climbed(start: npt.NDArray) -> tuple:
+            """Where the search from ``start`` ends, whether that is a
+            verified maximum, its parameters, and the copula's likelihood
+            there with its margins held."""
+            with onp.errstate(all="ignore"):  # as in ``_fit_theta``
+                res = minimize(
+                    obj,
+                    start,
+                    method="Nelder-Mead",
+                    options={"xatol": 1e-6, "fatol": 1e-6},
+                )
+                # Accepted as a maximum only where it is one (principle 13),
+                # polished where it is not, as in ``_search_theta``.
+                verified = False
+                if onp.isfinite(res.fun):
+                    res, verified = verify_or_polish(
+                        obj, res, float(onp.sum(data.n)), numerical=True
+                    )
+            theta, models = unpack(res.x)
+            theta = onp.asarray(theta, dtype=float)
+            if any(m is None for m in models):
+                return res, verified, theta, models, None
             dims = [
                 self._prepare_dim(models[d], *data.dimension(d))
                 for d in range(data.D)
             ]
-            theta = self._onto_closed_bounds(
-                onp.asarray(theta, dtype=float),
-                lambda t: float(self.neg_ll(t, dims, data.n)),
+
+            def natural(params: npt.NDArray) -> float:
+                return float(self.neg_ll(params, dims, data.n))
+
+            theta = self._onto_closed_bounds(theta, natural)
+            return res, verified, theta, models, natural
+
+        def lost(end: tuple) -> float:
+            """The negative log-likelihood where a climb ended."""
+            value = onp.inf if end[4] is None else end[4](end[2])
+            return value if onp.isfinite(value) else onp.inf
+
+        # Which of the tops that were seen with the margins held is the best
+        # once they move as well only a climb from each says
+        rest = [j.start for j in joint]
+        ends = [climbed(start_at(theta, rest)) for theta in tops]
+        best = ends[0]
+        for end in ends[1:]:
+            # (as good is not better: the first stage's own stays)
+            if lost(end) < lost(best) - 1e-9 * max(1.0, abs(lost(best))):
+                best = end
+        # With these margins another top can be higher (as in
+        # ``_search_theta``): the search goes on from there
+        higher = None
+        if best[4] is not None:
+            higher = self._higher_elsewhere(best[2], best[4])
+        if higher is not None:
+            again = climbed(start_at(higher, [best[0].x[n_cop:]]))
+            best = min((best, again), key=lost)
+        res, verified, theta, models, natural = best
+        if natural is None or not self._on_a_closed_bound(theta):
+            return theta, models, verified
+
+        # With the parameter on an end of its range the margins are climbed
+        # alone: the joint search held them to one just inside of it
+        def margins_alone(part: npt.NDArray) -> float:
+            built = [
+                j.build(p) for j, p in zip(joint, onp.split(part, splits))
+            ]
+            if any(m is None for m in built):
+                return onp.inf
+            dims = [
+                self._prepare_dim(built[d], *data.dimension(d))
+                for d in range(data.D)
+            ]
+            return self.neg_ll(theta, dims, data.n)
+
+        part = res.x[n_cop:]
+        n_obs = float(onp.sum(data.n))
+        if not part.size:
+            return theta, models, verified
+        with onp.errstate(all="ignore"):
+            alone = minimize(
+                margins_alone,
+                part,
+                method="Nelder-Mead",
+                options={"xatol": 1e-6, "fatol": 1e-6},
             )
-        return onp.asarray(theta, dtype=float), models, verified
+            if not alone.fun <= lost(best):
+                return theta, models, verified
+            alone, ok = verify_or_polish(
+                margins_alone, alone, n_obs, numerical=True
+            )
+        built = [j.build(p) for j, p in zip(joint, onp.split(alone.x, splits))]
+        dims = [
+            self._prepare_dim(built[d], *data.dimension(d))
+            for d in range(data.D)
+        ]
+        ok = ok and verified_maximum(
+            lambda params: float(self.neg_ll(params, dims, data.n)),
+            theta,
+            self.bounds,
+            n_obs,
+        )
+        return theta, built, ok
+
+    def _on_a_closed_bound(self, theta: npt.NDArray) -> bool:
+        """Whether a parameter is at an end that belongs to its range."""
+        return any(
+            name in self.closed_bounds and value in bound
+            for name, value, bound in zip(
+                self.parameter_names, theta, self.bounds
+            )
+        )
 
     def _just_inside(self, theta: npt.NDArray) -> npt.NDArray:
         """``theta`` with any value on (or beyond) a finite bound moved
@@ -2471,6 +2669,26 @@ def _ff_where_finite(margin: Any, t: Any, fill: float) -> npt.NDArray:
     if finite.any():
         out[finite] = onp.asarray(margin.ff(t[finite]), dtype=float)
     return out
+
+
+def _along(bounds: tuple, closed: bool) -> list:
+    """Places along the range ``bounds`` of a copula's one parameter, from
+    next to independence to where a rank correlation is next to 1, with its
+    finite ends where they are ``closed``."""
+    low, high = bounds
+    if low is not None and high is not None:
+        shares = [0.01, 0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.9, 0.95, 0.99]
+        inner = [low + (high - low) * share for share in shares]
+        return [low, *inner, high] if closed else inner
+    steps = [0.1, 0.3, 0.8, 2.0, 4.0, 8.0, 16.0, 32.0]
+    if low is not None:
+        inner = [low + step for step in steps]
+        return [low, *inner] if closed else inner
+    if high is not None:
+        inner = [high - step for step in reversed(steps)]
+        return [*inner, high] if closed else inner
+    steps = [0.5, 2.0, 5.0, 10.0, 20.0, 40.0]
+    return [*(-step for step in reversed(steps)), 0.01, *steps]
 
 
 class _StalledSearch:

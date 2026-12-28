@@ -74,6 +74,15 @@ def _z_exp_e1(z: Boxable) -> Boxable:
 defvjp(_z_exp_e1, lambda ans, z: lambda g: g * ((1.0 + 1.0 / z) * ans - 1.0))
 
 
+#: The shape times the first age at which the hazard is taken to be gone by
+#: then, and the likelihood to be level (``_from_a_hazard_soon_gone``).
+_GONE = -5.0
+#: How much higher, in nats, a peak has to be than where the first search went:
+#: on its way to a limit, where the likelihood is level, a search that goes
+#: farther gains up to a millionth.
+_HIGHER = 1e-5
+
+
 class Gompertz_(OptimisedFitMixin, ParametricFitter):
     r"""
     The Gompertz distribution: a hazard that grows (or shrinks)
@@ -275,8 +284,16 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
             or model.method != "MLE"
             or model.offset
             or results.get("_proven", False)
-            or not self._has_limit_at_0(data)
         ):
+            return results
+        if not self._has_limit_at_0(data):
+            # (with a share that never fails the family has that law itself,
+            # and with one of zeros the search has a start for each)
+            plain = not (model.lfp or model.zi)
+            if plain and onp.isneginf(data.tl).all():
+                results = self._from_a_hazard_soon_gone(
+                    model, results, fixed, from_start
+                )
             return results
         with ignoring_warnings(), onp.errstate(all="ignore"):
             start = onp.array(
@@ -287,13 +304,70 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
             )
             start[1] = start[0]
             start[0] = -start[0]
-            for falling in self._with_fixed([start], model, fixed):
-                found, how = from_start(falling)
-                off = ("_runaway", "_falling_to_0", "_placed")
-                if found.get("_verified", False) and not any(
-                    found.get(name) for name in off
-                ):
-                    results = self._better_fit(model, results, found, how)
+            return self._from_starts(model, results, fixed, from_start, start)
+
+    def _from_starts(
+        self,
+        model: Any,
+        results: dict,
+        fixed: "dict | None",
+        from_start: Any,
+        *starts: npt.NDArray,
+    ) -> dict:
+        """The best of ``results`` and of the ordinary peaks found from
+        ``starts``."""
+        off = ("_runaway", "_falling_to_0", "_placed")
+        for start in self._with_fixed(list(starts), model, fixed):
+            found, how = from_start(start)
+            if found.get("_verified", False) and not any(
+                found.get(name) for name in off
+            ):
+                results = self._better_fit(model, results, found, how)
+        return results
+
+    def _from_a_hazard_soon_gone(
+        self,
+        model: Any,
+        results: dict,
+        fixed: "dict | None",
+        from_start: Any,
+    ) -> dict:
+        """``results``, or, of a search that ran off or that ended with the
+        hazard gone before the first age, the higher peak found from hazards
+        that are all but gone at an early one.
+
+        Where some units are never seen to fail the search can run to a share
+        that fails at once and others that never do, where the likelihood is
+        level, and there can be a higher peak, with a hazard that falls over
+        the first few ages. (Of 150 units inspected once, at ages of 0.2 to
+        250, it has a shape of -11, and the search, in units of 1 over the
+        greatest age, had gone to -11,000.)"""
+        data = model.surv_data
+        ages = onp.asarray(data.x, dtype=float).ravel()
+        ages = ages[onp.isfinite(ages) & (ages > 0)]
+        if not ages.size:
+            return results
+        gone = float(results["params"][0]) * float(ages.min()) < _GONE
+        if not (results.get("_runaway") or gone):
+            return results
+        n = onp.asarray(data.n, dtype=float)
+        alive = float(n[data.c == 1].sum() / n.sum())
+        if not 0.0 < alive < 1.0:
+            return results
+        info = model.fitting_info
+        with ignoring_warnings(), onp.errstate(all="ignore"):
+            starts = [
+                onp.array([-1.0, -onp.log(alive)]) / early
+                for early in onp.quantile(ages, [0.0, 0.1, 0.5])
+            ]
+            found = self._from_starts(
+                model, results, fixed, from_start, *starts
+            )
+        if float(found["_neg_ll"]) < float(results["_neg_ll"]) - _HIGHER:
+            return found
+        # (a lower peak is not taken for a limit, nor a place farther out on
+        # the way to it for a peak)
+        model.fitting_info = info
         return results
 
     @staticmethod
