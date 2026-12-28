@@ -80,6 +80,57 @@ def test_two_answers_as_good_as_each_other_are_both_given():
     assert third.below_best == pytest.approx(0.113389, rel=1e-4)
 
 
+def test_the_higher_of_two_peaks_is_given_however_large_the_counts():
+    # Two peaks 3.7e-4 apart in a log-likelihood of a million: the one with
+    # the larger shape is the lower
+    low = [0, 1.3445398659609318, 5.361005606679537, 0, 0.5193933099439848]
+    low += [0, 0.9860799550297237, 1.2240494141779494, 0.6269068296564299]
+    low += [0, 0, 3.129669123072525, 4.49674142727539]
+    high = [0.3080963187207643, 1.3445398659609318, INF, 0.08533833335362205]
+    high += [0.7807663640442486, 1.5429494269809867, 0.9860799550297237, INF]
+    high += [0.6269068296564299, 2.3381194621185095, 0.30782136972144103]
+    high += [56.48248509520357, 4.49674142727539]
+    n = [117000, 9041, 72086, 3015, 47882, 60000, 39000, 24384, 93381, 90000]
+    n += [92749, 114000, 74271]
+    model = surv.ExpoWeibull.fit(xl=low, xr=high, n=n, solve=True)
+    assert model.maximum == "verified"
+    assert model.params[2] == pytest.approx(0.0177359, rel=1e-4)
+    first, second = model.solution.optima
+    assert first.below_best == 0.0
+    # (3.70e-4 in 50 digits)
+    assert second.below_best == pytest.approx(3.70e-4, rel=1e-2)
+
+
+@pytest.mark.parametrize("dist", FAMILIES, ids=lambda dist: dist.name)
+def test_with_less_work_a_wider_gap_is_shown(dist, monkeypatch):
+    # (enough for a ceiling, and not for one within 1e-6)
+    data = surv.SurpyvalData(**sample(1))
+    whole = shapes.solve(dist, data)
+    monkeypatch.setattr(shapes, "_SHAPES", shapes._family(dist).take[0] - 1)
+    found = shapes.solve(dist, data)
+    assert whole.ended and not found.ended
+    assert "work" in found.why and 1e-6 < found.gap <= 1e-4
+    # (and with next to none nothing is asked for)
+    monkeypatch.setattr(shapes, "_SHAPES", 1)
+    found = shapes.solve(dist, data)
+    assert found.looks == 0 and found.gap == INF
+
+
+def test_many_ages_are_looked_at_as_fewer_rows_first():
+    rng = np.random.default_rng(3)
+    x = 50 * rng.weibull(2, 3000)
+    data = {"x": x, "c": (rng.random(3000) < 0.3).astype(int)}
+    rows = shapes.rows_of(surv.ExpoWeibull, surv.SurpyvalData(**data))[0]
+    few = shapes._condensed(rows)
+    assert len(few.x) == shapes._ENOUGH and len(few.r) == len(rows.r)
+    assert few.units == pytest.approx(rows.units)
+    assert np.sum(few.n_x * few.x) == pytest.approx(np.sum(rows.n_x * rows.x))
+    searched = surv.ExpoWeibull.fit(**data)
+    model = surv.ExpoWeibull.fit(**data, solve=True)
+    assert model.maximum == "verified"
+    assert model.neg_ll() <= searched.neg_ll() + 1e-7
+
+
 @pytest.mark.filterwarnings("default")
 def test_with_no_best_answer_shown_it_is_the_fit_of_a_search():
     # A peak below the best limit
@@ -126,6 +177,14 @@ def test_what_is_not_covered_is_refused(dist, given):
 def test_data_without_a_best_answer_are_refused_as_ever(dist):
     with pytest.raises(NoFiniteMaximumError):
         dist.fit([3, 4, 7], solve=True)
+
+
+@pytest.mark.parametrize("dist", FAMILIES, ids=lambda dist: dist.name)
+def test_watched_from_new_is_no_truncation(dist):
+    model = dist.fit(**sample(1), solve=True)
+    same = dist.fit(**sample(1), tl=0, tr=INF, solve=True)
+    assert same.maximum == "verified"
+    np.testing.assert_allclose(same.params, model.params, rtol=1e-9)
 
 
 def test_an_answer_out_of_a_ceiling_it_did_not_reach(monkeypatch):

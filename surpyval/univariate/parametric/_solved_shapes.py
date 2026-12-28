@@ -16,10 +16,8 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.univariate.parametric.fitters.solved_peaks import (
-    LEVEL,
     Found,
     Peak,
-    in_order,
 )
 from surpyval.utils.aliases import is_own
 from surpyval.utils.maximum_proof import not_below_rounding
@@ -31,13 +29,15 @@ FAMILIES = ("ExpoWeibull_", "GeneralizedGamma_")
 
 #: How far above the answer anything may be, for it to be called the best
 WITHIN = 1e-6
-#: The most work, in shapes times rows: 20 to 30 s
-WORK = 6_000_000
+#: The most work, in shapes times rows: about half a minute
+WORK = 29_000_000
 #: And the most shapes
 _SHAPES = 15_000
 #: Where the first is not shown, how far above anything can be is asked for in
 #: these steps
 _WIDER = (1e-4, 1e-2, 1.0)
+#: The rows of a kind that are enough to look for the places on
+_ENOUGH = 1_000
 #: A shape beyond which no walk starts
 _FAR_OUT = 14.0
 #: How often it is begun again from a better member
@@ -54,6 +54,10 @@ class _Family(NamedTuple):
     ends: "tuple[float, float]"
     params: Any
     moved: Any
+    #: About how many shapes a ceiling takes on 100,000 rows and more, one
+    #: within WITHIN and each of _WIDER: where that is too much work for the
+    #: first, a wider one is asked for at once
+    take: "tuple[int, ...]"
 
 
 def _family(dist: Any) -> "_Family | None":
@@ -75,6 +79,7 @@ def _family(dist: Any) -> "_Family | None":
             (-20.0, 200.0),
             _expo_weibull_maximum.params,
             lambda shape, rho, a, to: (rho, a),
+            (285, 250, 210, 170),
         )
     if name == "GeneralizedGamma_":
         out = 0.25 * 1.3 ** np.arange(13)
@@ -85,6 +90,7 @@ def _family(dist: Any) -> "_Family | None":
             (-40.0, 40.0),
             _generalized_gamma_censored.parameters,
             _generalized_gamma_censored._moved,
+            (175, 150, 120, 90),
         )
     return None
 
@@ -102,7 +108,11 @@ def rows_of(dist: Any, data: Any) -> Any:
     w = getattr(data, "w", None)
     if w is not None and np.ptp(np.asarray(w, dtype=float)) > 0:
         return None
-    if _family(dist) is None or np.any(np.isfinite(np.asarray(data.t))):
+    if _family(dist) is None:
+        return None
+    # (watched from age 0 on is no truncation)
+    tl, tr = np.asarray(data.t, dtype=float).T
+    if np.any(tl > 0) or np.any(np.isfinite(tr)):
         return None
     rows = failure_ranges(dist, data)
     if not len(rows.start) or meeting_time(rows) is not None:
@@ -175,13 +185,36 @@ def _shown(
     return False
 
 
+def _condensed(rows: Any) -> Any:
+    """About :data:`_ENOUGH` rows of each kind in place of more: those with
+    neighbouring ages as one, at their mean. They only tell where to begin."""
+    if max(len(rows.x), len(rows.r), len(rows.l), len(rows.s)) <= _ENOUGH:
+        return rows
+
+    def fewer(n: Array, *ages: Array) -> "list[Array]":
+        if len(n) <= _ENOUGH:
+            return [*ages, n]
+        order = np.lexsort(ages[::-1])
+        at = np.linspace(0, len(n), _ENOUGH + 1).astype(int)[:-1]
+        total = np.add.reduceat(n[order], at)
+        mean = [np.add.reduceat((n * y)[order], at) / total for y in ages]
+        return [*mean, total]
+
+    return type(rows)(
+        *fewer(rows.n_x, rows.x),
+        *fewer(rows.n_r, rows.r),
+        *fewer(rows.n_l, rows.l),
+        *fewer(rows.n_i, rows.s, rows.e),
+    )
+
+
 def _humps(
     kind: _Family, data: Any
 ) -> "list[tuple[float, tuple[float, float, float], float]]":
     """The tops of the curve that its values on a grid of shapes show, the
     highest first, each with the distance to its neighbours on the grid; 0
     where it is at an end of that."""
-    rows = data.rows
+    every, rows = data.rows, _condensed(data.rows)
     y = np.concatenate([rows.x, rows.r, rows.l, rows.s, rows.e])
     middle = 0.0, 1.0, float(np.mean(y))
     first = _climbed(kind, rows, middle, np.zeros(1))
@@ -199,6 +232,11 @@ def _humps(
             out.append((*_polished(kind, rows, at, 0.3 * wide), wide))
         else:
             out.append((*_polished(kind, rows, at, 0.3), 0.0))
+    if rows is not every:
+        # (each is made exact on all the rows, from within about a standard
+        # error)
+        step = 1.0 / np.sqrt(every.units)
+        out = [(*_polished(kind, every, at, step), w) for _, at, w in out]
     return sorted(out, key=lambda one: -one[0])
 
 
@@ -227,19 +265,22 @@ def solve(dist: Any, data: Any, within: float = WITHIN) -> "Found | None":
 
 def _solved(kind: _Family, data: Any, within: float) -> "Found | None":
     rows, proof = data.rows, kind.proof
-    each = sum(len(v) for v in rows) // 2 + 1
+    # (an interval takes about as long as sixteen other rows)
+    each = len(rows.x) + len(rows.r) + len(rows.l) + 16 * len(rows.s) + 1
     left = min(_SHAPES, WORK // each)
     tops = _humps(kind, data)
     if not tops:
         return None
     highest, used, rounds = None, 0, 0
-    asked = within
+    steps = [within, *(w for w in _WIDER if w > within)]
+    enough = [w for w, many in zip(steps, kind.take) if many <= left]
+    asked = enough[0] if enough else steps[-1]
     # (members come as near to the best limit as one likes, so nothing can be
     # shown below it)
     limit = proof.best_limit(data) - data.on_the_ages(0.0)
-    for _ in range(_AGAIN):
+    for _ in range(_AGAIN if enough else 0):
         value, at, _ = tops[0]
-        level = max(value - _rounding(kind, rows, at), limit)
+        level = max(_as_good(kind, rows, tops)[1], limit)
         rounds += 1
         if limit > value and not abs(at[0]) < _FAR_OUT:
             # (on its way to a limit: the walk starts nearer to the middle)
@@ -257,14 +298,14 @@ def _solved(kind: _Family, data: Any, within: float) -> "Found | None":
         if found.best > level + asked:
             tops.insert(0, (*_polished(kind, rows, found.member, 0.05), 0.1))
             tops.sort(key=lambda one: -one[0])
-            asked = within
+            asked = enough[0]
         else:
             wider = [w for w in _WIDER if w > asked]
             if not wider or used >= left:
                 break
             asked = wider[0]
+    as_good, level = _as_good(kind, rows, tops)
     value, at, _ = tops[0]
-    level = value - _rounding(kind, rows, at)
     params = np.array(kind.params(data, at), dtype=float)
     said = proof.exists(data, params)
     level = level if said.exists else max(level, limit)
@@ -272,6 +313,8 @@ def _solved(kind: _Family, data: Any, within: float) -> "Found | None":
     gap = not_below_rounding(gap, max(rows.units, abs(value)))
     ended = gap <= within
     why = "" if ended else "its bounds did not come nearer"
+    if gap > within and (used >= left or not enough or enough[0] > within):
+        why = "that would have taken too much work"
     best: "list[Peak]" = []
     lower: "list[Peak]" = []
     for k, (value, at, wide) in enumerate(tops):
@@ -281,9 +324,10 @@ def _solved(kind: _Family, data: Any, within: float) -> "Found | None":
             continue
         own = np.array(kind.params(data, at), dtype=float)
         peak = Peak(at[0], own, data.on_the_ages(value), np.nan, True)
-        level = tops[0][0] - LEVEL * (1.0 + abs(value))
-        (best if value >= level else lower).append(peak)
-    best = in_order(best)
+        (best if k in as_good else lower).append(peak)
+    # (which of them is the highest hangs on the processor: the one with the
+    # largest shape is the first)
+    best.sort(key=lambda one: -one.b)
     return Found(
         best if said.exists else [],
         float(gap),
@@ -302,3 +346,21 @@ def _rounding(kind: _Family, rows: Any, at: tuple) -> float:
     from surpyval.univariate.parametric._shape_profile import terms
 
     return float(terms(kind.law, rows, *(np.array([v]) for v in at)).error[0])
+
+
+def _as_good(
+    kind: _Family, rows: Any, tops: "list[tuple]"
+) -> "tuple[set[int], float]":
+    """Which of the ``tops``, the highest first, are as good as the first as
+    far as their rounding tells, and a number that none of these is below."""
+    good, first, least = {0}, 0.0, np.inf
+    for k, (value, at, _) in enumerate(tops):
+        off = _rounding(kind, rows, at)
+        # (and what a climb leaves of the way to the top)
+        short = 1e-8 + 1e-13 * abs(value)
+        first = value - off if k == 0 else first
+        if value + off + short < first:
+            break
+        good.add(k)
+        least = min(least, value - off)
+    return good, least
