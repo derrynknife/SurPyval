@@ -18,8 +18,8 @@ from surpyval.tests.conformance.registry import (
     CASES,
     NO_DF_PATH,
     cases_for,
-    fitted,
     predictions,
+    reference,
     refit,
 )
 from surpyval.utils.dataframe import fitter_method
@@ -44,7 +44,7 @@ def _path_params():
 
 @pytest.mark.parametrize("case, path", _path_params())
 def test_fit_paths_agree(case, path):
-    ref = predictions(case, fitted(case))
+    ref = reference(case)
     other = refit(replace(case, fit=case.paths[path]), case.data())
     got = predictions(case, other)
     for key in ref:
@@ -237,7 +237,7 @@ def _frames_as_polars(monkeypatch, case):
 def test_data_frame_paths_take_a_polars_frame(monkeypatch, case, path):
     """Every DataFrame entry point converts a Polars (or Arrow) table on
     the way in, as the registry's own fit does a pandas one."""
-    ref = predictions(case, fitted(case))
+    ref = reference(case)
     _frames_as_polars(monkeypatch, case)
     other = refit(replace(case, fit=case.paths[path]), case.data())
     got = predictions(case, other)

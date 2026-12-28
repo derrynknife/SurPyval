@@ -183,6 +183,7 @@ from surpyval.tests.conformance.registry_families import (  # noqa: F401
     flat,
     predictions,
     query,
+    reference,
     refit,
     regression,
     skip_without_finite_maximum,

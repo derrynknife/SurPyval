@@ -442,6 +442,11 @@ SHARED_BY_PARAMETER = (
     # parts made them again in each worker, about 270 s a run
     # (estimated).
     "surpyval/tests/test_json_serialisation.py",
+    # The case's fit and what it predicts, read by up to five tests of a
+    # case (all of them once: 108 s and 30 s, local; made again for each
+    # test that reads them: 323 s and 59 s).
+    "surpyval/tests/conformance/test_input_containers.py",
+    "surpyval/tests/conformance/test_labels.py",
     # The Bayesian studies: a scenario's intervals of functions are read
     # off the fits its parameters' test makes (cached in the process).
     "surpyval/tests/calibration/test_coverage_laplace_families.py",
