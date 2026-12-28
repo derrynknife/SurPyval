@@ -24,6 +24,7 @@ from surpyval._likelihood_ratio.check import (
     parameter_side_confirmed,
     side_confirmed,
 )
+from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval._likelihood_ratio.search import critical_value
 from surpyval.tests._helpers import (
     PAST_TESTED,
@@ -36,6 +37,14 @@ from surpyval.univariate.parametric._likelihood_ratio_extended import (
 )
 from surpyval.univariate.parametric.fitters import mle
 from surpyval.univariate.parametric.parametric import Parametric
+
+
+@pytest.fixture(autouse=True)
+def todays_searches_alone(monkeypatch):
+    """What is tested here are the walks and the region's searches, which the
+    quick search (``quick``) is asked before."""
+    monkeypatch.setattr(LikelihoodRatioSearches, "_lr_quick", False)
+
 
 _UNCONFIRMED = "is not confirmed as the region's extreme"
 

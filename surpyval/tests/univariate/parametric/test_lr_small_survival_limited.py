@@ -141,7 +141,9 @@ def test_with_units_dead_on_arrival_and_with_the_share_held(data, model):
     assert no_warnings(held.cb, t, method="lr")[0] >= 0.05
 
 
-def test_a_value_not_confirmed_leaves_the_others_right():
+def test_a_value_not_confirmed_leaves_the_others_right(monkeypatch):
+    # (by the region's searches alone: the quick one finds both)
+    monkeypatch.setattr(LikelihoodRatioSearches, "_lr_quick", False)
     # With units dead on arrival as well: the search of the second quantile
     # with a share of 1 is not confirmed. Its end was left infinite in
     # silence, and the first's with it, at 37.110. The right ends are the

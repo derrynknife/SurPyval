@@ -22,12 +22,21 @@ from scipy.stats import poisson
 
 import surpyval as surv
 from surpyval._likelihood_ratio import engine, search
+from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval.tests._helpers import (
     fresh_conformance_fit,
     neg_ll_at,
     no_warnings,
 )
 from surpyval.tests.conformance.registry import CASE_BY_NAME
+
+
+@pytest.fixture(autouse=True)
+def todays_searches_alone(monkeypatch):
+    """What is tested here are the walks and the region's searches, which the
+    quick search (``quick``) is asked before."""
+    monkeypatch.setattr(LikelihoodRatioSearches, "_lr_quick", False)
+
 
 CRIT_95 = z(0.975) ** 2
 CRIT_80 = z(0.9) ** 2

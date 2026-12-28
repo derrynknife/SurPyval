@@ -21,9 +21,18 @@ from scipy.special import ndtri as z
 import surpyval as sp
 import surpyval.univariate.parametric._likelihood_ratio as likelihood_ratio
 from surpyval._likelihood_ratio import search as search_module
+from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval.tests._helpers import neg_ll_at
 from surpyval.tests.conformance.registry import CASE_BY_NAME
 from surpyval.univariate.parametric._likelihood_ratio import ParametricSearches
+
+
+@pytest.fixture(autouse=True)
+def todays_searches_alone(monkeypatch):
+    """What is tested here are the walks and the region's searches, which the
+    quick search (``quick``) is asked before."""
+    monkeypatch.setattr(LikelihoodRatioSearches, "_lr_quick", False)
+
 
 CRIT_95 = z(0.975) ** 2
 

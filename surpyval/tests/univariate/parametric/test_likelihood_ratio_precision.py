@@ -18,12 +18,21 @@ import pytest
 
 import surpyval as sp
 from surpyval._likelihood_ratio import precision, search
+from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval.recurrent.software._likelihood_ratio import (
     littlewood_verrall_region,
 )
 from surpyval.tests._helpers import PAST_TESTED, fresh_conformance_fit
 from surpyval.univariate.regression._likelihood_ratio import LikelihoodRegion
+
+
+@pytest.fixture(autouse=True)
+def todays_searches_alone(monkeypatch):
+    """What is tested here are the walks and the region's searches, which the
+    quick search (``quick``) is asked before."""
+    monkeypatch.setattr(LikelihoodRatioSearches, "_lr_quick", False)
+
 
 CRIT_95 = 3.841458820694124
 

@@ -47,9 +47,9 @@ _STEP = 1e-5
 _LEFT = 1e-5
 #: The most steps from one start, and from one of the others
 _STEPS, _OTHER_STEPS = 24, 12
-#: How many times nearer or further than the covariance has it the edge may be.
-#: (The regions of regressions, limited shares and cures were within 1.2 with 60
-#: units; the made-up ones on which an end was missed were beyond 2)
+#: How many times nearer or further than the covariance has it the edge may
+#: be. (The regions of regressions, limited shares and cures were within 1.2
+#: with 60 units; the made-up ones on which an end was missed were beyond 2.)
 _SIZE = 1.5
 #: How much further, beyond 1 of its size, another end has to be to count
 _FURTHER = 1e-6
@@ -392,6 +392,8 @@ def _newton(
             return False
         if not (np.all(np.isfinite(gF)) and np.all(np.isfinite(gP))):
             return False
+        if not (gP @ gP > 0 and gF @ gF > 0):
+            return False
         if not m > 0:
             m = max(float(gF @ gP) / float(gP @ gP), 1e-12)
         left = gF - m * gP
@@ -518,7 +520,7 @@ def extreme(
                 return way * P(z), region.theta(z)
             z = tips[2 * psi + (way > 0)]
             return float(region.u(z)[psi]), region.theta(z)
-        except np.linalg.LinAlgError:
+        except (np.linalg.LinAlgError, ArithmeticError):
             raise NotQuick("the steps could not be solved for") from None
 
 
