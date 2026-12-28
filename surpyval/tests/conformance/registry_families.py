@@ -818,6 +818,24 @@ def fitted(case):
     return _fitted(case.name)
 
 
+@functools.cache
+def _reference(name):
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+
+    case = CASE_BY_NAME[name]
+    out = {}
+    for key, value in predictions(case, _fitted(name)).items():
+        out[key] = value.copy()
+        out[key].setflags(write=False)
+    return out
+
+
+def reference(case):
+    """:func:`predictions` of the case's :func:`fitted` model at its own
+    query (worked out once per session; the arrays cannot be written to)."""
+    return dict(_reference(case.name))
+
+
 def skip_without_finite_maximum(case):
     """Skip a check of a fit's inference where the fit has no finite
     maximum (its ``maximum`` says so, and it has warned that its standard

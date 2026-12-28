@@ -43,6 +43,7 @@ from surpyval.tests.conformance.registry import (
     fitted,
     offset_data,
     predictions,
+    reference,
 )
 
 # The starved fit's answer, where it is silent, must be the normal fit's
@@ -71,7 +72,7 @@ def test_a_fit_that_cannot_converge_says_so(case):
         return
     if said - usual:
         return
-    ref = predictions(case, fitted(case))
+    ref = reference(case)
     try:
         # (A starved model's predictions may overflow too.)
         got, _ = _deliberate(lambda: predictions(case, model))
