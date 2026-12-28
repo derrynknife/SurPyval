@@ -168,6 +168,10 @@ def log_beta_tails(a, b, z):
                     break
             front = aa * lxx[low] + bb * lyy[low] - betaln(aa, bb)
             out[low] = front - np.log(aa) + np.log(total)
+    # (a time that is an end of the range in double precision: from the tail
+    # that sees how near it is)
+    lp = np.where((z > 30) & (p >= TINY), log1mexp(lq), lp)
+    lq = np.where((z < -30) & (q >= TINY), log1mexp(lp), lq)
     none = p < TINY
     lq = np.where(none, log1mexp(lp), lq)
     lp = np.where((q < TINY) & ~none, log1mexp(lq), lp)
@@ -178,9 +182,14 @@ def log_beta_tails(a, b, z):
     return lp, lq
 
 
+def _exp(v):
+    """``math.exp`` that stops at the ends of the range."""
+    return math.exp(min(max(v, -740.0), 709.0))
+
+
 def both(v):
     """``(p, s)`` of a survival put at ``-log(-log(s)) = v``."""
-    h = math.exp(-v)
+    h = _exp(-v)
     return -math.expm1(-h), math.exp(-h)
 
 
@@ -247,7 +256,7 @@ class Family:
     def natural(self, target, v):
         what, at = target
         if what == "sf":
-            return math.exp(-math.exp(-v)) if v > -700 else 0.0
+            return math.exp(-_exp(-v)) if v > -700 else 0.0
         if (what == "param" and at in self.real) or (
             what == "quantile" and self.line
         ):
@@ -482,7 +491,7 @@ class TwoLocationScale(LocationScale):
     def fixed(self, at, v, u):
         if at == "mu":
             return np.full(len(u), v), np.exp(u)
-        scale = np.full(len(u), math.exp(v))
+        scale = np.full(len(u), _exp(v))
         return self.tau - scale * np.sinh(u), scale
 
     def middle(self, target, th, spread):
@@ -616,7 +625,7 @@ class _Rated(TwoLocationScale):
     def fixed(self, at, v, u):
         if at == "alpha":
             return np.full(len(u), v), np.exp(u)
-        scale = np.full(len(u), math.exp(-v))
+        scale = np.full(len(u), _exp(-v))
         return self.tau - scale * np.sinh(u), scale
 
 
@@ -748,7 +757,7 @@ class Gamma(OneShape):
     def fixed(self, at, v, u):
         if at == "alpha":
             return self.join(u, np.full(len(u), v))
-        return np.column_stack([np.exp(u), np.full(len(u), math.exp(v))])
+        return np.column_stack([np.exp(u), np.full(len(u), _exp(v))])
 
     def middle_fixed(self, at, scale, shape, spread):
         if at == "alpha":
@@ -864,7 +873,13 @@ class InverseGaussian(OneShape):
         F = np.logaddexp(log_ndtr(a), 2 * phi + log_ndtr(-b))
         r2 = math.sqrt(0.5)
         gap = erfcx(np.maximum(a, -5) * r2) - erfcx(b * r2)
-        far = math.log(0.5) - a * a / 2 + np.log(np.maximum(gap, 1e-320))
+        # (next to each other: by the slope half-way)
+        apart = 2 * np.sqrt(phi) * np.exp(-lr / 2) * r2
+        mid = 0.5 * (a + b) * r2
+        slope = 2 / math.sqrt(math.pi) - 2 * mid * erfcx(np.maximum(mid, -5))
+        gap = np.where(apart < 1e-5, apart * slope, gap)
+        gap = np.where(gap > 1e-250, gap, np.nan)
+        far = math.log(0.5) - a * a / 2 + np.log(gap)
         return np.where((F < -0.6) | (a < -5), log1mexp(F), far), F, a
 
     def logs(self, th, x):
@@ -895,7 +910,7 @@ class InverseGaussian(OneShape):
     def fixed(self, at, v, u):
         # (the free one is the other, on its log)
         out = np.exp(np.column_stack([u, u]))
-        out[:, self.names.index(at)] = math.exp(v)
+        out[:, self.names.index(at)] = _exp(v)
         return out
 
     def middle_fixed(self, at, scale, shape, spread):
@@ -957,11 +972,11 @@ class Gompertz(Family):
             )
         a = u[:, 0] / self.tau
         if what == "param":
-            return np.column_stack([a, np.full(len(u), math.exp(v))])
+            return np.column_stack([a, np.full(len(u), _exp(v))])
         if what == "sf":
-            t, h = at, math.exp(-v)
+            t, h = at, _exp(-v)
         else:
-            t, h = math.exp(v), -math.log1p(-at)
+            t, h = _exp(v), -math.log1p(-at)
         return np.column_stack([a, h / self._grown(a, t)])
 
     def middle(self, target, th, spread):
@@ -1010,13 +1025,13 @@ class Beta(Family):
             return np.column_stack([t * m, t / (1 + np.exp(u[:, 0]))])
         if what == "param":
             out = np.exp(np.column_stack([u[:, 0], u[:, 0]]))
-            out[:, self.names.index(at)] = math.exp(v)
+            out[:, self.names.index(at)] = _exp(v)
             return out
         t = np.exp(u[:, 0])
         if what == "sf":
             x, (p, s) = at, both(v)
         else:
-            x, p, s = math.exp(v), at, 1 - at
+            x, p, s = _exp(v), at, 1 - at
         z = math.log(x) - math.log1p(-x) if x < 1 else math.inf
 
         def rises(m):  # the mean's logit rises, so F falls and S rises
@@ -1116,7 +1131,7 @@ class ExpoWeibull(Family):
                 la = np.full(len(u), float(v))
             else:
                 if at == "beta":
-                    b = np.full(len(u), math.exp(v))
+                    b = np.full(len(u), _exp(v))
                     m = u[:, 1] - v
                 else:
                     m = np.full(len(u), float(v))
@@ -1169,6 +1184,8 @@ class GeneralizedGamma(LocationScale):
         return th[:, :1], th[:, 1:2], th[:, 2:3]
 
     def std(self, w, Q):
+        # (a |Q| past 1e4 is left to the power laws)
+        Q = np.where(np.abs(Q) < 1e4, Q, np.nan)
         flat = np.abs(Q) < 1e-6
         Qs = np.where(flat, 1.0, Q)
         a = 1 / Qs**2
@@ -1201,7 +1218,7 @@ class GeneralizedGamma(LocationScale):
                 sigma, Q = np.exp(u[:, 0]), np.sinh(u[:, 1])
             else:
                 if at == "sigma":
-                    sigma = np.full(len(u), math.exp(v))
+                    sigma = np.full(len(u), _exp(v))
                     Q = np.sinh(u[:, 1])
                 else:
                     sigma, Q = np.exp(u[:, 1]), np.full(len(u), float(v))
@@ -1287,12 +1304,13 @@ class GeneralizedF(LocationScale):
         huge = np.maximum(s1, s2) > 1e8
         s1, s2 = np.where(huge, np.nan, s1), np.where(huge, np.nan, s2)
         p0 = s1 / (s1 + s2)
-        with np.errstate(all="ignore"):
-            L = np.where(
-                z < 30, np.log1p(p0 * np.expm1(np.minimum(z, 30))), 0.0
-            )
-            L = np.where(z < 30, L, z + np.log(p0 + (1 - p0) * np.exp(-z)))
-        f = s1 * z - (s1 + s2) * L
+        # s1 z - (s1 + s2) log(1 - p0 + p0 e^z), from the side where the two
+        # do not cancel
+        up = z > 0
+        share = np.where(up, 1 - p0, p0)
+        share = np.where(up & (s2 < s1), s2 / (s1 + s2), share)
+        L = np.log1p(share * np.expm1(-np.abs(z)))
+        f = np.where(up, -s2 * z, s1 * z) - (s1 + s2) * L
         f = f + 0.5 * np.log(s1 * (s2 / (s1 + s2))) - 0.5 * L2PI
         f = f - stirling(s1) - stirling(s2) + stirling(s1 + s2)
         F, s = log_beta_tails(s1, s2, z + np.log(s1) - np.log(s2))
@@ -1331,15 +1349,15 @@ class GeneralizedF(LocationScale):
         if what == "param" and at != "mu":
             if at == "sigma":
                 k1, k2 = np.exp(u[:, 1]), np.exp(u[:, 2])
-                c = math.exp(2 * v) / (1 / k1 + 1 / k2)
+                c = _exp(2 * v) / (1 / k1 + 1 / k2)
                 sigma, Q, P = self._natural(c, k1, k2)
-                sigma = np.full(len(u), math.exp(v))
+                sigma = np.full(len(u), _exp(v))
             elif at == "Q":
                 Q, P = np.full(len(u), float(v)), np.exp(u[:, 2])
                 sigma = np.exp(u[:, 1])
             else:
-                P = np.full(len(u), math.exp(v))
-                Q = np.sinh(u[:, 2]) * math.sqrt(2 * math.exp(v))
+                P = np.full(len(u), _exp(v))
+                Q = np.sinh(u[:, 2]) * math.sqrt(2 * _exp(v))
                 sigma = np.exp(u[:, 1])
             th = np.column_stack([u[:, 0], sigma, Q, P])
             _, c, shape = self.split(th)

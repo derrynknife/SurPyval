@@ -108,8 +108,11 @@ def _yes(data):
 
 def _between(ls0, lF0, ls1, lF1):
     """The log of the chance between two times, from the smaller tails."""
-    late = ls0 + log1mexp(ls1 - ls0)
-    early = lF1 + log1mexp(lF0 - lF1)
+    # (nan where a law is so wide that a window's chance is lost in rounding:
+    # a member nearer by, or a limit's law, has the same likelihood)
+    a, b = ls1 - ls0, lF0 - lF1
+    late = np.where(a < -1e-10, ls0 + log1mexp(a), np.nan)
+    early = np.where(b < -1e-10, lF1 + log1mexp(b), np.nan)
     return np.where(ls0 < lF1, late, early)
 
 
@@ -441,7 +444,7 @@ class Referee:
     def _limits(self, target):
         """The scaled values beyond which there is nothing."""
         if target[0] == "sf":
-            return -40.0, 700.0
+            return -6.56, 700.0  # (1e-300, and 1 to rounding)
         if target[0] == "quantile" and self.f.names == ("alpha", "beta"):
             if type(self.f).__name__ == "Beta":
                 return -700.0, -1e-15
