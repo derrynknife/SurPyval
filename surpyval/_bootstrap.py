@@ -434,7 +434,9 @@ class Refits:
             )
             why = f"the other {others} left out"
         if kept == 1:
-            what_is = "the one refit that could be used has no spread to read"
+            what_is = (
+                "only one refit could be used, and bounds need at least 2"
+            )
         else:
             what_is = (
                 f"{'both' if kept == 2 else f'all {kept}'} refits that could "

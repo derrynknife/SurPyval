@@ -148,7 +148,7 @@ def test_a_single_refit_has_no_spread():
     )
     assert np.isnan(cb).all() and len(said) == 1
     text = str(said[0])
-    assert "the bounds are nan: the one refit that could be used has" in text
+    assert "the bounds are nan: only one refit could be used" in text
     assert "(the other resample could not be fitted and was left" in text
 
 
