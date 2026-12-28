@@ -123,6 +123,10 @@ def test_a_year_that_cannot_be_fitted_at_0_says_so(kind, name):
         said = [
             str(w.message) for w in caught if "center=True" in str(w.message)
         ]
+        # (one that ran off names it as well, in its own warning)
+        off = [m for m in said if m.startswith("No finite maximum")]
+        assert len(off) == (model.maximum == "no finite maximum")
+        said = [m for m in said if m not in off]
         centred = quietly(fitter, x, Z, c=c, center=True)
         behind = model.neg_ll() - centred.neg_ll()
         if said:
