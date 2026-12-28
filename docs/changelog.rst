@@ -803,8 +803,10 @@ v0.37 (unreleased)
 - ``ParametricPanelMultiState`` on the forward clock sees a law whose hazard leaps between
   two visits. Such a fit could stop short of a higher end, and in rare cases reported a
   log-likelihood that was off (by 0.0015 in one of 60 small data sets, without a warning). A
-  fit whose first search ends in doubt is searched once more from another start: small data
-  sets can take up to three times as long, a few four to seven times, and rarely more.
+  fit whose first search ends in doubt is searched once more from another start. Very small
+  samples whose fit has no clear maximum take longer for it: in our 340 test samples about
+  one and a half times as long on the whole, more than three times for about one in six, and
+  up to a few minutes for a few.
 - ``ParametricCompetingRisks`` with left- or interval-censored rows is searched again from
   ordinary slopes where a cause's law runs off, and can end higher. Where nothing better is
   found, ``maximum`` is ``"no finite maximum"``, with a warning that names the cause, the
@@ -852,6 +854,10 @@ v0.37 (unreleased)
 - A frailty fit to very large groups that entered late could stop far from the best point,
   less likely than the model without a frailty. It is now compared with that model and goes
   on from it where that is better (#2368).
+- A frailty fit with late entry could stop with "The fit did not converge: the
+  log-likelihood is not finite", where the likelihood has no highest point or none was
+  found: it was taken for infinite at an extreme scale. It now ends, and says "no finite
+  maximum" or "unverified", with a warning.
 - **A frailty fit is proven to be the best one** (``"verified"``, no other parameters better
   by more than 1e-6) for a gamma frailty with a Weibull or an Exponential baseline and up to
   400 rows, and for a ``CoxFrailty`` where no frailty is best; for other laws, units
