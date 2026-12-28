@@ -556,8 +556,8 @@ and for Fleming-Harrington :math:`w_j^2` times the mean of
 **R's** ``survfit(..., robust = TRUE)`` **has no such step**: the standard
 errors are the same up to the first such failure, and R's are mostly smaller
 from there on. The incidences of competing risks (above), the restricted mean,
-``quantile_cb``, ``cs_cb`` and ``sf_diff`` have the same step. The estimates
-have no part in it.
+``quantile_cb``, ``cs_cb`` and ``sf_diff`` have the same step. It changes no
+estimate; where nobody is left at risk the Kaplan-Meier is exactly 0.
 
 A parametric or regression fit maximises the pseudo-likelihood
 :math:`\sum_i n_i w_i \ell_i(\theta)`. With :math:`H` the Hessian of its
