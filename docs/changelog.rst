@@ -348,8 +348,8 @@ v0.37 (unreleased)
   are the same to about seven digits, and nearer to the maximum: ``maximum_gap`` is some
   1e-14 in place of 1e-8, and some fits that were ``"unverified"``, with ages that nearly
   agree beside long ranges, are ``"verified"``. A truncation, an offset, a limited share,
-  weights (``w``) or a held parameter are searched for as before. The proof is in
-  :doc:`/proofs/normal_direct` (#2455).
+  weights (``w``) that differ, or a held parameter are searched for as before. The proof is
+  in :doc:`/proofs/normal_direct` (#2455).
 
 **Fixed.**
 
