@@ -143,6 +143,23 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 - Any other distribution, and the other families of Theorem 8 of `counting_peaks.rst`.
 - Parts (c) and (d) of Theorem 1 of `counting_peaks.rst` and of `ph_one_curve.rst`: the slopes of the curve, and when a top is a peak.
 
+## The solved Logistic and LogLogistic
+
+The theorems of `docs/proofs/logistic_solved.rst`. The rows are of the four kinds (failed at a known age, still running, failed by an age, failed between two), in any number, each with a count or weight above 0 and any finite number of covariates, none included. No row has a late entry or a right truncation. The likelihood is the
+product of the chances of the rows under the Logistic (the density for a known age), `logisLik` in `LogisticSolved.lean`; that of the LogLogistic is `loglogisLik` in `LogisticAges.lean`.
+
+| The page | In one sentence | Theorem | File |
+| --- | --- | --- | --- |
+| **Lemma 1** | Minus the log-likelihood is, but for a number, a sum of convex functions of one number each, with their slopes and second slopes. | `lineLogLik_eq`, `row_log` | `LogisticSolved.lean`, `LogisticConvex.lean` |
+| **Theorem 1** | In the numbers of the line, `1 / σ`, `-μ / σ` and the coefficients, the log-likelihood is concave; strictly if the rows determine the unknowns. | `lineLogLik_concave`, `lineLogLik_strictConcave` | `LogisticSolved.lean` |
+| | So there is one best answer at most, and no other place where the slope is 0. | `logistic_one_best`, `logistic_flat_best` | |
+| **Theorem 2 (a)** | With a failure at a known age or between two there is a best answer exactly if no direction, but 0, with `b` not falling agrees with every row. | `logistic_best_iff` | |
+| **Theorem 2 (b)** | For units that were only looked at the log-likelihood is concave for every `b`; there is a best answer exactly if no direction agrees with every row and the one highest place of all has `b > 0`. | `lookedLik_concave`, `looked_highest`, `logistic_best_iff_looked` | |
+| Theorem 2 without covariates | (a) exactly if no one age explains every row; (b) exactly if, besides, the units found failed were found at a later age, on average, than those still running were seen. | `logistic_plain_iff`, `logistic_plain_iff_looked` | `LogisticAges.lean` |
+| the LogLogistic | Its best answer is that of the Logistic on the logs of the ages, so all of this holds for it. | `isLoglogisBest_iff`, `loglogistic_one_best`, `loglogistic_best_iff_dir`, `loglogistic_plain_iff`, `loglogistic_plain_iff_looked` | |
+
+**What these theorems do not cover.** Late entry and right truncation, which the page leaves out as well; the package's code, and its rounding. Theorem 2 for covariates asks that the rows determine the unknowns, as the page does.
+
 ## The non-parametric models
 
 The theorems of `docs/proofs/nonparametric.rst`. A rival is always **any probability measure**, never only a curve with steps at the failure ages. The rows, their chances and the likelihood are in
