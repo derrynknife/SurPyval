@@ -114,7 +114,10 @@ def with_small_windows(
     far = (dim["u"] < FAR) & (x > start) | (dim["u"] > 1.0 - FAR)
     # (where some never fail, F is not near 1 at a density that is no float)
     far |= (dim["c"] == 0) & ~(onp.asarray(dim["logf"]) > _LOG_LEAST)
-    rows = interval | window | (far & (dim["c"] != 2))
+    # (an interval of any size with an end out there: ``u`` is neither end)
+    ends_far = (dim["ulo"] < FAR) & (xl > start)
+    ends_far |= (dim["uhi"] > 1.0 - FAR) & onp.isfinite(xr)
+    rows = interval | window | onp.where(dim["c"] == 2, ends_far, far)
     if not rows.any():
         return dim
     ranged = rows & (dim["c"] == 2)

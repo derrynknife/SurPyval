@@ -209,6 +209,53 @@ def test_an_interval_against_the_cdf_in_exact_arithmetic(
         ), codes
 
 
+#: Intervals that hold much of their margin, with an end closer to 0 or 1
+#: than a number holds it, and values of the other series that far out: from
+#: its number such an end is read as 1e-10
+FAR_ENDS = {
+    "low end": (1e-8, 1.3),
+    "high end": (0.9, 60.0),
+    "both": (1e-8, 60.0),
+}
+
+
+@pytest.mark.parametrize("ends", FAR_ENDS)
+@pytest.mark.parametrize("other", (1e-9, 1e-7, 0.8, 40.0))
+@pytest.mark.parametrize(
+    "copula, name, theta", FAMILIES, ids=lambda p: str(p)[:12]
+)
+def test_a_wide_interval_with_an_end_far_out(copula, name, theta, other, ends):
+    low, high = FAR_ENDS[ends]
+    params = [] if theta is None else [theta]
+    windows = [WINDOWS["none"]] * 2
+    points = [(low, low, high), (other, 0.7 * other, 1.3 * other)]
+    for codes in ((2, 0), (2, 1), (2, -1), (2, 2)):
+        exact = _exact(name, theta, codes, points, windows, 400)
+        assert _taken(copula, params, codes, points, windows) == pytest.approx(
+            exact, rel=1e-9, abs=1e-8
+        ), codes
+
+
+def test_a_wide_interval_from_far_below_its_other_series_failure():
+    # (exact: -506.13, where the end at 1e-10 gave -14505)
+    margin = sp.Weibull.from_params([1.0, 3.0])
+    x = np.array([[2.5, 1e-110]])
+    data = MultivariateSurpyvalData(
+        x,
+        np.array([[2, 0]]),
+        t=np.array([[(1e-200, np.inf), (-np.inf, np.inf)]]),
+        xl=np.array([[1e-110, 1e-110]]),
+        xr=np.array([[5.0, 1e-110]]),
+    )
+    copula = RotatedCopula(Gumbel, 180)
+    dims = [copula._prepare_dim(margin, *data.dimension(d)) for d in (0, 1)]
+    known = np.ones(1, dtype=bool)
+    with np.errstate(all="ignore"):
+        got = copula._pair_loglik([20.0], *dims, known)
+    assert known[0]
+    assert got[0] == pytest.approx(-506.13, abs=0.006)
+
+
 #: Rows of the elliptical copulas in the same windows (nu = 4 for the
 #: Student-t), each the integral over the first series of its density times
 #: the conditional distribution of the second, by quadrature in 40 digits
@@ -667,6 +714,23 @@ def test_a_value_cut_off_is_not_proven_by_its_number():
         found = rows_of(dims, np.ones(3), False, False)
         assert (found is not None) == covered
         assert rows_of(dims, np.ones(3), False, False, order=True)
+        # (and the same of an interval's end, however wide it is)
+        interval = np.array([0, 0, 2])
+        dims = [
+            Clayton._prepare_dim(
+                MARGINS[1],
+                y,
+                interval,
+                np.where(interval == 2, 1.0, y),
+                y,
+                -none,
+                none,
+            )
+            for y in (x, x[[1, 0, 2]])
+        ]
+        assert dims[0]["small"][2]
+        found = rows_of(dims, np.ones(3), False, False)
+        assert (found is not None) == covered
 
 
 UNDERFLOWN = {
