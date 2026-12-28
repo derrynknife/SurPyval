@@ -29,6 +29,7 @@ _READ = {
     "proofs/cox_weights": "1-5",
     "proofs/degradation_joint": "1-26; Lemma 1-7",
     "proofs/direct_lr_bounds": "1-3; Lemma 1-2",
+    "proofs/direct_method_its_cost": "1-5",
     "proofs/direct_moments_and_spacings": "1-8; Lemma 1-5",
     "proofs/equivalence_ageing": "1-14, 4a, 4b; Lemma 1-3; Proposition 1",
     "proofs/frailty": "1-22, 9a, 13a, 17a, 19a; Lemma 1-6",
@@ -47,6 +48,7 @@ _READ = {
     "proofs/normal_direct": "1-3; Lemma 1-3; Corollary 1",
     "proofs/normal_direct_any": "1-2; Lemma 1",
     "proofs/number_of_peaks": "1-4; Lemma 1-3",
+    "proofs/offset_bounds": "1-3; Lemma 1; Proposition 1",
     "proofs/offsets_mixtures": "1-18, 2a, 7a, 7b",
     "proofs/other_measures": "1-33; Lemma A, B, C, D",
     "proofs/ph_one_curve": (
@@ -59,6 +61,7 @@ _READ = {
     "proofs/repair": "1-20; Lemma 1-6",
     "proofs/rows": "1-6; Lemma 1-2",
     "proofs/semiparametric": "1-10, 3a, 3b, 5a; Lemma A, B, C",
+    "proofs/solved_gompertz": "1-2; Lemma 1-2",
     "proofs/solved_many_peaks": "1-4; Lemma 1-5",
     "proofs/truncated": (
         "1-21, 4a, 7a, 7b, 7c, 7d, 7e, 8a, 9a; Lemma 1-3, E1-E2; Corollary 1-3"

@@ -1,7 +1,8 @@
 """Likelihood-ratio bounds solved directly, for the laws whose log-likelihood
 is concave in one over the scale and the location over the scale: Weibull,
 Gumbel, GumbelLEV, Normal, LogNormal, Logistic and LogLogistic, their
-accelerated regressions, and the Weibull's proportional hazards.
+accelerated regressions, the proportional hazards of the Weibull and the
+Gumbel, and the proportional odds of the LogLogistic and the Logistic.
 
 The members that a likelihood-ratio bound allows are then a convex set, and
 each bound is the end of it in one direction: Newton's steps on the condition
@@ -1180,9 +1181,11 @@ def _direct(
     return Direct(region, logged, rows_at, parameters, max(below_top, 0.0))
 
 
-def for_model(model: Any, neg_ll: Callable[[Array], float]) -> Direct | None:
-    """The bounds of a fitted ``Parametric`` model, or ``None`` where they are
-    the searches'. ``neg_ll`` is its negative log-likelihood.
+def for_model(model: Any, neg_ll: Callable[[Array], float]) -> Any:
+    """The bounds of a fitted ``Parametric`` model (a :class:`Direct`, or for
+    one with an offset ``_offset_bounds.OffsetBounds``, which is asked alike),
+    or ``None`` where they are the searches'. ``neg_ll`` is its negative
+    log-likelihood.
 
     Examples
     --------
@@ -1196,7 +1199,13 @@ def for_model(model: Any, neg_ll: Callable[[Array], float]) -> Direct | None:
     """
     if family_of(model.dist) not in _LAWS or model.method != "MLE":
         return None
-    changed = model.offset or model.lfp or model.zi
+    if model.offset:
+        from surpyval.univariate.parametric.fitters._offset_bounds import (
+            offset_bounds,
+        )
+
+        return offset_bounds(model)
+    changed = model.lfp or model.zi
     if changed or getattr(model, "hr", 1.0) != 1 or model._user_fixed_idx():
         return None
     shape = family_of(model.dist) in ("Weibull_", "LogLogistic_")
@@ -1233,6 +1242,7 @@ def for_regression(search: Any) -> Direct | None:
         ACCELERATED_FAILURE_TIME,
         ACCELERATED_LIFE,
         PROPORTIONAL_HAZARD,
+        PROPORTIONAL_ODDS,
     )
 
     model, dist, data = search.fitted, search.dist, search.surv_data
@@ -1314,9 +1324,19 @@ def for_regression(search: Any) -> Direct | None:
             parameters[name] = _Parameter("time", _unit(j, size))
     else:
         accelerated = model.kind == ACCELERATED_FAILURE_TIME and logged
-        hazards = model.kind == PROPORTIONAL_HAZARD and family == "Weibull_"
-        if not (accelerated or hazards):
+        hazards = model.kind == PROPORTIONAL_HAZARD and family in (
+            "Weibull_",
+            "Gumbel_",
+        )
+        # (the log odds of failure are b times the age or its log, and less
+        # by the covariates' line, which multiplies the odds of survival)
+        odds = model.kind == PROPORTIONAL_ODDS and family in (
+            "LogLogistic_",
+            "Logistic_",
+        )
+        if not (accelerated or hazards or odds):
             return None
+        sign = -1.0 if odds else 1.0
         if getattr(model.model, "phi_bounds", None) is not None:
             limits = model._parameter_bounds()[k:]
             if any(v is not None for pair in limits for v in pair):
@@ -1332,13 +1352,13 @@ def for_regression(search: Any) -> Direct | None:
         def theta_of(params: Array) -> Array:
             b = b_of(params)
             at = np.log(params[0]) if shape else params[0]
-            g = params[kept] * (b if accelerated else 1.0)
+            g = params[kept] * (b if accelerated else sign)
             return np.concatenate([[b, -b * at], g])
 
         def params_of(theta: Array) -> Array:
             out, at = written(theta), -theta[1] / theta[0]
             out[0] = np.exp(at) if shape else at
-            out[kept] = theta[2:] / (theta[0] if accelerated else 1.0)
+            out[kept] = theta[2:] / (theta[0] if accelerated else sign)
             return out
 
         parameters[names[0]] = _Parameter("time", _unit(0, size), shape)
@@ -1346,7 +1366,7 @@ def for_regression(search: Any) -> Direct | None:
             parameters[names[i]] = (
                 _Parameter("time", _unit(j, size, -1.0))
                 if accelerated
-                else _Parameter("rate", _unit(j, size))
+                else _Parameter("rate", _unit(j, size, sign))
             )
     return _direct(
         dist,
