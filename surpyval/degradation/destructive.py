@@ -447,9 +447,8 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         one, at each time ``x``; 0 or 1, exactly, where the path has ended."""
         loc, ended = self._path(x)
         fn = getattr(self.distribution, name)
-        out = np.asarray(fn(self.threshold, loc, self.sigma), dtype=float)
         if not ended.any():
-            return out
+            return np.asarray(fn(self.threshold, loc, self.sigma), dtype=float)
         with np.errstate(all="ignore"):
             p = self.distribution.ff(self.threshold, _NEXT_TO_0, self.sigma)
         sure = (float(np.ravel(p)[0]) >= 0.5) == name.endswith("ff")
@@ -457,7 +456,10 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
             limit = 0.0 if sure else -np.inf
         else:
             limit = 1.0 if sure else 0.0
-        return np.where(ended, limit, out)
+        out = np.full(loc.shape, limit)
+        if not ended.all():
+            out[~ended] = fn(self.threshold, loc[~ended], self.sigma)
+        return out
 
     def degradation_quantile(
         self, p: npt.ArrayLike, x: npt.ArrayLike
@@ -475,7 +477,10 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
             scalar ``x`` gives a scalar result.
         """
         loc, ended = self._path(x)
-        out = np.asarray(self.distribution.qf(p, loc, self.sigma), dtype=float)
+        with np.errstate(all="ignore" if ended.any() else None):
+            out = np.asarray(
+                self.distribution.qf(p, loc, self.sigma), dtype=float
+            )
         # (0 but for the location's own 1e-300)
         out = np.where(ended & (np.abs(out) < 1e-200), 0.0, out)
         return out[0] if np.ndim(x) == 0 else out
