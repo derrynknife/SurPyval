@@ -23,3 +23,13 @@ running units alone, no window. `solve` leaves out weights that differ, and
 `mle._without_a_search` an offset, a limited share, a hazard ratio and, with
 `_for_a_search`, held parameters; it compares the log-likelihood with the
 family's own.
+
+## For later
+
+- At ten million units somewhat fewer fits are shown to be the best than
+  before the sums' error was allowed for. It may be the 1e-20 for each unit
+  for what is beyond the net (`_PAST`); a net up to a `P` of about 70
+  (`_REACH = 12`) would tell. Not tried.
+- A million different ages, half running, take about 0.9 GB: `_cut_off` cuts
+  the line at every running age and holds twelve places for each piece.
+  Summing the pieces in blocks would do.
