@@ -774,6 +774,19 @@ def inv_rev_adj_relu(x: npt.NDArray) -> Any:
     return np.where(x < -1, -x - 1, np.log(-x))
 
 
+#: From here on the slope of ``tanh``, ``1 / cosh(t) ** 2``, is 0 in floats
+_LEVEL = 355.6
+
+
+def _tanh(t: Any) -> Any:
+    """``tanh(t)``, with a second derivative however large ``t`` is: autograd's
+    is ``inf / inf`` from 710 on, where ``cosh`` overflows. A parameter that is
+    best on one of its limits is searched as far out as rounding takes it, and
+    one nan in the Hessian hides what the other parameters do."""
+    level = np.abs(t) > _LEVEL
+    return np.where(level, np.sign(t), np.tanh(np.where(level, 0.0, t)))
+
+
 class ParameterMap:
     """One parameter's map to the unbounded search space and back.
 
@@ -815,11 +828,11 @@ class ParameterMap:
             return x
         elif (low == 0) and (upp == 1):
             D = 10
-            return (np.tanh(x / D) + 1) / 2
+            return (_tanh(x / D) + 1) / 2
         elif (low is not None) and (upp is not None):
             D = 10
             lo, width = float(low), float(upp) - float(low)
-            return lo + width * (np.tanh(x / D) + 1) / 2
+            return lo + width * (_tanh(x / D) + 1) / 2
         elif upp is None:
             if unit == np.inf:
                 # (a run-off can take it past the largest float: inf)

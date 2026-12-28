@@ -104,7 +104,7 @@ def test_ages_that_are_none_are_refused(at):
     [
         lambda: sp.Weibull.from_params([10, 2]),
         lambda: sp.ExpoWeibull.fit(X, how="MPS"),
-        lambda: sp.ExpoWeibull.fit(X),
+        lambda: sp.GeneralizedF.fit(X),
     ],
 )
 def test_where_there_is_no_peak_there_is_no_table(model):
@@ -135,8 +135,18 @@ COUNTED = "proofs/counting_peaks: Theorems 1, 2, 16, 17 and 18"
         ("LogNormal", {"tr": 20}, "exactly", NORMAL.format(2, 8)),
         ("Normal", {**SOME, **LATE}, "exactly", NORMAL.format(7, "8a")),
         ("Gompertz", {**SOME, **LATE}, "exactly", GOMPERTZ),
-        ("Gamma", SOME, "at most", GAMMA),
-        ("InverseGaussian", SOME, "at most", GAMMA),
+        (
+            "Gamma",
+            SOME,
+            "exactly",
+            "proofs/gamma_beta_gompertz: Theorems 2 and 7",
+        ),
+        (
+            "InverseGaussian",
+            SOME,
+            "exactly",
+            "proofs/gamma_beta_gompertz: Theorems 4 and 7",
+        ),
         ("Exponential", {"tr": 40}, "exactly", ONE),
         ("Weibull", {"tr": 20}, "exactly", COUNTED),
         ("GumbelLEV", LATE, "exactly", COUNTED),
@@ -302,7 +312,7 @@ MODELS = {
     "one sample": lambda: sp.Weibull.fit(X),
     "another measure": lambda: sp.Weibull.fit(X, how="MPS"),
     "given": lambda: sp.Weibull.from_params([10, 2]),
-    "ran off": lambda: sp.ExpoWeibull.fit(X),
+    "ran off": lambda: sp.GeneralizedF.fit(X),
     "regression": _regression,
     "Cox": lambda: sp.CoxPH.fit(X, [[0.0], [1.0], [0.0], [1.0], [1.0]]),
     "recurrent": lambda: sp.CrowAMSAA.fit(X),
@@ -366,7 +376,7 @@ def test_the_print(three):
         "by side."
     )
     assert "1, and no more by a theorem" in str(sp.Weibull.fit(X).solution)
-    ran_off = _quietly(sp.ExpoWeibull.fit, X)
+    ran_off = _quietly(sp.GeneralizedF.fit, X)
     assert "ended at none" in str(ran_off.solution)
 
 

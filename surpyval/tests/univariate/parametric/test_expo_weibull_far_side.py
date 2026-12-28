@@ -18,6 +18,7 @@ from scipy.optimize import minimize
 from scipy.stats import chi2
 
 import surpyval as sp
+from surpyval.utils.no_maximum import fit_anyway
 
 #: 16 failures among 20 units: verified, with a ``beta`` of 157
 NEXT_TO_IT = dict(
@@ -44,7 +45,9 @@ CASES = {
 
 
 def _fit(data):
-    with warnings.catch_warnings():
+    # (the two that run off are proven to have no maximum and refused: this
+    # is the fit that a bootstrap, say, makes all the same)
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         return sp.ExpoWeibull.fit(**data)
 

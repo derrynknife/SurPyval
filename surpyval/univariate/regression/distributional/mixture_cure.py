@@ -234,6 +234,10 @@ class CuredDistribution:
 
         with ignoring_warnings():
             try:
+                # (where one time explains the failures the fit with a share
+                # is one of few that is not refused, and no better a start)
+                if self.latency._unread_share(data) is not None:
+                    raise ValueError("one time explains the failures")
                 fitted = self.latency._fit_from_surpyval_data(data, lfp=True)
                 params = [float(v) for v in fitted.params]
                 p = float(fitted.lfp_p)

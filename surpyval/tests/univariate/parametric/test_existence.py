@@ -73,17 +73,29 @@ def test_there_is_none(dist, data):
     "dist, data",
     [
         # a family with no such test
-        (sp.ExpoWeibull, dict(x=X)),
+        (sp.GeneralizedF, dict(x=X)),
         # two options at once
         (sp.Weibull, dict(x=X, offset=True, fixed={"beta": 2.0})),
         # windows with an option that the rows do not settle
         (sp.Weibull, dict(x=X, tl=[3] * 5, fixed={"beta": 2.0})),
         # an option that no rule is proven for
-        (sp.Gamma, dict(x=X, fixed={"alpha": 2.0})),
+        (sp.BirnbaumSaunders, dict(x=X, fixed={"beta": 8.0})),
     ],
 )
 def test_it_is_not_known(dist, data):
     assert one_sample_exists(_fit(dist, **data)).exists is None
+
+
+def test_an_expo_weibull_on_failures_alone():
+    """Was not known: these five have none, and three more ages one, each by
+    a theorem."""
+    page = "proofs/larger_families: Theorem"
+    with fit_anyway():
+        model = _fit(sp.ExpoWeibull, X)
+    none = one_sample_exists(model)
+    assert none.exists is False and none.theorem == f"{page} 12"
+    some = one_sample_exists(_fit(sp.ExpoWeibull, [*X, 21, 40, 70]))
+    assert some.exists is True and some.theorem == f"{page} 1"
 
 
 def test_a_whole_curve_of_best_answers_is_not_called_none():
@@ -116,7 +128,8 @@ def test_weights_are_those_of_the_fit():
         model = _fit(sp.Gompertz, x, c=c, w=np.multiply(w, scale))
         assert model.maximum_exists is True
         saved = model.to_dict(with_data=True)
-        saved.pop("maximum_exists")
+        # (saved only of a fit that is not proven)
+        saved.pop("maximum_exists", None)
         assert sp.from_dict(saved).maximum_exists is True
     unweighted = one_sample_exists(_fit(sp.Logistic, X, tl=1))
     weighted = _fit(sp.Logistic, X, tl=1, w=[1, 2, 1, 1, 3])
@@ -167,7 +180,8 @@ def test_it_changes_nothing_on_the_model():
 
 
 def test_a_model_saved_with_its_data_can_still_be_asked():
-    model = _fit(sp.Gamma, X, c=[0, 0, 1, 0, 1])
+    model = _fit(sp.Hypoexponential, X, c=[0, 0, 1, 0, 1], stages=3)
+    assert model.maximum == "not proven"
     saved = model.to_dict(with_data=True)
     assert saved.pop("maximum_exists") is True
     saved.pop("maximum_exists_why")

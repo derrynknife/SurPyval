@@ -372,6 +372,18 @@ class DistributionalFitter(
             found = _by_groups.coordinates_of(self, data, held)
         return found
 
+    def _own_gap(
+        self,
+        data: SurpyvalData,
+        held: dict,
+        params: npt.NDArray,
+        log_likelihood: float,
+    ) -> float | None:
+        """How far below the maximum the fit ``params`` is at most, where it
+        is proven to be within 1e-6 in another way than by a concave
+        log-likelihood (a Gamma's with few failures); else ``None``."""
+        return _concave.gamma_gap(self, data, held, params, log_likelihood)
+
     def _inside(self, start: npt.NDArray) -> npt.NDArray:
         """The parameters ``start`` given to start from, with any at an end of
         its range that the search does not reach moved off it."""
@@ -2221,7 +2233,12 @@ def _prove(
         )
     where = bound._concave(data, held)
     if where is None:
-        return verdict
+        if verdict.maximum not in PASSED_CHECKS:
+            return verdict
+        gap = bound._own_gap(data, held, at, -float(verdict.res.fun))
+        if gap is None:
+            return verdict
+        return verdict._replace(maximum="verified", gap=gap)
 
     def natural(v: Any) -> Any:
         return space.to_natural(v)[free]
