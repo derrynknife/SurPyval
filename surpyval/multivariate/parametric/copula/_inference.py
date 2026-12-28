@@ -135,6 +135,7 @@ class ParameterLayout:
                 names.append(f"margin {d}: {name}")
                 estimated.append(bool(fitted) and name not in fixed)
             self.slices.append(slice(start, len(values)))
+        self._built: list[dict] = [{} for _ in self.margins]
         self.values = onp.asarray(values, dtype=float)
         self.bounds = bounds
         self.names = names
@@ -231,23 +232,71 @@ class ParameterLayout:
                 step[i] = self.score_step * gap
         return step
 
+    def copula_parameters(self, vector: npt.NDArray) -> npt.NDArray:
+        """The copula's own parameters at the full ``vector``."""
+        theta = onp.asarray(vector[: self.n_cop], dtype=float)
+        if self.to_bounded is not None:
+            theta = onp.asarray(self.to_bounded(theta), dtype=float)
+        return theta
+
     def build(self, vector: npt.NDArray) -> tuple[npt.NDArray, list] | None:
         """``(copula parameters, margins)`` at the full parameter
         ``vector``, or ``None`` where a margin's parameters are outside
         its space."""
-        theta = onp.asarray(vector[: self.n_cop], dtype=float)
-        if self.to_bounded is not None:
-            theta = onp.asarray(self.to_bounded(theta), dtype=float)
+        theta = self.copula_parameters(vector)
         margins = []
-        for m, sl in zip(self.margins, self.slices):
-            if sl is None:
-                margins.append(m)
-                continue
-            built = _rebuild_margin(m, onp.asarray(vector[sl], dtype=float))
+        for d in range(len(self.margins)):
+            built = self.margin_at(d, vector)
             if built is None:
                 return None
             margins.append(built)
         return theta, margins
+
+    def margin_at(self, d: int, vector: npt.NDArray) -> Any:
+        """The margin ``d`` at the full parameter ``vector``, or ``None``
+        outside its space, kept for its last few parameters."""
+        margin, sl, own = self.margins[d], self.slices[d], self._built[d]
+        if sl is None:
+            return margin
+        entries = onp.array(vector[sl], dtype=float)
+        key = entries.tobytes()
+        if key not in own:
+            if len(own) >= 3:
+                own.pop(next(iter(own)))
+            own[key] = _rebuild_margin(margin, entries)
+        return own[key]
+
+
+class PreparedMargins:
+    """What a copula's likelihood reads of the data's margins, at a layout's
+    vector of parameters: each margin's kept for its last few parameters. A
+    difference in one entry moves one margin, or none, and the margins are
+    most of the work."""
+
+    def __init__(self, layout: ParameterLayout, data: Any) -> None:
+        self.layout = layout
+        self.dimensions = [data.dimension(d) for d in range(data.D)]
+        self.kept: list[dict] = [{} for _ in self.dimensions]
+
+    def at(self, vector: npt.NDArray) -> tuple[npt.NDArray, list] | None:
+        """``(copula parameters, each margin's arrays)``, or ``None`` where a
+        margin's parameters are outside its space."""
+        layout, dims = self.layout, []
+        for d, (own, dimension) in enumerate(zip(self.kept, self.dimensions)):
+            sl = layout.slices[d]
+            key = b"" if sl is None else onp.asarray(vector[sl]).tobytes()
+            if key in own:
+                # (the last used is the last to go)
+                own[key] = own.pop(key)
+            else:
+                margin = layout.margin_at(d, vector)
+                if margin is None:
+                    return None
+                if len(own) >= 3:
+                    own.pop(next(iter(own)))
+                own[key] = layout.copula._prepare_dim(margin, *dimension)
+            dims.append(own[key])
+        return layout.copula_parameters(vector), dims
 
 
 def _margin_entries(margin: Any) -> list:
