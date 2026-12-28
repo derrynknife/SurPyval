@@ -3,6 +3,8 @@ fewer steps was looked at. One line a fit: verdict, likelihood, estimates,
 warnings, time. `python hard.py PART OF`; seeds fixed first."""
 import json,sys,time,warnings,signal,numpy as np,surpyval as sp
 part,of=int(sys.argv[1]),int(sys.argv[2])
+# (a file of lines already done, to go on after a stop)
+DONE={json.loads(v)[0] for v in open(sys.argv[3]) if v.endswith("]\n")} if len(sys.argv)>3 else set()
 F={"WPH":sp.PH(sp.Weibull),"WAFT":sp.AFT(sp.Weibull),"LNAFT":sp.AFT(sp.LogNormal),"LLPO":sp.PO(sp.LogLogistic),"GPH":sp.PH(sp.Gamma),"LNPO":sp.PO(sp.LogNormal),"GoPH":sp.PH(sp.Gompertz),"EWPH":sp.PH(sp.ExpoWeibull),"LLPH":sp.PH(sp.LogLogistic),"GAFT":sp.AFT(sp.Gamma)}
 def lives(r,Z,b,k=1.7): return 100*r.weibull(k,len(Z))*np.exp(-Z@b/k)
 def cases():
@@ -41,6 +43,7 @@ def ring(*a): raise Late()
 signal.signal(signal.SIGALRM,ring)
 for k,(tag,f,X,Z,C,kw) in enumerate(fits()):
     if k%of!=part: continue
+    if tag in DONE: continue
     t=time.time(); signal.alarm(90)
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")

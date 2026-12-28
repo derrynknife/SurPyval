@@ -2,6 +2,8 @@
 was read: one line a fit. `python sweep.py PART OF`; seeds 0..399 fixed."""
 import json,sys,time,warnings,signal,numpy as np,surpyval as sp
 part,of=int(sys.argv[1]),int(sys.argv[2])
+# (a file of lines already done, to go on after a stop)
+DONE={json.loads(v)[0] for v in open(sys.argv[3]) if v.endswith("]\n")} if len(sys.argv)>3 else set()
 F={"PH":sp.PH(sp.Gompertz),"AFT":sp.AFT(sp.Gompertz),"PO":sp.PO(sp.Gompertz),"AH":sp.AH(sp.Gompertz)}
 class Late(Exception): pass
 def ring(*a): raise Late()
@@ -33,6 +35,7 @@ if __name__=="__main__":
             k2=dict(kw)
             if "beta_0" in k2.get("fixed",{}):
                 k2["fixed"]={"coef_0":k2["fixed"]["beta_0"]}
+            if f"{s} {name} {tag}" in DONE: continue
             t=time.time(); signal.alarm(120)
             with warnings.catch_warnings(record=True) as w:
                 warnings.simplefilter("always")
