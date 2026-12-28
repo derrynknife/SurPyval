@@ -13,10 +13,16 @@ by side), then::
 lists, of the files of the same names in the two directories: what the old one
 returned and the new one raises, likelihoods that came out lower, warnings
 lost, and fits that became slow. ``show FAMILY NUMBER`` prints a case's call.
+
+With ASK=1 in the environment, ``run`` also asks each model for its bounds and
+other answers, at the median time and the first row's covariates, and
+``compare`` lists the answers that raise now, are slow, or are others though
+the fit is the same.
 """
 
 import json
 import os
+import re
 import signal
 import sys
 import time
@@ -200,6 +206,67 @@ class TooLong(BaseException):
     pass
 
 
+ANSWER = 60  # seconds an answer
+
+
+def answers(model, data):
+    """What the fitted model says: each answer's numbers, or its error."""
+    import inspect
+
+    at = [float(np.median(np.ravel(data["x"])))]
+    row = np.atleast_2d(data["Z"])[:1]
+    ratio = {"method": "likelihood-ratio"}
+    names = []
+    try:
+        # (the refusal of an unknown name lists those there are)
+        model.param_cb("?")
+    except Exception as e:
+        names = re.findall(r"'([^']+)'", str(e).split("[")[-1])[-1:]
+    calls = {
+        "sf": ("sf", [at, row], {}),
+        "Hf": ("Hf", [at, row], {}),
+        "cb": ("cb", [at, row], {}),
+        "cb of hf": ("cb", [at, row], {"on": "hf"}),
+        "cb by ratio": ("cb", [at, row], ratio),
+        "mean": ("mean", [row], {}),
+        "mean_cb": ("mean_cb", [row], {}),
+        "param_cb": ("param_cb", names, {}),
+        "param_cb by ratio": ("param_cb", names, ratio),
+    }
+    plain = "covariance standard_errors summary aic bic"
+    calls |= {name: (name, [], {}) for name in plain.split()}
+    out = {}
+    for label, (name, args, more) in calls.items():
+        ask = getattr(model, name, None)
+        if not callable(ask):
+            continue
+        begun = time.perf_counter()
+        try:
+            signal.alarm(ANSWER)
+            if "random_state" in inspect.signature(ask).parameters:
+                more = {**more, "random_state": 1}
+            value = ask(*args, **more)
+            if hasattr(value, "select_dtypes"):
+                value = value.select_dtypes("number").to_numpy()
+            said = {"numbers": np.ravel(np.asarray(value, float)).tolist()}
+        except TooLong:
+            said = {"error": "too long", "said": ""}
+        except Exception as e:
+            said = {"error": type(e).__name__, "said": str(e)[:400]}
+        finally:
+            signal.alarm(0)
+        out[label] = {**said, "seconds": time.perf_counter() - begun}
+    return out
+
+
+def same_answers(a, b):
+    """Whether two answers' numbers are within a hundredth of each other."""
+    a, b = np.array(a, dtype=float), np.array(b, dtype=float)
+    return a.shape == b.shape and np.allclose(
+        a, b, rtol=0.01, atol=1e-9, equal_nan=True
+    )
+
+
 def stop(*_):
     raise TooLong
 
@@ -237,6 +304,11 @@ def one(s, family, number):
             if np.size(theta) == 1 and theta is not None:
                 out["theta"] = float(theta)
             out["penalised"] = "penalizer" in more
+            signal.alarm(0)
+            if os.environ.get("ASK"):
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    out["answers"] = answers(model, data)
         except TooLong:
             out["is"] = "too long"
         except Exception as e:
@@ -286,6 +358,9 @@ def compare(new_dir, old_dir):
             "TOO LONG",
             "RETURNS where the old one raised",
             "REFUSED, proven",
+            "ANSWER RAISES",
+            "ANSWER SLOW",
+            "ANSWER IS ANOTHER, of the same fit",
         )
     }
     for k in both:
@@ -321,6 +396,25 @@ def compare(new_dir, old_dir):
             if f < g - 1e-6:
                 text = f"{head} {g - f:.3g} higher, {states}"
                 lists["HIGHER likelihood"].append(text)
+        for name, old_said in b.get("answers", {}).items():
+            said = a.get("answers", {}).get(name)
+            if said is None or "error" in old_said:
+                continue
+            was, now = old_said["seconds"], said["seconds"]
+            told = f"{head} {name}: {old_said['numbers'][:4]} -> "
+            if "error" in said:
+                told += f"{said['error']} {said['said'][:200]} | {states}"
+                lists["ANSWER RAISES"].append(told)
+                continue
+            if now > 10 and now > 3 * was:
+                text = f"{head} {name}: {was:.1f} -> {now:.1f} s"
+                lists["ANSWER SLOW"].append(text)
+            alike = f is None or g is None or abs(f - g) < 1e-6
+            if alike and not same_answers(
+                old_said["numbers"], said["numbers"]
+            ):
+                told += f"{said['numbers'][:4]} | {states}"
+                lists["ANSWER IS ANOTHER, of the same fit"].append(told)
         if b["warned"] and not a["warned"]:
             text = f"{head} {states}, {b.get('params')} -> {a.get('params')}"
             text += f" | {[w[:200] for w in b['warned']]}"
