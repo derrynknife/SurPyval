@@ -1120,9 +1120,16 @@ class ParametricBootstrap:
     def __getattr__(self, name: str) -> Any:
         # (asked only for what is not there: the ``models`` of refits that
         # :func:`bootstrap` has left to be fitted in full)
-        if name == "models" and "_fits" in self.__dict__:
-            self.models = [fit.model for fit in self.__dict__.pop("_fits")]
-            return self.models
+        if name == "models":
+            held = self.__dict__
+            fits = held.get("_fits")
+            if fits is not None:
+                # (the refits are let go of only when the list is there: a
+                # look can be interrupted, and threads can look at once)
+                held.setdefault("models", [fit.model for fit in fits])
+                held.pop("_fits", None)
+            if name in held:
+                return held[name]
         raise AttributeError(
             f"{type(self).__name__!r} object has no attribute {name!r}"
         )

@@ -6,7 +6,9 @@ another."""
 import copy
 import json
 import pickle
+import threading
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pytest
@@ -122,6 +124,39 @@ def test_the_models_are_fitted_when_they_are_asked_for(monkeypatch):
     # (what is not there is said so)
     with pytest.raises(AttributeError, match="no attribute 'model'"):
         boot.model
+
+
+def test_an_interrupted_first_look_is_followed_by_a_whole_one(monkeypatch):
+    model = sp.Weibull.fit(*sample("Weibull", 20, 0.3, 1))
+    boot = model.bootstrap(12, random_state=1)
+    real, looks = _bootstrap._Solved.model, []
+
+    def fifth(self):
+        looks.append(1)
+        if len(looks) == 5:
+            raise KeyboardInterrupt
+        return real.fget(self)
+
+    monkeypatch.setattr(_bootstrap._Solved, "model", property(fifth))
+    with pytest.raises(KeyboardInterrupt):
+        boot.models
+    assert len(boot.models) == 12
+
+
+def test_threads_that_look_at_once_get_one_list():
+    model = sp.Weibull.fit(*sample("Weibull", 20, 0.3, 1))
+    for seed in range(5):
+        boot = model.bootstrap(12, random_state=seed)
+        start = threading.Barrier(6)
+
+        def look(_):
+            start.wait()
+            return boot.models
+
+        with ThreadPoolExecutor(6) as pool:
+            found = list(pool.map(look, range(6)))
+        assert len(found[0]) == 12
+        assert all(one is found[0] for one in found)
 
 
 def test_they_can_be_pickled_and_written():
