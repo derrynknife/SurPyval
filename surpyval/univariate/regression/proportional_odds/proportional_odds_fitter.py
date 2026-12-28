@@ -159,18 +159,18 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         The model's values are taken so, and not its likelihood, whose
         search looks at such places as it always did."""
         plain = getattr(self, f"_plain_{name}")
-        x = np.atleast_1d(np.asarray(x, dtype=float))
-        Z = np.atleast_2d(np.asarray(Z, dtype=float))
-        size = unboxed(self._phi(Z, *params[self.k_dist :]))
+        ages: Any = np.atleast_1d(np.asarray(x, dtype=float))
+        rows: Any = np.atleast_2d(np.asarray(Z, dtype=float))
+        size = unboxed(self._phi(rows, *params[self.k_dist :]))
         far = (size < _TINY) | (size == onp.inf)
         if not far.any():
-            return plain(x, Z, *params)
+            return plain(ages, rows, *params)
         with np.errstate(all="ignore"):
             if far.all():
-                return self._by_logs(name, x, Z, params)
-            x = np.broadcast_to(x, far.shape)
-            others = self._by_logs(name, x[far], Z[far], params)
-        own = plain(x[~far], Z[~far], *params)
+                return self._by_logs(name, ages, rows, params)
+            ages = np.broadcast_to(ages, far.shape)
+            others = self._by_logs(name, ages[far], rows[far], params)
+        own = plain(ages[~far], rows[~far], *params)
         back = onp.argsort(
             onp.append(onp.flatnonzero(~far), onp.flatnonzero(far))
         )
