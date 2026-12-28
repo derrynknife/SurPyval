@@ -19,8 +19,9 @@ run-name: SurPyval CI
 #   only a test of 2 seconds or more shows is not found until the night, or
 #   the release. By the times of 22 December 2026 a push leaves out 15%
 #   of the tests, with 95% of the time: among them about a third of those
-#   of likelihood-ratio bounds and of the joint models, and half of the
-#   sweep of every bound's options (conformance/test_options.py).
+#   of likelihood-ratio bounds, nearly half of those of the joint models,
+#   and half of the sweep of every bound's options
+#   (conformance/test_options.py). A new test is always run.
 # - ``nightly``: the schedule, on ``dev`` (checked out by name): the
 #   whole suite on 3.12 in twelve parts, with coverage; on 3.11 and 3.13
 #   the larger sample (without the long tests, with the conformance
@@ -67,7 +68,8 @@ on:
     # a ``push`` run into a ``release`` run).
     types: [opened, synchronize, reopened, ready_for_review]
   schedule:
-    # Nightly at 11:47 UTC (22:47 in eastern Australia in summer).
+    # Nightly at 11:47 UTC (22:47 in eastern Australia in summer); GitHub
+    # started the last five between 16:58 and 18:14.
     - cron: '47 11 * * *'
 
 # A newer push to the pull request (each update to `dev`) cancels its
@@ -137,7 +139,7 @@ jobs:
           mode = os.environ["MODE"]
           # 3.11 and 3.13 without the long tests and with the conformance
           # sample: eight and six parts (``release`` and ``nightly``).
-          SAMPLE = "--skip-listed=.github/long_tests.txt --conformance-sample"
+          SAMPLE = "--skip-listed=ci/long_tests.txt --conformance-sample"
           # A push runs the tests recorded at under 2 seconds: 85% of the
           # tests and 5% of their time, by the times of 22 December 2026.
           LIMITED = "--quicker-than=2"
@@ -245,18 +247,19 @@ jobs:
   # Each interpreter's run is split into parts that run at once
   # (``--shard K/N``, in the root conftest.py; see the plan job). The parts
   # of one interpreter together run every test of its set. With the
-  # recorded test times in .github/test_durations.json the
+  # recorded test times in ci/test_durations.json the
   # parts are balanced by time; without that file a test belongs to the
   # part its id hashes to, which left the parts uneven (on the 0.26
   # release run part 3 took 25 minutes on 3.11 and 3.12, the other parts
   # 12 to 23). Each part records its tests' times; the ``coverage`` job
   # merges them into the ``test-durations`` artifact, which is committed
-  # as .github/test_durations.json to refresh the balance (see
+  # as ci/test_durations.json to refresh the balance (see
   # docs/Contributing.rst). Within a part, the tests recorded at a minute
   # or more run first, so a long test does not start near the part's end.
   #
-  # The parts of the whole suite on 3.12 also measure coverage, which the ``coverage`` job combines
-  # across its parts. The doctests run in the ``doctests`` job.
+  # The parts of the whole suite on 3.12 also measure coverage, which the
+  # ``coverage`` job combines across its parts. The doctests run in the
+  # ``doctests`` job.
   # The calibration studies and scenario cards run in the ``calibration``
   # job below.
   surpyval_ci:
@@ -290,7 +293,7 @@ jobs:
     # has run fails by its own name before the job is cancelled.
     #
     # Python 3.12 runs the whole suite. Python 3.11 and 3.13 run all of it
-    # but the long tests (.github/long_tests.txt, over a minute each,
+    # but the long tests (ci/long_tests.txt, over a minute each,
     # written by scripts/long_tests.py) and, of the conformance suite, one
     # parametrisation of each test per registered case
     # (``--conformance-sample``; and one not marked slow, where that one
@@ -409,7 +412,7 @@ jobs:
           python -m pytest -n auto --dist loadgroup --run-ml
           --shard=${{ matrix.shard }}/${{ matrix.parts }} $COVERAGE
           ${{ matrix.subset }}
-          --shard-durations=.github/test_durations.json
+          --shard-durations=ci/test_durations.json
           --store-durations=test-durations-${{ matrix.python-version }}-${{ matrix.shard }}.json
           --hang-limit=2400 --timeout=2460 --timeout-method=thread
           --durations=20
@@ -667,7 +670,7 @@ jobs:
           path: htmlcov/
 
       # Every part's test times, on every interpreter, merged into one
-      # file to commit as .github/test_durations.json (see the
+      # file to commit as ci/test_durations.json (see the
       # ``surpyval_ci`` job).
       - name: Download the test times
         uses: actions/download-artifact@v4

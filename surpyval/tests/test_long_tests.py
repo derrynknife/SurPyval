@@ -17,7 +17,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 pytestmark = pytest.mark.skipif(
-    not (ROOT / ".github" / "long_tests.txt").exists(),
+    not (ROOT / "ci" / "long_tests.txt").exists(),
     reason="the list and its script ship with the repository only",
 )
 
@@ -31,12 +31,12 @@ def _module(path, name):
 
 def test_the_committed_list_is_what_the_script_writes():
     script = _module("scripts/long_tests.py", "_long_tests")
-    with open(ROOT / ".github" / "test_durations.json") as f:
+    with open(ROOT / "ci" / "test_durations.json") as f:
         durations = json.load(f)
-    committed = (ROOT / ".github" / "long_tests.txt").read_text()
+    committed = (ROOT / "ci" / "long_tests.txt").read_text()
     assert committed == script.render(
         durations
-    ), "regenerate it: python scripts/long_tests.py > .github/long_tests.txt"
+    ), "regenerate it: python scripts/long_tests.py > ci/long_tests.txt"
 
 
 def test_the_recorded_times_are_seconds_and_the_list_is_recorded():
@@ -53,7 +53,7 @@ def test_the_recorded_times_are_seconds_and_the_list_is_recorded():
         or v < 0
     }
     assert not bad, f"not a time in seconds: {sorted(bad.items())[:5]}"
-    text = (ROOT / ".github" / "long_tests.txt").read_text()
+    text = (ROOT / "ci" / "long_tests.txt").read_text()
     listed = [
         line for line in text.splitlines() if line and not line.startswith("#")
     ]
@@ -83,7 +83,7 @@ def test_the_tests_never_skipped_are_recorded_and_not_listed():
     durations = _recorded()
     missing = [i for i in never if i not in durations]
     assert not missing, f"NEVER_SKIP names no recorded test: {missing}"
-    text = (ROOT / ".github" / "long_tests.txt").read_text()
+    text = (ROOT / "ci" / "long_tests.txt").read_text()
     listed = {i for i in text.splitlines() if i and not i.startswith("#")}
     assert not listed & set(never)
     over = {
@@ -285,7 +285,7 @@ def test_shared_units_are_one_part_and_the_parts_hold_each_test_once(
 
 
 def _recorded():
-    with open(ROOT / ".github" / "test_durations.json") as f:
+    with open(ROOT / "ci" / "test_durations.json") as f:
         return json.load(f)
 
 
@@ -311,9 +311,9 @@ def test_the_parts_of_the_recorded_tests_hold_each_once(
     ``SHARED_BY_MODULE`` and ``SHARED_BY_PARAMETER`` in one."""
     conftest = _root_conftest(pytestconfig)
     ids = sorted(_recorded())
-    options = {"--shard-durations": str(ROOT / ".github/test_durations.json")}
+    options = {"--shard-durations": str(ROOT / "ci/test_durations.json")}
     if subset:
-        listed = str(ROOT / ".github" / "long_tests.txt")
+        listed = str(ROOT / "ci" / "long_tests.txt")
         options["--skip-listed"] = listed
         ids = [i for i in ids if i not in conftest._listed(listed)]
     parts = _parts(conftest, [_item(i) for i in ids], n, **options)
@@ -336,8 +336,8 @@ def test_quicker_than_leaves_out_the_slow_and_keeps_the_new(
     pytestconfig, monkeypatch, tmp_path
 ):
     """``--quicker-than``: a test recorded at the limit or more is left out,
-    one with no recorded time is kept, and the tests of one shared unit go
-    by their time in all, a new one with them."""
+    one with no recorded time is kept, and the recorded tests of one shared
+    unit go by their time in all."""
     conftest = _root_conftest(pytestconfig)
     whole = "surpyval/tests/test_whole.py"
     by_id = "surpyval/tests/test_by_id.py"
@@ -362,6 +362,7 @@ def test_quicker_than_leaves_out_the_slow_and_keeps_the_new(
     options = {"--shard-durations": str(times), "--quicker-than": 2.0}
     kept, dropped = _collect(conftest, [_item(i) for i in ids], **options)
     assert set(kept) == {
+        f"{whole}::test_new",
         f"{by_id}::test_a[y]",
         f"{by_id}::test_b[y]",
         f"{by_id}::test_new[y]",
@@ -389,7 +390,7 @@ def test_the_quick_parts_of_the_recorded_tests_hold_each_once(pytestconfig):
     recorded = _recorded()
     ids = sorted(recorded)
     options = {
-        "--shard-durations": str(ROOT / ".github/test_durations.json"),
+        "--shard-durations": str(ROOT / "ci/test_durations.json"),
         "--quicker-than": 2.0,
     }
     items = [_item(i) for i in ids]
@@ -401,10 +402,26 @@ def test_the_quick_parts_of_the_recorded_tests_hold_each_once(pytestconfig):
     assert alone and min(recorded[i] for i in alone) >= 2.0
 
 
+def test_the_times_are_kept_where_a_change_counts():
+    """The publish workflow takes a job's pass from an earlier head that
+    differs in ``.github/`` alone. Which tests a part holds hangs on the
+    recorded times and the list of long tests, so these are not there: only
+    links to them, for the nightly run that ``main``'s copy of the workflow
+    starts on ``dev``."""
+    for name in ("test_durations.json", "long_tests.txt"):
+        link = ROOT / ".github" / name
+        assert not (ROOT / "ci" / name).is_symlink()
+        assert not link.exists() or link.is_symlink()
+    workflows = (ROOT / ".github" / "workflows").glob("*.yml")
+    for text in (path.read_text() for path in workflows):
+        assert ".github/test_durations" not in text
+        assert ".github/long_tests" not in text
+
+
 def test_the_times_are_made_anew_from_the_logs():
     """``scripts/durations_from_logs.py``: a time in a log counts, a test no
-    log names took under a second where the logs hold the whole suite, and
-    a new one has the time of a quick test."""
+    log names took under a second where the logs hold the whole suite, a new
+    one has the time of a quick test, and a failed one keeps its own."""
     script = _module("scripts/durations_from_logs.py", "_from_logs")
     stamp = "2026-12-28T12:01:58.5379680Z "
 
@@ -422,6 +439,7 @@ def test_the_times_are_made_anew_from_the_logs():
     assert first == (
         {"a.py::test_a[x y]": 12.3, "a.py::test_b": 1.0},
         ("3.12", 1, 2),
+        [],
     )
     assert script.is_whole([first[1], second[1]])
     # not the whole suite: a part missing, a part cut short, a subset
@@ -451,6 +469,25 @@ def test_the_times_are_made_anew_from_the_logs():
     }
     part = script.renew(ids, recorded, logs, whole=False)
     assert part["a.py::test_was_slow"] == 90.0
+    # a test that failed, or whose worker died, may have stopped early: it
+    # keeps its recorded time, and one without a time gets none
+    third = log(
+        2,
+        "FAILED a.py::test_a[x y] - assert 1 - 2 == 3",
+        "ERROR a.py::test_new",
+        "FAILED a.py::test_was_slow - worker 'gw0' crashed while running",
+        "FAILED a.py::test_b",
+        "time 1.5 a.py::test_b",
+    )
+    assert third[0] == {"a.py::test_b": 1.5} and len(third[2]) == 4
+    failed = script.failures(ids, third[2])
+    assert failed == set(ids) - {"a.py::test_quick"}
+    kept = script.renew(ids, recorded, [{}], whole=True, failed=failed)
+    assert kept == {
+        "a.py::test_b": 50.0,
+        "a.py::test_quick": 0.2,
+        "a.py::test_was_slow": 90.0,
+    }
 
 
 def _planned(mode):
@@ -495,6 +532,10 @@ def test_what_each_kind_of_run_runs():
     assert set(_planned("release")["doctests"]) == versions
     either = _planned("push")["doctests"] + _planned("nightly")["doctests"]
     assert set(either) == versions
+    # the job that runs less of the PyMC tests on a push has its own name
+    text = (ROOT / ".github/workflows/actions.yml").read_text()
+    quick = "${{ needs.plan.outputs.mode == 'push' && ' (quick)' || '' }}"
+    assert f"\n  pymc:\n    name: pymc{quick}\n" in text
 
 
 class _XdistConfig:

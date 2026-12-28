@@ -790,7 +790,8 @@ and the publish workflow refuses a run of the reduced set.
        smoke run and the scenario cards (on 3.12, in jobs that run at
        once). About 1 h 50 min to 2 h 40 min (estimated, waits for
        runners included)
-   * - Nightly (11:47 UTC), on ``dev``
+   * - Nightly (set for 11:47 UTC; GitHub starts it some hours later), on
+       ``dev``
      - the whole suite on 3.12 (twelve parts, with coverage), the larger
        3.11 and 3.13 sample, the docstring examples on 3.11 and 3.13 and
        every test of the PyMC helpers; then the calibration smoke run. A
@@ -825,16 +826,17 @@ and the publish workflow refuses a run of the reduced set.
 that only a test of 2 seconds or more shows is not found until the nightly
 run, or the release. By the times of 22 December a push leaves out 12,205 of
 80,475 tests, 15% of them with 95% of the suite's time: 5,256 that take 2
-seconds or more, among them about a third of the tests of likelihood-ratio
-bounds and of the joint models, and 6,949 that share what they compute with
+seconds or more, and 6,949 that share what they compute with
 others and take as long together (nearly all in the sweep of every bound's
-options, ``conformance/test_options.py``). So run the
+options, ``conformance/test_options.py``). Among them are about a third of the
+tests of likelihood-ratio bounds, nearly half of those of the joint models
+and half of that sweep. So run the
 tests for what you changed before you push, the slow ones too, and read the
 nightly run. A test that shares what it computes with others
 (``SHARED_BY_MODULE`` and ``SHARED_BY_PARAMETER`` in the root
-``conftest.py``) is left out where they take 2 seconds or more together, and
-a new test of such a module with them. Any other new test runs on every push
-until the recorded times are refreshed, however long it takes.
+``conftest.py``) is left out where they take 2 seconds or more together. A
+new test, one with no recorded time, runs on every push until the recorded
+times are refreshed, however long it takes.
 
 The publish check reads the release pull request's latest run, so that run
 must be a release run with no job skipped: a release run skips none. A job
@@ -868,16 +870,16 @@ that hangs fails with its name and stack instead of holding the release.
 **The 3.11 and 3.13 subsets** (the maintainer's decision of 17 December
 2026, DECISIONS.md). The release run runs the whole suite on 3.12 only. On
 3.11 and 3.13 it leaves out the long tests, those listed in
-``.github/long_tests.txt`` (``--skip-listed``): every test outside the
+``ci/long_tests.txt`` (``--skip-listed``): every test outside the
 conformance suite whose recorded time is over a minute, written by
-``scripts/long_tests.py`` from ``.github/test_durations.json``. Of the
+``scripts/long_tests.py`` from ``ci/test_durations.json``. Of the
 conformance suite it runs one parametrisation of each test per registered
 case (``--conformance-sample``, the one whose id has the smallest CRC-32),
 so every model meets every conformance test on every interpreter. The
 weekly run runs the whole suite on 3.11 and 3.13, so a failure there only
 on those interpreters is found within the week. When you refresh the
 recorded times, regenerate the list too and commit both
-(``python scripts/long_tests.py > .github/long_tests.txt``);
+(``python scripts/long_tests.py > ci/long_tests.txt``);
 ``surpyval/tests/test_long_tests.py`` fails while they disagree. By the
 times of 17 December the subsets take about 12 test-hours an interpreter
 against about 28 for the whole suite. The first run so split took 1 h 56
@@ -896,7 +898,7 @@ list of long tests however long they take. When a test fails so again, add it
 there and its module to ``QUICK``.
 
 The suite's parts per interpreter are balanced by recorded test times
-when ``.github/test_durations.json`` exists, and split by a hash of the
+when ``ci/test_durations.json`` exists, and split by a hash of the
 test id otherwise; the option sweeps' tests of one case's bound always
 share a part. With recorded times, a part runs its tests recorded at a
 minute or more first, longest first, so a long test does not start near the
@@ -908,7 +910,7 @@ after the per-test limit.
 Each release run records the times: download its
 ``test-durations`` artifact (from the ``coverage`` job; each test's mean over
 the interpreters that ran it) and commit it as
-``.github/test_durations.json`` to refresh the balance, with the list of long
+``ci/test_durations.json`` to refresh the balance, with the list of long
 tests regenerated from it. Take it from a green release or nightly run: a
 push times its quick tests alone and merges nothing. By
 ``gh api``: list the run's artifacts
@@ -926,15 +928,22 @@ job's limit. Locally:
 .. code-block:: bash
 
     python -m pytest -n auto --dist loadgroup --shard=2/12 \
-        --shard-durations=.github/test_durations.json \
+        --shard-durations=ci/test_durations.json \
         --store-durations=times.json
 
 The log of such a run also ends with the time of each test of a second or more.
 ``scripts/durations_from_logs.py`` makes the file from the logs of a run of
 the whole suite on 3.12, where the artifact cannot be had (a part failed, or
 you cannot download it): it takes those times, keeps the recorded ones of the
-tests under a second, and gives a new quick test the mean of these. Its head
-has the commands.
+tests under a second and of those that failed, and gives a new quick test the
+mean of the first. Its head has the commands.
+
+Both files are in ``ci/`` and not in ``.github/``: they decide which tests a
+part holds, and the publish workflow takes a part's pass from an earlier head
+that differs in ``.github/`` alone. With other times the parts hold other
+tests, so all of them must run again. (``.github/`` has links to them until
+the release of 0.37: the nightly run is ``main``'s copy of the workflow on
+``dev``, and that copy looks for them there.)
 
 The parts balanced by the recorded times depend on the interpreter and on
 the packages installed, so run every part in one environment, as CI does. To

@@ -187,7 +187,7 @@ def pytest_addoption(parser):
         help=(
             "deselect the tests whose ids are listed in this file, one a "
             "line (# starts a comment); the release run's 3.11 and 3.13 "
-            "jobs skip the long tests (.github/long_tests.txt), which 3.12 "
+            "jobs skip the long tests (ci/long_tests.txt), which 3.12 "
             "runs. A missing file is an error"
         ),
     )
@@ -213,9 +213,9 @@ def pytest_addoption(parser):
             "deselect the tests whose recorded time in the "
             "--shard-durations file is this long or longer; those that "
             "share what they compute are kept or left out together, by "
-            "their time in all. A test with no recorded time runs: it is "
-            "new. A push to dev runs the tests under 2 seconds this way. "
-            "Without a file of times this is an error"
+            "their time in all. A test with no recorded time always runs: "
+            "it is new. A push to dev runs the tests under 2 seconds this "
+            "way. Without a file of times this is an error"
         ),
     )
     parser.addoption(
@@ -636,13 +636,17 @@ def _not_quicker(nodeids, durations, limit):
     a ``_shared_unit`` whose recorded times add up to ``limit`` seconds or
     more. The time of a unit is that of all its recorded tests, also of
     those not among ``nodeids``: what they share takes as long for one of
-    them. So a new test of such a unit is left out with it; any other test
-    with no recorded time is kept."""
+    them. A test with no recorded time is new and always kept, in such a
+    unit too: it is to be seen on the push that brings it."""
     seconds: dict = {}
     for i in sorted(durations):
         u = _shared_unit(i)
         seconds[u] = seconds.get(u, 0.0) + durations[i]
-    return {i for i in nodeids if seconds.get(_shared_unit(i), 0.0) >= limit}
+    return {
+        i
+        for i in nodeids
+        if i in durations and seconds[_shared_unit(i)] >= limit
+    }
 
 
 def _subset(config, items):

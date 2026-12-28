@@ -77,14 +77,14 @@ this summary, and fix them, not this file, when they are wrong.
   in `WEEKLY_ONLY`: the weekly run only (on `dev`, so before a release),
   never a smoke job.
 - The release run tests 3.12 in full; 3.11 and 3.13 skip the long tests
-  (`.github/long_tests.txt`) and run a sample of the conformance suite
+  (`ci/long_tests.txt`) and run a sample of the conformance suite
   (one parametrisation per test and case, and one not marked slow where
   that one is), and run in full weekly
-  (`DECISIONS.md`, 17 Dec 2026). Refresh `.github/test_durations.json`
+  (`DECISIONS.md`, 17 Dec 2026). Refresh `ci/test_durations.json`
   from the `test-durations` artifact of a green release or nightly run
   (the mean over interpreters), or from a run's logs
   (`scripts/durations_from_logs.py`), then regenerate the list
-  (`python scripts/long_tests.py > .github/long_tests.txt`). A test that
+  (`python scripts/long_tests.py > ci/long_tests.txt`). A test that
   fails on 3.11 or 3.13 and not on 3.12 goes in that script's
   `NEVER_SKIP`, and its module in `QUICK` (`actions.yml`).
 
