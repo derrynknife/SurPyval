@@ -146,6 +146,18 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
     ProofEntry(
         "MixtureModel",
         exists="surpyval.univariate.parametric._existence:mixture_exists",
+        theorem="surpyval.univariate.parametric._existence:"
+        "theorem_of_mixture",
+    ),
+    ProofEntry(
+        "Parametric",
+        check="surpyval.univariate.parametric.fitters.offset_verdict:"
+        "check_offset",
+        allows=("fixed",),
+    ),
+    ProofEntry(
+        "MixtureModel",
+        check="surpyval.univariate.parametric._mixture_peak:check_mixture",
     ),
     ProofEntry(
         "Parametric",

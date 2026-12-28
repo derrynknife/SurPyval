@@ -93,7 +93,11 @@ def _starve_ah(monkeypatch):
 
 
 def _starve_ladder(monkeypatch):
-    # The regression optimiser ladder stops short, unconverged.
+    # The regression optimiser ladder stops short, unconverged; and the
+    # Weibull regressions are not solved without it, by Newton's steps, which
+    # give an answer only where they prove it the best.
+    monkeypatch.setattr(_fit_skeleton, "_without_a_search", lambda *_: None)
+
     def stuck(fun, x0, *args, **kwargs):
         return OptimizeResult(
             x=np.asarray(x0), fun=fun(x0), success=False, message="forced"

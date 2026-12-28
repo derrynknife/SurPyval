@@ -22,9 +22,11 @@ from autograd.tracer import getval
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     STOPPED_SHORT,
+    NoFiniteMaximumError,
     ask_first,
     asking_first,
     estimates_only_active,
+    fitted_anyway,
     forget_no_maximum,
     maximum_warnings_quiet,
     no_maximum_said,
@@ -65,6 +67,8 @@ from .fitters.mps import mps
 from .fitters.mps import offset_start as mps_offset_start
 from .fitters.mse import mse
 from .fitters.no_ceiling import offset_has_no_ceiling, support_has_no_ceiling
+from .fitters.offset_formula import a_peak_is_in_sight, formula_peak
+from .fitters.offset_verdict import no_peak_refusal
 from .fitters.ordinary_peak import is_ordinary_peak
 from .fitters.windowed_check import share_cancels
 from .parametric import Parametric
@@ -1207,6 +1211,8 @@ turnbull_estimator, hr
             else:
                 model.fitting_info = fitting_info
 
+        self._refuse_without_a_peak(surv_data, results.pop("_no_peak", None))
+
         # Only the answer kept speaks: a start that failed and was beaten
         # by another says nothing. A maximum-likelihood answer that is not
         # verifiably a maximum is never returned in silence (principle 13).
@@ -1349,6 +1355,8 @@ turnbull_estimator, hr
             told = {**results, "falling": bool(falling), "limit_fits": fits}
             told["without_share"] = bool(lfp) and results["lfp_p"] == 1
             told["hr"], told["fixed"] = hr, fixed or {}
+            others = lfp or zi or fixed or hr != 1
+            told["plain"] = bool(offset) and not others
             self._say_runaway(surv_data, runaway, told, offset, by_limit)
             warning = None
             unverified = False
@@ -2224,15 +2232,51 @@ turnbull_estimator, hr
                 "The reported parameters are where the search stopped, and "
                 "their standard errors and bounds are meaningless"
             )
-        warn_no_maximum(
+        problem = (
             f"the {self.name} likelihood keeps increasing as {named} "
             f"{goes}, towards a limit of the family that none of its "
-            f"members reaches{towards}: {how_found}",
+            f"members reaches{towards}: {how_found}"
+        )
+        if results.get("plain") and self._best_is_farther_out(surv_data):
+            # (the search is not to be believed against the data)
+            warn_no_maximum(
+                f"none was reached. The search ran off along {named} and "
+                f"stopped short of a peak of the {self.name} likelihood that "
+                "these data are proven to have, farther out, where the "
+                "likelihood is nearly level",
+                consequence,
+                "the data hardly support an offset: compare a fit without "
+                "`offset=True`"
+                + (f", or surpyval.{family.name}" if family else ""),
+            )
+            return
+        warn_no_maximum(
+            problem,
             consequence,
             self._runaway_advice(
                 runaway, values, offset and limit is not None
             ),
         )
+
+    def _refuse_without_a_peak(
+        self, surv_data: SurpyvalData, no_peak: Any
+    ) -> None:
+        """Refuse data proven to leave an offset fit no peak at all (after
+        the search, as the proof can take longer than one that finds a
+        peak)."""
+        if no_peak is None or maximum_warnings_quiet() or fitted_anyway():
+            return
+        raise NoFiniteMaximumError(no_peak_refusal(self, surv_data, no_peak))
+
+    def _best_is_farther_out(self, surv_data: SurpyvalData) -> bool:
+        """Whether the likelihood of a Gamma or an InverseGaussian with an
+        offset, and no other option, is proven to have a peak, whatever a
+        search that ran off says (``fitters.offset_formula``)."""
+        with ignoring_warnings():
+            if a_peak_is_in_sight(self, surv_data):
+                return True
+            found = formula_peak(self, surv_data)
+        return found is not None and found.peaks > 0
 
     def _limit_at_0(self, falling: list[str]) -> str:
         """What the family tends to as its parameters ``falling`` fall to

@@ -16,6 +16,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-26
 
+### The lowest versions of the packages SurPyval needs (27 Dec 2026, #2445)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The lower bounds are the first versions that work together: `autograd>=1.9`, `pint>=0.24.4`, `pandas>=2.2.2`, `formulaic>=1.2.1`. pandas 2 stays supported: what it and 3.0 do differently is handled in the code (`utils/pandas_string_compat.py`, #2446). | proposed | Found by running tests at the lowest versions, which no CI job does. `numpy` 2.0.0 and `scipy` 1.13.0 work and stay, but for a `StudentT` copula: before 1.17, `scipy`'s Student's t function (`stdtrit`) is good to about 1e-11, stops at -1e100 and is wrong far out, so that the likelihood can be wrong for `nu` of about 0.1 or less, and for values past about 37 standard deviations at a larger `nu`; 43 tests of that copula fail there, and v0.36 has the same fault. `scipy` 1.17 mends these, but not `nu` of about 0.01 and below with three or more series, where the chance of all is wrong with every `scipy` (#2464). A few more tests fail there and are harmless: they ask for the last digits, stop at a warning of `scipy` 1.13 itself, or find a fit "not proven" that newer versions verify. `pandas>=3` would shut out everyone on pandas 2. | done |
+
 ### The weekly calibration run with v0.36's studies (26 Dec 2026)
 
 | Decision | By | Reason | Status |
@@ -6726,6 +6732,9 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Fits by least squares and by spacings warn where there is no best answer and are not refused for it. Too few distinct failures are refused, but for data proven to have a best answer; a whole line of equally good answers is refused. | proposed | These measures have a limit at worst; the likelihood can grow without one. | done |
 | Estimating equations have roots, not maxima: "root", "not a root" or "not known". | proposed | Nothing is maximised. | done |
 | `BuckleyJames` has converged only where its coefficients solve the equations. Its estimate is reported unchanged where they do not. | proposed | The iteration can go back and forth for ever; the middle of the cycle is what is commonly reported (#2428). | done |
+| With an offset, data proven to leave a Weibull, LogNormal, LogLogistic or Gamma no peak are refused | delegated | The fit warned and returned an offset on the first failure, with parameters that mean nothing | proposed |
+| A mixture-cure fit whose best share of failures is 1 is given with that share, not refused | delegated | The best answer exists: it is the fit without a cured share | proposed |
+| A mixture is "verified" only where no further part would make it more likely | delegated | That is what the proof shows; a mixture that a further part would help may still be the best of its size | proposed |
 
 ### Data without a best answer: what is refused and what is kept (27 Dec 2026)
 

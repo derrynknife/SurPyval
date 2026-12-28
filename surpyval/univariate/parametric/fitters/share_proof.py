@@ -241,6 +241,10 @@ _FAMILIES: "dict[str, tuple[str, bool, Callable, Callable]]" = {
 POSITION_AND_SPREAD = _FAMILIES
 
 
+#: The two under names that other proofs import
+FAMILIES, LAWS = _FAMILIES, _LAWS
+
+
 # -- the log-likelihood ------------------------------------------------------
 
 

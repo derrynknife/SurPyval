@@ -684,6 +684,7 @@ OFFSET_LR = 20 + surv.Weibull.random(
 )
 
 
+@fit_anyway()
 def test_an_offset_wald_check_reports_its_bound_failures():
     """The Wald bound on the offset needs a shape above 2: it exists for
     the fit, and refuses the refits whose shape is below 2. Those are
@@ -711,6 +712,7 @@ def test_an_offset_wald_check_reports_its_bound_failures():
     assert check.coverage[0] == check.covered[0] / 40
 
 
+@fit_anyway()
 def test_an_offset_likelihood_ratio_check_reports_its_bound_failures():
     """The likelihood-ratio bound of an offset fit whose refit has a
     shape below 1 (an unbounded likelihood): a miss, not a refusal."""

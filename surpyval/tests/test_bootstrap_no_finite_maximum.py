@@ -847,6 +847,7 @@ def test_a_weighted_fit_is_told_to_use_its_wald_bound():
     assert np.isnan(alpha).all()
 
 
+@fit_anyway()
 def test_an_offset_run_down_is_missing_and_one_on_the_first_failure_kept():
     # An offset LogNormal on symmetric data runs its offset down without
     # end: every parameter missing. A Weibull offset whose profile rises

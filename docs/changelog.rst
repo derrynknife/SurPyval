@@ -95,6 +95,18 @@ v0.37 (unreleased)
 
 **Changed.**
 
+- The lowest versions that SurPyval installs beside are ones that work: ``autograd>=1.9``,
+  ``pint>=0.24.4``, ``pandas>=2.2.2`` and ``formulaic>=1.2.1``. With ``autograd`` 1.8 the
+  frailty fits of recurrent events stopped with a ``TypeError``, ``pint`` 0.24 to 0.24.3
+  could not be imported in a fresh environment, ``pandas`` 2.2.0 and 2.2.1 cannot be
+  installed beside ``numpy`` 2, and ``formulaic`` 1.2.0 beside pandas 3 read a column of
+  text as numbers: words stopped the fit, and digits gave another model without a word.
+  If you have pandas 3 with ``formulaic`` 1.2.0, update ``formulaic`` and fit again (#2445).
+- On pandas before 3.1, a formula refuses a recode of a pandas ``"string"`` column by
+  ``map``, ``apply`` or ``transform`` with a function that gives words, and on pandas 2 by
+  ``case_when`` (``site.case_when([(site == "c", "b")])``), as it does on pandas 3.1. It was
+  coded as categories, and the fit was right: enter it as ``C(...)`` for the same fit. The
+  error names the term to write (#2446).
 - ``"verified"`` means that the most any other values can be better by was worked out for
   that fit. The argument behind that is a written theorem for some models, and for others
   still to be written out: the record says which. The notes of 0.36 say that "verified" now
@@ -257,9 +269,39 @@ v0.37 (unreleased)
   no ``jac``, ``hess_inv`` or ``njev`` for them (#2431).
 - The standard errors of their coefficients and shape stay right where two covariates are
   nearly equal; they could be about 1% off (#2431).
+- **An offset: "verified" where the fit is shown to be the best.** Fits with ``offset=True``
+  of an ``InverseGaussian``, ``Exponential``, ``Rayleigh`` and ``Gompertz`` said ``"not
+  proven"``. For a ``Gompertz`` the proof is not written out in full yet, and
+  ``model.maximum_check()`` says so. For a ``Weibull``, ``LogNormal``,
+  ``LogLogistic`` or ``Gamma`` with an offset the likelihood has no highest point where the
+  first failure has an exact age, no unit was found failed by then and nothing is truncated.
+  Their fits to such data are an ordinary peak at best, marked ``"local maximum"`` as
+  before.
+- **An offset: data that leave no peak are refused.** Where a ``Weibull``, ``LogNormal``,
+  ``LogLogistic`` or ``Gamma`` is proven to have no peak at any offset, ``fit`` raises
+  ``NoFiniteMaximumError`` with what to fit instead. It warned that the offset had run onto
+  the first failure and returned a model whose parameters meant nothing.
+- **Mixtures: "verified" where no other mixture is better.** For mixtures of
+  ``Exponential``, ``Rayleigh``, ``Geometric`` or ``Poisson`` lives, where a further part
+  would not help either. Most mixtures still say ``"not proven"``.
+- **MixtureCure without covariates on the share.** Where the best share that fails is 1, the
+  fit gives it: ``lfp_p`` is 1, without a standard error or a Wald bound, and its
+  likelihood-ratio bound ends at 1. Data in which every unit failed were refused, and other
+  such fits ended as ``"no finite maximum"``. With covariates on ``lfp_p`` both are as
+  before.
+- ``model.maximum_check()`` says of an offset or a mixture what is proven of it.
 
 **Fixed.**
 
+- **A text column recoded in a formula is read alike on every pandas.** A pandas
+  ``"string"`` column of numbers is read as numbers. Some recodes of the column itself were
+  read as categories instead, without a word: a fit with other coefficients and another
+  meaning. They are ``map``, ``apply`` and ``transform`` with a function that gives text (on
+  pandas before 3.1) or that gives numbers and leaves a value missing (there, and on
+  pandas 3.1 without ``pyarrow``), and ``case_when`` with text (on pandas 2). **Fit again**
+  if you used one of these. To have categories, enter the recode as ``C(...)``. A model
+  saved with such categories predicts as it was fitted, on newer pandas too, where it could
+  give wrong predictions. A ``case_when`` recode read as numbers can be saved (#2446).
 - **A regression on truncated data no longer calls its best fit a lower peak.** With a
   window that opens at 0 and a shape under 1, 0.36 could warn that the log-likelihood is
   1e+10 higher elsewhere, and ``model.maximum`` said ``"local maximum"``. The estimates
