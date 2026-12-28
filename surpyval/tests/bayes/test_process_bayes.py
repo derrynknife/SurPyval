@@ -416,14 +416,9 @@ def test_a_gauge_fit_is_saved_and_loaded(gauged):
 # ---------------------------------------------------------------------------
 # Stress profiles (a StepSchedule as Z)
 # ---------------------------------------------------------------------------
-@pytest.fixture(
-    scope="module",
-    # (each on one worker, for what its tests share)
-    params=[
-        pytest.param(kind, marks=pytest.mark.xdist_group(f"process-{kind}"))
-        for kind in ("wiener", "gamma")
-    ],
-)
+# (Each process on one worker, for what its tests share:
+# ``SHARED_BY_PARAMETER`` in the root conftest.py.)
+@pytest.fixture(scope="module", params=["wiener", "gamma"])
 def stressed(request):
     kind = request.param
     t, y, i = _readings(kind, units=6)

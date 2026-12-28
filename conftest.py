@@ -467,11 +467,16 @@ SHARED_BY_PARAMETER = (
     # five tests compare with (each worker made it again: for ExpoWeibull
     # at 1e-10 it is a third to a half of each test's time).
     "surpyval/tests/univariate/parametric/test_lr_band_call_order.py",
+    # The fit of each process (Wiener, Gamma) under a stress profile, and
+    # its lives at every point of the posterior, which the tests of that
+    # process ask for again (all of them once: 132 s and 159 s, local).
+    "surpyval/tests/bayes/test_process_bayes.py",
 )
 
-#: Parameters written before the one the tests of such a module share: the
-#: side of the band asked for alone, of one case and level.
-_NOT_SHARED = re.compile(r"^(lower|upper)-")
+#: Parameters written before or after the one the tests of such a module
+#: share: the side of the band asked for alone, of one case and level; the
+#: stress profile that a process of ``test_process_bayes.py`` is under.
+_NOT_SHARED = re.compile(r"^(lower|upper)-|(?<=^wiener)-.*$|(?<=^gamma)-.*$")
 
 # Modules whose tests share a module-scoped fixture that takes long to
 # build: the whole module is one unit, so one part and one worker build
