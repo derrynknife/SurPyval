@@ -563,6 +563,11 @@ v0.37 (unreleased)
   times for a ``CauseSpecificFrailty``. A few bounds of a ``JointFrailty`` move outwards, by
   up to 4e-5 of their size, towards the true end; the others do not change, but for
   rounding (#2521).
+  twice with a nested frailty, and three to seven times for a ``CauseSpecificFrailty``. The
+  bounds do not change, but for rounding (#2521).
+- **A likelihood-ratio bound whose search ends at the smallest number the computer holds is
+  open, with a warning.** It could be a finite number with none: the lower bound of a
+  ``JointFrailty``'s ``terminal_shape`` was 0.0095 on twelve units, where it is 0 (#2521).
 - **A Gompertz can have two peaks, and a fit that stopped on the lower one goes on to the
   higher**, where a best fit is known to exist. ``Gompertz.fit([0.8, 0.98, 1.09, 1.28, 1.96,
   5.64], c=[0, -1, 1, 1, 1, -1], n=[1, 37, 3, 30, 57, 14])`` gave a shape of -0.094 and a
@@ -1240,12 +1245,6 @@ v0.37 (unreleased)
   units failed between 2 and 4, of those running at 1, and four failed by 1, of those that
   failed by 3, any share of failures by 1 is as likely. ``model.maximum_check()`` says
   whether another curve is as likely as the best one found, where that is known.
-- A regression without a finite maximum names, in its warning, only the parameters that have
-  to run off for the likelihood to reach its limit. It could name a coefficient whose value
-  makes no difference there, and which one it named could depend on the processor.
-- Bootstrap bounds on the survival of a degradation model, at a stress where a resample had
-  no failures, take that resample at its limit, a survival of 1, and no longer a little
-  short of it by an amount that depended on the processor.
 - The bounds of an ``IntervalCoxPH`` fitted to few failures (``cb``, by the bootstrap)
   raised ``IndexError: index 0 is out of bounds`` where a resample had no failure in it.
   Such a resample's hazard is now 0 throughout.

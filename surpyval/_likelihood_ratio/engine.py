@@ -1342,7 +1342,8 @@ class LikelihoodRatioSearches:
                 "parameter's space: the walk read a crossing of the "
                 f"critical value {crit:.4g} at {name} = {at:.6g}, where a "
                 "parameter is far from its estimate (more than 1e8 times "
-                "its scale, or a denormal) and double precision may have "
+                "its scale, or at the smallest double) and double "
+                "precision may have "
                 f"lost the profile. {found}The bound is open: the edge of "
                 f"the space, {value}, is returned for it. {instead}",
                 RuntimeWarning,
@@ -1919,6 +1920,8 @@ class LikelihoodRatioSearches:
                     why = "not a finite double"
                 elif t != 0.0 and abs(t) < np.finfo(float).tiny:
                     why = "a denormal, below the smallest normal double"
+                elif t != 0.0 and abs(t) < precision.LOWEST:
+                    why = "at the smallest normal double"
                 else:
                     why = "more than 1e8 times its estimate's scale"
                 return self._lr_param_name(j), t, why
@@ -1934,7 +1937,8 @@ class LikelihoodRatioSearches:
         """Whether a point ``w`` of the walk on parameter ``idx``
         (``coord``) is far (``precision.is_far``: a parameter there, the
         walked one or a nuisance at the path's point nearest it, more than
-        1e8 times its estimate's scale, or a denormal), for a model with
+        1e8 times its estimate's scale, or at the bottom of the doubles),
+        for a model with
         no likelihood at 50 digits; ``None`` for a model with one. Beyond
         such a point a crossing could not be shown, nor checked, so the
         walk stops there and the side search does not look beyond it
