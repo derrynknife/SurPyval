@@ -1,0 +1,186 @@
+"""The mass of a quadrant far in the margins' tails from each family's own
+form of it in logs (``copula/_small_windows``: ``_log_corner``,
+``_by_corners``), against exact arithmetic and against the integral."""
+
+import itertools
+
+import mpmath as mp
+import numpy as np
+import pytest
+from scipy.special import ndtri_exp
+
+import surpyval as surv
+from surpyval.multivariate import (
+    AMH,
+    Clayton,
+    Frank,
+    Gaussian,
+    Gumbel,
+    Joe,
+)
+from surpyval.multivariate.parametric.copula import _small_windows as small
+from surpyval.multivariate.parametric.copula._scores import _score
+from surpyval.multivariate.parametric.copula.copula import RotatedCopula
+
+
+def _clayton(t, u, v):
+    return (u**-t + v**-t - 1) ** (-1 / t)
+
+
+def _gumbel(t, u, v):
+    return mp.exp(-(((-mp.log(u)) ** t + (-mp.log(v)) ** t) ** (1 / t)))
+
+
+def _joe(t, u, v):
+    a, b = (1 - u) ** t, (1 - v) ** t
+    return 1 - (a + b - a * b) ** (1 / t)
+
+
+def _frank(t, u, v):
+    both = mp.expm1(-t * u) * mp.expm1(-t * v)
+    return -mp.log1p(both / mp.expm1(-t)) / t
+
+
+def _amh(t, u, v):
+    return u * v / (1 - t * (1 - u) * (1 - v))
+
+
+FAMILIES = {
+    "Clayton": (Clayton, _clayton, (1e-6, 0.3, 2.0, 40.0)),
+    "Gumbel": (Gumbel, _gumbel, (1.0, 1.001, 1.5, 8.0, 60.0)),
+    "Joe": (Joe, _joe, (1.0, 1.001, 1.5, 8.0, 60.0)),
+    "Frank": (Frank, _frank, (-60.0, -3.0, 0.01, 5.0, 45.0, 300.0)),
+    "AMH": (AMH, _amh, (-1.0, -0.3, 0.5, 0.99, 1.0)),
+}
+CHANCES = [-0.01, -0.7, -3.0, -9.0, -15.0, -30.0, -100.0, -250.0]
+
+
+@pytest.mark.parametrize("name", FAMILIES)
+def test_a_corner_in_400_digits(name):
+    family, copula, thetas = FAMILIES[name]
+    pairs = np.array(list(itertools.product(CHANCES, CHANCES)))
+    lost = checked = 0
+    for t, a, b in itertools.product(thetas, (-1, 1), (-1, 1)):
+        ends = [-side * ndtri_exp(p) for side, p in zip((a, b), pairs.T)]
+        none = np.full(len(pairs), np.nan)
+        with np.errstate(all="ignore"):
+            found = small._log_corner(
+                family, a, b, *ends, np.array([t]), none, none
+            )
+        if found is None:
+            continue
+        with mp.workdps(400):
+            for i, value in enumerate(found):
+                if np.isnan(value):
+                    lost += 1
+                    continue
+                p, q = (
+                    mp.erfc(side * mp.mpf(float(end[i])) / mp.sqrt(2)) / 2
+                    for side, end in zip((a, b), ends)
+                )
+                u, v = p if a < 0 else 1 - p, q if b < 0 else 1 - q
+                mass = copula(mp.mpf(t), u, v)
+                if (a, b) == (-1, 1):
+                    mass = u - mass
+                elif (a, b) == (1, -1):
+                    mass = v - mass
+                elif (a, b) == (1, 1):
+                    mass = 1 - u - v + mass
+                checked += 1
+                assert abs(float(value - mp.log(mass))) < 5e-11
+    assert checked > 400 and lost <= 20
+
+
+LAWS = {
+    **{name: (entry[0], entry[2][2]) for name, entry in FAMILIES.items()},
+    "Clayton 90": (RotatedCopula(Clayton, 90), 2.0),
+    "Gumbel 180": (RotatedCopula(Gumbel, 180), 1.5),
+    "Joe 270": (RotatedCopula(Joe, 270), 1.5),
+    "Gaussian": (Gaussian, 0.6),
+}
+
+
+@pytest.mark.parametrize("name", LAWS)
+def test_windows_of_every_kind_are_the_integral(name):
+    """Open below, above, or closed, in either series, near and far."""
+    family, theta = LAWS[name]
+    ends = [-np.inf, -6.5, -2.0, 0.4, 3.0, 7.0, np.inf]
+    windows = [
+        (low, high)
+        for low, high in itertools.combinations(ends, 2)
+        if np.isfinite(low) or np.isfinite(high)
+    ]
+    rows = np.array(list(itertools.product(windows, windows)))
+    first, second = (
+        (low, high, small._log_diff_ndtr(low, high))
+        for low, high in (rows[:, d].T for d in (0, 1))
+    )
+    with np.errstate(all="ignore"):
+        ours = small._by_corners(family, np.array([theta]), first, second)
+        theirs = small._integrated(family, np.array([theta]), first, second)
+    given = np.isfinite(ours)
+    assert np.mean(given) > 0.7
+    np.testing.assert_allclose(ours[given], theirs[given], atol=3e-8, rtol=0)
+
+
+def test_a_score_reads_back_the_chance_it_is_of():
+    from scipy.special import log_ndtr
+
+    logs = -np.array([2.0, 500.0, 3e3, 3.4e5, 1e7, 1e10])
+    for sign in (1, -1):
+        both = (logs, np.zeros(6)) if sign < 0 else (np.zeros(6), logs)
+        both = [np.where(np.abs(e) > 0, e, -1e-300) for e in both]
+        back = log_ndtr(-np.abs(_score(*both)))
+        np.testing.assert_allclose(back[1:], logs[1:], rtol=2e-15)
+
+
+def _counted(monkeypatch):
+    calls = {"integrals": 0, "margins": 0}
+    integral = small._integrated
+    prepared = type(Clayton)._prepare_dim
+
+    def counted(*args):
+        calls["integrals"] += 1
+        return integral(*args)
+
+    def margin(*args):
+        calls["margins"] += 1
+        return prepared(*args)
+
+    monkeypatch.setattr(small, "_integrated", counted)
+    monkeypatch.setattr(type(Clayton), "_prepare_dim", margin)
+    return calls
+
+
+def test_a_bound_of_a_joint_fit_takes_no_integral(monkeypatch):
+    """Six pairs with entry: the searches go far out, where every row was an
+    integral, 9,000 of them for this bound."""
+    x = np.array([[3, 4], [5, 9], [8, 6], [12, 7], [6, 5], [9, 14.0]])
+    t = np.array([[[2.0, np.inf]] * 2] * 6)
+    model = Clayton.fit(x, margins=[surv.Weibull] * 2, how="MLE", t=t)
+    calls = _counted(monkeypatch)
+    region = model._lr_region()
+    start = np.array(region.params, dtype=float)
+    rng = np.random.default_rng(1)
+    for _ in range(200):
+        at = start * np.exp(rng.normal(size=5) * 1.5)
+        assert region.neg_ll(at) > 0
+    assert calls["integrals"] <= 2
+
+
+def test_a_margin_is_worked_out_only_where_it_moved(monkeypatch):
+    x = np.array([[3, 4], [5, 9], [8, 6], [12, 7], [6, 5], [9, 14.0]])
+    model = Clayton.fit(x, margins=[surv.Weibull] * 2, how="MLE")
+    region = model._lr_region()
+    at = np.array(region.params, dtype=float) * 1.02
+    calls = _counted(monkeypatch)
+    first = region.neg_ll(at)
+    assert calls["margins"] == 2
+    for theta in (0.5, 1.0, 2.0):
+        region.neg_ll(np.concatenate([[theta], at[1:]]))
+    assert calls["margins"] == 2
+    moved = at.copy()
+    moved[2] *= 1.01
+    region.neg_ll(moved)
+    assert calls["margins"] == 3
+    assert region.neg_ll(at) == first and calls["margins"] == 3
