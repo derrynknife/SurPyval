@@ -25,6 +25,10 @@ from scipy.optimize import brentq, minimize
 from scipy.special import expit
 from scipy.special import ndtri as z
 
+from surpyval._likelihood_ratio.ahead import (
+    SlopesAtOnce,
+    central_gradient_at_once,
+)
 from surpyval.utils.warnings import ignoring_warnings
 
 # The likelihood-ratio searches (#421) move each parameter in a coordinate
@@ -79,6 +83,10 @@ _LR_UNREACHABLE = 1e6
 # The most likelihoods a model keeps for its likelihood-ratio searches
 # (``_lr_raw_neg_ll``; a 50-point Weibull band asks for 16,000).
 _LR_MEMO_SIZE = 100_000
+# The most numbers, times by parameter vectors, that likelihoods are worked
+# out together on: past the processor's nearest memory one after the other is
+# as fast, or faster.
+_LR_AT_ONCE = 20_000
 # How many times a search that stops short of converging is continued
 # (``_PsiBoundSearch.extreme_far``), and the relative steps of its
 # central differences: ``_LR_FD_FINE`` where a continued search stalls.
@@ -642,6 +650,7 @@ def _lr_follow_valley(
     best: float,
     best_u: npt.NDArray,
     box: list[tuple[Any, Any]] | None,
+    many: Callable[[list[npt.NDArray]], npt.NDArray] | None = None,
 ) -> tuple[float, npt.NDArray, bool]:
     """Follow a profile minimum down a narrow, slanting valley.
 
@@ -668,7 +677,8 @@ def _lr_follow_valley(
     own, as before; one that moved and goes on moving after
     ``_LR_VALLEY_ROUNDS`` rounds, or whose curvature is lost on the way,
     is not settled. A point on a box limit is returned as it is: the
-    whitened search has no box.
+    whitened search has no box. ``many``: ``obj`` at many points together,
+    where it can be had so.
     """
     from numdifftools import Hessian  # type: ignore
 
@@ -680,20 +690,64 @@ def _lr_follow_valley(
             ):
                 return best, u, True
 
+    def outside(v: npt.NDArray) -> bool:
+        return box is not None and any(
+            (lo is not None and v[k] < lo) or (hi is not None and v[k] > hi)
+            for k, (lo, hi) in enumerate(box)
+        )
+
     def inside(v: npt.NDArray) -> float:
-        if box is not None:
-            for k, (lo, hi) in enumerate(box):
-                if (lo is not None and v[k] < lo) or (
-                    hi is not None and v[k] > hi
-                ):
-                    return np.inf
-        return obj(v)
+        return np.inf if outside(v) else obj(v)
+
+    def curvature(u: npt.NDArray) -> Any:
+        if many is not None:
+            # (its points, asked for together: ``obj`` then finds each)
+            points: list[npt.NDArray] = []
+
+            def seen(v: npt.NDArray) -> float:
+                if not outside(v):
+                    points.append(np.array(v, dtype=float))
+                return 0.0
+
+            Hessian(seen)(u)
+            many(points)
+        return Hessian(inside)(u)
+
+    def whitened(origin: npt.NDArray, rot: npt.NDArray) -> Any:
+        options = {"ftol": 1e-15, "gtol": 1e-10, "maxiter": 1000}
+        fun: Any = lambda zz: inside(origin + rot @ zz)  # noqa: E731
+        jac: Any = "3-point"
+        if many is not None:
+
+            def values(
+                zz: npt.NDArray, steps: npt.NDArray
+            ) -> tuple[float, npt.NDArray]:
+                near = np.tile(zz, (2 * len(zz) + 1, 1))
+                for j, (first, second) in enumerate(steps):
+                    near[2 * j + 1, j], near[2 * j + 2, j] = first, second
+                us = [origin + rot @ v for v in near]
+                out = np.full(len(us), np.inf)
+                here = [i for i, v in enumerate(us) if not outside(v)]
+                if here:
+                    out[here] = many([us[i] for i in here])
+                return float(out[0]), out[1:].reshape(-1, 2)
+
+            at_once = SlopesAtOnce(values, None, len(origin))
+            fun, jac = at_once.objective, at_once.gradient
+            options["maxfun"] = at_once.maxfun
+        return minimize(
+            fun,
+            onp.zeros(len(origin)),
+            method="L-BFGS-B",
+            jac=jac,
+            options=options,
+        )
 
     # (numdifftools warns of the all-nan slices of a refused likelihood)
     with np.errstate(all="ignore"), ignoring_warnings():
         for k in range(_LR_VALLEY_ROUNDS):
             try:
-                hess = onp.asarray(Hessian(inside)(u), dtype=float)
+                hess = onp.asarray(curvature(u), dtype=float)
                 lam, vec = onp.linalg.eigh(hess)
             except (onp.linalg.LinAlgError, ValueError, ArithmeticError):
                 return best, u, k == 0
@@ -701,13 +755,7 @@ def _lr_follow_valley(
                 return best, u, k == 0
             rot = vec / onp.sqrt(onp.abs(lam))
             origin = u
-            res = minimize(
-                lambda zz: inside(origin + rot @ zz),
-                onp.zeros(len(u)),
-                method="L-BFGS-B",
-                jac="3-point",
-                options={"ftol": 1e-15, "gtol": 1e-10, "maxiter": 1000},
-            )
+            res = whitened(origin, rot)
             if not (
                 onp.isfinite(res.fun) and res.fun < best - _LR_VALLEY_GAIN
             ):
@@ -869,6 +917,68 @@ class _PsiBoundSearch:
         self.nll_seen[point.tobytes()] = (point, float(nll))
         return nll
 
+    def nlls_of(self, points: list[npt.NDArray]) -> npt.NDArray:
+        """``nll_of`` at each of ``points``, worked out together
+        (``_lr_neg_ll_many``)."""
+        thetas = np.array([self.theta_of(u) for u in points])
+        nlls = self.model._lr_neg_ll_many(thetas)
+        nlls[~np.isfinite(nlls)] = np.inf
+        for u, nll in zip(points, nlls.tolist()):
+            point = np.array(u, dtype=float)
+            self.nll_seen[point.tobytes()] = (point, nll)
+        return nlls
+
+    def nll_slopes(
+        self,
+        z: npt.NDArray,
+        to_u: Callable[[npt.NDArray], npt.NDArray],
+        h: float = 1e-6,
+        deviance: bool = False,
+    ) -> npt.NDArray:
+        """The central differences of ``nll_of``, or of ``dev_u``, in a
+        search's coordinates ``z``, ``u = to_u(z)``, in steps of ``h``."""
+        if self.model._lr_problem().gives_many():
+
+            def many(points: npt.NDArray) -> npt.NDArray:
+                nlls = self.nlls_of([to_u(v) for v in points])
+                return 2.0 * (nlls - self.nll_hat) if deviance else nlls
+
+            return central_gradient_at_once(many, z, h)
+        f = self.dev_u if deviance else self.nll_of
+        return central_gradient(lambda v: f(to_u(v)), z, h)
+
+    def psi_slopes(
+        self,
+        z: npt.NDArray,
+        to_u: Callable[[npt.NDArray], npt.NDArray],
+        h: float = 1e-6,
+    ) -> npt.NDArray:
+        """The central differences of ``psi_u`` as ``nll_slopes`` takes
+        those of the likelihood, where the function bounded gives its
+        values at many parameter vectors together (``psi_of.many``)."""
+        many_of = getattr(self.psi_of, "many", None)
+        if many_of is None:
+            return central_gradient(lambda v: self.psi_u(to_u(v)), z, h)
+
+        def many(points: npt.NDArray) -> list[float]:
+            us = [to_u(v) for v in points]
+            new = [
+                u
+                for u in us
+                if onp.isfinite(u).all()
+                and np.asarray(u, dtype=float).tobytes() not in self.psi_kept
+            ]
+            if new:
+                low, high = self.ends
+                found = many_of(np.array([self.theta_of(u) for u in new]))
+                for u, psi in zip(new, found):
+                    if psi is not None:
+                        key = np.asarray(u, dtype=float).tobytes()
+                        self.psi_kept[key] = min(max(psi, low), high)
+            return [self.psi_u(u) for u in us]
+
+        return central_gradient_at_once(many, z, h)
+
     def psi_u(self, u: npt.NDArray) -> float:
         if not onp.isfinite(u).all():
             return np.nan
@@ -909,7 +1019,7 @@ class _PsiBoundSearch:
         steps of ``h``."""
         g = self.nll_grad_u(u)
         if g is None:
-            return central_gradient(self.dev_u, u, h)
+            return self.nll_slopes(u, lambda v: v, h, deviance=True)
         return 2.0 * g
 
     def dev_grad_u(self, u: npt.NDArray) -> npt.NDArray | None:
@@ -1093,13 +1203,13 @@ class _PsiBoundSearch:
         def nll_z_grad(z: npt.NDArray) -> npt.NDArray:
             g = self.nll_grad_u(origin + scale * z)
             if g is None:
-                return central_gradient(nll_z, z)
+                return self.nll_slopes(z, lambda v: origin + scale * v)
             return g * scale
 
         constraint = {
             "type": "eq",
             "fun": lambda z: psi_z(z) - target,
-            "jac": lambda z: central_gradient(psi_z, z),
+            "jac": lambda z: self.psi_slopes(z, lambda v: origin + scale * v),
         }
         tol = 1e-7 * max(1.0, abs(target))
         for x0 in starts:
@@ -1225,14 +1335,14 @@ class _PsiBoundSearch:
                 return J.T @ (2.0 * nll_grad)
             if nll_grad is not None and np.array_equal(u, u_hat + L @ z):
                 return L.T @ (2.0 * nll_grad)
-            return central_gradient(g, z, h)
+            return self.nll_slopes(z, to_u, h, deviance=True)
 
         try:
             res = minimize(
                 lambda z: -direction * f(z),
                 z0,
                 method="SLSQP",
-                jac=lambda z: -direction * central_gradient(f, z, h),
+                jac=lambda z: -direction * self.psi_slopes(z, to_u, h),
                 bounds=z_bounds,
                 constraints=[
                     {
@@ -2389,6 +2499,18 @@ class LikelihoodProblem:
         """Whether ``neg_ll_gradient`` gives the exact gradient."""
         return False
 
+    def gives_many(self) -> bool:
+        """Whether ``neg_ll_many`` has likelihoods to give; not for one
+        with a guard (``guard_count``)."""
+        return False
+
+    def neg_ll_many(self, thetas: npt.NDArray) -> list[float | None]:
+        """The negative log-likelihood the searches ask for
+        (``lean_neg_ll`` or ``full_neg_ll``) at each row of ``thetas``, to
+        the bit, worked out as one array calculation; ``None`` for a row
+        that is to be asked for alone."""
+        return [None] * len(thetas)
+
     def guard_count(self) -> int | None:
         """How many times the likelihood's own guard has bound so far
         (where it could not be computed in double precision, and returned
@@ -2401,6 +2523,17 @@ class LikelihoodProblem:
     def neg_ll_gradient(self, theta: npt.NDArray) -> npt.NDArray | None:
         """The exact gradient of the negative log-likelihood at ``theta``,
         or ``None`` for none (the searches take differences)."""
+        return None
+
+    def functions_many(
+        self, names: tuple[str, ...]
+    ) -> Callable[[npt.NDArray, npt.NDArray], tuple | None] | None:
+        """The family's functions ``names`` at many parameter vectors
+        together, ``f(x, thetas)``: at one time ``x``, the values of each
+        function at the rows of ``thetas``, to the bit what the searches'
+        own gives at each alone, and which rows are to be asked for alone
+        all the same; or ``None`` for all of them. ``None`` where the
+        family gives none."""
         return None
 
     def lean_data(self) -> tuple | None:

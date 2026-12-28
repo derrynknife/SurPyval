@@ -4152,8 +4152,8 @@ def _how(sigs):
     # how= is the estimation method, defaulting to maximum likelihood. A
     # copula's default is the two-stage inference-functions-for-margins
     # estimate (documented; MLE is the joint alternative), and the
-    # non-parametric competing risks' is its Nelson-Aalen survival (it
-    # has no likelihood). The panel-count models choose between the
+    # non-parametric competing risks' is its Kaplan-Meier survival (its
+    # how= names an estimator). The panel-count models choose between the
     # likelihood and the pseudo-likelihood ("MLE" / "pseudo"); the
     # regression's default is the pseudo-likelihood, whose profile is
     # concave with an exact baseline (recorded in DECISIONS.md).
@@ -4161,7 +4161,7 @@ def _how(sigs):
         "Copula": "IFM",
         # (a vine of pair-copulas, likewise)
         "VineFitter": "IFM",
-        "CompetingRisks": "Nelson-Aalen",
+        "CompetingRisks": "Kaplan-Meier",
         "PanelCountRegression": "pseudo",
         "CauseSpecificPanelCountRegression": "pseudo",
     }
