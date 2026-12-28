@@ -10,6 +10,7 @@ from autograd import grad
 from autograd import numpy as anp
 
 import surpyval as sp
+from surpyval.univariate.regression import _fit_skeleton
 from surpyval.univariate.regression.frailty._entry_interval import (
     ASKED_PAST,
     log_hazard,
@@ -120,6 +121,30 @@ def test_large_groups_reach_large_sums_with_ordinary_hazards():
     assert not said and model.maximum == "not proven"
     np.testing.assert_allclose(model.dist_params, 0.1, rtol=0.01)
     assert np.all(np.isfinite(model.param_cb("failure_rate")))
+
+
+@pytest.mark.parametrize("steps", [5, _fit_skeleton.FINISH_STEPS])
+def test_no_difference_between_large_groups_is_no_variance_to_speak_of(
+    steps, monkeypatch
+):
+    """The search went down to a variance of 7e-11 there, a likelihood 3e-6
+    short, and the steps for the rest of the way ran out: "unverified", by
+    the rounding of one processor and not of another. It goes on now, with
+    fewer steps too, and the fit is that without a frailty, whose rate is the
+    failures over the time watched."""
+    monkeypatch.setattr(_fit_skeleton, "FINISH_STEPS", steps)
+    rng = np.random.default_rng([9004, 1])
+    x = 10 + rng.exponential(1, 240000) / 0.1
+    groups = np.repeat(np.arange(8), 30000)
+    model, _ = told(
+        lambda: sp.ExponentialFrailty.fit(x, groups=groups, tl=10.0)
+    )
+    assert model.maximum == "not proven" and 0 <= model.theta < 1e-10
+    rate = x.size / np.sum(x - 10)
+    assert model.dist_params[0] == pytest.approx(rate, rel=1e-6)
+    assert model.neg_ll() == pytest.approx(
+        x.size * (1 - np.log(rate)), abs=2e-6
+    )
 
 
 def _asked(hazard, limit, late=True, baseline=sp.Exponential):
