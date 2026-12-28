@@ -110,6 +110,9 @@ class Curve(NamedTuple):
     wide: float
     turned: bool
     family: str
+    #: Whether every number is worked out row by row, so that none is lost in
+    #: a difference of two sums: for :mod:`.solved_peaks`
+    by_rows: bool = False
 
 
 class Along(NamedTuple):
@@ -292,14 +295,34 @@ def follow(curve: Curve, b: npt.ArrayLike) -> Along:
             by = np.max(sizes[0], axis=1, keepdims=True)
             by = np.where(np.isfinite(by), by, 0.0)
             sizes = tuple(v - by for v in sizes)
-            c = _best(curve, sizes)
+            c = _best(curve, sizes, at)
             log_k[some] = c - by[:, 0]
             found = np.where(np.isposinf(c), np.nan, c)[:, None]
             value[some] = _value(curve, at, found, sizes, by)
     return Along(log_k, np.where(np.isnan(value), -np.inf, value))
 
 
-def _best(curve: Curve, sizes: tuple) -> Array:
+def _rises_from_none(curve: Curve, b: Array) -> Array:
+    """What has the sign of the slope in ``k`` at 0, where every failure is in
+    a window that ends: for such a row half of ``E`` from its range on less
+    half of that up to it, and for a unit still running the whole of that up
+    to it. (The first of :func:`_best`, without the length of the range, which
+    is in two of its terms and can be all but the whole of them.)"""
+    shut = np.isfinite(curve.closes)
+    before = _log_integral(b, curve.opens, curve.start, curve.before)
+    room = np.where(shut, _finite(curve.closes) - _finite(curve.end), 0.0)
+    after = _log_integral(b, curve.end, curve.closes, room)
+    big = np.maximum(
+        np.max(before, axis=1, keepdims=True),
+        np.max(after, axis=1, keepdims=True),
+    )
+    big = np.where(np.isfinite(big), big, 0.0)
+    part = np.where(shut, 0.5, 1.0)
+    each = 0.5 * np.exp(after - big) - part * np.exp(before - big)
+    return np.sum(curve.n * each, axis=1)
+
+
+def _best(curve: Curve, sizes: tuple, b: "Array | None" = None) -> Array:
     """The log of the best ``k`` at each ``b``: the one place where the slope
     changes its sign, by Newton's steps held to a range that halves. The
     largest ``E`` before a range has the log 0."""
@@ -320,6 +343,8 @@ def _best(curve: Curve, sizes: tuple) -> Array:
         ),
         axis=1,
     )
+    if curve.by_rows and b is not None:
+        first = _rises_from_none(curve, b)
     down = (count <= 0) & (first <= 0)
     # (every range starts with its window)
     up = ~np.any(before > -np.inf, axis=1)

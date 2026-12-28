@@ -69,7 +69,6 @@ NOT_SAVED = {
         "data": _DATA,
         "surv_data": _DATA,
         "res": _SEARCH,
-        "optimizer": "the name of the optimiser that found the fit",
         "fitting_info": "the options of the fit (kept for plotting positions)",
     },
     "ParametricRecurrenceModel": {

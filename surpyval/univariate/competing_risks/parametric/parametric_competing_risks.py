@@ -1049,8 +1049,10 @@ class ParametricCompetingRisks(
             \\mathrm{CIF}_k(t) = \\int_0^{F_k(t)}
             \\prod_{j \\neq k} S_j\\left(F_k^{-1}(p)\\right) dp,
 
-        (the substitution :math:`p = F_k(u)`), by adaptive quadrature to a
-        relative accuracy of about :math:`10^{-11}`. The range is split
+        (the substitution :math:`p = F_k(u)`), to a relative accuracy of
+        about :math:`10^{-11}`. A smooth integrand is taken by one fixed
+        rule, which is checked against a second one with other nodes, and
+        the rest by adaptive quadrature. There the range is split
         where the integrand jumps or kinks at a known time (a cause's
         ``f0``, an offset ``gamma``, the end of a bounded support, up to
         256 counts of a Poisson) and on each side of a steep fall, where
@@ -1348,11 +1350,10 @@ class ParametricCompetingRisks(
         were. The data cannot check that (Tsiatis 1975): a cause that
         shares a weakness with the one removed would in truth change too.
 
-        For the non-parametric estimate, the same quantity is
-        ``exp(-sum(cr.Hf(x, k) for k in kept))`` from
-        :class:`~surpyval.univariate.competing_risks.CompetingRisks`, the
-        product of the kept causes' Nelson-Aalen net survivals, under the
-        same assumption.
+        For the non-parametric estimate, the same quantity is the product of
+        the kept causes' net survivals, ``cr.sf(x, k)`` of a
+        :class:`~surpyval.univariate.competing_risks.CompetingRisks`, under
+        the same assumption.
 
         Parameters
         ----------

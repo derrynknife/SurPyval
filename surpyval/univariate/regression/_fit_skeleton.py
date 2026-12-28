@@ -94,6 +94,7 @@ from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.weights import as_weighted
 
+from . import _direct_logistic, _direct_weibull
 from ._aliasing import (
     Rows,
     aliased_columns,
@@ -111,7 +112,6 @@ from ._covered import (
     rises_without_limit,
 )
 from ._covering import shown_to_exist
-from ._direct_weibull import solve
 from ._every_peak import (
     Peaks,
     Top,
@@ -3422,6 +3422,7 @@ def held_to_a_limit(
     fixed: dict,
     coefficient_bounds: "Sequence[tuple[Any, Any]]" = (),
     groups: "Callable[[], RareGroups | None] | None" = None,
+    unverified_too: bool = False,
 ) -> SearchVerdict:
     """``verdict`` on a fit of truncated data that passed the checks, held to
     the laws that its baseline tends to as its parameters run off (#2400). The
@@ -3446,8 +3447,12 @@ def held_to_a_limit(
     A fit that passed the checks but for a proof of one peak
     (:func:`prove_verdict`) is held to the laws too, as level ground on the
     way to one is where such a proof fails; well below them it is at no peak,
-    and stays ``"unverified"``."""
-    unproven = verdict.maximum == "unverified" and verdict.reason == UNPROVEN
+    and stays ``"unverified"``. With ``unverified_too`` that goes for any fit
+    that is: ground so level that the slope left is rounding passes the checks
+    on one processor and not on another."""
+    unproven = verdict.maximum == "unverified" and (
+        unverified_too or verdict.reason == UNPROVEN
+    )
     if not (verdict.maximum in PASSED_CHECKS or unproven):
         return verdict
     if verdict.gap is not None:
@@ -5181,17 +5186,20 @@ def _without_a_search(
     free: "list[int]",
 ) -> "SearchVerdict | None":
     """The answer of a fit whose likelihood is solved by Newton's steps
-    (``_direct_weibull``), proven to be the maximum; ``None`` for any other
-    fit, and where the likelihood there is not what the solution says: some
-    function of the family was replaced. ``maps`` are the ``transform``,
-    ``inv_trans`` and ``const`` of the search, and ``free`` the positions of
-    the parameters searched: a coefficient that is not is of a covariate that
-    the others say already, and 0."""
+    (``_direct_weibull``, ``_direct_logistic``), proven to be the maximum;
+    ``None`` for any other fit, and where the likelihood there is not what
+    the solution says: some function of the family was replaced. ``maps`` are
+    the ``transform``, ``inv_trans`` and ``const`` of the search, and ``free``
+    the positions of the parameters searched: a coefficient that is not is of
+    a covariate that the others say already, and 0."""
     if not set(fixed) <= set(getattr(fixed, "aliased", ())):
         return None
     transform, inv_trans, const = maps
     k = fitter.k_dist
-    found = solve(kind, fitter.dist, data, [i - k for i in free if i >= k])
+    kept = [i - k for i in free if i >= k]
+    found = _direct_weibull.solve(kind, fitter.dist, data, kept)
+    if found is None:
+        found = _direct_logistic.solve(kind, fitter.dist, data, kept)
     if found is None:
         return None
     with np.errstate(all="ignore"):

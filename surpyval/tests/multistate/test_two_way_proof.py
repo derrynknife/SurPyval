@@ -211,3 +211,19 @@ def test_a_fit_as_high_as_its_limit_is_not_proven():
     level = data.log_likelihood(6.0, 6.0)
     assert limit - 1e-9 < level < limit
     assert proof.shortfall(data, 6.0, 6.0) is None
+
+
+def test_ceilings_far_past_every_visit_say_nothing_of_overflow():
+    """At rates by which a gap holds a thousand moves: numpy's own warning
+    came out of ``maximum_check()``."""
+    data = proof.TwoWay([1.0, 2.0], [[2, 2, 1, 2], [3, 3, 4, 3]])
+    s0, s1 = np.array([1.0, 600.0, 2000.0]), np.array([600.0, 2000.0, 1e5])
+    with np.errstate(over="raise"):
+        top = data.ceilings(s0, s1)
+    # (far out only the shares of the states count)
+    far = proof.TwoWay([1.0], [data.seen.sum(axis=0)])
+    np.testing.assert_allclose(top[2], far.ceilings(s0[2:], s1[2:])[0])
+    for rate, high in ((300.0, top[0]), (1000.0, top[1]), (5e4, top[2])):
+        for share in (0.3, 0.5, 0.7):
+            low = data.log_likelihood(rate * share, rate * (1 - share))
+            assert low <= high + 1e-9

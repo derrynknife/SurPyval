@@ -325,7 +325,7 @@ Then take the log again:
 
 	\mathrm{ln}(-\mathrm{ln}(1 - F(x))) = \beta \mathrm{ln}(x) - \beta\mathrm{ln}(\alpha)
 
-From here, we can see that there is a relationship between the CDF and x. That is, the log of the log of (1 - CDF) has a linear relationship with the log of x. Therefore, if we take the log of x, and take the log of the negative log of 1 minus the CDF and plot these, we will get a straight line whose slope is :math:`\beta` and whose intercept is :math:`-\beta\ln\alpha`. To make this work, we therefore need a method to estimate the CDF empirically. Traditionally, there have been heuristics used to create the CDF. However, we can also use the non-parametric estimate as discussed in the :doc:`Non-Parametric Estimation` section. Concretely, we can use the Kaplan-Meier, the Nelson-Aalen, Fleming-Harrington, or Turnbull estimates to approximate the CDF, F(x), transform it, plot, and then do the linear regression. SurPyval uses as a default, the Nelson-Aalen estimator for the plotting point.
+From here, we can see that there is a relationship between the CDF and x. That is, the log of the log of (1 - CDF) has a linear relationship with the log of x. Therefore, if we take the log of x, and take the log of the negative log of 1 minus the CDF and plot these, we will get a straight line whose slope is :math:`\beta` and whose intercept is :math:`-\beta\ln\alpha`. To make this work, we therefore need a method to estimate the CDF empirically. Traditionally, there have been heuristics used to create the CDF. However, we can also use the non-parametric estimate as discussed in the :doc:`Non-Parametric Estimation` section. Concretely, we can use the Kaplan-Meier, the Nelson-Aalen, Fleming-Harrington, or Turnbull estimates to approximate the CDF, F(x), transform it, plot, and then do the linear regression. By default SurPyval uses the Fleming-Harrington estimator for the plotting points; without tied failures it is the same as the Nelson-Aalen, which was the default before v0.37.
 
 Other methods are available. The simplest estimate, for complete data, is the empirical CDF:
 
@@ -465,7 +465,7 @@ an approximation to the *median* of each uniform order statistic:
   :align: center
 
 The last group of options are the non-parametric estimators themselves:
-``'Nelson-Aalen'`` (the default), ``'Kaplan-Meier'``, ``'Fleming-Harrington'``
+``'Fleming-Harrington'`` (the default), ``'Kaplan-Meier'``, ``'Nelson-Aalen'``
 and ``'Turnbull'`` (see :doc:`Non-Parametric Estimation`).
 
 Censoring and truncation in a probability plot
@@ -1081,6 +1081,51 @@ worth knowing what they are, because they explain the warnings you may see.
    parameters ends at 0.05. So the data do not rule out the second, by which
    46% live to 100 and not 8%. It is not the probability that an optimum is
    the right one.
+
+   *The best of several peaks, without a search.* For a Weibull, a Gumbel and
+   a GumbelLEV, ``fit(..., solve=True)`` works the answer out, whatever the
+   number of peaks and in any windows. It cuts the shapes into pieces, and for
+   each piece works out a number that no likelihood on it passes. What is
+   below a value already seen is dropped, and the rest is cut again, until
+   nothing is left that could be higher by more than a millionth
+   (:doc:`/proofs/solved_many_peaks`). Here are 9,140 units with seven peaks,
+   the best of them at a shape of 28 million. A search ends next to it as well,
+   and it hangs on the last digits of where it stopped whether it can tell that
+   this is the best:
+
+   .. jupyter-execute::
+
+    import numpy as np
+
+    rows = [(0, 1, 0, inf, 8100), (1, inf, 0, inf, 900)]
+    for j in range(1, 8):
+        size = 20.0**-j
+        start, end = np.exp(-size), np.exp(9 * size)
+        rows += [(start, 1, start, end, 10), (1, end, start, end, 10)]
+    xl, xr, tl, tr, n = np.array(rows).T
+    data = dict(xl=xl, xr=xr, tl=tl, tr=tr, n=n)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        solved = surv.Weibull.fit(**data, solve=True)
+    print(solved.params[1], solved.maximum, "within", solved.maximum_gap)
+
+   What it gives is the proof. On most data it takes longer than a search,
+   which finds the same answer: 0.2 seconds for 5 to 50 different rows where a
+   search took 0.1, 0.4 to 0.8 for 200 where it took 0.06, 4 for 2,000 and 23
+   for 10,000 where it took 0.1 to 0.2 (equal rows count as one). After
+   about half a minute it stops, and it stops where rounding hides the rest,
+   as with counts of :math:`10^9`, or for a Gumbel a window that ends at
+   :math:`10^9` times the ages: the fit is then ``"not proven"``, with a
+   warning that says how much higher another could be, or that nothing is
+   shown of that. Peaks of the same height are all in
+   ``solution.optima``; the lower ones there are those that were seen, and
+   there can be more. Where no Weibull is found that is more likely than the
+   simpler laws above, the fit is that of the search, with its warning or
+   refusal, and a sentence of what is shown is added.
+   ``solve=True`` is refused where only a search finds the answer: for most
+   other distributions, with an offset, ``lfp`` or a fixed parameter. Without
+   it nothing changes, and ``model.maximum_check()`` uses the same method on
+   request.
 
    An offset fit on lives entered late (``tl=``) can have two peaks too. A
    life counts by its survival past its entry time :math:`t_l`, and that is

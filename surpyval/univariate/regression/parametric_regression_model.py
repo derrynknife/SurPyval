@@ -29,6 +29,7 @@ from surpyval.utils.maximum_check import existence
 from surpyval.utils.no_maximum import (
     held_entry,
     maximum_entry,
+    maximum_line,
     restored_gap,
     restored_held,
     restored_maximum,
@@ -398,7 +399,7 @@ class ParametricRegressionModel(
     #: as given); ``None`` where it is not.
     maximum_gap: "float | None" = None
     #: ``"direct"`` for a fit worked out without a search
-    #: (``_direct_weibull``); ``None`` for any other.
+    #: (``_direct_weibull``, ``_direct_logistic``); ``None`` for any other.
     optimizer: "str | None" = None
     #: ``other_peaks``: the peaks that are known of the likelihood of a fit to
     #: truncated data, but for its own.
@@ -450,7 +451,8 @@ class ParametricRegressionModel(
     #: (``_fit_skeleton.keep_information``) for ``_observed_covariance``.
     _information: tuple | None = None
     #: The inverse of that Hessian, where the fit was solved without a search
-    #: and has worked it out itself (``_direct_weibull``).
+    #: and has worked it out itself (``_direct_weibull``,
+    #: ``_direct_logistic``).
     _solved_covariance: "npt.NDArray | None" = None
     #: ``(point, covariance)`` of the last covariance computed.
     _covariance_cache: tuple | None = None
@@ -1502,6 +1504,7 @@ class ParametricRegressionModel(
                 "\n                      sensible estimates, and nothing is "
                 "wrong with your data."
             )
+        out += maximum_line(self)
         if self.held_at is not None:
             out += (
                 "\nBoundary            : on the boundary of the model's "

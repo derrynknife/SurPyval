@@ -669,9 +669,11 @@ class ParametricCompetingRisksRegression(
             \\prod_{j \\neq k} S_j\\left(F_k^{-1}(p \\mid Z) \\mid Z
             \\right) dp,
 
-        by adaptive quadrature to a relative accuracy of about
-        :math:`10^{-11}`, each (time, row) pair on its own (a vector call
-        gives each pair its single-call value), the subintervals
+        to a relative accuracy of about :math:`10^{-11}`, each (time, row)
+        pair on its own (a vector call gives each pair its single-call
+        value). A smooth integrand is taken by one fixed rule, which is
+        checked against a second one with other nodes, and the rest by
+        adaptive quadrature, the subintervals
         at the ends of the range on the log of the distance from the end,
         so that mass decades of :math:`p` from an end (where the other
         causes have ended) or a steep fall just inside one is not missed.
@@ -2459,7 +2461,7 @@ def _incidence_at(
     # known kink is passed but the sides of another cause's narrow fall; a
     # kink where another cause's support starts within the cause's, as a
     # positive-support cause against one on the whole line, is left to the
-    # rule)
+    # adaptive rule, by the check of the fixed ones)
     with np.errstate(all="ignore"), ignoring_warnings():
         falls = []
         for m in others:

@@ -53,8 +53,18 @@ def test_the_advice_holds(dist):
     assert np.all(np.isfinite(model.params)) and model.params[1] == 2.0
 
 
+@pytest.mark.parametrize(
+    "points, estimator",
+    [
+        ({}, surv.FlemingHarrington),  # the default
+        ({"heuristic": "Nelson-Aalen"}, surv.NelsonAalen),
+    ],
+    ids=["default", "Nelson-Aalen"],
+)
 @pytest.mark.parametrize("dist", LINES)
-def test_every_small_sample_is_refused_or_fits_its_points(dist):
+def test_every_small_sample_is_refused_or_fits_its_points(
+    dist, points, estimator
+):
     """Refused exactly where one time fails; with two the line goes through
     both points."""
     dist = getattr(surv, dist)
@@ -65,14 +75,14 @@ def test_every_small_sample_is_refused_or_fits_its_points(dist):
                 continue
             if len(failed) == 1:
                 with pytest.raises(NoFiniteMaximumError, match="has 1"):
-                    dist.fit(x, c=c, how="MPP")
+                    dist.fit(x, c=c, how="MPP", **points)
                 continue
-            model = dist.fit(x, c=c, how="MPP")
+            model = dist.fit(x, c=c, how="MPP", **points)
             if len(failed) == 2:
-                na = surv.NelsonAalen.fit(x, c=c)
-                keep = na.d > 0
+                curve = estimator.fit(x, c=c)
+                keep = curve.d > 0
                 np.testing.assert_allclose(
-                    model.ff(na.x[keep]), 1 - na.R[keep], rtol=1e-8
+                    model.ff(curve.x[keep]), 1 - curve.R[keep], rtol=1e-8
                 )
 
 
@@ -131,7 +141,9 @@ def test_starting_points_still_work():
     """The plot of one failure time is where other fits start: with a
     parameter held, on inspections, and with a censored majority."""
     with starting_point():
-        start = surv.Weibull.fit([10, 10, 10], how="MPP").params
+        start = surv.Weibull.fit(
+            [10, 10, 10], how="MPP", heuristic="Nelson-Aalen"
+        ).params
     np.testing.assert_allclose(start, [10.0, 1.0])
     with pytest.raises(NoFiniteMaximumError):
         surv.Weibull.fit([10, 10, 10], how="MPP")

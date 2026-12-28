@@ -84,3 +84,10 @@ import SurpyvalProofs.ExactWindows
 import SurpyvalProofs.WindowBlocks
 import SurpyvalProofs.WindowsOneSided
 import SurpyvalProofs.FlemingHarrington
+import SurpyvalProofs.LogisticConvex
+import SurpyvalProofs.LogisticLowest
+import SurpyvalProofs.LogisticSolved
+import SurpyvalProofs.LogisticAges
+import SurpyvalProofs.LogisticLook
+import SurpyvalProofs.LogisticVerified
+import SurpyvalProofs.LogisticNewton

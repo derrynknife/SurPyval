@@ -2862,7 +2862,8 @@ class NonParametric(
               variance of the window's increment, :math:`\sum_i w_i^2
               (U_i(given + x) - U_i(given))^2`, with :math:`U_i` the
               influence of unit :math:`i` on :math:`\log \hat S` that
-              ``cb``'s robust variance uses.
+              ``cb``'s robust variance uses, and the counts of the failures
+              in the window that it sets aside (:doc:`/Weighted Data`).
 
             A Turnbull estimate refuses it: on interval-censored data the
             numbers at risk and of events are the EM's fractional masses,
@@ -3148,18 +3149,12 @@ class NonParametric(
     def _weighted_window_variance(self, idx: int, ladder: Any) -> npt.NDArray:
         """The robust variance of ``log S(t) - log S(x[idx])`` at each of
         the estimate's times: ``sum_i n_i w_i^2 (U_i(t) - U_i(x[idx]))^2``
-        (``_weighted``); with ``idx`` -1 it is ``cb``'s."""
+        and the counts of the failures set aside (``_weighted``); with
+        ``idx`` -1 it is ``cb``'s."""
         # The estimate's times on the ladder's (-1: a set_lower_limit step)
         cols = np.searchsorted(ladder.x, self.x, side="right") - 1
         start = int(cols[idx]) if idx >= 0 else -1
-        var = np.zeros(ladder.x.size)
-        factor = ladder.n * ladder.w**2
-        for rows, U in ladder.influence_blocks(self.model):
-            U0 = U[:, [start]] if start >= 0 else 0.0
-            var += np.nansum(factor[rows][:, None] * (U - U0) ** 2, axis=0)
-        if self.model == "Kaplan-Meier":
-            gone = np.cumsum((ladder.d > 0) & (ladder.r - ladder.d <= 0)) > 0
-            var = np.where(gone, np.inf, var)
+        var = ladder.window_variance(self.model, start)
         return np.where(cols >= 0, var[cols], 0.0)
 
     @staticmethod

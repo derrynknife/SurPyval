@@ -64,7 +64,12 @@ class Refits:
     #: Those at a peak that is not the highest point, kept.
     local: int = 0
 
+    #: The engine's refits, which say so where all are of one resample
+    drawn: Any = None
+
     def warn(self) -> None:
+        if self.drawn is not None and self.drawn.say_of_one(_ADVICE):
+            return
         warn_bootstrap_refits(
             self.n_boot,
             no_maximum=self.no_maximum,
@@ -189,4 +194,5 @@ def refits(model: Any, n_boot: int, random_state: Any) -> Refits:
         fits.no_estimate,
         fits.causes,
         fits.local,
+        fits,
     )

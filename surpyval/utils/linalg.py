@@ -662,8 +662,11 @@ def percentile_bounds(
     the resamples by :func:`bootstrap_quantile` (the ``(n + 1) p``-th
     smallest). Shared by the Kaplan-Meier, degradation,
     destructive-degradation and Buckley-James bootstraps (#351).
-    ``nan_skip`` is :func:`bootstrap_quantile`'s."""
+    ``nan_skip`` is :func:`bootstrap_quantile`'s. A single resample has no
+    spread to read, and gives ``nan``."""
     draws = np.asarray(draws)
+    if draws.shape[0] == 1:
+        draws = np.full(draws.shape, np.nan)
     if bound == "lower":
         return bootstrap_quantile(draws, alpha_ci, nan_skip)
     if bound == "upper":

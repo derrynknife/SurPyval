@@ -2434,7 +2434,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
     # ------------------------------------------------------------------
     def plot(
         self,
-        heuristic: str = "Nelson-Aalen",
+        heuristic: str = "Fleming-Harrington",
         plot_bounds: bool = True,
         alpha_ci: float = 0.05,
         ax: Any = None,

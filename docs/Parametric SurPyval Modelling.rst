@@ -1377,8 +1377,8 @@ Every method on the same data
 
 Each method has its own options and its own limits. Probability plotting
 takes the plotting-position ``heuristic`` (any of those listed in
-:doc:`Parametric Estimation`, or ``'Nelson-Aalen'``, ``'Kaplan-Meier'``,
-``'Fleming-Harrington'``, ``'Turnbull'`` and ``'Filliben'``) and the
+:doc:`Parametric Estimation`, or ``'Fleming-Harrington'``, the default,
+``'Kaplan-Meier'``, ``'Nelson-Aalen'``, ``'Turnbull'`` and ``'Filliben'``) and the
 regression direction ``rr``. MSE, MPP and MLE accept censored data (MPP
 needs ``heuristic='Turnbull'`` for left- or interval-censored data); MPS
 accepts right- and left-censored but not interval-censored data; MOM needs

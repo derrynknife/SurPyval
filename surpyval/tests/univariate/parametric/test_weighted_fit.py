@@ -136,7 +136,7 @@ def test_conditional_survival_is_the_ratio_of_weighted_sfs():
 @pytest.mark.parametrize(
     "heuristic, estimator",
     [
-        (None, sp.NelsonAalen),  # the default
+        (None, sp.FlemingHarrington),  # the default
         ("Kaplan-Meier", sp.KaplanMeier),
         ("Nelson-Aalen", sp.NelsonAalen),
         ("Fleming-Harrington", sp.FlemingHarrington),
@@ -147,7 +147,7 @@ def test_weighted_plotting_positions_are_the_weighted_estimates(
 ):
     """audit W-P: the plotting positions of a weighted fit are ``1 - S``
     of the weighted non-parametric estimate of the same name, at every
-    time of its ladder (the default heuristic is Nelson-Aalen's)."""
+    time of its ladder (the default heuristic is Fleming-Harrington's)."""
     data = weighted_reference_data()
     x, c, w = data["x"], data["c"], data["w"]
     model = quietly(sp.Weibull.fit, x, c, w=w)
