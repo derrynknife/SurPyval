@@ -144,6 +144,56 @@ _BEYOND = 1e4
 _NEAR = 0.01
 
 
+#: How many likelihoods a region keeps, by their points, before the older half
+#: is let go: twice this at most, some 5 MB.
+_KEPT = 10_000
+
+
+class _Kept:
+    """The likelihood given at each point asked of one region, so that a
+    point asked again has the same number, to the last bit, whatever was asked
+    in between.
+
+    A point next to the last one has its items' modes searched for from that
+    one's (:func:`_placer`), which leaves its likelihood the same to 1e-12 and
+    not to the last bit. What this does not give is one number for a point in
+    two regions, or before and after it was let go: the first time that a
+    point is asked for its last digits still come from its neighbours. The
+    points asked for are as they were."""
+
+    def __init__(self, likelihood: Callable[[npt.NDArray], float]) -> None:
+        self.likelihood = likelihood
+        # (each replaced whole: a region can be asked in several threads)
+        self.halves: tuple[dict[bytes, float], dict[bytes, float]] = ({}, {})
+
+    def __call__(self, theta: npt.NDArray) -> float:
+        from ._likelihood import unsettled_searches
+
+        theta = np.asarray(theta, dtype=float)
+        key = theta.tobytes()
+        value = self.get(key)
+        if value is None:
+            before = unsettled_searches()
+            value = self.likelihood(theta)
+            if unsettled_searches() == before:
+                # (one whose modes were not all found is to be counted as
+                # such each time that it is asked for)
+                self.put(key, value)
+        return value
+
+    def get(self, key: bytes) -> float | None:
+        new, old = self.halves
+        value = new.get(key)
+        return old.get(key) if value is None else value
+
+    def put(self, key: bytes, value: float) -> None:
+        new, _ = self.halves
+        if len(new) >= _KEPT:
+            self.halves = ({}, new)
+            new = self.halves[0]
+        new[key] = value
+
+
 class _Enough(BaseException):
     """A side's search has taken ``_MOST_LIKELIHOODS`` likelihoods. (Not an
     ``Exception``: the searches take one of those for a likelihood that
@@ -424,8 +474,7 @@ def region(model: JointModel) -> Any:
     # next (one tuple, replaced whole: another thread's is another point's)
     last: list[tuple] = [(b"", None, 0)]
 
-    def at(theta: npt.NDArray) -> float:
-        theta = np.asarray(theta, dtype=float)
+    def worked_out(theta: npt.NDArray) -> float:
         if not model._valid_spread(theta):
             # outside the valid spreads (a correlation matrix that is not
             # positive semi-definite)
@@ -442,6 +491,7 @@ def region(model: JointModel) -> Any:
                 return np.inf
         return value if np.isfinite(value) else np.inf
 
+    at = _Kept(worked_out)
     best = at(estimate)
 
     left: dict[int, int] = {}

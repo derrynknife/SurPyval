@@ -208,6 +208,8 @@ def test_what_is_not_found_is_the_search_s(model, monkeypatch):
     def none(*args):
         raise _newton.NotFound("asked not to")
 
+    # (both keep the likelihoods' models by edge)
+    model._model_at(np.asarray(model.params, dtype=float))
     before = set(vars(model))
     monkeypatch.setattr(_newton, "end", none)
     found = model.param_cb("sd_noise", bound="upper", method="lr")

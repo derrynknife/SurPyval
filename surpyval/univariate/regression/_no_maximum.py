@@ -691,6 +691,20 @@ def refuse_separated(
         _refuse(proof, names, law, rows, words)
 
 
+def covariates_separate(
+    data: Any, free: Collection[int], support: Any
+) -> bool:
+    """Whether some mix of the ``free`` columns of the covariates is the same
+    at every failure and on one side of that at every other unit, and not the
+    same at all of them: a coefficient that runs off is then told why.
+    (``False`` is that none was shown.)"""
+    Z = np.asarray(data.Z, dtype=float)
+    # (a multiplier of the user's own can have more coefficients)
+    Z = Z[:, [j for j in free if j < Z.shape[1]]]
+    rows = read_rows(data, Z, support)
+    return prove(rows, Model(constant=True, spread=False)).why == "covariates"
+
+
 def refuse_unlimited_rate(
     data: Any,
     Z: npt.NDArray,

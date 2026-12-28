@@ -606,7 +606,7 @@ PAGE = "Proofs That a Fit Has a Solution: "
         (lambda: sp.DiscreteWeibull.fit(X), PAGE + "Theorems 5 and 6"),
         (
             lambda: sp.DiscreteWeibull.fit(X, c=[0, 0, 1, 0, 1]),
-            PAGE + "Theorems 5",
+            PAGE + "Theorems 5 and 6",
         ),
         # a formula, on complete data
         (lambda: sp.Normal.fit(X), PAGE + "Theorem 1"),
