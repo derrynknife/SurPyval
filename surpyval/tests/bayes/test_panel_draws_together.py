@@ -236,7 +236,7 @@ def test_draws_far_from_an_ordinary_size(monkeypatch):
     compared(target, theta[[1, 3, 5]])
 
 
-class _Mine(type(sp.Weibull)):
+class _Mine(type(sp.Weibull)):  # type: ignore[misc]
     """A Weibull law of the user's, that takes one draw's numbers."""
 
     __module__ = "mine"
