@@ -132,12 +132,12 @@ def _every_row(
 def _same_ages(rows: Rows, rounding: float) -> Rows:
     """``rows`` with the latest start and the earliest end made the same age
     where they differ by rounding alone, as data without windows are read
-    (``_maximum_exists.meeting_time``): bin edges worked out as a width times
-    a count differ in the last digit, and then only seem to rule out a law
-    with every failure there. By how much is a share ``rounding`` of the ages
-    (``_maximum_exists.same_age``), less for a family placed freely along them than for one on their log
-    (``_maximum_exists.rounding_share``): in nanoseconds since 1970, a
-    millisecond is 6e-13 of an age."""
+    (``_maximum_exists.meeting_time``): bin edges worked out as a width times a
+    count differ in the last digit, and then only seem to rule out a law with
+    every failure there. By how much is a share ``rounding`` of the ages
+    (``_maximum_exists.same_age``), less for a family placed freely along them
+    than for one on their log (``_maximum_exists.rounding_share``): in
+    nanoseconds since 1970, a millisecond is 6e-13 of an age."""
     latest, earliest = _shared_age(rows)
     if not (np.isfinite(earliest) and earliest < latest < np.inf):
         return rows
