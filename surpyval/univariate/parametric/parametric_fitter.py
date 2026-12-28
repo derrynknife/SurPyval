@@ -164,6 +164,8 @@ _UNTRACED_NP = types.ModuleType("autograd.numpy (untraced)")
 _UNTRACED_NP.__dict__.update(
     {key: _unwrapped(value) for key, value in vars(np).items()}
 )
+# (autograd's takes a list apart for the boxes in it, each number an array)
+_UNTRACED_NP.__dict__["array"] = onp.array
 
 
 def _plain_numpy_clone(fn: Callable[..., Any]) -> Callable[..., Any]:

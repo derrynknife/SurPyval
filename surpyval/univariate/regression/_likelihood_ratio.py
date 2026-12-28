@@ -68,6 +68,7 @@ from ._far_end import WALK, FarEnd
 from ._linear_region import End, LinearRegion
 from ._prediction import _baseline_kind
 from ._second_peak import HIGHER
+from ._untraced_fitter import untraced
 
 if TYPE_CHECKING:
     from ._linear_region import _Held
@@ -744,7 +745,13 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         )
 
     def _regression_neg_ll(self, theta: npt.NDArray) -> float:
-        return float(self.fitted.model.neg_ll(self.surv_data, *theta))
+        data = self.surv_data
+        if self._lr_untraced is None or self._lr_untraced[0] is not data:
+            self._lr_untraced = data, untraced(self.fitted.model, data)
+        return float(self._lr_untraced[1].neg_ll(data, *theta))
+
+    #: ``(data, the fitter for likelihoods of it)``
+    _lr_untraced: tuple[Any, Any] | None = None
 
     def _linear(self) -> AdditiveRegion | None:
         """The region of an additive hazards model linear in its parameters
