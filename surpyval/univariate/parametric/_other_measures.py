@@ -63,8 +63,9 @@ def data_have_one(
     dist: Any, surv_data: Any, how: str, offset: bool, fixed: "dict | None"
 ) -> bool:
     """Whether data are proven to have a best answer, and not a whole line of
-    them, by ``how``, ``"MPS"`` or
-    ``"MSE"``, before they are fitted.
+    them, by ``how``, ``"MPS"`` or ``"MSE"``, before they are fitted. Never
+    of data that the method refuses: this is asked before the fit's other
+    checks, whose refusals say what is wrong with those.
 
     Examples
     --------
@@ -76,10 +77,10 @@ def data_have_one(
     >>> data_have_one(sp.Weibull, data, "MPS", False, None)
     True
     """
+    if not _can_be_taken(dist, surv_data, how, offset):
+        return False
     x, c, n = surv_data.x, surv_data.c, surv_data.n
     if how == "MPS":
-        if np.any(np.asarray(c) == 2):
-            return False
         held = {dist.param_map.get(k): v for k, v in (fixed or {}).items()}
         if None in held or offset and fixed:
             return False
@@ -95,6 +96,32 @@ def data_have_one(
         return False
     points = plotted_points(x, c, n, surv_data.t)
     return bool(squares_proof.best_exists(dist, *points)[0])
+
+
+_FOR_EVER = "a unit is still running at an infinite age"
+
+
+def _can_be_taken(dist: Any, surv_data: Any, how: str, offset: bool) -> bool:
+    """Whether ``how``, ``"MPS"`` or ``"MSE"``, is for such data: no window
+    by ``"MSE"``; by ``"MPS"`` one window for every row, no range, and no
+    discrete law; and ages inside the support."""
+    ages = np.asarray(surv_data.x, dtype=float)
+    if how == "MSE":
+        if np.any(np.isfinite(surv_data.t)):
+            return False
+    elif (
+        dist.discrete
+        or np.any(np.asarray(surv_data.c) == 2)
+        or np.any(surv_data.tl != surv_data.tl[0])
+        or np.any(surv_data.tr != surv_data.tr[0])
+    ):
+        return False
+    if offset:
+        return bool(np.all(np.isfinite(ages)))
+    # (with parameters for its ends, those of a Uniform are nan here)
+    low, high = (float(end) for end in dist.support)
+    outside = (ages <= low) | (ages >= high) | ~np.isfinite(ages)
+    return not np.any(outside)
 
 
 # -- spacings ----------------------------------------------------------------
@@ -125,6 +152,8 @@ def spacings_exist(model: Any) -> Existence:
     if held is None:
         return Existence(None, "the model does not say what was held fixed")
     rows, window = _rows(model), (model.tl, model.tr)
+    if np.any(np.isinf(rows.right)):
+        return Existence(None, _FOR_EVER)
     offset = bool(model.offset)
     known, why = spacings_proof.best_exists(
         model.dist, rows, offset, held, window
@@ -168,8 +197,10 @@ def check_spacings(model: Any) -> MaximumCheck:
     if held is None or known.exists is False:
         return _said(*known)
     rows = _rows(model)
+    if np.any(np.isinf(rows.right)):
+        return _said(*known)
     exists_by, fit_by = _spacings_theorems(model, rows, held)
-    if not model.offset:
+    if not model.offset and len(held) < len(np.atleast_1d(model.params)):
         proof = spacings_proof.prove_in_window(
             model.dist, rows, model.params, (model.tl, model.tr), held
         )
@@ -180,6 +211,7 @@ def check_spacings(model: Any) -> MaximumCheck:
             return replace(said, theorem=fit_by, exists_theorem=exists_by)
         return _said(*known)
     if not _free_offset(model, held):
+        # (nor is there anything to prove with every parameter held)
         return _said(*known)
     params = _with_offset(model)
     found = offset_spacings.best_offset(model.dist, rows, params)
