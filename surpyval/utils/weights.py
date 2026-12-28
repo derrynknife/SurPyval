@@ -37,6 +37,12 @@ from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 #: variance may be poor.
 SMALL_EFFECTIVE_SIZE = 20
 
+#: The leverage above which a unit's failure is given the variance of its
+#: count, and not that of its residual, in the robust variance of a hazard:
+#: beyond a half the unit has more of a say in its own fitted hazard than all
+#: others at risk have together (``docs/proofs/aalen_weights.rst``).
+OWN_SAY = 0.5
+
 
 def check_weights(w: Any, k: int) -> npt.NDArray:
     """``w`` as a float array of ``k`` positive finite weights (a scalar
