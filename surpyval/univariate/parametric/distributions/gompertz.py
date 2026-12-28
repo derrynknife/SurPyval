@@ -71,7 +71,7 @@ defvjp(_z_exp_e1, lambda ans, z: lambda g: g * ((1.0 + 1.0 / z) * ans - 1.0))
 #: The shape times the first age at which the hazard is taken to be gone by
 #: then, and the likelihood to be level (``_from_a_hazard_soon_gone``).
 _GONE = -5.0
-#: How much higher, in nats, a peak has to be than where the first search ended:
+#: How much higher, in nats, a peak has to be than where the first search went:
 #: on its way to a limit, where the likelihood is level, a search that goes
 #: farther gains up to a millionth.
 _HIGHER = 1e-5
