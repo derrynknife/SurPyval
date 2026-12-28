@@ -1,0 +1,177 @@
+# Is there an exact answer for the joint models? A first look
+
+Model: a marker with a path linear in its own parameters `b ~ N(mu, D)`, read
+with normal noise; a life with the hazard `h0(t) exp(gamma'z + zeta w(t)'b)`.
+For `WeibullJointPH`, `w(t) = (1, t)`. `reduced.py`, `tried.py` and
+`curve_and_held.py` are the trials (they need jax; not part of the package).
+
+## 1. No formula in general
+
+Take the simplest case that is not one of those below: only the intercept
+varies, an Exponential life, no readings. An item's survival is
+
+    phi(x) = E exp(-x e^(sZ)),   Z standard normal,   x = lambda t,
+
+the Laplace transform of a lognormal variable. It has every derivative at 0
+from the right, `phi^(k)(0) = (-1)^k e^(k^2 s^2 / 2)`, so its Taylor series
+there has coefficients of the size `e^(k^2 s^2 / 2) / k!`. By a theorem of
+Maillet (1903) a power series that solves an algebraic differential equation
+has coefficients of at most `K (k!)^m` for some `K` and `m`. These grow faster
+than any such bound for `s > 0`. So `phi` solves no algebraic differential
+equation. Every function made of powers, exponentials, logs, `erf`, incomplete
+gammas, Bessel and hypergeometric functions with fixed parameters, by sums,
+products, quotients, composition and integration, solves one. So `phi` is none
+of them, as a function of `x`.
+
+What this does not say: that the maximum has no formula on some special data.
+Maillet's theorem is quoted from memory; check it before it goes on a page.
+
+**Cases that do come apart**
+
+| Case | What is left |
+|---|---|
+| No effect of the marker (`zeta = 0`) | A linear mixed model and a PH fit, apart. With all items read at the same ages the first has closed forms (where its `D` is positive), else a small search |
+| Nothing varies between items | A regression line, and a PH fit with a known covariate that changes with age |
+| Hazard on the slope of a line, or on the value with only the intercept varying | `H = e^(zeta b) J`, `J` known: the lognormal shared frailty with groups of one. One integral, `lognormal_log_integral` of the frailty models, with its nodes in closed form |
+| Exponential life | The integral over age is a formula; the one over the paths stays |
+
+Two other models have an exact likelihood (from memory, not checked): a hazard
+that *adds* the marker, `h0(t) + zeta w(t)'b` (all is normal, but the hazard
+can be negative), and a probit chance of failing in each period (normal
+distribution functions). They are other models, not this one solved.
+
+## 2. What is exact inside
+
+**The readings integrate out.** `b` given an item's readings is normal with
+mean and covariance in closed form. A failure's factor `exp(zeta w(T)'b)`
+moves the mean by `zeta V w(T)`, leaves the covariance, and gives a factor in
+closed form. What is left is `E exp(-H(T | b))` over that normal: a smooth
+function between 0 and 1. Its nodes are written down, not searched for.
+
+This holds for any path linear in the varying parameters (lines, splines,
+several markers), for the links on value, slope, area, weighted area and lag,
+for covariates and for failure modes that are known. It does not hold for
+paths that are not linear in them. For the accelerated model only the readings
+part does. Late entry and right truncation divide by an integral over the
+population's paths, which are wider spread: it needs more nodes (not tried).
+
+**Concave in most parameters.** Hold `zeta`, `D` and `sigma`. The log of an
+item's integrand is linear terms, less `int exp(a + (beta - 1) log s + gamma'z
++ zeta w(s)'b) ds`, less squares of `y - X b` and of `b - mu`: jointly concave
+in `b`, `mu`, the covariates' shifts, `gamma`, `beta` and the level `a` (of
+`h0 = exp(a) t^(beta-1)`). Integrating `b` out keeps that (Prekopa). So for
+failures and running units the likelihood has no second peak in all of these
+together. Outside are the effect, the three numbers of `D` and `sigma`: 5 of 9.
+Seen on 1,926 random points. (Not claimed for intervals, late entry or
+truncation.)
+
+**An EM step** has closed forms for `mu`, `D`, `sigma` and the level, given
+the nodes. Not needed: Newton below takes fewer steps.
+
+## 3. Newton
+
+With slopes and second slopes. The spreads are written `b1 = mu1 + l11 u1`,
+`b0 = mu0 + l01 u1 + l00 u0`: a spread of 0 and a correlation of 1 or -1 are
+then inside the range and the likelihood is smooth there. (By log spreads and
+`atanh` of the correlation, 1, 11 and 17 fits in 100 ran off to such an edge.)
+A bound solves "likelihood at its level, slopes in the others 0" (Venzon and
+Moolgavkar 1988); a bound of a function solves "its slopes a multiple of the
+likelihood's".
+
+Three samples of 40 items, 9 parameters, one thread:
+
+| | Here | Package |
+|---|---|---|
+| Fit | 8 to 10 evaluations, 15 to 17 ms | 0.2 to 0.3 s, the same to 6 decimals |
+| Both ends of `marker_effect` | 10 evaluations, 17 to 22 ms | 14 to 19 s, the same to 8 decimals |
+| Both ends of S(3) and S(6) (one sample) | 18 evaluations | 22 s, the same to 8 decimals |
+| `marker_effect`, a fit with correlation 1 | 10 evaluations | 103 s, the same to 8 decimals |
+
+An evaluation is the likelihood with all slopes and second slopes: 1.7 ms by
+compiled jax (compiling, some seconds, is not counted). The package has no jax:
+the second slopes would be written by hand, or be differences of slopes.
+
+100 samples each, 15 x 15 nodes:
+
+| Items, effect | Fits that ended | Both ends | Evaluations, median (most) |
+|---|---|---|---|
+| 40, 0.4 | 99 | 99 | 9 (12), 10 (10) |
+| 20, 0.4 | 100 | 99 | 9 (15), 10 (13) |
+| 40, 1.0 | 100 | 100 | 8 (44), 8 (16) |
+
+The fit counted as not ended is the package's fit too; its slopes were 2e-3 for
+the 1e-3 asked. The end not found (20 items, seed 1052, upper) is where the
+best `l00` reaches 0 on the way: Newton from the Wald end lost it. A walk along
+the profile is needed as a fallback. One start each: a second peak in the 5
+other parameters was not looked for.
+
+## 4. The nodes
+
+Error of the log-likelihood of 40 items, by nodes a side, written down as above
+(no search for the peak):
+
+| Effect, noise | 5 | 7 | 9 | 15 | 25 |
+|---|---|---|---|---|---|
+| 0.4, 0.3 | 3e-13 | 3e-13 | 3e-13 | 3e-13 | 3e-13 |
+| 1, 0.3 | 5e-10 | 5e-13 | 4e-13 | 4e-13 | 4e-13 |
+| 1, 1 | 7e-06 | 5e-08 | 1e-09 | 3e-13 | 3e-13 |
+| 3, 0.3 | 2e-02 | 1e-03 | 1e-04 | 3e-07 | 8e-11 |
+| 3, 1 | 2e-02 | 1e-02 | 3e-03 | 9e-05 | 5e-07 |
+
+So at an effect of 3 more nodes are needed, or the peak after all; two rules
+that agree say which.
+
+Nodes held at the estimate, 7 a side, at the 95% ends of three samples: the
+ends of the effect and of the shape are right to 5e-12. Those of the spreads
+are off by up to 2e-2 (15 a side: 2e-4). So holding is safe for the lifetime's
+parameters here, and not for the spreads. Written down, they need no holding:
+1e-12 at every end.
+
+## 5. In the package's own likelihood, numpy only
+
+The nodes written down are one linear solve with a function the package has
+(`_mode_objective` with the survival left out), so they can be put into its
+likelihood as it is (`in_package.py`). They are nodes for the same integral:
+the likelihood is the same, the error of the grid another. Against a finer grid
+(the conformance suite's data, 40 or 80 items; the worst of 5 points at 1 and 2
+standard errors):
+
+| Model | At the fit: today, written (7) | 1 se | 2 se | 2 se, written, more nodes |
+|---|---|---|---|---|
+| value | 1e-10, 4e-12 | 4e-09, 4e-10 | 9e-09, 3e-08 | 15: 6e-14 |
+| slope | 9e-07, 3e-06 | 3e-05, 2e-04 | 5e-04, 4e-03 | 15: 4e-05 |
+| area | 6e-14, 0 | 1e-13, 1e-13 | 2e-11, 5e-07 | 15: 1e-13 |
+| value and slope | 5e-11, 2e-11 | not read (a nan) | 9e-07, 6e-06 | 15: 2e-11 |
+| lag | 2e-11, 6e-12 | 8e-10, 3e-10 | 5e-08, 1e-06 | 15: 8e-13 |
+| diagonal | 7e-11, 4e-12 | 1e-08, 7e-09 | 1e-06, 9e-05 | 13: 1e-07 |
+| spline | 1e-10, 4e-12 | 2e-08, 8e-09 | 3e-06, 1e-03 | 13: 1e-07 |
+| AFT (readings alone) | 5e-11, 5e-11 | 7e-10, 1e-09 | 3e-10, 3e-10 | 13: 6e-14 |
+| late entry | 4e-08, 3e-08 | 1e-06, 5e-07 | 3e-04, 2e-04 | 13: 2e-06 |
+| intervals | 2e-10, 2e-10 | 5e-09, 8e-09 | 3e-08, 3e-08 | 13: 1e-10 |
+| two causes | 3e-09, 1e-09 | 2e-08, 2e-08 | 5e-08, **3e-01** | 13: 1e-05 |
+| AFT, two causes | 1e-09, 1e-09 | 9e-09, 2e-08 | 2e-09, 2e-09 | 13: 2e-13 |
+| two markers | 4e-11, 4e-12 | 5e-09, 2e-09 | 2e-08, 2e-05 | 9: 9e-07 |
+
+Near the fit as good as today's; further out sometimes far worse, so a check is
+needed. The package has one: how far the grid of 5 is from that of 7.
+
+**The nodes alone save little** (`swapped.py`: today's search, the nodes
+written down where 7 and 5 agree to 1e-4). `param_cb` and `cb`: value 40 to 18
+s, 18 to 12 s; two causes 101 to 103 s, 33 to 29 s. The ends agree to 4e-8. One
+likelihood and its slopes are 3 to 5 times quicker (two markers' slopes 1.8),
+but the rest of the search's time stays.
+
+**Newton is what saves** (`newton_in_package.py`): slopes by autograd with the
+nodes held, second slopes by differences of them.
+
+| `marker_effect`, both ends | Here | Today | Apart |
+|---|---|---|---|
+| value | 1.4 s | 34 s | 1e-8 |
+| AFT | 2.0 s | 54 s | 1e-11 |
+| two causes | 4.1 s | 119 s | 4e-8 |
+| spline | 8.2 s | 141 s | 1e-8 |
+| two markers | 37 s | 322 s | 1e-8 |
+
+Three ran at once, on 4 cores. 6 or 7 evaluations an end. The weighted area
+and late entry failed in this trial: Newton stepped to where there is no
+likelihood. It has no such guard, nor one for a fit on an edge.
