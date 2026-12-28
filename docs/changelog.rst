@@ -551,8 +551,10 @@ v0.37 (unreleased)
   failure population, and for the ``Distributional``, ``MixtureCure``,
   ``PromotionTimeCure``, proportional hazards and accelerated failure time regressions, on
   failures and units still running (units found failed as well without covariates), and for
-  regressions with late entry. Bounds on intervals, right-truncated data and frailty models
-  take the time they took, as do samples of more than 10,000 units (#2521).
+  regressions with late entry. With an offset or a limited share, bounds on units that
+  entered late take about two thirds of the time. Bounds on intervals, right-truncated data
+  and frailty models take the time they took, as do samples of more than 10,000 units
+  (#2521).
 - **Likelihood-ratio bounds of a GeneralizedF take less time.** For 30 units, 8 of them
   still running, the 95% bound on ``sf`` at one time took 9.9 minutes and takes 7.4, and the
   one on ``mu`` took 4.8 and takes 4.0, with the same ends (#2520).
