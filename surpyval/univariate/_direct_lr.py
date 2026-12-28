@@ -124,6 +124,9 @@ def _logistic_above(z: Array) -> tuple:
     return -np.logaddexp(0, z), -F, F * expit(-z)
 
 
+_logistic_below = _mirrored(_logistic_above)
+
+
 def _powers_of(first: Array, after: Callable[[list, int], Array]) -> list:
     """The numbers of the powers of ``t`` in a function that is ``first`` at
     ``t = 0`` and whose slope has ``after(numbers so far, m)`` at the power
@@ -222,7 +225,7 @@ _NORMAL = _Law(
 _LOGISTIC = _Law(
     _logistic_known,
     _logistic_above,
-    _mirrored(_logistic_above),
+    _logistic_below,
     logit,
     (
         _logistic_known_series,
@@ -304,6 +307,16 @@ class Units(NamedTuple):
     n: Array
 
 
+class Shares(NamedTuple):
+    """The units of a share that failed at once: the rows of its log odds in
+    the unknowns after ``(b, a)``, and how many there were at each that did and
+    that did not."""
+
+    rows: Array
+    did: Array
+    did_not: Array
+
+
 class _Set(NamedTuple):
     """The planes round the members within ``depth`` of the top:
     ``slopes . x <= ends`` for each of them (Lemma 2 of the page), with the
@@ -351,6 +364,7 @@ class Region:
         below: Units,
         between: Units,
         width: Array,
+        shares: Shares | None = None,
     ) -> None:
         self.law, self.width = law, width
         kinds = (known, above, below, between)
@@ -361,11 +375,20 @@ class Region:
         self.failed = float(np.sum(known.n))
         middle = y.copy()
         middle[self.cuts[3] :] += 0.5 * width
+        self.shares = shares is not None
         self.y_mid = float(np.average(middle, weights=self.n))
         self.Z_mid = np.average(Z, axis=0, weights=self.n)
         self.rows = np.column_stack(
             [y - self.y_mid, np.ones(len(y)), Z - self.Z_mid]
         )
+        if shares is not None:
+            # (their log odds have no time in them, and no middle of it)
+            each = np.pad(shares.rows, ((0, 0), (2, 0)))
+            self.rows = np.vstack([self.rows, each, each])
+            self.n = np.concatenate([self.n, shares.did, shares.did_not])
+        more = 0 if shares is None else len(shares.rows)
+        end = self.cuts[4]
+        self.cuts = np.append(self.cuts, [end + more, end + 2 * more])
         self.p = self.rows.shape[1]
         self.looks = 0
         self._near: list[_NearTop | None] = []
@@ -462,7 +485,9 @@ class Region:
                     law.known(z[: c[1]])[0],
                     law.above(z[c[1] : c[2]])[0],
                     law.below(z[c[2] : c[3]])[0],
-                    _between(law, z[c[3] :], self.b * self.width)[0],
+                    _between(law, z[c[3] : c[4]], self.b * self.width)[0],
+                    _logistic_below(z[c[4] : c[5]])[0],
+                    _logistic_above(z[c[5] :])[0],
                 ]
             )
 
@@ -494,7 +519,11 @@ class Region:
                 if c[i + 1] > c[i]:
                     log[:, at], first[:, at], bend[:, at] = of(z[:, at])
             in_width, own = np.zeros(K), np.zeros(K)
-            late, ranges = slice(c[3], None), len(self.width) > 0
+            if self.shares:
+                for i, of in ((4, _logistic_below), (5, _logistic_above)):
+                    at = slice(c[i], c[i + 1])
+                    log[:, at], first[:, at], bend[:, at] = of(z[:, at])
+            late, ranges = slice(c[3], c[4]), len(self.width) > 0
             if ranges:
                 w = self.width
                 (
@@ -632,6 +661,28 @@ class Region:
         return self._climb(
             depth, lambda X: np.sum(V * X, axis=-1), lambda X: V
         )
+
+    def furthest_places(
+        self, depth: float, V: Array
+    ) -> tuple[_Ends, Array] | None:
+        """``furthest``, and a member at each end."""
+        about = self.within(depth)
+        if about is None:
+            return None
+        with np.errstate(all="ignore"):
+            size = np.sqrt(np.sum(V * V, axis=-1))
+            ends, X = self._steps(
+                about,
+                np.sqrt(2.0 * depth) * V / size[:, None],
+                np.zeros(len(V)),
+                lambda X: np.sum(V * X, axis=-1),
+                lambda X: V,
+                None,
+                self.look,
+            )
+            value = self.look(X, False)[0]
+            back = np.minimum(1.0, depth / np.maximum(-value, 1e-300))
+        return ends, X * back[:, None]
 
     def furthest_time(
         self, depth: float, V: Array, over: Array, way: float
@@ -899,7 +950,8 @@ class _Parameter(NamedTuple):
     """How a parameter is read from ``(b, a, g)``: ``b`` itself, one over it
     (``"scale"``), or ``-row . (a, g) / b`` (``"time"``), which is the log of
     the parameter where ``logged``; or, where ``row`` stands alone
-    (``"rate"``), ``row . (a, g)``."""
+    (``"rate"``), ``row . (a, g)``, which are the log odds of the parameter
+    where it is a ``"share"``."""
 
     kind: str
     row: Array | None = None
@@ -1042,9 +1094,11 @@ class Direct(NamedTuple):
         if how.kind == "time":
             assert how.row is not None
             found = self._times(np.zeros(1), how.row[None, :], crit, want)
-        elif how.kind == "rate":
+        elif how.kind in ("rate", "share"):
             assert how.row is not None
             found = self._straight(np.zeros(1), how.row[None], crit, want)
+            if found is not None and how.kind == "share":
+                found = expit(found[0]), expit(found[1])
         else:
             turned = how.kind == "scale"
             found = self._straight(
@@ -1097,6 +1151,7 @@ def _region(
     logged: bool,
     data: Any,
     rows_at: Callable[[Array], tuple[Array, Array]],
+    shares: Shares | None = None,
 ) -> Region | None:
     """The region of ``data`` (a ``SurpyvalData``), ``None`` where the page
     says nothing of it: units that are only known to have come late or not at
@@ -1140,7 +1195,7 @@ def _region(
     counted = all(np.all(each.n > 0) for each in kinds)
     if not (finite and counted and np.all(width > 0)):
         return None
-    return Region(law, *kinds, width)
+    return Region(law, *kinds, width, shares)
 
 
 def _direct(
@@ -1152,12 +1207,13 @@ def _direct(
     parameters: dict[str, _Parameter],
     theta_of: Callable[[Array], Array],
     params_of: Callable[[Array], Array],
+    shares: Shares | None = None,
 ) -> Direct | None:
     """The bounds of a fit at ``params``, ``theta_of`` them ``(b, a, g)``;
     ``None`` where it is not at the top, or where ``neg_ll``, the model's own
     likelihood, is not the page's."""
     law, logged = _LAWS[family_of(dist)]
-    region = _region(law, logged, data, rows_at)
+    region = _region(law, logged, data, rows_at, shares)
     if region is None:
         return None
     with np.errstate(all="ignore"):
@@ -1226,7 +1282,7 @@ def for_model(model: Any, neg_ll: Callable[[Array], float]) -> Direct | None:
     )
 
 
-def for_regression(search: Any) -> Direct | None:
+def for_regression(search: Any) -> Any:
     """The bounds of a fitted regression, or ``None`` where they are the
     searches'. ``search`` is its ``RegressionLikelihoodRatio``, whose
     parameters, centred covariates and likelihood they are of."""
@@ -1238,6 +1294,10 @@ def for_regression(search: Any) -> Direct | None:
     )
 
     model, dist, data = search.fitted, search.dist, search.surv_data
+    if getattr(dist, "latency", None) is not None:
+        from surpyval.univariate._direct_zeros import zeros_of_regression
+
+        return zeros_of_regression(search)
     family = family_of(dist)
     if family not in _LAWS or getattr(model, "penalty", None) is not None:
         return None

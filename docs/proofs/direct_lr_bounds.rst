@@ -3,9 +3,9 @@
 Likelihood-Ratio Bounds Without a Search
 ========================================
 
-*In plain words.* A likelihood-ratio bound is the furthest that a quantity goes among the members of a family that fit nearly as well as the best one. For the Weibull, the Gumbel, the GumbelLEV, the Normal, the LogNormal, the Logistic and the LogLogistic, for their accelerated regressions, for the proportional hazards of the Weibull and the Gumbel and for the proportional odds of the LogLogistic and the Logistic, those members are a convex set in the right unknowns, so in one piece; and where a unit is known to have failed at a time, or between two, the set has an end in every direction (Theorem 1). The standard value at a time is linear there, and the survival function falls with it. So its bound is where a convex set ends in one direction. From any place near that end, one line of arithmetic says how far beyond it anything in the set can be (Theorem 2). A quantile, or the location itself, is a ratio of two linear quantities, and the same line serves (Theorem 3). A bound is returned only where that distance was worked out and is small; how the place was found does not matter.
+*In plain words.* A likelihood-ratio bound is the furthest that a quantity goes among the members of a family that fit nearly as well as the best one. For the Weibull, the Gumbel, the GumbelLEV, the Normal, the LogNormal, the Logistic and the LogLogistic, for their regressions with an accelerated life, for the accelerated failure time of the Weibull, the LogNormal and the LogLogistic, for the proportional hazards of the Weibull and the Gumbel and for the proportional odds of the LogLogistic and the Logistic, those members are a convex set in the right unknowns, so in one piece; and where a unit is known to have failed at a time, or between two, the set has an end in every direction (Theorem 1). The standard value at a time is linear there, and the survival function falls with it. So its bound is where a convex set ends in one direction. From any place near that end, one line of arithmetic says how far beyond it anything in the set can be (Theorem 2). A quantile, or the location itself, is a ratio of two linear quantities, and the same line serves (Theorem 3). With a share of units that failed at once (zeros) the survival function goes by two such quantities, and its bounds are the ends of a convex figure in a plane, which is fenced in (Theorem 4). A bound is returned only where that distance was worked out and is small; how the place was found does not matter.
 
-No unit has a truncation here, no parameter is held and no coefficient has limits. Left to the searches are so: fits with a late entry or a window, with a parameter held or limits on coefficients, with an offset, a limited share or zeros; data of which no unit is known to have failed at a time or between two; and densities, hazards and means, which are no ratio of two linear quantities.
+No unit has a truncation here, no parameter is held and no coefficient has limits. Left to the searches are so: fits with a late entry or a window, with a parameter held or limits on coefficients, with a penalty, a known hazard ratio, an offset or a limited share; fits that are not by maximum likelihood; regressions in which :math:`\eta` is not linear in the unknowns, such as an accelerated failure time of a family on the whole line, or a life model that is not linear or is the user's own; data of which no unit is known to have failed at a time or between two; zeros beside a unit of which it is not known whether it failed at 0, with none or nothing but zeros, or with covariates on the spread; densities, hazards and means; and any bound for which the number of Theorem 2, 3 or 4 was not small.
 
 *What is known already.* That these log-likelihoods are concave: Pratt (1981) and Burridge (1981), from the theorem of Prékopa (1973), quoted here, that an integral of a log-concave function is log-concave. That a bound is the solution of the equations for a constrained extreme, to which Newton's steps go: Venzon and Moolgavkar (1988). That a multiplier bounds a constrained extreme from the far side is weak duality (Boyd and Vandenberghe 2004, 5.2), and that a ratio is maximised by a run of linear problems is Dinkelbach's (1967). Here they are put together, with a bound on what is left that needs nothing of a family but that its density is log-concave.
 
@@ -75,6 +75,47 @@ So the end in the direction :math:`v` is between :math:`v \cdot s x` and the num
 *Proof.* For a member :math:`\theta'` with :math:`b'` and :math:`Y'`, :math:`q = Y' b' + m \cdot \theta'`. So :math:`b' (Y' - Y_0) = q - Y_0 b' - m \cdot \theta'`, which is 0 at :math:`x_0` and so is :math:`v \cdot (x' - x_0) \le G`. If :math:`Y' > Y_0`, divide by :math:`b' \ge b_0`. :math:`\blacksquare`
 
 The least :math:`Y` is the greatest :math:`- Y`, with :math:`- q` and :math:`- m`. :math:`G` is from Theorem 2, and so is :math:`b_0`, once for each level, from the direction in which :math:`b` falls. Where that comes out at 0 or below, nothing is shown of any ratio, and the search has it. The times of the shares, the location and the coefficients of an accelerated regression are such ratios (:math:`q = 0` but for the first), and the scale of a Weibull is the exponential of one.
+
+A share that failed at once
+---------------------------
+
+Some units failed at the time 0, a share :math:`f_0` of all, and the others have lives with one of the laws above, on the log of the time. The share can have covariates :math:`w`, with coefficients of its own: :math:`l = c + h'w` is the log of the odds of having failed at 0. Of each unit it is known whether it did: no unit is only known to have failed by a time, and no range begins at 0. The covariates act on the lives through :math:`g` as before, and on nothing else.
+
+A unit that failed at 0 adds :math:`\log F(l)` to the log-likelihood, :math:`F(l) = 1 / (1 + e^{-l})`. Any other adds :math:`\log (1 - F(l))` and, for what is known of its life, one of the terms of the list above. So
+
+.. math:: \ell(\theta, c, h) = \ell_1(c, h) + \ell_2(\theta) ,
+
+and both are concave, :math:`\ell_1` as :math:`\log F(l)` and :math:`\log(1 - F(l))` are concave in :math:`l`. Where :math:`\ell` has a highest point with second slopes that are negative definite, and one of the lives ended at a known time or between two, Theorem 1 holds as it stands, for the set R of the members :math:`(\theta, c, h)`: the terms of :math:`\ell_1` are at most 0. Lemma 2 and Theorems 2 and 3 are of any concave function. So the bounds on the parameters of the lives, on :math:`c` and with it on :math:`f_0`, and on :math:`h` are had as above.
+
+The survival function at :math:`t > 0` is :math:`(1 - f_0) S_0(\eta)`, and with :math:`H_0 = - \log S_0`
+
+.. math:: - \log S = f(l, \eta) = \log (1 + e^l) + H_0(\eta) .
+
+Let :math:`K` be the set of the pairs :math:`(l, \eta)` of the members, at the covariates and the time asked for. It is the image of the convex, closed and bounded R under a linear map with a constant added, and so convex, closed and bounded. (At :math:`t = 0` only :math:`l` is left.)
+
+**Lemma 3.** *f rises with each of l and* :math:`\eta` *and is convex.*
+
+*Proof.* :math:`\log(1 + e^l)` has the slope :math:`F(l) > 0`, which rises. :math:`S_0` falls, and it is log-concave by the theorem of Prékopa, as in Lemma 1. :math:`\blacksquare`
+
+For a direction :math:`u = (\cos \phi, \sin \phi)` let :math:`k(u)` be a number that :math:`u \cdot q` is not above for any :math:`q` in :math:`K`; Theorem 2 gives one, and a place of :math:`K` with it.
+
+**Theorem 4.** (a) *Let* :math:`0 = \phi_0 < \dots < \phi_m = \pi / 2`, *and let* :math:`v_i` *be where the lines* :math:`u_i \cdot q = k(u_i)` *and* :math:`u_{i + 1} \cdot q = k(u_{i + 1})` *meet. Then* :math:`f(q) \le \max_i f(v_i)` *for all q in K.*
+
+(b) *Let p be in K, with the slope* :math:`\nabla f(p) = s u'`, :math:`s > 0`, :math:`|u'| = 1`. *Then for all q in K and every direction u*
+
+.. math:: f(q) \ge f(p) - s \left( k(-u) + u \cdot p + \max_{q' \in K} (u - u') \cdot (q' - p) \right) .
+
+*Proof.* (a) Take :math:`q` in :math:`K`. All :math:`u_i \cdot q \le k(u_i)`. As every :math:`u_i` has no number below 0, there is a :math:`q^+` with both numbers at least those of :math:`q` for which all of these hold still and one is an equality: go from :math:`q` along :math:`(1, 1)` until the first is met. Let it be that of :math:`i`. On the line :math:`u_i \cdot q = k(u_i)`, for :math:`0 < i < m`, the number :math:`u_{i - 1} \cdot q` rises in one of its two ways, and :math:`u_{i + 1} \cdot q` in the other, as :math:`u_i` is between the two. It is :math:`v_{i - 1}` where the first reaches :math:`k(u_{i - 1})`, and :math:`v_i` where the second reaches :math:`k(u_{i + 1})`. At :math:`q^+` neither is passed. So :math:`q^+` is between :math:`v_{i - 1}` and :math:`v_i`, and as :math:`f` is convex, :math:`f(q^+) \le \max(f(v_{i - 1}), f(v_i))`. If :math:`i = 0`, the line is that of a constant first number, and :math:`q^+` is not above :math:`v_0` in the second; if :math:`i = m`, the same with the numbers changed about. :math:`f` rises with both, so :math:`f(q) \le f(q^+)`, and in these two cases at most :math:`f(v_0)` or :math:`f(v_{m - 1})`.
+
+(b) A convex function is above its tangents: :math:`f(q) \ge f(p) + s u' \cdot (q - p)`, and :math:`u' \cdot (q - p) = u \cdot (q - p) - (u - u') \cdot (q - p) \ge - k(-u) - u \cdot p - \max_{q'} (u - u') \cdot (q' - p)`. :math:`\blacksquare`
+
+*The greatest* :math:`f` is so between that at the best place found and that at the highest of the corners. Directions are added where a corner is above the best place, and near the end's own, until the two are next to each other: the corner of two directions that are :math:`\delta` apart is off the figure by about :math:`\delta^2`. *The least* is where the direction in which the place was found is that of the slope of :math:`f` there: in (b) :math:`u = u'` and :math:`k(-u) = - u \cdot p`. The direction is found by halving. What is left of :math:`u - u'` is taken times the size of the region, no member being further from the top than :math:`\varrho`. The ends of :math:`S`, :math:`F` and :math:`H` follow.
+
+**Corollary.** *The time* :math:`q` *by which the share p has failed, 0 where* :math:`f_0 \ge p`, *is at most v at every member if and only if the least* :math:`f` *at v is at least* :math:`- \log(1 - p)`, *and at least v > 0 at every member if and only if the greatest* :math:`f` *at each time before v is at most that.*
+
+*Proof.* At a member :math:`f` is continuous in the time and rises with it from :math:`- \log(1 - f_0)` on, without a bound. :math:`q \le v` if and only if :math:`f` at :math:`v` is at least :math:`- \log(1 - p)`; and :math:`q \ge v` if and only if it is at most that at each time before. :math:`\blacksquare`
+
+So a quantile's end is a root in the time. It is given where (a) or (b) shows, next to it on either side, that it lies between. *The mean* :math:`(1 - f_0) \mu` is not had in this way: at the greatest and the least of it nothing here says that no other end is further, and the searches have it.
 
 What the code does
 ------------------
