@@ -517,8 +517,12 @@ v0.37 (unreleased)
   credible intervals): the equations of its draws are solved together. The numbers do not
   change, but for rounding (#2520).
 - **Likelihood-ratio bounds of panel models with constant intensities**
-  (``PanelMultiState``, ``PanelMultiStateRegression``) take 0.7 to 0.8 of the time. The
-  bounds do not change, but for rounding (#2521).
+  (``PanelMultiState``, ``PanelMultiStateRegression``) are 1.2 to 1.4 times faster on small
+  data, and two to three times with some thousand visits. The bounds do not change, but for
+  rounding (#2521).
+- **The bounds of competing risks with causes on counts** (a ``Geometric``, a ``Poisson``)
+  and the fit of ``pooled_rate(method="MLE")`` are several times faster where they were
+  slowest. The numbers are the same to about ten digits (#2520).
 - **A Gompertz can have two peaks, and a fit that stopped on the lower one goes on to the
   higher**, where a best fit is known to exist. ``Gompertz.fit([0.8, 0.98, 1.09, 1.28, 1.96,
   5.64], c=[0, -1, 1, 1, 1, -1], n=[1, 37, 3, 30, 57, 14])`` gave a shape of -0.094 and a
