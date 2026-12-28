@@ -3784,7 +3784,7 @@ class MixtureModel(
                 "stores only the parameters and weights)."
             )
 
-    def get_plot_data(self, heuristic: str = "Nelson-Aalen") -> Any:
+    def get_plot_data(self, heuristic: str = "Fleming-Harrington") -> Any:
         """The plotting positions and fitted curve that :meth:`plot`
         draws, computed from the fitted data with ``heuristic``.
 
@@ -3807,7 +3807,7 @@ class MixtureModel(
 
     def plot(
         self,
-        heuristic: str = "Nelson-Aalen",
+        heuristic: str = "Fleming-Harrington",
         ax: Any = None,
         show_censored: bool = False,
         color: Any = None,
@@ -3829,7 +3829,7 @@ class MixtureModel(
             'Tukey', 'DPW', 'Fleming-Harrington', 'Kaplan-Meier',\
             'Nelson-Aalen', 'Filliben', 'Larsen', 'Turnbull'}, optional
             The method that the plotting point on the probability plot will
-            be calculated.
+            be calculated. Default is "Fleming-Harrington".
 
         ax: matplotlib.axes.Axes, optional
             The axis onto which the plot will be created. Optional, if not

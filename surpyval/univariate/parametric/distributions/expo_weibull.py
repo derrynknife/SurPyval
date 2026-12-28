@@ -549,11 +549,14 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
         log_x = np.log(x)
         log_x[np.isnan(log_x)] = 0
         with starting_point():
-            gumb = para.Gumbel.fit(log_x, c, n, how="MLE" if refine else "MPP")
+            # (named: the start of the search, whatever the plots' default)
+            points = {"how": "MPP", "heuristic": "Nelson-Aalen"}
+            how = {"how": "MLE"} if refine else points
+            gumb = para.Gumbel.fit(log_x, c, n, **how)
             # ``res`` is the optimiser result, present only on an MLE
             # fit -- which is the only branch that sets refine.
             if refine and not gumb.res.success:
-                gumb = para.Gumbel.fit(log_x, c, n, how="MPP")
+                gumb = para.Gumbel.fit(log_x, c, n, **points)
         mu, sigma = gumb.params
         alpha, beta = np.exp(mu), 1.0 / sigma
         if np.isinf(alpha) | np.isnan(alpha):

@@ -7808,7 +7808,7 @@ class Parametric(
 
     def get_plot_data(
         self,
-        heuristic: str = "Nelson-Aalen",
+        heuristic: str = "Fleming-Harrington",
         alpha_ci: float = 0.05,
         method: str = "wald",
     ) -> dict:
@@ -7825,7 +7825,9 @@ class Parametric(
             'Tukey', 'DPW', 'Fleming-Harrington', 'Kaplan-Meier',\
             'Nelson-Aalen', 'Filliben', 'Larsen', 'Turnbull'}, optional
             The method that the plotting point on the probability plot will
-            be calculated. Default is "Nelson-Aalen".
+            be calculated. Default is "Fleming-Harrington", as of
+            :meth:`fit`; for the points a model fitted with another
+            heuristic was fitted to, name that heuristic.
 
         alpha_ci : float, optional
             The level of significance at which the confidence bounds, if
@@ -7906,7 +7908,7 @@ class Parametric(
 
     def plot(
         self,
-        heuristic: str = "Nelson-Aalen",
+        heuristic: str = "Fleming-Harrington",
         plot_bounds: bool = True,
         alpha_ci: float = 0.05,
         ax: Axes | None = None,
@@ -7941,7 +7943,9 @@ class Parametric(
             'Tukey', 'DPW', 'Fleming-Harrington', 'Kaplan-Meier',\
             'Nelson-Aalen', 'Filliben', 'Larsen', 'Turnbull'}, optional
             The method that the plotting point on the probability plot will
-            be calculated.
+            be calculated. Default is "Fleming-Harrington", as of
+            :meth:`fit`. To see the points that a model fitted with another
+            heuristic was fitted to, name that heuristic here too.
 
         plot_bounds : Boolean, optional
             A Boolean value to indicate whether you want the probability

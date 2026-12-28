@@ -232,6 +232,9 @@ def _method_options(model: Any) -> dict:
     out["how"] = how
     if how == "MPP":
         info = getattr(model, "fitting_info", None) or {}
+        # (a model that does not say, saved by an old version, was fitted to
+        # the default of its time)
+        out["heuristic"] = "Nelson-Aalen"
         for key in ("heuristic", "rr", "on_d_is_0", "turnbull_estimator"):
             if key in info:
                 out[key] = info[key]
