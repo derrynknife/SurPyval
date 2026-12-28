@@ -128,8 +128,8 @@ def test_the_likelihood_ratio_bound_starts_from_the_best_peak():
 
 
 def test_seven_scales_are_proven():
-    searched = surv.Weibull.fit(**seven_scales())
-    assert searched.maximum == "unverified"
+    # (How near the search comes hangs on the processor: within the digits
+    # that its own proof asks for, or 2e-6 of the log-likelihood off)
     model = surv.Weibull.fit(**seven_scales(), solve=True)
     assert model.maximum == "verified"
     assert model.params[1] == pytest.approx(28160013.0, rel=1e-6)
@@ -335,6 +335,19 @@ def test_at_the_limit_of_its_work_it_says_how_far_it_came(monkeypatch):
     monkeypatch.setattr(
         peaks, "solve", lambda dist, data: real(dist, data, most=3000.0)
     )
+    # A search with a proof would count for more, and on some processors it
+    # comes near enough to have one
+    the_higher = _solve._the_higher
+
+    def without_its_proof(results, plain):
+        def searched():
+            model = plain()
+            model.maximum = "unverified"
+            return model
+
+        return the_higher(results, searched)
+
+    monkeypatch.setattr(_solve, "_the_higher", without_its_proof)
     with pytest.warns(UserWarning, match="not proven to be the best of all"):
         model = surv.Weibull.fit(**seven_scales(), solve=True)
     assert model.maximum == "not proven" and model.maximum_gap is None

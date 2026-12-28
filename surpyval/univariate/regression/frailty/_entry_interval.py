@@ -49,7 +49,7 @@ from scipy.optimize import minimize
 
 from surpyval.utils.no_maximum import warn_no_maximum
 
-from ..proportional_hazards.proportional_hazards_fitter import _log_baseline
+from ..proportional_hazards.proportional_hazards_fitter import log_baseline
 from ._interval_integral import DENSITY_FAMILIES, interval_log_integral
 
 #: The cumulative hazard at entry of a group's units, on average and for a
@@ -104,7 +104,7 @@ def log_hazard(dist: Any, x: npt.NDArray, params: Any, xp: Any) -> Any:
     first is past it at a scale of 1e-311, where the hazard was 7e7. Taken as
     it came out, the likelihood was infinite, and the search ended there. The
     log is then found from the logs, where the law has them
-    (``_log_baseline``); where not it is nan, no value, so that no search ends
+    (``log_baseline``); where not it is nan, no value, so that no search ends
     there. An infinite hazard at the first age the law allows
     (a Weibull's of a shape below 1 at the age 0) is what it is, and stays.
     """
@@ -118,7 +118,7 @@ def log_hazard(dist: Any, x: npt.NDArray, params: Any, xp: Any) -> Any:
     # (the others from a call of their own: the slopes of an infinite hazard
     # would be nan in theirs)
     of_rest = xp.log(dist.hf(x[rest], *params)) if rest.any() else np.zeros(1)
-    logs = _log_baseline(dist, params, True)
+    logs = log_baseline(dist, params, True)
     of_lost = np.full(1, np.nan) if logs is None else logs(x[lost])
     at = np.where(lost, np.cumsum(lost), np.cumsum(rest)) - 1
     at = np.maximum(at, 0)
