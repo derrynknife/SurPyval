@@ -2288,6 +2288,7 @@ def judge_search(
     one_sided: "tuple[int, ...]" = (),
     baseline: "list[tuple[int, str]] | tuple" = (),
     walk: bool = True,
+    known: "dict | None" = None,
 ) -> SearchVerdict:
     """What the optimiser's answer ``res`` for the objective ``fun``, from
     ``start``, is (principles 12 and 13), without a word: a likelihood with
@@ -2321,7 +2322,8 @@ def judge_search(
     what is left to gain, with the derivatives that overflow there taken by
     differences. An answer verified here is taken the rest of the way to the
     maximum, to 1e-9 nats (1e-11 an observation), by Newton's method
-    (:func:`newton_finish`, #746).
+    (:func:`newton_finish`, #746). ``known`` keeps what was found to run off at
+    each point, for a caller that asks of the same one again.
 
     Where the baseline runs off, a coefficient is named with it only if the
     likelihood needs it to (:func:`_only_needed`)."""
@@ -2337,6 +2339,7 @@ def judge_search(
         one_sided,
         baseline,
         walk,
+        known,
     )
     return _only_needed(fun, verdict, coefs, start, n_obs, floor)
 
@@ -2452,6 +2455,7 @@ def _judged(
     one_sided: "tuple[int, ...]" = (),
     baseline: "list[tuple[int, str]] | tuple" = (),
     walk: bool = True,
+    known: "dict | None" = None,
 ) -> SearchVerdict:
     """:func:`judge_search`, with all that seems to run off."""
     if not (np.isfinite(res.fun) and np.all(np.isfinite(res.x))):
@@ -2460,6 +2464,7 @@ def _judged(
     positions = [pos for pos, _ in coefs] + [pos for pos, _ in baseline]
     unit = np.broadcast_to(np.asarray(floor, dtype=float), np.shape(res.x))
 
+    known = {} if known is None else known
     # What seemed to run off from where a search stopped on its way up,
     # which says nothing of what is ahead (``at_rest``): the point, the
     # positions, and the names
@@ -2472,9 +2477,15 @@ def _judged(
         )
 
     def running_off(res: Any, derivatives: Any) -> "SearchVerdict | None":
-        runaway = runaways_in_units(
-            fun, res.x, positions, start, derivatives, floor, one_sided
+        asked = [res.x, start, *(derivatives or ())]
+        point = tuple(
+            None if v is None else np.asarray(v).tobytes() for v in asked
         )
+        if point not in known:
+            known[point] = runaways_in_units(
+                fun, res.x, positions, start, derivatives, floor, one_sided
+            )
+        runaway = known[point]
         if not runaway:
             return None
         numbers = [coefs[k][1] for k in runaway if k < len(coefs)]
@@ -5259,6 +5270,8 @@ def fit_log_linear(
                 floor,
             )
 
+        ran_off: dict = {}
+
         def judged(
             res: Any, start: npt.NDArray, walk: bool = not ridge
         ) -> SearchVerdict:
@@ -5275,6 +5288,7 @@ def fit_log_linear(
                 baseline=free_baseline(fitter, fixed),
                 # (it takes seconds so far from the data: once, at the end)
                 walk=walk,
+                known=ran_off,
             )
 
         began = np.asarray(inv_trans(const(init_t)), dtype=float)

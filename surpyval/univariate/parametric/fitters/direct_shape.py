@@ -598,7 +598,16 @@ def solve(dist: Any, data: Any) -> "Solved | None":
     >>> solve(Gompertz, data).params.round(3).tolist()
     [0.206, 0.059]
     """
+    if _weighs_apart(data):
+        return None
     return _solved(dist, *_given(data))
+
+
+def _weighs_apart(data: Any) -> bool:
+    """Whether the units have weights ``w`` that are not all the same: such
+    fits are searched for, as only the counts are looked at here."""
+    w = getattr(data, "w", None)
+    return w is not None and bool(np.ptp(np.asarray(w, dtype=float)) > 0)
 
 
 def _given(data: Any) -> tuple:
@@ -627,6 +636,8 @@ def solve_with_zeros(dist: Any, data: Any) -> "Solved | None":
     >>> solve_with_zeros(Weibull, data).params.round(3).tolist()
     [7.71, 2.263, 0.2]
     """
+    if _weighs_apart(data):
+        return None
     x, c, n, t = _given(data)
     name = family_of(dist)
     of = _CLIMBED.get(name) or _FAMILIES.get(name, ("", ""))[1]

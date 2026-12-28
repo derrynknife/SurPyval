@@ -182,6 +182,18 @@ def _lean_log_likelihood(dist: Any, lean: tuple, theta: Any) -> Any:
 _lean_ll_gradient = grad(_lean_log_likelihood, 2)
 
 
+def neg_ll_at_50_digits(dist: Any, data: Any) -> Callable[..., Any] | None:
+    """``precision.parametric_neg_ll``, or ``None`` for a family that has its
+    functions at 50 digits used on other data than these
+    (``family._lr_at_50_digits``)."""
+    from surpyval._likelihood_ratio.precision import parametric_neg_ll
+
+    asks = getattr(dist, "_lr_at_50_digits", None)
+    if asks is not None and not asks(data):
+        return None
+    return parametric_neg_ll(dist, data)
+
+
 class ParametricProblem(LikelihoodProblem):
     """The likelihood a plain :class:`Parametric` model's searches move
     over (``LikelihoodProblem``): the distribution's, on the model's data,
@@ -230,12 +242,10 @@ class ParametricProblem(LikelihoodProblem):
 
     def mp_neg_ll(self) -> Callable[[list], Any] | None:
         """The distribution's likelihood of the model's data at 50 digits
-        (``precision.parametric_neg_ll``), at the model's offset, where
+        (``neg_ll_at_50_digits``), at the model's offset, where
         the family gives its functions at 50 digits and the model has no
         zero inflation, limited failure proportion or hazard ratio (whose
         fitted parameters' own searches are ``ExtendedProblem``'s)."""
-        from surpyval._likelihood_ratio.precision import parametric_neg_ll
-
         m = self.model
         if (
             np.any(np.asarray(getattr(m, "hr", 1.0)) != 1.0)
@@ -243,7 +253,7 @@ class ParametricProblem(LikelihoodProblem):
             or float(m.lfp_p) != 1.0
         ):
             return None
-        base = parametric_neg_ll(m.dist, m.surv_data)
+        base = neg_ll_at_50_digits(m.dist, m.surv_data)
         if base is None:
             return None
         shift = float(m.gamma)

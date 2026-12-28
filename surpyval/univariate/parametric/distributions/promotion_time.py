@@ -20,6 +20,8 @@ from surpyval.utils.no_maximum import warn_unverified
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
+from ._mp_limits import mp_exp, mp_log_value
+
 #: The distributions F0 it takes: continuous lifetimes on the positive
 #: half-line that everyone reaches. The Exponential is left out because the
 #: result is a Gompertz (see :func:`PromotionTime`).
@@ -34,6 +36,18 @@ _TAKES = (
     "GeneralizedGamma",
     "ExpoWeibull",
 )
+
+#: Those whose likelihood-ratio searches use the likelihood at 50 digits on
+#: data with late entry: it finds bounds that were given as open. With a
+#: LogNormal or an ExpoWeibull it found none, at up to 7 times the time, and
+#: the others have no functions at 50 digits.
+_AT_50_DIGITS = ("Weibull", "Gamma")
+
+#: The most looks that one end of a likelihood-ratio interval may take for it:
+#: at the likelihood far from the estimate, and at the one at 50 digits. The
+#: ends it finds took up to 6,832 and 400 on some 40 data sets; those of an
+#: end that is infinite either way went past 160,000.
+LR_FAR_LOOKS = (15_000, 1_500)
 
 #: The shares that fail that a search may start from.
 _START = (0.02, 0.98)
@@ -50,6 +64,7 @@ class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
     """
 
     _counted_after = "all"
+    _LR_FAR_LOOKS = LR_FAR_LOOKS
 
     def __init__(self, distribution: ParametricFitter) -> None:
         name = str(getattr(distribution, "canonical_name", None))
@@ -245,6 +260,42 @@ class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
             return inside
         return np.where(
             small, np.log(theta) + self.latency.log_ff(x, *law), inside
+        )
+
+    # -- its likelihood at 50 digits ----------------------------------------
+    # With late entry a search over the other parameters runs far out along
+    # the level stretch where theta and F0's scale grow together, and a walk
+    # to a bound stops at a point that far for a law with no likelihood at 50
+    # digits to check a crossing with: the bound was then given as open.
+    def _lr_at_50_digits(self, data: SurpyvalData) -> bool:
+        """Whether the likelihood-ratio searches use the functions at 50
+        digits on ``data``: with late entry, for some F0s
+        (``_AT_50_DIGITS``)."""
+        tl = getattr(data, "tl", None)
+        return (
+            tl is not None
+            and self.latency.canonical_name in _AT_50_DIGITS
+            and bool(onp.any(onp.asarray(tl, dtype=float) > self.support[0]))
+        )
+
+    def _mp_log_sf(self, x: Any, *params: Any) -> Any:
+        *law, theta = params
+        return mp_log_value(-theta * mp_exp(self.latency._mp_log_ff(x, *law)))
+
+    def _mp_log_ff(self, x: Any, *params: Any) -> Any:
+        # (in here, as it is optional: the fits read this module's names)
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        return mpmath.log(-mpmath.expm1(self._mp_log_sf(x, *params)))
+
+    def _mp_log_df(self, x: Any, *params: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        *law, theta = params
+        return mp_log_value(
+            mpmath.log(theta)
+            + self.latency._mp_log_df(x, *law)
+            + self._mp_log_sf(x, *params)
         )
 
     def _time_at_H(self, H: Any, *params: Any) -> Any:

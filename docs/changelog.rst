@@ -348,8 +348,8 @@ v0.37 (unreleased)
   are the same to about seven digits, and nearer to the maximum: ``maximum_gap`` is some
   1e-14 in place of 1e-8, and some fits that were ``"unverified"``, with ages that nearly
   agree beside long ranges, are ``"verified"``. A truncation, an offset, a limited share,
-  weights (``w``) or a held parameter are searched for as before. The proof is in
-  :doc:`/proofs/normal_direct` (#2455).
+  weights (``w``) that differ, or a held parameter are searched for as before. The proof is
+  in :doc:`/proofs/normal_direct` (#2455).
 
 **Fixed.**
 
@@ -943,6 +943,35 @@ v0.37 (unreleased)
 - Bootstrap bounds on the survival of a degradation model, at a stress where a resample had
   no failures, take that resample at its limit, a survival of 1, and no longer a little
   short of it by an amount that depended on the processor.
+- The bounds of an ``IntervalCoxPH`` fitted to few failures (``cb``, by the bootstrap)
+  raised ``IndexError: index 0 is out of bounds`` where a resample had no failure in it.
+  Such a resample's hazard is now 0 throughout.
+- A fit by ``how="MSE"`` or ``how="MPS"`` with ``offset=True`` whose offset falls without
+  bound says so. An ``ExpoWeibull`` by least squares, or a ``BirnbaumSaunders`` by spacings,
+  could end with an offset thousands of times the range of the ages below them, without a
+  word. The estimates are unchanged; they mean nothing in such a fit, and the warning says
+  what to do instead.
+- The likelihood-ratio bounds of a ``PromotionTime`` model, and of a ``PromotionTimeCure``
+  regression, on data with late entry could be given as infinite, or 0 for a shape, where
+  they are finite. With a Weibull, Gamma or (in the regression) Exponential F0 they now end
+  where the likelihood does; this needs mpmath (``pip install surpyval[precision]``). With
+  the other F0s a bound can still be given as open, with a warning.
+- A likelihood-ratio bound of a truncated fit with three or more free parameters, or of a
+  ``PromotionTime`` model, could be given as having no end (0 or infinity) where the
+  profile crosses the limit further out. It is now found.
+- ``DestructiveDegradation`` with a Weibull, LogLogistic, Gamma or InverseGaussian response
+  that falls along a straight line gave no usable life: the quantiles, the mean and the
+  draws were ``inf``, or refused for the InverseGaussian, and bootstrap bounds ``nan`` or
+  refused. With strengths 51, 57, 62 at 1 month, 48, 55, 58 at 2, 41, 49, 53 at 4 and 30,
+  36, 40 at 8, a Weibull response and a threshold of 25, the B10 and B50 lives are 10.6 and
+  11.9 months and the mean 11.8; they were ``inf`` (#2483).
+- The fit of such a response could depend on the unit of the measurements: the same
+  strengths times 100,000 ended ``"unverified"``, with a shape of 446,008 in place of 13.0.
+  It is now the same in any unit, wherever the likelihood has a maximum that the fit can
+  check (#2483). Bootstrap bounds of these four responses take up to twice as long.
+- A Gamma or InverseGaussian response of a ``DestructiveDegradation`` could be fitted with a
+  path below 0 at a measured time; it no longer can. Fit again if your strengths come near
+  0.
 
 v0.36 (27 December 2026)
 ------------------------
