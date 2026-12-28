@@ -2319,6 +2319,11 @@ models = "``ExponentialAH``"
 data = "With right truncation"
 measure = "likelihood"
 exists = "when proven"
+needs = "The covariates name groups, one of them with covariates of 0, and in every group: some unit was seen alive for a time, and either a unit whose window does not end failed or was found failed, or the failures came early. That is, the middle of each unit's window less the middle of what is known of its failure (its age; between two looks; from its last age to the end of its window) adds up to more than 0, where a unit still running in a window that does not end counts as minus the time it was watched. (Units about which nothing more is known than that they failed within their window are left out.)"
+needs_is = "enough"
+just_enough = ["sp.ExponentialAH.fit([4, 5, 3, 6], Z=[[0], [0], [1], [1]], tr=10)"]
+none_where = "The covariates name groups, and one of the groups falls short of that."
+just_short = ["sp.ExponentialAH.fit([4, 5, 9], Z=[[0], [0], [1]], c=[0, 0, -1], tr=10)"]
 proven = "some"
 on = "where the rate and every row's hazard are above 0"
 peaks = "one"
@@ -2331,6 +2336,8 @@ cases = []
 examples = ["sp.ExponentialAH.fit(X, Z=Z, tr=30)"]
 
 [row.proofs]
+existence = ["proofs/additive_distributional: Theorem A16"]
+none = ["proofs/additive_distributional: Theorem A16"]
 peaks = ["proofs/additive_distributional: Theorem A15"]
 fit = ["proofs/additive_distributional: Theorem A15", "Proofs That a Fit Has a Solution: Theorem 6"]
 

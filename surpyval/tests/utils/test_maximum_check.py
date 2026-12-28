@@ -685,7 +685,10 @@ def test_an_additive_hazard_in_a_window_names_its_theorem():
     x, Z = [3, 5, 8, 9, 12, 15], [0, 1, 0, 1, 0, 1]
     answer = sp.ExponentialAH.fit(x, Z=Z, tr=20).maximum_check()
     assert answer.theorem.startswith(ADDITIVE + " A15; ")
-    assert answer.exists_theorem == ""
+    assert answer.exists_theorem == ADDITIVE + " A16"
+    # (covariates that name no groups)
+    answer = sp.ExponentialAH.fit(x, Z=[0, 1, 2, 3, 1, 2], tr=30)
+    assert answer.maximum_check().exists_theorem == ""
 
 
 SHARE = "proofs/limited_share: Theorem"

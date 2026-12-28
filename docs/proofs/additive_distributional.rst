@@ -729,7 +729,48 @@ The second derivative of :math:`\log(1 - e^{-r \delta})` is
 So there every peak is a highest point, and the fit in hand is shown to be one as in Theorems 5 and 6 of
 :doc:`../Proofs That a Fit Has a Solution`, whose ceilings ask only that :math:`\ell` is concave. The code leaves a fit
 on the edge of the model without a proof. *With a Rayleigh baseline this is not known*: the hazard of a row is then two numbers and
-not one, and the terms need not be concave in both. The code gives no proof for it. Nor is it known here when a best answer exists in windows that end.
+not one, and the terms need not be concave in both. The code gives no proof for it.
+
+**Theorem A16.** (an Exponential in windows, groups) *Let nothing be held, and let the covariates name groups: the rows of*
+:math:`Z` *that differ are 0 and vectors none of which is a combination of the others. What is known of a failure is a* range:
+*its age,* :math:`b_i = a_i`; :math:`a_i` *to* :math:`b_i`, *for a unit found failed; or* :math:`a_i` *to* :math:`b_i = f_i`, *for one
+still running* (:math:`f_i = \infty` *where the window does not end). Leave out the rows whose range is their window, which
+say nothing, and let each group have a row left. Write for a group* :math:`g`
+
+.. math::
+
+    M_g = \sum_{f_i < \infty} n_i \left( \frac{e_i + f_i}{2} - \frac{a_i + b_i}{2} \right) - \sum_{f_i = \infty} n_i (a_i - e_i) .
+
+*There is a best answer in the model, with every hazard above 0, if and only if in every group*
+
+(a) *some unit was seen alive for a time* (:math:`a_i > e_i`), *and*
+
+(b) *some unit whose window does not end failed or was found failed, or* :math:`M_g > 0`.
+
+*It is then the only one.*
+
+*Proof.* The hazards :math:`r_g > 0` of the groups can be chosen freely, one by one (:math:`\lambda` is that of the group at 0), and
+:math:`\ell = \sum_g \ell_g(r_g)`. So take one group. By the proof of Theorem A15 each row's term is concave in :math:`r`. It is
+strictly so but for a unit still running whose window does not end, :math:`- n_i r (a_i - e_i)`: the difference of the second
+derivatives there is below 0 as :math:`b_i - a_i < f_i - e_i`, and a failure's is less the variance of a law on its window, or
+:math:`-1 / r^2`. If a group has only such running units, :math:`\ell_g` falls everywhere and has no highest
+point, and (b) fails, as :math:`M_g < 0`. Else :math:`\ell_g` is strictly concave.
+
+*As* :math:`r \to \infty`, a row with :math:`a_i > e_i` falls to :math:`-\infty` in proportion to :math:`r`, but for a log, and a row with
+:math:`a_i = e_i` rises to 0. So with (a) :math:`\ell_g` falls in the end, and without it :math:`\ell_g` rises for ever and has no
+highest point.
+
+*As* :math:`r \to 0`, a failure or a unit found failed whose window does not end has a term that falls to :math:`-\infty`, and no
+other term rises without limit: then :math:`\ell_g` rises from 0 on. If there is none, :math:`\log[(1 - e^{-r \delta}) / r] = \log \delta - r \delta / 2 +
+O(r^2)` gives each term with a window that ends a limit at :math:`r = 0`, and there the slope :math:`(f_i - e_i) / 2 - (a_i - e_i)` for a
+failure, and :math:`(f_i - e_i) / 2 - (a_i - e_i) - (b_i - a_i) / 2` for the others: the middle of the window less that of the range. So
+:math:`\ell_g` has the slope :math:`M_g` at 0. If :math:`M_g > 0` it rises at first, and if not it falls all the way, as it is strictly concave,
+and is highest only in the limit of a hazard of 0.
+
+With (a) and (b) it rises at first and falls in the end, so it has a highest point, and only one. :math:`\blacksquare`
+
+In words: units that were seen only because they failed in time show a hazard above 0 only if they failed, on the whole, before the middle of
+their windows. With other covariates it is not known here when a best answer exists.
 
 How many peaks, and convergence
 -------------------------------
