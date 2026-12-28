@@ -19,6 +19,9 @@ The highest peak need not be a sensible fit. A pair of failures that happen to b
 makes a peak with a steep part on the pair, and that can be the highest of all. The section "A trial" has an example.
 This page says which peak is the highest, not whether it is the one to use.
 
+SurPyval does not make this search yet. It climbs from a few starts, keeps the best peak that it
+finds, and calls the fit a "local maximum".
+
 The likelihood
 --------------
 
