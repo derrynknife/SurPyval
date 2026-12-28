@@ -1111,10 +1111,11 @@ v0.37 (unreleased)
 - **A bootstrap that can draw one resample only gives no bound** (#2505). On two ages every
   resample that can be fitted is the data again, so all the refits are the same fit:
   ``Weibull.fit([87.93, 69.09]).param_cb("beta", method="bootstrap")`` gave
-  ``[9.9504, 9.9504]``, a bound of no width. It is ``nan``, with a warning that says why and
-  names a bound that needs no refits where there is one, for every model with a bootstrap
-  of its units, BCa bounds too; ``bootstrap()`` gives the one refit. Where resamples differ
-  no bound changes.
+  ``[9.9504, 9.9504]``, a bound of no width. It is ``nan``, with a warning that says why,
+  for the bootstrap of the units of any model, BCa bounds too; for many models the warning
+  names a bound that needs no refits. ``bootstrap()`` gives the one refit. A probability
+  best at 0 or 1 keeps its point, with its own warning. Where resamples differ no bound
+  changes.
 - A ``GeneralizedRenewal`` or ``ARA`` fit of data in which an item failed twice at the same
   instant no longer stops with "Could not find a good solution" because of the unit of time,
   for a Weibull life: where every search ended at an infinite likelihood, the ordinary peak
