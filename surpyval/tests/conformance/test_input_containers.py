@@ -243,7 +243,10 @@ def _query_params():
 @pytest.mark.parametrize("case", _query_params())
 def test_query_containers(case):
     """A float32 query gives exactly what the same numbers in float64
-    give, and a list query what the array gives."""
+    give, and a list query what the array gives.
+
+    (It is the only one of these tests that sees a model answer otherwise
+    the second time that it is asked.)"""
     model, by_array = fitted(case), reference(case)
     for fname, event in calls(case):
         x = np.asarray(query(case, fname))
