@@ -81,17 +81,32 @@ def _tiled(case, fname, length):
     return x, Z
 
 
+def _long_call(case, model, fname, x, Z, event):
+    """``call``, but of a model that takes one covariate row a call
+    (``z_style="single"``) the times of each row are one query. ``call``
+    asks for them one by one, where no point has another beside it, so
+    that its place in the query could not have shown."""
+    if Z is None or case.z_style == "paired":
+        return call(case, model, fname, x, Z, event)
+    rows, which = np.unique(np.asarray(Z, float), axis=0, return_inverse=True)
+    out = np.empty(len(x))
+    for k, row in enumerate(rows):
+        own = np.flatnonzero(which.ravel() == k)
+        out[own] = call(case, model, fname, x[own], row, event)
+    return out
+
+
 @pytest.mark.parametrize("case, length", _params())
 def test_long_query_order_equivariance(case, length):
     model = fitted(case)
     rng = np.random.default_rng(20261030)
     for fname, event in calls(case):
         x, Z = _tiled(case, fname, length)
-        ref = np.asarray(call(case, model, fname, x, Z, event), float)
+        ref = np.asarray(_long_call(case, model, fname, x, Z, event), float)
         for _ in range(PERMUTATIONS):
             perm = rng.permutation(length)
             got = np.asarray(
-                call(
+                _long_call(
                     case,
                     model,
                     fname,
