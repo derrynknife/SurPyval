@@ -525,6 +525,10 @@ v0.37 (unreleased)
   failures and units still running (units found failed as well without covariates), and for
   regressions with late entry. Bounds on intervals, right-truncated data and frailty models
   take the time they took, as do samples of more than 10,000 units (#2521).
+- **Likelihood-ratio bounds of additive hazards models take less time**, with an
+  Exponential, a Rayleigh, a Weibull or a Gompertz baseline: about a fifth of it over 336
+  bounds of random samples, with ends the same to a millionth of the interval's width
+  (#2521).
 - **Likelihood-ratio bounds of joint models and of repair processes take less time**, and no
   bound changes. ``cb`` of a joint model looks 5 to 7 times less often at the function that
   it bounds: one bound on a cumulative incidence takes 36 s where it took 86 s. Bounds on a
@@ -1246,6 +1250,10 @@ v0.37 (unreleased)
   could end with an offset thousands of times the range of the ages below them, without a
   word. The estimates are unchanged; they mean nothing in such a fit, and the warning says
   what to do instead.
+- ``mean_cb`` of a ``PromotionTimeCure`` regression is infinite by every method, as ``mean``
+  is. Where the fitted share that never fails was too small to show, it gave finite bounds.
+  The likelihood-ratio interval of a parameter of such a fit, where the share runs off to 0
+  as the fit warns, could end too early; it ends where the likelihood says (#2526).
 - The likelihood-ratio bounds of a ``PromotionTime`` model, and of a ``PromotionTimeCure``
   regression, on data with late entry could be given as infinite, or 0 for a shape, where
   they are finite. With a Weibull, Gamma or (in the regression) Exponential F0 they now end
