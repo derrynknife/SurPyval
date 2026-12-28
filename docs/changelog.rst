@@ -429,7 +429,9 @@ v0.37 (unreleased)
 - **PyMC models of a** ``GeneralizedGamma`` **are many times faster.** With 200 lives, some
   still running, one compiles in about 15 seconds, where it took nearly 3 minutes, and
   samples in 8, where it took over 2 minutes (PyMC 6). Models of a ``Gamma`` or an
-  ``InverseGaussian`` with truncated data compile and sample faster too.
+  ``InverseGaussian`` with truncated data compile and sample faster too. One of a ``Gamma``
+  without truncation takes about a third longer to sample, the price of slopes that are
+  right.
 - ``surpyval.pymc``: the likelihood of a ``Gamma`` or ``GeneralizedGamma`` row far in a
   tail, where the probability rounds to 0, was ``-inf`` or ``nan`` with ``nan`` slopes, and
   is now right (#2399).
