@@ -1113,9 +1113,11 @@ worth knowing what they are, because they explain the warnings you may see.
    What it gives is the proof. On most data it takes longer than a search,
    which finds the same answer: 0.2 seconds for 5 to 50 different rows where a
    search took 0.1, 0.4 to 0.8 for 200 where it took 0.06, 4 for 2,000 and 23
-   for 10,000 where it took 0.1 to 0.2 (equal rows count as one). At some 25
-   seconds it stops, and the fit is ``"not proven"`` with a warning that says
-   how much higher another could be. Peaks of the same height are all in
+   for 10,000 where it took 0.1 to 0.2 (equal rows count as one). After
+   about half a minute it stops, and it stops where rounding hides the rest,
+   as with counts of :math:`10^9`: the fit is then ``"not proven"``, with a
+   warning that says how much higher another could be, or that nothing is
+   shown of that. Peaks of the same height are all in
    ``solution.optima``; the lower ones there are those that were seen, and
    there can be more. Where no Weibull is found that is more likely than the
    simpler laws above, the fit is that of the search, with its warning or

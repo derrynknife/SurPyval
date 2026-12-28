@@ -44,6 +44,10 @@ _TOO_CLOSE = (
 )
 
 
+def _one(name: str) -> str:
+    return f"an {name}" if name[0] in "AEIOU" else f"a {name}"
+
+
 def refuse_a_search(
     dist: Any, how: str, optimizer: "str | None", solve: bool = True
 ) -> None:
@@ -52,7 +56,7 @@ def refuse_a_search(
     if not solve or optimizer in _NOT_SEARCHED:
         return
     raise ValueError(
-        f"There is no solved method for a {dist.name} fitted by {how} to "
+        f"There is no solved method for {_one(dist.name)} fitted by {how} to "
         "these data with these options: only a search finds the answer. "
         "Leave `solve` out to search. (solve=True serves a Weibull, a Gumbel "
         "and a GumbelLEV fitted by maximum likelihood with no option to any "
@@ -143,7 +147,14 @@ def _as_results(
     if not (np.isfinite(top) and spread > 0):
         return None
     if not abs(top - best.log_likelihood) <= _SAME * max(1.0, abs(top)):
-        raise ValueError(_TOO_CLOSE)
+        raise ValueError(
+            "solve=True works out the best answer of another likelihood than "
+            f"the one that this {dist.name} has: one of its functions "
+            "(`log_df`, `log_sf`, ...) was replaced, or a `tr` far beyond "
+            "every age leaves too few digits of the ages. Put the package's "
+            "own function back, leave out such a `tr` (it changes nothing), "
+            "or leave `solve` out to search."
+        )
     proven = found.ended and found.gap <= PROVEN_WITHIN
     model._covariance_by_steps = False
     solved = Solved(best.params, covariance, top, found.gap, found.looks)
