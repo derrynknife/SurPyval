@@ -43,3 +43,35 @@ first run was 1200, 1500, 500, 1200, 1500, 800 and 1000 fits, in that order.)
         PYTHONPATH=old036 python gaps.py run one_w 0 50 old/one_w.0
         PYTHONPATH=new036 python gaps.py run one_w 0 50 new/one_w.0
         SHOW=20 python diff.py
+
+## Defaults that have changed since 0.36
+
+Both versions have to be asked the same question, so 0.36's defaults are passed:
+
+- `heuristic="Nelson-Aalen"` to every fit by probability plotting (`how="MPP"`),
+  whose default is now `"Fleming-Harrington"`. `data.py` and `gaps.py` pass it,
+  where the call does not name another.
+- `how="Nelson-Aalen"` to `CompetingRisks` (the non-parametric one), whose
+  default is now `"Kaplan-Meier"`. No script here fits one: pass it by hand in
+  any call that is added.
+
+## To run it against a tree
+
+From this folder, with `TREE` a checkout of the version to look at:
+
+        mkdir -p old036 new036 old new
+        git archive v0.36 surpyval | tar x -C old036
+        git -C TREE archive HEAD surpyval | tar x -C new036
+        export OMP_NUM_THREADS=1
+        for a in one_w:1200 one_opt:1500 one_ss:500 reg_w:1200 reg_opt:1500 reg_ss:800 tvc:1000; do
+          for v in old new; do
+            PYTHONPATH=${v}036 python gaps.py run ${a%:*} 0 ${a#*:} $v/${a%:*}.0
+          done
+        done
+        SHOW=20 python diff.py
+
+The first line that `gaps.py run` prints is the file of the version it uses:
+look that it is the one meant. A fit is ended after 90 s, an answer after 60 s.
+Split `0 1200` into parts, each to a file of its own (`old/one_w.0`,
+`old/one_w.300`), to run several at once. The answers of an earlier run, made
+before the defaults were passed, do not serve: make both sides anew.

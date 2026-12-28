@@ -218,6 +218,9 @@ def one(seed):
                 k[e] = (
                     np.asarray(k[e]) * unit if np.ndim(k[e]) else k[e] * unit
                 )
+    if how == "MPP":
+        # (0.36's default; it has changed since, so it is passed)
+        k["heuristic"] = "Nelson-Aalen"
     return name, " ".join(q for q in (how, option) if q), plain(k)
 
 

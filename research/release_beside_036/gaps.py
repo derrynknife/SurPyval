@@ -11,6 +11,8 @@ import ast, inspect, json, re, signal, sys, time, traceback, warnings, zlib
 import numpy as np
 from data import AGES, REAL, UNIT, COUNTS, _ages, _rows, _window, plain
 INF, LIMIT = np.inf, 90
+#: 0.36's default for a probability plot; it has changed since, so it is passed
+PLOTTED = "Nelson-Aalen"
 SEVEN = ["Weibull", "LogNormal", "Exponential", "Gamma", "Normal", "Gumbel", "Logistic"]
 
 def weights(r, n):
@@ -94,6 +96,7 @@ def one_sample(area, r):
         if o == "rr": k.update(rr="x", how="MPP")
         if o == "turnbull": k.update(turnbull_estimator=str(r.choice(["Nelson-Aalen", "Kaplan-Meier"])), heuristic="Turnbull", how="MPP")
         if o == "on_d": k.update(on_d_is_0=True, how="MPP")
+    if k.get("how") == "MPP": k.setdefault("heuristic", PLOTTED)
     return name, " ".join(kind), k
 
 def covariates(r, n):
