@@ -19,10 +19,14 @@
      - Condition mostly checked (argued); fit shown to be the best (proven: :doc:`Theorem 10a </proofs/counting_peaks>`, :doc:`Theorem 10b </proofs/counting_peaks>`, :doc:`Theorem 11 </proofs/counting_peaks>`)
      - Condition mostly checked (argued); fit shown to be the best (proven: :doc:`Theorem 10a </proofs/counting_peaks>`, :doc:`Theorem 10b </proofs/counting_peaks>`, :doc:`Theorem 11 </proofs/counting_peaks>`)
    * - LogNormal, Normal
-     - Condition mostly checked (argued); fit shown to be the best on failures and running units (argued)
-     - Condition mostly checked (argued); fit shown to be the best on failures only (argued)
-     - Condition mostly checked (argued); fit shown to be the best on failures only (argued)
-   * - LogLogistic, Logistic, DiscreteWeibull
+     - Condition mostly checked (argued); fit shown to be the best (proven: :doc:`Theorem 13 </proofs/counting_peaks>`, :doc:`Theorem 14 </proofs/counting_peaks>`, :doc:`Theorem 15 </proofs/counting_peaks>`)
+     - Condition mostly checked (argued); fit shown to be the best (proven: :doc:`Theorem 13 </proofs/counting_peaks>`, :doc:`Theorem 14 </proofs/counting_peaks>`, :doc:`Theorem 15 </proofs/counting_peaks>`)
+     - Condition mostly checked (argued); fit shown to be the best (proven: :doc:`Theorem 13 </proofs/counting_peaks>`, :doc:`Theorem 14 </proofs/counting_peaks>`, :doc:`Theorem 15 </proofs/counting_peaks>`)
+   * - LogLogistic, Logistic
+     - Condition mostly checked (argued); fit shown to be the best (proven: :doc:`Theorem 4 </proofs/logistic_peaks>`, :doc:`Theorem 5 </proofs/logistic_peaks>`, :doc:`Theorem 6 </proofs/logistic_peaks>`, :doc:`Theorem 7 </proofs/logistic_peaks>`, :doc:`Theorem 8 </proofs/logistic_peaks>`)
+     - Condition mostly checked (argued); fit shown to be the best (proven: :doc:`Theorem 4 </proofs/logistic_peaks>`, :doc:`Theorem 5 </proofs/logistic_peaks>`, :doc:`Theorem 6 </proofs/logistic_peaks>`, :doc:`Theorem 7 </proofs/logistic_peaks>`, :doc:`Theorem 8 </proofs/logistic_peaks>`)
+     - Condition mostly checked (argued); fit shown to be the best (proven: :doc:`Theorem 4 </proofs/logistic_peaks>`, :doc:`Theorem 5 </proofs/logistic_peaks>`, :doc:`Theorem 6 </proofs/logistic_peaks>`, :doc:`Theorem 7 </proofs/logistic_peaks>`, :doc:`Theorem 8 </proofs/logistic_peaks>`)
+   * - DiscreteWeibull
      - Condition mostly checked (argued)
      - Condition mostly checked (argued)
      - Condition mostly checked (argued)
