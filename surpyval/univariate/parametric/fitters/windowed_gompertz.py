@@ -414,6 +414,8 @@ def _member(rows: Rows, params: npt.ArrayLike) -> "_Member | None":
     if not (np.isfinite(shape) and 0 < rate < np.inf and scaled.wide > 0):
         return None
     units, wide = _units(scaled), scaled.wide
+    if units is None:
+        return None
     first = scaled.middle - wide / 2.0
     h, a = rate * float(np.exp(shape * first)) * wide, shape * wide
     if not 0 < h < np.inf:

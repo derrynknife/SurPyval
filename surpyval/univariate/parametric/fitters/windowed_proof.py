@@ -1290,10 +1290,15 @@ class Checked(NamedTuple):
     boxes: int = 0
 
 
-def _units(scaled: Any) -> Units:
+def _units(scaled: Any) -> "Units | None":
     """The rows of ``_truncated_maximum._scaled`` from 0 to 1, those alike
-    put together."""
+    put together; ``None`` where an end lies far outside, as the proofs here
+    are for ends from 0 to 1 (one at 1e5 was read as 1, a window that ends at
+    the last age, and the proof was of those data)."""
     rows, spans = scaled.rows, scaled.spans
+    seen = np.concatenate([v[np.isfinite(v)] for v in rows[:4]])
+    if np.any(np.abs(seen) > 0.5 + 1e-9):
+        return None
     ends = [np.clip(v + 0.5, 0.0, 1.0) for v in rows[:4]]
     ends = [np.where(np.isinf(v), v, w) for v, w in zip(rows[:4], ends)]
     table = np.column_stack([*ends, rows.exact, *spans])
@@ -1336,6 +1341,8 @@ def check(
         if not scaled.wide > 0:
             return Checked(None, why="one age")
         units, law = _units(scaled), LAWS[name]
+        if units is None:
+            return Checked(None, why="an end far beyond the ages")
         a = scaled.wide / spread
         b = (scaled.middle - scaled.wide / 2.0 - place) / spread
         mirrored = name == "largest"
@@ -1378,6 +1385,8 @@ def none_reaches(behind: str, rows: Rows, budget: int = 200_000) -> bool:
         if not (scaled.wide > 0 and np.isfinite(limit.log_likelihood)):
             return False
         units, law = _units(scaled), LAWS[name]
+        if units is None:
+            return False
         if name == "largest":
             units, law = units.mirrored(), SMALLEST
         below = limit.log_likelihood - scaled.density

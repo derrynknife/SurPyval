@@ -14,6 +14,7 @@ from surpyval.univariate.parametric._maximum_exists import (
     meeting_time,
     same_age,
 )
+from surpyval.univariate.parametric.fitters.windowed_proof import check_fit
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 INF = np.inf
@@ -179,3 +180,24 @@ def test_windows_that_all_end_far_off_hide_no_maximum(dist, end):
     want = dist.fit(**ages)
     assert there.maximum in ("verified", "not proven")
     np.testing.assert_allclose(there.params, want.params, rtol=1e-3)
+
+
+@pytest.mark.parametrize("end", [1e6, 1e9, 1e18])
+@pytest.mark.parametrize("dist", FREE)
+def test_a_window_to_a_far_end_is_not_proven_of_other_data(dist, end):
+    """The far end was read as the last age, and the best member of the data
+    with a window that ends there was proven to be the best of these."""
+    x = [2.0, 3.0, 5.0, 7.0, 4.0, 8.5]
+
+    def verdict(params):
+        data = sp.SurpyvalData(x=x, tr=[end] * 6)
+        return check_fit(dist, data, params)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        wrong = dist.fit(x, tr=[8.500001] * 6).params
+        right = dist.fit(x).params
+    assert verdict(wrong).gap is None
+    # (what is said of the right one is no better member than it)
+    found = verdict(right)
+    assert found.gap is None or found.gap < 1e-5
