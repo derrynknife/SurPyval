@@ -597,12 +597,17 @@ PAGE = "Proofs That a Fit Has a Solution: "
 @pytest.mark.parametrize(
     "fit, theorem",
     [
-        (lambda: sp.Logistic.fit(X), PAGE + "Theorems 5 and 6"),
+        # one look at the slopes, where the solved fit ended
+        (lambda: sp.Logistic.fit(X), "proofs/logistic_solved: Theorem 4"),
         (
             lambda: sp.LogLogistic.fit(X, c=[0, 0, 1, 0, 1]),
-            PAGE + "Theorems 5",
+            "proofs/logistic_solved: Theorem 4",
         ),
         (lambda: sp.DiscreteWeibull.fit(X), PAGE + "Theorems 5 and 6"),
+        (
+            lambda: sp.DiscreteWeibull.fit(X, c=[0, 0, 1, 0, 1]),
+            PAGE + "Theorems 5",
+        ),
         # a formula, on complete data
         (lambda: sp.Normal.fit(X), PAGE + "Theorem 1"),
         # start-stop rows of one unit, which cancel
@@ -642,7 +647,7 @@ def test_a_proven_fit_names_its_theorem(fit, theorem):
     if theorem:
         # (the ceiling is for the best one; that there is one is by the rows)
         by_the_rows = theorem.startswith(PAGE) or theorem.endswith(
-            "way: Theorem 4"
+            ("one_way: Theorem 4", "logistic_solved: Theorem 4")
         )
         by = PAGE if by_the_rows else "proofs/truncated: "
         # (with zeros split off, that there is one is not written out)
