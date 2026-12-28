@@ -355,6 +355,14 @@ v0.37 (unreleased)
   such fits ended as ``"no finite maximum"``. With covariates on ``lfp_p`` both are as
   before.
 - ``model.maximum_check()`` says of an offset or a mixture what is proven of it.
+- **The printout says how a fit that did not settle ended.** A regression, frailty model,
+  mixture, recurrence model or imperfect repair model whose fit is ``"unverified"`` or
+  ended with ``"no finite maximum"`` says so on a line "Maximum", as a univariate model
+  does; before, only the warning said it. In every model the line for
+  ``"no finite maximum"`` says "none finite" only where that is proven. Else it says that
+  none was found, and either that a better answer exists or that this is not known.
+- An additive hazards fit to right-truncated data whose scale runs off says
+  ``"no finite maximum"`` also where its search ended ``"unverified"``.
 - A plain ``Weibull``, ``Gumbel``, ``GumbelLEV`` or ``Gompertz`` fit does less around its
   direct solution: the start of a search (``model.fitting_info``, ``model.res``) is worked
   out when it is first asked for. The numbers are the same. With the direct solution such a
