@@ -54,6 +54,9 @@ class _Left(Exception):
 #: How far beyond a bound the true one may be, over its distance from the
 #: estimate, and how far short of it
 _SURE = 1e-7
+#: The most rows of data: a look at each of them for every cell takes longer
+#: than the searches do at more
+_MOST_ROWS = 5_000
 #: The size of a first cell of offsets, in the log of the gap, and the gap, in
 #: ranges of the ages, from which they are in one over it
 _CELL, _FAR = 0.25, 4.0
@@ -279,7 +282,7 @@ def _rows(e: Any) -> "tuple[_Rows, Any] | None":
 
 def _wall(law: Any, at: Array, way: Array) -> Array:
     """How far along ``way`` a coordinate that stays above 0 comes to it."""
-    far = np.where(way < 0, -at / way, np.inf)
+    far = np.where(way < 0, -at / np.where(way < 0, way, 1.0), np.inf)
     return np.min(np.where(law.positive, far, np.inf), axis=1)
 
 
@@ -889,4 +892,7 @@ def offset_bounds(model: Any) -> "OffsetBounds | None":
     if family_of(model.dist) not in _LAWS or model.method != "MLE":
         return None
     searches = model._lr_extended()
-    return None if _rows(searches) is None else OffsetBounds(searches)
+    known = _rows(searches)
+    if known is None or sum(one.size for one in known[0].times) > _MOST_ROWS:
+        return None
+    return OffsetBounds(searches)

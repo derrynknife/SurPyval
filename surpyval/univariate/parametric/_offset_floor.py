@@ -306,6 +306,8 @@ def _floor(
         down = np.where(bend.lo > 0, np.minimum(down, whole), down)
         here = (Iv(value.lo) - Iv(lost.hi) - Iv(down)).lo
         floor = np.where(inside & (here > floor), here, floor)
+        if inside.all():
+            break  # (over a wider stretch the ranges are only wider)
     floor = np.where(held.there(chart, low, high), floor, -np.inf)
     return np.where(np.isnan(floor), -np.inf, floor), value.mid
 

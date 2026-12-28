@@ -114,7 +114,7 @@ What the code does
 
 *The end* is looked for on a drawing of the region's edge: at 28 offsets the rays from the best of each, 16 of them, are followed to where they leave the slice, all at once, and from the highest places Newton's steps go to the highest one. A place that is not the highest is refused by Theorem 2.
 
-*What is left to the searches*, as if this had not been asked: the density, the hazard and the means, which are not monotone in one linear quantity; a unit that failed between two known times; a truncation; a limited share, zeros or a known hazard ratio beside the offset; a parameter that is held; a region that reaches the first failure; a time that an offset of the region can be past; an offset's own lower bound where the region goes on to minus infinity, and a bound that is only reached there; and whatever was not shown.
+*What is left to the searches*, as if this had not been asked: the density, the hazard and the means, which are not monotone in one linear quantity; a unit that failed between two known times; a truncation; a limited share, zeros or a known hazard ratio beside the offset; a parameter that is held; a region that reaches the first failure; a time that an offset of the region can be past; an offset's own lower bound where the region goes on to minus infinity, and a bound that is only reached there; more than 5,000 rows of data, for which the searches are quicker; and whatever was not shown.
 
 References
 ----------
