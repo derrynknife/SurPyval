@@ -1680,6 +1680,11 @@ class DiscreteTimeMultiState(CountModelMixin):
 
     # -- the bootstrap ------------------------------------------------------
 
+    def _table_bytes(self) -> int:
+        """The size of the tables of a fit's rows, in bytes: every
+        state's."""
+        return sum(sub._table_bytes() for sub in self._subs.values())
+
     def _resampling(self, on_curve: bool = False) -> Any:
         """The case bootstrap: the units, each with all its stays (each
         row's ``n`` where they are not named), and every state's refit."""
