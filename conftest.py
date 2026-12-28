@@ -461,6 +461,8 @@ SHARED_BY_PARAMETER = (
     # test that reads them: 323 s and 59 s).
     "surpyval/tests/conformance/test_input_containers.py",
     "surpyval/tests/conformance/test_labels.py",
+    # A case's fit to its own data, read by two tests of a case.
+    "surpyval/tests/conformance/test_maximum.py",
     # The Bayesian studies: a scenario's intervals of functions are read
     # off the fits its parameters' test makes (cached in the process).
     "surpyval/tests/calibration/test_coverage_laplace_families.py",
