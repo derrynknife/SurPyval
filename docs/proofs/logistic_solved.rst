@@ -119,7 +119,7 @@ with :math:`r` over all rows, both of a unit that failed between two ages.
 *(For* :math:`u = 0` *the slope is 0,* :math:`\theta` *is the lowest point, and both are 0.)*
 
 *Proof.* :math:`\sigma_b \le M / 2`, so :math:`t^* \sigma_b \le \tfrac12 \log 2 < 1`, and also a little beyond :math:`t^*` the places :math:`\theta + t h`, :math:`|h| = 1`, have :math:`b > 0`. The slope of :math:`G` along :math:`h` is at :math:`\theta` at least :math:`- \lambda`, so by Lemma 2 its slope at :math:`t` is at least :math:`- \lambda + (1 - e^{-M t}) / M`, which is 0 at :math:`t^*` and above 0 beyond it. So :math:`G` is higher at a :math:`t` a little beyond :math:`t^*` than at :math:`t^*`,
-in every direction. The closed ball of that size about :math:`\theta` is in :math:`b > 0`, and :math:`G` has a lowest place in it. That is not on its edge, so it is a lowest point on all of :math:`b > 0`, as :math:`G` is convex. By Lemma 2 every direction has a second slope above 0 there and before it, so it is the only one. As this holds for each size beyond :math:`t^*`, it is within :math:`t^*`. And along the way to it, for :math:`0 \le t \le t^*`,
+in every direction. The closed ball of that size about :math:`\theta` is in :math:`b > 0`, and :math:`G` has a lowest place in it. That is not on its edge, so it is a lowest point on all of :math:`b > 0`, as :math:`G` is convex. It is the only one by Theorem 1: the rows determine the unknowns, as a direction :math:`h \ne 0` along which every term there is 0 would have :math:`h' H h = 0`, and :math:`H` is positive definite. As this holds for each size beyond :math:`t^*`, it is within :math:`t^*`. And along the way to it, for :math:`0 \le t \le t^*`,
 
 .. math:: G(\theta + t h) \ge G(\theta) - \lambda t + \frac{e^{-M t} - 1 + M t}{M^2} .
 
@@ -134,7 +134,7 @@ Notes
 
 *Zeros.* For a LogLogistic with units that had failed at the age 0 the share of these splits off from the rest: Theorem 7 of ``weibull_direct_late``.
 
-*What rounding does.* The theorems are of exact sums. The gap is not reported below the rounding of the log-likelihood. With :math:`D` worked out from :math:`\tau`, and not from two values of :math:`z`, a narrow range keeps its digits: :math:`F(z_2) - F(z_1)` is a difference of two nearly equal numbers, and the three terms of Lemma 1 are not.
+*What rounding does.* The theorems are of exact sums. On data without a best answer the condition of Theorem 4 is met nowhere, as it proves that there is one. The gap is not reported below the rounding of the log-likelihood. With :math:`D` worked out from :math:`\tau`, and not from two values of :math:`z`, a narrow range keeps its digits: :math:`F(z_2) - F(z_1)` is a difference of two nearly equal numbers, and the three terms of Lemma 1 are not.
 
 *What is not in here.* Rows with a truncation, for which :math:`G` is a difference of convex functions and can have more than one low point.
 
