@@ -201,3 +201,13 @@ def test_a_window_to_a_far_end_is_not_proven_of_other_data(dist, end):
     # (what is said of the right one is no better member than it)
     found = verdict(right)
     assert found.gap is None or found.gap < 1e-5
+
+
+@pytest.mark.parametrize("end", [1e5, 1e6, 1e8])
+@pytest.mark.parametrize("tl", [None, 0])
+@pytest.mark.parametrize("name", ["Gumbel", "GumbelLEV", "Gompertz"])
+def test_an_end_far_off_that_leaves_digits_keeps_its_proof(name, tl, end):
+    # (six ages keep nine digits beside 1e8: the ceiling is made on them all)
+    late = {} if tl is None else {"tl": tl}
+    model = getattr(sp, name).fit([2, 3, 5, 7, 4, 8.5], tr=end, **late)
+    assert model.maximum == "verified"

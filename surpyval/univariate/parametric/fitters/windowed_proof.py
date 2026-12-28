@@ -154,6 +154,7 @@ from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 from ._truncated_maximum import (
     _FAMILIES,
+    FAR_FOR_A_PROOF,
     Rows,
     _law_behind,
     _scaled,
@@ -1337,7 +1338,7 @@ def check(
         limit = number_to_beat(rows, logs)
         if not len(rows.n) or limit.log_likelihood == np.inf:
             return Checked(None, why="no maximum")
-        scaled = _scaled(rows, logs)
+        scaled = _scaled(rows, logs, FAR_FOR_A_PROOF)
         if not scaled.wide > 0:
             return Checked(None, why="one age")
         units, law = _units(scaled), LAWS[name]
@@ -1381,7 +1382,7 @@ def none_reaches(behind: str, rows: Rows, budget: int = 200_000) -> bool:
     name, logs = _FAMILIES[behind][:2]
     with np.errstate(all="ignore"):
         limit = number_to_beat(rows, logs)
-        scaled = _scaled(rows, logs)
+        scaled = _scaled(rows, logs, FAR_FOR_A_PROOF)
         if not (scaled.wide > 0 and np.isfinite(limit.log_likelihood)):
             return False
         units, law = _units(scaled), LAWS[name]

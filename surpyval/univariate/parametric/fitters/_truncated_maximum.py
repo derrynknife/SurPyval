@@ -288,11 +288,13 @@ class _Scaled(NamedTuple):
     density: float
 
 
-#: How many times the ages an end is that is far beyond them
-_FAR_OFF = 1e4
+#: How many times the ages an end is that is far beyond them: for a search,
+#: and for a proof, which reads every end and loses only the digits of the
+#: ages beside it (at 1e9 seven of sixteen are left)
+_FAR_OFF, FAR_FOR_A_PROOF = 1e4, 1e9
 
 
-def _in_sight(ends: list) -> npt.NDArray:
+def _in_sight(ends: list, far: float) -> npt.NDArray:
     """The finite ones of the rows' ends (start, end, and those of the
     window), without those that are far beyond every row's nearer end, as
     1e18 written for no end: measured from the middle between them the ages
@@ -302,18 +304,19 @@ def _in_sight(ends: list) -> npt.NDArray:
         *(np.where(np.isfinite(v), np.abs(v), np.inf) for v in ends[:2])
     )
     size = float(np.max(near[np.isfinite(near)], initial=0.0))
-    close = seen[np.abs(seen) <= _FAR_OFF * size]
+    close = seen[np.abs(seen) <= far * size]
     return close if len(close) and np.ptp(close) > 0 else seen
 
 
-def _scaled(rows: Rows, logs: bool) -> _Scaled:
+def _scaled(rows: Rows, logs: bool, far: float = _FAR_OFF) -> _Scaled:
     """``rows`` on the scale of a family, on the logs of the ages with
-    ``logs``."""
+    ``logs``; ends more than ``far`` times the ages away are no part of the
+    scale."""
     ends = list(rows[:4])
     with np.errstate(divide="ignore", invalid="ignore"):
         if logs:
             ends = [np.where(np.isinf(v), v, np.log(v)) for v in ends]
-        seen = _in_sight(ends)
+        seen = _in_sight(ends, far)
         middle = float(np.min(seen)) / 2.0 + float(np.max(seen)) / 2.0
         wide = float(np.ptp(seen))
         unit = wide or 1.0
