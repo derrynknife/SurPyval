@@ -1048,6 +1048,14 @@ v0.37 (unreleased)
 - The lower likelihood-ratio bound on ``lfp_p``, of a fit with an offset that ran far below
   its data, could stop short, also where the estimate is 1: 0.77 in place of 0.67 on 28
   failures and 11 running units, on some processors.
+- Bounds of a weighted ``AalenAdditive`` are wider at late ages. Those of 0.36 were too
+  narrow there, and had no width where the last unit of a group failed: in simulations with
+  50 units, 95% bounds on a covariate's effect held the true value 70% of the time at the
+  last age, and now 95%. They change from the first failure of a unit that has more of a say
+  in its own fitted hazard than all others at risk together. That is in most weighted fits,
+  and with 200 units it touches the last 2 to 4% of the event times. Estimates, fits without
+  weights, and bounds before that failure are as they were. At those ages the bounds are now
+  wider than those of R's ``timereg`` with ``robust = 1`` (#2504).
 - ``DestructiveDegradation`` with a Weibull, LogLogistic, Gamma or InverseGaussian response
   that falls along a straight line gave no usable life: the quantiles, the mean and the
   draws were ``inf``, or refused for the InverseGaussian, and bootstrap bounds ``nan`` or

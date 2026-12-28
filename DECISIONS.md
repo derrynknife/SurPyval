@@ -6784,3 +6784,10 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Theorems and formulas on a family are used only for SurPyval's own class (`is_own`), never by a distribution's name. | proposed | A user's law of the same name need not obey them (#2358, #2371). | done |
 | A least-squares growth fit is refused only where it is proven that no curve is closer than the model's limit. Else it is given and warns. | proposed | Least squares has no likelihood that runs off, so only a proof says that there is nothing to find. | done |
 | A `ChangePoint` with an estimated time, or of `YamadaDelayedS` or `RayleighDefects`, an `InflectionS` and a `CrowAMSAADiscrete` are proven on request, not at each fit. | proposed | The proof takes as long as the fit, or some seconds. | done |
+
+### Bounds of fits with weights (28 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The variance of a weighted `AalenAdditive` takes the variance of the count for a failure of leverage above 1/2 (`_OWN_SAY`), and the residuals' below. | delegated | A residual keeps 1 less the leverage of what it should tell, so nothing is left where a unit makes its own fit. `nan` from there on would have taken the default `summary()` of two fits in three; the count's variance at every time came out 10 to 50% too wide where the weights tell of the hazard. The bounds depart from `timereg` at late ages. The limit of 1/2 rests on simulation. | done |
+| Several heavy units that fail at one time beside a light survivor still get bounds with next to no width. | delegated | A rule for what they say together would widen the bounds of grouped data, where half of many units may fail at one inspection. It is written on the page and in the docstring. | done |
