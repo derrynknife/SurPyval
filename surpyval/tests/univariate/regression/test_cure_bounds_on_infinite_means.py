@@ -212,6 +212,143 @@ def test_the_unit_of_a_covariate_does_not_move_a_bound(unit):
     np.testing.assert_allclose(ends(unit), here, rtol=1e-6)
 
 
+GAMMAS = {
+    # the start's own search met a theta of 0, and divided by it
+    "twelve": (
+        [
+            2.99,
+            0.71,
+            14.31,
+            14.01,
+            5.48,
+            8.75,
+            27.44,
+            13.28,
+            4.91,
+            5.83,
+            9.23,
+            16.84,
+        ],
+        [
+            -1.54,
+            0.06,
+            1.29,
+            -0.53,
+            -0.65,
+            1.0,
+            0.35,
+            0.33,
+            -0.98,
+            -0.57,
+            -1.52,
+            -0.42,
+        ],
+        [0, 0, -1, -1, -1, 0, -1, -1, 0, 0, -1, 0],
+        0.2,
+    ),
+    # a start past the region sent the walk on along the level in theta, to
+    # where doubles cannot confirm the crossing, and the upper end was open
+    "twenty-five": (
+        [
+            2.21,
+            17.19,
+            8.84,
+            3.77,
+            2.19,
+            12.67,
+            17.91,
+            14.68,
+            10.87,
+            2.8,
+            4.57,
+            15.66,
+            5.08,
+            7.39,
+            9.94,
+            6.03,
+            10.67,
+            4.23,
+            8.58,
+            9.41,
+            2.0,
+            13.91,
+            0.68,
+            6.06,
+            12.46,
+        ],
+        [
+            1.42,
+            -0.99,
+            -1.77,
+            1.66,
+            1.08,
+            -0.27,
+            -0.69,
+            -0.44,
+            0.24,
+            2.58,
+            2.43,
+            -0.04,
+            1.48,
+            0.16,
+            -0.67,
+            -0.4,
+            -0.38,
+            0.22,
+            1.38,
+            1.06,
+            0.76,
+            -0.13,
+            0.97,
+            0.27,
+            -0.67,
+        ],
+        [
+            -1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            -1,
+            -1,
+            -1,
+            0,
+            0,
+            0,
+            0,
+            -1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            -1,
+            -1,
+            -1,
+            0,
+        ],
+        0.2,
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    "name, end", [("twelve", 2.629180), ("twenty-five", 2.210304)]
+)
+def test_the_upper_end_of_a_gammas_shape_is_found(name, end):
+    x, z, c, alpha = GAMMAS[name]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.PromotionTimeCure(sp.Gamma).fit(
+            x, Z=np.array(z)[:, None], c=c
+        )
+        found = model.param_cb("alpha", alpha_ci=alpha, method="lr")
+    np.testing.assert_allclose(found[1], end, rtol=1e-5)
+
+
 def test_a_fit_with_a_plateau_is_searched_as_it_was():
     rng = np.random.default_rng(1)
     x, c = 10 * rng.weibull(1.7, 40), np.zeros(40, dtype=int)

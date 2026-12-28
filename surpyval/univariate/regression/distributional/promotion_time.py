@@ -202,8 +202,10 @@ class PromotionTimeDistribution:
 
         It is where a search held to ``theta`` below ``_RUN_OFF`` comes to
         from ``theta = _FEW``, where the likelihood is higher than with
-        ``theta`` run off; none elsewhere, for a search that is started twice
-        on a level goes further along it."""
+        ``theta`` run off, and inside the region that the walk goes to the end
+        of: past it a lower deviance does not move the crossing. None
+        elsewhere, for a search that is started twice on a level goes further
+        along it, to where doubles cannot confirm a crossing."""
         k = self.k - 1
         if k not in searches._free() or idx == k:
             return []
@@ -217,9 +219,10 @@ class PromotionTimeDistribution:
         if not theta > _NO_PLATEAU:
             return []
 
-        def at_middle(at: npt.NDArray) -> float:
-            """``theta`` at the mean covariates, over that at 0."""
-            return float(fitter._dist_params_at(middle, at)[k][0] / at[k])
+        def at_middle(at: npt.NDArray) -> Any:
+            """``theta`` at the mean covariates, over that at 0: numpy's
+            number, of which one over 0 is infinite."""
+            return onp.divide(fitter._dist_params_at(middle, at)[k][0], at[k])
 
         t = float(onp.median(data.x))
         with onp.errstate(all="ignore"):
@@ -229,6 +232,9 @@ class PromotionTimeDistribution:
             found, value = self._best_from(searches, few, idx, at_middle, True)
             theta = found[k] * at_middle(found)
             if not theta < 0.99 * _RUN_OFF:
+                return []
+            above = 2.0 * (value - searches._lr_reference_nll())
+            if not above < searches._lr_walked_to:
                 return []
             unit = 1.0 / at_middle(found)
             far = self._with_theta(found, idx, _FAR_OFF, unit, t, H)
@@ -267,7 +273,7 @@ class PromotionTimeDistribution:
         searches: Any,
         start: npt.NDArray,
         idx: int,
-        at_middle: Callable[[npt.NDArray], float],
+        at_middle: Callable[[npt.NDArray], Any],
         few: bool,
     ) -> tuple[npt.NDArray, float]:
         """The best parameters found from ``start`` with the one at ``idx``
@@ -302,7 +308,7 @@ class PromotionTimeDistribution:
             value = float(searches.neg_ll(params_at(v)))
             return value if onp.isfinite(value) else 1e300
 
-        theta_0 = float(start[k] * at_middle(start))
+        theta_0 = start[k] * at_middle(start)
         v = [coords[j].to_u(start[j]) for j in free]
         if few:
             v.append(onp.log(theta_0))
