@@ -141,9 +141,9 @@ def ages_of(dist: Any, data: Any, whole: bool = False) -> "Ages | None":
     least_b = 0.0
     if not whole:
         starts = np.concatenate([scaled.start, scaled.tl])
-        far = starts[np.isfinite(starts) & (starts < -_FAR_START)]
-        if len(far):
-            least_b = _NONE_LEFT / float(np.min(-far))
+        gone = starts[np.isfinite(starts) & (starts < -_FAR_START)]
+        if len(gone):
+            least_b = _NONE_LEFT / float(np.min(-gone))
             scaled = scaled._replace(
                 start=np.where(
                     scaled.start < -_FAR_START, -np.inf, scaled.start
