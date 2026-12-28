@@ -97,6 +97,30 @@ theorem log_lik (D : ι → Watched) (P : Measure ℝ) (h : ∀ i, 0 < (D i).cha
   rw [lik, Real.log_prod fun i _ => (Real.rpow_pos_of_pos (h i) _).ne']
   exact Finset.sum_congr rfl fun i _ => Real.log_rpow (h i) _
 
+/-! ## Cumulative hazards, for what the Nelson-Aalen estimate is the answer to -/
+
+/-- A cumulative hazard that moves at the failure ages alone, by the step `a s` at the age `s`. -/
+noncomputable def stepHazard (D : ι → Watched) (a : ℝ → ℝ) (t : ℝ) : ℝ := ∑ s ∈ (failTimes D).filter (· ≤ t), a s
+
+/-- A cumulative hazard at an entry: 0 for a unit that was watched from the start. -/
+noncomputable def hazardAtEntry (H : ℝ → ℝ) (e : WithBot ℝ) : ℝ := e.recBotCoe 0 H
+
+/-- How many failures the cumulative hazard `H` expects up to the age `t`: the sum over the units of what `H` gains while the unit is watched, up to `t`. -/
+noncomputable def expected (D : ι → Watched) (H : ℝ → ℝ) (t : ℝ) : ℝ :=
+  ∑ i, (D i).n * (H (min (D i).age t) - hazardAtEntry H (min (D i).entry (t : WithBot ℝ)))
+
+open Classical in
+/-- How many failed up to the age `t`. -/
+noncomputable def seenBy (D : ι → Watched) (t : ℝ) : ℝ := ∑ i, if (D i).failed = true ∧ (D i).age ≤ t then (D i).n else 0
+
+/-- The Poisson form of the likelihood, for a cumulative hazard that is any finite measure `H` on the ages: a unit adds `exp (-H(entry, age])`, and a failure `H {age}` besides. -/
+noncomputable def hazardLik (D : ι → Watched) (H : Measure ℝ) : ℝ :=
+  ∏ i, ((if (D i).failed then H.real {(D i).age} else 1) * Real.exp (-H.real (after (D i).entry ∩ Iic (D i).age))) ^ (D i).n
+
+/-- The Nelson-Aalen estimate as a measure: the mass `d / r` at each failure age. -/
+noncomputable def nelsonAalenMeasure (D : ι → Watched) : Measure ℝ :=
+  ∑ t ∈ failTimes D, ENNReal.ofReal (deaths D t / atRisk D t) • Measure.dirac t
+
 /-! ## Masses on sets -/
 
 variable {X : Type*} [MeasurableSpace X]

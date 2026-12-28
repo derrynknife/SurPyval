@@ -74,3 +74,5 @@ import SurpyvalProofs.NonparametricData
 import SurpyvalProofs.KaplanMeier
 import SurpyvalProofs.MassesOnSets
 import SurpyvalProofs.EM
+import SurpyvalProofs.NelsonAalen
+import SurpyvalProofs.HazardAverages

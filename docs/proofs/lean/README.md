@@ -167,12 +167,21 @@ The theorems of `docs/proofs/nonparametric.rst`. A rival is always **any probabi
 | **Theorem 4**, the EM | It never makes the rows less likely. | `em_never_falls` | `EM.lean` |
 | | After `t` steps from masses `p0`, all above 0, it is within `N / (t + 1) * sum p* log(p* / p0)` of the best. | `em_rate` | |
 | | From equal masses on `K` points it is within `N log K / (t + 1)` of every distribution. | `em_rate_equal` | |
+| **Theorem 33**, balance | Of the cumulative hazards that rise at the failure ages alone, Nelson and Aalen's is the only one that expects, up to every failure age, as many failures as were seen. | `nelson_aalen_balance` | `NelsonAalen.lean` |
+| **Theorem 34**, the Poisson form | Of all cumulative hazards, any finite measures, it makes the Poisson form of the likelihood highest; any other that is as high has the same steps at the failure ages. | `nelson_aalen_poisson`, `poisson_shares` | |
+| **Theorem 35**, order | Kaplan-Meier's curve is nowhere above Fleming-Harrington's, nor that above Nelson-Aalen's; without ties the last two are the same; and how far apart the first and the last can be. | `km_le_fh`, `fh_le_na`, `fh_eq_na`, `na_sub_km_le` | |
+| **Theorem 36**, ties | Nelson and Aalen's steps for tied failures pulled apart, in any order, add to Fleming and Harrington's step. | `fleming_harrington_pulled_apart` | |
+| **Theorem 37 (a)**, averages | Where failures happen at set times, Nelson and Aalen's sum is on average the sum of the chances to fail, each times the chance that somebody is at risk. | `nelson_aalen_mean`, `nelson_aalen_mean_sum` | `HazardAverages.lean` |
+| **Theorem 37 (b)** | Where ties come from rounding, Fleming and Harrington's is on average the cumulative hazard, less the integral of the chance that nobody is left; and Nelson and Aalen's step is too low. | `fleming_harrington_mean`, `fleming_harrington_mean_less`, `fleming_harrington_mean_sum`, `rounded_nelson_aalen_low` | |
 
 **What these theorems do not cover.** Theorem 6: the sentence on where mass may lie between the failure ages and after the last age, beyond what `best_shares` says; and the arithmetic of a computer. The rows are those of `KaplanMeier.fit(x, c, n, tl)` with
 `c = 0` or `1`: a unit is at risk at `t` if its entry is before `t` and its age is `t` or later. That count, the estimate and SurPyval's `sf` agree on 300 random samples, a check of the definitions and no part of a proof.
 
 Lemma 1 and Theorems 1 to 5: the rows are any sets that can be measured, in any space, so points, ranges, rectangles, and pairs of an age and a cause, but no truncation. `n_i > 0`, and no row's set is empty where the theorem says so. `em_rate_equal` asks for a
 rival that gives every row a chance; any other has the likelihood 0. The page's example of masses that are not determined, and the package's tests of when to stop, are not in Lean. A fit of the package is on finitely many ages, and these theorems hold for whatever masses it has; that it has the largest `G` right is arithmetic of a computer.
+
+Theorems 33 to 37 are on the page from its version with those numbers on. In Theorem 37 "given how many are at risk, the number that fail is binomial" is the hypothesis `BinomialGiven`; that independent lives with that hazard give it, if nobody is withdrawn by a rule that looks ahead, is not in Lean. The page's table
+with 12 units is worked out by a computer. `PulledApart` says what pulling apart may change; that any ties can be pulled apart so is plain, and not in Lean. Theorem 38 (the mean of the cumulative hazard at the `i`-th failure) is not in Lean.
 
 ## What the ceiling in SurPyval rests on
 
