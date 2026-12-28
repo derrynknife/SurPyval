@@ -3,6 +3,8 @@ number as the seed: bounds on other values, or at other levels, take them
 again, and are what they would be with refits of their own."""
 
 import pickle
+import sys
+import threading
 import warnings
 
 import numpy as np
@@ -123,3 +125,34 @@ def test_what_is_kept_is_bounded_and_does_not_pickle(name):
     back = pickle.loads(pickle.dumps(model))
     assert "_boot_refits" not in back.__dict__
     assert np.array_equal(_bounds(back), _bounds(model), equal_nan=True)
+
+
+def test_threads_can_share_a_model():
+    """Eight threads that ask one model for the refits of many seeds, and are
+    switched between as often as can be: each gets its own seed's."""
+    model, wrong = _one(), []
+
+    def ask(start):
+        try:
+            for k in range(start, start + 10_000):
+                key = (k % 40,)
+                found = model._kept_refits(key, 1, lambda: [key])
+                if found != [key]:
+                    wrong.append((key, found))
+        except (KeyError, RuntimeError) as err:
+            wrong.append(repr(err))
+
+    every = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)
+    try:
+        threads = [
+            threading.Thread(target=ask, args=(7 * k,)) for k in range(8)
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+    finally:
+        sys.setswitchinterval(every)
+    assert not wrong
+    assert len(model._boot_refits) <= module._KEPT_SETS
