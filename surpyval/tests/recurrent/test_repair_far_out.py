@@ -13,6 +13,7 @@ from surpyval.recurrent import (
     ProportionalIntensityARA,
     ProportionalIntensityRenewal,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 # Samples of a survey of random histories: items, ages, and failures (0)
 FALLING = {
@@ -85,6 +86,35 @@ def test_a_life_without_an_age_is_said(fit, how, name):
     failures, watched = 13, 38.515 + 153.34 + 18.314
     limit = failures * (np.log(failures / watched) - 1)
     assert model.log_likelihood == pytest.approx(limit, abs=1e-6)
+
+
+@pytest.mark.parametrize("kijima", ["i", "ii"])
+@pytest.mark.parametrize("dist", [sp.LogNormal, sp.LogLogistic])
+def test_no_item_failed_again_is_refused(dist, kijima):
+    # The first of these was fitted with q = 6.6e7, "not proven", without a
+    # warning. (Theorem 17 (b) of docs/proofs/repair.rst)
+    data = {
+        "x": [0.001, 0.012788975696696759, 0.012619395607181217],
+        "i": [0, 0, 1],
+        "c": [0, 1, 1],
+    }
+    with pytest.raises(NoFiniteMaximumError, match="rising as q runs off"):
+        GeneralizedRenewal.fit(**data, dist=dist, kijima=kijima)
+    # A larger q is better with any life that has one
+    with fit_anyway():
+        model, said = _fit(
+            GeneralizedRenewal.fit, **data, dist=dist, kijima=kijima
+        )
+    assert model.maximum == "no finite maximum" and len(said) == 1
+    for q in (1.0, 10.0, 1e3):
+        at, on = (np.r_[k * q, model.model.params] for k in (1, 10))
+        assert model._neg_ll(on) < model._neg_ll(at)
+    assert model.maximum_exists is False
+    # With a life whose hazard has another end nothing is proven, and it says
+    # where it went
+    model, said = _fit(GeneralizedRenewal.fit, **data, dist=sp.Gamma)
+    assert model.maximum == "no finite maximum"
+    assert "q runs off" in said[0]
 
 
 def test_a_peak_far_out_is_kept():

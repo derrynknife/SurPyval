@@ -456,7 +456,9 @@ v0.37 (unreleased)
   ``maximum`` ``"not proven"``: the likelihood is so flat there that it passed for a peak.
   Such a fit, and one of ``ARA`` and of the models with covariates, is now
   ``"no finite maximum"``, with a warning that names ``q`` (or ``rho``) and says what to
-  fit instead. The estimates are as they were.
+  fit instead. The estimates are as they were. Where no item failed again after a repair,
+  ``GeneralizedRenewal`` with a LogNormal or LogLogistic life has no best ``q``, which is
+  proven, and is refused as with a Weibull, unless there is an ordinary peak.
 - Growth models of counts from several systems: an interval in which nothing was seen and
   nothing is expected made the likelihood ``nan``, and the fit could stop at a lower peak.
   A ``RayleighDefects`` in the tests ended 4.6 lower in log-likelihood, ``"unverified"``.

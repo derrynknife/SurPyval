@@ -545,10 +545,31 @@ class OtherLife:
                 "Weibull life",
                 spike=True,
             )
+        if self._older_is_likelier():
+            return Answer(
+                False,
+                "it keeps rising as q runs off (no item failed again after a "
+                "repair, and the hazard of this life falls to 0 with age, so "
+                "that this is the likelier the older the repair leaves the "
+                "item)",
+                "Watch the items for longer, or fit ARA, whose repairs "
+                "cannot make an item older",
+                spike=True,
+            )
         return Answer(None)
 
+    def _older_is_likelier(self) -> bool:
+        """The condition of Theorem 17 (b)."""
+        falls = self.name in ("LogNormal", "LogLogistic")
+        if not falls or self.kind == "ara":
+            return False
+        later = self.h.position > 0
+        return bool(
+            not np.any(self.h.fails[later]) and np.any(self.h.gap[later] > 0)
+        )
+
     def _old_as_new(self) -> bool:
-        """The condition of Theorem 17."""
+        """The condition of Theorem 17 (a)."""
         gain = {"LogNormal": 0.5, "LogLogistic": 1.0}.get(self.name)
         if gain is None or self.kind == "ara":
             return False
