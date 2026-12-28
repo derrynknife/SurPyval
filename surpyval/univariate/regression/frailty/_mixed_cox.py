@@ -66,8 +66,10 @@ _SD_START = 0.3
 _NEWTON_MAX_ITER = 200
 _NEWTON_MAX_HALVINGS = 40
 _NEWTON_TOL = 1e-11
-# and where a refit of the bootstrap only looks: the likelihood is then
-# within about 1e-6 of its value
+# and where a refit of the bootstrap only looks, to choose where to follow:
+# the penalised likelihood is then within 1e-6 of its value, the integrated
+# one mostly within 1e-5, but some hundredths off at worst (its determinant
+# moves in proportion to the distance)
 _NEWTON_TOL_LOOK = 1e-3
 # The central-difference step of the outer gradient
 _FD_STEP = 1e-5
@@ -513,8 +515,9 @@ class MixedCoxEngine:
         over its whole range (``_SCAN``) as well, and followed from every
         value there that is higher than those beside it. In a refit of the
         bootstrap (:func:`a_refit`) not from 0 where the searches found as
-        high: the profile then falls from 0 on, and following it there, for
-        nothing, took most of the refit's time.
+        high: the profile is then lower at the next value than at 0, and
+        following it between the two, nearly always for nothing, took most of
+        the refit's time.
 
         It has a highest point for a random intercept, 0 or finite, where the
         Cox fit without it has a maximum and a failure in one group is
