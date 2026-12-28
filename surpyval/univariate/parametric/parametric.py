@@ -59,6 +59,7 @@ from surpyval.utils.linalg import (
 from surpyval.utils.no_maximum import (  # noqa: F401 (re-exported)
     MAXIMUM_STATES,
     gap_entry,
+    maximum_line,
     restored_gap,
     restored_maximum,
 )
@@ -747,14 +748,6 @@ _MAXIMUM_NOTES = {
         "the sensible"
         "\n                      estimates, and nothing is wrong with your "
         "data."
-    ),
-    "unverified": (
-        "unverified -- not shown to be a maximum of the likelihood; "
-        "check the fit (see the warning raised by fit)"
-    ),
-    "no finite maximum": (
-        "none found -- a parameter runs off to a limit of its range; "
-        "the values are where the search stopped"
     ),
 }
 
@@ -2597,6 +2590,8 @@ class Parametric(
                 maximum = f"no highest {of}"
             if maximum in _MAXIMUM_NOTES:
                 out += f"\nMaximum             : {_MAXIMUM_NOTES[maximum]}"
+            else:
+                out += maximum_line(self)
             if self._no_highest_point and not (self.lfp or self.zi):
                 out += _MPS_HAS_ONE
             data_line = self._data_repr()
