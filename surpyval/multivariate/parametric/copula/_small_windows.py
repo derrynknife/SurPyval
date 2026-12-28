@@ -288,6 +288,10 @@ def rows_of_windows(dim: dict, rows: Any) -> dict:
     margin's own where it gave them, and from the probabilities elsewhere,
     which have the digits there."""
     codes = dim["c"][rows]
+    if "windows" in dim and dim["small"][rows].all():
+        out = {k: v[rows] for k, v in dim["windows"].items()}
+        out["c"] = codes
+        return out
     u, ulo, uhi = (dim[k][rows] for k in ("u", "ulo", "uhi"))
     ul, ur = dim["ul"][rows], dim["ur"][rows]
     with onp.errstate(divide="ignore", invalid="ignore"):
@@ -492,7 +496,8 @@ def _by_corners(
     near, beyond = {1: "low", -1: "high"}, {1: "high", -1: "low"}
     for a in (-1, 1):
         for b in (-1, 1):
-            here = onp.isin(codes[0], (a, 2)) & onp.isin(codes[1], (b, 2))
+            here = (codes[0] == a) | (codes[0] == 2)
+            here &= (codes[1] == b) | (codes[1] == 2)
             if not here.any():
                 continue
             top = corner(a, b, near[a], near[b])
