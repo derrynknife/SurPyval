@@ -12,6 +12,7 @@ from autograd import hessian, jacobian
 from autograd.numpy.linalg import inv
 from scipy.optimize import OptimizeResult
 
+from surpyval.univariate.parametric._weighted import searched_neg_ll
 from surpyval.univariate.parametric.fitters import (
     OPTIMUM_GTOL,
     Gradient,
@@ -1124,7 +1125,7 @@ def offset_limit(model: "Parametric") -> Callable[[], "float | None"]:
 
     def neg_ll() -> "float | None":
         limit = fit()
-        return None if limit is None else float(limit._neg_ll)
+        return None if limit is None else searched_neg_ll(limit)
 
     return neg_ll
 
@@ -1153,8 +1154,9 @@ def better_offset_limit(
     limit = offset_limit_fit(model, any_state=True)()
     if limit is None or not np.isfinite(limit._neg_ll):
         return None
+    reached = searched_neg_ll(limit)
     slack = _LIMIT_RTOL * max(abs(neg_ll), 1.0)
-    return limit if limit._neg_ll < neg_ll - slack else None
+    return limit if reached < neg_ll - slack else None
 
 
 def _at_corner(res: Any, judge: _Judge) -> bool:
