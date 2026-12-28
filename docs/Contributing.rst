@@ -844,8 +844,8 @@ its time limit, say), ``.github/workflows/failed-night.yml`` opens an issue,
 jobs and the tests that failed (``ci/report_failed_night.py``). While that issue
 is open, the next failed night adds a comment to it. Mend the faults on ``dev``,
 then close it. A pull request or a release opens none. It works from the release
-that brings it to ``main``; run by hand from the Actions tab with a run's number,
-it tells of that run, which is also the way to try it.
+that brings it to ``main``; run by hand from the Actions tab with the number of
+a nightly run, it tells of that one, which is also the way to try it.
 
 The publish check reads the release pull request's latest run, so that run
 must be a release run with no job skipped: a release run skips none. A job

@@ -25,7 +25,8 @@ name: failed night
 # the jobs' logs, and reach ``gh`` in a file.
 #
 # By hand (Actions -> failed night -> Run workflow, with the number of a run
-# from its address) it tells of that run: to try it, or for a night it missed.
+# from its address) it tells of that night: to try it, or for one it missed. The
+# script refuses a run that is not a scheduled one of the tests.
 on:
   workflow_run:
     workflows: [actions]
@@ -33,7 +34,7 @@ on:
   workflow_dispatch:
     inputs:
       run:
-        description: "The number of the run to tell of, from its address"
+        description: "The number of the nightly run to tell of, from its address"
         required: true
         type: string
 

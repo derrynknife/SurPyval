@@ -70,6 +70,17 @@ def _name(text: str) -> str:
     return text.split(" - ", 1)[0].strip()
 
 
+def is_a_night(run: dict, repository: str) -> bool:
+    """Whether ``run`` is a scheduled one of the tests, of this repository:
+    one started by hand can name any run."""
+    return (
+        run.get("event") == "schedule"
+        and run.get("path") == ".github/workflows/actions.yml"
+        and str((run.get("head_repository") or {}).get("full_name")).lower()
+        == repository.lower()
+    )
+
+
 def _lines(log: str) -> list[str]:
     """The lines of a job's log without GitHub's times and the colours."""
     return [
@@ -205,6 +216,8 @@ def main() -> None:
     run = int(os.environ["RUN_TO_TELL_OF"])
     server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
     base = f"repos/{repository}/actions"
+    if not is_a_night(json.loads(_gh(f"{base}/runs/{run}")), repository):
+        sys.exit(f"{run} is not a scheduled run of the tests: nothing told")
     every = _pages(f"{base}/runs/{run}/jobs?filter=latest", "jobs")
     jobs = bad_jobs(every)
     if not jobs:

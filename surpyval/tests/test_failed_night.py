@@ -44,6 +44,11 @@ class GitHub:
         self.night, self.logs = night, logs
         self.jobs, self.issues = jobs, list(issues)
         self.told = []
+        self.about = {
+            "event": "schedule",
+            "path": ".github/workflows/actions.yml",
+            "head_repository": {"full_name": "derrynknife/SurPyval"},
+        }
         monkeypatch.setenv("GITHUB_REPOSITORY", "derrynknife/SurPyval")
         monkeypatch.setenv("RUN_TO_TELL_OF", "1")
         monkeypatch.setattr(night.subprocess, "run", self.run)
@@ -62,6 +67,9 @@ class GitHub:
                 done.returncode = 1
                 return done
             done.stdout = found.encode()
+            return done
+        if path.endswith("/actions/runs/1"):
+            done.stdout = self.night.json.dumps(self.about).encode()
             return done
         first = "page=1" in path.split("&")
         if "/jobs?" in path:
@@ -83,6 +91,26 @@ class GitHub:
 def test_a_green_night_tells_nothing(night, monkeypatch):
     jobs = [job("plan", "success"), job("lint", "skipped")]
     assert GitHub(night, monkeypatch, jobs, {}).tell() == []
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        {"event": "pull_request"},
+        {"path": ".github/workflows/publish.yml"},
+        {"head_repository": {"full_name": "somebody/SurPyval"}},
+        {"head_repository": None},
+    ],
+    ids=str,
+)
+def test_a_run_that_is_no_night_is_refused(night, monkeypatch, other):
+    """A run by hand can name any."""
+    hub = GitHub(night, monkeypatch, [job("lint", "failure", 7)], {7: ""})
+    assert len(hub.tell()) == 1
+    hub.about |= other
+    with pytest.raises(SystemExit, match="not a scheduled run"):
+        night.main()
+    assert len(hub.told) == 1
 
 
 def test_one_failed_test_opens_an_issue(night, monkeypatch):
