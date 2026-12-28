@@ -1144,3 +1144,26 @@ def test_a_dependence_that_goes_on_past_the_scores(family, theta, exact):
         np.testing.assert_allclose(got, exact, atol=1e-6)
     else:
         assert not known[0] and got < -1e6
+
+
+@pytest.mark.parametrize("family", (Gumbel, Joe, Gaussian, StudentT))
+def test_a_chance_held_at_the_last_score_is_no_peak(family):
+    """A life known to be past its entry, just inside the last score, beside
+    an ordinary failure: e^(2.2e10) for a Gumbel, and known."""
+    one, none = np.ones(1), np.full(1, np.inf)
+    margins = [
+        sp.Weibull.from_params(p) for p in ([280.7, 0.996], [1.27, 9.84])
+    ]
+    dims = [
+        family._prepare_dim(
+            m, x * one, np.array([c]), x * one, x * one, lo, hi
+        )
+        for m, x, c, lo, hi in (
+            (margins[0], 21.0, 0, -none, 31.5 * one),
+            (margins[1], 18.36, 1, 18.36 * one, none),
+        )
+    ]
+    theta = {Gumbel: (2.0,), Joe: (2.0,), Gaussian: (0.95,)}
+    known = np.ones(1, dtype=bool)
+    got = family._pair_loglik(theta.get(family, (0.95, 4.0)), *dims, known)
+    assert got[0] < -100

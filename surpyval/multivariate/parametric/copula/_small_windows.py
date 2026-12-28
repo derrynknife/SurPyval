@@ -678,14 +678,37 @@ def rows_loglik(
     and logs; ``nan`` where that is not known. ``theta`` is one value."""
     ends = [rows_of_windows(d, rows) for d in dims]
     with onp.errstate(all="ignore"):
-        out = _log_factor(family, theta, ends)
+        out = factor = _log_factor(family, theta, ends)
         for d, e in zip(dims, ends):
             out = out + onp.where(e["c"] == 0, d["logf"][rows], 0.0)
         if any(d["has_trunc"] for d in dims):
             out = out - _log_mass(
                 family, theta, *((e["zl"], e["zr"], e["lt"]) for e in ends)
             )
+    # (no window makes up for a chance that was held)
+    out = onp.where(factor <= IMPOSSIBLE, IMPOSSIBLE, out)
     return onp.where(onp.isfinite(out), out, onp.nan)
+
+
+def _held(
+    family: Any, theta: Any, outer: int, ends: list, ranges: list, rows: Any
+) -> npt.NDArray:
+    """Where a range given the other's value begins past the last score, or
+    ends before the first (``Z_CAP``). Its chance is under ``e^(-5e11)`` and
+    was held there, where that of its window, which is itself short of the
+    last score, was not: the row is next to impossible, and read as far
+    likelier than 1."""
+    low, high, _ = (r[rows] for r in ranges[1 - outer])
+    z = ends[outer]["z"][rows]
+
+    def score(end: npt.NDArray) -> npt.NDArray:
+        if outer == 0:
+            return second_given_first(family, z, end, theta)
+        return first_given_second(family, end, z, theta)
+
+    return (onp.isfinite(low) & (score(low) >= Z_CAP)) | (
+        onp.isfinite(high) & (score(high) <= -Z_CAP)
+    )
 
 
 def _log_factor(family: Any, theta: Any, ends: list) -> npt.NDArray:
@@ -715,6 +738,8 @@ def _log_factor(family: Any, theta: Any, ends: list) -> npt.NDArray:
                 family, theta, outer, *(r[one] for r in ranges[1 - outer])
             )
             out[one] = given(onp.arange(one.size), ends[outer]["z"][one])
+            held = _held(family, theta, outer, ends, ranges, one)
+            out[one[held]] = IMPOSSIBLE
     neither = onp.flatnonzero(~(seen[0] | seen[1]))
     if neither.size:
         out[neither] = _log_mass(
