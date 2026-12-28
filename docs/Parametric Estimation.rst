@@ -1419,9 +1419,9 @@ is too slow for every fit, it makes it:
 
 .. jupyter-execute::
 
-    from surpyval import LogLogistic
+    from surpyval import DiscreteWeibull
 
-    model = LogLogistic.fit(
+    model = DiscreteWeibull.fit(
         [40, 90, 100, 120, 150, 170], c=[0, 0, 0, 1, 0, 1], tl=20
     )
     print(model.maximum, model.maximum_exists)
@@ -1432,6 +1432,7 @@ is too slow for every fit, it makes it:
     :hide-output:
 
     assert (model.maximum, model.maximum_exists) == ("not proven", True)
+    assert model.maximum_check().status == "proven"
 
 A Normal or LogNormal fitted to failures and running units, of which some were
 first watched at a late age, has a log-likelihood that is not known to be
