@@ -6,3 +6,9 @@ The page docs/proofs/logistic_direct.rst read at 97bfa1255.
 of row, in 300 digits. A linear programme says whether a direction agrees with
 every row (Theorem 2); climbs from two starts (Theorem 3); places about the best
 answer beside the two bounds of Theorem 4.
+
+The regressions read at 7db241f5a:
+
+- `reg.py PART SECONDS OUT`: PO(LogLogistic), LogisticPO and AFT(LogLogistic) on
+  twelve kinds of data, beside the search and beside 60 digits.
+- `opt.py FILE`: options, users' laws, the Weibull regressions to the bit, times.
