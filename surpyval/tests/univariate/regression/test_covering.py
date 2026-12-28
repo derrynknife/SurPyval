@@ -67,24 +67,29 @@ def test_a_likelihood_that_only_rises():
     tl = [7.4, 9.9, -INF, 2.7, 2.9, 5.3, 2.5, 3.0, 1.1]
     tr = [32.8, INF, INF, 8.4, 17.2, INF, INF, INF, INF]
 
-    def further_out(model, by):
-        """What the log-likelihood gains with the location and the
-        coefficient ``by`` times as large."""
-        out = np.array(model.params)
+    def further_out(model, by, start=None):
+        """What the log-likelihood gains from ``start`` (the fit) with the
+        location and the coefficient ``by`` times as large."""
+        start = np.array(model.params) if start is None else start
+        out = np.array(start)
         out[[0, 2]] *= by
-        gain = log_likelihood(model, out) - log_likelihood(model, model.params)
+        gain = log_likelihood(model, out) - log_likelihood(model, start)
         assert np.isfinite(gain)
         return gain
 
     model = fit(sp.LogisticPO, x, Z, c, tl, tr)
     found = maximum_of(model)
     assert found.exists is False and found.verified is False
-    # so further out it is higher still, or level to rounding. (The fit stops
-    # where exp(beta'Z) is e^587 on the last row; beyond e^709 it is no
-    # double, and the likelihood nan.)
-    furthest = 700.0 / (-1.2 * model.params[2])
-    assert furthest > 1.1
-    assert further_out(model, furthest) > -1e-9
+    # so on the way out it is higher and higher: from exp(beta'Z) of e^480 on
+    # the last row past e^709, where that is no double and the likelihood was
+    # nan (#2532), to where the fit stops
+    way = np.array(model.params)
+    way[[0, 2]] *= -400.0 / model.params[2]
+    gains = [further_out(model, by, way) for by in (1.0, 1.4, 1.6, 5.0, 25.0)]
+    assert np.all(np.diff(gains) > 1e-3)
+    assert log_likelihood(model, model.params) > (
+        log_likelihood(model, way) + gains[-1]
+    )
     # and not where there is a maximum: the same rows without their windows
     ordinary = fit(sp.LogisticPO, x, Z, c, [-INF] * 9, [INF] * 9)
     assert maximum_of(ordinary).verified
