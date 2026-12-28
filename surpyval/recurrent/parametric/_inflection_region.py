@@ -389,6 +389,9 @@ class InflectionRegion(LikelihoodRegion):
         )
         return True
 
+    #: (its own searches are the answer: the quick one is not asked)
+    _lr_quick = False
+
     def _lr_region(self, free: list[int], crit: float) -> tuple:
         """Nothing: the shared search is not run."""
         return [], [], None

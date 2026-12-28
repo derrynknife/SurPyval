@@ -301,6 +301,9 @@ class ChangePointRegion(LikelihoodRegion):
     the region as found over the shape of the curve alone (the module's
     docstring)."""
 
+    #: (its own searches are the answer: the quick one is not asked)
+    _lr_quick = False
+
     #: The base model's entry of ``_AMPLITUDE``, and the likelihood
     #: maximised over the amplitude.
     _scaling: tuple[int, Callable[[npt.NDArray, float], Any]]

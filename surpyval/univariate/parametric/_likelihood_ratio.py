@@ -1403,6 +1403,9 @@ class InsideSearches(ParametricSearches):
     region, and an end reached from another of them only is short, so with
     a budget the bound's warning says that it can be."""
 
+    #: (its own searches are the answer: the quick one is not asked)
+    _lr_quick = False
+
     def __init__(self, model: Any, outside: ParametricSearches) -> None:
         super().__init__(model)
         #: The searches from the fit

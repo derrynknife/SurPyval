@@ -34,6 +34,13 @@ from surpyval._likelihood_ratio.check import (
     reports,
     warn_unsettled,
 )
+from surpyval._likelihood_ratio.quick import (
+    NotQuick,
+    asked_quickly,
+    extreme,
+    own_state,
+    quick_first,
+)
 from surpyval._likelihood_ratio.search import (
     _LN_MAX,
     _LN_TINY,
@@ -121,6 +128,10 @@ class LikelihoodRatioSearches:
     #: (``ExtendedLikelihoodRatio``), whose profiles tend to a limiting
     #: model along such valleys.
     _follows_valleys: bool = False
+
+    #: Whether the quick search (``quick``) is asked before the walks and the
+    #: region's searches.
+    _lr_quick: bool = True
 
     def __getstate__(self) -> dict:
         """What pickles: everything but the likelihood-ratio searches'
@@ -1063,10 +1074,15 @@ class LikelihoodRatioSearches:
         crit = critical_value(alpha_ci, bound)
 
         def solve_side(direction: Any) -> Any:
-            value = searches._lr_param_side(idx, crit, direction)
-            with bound_as_asked(asked, alpha_ci=asked_alpha):
-                searches._lr_side_warnings(name, idx, crit, direction, value)
-            return value
+            def ask() -> Any:
+                value = searches._lr_param_side(idx, crit, direction)
+                with bound_as_asked(asked, alpha_ci=asked_alpha):
+                    searches._lr_side_warnings(
+                        name, idx, crit, direction, value
+                    )
+                return value
+
+            return quick_first(searches, (idx, crit, direction), ask)
 
         if bound == "two-sided":
             return np.array([solve_side(-1), solve_side(1)])
@@ -1353,6 +1369,9 @@ class LikelihoodRatioSearches:
         cache = self.__dict__.setdefault("_lr_sides", {})
         if key in cache:
             return cache[key]
+        if asked_quickly(self):
+            cache[key] = self._lr_quick_side(idx, crit, direction, key)
+            return cache[key]
         nll_hat = self._lr_reference_nll()
 
         coords, limits = self._lr_coords()
@@ -1598,6 +1617,23 @@ class LikelihoodRatioSearches:
                 )
         cache[key] = value
         self._lr_keep_points(idx, key, coord, path, crit, nll_hat)
+        return value
+
+    def _lr_quick_side(
+        self, idx: int, crit: float, direction: Any, key: tuple
+    ) -> float:
+        """``_lr_param_side`` by the quick search (``quick.extreme``), which
+        has checked it."""
+        held = self._user_fixed_idx()
+        free = [j for j in range(len(self.params)) if j not in held]
+        way = float(np.sign(direction))
+        found, theta = extreme(self, free.index(idx), free, crit, way)
+        coord = self._lr_coords()[0][idx]
+        value = coord.from_u(found)
+        if not coord.lo < value < coord.hi:
+            raise NotQuick("the side is open")
+        self.__dict__.setdefault("_lr_points", {})[key] = [theta]
+        self.__dict__.setdefault("_lr_param_checked", {})[key] = None
         return value
 
     def _lr_first_step(
@@ -2234,22 +2270,14 @@ class LikelihoodRatioSearches:
         upper = np.full(n, np.nan)
         failed = []
         with np.errstate(all="ignore"):
-            region = self._lr_region(free, crit)
             for i, f in enumerate(fns):
 
                 def psi(theta: npt.NDArray, f: Callable = f) -> float:
                     return to_psi(f(theta))
 
                 sides: set[float] = set()
-                lo, hi = self._cb_lr_psi_bounds(
-                    psi,
-                    free,
-                    crit,
-                    want_lower,
-                    want_upper,
-                    ends,
-                    *region,
-                    unsettled=sides,
+                lo, hi = self._lr_function_sides(
+                    psi, free, crit, (want_lower, want_upper), ends, sides
                 )
                 if (want_lower and np.isnan(lo)) or (
                     want_upper and np.isnan(hi)
@@ -2671,25 +2699,54 @@ class LikelihoodRatioSearches:
         ``_lr_unsettled`` where the search did not converge."""
         cache = self.__dict__.setdefault("_lr_bands", {})
         unsure = self.__dict__.setdefault("_lr_unsettled", set())
-        box, seeds, trace = self._lr_region(free, crit)
         sides: set[float] = set()
-        found = self._cb_lr_psi_bounds(
-            psi,
-            free,
-            crit,
-            needs[0],
-            needs[1],
-            ends,
-            box,
-            seeds,
-            trace,
-            unsettled=sides,
-        )
+        found = self._lr_function_sides(psi, free, crit, needs, ends, sides)
         for key, need, value, side in zip(keys, needs, found, (-1.0, 1.0)):
             if need:
                 cache[key] = value
                 if side in sides:
                     unsure.add(key)
+
+    def _lr_function_sides(
+        self,
+        psi: Callable[[npt.NDArray], float],
+        free: list[int],
+        crit: float,
+        needs: tuple[bool, bool],
+        ends: tuple[float, float],
+        unsettled: set[float],
+    ) -> tuple[float, float]:
+        """The sides ``needs`` (lower, upper) of the bounds on ``psi`` over
+        the region at ``crit``, and in ``unsettled`` those whose search did
+        not converge: each by the quick search where that has it
+        (``quick_first``), the others together by ``_cb_lr_psi_bounds``."""
+        out, left = [np.nan, np.nan], list(needs)
+        # (the queries of a band ask functions of their own: none is kept)
+        for i in range(2):
+            if not needs[i] or not self._lr_quick or asked_quickly(self):
+                continue
+            only = (i == 0, i == 1)
+            try:
+                with own_state(self):
+                    out[i] = self._cb_lr_psi_bounds(
+                        psi, free, crit, *only, ends, None, [], None
+                    )[i]
+                left[i] = False
+            except NotQuick:
+                pass
+        if any(left):
+            found = self._cb_lr_psi_bounds(
+                psi,
+                free,
+                crit,
+                left[0],
+                left[1],
+                ends,
+                *self._lr_region(free, crit),
+                unsettled=unsettled,
+            )
+            out = [f if w else v for f, w, v in zip(found, left, out)]
+        return out[0], out[1]
 
     def _lr_region(self, free: list[int], crit: float) -> tuple[
         list[tuple[Any, Any]],
@@ -3000,7 +3057,7 @@ class LikelihoodRatioSearches:
         want_lower: bool,
         want_upper: bool,
         ends: tuple[float, float],
-        box: list[tuple[Any, Any]],
+        box: list[tuple[Any, Any]] | None,
         seeds: list[list[npt.NDArray]],
         trace: list[npt.NDArray] | None = None,
         unsettled: set[float] | None = None,
@@ -3011,7 +3068,18 @@ class LikelihoodRatioSearches:
         / ``inf`` for one at the edge of the scale. See ``_cb_lr``, and
         ``_PsiBoundSearch`` for the search. The sides (-1 lower, 1
         upper) whose search did not converge are added to
-        ``unsettled``."""
+        ``unsettled``. Asked for quickly there is no ``box``
+        (``_lr_function_sides``)."""
+        if box is None:
+            found = [
+                extreme(self, psi_of, free, crit, way)[0] if want else np.nan
+                for want, way in ((want_lower, -1.0), (want_upper, 1.0))
+            ]
+            if any(not ends[0] < v < ends[1] for v in found if v == v):
+                raise NotQuick(
+                    "the end is at the edge of the function's scale"
+                )
+            return found[0], found[1]
         search = self._psi_search_class(self, psi_of, free, crit, ends, box)
         out = search.run(want_lower, want_upper, seeds, trace)
         if unsettled is not None:

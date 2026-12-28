@@ -49,6 +49,7 @@ from surpyval._likelihood_ratio.check import (
     reports,
     warn_unsettled,
 )
+from surpyval._likelihood_ratio.quick import quick_first
 from surpyval._likelihood_ratio.search import (
     _FLOAT_MAX,
     critical_value,
@@ -99,15 +100,8 @@ def profile_bounds(
     free = region._free()
     with np.errstate(all="ignore"):
         unsure: set[float] = set()
-        found = region._cb_lr_psi_bounds(
-            psi,
-            free,
-            crit,
-            want[0],
-            want[1],
-            ends,
-            *region._lr_region(free, crit),
-            unsettled=unsure,
+        found = region._lr_function_sides(
+            psi, free, crit, (want[0], want[1]), ends, unsure
         )
     if unsure:
         warn_unsettled("on the function", asked_alpha, asked)
@@ -139,7 +133,11 @@ def _parameter_bounds(
     out: list[Any] = []
     for side, w in zip((-1.0, 1.0), want):
         if w:
-            value = region._lr_param_side(idx, crit, side)
-            region._lr_side_warnings(name, idx, crit, side, value)
-            out.append(value)
+
+            def ask(side: float = side) -> float:
+                value = region._lr_param_side(idx, crit, side)
+                region._lr_side_warnings(name, idx, crit, side, value)
+                return value
+
+            out.append(quick_first(region, (idx, crit, side), ask))
     return np.array(out, dtype=float)

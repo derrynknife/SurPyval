@@ -375,7 +375,8 @@ class LikelihoodRegion(EstimateAtOneHalf):
         """``LikelihoodRatioSearches._cb_lr_psi_bounds``, with the boundary
         along the Wald direction of ``psi_of`` added to the traced points:
         where the region is an ellipsoid, the extreme is there."""
-        extra = self._psi_rays(psi_of, free, crit)
+        # (none where they are asked for quickly, without a box)
+        extra = [] if box is None else self._psi_rays(psi_of, free, crit)
         trace = (
             None if trace is None and not extra else [*(trace or []), *extra]
         )
