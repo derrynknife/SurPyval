@@ -1083,8 +1083,20 @@ def solve(rows: Any, budget: float = WORK) -> Found:
     if not np.any(np.isfinite(t)) and not np.any(np.isfinite(r)):
         by = "Theorems 3, 7, 8 and 9"
         exists = _exists_without_windows(s, e, known, n)
-        if exists is False and not at_limit:
-            exists = None
+        if exists is False:
+            # (whatever was seen last on the way there)
+            return Found(
+                (),
+                first.log_likelihood,
+                _toward(first._replace(limit_a="far", limit_b="far")),
+                False,
+                False,
+                looked.gap,
+                looked.ended,
+                "Theorem 3",
+                looked.work,
+                looked.why,
+            )
     return Found(
         tuple((one.a, one.b, one.log_likelihood) for one in laws),
         max((one.log_likelihood for one in limits), default=-np.inf),

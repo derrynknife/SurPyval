@@ -349,3 +349,67 @@ def test_a_weighted_fit_speaks_of_no_robust_errors():
         warnings.simplefilter("error")
         model = sp.Uniform.fit([3, 5, 9, 12], c=[0, 0, 0, 1], w=[1, 2, 1, 1])
     assert "no covariance" in repr(model) and "robust" not in repr(model)
+
+
+def _said(data):
+    """The ends that a fit has, or the start of what it is refused with."""
+    try:
+        return _fit(data).params
+    except NoFiniteMaximumError as refusal:
+        return str(refusal).split(" on this data")[0]
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_the_answer_moves_with_the_ages(seed):
+    """Shifted, in another unit, turned round, or with the ends that are none
+    written as far ones on both sides."""
+    rng = np.random.default_rng([25240, seed])
+    given, _ = _sample(rng)
+    pair = [v if isinstance(v, list) else [v, v] for v in given["x"]]
+    low, high = np.array(pair, dtype=float).T
+    c = given["c"]
+    rows = dict(
+        xl=np.where(c == -1, -INF, low),
+        xr=np.where(c == 1, INF, high),
+        tl=given["tl"],
+        tr=given["tr"],
+    )
+    said = _said(dict(rows, n=given["n"]))
+
+    def moved(by, unit):
+        out = {name: (v + by) * unit for name, v in rows.items()}
+        if unit < 0:
+            out = dict(xl=out["xr"], xr=out["xl"], tl=out["tr"], tr=out["tl"])
+        return dict(out, n=given["n"])
+
+    first = float(np.min(low))
+    for by, unit in ((-first, 1.0), (1e10, 1.0), (0.0, 1e-9), (3.3, -0.3)):
+        again = _said(moved(by, unit))
+        if isinstance(said, str):
+            assert again == said, (by, unit)
+        else:
+            back = np.sort(np.asarray(again) / unit - by)
+            np.testing.assert_allclose(back, said, rtol=1e-4, atol=1e-4)
+    far = dict(
+        rows,
+        tl=np.where(np.isinf(rows["tl"]), -1e15, rows["tl"]),
+        tr=np.where(np.isinf(rows["tr"]), 1e15, rows["tr"]),
+        n=given["n"],
+    )
+    again = _said(far)
+    if isinstance(said, str):
+        assert again == said
+    else:
+        np.testing.assert_allclose(again, said, rtol=1e-6, atol=1e-6)
+
+
+def test_nothing_is_fitted_on_the_way_to_a_limit():
+    # (the units found failed have the lower mean age: Theorem 3 (d). Seen
+    # from the other side a law 1e13 wide was the fit)
+    low = [6.656044516, 4.40372095, 7.790555338, -INF]
+    high = [INF, INF, INF, 2.7365561]
+    n = [3, 7, 6, 3]
+    turned = dict(xl=-np.array(high), xr=-np.array(low))
+    for rows in (dict(xl=low, xr=high), turned):
+        with pytest.raises(NoFiniteMaximumError, match="ever wider"):
+            sp.Uniform.fit(**rows, n=n)

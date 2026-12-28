@@ -17,7 +17,7 @@ from surpyval.utils.weights import mean_weight
 
 from .._maximum_exists import rounding_share
 from .._other_peaks import OtherPeak
-from ._truncated_maximum import Rows, rows_of
+from ._truncated_maximum import Rows, _every_row, _same_ages
 from .direct_shape import DIRECT
 from .uniform_search import WORK, Found, solve
 
@@ -93,6 +93,15 @@ def _without_far_ends(rows: Rows) -> Rows:
     return rows._replace(start=start, end=end, tl=tl, tr=tr)
 
 
+def _is_absurd(found: Found, data: "SurpyvalData") -> bool:
+    """Whether the best law found is so far beyond the rows that it is a
+    point on the way to a limit."""
+    a, b, _ = found.peaks[0]
+    ends = np.concatenate(_rows(data)[:4])
+    ends = ends[np.isfinite(ends)]
+    return bool(b - a > 1e6 * np.ptp(ends)) and np.ptp(ends) > 0
+
+
 def _value(rows: Rows, a: float, b: float) -> float:
     """The log-likelihood of ``[a, b]``, ``nan`` where it has none."""
     start, end, tl, tr, n, exact = rows
@@ -152,8 +161,12 @@ def _sharpened(rows: Rows, a: float, b: float) -> "tuple[float, float]":
 def _rows(data: "SurpyvalData") -> Rows:
     # (a law placed freely along the ages can tell two that differ in their
     # last digits but one)
-    whole, rounding = (-np.inf, np.inf), rounding_share("age")
-    return _without_far_ends(rows_of(data, whole, rounding=rounding))
+    rows, says = _every_row(data, (-np.inf, np.inf), False)
+    # (far ends first: beside a range as wide two ages are one but for
+    # rounding that are not)
+    rows = _without_far_ends(rows.where(says))
+    says = rows.exact | (rows.start > rows.tl) | (rows.end < rows.tr)
+    return _same_ages(rows.where(says), rounding_share("age"))
 
 
 def found_for(data: "SurpyvalData", budget: float = WORK) -> Found:
@@ -193,6 +206,12 @@ def results_for(dist: Any, data: "SurpyvalData") -> dict:
                 "has no single best answer",
             )
         )
+    if (
+        found.exists is not True
+        and not found.toward
+        and _is_absurd(found, data)
+    ):
+        found = found._replace(toward="an ever wider Uniform")
     if found.toward:
         # (where it is not shown that no law is as high, none was found)
         raise NoFiniteMaximumError(
