@@ -119,8 +119,9 @@ v0.37 (unreleased)
   ``model.other_peaks`` lists the others; the fit warns of one that is nearly as good. **An
   estimate can change, to a better one.** Where the product has no highest point the fit
   says "No finite maximum" and names the law that it runs towards: a ``GumbelLEV`` could run
-  off in silence. Such a fit takes 0.1 to 0.3 s, where it took 0.02. A fit with an offset or
-  a fixed parameter is searched as before (#2425).
+  off in silence. Such a fit mostly takes 0.1 to 1 s, where it took 0.02, and a few seconds
+  where there is no highest point. A fit with an offset or a fixed parameter is searched as
+  before (#2425).
 
 **Changed.**
 
