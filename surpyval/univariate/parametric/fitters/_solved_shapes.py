@@ -27,7 +27,7 @@ FAMILIES = ("ExpoWeibull_", "GeneralizedGamma_")
 #: How far above the answer anything may be, for it to be called the best
 WITHIN = 1e-6
 #: The most work, in shapes times rows: 20 to 30 s
-WORK = 3_000_000
+WORK = 6_000_000
 #: And the most shapes
 _SHAPES = 15_000
 #: Where the first is not shown, how far above anything can be is asked for in
@@ -204,7 +204,8 @@ def solve(dist: Any, data: Any, within: float = WITHIN) -> "Found | None":
     >>> from surpyval.univariate.parametric.fitters._solved_shapes import (
     ...     solve,
     ... )
-    >>> data = SurpyvalData([4, 7, 8, 9, 12, 15, 21], c=[0] * 6 + [1])
+    >>> x = [2, 3, 4, 5, 5, 6, 7, 9, 12, 20, 8, 15]
+    >>> data = SurpyvalData(x, c=[0] * 10 + [1] * 2)
     >>> found = solve(ExpoWeibull, data)
     >>> found.exists, found.gap <= 1e-6
     (True, True)
