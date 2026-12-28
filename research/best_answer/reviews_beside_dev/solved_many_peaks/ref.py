@@ -45,12 +45,14 @@ def exact(law,rows,b,k,dps=50):
     """The log-likelihood at the shape b and the level k of the line, in 50 digits."""
     mp.mp.dps=dps; Y=line(law,rows) if law!="Weibull" else None; b,k=mp.mpf(b),mp.mpf(k); s=mp.mpf(0)
     def y(v): return mp.log(mp.mpf(v)) if law=="Weibull" else mp.mpf(v)
-    def H(v): return mp.mpf(0) if (v==0 if law=="Weibull" else v==-INF) else mp.inf if v==INF else mp.exp(k+b*y(v))
+    def lo(z): return mp.mpf(0) if z>5000 else mp.log(-mp.expm1(-z)) if z>0 else mp.mpf(-10)**9
+    def ex(t): return mp.mpf(10)**30000 if t>69000 else mp.exp(t)
+    def H(v): return mp.mpf(0) if (v==0 if law=="Weibull" else v==-INF) else mp.inf if v==INF else ex(k+b*y(v))
     for row in (rows if law=="Weibull" else Y):
         p,q,l,r,n=map(float,row); h0=H(l); 
         if p==q: v=k+b*y(p)+mp.log(b)-(H(p)-h0)-(y(p) if law=="Weibull" else 0)
-        else: z=H(q)-H(p); v=-(H(p)-h0)+(mp.log(-mp.expm1(-z)) if q!=INF else 0)
-        if r!=INF: v-=mp.log(-mp.expm1(-(H(r)-h0)))
+        else: z=H(q)-H(p); v=-(H(p)-h0)+(lo(z) if q!=INF else 0)
+        if r!=INF: v-=lo(H(r)-h0)
         s+=mp.mpf(n)*v
     return s
 def level(law,params):
