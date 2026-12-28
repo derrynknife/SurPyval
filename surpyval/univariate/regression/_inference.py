@@ -461,7 +461,11 @@ class InferenceMixin:
         assert weights is not None
         if group is None:
             few = units_too_few(
-                bread, scores, data.n, weights, what_rows_are(data, data.Z)
+                bread,
+                scores,
+                data.n,
+                weights,
+                what_rows_are(data, np.asarray(data.Z)),
             )
             self._too_few_units = few
             if few is not None:

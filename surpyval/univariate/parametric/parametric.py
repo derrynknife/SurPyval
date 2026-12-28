@@ -1411,8 +1411,8 @@ class Parametric(
             # v0.26 would read "hess_inv" as the robust covariance.
             out["weighted"] = True
             out["effective_n"] = self.effective_n
-            if self._too_few_units is not None:
-                out["too_few_units"] = list(self._too_few_units)
+            few = self._too_few_units
+            out |= {} if few is None else {"too_few_units": list(few)}
         # Informational: a reader that predates it ignores it and restores
         # the same model, so it needs no newer schema.
         out["maximum"] = self.maximum
