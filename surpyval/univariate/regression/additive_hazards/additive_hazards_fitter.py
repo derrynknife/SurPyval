@@ -895,11 +895,12 @@ class AdditiveHazardsFitter(
         found = search(init=init)
         if found[1] or found[2] is not None:
             return found
-        again = search(init=found[0].x)
-        ended = float(found[0].fun)
-        return (
-            again if float(again[0].fun) < ended - gain_tol(ended) else found
-        )
+        try:
+            again = search(init=found[0].x)
+        except (TypeError, ValueError, ArithmeticError):
+            return found
+        ended, now = float(found[0].fun), float(true_neg_ll(again[0].x))
+        return again if now < ended - gain_tol(ended) else found
 
     def _derivative_free(
         self,

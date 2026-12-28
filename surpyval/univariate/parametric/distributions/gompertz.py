@@ -349,14 +349,18 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         if not 0.0 < alive < 1.0:
             return results
         info = model.fitting_info
-        with ignoring_warnings(), onp.errstate(all="ignore"):
-            starts = [
-                onp.array([-1.0, -onp.log(alive)]) / early
-                for early in onp.quantile(ages, [0.0, 0.1, 0.5])
-            ]
-            found = self._from_starts(
-                model, results, fixed, from_start, *starts
-            )
+        try:
+            with ignoring_warnings(), onp.errstate(all="ignore"):
+                starts = [
+                    onp.array([-1.0, -onp.log(alive)]) / early
+                    for early in onp.quantile(ages, [0.0, 0.1, 0.5])
+                ]
+                found = self._from_starts(
+                    model, results, fixed, from_start, *starts
+                )
+        except (TypeError, ValueError, ArithmeticError):
+            # (a second search that fails does not take the first with it)
+            found = results
         if float(found["_neg_ll"]) < float(results["_neg_ll"]) - _HIGHER:
             return found
         # (a lower peak is not taken for a limit, nor a place farther out on

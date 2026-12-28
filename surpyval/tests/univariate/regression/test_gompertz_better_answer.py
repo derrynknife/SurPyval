@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.univariate.regression import _fit_skeleton as skeleton
 from surpyval.univariate.regression._far_start import constant_hazard
 from surpyval.univariate.regression.kinds import PROPORTIONAL_HAZARD
 
@@ -296,3 +297,48 @@ def test_an_answer_that_cannot_be_written_down_is_not_gone_to(name, best):
     assert model.maximum == "no finite maximum"
     assert any("No finite maximum" in one for one in said)
     assert model.neg_ll() == pytest.approx(best, abs=1e-4)
+
+
+@pytest.mark.parametrize("fails", ["start", "search", "model"])
+def test_a_second_search_that_fails_leaves_the_first_fit(monkeypatch, fails):
+    # In whatever step: the fit is then what it is without a second search.
+    rng = np.random.default_rng(4)
+    Z = 300 + 20 * np.round(rng.normal(size=60), 1)
+    x = np.round(10 * rng.weibull(0.8, 60) + 0.05, 2)
+    how = {
+        "Z": Z[:, None],
+        "c": rng.choice([1, -1], 60),
+        "fixed": {"coef_0": 0.3},
+    }
+    built, seen = skeleton.assemble_regression_model, []
+
+    def broken(*args, **kwargs):
+        raise ValueError("no such start")
+
+    def nowhere(*args, **kwargs):
+        return np.full(3, np.nan)
+
+    def assembled(*args, **kwargs):
+        seen.append(1)
+        if len(seen) == 1:
+            raise ValueError("cannot be represented")
+        return built(*args, **kwargs)
+
+    if fails == "model":
+        monkeypatch.setattr(skeleton, "assemble_regression_model", assembled)
+    else:
+        start = broken if fails == "start" else nowhere
+        monkeypatch.setattr(skeleton, "constant_hazard", start)
+    model, said = _fit(sp.PH(sp.Gompertz), x, **how)
+    assert model.maximum == "no finite maximum"
+    assert len(said) == 1 and said[0].startswith("No finite maximum")
+    assert model.neg_ll() == pytest.approx(247.960, abs=1e-2)
+
+
+def test_an_error_of_the_first_fit_is_still_its_own(monkeypatch):
+    def broken(*args, **kwargs):
+        raise ValueError("cannot be represented")
+
+    monkeypatch.setattr(skeleton, "assemble_regression_model", broken)
+    with pytest.raises(ValueError, match="cannot be represented"):
+        sp.PH(sp.Gompertz).fit([1.0, 2, 3, 5], Z=[[0.0], [1], [0], [1]])

@@ -3818,21 +3818,19 @@ def _from_another(
     params: "npt.ArrayLike | None",
     verdict: SearchVerdict,
     start: npt.NDArray,
-    or_higher: bool = False,
 ) -> "tuple[SearchVerdict, npt.NDArray]":
     """``(verdict, start)`` of a fit searched from ``params`` too (if any):
     the answer from there and its start, where it passes the checks or runs
     off, and is higher, else those given. Of one that did not arrive, what a
-    search from there saw run off as high up as it (``_MISSED``) is said. With
-    ``or_higher``, one that did not arrive is taken as well, for one that did
-    not either and is lower."""
+    search from there saw run off as high up as it (``_MISSED``) is said."""
     if params is None:
         return verdict, start
     second = np.asarray(transform(np.asarray(params)), dtype=float)
     other = searched(second)
     if (
-        other.maximum != "unverified" or or_higher
-    ) and other.res.fun < verdict.res.fun - GAIN_TOL:
+        other.maximum != "unverified"
+        and other.res.fun < verdict.res.fun - GAIN_TOL
+    ):
         return other, second
     if (
         other.no_maximum
@@ -3858,48 +3856,35 @@ def _from_a_level_hazard(
     searched: Callable,
     verdict: SearchVerdict,
     start: npt.NDArray,
-    centring: "Centring | None",
-    bounds: tuple,
+    moved: list,
 ) -> "tuple[SearchVerdict, npt.NDArray]":
-    """:func:`_from_another`, of a Gompertz whose search settled nowhere, from
-    next to the exponential law that it contains (:func:`constant_hazard`), or,
-    with the baseline held, from where the search ended, its steps in the units
-    of that place. ``maps`` go to the search's scale and back. An answer whose
-    baseline cannot be moved from the centre of the covariates to ``Z = 0``,
-    where the fit would be refused, does not take the place of one that can."""
+    """``(verdict, start)`` of a Gompertz whose search settled nowhere,
+    searched again from next to the exponential law that it contains
+    (:func:`constant_hazard`), or, with the baseline held, from where the
+    search ended, its steps in the units of that place: the answer from there
+    where it is an ordinary peak, and higher, and else those given. Whatever
+    else the second search comes to, or fails in, is left. ``maps`` go to the
+    search's scale and back, and ``moved`` gets an entry where the answer is
+    the second's (:func:`fit_log_linear`)."""
     if name_of_ours(fitter.dist) != "Gompertz" or not nothing_bounded(
         phi_bounds, data.Z
     ):
         return verdict, start
     transform, natural = maps
-    level = constant_hazard(kind, fitter.dist, data, fixed)
-    found, there = _from_another(
-        searched,
-        lambda params: transform(params)[searched_for],
-        natural(verdict.res.x) if level is None else level,
-        verdict,
-        start,
-        or_higher=True,
-    )
-
-    def refused(one: SearchVerdict) -> bool:
-        if centring is None or centring.raw is None:
-            return False
-        raw = centring.raw
-        try:
-            centring.finish(
-                np.asarray(natural(one.res.x), dtype=float),
-                float(one.res.fun),
-                lambda *p: fitter.neg_ll(raw, *p),
-                bounds,
-            )
-        except ValueError:
-            return True
-        return False
-
-    if found is not verdict and refused(found) and not refused(verdict):
+    try:
+        level = constant_hazard(kind, fitter.dist, data, fixed)
+        if level is None:
+            level = np.asarray(natural(verdict.res.x), dtype=float)
+        second = np.asarray(transform(level), dtype=float)[searched_for]
+        other = searched(second)
+    except (TypeError, ValueError, ArithmeticError):
         return verdict, start
-    return found, there
+    if other.maximum not in PASSED_CHECKS or not (
+        float(other.res.fun) < float(verdict.res.fun) - GAIN_TOL
+    ):
+        return verdict, start
+    moved.append(other)
+    return other, second
 
 
 #: The most steps of :func:`_by_newton`, in all its rounds: a search that came
@@ -4661,6 +4646,7 @@ def fit_log_linear(
     phi_init: "Callable[[npt.NDArray], npt.NDArray] | None" = None,
     log_linear: bool = True,
     w: "npt.ArrayLike | float | None" = None,
+    moved: "list | None" = None,
 ) -> ParametricRegressionModel:
     """The whole ``fit`` of the PH, AFT and PO families (#238, #302).
 
@@ -4672,7 +4658,10 @@ def fit_log_linear(
     and keeps the exact information (#392). ``log_linear=False`` (a custom
     PH ``phi``) fits without the move of the baseline to ``Z = 0``, which
     only the log-linear link has (#463; :class:`Centring`). Each family
-    keeps its own ``fit`` signature and docstring and calls this.
+    keeps its own ``fit`` signature and docstring and calls this. With a list
+    ``moved`` a second search is made where one is known to help
+    (:func:`_from_a_level_hazard`), and the list has an entry where its answer
+    was taken.
     """
     data, prep = prepare_regression_fit(
         fitter,
@@ -4800,6 +4789,7 @@ def fit_log_linear(
                 )
         if (
             log_linear
+            and moved is not None
             and direct is None
             and verdict.maximum not in PASSED_CHECKS
         ):
@@ -4814,8 +4804,7 @@ def fit_log_linear(
                 searched,
                 verdict,
                 init_t,
-                centring,
-                bounds,
+                moved,
             )
         if direct is None and ridge and init is None and inside is None:
             far = law()
