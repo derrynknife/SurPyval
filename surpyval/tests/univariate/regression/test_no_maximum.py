@@ -1665,3 +1665,28 @@ def test_a_walk_ends_on_a_level_that_only_rounding_moves(monkeypatch):
         )
     assert model.maximum == "no finite maximum"
     assert 0 < len(looks) < 200
+
+
+@pytest.mark.parametrize(
+    "of, kind",
+    [
+        # at the limit, to the last place, where the walk starts
+        (lambda w: anp.exp(0.1 * w), "run-off"),
+        # a peak there, however far out
+        (lambda w: 1e-3 * (w + 470.0) ** 2, "interior"),
+        # level outwards, but better on the way back
+        (lambda w: 1e-3 / (1.0 + anp.exp(10.0 * (w + 465.0))), None),
+    ],
+)
+def test_a_walk_that_starts_on_the_level(of, kind):
+    # A search can stop so far out that no rise is left to see. The walk said
+    # nothing of it, and the fit passed for one at a maximum
+    def fun(v):
+        return 13.0 + of(v[0]) + (v[1] - 1.0) ** 2
+
+    said = baseline_profile.walk_profile(fun, [-470.0, 1.0], 0, (0,))
+    if kind is None:
+        assert said is None or said.kind != "run-off"
+    else:
+        assert said.kind == kind
+        assert said.running == ((0,) if kind == "run-off" else ())
