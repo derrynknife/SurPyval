@@ -577,7 +577,7 @@ side.
         how = getattr(self._model, "optimizer", None)
         if self.measure == "MPP" and getattr(self._model, "offset", False):
             return "a line worked out directly, its offset found by a search"
-        if self.measure == "MPP" or how == "closed-form":
+        if self.measure == "MPP" or how in ("closed-form", "direct"):
             return "worked out directly, no search"
         ended = getattr(getattr(self._model, "res", None), "success", None)
         if ended is None:

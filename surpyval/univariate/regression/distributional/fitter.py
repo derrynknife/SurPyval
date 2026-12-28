@@ -30,6 +30,7 @@ parameter's intercept.
 from __future__ import annotations
 
 import copy
+import itertools
 from collections.abc import Collection, Mapping
 from typing import Any, NamedTuple, cast
 
@@ -1967,7 +1968,9 @@ def _alias(
 
 
 #: A direction of the search is walked when its curvature is below this
-#: fraction of the largest (in units of each parameter's size).
+#: fraction of the largest (in units of each parameter's size), or where a
+#: whole unit is worth less than ``PROVEN_WITHIN``: next to a likelihood of 1,
+#: which no law has, every curvature is next to nothing, the largest too.
 _FLAT = 1e-6
 #: The steps of the walk along it, in those units.
 _STEPS = (1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0)
@@ -2571,7 +2574,8 @@ def _joint_run_off(
     tol = 64 * np.finfo(float).eps * max(1.0, abs(f0))
     running: set = set()
     higher: tuple[float, Any] = (f0 - max(tol, PROVEN_WITHIN), None)
-    flat = [V[:, k] for k in np.flatnonzero(w <= _FLAT * top)]
+    bend = max(_FLAT * top, PROVEN_WITHIN)
+    flat = [V[:, k] for k in np.flatnonzero(w <= bend)]
     # The flat directions, and each parameter with a share of one alone
     # (the valley a run-off follows can curve away from both)
     shares = [np.abs(d) >= 0.1 * np.max(np.abs(d)) for d in flat]
@@ -2579,23 +2583,25 @@ def _joint_run_off(
     candidates = list(zip(flat, shares)) + [
         (np.eye(x.size)[i], np.eye(x.size, dtype=bool)[i]) for i in alone
     ]
-    for direction, share in candidates:
-        for sign in (1.0, -1.0):
-            walked = _profile_walk(fun, x, sign * direction * size, size)
-            higher = min([higher, *walked], key=lambda step: step[0])
-            # The walk until it first rises (far out, the inner search can
-            # lose the valley): eight units out at least, never less likely
-            # than the step before, and more likely than the answer at its
-            # end. (Near a limit the gains are of the size of the inner
-            # search's own error: a tenth of what is gained is no fall)
-            kept: list = []
-            for v, _ in walked:
-                least = min([f0, *kept])
-                if v > least + max(tol, 0.1 * (f0 - least)):
-                    break
-                kept.append(v)
-            if len(kept) >= _MIN_STEPS and kept[-1] < f0 - tol:
-                running |= set(np.flatnonzero(share).tolist())
+    for (direction, share), sign in itertools.product(candidates, (1.0, -1.0)):
+        walked = _profile_walk(fun, x, sign * direction * size, size)
+        higher = min([higher, *walked], key=lambda step: step[0])
+        # The walk until it first rises (far out, the inner search can
+        # lose the valley): eight units out at least, never less likely
+        # than the step before, and more likely than the answer at its
+        # end. (Near a limit the gains are of the size of the inner
+        # search's own error: a tenth of what is gained is no fall)
+        kept: list = []
+        for v, _ in walked:
+            least = min([f0, *kept])
+            if v > least + max(tol, 0.1 * (f0 - least)):
+                break
+            kept.append(v)
+        if len(kept) >= _MIN_STEPS and kept[-1] < f0 - tol:
+            running |= set(np.flatnonzero(share).tolist())
+        if running and abs(f0) < PROVEN_WITHIN:
+            # (next to a likelihood of 1: nothing higher is to be found)
+            break
     if higher[1] is None:
         if not running:
             return verdict
