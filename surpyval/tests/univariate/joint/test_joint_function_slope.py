@@ -52,7 +52,7 @@ def test_a_function_has_no_slope_on_an_edge(monkeypatch):
     region, psi = _asked(monkeypatch, "WeibullJointPH", "sf")
     at = region.params.copy()
     at[region.names.index("sd_b")] = 0.0
-    assert np.isfinite(psi(at)) and psi.gradient(at) is None
+    assert np.isfinite(psi(at)) and np.isnan(psi.gradient(at)).all()
 
 
 @pytest.mark.slow
