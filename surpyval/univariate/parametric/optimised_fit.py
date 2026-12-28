@@ -1258,7 +1258,7 @@ turnbull_estimator, hr
         unproven = results.pop("_unproven", False)
         ran_off_above = results.pop("_ran_off_above", None)
         plain = seeks and not (offset or zi or lfp or fixed)
-        none_above = self._refuse_without_a_peak(
+        none_above = self._refuse_unless_at_a_peak(
             surv_data, results, maximum, plain and hr == 1
         )
         # (a search that ran off on data proven to have a maximum did not
