@@ -355,9 +355,32 @@ v0.37 (unreleased)
   ``"direct"``. It takes 3 to 7 ms in place of 14 to 24 for up to 2,000 units. The estimates
   are the same to about seven digits, and nearer to the maximum: ``maximum_gap`` is some
   1e-14 in place of 1e-8, and some fits that were ``"unverified"``, with ages that nearly
-  agree beside long ranges, are ``"verified"``. A truncation, an offset, a limited share,
-  weights (``w``) that differ, or a held parameter are searched for as before. The proof is
-  in :doc:`/proofs/normal_direct` (#2455).
+  agree beside long ranges, are ``"verified"``. An offset, a limited share, weights (``w``)
+  that differ, a held parameter, and the truncations not named in the next entry are
+  searched for as before. The proof is in :doc:`/proofs/normal_direct` (#2455).
+- **A truncated** ``Normal`` **or** ``LogNormal`` **is worked out directly too**, where
+  every unit failed at a known age, with any windows (``tl``, ``tr``), or where units failed
+  or are still running and some entered late (``tl`` alone). 200 units take 2.5 to 2.8 ms in
+  place of 22 to 53, and 20,000 take 15 to 16 ms in place of 48 to 70, with late entries.
+  Such a likelihood has one peak at most. Truncated data with units found failed, with
+  ranges, or with running units in a window that ends are searched for as before. Bootstrap
+  bounds can move in about the fifth digit, as their refits end nearer to the maximum. A
+  ``Normal`` with running units and a ``tl`` of -1e300 no longer ends in an
+  ``OverflowError``. The proof is in :doc:`/proofs/normal_direct_any` (#2495).
+- **Likelihood-ratio bounds without a search.** For a ``Weibull``, ``Gumbel``,
+  ``GumbelLEV``, ``Normal``, ``LogNormal``, ``Logistic`` and ``LogLogistic``, for their
+  accelerated life regressions and for ``WeibullPH``, ``method="lr"`` on ``sf``, ``ff``,
+  ``Hf``, quantiles, parameters and coefficients is worked out directly, and is proven to be
+  the bound to seven digits of its distance from the estimate. With 100,000 units one bound
+  of a ``Weibull`` takes about 20 ms, where it took 0.9 to 2.6 s; ``sf`` at 50 times with 30
+  units takes 5 ms, where it took 1.3 s. A few bounds change: some that were 0 or infinite
+  are finite, and some that stopped just short are not. Fits with truncation, an offset, a
+  limited share, zeros or a fixed parameter are searched as before. The proof is in
+  :doc:`/proofs/direct_lr_bounds` (#2456).
+- **Likelihood-ratio bounds at many times on a large sample** are about eight times faster
+  again: with 100,000 units, ``sf`` of a ``Weibull`` at 50 times takes about 0.09 s, where
+  the direct bounds alone took 0.66 s. From 10,000 different rows of data on, without
+  covariates and without failures known only between two times (#2497).
 - **A Gompertz can have two peaks, and a fit that stopped on the lower one goes on to the
   higher**, where a best fit is known to exist. ``Gompertz.fit([0.8, 0.98, 1.09, 1.28, 1.96,
   5.64], c=[0, -1, 1, 1, 1, -1], n=[1, 37, 3, 30, 57, 14])`` gave a shape of -0.094 and a
