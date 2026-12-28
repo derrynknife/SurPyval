@@ -235,6 +235,22 @@ def test_rows_do_not_meet():
                 as_data([*rows[:at], bad, *rows[at:]])
 
 
+def test_weights_multiply_the_terms_by_one_scale():
+    """Lemma 2 with weights: each row's terms times ``k w``."""
+    rows = legal_rows()
+    n = np.array([1 + i % 3 for i in range(len(rows))])
+    w = np.random.default_rng(5).random(len(rows)) + 0.1
+    k = n.sum() / np.sum(n * w)
+    want = Counter()
+    for (a, b, c, tl, tr), each in zip(rows, n * w * k):
+        for term, times in terms_of(said(a, b, c), tl, tr).items():
+            want[term] += times * each
+    got = terms(as_data(rows, n, w=w))
+    assert got.keys() == want.keys()
+    for term, times in want.items():
+        assert got[term] == pytest.approx(times, rel=1e-12)
+
+
 def test_a_row_typed_in_two_ways_is_left_out():
     """Lemma 2: neither taken nor refused, and it is said."""
     with pytest.warns(UserWarning):
