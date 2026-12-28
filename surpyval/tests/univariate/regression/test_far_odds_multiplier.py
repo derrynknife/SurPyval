@@ -3,6 +3,8 @@ multiplier ``e^(beta'Z)`` passes the largest double, or falls below the
 smallest, where the baseline makes up for it. The likelihood was ``nan``
 there, and a search for a bound stopped short with no word."""
 
+import warnings
+
 import autograd
 import numpy as np
 import pytest
@@ -172,3 +174,79 @@ def test_counts_at_a_multiplier_of_any_size(name):
         np.testing.assert_allclose(first, 0.0, atol=1e-12)
         total = np.logaddexp.reduce(np.r_[log_p[1:], log_s[-1], log_f[0]])
         np.testing.assert_allclose(total, 0.0, atol=1e-9)
+
+
+def _standard_errors_in_full(model, x, Z, c):
+    """Those of a ``WeibullPO``, from second differences of its log-likelihood
+    in 60 digits, each unknown counted in its own size."""
+    mp = pytest.importorskip("mpmath")
+    with mp.workdps(60):
+        at = [mp.mpf(float(p)) for p in model.params]
+        rows = [(mp.mpf(a), mp.mpf(z), code) for a, z, code in zip(x, Z, c)]
+
+        def neg_ll(moves):
+            alpha, beta, coef = (p * (1 + m) for p, m in zip(at, moves))
+            total = mp.mpf(0)
+            for a, z, code in rows:
+                H = mp.exp(beta * mp.log(a / alpha))
+                # the log odds of having failed by then
+                odds = mp.log(mp.expm1(H)) - coef * z
+                alive = -mp.log1p(mp.exp(odds))
+                if code == 0:
+                    rate = mp.log(beta / a) + mp.log(H) + H
+                    total -= rate - mp.log(mp.expm1(H)) + odds + 2 * alive
+                else:
+                    total -= alive if code == 1 else odds + alive
+            return total
+
+        d = mp.mpf(10) ** -18
+        H = mp.matrix(3, 3)
+        for i, j in np.ndindex(3, 3):
+            for a, b in np.ndindex(2, 2):
+                moves = [mp.mpf(0)] * 3
+                moves[i] += (1 - 2 * a) * d
+                moves[j] += (1 - 2 * b) * d
+                H[i, j] += (-1) ** (a + b) * neg_ll(moves) / (4 * d * d)
+        assert float(neg_ll([0, 0, 0])) == pytest.approx(model.neg_ll())
+        C = H**-1
+        return [float(abs(at[i]) * mp.sqrt(C[i, i])) for i in range(3)]
+
+
+@pytest.mark.parametrize(
+    "x, z, c",
+    [
+        # alpha at 1e91, where its fourth power is no double
+        (
+            [24.58, 60.1, 11.73, 38.99, 37.85, 5.149, 46.48, 4.705, 32.1,
+             18.65, 12.06, 10.39],
+            [29.8409, 29.927, 30.1084, 29.9604, 29.9603, 30.1748, 29.8735,
+             30.1551, 29.9055, 30.0893, 30.0694, 30.0718],
+            [0, -1, 0, 0, -1, 0, 1, 0, 1, 1, 1, -1],
+        ),
+        # and at 1e-115, with a multiplier of 1e90
+        (
+            [52.95, 6.9, 7.173, 19.01, 35.0, 15.69, 8.881, 18.33, 2.787,
+             40.45, 19.72, 38.51],
+            [30.3206, 29.2266, 29.3023, 29.946, 30.1703, 29.7636, 30.0118,
+             29.9539, 29.0367, 30.2207, 30.2085, 30.5095],
+            [0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0],
+        ),
+    ],
+)  # fmt: skip
+def test_standard_errors_with_the_baseline_far_off(x, z, c):
+    """They were 20% and 40% too small, with no word."""
+    with warnings.catch_warnings():
+        # (nor is either a baseline that runs off: the slopes are 0 there)
+        warnings.simplefilter("error")
+        model = sp.PO(sp.Weibull).fit(x, Z=np.array(z)[:, None], c=c)
+        low, high = model.param_cb("coef_0")
+    assert model.maximum == "not proven"
+    found = model.standard_errors()
+    found = list(found.values()) if isinstance(found, dict) else found
+    np.testing.assert_allclose(
+        found, _standard_errors_in_full(model, x, z, c), rtol=1e-4
+    )
+    half = 1.959963985 * found[2]
+    np.testing.assert_allclose(
+        [low, high], model.params[2] + np.array([-half, half])
+    )

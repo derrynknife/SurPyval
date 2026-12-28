@@ -37,8 +37,10 @@ _TINY = float(np.finfo(float).tiny)
 #: ``F_0`` or ``S_0`` is lost where its log is below -709.8, and a multiplier
 #: of the same size beside it is an ordinary double: their sum has then lost
 #: half of itself, up to 1.4 of a row's log density. Far inside the doubles,
-#: so that neither the squares nor the products of the formulas do.
-_ORDINARY = (1e-100, 1e100)
+#: so that neither the squares nor the products of the formulas do, nor those
+#: of the second slopes: from 1e-100 a standard error was still 0.71 of the
+#: right one.
+_ORDINARY = (1e-50, 1e50)
 #: Below this a value of the baseline's is taken by its own log: its square,
 #: in the second derivatives of its log, underflows long before it does
 #: (as ``SMALL_BASELINE`` of the proportional hazards)

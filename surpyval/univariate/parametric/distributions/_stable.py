@@ -62,16 +62,20 @@ def numpy_for(*values: Any) -> Any:
 
 
 def _squares(scale: Boxable) -> bool:
-    """Whether the square of ``scale`` is a normal double. The derivative of
-    ``x / scale`` that autograd takes divides by it: at a scale of 1e-161 it
-    has two digits, and the slope of a likelihood was -0.62 for 0.07."""
+    """Whether the powers of ``scale`` that autograd divides by are normal
+    doubles. In the derivative of ``x / scale`` that is the square: at a scale
+    of 1e-161 it has two digits, and the slope of a likelihood was -0.62 for
+    0.07. In the second derivative it is the fourth power: at a scale of 6e90
+    the second slope of a likelihood was a third too low, and the matrix of
+    them no use for a standard error. (``_at_many`` asks for a scale out of
+    this range alone.)"""
     size = np.abs(_value(scale))
-    return bool(np.all((size > 1e-150) & (size < 1e150)))
+    return bool(np.all((size > 1e-75) & (size < 1e75)))
 
 
 def ratio_power(x: Numeric, scale: Boxable, power: Boxable) -> Boxable:
     r"""
-    :math:`(x / s)^p`, through the logs where the square of :math:`s` cannot
+    :math:`(x / s)^p`, through the logs where the powers of :math:`s` cannot
     be held (:func:`_squares`) or the cube of :math:`x / s`, so that its
     derivatives have their digits, and so that it is not inf where only
     :math:`x / s` overflows.
@@ -111,7 +115,7 @@ def log_ratio(x: Numeric, scale: Boxable) -> Boxable:
     :math:`\ln(x / s)` for :math:`x, s > 0`: the log of the rounded ratio
     where that is a normal double (one rounding, however close
     :math:`x` is to :math:`s`), and :math:`\ln x - \ln s` where the ratio
-    overflows or is below ``_SMALL_RATIO``, or the square of :math:`s`
+    overflows or is below ``_SMALL_RATIO``, or a power of :math:`s`
     under- or overflows (:func:`_squares`).
     """
     if not _squares(scale):
