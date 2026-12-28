@@ -2276,8 +2276,8 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         if not toward and d_edge < _LR_ON_EDGE:
             value = self._lr_side_from_edge(idx, crit, direction, key)
             cache[key] = value
-            return value
-        value = super()._lr_param_side(idx, crit, direction)
+        else:
+            value = super()._lr_param_side(idx, crit, direction)
         if idx == self._p_idx and 0.0 < value < 1.0:
             if not self.__dict__.get("_lr_share_alone"):
                 way = float(onp.sign(direction))
@@ -2346,7 +2346,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
                 float(coord.from_u(last)),
                 deviance(last),
             )
-            found = 1.0
+            found = 1.0 if way > 0 else 0.0
         else:
             self.__dict__.get("_lr_open", {}).pop(key, None)
             found = float(coord.from_u(end))

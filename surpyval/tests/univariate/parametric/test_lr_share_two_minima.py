@@ -115,6 +115,51 @@ def test_the_lower_end_of_the_share_is_looked_for_by_the_data_too():
     assert low == pytest.approx(0.6665, abs=1e-3)
 
 
+@pytest.mark.slow
+def test_a_lower_end_that_is_not_solved_is_given_as_0(monkeypatch):
+    """The region goes on below the last share that was solved for."""
+    x = np.r_[np.array(FEW.split(), dtype=float), [20.684] * 11]
+    c = (x == 20.684).astype(int)
+    model = quietly(
+        surv.LogLogistic.fit, x, c, tl=16.063, offset=True, lfp=True
+    )
+    kind = type(model._lr_extended())
+    real = kind._lr_share_near_the_data
+    monkeypatch.setattr(
+        kind,
+        "_lr_share_near_the_data",
+        lambda self, share: (
+            real(self, share) if share > 0.7 else (np.nan, None)
+        ),
+    )
+    searches = model._lr_extended()
+    # (which the call that asks this makes)
+    searches.__dict__.setdefault("_lr_sides", {})
+    key = (searches._p_idx, 0.0, -1.0)
+    found = quietly(
+        searches._share_end_by_the_data, chi2.ppf(0.95, 1), key, 0.76, -1.0
+    )
+    assert found == 0.0
+
+
+AT_1 = (
+    "16.038 16.838 16.883 17.411 17.584 17.739 17.971 18.056 18.279 18.364 "
+    "18.407 18.506 18.544 18.646 18.721 18.903 18.993 19.398 19.505 19.626"
+)
+
+
+@pytest.mark.slow
+def test_the_lower_end_from_an_estimate_of_1_is_looked_for_as_well():
+    """The walk down from a share of 1 crossed at 0.7812."""
+    x = np.r_[np.array(AT_1.split(), dtype=float), [19.696] * 4]
+    c = (x == 19.696).astype(int)
+    model = quietly(surv.LogLogistic.fit, x, c, tl=16, offset=True, lfp=True)
+    assert model.lfp_p == 1.0
+    low, high = quietly(model.param_cb, "lfp_p", method="lr")
+    assert high == 1.0
+    assert low == pytest.approx(0.7467, abs=1e-3)
+
+
 WEIBULL = (
     "17.903 17.619 17.288 18.63 19.256 17.186 15.749 17.623 18.607 18.761 "
     "18.65 16.32 16.243 17.647 18.507 16.989 18.107 19.099 16.599 16.471 "
