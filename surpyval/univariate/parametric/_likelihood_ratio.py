@@ -51,7 +51,7 @@ from surpyval.utils.validation import BOUNDS, CB_ON
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._lr_split_start import SplitStartSearch
-from ._lr_tails import tail_limit_nlls, tail_starts
+from ._lr_tails import tail_limit_nlls, tail_start
 from ._since_entry import is_huge
 
 if TYPE_CHECKING:
@@ -287,14 +287,6 @@ class ParametricProblem(LikelihoodProblem):
         if own is not None or not np.isfinite(self.model.surv_data.t).any():
             return own
         return functools.partial(tail_limit_nlls, dist=self.model.dist)
-
-    def profile_starts(self) -> Callable[..., list] | None:
-        """The family's own (``family._lr_profile_starts``) or, where there
-        may be such a law to run to, a look along the other parameter."""
-        own = super().profile_starts()
-        if own is not None or not np.isfinite(self.model.surv_data.t).any():
-            return own
-        return tail_starts
 
     def mp_neg_ll(self) -> Callable[[list], Any] | None:
         """The distribution's likelihood of the model's data at 50 digits
@@ -846,7 +838,11 @@ class ParametricSearches(EstimateAtOneHalf):
         engine's least has that end within 100 ranges of the data."""
         least = super()._profile_neg_ll(idx, value, path, only)
         far = getattr(self.dist, "_lr_far_neg_ll", None)
-        if far is None or self._user_fixed_idx():
+        if self._user_fixed_idx():
+            return least
+        if far is None:
+            if only is None:
+                least = self._lr_not_short(idx, value, path, least)
             return least
         coords, _ = self._lr_coords()
         if (
@@ -869,6 +865,27 @@ class ParametricSearches(EstimateAtOneHalf):
             near = abs(at - self._lr_ridges()[end][0])
         beyond = float(far(self.surv_data, idx, float(value), near))
         return beyond if beyond < least else least
+
+    def _lr_not_short(
+        self, idx: int, value: Any, path: Any, least: float
+    ) -> float:
+        """The profile's ``least``, or a lower one from a look along the other
+        parameter (``_lr_tails.tail_start``), which the point on the ``path``
+        then has."""
+        found = tail_start(self, float(value), idx)
+        if found is None or not found[0] < least - _LR_THE_SAME:
+            return least
+        coords, _ = self._lr_coords()
+        start = np.array([coords[1 - idx].to_u(found[1])])
+        mark = None if path is None else len(path.w)
+        lower = super()._profile_neg_ll(idx, value, path, [start])
+        if not lower < least:
+            if path is not None:
+                del path.w[mark:], path.u[mark:], path.f[mark:]
+            return least
+        if mark and path.w[mark - 1] == path.w[-1] and mark < len(path.w):
+            del path.w[mark - 1], path.u[mark - 1], path.f[mark - 1]
+        return lower
 
     def _lr_param_side(self, idx: int, crit: float, direction: Any) -> float:
         """The engine's. The side of an end of the support that is still
