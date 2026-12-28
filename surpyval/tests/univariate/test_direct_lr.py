@@ -382,6 +382,25 @@ def test_other_fits_are_left_to_the_searches(fit):
     assert _solved(model) is None
 
 
+def test_each_reason_is_asked_for_by_itself():
+    """A parameter held at its best value, and a window that changes next to
+    nothing, are fits at the top of the page's own likelihood."""
+    best = surv.Weibull.fit(X)
+    held = surv.Weibull.fit(X, fixed={"beta": float(best.params[1])})
+    assert _solved(best) is not None and _solved(held) is None
+    ends = held.param_cb("alpha", method="lr")
+    assert np.ptp(ends) < 0.98 * np.ptp(best.param_cb("alpha", method="lr"))
+    seen = surv.Weibull.fit(X, tl=1e-9)
+    assert _solved(seen) is None
+
+    rng = np.random.default_rng(2)
+    Z, x = rng.normal(size=(30, 1)), 10 * rng.weibull(2, 30)
+    free = surv.WeibullPH.fit(x, Z=Z)
+    held = surv.WeibullPH.fit(x, Z=Z, fixed={"beta": float(free.params[1])})
+    assert lr_search(free, True).solved() is not None
+    assert lr_search(held, True).solved() is None
+
+
 def test_another_likelihood_is_left_to_the_searches():
     """A fit that is not at the top, and one whose own likelihood is not the
     page's."""
