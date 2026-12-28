@@ -215,19 +215,25 @@ class UnitResults:
 # ---------------------------------------------------------------------------
 def clear_caches():
     """Empty every cache of a fit, or of a result computed from one, that
-    the conformance tests share: the case fits (``registry.fitted``), the
-    shared fits' fingerprints (:func:`shared_fit`), and, where
-    ``test_options`` is loaded, its units' results (``UNIT_RESULTS``) and
-    its probes' fit (``_PROBE_FIT``). A test run after it fits its models
+    the conformance tests share: the case fits (``registry.fitted``) and
+    what they predict (``registry.reference``), the shared fits'
+    fingerprints (:func:`shared_fit`), and, where they are loaded, the
+    units' results and the probes' fit of ``test_options``
+    (``UNIT_RESULTS``, ``_PROBE_FIT``) and the fits of ``test_maximum``
+    (``_own_fit``). A test run after it fits its models
     and computes its bounds afresh: the mutation runs' plugin
     (``scripts/mutation/mutmut_plugin.py``) calls it before every test,
     so each test reaches the code it checks."""
     from surpyval.tests.conformance import registry_families
 
     registry_families._fitted.cache_clear()
+    registry_families._reference.cache_clear()
     _PRINTS.clear()
     _HANDED.clear()
     options = sys.modules.get("surpyval.tests.conformance.test_options")
     if options is not None:
         options.UNIT_RESULTS.clear()
         options._PROBE_FIT.clear()
+    maximum = sys.modules.get("surpyval.tests.conformance.test_maximum")
+    if maximum is not None:
+        maximum._own_fit.cache_clear()
