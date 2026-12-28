@@ -142,3 +142,13 @@ def exact_rows(
     if inside is not None:
         out = pt.set_subtensor(out[i_rows], terms(inside))
     return out, None if seen is None else terms(seen)
+
+
+def given_windows(pt: Any, data: Any, terms: Any, windows: Any) -> Any:
+    """The ``terms`` of the rows less those of the ``windows``, row by row:
+    of a unit sure to have failed before its window opens both are enormous
+    and cancel, but summed with the other rows' first they take those along."""
+    if windows is None:
+        return terms
+    seen = np.flatnonzero(data.truncated_mask)
+    return pt.set_subtensor(terms[seen], terms[seen] - windows)

@@ -7,7 +7,7 @@ from typing import Any
 
 import numpy as np
 
-from surpyval.pymc._exact import exact_rows
+from surpyval.pymc._exact import exact_rows, given_windows
 from surpyval.pymc._given_window import (
     at_rows,
     given_window,
@@ -447,10 +447,10 @@ def _sum_rows(
     total: Any = pt.as_tensor_variable(np.float64(0.0))
     if family.log_tails is not None:
         terms, windows = exact_rows(pt, family, support, data, theta)
-        total = pt.sum(np.asarray(data.n, dtype=float) * terms)
-        if windows is None:
-            return total
-        return total - pt.sum(data.n_t.astype(float) * windows)
+        return pt.sum(
+            np.asarray(data.n, dtype=float)
+            * given_windows(pt, data, terms, windows)
+        )
     # The rows whose window has next to no chance are taken given it
     off: Any = None
     seen = windowed(data, support)
