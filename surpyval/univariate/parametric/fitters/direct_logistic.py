@@ -7,7 +7,7 @@ found failed at a known age, by an age or between two, and for units still
 running (known since Pratt, 1981, and Burridge, 1981), so there is one best
 answer at most, and Newton's steps, halved while they do not go down enough,
 end at it. How far off it is where they end is Theorem 4 of
-``docs/proofs/logistic_direct.rst``. ``fitters.direct_shape`` asks for the
+``docs/proofs/logistic_solved.rst``. ``fitters.direct_shape`` asks for the
 answer without covariates.
 """
 
@@ -130,7 +130,7 @@ def _bend(z: Array) -> Array:
 
 
 def _matrix(units: _Units, look: _Look, at: Array) -> Array:
-    """The second slopes (logistic_direct, Lemma 1)."""
+    """The second slopes (logistic_solved, Lemma 1)."""
 
     def squares(rows: Array, weight: Array) -> Array:
         return rows.T @ (weight[:, None] * rows)
@@ -158,7 +158,7 @@ def _second(units: _Units) -> Array:
 def _short_by(
     units: _Units, look: _Look, at: Array, slope: Array, half: Half
 ) -> "float | None":
-    """How far above the least the value there can be (logistic_direct,
+    """How far above the least the value there can be (logistic_solved,
     Theorem 4), ``None`` where the look does not say."""
     if not at[0] > 0:
         return None
