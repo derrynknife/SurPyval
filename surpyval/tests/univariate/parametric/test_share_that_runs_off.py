@@ -489,3 +489,18 @@ def test_the_warning_of_a_rate_that_falls_to_0_is_kept():
     )
     assert model.maximum == "local maximum"
     assert any("in its limit as the rate falls to 0" in str(w) for w in told)
+
+
+def test_a_law_of_the_users_own_takes_a_limited_share():
+    # (its own answer to where its mass can gather took no ``chances``)
+    own = sp.CustomDistribution(
+        "ShareOfMyOwn",
+        lambda x, a, b: (x / a) ** b,
+        ["a", "b"],
+        ((0, None), (0, None)),
+        (0, np.inf),
+    )
+    rows = {"x": [3, 4, 5, 6, 7, 20, 20, 20], "c": [0] * 5 + [1] * 3}
+    model, _ = quietly(own.fit, lfp=True, **rows)
+    ours, _ = quietly(sp.Weibull.fit, lfp=True, **rows)
+    np.testing.assert_allclose(model.neg_ll(), ours.neg_ll(), rtol=1e-8)
