@@ -67,6 +67,9 @@ _METHODS = ("wald", "lr", "bootstrap", "bca")
 #: How far past 0 or 1 a probability can be by the solvers' own accuracy, and
 #: the times looked at on the way to a length of stay
 _ROUNDED, _LOOKED = 1e-6, 65
+#: The matrices at moved parameters that a model keeps for the standard errors
+#: of its predictions: of how many queries, and the bytes of one at most
+_KEPT_QUERIES, _KEPT_BYTES = 8, 20_000_000
 #: What ``warn_unverified`` says of a search
 _UNVERIFIED = "did not reach a verified maximum of the likelihood"
 #: And what an additive hazards fit says where it is on the edge of its
@@ -1844,6 +1847,20 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
             P = np.where((p0 > 0)[None, :, None], P, 0.0)
         return (p0 @ P)[:, b]
 
+    def _kept_moved(self, key: tuple, count: int) -> dict:
+        """Where the matrices at moved parameters are kept for the query
+        ``key``, those of the last :data:`_KEPT_QUERIES`; a dictionary that
+        is not kept where the ``count`` of them takes more than
+        :data:`_KEPT_BYTES`."""
+        if 8 * count * self.transitions.n_states**2 > _KEPT_BYTES:
+            return {}
+        every = self._cache.setdefault("moved", {})
+        if key not in every:
+            while len(every) >= _KEPT_QUERIES:
+                every.pop(next(iter(every)), None)
+            every[key] = {}
+        return every[key]
+
     def _occupancy_se_values(
         self,
         z: npt.NDArray,
@@ -1876,13 +1893,24 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
         else:
             self._reset_step(z)
 
+        # (every state and start, and each level of a bound, reads the same
+        # matrices)
+        kept = self._kept_moved(
+            (what, self._zkey(z), s, uniq.tobytes(), est.tobytes()),
+            2 * est.size * uniq.size,
+        )
+
         def occ(values: npt.NDArray) -> npt.NDArray:
-            rebuilt = []
-            start = 0
-            for m, size in zip(models, sizes):
-                rebuilt.append(m.with_params(values[start : start + size]))
-                start += size
-            P = self._matrices(rebuilt, z, s, uniq, what)
+            key = values.tobytes()
+            P = kept.get(key)
+            if P is None:
+                rebuilt = []
+                start = 0
+                for m, size in zip(models, sizes):
+                    rebuilt.append(m.with_params(values[start : start + size]))
+                    start += size
+                P = self._matrices(rebuilt, z, s, uniq, what)
+                kept[key] = P
             return (p0 @ P[idx])[:, b]
 
         with ignoring_warnings():

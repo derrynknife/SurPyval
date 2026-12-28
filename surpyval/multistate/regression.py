@@ -41,6 +41,8 @@ _VARIANCES = ("aalen", "greenwood")
 _TIES = ("efron", "breslow")
 _CLOCKS = ("forward", "reset")
 _CB_METHODS = ("wald", "bootstrap")
+#: The most sets of bootstrap refits that a model keeps
+_KEPT_SETS = 4
 
 
 @refuses_fit_bayes(
@@ -1388,13 +1390,15 @@ class MultiStateProportionalHazards(SerialisableMixin):
         warning."""
         from dataclasses import replace
 
-        from surpyval._bootstrap import Resampling, bootstrap_draws
+        from surpyval._bootstrap import Resampling, check_n_boot
 
         d = self._data
         # the start of the prediction is the model's, not a resample's
         start = self._start(s)
         if from_state is None:
             p0 = self._p0(start, None)
+
+        check_n_boot(n_boot)
 
         def refit(resample: Any) -> Any:
             n_new = resample.counts
@@ -1419,11 +1423,11 @@ class MultiStateProportionalHazards(SerialisableMixin):
                 self.clock,
             )
             fit.start = self.start
-            if from_state is None:
-                fit._cache[("p0", start)] = p0
             return fit
 
         def occupancy(fit: Any) -> npt.NDArray:
+            if from_state is None:
+                fit._cache[("p0", start)] = p0
             return np.ravel(fit.occupancy(x, Z, state, start, from_state))
 
         rs = Resampling(
@@ -1431,14 +1435,50 @@ class MultiStateProportionalHazards(SerialisableMixin):
             refit,
             units=d.cluster if d.ids_given else None,
         )
-        fits = bootstrap_draws(rs, occupancy, n_boot, random_state)
+        fits, values = self._refits_of(rs, occupancy, n_boot, random_state)
         fits.warn(
             advice="the bounds are from the refits that succeeded; treat "
             "them as rough, or use more data"
         )
-        if not fits.values.size:
+        if not values.size:
             return np.full((1, x.size), np.nan)
-        return fits.values
+        return values
+
+    def _refits_of(
+        self, rs: Any, value: Any, n_boot: Any, random_state: Any
+    ) -> tuple[Any, npt.NDArray]:
+        """The bootstrap's refits and ``value`` of each. The refits are kept
+        for a whole number as the seed, the last :data:`_KEPT_SETS` sets of
+        them, so that bounds on other states, at other times or levels take
+        them again."""
+        from surpyval._bootstrap import bootstrap_draws
+        from surpyval.utils.warnings import ignoring_warnings
+
+        whole = isinstance(random_state, (int, np.integer))
+        if whole and not isinstance(random_state, bool):
+            kept = self.__dict__.setdefault("_boot_refits", {})
+            key = (int(n_boot), int(random_state))
+            if key not in kept:
+                fits = bootstrap_draws(rs, None, n_boot, random_state)
+                while len(kept) >= _KEPT_SETS:
+                    kept.pop(next(iter(kept)), None)
+                kept[key] = fits
+            fits = kept[key]
+            try:
+                with ignoring_warnings(), np.errstate(all="ignore"):
+                    values = [value(fit) for fit in fits.fits]
+                return fits, np.array(values, dtype=float)
+            except rs.errors:
+                # (a refit without a value is to be left out and counted)
+                pass
+        fits = bootstrap_draws(rs, value, n_boot, random_state)
+        return fits, fits.values
+
+    def __getstate__(self) -> dict:
+        """What pickles: everything but the refits kept."""
+        state = self.__dict__.copy()
+        state.pop("_boot_refits", None)
+        return state
 
     # -- serialisation ------------------------------------------------------
 
