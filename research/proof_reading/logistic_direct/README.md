@@ -12,3 +12,10 @@ The regressions read at 7db241f5a:
 - `reg.py PART SECONDS OUT`: PO(LogLogistic), LogisticPO and AFT(LogLogistic) on
   twelve kinds of data, beside the search and beside 60 digits.
 - `opt.py FILE`: options, users' laws, the Weibull regressions to the bit, times.
+
+The core and the fits without covariates read at bb2418dc0:
+
+- `one1.py PART SECONDS OUT`: sixteen kinds of data beside the search and 80 digits.
+- `oth.py FILE`, `mix.py FILE`, `eq.py`: options, bounds, saved models, mixtures,
+  competing risks, regressions and equivalent times, before and after (the first
+  run, on the earlier version, writes FILE).
