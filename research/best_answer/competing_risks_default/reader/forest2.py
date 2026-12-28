@@ -1,6 +1,6 @@
 import warnings,hashlib,numpy as np,surpyval as sp; warnings.simplefilter("ignore"); r=np.random.default_rng(1); n=120; Z=r.normal(size=(n,2)); x=np.ceil(r.exponential(np.exp(-Z[:,0]*.4))*6); e=np.array([None if v<.2 else "ab"[int(v>.6)] for v in r.random(n)],dtype=object)
 from surpyval.ml.forest.forest import RandomSurvivalForest as F
-try: f=F.fit(x,Z,e=e,n_trees=10,leaf_type="non-parametric",random_state=1)
+try: f=F.fit(x,Z,e=e,n_trees=10,kind="non-parametric",random_state=1)
 except TypeError as ex:
     import inspect; print(inspect.signature(F.fit)); raise
 for nm in("sf","ff","Hf","hf","df","cif"):
