@@ -51,7 +51,14 @@ from surpyval.utils.validation import BOUNDS, CB_ON
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._lr_split_start import SplitStartSearch
-from ._lr_tails import crossing, open_ends, tail_limit_nlls, tail_start
+from ._lr_tails import (
+    _ways_out,
+    allows_a_law,
+    open_ends,
+    region_of,
+    tail_limit_nlls,
+    tail_start,
+)
 from ._since_entry import is_huge
 
 if TYPE_CHECKING:
@@ -915,25 +922,38 @@ class ParametricSearches(EstimateAtOneHalf):
     def _lr_not_left_open(
         self, idx: int, crit: float, direction: Any, value: float
     ) -> float:
-        """``value``, or the crossing of a side that the engine left open
-        where the family can run to an exponential law
-        (``_lr_tails.crossing``)."""
+        """``value``, or the crossing that the region measured has
+        (``_tail_region``): of a side that the engine left open, and, where
+        the level allows an exponential law that the family tends to, of any
+        side that does not run to it."""
         key = self._lr_key(idx, crit, direction)
-        if key not in self.__dict__.get("_lr_open", {}):
+        way = float(np.sign(direction))
+        left = key in self.__dict__.get("_lr_open", {})
+        region = region_of(self) if crit > 0 else None
+        if region is None or self._lr_limit_inside(
+            idx, crit, way, self._lr_reference_nll()
+        ):
             return value
-        if self._user_fixed_idx() or not crit > 0:
+        if not (left or allows_a_law(self, crit)):
             return value
-        end = crossing(self, idx, crit, float(direction))
-        if end is None:
+        turned = region.inverse and idx == 1
+        at = region.crossing(idx, crit, -way if turned else way)
+        if at is None:
             return value
+        end = float(region.theta(at, at)[idx])
         for kept in (
             "_lr_open",
             "_lr_rejected",
             "_lr_rejected_why",
             "_lr_far_stop",
+            "_lr_above",
+            "_lr_unresolved",
         ):
             self.__dict__.get(kept, {}).pop(key, None)
         self.__dict__["_lr_sides"][key] = end
+        # (checked there, a hair to each side; the engine's own check goes
+        # further out by the searches that lose their digits)
+        self.__dict__.setdefault("_lr_param_checked", {})[key] = None
         return end
 
     def _lr_level_to_the_edge(
@@ -1455,28 +1475,64 @@ class ParametricSearches(EstimateAtOneHalf):
         **options: Any,
     ) -> tuple[float, float]:
         """``EstimateAtOneHalf._cb_lr_psi_bounds``, taken out to the family's
-        limits (``_lr_out_to_the_limits``); and a side that has no end on the
-        way to an exponential law (``_lr_tails.open_ends``) is not searched
-        for: the search ran out along the way, and gave where it stopped."""
-        low, high = open_ends(self, psi_of, crit, ends)
-        want_lower, want_upper = (
-            want_lower and not low,
-            want_upper and not high,
+        limits (``_lr_out_to_the_limits``); or, where the level allows an
+        exponential law that the family tends to, by the region measured
+        (``_lr_of_a_tail``)."""
+        ways = _ways_out(self, crit) if crit > 0 else []
+        if ways:
+            wanted = want_lower, want_upper
+            return self._lr_of_a_tail(psi_of, crit, wanted, ends, ways)
+        found = super()._cb_lr_psi_bounds(
+            psi_of,
+            free,
+            crit,
+            want_lower,
+            want_upper,
+            ends,
+            *region,
+            **options,
         )
-        found = (np.nan, np.nan)
-        if want_lower or want_upper:
-            found = super()._cb_lr_psi_bounds(
-                psi_of,
-                free,
-                crit,
-                want_lower,
-                want_upper,
-                ends,
-                *region,
-                **options,
-            )
-        found = ends[0] if low else found[0], ends[1] if high else found[1]
         return self._lr_out_to_the_limits(psi_of, crit, ends, found)
+
+    def _lr_of_a_tail(
+        self,
+        psi_of: Callable[[npt.NDArray], float],
+        crit: float,
+        wanted: tuple[bool, bool],
+        ends: tuple[float, float],
+        ways: list,
+    ) -> tuple[float, float]:
+        """The bounds of a function over a region that has no end on the way to
+        an exponential law (``_lr_tails``): a side that runs off with it has
+        none (``open_ends``), and the other is its extreme over the region
+        measured (``_tail_region``)."""
+        region = region_of(self)
+        assert region is not None
+        out = [np.nan, np.nan]
+        sides = [
+            [self._lr_param_side(i, crit, d) for d in (-1.0, 1.0)]
+            for i in (0, 1)
+        ]
+        if region.inverse:
+            with np.errstate(divide="ignore"):
+                place = np.log(sides[0])
+                spread = -np.log(sides[1][::-1])
+        else:
+            with np.errstate(divide="ignore"):
+                place, spread = np.array(sides[0]), np.log(sides[1])
+        box = (tuple(map(float, place)), tuple(map(float, spread)))
+        opened = open_ends(self, psi_of, crit, ends)
+        for k, side in enumerate((-1.0, 1.0)):
+            if not wanted[k]:
+                continue
+            found = side * np.inf
+            if not opened[k]:
+                top = region.extreme(psi_of, crit, side, box, ways)
+                found = np.nan if top is None else top
+                if not ends[0] < found < ends[1]:
+                    found = found if np.isnan(found) else side * np.inf
+            out[k] = found
+        return out[0], out[1]
 
     def __getattr__(self, name: str) -> Any:
         # The model's fit and the helpers the searches read

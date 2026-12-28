@@ -437,3 +437,103 @@ def test_one_known_failure_is_enough(name, x, c, parameter, level, ends):
         warnings.simplefilter("error")
         got = model.param_cb(parameter, alpha_ci=level, method="lr")
     np.testing.assert_allclose(got, ends, rtol=1e-5)
+
+
+GROUPS_GUMBEL = (
+    [4.517148, 1.339643, 4.407513, 4.573787, 1.259214, 1.277903, 4.203442,
+     1.138061],
+    {
+        "c": [1, 1, 0, -1, -1, 0, -1, 0],
+        "tl": [4, 1, 4, 4, 1, 1, 4, 1],
+        "tr": [5.1, 2.1, 5.1, 5.1, 2.1, 2.1, 5.1, 2.1],
+    },
+)  # fmt: skip
+SMALL = [1.0367124e-05, 1.0079399e-05, 1.0412589e-05, 1.347616e-06, 1.3421e-06,
+         1.167438e-06, 1.111407e-06, 1.0447966e-05]  # fmt: skip
+GROUPS_NORMAL = (
+    SMALL,
+    {
+        "tl": _by_group(SMALL, 5e-6, 1e-5, 1e-6),
+        "tr": _by_group(SMALL, 5e-6, 1.11e-5, 2.1e-6),
+    },
+)
+APART = [30.550992, 1.19049, 30.449896, 1.463833, 1.152228, 1.032552, 1.184595,
+         1.484063]  # fmt: skip
+GROUPS_LOGISTIC = (
+    APART,
+    {"tl": _by_group(APART, 9, 30, 1.0), "tr": _by_group(APART, 9, 31.1, 2.1)},
+)
+
+
+@pytest.mark.parametrize(
+    "name, data, level, t, ends",
+    [
+        (
+            "Gumbel",
+            GROUPS_GUMBEL,
+            0.3,
+            4.2442562,
+            {
+                "mu": (-np.inf, -4.40881037),
+                "sigma": (3.66698794, np.inf),
+                "sf": (0.0, 7.59716438e-05),
+                "Hf": (9.48515043, np.inf),
+                0.1: (-np.inf, -12.7251073),
+                0.9: (-np.inf, -1.29434094),
+            },
+        ),
+        (
+            "Normal",
+            GROUPS_NORMAL,
+            0.05,
+            1.0136944e-05,
+            {
+                "mu": (-np.inf, 1.435936e-06),
+                "sf": (0.0, 1.67538e-04),
+                0.9: (-np.inf, 4.00441e-06),
+            },
+        ),
+        (
+            "Logistic",
+            GROUPS_LOGISTIC,
+            0.3,
+            10.0,
+            {
+                "mu": (-np.inf, 1.05169430),
+                "sigma": (0.218147737, 0.748283243),
+                "sf": (0.0, 1.46928063e-07),
+                0.1: (-np.inf, 0.527987147),
+                0.9: (-np.inf, 1.71845684),
+            },
+        ),
+    ],
+)
+@pytest.mark.parametrize("sided", [False, True])
+def test_two_groups_far_apart_each_in_its_window(
+    name, data, level, t, ends, sided
+):
+    """The region has no end on one side, and the searches for the other went
+    out along it to spreads where the windows' chances have lost their digits:
+    a survival of 1/e or 1/2, with no word. (The ends are those of a likelihood
+    and a search of another hand.)"""
+    x, given = data
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = getattr(sp, name).fit(x, **given)
+    for what, (low, high) in ends.items():
+        for bound in ("upper", "lower") if sided else ("two-sided",):
+            asked = {
+                "alpha_ci": level / 2 if sided else level,
+                "bound": bound,
+                "method": "lr",
+            }
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                if what in ("sf", "Hf"):
+                    got = model.cb([t], on=what, **asked)
+                elif isinstance(what, str):
+                    got = model.param_cb(what, **asked)
+                else:
+                    got = model.quantile_cb([what], **asked)
+            right = {"upper": [high], "lower": [low]}.get(bound, [low, high])
+            np.testing.assert_allclose(np.ravel(got), right, rtol=2e-5)

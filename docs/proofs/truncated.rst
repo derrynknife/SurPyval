@@ -351,17 +351,26 @@ critical value of a level, then the values of* :math:`\mu` *that are allowed at 
 lower end (those of the* :math:`\alpha` *of a Weibull or a LogLogistic go down to 0), and those of the
 spread of a Normal, a LogNormal, a Gumbel or a Weibull have no upper end (its* :math:`\beta` *goes
 down to 0). In the mirror image, with* :math:`X_-`, *those of* :math:`\mu` *and* :math:`\alpha` *have
-no upper end, nor have those of the spread for a Normal, a LogNormal and a GumbelLEV.*
+no upper end, nor have those of the spread for a Normal, a LogNormal and a GumbelLEV. At the same level the
+time by which a given share has failed has no lower end (0 for a law of the log), and the chance to
+survive a given time goes down to 0; in the mirror image the time has no upper end, and the chance
+goes up to 1.*
 
 *Proof.* The members at the end of the proof of Theorem 1, for an :math:`H` with :math:`X_+(H)` near
 enough to :math:`X_+`, have a log-likelihood that tends to :math:`X_+(H)`, so from some
 :math:`k` on they are allowed at the level. Along them :math:`b_k \to \infty` with :math:`a_k` at or
 below :math:`H`, so :math:`\mu = - b_k / a_k \to -\infty`, and :math:`\alpha = e^{\mu} \to 0`; and for
 the normal and the smallest value's law :math:`a_k \to 0`, so :math:`\sigma = 1 / a_k \to \infty`.
-:math:`\blacksquare`
+The time by which the share :math:`p` has failed is (its log is) :math:`(z_p - b_k) / a_k`, with
+:math:`z_p` the law's own quantile, and :math:`b_k \to \infty` with :math:`a_k` bounded; and at a
+given time :math:`a_k y + b_k \to \infty`. :math:`\blacksquare`
 
 The allowed values need not be in one piece. The bound that is given ends at the first value outside
 of them, seen from the estimate; it is given as open where the search met no such value on its way.
+
+Of other functions, as a mean, nothing is proven here. The code follows them along the same members,
+four of them, each twice as far out as the last, and takes a side as open where they go on by as much
+each time.
 
 The list is the same for the four laws. What differs is how fast each is
 approached, and from which side.

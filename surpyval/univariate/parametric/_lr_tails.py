@@ -28,6 +28,8 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import brentq, minimize_scalar
 
+from ._tail_region import TailRegion
+
 #: What the limit's log-likelihood is lowered by, as a share of it: more than
 #: its rounding, so that a side is never called open for that alone.
 _ROUNDING = 1e-11
@@ -294,8 +296,6 @@ def open_ends(
 _LOOK = 36
 #: ... and how much higher than the lowest one still counts as it
 _AS_LOW = 1e-8
-#: The most steps, each half as long again as the last, out to a crossing
-_STEPS = 60
 
 
 def tail_start(
@@ -368,53 +368,32 @@ def tail_start(
     return float(values[j]), there(float(looks[j]))
 
 
-def crossing(
-    searches: Any, idx: int, crit: float, direction: float
-) -> float | None:
-    """Where the profile of parameter ``idx`` first reaches ``crit`` on a side
-    that the engine left open: by the look along the other parameter
-    (:func:`tail_start`), in steps of the data's range. The engine's walk goes
-    by the standard errors of a fit that ran off, and does not trust the
-    crossing it finds within a step of thousands of ranges. ``None`` where
-    there is none in reach."""
-    if not searches._lr_family_limits() or len(searches.params) != 2:
+def region_of(searches: Any) -> TailRegion | None:
+    """The region's measure (``_tail_region``), kept; ``None`` where the
+    family tends to no exponential law on these data."""
+    if (
+        not searches._lr_family_limits()
+        or searches.dist.name not in _SIDES
+        or len(searches.params) != 2
+        or searches._user_fixed_idx()
+    ):
         return None
-    log = searches.dist.name in _OF_LOG
-    x = np.asarray(searches.surv_data.x, dtype=float).ravel()
-    x = x[np.isfinite(x) & ((x > 0) | (not log))]
-    unit = 1.0 if idx else float(np.ptp(np.log(x) if log else x))
-    coord = searches._lr_coords()[0][idx]
-    ref = searches._lr_reference_nll()
-    if not unit > 0:
-        return None
+    key = (
+        np.asarray(searches.params, dtype=float).tobytes(),
+        id(searches.surv_data),
+    )
+    kept = searches.__dict__.get("_lr_tail_region")
+    if kept is None or kept[0] != key:
+        name = searches.dist.name
+        inverse = name in ("Weibull", "LogLogistic")
+        kept = (key, TailRegion(searches, name in _OF_LOG, inverse))
+        searches.__dict__["_lr_tail_region"] = kept
+    return kept[1] if kept[1].wide > 0 else None
 
-    def above(u: float) -> float:
-        found = tail_start(searches, float(coord.from_u(u)), idx)
-        out = np.nan if found is None else 2.0 * (found[0] - ref) - crit
-        # (brentq takes no infinite value)
-        return min(out, 1e300)
 
-    at, step = float(coord.to_u(searches.params[idx])), 0.25 * unit
-    if not above(at) < 0:
-        return None
-    for _ in range(_STEPS):
-        there = at + direction * step
-        if not coord.ends[0] < there < coord.ends[1]:
-            return None
-        if not above(there) < 0:
-            break
-        at, step = there, 1.5 * step
-    else:
-        return None
-    # The first of them, where the profile turns within the step
-    points = np.linspace(at, there, 9)
-    for a, b in zip(points, points[1:]):
-        end = above(b)
-        if np.isnan(end):
-            return None
-        if end >= 0:
-            break
-    root = float(brentq(above, a, b, xtol=1e-12 * unit, rtol=1e-14))
-    if not all(abs(above(root + s * 1e-6 * unit)) < 1e-3 for s in (-1, 1)):
-        return None
-    return float(coord.from_u(root))
+def allows_a_law(searches: Any, crit: float) -> bool:
+    """Whether ``crit`` allows an exponential law that the family tends to:
+    the region has no end then."""
+    limits = searches._lr_family_limits().values()
+    best = searches._lr_reference_nll()
+    return any(2.0 * (nll - best) < crit for nll in limits)
