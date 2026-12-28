@@ -868,6 +868,12 @@ v0.37 (unreleased)
   clear of this.
 - ``ParametricCompetingRisksRegression`` with left-censored or interval rows no longer stops
   with "Singular matrix" on some processors where a covariate makes no difference (#2475).
+- ``Turnbull`` says in more cases that its curve is not the only best one: ``npmle`` is
+  ``"not unique"``, with a warning, also where the data fall into groups that nothing
+  compares once the ages that would only make the data less likely are left out. With three
+  units failed between 2 and 4, of those running at 1, and four failed by 1, of those that
+  failed by 3, any share of failures by 1 is as likely. ``model.maximum_check()`` says
+  whether another curve is as likely as the best one found, where that is known.
 
 v0.36 (27 December 2026)
 ------------------------

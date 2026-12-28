@@ -15,6 +15,7 @@ from surpyval.utils.validation import check_option
 from surpyval.utils.weights import as_weighted
 
 from ._npmle_proof import prove, settle, stationary
+from ._other_bests import MOST_AT_FIT, falls_apart, on_held_pieces, only_one
 from ._turnbull_npmle import (
     DOES_NOT_EXIST,
     EXISTS,
@@ -412,6 +413,33 @@ def windowed_pieces(
         w_lo, w_hi = _truncation_windows(bounds, tl, tr, exact_times)
         lo, hi = _intersect_windows(lo, hi, w_lo, w_hi)
     return bounds, lo, hi, w_lo, w_hi
+
+
+def only_best(
+    data: "dict[str, Any]", R: npt.NDArray, most: float
+) -> "bool | None":
+    """Whether a best curve ``R`` of ``data`` is the only one, but for where in
+    an interval the failures lie; ``None`` where it is not known, or takes more
+    than ``most`` to tell (``_other_bests``)."""
+    x, c = np.asarray(data["x"], dtype=float), np.asarray(data["c"])
+    n, t = np.asarray(data["n"], dtype=float), np.asarray(data["t"])
+    read = _read(x, c, t)
+    if np.isfinite(t).any():
+        npmle = _verdict(read, n, most)[0]
+        kept = _telling(read, _windows_differ(read))
+        if npmle == UNDETERMINED and np.all(
+            _window_chances(read, R)[~kept] > _LEFT_BEFORE
+        ):
+            # As the fit does: the rows that say something tell. (Another best
+            # curve of theirs that is near enough to this one gives every
+            # window a chance too, and the rows left out a chance of 1.)
+            npmle = _verdict(_read(x[kept], c[kept], t[kept]), n[kept], most)[
+                0
+            ]
+        if npmle == NOT_UNIQUE:
+            return False
+    ends = (read.lo, read.hi, read.w_lo, read.w_hi)
+    return only_one(on_held_pieces(*ends, n, read.bounds.size), most) or None
 
 
 def fitted_masses(
@@ -929,6 +957,13 @@ def _not_unique_reason(npmle_reason: str, at: float) -> str:
             "to earlier times, so how much probability lies before and "
             "after it is not determined".format(at)
         )
+    if npmle_reason == "apart":
+        return (
+            "failures at some ages would only make the data less likely, and "
+            "without those ages the observations split into groups that "
+            "nothing compares, so how much probability each group's range "
+            "carries is not determined"
+        )
     return (
         "the observations split into groups whose truncation "
         "windows do not overlap, so how much probability each "
@@ -1444,15 +1479,20 @@ def _turnbull(
 _LEFT_BEFORE = 1e-6
 
 
-def _verdict(read: _Read, n: npt.NDArray) -> "tuple[str, int, str]":
+def _verdict(
+    read: _Read, n: npt.NDArray, most: float = MOST_AT_FIT
+) -> "tuple[str, int, str]":
     """Whether the likelihood of truncated rows has a maximum at all, and
-    whether it is unique, with the piece it rests on and why: a property of the
-    data alone; see ``_turnbull_npmle``."""
+    whether it is seen (in no more work than ``most``) not to be unique, with
+    the piece it rests on and why: a property of the data alone; see
+    ``_turnbull_npmle`` and ``_other_bests``."""
     rows = (read.lo, read.hi, read.w_lo, read.w_hi, n, read.bounds.size)
     npmle, piece, reason = npmle_existence(*rows)
     if npmle == UNDETERMINED:
         npmle = settle(*rows)
         reason = "blocks" if npmle == NOT_UNIQUE else ""
+    if npmle == EXISTS and falls_apart(on_held_pieces(*rows), most):
+        npmle, reason = NOT_UNIQUE, "apart"
     return npmle, piece, reason
 
 
