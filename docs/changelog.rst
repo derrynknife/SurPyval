@@ -516,6 +516,9 @@ v0.37 (unreleased)
   going forward (``occupancy``, ``transition_probabilities``, ``length_of_stay`` and their
   credible intervals): the equations of its draws are solved together. The numbers do not
   change, but for rounding (#2520).
+- **Likelihood-ratio bounds of panel models with constant intensities**
+  (``PanelMultiState``, ``PanelMultiStateRegression``) take 0.7 to 0.8 of the time. The
+  bounds do not change, but for rounding (#2521).
 - **A Gompertz can have two peaks, and a fit that stopped on the lower one goes on to the
   higher**, where a best fit is known to exist. ``Gompertz.fit([0.8, 0.98, 1.09, 1.28, 1.96,
   5.64], c=[0, -1, 1, 1, 1, -1], n=[1, 37, 3, 30, 57, 14])`` gave a shape of -0.094 and a
@@ -809,6 +812,11 @@ v0.37 (unreleased)
   parameters with which it ran off, and that whether others are better is not known. One
   that is below a law its baseline only tends to, and below a higher peak too, is told again
   which ``init`` reaches that peak (#2400).
+- **The warning of a regression that ran off gives a reason only where it holds.** A
+  proportional hazards, proportional odds or accelerated failure time fit said that a
+  covariate separates the events from the survivors wherever a coefficient ran off. It says
+  so now only where the data show it. Where a covariate is far from 0 and the baseline ran
+  off, it names ``center=True`` first, which has the baseline at the covariate means.
 - Where one line explains every row of truncated data, a fit no longer warns that the
   log-likelihood is higher at parameters where only rounding made it so: such a warning
   could say "15.7 higher" where it is really far lower.
