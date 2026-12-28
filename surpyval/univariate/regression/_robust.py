@@ -41,7 +41,7 @@ from surpyval.utils.untold import (
     untold_of,
     with_untold,
 )
-from surpyval.utils.warnings import warn_no_covariance
+from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
 
 from ._likelihood import regression_row_ll
 
@@ -334,7 +334,14 @@ def robust_inference_state(
 
     refuse_robust(model)
     model._too_few_for_robust = model._untold_for_robust = None
-    p_hat, center, cov = model._inference_state()
+    if cluster is not None and getattr(model.data, "w", None) is not None:
+        # (what the units do not tell of is said of the clusters below)
+        with ignoring_warnings():
+            p_hat, center, cov = model._inference_state()
+        if not np.all(np.isfinite(cov)):
+            p_hat, center, cov = model._inference_state()
+    else:
+        p_hat, center, cov = model._inference_state()
     if not np.all(np.isfinite(cov)):
         return p_hat, center, cov
     data = model.data
@@ -388,9 +395,6 @@ def robust_covariance(
 
     refuse_unless_by_likelihood(model, "robust covariance")
     refuse_robust(model)
-    _, _, cov = model._inference_state()
-    if not np.all(np.isfinite(cov)):
-        return model.covariance()
     _, _, out = robust_inference_state(model, cluster)
     if model._fit_centring is not None:
         out = carried(out, model._fit_centring[2])

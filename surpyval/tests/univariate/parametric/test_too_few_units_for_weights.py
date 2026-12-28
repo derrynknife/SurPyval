@@ -263,6 +263,52 @@ def test_one_unit_alone_in_its_group_loses_that_group_only(name):
             np.testing.assert_array_equal(one.standard_errors(), errors)
 
 
+def test_a_robust_one_is_the_same_and_is_said_once():
+    # with weights and no clusters it is the same sandwich
+    x, Z, c, w = _five_sites()
+    model = sp.WeibullPH.fit(x, Z, c, w=w)
+    errors = _quietly(model.standard_errors)
+    few = sp.WeibullPH.fit(X[:3], Z=[0.0, 1, 0], w=W[:3])
+    for one, says in ((model, "coef_4 has no"), (few, "3 different units")):
+        want = _quietly(one.standard_errors)
+        for ask, isnan in (
+            (one.robust_standard_errors, np.isnan(want)),
+            (lambda: one.robust_covariance().diagonal(), np.isnan(want)),
+            (lambda: one.summary()["se(coef)"], np.isnan(want)),
+            (lambda: one.summary(robust=True)["se(coef)"], np.isnan(want)),
+            (lambda: one.param_cb(one.parameter_names[-1], robust=True), True),
+        ):
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                got = np.asarray(ask(), dtype=float)
+            assert np.array_equal(
+                np.isnan(got), np.broadcast_to(isnan, got.shape)
+            )
+            assert len(caught) == 1 and says in str(caught[0].message)
+    assert np.array_equal(
+        _quietly(model.robust_standard_errors), errors, equal_nan=True
+    )
+    assert np.isnan(_quietly(model.robust_p_values)[-1])
+
+
+def test_an_average_over_all_units_keeps_its_bounds():
+    # the lone unit is one of 401, and moves the average's error by 1/800
+    x, Z, c, w = _five_sites()
+    treated = np.random.default_rng(1).integers(0, 2, 401).astype(float)
+    whole = np.column_stack([treated, Z])
+    model = sp.WeibullPH.fit(x, whole, c, w=w)
+    keep = np.arange(401) < 400
+    without = sp.WeibullPH.fit(x[keep], whole[keep, :5], c[keep], w=w[keep])
+    got, near = (
+        _quietly(
+            lambda: sp.direct_adjustment(one, 0, levels=[0, 1]).cb([20.0], 1)
+        )
+        for one in (model, without)
+    )
+    assert np.all(np.isfinite(got))
+    np.testing.assert_allclose(got, near, rtol=0.01)
+
+
 def test_one_unit_alone_in_the_group_compared_with():
     # then the scale and every group are of that unit; the shape and the
     # load are not, and nor is a difference of two others
@@ -297,14 +343,18 @@ def test_a_group_of_two_units_and_two_groups_of_one():
     assert np.array_equal(np.isnan(errors), [0, 0, 0, 0, 0, 0, 1, 1])
 
 
-def test_a_distributional_group_of_one_age_too_few():
-    # a scale and a shape for each site, and two units at the last
+def test_a_distributional_group_of_one_unit_too_few():
+    # a scale and a shape for each site, and two units at the last: they tell
+    # of one direction of its two. The coefficient of its shape rests on the
+    # other for 0.87 of its standard error. That of its scale does for 0.03,
+    # as nearly all of its error is the 399 units'; the scale itself at the
+    # last site has not their error, and rests on it for more than a tenth
     x, Z, c, w = _five_sites()
     z = np.zeros(401)
     z[[0, 1]], c[:2] = 1, 0
     model = sp.WeibullDistributional.fit(x, z, c, w=w)
     errors = _quietly(model.standard_errors)
-    assert np.array_equal(np.isnan(errors), [0, 0, 1, 1])
+    assert np.array_equal(np.isnan(errors), [0, 0, 0, 1])
     for name in ("alpha", "beta"):
         got = _quietly(lambda: model.param_cb(name, Z=[[0.0], [1.0]]))
         assert np.array_equal(np.isnan(got), [[0, 0], [1, 1]])
