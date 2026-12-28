@@ -28,6 +28,7 @@ interval-censored ones (``c = -1`` and ``2``), have the likelihood of
 module maximises its own marginal likelihood on a fresh optimiser.
 """
 
+import copy
 import warnings
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -467,6 +468,10 @@ def _warn_boundary(
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
+
+
+#: The most times that a search on its way to a variance of 0 goes on
+_ROUNDS_TO_NONE = 5
 
 
 def _settle_on_zero_variance(fun: Callable, res: Any) -> Any:
@@ -937,10 +942,25 @@ class _Search:
         # maximum -- with theta left out of that check where it is a
         # maximum on its boundary, 0.
         res.stopped_short = not converged
-        n_weighted = float(np.sum(self.data["w"]))
+        verdict, held = self.judged(res, u0)
+        if say:
+            say_verdict(verdict, data=self.rows)
+        return verdict, held
+
+    def away_at(self) -> float:
+        """A variance of 1e-6 on the search's scale."""
         stable = self.fitter.family == "positive_stable"
-        away_at = np.log(1e-6 / (1 - 1e-6)) if stable else np.log(1e-6)
-        at_0 = _at_zero_variance(self.plain, res, n_weighted, away_at)
+        return float(np.log(1e-6 / (1 - 1e-6)) if stable else np.log(1e-6))
+
+    def next_to_none(self, res: Any) -> bool:
+        """Whether the variance at ``res`` is next to 0."""
+        return bool(res.x[-1] < self.away_at())
+
+    def judged(self, res: Any, u0: npt.NDArray) -> tuple:
+        """``judge_search`` of the answer ``res`` from ``u0``, and which
+        parameters are held at an end there (the variance at 0)."""
+        n_weighted = float(np.sum(self.data["w"]))
+        at_0 = _at_zero_variance(self.plain, res, n_weighted, self.away_at())
         held = (res.x.size - 1,) if at_0 else ()
         verdict = judge_search(
             self.traced,
@@ -954,8 +974,30 @@ class _Search:
             held=held,
             floor=self.floor,
         )
-        if say:
-            say_verdict(verdict, data=self.rows)
+        return verdict, held
+
+    def on_to_none(self, verdict: Any, held: tuple, u0: npt.NDArray) -> tuple:
+        """``(verdict, held)`` of a search from ``u0`` that ended unverified
+        next to a variance of 0, once it has gone on, where that ends at a
+        maximum. On the way there a Newton step takes at most 1 off the
+        variance's log, and their number can run out a little short of where
+        the likelihood is level, in groups so large (30,000 units) that the
+        variance counts down to 1e-10."""
+        end, its_held = verdict, held
+        for _ in range(_ROUNDS_TO_NONE):
+            if (
+                end.maximum != "unverified"
+                or its_held
+                or not self.next_to_none(end.res)
+            ):
+                break
+            last = float(end.res.fun)
+            onward = _settle_on_zero_variance(self.plain, copy.copy(end.res))
+            end, its_held = self.judged(onward, u0)
+            if not end.res.fun < last:
+                break
+        if end.maximum in PASSED_CHECKS and end.res.fun <= verdict.res.fun:
+            return end, its_held
         return verdict, held
 
     def again_from(self, nat: npt.NDArray) -> "tuple | None":
@@ -1010,6 +1052,7 @@ class _Search:
                 if other[0].res.fun < verdict.res.fun:
                     verdict, held = other
                     there = self.without(verdict.res)
+            verdict, held = self.on_to_none(verdict, held, u0)
         if verdict.maximum not in PASSED_CHECKS or estimates_only_active():
             say_verdict(verdict, data=self.rows)
             return verdict, held, Ceiling(None)
