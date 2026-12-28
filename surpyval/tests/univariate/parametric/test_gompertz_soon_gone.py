@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 #: 150 units inspected once: still running (+) or found failed (-).
 AGES = """
@@ -79,8 +80,8 @@ def test_a_sample_without_such_a_peak_keeps_its_answer():
 @pytest.mark.parametrize("extra", [{"lfp": True}, {"zi": True}])
 @pytest.mark.parametrize("seed", range(6))
 def test_with_a_share_of_zeros_or_of_units_that_never_fail(extra, seed):
-    # The second search needs a start for the share as well: without it the
-    # fit stopped with an error of zip's.
+    # The second search is of a plain fit: with a start for the shape and the
+    # rate alone, one with a share stopped with an error of zip's.
     rng = np.random.default_rng([5, seed])
     x = np.round(10 * rng.weibull(0.5, 60) + 0.05, 2)
     c = rng.choice([1, -1], 60)
@@ -94,3 +95,45 @@ def test_with_a_share_of_zeros_or_of_units_that_never_fail(extra, seed):
     if "lfp" in extra:
         # (the plain law is one with a share of 1)
         assert model.neg_ll() < plain.neg_ll() + 1e-2
+
+
+HOW = {
+    "lfp and zi": {"lfp": True, "zi": True},
+    "rate held": {"fixed": {"rate": 0.1}},
+    "shape held": {"fixed": {"shape": -0.2}},
+    "shape held, lfp": {"fixed": {"shape": -0.2}, "lfp": True},
+    "share held": {"fixed": {"lfp_p": 0.8}, "lfp": True},
+    "zeros held": {"fixed": {"f0": 0.1}, "zi": True},
+    "offset": {"offset": True},
+    "weights": {"w": np.linspace(0.5, 2.0, 40)},
+    "counts": {"n": np.tile([1, 2], 20)},
+    "init": {"init": [-0.1, 0.1]},
+}
+
+
+@pytest.mark.parametrize("name", HOW)
+def test_no_way_of_fitting_ends_in_a_bare_error(name):
+    # A model, or a refusal that says why
+    how, models = HOW[name], 0
+    for seed in range(3):
+        rng = np.random.default_rng([6, seed])
+        x = np.round(10 * rng.weibull(0.4, 40) + 0.05, 2)
+        c = rng.choice([1, -1], 40)
+        if "zi" in how:
+            x[:4], c[:4] = 0.0, 0
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            try:
+                model = sp.Gompertz.fit(x, c, **how)
+            except NoFiniteMaximumError as refusal:
+                assert "No finite maximum" in str(refusal)
+                continue
+        models += 1
+        assert np.isfinite(model.neg_ll())
+        for key, value in how.get("fixed", {}).items():
+            if key in sp.Gompertz.param_map:
+                got = model.params[sp.Gompertz.param_map[key]]
+            else:
+                got = getattr(model, key)
+            assert got == pytest.approx(value)
+    assert models or name == "offset"
