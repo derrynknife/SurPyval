@@ -431,7 +431,7 @@ _WORK = 3_000_000
 _DIRECT_PAGE = "proofs/weibull_direct_late"
 _ONE_WAY_PAGE = "proofs/weibull_one_way"
 _NORMAL_PAGE = "proofs/normal_direct"
-_LOGISTIC_PAGE = "proofs/logistic_direct"
+_LOGISTIC_PAGE = "proofs/logistic_solved"
 _GAMMA_PAGE = "proofs/gamma_direct"
 _WINDOWS_PAGE = "proofs/normal_direct_any"
 
@@ -440,8 +440,8 @@ def _solved_directly(model: Any) -> str:
     """The theorems of a fit worked out by the one equation for its shape
     (``fitters.direct_shape``), or, for a Normal, a LogNormal, a Logistic, a
     LogLogistic and a Gamma, by Newton's steps (``fitters.direct_normal``,
-    ``direct_windows``, ``direct_logistic`` and ``direct_gamma``), and not by a search: those that its gap is from. ``""``
-    for any other."""
+    ``direct_windows``, ``direct_logistic`` and ``direct_gamma``), and not by
+    a search: those that its gap is from. ``""`` for any other."""
     if model.method != "MLE" or getattr(model, "optimizer", "") != DIRECT:
         return ""
     if model.data is None:

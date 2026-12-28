@@ -108,7 +108,7 @@ def descend(
     not positive, which is a way down too, and not to say where it ends.
     ``anywhere`` is for a value that is finite and convex at a first number of
     0 and below as well: the steps are then not kept above it
-    (``docs/proofs/logistic_direct``, Theorem 3)."""
+    (``docs/proofs/logistic_solved``, Theorem 3)."""
     seen, looks, last = look(at), 1, np.inf
     for _ in range(_STEPS):
         if not np.isfinite(seen.value):
