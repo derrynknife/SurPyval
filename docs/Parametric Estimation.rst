@@ -1115,7 +1115,8 @@ worth knowing what they are, because they explain the warnings you may see.
    search took 0.1, 0.4 to 0.8 for 200 where it took 0.06, 4 for 2,000 and 23
    for 10,000 where it took 0.1 to 0.2 (equal rows count as one). After
    about half a minute it stops, and it stops where rounding hides the rest,
-   as with counts of :math:`10^9`: the fit is then ``"not proven"``, with a
+   as with counts of :math:`10^9`, or for a Gumbel a window that ends at
+   :math:`10^9` times the ages: the fit is then ``"not proven"``, with a
    warning that says how much higher another could be, or that nothing is
    shown of that. Peaks of the same height are all in
    ``solution.optima``; the lower ones there are those that were seen, and
