@@ -287,10 +287,7 @@ def _warn_if_rho_at_bound(
     edge[0] = s * onp.nextafter(1.0, 0.0)
     independent = onp.array(theta, dtype=float)
     independent[0] = 0.0
-    dims = [
-        copula._prepare_dim(margin_models[d], *data.dimension(d))
-        for d in range(data.D)
-    ]
+    dims = copula._prepared(margin_models, data)
     nll = copula.neg_ll(theta, dims, data.n)
     nll_edge = copula.neg_ll(edge, dims, data.n)
     nll_independent = copula.neg_ll(independent, dims, data.n)
@@ -1250,10 +1247,7 @@ class StudentTCopula(_AnyAxes):
         copula; one warning). Returns whether it warned."""
         if _warn_if_rho_at_bound(self, margin_models, data, theta):
             return True
-        dims = [
-            self._prepare_dim(margin_models[d], *data.dimension(d))
-            for d in range(data.D)
-        ]
+        dims = self._prepared(margin_models, data)
         nll_t = self.neg_ll(theta, dims, data.n)
         rho = Gaussian._fit_theta(margin_models, data, init=theta[:1])
         nll_gauss = Gaussian.neg_ll(rho, dims, data.n)

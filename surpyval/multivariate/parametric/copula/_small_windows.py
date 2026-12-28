@@ -347,6 +347,18 @@ def without_windows(dim: dict) -> dict:
     return {**out, "has_trunc": False}
 
 
+def of_theta(dim: dict) -> dict:
+    """``dim`` for a search over the copula's own parameters, its margin
+    held: without the ``share`` of each row past the scores, which does not
+    move with them. It can be -1e12 and beyond, or stand for one that is not
+    known, and the other rows were lost in the digits of the sum: the search
+    stayed where it began."""
+    if "place" not in dim:
+        return dim
+    apart = (onp.abs(dim["place"]) == 1) & (dim["share"] < 0.0)
+    return {**dim, "share": onp.zeros(apart.shape), "apart": apart}
+
+
 def with_shares(ll: npt.NDArray, dims: list, known: Any) -> npt.NDArray:
     """The log-likelihoods ``ll`` of rows of three series or more, those with
     a series whose window is past the scores by that series' share of it
@@ -355,6 +367,7 @@ def with_shares(ll: npt.NDArray, dims: list, known: Any) -> npt.NDArray:
         if "place" not in d:
             continue
         gone = (onp.abs(d["place"]) == 1) & (d["share"] < 0.0)
+        gone = d.get("apart", gone)
         if gone.any():
             own = onp.zeros(ll.shape)
             for e in dims:

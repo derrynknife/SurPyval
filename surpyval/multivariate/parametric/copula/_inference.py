@@ -80,6 +80,7 @@ import numpy.typing as npt
 
 from surpyval.utils.linalg import curvature_scales, scale_free_hessian
 
+from ._small_windows import of_theta
 from .copula import _LOG_FLOOR, _ff_where_finite, _is_nonparametric
 
 #: The finite-difference scale of every derivative here.
@@ -294,7 +295,8 @@ class PreparedMargins:
                     return None
                 if len(own) >= 3:
                     own.pop(next(iter(own)))
-                own[key] = layout.copula._prepare_dim(margin, *dimension)
+                dim = layout.copula._prepare_dim(margin, *dimension)
+                own[key] = of_theta(dim) if sl is None else dim
             dims.append(own[key])
         return layout.copula_parameters(vector), dims
 
@@ -384,8 +386,9 @@ def _copula_rows(
     layout: ParameterLayout, data: Any, vector: npt.NDArray
 ) -> npt.NDArray:
     """Each row's log-likelihood under the copula stage (the joint
-    likelihood, margins' densities included), or ``nan`` where the
-    margins are outside their space."""
+    likelihood, margins' densities included, but not the share of a row past
+    the scores of a margin that was given, ``_small_windows.of_theta``), or
+    ``nan`` where the margins are outside their space."""
     parts = layout.build(vector)
     if parts is None:
         return onp.full(len(data.n), onp.nan)
@@ -393,6 +396,11 @@ def _copula_rows(
     dims = [
         layout.copula._prepare_dim(margins[d], *data.dimension(d))
         for d in range(data.D)
+    ]
+    # (a margin that was given moves with nothing)
+    dims = [
+        of_theta(dim) if sl is None else dim
+        for dim, sl in zip(dims, layout.slices)
     ]
     with onp.errstate(all="ignore"):
         return onp.asarray(

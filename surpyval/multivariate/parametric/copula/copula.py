@@ -1458,9 +1458,13 @@ class Copula(ToldApart):
         return model
 
     def _prepared(self, margin_models: list, data: Any) -> list:
-        """Each dimension's data in the unit square (``_prepare_dim``)."""
+        """Each dimension's data in the unit square (``_prepare_dim``), for
+        the copula's likelihood as a function of its own parameters
+        (``_small_windows.of_theta``)."""
+        from ._small_windows import of_theta
+
         return [
-            self._prepare_dim(margin_models[d], *data.dimension(d))
+            of_theta(self._prepare_dim(margin_models[d], *data.dimension(d)))
             for d in range(data.D)
         ]
 
@@ -1978,10 +1982,7 @@ class Copula(ToldApart):
         if not self.parameter_names:
             # (the independence copula: nothing to estimate)
             return onp.zeros(0), True, [onp.zeros(0)]
-        dims = [
-            self._prepare_dim(margin_models[d], *data.dimension(d))
-            for d in range(data.D)
-        ]
+        dims = self._prepared(margin_models, data)
         to_unbounded, to_bounded = self._bounds_transforms()
 
         def obj(phi: npt.NDArray) -> float:
