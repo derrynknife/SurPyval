@@ -145,6 +145,40 @@ def test_the_profile_worked_out_by_itself(name, running):
             assert neg_ll(alpha, shape, rate * alpha**shape) >= least - 1e-8
 
 
+def test_the_profile_by_itself_of_units_that_all_enter_late():
+    """Watched for a short time at a great age, the hazard there is e^(-Q y)
+    with a y near 1 for all, which is 0 in a double at the best Q. (The
+    references are worked out at 60 digits.)"""
+    x = 1000 + np.array([0.12, 0.3, 0.41, 0.77, 1.3, 2.2, 4.9, 9.0])
+    tl = np.full(x.size, 1000.0)
+    law = sp.PromotionTime(sp.Weibull)
+    at = shape_profile(law, sp.SurpyvalData(x, tl=tl))
+    known = {
+        1e-3: 14.688952633,
+        1.0: 14.690323443,
+        30.0: 14.741431430,
+        250.0: 16.039466506,
+    }
+    for shape, least in known.items():
+        assert at(shape)[0] == pytest.approx(least, abs=1e-8)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = law.fit(x, tl=tl)
+        end = model.param_cb("beta", alpha_ci=0.1, bound="upper", method="lr")
+        deviance = 2.0 * (at(end[0])[0] - model.neg_ll())
+    assert deviance == pytest.approx(chi2.ppf(0.8, 1), rel=1e-3)
+
+
+def test_the_profile_by_itself_of_ages_far_apart():
+    """To the power of the shape these are up to 127 orders of magnitude
+    apart. (The reference is worked out at 700 digits.)"""
+    x = np.array([6.1e-4, 8.7e-4, 2.5e-3, 0.9979, 0.9982, 0.9991, 1.0])
+    tl = np.array([0.0, 0.0, 0.0, 0.9976, 0.9976, 0.9976, 0.9976])
+    data = sp.SurpyvalData(x, c=[0, 1, 0, 0, 0, 0, 0], tl=tl)
+    at = shape_profile(sp.PromotionTime(sp.Weibull), data)
+    assert at(39.0)[0] == pytest.approx(46.659663249, abs=1e-8)
+
+
 def test_no_profile_by_itself_for_other_rows_and_laws():
     law, x = sp.PromotionTime(sp.Weibull), [1.0, 2.0, 3.0, 4.0]
     assert shape_profile(law, sp.SurpyvalData(x)) is not None

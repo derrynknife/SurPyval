@@ -221,9 +221,15 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
             step = _ITSELF_STEP
             while abs(last - start) < _ITSELF_MOST:
                 at = last + way * step
-                if excess(at) >= 0:
-                    end = float(np.exp(brentq(excess, last, at, xtol=1e-12)))
-                    return end if self._lr_same(profile(end)) else None
+                over = excess(at)
+                if np.isnan(over):
+                    return None
+                if over >= 0:
+                    log_end = brentq(excess, last, at, xtol=1e-12)
+                    end = float(np.exp(log_end))
+                    there = abs(excess(log_end)) <= near
+                    same = there and self._lr_same(profile(end))
+                    return end if same else None
                 last, step = at, 1.25 * step
         return None
 
