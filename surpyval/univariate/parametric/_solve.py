@@ -148,7 +148,7 @@ def _as_results(
     model._covariance_by_steps = False
     solved = Solved(best.params, covariance, top, found.gap, found.looks)
     model._later = LaterResult(
-        start, -top, solved, "The best answer was solved for."
+        start, -top, solved, "The best answer was worked out directly."
     )
     return {
         "gamma": 0.0,

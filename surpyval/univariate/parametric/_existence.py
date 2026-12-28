@@ -451,7 +451,7 @@ def _solved_check(model: Any, why: str, top: float) -> MaximumCheck:
     gap = found.gap + max(more, 0.0)
     if found.exists and more > 0 and gap > PROVEN_WITHIN:
         return MaximumCheck.beaten(
-            best.params, more * unit, "the best answer was solved for"
+            best.params, more * unit, "the best answer was worked out directly"
         )
     if not (found.ended and found.exists):
         by = gap * unit
@@ -460,7 +460,7 @@ def _solved_check(model: Any, why: str, top: float) -> MaximumCheck:
         return MaximumCheck.not_known((found.why or why) + shown)
     answer = MaximumCheck.proven(
         gap * unit,
-        "the best answer was solved for, and the fit is at it",
+        "the best answer was worked out directly, and the fit is at it",
         exists=None,
     )
     return replace(answer, theorem=_SOLVED)

@@ -117,6 +117,16 @@ def seven_scales():
     return of_rows(rows)
 
 
+def test_the_likelihood_ratio_bound_starts_from_the_best_peak():
+    # The region about the best of seven peaks, read off the curve: from
+    # 10,194,622 to 78,692,967. (The search's own fit is 3e-5 of the shape
+    # away, and its lower bound stops at 27 million and says so.)
+    model = surv.Weibull.fit(**seven_scales(), solve=True)
+    low, high = model.param_cb("beta", method="lr")
+    assert low == pytest.approx(10194622.0, rel=2e-4)
+    assert high == pytest.approx(78692967.0, rel=2e-4)
+
+
 def test_seven_scales_are_proven():
     searched = surv.Weibull.fit(**seven_scales())
     assert searched.maximum == "unverified"
