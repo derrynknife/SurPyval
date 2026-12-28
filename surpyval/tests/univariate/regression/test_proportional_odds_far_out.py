@@ -110,13 +110,19 @@ def test_the_values_where_the_multiplier_is_no_float(name, b):
     # though the baseline makes up for it at the outer times
     fitter = sp.PO(getattr(sp, name))
     params = (*_BASELINES[name][2], b)
-    for w in (-600.0, -39.0, -1.0, 2.0, 6.6):
+    # (the last: the baseline's own survival has no log in a float, and with
+    # a hazard beyond them its product with it was nan)
+    for w in (-600.0, -39.0, -1.0, 2.0, 6.6, 34.0, 720.0):
         if w == -600.0 and name in ("Normal", "LogNormal"):
+            continue
+        if w == 720.0 and _BASELINES[name][1]:
             continue
         t, (log_f, log_F, log_S) = _right(name, w, b)
         x, Z = [t, 1.3 if _BASELINES[name][1] else 0.3], [[1.0], [0.0]]
-        right = np.exp([log_S, log_F, log_f, log_f - log_S])
-        functions = (fitter.sf, fitter.ff, fitter.df, fitter.hf)
+        # (a Gumbel's hazard at the last is e^720)
+        log_h = log_f - log_S if np.isfinite(log_S) else np.inf
+        right = [*np.exp([log_S, log_F, log_f, log_h]), -log_S]
+        functions = (fitter.sf, fitter.ff, fitter.df, fitter.hf, fitter.Hf)
         found = [fn(x, Z, *params) for fn in functions]
         assert np.array(found)[:, 0] == pytest.approx(
             right, rel=1e-9, abs=1e-300

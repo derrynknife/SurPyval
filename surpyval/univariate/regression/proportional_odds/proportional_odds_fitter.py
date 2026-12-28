@@ -164,6 +164,24 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         log_F0 = self.dist.log_ff(x, *dist_params)
         return log_F0, log_odds, np.logaddexp(log_F0, log_odds)
 
+    def _log_h0(self, x: Numeric, params: tuple) -> Boxable:
+        """The log of the baseline's hazard: by itself, which has its digits
+        at late ages (the logs of ``f_0`` and ``S_0`` lose them, and are both
+        ``-inf`` in the end), and from those two where it is very small. One
+        beyond the largest float is a number still, as ``S_0`` times it is
+        0."""
+        x = np.atleast_1d(np.asarray(x, dtype=float))
+        dist_params = params[: self.k_dist]
+        with np.errstate(over="ignore", divide="ignore"):
+            h0 = self.hf_dist(x, *dist_params)
+        if is_discrete(self.dist):
+            return np.log(h0)
+
+        def by_logs(x: Numeric, *p: Boxable) -> Boxable:
+            return self.dist.log_df(x, *p) - self.log_sf_dist(x, *p)
+
+        return np.minimum(_log_far_out(h0, by_logs, x, dist_params), 1e300)
+
     def sf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         """
         Survival function :math:`\\phi S_0 / (F_0 + \\phi S_0)` at ``x`` for
@@ -206,13 +224,8 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         phi = split_log_linear(self, x, Z, params)[2]
         logs = self._by_logs(x, Z, phi, params)
         if logs is not None:
-            x, dist_params, _ = split_log_linear(self, x, Z, params)
-            if is_discrete(self.dist):
-                return self.hf_dist(x, *dist_params) * np.exp(-logs[2])
-            log_h0 = self.dist.log_df(x, *dist_params) - self.log_sf_dist(
-                x, *dist_params
-            )
-            return np.exp(log_h0 - logs[2])
+            with np.errstate(over="ignore"):
+                return np.exp(self._log_h0(x, params) - logs[2])
         return self._hf_in_windows(x, Z, *params)
 
     def _hf_in_windows(
@@ -237,6 +250,10 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         finite there (``-log(sf)`` is ``inf``, and a difference of two such
         values along a time-varying path would be ``nan``).
         """
+        phi = split_log_linear(self, x, Z, params)[2]
+        logs = self._by_logs(x, Z, phi, params)
+        if logs is not None:
+            return np.logaddexp(0.0, logs[0] - logs[1])
         return -self.log_sf(x, Z, *params)
 
     def df(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
@@ -254,8 +271,7 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         F0 = self.ff_dist(x, *dist_params)
         logs = self._by_logs(x, Z, phi, params)
         if logs is not None:
-            log_chance = logs[1] - logs[2]
-            return np.exp(self._log_df_far(x, Z, *params) + 2.0 * log_chance)
+            return np.exp(self._log_h0(x, params) + logs[1] - 2.0 * logs[2])
         denom = F0 + phi * S0
         return phi * f0 / (denom * denom)
 
