@@ -1,5 +1,5 @@
-"""The best Weibull, Gumbel or GumbelLEV on any rows in any windows, worked
-out and not searched for, whatever the number of peaks
+"""The best Weibull, Gumbel, GumbelLEV or Gompertz on any rows in any windows,
+worked out and not searched for, whatever the number of peaks
 (``docs/proofs/solved_many_peaks.rst``): ``fit(..., solve=True)``.
 
 At each ``b`` there is one best rate, so the likelihood is one curve
@@ -9,10 +9,16 @@ whose number is below a value already seen is dropped and the others are cut,
 until none is higher than that value by more than a millionth. What is left
 holds every best answer (Theorem 3).
 
+*The Gompertz* has every ``b``: a hazard that rises, falls or is level
+(``docs/proofs/solved_gompertz.rst``). Its pieces lie on both sides of 0, which
+is an end of two of them, and those below 0 are worked out by the size of ``b``
+on the ages turned round.
+
 The values of the curve on a grid are looked at first. That only makes the
 rest quick: the pieces are chosen after them, and nothing rests on them.
 """
 
+from collections.abc import Callable
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -22,6 +28,7 @@ from surpyval.univariate.parametric.fitters import _curve_ceiling as ceiling
 from surpyval.univariate.parametric.fitters._curve_ceiling import (
     _A_STEP,
     Side,
+    _falling,
     ceiling_from,
     ceiling_to,
     known_at,
@@ -30,7 +37,10 @@ from surpyval.univariate.parametric.fitters._curve_ceiling import (
     side_of,
     sizes_of,
 )
-from surpyval.univariate.parametric.fitters._curve_count import slopes_over
+from surpyval.univariate.parametric.fitters._curve_count import (
+    _Slope,
+    slopes_over,
+)
 from surpyval.univariate.parametric.fitters._one_curve import (
     Curve,
     _grid,
@@ -41,14 +51,20 @@ from surpyval.univariate.parametric.fitters._one_curve import (
     member_at,
     params_at,
 )
-from surpyval.univariate.parametric.fitters._strips import edges_about
+from surpyval.univariate.parametric.fitters._strips import (
+    _CENTRE,
+    _LAYOUT,
+    edges_about,
+)
 from surpyval.univariate.parametric.fitters._truncated_maximum import (
     Limit,
     best_limit,
     limits_bound,
     rows_of,
+    settled,
     truncated_rows,
 )
+from surpyval.univariate.parametric.fitters.windowed_gompertz import limit_of
 from surpyval.utils.aliases import is_own
 from surpyval.utils.enclosures import Iv, trusted
 from surpyval.utils.maximum_proof import not_below_rounding
@@ -56,7 +72,9 @@ from surpyval.utils.maximum_proof import not_below_rounding
 Array = npt.NDArray
 
 #: The families that this is for
-FAMILIES = ("Weibull_", "Gumbel_", "GumbelLEV_")
+FAMILIES = ("Weibull_", "Gumbel_", "GumbelLEV_", "Gompertz_")
+#: The one of them with shapes on both sides of 0
+_BOTH = "Gompertz_"
 
 #: How far above the answer anything may be, for it to be called the best
 WITHIN = 1e-6
@@ -124,9 +142,7 @@ def solvable(dist: Any, data: Any) -> "Curve | None":
     window (at its end, for a ``GumbelLEV``)."""
     if not is_own(dist) or type(dist).__name__ not in FAMILIES:
         return None
-    rows = truncated_rows(dist, data)
-    if rows is None:
-        rows = rows_of(data, dist.support)
+    rows = _rows(dist, data)
     if not len(rows.n) or not trusted():
         return None
     curve = curve_from(type(dist).__name__, rows)
@@ -135,6 +151,18 @@ def solvable(dist: Any, data: Any) -> "Curve | None":
     if _nearest(curve) < CLOSE:
         return None
     return _together(curve._replace(by_rows=True))
+
+
+def _rows(dist: Any, data: Any) -> Any:
+    """The rows of ``data`` as ``dist`` reads them: for a Gompertz every
+    window starts at the age 0 or later."""
+    rows = truncated_rows(dist, data)
+    rows = rows_of(data, dist.support) if rows is None else rows
+    if type(dist).__name__ != _BOTH:
+        return rows
+    return rows._replace(
+        tl=np.maximum(rows.tl, 0.0), start=np.maximum(rows.start, 0.0)
+    )
 
 
 def _nearest(curve: Curve) -> float:
@@ -150,8 +178,7 @@ def _nearest(curve: Curve) -> float:
 def ages_hidden(dist: Any, data: Any) -> bool:
     """Whether some ages are so close to each other, beside the last window
     end or age, that none of their digits are left."""
-    rows = truncated_rows(dist, data)
-    rows = rows_of(data, dist.support) if rows is None else rows
+    rows = _rows(dist, data)
     curve = curve_from(type(dist).__name__, rows) if len(rows.n) else None
     return curve is not None and _nearest(curve) < CLOSE
 
@@ -195,6 +222,59 @@ class _Work:
         return self.done + more > self.most
 
 
+class _Sides:
+    """The rows of a curve for ``b`` from 0 up and, for a Gompertz, for those
+    below 0 (``down``), whose pieces are taken by their size. No piece has 0
+    inside."""
+
+    def __init__(self, curve: Curve) -> None:
+        self.curve, self.up = curve, side_of(curve)
+        both = curve.family == _BOTH
+        self.down = side_of(curve, -1) if both else None
+
+    def of(self, b: float) -> "tuple[Side, float]":
+        """The side that ``b`` is on, and its size."""
+        if self.down is None or b >= 0:
+            return self.up, b
+        return self.down, -b
+
+    def unit(self, b: Any) -> Any:
+        """What a small step in ``b`` is small beside: for a Gompertz, to
+        which 0 is a slope like any other, no less than 1 (the ages are within
+        a half of 0)."""
+        return b if self.down is None else np.maximum(np.abs(b), 1.0)
+
+    def over(
+        self, f: "Callable[[Side, Array, Array], Array]", lo: Array, hi: Array
+    ) -> Array:
+        """``f`` of the pieces from ``lo`` to ``hi``, a number for each."""
+        if self.down is None:
+            return f(self.up, lo, hi)
+        out, below = np.empty(len(lo)), hi <= 0
+        if below.any():
+            out[below] = f(self.down, -hi[below], -lo[below])
+        if not below.all():
+            out[~below] = f(self.up, lo[~below], hi[~below])
+        return out
+
+    def slopes(self, lo: Array, hi: Array) -> _Slope:
+        """:func:`slopes_over` of the pieces, all in ``b`` itself."""
+        if self.down is None:
+            return slopes_over(self.up, lo, hi)
+        below = (hi <= 0) & (lo < 0)
+        ends = np.empty((4, len(lo)))
+        for some, side, sign in (
+            (below, self.down, -1.0),
+            (~below, self.up, 1.0),
+        ):
+            if some.any():
+                a, b = (hi, lo) if sign < 0 else (lo, hi)
+                slope, bend = slopes_over(side, sign * a[some], sign * b[some])
+                slope = sign * slope
+                ends[:, some] = slope.lo, slope.hi, bend.lo, bend.hi
+        return _Slope(Iv(ends[0], ends[1]), Iv(ends[2], ends[3]))
+
+
 def _tops(curve: Curve, b: Array, work: _Work) -> "tuple[Array, Array]":
     """Where the curve is the highest by its values at ``b`` and, at each of
     their humps, some steps by the parabola through three values; and how
@@ -207,7 +287,10 @@ def _tops(curve: Curve, b: Array, work: _Work) -> "tuple[Array, Array]":
     at = at[np.argsort(-value[at], kind="stable")][: 4 * _RIVALS]
     x, seen = b[at].copy(), value[at].copy()
     here = x.copy()
-    step = np.minimum(0.5 * np.gradient(b)[at], 0.5 * here)
+    both = curve.family == _BOTH
+    # (the others end at 0)
+    room = np.full(len(at), np.inf) if both else 0.5 * here
+    step = np.minimum(0.5 * np.gradient(b)[at], room)
     for _ in range(8 if len(at) else 0):
         beside = np.concatenate([here - step, here, here + step])
         v = follow(curve, beside).value.reshape(3, -1)
@@ -220,19 +303,23 @@ def _tops(curve: Curve, b: Array, work: _Work) -> "tuple[Array, Array]":
             bend = v[0] - 2 * v[1] + v[2]
             away = np.where(bend < 0, 0.5 * (v[0] - v[2]) / bend, which - 1.0)
         away = np.clip(np.nan_to_num(away), -1.5, 1.5)
-        here = np.maximum(here + step * away, 0.5 * here)
-        step = np.minimum(np.where(which == 1, step / 8, step), 0.5 * here)
-        if np.all(step < 1e-6 * here):
+        new = here + step * away
+        here = new if both else np.maximum(new, 0.5 * here)
+        room = room if both else 0.5 * here
+        step = np.minimum(np.where(which == 1, step / 8, step), room)
+        size = np.maximum(np.abs(here), 1.0) if both else here
+        if np.all(step < 1e-6 * size):
             break
     order = np.argsort(-seen, kind="stable")
     return x[order], seen[order]
 
 
-def _between(side: Side, b: float, value: float) -> "tuple[float, float]":
+def _between(sides: _Sides, b: float, value: float) -> "tuple[float, float]":
     """Two numbers that the curve is surely between at ``b``, by outward
     rounding: ``value`` is in plain numbers, and can be off by more than the
     ceilings are."""
-    at = np.array([b])
+    side, size = sides.of(b)
+    at = np.array([size])
     on_it = ceiling._along(side, at, at)
     low, high = float(on_it.value.lo[0]), float(on_it.value.hi[0])
     if not (np.isfinite(low) and np.isfinite(high)):
@@ -240,9 +327,9 @@ def _between(side: Side, b: float, value: float) -> "tuple[float, float]":
     return min(value, low), max(value, high)
 
 
-def _surely(side: Side, b: float, value: float) -> float:
+def _surely(sides: _Sides, b: float, value: float) -> float:
     """The lower of :func:`_between`."""
-    return _between(side, b, value)[0]
+    return _between(sides, b, value)[0]
 
 
 def _rests(side: Side) -> ceiling._Stretches:
@@ -252,15 +339,18 @@ def _rests(side: Side) -> ceiling._Stretches:
     with np.errstate(invalid="ignore"):
         span = np.where(shut, curve.closes - curve.end, 0.0)
     there = shut & (span > 0)
-    top = np.where(there, curve.closes - side.middle, 0.0)
+    # (its end is where the integrand is the largest, as in ``side_of``)
+    last = curve.closes if side.sign > 0 else curve.end
+    top = np.where(there, side.sign * (last - side.middle), 0.0)
     none = np.zeros(len(span), dtype=bool)
     return ceiling._Stretches(top, np.where(there, span, 1.0), none, there)
 
 
-def _hidden(side: Side, b: float) -> float:
+def _hidden(sides: _Sides, b: float) -> float:
     """What rounding leaves open of the curve at ``b``: no ceiling can come
     nearer to a value there."""
-    at = np.array([b])
+    side, size = sides.of(b)
+    at = np.array([size])
     value = ceiling._along(side, at, at).value
     wide = float(value.hi[0] - value.lo[0])
     return wide if np.isfinite(wide) else 0.0
@@ -325,12 +415,12 @@ def _next_to_no_rate(
 
 
 class _Pieces:
-    """The ceilings of the pieces of ``side``, with the best limit of the
+    """The ceilings of the pieces of ``sides``, with the best limit of the
     family for the rates next to 0."""
 
-    def __init__(self, side: Side, limit: Limit, work: _Work) -> None:
-        curve = side.curve
-        self.side, self.work, self.rests = side, work, _rests(side)
+    def __init__(self, sides: _Sides, limit: Limit, work: _Work) -> None:
+        curve = sides.curve
+        self.sides, self.work = sides, work
         failed = np.isfinite(curve.end) | curve.exact
         best = limit.log_likelihood
         shut = bool(np.all(np.isfinite(curve.closes[failed])))
@@ -343,21 +433,26 @@ class _Pieces:
         out, many = np.empty(len(lo)), self.work.many
         for i in range(0, len(lo), many):
             some = slice(i, i + many)
-            out[some] = over_strips(self.side, lo[some], hi[some])
+            out[some] = self.sides.over(over_strips, lo[some], hi[some])
         self.work.look(len(lo))
         more = np.flatnonzero((out > enough) & self.none)
         for i in range(0, len(more), many):
             left = more[i : i + many]
-            low = _next_to_no_rate(
-                self.side, self.rests, lo[left], hi[left], self.limit
-            )
+            low = self.sides.over(self._low, lo[left], hi[left])
             out[left] = np.minimum(out[left], low)
         return out
+
+    def _low(self, side: Side, lo: Array, hi: Array) -> Array:
+        return _next_to_no_rate(side, _rests(side), lo, hi, self.limit)
 
 
 def _the_limit(dist: Any, data: Any) -> "Limit | None":
     """The best limit of the likelihood; ``None`` where none is known to be
     the best of them."""
+    if type(dist).__name__ == _BOTH:
+        rows = _rows(dist, data)
+        # (none is, if one age explains every row)
+        return None if settled(rows) is False else limit_of(rows)
     if truncated_rows(dist, data) is not None:
         known = limits_bound(dist, data)
         return best_limit(dist, data) if known else None
@@ -375,6 +470,7 @@ def _the_limit(dist: Any, data: Any) -> "Limit | None":
 _TOO_MUCH = "that would have taken too much work"
 _NOT_SMALLER = "it stopped getting smaller"
 _ROUNDING = "rounding hides the rest"
+_OUT_OF_RANGE = "a parameter is out of the range of the numbers"
 
 
 def solve(
@@ -401,9 +497,12 @@ def solve(
     if limit.log_likelihood == np.inf:
         why = "the likelihood has no upper limit"
         return Found([], np.inf, False, why, False, np.inf, 0, 0, 0)
+    explained = curve.family == _BOTH and limit.log_likelihood == 0.0
+    if explained and not curve.exact.any():
+        # (no row of ranges alone adds more than 0, and each member less)
+        return Found([], 0.0, True, "", False, 0.0, 0, 0, 0)
     work = _Work(len(curve.n), most)
-    side = side_of(curve)
-    pieces = _Pieces(side, limit, work)
+    pieces = _Pieces(_Sides(curve), limit, work)
     with np.errstate(all="ignore"):
         grid = _grid(curve)
         if work.of_values(len(grid)) > _FIRST * most:
@@ -414,6 +513,10 @@ def solve(
                 return None
             work.done = most
             grid = np.unique(np.outer(grid, (0.97, 1.0, 1.03)))
+            if curve.family == _BOTH:
+                # (one next to 0 has some room about it as well)
+                near = np.add.outer(grid, (-0.03, 0.0, 0.03))
+                grid = np.unique(near)
         x, seen = _tops(curve, grid, work)
         if not len(x):
             return Found([], np.inf, False, "", False, np.inf, 0, 0, 0)
@@ -424,11 +527,12 @@ def _narrowed(
     pieces: _Pieces, x: Array, seen: Array, limit: Limit, within: float
 ) -> Found:
     """The rounds of the method, from the high places ``x`` of the grid."""
-    side, work = pieces.side, pieces.work
-    curve, at = side.curve, float(x[0])
+    sides, work = pieces.sides, pieces.work
+    curve, at = sides.curve, float(x[0])
+    both = sides.down is not None
     # (the likelihood comes as near to the best limit as one likes)
     known = limit.log_likelihood - limit.rounding
-    H = max(_surely(side, at, float(seen[0])), known)
+    H = max(_surely(sides, at, float(seen[0])), known)
 
     def ended(why: str, top: float, left: "tuple[Array, Array]") -> Found:
         best: "list[Peak]" = []
@@ -439,12 +543,18 @@ def _narrowed(
                 why = _ROUNDING
         # (what is lower is no best answer, and a rate of 0 no member)
         if not best or best[0].log_likelihood < H - within:
-            best = [_peak(curve, _climbed(side, at), np.inf, False)]
-        best = [one for one in best if np.all(np.isfinite(one.params))]
+            best = [_peak(curve, _climbed(sides, at), np.inf, False)]
+        # (none are known where the best rate is 0)
+        best = [one for one in best if not np.any(np.isnan(one.params))]
+        some = [one for one in best if _in_range(curve, one)]
+        if both and len(some) < len(best):
+            # (one of the best may be higher than all of the others)
+            why, some = _OUT_OF_RANGE, []
+        best = some
         value = best[0].log_likelihood if best else -np.inf
         above = bool(best) and (limit.passed or limit.beaten_by(value))
         best = best if above else []
-        low = _surely(side, best[0].b, value) if above else known
+        low = _surely(sides, best[0].b, value) if above else known
         gap = max(top - low, 0.0)
         gap = not_below_rounding(gap, max(float(np.sum(curve.n)), abs(low)))
         return Found(
@@ -461,26 +571,38 @@ def _narrowed(
 
     nothing = np.empty(0), np.empty(0)
     # The two ends, moved out until nothing beyond them is higher
+    first, by_first = (_from_below, 2.0) if both else (ceiling_to, 0.1)
     ends, tops = [min(0.05, at / 20.0), max(8.0, 2.0 * at)], [np.inf, np.inf]
-    for i, bound, by in ((0, ceiling_to, 0.1), (1, ceiling_from, 2.0)):
+    if both:
+        # (the highest place is to be inside, but not if a limit is higher)
+        far = 2.0 * at if H > known else 0.0
+        ends = [min(-8.0, far), max(8.0, far)]
+    for i, bound, by in ((0, first, by_first), (1, ceiling_from, 2.0)):
         for _ in range(_MOVES):
             if work.over(work.of(1)):
                 return ended(_TOO_MUCH, np.inf, nothing)
-            tops[i] = min(tops[i], bound(side, ends[i]))
+            tops[i] = min(tops[i], bound(*sides.of(ends[i])))
             work.look(1)
             if tops[i] <= H + within:
                 break
             ends[i] *= by
         else:
-            why = f"no bound is shown for {('small', 'large')[i]} shapes"
+            small = "ever steeper falling hazards" if both else "small shapes"
+            why = f"no bound is shown for {('large shapes', small)[i == 0]}"
             return ended(why, np.inf, nothing)
     # The pieces, short by each place that is high and longer away from it
     rivals = x[(seen > H - _NEAR) & (x > ends[0]) & (x < ends[1])][:_RIVALS]
-    rivals = rivals if len(rivals) else np.array([np.sqrt(ends[0] * ends[1])])
-    edges = np.unique(
-        np.concatenate([edges_about(ends[0], ends[1], b) for b in rivals])
-    )
-    edges = edges[np.append(True, np.diff(edges) > 1e-9 * edges[1:])]
+    if both:
+        edges = _edges_across(ends[0], ends[1], rivals)
+    else:
+        middle = np.array([np.sqrt(ends[0] * ends[1])])
+        rivals = rivals if len(rivals) else middle
+        edges = np.unique(
+            np.concatenate([edges_about(ends[0], ends[1], b) for b in rivals])
+        )
+        edges = edges[np.append(True, np.diff(edges) > 1e-9 * edges[1:])]
+        # (never short of the end, if another was next to it)
+        edges[-1] = ends[1]
     lo, hi = edges[:-1], edges[1:]
     kept = [np.empty(0)] * 3
     top, mark = np.inf, (work.done, np.inf)
@@ -490,8 +612,8 @@ def _narrowed(
     while len(lo):
         if work.over(work.of(len(lo))):
             return ended(_TOO_MUCH, top, nothing)
-        narrow = np.any(hi - lo < 1e-12 * hi)
-        if narrow or (work.rounds > 1 and _hidden(side, at) > within):
+        narrow = np.any(hi - lo < 1e-12 * sides.unit(hi))
+        if narrow or (work.rounds > 1 and _hidden(sides, at) > within):
             return ended(_ROUNDING, top, nothing)
         U = pieces.over(lo, hi, H + within)
         work.rounds += 1
@@ -510,7 +632,7 @@ def _narrowed(
             x, seen = _tops(curve, np.linspace(lo[i], hi[i], 9), work)
             if len(x) and seen[0] > H:
                 at = float(x[0])
-                H = max(H, _surely(side, at, float(seen[0])))
+                H = max(H, _surely(sides, at, float(seen[0])))
         if work.done > mark[0] + _SHARE * work.most:
             if not top - H < _SMALLER * mark[1]:
                 return ended(_NOT_SMALLER, top, nothing)
@@ -529,12 +651,66 @@ def _narrowed(
     return ended("", top, (kept[0][left], kept[1][left]))
 
 
-def _climbed(side: Side, b: float) -> float:
+#: The ages of which the falling end is worked out, at most
+_AGES = 6
+
+
+def _from_below(side: Side, B: float) -> float:
+    """A number that the log-likelihood of a Gompertz does not pass at any
+    ``b`` from ``-B`` down (``docs/proofs/solved_gompertz.rst``, Lemma 2): the
+    least of those with the units weighed as of the first age, and as of some
+    at which one that is found failed, in a window without an end, had
+    entered. The last of these is one of them, and tends to the limit."""
+    curve = side.curve
+    failed = (curve.start == curve.opens) & np.isfinite(curve.end)
+    failed &= np.isposinf(curve.closes)
+    ages = np.unique(curve.opens[failed])
+    if len(ages) > _AGES:
+        some = np.linspace(0, len(ages) - 1, _AGES).round().astype(int)
+        ages = ages[some]
+    return min(_falling(side, B, age) for age in (None, *ages.tolist()))
+
+
+def _edges_across(low: float, high: float, rivals: Array) -> Array:
+    """:func:`edges_about` for ``b`` on both sides of 0, an edge itself: the
+    pieces are as wide next to 0 as at 1."""
+    ends = np.arcsinh([low, high])
+    out = [np.arange(ends[0], ends[1], _LAYOUT[1.0][1])]
+    if len(rivals):
+        out = []
+    for near in np.arcsinh(rivals):
+        for way, end in ((1.0, ends[1] - near), (-1.0, near - ends[0])):
+            faster, widest, _, beyond = _LAYOUT[1.0]
+            apart, at = [], _CENTRE
+            while at < end:
+                apart.append(at)
+                at += min(faster * at, widest)
+            out.append(near + way * np.array(apart))
+    inside = np.unique(np.sinh(np.concatenate(out)))
+    size = np.maximum(np.abs(inside), 1.0)
+    # (0 and the ends stay, and what is next to one of them goes)
+    keep = np.append(True, np.diff(inside) > 1e-9 * size[1:])
+    for one in (low, 0.0, high):
+        keep &= np.abs(inside - one) > 1e-9 * size
+    keep &= (inside > low) & (inside < high)
+    return np.unique(np.concatenate([inside[keep], [low, 0.0, high]]))
+
+
+def _in_range(curve: Curve, one: Peak) -> bool:
+    """Whether the numbers of a computer hold the parameters: the rate of a
+    Gompertz is that at the age 0, which can be far from every age seen. (One
+    below the least normal number has lost its digits.)"""
+    held = bool(np.all(np.isfinite(one.params)))
+    least = float(np.finfo(float).tiny)
+    return held and (curve.family != _BOTH or bool(one.params[1] >= least))
+
+
+def _climbed(sides: _Sides, b: float) -> float:
     """``b`` after some of Newton's steps for the slope of the curve, in the
     middles of its ranges: the values alone tell a top to half their digits."""
 
     def at(x: float) -> "tuple[float, float]":
-        found = slopes_over(side, np.array([x]), np.array([x]))
+        found = sides.slopes(np.array([x]), np.array([x]))
         return float(found.slope.mid[0]), float(found.bend.mid[0])
 
     with np.errstate(all="ignore"):
@@ -543,7 +719,11 @@ def _climbed(side: Side, b: float) -> float:
             if not (np.isfinite(slope) and bend < 0):
                 break
             new = b - slope / bend
-            if not 0.9 * b < new < 1.1 * b:
+            if sides.down is None:
+                near = 0.9 * b < new < 1.1 * b
+            else:
+                near = abs(new - b) < 0.1 * sides.unit(b)
+            if not near:
                 break
             beside = at(new)
             if not abs(beside[0]) < 0.5 * abs(slope):
@@ -560,14 +740,17 @@ def _places(
     order = np.argsort(lo)
     groups: "list[list[float]]" = []
     for a, b in zip(lo[order], hi[order]):
-        if groups and a <= groups[-1][1] * (1 + 1e-12):
+        end = groups[-1][1] if groups else -np.inf
+        if groups and a <= end + 1e-12 * pieces.sides.unit(end):
             groups[-1][1] = max(groups[-1][1], b)
         else:
             groups.append([a, b])
     found = [_on_a_stretch(pieces, a, b, H, at) for a, b in groups]
     out = [one for one in found if one is not None]
     # (those that are shown to be lower are no best answers)
-    ends = [_between(pieces.side, one.b, one.log_likelihood) for one, _ in out]
+    ends = [
+        _between(pieces.sides, one.b, one.log_likelihood) for one, _ in out
+    ]
     first = max((low for low, _ in ends), default=0.0)
     return in_order(
         [
@@ -602,16 +785,16 @@ def _on_a_stretch(
 ) -> "tuple[Peak, float] | None":
     """The best answer on a stretch, and how much higher than it the curve can
     be there; ``None`` where the slopes show that there is none."""
-    side = pieces.side
-    curve, x = side.curve, at
+    sides = pieces.sides
+    curve, x = sides.curve, at
     for _ in range(12):
         x = at if a < at < b else 0.5 * (a + b)
         part = np.linspace(a, b, _PARTS + 1)
+        if a < 0 < b:
+            part = np.unique(np.append(part, 0.0))
         # (the slope at the best place known, in the same call)
-        some = slopes_over(
-            side, np.append(part[:-1], x), np.append(part[1:], x)
-        )
-        pieces.work.look(_PARTS + 1)
+        some = sides.slopes(np.append(part[:-1], x), np.append(part[1:], x))
+        pieces.work.look(len(part))
         slope, bend = some.slope, some.bend
         if np.all(slope.lo[:-1] > 0) or np.all(slope.hi[:-1] < 0):
             return None
@@ -620,10 +803,10 @@ def _on_a_stretch(
         if c > 0:
             # One peak at most on it, and it is where the slope is 0
             off = min(far / c, max(x - a, b - x))
-            if off > 1e-9 * x and np.isfinite(bend.mid[-1]):
+            if off > 1e-9 * sides.unit(x) and np.isfinite(bend.mid[-1]):
                 to = x - float(slope.mid[-1]) / float(bend.mid[-1])
                 to = to if a < to < b else x
-                g = slopes_over(side, np.array([to]), np.array([to])).slope
+                g = sides.slopes(np.array([to]), np.array([to])).slope
                 pieces.work.look(1)
                 near = max(abs(float(g.lo[0])), abs(float(g.hi[0])))
                 if near < far:
@@ -654,6 +837,8 @@ def _peak(curve: Curve, b: float, off: float, one: bool) -> Peak:
 def covariance_at(curve: Curve, b: float) -> Array:
     """The inverse of the observed information in the family's own parameters
     at the best member with the slope ``b``."""
+    if curve.family == _BOTH:
+        return _covariance_of_both(curve, b)
     side = side_of(curve)
     with np.errstate(all="ignore"):
         kinds = [known_at(some, np.array([[b]])) for some in side[:3]]
@@ -680,6 +865,36 @@ def covariance_at(curve: Curve, b: float) -> Array:
             way = -1.0 if curve.turned else 1.0
             scale = np.array([way * wide, -wide / b**2])
         turn = scale[:, None] * turn
+        out = turn @ inverse @ turn.T
+    return 0.5 * (out + out.T)
+
+
+def _covariance_of_both(curve: Curve, b: float) -> Array:
+    """:func:`covariance_at` for a Gompertz, in ``(shape, rate)``."""
+    side, size = _Sides(curve).of(b)
+    log_k = _k(curve, b)
+    with np.errstate(all="ignore"):
+        kinds = [known_at(some, np.array([[size]])) for some in side[:3]]
+        c = log_k + b * side.middle
+        # On ages from the middle of the hazards before the ranges, where the
+        # two slopes have the least to do with each other
+        sizes = [sizes_of(one.log + c) for one in kinds]
+        weight = np.where(side.before.there, side.n * sizes[0].mid, 0.0)
+        place = float(np.sum(weight * kinds[0].mean.mid) / np.sum(weight))
+        rates = [one.mean - place for one in kinds]
+        varies = [one.varies for one in kinds]
+        whole, cross = second_derivative(side, sizes, rates, varies)
+        flat = [Iv(np.ones_like(one.lo)) for one in rates]
+        none = [Iv(np.zeros_like(one.lo)) for one in rates]
+        level = second_derivative(side, sizes, flat, none)[0]
+        bb, bk, kk = (float(one.mid[0]) for one in (whole, cross, level))
+        # (the ages are turned round for ``b`` below 0)
+        bk, place = side.sign * bk, side.sign * place + side.middle
+        inverse = np.array([[-kk, bk], [bk, -bb]]) / (bb * kk - bk**2)
+        rate = float(params_at(curve, b, log_k)[1])
+        # log rate = c - b (place + middle / wide), and no more of b
+        away = place + curve.middle / curve.wide
+        turn = np.array([[1.0 / curve.wide, 0.0], [-away * rate, rate]])
         out = turn @ inverse @ turn.T
     return 0.5 * (out + out.T)
 
