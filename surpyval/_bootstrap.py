@@ -589,6 +589,27 @@ def bootstrap_draws(
     )
 
 
+def keep_last(kept: dict, key: Any, value: Any, most: int) -> None:
+    """Put ``value`` in ``kept`` under ``key``, and the oldest out so that it
+    holds no more than ``most``. Threads can share ``kept``: its keys are
+    read in one step, not one after another while another thread changes it,
+    and one that is gone already is passed over.
+
+    Examples
+    --------
+    >>> from surpyval._bootstrap import keep_last
+    >>> kept = {}
+    >>> for k in range(5):
+    ...     keep_last(kept, k, str(k), 3)
+    >>> kept
+    {2: '2', 3: '3', 4: '4'}
+    """
+    kept[key] = value
+    keys = list(kept)
+    for old in keys[: max(len(keys) - most, 0)]:
+        kept.pop(old, None)
+
+
 def at_limit(params: npt.ArrayLike, runaway: npt.ArrayLike) -> npt.NDArray:
     """``params`` with each coefficient in ``runaway`` at its limit: the
     infinity on the side it ran to (the sign of the value its search
