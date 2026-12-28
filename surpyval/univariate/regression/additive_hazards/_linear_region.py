@@ -56,8 +56,10 @@ _ROUNDING = 1e-2
 _MET = 1e-11
 _STEPS = 25
 _TAKEN = 4
-#: The step, in standard errors, below which the greatest is reached.
-_STILL = 1e-7
+#: The rise of the log-likelihood that a step promises below which its greatest
+#: is reached, and what is added to a curvature that can be 0, as a share.
+_STILL = 1e-11
+_STRAIGHT = 1e-14
 #: How near a limit, in standard errors, an estimate is on it.
 _ON = 1e-5
 #: The most of the room to a limit that one step takes.
@@ -667,54 +669,73 @@ class LinearRegion:
             m, n = max(m + step[k], 0.1 * m), n + step[k + 1 :]
         return None
 
-    def _along_limits(self, v: npt.NDArray) -> npt.NDArray | None:
+    def _along_limits(self, start: npt.NDArray) -> npt.NDArray | None:
         """Where the log-likelihood is greatest inside the support, from
-        ``v`` inside it: by Newton's steps, each cut short at the first limit
-        it meets, which is then kept to until the likelihood would rise away
-        from it. ``None`` where they do not settle. It is concave, and the
-        limits linear: where its slope is a sum of those of the limits it is
-        at, less their sign, none of its shares below 0, there is no
-        higher."""
+        ``start`` inside it: by Newton's steps, each cut short at the first
+        limit it meets, which is then kept to until the likelihood would rise
+        away from it. ``None`` where they do not settle. It is concave, and
+        the limits linear: where its slope is a sum of those of the limits it
+        is at, less their sign, none of its shares below 0, there is no
+        higher.
+
+        How near that is, is read from the slope: by how much it says that a
+        step along the limits would raise the likelihood. The length of a
+        step says nothing where the likelihood is all but straight."""
         rows, offset = self.limits
-        wide = np.linalg.norm(rows, axis=1)
         own = np.vstack([self.failed[0], self.ended[0]])
         own_offset = np.r_[self.failed[1], self.ended[1]]
         on: list[int] = []
-        start, (now, slope, bend) = v, self.log_likelihood(v)
+        v, (now, slope, bend) = start, self.log_likelihood(start)
+        worst = now
         with np.errstate(all="ignore"):
             for _ in range(2 * _STEPS):
-                k, more = v.size, len(on)
-                full = np.zeros((k + more, k + more))
-                # (in units of the curvature of each)
-                size = 1.0 / np.linalg.norm(bend, axis=0)
-                scaled, held = bend * size, rows[on] * size
-                length = np.linalg.norm(held, axis=1)
-                held = held / length[:, None]
-                full[:k, :k] = -(scaled.T @ scaled)
-                full[:k, k:], full[k:, :k] = held.T, held
-                gap = rows[on] @ v + offset[on]
-                try:
-                    found = np.linalg.solve(
-                        full, -np.r_[slope * size, gap / length]
+                # (in units in which each moves the likelihood by about 1: by
+                # its curvature, or by its slope where that is next to none)
+                size = 1.0 / np.maximum(
+                    np.linalg.norm(bend, axis=0), np.abs(slope)
+                )
+                if not np.all(np.isfinite(size)):
+                    return None
+                held, uphill = rows[on] * size, slope * size
+                wide = np.linalg.norm(held, axis=1)
+                q, r = np.linalg.qr((held / wide[:, None]).T, mode="complete")
+                free = q[:, len(on) :]
+                # Only along the limits that it is at: it stays on them
+                over = bend * size @ free
+                curved = over.T @ over + _STRAIGHT * np.eye(free.shape[1])
+                along = np.linalg.solve(curved, free.T @ uphill)
+                rise = float(along @ (free.T @ uphill))
+                step = free @ along * size
+                if not (np.isfinite(rise) and np.all(np.isfinite(step))):
+                    return None
+                if rise < _STILL:
+                    shares = np.linalg.solve(
+                        r[: len(on)], -(q[:, : len(on)].T @ uphill)
                     )
-                except np.linalg.LinAlgError:
-                    return None
-                if not np.all(np.isfinite(found)):
-                    return None
-                step, shares = found[:k] * size, found[k:]
-                if np.linalg.norm(scaled @ found[:k]) < _STILL:
-                    if np.all(shares >= 0):
-                        # (just inside those that it is at)
-                        v = v + step + 1e-12 * (start - v)
-                        return v if np.all(rows @ v + offset >= 0) else None
-                    del on[int(np.argmin(shares))]
-                    continue
+                    least = -1e-12 * np.linalg.norm(uphill)
+                    if on and shares.min() < least:
+                        del on[int(np.argmin(shares))]
+                        continue
+                    # (just inside those that it is at, at a loss of no more
+                    # than that share of what it is above the start)
+                    inside = min(1e-12, 1e-11 / max(now - worst, 1e-300))
+                    end = v + inside * (start - v)
+                    if np.any(rows @ end + offset < 0):
+                        return None
+                    # (and that is all: no place inside is higher than the end
+                    # by more than the shares times the room left to each)
+                    left = float(
+                        shares @ ((rows[on] @ end + offset[on]) / wide)
+                    )
+                    level = self.log_likelihood(end)[0]
+                    near = left <= _TOLERANCE and level >= now - _TOLERANCE
+                    return end if near else None
                 falls, room = rows @ step, rows @ v + offset
                 falls[on] = 0.0
-                to = np.where(falls < 0, -room / falls, np.inf)
+                to = np.where(falls < 0, np.maximum(room, 0) / -falls, np.inf)
                 first = int(np.argmin(to)) if to.size else 0
                 t = min(1.0, float(to[first])) if to.size else 1.0
-                if t < 1 and _new_to(rows[on] / wide[on, None], rows[first]):
+                if t < 1 and _new_to(rows[on], rows[first]):
                     then = self.log_likelihood(v + t * step)
                     # (not at a failure's own: the likelihood is 0 there)
                     clear = np.all(
@@ -727,7 +748,7 @@ class LinearRegion:
                         continue
                 t *= 1.0 if t == 1 else _ROOM
                 then = self.log_likelihood(v + t * step)
-                while not then[0] >= now - 1e-13 * abs(now):
+                while not then[0] >= now:
                     t /= 2
                     if t < 1e-6:
                         return None

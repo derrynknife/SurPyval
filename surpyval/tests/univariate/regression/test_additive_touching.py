@@ -222,3 +222,119 @@ def test_no_mean_round_the_edge_is_above_the_upper_end(name, n):
             assert most <= high * (1 + 1e-7)
             if alone:
                 assert most >= high * (1 - 1e-7)
+
+
+def _hardly_there(seed):
+    """Lives far longer than 1, late entry and counts: a Gompertz baseline
+    that is estimated at next to nothing, at a shape that says little."""
+    rng = np.random.default_rng([7, seed])
+    Z = rng.uniform(0.2, 2, (16, 1))
+    x = 1e4 * rng.exponential(1 / Z[:, 0])
+    n, tl = rng.integers(1, 4, 16), x * rng.uniform(0, 0.5, 16)
+    return quietly(FITTERS["Gompertz"].fit, x, Z=Z, n=n, tl=tl)
+
+
+def _two_groups():
+    """At a shape of e**-32 of the fitted one the baseline moves a unit's
+    share of the likelihood by its slope alone, and next to nothing by its
+    curvature."""
+    rng = np.random.default_rng(129)
+    Z = rng.integers(0, 2, (27, 2)).astype(float)
+    x = 10 * rng.weibull(0.7, 27) * np.exp(-0.3 * Z[:, 0])
+    tl = x * rng.uniform(0, 0.6, 27)
+    return quietly(FITTERS["Weibull"].fit, x, Z=Z, tl=tl)
+
+
+def _open_ended(name, seed):
+    """A shape whose bounds have no end on one side or both."""
+    rng = np.random.default_rng([20261228, 2522, seed])
+    n = int(rng.integers(8, 30))
+    Z = rng.uniform(0.2, 2, (n, 1))
+    x = rng.exponential(1 / (Z[:, 0] * 0.1))
+    last = np.quantile(x, 0.8)
+    c = (x > last).astype(int)
+    return quietly(FITTERS[name].fit, np.minimum(x, last), Z=Z, c=c)
+
+
+@pytest.mark.parametrize(
+    "fit, at",
+    [
+        (_two_groups, ()),
+        (_hardly_there, (0,)),
+        (_hardly_there, (2,)),
+        (_hardly_there, (5,)),
+        *(
+            (_open_ended, ("Weibull" if seed % 2 else "Gompertz", seed))
+            for seed in range(8)
+        ),
+    ],
+)
+def test_a_slice_settles_where_the_barriers_have_it(fit, at):
+    """A step is short in units of the curvature, however far it goes, where
+    the likelihood is all but straight: a slice settled by its length was too
+    low by up to 469, and the bounds with it wrong, or never found."""
+    region = lr_search(fit(*at), True)._linear()
+    here, found = region.here, 0
+    for place in here + np.r_[-(2.0 ** np.arange(5, -7, -1)), 0, 0.1, 1, 5]:
+        slow, quick = region._at(place), region._at(place)
+        if slow.start is None or not slow.settle():
+            continue
+        v = quick._along_limits(quick.start)
+        if v is None:
+            continue
+        found += 1
+        rows, offset = quick.limits
+        assert np.all(rows @ v + offset >= 0)
+        level = quick.log_likelihood(v)[0]
+        want = slow.log_likelihood(slow.estimate[slow.free])[0]
+        assert level == pytest.approx(want, abs=1e-8)
+    assert found >= 5
+
+
+@pytest.mark.parametrize(
+    "seed, first, second",
+    [
+        (0, [-np.inf, np.inf], [0, np.inf]),
+        (1, [0, np.inf], [5.595701, np.inf]),
+        (2, [-np.inf, np.inf], [0, np.inf]),
+        (3, [0, np.inf], [14.173795, np.inf]),
+        (4, [-np.inf, np.inf], [0, np.inf]),
+        (5, [0, np.inf], [7.823425, np.inf]),
+        (6, [-1.4870789, -0.10143114], [0.012495941, 0.37259886]),
+        (7, [0, np.inf], [16.154886, np.inf]),
+    ],
+)
+def test_ends_that_are_open_stay_open(seed, first, second):
+    """The bounds as the barrier method alone had them. (The walk over the
+    shapes did not come to an end on the first, and one that is infinite is
+    not to be given as finite.)"""
+    name = "Weibull" if seed % 2 else "Gompertz"
+    model = _open_ended(name, seed)
+    names = ("beta", "alpha") if seed % 2 else ("shape", "rate")
+    for parameter, want in zip(names, (first, second)):
+        ends = quietly(model.param_cb, parameter, alpha_ci=0.1, method="lr")
+        np.testing.assert_allclose(np.ravel(ends), want, rtol=1e-6)
+
+
+def test_open_ends_of_a_baseline_that_is_not_there():
+    """The baseline is estimated at 0, so that its shape says nothing: every
+    shape has the same likelihood, and any bound on it is without end. (One
+    was given as -0.0109, with no warning.)"""
+    x = [20305.8, 15089.6, 40378.9, 21277.6, 37234.5, 3457.7, 2382.6, 30718.2]
+    x += [45973.6, 45973.6, 25775.8, 13104.8, 45973.6, 16275.8, 45973.6]
+    x += [10642.7]
+    Z = [0.4695, 1.7272, 0.5878, 1.8998, 0.9255, 1.6975, 1.4174, 0.5649]
+    Z += [0.4902, 0.7673, 1.6196, 1.141, 0.7025, 1.7982, 0.2878, 1.2578]
+    tl = [6301.6, 11640.7, 2358.5, 0, 0, 0, 2113.1, 0, 0, 0, 12664.4, 0, 0]
+    tl += [11189.3, 26164.2, 0]
+    c = [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 0]
+    n = [3, 1, 1, 3, 1, 4, 2, 2, 1, 1, 1, 3, 3, 1, 1, 1]
+    model = quietly(
+        FITTERS["Gompertz"].fit, x, Z=np.array(Z)[:, None], c=c, n=n, tl=tl
+    )
+    for alpha in (0.5, 0.2, 0.05):
+        ask = {"alpha_ci": alpha, "method": "lr"}
+        shape = np.ravel(quietly(model.param_cb, "shape", **ask))
+        rate = np.ravel(quietly(model.param_cb, "rate", **ask))
+        np.testing.assert_array_equal(shape, [-np.inf, np.inf])
+        np.testing.assert_array_equal(rate, [0, np.inf])
