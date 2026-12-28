@@ -87,13 +87,47 @@ def one_at_most(model: Any) -> str:
     if not _is_plain(model) or not only_own_laws(model) or model.data is None:
         return ""
     if measure_of(model) != "likelihood":
-        # (the theorems are of its peaks)
-        return ""
+        # (the others are of its peaks)
+        return _of_spacings(model) if is_read(_SPACINGS) else ""
     name = type(model.dist).__name__
     model._ensure_surv_data()
     data = model.surv_data
     found = _by_the_rows(name, model.dist, data)
     return found if is_read(found) else ""
+
+
+#: One best answer by spacings without a window, which is worked out directly
+_SPACINGS = "proofs/direct_moments_and_spacings: Theorem 5"
+_BY_SPACINGS = (
+    *("Weibull_", "Gumbel_", "GumbelLEV_", "Logistic_", "LogLogistic_"),
+    *("Normal_", "LogNormal_"),
+)
+
+
+def _of_spacings(model: Any) -> str:
+    """:func:`one_at_most` for a fit by spacings that is proven the best."""
+    if measure_of(model) != "MPS" or model.maximum != "verified":
+        return ""
+    low, high = model.dist.support
+    t = np.asarray(model.data["t"], dtype=float)
+    windows = np.any(t[:, 0] > low) or np.any(t[:, 1] < high)
+    known = type(model.dist).__name__ in _BY_SPACINGS and not windows
+    return _SPACINGS if known and _settled_by_failures(model.data) else ""
+
+
+def _settled_by_failures(data: Any) -> bool:
+    """What that theorem asks of the data: failures at two ages, or two at one
+    age and a unit found failed before it or still running after it. (Another
+    fit can be proven the best too, by a ceiling.)"""
+    x, c, n = (np.asarray(data[name], dtype=float) for name in "xcn")
+    if x.ndim != 1:
+        return False
+    failed = c == 0
+    ages = np.unique(x[failed])
+    if len(ages) != 1:
+        return len(ages) > 1
+    beside = np.any(x[c == -1] < ages[0]) or np.any(x[c == 1] > ages[0])
+    return bool(np.sum(n[failed]) >= 2 and beside)
 
 
 def _by_the_rows(name: str, dist: Any, data: Any) -> str:
@@ -143,18 +177,17 @@ _WITH_RUNNING = {
 
 
 def _at_a_peak(model: Any) -> bool:
-    """Whether ``model`` is a fit by its likelihood that ended at a peak of it.
-    (One by spacings can be ``"verified"`` too, and the theorems here are not
-    about their product.)"""
-    by_likelihood = measure_of(model) == "likelihood"
-    return by_likelihood and model.maximum not in _NO_PEAK
+    """Whether ``model`` is a fit by its likelihood, or by spacings, that ended
+    at a peak of that."""
+    measured = measure_of(model) in ("likelihood", "MPS")
+    return measured and model.maximum not in _NO_PEAK
 
 
 def known_of(model: Any) -> OptimaCount:
     """What is known at once of the number of optima, of a fit that ended at
     one."""
     if not _at_a_peak(model):
-        # (what follows is about the likelihood)
+        # (what follows is about peaks)
         return OptimaCount(None, "not known", _not_known(model))
     theorem = one_at_most(model)
     if theorem:
@@ -392,6 +425,9 @@ def _late_entry_has_a_best(model: Any) -> bool:
 def _that_there_is_one(model: Any, theorem: str) -> str:
     """The theorem by which the likelihood, which has one peak at most by
     ``theorem``, has a best value; ``""`` where none is known, or read."""
+    if theorem == _SPACINGS:
+        # (it says that there is one, and how to work it out)
+        return theorem
     if theorem == _WITH_RUNNING["Weibull_"] and _late_entry_has_a_best(model):
         return theorem
     if theorem == _ONE_RATE and _one_rate_has_a_best(model):
@@ -406,7 +442,10 @@ def _that_there_is_one(model: Any, theorem: str) -> str:
 
 def _not_known(model: Any) -> str:
     if measure_of(model) != "likelihood" or model.maximum == _NO_PEAK[0]:
-        return "others are looked for in a fit by maximum likelihood alone"
+        return (
+            "others are looked for in a fit by maximum likelihood, and in one "
+            "by spacings whose units were all seen in one window"
+        )
     if model.data is None and model._read_back:
         return "the model was saved without its data"
     return "no search for others is made for this family and these data"
@@ -418,6 +457,8 @@ def compared(model: Any, at: "npt.ArrayLike | None") -> "pd.DataFrame":
 
     ages = ages_of(at)
     peaks = model.solution.optima
+    # (what a product of spacings is short by is no likelihood ratio)
+    by_likelihood = measure_of(model) == "likelihood"
     try:
         top = -float(model.neg_ll())
     except ValueError:
@@ -434,12 +475,14 @@ def compared(model: Any, at: "npt.ArrayLike | None") -> "pd.DataFrame":
         one = model if own else model.dist.from_params(list(peak.params))
         row = dict(zip(model.parameter_names, map(float, peak.params)))
         row.update(model.extras if own else {})
-        row["log_likelihood"] = top - peak.below_best
-        row["relative_likelihood"] = float(np.exp(-peak.below_best))
+        if by_likelihood:
+            row["log_likelihood"] = top - peak.below_best
+            row["relative_likelihood"] = float(np.exp(-peak.below_best))
         row["below_best"] = peak.below_best
-        # (with sampling weights the likelihood has no such region)
-        inside = None if model.weighted else 2.0 * peak.below_best < region
-        row["in_95_region"] = pd.NA if inside is None else inside
+        if by_likelihood:
+            # (with sampling weights the likelihood has no such region)
+            inside = None if model.weighted else 2.0 * peak.below_best < region
+            row["in_95_region"] = pd.NA if inside is None else inside
         with np.errstate(all="ignore"):
             row["B10"] = number_of(lambda: one.qf(0.1))
             row["median"] = number_of(lambda: one.qf(0.5))

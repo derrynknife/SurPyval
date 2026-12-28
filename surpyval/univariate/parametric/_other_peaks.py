@@ -46,6 +46,13 @@ def keep_peaks(dist: Any, model: Any, results: dict) -> None:
     """Keep on ``model`` the peaks that its fit found: the others, and how many
     there are with its own (``_n_optima``): ``None`` where nobody has looked
     for them, or the fit is at none of those found."""
+    if "_other_peaks" in results:
+        # (a fit by spacings, which has seen to it that it is the highest)
+        model._other_peaks = tuple(results.pop("_other_peaks"))
+        if model.maximum != "no finite maximum":
+            model._n_optima = 1 + len(model._other_peaks)
+        model._optima_of = np.array(results["params"], dtype=float)
+        return
     peaks: "list[Top]" = results.pop("_peaks", None) or []
     out = _other_peaks_of(dist, model, results, peaks)
     model._other_peaks = out
@@ -137,8 +144,7 @@ def warn_of_a_near_one(
             f"{two}product of spacings {where} is only {first.below:.3g} "
             f"lower{also}. A likelihood ratio as small would not tell the two "
             f"apart at {LEVEL:.0%}. A bootstrap's refits can end at either: "
-            "see model.other_peaks, and compare what both say of the "
-            "quantity you need.",
+            f"{advice}",
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
