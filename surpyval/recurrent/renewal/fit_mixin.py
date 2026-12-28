@@ -425,6 +425,11 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
                     given = RenewalFitMixin._life_data(data, neg_ll, r)
                     assert given is not None
                     x, c, n, tl = given
+                    if tl is not None and np.any(x <= tl):
+                        # (a life cannot be fitted to a failure at the very
+                        # instant of the one before)
+                        on = np.asarray(x > tl)
+                        x, c, n, tl = (np.asarray(v)[on] for v in given)
                     params = RenewalFitMixin._aged_life(
                         dist, neg_ll, r, x, c, n, tl
                     )

@@ -1200,3 +1200,46 @@ def test_a_local_maximum_has_no_likelihood_ratio():
     with pytest.raises(ValueError, match="no likelihood-ratio bound"):
         model.param_cb("q", method="lr")
     assert np.all(np.isfinite(model.param_cb("alpha")))
+
+
+#: The first item failed twice at 1.8: item, ages of its failures, the end
+FAILED_AGAIN_AT_ONCE = [
+    ([1.8, 1.8, 15.4], 19.4),
+    ([4.6, 12.8, 24.8, 36.7, 47.7, 53.8, 59.7, 68.4], 70.5),
+]
+
+
+def test_an_ordinary_peak_is_looked_for_beside_a_failure_at_once():
+    """These were refused: the search ran off, and the starts of the look for
+    a peak were fits of the life to all rows, the one of no length too, which
+    no life can be fitted to, so there were none."""
+    x = [age for ages, end in FAILED_AGAIN_AT_ONCE for age in [*ages, end]]
+    item = [k for k, (ages, _) in enumerate(FAILED_AGAIN_AT_ONCE)]
+    i = np.repeat(item, [len(ages) + 1 for ages, _ in FAILED_AGAIN_AT_ONCE])
+    c = np.concatenate(
+        [[0] * len(ages) + [1] for ages, _ in FAILED_AGAIN_AT_ONCE]
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = GeneralizedRenewal.fit(x, i=i, c=c, kijima="ii")
+    assert model.maximum == "local maximum" and 0.05 < model.q < 0.1
+
+    def log_likelihood(q, alpha, beta):
+        total = 0.0
+        for ages, end in FAILED_AGAIN_AT_ONCE:
+            age, before = 0.0, 0.0
+            for at in [*ages, end]:
+                to = age + at - before
+                total -= (to / alpha) ** beta - (age / alpha) ** beta
+                if at != end:
+                    total += np.log(beta / alpha * (to / alpha) ** (beta - 1))
+                age, before = q * to, at
+        return total
+
+    peak = np.array([model.q, *model.model.params])
+    value = log_likelihood(*peak)
+    assert value == pytest.approx(-model.neg_ll(), rel=1e-9)
+    # lower on every side
+    steps = np.array(np.meshgrid(*[[-1, 0, 1]] * 3)).reshape(3, -1).T
+    for step in steps[np.any(steps != 0, axis=1)]:
+        assert log_likelihood(*(peak * np.exp(0.02 * step))) < value
