@@ -12,6 +12,7 @@ import surpyval as sp
 from surpyval import AFT, PH
 from surpyval.univariate.parametric import _expo_weibull_maximum as E
 from surpyval.univariate.parametric._maximum_exists import read_data
+from surpyval.univariate.parametric.fitters import mle
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 #: Two failures among ten units, with a proven best ExpoWeibull
@@ -62,6 +63,30 @@ def test_where_nothing_is_proven_the_count_stays(dist):
     )
     with pytest.raises(NoFiniteMaximumError, match="contains only 1 distinct"):
         dist.fit(**ONE)
+
+
+@pytest.mark.parametrize("most", [None, 0])
+def test_the_search_for_a_peak_has_an_end(most, monkeypatch):
+    """One failure among 8 units: the refusal took 23 s, most of it in
+    Newton's method, crawling from where the first search found no peak."""
+    x = [4.44, 2.27, 11.1, 4.56, 9.1, 3.53, 5.35, 6.61]
+    made, run = [], mle._run_rung
+
+    def kept(fun, method, *args):
+        found = run(fun, method, *args)
+        made.append((method, found.nfev))
+        return found
+
+    monkeypatch.setattr(mle, "_run_rung", kept)
+    if most is not None:
+        monkeypatch.setattr(mle, "_MOST_CALLS", most)
+    with pytest.raises(NoFiniteMaximumError, match="contains only 1 distinct"):
+        sp.ExpoWeibull.fit(x, c=[0] + [1] * 7)
+    methods = [method for method, _ in made]
+    assert "BFGS" in methods and "Newton-CG" not in methods
+    # (past the number, the first search of each start alone)
+    assert set(methods) == {"BFGS"} if most == 0 else len(set(methods)) > 1
+    assert sum(calls for _, calls in made) < 10_000
 
 
 @pytest.mark.parametrize(

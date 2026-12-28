@@ -1388,6 +1388,7 @@ def _search(
                 obj_scale,
                 judge.watch() if not checked else None,
             )
+            _count_calls(res)
             # A search that ran onto the first failure with the offset,
             # where the likelihood is unbounded (#622; see
             # ``_Judge.corner``), ends the ladder: no rung can verify a
@@ -1461,14 +1462,17 @@ def _search(
         # for an ordinary peak are searched for that alone: the first search
         # ran past any, and those after it would crawl on towards the limit
         # (for 45 s on 5 units, to be refused)
-        if judge.nears_a_law(best_result.x) or (
-            first and len(init) == 2 and _only_a_peak_counts(model)
+        few = _held_to_a_count(model)
+        if (
+            judge.nears_a_law(best_result.x)
+            or (first and len(init) == 2 and _only_a_peak_counts(model))
+            or (few and _count_calls() > _MOST_CALLS)
         ):
             by_limit = True
             break
         limit, value = judge._laws_at(best_result.x)
         below = limit is not None and not limit.beaten_by(value)
-        below = below or _crawls_with_a_share(model, best_result)
+        below = below or few or _crawls_with_a_share(model, best_result)
 
     if best_result is not None and not (verified or runaway or by_limit):
         best_result, best_method, verified = _where_none_verified(
@@ -2664,6 +2668,40 @@ def _family_ceiling(model: "Parametric", search: _Search) -> float | None:
             model.surv_data, params, _ONE_FIT.get()
         )
     return gap if gap is not None and gap <= PROVEN_WITHIN else None
+
+
+#: The most likelihood calls of a fit, over all of its starts, after which a
+#: start gets the first search alone, on data that the count of failures
+#: refuses unless it ends at a peak (:func:`_held_to_a_count`).
+_MOST_CALLS = 5_000
+
+
+def _count_calls(res: Any = None) -> int:
+    """The likelihood calls of this fit so far, with those of the search
+    ``res``."""
+    memo = _ONE_FIT.get()
+    if memo is None:
+        return 0
+    if res is not None:
+        memo["calls"] = memo.get("calls", 0) + int(res.get("nfev", 0))
+    return memo.get("calls", 0)
+
+
+def _held_to_a_count(model: "Parametric") -> bool:
+    """Whether ``model`` is a plain fit to so few different failures that it
+    is given only where it ends at an ordinary peak (``Answer.few``). What the
+    first search found no peak in, Newton's method crawls through: up to 23 s,
+    of an ExpoWeibull that was then refused."""
+    options = model.offset or model.lfp or model.zi or model.hr != 1
+    if options or model.fitting_info["fixed_idx"]:
+        return False
+    # (imported here: it imports this package)
+    from surpyval.univariate.parametric._fit_inputs import too_few_distinct
+
+    if too_few_distinct(model.surv_data, model.dist.k) is None:
+        return False
+    answer = read_data(model.dist, model.surv_data)
+    return answer is not None and answer.few
 
 
 def _crawls_with_a_share(model: "Parametric", best: OptimizeResult) -> bool:
