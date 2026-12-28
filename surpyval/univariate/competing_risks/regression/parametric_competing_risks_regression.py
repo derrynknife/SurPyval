@@ -2457,25 +2457,31 @@ def _incidence_at(
     F_k(t) at each (``upper``), each as a call with that time alone, and
     whether each one's integral stopped before its target."""
     at = np.asarray(row, dtype=float).reshape(1, -1)
-    # (no regression family has a cure fraction, an offset or an f0: no
-    # known kink is passed but the sides of another cause's narrow fall; a
-    # kink where another cause's support starts within the cause's, as a
-    # positive-support cause against one on the whole line, is left to the
-    # adaptive rule, by the check of the fixed ones)
+    # (no regression family has a cure fraction, an offset or an f0: the known
+    # kinks are the ends of another cause's support within the cause's, as
+    # that of a positive life beside one on the whole line, and the sides of
+    # another cause's narrow fall)
     with np.errstate(all="ignore"), ignoring_warnings():
         falls = []
         for m in others:
             lo, hi = np.asarray(_quantile_at(m, at)(FALL_BETWEEN), dtype=float)
             falls.append((float(lo), float(hi)))
+        ends = np.array([m.distribution.support for m in others]).ravel()
+        ends = np.unique(ends[np.isfinite(ends)])
+        known = np.empty((upper.size, 0))
+        if ends.size:
+            start = np.asarray(own.ff(ends, at), dtype=float).ravel()
+            known = np.tile(
+                np.where(start > 0, start, np.nan), (upper.size, 1)
+            )
+        if falls:
+            sides = narrow_falls(lambda t: own.ff(t, at), falls, upper)
+            known = np.hstack([known, sides])
         return incidence_with_failures(
             np.asarray(upper, dtype=float),
             _quantile_at(own, at),
             [_survival_at(m, at) for m in others],
-            kinks=(
-                narrow_falls(lambda t: own.ff(t, at), falls, upper)
-                if falls
-                else None
-            ),
+            kinks=known,
             early=EarlyAges.of(
                 _from_start(own, at),
                 lambda: [_from_start(m, at) for m in others],

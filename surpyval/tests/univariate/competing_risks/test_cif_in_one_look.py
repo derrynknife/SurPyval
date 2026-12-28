@@ -142,7 +142,7 @@ def test_a_kink_that_no_one_names(order):
         if settled[0]:
             passed += 1
             exact = smooth - size * (1 - at) ** (order + 1) / (order + 1)
-            assert found[0] == pytest.approx(exact, rel=2e-10)
+            assert found[0] == pytest.approx(exact, rel=1e-12)
     # (a jump is always seen, and nearly every kink in the slope)
     assert passed <= (0, 5, 60, 300)[order]
 
@@ -219,7 +219,7 @@ def test_beside_a_spline(df):
 
 def test_a_positive_life_beside_one_on_the_whole_line():
     """The place where the positive one can begin to fail is a kink of the
-    other's incidence, which no one names."""
+    other's incidence, which is named."""
     rng = np.random.default_rng(4)
     Z = rng.integers(0, 2, 150).astype(float)[:, None]
     a = np.abs(rng.normal(4.0, 5.0, 150))

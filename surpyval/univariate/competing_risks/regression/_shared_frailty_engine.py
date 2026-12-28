@@ -417,12 +417,24 @@ class Curves:
                     for j in others
                 ]
                 quantile = self._quantile(k, log_eta[k], mix)
+                # (where the support of another cause starts or ends within
+                # this one's)
+                ends = np.ravel([self.dists[j].support for j in others])
+                ends = failure(np.unique(ends[np.isfinite(ends)]))
+                known = np.tile(
+                    np.where(ends > 0, ends, np.nan), (upper.size, 1)
+                )
                 out[some], failed[some] = incidence_with_failures(
                     upper,
                     quantile,
                     [held],
-                    kinks=narrow_falls(
-                        failure, [(f[0], f[1]) for f in falls], upper
+                    kinks=np.hstack(
+                        [
+                            known,
+                            narrow_falls(
+                                failure, [(f[0], f[1]) for f in falls], upper
+                            ),
+                        ]
                     ),
                     early=EarlyAges.of(
                         self._from_start(k, log_eta[k]),
