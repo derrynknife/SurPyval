@@ -347,7 +347,11 @@ class CustomDistribution(OptimisedFitMixin, ParametricFitter):
         _REGISTRY[name] = self
 
     def _point_mass_region(
-        self, surv_data: Any, offset: bool, lfp: bool
+        self,
+        surv_data: Any,
+        offset: bool,
+        lfp: bool,
+        chances: bool = False,
     ) -> str | None:
         """Not known: whether a law of the user's own can gather at one time
         does not follow from its name, which can be that of a family that
