@@ -6266,6 +6266,10 @@ class Parametric(
                     kind, np.asarray(args)[left], alpha_ci, bound, scale
                 )
             return found
+        larger = self._lr_in_a_larger_unit(kind)
+        if larger is not None:
+            model, unit = larger
+            return model._lr_summary(kind, args, alpha_ci, bound) * unit
         fns: list[Callable[..., Any]]
         if extended is None:
             ends = self._lr_infinite_ends(kind, args, alpha_ci, bound)

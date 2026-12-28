@@ -1204,6 +1204,19 @@ v0.37 (unreleased)
   they are finite. With a Weibull, Gamma or (in the regression) Exponential F0 they now end
   where the likelihood does; this needs mpmath (``pip install surpyval[precision]``). With
   the other F0s a bound can still be given as open, with a warning.
+- **Likelihood-ratio bounds of a distribution no longer depend on the unit of time (#2535).**
+  Touched are samples whose ages are all below 1, and of those the distributions on the whole
+  line (``Normal``, ``Logistic``, ``Gumbel``, ``GumbelLEV``), those whose ends are fitted
+  (``Beta4``) and any with an offset: ``quantile_cb``, ``mean_cb`` and ``param_cb`` with
+  ``method="lr"``. On ages of about 0.001 and smaller they could be too narrow, by a lot for a
+  ``Beta4`` or an offset: on 32 ages in a unit of 1e-6 an 80% bound on a ``Beta4``'s median
+  was 5.280 to 5.591, and is 5.105 to 5.864 as in other units. A bound on ``mu`` could come
+  out infinite, with a warning. Bounds on a density or a hazard are touched for every
+  distribution; that of a ``Rayleigh`` could be too narrow. **Do not rely on those of 0.36**
+  on ages that small: ``model.rescale_time(1e-6)`` gives the model in the larger unit, whose
+  bounds are right there too. Where any age is 1 or more nothing changes. Regressions on the
+  whole line (``NormalAFT``, ``LogisticAFT``, ``LogisticPO``) still have the fault: give
+  their ages in a unit that makes them larger than 1.
 - A likelihood-ratio bound of a truncated fit with three or more free parameters, or of a
   ``PromotionTime`` model, could be given as having no end (0 or infinity) where the
   profile crosses the limit further out. It is now found.
