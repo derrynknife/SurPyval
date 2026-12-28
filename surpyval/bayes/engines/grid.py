@@ -434,7 +434,10 @@ def find_mode(
             ratio = np.abs(np.log(own / unit))
         if np.any(np.isfinite(ratio) & (ratio > np.log(SCALE_MISMATCH))):
             again = _scaled_search(log_post, [found[0]], own, gradient)
-            if again[2] >= found[2]:
+            # (from the peak found: where that was it, the two heights are
+            # one but for rounding, and the first covariance is still that
+            # of a wrong scale)
+            if again[2] >= found[2] - 1e-9 * max(1.0, abs(found[2])):
                 return again
         return found
 

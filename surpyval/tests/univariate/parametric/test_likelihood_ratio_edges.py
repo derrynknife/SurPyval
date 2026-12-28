@@ -29,6 +29,7 @@ from surpyval.tests._helpers import (
     no_warnings,
 )
 from surpyval.tests.conformance.registry import CASE_BY_NAME
+from surpyval.univariate.parametric.fitters import _offset_bounds
 
 CRIT_95 = z(0.975) ** 2
 CRIT_80 = z(0.9) ** 2
@@ -1260,7 +1261,7 @@ def test_an_offset_gamma_rate_crosses_below_and_runs_to_the_normal_above():
             assert (deviance < CRIT_95) == below
 
 
-def test_a_limit_beyond_the_level_is_not_taken():
+def test_a_limit_beyond_the_level_is_not_taken(monkeypatch):
     # The Normal an offset LogNormal tends to is d = 0.70 from the
     # supremum here: at a level whose critical value is below d, the
     # limit is not in the region and changes nothing, and mu has an
@@ -1279,10 +1280,22 @@ def test_a_limit_beyond_the_level_is_not_taken():
         assert crit < d
         assert searches._lr_limit_deviance(fit, crit) is None
         t = np.array([45.0, 55.0])
+        shown = model.cb(t, on="sf", alpha_ci=0.5, method="lr")
+        mu = model.param_cb("mu", alpha_ci=0.5, method="lr")
+        # (the searches' band, without the bounds that are shown, which are
+        # sure to 1e-7 of their distance from the estimate)
+        monkeypatch.setattr(_offset_bounds, "offset_bounds", lambda _: None)
+        model = surv.LogNormal.fit(x, offset=True)
+        searches = model._lr_extended()
         band = model.cb(t, on="sf", alpha_ci=0.5, method="lr")
         members = searches._cb_lr_at(t, "sf", crit, "two-sided")
-        mu = model.param_cb("mu", alpha_ci=0.5, method="lr")
+        assert np.all(
+            np.isfinite(model.param_cb("mu", alpha_ci=0.5, method="lr"))
+        )
     np.testing.assert_array_equal(band, members)
+    np.testing.assert_allclose(
+        shown, band, atol=1e-7 * np.ptp(band, axis=1).min(), rtol=0
+    )
     assert np.all(np.isfinite(mu))
 
 

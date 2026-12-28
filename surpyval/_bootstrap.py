@@ -610,6 +610,37 @@ def keep_last(kept: dict, key: Any, value: Any, most: int) -> None:
         kept.pop(old, None)
 
 
+def array_bytes(held: Any) -> int:
+    """The bytes of every array within ``held`` (an object, or a list or
+    dictionary of them), each counted once: about what it takes to keep it.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval._bootstrap import array_bytes
+    >>> x = np.zeros(100)
+    >>> array_bytes({"x": x, "again": [x], "part": x[:10]})
+    800
+    """
+    total, seen, todo = 0, set(), [held]
+    while todo:
+        one = todo.pop()
+        if isinstance(one, np.ndarray) and isinstance(one.base, np.ndarray):
+            one = one.base
+        if id(one) in seen:
+            continue
+        seen.add(id(one))
+        if isinstance(one, np.ndarray):
+            total += one.nbytes
+        elif isinstance(one, dict):
+            todo.extend(one.values())
+        elif isinstance(one, (list, tuple)):
+            todo.extend(one)
+        elif not isinstance(one, type) and hasattr(one, "__dict__"):
+            todo.extend(vars(one).values())
+    return total
+
+
 def at_limit(params: npt.ArrayLike, runaway: npt.ArrayLike) -> npt.NDArray:
     """``params`` with each coefficient in ``runaway`` at its limit: the
     infinity on the side it ran to (the sign of the value its search

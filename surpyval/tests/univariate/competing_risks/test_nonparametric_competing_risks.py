@@ -146,10 +146,12 @@ def test_empty_data_is_refused():
 
 class TestCIFProductLimit:
     def test_na_method_cif_sums_to_one(self):
-        # 278: default Nelson-Aalen method paired d/r with exp(-H) and
+        # 278: the Nelson-Aalen method paired d/r with exp(-H) and
         # the total incidence exceeded 1 (1.216 here).
         cr = CompetingRisks.fit(
-            x=[1, 1, 1, 2, 2, 3], e=["a", "a", "b", "a", "b", "a"]
+            x=[1, 1, 1, 2, 2, 3],
+            e=["a", "a", "b", "a", "b", "a"],
+            how="Nelson-Aalen",
         )
         total = float(np.ravel(cr.cif(3, "a"))[0]) + float(
             np.ravel(cr.cif(3, "b"))[0]
