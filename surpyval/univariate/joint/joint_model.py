@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
-from autograd import make_jvp
+from autograd import make_jvp, value_and_grad
 from autograd.scipy.special import logsumexp
 from autograd.tracer import getval
 from scipy.stats import norm
@@ -4085,6 +4085,25 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             value = g(theta[self._model_at(theta)[1]])
             return value[k] if on == "cif" else value
 
+        def slope(theta: Any, j: int) -> tuple | None:
+            """The value of ``f(theta)[j]`` and its slope, by the nodes held
+            where they are for ``theta``; ``None`` on an edge of the ranges
+            of the parameters, where the model there is without some."""
+            theta = np.asarray(theta, dtype=float)
+            mask = self._model_at(theta)[1]
+            if not np.all(mask[~np.isnan(self.params)]):
+                return None
+            g, _, _ = build(x, Z, markers, given, theta)
+
+            def one(params: Any) -> Any:
+                return g(params)[k][j] if on == "cif" else g(params)[j]
+
+            with np.errstate(all="ignore"):
+                value, by = value_and_grad(one)(theta[mask])
+            out = np.zeros(theta.size)
+            out[mask] = by
+            return float(value), out
+
         fill = 0.0 if on in ("cif", "ff", "F") else 1.0
         width = 2 if bound == "two-sided" else 1
         out = np.full(x.shape + (width,), fill)
@@ -4093,7 +4112,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
             out[:] = np.nan
         elif after.any():
             out[after] = [
-                lr_cb(self, f, j, on, alpha_ci, bound)
+                lr_cb(self, f, j, on, alpha_ci, bound, slope)
                 for j in range(int(after.sum()))
             ]
         return out if bound == "two-sided" else out[..., 0]

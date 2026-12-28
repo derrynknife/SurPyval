@@ -19,10 +19,10 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
-from autograd import grad as _ag_grad
 from autograd.tracer import getval
 
 import surpyval.utils.boxed_numpy as anp
+from surpyval.recurrent._baseline_slopes import baseline_slopes
 from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent._frailty_proof import prove_causes
 from surpyval.recurrent.joint_frailty import minimise
@@ -183,11 +183,46 @@ class CauseFrailtyLikelihood:
             return float(self(np.asarray(params, dtype=float)))
 
     def gradient(self, params: Any) -> npt.NDArray:
-        """Autograd's gradient at a plain array."""
+        """The slope at a plain array. In an item's cumulative intensity
+        ``A`` the negative log-likelihood has the slope ``(1 + N theta) / (1
+        + theta A)``, the frailty's mean given the item's events, and all but
+        ``theta`` goes through that."""
+        at = np.asarray(params, dtype=float)
+        out = np.zeros(self.size)
         with np.errstate(all="ignore"), ignoring_warnings():
-            return np.asarray(
-                _ag_grad(self)(np.asarray(params, dtype=float)), dtype=float
-            )
+            values = self.exposures(at)
+            A, theta, N = sum(values), at[-1], self.h.N
+            if theta >= THETA_ZERO:
+                frailty = (1.0 + N * theta) / (1.0 + theta * A)
+                share = A / (1.0 + theta * A)
+                out[-1] = -(
+                    np.sum(self.h.steps / (1.0 + theta * self.h.steps))
+                    - N @ share
+                    - np.sum(share) / theta
+                    + np.sum(np.log1p(theta * A)) / theta**2
+                )
+            else:
+                frailty = np.ones(N.size)
+            for dist, (base, coef), (end, start), value, times, Z in zip(
+                self.dists,
+                self.parts,
+                self.ends,
+                values,
+                self.h.times,
+                self.event_Z,
+            ):
+                weight = frailty
+                if Z.shape[1]:
+                    weight = weight * np.exp(self.Z @ at[coef])
+                    out[coef] = self.Z.T @ (frailty * value) - Z.sum(axis=0)
+                out[base] = -baseline_slopes(
+                    dist,
+                    at[base],
+                    times,
+                    np.concatenate([end[0], start[0]]),
+                    np.concatenate([weight * end[1], -weight * start[1]]),
+                )
+        return out
 
 
 class Search:

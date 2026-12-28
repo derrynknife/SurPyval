@@ -82,8 +82,10 @@ gives on the same rows: the coefficients, ``vcov`` (the inverse Fisher
 information), the log-likelihood and AIC, which the reference tests check
 for each link and baseline. The bounds on ``sf``, ``ff`` and ``Hf`` are
 bounds on :math:`\log H(k \mid z)` carried through each; the
-likelihood-ratio one maximises the likelihood with :math:`\log H` held, by
-sequential quadratic programming.
+likelihood-ratio one is the lowest and the highest :math:`\log H` over the
+coefficients whose log-likelihood is within half the critical value of its
+maximum. They are a convex set, as the log-likelihood is concave, and each end
+is climbed to along its edge.
 
 Under each of the three links the log-likelihood is a concave function of the
 coefficients. So its slope and its curvature at the fit, with a limit on how

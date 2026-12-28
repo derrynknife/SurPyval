@@ -125,6 +125,7 @@ from surpyval.univariate.parametric.mixture_model import MixtureModel
 from surpyval.univariate.parametric.parametric import Parametric
 from surpyval.utils import check_e_and_x, is_missing_event, xcnt_handler
 from surpyval.utils._value_method import value_method
+from surpyval.utils.aliases import is_own
 from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.data_formats import resolve_cr_censoring
 from surpyval.utils.dataframe import exact_or_range_frame, frame_column
@@ -317,6 +318,22 @@ def _formula(model: Any, name: str) -> Callable[[npt.NDArray], Any]:
         return formula(dist, v, *params) + 0.0
 
     return call
+
+
+def _at_a_block(
+    model: Any, one_a_call: Callable[[npt.NDArray], Any]
+) -> Callable[[npt.NDArray], Any]:
+    """The survival of another cause for :func:`incidence_over_counts`: a
+    distribution of SurPyval's, or a mixture of one, is asked for a whole
+    block of counts in one call. A model or a law of the caller's own, which
+    comes as a ``Parametric`` too, keeps ``one_a_call``: it can be written
+    for one time, or give a time another value beside others."""
+    if type(model) not in (Parametric, MixtureModel):
+        return one_a_call
+    dist = model.dist
+    if not is_own(dist) or any(callable(v) for v in vars(dist).values()):
+        return one_a_call
+    return _formula(model, "sf")
 
 
 @names_its_missing_bounds
@@ -1049,8 +1066,10 @@ class ParametricCompetingRisks(
             \\mathrm{CIF}_k(t) = \\int_0^{F_k(t)}
             \\prod_{j \\neq k} S_j\\left(F_k^{-1}(p)\\right) dp,
 
-        (the substitution :math:`p = F_k(u)`), by adaptive quadrature to a
-        relative accuracy of about :math:`10^{-11}`. The range is split
+        (the substitution :math:`p = F_k(u)`), to a relative accuracy of
+        about :math:`10^{-11}`. A smooth integrand is taken by one fixed
+        rule, which is checked against a second one with other nodes, and
+        the rest by adaptive quadrature. There the range is split
         where the integrand jumps or kinks at a known time (a cause's
         ``f0``, an offset ``gamma``, the end of a bounded support, up to
         256 counts of a Poisson) and on each side of a steep fall, where
@@ -1223,7 +1242,13 @@ class ParametricCompetingRisks(
                     first = float(np.ravel(model.qf(np.array([1e-300])))[0])
                     if np.isfinite(first):
                         value = incidence_over_counts(
-                            upper, first, model.ff, survivals
+                            upper,
+                            first,
+                            model.ff,
+                            [
+                                _at_a_block(m, one)
+                                for m, one in zip(others, survivals)
+                            ],
                         )
             many = [m for m in others if _on_counts(m)]
             if not _on_counts(model) and any(

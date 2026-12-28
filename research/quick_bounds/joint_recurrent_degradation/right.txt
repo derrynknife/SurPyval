@@ -1,0 +1,73 @@
+0 CrowAMSAA param_cb ('alpha',) 0.2 two-sided | today [3.226283038295646, 17.730113341477935] | mine [(3.226283038, 'crossing'), (17.73011334, 'crossing')] better fit 2.1e-14 0s
+1 CrowAMSAA param_cb ('beta',) 0.05 two-sided | today [0.4268496907078854, 1.2773840369041651] | mine [(0.4268496907, 'crossing'), (1.277384037, 'crossing')] better fit 2.1e-14 0s
+2 CrowAMSAA next_failure_mean_cb (60.0,) 0.01 two-sided | today [-2.7578692693362608, -0.2227986253053747] | mine [(-2.757869269, 'best of [2.757869, 2.757869, 2.757869, 2.757869]'), (-0.2227986253, 'best of [-0.222799, -0.222799, -0.222799, -0.222799]')] better fit 1.4e-14 1s
+3 GoelOkumoto param_cb ('a',) 0.05 lower | today [6.1102548542254524] | mine [(6.110254859, 'crossing')] better fit 5.2e-09 0s
+4 GoelOkumoto param_cb ('b',) 0.05 upper | today [0.07846842226480621] | mine [(0.0784684222, 'crossing')] better fit 5.2e-09 0s
+5 GoelOkumoto remaining_faults_cb ([60.0],) 0.2 lower | today [-1.8228656900942826] | mine [(-1.822865684, 'best of [1.822866, 1.822866, 1.822866, 1.822866]')] better fit 5.2e-09 1s
+8 LittlewoodVerrall param_cb ('alpha',) 0.05 two-sided | today [1.0413285826588066, inf] | mine [(1.041328583, 'crossing'), (1.66121289e+182, 'open at deviance 0.18955')] better fit 0.0e+00 1s
+9 LittlewoodVerrall param_cb ('beta1',) 0.01 two-sided | today [0.18813364173235808, inf] | mine [(0.1881336417, 'crossing'), (7993.382056, 'open at deviance 0.18915')] better fit 0.0e+00 1s
+10 LittlewoodVerrall next_failure_sf_cb ([5.0],) 0.05 lower | today [-1.024518229512361] | mine [(-1.02451823, 'best of [-1.024518, -1.024518, -1.024518, -1.024518]')] better fit 0.0e+00 0s
+11 LittlewoodVerrall next_failure_mean_cb () 0.05 upper | today [0.010928632173636503] | mine [(0.01092863217, 'best of [-0.010929, -0.010929, -0.010929, -0.010929]')] better fit 0.0e+00 0s
+12 ProportionalIntensityNHPP param_cb ('b',) 0.2 lower | today [0.08436417079416497] | mine [(0.08436417076, 'crossing')] better fit 0.0e+00 0s
+13 ProportionalIntensityNHPP param_cb ('coef_0',) 0.01 upper | today [1.3713483903029238] | mine [(1.37134839, 'crossing')] better fit 0.0e+00 1s
+14 ProportionalIntensityNHPP cif_cb ([30.0],) 0.2 two-sided | today [0.49634239842786504, 1.308264528276449] | mine [(0.4963423984, 'best of [-0.496342, -0.496342, -0.496342, -0.496342]'), (1.308264528, 'best of [1.308265, 1.308265, 1.308265, 1.308265]')] better fit 0.0e+00 2s
+15 ProportionalIntensityRenewal param_cb ('q',) 0.05 two-sided | today [0.0, 0.06860906617904043] | mine [(0.0, 'edge, deviance 0'), (0.06860906622, 'crossing')] better fit 3.6e-14 3s
+16 ProportionalIntensityRenewal param_cb ('coef_0',) 0.01 two-sided | today [-2.093948255661684, 1.511126404546645] | mine [(-2.093948256, 'crossing'), (1.511126405, 'crossing')] better fit 3.6e-14 4s
+17 ProportionalIntensityRenewal[kijima ii] param_cb ('alpha',) 0.05 lower | today [9.44842081309993] | mine [(9.448420813, 'crossing')] better fit 7.1e-15 2s
+18 ProportionalIntensityRenewal[kijima ii] param_cb ('q',) 0.05 upper | today [0.09689087060954943] | mine [(0.09689087061, 'crossing')] better fit 7.1e-15 2s
+19 ProportionalIntensityARA param_cb ('beta',) 0.2 lower | today [1.7450867142842017] | mine [(1.745086714, 'crossing')] better fit 2.1e-14 2s
+20 GeneralizedRenewal param_cb ('q',) 0.01 upper | today [0.10909007556584333] | mine [(0.1090900756, 'crossing')] better fit 1.4e-14 0s
+21 GeneralizedRenewal param_cb ('alpha',) 0.2 two-sided | today [11.868823352118694, 16.896615428685127] | mine [(11.86882335, 'crossing'), (16.89661544, 'crossing')] better fit 1.4e-14 1s
+22 GeneralizedRenewal next_failure_sf_cb ([5.0],) 0.05 two-sided | today [-1.902012840206776, -0.5821959622201617] | mine [(-1.90201284, 'best of [1.902013, 1.902013, 1.902013, 1.902013]'), (-0.5821959622, 'best of [-0.582196, -0.582196, -0.582196, -0.582196]')] better fit 1.4e-14 4s
+23 GeneralizedRenewal[kijima ii] param_cb ('beta',) 0.01 two-sided | today [0.5602105747181135, 3.589732803651763] | mine [(0.5602105747, 'crossing'), (3.589732804, 'crossing')] better fit 7.1e-15 1s
+24 GeneralizedOneRenewal param_cb ('q',) 0.05 lower | today [0.32244793205557754] | mine [(0.3224479323, 'crossing')] better fit 3.6e-15 1s
+25 GeneralizedOneRenewal next_failure_qf_cb ([0.5],) 0.05 upper | today [0.3735254333386585] | mine [(0.3735254333, 'best of [-0.373525, -0.373525, -0.373525, -0.373525]')] better fit 3.6e-15 3s
+26 ARA param_cb ('rho',) 0.2 lower | today [0.9889225371051344] | mine [(0.9889225371, 'crossing')] better fit 2.1e-14 1s
+27 ARI param_cb ('rho',) 0.01 upper | today [1.0] | mine [(1.0, 'edge, deviance 0')] better fit 2.1e-14 0s
+28 ARI param_cb ('beta',) 0.2 two-sided | today [1.2065246813459345, 1.522801432720271] | mine [(1.206524681, 'crossing'), (1.522801433, 'crossing')] better fit 2.1e-14 1s
+29 CauseSpecificNHPP total_cif_cb ([30.0],) 0.05 two-sided | today [0.25192500084493047, 1.4960887376209178] | mine [(0.2519250008, 'best of [-0.251925, -0.251925, -0.251925, -0.251925]'), (1.496088738, 'best of [1.496089, 1.496089, 1.496089, 1.496089]')] better fit 0.0e+00 5s
+30 CauseSpecificFrailty param_cb ('theta',) 0.01 two-sided | today [0.0, 1.4942052473327772] | mine [(6.924367405e-145, 'open at deviance 4.6601'), (1.494205248, 'crossing')] better fit 2.8e-14 3s
+31 CauseSpecificFrailty param_cb ('a: b',) 0.05 lower | today [0.006457562020659539] | mine [(0.006457562021, 'crossing')] better fit 2.8e-14 2s
+32 CauseSpecificFrailty correlation_cb (25.0,) 0.05 upper | today [0.39869097758085076] | mine [(0.3986909789, 'best of [0.398691, 0.398691, 0.398691, 0.398691]')] better fit 2.8e-14 6s
+33 JointFrailty param_cb ('theta',) 0.2 lower | today [0.07574377089173963] | mine [(0.07574377089, 'crossing')] better fit 5.7e-14 30s
+34 JointFrailty param_cb ('alpha',) 0.01 upper | today [inf] | mine [(623.4836763, 'open at deviance 2.962')] better fit 5.7e-14 87s
+35 JointFrailty param_cb ('recurrent: coef_0',) 0.2 two-sided | today [0.14245283694023056, 0.8046812112222457] | mine [(0.1424528369, 'crossing'), (0.8046812111, 'crossing')] better fit 5.7e-14 66s
+36 JointFrailty sf_cb ([20.0],) 0.05 two-sided | today [-0.9811952081597246, -0.07494452282410712] | mine [(-0.9811952082, 'best of [0.981195, 0.981195, 0.981195, 0.981195]'), (-0.07494452279, 'best of [-0.074945, -0.074945, -0.074945, -0.074945]')] better fit 5.7e-14 219s
+37 CrowAMSAA[frailty=gamma] param_cb ('theta',) 0.01 two-sided | today [0.0, 1.5145703138773863] | mine [(4.971713257e-143, 'open at deviance 4.8592'), (1.514570314, 'crossing')] better fit 5.7e-14 0s
+38 CrowAMSAA[frailty=gamma] cif_cb ([30.0],) 0.05 lower | today [0.35802684753455644] | mine [(0.3580268475, 'best of [-0.358027, -0.358027, -0.358027, -0.358027]')] better fit 2.8e-14 1s
+39 Duane[frailty=lognormal] param_cb ('theta',) 0.05 upper | today [0.963292272091129] | mine [(0.9632922721, 'crossing')] better fit 0.0e+00 2s
+40 Duane[frailty=lognormal] param_cb ('alpha',) 0.2 lower | today [1.1677163355565556] | mine [(1.167716336, 'crossing')] better fit 0.0e+00 2s
+41 ProportionalIntensityNHPP[frailty=gamma] param_cb ('coef_0',) 0.01 upper | today [1.1985545512314677] | mine [(1.198554551, 'crossing')] better fit 0.0e+00 1s
+42 ProportionalIntensityNHPP[frailty=lognormal] param_cb ('theta',) 0.2 two-sided | today [0.0637629721779597, 0.7136787142803607] | mine [(0.06376297214, 'crossing'), (0.7136787143, 'crossing')] better fit 2.8e-14 7s
+43 CrowAMSAA[frailty=gamma,nested] param_cb ('theta_cluster',) 0.05 two-sided | today [0.0, 2.0805803816732706] | mine [(6.152809435e-156, 'open at deviance 2.5305'), (2.080580382, 'crossing')] better fit 0.0e+00 4s
+44 CrowAMSAA[frailty=gamma,nested] param_cb ('beta',) 0.01 two-sided | today [1.0089939225750217, 1.619208146821324] | mine [(1.008993922, 'crossing'), (1.619208147, 'crossing')] better fit 0.0e+00 2s
+45 ProportionalIntensityNHPP[frailty=gamma,nested] param_cb ('theta_item',) 0.05 lower | today [0.08873175876462411] | mine [(0.08873175876, 'crossing')] better fit 0.0e+00 3s
+46 RecurrentCoxFrailty param_cb ('theta',) 0.05 upper | today [0.8155253179314248] | mine [(0.8155253179, 'crossing')] better fit 1.1e-13 1s
+47 RecurrentCoxFrailty[lognormal] param_cb ('coef_0',) 0.2 lower | today [-0.594619785292994] | mine [(-0.5946197852, 'crossing')] better fit 5.7e-14 4s
+48 DegradationAnalysis[linear] induced_cb ([900.0],) 0.01 upper | today [0.9267044388721958] | mine [(0.9267044389, 'best of [-0.926704, -0.926704, -0.926704, -0.926704]')] better fit 4.5e-13 4s
+49 DegradationAnalysis[linear] induced_cb ([1300.0],) 0.2 two-sided | today [1.2413766599330496, 1.4173438233783495] | mine [(1.24137666, 'best of [-1.241377, -1.241377, -1.241377, -1.241377]'), (1.417343823, 'best of [1.417344, 1.417344, 1.417344, 1.417344]')] better fit 4.8e-13 10s
+50 DegradationAnalysis[spline] induced_cb ([900.0],) 0.05 two-sided | today [1.0306114083541444, 1.4088529678530302] | mine [(1.030611408, 'best of [-1.030611, -1.030611, -1.030611, -1.030611]'), (1.408852968, 'best of [1.408853, 1.408853, 1.408853, 1.408853]')] better fit 3.1e-13 23s
+51 WienerProcess param_cb ('sigma',) 0.01 two-sided | today [0.5296346531498713, 0.8899446830622464] | mine [(0.5296346532, 'crossing'), (0.889944683, 'crossing')] better fit 1.4e-14 0s
+52 WienerProcess mean_cb () 0.05 lower | today [0.5237955396778626] | mine [(0.5237955397, 'best of [0.523796, 0.523796, 0.523796, 0.523796]')] better fit 1.4e-14 0s
+53 GammaProcess param_cb ('alpha',) 0.05 upper | today [0.6631772742060693] | mine [(0.6631772741, 'crossing')] better fit 5.7e-14 0s
+54 GammaProcess quantile_cb ([0.1],) 0.2 lower | today [0.5150216433980633] | mine [(0.5150216434, 'best of [0.515022, 0.515022, 0.515022, 0.515022]')] better fit 5.7e-14 2s
+55 GammaProcess cb ([180.0],) 0.01 upper | today [-5.034665835506713] | mine [(-5.034665836, 'best of [5.034666, 5.034666, 5.034666, 5.034666]')] better fit 5.7e-14 1s
+56 DestructiveDegradation param_cb ('sigma',) 0.2 two-sided | today [-2.9062280511810097, -2.4991145103451085] | mine [(-2.906228051, 'crossing'), (-2.499114511, 'crossing')] better fit 1.4e-14 0s
+57 DestructiveDegradation param_cb ('beta1',) 0.05 two-sided | today [-0.024420215275985698, -0.018978008800128725] | mine [(-0.02442021528, 'crossing'), (-0.0189780088, 'crossing')] better fit 7.1e-15 1s
+58 DestructiveDegradation cb ([60.0],) 0.01 two-sided | today [1.4393494098636066, 6.354193529906296] | mine [(1.43934941, 'best of [-1.439349, -1.439349, -1.439349, -1.439349]'), (6.35419353, 'best of [6.354194, 6.354194, 6.354194, 6.354194]')] better fit 1.4e-14 1s
+59 DestructiveDegradation quantile_cb ([0.1],) 0.05 lower | today [0.5151173672100108] | mine [(0.5151173672, 'best of [0.515117, 0.515117, 0.515117, 0.515117]')] better fit 1.4e-14 1s
+60 DestructiveDegradation mean_cb () 0.05 upper | today [0.4851425750769431] | mine [(0.4851425751, 'best of [-0.485143, -0.485143, -0.485143, -0.485143]')] better fit 7.1e-15 48s
+62 *kijima ii, q inf next_failure_qf_cb (0.5,) 0.05 two-sided | today [0.40525379842993947, 0.6099520381775341] | mine [(0.4052537984, 'best of [-0.405254, -0.405254, -0.407806, -0.407806]'), (0.6099520382, 'best of [0.609952, 0.609952, 0.609952, 0.609952]')] better fit 0.0e+00 6s
+63 *kijima ii, q inf param_cb ('q',) 0.05 two-sided | today [0.0, inf] | mine [(0.0, 'edge, deviance 0'), (20.88250427, 'open at deviance 2.0652')] better fit 0.0e+00 1s
+64 *quadratic_falling induced_cb (900.0,) 0.05 two-sided | today [-1.3405983739089897, -0.9142987417297999] | mine [(-1.340598374, 'best of [1.340598, 1.340598, 1.340598, 1.340598]'), (-0.9142987417, 'best of [-0.914299, -0.914299, -0.914299, -0.914299]')] better fit 1.3e-13 25s
+65 *common_intercept induced_cb (1200.0,) 0.05 two-sided | today [-1.1018139226028423, -0.2234052020510298] | mine [(-1.101813923, 'best of [1.101814, 1.101814, 1.101814, 1.101814]'), (-0.2234052021, 'best of [-0.223405, -0.223405, -0.223405, -0.223405]')] better fit 0.0e+00 6s
+66 *linear induced_cb (1200.0,) 0.05 two-sided | today [-1.3529918927529059, -0.9481801871813058] | mine [(-1.352991893, 'best of [1.352992, 1.352992, 1.352992, 1.352992]'), (-0.9481801872, 'best of [-0.94818, -0.94818, -0.94818, -0.94818]')] better fit 4.3e-14 6s
+67 *crow1 param_cb ('alpha',) 0.01 upper | today [85.62107751909431] | mine [(85.62107752, 'crossing')] better fit 2.8e-14 0s
+68 *crow2 param_cb ('beta',) 0.2 two-sided | today [0.6443838108473003, 2.894891601918728] | mine [(0.644383811, 'crossing'), (2.894891602, 'crossing')] better fit 1.8e-15 0s
+69 *cox1 param_cb ('beta',) 0.05 two-sided | today [-0.012488335036218032, 0.05948846610097902] | mine [(-0.01248833506, 'crossing'), (0.0594884661, 'crossing')] better fit 3.6e-11 1s
+70 *ara1 param_cb ('rho',) 0.01 two-sided | today [0.0, 1.0] | mine [(0.0, 'edge, deviance 2.324'), (1.0, 'edge, deviance 0')] better fit 8.5e-14 0s
+71 *ara2 next_failure_sf_cb (5.0,) 0.05 lower | today [-0.6502157209208603] | mine [(-0.6502157209, 'best of [-0.650216, -0.784054, -0.784054, -0.784054]')] better fit 1.4e-14 2s
+72 *ara3 param_cb ('alpha',) 0.05 upper | today [9.522049016688682] | mine [(9.522049017, 'crossing')] better fit 2.8e-14 1s
+73 *frail1 param_cb ('theta',) 0.2 lower | today [0.0] | mine [(0.0, 'edge, deviance 0')] better fit 7.1e-15 0s
+74 *frail2 param_cb ('beta',) 0.01 upper | today [2.7013601260736833] | mine [(2.701360126, 'crossing')] better fit 1.4e-14 0s
+75 *frail3 cif_cb (30.0,) 0.2 two-sided | today [0.4458506878255147, 1.160651941284655] | mine [(0.4458506878, 'best of [-0.445851, -0.445851, -0.446099, -0.446099]'), (1.160651941, 'best of [1.160652, 1.160652, 1.128141, 1.128141]')] better fit 7.1e-15 1s

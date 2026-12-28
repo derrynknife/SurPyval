@@ -70,7 +70,7 @@ def _times_phi(phi: Boxable, base: Boxable) -> Boxable:
 #: into is finite (#728).
 _SMALL_BASELINE = 1e-50
 #: One above this is too, for a Weibull and for a Gumbel, which is its law on
-#: the log of the age (:func:`_log_baseline`): it overflows
+#: the log of the age (:func:`log_baseline`): it overflows
 #: at a large shape where ``e^(beta'Z)`` underflows, and their product is what
 #: any other hazard is. Taken for infinite, the likelihood of lifetimes nearly
 #: on one Weibull law was lost on the way to its maximum.
@@ -113,7 +113,7 @@ def _small_on_log_scale(
     return None
 
 
-def _log_baseline(dist: Any, params: Any, hazard: bool) -> Callable | None:
+def log_baseline(dist: Any, params: Any, hazard: bool) -> Callable | None:
     """The log of a Weibull's or a Gumbel's cumulative hazard (or ``hazard``
     rate) as a function of ``x``, which overflows nowhere; ``None`` for any
     other ``dist``, a user's own of that name among them."""
@@ -310,7 +310,7 @@ class ProportionalHazardsFitter(
         return self._scaled(
             lambda at: self.Hf_dist(at, *dist_params),
             lambda at: self.dist.log_ff(at, *dist_params),
-            _log_baseline(self.dist, dist_params, False),
+            log_baseline(self.dist, dist_params, False),
             x,
             Z,
             params,
@@ -333,7 +333,7 @@ class ProportionalHazardsFitter(
         return self._scaled(
             lambda at: self.hf_dist(at, *dist_params),
             self._log_h0(dist_params),
-            _log_baseline(self.dist, dist_params, True),
+            log_baseline(self.dist, dist_params, True),
             x,
             Z,
             params,
@@ -347,7 +347,7 @@ class ProportionalHazardsFitter(
         return self._log_scaled(
             lambda at: self.Hf_dist(at, *dist_params),
             lambda at: self.dist.log_ff(at, *dist_params),
-            _log_baseline(self.dist, dist_params, False),
+            log_baseline(self.dist, dist_params, False),
             x,
             Z,
             params,
@@ -539,7 +539,7 @@ class ProportionalHazardsFitter(
         return self._log_scaled(
             lambda at: self.hf_dist(at, *dist_params),
             self._log_h0(dist_params),
-            _log_baseline(self.dist, dist_params, True),
+            log_baseline(self.dist, dist_params, True),
             x,
             Z,
             params,
@@ -610,7 +610,7 @@ class ProportionalHazardsFitter(
             target = H / self.phi(row, *phi_params)
         x = self._invert_cumulative_hazard(target, dist_params)
         lost = ~np.isfinite(target) | (target == 0)
-        if lost.any() and _log_baseline(self.dist, dist_params, False):
+        if lost.any() and log_baseline(self.dist, dist_params, False):
             log_H = np.log(H) - self._log_phi(row, phi_params)
             if self.dist.name == "Gumbel":
                 far = dist_params[0] + dist_params[1] * log_H

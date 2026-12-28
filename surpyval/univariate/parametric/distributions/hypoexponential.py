@@ -746,6 +746,7 @@ class Hypoexponential_(OptimisedFitMixin, ParametricFitter):
         hr: float | None = None,
         *,
         stages: int | None = None,
+        solve: bool = False,
     ) -> Parametric:
         """
 
@@ -777,6 +778,9 @@ heuristic, init, rr, on_d_is_0, turnbull_estimator, w, hr
             The number of exponential stages in series, ``m``: one rate
             each. Required on ``Hypoexponential`` itself; a fitted model's
             ``dist`` refits with its own number by default.
+        solve : bool, optional
+            As for ``Weibull.fit``: whether to refuse an answer that only a
+            search finds. No fit of this one is worked out otherwise.
 
         Returns
         -------
@@ -819,6 +823,7 @@ heuristic, init, rr, on_d_is_0, turnbull_estimator, w, hr
             on_d_is_0=on_d_is_0,
             turnbull_estimator=turnbull_estimator,
             hr=hr,
+            solve=solve,
             stages=stages,
         )
 
@@ -840,6 +845,7 @@ heuristic, init, rr, on_d_is_0, turnbull_estimator, w, hr
         on_d_is_0: bool = False,
         turnbull_estimator: str = "Fleming-Harrington",
         hr: float | None = None,
+        solve: bool = False,
         *,
         stages: int | None = None,
     ) -> Parametric:
@@ -855,7 +861,7 @@ heuristic, init, rr, on_d_is_0, turnbull_estimator, w, hr
         surv_data : SurpyvalData
             Survival data in the SurpyvalData class.
         how, offset, zi, lfp, fixed, heuristic, init, rr, on_d_is_0, \
-turnbull_estimator, hr, stages
+turnbull_estimator, hr, solve, stages
             As for :meth:`fit`.
 
         Returns
@@ -901,6 +907,7 @@ turnbull_estimator, hr, stages
             on_d_is_0=on_d_is_0,
             turnbull_estimator=turnbull_estimator,
             hr=hr,
+            solve=solve,
         )
         if not fixed:
             _slowest_first(model)

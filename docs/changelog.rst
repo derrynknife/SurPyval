@@ -456,6 +456,36 @@ v0.37 (unreleased)
   that were ``"unverified"`` are ``"verified"``. Weights (``w``) that differ, an offset, a
   limited share and held parameters are searched for as before. The proof is in
   :doc:`/proofs/logistic_solved` (#2513).
+- **The best of several peaks, without a search: fit(..., solve=True).** With units found
+  failed, intervals and windows a likelihood can have several peaks. For a ``Weibull``, a
+  ``Gumbel``, a ``GumbelLEV`` and a ``Gompertz`` fitted by maximum likelihood with no other
+  option, the new option works out the best of them for any rows in any windows, and shows
+  that nothing is higher, but for data where rounding hides it: ``"verified"`` also on data
+  where a search ends at the best answer and cannot tell that it is. A ``Gompertz`` is
+  solved for over every shape, whether its hazard rises, falls or is level; where its rate
+  at the age 0 is out of the range of a number, as the ages lie far from 0 beside their
+  spread, the fit is that of the search and a warning says so. It mostly takes longer than a
+  search: 0.2 s for up to 50 different rows, 4 s for 2,000, and after about half a minute it
+  stops, says ``"not proven"`` and how much higher another answer could be, or that nothing
+  is shown. It is never worse than the search: where nothing is above the best law that the
+  family only comes near to, the fit is that of the search, with what it says and a sentence
+  of what is shown. Where only a search finds the answer the option is refused. Without it
+  no fit changes. ``model.maximum_check()`` uses the same method for these four where its
+  own proof does not end. It is explained in :doc:`/Parametric Estimation`, and proven in
+  :doc:`/proofs/solved_many_peaks` and :doc:`/proofs/solved_gompertz` (#2516, #2531).
+- **solve=True for an ExpoWeibull and a GeneralizedGamma too**, on failures, units still
+  running or found failed and intervals, with counts and without truncation. Of 60 samples
+  of 60 units the option proves 46 fits to be the best, which the search leaves ``"not
+  proven"``; the others are those of the search. All answers that are as good as each other
+  are in ``model.solution.optima``. Truncation, weights that differ, an offset, a limited
+  share, zeros and fixed parameters are refused with the option. It takes longer than the
+  search: about 0.3 s for 60 to 200 units, 0.8 s for 2,000, 3 s for 10,000, 4 to 8 s for
+  20,000, 11 to 17 s for 50,000 and 30 to 40 s for 100,000 different ages. An interval
+  counts as about sixteen other rows. The work stops after about half a minute, with very
+  many ages after up to a minute: the fit is then ``"not proven"``, and the warning says how
+  much higher another answer can be, or that nothing is shown. A small sample without a
+  clear best answer can take as long. The proofs are in :doc:`/proofs/larger_families`
+  (#2522).
 - **Likelihood-ratio bounds without a search.** For a ``Weibull``, ``Gumbel``,
   ``GumbelLEV``, ``Normal``, ``LogNormal``, ``Logistic`` and ``LogLogistic``, for their
   accelerated life regressions and for ``WeibullPH``, ``method="lr"`` on ``sf``, ``ff``,
@@ -463,13 +493,73 @@ v0.37 (unreleased)
   the bound to seven digits of its distance from the estimate. With 100,000 units one bound
   of a ``Weibull`` takes about 20 ms, where it took 0.9 to 2.6 s; ``sf`` at 50 times with 30
   units takes 5 ms, where it took 1.3 s. A few bounds change: some that were 0 or infinite
-  are finite, and some that stopped just short are not. Fits with truncation, an offset, a
-  limited share, zeros or a fixed parameter are searched as before. The proof is in
+  are finite, and some that stopped just short are not. Fits with truncation, a limited
+  share, zeros or a fixed parameter are searched as before. The proof is in
   :doc:`/proofs/direct_lr_bounds` (#2456).
+- **So are the likelihood-ratio bounds of** ``GumbelPH``, ``LogisticPO`` **and**
+  ``PO(LogLogistic)``, on the survival function, ``ff``, ``Hf``, quantiles and every
+  parameter. On one computer 21 such bounds on 40 rows with 2 covariates took 0.07 to 0.21 s
+  for 9 to 77 s, and were the same to 2.5e-9. Fits with a late entry or a window, with a
+  parameter held or limits on coefficients, and data of units that were each only looked at
+  once are searched for as before (#2521).
+- **And some of those with an offset.** The likelihood-ratio bounds of a ``Weibull``, a
+  ``LogNormal`` or a ``LogLogistic`` with an offset, on a parameter, ``sf``, ``ff``, ``Hf``
+  or a quantile, are given without a search where they can be shown to be the bound: about a
+  third of such questions in a trial, three to five times faster there with 60 or 200 units
+  and no faster with 20. The others are searched for as before, among them every bound with
+  late entry, a failure known only to lie between two times, a limited share or zeros beside
+  the offset, more than 5,000 rows, an infinite end, or members of the region whose offset
+  comes up to the first failure. The proof is in :doc:`/proofs/offset_bounds` (#2521).
 - **Likelihood-ratio bounds at many times on a large sample** are about eight times faster
   again: with 100,000 units, ``sf`` of a ``Weibull`` at 50 times takes about 0.09 s, where
   the direct bounds alone took 0.66 s. From 10,000 different rows of data on, without
   covariates and without failures known only between two times (#2497).
+- **Likelihood-ratio bounds that are searched for are found faster, with the same values to
+  the last bit:** the searches work out the likelihoods of a slope as one array calculation,
+  and not one after the other. One ``param_cb`` of a ``WeibullDistributional`` fit to 30
+  units took 13.1 s and takes 2.2 s, one of a ``WeibullMixtureCure`` fit to 60 units 14.7 s
+  and 2.5 s. It holds for most continuous distributions, also with an offset or a limited
+  failure population, and for the ``Distributional``, ``MixtureCure``,
+  ``PromotionTimeCure``, proportional hazards and accelerated failure time regressions, on
+  failures and units still running (units found failed as well without covariates), and for
+  regressions with late entry. Bounds on intervals, right-truncated data and frailty models
+  take the time they took, as do samples of more than 10,000 units (#2521).
+- **Likelihood-ratio bounds of joint models and of repair processes take less time**, and no
+  bound changes. ``cb`` of a joint model looks 5 to 7 times less often at the function that
+  it bounds: one bound on a cumulative incidence takes 36 s where it took 86 s. Bounds on a
+  repair model's next failure take about half the time: 44 of them on 12 samples took 340 s
+  for 673 s (#2521).
+- **CoxFrailty is faster, with the same answers to the last bit:** beside 0.36, on 40 and
+  200 lives, a likelihood-ratio bound takes 0.4 to 0.9 of the time and a bootstrap bound
+  0.6 to 1.3; a fit takes 0.6 to 1.0 on 200 to 1,000 lives, but can take up to four times as
+  long on 40 (0.03 s for 0.01 s), as it now looks for a second peak (#2520).
+- **Predictions of a Bayesian multi-state model are several times faster** on the clock
+  going forward (``occupancy``, ``transition_probabilities``, ``length_of_stay`` and their
+  credible intervals): the equations of its draws are solved together. The numbers do not
+  change, but for rounding (#2520).
+- **Likelihood-ratio bounds of panel models with constant intensities**
+  (``PanelMultiState``, ``PanelMultiStateRegression``) are 1.2 to 1.4 times faster on small
+  data, and two to three times with some thousand visits. The bounds do not change, but for
+  rounding (#2521).
+- **The bounds of competing risks with causes on counts** (a ``Geometric``, a ``Poisson``)
+  and the fit of ``pooled_rate(method="MLE")`` are several times faster where they were
+  slowest. The numbers are the same to about ten digits (#2520).
+- **The likelihood-ratio bounds of** ``induced_cb`` **reach their ends, in about half the
+  time.** Where the readings were few or their noise small, some stopped just short (by up
+  to 0.0001 on the normal scale, with no warning), and a few were ``nan`` or far off, with a
+  warning. The ones that were ``nan`` on the samples tried are now numbers (#2521).
+- **Several bounds on one multi-state model are quicker.** The Wald bounds of
+  ``ParametricMultiState`` and ``ParametricMultiStateRegression`` on other states, at other
+  levels or sides, and the bootstrap bounds of ``MultiStateProportionalHazards`` with the
+  same ``random_state``, take up what the first one worked out, as long as the data and the
+  options are the same. The bounds do not change (#2521).
+- **The mean life of a** ``RoystonParmar`` **and what is left of it at an age** (``mean``,
+  ``mrl``) are worked out by a rule with fixed places and not by an adaptive one, which
+  makes their bounds faster: 0.2 s for 1.3 s and 1 s for 76 s in two examples. The numbers
+  agree to nine digits (#2521).
+- **Likelihood-ratio bounds of the frailty models of recurrent events are faster**: about
+  twice with a nested frailty, and three to seven times for a ``CauseSpecificFrailty``. The
+  bounds do not change, but for rounding (#2521).
 - **A Gompertz can have two peaks, and a fit that stopped on the lower one goes on to the
   higher**, where a best fit is known to exist. ``Gompertz.fit([0.8, 0.98, 1.09, 1.28, 1.96,
   5.64], c=[0, -1, 1, 1, 1, -1], n=[1, 37, 3, 30, 57, 14])`` gave a shape of -0.094 and a
@@ -496,9 +586,31 @@ v0.37 (unreleased)
   ``"unverified"``, and the warning says that the search stopped short.
 - An ``ExpoWeibull`` fit takes about 1.5 times as long and a ``GeneralizedGamma`` 1.1 times
   (medians); a few take several times as long.
+- The bootstrap and BCa bounds of the discrete-time models (``DiscreteTimeRegression``,
+  ``DiscreteTimeCompetingRisks``, ``DiscreteTimeMultiState``) keep their refits for a
+  whole-number ``random_state``, as the other multi-state models do: further bounds with the
+  same seed take no new refits. The bounds do not change. The refits are kept for small data
+  only, such as 1,000 refits of 250 units.
+- Likelihood-ratio bounds of the discrete-time models are quicker: those of
+  ``DiscreteTimeCompetingRisks`` on incidences and of ``DiscreteTimeMultiState`` on chances
+  of reaching a state take about a tenth of the time or less (#2521).
+- The cumulative incidence of parametric competing risks (``cif``) is quicker, one look
+  about twenty times: a smooth integrand is taken by one fixed rule, checked against a
+  second one, and the rest goes to the adaptive integral as before. Values can differ in the
+  last digits (#2521).
+- A ``BetaGeometric`` fit whose best ``b`` is large takes less than half the time (64 s in
+  place of 161 for one of 40 intervals, where the likelihood is nearly level). Its numbers
+  are the same to the last bit (#2520).
 
 **Fixed.**
 
+- **Installing SurPyval installs** ``surpyval`` **alone.** The wheel also put the folders
+  ``docs``, ``research``, ``scripts`` and ``stubs`` of the source repository into
+  site-packages, where ``import scripts`` or ``import docs`` found them (#2527).
+- A likelihood-ratio bound on an incidence of ``DiscreteTimeCompetingRisks`` could lie just
+  above the largest value that any coefficients give, where the search had said that it did
+  not converge (0.14814822 for a chance that is at most 4/27 = 0.14814815, at 99.9% with 11
+  lives). It is now the end itself, 0.14814787.
 - **Too few units for the weights are said to be too few.** With weights the standard errors
   come from how the units differ from each other, so a ``Weibull`` needs three different
   units, not two. With two, by the chance of rounding, ``covariance()`` gave a standard
@@ -744,6 +856,11 @@ v0.37 (unreleased)
   parameters with which it ran off, and that whether others are better is not known. One
   that is below a law its baseline only tends to, and below a higher peak too, is told again
   which ``init`` reaches that peak (#2400).
+- **The warning of a regression that ran off gives a reason only where it holds.** A
+  proportional hazards, proportional odds or accelerated failure time fit said that a
+  covariate separates the events from the survivors wherever a coefficient ran off. It says
+  so now only where the data show it. Where a covariate is far from 0 and the baseline ran
+  off, it names ``center=True`` first, which has the baseline at the covariate means.
 - Where one line explains every row of truncated data, a fit no longer warns that the
   log-likelihood is higher at parameters where only rounding made it so: such a warning
   could say "15.7 higher" where it is really far lower.
@@ -789,8 +906,10 @@ v0.37 (unreleased)
 - ``ParametricPanelMultiState`` on the forward clock sees a law whose hazard leaps between
   two visits. Such a fit could stop short of a higher end, and in rare cases reported a
   log-likelihood that was off (by 0.0015 in one of 60 small data sets, without a warning). A
-  fit whose first search ends in doubt is searched once more from another start: small data
-  sets can take up to three times as long, a few four to seven times, and rarely more.
+  fit whose first search ends in doubt is searched once more from another start. Very small
+  samples whose fit has no clear maximum take longer for it: in our 340 test samples about
+  one and a half times as long on the whole, more than three times for about one in six, and
+  up to a few minutes for a few.
 - ``ParametricCompetingRisks`` with left- or interval-censored rows is searched again from
   ordinary slopes where a cause's law runs off, and can end higher. Where nothing better is
   found, ``maximum`` is ``"no finite maximum"``, with a warning that names the cause, the
@@ -838,6 +957,10 @@ v0.37 (unreleased)
 - A frailty fit to very large groups that entered late could stop far from the best point,
   less likely than the model without a frailty. It is now compared with that model and goes
   on from it where that is better (#2368).
+- A frailty fit with late entry could stop with "The fit did not converge: the
+  log-likelihood is not finite", where the likelihood has no highest point or none was
+  found: it was taken for infinite at an extreme scale. It now ends, and says "no finite
+  maximum" or "unverified", with a warning.
 - **A frailty fit is proven to be the best one** (``"verified"``, no other parameters better
   by more than 1e-6) for a gamma frailty with a Weibull or an Exponential baseline and up to
   400 rows, and for a ``CoxFrailty`` where no frailty is best; for other laws, units
@@ -1150,6 +1273,15 @@ v0.37 (unreleased)
   of powers of ten apart: the chance to have failed by then was taken as 0. Estimates and
   log-likelihoods change on such data only, and fits that were ``"unverified"`` there can
   now be ``"verified"`` (#2499).
+- **A Uniform fitted by maximum likelihood with weights, with one end held or with a limited
+  share** has its ends at the first and the last failure, worked out and not searched for:
+  the search could stop in the wrong place. Failures at 3, 5 and 9 with weights gave
+  ``a`` = 0.0013, and give 3 now. A limited share is worked out from there. Such a fit has
+  no covariance and no Wald bound, as a ``Uniform`` without weights has none (#2523).
+- A Bayesian fit that starts from a scale far from the posterior's is no longer refused on
+  some processors with "The posterior's curvature at its peak is not finite". It is searched
+  again in the right units, and that search was left out where its height came out lower by
+  the rounding of the last digit.
 - The lower likelihood-ratio bound on ``lfp_p``, of a fit with an offset that ran far below
   its data, could stop short, also where the estimate is 1: 0.77 in place of 0.67 on 28
   failures and 11 running units, on some processors.

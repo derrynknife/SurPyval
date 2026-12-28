@@ -1658,7 +1658,15 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
     ) -> Any:
         """:meth:`_log_likelihood` with the rows that their windows' ``ways``
         take given those windows."""
+        from ._far_windows import ll_far_out
+        from .fitters.concave import family_of
+
         *own, gamma, _, _ = params
+        ll: Any = None
+        counts = (data.n_o, data.n_r, data.n_l, data.n_i)
+        if not any(isinstance(v, ArrayBox) for v in (*params, *counts)):
+            # (no slope is asked for, in the counts neither)
+            ll = ll_far_out(data, ways, family_of(self), tuple(own), gamma, hr)
 
         def log_sf(x: Any, of: npt.NDArray) -> Any:
             return hr * self.log_sf(x - gamma, *own)
@@ -1679,8 +1687,9 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         start = (
             start + float(unboxed(gamma)) if np.isfinite(start) else -np.inf
         )
-        life = Life(log_df, log_sf, log_ff, hf)
-        ll = ll_given_windows(data, ways, life, start)
+        if ll is None:
+            life = Life(log_df, log_sf, log_ff, hf)
+            ll = ll_given_windows(data, ways, life, start)
         rest: Any = without(data, ways)
         if not len(rest.truncated_mask):
             return ll

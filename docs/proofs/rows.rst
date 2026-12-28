@@ -656,7 +656,7 @@ a count or a verdict.
    :widths: 40 60
 
    * - ``univariate/regression/proportional_hazards/``
-     - ``cox_likelihood._CoxRiskSets``, ``_weighted_cox.WeightedCox``, ``cox_firth._BreslowSums``, ``case_cohort._Sample``, ``cox_npmle.parse``, ``../_baseline_exists.odds_exist``, ``interval_cox._validate``, ``time_interaction.fit_time_interaction``, ``tvc.handle_tvc``
+     - ``cox_likelihood.CoxRiskSets``, ``_weighted_cox.WeightedCox``, ``cox_firth._BreslowSums``, ``case_cohort._Sample``, ``cox_npmle.parse``, ``../_baseline_exists.odds_exist``, ``interval_cox._validate``, ``time_interaction.fit_time_interaction``, ``tvc.handle_tvc``
    * - ``univariate/regression/proportional_odds/proportional_odds.py``
      - ``_POLikelihood``
    * - ``univariate/regression/additive_hazards/``

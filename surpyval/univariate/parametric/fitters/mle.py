@@ -2979,7 +2979,11 @@ def _for_a_search(model: "Parametric") -> "tuple[_Search, Solved] | None":
 
 
 def _as_a_search(
-    x: npt.NDArray, neg_ll: float, found: Solved, of_all: bool = True
+    x: npt.NDArray,
+    neg_ll: float,
+    found: Solved,
+    of_all: bool = True,
+    said: "str | None" = None,
 ) -> OptimizeResult:
     """The direct solution ``found`` as the result of a search that ended
     at ``x``; not ``of_all`` where there can be others."""
@@ -2993,7 +2997,7 @@ def _as_a_search(
         success=True,
         status=0,
         fun=neg_ll,
-        message=f"{solution} was found.",
+        message=said or f"{solution} was found.",
         nit=found.evaluations - 1,
         nfev=found.evaluations,
     )
@@ -3010,12 +3014,17 @@ class LaterResult:
     (``res``). Nothing in the fit reads them, so they are worked out when
     first asked for (``Parametric.fitting_info``)."""
 
-    __slots__ = ("start", "neg_ll", "found")
+    __slots__ = ("start", "neg_ll", "found", "said")
 
     def __init__(
-        self, start: Callable[[], dict], neg_ll: float, found: Solved
+        self,
+        start: Callable[[], dict],
+        neg_ll: float,
+        found: Solved,
+        *said: str,
     ) -> None:
         self.start, self.neg_ll, self.found = start, neg_ll, found
+        self.said = said
 
     def __call__(self) -> "dict[str, Any]":
         info = self.start()
@@ -3023,7 +3032,7 @@ class LaterResult:
             x = np.asarray(info["transform"](self.found.params), dtype=float)
         # (an offset is the third number)
         of_all = len(self.found.params) == len(self.found.covariance)
-        res = _as_a_search(x, self.neg_ll, self.found, of_all)
+        res = _as_a_search(x, self.neg_ll, self.found, of_all, *self.said)
         return {"fitting_info": info, "res": res}
 
 
@@ -3284,6 +3293,9 @@ def _mle(model: "Parametric") -> Any:
 
     return results
 
+
+#: For ``fit(..., solve=True)`` (``_solve``)
+without_a_search, by_rows_that_tell = _without_a_search, _by_rows_that_tell
 
 # Temporary aliases for the names these helpers had before they became
 # public. Remove them once the open branches that import the old names have

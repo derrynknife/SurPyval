@@ -144,6 +144,7 @@ from ._no_maximum import (
     SEARCHED_TWICE,
     Answer,
     baseline_start,
+    covariates_separate,
     one_look_start,
     own_search,
     refusal_wanted,
@@ -1910,6 +1911,12 @@ NO_MAXIMUM_BASELINE_ADVICE = (
     "data: compare the fits with other baselines (a WeibullPO whose alpha "
     "runs off tends to PO(LogLogistic), say)"
 )
+#: What it advises before that where a covariate is far from 0.
+NO_MAXIMUM_FAR_ADVICE = (
+    "a covariate is far from 0, and so are the data from the baseline, which "
+    "is the life at Z = 0: use fit(..., center=True), which has the baseline "
+    "at the covariate means"
+)
 
 
 def has_survivors(data: Any) -> bool:
@@ -1942,11 +1949,12 @@ def _no_maximum_message(
     dist: str = "",
     values: "dict | None" = None,
     survivors: bool = True,
+    far: bool = False,
 ) -> "tuple[str, str]":
     """``(what, advice)`` of the "No finite maximum" warning for
     ``verdict``: its coefficients, its baseline's parameters (with their
     ``values`` by name, where given), or both. ``survivors``:
-    :func:`has_survivors`."""
+    :func:`has_survivors`; ``far``: as for :func:`say_verdict`."""
     if verdict.reason in (_RARE, _STILL_ROSE):
         told = (values or {}) if verdict.reason == _STILL_ROSE else {}
         off = [
@@ -1985,14 +1993,15 @@ def _no_maximum_message(
     clause = NO_MAXIMUM_BASELINE_WHAT.format(
         dist or "distribution", named, "s" if one else ""
     )
+    first = f"{NO_MAXIMUM_FAR_ADVICE}; " if far else ""
     if not verdict.runaway:
         return (
             "the likelihood keeps increasing as " + clause,
-            NO_MAXIMUM_BASELINE_ADVICE,
+            first + NO_MAXIMUM_BASELINE_ADVICE,
         )
     return (
         f"{what}, and as {clause}",
-        f"{NO_MAXIMUM_ADVICE}; {NO_MAXIMUM_BASELINE_ADVICE}",
+        f"{first}{NO_MAXIMUM_ADVICE}; {NO_MAXIMUM_BASELINE_ADVICE}",
     )
 
 
@@ -3583,6 +3592,8 @@ def say_verdict(
     values: "dict | None" = None,
     data: Any = None,
     seen: bool = False,
+    far: bool = False,
+    separated: "Callable[[], bool] | None" = None,
 ) -> None:
     """The one warning for a :class:`SearchVerdict` that is not a verified
     maximum: "No finite maximum", naming the coefficients and the
@@ -3592,10 +3603,18 @@ def say_verdict(
     reported if it stopped short of one (:func:`optimise_ph`). Where
     the ``data`` fitted, if given, have no survivors (:func:`has_survivors`)
     it says what runs off and not why: late entry does it too. With
-    ``seen`` it says that this is what the search saw, and not proven."""
+    ``seen`` it says that this is what the search saw, and not proven. With
+    ``far`` (a covariate far from 0, and a baseline at Z = 0 that is another
+    model at the covariate means) it names ``center=True`` where the baseline
+    ran off, alone or with a coefficient. ``separated``, where given, says
+    whether the covariates are shown to separate the units: the reason of a
+    coefficient that ran off is given only if they do."""
     if verdict.no_maximum:
+        survivors = has_survivors(data)
+        if verdict.runaway and survivors and separated is not None:
+            survivors = separated()
         message, advice = _no_maximum_message(
-            verdict, dist, values, has_survivors(data)
+            verdict, dist, values, survivors, far
         )
         if seen:
             message += ". That is what the search saw, and it is not proven"
@@ -5598,6 +5617,14 @@ def fit_log_linear(
             dist=getattr(fitter.dist, "name", ""),
             values=dict(zip(fitter.param_map, model.params)),
             data=data,
+            far=(
+                not center
+                and not (centring is not None and centring.maps_back)
+                and is_far(kind, np.asarray(data.Z, dtype=float))
+            ),
+            separated=lambda: covariates_separate(
+                data, [i for _, i in coefs], fitter.dist.support
+            ),
         )
     model._no_maximum_said = no_maximum_said()
     model.maximum_gap = as_weighted(verdict.gap, data.n, data.w)

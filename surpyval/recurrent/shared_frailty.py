@@ -67,6 +67,7 @@ from numpy.typing import ArrayLike
 import surpyval.utils.boxed_numpy as anp
 from surpyval._likelihood_ratio.search import central_gradient
 from surpyval.forecasting import FIT_BY_DEFAULT
+from surpyval.recurrent._baseline_slopes import baseline_slopes
 from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent._frailty_proof import (
     no_best_shape,
@@ -567,6 +568,32 @@ class _Likelihood:
             eta[events]
         )
         return const, A
+
+    def slopes(self, params: npt.NDArray, mean: npt.NDArray) -> npt.NDArray:
+        """The slope of the negative log-likelihood at a plain array in the
+        baseline's parameters and the coefficients, 0 at the frailty's, where
+        its slope in each cluster's cumulative intensity is ``mean`` (the mean
+        of the cluster's frailty given its events)."""
+        d, at = self.layout, np.asarray(params, dtype=float)
+        base, coef = at[: self.k], at[self.k + self.n_frailty :]
+        out = np.zeros(at.size)
+        weight = mean[d.group]
+        if coef.size:
+            weight = weight * np.exp(self.Z @ coef)
+            delta = self.end_in * self.dist.cif(
+                self.end_at, *base
+            ) - self.start_in * self.dist.cif(self.start_at, *base)
+            out[self.k + self.n_frailty :] = self.Z.T @ (
+                weight * delta
+            ) - self.Z[d.event].sum(axis=0)
+        out[: self.k] = -baseline_slopes(
+            self.dist,
+            base,
+            d.x[d.event],
+            np.concatenate([self.end_at, self.start_at]),
+            np.concatenate([weight * self.end_in, -weight * self.start_in]),
+        )
+        return out
 
     def __call__(self, params: Any) -> Any:
         theta = params[self.k]
@@ -1493,6 +1520,14 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             )
         return method
 
+    def _neg_ll_gradient(self) -> Any:
+        """The slope of the likelihood for the likelihood-ratio searches;
+        ``None`` for the families with a closed form or a Laplace
+        approximation, which are cheap by differences."""
+        if self.family == "lognormal":
+            return _LikelihoodGradient(self._lik)
+        return None
+
     def _region(self) -> Any:
         """The likelihood-ratio region over the parameters: ``theta`` on
         its range, from 0 (estimated at 0 or not), an aliased coefficient
@@ -1514,14 +1549,11 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
                 self._parameter_bounds(),
                 held,
                 cov,
-                # (the families with a closed form or a Laplace
-                # approximation are cheap by differences)
+                # (a fit that is no maximum is searched by differences, as
+                # the joint frailty model's is)
                 neg_ll_grad=(
-                    _LikelihoodGradient(self._lik)
-                    if self.family == "lognormal"
-                    # (a fit that is no maximum is searched by differences,
-                    # as the joint frailty model's is)
-                    and self.maximum in PASSED_CHECKS
+                    self._neg_ll_gradient()
+                    if self.maximum in PASSED_CHECKS
                     else None
                 ),
             )
