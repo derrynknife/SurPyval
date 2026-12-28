@@ -232,7 +232,10 @@ def test_the_two_ways_meet_2399(first):
             assert np.max(np.abs(bend)) < 1e-4 * np.ptp(one)
     density = -y + (shapes - 1) * np.log(y) - gammaln(shapes)
     np.testing.assert_allclose(by_rate, -y * np.exp(density - log_s), 1e-9)
-    np.testing.assert_allclose(ff_by_rate, y * np.exp(density - log_f), 1e-9)
+    # (below the least normal double, where it goes to 0, it has few digits)
+    np.testing.assert_allclose(
+        ff_by_rate, y * np.exp(density - log_f), 1e-9, atol=1e-307
+    )
 
 
 def test_a_mixture_with_a_row_in_the_tail_of_both_2399():
@@ -461,3 +464,39 @@ def test_an_inverse_gaussian_that_entered_late():
         ),
     ]:
         np.testing.assert_allclose(of(*at), right, rtol=1e-8)
+
+
+def test_a_generalized_gamma_sure_to_have_failed():
+    # lives of about 5, and one that entered at 60 and was found failed at
+    # 60.2: with sigma 0.002 its gamma variable is beyond a double (or, with
+    # Q below 0, rounds to 0)
+    x, c = [4.99, 5.0, 5.01], [0, 0, 1]
+    names = sp.GeneralizedGamma.parameter_names
+    given = [pt.dscalar(n) for n in names]
+    by = dict(zip(names, given))
+    without = log_likelihood(sp.GeneralizedGamma, x=x, c=c, **by)
+    late = log_likelihood(
+        sp.GeneralizedGamma,
+        x=[*x, 60.2],
+        c=[*c, -1],
+        tl=[-INF] * 3 + [60.0],
+        **by,
+    )
+    own = late - without
+    of = pytensor.function(given, [own, *pytensor.grad(own, given)])
+    for sigma in (0.01, 0.002):
+        for Q in (0.5, 0.05):
+            found = np.array(of(np.log(5.0), sigma, Q))
+            np.testing.assert_allclose(found, 0.0, atol=1e-9)
+        # S falls there as a power of the age, to 1 / (sigma abs(Q))
+        Q = -0.5
+        drop = -np.log(60.2 / 60.0) / (sigma * abs(Q))
+        odds = np.exp(drop) / -np.expm1(drop)
+        right = [
+            np.log(-np.expm1(drop)),
+            0.0,
+            odds * drop / sigma,
+            odds * drop / Q,
+        ]
+        found = np.array(of(np.log(5.0), sigma, Q))
+        np.testing.assert_allclose(found, right, rtol=1e-6, atol=1e-9)

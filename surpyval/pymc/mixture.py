@@ -23,6 +23,7 @@ from typing import Any
 
 import numpy as np
 
+from surpyval.pymc._exact import exact_rows
 from surpyval.pymc._given_window import (
     at_rows,
     given_window,
@@ -214,6 +215,25 @@ def _mixture_term(
     support = tuple(float(s) for s in dist.support)
     rows = len(data.c)
     log_w = pt.log(w)
+    if family.log_tails is not None:
+        parts = [
+            exact_rows(pt, family, support, data, [v[k] for v in theta])
+            for k in range(m)
+        ]
+        stacked = pt.stack(
+            [log_w[k] + own for k, (own, _) in enumerate(parts)]
+        )
+        total = pt.sum(
+            np.asarray(data.n, dtype=float) * pt.logsumexp(stacked, axis=0)
+        )
+        if parts[0][1] is None:
+            return total
+        stacked = pt.stack(
+            [log_w[k] + w_k for k, (_, w_k) in enumerate(parts)]
+        )
+        return total - pt.sum(
+            data.n_t.astype(float) * pt.logsumexp(stacked, axis=0)
+        )
     # The rows whose window has next to no chance under any component are
     # taken given it: the components' shares are those among the units that
     # reached the window (one whose chance rounds to 0 has none).
