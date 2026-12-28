@@ -82,7 +82,7 @@ it is still running (``c = 1``), and the hours at which it was greased.
     :hide-code:
     :hide-output:
 
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     assert round(df["c"].mean(), 2) == 0.36
     assert round(model.params[0]) == 2740 and round(model.params[2], 4) == 0.0036
     assert round(model.rate_share, 2) == 1.0
@@ -349,7 +349,8 @@ steps.
 - An item still running contributes :math:`S(v)`, one that failed between
   two inspections (``c = 2``) :math:`S(v_1) - S(v_2)`, and one that came
   under observation late (``tl``) is divided by :math:`S(v)` at its entry.
-  Give all its services since new, those before ``tl`` too.
+  Give all its services since new, those before ``tl`` too. One found
+  failed (``c = -1``) was alive then, so it failed between ``tl`` and ``x``.
 
 How it relates to the other models:
 

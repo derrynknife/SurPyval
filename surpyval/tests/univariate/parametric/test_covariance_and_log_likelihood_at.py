@@ -340,6 +340,8 @@ def test_a_curvature_taken_by_steps_is_said(monkeypatch):
     def no_hessian(fun):
         return lambda u, *args: np.full((len(u), len(u)), np.nan)
 
+    # (a direct fit has its covariance by a formula)
+    monkeypatch.setattr(mle, "_without_a_search", lambda model: None)
     monkeypatch.setattr(mle, "hessian", no_hessian)
     model = _quiet(sp.Weibull.fit, x, offset=False, fixed=None)
     with pytest.warns(UserWarning, match="taken by finite differences"):

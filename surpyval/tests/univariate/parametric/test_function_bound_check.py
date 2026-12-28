@@ -24,6 +24,7 @@ from surpyval._likelihood_ratio import check as after_search
 from surpyval.tests._helpers import fresh_conformance_fit
 from surpyval.univariate.parametric import _bound_check, _function_check
 from surpyval.univariate.regression._likelihood import model_log_window
+from surpyval.utils.no_maximum import fit_anyway
 
 X = np.array([2.9, 4.4, 5.8, 6.7, 8.1, 9.0, 10.4, 11.9, 13.6, 17.2])
 C = np.array([0, 0, 1, 0, 0, 0, 1, 0, 0, 1])
@@ -184,6 +185,7 @@ def test_an_offset_exponentials_short_bounds(
     "on, x, returned, reaches",
     [("quantile", 0.5, 14.8458, 15.2447), ("hf", 11.57, 0.16273, 0.16601)],
 )
+@fit_anyway()
 def test_an_offset_running_off_to_infinity(
     on, x, returned, reaches, monkeypatch
 ):
@@ -582,6 +584,7 @@ def test_it_uses_nothing_of_the_likelihood_ratio_searches():
 # -- the warnings that send a user here ---------------------------------------
 
 
+@pytest.mark.usefixtures("searched_for")
 @pytest.mark.parametrize("bound", ["two-sided", "upper"])
 @pytest.mark.parametrize(
     "fixture, ask, compare",
@@ -713,7 +716,8 @@ def test_a_regressions_window_below_the_smallest_number():
     # its probability of failing in the window it was seen in is out of a
     # double's range, and so is what its log would be taken of. The same
     # floor stood for that and for its probability of failing after 5.1,
-    # where it was last seen, and the two cancelled.
+    # where it was last seen, and the two cancelled. Their logs are taken
+    # with that of the ratio apart now, and the likelihood is right.
     x = np.array([3.1, 5.4, 2.2, 7.9, 4.6, 6.3, 3.8, 5.1])
     c = np.array([0, 0, 0, 0, 0, 0, 0, 1])
     z = np.array([0.4, -0.8, 1.1, -0.3, 0.9, -1.2, 0.2, 8.0])
@@ -739,17 +743,13 @@ def test_a_regressions_window_below_the_smallest_number():
 
     # (the rates leave the unit with z = -1.2 one of about 0.1)
     fitted = np.log(model.params[0]), model.params[1]
-    for at in (fitted, (-74.0, -60.0)):
+    for at in (fitted, (-74.0, -60.0), (-116.0, -95.0)):
         assert by_the_model(*at) == pytest.approx(exact(*at), abs=1e-9)
-    at = (-116.0, -95.0)
-    off = np.log(11.0 / 6.9)
-    assert exact(*at) - by_the_model(*at) == pytest.approx(off, abs=1e-9)
     refits = _bound_check._regression_problem(model, "coef_0")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        refits.fit(-60.0, None)
-        with pytest.raises(ValueError, match="has lost its digits"):
-            refits.fit(-95.0, None)
+        for beta in (-60.0, -95.0):
+            refits.fit(beta, None)
 
 
 def test_issue_2043_an_error_that_cannot_change_the_verdict(monkeypatch):
@@ -846,9 +846,17 @@ def test_issue_2043_the_error_of_a_regressions_windows():
         assert off(alpha) <= 1e-13 / alpha
         assert error(alpha) < 1e-10
     # A hazard ratio of exp(-800) leaves the windows of the rows with Z = 1
-    # no probability in a double, nor a log of one: not known
+    # no probability in a double. Its log was not known, and is now: that of
+    # the ratio and that of the cumulative hazard between the ends
     theta = np.array([5.0, 1.0, -800.0])
-    assert _function_check.rows_error(model.model, data, theta) == np.inf
+    # Z = 1, ranges 1 and 2 long and two known ages, in windows 8 long
+    known = np.log(1.0 / 8.0) + np.log(2.0 / 8.0) - 2 * np.log(8.0)
+    # Z = 0, at the ages 3, 6 and 4.5, with a rate of 1 / 5
+    known -= (2.0 + 5.0 + 3.5) / 5.0
+    known -= 3 * np.log(5.0 * -np.expm1(-8.0 / 5.0))
+    got = -model.model.neg_ll(data, *theta)
+    assert got == pytest.approx(known, abs=1e-10)
+    assert _function_check.rows_error(model.model, data, theta) < 1e-10
 
 
 # -- a likelihood with two peaks ----------------------------------------------
@@ -868,7 +876,9 @@ BY_THE_POWER_LAW = [
 
 
 def _expo_weibull(x):
-    with warnings.catch_warnings():
+    # (some of these samples are proven to have no maximum and refused: this
+    # is the fit that a bootstrap makes of them, by the power law)
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         return surv.ExpoWeibull.fit(x)
 

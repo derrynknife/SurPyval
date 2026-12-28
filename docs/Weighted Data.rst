@@ -423,7 +423,10 @@ cause :math:`k`'s cumulative incidence is
         \frac{dN_{ik}(t_j) - Y_i(t_j)\, h_{jk}}{r_j}
         + h_{jk}\, V_i(t_{j-1}) \right],
 
-and the variance is :math:`\sum_i n_i w_i^2 U_{ik}(t)^2`. Delayed
+and the variance is :math:`\sum_i n_i w_i^2 U_{ik}(t)^2`. From the first
+failure of a unit with more than half of the weight at risk on, or where a
+time leaves nobody at risk, such failures have the variance of their count
+instead, and the bounds are mostly wider than R's (see The formulas below). Delayed
 entry (``tl``) is taken, as without weights; Gray's test refuses weights (see
 below).
 
@@ -475,8 +478,8 @@ saying what to use instead:
   Wald ``cb`` refuses and ``cb(method='bootstrap')`` gives its bounds
   (above).
 - **Rank-based plotting positions** (Blom, median ranks, ...): a weighted
-  model's probability plot uses the weighted Kaplan-Meier, Nelson-Aalen,
-  Fleming-Harrington or Turnbull positions.
+  model's probability plot uses the weighted Fleming-Harrington (the default),
+  Kaplan-Meier, Nelson-Aalen or Turnbull positions.
 - **Methods other than maximum likelihood** (``how="MPP"``, ``"MOM"``,
   ``"MSE"``, ``"MPS"``).
 - The Cox model's residuals and ``diagnose()``, strata and
@@ -534,6 +537,28 @@ the deaths' mean weight, :math:`\sum_{l < m_k} a_k / (r_k - l a_k)`,
 :math:`a_k = d_k / m_k`, as R's ``ctype = 2`` does. The restricted mean's
 variance is the same jackknife of the area under the curve.
 
+A unit with more than half of the weight at risk makes most of
+:math:`d_k / r_k` by its own failure, so that its :math:`dN_i - d_k / r_k` is
+next to 0 whatever the data are, and the bounds from the influences alone
+would mostly be too narrow from there on: in simulations 95% bounds held the
+true value as little as 60% of the time. It happens at late ages, in most samples with
+uneven weights. Such a failure, and those at a time that leaves nobody at
+risk, are therefore left out of :math:`U_i` and have the variance of their
+count, that of a fit without weights with :math:`w_j^2` for each 1:
+
+.. math::
+
+    \frac{w_j^2}{r_k (r_k - d_k)} \;\text{(Kaplan-Meier, Greenwood's)},
+    \qquad \frac{w_j^2}{r_k^2} \;\text{(Nelson-Aalen)},
+
+and for Fleming-Harrington :math:`w_j^2` times the mean of
+:math:`(r_k - l a_k)^{-2}` over :math:`l < m_k` (:doc:`proofs/aalen_weights`).
+**R's** ``survfit(..., robust = TRUE)`` **has no such step**: the standard
+errors are the same up to the first such failure, and R's are mostly smaller
+from there on. The incidences of competing risks (above), the restricted mean,
+``quantile_cb``, ``cs_cb`` and ``sf_diff`` have the same step. It changes no
+estimate; where nobody is left at risk the Kaplan-Meier is exactly 0.
+
 A parametric or regression fit maximises the pseudo-likelihood
 :math:`\sum_i n_i w_i \ell_i(\theta)`. With :math:`H` the Hessian of its
 negative and :math:`s_i` the score of one unit of row :math:`i`, the robust
@@ -572,6 +597,18 @@ same coefficients and standard errors larger by
 :math:`\sqrt{n / (n - 1)}`, a finite-sample factor SurPyval, as R's
 ``survival``, does not apply.
 
+The bounds of a weighted Cox model's *curves* (``cb``, ``quantile_cb``, and the
+curves of ``direct_adjustment``) add up each unit's squared influence too, on the
+baseline and the coefficients together, so they do not depend on how the weights
+are scaled (:doc:`proofs/cox_weights`). R's ``survfit`` of a weighted ``coxph``
+gives other ones: its variance takes a weight for a count, and halves when all
+weights are doubled, but for the coefficients' part. In simulations with log-normal
+weights, whose logs had a standard deviation of 0.7, its 95% bounds held the true
+value 84% to 89% of the time at the median age, and these 93% to 96%; with one of 1
+and 200 units, 76% and 94%. Where one unit has more than half of the risk of all at
+risk, as at the last ages, its own residual says next to nothing, and its failure
+has the variance of its count.
+
 Aalen's additive hazards model with weights
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -602,7 +639,16 @@ influence, its martingale residuals mapped as the increments are:
     \widehat{Var}\, B(t) = \sum_i n_i \psi_i(t) \psi_i(t)^\top.
 
 This is R's ``timereg::aalen(..., weights = w, robust = 1)``
-(``robvar.cum``), checked to about :math:`10^{-15}`. Every bound of the
+(``robvar.cum``), checked to about :math:`10^{-15}`, up to the first failure
+of a unit that has more of a say in its own fitted hazard than all others at
+risk have together. That happens at late ages, in most samples. The residual
+of such a unit is next to 0 whatever the data are, and the bounds from the
+residuals alone would be far too narrow there: in simulations 95% bounds held
+the true value 70% of the time at the last age. So such a failure has the
+variance of its count instead, :math:`g_j g_j^\top` with
+:math:`g_j = (X^\top W X + P)^{-1} X_j w_j`, as in a fit without weights
+(:doc:`proofs/aalen_weights`). R has no such step, and its later variances are
+smaller. Every bound of the
 model (``cumulative_coefficients_cb``, ``summary`` and ``cb`` on ``sf``,
 ``ff`` and ``Hf``) takes it. With a penalty, :math:`P` is ``penalizer``
 times each covariate's weighted sum of squares about its weighted mean,

@@ -255,6 +255,7 @@ def test_an_offset_fit_is_told_the_likelihood_ratio_can_be_nan():
     assert np.isnan(_quiet(model.cb, [12.0], method="lr")).all()
 
 
+@fit_anyway()
 def test_an_offset_fit_with_no_maximum_is_told_to_fix_the_offset():
     x = 5.0 + 10.0 * np.random.default_rng(0).weibull(1.3, 30)
     model = _quiet(sp.Weibull.fit, x, offset=True)
@@ -453,7 +454,8 @@ SHARED = {"cb", "Hf", "quantile", "mean", "param"}
 @pytest.mark.parametrize("options, exact, other", [
     ({}, True, "lr"),
     ({"n": [2] + [1] * 11}, True, "lr"),
-    ({"w": np.linspace(0.5, 2.0, 12)}, False, "wald"),
+    # (no Wald bound: its ends are the first and the last failure, #2523)
+    ({"w": np.linspace(0.5, 2.0, 12)}, False, None),
     ({"fixed": {"a": 0.0}}, False, "lr"),
     ({"how": "MPP"}, False, None),
     ({"how": "MPS"}, False, None),
@@ -483,7 +485,7 @@ def test_a_uniforms_warning_names_what_it_takes(options, exact, other):
             # (an end of a fit with the other end fixed has no lower
             # likelihood-ratio bound past the data's own)
             assert all(np.isfinite(b).any() for b in followed.values())
-            if not named:
+            if not named and "how" in options:
                 assert "refit by maximum likelihood (how='MLE')" in text
     if other is None:
         refit = _quiet(sp.Uniform.fit, UNIFORM)

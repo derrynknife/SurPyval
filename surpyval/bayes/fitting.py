@@ -26,7 +26,9 @@ from surpyval.bayes.engines.grid import (
 from surpyval.bayes.engines.laplace import run_laplace
 from surpyval.bayes.likelihood import LogLikelihood, model_parameter_names
 from surpyval.bayes.prior import BoundPriors, PriorSpec, quantity_at
+from surpyval.univariate.parametric.fitters.direct_shape import by_a_search
 from surpyval.utils.no_maximum import AT_A_MAXIMUM
+from surpyval.utils.rows_as_read import known_to_have_failed, rows_as_read
 from surpyval.utils.surpyval_data import SurpyvalData, notation_as_data
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -56,11 +58,11 @@ def _offset_upper(data: SurpyvalData, zi: bool) -> float:
     upper end), as for ``fit(..., offset=True)``; with zero inflation,
     exact zeros and left-censoring times belong to the mass at 0."""
     x = np.asarray(data.x, dtype=float)
-    c = np.asarray(data.c)
-    upper = x[:, -1] if x.ndim == 2 else x
+    _, upper, c = rows_as_read(x, data.c, data.t)
     constrains = c != 1
     if zi:
-        constrains &= ~((c == 0) & (upper == 0)) & (c != -1)
+        found = np.asarray(data.c) == -1
+        constrains &= ~((c == 0) & (upper == 0)) & ~found
     if np.any(constrains):
         return float(np.min(upper[constrains]))
     everything = x[x != 0] if zi else x
@@ -229,7 +231,7 @@ def _fallback_start(
 
 
 def _has_failure_information(data: SurpyvalData) -> bool:
-    return bool(np.any(np.asarray(data.c) != 1))
+    return bool(np.any(known_to_have_failed(data.c, data.t)))
 
 
 def _mle_start(
@@ -247,7 +249,7 @@ def _mle_start(
     if not _has_failure_information(data) or dist.discrete:
         return None
     try:
-        with ignoring_warnings(), quiet_maximum_warnings():
+        with ignoring_warnings(), quiet_maximum_warnings(), by_a_search():
             with np.errstate(all="ignore"):
                 return dist._fit_from_surpyval_data(
                     data,

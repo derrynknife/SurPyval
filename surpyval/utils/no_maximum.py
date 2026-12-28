@@ -26,12 +26,16 @@ its own words.
 
 import contextlib
 import contextvars
+import functools
 import math
+import re
 import warnings
-from collections.abc import Iterable, Iterator
-from typing import Any
+from collections.abc import Callable, Iterable, Iterator
+from typing import Any, TypeVar, cast
 
 from surpyval.utils.warnings import caller_stacklevel
+
+F = TypeVar("F", bound=Callable[..., Any])
 
 #: The values of a fitted model's ``maximum``: whether the log-likelihood
 #: it reports is at a maximum (principles 12 and 13), and how that is
@@ -63,8 +67,12 @@ from surpyval.utils.warnings import caller_stacklevel
 #:   law, which the fit warns of (:func:`warn_local_maximum`).
 #: - ``"unverified"``: the search did not end at a point that passes the
 #:   checks, and the fit warned so (:func:`warn_unverified`).
-#: - ``"no finite maximum"``: the likelihood has none on these data, and
-#:   the fit warned so (:func:`warn_no_maximum`).
+#: - ``"no finite maximum"``: the search came to none, as a parameter runs
+#:   off to a limit of its range, and the fit warned so
+#:   (:func:`warn_no_maximum`). Where the model's ``maximum_exists`` is
+#:   ``False`` the likelihood has none on these data. Where it is ``None``
+#:   that is not known: the fit is at a limit, and whether other parameters
+#:   are better is not known. (Where it is ``True`` there is one, elsewhere.)
 #: - ``"not applicable"``: the parameters do not come from maximising a
 #:   likelihood.
 #:
@@ -104,6 +112,46 @@ AT_A_MAXIMUM = ("verified", "not proven", "local maximum")
 #: for ``"verified"``.
 PASSED_CHECKS = ("verified", "not proven")
 
+#: What a printout says of a fit that is ``"unverified"``: the warning raised
+#: at the fit is easy to miss, or filtered.
+UNVERIFIED_NOTE = (
+    "unverified -- not shown to be a maximum of the likelihood; "
+    "check the fit (see the warning raised by fit)"
+)
+
+#: What a printout says of a fit that has ``"no finite maximum"``, by the
+#: model's ``maximum_exists``.
+RAN_OFF_NOTES = {
+    False: (
+        "none finite -- a parameter runs off to a limit of its range; "
+        "the values are where the search stopped"
+    ),
+    None: (
+        "none found -- a parameter runs off to a limit of its range; "
+        "whether other parameters are better is not known; "
+        "the values are where the search stopped"
+    ),
+    True: (
+        "none found -- a parameter runs off to a limit of its range, but "
+        "there is a best answer elsewhere; "
+        "the values are where the search stopped"
+    ),
+}
+
+
+def maximum_line(model: Any) -> str:
+    """The line of the printout of ``model`` for a fit that is
+    ``"unverified"`` or has ``"no finite maximum"``, after a line break;
+    nothing for any other."""
+    state = getattr(model, "maximum", None)
+    if state == "unverified":
+        note = UNVERIFIED_NOTE
+    elif state == "no finite maximum":
+        note = RAN_OFF_NOTES[getattr(model, "maximum_exists", None)]
+    else:
+        return ""
+    return f"\nMaximum             : {note}"
+
 
 #: What is said of an answer that the checks at it take for a maximum,
 #: where the likelihood is concave and the proof of one fails.
@@ -131,6 +179,25 @@ def reached(passed: bool, proven: bool = False) -> str:
     return "not proven" if passed else "unverified"
 
 
+def likelihood_maximum(model: object) -> str:
+    """The ``maximum`` of a fitted ``model`` as a word about its likelihood:
+    ``"not applicable"`` for a fit by spacings, whose own can say that it has
+    the highest product of spacings. For code that asks what the likelihood
+    reached, such as that of a model fitted in parts.
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.utils.no_maximum import likelihood_maximum
+    >>> model = surv.Weibull.fit([4, 7, 9, 12, 15], how="MPS")
+    >>> model.maximum, likelihood_maximum(model)
+    ('verified', 'not applicable')
+    """
+    if getattr(model, "method", None) == "MPS":
+        return "not applicable"
+    return str(getattr(model, "maximum", "unknown"))
+
+
 def state_of_checks(model: object) -> str:
     """The ``maximum`` of a fitted ``model``, for code that asks what it is
     worth: ``"not proven"`` in place of the ``"local maximum"`` of a fit
@@ -149,7 +216,7 @@ def state_of_checks(model: object) -> str:
     >>> model.maximum, state_of_checks(model)
     ('local maximum', 'not proven')
     """
-    state = str(getattr(model, "maximum", "unknown"))
+    state = likelihood_maximum(model)
     if state == "local maximum" and getattr(model, "_no_highest_point", False):
         return "not proven"
     return state
@@ -185,7 +252,7 @@ def ordinary_maximum(model: object) -> bool:
     ('verified', 4.0, False)
     """
     return (
-        getattr(model, "maximum", None) in AT_A_MAXIMUM
+        likelihood_maximum(model) in AT_A_MAXIMUM
         and getattr(model, "held_at", None) is None
     )
 
@@ -264,7 +331,7 @@ def combined_gap(parts: Iterable[object]) -> "float | None":
     gaps = [
         getattr(part, "maximum_gap", None)
         for part in parts
-        if getattr(part, "maximum", "unknown") != "not applicable"
+        if likelihood_maximum(part) != "not applicable"
     ]
     known = [float(gap) for gap in gaps if gap is not None]
     return sum(known) if known and len(known) == len(gaps) else None
@@ -627,6 +694,97 @@ def no_maximum_said() -> "str | None":
     return _SAID.get()
 
 
+#: What a fit asks before it says that there is no finite maximum
+_ASK_FIRST: "contextvars.ContextVar[Callable[[], bool] | None]" = (
+    contextvars.ContextVar("surpyval_ask_first", default=None)
+)
+
+
+def ask_first(exists: Callable[[], bool]) -> None:
+    """Have :func:`warn_no_maximum` say nothing, for the rest of the fit it
+    is called in (:func:`asking_first`), where ``exists()`` is true: where
+    the likelihood is shown to have a highest value after all."""
+    _ASK_FIRST.set(exists)
+
+
+def asking_first(fit: F) -> F:
+    """A decorator of a fit that may call :func:`ask_first`: nothing asked
+    in it, or before it, is asked of another."""
+
+    @functools.wraps(fit)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        token = _ASK_FIRST.set(None)
+        try:
+            return fit(*args, **kwargs)
+        finally:
+            _ASK_FIRST.reset(token)
+
+    return cast(F, wrapper)
+
+
+#: What is known of a fit that stopped short of a best answer that is shown
+#: to exist, by whether another start ended higher
+STOPPED_SHORT = {
+    "unbeaten": "There is a best answer, but this fit ended at a limit of "
+    "the family, and no other start that was tried ended higher: the best "
+    "may be hardly better than the limit, or was not found",
+    "short": "There is a best answer, and this fit stopped short of it",
+}
+
+
+#: Whether it is shown that the data have no maximum, asked where a warning
+#: says so; ``None`` where the one that warns has seen to it.
+_SHOWN: contextvars.ContextVar["Callable[[], bool] | None"] = (
+    contextvars.ContextVar("surpyval_no_maximum_shown", default=None)
+)
+#: What a warning says besides, where it is not
+NOT_KNOWN = (
+    " The fit is no better than that limit, and whether these data have a "
+    "maximum is not known."
+)
+
+
+def said_of_none(text: str) -> "tuple[str, str] | None":
+    """What a warning by :func:`warn_no_maximum` begins with and goes on to
+    say, for a model that gives it as its own; ``None`` for another text.
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum import said_of_none
+    >>> said_of_none("No finite maximum found: theta runs away.")
+    ('No finite maximum found: ', 'theta runs away.')
+    >>> said_of_none("Something else.")
+    """
+    for start in ("No finite maximum: ", "No finite maximum found: "):
+        if text.startswith(start):
+            return start, text[len(start) :]
+    return None
+
+
+@contextlib.contextmanager
+def none_only_if(shown: "Callable[[], bool]") -> Iterator[None]:
+    """Inside the block :func:`warn_no_maximum` says that there is no maximum
+    only where ``shown()``; else that none was found, that the fit is no better
+    than its limit, and that whether there is one is not known.
+
+    Examples
+    --------
+    >>> import warnings
+    >>> from surpyval.utils.no_maximum import none_only_if, warn_no_maximum
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter("always")
+    ...     with none_only_if(lambda: False):
+    ...         warn_no_maximum("theta runs away", "It means nothing", "stop")
+    >>> str(caught[0].message)[:42]
+    'No finite maximum found: theta runs away. '
+    """
+    token = _SHOWN.set(shown)
+    try:
+        yield
+    finally:
+        _SHOWN.reset(token)
+
+
 def warn_no_maximum(what: str, consequence: str, advice: str) -> None:
     """Warn that a fit's likelihood has no finite maximum.
 
@@ -659,13 +817,89 @@ def warn_no_maximum(what: str, consequence: str, advice: str) -> None:
     No finite maximum: theta runs away. theta means nothing; stop.
     """
     _SAID.set(advice)
-    if _QUIET.get():
+    exists = _ASK_FIRST.get()
+    if _QUIET.get() or (exists is not None and exists()):
         return
+    shown = _SHOWN.get()
+    found, but = (
+        ("", "") if shown is None or shown() else (" found", NOT_KNOWN)
+    )
     warnings.warn(
-        f"No finite maximum: {what}. {consequence}; {advice}.",
+        f"No finite maximum{found}: {what}.{but} {consequence}; {advice}.",
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
+
+
+def reason_of(said: str) -> str:
+    """The reason alone in what is said of data, or of a fit, without a
+    maximum: not what it leads with, nor its advice.
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum import reason_of
+    >>> reason_of("It has no maximum on this data: all failed at 1. Stop.")
+    'all failed at 1'
+    """
+    said = said.partition("on this data: ")[2] or said
+    said = (said_of_none(said) or ("", said))[1]
+    return re.split(r"\.\s+(?=[A-Z])", said)[0].rstrip(".")
+
+
+def warn_as_of_ours(
+    ours: str, known: str, name: str, what: str = "distribution"
+) -> None:
+    """Warn of a fit by a class of the user's own, ``name``, of what is
+    ``known`` of SurPyval's behind it, ``ours``, on the data. A proof is
+    about ours alone, so nothing is claimed of theirs, and the fit is made.
+    Nothing is given inside :func:`quiet_maximum_warnings`."""
+    if _QUIET.get():
+        return
+    warnings.warn(
+        f"With SurPyval's {ours} {known}. Whether {name}, a {what} of your "
+        "own, has a maximum is not known; the reported parameters may mean "
+        "nothing.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
+#: Where the texts of :func:`warn_local_maximum` are noted, for a caller that
+#: holds the fits' warnings back; ``None`` where nobody asked.
+_LOCAL_NOTED: contextvars.ContextVar["list[str] | None"] = (
+    contextvars.ContextVar("surpyval_local_maximum_noted", default=None)
+)
+
+
+@contextlib.contextmanager
+def noting_local_maxima() -> Iterator[list[str]]:
+    """Inside the block, the texts of :func:`warn_local_maximum`, in the list
+    it gives: which of the fits at a ``"local maximum"`` say that a better fit
+    is known, whatever is done with their warnings. Fits that are told to
+    keep still (:func:`quiet_maximum_warnings`: the refits of distributions
+    and of their regressions) say nothing here either. (For an additive hazards
+    fit, one with an offset or a mixture it is the usual estimate, and they
+    say nothing.)
+
+    Examples
+    --------
+    >>> import warnings
+    >>> from surpyval.utils.no_maximum import (
+    ...     noting_local_maxima,
+    ...     warn_local_maximum,
+    ... )
+    >>> with noting_local_maxima() as noted, warnings.catch_warnings():
+    ...     warnings.simplefilter("ignore")
+    ...     warn_local_maximum("the limit fits better", "Mind it", "look")
+    >>> noted
+    ['A local maximum: the limit fits better. Mind it; look.']
+    """
+    noted: list[str] = []
+    token = _LOCAL_NOTED.set(noted)
+    try:
+        yield noted
+    finally:
+        _LOCAL_NOTED.reset(token)
 
 
 def warn_local_maximum(what: str, consequence: str, advice: str) -> None:
@@ -697,8 +931,12 @@ def warn_local_maximum(what: str, consequence: str, advice: str) -> None:
     """
     if _QUIET.get():
         return
+    text = f"A local maximum: {what}. {consequence}; {advice}."
+    noted = _LOCAL_NOTED.get()
+    if noted is not None:
+        noted.append(text)
     warnings.warn(
-        f"A local maximum: {what}. {consequence}; {advice}.",
+        text,
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
@@ -793,6 +1031,9 @@ class NoFiniteMaximumError(ValueError):
     catches it; a bootstrap tells such a resample from a refit that
     failed for another reason by it.
 
+    "Proof Record" in the documentation says, for each model, what the data
+    need for there to be a maximum.
+
     Examples
     --------
     >>> import surpyval as sp
@@ -867,12 +1108,18 @@ def no_maximum_refusal(
     return f"The {name} likelihood {wrong} on this data: {why}. {advice}."
 
 
+def _fix(spread: str) -> str:
+    """How to hold ``spread``, a parameter or two ("beta and mu")."""
+    held = ", ".join(f"'{name}': ..." for name in spread.split(" and "))
+    return f"fix {spread} with `fixed={{{held}}}`"
+
+
 def one_time_refusal(
     name: str, when: str, spread: str, of: str = "every observation"
 ) -> str:
     """The refusal of data that one failure time ``when`` explains
-    ("100", "any time after 150"). ``spread`` is the parameter to fix, and
-    ``of`` says which rows the time explains."""
+    ("100", "any time after 150"). ``spread`` is the parameter to fix, or
+    two ("beta and mu"), and ``of`` says which rows the time explains."""
     return no_maximum_refusal(
         name,
         f"a single failure time ({when}) is consistent with {of}, "
@@ -880,7 +1127,7 @@ def one_time_refusal(
         "explains the data ever better, and the fit would run off to a "
         "degenerate spike",
         "Provide observations that disagree about when the failures "
-        f"happened, or fix {spread} with `fixed={{'{spread}': ...}}`",
+        f"happened, or {_fix(spread)}",
     )
 
 
@@ -908,7 +1155,7 @@ def touching_refusal(
         name,
         why + f", and no {name} reaches that limit",
         "Provide observations that disagree about when the failures "
-        f"happened, or fix {spread} with `fixed={{'{spread}': ...}}`",
+        f"happened, or {_fix(spread)}",
     )
 
 
@@ -934,8 +1181,7 @@ def one_age_refusal(
         f"every unit was only seen to have failed by {at:g} or to have "
         f"lasted past it, so every {name} with a chance of failure of "
         f"{share:.3g} by {at:g}{seen} fits equally well",
-        "Provide observations at a second age, or fix "
-        f"{spread} with `fixed={{'{spread}': ...}}`",
+        f"Provide observations at a second age, or {_fix(spread)}",
         # (the highest value is reached, by a whole curve of parameters)
         "has no single best answer",
     )
@@ -1005,10 +1251,11 @@ def zeros_alone_refusal(name: str) -> str:
 
 
 #: The share of a bootstrap's refits that may stop at an unverified
-#: maximum or on the boundary of the model's support, or fail for a reason
-#: other than the data, before the bounds warn: a few in a thousand are
-#: expected of small samples. A refit with no finite maximum is always
-#: reported (:func:`warn_bootstrap_refits`).
+#: maximum, at a peak that is not the highest point or on the boundary of the
+#: model's support, or fail for a reason other than the data, before the
+#: bounds warn: a few in a thousand are expected of small samples. A refit
+#: with no finite maximum is always reported
+#: (:func:`warn_bootstrap_refits`).
 FAILED_SHARE = 0.02
 
 #: The share of a bootstrap's refits that failed and were left out above
@@ -1039,6 +1286,11 @@ class BootstrapRefitWarning(UserWarning):
     held : int
         Refits at a maximum on the boundary of the model's support
         (:func:`ordinary_maximum`), kept.
+    local : int
+        Refits at an ordinary peak that is not the highest point of the
+        likelihood, of the models whose refits say so
+        (:func:`noting_local_maxima`: not distributions and their
+        regressions), kept.
 
     Examples
     --------
@@ -1064,6 +1316,7 @@ class BootstrapRefitWarning(UserWarning):
         unverified: int = 0,
         failed: int = 0,
         held: int = 0,
+        local: int = 0,
     ) -> None:
         super().__init__(message)
         self.n_boot = n_boot
@@ -1072,6 +1325,7 @@ class BootstrapRefitWarning(UserWarning):
         self.unverified = unverified
         self.failed = failed
         self.held = held
+        self.local = local
 
 
 def _plural(count: int, one: str, many: str) -> str:
@@ -1130,6 +1384,7 @@ def warn_bootstrap_refits(
     causes: dict | None = None,
     at_limit: bool | int = False,
     held: int = 0,
+    local: int = 0,
 ) -> None:
     """One :class:`BootstrapRefitWarning` for the refits of a bootstrap
     that reached no verified maximum of the likelihood: always where any
@@ -1139,10 +1394,10 @@ def warn_bootstrap_refits(
     ``at_limit`` the count of those; ``no_estimate`` left out),
     and where more than :data:`FAILED_SHARE` of the ``n_boot`` stopped
     at an unverified maximum, are at one on the boundary of the model's
-    support or failed for another reason (``unverified`` and ``held``, kept;
-    ``failed``, left out, each for one of ``causes``: the exception and
-    its message, with its count, as
-    :func:`describe_causes` says them). ``what`` names
+    support or at a peak that is not the highest point, or failed for another
+    reason (``unverified``, ``held`` and ``local``, kept; ``failed``, left
+    out, each for one of ``causes``: the exception and its message, with its
+    count, as :func:`describe_causes` says them). ``what`` names
     what the refits make (the bounds, the refits' spread, the p-values)
     and ``advice`` what to do. Where more than :data:`SELECTED_SHARE`
     failed, the warning says that the rest are a selection.
@@ -1157,7 +1412,7 @@ def warn_bootstrap_refits(
     >>> caught
     []
     """
-    bad = no_maximum + no_estimate + unverified + failed + held
+    bad = no_maximum + no_estimate + unverified + failed + held + local
     if not (no_maximum or no_estimate) and bad <= FAILED_SHARE * n_boot:
         return
     if failed > SELECTED_SHARE * n_boot:
@@ -1195,6 +1450,11 @@ def warn_bootstrap_refits(
         )
     if unverified:
         parts.append(f"{unverified} at an unverified maximum, kept")
+    if local:
+        parts.append(
+            f"{local} at an ordinary peak that is not the highest point of "
+            "the likelihood, kept"
+        )
     if held:
         parts.append(
             f"{held} at a maximum on the boundary of the model's support "
@@ -1218,6 +1478,7 @@ def warn_bootstrap_refits(
             unverified=unverified,
             failed=failed,
             held=held,
+            local=local,
         ),
         stacklevel=caller_stacklevel(),
     )

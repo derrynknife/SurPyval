@@ -205,9 +205,19 @@ def weighted_aalen_johansen(
     :math:`tl_i < t_j`, to its exit, :math:`t_j \le x_i`), :math:`dN_{ik}`
     is 1 at its failure from cause :math:`k`, and :math:`V_i` is the unit's
     influence on the log of the all-cause Kaplan-Meier survival
-    (``_weighted.WeightedLadder``). This is R's ``survfit(Surv(x,
-    factor(e)) ~ 1, weights = w)$std.err`` squared, and with entry times
-    that of ``survfit(Surv(tl, x, factor(e)) ~ 1, weights = w)``.
+    (``_weighted.WeightedLadder``). A failure from cause :math:`e` of a unit
+    with more than half of the weight at risk, or that leaves nobody at
+    risk, is left out of :math:`U` and adds the variance of its count,
+
+    .. math::
+        w_i^2 \hat{S}(t_{j-1})^2 / r_j^2 \left[ 1\{e = k\} -
+        (\hat{F}_k(t) - \hat{F}_k(t_j)) / \hat{S}(t_j) \right]^2 ,
+
+    as in a fit without weights: what :math:`U` has of it is next to 0
+    whatever the data are. Before the first such failure this is R's
+    ``survfit(Surv(x, factor(e)) ~ 1, weights = w)$std.err`` squared, and
+    with entry times that of ``survfit(Surv(tl, x, factor(e)) ~ 1, weights =
+    w)``; from there on R, which has no such step, mostly gives less.
 
     Parameters
     ----------
@@ -268,9 +278,16 @@ def weighted_aalen_johansen(
     died = c == 0
     d_e = np.zeros((n_causes, m))
     np.add.at(d_e, (cause[died], ladder.exit[died]), (n * w)[died])
+    # The deaths that are not set aside (``_weighted``): d_e itself where
+    # none is
+    own = died & ~ladder.aside
+    d_own = np.zeros((n_causes, m))
+    np.add.at(d_own, (cause[own], ladder.exit[own]), (n * w)[own])
     with np.errstate(divide="ignore", invalid="ignore"):
         S = np.cumprod(np.where(d > 0, 1.0 - d / r, 1.0))
         h_e = np.where(d_e > 0, d_e / r, 0.0)
+        h_own = np.where(d_own > 0, d_own / r, 0.0)
+    S[np.cumsum(ladder.last) > 0] = 0.0
     S_prev = survival_before(S)
     alive = S_prev > 0
     var = np.zeros((n_causes, m))
@@ -281,12 +298,24 @@ def weighted_aalen_johansen(
         e = ladder.exit[rows][:, None]
         # At risk from the first time after its entry to its exit.
         at_risk = (cols >= ladder.entry[rows][:, None]) & (cols <= e)
-        failed = died[rows][:, None] & (cols == e)
+        failed = own[rows][:, None] & (cols == e)
         for k in range(n_causes):
             jumps = failed & (cause[rows][:, None] == k)
             with np.errstate(all="ignore"):
-                term = (jumps - at_risk * h_e[k]) / r + h_e[k] * V_prev
+                term = (jumps - at_risk * h_own[k]) / r + h_e[k] * V_prev
                 term = np.where(alive, S_prev * term, 0.0)
             U = np.cumsum(term, axis=1)
             var[k] += np.sum(factor[rows][:, None] * U**2, axis=0)
+    aside = np.flatnonzero(ladder.aside & alive[ladder.exit])
+    if aside.size:
+        F = np.cumsum(np.where(alive, S_prev * h_e, 0.0), axis=1)
+        for i in aside:
+            # What its count moves: its own cause's incidence at once, and
+            # every cause's afterwards, as fewer survive it.
+            j = ladder.exit[i]
+            moved = np.zeros((n_causes, m - j))
+            if S[j] > 0:
+                moved -= (F[:, j:] - F[:, [j]]) / S[j]
+            moved[cause[i]] += 1.0
+            var[:, j:] += factor[i] * (S_prev[j] * moved / r[j]) ** 2
     return xs, r, d, d_e, var

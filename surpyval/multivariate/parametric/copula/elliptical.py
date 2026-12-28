@@ -13,10 +13,12 @@ the integral of the h-function, evaluated by tanh-sinh quadrature (see
 """
 
 import functools
+from collections.abc import Callable
 from typing import Any
 
 import numpy as onp
 import numpy.typing as npt
+from scipy.optimize import minimize
 from scipy.special import (
     log_ndtr,
     ndtr,
@@ -286,6 +288,9 @@ def _warn_if_rho_at_bound(
     nll_edge = copula.neg_ll(edge, dims, data.n)
     nll_independent = copula.neg_ll(independent, dims, data.n)
     if not nll_edge <= nll < nll_independent:
+        return False
+    if copula._has_a_highest_point(dims, data.n, theta):
+        # (it is closer to the bound than the doubles tell apart)
         return False
     bound, kind, relation = (
         ("1", "comonotone", "increasing")
@@ -790,6 +795,62 @@ class StudentTCopula(_AnyAxes):
 
     def _run_off(self, params: Any) -> npt.NDArray:
         return onp.array([False, float(params[1]) > _NU_RUN_OFF])
+
+    def _other_tops(
+        self, theta: npt.NDArray, natural: Callable[..., float]
+    ) -> list:
+        """One likelier peak than ``theta``, from a look along ``nu`` at its
+        ``rho`` and, where it ran off, at half of it (the likelihood can
+        have a peak at a small ``nu`` with a weaker ``rho``, and rise again
+        towards the Gaussian copula); empty where there is none. A search
+        from the likeliest place is made where that is likelier than
+        ``theta``, or where ``theta`` ran off and the place is on a peak of
+        its own."""
+        if len(self.bounds) != 2:
+            return []
+
+        def lost(phi: npt.NDArray) -> float:
+            with onp.errstate(all="ignore"):
+                at = onp.array([onp.tanh(phi[0]), onp.exp(phi[1])])
+                found = natural(at) if abs(at[0]) < 1 else onp.inf
+            return found if onp.isfinite(found) else onp.inf
+
+        rho = float(onp.clip(theta[0], -0.99, 0.99))
+        nus = onp.log([0.3, 0.8, 2.0, 5.0, 12.0, 40.0])
+        ran = float(theta[1]) > _NU_RUN_OFF
+        rows = onp.arctanh([rho, 0.5 * rho] if ran else [rho])
+        values = onp.array(
+            [[lost(onp.array([r, v])) for v in nus] for r in rows]
+        )
+        with onp.errstate(all="ignore"):
+            here = natural(onp.asarray(theta, dtype=float))
+        if not onp.isfinite(here):
+            return []
+        inner = values[:, 1:-1]
+        peak = (inner < values[:, :-2]) & (inner < values[:, 2:])
+        # (at half of a rho the likelihood can rise and fall with nu on the
+        # side of the run-off itself: the rho has to be the better one too)
+        peak = peak & (inner <= onp.min(inner, axis=0))
+        tried = peak if ran else peak & (inner < here)
+        if not tried.any():
+            return []
+        r, v = onp.unravel_index(
+            int(onp.argmin(onp.where(tried, inner, onp.inf))), inner.shape
+        )
+        # (roughly first: most peaks beside a run-off are lower than it)
+        found = minimize(
+            lost,
+            onp.array([rows[r], nus[v + 1]]),
+            method="Nelder-Mead",
+            options={"xatol": 0.05, "fatol": 1e-3},
+        )
+        if found.fun > here + 0.01:
+            return []
+        found = minimize(lost, found.x, method="Nelder-Mead")
+        nu = float(onp.exp(found.x[1]))
+        if nu > _NU_RUN_OFF or not found.fun < here - 1e-9 * max(1, abs(here)):
+            return []
+        return [onp.array([float(onp.tanh(found.x[0])), nu])]
 
     @staticmethod
     def _args(u: Any, v: Any, rho: Any, nu: Any) -> tuple:

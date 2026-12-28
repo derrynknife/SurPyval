@@ -126,7 +126,7 @@ _NO_LR = (
 _METHOD_NAMES = {"peng-huang": "Peng-Huang", "portnoy": "Portnoy"}
 
 
-def _grid(step: float) -> npt.NDArray:
+def level_grid(step: float) -> npt.NDArray:
     """The levels ``step, 2 step, ...`` below 1."""
     count = int(np.floor((1.0 - _TAU_TOL) / step))
     return np.round(np.arange(1, count + 1) * step, 12)
@@ -206,8 +206,9 @@ def _percentile(
             hi = bootstrap_quantile(draws, 1.0 - alpha_ci / 2.0, nan_skip=True)
             out = np.stack([lo, hi], axis=-1)
     out = np.array(out, dtype=float)
-    if draws.shape[0] == 0:
-        return out
+    if draws.shape[0] < 2:
+        # (a single refit has no spread to read)
+        return np.full(out.shape, np.nan)
     # (a column no refit is asked for has no estimate: the rule leaves it)
     estimate = None if rule is None else np.where(rule, 0.0, np.nan)
     warn_end_refits(draws, alpha_ci, bound, nan_skip=True)
@@ -298,6 +299,8 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
     array([21.4, 29.5])
     """
 
+    _optimises = "estimating equations"
+
     #: The name a refusal of a bound gives this model: the fitter that
     #: returns it (#1693), as ``KaplanMeier`` for a ``NonParametric``.
     _bound_label = "QuantileRegression"
@@ -325,9 +328,11 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
     maximum: str = "not applicable"
     #: The process the predictions read.
     _process: _Process
-    #: The bootstrap refits, ``((n_boot, seed), upto, refits)``, kept for a
-    #: repeat call with the same integer seed; not pickled.
+    #: The bootstrap refits, ``((n_boot, seed), upto, refits, drawn)``, kept
+    #: for a repeat call with the same integer seed; not pickled.
     _boot: tuple | None = None
+    #: Whether the refits last asked for were all of one resample
+    _of_one: bool = False
     #: The fitted ``(Y, delta, Z, n)`` -- log times, event flags (1 for an
     #: event), covariates and counts -- for the bootstrap.
     _data: tuple | None
@@ -359,6 +364,7 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         # The bootstrap refits are rebuilt where a bound is asked for again.
         state = dict(self.__dict__)
         state.pop("_boot", None)
+        state.pop("_of_one", None)
         return state
 
     # -- coefficients -------------------------------------------------------
@@ -554,11 +560,12 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
                 and self._boot[0] == key
                 and self._boot[1] >= upto
             ):
+                self._of_one = self._boot[3].say_of_one()
                 return self._boot[2]
         Y, delta, Z, n = data
         p = Z.shape[1]
         kept = np.flatnonzero(~np.isin(np.arange(p), self.aliased))
-        grid = _grid(self.step)
+        grid = level_grid(self.step)
         grid = grid[grid <= upto + _TAU_TOL]
 
         def refit(resample: Resample) -> _Process:
@@ -581,19 +588,27 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         for k, fit in zip(fits.index, fits.fits):
             out[k] = fit
         if key is not None:
-            self._boot = (key, upto, out)
+            self._boot = (key, upto, out, fits)
+        self._of_one = fits.say_of_one()
         return out
 
-    @staticmethod
-    def _warn_left_out(left_out: int, n_boot: int, what: str) -> None:
-        if left_out:
+    def _warn_left_out(self, left_out: int, n_boot: int, what: str) -> None:
+        # (of refits that are all of one resample it is said already)
+        if left_out and not self._of_one:
+            others = n_boot - left_out
             warnings.warn(
                 "{} of {} bootstrap resamples could not estimate {} (a "
                 "covariate constant in the resample, or too few events to "
-                "reach the level) and were left out; the bounds are from "
-                "the other {}. Use more data or a lower level for bounds "
-                "from every resample.".format(
-                    left_out, n_boot, what, n_boot - left_out
+                "reach the level) and were left out; {}. Use more data or a "
+                "lower level for bounds from every resample.".format(
+                    left_out,
+                    n_boot,
+                    what,
+                    (
+                        "the other one has no spread, so the bounds are nan"
+                        if others == 1
+                        else f"the bounds are from the other {others}"
+                    ),
                 ),
                 stacklevel=caller_stacklevel(),
             )
@@ -1239,7 +1254,7 @@ class QuantileRegression_(FitterRepr):
             )
         kept = np.setdiff1d(np.arange(p), aliased)
         taus, intercepts, slopes = fit_process(
-            Y, delta, Z_a[:, kept], n_a, _grid(step), method
+            Y, delta, Z_a[:, kept], n_a, level_grid(step), method
         )
         if taus.size == 0:
             raise ValueError(

@@ -63,6 +63,7 @@ from ._ends import (
     limit_of,
     warn_small_shapes,
 )
+from ._exists import refuse_noise_free
 from ._likelihood import (
     LINKS,
     MAX_VARYING,
@@ -616,7 +617,9 @@ class JointPHFitter(FitterRepr):
         under observation late (``left_truncation``) or be in the data
         only because they failed by an age (``right_truncation``): the
         likelihood is then that of an item that reached its entry age and
-        failed by its right truncation, over the population's paths. A
+        failed by its right truncation, over the population's paths. (An
+        item still running at ``x`` with a right truncation ``tr`` failed
+        between the two: it is read as the interval ``(x, tr]``.) A
         covariate the data cannot determine (a constant, or a combination
         of others) is aliased: its coefficients are ``nan``, with one
         warning.
@@ -1767,10 +1770,13 @@ def _lifetimes(records: list) -> tuple:
     (the lower end of an interval: a left censored item's entry age, else
     0), the event flag, the upper end of an interval (``inf`` for
     none), the entry age (0 for none) and the right truncation (``inf``
-    for none)."""
+    for none). An item still running with a right truncation is in the
+    data because it failed by then: between the two ages, an interval
+    whose upper end is the truncation."""
     T, d, U, L, Rt = [], [], [], [], []
     for r in records:
         entry = 0.0 if r.left_truncation is None else r.left_truncation
+        end = np.inf if r.right_truncation is None else r.right_truncation
         if r.outcome == "interval_censored":
             T.append(float(r.value[0]))
             U.append(float(r.value[1]))
@@ -1780,10 +1786,10 @@ def _lifetimes(records: list) -> tuple:
             U.append(float(r.value))
         else:
             T.append(float(r.value))
-            U.append(np.inf)
+            U.append(end if r.outcome == "right_censored" else np.inf)
         d.append(r.outcome == "observed")
         L.append(entry)
-        Rt.append(np.inf if r.right_truncation is None else r.right_truncation)
+        Rt.append(end)
     return (
         np.array(T, dtype=float),
         np.array(d, dtype=float),
@@ -2135,9 +2141,10 @@ def _refuse_no_maximum(
     whatever the path is, and the readings do not depend on it. So a
     direction that leaves every item that failed at a known age still, and
     moves none still running up, never lowers the integral over the paths
-    either. That does not carry over to an item that entered late, or known
-    of only because it failed: its likelihood is a ratio of two such
-    integrals. Nothing is said of data with one."""
+    either; nor the likelihood given one predicted path an item, that of
+    stage two of a two-stage fit. That does not carry over to an item that
+    entered late, or known of only because it failed: its likelihood is a
+    ratio of two such integrals. Nothing is said of data with one."""
     if np.any(arrays.L > 0) or np.any(np.isfinite(arrays.Rt)):
         return
     exact, between = arrays.d > 0, np.isfinite(arrays.U)
@@ -2163,7 +2170,7 @@ def _refuse_no_maximum(
 
 
 def _refuse_exact_ages(
-    arrays: JointArrays, Z: npt.NDArray, causes: list | None
+    arrays: JointArrays, Z: npt.NDArray, causes: list | None, how: str
 ) -> None:
     """Refuse items whose failure ages the hazard covariates ``Z`` and one
     Weibull law reproduce exactly, no item still running past its own.
@@ -2174,7 +2181,11 @@ def _refuse_exact_ages(
     has the joint one. (An item's chance of being in the data only divides
     its likelihood by something below 1.) With ``causes``, whose laws have
     nothing in common, one of them is enough: an item that failed by another
-    mode, or by one not known, is one still running to it."""
+    mode, or by one not known, is one still running to it.
+
+    The lifetimes' own likelihood given the predicted paths, which stage two
+    of a two-stage fit (``how``) maximises, has none for the same reason."""
+    whose = "joint" if how == "MLE" else "lifetimes'"
     exact, between = arrays.d > 0, np.isfinite(arrays.U)
     for k, cause in enumerate([None] if causes is None else causes):
         own = np.ones(len(exact), bool) if causes is None else arrays.e == k
@@ -2190,7 +2201,7 @@ def _refuse_exact_ages(
         raise NoFiniteMaximumError(
             f"No finite maximum: {them} Weibull law reproduce"
             f"{'' if Z.shape[1] else 's'} every failure age exactly, so the "
-            f"joint likelihood keeps increasing as {beta} grows without "
+            f"{whose} likelihood keeps increasing as {beta} grows without "
             "bound, whatever the readings say. Give more failures at "
             "different ages"
             + (
@@ -2209,6 +2220,7 @@ def _refuse(
     names: list[str],
     causes: list | None,
     shared: Any,
+    how: str,
 ) -> None:
     """Refuse items proven to leave the likelihood without a maximum
     (:func:`_refuse_no_maximum`, :func:`_refuse_exact_ages`), the
@@ -2221,7 +2233,7 @@ def _refuse(
         arrays, Z[:, moving], [names[j] for j in moving], causes
     )
     if not shared:
-        _refuse_exact_ages(arrays, Z[:, hazard], causes)
+        _refuse_exact_ages(arrays, Z[:, hazard], causes, how)
 
 
 def _refuse_shared_names(
@@ -2412,7 +2424,8 @@ def _fit(
         n_markers=len(markers) if several else 1,
     )
     if refusal_wanted():
-        _refuse(arrays, Z, layout, kept_names, cause_names, shared)
+        refuse_noise_free(arrays, Z, layout, path_model, how)
+        _refuse(arrays, Z, layout, kept_names, cause_names, shared, how)
     path: Any
     if several:
         path = MarkerPaths(

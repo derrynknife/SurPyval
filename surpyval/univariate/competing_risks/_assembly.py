@@ -40,6 +40,8 @@ from scipy.special import ndtri
 from surpyval.utils.linalg import bound_signs, warn_wald_undefined
 from surpyval.utils.warnings import caller_stacklevel
 
+from ._early_ages import EarlyAges
+
 
 def incidence_on_probability_scale(
     upper: npt.NDArray,
@@ -48,6 +50,7 @@ def incidence_on_probability_scale(
     ends: Sequence[float] | None = None,
     kinks: Any = None,
     times: Any = None,
+    early: EarlyAges | None = None,
 ) -> npt.NDArray:
     r"""
     The cumulative incidence of one cause at several points at once,
@@ -58,9 +61,11 @@ def incidence_on_probability_scale(
         \qquad g(p) = \prod_{j \neq k} S_j\left(F_k^{-1}(p)\right),
 
     the integral of :math:`h_k S` over time after the substitution
-    :math:`p = F_k(t)` (Kalbfleisch & Prentice 2002, section 8.2), by an
-    adaptive quadrature linear in :math:`p` for each point, to a relative
-    accuracy of about :math:`10^{-11}`. The range is split at the known
+    :math:`p = F_k(t)` (Kalbfleisch & Prentice 2002, section 8.2): where
+    :math:`g` is smooth by a fixed rule that is checked against a second one
+    (:func:`_in_one_look`), else by an adaptive quadrature linear in
+    :math:`p` for each point, to a relative accuracy of about
+    :math:`10^{-11}`. The range is split at the known
     points where :math:`g` jumps or kinks (``kinks``), as QUADPACK's
     breakpoints (Piessens et al. 1983). In each piece the lowest and
     highest subintervals the rule settles on hold everything between the
@@ -113,6 +118,9 @@ def incidence_on_probability_scale(
     times : array, optional
         The time of each point, which a warning names (else its
         :math:`F_k`).
+    early : EarlyAges, optional
+        The integrand where the cause's first failures come at ages too small
+        for a number (``_early_ages``), for the points it matters for.
 
     Returns
     -------
@@ -143,7 +151,9 @@ def incidence_on_probability_scale(
     >>> np.allclose(cif, -np.expm1(-3 * t) / 3, rtol=1e-12)
     True
     """
-    out, failed = incidence_with_failures(upper, quantile, others, ends, kinks)
+    out, failed = incidence_with_failures(
+        upper, quantile, others, ends, kinks, early
+    )
     warn_unsettled_incidence(failed, upper if times is None else times)
     return out
 
@@ -252,6 +262,7 @@ def incidence_with_failures(
     others: Sequence[Callable[[npt.NDArray], npt.ArrayLike]],
     ends: Sequence[float] | None = None,
     kinks: Any = None,
+    early: EarlyAges | None = None,
 ) -> tuple[npt.NDArray, npt.NDArray]:
     """:func:`incidence_on_probability_scale` without its warning: the
     incidence at each point, and whether each point's integral stopped
@@ -285,11 +296,20 @@ def incidence_with_failures(
     # The points a chunk at a time: each is integrated on its own, so the
     # chunks change no value, and they bound the memory of one integrand
     # call (every node of every point's step at once).
-    for start in range(0, n, _CHUNK):
-        part = slice(start, start + _CHUNK)
-        out[part], failed[part] = _incidence_points(
-            upper[part], survivals, known[part]
-        )
+    if early is None:
+        groups = [(np.arange(n), survivals)]
+    else:
+        needed = early.matters(upper)
+        groups = [
+            (np.flatnonzero(~needed), survivals),
+            (np.flatnonzero(needed), early),
+        ]
+    for points, integrand in groups:
+        for start in range(0, points.size, _CHUNK):
+            part = points[start : start + _CHUNK]
+            out[part], failed[part] = _incidence_points(
+                upper[part], integrand, known[part]
+            )
     return out, failed
 
 
@@ -598,6 +618,27 @@ def warn_unsettled_incidence(failed: npt.NDArray, at: Any) -> None:
 _CHUNK = 256
 
 
+def _double_exponential(step: float, far: float) -> tuple[Any, Any]:
+    """The shares of F_k that the double exponential rule looks at with
+    ``step`` between its nodes, out to ``far``, and their weights."""
+    count = int(far / step)
+    t = np.pi * np.sinh(step * np.arange(-count, count + 1.0))
+    at = 1.0 / (1.0 + np.exp(-t))
+    return at, step * np.hypot(t, np.pi) * at / (1.0 + np.exp(t))
+
+
+#: The two rules of :func:`_in_one_look`, one below the other: the one whose
+#: sum is taken, and one with other nodes that it is held against.
+_LOOKS = [_double_exponential(1 / 16, 3.4), _double_exponential(0.0699, 3.4)]
+_LOOK_AT = np.concatenate([at for at, _ in _LOOKS])
+_LOOK_FIRST = _LOOKS[0][0].size
+#: How near the sum must be to that over every other node and to the other
+#: rule's, how much the integrand may fall between two nodes, and the
+#: smallest share of F_k that the incidence can be.
+_LOOK_ROUGH, _LOOK_NEAR = 1e-10, 1e-13
+_LOOK_FALL, _LOOK_SHARE = 0.25, 1e-3
+
+
 def _incidence_points(
     upper: npt.NDArray,
     survivals: Callable[[npt.NDArray], npt.NDArray],
@@ -607,7 +648,97 @@ def _incidence_points(
     as a call with it alone, and whether its integral stopped before its
     target: :func:`incidence_on_probability_scale` for one chunk of
     points, ``survivals`` its integrand g(p) and ``known`` the known
-    kinks, one row a point."""
+    kinks, one row a point. A smooth integrand is taken by one fixed rule
+    (:func:`_in_one_look`), and what that cannot settle by the adaptive
+    one."""
+    out, settled = _in_one_look(upper, survivals, known)
+    left = np.flatnonzero(~settled)
+    failed = np.zeros(upper.shape[0], dtype=bool)
+    if left.size:
+        out[left], failed[left] = _in_steps(
+            upper[left], survivals, known[left]
+        )
+    return out, failed
+
+
+def _in_one_look(
+    upper: npt.NDArray,
+    survivals: Callable[[npt.NDArray], npt.NDArray],
+    known: npt.NDArray,
+) -> tuple[npt.NDArray, npt.NDArray]:
+    r"""The incidence at each point by the double exponential rule
+    (Takahasi & Mori 1974), and whether it is settled: every node of every
+    point in one call of the integrand.
+
+    With :math:`p = F_k / (1 + e^{-\pi \sinh t})` the integrand falls off
+    at both ends as a double exponential whatever power of :math:`p` it
+    starts or ends with, and sums over equal steps of :math:`t` lose their
+    error as the square with each halving of the step.
+
+    What the sums' agreement says of the error:
+
+    - Where the integrand is smooth, the sum over every other node is out by
+      the root of the error or more, so where the two agree to
+      :data:`_LOOK_ROUGH` the first is right to rounding.
+    - A jump of size ``J`` in a cell between two nodes puts the first sum
+      out by at most half a node's weight times ``J``, and the difference of
+      the two sums is just that: a jump that counts is always seen.
+    - A kink (a jump in a slope, or in a second or third one) puts them out
+      by about the same with other signs, and there are places in a cell,
+      one for a kink in the slope, where the difference passes through 0
+      and the error does not. So a rule with other nodes, whose step has no
+      common measure with the first one's, must agree too, to
+      :data:`_LOOK_NEAR`. That both miss is not impossible, only
+      unlikely and small: of 60,000 kinks of random place and size (20,000
+      each in the slope, the second and the third one), 4,543 were passed,
+      4 of them more than 1e-11 out, which is what the adaptive rule aims
+      at, and the worst 1e-10.
+
+    A kink that is known (``known``: the start or end of a support, an
+    offset, a mass, a count) is never left to that: a point with one inside
+    its range is not settled here. Kinks that no one names are those of a
+    law made by the user, or of a baseline with knots. A limited share or an
+    offset only moves or scales the law, and has none of its own but at its
+    start.
+
+    Nor is a point settled where the integrand, which does not increase in
+    :math:`p`, falls by more than :data:`_LOOK_FALL` between two nodes, or
+    where the incidence is a small share of :math:`F_k`: the rules' range
+    starts at 3e-21 of it.
+
+    Each point has nodes of its own, so its value is the one that a call
+    with it alone gives, bit for bit."""
+    with np.errstate(all="ignore"):
+        g = survivals((upper[None, :] * _LOOK_AT[:, None]).ravel())
+        g = np.asarray(g, dtype=float).reshape(_LOOK_AT.size, -1)
+        own, other = g[:_LOOK_FIRST], g[_LOOK_FIRST:]
+        # (added one node after another, whatever the number of points)
+        parts = _LOOKS[0][1][:, None] * own
+        whole = np.add.accumulate(parts, axis=0)[-1]
+        rough = 2.0 * np.add.accumulate(parts[::2], axis=0)[-1]
+        parts = _LOOKS[1][1][:, None] * other
+        beside = np.add.accumulate(parts, axis=0)[-1]
+        fall = np.abs(np.diff(own, axis=0)).max(axis=0)
+        inside = np.any((known > 0) & (known < upper[:, None]), axis=1)
+        settled = (
+            (np.abs(whole - rough) <= _LOOK_ROUGH * whole)
+            & (np.abs(whole - beside) <= _LOOK_NEAR * whole)
+            & (whole > _LOOK_SHARE)
+            & (fall <= _LOOK_FALL)
+            & ~inside
+            # (an incidence so small that it is not a normal number has
+            # its floor in the adaptive rule)
+            & (upper > 1e-290)
+        )
+        return upper * whole, settled
+
+
+def _in_steps(
+    upper: npt.NDArray,
+    survivals: Callable[[npt.NDArray], npt.NDArray],
+    known: npt.NDArray,
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """:func:`_incidence_points` by the adaptive rule."""
     n = upper.shape[0]
     # The absolute floor of the incidence: 1e-11 of the smallest normal
     # double (no relative accuracy is held below it), in the units of the

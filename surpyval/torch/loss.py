@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from functools import cache
 from typing import Any
 
@@ -417,7 +418,13 @@ def _log_windows(
         by_sf = log_sa + log1mexp(
             torch, torch.where(upper, log_sb - log_sa, -1.0)
         )
-        out = out.index_add(0, index, torch.where(upper, by_sf, by_ff))
+        both = torch.where(upper, by_sf, by_ff)
+        # (nothing beyond the lower bound to within rounding: -inf, where
+        # the difference of two of them would be NaN)
+        none = upper & torch.isneginf(log_sa)
+        if bool(none.any()):
+            both = torch.where(none, -math.inf, both)
+        out = out.index_add(0, index, both)
     return out
 
 
@@ -620,6 +627,20 @@ def _subset(y: Targets, index: Any) -> Targets:
     return Targets(*(v[index] for v in y))
 
 
+def _sure_to_fail(torch: Any, y: Targets, seen: Any, window: Any) -> Any:
+    """The rows of units that entered where nothing is left of the survival
+    function to within rounding, and were found failed later: that is as good
+    as sure, so the row's log-likelihood is 0, and not the difference of two
+    infinite numbers."""
+    return (
+        (y.c != 0)
+        & (y.xl == y.tl)
+        & torch.isfinite(y.tl)
+        & torch.isneginf(seen)
+        & torch.isneginf(window)
+    )
+
+
 def _nll(
     dist: Any,
     target: Any,
@@ -649,11 +670,27 @@ def _nll(
     support = tuple(float(s) for s in dist.support)
     _check_inside_support(torch, dist, support, y, what)
     if mixture is None:
-        terms = _log_observed(torch, family, support, y, theta) - (
-            _log_truncation(torch, family, support, y, theta)
-        )
+        seen = _log_observed(torch, family, support, y, theta)
+        window = _log_truncation(torch, family, support, y, theta)
     else:
-        terms = _mixture_terms(torch, family, support, y, theta, log_w)
+        seen, window = _mixture_terms(torch, family, support, y, theta, log_w)
+    terms = seen - window
+    sure = _sure_to_fail(torch, y, seen, window)
+    if bool(sure.any()):
+        # (worked out again without them, so that their gradient is 0)
+        index = torch.nonzero(~sure).ravel()
+        parts = theta if mixture is None else [*theta, torch.exp(log_w)]
+        terms = torch.zeros_like(y.xl) + 0.0 * sum(t.sum() for t in parts)
+        if len(index):
+            y_, theta_ = _subset(y, index), _take(theta, index)
+            if mixture is None:
+                seen = _log_observed(torch, family, support, y_, theta_)
+                window = _log_truncation(torch, family, support, y_, theta_)
+            else:
+                seen, window = _mixture_terms(
+                    torch, family, support, y_, theta_, log_w[index]
+                )
+            terms = terms.index_add(0, index, seen - window)
     loss = -(y.n * terms)
     if reduction == "sum":
         return loss.sum()
@@ -670,10 +707,12 @@ def _mixture_terms(
     theta: list,
     log_w: Any,
 ) -> Any:
-    """Each row's log-likelihood under its mixture: the log of the
-    weighted sum of the components' likelihoods of the row, less the log
-    of the weighted sum of their probabilities of its truncation window,
-    each by log-sum-exp. ``theta`` and ``log_w`` are ``(N, K)``."""
+    """Each row's log-likelihood under its mixture, in two parts: the log of
+    the weighted sum of the components' likelihoods of the row, and, to be
+    taken off, the log of the weighted sum of their probabilities of its
+    truncation window (0 without one), each by log-sum-exp. ``theta`` and
+    ``log_w`` are ``(N, K)``.
+    """
     rows, components = log_w.shape
     # Every (row, component) pair as a row of its own, row-major.
     pairs = _subset(
@@ -695,13 +734,14 @@ def _mixture_terms(
     log_l = _finite_only(torch, observed(every), observed)
     terms = torch.logsumexp(log_w + log_l.reshape(rows, components), dim=-1)
     truncated = torch.isfinite(y.tl) | torch.isfinite(y.tr)
+    off = torch.zeros_like(terms)
     if bool(truncated.any()):
         log_t = _finite_only(torch, window(every), window)
         log_t = torch.logsumexp(
             log_w + log_t.reshape(rows, components), dim=-1
         )
-        terms = terms - torch.where(truncated, log_t, 0.0)
-    return terms
+        off = torch.where(truncated, log_t, 0.0)
+    return terms, off
 
 
 @cache

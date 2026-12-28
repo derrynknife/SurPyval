@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+from collections.abc import Iterator
 from typing import Any
 
 import autograd.numpy as np
@@ -24,12 +26,14 @@ from surpyval.utils.autograd_gamma_compat import betaln_accurate
 from surpyval.utils.no_maximum import (
     estimates_only,
     estimates_only_active,
+    fit_anyway,
     quiet_maximum_warnings,
     warn_no_maximum,
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
+from .._weighted import searched_neg_ll
 from ._cut_off_laws import best_cut_off_law
 from ._gamma_edge import GammaEdge
 from ._generalized_f_life import mean_residual_life
@@ -68,6 +72,18 @@ _LARGE_TAILS = 1e10
 _ONE_LARGE = 1e16
 
 
+@contextlib.contextmanager
+def _to_compare(data: SurpyvalData) -> Iterator[None]:
+    """For a GeneralizedGamma fitted to ``data`` to compare with: without
+    its warnings and, where some rows are censored, made though it is proven
+    to have no maximum. (On failures alone it is refused: the laws cut off at
+    one end are compared with by themselves.)"""
+    censored = bool(onp.any(onp.asarray(data.c) != 0))
+    with ignoring_warnings():
+        with fit_anyway() if censored else contextlib.nullcontext():
+            yield
+
+
 def _next_to_the_limit(s1: Any, s2: Any, P: Any, past: float) -> Any:
     """Whether the functions at the shapes ``s1`` and ``s2`` are taken from
     the generalised gamma: both ``past`` that, or one past ``_ONE_LARGE`` at
@@ -88,9 +104,11 @@ def _shapes(Q: Boxable, P: Boxable) -> tuple:
     delta = np.sqrt(tmp)
     # (numpy's division: P squared is 0 below 1e-162, and the shape is inf,
     # where Python's floats raise)
+    # (autograd takes the slope of abs at 0 as 0: there it is Q itself)
+    size = np.where(Q == 0, Q, np.abs(Q))
     with onp.errstate(divide="ignore", over="ignore", invalid="ignore"):
         product = np.divide(2.0, P * tmp)
-        big = tmp + np.abs(Q) * delta  # no cancellation
+        big = tmp + size * delta  # no cancellation
         s_small = np.divide(2.0, big)  # the shape on Q's side
         s_large = product / s_small
     positive = Q >= 0
@@ -358,7 +376,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         limit = self._gg_edge(surv_data, results, zi, lfp)
         if limit is None:
             return False
-        limit_neg_ll = float(limit._neg_ll)
+        limit_neg_ll = searched_neg_ll(limit)
         mu, sigma, Q = (float(v) for v in limit.params)
         margin = 1e-9 * max(1.0, abs(limit_neg_ll))
         against = f"{-limit_neg_ll:.10g} against {-neg_ll:.10g}"
@@ -393,7 +411,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         from surpyval.univariate.parametric import GeneralizedGamma
 
         try:
-            with ignoring_warnings(), onp.errstate(all="ignore"):
+            with _to_compare(surv_data), onp.errstate(all="ignore"):
                 limit = GeneralizedGamma._fit_from_surpyval_data(
                     surv_data,
                     how="MLE",
@@ -417,7 +435,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             off = self._neg_ll_func(
                 limit.surv_data, *limit.params, 1e-4, *rest, hr=limit.hr
             )
-        return bool(off > limit._neg_ll)
+        return bool(off > searched_neg_ll(limit))
 
     def _off_level(self, params: Any, n: float, held: Any) -> Any:
         """P moved from where the density is the generalised gamma's
@@ -528,7 +546,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         from surpyval.univariate.parametric import GeneralizedGamma
 
         try:
-            with ignoring_warnings(), onp.errstate(all="ignore"):
+            with _to_compare(surv_data), onp.errstate(all="ignore"):
                 limit = GeneralizedGamma._fit_from_surpyval_data(
                     surv_data,
                     how="MLE",
@@ -538,7 +556,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
                 )
         except (ValueError, RuntimeError):
             return False
-        best = float(limit._neg_ll)
+        best = searched_neg_ll(limit)
         if not best < other - 1e-9 * max(1.0, abs(other)):
             return False
         mu, sigma, Q = (float(v) for v in limit.params)
@@ -928,7 +946,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         from surpyval.univariate.parametric import GeneralizedGamma
 
         try:
-            with ignoring_warnings(), onp.errstate(all="ignore"):
+            with _to_compare(data), onp.errstate(all="ignore"):
                 limit = GeneralizedGamma._fit_from_surpyval_data(
                     data, how="MLE"
                 )
@@ -977,7 +995,10 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
 
             gg = None
             try:
-                with ignoring_warnings(), onp.errstate(all="ignore"):
+                with (
+                    _to_compare(model.surv_data),
+                    onp.errstate(all="ignore"),
+                ):
                     fit = GeneralizedGamma._fit_from_surpyval_data(
                         model.surv_data, how="MLE"
                     )

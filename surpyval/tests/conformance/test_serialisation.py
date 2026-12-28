@@ -69,7 +69,6 @@ NOT_SAVED = {
         "data": _DATA,
         "surv_data": _DATA,
         "res": _SEARCH,
-        "optimizer": "the name of the optimiser that found the fit",
         "fitting_info": "the options of the fit (kept for plotting positions)",
     },
     "ParametricRecurrenceModel": {
@@ -80,6 +79,7 @@ NOT_SAVED = {
         "data": _DATA,
         "res": _SEARCH,
         "fun": _SEARCH,
+        "optimizer": "how the fit was found, where it was not searched for",
     },
     "PromotionTimeCureModel": {"data": _DATA, "res": _SEARCH},
     "ProportionalIntensityModel": {"res": _SEARCH},

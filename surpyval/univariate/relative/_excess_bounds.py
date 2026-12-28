@@ -23,8 +23,10 @@ ch. 13; Davison & Hinkley 1997, section 3.5) through
 time, censoring, covariates and its population's rates (age, year and
 stratum), and the model refitted to each resample on the fit's
 intervals (the parameters are each interval's rate, so the intervals
-are the fit's). A resample with an interval with no events, or in which
-a covariate the fit estimates is constant (its coefficient has no
+are the fit's). An interval with no events in a resample has an excess
+hazard of 0 there. A resample with an interval that no unit was watched in,
+or with no excess hazard at all (its coefficients then have no estimate), or
+in which a covariate the fit estimates is constant (its coefficient has no
 estimate there) cannot be fitted, and is left out and counted. Where
 the constant column is all 0 (no unit at the level a dummy marks), that
 coefficient is absent from the resample's likelihood and the other
@@ -92,18 +94,23 @@ def region(model: ExcessHazard) -> Any:
         return held
     assert model.rate_table is not None
     problem = _Problem(model.rate_table, data, model.breaks, kept)
-    inverse = np.linalg.inv(problem.jacobian())
+    # A rate estimated at 0 is searched as it is, from there, and the others
+    # on the log scale
+    at_0 = model.rates == 0
 
     def neg_ll(u: npt.NDArray) -> float:
-        if np.any(u[:K] <= 0):
+        if np.any(u[:K] < 0) or np.any(u[:K][~at_0] == 0):
             return np.inf
-        natural = np.concatenate((np.log(u[:K]), u[K:]))
-        return float(problem.nll(inverse @ natural))
+        with np.errstate(all="ignore"):
+            return problem.nll_at(u[:K], u[K:])
 
     cov = model._cov_log
     if cov is not None:
         scale = np.concatenate((model.rates, np.ones(kept.size)))
-        cov = scale[:, None] * cov * scale[None, :]
+        cov = scale[:, None] * cov[: scale.size, : scale.size] * scale
+        for k in np.flatnonzero(at_0):
+            cov[k] = cov[:, k] = 0.0
+            cov[k, k] = _room(problem, int(k), model) ** 2
     names = [model._names[j] for j in range(K)] + [
         model._names[K + j] for j in kept
     ]
@@ -111,13 +118,29 @@ def region(model: ExcessHazard) -> Any:
         neg_ll,
         point_v,
         names,
-        [(0, None)] * K + [(None, None)] * kept.size,
+        [(None, None) if at else (0, None) for at in at_0]
+        + [(None, None)] * kept.size,
         set(),
         cov,
         point,
     )
     model.__dict__["_lr_search"] = search
     return search
+
+
+def _room(problem: Any, k: int, model: ExcessHazard) -> float:
+    """About how far the excess hazard of the interval ``k``, estimated at 0,
+    can rise before the log-likelihood has fallen by a half: a scale to search
+    on."""
+    rates, beta = model.rates.copy(), model.coef[np.isfinite(model.coef)]
+    start = problem.nll_at(rates, beta)
+    step = 1.0 / float(problem.at_risk[k])
+    for _ in range(200):
+        rates[k] = step
+        if problem.nll_at(rates, beta) > start + 0.5:
+            break
+        step *= 1.5
+    return step
 
 
 def lr_param_cb(
@@ -128,7 +151,14 @@ def lr_param_cb(
     search = region(model)
     if name not in search.names:
         return np.full(2 if bound == "two-sided" else 1, np.nan)
-    return profile_bounds(search, name, alpha_ci, bound)
+    if name not in (model._at_edge or {}):
+        return profile_bounds(search, name, alpha_ci, bound)
+    # (a rate estimated at 0 has nothing below it)
+    if bound == "lower":
+        return np.zeros(1)
+    alpha = alpha_ci / 2 if bound == "two-sided" else alpha_ci
+    high = np.maximum(profile_bounds(search, name, alpha, "upper"), 0.0)
+    return np.append(0.0, high) if bound == "two-sided" else high
 
 
 def lr_log_H(
@@ -160,6 +190,16 @@ def lr_log_H(
                 return float(np.log(d @ u[:K]) + z @ u[K:])
 
         at = psi(search.params)
+        if not np.isfinite(at) and x > 0 and np.any(model.rates == 0):
+            # (from a cumulative excess hazard of 0, as it is)
+            def Hf(u: npt.NDArray, d: Any = exposure, z: Any = z) -> float:
+                return float((d @ u[:K]) * np.exp(z @ u[K:]))
+
+            with np.errstate(divide="ignore"):
+                out[i] = np.log(
+                    np.maximum(profile_bounds(search, Hf, alpha_ci, bound), 0)
+                )
+            continue
         if not np.isfinite(at):
             out[i] = at
             continue
@@ -175,7 +215,9 @@ def _resampling(model: ExcessHazard) -> Resampling:
     table = model.rate_table
     assert table is not None
     cls = type(model)
-    init = np.nan_to_num(model.params, nan=0.0)
+    # (a start needs rates above 0)
+    at_0 = np.any(model.rates == 0)
+    init = None if at_0 else np.nan_to_num(model.params, nan=0.0)
 
     def refit(resample: Resample) -> ExcessHazard:
         keep = resample.counts > 0

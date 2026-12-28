@@ -263,7 +263,9 @@ def test_invalid_options_raise_value_errors():
     with pytest.raises(ValueError, match="theta"):
         CoxFrailty.fit(x, Z=Z, c=c, groups=g, theta=-1.0)
     with pytest.raises(ValueError, match="two groups"):
-        CoxFrailty.fit(x, Z=Z, c=c, groups=np.zeros(x.size))
+        CoxFrailty.fit(
+            x, Z=Z, c=c, groups=np.zeros(x.size), family="lognormal"
+        )
     with pytest.raises(ValueError, match="right-censored"):
         CoxFrailty.fit(x, Z=Z, c=np.where(c == 1, -1, 0), groups=g)
 
@@ -577,3 +579,86 @@ def test_center_true_is_the_same_model():
     restored = sp.from_dict(centred.to_dict())
     np.testing.assert_array_equal(restored.center, centred.center)
     np.testing.assert_allclose(restored.sf(t, zq), centred.sf(t, zq))
+
+
+@pytest.mark.parametrize("ties", ["efron", "breslow"])
+@pytest.mark.parametrize("counts", [None, "whole", "fractional"])
+@pytest.mark.parametrize("far", [1.0, 400.0])
+def test_a_solve_shares_what_the_times_give(ties, counts, far):
+    # An EM fit works out its risk sets and its tied times once. The partial
+    # likelihood, its information and the baseline are the ones worked out
+    # afresh, to the last bit, on both sides of where the sums go to logs.
+    from surpyval.univariate.regression.frailty import cox_frailty as cf
+    from surpyval.univariate.regression.proportional_hazards import (
+        cox_likelihood as cl,
+    )
+
+    x, c, Z, g = _simulate(3, G=20, per=6)
+    rng = np.random.default_rng(1)
+    w = {
+        None: np.ones(len(x)),
+        "whole": rng.integers(1, 5, len(x)).astype(float),
+        "fractional": rng.uniform(0.3, 3.0, len(x)),
+    }[counts]
+    x, Z = np.ceil(x / 3), Z - Z.mean(axis=0)
+    em = cf._CoxFrailtyEM(x, Z, c, w, g, 20, ties)
+    beta, never = np.array([0.4 * far]), np.full(len(x), -np.inf)
+    for seed in range(2):
+        offset = np.random.default_rng(seed).normal(size=20)[g]
+        columns, at = np.column_stack([Z, offset]), np.r_[beta, 1.0]
+        f, jac = CoxPH._resolve_func_generator(ties)(x, columns, c, w, never)
+        mine, my_jac = em.partial_likelihood(offset)
+        assert mine(beta) == f(at)
+        score, info = my_jac(beta)
+        np.testing.assert_array_equal(score, jac(at)[0][:1])
+        np.testing.assert_array_equal(info, jac(at)[1][:1, :1])
+        eta = Z @ beta + offset
+        afresh = cl.CoxInformation(x, c, w, eta, ties)
+        shared = cl.CoxInformation(x, c, w, eta, ties, sets=em.sets)
+        np.testing.assert_array_equal(shared.apply(Z), afresh.apply(Z))
+        alone = CoxPH.baseline(at, x, c, w, columns, never, ties)
+        for one, other in zip(em.baseline(beta, offset), alone, strict=True):
+            np.testing.assert_array_equal(one, other)
+
+
+@pytest.mark.parametrize("ties", ["efron", "breslow"])
+def test_the_tied_times_are_summed_as_one_by_one(ties, monkeypatch):
+    # The baseline sums Efron's steps for all the times with as many deaths
+    # at once, in blocks: the same sums as time by time, to the last bit.
+    from surpyval.univariate.regression.proportional_hazards import (
+        cox_likelihood as cl,
+    )
+
+    rng = np.random.default_rng(4)
+    x = np.sort(rng.integers(1, 12, 200)).astype(float)
+    c, w = (rng.random(200) < 0.3).astype(int), rng.integers(1, 4, 200)
+    Z, tl = rng.normal(size=(200, 2)), np.floor(x * rng.random(200) * 0.9)
+    beta = np.array([0.6, -0.3])
+    monkeypatch.setattr(cl, "_BLOCK", 40)
+    times, r, d, h0 = CoxPH.baseline(beta, x, c, w, Z, tl, ties)
+    risk = w * np.exp(Z @ beta)
+    for i, t in enumerate(times):
+        dead = (x == t) & (c == 0)
+        assert d[i] == w[dead].sum()
+        inside = risk[(tl < t) & (x >= t)].sum()
+        assert r[i] == pytest.approx(inside, rel=1e-12)
+        m = int(d[i])
+        want = m / r[i] if m else 0.0
+        if ties == "efron" and m > 1:
+            own = np.bincount(np.zeros(dead.sum(), int), risk[dead])[0]
+            want = np.sum(1.0 / (r[i] - np.arange(m) / m * own))
+        assert h0[i] == want
+
+
+def test_a_fitted_model_does_not_keep_the_risk_sets():
+    # The model keeps the EM engine for the profile likelihood of theta;
+    # what the engine works out of the times is let go with the fit, and
+    # the profile is the same without it.
+    x, c, Z, g = _simulate(3, G=20, per=6)
+    m = CoxFrailty.fit(x, Z, c=c, groups=g)
+    cells = [k.cell_contents for k in m._theta_profile.__closure__]
+    (em,) = [v for v in cells if hasattr(v, "let_go")]
+    assert em._last is None and not {"sets", "times"} & set(em.__dict__)
+    at = m._theta_profile(0.3)
+    em.let_go()
+    assert m._theta_profile(0.3) == pytest.approx(at, rel=1e-13)

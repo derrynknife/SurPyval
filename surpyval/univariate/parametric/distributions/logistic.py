@@ -79,7 +79,10 @@ class Logistic_(OptimisedFitMixin, ParametricFitter):
         self, data: SurpyvalData, offset: bool = False
     ) -> npt.NDArray:
         with starting_point():
-            start = self._fit_from_surpyval_data(data, how="MPP").params
+            # (named: the start of the search, whatever the plots' default)
+            start = self._fit_from_surpyval_data(
+                data, how="MPP", heuristic="Nelson-Aalen"
+            ).params
         return np.asarray(start, dtype=float)
 
     def sf(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:

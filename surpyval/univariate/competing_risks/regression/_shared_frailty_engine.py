@@ -26,7 +26,11 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.univariate.parametric import ExpoWeibull
 from surpyval.univariate.regression._closed_form_qf import baseline_inverse
+from surpyval.univariate.regression.frailty._entry_interval import (
+    log_hazard,
+)
 from surpyval.univariate.regression.frailty.frailty_fitter import (
     NUMPY_OPS,
     group_frailty_ll,
@@ -38,6 +42,7 @@ from .._assembly import (
     incidence_with_failures,
     narrow_falls,
 )
+from .._early_ages import Early, EarlyAges
 
 #: Below this variance the frailty is taken as the constant 1 (as the
 #: single-event model's predictions take it)
@@ -142,8 +147,8 @@ class Likelihood:
             if part.kept.size:
                 log_eta = raised + xp.dot(self.Z[:, part.kept], v[part.coef])
             f = part.failed
-            h0 = part.dist.hf(self.x[f], *params)
-            ll = ll + xp.sum(self.n[f] * (xp.log(h0) + log_eta[f]))
+            log_h0 = log_hazard(part.dist, self.x[f], params, xp)
+            ll = ll + xp.sum(self.n[f] * (log_h0 + log_eta[f]))
             rows = self.late
             at_x = at_x + xp.exp(log_eta[rows]) * part.dist.Hf(
                 self.x[rows], *params
@@ -336,6 +341,28 @@ class Curves:
 
         return quantile
 
+    def _from_start(self, k: int, log_eta: float) -> Early:
+        """Cause ``k`` at ``u = 1``, for its failures next to an age of 0
+        (:class:`~.._early_ages.EarlyAges`)."""
+
+        def failure(t: npt.NDArray) -> npt.NDArray:
+            return -np.expm1(-self.cumulative(k, t, log_eta))
+
+        dist = self.dists[k]
+        power = 1.0
+        if type(dist) is type(ExpoWeibull):
+            power = float(self.base[k][2])
+        return Early(
+            0.0,
+            failure,
+            lambda t: np.exp(-self.cumulative(k, t, log_eta)),
+            lambda p: p,  # (not asked: the integrand is given)
+            1.0,
+            float(np.exp(log_eta)),
+            power,
+            lambda t: self.cumulative(k, t, log_eta),
+        )
+
     def incidence(
         self, k: int, t: npt.NDArray, rows: npt.NDArray, mix: Any
     ) -> tuple[npt.NDArray, npt.NDArray]:
@@ -389,12 +416,22 @@ class Curves:
                     self._quantile(j, log_eta[j], mix)(FALL_BETWEEN)
                     for j in others
                 ]
+                quantile = self._quantile(k, log_eta[k], mix)
                 out[some], failed[some] = incidence_with_failures(
                     upper,
-                    self._quantile(k, log_eta[k], mix),
+                    quantile,
                     [held],
                     kinks=narrow_falls(
                         failure, [(f[0], f[1]) for f in falls], upper
+                    ),
+                    early=EarlyAges.of(
+                        self._from_start(k, log_eta[k]),
+                        lambda: [
+                            self._from_start(j, log_eta[j]) for j in others
+                        ],
+                        upper,
+                        mix,
+                        lambda p: held(quantile(p)),
                     ),
                 )
                 failed[some] |= mix.out_of_reach(upper)

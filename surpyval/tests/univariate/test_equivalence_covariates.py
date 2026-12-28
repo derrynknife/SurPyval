@@ -120,7 +120,7 @@ def test_the_fit_is_the_best_of_a_separate_search():
     np.testing.assert_allclose(
         model.params, [*np.exp(res.x[:3]), *res.x[3:]], rtol=1e-4
     )
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
 
 
 def test_a_group_on_other_clocks_moves_its_coefficient_alone():
@@ -373,7 +373,7 @@ def test_covariates_that_stand_for_the_rate_of_use_are_refused():
         values.append(_log_lik(sp.Weibull, d, [alpha, 2.0], k, np.array(beta)))
     np.testing.assert_allclose(values, values[0], rtol=1e-12)
     # One duty's column leaves two rates to compare.
-    assert FIT(x, x2, c, Z=duty[:, :1]).maximum == "not proven"
+    assert FIT(x, x2, c, Z=duty[:, :1]).maximum == "verified"
 
 
 def test_covariates_that_separate_the_failures_are_refused():

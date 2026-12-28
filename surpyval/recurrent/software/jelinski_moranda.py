@@ -33,6 +33,7 @@ the failures come early enough in the test. (Littlewood and Verrall
 from __future__ import annotations
 
 from collections.abc import Callable
+from fractions import Fraction
 from typing import Any
 
 import numpy as np
@@ -117,10 +118,25 @@ def _log_falling(N: Any, n: int) -> Any:
 
 class _Campaign:
     """One campaign's sufficient statistics: ``n`` failures in a total
-    test time ``T``, with ``K = sum((i - 1) x_i) + n x_c``."""
+    test time ``T``, with ``K = sum((i - 1) x_i) + n x_c``, and the failure
+    times themselves, where they are held."""
 
-    def __init__(self, n: int, T: float, K: float) -> None:
+    def __init__(
+        self, n: int, T: float, K: float, times: "np.ndarray | None" = None
+    ) -> None:
         self.n, self.T, self.K = int(n), float(T), float(K)
+        self.times = times
+
+    def _sum(self) -> Fraction:
+        """The exact sum of the failure times: ``K`` is ``n T`` less it."""
+        assert self.times is not None
+        return sum((Fraction(float(t)) for t in self.times), Fraction(0))
+
+    def _close(self) -> bool:
+        """Whether ``K / T`` is so near ``(n - 1) / 2`` that rounding could
+        decide between them, or lose the best ``N``, which is then large."""
+        off = self.K / self.T - (self.n - 1) / 2.0
+        return self.times is not None and abs(off) < 1e-6 * self.n
 
     def exposure(self, N: Any) -> Any:
         """``sum((N - i + 1) x_i) + (N - n) x_c``: the fault-time tested
@@ -150,7 +166,10 @@ class _Campaign:
 
     @property
     def finite(self) -> bool:
-        """Whether the profile has its maximum at a finite ``N``."""
+        """Whether the profile has its maximum at a finite ``N``: decided in
+        fractions where it is close."""
+        if self._close():
+            return (self.n + 1) * Fraction(self.T) > 2 * self._sum()
         return self.K / self.T > (self.n - 1) / 2.0
 
     def best_N(self) -> int:
@@ -166,6 +185,8 @@ class _Campaign:
                 - n * np.log1p(self.T / self.exposure(N))
             )
 
+        if self._close():
+            return self._best_exactly()
         if gain(float(n)) <= 0.0:
             return n
         lo, hi = float(n), float(2 * n + 1)
@@ -178,6 +199,26 @@ class _Campaign:
             else:
                 hi = mid
         return int(hi)
+
+    def _best_exactly(self) -> int:
+        """:meth:`best_N` in whole numbers. The profile rises from ``N`` to
+        ``N + 1`` where ``(N + 1) / (N + 1 - n)`` is above ``(1 + T / E)**n``,
+        ``E`` the exposure at ``N``."""
+        n, T, seen = self.n, Fraction(self.T), self._sum()
+
+        def rises(N: int) -> bool:
+            E = (N - n) * T + seen
+            return (N + 1) * E**n > (N + 1 - n) * (E + T) ** n
+
+        if not rises(n):
+            return n
+        lo, hi = n, 2 * n + 1
+        while rises(hi):
+            lo, hi = hi, 2 * hi
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            lo, hi = (mid, hi) if rises(mid) else (lo, mid)
+        return hi
 
 
 def _from_data(
@@ -235,7 +276,9 @@ def _from_data(
     return x, np.asarray(data.c)
 
 
-def _campaign(x: ArrayLike, c: ArrayLike | None, gaps: bool) -> tuple:
+def _campaign(
+    x: ArrayLike, c: ArrayLike | None, gaps: bool, least: int = 2
+) -> tuple:
     """Read one campaign: ``(statistics, failure times, end of test)``."""
     values = numeric_array(x, "x")
     if values.ndim == 2 and values.shape[1] == 2:
@@ -309,11 +352,11 @@ def _campaign(x: ArrayLike, c: ArrayLike | None, gaps: bool) -> tuple:
             "at {:g}.".format(end, failures[-1])
         )
     n = failures.size
-    if n < 2:
+    if n < least:
         raise ValueError(
-            "The Jelinski-Moranda model has two parameters and needs at "
-            "least 2 failures; the data have {}. Test for longer, or fit "
-            "HPP (a constant rate).".format(n)
+            "The Jelinski-Moranda model needs at "
+            "least {} failure{}; the data have {}. Test for longer, or fit "
+            "HPP (a constant rate).".format(least, "s" * (least > 1), n)
         )
     T = float(failures[-1]) if end is None else end
     if not T > 0:
@@ -323,7 +366,7 @@ def _campaign(x: ArrayLike, c: ArrayLike | None, gaps: bool) -> tuple:
         )
     gap = np.diff(failures, prepend=0.0)
     K = float(np.sum(np.arange(n) * gap) + n * (T - failures[-1]))
-    return _Campaign(n, T, K), failures, T
+    return _Campaign(n, T, K, failures), failures, T
 
 
 @singleton_fitter
@@ -396,7 +439,7 @@ class JelinskiMoranda(FitterRepr):
         x : array_like
             The failure times, from the start of testing (in any order);
             or, with ``gaps=True``, the times between failures in the
-            order they happened. At least two failures.
+            order they happened. At least one failure.
         c : array_like, optional
             0 for a failure and 1 for the end of testing: one ``c=1``
             row, at or after the last failure (with ``gaps=True`` the
@@ -434,7 +477,7 @@ class JelinskiMoranda(FitterRepr):
         x = notation_as_data(x)
         if isinstance(x, SurpyvalData):
             x, c = _from_data(x, c)
-        stats, failures, T = _campaign(x, c, gaps)
+        stats, failures, T = _campaign(x, c, gaps, least=1)
         if not stats.finite:
             raise _NoGrowth(_no_growth(stats, failures))
         N = stats.best_N()
@@ -654,7 +697,7 @@ def _no_growth(stats: _Campaign, failures: np.ndarray) -> str:
     n, T = stats.n, stats.T
     return (
         "The data show no reliability growth that the Jelinski-Moranda "
-        "model can fit: the {n} failures' mean time, {mean:.6g}, is not "
+        "model can fit: {which}, {mean:.6g}, is not "
         "earlier than (n + 1) T / (2 n) = {edge:.6g} (T = {T:.6g}, the "
         "test's length). The likelihood then keeps rising as the number "
         "of faults N grows without bound and each one's rate phi falls "
@@ -662,7 +705,11 @@ def _no_growth(stats: _Campaign, failures: np.ndarray) -> str:
         "NHPP growth model such as GoelOkumoto or CrowAMSAA and compare "
         "them with aic(); or test for longer, until the failures "
         "slow.".format(
-            n=n,
+            which=(
+                "the one failure's time"
+                if n == 1
+                else f"the {n} failures' mean time"
+            ),
             mean=float(np.mean(failures)),
             edge=(n + 1) * T / (2.0 * n),
             T=T,

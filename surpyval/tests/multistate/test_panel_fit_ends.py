@@ -13,11 +13,13 @@ import warnings
 import numpy as np
 import pytest
 
-from surpyval import Weibull, WeibullPH
+from surpyval import LogLogistic, Weibull, WeibullPH
 from surpyval.multistate import (
+    PanelMultiStateRegression,
     ParametricPanelMultiState,
     ParametricPanelMultiStateRegression,
     _forward,
+    panel,
 )
 from surpyval.multistate._generator import transition_matrix
 from surpyval.multistate._panel_likelihood import ForwardPanelLikelihood
@@ -169,7 +171,16 @@ def test_the_likelihood_climbed_is_one(counted):
     assert model.maximum in ("unverified", "no finite maximum")
 
 
-def test_a_fit_whose_grid_is_held_says_so():
+def test_a_fit_whose_grid_is_held_says_so(monkeypatch):
+    # (from its first start alone, and with few nodes: from better rates these
+    # data's fit ends higher, 29.00 for 29.44, and needs no large grid)
+    from surpyval.multistate import _panel_likelihood
+
+    monkeypatch.setattr(
+        ParametricPanelMultiState, "_middle_starts", lambda *a: []
+    )
+    monkeypatch.setattr(_panel_likelihood, "MOST_NODES", 12)
+    monkeypatch.setattr(_panel_likelihood, "_OF_A_PATTERN", 12)
     data = _resampled(
         "ParametricPanelMultiState", np.random.default_rng([77, 5]), 1
     )
@@ -190,3 +201,124 @@ def test_a_wald_bound_past_the_largest_number_is_infinite():
         )
     assert got.tolist() == [0.0, np.inf]
     assert flipped.tolist() == [-np.inf, 0.0]
+
+
+#: Four units, of which one moves (0 -> 1 -> 2), and a yes/no covariate.
+ONE_THAT_MOVES = [
+    (0, 0.0, 0),
+    (0, 5.18, 0),
+    (1, 0.0, 0),
+    (1, 0.92, 1),
+    (1, 5.32, 2),
+    (2, 0.0, 0),
+    (2, 4.41, 0),
+    (2, 7.78, 0),
+    (3, 0.0, 0),
+    (3, 6.23, 0),
+]
+
+
+@pytest.mark.parametrize("rounded", [False, True])
+def test_a_polish_that_cannot_step_leaves_the_search_its_answer(rounded):
+    """The Hessian at the search's end has one direction of 0, and rounding
+    let its factors be taken: the fit stopped with "Singular matrix". With
+    whole ages it did not."""
+    i, x, s = map(np.array, zip(*ONE_THAT_MOVES))
+    x = np.round(x) if rounded else x
+    Z = (i % 2).astype(float)[:, None]
+    with pytest.warns(UserWarning, match="0 -> 1 runs to 0 or to infinity"):
+        model = PanelMultiStateRegression.fit(
+            x=x, s=s, i=i, Z=Z, transitions=[(0, 1), (1, 2)]
+        )
+    assert model.maximum == "no finite maximum"
+    assert np.isfinite(model.neg_ll())
+
+
+def test_a_polish_on_a_singular_hessian(monkeypatch):
+    """Whatever this machine's rounding makes of such a matrix."""
+
+    class Level:
+        """Level along one direction."""
+
+        def fun(self, at):
+            return float(at[0] ** 2)
+
+        def jac(self, at):
+            return np.array([2.0 * at[0], 0.0])
+
+        def hess(self, at):
+            return np.diag([2.0, 0.0])
+
+    monkeypatch.setattr(np.linalg, "cholesky", lambda H: H)
+    at = np.array([0.1, 3.0])
+    np.testing.assert_array_equal(panel._newton_polish(Level(), at), at)
+
+
+@pytest.mark.parametrize(
+    "dist, i, x, s, least",
+    [
+        # (a move 1 -> 0 is never seen, and the constant rates that the first
+        # search starts from lead the shapes to 3.716 and 5.925)
+        (
+            LogLogistic,
+            [0, 0, 1, 1, 1, 1, 2, 2, 3, 3],
+            [0, 0.57, 0, 1.42, 5.85, 6.49, 0, 0.35, 0, 0.25],
+            [0, 2, 0, 0, 1, 2, 0, 2, 0, 2],
+            2.2524,
+        ),
+        (
+            Weibull,
+            [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3],
+            [0, 3.06, 7.7, 0, 2.86, 5.74, 0, 3.0, 9.59, 0, 0.38],
+            [0, 0, 2, 0, 1, 1, 0, 0, 1, 0, 1],
+            4.9366,
+        ),
+        # (0 -> 1 is past the largest number at 2, where the grid has points:
+        # the likelihood was 0 there, and neg_ll() 1e300)
+        (
+            Weibull,
+            [0, 0, 1, 1, 1, 2, 2, 3, 3],
+            [0, 1.42, 0, 0.11, 2.03, 0, 0.56, 0, 1.19],
+            [0, 1, 0, 0, 2, 0, 0, 0, 0],
+            1e-4,
+        ),
+    ],
+)
+def test_a_doubtful_two_way_fit_is_searched_again(dist, i, x, s, least):
+    """Four units and a way back: the fit is no lower than the end that a
+    search from other rates finds, and says that it is no maximum."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricPanelMultiState.fit(
+            x,
+            s,
+            i=i,
+            transitions=[(0, 1), (1, 0), (0, 2), (1, 2)],
+            dist=dist,
+        )
+    assert model.neg_ll() <= least + 1e-3
+    assert model.maximum == "no finite maximum"
+
+
+def test_a_search_leaves_an_end_where_the_likelihood_is_0():
+    """The first grid does not see that what is seen has no chance at the end
+    of its search, the one planned there does: neg_ll() was 1e300, as every
+    search after it began there."""
+    x = [0, 0.55, 0.87, 6.41, 0, 0.19, 0, 0.99, 0, 3.66, 5.0]
+    s = [0, 1, 1, 2, 0, 2, 0, 2, 0, 1, 1]
+    i = np.repeat([0, 1, 2, 3], [4, 2, 2, 3])
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        model = ParametricPanelMultiStateRegression.fit(
+            x=x,
+            s=s,
+            i=i,
+            Z=(i % 2)[:, None],
+            transitions=[(0, 1), (1, 0), (0, 2), (1, 2)],
+            model=WeibullPH,
+        )
+    # (the laws run off, and where the search stops hangs on the last digits:
+    # 2.97 to 3.07 on four interpreters and processors)
+    assert model.neg_ll() < 10.0
+    assert model.maximum == "no finite maximum"
+    assert any("no finite maximum" in str(w.message).lower() for w in said)

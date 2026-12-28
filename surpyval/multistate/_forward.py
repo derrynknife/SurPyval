@@ -53,6 +53,7 @@ from dataclasses import dataclass
 import numpy as np
 import numpy.typing as npt
 from scipy.linalg import expm
+from scipy.special import gamma, gammainc
 
 from surpyval.multistate._core import with_diagonal
 from surpyval.multistate._hazards import is_signed, refuse_undefined
@@ -72,6 +73,9 @@ MAX_NODES = 2**16
 # of 700 gave a wrong likelihood wherever a step's increment passed it
 # (#1741). ``test_forward_cap`` checks the exponential at the cap.
 _CERTAIN = 1e30
+#: The same for the closed form of two states (:func:`_of_two_states`), of
+#: whose rates it adds up four.
+_LARGEST = 1e300
 
 
 def _generators(
@@ -162,6 +166,136 @@ def exponential(omega: npt.NDArray) -> npt.NDArray:
     return out
 
 
+def _of_two_states(
+    omega: npt.NDArray, frm: npt.NDArray, to: npt.NDArray
+) -> npt.NDArray:
+    r""":func:`exponential` of the matrices of a model of three states of which
+    one is never left, in closed form.
+
+    With the rates :math:`a` (``i`` to ``j``) and :math:`b` (back), and
+    :math:`p` and :math:`q` (from ``i`` and ``j`` to the end), the block of the
+    two states is
+
+    .. math::
+
+        B = \begin{pmatrix} -(a + p) & a \\ b & -(b + q) \end{pmatrix},
+        \qquad x = \frac{(b + q) - (a + p)}{2}, \quad R = \sqrt{x^2 + ab}.
+
+    Its eigenvalues are :math:`-m \pm R` with :math:`m` the mean of
+    :math:`a + p` and :math:`b + q`: the slow and the fast rate of leaving,
+    :math:`u = m - R` and :math:`v = m + R`, whose product is
+    :math:`\det B = aq + p(b + q)`, so that :math:`u = \det B / v` without a
+    difference. By Sylvester's formula, for any function :math:`f`,
+
+    .. math::
+
+        f(B) = \frac{1}{2R} \begin{pmatrix}
+        (R + x) f(-u) + (R - x) f(-v) & a \, (f(-u) - f(-v)) \\
+        b \, (f(-u) - f(-v)) & (R - x) f(-u) + (R + x) f(-v)
+        \end{pmatrix}
+
+    with :math:`(R + x)(R - x) = ab`, which gives the smaller of the two. The
+    chances of the two states are this with :math:`f = \exp`, and those of the
+    end are :math:`\varphi(B) (p, q)^T` with
+    :math:`\varphi(z) = (e^z - 1) / z = \int_0^1 e^{zs} ds`. All terms are
+    positive: each element is right to rounding at any size of the rates,
+    without a scaling and its squarings (up to a hundred where a hazard runs
+    off, most of the time of such a fit).
+
+    The two divided differences are not taken as such: that of the exponential
+    is :math:`e^{-u} (1 - e^{-2R}) / 2R` (``expm1``), and that of
+    :math:`\varphi` is
+
+    .. math::
+
+        \frac{\varphi(-u) - \varphi(-v)}{2R} =
+        \frac{1}{uv} \left(1 - e^{-u} - u \, \frac{e^{-u} - e^{-v}}{2R}\right)
+
+    where :math:`u \ge 1`, whose bracket is above :math:`1 - 2 / e`, and for a
+    slower rate, where the two are close, the series in :math:`R` of
+    :math:`\int_0^1 s e^{-ms} \sinh(Rs) / (Rs) \, ds`.
+
+    A matrix of another model, a small one, and one with an element below 0
+    off its diagonal (of the commutator) are left to :func:`exponential`."""
+    k = omega.shape[-1]
+    ends = np.setdiff1d(np.arange(k), frm)
+    if k != 3 or ends.size != 1:
+        return exponential(omega)
+    o = int(ends[0])
+    i, j = (int(s) for s in np.delete(np.arange(k), o))
+    a, b, p, q = omega[:, i, j], omega[:, j, i], omega[:, i, o], omega[:, j, o]
+    with np.errstate(invalid="ignore", over="ignore"):
+        x = 0.5 * ((b + q) - (a + p))
+        both = np.sqrt(np.abs(a)) * np.sqrt(np.abs(b))
+        R = np.hypot(x, both)
+        m = 0.5 * ((a + p) + (b + q))
+        here = (np.minimum(np.minimum(a, b), np.minimum(p, q)) >= 0.0) & (
+            m > _SERIES
+        )
+        here &= np.isfinite(m + R)
+    if not here.all():
+        out = np.empty(omega.shape)
+        out[~here] = exponential(omega[~here])
+        if here.any():
+            out[here] = _of_two_states(omega[here], frm, to)
+        return out
+    v = m + R
+    # (the products over v by the larger rate first: where its quotient is
+    # below the smallest number, so is the product)
+    aq, bp, pq = (
+        (np.maximum(c, d) / v) * np.minimum(c, d)
+        for c, d in ((a, q), (b, p), (p, q))
+    )
+    u = aq + bp + pq
+    # (R + x and R - x over 2 R, of which one is a difference; halves where
+    # both are 0, and the two rates one)
+    apart = np.where(R > 0, 2.0 * R, 1.0)
+    large = np.where(R > 0, (R + np.abs(x)) / apart, 0.5)
+    small = np.where(
+        R > 0,
+        (both / np.where(R > 0, R + np.abs(x), 1.0)) * (both / apart),
+        0.5,
+    )
+    up, down = np.where(x >= 0, large, small), np.where(x >= 0, small, large)
+    e1, e2 = np.exp(-u), np.exp(-v)
+    f1 = np.where(u > 0, -np.expm1(-u) / np.where(u > 0, u, 1.0), 1.0)
+    f2 = -np.expm1(-v) / v
+    exp_apart = np.where(R > 0, -e1 * np.expm1(-2.0 * R) / apart, e1)
+    # (by v: at the largest rates it is itself below the smallest number. And
+    # where the slow rate is not small, from that of the exponential: two
+    # rates of 1e14 can differ in their last digits alone)
+    far = u >= 1.0
+    phi_apart = np.where(
+        far,
+        (1.0 - e1 - u * exp_apart) / np.where(far, u, 1.0),
+        np.where(R > 0, (v * f1 - v * f2) / apart, 0.0),
+    )
+    near = (R < _NEAR) & ~far
+    if near.any():
+        phi_apart[near] = v[near] * (
+            _moment(1, m[near]) + _moment(3, m[near]) * (R[near] ** 2 / 6.0)
+        )
+    P = np.zeros(omega.shape)
+    P[:, o, o] = 1.0
+    P[:, i, i] = e1 * up + e2 * down
+    P[:, j, j] = e1 * down + e2 * up
+    P[:, i, j], P[:, j, i] = a * exp_apart, b * exp_apart
+    P[:, i, o] = (f1 * up + f2 * down) * p + aq * phi_apart
+    P[:, j, o] = (f1 * down + f2 * up) * q + bp * phi_apart
+    return P
+
+
+#: Half the difference of two rates below which their divided difference is
+#: taken by its series: two terms, the next of which is under R^4 / 120.
+_NEAR = 1e-3
+
+
+def _moment(k: int, m: npt.NDArray) -> npt.NDArray:
+    r""":math:`\int_0^1 s^k e^{-ms} ds`, by the incomplete gamma function."""
+    with np.errstate(over="ignore"):
+        return gamma(k + 1) * gammainc(k + 1, m) / m ** (k + 1)
+
+
 Hazards = Callable[[npt.NDArray, bool], npt.NDArray]
 #: The most that the commutator of a step may take from the rates out of a
 #: state: what its "probabilities" can be above 1, relative. On a grid
@@ -169,6 +303,8 @@ Hazards = Callable[[npt.NDArray, bool], npt.NDArray]
 #: planned for other hazards the step is of the second order in place of the
 #: fourth where this holds it.
 _MOST_BELOW = 0.05
+#: What the rows of a step's commutator may sum to by rounding.
+_LOST = 1e-6
 _GAUSS = np.sqrt(3.0) / 6.0
 _MAGNUS = np.sqrt(3.0) / 12.0
 
@@ -197,7 +333,8 @@ def _step(
     r1 = _checked(cumhaz, c - _GAUSS * d, True)
     r2 = _checked(cumhaz, c + _GAUSS * d, True)
     signed = is_signed(cumhaz)
-    return _step_values(d, r1, r2, Ha, Hb, frm, to, k, signed)
+    fitting = getattr(cumhaz, "fitting", False)
+    return _step_values(d, r1, r2, Ha, Hb, frm, to, k, signed, fitting)
 
 
 def gauss_points(
@@ -220,17 +357,34 @@ def _step_values(
     to: npt.NDArray,
     k: int,
     signed: bool = False,
+    fitting: bool = False,
 ) -> npt.NDArray:
     """:func:`_step` from the hazards ``r1``, ``r2`` at the
-    :func:`gauss_points` of intervals of lengths ``d``."""
+    :func:`gauss_points` of intervals of lengths ``d``.
+
+    Where a cumulative hazard is past the largest number at both ends its
+    increment is not a number: a prediction is ``nan`` there, and says so. In
+    a likelihood (``fitting``) it is taken from the hazards: the units have
+    left long before, and what is seen of the others has a chance."""
     q1 = _generators(r1, frm, to, k, np.inf, signed)
     q2 = _generators(r2, frm, to, k, np.inf, signed)
     # (P' = P Q multiplies on the right, so the commutator is [Q(c1),
     # Q(c2)], the transpose of the usual Y' = A Y's [A(c2), A(c1)])
     with np.errstate(over="ignore", invalid="ignore"):
-        # (past the largest number the increment is nan, and said so)
-        omega = _generators(Hb - Ha, frm, to, k, signed=signed)
+        dH = Hb - Ha
+        if fitting:
+            past = np.isposinf(Ha) & np.isposinf(Hb)
+            dH = np.where(past, 0.5 * d[:, None] * (r1 + r2), dH)
+        # (two rates past the cap would be the same, and the chances of the two
+        # states 1/2 each: the closed form takes them as they are)
+        two = fitting and k == 3 and np.unique(frm).size == 2
+        cap = _LARGEST if two else _CERTAIN
+        omega = _generators(dH, frm, to, k, cap, signed)
         comm = (_MAGNUS * d**2)[:, None, None] * (q1 @ q2 - q2 @ q1)
+        # (its rows sum to 0, but for rounding: where the hazards are so large
+        # that this is all there is of it, or past the largest number, it is
+        # left out)
+        off = np.abs(comm.sum(axis=-1)).max(axis=-1, initial=0.0)
         # (a generator with elements below 0 off its diagonal has
         # "probabilities" that grow: over a step far too long for its
         # hazards, a likelihood without a limit)
@@ -239,28 +393,33 @@ def _step_values(
         most = -below.sum(axis=-1).min(axis=-1, initial=0.0)
         held = np.flatnonzero(~(most <= _MOST_BELOW))
         comm[held] *= (_MOST_BELOW / most[held])[:, None, None]
-    # (one past the largest number is left out)
-    comm[held[~np.isfinite(most[held])]] = 0.0
+    comm[~(off <= _LOST)] = 0.0
+    if fitting:
+        return _of_two_states(omega + comm, frm, to)
     return exponential(omega + comm)
 
 
-def _two_steps(
+def _compared(
     cumhaz: Hazards,
-    nodes: npt.NDArray,
-    H: npt.NDArray,
+    a: npt.NDArray,
+    b: npt.NDArray,
+    Ha: npt.NDArray,
+    Hb: npt.NDArray,
     frm: npt.NDArray,
     to: npt.NDArray,
     k: int,
-) -> npt.NDArray:
-    """For each interval between ``nodes``: its step over its two
-    halves."""
-    a, b = nodes[:-1], nodes[1:]
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """For each interval ``(a, b]``, with the cumulative hazards ``Ha`` and
+    ``Hb`` at its ends: its step over its two halves, and that step's
+    difference from the one-step value (the maximum absolute row sum)."""
     mid = 0.5 * (a + b)
     Hm = _checked(cumhaz, mid)
-    out: npt.NDArray = _step(cumhaz, a, mid, H[:-1], Hm, frm, to, k) @ _step(
-        cumhaz, mid, b, Hm, H[1:], frm, to, k
+    one = _step(cumhaz, a, b, Ha, Hb, frm, to, k)
+    two = _step(cumhaz, a, mid, Ha, Hm, frm, to, k) @ _step(
+        cumhaz, mid, b, Hm, Hb, frm, to, k
     )
-    return out
+    diff = np.abs(one - two).sum(axis=2).max(axis=1)
+    return two, diff
 
 
 def _halves(
@@ -271,13 +430,8 @@ def _halves(
     to: npt.NDArray,
     k: int,
 ) -> tuple[npt.NDArray, npt.NDArray]:
-    """For each interval between ``nodes``: its step over its two halves,
-    and that step's difference from the one-step value (the maximum
-    absolute row sum)."""
-    one = _step(cumhaz, nodes[:-1], nodes[1:], H[:-1], H[1:], frm, to, k)
-    two = _two_steps(cumhaz, nodes, H, frm, to, k)
-    diff = np.abs(one - two).sum(axis=2).max(axis=1)
-    return two, diff
+    """:func:`_compared` of the intervals between ``nodes``."""
+    return _compared(cumhaz, nodes[:-1], nodes[1:], H[:-1], H[1:], frm, to, k)
 
 
 def _product(
@@ -347,6 +501,11 @@ def _refine(
     return nodes
 
 
+#: The errors that are halved together where the nodes do not suffice: those
+#: of this much of the largest, or more.
+_FIRST = 0.01
+
+
 def refine(
     cumhaz: Hazards,
     nodes: npt.NDArray,
@@ -360,27 +519,49 @@ def refine(
 ) -> tuple[npt.NDArray, float, int]:
     """``(nodes, left, worst)``: :func:`_refine` within ``most`` nodes, the
     largest error of a step it leaves above its tolerance (0 where it
-    leaves none) and that step's interval."""
+    leaves none) and that step's interval. Where the nodes do not suffice
+    they are given again, to the largest errors first: else a leap can take
+    them all, for errors that are next to nothing."""
+    H = _checked(cumhaz, nodes)
+    _, diff = _halves(cumhaz, nodes, H, frm, to, k)
+    first, by_size = (nodes, H, diff), False
     while True:
-        H = _checked(cumhaz, nodes)
-        _, diff = _halves(cumhaz, nodes, H, frm, to, k)
         bad = (diff > tol * np.diff(nodes) / scale) & (diff > floor)
         if not np.any(bad):
             return nodes, 0.0, 0
-        a, b = nodes[:-1][bad], nodes[1:][bad]
-        mid = 0.5 * (a + b)
+        mid = 0.5 * (nodes[:-1] + nodes[1:])
         # (an interval can halve only so far in floating point)
-        ok = (mid > a) & (mid < b)
+        split = bad & (mid > nodes[:-1]) & (mid < nodes[1:])
+        if by_size:
+            split &= diff >= _FIRST * np.max(diff[split], initial=0.0)
         room = most - nodes.size
-        if not np.any(ok) or room <= 0:
+        if not by_size and int(split.sum()) > room:
+            (nodes, H, diff), by_size = first, True
+            continue
+        if not np.any(split) or room <= 0:
             worst = int(np.argmax(np.where(bad, diff, 0.0)))
             return nodes, float(diff[worst]), worst
-        if int(ok.sum()) > room:
+        at = np.flatnonzero(split)
+        if at.size > room:
             # (the worst of them first)
-            by = np.where(ok, diff[bad], -1.0)
-            ok = np.zeros(ok.size, dtype=bool)
-            ok[np.argsort(-by, kind="stable")[:room]] = True
-        nodes = np.sort(np.concatenate([nodes, mid[ok]]))
+            at = np.sort(at[np.argsort(-diff[at], kind="stable")[:room]])
+        # (the halves alone are new: what an interval is off by stays)
+        a, m, b = nodes[at], mid[at], nodes[at + 1]
+        Hm = _checked(cumhaz, m)
+        _, new = _compared(
+            cumhaz,
+            np.concatenate([a, m]),
+            np.concatenate([m, b]),
+            np.concatenate([H[at], Hm]),
+            np.concatenate([Hm, H[at + 1]]),
+            frm,
+            to,
+            k,
+        )
+        diff = np.insert(diff, at + 1, new[at.size :])
+        diff[at + np.arange(at.size)] = new[: at.size]
+        nodes = np.insert(nodes, at + 1, m)
+        H = np.insert(H, at + 1, Hm, axis=0)
 
 
 @dataclass
@@ -396,6 +577,11 @@ class Plan:
     last: npt.NDArray
     tails: list
     atoms: npt.NDArray
+
+    def size(self) -> int:
+        """The number of its nodes, those of the partial steps too."""
+        tails = sum(t.size for t in self.tails if t is not None)
+        return int(self.nodes.size + tails)
 
 
 def plan(
@@ -529,9 +715,9 @@ def _pieces_steps(
     to: npt.NDArray,
     k: int,
 ) -> list:
-    """:func:`_two_steps` of each of the ``pieces`` (sets of nodes), the
-    hazards of all of them evaluated together: a model's functions cost
-    much the same for one time as for hundreds."""
+    """The step over its two halves of each interval of each of the ``pieces``
+    (sets of nodes), the hazards of all of them evaluated together: a model's
+    functions cost much the same for one time as for hundreds."""
     a = np.concatenate([t[:-1] for t in pieces])
     b = np.concatenate([t[1:] for t in pieces])
     if a.size == 0:
@@ -574,19 +760,33 @@ def _simpson(
     k: int,
     masses: dict | None = None,
 ) -> tuple[npt.NDArray, npt.NDArray]:
-    """From :math:`P` at ``nodes[0]`` (``P0``): :math:`P` at every node
-    and the integral of :math:`P` from ``nodes[0]`` to each, by
-    Simpson's rule on each interval (its middle reached by the first
-    half of its step). ``masses`` are the matrices of the masses at the
-    nodes, taken after the interval ending there is integrated."""
+    """:func:`_accumulated` over the intervals of ``nodes``, from the
+    hazards."""
     a, b = nodes[:-1], nodes[1:]
     mid = 0.5 * (a + b)
     H = _checked(cumhaz, nodes)
     Hm = _checked(cumhaz, mid)
     first = _step(cumhaz, a, mid, H[:-1], Hm, frm, to, k)
     second = _step(cumhaz, mid, b, Hm, H[1:], frm, to, k)
-    P = np.empty((nodes.size, k, k))
-    area = np.zeros((nodes.size, k, k))
+    return _accumulated(nodes, P0, first, second, masses)
+
+
+def _accumulated(
+    nodes: npt.NDArray,
+    P0: npt.NDArray,
+    first: npt.NDArray,
+    second: npt.NDArray,
+    masses: dict | None = None,
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """From :math:`P` at ``nodes[0]`` (``P0``) and the steps over the halves
+    of each interval: :math:`P` at every node and the integral of :math:`P`
+    from ``nodes[0]`` to each, by Simpson's rule on each interval (its middle
+    reached by the first half of its step). ``masses`` are the matrices of
+    the masses at the nodes, taken after the interval ending there is
+    integrated. (Each matrix can be a stack of them.)"""
+    a, b = nodes[:-1], nodes[1:]
+    P = np.empty((nodes.size,) + P0.shape)
+    area = np.zeros((nodes.size,) + P0.shape)
     P[0] = P0
     for j in range(a.size):
         Pm = P[j] @ first[j]
@@ -627,4 +827,78 @@ def integrate(
             continue
         _, extra = _simpson(cumhaz, tail, P[j], frm, to, k)
         out[n] = area[j] + extra[-1]
+    return out
+
+
+def of_many(
+    together: Callable[[npt.NDArray, bool], npt.NDArray],
+    cumhazs: list,
+    grid: Plan,
+    frm: npt.NDArray,
+    to: npt.NDArray,
+    k: int,
+    integrals: bool = False,
+) -> npt.NDArray:
+    """``(len(cumhazs), len(times), K, K)``: :func:`evaluate` (or, for the
+    ``integrals``, :func:`integrate`) for each of the ``cumhazs``, smooth
+    hazards without a mass and none below 0, on one grid: their steps and
+    products taken together, from ``together(t, rate)``, the values that each
+    of them gives (``(len(cumhazs), len(t), n_transitions)``)."""
+    n = len(cumhazs)
+    out = np.empty((n, grid.times.size, k, k))
+    if grid.times.size == 0 or n == 0:
+        return out
+    top = int(grid.last.max()) + 1
+    pieces = [grid.nodes[:top]] + [t for t in grid.tails if t is not None]
+    a = np.concatenate([t[:-1] for t in pieces])
+    b = np.concatenate([t[1:] for t in pieces])
+    m = a.size
+    halves = np.empty((n, 2 * m, k, k))
+    if m:
+        mid = 0.5 * (a + b)
+        lo, hi = np.concatenate([a, mid]), np.concatenate([mid, b])
+        c1, c2 = gauss_points(lo, hi)
+        ends, points = np.concatenate([a, mid, b]), np.concatenate([c1, c2])
+        H, rate = together(ends, False), together(points, True)
+        if np.isnan(H).any() or np.isnan(rate).any():
+            # (refused as the first of them would be)
+            for c, one, its_rate in zip(cumhazs, H, rate):
+                refuse_undefined(one, c, ends)
+                refuse_undefined(its_rate, c, points)
+        h = H.shape[-1]
+        halves = _step_values(
+            np.tile(hi - lo, n),
+            rate[:, : 2 * m].reshape(-1, h),
+            rate[:, 2 * m :].reshape(-1, h),
+            H[:, : 2 * m].reshape(-1, h),
+            H[:, m:].reshape(-1, h),
+            frm,
+            to,
+            k,
+        ).reshape(n, 2 * m, k, k)
+    # (the intervals first, then the draws)
+    first = np.moveaxis(halves[:, :m], 1, 0)
+    second = np.moveaxis(halves[:, m:], 1, 0)
+    start = np.broadcast_to(np.eye(k), (n, k, k))
+    at = np.cumsum([0] + [t.size - 1 for t in pieces])
+    grid_steps = slice(at[0], at[1])
+    if integrals:
+        P, area = _accumulated(
+            pieces[0], start, first[grid_steps], second[grid_steps]
+        )
+    else:
+        both = first @ second
+        P = np.concatenate([start[None], _prefixes(both[grid_steps])])
+    tail = 0
+    for q, (j, nodes) in enumerate(zip(grid.last, grid.tails)):
+        if nodes is None:
+            out[:, q] = area[j] if integrals else P[j]
+            continue
+        tail += 1
+        own = slice(at[tail], at[tail + 1])
+        if integrals:
+            _, extra = _accumulated(nodes, P[j], first[own], second[own])
+            out[:, q] = area[j] + extra[-1]
+        else:
+            out[:, q] = P[j] @ _chain(both[own])
     return out

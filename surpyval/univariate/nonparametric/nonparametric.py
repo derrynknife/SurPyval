@@ -19,6 +19,11 @@ from surpyval._bootstrap import (
 from surpyval.distribution import NonParametricDistribution
 from surpyval.serialisation import SerialisableMixin, stamp_schema
 from surpyval.utils.data_summary import data_summary
+from surpyval.utils.no_maximum import (
+    maximum_entry,
+    restored_gap,
+    restored_maximum,
+)
 from surpyval.utils.quantile_bounds import (
     NO_BCA_QUANTILE,
     quantiles_of_bounds,
@@ -240,6 +245,12 @@ def warn_bounds_past_data(
     )
 
 
+def _maximum_unsaid(curve: Any) -> str:
+    """The ``maximum`` of a saved ``curve`` that does not say it: only that of
+    Kaplan and Meier maximises a likelihood."""
+    return "unknown" if curve == "Kaplan-Meier" else "not applicable"
+
+
 @names_its_missing_bounds
 class NonParametric(
     BandsMixin,
@@ -308,6 +319,19 @@ class NonParametric(
     #: The effective sample size of the weights, ``(sum n w)^2 / sum n
     #: w^2``, of a weighted fit; None otherwise.
     effective_n: float | None = None
+    #: What the estimate is among all distributions, one of
+    #: ``utils.no_maximum.MAXIMUM_STATES``. ``"verified"``: none gives the
+    #: data a higher probability (``KaplanMeier``, and ``Turnbull`` with
+    #: ``turnbull_estimator='Kaplan-Meier'``). ``"not proven"``: a peak, with
+    #: no proof that there is no higher one (that ``Turnbull``, on censored
+    #: units truncated on both sides). ``"no finite maximum"``: there is no
+    #: most likely distribution, as the estimate reaches 0 before some units
+    #: entered. ``"not applicable"``: the curve is not chosen to maximise a
+    #: likelihood (Nelson-Aalen, Fleming-Harrington).
+    maximum: str = "not applicable"
+    #: The most that any distribution's log-likelihood can be above the
+    #: estimate's, where ``maximum`` is ``"verified"``.
+    maximum_gap: float | None = None
 
     def __repr__(self) -> str:
         out = (
@@ -831,6 +855,12 @@ class NonParametric(
             support = (first, last)
         return on_support(support, first, last, x, f, start)
 
+    def _of_other_curves(self) -> str:
+        """What ``maximum_check()`` says of other curves as likely."""
+        from ._existence import of_other_curves
+
+        return of_other_curves(self)
+
     @keeps_query_shape
     def sf(self, x: npt.ArrayLike, interp: str = "step") -> npt.NDArray:
         r"""
@@ -1228,9 +1258,11 @@ class NonParametric(
         which the model was fitted: Greenwood's formula for Kaplan-Meier,
         Aalen's (Poisson) variance for Nelson-Aalen, and the tie-corrected
         variance for Fleming-Harrington. A Turnbull model uses the formula
-        of its ``turnbull_estimator``, on the observed counts for exact,
-        right censored and truncated data and on the EM's expected counts
-        for left or interval censored data (an approximation; prefer
+        of its ``turnbull_estimator`` on the observed counts: a failure at
+        a known age counts there, and a unit still running is at risk up to
+        the age it was last seen at. A left- or interval-censored unit is
+        spread over the pieces it may have failed in, as the estimate has
+        it, as though that were known (an approximation; prefer
         ``method='bootstrap'`` there).
 
         The bounds hold at each ``x`` separately; for a band that holds
@@ -2520,8 +2552,9 @@ class NonParametric(
         :math:`\tau` and :math:`v_i` the increment of the estimator's
         variance of the cumulative hazard at :math:`x_i` (Greenwood's for
         the Kaplan-Meier). For a Turnbull model with left or interval
-        censoring those increments come from the EM's expected counts, so
-        the standard error is approximate.
+        censoring those increments spread each such unit over the pieces it
+        may have failed in, as the estimate has it, so the standard error
+        is approximate.
 
         Parameters
         ----------
@@ -2829,7 +2862,8 @@ class NonParametric(
               variance of the window's increment, :math:`\sum_i w_i^2
               (U_i(given + x) - U_i(given))^2`, with :math:`U_i` the
               influence of unit :math:`i` on :math:`\log \hat S` that
-              ``cb``'s robust variance uses.
+              ``cb``'s robust variance uses, and the counts of the failures
+              in the window that it sets aside (:doc:`/Weighted Data`).
 
             A Turnbull estimate refuses it: on interval-censored data the
             numbers at risk and of events are the EM's fractional masses,
@@ -3115,18 +3149,12 @@ class NonParametric(
     def _weighted_window_variance(self, idx: int, ladder: Any) -> npt.NDArray:
         """The robust variance of ``log S(t) - log S(x[idx])`` at each of
         the estimate's times: ``sum_i n_i w_i^2 (U_i(t) - U_i(x[idx]))^2``
-        (``_weighted``); with ``idx`` -1 it is ``cb``'s."""
+        and the counts of the failures set aside (``_weighted``); with
+        ``idx`` -1 it is ``cb``'s."""
         # The estimate's times on the ladder's (-1: a set_lower_limit step)
         cols = np.searchsorted(ladder.x, self.x, side="right") - 1
         start = int(cols[idx]) if idx >= 0 else -1
-        var = np.zeros(ladder.x.size)
-        factor = ladder.n * ladder.w**2
-        for rows, U in ladder.influence_blocks(self.model):
-            U0 = U[:, [start]] if start >= 0 else 0.0
-            var += np.nansum(factor[rows][:, None] * (U - U0) ** 2, axis=0)
-        if self.model == "Kaplan-Meier":
-            gone = np.cumsum((ladder.d > 0) & (ladder.r - ladder.d <= 0)) > 0
-            var = np.where(gone, np.inf, var)
+        var = ladder.window_variance(self.model, start)
         return np.where(cols >= 0, var[cols], 0.0)
 
     @staticmethod
@@ -3626,6 +3654,14 @@ class NonParametric(
         # it was fitted by (KaplanMeier, NelsonAalen, ...).
         return str(self.model).replace("-", "")
 
+    def __setstate__(self, state: dict) -> None:
+        """A model pickled before ``maximum`` was kept does not say what its
+        fit reached."""
+        self.__dict__.update(state)
+        if "maximum" not in state:
+            curve = state.get("turnbull_estimator", state.get("model"))
+            self.__dict__["maximum"] = _maximum_unsaid(curve)
+
     def to_dict(self, with_data: bool = False) -> dict:
         r"""
         Serialize the fitted non-parametric model to a plain dictionary,
@@ -3731,6 +3767,8 @@ class NonParametric(
             # variance for Greenwood's and offer the bands.
             out["weighted"] = True
             out["effective_n"] = self.effective_n
+        if self.maximum != "not applicable":
+            out.update(maximum_entry(self.maximum, self.maximum_gap))
         # The printout's "Data" line (#508), so a model restored without
         # its data prints the same.
         if self._data_repr():
@@ -3822,6 +3860,9 @@ class NonParametric(
         if None not in counts:
             out._band_excluded = (int(counts[0]), int(counts[1]))
         out._data_summary = model_dict.get("data_summary")
+        curve = model_dict.get("estimator", out.model)
+        out.maximum = restored_maximum(model_dict, _maximum_unsaid(curve))
+        out.maximum_gap = restored_gap(model_dict)
         if model_dict.get("weighted") is True:
             out.weighted = True
             out.effective_n = model_dict.get("effective_n")

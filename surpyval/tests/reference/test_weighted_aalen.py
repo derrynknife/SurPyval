@@ -22,6 +22,7 @@ from numpy.testing import assert_allclose
 
 import surpyval as sp
 from surpyval.tests._helpers import weighted_reference_data
+from surpyval.univariate.regression.additive_hazards import aalen_additive
 
 TIMES = [0.5, 1.5, 3.0, 5.0, 7.0]
 
@@ -69,16 +70,26 @@ def _untied():
     return out
 
 
-@pytest.mark.parametrize("case", sorted(R))
-def test_weighted_aalen_matches_timereg(case):
+def _fitted(case):
     data = _untied()
-    model = sp.AalenAdditive.fit(
+    return sp.AalenAdditive.fit(
         data["x"],
         data["Z"],
         c=data["c"],
         w=data["w"],
         tl=data["tl"] if case == "weighted_tl" else None,
     )
+
+
+@pytest.mark.parametrize("case", sorted(R))
+def test_weighted_aalen_matches_timereg(case, monkeypatch):
+    """The variance from the residuals alone, which is R's, at every time;
+    SurPyval's is the same up to the first failure of a unit that has more of
+    a say in its own fitted hazard than all others at risk together, here
+    after the time 5 (#2504)."""
+    ours = _fitted(case)
+    monkeypatch.setattr(aalen_additive, "_OWN_SAY", np.inf)
+    model = _fitted(case)
     cum, robvar = R[case]
     assert model.weighted
     assert_allclose(
@@ -92,3 +103,9 @@ def test_weighted_aalen_matches_timereg(case):
     # The bounds and the summary take the robust variance
     se = np.sqrt(np.asarray(robvar)[-1])
     assert_allclose(model.summary(at=7.0)["se(coef)"], se, rtol=1e-12)
+    np.testing.assert_array_equal(ours.B, model.B)
+    early = t <= 5.0
+    np.testing.assert_array_equal(
+        ours._B_var_at(t)[early], model._B_var_at(t)[early]
+    )
+    assert np.all(ours._B_var_at(t)[~early] > model._B_var_at(t)[~early])

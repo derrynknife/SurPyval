@@ -220,6 +220,10 @@ def _fixed(model: Any) -> dict:
     }
 
 
+#: The same under a name that the proofs import
+held_parameters = _fixed
+
+
 def _method_options(model: Any) -> dict:
     """The estimation method a refit uses: the model's own, with its
     probability-plotting options for an MPP fit, and its known hazard
@@ -231,8 +235,11 @@ def _method_options(model: Any) -> dict:
     if how not in REFIT_METHODS:
         return out
     out["how"] = how
-    info = getattr(model, "fitting_info", None) or {}
     if how == "MPP":
+        info = getattr(model, "fitting_info", None) or {}
+        # (a model that does not say, saved by an old version, was fitted to
+        # the default of its time)
+        out["heuristic"] = "Nelson-Aalen"
         for key in ("heuristic", "rr", "on_d_is_0", "turnbull_estimator"):
             if key in info:
                 out[key] = info[key]
@@ -389,7 +396,12 @@ def _solved_together(
         # (it is the likelihood that is solved)
         or model.method != "MLE"
         or getattr(model, "weighted", False)
+        # (some of these are solved for too, and not by ``solve_many``)
+        or model.offset
+        or model.lfp
         or model.zi
+        or model.hr != 1
+        or model._user_fixed_idx()
         or not np.array_equal(rows["x"][:, 0], rows["x"][:, 1])
     ):
         return None
@@ -404,7 +416,8 @@ def _solved_together(
         )
         where = where.reshape(-1)  # (numpy 2.0.0 gives a column)
         found = solve_many(model.dist, x, c, counts, t)
-        for i in np.flatnonzero(np.all(counts == rows["n"], axis=1)):
+        itself = np.all(counts == rows["n"], axis=1)
+        for i in np.flatnonzero(itself & np.isfinite(found[:, 0])):
             if not own:
                 own.append(refit(resamples[int(np.argmax(where == i))]).point)
             found[i] = own[0][1:]
@@ -425,6 +438,9 @@ def resampling(model: Any, public: bool = False) -> Resampling:
     weighted = getattr(model, "weighted", False)
     truncated = bool(np.isfinite(rows["t"]).any())
     fixed, init = _refit_options(model)
+    if getattr(model, "_at_an_end", ""):
+        # (no place to start a search from)
+        init = None
     options = _method_options(model)
 
     def refit(resample: Resample) -> _Fit:
@@ -476,7 +492,10 @@ def refits(
         if kept is not None and key in kept and kept[key][0] == point:
             return kept[key][1]
     rs = resampling(model, public)
-    out = bootstrap_draws(rs, lambda f: f.point, n_boot, random_state)
+    # (at an end of the parameter's range ``_warn`` says that the bounds are
+    # the estimate itself)
+    end = bool(getattr(model, "_at_an_end", ""))
+    out = bootstrap_draws(rs, lambda f: f.point, n_boot, random_state, end)
     if key is not None:
         if getattr(model, "_bootstrap_refits", None) is None:
             model._bootstrap_refits = {}
@@ -705,8 +724,11 @@ def _warn(
     if offset is not None:
         warnings.warn(offset, UserWarning, stacklevel=caller_stacklevel())
     if model.maximum == "no finite maximum":
+        measure = (
+            "product of spacings" if model.method == "MPS" else "likelihood"
+        )
         warnings.warn(
-            "This model's likelihood has no finite maximum (as its fit "
+            f"This model's {measure} has no finite maximum (as its fit "
             "warned), so the bootstrap "
             + (
                 "refits are of a fit with no estimate: their spread is not "
@@ -715,6 +737,30 @@ def _warn(
                 else "bounds are about a meaningless estimate. They are not "
                 "a confidence bound" + note + "."
             ),
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+        return
+    end = getattr(model, "_at_an_end", "")
+    if end:
+        # (every row allows the first value, so every resample does)
+        use = (
+            f": use {alternative}, which needs no refits"
+            if alternative
+            else ""
+        )
+        warnings.warn(
+            f"The maximum of this model's likelihood is at {end}, the end of "
+            "its range, and so is that of every resample: the bootstrap "
+            + (
+                "refits do not spread, which says nothing of the uncertainty "
+                "of the fit"
+                if public
+                else "bounds are the estimate itself, and not a confidence "
+                "bound" + note
+            )
+            + use
+            + ".",
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
@@ -770,7 +816,7 @@ def _bounds(
     )
     a = jackknife_acceleration(jack, weights)
     return bca_interval(
-        draws, est, a.reshape(est.shape), alpha_ci, bound, alternative
+        draws, est, a.reshape(-1), alpha_ci, bound, alternative
     )
 
 
@@ -1053,7 +1099,8 @@ class ParametricBootstrap:
         The number of refits asked for.
     failed : int
         The refits whose fit raised; they are left out, so
-        ``len(models) == n_boot - failed``.
+        ``len(models) == n_boot - failed``; but refits that are all of one
+        and the same resample are one model, with a warning.
     no_estimate : int
         Of the ``failed``, the resamples whose likelihood has no maximum
         at all (no failures, or one failure time that explains every

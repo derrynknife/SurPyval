@@ -71,7 +71,7 @@ def _starve_al(monkeypatch):
     monkeypatch.setattr(
         parameter_substitution,
         "prove_verdict",
-        lambda fun, verdict, *a: verdict,
+        lambda fun, verdict, *a, **k: verdict,
     )
 
 
@@ -93,7 +93,11 @@ def _starve_ah(monkeypatch):
 
 
 def _starve_ladder(monkeypatch):
-    # The regression optimiser ladder stops short, unconverged.
+    # The regression optimiser ladder stops short, unconverged; and the
+    # Weibull regressions are not solved without it, by Newton's steps, which
+    # give an answer only where they prove it the best.
+    monkeypatch.setattr(_fit_skeleton, "_without_a_search", lambda *_: None)
+
     def stuck(fun, x0, *args, **kwargs):
         return OptimizeResult(
             x=np.asarray(x0), fun=fun(x0), success=False, message="forced"
@@ -107,7 +111,7 @@ def _starve_ladder(monkeypatch):
     monkeypatch.setattr(_fit_skeleton, "walk_profile", lambda *a, **k: None)
     # and the proof of the maximum, whose Newton steps would as well
     monkeypatch.setattr(
-        _fit_skeleton, "prove_verdict", lambda fun, verdict, *a: verdict
+        _fit_skeleton, "prove_verdict", lambda fun, verdict, *a, **k: verdict
     )
 
 
@@ -145,6 +149,7 @@ def test_the_univariate_precision_loss_says_so_in_the_same_words(
     # "Precision was lost, try: ..." was a second wording of an
     # unverified maximum-likelihood answer.
     from surpyval.univariate.parametric.fitters import mle
+    from surpyval.univariate.parametric.fitters.direct_shape import by_a_search
 
     def lost(real):
         def search(*args, **kwargs):
@@ -165,10 +170,11 @@ def test_the_univariate_precision_loss_says_so_in_the_same_words(
         mle, "preconditioned_bfgs", lost(mle.preconditioned_bfgs)
     )
     monkeypatch.setattr(mle, "is_local_minimum", lambda *a, **k: False)
-    # (a proof of the maximum needs no search: withheld)
+    # (the proofs of the maximum need no search: withheld)
     monkeypatch.setattr(mle, "_concave_in", lambda model: None)
+    monkeypatch.setattr(mle, "_family_ceiling", lambda *a: None)
     x = sp.Weibull.random(30, 10, 2, random_state=0)
-    with warnings.catch_warnings(record=True) as caught:
+    with by_a_search(), warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         model = sp.Gamma.fit(x)
     found = _unverified(caught)

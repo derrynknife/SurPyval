@@ -35,6 +35,14 @@ def _quiet(*args, **kwargs):
         return pooled_rate(*args, **kwargs)
 
 
+@pytest.fixture(scope="module")
+def no_spread():
+    """The fit of four sources at exactly 0.001 each. Two tests read it, and
+    neither changes it."""
+    x = np.array([10, 20, 30, 40], float)
+    return pooled_rate(x, 1000.0 * x, method="MLE", random_state=0)
+
+
 # --- worked and published examples -----------------------------------------
 
 
@@ -113,7 +121,11 @@ def test_pumps_posterior_matches_published_and_quadrature():
 
 
 def test_mle_matches_scipy_negative_binomial():
-    res = pooled_rate(PUMP_X, PUMP_T, method="MLE", random_state=1)
+    # Nothing of the bootstrap is read here, so it has one refit. The default
+    # number of refits is run, and its bounds are checked, in
+    # test_very_unequal_exposures and
+    # test_homogeneous_sources_have_no_spread_under_mle.
+    res = pooled_rate(PUMP_X, PUMP_T, method="MLE", n_boot=1, random_state=1)
 
     def nll(p):
         a, m = np.exp(p)
@@ -152,7 +164,13 @@ def test_mle_matches_scipy_negative_binomial():
 def test_mle_matches_scipy_beta_binomial():
     x = np.array([3, 0, 7, 2, 12, 1], float)
     n = np.array([200, 150, 300, 90, 400, 120], float)
-    res = pooled_rate(x, n, "probability", method="MLE", random_state=1)
+    # Nothing of the bootstrap is read here, so it has one refit. The default
+    # number of refits is run, and its bounds are checked, in
+    # test_very_unequal_exposures and
+    # test_homogeneous_sources_have_no_spread_under_mle.
+    res = pooled_rate(
+        x, n, "probability", method="MLE", n_boot=1, random_state=1
+    )
 
     def nll(p):
         a, b = np.exp(p)
@@ -255,10 +273,10 @@ def test_very_unequal_exposures():
         assert 0 < p["lower"] < p["median"] < p["upper"]
 
 
-def test_homogeneous_sources_have_no_spread_under_mle():
+def test_homogeneous_sources_have_no_spread_under_mle(no_spread):
     x = np.array([10, 20, 30, 40], float)
     T = 1000.0 * x  # every source at exactly 0.001
-    res = pooled_rate(x, T, method="MLE", random_state=0)
+    res = no_spread
     pp = res.population_params
     assert np.isinf(pp["shape"]) and pp["cv"] == 0.0
     assert pp["mean"] == pytest.approx(0.001, rel=1e-12)
@@ -349,13 +367,11 @@ def test_round_trip(kind, method):
     assert back.assumptions == res.assumptions
 
 
-def test_round_trip_unpooled_and_infinite_shape():
+def test_round_trip_unpooled_and_infinite_shape(no_spread):
     res = _quiet([3], [1000.0])
     back = PooledRate.from_dict(json.loads(json.dumps(res.to_dict())))
     assert back.message == res.message and not back.pooled
-    x = np.array([10, 20, 30, 40], float)
-    res = pooled_rate(x, 1000.0 * x, method="MLE", random_state=0)
-    text = json.dumps(res.to_dict(), allow_nan=False)
+    text = json.dumps(no_spread.to_dict(), allow_nan=False)
     back = PooledRate.from_dict(json.loads(text))
     assert np.isinf(back.population_params["shape"])
     with pytest.raises(ValueError, match="not a PooledRate"):
@@ -422,9 +438,9 @@ def _pooled(x, T, **how):
 def test_the_mle_says_whether_it_is_a_maximum(kind):
     x, T = [2, 5, 9, 4, 0, 30], [1000, 1200, 900, 1500, 800, 1100]
     pooled, said = _pooled(x, T, kind=kind, method="MLE", n_boot=20)
-    assert pooled.maximum == "not proven" and not said
+    assert pooled.maximum == "verified" and not said
     saved = pooled.to_dict()
-    assert PooledRate.from_dict(saved).maximum == "not proven"
+    assert PooledRate.from_dict(saved).maximum == "verified"
     del saved["maximum"]
     assert PooledRate.from_dict(saved).maximum == "unknown"
     bayes, _ = _pooled(x, T, kind=kind)
@@ -453,4 +469,30 @@ def test_sources_with_no_spread_have_none_to_rounding():
     assert np.isinf(pooled.population_params["a"])
     assert pooled.population_params["cv"] == 0.0
     assert pooled.population_params["mean"] == pytest.approx(9 / 179)
-    assert pooled.maximum == "not proven" and not said
+    assert pooled.maximum == "verified" and not said
+
+
+@pytest.mark.parametrize(
+    "fam, x, T",
+    [
+        (pr_module._Poisson, [3000, 2, 0, 5, 1], [1e9, 1e3, 50, 2e3, 400]),
+        (
+            pr_module._Binomial,
+            [3, 0, 7, 2, 12, 1],
+            [200, 150, 300, 90, 400, 120],
+        ),
+    ],
+    ids=["rate", "probability"],
+)
+def test_a_longer_polish_moves_nothing(fam, x, T, monkeypatch):
+    # About a third of the refits of these ran on to the most iterations, for
+    # the rounding of the likelihood, which 5000 of them moved by 1e-10
+    x, T = np.asarray(x, dtype=float), np.asarray(T, dtype=float)
+    a, b = fam.params(*pr_module._mle(fam, x, T)[:2])
+    rng = np.random.default_rng(0)
+    draws = [fam.simulate(rng, a, b, T) for _ in range(12)]
+    draws = [d for d in draws if d.sum() > 0]
+    found = [pr_module._mle(fam, d, T)[:2] for d in draws]
+    monkeypatch.setattr(pr_module, "_MOST_ITERATIONS", 5000)
+    longer = [pr_module._mle(fam, d, T)[:2] for d in draws]
+    np.testing.assert_allclose(found, longer, rtol=1e-8, atol=1e-8)

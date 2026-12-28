@@ -12,6 +12,7 @@ the tests' one-line conclusion in place of the earlier ad hoc flag (an
 interval covering both ``q = 0.5`` and ``q = 2``).
 """
 
+import re
 import warnings
 
 import numpy as np
@@ -340,9 +341,19 @@ def test_q_at_its_edge_says_so():
     "fitter", [rc.GeneralizedRenewal, rc.ARA, rc.GeneralizedOneRenewal]
 )
 def test_663_too_few_failures_is_said_in_recurrent_terms(fitter):
-    with pytest.raises(ValueError, match="1 distinct time.s. between") as info:
+    name = type(fitter).__name__
+    with pytest.raises(ValueError, match=f"The {name} likelihood") as info:
         fitter.fit([50.0, 100.0], c=[0, 1])
+    assert re.search("one age|q runs off", str(info.value))
     assert "fixed=" not in str(info.value)
+
+
+@pytest.mark.parametrize("fitter", [rc.GeneralizedRenewal, rc.ARA])
+def test_a_single_time_between_failures_can_have_a_maximum(fitter):
+    # Two gaps of 10 and a run of 20: the count of distinct times alone
+    # would refuse these, and the likelihood has a maximum.
+    model = fitter.fit([10.0, 20.0, 40.0], c=[0, 0, 1])
+    assert model.maximum == "verified"
 
 
 def test_663_restored_models_say_they_carry_no_data():

@@ -24,6 +24,10 @@ time; a ``B_j`` that bends shows an effect that changes. The model
 contains the Lin and Ying model (:class:`~surpyval.AdditiveHazards`, a
 straight ``B_j``) as the special case of constant effects.
 
+With weights ``w`` it is built from each unit's martingale residuals, and
+from the counts where one unit makes most of its own fitted hazard
+(:func:`_robust_covariance`; ``docs/proofs/aalen_weights.rst``).
+
 The estimate is R's ``timereg::aalen`` (with ``robust = 0``) and
 lifelines' ``AalenAdditiveFitter`` (without penalties). It stops before
 the first event time at which ``X' Y X`` is singular: too few units are
@@ -67,6 +71,7 @@ from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression.regression_data import COVARIATE_META
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
+from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.removed_names import RemovedName, removed_arguments
 from surpyval.utils.rng import as_generator
@@ -85,6 +90,7 @@ from surpyval.utils.validation import (
     refuse_unused_bootstrap_options,
 )
 from surpyval.utils.ways_out import names_its_missing_bounds
+from surpyval.utils.weights import OWN_SAY as _OWN_SAY
 from surpyval.utils.weights import (
     check_weights,
     effective_sample_size,
@@ -216,6 +222,34 @@ def _estimate(
     return (at_risk, *at_risk.increments(x, c, m))
 
 
+def _seen_by_nobody_else(
+    failed: npt.NDArray,
+    U: npt.NDArray,
+    leverage: npt.NDArray,
+    fitted: npt.NDArray,
+) -> npt.NDArray:
+    """Which of the units that ``failed`` at one time the residuals say too
+    little of, of the rows ``U`` at risk then: one whose own ``leverage`` is
+    above :data:`_OWN_SAY` (1 where no other tells of its covariates), or
+    several that fail together where no survivor tells of theirs, which make
+    up most of their hazard ``fitted``. (Not those of a great weight that fail
+    together while a light unit like them survives: their residuals leave
+    out most of the variance still.)"""
+    margin = _OWN_SAY + 1e-9  # (two units alike have a half, to rounding)
+    alone = failed & (leverage > margin)
+    together = failed & ~alone & (fitted > margin)
+    if np.any(together):
+        rows = np.flatnonzero(together)
+        left = U[~failed]
+        if left.shape[0]:
+            told = finite_lstsq(left.T, U[rows].T)[0]
+            off = np.max(np.abs(left.T @ told - U[rows].T), axis=0)
+            size = np.max(np.abs(U[rows]), axis=1)
+            rows = rows[off > 1e-9 * size]
+        alone[rows] = True
+    return alone
+
+
 def _robust_covariance(
     x: npt.NDArray,
     c: npt.NDArray,
@@ -236,17 +270,46 @@ def _robust_covariance(
     ``timereg::aalen(..., weights = w, robust = 1)``, ``robvar.cum``).
     The weights cancel between ``w_i`` and the inverse, so the covariance
     does not depend on their scale. (In the units of ``at_risk``, as
-    ``dB``.)"""
+    ``dB``.)
+
+    The residual of a unit that fails with a leverage ``h`` in its own fit
+    is ``1 - h``, whatever the data are: 0 for one alone at its covariates,
+    and next to it for a unit of a great weight among few. So the squares of
+    the residuals leave out ``h`` of the variance of that failure (#2504).
+    Where that is most of it (:func:`_seen_by_nobody_else`) the failure of
+    unit ``j`` has instead the variance of its count, as in a fit without
+    weights,
+
+    .. math::
+        w_j^2 (X'WYX + P)^{-1} X_j X_j' (X'WYX + P)^{-1},
+
+    and is left out of the residuals. It is the optional variation of the
+    increment, given who is at risk and the weights (Theorem 3 of
+    ``docs/proofs/aalen_weights.rst``)."""
     q = at_risk.U.shape[1]
     psi = np.zeros((x.size, q))
     event = c == 0
     out = np.zeros((at_risk.times.size, q, q))
+    counted = np.zeros((q, q))
     for k, t in enumerate(at_risk.times):
         rows = np.flatnonzero((tl < t) & (x >= t))
-        residual = (event[rows] & (x[rows] == t)) - at_risk.U[rows] @ dB[k]
+        failed, U = event[rows] & (x[rows] == t), at_risk.U[rows]
+        fitted = U @ dB[k]
+        residual = failed - fitted
         added = at_risk.influence(k, rows)
+        leverage = w[rows] * np.sum(U * added, axis=1)
+        alone = _seen_by_nobody_else(failed, U, leverage, fitted)
+        if np.any(alone):
+            g = w[rows][alone][:, None] * added[alone]
+            many = n[rows][alone][:, None]
+            counted += (many * g).T @ g
+            residual = (failed & ~alone) - U @ (dB[k] - np.sum(many * g, 0))
+            if not np.any(failed & ~alone):
+                residual = np.zeros(rows.size)
         psi[rows] += (w[rows] * residual)[:, None] * added
         V = (n[:, None] * psi).T @ psi
+        if np.any(counted):
+            V += counted
         out[k] = 0.5 * (V + V.T)
     return out
 
@@ -316,6 +379,8 @@ class AalenAdditiveModel(
     >>> model.sf(52, [[0, 25, 3], [1, 25, 3]]).round(3)
     array([0.697, 0.772])
     """
+
+    _optimises = "estimating equations"
 
     #: The event times at which ``B`` is estimated.
     x: npt.NDArray
@@ -1637,6 +1702,13 @@ class AalenAdditive_(FitterRepr):
     :class:`~surpyval.univariate.regression.additive_hazards.aalen_additive.AalenAdditiveModel`.
     For effects constant in time, see :class:`~surpyval.AdditiveHazards`
     (Lin and Ying), and for a parametric baseline the ``AH`` family.
+
+    With weights ``w`` the bounds are built from the units' residuals. Where
+    one unit makes most of its own fitted hazard, as at late ages, its failure
+    has the variance of its count instead, and the bounds are wider there than
+    those of R's ``timereg``.
+    (Units of a great weight that fail at one time, while a light one with
+    their covariates survives, still have bounds that are too narrow.)
     """
 
     fitter_kind = "non-parametric (Aalen) additive hazards fitter"
@@ -1702,6 +1774,11 @@ class AalenAdditive_(FitterRepr):
             variance of ``B`` is always the robust one (each unit's
             martingale residuals, R's ``timereg::aalen(..., weights = w,
             robust = 1)``), which does not depend on the weights' scale.
+            Where a unit fails that has more of a say in its own fitted
+            hazard than all others at risk together, as at late ages, its
+            residual is next to 0 whatever the data are: that failure then
+            has the variance of its count, as in a fit without weights
+            (unlike in R; see :doc:`/Weighted Data`).
             :meth:`~AalenAdditiveModel.constant_effects_test` refuses a
             weighted fit. The hazards have no digits left where weights of
             units at risk together are 1e18 or more apart. Defaults to no

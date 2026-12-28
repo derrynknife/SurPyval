@@ -13,6 +13,10 @@ from surpyval.recurrent._convergence import better_result
 from surpyval.recurrent.inference import bic_sample_size
 from surpyval.recurrent.parametric._bayes_fit import BayesFitMixin
 from surpyval.recurrent.parametric._best_shape import closest_shape
+from surpyval.recurrent.parametric._growth_proof import (
+    another_best,
+    prove_shape,
+)
 from surpyval.recurrent.parametric._no_best_fit import (
     LIMIT_MARGIN,
     least_squares_edge,
@@ -56,6 +60,14 @@ from surpyval.utils.validation import check_option
 #: MCF's own sum of squares, for a least squares fit to move to it.
 CLOSER = 1e-9
 
+#: How many times a fit is searched for again from a better curve that its
+#: proof came upon.
+_ROUNDS = 3
+
+#: The cumulative intensity past which a difference of two that are the same
+#: number can hide 1e-9 of an expected event or more.
+_LOST = 1e-9 / float(np.finfo(float).eps)
+
 
 def nhpp_log_likelihood(
     cif: Callable,
@@ -83,15 +95,23 @@ def nhpp_log_likelihood(
     def scaled(delta: np.ndarray, key: str) -> np.ndarray:
         return delta if eta is None else np.exp(eta[key]) * delta
 
-    def counted(n: np.ndarray, delta: np.ndarray, key: str) -> float:
+    def counted(
+        n: np.ndarray, upto: np.ndarray, since: np.ndarray, key: str
+    ) -> float:
         # A Poisson count n over the window, with mean delta (times
-        # exp(eta)).
+        # exp(eta)). A count of 0 has no log: the mean over its window can
+        # be too small for a float, and 0 log(0) is no number. But where
+        # that is the rounding of two large numbers, the mean is lost, and
+        # with it the likelihood: that stays no number.
+        delta = upto - since
+        lost = (delta == 0) & (upto > _LOST)
+        log_delta = np.log(np.where((n > 0) | lost, delta, 1.0))
         if eta is None:
-            terms = n * np.log(delta) - delta - gammaln(n + 1)
+            terms = n * log_delta - delta - gammaln(n + 1)
         else:
             terms = (
                 n * eta[key]
-                + n * np.log(delta)
+                + n * log_delta
                 - np.exp(eta[key]) * delta
                 - gammaln(n + 1)
             )
@@ -109,11 +129,10 @@ def nhpp_log_likelihood(
     ll += np.sum(scaled(cif(s["x_right_prev"]) - cif(s["x_right"]), "right"))
 
     # ll of left censored: the count over (entry, x]
-    delta_left = cif(s["x_left"]) - cif(s["x_left_prev"])
-    ll += counted(s["n_left"], delta_left, "left")
+    ll += counted(s["n_left"], cif(s["x_left"]), cif(s["x_left_prev"]), "left")
 
     # ll of interval censored
-    ll += counted(s["n_i"], cif(s["x_i_r"]) - cif(s["x_i_l"]), "i")
+    ll += counted(s["n_i"], cif(s["x_i_r"]), cif(s["x_i_l"]), "i")
 
     # Right truncation (#924): each truncated item is in the data because
     # it failed in (entry, tr], so its likelihood is divided by the chance
@@ -498,30 +517,10 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         what = "The {} fit".format(getattr(self, "name", "NHPP"))
         maximum, gap = "not applicable", None
         if how == "MLE":
-            # Nelder-Mead's tolerances are absolute, and its answer is
-            # accepted only as a verified maximum: polished where it is
-            # not one (the likelihood is in plain numpy, so by central
-            # differences), and said otherwise (principle 13).
             verified = searched and self._is_peak(data, param_init)
-            if not verified and res.fun < 1e300:
-                res, verified = verify_or_polish(
-                    search_ll, res, bic_sample_size(data), numerical=True
-                )
-            maximum = reached(verified)
-            ran_off = self._ran_off(data)
-            beyond = False
-            if not ran_off and not (verified and estimates_only_active()):
-                res, gap, beyond = self._proven(
-                    data, res, units, (to_natural, to_search), search_ll
-                )
-            if gap is not None:
-                maximum = "verified"
-            elif ran_off:
-                maximum = "no finite maximum"
-            elif not self._beats_its_limits(data, -float(res.fun)):
-                maximum = "no finite maximum"
-            elif not verified:
-                warn_unverified(what, **beyond_a_float(self, beyond))
+            res, maximum, gap = self._judged(
+                data, res, units, (to_natural, to_search), search_ll, verified
+            )
         elif not (res.success and res.fun < 1e300):
             warn_unverified(what)
         params = to_natural(res.x * units if how == "MLE" else res.x)
@@ -551,6 +550,41 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
             model._n_obs = bic_sample_size(data)
         return model
 
+    def _judged(
+        self,
+        data: EventHistoryData,
+        res: OptimizeResult,
+        units: np.ndarray,
+        maps: "tuple[Callable, Callable]",
+        fun: Callable,
+        verified: bool,
+    ) -> "tuple[OptimizeResult, str, float | None]":
+        """The search's answer ``res``, polished or replaced by a better one,
+        with ``maximum`` and ``maximum_gap``. Nelder-Mead's tolerances are
+        absolute, and its answer is accepted only as a verified maximum:
+        polished where it is not one (the likelihood is in plain numpy, so by
+        central differences), and said otherwise (principle 13)."""
+        if not verified and res.fun < 1e300:
+            res, verified = verify_or_polish(
+                fun, res, bic_sample_size(data), numerical=True
+            )
+        ran_off, beyond, gap = self._ran_off(data), False, None
+        if not ran_off and not (verified and estimates_only_active()):
+            res, gap, beyond, passed = self._proven(
+                data, res, units, maps, fun
+            )
+            if passed is not None:
+                # (a search from a better curve has taken its place)
+                verified = passed
+        if gap is not None:
+            return res, "verified", gap
+        if ran_off or not self._beats_its_limits(data, -float(res.fun)):
+            return res, "no finite maximum", None
+        if not verified:
+            what = "The {} fit".format(getattr(self, "name", "NHPP"))
+            warn_unverified(what, **beyond_a_float(self, beyond))
+        return res, reached(verified), None
+
     def _proven(
         self,
         data: EventHistoryData,
@@ -558,7 +592,7 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         units: np.ndarray,
         maps: "tuple[Callable, Callable]",
         fun: Callable,
-    ) -> "tuple[OptimizeResult, float | None, bool]":
+    ) -> "tuple[OptimizeResult, float | None, bool, bool | None]":
         """The search's answer ``res``, and the most that its
         log-likelihood can be below the maximum where that is proven
         (``utils.intensity_proof``; ``None`` where it is not), taken there
@@ -569,8 +603,13 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         with np.errstate(all="ignore"):
             given = np.asarray(to_natural(res.x * units), dtype=float)
             found = prove_intensity(self, data, given)
-        if found is None or found[1] is None:
-            return res, None, False
+        if found is None:
+            res, gap, passed = self._proven_over_shapes(
+                data, res, units, maps, fun
+            )
+            return res, gap, False, passed
+        if found[1] is None:
+            return res, None, False, None
         params, gap = found
         best = OptimizeResult(res)
         if not np.array_equal(params, given):
@@ -578,8 +617,58 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
             best.fun, best.success = fun(best.x), True
         held = to_natural(best.x * units)
         if not held_by_the_model(params, held, best.fun, res.fun):
-            return res, None, True
-        return best, gap, False
+            return res, None, True, None
+        return best, gap, False, None
+
+    def _as_good(self, model: Any) -> np.ndarray | None:
+        """Other parameters that are as likely as those of ``model``, a fit
+        that is proven to be the best, where some are
+        (``_growth_proof.another_best``)."""
+        if not hasattr(model, "params"):
+            return None  # (one fitted a cause at a time)
+        return another_best(self, model)
+
+    def _ceiling_of(
+        self, data: EventHistoryData, params: np.ndarray
+    ) -> "tuple[float | None, np.ndarray | None] | None":
+        """How far below the best curve ``params`` can be, or a better curve,
+        by a ceiling over them all (``_growth_proof.prove_shape``)."""
+        return prove_shape(self, data, params)
+
+    def _proven_over_shapes(
+        self,
+        data: EventHistoryData,
+        res: OptimizeResult,
+        units: np.ndarray,
+        maps: "tuple[Callable, Callable]",
+        fun: Callable,
+    ) -> "tuple[OptimizeResult, float | None, bool | None]":
+        """:meth:`_proven`, by a ceiling over every shape of the curve
+        (``_growth_proof``), for the likelihoods that are not concave or not
+        known to be. Where that finds a curve that is more likely, the search
+        is run again from there; last comes whether what it then found passed
+        the checks of a maximum (``None`` where it was not run)."""
+        to_natural, to_search = maps
+        passed = None
+        for again in range(_ROUNDS, -1, -1):
+            with np.errstate(all="ignore"):
+                found = self._ceiling_of(data, to_natural(res.x * units))
+            if found is None or found[1] is None:
+                gap = None if found is None else found[0]
+                return res, gap, passed
+            if not again:
+                break
+            there = to_search(found[1]) / units
+            other, checked = verify_or_polish(
+                fun,
+                minimize(fun, there, method="Nelder-Mead"),
+                bic_sample_size(data),
+                numerical=True,
+            )
+            if not other.fun < res.fun:
+                break
+            res, passed = other, checked
+        return res, None, passed
 
     def _frailty_fit(
         self,

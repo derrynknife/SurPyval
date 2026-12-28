@@ -30,6 +30,7 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
+from .._weighted import searched_neg_ll
 from . import _temme
 from ._cut_off_laws import best_cut_off_law
 from ._quantile import broadcast_values
@@ -191,6 +192,10 @@ def _log_tails(w: Boxable, Q: Boxable) -> tuple[Boxable, Boxable]:
         np.where(temme, out_s, log_s_c),
         np.where(temme, out_f, log_f_c),
     )
+
+
+#: The same, for the modules outside this package
+log_tails = _log_tails
 
 
 #: The series of the reverse hazard ``gamma(q, u) e^u / u^q`` (below)
@@ -585,16 +590,14 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
 
     def _ages(self, surv_data: SurpyvalData) -> Any:
         """The rows as ``Ranges`` where they are failures at known ages (at
-        two ages or more), unweighted and without windows; else ``None``:
-        what ``_generalized_gamma_maximum`` reads."""
+        two ages or more) without windows, with their counts and weights
+        (these scaled to a mean of 1); else ``None``: what
+        ``_generalized_gamma_maximum`` reads."""
         from surpyval.univariate.parametric._maximum_exists import (
             failure_ranges,
         )
 
-        if (
-            surv_data.weighted
-            or onp.isfinite(onp.asarray(surv_data.t, dtype=float)).any()
-        ):
+        if onp.isfinite(onp.asarray(surv_data.t, dtype=float)).any():
             return None
         rows = failure_ranges(self, surv_data)
         if (
@@ -1263,15 +1266,16 @@ def warn_if_below_a_limit(
     )
     law = best_cut_off_law(surv_data, logs=not offset)
     limit = _log_gamma_fit(surv_data) if offset else None
-    if limit is not None and above(-float(limit._neg_ll)):
+    reached = -onp.inf if limit is None else -searched_neg_ll(limit)
+    if limit is not None and above(reached):
         # (whatever its own search made of it: any member of it will do)
-        if law is None or -float(limit._neg_ll) >= law.log_likelihood:
+        if law is None or reached >= law.log_likelihood:
             mu, sigma, Q = (float(v) for v in limit.params)
             warn_local_maximum(
                 f"the {dist.name} likelihood is higher in its limit as gamma "
                 "runs to -inf, the log-gamma distribution of the times "
                 f"themselves (mu = {mu:.6g}, sigma = {sigma:.4g}, Q = "
-                f"{Q:.4g}; log-likelihood {-limit._neg_ll:.7g} against "
+                f"{Q:.4g}; log-likelihood {reached:.7g} against "
                 f"{-neg_ll:.7g}), which no {dist.name} reaches",
                 consequence,
                 "the data do not support an offset, and that law fits them "

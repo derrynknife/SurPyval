@@ -2108,6 +2108,14 @@ class VineCopula(Copula):
             [[e.family] for e in self.edges],
         )[1]
 
+    def _perfect_pairs(self) -> list:
+        return [
+            [(*sorted(edge.pair), sign)]
+            for edge in self.edges
+            if not edge.given
+            for sign in edge.family.dependence_limits
+        ]
+
     def _warn_if_perfectly_dependent(
         self,
         data: Any,

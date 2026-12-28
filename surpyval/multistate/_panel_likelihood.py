@@ -141,17 +141,19 @@ def shortest_path(tm: TransitionMatrix, a: int, b: int) -> list | None:
 # ---------------------------------------------------------------------------
 # Spells with each move put in the middle of its gap
 # ---------------------------------------------------------------------------
-def midpoint_spells(pdata: Any) -> SpellData:
+def midpoint_spells(pdata: Any, units: list | None = None) -> SpellData:
     """The visits as spells, each change of state put in the middle of
     its gap (a pass through states not seen spread evenly over it, along
     the shortest path), an exactly timed move at its time: the times the
     predictions start from (the units' states at their first visits) and
-    the span of the data. Refuses visits no allowed path can join."""
+    the span of the data. Refuses visits no allowed path can join. A list
+    ``units`` is given the unit (its code in ``pdata``) of each spell."""
     tm = pdata.tm
     K = tm.n_states
     absorbing = np.zeros(K, dtype=bool)
     absorbing[[tm.index(s) for s in tm.absorbing]] = True
     rows: list = []  # (unit, state, tl, x, e)
+    units = [] if units is None else units
     x, unit, obs, kind = pdata.x, pdata.unit, pdata.obs, pdata.kind
     first = np.r_[True, unit[1:] != unit[:-1]]
     starts = np.flatnonzero(first)
@@ -199,10 +201,12 @@ def midpoint_spells(pdata: Any) -> SpellData:
                     )
                 )
                 entered = float(times[j])
+                units.append(int(unit[lo]))
             state = path[-1]
             t_prev = t
         if not absorbing[state] and t_prev > entered:
             rows.append((pdata.ids[unit[lo]], state, entered, t_prev, -1))
+            units.append(int(unit[lo]))
     if not rows:
         raise ValueError(
             "No unit is seen at two different times: panel data need at "
@@ -223,6 +227,58 @@ def midpoint_spells(pdata: Any) -> SpellData:
 # ---------------------------------------------------------------------------
 # The forward clock: product integration on a fixed grid
 # ---------------------------------------------------------------------------
+#: A cumulative hazard's rise between two nodes by which all have left, and
+#: its rises that are looked for in between.
+_ALL_LEAVE = 50.0
+_RISES = (1e-3, 1.0, _ALL_LEAVE)
+
+
+def _where_they_leave(
+    cumhaz: Any, nodes: npt.NDArray, frm: npt.NDArray
+) -> npt.NDArray:
+    """``nodes`` with those between them at which the cumulative hazard out of
+    a state has risen by each of :data:`_RISES`, where it rises by the most of
+    these or more from one to the next. (A step and its two halves can agree
+    that all leave, and none of them say when: a hazard that leaps between
+    two visits.)"""
+    states = np.unique(frm)
+
+    def out_of(t: npt.NDArray) -> npt.NDArray:
+        H = np.asarray(cumhaz(t, False), dtype=float)
+        return np.stack([H[:, frm == a].sum(axis=1) for a in states], axis=1)
+
+    H = out_of(nodes)
+    with np.errstate(invalid="ignore"):
+        rise = H[1:] - H[:-1]
+        if not np.any(rise > _ALL_LEAVE):
+            return nodes
+        # (of a constant hazard a step is exact: half of it by the middle)
+        half = out_of(0.5 * (nodes[:-1] + nodes[1:])) - H[:-1]
+        even = np.abs(half - 0.5 * rise) <= 1e-6 * rise
+        gap, state = np.nonzero((rise > _ALL_LEAVE) & ~even)
+    if gap.size == 0:
+        return nodes
+    gap, state = np.repeat(gap, len(_RISES)), np.repeat(state, len(_RISES))
+    level = H[gap, state] + np.resize(_RISES, gap.size)
+    low, high = nodes[gap], nodes[gap + 1]
+    row = np.arange(gap.size)
+    for _ in range(60):
+        mid = 0.5 * (low + high)
+        under = out_of(mid)[row, state] < level
+        low, high = np.where(under, mid, low), np.where(under, high, mid)
+    # (a law that runs off can rise at 1e-100, which no halving comes to: by
+    # its logarithm from there)
+    if np.any(low == 0.0):
+        early = low == 0.0
+        lo, hi = np.full(gap.size, -744.0), np.log(high)
+        for _ in range(60):
+            mid = 0.5 * (lo + hi)
+            under = out_of(np.exp(mid))[row, state] < level
+            lo, hi = np.where(under, mid, lo), np.where(under, hi, mid)
+        high = np.where(early, np.exp(hi), high)
+    return np.unique(np.concatenate([nodes, high]))
+
+
 class ForwardPanelLikelihood:
     """The negative log-likelihood of panel data on the forward clock,
     as a function of the transitions' models. ``hazards(models, p)``
@@ -302,6 +358,9 @@ class ForwardPanelLikelihood:
             ]
             start = np.unique(np.concatenate([times, breaks]))
             if start.size > 1:
+                start = _where_they_leave(
+                    self.hazards(models, p), start, self.frm
+                )
                 start, left, _ = _forward.refine(
                     self.hazards(models, p),
                     start,
@@ -452,6 +511,7 @@ class ForwardPanelLikelihood:
                     self.frm,
                     self.to,
                     K,
+                    fitting=True,
                 )
         else:
             steps = np.zeros((0, K, K))

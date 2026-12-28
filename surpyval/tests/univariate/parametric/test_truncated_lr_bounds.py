@@ -454,6 +454,35 @@ def test_a_function_has_no_end_only_where_it_grows_and_the_region_goes_on():
     assert np.isclose(far, 50.0 * np.sqrt(crit), rtol=1e-6)
 
 
+@pytest.mark.parametrize("ends", [True, False])
+def test_a_profile_that_comes_back_from_the_end_of_another_parameter(ends):
+    """The second parameter jumps by 200 as the first passes 2.5, so the
+    straight-line guess at the next point is past the end of its range. The
+    search comes back from there, and the profile goes on: over the critical
+    value or, where it levels off, not."""
+
+    def rise(u):
+        return (u / 3.0) ** 2 if ends else u**2 / (9.0 + u**2)
+
+    def neg_ll(theta):
+        u = np.log(theta)
+        there = 200.0 / (1.0 + np.exp(-10.0 * (u[0] - 2.5)))
+        off = 1e-2 * ((u[1] - there) ** 2 + u[2] ** 2)
+        return 0.5 * (rise(u[0]) + off)
+
+    region = LikelihoodRegion(
+        neg_ll, np.ones(3), ["a", "b", "c"], [(0, None)] * 3, set(), np.eye(3)
+    )
+    crit = 6.6349
+    look = RegionValleys(region, [0, 1, 2])
+    profile = look.profiles()[1]
+    out = look._out[0, 1.0]
+    assert max(d for _, d in profile[: out - 1]) < crit
+    assert out < len(profile)
+    assert (max(d for _, d in profile) > crit) == ends
+    assert look.open_side(0, 1.0, crit) != ends
+
+
 def test_a_regression_quantile_with_no_upper_end(monkeypatch):
     # Held at 10, 1e4, 1e17 and 1e65, the quantile's deviance is 6.10, 5.09,
     # 4.28 and 4.17 (the odds of each window worked out without a

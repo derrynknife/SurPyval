@@ -21,16 +21,16 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 dependencies = [
-    "autograd>=1.8",
+    "autograd>=1.9",
     "numpy>=2.0,<3",
     "scipy>=1.13",
-    "pandas>=2.2",
+    "pandas>=2.2.2",
     "matplotlib>=3.10",
-    "formulaic>=1.2",
+    "formulaic>=1.2.1",
     "numdifftools>=0.9.42",
     "joblib",
     # The units= label (#845), imported only when a unit is given
-    "pint>=0.24",
+    "pint>=0.24.4",
 ]
 
 [project.optional-dependencies]
@@ -86,8 +86,12 @@ docs = [
 [project.urls]
 Homepage = "https://github.com/derrynknife/SurPyval"
 
+# The wheel holds the package alone (#2527): without ``include`` setuptools
+# takes every folder with a Python file for a package. The source
+# distribution's other files are in MANIFEST.in.
 [tool.setuptools.packages.find]
 where = ["."]
+include = ["surpyval*"]
 
 [tool.setuptools.package-data]
 "*" = ["datasets/*.csv", "py.typed"]
@@ -102,6 +106,8 @@ where = ["."]
 "surpyval.tests.bayes" = ["arviz_loo.json"]
 # The declared bounds with no coverage study (test_coverage_map.py)
 "surpyval.tests.calibration" = ["coverage_exemptions.json"]
+# What is proven of each model's best answer (test_proof_record.py)
+"surpyval.tests.conformance" = ["proof_record.toml"]
 
 # pytest
 [tool.pytest.ini_options]
@@ -196,6 +202,10 @@ module = [
     # mpmath ships no type hints.
     'mpmath',
     'lifelines',
+    # The optional ``pymc`` extra: ``surpyval/pymc/_rows.py`` imports the
+    # first, and a test of JAX's slopes the second.
+    'pytensor.*',
+    'pymc.*',
     # Test tooling the root conftest uses (one BLAS thread in each xdist
     # worker, the shared-unit scheduler); neither ships type hints.
     'threadpoolctl',
