@@ -269,6 +269,27 @@ v0.37 (unreleased)
   no ``jac``, ``hess_inv`` or ``njev`` for them (#2431).
 - The standard errors of their coefficients and shape stay right where two covariates are
   nearly equal; they could be about 1% off (#2431).
+- **An offset: "verified" where the fit is shown to be the best.** Fits with ``offset=True``
+  of an ``InverseGaussian``, ``Exponential``, ``Rayleigh`` and ``Gompertz`` said ``"not
+  proven"``. For a ``Gompertz`` the proof is not written out in full yet, and
+  ``model.maximum_check()`` says so. For a ``Weibull``, ``LogNormal``,
+  ``LogLogistic`` or ``Gamma`` with an offset the likelihood has no highest point where the
+  first failure has an exact age, no unit was found failed by then and nothing is truncated.
+  Their fits to such data are an ordinary peak at best, marked ``"local maximum"`` as
+  before.
+- **An offset: data that leave no peak are refused.** Where a ``Weibull``, ``LogNormal``,
+  ``LogLogistic`` or ``Gamma`` is proven to have no peak at any offset, ``fit`` raises
+  ``NoFiniteMaximumError`` with what to fit instead. It warned that the offset had run onto
+  the first failure and returned a model whose parameters meant nothing.
+- **Mixtures: "verified" where no other mixture is better.** For mixtures of
+  ``Exponential``, ``Rayleigh``, ``Geometric`` or ``Poisson`` lives, where a further part
+  would not help either. Most mixtures still say ``"not proven"``.
+- **MixtureCure without covariates on the share.** Where the best share that fails is 1, the
+  fit gives it: ``lfp_p`` is 1, without a standard error or a Wald bound, and its
+  likelihood-ratio bound ends at 1. Data in which every unit failed were refused, and other
+  such fits ended as ``"no finite maximum"``. With covariates on ``lfp_p`` both are as
+  before.
+- ``model.maximum_check()`` says of an offset or a mixture what is proven of it.
 
 **Fixed.**
 
