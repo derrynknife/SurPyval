@@ -31,6 +31,7 @@ from typing import Any, NamedTuple, overload
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.linalg import finite_svd
 from surpyval.utils.untold import Untold
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
@@ -571,7 +572,7 @@ def untold(
     in_se, root = turned
     n, w = np.asarray(n, dtype=float), np.asarray(w, dtype=float)
     each = in_se * (np.sqrt(n) * w)[:, None]
-    _, told, ways = np.linalg.svd(each, full_matrices=len(each) < len(root))
+    _, told, ways = finite_svd(each, full_matrices=len(each) < len(root))
     told = np.append(told, np.zeros(len(ways) - len(told)))
     ways = ways[told <= _nothing((n * w) @ in_se)]
     if not len(ways):
