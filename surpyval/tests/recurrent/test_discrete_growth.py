@@ -304,6 +304,14 @@ def _call(model, what):
     return call
 
 
+#: The small programmes, the tests of one kept on one worker for what they
+#: share (:func:`_asked`)
+EACH_SMALL = [
+    pytest.param(name, marks=pytest.mark.xdist_group(f"growth-{name}"))
+    for name in SMALL
+]
+
+
 @functools.lru_cache(maxsize=None)
 def _asked(name, what, method):
     """The bounds that ``what`` of a fresh fit gives with ``method`` and all
@@ -365,7 +373,7 @@ def test_lr_one_sided_above_one_half_is_the_other_side(name):
     assert far > model.reliability(3)
 
 
-@pytest.mark.parametrize("name", list(SMALL))
+@pytest.mark.parametrize("name", EACH_SMALL)
 def test_lr_below_one_half_unchanged(name):
     model = SMALL[name]()
     lo, hi, lower = BEFORE_1827[name]
@@ -431,7 +439,7 @@ def test_param_cb_wald_default_unchanged():
     np.testing.assert_allclose(lower["lower"], table["lower"], rtol=1e-12)
 
 
-@pytest.mark.parametrize("name", list(SMALL))
+@pytest.mark.parametrize("name", EACH_SMALL)
 def test_param_cb_lr_is_where_the_profile_deviance_reaches_the_quantile(name):
     # Each finite end of a parameter's profile interval: the deviance of
     # the other parameters refitted (a multistart Nelder-Mead in the
@@ -561,7 +569,7 @@ def test_param_cb_parametric_bootstrap_is_seeded_percentiles():
     assert np.all(a["lower"] < a["value"]) and np.all(a["value"] < a["upper"])
 
 
-@pytest.mark.parametrize("name", list(SMALL))
+@pytest.mark.parametrize("name", EACH_SMALL)
 def test_next_reliability_cb_lr(name):
     # The profile of the next stage's reliability: at each bound the
     # profile deviance is the quantile, and the bounds bracket the
@@ -596,7 +604,7 @@ def test_next_reliability_cb_lr_of_a_new_configuration():
 
 
 @pytest.mark.parametrize("what", _EVERY)
-@pytest.mark.parametrize("name", list(SMALL))
+@pytest.mark.parametrize("name", EACH_SMALL)
 def test_method_contract(name, what):
     # The discrete growth models are out of the conformance registry
     # (registry.py: not xcnt data), so their method= contract is checked
