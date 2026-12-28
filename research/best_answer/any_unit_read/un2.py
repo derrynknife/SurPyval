@@ -24,6 +24,8 @@ u=2.**-20
 m=sp.Normal.fit(np.r_[X,14,14,14,14]*u,c=[0]*12+[1]*4,lfp=True); 
 a=np.ravel(m.quantile_cb(.1,method="lr"))/u; n=pickle.loads(pickle.dumps(m)); e=sp.Normal.from_dict(m.to_dict()) if hasattr(sp.Normal,"from_dict") else type(m).from_dict(m.to_dict()); d=copy.deepcopy(m)
 print("copies",a,*[np.ravel(k.quantile_cb(.1,method="lr"))/u for k in(n,d)],"kept in the pickle:",[k for k in n.__dict__ if k.startswith("_lr")])
+try: P=sp.PromotionTimeCure
+except Exception: P=None
 for kw in(dict(lfp_p=.9),dict(lfp_p=.6)):
     w=m.with_params(m.params,**kw); print("with",kw,"carried:",[k for k in w.__dict__ if k.startswith("_lr")][:4])
     try: print(np.ravel(w.quantile_cb(.1,method="lr"))/u)
