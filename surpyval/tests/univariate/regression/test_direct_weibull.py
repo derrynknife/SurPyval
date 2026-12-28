@@ -349,6 +349,25 @@ def test_a_likelihood_that_is_not_finite_there_is_searched_for():
     assert fit.maximum == "unverified" and fit.optimizer is None
 
 
+def _numbers_out_of_range(case):
+    rng = np.random.default_rng(0)
+    if case == "looks":  # (the ratio of the first unit's two ages)
+        data = sp.SurpyvalData(xl=[1e-200, 1, 2, 3], xr=[1e200, 2, 3, 5])
+        data.add_covariates([[0.0], [1], [0], [1]])
+        return data
+    data = sp.SurpyvalData(10 * rng.weibull(2, 30))
+    data.add_covariates(np.full((30, 1), 1e307) * rng.uniform(5, 9, (30, 1)))
+    return data
+
+
+@pytest.mark.parametrize("case", ["looks", "covariates"])
+def test_numbers_whose_sums_are_out_of_range_are_left_to_the_search(case):
+    """Covariates so large ended in a ``LinAlgError`` of the straight line
+    that the steps start from."""
+    data = _numbers_out_of_range(case)
+    assert direct.solve("Proportional Hazard", Weibull, data) is None
+
+
 def test_looks_alone_are_searched_for():
     """Units that had failed or not by one age each: the best shape can be
     0, which Theorem 2 leaves out."""

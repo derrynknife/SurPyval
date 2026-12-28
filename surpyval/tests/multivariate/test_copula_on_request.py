@@ -151,7 +151,7 @@ def test_an_answer_names_its_theorems():
     found = Clayton.fit(x, margins=[surv.Weibull] * 2).maximum_check()
     assert found.status == "proven"
     assert "proofs/copulas: Theorem 5" in found.theorem
-    assert "of 'margin 2', Proofs That a Fit" in found.theorem
+    assert "of 'margin 2', proofs/weibull_one_way: Theorem 4" in found.theorem
     assert "proofs/copulas: Theorem 1" in found.exists_theorem
     # and margins and copula together
     found = Clayton.fit(x, margins=[surv.Weibull] * 2, how="MLE")

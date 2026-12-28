@@ -3,6 +3,7 @@ Tests for fitting and predicting parametric regression models directly from
 pandas DataFrames, retaining covariate names and supporting formulas.
 """
 
+import json
 import warnings
 
 import numpy as np
@@ -561,7 +562,8 @@ def test_issue_2043_what_a_string_column_gave_it_gives(formula, kept):
             "joins text, so that '4' gives '44'",
         ),
         ("I(dose.fillna('0') + dose)", "joins text, so that '1' gives '11'"),
-        ("I(dose.sum())", "joins text"),
+        # (pandas before 2.3 refuses the sum of text itself)
+        ("I(dose.sum())", ("joins text", "reduction 'sum'")),
         # no text of the formula's own: the numbers were meant
         (
             "I(dose.replace(4, 3))",
@@ -577,7 +579,8 @@ def test_issue_2043_what_a_string_column_gave_it_gives(formula, kept):
 def test_issue_2043_a_term_that_misreads_text_says_how(formula, why):
     with pytest.raises(ValueError, match="'dose' \\(it has") as said:
         design_matrix_from_df(_spelt_frame(), None, formula)
-    assert why in str(said.value)
+    either = (why,) if isinstance(why, str) else why
+    assert any(w in str(said.value) for w in either)
 
 
 def test_issue_2043_the_greatest_of_text_is_not_that_of_numbers():
@@ -703,3 +706,189 @@ def test_a_name_in_backticks_is_not_a_part_of_it():
         WeibullPH.fit_from_df(df, x_col="t", formula="I(`my dose` * 2)")
     named = str(said.value).split(", which hold text")[0]
     assert "'my dose'" in named and "'dose'" not in named
+
+
+# -- a recode of text, on every pandas ---------------------------------------
+
+_RECODE = "dose.case_when([(dose == '4', '3')])"
+
+
+@pytest.mark.parametrize(
+    "formula, kept",
+    [
+        ("gap.case_when([(gap.isin(['4']), '3')])", [1, np.nan, 3]),
+        ("dose.case_when([(dose == '4', lambda s: '3')])", [1, 2, 3]),
+        (
+            "dose.case_when([(dose == '4', '3'), (dose == '1', '7')])",
+            [7, 2, 3],
+        ),
+        ("I(dose.case_when([(dose == '4', '3')]).str.zfill(2))", [1, 2, 3]),
+        ("I(dose.str.strip().case_when([(dose == '4', '3')]))", [1, 2, 3]),
+        ("dose.map(lambda v: '3' if v == '4' else v)", [1, 2, 3]),
+        ("dose.apply(lambda v: '3' if v == '4' else v)", [1, 2, 3]),
+        ("dose.transform(lambda v: '3' if v == '4' else v)", [1, 2, 3]),
+        ("I(dose.map(float) * 2)", [2, 4, 8]),
+        # a DataFrame made in the formula has such columns too
+        ("I(dose.to_frame()['dose'].map(lambda v: v))", [1, 2, 4]),
+        ("I(dose.to_frame().map(lambda v: v)['dose'])", [1, 2, 4]),
+    ],
+)
+def test_issue_2446_a_recode_of_a_string_column_is_read_as_it_is(
+    formula, kept
+):
+    # Before pandas 3.1 these gave text of another type: categories
+    df = _spelt_frame().assign(
+        gap=pd.Series(["1", None, "4"] * 20, dtype="string")
+    )
+    Z, names, spec = design_matrix_from_df(df, None, formula)
+    assert Z.shape[1] == 1
+    np.testing.assert_array_equal(Z[:3, 0], kept)
+    np.testing.assert_array_equal(prepare_Z(df.head(3), names, spec), Z[:3])
+
+
+@pytest.mark.parametrize(
+    "formula",
+    [
+        # the user's own objects, or what every pandas gives
+        "own",
+        "own.case_when([(own == '4', '3')])",
+        "own.map(lambda v: v)",
+        "dose.astype(object)",
+        "dose.astype(str)",
+        "dose.apply(lambda s: s.astype(object), by_row=False)",
+        "dose.map({'1': '1', '2': '2', '4': '4'})",
+        "dose.case_when([(dose == '4', own)])",
+        "C(dose.case_when([(dose == '9', '3')]))",
+    ],
+)
+def test_issue_2446_what_is_no_string_column_is_still_categories(formula):
+    df = _spelt_frame().assign(
+        own=pd.Series(["1", "2", "4"] * 20, dtype=object)
+    )
+    Z, names, spec = design_matrix_from_df(df, None, formula)
+    np.testing.assert_array_equal(Z[:3], [[0, 0], [1, 0], [0, 1]])
+    np.testing.assert_array_equal(prepare_Z(df.head(3), names, spec), Z[:3])
+
+
+@pytest.mark.parametrize("storage", ["python", "pyarrow"])
+@pytest.mark.parametrize(
+    "formula, kept",
+    [
+        ("gap.map(float, na_action='ignore')", [1, np.nan, 4]),
+        ("gap.map(int, na_action='ignore')", [1, np.nan, 4]),
+        ("gap.map(len, na_action='ignore')", [1, np.nan, 1]),
+        ("gap.map(lambda v: v == '4', na_action='ignore')", [0, np.nan, 1]),
+        (
+            "gap.map(lambda v: 2.5 if v == '4' else 1, na_action='ignore')",
+            [1, np.nan, 2.5],
+        ),
+        (
+            "gap.map(lambda v: 2**70 if v == '4' else 1, na_action='ignore')",
+            [1, np.nan, 2.0**70],
+        ),
+        ("I(gap.to_frame().map(float, na_action='ignore')['gap'])", None),
+        ("dose.map(lambda v: '3' if v == '4' else v)", [1, 2, 3]),
+        (_RECODE, [1, 2, 3]),
+    ],
+)
+def test_issue_2446_a_recode_to_numbers_past_a_gap_gives_numbers(
+    formula, kept, storage
+):
+    # Numbers with a missing value were ``object``: categories. (Also on
+    # pandas 3.1, where the text is stored as Python strings.)
+    if storage == "pyarrow":
+        pytest.importorskip("pyarrow")
+    dtype = pd.StringDtype(storage)
+    df = _spelt_frame().assign(
+        gap=pd.Series(["1", None, "4"] * 20, dtype=dtype)
+    )
+    df["dose"] = df["dose"].astype(dtype)
+    Z, names, spec = design_matrix_from_df(df, None, formula)
+    assert Z.shape[1] == 1
+    np.testing.assert_array_equal(Z[:3, 0], kept or [1, np.nan, 4])
+    np.testing.assert_array_equal(prepare_Z(df.head(3), names, spec), Z[:3])
+
+
+@pytest.mark.parametrize("name", FITS)
+def test_issue_2446_every_fit_takes_the_recodes_alike(name):
+    method, columns = FITS[name]
+    fit = getattr(getattr(surpyval, name.split("[")[0]), method)
+    df = _spelt_frame()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        case, where = (
+            fit(df, formula=f"load + {recode}", **columns)
+            for recode in (_RECODE, "dose.where(dose != '4', '3')")
+        )
+        x = [2.0, 3.0, 6.0]
+        np.testing.assert_array_equal(
+            case.sf(x, df.head(3)), where.sf(x, df.head(3))
+        )
+
+
+def test_issue_2446_a_recode_is_saved_and_loaded():
+    df = _spelt_frame()
+    model = WeibullPH.fit_from_df(df, formula=f"load + {_RECODE}", **_LIVES)
+    assert len(model.params) == 4
+    again = surpyval.from_dict(json.loads(json.dumps(model.to_dict())))
+    np.testing.assert_array_equal(
+        again.sf(5.0, df.head(3)), model.sf(5.0, df.head(3))
+    )
+
+
+@pytest.mark.parametrize("saved", [False, True])
+def test_issue_2446_a_recode_fitted_as_categories_stays_so(saved):
+    # As an earlier version fitted it on pandas 2, here from ``object``. The
+    # number was written into the column of every level.
+    df = _spelt_frame()
+    own = df.assign(dose=df["dose"].astype(object))
+    model = WeibullPH.fit_from_df(own, formula=f"load + {_RECODE}", **_LIVES)
+    assert len(model.params) == 5
+    if saved:
+        model = surpyval.from_dict(json.loads(json.dumps(model.to_dict())))
+    np.testing.assert_array_equal(
+        model.sf(5.0, df.head(3)), model.sf(5.0, own.head(3))
+    )
+    with pytest.raises(ValueError, match="level"):
+        model.sf(
+            5.0, df.head(3).assign(dose=pd.Series(["8"] * 3, dtype="string"))
+        )
+
+
+def test_issue_2446_words_recoded_where_a_number_says_so_stay_categories():
+    # (the number, ``load``, was taken for what the term gives)
+    recode = "site.case_when([((site == 'a') & (load > 1.5), 'b')])"
+    df = _spelt_frame().assign(site=["a", "b", "c"] * 20)
+    df["site"] = df["site"].astype(object)
+    model = WeibullPH.fit_from_df(df, formula=recode, **_LIVES)
+    rows = df.head(6)
+    np.testing.assert_array_equal(
+        model.sf(5.0, rows.assign(site=rows["site"].astype("string"))),
+        model.sf(5.0, rows),
+    )
+
+
+def test_issue_2446_a_recode_of_words_says_how_to_enter_it():
+    df = _spelt_frame().assign(
+        site=pd.Series(["a", "b", "c"] * 20, dtype="string")
+    )
+    recode = "site.case_when([(site == 'c', 'b')])"
+    with pytest.raises(ValueError, match="'site' \\(it has 'a'\\)") as said:
+        design_matrix_from_df(df, None, recode)
+    assert f"as C({recode})." in str(said.value)
+    Z, _, _ = design_matrix_from_df(df, None, f"C({recode})")
+    np.testing.assert_array_equal(Z[:3, 0], [0, 1, 1])
+
+
+def test_issue_2446_text_made_of_numbers_too_is_refused():
+    with pytest.raises(ValueError, match="'dose' \\(it has") as said:
+        design_matrix_from_df(_spelt_frame(), None, "dose.map(str)")
+    assert "cannot be told" in str(said.value)
+
+
+def test_issue_2446_the_users_frame_is_left_as_it_is():
+    df = _spelt_frame()
+    before = df.copy()
+    design_matrix_from_df(df, None, _RECODE)
+    assert type(df) is pd.DataFrame and type(df["dose"]) is pd.Series
+    pd.testing.assert_frame_equal(df, before)

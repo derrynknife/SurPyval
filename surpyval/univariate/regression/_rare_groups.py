@@ -47,6 +47,7 @@ from surpyval.univariate.parametric.fitters._truncated_maximum import (
     scaled_rows,
     truncated_rows,
 )
+from surpyval.utils.linalg import finite_lstsq, finite_svd
 
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
@@ -112,7 +113,7 @@ def _free(vectors: npt.NDArray, size: int) -> npt.NDArray:
     """The directions, as columns, along which none of ``vectors`` moves."""
     if not len(vectors):
         return np.eye(size)
-    _, sizes, along = np.linalg.svd(vectors)
+    _, sizes, along = finite_svd(vectors)
     return along[int(np.sum(sizes > _ZERO * sizes[0])) :].T
 
 
@@ -140,7 +141,7 @@ def _corners(asked: _Asked) -> npt.NDArray:
         some = np.array(list(combinations(range(len(others)), left - 1)))
         if not len(some):
             return none
-        _, sizes, along = np.linalg.svd(others[some])
+        _, sizes, along = finite_svd(others[some])
         lines = along[sizes[:, -1] > _ZERO * sizes[:, 0], -1]
     lines = np.vstack([lines, -lines]) @ free.T
     moves = _flat(lines @ at.T)
@@ -255,6 +256,8 @@ def rare_groups(
     # (coordinates that do not depend on the covariates' units or origin)
     at, back = np.linalg.qr(columns)
     at, back = at * np.sqrt(len(Z)), back / np.sqrt(len(Z))
+    if not np.all(np.isfinite(at)):
+        return None
     corners = _corners(_asked(law, rows, Z, at))
     if not len(corners):
         return None
@@ -276,7 +279,7 @@ def rare_groups(
         move = -move
     with np.errstate(all="ignore"):
         predictor = (middle - place) / spread + move
-        fitted = np.linalg.lstsq(at, predictor, rcond=None)[0]
+        fitted = finite_lstsq(at, predictor, rcond=None)[0]
         q = float(np.log(wide / spread))
     if not (np.all(np.isfinite(fitted)) and np.isfinite(q)):
         return None
