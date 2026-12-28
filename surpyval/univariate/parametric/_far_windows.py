@@ -107,12 +107,21 @@ def _log1mexp(d: Array) -> Array:
     )
 
 
+def _is_a_law(name: str, own: tuple) -> bool:
+    """Whether the parameters are inside their ranges."""
+    first, second = (float(v) for v in own)
+    inside = first > 0 if name in ("Weibull_", "LogLogistic_") else True
+    return inside and second > 0 and np.isfinite(first) and second < np.inf
+
+
 def ll_far_out(
     data: Any, ways: Array, name: str, own: tuple, gamma: float, hr: float
 ) -> "float | None":
     """``_since_entry.ll_given_windows`` for a family that has formulas, at
     parameters that are numbers: ``own``, the offset ``gamma`` and the hazard
-    ratio ``hr``. ``None`` for another family.
+    ratio ``hr``. ``None`` for another family, and at parameters that are no
+    law, which a search can overshoot to: the likelihood is not defined there,
+    and that is what the search has to see.
 
     Examples
     --------
@@ -124,7 +133,7 @@ def ll_far_out(
     >>> ll_far_out(data, ways, "Gumbel_", (10.0, 3.0), 0.0, 1.0) < -1e12
     True
     """
-    if name not in _FORMS:
+    if name not in _FORMS or not _is_a_law(name, own):
         return None
     taken = ways_of_rows(places_of(data), ways)
     places = places_of(data)
