@@ -192,15 +192,44 @@ def test_and_to_one_from_age_0(shape, monkeypatch):
         np.testing.assert_allclose(values.sum(), 1e-6**shape, rtol=1e-11)
 
 
-def test_a_window_is_not_cut_for_the_rounding_of_its_rate():
-    noise = np.random.default_rng(1)
+@pytest.mark.parametrize("power", [-0.5, 0.3, 0.8])
+def test_nor_to_one_inside_of_the_window(power, monkeypatch):
+    def rate(x, _):
+        return np.abs(x - 0.7) ** power
+
+    _, values, _ = pieces(rate, 0.0, 2.0)
+    monkeypatch.setattr(_rate_across, "_ROUNDING", 0.0)
+    _, whole, _ = pieces(rate, 0.0, 2.0)
+    np.testing.assert_allclose(values.sum(), whole.sum(), rtol=1e-12)
+
+
+def test_nor_to_the_start_of_a_life_inside_of_the_window(monkeypatch):
+    """A margin of a copula with an offset and units that failed at 0."""
 
     def rate(x, _):
-        return np.exp(-x) * (1 + 1e-9 * noise.normal(size=x.shape))
+        return 1.3 * np.maximum(x - 2.5, 0.0) ** 0.3
 
-    _, values, _ = pieces(rate, 0.0, 3.0)
+    _, values, _ = pieces(rate, 2.2, 2.6)
+    monkeypatch.setattr(_rate_across, "_ROUNDING", 0.0)
+    _, whole, _ = pieces(rate, 2.2, 2.6)
+    np.testing.assert_allclose(values.sum(), whole.sum(), rtol=1e-12)
+    np.testing.assert_allclose(values.sum(), 0.1**1.3, rtol=1e-9)
+
+
+def test_a_window_is_not_cut_for_the_rounding_of_its_rate(monkeypatch):
+    def cut():
+        noise = np.random.default_rng(1)
+
+        def rate(x, _):
+            return np.exp(-x) * (1 + 1e-9 * noise.normal(size=x.shape))
+
+        return pieces(rate, 0.0, 3.0)[1]
+
+    values = cut()
     np.testing.assert_allclose(values.sum(), -np.expm1(-3.0), rtol=1e-8)
-    assert len(values) < 20
+    monkeypatch.setattr(_rate_across, "_ROUNDING", 0.0)
+    whole = cut()
+    assert len(whole) > 100 and 4 * len(values) < len(whole)
 
 
 def test_a_rate_takes_one_call_for_a_window_it_is_smooth_in():
