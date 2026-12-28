@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.univariate.nonparametric._turnbull_npmle import npmle_existence
 from surpyval.univariate.nonparametric.turnbull import _read, _telling
 
 ESTIMATORS = ("Fleming-Harrington", "Nelson-Aalen", "Kaplan-Meier")
@@ -363,3 +364,137 @@ def test_a_curve_that_falls_at_one_age_has_not_collapsed(rows):
         model = sp.Turnbull.fit(**rows, turnbull_estimator="Kaplan-Meier")
     assert not model.degenerate
     np.testing.assert_array_equal(model.sf([5.5, 6, 7]), [1.0, 0.0, 0.0])
+
+
+#: Rows of which one fills its window, where the curve of the others has no
+#: mass: the units it is of, and the words for how to read the curve
+UNSEEN = {
+    "at the start": (
+        dict(
+            x=[[0, 2], [3, 3], [4, 4], [6, 6]],
+            c=[2, 0, 0, 0],
+            n=[2, 1, 1, 1],
+            tl=[0, 2, 2, 2],
+            tr=[2, INF, INF, INF],
+        ),
+        "not unique",
+        "2 units are known to have failed after 0 and by 2",
+        "for a unit that has reached 2",
+    ),
+    "at the start, beside ranges": (
+        dict(
+            x=[[2, 3], [2, 4], [0, 2]],
+            c=[2, 2, 2],
+            n=[2, 1, 2],
+            tl=[1, 0, 0],
+            tr=[4, 4, 2],
+        ),
+        "does not exist",
+        "2 units are known to have failed after 0 and by 2",
+        "for a unit that has reached 2",
+    ),
+    "in the middle": (
+        dict(
+            x=[[1, 1], [6, 6], [3, 5]],
+            c=[0, 0, 2],
+            n=[2, 1, 1],
+            tl=[0, 0, 3],
+            tr=[INF, INF, 5],
+        ),
+        "does not exist",
+        "1 unit is known to have failed after 3 and by 5",
+        "for a unit that does not fail between 3 and 5",
+    ),
+    "at the end": (
+        dict(
+            x=[[1, 1], [2, 2], [4, 6]],
+            c=[0, 0, 2],
+            n=[1, 1, 3],
+            tl=[0, 0, 4],
+            tr=[INF, INF, 6],
+        ),
+        "does not exist",
+        "3 units are known to have failed after 4 and by 6",
+        "for a unit that",
+    ),
+}
+
+
+@pytest.mark.parametrize("algorithm", ["auto", "EM"])
+@pytest.mark.parametrize("estimator", ["Kaplan-Meier", "Fleming-Harrington"])
+@pytest.mark.parametrize("where", UNSEEN)
+def test_a_range_that_the_curve_gives_no_chance_is_spoken_of(
+    where, estimator, algorithm
+):
+    """The curve is that of the others, and the verdict that of all rows."""
+    rows, npmle, known, read = UNSEEN[where]
+    how = dict(turnbull_estimator=estimator, turnbull_algorithm=algorithm)
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        model = sp.Turnbull.fit(**rows, **how)
+    message = " ".join(str(w.message) for w in said)
+    assert len(said) == 1 and known in message and read in message
+    first = {"not unique": "is not unique", "does not exist": "No finite max"}
+    assert first[npmle] in message
+    assert model.npmle == npmle
+    if estimator == "Kaplan-Meier":
+        assert model.maximum_exists is (npmle == "not unique")
+        assert model.maximum_check().status in ("proven", "none")
+    if npmle == "does not exist":
+        assert model.maximum == "no finite maximum"
+        assert model.maximum_gap is None
+
+    fills = np.array(
+        [x == [a, b] for x, a, b in zip(rows["x"], rows["tl"], rows["tr"])]
+    )
+    others = {
+        k: [v for v, f in zip(each, fills) if not f]
+        for k, each in rows.items()
+    }
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        without = sp.Turnbull.fit(**others, **how)
+    np.testing.assert_allclose(model.sf(AT), without.sf(AT), rtol=1e-12)
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_no_warning_is_lost_of_a_window_without_a_chance():
+    """What the structure of all rows says is said wherever the curve gives a
+    row's window no chance; and a best curve is not called collapsed."""
+    rng = np.random.default_rng(90980)
+    unseen = 0
+    for _ in range(300):
+        wl, a, b, wh = np.sort(rng.integers(0, 4, (4, 4)), axis=1).T
+        n = rng.integers(1, 5, 4)
+        with warnings.catch_warnings(record=True) as said:
+            warnings.simplefilter("always")
+            model = sp.Turnbull.fit(
+                xl=a,
+                xr=b + 1,
+                c=[2] * 4,
+                n=n,
+                tl=wl,
+                tr=wh + 1,
+                turnbull_estimator="Kaplan-Meier",
+            )
+        assert not model.degenerate
+        curve = np.append(1.0, model.sf([1.0, 2, 3, 4]))
+        if np.any(curve[wl] - curve[wh + 1] <= 1e-6):
+            unseen += 1
+            bare = npmle_existence(a, b, wl, wh, n, 4)[0]
+            assert bare in ("undetermined", model.npmle) and said
+    assert unseen > 20
+
+
+def test_a_curve_that_falls_by_its_second_age_has_not_collapsed():
+    x = dict(x=[[1, 2], [1, 3], [2, 3], [0, 4]], c=[2] * 4, n=[1, 1, 2, 4])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.Turnbull.fit(
+            **x,
+            tl=[1, 1, 1, 0],
+            tr=[3, 3, 4, 4],
+            turnbull_estimator="Kaplan-Meier",
+        )
+    assert model.maximum == "verified" and not model.degenerate
+    np.testing.assert_allclose(model.sf([1, 2, 3]), [1, 2 / 3, 0], atol=1e-9)

@@ -415,12 +415,16 @@ def windowed_pieces(
 
 
 def fitted_masses(
-    data: "dict[str, Any]", x: npt.NDArray, R: npt.NDArray
-) -> "tuple[npt.NDArray, ...]":
+    data: "dict[str, Any]",
+    x: npt.NDArray,
+    R: npt.NDArray,
+    every: bool = False,
+) -> "tuple[npt.NDArray, ...] | None":
     """The rows of a truncated ``Turnbull`` fit to ``data`` as pieces, but
-    for those that say nothing (:func:`_telling`), their counts, and the
-    masses of its curve ``R`` at the ladder ``x``: ``(lo, hi, w_lo, w_hi, n,
-    p)``, as :func:`turnbull` has them."""
+    for those that say nothing (:func:`_telling`; with ``every``, all rows),
+    their counts, and the masses of its curve ``R`` at the ladder ``x``:
+    ``(lo, hi, w_lo, w_hi, n, p)``, as :func:`turnbull` has them. ``None``
+    where the curve gives the window of a row left out no chance."""
     x_, c = np.asarray(data["x"], dtype=float), np.asarray(data["c"])
     n, t = np.asarray(data["n"], dtype=float), np.asarray(data["t"])
     if data.get("w") is not None:
@@ -434,6 +438,10 @@ def fitted_masses(
     # (what is left lies after the last time of the ladder)
     p[len(x)] = max(float(after[-1]), 0.0)
     kept = _telling(read, _windows_differ(read))
+    if np.any(_window_chances(read, R)[~kept] <= _LEFT_BEFORE):
+        return None
+    if every:
+        kept[:] = True
     rows = (read.lo, read.hi, read.w_lo, read.w_hi, n)
     return (*(row[kept] for row in rows), p)
 
@@ -807,9 +815,8 @@ def _collapsed(
         min_tl = (
             np.min(tl[np.isfinite(tl)]) if np.isfinite(tl).any() else -np.inf
         )
-        idx0 = int(
-            np.searchsorted(bounds[: reported.shape[0]], min_tl, side="right")
-        )
+        # (``R[j]`` is reported at the end of its piece, ``bounds[j + 1]``)
+        idx0 = int(np.searchsorted(bounds[1 : k + 1], min_tl, side="right"))
         inspect = reported[idx0:] if idx0 < reported.shape[0] else reported
     else:
         inspect = reported
@@ -940,15 +947,18 @@ def _warn_fit(
     algorithm: str = "EM",
     truncated: bool = True,
     state: str = "not applicable",
+    unseen: "tuple[str, str] | None" = None,
 ) -> None:
-    """At most one warning about the fit.
+    """At most one warning about the fit. ``unseen`` is of the rows left out
+    whose window the curve gives no chance (:func:`_no_chance_in_words`).
 
     The warnings follow the structural verdict computed before the EM
     (#327), not a cut-off on ``exploitable_mass``: the verdict needs no
     constant, and it also catches fits that only *look* settled.
     """
     where = f" (at t = {at:.4g})" if np.isfinite(at) else ""
-    if degenerate:
+    more = "" if unseen is None else " {}; {}.".format(*unseen)
+    if degenerate and unseen is None:
         warnings.warn(
             "The Turnbull EM reached a degenerate, non-identifiable fixed "
             "point: all probability mass migrated outside the observable "
@@ -956,6 +966,14 @@ def _warn_fit(
             "left truncation), so the survival estimate has collapsed. The "
             "result is unreliable -- more data or a narrower truncation range "
             "is needed."
+        )
+    elif npmle == DOES_NOT_EXIST and unseen is not None:
+        warn_no_maximum(
+            "the Turnbull estimate is not identifiable from this data, as the "
+            f"NPMLE does not exist (`npmle` is {npmle!r}). The likelihood "
+            "only nears its highest value as some observations' truncation "
+            "windows lose all of their probability",
+            *unseen,
         )
     elif npmle == DOES_NOT_EXIST:
         warn_no_maximum(
@@ -975,8 +993,8 @@ def _warn_fit(
         warnings.warn(
             "The Turnbull estimate is not unique for this data (`npmle` is "
             "{!r}): {}. The likelihood is flat in that direction, and the "
-            "returned curve is one of many that fit equally well.".format(
-                npmle, _not_unique_reason(npmle_reason, at)
+            "returned curve is one of many that fit equally well.{}".format(
+                npmle, _not_unique_reason(npmle_reason, at), more
             )
         )
     elif not converged:
@@ -1000,7 +1018,7 @@ def _warn_fit(
         warnings.warn(
             "The Turnbull {} did not converge to within `tol` ({}) in "
             "`max_iter` ({}) iterations; the estimate may be "
-            "inaccurate.{}{}".format(
+            "inaccurate.{}{}{}".format(
                 name,
                 tol,
                 max_iter,
@@ -1010,15 +1028,20 @@ def _warn_fit(
                     if state == "unverified"
                     else ""
                 ),
+                more,
             )
         )
     elif state == "unverified":
         warnings.warn(
             "The Turnbull {} settled, but did not reach a verified maximum "
             "of the likelihood: the estimate may be inaccurate. A smaller "
-            "`tol` and a larger `max_iter` take it further.".format(
-                "EM-ICM" if algorithm == "EMICM" else "EM"
+            "`tol` and a larger `max_iter` take it further.{}".format(
+                "EM-ICM" if algorithm == "EMICM" else "EM", more
             )
+        )
+    elif unseen is not None:
+        warnings.warn(
+            f"Some units say what the Turnbull curve does not:{more}"
         )
 
 
@@ -1397,9 +1420,8 @@ def _turnbull(
         max_iter=max_iter,
         algorithm=algorithm,
     )
-    out = _by_those_that_tell(
-        (x, c, n, t), w, estimate, read, _telling(read, windows)
-    )
+    kept = _telling(read, windows)
+    out = _by_those_that_tell((x, c, n, t), w, estimate, read, kept)
     # The iterations of the estimators that are not the NPMLE can leave some
     # of the curve off the innermost intervals, before the age that a unit
     # that was left out was still running at, say: it then says something
@@ -1409,11 +1431,111 @@ def _turnbull(
         if np.any(before[~_telling(read, False)] > _LEFT_BEFORE):
             kept = _telling(read, True)
             out = _by_those_that_tell((x, c, n, t), w, estimate, read, kept)
+    said = out.pop("_warning")
+    unseen = ~kept & (_window_chances(read, out["R"]) <= _LEFT_BEFORE)
+    if unseen.any():
+        said.update(_as_of_all_rows(out, read, n, unseen))
+    _warn_fit(**said)
     return out
 
 
-#: How much of a curve is taken for none, in a row's window before its range
+#: How much of a curve is taken for none, in a row's window before its range or
+#: in all of it
 _LEFT_BEFORE = 1e-6
+
+
+def _verdict(read: _Read, n: npt.NDArray) -> "tuple[str, int, str]":
+    """Whether the likelihood of truncated rows has a maximum at all, and
+    whether it is unique, with the piece it rests on and why: a property of the
+    data alone; see ``_turnbull_npmle``."""
+    rows = (read.lo, read.hi, read.w_lo, read.w_hi, n, read.bounds.size)
+    npmle, piece, reason = npmle_existence(*rows)
+    if npmle == UNDETERMINED:
+        npmle = settle(*rows)
+        reason = "blocks" if npmle == NOT_UNIQUE else ""
+    return npmle, piece, reason
+
+
+def _window_chances(read: _Read, R: npt.NDArray) -> npt.NDArray:
+    """The chance that the curve ``R`` gives each row's window."""
+    fallen = np.r_[0.0, 1.0 - R, 1.0]
+    after = np.minimum(read.w_hi + 1, fallen.size - 1)
+    return fallen[after] - fallen[read.w_lo]
+
+
+def _as_of_all_rows(
+    out: dict, read: _Read, n: npt.NDArray, unseen: npt.NDArray[np.bool_]
+) -> dict:
+    """What a fit says of its maximum where its curve, that of the other rows,
+    gives the windows of the rows ``unseen`` no chance: put in ``out``, and
+    returned for the warning.
+
+    A row whose range fills its window has a chance of 1 under every curve
+    that gives the window some, and says nothing of those. It does say that
+    the window has a chance. The likelihood of all rows is then as high as that
+    of the others, but at another curve or at none, so the verdict is that on
+    all of them (and there is no maximum where the others have none)."""
+    npmle, piece, reason = _verdict(read, n)
+    said = {"unseen": _no_chance_in_words(read, out["R"], n, unseen)}
+    if out["npmle"] == DOES_NOT_EXIST:
+        return said
+    out["npmle"] = npmle
+    if npmle == DOES_NOT_EXIST:
+        out["maximum"], out["maximum_gap"] = "no finite maximum", None
+    elif npmle == UNDETERMINED and out["maximum"] == "verified":
+        out["maximum"], out["maximum_gap"] = reached(True), None
+    return {
+        **said,
+        "npmle": npmle,
+        "at": _npmle_time(read.bounds, piece, reason),
+        "npmle_reason": reason,
+        "truncated": True,
+        "state": out["maximum"],
+    }
+
+
+def _no_chance_in_words(
+    read: _Read,
+    R: npt.NDArray,
+    n: npt.NDArray,
+    unseen: npt.NDArray[np.bool_],
+) -> "tuple[str, str]":
+    """That units are known to have failed where the curve gives no chance,
+    and how to read the curve then."""
+    fallen = np.r_[0.0, 1.0 - R, 1.0]
+    ends = np.r_[read.bounds, np.inf]
+    known, reads = [], []
+    ranges = np.unique(np.column_stack([read.w_lo, read.w_hi])[unseen], axis=0)
+    for first, last in ranges[:3]:
+        same = unseen & (read.w_lo == first) & (read.w_hi == last)
+        units = float(np.sum(n[same]))
+        low, high = ends[first], ends[last + 1]
+        many = f"{units:g} unit{'s are' if units != 1 else ' is'} known to "
+        if np.isinf(high):
+            known.append(f"{many}have lived past {low:.4g}")
+        elif np.isinf(low):
+            known.append(f"{many}have failed by {high:.4g}")
+        else:
+            known.append(
+                f"{many}have failed after {low:.4g} and by {high:.4g}"
+            )
+        if fallen[first] <= _LEFT_BEFORE:
+            reads.append(f"that has reached {high:.4g}")
+        elif fallen[first] >= 1.0 - _LEFT_BEFORE:
+            reads.append(f"that fails by {low:.4g}")
+        else:
+            reads.append(
+                f"that does not fail between {low:.4g} and {high:.4g}"
+            )
+    if len(ranges) > 3:
+        known.append(f"so on for {len(ranges) - 3} more such ranges")
+    return (
+        " and ".join(known)
+        + ", and the curve gives that no chance, because nothing in the data "
+        "says how large it is",
+        "the curve is that of the other units: read it as for a unit "
+        + " and ".join(dict.fromkeys(reads)),
+    )
 
 
 def _by_those_that_tell(
@@ -1494,14 +1616,7 @@ def _estimate(
             n[truncated],
         )
         units = ranges._replace(n=units_n, n_truncated=units_n[truncated])
-        # Whether the likelihood has a maximum at all, and whether it is
-        # unique, is a property of the data alone; see _turnbull_npmle.
-        npmle, npmle_piece, npmle_reason = npmle_existence(
-            lo, hi, w_lo_all, w_hi_all, n, M
-        )
-        if npmle == UNDETERMINED:
-            npmle = settle(lo, hi, w_lo_all, w_hi_all, n, M)
-            npmle_reason = "blocks" if npmle == NOT_UNIQUE else ""
+        npmle, npmle_piece, npmle_reason = _verdict(read, n)
     else:
         # No denominators: the likelihood is continuous on the compact
         # simplex and attains its maximum.
@@ -1612,19 +1727,6 @@ def _estimate(
     if degenerate and state != "no finite maximum" and gap is None:
         state = "unverified" if estimator == "Kaplan-Meier" else state
 
-    _warn_fit(
-        em.converged,
-        degenerate,
-        npmle,
-        _npmle_time(bounds, npmle_piece, npmle_reason),
-        npmle_reason,
-        tol,
-        max_iter,
-        algorithm,
-        bool(any_truncated),
-        state,
-    )
-
     # Heterogeneous by design: arrays, the estimator name, and the
     # convergence flags all go out in the one dictionary.
     #
@@ -1637,6 +1739,19 @@ def _estimate(
     # not yet dropped, and ``cb()`` on interval-censored data would give
     # bounds like [0, 1] where the survival estimate is still 1.
     out: dict[str, Any] = {}
+    # (what there is to warn of, when the rows left out have been looked at)
+    out["_warning"] = {
+        "converged": em.converged,
+        "degenerate": degenerate,
+        "npmle": npmle,
+        "at": _npmle_time(bounds, npmle_piece, npmle_reason),
+        "npmle_reason": npmle_reason,
+        "tol": tol,
+        "max_iter": max_iter,
+        "algorithm": algorithm,
+        "truncated": bool(any_truncated),
+        "state": state,
+    }
     out["x"] = bounds[1 : k + 1]
     out["r"] = r[:k]
     out["d"] = d[:k]
