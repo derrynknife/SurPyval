@@ -768,6 +768,24 @@ v0.37 (unreleased)
   ``ParametricPanelMultiState`` without covariates tells of a law that runs off to a move at
   the start of the clock, or never: the warning names the transition, the chance and what to
   fit instead. These fits said ``"not proven"`` or ``"unverified"``.
+- **Panel fits on few units, with a way back, that ran off.** ``ParametricPanelMultiState``
+  and ``ParametricPanelMultiStateRegression`` (``clock="forward"``) could stop with a
+  ``ValueError``, or give a ``neg_ll()`` of 1e300, where a hazard was past the largest
+  number. They give the fit, and say that there is no finite maximum where that is so.
+- ``PanelMultiState`` and ``PanelMultiStateRegression`` on a few units could stop with
+  ``LinAlgError: Singular matrix``, or say that a parameter must be in its bounds, where
+  rates run off. They return the fit, with ``"no finite maximum"`` and its warning (#2463).
+- **A wrong likelihood where a move and its way back are both very fast.** In a panel model
+  of two states and an end, two rates past 1e30 were taken as equal, so each state had
+  chance 1/2 however far apart they were. ``neg_ll()`` could be far too low, for a fit
+  without a finite maximum. The rates are taken as they are.
+- **A wrong likelihood where a law rises next to time 0.** The forward clock's grid did not
+  see a move before about 1e-19 of the first visit. It does now, and ``neg_ll()`` of such a
+  fit can be higher than before.
+- **A panel fit that is in doubt is searched from more starts**, also with covariates and
+  where a move is never seen. An estimate can change, to a likelier one, but for a few fits
+  without a finite maximum, which can stop at another point on their way. The likelihood of
+  two states and an end is worked out faster.
 - ``ParametricPanelMultiState`` on the forward clock sees a law whose hazard leaps between
   two visits. Such a fit could stop short of a higher end, and in rare cases reported a
   log-likelihood that was off (by 0.0015 in one of 60 small data sets, without a warning). A
