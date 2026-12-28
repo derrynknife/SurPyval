@@ -47,11 +47,13 @@ def where_it_changes(
     rows: npt.NDArray,
     rate: AtRows,
     by_log: bool,
+    plain: AtRows | None = None,
 ) -> Any:
     """``out``, the ``rate`` in the middle of each window from ``low`` to
     ``high`` times its width, with the sum over the window in its place where
     the two differ. The rate is taken as smooth in the log of the time
-    (``by_log``) or in the time.
+    (``by_log``) or in the time. ``plain`` is the rate at parameters without
+    autograd's boxes: with it, the pieces are found in much less time.
 
     A window keeps ``out`` where the rate is below 0 anywhere in it: an
     additive hazard can be at parameters that are no distribution, and what
@@ -61,7 +63,7 @@ def where_it_changes(
         some = slice(start, start + _BLOCK)
         old = onp.asarray(unboxed(out)[some], dtype=float)
         pieces, values, valid = pieces_across(
-            low[some], high[some], rows[some], rate, by_log
+            low[some], high[some], rows[some], plain or rate, by_log
         )
         whole = onp.bincount(pieces[0], values, minlength=len(old))
         with onp.errstate(invalid="ignore"):

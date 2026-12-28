@@ -142,6 +142,18 @@ _ONE_SAMPLE: tuple[ProofEntry, ...] = (
     ProofEntry(
         "MixtureModel",
         exists="surpyval.univariate.parametric._existence:mixture_exists",
+        theorem="surpyval.univariate.parametric._existence:"
+        "theorem_of_mixture",
+    ),
+    ProofEntry(
+        "Parametric",
+        check="surpyval.univariate.parametric.fitters.offset_verdict:"
+        "check_offset",
+        allows=("fixed",),
+    ),
+    ProofEntry(
+        "MixtureModel",
+        check="surpyval.univariate.parametric._mixture_peak:check_mixture",
     ),
 )
 
@@ -1218,6 +1230,26 @@ def asked(model: Any, measure: "str | None" = None) -> Existence:
             return answer
         found = answer if answer.why else found
     return found
+
+
+def existence_in_words(model: Any) -> str:
+    """Whether there is a best value, and how that is known, from the quick
+    proofs: ``"yes, proven"`` only by a written theorem that somebody has read
+    (:func:`_grounds`).
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.utils.maximum_check import existence_in_words
+    >>> existence_in_words(surv.Weibull.fit([4, 7, 9, 12, 15]))
+    'yes, proven'
+    """
+    known, measure = existence(model), measure_of(model)
+    if known.exists is None or measure is None:
+        return "not known"
+    theorem = _with_theorem(model, measure, known).theorem
+    grounds = _grounds(theorem).split(":")[0]
+    return f"{'yes' if known.exists else 'no'}, {grounds}"
 
 
 def maximum_check(model: Any) -> MaximumCheck:

@@ -218,7 +218,7 @@ def test_a_time_with_no_density_has_none():
 
 
 def test_a_location_that_runs_off_keeps_its_likelihood():
-    # Left truncated lives with a hazard that falls: the search runs to where
+    # Left truncated lives with a hazard that falls: the search ran to where
     # all of them are 38 standard deviations out and more, and stopped at a
     # likelihood 1.12 higher than the parameters have, "unverified"
     r = np.random.default_rng([2043, 79, 38])
@@ -228,15 +228,24 @@ def test_a_location_that_runs_off_keeps_its_likelihood():
     x = 10 * r.weibull(1.8, n) * np.exp(-Z @ np.array([0.3, -0.4])[:k])
     x = np.round(x + 0.05, 4)
     tl = np.round(x * r.uniform(0.3, 0.97, n), 3)
-    with pytest.warns(UserWarning, match="No finite maximum"):
-        model = sp.NormalPO.fit(x, Z, tl=tl)
-    mu, sigma, *b = (mp.mpf(float(v)) for v in model.params)
-    right = mp.mpf(0)
-    for t, entry, z in zip(x, tl, Z):
-        phi = mp.exp(sum(c * mp.mpf(float(v)) for c, v in zip(b, z)))
-        w, low = ((mp.mpf(float(v)) - mu) / sigma for v in (t, entry))
-        odds, at_entry = (mp.ncdf(v) / mp.ncdf(-v) / phi for v in (w, low))
-        slope = mp.npdf(w) / mp.ncdf(-w) ** 2 / phi / sigma
-        right -= mp.log(slope) - 2 * mp.log1p(odds) + mp.log1p(at_entry)
-    assert model.neg_ll() == pytest.approx(float(right), abs=1e-6)
-    assert model.maximum == "no finite maximum"
+
+    def right(params):
+        mu, sigma, *b = (mp.mpf(float(v)) for v in params)
+        total = mp.mpf(0)
+        for t, entry, z in zip(x, tl, Z):
+            phi = mp.exp(sum(c * mp.mpf(float(v)) for c, v in zip(b, z)))
+            w, low = ((mp.mpf(float(v)) - mu) / sigma for v in (t, entry))
+            odds, at_entry = (mp.ncdf(v) / mp.ncdf(-v) / phi for v in (w, low))
+            slope = mp.npdf(w) / mp.ncdf(-w) ** 2 / phi / sigma
+            total -= mp.log(slope) - 2 * mp.log1p(odds) + mp.log1p(at_entry)
+        return float(total)
+
+    model = sp.NormalPO.fit(x, Z, tl=tl)
+    # where the search ran off to
+    off = [-3.96476606e04, 3.94116999e02, -1.66501509, 1.82027889e-02]
+    there = float(model.model.neg_ll(model.data, *off))
+    assert there == pytest.approx(right(off), abs=1e-6)
+    # It is not the best (#2400): there is an ordinary peak, 1.93 higher
+    assert model.maximum == "not proven"
+    assert model.neg_ll() == pytest.approx(right(model.params), abs=1e-6)
+    assert there - model.neg_ll() == pytest.approx(1.92877, abs=1e-4)
