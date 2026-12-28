@@ -9,8 +9,8 @@ use, and what one wants is the highest *peak*, a point that is better than all p
 can have many (Theorem 15 there), and a search finds one of them. This page shows how the highest
 can be found, and be known to be the highest.
 
-It takes three things. A part of a peak cannot be steeper than about 3.7 divided by the gap between two
-failures next to it, on the log scale, however many units there are (Theorem 1). So all peaks lie in a bounded set. That
+It takes three things. Where no two units failed at the same age, a part of a peak cannot be steeper than 3.7 divided by the gap between two
+failures next to it, on the log scale, however many units there are. Ties raise the 3.7 (Theorem 1). So all peaks lie in a bounded set. That
 set is cut into boxes. A box is put aside if the likelihood is nowhere in it above the best
 peak known (Theorem 5), or if there can be no peak in it although the likelihood is higher, as on the
 way to a runaway (Theorem 6). When no box is left, the best peak known is the highest (Theorem 7).
@@ -161,13 +161,14 @@ So on failures alone every part of every peak is in the bounded set
 with the largest :math:`\nu`, and in a much smaller part of it by Theorem 1 (b): at a shape :math:`b` it is within :math:`1.35 / b` of an age whose
 gap is below :math:`(\nu + 2.7) / b`.
 
-**What is at the edges that were cut off.** Nothing of this is a peak.
+**What is at the edges that were cut off.** Neither of these is a peak:
 
-- :math:`b \to \infty` holds the runaways.
-- As a weight goes to 0 while the other part stays inside :math:`G_0`, the likelihood goes to that of one Weibull, and it is at most
+- :math:`b \to \infty` holds the runaways;
+- as a weight goes to 0 while the other part stays inside :math:`G_0`, the likelihood goes to that of one Weibull, and it is at most
   the best one's.
-- **Two equal parts**, :math:`(a_1, b_1) = (a_2, b_2)`, are one Weibull, at every weight. The slopes are all 0 only at the best single
-  Weibull, so there is one level line. It is no edge, and it can be a top:
+
+**Two equal parts**, :math:`(a_1, b_1) = (a_2, b_2)`, are no edge. They are one Weibull, at every weight. The slopes are all 0 only at the best single
+Weibull, so there is one level line, and it can be a top:
 
 **Theorem 3** (one Weibull as a mixture). *Let* :math:`h` *be the log density of one Weibull, or its log chance to be
 running, as a function of* :math:`\theta = (b, c)`, *and let* :math:`\hat \theta` *be its best fit. Put* :math:`Q = \sum_{rows} \left(
@@ -210,7 +211,7 @@ such a :math:`K` odds that are at most :math:`K` times as large belong to a shar
 the others' chance falls with the age, so the ratio of the odds is at most :math:`S_j / S_p \le e^{x_p}`. :math:`\blacksquare`
 
 **Theorem 4** (running units). *Let some units have failed and others be still running. Let* :math:`d` *be the smallest gap between any two different ages, of failures
-or of units last seen,* :math:`n_0` *the smallest number of failures, or of running units, at one age, and* :math:`\nu` *the largest number of failures at
+or of units last seen,* :math:`n_0` *the smallest number above 0 of failures, or of running units, at one age, and* :math:`\nu` *the largest number of failures at
 one age divided by* :math:`n_0`. *Then every part of every peak has* :math:`b \, d < L` *for every* :math:`L` *with*
 
 .. math:: L \ge \nu + 3 \qquad \text{and} \qquad e^L \ge 8 \, (m / n_0) \, L^2 ,
@@ -253,8 +254,8 @@ u_j (1 + 1 / 2.73) / 4`. With :eq:`mixbalance2`, :math:`x_p - 1 \le 1.429 \cdot 
 .. math:: P (1 - r_p) + \sum_{j \ne p} n_j r_j u_j B_j + \sum_{q > p} m_q \rho_q v_q B_q' - L^2 \eta P ,
 
 with :math:`B_j` as in Theorem 1 and :math:`B_q' = v_q - \rho_q v_q - 1 - t_q`: a running unit at :math:`y_p` adds 0, and one before it at least :math:`-\rho \tau^2 x`. By :eq:`mixbalance2` the numbers :math:`n_j
-r_j u_j` and :math:`m_q \rho_q v_q` are each at most :math:`P + V`, so :math:`r_j u_j` and :math:`\rho_q v_q` are at most :math:`(1 + L \eta) \nu < \nu + 0.052 \nu \le \nu + 0.2077`
-(as :math:`\nu < L`, :math:`L \eta \nu \le L^2 \eta`). And their sum is at least :math:`P`. So it is enough that each :math:`B > 0.2077`.
+r_j u_j` and :math:`m_q \rho_q v_q` are each at most :math:`P + V`, so :math:`r_j u_j` and :math:`\rho_q v_q` are at most :math:`(1 + L \eta) \nu < \nu + 0.2077`,
+as :math:`\nu < L` and so :math:`L \eta \nu < L^2 \eta`. And their sum is at least :math:`P`. So it is enough that each :math:`B > 0.2077`.
 
 - *A failure before* :math:`y_p`. :math:`x_j \le 1.36 e^{-\tau}`, so :math:`\tau x_j \le 0.0997`, :math:`\tau^2 x_j \le 0.3986`, and :math:`u_j \ge \tau - 1.0997 \ge \nu + 1.9003 \ge 2.9003`. So :math:`B_j \ge 1.9003 - 1.2077 - 1.3986 / 2.9003 > 0.2103`.
 - *A failure after it.* :math:`B_q \ge u - \nu - 1.2077 - (1 + t^2 x) / u`, :math:`u = t (x - 1) - 1`. Both parts of this rise with :math:`x`, so put :math:`x = 3.6`. With :math:`\nu \le t - 3` it is at least :math:`1.6 \, t + 0.79 - (1 + 3.6 \, t^2) / (2.6 \, t - 1)`. The last term is :math:`t + (1 + t + t^2) / (2.6 \, t -
@@ -302,13 +303,22 @@ on it is highest at a corner. (b) :math:`\sum_k w_k F_k` with each :math:`F_k` r
 :math:`\mu_i = f_i`, moving weight towards part :math:`k` gains nothing: :math:`F_k - N \le 0`, and :math:`F_k = N` for a part with weight, as :math:`\sum w_k F_k = N`. So the bound is :math:`\sum n_i \log f_i`.
 :math:`\blacksquare`
 
-So nothing is lost for the weights, and what is lost on a box is of the second order: if :math:`\kappa` is its size and :math:`\mu` is taken at its middle, the planes are above :math:`h` by at most a constant times :math:`\kappa^2`, and so is
-:math:`\log \mu - 1 + f / \mu` above :math:`\log f`. Hence for boxes in a bounded set
+So at a point nothing is lost for the weights. What is lost on a box is of the second order, if the box is cut in the weights too:
+
+*For a box of the parts and of the weights, all within a bounded set with every* :math:`b` *above a positive number, let* :math:`\kappa` *be its size, let the planes touch at points of the box, and let* :math:`\mu` *be the
+mixture's own values at any one point of it, weight included. Then bound (b) with the box's own range of weights is at most*
 
 .. math::
     :label: mixloss
 
-    \text{the bound} \le \max_{box} \ell + K \kappa^2 .
+    \max_{box} \ell + K \kappa^2 ,
+
+*with a* :math:`K` *that depends on the set and the data alone.* *Proof.* Bound (b) is taken at one corner of each part's box and one corner of the range of weights. Together they are a point of the box. There the planes are above
+the :math:`h_{ik}` by at most a constant times :math:`\kappa^2`. The mixture's :math:`f_i` differs from :math:`\mu_i` by at most a constant times :math:`\kappa`, relative to its size, so :math:`\log \mu_i - 1 + f_i / \mu_i` is above :math:`\log f_i` by at most a constant times :math:`\kappa^2`. So the
+bound is above :math:`\ell` at that point by no more than the two together. :math:`\blacksquare`
+
+For bound (a), with every weight at once, that is not so with such a :math:`\mu`: it gives the whole weight to the part whose sum rises most, and what is lost is of the first order. As a box shrinks to a point, (a) tends to the height at the *best* weight there, and (b) on a box cut
+in the weights to :math:`\ell` itself.
 
 *A box without an end in* :math:`a` (Weibull): take :math:`a_0` past the last age. For :math:`a \ge a_0` and :math:`b_0 \le b \le b_1` the log density at an age :math:`y` is at most :math:`\log b_1 - b_0 (a_0 - y)`, as
 :math:`z - e^z < z \le b_0 (y - a_0)`, and the chance to be running is at most 1. These numbers take the place of the :math:`T_{ik}`, and there are no corners.
@@ -353,6 +363,8 @@ The answer
 Let :math:`G` be a closed bounded set of :math:`(w, a_1, b_1, a_2, b_2)`, :math:`0 \le w \le 1`, that holds all peaks: for failures alone
 :math:`[0, 1] \times G_0 \times G_0`, by Theorems 1 and 2. As the parts can change places, the half with :math:`b_1 \ge b_2` is enough. Let :math:`V` be the height of the best peak that is known.
 
+(With running units :math:`G` has no end in :math:`a`. Then (a) and (b) below hold as they stand, with boxes without an end, and (c) is not claimed.)
+
 **Theorem 7.** *(a) Let* :math:`\epsilon \ge 0`, *and let boxes that cover* :math:`G` *each have a bound of at most* :math:`V + \epsilon` *(Theorem 5) or hold no peak (Theorem 6). Then no peak is higher than*
 :math:`V + \epsilon`.
 
@@ -364,7 +376,7 @@ any direction, is above 0. If there is no stop, and boxes are halved so that all
 
 *Proof.* (a) A peak is in some box, and not in one of the second kind. (b) The peak in the ball is at least as high as the fit. Any other peak is in a box with a bound of at most :math:`V`.
 
-(c) Let boxes shrink to a point of :math:`G`. If :math:`\ell < V + \epsilon` there, their bounds go to :math:`\ell` by :eq:`mixloss` and are below :math:`V + \epsilon` from some size on. If not, the point is no stop, so
+(c) Let boxes shrink to a point of :math:`G`. The bound that is used is (b) of Theorem 5 on boxes cut in the weight too. If :math:`\ell < V + \epsilon` there, their bounds go to :math:`\ell` by :eq:`mixloss` and are below :math:`V + \epsilon` from some size on. If not, the point is no stop, so
 some slope or some second derivative with the sign asked for is not 0 there. It is continuous, and the ranges worked out for it shrink to its value with the box. (The direction, if it is taken from the middle of the box, is one in which :math:`\ell` curves up most
 there, and that second derivative is continuous.) So each point has a number :math:`r > 0` such that every box within the distance :math:`r` is put aside. As :math:`G` is closed and bounded, finitely many balls of half that size cover it, and
 the smallest half serves everywhere. :math:`\blacksquare`
@@ -399,7 +411,7 @@ A trial
 
 ``research/best_answer/mixture_highest_peak`` has a program for failures alone. It does not allow for rounding, so what it says is **no proof**.
 
-*The limits.* On 856 random sets of 3 to 100 failures, some with ages as near as 0.0001, climbs ended at 3,614 peaks. The largest :math:`b \, \delta` was 2.99, with 3.7 as the limit. On 790
+*The limits.* On 856 random sets of 3 to 100 failures, some with ages as near as 0.0001, climbs ended at 3,614 peaks. The largest :math:`b \, \delta` was 2.99, with 3.7 as the limit. These had few ties. Ties do raise the shapes: with 30 failures at one age beside single ones there are peaks at :math:`b \, \delta = 31`, and with 15 at 16, so :math:`\nu` has to be in the limit. On 790
 sets with running units, 1,812 peaks, it was 3.01.
 
 *The whole method*, with :math:`\epsilon = 0.1`. The ages are drawn from one Weibull or from two, and rounded to 0.01. "Climbs" is the best peak of 60 climbs from random starts.
@@ -440,9 +452,9 @@ sets with running units, 1,812 peaks, it was 3.01.
      - 12 million; 5 min
    * - 40, from one Weibull
      - -31.484
-     - -27.743, the best known
+     - **-27.743**
      - 2370, 2.0; 0.05
-     - not done in 20 million
+     - 36 million; 12 min
    * - 80
      - -68.243
      - -68.243, the best known
