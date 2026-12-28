@@ -356,8 +356,8 @@ v0.37 (unreleased)
   are the same to about seven digits, and nearer to the maximum: ``maximum_gap`` is some
   1e-14 in place of 1e-8, and some fits that were ``"unverified"``, with ages that nearly
   agree beside long ranges, are ``"verified"``. A truncation, an offset, a limited share,
-  weights (``w``) or a held parameter are searched for as before. The proof is in
-  :doc:`/proofs/normal_direct` (#2455).
+  weights (``w``) that differ, or a held parameter are searched for as before. The proof is
+  in :doc:`/proofs/normal_direct` (#2455).
 - **A Gompertz can have two peaks, and a fit that stopped on the lower one goes on to the
   higher**, where a best fit is known to exist. ``Gompertz.fit([0.8, 0.98, 1.09, 1.28, 1.96,
   5.64], c=[0, -1, 1, 1, 1, -1], n=[1, 37, 3, 30, 57, 14])`` gave a shape of -0.094 and a
@@ -384,8 +384,6 @@ v0.37 (unreleased)
   ``"unverified"``, and the warning says that the search stopped short.
 - An ``ExpoWeibull`` fit takes about 1.5 times as long and a ``GeneralizedGamma`` 1.1 times
   (medians); a few take several times as long.
-  weights (``w``) that differ, or a held parameter are searched for as before. The proof is
-  in :doc:`/proofs/normal_direct` (#2455).
 
 **Fixed.**
 
