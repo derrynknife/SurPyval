@@ -121,7 +121,10 @@ def test_pumps_posterior_matches_published_and_quadrature():
 
 
 def test_mle_matches_scipy_negative_binomial():
-    # (nothing here reads the bootstrap, so it has one refit)
+    # Nothing of the bootstrap is read here, so it has one refit. The default
+    # number of refits is run, and its bounds are checked, in
+    # test_very_unequal_exposures and
+    # test_homogeneous_sources_have_no_spread_under_mle.
     res = pooled_rate(PUMP_X, PUMP_T, method="MLE", n_boot=1, random_state=1)
 
     def nll(p):
@@ -161,7 +164,10 @@ def test_mle_matches_scipy_negative_binomial():
 def test_mle_matches_scipy_beta_binomial():
     x = np.array([3, 0, 7, 2, 12, 1], float)
     n = np.array([200, 150, 300, 90, 400, 120], float)
-    # (nothing here reads the bootstrap, so it has one refit)
+    # Nothing of the bootstrap is read here, so it has one refit. The default
+    # number of refits is run, and its bounds are checked, in
+    # test_very_unequal_exposures and
+    # test_homogeneous_sources_have_no_spread_under_mle.
     res = pooled_rate(
         x, n, "probability", method="MLE", n_boot=1, random_state=1
     )
