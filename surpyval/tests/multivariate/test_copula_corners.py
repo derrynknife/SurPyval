@@ -257,3 +257,22 @@ def test_a_far_t_tail_in_50_digits(nu):
     back = _scores._log_t_tail(nu, log_score)
     np.testing.assert_array_equal(sign, -1.0)
     np.testing.assert_allclose(back, log_ndtr(z), rtol=1e-13)
+
+
+@pytest.mark.parametrize("family", (Clayton, Gumbel, Frank, Joe, Gaussian))
+@pytest.mark.parametrize("window", (None, np.inf, 20.0))
+def test_failures_whose_chance_underflows_are_no_peak(family, window):
+    """Values of 5 to 12 of a Weibull of scale 1000 and shape 1e4 have a
+    chance of e^(-4e4) to have failed: a likelihood of e^(5e11) for each
+    such row, from its score taken as minus infinity."""
+    x = np.array([[5.0, 6.0], [7.0, 9.0], [8.0, 7.0], [9.0, 12.0]])
+    t = None
+    if window is not None:
+        t = np.array([[[3.0, window], [4.0, window]]] * len(x))
+    model = family.fit(x, margins=[surv.Weibull] * 2, how="MLE", t=t)
+    region = model._lr_region()
+    at_fit = region.neg_ll(region.params)
+    theta = 0.5 if family is Gaussian else 2.0
+    for shape in (1e4, 1e8, 1e17):
+        far = np.array([theta, 1e3, shape, 1e3, shape])
+        assert region.neg_ll(far) > at_fit
