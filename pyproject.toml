@@ -86,8 +86,12 @@ docs = [
 [project.urls]
 Homepage = "https://github.com/derrynknife/SurPyval"
 
+# The wheel holds the package alone (#2527): without ``include`` setuptools
+# takes every folder with a Python file for a package. The source
+# distribution's other files are in MANIFEST.in.
 [tool.setuptools.packages.find]
 where = ["."]
+include = ["surpyval*"]
 
 [tool.setuptools.package-data]
 "*" = ["datasets/*.csv", "py.typed"]
