@@ -339,12 +339,22 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
             return results
         n = onp.asarray(data.n, dtype=float)
         alive = float(n[data.c == 1].sum() / n.sum())
-        starts = []
-        if 0.0 < alive < 1.0:
-            for early in onp.quantile(ages, [0.0, 0.1, 0.5]):
-                starts.append(onp.array([-1.0, -onp.log(alive)]) / early)
+        if not 0.0 < alive < 1.0:
+            return results
         info = model.fitting_info
         with ignoring_warnings(), onp.errstate(all="ignore"):
+            # (with the shares of zeros and of units that never fail, where
+            # the fit has them)
+            guess = onp.array(
+                self._initial_guess(
+                    data, False, model.zi, model.lfp, "Nelson-Aalen"
+                ),
+                dtype=float,
+            )
+            starts = []
+            for early in onp.quantile(ages, [0.0, 0.1, 0.5]):
+                gone_by = onp.array([-1.0, -onp.log(alive)]) / early
+                starts.append(onp.r_[gone_by, guess[2:]])
             found = self._from_starts(
                 model, results, fixed, from_start, *starts
             )

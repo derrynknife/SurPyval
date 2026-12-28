@@ -74,3 +74,23 @@ def test_a_sample_without_such_a_peak_keeps_its_answer():
     with pytest.warns(UserWarning, match="No finite maximum"):
         model = sp.Gompertz.fit(x, c)
     assert model.neg_ll() < 103.7596333
+
+
+@pytest.mark.parametrize("extra", [{"lfp": True}, {"zi": True}])
+@pytest.mark.parametrize("seed", range(6))
+def test_with_a_share_of_zeros_or_of_units_that_never_fail(extra, seed):
+    # The second search needs a start for the share as well: without it the
+    # fit stopped with an error of zip's.
+    rng = np.random.default_rng([5, seed])
+    x = np.round(10 * rng.weibull(0.5, 60) + 0.05, 2)
+    c = rng.choice([1, -1], 60)
+    if "zi" in extra:
+        x, c = np.r_[x, np.zeros(5)], np.r_[c, np.zeros(5, dtype=int)]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        plain = sp.Gompertz.fit(x[:60], c[:60])
+        model = sp.Gompertz.fit(x, c, **extra)
+    assert np.all(np.isfinite(model.params))
+    if "lfp" in extra:
+        # (the plain law is one with a share of 1)
+        assert model.neg_ll() < plain.neg_ll() + 1e-2
