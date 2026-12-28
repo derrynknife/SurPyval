@@ -6,9 +6,9 @@ v0.37 (unreleased)
 
 **In short.** The common distributions and several regressions are fitted without a search,
 several times as fast, and so are their likelihood-ratio bounds. ``model.solution`` says
-whether a fit is the best there is, and why; the written proofs are in the documentation.
-``solve=True`` finds the best of several peaks for a ``Weibull``, ``Gumbel`` or
-``GumbelLEV``. New are ``from_moments`` and regressions by moments and by spacings. More
+whether a fit is shown to be the best there is, and why; the written proofs are in the
+documentation. ``solve=True`` finds the best of several peaks for a ``Weibull``, ``Gumbel``
+or ``GumbelLEV``. New are ``from_moments`` and regressions by moments and by spacings. More
 data without a best answer are refused. Two defaults changed: the plotting positions of
 probability plots, and the survival of the non-parametric ``CompetingRisks``. Bounds of
 curves with weights were too narrow at late ages: work those out again.
@@ -387,7 +387,8 @@ curves with weights were too narrow at late ages: work those out again.
 
   - a censored ``Normal`` or ``LogNormal`` (3 to 7 ms in place of 14 to 24 for up to 2,000
     units), but for a limited share, weights that differ or a held parameter (#2455,
-    :doc:`/proofs/normal_solved`). Bootstrap bounds with running units move by about 3e-5;
+    :doc:`/proofs/normal_solved`). Bootstrap bounds with running units move by up to about
+    3e-5;
   - a truncated one where every unit failed at a known age, with any windows, or where units
     failed or are still running and some entered late (#2495,
     :doc:`/proofs/normal_solved_any`). A ``Normal`` with running units and a ``tl`` of
