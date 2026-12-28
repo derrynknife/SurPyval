@@ -4773,14 +4773,11 @@ class Parametric(
         if self.lfp_p < 1 and not defective:
             # A fraction 1 - p never fails, so E[T] is infinite (#404).
             return np.inf
-        if not hasattr(self, "_mean"):
-            # Defective mean: the zero-inflated mass f0 sits at 0 and
-            # contributes nothing, so the continuous part carries (p - f0)
-            # — ``p`` alone ignored f0 (#256).
-            self._mean = (self.lfp_p - self.f0) * (
-                self.dist.mean(*self.params) + self.gamma
-            )
-        return self._mean
+        # The zero-inflated mass f0 sits at 0 and contributes nothing,
+        # so the continuous part carries (p - f0) (#256).
+        return (self.lfp_p - self.f0) * (
+            self.dist.mean(*self.params) + self.gamma
+        )
 
     def var(self, defective: bool = False) -> float:
         r"""
