@@ -845,6 +845,29 @@ def test_a_scale_stops_at_the_limit_of_hazards_without_bound(monkeypatch):
     assert (crossing > 0).all()
 
 
+@pytest.mark.parametrize("twice", [False, True])
+def test_an_open_end_is_warned_of_where_the_limit_does_not_show_it(twice):
+    """Of exponential baselines the likelihood's limit is inside the 99.8%
+    region (one-sided), and a rate has no upper end: shown by the limit,
+    where the searches know it. With a covariate given twice, one of its
+    coefficients held, they do not, and say that the walk only stopped."""
+    rows = _all_late()
+    if twice:
+        rows["Z"] = np.column_stack([rows["Z"], rows["Z"]])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = CompetingRisksFrailty.fit(**rows, distribution=Exponential)
+    assert bool(model._limits_of_the_sides()) is not twice
+    with warnings.catch_warnings(record=True) as told:
+        warnings.simplefilter("always")
+        upper = model.param_cb(
+            "a: failure_rate", method="lr", alpha_ci=0.002, bound="upper"
+        )
+    assert upper == np.inf
+    said = [w for w in told if "end short of the edge" in str(w.message)]
+    assert len(said) == twice
+
+
 def test_the_region_ends_where_a_group_has_no_late_entry(data):
     rows = _all_late()
     units = CompetingRisksFrailty.fit(**rows, entry_selects="units")
