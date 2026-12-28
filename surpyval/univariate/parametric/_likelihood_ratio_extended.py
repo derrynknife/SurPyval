@@ -361,12 +361,17 @@ class _QuickLikelihood:
         """That of the model of ``searches``, or ``None`` where it has a
         hazard ratio, zero inflation, intervals or a window with an end, or a
         likelihood that is not ``ParametricFitter``'s own of a fixed
-        support."""
+        support; and where the distribution is not one of the package's, or
+        has a function of its own set on it."""
+        from surpyval.utils.aliases import is_own
+
         from .parametric_fitter import ParametricFitter
 
         dist, data = searches.dist, searches.surv_data
         if (
             not isinstance(dist, ParametricFitter)
+            or not is_own(dist)
+            or any(callable(getattr(type(dist), k, None)) for k in vars(dist))
             or dist.discrete
             or searches.hr != 1
             or searches._f0_idx is not None
@@ -535,6 +540,11 @@ _LIKELIHOOD_PARTS = (
     "ll_right_censored",
     "ll_left_censored",
     "_shifted_censored",
+    "ll_interval_or_truncated",
+    "_window_inputs",
+    "_window_log_likelihood",
+    "_window_log_probs",
+    "_steep_windows",
 )
 
 

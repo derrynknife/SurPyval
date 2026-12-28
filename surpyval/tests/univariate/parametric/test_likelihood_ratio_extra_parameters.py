@@ -1233,3 +1233,104 @@ def test_the_quick_likelihood_leaves_out_what_it_does_not_cover():
     assert _QuickLikelihood.of(searches) is not None
     searches.dist = Own("Weibull")
     assert _QuickLikelihood.of(searches) is None
+
+
+def _halved_windows():
+    class Own(type(sp.Weibull)):
+        def ll_interval_or_truncated(self, *args, **kwargs):
+            return 0.5 * super().ll_interval_or_truncated(*args, **kwargs)
+
+    return Own("Weibull")
+
+
+def _own_functions():
+    """The package's class, with another law's functions set on it."""
+    dist = type(sp.Weibull)("Weibull")
+
+    def halved(log):
+        return lambda x, alpha, beta: 0.5 * log(x, alpha, beta)
+
+    dist.log_sf = halved(sp.Weibull.log_sf)
+    dist.sf = lambda x, *params: np.exp(dist.log_sf(x, *params))
+    dist.ff = lambda x, *params: -np.expm1(dist.log_sf(x, *params))
+    dist.log_ff = lambda x, *params: np.log(dist.ff(x, *params))
+    dist.log_df = lambda x, *params: (
+        np.log(0.5 * sp.Weibull.hf(x, *params)) + dist.log_sf(x, *params)
+    )
+    return dist
+
+
+def _custom():
+    return sp.CustomDistribution(
+        "Mine",
+        lambda x, alpha, beta: (x / alpha) ** beta,
+        ["alpha", "beta"],
+        ((0, None), (0, None)),
+        (0, np.inf),
+    )
+
+
+@pytest.mark.parametrize("entries", [False, True])
+@pytest.mark.parametrize("make", [_halved_windows, _own_functions, _custom])
+def test_a_law_of_ones_own_is_asked_for_its_own_likelihood(make, entries):
+    """The searches' likelihood of a model with a limited share is the law's,
+    whatever it is called and however its functions were given to it."""
+    from surpyval.univariate.parametric._likelihood_ratio_extended import (
+        _QuickLikelihood,
+    )
+
+    rng = np.random.default_rng(6)
+    x = np.round(8 * rng.weibull(2, 40) + 1, 3)
+    c = (rng.random(40) < 0.3).astype(int)
+    early = {"tl": np.round(x * rng.uniform(0.1, 0.9, 40), 3)}
+    data = {"x": x, "c": c, **(early if entries else {})}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        ours = sp.Weibull.fit(**data, lfp=True)
+        dist = make()
+        theirs = dist.fit(**data, lfp=True)
+    assert _QuickLikelihood.of(ours._lr_extended()) is not None
+    searches = theirs._lr_extended()
+    assert _QuickLikelihood.of(searches) is None
+    problem = searches._lr_problem()
+    core, gamma, p, f0 = searches._split(np.asarray(searches.params))
+    for share in (0.7, 0.95, 1.0):
+        own = dist._neg_ll_func(searches.surv_data, *core, gamma, f0, share)
+        assert problem._neg_ll_at(core, gamma, share, f0) == float(own)
+
+
+@pytest.mark.parametrize("name", ["Weibull", "LogNormal"])
+def test_the_quick_likelihood_counts_the_weights(name):
+    """Of lives with entries and weights of their own. (A likelihood-ratio
+    bound of a weighted fit is refused: this is the likelihood alone.)"""
+    from surpyval.univariate.parametric._likelihood_ratio_extended import (
+        _QuickLikelihood,
+    )
+
+    rng = np.random.default_rng(8)
+    x = np.round(8 * rng.weibull(2, 30) + 1, 3)
+    c = (rng.random(30) < 0.3).astype(int)
+    dist = getattr(sp, name)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = dist.fit(
+            x,
+            c=c,
+            tl=np.round(x * rng.uniform(0.1, 0.9, 30), 3),
+            w=np.round(rng.uniform(0.2, 3.0, 30), 2),
+            lfp=True,
+        )
+    searches = model._lr_extended()
+    quick = _QuickLikelihood.of(searches)
+    assert quick is not None
+    asked = 0
+    core, gamma, _, f0 = searches._split(np.asarray(searches.params))
+    for _ in range(60):
+        at = core * np.exp(rng.normal(0, 0.2, 2))
+        share = rng.uniform(0.3, 1.0)
+        found = quick(at, gamma, share)
+        if found is not None:
+            own = -dist._neg_ll_func(model.surv_data, *at, gamma, f0, share)
+            assert found == own
+            asked += 1
+    assert asked > 40
