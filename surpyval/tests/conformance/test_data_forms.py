@@ -97,6 +97,16 @@ _CONSTANT = (
 #: Where the fit with the form is rightly the fit without it.
 SAME: dict[tuple[str, str], str] = {
     **{("Uniform", form): _UNIFORM for form in ("n", "w", "tl", "tr", "t")},
+    **{
+        ("Uniform", form): "some units between the first and the last "
+        "failure, no longer seen to fail, leave the best ends at the two"
+        for form in ("c=1", "c=-1", "c=2", "xl,xr")
+    },
+    **{
+        ("Uniform[censored]", form): "a failure in a range between the best "
+        "ends is as likely, but for a constant, as one at a known age"
+        for form in ("c=2", "xl,xr")
+    },
     ("ExactEventTime", "n"): "one event time, bracketed whatever the counts",
     ("ExactEventTime", "c=-1"): "the rows are left censored already",
     ("SurvivalTree[exponential]", "e"): (

@@ -340,6 +340,8 @@ SURVIVING_LEVEL = frozenset(
 _NO_DERIVATIVES = "the fit takes no derivatives: "
 NOT_DIFFERENTIATED = {
     "Uniform": _NO_DERIVATIVES + "the MLE is the sample extremes",
+    "Uniform[censored]": _NO_DERIVATIVES + "it is solved for, a region at a "
+    "time",
     "Binomial": _NO_DERIVATIVES + "a closed-form estimate",
     "Bernoulli": _NO_DERIVATIVES + "a closed-form estimate",
     "FixedEventProbability": _NO_DERIVATIVES + "a closed-form estimate",

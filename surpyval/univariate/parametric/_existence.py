@@ -152,6 +152,9 @@ def one_sample_exists(model: Any) -> Existence:
         why = "the best answer was worked out directly"
         named = direct_uniform.theorem_of(model)
         return Existence(solved.exists, why if solved.exists else "", named)
+    read_off = direct_uniform.read_off_by(model)
+    if read_off and model.maximum == "verified":
+        return Existence(True, "its ends are failures", read_off)
     dist, fixed = model.dist, _fixed(model)
     offset, lfp, zi = bool(model.offset), bool(model.lfp), bool(model.zi)
     hr = float(model.hr)
@@ -561,7 +564,7 @@ def theorem_of_fit(model: Any) -> str:
     >>> theorem_of_fit(surv.Beta.fit([0.2, 0.3, 0.5, 0.6]))
     ''
     """
-    directly = _solved_directly(model)
+    directly = _solved_directly(model) or direct_uniform.read_off_by(model)
     if directly:
         return directly
     if _on_its_page(model):

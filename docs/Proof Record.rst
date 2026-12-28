@@ -32,24 +32,24 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 191
+     - 193
      - 0
-     - 63
+     - 62
      - 46
    * - How many peaks?
      - 130
      - 0
-     - 17
+     - 18
      - 153
    * - Does a climb with halved steps reach it?
      - 70
      - 0
      - 15
-     - 215
+     - 216
    * - Is the fit in hand it?
-     - 156
+     - 158
      - 0
-     - 80
+     - 79
      - 64
 
 One sample, by maximum likelihood
@@ -324,13 +324,29 @@ One sample, by maximum likelihood
      - Open
      - ``univariate/parametric/fitters/declared_concave.py``
    * - Uniform
-     - Failures (it takes no other rows), with or without truncation
+     - Failures, with or without truncation
      - Likelihood
-     - Exact condition, *argued*
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/uniform_any>`
      - Open
      - Open
-     - At the fit, *argued*
+     - At the fit, *proven*: :doc:`Theorem 1 </proofs/uniform_any>`
      - ``univariate/parametric/fitters/closed_form.py``, :doc:`Parametric Estimation`
+   * - Uniform
+     - Any censoring, without truncation
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 3 </proofs/uniform_any>`
+     - One, *proven*: :doc:`Theorem 3 </proofs/uniform_any>`
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 3 </proofs/uniform_any>`, :doc:`Theorem 7 </proofs/uniform_any>`, :doc:`Theorem 8 </proofs/uniform_any>`, :doc:`Theorem 9 </proofs/uniform_any>` (within a limit of work that 20,000 different ages do not reach)
+     - ``univariate/parametric/fitters/direct_uniform.py``, ``univariate/parametric/fitters/uniform_search.py``, :doc:`Parametric Estimation`
+   * - Uniform
+     - Any censoring, with truncation
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 5 </proofs/uniform_any>`
+     - More than one, the most not known, *argued*
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 5 </proofs/uniform_any>`, :doc:`Theorem 7 </proofs/uniform_any>`, :doc:`Theorem 8 </proofs/uniform_any>`, :doc:`Theorem 9 </proofs/uniform_any>` (all but some that are all but level with a limit, within a limit of work that 20,000 different ages do not reach)
+     - ``univariate/parametric/fitters/direct_uniform.py``, ``univariate/parametric/fitters/uniform_search.py``, :doc:`Parametric Estimation`
    * - Binomial, Bernoulli, FixedEventProbability, ExactEventTime
      - Any that they take
      - Likelihood
@@ -602,11 +618,23 @@ One sample, by maximum likelihood
 
   - *Still refused by a count:* all
 
-- **Uniform** (Failures (it takes no other rows), with or without truncation)
+- **Uniform** (Failures, with or without truncation)
 
-  - *Exactly when:* (*argued*) Failures at two different ages. With right truncation, also no first failure exactly at its own tr.
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/uniform_any>`) Failures at two different ages. With right truncation, also no first failure exactly at its own tr.
   - *Just enough:* ``sp.Uniform.fit([4, 5])``
   - *Just short:* ``sp.Uniform.fit([5, 5])``, ``sp.Uniform.fit([4, 5], tr=[4, 6])``
+
+- **Uniform** (Any censoring, without truncation)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 3 </proofs/uniform_any>`) No single failure time explains every row. With no exact failure and no interval, the units found failed must also have a higher mean age than those still running.
+  - *Just enough:* ``sp.Uniform.fit([5, 9], c=[0, 1])``, ``sp.Uniform.fit([5, 4], c=[0, -1])``
+  - *Just short:* ``sp.Uniform.fit([5, 5], c=[1, -1])``, ``sp.Uniform.fit([5, 6, 4], c=[1, 1, -1])``
+
+- **Uniform** (Any censoring, with truncation)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 5 </proofs/uniform_any>`) Some Uniform is as likely as every limit: as its b, its a or both run off, or as its a comes up to the end of the window of a unit known to have failed by it (or b down to the start of one). And no failure is at the end of its own window with every other row's range open there. The search settles both.
+  - *Just enough:* ``sp.Uniform.fit([8, 26, 5, 19], c=[0, 0, 1, 1], tl=[0, 24, 4, 8])``
+  - *Just short:* ``sp.Uniform.fit([3, 5, 4], c=[0, 0, 1], tr=[3, float('inf'), float('inf')])``
 
 - **Weibull, Gumbel, GumbelLEV** (With truncation, any censoring)
 

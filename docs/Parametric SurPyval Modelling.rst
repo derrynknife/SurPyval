@@ -2469,7 +2469,8 @@ widen the bounds. A model fitted with ``how='MPS'``, ``'MSE'``, ``'MPP'`` or
 ``'MOM'`` refuses them, and has the case bootstrap instead
 (``method='bootstrap'`` or ``'bca'``), which refits by the same method. A
 Uniform, whose MLE sits on the edge of its support, refuses them too: use
-``method='lr'`` or, on complete data, ``method='exact'``. A probability-plotting
+``method='lr'`` or, on complete data, ``method='exact'``. (With censored rows a
+Uniform has its estimates alone, and no bound of any kind.) A probability-plotting
 (``how='MPP'``) fit also has bounds of its own, ``method='pivotal'`` (see
 `Bounds for a probability-plotting fit`_ below).
 

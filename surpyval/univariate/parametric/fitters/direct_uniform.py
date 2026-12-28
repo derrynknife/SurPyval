@@ -165,11 +165,12 @@ def results_for(dist: Any, data: "SurpyvalData") -> dict:
     found = found_for(data)
     if found.level:
         a, b, _ = found.peaks[0]
+        one = f", the one from {a:.6g} to {b:.6g} among them"
         raise NoFiniteMaximumError(
             no_maximum_refusal(
                 dist.name,
-                "a whole stretch of answers fits equally well, the one from "
-                f"{a:.6g} to {b:.6g} among them",
+                "a whole stretch of answers fits equally well"
+                + (one if np.isfinite(b - a) else ""),
                 "Provide more units, or units seen at other ages, or fix an "
                 "end with `fixed={'a': ...}` or `fixed={'b': ...}`",
                 "has no single best answer",
@@ -241,6 +242,17 @@ def theorem_of(model: Any) -> str:
     other."""
     found = solution_of(model)
     return f"{PAGE}: {found.theorems}" if found and found.theorems else ""
+
+
+def read_off_by(model: Any) -> str:
+    """The theorem by which the ends of a Uniform ``model`` are the first and
+    the last of its failures, ``""`` for any other: Theorem 1 of failures
+    alone, Theorem 2 with a limited share."""
+    if model.dist.name != "Uniform" or model.method != "MLE":
+        return ""
+    if getattr(model, "optimizer", "") != "closed-form":
+        return ""
+    return f"{PAGE}: Theorem {2 if model.lfp else 1}"
 
 
 def one_peak_by(data: "SurpyvalData") -> str:

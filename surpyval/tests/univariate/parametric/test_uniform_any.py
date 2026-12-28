@@ -74,7 +74,7 @@ def _highest_elsewhere(rows, rng):
             tries = tries[tries[:, 0] < tries[:, 1]]
             found = _log_likelihood(rows, *tries.T)
             j = int(np.argmax(found))
-            if found[j] > value:
+            if found[j] > value + 1e-12 * max(1.0, abs(value)):
                 at, value = tries[j], found[j]
             else:
                 step *= 0.4
