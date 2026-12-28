@@ -5,6 +5,7 @@
 
 import warnings
 
+import mpmath as mp
 import numpy as np
 import pytest
 from scipy.optimize import minimize_scalar
@@ -14,6 +15,7 @@ from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval._likelihood_ratio.search import critical_value
 from surpyval.univariate.parametric.fitters import _offset_bounds as own
 from surpyval.univariate.parametric.fitters import _offset_floor as shown
+from surpyval.univariate.parametric.fitters import _offset_twos as twos
 from surpyval.univariate.parametric.fitters.offset_cells import _Far, _Near
 from surpyval.utils.enclosures import Iv
 
@@ -25,7 +27,7 @@ CORES = {
 }
 
 
-def data(name, n=80, seed=3, run=None, left=False):
+def data(name, n=80, seed=3, run=None, left=False, looks=None):
     rng = np.random.default_rng([2521, seed])
     dist = getattr(sp, name)
     x = 10.0 + dist.qf(rng.uniform(size=n), *CORES[name])
@@ -37,6 +39,13 @@ def data(name, n=80, seed=3, run=None, left=False):
         late = np.argsort(x)[n // 2 :: 4]
         late = late[c[late] == 0]
         c[late], x[late] = -1, x[late] + 1.0
+    if looks is not None:
+        # (every other one is only known to have failed between two looks)
+        low = 10.0 + looks * np.floor((x - 10.0) / looks)
+        two = (np.arange(n) % 2 == 0) & (c == 0) & (low > x[c == 0].min())
+        x = np.column_stack([np.where(two, low, x), x])
+        x[two, 1] = low[two] + looks
+        c = np.where(two, 2, c)
     return x, c
 
 
@@ -70,7 +79,15 @@ def no_searches(monkeypatch):
 
 
 @pytest.mark.parametrize("name", CORES)
-@pytest.mark.parametrize("rows", [{}, {"run": 35.0, "left": True}])
+@pytest.mark.parametrize(
+    "rows",
+    [
+        {},
+        {"run": 35.0, "left": True},
+        {"run": 35.0, "looks": 4.0},
+        {"looks": 0.5},
+    ],
+)
 def test_every_kind_is_shown_without_a_search(name, rows, no_searches):
     model = fit(name, **rows)
     for what, ask in ASKS.items():
@@ -81,16 +98,19 @@ def test_every_kind_is_shown_without_a_search(name, rows, no_searches):
 
 
 @pytest.mark.parametrize(
-    "name, what",
+    "name, what, looks",
     [
-        ("Weibull", "gamma"),
-        ("Weibull", "sf"),
-        ("LogNormal", "second"),
-        ("LogLogistic", "qf"),
+        ("Weibull", "gamma", None),
+        ("Weibull", "sf", None),
+        ("LogNormal", "second", None),
+        ("LogLogistic", "qf", None),
+        ("Weibull", "second", 4.0),
+        ("LogNormal", "sf", 4.0),
+        ("LogLogistic", "gamma", 4.0),
     ],
 )
-def test_it_is_the_searches_bound(name, what, monkeypatch):
-    rows = {"run": 35.0, "left": True}
+def test_it_is_the_searches_bound(name, what, looks, monkeypatch):
+    rows = {"run": 35.0, "left": True, "looks": looks}
     found = np.ravel(ASKS[what](fit(name, **rows)))
     monkeypatch.setattr(own, "offset_bounds", lambda model: None)
     searched = np.ravel(ASKS[what](fit(name, **rows)))
@@ -131,9 +151,10 @@ def proven(model, crit=CRIT):
 @pytest.mark.parametrize("name", CORES)
 @pytest.mark.parametrize("way", [-1.0, 1.0])
 @pytest.mark.parametrize("what", ["place", "shape", "time"])
-def test_an_end_that_is_short_is_not_shown(name, way, what):
+@pytest.mark.parametrize("looks", [None, 4.0])
+def test_an_end_that_is_short_is_not_shown(name, way, what, looks):
     """By a millionth of its distance from the estimate."""
-    region = proven(fit(name, run=35.0))
+    region = proven(fit(name, run=35.0, looks=looks))
     j = {"place": 0, "shape": 1}.get(what)
 
     def value(theta):
@@ -192,10 +213,11 @@ def minus_log_lik(model, region, q, A, b):
 
 
 @pytest.mark.parametrize("name", CORES)
-def test_a_floor_and_a_ceiling_hold(name):
-    x, c = data(name, run=35.0, left=True)
+@pytest.mark.parametrize("looks", [None, 4.0])
+def test_a_floor_and_a_ceiling_hold(name, looks):
+    x, c = data(name, run=35.0, left=True, looks=looks)
     # (and one that stopped before the first failure, which offsets pass)
-    x, c = np.r_[x, x[c == 0].min() - 0.4], np.r_[c, 1]
+    x, c = np.concatenate([x, x[c == 0].min(axis=0)[None] - 0.4]), np.r_[c, 1]
     model = getattr(sp, name).fit(x, c=c, offset=True)
     region, rng = proven(model), np.random.default_rng(8)
     lows = np.sort(region.q_of(np.array([region.high, region.low])))
@@ -223,21 +245,28 @@ def test_a_floor_and_a_ceiling_hold(name):
 
 @pytest.mark.parametrize("chart", [_Near, _Far])
 @pytest.mark.parametrize("name", CORES)
-def test_the_floor_of_a_cell_holds(name, chart):
-    model = fit(name, run=35.0)
+@pytest.mark.parametrize("looks", [None, 4.0])
+def test_the_floor_of_a_cell_holds(name, chart, looks):
+    model = fit(name, run=35.0, looks=looks)
     region = proven(model)
     data_, hat = region.data, region._z(region.hat, 25.0)
     held = shown.AtTime(hat, data_.after_first(25.0))
     law = shown._NUMBERS[data_.rows.name]
-    x, c = data(name, run=35.0)
+    x, c = data(name, run=35.0, looks=looks)
     first, unit = region.rows.first, region.rows.range
+    x, end = (x, x) if x.ndim == 1 else x.T
 
     def value(gap, b):
         """Minus the log-likelihood with ``z`` held at the time 25."""
         ages = x - first + gap
-        z = hat + b * np.log(ages / (25.0 - first + gap))
+        there = 25.0 - first + gap
+        z = hat + b * np.log(ages / there)
         known = np.log(b) + law.log_g(z) - np.log(ages)
-        return -np.sum(np.where(c == 0, known, law.log_sf(z)))
+        # (the two chances, as they are: their difference has digits enough)
+        two = hat + b * np.log((end - first + gap) / there)
+        P = np.exp(law.log_sf(z)) - np.exp(law.log_sf(two))
+        P = np.log(np.where(c == 2, P, 1.0))
+        return -np.sum(np.select([c == 0, c == 2], [known, P], law.log_sf(z)))
 
     edges = np.linspace(-1.0, 1.0, 33) if chart is _Near else [0.0, 0.1, 0.2]
     low, high = np.array(edges[:-1]), np.array(edges[1:])
@@ -247,7 +276,7 @@ def test_the_floor_of_a_cell_holds(name, chart):
     starts = shown._best(data_, chart, held, middle, starts)
     floors, _ = shown._floor(data_, chart, held, low, high, starts)
     # (a cell for which none is shown claims nothing)
-    assert np.mean(np.isfinite(floors)) > 0.9
+    assert np.mean(np.isfinite(floors)) > (0.9 if looks is None else 0.4)
     for a, b, floor in zip(low, high, floors):
         for s in np.linspace(max(a, 1e-3) if chart is _Far else a, b, 9):
             gap = unit * (np.exp(-s) if chart is _Near else 1.0 / s)
@@ -258,6 +287,59 @@ def test_the_floor_of_a_cell_holds(name, chart):
                 options={"xatol": 1e-10},
             ).fun
             assert floor <= least + 1e-9
+
+
+#: The chances to be below and above, the density and the slope of its log
+LAWS = {
+    "smallest": (
+        lambda z: -mp.expm1(-mp.exp(z)),
+        lambda z: mp.exp(-mp.exp(z)),
+        lambda z: mp.exp(z - mp.exp(z)),
+        lambda z: 1 - mp.exp(z),
+    ),
+    "logistic": (
+        lambda z: 1 / (1 + mp.exp(-z)),
+        lambda z: 1 / (1 + mp.exp(z)),
+        lambda z: mp.exp(z) / (1 + mp.exp(z)) ** 2,
+        lambda z: (1 - mp.exp(z)) / (1 + mp.exp(z)),
+    ),
+    "normal": (mp.ncdf, lambda z: mp.ncdf(-z), mp.npdf, lambda z: -z),
+}
+
+
+@pytest.mark.parametrize("name", LAWS)
+def test_the_ranges_of_a_failure_between_two_ages_hold(name):
+    """Beside 40 digits, over ranges from next to nothing to a third."""
+    below, above, density, score = LAWS[name]
+
+    def exact(z, D):
+        z, end = mp.mpf(z), mp.mpf(z) + mp.mpf(D)
+        P = above(z) - above(end) if z > 0 else below(end) - below(z)
+        one, two = density(z) / P, density(end) / P
+        s_1, s_2, e = score(z), score(end), two - one
+        zz = e * e - (two * s_2 - one * s_1)
+        return mp.log(P), (e, two, zz, two * (e - s_2), two * (two - s_2))
+
+    rng = np.random.default_rng(12)
+    with mp.workdps(40):
+        for _ in range(60):
+            z, D = rng.uniform(-8.0, 3.0), 10 ** rng.uniform(-4.0, 1.0)
+            off = 10 ** rng.uniform(-9.0, -0.5, size=2) * [1.0, D]
+            at = twos.log_p(name, Iv(np.array([z])), Iv(np.array([D])))
+            log = exact(z, D)[0]
+            assert float(at.lo[0]) <= log <= float(at.hi[0])
+            ranges = twos.terms(
+                name,
+                *(
+                    Iv(np.array([v - o]), np.array([v + o]))
+                    for v, o in zip((z, D), off)
+                ),
+            )
+            for u in ((0, 0), (-1, -1), (1, 1), *rng.uniform(-1, 1, (3, 2))):
+                # (within, by a rounding of the two ends)
+                there = np.array([z, D]) + np.multiply(u, off) * (1 - 1e-6)
+                for held, v in zip(ranges, exact(*there)[1]):
+                    assert float(held.lo[0]) <= v <= float(held.hi[0])
 
 
 @pytest.mark.parametrize("name", CORES)
@@ -293,12 +375,16 @@ def test_what_is_left_to_the_searches():
     assert own.offset_bounds(sp.Gamma.fit(x, offset=True)) is None
     model = sp.Weibull.fit(x, offset=True, fixed={"beta": 2.0})
     assert own.offset_bounds(model) is None
+
+
+def test_a_first_look_that_an_offset_can_be_past_is_left():
+    x, c = data("Weibull")
+    first = x.min()
     pairs = np.column_stack([x, x])
-    pairs[np.argmax(x), 1] += 1.0
-    model = sp.Weibull.fit(
-        pairs, c=np.where(np.arange(len(x)) == np.argmax(x), 2, 0), offset=True
-    )
-    assert own.offset_bounds(model) is None
+    pairs = np.concatenate([pairs, [[first - 1.0, first + 2.0]]])
+    model = sp.Weibull.fit(pairs, c=np.r_[c, 2], offset=True)
+    found = own.offset_bounds(model).parameter("beta", CRIT, (True, True))
+    assert found is None or np.isnan(found).any()
 
 
 def test_a_time_that_an_offset_can_be_past_is_left():

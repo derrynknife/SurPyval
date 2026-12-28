@@ -90,10 +90,13 @@ class _Rows(NamedTuple):
     n_right: Array
     left: Array
     n_left: Array
+    low: Array
+    high: Array
+    n_two: Array
     first: float
     range: float
     #: The times themselves, as they are stored
-    times: "tuple[Array, Array, Array]"
+    times: "tuple[Array, Array, Array, Array, Array]"
 
 
 class _Slices(NamedTuple):
@@ -105,6 +108,10 @@ class _Slices(NamedTuple):
     right: Array
     n_right: Array
     left: Array
+    low: Array
+    high: Array
+    #: Whether the first of two ages is after the offset
+    after: Array
     middle: Array
     size: Array
     #: What the log-likelihood has beside the laws' terms and the log of ``B``
@@ -124,8 +131,10 @@ def _slices(rows: _Rows, gap: Array) -> _Slices:
     size = np.sqrt((y - middle[:, None]) ** 2 @ n / total)
     right, there = logs(rows.right)
     left, _ = logs(rows.left)
+    low, after = logs(rows.low)
+    high, _ = logs(rows.high)
     beyond = np.max(
-        np.concatenate([y, right, left], axis=1), axis=1, initial=0.0
+        np.concatenate([y, right, left, high], axis=1), axis=1, initial=0.0
     )
     size = np.where(size > 0, size, beyond - middle)
 
@@ -137,6 +146,9 @@ def _slices(rows: _Rows, gap: Array) -> _Slices:
         scaled(right),
         np.where(there, rows.n_right, 0.0),
         scaled(left),
+        scaled(low),
+        scaled(high),
+        after,
         middle,
         size,
         -total * (np.log(size) + np.log(gap)) - y @ n,
@@ -190,6 +202,23 @@ def _line_look(rows: _Rows, law: Law, s: _Slices, at: Array) -> _Look:
         h = np.exp(law.log_g(z) - term)
         value = value + term @ rows.n_left
         add(s.left, rows.n_left, h, h * (h - law.score(z)))
+    if rows.low.size:
+        n, after = rows.n_two, s.after
+        z_2 = A + B * s.high
+        low = np.where(after, s.low, 0.0)
+        z_1 = np.where(after, A + B * low, z_2 - 1.0)
+        # (one that began before the offset has failed by its end)
+        term = np.where(after, law.log_range(z_1, z_2 - z_1), law.log_ff(z_2))
+        p_2 = np.exp(law.log_g(z_2) - term)
+        p_1 = np.where(after, np.exp(law.log_g(z_1) - term), 0.0)
+        value = value + term @ n
+        add(s.high, n, p_2, p_2 * (p_2 - law.score(z_2)))
+        add(low, n, -p_1, p_1 * (p_1 + law.score(z_1)))
+        # (what the two ends have together)
+        both = n * p_1 * p_2
+        aa = aa - 2.0 * np.sum(both, axis=1)
+        ab = ab - np.sum(both * (low + s.high), axis=1)
+        bb = bb - 2.0 * np.sum(both * low * s.high, axis=1)
     return _Look(
         -value, -np.stack([g_a, g_b], axis=1), np.stack([aa, ab, bb], axis=1)
     )
@@ -260,10 +289,7 @@ def _rows(e: Any) -> "tuple[_Rows, Any] | None":
     width = float(np.max(ends) - min(np.min(ends), first))
     if not 0 < width < np.inf or np.min(low[c == 0]) > first:
         return None
-    # (no ranges for a failure between two times there: ``_offset_floor``)
-    if np.any(c == 2):
-        return None
-    k = [c == v for v in (0, 1, -1)]
+    k = [c == v for v in (0, 1, -1, 2)]
     return (
         _Rows(
             low[k[0]] - first,
@@ -272,9 +298,12 @@ def _rows(e: Any) -> "tuple[_Rows, Any] | None":
             n[k[1]],
             high[k[2]] - first,
             n[k[2]],
+            low[k[3]] - first,
+            high[k[3]] - first,
+            n[k[3]],
             first,
             width,
-            (low[k[0]], low[k[1]], high[k[2]]),
+            (low[k[0]], low[k[1]], high[k[2]], low[k[3]], high[k[3]]),
         ),
         law,
     )
@@ -453,7 +482,7 @@ class _Region:
             along = (np.arange(_ACROSS) + 0.5) * np.pi / _ACROSS
             ray = np.arange(_AROUND) * 2.0 * np.pi / _AROUND
             one, two = (v.ravel() for v in np.meshgrid(along, ray))
-            rows = sum(part.size for part in self.rows[:6:2])
+            rows = sum(part.size for part in self.rows[:9:2])
             each = max(_AT_ONCE // max(rows, 1), _AROUND)
             parts = [
                 self.places(one[i : i + each], two[i : i + each])[0]
@@ -637,6 +666,7 @@ class _Proven(_Region):
             (x[2], rows.n_left),
             rows.first,
             rows.range,
+            (x[3], x[4], rows.n_two),
         )
         if data is None:
             raise _Left("no ranges on this machine, or a unit found failed")
@@ -737,16 +767,24 @@ class _Proven(_Region):
         estimate, or it is left: a place next to it, where ``of`` differs by no
         more than ``most``, is a member, and so is a path from there."""
         q, A, b = self.line(theta)
-        at = self.best(np.array([q]))[0]
-        # (the edge is found to the digits of a sum, so from within)
-        for back in _BACK:
-            there = (1.0 - back) * (np.array([A, b]) - at) + at
-            near = theta.copy()
-            near[self.e._core_idx] = self.core(q, there)
-            if not abs(of(near) - of(theta)) <= most:
-                break
-            if shown.most_at(self.data, q, there) <= self.level:
-                return self.path(q)
+        off = np.array([A, b]) - self.best(np.array([q]))[0]
+        here = float(self.q_of(self.here))
+        j, core = self.e._gamma_idx, self.e._core_idx
+        # (the edge is found to the digits of a sum, so from within: towards
+        # the best of the slice, or where that is next to the edge itself, as
+        # it is by an end of the stretch, towards the estimate's offset)
+        for along in (0.0, 1.0):
+            for back in _BACK:
+                q_ = q + along * back * (here - q)
+                at = self.best(np.array([q_]))[0] + (1.0 - back) * off
+                near = theta.copy()
+                near[core] = self.core(q_, at)
+                if along:
+                    near[j] = self.rows.first - self.rows.range * np.exp(-q_)
+                if not abs(of(near) - of(theta)) <= most:
+                    break
+                if shown.most_at(self.data, q_, at) <= self.level:
+                    return self.path(q_)
         raise _Left("the end is not shown to be in the region")
 
     def core(self, q: float, at: Array) -> "tuple[float, float]":
@@ -893,6 +931,9 @@ def offset_bounds(model: Any) -> "OffsetBounds | None":
         return None
     searches = model._lr_extended()
     known = _rows(searches)
-    if known is None or sum(one.size for one in known[0].times) > _MOST_ROWS:
+    if known is None:
+        return None
+    # (one that failed between two ages is in two of them, and takes longer)
+    if sum(one.size for one in known[0].times) > _MOST_ROWS:
         return None
     return OffsetBounds(searches)
