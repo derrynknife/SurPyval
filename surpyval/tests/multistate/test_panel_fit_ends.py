@@ -13,7 +13,7 @@ import warnings
 import numpy as np
 import pytest
 
-from surpyval import Weibull, WeibullPH
+from surpyval import LogLogistic, Weibull, WeibullPH
 from surpyval.multistate import (
     PanelMultiStateRegression,
     ParametricPanelMultiState,
@@ -252,3 +252,49 @@ def test_a_polish_on_a_singular_hessian(monkeypatch):
     monkeypatch.setattr(np.linalg, "cholesky", lambda H: H)
     at = np.array([0.1, 3.0])
     np.testing.assert_array_equal(panel._newton_polish(Level(), at), at)
+
+
+@pytest.mark.parametrize(
+    "dist, i, x, s, least",
+    [
+        # (a move 1 -> 0 is never seen, and the constant rates that the first
+        # search starts from lead the shapes to 3.716 and 5.925)
+        (
+            LogLogistic,
+            [0, 0, 1, 1, 1, 1, 2, 2, 3, 3],
+            [0, 0.57, 0, 1.42, 5.85, 6.49, 0, 0.35, 0, 0.25],
+            [0, 2, 0, 0, 1, 2, 0, 2, 0, 2],
+            2.2524,
+        ),
+        (
+            Weibull,
+            [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3],
+            [0, 3.06, 7.7, 0, 2.86, 5.74, 0, 3.0, 9.59, 0, 0.38],
+            [0, 0, 2, 0, 1, 1, 0, 0, 1, 0, 1],
+            4.9366,
+        ),
+        # (0 -> 1 is past the largest number at 2, where the grid has points:
+        # the likelihood was 0 there, and neg_ll() 1e300)
+        (
+            Weibull,
+            [0, 0, 1, 1, 1, 2, 2, 3, 3],
+            [0, 1.42, 0, 0.11, 2.03, 0, 0.56, 0, 1.19],
+            [0, 1, 0, 0, 2, 0, 0, 0, 0],
+            1e-4,
+        ),
+    ],
+)
+def test_a_doubtful_two_way_fit_is_searched_again(dist, i, x, s, least):
+    """Four units and a way back: the fit is no lower than the end that a
+    search from other rates finds, and says that it is no maximum."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricPanelMultiState.fit(
+            x,
+            s,
+            i=i,
+            transitions=[(0, 1), (1, 0), (0, 2), (1, 2)],
+            dist=dist,
+        )
+    assert model.neg_ll() <= least + 1e-3
+    assert model.maximum == "no finite maximum"

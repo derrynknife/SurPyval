@@ -54,7 +54,10 @@ from surpyval.multistate._hidden_covariates import (
     named_columns_of,
 )
 from surpyval.multistate._mirrored import as_named
-from surpyval.multistate._starts import every_start_active
+from surpyval.multistate._starts import (
+    every_start_active,
+    one_search_active,
+)
 from surpyval.multistate.transitions import TransitionMatrix
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -1207,13 +1210,19 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         n_obs = lik.n_obs
         passed: list[float] = [-np.inf]  # (what is higher, and ran off)
         usual = _Usual(out, lik, passed)
+        once = one_search_active()
         theta = _searched(
-            lik, theta0, _other_starts(hidden, theta0, Pq), usual
+            lik,
+            theta0,
+            () if once else _other_starts(hidden, theta0, Pq),
+            usual,
         )
-        theta = _second_look(lik, theta, theta0, data, out._layout, usual)
+        if not once:
+            theta = _second_look(lik, theta, theta0, data, out._layout, usual)
         H = out._layout.H
-        if _ever_faster(lik, theta, data.tm, H) or (
-            Pq == H and np.any(_run_offs(lik, theta[:Pq], H)[1])
+        if not once and (
+            _ever_faster(lik, theta, data.tm, H)
+            or (Pq == H and np.any(_run_offs(lik, theta[:Pq], H)[1]))
         ):
             theta = _slower_end(lik, theta, H, usual)
         maximum = reached(True)

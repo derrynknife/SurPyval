@@ -141,17 +141,19 @@ def shortest_path(tm: TransitionMatrix, a: int, b: int) -> list | None:
 # ---------------------------------------------------------------------------
 # Spells with each move put in the middle of its gap
 # ---------------------------------------------------------------------------
-def midpoint_spells(pdata: Any) -> SpellData:
+def midpoint_spells(pdata: Any, units: list | None = None) -> SpellData:
     """The visits as spells, each change of state put in the middle of
     its gap (a pass through states not seen spread evenly over it, along
     the shortest path), an exactly timed move at its time: the times the
     predictions start from (the units' states at their first visits) and
-    the span of the data. Refuses visits no allowed path can join."""
+    the span of the data. Refuses visits no allowed path can join. A list
+    ``units`` is given the unit (its code in ``pdata``) of each spell."""
     tm = pdata.tm
     K = tm.n_states
     absorbing = np.zeros(K, dtype=bool)
     absorbing[[tm.index(s) for s in tm.absorbing]] = True
     rows: list = []  # (unit, state, tl, x, e)
+    units = [] if units is None else units
     x, unit, obs, kind = pdata.x, pdata.unit, pdata.obs, pdata.kind
     first = np.r_[True, unit[1:] != unit[:-1]]
     starts = np.flatnonzero(first)
@@ -199,10 +201,12 @@ def midpoint_spells(pdata: Any) -> SpellData:
                     )
                 )
                 entered = float(times[j])
+                units.append(int(unit[lo]))
             state = path[-1]
             t_prev = t
         if not absorbing[state] and t_prev > entered:
             rows.append((pdata.ids[unit[lo]], state, entered, t_prev, -1))
+            units.append(int(unit[lo]))
     if not rows:
         raise ValueError(
             "No unit is seen at two different times: panel data need at "
