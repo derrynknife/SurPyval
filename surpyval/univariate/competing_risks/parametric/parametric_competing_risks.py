@@ -1585,15 +1585,16 @@ class ParametricCompetingRisks(
         -------
         numpy array
             The ``(P, P)`` covariance, ``P`` the number of
-            :attr:`covariance_names`.
+            :attr:`covariance_names`. All ``nan`` for a joint fit whose
+            Hessian was not positive definite where its search stopped, and
+            so are the standard errors and Wald bounds.
 
         Raises
         ------
         ValueError
             Where a cause has no covariance (fitted by ``how="MPS"``,
             ``"MSE"`` or ``"MPP"``, built from parameters, or with a
-            singular Hessian), naming the cause; or where a joint fit's
-            Hessian was not positive definite at its optimum.
+            singular Hessian), naming the cause.
 
         Examples
         --------
@@ -1611,10 +1612,8 @@ class ParametricCompetingRisks(
         if self._joint is not None:
             cov = self._joint["covariance"]
             if cov is None:
-                raise no_covariance_error(
-                    "the joint fit's Hessian was not positive definite at "
-                    "its optimum"
-                )
+                # (where the search ran off, which the fit warned of)
+                return np.full((self._joint["k"],) * 2, np.nan)
             return np.array(cov, dtype=float)
         covs = [self._cause_covariance(k) for k in self.causes]
         out = block_diagonal(covs)

@@ -120,6 +120,22 @@ def test_a_search_does_not_end_below_its_start(state):
     assert verdict.res.fun == 64.0
 
 
+def test_a_joint_fit_that_ran_off_has_nan_for_its_standard_errors():
+    # As every number that such a fit has no estimate of
+    with collecting_warnings():
+        model = sp.ParametricCompetingRisks.fit(
+            x=[[0.0, 1.0], [3.7015229864411605] * 2, [0.3755792179154143] * 2],
+            e=["a", NONE, NONE],
+            c=[2, 1, 1],
+            tl=[0.0, 0.0, 0.18778960895770716],
+        )
+        assert model.maximum == "unverified"
+        assert np.isnan(model.covariance()).all()
+        assert model.covariance().shape == (2, 2)
+        assert np.isnan(model.standard_errors()).all()
+        assert np.isnan(model.cb([0.4], "a")).all()
+
+
 def test_what_is_refused_whatever_the_search_ends_at_is_refused_soon(
     monkeypatch,
 ):
