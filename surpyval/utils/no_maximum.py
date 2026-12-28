@@ -831,7 +831,9 @@ _LOCAL_NOTED: contextvars.ContextVar["list[str] | None"] = (
 def noting_local_maxima() -> Iterator[list[str]]:
     """Inside the block, the texts of :func:`warn_local_maximum`, in the list
     it gives: which of the fits at a ``"local maximum"`` say that a better fit
-    is known, whatever is done with their warnings. (For an additive hazards
+    is known, whatever is done with their warnings. Fits that are told to
+    keep still (:func:`quiet_maximum_warnings`: the refits of distributions
+    and of their regressions) say nothing here either. (For an additive hazards
     fit, one with an offset or a mixture it is the usual estimate, and they
     say nothing.)
 
