@@ -323,3 +323,21 @@ def test_standard_errors_with_the_baseline_far_off(x, z, c):
     np.testing.assert_allclose(
         [low, high], model.params[2] + np.array([-half, half])
     )
+
+
+def test_a_coefficient_that_does_run_off_is_said_to():
+    """Its profile only rises from -20 to -1600, in 400 digits, so slowly that
+    a search over the others that has not arrived reads it as falling."""
+    x = [6, 7.8, 14.7, 3.4, 2.4, 2.1, 6.3, 11.8]
+    z = [1.08, 0.51, -0.04, -1.05, -0.02, -0.41, -3.08, -0.46]
+    tl = [5.4, 6.13, 8.82, 2.06, 0.62, -np.inf, -np.inf, 2.47]
+    with pytest.warns(UserWarning, match="No finite maximum"):
+        model = sp.LogisticPO.fit(
+            x,
+            Z=np.array(z)[:, None],
+            c=[0, 0, 1, 1, 1, 1, 1, 1],
+            n=[2, 1, 3, 2, 2, 2, 3, 2],
+            tl=tl,
+        )
+    assert model.maximum == "no finite maximum"
+    assert model.maximum_exists is not True
