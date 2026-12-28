@@ -60,6 +60,7 @@ import numpy.typing as npt
 
 from surpyval.utils.linalg import bootstrap_quantile
 from surpyval.utils.rng import as_generator
+from surpyval.utils.silent_rows import rows_that_tell
 
 #: The default number of simulated fits: ``(n_sim + 1) a`` is a whole
 #: number for every level that is a multiple of 1e-4.
@@ -231,8 +232,14 @@ def _units(model: Any) -> tuple[npt.NDArray, npt.NDArray]:
             "Fit by maximum likelihood (how='MLE') and use method='lr' or "
             "method='bootstrap'.",
         )
-    x = np.asarray(data["x"], dtype=float)
-    n = np.asarray(data["n"], dtype=int)
+    if t is not None:
+        # (as the fit ranks them)
+        x, c, n, _ = rows_that_tell(
+            model.dist, (data["x"], c, data["n"], t), model.offset
+        )
+    else:
+        x, n = data["x"], data["n"]
+    x, n = np.asarray(x, dtype=float), np.asarray(n, dtype=int)
     order = np.lexsort((c, x))
     pattern = np.repeat(c[order], n[order])
     _, first, at = np.unique(

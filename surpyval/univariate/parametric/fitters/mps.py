@@ -34,6 +34,7 @@ from .direct_moments_and_spacings import same_chances, solve_spacings
 from .direct_shape import DIRECT
 from .offset_spacings import best_offset
 from .spacings_proof import (
+    Spacings,
     best_exists,
     prove_best,
     spacings_of,
@@ -444,7 +445,7 @@ def _prove(
     with np.errstate(all="ignore"):
         proven = prove_best(
             model.dist,
-            spacings_of(x, c, n),
+            spacings_of(x, c, n, model.dist, model.offset),
             info["inv_trans"](info["const"](res.x)),
             bool(model.offset),
             held_values(model),
@@ -465,16 +466,23 @@ def _prove(
     return res, proof.short_by
 
 
+def _rows_of(model: "Parametric") -> Spacings:
+    """The made up rows whose likelihood is the fit's product of spacings."""
+    data = model.data
+    return spacings_of(
+        data["x"], data["c"], data["n"], model.dist, bool(model.offset)
+    )
+
+
 def _no_best(model: "Parametric") -> "str | None":
     """The law that the product of spacings keeps rising towards, where it
     is proven from the data that no member has the highest
     (``spacings_proof.best_exists``)."""
     from .mle import held_values
 
-    data = model.data
     exists, law = best_exists(
         model.dist,
-        spacings_of(data["x"], data["c"], data["n"]),
+        _rows_of(model),
         bool(model.offset),
         held_values(model),
         (model.tl, model.tr),
@@ -530,10 +538,10 @@ def _offset_after_all(
     where there is a best one, or where the ceiling did not settle it. (Said as
     before where there is no such ceiling.) A search that meets the long ridge
     towards the limit law can stop on it though a best offset is there."""
-    info, data = model.fitting_info, model.data
+    info = model.fitting_info
     if len(info["fixed_idx"]) or np.any(np.isfinite([model.tl, model.tr])):
         return res, None, True
-    rows = spacings_of(data["x"], data["c"], data["n"])
+    rows = _rows_of(model)
     found = best_offset(model.dist, rows, params)
     if found is None:
         return res, None, True
@@ -774,8 +782,7 @@ def _by_theorem(
     from ..._other_theorems import named, of_spacings
     from .mle import held_values
 
-    data = model.data
-    rows = spacings_of(data["x"], data["c"], data["n"])
+    rows = _rows_of(model)
     window = (model.tl, model.tr)
     held = bool(held_values(model))
     exists, fit = of_spacings(
