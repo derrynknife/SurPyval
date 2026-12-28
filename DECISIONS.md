@@ -6736,6 +6736,11 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | A mixture-cure fit whose best share of failures is 1 is given with that share, not refused | delegated | The best answer exists: it is the fit without a cured share | proposed |
 | A mixture is "verified" only where no further part would make it more likely | delegated | That is what the proof shows; a mixture that a further part would help may still be the best of its size | proposed |
 | A degradation bootstrap's refit whose life fit ran off in one stress coefficient and nothing else, with every failed unit at 0 in it, and whose data leave no other way to run off, is read at its limit for `sf`, `ff` and `Hf` (not where `Hf` is infinite there). Any other refit, a quantile, and the regressions' own `cb` are still read where the refit's search stopped (#1684). | proposed | Where a search stops short of a limit differs by processor: an upper bound of 1 on the survival came out as 0.9999987 on one. | done |
+| The answer of a fit is an object of its own, `model.solution`, apart from the life the model describes. Its other peaks are `optima`, and the relative likelihood is in the table that sets them side by side. | maintainer | What a fit found is about the solution, not the model (#2417). | done |
+| "Exactly" and "at most" so many optima are said only by a written theorem that somebody other than its author has read. A number that a search found is "at least". | delegated | The same rule as for "proven". | done |
+| A count of the optima is made when it is asked for, never by the fit. | proposed | It can take longer than the fit. | done |
+| `compare()` says in its documentation that the relative likelihood is not the probability that an optimum is the right one. | proposed | It is easily read so. | done |
+| A model is saved whatever a proof does: a proof that fails or runs out of time is "not known". | proposed | Saving must not depend on it. | done |
 
 ### Data without a best answer: what is refused and what is kept (27 Dec 2026)
 

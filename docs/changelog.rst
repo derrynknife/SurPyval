@@ -92,6 +92,20 @@ v0.37 (unreleased)
   best there is**: ``maximum_exists`` and ``maximum_check()`` answer where a proof is known,
   and else say "not known". The same for the regressions that solve estimating equations.
   The proofs are in :doc:`/proofs/other_measures`.
+- **model.solution** is new, on every fitted model: the answer that the fit found, apart
+  from the life that the model describes. It has ``status``, ``gap``, ``exists``,
+  ``measure``, ``optima`` (the fit's own first, then the others, the highest first) and
+  ``n_optima``. ``count_optima()`` says how many optima there are and how that is known:
+  ``"exactly"`` or ``"at most"`` only by a theorem that it names, ``"at least"`` where a
+  search found them. ``compare(at=100)`` sets the optima side by side: parameters,
+  log-likelihood, relative likelihood, B10, median, mean and the survival at the ages given
+  (#2417).
+- **A** ``Logistic`` **or** ``LogLogistic`` **fitted to truncated data can be proven to be
+  the best**: it says ``"verified"``, with ``maximum_gap``, where it said ``"not proven"``.
+  That is worked out at the fit for up to about 1,000 different ages, and for more by
+  ``model.maximum_check()``. So can a ``Normal`` or ``LogNormal`` where units were found
+  failed or failed between two times; with failures and running units alone it could be
+  already (#2390).
 
 **Changed.**
 
@@ -730,6 +744,20 @@ v0.37 (unreleased)
 - Bootstrap bounds on the survival of a degradation model, at a stress where a resample had
   no failures, take that resample at its limit, a survival of 1, and no longer a little
   short of it by an amount that depended on the processor.
+- **A** ``Normal``, ``LogNormal``, ``Logistic`` **or** ``LogLogistic`` **fitted to truncated
+  data could stop at a lower peak, without a word.** The fit now looks for all peaks and
+  goes to the highest it finds; the others are in ``model.solution.optima``, and it warns
+  where the data cannot tell one from its own. ``LogLogistic.fit([15, 4], n=[10, 1], tl=[10,
+  1])`` gave a median life of 5.6; it gives 14.0, and warns of the other peak, 0.2 lower in
+  log-likelihood (#2390).
+- **A unit that entered late at a steep hazard no longer ruins a fit.** Its huge cumulative
+  hazard took the digits of the other units: fits of a ``Gumbel``, ``Gompertz`` or
+  ``Weibull``, plain or as the baseline of a regression, could report a log-likelihood of 0
+  and end at a meaningless point, and the likelihood-ratio bounds of a plain fit could be 0
+  and 1. Most such fits warned. The same is mended for a window that closes long before the
+  others failed, a limited share, and ``MixtureModel``. **Fit again** if units entered your
+  data long after most others had failed. Other fits do not change, but for the last digits
+  of some log-likelihoods (#2367, #2388).
 
 v0.36 (27 December 2026)
 ------------------------
