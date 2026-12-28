@@ -53,6 +53,7 @@ from ._weighted import searched_neg_ll
 from .fitters import bounds_convert
 from .fitters._truncated_maximum import far_out, likelihood_at
 from .fitters.closed_form import at_an_end_results, closed_form_results
+from .fitters.direct_shape import start_of
 from .fitters.mle import (
     MLE_FAILED,
     asked_for,
@@ -2257,8 +2258,13 @@ turnbull_estimator, hr
         parameters: tuple[Any, dict[str, int]],
     ) -> dict:
         """The ``fitting_info`` of a maximum-likelihood fit from its default
-        start, with every parameter free."""
-        with np.errstate(all="ignore"), ignoring_warnings():
+        start, with every parameter free. It is asked for of fits that were
+        solved without one, which are plain (:func:`start_of`)."""
+        with (
+            np.errstate(all="ignore"),
+            ignoring_warnings(),
+            start_of(True),
+        ):
             init = self._initial_guess(surv_data, *options, heuristic, "MLE")
             return _search_scale(init, *parameters, None)
 
@@ -2307,9 +2313,12 @@ turnbull_estimator, hr
                 if results is not None:
                     return results
             if own_start:
-                init = self._initial_guess(
-                    surv_data, offset, zi, lfp, heuristic, how
-                )
+                plain = how == "MLE" and not (offset or lfp or fixed)
+                plain = plain and not np.any(np.isfinite(surv_data.t))
+                with start_of(plain):
+                    init = self._initial_guess(
+                        surv_data, offset, zi, lfp, heuristic, how
+                    )
                 if how == "MPS" and offset and not fixed:
                     # One at which the spacings are not all 0 (#616)
                     init = mps_offset_start(

@@ -2890,7 +2890,7 @@ def _as_a_search(
         success=True,
         status=0,
         fun=neg_ll,
-        message="The one root of the likelihood equation was found.",
+        message="The one solution of the likelihood equations was found.",
         nit=found.evaluations - 1,
         nfev=found.evaluations,
     )

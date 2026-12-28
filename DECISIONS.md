@@ -6751,6 +6751,9 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | A fit by product of spacings to units that were all seen through one window is looked at as the likelihood of rows made up of its spacings, and what is proven of that likelihood holds for it. | proposed | The two are the same function of the parameters (#2425). | done |
 | The refits of a bootstrap by spacings in a window only search; they do not prove. | proposed | A proof for each of hundreds of refits is slow and nobody reads it. | done |
 | A fit by spacings with a failure at the very end of its window has a last spacing of 0 whatever the law, so it warns and is not refused. | proposed | The other spacings still say which parameters are best. | done |
+| A censored Normal or LogNormal is fitted by Newton's steps in (1 / sigma, mu / sigma), stopped by a proven bound on what is left. The search stays for all else, and where the bound does not hold or the family's own likelihood does not agree. | proposed | A fit that is proven to be the best, in a third of the time. | done |
+| The start that other models, and a LogNormal with windows or options, take from a Normal stays a searched one. | proposed | Its last digits can decide where a search on data without a maximum stops. | done |
+| A degradation bootstrap's refit whose life fit ran off in one stress coefficient and nothing else, with every failed unit at 0 in it, is read at its limit for `sf`, `ff` and `Hf` (not where `Hf` is infinite there). Any other refit, a quantile, and the regressions' own `cb` are still read where the refit's search stopped (#1684). | proposed | Where a search stops short of a limit differs by processor: an upper bound of 1 on the survival came out as 0.9999987 on one. | done |
 
 ### Data without a best answer: what is refused and what is kept (27 Dec 2026)
 
