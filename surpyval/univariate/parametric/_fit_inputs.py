@@ -52,7 +52,7 @@ from ._maximum_exists import (
     read_data,
 )
 from ._other_measures import data_have_one
-from .fitters import offset_step
+from .fitters import direct_uniform, offset_step
 from .fitters._truncated_maximum import (
     best_limit,
     best_with_spread_held,
@@ -1366,15 +1366,19 @@ class FitInputsMixin:
             and not (lfp or zi or fixed)
             and self._leaves_a_peak(surv_data, hr)
         )
+        # A Uniform is solved for, which says itself where there is no answer
+        read_or_solved = read or direct_uniform.is_solved(
+            self, surv_data, how, (offset, lfp, zi, fixed), hr
+        )
         # Probability plotting is exempt. It is a regression through the
         # plotting positions, not a likelihood maximisation, and counts the
         # points it plots itself (``fitters.mpp._refuse_too_few_points``).
         # It is also how several distributions seed themselves, and that
         # internal call does not carry the caller's ``fixed``, so checking
         # it would reject well posed fits.
-        if how != "MPP" and not read:
+        if how != "MPP" and not read_or_solved:
             self._check_identifiable(surv_data, offset, lfp, zi, fixed, how)
-        if how == "MLE" and not read:
+        if how == "MLE" and not read_or_solved:
             self._check_has_maximum(surv_data, offset, lfp, zi, fixed)
         self._check_method(surv_data, how, offset, lfp, zi, fixed)
         # (rows that are all left, or all right, censored are read too
@@ -1416,7 +1420,7 @@ class FitInputsMixin:
             _check_mps_data(surv_data)
         if read:
             self._refuse_without_maximum(surv_data, offset, lfp, zi, fixed, hr)
-        elif how == "MLE" and not (zi or fixed):
+        elif how == "MLE" and not (zi or fixed or read_or_solved):
             refusal = own_end_proves_none(self, surv_data, offset, lfp, hr)
             if refusal is not None:
                 raise NoFiniteMaximumError(refusal)

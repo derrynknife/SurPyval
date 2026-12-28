@@ -487,6 +487,19 @@ v0.37 (unreleased)
   much higher another answer can be, or that nothing is shown. A small sample without a
   clear best answer can take as long. The proofs are in :doc:`/proofs/larger_families`
   (#2522).
+- **A Uniform takes censored rows.** ``fit`` works out the best ends for any mix of
+  failures, units still running or found failed, intervals and truncation, where it refused
+  censored rows. ``Uniform.fit([3, 5, 9, 12], c=[0, 0, 0, 1])`` has a = 3 and b = 15: three
+  quarters of the way from 3 to 15 is 12, and three of the four units failed before that.
+  There is no start and no search, and the answer is proven the best (``"verified"``, with
+  ``optimizer`` ``"direct"``), but for rare data that are all but level with a limit. 60
+  units take about 0.04 s and 20,000 different ages 2 to 3 s. With truncation there can be
+  several best places, and ``model.solution.optima`` lists those found. Data with no best
+  answer, or with many that are equally good, are refused, saying which. Such a fit has its
+  estimates alone: standard errors, bounds of every kind and ``bootstrap()`` are refused.
+  ``fit_best`` does not rank a ``Uniform`` on censored rows, and a mixture, a regression or
+  competing risks with one inside refuse them as before. The proof is in
+  :doc:`/proofs/uniform_any` (#2524).
 - **Likelihood-ratio bounds without a search.** For a ``Weibull``, ``Gumbel``,
   ``GumbelLEV``, ``Normal``, ``LogNormal``, ``Logistic`` and ``LogLogistic``, for their
   accelerated life regressions and for ``WeibullPH``, ``method="lr"`` on ``sf``, ``ff``,

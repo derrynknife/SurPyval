@@ -149,6 +149,16 @@ def warn_of_a_near_one(
             stacklevel=caller_stacklevel(),
         )
         return
+    solved = getattr(model, "_is_solved_uniform", None)
+    if solved is not None and solved():
+        # (which has no bounds, nor a likelihood region with a known level)
+        warnings.warn(
+            f"{two}likelihood {where}-likelihood is only {first.below:.3g} "
+            f"lower{also}. So little hardly tells the two apart: {advice}",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+        return
     warnings.warn(
         f"{two}likelihood {where}-likelihood is only {first.below:.3g} "
         f"lower{also}. That is "
