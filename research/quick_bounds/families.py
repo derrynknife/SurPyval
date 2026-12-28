@@ -902,6 +902,7 @@ class InverseGaussian(OneShape):
 
         def rises(lr):
             S, F, _ = self._tails(lr, phi)
+            S = np.where(np.isnan(S), -np.inf, S)  # (lost: next to 0)
             return F - math.log(p) if p < 0.5 else math.log(s) - S
 
         lo = np.minimum(shape, 0) * 2 - 60.0
