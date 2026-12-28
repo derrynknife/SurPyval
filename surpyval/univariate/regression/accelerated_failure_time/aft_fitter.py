@@ -23,7 +23,7 @@ from .._fit_skeleton import (
     split_log_linear,
 )
 from .._how_argument import how_from_df
-from .._log_age import by_the_log_age, in_range, takes_logs
+from .._log_age import by_the_log_age, by_the_rate, in_range, takes_logs
 from .._regression_fitter import LogLinearRegressionFitter
 from ..kinds import ACCELERATED_FAILURE_TIME
 from ..parametric_regression_model import ParametricRegressionModel
@@ -76,6 +76,9 @@ class AFTFitter(
         if by_log is not None:
             law, y, own = by_log
             return law.Hf(y, *own)
+        by_rate = by_the_rate(self.dist, x, phi, dist_params)
+        if by_rate is not None:
+            return self.Hf_dist(x, *by_rate)
         return self.Hf_dist(phi * x, *dist_params)
 
     def hf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
@@ -88,6 +91,9 @@ class AFTFitter(
         if by_log is not None:
             law, y, own = by_log
             return law.hf(y, *own) / x
+        by_rate = by_the_rate(self.dist, x, phi, dist_params)
+        if by_rate is not None:
+            return self.hf_dist(x, *by_rate)
         return phi * self.hf_dist(phi * x, *dist_params)
 
     def _log_ff_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
@@ -98,6 +104,9 @@ class AFTFitter(
         if by_log is not None:
             law, y, own = by_log
             return law.log_ff(y, *own)
+        by_rate = by_the_rate(self.dist, x, phi, dist_params)
+        if by_rate is not None:
+            return self.dist.log_ff(x, *by_rate)
         return self.dist.log_ff(phi * x, *dist_params)
 
     def _log_df_far(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
@@ -107,6 +116,9 @@ class AFTFitter(
         if by_log is not None:
             law, y, own = by_log
             return law.log_df(y, *own) - np.log(x)
+        by_rate = by_the_rate(self.dist, x, phi, dist_params)
+        if by_rate is not None:
+            return self.dist.log_df(x, *by_rate)
         return self.dist.log_df(phi * x, *dist_params) + anp.log(phi)
 
     def _by_the_log_age(
