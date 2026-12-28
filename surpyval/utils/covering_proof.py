@@ -1173,6 +1173,10 @@ def _nearer(law: Law, at: Array, spread: bool) -> Array:
     return out
 
 
+#: What rounding may add where a search begins that asks whether there is a
+#: maximum at all. (With 1e-7 the same proof took ten times the cells that it
+#: takes with 1e-8, and with 1e-6 more than there are.)
+_SEEN = 1e-2 * TOLERANCE
 #: The most steps back in, each to a tenth of the way: from the largest double
 #: to 1 there are 308
 _STEPS_IN = 330
@@ -1180,18 +1184,22 @@ _STEPS_IN = 330
 
 def _out_of_rounding(law: Law, at: Array) -> "Array | None":
     """The point ``at``, or one as high nearer in on its way, where rounding
-    adds less: from too far out a search cannot see which way the likelihood
-    rises. (It is only where the search begins.) ``None`` where rounding hides
-    that after ``_STEPS_IN`` steps too: nothing is then proven."""
+    adds less (``_SEEN``): from too far out a search cannot see which way the
+    likelihood rises. (It is only where the search begins.) ``None`` where
+    rounding hides that after ``_STEPS_IN`` steps too: nothing is then
+    proven."""
     lost = float(law.noise(at)[0])
     least = float(law.value(at)[0]) - lost
     for _ in range(_STEPS_IN):
-        if not lost > TOLERANCE:
+        if not lost > _SEEN:
             return at
         new = np.r_[0.1 * at[:-1], at[-1]]
-        if not float(law.value(new)[0]) >= least:
+        value = float(law.value(new)[0])
+        if not value >= least:
             return at
         at, lost = new, float(law.noise(new)[0])
+        # (what is as high is known better the nearer in)
+        least = max(least, value - lost)
     return None
 
 
