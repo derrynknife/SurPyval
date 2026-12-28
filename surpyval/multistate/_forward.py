@@ -240,8 +240,8 @@ def _of_two_states(
             out[here] = _of_two_states(omega[here], frm, to)
         return out
     v = m + R
-    # (the products by the larger rate first, which is no smaller than v / 4: a
-    # quotient by v can be below the smallest number)
+    # (the products over v by the larger rate first: where its quotient is
+    # below the smallest number, so is the product)
     aq, bp, pq = (
         (np.maximum(c, d) / v) * np.minimum(c, d)
         for c, d in ((a, q), (b, p), (p, q))
