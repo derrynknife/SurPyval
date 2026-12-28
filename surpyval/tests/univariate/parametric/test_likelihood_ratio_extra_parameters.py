@@ -1179,6 +1179,8 @@ def _quick_is_the_familys_own(name, extra, entries=False):
         searches = ExtendedLikelihoodRatio(model)
     quick = _QuickLikelihood.of(searches)
     assert quick is not None
+    # (many members at once are looked at without entries only)
+    assert not (entries and searches._lr_problem().gives_many())
     asked = 0
     with np.errstate(all="ignore"):
         for k in range(120):

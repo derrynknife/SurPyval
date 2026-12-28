@@ -576,11 +576,13 @@ class ExtendedProblem(LikelihoodProblem):
         return kept[1]
 
     def gives_many(self) -> bool:
-        e = self.searches
+        e, quick = self.searches, self._quickly()
         return (
             e._lr_entries() is None
             and gives_many_at_once(e.dist)
-            and self._quickly() is not None
+            and quick is not None
+            # (the entries are looked at for one member at a time)
+            and quick.entries is None
         )
 
     def neg_ll_many(self, thetas: npt.NDArray) -> list[float | None]:
