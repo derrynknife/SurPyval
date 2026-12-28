@@ -1330,7 +1330,7 @@ class CompetingRisksFrailty(
 
         # (theta is the last. Next to 0 the search can stay where it starts,
         # far above the least)
-        starts = [
+        starts: list[tuple[npt.NDArray, tuple[float, ...]]] = [
             (np.r_[fit[:-1], np.log(theta)], (top,)) for theta in _THETAS
         ]
         if steps:

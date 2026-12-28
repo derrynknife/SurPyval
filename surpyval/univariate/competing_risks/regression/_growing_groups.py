@@ -65,7 +65,9 @@ class _Cone:
         entered = np.zeros(len(lik.x), dtype=bool)
         entered[lik.entry] = True
 
-        self.failed, self.rows, self.entries = [], [], []
+        self.failed: list[npt.NDArray] = []
+        self.rows: list[npt.NDArray] = []
+        self.entries: list[npt.NDArray] = []
         #: Of each group, which entry of ``G`` is its
         self.of = np.zeros(lik.n_groups, dtype=int)
         places: dict = {}
