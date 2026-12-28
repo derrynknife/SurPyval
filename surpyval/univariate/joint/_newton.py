@@ -32,14 +32,16 @@ grid's own error, and is counted (``Placed.grid``): where that is above
 always with the nodes placed there.
 
 **What is checked.** The end is followed out from the estimate, over ends of
-smaller regions (:data:`_LEVELS`), so that it is the first one that the profile
-comes to and not another further out; and places beside it on the region's edge
-are not to go further, nor the edge along the coordinates' axes, nor where the
-same steps lead to from the furthest of those (:meth:`Space.around`). That is
-looked for, not shown. Where it does not hold,
-where the steps do not settle, or where the bound is no crossing (an end of the
-parameter's range), :class:`NotFound` is raised, and the search of ``region``
-is run as if this one had never been asked.
+smaller regions (:data:`_LEVELS`), so that it is the first one that the
+profile comes to and not another further out. By the second slopes there
+the function does not go on along the region's edge. Nor does the edge go
+beyond it along the coordinates' axes, nor do the same steps come to a further
+end from the furthest of those places (:meth:`Space.around`). That no other
+place is further is looked for in these ways, not shown.
+
+A spread or a correlation whose bound is the end of its range has that
+(:func:`at_an_end`). Where neither is found, :class:`NotFound` is raised, and
+the search of ``region`` is run as if this one had never been asked.
 """
 
 from __future__ import annotations
@@ -64,25 +66,25 @@ Array = npt.NDArray
 #: The regions on the way to the one asked for, as shares of its ``c``
 _LEVELS = (0.0625, 0.25, 0.5625, 1.0)
 #: What may be left of the equations at the ends on the way, and at the last
-_ON_THE_WAY, _LEFT = 1e-2, 1e-5
-#: The most steps at one level, and after how many of them the second slopes
-#: are worked out where they are, and no longer guessed from the steps
-_STEPS, _GUESSED = 24, 8
+#: (whose value is put right to second order for it)
+_ON_THE_WAY, _LEFT = 1e-2, 1e-3
+#: The most steps at one level, and at every how many of them, after the first
+#: ones, the second slopes are worked out and not guessed from the steps
+_STEPS, _GUESSED = 24, 4
 #: The grid's error up to which the slopes are taken with the nodes held
-_HELD = 1e-3
+_HELD = 1e-6
+#: The step of the differences of slopes, of the parabola's unit
+_BEND = 1e-2
 #: How near 0 an entry of the diagonal of ``L`` may come, of the distance over
 #: which ``F`` rises by about a hundredth. (``F`` is out by the square of that,
 #: 1e-8; nearer, the slopes lose their digits, as one over the distance.)
 _LEAST = 1e-3
-#: The error of the grid, for one item, past which the slopes and the
-#: likelihood do not go together well enough for the steps
-_COARSE = 3e-3
 #: How far above the fit's a log-likelihood may come out and still be the fit's
 #: (the fit holds the nodes while it searches)
 _BETTER = 1e-4
-#: How far to the sides of an end it is asked whether ``P`` goes further, of
-#: the region's size
-_ASIDE = 0.3
+#: How far an end that is none is left for the way in which it is none, of the
+#: region's size, and how often
+_ASIDE, _AGAIN = 0.2, 3
 #: From how many of the places all around the steps are taken again, how many
 #: steps at most, and how near to the end, of half the region's size, they
 #: are on their way to it
@@ -440,8 +442,6 @@ class _Place:
         gF, gP = self.space.slope(z), self.P.slope(z)
         if not (np.all(np.isfinite(gF)) and np.all(np.isfinite(gP))):
             raise NotFound("a slope is not a number")
-        if self.space.kept[3].grid > _COARSE:
-            raise NotFound("the grid over the paths is too coarse there")
         self.BF = _learnt(self.BF, z - self.z, gF - self.gF)
         self.BP = _learnt(self.BP, z - self.z, gP - self.gP)
         self.z, self.f, self.gF, self.gP = z, f, gF, gP
@@ -459,13 +459,13 @@ class _Place:
                 float(np.linalg.norm(self.z - known)) < _SAME * size
             ):
                 return False
-            if taken == _GUESSED:
-                self.BF = self.space.bend(self.z, 1e-3)
-                self.BP = self.P.bend(self.z, 1e-3)
+            if known is None and taken and taken % _GUESSED == 0:
+                self.BF = self.space.bend(self.z, _BEND)
+                self.BP = self.P.bend(self.z, _BEND)
             left = self.gF - self.m * self.gP
             if (
                 np.linalg.norm(left) <= most * np.linalg.norm(self.gF)
-                and abs(self.f - c) <= most * c
+                and abs(self.f - c) <= 0.1 * most * c
             ):
                 return True
             M = self.BF - self.m * self.BP
@@ -493,6 +493,32 @@ class _Place:
                 self.m = self.least_squares()
         return False
 
+    def value(self, c: float) -> float:
+        """``P`` at the end nearest by, from what is left of the equations and
+        the second slopes."""
+        left = self.gF - self.m * self.gP
+        k = self.z.size
+        A = np.zeros((k + 1, k + 1))
+        A[:k, :k] = self.BF - self.m * self.BP
+        A[:k, k], A[k, :k] = -self.gP, self.gF
+        step = np.linalg.solve(A, -np.append(left, self.f - c))[:k]
+        # (``P - (F - c) / m`` there, which is level in every direction)
+        at = self.P(self.z) - (self.f - c) / self.m
+        bend = step @ (self.BP - self.BF / self.m) @ step
+        return float(at - left @ step / self.m + 0.5 * bend)
+
+    def goes_on(self) -> Array | None:
+        """A direction along the edge in which ``P`` goes on from here, by the
+        second slopes, which are worked out; ``None`` where it falls in all, as
+        at an end. (Where a spread is 0 at the estimate the steps can stay on
+        the line of that 0, by the symmetry about it, past the place where the
+        end leaves it to both sides.)"""
+        self.BF = self.space.bend(self.z, _BEND)
+        self.BP = self.P.bend(self.z, _BEND)
+        T = _across(self.gP)
+        v, V = np.linalg.eigh(T.T @ (self.BF - self.m * self.BP) @ T)
+        return None if v.size == 0 or v[0] > -1e-4 else T @ V[:, 0]
+
 
 def end(space: Space, P: Aim, crit: float) -> tuple[float, Array]:
     """Where ``P`` is greatest on the edge of the region at ``crit``: its value
@@ -512,16 +538,30 @@ def end(space: Space, P: Aim, crit: float) -> tuple[float, Array]:
         value = P(at.z)
         if not value > before:
             raise NotFound("the function does not rise on the way out")
-        before = value
         if further is not None:
+            before = value
             grown = np.sqrt(further / level)
             f = space.F(grown * at.z)
             if not np.isfinite(f):
                 raise NotFound("the likelihood is not known on the way out")
             at.to(grown * at.z, f)
             at.m *= grown
-    # (to first order, what is left of the way to the edge)
-    value -= (at.f - c_last) / at.m
+    for _ in range(_AGAIN):
+        way = at.goes_on()
+        if way is None:
+            break
+        z = at.z + _ASIDE * np.sqrt(2 * c_last) * way
+        f = space.F(z)
+        if not np.isfinite(f):
+            raise NotFound("the likelihood is not known beside the end")
+        at.to(z, f)
+        if not at.solve(c_last, _LEFT, _STEPS):
+            raise NotFound("the steps did not settle")
+    else:
+        raise NotFound("the function goes on along the edge")
+    value = at.value(c_last)
+    if not value > before:
+        raise NotFound("the function does not rise on the way out")
     _none_further(space, P, at, value, c_last)
     return value, at.z
 
@@ -537,11 +577,6 @@ def _none_further(
         return P(z) - (f - c) / m > value + much
 
     size = np.sqrt(2 * c)
-    for way in _across(at.gP).T:
-        for side in (_ASIDE * size * way, -_ASIDE * size * way):
-            f = space.F(at.z + side)
-            if np.isfinite(f) and beyond(at.z + side, f, at.m):
-                raise NotFound("a place beside the end goes further")
     others = [
         (P(z), z)
         for z in space.around(c)
@@ -556,6 +591,82 @@ def _none_further(
             other.z, other.f, other.m
         ):
             raise NotFound("another end is further")
+
+
+def at_an_end(space: Space, name: str, way: float, c: float) -> float | None:
+    """The end of the range of the spread or the correlation ``name`` on the
+    side ``way``, where the bound is that; ``None`` where it is not found to
+    be.
+
+    It is where a place with the spread 0, or the correlation 1 (or -1), is in
+    the region ``{F <= c}`` with the way there from the estimate: then every
+    value between is at a place in it, so none is outside the interval. And a
+    correlation has the whole of its range where one of its two spreads can be
+    0: beside that place, with a spread near 0, are places of every
+    correlation, and their ``F`` is as near as one likes to the one there."""
+    layout, varying = space.layout, list(space.model.varying)
+
+    def row(r: int) -> list[int]:
+        own = [at for (i, _), at in zip(layout.lower, space.lower) if i == r]
+        return [int(space.diagonal[r]), *own]
+
+    if name.startswith("sd_") and name[3:] in varying:
+        if way > 0:
+            return None
+        found = _with_zeros(space, row(varying.index(name[3:])), c)
+        return None if found is None else 0.0
+    pairs = {
+        f"corr_{varying[k]}_{varying[r]}": (r, k) for r, k in layout.lower
+    }
+    if name not in pairs:
+        return None
+    r, k = pairs[name]
+    for one in (r, k):
+        if _with_zeros(space, row(one), c) is not None:
+            return way
+    # (a correlation of the first two of their block: the second one's own
+    # entry is what makes it less than 1)
+    if [i for i, j in layout.lower if j in (r, k) or i in (r, k)][0] != r or (
+        sum(i in (r, k) for i, _ in layout.lower) != 1
+    ):
+        return None
+    z = _with_zeros(space, [int(space.diagonal[r])], c)
+    if z is None:
+        return None
+    j = list(space.model.parameter_names).index(name)
+    return way if abs(space.theta(z)[j] - way) < 1e-3 else None
+
+
+def _with_zeros(space: Space, zero: list[int], c: float) -> Array | None:
+    """A place with the coordinates ``zero`` at 0 that is well inside the
+    region ``{F <= c}``, with the straight way to it from the estimate;
+    ``None`` where Newton's steps down to the least ``F`` there find none."""
+    fixed = space.W[zero]
+    z = -np.linalg.lstsq(fixed, space.w_hat[zero], rcond=None)[0]
+    free = np.linalg.svd(fixed)[2][len(zero) :].T
+    B, f = np.eye(free.shape[1]), space.F(z)
+    for _ in range(12):
+        if not np.isfinite(f) or f <= 0.9 * c:
+            break
+        g = free.T @ space.slope(z)
+        step = -np.linalg.solve(B, g)
+        step *= min(1.0, np.sqrt(2 * c) / max(np.linalg.norm(step), 1e-300))
+        for _ in range(6):
+            there = z + free @ step
+            after = space.F(there)
+            if after < f:
+                break
+            step *= 0.3
+        else:
+            break
+        B = _learnt(B, step, free.T @ space.slope(there) - g)
+        v, V = np.linalg.eigh(B)
+        B = V * np.maximum(np.abs(v), 0.05) @ V.T
+        z, f = there, after
+    if not f <= c * (1 - 1e-6):
+        return None
+    way = np.linspace(0, 1, 9)[1:-1]
+    return z if all(space.F(t * z) <= c for t in way) else None
 
 
 def _space(model: JointModel, best: float) -> Space:
@@ -599,6 +710,11 @@ def bounds(
                 what = int(np.sum(space.mask[:j]))
             out = []
             for way in ways:
+                if isinstance(of, str):
+                    limit = at_an_end(space, of, way, 0.5 * crit)
+                    if limit is not None:
+                        out.append(limit)
+                        continue
                 aim = Aim(space, what, way)
                 out.append(aim.told(end(space, aim, crit)[0]))
             return out

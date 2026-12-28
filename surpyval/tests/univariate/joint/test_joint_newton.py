@@ -72,6 +72,35 @@ def test_it_takes_few_likelihoods(model, monkeypatch, no_search):
     assert count[0] < 500
 
 
+def _sample_1013(rng):
+    """One of the random samples that the bounds were tried on."""
+    n = int(rng.choice([15, 25, 40, 60]))
+    effect = float(rng.choice([0, 0.4, 1.0, 1.6, -0.6]))
+    rng.choice(3)  # (the unit of the ages, which came out as 1)
+    unit = float(rng.choice([1e-2, 1.0, 100.0]))
+    noise = float(rng.choice([0.2, 0.5, 1.0]))
+    sd = float(rng.choice([0.02, 0.1, 0.2]))
+    cov = float(rng.choice([-0.6, 0, 0.6])) * 0.5 * sd
+    b = rng.multivariate_normal([1, 0.3], [[0.25, cov], [cov, sd * sd]], n)
+    assert rng.random() < 0.5
+    z = rng.integers(0, 2, n).astype(float)
+    grid = np.linspace(0, 10, 2001)[1:]
+    log_h = effect * (b[:, :1] + b[:, 1:] * grid - 2) + 0.5 * z[:, None]
+    H = np.cumsum(0.03 * grid**0.8 * np.exp(log_h), 1) * grid[0]
+    at = np.array(
+        [np.searchsorted(h, e) for h, e in zip(H, rng.exponential(size=n))]
+    )
+    failed = at < grid.size
+    x = np.where(failed, grid[np.minimum(at, grid.size - 1)], 10.0)
+    every = float(rng.choice([1.0, 2.0]))
+    markers = []
+    for (level, rate), end in zip(b, x):
+        t = np.arange(0, end + 1e-9, every)
+        y = (level + rate * t + noise * rng.normal(size=t.size)) * unit
+        markers.append(dict(zip(t.tolist(), y.tolist())))
+    return x, (~failed).astype(int), z[:, None], markers
+
+
 def late():
     data = joint_data()
     return dict(data, tl=np.where(data["x"] > 200, 100.0, 0.0))
@@ -137,6 +166,40 @@ def test_an_end_is_on_the_profile(fitter, data, name, no_search):
         assert space.F(there) > space.F(z) - 1e-7
     upper = model.param_cb(name, bound="upper", alpha_ci=0.025, method="lr")
     np.testing.assert_allclose(upper, [at.told(value)], rtol=1e-6)
+
+
+def test_a_bound_that_is_the_end_of_a_range(no_search):
+    """The items' rates may all be the same, and then their correlation with
+    the levels may be anything. The steps came to an end at -0.662, past which
+    a smaller spread of the rates is as likely; the search gives -1 and 1."""
+    rng = np.random.default_rng([20261228, 57])
+    x = np.round(4 + 5 * rng.random(40), 2)
+    level = rng.normal(2, 0.5, 40)
+    rate = 0.3 + 0.05 * rng.normal(size=40)
+    markers = [
+        {
+            float(t): float(a + b * t + 0.8 * rng.normal())
+            for t in range(int(e))
+        }
+        for e, a, b in zip(x, level, rate)
+    ]
+    c = (np.arange(40) % 4 == 0) * 1
+    model = fitted(sp.WeibullJointPH, x=x, c=c, markers=markers)
+    assert model.param_cb("sd_b", method="lr")[0] == 0
+    np.testing.assert_array_equal(
+        model.param_cb("corr_a_b", method="lr"), [-1, 1]
+    )
+
+
+def test_a_place_that_leaves_the_edge(no_search):
+    """The fit has a correlation of 1; at the noise's lower end the best has
+    less. The steps stay on the edge there if nothing sends them off it, and
+    gave 0.0056277."""
+    rng = np.random.default_rng([20261228, 55, 1013])
+    x, c, Z, markers = _sample_1013(rng)
+    model = fitted(sp.WeibullJointPH, x=x, c=c, Z=Z, markers=markers)
+    low = model.param_cb("sd_noise", alpha_ci=0.2, method="lr")[0]
+    np.testing.assert_allclose(low, 0.0056255251, rtol=1e-7)
 
 
 def test_what_is_not_found_is_the_search_s(model, monkeypatch):
