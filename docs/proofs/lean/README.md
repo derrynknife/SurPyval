@@ -156,7 +156,12 @@ product of the chances of the rows under the Logistic (the density for a known a
 | **Theorem 2 (a)** | With a failure at a known age or between two there is a best answer exactly if no direction, but 0, with `b` not falling agrees with every row. | `logistic_best_iff` | |
 | **Theorem 2 (b)** | For units that were only looked at the log-likelihood is concave for every `b`; there is a best answer exactly if no direction agrees with every row and the one highest place of all has `b > 0`. | `lookedLik_concave`, `looked_highest`, `logistic_best_iff_looked` | |
 | Theorem 2 without covariates | (a) exactly if no one age explains every row; (b) exactly if, besides, the units found failed were found at a later age, on average, than those still running were seen. | `logistic_plain_iff`, `logistic_plain_iff_looked` | `LogisticAges.lean` |
+| **Lemma 2** | At `θ + h` the second slope is, in every direction, at least `e^(-M |h|)` times what it is at `θ`. | `Looks.bend_slow` | `LogisticLook.lean` |
+| **Theorem 4**, one look | If the matrix of second slopes is positive definite and `u = λ M ≤ 1/2`, there is a best answer, one only; the log-likelihood is below its by at most `(u + (1 - u) log(1 - u)) / u² · λ²`; and it is at most `-log(1 - u) / M` away. | `logistic_verified`, `loglogistic_verified` | `LogisticVerified.lean` |
+| | That bound is at most `1.23 λ² / 2`; and `g` and `H` are the slopes and second slopes of minus the log-likelihood. | `verified_simple`, `lineLogLik_slopes` | |
 | the LogLogistic | Its best answer is that of the Logistic on the logs of the ages, so all of this holds for it. | `isLoglogisBest_iff`, `loglogistic_one_best`, `loglogistic_best_iff_dir`, `loglogistic_plain_iff`, `loglogistic_plain_iff_looked` | |
+
+In Theorem 4 `M` is any number that is at least each of those that the page takes the largest of (`Covers`), so the largest too.
 
 **What these theorems do not cover.** Late entry and right truncation, which the page leaves out as well; the package's code, and its rounding. Theorem 2 for covariates asks that the rows determine the unknowns, as the page does.
 

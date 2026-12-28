@@ -88,3 +88,5 @@ import SurpyvalProofs.LogisticConvex
 import SurpyvalProofs.LogisticLowest
 import SurpyvalProofs.LogisticSolved
 import SurpyvalProofs.LogisticAges
+import SurpyvalProofs.LogisticLook
+import SurpyvalProofs.LogisticVerified
