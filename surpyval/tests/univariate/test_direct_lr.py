@@ -285,6 +285,15 @@ def test_no_member_is_beyond_what_the_page_allows(name, depth):
     about = region.within(depth)
     assert np.all(members @ about.slopes.T <= about.ends + 1e-9)
     assert np.max(np.linalg.norm(members, axis=1)) <= about.radius
+    # (each is a tangent: it touches at its place, and is above beside it)
+    far = np.linalg.norm(about.places, axis=1)
+    for k in range(len(far)):
+        near = about.places[k] + 0.1 * far[k] * ways
+        near = np.vstack([about.places[k], near])
+        above = far[k] * (about.ends[k] - near @ about.slopes[k])
+        height = region.look(near)[0] + depth
+        assert np.all(height <= above + 1e-9)
+        assert height[0] == pytest.approx(above[0], abs=1e-9)
     ages = region.b + members @ region.in_b
     least = region._least_b(depth)
     assert 0 < least <= np.min(ages)
@@ -296,12 +305,19 @@ def test_no_member_is_beyond_what_the_page_allows(name, depth):
         (value,), slope, _ = region.look(x)
         if not np.isfinite(value):
             continue
+        inside = x[0] * min(1.0, depth / max(-value, 1e-300))
+        assert region.look(inside[None])[0][0] >= -depth - 1e-9
         v, by = rng.normal(size=2), 10 ** rng.uniform(-1, 1)
         rest = slope + by * v
         gap = value + depth + region._most(about, rest)[0] - rest[0] @ x[0]
         assert np.max(members @ v) <= v @ x[0] + gap / by + 1e-9
-        inside = x[0] * min(1.0, depth / max(-value, 1e-300))
-        assert region.look(inside[None])[0][0] >= -depth - 1e-9
+        # (as the steps ask it, in the direction they would look in)
+        v = -slope + 0.3 * rng.normal(size=(1, 2))
+        gap, _ = region._beyond(
+            about, v, x, inside[None], np.array([value]), slope
+        )
+        assert np.max((members - inside) @ v[0]) <= gap[0] + 1e-9
+        v = v[0]
         # The time (q - m . x) / b, from the member inside
         q = rng.normal()
         time = (q - v @ inside) / (region.b + region.in_b @ inside)

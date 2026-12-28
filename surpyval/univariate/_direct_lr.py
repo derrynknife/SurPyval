@@ -211,6 +211,8 @@ class _Set(NamedTuple):
     ends: Array
     weights: Array
     inverse: Array
+    #: Where the planes touch the log-likelihood
+    places: Array
     #: No member is further from the top
     radius: float
 
@@ -443,7 +445,7 @@ class Region:
                 ends = (value + depth) / (2.0 * far)
                 ends = ends + np.sum(slopes * X, axis=1)
                 about = _Set(
-                    depth, slopes, ends, weights, finite_pinv(slopes.T), 0.0
+                    depth, slopes, ends, weights, finite_pinv(slopes.T), X, 0.0
                 )
                 return self._with_radius(about)
         return None
@@ -477,6 +479,26 @@ class Region:
         ``x``."""
         most, left = self._sum_of_planes(about, w)
         return most + left * about.radius
+
+    def _beyond(
+        self,
+        about: _Set,
+        V: Array,
+        X: Array,
+        X_in: Array,
+        value: Array,
+        slope: Array,
+    ) -> tuple[Array, Array]:
+        """Theorem 2: how far beyond the member ``X_in[k]`` in the direction
+        ``V[k]`` any other can be, from the look at the place ``X[k]``; and
+        the multiplier it is said with, the one that leaves least."""
+        by = -np.sum(slope * V, axis=-1) / np.sum(V * V, axis=-1)
+        rest = slope + by[:, None] * V
+        gap = value + about.depth + self._most(about, rest)
+        gap = gap - np.sum(rest * X, axis=-1)
+        gap = gap / by + np.sum(V * (X - X_in), axis=-1)
+        gap = np.where(by > 0, np.maximum(gap, 0.0), np.inf)
+        return np.where(np.isnan(gap), np.inf, gap), by
 
     def furthest(self, depth: float, V: Array) -> _Ends | None:
         """The greatest of ``V[k] . x`` over the members at most ``depth``
@@ -592,13 +614,7 @@ class Region:
             X_in = pick(better, X_in, inside(X, value))
             best = np.where(better & going, np.maximum(best, reached), best)
             V = rows_of(X_in)
-            by = -np.sum(slope * V, axis=-1) / np.sum(V * V, axis=-1)
-            rest = slope + by[:, None] * V
-            gap = value + depth + self._most(about, rest)
-            gap = gap - np.sum(rest * X, axis=-1)
-            gap = gap / by + np.sum(V * (X - X_in), axis=-1)
-            gap = np.where(by > 0, np.maximum(gap, 0.0), np.inf)
-            gap = np.where(np.isnan(gap), np.inf, gap)
+            gap, by = self._beyond(about, V, X, X_in, value, slope)
             fair = better & going
             stalled = fair & (gap > 0.5 * last)
             closer = fair & (gap < beyond)
@@ -937,10 +953,10 @@ def for_model(model: Any, neg_ll: Callable[[Array], float]) -> Direct | None:
     >>> from surpyval import Weibull
     >>> from surpyval.univariate._direct_lr import for_model
     >>> model = Weibull.fit([3, 4, 5, 6, 8, 9], c=[0, 0, 0, 0, 0, 1])
-    >>> found = for_model(model, lambda p: Weibull.neg_ll(model.surv_data, *p))
+    >>> found = for_model(model, model._lr_searches()._lr_full_neg_ll)
     >>> low, high = found.parameter("beta", 3.841458820694124, (True, True))
     >>> round(low, 4), round(high, 4)
-    (1.1965, 4.9203)
+    (1.0757, 4.7687)
     """
     if family_of(model.dist) not in _LAWS or model.method != "MLE":
         return None
