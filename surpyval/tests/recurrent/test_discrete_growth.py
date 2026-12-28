@@ -11,6 +11,7 @@ squares and maximum likelihood, Gompertz and modified Gompertz least
 squares, all to the four figures printed.)
 """
 
+import functools
 import warnings
 
 import numpy as np
@@ -285,6 +286,40 @@ SMALL = {
     ),
 }
 
+_EVERY = ("reliability_cb", "next_reliability_cb", "param_cb")
+
+
+def _call(model, what):
+    args = (3,) if what == "reliability_cb" else ()
+
+    def call(method):
+        kw = {} if method is None else {"method": method}
+        if method == "parametric_bootstrap":
+            kw.update(n_boot=20, random_state=1)
+        out = getattr(model, what)(*args, **kw)
+        if what == "param_cb":
+            return out[["lower", "upper"]].to_numpy()
+        return out
+
+    return call
+
+
+@functools.lru_cache(maxsize=None)
+def _asked(name, what, method):
+    """The bounds that ``what`` of a fresh fit gives with ``method`` and all
+    else left out (stage 3), and the engines that it reached: worked out
+    once for the tests that ask for the same."""
+    from surpyval.tests.conformance.routing import routing
+
+    model = SMALL[name]()
+    with routing(stop=False) as reached, warnings.catch_warnings():
+        # (an open end at the edge of a parameter's space warns)
+        warnings.simplefilter("ignore")
+        out = np.asarray(_call(model, what)(method))
+    out.flags.writeable = False
+    return out, frozenset(engine for engine, _ in reached)
+
+
 # The likelihood-ratio bounds on the reliability at stage 3 before #1827
 # (dev at 5b809ab8): two-sided at 0.05 and the lower and upper at 0.2.
 # The critical value is now z(1 - tail) ** 2, not chi2.ppf(1 - 2 tail, 1):
@@ -334,7 +369,7 @@ def test_lr_one_sided_above_one_half_is_the_other_side(name):
 def test_lr_below_one_half_unchanged(name):
     model = SMALL[name]()
     lo, hi, lower = BEFORE_1827[name]
-    two = model.reliability_cb(3, alpha_ci=0.05, method="lr")
+    two, _ = _asked(name, "reliability_cb", "lr")  # (at 0.05)
     np.testing.assert_allclose(two, [lo, hi], rtol=1e-9)
     one = model.reliability_cb(3, alpha_ci=0.2, bound="lower", method="lr")
     assert one == pytest.approx(lower, rel=1e-9)
@@ -407,14 +442,9 @@ def test_param_cb_lr_is_where_the_profile_deviance_reaches_the_quantile(name):
     model = SMALL[name]()
     fitter, data = model._fitter, model._d
     crit = stats.chi2.ppf(0.95, 1)
-    import warnings
-
-    with warnings.catch_warnings():
-        # (an open end at the edge of a parameter's space warns)
-        warnings.simplefilter("ignore", RuntimeWarning)
-        table = model.param_cb(method="lr")
+    table, _ = _asked(name, "param_cb", "lr")
     for j, pname in enumerate(model.param_names):
-        lo, hi = table.loc[pname, ["lower", "upper"]]
+        lo, hi = table[j]
         assert lo <= model.params[j] <= hi
         for v in (lo, hi):
             edges = [e for e in fitter.param_bounds[j] if e is not None]
@@ -539,7 +569,7 @@ def test_next_reliability_cb_lr(name):
     from scipy import stats
 
     model = SMALL[name]()
-    lo, hi = model.next_reliability_cb(method="lr")
+    lo, hi = _asked(name, "next_reliability_cb", "lr")[0]
     r = model.next_reliability()
     assert lo < r < hi
     fitter, data = model._fitter, model._d
@@ -565,24 +595,6 @@ def test_next_reliability_cb_lr_of_a_new_configuration():
     assert not np.allclose([lo, hi], model.next_reliability_cb(method="lr"))
 
 
-_EVERY = ("reliability_cb", "next_reliability_cb", "param_cb")
-
-
-def _call(model, what):
-    args = (3,) if what == "reliability_cb" else ()
-
-    def call(method):
-        kw = {} if method is None else {"method": method}
-        if method == "parametric_bootstrap":
-            kw.update(n_boot=20, random_state=1)
-        out = getattr(model, what)(*args, **kw)
-        if what == "param_cb":
-            return out[["lower", "upper"]].to_numpy()
-        return out
-
-    return call
-
-
 @pytest.mark.parametrize("what", _EVERY)
 @pytest.mark.parametrize("name", list(SMALL))
 def test_method_contract(name, what):
@@ -591,21 +603,23 @@ def test_method_contract(name, what):
     # here with the registry's own check: 'wald', 'lr' and
     # 'parametric_bootstrap' offered; 'bootstrap', 'bca' and 'exact'
     # refused by name.
-    import warnings
-
     from surpyval.tests.conformance.test_options import (
         method_contract_problems,
     )
 
-    model = SMALL[name]()
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        problems = method_contract_problems(
-            _call(model, what),
-            swept=(),
-            offered=("wald", "lr", "parametric_bootstrap"),
-            same=("wald",),
-        )
+    engines = {}
+
+    def call(method):
+        out, engines[method] = _asked(name, what, method)
+        return out
+
+    problems = method_contract_problems(
+        call,
+        swept=(),
+        offered=("wald", "lr", "parametric_bootstrap"),
+        same=("wald",),
+        reached=lambda method: set(engines.get(method, ())),
+    )
     assert problems == []
 
 
