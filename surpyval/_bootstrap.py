@@ -351,9 +351,7 @@ class Refits:
         estimate it reached), or how many of them it does so for. Where
         every kept refit is of one resample (``of_one``) the warning says
         that, and that there are no bounds."""
-        _OF_ONE.set(bool(self.of_one))
-        if self.of_one:
-            self._warn_of_one(advice, what)
+        if self.say_of_one(advice, what):
             return
         bad = self.no_maximum + self.no_estimate + self.unverified
         bad += self.failed + self.held + self.local
@@ -416,9 +414,14 @@ class Refits:
             stacklevel=caller_stacklevel(),
         )
 
-    def _warn_of_one(self, advice: str, what: str) -> None:
+    def say_of_one(self, advice: str = "", what: str = "bounds") -> bool:
         """The warning where every kept refit is of one resample, with what
-        ``advice`` offers besides treating the bounds as rough."""
+        ``advice`` offers besides treating the bounds as rough, and whether
+        that is so. (:meth:`warn` begins with it; for a caller that counts
+        its refits in words of its own.)"""
+        _OF_ONE.set(bool(self.of_one))
+        if not self.of_one:
+            return False
         left_out = self.failed + self.no_estimate
         why = "the data allow no other resample"
         if left_out:
@@ -450,6 +453,7 @@ class Refits:
             ),
             stacklevel=caller_stacklevel(),
         )
+        return True
 
 
 #: What a caller's advice says of bounds that are there.

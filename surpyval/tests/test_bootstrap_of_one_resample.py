@@ -15,6 +15,7 @@ from surpyval._bootstrap import (
     bootstrap_draws,
     percentile_interval,
 )
+from surpyval.multivariate import Clayton
 from surpyval.utils.no_maximum import BootstrapRefitWarning
 
 #: Of the resamples of two ages only the draw of both can be fitted
@@ -128,3 +129,23 @@ def test_regressions_too(fitter):
     cb, said = _said(model.param_cb, "coef_0", method="bootstrap", **HOW)
     assert np.isnan(cb).all()
     assert len(said) == 1 and "one and the same resample" in str(said[0])
+
+
+def test_and_those_that_count_their_refits_themselves():
+    model = sp.QuantileRegression.fit(TWO, [[0.0], [1.0]])
+    for call, at in ((model.cb, 70.0), (model.quantile_cb, 0.5)):
+        for _ in range(2):
+            cb, said = _said(call, at, [0.0], **HOW)
+            assert np.isnan(cb).all()
+            assert len(said) == 1
+            assert "one and the same resample" in str(said[0])
+
+
+@pytest.mark.parametrize("method", ["bootstrap", "bca"])
+def test_copulas_too(method):
+    # Neither pair drawn twice gives a margin
+    x = [[12.0, 31.0], [25.0, 18.0]]
+    model = Clayton.fit(x, margins=[sp.Weibull, sp.Weibull])
+    cb, said = _said(model.cb, [[15.0, 20.0]], method=method, **HOW)
+    assert np.isnan(cb).all()
+    assert sum("one and the same resample" in str(w) for w in said) == 1
