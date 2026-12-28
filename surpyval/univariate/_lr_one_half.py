@@ -296,6 +296,10 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
             if left[kind] < 0:
                 raise _OutOfLooks
 
+    def _lr_one_by_one(self) -> bool:
+        """Where each look is counted (``_lr_look``)."""
+        return "_lr_looks_left" in self.__dict__ or super()._lr_one_by_one()
+
     def _lr_raw_neg_ll(self, theta: npt.NDArray) -> float:
         if "_lr_looks_left" in self.__dict__ and is_far(theta, self.params):
             self._lr_look(0)

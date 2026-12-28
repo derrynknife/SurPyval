@@ -178,6 +178,66 @@ def _lean_log_likelihood(dist: Any, lean: tuple, theta: Any) -> Any:
     return ll
 
 
+#: The families whose ``log_df``, ``log_sf`` and ``log_ff`` give at a column
+#: of each parameter, a row of times for each, what they give at each alone,
+#: to the bit (``tests/univariate/parametric/test_slopes_at_once.py``).
+_MANY_AT_ONCE = frozenset(
+    {
+        "Beta",
+        "BirnbaumSaunders",
+        "ExpoWeibull",
+        "Exponential",
+        "Galton",
+        "Gamma",
+        "Gauss",
+        "Gompertz",
+        "Gumbel",
+        "GumbelLEV",
+        "InverseGaussian",
+        "LogLogistic",
+        "LogNormal",
+        "Logistic",
+        "Normal",
+        "Rayleigh",
+        "Weibull",
+    }
+)
+
+
+def gives_many_at_once(dist: Any) -> bool:
+    """Whether the functions of ``dist`` can be asked at a column of each
+    parameter (``_MANY_AT_ONCE``): one of the package's own, not one made
+    from it."""
+    return dist.name in _MANY_AT_ONCE and type(dist).__module__.startswith(
+        "surpyval.univariate.parametric.distributions."
+    )
+
+
+def _exponent_apart(thetas: npt.NDArray) -> npt.NDArray:
+    """Which rows of ``thetas`` have a parameter of a few quarters: numpy
+    takes a power with a single exponent of 2, 1/2 or -1 as a square, a
+    root or a reciprocal, which can differ in the last bit from the power
+    it takes with an array of them."""
+    quarters = 4.0 * thetas
+    return np.any(quarters == np.round(quarters), axis=1)
+
+
+def _lean_neg_ll_many(
+    dist: Any, lean: tuple, thetas: npt.NDArray
+) -> npt.NDArray:
+    """``_lean_neg_ll`` at each row of ``thetas``, for data ``lean``
+    without windows: each parameter a column, so that the terms are a row
+    of times for each, summed along it as one row is alone."""
+    params = tuple(thetas[:, [j]] for j in range(thetas.shape[1]))
+    ll: Any = 0
+    for term, name in zip(lean, ("log_df", "log_sf", "log_ff")):
+        if term is not None:
+            x, n = term
+            value = _unguarded(dist, name)(dist, x, *params)
+            ll = ll + (n * value).sum(axis=-1)
+    return -ll
+
+
 #: The gradient of ``_lean_log_likelihood`` in ``theta`` (autograd's).
 _lean_ll_gradient = grad(_lean_log_likelihood, 2)
 
@@ -221,6 +281,39 @@ class ParametricProblem(LikelihoodProblem):
         if self._lr_at_an_edge(theta):
             return self.full_neg_ll(theta)
         return _lean_neg_ll(self.model.dist, lean, theta)
+
+    def gives_many(self) -> bool:
+        lean = self.lean_data()
+        return (
+            lean is not None
+            and lean[3] is None
+            and lean[4] is None
+            and gives_many_at_once(self.model.dist)
+        )
+
+    def neg_ll_many(self, thetas: npt.NDArray) -> list[float | None]:
+        lean = self.lean_data()
+        assert lean is not None
+        found = _lean_neg_ll_many(self.model.dist, lean, thetas)
+        alone = _exponent_apart(thetas)
+        return [None if own else float(nll) for nll, own in zip(found, alone)]
+
+    def functions_many(
+        self, names: tuple[str, ...]
+    ) -> Callable[[npt.NDArray, npt.NDArray], tuple | None] | None:
+        dist = self.model.dist
+        if not self.plain() or not gives_many_at_once(dist):
+            return None
+        lo, hi = (float(v) for v in dist.support)
+
+        def f(x: npt.NDArray, thetas: npt.NDArray) -> tuple | None:
+            if not ((x >= lo).all() and (x <= hi).all()):
+                return None
+            params = tuple(thetas[:, [j]] for j in range(thetas.shape[1]))
+            values = [_unguarded(dist, k)(dist, x, *params) for k in names]
+            return [v[:, 0] for v in values], _exponent_apart(thetas)
+
+        return f
 
     def _lr_at_an_edge(self, theta: npt.NDArray) -> bool:
         """Whether ``theta`` is where the distribution's own likelihood
@@ -562,6 +655,11 @@ class ParametricSearches(EstimateAtOneHalf):
             lo, hi = limits[idx]
             limits[idx] = (lo, ridge) if np.isfinite(hi) else (ridge, hi)
         return limits
+
+    def _lr_one_by_one(self) -> bool:
+        """Where the family has a least value of a parameter
+        (``_lr_raw_neg_ll``)."""
+        return hasattr(self.dist, "_LR_LEAST") or super()._lr_one_by_one()
 
     def _lr_raw_neg_ll(self, theta: npt.NDArray) -> float:
         """The engine's, ``nan`` where a parameter is below the least that
@@ -1434,6 +1532,10 @@ class InsideSearches(ParametricSearches):
         if spend is not None:
             spend()
         return super()._lr_neg_ll(theta)
+
+    def _lr_one_by_one(self) -> bool:
+        """Where each likelihood is counted (``_within_budget``)."""
+        return ON_STEP.get() is not None or super()._lr_one_by_one()
 
     def _lr_gives_gradient(self) -> bool:
         """Whether ``_lr_neg_ll_gradient`` gives the gradient."""

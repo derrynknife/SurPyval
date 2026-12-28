@@ -590,6 +590,29 @@ class RegressionProblem(RegionProblem):
 
     region: RegressionLikelihoodRatio
 
+    def gives_many(self) -> bool:
+        return self._many() is not None
+
+    def neg_ll_many(self, thetas: npt.NDArray) -> list[float | None]:
+        many = self._many()
+        return super().neg_ll_many(thetas) if many is None else many(thetas)
+
+    def _many(self) -> Callable[..., Any] | None:
+        """The fitter's likelihood at many parameter vectors together
+        (``_many_at_once.neg_ll_many``), kept for the region's data."""
+        data = self.region.surv_data
+        if self._many_kept is None or self._many_kept[0] is not data:
+            from ._many_at_once import neg_ll_many
+
+            self._many_kept = (
+                data,
+                neg_ll_many(self.region.fitted.model, data),
+            )
+        return self._many_kept[1]
+
+    #: ``(data, what _many gives for them)``
+    _many_kept: tuple[Any, Callable[..., Any] | None] | None = None
+
     def mp_neg_ll(self) -> Callable[[list], Any] | None:
         """The fitter's likelihood at 50 digits of the region's data, where it
         gives one (``fitter._lr_mp_neg_ll``)."""
