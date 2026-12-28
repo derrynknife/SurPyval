@@ -500,3 +500,41 @@ def test_a_generalized_gamma_sure_to_have_failed():
         ]
         found = np.array(of(np.log(5.0), sigma, Q))
         np.testing.assert_allclose(found, right, rtol=1e-6, atol=1e-9)
+
+
+@pytest.mark.parametrize("name", ["Gamma", "GeneralizedGamma"])
+def test_the_second_derivatives_at_a_shape_that_is_a_number(name):
+    # (in the other parameters: a running unit among failures, one far out
+    # and, of the GeneralizedGamma, one by the expansion near Q = 0)
+    dist = getattr(sp, name)
+    if name == "Gamma":
+        fixed, at = [{"alpha": 4.0}], np.array([0.8])
+    else:
+        fixed, at = [{"Q": 0.5}, {"Q": 0.05}], np.array([1.6, 0.3])
+    x, c = [8.0, 9.0, 10.0, 14.0, 60.0], [0, 0, 0, 1, 1]
+    for held in fixed:
+        names = [p for p in dist.parameter_names if p not in held]
+        free = [pt.dscalar(p) for p in names]
+        term = log_likelihood(dist, x=x, c=c, **held, **dict(zip(names, free)))
+        slopes = pytensor.grad(term, free)
+        of = pytensor.function(free, slopes)
+        second = pytensor.function(
+            free, [pytensor.grad(s, p) for s in slopes for p in free]
+        )
+
+        def slope(v):
+            return np.array([float(s) for s in of(*v)])
+
+        right = [
+            (
+                slope(at - 2 * h)
+                - 8 * slope(at - h)
+                + 8 * slope(at + h)
+                - slope(at + 2 * h)
+            )
+            / 12e-5
+            for h in 1e-5 * np.eye(at.size)
+        ]
+        np.testing.assert_allclose(
+            [float(v) for v in second(*at)], np.array(right).T.ravel(), 1e-6
+        )

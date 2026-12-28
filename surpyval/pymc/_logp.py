@@ -282,6 +282,23 @@ def old_pytensor() -> bool:
     return int(import_module("pytensor").__version__.split(".")[0]) < 3
 
 
+def _fixed(value: Any) -> bool:
+    """Whether a tensor is worked out from numbers alone."""
+    from importlib import import_module
+
+    constant = import_module("pytensor.graph.basic").Constant
+    left, seen = [value], set()
+    while left:
+        v = left.pop()
+        if v in seen or isinstance(v, constant):
+            continue
+        seen.add(v)
+        if getattr(v, "owner", None) is None:
+            return False
+        left.extend(v.owner.inputs)
+    return True
+
+
 def _with_slopes(pt: Any, *of: Any) -> Any:
     """0, with the ``slope`` given in each ``(less, slope)``, ``less`` a
     variable less its own value.
@@ -300,7 +317,7 @@ def _with_slopes(pt: Any, *of: Any) -> Any:
     return out + less * (refuses - _still()(refuses))
 
 
-def _gamma_pq(pt: Any, a: Any, y: Any) -> Any:
+def _gamma_pq(pt: Any, a: Any, y: Any, fixed: bool = False) -> Any:
     """The regularised incomplete gamma functions ``(P(a, y), Q(a, y))``.
 
     Q has its value from ``gammaincc`` (exact in the upper tail) and its
@@ -311,9 +328,14 @@ def _gamma_pq(pt: Any, a: Any, y: Any) -> Any:
     The pytensor of PyMC 5 has the slope of both in ``a`` wrong in the tails,
     and NaN from a shape of a few hundred (pytensor's issue 2579, mended
     since). There the slope is a difference of the fourth order of the smaller
-    of the two, good to 1e-8."""
+    of the two, good to 1e-8.
+
+    At a ``fixed`` shape the slopes in ``y`` are all there is, and pytensor
+    has those right, and their derivatives."""
     from importlib import import_module
 
+    if fixed:
+        return pt.gammainc(a, y), pt.gammaincc(a, y)
     still = _still()
     if hasattr(import_module("pytensor.scalar.math"), "_gammainc_grad_series"):
         p = pt.gammainc(a, y)
@@ -353,9 +375,10 @@ _LAGUERRE = 10
 _NEXT_TO_0 = 1e-250
 
 
-def _log_gamma_tails(pt: Any, a: Any, y: Any, log_y: Any) -> Any:
+def _log_gamma_tails(pt: Any, a: Any, y: Any, log_y: Any, shape: Any) -> Any:
     """``(log P(a, y), log Q(a, y))``; ``y`` may round to 0, its log
-    not.
+    not. Where the parameter ``shape`` that ``a`` is made of is a number, the
+    second derivatives are right too.
 
     Far from the mode the smaller of the two rounds to 0, and its slopes are
     lost sooner. There (where the bound ``exp(a - y + a log(y / a))`` on it is
@@ -368,6 +391,13 @@ def _log_gamma_tails(pt: Any, a: Any, y: Any, log_y: Any) -> Any:
     from numpy.polynomial.laguerre import laggauss
 
     still = _still()
+    fixed = _fixed(shape)
+    a = still(a) if fixed else a
+
+    def held_still(value: Any) -> Any:
+        """(At a fixed shape pytensor differentiates it all itself.)"""
+        return value if fixed else still(value)
+
     a, y = a + pt.zeros_like(y), y + pt.zeros_like(a)
     log_y = log_y + pt.zeros_like(a)
     a_, y_, log_y_ = still(a), still(y), still(log_y)
@@ -375,7 +405,7 @@ def _log_gamma_tails(pt: Any, a: Any, y: Any, log_y: Any) -> Any:
     far = pt.or_(y_ - a_ - a_ * (log_y_ - pt.log(a_)) > _FAR, y_ < _NEXT_TO_0)
     # by the incomplete gamma functions (at (1, 1) on the other rows)
     a_n, y_n = pt.switch(far, 1.0, a), pt.switch(far, 1.0, y)
-    p, q = _gamma_pq(pt, a_n, y_n)
+    p, q = _gamma_pq(pt, a_n, y_n, fixed)
     log_p, log_q = pt.log(p), pt.log(q)
     # The rows that are far out, as a rule none (under JAX all of them, the
     # others at Q(1, 600), and dropped)
@@ -384,8 +414,8 @@ def _log_gamma_tails(pt: Any, a: Any, y: Any, log_y: Any) -> Any:
     held = where[at]
     a_r, log_r = a.flatten()[at], log_y.flatten()[at]
     a_f = pt.switch(held, still(a_r), 1.0)
-    y_f = pt.switch(held, y_.flatten()[at], 600.0)
-    log_f = pt.switch(held, still(log_r), math.log(600.0))
+    y_f = pt.switch(held, held_still(y.flatten()[at]), 600.0)
+    log_f = pt.switch(held, held_still(log_r), math.log(600.0))
     above = y_f > a_f
     t, weight = laggauss(_LAGUERRE)
     # log s = log y +- t / gap
@@ -394,16 +424,17 @@ def _log_gamma_tails(pt: Any, a: Any, y: Any, log_y: Any) -> Any:
     part = pt.exp(-pt.shape_padright(y_f) * (pt.expm1(u) - u))
     whole = pt.dot(part, weight)
     tail = a_f * log_f - y_f - pt.gammaln(a_f) - pt.log(gap) + pt.log(whole)
-    # Its slopes: the mean of log s beyond y less digamma(a), and in log y the
-    # density times y over the probability. (Given as they are: pytensor takes
-    # minutes over what it makes of them.)
-    by_a = log_f + pt.dot(part * u, weight) / whole - pt.psi(a_f)
-    by_y = pt.switch(above, -1.0, 1.0) * gap / whole
-    tail = still(tail) + _with_slopes(
-        pt,
-        (a_r - still(a_r), still(by_a)),
-        (log_r - still(log_r), still(by_y)),
-    )
+    if not fixed:
+        # Its slopes: the mean of log s beyond y less digamma(a), and in log
+        # y the density times y over the probability. (Given as they are:
+        # pytensor takes minutes over what it makes of them.)
+        by_a = log_f + pt.dot(part * u, weight) / whole - pt.psi(a_f)
+        by_y = pt.switch(above, -1.0, 1.0) * gap / whole
+        tail = still(tail) + _with_slopes(
+            pt,
+            (a_r - still(a_r), still(by_a)),
+            (log_r - still(log_r), still(by_y)),
+        )
     rest = pt.log1p(-pt.exp(tail))
 
     def every(values: Any) -> Any:
@@ -418,7 +449,7 @@ def _log_gamma_tails(pt: Any, a: Any, y: Any, log_y: Any) -> Any:
 
 def _gamma_log_tails(pt: Any, x: Any, alpha: Any, beta: Any) -> Any:
     log_p, log_q = _log_gamma_tails(
-        pt, alpha, beta * x, pt.log(beta) + pt.log(x)
+        pt, alpha, beta * x, pt.log(beta) + pt.log(x), alpha
     )
     return log_q, log_p
 
@@ -603,7 +634,7 @@ def _gg_tails(pt: Any, x: Any, mu: Any, sigma: Any, Q: Any) -> Any:
     log_u = pt.log(q) + Q_c * w_c
     beyond = pt.maximum(log_u - _LOG_MOST, 0.0)
     u = pt.exp(pt.minimum(log_u, _LOG_MOST)) * (1.0 + beyond)
-    log_p, log_q = _log_gamma_tails(pt, q, u, log_u)
+    log_p, log_q = _log_gamma_tails(pt, q, u, log_u, Q)
     positive = Q_c > 0
     s_c = pt.switch(positive, log_q, log_p)
     f_c = pt.switch(positive, log_p, log_q)
