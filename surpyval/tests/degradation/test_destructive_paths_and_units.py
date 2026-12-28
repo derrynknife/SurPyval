@@ -6,7 +6,7 @@ Past the time where the path came to 0 ``sf`` was ``nan`` (or, of an
 InverseGaussian, a number of no meaning), so the quantiles, the mean and the
 draws of the life were ``inf`` and its bootstrap bounds ``nan``. And the
 search started a shape at the scatter of the measurements, so a Weibull
-response read in millions, or a LogLogistic one in hundredths, had no fit.
+response read in millions, or a LogLogistic one in hundredths, had no fit (#2483).
 """
 
 import warnings
@@ -193,3 +193,22 @@ def test_no_path_is_below_0_at_a_measured_time(dist, seed):
         + dist.log_ff(y[~exact], loc[~exact], model.sigma).sum()
     )
     np.testing.assert_allclose(model.neg_ll(), -log_lik, rtol=1e-9)
+
+
+@pytest.mark.parametrize("dist", ABOVE_0, ids=ids)
+def test_2483_strength_that_falls_by_3_a_month(dist):
+    rng = np.random.default_rng(3)
+    t = np.repeat([0, 2, 4, 6, 8, 10, 12, 14.0], 20)
+    y = (60 - 3 * t) * rng.gamma(144, 1 / 144, t.size)
+    normal = DestructiveDegradation.fit(t, y, 30, distribution=Normal)
+    for unit in (1.0, 1e-3, 1e5):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            model = DestructiveDegradation.fit(
+                t, y * unit, 30 * unit, distribution=dist
+            )
+            q, sf = model.qf([0.1, 0.5]), model.sf([10.0, 25.0])
+        # half are below the limit at about 10 months, as a Normal has it
+        np.testing.assert_allclose(q, normal.qf([0.1, 0.5]), rtol=0.1)
+        np.testing.assert_allclose(model.mean(), normal.mean(), rtol=0.05)
+        assert 0.4 < sf[0] < 0.65 and sf[1] == 0
