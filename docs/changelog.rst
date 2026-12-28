@@ -576,6 +576,10 @@ v0.37 (unreleased)
   going forward (``occupancy``, ``transition_probabilities``, ``length_of_stay`` and their
   credible intervals): the equations of its draws are solved together. The numbers do not
   change, but for rounding (#2520).
+- **So are Bayesian fits of** ``ParametricPanelMultiState`` **and of its regression** on that
+  clock, on small panels: the likelihoods of the posterior's draws are found together. Fits
+  took a third to two thirds of the time, and with some hundreds of units no less than
+  before. The numbers do not change, but for rounding (#2520).
 - **Likelihood-ratio bounds of panel models with constant intensities**
   (``PanelMultiState``, ``PanelMultiStateRegression``) are 1.2 to 1.4 times faster on small
   data, and two to three times with some thousand visits. The bounds do not change, but for
