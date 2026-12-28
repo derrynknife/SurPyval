@@ -35,7 +35,6 @@ transform of the frailty, which is the marginal survival
 
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd.scipy.special import logsumexp as _ad_logsumexp
@@ -43,6 +42,7 @@ from autograd.tracer import Box, getval
 from scipy.integrate import quad
 from scipy.special import exp1, gammaln, roots_hermite, wrightomega
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.utils.validation import check_option
 
 FAMILIES = ("gamma", "lognormal", "inverse_gaussian", "positive_stable")

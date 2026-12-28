@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd.extend import defvjp, primitive
@@ -12,6 +11,7 @@ from autograd.scipy.special import gammaln as agammaln
 from autograd.tracer import getval, isbox
 from scipy.special import digamma, gammainccinv, gammaincinv
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.distributions._mp_limits import (
     mp_beyond,
     mp_exp,

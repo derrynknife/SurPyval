@@ -40,12 +40,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd import grad
 from scipy.optimize import minimize
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.utils.no_maximum import warn_no_maximum
 
 from ._interval_integral import DENSITY_FAMILIES, interval_log_integral

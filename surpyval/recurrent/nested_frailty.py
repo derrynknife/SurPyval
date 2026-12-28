@@ -44,7 +44,6 @@ from __future__ import annotations
 import warnings
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd.extend import defvjp, primitive
@@ -52,6 +51,7 @@ from autograd.scipy.special import gammaln
 from autograd.tracer import getval
 from numpy.typing import ArrayLike
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.forecasting import FIT_BY_DEFAULT
 from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent.inference import check_alpha_ci

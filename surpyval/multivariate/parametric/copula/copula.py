@@ -33,12 +33,12 @@ from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd import elementwise_grad
 from scipy.optimize import minimize, minimize_scalar
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.multivariate.parametric.data import series_columns
 from surpyval.univariate.parametric.fitters import (
     verified_maximum,

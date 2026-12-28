@@ -4,12 +4,12 @@ import contextlib
 from collections.abc import Iterator
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd.tracer import getval
 from scipy.special import betaincinv, digamma, expit
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.distributions._mp_limits import (
     mp_beyond,
     mp_exp,

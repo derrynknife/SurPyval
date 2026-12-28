@@ -22,11 +22,11 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, cast
 
-import autograd.numpy as np
 import numpy.typing as npt
 from autograd import grad
 from scipy.optimize import minimize, minimize_scalar
 
+import surpyval.utils.boxed_numpy as np
 from surpyval._likelihood_ratio.check import (
     bound_as_asked,
     instead_text,

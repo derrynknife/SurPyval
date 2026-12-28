@@ -77,10 +77,10 @@ import copy
 import functools
 from typing import Any, NamedTuple
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.utils.enclosures import Iv, iv_expm1, trusted
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
 

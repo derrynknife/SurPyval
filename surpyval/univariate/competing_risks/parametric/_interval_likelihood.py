@@ -50,12 +50,12 @@ from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd import hessian, jacobian, value_and_grad
 from scipy.optimize import minimize
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.univariate.competing_risks._alone import (
     SCALES,
     at_a_limit,

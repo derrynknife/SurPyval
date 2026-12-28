@@ -6,12 +6,12 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 if TYPE_CHECKING:
     from ..parametric import Parametric
 
-import autograd.numpy as np
 import numpy.typing as npt
 from autograd import hessian, jacobian
 from autograd.numpy.linalg import inv
 from scipy.optimize import OptimizeResult
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric._limits_touched import on_the_way
 from surpyval.univariate.parametric._maximum_exists import read_data
 from surpyval.univariate.parametric._weighted import searched_neg_ll

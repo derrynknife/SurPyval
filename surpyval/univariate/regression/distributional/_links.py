@@ -21,10 +21,11 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as np
 from autograd.scipy.special import erfc as _erfc
 from autograd.scipy.special import erfcinv as _erfcinv
 from autograd.scipy.special import expit as _expit
+
+import surpyval.utils.boxed_numpy as np
 
 _SQRT2 = 2.0**0.5
 

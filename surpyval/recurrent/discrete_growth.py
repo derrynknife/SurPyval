@@ -38,7 +38,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
@@ -46,6 +45,7 @@ from autograd import grad, hessian, jacobian
 from scipy import optimize, stats
 from scipy.special import xlog1py, xlogy
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.serialisation import (
     ARRAY,

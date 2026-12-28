@@ -35,10 +35,11 @@ np.float64(13.919927969080108)
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 from autograd.extend import defjvp, defvjp, primitive
 from scipy import special
+
+import surpyval.utils.boxed_numpy as np
 
 # scipy.stats' constants, so that the density is the same to the last bit
 _NORM_PDF_C = float(np.sqrt(2 * np.pi))

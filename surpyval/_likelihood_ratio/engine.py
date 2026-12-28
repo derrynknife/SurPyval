@@ -17,7 +17,6 @@ import warnings
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from scipy.optimize import (
@@ -27,6 +26,7 @@ from scipy.optimize import (
 )
 from scipy.special import expit
 
+import surpyval.utils.boxed_numpy as np
 from surpyval._likelihood_ratio.check import (
     bound_as_asked,
     note,

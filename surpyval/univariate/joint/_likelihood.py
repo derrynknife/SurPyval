@@ -93,13 +93,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd.extend import defjvp, defvjp, primitive
 from autograd.scipy.special import logsumexp
 from autograd.tracer import getval, isbox
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.utils.linalg import finite_lstsq, finite_pinv
 
 #: Gauss-Hermite points a dimension: in the fit (adaptive; 2-3 fail on

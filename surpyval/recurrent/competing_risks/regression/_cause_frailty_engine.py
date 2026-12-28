@@ -17,12 +17,12 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd import grad as _ag_grad
 from autograd.tracer import getval
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent._frailty_proof import prove_causes
 from surpyval.recurrent.joint_frailty import minimise

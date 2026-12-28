@@ -18,10 +18,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 from autograd import value_and_grad
 from scipy.optimize import minimize
+
+import surpyval.utils.boxed_numpy as np
 
 from ._likelihood import support_start
 
