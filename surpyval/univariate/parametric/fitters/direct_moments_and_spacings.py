@@ -29,7 +29,10 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import digamma, expit, gammaln, log_ndtr, zetac
 
-from surpyval.univariate.parametric.fitters.concave import family_of
+from surpyval.univariate.parametric.fitters.concave import (
+    family_of,
+    running_at_start,
+)
 from surpyval.utils.maximum_proof import (
     PROVEN_WITHIN,
     ceiling,
@@ -732,8 +735,10 @@ def solve_spacings(
     ages = np.asarray(x, dtype=float)
     if ages.ndim != 1:
         return None
+    flags, counts = np.asarray(c), np.asarray(n, dtype=float)
+    say = ~running_at_start(dist, ages, flags)
     with np.errstate(all="ignore"):
-        rows = _rows(family, ages, np.asarray(c), np.asarray(n, dtype=float))
+        rows = _rows(family, ages[say], flags[say], counts[say])
         found = None if rows is None else _climb(rows)
         if rows is None or found is None:
             return None

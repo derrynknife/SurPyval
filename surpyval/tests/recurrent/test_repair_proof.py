@@ -958,8 +958,11 @@ def test_a_hair_from_one_age_is_not_one_age(size, hair):
         for dist in (Gamma, LogNormal):
             found = OtherLife(data, dist, "ara", 1.0).has_maximum()
             assert found.exists is (None if exists else False)
+        # (Kijima: none either way, as no item failed again after a repair)
         found = OtherLife(data, LogNormal, "i", 1.0).has_maximum()
-        assert found.exists is (None if exists else False)
+        assert found.exists is False
+        assert ("one age" in found.why) is not exists
+        assert ("failed again" in found.why) is exists
 
 
 @pytest.mark.parametrize("size", [1.0, 1e6, 1e12])

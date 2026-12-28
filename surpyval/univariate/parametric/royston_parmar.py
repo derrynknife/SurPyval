@@ -99,6 +99,7 @@ from surpyval.utils.numeric import solve_bracketed
 from surpyval.utils.rng import as_generator
 from surpyval.utils.rows_as_read import rows_as_read
 from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.silent_rows import says_nothing
 from surpyval.utils.splines import natural_cubic_basis
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -1743,7 +1744,9 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
         )
         model.n_events = int(round(float(n_o.sum())))
         model._neg_ll = float(res.fun if gamma is res.x else neg_ll(gamma))
-        model._ic_n = ic_sample_size(data.c, data.n, t=data.t)
+        # (its lives start at 0)
+        silent = says_nothing(data.x, data.c, data.t, start=0.0)
+        model._ic_n = ic_sample_size(data.c, data.n, t=data.t, silent=silent)
         model.maximum = reached(
             verified and not falling, proven=gap is not None
         )

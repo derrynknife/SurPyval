@@ -3,6 +3,8 @@ arithmetic of many digits, the search, and the steps that go one way to the
 same shape, whose theorems (``docs/proofs/weibull_one_way.rst``) are held
 here too."""
 
+import copy
+import pickle
 import warnings
 from decimal import Decimal, localcontext
 
@@ -10,6 +12,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.univariate.parametric import optimised_fit
 from surpyval.univariate.parametric.distributions.weibull import Weibull_
 from surpyval.univariate.parametric.fitters import direct_shape
 from surpyval.univariate.parametric.fitters import mle as mle_module
@@ -258,6 +261,8 @@ def test_a_fit_is_what_the_search_found(law, share, monkeypatch):
         np.testing.assert_allclose(
             direct.standard_errors(), searched.standard_errors(), rtol=1e-3
         )
+        # (the search's own are worked out when they are asked for)
+        assert direct.res.success and searched.res.success
         assert set(vars(direct)) == set(vars(searched))
 
 
@@ -608,3 +613,118 @@ def test_a_direct_fit_names_the_theorems_that_it_rests_on(
     if theorems is not None:
         names.append(f"proofs/weibull_direct_late: {theorems}")
     assert model.maximum_check().theorem == "; ".join(names)
+
+
+# ---------------------------------------------------------------------------
+# What only a search has a use for
+# ---------------------------------------------------------------------------
+@pytest.fixture
+def plain_fit():
+    return sp.Weibull.fit([3, 5, 8, 9, 14], [0, 0, 0, 1, 0])
+
+
+def _with_a_start(monkeypatch):
+    """The same fit, with its start worked out first."""
+    with monkeypatch.context() as patch:
+        patch.setattr(optimised_fit, "mle_without_a_start", lambda *a: None)
+        return sp.Weibull.fit([3, 5, 8, 9, 14], [0, 0, 0, 1, 0])
+
+
+def _same_scale(one, other):
+    assert list(one) == list(other)
+    np.testing.assert_array_equal(one["init"], other["init"])
+    at = np.array([-0.3, 0.7])
+    for name in ("transform", "inv_trans", "const"):
+        there = np.exp(at) if name == "transform" else at
+        np.testing.assert_array_equal(one[name](there), other[name](there))
+    assert one["fixed_idx"] == other["fixed_idx"] == []
+
+
+def test_no_start_is_worked_out_for_a_direct_solution(monkeypatch):
+    def refused(*args, **kwargs):
+        raise AssertionError("a start was worked out")
+
+    monkeypatch.setattr(type(sp.Weibull), "_initial_guess", refused)
+    model = sp.Weibull.fit([3, 5, 8, 9, 14], [0, 0, 0, 1, 0])
+    assert model.optimizer == "direct" and model.aic() > 0
+    with pytest.raises(AssertionError, match="a start was"):
+        model.fitting_info
+
+
+@pytest.mark.parametrize("first", ["fitting_info", "res"])
+def test_the_start_is_there_when_it_is_asked_for(
+    first, plain_fit, monkeypatch
+):
+    known = _with_a_start(monkeypatch)
+    assert "_later" not in vars(known) and "_later" in vars(plain_fit)
+    assert hasattr(plain_fit, first)
+    assert vars(plain_fit).keys() == vars(known).keys()
+    _same_scale(plain_fit.fitting_info, known.fitting_info)
+    assert plain_fit.fitting_info is plain_fit.fitting_info
+    np.testing.assert_array_equal(plain_fit.res.pop("x"), known.res.pop("x"))
+    assert plain_fit.res == known.res
+
+
+@pytest.mark.parametrize(
+    "again",
+    [copy.copy, copy.deepcopy, lambda m: pickle.loads(pickle.dumps(m))],
+)
+def test_a_copy_holds_what_was_not_asked_for(again, plain_fit, monkeypatch):
+    known = _with_a_start(monkeypatch)
+    model = again(plain_fit)
+    assert vars(model).keys() == vars(known).keys()
+    _same_scale(model.fitting_info, known.fitting_info)
+    np.testing.assert_array_equal(model.res.x, known.res.x)
+
+
+def test_one_set_by_hand_is_kept(plain_fit):
+    plain_fit.res = "mine"
+    assert plain_fit.fitting_info["init"].shape == (2,)
+    assert plain_fit.res == "mine"
+
+
+def test_only_what_was_left_is_written(plain_fit):
+    """All the attributes were written back, over any that another thread
+    had set since they were read."""
+    written = set()
+
+    class Attributes(dict):
+        def update(self, *args, **kwargs):
+            written.update(dict(*args, **kwargs))
+            super().update(*args, **kwargs)
+
+        def setdefault(self, name, value=None):
+            if name not in self:
+                written.add(name)
+            return super().setdefault(name, value)
+
+        def __setitem__(self, name, value):
+            written.add(name)
+            super().__setitem__(name, value)
+
+    held = Attributes(vars(plain_fit), res="of the other thread")
+
+    class StandIn:
+        __dict__ = property(lambda self: held)
+        _later = plain_fit._later
+
+    type(plain_fit)._work_out_the_rest(StandIn())
+    assert written == {"fitting_info"}
+    assert held["res"] == "of the other thread" and "_later" not in held
+
+
+def test_a_parameter_said_to_be_held_on_a_fresh_fit_is(plain_fit):
+    free = plain_fit.aic()
+    plain_fit.fitting_info = {"fixed_idx": [1]}
+    assert plain_fit._user_fixed_idx() == {1}
+    # (one parameter fewer is counted)
+    plain_fit.__dict__.pop("_aic", None)
+    assert plain_fit.aic() == pytest.approx(free - 2)
+
+
+def test_a_model_without_a_fit_has_neither():
+    model = sp.Weibull.from_params([10, 2])
+    for name in ("fitting_info", "res"):
+        assert not hasattr(model, name)
+        with pytest.raises(AttributeError, match=f"no attribute '{name}'"):
+            getattr(model, name)

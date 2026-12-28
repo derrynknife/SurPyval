@@ -41,6 +41,7 @@ from surpyval.utils.shapes import (
     keeps_query_shape,
     one_value_per_row,
 )
+from surpyval.utils.silent_rows import silent_rows
 from surpyval.utils.units import label_axes
 from surpyval.utils.validation import (
     check_alpha_ci,
@@ -2866,11 +2867,15 @@ class ParametricRegressionModel(
         # subject's last interval can end in a failure, so the count is
         # unchanged by splitting its time into more intervals; the fallback
         # for data with no failure counts subjects, not interval rows.
+        # (of a user's own fitter the law at the start of life is not known)
+        users = getattr(self, "_users_fitter", False)
+        law = None if users else self.distribution
         return ic_sample_size(
             self.data.c,
             self.data.n,
             n_rows=self._ic_n_total,
             t=self.data.t,
+            silent=silent_rows(self.data, law),
         )
 
     # ``self.k`` is the number of estimated parameters, so the AIC/BIC
@@ -2932,18 +2937,21 @@ class ParametricRegressionModel(
         """The other peaks of the likelihood that are known, the highest
         first, each with its ``params``, in the order of the fit's own, and
         how far its log-likelihood is ``below`` that of the fit (less than 0
-        where the search could not settle at a higher one, of which the fit
-        warns, its ``maximum`` ``"local maximum"``).
+        where the search could not settle at a higher one, or the data are
+        not known to have a best answer: the fit warns of it, its ``maximum``
+        ``"local maximum"``).
 
         On truncated data a likelihood can have more than one. They are
         looked for along the shape or spread in the regressions that have
         one best value of the other parameters at each: a Weibull in
         proportional hazards or accelerated failure time and a Gumbel in
         proportional hazards where no unit is in the data only because it
-        failed by some age, or where the covariates only name groups, one
-        for each coefficient and one more; and a LogNormal in accelerated
-        failure time, and a Normal or LogNormal accelerated life model, on
-        any data.
+        failed by some age, or where the covariates only name groups, one for
+        each coefficient and one more; and a LogNormal in accelerated failure
+        time, and a Normal or LogNormal accelerated life model, on any data.
+        An Exponential or a Rayleigh has no shape: with right truncation its
+        peaks are looked for along the coefficient, or, with more covariates
+        than one, from up to 48 places.
 
         The list has every peak that the search reached: an empty one means
         that no other is known, not that there is none. The search can fail,

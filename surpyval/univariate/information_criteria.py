@@ -31,6 +31,7 @@ def ic_sample_size(
     n: npt.ArrayLike,
     n_rows: "float | None" = None,
     t: "npt.ArrayLike | None" = None,
+    silent: "npt.ArrayLike | None" = None,
 ) -> float:
     r"""The sample size ``n`` of BIC and of AIC_c's correction term.
 
@@ -65,6 +66,11 @@ def ic_sample_size(
         weighted number of rows, ``sum(n)``.
     t : array_like, optional
         The truncation window of each row, ``[tl, tr]`` on the last axis.
+    silent : array_like of bool, optional
+        The rows that say nothing about the life
+        (:mod:`surpyval.utils.silent_rows`): a unit found failed by its own
+        ``tr``, or in a range as wide as its window. Without them the fit is
+        the same, and they are not counted.
 
     Returns
     -------
@@ -80,8 +86,12 @@ def ic_sample_size(
     8.0
     >>> ic_sample_size([1, 1], [3, 5], t=[[0, 9], [0, float("inf")]])
     3.0
+    >>> ic_sample_size([0, 2], [3, 5], silent=[False, True])
+    3.0
     """
     weights = np.asarray(n, dtype=float)
+    if silent is not None and not np.all(silent):
+        weights = np.where(silent, 0.0, weights)
     failed = known_to_have_failed(c, t)
     if failed.ndim > 1:
         # A joint row is a failure observation if any series failed in it.

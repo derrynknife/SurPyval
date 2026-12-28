@@ -18,6 +18,16 @@ from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 
 
+def _algorithm_of_refits(asked: str, ran: str, t: npt.NDArray) -> str:
+    """The algorithm that a resample of a Turnbull fit is fitted by: the one
+    that the fit ``ran``. Of data with windows it ran the one for data
+    without where only rows that say nothing have them; a resample then
+    chooses for itself, as was ``asked``."""
+    if asked == "auto" and ran == "EMICM" and np.isfinite(t).any():
+        return asked
+    return ran
+
+
 @refuses_fit_bayes(
     "A non-parametric estimate",
     STEP_FUNCTION,
@@ -393,16 +403,6 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             # resample with the settings this fit used, not the defaults.
             data["tol"] = tol
             data["max_iter"] = max_iter
-            # "auto" kept as the algorithm it chose, which a resample
-            # (with the same truncation) would choose too
-            from surpyval.univariate.nonparametric.turnbull import (
-                resolve_turnbull_algorithm,
-            )
-
-            turnbull_algorithm = resolve_turnbull_algorithm(
-                turnbull_algorithm, t
-            )
-            data["algorithm"] = turnbull_algorithm
             out = NonParametric()
             t_obj = self._fit(
                 x,
@@ -413,6 +413,9 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
                 tol,
                 max_iter,
                 turnbull_algorithm,
+            )
+            data["algorithm"] = _algorithm_of_refits(
+                turnbull_algorithm, t_obj["turnbull_algorithm"], t
             )
 
             # The variance has a ladder of its own, of the observed counts:
@@ -579,7 +582,6 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         from surpyval.univariate.nonparametric.turnbull import (
             check_turnbull_algorithm,
             check_turnbull_estimator,
-            resolve_turnbull_algorithm,
         )
         from surpyval.utils.surpyval_data import SurpyvalData
         from surpyval.utils.weights import (
@@ -602,7 +604,6 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
                 "censored (c=1)."
             )
         warn_if_few_effective(n, data.w)
-        turnbull_algorithm = resolve_turnbull_algorithm(turnbull_algorithm, t)
         fitted = self._fit(
             x,
             c,
@@ -632,7 +633,9 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             "estimator": turnbull_estimator,
             "tol": tol,
             "max_iter": max_iter,
-            "algorithm": turnbull_algorithm,
+            "algorithm": _algorithm_of_refits(
+                turnbull_algorithm, fitted["turnbull_algorithm"], t
+            ),
         }
         return out
 
