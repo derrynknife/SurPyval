@@ -379,6 +379,11 @@ class _Models(Sequence):
     __hash__ = None  # type: ignore[assignment]
 
 
+#: The most rows of which the refits are worked out together, without a late
+#: entry and with one: with more, one after another takes no longer
+_MOST_ROWS = (100_000, 5_000)
+
+
 def _solved_together(
     model: Any, rows: dict, refit: Callable[[Resample], Any]
 ) -> Callable[[list], list] | None:
@@ -407,17 +412,25 @@ def _solved_together(
     ):
         return None
     x, c, t = rows["x"][:, 0], rows["c"], rows["t"]
-    if rows_for(model.dist, x, c, t) is None:
+    read = rows_for(model.dist, x, c, t)
+    if read is None:
+        return None
+    # (with a late entry each row has two ages, and there are more looks)
+    late = bool(np.any(np.isfinite(read.long)))
+    if len(x) > _MOST_ROWS[late]:
         return None
     own: list = []
 
     def solved(resamples: list) -> list:
-        counts, where = np.unique(
-            np.array([each.counts for each in resamples]),
-            axis=0,
-            return_inverse=True,
+        first: dict[bytes, int] = {}
+        where = np.array(
+            [
+                first.setdefault(r.counts.tobytes(), len(first))
+                for r in resamples
+            ]
         )
-        where = where.reshape(-1)  # (numpy 2.0.0 gives a column)
+        each = np.unique(where, return_index=True)[1]
+        counts = np.array([resamples[int(i)].counts for i in each])
         found = solve_many(model.dist, x, c, counts, t)
         itself = np.all(counts == rows["n"], axis=1)
         for i in np.flatnonzero(itself & np.isfinite(found[:, 0])):

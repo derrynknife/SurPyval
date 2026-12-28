@@ -248,3 +248,20 @@ def test_a_resample_that_is_the_data_gives_the_fit(law, off, monkeypatch):
             each = [alone.param_cb(first, **ask), alone.cb(x, **ask)]
         for ours, theirs in zip(together, each):
             np.testing.assert_allclose(ours, theirs, rtol=1e-9, atol=1e-9)
+
+
+def test_with_many_rows_they_are_refitted_one_by_one(monkeypatch):
+    """Where that takes no longer: sooner with a late entry."""
+    x, c = sample("Weibull", 20, 0.3, 5)
+    plain = sp.Weibull.fit(x, c=c)
+    late = sp.Weibull.fit(x, c=c, tl=0.5 * x)
+
+    def together(model):
+        rows = _bootstrap._rows(model)
+        return _bootstrap._solved_together(model, rows, None) is not None
+
+    rows = len(plain.data["x"])
+    monkeypatch.setattr(_bootstrap, "_MOST_ROWS", (rows, rows - 1))
+    assert together(plain) and not together(late)
+    monkeypatch.setattr(_bootstrap, "_MOST_ROWS", (rows - 1, 100))
+    assert not together(plain) and together(late)
