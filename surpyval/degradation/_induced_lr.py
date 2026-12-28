@@ -704,9 +704,7 @@ def induced_cb(
     return out if bound == "two-sided" else out[:, 0]
 
 
-#: How many of the search's points, nearest its end, are looked at for one to
-#: climb from, and the most steps along the region's edge from where that ends
-_NEAREST = 8
+#: The most steps along the region's edge, from where a climb from the fit ends
 _STEPS = 200
 
 
@@ -723,19 +721,16 @@ def _lr(
     ways = {"lower": [-1.0], "upper": [1.0]}.get(side, [-1.0, 1.0])
     rows = []
     for row in xt:
-        seen: list[tuple[float, npt.NDArray]] = []
 
         def psi(theta: npt.NDArray, row: npt.NDArray = row) -> float:
-            value = float(np.arctan(fit.z(theta, row[None, :])[0]))
-            seen.append((value, np.array(theta, dtype=float)))
-            return value
+            return float(np.arctan(fit.z(theta, row[None, :])[0]))
 
         found = profile_bounds(
             region, psi, alpha_ci, side, ends=(-np.pi / 2, np.pi / 2)
         )
         rows.append(
             [
-                _finished(fit, row, float(end), way, half, seen)
+                _finished(fit, row, float(end), way, half)
                 for end, way in zip(np.ravel(found), ways)
             ]
         )
@@ -748,7 +743,7 @@ def _finished(
     end: float,
     way: float,
     half: float,
-    seen: list[tuple[float, npt.NDArray]],
+    start: npt.NDArray | None = None,
 ) -> float:
     """The ``end`` of ``arctan(z)`` that the search came to, carried on to
     where it can be raised (``way`` 1) or lowered (-1) no further within the
@@ -756,9 +751,11 @@ def _finished(
 
     The search stops where a step gains little for its size, up to 4e-5 of
     ``z`` short of the end where the readings are few or their noise is small.
-    From the points it has ``seen`` nearest its end this climbs with the exact
-    slopes of both. A point is taken only where its own likelihood is in the
-    region, so that the end is never carried past the true one."""
+    From the fit (or ``start``, for a test) this climbs with the exact slopes
+    of both: from nothing that the search looked at, so that one question has
+    one answer however the search came to its end. A point is taken only where
+    its own likelihood is in the region, so that the end is never carried past
+    the true one."""
     if not abs(end) < np.pi / 2:
         # (not found, or open: there is nothing to climb to)
         return end
@@ -867,17 +864,14 @@ def _finished(
             by += move
         return at if left >= 0.0 else None
 
-    order = sorted(seen, key=lambda point: abs(point[0] - end))
-    near = [inside(theta) for _, theta in order[:_NEAREST]]
+    first = fit.theta if start is None else inside(start)
     best = way * end
     with np.errstate(all="ignore"):
-        for theta in [max(near, key=value), fit.theta] if near else []:
-            try:
-                theta = along_the_edge(climb(theta))
-            except (ValueError, np.linalg.LinAlgError):
-                continue
-            best = float(np.fmax(best, value(theta)))
-    return way * best
+        try:
+            best = np.fmax(best, value(along_the_edge(climb(first))))
+        except (ValueError, np.linalg.LinAlgError):
+            pass
+    return way * float(best)
 
 
 def _within(
