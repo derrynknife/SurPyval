@@ -1,0 +1,519 @@
+r"""The likelihood-ratio bounds of a joint model by Newton's method, asked
+before the search of :func:`._bounds.region`.
+
+A bound on ``P``, a parameter or a function of the parameters, is where ``P``
+is greatest (or least) on the region ``{F <= c}``, ``F`` half the deviance and
+``c`` half the critical value: there
+
+    slope of F = m slope of P,  m > 0,  F = c
+
+(Venzon and Moolgavkar 1988 for a parameter, whose profile then crosses ``c``).
+These equations take some ten likelihoods with their slopes, where a search by
+constrained optimisation takes a thousand. The likelihood is the same one.
+
+**The coordinates.** The spread of the items' path parameters is ``D = L L'``,
+and the search is in the entries of ``L``, those of its diagonal of either
+sign. A correlation of +-1 or a spread of 0 is a 0 there, inside the range, and
+the likelihood is smooth across it (it is that of ``D``). In the spreads and
+the correlations themselves it is a wall. (``L`` is not singular in the
+computation: an entry of its diagonal is kept a little away from 0,
+:data:`_LEAST`.)
+
+The life is by its shape and the log of its level, ``beta (log t - log
+alpha)`` at a middle age ``t``: the log hazard is a sum of the level, the shape
+times the log age and the coefficients times what they go with, and the
+likelihood is close to a parabola in these also where they stand for one
+another. (In ``alpha`` the region is a thin crescent there.)
+
+**The slopes** are autograd's with every item's nodes held. The integral does
+not depend on where its nodes are, so what that leaves out is as small as the
+grid's own error, and is counted (``Placed.grid``): where that is above
+:data:`_HELD` they are the exact ones of :mod:`._gradient`. ``F`` itself is
+always with the nodes placed there.
+
+**What is checked.** The end is followed out from the estimate, over ends of
+smaller regions (:data:`_LEVELS`), so that it is the first one that the profile
+comes to and not another further out; and places beside it on the region's edge
+are not to go further. That is looked for, not shown. Where it does not hold,
+where the steps do not settle, or where the bound is no crossing (an end of the
+parameter's range), :class:`NotFound` is raised, and the search of ``region`` is
+run as if this one had never been asked.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
+
+import autograd
+import autograd.numpy as anp
+import numpy as np
+import numpy.typing as npt
+
+from ._gradient import NoGradient, neg_ll_gradient
+from ._likelihood import neg_ll_at, numeric_theta, settled_nodes
+from .joint_model import internal_theta, reported_params
+
+if TYPE_CHECKING:
+    from .joint_model import JointModel
+
+Array = npt.NDArray
+
+#: The regions on the way to the one asked for, as shares of its ``c``
+_LEVELS = (0.0625, 0.25, 0.5625, 1.0)
+#: What may be left of the equations at the ends on the way, and at the last
+_ON_THE_WAY, _LEFT = 1e-2, 1e-5
+#: The most steps at one level, and after how many of them the second slopes
+#: are worked out where they are, and no longer guessed from the steps
+_STEPS, _GUESSED = 24, 8
+#: The grid's error up to which the slopes are taken with the nodes held
+_HELD = 1e-3
+#: How near 0 an entry of the diagonal of ``L`` may come, of the distance over
+#: which ``F`` rises by about a hundredth. (``F`` is out by the square of that,
+#: 1e-8; nearer, the slopes lose their digits, as one over the distance.)
+_LEAST = 1e-3
+#: The error of the grid, for one item, past which the slopes and the
+#: likelihood do not go together well enough for the steps
+_COARSE = 3e-3
+#: How far above the fit's a log-likelihood may come out and still be the fit's
+#: (the fit holds the nodes while it searches)
+_BETTER = 1e-4
+#: How far to the sides of an end it is asked whether ``P`` goes further, of
+#: the region's size
+_ASIDE = (0.1, 0.5)
+
+
+class NotFound(Exception):
+    """There is no bound here; what it says is why."""
+
+
+class Space:
+    """``F`` of a fit in coordinates ``z`` in which it is ``|z|^2 / 2`` near
+    the estimate."""
+
+    def __init__(self, model: JointModel, best: float) -> None:
+        self.model, self.best = model, best
+        self.arrays, self.refs = model._fit_data.arrays, model._refs
+        self.params = np.asarray(model.params, dtype=float)
+        self.lik = model._likelihood_model(model._sub_layout((), None))
+        layout = self.layout = self.lik.layout
+        if self.lik.laplace or self.lik.steep or not layout.q:
+            raise NotFound("the integral is of another kind")
+        first = layout.P + layout.n_shifts
+        self.diagonal = np.arange(first, first + layout.q)
+        after = self.diagonal[-1] + 1
+        self.lower = np.arange(after, after + len(layout.lower))
+        self.column = np.array([c for _, c in layout.lower], dtype=int)
+        life = first + layout.n_spread + layout.n_markers
+        slots = np.array([[0, 1]])
+        if layout.n_causes > 1:
+            slots = layout.cause_slots[:, :2]
+        #: Where each cause's ``log alpha`` and ``log beta`` are, and its
+        #: level and shape in these coordinates
+        self.scale, self.shape = life + slots.T
+        self.age = float(np.median(np.log(self.arrays.T[self.arrays.T > 0])))
+        self.starts: tuple = (None, None)
+        self.w_hat = self._at_the_fit()
+        self.W = np.eye(self.w_hat.size)
+        # (a spread of 0 has no size of its own to go by, yet)
+        rows = self._rows()
+        mean = 1e-3 * np.abs(self.w_hat[list(layout.varying)]) + 1e-9
+        self.least = 1e-6 * np.where(rows > 0, rows, mean)
+        at_fit = self.F(np.zeros(self.w_hat.size))
+        if not abs(at_fit) < 1e-5:
+            raise NotFound("the likelihood is not the fit's at the fit")
+        self.starts = self.last[0], self.last[1]
+        self._scale()
+
+    def _at_the_fit(self) -> Array:
+        """The estimate: the entries of ``Layout.pack``, but the diagonal of
+        ``L`` itself and not its log."""
+        model, layout = self.model, self.layout
+        est = np.nan_to_num(self.params, nan=0.0)
+        fitted, mask = model._model_at(est)
+        theta = numeric_theta(
+            internal_theta(est[mask], fitted.layout, self.refs)
+        )
+        names = list(model.parameter_names)
+        at = [names.index(f"sd_{v}") for v in model.varying]
+        sd = est[at]
+        q = layout.q
+        D = np.diag(sd**2)
+        for r, c in layout.lower:
+            a, b = model.varying[c], model.varying[r]
+            D[r, c] = D[c, r] = (
+                est[names.index(f"corr_{a}_{b}")] * sd[r] * sd[c]
+            )
+        L = np.zeros((q, q))
+        for c in range(q):
+            left = D[c:, c] - L[c:, :c] @ L[c, :c]
+            if left[0] > 1e-14 * D[c, c]:
+                L[c:, c] = left / np.sqrt(left[0])
+        theta = {k: v for k, v in theta.items() if k != "lam"}
+        with np.errstate(divide="ignore"):
+            w = layout.pack(dict(theta, L=L))
+        w[self.diagonal] = np.diag(L)
+        beta = np.exp(w[self.shape])
+        w[self.scale] = beta * (self.age - w[self.scale])
+        w[self.shape] = beta
+        return w
+
+    def _rows(self) -> Array:
+        """The spreads at the estimate: the lengths of ``L``'s rows."""
+        rows = np.abs(self.w_hat[self.diagonal])
+        for (r, _), at in zip(self.layout.lower, self.lower):
+            rows[r] = np.hypot(rows[r], self.w_hat[at])
+        return rows
+
+    # -- the maps --------------------------------------------------------------
+
+    def w(self, z: Array) -> Array:
+        w = self.w_hat + self.W @ z
+        d = w[self.diagonal]
+        near = np.abs(d) < self.least
+        if near.any():
+            w[self.diagonal] = np.where(
+                near, np.where(d < 0, -self.least, self.least), d
+            )
+        return w
+
+    def packed(self, w: Any, signs: Array) -> Any:
+        """``Layout.pack``'s vector: the diagonal of ``L`` made positive, which
+        leaves ``D``, and its log; and ``log alpha`` and ``log beta``."""
+        i, j = self.diagonal[0], self.diagonal[-1] + 1
+        k = j + self.lower.size
+        # (each entry of the life by its place: a shape can be shared)
+        life = {int(b): anp.log(w[b]) for b in self.shape}
+        for a, b in zip(self.scale, self.shape):
+            life[int(a)] = self.age - w[a] / w[b]
+        at = sorted(life)
+        parts = [w[:i], anp.log(w[i:j] * signs), w[j:k] * signs[self.column]]
+        for start, place in zip([k, *(p + 1 for p in at)], at):
+            parts += [w[start:place], anp.reshape(life[place], (1,))]
+        return anp.concatenate([*parts, w[at[-1] + 1 :]])
+
+    def inside(self, w: Any, signs: Array) -> dict:
+        return self.layout.unpack(self.packed(w, signs))
+
+    def signs(self, w: Array) -> Array:
+        return np.where(w[self.diagonal] < 0, -1.0, 1.0)
+
+    def reported(self, w: Any, signs: Array) -> Any:
+        """The reported parameters that are estimated."""
+        return reported_params(self.inside(w, signs), self.layout, self.refs)
+
+    def theta(self, z: Array) -> Array:
+        """All the reported parameters, an aliased coefficient as 0."""
+        w = self.w(z)
+        out = np.nan_to_num(self.params, nan=0.0)
+        mask = self.model._estimated_of((), None)
+        out[mask] = np.asarray(self.reported(w, self.signs(w)), dtype=float)
+        return out
+
+    # -- the likelihood --------------------------------------------------------
+
+    def F(self, z: Array) -> float:
+        """Half the deviance, infinite where it is not known."""
+        w = self.w(z)
+        if not np.all(w[self.shape] > 0):
+            return np.inf
+        try:
+            theta = numeric_theta(self.inside(w, self.signs(w)))
+            at, found, placed = settled_nodes(
+                theta,
+                self.lik,
+                self.arrays,
+                self.starts,
+                far=True,
+                beyond=self.best + 1e3,
+            )
+        except (ValueError, np.linalg.LinAlgError, ArithmeticError):
+            return np.inf
+        if not np.isfinite(placed.value) or placed.lost:
+            return np.inf
+        own, entry = found
+        self.last = own[0], None if entry is None else entry[0]
+        self.kept = z.tobytes(), at, found, placed
+        out = float(placed.value - self.best)
+        if out < -_BETTER:
+            raise NotFound("a likelihood above the fit's was met")
+        return out
+
+    def slope(self, z: Array) -> Array:
+        """The slope of ``F`` where it was asked for last."""
+        if self.kept[0] != z.tobytes():
+            self.F(z)
+        _, at, found, placed = self.kept
+        w = self.w(z)
+        signs = self.signs(w)
+        if placed.grid <= _HELD:
+            g = autograd.grad(
+                lambda v: neg_ll_at(
+                    self.inside(v, signs), at, self.arrays, placed
+                )
+            )(w)
+        else:
+            try:
+                g = neg_ll_gradient(
+                    w,
+                    lambda v: self.inside(v, signs),
+                    at,
+                    self.arrays,
+                    found,
+                    np.maximum(np.abs(np.diag(self.W)), 1e-6),
+                    [(None, None)] * w.size,
+                )
+            except NoGradient:
+                raise NotFound("the likelihood has no slope there") from None
+        # (even in an entry of the diagonal that was kept from 0)
+        d = (self.w_hat + self.W @ z)[self.diagonal]
+        g = np.array(g)
+        g[self.diagonal] *= np.minimum(np.abs(d) / self.least, 1.0)
+        return self.W.T @ g
+
+    def _scale(self) -> None:
+        """``W``: where ``F`` rises by about a hundredth along each coordinate,
+        and from there the inverse root of its second slopes."""
+        k = self.w_hat.size
+        size = np.maximum(np.abs(self.w_hat), 1e-3) * 0.01
+        one = np.eye(k)
+        for j in range(k):
+            for _ in range(30):
+                self.W = np.diag(size)
+                f = max(self.F(one[j]), self.F(-one[j]))
+                if 1e-3 < f < 0.1:
+                    break
+                more = np.sqrt(0.01 / f) if 0 < f < np.inf else 0.1
+                if f <= 1e-9:
+                    more = 30.0
+                size[j] *= np.clip(more, 0.01, 100.0)
+            else:
+                raise NotFound("a parameter has no scale")
+        self.W = np.diag(size)
+        self.least = _LEAST * size[self.diagonal]
+        h = 0.03
+        H = self.bend(np.zeros(k), h)
+        v, U = np.linalg.eigh(H)
+        if not v[-1] > 0 or v[0] < -1e-3 * v[-1]:
+            raise NotFound("the estimate is no peak in these coordinates")
+        # (level along a turn of L, where a spread is 0)
+        v = np.maximum(v, 1e-9 * v[-1])
+        self.W = self.W @ (U / np.sqrt(v))
+
+    def bend(self, z: Array, h: float) -> Array:
+        """The second slopes of ``F`` at ``z``, by differences of its slopes
+        ``h`` to both sides."""
+
+        def at(there: Array) -> Array:
+            if not np.isfinite(self.F(there)):
+                raise NotFound("the likelihood is not known all around")
+            return self.slope(there)
+
+        H = np.array([at(z + e) - at(z - e) for e in h * np.eye(z.size)])
+        return (H + H.T) / (4 * h)
+
+
+class Aim:
+    """``P`` in the coordinates ``z``, turned so that the end is its greatest
+    value: the reported parameter ``of`` (its place among the estimated ones),
+    or a function of all of them."""
+
+    def __init__(self, space: Space, of: Any, way: float) -> None:
+        self.space, self.of, self.way = space, of, way
+        #: Whether it is the parameter's log (one that is above 0)
+        self.log = False
+        if not callable(of):
+            mask = space.model._estimated_of((), None)
+            at = np.flatnonzero(mask)[of]
+            low = space.model.parameter_bounds[at][0]
+            self.log = low == 0 and space.params[at] > 0
+
+    def __call__(self, z: Array) -> float:
+        s = self.space
+        if callable(self.of):
+            return self.way * float(self.of(s.theta(z)))
+        w = s.w(z)
+        value = float(s.reported(w, s.signs(w))[self.of])
+        return self.way * (float(np.log(value)) if self.log else value)
+
+    def slope(self, z: Array) -> Array:
+        s = self.space
+        if callable(self.of):
+            h = 1e-4
+            one = np.eye(z.size) * h
+            return np.array([self(z + e) - self(z - e) for e in one]) / (2 * h)
+        w = s.w(z)
+        signs = s.signs(w)
+        g = autograd.grad(lambda v: s.reported(v, signs)[self.of])(w)
+        if self.log:
+            g = g / float(s.reported(w, signs)[self.of])
+        return self.way * (s.W.T @ g)
+
+    def bend(self, z: Array, h: float) -> Array:
+        """Its second slopes, by differences of its slopes."""
+        H = np.array(
+            [self.slope(z + e) - self.slope(z - e) for e in h * np.eye(z.size)]
+        )
+        return (H + H.T) / (4 * h)
+
+    def told(self, value: float) -> float:
+        """What a greatest value of it says of the parameter or function."""
+        out = self.way * value
+        return float(np.exp(out)) if self.log else float(out)
+
+
+def _learnt(B: Array, s: Array, y: Array) -> Array:
+    """``B``, a guess of second slopes, with ``B s = y`` (symmetric, of rank
+    one)."""
+    r = y - B @ s
+    d = float(r @ s)
+    if abs(d) <= 1e-8 * float(np.linalg.norm(r) * np.linalg.norm(s)):
+        return B
+    return B + np.outer(r, r) / d
+
+
+def _across(way: Array) -> Array:
+    """Directions at right angles to ``way`` and to each other, in columns."""
+    return np.linalg.svd(way[None] / np.linalg.norm(way))[2][1:].T
+
+
+def end(space: Space, P: Aim, crit: float) -> tuple[float, Array]:
+    """Where ``P`` is greatest on the edge of the region at ``crit``: its value
+    and ``z``."""
+    c_last = 0.5 * crit
+    k = space.w_hat.size
+    BF, BP = np.eye(k), np.zeros((k, k))
+    gP = P.slope(np.zeros(k))
+    long = float(np.linalg.norm(gP))
+    if not (np.isfinite(long) and long > 1e-10):
+        raise NotFound("the function is level at the estimate")
+    z = np.sqrt(2 * c_last * _LEVELS[0]) * gP / long
+    m = np.sqrt(2 * c_last * _LEVELS[0]) / long
+    f, before = space.F(z), P(np.zeros(k))
+    if not np.isfinite(f):
+        raise NotFound("the likelihood is not known near the estimate")
+    gF, gP = space.slope(z), P.slope(z)
+    grown = 1.0
+    for level, further in zip(_LEVELS, (*_LEVELS[1:], None)):
+        c = level * c_last
+        most = _LEFT if further is None else _ON_THE_WAY
+        size = max(0.5 * np.sqrt(2 * c), 0.2)
+        for step_no in range(_STEPS):
+            if step_no == _GUESSED:
+                BF = space.bend(z, 1e-3)
+                BP = P.bend(z, 1e-3)
+            if not (np.all(np.isfinite(gF)) and np.all(np.isfinite(gP))):
+                raise NotFound("a slope is not a number")
+            left = gF - m * gP
+            if (
+                np.linalg.norm(left) <= most * np.linalg.norm(gF)
+                and abs(f - c) <= most * c
+                and m > 0
+            ):
+                break
+            M = BF - m * BP
+            T = _across(gP)
+            v, V = np.linalg.eigh(T.T @ M @ T)
+            M = M + T @ (V * (np.maximum(np.abs(v), 0.05) - v)) @ V.T @ T.T
+            A = np.zeros((k + 1, k + 1))
+            A[:k, :k], A[:k, k], A[k, :k] = M, -gP, gF
+            step = np.linalg.solve(A, -np.append(left, f - c))
+            share = min(
+                1.0, size / max(float(np.linalg.norm(step[:k])), 1e-300)
+            )
+            for _ in range(8):
+                there = z + share * step[:k]
+                after = space.F(there)
+                if np.isfinite(after) and abs(after - c) <= max(
+                    2 * abs(f - c), c
+                ):
+                    break
+                share *= 0.4
+            else:
+                raise NotFound("a step met no likelihood")
+            nF, nP = space.slope(there), P.slope(there)
+            BF = _learnt(BF, there - z, nF - gF)
+            BP = _learnt(BP, there - z, nP - gP)
+            z, f, gF, gP = there, after, nF, nP
+            if space.kept[3].grid > _COARSE:
+                raise NotFound("the grid over the paths is too coarse there")
+            m = m + share * step[k]
+            if not m > 0:
+                m = max(float(gF @ gP) / float(gP @ gP), 1e-12)
+        else:
+            raise NotFound("the steps did not settle")
+        value = P(z)
+        if not value > before:
+            raise NotFound("the function does not rise on the way out")
+        before = value
+        if further is not None:
+            grown = np.sqrt(further / level)
+            there = grown * z
+            after = space.F(there)
+            if not np.isfinite(after):
+                raise NotFound("the likelihood is not known on the way out")
+            nF, nP = space.slope(there), P.slope(there)
+            BF = _learnt(BF, there - z, nF - gF)
+            BP = _learnt(BP, there - z, nP - gP)
+            z, f, gF, gP, m = there, after, nF, nP, grown * m
+    # (to first order, what is left of the way to the edge)
+    value -= (f - c_last) / m
+    size = np.sqrt(2 * c_last)
+    much = 1e-7 * max(1.0, abs(value))
+    for way in _across(gP).T:
+        for by in _ASIDE:
+            for side in (by * size * way, -by * size * way):
+                beside = space.F(z + side)
+                if np.isfinite(beside) and (
+                    P(z + side) - (beside - c_last) / m > value + much
+                ):
+                    raise NotFound("a place beside the end goes further")
+    return value, z
+
+
+def _space(model: JointModel, best: float) -> Space:
+    """The fit's :class:`Space`, kept while its parameters are as they are."""
+    point = np.nan_to_num(np.asarray(model.params, float)).tobytes()
+    kept = model.__dict__.get("_lr_newton")
+    if kept is None or kept[0] != point:
+        made: Any
+        try:
+            made = Space(model, best)
+        except NotFound as why:
+            made = str(why)
+        kept = model.__dict__["_lr_newton"] = (point, made)
+    if isinstance(kept[1], str):
+        raise NotFound(kept[1])
+    return kept[1]
+
+
+def bounds(
+    model: JointModel,
+    of: str | Callable[[Array], float],
+    crit: float,
+    ways: tuple,
+    best: float,
+) -> list[float]:
+    """The ends of the likelihood-ratio bounds at the critical value ``crit``
+    on the sides ``ways`` (-1 the lower, 1 the upper) of the parameter named
+    ``of``, or of a function of the reported parameters. ``best`` is the fit's
+    negative log-likelihood. Raises :class:`NotFound` where one is not found
+    here."""
+    if model.maximum not in ("verified", "not proven"):
+        raise NotFound("the fit is no peak that it can vouch for")
+    with np.errstate(all="ignore"):
+        try:
+            space = _space(model, best)
+            if isinstance(of, str):
+                j = list(model.parameter_names).index(of)
+                mask = model._estimated_of((), None)
+                if not mask[j]:
+                    raise NotFound("the parameter is not estimated")
+                of = int(np.sum(mask[:j]))
+            out = []
+            for way in ways:
+                aim = Aim(space, of, way)
+                out.append(aim.told(end(space, aim, crit)[0]))
+            return out
+        except (np.linalg.LinAlgError, ArithmeticError, ValueError) as why:
+            raise NotFound(str(why)) from None
