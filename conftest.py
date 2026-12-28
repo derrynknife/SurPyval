@@ -703,6 +703,21 @@ def pytest_sessionfinish(session):
         )
 
 
+def pytest_terminal_summary(terminalreporter, config):
+    """With ``--store-durations``, the tests of a second or more in the log
+    too: the file can be fetched only from where the run keeps it, the log
+    is read anywhere. They are nearly all of a run's time."""
+    if not config.getoption("--store-durations"):
+        return
+    slow = sorted(
+        ((v, k) for k, v in _durations.items() if v >= 1.0),
+        key=lambda pair: (-pair[0], pair[1]),
+    )
+    terminalreporter.section(f"{len(slow)} tests of a second or more")
+    for seconds, test in slow:
+        terminalreporter.write_line(f"time {seconds:.1f} {test}")
+
+
 def pytest_runtest_setup(item):
     """Each test and doctest starts with no figure open: one that draws on
     ``plt.gca()`` would otherwise draw on the axes an earlier test left
