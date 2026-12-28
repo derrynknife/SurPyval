@@ -873,6 +873,7 @@ class Centring:
         names: "tuple[str, ...]" = (),
         verified: bool = True,
         ours: bool = True,
+        told: bool = False,
     ) -> "tuple[npt.NDArray, npt.NDArray, npt.NDArray | None]":
         """``(params, center, jacobian)`` of the fitted model.
 
@@ -892,7 +893,11 @@ class Centring:
         the covariates. ``verified`` says whether the search reached a
         maximum at all: where it did not, the refusal says that first. Of a
         model of the user's own (not ``ours``) nothing is proven, and that
-        its search ran off is a plain ``ValueError``.
+        its search ran off is a plain ``ValueError``. With ``told`` the
+        caller warns of what the search saw: a fit that ran off, whose moved
+        parameters are in their range and give a likelihood, is then given
+        and not refused, though they have not every digit of it (a scale of
+        1e-15 has none of its location's rounding).
 
         The refusal names the baseline's parameters by ``names`` (the
         family's, in order). It quotes them where the fit ran, at the
@@ -906,6 +911,7 @@ class Centring:
         k = self.k_dist
         names = tuple(names) or tuple(f"parameter {i}" for i in range(k))
         reason = ""
+        kept = told and ours and bool(runaway or baseline)
         with np.errstate(all="ignore"):
             params_0 = np.asarray(self.to_origin(params_c), dtype=float)
             out = [
@@ -933,7 +939,11 @@ class Centring:
                 ll_0 = float(raw_neg_ll(*params_0))
                 if not (
                     np.isfinite(ll_0)
-                    and abs(ll_0 - neg_ll_c) <= 1e-8 * max(1.0, abs(neg_ll_c))
+                    and (
+                        kept
+                        or abs(ll_0 - neg_ll_c)
+                        <= 1e-8 * max(1.0, abs(neg_ll_c))
+                    )
                 ):
                     reason = (
                         "its parameters, {}, do not reproduce the fit's "
@@ -3359,6 +3369,7 @@ def say_verdict(
     dist: str = "",
     values: "dict | None" = None,
     data: Any = None,
+    seen: bool = False,
 ) -> None:
     """The one warning for a :class:`SearchVerdict` that is not a verified
     maximum: "No finite maximum", naming the coefficients and the
@@ -3367,11 +3378,14 @@ def say_verdict(
     sentence) did not reach a verified maximum, with what the optimiser
     reported if it stopped short of one (:func:`optimise_ph`). Where
     the ``data`` fitted, if given, have no survivors (:func:`has_survivors`)
-    it says what runs off and not why: late entry does it too."""
+    it says what runs off and not why: late entry does it too. With
+    ``seen`` it says that this is what the search saw, and not proven."""
     if verdict.no_maximum:
         message, advice = _no_maximum_message(
             verdict, dist, values, has_survivors(data)
         )
+        if seen:
+            message += ". That is what the search saw, and it is not proven"
         warn_no_maximum(message, NO_MAXIMUM_CONSEQUENCE, advice)
     elif verdict.maximum == "unverified":
         res = verdict.res

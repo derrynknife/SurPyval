@@ -1,0 +1,117 @@
+"""Joint fits of competing risks, some rows known only to a window, whose
+search ran off without a proof that there is no maximum: the fit comes back,
+with its warning, and is not refused; what is refused is refused soon."""
+
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+import surpyval as sp
+from surpyval.univariate.competing_risks.regression._interval_likelihood import (  # noqa: E501
+    _above_its_start,
+)
+from surpyval.univariate.regression._fit_skeleton import (
+    Centring,
+    SearchVerdict,
+)
+from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.warnings import collecting_warnings
+
+NONE = None
+
+#: Eight units: with a scale of 0, cause a's line goes through its one failure
+#: at a known age (37045) and its window, past every unit that outlived it.
+#: The likelihood has no upper limit (the density there is infinite).
+_THROUGH_ONE_AGE = {
+    "x": [
+        [1779.506356067226] * 2,
+        [0.0, 10000.0],
+        [50000.0, 60000.0],
+        [28622.450120879847] * 2,
+        [11635.824370748993] * 2,
+        [6628.732843523554] * 2,
+        [37045.403999271264] * 2,
+        [0.0, 10000.0],
+    ],
+    "e": [NONE, "c", "a", NONE, "b", NONE, "a", "b"],
+    "c": [1, 2, 2, 1, 0, 1, 0, 2],
+    "Z": [[0.12], [-1.38], [-2.09], [1.01], [0.4], [-1.94], [-0.24], [-0.34]],
+}
+
+
+def test_a_regression_whose_search_ran_off_comes_back_with_its_warning():
+    # Moved to Z = 0, a location beside a scale of 2e-15 has not every digit
+    # of the likelihood: the fit was refused for that, or not, by the last
+    # digits of where the search stopped.
+    with collecting_warnings() as said:
+        model = sp.ParametricCompetingRisksRegression.fit(
+            **_THROUGH_ONE_AGE, model=sp.LogNormalAFT
+        )
+    assert model.maximum == "no finite maximum"
+    words = [str(w.message) for w in said]
+    assert len(words) == 1 and words[0].startswith("No finite maximum: ")
+    assert "a: sigma" in words[0]
+    assert "That is what the search saw, and it is not proven." in words[0]
+    # Cause a's failures: almost none before 37,045 at its covariate, and
+    # almost all after
+    a = model.models["a"]
+    assert a.sf([37000.0], [[-0.24]])[0] > 0.999
+    assert a.sf([37100.0], [[-0.24]])[0] < 0.001
+
+
+def _finish(raw, **told):
+    centring = Centring(
+        np.array([0.5]), 2, lambda p, s: (p[0] + s, p[1]), (0,)
+    )
+    centring.raw = SimpleNamespace(c=np.array([0, 1]), t=None)
+    return centring.finish(
+        np.array([3.0, 1e-15, 0.2]),
+        1.0,
+        raw,
+        ((None, None), (0, None), (None, None)),
+        "LogNormal",
+        [],
+        ("sigma",),
+        ("mu", "sigma"),
+        **told,
+    )
+
+
+def test_a_run_off_is_given_where_its_caller_tells_of_it():
+    # (the move to Z = 0 loses 0.5 of the log-likelihood)
+    params, center, _ = _finish(lambda *p: 1.5, told=True)
+    np.testing.assert_allclose(params, [3.1, 1e-15, 0.2])
+    assert np.all(center == 0)
+    with pytest.raises(NoFiniteMaximumError, match="the search found"):
+        _finish(lambda *p: 1.5)
+    # Not where there is no likelihood there, nor of a user's own model
+    with pytest.raises(NoFiniteMaximumError, match="the search found"):
+        _finish(lambda *p: np.inf, told=True)
+    with pytest.raises(ValueError, match="the search found") as error:
+        _finish(lambda *p: 1.5, told=True, ours=False)
+    assert not isinstance(error.value, NoFiniteMaximumError)
+
+
+@pytest.mark.parametrize("state", ["no finite maximum", "verified"])
+def test_a_search_does_not_end_below_its_start(state):
+    # A likelihood that is best at 1, searched from 2 to 9
+    def objective(u):
+        return float((u[0] - 1.0) ** 2)
+
+    verdict = SearchVerdict(
+        SimpleNamespace(x=np.array([-7.0]), fun=64.0), state, None, []
+    )
+    asked = []
+    found = _above_its_start(
+        lambda u: asked.append(float(u[0])),
+        objective,
+        (np.array([2.0]), 1.0),
+        verdict,
+    )
+    # (by halves from -7 to 2: -2.5, -0.25, 0.875, then 1.4375 is no better)
+    assert found.res.x[0] == 0.875 and found.res.fun == objective([0.875])
+    # The nodes are left set for it
+    assert asked[-1] == 0.875
+    assert found.maximum == (state if state[0] == "n" else "unverified")
+    assert verdict.res.fun == 64.0

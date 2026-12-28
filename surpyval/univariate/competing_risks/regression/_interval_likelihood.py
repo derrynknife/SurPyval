@@ -125,6 +125,9 @@ _GL16_W = 0.5 * _GL16_W
 # The most times a panel is halved, and the times the nodes are set again.
 _MAX_HALVINGS = 40
 _MAX_ROUNDS = 6
+# The most times the way back to the start of a search that ended below it is
+# halved.
+_MAX_BACK = 12
 # A share of the window's own probability too small to tell from rounding:
 # the window is then integrated in time.
 _NO_SHARE = 1e-14
@@ -1189,6 +1192,7 @@ def fit(
         u = np.asarray(to_search(data.start[data.free]), dtype=float)
         data.adapt(data.full(natural(u)))
         u0 = u = finite_start(objective, u, None)
+        at_start = float(objective(u))
         res = optimise_ph(objective, u, quiet=True, floor=floor)
         for _ in range(_MAX_ROUNDS):
             data.adapt(data.full(natural(res.x)))
@@ -1208,6 +1212,14 @@ def fit(
             moved = np.abs(res.x - before) / np.maximum(np.abs(res.x), floor)
             if verdict.maximum not in PASSED_CHECKS or np.max(moved) < 1e-7:
                 break
+        if res.fun > at_start + 1e-6:
+            verdict = _above_its_start(
+                lambda v: data.adapt(data.full(natural(v))),
+                objective,
+                (np.asarray(u0, dtype=float), at_start),
+                verdict,
+            )
+            res = verdict.res
         theta = natural(res.x)
         neg_ll = float(res.fun)
         information = natural_information(
@@ -1231,6 +1243,7 @@ def fit(
             dict.fromkeys(cause.model.distribution.name for cause in causes)
         ),
         values=dict(zip(names, theta)),
+        seen=True,
     )
     return JointRegressionFit(
         models=models,
@@ -1239,6 +1252,37 @@ def fit(
         k=int(theta.size),
         n_ic=data.n_ic,
         data=data,
+    )
+
+
+def _above_its_start(
+    adapt: Any, objective: Any, start: tuple, verdict: Any
+) -> Any:
+    """``verdict`` of a search that ended at a likelihood below that of its
+    ``start`` (the point and its ``objective``, the nodes set for it), at the
+    best point on the way back there. A law that concentrates between the
+    nodes of a window is taken for likelier than it is, and the search went
+    there. What it found to run off still does; one that found a maximum has
+    not found the highest, and is then unverified."""
+    begin, best = start
+    x, value = begin, best
+    at = np.array(verdict.res.x, dtype=float)
+    for _ in range(_MAX_BACK):
+        at = 0.5 * (at + begin)
+        adapt(at)
+        there = float(objective(at))
+        if there < value:
+            x, value = at, there
+        elif value < best:
+            break
+    adapt(x)
+    res = copy.copy(verdict.res)
+    res.x, res.fun = np.array(x), value
+    return verdict._replace(
+        res=res,
+        maximum=verdict.maximum if verdict.no_maximum else "unverified",
+        derivatives=None,
+        gap=None,
     )
 
 
@@ -1284,6 +1328,7 @@ def _place(
                 tuple(v for v in verdict.baseline if v in names),
                 tuple(names[:k_dist]),
                 ours=is_own(template.model),
+                told=True,
             )
             J[block, block] = move
         model = template.with_params(at)
