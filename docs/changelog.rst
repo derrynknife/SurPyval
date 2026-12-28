@@ -198,9 +198,10 @@ v0.37 (unreleased)
   integral is bounded too.
 - **Repair models take data with few different times between failures.**
   ``GeneralizedRenewal``, ``ARA`` and ``GeneralizedOneRenewal`` refused ``[10, 20, 40]``
-  with the last still running, for want of different times; it has a best fit, and they
-  give it. An item that failed twice at one instant is no longer "outside the support" for
-  ``GeneralizedRenewal`` and ``ARA``.
+  with the last still running, for want of different times; it has a best fit, and they give
+  it. An item that failed twice at one instant is no longer "outside the support" for
+  ``GeneralizedRenewal`` and ``ARA``. Their search then begins from its other gaps, and
+  finds an ordinary peak that it would miss.
 - **Data proven to have no best repair fit are refused where the fit used to run off.**
   ``GeneralizedOneRenewal.fit([10, 30, 12, 40, 9, 25], i=[1, 1, 2, 2, 3, 3], c=[0, 1, 0, 1, 0, 1])``
   gave ``q = 46``; it raises a ``NoFiniteMaximumError`` that says why.
@@ -559,10 +560,12 @@ v0.37 (unreleased)
   log-likelihood now reach it.
 - **A Gompertz fit could say "no finite maximum" though a better answer exists**: of units
   inspected once (without ``lfp``, ``zi`` or an offset, whose fits are as before), of
-  regressions on data in windows, and of regressions with a coefficient or the baseline
-  held (``fixed=``). The search had ended at a limit of the family. It now starts again
-  from an exponential law, or from hazards that are gone early, so that estimates of such
-  data can change, to likelier ones.
+  regressions on data in windows, and of regressions with a coefficient or the baseline held
+  (``fixed=``). The search had ended at a limit of the family. It now starts again from an
+  exponential law, or from hazards that are gone early, so that estimates of such data can
+  change, to likelier ones. A ``GompertzPO`` whose covariates are far from 0 (near 300, say,
+  and all within 1 of each other) can still stop at a lower peak: fit it with
+  ``center=True``.
 - An additive hazards fit could stop on its way where a rate came next to 0. It now goes on,
   and can end higher.
 - ``lfp=True`` warns that every share is equally likely where every unit has a ``tr``.
