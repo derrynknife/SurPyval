@@ -3351,6 +3351,7 @@ def held_to_a_limit(
     fixed: dict,
     coefficient_bounds: "Sequence[tuple[Any, Any]]" = (),
     groups: "Callable[[], RareGroups | None] | None" = None,
+    unverified_too: bool = False,
 ) -> SearchVerdict:
     """``verdict`` on a fit of truncated data that passed the checks, held to
     the laws that its baseline tends to as its parameters run off (#2400). The
@@ -3375,8 +3376,12 @@ def held_to_a_limit(
     A fit that passed the checks but for a proof of one peak
     (:func:`prove_verdict`) is held to the laws too, as level ground on the
     way to one is where such a proof fails; well below them it is at no peak,
-    and stays ``"unverified"``."""
-    unproven = verdict.maximum == "unverified" and verdict.reason == UNPROVEN
+    and stays ``"unverified"``. With ``unverified_too`` that goes for any fit
+    that is: ground so level that the slope left is rounding passes the checks
+    on one processor and not on another."""
+    unproven = verdict.maximum == "unverified" and (
+        unverified_too or verdict.reason == UNPROVEN
+    )
     if not (verdict.maximum in PASSED_CHECKS or unproven):
         return verdict
     if verdict.gap is not None:

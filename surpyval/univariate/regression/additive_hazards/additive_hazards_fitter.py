@@ -1749,6 +1749,8 @@ class AdditiveHazardsFitter(
                 fixed,
                 bounds[self.k_dist :],
                 lambda: rarer_hazards(self, data, params),
+                # (one that is out of floats has said so)
+                unverified_too=below_floats(self, data, params) is None,
             )._replace(res=res)
             ran_off = verdict.maximum != judged
         maximum = verdict.maximum
