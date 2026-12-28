@@ -733,7 +733,11 @@ class Copula(ToldApart):
         if d0["has_trunc"] or d1["has_trunc"]:
             ll = ll - self._trunc_logmass(params, d0, d1, known)
         if "windows" in d0 or "windows" in d1:
+            from ._small_windows import IMPOSSIBLE
+
             self._small_windows(ll, params, d0, d1, known)
+            if known is not None:
+                known[ll <= IMPOSSIBLE] = False
         return ll
 
     def _small_windows(
