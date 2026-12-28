@@ -14,12 +14,14 @@ hand (3, 14, 15, 19, 25 and 31) hold for *any* masses or mean function, however 
 were found. Theorems 4 and 17 say which of the package's searches are proven to
 converge, and `What is not proven`_ which are not.
 
-**Checked by a machine.** Lemma 1 and Theorems 1 to 7, 9 to 11, 18, 27, 28, 33 to 37
-and 39 to 41 are also proven in Lean, a program that checks every step of a proof, in
-the files of ``docs/proofs/lean`` in the source repository. So are the ceiling of
-Theorem 19, and that a fit that meets its condition with :math:`a = 1` is a best
-one, and that the isotonic regression of Theorem 21 is best, but not that pooling
-finds it. The ``README.md`` there says which statement is which theorem, and what of the text round
+**Checked by a machine.** Lemma 1 and Theorems 1 to 7, 9 to 11, 18 (but for the last
+sentence: that 0 is a best one with no events is proven, and not that there is no
+other), 27, 28, 33 to 37 and 39 to 41 are also proven in Lean, a program that checks
+every step of a proof, in the files of ``docs/proofs/lean`` in the source repository.
+So are the ceiling of Theorem 19, and that a fit that meets its condition with
+:math:`a = 1`, and expects as many events as there were, is a best one, and that the
+isotonic regression of Theorem 21 is best, but not that pooling finds it. The
+``README.md`` there says which statement is which theorem, and what of the text round
 a theorem is left out. Theorems 8, 12 to 17, 20, 22 to 26, 29 to 32, 38 and 42 are
 proven on this page only. What Lean checks is the mathematics, and not that the
 package's code does what the theorems speak of, nor its rounding.
