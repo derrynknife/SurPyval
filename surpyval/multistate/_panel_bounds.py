@@ -1078,9 +1078,12 @@ def _near_zero(model: Any, crit: float) -> list:
     """The far end of each intensity's profile towards 0 that stays in the
     region at ``crit`` (:class:`_Side`), ``(closed, point)``. Kept on the
     model: they do not depend on what is asked."""
+    from surpyval._bootstrap import keep_last
+
     kept = model.__dict__.setdefault("_lr_near_zero", {})
     key = (model._theta.tobytes(), crit)
-    if key not in kept:
+    out = kept.get(key)
+    if out is None:
         # (without covariates or periods the retries of a rejected point
         # found no more starts, at most of the cost of a fit with several
         # states)
@@ -1092,10 +1095,8 @@ def _near_zero(model: Any, crit: float) -> list:
             down = _Side(model, c, -1.0, crit, _NEAR, retry)
             if down.open:
                 out.append((down.closed, down.point(*down.path[-1])))
-        while len(kept) >= _LEVELS_KEPT:
-            kept.pop(next(iter(kept)))
-        kept[key] = out
-    return kept[key]
+        keep_last(kept, key, out, _LEVELS_KEPT)
+    return out
 
 
 #: The log rate (in units of the mean gap) at which an intensity is near 0
@@ -1185,9 +1186,12 @@ def _ends(
     for each of ``states`` and side, ``{(state, sign): (probability, point)}``.
     Kept on the model by what was ``asked``, for the next state asked
     for."""
+    from surpyval._bootstrap import keep_last
+
     kept = model.__dict__.setdefault("_lr_ends", {})
     key = (model._theta.tobytes(), chance, *asked)
-    if key not in kept:
+    out = kept.get(key)
+    if out is None:
         out = {}
         for b in states:
             for sign in (-1.0, 1.0):
@@ -1204,10 +1208,8 @@ def _ends(
                     if np.isfinite(end) and not sign * (end - best[0]) <= 0:
                         best = (end, x)
                 out[b, sign] = best
-        while len(kept) >= _ENDS_KEPT:
-            kept.pop(next(iter(kept)))
-        kept[key] = out
-    return kept[key]
+        keep_last(kept, key, out, _ENDS_KEPT)
+    return out
 
 
 def _places(ends: dict, but: Any = None) -> list:
