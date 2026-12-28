@@ -148,6 +148,47 @@ def _offset_start(x: npt.ArrayLike) -> float:
     return float(np.min(finite[np.isfinite(finite)])) - offset_step(x)
 
 
+#: How many times the largest age half a range is whose far end is taken for
+#: no end, where a search is to start
+_NO_END = 1e4
+
+
+def ranges_to_start_from(
+    x: npt.NDArray, c: npt.NDArray
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """Rows of ranges ``x`` (two columns) for a search to start from: one
+    whose end is far beyond all the ages, as 1e15 written for "no end", is a
+    unit still running at its near end, or found failed by it. (Its midpoint
+    is an age of 5e14, and the search never came back from there.)
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.univariate.parametric._fit_inputs import (
+    ...     ranges_to_start_from,
+    ... )
+    >>> x = np.array([[0.0, 2.0], [2.0, 1e15], [3.0, 5.0]])
+    >>> at, flags = ranges_to_start_from(x, np.array([2, 2, 2]))
+    >>> at.tolist(), flags.tolist()
+    ([[0.0, 2.0], [2.0, 2.0], [3.0, 5.0]], [2, 1, 2])
+    """
+    low, high = np.asarray(x, dtype=float).T
+    both = (c == 2) & np.isfinite(low) & np.isfinite(high)
+    if not np.any(both):
+        return x, c
+    near = np.where(np.abs(low) <= np.abs(high), low, high)
+    # (halves of the width, as from -1e308 to 1e308 there is no number)
+    wide = np.where(both, high / 2.0 - low / 2.0, 0.0)
+    ages = np.abs(near[np.isfinite(near)])
+    size = float(np.max(ages)) or 2.0 * float(np.min(wide[both]))
+    far = wide > _NO_END * size
+    if not np.any(far):
+        return x, c
+    at = np.where(far, near, low), np.where(far, near, high)
+    c = np.where(far, np.where(near == low, 1, -1), c)
+    return np.column_stack(at), c
+
+
 def imputed_data(
     x: npt.NDArray, c: npt.NDArray, n: npt.NDArray
 ) -> SurpyvalData:
@@ -1790,6 +1831,7 @@ class FitInputsMixin:
             lo, hi, c = _rows_as_read(data)
             x = np.column_stack([lo, np.where(c == 2, hi, lo)])
         if x.ndim == 2:
+            x, c = ranges_to_start_from(x, c)
             # If x has 2 dims, then there is intervally
             # censored data. Simply take the midpoint to
             # get the initial estimate.
@@ -2139,6 +2181,7 @@ class FitInputsMixin:
             # data had no start of this kind: a Weibull with ``lfp=True``
             # on monthly return counts had only the default, which ran
             # ``p`` to 1 (#579).
+            x, c = ranges_to_start_from(x, c)
             x = x.mean(axis=1)
             c = np.where(c == 2, 0, c)
         observed = c == 0

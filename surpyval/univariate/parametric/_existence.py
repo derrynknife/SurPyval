@@ -31,7 +31,11 @@ from ._maximum_exists import (
 from ._maximum_on_request import theorem_of
 from ._start_stop import joined_rows
 from .fitters import solved_peaks
-from .fitters._curve_ceiling import ceiling_above, is_there_a_best
+from .fitters._curve_ceiling import (
+    an_end_is_far_off,
+    ceiling_above,
+    is_there_a_best,
+)
 from .fitters._logistic_peaks import ages_of
 from .fitters._one_curve import curve_of, peaks_of
 from .fitters._truncated_maximum import (
@@ -428,6 +432,9 @@ def curve_check(model: Any) -> MaximumCheck:
         solved = _solved_check(model, proof.why, -fit[3])
         if solved.status != "not known" or small == _WORK:
             return solved
+        if an_end_is_far_off(model.dist, data):
+            # (the strips beside it are cut for a minute, and never end)
+            return MaximumCheck.not_known(solved.why or proof.why)
         proof = ceiling_above(*fit, _WORK)
     if proof.gap is None:
         return solved if solved.why else MaximumCheck.not_known(proof.why)
