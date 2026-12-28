@@ -301,9 +301,10 @@ def test_several_hpp_causes_total_is_a_poisson_count_over_t():
         drawn = sim.draw(rng)
         events = [int(np.sum(np.asarray(drawn[e].c) == 0)) for e in "ab"]
         counts.append(sum(events))
-        # A cause's refit is its count over the window, as one cause's is in
-        # the first test here, by the same function, in all N_LAW draws: so
-        # N_REFIT of them are refitted here, and any with a cause of no event
+        # A cause's refit is its count over the window: held for all N_LAW
+        # draws of one cause, by the same function, in
+        # test_time_truncated_hpp_rate_is_a_poisson_count_over_t. So N_REFIT
+        # draws are refitted here, and any with a cause of no event
         if k < N_REFIT or 0 in events:
             fit = sim.refit(drawn)
             total = float(model._summed(fit, "cif", np.array(100.0))[()])
