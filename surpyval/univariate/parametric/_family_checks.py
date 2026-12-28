@@ -40,7 +40,8 @@ def one_sample_check(model: Any) -> MaximumCheck:
     found = _CEILINGS.get(family_of(model.dist))
     options = model.offset or model.lfp or model.zi or model.hr != 1
     if found is None or options or _fixed(model):
-        return MaximumCheck.not_known("SurPyval has no proof for this fit")
+        # (the proofs asked after this one say what they do not cover)
+        return MaximumCheck.not_known("")
     try:
         model._ensure_surv_data()
     except ValueError:
