@@ -25,6 +25,7 @@ from surpyval.univariate.regression.kinds import (
     ACCELERATED_FAILURE_TIME,
     PROPORTIONAL_HAZARD,
 )
+from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
 
 #: Newton's step, in standard errors, at which nothing is left to find; and
@@ -233,7 +234,7 @@ def _start(units: _Units, y: npt.NDArray, U: npt.NDArray, n: Any) -> Any:
     expected as there were."""
     X = np.column_stack([np.ones(len(y)), U])
     root = np.sqrt(n)
-    line = np.linalg.lstsq(X * root[:, None], y * root, rcond=None)[0]
+    line = finite_lstsq(X * root[:, None], y * root, rcond=None)[0]
     left = y - X @ line
     spread = np.sqrt(float(n @ left**2) / float(np.sum(n)))
     b = np.pi / np.sqrt(6.0) / max(spread, 1e-3)
@@ -374,6 +375,9 @@ def _solved(kind: str, data: Any, kept: "list[int] | None") -> "Solved | None":
     A = np.column_stack([y, np.ones(len(y)), U])
     second = A[first : first + between].copy()
     second[:, 0] += gap
+    if not (np.all(np.isfinite(A)) and np.all(np.isfinite(second))):
+        # (numbers whose sums or ratios are out of range)
+        return None
     n_known = n[:known]
     units = _Units(
         A[: first + between],
