@@ -102,8 +102,10 @@ v0.37 (unreleased)
   ``n_optima``. ``count_optima()`` says how many optima there are and how that is known:
   ``"exactly"`` or ``"at most"`` only by a theorem that it names, ``"at least"`` where a
   search found them. ``compare(at=100)`` sets the optima side by side: parameters,
-  log-likelihood, relative likelihood, B10, median, mean and the survival at the ages given
-  (#2417).
+  log-likelihood, relative likelihood, B10, median, mean and the survival at the ages given;
+  for a regression give the covariates too, ``compare(at=100, Z=[1])``. The peaks of a
+  ``Weibull``, ``Gumbel`` or ``GumbelLEV`` fit are counted exactly, and one that the search
+  missed is then listed (#2417).
 - **A** ``Logistic`` **or** ``LogLogistic`` **fitted to truncated data can be proven to be
   the best**: it says ``"verified"``, with ``maximum_gap``, where it said ``"not proven"``.
   That is worked out at the fit for up to about 1,000 different ages, and for more by

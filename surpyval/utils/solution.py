@@ -9,6 +9,7 @@ A model whose fit looks for other optima, or that a theorem says has one at
 most, derives from :class:`HasOptima`, which keeps what was found and saves
 it."""
 
+from inspect import signature
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
@@ -24,6 +25,7 @@ from surpyval.utils.maximum_check import (
     measure_of,
     same_parameters,
 )
+from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.theorems import is_read
 
 if TYPE_CHECKING:
@@ -75,7 +77,8 @@ class OptimaCount(NamedTuple):
         if self.number is None:
             return f"not known: {self.why}" if self.why else "not known"
         if self.how == "at least":
-            return f"at least {self.number} found"
+            more = ", not known whether more" if self.number == 1 else ""
+            return f"at least {self.number} found{more}"
         return f"{self.how} {self.number}, proven ({self.theorem})"
 
 
@@ -96,6 +99,12 @@ def _is_proven(count: "OptimaCount | None") -> bool:
     )
 
 
+#: What has the optima, in words, by the measure
+_WHAT = {
+    "partial likelihood": "partial likelihood",
+    "MPS": "product of spacings",
+}
+_NO_SEARCH = "no search for others is made for this model"
 #: Why a number is known of a model that was saved
 _AS_FOUND = "as was found when it was fitted"
 
@@ -115,6 +124,9 @@ class HasOptima:
     _optima_proven: "OptimaCount | None" = None
     #: Whether a count showed that the fit is at none of its optima
     _fit_at_none: bool = False
+    #: Whether a model is saved with the number that was worked out already,
+    #: and no proof is made for it: where that is slow beside the rest
+    _saves_what_it_knows: bool = False
     #: Whether the parameters were set by hand before the model was saved
     _was_changed: bool = False
 
@@ -141,12 +153,14 @@ class HasOptima:
         return self._optima_proven if _is_proven(self._optima_proven) else None
 
     def _number_of_optima(self) -> "int | None":
-        if self.maximum in (_NO_LIKELIHOOD, _AT_NONE):
+        if self.maximum == _AT_NONE:
             return None
         if self._one_optimum_by():
             return 1
         known = self._remembered()
-        return self._n_optima if known is None else known.number
+        if known is not None:
+            return known.number
+        return None if self.maximum == _NO_LIKELIHOOD else self._n_optima
 
     def _other_optima(self) -> "list[Optimum]":
         # (from the fit, or where that is at none from the best of them)
@@ -175,28 +189,41 @@ class HasOptima:
         if changed(self) or not self._is_as_fitted():
             return {"optima": {"number": None, "how": "changed"}}
         try:
-            number, known = self._number_of_optima(), self._known_optima()
+            if self._saves_what_it_knows:
+                known = self._remembered()
+                if known is None:
+                    known = OptimaCount(self._n_optima, "at least", "")
+                number = known.number
+            else:
+                number, known = self._number_of_optima(), self._known_optima()
         except Exception:
-            return {}
+            return self._others_to_save()
+        entry = self._others_to_save()
         if number is None:
-            return {}
+            return entry
+        # (how close a fit by moments came is not saved)
+        again = again and self.maximum != _NO_LIKELIHOOD
         asked_again = again and bool(self._one_optimum_by())
-        entry: dict[str, Any] = {}
         if self._n_optima is not None or not asked_again:
             entry["optima"] = {"number": number, "how": known.how}
             if known.theorem:
                 entry["optima"]["theorem"] = known.theorem
             if self._fit_at_none:
                 entry["optima"]["fit_at_none"] = True
-        if self._other_peaks:
-            entry["other_peaks"] = [
-                {
-                    "params": np.asarray(peak.params).tolist(),
-                    "below": float(peak.below),
-                }
-                for peak in self._other_peaks
-            ]
         return entry
+
+    def _others_to_save(self) -> dict:
+        """The other optima that are listed, also where no number is known."""
+        if not self._other_peaks:
+            return {}
+        saved = [
+            {
+                "params": np.asarray(peak.params).tolist(),
+                "below": float(peak.below),
+            }
+            for peak in self._other_peaks
+        ]
+        return {"other_peaks": saved}
 
     def _restore_optima(self, model_dict: dict) -> None:
         """Read the number back (the others are read by the model)."""
@@ -254,14 +281,17 @@ class Solution:
     optima : list of Optimum or None
         The optima that are known, the fit's own first and then the others,
         the highest first: the ``params`` of each, and how far its
-        log-likelihood is ``below_best``, the fit's. Empty
+        log-likelihood is ``below_best``, the fit's. In an accelerated life
+        model the place of the parameter that its covariates give holds a 1,
+        as in ``model.params``. Empty
         where the fit ended at none, but for those that ``count_optima()`` has
         found since: ``below_best`` is then from the best of them.
     n_optima : int or None
         How many are known. It is 1 where a theorem says that there is one at
-        most, and else as many as were found; there can then be more.
-        ``None`` where nothing has looked for others. :meth:`count_optima` says
-        which it is.
+        most, and else as many as were found; there can then be more. Where
+        nothing has looked for others it is 1, the fit's own. ``None`` where
+        the fit is not known to be at one. :meth:`count_optima` says which it
+        is.
 
     Examples
     --------
@@ -356,8 +386,39 @@ side.
     @property
     def n_optima(self) -> "int | None":
         """How many optima are known (see the class's attributes)."""
-        known = getattr(self._model, "_number_of_optima", None)
-        return None if known is None or self._changed else known()
+        return self._counted("_known_optima").number
+
+    def _is_there_one(self) -> bool:
+        count = self._counted("_known_optima")
+        return bool(count.number) and count.how == "exactly"
+
+    def _model_knows(self) -> bool:
+        """Whether a search or a theorem has told the model a number."""
+        told = getattr(self._model, "_number_of_optima", None)
+        return told is not None and told() is not None
+
+    def _counted(self, by: str) -> OptimaCount:
+        """The number that the model's own method ``by`` gives. Where nothing
+        has looked for others there is the fit's own, if it is at one."""
+        if self.measure is None:
+            return OptimaCount(None, "not known", _NOT_A_FIT)
+        if self._changed:
+            return OptimaCount(None, "not known", _CHANGED)
+        if self.status == _AT_NONE:
+            return OptimaCount(
+                None,
+                "not known",
+                "the fit ended at none, as its search ran off",
+            )
+        counted = getattr(self._model, by, None)
+        count = OptimaCount(None, "not known", _NO_SEARCH)
+        if counted is not None:
+            count = counted()
+        at_one = self.status in (*PASSED_CHECKS, "local maximum")
+        looked = getattr(self._model, "_n_optima", None) is not None
+        if count.number is None and at_one and not looked:
+            return OptimaCount(1, "at least", f"the fit's own: {count.why}")
+        return count
 
     def count_optima(self) -> OptimaCount:
         """How many optima there are, and how sure that is.
@@ -399,26 +460,9 @@ side.
         ...     late, c=[2, 1, 0, 2, 0], tl=[2, 3, 3, 0, 3]
         ... )
         >>> print(model.solution.count_optima())
-        at least 1 found
+        at least 1 found, not known whether more
         """
-        if self.measure is None:
-            return OptimaCount(None, "not known", _NOT_A_FIT)
-        if self._changed:
-            return OptimaCount(None, "not known", _CHANGED)
-        if self.status == _AT_NONE:
-            return OptimaCount(
-                None,
-                "not known",
-                "the fit ended at none, as its search ran off",
-            )
-        counted = getattr(self._model, "_count_optima", None)
-        if counted is None:
-            return OptimaCount(
-                None,
-                "not known",
-                "no search for others is made for this model",
-            )
-        return counted()
+        return self._counted("_count_optima")
 
     def check(self) -> MaximumCheck:
         """Try to prove that the fit is the best there is, by an argument that
@@ -444,7 +488,9 @@ side.
         """
         return self._model.maximum_check()
 
-    def compare(self, at: "npt.ArrayLike | None" = None) -> "pd.DataFrame":
+    def compare(
+        self, at: "npt.ArrayLike | None" = None, Z: Any = None
+    ) -> "pd.DataFrame":
         """What each optimum that is known says of the life, side by side.
 
         Where a likelihood has more than one peak the fit is at the highest
@@ -455,6 +501,10 @@ side.
         ----------
         at : float or array_like, optional
             Ages at which to compare the survival, a row for each.
+        Z : array_like or pandas.DataFrame, optional
+            For a regression, the covariates to compare the lives at: one row.
+            Without them the table has the parameters and the likelihoods
+            alone.
 
         Returns
         -------
@@ -462,7 +512,9 @@ side.
             A column for each known optimum: ``"fit"`` first, then 2, 3 and so
             on, the highest first. A fit with one has one column. The rows are
 
-            - each parameter;
+            - each parameter (but for the one that an accelerated life model
+              gives through its covariates, as ``alpha`` of a
+              ``Weibull``, which has no value of its own);
             - ``log_likelihood``;
             - ``relative_likelihood``: how likely the data are there, as a
               share of that at the fit (1 for the fit, 0.5 for half as likely);
@@ -483,7 +535,7 @@ side.
             Where the fit is at no optimum of a likelihood, as one by another
             measure or whose search ran off; and for a model that has no such
             table yet. It is made for the fits of one distribution
-            (``Parametric``).
+            (``Parametric``) and for parametric regressions.
 
         Notes
         -----
@@ -511,28 +563,43 @@ side.
             why = _CHANGED
         elif self.status == _AT_NONE:
             why = (
-                "this fit ended at none: its likelihood has no finite maximum "
-                "that the search found"
+                f"this fit ended at none: its {_WHAT.get(measure, measure)} "
+                "has no finite maximum that the search found"
             )
         elif self.optima == []:
             why = "a count shows that these data give none"
-        elif measure != "likelihood":
+        elif measure != "likelihood" and not (
+            measure == "MPS" and self._model_knows()
+        ):
             why = f"this fit was made by another measure ({measure})"
         else:
             table = getattr(self._model, "_compare_optima", None)
             if table is not None:
-                return table(at)
+                return self._table(table, at, Z)
             raise NotAvailable(
                 f"{type(self._model).__name__} has no table of its optima "
                 "yet: solution.compare() is for the fits of one distribution, "
-                "such as Weibull.fit(x). solution.check() says what is proven "
+                "such as Weibull.fit(x), and for parametric regressions. "
+                "solution.check() says what is proven "
                 "of this fit."
             )
         raise NotAvailable(
-            "solution.compare() compares the optima of a likelihood, and "
+            "solution.compare() compares the optima of a likelihood, or of a "
+            "product of spacings where every one is looked for, and "
             f"{why}. For what the parameters say ask the model itself: "
-            "qf(0.1), mean(), sf(100)."
+            "qf(0.1), mean(), sf(100), of a regression with its Z."
         )
+
+    def _table(self, table: Any, at: Any, Z: Any) -> "pd.DataFrame":
+        """``table`` of the model, with the covariates where it takes them."""
+        if "Z" in signature(table).parameters:
+            return table(at, Z)
+        if Z is not None:
+            raise ValueError(
+                f"A {type(self._model).__name__} has no covariates: leave Z "
+                "out of solution.compare()."
+            )
+        return table(at)
 
     def __repr__(self) -> str:
         measure = self.measure
@@ -544,6 +611,9 @@ side.
         ]
         if self.exists is not None or self.status != _NO_LIKELIHOOD:
             exists = existence_in_words(self._model)
+            if exists == "yes, argued" and self._is_there_one():
+                # (the theorem of the count says that too)
+                exists = "yes, proven"
             lines.append(f"  Best answer exists : {exists}")
         if self.gap is not None:
             # (what every proof is within, but for the weights of a fit)
@@ -553,16 +623,21 @@ side.
         number, optima = self.n_optima, self.optima or []
         known = "not known"
         if number is not None:
-            known = self._model._optima_in_words()
+            known = f"{number} found, not known whether more"
+            if self._model_knows():
+                known = self._model._optima_in_words()
         elif self.status == _AT_NONE and not self._changed:
             known = "the fit ended at none"
         lines.append(f"  Optima             : {known}")
         if number is not None and len(optima) > 1:
-            share = float(np.exp(-optima[1].below_best))
+            below = optima[1].below_best
+            share = float(np.exp(-below))
             shown = f"{share:.2f}" if share >= 0.01 else f"{share:.1g}"
+            next_one = f"a relative likelihood of {shown}"
+            if measure == "MPS":
+                next_one = f"a log product of spacings {below:.2g} lower"
             lines.append(
-                f"The next has a relative likelihood of {shown}: compare() "
-                "sets them side by side."
+                f"The next has {next_one}: compare() sets them side by side."
             )
         return "\n".join(lines)
 
