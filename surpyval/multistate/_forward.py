@@ -578,6 +578,11 @@ class Plan:
     tails: list
     atoms: npt.NDArray
 
+    def size(self) -> int:
+        """The number of its nodes, those of the partial steps too."""
+        tails = sum(t.size for t in self.tails if t is not None)
+        return int(self.nodes.size + tails)
+
 
 def plan(
     cumhaz: Hazards,
@@ -755,19 +760,33 @@ def _simpson(
     k: int,
     masses: dict | None = None,
 ) -> tuple[npt.NDArray, npt.NDArray]:
-    """From :math:`P` at ``nodes[0]`` (``P0``): :math:`P` at every node
-    and the integral of :math:`P` from ``nodes[0]`` to each, by
-    Simpson's rule on each interval (its middle reached by the first
-    half of its step). ``masses`` are the matrices of the masses at the
-    nodes, taken after the interval ending there is integrated."""
+    """:func:`_accumulated` over the intervals of ``nodes``, from the
+    hazards."""
     a, b = nodes[:-1], nodes[1:]
     mid = 0.5 * (a + b)
     H = _checked(cumhaz, nodes)
     Hm = _checked(cumhaz, mid)
     first = _step(cumhaz, a, mid, H[:-1], Hm, frm, to, k)
     second = _step(cumhaz, mid, b, Hm, H[1:], frm, to, k)
-    P = np.empty((nodes.size, k, k))
-    area = np.zeros((nodes.size, k, k))
+    return _accumulated(nodes, P0, first, second, masses)
+
+
+def _accumulated(
+    nodes: npt.NDArray,
+    P0: npt.NDArray,
+    first: npt.NDArray,
+    second: npt.NDArray,
+    masses: dict | None = None,
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """From :math:`P` at ``nodes[0]`` (``P0``) and the steps over the halves
+    of each interval: :math:`P` at every node and the integral of :math:`P`
+    from ``nodes[0]`` to each, by Simpson's rule on each interval (its middle
+    reached by the first half of its step). ``masses`` are the matrices of
+    the masses at the nodes, taken after the interval ending there is
+    integrated. (Each matrix can be a stack of them.)"""
+    a, b = nodes[:-1], nodes[1:]
+    P = np.empty((nodes.size,) + P0.shape)
+    area = np.zeros((nodes.size,) + P0.shape)
     P[0] = P0
     for j in range(a.size):
         Pm = P[j] @ first[j]
@@ -808,4 +827,78 @@ def integrate(
             continue
         _, extra = _simpson(cumhaz, tail, P[j], frm, to, k)
         out[n] = area[j] + extra[-1]
+    return out
+
+
+def of_many(
+    together: Callable[[npt.NDArray, bool], npt.NDArray],
+    cumhazs: list,
+    grid: Plan,
+    frm: npt.NDArray,
+    to: npt.NDArray,
+    k: int,
+    integrals: bool = False,
+) -> npt.NDArray:
+    """``(len(cumhazs), len(times), K, K)``: :func:`evaluate` (or, for the
+    ``integrals``, :func:`integrate`) for each of the ``cumhazs``, smooth
+    hazards without a mass and none below 0, on one grid: their steps and
+    products taken together, from ``together(t, rate)``, the values that each
+    of them gives (``(len(cumhazs), len(t), n_transitions)``)."""
+    n = len(cumhazs)
+    out = np.empty((n, grid.times.size, k, k))
+    if grid.times.size == 0 or n == 0:
+        return out
+    top = int(grid.last.max()) + 1
+    pieces = [grid.nodes[:top]] + [t for t in grid.tails if t is not None]
+    a = np.concatenate([t[:-1] for t in pieces])
+    b = np.concatenate([t[1:] for t in pieces])
+    m = a.size
+    halves = np.empty((n, 2 * m, k, k))
+    if m:
+        mid = 0.5 * (a + b)
+        lo, hi = np.concatenate([a, mid]), np.concatenate([mid, b])
+        c1, c2 = gauss_points(lo, hi)
+        ends, points = np.concatenate([a, mid, b]), np.concatenate([c1, c2])
+        H, rate = together(ends, False), together(points, True)
+        if np.isnan(H).any() or np.isnan(rate).any():
+            # (refused as the first of them would be)
+            for c, one, its_rate in zip(cumhazs, H, rate):
+                refuse_undefined(one, c, ends)
+                refuse_undefined(its_rate, c, points)
+        h = H.shape[-1]
+        halves = _step_values(
+            np.tile(hi - lo, n),
+            rate[:, : 2 * m].reshape(-1, h),
+            rate[:, 2 * m :].reshape(-1, h),
+            H[:, : 2 * m].reshape(-1, h),
+            H[:, m:].reshape(-1, h),
+            frm,
+            to,
+            k,
+        ).reshape(n, 2 * m, k, k)
+    # (the intervals first, then the draws)
+    first = np.moveaxis(halves[:, :m], 1, 0)
+    second = np.moveaxis(halves[:, m:], 1, 0)
+    start = np.broadcast_to(np.eye(k), (n, k, k))
+    at = np.cumsum([0] + [t.size - 1 for t in pieces])
+    grid_steps = slice(at[0], at[1])
+    if integrals:
+        P, area = _accumulated(
+            pieces[0], start, first[grid_steps], second[grid_steps]
+        )
+    else:
+        both = first @ second
+        P = np.concatenate([start[None], _prefixes(both[grid_steps])])
+    tail = 0
+    for q, (j, nodes) in enumerate(zip(grid.last, grid.tails)):
+        if nodes is None:
+            out[:, q] = area[j] if integrals else P[j]
+            continue
+        tail += 1
+        own = slice(at[tail], at[tail + 1])
+        if integrals:
+            _, extra = _accumulated(nodes, P[j], first[own], second[own])
+            out[:, q] = area[j] + extra[-1]
+        else:
+            out[:, q] = P[j] @ _chain(both[own])
     return out

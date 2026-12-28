@@ -19,6 +19,7 @@ from surpyval.multistate._base import (
     time_fraction_bounds,
 )
 from surpyval.multistate._data import SpellData, check_spells
+from surpyval.multistate._draws import Together
 from surpyval.multistate._entry import multistate_data, other_name
 from surpyval.multistate._hazards import TransitionHazards
 from surpyval.multistate._jumps import BEFORE_ZERO, Jumps
@@ -1618,6 +1619,34 @@ class _ParametricMultiStateBase(TransitionParameterBounds, SerialisableMixin):
                 occ, los = sol.at(u)
             out[n] = occ if what == "P" else los
         return out
+
+    def _matrices_of(
+        self,
+        draws: list,
+        z: npt.NDArray,
+        s: float,
+        uniq: npt.NDArray,
+        what: str,
+    ) -> npt.NDArray:
+        """:meth:`_matrices` for the models of each of the ``draws``,
+        ``(len(draws), len(uniq), K, K)``: on the clock going forward in one
+        go, where no hazard has a mass of its own or can be below 0."""
+        if self.clock == "forward" and not _tvc.is_path(z):
+            hazards = [self._cumhaz(models, z) for models in draws]
+            if all(c.jumps is None and not c.signed for c in hazards):
+                tm = self.transitions
+                return _forward.of_many(
+                    Together(draws, z, self._Hf),
+                    hazards,
+                    self._grid(z, s, uniq),
+                    tm.from_index(),
+                    tm.to_index(),
+                    tm.n_states,
+                    integrals=what != "P",
+                )
+        return np.stack(
+            [self._matrices(models, z, s, uniq, what) for models in draws]
+        )
 
     def _semi_model(self, models: list, z: npt.NDArray) -> Any:
         tm = self.transitions

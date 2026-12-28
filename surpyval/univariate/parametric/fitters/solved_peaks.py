@@ -119,7 +119,8 @@ class Found(NamedTuple):
     (``ended``), and ``why`` not. Whether a best answer is shown to exist
     (``exists``): where it is not there is none in ``best``, and the ``gap`` is
     that above the best ``limit``. The ``work``, in pieces times rows, the
-    ``looks``, the pieces, and the ``rounds``."""
+    ``looks``, the pieces, and the ``rounds``. Peaks that are lower than the
+    best (``lower``) are given where the method shows them on its way."""
 
     best: "list[Peak]"
     gap: float
@@ -130,6 +131,7 @@ class Found(NamedTuple):
     work: int
     looks: int
     rounds: int
+    lower: "tuple[Peak, ...]" = ()
 
 
 def solvable(dist: Any, data: Any) -> "Curve | None":

@@ -391,6 +391,12 @@ def _loc_range(fam: Any, x: Any, T: Any) -> tuple[float, float]:
     return lo, hi
 
 
+#: The most iterations of the polish of :func:`_mle`. Where the likelihood's
+#: own rounding is more than its ``fatol`` (huge counts, or next to no spread)
+#: it never stops by itself, and moves no further than that rounding.
+_MOST_ITERATIONS = 500
+
+
 def _mle(
     fam: Any, x: Any, T: Any, check: bool = False
 ) -> tuple[float, float, float, bool]:
@@ -432,7 +438,11 @@ def _mle(
         x0=res.x,
         method="Nelder-Mead",
         bounds=bounds,
-        options={"xatol": 1e-10, "fatol": 1e-13, "maxiter": 5000},
+        options={
+            "xatol": 1e-10,
+            "fatol": 1e-13,
+            "maxiter": _MOST_ITERATIONS,
+        },
     )
     if polish.fun < res.fun:
         res = polish

@@ -80,6 +80,7 @@ from .cox_firth import FIRTH_ADVICE
 from .cox_likelihood import (  # noqa: F401
     _DIRECT_ETA,
     _KEPT,
+    BaselineTimes,
     CoxLikelihoodMixin,
     _combine_generators,
     at_risk_beta_Z,
@@ -1067,6 +1068,7 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         Z: npt.NDArray,
         tl: npt.NDArray | None = None,
         tie_method: str = "breslow",
+        times: BaselineTimes | None = None,
     ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray, npt.NDArray]:
         # Baseline hazard increments at each distinct time -- the hazard of
         # a unit whose covariates are 0 in the ``Z`` given; ``fit`` passes
@@ -1097,17 +1099,18 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         # risk set with a death, the sums are taken in logs instead
         # (:func:`log_baseline_sums`): ``exp`` overflowed, with numpy's
         # RuntimeWarning, and the increments were 0 (#760).
+        #
+        # ``times`` is what these rows' times give, for a caller that asks
+        # at many coefficients.
 
-        unique_x = np.unique(x)
+        if times is None:
+            times = BaselineTimes(x, c, n, tl)
         if tl is None:
             tl = np.full(x.shape[0], -np.inf)
+        unique_x, d = times.x, times.d
 
         with np.errstate(over="ignore", invalid="ignore"):
             eta = np.asarray(Z, dtype=float) @ np.asarray(beta, dtype=float)
-
-        event = c == 0
-        d = np.zeros_like(unique_x)
-        np.add.at(d, np.searchsorted(unique_x, x[event]), n[event])
 
         if not np.all(np.abs(eta) <= _DIRECT_ETA):
             return self._log_baseline(
@@ -1115,18 +1118,14 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
             )
         w = n * np.exp(eta)
 
-        r_exit = np.zeros_like(unique_x)
-        np.add.at(r_exit, np.searchsorted(unique_x, x), w)
-        r_exit = r_exit[::-1].cumsum()[::-1]
+        r_exit = times.sum(times.exit, w)[::-1].cumsum()[::-1]
 
         # Bucket each row at the largest event time <= its entry time; the
         # suffix sum then gives, at each tau_i, the weight not yet entered.
-        k = np.searchsorted(unique_x, tl, side="right") - 1
-        entered_late = k >= 0
-        r_pre = np.zeros_like(unique_x)
-        np.add.at(r_pre, k[entered_late], w[entered_late])
-        r_pre = r_pre[::-1].cumsum()[::-1]
-        r = r_exit - r_pre
+        r = r_exit
+        if times.late.size:
+            r_pre = times.sum(times.entry, w[times.late])
+            r = r_exit - r_pre[::-1].cumsum()[::-1]
         if np.any((d > 0) & ~(r > _KEPT * r_exit)):
             return self._log_baseline(
                 x, c, n, eta, tl, tie_method, unique_x, d
@@ -1135,12 +1134,10 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         with np.errstate(divide="ignore", invalid="ignore"):
             h0 = d / r
         if str(tie_method).lower() == "efron":
-            r_tied = np.zeros_like(unique_x)
-            np.add.at(r_tied, np.searchsorted(unique_x, x[event]), w[event])
-            for t in np.flatnonzero(d > 1):
-                m = int(round(float(d[t])))
-                steps = r[t] - (np.arange(m) / m) * r_tied[t]
-                h0[t] = np.sum(1.0 / steps)
+            if np.any(d > 1):
+                r_tied = times.sum(times.died, w[times.event])
+                for at, sums in times.efron(r, r_tied):
+                    h0[at] = sums
         return unique_x, r, d, h0
 
     @staticmethod
