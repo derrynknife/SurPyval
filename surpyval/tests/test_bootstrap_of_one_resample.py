@@ -120,7 +120,17 @@ def test_a_single_unit_has_one_resample():
     curve = sp.KaplanMeier.fit([5.0])
     cb, said = _said(curve.cb, 5.0, method="bootstrap", **HOW)
     assert np.isnan(cb).all()
-    assert "the data allow no other resample" in str(said[0])
+    assert "every resample drew the same units" in str(said[0])
+    assert "More units would give" in str(said[0])
+
+
+def test_by_chance_a_larger_n_boot_is_named():
+    model = sp.Weibull.fit(TWO)
+    cb, said = _said(
+        model.param_cb, "beta", method="bootstrap", n_boot=8, random_state=1
+    )
+    assert np.isnan(cb).all()
+    assert "More units, or a larger n_boot, would give" in str(said[0])
 
 
 @pytest.mark.parametrize("fitter", ["BuckleyJames", "RankAFT"])

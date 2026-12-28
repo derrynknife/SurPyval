@@ -423,7 +423,7 @@ class Refits:
         if not self.of_one:
             return False
         left_out = self.failed + self.no_estimate
-        why = "the data allow no other resample"
+        why = "every resample drew the same units"
         if left_out:
             why = (
                 f"the other {left_out} of the {self.n_boot} resamples could "
@@ -433,6 +433,10 @@ class Refits:
         use = _AS_ROUGH.sub("", advice).strip(" ;.")
         use = use.replace("compare them with", "use")
         use = use[:1].upper() + use[1:] + ". " if use else ""
+        # (of a handful of resamples all can be the same by chance)
+        more = "More units"
+        if self.n_boot < 20:
+            more += ", or a larger n_boot,"
         nan = {
             "bounds": "the bounds are nan",
             "interval": "the interval is nan",
@@ -442,7 +446,7 @@ class Refits:
                 "The bootstrap says nothing of the uncertainty here, and "
                 f"{nan}: all {self.of_one} refits that could be used "
                 "are of one and the same resample, and so are the same fit "
-                f"({why}). {use}More units would give resamples that differ.",
+                f"({why}). {use}{more} would give resamples that differ.",
                 n_boot=self.n_boot,
                 no_maximum=self.no_maximum,
                 no_estimate=self.no_estimate,
