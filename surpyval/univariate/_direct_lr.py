@@ -1361,186 +1361,256 @@ def for_model(model: Any, neg_ll: Callable[[Array], float]) -> Any:
     )
 
 
-def for_regression(search: Any) -> Any:
-    """The bounds of a fitted regression, or ``None`` where they are the
-    searches'. ``search`` is its ``RegressionLikelihoodRatio``, whose
-    parameters, centred covariates and likelihood they are of."""
+class _Regression(NamedTuple):
+    """What the bounds of a fitted regression are read from: the ``model``,
+    its law's ``family``, its search's ``params``, the names of those
+    ``held``, and the places of the others beside the law's own (``kept``,
+    with the held ones that have a part in the likelihood)."""
+
+    model: Any
+    family: str
+    params: Array
+    held: set[str]
+    kept: list[int]
+
+    @property
+    def names(self) -> list[str]:
+        return list(self.model.parameter_names)
+
+    @property
+    def one_shape(self) -> tuple[float | None, float]:
+        return _ONE_SHAPE.get(self.family, (None, 0.0))
+
+    @property
+    def by_shape(self) -> bool:
+        """Whether the law's second parameter is ``b``, and not one over it."""
+        return self.family in ("Weibull_", "LogLogistic_")
+
+    def b_of(self, params: Array) -> float:
+        b = self.one_shape[0]
+        if b is not None:
+            return b
+        return float(params[1] if self.by_shape else 1.0 / params[1])
+
+    def written(self, theta: Array) -> Array:
+        """The parameters with the ``b`` of ``theta``."""
+        out = self.params.copy()
+        if self.one_shape[0] is None:
+            out[1] = theta[0] if self.by_shape else 1.0 / theta[0]
+        return out
+
+
+class _Lines(NamedTuple):
+    """How a regression is linear in ``(b, a, g)``: what ``_direct`` asks."""
+
+    rows_at: Callable[[Array], tuple[Array, Array]]
+    #: Those of the location, by name
+    parameters: dict[str, _Parameter]
+    theta_of: Callable[[Array], Array]
+    params_of: Callable[[Array], Array]
+
+
+def _regression(search: Any) -> _Regression | None:
+    """The regression of ``search``, ``None`` for one with a penalty or a law
+    that is not of the page."""
+    from surpyval.univariate.regression.kinds import ACCELERATED_LIFE
+
+    model, family = search.fitted, family_of(search.dist)
+    known = family in _LAWS or family in _ONE_SHAPE
+    if not known or getattr(model, "penalty", None) is not None:
+        return None
+    names, k = list(model.parameter_names), model.k_dist
+    params = np.asarray(search.params, dtype=float)
+    held = {names[i] for i in search._user_fixed_idx()}
+    # (a coefficient held at 0, as one that the data cannot tell is, has no
+    # part in anything)
+    idle = {names[i] for i in range(k, len(names)) if params[i] == 0} & held
+    if model.kind == ACCELERATED_LIFE:
+        idle = {model.life_parameter}
+    kept = [i for i in range(k, len(names)) if names[i] not in idle]
+    return _Regression(model, family, params, held - idle, kept)
+
+
+def _life_lines(of: _Regression) -> _Lines | None:
+    """Those of an accelerated life, ``None`` for a life model that is not
+    linear on the law's scale, or is the user's own."""
+    model, names = of.model.model.life_model, of.names
+    form, less = model._linear_form(), of.one_shape[1]
+    if form is None or form.of_log != _law_of(of.family)[1]:
+        return None
+    if len(of.kept) != len(names) - of.model.k_dist:
+        return None
+    if not type(model).__module__.startswith("surpyval."):
+        return None
+    order = [names.index(name) for name in (form.constant,)] + [
+        names.index(name) for name, _ in form.terms
+    ]
+    if sorted(order) != of.kept:
+        return None
+    signs = form.signs or (1,) * len(order)
+    first = form.constant in getattr(model, "log_scale_parameters", ())
+    size = len(order)
+
+    def rows_at(Z: Array) -> tuple[Array, Array]:
+        columns = [np.ones(len(Z))]
+        for j, (sign, (_, how)) in enumerate(zip(signs[1:], form.terms)):
+            z = Z[:, j]
+            if how != "as it is":
+                z = np.log(z) if how == "log" else 1.0 / z
+            columns.append(sign * z)
+        add = np.full(len(Z), less)
+        if form.power:
+            add = add + form.power * np.log(Z[:, 0])
+        return np.column_stack(columns), add
+
+    def theta_of(params: Array) -> Array:
+        u = params[order]
+        u[0] = signs[0] * (np.log(u[0]) if first else u[0])
+        return np.concatenate([[1.0], -u]) * of.b_of(params)
+
+    def params_of(theta: Array) -> Array:
+        out, u = of.written(theta), -theta[1:] / theta[0]
+        u[0] *= signs[0]
+        out[order] = np.concatenate([[np.exp(u[0]) if first else u[0]], u[1:]])
+        return out
+
+    constant = _Parameter("time", _unit(0, size, float(signs[0])), first)
+    parameters = {form.constant: constant}
+    for j, (name, _) in enumerate(form.terms, 1):
+        parameters[name] = _Parameter("time", _unit(j, size))
+    return _Lines(rows_at, parameters, theta_of, params_of)
+
+
+class _Acts(NamedTuple):
+    """How covariates act: on the location (``accelerated``), so that ``g`` is
+    ``b`` times the coefficients, or on the standard value, ``sign`` times
+    them; and the column of each of the coefficients kept."""
+
+    accelerated: bool
+    sign: float
+    columns: list[int]
+
+
+def _acts(of: _Regression) -> _Acts | None:
+    """How the covariates of a regression act, ``None`` where the standard
+    value is not linear in ``(b, a, g)``."""
     from surpyval.univariate.regression.kinds import (
         ACCELERATED_FAILURE_TIME,
-        ACCELERATED_LIFE,
         DISTRIBUTIONAL,
         PROPORTIONAL_HAZARD,
         PROPORTIONAL_ODDS,
     )
 
-    model, dist, data = search.fitted, search.dist, search.surv_data
-    if getattr(dist, "latency", None) is not None:
+    model, family = of.model, of.family
+    columns = [i - model.k_dist for i in of.kept]
+    logged = _law_of(family)[1]
+    if model.kind == ACCELERATED_FAILURE_TIME and logged:
+        return _Acts(True, 1.0, columns)
+    if model.kind == DISTRIBUTIONAL:
+        # (covariates on the place alone: b g is then linear in them)
+        at, *others = model.model._require_positions()
+        link = "log" if of.by_shape or family in _ONE_SHAPE else "identity"
+        if model.model.links[0] != link or any(len(v) for v in others):
+            return None
+        return _Acts(True, 1.0, [int(at[j]) for j in columns])
+    if model.kind == PROPORTIONAL_HAZARD and (
+        family in ("Weibull_", "Gumbel_") or family in _ONE_SHAPE
+    ):
+        return _Acts(False, 1.0, columns)
+    # (the log odds of failure are b times the age or its log, and less by the
+    # covariates' line, which multiplies the odds of survival)
+    if model.kind == PROPORTIONAL_ODDS and family in (
+        "LogLogistic_",
+        "Logistic_",
+    ):
+        return _Acts(False, -1.0, columns)
+    return None
+
+
+def _covariate_lines(of: _Regression, center: Any) -> _Lines | None:
+    """Those of a regression on covariates, whose search has its own at
+    ``center``."""
+    names, kept, how = of.names, of.kept, _acts(of)
+    if how is None:
+        return None
+    accelerated, sign, columns = how
+    if getattr(of.model.model, "phi_bounds", None) is not None:
+        limits = of.model._parameter_bounds()[of.model.k_dist :]
+        if any(v is not None for pair in limits for v in pair):
+            return None
+    # (its value is at covariates of 0, and the search's not)
+    if names[0] in of.held and center is not None and np.any(center):
+        return None
+    size, less = 1 + len(kept), of.one_shape[1]
+    # (whether the first parameter is the scale of a law of the log, or one
+    # over it)
+    rate = of.family == "Exponential_"
+    scale = of.by_shape or of.family in _ONE_SHAPE
+
+    def rows_at(Z: Array) -> tuple[Array, Array]:
+        return (
+            np.column_stack([np.ones(len(Z)), Z[:, columns]]),
+            np.full(len(Z), less),
+        )
+
+    def theta_of(params: Array) -> Array:
+        b = of.b_of(params)
+        at = np.log(params[0]) if scale else params[0]
+        at = -at if rate else at
+        g = params[kept] * (b if accelerated else sign)
+        return np.concatenate([[b, -b * at], g])
+
+    def params_of(theta: Array) -> Array:
+        out, at = of.written(theta), -theta[1] / theta[0]
+        at = -at if rate else at
+        out[0] = np.exp(at) if scale else at
+        out[kept] = theta[2:] / (theta[0] if accelerated else sign)
+        return out
+
+    first = _Parameter("time", _unit(0, size, -1.0 if rate else 1.0), scale)
+    parameters = {names[0]: first}
+    for j, i in enumerate(kept, 1):
+        parameters[names[i]] = (
+            _Parameter("time", _unit(j, size, -1.0))
+            if accelerated
+            else _Parameter("rate", _unit(j, size, sign))
+        )
+    return _Lines(rows_at, parameters, theta_of, params_of)
+
+
+def for_regression(search: Any) -> Any:
+    """The bounds of a fitted regression, or ``None`` where they are the
+    searches'. ``search`` is its ``RegressionLikelihoodRatio``, whose
+    parameters, centred covariates and likelihood they are of."""
+    from surpyval.univariate.regression.kinds import ACCELERATED_LIFE
+
+    if getattr(search.dist, "latency", None) is not None:
         from surpyval.univariate._direct_zeros import zeros_of_regression
 
         return zeros_of_regression(search)
-    family = family_of(dist)
-    known = family in _LAWS or family in _ONE_SHAPE
-    if not known or getattr(model, "penalty", None) is not None:
+    of = _regression(search)
+    if of is None:
         return None
-    _, logged = _law_of(family)
-    names, k = list(model.parameter_names), model.k_dist
-    params = np.asarray(search.params, dtype=float)
-    life = model.kind == ACCELERATED_LIFE
-    held = {names[i] for i in search._user_fixed_idx()}
-    # (a coefficient held at 0, as one that the data cannot tell is, has no
-    # part in anything)
-    idle = {names[i] for i in range(k, len(names)) if params[i] == 0} & held
-    if life:
-        idle = {model.life_parameter}
-    held -= idle
-    one_shape, less = _ONE_SHAPE.get(family, (None, 0.0))
-    shape = family in ("Weibull_", "LogLogistic_")
-    # (whether the first parameter is the scale of a law of the log, or one
-    # over it)
-    scale, rate = shape or family == "Rayleigh_", family == "Exponential_"
-    kept = [i for i in range(k, len(names)) if names[i] not in idle]
-    size = 1 + len(kept)
-    parameters = {}
-    if one_shape is None:
-        parameters[names[1]] = _Parameter("shape" if shape else "scale")
-
-    def b_of(params: Array) -> float:
-        if one_shape is not None:
-            return one_shape
-        return float(params[1] if shape else 1.0 / params[1])
-
-    def written(theta: Array) -> Array:
-        out = params.copy()
-        if one_shape is None:
-            out[1] = theta[0] if shape else 1.0 / theta[0]
-        return out
-
-    if life:
-        form = model.model.life_model._linear_form()
-        if (
-            form is None
-            or form.of_log != logged
-            or len(kept) != len(names) - k
-        ):
-            return None
-        if not type(model.model.life_model).__module__.startswith("surpyval."):
-            return None
-        order = [names.index(name) for name in (form.constant,)] + [
-            names.index(name) for name, _ in form.terms
-        ]
-        if sorted(order) != kept:
-            return None
-        signs = form.signs or (1,) * len(order)
-        first = form.constant in getattr(
-            model.model.life_model, "log_scale_parameters", ()
-        )
-        size = len(order)
-
-        def rows_at(Z: Array) -> tuple[Array, Array]:
-            columns = [np.ones(len(Z))]
-            for j, (sign, (_, how)) in enumerate(zip(signs[1:], form.terms)):
-                z = Z[:, j]
-                if how != "as it is":
-                    z = np.log(z) if how == "log" else 1.0 / z
-                columns.append(sign * z)
-            add = np.full(len(Z), less)
-            if form.power:
-                add = add + form.power * np.log(Z[:, 0])
-            return np.column_stack(columns), add
-
-        def theta_of(params: Array) -> Array:
-            u = params[order]
-            u[0] = signs[0] * (np.log(u[0]) if first else u[0])
-            return np.concatenate([[1.0], -u]) * b_of(params)
-
-        def params_of(theta: Array) -> Array:
-            out, u = written(theta), -theta[1:] / theta[0]
-            u[0] *= signs[0]
-            out[order] = np.concatenate(
-                [[np.exp(u[0]) if first else u[0]], u[1:]]
-            )
-            return out
-
-        parameters[form.constant] = _Parameter(
-            "time", _unit(0, size, float(signs[0])), first
-        )
-        for j, (name, _) in enumerate(form.terms, 1):
-            parameters[name] = _Parameter("time", _unit(j, size))
+    if of.model.kind == ACCELERATED_LIFE:
+        lines = _life_lines(of)
     else:
-        columns = [i - k for i in kept]
-        accelerated = model.kind == ACCELERATED_FAILURE_TIME and logged
-        if model.kind == DISTRIBUTIONAL:
-            # (covariates on the place alone: b g is then linear in them)
-            at, *others = model.model._require_positions()
-            link = "log" if scale or rate else "identity"
-            accelerated = model.model.links[0] == link
-            if any(len(each) for each in others):
-                return None
-            columns = [int(at[j]) for j in columns]
-        hazards = model.kind == PROPORTIONAL_HAZARD and (
-            family in ("Weibull_", "Gumbel_") or family in _ONE_SHAPE
-        )
-        # (the log odds of failure are b times the age or its log, and less
-        # by the covariates' line, which multiplies the odds of survival)
-        odds = model.kind == PROPORTIONAL_ODDS and family in (
-            "LogLogistic_",
-            "Logistic_",
-        )
-        if not (accelerated or hazards or odds):
-            return None
-        sign = -1.0 if odds else 1.0
-        if getattr(model.model, "phi_bounds", None) is not None:
-            limits = model._parameter_bounds()[k:]
-            if any(v is not None for pair in limits for v in pair):
-                return None
-        # (its value is at covariates of 0, and the search's not)
-        if names[0] in held and search.center is not None:
-            if np.any(search.center):
-                return None
-
-        def rows_at(Z: Array) -> tuple[Array, Array]:
-            return (
-                np.column_stack([np.ones(len(Z)), Z[:, columns]]),
-                np.full(len(Z), less),
-            )
-
-        def theta_of(params: Array) -> Array:
-            b = b_of(params)
-            at = np.log(params[0]) if scale or rate else params[0]
-            at = -at if rate else at
-            g = params[kept] * (b if accelerated else sign)
-            return np.concatenate([[b, -b * at], g])
-
-        def params_of(theta: Array) -> Array:
-            out, at = written(theta), -theta[1] / theta[0]
-            at = -at if rate else at
-            out[0] = np.exp(at) if scale or rate else at
-            out[kept] = theta[2:] / (theta[0] if accelerated else sign)
-            return out
-
-        parameters[names[0]] = _Parameter(
-            "time", _unit(0, size, -1.0 if rate else 1.0), scale or rate
-        )
-        for j, i in enumerate(kept, 1):
-            parameters[names[i]] = (
-                _Parameter("time", _unit(j, size, -1.0))
-                if accelerated
-                else _Parameter("rate", _unit(j, size, sign))
-            )
+        lines = _covariate_lines(of, search.center)
+    if lines is None:
+        return None
+    names, b, parameters = of.names, of.one_shape[0], dict(lines.parameters)
+    if b is None:
+        parameters[names[1]] = _Parameter("shape" if of.by_shape else "scale")
+    held = [(parameters[v], of.params[names.index(v)]) for v in of.held]
     return _direct(
-        dist,
-        data,
-        params,
+        search.dist,
+        search.surv_data,
+        of.params,
         search.neg_ll,
-        rows_at,
+        lines.rows_at,
         parameters,
-        theta_of,
-        params_of,
-        space=_space(
-            1 + size,
-            [(parameters[name], params[names.index(name)]) for name in held],
-            one_shape,
-        ),
+        lines.theta_of,
+        lines.params_of,
+        space=_space(1 + len(lines.parameters), held, b),
     )
 
 
