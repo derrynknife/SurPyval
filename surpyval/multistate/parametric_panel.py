@@ -973,11 +973,12 @@ class _PanelFit:
             if work.spent() and ends and joint.maximum in PASSED_CHECKS:
                 # (on its way to a peak, where the checks can pass before it
                 # is there: it goes on to its end, and only one that may run
-                # off is stopped)
-                with collecting_warnings() as said:
+                # off is stopped. One that cannot go on stays where it is)
+                with suppress(*_NOT_MADE), collecting_warnings() as more:
                     joint = cls._search(
                         pdata, fitters, clock, joint.models, max_moves, alone
                     )
+                    said = more
             found.append((joint, said))
 
         start = alone if alone and not cls._regression else rates()

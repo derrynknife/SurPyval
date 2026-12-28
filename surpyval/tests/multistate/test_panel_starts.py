@@ -2,6 +2,7 @@
 and which of two answers with the states' names exchanged is given."""
 
 import warnings
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -265,8 +266,6 @@ def test_a_higher_end_that_ran_off_is_passed_over_and_told(monkeypatch):
 
 def test_nor_is_one_with_a_distribution_for_each_move(monkeypatch):
     """The second search is the higher one, and says that it ran off."""
-    from dataclasses import replace
-
     x, s, i = _visits(3, 15, (0.6, 0.4, 0.0))
     keep = s != "dead"
     data = dict(x=x[keep], s=s[keep], i=i[keep], transitions=MOVES[::2])
@@ -401,8 +400,6 @@ def test_a_second_search_only_after_a_doubt(monkeypatch):
     x, s, i = _visits(3, 15, (0.6, 0.4, 0.0))
     keep = s != "dead"
     data = dict(x=x[keep], s=s[keep], i=i[keep], transitions=MOVES[::2])
-    from dataclasses import replace
-
     search = ParametricPanelMultiState._search.__func__
     for said, searches in (("not proven", 1), ("unverified", 2)):
         found = []
@@ -418,3 +415,27 @@ def test_a_second_search_only_after_a_doubt(monkeypatch):
             )
             ParametricPanelMultiState.fit(**data, dist=LogNormal)
         assert len(found) == searches
+
+
+@pytest.mark.parametrize("moves", [MOVES[::2], MOVES])
+def test_a_fit_that_cannot_go_on_is_the_one_found(moves, monkeypatch):
+    """As if the work were spent at once, and the search that goes on from an
+    end that passed the checks could not be made: the end is the fit."""
+    x, s, i = _visits(3, 15, (0.6, 0.4, 0.0))
+    keep = s != "dead"
+    data = dict(x=x[keep], s=s[keep], i=i[keep], transitions=moves)
+    search, failed = ParametricPanelMultiState._search.__func__, []
+
+    def spent(cls, *args):
+        if len(args) < 7:
+            failed.append(args)
+            raise ValueError("no such search")
+        joint = search(cls, *args)
+        args[-1].most = 0
+        return replace(joint, maximum="not proven")
+
+    monkeypatch.setattr(
+        ParametricPanelMultiState, "_search", classmethod(spent)
+    )
+    model = ParametricPanelMultiState.fit(**data, dist=LogNormal)
+    assert failed and model.maximum == "not proven"
