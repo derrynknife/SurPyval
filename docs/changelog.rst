@@ -419,13 +419,15 @@ v0.37 (unreleased)
   slope of 0 or an enormous one, where one unit entered long after the others had failed;
   and a ``Gompertz`` with late entry could have ``nan`` slopes at ordinary parameters. Both
   are right now. Each unit's chance to reach its window is looked at first, so that such
-  models can take up to about half as long again to sample (#2393, #2394). An
+  models can take a few seconds more to compile, and up to about half as long again to
+  sample (#2393, #2394). An
   ``InverseGaussian`` with interval or left-censored rows and truncation can take minutes
   and more than 10 GB to compile with PyMC 5, as before; PyMC 6 takes about a minute and
   1 GB.
-- **PyMC models of a** ``GeneralizedGamma`` **compile in seconds** where they took minutes,
-  and sample several times faster; models of a ``Gamma`` or an ``InverseGaussian`` with
-  truncated data compile and sample faster too.
+- **PyMC models of a** ``GeneralizedGamma`` **are many times faster.** With 200 lives, some
+  still running, one compiles in about 15 seconds, where it took nearly 3 minutes, and
+  samples in 8, where it took over 2 minutes (PyMC 6). Models of a ``Gamma`` or an
+  ``InverseGaussian`` with truncated data compile and sample faster too.
 - ``surpyval.pymc``: the likelihood of a ``Gamma`` or ``GeneralizedGamma`` row far in a
   tail, where the probability rounds to 0, was ``-inf`` or ``nan`` with ``nan`` slopes, and
   is now right (#2399).
