@@ -142,6 +142,34 @@ def closed_form_results(
     }
 
 
+def at_an_end_results(
+    dist: Any, data: SurpyvalData, params: npt.NDArray
+) -> Any:
+    """The results of a fit whose answer ``params`` is an end of the range
+    of a parameter, under which the data are certain: the highest any
+    likelihood of counts can be, a log-likelihood of 0. A likelihood that
+    rises to an end has no curvature there to give a variance, so that is
+    ``nan``, as is every Wald bound."""
+    params = onp.atleast_1d(onp.asarray(params, dtype=float))
+    none = onp.full((params.size, params.size), onp.nan)
+    neg_ll = float(_neg_ll_at(dist, data, params))
+    return {
+        "params": params,
+        "gamma": 0.0,
+        "f0": 0.0,
+        "lfp_p": 1.0,
+        "_neg_ll": neg_ll,
+        "log_likelihood": -neg_ll,
+        "_covariance": none,
+        "hess_inv": none,
+        "res": None,
+        "optimizer": "closed-form",
+        "maximum_gap": 0.0,
+        # (no law, of the family or not, is above it)
+        "_proven": True,
+    }
+
+
 def entry_times(data: SurpyvalData) -> npt.NDArray:
     """Left-truncation times with non-finite entries replaced by 0.
 
@@ -182,6 +210,7 @@ def weighted_mean_and_std(
 
 
 __all__ = [
+    "at_an_end_results",
     "closed_form_results",
     "entry_times",
     "is_uncensored_and_untruncated",

@@ -1231,13 +1231,15 @@ class FrailtyFitter(FitterRepr):
         theta = nat[-1]
 
         H0 = self.dist.Hf(x, *dist_params)
-        h0 = self.dist.hf(x, *dist_params)
         line = xp.dot(eta_Z, beta) if n_beta else np.zeros_like(x)
         eta = xp.exp(line)
 
+        # (the hazard of the failures alone: that of a unit still running at
+        # 0 can be infinite, and nothing reads it)
         event = c == 0
+        h0 = self.dist.hf(x[event], *dist_params)
         log_eta = log_multiplier(eta, line, xp)
-        ll = xp.sum(w[event] * (xp.log(h0[event]) + log_eta[event]))
+        ll = xp.sum(w[event] * (xp.log(h0) + log_eta[event]))
 
         n_groups = inv.max() + 1
         D = np.bincount(inv, weights=w * event, minlength=n_groups)

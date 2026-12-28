@@ -83,6 +83,7 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.numeric import solve_bracketed
 from surpyval.utils.rng import as_generator
 from surpyval.utils.rows_as_read import known_to_have_failed
+from surpyval.utils.silent_rows import telling
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.weights import as_weighted
@@ -130,9 +131,11 @@ from ._log_age import name_of_ours
 from ._no_maximum import (
     COVARIATES,
     LIFE,
+    SEARCHED_TWICE,
     Answer,
     baseline_start,
     one_look_start,
+    own_search,
     refusal_wanted,
     refuse_level,
     refuse_no_maximum,
@@ -251,9 +254,12 @@ def make_objective(
 
     A ``functools.partial`` of a module-level function rather than a
     closure, so the accelerated life model, which keeps it as ``fun``,
-    pickles (#573).
+    pickles (#573). The rows that say nothing about the life are left out
+    (``utils.silent_rows``).
     """
-    return functools.partial(_objective, fitter, data, inv_trans, const)
+    return functools.partial(
+        _objective, fitter, telling(data, fitter), inv_trans, const
+    )
 
 
 def _objective(
@@ -1322,7 +1328,9 @@ def prepare_regression_fit(
             # (a family that is not checked starts as its baseline fits,
             # but for a baseline held where its own fit has it free)
             wanted = refuse and not (kind is None and free)
-            ps = baseline_start(fitter.dist, data, wanted, fixed).params
+            base = baseline_start(fitter.dist, data, wanted, fixed)
+        ps = base.params
+        data._guessed = getattr(base, "_guessed", False)
         if callable(phi_init):
             init_phi = phi_init(Z_data)
         else:
@@ -2646,6 +2654,7 @@ def prove_verdict(
     if verdict.reason == _LEVEL:
         # (one of many with the highest likelihood there is)
         return verdict
+    data = telling(data, fitter)
     if verdict.maximum in PASSED_CHECKS and estimates_only_active():
         return verdict
     transform, natural = maps
@@ -3979,6 +3988,107 @@ def _from_another(
     return verdict, start
 
 
+#: How far a baseline has run off, in the logs of its parameters (the log of
+#: the odds of one below 1), where a search from a guess and one from its
+#: limit are told apart: three decades.
+_THREE_DECADES = 7.0
+#: How near two run-offs end to be taken for one, in the log-likelihood.
+_SAME_HEIGHT = 1e-4
+
+
+def _from_its_own(
+    searched: Callable,
+    second: npt.NDArray,
+    logs: Callable[[npt.NDArray], npt.NDArray],
+    verdict: SearchVerdict,
+    start: npt.NDArray,
+) -> "tuple[SearchVerdict, npt.NDArray]":
+    """``(verdict, start)`` of a fit searched from ``second`` too, where the
+    search of its baseline alone stopped (``logs`` gives the baseline's
+    parameters so): the more likely of the two, with what was said of it.
+    Where that had run off, or the first search did, and the baseline is
+    still about as far off, nothing on the way tells a peak from the limit.
+    Of an answer from there no peak is said then: it runs off if either
+    search saw that, else it is unverified. The first is said to run off only
+    where the second did so, at the same height (``_SAME_HEIGHT``)."""
+    other = searched(second)
+    guess = logs(start)
+
+    def off(found: SearchVerdict, to: npt.NDArray) -> bool:
+        # whether it is at least about as far from the guess as ``to``
+        way = logs(to) - guess
+        gone = logs(np.asarray(found.res.x)) - guess
+        far = gone * np.sign(way) > 0.5 * np.abs(way)
+        return bool(np.any((np.abs(way) > _THREE_DECADES) & far))
+
+    def as_seen(best: SearchVerdict, by: SearchVerdict) -> SearchVerdict:
+        return best._replace(
+            maximum=by.maximum, runaway=by.runaway, baseline=by.baseline
+        )
+
+    if other.res.fun < verdict.res.fun - GAIN_TOL:
+        ran = verdict.no_maximum and bool(verdict.baseline)
+        if other.maximum in PASSED_CHECKS and (
+            off(other, second) or (ran and off(other, verdict.res.x))
+        ):
+            if verdict.no_maximum:
+                other = as_seen(other, verdict)
+            else:
+                other = other._replace(maximum="unverified")
+        return other, second
+    if (
+        verdict.maximum in PASSED_CHECKS
+        and off(verdict, second)
+        and other.no_maximum
+        and other.baseline
+        and other.res.fun < verdict.res.fun + _SAME_HEIGHT
+    ):
+        verdict = as_seen(verdict, other)
+    return verdict, start
+
+
+def _searched_twice(
+    fitter: Any,
+    data: Any,
+    searched: Callable,
+    maps: "tuple[Callable, Callable]",
+    free: Any,
+    fixed: dict,
+    so_far: "tuple[npt.NDArray, SearchVerdict, npt.NDArray]",
+) -> "tuple[SearchVerdict, npt.NDArray]":
+    """``(verdict, start)`` of a fit of a family of ``SEARCHED_TWICE`` whose
+    start was guessed, or whose search failed, searched from where the search
+    of its baseline alone stops too (:func:`_from_its_own`); of any other as
+    it is. ``so_far`` holds the parameters begun from, the verdict and its
+    start; ``maps`` go to the scale of the search and back."""
+    began, verdict, start = so_far
+    guessed = getattr(data, "_guessed", None)
+    if (
+        guessed is None
+        or name_of_ours(fitter.dist) not in SEARCHED_TWICE
+        or any(name in fixed for name in fitter.param_map)
+        or not (guessed or verdict.maximum not in PASSED_CHECKS)
+    ):
+        return verdict, start
+    # (the more likely of the two ways off is reported)
+    own = own_search(fitter.dist, data)
+    if own is None or not np.any(own != began[: own.size]):
+        return verdict, start
+    transform, natural = maps
+    begin = np.append(own, began[own.size :])
+
+    def logs(u: npt.NDArray) -> npt.NDArray:
+        params = np.asarray(natural(u), dtype=float)
+        out = np.log(params[: own.size])
+        for i, (_, top) in enumerate(fitter.dist.bounds):
+            if top is not None:
+                out[i] -= np.log(top - params[i])
+        return out
+
+    second = np.asarray(transform(begin), dtype=float)[free]
+    return _from_its_own(searched, second, logs, verdict, start)
+
+
 #: The most steps of :func:`_by_newton`, in all its rounds: a search that came
 #: to a peak took 64 at most.
 _NEWTON_STEPS = 100
@@ -4850,6 +4960,15 @@ def fit_log_linear(
             if direct is not None or inside is None
             else _from_inside(fun, searched, transform, inside)
         )
+        verdict, init_t = _searched_twice(
+            fitter,
+            data,
+            searched,
+            (transform, lambda u: inv_trans(const(u))),
+            free_parameters(fitter, fixed, pmap),
+            fixed,
+            (began, verdict, init_t),
+        )
         better = beside = None
         odds = kind == PROPORTIONAL_ODDS
         below = log_linear and not fixed and can_begin_below(fitter.dist, data)
@@ -4925,13 +5044,15 @@ def fit_log_linear(
         # from a peak inside them, which is then the only one)
         inside_them = verdict.maximum in PASSED_CHECKS and not on_bounds
 
+        read = telling(data, fitter)
+
         def proven(verdict: SearchVerdict) -> SearchVerdict:
             return prove_verdict(
                 fun,
                 verdict,
                 fitter,
                 lambda params, held: _log_linear_coordinates(
-                    kind, fitter, data, params, held
+                    kind, fitter, read, params, held
                 ),
                 data,
                 (transform, lambda u: inv_trans(const(u))),
