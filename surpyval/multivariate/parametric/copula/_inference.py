@@ -253,6 +253,12 @@ class ParameterLayout:
             margins.append(built)
         return theta, margins
 
+    def given(self, d: int) -> bool:
+        """Whether margin ``d`` was given, not fitted: it moves with
+        nothing."""
+        sl = self.slices[d]
+        return sl is None or not bool(self.estimated[sl].any())
+
     def margin_at(self, d: int, vector: npt.NDArray) -> Any:
         """The margin ``d`` at the full parameter ``vector``, or ``None``
         outside its space, kept for its last few parameters."""
@@ -296,7 +302,7 @@ class PreparedMargins:
                 if len(own) >= 3:
                     own.pop(next(iter(own)))
                 dim = layout.copula._prepare_dim(margin, *dimension)
-                own[key] = of_theta(dim) if sl is None else dim
+                own[key] = of_theta(dim) if layout.given(d) else dim
             dims.append(own[key])
         return layout.copula_parameters(vector), dims
 
@@ -399,8 +405,7 @@ def _copula_rows(
     ]
     # (a margin that was given moves with nothing)
     dims = [
-        of_theta(dim) if sl is None else dim
-        for dim, sl in zip(dims, layout.slices)
+        of_theta(dim) if layout.given(d) else dim for d, dim in enumerate(dims)
     ]
     with onp.errstate(all="ignore"):
         return onp.asarray(

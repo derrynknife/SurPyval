@@ -59,6 +59,7 @@ class CopulaRegion(LikelihoodRegion):
         exact_jac: Callable[[npt.NDArray], npt.NDArray],
         z_bounds: Any,
         met_zero: list[bool],
+        values_z: Any,
     ) -> Any:
         def asked(z: npt.NDArray) -> float:
             before = met_zero[0]
@@ -69,5 +70,5 @@ class CopulaRegion(LikelihoodRegion):
             return value
 
         return super()._lr_search_from(
-            asked, z0, cons, jac, exact_jac, z_bounds, met_zero
+            asked, z0, cons, jac, exact_jac, z_bounds, met_zero, values_z
         )

@@ -1190,3 +1190,40 @@ def test_one_unit_past_the_scores_leaves_the_fit_to_the_others(family, entry):
         ordinary = family.fit(x[:-1], margins=margins)
     tau, others = model.kendall_tau(), ordinary.kendall_tau()
     assert 0.1 < tau < others + 0.1
+
+
+@pytest.mark.parametrize("entry, end", [(15.0, 20.0), (1e35, 1e40)])
+@pytest.mark.parametrize("family", (Clayton, Frank))
+def test_a_window_past_a_given_margins_scores_leaves_the_search(
+    family, entry, end
+):
+    """One unit in 61 known to be past its entry, where the margin given has a
+    cumulative hazard of 6e11 or none that a float holds, and still running:
+    its log-likelihood, -1e13 or not known, moves with nothing that is
+    estimated. The other rows were lost in the digits of the sum: the search
+    for ``theta`` stayed where it began, with no bounds. These two copulas
+    have no dependence that far out in the second series, so that the unit
+    says of ``theta`` what one still running at 2.5 says."""
+    margins = [sp.Weibull.from_params(p) for p in ([10.0, 2.0], [1.0, 10.0])]
+    pairs = Clayton.from_params([1.5], margins).random(60, random_state=3)
+    c = np.zeros((61, 2), dtype=int)
+    c[-1, 1] = 1
+
+    def fitted(since, last):
+        t = np.full((61, 2, 2), [-np.inf, np.inf])
+        t[-1, 1, 0] = since
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = family.fit(
+                np.vstack([pairs, [8.0, last]]), c=c, t=t, margins=margins
+            )
+            bounds = [
+                model.param_cb("theta", method=how) for how in ("wald", "lr")
+            ]
+        return model, bounds
+
+    model, bounds = fitted(entry, end)
+    near, known = fitted(-np.inf, 2.5)
+    np.testing.assert_allclose(model.params, near.params, rtol=1e-6)
+    np.testing.assert_allclose(bounds, known, rtol=1e-5)
+    assert model.neg_ll() > 1e12
