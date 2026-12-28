@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 
+from surpyval.pymc._exact import exact_rows, given_windows
 from surpyval.pymc._given_window import (
     at_rows,
     given_window,
@@ -202,41 +203,61 @@ def _log_windows(
     # each bound, or the centre where it is not inside the support
     lo_x = pt.switch(lo_ok, np.where(lo_in[rows], lo[rows], 0.0), centre)
     hi_x = pt.switch(hi_ok, np.where(hi_in[rows], hi[rows], 0.0), centre)
-    # a bound counts where the probability beyond it is not 0
-    lo_on = pt.and_(
-        lo_ok, negated(pt, pt.isinf(still(family.log_ff(pt, lo_x, *p))))
-    )
-    hi_on = pt.and_(
-        hi_ok, negated(pt, pt.isinf(still(family.log_sf(pt, hi_x, *p))))
-    )
+    # A bound counts where the probability beyond it is not 0. (What no row
+    # has, an end of its window or both, is not worked out for any.)
+    none = pt.zeros(len(rows), dtype=bool)
+    lo_on, hi_on = none, none
+    if lo_in.any():
+        below = still(family.log_ff(pt, lo_x, *p))
+        lo_on = pt.and_(lo_ok, negated(pt, pt.isinf(below)))
+    if hi_in.any():
+        above = still(family.log_sf(pt, hi_x, *p))
+        hi_on = pt.and_(hi_ok, negated(pt, pt.isinf(above)))
     both = pt.and_(lo_on, hi_on)
     only_hi = pt.and_(negated(pt, lo_on), hi_on)
     only_lo = pt.and_(lo_on, negated(pt, hi_on))
+    any_both = bool(np.any(lo_in & hi_in))
     # F(b) - F(a) from the CDF in the lower half and from the survival
     # function in the upper, where F rounds to 1.
-    a = pt.switch(both, lo_x, centre)
-    b = pt.switch(both, hi_x, centre)
-    log_fa = family.log_ff(pt, a, *p)
-    log_fb = family.log_ff(pt, b, *p)
-    log_sa = family.log_sf(pt, a, *p)
-    log_sb = family.log_sf(pt, b, *p)
-    upper = log_fa > -np.log(2.0)
-    lower_d = pt.switch(
-        pt.and_(both, negated(pt, upper)), log_fa - log_fb, -1.0
-    )
-    upper_d = pt.switch(pt.and_(both, upper), log_sb - log_sa, -1.0)
-    two = pt.switch(
-        upper,
-        log_sa + log1mexp(pt, upper_d),
-        log_fb + log1mexp(pt, lower_d),
-    )
-    up_to_hi = family.log_ff(pt, pt.switch(only_hi, hi_x, centre), *p)
-    from_lo = family.log_sf(pt, pt.switch(only_lo, lo_x, centre), *p)
-    values = pt.switch(
-        both,
-        two,
-        pt.switch(only_hi, up_to_hi, pt.switch(only_lo, from_lo, 0.0)),
-    )
+    ends = []
+    if any_both:
+        ends = [pt.switch(both, lo_x, centre), pt.switch(both, hi_x, centre)]
+
+    def logs(log: Any, *ages: Any) -> list:
+        """``log`` at each of the ``ages``: as one vector where the family's
+        graph is large, as pytensor takes long over many copies of it (of a
+        small one they compile with less memory)."""
+        if not family.large or len(ages) == 1:
+            return [log(pt, age, *p) for age in ages]
+        own = [v if v.ndim == 0 else v[None, :] for v in p]
+        found = log(pt, pt.stack(list(ages)), *own)
+        return [found[k] for k in range(len(ages))]
+
+    values = pt.zeros(len(rows))
+    log_f, log_s = [], []
+    if hi_in.any():
+        *log_f, up_to_hi = logs(
+            family.log_ff, *ends, pt.switch(only_hi, hi_x, centre)
+        )
+        values = pt.switch(only_hi, up_to_hi, values)
+    if lo_in.any():
+        *log_s, from_lo = logs(
+            family.log_sf, *ends, pt.switch(only_lo, lo_x, centre)
+        )
+        values = pt.switch(only_lo, from_lo, values)
+    if any_both:
+        (log_fa, log_fb), (log_sa, log_sb) = log_f, log_s
+        upper = log_fa > -np.log(2.0)
+        lower_d = pt.switch(
+            pt.and_(both, negated(pt, upper)), log_fa - log_fb, -1.0
+        )
+        upper_d = pt.switch(pt.and_(both, upper), log_sb - log_sa, -1.0)
+        two = pt.switch(
+            upper,
+            log_sa + log1mexp(pt, upper_d),
+            log_fb + log1mexp(pt, lower_d),
+        )
+        values = pt.switch(both, two, values)
     return pt.set_subtensor(out[rows], values)
 
 
@@ -424,6 +445,12 @@ def _sum_rows(
 ) -> Any:
     support = tuple(float(s) for s in dist.support)
     total: Any = pt.as_tensor_variable(np.float64(0.0))
+    if family.log_tails is not None:
+        terms, windows = exact_rows(pt, family, support, data, theta)
+        return pt.sum(
+            np.asarray(data.n, dtype=float)
+            * given_windows(pt, data, terms, windows)
+        )
     # The rows whose window has next to no chance are taken given it
     off: Any = None
     seen = windowed(data, support)
