@@ -309,15 +309,15 @@ class PromotionTimeDistribution:
             return value if onp.isfinite(value) else 1e300
 
         theta_0 = start[k] * at_middle(start)
-        v = [coords[j].to_u(start[j]) for j in free]
+        at = [coords[j].to_u(start[j]) for j in free]
         if few:
-            v.append(onp.log(theta_0))
-        v = onp.array(v, dtype=float) / size
+            at.append(float(onp.log(theta_0)))
+        v = onp.array(at, dtype=float) / size
         if not onp.all(onp.isfinite(v)) or not nll(v) < 1e300:
             return lost
         if not v.size:
             return params_at(v), nll(v)
-        ends = [(None, None)] * len(free)
+        ends: list[Any] = [(None, None)] * len(free)
         ends += [(None, onp.log(_RUN_OFF))] if few else []
         found = minimize(nll, v, method="L-BFGS-B", bounds=ends)
         if not found.success and not found.fun < nll(v) - 1e-6:
