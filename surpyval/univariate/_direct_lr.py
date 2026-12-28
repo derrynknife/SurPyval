@@ -818,7 +818,10 @@ class _NearTop:
         others = [k for k in range(region.p) if k != 1]
         columns, kinds = region.rows[:, others], range(3)
         cuts = region.cuts
-        bends = [region.law[i](z[cuts[i] : cuts[i + 1]])[2] for i in kinds]
+        bends = [
+            of(z[cuts[i] : cuts[i + 1]])[2]
+            for i, of in enumerate(region.law[:3])
+        ]
         weight = n * np.concatenate(bends)
         weight = weight / np.sum(weight)
         middle = weight @ columns
