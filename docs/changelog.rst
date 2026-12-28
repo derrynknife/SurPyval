@@ -342,6 +342,9 @@ v0.37 (unreleased)
 
 **Fixed.**
 
+- **A parametric model's mean now reflects its current parameters.** Calling
+  ``mean()`` used to repeat the first answer after a change to ``params`` (including
+  an edit in place), the offset ``gamma``, ``lfp_p`` or ``f0`` (#2404).
 - **A text column recoded in a formula is read alike on every pandas.** A pandas
   ``"string"`` column of numbers is read as numbers. Some recodes of the column itself were
   read as categories instead, without a word: a fit with other coefficients and another
