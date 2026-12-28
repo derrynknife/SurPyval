@@ -134,6 +134,7 @@ from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     combined_gap,
     combined_maximum,
+    fitted_anyway,
     likelihood_maximum,
     reached,
     refused_in,
@@ -2966,13 +2967,23 @@ class ParametricCompetingRisks(
         begins = min(float(d.support[0]) for d in dists)
         rows_seen = (x, c, n, e, t[:, 0])
 
-        def came_to(fit: joint.JointFit) -> str:
+        def at_one_age(params: list) -> bool:
             laws = {
-                k: d.from_params(p)
-                for k, d, p in zip(causes, dists, fit.params)
+                k: d.from_params(p) for k, d, p in zip(causes, dists, params)
             }
-            if at_a_limit(*rows_seen, begins, fit.neg_ll) or gathered(
-                laws, causes, *rows_seen
+            return gathered(laws, causes, *rows_seen)
+
+        def refused(theta: npt.NDArray) -> bool:
+            # (what ``searched`` refuses, wherever the search goes on to)
+            return (
+                bool(doubts)
+                and not fitted_anyway()
+                and at_one_age(joint.split(theta, data.sizes))
+            )
+
+        def came_to(fit: joint.JointFit) -> str:
+            if at_a_limit(*rows_seen, begins, fit.neg_ll) or at_one_age(
+                fit.params
             ):
                 return "unverified"
             return fit.maximum
@@ -2980,7 +2991,7 @@ class ParametricCompetingRisks(
         firsts: list = []
 
         def first() -> joint.JointFit:
-            fit = joint.fit(data, init, other if milder else None)
+            fit = joint.fit(data, init, other if milder else None, refused)
             firsts.append(came_to(fit))
             return fit
 

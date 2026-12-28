@@ -783,17 +783,19 @@ def fit(
     data: JointData,
     init: npt.NDArray,
     milder: Callable[[], npt.NDArray | None] | None = None,
+    refused: Callable[[npt.NDArray], bool] | None = None,
 ) -> JointFit:
     """Maximise the joint likelihood from ``init`` (the causes' own
     approximate fits), and where that search does not end at a peak that
     passes the checks, from what ``milder`` gives (:func:`milder_start`)
-    too: the higher of the two."""
+    too: the higher of the two. The second is left where ``refused`` says of
+    where it comes to that a fit there is refused whatever it ends at."""
     found = _search(data, init)
     assert found is not None
     passed = found.maximum in PASSED_CHECKS
     again = None if passed or milder is None else milder()
     if again is not None:
-        other = _search(data, again, found.neg_ll)
+        other = _search(data, again, found.neg_ll, refused)
         if other is not None and not other.neg_ll >= found.neg_ll:
             found = other
         else:
@@ -812,14 +814,19 @@ def _warn_not_a_peak() -> None:
 
 
 def _search(
-    data: JointData, init: npt.NDArray, below: float = np.nan
+    data: JointData,
+    init: npt.NDArray,
+    below: float = np.nan,
+    refused: Callable[[npt.NDArray], bool] | None = None,
 ) -> JointFit | None:
     """The maximum of the joint likelihood from ``init``: BFGS in the
     unbounded space, then Newton steps, with the quadrature refined at each
     answer until the answer no longer moves; checked to be a verified
     maximum (zero gradient, positive-definite Hessian), as every SurPyval
     maximum-likelihood fit is. ``None`` where the first of these steps does
-    not come to a negative log-likelihood less than ``below``."""
+    not come to a negative log-likelihood less than ``below``, or comes to
+    where ``refused`` says that a fit is refused: a law of a shape of 1e11
+    would be polished there for minutes."""
     natural = _to_natural(data.bounds)
     scale = max(data.n_obs, 1.0)
 
@@ -904,6 +911,8 @@ def _search(
                     theta = np.asarray(natural(u), dtype=float)
                     data.adapt(theta)
                     if not float(neg_ll(theta, data)) < below:
+                        return None
+                    if refused is not None and refused(theta):
                         return None
             u_new, ridge = newton(u)
             moved = np.max(np.abs(u_new - u))

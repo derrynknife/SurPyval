@@ -8,6 +8,9 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.univariate.competing_risks.parametric import (
+    _interval_likelihood as joint,
+)
 from surpyval.univariate.competing_risks.regression._interval_likelihood import (  # noqa: E501
     _above_its_start,
 )
@@ -115,3 +118,39 @@ def test_a_search_does_not_end_below_its_start(state):
     assert asked[-1] == 0.875
     assert found.maximum == (state if state[0] == "n" else "unverified")
     assert verdict.res.fun == 64.0
+
+
+def test_what_is_refused_whatever_the_search_ends_at_is_refused_soon(
+    monkeypatch,
+):
+    # Cause c failed once, between 80,000 and 90,000: its law gathers at an
+    # age in there, with a shape of 2e11, and was polished for three minutes
+    # before the refusal. Counted in steps, not in seconds.
+    x = [[80, 90], [2.53] * 2, [50, 60], [6.43] * 2, [0, 10], [2.17] * 2]
+    x += [[10, 20], [80, 90], [0.0712] * 2, [0, 10], [22.2] * 2, [0, 10]]
+    x += [[70.8] * 2, [20, 30]]
+    seen = []
+    likelihood = joint.neg_ll
+
+    def counted(*args):
+        seen.append(1)
+        return likelihood(*args)
+
+    monkeypatch.setattr(joint, "neg_ll", counted)
+    with collecting_warnings():
+        with pytest.raises(
+            NoFiniteMaximumError, match="is not known"
+        ) as error:
+            sp.ParametricCompetingRisks.fit(
+                x=1000.0 * np.array(x, dtype=float),
+                e=["c", "a", "b", NONE, "a", "a", "a", "b", "a", "a"]
+                + [NONE, "a", "b", "b"],
+                c=[2, 0, 2, 1, 2, 0, 2, 2, 0, 2, 1, 2, 0, 2],
+                tl=1000.0
+                * np.array(
+                    [0, 1.26, 25, 3.21, 0, 1.08] + [0] * 4 + [11.1, 0, 0, 0]
+                ),
+                dist=sp.Gamma,
+            )
+    assert "for cause 'c', one age fits every failure" in str(error.value)
+    assert len(seen) < 400
