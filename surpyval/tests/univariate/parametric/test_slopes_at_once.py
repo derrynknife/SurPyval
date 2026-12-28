@@ -18,6 +18,9 @@ from surpyval._likelihood_ratio.ahead import (
 from surpyval._likelihood_ratio.search import central_gradient
 from surpyval.univariate.parametric import _at_many as many_at
 from surpyval.univariate.parametric import _likelihood_ratio as lr
+from surpyval.univariate.parametric import (
+    _likelihood_ratio_extended as extended,
+)
 
 
 def hexes(values):
@@ -99,6 +102,50 @@ def test_a_vector_asked_for_alone_leaves_the_others_as_they_are():
     assert hexes(searches._lr_neg_ll_many(thetas)) == hexes(
         [searches._lr_neg_ll(theta) for theta in thetas]
     )
+
+
+def with_more(dist, **kwargs):
+    """A fit with an offset or a limited share, or both, to exact, right-
+    and left-censored times, the first of them censored."""
+    rng = np.random.default_rng(5)
+    x = 3.0 + np.sort(10.0 * rng.weibull(1.8, 45))
+    c = np.zeros(45, dtype=int)
+    c[::4], c[7::9] = 1, -1
+    if "lfp" in kwargs:
+        x[4::4] = 40.0
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return dist.fit(x, c, **kwargs)
+
+
+@pytest.mark.parametrize("name", ["Weibull", "Gamma", "LogNormal"])
+@pytest.mark.parametrize(
+    "kwargs",
+    [{"offset": True}, {"lfp": True}, {"offset": True, "lfp": True}],
+    ids=["offset", "lfp", "both"],
+)
+def test_an_offset_and_a_limited_share_as_well(name, kwargs):
+    searches = with_more(getattr(sp, name), **kwargs)._lr_extended()
+    problem = searches._lr_problem()
+    assert problem.gives_many()
+    rng = np.random.default_rng(20261228)
+    best = np.asarray(searches.params, dtype=float)
+    given = 0
+    for spread in (1e-6, 0.05, 1.0, 5.0):
+        away = spread * rng.normal(size=(80, best.size))
+        thetas = best * np.exp(away)
+        if searches._p_idx is not None:
+            share = thetas[:, searches._p_idx]
+            thetas[:, searches._p_idx] = np.minimum(share, 1.0)
+        for i in range(0, 80, 8):
+            found = problem.neg_ll_many(thetas[i : i + 8])
+            for theta, value in zip(thetas[i : i + 8], found):
+                if value is not None:
+                    given += 1
+                    with np.errstate(all="ignore"):
+                        alone = problem.full_neg_ll(theta)
+                    assert value.hex() == alone.hex(), theta
+    assert given >= 160
 
 
 def test_a_family_made_from_one_of_the_packages_own_is_asked_one_by_one():
@@ -256,3 +303,34 @@ def test_a_search_within_a_budget_counts_each_likelihood():
     finally:
         lr.ON_STEP.reset(token)
     assert len(counted) == len(thetas)
+
+
+@pytest.mark.parametrize(
+    "kwargs", [{"offset": True}, {"lfp": True}], ids=["offset", "lfp"]
+)
+def test_so_are_those_with_an_offset_or_a_limited_share(kwargs, monkeypatch):
+    def bounds():
+        model = with_more(sp.Weibull, **kwargs)
+        with warnings.catch_warnings(record=True) as told:
+            warnings.simplefilter("always")
+            found = [
+                model.param_cb("beta", method="lr"),
+                model.cb([8.0], on="sf", method="lr"),
+            ]
+        return [hexes(v) for v in found], [str(w.message) for w in told]
+
+    asked = []
+    plain = extended.ExtendedProblem.neg_ll_many
+
+    def counted(self, thetas):
+        found = plain(self, thetas)
+        asked.append(sum(v is not None for v in found))
+        return found
+
+    monkeypatch.setattr(extended.ExtendedProblem, "neg_ll_many", counted)
+    together = bounds()
+    assert sum(asked) > 100
+    monkeypatch.setattr(
+        extended.ExtendedProblem, "gives_many", lambda self: False
+    )
+    assert bounds() == together

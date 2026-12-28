@@ -25,7 +25,10 @@ from scipy.optimize import brentq, minimize
 from scipy.special import expit
 from scipy.special import ndtri as z
 
-from surpyval._likelihood_ratio.ahead import central_gradient_at_once
+from surpyval._likelihood_ratio.ahead import (
+    SlopesAtOnce,
+    central_gradient_at_once,
+)
 from surpyval.utils.warnings import ignoring_warnings
 
 # The likelihood-ratio searches (#421) move each parameter in a coordinate
@@ -80,6 +83,10 @@ _LR_UNREACHABLE = 1e6
 # The most likelihoods a model keeps for its likelihood-ratio searches
 # (``_lr_raw_neg_ll``; a 50-point Weibull band asks for 16,000).
 _LR_MEMO_SIZE = 100_000
+# The most numbers, times by parameter vectors, that likelihoods are worked
+# out together on: past the processor's nearest memory one after the other is
+# as fast, or faster.
+_LR_AT_ONCE = 20_000
 # How many times a search that stops short of converging is continued
 # (``_PsiBoundSearch.extreme_far``), and the relative steps of its
 # central differences: ``_LR_FD_FINE`` where a continued search stalls.
@@ -643,6 +650,7 @@ def _lr_follow_valley(
     best: float,
     best_u: npt.NDArray,
     box: list[tuple[Any, Any]] | None,
+    many: Callable[[list[npt.NDArray]], npt.NDArray] | None = None,
 ) -> tuple[float, npt.NDArray, bool]:
     """Follow a profile minimum down a narrow, slanting valley.
 
@@ -669,7 +677,8 @@ def _lr_follow_valley(
     own, as before; one that moved and goes on moving after
     ``_LR_VALLEY_ROUNDS`` rounds, or whose curvature is lost on the way,
     is not settled. A point on a box limit is returned as it is: the
-    whitened search has no box.
+    whitened search has no box. ``many``: ``obj`` at many points together,
+    where it can be had so.
     """
     from numdifftools import Hessian  # type: ignore
 
@@ -681,20 +690,64 @@ def _lr_follow_valley(
             ):
                 return best, u, True
 
+    def outside(v: npt.NDArray) -> bool:
+        return box is not None and any(
+            (lo is not None and v[k] < lo) or (hi is not None and v[k] > hi)
+            for k, (lo, hi) in enumerate(box)
+        )
+
     def inside(v: npt.NDArray) -> float:
-        if box is not None:
-            for k, (lo, hi) in enumerate(box):
-                if (lo is not None and v[k] < lo) or (
-                    hi is not None and v[k] > hi
-                ):
-                    return np.inf
-        return obj(v)
+        return np.inf if outside(v) else obj(v)
+
+    def curvature(u: npt.NDArray) -> Any:
+        if many is not None:
+            # (its points, asked for together: ``obj`` then finds each)
+            points: list[npt.NDArray] = []
+
+            def seen(v: npt.NDArray) -> float:
+                if not outside(v):
+                    points.append(np.array(v, dtype=float))
+                return 0.0
+
+            Hessian(seen)(u)
+            many(points)
+        return Hessian(inside)(u)
+
+    def whitened(origin: npt.NDArray, rot: npt.NDArray) -> Any:
+        options = {"ftol": 1e-15, "gtol": 1e-10, "maxiter": 1000}
+        fun: Any = lambda zz: inside(origin + rot @ zz)  # noqa: E731
+        jac: Any = "3-point"
+        if many is not None:
+
+            def values(
+                zz: npt.NDArray, steps: npt.NDArray
+            ) -> tuple[float, npt.NDArray]:
+                near = np.tile(zz, (2 * len(zz) + 1, 1))
+                for j, (first, second) in enumerate(steps):
+                    near[2 * j + 1, j], near[2 * j + 2, j] = first, second
+                us = [origin + rot @ v for v in near]
+                out = np.full(len(us), np.inf)
+                here = [i for i, v in enumerate(us) if not outside(v)]
+                if here:
+                    out[here] = many([us[i] for i in here])
+                return float(out[0]), out[1:].reshape(-1, 2)
+
+            at_once = SlopesAtOnce(values, None, len(origin))
+            fun, jac = at_once.objective, at_once.gradient
+            options["maxfun"] = at_once.maxfun
+        return minimize(
+            fun,
+            onp.zeros(len(origin)),
+            method="L-BFGS-B",
+            jac=jac,
+            options=options,
+        )
 
     # (numdifftools warns of the all-nan slices of a refused likelihood)
     with np.errstate(all="ignore"), ignoring_warnings():
         for k in range(_LR_VALLEY_ROUNDS):
             try:
-                hess = onp.asarray(Hessian(inside)(u), dtype=float)
+                hess = onp.asarray(curvature(u), dtype=float)
                 lam, vec = onp.linalg.eigh(hess)
             except (onp.linalg.LinAlgError, ValueError, ArithmeticError):
                 return best, u, k == 0
@@ -702,13 +755,7 @@ def _lr_follow_valley(
                 return best, u, k == 0
             rot = vec / onp.sqrt(onp.abs(lam))
             origin = u
-            res = minimize(
-                lambda zz: inside(origin + rot @ zz),
-                onp.zeros(len(u)),
-                method="L-BFGS-B",
-                jac="3-point",
-                options={"ftol": 1e-15, "gtol": 1e-10, "maxiter": 1000},
-            )
+            res = whitened(origin, rot)
             if not (
                 onp.isfinite(res.fun) and res.fun < best - _LR_VALLEY_GAIN
             ):

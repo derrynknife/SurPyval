@@ -39,6 +39,7 @@ from surpyval._likelihood_ratio.check import (
 from surpyval._likelihood_ratio.search import (
     _LN_MAX,
     _LN_TINY,
+    _LR_AT_ONCE,
     _LR_BRANCH_RESTARTS,
     _LR_CONFIRM_GAP,
     _LR_CONFIRM_SPREAD,
@@ -209,12 +210,16 @@ class LikelihoodRatioSearches:
             for i, key in enumerate(keys)
             if key not in kept and onp.isfinite(thetas[i]).all()
         ]
-        if len(new) > 1 and len(kept) + len(new) <= _LR_MEMO_SIZE:
-            with np.errstate(all="ignore"):
-                found = problem.neg_ll_many(thetas[new])
-            for i, nll in zip(new, found, strict=True):
-                if nll is not None:
-                    kept[keys[i]] = nll
+        rows = np.size(getattr(self.surv_data, "x", 0))
+        size = _LR_AT_ONCE // max(1, rows)
+        if size > 1 and len(kept) + len(new) <= _LR_MEMO_SIZE:
+            for first in range(0, len(new), size):
+                these = new[first : first + size]
+                with np.errstate(all="ignore"):
+                    found = problem.neg_ll_many(thetas[these])
+                for i, nll in zip(these, found, strict=True):
+                    if nll is not None:
+                        kept[keys[i]] = nll
         if not self._lr_one_by_one():
             nlls = [kept.get(key) for key in keys]
             if None not in nlls:
@@ -246,6 +251,26 @@ class LikelihoodRatioSearches:
         nlls = self._lr_neg_ll_many(thetas)
         nlls[~onp.isfinite(nlls)] = onp.inf
         return nlls
+
+    def _lr_many_at(
+        self, theta: npt.NDArray, free: list[int], coords: list[_LRCoord]
+    ) -> Callable[[list[npt.NDArray]], npt.NDArray] | None:
+        """The negative log-likelihood (infinite where it is not finite)
+        at ``theta`` with its parameters ``free`` at many points in their
+        search coordinates together; ``None`` where the likelihood does not
+        give many."""
+        if not self._lr_problem().gives_many():
+            return None
+
+        def many(points: list[npt.NDArray]) -> npt.NDArray:
+            thetas = onp.tile(theta, (len(points), 1))
+            for th, u in zip(thetas, points):
+                th[free] = [c.from_u(v) for c, v in zip(coords, u)]
+            nlls = self._lr_neg_ll_many(thetas)
+            nlls[~onp.isfinite(nlls)] = onp.inf
+            return nlls
+
+        return many
 
     def _lr_one_by_one(self) -> bool:
         """Whether each likelihood is to be asked for by ``_lr_neg_ll``
@@ -998,7 +1023,11 @@ class LikelihoodRatioSearches:
             return np.inf if zero else np.nan
         if self._follows_valleys:
             best, best_u, settled = _lr_follow_valley(
-                obj, best, best_u, bounds
+                obj,
+                best,
+                best_u,
+                bounds,
+                self._lr_many_at(theta, free, free_coords),
             )
             if not settled:
                 # Not shown to be the profile's minimum: the deviance
