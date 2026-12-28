@@ -1,0 +1,39 @@
+diff --git a/surpyval/multistate/_forward.py b/surpyval/multistate/_forward.py
+index 951b8f2ab..feba9f073 100644
+--- a/surpyval/multistate/_forward.py
++++ b/surpyval/multistate/_forward.py
+@@ -232,7 +232,9 @@ def _of_two_states(
+             out[here] = _of_two_states(omega[here], frm, to)
+         return out
+     v = m + R
+-    u = a * (q / v) + p * ((b + q) / v)
++    aq = np.maximum(a, q) / v * np.minimum(a, q)
++    bp = np.maximum(b, p) / v * np.minimum(b, p)
++    u = aq + bp + np.maximum(p, q) / v * np.minimum(p, q)
+     # (R + x and R - x over 2 R, of which one is a difference; halves where
+     # both are 0, and the two rates one)
+     apart = np.where(R > 0, 2.0 * R, 1.0)
+@@ -249,7 +251,11 @@ def _of_two_states(
+     exp_apart = np.where(R > 0, -e1 * np.expm1(-2.0 * R) / apart, e1)
+     # (by v: at the largest rates it is itself below the smallest number)
+     phi_apart = np.where(R > 0, (v * f1 - v * f2) / apart, 0.0)
+-    near = R < _NEAR
++    # (where the slow rate is not small, by the other divided difference: at
++    # rates of 1e14 that differ in their last digits that of phi has none)
++    far = u >= 1.0
++    phi_apart = np.where(far, (1.0 - e1 - u * exp_apart) / np.where(far, u, 1.0), phi_apart)
++    near = (R < _NEAR) & ~far
+     if near.any():
+         phi_apart[near] = v[near] * (
+             _moment(1, m[near]) + _moment(3, m[near]) * (R[near] ** 2 / 6.0)
+@@ -259,8 +265,8 @@ def _of_two_states(
+     P[:, i, i] = e1 * up + e2 * down
+     P[:, j, j] = e1 * down + e2 * up
+     P[:, i, j], P[:, j, i] = a * exp_apart, b * exp_apart
+-    P[:, i, o] = (f1 * up + f2 * down) * p + a * phi_apart * (q / v)
+-    P[:, j, o] = (f1 * down + f2 * up) * q + b * phi_apart * (p / v)
++    P[:, i, o] = (f1 * up + f2 * down) * p + phi_apart * aq
++    P[:, j, o] = (f1 * down + f2 * up) * q + phi_apart * bp
+     return P
+ 
+ 
