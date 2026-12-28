@@ -198,3 +198,15 @@ def test_a_share_set_by_hand_is_taken():
     small.lfp_p = 0.5
     assert first.lfp_p != 0.5
     assert small._lr_in_a_larger_unit("qf")[0].lfp_p == 0.5
+
+
+@pytest.mark.parametrize("on", ["sf", "ff", "Hf"])
+def test_a_survival_with_a_spread_that_is_held(on):
+    # one parameter is left, and the bound is walked along it
+    t, u = np.array([3.0, 5.0, 8.0]), 1e-7
+    usual, small = (
+        _quiet(sp.Normal.fit, X * v, c=C, tr=12 * v, fixed={"sigma": 2.5 * v})
+        for v in (1.0, u)
+    )
+    a = _quiet(usual.cb, t, on=on, method="lr")
+    assert_allclose(_quiet(small.cb, t * u, on=on, method="lr"), a, rtol=1e-9)

@@ -1728,9 +1728,9 @@ class LikelihoodRatioMixin:
         That is a quantile, the mean and a parameter that is a time, on the
         whole line, with an offset, or with ends of the support that are
         parameters: above a known start they are searched for in logs, which
-        have no unit. So is a mean residual life or a restricted mean, which
-        depend on such a parameter. And it is a density or a hazard of any
-        family where a single parameter is searched along.
+        have no unit. So is all that depends on such a parameter: a survival
+        with sigma held is walked along mu. And it is a density or a hazard of
+        any family where a single parameter is searched along.
 
         Only for the package's own distributions, by their class: a
         distribution of the user's own that is made from one of them has its
@@ -1739,8 +1739,6 @@ class LikelihoodRatioMixin:
         from .fitters.concave import family_of
 
         if self.method != "MLE" or getattr(self.dist, "discrete", False):
-            return None
-        if kind not in ("qf", "mean", "mrl", "rmst", "param", "hf", "df"):
             return None
         # (a PromotionTime is ours if the law in it is)
         laws = (self.dist, getattr(self.dist, "latency", self.dist))
@@ -1976,7 +1974,8 @@ class LikelihoodRatioMixin:
         if larger is not None:
             model, unit = larger
             ages = np.asarray(t, dtype=float) / unit
-            return model._cb_lr(ages, on, alpha_ci, bound) / unit
+            found = model._cb_lr(ages, on, alpha_ci, bound)
+            return found / unit if on in ("hf", "df") else found
         instead = function_advice(self, on, t, alpha_ci, bound)
         with bound_as_asked(instead=instead):
             searches = self._lr_searches()._lr_of_functions()
