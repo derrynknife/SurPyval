@@ -1238,12 +1238,6 @@ v0.37 (unreleased)
   units failed between 2 and 4, of those running at 1, and four failed by 1, of those that
   failed by 3, any share of failures by 1 is as likely. ``model.maximum_check()`` says
   whether another curve is as likely as the best one found, where that is known.
-- A regression without a finite maximum names, in its warning, only the parameters that have
-  to run off for the likelihood to reach its limit. It could name a coefficient whose value
-  makes no difference there, and which one it named could depend on the processor.
-- Bootstrap bounds on the survival of a degradation model, at a stress where a resample had
-  no failures, take that resample at its limit, a survival of 1, and no longer a little
-  short of it by an amount that depended on the processor.
 - The bounds of an ``IntervalCoxPH`` fitted to few failures (``cb``, by the bootstrap)
   raised ``IndexError: index 0 is out of bounds`` where a resample had no failure in it.
   Such a resample's hazard is now 0 throughout.
