@@ -53,9 +53,11 @@ _STEPS, _OTHER_STEPS = 24, 12
 _SIZE = 1.5
 #: How much further, beyond 1 of its size, another end has to be to count
 _FURTHER = 1e-6
+#: The most parameters with which the edge is looked at between the axes too
+_DIAGONALS = 6
 #: How near an end, in standard errors, a search from elsewhere is on its way
 #: to it
-_SAME = 0.1
+_SAME = 0.3
 #: The size of the moves along the edge that are not to go further
 _ASIDE = 0.2
 
@@ -229,13 +231,20 @@ class _Region:
         return _slope(self.F, z, at)
 
     def sides(self) -> "list[tuple[Array, float]]":
-        """How far the edge is from the estimate along each axis, both
-        ways."""
+        """How far the edge is from the estimate along each axis and half way
+        between any two, both ways."""
         if self._sides is None:
-            found = []
-            for axis in np.eye(len(self.free)):
-                for way in (axis, -axis):
-                    found.append((way, self._edge(way)))
+            k = len(self.free)
+            axes = np.eye(k)
+            ways = [w for axis in axes for w in (axis, -axis)]
+            if k <= _DIAGONALS:
+                # (between two axes the edge can bulge where neither tells)
+                for i in range(k):
+                    for j in range(i):
+                        for a, b in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+                            both = a * axes[i] + b * axes[j]
+                            ways.append(both / np.sqrt(2.0))
+            found = [(way, self._edge(way)) for way in ways]
             self._sides = found
         return self._sides
 
@@ -383,14 +392,13 @@ def _newton(
     region's size, and the second slopes across the edge to such as an
     end has."""
     size = max(1.0, 0.5 * np.sqrt(2.0 * c))
+    near = _SAME * size
     z, m = end.z, end.m
     f = region.F(z)
     if not np.isfinite(f):
         return False
     gF, gP = region.slope(z, f), P.slope(z)
     for _ in range(steps):
-        if known is not None and np.linalg.norm(z - known) < _SAME * size:
-            return False
         if not (np.all(np.isfinite(gF)) and np.all(np.isfinite(gP))):
             return False
         if not (gP @ gP > 0 and gF @ gF > 0):
@@ -416,6 +424,9 @@ def _newton(
         A[:k, :k], A[:k, k], A[k, :k] = M, -gP, gF
         step = np.linalg.solve(A, -np.append(left, f - c))
         dz, dm = step[:k], float(step[k])
+        if known is not None and np.linalg.norm(z + dz - known) < near:
+            # (on its way to that one)
+            return False
         share = min(1.0, size / max(float(np.linalg.norm(dz)), 1e-300))
         for _ in range(12):
             there = z + share * dz
@@ -473,10 +484,22 @@ def _ends_there(
             continue
         if beyond(z, end.m):
             raise NotQuick("a place on the edge is further")
+        if np.linalg.norm(_seen_from(region, P, z) - end.z) < _SAME:
+            continue
         other = _End(region, z)
         if _newton(region, P, region.c, other, _OTHER_STEPS, 1e-3, end.z):
             if beyond(other.z, other.m):
                 raise NotQuick("another end is further")
+
+
+def _seen_from(region: _Region, P: _Aim, z: Array) -> Array:
+    """Where the end is as the place ``z`` has it: with ``F`` as bent as the
+    covariance says and ``P`` straight on from there. That is exact on an
+    ellipse."""
+    f = region.F(z)
+    gF, gP = region.slope(z, f), P.slope(z)
+    size = np.sqrt(max(float(gF @ gF) + 2.0 * (region.c - f), 0.0))
+    return z - gF + size * gP / float(np.linalg.norm(gP))
 
 
 def _region(searches: Any, free: list[int], crit: float) -> _Region:
