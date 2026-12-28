@@ -1,0 +1,130 @@
+"""A bootstrap whose kept refits are all of one and the same resample has no
+spread to read: its bounds are ``nan``, with a warning that says so, and not
+of no width (#2505). It is told by the units drawn: refits of resamples that
+differ can rightly agree."""
+
+import warnings
+
+import numpy as np
+import pytest
+
+import surpyval as sp
+from surpyval._bootstrap import (
+    Resampling,
+    Simulation,
+    bootstrap_draws,
+    percentile_interval,
+)
+from surpyval.utils.no_maximum import BootstrapRefitWarning
+
+#: Of the resamples of two ages only the draw of both can be fitted
+TWO = [87.93, 69.09]
+HOW = {"n_boot": 40, "random_state": 1}
+
+
+def _said(call, *args, **how):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = call(*args, **how)
+    return np.asarray(out, dtype=float), [w.message for w in caught]
+
+
+@pytest.mark.parametrize("method", ["bootstrap", "bca"])
+@pytest.mark.parametrize(
+    "bound, at",
+    [
+        ("param_cb", ["beta"]),
+        ("cb", [[50.0, 80.0]]),
+        ("quantile_cb", [0.1]),
+        ("mean_cb", []),
+    ],
+)
+def test_two_ages_have_no_bootstrap_bounds(bound, at, method):
+    # They were [9.9504, 9.9504] for beta
+    model = sp.Weibull.fit(TWO)
+    # (and again, from the refits that are kept)
+    for _ in range(2):
+        cb, said = _said(getattr(model, bound), *at, method=method, **HOW)
+        assert np.isnan(cb).all()
+        assert len(said) == 1 and isinstance(said[0], BootstrapRefitWarning)
+        text = str(said[0])
+        assert "the bounds are nan" in text
+        assert "refits that could be used are of one and the same" in text
+        assert "Use method='lr', which needs no refits." in text
+        assert "rough" not in text
+
+
+def test_with_weights_the_wald_bound_is_named():
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.Weibull.fit(TWO, w=[1.0, 2.0])
+    cb, said = _said(model.param_cb, "beta", method="bootstrap", **HOW)
+    assert np.isnan(cb).all()
+    assert len(said) == 1 and "Use method='wald'" in str(said[0])
+
+
+def test_the_public_refits_are_one():
+    model = sp.Weibull.fit(TWO)
+    with pytest.warns(BootstrapRefitWarning, match="one and the same") as w:
+        boot = model.bootstrap(**HOW)
+    assert len(boot) == 1 and len(w) == 1
+
+
+@pytest.mark.parametrize(
+    "data",
+    [{"x": TWO, "n": [5, 5]}, {"x": [*TWO, 50.0]}],
+    ids=["counts", "three ages"],
+)
+def test_resamples_that_differ_keep_their_bounds(data):
+    model = sp.Weibull.fit(**data)
+    cb, said = _said(model.param_cb, "beta", method="bootstrap", **HOW)
+    assert cb[0] < cb[1]
+    assert not any("one and the same" in str(w) for w in said)
+
+
+def test_a_value_that_is_the_same_in_every_refit_keeps_its_bound():
+    x = [12.0, 25, 31, 40, 48, 60, 66, 75, 90, 110]
+    model = sp.Weibull.fit(x)
+    cb, _ = _said(model.cb, [0.0, 50.0], method="bootstrap", **HOW)
+    assert cb[0].tolist() == [1.0, 1.0] and cb[1, 0] < cb[1, 1]
+    held = sp.Weibull.fit(TWO, fixed={"alpha": 80.0})
+    cb, _ = _said(held.param_cb, "alpha", method="bootstrap", **HOW)
+    assert cb.tolist() == [80.0, 80.0]
+
+
+def test_it_is_told_by_the_units_and_not_by_the_refits():
+    # Every refit is 7, of resamples that differ
+    rs = Resampling([1, 1, 1], lambda r: 7.0)
+    fits = bootstrap_draws(rs, float, 20, 1)
+    assert fits.of_one == 0 and len(fits.fits) == 20
+    assert percentile_interval(fits.values, 0.05).tolist() == [7.0, 7.0]
+    # As are those of simulated data, which are drawn from the model
+    fits = bootstrap_draws(Simulation(lambda rng: 0, float), float, 20, 1)
+    assert fits.of_one == 0 and len(fits.fits) == 20
+
+    # The draw of both units, in either order, is one resample
+    def both(r):
+        if r.counts.min() == 0:
+            raise ValueError("one unit twice")
+        return 7.0
+
+    fits = bootstrap_draws(Resampling([1, 1], both), float, 20, 1)
+    assert fits.of_one == 20 - fits.failed > 1
+    assert fits.values.tolist() == [7.0] and fits.index.size == 1
+    cb, said = _said(fits.warn, likelihood=False)
+    assert said[0].failed == fits.failed and said[0].n_boot == 20
+
+
+def test_a_single_unit_has_one_resample():
+    curve = sp.KaplanMeier.fit([5.0])
+    cb, said = _said(curve.cb, 5.0, method="bootstrap", **HOW)
+    assert np.isnan(cb).all()
+    assert "the data allow no other resample" in str(said[0])
+
+
+@pytest.mark.parametrize("fitter", ["BuckleyJames", "RankAFT"])
+def test_regressions_too(fitter):
+    model = getattr(sp, fitter).fit(TWO, [[0.0], [1.0]])
+    cb, said = _said(model.param_cb, "coef_0", method="bootstrap", **HOW)
+    assert np.isnan(cb).all()
+    assert len(said) == 1 and "one and the same resample" in str(said[0])

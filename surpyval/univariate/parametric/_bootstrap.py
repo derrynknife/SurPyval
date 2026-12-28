@@ -684,7 +684,7 @@ def _bounds(
     )
     a = jackknife_acceleration(jack, weights)
     return bca_interval(
-        draws, est, a.reshape(est.shape), alpha_ci, bound, alternative
+        draws, est, a.reshape(-1), alpha_ci, bound, alternative
     )
 
 

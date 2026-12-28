@@ -730,7 +730,7 @@ def bootstrap_cb(
     finally:
         DEGRADATION_REFIT.reset(token)
     curves = fits.values
-    if len(curves) < 2:
+    if len(curves) < 2 and not fits.of_one:
         detail = (
             " (a resample may not span enough stress levels to identify "
             "the covariate fit)"
@@ -750,7 +750,8 @@ def bootstrap_cb(
         advice="treat the bounds as rough; more units, or units followed "
         "closer to the threshold, would settle them",
     )
-    if kind == "bootstrap":
+    if kind == "bootstrap" or fits.of_one:
+        # (refits of one resample give nan either way)
         warn_end_refits(curves, alpha_ci, bound)
         return percentile_bounds(curves, alpha_ci, bound)
     from surpyval.univariate._refit_bounds import bca_bounds
