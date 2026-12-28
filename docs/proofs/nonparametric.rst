@@ -377,7 +377,7 @@ estimate is another matter, and with few units and few failures it can be smalle
 What Fleming and Harrington's estimate keeps of the other two
 -------------------------------------------------------------
 
-It is the default of the package. The next four theorems say what it has from each of the others, and what it has not. In all of them the :math:`d_j` are whole numbers. No source is claimed for
+It is the default estimator of ``Turnbull``. The next four theorems say what it has from each of the others, and what it has not. In all of them the :math:`d_j` are whole numbers. No source is claimed for
 Theorems 39 to 41, nor for (a) and (b) of Theorem 42.
 
 **Theorem 39.** (What singles it out.) *Let the step of a cumulative hazard at a failure time be a number* :math:`f(r, d)` *that depends on the number* :math:`r` *at risk and the number* :math:`d` *that fail alone,*
@@ -405,7 +405,7 @@ Kaplan and Meier's is 0 from the first time at which all at risk fail. With late
 reached: one unit after another, each failing before the next one enters, give :math:`e^{-D}`, and :math:`n` units from the start that all fail give the other.
 
 **Theorem 41.** (More and more units.) *Let there be finitely many times. At time* :math:`j` *let* :math:`R_j` *units be at risk, however that came about, and let the number* :math:`D_j` *that fail be, given* :math:`R_j`, *binomial with the chance*
-:math:`p_j < 1`. *Let the number of units grow so that every* :math:`R_j \to \infty` *in probability. Then, in probability,*
+:math:`p_j < 1`. *Let the number of units grow, with the times and the* :math:`p_j` *held, so that every* :math:`R_j \to \infty` *in probability. Then, in probability,*
 
 .. math:: S_{KM} \to \prod_j (1 - p_j) , \qquad e^{-H_{FH}} \to \prod_j (1 - p_j) , \qquad e^{-H_{NA}} \to e^{-\sum_j p_j} .
 
@@ -483,8 +483,11 @@ cumulative distribution function*, from memory and from later papers that cite i
 
 *What is not said.* **Theorem 42 is for data without running units and without late entry.** With them nothing is proven here on the error of one estimate, Fleming and Harrington's or another: Theorem 41 is about more and more units, and Theorems 35 to 37 about order and averages.
 
-**Is it the best of both, then?** In these senses, yes: without ties it is Nelson and Aalen's; with ties it does not depend on how they were pulled apart, and comes to the truth with more units, as Kaplan and Meier's does; and it never says that nobody can live longer, as Nelson and Aalen's does not. It is not the best in every sense. It is not the most
-likely distribution (Theorem 6), which is Kaplan and Meier's. Where failures happen at set times its cumulative hazard is too high on average, and Nelson and Aalen's right (Theorem 37). Its reliability is on average too high or right where Kaplan and Meier's is right (after Theorem 37). And at the ages that few outlive Kaplan and Meier's has the smaller error (Theorem 42 (b)).
+**Is it the best of both, then?** In these senses, yes. Without ties it is Nelson and Aalen's. With ties it does not depend on how they were pulled apart. Under the conditions of Theorem 41 it comes to the truth with more
+and more units, as Kaplan and Meier's does. And like Nelson and Aalen's it never says that nobody can live longer. It is not the best in every sense. It is not the most likely distribution: where there is one, that is
+Kaplan and Meier's (Theorem 6). Where failures happen at set times its cumulative hazard is on average too high or right, and Nelson and Aalen's is right, but for the chance that nobody is left (Theorem 37). Its reliability is on
+average too high or right where Kaplan and Meier's is right (after Theorem 37). And with many units, all followed to their failure, Kaplan and Meier's has the smaller mean squared error at ages with a reliability below
+:math:`\frac15` (Theorem 42 (b)). With running units or late entry nothing is proven here on the error.
 
 Turnbull with truncation: the setting
 -------------------------------------
