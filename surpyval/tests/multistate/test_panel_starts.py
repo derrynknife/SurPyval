@@ -161,9 +161,10 @@ def test_a_start_from_the_half_way_moves(monkeypatch):
 
 
 def test_a_search_that_a_doubt_calls_for_is_not_for_ever(monkeypatch):
-    """The first search is given an end after its first two grids, twice their
-    work, and each other one from its start, but for their last steps and the
-    looks at their ends: and one of them ends higher than the first here."""
+    """The first search is given an end after its first two grids, half their
+    work again, and each other one from its start, but for their last steps
+    and the looks at their ends: and one of them ends higher than the first
+    here."""
     made = []
 
     class Work(parametric_panel._Work):
@@ -174,7 +175,7 @@ def test_a_search_that_a_doubt_calls_for_is_not_for_ever(monkeypatch):
         def first_done(self):
             super().first_done()
             if self.ends:
-                assert self.most == 2 * self.done
+                assert self.most == int(1.5 * self.done)
 
     monkeypatch.setattr(parametric_panel, "_Work", Work)
     paths = ["abd", "bbd", "abd", "bd", "aad", "aabd"]

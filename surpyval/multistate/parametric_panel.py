@@ -566,12 +566,15 @@ def _same(one: float, other: float) -> bool:
 
 #: What a search raises that cannot be made from its start.
 _NOT_MADE = (ValueError, ArithmeticError)
-#: The most work of a search, in what the first took: on the reset clock all of
-#: it, on the forward clock what it took on its first two grids. (One that runs
-#: off could go on for minutes after them, on ever finer grids, for a
-#: thousandth of the log-likelihood.)
+#: The most work of a search that a doubt calls for on the reset clock, in what
+#: the first took.
 _AS_MUCH_AGAIN = 2
-#: Of a further search on the forward clock, at least this much: a few seconds.
+#: On the forward clock the most of the first search and of the whole fit, in
+#: what the first took on its first two grids. (One that runs off could go on
+#: for minutes after them, on ever finer grids, for a thousandth of the
+#: log-likelihood.)
+_OF_THE_FIRST, _OF_ALL = 1.5, 2.0
+#: Of each further search there, at least this much: a few seconds.
 _AT_LEAST = 1_000_000
 
 
@@ -582,7 +585,7 @@ class _Work:
     two grids is given an end (:meth:`first_done`)."""
 
     def __init__(self, most: "int | None" = None, ends: bool = False) -> None:
-        self.done, self.most, self.ends = 0, most, ends
+        self.done, self.two, self.most, self.ends = 0, 0, most, ends
 
     def count(self, lik: Any) -> Any:
         """``lik``, its work counted."""
@@ -599,16 +602,17 @@ class _Work:
     def first_done(self) -> None:
         """The searches on the first two grids are made."""
         if self.ends:
-            self.most = _AS_MUCH_AGAIN * self.done
+            self.two = self.done
+            self.most = int(_OF_THE_FIRST * self.done)
 
     def spent(self) -> bool:
         return self.most is not None and self.done >= self.most
 
     def for_others(self) -> int:
-        """The most work of the searches after this one."""
+        """The most work of each search after this one."""
         if self.ends:
-            most = self.most or _AS_MUCH_AGAIN * self.done
-            return max(most, _AT_LEAST)
+            left = int(_OF_ALL * (self.two or self.done)) - self.done
+            return max(left, _AT_LEAST)
         return _AS_MUCH_AGAIN * self.done
 
 
