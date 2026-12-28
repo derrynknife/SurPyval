@@ -319,6 +319,9 @@ def test_weights(w):
 
 
 def test_who_is_not_asked(monkeypatch):
+    # (loaded when first needed: it would keep what is put in place here)
+    import surpyval.univariate.parametric._existence  # noqa: F401
+
     def never(*args):
         raise AssertionError("asked")
 
