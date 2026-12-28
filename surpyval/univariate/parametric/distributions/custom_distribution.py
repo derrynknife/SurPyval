@@ -3,6 +3,7 @@ import itertools
 import types
 import warnings
 from collections.abc import Callable
+from typing import Any
 
 import autograd.numpy as np
 import numpy as onp
@@ -344,6 +345,14 @@ class CustomDistribution(OptimisedFitMixin, ParametricFitter):
                 stacklevel=caller_stacklevel(),
             )
         _REGISTRY[name] = self
+
+    def _point_mass_region(
+        self, surv_data: Any, offset: bool, lfp: bool
+    ) -> str | None:
+        """Not known: whether a law of the user's own can gather at one time
+        does not follow from its name, which can be that of a family that
+        does."""
+        return None
 
     def Hf(self, x: Numeric, *params: Boxable) -> Boxable:
         """

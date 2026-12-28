@@ -11,6 +11,7 @@ import numpy as onp
 import numpy.typing as npt
 from autograd.numpy.numpy_boxes import ArrayBox
 
+from surpyval.utils.aliases import is_own
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.shapes import numeric_array
@@ -37,6 +38,7 @@ from ._fit_inputs import (  # noqa: F401
 )
 from ._moments import central_variance, shifted_moment
 from ._residual_life import continuous_mrl, discrete_mrl
+from ._since_entry import Life, is_huge, ll_given_windows, ways_of, without
 from .optimised_fit import METHOD_FUNC_DICT, OptimisedFitMixin  # noqa: F401
 from .parametric import Parametric, uniform_draws
 
@@ -206,6 +208,27 @@ def _untraced_plain(fn: Callable[..., Any]) -> Callable[..., Any]:
     return dispatch
 
 
+#: What is known at the start of the support whatever the parameters: there
+#: nothing has failed.
+_KNOWN_AT_START = frozenset({"sf", "ff", "Hf", "log_sf"})
+
+
+def _held_at_start(name: str, dist: Any, params: tuple) -> bool:
+    """Whether the function ``name`` of ``dist`` is taken as its value at the
+    start of the support, rather than evaluated there: while it is being
+    differentiated. The value is a constant, but the formula's derivative
+    need not be a number (``0 ** beta * log(0)`` in a Weibull's), and a unit
+    still running at 0 so spoiled the gradient of a whole fit (#2346). Not
+    where the start is itself a parameter, nor for a law of the user's
+    own, whose formula is what is known of it."""
+    return (
+        name in _KNOWN_AT_START
+        and any(isinstance(p, ArrayBox) for p in params)
+        and bool(onp.isfinite(dist.support[0]))
+        and is_own(dist)
+    )
+
+
 def _support_guarded(
     fn: Callable[..., Any], below: float, above: float
 ) -> Callable[..., Any]:
@@ -232,7 +255,10 @@ def _support_guarded(
         # wrappers were half the cost of a model's sf on a small array,
         # #642)
         x_arr = onp.asarray(x, dtype=float)
-        is_below = x_arr < lo
+        if _held_at_start(fn.__name__, self, params):
+            is_below = x_arr <= lo
+        else:
+            is_below = x_arr < lo
         is_above = x_arr > hi
         if not (is_below.any() or is_above.any()):
             return fn(self, x, *params)
@@ -404,9 +430,10 @@ def _array_inputs(fn: Callable[..., Any]) -> Callable[..., Any]:
             # NaN check here and of the support guard's, from two
             # reductions where they take six numpy calls (#799).
             lo, hi = self._support_edges(*params)
-            if lo <= onp.minimum.reduce(x_arr, axis=None) and (
-                onp.maximum.reduce(x_arr, axis=None) <= hi
-            ):
+            least = onp.minimum.reduce(x_arr, axis=None)
+            if lo <= least and onp.maximum.reduce(x_arr, axis=None) <= hi:
+                if least == lo and _held_at_start(fn.__name__, self, params):
+                    return fn(self, x, *params)
                 return inside(self, x, *params)
         missing = onp.isnan(x_arr)
         if is_qf:
@@ -1548,6 +1575,13 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         (:meth:`_log_likelihood_hr`)."""
         if hr != 1:
             return self._log_likelihood_hr(data, params, hr)
+        windows = self.ll_interval_or_truncated(
+            data.tl_unique, data.tr_unique, data.n_t_unique, *params
+        )
+        if is_huge(windows):
+            ways = self._steep_windows(data, params, hr)
+            if ways is not None:
+                return self._ll_given_windows(data, ways, params, hr)
         return (
             self.ll_observed(data.x_o, data.n_o, *params)
             + self.ll_right_censored(data.x_r, data.n_r, *params)
@@ -1555,9 +1589,79 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             + self.ll_interval_or_truncated(
                 data.x_il, data.x_ir, data.n_i, *params
             )
-            - self.ll_interval_or_truncated(
-                data.tl_unique, data.tr_unique, data.n_t_unique, *params
-            )
+            - windows
+        )
+
+    def _steep_windows(
+        self, data: SurpyvalData, params: tuple, hr: float
+    ) -> npt.NDArray | None:
+        """How the rows of each window (of ``data.x_tl``) are taken where
+        some have next to no chance (``_since_entry``), or ``None`` where
+        none has. With a limited share a unit in a window that does not end is
+        alive at its entry with at least the chance never to fail; one that
+        fails by its window's end is of the share that does, in its row as in
+        its window. (At a share of 1 to the last digit all can fail, and the
+        search has no slope in the share.)"""
+        *dist_params, gamma, f0, p = params
+        if self.discrete:
+            return None
+        shift, zeros = float(unboxed(gamma)), float(unboxed(f0)) != 0
+        own = [unboxed(v) for v in dist_params]
+
+        def log_sf(x: npt.NDArray, of: npt.NDArray) -> Any:
+            return hr * unboxed(self.log_sf(x - shift, *own))
+
+        def log_ff(x: npt.NDArray, of: npt.NDArray) -> Any:
+            return unboxed(self.log_ff(x - shift, *own))
+
+        def ways(entry: npt.NDArray, end: npt.NDArray) -> npt.NDArray:
+            entry, end = onp.asarray(entry), onp.asarray(end)
+            # (a mass of zeros is behind one that entered after 0, and in a
+            # window that begins before it)
+            behind = (entry > 0) | (not zeros)
+            # (the units that never fail are outside a window that ends)
+            all_fail = (float(unboxed(p)) == 1) | onp.isfinite(end)
+            alive = behind & (entry > shift) & all_fail
+            return ways_of(entry, end, log_sf, log_ff, (alive, behind))
+
+        if not ways(data.tl_unique, data.tr_unique).any():
+            return None
+        return ways(data.x_tl, data.x_tr)
+
+    def _ll_given_windows(
+        self, data: SurpyvalData, ways: npt.NDArray, params: tuple, hr: float
+    ) -> Any:
+        """:meth:`_log_likelihood` with the rows that their windows' ``ways``
+        take given those windows."""
+        *own, gamma, _, _ = params
+
+        def log_sf(x: Any, of: npt.NDArray) -> Any:
+            return hr * self.log_sf(x - gamma, *own)
+
+        def log_ff(x: Any, of: npt.NDArray) -> Any:
+            # (asked for where next to none have failed: with a hazard ratio
+            # that is as many times the chance)
+            return np.log(hr) + self.log_ff(x - gamma, *own)
+
+        def log_df(x: Any, of: npt.NDArray) -> Any:
+            power = (hr - 1.0) * self.log_sf(x - gamma, *own) if hr != 1 else 0
+            return np.log(hr) + self.log_df(x - gamma, *own) + power
+
+        def hf(x: Any, of: npt.NDArray) -> Any:
+            return hr * self.hf(x - gamma, *own)
+
+        start = float(self.support[0])
+        start = (
+            start + float(unboxed(gamma)) if np.isfinite(start) else -np.inf
+        )
+        life = Life(log_df, log_sf, log_ff, hf)
+        ll = ll_given_windows(data, ways, life, start)
+        rest: Any = without(data, ways)
+        if not len(rest.truncated_mask):
+            return ll
+        # (not a family's own, which can ask for the rows as they were given)
+        return ll + ParametricFitter._log_likelihood(
+            self, rest, *params, hr=hr
         )
 
     def _neg_ll_func(
@@ -1718,12 +1822,17 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
                 )
             )
         if len(data.n_t_unique):
-            ll = ll - np.sum(
+            windows = np.sum(
                 data.n_t_unique
                 * self._log_windows_hr(
                     data.tl_unique, data.tr_unique, dist_params, extra, hr
                 )
             )
+            if is_huge(windows):
+                ways = self._steep_windows(data, params, hr)
+                if ways is not None:
+                    return self._ll_given_windows(data, ways, params, hr)
+            ll = ll - windows
         return ll
 
     def _moment(self, n: Any, *params: Any, offset: bool = False) -> Any:
@@ -1986,7 +2095,11 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             else:
                 upper_limit = upp
 
-            if not (lower_limit < params[i] < upper_limit):
+            # (an end is a law too where the family has one there: a fit can
+            # return it)
+            end = getattr(self, "_law_at_end", None)
+            at_end = self.k == 1 and end is not None and params[i] == end
+            if not (lower_limit < params[i] < upper_limit or at_end):
                 names = ", ".join(self.parameter_names)
                 detail = f"Params {names} must be in" f" bounds {self.bounds}"
                 raise ValueError(detail)

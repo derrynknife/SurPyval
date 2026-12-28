@@ -882,7 +882,7 @@ def place_and_spread(dist: Any, params: npt.ArrayLike) -> tuple[float, float]:
     return first, second
 
 
-def _params_at(dist: Any, place: float, spread: float) -> npt.NDArray:
+def params_at(dist: Any, place: float, spread: float) -> npt.NDArray:
     """The ``params`` of the member at ``place`` and ``spread``; a scale too
     small for a float is nan."""
     with np.errstate(all="ignore"):
@@ -1286,7 +1286,7 @@ def best_with_spread_held(
         return None
     c = float(brentq(over, low, high))
     entry = float(np.log(rows.tl[0]) if logs else rows.tl[0])
-    return _params_at(dist, entry - c / slope, 1.0 / slope)
+    return params_at(dist, entry - c / slope, 1.0 / slope)
 
 
 def one_entry_came(rows: Rows, logs: bool) -> tuple[str, float]:
@@ -1568,9 +1568,11 @@ def _why_level(dist: Any, rows: Rows) -> str | None:
     curve of them ``p`` is the share. So does a NegativeBinomial, whose
     failures fall ever faster as its mean falls to 0, and rise ever faster as
     ``r`` and the mean grow. A BetaGeometric's only fall, which leaves ``p``
-    no nearer to 0 than evenly spread failures have it where the window
-    ends: it is left to the fit there. (A known hazard ratio raises the
-    survival function to a power, and changes none of this.)"""
+    above what evenly spread failures have it where the window ends. A share
+    above that is had on a whole curve too (``docs/proofs/counts.rst``,
+    Theorem 26a); one that is not is had by none, and left to the fit. (A
+    known hazard ratio raises the survival function to a power, and changes
+    none of this.)"""
     spread = spread_of_any_share(dist)
     at, earliest = _shared_age(rows)
     if not spread or at != earliest:
@@ -1585,7 +1587,10 @@ def _why_level(dist: Any, rows: Rows) -> str | None:
     ):
         return None
     if type(dist).__name__ == "BetaGeometric_" and np.isfinite(window[1]):
-        return None
+        low = max(window[0], 0.0)
+        even = (at - low) / (window[1] - low)
+        if not _share_before(rows) > even + 1e-9:
+            return None
     return one_age_refusal(dist.name, at, _share_before(rows), spread, window)
 
 
@@ -1918,7 +1923,7 @@ def member_above(
             return None
         first = at(top.x)
     place = middle - wide * first[1] / first[0]
-    params = _params_at(dist, float(place), float(wide / first[0]))
+    params = params_at(dist, float(place), float(wide / first[0]))
     return params if np.isfinite(params).all() else None
 
 

@@ -1227,7 +1227,7 @@ def test_a_best_answer_that_exists_is_looked_for_from_other_starts():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = sp.BetaGeometric.fit(**SHORT)
-    assert model.maximum == "not proven" and model.maximum_exists is True
+    assert model.maximum == "verified" and model.maximum_exists is True
     assert model.neg_ll() < stopped.neg_ll() - 1e-4
 
 
@@ -1246,9 +1246,8 @@ def test_a_likelihood_that_is_rounding_is_no_better_answer(monkeypatch):
     in doubles, and its log-likelihood came out at 0: it is -297."""
     ages = {"x": [3, 3, 4, 20], "c": [1, -1, -1, -1], "tl": [0, 0, 0, 18]}
     ages["n"] = [11, 33, 13, 11]
-    # (there is none, as the rows only touch at 3: the fit is 0.0017 below the
-    # law that the family tends to, if 0.0006 above it by its own rounded
-    # likelihood)
+    # (there is none, as the rows only touch at 3: no member is above the law
+    # that the family tends to. By a rounded likelihood one was, by 0.0006)
     with pytest.raises(NoFiniteMaximumError, match="only touch"):
         sp.Gumbel.fit(**ages)
     with fit_anyway(), pytest.warns(UserWarning, match="No finite maximum"):
@@ -1264,18 +1263,15 @@ def test_a_likelihood_that_is_rounding_is_no_better_answer(monkeypatch):
     monkeypatch.setattr(optimised_fit._BestExists, "__call__", yes)
     with (
         fit_anyway(),
-        pytest.warns(UserWarning, match="stopped short of it") as said,
+        pytest.warns(UserWarning, match="no other start that was tried"),
     ):
         model = sp.Gumbel.fit(**ages)
     assert model.maximum == "unverified"
-    assert model.neg_ll() == pytest.approx(24.74, abs=0.01)
-    # (what it names is a little nearer to the limit, and below it)
-    named = json.loads(str(said[0].message).partition("near init=")[2][:-1])
+    # (it is level with the limit, and no higher)
     data = sp.SurpyvalData(**ages)
-    reached, higher = (
-        likelihood_at(sp.Gumbel, data, at) for at in (model.params, named)
-    )
-    assert reached < higher < best_limit(sp.Gumbel, data).log_likelihood
+    limit = best_limit(sp.Gumbel, data).log_likelihood
+    assert limit - 1e-6 < -model.neg_ll() < limit
+    assert likelihood_at(sp.Gumbel, data, model.params) < limit
 
 
 @pytest.mark.filterwarnings("ignore::UserWarning")
@@ -1315,7 +1311,7 @@ def test_a_higher_fit_that_fails_its_checks_says_that_it_stopped_short(
     named = str(said[0].message).partition("near init=")[2].rstrip(".")
     monkeypatch.undo()
     better = sp.BetaGeometric.fit(**SHORT, init=json.loads(named))
-    assert better.maximum == "not proven"
+    assert better.maximum == "verified"
     assert better.neg_ll() < model.neg_ll() - 1e-4
     assert model.to_dict()["stopped_short"] == "short"
     assert "stopped short of it" in model.maximum_check().why

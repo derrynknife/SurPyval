@@ -16,6 +16,12 @@ from surpyval.univariate.parametric.parametric_fitter import (
 from surpyval.utils.surpyval_data import SurpyvalData
 
 
+def _log_q(p: Boxable) -> Boxable:
+    """``log(1 - p)``, minus infinity at ``p = 1``."""
+    with np.errstate(divide="ignore"):
+        return np.log1p(-p)
+
+
 class Geometric_(OptimisedFitMixin, DiscreteParametricFitter):
     r"""
 
@@ -31,6 +37,10 @@ class Geometric_(OptimisedFitMixin, DiscreteParametricFitter):
 
         from surpyval import Geometric
     """
+
+    #: ``p = 1``: every unit fails on its first cycle, ``R(0) = 1`` and
+    #: ``R(1) = 0`` (``_mle_at_an_end``)
+    _law_at_end = 1.0
 
     def __init__(self, name: str) -> None:
         super().__init__(
@@ -96,7 +106,10 @@ class Geometric_(OptimisedFitMixin, DiscreteParametricFitter):
     def qf(self, u: Numeric, p: Boxable) -> Boxable:
         r"""Quantile: the smallest integer ``k`` with :math:`F(k) \geq u`."""
         u = np.asarray(u, dtype=float)
-        k = np.log1p(-u) / np.log1p(-p)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            k = np.log1p(-u) / _log_q(p)
+        # (every unit fails at 1)
+        k = np.where(np.asarray(p) == 1.0, np.where(np.isnan(u), u, 1.0), k)
         # A caller inverting the CDF passes u = F(k), which was formed as
         # 1 - (1 - p)^k. Recovering k from it lands a few ulp above the
         # integer, and a bare ceil() then answers k + 1 -- so F and its
@@ -173,10 +186,14 @@ class Geometric_(OptimisedFitMixin, DiscreteParametricFitter):
 
     def log_df(self, x: Numeric, p: Boxable) -> Boxable:
         # -inf below the support, matching ``df``'s zero.
-        return np.where(x < 1.0, -np.inf, (x - 1.0) * np.log1p(-p) + np.log(p))
+        # (no factor of 1 - p at k = 1, where p can be 1)
+        later = np.where(x > 1.0, x - 1.0, 1.0) * _log_q(p)
+        inside = np.where(x > 1.0, later, 0.0) + np.log(p)
+        return np.where(x < 1.0, -np.inf, inside)
 
     def log_sf(self, x: Numeric, p: Boxable) -> Boxable:
-        return np.where(x <= 0.0, 0.0, x * np.log1p(-p))
+        after = np.where(x <= 0.0, 1.0, x) * _log_q(p)
+        return np.where(x <= 0.0, 0.0, after)
 
     def log_ff(self, x: Numeric, p: Boxable) -> Boxable:
         # log F from F where F is small, and log1p(-R) where R is: the

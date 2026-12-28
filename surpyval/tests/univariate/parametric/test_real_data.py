@@ -33,6 +33,7 @@ import numpy as np
 import pytest
 
 import surpyval as surv
+from surpyval.utils.no_maximum import fit_anyway
 
 # ---------------------------------------------------------------------------
 # Fixed datasets (self-contained, no external dataset dependency)
@@ -161,6 +162,7 @@ def test_weibull_offset_fit_converges():
     assert fitted.res.success or ("Desired error" in fitted.res.message)
 
 
+@fit_anyway()
 def test_weibull_offset_fit_on_b_has_no_finite_maximum():
     # The profile likelihood rises as gamma nears the first failure (5248;
     # -122.54 at 3961, -121.80 at 5240) with beta falling below 1. Three

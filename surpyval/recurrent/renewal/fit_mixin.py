@@ -505,7 +505,12 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         1e11 and ``mu`` to 1e-11, had the search stop somewhere on the
         ridge, called unverified. The life's own fit has the family's
         no-maximum check, and the answer takes its parameters where they
-        are further up the ridge (the restoration as it is)."""
+        are further up the ridge (the restoration as it is).
+
+        A place so far out on a run-off that the likelihood is flat to the
+        last digit passes for a verified maximum. So where nothing is proven
+        of the data such an answer is held against what lies further out
+        (``_far_out``)."""
         params = np.asarray(params, dtype=float)
         known = getattr(neg_ll, "known", None)
         answer = None if known is None else known[1]
@@ -575,22 +580,28 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         if self._verified_maximum(neg_ll, params, bounds, n_obs):
             if none:
                 return params, "local maximum", answer
+            out = self._far_out(data, dist, neg_ll, params, bounds)
+            if out is not None:
+                if answer is not None and answer.exists:
+                    # (there is a highest point, and this is not it)
+                    return params, "unverified", None
+                return params, "no finite maximum", out
             return params, reached(True), None
         try:
             given = self._life_data(data, neg_ll, float(params[0]))
         except Exception:
             given = None
         if given is None:
-            return params, "unverified", None
+            return self._unverified(data, dist, neg_ll, params, bounds)
         x, c, n, tl = given
         with collecting_warnings() as caught:
             try:
                 with np.errstate(all="ignore"), fit_anyway():
                     life = dist.fit(x, c, n, tl=tl)
             except Exception:
-                return params, "unverified", None
+                life = None
         if getattr(life, "maximum", None) != "no finite maximum":
-            return params, "unverified", None
+            return self._unverified(data, dist, neg_ll, params, bounds)
         said = next(
             (
                 str(w.message)
@@ -610,6 +621,41 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
             "no finite maximum",
             said,
         )
+
+    @staticmethod
+    def _far_out(
+        data: Any, dist: Any, neg_ll: Callable, params: Any, bounds: list
+    ) -> Any:
+        """Why the search's answer is a flat place on a run-off and no peak
+        (:mod:`~surpyval.recurrent.renewal._far_out`), or ``None``; not asked
+        for a caller that needs the estimates alone. The refits of a
+        bootstrap (``fit_anyway``), which counts those that ran off, are
+        spared the searches."""
+        if not (refusal_wanted() or fitted_anyway()):
+            return None
+        from surpyval.recurrent.renewal._far_out import far_out
+
+        return far_out(
+            data, dist, neg_ll, params, bounds, search=refusal_wanted()
+        )
+
+    def _unverified(
+        self,
+        data: Any,
+        dist: Any,
+        neg_ll: Callable,
+        params: Any,
+        bounds: list,
+    ) -> tuple:
+        """What :meth:`_judge_maximum` gives where the search ended at no
+        peak and the life alone does not run off."""
+        known = getattr(neg_ll, "known", None)
+        out = None
+        if known is None or known[1].exists is not True:
+            out = self._far_out(data, dist, neg_ll, params, bounds)
+        if out is None:
+            return params, "unverified", None
+        return params, "no finite maximum", out
 
     @staticmethod
     def _climb_run_off(

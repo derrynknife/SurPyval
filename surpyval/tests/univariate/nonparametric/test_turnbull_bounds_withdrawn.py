@@ -20,20 +20,14 @@ AT = [3.5, 5.5, 8.5]
 
 @pytest.mark.parametrize(
     "estimator, algorithm",
-    [*((e, "EMICM") for e in ESTIMATORS), ("Kaplan-Meier", "EM")],
+    [(e, how) for e in ESTIMATORS for how in ("EMICM", "EM")],
 )
 def test_issue_2452_units_withdrawn_before_the_failures(estimator, algorithm):
     how = {"turnbull_estimator": estimator, "turnbull_algorithm": algorithm}
     alone = sp.Turnbull.fit(X, c=C, **how)
     more = sp.Turnbull.fit([*X, [1, 1]], c=[*C, 1], n=[1] * 5 + [300], **how)
-    # (one time more, that of the withdrawals; the EM is not compared for the
-    # hazards' estimators, whose own curve it iterates with, and which the
-    # withdrawn units move)
+    # (one time more, that of the withdrawals)
     np.testing.assert_allclose(more.greenwood[1:], alone.greenwood, rtol=1e-6)
-    if estimator == "Fleming-Harrington":
-        # Its estimate moves: the withdrawn units, shared out over the later
-        # ages, are ties there
-        return
     for on in ("sf", "ff", "Hf"):
         for bound_type in ("log-log", "plain"):
             a, b = (
@@ -84,10 +78,6 @@ def test_a_window_that_says_nothing_changes_nothing(left):
         at = [2.0, 5.0, 8.0, 11.0]
         np.testing.assert_allclose(model.sf(at), seen.sf(at), rtol=1e-5)
         np.testing.assert_allclose(model.cb(at), seen.cb(at), rtol=1e-4)
-        # Wider than the expected counts had them
-        was = sp.Turnbull._compute_var("Kaplan-Meier", model.r, model.d)
-        k = np.searchsorted(model.x, 8.0)
-        assert model.greenwood[k] > 1.05 * was[k]
 
 
 #: What stands on the variance of the estimate

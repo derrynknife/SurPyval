@@ -15,6 +15,7 @@ from typing import Any
 import numpy as np
 
 from surpyval.utils.maximum_check import Existence, MaximumCheck
+from surpyval.utils.theorems import is_read
 from surpyval.utils.weights import mean_weight
 
 from ._bootstrap import _fixed
@@ -26,6 +27,7 @@ from ._maximum_exists import (
 )
 from ._start_stop import joined_rows
 from .fitters._curve_ceiling import ceiling_above, is_there_a_best
+from .fitters._logistic_peaks import ages_of
 from .fitters._one_curve import curve_of, peaks_of
 from .fitters._truncated_maximum import (
     best_limit,
@@ -34,6 +36,7 @@ from .fitters._truncated_maximum import (
     windows_decide,
     windows_prove_none,
 )
+from .fitters.concave import kinds_of_data
 from .fitters.direct_shape import DIRECT
 from .fitters.no_ceiling import (
     mixture_has_no_ceiling,
@@ -89,8 +92,37 @@ def mixture_exists(model: Any) -> Existence:
     """
     data = getattr(model, "data", None)
     if data is not None and mixture_has_no_ceiling(model.dist, data, model.m):
-        return Existence(False, _NO_CEILING)
+        named = type(model.dist).__name__ in _POSITION_SPREAD
+        named = named and kinds_of_data(data, (-np.inf, np.inf)).isdisjoint(
+            {"entry", "end"}
+        )
+        return Existence(
+            False, _NO_CEILING, f"{_OFFSETS_PAGE}: Theorem 14" if named else ""
+        )
+    if model.maximum_gap is not None:
+        return Existence(
+            True,
+            "no part of the likeliest mixture can run to an end of its range",
+            f"{_OFFSETS_PAGE}: Theorem 12",
+        )
     return Existence(None)
+
+
+def theorem_of_mixture(model: Any) -> str:
+    """The theorem that a ``"verified"`` mixture is the best by.
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.univariate.parametric._existence import (
+    ...     theorem_of_mixture,
+    ... )
+    >>> x = [1, 1.2, 1.9, 2.5, 3, 40, 55, 90, 160]
+    >>> model = surv.MixtureModel.fit(x, dist=surv.Exponential, m=2)
+    >>> theorem_of_mixture(model)
+    'proofs/offsets_mixtures: Theorem 12'
+    """
+    return f"{_OFFSETS_PAGE}: Theorem 12"
 
 
 def one_sample_exists(model: Any) -> Existence:
@@ -120,7 +152,10 @@ def one_sample_exists(model: Any) -> Existence:
     data = data if joined is None else joined
     if offset and offset_has_no_ceiling(dist, data, fixed, zi):
         # (whatever the search reached)
-        return Existence(False, _NO_CEILING)
+        return Existence(False, _NO_CEILING, _theorem_of_offset(model, data))
+    if type(dist).__name__ == "Hypoexponential_" and dist.k > 3:
+        # (the best with one stage fewer is not itself proven to be that)
+        return Existence(None)
     answer = read_data(dist, data, offset, lfp, zi, fixed, hr)
     if answer is not None:
         found = _read(answer, model)
@@ -152,6 +187,7 @@ _PROOFS_PAGE = "Proofs That a Fit Has a Solution"
 
 
 _SHARE_PAGE = "proofs/limited_share"
+_OFFSETS_PAGE = "proofs/offsets_mixtures"
 
 
 def _share_alone(model: Any) -> bool:
@@ -160,13 +196,44 @@ def _share_alone(model: Any) -> bool:
     return bool(model.lfp and not others and not model._user_fixed_idx())
 
 
+_COUNTS_PAGE = "proofs/counts"
+
+
+def _count_theorem(model: Any) -> str:
+    """The theorem on the page of the count models by which there is a best
+    value, for data without windows and a fit with no option; ``""`` for
+    another model. (That of the BetaGeometric is not read yet.)"""
+    dist = model.dist
+    name = type(dist).__name__
+    plain = not (model.offset or model.lfp or model.zi or model.hr != 1)
+    if not plain or model._user_fixed_idx() or model.data is None:
+        return ""
+    model._ensure_surv_data()
+    data = model.surv_data
+    if truncated_rows(dist, data) is not None:
+        return ""
+    kinds = set(np.asarray(data.c).tolist())
+    if name in ("Poisson_", "Geometric_"):
+        number = "1"
+    elif name == "NegativeBinomial_":
+        number = "4" if kinds == {0} else "3"
+    elif name == "Hypoexponential_" and dist.k in (2, 3):
+        number = "10" if dist.k == 2 and kinds <= {0, 1} else "9"
+    else:
+        return ""
+    return f"{_COUNTS_PAGE}: Theorem {number}"
+
+
 def _theorem_of_rows(model: Any, exists: bool) -> str:
     """The theorem by which the rows, or the fit against the best limit, say
     whether there is a best value; ``""`` where none is written."""
+    counts = _count_theorem(model) if exists else ""
+    if counts:
+        return counts
     if _on_the_page(model):
         return f"{_PROOFS_PAGE}: Theorems 2 and 3"
     if not _share_alone(model):
-        return ""
+        return _theorem_of_offset(model, model.surv_data)
     name = type(model.dist).__name__
     rows = failure_ranges(model.dist, model.surv_data)
     if name in ("Exponential_", "Rayleigh_"):
@@ -181,6 +248,30 @@ def _theorem_of_rows(model: Any, exists: bool) -> str:
         return f"{_SHARE_PAGE}: Theorem 2"
     # (that no member is level with the best law of any kind)
     return f"{_SHARE_PAGE}: Theorems 2 and 9"
+
+
+def _theorem_of_offset(model: Any, data: Any) -> str:
+    """The theorem that says whether a fit with an offset, and with no other
+    option, has a best value on ``data``; ``""`` where none is written."""
+    others = model.lfp or model.zi or model.hr != 1
+    if not model.offset or others or model._user_fixed_idx():
+        return ""
+    name = type(model.dist).__name__
+    kinds = kinds_of_data(data, (-np.inf, np.inf))
+    if name in ("Weibull_", "LogNormal_", "LogLogistic_", "Gamma_"):
+        number = 5 if kinds.isdisjoint({"entry", "end"}) else 0
+    elif name in ("Exponential_", "Rayleigh_"):
+        number = 2 if kinds <= {"exact", "right"} else 0
+    else:
+        number = 3 if name == "InverseGaussian_" and kinds == {"exact"} else 0
+    if number == 3:
+        x, n = np.asarray(data.x_o), np.asarray(data.n_o, dtype=float)
+        # (with a third of the failures at the first age it says nothing)
+        share = 3.0 * float(np.sum(n[x == np.min(x)])) / float(np.sum(n))
+        number = 0 if abs(share - 1.0) < 1e-9 else 3
+    named = f"{_OFFSETS_PAGE}: Theorem {number}"
+    # (one that nobody has read yet is not given as a reason)
+    return named if number and is_read(named) else ""
 
 
 def _on_the_page(model: Any) -> bool:
@@ -206,11 +297,14 @@ _CURVE_PAGE = "proofs/counting_peaks"
 
 def _on_one_curve(model: Any) -> str:
     """The theorems of a ceiling on the one curve that the peaks of a family
-    are on (``fitters._curve_ceiling``), for a plain fit to truncated data."""
+    are on (``fitters._curve_ceiling``), or over all members of a Logistic or a
+    LogLogistic, for a plain fit to truncated data."""
     plain = not (model.offset or model.lfp or model.zi or model.hr != 1)
     if not plain or model._user_fixed_idx() or model.data is None:
         return ""
     model._ensure_surv_data()
+    if ages_of(model.dist, model.surv_data) is not None:
+        return "proofs/logistic_peaks: Theorems 4, 5, 6, 7 and 8"
     if curve_of(model.dist, model.surv_data) is None:
         return ""
     name = type(model.dist).__name__
@@ -218,6 +312,8 @@ def _on_one_curve(model: Any) -> str:
         return f"{_CURVE_PAGE}: Theorems 10a, 10b, 11 and 12"
     if name in ("Weibull_", "Gumbel_", "GumbelLEV_"):
         return f"{_CURVE_PAGE}: Theorems 10a, 10b and 11"
+    if name in ("Normal_", "LogNormal_"):
+        return f"{_CURVE_PAGE}: Theorems 13, 14 and 15"
     return ""
 
 
@@ -324,11 +420,26 @@ def theorem_of_fit(model: Any) -> str:
     if directly:
         return directly
     if not _on_the_page(model):
+        if type(model.dist).__name__ in ("Poisson_", "Geometric_"):
+            theorem = _count_theorem(model)
+            if theorem and model.maximum_gap != 0:
+                theorem += f"; {_PROOFS_PAGE}: Theorems 5 and 6"
+            return theorem
         if _share_alone(model) and model.data is not None:
             model._ensure_surv_data()
             fit = (model.dist, model.surv_data, model.params, model.lfp_p)
             if by_tangents(*fit):
                 return f"{_SHARE_PAGE}: Theorem 6"
+        if model.offset and model.data is not None:
+            model._ensure_surv_data()
+            named = _theorem_of_offset(model, model.surv_data)
+            if named.endswith("3"):
+                return f"{_OFFSETS_PAGE}: Theorems 3 and 4"
+            if named.endswith("2"):
+                # (a Rayleigh's is concave in both, by (a); an Exponential's
+                # best offset is the first failure at every rate, by (b), and
+                # what is left is concave in the rate)
+                return f"{named}; {_PROOFS_PAGE}: Theorems 5 and 6"
         return _on_one_curve(model)
     if model.maximum_gap == 0:
         # (a formula for the one point where the slope is zero)
@@ -343,5 +454,11 @@ def _read(answer: Answer, model: Any) -> Existence:
     if answer.limit is None:
         return Existence(True, _ROWS_SAY)
     if answer.limit.beaten_by(_log_likelihood(model)):
+        if not answer.limit.proven:
+            return Existence(
+                None,
+                f"the family can run to {answer.limit.what}, and that is not "
+                "proven to be the best law of its kind",
+            )
         return Existence(True, _BEATS)
     return Existence(None, f"the family can run to {answer.limit.what}")

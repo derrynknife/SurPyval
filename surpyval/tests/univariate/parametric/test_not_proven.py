@@ -46,7 +46,7 @@ UNIT = np.random.default_rng([13, 2]).beta(2.0, 3.0, 60)
         (sp.Gompertz, LIVES, CENSORED, {"lfp": True}),
         # ... and with a window on data that have a proof without one
         (sp.Gamma, LIVES, None, {"tr": 40.0}),
-        (sp.LogLogistic, LIVES, None, {"tl": 0.5}),
+        (sp.LogLogistic, LIVES, None, {"tl": 0.5, "lfp": True}),
     ],
 )
 def test_no_proof_is_not_proven_and_warns_of_nothing(dist, x, c, extra):

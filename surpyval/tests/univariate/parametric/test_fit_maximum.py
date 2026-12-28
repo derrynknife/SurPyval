@@ -79,7 +79,9 @@ def test_a_beta4_with_no_finite_maximum_says_so():
 
 
 def test_an_offset_run_onto_the_first_failure_has_no_finite_maximum():
-    model, messages = _fit(sp.Weibull.fit, OFFSET_X, offset=True)
+    # (refused, as it is proven to have no peak)
+    with fit_anyway():
+        model, messages = _fit(sp.Weibull.fit, OFFSET_X, offset=True)
     assert model.maximum == "no finite maximum"
     assert len(messages) == 1
     assert messages[0].startswith("No finite maximum: the offset gamma")
@@ -210,7 +212,7 @@ def test_584_a_maximum_on_a_finite_bound_is_not_a_runaway():
     # finite bound.
     case = CASE_BY_NAME["Exponential[offset]"]
     model, rec = _caught(case.fit, case.data())
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     assert not rec
 
 
@@ -419,10 +421,17 @@ def test_a_parameter_falling_to_0_has_no_finite_maximum(
         model, messages = _fit(dist.fit, **data)
     assert model.maximum == "no finite maximum"
     assert len(messages) == 1
-    assert messages[0].startswith(
-        f"No finite maximum: the {dist.name} likelihood keeps increasing as "
-        f"{name} ("
-    )
+    begins = f"No finite maximum: the {dist.name} likelihood "
+    # (of counts in windows the law at the edge is known, and named)
+    named = {
+        "BetaGeometric": "where the distribution tends to one with a = 0",
+        "NegativeBinomial": "tends to a log-series law of x - 1",
+    }.get(dist.name)
+    if named is None:
+        assert messages[0].startswith(f"{begins}keeps increasing as {name} (")
+    else:
+        assert messages[0].startswith(begins) and named in messages[0]
+        assert f"The reported {name} = " in messages[0]
     assert limit - 1e-4 < -model.neg_ll() < limit
 
 
