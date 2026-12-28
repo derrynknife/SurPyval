@@ -24,6 +24,7 @@ from surpyval.multivariate.parametric.copula._regression_engine import (
     Series,
 )
 from surpyval.multivariate.parametric.copula._small_windows import SMALL
+from surpyval.multivariate.parametric.copula.copula import RotatedCopula
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 mp = pytest.importorskip("mpmath")
@@ -648,3 +649,56 @@ def test_a_value_cut_off_is_not_proven_by_its_number():
         found = rows_of(dims, np.ones(3), False, False)
         assert (found is not None) == covered
         assert rows_of(dims, np.ones(3), False, False, order=True)
+
+
+UNDERFLOWN = {
+    "Clayton": (Clayton, 2.0),
+    "Clayton, 90": (RotatedCopula(Clayton, 90), 2.0),
+    "Gumbel": (Gumbel, 2.0),
+    "Gumbel, 180": (RotatedCopula(Gumbel, 180), 2.0),
+    "Frank": (Frank, 2.0),
+    "Joe": (Joe, 2.0),
+    "Joe, 180": (RotatedCopula(Joe, 180), 2.0),
+    "AMH": (AMH, 0.5),
+    "Gaussian": (Gaussian, 0.5),
+    "StudentT": (StudentT, 0.5),
+}
+
+
+@pytest.mark.parametrize("entry", (False, True))
+@pytest.mark.parametrize("name", UNDERFLOWN)
+def test_failures_whose_chance_underflows_are_no_peak(name, entry):
+    """Values of 5 to 12 of a Weibull of scale 1000 and shape 1e4 have a
+    chance of e^(-4e4) to have failed: a likelihood of e^(5e11) for each
+    such row, from a score of minus infinity (0.36 had it right)."""
+    family, theta = UNDERFLOWN[name]
+    x = np.array([[5.0, 6.0], [7.0, 9.0], [8.0, 7.0], [9.0, 12.0], [6.0, 5.5]])
+    t = np.array([[[3.0, np.inf], [4.0, np.inf]]] * len(x)) if entry else None
+    model = family.fit(x, margins=[sp.Weibull] * 2, how="MLE", t=t)
+    neg_ll = model._lr_region().neg_ll
+    for shape in (1e4, 1e8, 1e17):
+        # (a Student-t's degrees of freedom stay between)
+        far = model._lr_region().params.copy()
+        far[0], far[-4:] = theta, [1e3, shape, 1e3, shape]
+        assert neg_ll(far) > 1e3
+    # and with margins given, which a fit takes as they are
+    margin = sp.Weibull.from_params([1e3, 1e5])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        assert family.fit(x, margins=[margin, margin], t=t).neg_ll() > 1e3
+
+
+def test_a_regressions_failures_whose_chance_underflows_are_no_peak():
+    x = np.array([[5.0, 6.0], [7.0, 9.0], [8.0, 7.0], [9.0, 12.0], [6.0, 5.5]])
+    Z = np.array([[-1.0], [0.5], [0.0], [1.0], [-0.5]])
+    model = CopulaRegression.fit(
+        x,
+        Z=[Z, None],
+        copula=Clayton,
+        margins=[sp.WeibullPH, sp.Weibull],
+        how="MLE",
+    )
+    for shape in (1e4, 1e5):
+        far = np.array([2.0, 1e3, shape, 0.1, 1e3, shape])
+        # (1e12 by the score of minus infinity)
+        assert 1e3 < model._lr_region().neg_ll(far) < 1e8
