@@ -1129,7 +1129,7 @@ def gap(
     >>> from surpyval.univariate.parametric.fitters.gamma_proof import gap
     >>> data = SurpyvalData([3, 5, 6, 6.5, 7, 8], [0, 0, 1, 1, 1, 1])
     >>> model = Gamma.fit(data)
-    >>> gap(data, model.params) == model.maximum_gap <= 1e-6
+    >>> 0 <= gap(data, model.params) <= 1e-6
     True
     """
     if _windowed(data):

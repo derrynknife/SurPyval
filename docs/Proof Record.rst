@@ -47,9 +47,9 @@ The models of the conformance suite, on the data that each is registered with. T
      - 15
      - 215
    * - Is the fit in hand it?
-     - 153
+     - 155
      - 0
-     - 83
+     - 81
      - 64
 
 One sample, by maximum likelihood
@@ -137,16 +137,16 @@ One sample, by maximum likelihood
      - Exact condition, *proven*: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 2 </proofs/gamma_beta_gompertz>`
      - One, *proven*: :doc:`Theorem 7 </proofs/gamma_beta_gompertz>`
      - Yes, *proven*: :doc:`Theorem 9 </proofs/gamma_beta_gompertz>`
-     - At the fit, *argued*
-     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
+     - At the fit, *proven*: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 1 </proofs/gamma_direct>`, :doc:`Theorem 3 </proofs/gamma_direct>`
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, ``univariate/parametric/fitters/direct_gamma.py``, :doc:`Parametric Estimation`
    * - Gamma
      - Without windows: failures at known ages, and units still running that weigh more than them
      - Likelihood
      - Exact condition, *proven*: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 2 </proofs/gamma_beta_gompertz>`
      - One, *proven*: :doc:`Theorem 19 </proofs/gamma_beta_gompertz>`
-     - Yes, *proven*: :doc:`Theorem 9 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 19 </proofs/gamma_beta_gompertz>`
-     - At the fit, *proven*: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 11 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 16 </proofs/gamma_beta_gompertz>` (within a limit of work (from thousands of censored rows; model.maximum_check() goes on), and but for rounding, as for failures known to a millionth of their age)
-     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/gamma_proof.py``, :doc:`Parametric Estimation`
+     - Yes, *proven*: :doc:`Theorem 2 </proofs/gamma_direct>`
+     - At the fit, *proven*: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 11 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 16 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 3 </proofs/gamma_direct>` (but with weights that differ only within a limit of work (from thousands of censored rows; model.maximum_check() goes on), not always with counts of ten thousand running units or more or with a shape below about 0.1, and but for rounding)
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/direct_gamma.py``, ``univariate/parametric/fitters/gamma_proof.py``, :doc:`Parametric Estimation`
    * - Gamma, Beta
      - Without windows, any other rows
      - Likelihood
@@ -353,8 +353,8 @@ One sample, by maximum likelihood
      - Enough, *proven*: :doc:`Theorem 5 </proofs/truncated>`
      - No limit, on units found failed or still running, with windows shut at both ends among them. One at most: for failures with any truncation, and for failures and units still running, with left truncation, *proven*: :doc:`Theorem 8 </proofs/counting_peaks>`
      - Open
-     - At the fit; on request: any, *proven*: :doc:`Theorem 13 </proofs/counting_peaks>`, :doc:`Theorem 14 </proofs/counting_peaks>`, :doc:`Theorem 15 </proofs/counting_peaks>`, :doc:`Theorem 12 </proofs/truncated>` (any rows in any windows, up to about 100 different ranges and windows (failures at known ages that share a window count once), where the ceiling over all the other laws comes out below the fit)
-     - ``univariate/parametric/fitters/_normal_ceiling.py``, ``univariate/parametric/fitters/_curve_ceiling.py``, ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/windowed_proof.py``, ``univariate/parametric/fitters/one_peak.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
+     - At the fit; on request: any, *proven*: :doc:`Theorem 1 </proofs/normal_direct_any>`, :doc:`Theorem 13 </proofs/counting_peaks>`, :doc:`Theorem 14 </proofs/counting_peaks>`, :doc:`Theorem 15 </proofs/counting_peaks>`, :doc:`Theorem 12 </proofs/truncated>` (failures at known ages in any windows, and failures and units still running with late entries alone, nearly always; and any rows in any windows, up to about 100 different ranges and windows (failures at known ages that share a window count once), where the ceiling over all the other laws comes out below the fit)
+     - ``univariate/parametric/fitters/direct_windows.py``, ``univariate/parametric/fitters/_normal_ceiling.py``, ``univariate/parametric/fitters/_curve_ceiling.py``, ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/windowed_proof.py``, ``univariate/parametric/fitters/one_peak.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - LogLogistic, Logistic
      - With truncation, any censoring
      - Likelihood
@@ -862,7 +862,7 @@ One sample, with an option
      - Enough, *proven*: :doc:`Theorem 20 </proofs/truncated>`
      - Open
      - Open
-     - At the fit; on request: zeros alone, where no unit is only found failed and no window from the start ends; a limited share alone, where every unit has a right truncation, *argued* (zeros alone, and a limited share that comes out as 1, on data that the fit without the option is shown to be best on)
+     - At the fit; on request: zeros alone, where no unit is only found failed and no window from the start ends; a limited share alone, where every unit has a right truncation, *proven*: :doc:`Theorem 1 </proofs/normal_direct_any>`, :doc:`Theorem 7 </proofs/weibull_direct_late>` (zeros alone, and a limited share that comes out as 1, on data that the fit without the option is shown to be best on)
      - ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/windowed_check.py``
    * - MixtureModel
      - Any

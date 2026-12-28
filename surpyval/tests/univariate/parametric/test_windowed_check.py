@@ -17,6 +17,8 @@ from surpyval.univariate.parametric._maximum_exists import (
 from surpyval.univariate.parametric.fitters import _truncated_maximum as tm
 from surpyval.univariate.parametric.fitters import mle
 from surpyval.univariate.parametric.fitters import windowed_check as wc
+from surpyval.univariate.parametric.fitters import windowed_natural as wn
+from surpyval.univariate.parametric.fitters import windowed_proof as wp
 from surpyval.univariate.parametric.fitters.share_proof import (
     split_zeros,
     zero_share,
@@ -447,3 +449,59 @@ def test_the_highest_limit_of_a_gompertz_is_the_one_that_is_told():
     with pytest.warns(UserWarning, match="as the rate falls to 0") as said:
         sp.Gompertz.fit(**same)
     assert len(said) == 1
+
+
+@pytest.mark.parametrize("name", ["Gamma", "InverseGaussian"])
+def test_a_proof_stops_at_its_count_of_work(name, monkeypatch):
+    # (its boxes had a budget and its rows none: 20,000 of them took above a
+    # quarter of an hour)
+    x = np.array([4.0, 7.0, 9.0, 12.0, 15.0, 11.0])
+    model = getattr(sp, name).fit(x, tl=[0, 2, 2, 3, 5, 6])
+    data, spent = model.surv_data, []
+    before = wc.check_in_windows(model)
+    spend = wp.spend
+
+    def counted(entries):
+        spent.append(entries)
+        spend(entries)
+
+    for module in (wp, wn):
+        monkeypatch.setattr(module, "spend", counted)
+    after = wc.check_in_windows(model)
+    assert (after.status, after.gap) == (before.status, before.gap)
+    assert after.status == "proven"
+    most = sum(spent)
+    monkeypatch.setattr(wc, "_WORK", most / 2)
+    spent.clear()
+    short = wc.check_in_windows(model)
+    assert short.status in ("exists", "not known") and short.gap is None
+    assert sum(spent[:-1]) <= most / 2 < sum(spent)
+    # (outside that check a proof has no such end)
+    assert wp.check_fit(model.dist, data, model.params).gap
+
+
+def test_a_large_birnbaum_saunders_still_has_its_proof(monkeypatch):
+    # (3,000 units that came late take 40.4 million boxes times rows, each
+    # less long than a Gamma's: the next test. 1,500 of a Beta can take 44)
+    given = []
+    at_most = wc.at_most
+
+    def seen(entries):
+        given.append(entries)
+        return at_most(entries)
+
+    monkeypatch.setattr(wc, "at_most", seen)
+    for name in ("Gamma", "BirnbaumSaunders", "Beta"):
+        x = np.array([4.0, 7.0, 9.0, 12.0, 15.0, 11.0]) / 20
+        model = getattr(sp, name).fit(x, tl=x / 3)
+        assert wc.check_in_windows(model).status == "proven"
+    gamma, birnbaum_saunders, beta = given
+    assert birnbaum_saunders > 2 * 40.4e6 and beta > 44e6 > gamma
+
+
+@pytest.mark.slow
+def test_three_thousand_late_units_of_a_birnbaum_saunders_are_proven():
+    rng = np.random.default_rng([107, 3000])
+    x = rng.gamma(2.5, 1, 3000) * 3
+    model = sp.BirnbaumSaunders.fit(x, tl=x * rng.uniform(0, 0.8, 3000))
+    assert model.maximum_check().status == "proven"
