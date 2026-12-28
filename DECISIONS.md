@@ -6741,6 +6741,8 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | "No finite maximum" is not said where a best answer is proven to exist: the search goes on, or the fit is "unverified" and says that there is one. | proposed | The two contradict each other. | done |
 | A law is known by its class, not by its name: nothing proven of a family is said of a user's own class or CustomDistribution. | proposed | A name proves nothing. | done |
 | Rows that say nothing (a unit still running at age 0 or at its own entry, a range as wide as its window) stay in the data, and no computation uses them. | maintainer | The data stay whole for whoever put them in. | maximum-likelihood fits and counts, Turnbull's default estimate, plotting positions, AICc and BIC: done (#2447); where such a row still moves a result: open; rows refused today (running at `tl`, a range over every age) are to be accepted |
+| A regression on truncated data whose search ended on level ground, or at a peak below a limit, is searched again from at most two other starts. Only a higher answer that passes the checks is taken, never a place on the way to a limit. | proposed | Such a fit was reported as "no finite maximum" though a better answer exists (#2400). | done |
+| An `Exponential` or `Rayleigh` regression on right-truncated data goes on to a higher peak only where a best answer is proven to exist, or where its search had arrived at no peak. Elsewhere it stays, is a "local maximum", and its warning names the `init` to fit from. | proposed | A peak is not left for another without knowing that the likelihood has a highest point (#2421). | done |
 
 ### Data without a best answer: what is refused and what is kept (27 Dec 2026)
 
