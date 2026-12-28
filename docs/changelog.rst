@@ -789,8 +789,10 @@ v0.37 (unreleased)
 - ``ParametricPanelMultiState`` on the forward clock sees a law whose hazard leaps between
   two visits. Such a fit could stop short of a higher end, and in rare cases reported a
   log-likelihood that was off (by 0.0015 in one of 60 small data sets, without a warning). A
-  fit whose first search ends in doubt is searched once more from another start: small data
-  sets can take up to three times as long, a few four to seven times, and rarely more.
+  fit whose first search ends in doubt is searched once more from another start. Very small
+  samples whose fit has no clear maximum take longer for it: in our 340 test samples about
+  one and a half times as long on the whole, more than three times for about one in six, and
+  up to a few minutes for a few.
 - ``ParametricCompetingRisks`` with left- or interval-censored rows is searched again from
   ordinary slopes where a cause's law runs off, and can end higher. Where nothing better is
   found, ``maximum`` is ``"no finite maximum"``, with a warning that names the cause, the
