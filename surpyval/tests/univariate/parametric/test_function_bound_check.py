@@ -875,7 +875,9 @@ BY_THE_POWER_LAW = [
 
 
 def _expo_weibull(x):
-    with warnings.catch_warnings():
+    # (some of these samples are proven to have no maximum and refused: this
+    # is the fit that a bootstrap makes of them, by the power law)
+    with warnings.catch_warnings(), fit_anyway():
         warnings.simplefilter("ignore")
         return surv.ExpoWeibull.fit(x)
 

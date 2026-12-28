@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Callable
 
 import autograd.numpy as np
 import numpy as onp
@@ -17,6 +17,9 @@ from surpyval.univariate.parametric._since_entry import (
     without,
 )
 from surpyval.univariate.parametric.fitters._one_curve import higher_limit
+from surpyval.univariate.parametric.fitters.ordinary_peak import (
+    is_ordinary_peak,
+)
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -74,6 +77,8 @@ def _z_exp_e1(z: Boxable) -> Boxable:
 defvjp(_z_exp_e1, lambda ans, z: lambda g: g * ((1.0 + 1.0 / z) * ans - 1.0))
 
 
+#: The share that the search for a peak at a share of 1 starts from
+_NEXT_TO_1 = 0.999
 #: The shape times the first age at which the hazard is taken to be gone by
 #: then, and the likelihood to be level (``_from_a_hazard_soon_gone``).
 _GONE = -5.0
@@ -212,6 +217,139 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         if fit.maximum not in PASSED_CHECKS:
             return []
         return [onp.array([0.0, float(fit.params[0])])]
+
+    def _starts_without_a_share(
+        self, surv_data: SurpyvalData
+    ) -> list[npt.NDArray]:
+        """The peaks of the likelihood at its best rate, over 60 shapes, the
+        three highest: a steep falling hazard leaves a share that never fails,
+        as a limited share does, and there can be a peak there and another at
+        a rising one."""
+        ages = onp.asarray(surv_data.x, dtype=float)
+        last = float(onp.max(ages[onp.isfinite(ages)]))
+        falling = -onp.geomspace(0.25, 100.0, 30)[::-1]
+        shapes = onp.append(falling, onp.geomspace(0.25, 100.0, 30)) / last
+
+        def at(shape: float) -> tuple[float, float]:
+            # (the cumulative hazard at the last age is that of ``u``)
+            unit = shape / onp.expm1(shape * last)
+            found = minimize_scalar(
+                lambda u: float(
+                    self._neg_ll_func(
+                        surv_data, shape, unit * onp.exp(u), 0.0, 0.0, 1.0
+                    )
+                ),
+                bounds=(-7.0, 7.0),
+                method="bounded",
+                options={"xatol": 1e-3},
+            )
+            return float(found.fun), float(unit * onp.exp(found.x))
+
+        with ignoring_warnings(), onp.errstate(all="ignore"):
+            values, rates = onp.array([at(shape) for shape in shapes]).T
+        inner = values[1:-1]
+        peaks = 1 + onp.flatnonzero(
+            (inner < values[:-2]) & (inner < values[2:])
+        )
+        best = peaks[onp.argsort(values[peaks])][:3]
+        return [onp.array([shapes[i], rates[i]]) for i in best]
+
+    def _lfp_whole_start(self, surv_data: SurpyvalData) -> npt.NDArray | None:
+        """The highest of :meth:`_starts_without_a_share`, with a share next
+        to 1: the fit without one can crawl for seconds, towards a law."""
+        if onp.any(onp.asarray(surv_data.c) == 0):
+            return None
+        starts = self._starts_without_a_share(surv_data)
+        return onp.append(starts[0], _NEXT_TO_1) if starts else None
+
+    def _from_each_start(
+        self,
+        model: Any,
+        results: dict,
+        starts: list,
+        from_start: Callable[[Any], tuple[dict, dict]],
+    ) -> dict:
+        """The best of ``results`` and of the searches from ``starts``. The
+        one from a share next to 1 is left out where it has nothing to find
+        (:meth:`_leads_back`), and what it finds where that is no more likely
+        than the limit as the rate falls to 0: it is on its way there, and
+        next to the limit nothing would show that ``results`` are below it."""
+        data = model.surv_data
+        for start in starts:
+            next_to_1 = onp.size(start) == 3 and start[-1] == _NEXT_TO_1
+            if next_to_1 and self._leads_back(data, start, results):
+                continue
+            found = from_start(start)
+            if (
+                next_to_1
+                and results.get("_verified")
+                and not results.get("_runaway")
+                and self._has_limit_at_0(data)
+                and self._at_no_rate(data, found[0])[0]
+                <= found[0]["_neg_ll"]
+                + 1e-9 * max(1.0, abs(found[0]["_neg_ll"]))
+            ):
+                continue
+            results = self._better_fit(model, results, *found)
+        return results
+
+    def _leads_back(
+        self, surv_data: SurpyvalData, start: Any, results: dict
+    ) -> bool:
+        """Of the start with a share next to 1 (:meth:`_lfp_whole_start`),
+        which is for a peak there: whether there is none, as the likelihood
+        rises when the share comes down from 1, and ``results`` are at an
+        ordinary peak, or at the end where the share is 0. The search from it
+        went for 23 seconds to where they are."""
+        if onp.size(start) != 3 or onp.ravel(start)[-1] != _NEXT_TO_1:
+            return False
+        if results.get("_runaway") or not results.get("_verified"):
+            return False
+        with onp.errstate(all="ignore"):
+            whole, less = (
+                float(self._neg_ll_func(surv_data, *start[:2], 0.0, 0.0, p))
+                for p in (1.0, _NEXT_TO_1)
+            )
+        params, share = results["params"], float(results["lfp_p"])
+        return less < whole and (
+            share < 1e-6
+            or is_ordinary_peak(self, surv_data, params, 0.0, share, 1.0)
+        )
+
+    def _at_no_rate(
+        self, surv_data: SurpyvalData, results: dict
+    ) -> tuple[float, float]:
+        """The least negative log-likelihood next to a rate of 0 with the
+        share (and the zeros) of ``results``, and the shape there."""
+        extra = (0.0, results.get("f0", 0.0), results.get("lfp_p", 1.0))
+        # The shapes, and a rate of nothing, in units of the last window
+        far = float(onp.max(surv_data.tr[onp.isfinite(surv_data.tr)]))
+        rate = 1e-9 / far
+
+        def next_to_it(shape: float) -> float:
+            value = float(
+                self._neg_ll_func(
+                    surv_data, shape, rate, *extra, hr=results.get("hr", 1.0)
+                )
+            )
+            return value if onp.isfinite(value) else onp.inf
+
+        with ignoring_warnings(), onp.errstate(all="ignore"):
+            shapes = onp.linspace(-40.0, 40.0, 81) / far
+            values = [next_to_it(shape) for shape in shapes]
+            k = int(onp.argmin(values))
+            if not onp.isfinite(values[k]):
+                return onp.inf, onp.nan
+            best = minimize_scalar(
+                next_to_it,
+                bounds=(shapes[max(k - 1, 0)], shapes[min(k + 1, 80)]),
+                method="bounded",
+                options={"xatol": 1e-9 / far},
+            )
+        return min(
+            (float(best.fun), float(best.x)),
+            (float(values[k]), float(shapes[k])),
+        )
 
     def _window_limit_above(
         self, surv_data: SurpyvalData, results: dict
@@ -444,34 +582,7 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
             or (results.get("gamma") or 0.0) != 0.0
         ):
             return False
-        extra = (0.0, results.get("f0", 0.0), results.get("lfp_p", 1.0))
-        # The shapes, and a rate of nothing, in units of the last window
-        far = float(onp.max(surv_data.tr[onp.isfinite(surv_data.tr)]))
-        rate = 1e-9 / far
-
-        def next_to_it(shape: float) -> float:
-            value = float(
-                self._neg_ll_func(
-                    surv_data, shape, rate, *extra, hr=results.get("hr", 1.0)
-                )
-            )
-            return value if onp.isfinite(value) else onp.inf
-
-        with ignoring_warnings(), onp.errstate(all="ignore"):
-            shapes = onp.linspace(-40.0, 40.0, 81) / far
-            values = [next_to_it(shape) for shape in shapes]
-            k = int(onp.argmin(values))
-            if not onp.isfinite(values[k]):
-                return False
-            best = minimize_scalar(
-                next_to_it,
-                bounds=(shapes[max(k - 1, 0)], shapes[min(k + 1, 80)]),
-                method="bounded",
-                options={"xatol": 1e-9 / far},
-            )
-        limit, shape = min(
-            (float(best.fun), float(best.x)), (values[k], shapes[k])
-        )
+        limit, shape = self._at_no_rate(surv_data, results)
         if not limit < neg_ll - 1e-9 * max(1.0, abs(neg_ll)):
             return False
         if above > -limit + 1e-6 * max(1.0, abs(above)):
@@ -721,6 +832,34 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         """
         with onp.errstate(over="ignore"):
             return rate * np.exp(shape * x)
+
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
+        """How far below the maximum the fit ``params`` is at most, on any
+        rows without windows that end, where a ceiling over the shape shows
+        it to be within ``PROVEN_WITHIN`` of it for little work
+        (``fitters.gompertz_proof``). Another peak that is higher, if the
+        ceiling meets it, is left in ``memo`` for the fit to go on from."""
+        from surpyval.univariate.parametric.fitters.gompertz_proof import (
+            AT_A_FIT,
+            gap,
+        )
+
+        return gap(surv_data, params, AT_A_FIT, memo)
+
+    def _ceiling_with_held(
+        self, surv_data: SurpyvalData, params: npt.NDArray, held: list[int]
+    ) -> float | None:
+        """The same with the rate held (``fitters.gompertz_proof``)."""
+        from surpyval.univariate.parametric.fitters.gompertz_proof import (
+            AT_A_FIT,
+            gap,
+        )
+
+        if held != [1]:
+            return None
+        return gap(surv_data, params, AT_A_FIT, rate_held=True)
 
     def sf(self, x: Numeric, shape: Boxable, rate: Boxable) -> Boxable:
         r"""

@@ -15,6 +15,7 @@ import surpyval as sp
 from surpyval.univariate.parametric.distributions.expo_weibull import (
     ExpoWeibull_,
 )
+from surpyval.utils.no_maximum import fit_anyway
 
 #: 28 units, 8 of them censored: the fit stopped at a ``mu`` of 8e5
 X = [5.433, 3.741, 5.373, 7.872, 1.207, 2.5, 2.719, 5.211, 4.334, 7.925]
@@ -66,10 +67,12 @@ def test_a_fit_that_verified_a_maximum_is_not_searched_again(monkeypatch):
     rng = np.random.default_rng(1)
     x = np.round(10 * rng.weibull(1.5, 60), 3)
     assert sp.ExpoWeibull.fit(x).maximum == "not proven"
-    # nor one that ran off to the power law, the other limit
+    # nor one that ran off to the power law, the other limit (proven to have
+    # no maximum, and refused but where a fit is made all the same)
     x = [14.58, 9.25, 6.87, 9.03, 8.61, 12.1, 13.78, 4.29]
-    with pytest.warns(UserWarning, match="No finite maximum"):
-        model = sp.ExpoWeibull.fit(x)
+    with fit_anyway():
+        with pytest.warns(UserWarning, match="No finite maximum"):
+            model = sp.ExpoWeibull.fit(x)
     assert model.params[2] < 1
 
 

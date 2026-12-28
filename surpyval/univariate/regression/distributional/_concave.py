@@ -35,6 +35,7 @@ import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd.scipy.special import gammaln
+from scipy import special
 
 from surpyval.univariate.parametric.fitters.concave import (
     Coordinates,
@@ -44,11 +45,17 @@ from surpyval.univariate.parametric.fitters.concave import (
     kinds_of_data,
     regression_coordinates,
 )
+from surpyval.univariate.parametric.fitters.gamma_proof import (
+    AT_A_REGRESSION,
+    Lives,
+    regression_gap,
+)
 from surpyval.univariate.regression.kinds import (
     ACCELERATED_FAILURE_TIME,
     DISTRIBUTIONAL,
 )
 from surpyval.utils.linalg import finite_lstsq
+from surpyval.utils.maximum_proof import PROVEN_WITHIN, concave_state
 
 from . import _links
 
@@ -195,6 +202,28 @@ def life_alone(bound: Any, data: Any, held: dict) -> "Concave | None":
     )
 
 
+def gamma_gap(
+    bound: Any, data: Any, held: dict, params: Any, log_likelihood: float
+) -> "float | None":
+    """How far the ``log_likelihood`` of a Gamma whose covariates act on its
+    rate and on nothing else, fitted with the ``params``, can be below the
+    maximum, with too few failures for a concave one
+    (``parametric.fitters.gamma_proof``); ``None`` where that is not proven
+    to be within 1e-6, for any other fit, and with a parameter held."""
+    if family_of(bound.dist) != "Gamma_" or held:
+        return None
+    if bound.links[1] != _links.default_link(bound.bounds[1]):
+        return None
+    positions = [list(cols) for cols in bound._require_positions()]
+    if any(cols for i, cols in enumerate(positions) if i != 1):
+        return None
+    Z = onp.asarray(data.Z, dtype=float)[:, positions[1]]
+    shape, rate = (float(v) for v in params[:2])
+    c = onp.concatenate([[onp.log(rate / shape)], params[2:]])
+    lives = Lives(shape, onp.column_stack([onp.ones(len(Z)), Z]), c)
+    return regression_gap(data, lives, log_likelihood, AT_A_REGRESSION)
+
+
 # -- zero-inflated ------------------------------------------------------------
 
 
@@ -226,6 +255,67 @@ def zero_inflated(
     if base is None:
         return None
     return _side_by_side(base, layout, bound.links[-1])
+
+
+def zero_inflated_gamma_gap(
+    bound: Any,
+    data: Any,
+    held: dict,
+    kinds: Any,
+    params: Any,
+    log_likelihood: float,
+) -> "float | None":
+    """:func:`gamma_gap` for a Gamma with zeros, where every row says whether
+    it is one: how far the zeros' own regression can be from its maximum,
+    and the life's on the units that worked."""
+    layout = layout_of(bound, onp.asarray(data.Z, dtype=float), held)
+    n = onp.asarray(data._likelihood_counts(), dtype=float)
+    if (
+        layout is None
+        or family_of(bound.latency) != "Gamma_"
+        or bound.links[-1] != "logit"
+        or onp.any(kinds.coupled & (n > 0))
+    ):
+        return None
+    params = onp.asarray(params, dtype=float)
+    k = layout.k
+    asked = (n > 0) & (kinds.doa | kinds.worked)
+    X, count, zero = layout.Z_share[asked], n[asked], kinds.doa[asked]
+    f0 = params[k]
+    at = onp.concatenate(
+        [[onp.log(f0) - onp.log1p(-f0)], params[layout.share]]
+    )
+
+    def chance(b: npt.NDArray) -> npt.NDArray:
+        return special.expit(X @ b)
+
+    share = chance(at)
+    state, gap = concave_state(
+        lambda b: X.T @ (count * (zero - chance(b))),
+        at,
+        (X.T * (count * share * (1.0 - share))) @ X,
+    )
+    if gap is None:
+        return None
+    eta = X @ at
+    zeros = float(count @ special.log_expit(onp.where(zero, eta, -eta)))
+    worked = (n > 0) & kinds.worked & ~kinds.doa
+    shape, rate = (float(v) for v in params[:2])
+    c = onp.concatenate([[onp.log(rate / shape)], params[layout.life]])
+    # (weights would be scaled anew on some of the rows)
+    of_life = (
+        None
+        if data.weighted
+        else regression_gap(
+            data[worked],
+            Lives(shape, layout.Z_life[worked], c),
+            log_likelihood - zeros,
+            AT_A_REGRESSION,
+        )
+    )
+    if of_life is None or of_life + gap > PROVEN_WITHIN:
+        return None
+    return of_life + gap
 
 
 def _latency_coordinates(
