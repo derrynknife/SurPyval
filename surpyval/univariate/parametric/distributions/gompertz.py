@@ -277,7 +277,10 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
         ):
             return results
         if not self._has_limit_at_0(data):
-            if onp.isneginf(data.tl).all():
+            # (with a share that never fails the family has that law itself,
+            # and with one of zeros the search has a start for each)
+            plain = not (model.lfp or model.zi)
+            if plain and onp.isneginf(data.tl).all():
                 results = self._from_a_hazard_soon_gone(
                     model, results, fixed, from_start
                 )
@@ -339,12 +342,14 @@ class Gompertz_(OptimisedFitMixin, ParametricFitter):
             return results
         n = onp.asarray(data.n, dtype=float)
         alive = float(n[data.c == 1].sum() / n.sum())
-        starts = []
-        if 0.0 < alive < 1.0:
-            for early in onp.quantile(ages, [0.0, 0.1, 0.5]):
-                starts.append(onp.array([-1.0, -onp.log(alive)]) / early)
+        if not 0.0 < alive < 1.0:
+            return results
         info = model.fitting_info
         with ignoring_warnings(), onp.errstate(all="ignore"):
+            starts = [
+                onp.array([-1.0, -onp.log(alive)]) / early
+                for early in onp.quantile(ages, [0.0, 0.1, 0.5])
+            ]
             found = self._from_starts(
                 model, results, fixed, from_start, *starts
             )
