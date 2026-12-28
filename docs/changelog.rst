@@ -139,8 +139,9 @@ v0.37 (unreleased)
   errors or Wald bounds: a distribution refuses them, a parametric regression gives ``nan``
   and a warning. Some gave a number before, which said nothing: **do not rely on it**. The
   same holds for the robust standard errors of a parametric regression (``robust=True``,
-  ``robust_covariance()``) with no more different units, or with ``cluster=`` clusters, than
-  parameters: some that 0.36 gave are now ``nan``. The estimates are as they were (#2500).
+  ``robust_covariance()``) with no more different units than parameters or, with
+  ``cluster=``, with one cluster: some that 0.36 gave are now ``nan``. The estimates are as
+  they were (#2500).
 - The lowest versions that SurPyval installs beside are ones that work: ``autograd>=1.9``,
   ``pint>=0.24.4``, ``pandas>=2.2.2`` and ``formulaic>=1.2.1``. With ``autograd`` 1.8 the
   frailty fits of recurrent events stopped with a ``TypeError``, ``pint`` 0.24 to 0.24.3
@@ -440,15 +441,14 @@ v0.37 (unreleased)
   units, not two. With two, by the chance of rounding, ``covariance()`` gave a standard
   error of 0, gave a number that meant nothing, or refused for a wrong reason, and ``cb``
   gave bounds all the same. All of them now say how many units there are and how many are
-  needed. The robust standard errors of a parametric regression say the same of too few
-  units or clusters: two clusters could give a narrow bound that meant nothing. A fit with
-  enough units, or clusters, has the numbers it had (#2500).
+  needed. The robust standard errors of a parametric regression say the same, and that one
+  cluster gives none. A fit with enough units has the numbers it had (#2500).
 - **Only the standard errors that rest on a single unit are lost.** One unit alone in its
   group fits that group's coefficient exactly, whatever its age, so a weighted regression
   gave it a standard error that was far too small. It is ``nan`` now, and so are the bounds
   at that group's covariates; a warning and the printout name the coefficient. All others
   are the numbers they were. The same holds for a robust one, also where a group lies in
-  one cluster only (#2500).
+  one cluster only and there are more clusters than parameters (#2500).
 - **A parametric model's mean now reflects its current parameters.** Calling
   ``mean()`` used to repeat the first answer after a change to ``params`` (including
   an edit in place), the offset ``gamma``, ``lfp_p`` or ``f0`` (#2404).

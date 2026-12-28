@@ -528,19 +528,15 @@ class InferenceMixin:
         omega = onp.asarray(data.n, dtype=float) * weights
         sums = onp.zeros((int(group.max()) + 1, scores.shape[1]))
         onp.add.at(sums, group, omega[:, None] * scores)
-        from ._robust import too_few_for_robust
+        from ._robust import one_cluster_for_robust
 
         whole = onp.zeros((len(sums), len(cov)))
         whole[:, free] = sums
-        one, rows = onp.ones(len(sums)), onp.arange(len(sums))[:, None]
-        if too_few_for_robust(
+        if one_cluster_for_robust(
             self,  # type: ignore[arg-type]
             cov,
             whole,
-            one,
-            rows,
             center,
-            "cluster",
         ):
             return np.full(cov.shape, np.nan)
         clustered = bread @ (sums.T @ sums) @ bread
@@ -849,9 +845,10 @@ class InferenceMixin:
         -------
         numpy.ndarray
             The ``(k, k)`` covariance, ``k = len(params)``. Filled with
-            ``nan``, with a warning, where there are too few clusters (or
-            different units, without ``cluster``): it needs at least one more
-            than there are free parameters.
+            ``nan``, with a warning, where there is one cluster only or,
+            without ``cluster``, no more different units than free
+            parameters. It is no better than the number of clusters: with a
+            few it is a guess, and often too small.
 
         Examples
         --------

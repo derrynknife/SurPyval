@@ -428,15 +428,11 @@ class TooFew(NamedTuple):
     parameters: int
     told: int
 
-    def why(
-        self,
-        unit: str = "unit",
-        errors: str = "with weights (w) the standard errors",
-    ) -> str:
+    def why(self, errors: str = "with weights (w) the standard errors") -> str:
         """The reason, for the refusal of a standard error (#2500): of which
-        ``errors``, and of what they are taken over."""
+        ``errors``."""
         k, n = self.parameters, self.different
-        units = f"{n} different {unit}{'' if n == 1 else 's'}"
+        units = f"{n} different unit{'' if n == 1 else 's'}"
         of = f"{k} parameter{'' if k == 1 else 's'}"
         here = (
             f"{units} for {of}, where at least {k + 1} are needed (a unit "
@@ -445,7 +441,7 @@ class TooFew(NamedTuple):
             else f"{units}, which tell of {self.told} of the {of} only"
         )
         return (
-            f"{errors} come from how the {unit}s "
+            f"{errors} come from how the units "
             f"differ from each other, and there are too few: {here}"
         )
 

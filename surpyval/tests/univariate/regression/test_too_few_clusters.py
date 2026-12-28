@@ -1,7 +1,8 @@
 """A robust covariance over too few clusters, or units (#2500).
 
-The clusters' scores add up to 0 at the estimates, so with no more clusters
-than free parameters the sandwich is singular."""
+With no more units than parameters the fit follows each unit, and there is
+none. A cluster holds many units: its scores are bound by their total only, so
+one cluster has none and the number of parameters does not matter."""
 
 import warnings
 
@@ -28,33 +29,45 @@ def _said(ask):
 
 @pytest.mark.parametrize("w", [None, W], ids=["plain", "weights"])
 @pytest.mark.parametrize("name", MODELS)
-def test_no_more_clusters_than_parameters_give_nan_and_the_reason(name, w):
+def test_one_cluster_has_no_robust_standard_error(name, w):
     model = getattr(sp, name).fit(X, Z, **({} if w is None else {"w": w}))
-    k = MODELS[name]
-    for g in range(1, k + 1):
-        cluster = np.arange(8) % g
-        given = {"robust": True, "cluster": cluster}
-        for ask in (
-            lambda: model.robust_covariance(cluster),
-            lambda: model.robust_standard_errors(cluster),
-            lambda: model.param_cb("coef_0", **given),
-            lambda: model.cb([15.0], [1.0], **given),
-            lambda: model.quantile_cb(0.1, [1.0], **given),
-            lambda: model.summary(**given)["se(coef)"],
-        ):
-            out, said = _said(ask)
-            assert np.all(np.isnan(out))
-            assert len(said) == 1
-            many = "" if g == 1 else "s"
-            assert f"{g} different cluster{many} for {k} param" in said[0]
-            assert f"at least {k + 1} are needed" in said[0]
-    # ... and one more cluster is enough, the plain ones are as they were
-    more, said = _said(
-        lambda: model.robust_standard_errors([0, 1, 2, 3, 0, 1, 2, 2])
-    )
-    assert np.all(more > 0) and not said
+    one = np.zeros(8)
+    given = {"robust": True, "cluster": one}
+    for ask in (
+        lambda: model.robust_covariance(one),
+        lambda: model.robust_standard_errors(one),
+        lambda: model.param_cb("coef_0", **given),
+        lambda: model.cb([15.0], [1.0], **given),
+        lambda: model.quantile_cb(0.1, [1.0], **given),
+        lambda: model.summary(**given)["se(coef)"],
+    ):
+        out, said = _said(ask)
+        assert np.all(np.isnan(out))
+        assert len(said) == 1 and "there is one cluster only" in said[0]
     assert np.all(model.standard_errors() > 0)
-    assert "too few" not in repr(model)
+    assert "standard errors" not in repr(model)
+
+
+@pytest.mark.parametrize("name", MODELS)
+def test_two_clusters_or_more_are_not_refused_by_the_parameters(name):
+    model = getattr(sp, name).fit(X, Z)
+    for g in (2, 3, 4):
+        out, said = _said(lambda: model.robust_covariance(np.arange(8) % g))
+        assert np.all(np.isfinite(out)) and not said
+        assert np.all(np.diag(out) > 0)
+
+
+def test_a_column_for_each_clinic_with_the_clinics_as_clusters():
+    # more parameters than clinics, and the sums' only bond is their total
+    clinic, load, _, x, _ = _clinics()
+    columns = (clinic[:, None] == np.arange(1, 12)).astype(float)
+    model = sp.WeibullPH.fit(x, np.c_[load, columns])
+    out, said = _said(lambda: model.robust_covariance(clinic))
+    assert np.all(np.isfinite(out)) and not said
+    # the load's is about that of the fit without the columns
+    plain = sp.WeibullPH.fit(x, load[:, None])
+    want = plain.robust_standard_errors(clinic)[-1]
+    assert 0.5 * want < np.sqrt(out[2, 2]) < 2 * want
 
 
 @pytest.mark.parametrize("name", MODELS)
