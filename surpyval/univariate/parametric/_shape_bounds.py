@@ -36,6 +36,8 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import brentq
 
+from surpyval.utils.own_law import known_class
+
 from . import _expo_weibull_maximum as _expo
 from . import _generalized_gamma_censored as _gamma
 from ._power_law_limit import EXPO_WEIBULL, GENERALIZED_GAMMA, Cut, cut_off
@@ -841,7 +843,7 @@ def for_model(model: Any, neg_ll: Callable[[Array], float]) -> Direct | None:
     the searches'. ``neg_ll`` is its negative log-likelihood."""
     from ._maximum_exists import failure_ranges
 
-    family = _FAMILIES.get(type(model.dist).__name__)
+    family = _FAMILIES.get(known_class(model.dist))
     if family is None or model.method != "MLE":
         return None
     if model.offset or model.lfp or model.zi or model._user_fixed_idx():

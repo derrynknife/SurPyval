@@ -42,8 +42,8 @@ import numpy.typing as npt
 from scipy.optimize import minimize, minimize_scalar
 from scipy.special import exp1, ndtri, xlog1py, xlogy
 
-from surpyval.utils.aliases import is_own
 from surpyval.utils.no_maximum import estimates_only_active
+from surpyval.utils.own_law import known_class
 
 from ._truncated_maximum import Rows, truncated_rows
 from .ordinary_peak import is_ordinary_peak
@@ -134,7 +134,7 @@ def _log_ages(dist: Any, data: Any) -> Rows | None:
     law of them: without windows, with fewer than two different failures at
     known ages, or with one at an end of its own window (where the likelihood
     has no bound)."""
-    if type(dist).__name__ != "GeneralizedGamma_" or not is_own(dist):
+    if known_class(dist) != "GeneralizedGamma_":
         return None
     rows = truncated_rows(dist, data)
     if rows is None or not len(rows.n):
