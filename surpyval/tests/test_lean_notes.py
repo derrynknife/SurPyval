@@ -142,3 +142,28 @@ def test_how_a_note_can_say_it(script):
 def test_a_note_can_wait(script, monkeypatch):
     monkeypatch.setitem(script.WAITS, "area", "a reason")
     assert _note(script, "Read: READY at abc1234\n") == ({}, [])
+
+
+def test_parts_and_names_in_other_words(script):
+    """A list with the kind before each number, a part by its number, a row
+    that has the theorems of the one above, a file by the end of its name
+    with nothing said of its beginning, and parts that a sentence names."""
+    path = script.LEAN / "notes" / "area.md"
+    path.write_text(
+        "Read: READY at abc1234\n\n"
+        "| Of the page | Lean theorem | File | What is left out |\n"
+        "| --- | --- | --- | --- |\n"
+        "| Theorem 1, Theorem 3 | `one_best` | One | nothing |\n"
+        "| Theorem 2, 1 | `best_iff` | One | rests on **(K1)** |\n"
+        "| Lemma A1 | the same, with a map `B` | One | – |\n\n"
+        "Not in Lean yet: Theorems 1, 3 (b), and Lemma E1.\n"
+    )
+    assert script.read(path) == (
+        {
+            "Theorem 1": (["one_best"], "", ""),
+            "Theorem 3": (["one_best"], "(b): all of it", ""),
+            "Theorem 2": (["best_iff"], "1: rests on (K1)", ""),
+            "Lemma A1": (["best_iff"], "", ""),
+        },
+        [],
+    )

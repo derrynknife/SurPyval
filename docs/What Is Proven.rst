@@ -137,9 +137,29 @@ Checked by Lean, for any data of the kind named:
      - For each of 14 distributions, that one member has the mean and the variance of the
        ages, or, with one parameter, their mean; and for a Weibull and a LogLogistic that a
        few steps give it
-   * - ``WeibullPH`` and ``WeibullAFT`` by moments
+   * - ``WeibullPH``, ``WeibullAFT`` and ``AFT(LogLogistic)`` by moments
      - Failures, with any covariates
      - When there is an answer, that there is only one, and that the steps end at it
+   * - Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, Gamma, Beta
+     - Any censoring, any truncation
+     - Four things that are enough for a best answer, and data that have none
+   * - The seven of a position and a spread, with a limited share, ``lfp=True``
+     - Any censoring
+     - Which data have a best answer
+   * - Normal, LogNormal, Exponential, Rayleigh, Gamma, Beta and InverseGaussian, with a
+       limited share
+     - Failures and units still running
+     - That there is only one best answer, and no lower peak; and how much better any other
+       can be than the one found
+   * - ``WeibullPH``, ``WeibullAFT``, ``GumbelPH``, ``LogNormalAFT``, ``AFT(LogLogistic)``,
+       ``LogisticPO``
+     - Any censoring, any truncation
+     - Three things that are enough for a best answer, and data that have none; and that a
+       fit which ``model.maximum_check()`` shows to be the best by covering the parameters
+       is so
+   * - Proportional odds and proportional hazards of the other baselines (a LogNormal, say)
+     - Any censoring, with a failure at a known age
+     - What is enough for a best answer, and when the likelihood grows without end
    * - Weibull with ``solve=True``
      - Any censoring, any truncation
      - The limits that no likelihood on a piece of the shapes can pass, by which the best
@@ -170,6 +190,9 @@ Checked by Lean, for any data of the kind named:
      - Without covariates, that there is always a best answer; with them, exactly when the
        best answers are a bounded set. That every peak is one; and how much more likely any
        other can be
+   * - ``MultiState``
+     - Moves between states at known times and units still in one, entered late or not
+     - That there is always a best answer, and that the fit is one
    * - Aalen-Johansen (competing risks)
      - Failures of known causes and units still running, entered late or not
      - Which data have a best answer, and that the incidences are then the most likely
@@ -196,13 +219,11 @@ could be:
   simpler laws that the family comes near to. Else the fit is that of the search, and says
   so. Every ``solve=True`` gives up after about half a minute.
 
-These do not say it:
-
-- regressions by moments and by product spacing, for a LogNormal and a LogLogistic;
-- most likelihood-ratio bounds of a Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic
-  and LogLogistic and of the regressions above, on data without truncation and with a unit
-  known to have failed at an age or between two (:doc:`/proofs/direct_lr_bounds`). Other
-  bounds are searched for, and :doc:`Trusting a Bound` says how to check one.
+Most likelihood-ratio bounds of a Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic and
+LogLogistic and of the regressions above are solved too, on data without truncation and with
+a unit known to have failed at an age or between two. That such a bound is one, and how far it
+can be from the end of the region, is proven (:doc:`/proofs/direct_lr_bounds`). Other bounds
+are searched for, and :doc:`Trusting a Bound` says how to check one.
 
 All other fits are searched for. Many of them are looked at afterwards in the same way,
 and say ``"verified"`` where nothing can be better. For some of these the argument is not

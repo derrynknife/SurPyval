@@ -76,7 +76,7 @@ that of the search. The model says which it was.
 | Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic, LogLogistic | `how="MPS"` | Failures, running, found failed; no windows | [direct_moments_and_spacings](docs/proofs/direct_moments_and_spacings.rst) | Yes, but for the condition where all failures are one unit, or none: `spacings_newton`, `spacings_one_best`, and `fit_gap` |
 | Weibull, LogLogistic | `how="MOM"` | Failures | [direct_moments_and_spacings](docs/proofs/direct_moments_and_spacings.rst) | Yes: `weibull_moment_steps`, `loglogistic_moment_steps`, `weibull_one_member`, `loglogistic_one_member` |
 | `WeibullPH`, `WeibullAFT` | `how="MOM"`, `how="MPS"` | Failures | [regressions_by_moments](docs/proofs/regressions_by_moments.rst) | Yes: `moments_one_answer`, `moments_newton_arrives`, `moments_off_rows`, `moments_one_shape`; for the spacings `moments_spacings_iff`, `moments_spacings_steps`, but not how far from the best a fit is |
-| `LogNormalAFT`, `AFT(LogLogistic)` | `how="MOM"`, `how="MPS"` | Failures | [regressions_by_moments_two_laws](docs/proofs/regressions_by_moments_two_laws.rst) | No |
+| `LogNormalAFT`, `AFT(LogLogistic)` | `how="MOM"`, `how="MPS"` | Failures | [regressions_by_moments_two_laws](docs/proofs/regressions_by_moments_two_laws.rst) | Yes: `two_laws_lognormal_moments_one`, `two_laws_one_regression`, `two_laws_four_steps`; for the spacings `two_laws_spacings_one`, but not how far from the best a fit is |
 
 In the regressions by spacings the baseline is the best one for the coefficients found; other coefficients can do better.
 The other distributions have plain formulas for their moments; that one member has them is proven for each (`gamma_one_member` and its like).
@@ -85,8 +85,8 @@ The other distributions have plain formulas for their moments; that one member h
 
 | Model | Solved for | Worked out in | In Lean |
 | --- | --- | --- | --- |
-| Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic, LogLogistic | Any censoring with a unit known to have failed at an age or between two, no windows; parameters, `sf`, `ff`, `Hf`, quantiles | [direct_lr_bounds](docs/proofs/direct_lr_bounds.rst) | No |
-| Their accelerated life regressions; `WeibullPH`, `GumbelPH`, `LogisticPO`, `PO(LogLogistic)`; proportional hazards and accelerated life of the Exponential and the Rayleigh | The same, and the coefficients | [direct_lr_bounds](docs/proofs/direct_lr_bounds.rst) | No |
+| Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic, LogLogistic | Any censoring with a unit known to have failed at an age or between two, no windows; parameters, `sf`, `ff`, `Hf`, quantiles | [direct_lr_bounds](docs/proofs/direct_lr_bounds.rst) | Yes: `members_page_closed_bounded`, `reach_encloses`, `reach_ratio`, `quantile_ends` |
+| Their accelerated life regressions; `WeibullPH`, `GumbelPH`, `LogisticPO`, `PO(LogLogistic)`; proportional hazards and accelerated life of the Exponential and the Rayleigh | The same, and the coefficients | [direct_lr_bounds](docs/proofs/direct_lr_bounds.rst) | Yes: `members_page_closed_bounded`, `reach_encloses`, `reach_ratio`, `quantile_ends` |
 
 ## Other models with proofs in Lean
 
@@ -109,6 +109,11 @@ These are not about a solved fit. The full list, with every statement and what i
 | `GumbelPH`, `LogNormalAFT`, `PH(DiscreteWeibull)`; the Exponential, the Rayleigh and the Geometric with covariates; `PH(Gompertz)`; by groups `NormalAFT`, `LogisticAFT`, `GumbelAFT`, `AFT(GumbelLEV)` | Exactly when there is a best answer, one peak at most, a climb gets to it, and how much better anything can be than a fit in hand | `model_best_iff`, `held_model_best_iff`, `gompertzPH_best_iff`, `group_aft_best_iff`, `regression_ceiling` |
 | Turnbull with late entry, or with failures alone in any windows | Every peak is a best answer, and how much more likely any other curve can be | `one_sided_top_best`, `one_sided_ceiling`, `exact_top_best`, `exact_ceiling` |
 | Panel counts with covariates | Exactly when the best answers are a bounded set, every peak is one, and how far off a fit can be | `slopes_bounded_iff`, `slopes_peak_best`, `slopes_fit_in_hand` |
+| `MultiState` | There is always a best answer, and the fit is one | `exists_aalen_johansen_states`, `aalen_johansen_states_best` |
+| Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV; Gamma, Beta; any truncation | Four things that are enough for a best answer, and data that have none | `families_four_things`, `families_no_best_of_one_time`, `families_touch`, `no_best_of_flat`, `gamma_beta_four_things` |
+| A limited share (`lfp=True`), no windows | Which data have a best answer; on failures and running units one peak, for the Normal, LogNormal, Exponential, Rayleigh, Gamma, Beta and InverseGaussian | `limited_share_best_iff`, `limited_share_step_iff`, `limited_share_only_peak`, `limited_share_gap` |
+| `WeibullPH`, `WeibullAFT`, `GumbelPH`, `LogNormalAFT`, `AFT(LogLogistic)`, `LogisticPO` with windows | Three things that are enough for a best answer, data that have none, and that a fit shown to be the best by a cover of the parameters is so | `best_of_three`, `none_if_one_way`, `verified_gap` |
+| The other proportional odds and proportional hazards models | What is enough for a best answer, and when there is none | `odds_model_best`, `haz_model_best`, `haz_model_no_limit`, `model_separated` |
 | Probability plots | One line is the best by least squares, and it rises; when an offset has a best value | `line_best`, `ray_best`, `offset_best_iff_first`, `offset_best_iff_before` |
 
 ## Not solved

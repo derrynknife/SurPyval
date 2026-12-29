@@ -91,7 +91,6 @@ def rows(text: str) -> list[Row]:
     if at is None:
         return []
     head = cells(lines[at])
-    begins = re.search(r"Files that begin with `(\w+)`", text)
     found = []
     for line in lines[at + 2 :]:
         if not line.startswith("|"):
@@ -101,27 +100,36 @@ def rows(text: str) -> list[Row]:
             # (more of the one above)
             row["Of the page"] = found[-1].name
         of = row.get("Of the page", "")
-        two = re.fullmatch(r"(\w+)s (\w+)(?:, | and )(\w+)", of)
-        if two is not None:
-            # (two in one row: "Theorems 4, 5")
-            of = f"{two[1]} {two[2]}"
+        # (more than one in a row: "Theorems 4, 5", "Theorem 6, Theorem 10")
+        many = re.fullmatch(
+            r"(?P<kind>[A-Z][a-z]+?)(?P<all>s?) (?P<first>\d\w*)"
+            r"(?P<more>(?:(?:, | and )(?:(?P=kind) )?\d\w*)+)",
+            of,
+        )
+        if many and not many["all"] and many["kind"] not in many["more"]:
+            # ("Theorem 2, 1" is a part of Theorem 2)
+            many = None
+        if many is not None:
+            of = f"{many['kind']} {many['first']}"
         named = NAME.match(of)
         if named is None:
             continue
         by = re.findall(r"`([\w.'₀-₉]+)`", row.get("Lean theorem", ""))
+        if row.get("Lean theorem", "").startswith("the same") and found:
+            by = list(found[-1].by)
         cell = row.get("File", "")
         files = re.findall(r"\w+(?=\.lean)|\b[A-Z][a-z]+[A-Z]\w*", cell)
         if not files and re.search(r"same|above", cell) and found:
             files = list(found[-1].files)
-        elif begins is not None:
-            files = [
-                f"{begins[1]}{name}" for name in re.findall(r"[A-Z]\w+", cell)
-            ]
-        left = row.get("What is left out", "").strip(" -.")
+        elif not files:
+            files = re.findall(r"[A-Z]\w+", cell)
+        left = row.get("What is left out", "").strip(" -–.")
+        left = "" if left == "nothing" else left.replace("**", "")
         # (in brackets: a remark, and nothing is left out)
         left = "" if left.startswith("(") and left.endswith(")") else left
         left = re.sub(r"^Not in Lean: ", "", left)
-        left = left[:1].lower() + left[1:]
+        if not re.match(r"Theorem|Lemma", left):
+            left = left[:1].lower() + left[1:]
         # (code, as the pages write it)
         left = re.sub(r"(?<!`)`([^`]+)`(?!`)", r"``\1``", left)
         found.append(
@@ -133,8 +141,14 @@ def rows(text: str) -> list[Row]:
                 left if by else left or "all of it",
             )
         )
-        if two is not None:
-            found.append(found[-1]._replace(name=f"{two[1]} {two[3]}"))
+        for more in (re.findall(r"\d\w*", many["more"]) if many else ()):
+            found.append(found[-1]._replace(name=f"{many['kind']} {more}"))
+    # (parts that only a sentence names)
+    for line in lines:
+        if line.startswith("Not in Lean yet:"):
+            for name, part in re.findall(r"\b(\d+[a-z]?) (\([a-z]\))", line):
+                rest = Row(f"Theorem {name}", part, (), (), "all of it")
+                found.append(rest)
     return found
 
 
@@ -207,6 +221,12 @@ def _names(file: Path) -> set[str]:
     return {name.rpartition(".")[2] for name in stated}
 
 
+def _alone(name: str) -> bool:
+    """Whether one file alone has a theorem ``name``."""
+    paths = (LEAN / "SurpyvalProofs").glob("*.lean")
+    return sum(name in _names(path) for path in paths) == 1
+
+
 def _told_apart(name: str, files: list[str]) -> str:
     """``name``, with its file before it where another file has a theorem of
     the same name."""
@@ -218,6 +238,15 @@ def _told_apart(name: str, files: list[str]) -> str:
     if len(everywhere) == 1:
         return name
     return f"{next(f for f in files if f in everywhere)}.{name}"
+
+
+def _file(name: str) -> Path:
+    return LEAN / "SurpyvalProofs" / f"{name}.lean"
+
+
+def _begun(name: str, first: str) -> str:
+    """``name``, or ``first`` and ``name`` where that is a file."""
+    return f"{first}{name}" if _file(f"{first}{name}").exists() else name
 
 
 def page_of(note: Path) -> Path:
@@ -252,15 +281,20 @@ def read(note: Path) -> tuple[dict[str, Entry], list[str]]:
     told += [
         f"{page}: {n} is not on the page" for n in sorted(listed - stated)
     ]
-    files = {
-        name: LEAN / "SurpyvalProofs" / f"{name}.lean"
+    # (the table can leave out what the names of all its files begin with)
+    begins = re.search(r"[Ff]iles that begin(?: with)? `(\w+)`", text)
+    first = begins[1] if begins else page.title().replace("_", "")
+    found = [
+        row._replace(files=tuple(_begun(name, first) for name in row.files))
         for row in found
-        for name in row.files
-    }
+    ]
+    files = {name: _file(name) for row in found for name in row.files}
     for name in [name for name, path in files.items() if not path.exists()]:
         told.append(f"{page}: there is no file {name}.lean")
         del files[name]
     there = {name for path in files.values() for name in _names(path)}
+    # (or in one other file)
+    there |= {name for row in found for name in row.by if _alone(name)}
     for row in found:
         # (a cell can hold a formula beside the names)
         for name in sorted(set(row.by) - there):

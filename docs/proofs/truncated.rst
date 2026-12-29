@@ -6,10 +6,14 @@ Proofs for Fits to Truncated Data
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean with limits: Theorem 7 (for ``Weibull``; for
-``LogNormal``); Theorem 7a (for ``Logistic``, ``LogLogistic``). Everything else is
-worked out here, and Lean has not checked it, also where this page calls it proven.
-:doc:`/What Is Proven` says what the difference is.
+**Checked by Lean in part.** In Lean: Lemmas 1, 2 and 3; Theorems 1, 2, 3, 4, 4a, 5, 8a,
+11, 17, 19, 20 and 21; Corollaries 1, 2 and 3. In Lean with limits: Theorem 7 (for
+``Weibull``; for ``LogNormal``); Theorem 7a (for ``Logistic``, ``LogLogistic``); Theorem
+9 (left out: Theorem 6 for such data: its proof finds members above the limit and then
+uses Theorem 2, which is here); Theorem 13 (left out: (b): all of it); Theorem 14 (left
+out: (c): all of it). Everything else is worked out here, and Lean has not checked it,
+also where this page calls it proven. :doc:`/What Is Proven` says what the difference
+is.
 
 .. (the end of what Lean has)
 
@@ -2081,7 +2085,10 @@ Zeros and a limited share
 **Theorem 19.** *Let no unit be only found failed by some age, and no window that holds 0 have an
 upper limit. Then* :math:`\ell` *is a function of* :math:`f_0` *alone plus the log-likelihood of
 the rows above 0 without* :math:`f_0`. *So every statement of this page holds for the second, and
-the best* :math:`f_0` *is the weight of the zeros over that of the units watched from the start.*
+the best* :math:`f_0` *is the weight of the zeros over that of the units watched from the start, if
+some of these did not fail at 0. (If all of them failed at 0, that share is 1, which no member has, and
+there is no highest point. If no unit was watched from the start,* :math:`f_0` *is in no row, and every
+one is as good as any other.)*
 
 *Proof.* A unit that entered after 0 has its share of a window without 0, from which :math:`1 -
 f_0` cancels. A unit watched from 0 on, without an upper limit, has :math:`f_0` if it is a zero,

@@ -6,9 +6,15 @@ Recurrent Events: Systems That Differ
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Not checked by Lean.** What this page shows is worked out here, and Lean has not
-checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
-difference is.
+**Checked by Lean in part.** In Lean: Lemmas 1, 2, 3, 4 and 5; Theorems 1, 2, 3, 6, 10,
+11, 13 and 14. In Lean with limits: Lemma 6 (left out: the slope at ``θ = 0`` itself:
+its formula is ``gammaJ'_zero``, but that it is the one-sided slope there is not said);
+Theorem 9 (left out: first form: that ``L`` has a slope at the points is a hypothesis;
+every cluster has a window; second form: as above, with the slope in the parameters and
+the variance together); Theorem 12 (left out: first half: the two peaks over both);
+Theorem 15 (left out: that the condition is that of ``AndersenGill``). Everything else
+is worked out here, and Lean has not checked it, also where this page calls it proven.
+:doc:`/What Is Proven` says what the difference is.
 
 .. (the end of what Lean has)
 

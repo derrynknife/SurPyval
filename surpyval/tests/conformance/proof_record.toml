@@ -1214,7 +1214,7 @@ fit = ["proofs/uniform_any: Theorem 1"]
 fit = ["failures_best"]
 
 [row.lean_part]
-existence = "Lean has it for failures at two different ages or more (``failures_best``, ``failures_no_limit``), and that failures at one age alone have none where there are no windows (``one_age_no_limit``)."
+existence = "Lean has it for failures at two different ages or more (``failures_best``, ``failures_no_limit``), and that failures at one age alone have none where there are no windows (``UniformAnyOneAge.one_age_no_limit``)."
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -1253,7 +1253,7 @@ existence = [
     "no_windows_censored_one_best",
     "no_windows_censored_none",
     "no_windows_many",
-    "one_age_no_limit",
+    "UniformAnyOneAge.one_age_no_limit",
     "one_age_none_single",
 ]
 peaks = ["no_windows_concave", "no_windows_one_best", "no_windows_censored_one_best"]
@@ -1436,6 +1436,15 @@ fit = [
 ]
 
 [row.lean]
+existence = ["families_four_things"]
+none = [
+    "families_no_best_of_one_time",
+    "no_upper_limit",
+    "near_zero_never_there",
+    "families_touch",
+    "touch_best_iff",
+    "no_best_of_flat",
+]
 peaks = ["many_peaks"]
 fit = [
     "ceiling_over_strip",
@@ -1513,13 +1522,14 @@ peaks = "no limit"
 peaks_on = "on units found failed or still running, with windows shut at both ends among them. One at most: for the Gumbel, failures and units still running, with left truncation"
 
 [row.proofs]
-existence = ["proofs/truncated: Theorem 5"]
+existence = ["proofs/truncated: Theorem 5", "proofs/truncated: Theorem 9"]
 none = [
     "proofs/truncated: Theorem 3",
     "proofs/truncated: Theorem 4",
     "proofs/truncated: Theorem 4a",
     "proofs/truncated: Theorem 7",
     "proofs/truncated: Theorem 9",
+    "proofs/weibull_direct_late: Theorem 1",
 ]
 peaks = ["proofs/counting_peaks: Theorem 8"]
 fit = [
@@ -1530,6 +1540,20 @@ fit = [
     "proofs/counting_peaks: Theorem 11",
     "proofs/truncated: Theorem 12",
     "proofs/solved_many_peaks: Theorem 1",
+]
+
+[row.lean]
+existence = ["families_four_things", "four_things_at_ends"]
+none = [
+    "families_no_best_of_one_time",
+    "no_upper_limit",
+    "near_zero_never_there",
+    "families_touch",
+    "touch_best_iff",
+    "no_best_of_flat",
+    "gumbel_exists_late",
+    "lev_best_iff",
+    "no_upper_limit_at_ends",
 ]
 
 [row.lean_part]
@@ -1584,8 +1608,11 @@ fit = [
     "proofs/truncated: Theorem 12",
 ]
 
+[row.lean]
+existence = ["families_four_things"]
+
 [row.lean_part]
-existence = "Lean has the exact condition for a LogNormal on failures and units still running that entered late (``lognormal_best_iff_late``, ``lognormal_best_iff_from_start``)."
+none = "Lean has it but for a Normal with every unit entered late (for a LogNormal ``lognormal_best_iff_late``)."
 fit = "Lean has it for failures at known ages in any windows (``normal_win_verified``, ``lognormal_win_verified``). For other rows it has the ceilings (``normal_ceiling_over_strip``, ``normal_ceiling_from_worse_rows``, ``normal_ceiling_small_spreads``, ``normal_ceiling_large_spreads``), and not that together they leave no spread out, nor the other arguments."
 
 [[row]]
@@ -1635,9 +1662,22 @@ fit = [
     "proofs/truncated: Theorem 12",
 ]
 
+[row.lean]
+existence = ["families_four_things"]
+none = [
+    "families_no_best_of_one_time",
+    "no_upper_limit",
+    "near_zero_never_there",
+    "families_touch",
+    "touch_best_iff",
+    "no_best_of_flat",
+    "logistic_best_iff_page",
+    "loglogistic_best_iff_page",
+]
+
 [row.lean_part]
-existence = "Lean has the exact condition where every unit failed or is still running and all entered at one age (``LogisticEntry.logistic_best_iff``, ``loglogistic_best_iff``)."
 peaks = "On those data Lean has that there is one at most (``LogisticEntry.logistic_flat_best``, ``loglogistic_flat_best``)."
+fit = "Lean has every ceiling, and that they are enough on parts that leave no member out (``logisticPeaks_ceiling``), and not that the parts of a fit leave none out."
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -1818,6 +1858,10 @@ none = ["proofs/truncated: Theorem 13"]
 peaks = ["proofs/truncated: Theorem 9a"]
 fit = ["proofs/truncated: Theorem 18"]
 
+[row.lean]
+existence = ["gamma_beta_four_things"]
+none = ["gamma_beta_one_time", "gamma_beta_touch"]
+
 [[row]]
 section = "One sample, by maximum likelihood"
 models = "BirnbaumSaunders, InverseGaussian"
@@ -1845,6 +1889,9 @@ peaks_on = "One at most: failures alone, for the InverseGaussian"
 none = ["proofs/truncated: Theorem 14", "proofs/truncated: Theorem 15"]
 peaks = ["proofs/truncated: Theorem 9a"]
 fit = ["proofs/truncated: Theorem 18"]
+
+[row.lean_part]
+none = "Lean has it for the InverseGaussian (``inverse_one_time``, ``inverse_touch``)."
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -1885,6 +1932,11 @@ existence = ["proofs/limited_share: Theorem 1"]
 peaks = ["proofs/limited_share: Theorem 5"]
 fit = ["proofs/limited_share: Theorem 6"]
 
+[row.lean]
+existence = ["limited_share_best_iff"]
+peaks = ["limited_share_only_peak", "limited_share_own_peak"]
+fit = ["limited_share_gap"]
+
 [[row]]
 section = "One sample, with an option"
 models = "With a limited share: Exponential, Rayleigh"
@@ -1908,6 +1960,11 @@ peaks = "one"
 existence = ["proofs/limited_share: Theorem 3"]
 peaks = ["proofs/limited_share: Theorem 5"]
 fit = ["proofs/limited_share: Theorem 6"]
+
+[row.lean]
+existence = ["limited_share_one_exists", "limited_share_one_none"]
+peaks = ["limited_share_only_peak", "limited_share_own_peak"]
+fit = ["limited_share_gap"]
 
 [[row]]
 section = "One sample, with an option"
@@ -1934,6 +1991,9 @@ just_short = [
 
 [row.proofs]
 existence = ["proofs/limited_share: Theorem 1"]
+
+[row.lean]
+existence = ["limited_share_best_iff"]
 
 [[row]]
 section = "One sample, with an option"
@@ -1962,6 +2022,10 @@ just_short = ["sp.Weibull.fit([[1, 3], [2, 6], [20, 20]], c=[2, 2, 1], lfp=True)
 existence = ["proofs/limited_share: Theorem 1", "proofs/limited_share: Theorem 2"]
 none = ["proofs/limited_share: Theorem 9"]
 
+[row.lean]
+existence = ["limited_share_exists", "limited_share_step_iff"]
+none = ["limited_share_three", "limited_share_two", "limited_share_one"]
+
 [[row]]
 section = "One sample, with an option"
 models = "With a limited share: Exponential, Rayleigh, with units found failed or intervals"
@@ -1984,6 +2048,9 @@ just_short = ["sp.Exponential.fit([[0, 5], [20, 20]], c=[2, 1], lfp=True)"]
 
 [row.proofs]
 existence = ["proofs/limited_share: Theorem 3"]
+
+[row.lean]
+existence = ["limited_share_one_exists", "limited_share_one_none"]
 
 [[row]]
 section = "One sample, with an option"
@@ -2009,6 +2076,10 @@ just_short = ["sp.Exponential.fit([5, 10], c=[-1, 1], lfp=True)"]
 existence = ["proofs/limited_share: Theorem 4"]
 none = ["proofs/limited_share: Theorem 4"]
 
+[row.lean]
+existence = ["limited_share_look_iff", "limited_share_look_young"]
+none = ["limited_share_look_falling"]
+
 [[row]]
 section = "One sample, with an option"
 models = "With a limited share: Gamma, Beta"
@@ -2032,6 +2103,10 @@ existence = ["proofs/gamma_beta_gompertz: Theorem 18"]
 peaks = ["proofs/limited_share: Theorem 5"]
 fit = ["proofs/limited_share: Theorem 6"]
 
+[row.lean]
+peaks = ["limited_share_only_peak", "limited_share_own_peak"]
+fit = ["limited_share_gap"]
+
 [[row]]
 section = "One sample, with an option"
 models = "With a limited share: InverseGaussian"
@@ -2048,6 +2123,10 @@ peaks = "one"
 [row.proofs]
 peaks = ["proofs/limited_share: Theorem 5"]
 fit = ["proofs/limited_share: Theorem 6"]
+
+[row.lean]
+peaks = ["limited_share_only_peak", "limited_share_own_peak"]
+fit = ["limited_share_gap"]
 
 [[row]]
 section = "One sample, with an option"
@@ -2414,6 +2493,7 @@ existence = ["proofs/truncated: Theorem 20"]
 fit = ["proofs/normal_direct_any: Theorem 1", "proofs/weibull_direct_late: Theorem 7"]
 
 [row.lean_part]
+existence = "Lean has it for all but the DiscreteWeibull (``shares_best``)."
 fit = "Lean has that zeros split off (``zeros_split``, ``zeros_best_iff``) and that a fit on failures in windows is the best (``normal_win_verified``), and not the other arguments."
 
 [[row]]
@@ -2752,6 +2832,9 @@ climb = ["proofs/truncated_regressions: Theorem 13"]
 existence = ["ph_best_iff_from_start", "ph_best_iff_late"]
 peaks = ["ph_one_top_followed", "ph_top_is_best_followed"]
 
+[row.lean_part]
+climb = "Lean has it where the conditions that are enough hold (``climb_to_best_of_three``), and not on all data on which there is a best answer."
+
 [[row]]
 section = "Parametric regression"
 models = "``WeibullAFT``, ``GumbelPH``"
@@ -2780,6 +2863,12 @@ climb_on = "from any start that is better than the best law whose hazard is cons
 existence = ["proofs/truncated_regressions: Theorem 11"]
 peaks = ["proofs/truncated_regressions: Theorem 10"]
 climb = ["proofs/truncated_regressions: Theorem 13"]
+
+[row.lean]
+peaks = ["one_peak_followed"]
+
+[row.lean_part]
+climb = "Lean has it where the conditions that are enough hold (``climb_to_best_of_three``), and not on all data on which there is a best answer."
 
 [[row]]
 section = "Parametric regression"
@@ -2815,11 +2904,24 @@ just_short = [
 [row.proofs]
 existence = ["proofs/truncated_regressions: Corollary 4"]
 none = ["proofs/truncated_regressions: Theorem 6"]
-fit = ["proofs/truncated_regressions: Theorem 4"]
+fit = [
+    "proofs/truncated_regressions: Theorem 4",
+    "proofs/truncated_regressions: Theorem 1",
+    "proofs/truncated_regressions: Theorem 2",
+]
 
 [row.lean]
 existence = ["ph_best_iff_one_from_start"]
 none = ["none_if_rule_windows", "no_top_if_separated"]
+fit = [
+    "verified_gap",
+    "verified_gap_any",
+    "verified_exists",
+    "verified_exists_any",
+    "small_likelihood_ceiling",
+    "cells_cover",
+    "cut_points",
+]
 
 [[row]]
 section = "Parametric regression"
@@ -2858,7 +2960,23 @@ existence = [
     "proofs/truncated_regressions: Theorem 14",
 ]
 none = ["proofs/truncated_regressions: Theorem 6"]
-fit = ["proofs/truncated_regressions: Theorem 4"]
+fit = [
+    "proofs/truncated_regressions: Theorem 4",
+    "proofs/truncated_regressions: Theorem 1",
+    "proofs/truncated_regressions: Theorem 2",
+]
+
+[row.lean]
+none = ["no_limit_if_rule", "none_if_rule_with_room", "rises_along", "none_if_one_way"]
+fit = [
+    "verified_gap",
+    "verified_gap_any",
+    "verified_exists",
+    "verified_exists_any",
+    "small_likelihood_ceiling",
+    "cells_cover",
+    "cut_points",
+]
 
 [[row]]
 section = "Parametric regression"
@@ -2997,11 +3115,26 @@ climb = "no"
 existence = ["proofs/truncated_regressions: Theorem 7"]
 none = ["proofs/truncated_regressions: Theorem 6"]
 peaks = ["proofs/truncated_regressions: Theorem 12"]
-fit = ["proofs/truncated_regressions: Theorem 4"]
+fit = [
+    "proofs/truncated_regressions: Theorem 4",
+    "proofs/truncated_regressions: Theorem 1",
+    "proofs/truncated_regressions: Theorem 2",
+]
 
-[row.lean_part]
-existence = "For a ``WeibullPH`` Lean has every limit that the likelihood can run off to, and that there is a best answer exactly if some regression is as high as all of them (``ph_best_iff_reaches_every_limit``); and a condition on the rows where the covariates name groups (``groups_best_iff_any``)."
-none = "For a ``WeibullPH`` Lean has the part on a rule that explains every row (``none_if_rule_windows``, ``none_if_rule_loose``)."
+[row.lean]
+existence = ["best_of_three"]
+none = ["no_limit_if_rule", "none_if_rule_with_room", "rises_along", "none_if_one_way"]
+fit = [
+    "verified_gap",
+    "verified_gap_any",
+    "verified_exists",
+    "verified_exists_any",
+    "small_likelihood_ceiling",
+    "cells_cover",
+    "cut_points",
+    "likelihood_ceiling",
+    "normal_likelihood_ceiling",
+]
 
 [[row]]
 section = "Parametric regression"
@@ -3032,7 +3165,10 @@ climb = "no"
 
 [row.proofs]
 existence = ["proofs/truncated_regressions: Theorem 8"]
-none = ["proofs/truncated_regressions: Theorem 6"]
+none = [
+    "proofs/truncated_regressions: Theorem 6",
+    "proofs/truncated_regressions: Theorem 8",
+]
 peaks = ["proofs/ph_one_curve: Theorem 5"]
 fit = [
     "proofs/ph_one_curve: Theorem 2",
@@ -3041,8 +3177,12 @@ fit = [
     "proofs/truncated_regressions: Theorem 4",
 ]
 
+[row.lean]
+existence = ["held_best_of_one"]
+none = ["held_none_if_one_way"]
+
 [row.lean_part]
-existence = "Lean has the exact condition for failures and units still running that entered late (``exponential_entry_best_iff``)."
+fit = "Lean has that a fit which is shown to be the best by pieces that cover the coefficients is so (``verified_gap_any``, ``exponential_likelihood``), and not the other arguments."
 
 [[row]]
 section = "Parametric regression"
@@ -3363,6 +3503,10 @@ existence = ["proofs/regressions: Theorem 9", "proofs/regressions: Theorem 10"]
 peaks = ["proofs/regressions: Theorem 16"]
 fit = ["proofs/regressions: Theorem 15"]
 
+[row.lean]
+existence = ["odds_model_best", "weibullPO_held_best", "model_separated"]
+peaks = ["normalPO_two_best", "lognormalPO_two_best"]
+
 [[row]]
 section = "Parametric regression"
 models = "``LogNormalPH``, ``NormalPH``, ``LogisticPH``, ``PH(LogLogistic)``, ``PH(GumbelLEV)``"
@@ -3392,9 +3536,16 @@ peaks_on = "for the LogNormal and LogLogistic baselines with ``sigma`` or ``beta
 climb = "no"
 
 [row.proofs]
-existence = ["proofs/regressions: Theorem 10", "proofs/regressions: Theorem 11", "proofs/regressions: Theorem 12"]
-fit = ["proofs/regressions: Theorem 15"]
+existence = [
+    "proofs/regressions: Theorem 10",
+    "proofs/regressions: Theorem 11",
+    "proofs/regressions: Theorem 12",
+]
 peaks = ["proofs/ph_one_curve: Theorem 10"]
+fit = ["proofs/regressions: Theorem 15"]
+
+[row.lean]
+existence = ["haz_model_best", "haz_model_no_limit", "model_separated"]
 
 [[row]]
 section = "Parametric regression"
@@ -4835,6 +4986,9 @@ existence = ["proofs/recurrent_frailty: Theorem 15"]
 peaks = ["proofs/recurrent_frailty: Theorem 26"]
 fit = ["proofs/recurrent_frailty: Theorem 9", "proofs/recurrent_frailty: Theorem 16"]
 
+[row.lean_part]
+existence = "Lean has the exact condition for a gamma and a log-normal frailty (``recurrent_cox_gamma_iff``, ``recurrent_cox_lognormal_iff``), and not that it is that of ``AndersenGill``."
+
 [[row]]
 section = "Frailty"
 models = "``CauseSpecificFrailty``"
@@ -4920,9 +5074,16 @@ measure = "likelihood"
 exists = "always"
 proven = "yes"
 on = "by its formula"
-proofs = {existence = ["proofs/nonparametric: Theorem 8"], fit = ["proofs/nonparametric: Theorem 8"]}
 where = ["multistate/nonparametric.py", "proofs/nonparametric"]
 cases = ["MultiState"]
+
+[row.proofs]
+existence = ["proofs/nonparametric: Theorem 8"]
+fit = ["proofs/nonparametric: Theorem 8"]
+
+[row.lean]
+existence = ["exists_aalen_johansen_states"]
+fit = ["aalen_johansen_states_best"]
 
 [[row]]
 section = "Non-parametric curves"
@@ -4948,7 +5109,7 @@ fit = ["proofs/nonparametric: Theorem 3"]
 [row.lean]
 existence = ["exists_setBest"]
 peaks = ["no_lower_peak"]
-fit = ["ceiling"]
+fit = ["MassesOnSets.ceiling"]
 
 [[row]]
 section = "Non-parametric curves"
@@ -5066,7 +5227,7 @@ fit = ["proofs/nonparametric: Theorem 3"]
 [row.lean]
 existence = ["exists_setBest"]
 peaks = ["no_lower_peak"]
-fit = ["ceiling"]
+fit = ["MassesOnSets.ceiling"]
 
 [[row]]
 section = "Non-parametric curves"
@@ -6424,7 +6585,7 @@ fit = ["proofs/nonparametric: Theorem 3"]
 [row.lean]
 existence = ["exists_setBest"]
 peaks = ["no_lower_peak"]
-fit = ["ceiling"]
+fit = ["MassesOnSets.ceiling"]
 
 # ==== _DEGRADATION_AND_JOINT ============================================
 
@@ -6943,7 +7104,23 @@ examples = [
 ]
 
 [row.proofs]
-fit = ["proofs/direct_moments_and_spacings: Theorem 6", "proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15", "proofs/logistic_peaks: Theorem 4", "proofs/logistic_peaks: Theorem 5", "proofs/logistic_peaks: Theorem 6", "proofs/logistic_peaks: Theorem 7", "proofs/logistic_peaks: Theorem 8"]
+fit = [
+    "proofs/direct_moments_and_spacings: Theorem 6",
+    "proofs/counting_peaks: Theorem 10a",
+    "proofs/counting_peaks: Theorem 10b",
+    "proofs/counting_peaks: Theorem 11",
+    "proofs/counting_peaks: Theorem 13",
+    "proofs/counting_peaks: Theorem 14",
+    "proofs/counting_peaks: Theorem 15",
+    "proofs/logistic_peaks: Theorem 4",
+    "proofs/logistic_peaks: Theorem 5",
+    "proofs/logistic_peaks: Theorem 6",
+    "proofs/logistic_peaks: Theorem 7",
+    "proofs/logistic_peaks: Theorem 8",
+]
+
+[row.lean_part]
+fit = "Lean has that the measure is the likelihood of the made up rows in that window (``spacings_window``), and the ceilings of that likelihood; not that the parts of a fit leave no member out."
 
 [[row]]
 section = "Other measures"
@@ -7575,6 +7752,11 @@ fit = [
     "proofs/direct_moments_and_spacings: Theorem 4",
 ]
 
+[row.lean]
+existence = ["moments_one_answer", "moments_no_variance_iff", "two_laws_one_regression"]
+peaks = ["moments_one_answer", "two_laws_one_regression", "two_laws_one_moments"]
+fit = ["moments_off_rows", "two_laws_four_steps", "loglogistic_moment_root_slope"]
+
 [[row]]
 section = "Other measures"
 models = "``LogNormalAFT``, with ``how=\"MOM\"``"
@@ -7650,6 +7832,9 @@ fit = [
     "proofs/regressions_by_moments_two_laws: Theorem 3",
     "proofs/other_measures: Theorem 6",
 ]
+
+[row.lean_part]
+fit = "Lean has that one baseline is the best with these coefficients, and that Newton's steps get to it (``two_laws_spacings_one``), and not how far from it a fit is."
 
 # ==== no proof ==========================================================
 
@@ -7979,10 +8164,10 @@ mixed = {existence = ["proofs/uniform_any: Theorem 3"], fit = ["proofs/uniform_a
 inspected = {existence = ["proofs/uniform_any: Theorem 3"], fit = ["proofs/uniform_any: Theorem 3", "proofs/uniform_any: Theorem 7", "proofs/uniform_any: Theorem 8", "proofs/uniform_any: Theorem 9"]}
 
 [line.lean.none]
-failures = {existence = ["failures_best", "one_age_no_limit"], fit = ["failures_best"]}
-running = {existence = ["no_windows_one_best", "no_windows_censored_one_best", "no_windows_censored_none", "no_windows_many", "one_age_no_limit", "one_age_none_single"]}
-mixed = {existence = ["no_windows_one_best", "no_windows_censored_one_best", "no_windows_censored_none", "no_windows_many", "one_age_no_limit", "one_age_none_single"]}
-inspected = {existence = ["no_windows_one_best", "no_windows_censored_one_best", "no_windows_censored_none", "no_windows_many", "one_age_no_limit", "one_age_none_single"]}
+failures = {existence = ["failures_best", "UniformAnyOneAge.one_age_no_limit"], fit = ["failures_best"]}
+running = {existence = ["no_windows_one_best", "no_windows_censored_one_best", "no_windows_censored_none", "no_windows_many", "UniformAnyOneAge.one_age_no_limit", "one_age_none_single"]}
+mixed = {existence = ["no_windows_one_best", "no_windows_censored_one_best", "no_windows_censored_none", "no_windows_many", "UniformAnyOneAge.one_age_no_limit", "one_age_none_single"]}
+inspected = {existence = ["no_windows_one_best", "no_windows_censored_one_best", "no_windows_censored_none", "no_windows_many", "UniformAnyOneAge.one_age_no_limit", "one_age_none_single"]}
 
 [[line]]
 table = "without"
@@ -8223,7 +8408,7 @@ cells.both = {failures = "open", running = "open", mixed = "open", inspected = "
 table = "options"
 models = "A limited share, ``lfp=True``"
 needs = "With a failure at a known age: no single time explains every unit *that failed*. Those still running count for nothing here, as they may never fail. (An Exponential and a Rayleigh need one failure at a known age.) Without one, some member has to be at least as likely as the best law whose units fail at one age or never."
-state = "*Failures at known ages and running units:* condition checked for the Normal and LogNormal ([[proofs/limited_share: Theorem 1]]), the Exponential and Rayleigh ([[proofs/limited_share: Theorem 3]]), and the Gamma and Beta ([[proofs/gamma_beta_gompertz: Theorem 18]]); fit shown to be the best for these six and the InverseGaussian ([[proofs/limited_share: Theorem 6]]). *Any other rows with a failure at a known age, and on any with one the Weibull, LogLogistic, Logistic, Gumbel and GumbelLEV:* condition checked ([[proofs/limited_share: Theorem 1]]; Exponential and Rayleigh: [[proofs/limited_share: Theorem 3]]), fit argued. *With none:* condition mostly checked, as some data are settled only by the fit ([[proofs/limited_share: Theorem 2]]; Exponential and Rayleigh: [[proofs/limited_share: Theorem 4]]), fit argued where some row is an interval, and open where every unit was only looked at once. *Gamma, Beta and Gompertz* on other rows: condition checked with a failure at a known age, and mostly checked without ([[proofs/gamma_beta_gompertz: Theorem 18]]); fit open. Others open."
+state = "*Failures at known ages and running units:* condition checked for the Normal and LogNormal ([[proofs/limited_share: Theorem 1 | limited_share_best_iff, limited_share_exists]]), the Exponential and Rayleigh ([[proofs/limited_share: Theorem 3 | limited_share_one_exists, limited_share_one_none]]), and the Gamma and Beta ([[proofs/gamma_beta_gompertz: Theorem 18]]); fit shown to be the best for these six and the InverseGaussian ([[proofs/limited_share: Theorem 6 | limited_share_gap]]). *Any other rows with a failure at a known age, and on any with one the Weibull, LogLogistic, Logistic, Gumbel and GumbelLEV:* condition checked ([[proofs/limited_share: Theorem 1 | limited_share_best_iff, limited_share_exists]]; Exponential and Rayleigh: [[proofs/limited_share: Theorem 3 | limited_share_one_exists, limited_share_one_none]]), fit argued. *With none:* condition mostly checked, as some data are settled only by the fit ([[proofs/limited_share: Theorem 2 | limited_share_step_iff]]; Exponential and Rayleigh: [[proofs/limited_share: Theorem 4 | limited_share_look_iff]]), fit argued where some row is an interval, and open where every unit was only looked at once. *Gamma, Beta and Gompertz* on other rows: condition checked with a failure at a known age, and mostly checked without ([[proofs/gamma_beta_gompertz: Theorem 18]]); fit open. Others open."
 
 [[line]]
 table = "options"
@@ -8361,13 +8546,13 @@ state = "Condition checked, fit shown to be the best ([[proofs/regressions: Theo
 table = "covariates"
 models = "``LogNormalPO``, ``WeibullPO``, ``NormalPO``, ``GumbelPO``, ``ExponentialPO``, ``PO(Rayleigh)``, ``PO(GumbelLEV)``"
 needs = "A failure at a known age, two ages, and no rising function of the age that some mix of the covariates cancels at every failure. *Enough*"
-state = "Known from the data ([[proofs/regressions: Theorem 9; proofs/regressions: Theorem 10]]), and most fits shown to be the best ([[proofs/regressions: Theorem 15]]), by ``model.maximum_check()`` only: any censoring. Truncation: open"
+state = "Known from the data ([[proofs/regressions: Theorem 9; proofs/regressions: Theorem 10 | odds_model_best, weibullPO_held_best, model_separated]]), and most fits shown to be the best ([[proofs/regressions: Theorem 15]]), by ``model.maximum_check()`` only: any censoring. Truncation: open"
 
 [[line]]
 table = "covariates"
 models = "``LogNormalPH``, ``NormalPH``, ``LogisticPH``, ``PH(LogLogistic)``, ``PH(GumbelLEV)``"
 needs = "As for the odds, and that the covariates do not set the first failures apart from every later unit. *None* where they do: the first failure at a covariate of 0 and the later ones at about 1, say"
-state = "Known from the data ([[proofs/regressions: Theorem 10; proofs/regressions: Theorem 11; proofs/regressions: Theorem 12]]), and most fits shown to be the best ([[proofs/regressions: Theorem 15]]), by ``model.maximum_check()`` only: any censoring. Where there is none the fit says ``\"local maximum\"``. Truncation: open"
+state = "Known from the data ([[proofs/regressions: Theorem 10; proofs/regressions: Theorem 11; proofs/regressions: Theorem 12 | haz_model_best, haz_model_no_limit, model_separated]]), and most fits shown to be the best ([[proofs/regressions: Theorem 15]]), by ``model.maximum_check()`` only: any censoring. Where there is none the fit says ``\"local maximum\"``. Truncation: open"
 
 [[line]]
 table = "covariates"
@@ -8607,7 +8792,7 @@ state = "Open; only the lifetime's parameters can run off ([[proofs/degradation_
 table = "others"
 models = "``Turnbull`` with ``turnbull_estimator='Kaplan-Meier'``, without truncation or with it on one side; ``BivariateTurnbull``; ``CompetingRisks`` of interval censored data"
 needs = "Nothing without truncation ([[proofs/nonparametric: Theorem 1 | exists_setBest]]). With late entry: no unit may have failed at a time, before the last entry, that none who had entered by then is known to have outlived, if it is known to have failed before the latest time that some unit is known to have reached. *Exact* ([[proofs/nonparametric: Theorem 10 | late_no_best_iff]])."
-state = "Condition checked; fit shown to be the best without truncation ([[proofs/nonparametric: Theorem 3 | ceiling]]) and with it ([[proofs/nonparametric: Theorem 14 | one_sided_ceiling, one_sided_scaled]])"
+state = "Condition checked; fit shown to be the best without truncation ([[proofs/nonparametric: Theorem 3 | MassesOnSets.ceiling]]) and with it ([[proofs/nonparametric: Theorem 14 | one_sided_ceiling, one_sided_scaled]])"
 
 [[line]]
 table = "others"
@@ -8618,8 +8803,8 @@ state = "Failures alone: condition checked, fit shown to be the best ([[proofs/n
 [[line]]
 table = "others"
 models = "``KaplanMeier``, ``MultiState``, and ``CompetingRisks`` of failures and running units"
-needs = "At no time does every unit being watched fail while another enters then or later. *Exact* ([[proofs/nonparametric: Theorem 6; proofs/nonparametric: Theorem 7 | kaplan_meier_iff, aalen_johansen_iff]]). ``MultiState``: nothing ([[proofs/nonparametric: Theorem 8]])"
-state = "Condition checked, and a formula that gives the best answer ([[proofs/nonparametric: Theorem 6; proofs/nonparametric: Theorem 7 | kaplan_meier_best, aalen_johansen_best]]; ``MultiState``: [[proofs/nonparametric: Theorem 8]])"
+needs = "At no time does every unit being watched fail while another enters then or later. *Exact* ([[proofs/nonparametric: Theorem 6; proofs/nonparametric: Theorem 7 | kaplan_meier_iff, aalen_johansen_iff]]). ``MultiState``: nothing ([[proofs/nonparametric: Theorem 8 | exists_aalen_johansen_states, aalen_johansen_states_best]])"
+state = "Condition checked, and a formula that gives the best answer ([[proofs/nonparametric: Theorem 6; proofs/nonparametric: Theorem 7 | kaplan_meier_best, aalen_johansen_best]]; ``MultiState``: [[proofs/nonparametric: Theorem 8 | exists_aalen_johansen_states, aalen_johansen_states_best]])"
 
 [[line]]
 table = "others"

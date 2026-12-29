@@ -6,14 +6,13 @@ Proofs: Non-Parametric Maximum Likelihood
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean: Lemma 1; Theorems 1, 2, 3, 4, 5, 6, 7, 9, 10, 11,
-12, 13, 14, 15, 16, 17, 19, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 33, 35, 36, 37, 40
-and 41. In Lean with limits: Theorem 18 (left out: that with no events 0 is the only
-best one, up to the last inspection); Theorem 21 (left out: that pooling gives the
-isotonic regression, in finitely many steps); Theorem 34 (left out: a cumulative hazard
-that is not finite); Theorem 39 (left out: numbers at risk that are not whole).
-Everything else is worked out here, and Lean has not checked it, also where this page
-calls it proven. :doc:`/What Is Proven` says what the difference is.
+**Checked by Lean in part.** In Lean: Lemma 1; Theorems 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33,
+34, 35, 36, 37, 38, 40, 41 and 42. In Lean with limits: Theorem 21 (left out: that
+pooling gives the isotonic regression, in finitely many steps); Theorem 39 (left out:
+numbers at risk that are not whole). Everything else is worked out here, and Lean has
+not checked it, also where this page calls it proven. :doc:`/What Is Proven` says what
+the difference is.
 
 .. (the end of what Lean has)
 
