@@ -38,28 +38,30 @@ lemma continuous_K {D : StressData ι} (hD : D.Legal) (s : ι → ℝ) : Continu
   exact (continuousOn_finsetSum _ fun i _ => h i).neg
 
 /-- **Theorem L3** of additive_distributional.rst. Let some member have a higher log-likelihood than every one with `t` in `(0, t1]` or `[t2, 1)`, by some margin, and let finitely many ranges cover `[t1, t2]`, with numbers `s` for each, every one a slope that its row has
-somewhere, `sum n s = 0`, and `K > 0` on the range. Then there is a best answer. (`b` held at 1 or not.) -/
+somewhere, `sum n s = 0`, and `K > 0` on the range. Then there is a best answer. (With `b` held at 1, an Exponential, `K > 0` is not needed.) -/
 theorem stress_best_from_ceilings (L : SpreadLaw) {D : StressData ι} (hD : D.Legal) (held : Prop) {t1 t2 V : ℝ} (h1 : 0 < t1) (h2 : t2 < 1)
     (hthere : ∃ α0 α1 b, Member held α0 α1 b ∧ V < lifeLik L D α0 α1 b)
     (hlow : ∀ t a b, 0 < t → t ≤ t1 → 0 < b → (held → b = 1) → tLik L D t a b ≤ V) (hhigh : ∀ t a b, t2 ≤ t → t < 1 → 0 < b → (held → b = 1) → tLik L D t a b ≤ V)
     {ranges : List (ℝ × ℝ × (ι → ℝ))} (hcover : ∀ t, t1 ≤ t → t ≤ t2 → ∃ x ∈ ranges, x.1 ≤ t ∧ t ≤ x.2.1)
-    (hrange : ∀ x ∈ ranges, (∀ i, ∃ z, L.slope (D.known i) z = x.2.2 i) ∧ ∑ i, D.n i * x.2.2 i = 0 ∧ ∀ t, x.1 ≤ t → t ≤ x.2.1 → t1 ≤ t → t ≤ t2 → 0 < K D x.2.2 t) :
+    (hrange : ∀ x ∈ ranges, (∀ i, ∃ z, L.slope (D.known i) z = x.2.2 i) ∧ ∑ i, D.n i * x.2.2 i = 0 ∧ (¬ held → ∀ t, x.1 ≤ t → t ≤ x.2.1 → t1 ≤ t → t ≤ t2 → 0 < K D x.2.2 t)) :
     ∃ α0 α1 b, IsStressBest L D held α0 α1 b := by
   classical
   obtain ⟨j, hj⟩ := hD.some_failed
   have hR := stress_R_pos hD
   -- next to each place of `[t1, t2]` the points as good as one stay between bounds
-  have hlocal : ∀ t0 ∈ Icc t1 t2, ∃ U ∈ 𝓝 t0, ∃ B : ℝ, ∀ t ∈ U, t ∈ Icc t1 t2 → ∀ a b, 0 < b → V < tLik L D t a b → |log b| ≤ B ∧ |a| ≤ B := by
+  have hlocal : ∀ t0 ∈ Icc t1 t2, ∃ U ∈ 𝓝 t0, ∃ B : ℝ, ∀ t ∈ U, t ∈ Icc t1 t2 → ∀ a b, 0 < b → (held → b = 1) → V < tLik L D t a b → |log b| ≤ B ∧ |a| ≤ B := by
     intro t0 ht0
     obtain ⟨x, hx, hx1, hx2⟩ := hcover t0 ht0.1 ht0.2
     obtain ⟨hz, hsum, hK⟩ := hrange x hx
     set s := x.2.2
-    have hK0 := hK t0 hx1 hx2 ht0.1 ht0.2
+    have hK0 : ¬ held → 0 < K D s t0 := fun h => hK h t0 hx1 hx2 ht0.1 ht0.2
     choose z hz using hz
     -- the slope of the failure `j` moved a little each way
     have ht0' : t0 ∈ Ioo (0 : ℝ) 1 := ⟨by linarith [ht0.1], by linarith [ht0.2]⟩
-    set κ := K D s t0 / 2 with hκ
-    have hκ0 : 0 < κ := by positivity
+    obtain ⟨κ, hκ0, hκ⟩ : ∃ κ, (¬ held → 0 < κ) ∧ κ < K D s t0 := by
+      by_cases hh : held
+      · exact ⟨K D s t0 - 1, fun h => absurd hh h, by linarith⟩
+      · exact ⟨K D s t0 / 2, fun h => half_pos (hK0 h), half_lt_self (hK0 hh)⟩
     have hanti := (turns L .failed).anti
     -- numbers with another slope for `j`
     have hmove : ∀ z', let s' := Function.update s j (L.slope .failed z'); (∀ i, ∃ P, Caps (L.add (D.known i)) (s' i) P) ∧ (∑ i, D.n i * s' i = D.n j * (L.slope .failed z' - s j)) ∧
@@ -121,10 +123,19 @@ theorem stress_best_from_ceilings (L : SpreadLaw) {D : StressData ι} (hD : D.Le
       · rw [abs_of_nonpos h]
         have := mul_le_mul_of_nonneg_left (min_le_right (D.n j * (L.slope .failed (z j - e / 2) - s j)) (-(D.n j * (L.slope .failed (z j + e / 2) - s j)))) (neg_nonneg.2 h)
         rw [← hη] at this; linarith
+    by_cases hh : held
+    · -- `b = 1`, and `a` is bounded
+      refine ⟨|(C - κ - V) / η|, fun t ht _ a b hb h1 hV => ?_⟩
+      have h3 := hbound t ht a b hb
+      rw [h1 hh, log_one, mul_zero, mul_one, zero_add] at h3
+      rw [h1 hh] at hV
+      refine ⟨by rw [h1 hh, log_one, abs_zero]; exact abs_nonneg _, le_trans ?_ (le_abs_self _)⟩
+      rw [le_div_iff₀ hη0]; linarith
+    replace hκ0 := hκ0 hh
     -- so `b` and `a` are bounded
     obtain ⟨B1, hB1⟩ := eventually_atTop.1 ((log_minus_line D.R C hκ0).eventually_lt_atBot V)
     set B2 := max B1 1 with hB2
-    refine ⟨|(V - C) / D.R| + |log B2| + |(D.R * log B2 + C - V) / η|, fun t ht _ a b hb hV => ?_⟩
+    refine ⟨|(V - C) / D.R| + |log B2| + |(D.R * log B2 + C - V) / η|, fun t ht _ a b hb _ hV => ?_⟩
     have h3 := hbound t ht a b hb
     have h4 : b ≤ B2 := by
       by_contra hn
@@ -150,12 +161,12 @@ theorem stress_best_from_ceilings (L : SpreadLaw) {D : StressData ι} (hD : D.Le
     have a6 := abs_nonneg ((D.R * log B2 + C - V) / η)
     exact ⟨abs_le.2 ⟨by linarith, by linarith⟩, by linarith⟩
   -- one bound for all of `[t1, t2]`
-  have hglobal : ∃ B : ℝ, ∀ t ∈ Icc t1 t2, ∀ a b, 0 < b → V < tLik L D t a b → |log b| ≤ B ∧ |a| ≤ B := by
+  have hglobal : ∃ B : ℝ, ∀ t ∈ Icc t1 t2, ∀ a b, 0 < b → (held → b = 1) → V < tLik L D t a b → |log b| ≤ B ∧ |a| ≤ B := by
     choose! U hU B hB using hlocal
     obtain ⟨T, hT, hsub⟩ := isCompact_Icc.elim_nhds_subcover U hU
-    refine ⟨∑ t ∈ T, |B t|, fun t ht a b hb hV => ?_⟩
+    refine ⟨∑ t ∈ T, |B t|, fun t ht a b hb h1 hV => ?_⟩
     obtain ⟨t0, ht0, htU⟩ := mem_iUnion₂.1 (hsub ht)
-    obtain ⟨k1, k2⟩ := hB t0 (hT t0 ht0) t htU ht a b hb hV
+    obtain ⟨k1, k2⟩ := hB t0 (hT t0 ht0) t htU ht a b hb h1 hV
     have k3 := (le_abs_self (B t0)).trans (Finset.single_le_sum (f := fun t => |B t|) (fun i _ => abs_nonneg _) ht0)
     exact ⟨k1.trans k3, k2.trans k3⟩
   obtain ⟨B, hB⟩ := hglobal
@@ -182,7 +193,7 @@ theorem stress_best_from_ceilings (L : SpreadLaw) {D : StressData ι} (hD : D.Le
       by_contra hn; exact absurd (hlow _ _ _ ht.1 (not_lt.1 hn) hm.2.2.1 hm.2.2.2) (not_le.2 hV)
     have k2 : α1 / (α0 + α1) < t2 := by
       by_contra hn; exact absurd (hhigh _ _ _ (not_lt.1 hn) ht.2 hm.2.2.1 hm.2.2.2) (not_le.2 hV)
-    obtain ⟨k3, k4⟩ := hB _ ⟨k1.le, k2.le⟩ _ _ hm.2.2.1 hV
+    obtain ⟨k3, k4⟩ := hB _ ⟨k1.le, k2.le⟩ _ _ hm.2.2.1 hm.2.2.2 hV
     exact ⟨⟨⟨k1.le, k2.le⟩, abs_le.1 k4, abs_le.1 k3⟩, fun h => by rw [hm.2.2.2 h, log_one]⟩
   have hfv : ∀ α0 α1 b, Member held α0 α1 b → lifeLik L D α0 α1 b = f (α1 / (α0 + α1), b * log (α0 + α1), log b) := fun α0 α1 b hm => by
     rw [(life_t' L hD (b := b) hm.1 hm.2.1).2]; simp only [f, exp_log hm.2.2.1]
