@@ -1,6 +1,6 @@
 # degradation_joint.rst in Lean
 
-Read: READY at d2d0968ea
+Read: READY at 23bd42e1a
 
 Files `SurpyvalProofs/Degradation*.lean`, each with the namespace `Surpyval.<File>`. `ι` is the set of rows, `Fin q → ℝ` a point of
 the stresses or of their coefficients, `⬝ᵥ` their product.
@@ -49,7 +49,17 @@ the stresses or of their coefficients, `⬝ᵥ` their product.
 | Theorem 15, offset exponential | The same with its three limits; none where the middle one of three readings is the highest or the lowest; at most `(m² (m + 1) + 2 m - 2) / 4` peaks | any times | `offset_path_best`, `offset_path_none`, `offset_path_peaks` | DegradationOffset, DegradationOffsetPeaks | |
 | Theorem 16 | The angle between the readings and the path turns at no more than `Λ` | the four paths | `angle_exp_path`, `angle_power_path`, `angle_mm_path`, `angle_offset_path`; the general step `angle_lipschitz`; the least squares `least_squares_angle` | DegradationAngleRates, DegradationAngles | |
 | Theorem 17 | The restricted likelihood has a highest point over `s > 0` and all covariances | any designs with independent columns, `z` that span | `reml_best`; with `R = 0` there is no limit: `reml_no_limit` | DegradationRemlExists, DegradationRemlNone | |
+| Theorem 18 | None where a marker is without noise | any joint model: several markers, links, failure modes, a proportional hazard or a clock, late entry and right truncation, any correlations | `joint_none_without_noise` | DegradationJointNoise | |
+| Theorem 19 (a) | None where the hazard's covariates separate the items | several modes, no late entry nor truncation | `joint_none_separated` | DegradationJointSeparation | |
+| Theorem 19 (b) | None where one law puts every failure at its own age | several modes, late entry and right truncation | `joint_none_one_law` | DegradationJointOneLaw | |
+| Theorem 19, two stages | (a) and (b) for the lives, each given one path | the same | `joint_two_stage_none_separated`, `joint_two_stage_none_one_law` | DegradationJointSeparation, DegradationJointOneLaw | |
+| Lemma 7 | What a life adds is at most a multiple of 1 and the sizes of the path parameters for a failure at a known age, and at most 1 else | several modes, both ways | `joint_life_le`; a row with a continuous slope is as it asks: `smooth_settles` | DegradationJointDensity | |
+| Theorem 20 | With the lifetime's parameters held in a bounded set the others cannot run off, and there is a best answer | several markers and modes, no late entry nor truncation | `joint_marker_held`, `joint_best_held` | DegradationJointRunOff, DegradationJointHeld | |
 | Theorem 21 | A peak that is seen through a known error is one | any | `peak_seen_through_an_error` | DegradationLimits | |
+| Theorem 22 | None where the last one seen failed, `2 k > n` | one mode, a proportional hazard, a link on the value, late entry and right truncation | `joint_none_last_failed` | DegradationJointLastFailure | |
+| Theorem 23 | None where more items failed at one age than speak against it | one mode, both ways, `β = 1` | `joint_none_ties` | DegradationJointTies | |
+| Theorem 24 | A way to the threshold on which the likelihood stays above a number above 0 | one mode, a proportional hazard | `joint_threshold_never_out`, `thresholdWay_held` | DegradationJointNeverOut | |
+| Theorem 25 | None where all known ages of failure are one | as Theorem 22 | `joint_none_one_age` | DegradationJointOneAge | |
 
 **Definitions, and what they are in the package.** `gammaLogLik` is the density of `Gamma(alpha dtau, beta)` for an increment above 0 and
 the chance of at most `d` for another (`_gamma_neg_ll`); `wienerLogLik` has the variance `v = sigma^2` (`_wiener_neg_ll`); `breakLogLik` is that of a
@@ -61,6 +71,17 @@ gamma process, of a destructive test and of Theorem 14, and one that is better t
 (`IsFitPeak`, `IsOffPeak`): `Q` can be level, and on some data every `b` of a Michaelis-Menten path is as good. `remlCost` is twice `neg_reml` of
 `population._reml_pieces`: the logs of the determinants of the covariances and of the information, and the squares about the best fixed effects.
 
+**The joint models.** `jointLikelihood` (DegradationJointModel) is the product over the items of `jointSeen / jointChance`: the integral over the item's
+varying path parameters, normal with the mean `B z` and the covariance `𝒟` (`multivariateGaussian`), of the normal density of its readings times what its life
+adds, over the chance of being in the data. It is a number of `[0, ∞]`. A reading holds its marker, its rows and its value; a life is a failure at a known age, one in an interval (each by a known
+failure mode or not), or still running; what the hazard follows is given by the rows of each link at every age, whatever the link is. The marker's centre is left out: it is a
+change of the scale. In Theorems 22 to 25 the link `l₀` has the rows `1` and `t` in the start and the slope (`Straight`), and everything else that varies, is read or is followed is as it likes: it
+is given a variance as near 0 as is needed, or no coefficient. "No upper limit" is over covariances that are not singular (`Inside`), so the closed set has none either; Theorem 18's are the unit
+matrix, so it is as true with `random_effects="diagonal"`. `Steady` (measurable, bounded up to every age) is so for the value, the slope and the area of a polynomial or a spline, with weights or a lag; not for the
+value of a Lloyd-Lipow path, which only Theorems 18 and 19 (b) allow. In Theorem 20 `𝓜` can be any items whose readings determine their paths, and `R_l > 0` and "determine `C_l`" are said without the least
+squares (`Noisy`, `FixesShared`): the two are the same. "Goes to 0" is said with `ε` and `R`, uniformly over the lifetime's parameters in the bounded set. The proof is another than the page's: by single coordinates
+of the paths, without the determinants.
+
 **Tried against the package**, with a few lines of Python:
 
 - on 400 random samples of 2 to 8 increments with none to two covariates the log-likelihoods of the gamma and the Wiener process are those of the
@@ -70,13 +91,18 @@ gamma process, of a destructive test and of Theorem 14, and one that is better t
   the 262 and the 174 that it settles, and leaves open 149 that the theorem settles;
 - on 1355 destructive samples with whole numbers the package's answer for a Normal response is that of Theorem 11 (b) each time, and for a Weibull one that of
   Theorem 26 (a) to (c) each time (1247 samples; 108 have an open end);
-- on 300 random populations `remlCost` is twice the package's `neg_reml` to 7.6e-15; `Λ` of Theorem 16 is `_Curve.speed` of `_path_proof.py`, read side by side.
+- on 300 random populations `remlCost` is twice the package's `neg_reml` to 7.6e-15; `Λ` of Theorem 16 is `_Curve.speed` of `_path_proof.py`, read side by side;
+- on 19 random joint models of 14 items (both ways, links on the value, the slope and the area, two failure modes, late entry, right truncation, intervals) at random parameters `jointLikelihood`, by
+  quadrature of its own, is the package's log-likelihood to 2.1e-8 at worst and 2.2e-12 at the middle one.
 
 **Found wrong on the page:** Theorem 12 (c) asked for no exact reading. Without one there can be a whole curve of highest points: "at least 5" and
 "at most 5" at one time, "at least 3" and "at most 3" at the other. The page now says "and an exact reading". No answer of the package rests on it
 (`_destructive_proof.py` has the condition).
+Two sentences by Theorem 19 said a little more than is so: in (a) the item with a number below 0 must have been seen past the age 0 (the package takes no other), and with several failure modes the likelihood of a joint
+model is a product only given the paths. The theorem holds with several modes all the same, and that is what is proven.
 
-**General lemmas that another page could use:** `solved_of_nearly_solved` (finitely many linear inequalities that can be met as nearly as one likes can be
+**General lemmas that another page could use:** for joint models and other integrals over normal laws `multivariateGaussian_eq_map` (a normal law with the covariance `A Aᵀ`), `near_paths`, `two_then_rest`, `gauss_square`, and `combination`
+(a linear function that is 0 where others are is a combination of them, DegradationJointMarginal); `cum_hasDerivAt` and `part_le_one` for a hazard that need not be continuous; `solved_of_nearly_solved` (finitely many linear inequalities that can be met as nearly as one likes can be
 met) and `least_multiple_of_norm` (DegradationInequalities); `climb_arrives` (Theorem P4 for any smooth function whose good places are compact, DegradationClimb);
 `log_integral_convex` (DegradationGammaZeros); `tangent_below`, `no_lower_beyond`, `meets_boundary` (DegradationCovers); `rises_somewhere` and `part_le`, by which every
 law with a log-concave density falls at least like an exponential (DegradationBreaks); `highest_of_bound` (DegradationPositiveSide); and for the gamma function

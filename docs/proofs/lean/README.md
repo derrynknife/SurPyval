@@ -558,7 +558,17 @@ What was tried and found: [`notes/degradation_joint.md`](notes/degradation_joint
 | Theorem 15, offset exponential | The same with its three limits; none where the middle one of three readings is the highest or the lowest; at most `(m² (m + 1) + 2 m - 2) / 4` peaks | any times | `offset_path_best`, `offset_path_none`, `offset_path_peaks` | DegradationOffset, DegradationOffsetPeaks |  |
 | Theorem 16 | The angle between the readings and the path turns at no more than `Λ` | the four paths | `angle_exp_path`, `angle_power_path`, `angle_mm_path`, `angle_offset_path`; the general step `angle_lipschitz`; the least squares `least_squares_angle` | DegradationAngleRates, DegradationAngles |  |
 | Theorem 17 | The restricted likelihood has a highest point over `s > 0` and all covariances | any designs with independent columns, `z` that span | `reml_best`; with `R = 0` there is no limit: `reml_no_limit` | DegradationRemlExists, DegradationRemlNone |  |
+| Theorem 18 | None where a marker is without noise | any joint model: several markers, links, failure modes, a proportional hazard or a clock, late entry and right truncation, any correlations | `joint_none_without_noise` | DegradationJointNoise |  |
+| Theorem 19 (a) | None where the hazard's covariates separate the items | several modes, no late entry nor truncation | `joint_none_separated` | DegradationJointSeparation |  |
+| Theorem 19 (b) | None where one law puts every failure at its own age | several modes, late entry and right truncation | `joint_none_one_law` | DegradationJointOneLaw |  |
+| Theorem 19, two stages | (a) and (b) for the lives, each given one path | the same | `joint_two_stage_none_separated`, `joint_two_stage_none_one_law` | DegradationJointSeparation, DegradationJointOneLaw |  |
+| Lemma 7 | What a life adds is at most a multiple of 1 and the sizes of the path parameters for a failure at a known age, and at most 1 else | several modes, both ways | `joint_life_le`; a row with a continuous slope is as it asks: `smooth_settles` | DegradationJointDensity |  |
+| Theorem 20 | With the lifetime's parameters held in a bounded set the others cannot run off, and there is a best answer | several markers and modes, no late entry nor truncation | `joint_marker_held`, `joint_best_held` | DegradationJointRunOff, DegradationJointHeld |  |
 | Theorem 21 | A peak that is seen through a known error is one | any | `peak_seen_through_an_error` | DegradationLimits |  |
+| Theorem 22 | None where the last one seen failed, `2 k > n` | one mode, a proportional hazard, a link on the value, late entry and right truncation | `joint_none_last_failed` | DegradationJointLastFailure |  |
+| Theorem 23 | None where more items failed at one age than speak against it | one mode, both ways, `β = 1` | `joint_none_ties` | DegradationJointTies |  |
+| Theorem 24 | A way to the threshold on which the likelihood stays above a number above 0 | one mode, a proportional hazard | `joint_threshold_never_out`, `thresholdWay_held` | DegradationJointNeverOut |  |
+| Theorem 25 | None where all known ages of failure are one | as Theorem 22 | `joint_none_one_age` | DegradationJointOneAge |  |
 
 ### direct_lr_bounds
 
