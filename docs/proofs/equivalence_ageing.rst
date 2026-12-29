@@ -3,6 +3,15 @@
 Proofs: Two Clocks and Ageing Since a Service
 =============================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 The models are ``Equivalence``, whose combined age is :math:`T = h + k s`, and
 ``ServiceAgeing``, whose effective age adds up a rate of ageing that rises with
 the time since a service (or falls with it, where :math:`b < 0`). In both, one number (:math:`k`; :math:`b`; or a
@@ -61,7 +70,7 @@ three hold:*
 3. *some* :math:`k` *has a log-likelihood at least as high as* :math:`V`, *the
    highest at* :math:`t = 1`.
 
-*Proof that 1 is needed.* Let :math:`T^*` serve at :math:`t < 1`. Along :math:`(a +
+*Proof that 1 is needed.* Let :math:`T^*` serve at :math:`0 < t < 1`. Along :math:`(a +
 u \log T^*, \beta + u)`, :math:`u \to \infty`, no range loses any chance, a failure
 keeps its :math:`W`, and :math:`\log \beta \to \infty` (the first page, Theorem 2).
 There is no upper limit. Let it serve only at :math:`t = 1`, as :math:`s^* > 0`.
@@ -72,7 +81,8 @@ h_i / (k s^*))`, between 0 and :math:`h_i / s^*`, tending to the latter. One wit
 :math:`W \to \infty`. So a failure's :math:`W` is bounded, and a range keeps a chance
 above a constant: its lower end tends to :math:`-\infty` or a number, its upper to
 infinity or a number, and to two different numbers if to numbers, as the interval has
-some width. The :math:`N \log k` of the failures has no limit.
+some width. The :math:`N \log k` of the failures has no limit. :math:`t = 0` is the same with
+the clocks exchanged.
 
 *Proof that 2 is needed.* Let those rows all read 0 on the second clock. Some
 finite upper end reads more than 0 there, as not every row reads 0; one that reads 0
@@ -156,12 +166,14 @@ least, if that is above 0, and the condition says that some such :math:`t` is be
 :math:`\blacksquare`
 
 **Proposition 1.** *With late entry as well, 1 is needed (not for an Exponential). With no
-exact failure there is no best answer if at some* :math:`k` *one age is inside every range,
-at no end of it.*
+exact failure, but some unit known to have failed, there is no best answer if at some*
+:math:`k` *one age is inside every range, at no end of it (again not for an Exponential, whose
+shape is held).*
 
 *Proof.* An entry divides by a chance of at most 1, and so only raises what the proof above
 shows to have no limit. In the second case every row's chance goes to 1 along that path,
-and no parameters give them all. :math:`\blacksquare`
+and no parameters give them all, as the chance of a unit known to have failed is below 1.
+:math:`\blacksquare`
 
 **Proposition 2.** (Found failed after a late entry.) *A unit that entered at the readings* :math:`(h_l, s_l)` *and was
 found failed at* :math:`(h_q, s_q)`, *later on at least one clock, failed between them. With the combined ages* :math:`l` *and*
@@ -492,9 +504,21 @@ ends are:
   \log b - bE`, whose slope is :math:`N A / (b (A + bT)) - E`. For :math:`T \ge 0` and :math:`S > 0` that falls in
   :math:`b` or is negative, so a slope of at most 0 at :math:`b_0` stays so, and settles the half-line. The code asks
   for that; a slope above 0 settles nothing unless :math:`E = 0`. Then, with :math:`T > 0`, the ceiling goes one way,
-  to :math:`-N \log T`;
+  to :math:`-N \log T`. For an Exponential the ceiling is a constant and :math:`N \log b - b T - b E`, which falls from
+  where :math:`T + E \ge N / b`. For a Gamma :math:`G(d) \le -1 - \log d`, as :math:`\alpha \log \alpha - \alpha \le \log
+  \Gamma(\alpha + 1)` (the two are equal at 0, and the slope of their difference, :math:`\psi(\alpha + 1) - \log \alpha`, is
+  above 0) and :math:`\log(\alpha d) \le \alpha d - 1`; so its ceiling is at most a constant and what is bounded above.
+  With no exact failure both :math:`S_1` and :math:`S_2` are at least such lines; if neither falls, they are at least what the
+  lines are at :math:`b_0`, and the pair's bound falls as either rises;
 - :math:`b \to -\infty`: :math:`\log(|b| v_i)` rises to :math:`\log K_i`, and the known term falls from where
-  :math:`|b| \sum n_i s_i \ge N`.
+  :math:`|b| \sum n_i s_i \ge N`;
+- :math:`p \to \infty` *with* :math:`\theta` *held.* If no gap is longer than :math:`\theta` and every failure came before
+  :math:`\theta`, :math:`(g / \theta)^p / (p + 1)` falls, so that for all :math:`p \ge p_0` each log age is between what it is at
+  :math:`p_0` and :math:`\log \sum g_j`, that of no effect, and each rate is at most what it is at :math:`p_0`: that bounds :math:`S` below and
+  :math:`C` above on the whole half-line. If not, a log age rises by at least its slope at :math:`p_0` (it bends up) and by at
+  most :math:`\max(\log(m_i / \theta), 0)` for each unit of :math:`p`, and the log of a rate by at most :math:`\max(\log(s_i / \theta), 0)`. So
+  :math:`S` is at least a straight line, which must not fall, and :math:`C` does not rise where :math:`\sum n_i [\max(\log(s_i / \theta), 0)
+  - y_i'(p_0)] \le 0`.
 
 **An edge that the model does not have.** The best at such an edge (:math:`k` at infinity, a shape of 0, :math:`p = 0`
 with :math:`\theta` held) was found by a search, so its value is only a floor of the best there. What the fit is compared with
@@ -513,6 +537,14 @@ function of :math:`t`. If it is below :math:`V` at some :math:`t_1`, it is below
 failure :math:`N = 0`: at a shape :math:`\beta` the ceiling is :math:`V - \beta S(t)`, with :math:`S(1) = 0`, and :math:`S` is at least a
 straight line that is 0 at the edge. If that line is above 0 at :math:`t_1`, every shape is below :math:`V` from :math:`t_1` up to the edge.
 The rest, :math:`t \le t_1`, is a cover with a target below :math:`V`.
+
+**An Exponential on two clocks** needs no cover. Its log-likelihood is concave in the rates :math:`u` and :math:`v = k u` (Theorem 4, any
+censoring and late entry), so each tangent plane is a ceiling of it. Take places next to the fit, some weights :math:`c_j \ge 0` of sum 1, and
+let the mix of the slopes be 0 in :math:`u` and at most 0 in :math:`v`: no parameters are above the mix of the planes at :math:`u = v =
+0`. (For a fit with :math:`k > 0` the mix is 0 in both, which is Theorem 5 of the first page. For one at :math:`k = 0` the places have
+:math:`v = 0` and slopes in :math:`v` of at most 0.) If moreover on each way out of the quarter :math:`u, v \ge 0` some plane falls, the points as
+good as the fit are bounded, and closed, as the log-likelihood goes to :math:`-\infty` where a failure's hazard goes to 0. So there is a highest point, and it has
+:math:`u > 0` if the edge :math:`u = 0` is below the fit.
 
 So in Theorem 1's condition 3 :math:`V` is a ceiling where a best answer is claimed, and a value that is
 reached where it is denied.
@@ -561,7 +593,12 @@ Shapes above some :math:`\beta_2`: with :math:`j` the oldest unit, :math:`W \ge 
 it). Below some :math:`\beta_1`: :math:`W \ge \sum n_i e^{-\beta_1 y_i^-}` over the units seen from new;
 if there are none, :math:`W \ge \beta \sum n_i (y_i - \lambda_i) e^{-\beta_1 \lambda_i^-}`, whose :math:`\beta` takes away
 :math:`N \log \beta`. Next to an end at which some ages go to 0 those units are left out of :math:`W`, to which each adds
-something above 0. The rectangles, strips and ends cover :math:`[0, 1] \times (0, \infty)`.
+something above 0. The rectangles, strips and ends cover :math:`[0, 1] \times (0, \infty)`, and by the first line of the theorem what is
+settled on each holds for every scale.
+
+*A power rate with* :math:`p` *held* is two clocks but for the known term, which moves: :math:`C(t) = \sum n_i [\log(1 - t + t s_i^p) - y_i(t)]` over
+the failures. On a rectangle the logs of the rates are replaced by their tangents at the middle and the :math:`y_i` by their chords. That is a straight line in :math:`t` that is not
+below :math:`C`, and the proof is the same.
 
 **Rounding.** The slopes :math:`r` that a fit leaves in :math:`(a, \gamma)` are not quite 0. Moving the point of tangency of
 row :math:`i` by :math:`x_i' H^{-1} r`, :math:`H` the second derivative, makes them 0 to first order. That moves :math:`B` by

@@ -194,3 +194,94 @@ def test_a_climb_is_not_held_by_a_singular_sigma():
     assert fit.on_boundary()
     # (by a likelihood written apart, from 60 places)
     assert norm.ppf(upper) == pytest.approx(-2.758926, abs=1e-6)
+
+
+def _quiet():
+    """Twelve units read eight times, with a noise of 0.0006 on readings of up
+    to 300."""
+    g = np.random.default_rng([721, 2812])
+    g.integers(4, 13), g.integers(2, 9), g.random()
+    noise = 10 ** g.uniform(-3.5, 1.3)
+    slopes, starts = g.choice([0.0, 0.01, 0.05, 0.15]), g.choice([0, 0.5, 3.0])
+    x, i = np.tile(np.linspace(1, 10, 8) * 100, 12), np.repeat(range(12), 8)
+    a = np.repeat(g.normal(10, starts, 12), 8)
+    b = np.repeat(np.maximum(g.normal(0.3, slopes, 12), 0.03), 8)
+    y = a + b * x + g.normal(0, noise, x.size)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return DegradationAnalysis.fit(
+            x, y, i, threshold=1.4 * np.quantile(y, 0.95)
+        )
+
+
+def test_the_climbs_arrive_with_quiet_readings():
+    # The likelihood is lost to 7e-5 of itself there, and the climbs stalled:
+    # z of -5.3123, and -5.2958 from the points the search had looked at.
+    model = _quiet()
+    upper = np.ravel(model.induced_cb(300.0, on="ff", alpha_ci=0.01))[1]
+    assert norm.ppf(upper) == pytest.approx(-5.292847, abs=1e-6)
+
+
+def test_the_finer_likelihood_beside_its_digits():
+    mpmath = pytest.importorskip("mpmath")
+    mp, fit = mpmath.mp, InducedFit.of(_quiet())
+    theta = fit.theta * np.array([1.0, 1.0, 1.1, 1.1, 0.9, 1.2])
+
+    def exact(theta):
+        m = mp.matrix([[theta[0]], [theta[1]]])
+        L = mp.matrix([[theta[2], 0], [theta[3], theta[4]]])
+        s, total = theta[5], mp.mpf(0)
+        for R, q in zip(fit.R, fit.q):
+            R = mp.matrix(R.tolist())
+            d = mp.matrix(q.tolist()) - R * m
+            A = R * L * L.T * R.T + s * s * mp.eye(2)
+            total += mp.log(mp.det(A)) + (d.T * mp.lu_solve(A, d))[0]
+        total += fit.dof * mp.log(s * s) + mp.mpf(float(fit.rss)) / (s * s)
+        return (total + fit.n * mp.log(2 * mp.pi)) / 2
+
+    with mp.workdps(60):
+        at = [mp.mpf(float(v)) for v in theta]
+        value, slope = fit.fine(theta)
+        step = 1 / np.sqrt(np.abs(np.diag(fit._hessian(theta))))
+        assert abs(value - exact(at)) < 1e-8
+        for j in range(6):
+            h = abs(at[j]) * mp.mpf(10) ** -20
+            up, down = list(at), list(at)
+            up[j], down[j] = up[j] + h, down[j] - h
+            want = float((exact(up) - exact(down)) / (2 * h))
+            # (over a step that the likelihood falls by about a half in: its
+            # second derivative is 1e11 along some, where the rounding of the
+            # place itself is in the slope)
+            assert abs(slope[j] - want) * step[j] < 1e-8
+
+
+def test_a_climb_stops_at_the_most_it_may_look(monkeypatch):
+    model = _quiet()
+    monkeypatch.setattr(induced, "_LOOKS", 500)
+    with pytest.warns(RuntimeWarning, match="not confirmed"):
+        stopped = norm.ppf(np.ravel(model.induced_cb(300.0, on="ff")))
+    monkeypatch.undo()
+    with warnings.catch_warnings():
+        # (the search can say so of itself, by the number of threads)
+        warnings.simplefilter("ignore")
+        whole = norm.ppf(np.ravel(model.induced_cb(300.0, on="ff")))
+    assert whole[0] <= stopped[0] and stopped[1] <= whole[1]
+
+
+def test_a_noise_of_0_is_taken_only_where_the_likelihood_is_right():
+    # (the coarser likelihood can be any number there: 1e17 likelier than the
+    # fit, for a place that is not in the region at all)
+    def right(theta):
+        return (theta[-1] - 0.3) ** 2
+
+    def wrong_at_0(theta):
+        return -1e17 if theta[-1] == 0.0 else right(theta)
+
+    at = np.array([1.0, 0.5])
+    found = induced._with_best_noise(wrong_at_0, right, at)
+    np.testing.assert_allclose(found, [1.0, 0.3], atol=1e-6)
+    best = np.array([1.0, 0.3])
+    assert induced._with_best_noise(wrong_at_0, right, best) is None
+    # one that is right at 0 leads there
+    found = induced._with_best_noise(lambda v: v[-1], lambda v: v[-1], at)
+    np.testing.assert_array_equal(found, [1.0, 0.0])

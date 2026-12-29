@@ -3,6 +3,15 @@
 Proofs for the Growth Models
 ============================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 This page proves, for the models of reliability growth, the four statements of
 :doc:`/Proofs That a Fit Has a Solution`: when there is a best answer, how many peaks
 there can be, whether a climb reaches the best, and how the fit in hand is

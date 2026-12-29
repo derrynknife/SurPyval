@@ -82,6 +82,26 @@ def names(file):
     return {name.rsplit(".", 1)[-1] for name in found}
 
 
+def in_full(rows, text):
+    """The rows with their files' names in full, where the note says what
+    they begin with: ``files that begin `Cox```, or ``Repair*.lean``."""
+    there = {f.stem for f in FILES.glob("*.lean")}
+    begin = re.findall(r"[Ff]iles that begin(?: with)? `(\w+)`", text)
+    begin += re.findall(r"`(?:SurpyvalProofs/)?(\w+)\*\.lean`", text)
+    if not begin:
+        return rows
+    out = []
+    for row in rows:
+        if len(row) == 6:
+            row = list(row)
+            for word in set(re.findall(r"(?<![\w`.])`(\w+)`(?![\w`])", row[4])):
+                full = [b + word for b in begin if b + word in there]
+                if full and not word.startswith(tuple(begin)):
+                    row[4] = row[4].replace(f"`{word}`", f"`{full[0]}.lean`")
+        out.append(row)
+    return out
+
+
 def look(page, rows):
     """What is wrong with the table of a page."""
     file_there = {f.stem for f in FILES.glob("*.lean")}
@@ -90,6 +110,9 @@ def look(page, rows):
             yield f"{page}: a row with {len(row)} columns: {row[0][:60]}"
             continue
         files = re.findall(r"(\w+)\.lean", row[4])
+        files += [
+            w for w in re.findall(r"\w+", f"{row[3]} {row[4]}") if w in file_there
+        ]
         for file in files:
             if file not in file_there:
                 yield f"{page}: {row[0][:40]}: no file {file}.lean"
@@ -97,15 +120,20 @@ def look(page, rows):
         for file in files:
             if file in file_there:
                 known |= names(file)
-        for theorem in re.findall(r"`([^`]+)`", row[3]):
+        for theorem in re.findall(r"`([A-Za-z0-9_.']+)`", row[3]):
+            if not known or not re.search("[_.]", theorem):
+                continue  # ("The same" files, or a symbol)
             if theorem.rsplit(".", 1)[-1] not in known:
-                yield f"{page}: {row[0][:40]}: {theorem} is not in {files}"
+                yield f"{page}: {row[0][:40]}: {theorem} is not in {row[4]}"
 
 
 def page_of(note):
     """The page of a note, ``<page>.md`` or ``<page>_<part>.md``."""
-    for name in (note.stem, note.stem.rsplit("_", 1)[0]):
-        page = HERE.parent / f"{name}.rst"
+    if note.stem == "first_page":
+        return HERE.parents[1] / "Proofs That a Fit Has a Solution.rst"
+    words = note.stem.split("_")
+    for many in range(len(words), 0, -1):
+        page = HERE.parent / f"{'_'.join(words[:many])}.rst"
         if page.exists():
             return page
     return None
@@ -122,7 +150,8 @@ def unlike_the_pages(notes):
         rows.setdefault(page, set())
         for row in table(text):
             found = NAME.match(row[0].strip("*"))
-            if found:
+            # (not "Lemma 1 of the first page")
+            if found and not re.search(NAME.pattern + " of ", row[0]):
                 rows[page].add(found.group(1))
     for page, named in rows.items():
         text = page.read_text(encoding="utf-8")
@@ -133,8 +162,8 @@ def unlike_the_pages(notes):
         }
         for name in sorted(named - there):
             yield f"{page.stem}: the page has no {name}"
-        for name in sorted(there - named):
-            yield f"{page.stem}: no row for {name}"
+        if there - named:
+            yield f"{page.stem}: no row for {', '.join(sorted(there - named))}"
 
 
 def main(check):
@@ -143,7 +172,7 @@ def main(check):
         notes[note] = note.read_text(encoding="utf-8")
         if not re.search(r"^Read: READY at [0-9a-f]{7,}", notes[note], re.M):
             told.append(f"{note.stem}: no line 'Read: READY at <commit>'")
-        rows = table(notes[note])
+        rows = in_full(table(notes[note]), notes[note])
         told += look(note.stem, rows)
         parts += [
             f"### {note.stem}",

@@ -173,9 +173,12 @@ through each property that applies to it:
   class (``test_attributes.py``);
 - every option of every confidence bound, ``interp=`` value and estimation
   option (``test_options.py``; that each kind of bound a ``method=``
-  asks for is offered or refused by name is checked where the call
-  chooses its engine: a likelihood-ratio search is stopped there and a
-  small bootstrap is made and recorded, ``conformance/routing.py``),
+  asks for is offered or refused by name, and each spelling of it read
+  alike, is checked with the engines answering at once, by an answer made
+  up from the question, ``conformance/given.py``; a kind that a bound method
+  of a model class offers and no case of it sweeps is worked out by its
+  engine, but for the few of ``TOO_LONG_TO_WORK_OUT``, each with the test
+  that works it out instead),
   behaviour outside the data
   (``test_outside_data.py``), that a fit which cannot converge says
   so (``test_convergence.py``), and that a covariate column the data
@@ -550,12 +553,18 @@ The proof record
 
 :doc:`Proof Record` says of each model and measure whether a best answer
 exists, how many peaks there can be, whether a climb reaches the best and
-whether the fit in hand is it. A claim is called *proven* only where the row
-names written theorems (``proofs``, checked to be on their page with their
-proofs) and somebody who did not write them has read each (``READ`` in
-``surpyval/utils/theorems.py``; a theorem that is changed comes off it). Before that it is
-*written, not read*, and without a theorem *argued*. The word comes from the
-theorems alone: a text of the record that holds it fails. What only samples
+whether the fit in hand is it. A claim is called *proven* only where Lean has
+checked the whole of it, for every model and all the data of the row, and the row
+names the Lean theorems (``lean``). What Lean has of each theorem of the documentation is
+listed in ``LEAN`` in ``surpyval/utils/theorems.py``: a new Lean theorem goes there, with
+what it leaves out. (``python scripts/lean_notes.py`` puts there what the notes of the
+Lean files, ``docs/proofs/lean/notes``, say of a page, once somebody who did not write them
+has compared them with it.) A claim that rests on theorems written out in the documentation
+(``proofs``, checked to be on their page with their proofs) is *worked out, not checked by
+Lean*, whoever has read them, and one without a theorem is *argued*. The words come from
+these names alone: a text of the record that holds "proven" fails. ``READ`` in the same
+file lists the theorems that somebody who did not write them has read; one that is changed
+comes off it. What only samples
 support is *open*. It is
 made from ``surpyval/tests/conformance/proof_record.toml``, whose top says what
 a row holds, and ``conformance/test_proof_record.py`` holds each row to what

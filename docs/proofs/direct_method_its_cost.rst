@@ -3,6 +3,15 @@
 What the Direct Solutions Cost
 ==============================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 *In plain words.* The best Weibull shape for failures at known ages and units still running is the root of one equation (``weibull_direct_looks`` and ``weibull_direct_late``). Its cost is counted in *looks*: one look works out a few sums over all the rows.
 
 - *Nobody entered late.* The number of looks grows as the logarithm of the logarithm of the number of units, and as the logarithm of the share of units per failure (Theorem 1). For a million failures it is at most 12 looks to a place that is near enough, and four more for 16 digits.

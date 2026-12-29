@@ -3,6 +3,15 @@
 The Normal in Windows Without a Search
 ======================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 *In plain words.* A Normal, or a LogNormal, is fitted to units that failed at known ages, each seen through a window of its own: it entered late, or is in the data only because it failed by some age, or both. Such data have one best answer at most, and when they have one is known. This page says how the steps of ``normal_direct`` find it: from one look at the data how far off the best can be (Theorem 1), and a climb that
 gets there from any start (Theorem 2). Both rest on one bound on the third moment of a normal law in a window (Lemma 1).
 

@@ -39,7 +39,7 @@ known to have no best answer are refused with the reason, or the model says so:
     >>> model.maximum
     'verified'
 
-For the Weibull, the Logistic, the LogLogistic and the Kaplan-Meier curve, among others,
+For the Weibull, the LogNormal, the LogLogistic and the Kaplan-Meier curve, among others,
 the main theorems are **proven**: Lean, a proof assistant, has checked every step of them.
 :doc:`What Is Proven` says what is proven, for which models and data, and what is not.
 

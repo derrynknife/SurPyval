@@ -3,6 +3,21 @@
 The Logistic and the LogLogistic Without a Search
 =================================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Checked by Lean in part.** In Lean: Lemma 2; Theorems 2 and 4. In Lean with limits:
+Lemma 1 (left out: the bounds on a third slope); Theorem 1 (for ``Logistic``; for
+``LogLogistic``, ``AFT(LogLogistic)``, left out: that there is no lower peak; left out:
+convexity is not said again: it is of the numbers of the line, `lineLogLik_concave` and
+`lineLogLik_strictConcave`); Theorem 3 (left out: how fast the last steps are; left out:
+the last sentence: that whole steps are taken from some step on, and how fast the
+distances then fall). Everything else is worked out here, and Lean has not checked it,
+also where this page calls it proven. :doc:`/What Is Proven` says what the difference
+is.
+
+.. (the end of what Lean has)
+
 *In plain words.* The log odds of having failed by an age are a straight line in the age (a Logistic) or in its log (a LogLogistic), and in covariates if there are any. For units found failed at a known age, by an age or between two, and for units still running, minus the log-likelihood is convex in the numbers of that line. So there is one best answer at most (Theorem 1), and the data say when there is one (Theorem 2). Newton's steps, halved while they do not go
 down enough, end at it from any start (Theorem 3). And one look at the data, from wherever the steps are, says how far off the best can be, and that there is one (Theorem 4). That is what the fit reports. No unit has a truncation here.
 

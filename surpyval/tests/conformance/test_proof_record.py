@@ -22,7 +22,7 @@ from surpyval.tests.conformance.registry import CASES, fitted
 from surpyval.univariate.parametric._fit_inputs import FitInputsMixin
 from surpyval.utils.maximum_check import MEASURES, MaximumCheck, measure_of
 from surpyval.utils.no_maximum import NoFiniteMaximumError
-from surpyval.utils.theorems import READ, theorems_in
+from surpyval.utils.theorems import LEAN, READ, InLean, theorems_in
 
 HERE = Path(__file__).resolve().parent
 PACKAGE = HERE.parent.parent
@@ -66,6 +66,7 @@ KEYS = {
     *("needs", "needs_is", "none_where", "just_enough", "just_short"),
     *("on_request", "peaks", "peaks_on", "climb", "climb_on", "proofs"),
     *("counted", "counted_fits", "rounding", "within"),
+    *("lean", "lean_part", "beside"),
 }
 
 
@@ -246,7 +247,62 @@ def _named():
                     yield from places
         for text in (line.get("needs", ""), line.get("state", "")):
             for places in MARK.findall(text):
-                yield from places.split("; ")
+                yield from places.partition(" | ")[0].split("; ")
+
+
+def test_what_lean_has_is_in_its_files():
+    """Each name in ``LEAN`` is a theorem of ``docs/proofs/lean``, and each
+    entry is of a theorem of the documentation."""
+    lean = ROOT / "docs" / "proofs" / "lean" / "SurpyvalProofs"
+    if not lean.is_dir():
+        pytest.skip("the installed package has no documentation")
+    files: dict = {}
+    stated = r"(?m)^\s*(?:@\[[^\]]*\]\s*)?(?:theorem|lemma) (\S+)"
+    for path in lean.glob("*.lean"):
+        for name in re.findall(stated, path.read_text(encoding="utf-8")):
+            files.setdefault(name.rpartition(".")[2], set()).add(path.stem)
+    for name in {n for by in LEAN.values() for each in by for n in each.by}:
+        file, _, last = name.rpartition(".")
+        there = files.get(last, set())
+        # (one name for two theorems says which)
+        assert file in there if file else len(there) == 1, (name, there)
+    assert set(LEAN) <= READ
+
+
+@pytest.mark.skipif(
+    not SCRIPT.exists(), reason="the installed package has no scripts"
+)
+def test_only_lean_makes_a_claim_proven():
+    script = _script()
+    place = "proofs/nonparametric: Theorem 6"
+    assert script._grounds([place], ["kaplan_meier_iff"]) == "proven"
+    assert place in READ
+    assert script._grounds([place]) == "worked out, not checked by Lean"
+    assert script._grounds(None) == "argued"
+    script._checked([place], ["kaplan_meier_iff"], "a row")
+    with pytest.raises(ValueError, match="are not in LEAN"):
+        script._checked([place], ["no_such_theorem"], "a row")
+    with pytest.raises(ValueError, match="not what Lean has"):
+        script._checked([place], ["exists_setBest"], "a row")
+    with pytest.raises(ValueError, match="not what Lean has"):
+        script._checked(None, ["kaplan_meier_iff"], "a row")
+
+
+def test_a_row_is_proven_for_every_model_that_it_names():
+    """A Lean theorem about some families proves nothing of another."""
+    for row in ROWS:
+        models = re.sub(r", with .*", "", row["models"]).replace("`", "")
+        for statement, names in row.get("lean", {}).items():
+            entries = [
+                each
+                for place in row["proofs"][statement]
+                for each in LEAN.get(place, ())
+                if set(each.by) & set(names)
+            ]
+            if any(not each.of for each in entries):
+                continue
+            covered = {model for each in entries for model in each.of}
+            assert set(models.split(", ")) <= covered, (models, statement)
 
 
 def test_a_claim_names_a_theorem_that_is_written_out():
@@ -309,7 +365,7 @@ def test_what_counts_as_written_out(tmp_path, proof, wrong):
 def test_no_text_of_the_record_says_it_itself():
     """Only the theorems of a claim make it proven, in the words of the
     page. (The keys "proven" and "exists" and the cells are no text.)"""
-    no_text = ("proven", "exists", "cells", "proofs")
+    no_text = ("proven", "exists", "cells", "proofs", "lean")
     wrong = [
         (entry["models"][:40], key)
         for entry in (*ROWS, *LINES)
@@ -428,6 +484,10 @@ def test_a_row_is_whole(row):
         "climb": "climb" in row,
         "fit": row["proven"] != "no" or "on_request" in row,
     }
+    lean, part = row.get("lean", {}), row.get("lean_part", {})
+    assert set(lean) <= set(proofs), "checked by Lean, and of no theorem"
+    assert set(part) <= set(proofs) and not set(part) & set(lean)
+    assert "beside" not in row or "needs" in row
     for statement in proofs:
         assert claims_of[statement], f"a theorem on {statement}, and no claim"
     assert row.get("rounding", "allowed for") in ("allowed for", "enclosed")
@@ -589,7 +649,9 @@ def test_the_record_has_rows_and_lines_alone():
 def test_a_proof_by_a_quoted_theorem_says_so():
     script = _script()
     said = script._said(["proofs/copulas: Theorem 3"], "*")
-    assert said.startswith("*proven*, given a quoted theorem not yet compared")
+    assert said.startswith(
+        "*worked out, not checked by Lean*, given a quoted theorem not yet"
+    )
     assert "given" not in script._said(["proofs/copulas: Theorem 1"])
 
 
@@ -607,6 +669,8 @@ def test_every_line_of_the_tables_is_whole():
             # a theorem is of one cell, and of a claim that it makes
             for window, kinds in line.get("proofs", {}).items():
                 for kind, claims in kinds.items():
+                    of = line.get("lean", {}).get(window, {}).get(kind, {})
+                    assert set(of) <= set(claims)
                     state = line["cells"][window][kind]
                     has_condition = "tested" in state or state == "none"
                     assert "existence" not in claims or has_condition
@@ -622,37 +686,41 @@ def test_every_line_of_the_tables_is_whole():
 @pytest.mark.skipif(
     not SCRIPT.exists(), reason="the installed package has no scripts"
 )
-def test_the_word_comes_from_a_theorem_that_was_read(tmp_path, monkeypatch):
+def test_the_word_comes_from_a_theorem_that_lean_has(tmp_path, monkeypatch):
     """Cell by cell, in a text and in a row."""
     script = _script()
-    claim = 'existence = ["area/one: Theorem 1"]\n'
+    place = "area/one: Theorem 1"
+    claim = f'existence = ["{place}"]\n'
+    lean = '[line.lean.none.failures]\nexistence = ["one_best"]\n'
     link = ":doc:`Theorem 1 </area/one>`"
     cells = ", ".join(f'{kind} = "tested"' for kind in CENSORED)
-    row = {**ROW_OF["Weibull"], "proofs": {"existence": [link]}}
-    for proofs, read, said in (
-        ("", "", "argued"),
-        (claim, "", f"written, not read: {link}"),
-        (claim, "area/one: Theorem 1", f"proven: {link}"),
+    row = {**ROW_OF["Weibull"]}
+    checked = {place: (InLean(("one_best",)),)}
+    monkeypatch.setattr(script, "LEAN", checked)
+    for proofs, by, mark, said in (
+        ("", "", "argued", "argued"),
+        (
+            *(claim, "", f"[[{place}]]"),
+            f"worked out, not checked by Lean: {link}",
+        ),
+        (claim, lean, f"[[{place} | one_best]]", f"proven: {link}"),
     ):
         record = tmp_path / "record.toml"
-        mark = "[[area/one: Theorem 1]]" if proofs else "argued"
         record.write_text(
             '[[line]]\ntable = "options"\nmodels = "An option"\n'
             f'needs = "Two failures"\nstate = "Fit ({mark})"\n'
             '[[line]]\ntable = "without"\nmodels = "A family"\n'
             f"[line.cells]\nnone = {{{cells}}}\n"
-            f"[line.proofs.none.failures]\n{proofs}"
+            f"[line.proofs.none.failures]\n{proofs}{by}"
         )
         monkeypatch.setattr(script, "RECORD_PATH", record)
-        monkeypatch.setattr(script, "READ", {read})
         lines = script.solution_table("without").splitlines()[-4:]
         assert lines[0].endswith(f"- Condition checked ({said})")
         assert all(cell.endswith("(argued)") for cell in lines[1:])
         text = script.solution_table("options").splitlines()[-1]
         assert text.endswith(f"- Fit ({said})")
-        row["proofs"] = (
-            {"existence": ["area/one: Theorem 1"]} if proofs else {}
-        )
+        row["proofs"] = {"existence": [place]} if proofs else {}
+        row["lean"] = {"existence": ["one_best"]} if by else {}
         said = said.replace(said.split(":")[0], f"*{said.split(':')[0]}*", 1)
         assert script._cell(row, "existence") == f"Exact condition, {said}"
 
@@ -677,7 +745,9 @@ def test_the_word_is_beside_a_theorem_wherever_it_is_printed():
                 ), line
     # and each condition with its grounds
     for line in re.findall(r"(?m)^  - \*(?:Exactly|Enough|There is).*", page):
-        assert re.search(r":\* \(\*(argued|proven|written, not read)\*", line)
+        assert re.search(
+            r":\* \(\*(argued|proven|worked out, not checked by Lean)\*", line
+        )
 
 
 @pytest.mark.skipif(

@@ -1,5 +1,7 @@
 # truncated.rst: laws of a place and a spread, seen through windows
 
+Read: READY at bf167ab87
+
 What `truncated.rst` says of the seven families is in the files `Truncated*.lean`. `TruncatedDefinitions.lean` has the members, the rows with their windows and the log-likelihood; `TruncatedPackage.lean` shows
 that these are SurPyval's, in SurPyval's own parameters, for all seven families and with a known hazard ratio (`hr=`). Theorems 6 to 8a are another part's.
 
