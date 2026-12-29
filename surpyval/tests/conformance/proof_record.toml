@@ -515,8 +515,10 @@ data = "Any other"
 measure = "likelihood"
 exists = "tested"
 exists_on = "not known where the best law that the family tends to is cut off between two ages or at the end of an interval, and no member is found above it"
-proven = "no"
+proven = "some"
+on = "with ``solve=True``, wherever there is a best answer, but near a tie"
 where = [
+    "univariate/parametric/_solved_shapes.py",
     "univariate/parametric/_generalized_gamma_censored.py",
     "univariate/parametric/_power_law_limit.py",
     "univariate/parametric/_shape_profile.py",
@@ -803,8 +805,10 @@ data = "Without windows, any censoring"
 measure = "likelihood"
 exists = "tested"
 exists_on = "not known where no member is found above a Frechet law, or above a power law that is cut off between two ages or at the end of an interval"
-proven = "no"
+proven = "some"
+on = "with ``solve=True``, most data with a best answer, but near a tie or where mu is large"
 where = [
+    "univariate/parametric/_solved_shapes.py",
     "univariate/parametric/_expo_weibull_maximum.py",
     "univariate/parametric/_power_law_limit.py",
     "univariate/parametric/_shape_profile.py",
@@ -1011,7 +1015,7 @@ cases = [
 [[row]]
 section = "One sample, by maximum likelihood"
 models = "Uniform"
-data = "Failures (it takes no other rows), with or without truncation"
+data = "Failures, with or without truncation"
 measure = "likelihood"
 exists = "tested"
 proven = "yes"
@@ -1022,6 +1026,60 @@ needs = "Failures at two different ages. With right truncation, also no first fa
 needs_is = "exact"
 just_enough = ["sp.Uniform.fit([4, 5])"]
 just_short = ["sp.Uniform.fit([5, 5])", "sp.Uniform.fit([4, 5], tr=[4, 6])"]
+
+[row.proofs]
+existence = ["proofs/uniform_any: Theorem 1"]
+fit = ["proofs/uniform_any: Theorem 1"]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "Uniform"
+data = "Any censoring, without truncation"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+on = "within a limit of work that 20,000 different ages do not reach"
+where = [
+    "univariate/parametric/fitters/direct_uniform.py",
+    "univariate/parametric/fitters/uniform_search.py",
+    "Parametric Estimation",
+]
+examples = ["sp.Uniform.fit(X, c=[0, 0, 1, -1, 1])"]
+needs = "No single failure time explains every row. With no exact failure and no interval, the units found failed must also have a higher mean age than those still running."
+needs_is = "exact"
+just_enough = ["sp.Uniform.fit([5, 9], c=[0, 1])", "sp.Uniform.fit([5, 4], c=[0, -1])"]
+just_short = ["sp.Uniform.fit([5, 5], c=[1, -1])", "sp.Uniform.fit([5, 6, 4], c=[1, 1, -1])"]
+peaks = "one"
+
+[row.proofs]
+existence = ["proofs/uniform_any: Theorem 3"]
+peaks = ["proofs/uniform_any: Theorem 3"]
+fit = ["proofs/uniform_any: Theorem 3", "proofs/uniform_any: Theorem 4", "proofs/uniform_any: Theorem 7", "proofs/uniform_any: Theorem 8", "proofs/uniform_any: Theorem 9"]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "Uniform"
+data = "Any censoring, with truncation"
+measure = "likelihood"
+exists = "tested"
+proven = "some"
+on = "all but some that are all but level with a limit, within a limit of work that 20,000 different ages do not reach"
+where = [
+    "univariate/parametric/fitters/direct_uniform.py",
+    "univariate/parametric/fitters/uniform_search.py",
+    "Parametric Estimation",
+]
+cases = ["Uniform[censored]"]
+examples = ["sp.Uniform.fit(X, c=[0, 0, 1, -1, 1], tl=1, tr=30)"]
+needs = "Some Uniform is as likely as every limit: as its b, its a or both run off, or as its a comes up to the end of the window of a unit known to have failed by it (or b down to the start of one). And no failure is at the end of its own window with every other row's range open there. The search settles both."
+needs_is = "exact"
+just_enough = ["sp.Uniform.fit([8, 26, 5, 19], c=[0, 0, 1, 1], tl=[0, 24, 4, 8])"]
+just_short = ["sp.Uniform.fit([3, 5, 4], c=[0, 0, 1], tr=[3, float('inf'), float('inf')])"]
+peaks = "more than one"
+
+[row.proofs]
+existence = ["proofs/uniform_any: Theorem 5", "proofs/uniform_any: Theorem 10"]
+fit = ["proofs/uniform_any: Theorem 4", "proofs/uniform_any: Theorem 5", "proofs/uniform_any: Theorem 7", "proofs/uniform_any: Theorem 8", "proofs/uniform_any: Theorem 9"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -1233,6 +1291,7 @@ on_request = "any"
 where = [
     "univariate/parametric/fitters/gompertz_proof.py",
     "univariate/parametric/fitters/_curve_ceiling.py",
+    "univariate/parametric/fitters/solved_peaks.py",
     "univariate/parametric/fitters/windowed_gompertz.py",
     "Parametric Estimation",
 ]
@@ -1252,7 +1311,7 @@ peaks = "more than one"
 existence = ["proofs/truncated: Theorem 16"]
 none = ["proofs/truncated: Theorem 16"]
 peaks = ["proofs/truncated: Theorem 9a"]
-fit = ["proofs/truncated: Theorem 18", "proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 12", "proofs/gamma_beta_gompertz: Theorem 16", "proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12"]
+fit = ["proofs/truncated: Theorem 18", "proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 12", "proofs/gamma_beta_gompertz: Theorem 16", "proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 12", "proofs/solved_gompertz: Theorem 1"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -6875,7 +6934,13 @@ cells.none = {failures = "tested, proven", running = "tested, proven", mixed = "
 table = "without"
 models = "Uniform"
 families = ["Uniform"]
-cells.none = {failures = "tested, proven", running = "not taken", mixed = "not taken", inspected = "not taken"}
+cells.none = {failures = "tested, proven", running = "tested, proven", mixed = "tested, proven", inspected = "tested, proven"}
+
+[line.proofs.none]
+failures = {existence = ["proofs/uniform_any: Theorem 1"], fit = ["proofs/uniform_any: Theorem 1"]}
+running = {existence = ["proofs/uniform_any: Theorem 3"], fit = ["proofs/uniform_any: Theorem 4"]}
+mixed = {existence = ["proofs/uniform_any: Theorem 3"], fit = ["proofs/uniform_any: Theorem 3", "proofs/uniform_any: Theorem 7", "proofs/uniform_any: Theorem 8", "proofs/uniform_any: Theorem 9"]}
+inspected = {existence = ["proofs/uniform_any: Theorem 3"], fit = ["proofs/uniform_any: Theorem 3", "proofs/uniform_any: Theorem 7", "proofs/uniform_any: Theorem 8", "proofs/uniform_any: Theorem 9"]}
 
 [[line]]
 table = "without"
@@ -7001,11 +7066,29 @@ inspected = {fit = ["proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks
 
 [[line]]
 table = "with"
-models = "Uniform (failures only)"
+models = "Uniform"
 families = ["Uniform"]
-cells.left = {failures = "tested, proven", running = "not taken", mixed = "not taken", inspected = "not taken"}
-cells.right = {failures = "tested, proven", running = "not taken", mixed = "not taken", inspected = "not taken"}
-cells.both = {failures = "tested, proven", running = "not taken", mixed = "not taken", inspected = "not taken"}
+cells.left = {failures = "tested, proven", running = "tested, proven", mixed = "tested, proven", inspected = "tested, proven"}
+cells.right = {failures = "tested, proven", running = "tested, proven", mixed = "tested, proven", inspected = "tested, proven"}
+cells.both = {failures = "tested, proven", running = "tested, proven", mixed = "tested, proven", inspected = "tested, proven"}
+
+[line.proofs.left]
+failures = {existence = ["proofs/uniform_any: Theorem 1"], fit = ["proofs/uniform_any: Theorem 1"]}
+running = {existence = ["proofs/uniform_any: Theorem 4"], fit = ["proofs/uniform_any: Theorem 4"]}
+mixed = {existence = ["proofs/uniform_any: Theorem 5"], fit = ["proofs/uniform_any: Theorem 5", "proofs/uniform_any: Theorem 7", "proofs/uniform_any: Theorem 8", "proofs/uniform_any: Theorem 9"]}
+inspected = {existence = ["proofs/uniform_any: Theorem 5"], fit = ["proofs/uniform_any: Theorem 5", "proofs/uniform_any: Theorem 7", "proofs/uniform_any: Theorem 8", "proofs/uniform_any: Theorem 9"]}
+
+[line.proofs.right]
+failures = {existence = ["proofs/uniform_any: Theorem 1"], fit = ["proofs/uniform_any: Theorem 1"]}
+running = {existence = ["proofs/uniform_any: Theorem 5"], fit = ["proofs/uniform_any: Theorem 5", "proofs/uniform_any: Theorem 7", "proofs/uniform_any: Theorem 8", "proofs/uniform_any: Theorem 9"]}
+mixed = {existence = ["proofs/uniform_any: Theorem 5"], fit = ["proofs/uniform_any: Theorem 5", "proofs/uniform_any: Theorem 7", "proofs/uniform_any: Theorem 8", "proofs/uniform_any: Theorem 9"]}
+inspected = {existence = ["proofs/uniform_any: Theorem 5"], fit = ["proofs/uniform_any: Theorem 5", "proofs/uniform_any: Theorem 7", "proofs/uniform_any: Theorem 8", "proofs/uniform_any: Theorem 9"]}
+
+[line.proofs.both]
+failures = {existence = ["proofs/uniform_any: Theorem 1"], fit = ["proofs/uniform_any: Theorem 1"]}
+running = {existence = ["proofs/uniform_any: Theorem 5"], fit = ["proofs/uniform_any: Theorem 5", "proofs/uniform_any: Theorem 7", "proofs/uniform_any: Theorem 8", "proofs/uniform_any: Theorem 9"]}
+mixed = {existence = ["proofs/uniform_any: Theorem 5"], fit = ["proofs/uniform_any: Theorem 5", "proofs/uniform_any: Theorem 7", "proofs/uniform_any: Theorem 8", "proofs/uniform_any: Theorem 9"]}
+inspected = {existence = ["proofs/uniform_any: Theorem 5"], fit = ["proofs/uniform_any: Theorem 5", "proofs/uniform_any: Theorem 7", "proofs/uniform_any: Theorem 8", "proofs/uniform_any: Theorem 9"]}
 
 [[line]]
 table = "with"

@@ -3,9 +3,9 @@
 Likelihood-Ratio Bounds Without a Search
 ========================================
 
-*In plain words.* A likelihood-ratio bound is the furthest that a quantity goes among the members of a family that fit nearly as well as the best one. For the Weibull, the Gumbel, the GumbelLEV, the Normal, the LogNormal, the Logistic and the LogLogistic, for their accelerated regressions and for the Weibull's proportional hazards, those members are a convex set in the right unknowns, so in one piece; and where a unit is known to have failed at a time, or between two, the set has an end in every direction (Theorem 1). The standard value at a time is linear there, and the survival function falls with it. So its bound is where a convex set ends in one direction. From any place near that end, one line of arithmetic says how far beyond it anything in the set can be (Theorem 2). A quantile, or the location itself, is a ratio of two linear quantities, and the same line serves (Theorem 3). A bound is returned only where that distance was worked out and is small; how the place was found does not matter.
+*In plain words.* A likelihood-ratio bound is the furthest that a quantity goes among the members of a family that fit nearly as well as the best one. For the Weibull, the Gumbel, the GumbelLEV, the Normal, the LogNormal, the Logistic and the LogLogistic, for their regressions with an accelerated life, for the accelerated failure time of the Weibull, the LogNormal and the LogLogistic, for the proportional hazards of the Weibull and the Gumbel, for the proportional odds of the LogLogistic and the Logistic, for the distributional regressions of all of these laws with covariates on the location alone (for a Weibull and a LogLogistic on :math:`\alpha`, whose log is the location), and for the proportional hazards, the accelerated and the distributional regressions of the Exponential and the Rayleigh, which are Weibulls of one shape, those members are a convex set in the right unknowns, so in one piece; and where a unit is known to have failed at a time, or between two, the set has an end in every direction (Theorem 1). The standard value at a time is linear there, and the survival function falls with it. So its bound is where a convex set ends in one direction. From any place near that end, one line of arithmetic says how far beyond it anything in the set can be (Theorem 2). A quantile, or the location itself, is a ratio of two linear quantities, and the same line serves (Theorem 3). With a share of units that failed at once (zeros) the survival function goes by two such quantities, and its bounds are the ends of a convex figure in a plane, which is fenced in (Theorem 4). A bound is returned only where that distance was worked out and is small; how the place was found does not matter.
 
-No unit has a truncation here, no parameter is held and no coefficient has limits.
+No unit has a truncation here and no coefficient has limits. In a regression, parameters can be held at values. Left to the searches are so: fits with a late entry or a window, with limits on coefficients, with a penalty, a known hazard ratio, an offset or a limited share, or without covariates and with a parameter held; fits that are not by maximum likelihood; regressions in which :math:`\eta` is not linear in the unknowns, such as an accelerated failure time of a family on the whole line, a life model that is not linear or is the user's own, covariates on a second parameter, additive hazards, and proportional hazards or odds of a law not named above with them; data of which no unit is known to have failed at a time or between two, where the shape is not held; zeros beside a unit of which it is not known whether it failed at 0, with none or nothing but zeros, with covariates on the spread, with a parameter held, or with lives of a law other than the Weibull, the LogNormal and the LogLogistic; densities, hazards and means; and any bound for which the number of Theorem 2, 3 or 4 was not small.
 
 *What is known already.* That these log-likelihoods are concave: Pratt (1981) and Burridge (1981), from the theorem of Prékopa (1973), quoted here, that an integral of a log-concave function is log-concave. That a bound is the solution of the equations for a constrained extreme, to which Newton's steps go: Venzon and Moolgavkar (1988). That a multiplier bounds a constrained extreme from the far side is weak duality (Boyd and Vandenberghe 2004, 5.2), and that a ratio is maximised by a run of linear problems is Dinkelbach's (1967). Here they are put together, with a bound on what is left that needs nothing of a family but that its density is log-concave.
 
@@ -18,7 +18,7 @@ Unit :math:`i` has the time :math:`y_i` (its log for the Weibull, the LogNormal 
 
 .. math:: \eta_i = b y_i + a + g' z_i .
 
-The location at the covariates :math:`z` is :math:`- (a + g'z) / b`. In an accelerated regression the coefficients, and those of a life model that is linear in them on this scale, are :math:`g / b` but for their signs; in the Weibull's proportional hazards they are :math:`g`. (A life that has the factor :math:`s^k` of a stress :math:`s`, as in Eyring's model, has :math:`k \log s` taken from its :math:`y`.) Write :math:`\theta = (b, a, g)`. The map from the parameters to :math:`\theta` is one-to-one, so a set of members is the same set in either. The log-likelihood :math:`\ell(\theta)` is the sum of :math:`n_i` times
+The location at the covariates :math:`z` is :math:`- (a + g'z) / b`. In an accelerated regression the coefficients, and those of a life model that is linear in them on this scale, are :math:`g / b` but for their signs; in the proportional hazards of a Weibull or a Gumbel they are :math:`g`, as :math:`\eta` is the log of the cumulative hazard there, to which a factor :math:`e^{\beta'z}` adds :math:`\beta'z`. In the proportional odds of a LogLogistic or a Logistic :math:`\eta` is the log of the odds of having failed; the factor :math:`e^{\beta'z}` is on the odds of having survived, so the coefficients are :math:`- g`. With covariates on the location alone of a distributional regression, :math:`\mu - \beta'z` or the same of the log of a scale, they are :math:`g / b`, as in the accelerated one. (A life that has the factor :math:`s^k` of a stress :math:`s`, as in Eyring's model, has :math:`k \log s` taken from its :math:`y`.) Write :math:`\theta = (b, a, g)`. The map from the parameters to :math:`\theta` is one-to-one, so a set of members is the same set in either. The log-likelihood :math:`\ell(\theta)` is the sum of :math:`n_i` times
 
 - *failed at a known time:* :math:`\log f_0(\eta) + \log b`;
 - *still running:* :math:`\log S_0(\eta)`;
@@ -29,10 +29,27 @@ The location at the covariates :math:`z` is :math:`- (a + g'z) / b`. In an accel
 
 *Proof.* :math:`\eta` is linear in :math:`\theta`, and :math:`\log f_0` and :math:`\log b` are concave. The function of :math:`(u, s, h)` that is :math:`f_0(s)` for :math:`u < s < u + h` and 0 elsewhere is log-concave, as :math:`f_0` is and the set is convex. Its integral over :math:`s` is log-concave in :math:`(u, h)` (Prékopa), and that is :math:`F_0(u + h) - F_0(u)`, here at the linear :math:`u = \eta`, :math:`h = b \tau`. The same with :math:`s > u` alone, and with :math:`s < u`, gives :math:`S_0` and :math:`F_0`. :math:`\blacksquare`
 
+Parameters that are held
+------------------------
+
+A regression's parameter can be held at a value :math:`v`. In :math:`\theta` that is one linear equation, by what the parameter is:
+
+- the shape or the scale: :math:`b = v`, or :math:`1 / v`;
+- the :math:`j`-th coefficient of proportional hazards or odds: :math:`g_j = \pm v`;
+- the location, a coefficient of an accelerated life or one of a life model: :math:`g_j = \pm v b`, or :math:`a = - v b`, with :math:`v` the log where the parameter is a scale.
+
+So the members with those values are :math:`\theta = \theta_0 + T \varphi`, with :math:`\varphi` the unknowns among :math:`b, a, g` that are left free, one column of :math:`T` for each. The Exponential is the Weibull with :math:`b = 1`, and the Rayleigh, :math:`H = (x / \sigma)^2 / 2`, that with :math:`b = 2` and :math:`\alpha = \sqrt 2 \, \sigma`: they are the first case, though their users held nothing.
+
+**Lemma 1a.** *On that flat all of this page holds, with* :math:`\varphi` *in the place of* :math:`\theta`, :math:`\hat\theta` *the highest point on the flat, and* :math:`R` *the members on it. Where* :math:`b` *is held, Theorem 1 needs no unit that is known to have failed.*
+
+*Proof.* A concave function is concave on a flat, so Lemma 1 holds. The standard values, :math:`b` and what is asked for are linear in :math:`\varphi` with a constant added. Lemma 2 and Theorems 2 and 3 use only that, and the tangents of :math:`\ell` on the flat. (In Theorem 3 the constants go into :math:`q` and into :math:`b` as they stand: its proof uses that :math:`Y b = q - m \cdot \theta` and not that :math:`b` is an unknown.) In Theorem 1, that :math:`b \ge b_0` on :math:`R` was shown for every :math:`\theta`, so for those on the flat; the rest is of a concave function with a highest point at which its second slopes are negative definite, now those in :math:`\varphi`. Where :math:`b` is held it has its value on all of :math:`R`, and :math:`\ell` is continuous on the whole flat, so :math:`R` is closed and :math:`b_0` is that value. Nothing else in the proof was said of the unit. :math:`\blacksquare`
+
+The reference of the deviance is then the best fit with those values held, as it is in the searches. That a highest point is there at all is not taken from the data: Newton's steps end at one with negative definite second slopes, or nothing is solved. Covariates that are combinations of one another have no such point, but where the coefficients that the data cannot tell were set to 0 by the fit: they are then out of the problem. A location held at covariates of 0, in a search whose own covariates are about their means, is not one of the three equations, and is left to the searches.
+
 The members that a bound allows
 -------------------------------
 
-Let :math:`\ell` have a highest point :math:`\hat\theta`, at which the matrix of its second slopes is negative definite. A bound at a level is over the set
+Let :math:`\ell` (on the flat, where parameters are held) have a highest point :math:`\hat\theta`, at which the matrix of its second slopes is negative definite. A bound at a level is over the set
 
 .. math:: R = \{ \theta : \ell(\theta) \ge \ell(\hat\theta) - d \} , \qquad d > 0 ,
 
@@ -76,6 +93,47 @@ So the end in the direction :math:`v` is between :math:`v \cdot s x` and the num
 
 The least :math:`Y` is the greatest :math:`- Y`, with :math:`- q` and :math:`- m`. :math:`G` is from Theorem 2, and so is :math:`b_0`, once for each level, from the direction in which :math:`b` falls. Where that comes out at 0 or below, nothing is shown of any ratio, and the search has it. The times of the shares, the location and the coefficients of an accelerated regression are such ratios (:math:`q = 0` but for the first), and the scale of a Weibull is the exponential of one.
 
+A share that failed at once
+---------------------------
+
+Some units failed at the time 0, a share :math:`f_0` of all, and the others have lives with one of the laws above, on the log of the time. The share can have covariates :math:`w`, with coefficients of its own: :math:`l = c + h'w` is the log of the odds of having failed at 0. Of each unit it is known whether it did: no unit is only known to have failed by a time, and no range begins at 0. The covariates act on the lives through :math:`g` as before, and on nothing else.
+
+A unit that failed at 0 adds :math:`\log F(l)` to the log-likelihood, :math:`F(l) = 1 / (1 + e^{-l})`. Any other adds :math:`\log (1 - F(l))` and, for what is known of its life, one of the terms of the list above. So
+
+.. math:: \ell(\theta, c, h) = \ell_1(c, h) + \ell_2(\theta) ,
+
+and both are concave, :math:`\ell_1` as :math:`\log F(l)` and :math:`\log(1 - F(l))` are concave in :math:`l`. Where :math:`\ell` has a highest point with second slopes that are negative definite, and one of the lives ended at a known time or between two, Theorem 1 holds as it stands, for the set R of the members :math:`(\theta, c, h)`: the terms of :math:`\ell_1` are at most 0. Lemma 2 and Theorems 2 and 3 are of any concave function. So the bounds on the parameters of the lives, on :math:`c` and with it on :math:`f_0`, and on :math:`h` are had as above.
+
+The survival function at :math:`t > 0` is :math:`(1 - f_0) S_0(\eta)`, and with :math:`H_0 = - \log S_0`
+
+.. math:: - \log S = f(l, \eta) = \log (1 + e^l) + H_0(\eta) .
+
+Let :math:`K` be the set of the pairs :math:`(l, \eta)` of the members, at the covariates and the time asked for. It is the image of the convex, closed and bounded R under a linear map with a constant added, and so convex, closed and bounded. (At :math:`t = 0` only :math:`l` is left.)
+
+**Lemma 3.** *f rises with each of l and* :math:`\eta` *and is convex.*
+
+*Proof.* :math:`\log(1 + e^l)` has the slope :math:`F(l) > 0`, which rises. :math:`S_0` falls, and it is log-concave by the theorem of Prékopa, as in Lemma 1. :math:`\blacksquare`
+
+For a direction :math:`u = (\cos \phi, \sin \phi)` let :math:`k(u)` be a number that :math:`u \cdot q` is not above for any :math:`q` in :math:`K`; Theorem 2 gives one, and a place of :math:`K` with it.
+
+**Theorem 4.** (a) *Let* :math:`0 = \phi_0 < \dots < \phi_m = \pi / 2`, *and let* :math:`v_i` *be where the lines* :math:`u_i \cdot q = k(u_i)` *and* :math:`u_{i + 1} \cdot q = k(u_{i + 1})` *meet. Then* :math:`f(q) \le \max_i f(v_i)` *for all q in K.*
+
+(b) *Let p be in K, with the slope* :math:`\nabla f(p) = s u'`, :math:`s > 0`, :math:`|u'| = 1`. *Then for all q in K and every direction u*
+
+.. math:: f(q) \ge f(p) - s \left( k(-u) + u \cdot p + \max_{q' \in K} (u - u') \cdot (q' - p) \right) .
+
+*Proof.* (a) Take :math:`q` in :math:`K`. All :math:`u_i \cdot q \le k(u_i)`. As every :math:`u_i` has no number below 0, there is a :math:`q^+` with both numbers at least those of :math:`q` for which all of these hold still and one is an equality: go from :math:`q` along :math:`(1, 1)` until the first is met. Let it be that of :math:`i`. On the line :math:`u_i \cdot q = k(u_i)`, for :math:`0 < i < m`, the number :math:`u_{i - 1} \cdot q` rises in one of its two ways, and :math:`u_{i + 1} \cdot q` in the other, as :math:`u_i` is between the two. It is :math:`v_{i - 1}` where the first reaches :math:`k(u_{i - 1})`, and :math:`v_i` where the second reaches :math:`k(u_{i + 1})`. At :math:`q^+` neither is passed. So :math:`q^+` is between :math:`v_{i - 1}` and :math:`v_i`, and as :math:`f` is convex, :math:`f(q^+) \le \max(f(v_{i - 1}), f(v_i))`. If :math:`i = 0`, the line is that of a constant first number, and :math:`q^+` is not above :math:`v_0` in the second; if :math:`i = m`, the same with the numbers changed about. :math:`f` rises with both, so :math:`f(q) \le f(q^+)`, and in these two cases at most :math:`f(v_0)` or :math:`f(v_{m - 1})`.
+
+(b) A convex function is above its tangents: :math:`f(q) \ge f(p) + s u' \cdot (q - p)`, and :math:`u' \cdot (q - p) = u \cdot (q - p) - (u - u') \cdot (q - p) \ge - k(-u) - u \cdot p - \max_{q'} (u - u') \cdot (q' - p)`. :math:`\blacksquare`
+
+*The greatest* :math:`f` is so between that at the best place found and that at the highest of the corners. Directions are added where a corner is above the best place, and near the end's own, until the two are next to each other: the corner of two directions that are :math:`\delta` apart is off the figure by about :math:`\delta^2`. *The least* is where the direction in which the place was found is that of the slope of :math:`f` there: in (b) :math:`u = u'` and :math:`k(-u) = - u \cdot p`. The direction is found by halving. What is left of :math:`u - u'` is taken times the size of the region, no member being further from the top than :math:`\varrho`. The ends of :math:`S`, :math:`F` and :math:`H` follow.
+
+**Corollary.** *The time* :math:`q` *by which the share p has failed, 0 where* :math:`f_0 \ge p`, *is at most v at every member if and only if the least* :math:`f` *at v is at least* :math:`- \log(1 - p)`, *and at least v > 0 at every member if and only if the greatest* :math:`f` *at each time before v is at most that.*
+
+*Proof.* At a member :math:`f` is continuous in the time and rises with it from :math:`- \log(1 - f_0)` on, without a bound. :math:`q \le v` if and only if :math:`f` at :math:`v` is at least :math:`- \log(1 - p)`; and :math:`q \ge v` if and only if it is at most that at each time before. :math:`\blacksquare`
+
+So a quantile's end is a root in the time. It is given where (a) or (b) shows, next to it on either side, that it lies between. *The mean* :math:`(1 - f_0) \mu` is not had in this way: at the greatest and the least of it nothing here says that no other end is further, and the searches have it.
+
 What the code does
 ------------------
 
@@ -96,7 +154,7 @@ So the sums :math:`\sum_i n_i g_i^{(j)}(\hat\eta_i) u_i^k` with :math:`k \le j \
 
 *Is it the model's likelihood?* The law is asked for by its class, and the model's own log-likelihood has to differ between the fit and one other member as :math:`\ell` does. That shows a penalty, a limit, or a function of the family that was replaced, for which this page says nothing.
 
-*What is not in here.* The density, the hazard, the mean lives and the restricted means are not monotone in one linear quantity. A truncation adds a term that is not concave. Data in which no unit failed at a known time or between two are above. All of these are searched for as before.
+*What is not in here.* The density, the hazard, the mean lives and the restricted means are not monotone in one linear quantity. A truncation adds a term that is not concave. Data in which no unit failed at a known time or between two, with :math:`b` free, are above. All of these are searched for as before.
 
 References
 ----------

@@ -15,9 +15,10 @@ import math
 import os
 import signal
 
+import autograd.numpy as anp
 import numpy as np
 import pytest
-from autograd import grad
+from autograd import elementwise_grad, grad, hessian
 
 import surpyval as sp
 from surpyval.utils import autograd_gamma_compat as ag
@@ -187,6 +188,67 @@ def test_log_gamma_ratio_untraced_is_the_traced_value_to_the_bit():
         assert ag.log_gamma_ratio(3.0, a) == (
             make_vjp(lambda v: ag.log_gamma_ratio(v, a))(3.0)[1]
         )
+
+
+def _all_ten_shifts(y, a):
+    """The traced ``log_gamma_ratio`` with every one of its ten shifts, also
+    where every argument is at 10 or above and they add 0."""
+    z, shifted = y, 0.0
+    for _ in range(10):
+        below = z < 10.0
+        z_safe = anp.where(below, z, 1.0)
+        shifted = shifted + anp.where(below, anp.log1p(a / z_safe), 0.0)
+        z = anp.where(below, z + 1.0, z)
+    z = anp.where(z < 10.0, 10.0, z)
+    return (
+        (z - 0.5) * anp.log1p(a / z)
+        + a * anp.log(z + a)
+        - a
+        + ag._stirling_remainder(z + a)
+        - ag._stirling_remainder(z)
+        - shifted
+    )
+
+
+@pytest.mark.parametrize(
+    "y",
+    [
+        np.array([0.3, 9.999, 10.0, 10.5, 3e7]),
+        np.array([10.0, 10.0]),
+        np.array([10.0, 12.0, 1e6, 4e12]),
+        np.array([1.0, 2.0, 5.0]),
+        np.array([4, 10, 25]),
+        0.7,
+        10.0,
+        37.5,
+        10,
+    ],
+    ids=str,
+)
+@pytest.mark.parametrize("a", [1e-6, 0.5, 2.5, 1e8])
+def test_log_gamma_ratio_stops_its_shifts_without_a_trace(y, a):
+    """Traced, it stops once every argument has reached 10: the value, the
+    slopes and the second slopes in both arguments stay as they were, to the
+    bit."""
+    weights = np.arange(1.0, np.size(y) + 1)
+
+    def total(ratio):
+        # (each argument moved by a number of its own, so that both are
+        # traced, at the arguments themselves)
+        return lambda v: anp.sum(weights * ratio(y + v[0], a * v[1]))
+
+    at = np.array([0.0, 1.0])
+    for slopes in (lambda f: f, grad, hessian):
+        now = slopes(total(ag.log_gamma_ratio))(at)
+        assert np.all(np.isfinite(now))
+        np.testing.assert_array_equal(now, slopes(total(_all_ten_shifts))(at))
+    # one of the two alone
+    for k in (0, 1):
+        alone = [
+            elementwise_grad(ratio, k)(np.asarray(y, dtype=float), a)
+            for ratio in (ag.log_gamma_ratio, _all_ten_shifts)
+        ]
+        np.testing.assert_array_equal(*alone)
 
 
 def _memo_points():
@@ -545,3 +607,52 @@ def test_issue_2043_a_long_sum_is_not_stepped_through(monkeypatch):
     _, total = ag.beta_b_sum_parts(a, b, x, 1.0 - x)
     assert total == expected
     assert len(calls) < 200
+
+
+def test_a_continued_fraction_by_rows_is_that_of_the_arrays(monkeypatch):
+    # A few rows go one by one in Python's floats: the same to the last bit,
+    # whether it converges, runs out of terms or has no value
+    from surpyval.utils import autograd_gamma_compat as compat
+
+    rng = np.random.default_rng(1)
+    for k in range(400):
+        size = int(rng.integers(1, 9))
+        a, b = 10 ** rng.uniform(-6, 12, (2, size))
+        x = np.minimum((a + 1) / (a + b + 2) * rng.uniform(0, 1.2, size), 1.0)
+        if k % 10 == 0:
+            a[0] = [np.inf, -1.0, np.nan, 0.0][k // 10 % 4]
+        if k % 11 == 0:
+            x[0] = [0.0, 1.0, np.nan][k % 3]
+        both = []
+        for most in (64, 0):
+            monkeypatch.setattr(compat, "_CF_BY_ROW", most)
+            with np.errstate(all="ignore"):
+                both.append(compat.beta_cf(a, b, x, 300 if k % 3 else 20))
+        np.testing.assert_array_equal(*both)
+        assert both[0].shape == x.shape
+
+
+def test_a_polynomial_by_values_is_that_of_the_arrays(monkeypatch):
+    # The incomplete gamma's at a large shape, and the deviance of a mass
+    from surpyval.univariate.parametric.distributions import _temme
+    from surpyval.utils import saddle_point
+
+    rng = np.random.default_rng(2)
+    for k in range(200):
+        shape = () if k % 9 == 0 else (int(rng.integers(1, 9)),)
+        eta, Q = rng.uniform(-1, 1, shape), rng.uniform(-0.1, 0.1)
+        y = rng.normal(size=shape) * 10 ** rng.uniform(-3, 1)
+        x = 10 ** rng.uniform(-3, 8, shape)
+        m = x * np.exp(rng.normal(size=shape) * 10 ** rng.uniform(-6, 0.5))
+        if k % 10 == 0 and shape:
+            x[0] = [0.0, np.nan, np.inf][k // 10 % 3]
+        both = []
+        for most in (16, 0):
+            monkeypatch.setattr(_temme, "_BY_VALUE", most)
+            monkeypatch.setattr(saddle_point, "_BD0_BY_VALUE", most)
+            both.append(
+                (_temme._sum(eta, Q), _temme.h(y), saddle_point.bd0(x, m))
+            )
+        for one, other in zip(*both):
+            np.testing.assert_array_equal(one, other)
+            assert np.shape(one) == shape

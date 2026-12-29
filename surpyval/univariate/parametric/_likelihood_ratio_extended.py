@@ -33,15 +33,14 @@ import warnings
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from copy import copy
-from types import FunctionType
 from typing import Any, cast
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from scipy.optimize import brentq, minimize, minimize_scalar
 from scipy.special import lambertw, ndtr
 
+import surpyval.utils.boxed_numpy as np
 from surpyval._likelihood_ratio.check import warn_unsettled
 from surpyval._likelihood_ratio.search import LR_RESOLVED as _LR_RESOLVED
 from surpyval._likelihood_ratio.search import LR_UNREACHABLE as _LR_UNREACHABLE
@@ -50,8 +49,13 @@ from surpyval._likelihood_ratio.search import LRCoord as _LRCoord
 from surpyval._likelihood_ratio.search import LRPath as _LRPath
 from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
+from surpyval.univariate.parametric._at_many import (
+    at_many,
+    gives_many_at_once,
+)
 from surpyval.univariate.parametric._lr_other_fit import ByPlace, further_side
 from surpyval.univariate.parametric._lr_share_start import ShareStartSearch
+from surpyval.univariate.parametric._since_entry import is_huge
 from surpyval.utils.no_maximum import state_of_checks
 from surpyval.utils.rows_as_read import known_to_have_failed
 from surpyval.utils.share_window import FEW_DIGITS, log_alive
@@ -277,32 +281,11 @@ _LR_TAIL_LOST = 1e-4
 _LR_TAIL_BELOW = 0.01
 
 
-def _untraced(fn: Any, made: dict[int, Any]) -> Any:
-    """The formula ``fn`` as it runs on inputs that autograd is not
-    tracing (``parametric_fitter._plain_numpy_clone``), with the package's
-    helpers it calls taken so too: each is the same code with autograd's
-    primitives unwrapped, so the values are the same to the bit. ``made``
-    holds those done, by the function."""
-    from .parametric_fitter import _plain_numpy_clone
-
-    if id(fn) not in made:
-        made[id(fn)] = clone = _plain_numpy_clone(fn)
-        names = clone.__globals__
-        for key in fn.__code__.co_names:
-            helper = names.get(key)
-            if (
-                isinstance(helper, FunctionType)
-                and helper.__module__.startswith("surpyval.")
-                and helper.__closure__ is None
-            ):
-                names[key] = _untraced(helper, made)
-    return made[id(fn)]
-
-
 class _QuickLikelihood:
     """The log-likelihood of exact, right- and left-censored times under
-    an offset or a limited failure population (or both), without the
-    checks that cannot change its value.
+    an offset or a limited failure population (or both), seen from the
+    start or from an entry on, without the checks that cannot change its
+    value.
 
     The searches take tens of thousands of likelihoods, and three
     quarters of each one's time went on wrappers: every function's look
@@ -326,6 +309,7 @@ class _QuickLikelihood:
         self.exact = term(data.x_o, data.n_o)
         self.right = term(data.x_r, data.n_r)
         self.left = term(data.x_l, data.n_l)
+        self.entries = term(data.tl_unique, data.n_t_unique)
         terms = [t for t in (self.exact, self.right, self.left) if t]
         self.last = max(float(x.max()) for x, _ in terms)
         self.first = onp.inf if not self.exact else float(self.exact[0].min())
@@ -346,25 +330,33 @@ class _QuickLikelihood:
         if inside is None:
             return own
         if getattr(inside, "_untraced_plain", False):
-            return _untraced(inside.__wrapped__, {})
+            from .parametric_fitter import untraced
+
+            return untraced(inside.__wrapped__)
         return inside
 
     @classmethod
     def of(cls, searches: Any) -> _QuickLikelihood | None:
         """That of the model of ``searches``, or ``None`` where it has a
-        hazard ratio, zero inflation, intervals or truncation, or a
+        hazard ratio, zero inflation, intervals or a window with an end, or a
         likelihood that is not ``ParametricFitter``'s own of a fixed
-        support."""
+        support; and where the distribution is not one of the package's, or
+        has a function of its own set on it."""
+        from surpyval.utils.aliases import is_own
+
         from .parametric_fitter import ParametricFitter
 
         dist, data = searches.dist, searches.surv_data
         if (
             not isinstance(dist, ParametricFitter)
+            or not is_own(dist)
+            or any(callable(getattr(type(dist), k, None)) for k in vars(dist))
             or dist.discrete
             or searches.hr != 1
             or searches._f0_idx is not None
             or len(data.n_i)
-            or len(data.n_t_unique)
+            or onp.isfinite(data.tr_unique).any()
+            or not onp.isfinite(data.tl_unique).all()
             or onp.isnan(onp.asarray(dist.support, dtype=float)).any()
             or any(
                 getattr(getattr(dist, name), "__func__", None)
@@ -410,7 +402,94 @@ class _QuickLikelihood:
                 x, n = self.left
                 log_ff = fns["log_ff"](dist, self._held(x - gamma), *core)
                 ll = ll + (onp.sum(n * log_ff) + n.sum() * onp.log(p))
+            if self.entries is not None:
+                entered = self._entered(core, gamma, p)
+                if entered is None:
+                    return None
+                ll = ll + 0.0 - entered
         return ll
+
+    def _entered(self, core: npt.NDArray, gamma: Any, p: Any) -> Any:
+        """The log-likelihood of having entered alive, as
+        ``ParametricFitter._window_log_probs`` works it out where no window
+        ends; ``None`` where some have next to no chance."""
+        assert self.entries is not None
+        dist, fns = self.dist, self.fns
+        xl, n = self.entries
+        x = xl - gamma
+        seen = x > self.low
+        if not seen.any():
+            return 0.0
+        # (an entry before the support starts leaves nothing out)
+        failed = fns["ff"](dist, onp.where(seen, x, x[seen][0]), *core)
+        lower = 0.0 * (xl > 0) + (p - 0.0) * onp.where(seen, failed, 0.0)
+        alive = onp.maximum(1.0 - lower, 0.0)
+        few = alive < max(FEW_DIGITS, onp.finfo(float).tiny)
+        if p != 1:
+            if few.any():
+                return None
+            return onp.sum(n * onp.log(alive))
+        late = lower > 0.5
+        if not late.any():
+            return onp.sum(n * onp.log(alive))
+        at = onp.where(late, xl, float(xl[late][0])) - gamma
+        tail = fns["log_sf"](dist, at, *core)
+        body = onp.log(onp.where(late, 1.0, alive))
+        out = onp.sum(n * onp.where(late, tail, body))
+        return None if is_huge(out) else out
+
+    def many(
+        self, core: npt.NDArray, gamma: npt.NDArray, p: npt.NDArray
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The log-likelihood at each of many: a row of ``core``, and a row
+        of the one column of ``gamma`` and ``p``, for each; and which are
+        known (``at_many``). The others are to be asked for alone: those that
+        this gives ``None`` for, and any whose survival has few digits
+        left."""
+        params = tuple(core[:, [j]] for j in range(core.shape[1]))
+        known = onp.isfinite(core).all(axis=1)
+        known &= (self.low < self.first - gamma)[:, 0]
+        known &= (self.last - gamma < self.high)[:, 0]
+        if not known.all():
+            out, inside = onp.full(len(known), onp.nan), known.copy()
+            if known.any():
+                out[known], inside[known] = self.many(
+                    core[known], gamma[known], p[known]
+                )
+            return out, inside
+        whole = (p == 1)[:, 0]
+        ll: Any = 0
+
+        def value(name: str, x: npt.NDArray) -> npt.NDArray:
+            nonlocal known
+            (found,), ordinary = at_many(self.dist, (name,), x, params)
+            known = known & ordinary
+            return found
+
+        with onp.errstate(all="ignore"):
+            if self.exact is not None:
+                x, n = self.exact
+                total = (n * value("log_df", x - gamma)).sum(axis=-1)
+                ll = total + 0 + onp.sum(n) * onp.log(p - 0.0)[:, 0]
+            if self.right is not None:
+                x, n = self.right
+                if whole.all():
+                    log_sf = value("log_sf", self._held(x - gamma))
+                    ll = ll + onp.sum(n * (onp.log1p(-0.0) + log_sf), axis=-1)
+                else:
+                    alive = (
+                        1
+                        - 0.0
+                        - (p - 0.0) * value("ff", self._held(x - gamma))
+                    )
+                    known &= ~whole & (alive >= FEW_DIGITS).all(axis=1)
+                    ll = ll + onp.sum(n * onp.log(alive), axis=-1)
+            if self.left is not None:
+                x, n = self.left
+                log_ff = value("log_ff", self._held(x - gamma))
+                more = n.sum() * onp.log(p)[:, 0]
+                ll = ll + (onp.sum(n * log_ff, axis=-1) + more)
+        return ll, known
 
     def _log_alive(
         self, alive: npt.NDArray, x: npt.NDArray, core: npt.NDArray, p: Any
@@ -440,6 +519,11 @@ _LIKELIHOOD_PARTS = (
     "ll_right_censored",
     "ll_left_censored",
     "_shifted_censored",
+    "ll_interval_or_truncated",
+    "_window_inputs",
+    "_window_log_likelihood",
+    "_window_log_probs",
+    "_steep_windows",
 )
 
 
@@ -471,17 +555,43 @@ class ExtendedProblem(LikelihoodProblem):
             self._share_guarded = self.__dict__.get("_share_guarded", 0) + 1
         return nll
 
-    def _neg_ll_at(
-        self, core: npt.NDArray, gamma: Any, p: Any, f0: Any
-    ) -> float:
-        """The model's own negative log-likelihood."""
+    def _quickly(self) -> _QuickLikelihood | None:
+        """The model's ``_QuickLikelihood``, kept for its data."""
         e = self.searches
         kept = self.__dict__.get("_quick")
         if kept is None or kept[0] is not e.surv_data:
             kept = (e.surv_data, _QuickLikelihood.of(e))
             self._quick = kept
-        if kept[1] is not None:
-            ll = kept[1](core, gamma, p)
+        return kept[1]
+
+    def gives_many(self) -> bool:
+        e, quick = self.searches, self._quickly()
+        return (
+            e._lr_entries() is None
+            and gives_many_at_once(e.dist)
+            and quick is not None
+            # (the entries are looked at for one member at a time)
+            and quick.entries is None
+        )
+
+    def neg_ll_many(self, thetas: npt.NDArray) -> list[float | None]:
+        e, quick = self.searches, self._quickly()
+        assert quick is not None
+        alike = onp.ones((len(thetas), 1))
+        gamma, p = (
+            alone * alike if idx is None else thetas[:, [idx]]
+            for idx, alone in ((e._gamma_idx, 0.0), (e._p_idx, 1.0))
+        )
+        ll, known = quick.many(thetas[:, list(e._core_idx)], gamma, p)
+        return [float(-v) if ok else None for v, ok in zip(ll, known)]
+
+    def _neg_ll_at(
+        self, core: npt.NDArray, gamma: Any, p: Any, f0: Any
+    ) -> float:
+        """The model's own negative log-likelihood."""
+        e, quick = self.searches, self._quickly()
+        if quick is not None:
+            ll = quick(core, gamma, p)
             if ll is not None:
                 return float(-ll)
         return float(

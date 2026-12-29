@@ -8,10 +8,10 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.univariate._service_rate import aged, log_rate, per_point
 from surpyval.utils.linalg import finite_svd
 

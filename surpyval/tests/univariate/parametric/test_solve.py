@@ -10,7 +10,6 @@ import pytest
 import surpyval as surv
 from surpyval.univariate.parametric import _existence, _solve
 from surpyval.univariate.parametric._existence import curve_check
-from surpyval.univariate.parametric.fitters import _curve_ceiling as ceiling
 from surpyval.univariate.parametric.fitters import _one_curve
 from surpyval.univariate.parametric.fitters import solved_peaks as peaks
 from surpyval.univariate.parametric.fitters.direct_shape import DIRECT
@@ -183,9 +182,8 @@ def test_no_value_is_above_a_ceiling(dist):
         limit = None if curve is None else peaks._the_limit(dist, data)
         if limit is None:
             continue
-        side = ceiling.side_of(curve)
         work = peaks._Work(len(curve.n), INF)
-        pieces = peaks._Pieces(side, limit, work)
+        pieces = peaks._Pieces(peaks._Sides(curve), limit, work)
         lo = np.exp(rng.uniform(-3, 5, 12))
         hi = lo * np.exp(rng.exponential(0.1, 12))
         with np.errstate(all="ignore"):
@@ -367,13 +365,16 @@ def test_stopped_early_it_is_never_worse_than_a_search(monkeypatch):
     assert model.optimizer == searched.optimizer
 
 
-def test_a_window_end_far_beyond_every_age_is_refused_or_solved():
-    # On the age itself the digits of the ages are lost beside such an end
+def test_a_window_end_far_beyond_every_age_is_solved():
+    # (the ages were measured from the middle between them and such an end,
+    # lost their digits beside 1e17, and the fit was refused before #2515)
     near = surv.Gumbel.fit([3, 4, 5], solve=True)
-    far = surv.Gumbel.fit([3, 4, 5], tr=1e6, solve=True)
-    assert far.params == pytest.approx(near.params, rel=1e-6)
+    for end in (1e6, 1e13, 1e17):
+        far = surv.Gumbel.fit([3, 4, 5], tr=end, solve=True)
+        assert far.params == pytest.approx(near.params, rel=1e-6)
+    # ages that are themselves lost beside another are refused
     with pytest.raises(ValueError, match="cannot tell some of the ages"):
-        surv.Gumbel.fit([3, 4, 5], tr=1e17, solve=True)
+        surv.Gumbel.fit([1e-9, 3e-9, 2e3], tr=1e7, solve=True)
     on_the_log = surv.Weibull.fit([3, 4, 5], tr=1e17, solve=True)
     assert on_the_log.maximum == "verified"
 

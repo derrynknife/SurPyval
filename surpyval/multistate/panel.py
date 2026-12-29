@@ -736,6 +736,89 @@ class _Engine:
             M[o] = np.matmul(M[o], F)
         return M, dM
 
+    def traced(
+        self,
+        theta: npt.NDArray,
+        U: npt.NDArray,
+        t0: npt.NDArray,
+        t1: npt.NDArray,
+        kind: npt.NDArray,
+    ) -> tuple | None:
+        r"""``(M, back)``: the matrices of :meth:`gaps`, and what gives the
+        slope by ``theta`` of a function of all of them from its slopes by
+        each: ``back(W)`` is :math:`\sum_i \langle W_i, dM_i / d\theta
+        \rangle`, at the price of one exponential a gap where the derivatives
+        of :meth:`gaps` have one for each transition. (With :math:`L(Q, E)` the
+        derivative of the exponential at :math:`Q` along :math:`E`,
+        :math:`\langle W, L(Q, E) \rangle = \langle L(Q^T, W), E \rangle`,
+        and :math:`L(Q^T, W)` serves for every :math:`E`; Higham, *Functions
+        of Matrices*, 2008, section 3.) ``None`` where the rates of a gap are
+        too large for ``expm``: a slope there is the small difference of two
+        elements, which this would lose."""
+        K = self.K
+        n, fr, to = t0.size, self.fr, self.to
+        owner, pos, dt, period = _pieces(t0, t1, self.cuts)
+        q, D = self._q(theta, self.layout.design(U[owner], period))
+        Q = _Q(q, fr, to, K) * dt[:, None, None]
+        size = np.abs(Q).sum(axis=-2).max(axis=-1)
+        if not np.all(size <= _EXPM_MAX_NORM):
+            return None
+        stay = kind[owner] == _EXACT
+        Mp = np.empty((owner.size, K, K))
+        if np.any(~stay):
+            Mp[~stay] = _expm(Q[~stay])
+        if np.any(stay):
+            Mp[stay] = self._stay(q[stay], dt[stay], D[stay], False)[0]
+        M = np.broadcast_to(np.eye(K), (n, K, K)).copy()
+        # (the pieces of each gap in turn, with what is before each)
+        turns = []
+        for m in range(int(pos.max()) + 1 if pos.size else 0):
+            sel = np.flatnonzero(pos == m)
+            o = owner[sel]
+            turns.append((sel, o, M[o]))
+            M[o] = np.matmul(M[o], Mp[sel])
+        last = np.flatnonzero(np.r_[owner[1:] != owner[:-1], True])
+        last = last[kind[owner[last]] != _PANEL]
+        ends, before = owner[last], M[owner[last]]
+        F = self._final(q[last], D[last], kind[ends], False)[0]
+        M[ends] = np.matmul(before, F)
+
+        def back(W: npt.NDArray) -> npt.NDArray:
+            W = W.copy()
+            # by the log of each intensity, over each piece
+            by = np.zeros(q.shape)
+            at_end = np.matmul(before.transpose(0, 2, 1), W[ends])
+            by[last] = q[last] * self.rate_unit * at_end[:, fr, to]
+            W[ends] = np.matmul(W[ends], F.transpose(0, 2, 1))
+            w = np.empty(Mp.shape)
+            for sel, o, first in reversed(turns):
+                w[sel] = np.matmul(first.transpose(0, 2, 1), W[o])
+                W[o] = np.matmul(W[o], Mp[sel].transpose(0, 2, 1))
+            rate = q * dt[:, None]
+            by[stay] -= (rate * Mp[:, fr, fr] * w[:, fr, fr])[stay]
+            if np.any(~stay):
+                S = _adjoint(Q[~stay], w[~stay])
+                by[~stay] += rate[~stay] * (S[:, fr, to] - S[:, fr, fr])
+            out: npt.NDArray = np.einsum("nh,nhp->p", by, D)
+            return out
+
+        return M, back
+
+
+def _adjoint(Q: npt.NDArray, W: npt.NDArray) -> npt.NDArray:
+    r""":math:`L(Q^T, W)`, the derivative of the exponential at each
+    :math:`Q^T` along :math:`W`: a block of the exponential of
+    :math:`\begin{pmatrix} Q^T & W \\ 0 & Q^T \end{pmatrix}`."""
+    n, K, _ = Q.shape
+    # (at the size of the rates: a large W would cost squarings)
+    size = np.abs(W).max(axis=(1, 2), keepdims=True)
+    size[size == 0] = 1.0
+    A = np.zeros((n, 2 * K, 2 * K))
+    A[:, :K, :K] = A[:, K:, K:] = Q.transpose(0, 2, 1)
+    A[:, :K, K:] = W / size
+    out: npt.NDArray = _expm(A)[:, :K, K:] * size
+    return out
+
 
 class _Likelihood:
     """The log-likelihood of panel data and its gradient, by the forward
@@ -956,6 +1039,83 @@ class _Likelihood:
             self._cache.clear()
         self._cache[key] = out
         return out
+
+    def with_slope(self, theta: npt.NDArray) -> tuple:
+        """What a call gives, the negative log-likelihood and its gradient,
+        with the gradient from one pass back over the visits
+        (:meth:`_Engine.traced`): the same to rounding, several times faster,
+        and with no score of each unit. A search of a bound takes it; a fit
+        does not, whose path would change by that rounding."""
+        theta = np.asarray(theta, dtype=float)
+        key = (theta.tobytes(), "back")
+        if key not in self._cache:
+            with np.errstate(all="ignore"):
+                found = self._back(theta)
+            if found is None:
+                return self(theta)
+            if len(self._cache) > 8:
+                self._cache.clear()
+            self._cache[key] = found
+        return self._cache[key]
+
+    def _back(self, theta: npt.NDArray) -> tuple | None:
+        """:meth:`with_slope`; ``None`` where the rates are too large for it,
+        or the likelihood is 0."""
+        Pq = self.engine.layout.P
+        traced = self.engine.traced(
+            theta[:Pq], self.U, self.t0, self.t1, self.kind
+        )
+        if traced is None:
+            return None
+        M, back = traced
+        hd, emit, v = self.hidden, self.emit, self.alpha0
+        if hd is not None:
+            parts = self._hidden_parts(theta, True)
+            emit, demit, e0, de0, pi, dpi = parts
+            v = pi * e0
+        first = np.ones(self.n_units)
+        if hd is not None:
+            first = v.sum(axis=1)
+        ll = float(np.sum(np.log(first)))
+        alpha = v / first[:, None]
+        # each visit's: the states before it (scaled), their chances after
+        # the gap and what is seen, and its share of the likelihood
+        steps = []
+        for idx, u in self.layers:
+            a = alpha[u]
+            w = np.matmul(a[:, None], M[idx])[:, 0]
+            v = w * emit[idx]
+            c = v.sum(axis=1)
+            ll += float(np.sum(np.log(c)))
+            alpha[u] = v / c[:, None]
+            steps.append((idx, u, a, w, c))
+        if not np.isfinite(ll):
+            return None
+        W = np.zeros(M.shape)
+        g = np.zeros(self.n_params)
+        # the likelihood of what is seen after each visit, by the state at it
+        later = np.ones(alpha.shape)
+        for idx, u, a, w, c in reversed(steps):
+            seen = later[u] / c[:, None]
+            if hd is not None:
+                g[Pq : Pq + hd.n_emit] += np.einsum(
+                    "npk,nk->p", demit[idx], w * seen
+                )
+            seen = seen * emit[idx]
+            W[idx] = a[:, :, None] * seen[:, None, :]
+            later[u] = np.matmul(M[idx], seen[:, :, None])[:, :, 0]
+        if hd is not None:
+            seen = later / first[:, None]
+            start = pi[..., None, :] * de0
+            g[Pq : Pq + hd.n_emit] += np.einsum("npk,nk->p", start, seen)
+            by = dpi if dpi.ndim == 3 else dpi[None]
+            g[Pq + hd.n_emit :] = np.einsum(
+                "npk,nk->p", by * e0[:, None, :], seen
+            )
+        g[:Pq] = back(W)
+        if not np.all(np.isfinite(g)):
+            return None
+        return -ll, -g
 
     def fun(self, theta: npt.NDArray) -> float:
         return self(theta, deriv=False)[0]

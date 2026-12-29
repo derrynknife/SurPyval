@@ -51,7 +51,7 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
-from scipy.optimize import minimize
+from scipy.optimize import minimize, minimize_scalar
 from scipy.special import ndtr, ndtri
 
 from surpyval._bootstrap import (
@@ -63,10 +63,12 @@ from surpyval._bootstrap import (
 )
 from surpyval._likelihood_ratio.check import bound_as_asked
 from surpyval._likelihood_ratio.profile import profile_bounds
+from surpyval._likelihood_ratio.search import critical_value
 from surpyval.univariate.regression._likelihood_ratio import LikelihoodRegion
 from surpyval.utils.linalg import (
     finite_lstsq,
     finite_pinv,
+    finite_svd,
     psd_floor,
     scale_free_hessian,
 )
@@ -491,18 +493,7 @@ class InducedFit:
 
     def _hessian(self, theta: npt.NDArray) -> npt.NDArray:
         """The Hessian of :meth:`neg_ll`, the exact gradient differenced."""
-        h = 1e-6 * np.maximum(1.0, np.abs(theta))
-        H = np.column_stack(
-            [
-                (
-                    self.neg_ll_grad(theta + h[j] * e)
-                    - self.neg_ll_grad(theta - h[j] * e)
-                )
-                / (2.0 * h[j])
-                for j, e in enumerate(np.eye(theta.size))
-            ]
-        )
-        return 0.5 * (H + H.T)
+        return _slopes_of(self.neg_ll_grad, theta)
 
     def warn_unconverged(self) -> None:
         """Say so where the maximum was not reached (principle 13): where
@@ -534,14 +525,18 @@ class InducedFit:
         least as well, to ``sqrt(eps)`` relative: the fit is on the edge of
         the parameters' range (the rule of ``population._on_boundary``)."""
         theta = self.theta if theta is None else theta
-        m, L, sigma2 = self.unpack(theta)
         here = self.neg_ll(theta)
+        roundoff = np.sqrt(np.finfo(float).eps) * max(abs(here), 1)
+        return bool(self._least_on_edge(theta) <= here + roundoff)
+
+    def _least_on_edge(self, theta: npt.NDArray) -> float:
+        """The lower negative log-likelihood of two beside ``theta`` on the
+        edge of the range: ``Sigma`` with its smallest eigenvalue set to 0,
+        and the noise variance 0."""
+        m, L, sigma2 = self.unpack(theta)
         values, vectors = np.linalg.eigh(L @ L.T)
         root = vectors[:, 1:] * np.sqrt(np.clip(values[1:], 0.0, None))
-        roundoff = np.sqrt(np.finfo(float).eps) * max(abs(here), 1)
-        # Sigma singular, or the noise variance 0
-        edges = (self.neg_ll_at(m, root, sigma2), self.neg_ll_at(m, L, 0.0))
-        return bool(min(edges) <= here + roundoff)
+        return min(self.neg_ll_at(m, root, sigma2), self.neg_ll_at(m, L, 0.0))
 
     # -- the induced failure probability ----------------------------------
 
@@ -559,6 +554,18 @@ class InducedFit:
             spread = np.sqrt(np.sum((xt @ L) ** 2, axis=1))
             return self.side * mean / spread
 
+    def arctan_z_grad(
+        self, theta: npt.NDArray, row: npt.NDArray
+    ) -> npt.NDArray:
+        """The slope of ``arctan(z)`` at one ``row`` of ``x(t)``."""
+        m, L, _ = self.unpack(theta)
+        v = row @ L
+        spread = np.sqrt(v @ v)
+        z = self.z(theta, row[None, :])[0]
+        by_L = (-z / spread**2 * np.outer(row, v))[self.tril]
+        by_z = np.concatenate([self.side * row / spread, by_L, [0.0]])
+        return by_z / (1.0 + z * z)
+
     def region(self) -> LikelihoodRegion:
         p = self.p
         names = (
@@ -566,13 +573,24 @@ class InducedFit:
             + [f"L{a}{b}" for a, b in zip(*self.tril)]
             + ["s"]
         )
+        # The scale and the slopes for the search, which it finds by itself
+        # without them, at 5 to 45 times the likelihoods, and up to 2e-6
+        # short of an end where the readings' noise is small.
+        H, cov = self._hessian(self.theta), None
+        try:
+            np.linalg.cholesky(H)
+            cov = np.linalg.inv(H)
+        except np.linalg.LinAlgError:
+            # (on the edge of the range, where Sigma is singular)
+            pass
         return LikelihoodRegion(
             self.neg_ll,
             self.theta,
             names,
             [(None, None)] * len(names),
             set(),
-            None,
+            cov,
+            neg_ll_grad=self.neg_ll_grad,
         )
 
     def z_se(self, xt: npt.NDArray) -> npt.NDArray:
@@ -690,6 +708,17 @@ def induced_cb(
     return out if bound == "two-sided" else out[:, 0]
 
 
+#: The most steps along the region's edge, and the most rounds of climbs and
+#: steps, each from the noise's best value
+_STEPS = 200
+_ROUNDS = 12
+#: The climbs that come to the best end before no more are made, and how near
+#: in ``arctan(z)`` two are the same. (Of 60 places tried for each of 186 ends
+#: any one led elsewhere for 2 at most.)
+_AGREE = 3
+_SAME = 1e-10
+
+
 def _lr(
     fit: InducedFit, xt: npt.NDArray, alpha_ci: float, side: str
 ) -> npt.NDArray:
@@ -699,18 +728,287 @@ def _lr(
     ``Sigma`` with no spread at ``t``, and on ``z`` itself the search
     would walk without end."""
     region = fit.region()
+    half = critical_value(alpha_ci, side) / 2.0
+    ways = {"lower": [-1.0], "upper": [1.0]}.get(side, [-1.0, 1.0])
     rows = []
     for row in xt:
 
         def psi(theta: npt.NDArray, row: npt.NDArray = row) -> float:
             return float(np.arctan(fit.z(theta, row[None, :])[0]))
 
+        found = profile_bounds(
+            region, psi, alpha_ci, side, ends=(-np.pi / 2, np.pi / 2)
+        )
         rows.append(
-            profile_bounds(
-                region, psi, alpha_ci, side, ends=(-np.pi / 2, np.pi / 2)
-            )
+            [
+                _finished(fit, row, float(end), way, half)
+                for end, way in zip(np.ravel(found), ways)
+            ]
         )
     return np.tan(np.array(rows))
+
+
+def _finished(
+    fit: InducedFit,
+    row: npt.NDArray,
+    end: float,
+    way: float,
+    half: float,
+    start: npt.NDArray | None = None,
+) -> float:
+    """The ``end`` of ``arctan(z)`` that the search came to, carried on to
+    where it can be raised (``way`` 1) or lowered (-1) no further within the
+    region, ``half`` below the likelihood's top.
+
+    The search stops where a step gains little for its size, up to 4e-5 of
+    ``z`` short of the end where the readings are few or their noise is small.
+    From places about the fit (or from ``start``, for a test) this climbs with
+    the exact slopes of both: from nothing that the search looked at, so that
+    one question has one answer however the search came to its end. A point is
+    taken only where its own likelihood is in the region, so that the end is
+    never carried past the true one."""
+    if not abs(end) < np.pi / 2:
+        # (not found, or open: there is nothing to climb to)
+        return end
+    climbs = _Climbs(fit, row, way, half)
+    best, agreed = -np.inf, 0
+    with np.errstate(all="ignore"):
+        for theta in climbs.places() if start is None else [start]:
+            found = climbs.value(climbs.furthest(theta))
+            if found > best + _SAME:
+                agreed = 0
+            agreed += found > best - _SAME
+            best = float(np.fmax(best, found))
+            if agreed == _AGREE:
+                break
+    return way * float(np.fmax(way * end, best))
+
+
+class _Climbs:
+    """Climbs to an end of ``arctan(z)`` at one ``row`` of ``x(t)`` within the
+    region ``half`` below the likelihood's top (``_finished``)."""
+
+    def __init__(
+        self, fit: InducedFit, row: npt.NDArray, way: float, half: float
+    ) -> None:
+        self.fit, self.row, self.way, self.half = fit, row, way, half
+        self.top = fit.neg_ll(fit.theta) + half
+        self.scale = _steps_of(fit._hessian(fit.theta))
+
+    def value(self, theta: npt.NDArray) -> float:
+        z = self.fit.z(theta, self.row[None, :])[0]
+        return self.way * float(np.arctan(z))
+
+    def slope(self, theta: npt.NDArray) -> npt.NDArray:
+        return self.way * self.fit.arctan_z_grad(theta, self.row)
+
+    def room(self, theta: npt.NDArray) -> float:
+        return min(self.top - self.fit.neg_ll(theta), 1e300)
+
+    def places(self) -> list[npt.NDArray]:
+        """Where the climbs start, in this order: a step from the fit the way
+        that the function rises, the fit, and a step to either side of the
+        first along each direction."""
+        fit = self.fit.theta
+        out = self.scale.T @ self.slope(fit)
+        size = float(np.linalg.norm(out))
+        first = fit + self.scale @ (out / size) if size > 0.0 else fit
+        aside = [by * step for by in (1.0, -1.0) for step in self.scale.T]
+        return [first, fit, *(first + step for step in aside)]
+
+    def furthest(self, theta: npt.NDArray) -> npt.NDArray:
+        """The end that ``theta`` leads to: climbs and steps along the edge, in
+        turn with the noise's best value, on which the bounded function does
+        not depend (the valley to a noise variance of 0, where the end can be,
+        is too narrow for either)."""
+        theta = self._inside(theta)
+        for _ in range(_ROUNDS):
+            before = self.value(theta)
+            try:
+                theta = self._along_the_edge(self._climb(theta))
+            except (ValueError, np.linalg.LinAlgError):
+                # (a matrix of numbers past a double's range)
+                break
+            quieter = _with_best_noise(self.fit, theta)
+            gained = self.value(theta) - before
+            if quieter is None:
+                break
+            theta = quieter
+            if not gained > 1e-13:
+                break
+        return theta
+
+    def _inside(self, theta: npt.NDArray) -> npt.NDArray:
+        """The furthest point of the region on the way there from the fit."""
+        if self.room(theta) >= 0.0:
+            return theta
+        step, near, far = theta - self.fit.theta, 0.0, 1.0
+        for _ in range(60):
+            mid = 0.5 * (near + far)
+            if self.room(self.fit.theta + mid * step) >= 0.0:
+                near = mid
+            else:
+                far = mid
+        return self.fit.theta + near * step
+
+    def _climb(self, theta: npt.NDArray) -> npt.NDArray:
+        scale = self.scale
+        found = minimize(
+            lambda v: -self.value(theta + scale @ v),
+            np.zeros(theta.size),
+            jac=lambda v: -(scale.T @ self.slope(theta + scale @ v)),
+            method="SLSQP",
+            constraints=[
+                {
+                    "type": "ineq",
+                    "fun": lambda v: self.room(theta + scale @ v),
+                    "jac": lambda v: -(
+                        scale.T @ self.fit.neg_ll_grad(theta + scale @ v)
+                    ),
+                }
+            ],
+            options={"maxiter": 200, "ftol": 1e-15},
+        ).x
+        new = self._inside(theta + scale @ found)
+        return new if self.value(new) > self.value(theta) else theta
+
+    def _along_the_edge(self, theta: npt.NDArray) -> npt.NDArray:
+        """Newton's steps along the edge of the region, each within the
+        distance the last one showed the curvatures to hold for, and taken
+        only where it gains."""
+        fit, scale, reach = self.fit, self.scale, 1.0
+        for _ in range(_STEPS):
+            out = scale.T @ self.slope(theta)
+            back = scale.T @ fit.neg_ll_grad(theta)
+            share = float(out @ back) / float(back @ back)
+            if not np.isfinite(share):
+                break
+
+            def both(at: npt.NDArray, share: float = share) -> npt.NDArray:
+                return share * fit.neg_ll_grad(at) - self.slope(at)
+
+            # (the directions along the edge, and the curvatures in them)
+            along = finite_svd(back[None, :])[2][1:].T
+            bend = scale.T @ _slopes_of(both, theta) @ scale
+            if not np.all(np.isfinite(bend)):
+                break
+            values, vectors = np.linalg.eigh(along.T @ bend @ along)
+            rise = vectors.T @ (along.T @ out)
+            here = self.value(theta)
+            while reach > 1e-9:
+                step = _within(values, rise, reach)
+                gain = rise @ step - 0.5 * step @ (values * step)
+                if not gain > 1e-14:
+                    return theta
+                new = self._on_the_edge(
+                    theta + scale @ (along @ (vectors @ step)),
+                    -(scale @ back) / np.linalg.norm(back),
+                )
+                if new is not None and self.value(new) - here > 0.1 * gain:
+                    theta = new
+                    if self.value(new) - here > 0.7 * gain:
+                        reach *= 3.0
+                    break
+                reach = 0.3 * min(reach, float(np.linalg.norm(step)))
+            else:
+                break
+        return theta
+
+    def _on_the_edge(
+        self, theta: npt.NDArray, inward: npt.NDArray
+    ) -> npt.NDArray | None:
+        """The point of the region's edge that is ``inward`` from ``theta``
+        (or outward, where it is in the region), ``None`` where none is
+        near."""
+        by, size = 0.0, max(1.0, abs(self.top))
+        for _ in range(30):
+            at = theta + by * inward
+            left = self.room(at)
+            fall = -float(self.fit.neg_ll_grad(at) @ inward)
+            if 0.0 <= left <= 1e-13 * size:
+                return at
+            move = (1e-14 * size - left) / fall
+            if not (fall > 0.0 and abs(move) < 2.0):
+                return None
+            by += move
+        return at if left >= 0.0 else None
+
+
+def _within(
+    values: npt.NDArray, rise: npt.NDArray, reach: float
+) -> npt.NDArray:
+    """The step, no longer than ``reach``, that gains most by ``rise @ step
+    - step @ (values * step) / 2``: the trust-region step (Nocedal & Wright
+    2006, section 4.3). Where the gain grows with the distance both ways along
+    a direction that has no slope, its hard case, the step goes out along it:
+    so it leaves a singular ``Sigma``, where a column of ``L`` is 0 and every
+    slope along it is 0 too, if a member with that column does better."""
+    size = max(float(np.abs(values).max()), 1e-300)
+    lowest = int(np.argmin(values))
+    least = max(-float(values[lowest]), 0.0)
+    low = least + 1e-12 * size
+    step = rise / (values + low)
+    if np.linalg.norm(step) <= reach:
+        if values[lowest] < -1e-6 * size:
+            step[lowest] = 0.0
+            out = np.sqrt(reach**2 - step @ step)
+            step[lowest] = np.copysign(out, rise[lowest])
+        return step
+    high = least + float(np.linalg.norm(rise)) / reach
+    for _ in range(100):
+        mid = 0.5 * (low + high)
+        if np.linalg.norm(rise / (values + mid)) > reach:
+            low = mid
+        else:
+            high = mid
+    return rise / (values + high)
+
+
+def _with_best_noise(
+    fit: InducedFit, theta: npt.NDArray
+) -> npt.NDArray | None:
+    """``theta`` with the noise that is likeliest beside its other
+    parameters, 0 among them; ``None`` where that is no likelier than its own
+    by more than rounding."""
+
+    def at(noise: float) -> npt.NDArray:
+        return np.append(theta[:-1], noise)
+
+    here = fit.neg_ll(theta)
+    reach = 3.0 * abs(theta[-1]) + 1e-12
+    found = minimize_scalar(
+        lambda noise: min(fit.neg_ll(at(noise)), 1e300),
+        bounds=(0.0, reach),
+        method="bounded",
+        options={"xatol": 1e-10 * reach},
+    ).x
+    best = min((at(0.0), at(float(found))), key=fit.neg_ll)
+    gain = here - fit.neg_ll(best)
+    return best if gain > 1e-12 * max(1.0, abs(here)) else None
+
+
+def _slopes_of(gradient: Any, theta: npt.NDArray) -> npt.NDArray:
+    """The slopes of ``gradient`` at ``theta`` by central differences, made
+    symmetric."""
+    h = 1e-6 * np.maximum(1.0, np.abs(theta))
+    H = np.column_stack(
+        [
+            (gradient(theta + step) - gradient(theta - step)) / (2.0 * size)
+            for step, size in zip(np.diag(h), h)
+        ]
+    )
+    return 0.5 * (H + H.T)
+
+
+def _steps_of(H: npt.NDArray) -> npt.NDArray:
+    """The steps, one a column, along which a function with the second
+    derivatives ``H`` bends alike; one in which it is level or nearly so
+    (``Sigma`` singular) is held to 30 times the shortest."""
+    d = np.abs(np.diag(H))
+    d = np.sqrt(np.maximum(d, 1e-12 * d.max()))
+    values, vectors = np.linalg.eigh(H / np.outer(d, d))
+    values = np.maximum(np.abs(values), 1e-3 * np.abs(values).max())
+    return vectors / np.sqrt(values) / d[:, None]
 
 
 def _wald(

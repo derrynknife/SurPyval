@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd.extend import defvjp, primitive
@@ -12,6 +11,7 @@ from autograd.scipy.special import gammaln as agammaln
 from autograd.tracer import getval, isbox
 from scipy.special import digamma, gammainccinv, gammaincinv
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.distributions._mp_limits import (
     mp_beyond,
     mp_exp,
@@ -52,7 +52,7 @@ from ._stable import (
 #: differences of terms of size 1 that cancel to one of size ``1 / y``, a
 #: factor ``y`` more: ``alpha``'s was 2e-7 off mpmath's at ``y = 100``
 #: and 4e-5 at 1000, ``x``'s 8e-8 at 1000 (#777).
-_FRACTION_FROM = 30.0
+FRACTION_FROM = 30.0
 #: The fraction's most terms, and its convergence test.
 _FRACTION_TERMS = 500
 _FRACTION_TOL = 4e-16
@@ -356,6 +356,22 @@ def _polish_large_shape(y: Any, alpha: Any, p: Any, lower: Any) -> Any:
 #: Below this rate times age (the least number with all its digits) the
 #: tails are taken from its log (``_next_to_0``).
 _LEAST = float(onp.finfo(float).tiny)
+
+
+#: Below this shape ``F`` is 1 less ``S``, which is as small, and the log of
+#: ``Gamma(alpha)`` is ``-log(alpha)``: from 5.6e-309 down scipy has both as
+#: infinite, its reciprocal being no double.
+_LEAST_SHAPE = 1e-300
+
+
+def _log_gamma(alpha: Any) -> Any:
+    """``log Gamma(alpha)``, at every shape a double holds."""
+    tiny = _value(alpha) < _LEAST_SHAPE
+    if not onp.any(tiny):
+        return agammaln(alpha)
+    small = np.where(tiny, alpha, _LEAST_SHAPE)
+    rest = agammaln(np.where(tiny, 1.0, alpha))
+    return np.where(tiny, -np.log(small), rest)
 
 
 def _next_to_0(x: Any, alpha: Any, beta: Any, y: Any) -> Any:
@@ -771,7 +787,7 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
         # plain values: traced, they were operations in every gradient)
         y_v, a_v = getval(y), getval(alpha)
         start = a_v + 2.0 * np.sqrt(a_v) + 1.0
-        tail = (y_v > _FRACTION_FROM) & (y_v < np.inf) & (y_v > start)
+        tail = (y_v > FRACTION_FROM) & (y_v < np.inf) & (y_v > start)
         if not np.any(tail):
             return self._hf_from_logs(x, alpha, beta)
         # each branch at a point it is finite at (y = 1 in the body, and
@@ -780,7 +796,7 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
         body = self._hf_from_logs(
             np.where(tail, 1.0 / getval(beta), x), alpha, beta
         )
-        y_tail = np.where(tail, y, 2.0 * (start + _FRACTION_FROM))
+        y_tail = np.where(tail, y, 2.0 * (start + FRACTION_FROM))
         if isbox(alpha):
             # the fraction with its slope in alpha, which the gradient
             # takes, in the one pass (``_cached_jet``)
@@ -1054,7 +1070,7 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
         at_inf = x_pos == np.inf
         if np.any(at_inf):
             x_pos = np.where(at_inf, 1.0, x_pos)
-        log_scale = alpha * np.log(beta) - agammaln(alpha)
+        log_scale = alpha * np.log(beta) - _log_gamma(alpha)
         inside = log_scale + (alpha - 1) * np.log(x_pos) - beta * x_pos
         large = onp.asarray(getval(alpha)) >= LARGE_SHAPE
         if onp.any(large):
@@ -1116,6 +1132,11 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
         y = beta * x
         near = _next_to_0(x, alpha, beta, y)
         if near is None:
+            tiny = _value(alpha) < _LEAST_SHAPE
+            if onp.any(tiny):
+                whole = agammaincln(np.where(tiny, 1.0, alpha), y)
+                less = np.log1p(-np.exp(agammainccln(alpha, y)))
+                return np.where(tiny & (_value(y) > 0), less, whole)
             return agammaincln(alpha, y)
         log_ff = _log_ff_next_to_0(x, alpha, beta, near)
         rest = agammaincln(alpha, np.where(near, 1.0, y))

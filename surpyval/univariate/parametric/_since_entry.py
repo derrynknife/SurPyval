@@ -20,12 +20,12 @@ from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any, NamedTuple
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd import elementwise_grad
 from autograd.tracer import getval, isbox
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.utils.share_window import FEW_DIGITS
 
 #: The size of the sum of the windows' logs from which their rows are looked
@@ -283,7 +283,7 @@ def counts_of(data: Any) -> Any:
     return out
 
 
-def _ways_of_rows(places: npt.NDArray, ways: npt.NDArray) -> npt.NDArray:
+def ways_of_rows(places: npt.NDArray, ways: npt.NDArray) -> npt.NDArray:
     """How each row is taken, from its window's place and the ``ways``."""
     out = onp.full(len(places), AS_IT_WAS)
     out[places >= 0] = ways[places[places >= 0]]
@@ -294,7 +294,7 @@ def without(data: Any, ways: npt.NDArray) -> SimpleNamespace:
     """The split rows of ``data`` that a likelihood adds up as they were: not
     those that their windows' ``ways`` take. (Its windows are those of rows,
     not the distinct ones.)"""
-    kept_rows = _ways_of_rows(places_of(data), ways) == AS_IT_WAS
+    kept_rows = ways_of_rows(places_of(data), ways) == AS_IT_WAS
     out: dict = {}
     for name, names in (
         ("mask_o", ("x_o", "n_o", "Z_o")),
@@ -324,7 +324,7 @@ def ll_given_windows(
     masks that say whose they are), as the likelihood reads them: a caller can
     have put counts of its own there, to take a derivative in them."""
     places = places_of(data)
-    ways_of_rows = _ways_of_rows(places, ways)
+    taken = ways_of_rows(places, ways)
     ll: Any = 0.0
     # (a unit found failed is a range from its entry on, and one still
     # running in a window that ends a range to that end)
@@ -335,7 +335,7 @@ def ll_given_windows(
         (data.mask_i, data.x_il, data.x_ir, data.n_i),
     ):
         for way in (ALIVE, FAILED):
-            rows = onp.flatnonzero(ways_of_rows[mask] == way)
+            rows = onp.flatnonzero(taken[mask] == way)
             if not rows.size:
                 continue
             of = places[mask][rows]

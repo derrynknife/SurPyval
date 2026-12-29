@@ -17,7 +17,6 @@ import warnings
 from collections.abc import Callable, Iterable, Sequence
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd import elementwise_grad, jacobian
@@ -25,6 +24,7 @@ from autograd.differential_operators import make_vjp
 from autograd.tracer import isbox
 from scipy.optimize import OptimizeResult, minimize
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.fitters import (
     Gradient,
     bounds_convert,
@@ -72,6 +72,7 @@ from surpyval.utils.covariates import (
 )
 from surpyval.utils.fitter_repr import FitterRepr, baseline_name
 from surpyval.utils.linalg import finite_pinv
+from surpyval.utils.maximum_check import existence
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
@@ -144,6 +145,7 @@ from ._no_maximum import (
     SEARCHED_TWICE,
     Answer,
     baseline_start,
+    covariates_separate,
     one_look_start,
     own_search,
     refusal_wanted,
@@ -248,17 +250,6 @@ def split_log_linear(
     Z = np.atleast_2d(np.asarray(Z, dtype=float))
     k = fitter.k_dist
     return x, params[:k], fitter._phi(Z, *params[k:])
-
-
-def log_of_multiplier(phi: Boxable, Z: Numeric, coefs: Any) -> Boxable:
-    """``log(phi)`` of the log-linear ``phi`` at the rows ``Z``: below the
-    smallest normal float, where ``phi`` has few digits left or is 0, it is
-    the linear predictor itself."""
-    lost = onp.asarray(phi < onp.finfo(float).tiny)
-    if not lost.any():
-        return np.log(phi)
-    line = np.dot(np.atleast_2d(np.asarray(Z, dtype=float)), np.array(coefs))
-    return np.where(lost, line, np.log(np.where(lost, 1.0, phi)))
 
 
 def make_objective(
@@ -1910,6 +1901,19 @@ NO_MAXIMUM_BASELINE_ADVICE = (
     "data: compare the fits with other baselines (a WeibullPO whose alpha "
     "runs off tends to PO(LogLogistic), say)"
 )
+#: What it advises in place of that where a covariate is far from 0 and the
+#: data are shown to be separated: the baseline is not at fault.
+NO_MAXIMUM_SEPARATED_ADVICE = (
+    "a covariate separates the events from the survivors, as one level with "
+    "no events does, so nothing holds the baseline, which is the life at "
+    "Z = 0: " + NO_MAXIMUM_ADVICE
+)
+#: What it advises before that where a covariate is far from 0.
+NO_MAXIMUM_FAR_ADVICE = (
+    "a covariate is far from 0, and so are the data from the baseline, which "
+    "is the life at Z = 0: use fit(..., center=True), which has the baseline "
+    "at the covariate means"
+)
 
 
 def has_survivors(data: Any) -> bool:
@@ -1942,11 +1946,12 @@ def _no_maximum_message(
     dist: str = "",
     values: "dict | None" = None,
     survivors: bool = True,
+    far: bool = False,
 ) -> "tuple[str, str]":
     """``(what, advice)`` of the "No finite maximum" warning for
     ``verdict``: its coefficients, its baseline's parameters (with their
     ``values`` by name, where given), or both. ``survivors``:
-    :func:`has_survivors`."""
+    :func:`has_survivors`; ``far``: as for :func:`say_verdict`."""
     if verdict.reason in (_RARE, _STILL_ROSE):
         told = (values or {}) if verdict.reason == _STILL_ROSE else {}
         off = [
@@ -1985,14 +1990,15 @@ def _no_maximum_message(
     clause = NO_MAXIMUM_BASELINE_WHAT.format(
         dist or "distribution", named, "s" if one else ""
     )
+    first = f"{NO_MAXIMUM_FAR_ADVICE}; " if far else ""
     if not verdict.runaway:
         return (
             "the likelihood keeps increasing as " + clause,
-            NO_MAXIMUM_BASELINE_ADVICE,
+            first + NO_MAXIMUM_BASELINE_ADVICE,
         )
     return (
         f"{what}, and as {clause}",
-        f"{NO_MAXIMUM_ADVICE}; {NO_MAXIMUM_BASELINE_ADVICE}",
+        f"{first}{NO_MAXIMUM_ADVICE}; {NO_MAXIMUM_BASELINE_ADVICE}",
     )
 
 
@@ -3316,6 +3322,26 @@ def unless_level(
     )
 
 
+def _with_what_is_known(
+    assembled: "Callable[[SearchVerdict], ParametricRegressionModel]",
+    verdict: SearchVerdict,
+) -> "tuple[ParametricRegressionModel, SearchVerdict]":
+    """The model that ``assembled`` makes of ``verdict``, and the verdict,
+    put right as :func:`with_the_answer` does by what every quick proof says
+    of the data once there is a model to ask it of: a fit is never told to
+    have no finite maximum where ``model.maximum_exists`` is true (#2532)."""
+    model = assembled(verdict)
+    if not verdict.no_maximum:
+        return model, verdict
+    model.maximum = verdict.maximum
+    if not existence(model).exists:
+        return model, verdict
+    verdict = verdict._replace(
+        maximum="unverified", runaway=[], baseline=(), exists=True
+    )
+    return assembled(verdict), verdict
+
+
 def with_the_answer(
     fun: Callable,
     verdict: SearchVerdict,
@@ -3583,6 +3609,8 @@ def say_verdict(
     values: "dict | None" = None,
     data: Any = None,
     seen: bool = False,
+    far: bool = False,
+    separated: "Callable[[], bool] | None" = None,
 ) -> None:
     """The one warning for a :class:`SearchVerdict` that is not a verified
     maximum: "No finite maximum", naming the coefficients and the
@@ -3592,11 +3620,24 @@ def say_verdict(
     reported if it stopped short of one (:func:`optimise_ph`). Where
     the ``data`` fitted, if given, have no survivors (:func:`has_survivors`)
     it says what runs off and not why: late entry does it too. With
-    ``seen`` it says that this is what the search saw, and not proven."""
+    ``seen`` it says that this is what the search saw, and not proven. With
+    ``far`` (a covariate far from 0, and a baseline at Z = 0 that is another
+    model at the covariate means) it names ``center=True`` where the baseline
+    ran off, alone or with a coefficient. ``separated``, where given, says
+    whether the covariates are shown to separate the units: the reason of a
+    coefficient that ran off is given only if they do, and with ``far`` it is
+    given of a baseline that ran off alone too."""
     if verdict.no_maximum:
+        survivors = has_survivors(data)
+        if verdict.runaway and survivors and separated is not None:
+            survivors = separated()
         message, advice = _no_maximum_message(
-            verdict, dist, values, has_survivors(data)
+            verdict, dist, values, survivors, far
         )
+        # (the coefficient may come to rest where the baseline runs off)
+        if far and verdict.baseline and not verdict.runaway and survivors:
+            if separated is not None and separated():
+                advice = NO_MAXIMUM_SEPARATED_ADVICE
         if seen:
             message += ". That is what the search saw, and it is not proven"
         warn_no_maximum(message, NO_MAXIMUM_CONSEQUENCE, advice)
@@ -5548,22 +5589,25 @@ def fit_log_linear(
             )
         )
 
-    model = assemble_regression_model(
-        fitter,
-        kind,
-        reg_model(pmap),
-        data,
-        res,
-        params,
-        bounds,
-        pmap,
-        fixed,
-        neg_ll=neg_ll,
-        centring=centring,
-        runaway=verdict.runaway,
-        baseline=verdict.baseline,
-        verified=verdict.maximum != "unverified",
-    )
+    def assembled(verdict: SearchVerdict) -> ParametricRegressionModel:
+        return assemble_regression_model(
+            fitter,
+            kind,
+            reg_model(pmap),
+            data,
+            res,
+            params,
+            bounds,
+            pmap,
+            fixed,
+            neg_ll=neg_ll,
+            centring=centring,
+            runaway=verdict.runaway,
+            baseline=verdict.baseline,
+            verified=verdict.maximum != "unverified",
+        )
+
+    model, verdict = _with_what_is_known(assembled, verdict)
     # The baseline's run-offs as the model has it, at Z = 0 (#760)
     verdict = baseline_at_origin(
         verdict,
@@ -5598,6 +5642,14 @@ def fit_log_linear(
             dist=getattr(fitter.dist, "name", ""),
             values=dict(zip(fitter.param_map, model.params)),
             data=data,
+            far=(
+                not center
+                and not (centring is not None and centring.maps_back)
+                and is_far(kind, np.asarray(data.Z, dtype=float))
+            ),
+            separated=lambda: covariates_separate(
+                data, [i for _, i in coefs], fitter.dist.support
+            ),
         )
     model._no_maximum_said = no_maximum_said()
     model.maximum_gap = as_weighted(verdict.gap, data.n, data.w)

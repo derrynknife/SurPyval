@@ -304,6 +304,10 @@ class ForwardPanelLikelihood:
         #: the likelihood's evaluations of the models, gathered over the
         #: patterns (where given).
         self.batched = batched
+        #: ``together(draws, p)``, the hazards of each of many draws' models
+        #: for the pattern ``p``, in one call
+        #: (:class:`~surpyval.multistate._draws.Together`; where given).
+        self.together: Any = None
         self.breaks = np.asarray(breaks, dtype=float).ravel()
         self.tol = tol
         tm = pdata.tm
@@ -402,7 +406,7 @@ class ForwardPanelLikelihood:
     ) -> npt.NDArray:
         """``P(t_{j-1}, t_j)`` of the gaps from node ``gap_a`` to node
         ``gap_b``, the product of their steps, from products over blocks
-        of 2^l steps."""
+        of 2^l steps. (Each step can be a stack of matrices.)"""
         K = self.K
         table = [steps]
         for level in range(1, levels):
@@ -411,7 +415,7 @@ class ForwardPanelLikelihood:
             if prev.shape[0] <= half:
                 break
             table.append(prev[:-half] @ prev[half:])
-        P = np.broadcast_to(np.eye(K), (gap_a.size, K, K)).copy()
+        P = np.broadcast_to(np.eye(K), (gap_a.size, *steps.shape[1:])).copy()
         pos = gap_a.copy()
         rem = gap_b - gap_a
         for level in range(len(table) - 1, -1, -1):
@@ -574,6 +578,113 @@ class ForwardPanelLikelihood:
                 return np.inf
             total += float(np.sum(terms))
         return -total
+
+    def size(self) -> int:
+        """The numbers in the matrices of its steps and gaps."""
+        nodes = sum(grid.size for grid in self.grids)
+        return int(self.K**2 * (nodes + self.gap_row.size))
+
+    def neg_ll_of(self, many: list) -> npt.NDArray:
+        """:meth:`neg_ll` for each draw's models in ``many``, all on the
+        grids of this and in one go, to rounding. ``nan`` for one of which a
+        hazard is not a number, or a parameter not of an ordinary size
+        (``Together.far``): it is to be asked alone, which has what is lost
+        of a law that runs off, or refuses it."""
+        together = [
+            self.together(many, p) if grid.size else None
+            for p, grid in enumerate(self.grids)
+        ]
+        far = np.any([t.far for t in together if t is not None], axis=0)
+        if np.any(far):
+            out = np.full(len(many), np.nan)
+            near = np.flatnonzero(~far)
+            if near.size:
+                out[near] = self.neg_ll_of([many[d] for d in near])
+            return out
+        pdata, K, draws = self.pdata, self.K, len(many)
+        M = np.zeros((self.gap_row.size, draws, K, K))
+        lost = np.zeros(draws, dtype=bool)
+        for p, nodes in enumerate(self.grids):
+            g = np.flatnonzero(self.gap_pattern == p)
+            if g.size:
+                M[g] = self._gap_matrices_of(together[p], draws, g, lost)
+        alpha = np.repeat(
+            pdata.obs[self.first].astype(float)[:, None, :], draws, axis=1
+        )
+        total = np.zeros(draws)
+        for j in range(1, int(self.gap_ordinal.max(initial=0)) + 1):
+            g = np.flatnonzero(self.gap_ordinal == j)
+            u = self.gap_unit[g]
+            new = np.einsum("udk,udkl->udl", alpha[u], M[g])
+            sc = new.sum(axis=2)
+            # (one with a chance of 0 stays at a likelihood of 0)
+            total[~np.all((sc > 0) & np.isfinite(sc), axis=0)] = -np.inf
+            total += np.sum(np.log(sc), axis=0)
+            alpha[u] = new / sc[:, :, None]
+        # (a likelihood of 0 is that, whatever came after it)
+        total[np.isnan(total)] = -np.inf
+        return np.where(lost, np.nan, -total)
+
+    def _gap_matrices_of(
+        self,
+        hazards: Any,
+        draws: int,
+        g: npt.NDArray,
+        lost: npt.NDArray,
+    ) -> npt.NDArray:
+        """:meth:`_gap_matrices` of the gaps ``g`` for each draw, ``(gaps,
+        draws, K, K)``; the draws without a hazard are marked in ``lost``."""
+        from surpyval.multistate import _forward
+
+        pdata, K, H_ = self.pdata, self.K, self.frm.size
+        p = int(self.gap_pattern[g[0]])
+        nodes = self.grids[p]
+        gap_a, gap_b = self.gap_a[g], self.gap_b[g]
+        H = hazards(nodes, False)
+        c1, c2 = _forward.gauss_points(nodes[:-1], nodes[1:])
+        rate = hazards(np.concatenate([c1, c2, nodes[gap_b]]), True)
+        m = c1.size
+        lost |= np.isnan(H).any(axis=(1, 2)) | np.isnan(rate).any(axis=(1, 2))
+        steps = np.zeros((0, draws, K, K))
+        if m:
+            steps = np.moveaxis(
+                _forward._step_values(
+                    np.tile(np.diff(nodes), draws),
+                    rate[:, :m].reshape(-1, H_),
+                    rate[:, m : 2 * m].reshape(-1, H_),
+                    H[:, :-1].reshape(-1, H_),
+                    H[:, 1:].reshape(-1, H_),
+                    self.frm,
+                    self.to,
+                    K,
+                    fitting=True,
+                ).reshape(draws, m, K, K),
+                1,
+                0,
+            )
+        P = self._gap_products(steps, gap_a, gap_b, self.levels[p])
+        rows = self.gap_row[g]
+        kind = pdata.kind[rows]
+        obs = pdata.obs[rows].astype(float)[:, None, None, :]
+        M = P * obs
+        timed = np.flatnonzero(kind != _PANEL)
+        if timed.size:
+            Q = np.zeros((timed.size, draws, K, K))
+            Q[:, :, self.frm, self.to] = np.moveaxis(
+                rate[:, 2 * m :][:, timed], 1, 0
+            )
+            en = kind[timed] == _ENTRY
+            M[timed[en]] = (P[timed[en]] @ Q[en]) * obs[timed[en]]
+            ex = timed[~en]
+            if ex.size:
+                dH = np.moveaxis(H[:, gap_b[ex]] - H[:, gap_a[ex]], 1, 0)
+                out = np.zeros((ex.size, draws, K))
+                for h, a in enumerate(self.frm):
+                    out[:, :, a] += dH[:, :, h]
+                M[ex] = (
+                    np.exp(-out)[..., None] * (Q[~en] + np.eye(K)) * obs[ex]
+                )
+        return M
 
     def unit_log_lik(self, models: list) -> npt.NDArray:
         """The log-likelihood of each distinct unit's visits (every unit

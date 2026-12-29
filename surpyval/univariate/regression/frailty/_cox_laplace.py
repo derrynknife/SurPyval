@@ -69,12 +69,12 @@ eliminated by its Schur complement.
 import warnings
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd import elementwise_grad, grad, jacobian
 from scipy.optimize import minimize_scalar
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
@@ -516,6 +516,7 @@ def laplace_cox_frailty(
     # The negative marginal log-likelihood at a theta, beta and the
     # frailties profiled out (EM), for the likelihood-ratio bound on theta
     # (not saved, nor pickled)
+    em.let_go()
     model._theta_profile = lambda t: (
         em.profile(np.log(t)) if t > 0 else -no_frailty
     )

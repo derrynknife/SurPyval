@@ -19,9 +19,14 @@ the variants that carry non-finite values) through
 method of the restored model with the original's.
 """
 
+import contextlib
 import copy
+import dataclasses
+import functools
+import hashlib
 import inspect
 import json
+import pickle
 import re
 import warnings
 from pathlib import Path
@@ -76,6 +81,7 @@ from surpyval.serialisation import (
     encode_non_finite,
     required_schema,
 )
+from surpyval.tests._shared_fits import once
 from surpyval.tests.conformance.registry_fixtures import (
     ms_count_data,
     ms_data,
@@ -1220,6 +1226,10 @@ def _exact_key(value):
 
 
 _RANKINGS: dict = {}
+#: The distributions ranked, but for the case ``parametric``, which ranks all
+#: (``_each_ranking_once``).
+_A_FEW = ("Exponential", "Weibull", "LogNormal")
+_RANKED: "dict[str, tuple | None]" = {"include": _A_FEW}
 
 
 @pytest.fixture(autouse=True, scope="module")
@@ -1239,20 +1249,122 @@ def _each_ranking_once():
     restored model whose data differ in any bit misses and is ranked
     afresh, and ``_same`` compares the two reports whole (their
     ``to_dict()``), so a lost or altered value shows in ``diagnose``
-    too. Each caller gets its own copy."""
+    too. Each caller gets its own copy.
+
+    Which distributions are ranked says nothing of the model that was
+    stored, so one case ranks them all, and the others a few (``_RANKED``),
+    each fitted to the case's own data: all of them took most of a minute
+    for the truncated case."""
     real = surpyval.fit_best
 
     def fit_best(*args, **kwargs):
         key = (
             tuple(_exact_key(a) for a in args),
             tuple(sorted((k, _exact_key(v)) for k, v in kwargs.items())),
+            _RANKED["include"],
         )
         if key not in _RANKINGS:
-            _RANKINGS[key] = real(*args, **kwargs)
+            _RANKINGS[key] = real(*args, **{**_RANKED, **kwargs})
         return copy.deepcopy(_RANKINGS[key])
 
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(surpyval, "fit_best", fit_best)
+        yield
+
+
+class _Refits:
+    """The refits of a method that makes hundreds
+    (``_refits_by_what_they_are_given``): the first of a call is made, and
+    stands for the others, whose arguments are kept."""
+
+    def __init__(self):
+        self.given = None
+        self.first = None
+        self.in_a_method = False
+        self.all_made = False
+
+    @contextlib.contextmanager
+    def of_a_call(self):
+        """Within it, a list of what each refit is given."""
+        self.given, self.first = [], None
+        try:
+            yield self.given
+        finally:
+            self.given = None
+
+    def by(self, method):
+        @functools.wraps(method)
+        def called(*args, **kwargs):
+            before, self.in_a_method = self.in_a_method, True
+            try:
+                return method(*args, **kwargs)
+            finally:
+                self.in_a_method = before
+
+        return called
+
+    def of(self, fit):
+        @functools.wraps(fit)
+        def refit(*args, **kwargs):
+            if self.given is None or not self.in_a_method:
+                return fit(*args, **kwargs)
+            given = pickle.dumps((args, sorted(kwargs.items())))
+            self.given.append(hashlib.sha256(given).hexdigest())
+            if self.first is None or self.all_made:
+                self.in_a_method = False
+                try:
+                    self.first = fit(*args, **kwargs)
+                finally:
+                    self.in_a_method = True
+            return copy.copy(self.first)
+
+        return refit
+
+
+_REFITS = _Refits()
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _refits_by_what_they_are_given():
+    """A restored model is asked for its bounds, its coverage check and its
+    tests by simulation as the original is, at one seed. That each of their
+    refits is the original's too needs no second search, nor a first: the
+    samples, the options and the start that each is given say so, bit for
+    bit, and ``_call`` gives them with the answer. One refit a call is made,
+    but for the case ``parametric``, which makes them all, of each kind
+    (``test_json_round_trip_reproduces_every_public_method``).
+    (1,000 of the offset Weibull's ``coverage_check`` were made three times
+    over, 999 of the renewal regression's ``cramer_von_mises`` twice.)
+
+    The expected counts that a Bayesian renewal model's ``mcf`` averages are
+    likewise computed once per exact set of arguments (``once``)."""
+    from surpyval.diagnostics import univariate
+    from surpyval.recurrent import ProportionalIntensityARA, diagnostics
+    from surpyval.recurrent.renewal import _posterior_counts
+    from surpyval.univariate import _refit_bounds
+    from surpyval.univariate.parametric import _bootstrap, _coverage_check
+    from surpyval.univariate.parametric.optimised_fit import OptimisedFitMixin
+
+    makers = (
+        (_coverage_check, "_replicate"),
+        (_refit_bounds, "bootstrap_draws"),
+        (_bootstrap, "bootstrap_draws"),
+        (_bootstrap, "kept_jackknife_fits"),
+        (diagnostics, "_cvm_pvalue"),
+        (univariate, "bootstrap"),
+    )
+    fits = (
+        (OptimisedFitMixin, "fit"),
+        (type(surpyval.CoxFrailty), "fit"),
+        (ProportionalIntensityARA, "_fit_from_recurrent_data"),
+    )
+    with pytest.MonkeyPatch.context() as mp:
+        for owner, name in makers:
+            mp.setattr(owner, name, _REFITS.by(getattr(owner, name)))
+        for owner, name in fits:
+            mp.setattr(owner, name, _REFITS.of(getattr(owner, name)))
+        count_at = _posterior_counts.count_at
+        mp.setattr(_posterior_counts, "count_at", once(count_at))
         yield
 
 
@@ -1493,7 +1605,14 @@ def _same(a, b):
         # diagnose(): the whole report (its rows, advice and notes), not
         # only that one came back
         return _same(a.to_dict(), b.to_dict())
-    # other objects (fitted sub-models, result records): same type
+    record = dataclasses.is_dataclass(a) and type(b) is type(a)
+    if record and type(a).__name__ != "MaximumCheck":
+        # a result record: every field, but how long it took. (A maximum
+        # check says of a model saved without its data that it cannot tell
+        # all that it could with them.)
+        fields = [f.name for f in dataclasses.fields(a) if f.name != "seconds"]
+        return all(_same(getattr(a, k), getattr(b, k)) for k in fields)
+    # other objects (fitted sub-models, other result records): same type
     return type(a) is type(b)
 
 
@@ -1512,6 +1631,8 @@ def _public_methods(model):
 
 
 def _call(method, args):
+    """The method's answer, and what each of its refits was given
+    (``_Refits``)."""
     # (a fifth of the default refits: both models' bounds are compared to
     # rounding, however few they rest on)
     n_boot = inspect.signature(method).parameters.get("n_boot")
@@ -1519,7 +1640,9 @@ def _call(method, args):
     np.random.seed(0)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return method(*args, **({"n_boot": 200} if fewer else {}))
+        with _REFITS.of_a_call() as given:
+            answer = method(*args, **({"n_boot": 200} if fewer else {}))
+    return answer, given
 
 
 def _compare_every_method(model, restored, expected=None, strict=False):
@@ -1571,7 +1694,21 @@ _EVERY_METHOD_WITH_DATA = (
 
 
 @pytest.mark.parametrize("name", CASES)
-def test_json_round_trip_reproduces_every_public_method(name, models):
+def test_json_round_trip_reproduces_every_public_method(
+    name, models, monkeypatch
+):
+    in_full = name == "parametric"
+    if in_full:
+        # The case whose refits are all made, and whose ranking is of every
+        # distribution: a coverage check and a goodness-of-fit test by
+        # simulation among its methods, and the bootstrap's bounds below
+        monkeypatch.setitem(_RANKED, "include", None)
+        monkeypatch.setattr(_REFITS, "all_made", True)
+        # (one by one, so that they can be counted: a Weibull's are worked
+        # out together, which ``test_bootstrap_together`` holds to these)
+        from surpyval.univariate.parametric import _bootstrap
+
+        monkeypatch.setattr(_bootstrap, "_solved_together", lambda *_: None)
     model = models[name]
     expected = {}
     if name in _EVERY_METHOD_WITH_DATA:
@@ -1594,6 +1731,16 @@ def test_json_round_trip_reproduces_every_public_method(name, models):
         # ``diagnose`` included, on another xdist worker.)
         strict = kind == "with_data" and name in _EVERY_METHOD_WITH_DATA
         assert _compare_every_method(model, restored, expected, strict) > 0
+        if in_full and strict:
+            for seed, method in enumerate(("bootstrap", "bca")):
+                # (a seed each: a model keeps the refits of one it has drawn)
+                kwargs = dict(method=method, n_boot=200, random_state=seed)
+                got, want = (
+                    _call(functools.partial(m.cb, _T, **kwargs), ())
+                    for m in (restored, model)
+                )
+                assert len(want[1]) >= 200, method
+                assert _same(want, got), method
 
 
 # -- old dictionaries (NaN/Infinity literals) still load ----------------------

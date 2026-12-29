@@ -8,6 +8,7 @@ from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from . import _royston_bounds
 from ._maximum_exists import failure_ranges, range_in_words
 from ._residual_means import ResidualMeansMixin
+from ._royston_life import life_left
 
 """
 Royston-Parmar flexible parametric survival models.
@@ -53,12 +54,12 @@ from contextvars import ContextVar
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as anp
 import numpy as np
 from autograd.tracer import getval
 from scipy.optimize import minimize
 from scipy.special import ndtri as _ndtri
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.serialisation import (
     ARRAY,
     INT,
@@ -770,6 +771,9 @@ class RoystonParmarModel(
         if tau is not None:
             t = self._rmst_horizons(tau, "mean")
             return float(self._rmst_values(t)[0])
+        settled = life_left(self.params, self.knots, self.scale, 0.0)
+        if settled is not None:
+            return settled
         return integrate_life(self.sf, 0.0, self.Hf)
 
     @keeps_query_shape
@@ -801,6 +805,9 @@ class RoystonParmarModel(
             return np.where(t <= 0.0, 0.0, out)
 
         def left(age: float) -> float:
+            settled = life_left(self.params, self.knots, self.scale, age)
+            if settled is not None:
+                return settled
             here = float(log_sf(np.array([age]))[0])
             if not np.isfinite(here):
                 return np.nan

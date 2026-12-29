@@ -159,8 +159,10 @@ names the covariate and what to do (`CoxPH.fit(..., firth=True)`,
 `penalizer=0.1`, `fit_bayes`). Mixture, degradation and most copula fits, and
 any fit that cannot tell beforehand, instead warn "No finite maximum: ..." and
 return what they reached; treat the reported values as meaningless and follow
-the advice in the warning (the Beta4 recommends `how="MPS"`). **0.22:** the Uniform's MLE refuses censored
-data; use `how="MPS"`, `"MPP"` or `"MSE"` for it.
+the advice in the warning (the Beta4 recommends `how="MPS"`). A Uniform with censored
+rows is solved for exactly (`optimizer` is `"direct"`), but has its estimates
+alone: every bound and standard error is refused (before 0.37 such data were
+refused).
 
 ### DataFrame entry
 Most fitters also offer `fit_from_df(df, ...)`. Every DataFrame entry point

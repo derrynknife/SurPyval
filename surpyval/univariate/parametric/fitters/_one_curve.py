@@ -53,6 +53,7 @@ from surpyval.univariate.parametric.fitters import (
     _logistic_peaks,
 )
 from surpyval.univariate.parametric.fitters._truncated_maximum import (
+    _FAR_OFF,
     Rows,
     Spans,
     _member_terms,
@@ -132,9 +133,10 @@ class Top(NamedTuple):
     log_likelihood: float
 
 
-def curve_of(dist: Any, data: Any) -> "Curve | None":
+def curve_of(dist: Any, data: Any, far: float = _FAR_OFF) -> "Curve | None":
     """The curve of ``dist`` on truncated ``data``, or ``None`` where the
-    family is not one of those here or the rows say nothing of ``b``."""
+    family is not one of those here or the rows say nothing of ``b``. (``far``
+    is that of ``_truncated_maximum._scaled``.)"""
     name = type(dist).__name__
     if not is_own(dist) or name not in FAMILIES:
         return None
@@ -149,13 +151,13 @@ def curve_of(dist: Any, data: Any) -> "Curve | None":
         rows = rows._replace(
             tl=np.maximum(rows.tl, 0.0), start=np.maximum(rows.start, 0.0)
         )
-    return curve_from(name, rows)
+    return curve_from(name, rows, far)
 
 
-def curve_from(name: str, rows: Rows) -> "Curve | None":
+def curve_from(name: str, rows: Rows, far: float = _FAR_OFF) -> "Curve | None":
     """The curve of the family ``name`` for ``rows``, in their order;
     ``None`` where every age is the same."""
-    scaled, spans, middle, wide, density = _scaled(rows, FAMILIES[name])
+    scaled, spans, middle, wide, density = _scaled(rows, FAMILIES[name], far)
     if not wide > 0:
         return None
     opens, start, end, closes = scaled.tl, scaled.start, scaled.end, scaled.tr

@@ -616,6 +616,31 @@ def test_compare_to_on_a_tiny_failure_probability():
     assert r.probability == pytest.approx(want, rel=1e-6)
 
 
+@pytest.mark.parametrize("name", ["grid-Weibull", "grid-lfp", "draws-Normal"])
+def test_only_the_smaller_of_the_two_is_summed(name, monkeypatch):
+    """``sf`` is one minus ``ff`` where that is the smaller, and its own sum
+    is not made there: the pair is to the last digit what both sums give."""
+    model = model_of(name)
+    p = np.array([1e-9, 0.01, 0.2, 0.45, 0.4899, 0.4901, 0.5, 0.52, 0.7])
+    x = np.r_[-1.0, model.qf(p)]
+    F = np.clip(model._expect("ff", x), 0.0, 1.0)
+    S = np.clip(model._expect("sf", x), 0.0, 1.0)
+    asked, expect = [], type(model)._expect
+
+    def watched(self, fname, x):
+        asked.append((fname, np.size(x)))
+        return expect(self, fname, x)
+
+    monkeypatch.setattr(type(model), "_expect", watched)
+    ff, sf = model._probabilities(x)
+    np.testing.assert_array_equal(ff, np.where(F <= S, F, 1.0 - S))
+    np.testing.assert_array_equal(sf, np.where(F <= S, 1.0 - F, S))
+    assert asked == [("ff", 10), ("sf", int(np.sum(F >= 0.49)))]
+    asked.clear()
+    model._probabilities(x[:3])
+    assert asked == [("ff", 3)]
+
+
 # ---------------------------------------------------------------------------
 # qf in both tails
 # ---------------------------------------------------------------------------
@@ -776,6 +801,10 @@ def test_bracketed_ks_with_ties_jumps_and_infinite_lives():
         want = ks_distance(draws, shifted)
         assert want > KS_BAND_20000
         assert ks_distance_bracketed(draws, shifted) == want
+        # (beyond a band it is the same; within one, it is not above it)
+        got = ks_distance_bracketed(draws, shifted, band=KS_BAND_20000)
+        assert got == want
+        assert ks_distance_bracketed(draws, shifted, band=want) <= want
 
 
 def test_bracketed_ks_refuses_a_curve_that_falls():
@@ -798,7 +827,7 @@ def test_random_follows_the_predictive(name):
     draws = model.random(N_DRAWS, random_state=SEED)
     assert draws.shape == (N_DRAWS,)
     assert not np.isnan(draws).any()
-    d = ks_distance_bracketed(draws, model.ff)
+    d = ks_distance_bracketed(draws, model.ff, band=KS_BAND_20000)
     assert d <= KS_BAND_20000, (
         f"{name}: largest gap {d:.4f} between the {N_DRAWS} draws' ECDF "
         f"and ff is beyond the KS 0.1% band {KS_BAND_20000:.4f}"

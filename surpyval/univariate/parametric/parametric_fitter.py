@@ -6,11 +6,12 @@ import types
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as np
+import autograd.numpy as autograd_numpy
 import numpy as onp
 import numpy.typing as npt
 from autograd.numpy.numpy_boxes import ArrayBox
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.utils.aliases import is_own
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
@@ -176,7 +177,8 @@ def _plain_numpy_clone(fn: Callable[..., Any]) -> Callable[..., Any]:
     are read once, when the clone is made."""
     names = {}
     for key, value in fn.__globals__.items():
-        names[key] = _UNTRACED_NP if value is np else _unwrapped(value)
+        ours = value is np or value is autograd_numpy
+        names[key] = _UNTRACED_NP if ours else _unwrapped(value)
     clone = types.FunctionType(
         fn.__code__, names, fn.__name__, fn.__defaults__, fn.__closure__
     )
@@ -184,9 +186,32 @@ def _plain_numpy_clone(fn: Callable[..., Any]) -> Callable[..., Any]:
     return clone
 
 
+def untraced(
+    fn: Callable[..., Any], made: dict[int, Any] | None = None
+) -> Callable[..., Any]:
+    """The formula ``fn`` as it runs on inputs that autograd is not
+    tracing (:func:`_plain_numpy_clone`), with the package's helpers it
+    calls taken so too: each is the same code with autograd's primitives
+    unwrapped, so the values are the same to the bit. ``made`` holds those
+    done, by the function."""
+    made = {} if made is None else made
+    if id(fn) not in made:
+        made[id(fn)] = clone = _plain_numpy_clone(fn)
+        names = clone.__globals__
+        for key in fn.__code__.co_names:
+            helper = names.get(key)
+            if (
+                isinstance(helper, types.FunctionType)
+                and helper.__module__.startswith("surpyval.")
+                and helper.__closure__ is None
+            ):
+                names[key] = untraced(helper, made)
+    return made[id(fn)]
+
+
 def _untraced_plain(fn: Callable[..., Any]) -> Callable[..., Any]:
     """Wrap a distribution formula ``fn(self, x, *params)`` so that it
-    runs on plain numpy (:func:`_plain_numpy_clone`) unless one of its
+    runs on plain numpy (:func:`untraced`) unless one of its
     arguments is an autograd box: a fit's parameters while it is being
     differentiated, or ``x`` for the derivatives in ``x``
     (CustomDistribution). Only surpyval's own formulas are wrapped; the
@@ -201,7 +226,7 @@ def _untraced_plain(fn: Callable[..., Any]) -> Callable[..., Any]:
         ):
             return fn(self, x, *params)
         if not plain:
-            plain.append(_plain_numpy_clone(fn))
+            plain.append(untraced(fn))
         return plain[0](self, x, *params)
 
     dispatch._untraced_plain = True  # type: ignore[attr-defined]
@@ -1633,7 +1658,15 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
     ) -> Any:
         """:meth:`_log_likelihood` with the rows that their windows' ``ways``
         take given those windows."""
+        from ._far_windows import ll_far_out
+        from .fitters.concave import family_of
+
         *own, gamma, _, _ = params
+        ll: Any = None
+        counts = (data.n_o, data.n_r, data.n_l, data.n_i)
+        if not any(isinstance(v, ArrayBox) for v in (*params, *counts)):
+            # (no slope is asked for, in the counts neither)
+            ll = ll_far_out(data, ways, family_of(self), tuple(own), gamma, hr)
 
         def log_sf(x: Any, of: npt.NDArray) -> Any:
             return hr * self.log_sf(x - gamma, *own)
@@ -1654,8 +1687,9 @@ class ParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         start = (
             start + float(unboxed(gamma)) if np.isfinite(start) else -np.inf
         )
-        life = Life(log_df, log_sf, log_ff, hf)
-        ll = ll_given_windows(data, ways, life, start)
+        if ll is None:
+            life = Life(log_df, log_sf, log_ff, hf)
+            ll = ll_given_windows(data, ways, life, start)
         rest: Any = without(data, ways)
         if not len(rest.truncated_mask):
             return ll

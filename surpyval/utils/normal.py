@@ -35,13 +35,17 @@ np.float64(13.919927969080108)
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 from autograd.extend import defjvp, defvjp, primitive
 from scipy import special
 
+import surpyval.utils.boxed_numpy as np
+
 # scipy.stats' constants, so that the density is the same to the last bit
 _NORM_PDF_C = float(np.sqrt(2 * np.pi))
+_ROOT_2 = float(np.sqrt(2.0))
+#: Two places closer than this are told apart by a slope (`log_ndtr_apart`)
+_CLOSE = 1e-3
 _NORM_PDF_LOGC = float(np.log(_NORM_PDF_C))
 
 
@@ -106,6 +110,45 @@ def ratio_raw(z: Any) -> Any:
 def gap_raw(z: Any) -> Any:
     """``z + r``: ``-r'/r``, about ``-1 / z`` far below 0."""
     return _by_tail(z, lambda z: z + _ratio_near(z), lambda t: _tail(t)[0])
+
+
+def _gap_far_out(z: Any) -> Any:
+    """:func:`gap_raw`, by the first terms of its series below -100, where
+    the next is less than a double's last place."""
+    if not onp.all(z < -100.0):
+        return gap_raw(z)
+    x2 = 1.0 / (z * z)
+    series = 1.0 - x2 * (2.0 - x2 * (10.0 - x2 * (74.0 - x2 * 706.0)))
+    return -series / z
+
+
+def log_ratio(z: Any) -> Any:
+    """The log of :func:`ratio_raw`, for a ``z`` of -1e300 too."""
+    return 0.5 * onp.log(2.0 / onp.pi) - onp.log(special.erfcx(-z / _ROOT_2))
+
+
+def log_ndtr_apart(z: Any, by: Any) -> Any:
+    """``log Phi(z) - log Phi(z - by)``, for places far below 0, where the two
+    logs are huge and their difference has few digits left: ``Phi(z)`` is
+    ``exp(-z^2 / 2) erfcx(-z / sqrt 2) / 2``, and the two squares are taken as
+    a product.
+
+    Examples
+    --------
+    >>> from surpyval.utils.normal import log_ndtr_apart
+    >>> round(float(log_ndtr_apart(-1e6, 1e-3)), 9)
+    1000.0000005
+    """
+    other = z - by
+    with onp.errstate(all="ignore"):
+        over = special.erfcx(-z / _ROOT_2) / special.erfcx(-other / _ROOT_2)
+        rest = onp.log(over)
+        close = onp.abs(by) < _CLOSE
+        if close.any():
+            # (the ratio is 1 but for its rounding: by the slope of its log)
+            middle = onp.where(close, z - 0.5 * by, -1e3)
+            rest = onp.where(close, by * _gap_far_out(middle), rest)
+        return rest - 0.5 * by * (z + other)
 
 
 def _gap_slope_raw(z: Any) -> Any:

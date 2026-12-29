@@ -37,6 +37,7 @@ from surpyval.univariate.parametric._maximum_exists import (
     LimitLaw,
     range_in_words,
     rounding_share,
+    same_age,
     spread_of_any_share,
     spread_parameter,
 )
@@ -131,21 +132,17 @@ def _every_row(
 def _same_ages(rows: Rows, rounding: float) -> Rows:
     """``rows`` with the latest start and the earliest end made the same age
     where they differ by rounding alone, as data without windows are read
-    (``_maximum_exists.meeting_time``): bin edges worked out as a width times
-    a count differ in the last digit, and then only seem to rule out a law
-    with every failure there. By how much is a share ``rounding`` of the ages,
-    less for a family placed freely along them than for one on their log
-    (``_maximum_exists.rounding_share``): in nanoseconds since 1970, a
-    millisecond is 6e-13 of an age."""
+    (``_maximum_exists.meeting_time``): bin edges worked out as a width times a
+    count differ in the last digit, and then only seem to rule out a law with
+    every failure there. By how much is a share ``rounding`` of the ages
+    (``_maximum_exists.same_age``), less for a family placed freely along them
+    than for one on their log (``_maximum_exists.rounding_share``): in
+    nanoseconds since 1970, a millisecond is 6e-13 of an age."""
     latest, earliest = _shared_age(rows)
     if not (np.isfinite(earliest) and earliest < latest < np.inf):
         return rows
-    meet = (rows.end == earliest) | (rows.start == latest)
-    allowed = rounding * max(abs(earliest), abs(latest))
-    width = float(np.min((rows.end - rows.start)[meet]))
-    if np.isfinite(width):
-        allowed = max(allowed, SAME_AGE * width)
-    if latest - earliest > allowed:
+    ages = np.concatenate(rows[:4])
+    if not same_age(latest, earliest, ages, rounding):
         return rows
     near = (rows.start > earliest) & (rows.start <= latest)
     start = np.where(near, earliest, rows.start)
@@ -291,14 +288,35 @@ class _Scaled(NamedTuple):
     density: float
 
 
-def _scaled(rows: Rows, logs: bool) -> _Scaled:
+#: How many times the ages an end is that is far beyond them: for a search,
+#: and for a proof, which reads every end and loses only the digits of the
+#: ages beside it (at 1e9 seven of sixteen are left)
+_FAR_OFF, FAR_FOR_A_PROOF = 1e4, 1e9
+
+
+def _in_sight(ends: list, far: float) -> npt.NDArray:
+    """The finite ones of the rows' ends (start, end, and those of the
+    window), without those that are far beyond every row's nearer end, as
+    1e18 written for no end: measured from the middle between them the ages
+    2 and 5 have no digits left (#2515)."""
+    seen = np.concatenate([v[np.isfinite(v)] for v in ends])
+    near = np.fmin(
+        *(np.where(np.isfinite(v), np.abs(v), np.inf) for v in ends[:2])
+    )
+    size = float(np.max(near[np.isfinite(near)], initial=0.0))
+    close = seen[np.abs(seen) <= far * size]
+    return close if len(close) and np.ptp(close) > 0 else seen
+
+
+def _scaled(rows: Rows, logs: bool, far: float = _FAR_OFF) -> _Scaled:
     """``rows`` on the scale of a family, on the logs of the ages with
-    ``logs``."""
+    ``logs``; ends more than ``far`` times the ages away are no part of the
+    scale."""
     ends = list(rows[:4])
     with np.errstate(divide="ignore", invalid="ignore"):
         if logs:
             ends = [np.where(np.isinf(v), v, np.log(v)) for v in ends]
-        seen = np.concatenate([v[np.isfinite(v)] for v in ends])
+        seen = _in_sight(ends, far)
         middle = float(np.min(seen)) / 2.0 + float(np.max(seen)) / 2.0
         wide = float(np.ptp(seen))
         unit = wide or 1.0

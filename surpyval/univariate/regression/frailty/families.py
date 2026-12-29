@@ -33,16 +33,18 @@ transform of the frailty, which is the marginal survival
   (:func:`positive_stable_log_integral`).
 """
 
+from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd.scipy.special import logsumexp as _ad_logsumexp
 from autograd.tracer import Box, getval
 from scipy.integrate import quad
-from scipy.special import exp1, gammaln, roots_hermite, wrightomega
+from scipy.special import exp1, gammaln, logsumexp, roots_hermite, wrightomega
 
+import surpyval.utils.boxed_numpy as anp
+from surpyval._bootstrap import keep_last
 from surpyval.utils.validation import check_option
 
 FAMILIES = ("gamma", "lognormal", "inverse_gaussian", "positive_stable")
@@ -323,6 +325,55 @@ def whole_counts(D: npt.ArrayLike, family: str) -> npt.NDArray:
     return whole
 
 
+def _traced(*values: Any) -> bool:
+    """Whether autograd traces one of ``values``: where not, its functions
+    are numpy's and scipy's own, asked with more ado."""
+    return any(isinstance(v, Box) for v in values)
+
+
+#: What the integrals below work out of the groups' events (and, for the
+#: positive stable, ``theta``) alone, which a fit asks for at every step: the
+#: last ``_KEPT_MOST`` tables of at most ``_KEPT_BYTES`` each, 4 MB in all.
+_KEPT: dict[tuple, Any] = {}
+_KEPT_MOST, _KEPT_BYTES = 16, 2**18
+
+
+def _kept(key: tuple, size: int, work: Callable[[], Any]) -> Any:
+    """``work()``, a tuple of arrays of ``size`` numbers in all or less, from
+    ``_KEPT`` where it is there under ``key``, which names all that it
+    depends on. The arrays cannot be written to."""
+    found = _KEPT.get(key)
+    if found is None:
+        found = work()
+        for table in found:
+            table.flags.writeable = False
+        if 8 * size <= _KEPT_BYTES:
+            keep_last(_KEPT, key, found, _KEPT_MOST)
+    return found
+
+
+def _inverse_gaussian_terms(
+    D: npt.NDArray,
+) -> "tuple[npt.NDArray, npt.NDArray] | tuple[()]":
+    """What :func:`inverse_gaussian_log_integral` works out of the groups'
+    events ``D`` alone: ``k`` and the logs of the sum's coefficients, or
+    nothing where the sum is 1."""
+    Di = whole_counts(D, "inverse_gaussian")
+    top = int(np.max(Di, initial=0))
+    if top <= 1:
+        return ()
+    k = np.arange(top, dtype=float)
+    with np.errstate(invalid="ignore"):
+        log_c = (
+            gammaln(Di[..., None] + k)
+            - gammaln(k + 1.0)
+            - gammaln(np.maximum(Di[..., None] - k, 1.0))
+        )
+    log_c = np.where(k < Di[..., None], log_c, -np.inf)
+    log_c[..., 0] = 0.0
+    return k, log_c
+
+
 def inverse_gaussian_log_integral(D: npt.ArrayLike, H: Any, theta: Any) -> Any:
     """
     ``log I(D, H)`` for the inverse Gaussian frailty of mean 1 and variance
@@ -363,25 +414,24 @@ def inverse_gaussian_log_integral(D: npt.ArrayLike, H: Any, theta: Any) -> Any:
     H = H + 0.0 * D
     if not float(getval(theta)) > 0:
         return -1.0 * H
-    Di = whole_counts(D, "inverse_gaussian")
+    most = float(np.max(D, initial=0.0))
+    of_counts = _kept(
+        ("inverse_gaussian", shape, D.tobytes()),
+        # (the events, the key, the coefficients and ``k``; more where the
+        # events are no numbers, which is refused)
+        int(D.size * (most + 2.0) + most) if most < 1e9 else 2**60,
+        lambda: _inverse_gaussian_terms(D),
+    )
+    xp, total = (anp, _ad_logsumexp) if _traced(H, theta) else (np, logsumexp)
     two_theta_h = 2.0 * theta * H
-    q = anp.sqrt(1.0 + two_theta_h)
-    value = -2.0 * H / (1.0 + q) - 0.5 * D * anp.log1p(two_theta_h)
-    top = int(np.max(Di, initial=0))
-    if top <= 1:
+    q = xp.sqrt(1.0 + two_theta_h)
+    value = -2.0 * H / (1.0 + q) - 0.5 * D * xp.log1p(two_theta_h)
+    if not of_counts:
         return value
-    k = np.arange(top, dtype=float)
-    with np.errstate(invalid="ignore"):
-        log_c = (
-            gammaln(Di[..., None] + k)
-            - gammaln(k + 1.0)
-            - gammaln(np.maximum(Di[..., None] - k, 1.0))
-        )
-    log_c = np.where(k < Di[..., None], log_c, -np.inf)
-    log_c[..., 0] = 0.0
-    log_r = anp.log(theta) - anp.log(2.0 * q)
-    terms = log_c + k * anp.expand_dims(log_r, -1)
-    return value + _ad_logsumexp(terms, axis=-1)
+    k, log_c = of_counts
+    log_r = xp.log(theta) - xp.log(2.0 * q)
+    terms = log_c + k * xp.expand_dims(log_r, -1)
+    return value + total(terms, axis=-1)
 
 
 def _stable_coefficients(top: int, theta: Any) -> Any:
@@ -473,7 +523,14 @@ def positive_stable_log_integral(D: npt.ArrayLike, H: Any, theta: Any) -> Any:
     top = int(np.max(Di, initial=0))
     if top == 0:
         return value
-    table = _stable_coefficients(top, theta)
+    if _traced(theta):
+        table = _stable_coefficients(top, theta)
+    else:
+        (table,) = _kept(
+            ("positive_stable", top, float(theta)),
+            (top + 1) ** 2,
+            lambda: (np.asarray(_stable_coefficients(top, theta)),),
+        )
     j = np.arange(top + 1, dtype=float)
     terms = table[Di] + (j * alpha - anp.expand_dims(D, -1)) * anp.expand_dims(
         log_h, -1

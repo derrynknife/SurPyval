@@ -55,12 +55,10 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 from autograd import grad
-from autograd import numpy as anp
-from autograd import value_and_grad
-from scipy.optimize import minimize
 from scipy.special import ndtri
 from scipy.stats import chi2, norm
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.diagnostics.mixin import DiagnoseMixin
 from surpyval.serialisation import (
@@ -212,16 +210,13 @@ from ._no_maximum import WORDS, refuse_separated_cause
 from ._shared_frailty_bounds import SharedFrailtyLifeBoundsMixin
 from ._shared_frailty_engine import Curves, Given, Likelihood, Population
 
+#: The steps on the way to hazards without bound, in the log hazard: at
+#: the last the likelihood is its limit to the floats' accuracy.
+_RAISED = (1.0, 3.0, 8.0, 40.0)
+
 #: The frailty variances that a search for the likelihood's limit, of hazards
 #: without bound, starts from besides the fit's.
 _THETAS = (1.0, 0.05, 20.0)
-
-#: A deviance above that of any level that bounds are asked at, but for the
-#: highest: two searches for one above it that agree to a hundredth will do.
-_FAR_ABOVE = 8.0
-
-#: The most steps along a likelihood that is level but for the last digits
-_FLAT_STEPS = 100
 
 #: The most ways for the hazards of some groups to grow whose limits are
 #: searched for, for a bound at one row of covariates.
@@ -595,7 +590,6 @@ class CompetingRisksFrailty(
     _KEPT = (
         "_region",
         "_limit",
-        "_limit_place",
         "_limits_kept",
         "_ways_kept",
         "_refit_bounds",
@@ -1324,82 +1318,66 @@ class CompetingRisksFrailty(
         kept = self.__dict__.get("_limit")
         if kept is None:
             every = np.ones((len(lik.parts), lik.x.size))
-            kept, place = self._least_grown(every)
+            kept = self._least_grown(every) if lik.scaled else self._raised()
             self.__dict__["_limit"] = kept
-            self.__dict__["_limit_place"] = place
         return kept
 
+    def _on_search_scale(self) -> tuple[npt.NDArray, npt.NDArray]:
+        """Which of the fit's parameters are positive, and the fit with the
+        logs of these."""
+        positive = self._data("Likelihood-ratio").positive()
+        at = self.params[~np.isnan(self.params)]
+        return positive, np.where(positive, np.log(np.maximum(at, 1e-3)), at)
+
+    def _raised(self) -> float:
+        """The deviance of hazards raised by ``e^40``, from the fit by steps
+        (``_RAISED``), for the baselines that no parameter scales. (Not
+        looked for from other places: a lower one, of a larger family, says
+        less of the model.)"""
+        lik = self._data("Likelihood-ratio")
+        positive, u = self._on_search_scale()
+        with np.errstate(all="ignore"), ignoring_warnings():
+            for raised in _RAISED:
+                res = optimise_ph(
+                    lambda v, r=raised: lik.neg_ll(
+                        _natural(positive, v), AUTOGRAD_OPS, r
+                    ),
+                    u,
+                    quiet=True,
+                )
+                u = np.asarray(res.x, dtype=float)
+        assert self._neg_ll is not None
+        return 2 * (float(res.fun) - self._neg_ll)
+
     def _least_grown(
-        self,
-        rate: npt.NDArray,
-        left_out: npt.NDArray | None = None,
-        multiples: bool = False,
-    ) -> tuple[float, npt.NDArray]:
+        self, rate: npt.NDArray, left_out: npt.NDArray | None = None
+    ) -> float:
         """The least deviance of hazards that grow without bound, each
         cause's and row's at its ``rate``, without the groups ``left_out``
-        (``Likelihood.neg_ll_grown``), and where it is. With ``multiples`` it
-        is over every multiple of each cause's hazard, too, where the model
-        has not got these (``CausePart.scale``)."""
+        (``Likelihood.neg_ll_grown``)."""
         lik = self._data("Likelihood-ratio")
         none = np.zeros(lik.n_groups, dtype=bool)
         left_out = none if left_out is None else left_out
-        positive, more = lik.positive(), 0
-        at = self.params[~np.isnan(self.params)]
-        fit = np.where(positive, np.log(np.maximum(at, 1e-3)), at)
-        places: list[int | None] = [None] * len(lik.parts)
-        for k, part in enumerate(lik.parts):
-            if multiples and part.scale is None:
-                places[k] = lik.size + more
-                more += 1
+        positive, fit = self._on_search_scale()
 
         def neg_ll(u: Any) -> Any:
-            v, xp = _natural(positive, u[: lik.size]), AUTOGRAD_OPS.np
-            scales = xp.array([0.0 if at is None else u[at] for at in places])
-            return lik.neg_ll_grown(v, AUTOGRAD_OPS, rate, left_out, scales)
+            v = _natural(positive, u)
+            return lik.neg_ll_grown(v, AUTOGRAD_OPS, rate, left_out)
 
         assert self._neg_ll is not None
-        least, place = np.inf, fit
-        together = self.__dict__.get("_limit_place")
+        least = np.inf
         with np.errstate(all="ignore"), ignoring_warnings():
             # (theta is the last. Next to 0 the search can stay where it
             # starts, far above the least. Two that agree are enough)
-            starts = [
-                np.r_[fit[:-1], theta] for theta in (fit[-1], *np.log(_THETAS))
-            ]
-            if together is not None:
-                starts.insert(1, together)
-            if not lik.scaled:
-                # (its own hazards without bound can be the likeliest, at the
-                # ends of the parameters' space)
-                late = lik.x if lik.tl is None else lik.tl[lik.entry]
-                with_steep = self.params.copy()[~np.isnan(self.params)]
-                for part in lik.parts:
-                    own = part.steep(0.5 * float(late.min()))
-                    if own is not None:
-                        with_steep[part.base] = own
-                on_scale = np.where(
-                    positive, np.log(np.maximum(with_steep, 1e-3)), with_steep
-                )
-                starts.insert(0, np.r_[on_scale[:-1], 0.0])
-            for u in starts:
-                if not lik.scaled:
-                    # (a flat valley without an end: near enough is enough)
-                    res = minimize(
-                        value_and_grad(neg_ll),
-                        np.r_[u, np.zeros(more)],
-                        jac=True,
-                        method="BFGS",
-                        options={"maxiter": _FLAT_STEPS},
-                    )
-                else:
-                    res = optimise_ph(neg_ll, u, quiet=True)
-                agree = abs(res.fun - least)
+            for theta in (fit[-1], *np.log(_THETAS)):
+                u = np.r_[fit[:-1], theta]
+                res = optimise_ph(neg_ll, u, quiet=True)
+                agree = abs(res.fun - least) < 1e-6
                 if res.fun < least:
-                    least, place = float(res.fun), np.asarray(res.x)
-                above = 2 * (least - self._neg_ll)
-                if agree < (0.01 if above > _FAR_ABOVE else 1e-6):
+                    least = float(res.fun)
+                if agree:
                     break
-        return 2 * (least - self._neg_ll), place
+        return 2 * (least - self._neg_ll)
 
     def _ways(self) -> tuple[list[Growth], bool]:
         """``ways_to_grow``, kept."""
@@ -1411,22 +1389,20 @@ class CompetingRisksFrailty(
 
     def _limit_on(self, j: int, then: int | None = None) -> float:
         """The deviance that the hazards tend to on way ``j`` (:meth:`_ways`),
-        or on that and way ``then`` after it; of baselines that no parameter
-        scales that of a larger family, as :meth:`_limit_deviance`."""
+        or on that and way ``then`` after it."""
         kept = self.__dict__.setdefault("_limits_kept", {})
         if (j, then) not in kept:
             ways, _ = self._ways()
             way = ways[j] if then is None else ways[j].then(ways[then])
             rows = self._data("Likelihood-ratio").Z
-            kept[j, then], _ = self._least_grown(way.at(rows))
+            kept[j, then] = self._least_grown(way.at(rows))
         return kept[j, then]
 
     def _least_beside(self, j: int, z: npt.NDArray) -> float:
         """A bound below on the deviance of every way that has way ``j`` in
         it and hazards at the covariates ``z`` that grow: without the groups
         that have no failure, but for those whose units all have ``z``, where
-        the causes grow alike on every way: theirs grow by one factor.
-        Over every multiple of each cause's hazard."""
+        the causes grow alike on every way: theirs grow by one factor."""
         lik = self._data("Likelihood-ratio")
         left_out = lik.D == 0
         at_z = [way.at(z[None, :]) for way in self._ways()[0]]
@@ -1434,13 +1410,12 @@ class CompetingRisksFrailty(
             others = (lik.x > 0) & np.any(lik.Z != z, axis=1)
             left_out &= np.bincount(lik.inv, others, lik.n_groups) > 0
         rate = self._ways()[0][j].at(lik.Z)
-        alone = not np.any(left_out[lik.inv[(rate != 0).any(axis=0)]])
-        if alone and lik.scaled:
+        if not np.any(left_out[lik.inv[(rate != 0).any(axis=0)]]):
             return self._limit_on(j)
         kept = self.__dict__.setdefault("_limits_kept", {})
         key = (j, left_out.tobytes())
         if key not in kept:
-            kept[key], _ = self._least_grown(rate, left_out, True)
+            kept[key] = self._least_grown(rate, left_out)
         return kept[key]
 
     def _open_at(
@@ -1457,6 +1432,9 @@ class CompetingRisksFrailty(
         crit = chi2.ppf(1 - sides * alpha_ci, 1)
         if self._limit_deviance() <= crit:
             return _Open(~no, no, self._limit_deviance())
+        if not self._data("Likelihood-ratio").scaled:
+            # (the ways' limits would be a larger family's)
+            return _Open(no, no, np.inf)
         ways, every = self._ways()
         if not every:
             return _Open(no, ~no, np.nan)
@@ -1466,24 +1444,11 @@ class CompetingRisksFrailty(
         unsure = np.array([np.isnan(d) for d in found])[np.ravel(of)]
         return _Open(is_open, unsure, float(np.nanmin([*found, np.inf])))
 
-    def _is_own(self, way: Growth) -> bool:
-        """Whether the hazards that ``way`` has in the limit are the model's
-        own, not a larger family's: where a cause's baseline has no parameter
-        that scales it (``CausePart.scale``), its coefficients alone make its
-        hazards grow."""
-        at_0 = way.at(np.zeros((1, way.slope.shape[1])))[:, 0]
-        parts = self._data("Likelihood-ratio").parts
-        return all(
-            part.scale is not None or rate == 0
-            for part, rate in zip(parts, at_0)
-        )
-
     def _open_there(self, z: npt.NDArray, crit: float) -> float:
         """The deviance, no more than ``crit``, that hazards without bound
         tend to at the covariates ``z``, the first that is found; ``inf``
-        where there is none, and ``nan`` where that is not shown: a limit of
-        a larger family's hazards does not show it, nor is it looked for in
-        more than ``_MOST_LIMITS`` searches."""
+        where there is none, and ``nan`` where that is not shown: no more
+        than ``_MOST_LIMITS`` ways are searched."""
         ways, _ = self._ways()
 
         def grows(way: Growth) -> bool:
@@ -1497,7 +1462,7 @@ class CompetingRisksFrailty(
         if not near and len(grow) <= _MOST_LIMITS:
             return np.inf
         for j in near:
-            if self._is_own(ways[j]) and self._limit_on(j) <= crit:
+            if self._limit_on(j) <= crit:
                 return self._limit_on(j)
         if len(grow) + len(ways) > _MOST_LIMITS:
             return np.nan
@@ -1508,7 +1473,7 @@ class CompetingRisksFrailty(
         for k in np.argsort(alone)[:3].tolist():
             for j in near:
                 way = ways[k].then(ways[j])
-                if alone[k] > crit or not (grows(way) and self._is_own(way)):
+                if alone[k] > crit or not grows(way):
                     continue
                 if self._limit_on(k, j) <= crit:
                     return self._limit_on(k, j)

@@ -40,13 +40,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd import grad
 from autograd.tracer import getval
 from scipy.optimize import minimize
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.utils.no_maximum import warn_no_maximum
 
 from ..proportional_hazards.proportional_hazards_fitter import log_baseline
