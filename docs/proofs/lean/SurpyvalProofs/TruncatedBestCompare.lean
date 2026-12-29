@@ -382,9 +382,9 @@ noncomputable def share : Family → ℝ
   | .largest => 1 / 2
   | _ => 1
 
-/-- **The set `K` of the page**, from the earliest failure `y` and a row `j` that ends last. -/
-noncomputable def Room (F : Family) (D : ι → LineRow) (kap del : ℝ) : Set (ℝ × ℝ) :=
-  {q | rate D / exp 1 ≤ q.1 ∧ q.1 ≤ 2 * fails D / (kap * del) * log (2 * time D / (kap * del)) ∧ least D ≤ share F * exp (-q.2) ∧ -q.2 / q.1 ≤ failMean D + 1 / rate D}
+/-- **The set `K` of the page**, for a least `ω`, `low`. In Theorem 7c it is `least D`. -/
+noncomputable def Room (F : Family) (D : ι → LineRow) (low kap del : ℝ) : Set (ℝ × ℝ) :=
+  {q | rate D / exp 1 ≤ q.1 ∧ q.1 ≤ 2 * fails D / (kap * del) * log (2 * time D / (kap * del)) ∧ low ≤ share F * exp (-q.2) ∧ -q.2 / q.1 ≤ failMean D + 1 / rate D}
 
 /-- What the page asks of `n₁`, `n₂`, `κ` and `δ`: the failures at the earliest time `y` have the weight `n₁`, the row `j` ends last, `κ = min (n₁, n₂ / 2)`
 and `δ` is the time from its entry, or from `y`, to its end. -/
@@ -396,14 +396,13 @@ lemma share_rises {F : Family} (hF : Levels F) : Rises F.law (share F) := by
   rcases hF with rfl | rfl; exacts [logistic_rises, largest_rises]
 
 /-- `K` is closed and bounded. -/
-theorem room_compact (F : Family) (h : Late D) (hk : SomeKnown D) (hD : tilt D (rate D) ≠ 0) (hN : 0 < units D) (hs : 0 < share F) (kap del : ℝ) : IsCompact (Room F D kap del) := by
+theorem room_compact (F : Family) (h : Late D) (hk : SomeKnown D) (hs : 0 < share F) {low : ℝ} (l0 : 0 < low) (kap del : ℝ) : IsCompact (Room F D low kap del) := by
   have h3 := rate_pos h hk
-  have l0 : 0 < least D := by unfold least; have := fails_pos h hk; positivity
   set A := 2 * fails D / (kap * del) * log (2 * time D / (kap * del))
   set C := failMean D + 1 / rate D
   have a0 : 0 < rate D / exp 1 := by positivity
-  refine IsCompact.of_isClosed_subset ((isCompact_Icc (a := rate D / exp 1) (b := A)).prod (isCompact_Icc (a := -(A * max C 0)) (b := -log (least D / share F)))) ?_ ?_
-  · have : Room F D kap del = {q | rate D / exp 1 ≤ q.1} ∩ ({q | q.1 ≤ A} ∩ ({q | least D ≤ share F * exp (-q.2)} ∩ {q | rate D / exp 1 ≤ q.1 ∧ -q.2 ≤ C * q.1})) := by
+  refine IsCompact.of_isClosed_subset ((isCompact_Icc (a := rate D / exp 1) (b := A)).prod (isCompact_Icc (a := -(A * max C 0)) (b := -log (low / share F)))) ?_ ?_
+  · have : Room F D low kap del = {q | rate D / exp 1 ≤ q.1} ∩ ({q | q.1 ≤ A} ∩ ({q | low ≤ share F * exp (-q.2)} ∩ {q | rate D / exp 1 ≤ q.1 ∧ -q.2 ≤ C * q.1})) := by
       ext q
       simp only [Room, mem_ofPred_eq, mem_inter_iff]
       constructor
@@ -421,13 +420,14 @@ theorem room_compact (F : Family) (h : Late D) (hk : SomeKnown D) (hD : tilt D (
     · have k1 : -b ≤ C * a := (div_le_iff₀ ap).mp q4
       have k2 : C * a ≤ max C 0 * A := (mul_le_mul_of_nonneg_right (le_max_left C 0) ap.le).trans (mul_le_mul_of_nonneg_left q2 (le_max_right C 0))
       show -(A * max C 0) ≤ b; linarith
-    · have k1 : least D / share F ≤ exp (-b) := by rw [div_le_iff₀ hs]; linarith [mul_comm (share F) (exp (-b))]
+    · have k1 : low / share F ≤ exp (-b) := by rw [div_le_iff₀ hs]; linarith [mul_comm (share F) (exp (-b))]
       have k2 := log_le_log (by positivity) k1
-      rw [log_exp] at k2; show b ≤ -log (least D / share F); linarith
+      rw [log_exp] at k2; show b ≤ -log (low / share F); linarith
 
-/-- **Theorem 7c, every member outside `K` is below `B`**, the ages counted from the first entry (`0 ≤ l`). -/
-theorem outside_room {F : Family} (hF : Levels F) (h : Late D) (hk : SomeKnown D) (h0 : ∀ i, 0 ≤ (D i).l) (ht : ¬∃ t : ℝ, Explains D t) (hD : tilt D (rate D) < 0)
-    {kap del : ℝ} (hS : Spread D kap del) {a b : ℝ} (ha : 0 < a) (hq : (a, b) ∉ Room F D kap del) : F.law.lik D a b < bestConstant D := by
+/-- **Every member outside `K` is below `B`**, if those with an `ω` below `low` are. -/
+theorem outside_room {F : Family} (hF : Levels F) (h : Late D) (hk : SomeKnown D) (ht : ¬∃ t : ℝ, Explains D t) {low : ℝ}
+    (hlow : ∀ a b, 0 < a → share F * exp (-b) < low → F.law.lik D a b < bestConstant D)
+    {kap del : ℝ} (hS : Spread D kap del) {a b : ℝ} (ha : 0 < a) (hq : (a, b) ∉ Room F D low kap del) : F.law.lik D a b < bestConstant D := by
   have hR := share_rises hF
   have hT := F.tame
   simp only [Room, mem_ofPred_eq, not_and_or, not_le] at hq
@@ -450,27 +450,25 @@ theorem outside_room {F : Family} (hF : Levels F) (h : Late D) (hk : SomeKnown D
       refine Finset.sum_pos' (fun i _ => by split_ifs; exacts [failed_nonneg h i, le_rfl]) ⟨i0, Finset.mem_univ i0, ?_⟩
       rw [ite_eq_left (by simp [LineRow.starts, e]), failed_at e]; exact n_pos h i0
     exact outside_large hR hT h hk rfl rfl hyv (lt_min n1 (by have := n_pos h j; positivity)) (min_le_left _ _) (min_le_right _ _) ha q b
-  · exact outside_far hR h hk h0 hD ha q
+  · exact hlow a b ha q
   · exact outside_late hR hT h hk ha q
 
-/-- **Theorem 7c** of truncated.rst. For the Logistic, the LogLogistic on the log of the age and the GumbelLEV, with no single time that explains every row, `D < 0` and the ages counted from
-the first entry: there is a highest point exactly if `K` is not empty and the highest value on it is at least `B`; and every highest point is in `K`. -/
-theorem compare_iff {F : Family} (hF : Levels F) (h : Late D) (hk : SomeKnown D) (h0 : ∀ i, 0 ≤ (D i).l) (ht : ¬∃ t : ℝ, Explains D t) (hD : tilt D (rate D) < 0)
-    {kap del : ℝ} (hS : Spread D kap del) :
-    (F.law.HasBest D ↔ ∃ q ∈ Room F D kap del, (∀ q' ∈ Room F D kap del, F.law.lik D q'.1 q'.2 ≤ F.law.lik D q.1 q.2) ∧ bestConstant D ≤ F.law.lik D q.1 q.2) ∧
-      ∀ a b, F.law.IsBest D a b → (a, b) ∈ Room F D kap del := by
-  have hN : 0 < units D := (fails_pos h hk).trans_le (tilt_bounds h h0 (rate_pos h hk)).2.2.1
-  have pos : Room F D kap del ⊆ {q | 0 < q.1} := fun q hq => (div_pos (rate_pos h hk) (exp_pos 1)).trans_le hq.1
-  have cont : ContinuousOn (fun q : ℝ × ℝ => F.law.lik D q.1 q.2) (Room F D kap del) := (continuousOn_lik F.law (late_data h hk).legal).mono pos
-  have inside : ∀ a b, 0 < a → bestConstant D ≤ F.law.lik D a b → (a, b) ∈ Room F D kap del := fun a b ha hb => by
-    by_contra hc; exact absurd (outside_room hF h hk h0 ht hD hS ha hc) (not_lt.mpr hb)
+/-- **When there is a highest point**, by the highest value on `K`. -/
+theorem compare_of {F : Family} (hF : Levels F) (h : Late D) (hk : SomeKnown D) (ht : ¬∃ t : ℝ, Explains D t) {low : ℝ} (l0 : 0 < low)
+    (hlow : ∀ a b, 0 < a → share F * exp (-b) < low → F.law.lik D a b < bestConstant D) {kap del : ℝ} (hS : Spread D kap del) :
+    (F.law.HasBest D ↔ ∃ q ∈ Room F D low kap del, (∀ q' ∈ Room F D low kap del, F.law.lik D q'.1 q'.2 ≤ F.law.lik D q.1 q.2) ∧ bestConstant D ≤ F.law.lik D q.1 q.2) ∧
+      ∀ a b, F.law.IsBest D a b → (a, b) ∈ Room F D low kap del := by
+  have pos : Room F D low kap del ⊆ {q | 0 < q.1} := fun q hq => (div_pos (rate_pos h hk) (exp_pos 1)).trans_le hq.1
+  have cont : ContinuousOn (fun q : ℝ × ℝ => F.law.lik D q.1 q.2) (Room F D low kap del) := (continuousOn_lik F.law (late_data h hk).legal).mono pos
+  have inside : ∀ a b, 0 < a → bestConstant D ≤ F.law.lik D a b → (a, b) ∈ Room F D low kap del := fun a b ha hb => by
+    by_contra hc; exact absurd (outside_room hF h hk ht hlow hS ha hc) (not_lt.mpr hb)
   constructor
   · rw [late_reaches_iff F h hk]
     constructor
     · rintro ⟨-, a, b, ha, hb⟩
       have m := inside a b ha hb
-      obtain ⟨q, hq, top⟩ := (room_compact F h hk hD.ne hN (share_rises hF).k_pos kap del).exists_isMaxOn ⟨_, m⟩ cont
-      have top' : ∀ q' ∈ Room F D kap del, F.law.lik D q'.1 q'.2 ≤ F.law.lik D q.1 q.2 := fun q' hq' => top hq'
+      obtain ⟨q, hq, top⟩ := (room_compact F h hk (share_rises hF).k_pos l0 kap del).exists_isMaxOn ⟨_, m⟩ cont
+      have top' : ∀ q' ∈ Room F D low kap del, F.law.lik D q'.1 q'.2 ≤ F.law.lik D q.1 q.2 := fun q' hq' => top hq'
       have last : F.law.lik D a b ≤ F.law.lik D q.1 q.2 := top' (a, b) m
       exact ⟨q, hq, top', hb.trans last⟩
     · rintro ⟨q, hq, -, hb⟩; exact ⟨ht, q.1, q.2, pos hq, hb⟩
@@ -478,6 +476,19 @@ theorem compare_iff {F : Family} (hF : Levels F) (h : Late D) (hk : SomeKnown D)
     refine inside a b hb.1 ?_
     obtain ⟨-, a', b', ha', k'⟩ := (late_reaches_iff F h hk).mp ⟨a, b, hb⟩
     exact k'.trans (hb.2 a' b' ha')
+
+/-- **Theorem 7c** of truncated.rst. For the Logistic, the LogLogistic on the log of the age and the GumbelLEV, with no single time that explains every row, `D < 0` and the ages counted from
+the first entry (`0 ≤ l`): `K`, with the page's `ω₁`, is closed and bounded, every member outside it is below `B`, there is a highest point exactly if `K` is not empty and the highest value on it is
+at least `B`, and every highest point is in `K`. -/
+theorem compare_iff {F : Family} (hF : Levels F) (h : Late D) (hk : SomeKnown D) (h0 : ∀ i, 0 ≤ (D i).l) (ht : ¬∃ t : ℝ, Explains D t) (hD : tilt D (rate D) < 0)
+    {kap del : ℝ} (hS : Spread D kap del) :
+    IsCompact (Room F D (least D) kap del) ∧ (∀ a b, 0 < a → (a, b) ∉ Room F D (least D) kap del → F.law.lik D a b < bestConstant D) ∧
+    (F.law.HasBest D ↔ ∃ q ∈ Room F D (least D) kap del, (∀ q' ∈ Room F D (least D) kap del, F.law.lik D q'.1 q'.2 ≤ F.law.lik D q.1 q.2) ∧ bestConstant D ≤ F.law.lik D q.1 q.2) ∧
+      ∀ a b, F.law.IsBest D a b → (a, b) ∈ Room F D (least D) kap del := by
+  have hN : 0 < units D := (fails_pos h hk).trans_le (tilt_bounds h h0 (rate_pos h hk)).2.2.1
+  have l0 : 0 < least D := by unfold least; have := fails_pos h hk; have := hD.ne; positivity
+  have hlow : ∀ a b, 0 < a → share F * exp (-b) < least D → F.law.lik D a b < bestConstant D := fun a b ha hb => outside_far (share_rises hF) h hk h0 hD ha hb
+  exact ⟨room_compact F h hk (share_rises hF).k_pos l0 kap del, fun a b ha hq => outside_room hF h hk ht hlow hS ha hq, compare_of hF h hk ht l0 hlow hS⟩
 
 end Surpyval.TruncatedBestCompare
 
