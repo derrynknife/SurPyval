@@ -1,6 +1,6 @@
 # weibull_direct_any.rst: when a place is near enough to a peak, for any rows in any windows
 
-Read:
+Read: READY at 53d58a2b1
 
 The files are `WeibullAny*.lean`. The place is `(b, φ)`, the hazard `e^(φ + b t)` on the log age, and `value rows` the log-likelihood there; `value_is_logLik` says that it is that of `Definitions.lean`, `φ = log (b α^(-b))`. "Any rows" are failures at a known age, units still
 running, found failed by an age, or failed between two, each with a weight above 0 and a window of its own with or without a limit on each side.
@@ -8,7 +8,7 @@ running, found failed by an age, or failed between two, each with a weight above
 | Of the page | In one sentence | Data | Lean theorem | File | What is left out |
 | --- | --- | --- | --- | --- | --- |
 | The known fact (Banach 1938) | A symmetric form of three vectors that is at most `Λ` in size along one direction three times is so along any three. | any numbers of parameters | `weibullAny_cubic_mixed` | `WeibullAnyNear.lean` | |
-| Theorem 1 | With `ρ ≥ 2 abs(s)`, the ball in the domain and `Λ ρ ≤ 1/2` there is exactly one flat point in the ball, a peak; how far it is and how much higher; and Newton's steps go to it with the page's errors. | any function of finitely many numbers with continuous third slopes on an open set | `weibullAny_near_enough` | `WeibullAnyNewton.lean` | |
+| Theorem 1 | With `ρ ≥ 2 abs(s)`, the ball in the domain and `Λ ρ ≤ 1/2` there is exactly one flat point in the ball, a peak; how far it is and how much higher; and Newton's steps go to it with the page's errors. | any function of finitely many numbers with continuous third slopes on an open set | `weibullAny_near_enough` | `WeibullAnyNewton.lean` | `ρ = 0`, where `s = 0` and the ball is one point |
 | Lemma 1 | `m`, `V` and `K` are the mean, the variance and the third central moment of the log age in a stretch; `V` falls, its slope is `K`, and `abs(K) ≤ min(τ, 2/b) V`. | any stretch, also from the start | `weibullAny_stretch` | `WeibullAnyStretch.lean` | |
 | Lemma 2 | The three slopes of `log(1 - e^(-z))` in `log z`, and their bounds, 0.42 and 0.43 among them. | | `weibullAny_chance_slopes` | `WeibullAnyNumbers.lean` | |
 | Theorem 2 | In the ball the third slope along any direction is at most the page's `Λ`, from one look at its middle. | any rows | `weibullAny_third`; with Theorem 1 `weibullAny_look` | `WeibullAnyLook.lean` | |
@@ -27,6 +27,6 @@ The page has no code in the package. Beside `research/best_answer/weibull_direct
 
 ## On the page
 
-No statement was found false. Lemma 2's two numbers rest on 400,001 places there; Lean shows them on 1,023 stretches in whole numbers (`run_all`), with bounds of `exp` that the kernel works out. Theorem 1 does not need the open set to be convex.
+No statement was found false. The page showed Lemma 2's two numbers on 400,001 places; Lean shows them on 1,023 stretches in whole numbers (`run_all`), with bounds of `exp` that the kernel works out, and the page says so now. Theorem 1 does not need the open set to be convex.
 
 `weibullAny_near_enough` and `weibullAny_cubic_mixed` are for any function, and `WeibullAnySearch.lean` for any search that cuts a line into pieces; they could serve other pages.

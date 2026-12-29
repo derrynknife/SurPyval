@@ -55,7 +55,8 @@ rises, so :math:`f' \ge - 2 f / x`, which is :math:`K \ge - 2 V / b`. Last, :mat
 log of :math:`z^a / (e^z - 1)` in :math:`z` is :math:`a / z - 1 / (1 - e^{-z})`, below 0 from 1.6 on for :math:`a = 2` and from 2.9 on for :math:`a = 3`.
 
 *The numbers 0.42 and 0.43 rest on a computation in plain numbers.* On 400,001 places of :math:`\zeta` from -12 to 4, :math:`4 \cdot 10^{-5}` apart, :math:`|G_2|` is at most 0.4126 and :math:`|G_3|` at most 0.4261. Between two of them they change by at most :math:`2 \cdot 10^{-5}` times the largest slope: :math:`|G_3| \le 1.5` by the above, and
-:math:`|G_4| \le \eta (z^3 + 3 z^2 + 2 z) < 11`, from the same bounds. Beyond, both are at most :math:`z < 10^{-5}`, or :math:`\eta z^2 < 10^{-18}`. :math:`\blacksquare`
+:math:`|G_4| \le \eta (z^3 + 3 z^2 + 2 z) < 11`, from the same bounds. Beyond, both are at most :math:`z < 10^{-5}`, or :math:`\eta z^2 < 10^{-18}`. (The Lean proof needs no such
+table: it cuts :math:`z` from 1/128 to 8 into 1,023 stretches, bounds each part of both slopes by its value at an end, and compares whole numbers.) :math:`\blacksquare`
 
 **Theorem 2.** *At* :math:`p_0 = (b, \varphi)` *let* :math:`J` *be positive definite,* :math:`\rho > 0`, :math:`\beta = \sqrt{(J^{-1})_{bb}}` *and* :math:`\underline b = b - \rho \beta > 0`. *For each stretch let* :math:`\overline V_S` *be* :math:`V_S` *at* :math:`\underline b`, *and*
 
