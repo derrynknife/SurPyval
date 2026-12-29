@@ -91,3 +91,6 @@ import SurpyvalProofs.LogisticAges
 import SurpyvalProofs.LogisticLook
 import SurpyvalProofs.LogisticVerified
 import SurpyvalProofs.LogisticNewton
+import SurpyvalProofs.GeneralBest
+import SurpyvalProofs.GeneralDescent
+import SurpyvalProofs.GeneralLogConcave
