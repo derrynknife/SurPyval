@@ -36,8 +36,9 @@ noncomputable def mid (p : ℝ × ℝ) : ℝ := (p.1 + p.2) / 2
 /-- The two halves of a piece. -/
 noncomputable def halves (p : ℝ × ℝ) : List (ℝ × ℝ) := [(p.1, mid p), (mid p, p.2)]
 
-/-- What the ceilings have to do. `best` is the best limit of the likelihood, `B^∞`; it may be minus infinity. -/
-structure Ceilings (f : ℝ → ℝ) (U : ℝ → ℝ → ℝ) (E₀ E₁ : ℝ → ℝ) (best : EReal) : Prop where
+/-- What the ceilings have to do. `best` is the best limit of the likelihood, `B^∞`; it may be minus infinity. `E₀` and `E₁` may be
+infinite: there is no ceiling beyond that end yet. -/
+structure Ceilings (f : ℝ → ℝ) (U : ℝ → ℝ → ℝ) (E₀ E₁ : ℝ → EReal) (best : EReal) : Prop where
   /-- the curve has no jumps -/
   smooth : ContinuousOn f (Ioi 0)
   /-- a piece is nowhere above its ceiling -/
@@ -46,13 +47,17 @@ structure Ceilings (f : ℝ → ℝ) (U : ℝ → ℝ → ℝ) (E₀ E₁ : ℝ 
   tends : ∀ b M, 0 < b → f b ≤ M → best ≤ M → ∀ η > 0,
     ∃ δ > 0, ∀ x y, 0 < x → x < y → b - δ < x → y < b + δ → U x y ≤ M + η
   /-- up to the lower end the curve is not above `E₀` -/
-  above₀ : ∀ v b, 0 < b → b ≤ v → f b ≤ E₀ v
+  above₀ : ∀ v b, 0 < b → b ≤ v → (f b : EReal) ≤ E₀ v
   /-- from the upper end on it is not above `E₁` -/
-  above₁ : ∀ v b, 0 < v → v ≤ b → f b ≤ E₁ v
+  above₁ : ∀ v b, 0 < v → v ≤ b → (f b : EReal) ≤ E₁ v
   /-- `limsup E₀ ≤ limsup f` as the lower end goes to 0 -/
-  tends₀ : ∀ M, (∀ᶠ b in 𝓝[>] 0, f b ≤ M) → ∀ η > 0, ∀ᶠ v in 𝓝[>] 0, E₀ v ≤ M + η
+  tends₀ : ∀ M, (∀ᶠ b in 𝓝[>] 0, f b ≤ M) → ∀ η > 0, ∀ᶠ v in 𝓝[>] 0, E₀ v ≤ ((M + η : ℝ) : EReal)
   /-- `limsup E₁ ≤ limsup f` as the upper end grows -/
-  tends₁ : ∀ M, (∀ᶠ b in atTop, f b ≤ M) → ∀ η > 0, ∀ᶠ v in atTop, E₁ v ≤ M + η
+  tends₁ : ∀ M, (∀ᶠ b in atTop, f b ≤ M) → ∀ η > 0, ∀ᶠ v in atTop, E₁ v ≤ ((M + η : ℝ) : EReal)
+  /-- some lower end has a ceiling below it -/
+  some₀ : ∃ v > 0, E₀ v ≠ ⊤
+  /-- and some upper end one above it -/
+  some₁ : ∃ v > 0, E₁ v ≠ ⊤
 
 /-- How the method begins: two ends, the piece between them, and a value that the likelihood has or comes as near
 to as one likes, the best limit or a higher one. -/
@@ -74,24 +79,24 @@ noncomputable def kept (U : ℝ → ℝ → ℝ) (s : State) (H' : ℝ) : List (
   s.pieces.filter fun p => H' ≤ U p.1 p.2
 
 /-- No end is moved, and every piece left has a ceiling of at most `H' + ε`. -/
-def Stops (U : ℝ → ℝ → ℝ) (E₀ E₁ : ℝ → ℝ) (ε : ℝ) (s : State) (H' : ℝ) : Prop :=
-  E₀ s.lo ≤ H' + ε ∧ E₁ s.hi ≤ H' + ε ∧ ∀ p ∈ kept U s H', U p.1 p.2 ≤ H' + ε
+def Stops (U : ℝ → ℝ → ℝ) (E₀ E₁ : ℝ → EReal) (ε : ℝ) (s : State) (H' : ℝ) : Prop :=
+  E₀ s.lo ≤ ((H' + ε : ℝ) : EReal) ∧ E₁ s.hi ≤ ((H' + ε : ℝ) : EReal) ∧ ∀ p ∈ kept U s H', U p.1 p.2 ≤ H' + ε
 
 open Classical in
 /-- The next round: an end whose ceiling is above `H' + ε` is moved, and what comes in is a new piece; every piece
 left is halved. -/
-noncomputable def next (U : ℝ → ℝ → ℝ) (E₀ E₁ : ℝ → ℝ) (ε : ℝ) (s : State) (H' : ℝ) : State where
-  lo := if H' + ε < E₀ s.lo then s.lo / 2 else s.lo
-  hi := if H' + ε < E₁ s.hi then 2 * s.hi else s.hi
+noncomputable def next (U : ℝ → ℝ → ℝ) (E₀ E₁ : ℝ → EReal) (ε : ℝ) (s : State) (H' : ℝ) : State where
+  lo := if ((H' + ε : ℝ) : EReal) < E₀ s.lo then s.lo / 2 else s.lo
+  hi := if ((H' + ε : ℝ) : EReal) < E₁ s.hi then 2 * s.hi else s.hi
   H := H'
-  pieces := (if H' + ε < E₀ s.lo then [(s.lo / 2, s.lo)] else []) ++
-    ((if H' + ε < E₁ s.hi then [(s.hi, 2 * s.hi)] else []) ++ (kept U s H').flatMap halves)
+  pieces := (if ((H' + ε : ℝ) : EReal) < E₀ s.lo then [(s.lo / 2, s.lo)] else []) ++
+    ((if ((H' + ε : ℝ) : EReal) < E₁ s.hi then [(s.hi, 2 * s.hi)] else []) ++ (kept U s H').flatMap halves)
 
 /-- A round after which the method goes on. -/
-def Goes (f : ℝ → ℝ) (U : ℝ → ℝ → ℝ) (E₀ E₁ : ℝ → ℝ) (ε : ℝ) (s t : State) : Prop :=
+def Goes (f : ℝ → ℝ) (U : ℝ → ℝ → ℝ) (E₀ E₁ : ℝ → EReal) (ε : ℝ) (s t : State) : Prop :=
   ∃ H', Looked f s H' ∧ ¬Stops U E₀ E₁ ε s H' ∧ t = next U E₀ E₁ ε s H'
 
-variable {f : ℝ → ℝ} {U : ℝ → ℝ → ℝ} {E₀ E₁ : ℝ → ℝ} {best : EReal} {ε L : ℝ}
+variable {f : ℝ → ℝ} {U : ℝ → ℝ → ℝ} {E₀ E₁ : ℝ → EReal} {best : EReal} {ε L : ℝ}
 
 /-- What is true at every round. -/
 structure Sound (f : ℝ → ℝ) (best : EReal) (L : ℝ) (s : State) : Prop where
@@ -134,7 +139,7 @@ lemma half_with {p : ℝ × ℝ} {b : ℝ} (h₀ : p.1 ≤ b) (h₁ : b ≤ p.2)
   · exact ⟨(mid p, p.2), by simp [halves], h, h₁, by simp only [mid]; ring⟩
 
 lemma mem_next {s : State} {H' : ℝ} {q : ℝ × ℝ} (hq : q ∈ (next U E₀ E₁ ε s H').pieces) :
-    (H' + ε < E₀ s.lo ∧ q = (s.lo / 2, s.lo)) ∨ (H' + ε < E₁ s.hi ∧ q = (s.hi, 2 * s.hi)) ∨
+    (((H' + ε : ℝ) : EReal) < E₀ s.lo ∧ q = (s.lo / 2, s.lo)) ∨ (((H' + ε : ℝ) : EReal) < E₁ s.hi ∧ q = (s.hi, 2 * s.hi)) ∨
       ∃ p ∈ kept U s H', q ∈ halves p := by
   simp only [next, List.mem_append, List.mem_flatMap] at hq
   rcases hq with hq | hq | hq
@@ -174,10 +179,10 @@ lemma next_sound (hc : Ceilings f U E₀ E₁ best) (hL : ∀ b > 0, f b ≤ L) 
   refine ⟨hpos, hlo.trans_lt (hs.lt.trans_le hhi), ?_, ?_, looked_low hL hs.low h, ?_⟩
   · intro q hq
     rcases mem_next hq with ⟨hE, rfl⟩ | ⟨hE, rfl⟩ | ⟨p, hp, hq⟩
-    · refine ⟨by simp [next, hE], ?_, ?_⟩
+    · refine ⟨by simp [-EReal.coe_add, next, hE], ?_, ?_⟩
       · dsimp only; linarith [hs.pos]
       · exact hs.lt.le.trans hhi
-    · refine ⟨hlo.trans hs.lt.le, ?_, by simp [next, hE]⟩
+    · refine ⟨hlo.trans hs.lt.le, ?_, by simp [-EReal.coe_add, next, hE]⟩
       dsimp only; linarith [hs.pos, hs.lt]
     · obtain ⟨i₀, i₁, i₂⟩ := hs.inside p (mem_kept.mp hp).1
       obtain ⟨j₀, j₁, j₂, -⟩ := mem_halves i₁ hq
@@ -191,19 +196,19 @@ lemma next_sound (hc : Ceilings f U E₀ E₁ best) (hL : ∀ b > 0, f b ≤ L) 
         · obtain ⟨q, hq, i₀, i₁, -⟩ := half_with hb₀ hb₁
           exact Or.inr ⟨q, half_in_next hp hq, i₀, i₁⟩
       · rw [not_le] at hb₁
-        have hE : H' + ε < E₁ s.hi := by
+        have hE : ((H' + ε : ℝ) : EReal) < E₁ s.hi := by
           by_contra hE
           simp only [next, hE, ite_false] at h₁
           linarith
         simp only [next, hE, ite_true] at h₁
-        exact Or.inr ⟨(s.hi, 2 * s.hi), by simp [next, hE], hb₁.le, h₁⟩
+        exact Or.inr ⟨(s.hi, 2 * s.hi), by simp [-EReal.coe_add, next, hE], hb₁.le, h₁⟩
     · rw [not_le] at hb₀
-      have hE : H' + ε < E₀ s.lo := by
+      have hE : ((H' + ε : ℝ) : EReal) < E₀ s.lo := by
         by_contra hE
         simp only [next, hE, ite_false] at h₀
         linarith
       simp only [next, hE, ite_true] at h₀
-      exact Or.inr ⟨(s.lo / 2, s.lo), by simp [next, hE], h₀, hb₀.le⟩
+      exact Or.inr ⟨(s.lo / 2, s.lo), by simp [-EReal.coe_add, next, hE], h₀, hb₀.le⟩
 
 /-- Every round that is reached is sound. -/
 lemma reached_sound (hc : Ceilings f U E₀ E₁ best) (hL : ∀ b > 0, f b ≤ L) (hbest : best ≤ L) {s t : State}
@@ -224,9 +229,9 @@ theorem method_right (hc : Ceilings f U E₀ E₁ best) (hL : IsLUB (f '' Ioi 0)
   have all : ∀ b > 0, f b ≤ H' + ε := by
     intro b hb
     rcases le_total b t.lo with h₀ | h₀
-    · exact (hc.above₀ _ _ hb h₀).trans hstop.1
+    · exact EReal.coe_le_coe_iff.mp ((hc.above₀ _ _ hb h₀).trans hstop.1)
     rcases le_total t.hi b with h₁ | h₁
-    · exact (hc.above₁ _ _ (ht.pos.trans ht.lt) h₁).trans hstop.2.1
+    · exact EReal.coe_le_coe_iff.mp ((hc.above₁ _ _ (ht.pos.trans ht.lt) h₁).trans hstop.2.1)
     rcases left_or_low hc ht hlook h₀ h₁ with h | ⟨p, hp, i₀, i₁⟩
     · linarith
     · exact (hc.above _ _ _ (ht.pos.trans_le (ht.inside p (mem_kept.mp hp).1).1) i₀ i₁).trans (hstop.2.2 p hp)
@@ -236,14 +241,19 @@ theorem method_right (hc : Ceilings f U E₀ E₁ best) (hL : IsLUB (f '' Ioi 0)
 
 /-- The curve is bounded above, so that `L` is a number. -/
 theorem curve_bounded (hc : Ceilings f U E₀ E₁ best) : BddAbove (f '' Ioi 0) := by
-  obtain ⟨M, hM⟩ := (isCompact_Icc (a := (1:ℝ)) (b := 2)).bddAbove_image
-    (hc.smooth.mono fun x hx => lt_of_lt_of_le one_pos hx.1)
-  refine ⟨max (max (E₀ 1) (E₁ 2)) M, ?_⟩
+  obtain ⟨v, hv, h₀⟩ := hc.some₀
+  obtain ⟨w, hw, h₁⟩ := hc.some₁
+  obtain ⟨M, hM⟩ := (isCompact_Icc (a := v) (b := w)).bddAbove_image
+    (hc.smooth.mono fun x hx => lt_of_lt_of_le hv hx.1)
+  refine ⟨max (max (E₀ v).toReal (E₁ w).toReal) M, ?_⟩
   rintro _ ⟨b, hb, rfl⟩
-  rcases le_total b 1 with h | h
-  · exact (hc.above₀ _ _ hb h).trans ((le_max_left _ _).trans (le_max_left _ _))
-  rcases le_total 2 b with h' | h'
-  · exact (hc.above₁ _ _ two_pos h').trans ((le_max_right _ _).trans (le_max_left _ _))
+  have real : ∀ {x : ℝ} {E : EReal}, E ≠ ⊤ → (x : EReal) ≤ E → x ≤ E.toReal := fun {x E} hE hx => by
+    have := EReal.toReal_le_toReal hx (EReal.coe_ne_bot x) hE
+    rwa [EReal.toReal_coe] at this
+  rcases le_total b v with h | h
+  · exact (real h₀ (hc.above₀ _ _ hb h)).trans ((le_max_left _ _).trans (le_max_left _ _))
+  rcases le_total w b with h' | h'
+  · exact (real h₁ (hc.above₁ _ _ hw h')).trans ((le_max_right _ _).trans (le_max_left _ _))
   · exact (hM ⟨b, ⟨h, h'⟩, rfl⟩).trans (le_max_right _ _)
 
 /-! ## It ends -/
@@ -324,7 +334,7 @@ lemma inside_low (hc : Ceilings f U E₀ E₁ best) (hs : ∀ n, Sound f best L 
 
 /-- If the lower end is moved, from there on it is at most half of what it was. -/
 lemma moved_lo (h : ∀ n, Goes f U E₀ E₁ ε (s n) (s (n + 1))) {n : ℕ} (hn : (s (n + 1)).lo ≠ (s n).lo) :
-    (s (n + 1)).lo = (s n).lo / 2 ∧ (s (n + 1)).H + ε < E₀ (s n).lo := by
+    (s (n + 1)).lo = (s n).lo / 2 ∧ (((s (n + 1)).H + ε : ℝ) : EReal) < E₀ (s n).lo := by
   obtain ⟨H', -, -, e⟩ := h n
   rw [e] at hn ⊢
   simp only [next] at hn ⊢
@@ -333,7 +343,7 @@ lemma moved_lo (h : ∀ n, Goes f U E₀ E₁ ε (s n) (s (n + 1))) {n : ℕ} (h
   · exact absurd rfl hn
 
 lemma moved_hi (h : ∀ n, Goes f U E₀ E₁ ε (s n) (s (n + 1))) {n : ℕ} (hn : (s (n + 1)).hi ≠ (s n).hi) :
-    (s (n + 1)).hi = 2 * (s n).hi ∧ (s (n + 1)).H + ε < E₁ (s n).hi := by
+    (s (n + 1)).hi = 2 * (s n).hi ∧ (((s (n + 1)).H + ε : ℝ) : EReal) < E₁ (s n).hi := by
   obtain ⟨H', -, -, e⟩ := h n
   rw [e] at hn ⊢
   simp only [next] at hn ⊢
@@ -373,12 +383,13 @@ lemma lo_stands (hc : Ceilings f U E₀ E₁ best) (hs : ∀ n, Sound f best L (
     obtain ⟨n, hn⟩ := (to0.eventually (gt_mem_nhds hb.1)).exists
     exact inside_low hc hs h hM hn.le (hb.2.trans ((hs 0).lt.le.trans (run_hi h hs (Nat.zero_le n))))
   have hE := hc.tends₀ _ low (ε / 2) (half_pos hε)
-  have hE' : ∀ᶠ n in atTop, E₀ (s n).lo ≤ (⨆ n, (s n).H) + ε / 2 :=
+  have hE' : ∀ᶠ n in atTop, E₀ (s n).lo ≤ (((⨆ n, (s n).H) + ε / 2 : ℝ) : EReal) :=
     (tendsto_nhdsWithin_iff.mpr ⟨to0, Eventually.of_forall fun n => (hs n).pos⟩).eventually hE
   have hH : ∀ᶠ n in atTop, (⨆ n, (s n).H) - ε / 2 < (s (n + 1)).H :=
     ((tendsto_add_atTop_iff_nat 1).mpr (tendsto_atTop_ciSup (run_mono h) bdd)).eventually (lt_mem_nhds (by linarith))
   obtain ⟨n, hn, h₁, h₂⟩ := (often.and_eventually (hE'.and hH)).exists
-  linarith [(moved_lo h hn).2]
+  have := EReal.coe_lt_coe_iff.mp ((moved_lo h hn).2.trans_le h₁)
+  linarith
 
 /-- The upper end stands still from some round on. -/
 lemma hi_stands (hc : Ceilings f U E₀ E₁ best) (hs : ∀ n, Sound f best L (s n)) (h : ∀ n, Goes f U E₀ E₁ ε (s n) (s (n + 1)))
@@ -404,12 +415,13 @@ lemma hi_stands (hc : Ceilings f U E₀ E₁ best) (hs : ∀ n, Sound f best L (
     filter_upwards [eventually_ge_atTop (s 0).lo] with b hb
     obtain ⟨n, hn⟩ := (toTop.eventually_ge_atTop b).exists
     exact inside_low hc hs h hM ((run_lo h hs (Nat.zero_le n)).trans hb) hn
-  have hE' : ∀ᶠ n in atTop, E₁ (s n).hi ≤ (⨆ n, (s n).H) + ε / 2 :=
+  have hE' : ∀ᶠ n in atTop, E₁ (s n).hi ≤ (((⨆ n, (s n).H) + ε / 2 : ℝ) : EReal) :=
     toTop.eventually (hc.tends₁ _ low (ε / 2) (half_pos hε))
   have hH : ∀ᶠ n in atTop, (⨆ n, (s n).H) - ε / 2 < (s (n + 1)).H :=
     ((tendsto_add_atTop_iff_nat 1).mpr (tendsto_atTop_ciSup (run_mono h) bdd)).eventually (lt_mem_nhds (by linarith))
   obtain ⟨n, hn, h₁, h₂⟩ := (often.and_eventually (hE'.and hH)).exists
-  linarith [(moved_hi h hn).2]
+  have := EReal.coe_lt_coe_iff.mp ((moved_hi h hn).2.trans_le h₁)
+  linarith
 
 /-- On a closed stretch the ceilings come down evenly as the pieces grow short. -/
 lemma evenly (hc : Ceilings f U E₀ E₁ best) {a B M : ℝ} (ha : 0 < a) (hf : ∀ b, a ≤ b → b ≤ B → f b ≤ M) (hbest : best ≤ M)
@@ -446,7 +458,7 @@ theorem method_ends (hc : Ceilings f U E₀ E₁ best) (hL : IsLUB (f '' Ioi 0) 
   have hbM : best ≤ M := (hs 0).high.trans (EReal.coe_le_coe_iff.mpr (hM 0))
   obtain ⟨δ, hδ, hU⟩ := evenly hc (hs N).pos (fun b i₀ i₁ => inside_low hc hs h hM i₀ i₁) hbM (half_pos hε)
   -- from then on every piece is halved in every round
-  have still : ∀ n ≥ N, ¬(s (n + 1)).H + ε < E₀ (s n).lo ∧ ¬(s (n + 1)).H + ε < E₁ (s n).hi := by
+  have still : ∀ n ≥ N, ¬(s (n + 1)).H + ε < E₀ (s n).lo ∧ ¬(((s (n + 1)).H + ε : ℝ) : EReal) < E₁ (s n).hi := by
     intro n hn
     obtain ⟨H', -, -, e⟩ := h n
     have hl : (s (n + 1)).lo = (s n).lo := (hlo' _ (hn.trans n.le_succ)).trans (hlo' n hn).symm
@@ -454,7 +466,7 @@ theorem method_ends (hc : Ceilings f U E₀ E₁ best) (hL : IsLUB (f '' Ioi 0) 
     rw [e] at hl hr ⊢
     simp only [next] at hl hr ⊢
     constructor
-    · intro hE; rw [ite_eq_left hE] at hl; linarith [(hs n).pos]
+    · intro hE; rw [← EReal.coe_add] at hE; rw [ite_eq_left hE] at hl; linarith [(hs n).pos]
     · intro hE; rw [ite_eq_left hE] at hr; linarith [(hs n).pos, (hs n).lt]
   have short : ∀ k : ℕ, ∀ p ∈ (s (N + k)).pieces, p.2 - p.1 ≤ ((s N).hi - (s N).lo) / 2 ^ k := by
     intro k

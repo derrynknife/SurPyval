@@ -36,15 +36,16 @@ def Halves (f : ℝ → ℝ) (U : ℝ → ℝ → ℝ) (s t : State) : Prop :=
   ∃ H', Looked f s H' ∧ H' = t.H ∧ t.lo = s.lo ∧ t.hi = s.hi ∧ t.pieces = (kept U s H').flatMap halves
 
 /-- A round of the method in which no end is moved is one of these. -/
-lemma goes_halves {f : ℝ → ℝ} {U : ℝ → ℝ → ℝ} {E₀ E₁ : ℝ → ℝ} {ε : ℝ} {s t : State} (h : Goes f U E₀ E₁ ε s t)
-    (h₀ : E₀ s.lo ≤ t.H + ε) (h₁ : E₁ s.hi ≤ t.H + ε) :
+lemma goes_halves {f : ℝ → ℝ} {U : ℝ → ℝ → ℝ} {E₀ E₁ : ℝ → EReal} {ε : ℝ} {s t : State} (h : Goes f U E₀ E₁ ε s t)
+    (h₀ : E₀ s.lo ≤ ((t.H + ε : ℝ) : EReal))
+    (h₁ : E₁ s.hi ≤ ((t.H + ε : ℝ) : EReal)) :
     Halves f U s t ∧ ∃ p ∈ kept U s t.H, t.H + ε < U p.1 p.2 := by
   obtain ⟨H', h, hs, rfl⟩ := h
-  change E₀ s.lo ≤ H' + ε at h₀
-  change E₁ s.hi ≤ H' + ε at h₁
+  change E₀ s.lo ≤ ((H' + ε : ℝ) : EReal) at h₀
+  change E₁ s.hi ≤ ((H' + ε : ℝ) : EReal) at h₁
   constructor
-  · exact ⟨H', h, rfl, by simp [next, not_lt.mpr h₀], by simp [next, not_lt.mpr h₁],
-      by simp [next, not_lt.mpr h₀, not_lt.mpr h₁]⟩
+  · exact ⟨H', h, rfl, by simp [-EReal.coe_add, next, not_lt.mpr h₀], by simp [-EReal.coe_add, next, not_lt.mpr h₁],
+      by simp [-EReal.coe_add, next, not_lt.mpr h₀, not_lt.mpr h₁]⟩
   · by_contra hno
     push Not at hno
     exact hs ⟨h₀, h₁, hno⟩
@@ -410,7 +411,7 @@ theorem halved_looks_peaks (h : Rounds f U a B L s K) (hs : SecondOrder f U a B 
 /-! ## Where the best shape is -/
 
 /-- A best shape between the ends is in a piece that has not been dropped. -/
-lemma best_shape_held {E₀ E₁ : ℝ → ℝ} {best : EReal} (hc : Ceilings f U E₀ E₁ best) {L : ℝ} (hL : ∀ b > 0, f b ≤ L)
+lemma best_shape_held {E₀ E₁ : ℝ → EReal} {best : EReal} (hc : Ceilings f U E₀ E₁ best) {L : ℝ} (hL : ∀ b > 0, f b ≤ L)
     (hbest : best ≤ L) {t₀ t : State} (h₀ : Begins f best t₀) {ε : ℝ} (h : Relation.ReflTransGen (Goes f U E₀ E₁ ε) t₀ t)
     {b : ℝ} (htop : f b = L) (i₀ : t.lo ≤ b) (i₁ : b ≤ t.hi) : ∃ p ∈ t.pieces, p.1 ≤ b ∧ b ≤ p.2 := by
   induction h with
@@ -424,29 +425,29 @@ lemma best_shape_held {E₀ E₁ : ℝ → ℝ} {best : EReal} (hc : Ceilings f 
         obtain ⟨q, hq, l₀, l₁, -⟩ := half_with k₀ k₁
         refine ⟨q, half_in_next (mem_kept.mpr ⟨hp, ?_⟩) hq, l₀, l₁⟩
         exact (looked_low hL su.low h).trans (htop ▸ hc.above _ _ _ (su.pos.trans_le (su.inside p hp).1) k₀ k₁)
-      · by_cases hE : H' + ε < E₁ u.hi
+      · by_cases hE : ((H' + ε : ℝ) : EReal) < E₁ u.hi
         · simp only [next, hE, ite_true] at i₁
-          exact ⟨(u.hi, 2 * u.hi), by simp [next, hE], (not_le.mp j₁).le, i₁⟩
+          exact ⟨(u.hi, 2 * u.hi), by simp [-EReal.coe_add, next, hE], (not_le.mp j₁).le, i₁⟩
         · simp only [next, hE, ite_false] at i₁
           exact absurd i₁ j₁
-    · by_cases hE : H' + ε < E₀ u.lo
+    · by_cases hE : ((H' + ε : ℝ) : EReal) < E₀ u.lo
       · simp only [next, hE, ite_true] at i₀
-        exact ⟨(u.lo / 2, u.lo), by simp [next, hE], i₀, (not_le.mp j₀).le⟩
+        exact ⟨(u.lo / 2, u.lo), by simp [-EReal.coe_add, next, hE], i₀, (not_le.mp j₀).le⟩
       · simp only [next, hE, ite_false] at i₀
         exact absurd i₀ j₀
 
 /-- **Theorem 3 (a)** of solved_many_peaks.rst, its first claim: every shape with the highest value is in a piece that is
 left, after any number of rounds, or beyond an end whose ceiling is not below `H`. -/
-theorem best_shape_left {E₀ E₁ : ℝ → ℝ} {best : EReal} (hc : Ceilings f U E₀ E₁ best) {L : ℝ} (hL : ∀ b > 0, f b ≤ L)
+theorem best_shape_left {E₀ E₁ : ℝ → EReal} {best : EReal} (hc : Ceilings f U E₀ E₁ best) {L : ℝ} (hL : ∀ b > 0, f b ≤ L)
     (hbest : best ≤ L) {t₀ t : State} (h₀ : Begins f best t₀) {ε : ℝ} (h : Relation.ReflTransGen (Goes f U E₀ E₁ ε) t₀ t)
     {H' : ℝ} (hlook : Looked f t H') {b : ℝ} (hb : 0 < b) (htop : f b = L) :
-    (b < t.lo ∧ H' ≤ E₀ t.lo) ∨ (t.hi < b ∧ H' ≤ E₁ t.hi) ∨ ∃ p ∈ kept U t H', p.1 ≤ b ∧ b ≤ p.2 := by
+    (b < t.lo ∧ (H' : EReal) ≤ E₀ t.lo) ∨ (t.hi < b ∧ (H' : EReal) ≤ E₁ t.hi) ∨ ∃ p ∈ kept U t H', p.1 ≤ b ∧ b ≤ p.2 := by
   have ht := reached_sound hc hL hbest h₀ h
   have low := looked_low hL ht.low hlook
   rcases lt_or_ge b t.lo with i₀ | i₀
-  · exact Or.inl ⟨i₀, low.trans (htop ▸ hc.above₀ _ _ hb i₀.le)⟩
+  · exact Or.inl ⟨i₀, (EReal.coe_le_coe_iff.mpr low).trans (htop ▸ hc.above₀ _ _ hb i₀.le)⟩
   rcases lt_or_ge t.hi b with i₁ | i₁
-  · exact Or.inr (Or.inl ⟨i₁, low.trans (htop ▸ hc.above₁ _ _ (ht.pos.trans ht.lt) i₁.le)⟩)
+  · exact Or.inr (Or.inl ⟨i₁, (EReal.coe_le_coe_iff.mpr low).trans (htop ▸ hc.above₁ _ _ (ht.pos.trans ht.lt) i₁.le)⟩)
   obtain ⟨p, hp, j₀, j₁⟩ := best_shape_held hc hL hbest h₀ h htop i₀ i₁
   refine Or.inr (Or.inr ⟨p, mem_kept.mpr ⟨hp, ?_⟩, j₀, j₁⟩)
   exact low.trans (htop ▸ hc.above _ _ _ (ht.pos.trans_le (ht.inside p hp).1) j₀ j₁)

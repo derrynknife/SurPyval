@@ -86,15 +86,15 @@ lemma second_order_of {f d : ℝ → ℝ} {b₀ B C : ℝ} (h : ∀ m ∈ Icc b�
   high := fun x h₀ h₁ => high x ⟨h₀, h₁⟩
 
 /-- The rounds of the method on a stretch at whose ends it stands: the ceilings beyond them are never above `H + ε`. -/
-structure Stands (f : ℝ → ℝ) (U : ℝ → ℝ → ℝ) (E₀ E₁ : ℝ → ℝ) (ε b₀ B : ℝ) (s : ℕ → State) (K : ℕ) : Prop where
+structure Stands (f : ℝ → ℝ) (U : ℝ → ℝ → ℝ) (E₀ E₁ : ℝ → EReal) (ε b₀ B : ℝ) (s : ℕ → State) (K : ℕ) : Prop where
   lo : (s 0).lo = b₀
   hi : (s 0).hi = B
   one : (s 0).pieces = [(b₀, B)]
   goes : ∀ k < K, Goes f U E₀ E₁ ε (s k) (s (k + 1))
-  end₀ : ∀ k < K, E₀ b₀ ≤ (s (k + 1)).H + ε
-  end₁ : ∀ k < K, E₁ B ≤ (s (k + 1)).H + ε
+  end₀ : ∀ k < K, E₀ b₀ ≤ (((s (k + 1)).H + ε : ℝ) : EReal)
+  end₁ : ∀ k < K, E₁ B ≤ (((s (k + 1)).H + ε : ℝ) : EReal)
 
-lemma Stands.rounds {f : ℝ → ℝ} {U : ℝ → ℝ → ℝ} {E₀ E₁ : ℝ → ℝ} {ε b₀ B L : ℝ} {s : ℕ → State} {K : ℕ}
+lemma Stands.rounds {f : ℝ → ℝ} {U : ℝ → ℝ → ℝ} {E₀ E₁ : ℝ → EReal} {ε b₀ B L : ℝ} {s : ℕ → State} {K : ℕ}
     (h : Stands f U E₀ E₁ ε b₀ B s K) (hs : (s 0).H ≤ L) (hL : ∀ b > 0, f b ≤ L) :
     Rounds f U b₀ B L s K ∧ ∀ k < K, ∃ p ∈ kept U (s k) (s (k + 1)).H, (s (k + 1)).H + ε < U p.1 p.2 := by
   have ends : ∀ k ≤ K, (s k).lo = b₀ ∧ (s k).hi = B ∧ (s k).H ≤ L := by
@@ -113,7 +113,7 @@ lemma Stands.rounds {f : ℝ → ℝ} {U : ℝ → ℝ → ℝ} {E₀ E₁ : ℝ
   · exact this.1
   · exact this.2
 
-variable {b₀ B C ε L b : ℝ} {d : ℝ → ℝ} {E₀ E₁ : ℝ → ℝ} {s : ℕ → State} {K : ℕ}
+variable {b₀ B C ε L b : ℝ} {d : ℝ → ℝ} {E₀ E₁ : ℝ → EReal} {s : ℕ → State} {K : ℕ}
 
 /-- **Theorem 2 (a)** of solved_many_peaks.rst, for the rows of a Weibull with (D): with the ceilings of Lemma 1 on the
 stretch at which the ends stand, `K` rounds after which the method goes on, and the looks of the next, are at most
