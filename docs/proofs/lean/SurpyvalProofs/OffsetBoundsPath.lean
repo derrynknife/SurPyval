@@ -44,10 +44,36 @@ theorem slice_joined (hn : ∀ r ∈ rows, 0 < r.n) {γ : ℝ} {p p' : ℝ × �
     JoinedIn (region L rows l) (γ, p) (γ, p') := by
   have hc := (nll_convex (L := L) (γ := γ) hn h.1.2).1
   have conv : Convex ℝ {p ∈ half | nll L rows γ p ≤ l} := hc.convex_le l
-  refine JoinedIn.ofLine (f := fun t => (γ, AffineMap.lineMap p p' t)) (Continuous.continuousOn (by fun_prop)) (by simp) (by simp) ?_
+  have c : Continuous fun t : ℝ => (AffineMap.lineMap p p' t : ℝ × ℝ) := AffineMap.lineMap_continuous
+  refine JoinedIn.ofLine (f := fun t => (γ, AffineMap.lineMap p p' t)) (continuous_const.prodMk c).continuousOn (by rw [AffineMap.lineMap_apply_zero])
+    (by rw [AffineMap.lineMap_apply_one]) ?_
   rintro _ ⟨t, ht, rfl⟩
   have := conv.segment_subset ⟨h.1.1, h.2⟩ ⟨h'.1.1, h'.2⟩ (by rw [segment_eq_image_lineMap]; exact mem_image_of_mem _ ht)
   exact ⟨⟨this.1, h.1.2⟩, this.2⟩
+
+lemma stretch_ends {q q' : ℝ} {u w : ℝ × ℝ} (h : ∀ t ∈ Icc (0 : ℝ) 1, placeAt x₁ (AffineMap.lineMap q q' t) (AffineMap.lineMap u w t) ∈ region L rows l) :
+    placeAt x₁ q u ∈ region L rows l ∧ placeAt x₁ q' w ∈ region L rows l := by
+  have a := h 0 (left_mem_Icc.mpr zero_le_one)
+  have b := h 1 (right_mem_Icc.mpr zero_le_one)
+  rw [AffineMap.lineMap_apply_zero, AffineMap.lineMap_apply_zero] at a
+  rw [AffineMap.lineMap_apply_one, AffineMap.lineMap_apply_one] at b
+  exact ⟨a, b⟩
+
+lemma stretch_joined {q q' : ℝ} {u w : ℝ × ℝ} (h : ∀ t ∈ Icc (0 : ℝ) 1, placeAt x₁ (AffineMap.lineMap q q' t) (AffineMap.lineMap u w t) ∈ region L rows l) :
+    JoinedIn (region L rows l) (placeAt x₁ q u) (placeAt x₁ q' w) := by
+  have c1 : Continuous fun t : ℝ => (AffineMap.lineMap q q' t : ℝ) := AffineMap.lineMap_continuous
+  have c2 : Continuous fun t : ℝ => (AffineMap.lineMap u w t : ℝ × ℝ) := AffineMap.lineMap_continuous
+  refine JoinedIn.ofLine (f := fun t => placeAt x₁ (AffineMap.lineMap q q' t) (AffineMap.lineMap u w t)) (placeAt_continuous.comp (c1.prodMk c2)).continuousOn ?_ ?_ ?_
+  · rw [AffineMap.lineMap_apply_zero, AffineMap.lineMap_apply_zero]
+  · rw [AffineMap.lineMap_apply_one, AffineMap.lineMap_apply_one]
+  · rintro _ ⟨t, ht, rfl⟩; exact h t ht
+
+lemma at_same_offset (hn : ∀ r ∈ rows, 0 < r.n) {q : ℝ} {w : ℝ × ℝ} {θ' : ℝ × (ℝ × ℝ)} (h : placeAt x₁ q w ∈ region L rows l) (hθ : θ' ∈ region L rows l)
+    (hk : θ'.1 = x₁ - exp (-q)) : JoinedIn (region L rows l) (placeAt x₁ q w) θ' := by
+  obtain ⟨γ', p'⟩ := θ'
+  have hk : γ' = x₁ - exp (-q) := hk
+  subst hk
+  exact slice_joined hn h hθ
 
 /-- **Theorem 3** of offset_bounds.rst. `Q 0, …, Q k` are values of `q` (in any order), and on the stretch `j` the place `(A, b)` goes in a straight line from `u j` to `w j` while `q` goes from
 `Q j` to `Q (j + 1)`, all of it in the region. Then the estimate, a member of the region at the offset of `Q 0`, and any member `θ'` of it at that of `Q k` are joined by a
@@ -63,23 +89,8 @@ theorem path_to_the_end (hn : ∀ r ∈ rows, 0 < r.n) {k : ℕ} {Q : ℕ → �
     obtain rfl : γ = γ' := h0.trans hk.symm
     exact slice_joined hn he hθ
   | succ k ih =>
-    have start := hR k (Nat.lt_succ_self k) 0 (left_mem_Icc.mpr zero_le_one)
-    have stop := hR k (Nat.lt_succ_self k) 1 (right_mem_Icc.mpr zero_le_one)
-    simp only [AffineMap.lineMap_apply_zero] at start
-    simp only [AffineMap.lineMap_apply_one] at stop
-    have a := ih (fun j hj => hR j (hj.trans (Nat.lt_succ_self k))) start rfl
-    have b : JoinedIn (region L rows l) (placeAt x₁ (Q k) (u k)) (placeAt x₁ (Q (k + 1)) (w k)) := by
-      refine JoinedIn.ofLine (f := fun t => placeAt x₁ (AffineMap.lineMap (Q k) (Q (k + 1)) t) (AffineMap.lineMap (u k) (w k) t)) (Continuous.continuousOn ?_) (by simp) (by simp) ?_
-      · exact placeAt_continuous.comp (by fun_prop : Continuous fun t : ℝ => ((AffineMap.lineMap (Q k) (Q (k + 1)) t : ℝ), (AffineMap.lineMap (u k) (w k) t : ℝ × ℝ)))
-      · rintro _ ⟨t, ht, rfl⟩; exact hR k (Nat.lt_succ_self k) t ht
-    have c : JoinedIn (region L rows l) (placeAt x₁ (Q (k + 1)) (w k)) θ' := by
-      obtain ⟨γ', p'⟩ := θ'
-      have e : placeAt x₁ (Q (k + 1)) (w k) = (γ', (placeAt x₁ (Q (k + 1)) (w k)).2) := by
-        have hk : γ' = x₁ - exp (-Q (k + 1)) := hk
-        rw [hk]; rfl
-      rw [e] at stop ⊢
-      exact slice_joined hn stop hθ
-    exact (a.trans b).trans c
+    exact ((ih (fun j hj => hR j (hj.trans (Nat.lt_succ_self k))) (stretch_ends (hR k (Nat.lt_succ_self k))).1 rfl).trans
+      (stretch_joined (hR k (Nat.lt_succ_self k)))).trans (at_same_offset hn (stretch_ends (hR k (Nat.lt_succ_self k))).2 hθ hk)
 
 /-- "A unit still running that the offset comes near or passes on the cell": its time is `x < x₁`. For `q ≥ q₀`, `A ≤ A₁` and `b ≥ b₀ ≥ 0` it adds at most
 `-log S₀ (A₁ + b₀ (log (x - x₁ + e^(-q₀)) + q₀))`: the largest age, the largest `A` and the smallest `b`; and `log (x - γ) + q < 0`. -/
@@ -98,9 +109,8 @@ theorem running_at_most {x q q₀ A A₁ b b₀ : ℝ} (hx : x < x₁) (hq : q�
   have neg : log (x - x₁ + exp (-q₀)) + q₀ < 0 := by
     rw [form h0]; exact log_neg (in0 h0) (by have := mul_neg_of_neg_of_pos hd (exp_pos q₀); linarith)
   refine ⟨neg_nonneg.mpr (log_nonpos (sub_pos.mpr (L.F_lt_one _)).le (by linarith [L.F_pos (A₁ + b₀ * (log (x - x₁ + exp (-q₀)) + q₀))])), neg, fun hγ => ?_⟩
-  have hw : 0 < x - x₁ + exp (-q) := by have : x - γ = x - x₁ + exp (-q) := by simp only [γ]; ring
-                                       linarith
   have ew : x - γ = x - x₁ + exp (-q) := by simp only [γ]; ring
+  have hw : 0 < x - x₁ + exp (-q) := by rw [← ew]; exact sub_pos.mpr hγ
   rw [ew]
   have le : log (x - x₁ + exp (-q)) + q ≤ log (x - x₁ + exp (-q₀)) + q₀ := by
     rw [form hw, form h0]
