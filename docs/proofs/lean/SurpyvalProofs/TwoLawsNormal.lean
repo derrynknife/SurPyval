@@ -170,13 +170,19 @@ lemma part_cov (he : Measurable e) (h2 : MemLp (fun ω => e (T 0 ω)) 2 Pr) (h0 
   rw [h4, nonsing_inv_mul _ ((isUnit_iff_isUnit_det _).mp h.spread), one_mul, hsymm]
   rfl
 
-/-- **The large-sample law of an estimate of the coefficients.** `d N` is its error in `(θ0, γ)`. -/
-theorem error_goes_normal (he : Measurable e) (h2 : MemLp (fun ω => e (T 0 ω)) 2 Pr)
+/-- the parts of the right side, and one more number worked out from `T` -/
+noncomputable def wide (e f : ℝ → ℝ) (y : (Fin p → ℝ) × ℝ) (o : Option (Fin (p + 1))) : ℝ :=
+  o.elim (f y.2) (side e y)
+
+/-- **The large-sample law of an estimate of the coefficients.** `d N` is its error in `(θ0, γ)`. What is left
+over may be a share of the right side, or of the mean of another number `f(T)` with the mean 0. -/
+theorem error_goes_normal_with (he : Measurable e) (h2 : MemLp (fun ω => e (T 0 ω)) 2 Pr)
     (h0 : ∫ ω, e (T 0 ω) ∂Pr = 0) (hk : ∫ ω, e (T 0 ω) ^ 2 ∂Pr = kappa)
+    {f : ℝ → ℝ} (hf : Measurable f) (hf2 : MemLp (fun ω => f (T 0 ω)) 2 Pr) (hf0 : ∫ ω, f (T 0 ω) ∂Pr = 0)
     {d : ℕ → Ω → Fin (p + 1) → ℝ} (hd : ∀ N, AEMeasurable (d N) Pr)
     (hlin : ∀ᵐ ω ∂Pr, ∃ s : ℕ → ℝ, Tendsto s atTop (𝓝 0) ∧ ∀ᶠ N in atTop, ∀ i,
       |(second Pr Z *ᵥ d N ω) i - meanOf (fun k => side e (Z k ω, T k ω) i) N| ≤
-        s N * ∑ j, |meanOf (fun k => side e (Z k ω, T k ω) j) N|)
+        s N * (∑ j, |meanOf (fun k => side e (Z k ω, T k ω) j) N| + |meanOf (fun k => f (T k ω)) N|))
     {Y : Ω' → EuclideanSpace ℝ (Fin p)}
     (hY : HasLaw Y (multivariateGaussian 0 (kappa • (spreadOf Pr Z)⁻¹)) P') :
     TendstoInDistribution (fun (N : ℕ) ω => √N • WithLp.toLp 2 fun j => d N ω (Fin.succ j)) atTop Y
@@ -185,10 +191,14 @@ theorem error_goes_normal (he : Measurable e) (h2 : MemLp (fun ω => e (T 0 ω))
   have hLc : Continuous L := L.continuous_of_finiteDimensional
   -- the two sums to which the central limit theorem is applied
   let X : ℕ → Ω → EuclideanSpace ℝ (Fin p) := fun k ω => L (side e (Z k ω, T k ω))
-  let V : ℕ → Ω → EuclideanSpace ℝ (Fin (p + 1)) := fun k ω => WithLp.toLp 2 (side e (Z k ω, T k ω))
+  let V : ℕ → Ω → EuclideanSpace ℝ (Option (Fin (p + 1))) := fun k ω => WithLp.toLp 2 (wide e f (Z k ω, T k ω))
   have mX : Measurable fun y : (Fin p → ℝ) × ℝ => L (side e y) := hLc.measurable.comp (side_meas he)
-  have mV : Measurable fun y : (Fin p → ℝ) × ℝ => (WithLp.toLp 2 (side e y) : EuclideanSpace ℝ (Fin (p + 1))) :=
-    (PiLp.continuous_toLp 2 _).measurable.comp (side_meas he)
+  have mV : Measurable fun y : (Fin p → ℝ) × ℝ =>
+      (WithLp.toLp 2 (wide e f y) : EuclideanSpace ℝ (Option (Fin (p + 1)))) := by
+    refine (PiLp.continuous_toLp 2 _).measurable.comp (measurable_pi_iff.mpr fun o => ?_)
+    cases o with
+    | none => exact hf.comp measurable_snd
+    | some i => exact measurable_pi_iff.mp (side_meas he) i
   have hb := one_bounded h
   have side2 : ∀ i, MemLp (fun ω => side e (Z 0 ω, T 0 ω) i) 2 Pr ∧
       ∫ ω, side e (Z 0 ω, T 0 ω) i ∂Pr = 0 := by
@@ -203,7 +213,10 @@ theorem error_goes_normal (he : Measurable e) (h2 : MemLp (fun ω => e (T 0 ω))
         (side e (Z 0 ω, T 0 ω) j.succ - middle Pr Z j * side e (Z 0 ω, T 0 ω) 0) := rfl
     rw [this]
     exact memLp_finsetSum _ fun j _ => ((side2 j.succ).1.sub ((side2 0).1.const_mul _)).const_mul _
-  have V2 : MemLp (V 0) 2 Pr := MemLp.of_eval_piLp fun i => (side2 i).1
+  have V2 : MemLp (V 0) 2 Pr := MemLp.of_eval_piLp fun o => by
+    cases o with
+    | none => exact hf2
+    | some i => exact (side2 i).1
   have X0 : Pr[X 0] = 0 := by
     ext i
     rw [eval_integral_piLp fun i => (X2.eval_piLp i).integrable (by norm_num)]
@@ -219,20 +232,22 @@ theorem error_goes_normal (he : Measurable e) (h2 : MemLp (fun ω => e (T 0 ω))
   have V0 : Pr[V 0] = 0 := by
     ext i
     rw [eval_integral_piLp fun i => (V2.eval_piLp i).integrable (by norm_num)]
-    exact (side2 i).2
+    cases i with
+    | none => exact hf0
+    | some i => exact (side2 i).2
   have cltX : TendstoInDistribution (fun (N : ℕ) ω => (√N)⁻¹ • ∑ k ∈ Finset.range N, X k ω) atTop Y
       (fun _ => Pr) P' :=
     tendstoInDistribution_inv_sqrt_smul_sum hY X0 (part_cov h he h2 h0 hk) X2
       (h.units.comp (fun _ y => L (side e y)) fun _ => mX) fun k => (h.alike k).comp mX
-  let SV : Matrix (Fin (p + 1)) (Fin (p + 1)) ℝ := fun i j => cov[fun ω => V 0 ω i, fun ω => V 0 ω j; Pr]
+  let SV : Matrix (Option (Fin (p + 1))) (Option (Fin (p + 1))) ℝ := fun i j => cov[fun ω => V 0 ω i, fun ω => V 0 ω j; Pr]
   have cltV : TendstoInDistribution (fun (N : ℕ) ω => (√N)⁻¹ • ∑ k ∈ Finset.range N, V k ω) atTop
-      (id : EuclideanSpace ℝ (Fin (p + 1)) → _) (fun _ => Pr) (multivariateGaussian 0 SV) :=
+      (id : EuclideanSpace ℝ (Option (Fin (p + 1))) → _) (fun _ => Pr) (multivariateGaussian 0 SV) :=
     tendstoInDistribution_inv_sqrt_smul_sum ⟨aemeasurable_id, Measure.map_id⟩ V0 (fun _ _ => rfl) V2
-      (h.units.comp (fun _ y => WithLp.toLp 2 (side e y)) fun _ => mV) fun k => (h.alike k).comp mV
+      (h.units.comp (fun _ y => WithLp.toLp 2 (wide e f y)) fun _ => mV) fun k => (h.alike k).comp mV
   -- what is left
   set A : ℕ → Ω → EuclideanSpace ℝ (Fin p) := fun N ω => √N • WithLp.toLp 2 fun j => d N ω (Fin.succ j) with hA
   set B : ℕ → Ω → EuclideanSpace ℝ (Fin p) := fun N ω => (√N)⁻¹ • ∑ k ∈ Finset.range N, X k ω with hB
-  set G : ℕ → Ω → EuclideanSpace ℝ (Fin (p + 1)) := fun N ω => (√N)⁻¹ • ∑ k ∈ Finset.range N, V k ω with hG
+  set G : ℕ → Ω → EuclideanSpace ℝ (Option (Fin (p + 1))) := fun N ω => (√N)⁻¹ • ∑ k ∈ Finset.range N, V k ω with hG
   have mA : ∀ N, AEMeasurable (A N) Pr := fun N => by
     have h3 : Measurable fun v : Fin (p + 1) → ℝ =>
         √(N : ℝ) • (WithLp.toLp 2 fun j : Fin p => v j.succ : EuclideanSpace ℝ (Fin p)) := by
@@ -258,43 +273,49 @@ theorem error_goes_normal (he : Measurable e) (h2 : MemLp (fun ω => e (T 0 ω))
         ((N : ℝ)⁻¹) • ∑ k ∈ Finset.range N, side e (Z k ω, T k ω) := by
       funext i; simp [meanOf, div_eq_inv_mul, Finset.sum_apply]
     rw [map_sub, pick_second h, h3, map_smul, map_sum, smul_sub, smul_smul, hsqrt]
-  have hGabs : ∀ (N : ℕ) ω, √N * ∑ j, |meanOf (fun k => side e (Z k ω, T k ω) j) N| ≤ (p + 1) * ‖G N ω‖ := by
+  have hGabs : ∀ (N : ℕ) ω, √N * (∑ j, |meanOf (fun k => side e (Z k ω, T k ω) j) N| +
+      |meanOf (fun k => f (T k ω)) N|) ≤ (p + 2) * ‖G N ω‖ := by
     intro N ω
-    have h3 : ∀ j, √N * |meanOf (fun k => side e (Z k ω, T k ω) j) N| = |G N ω j| := by
-      intro j
-      have : G N ω j = √N * meanOf (fun k => side e (Z k ω, T k ω) j) N := by
+    have h3 : ∀ o, √N * |meanOf (fun k => wide e f (Z k ω, T k ω) o) N| = |G N ω o| := by
+      intro o
+      have : G N ω o = √N * meanOf (fun k => wide e f (Z k ω, T k ω) o) N := by
         rw [hG, meanOf, div_eq_mul_inv, mul_comm (∑ k ∈ _, _), ← mul_assoc, hsqrt]
         simp [V, Finset.sum_apply]
       rw [this, abs_mul, abs_of_nonneg (sqrt_nonneg _)]
-    rw [Finset.mul_sum, Finset.sum_congr rfl fun j _ => h3 j]
-    calc ∑ j, |G N ω j| ≤ ∑ _j : Fin (p + 1), ‖G N ω‖ :=
+    have h4 : ∑ j, |meanOf (fun k => side e (Z k ω, T k ω) j) N| + |meanOf (fun k => f (T k ω)) N| =
+        ∑ o, |meanOf (fun k => wide e f (Z k ω, T k ω) o) N| := by
+      rw [Fintype.sum_option, add_comm]; rfl
+    rw [h4, Finset.mul_sum, Finset.sum_congr rfl fun j _ => h3 j]
+    calc ∑ o, |G N ω o| ≤ ∑ _o : Option (Fin (p + 1)), ‖G N ω‖ :=
           Finset.sum_le_sum fun j _ => PiLp.norm_apply_le (G N ω) j
-      _ = _ := by simp
+      _ = _ := by
+        rw [Finset.sum_const, Finset.card_univ, Fintype.card_option, Fintype.card_fin, nsmul_eq_mul]
+        push_cast; ring
   -- over `1 + ‖G‖` it goes to 0 with probability 1
   let q : ℕ → Ω → EuclideanSpace ℝ (Fin p) := fun N ω => (1 + ‖G N ω‖)⁻¹ • (A N ω - B N ω)
   have mq : ∀ N, AEMeasurable (q N) Pr := fun N =>
     ((mG N).norm.const_add 1).inv.smul ((mA N).sub (mB N))
   have hq : ∀ᵐ ω ∂Pr, Tendsto (fun N => q N ω) atTop (𝓝 0) := by
     filter_upwards [hlin] with ω ⟨s, hs, hev⟩
-    have hb0 : Tendsto (fun N => c * (|s N| * (p + 1))) atTop (𝓝 0) := by
-      simpa using ((hs.abs.mul_const ((p : ℝ) + 1)).const_mul c)
+    have hb0 : Tendsto (fun N => c * (|s N| * (p + 2))) atTop (𝓝 0) := by
+      simpa using ((hs.abs.mul_const ((p : ℝ) + 2)).const_mul c)
     refine squeeze_zero_norm' ?_ hb0
     filter_upwards [hev] with N hN
     have hc0 : 0 ≤ c := by
       have := (norm_nonneg _).trans (hc (Pi.single 0 1))
       have h4 : (0 : ℝ) < ‖(Pi.single 0 1 : Fin (p + 1) → ℝ)‖ := norm_pos_iff.mpr (by simp)
       exact nonneg_of_mul_nonneg_left this h4
-    set S := ∑ j, |meanOf (fun k => side e (Z k ω, T k ω) j) N|
-    have hS : 0 ≤ S := Finset.sum_nonneg fun _ _ => abs_nonneg _
+    set S := ∑ j, |meanOf (fun k => side e (Z k ω, T k ω) j) N| + |meanOf (fun k => f (T k ω)) N|
+    have hS : 0 ≤ S := add_nonneg (Finset.sum_nonneg fun _ _ => abs_nonneg _) (abs_nonneg _)
     have h5 : ‖second Pr Z *ᵥ d N ω - fun i => meanOf (fun k => side e (Z k ω, T k ω) i) N‖ ≤ |s N| * S := by
       refine (pi_norm_le_iff_of_nonneg (by positivity)).mpr fun i => ?_
       exact (hN i).trans (by gcongr; exact le_abs_self _)
-    have h6 : ‖A N ω - B N ω‖ ≤ c * (|s N| * (p + 1)) * ‖G N ω‖ := by
+    have h6 : ‖A N ω - B N ω‖ ≤ c * (|s N| * (p + 2)) * ‖G N ω‖ := by
       rw [hdiff, norm_smul, norm_of_nonneg (sqrt_nonneg _)]
       calc √N * ‖L (second Pr Z *ᵥ d N ω - fun i => meanOf (fun k => side e (Z k ω, T k ω) i) N)‖
           ≤ √N * (c * (|s N| * S)) := by gcongr; exact (hc _).trans (by gcongr)
         _ = c * |s N| * (√N * S) := by ring
-        _ ≤ c * |s N| * ((p + 1) * ‖G N ω‖) := mul_le_mul_of_nonneg_left (hGabs N ω) (by positivity)
+        _ ≤ c * |s N| * ((p + 2) * ‖G N ω‖) := mul_le_mul_of_nonneg_left (hGabs N ω) (by positivity)
         _ = _ := by ring
     rw [norm_smul, norm_inv, norm_of_nonneg (by positivity : 0 ≤ 1 + ‖G N ω‖), inv_mul_le_iff₀ (by positivity)]
     refine h6.trans ?_
@@ -305,10 +326,10 @@ theorem error_goes_normal (he : Measurable e) (h2 : MemLp (fun ω => e (T 0 ω))
     tendstoInMeasure_of_tendsto_ae (fun N => (mq N).aestronglyMeasurable) hq
   -- and so in probability
   have hdist : TendstoInDistribution (fun N ω => (1 + ‖G N ω‖) • q N ω) atTop
-      (fun x : EuclideanSpace ℝ (Fin (p + 1)) => (1 + ‖id x‖) • (0 : EuclideanSpace ℝ (Fin p)))
+      (fun x : EuclideanSpace ℝ (Option (Fin (p + 1))) => (1 + ‖id x‖) • (0 : EuclideanSpace ℝ (Fin p)))
       (fun _ => Pr) (multivariateGaussian 0 SV) :=
     cltV.continuous_comp_prodMk_of_tendstoInMeasure_const
-      (g := fun y : EuclideanSpace ℝ (Fin (p + 1)) × EuclideanSpace ℝ (Fin p) => (1 + ‖y.1‖) • y.2)
+      (g := fun y : EuclideanSpace ℝ (Option (Fin (p + 1))) × EuclideanSpace ℝ (Fin p) => (1 + ‖y.1‖) • y.2)
       (by fun_prop) hqm mq
   have hback : (fun N ω => (1 + ‖G N ω‖) • q N ω) = A - B := by
     funext N ω
@@ -317,6 +338,20 @@ theorem error_goes_normal (he : Measurable e) (h2 : MemLp (fun ω => e (T 0 ω))
   rw [hback] at hdist
   exact tendstoInDistribution_of_tendstoInMeasure_sub (X := B) A Y cltX
     (in_probability (fun _ => smul_zero _) hdist) mA
+
+/-- The same without a second number. -/
+theorem error_goes_normal (he : Measurable e) (h2 : MemLp (fun ω => e (T 0 ω)) 2 Pr)
+    (h0 : ∫ ω, e (T 0 ω) ∂Pr = 0) (hk : ∫ ω, e (T 0 ω) ^ 2 ∂Pr = kappa)
+    {d : ℕ → Ω → Fin (p + 1) → ℝ} (hd : ∀ N, AEMeasurable (d N) Pr)
+    (hlin : ∀ᵐ ω ∂Pr, ∃ s : ℕ → ℝ, Tendsto s atTop (𝓝 0) ∧ ∀ᶠ N in atTop, ∀ i,
+      |(second Pr Z *ᵥ d N ω) i - meanOf (fun k => side e (Z k ω, T k ω) i) N| ≤
+        s N * ∑ j, |meanOf (fun k => side e (Z k ω, T k ω) j) N|)
+    {Y : Ω' → EuclideanSpace ℝ (Fin p)}
+    (hY : HasLaw Y (multivariateGaussian 0 (kappa • (spreadOf Pr Z)⁻¹)) P') :
+    TendstoInDistribution (fun (N : ℕ) ω => √N • WithLp.toLp 2 fun j => d N ω (Fin.succ j)) atTop Y
+      (fun _ => Pr) P' :=
+  error_goes_normal_with h he h2 h0 hk (f := fun _ => 0) measurable_const (memLp_const 0) (by simp) hd
+    (by simpa [meanOf] using hlin) hY
 
 end
 
