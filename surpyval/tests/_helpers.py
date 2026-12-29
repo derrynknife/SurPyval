@@ -11,6 +11,8 @@ import re
 import warnings
 
 import numpy as np
+import pytest
+from autograd.tracer import isbox
 from scipy.stats import kstwo
 
 import surpyval as sp
@@ -701,3 +703,83 @@ def aliased_answer(call, names):
         ), found[0]
         assert "Remove the columns from Z" in found[0], found[0]
     return out, [t for t in texts if t not in found]
+
+
+class LikelihoodsKept:
+    """The log-likelihoods of one distribution's data, kept from one fit and
+    one test to the next, for tests that ask much the same of fits to the
+    same data. Only this is kept: a function of the data and the parameters
+    alone, by the bytes of all of them. Every search is made in full, and
+    comes to the same numbers to the last bit."""
+
+    def __init__(self) -> None:
+        self.kept: dict = {}
+        self.data: dict = {}
+        # (each distribution asked of, so that no other gets its id)
+        self.dists: dict = {}
+
+    def _of(self, data):
+        """The bytes of a data object, worked out once for each."""
+        found = self.data.get(id(data))
+        if found is None or found[0] is not data:
+            # (the counts that a likelihood adds up are those of the split
+            # rows, which weights have changed)
+            rows = [data.x, data.c, data.n, data.t]
+            rows += [data.n_o, data.n_r, data.n_l, data.n_i, data.n_t_unique]
+            arrays = [np.asarray(row) for row in rows]
+            key = tuple((a.dtype.str, a.shape, a.tobytes()) for a in arrays)
+            # (kept with it, so that no other gets its id)
+            found = self.data[id(data)] = (data, key)
+        return found[1]
+
+    def _asked(self, of, params, work):
+        if any(isbox(p) for p in params):
+            return work()
+        kept = self.kept.setdefault(of, {})
+        at = np.array(params, dtype=float).tobytes()
+        if at not in kept:
+            kept[at] = work()
+        return kept[at]
+
+    def use(self, monkeypatch):
+        """Keep them for as long as ``monkeypatch`` holds."""
+        from surpyval.univariate.parametric import _likelihood_ratio as lr
+        from surpyval.univariate.parametric.parametric_fitter import (
+            ParametricFitter,
+        )
+
+        full, lean = ParametricFitter._neg_ll_func, lr._lean_neg_ll
+
+        def full_kept(dist, data, *params, hr=1.0):
+            self.dists[id(dist)] = dist
+            return self._asked(
+                ("full", id(dist), self._of(data)),
+                (*params, hr),
+                lambda: full(dist, data, *params, hr=hr),
+            )
+
+        def lean_kept(dist, rows, theta):
+            *_, extra, data = rows
+            self.dists[id(dist)] = dist
+            return self._asked(
+                ("lean", id(dist), self._of(data)),
+                (*theta, *extra),
+                lambda: lean(dist, rows, theta),
+            )
+
+        monkeypatch.setattr(ParametricFitter, "_neg_ll_func", full_kept)
+        monkeypatch.setattr(lr, "_lean_neg_ll", lean_kept)
+
+
+def keeping_likelihoods():
+    """A fixture for a module whose tests ask likelihood-ratio bounds of fits
+    to the same data: their log-likelihoods are kept from one test to the
+    next (:class:`LikelihoodsKept`), and dropped after the last."""
+
+    @pytest.fixture(scope="module", autouse=True)
+    def likelihoods_kept():
+        with pytest.MonkeyPatch.context() as patched:
+            LikelihoodsKept().use(patched)
+            yield
+
+    return likelihoods_kept

@@ -72,14 +72,13 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
-from autograd import grad, hessian
-from autograd import numpy as anp
-from autograd import value_and_grad
+from autograd import grad, hessian, value_and_grad
 from autograd.extend import defvjp, primitive
 from autograd.tracer import getval
 from scipy.optimize import OptimizeResult, minimize
 from scipy.stats import norm
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval._bootstrap import (
     Resample,
     Resampling,

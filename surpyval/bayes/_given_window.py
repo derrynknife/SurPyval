@@ -18,10 +18,11 @@ then never formed. Everything else is added up as it was, to the last bit.
 
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd.tracer import getval
+
+import surpyval.utils.boxed_numpy as anp
 
 #: The size of the sum of the windows' logs from which the rows are taken one
 #: by one: at 1e5 a last place is 1e-11

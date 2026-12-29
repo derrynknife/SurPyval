@@ -5,13 +5,13 @@ import functools
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd.extend import defvjp_argnums, primitive
 from autograd.numpy.numpy_vjps import unbroadcast_f
 from autograd.tracer import isbox
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate import parametric as para
 from surpyval.univariate.parametric.distributions._mp_limits import (
     mp_exp,

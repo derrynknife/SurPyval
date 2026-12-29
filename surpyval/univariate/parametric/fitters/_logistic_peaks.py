@@ -73,7 +73,8 @@ class Ages(NamedTuple):
     failures; what the scale adds (``density``); and all ``units``.
     ``middle`` and ``wide`` take a member back to the parameters. ``blur`` is
     how far rounding can have moved a ``y`` from that of the age itself.
-    ``one``: the rows are of a kind for which there is one peak at most."""
+    ``one``: the rows are of a kind for which there is one peak at most.
+    ``least_b``: below it some start that was left out has a say."""
 
     y: Array
     c: Array
@@ -88,6 +89,7 @@ class Ages(NamedTuple):
     logs: bool
     blur: float
     one: bool
+    least_b: float = 0.0
 
 
 def _one_peak_at_most(rows: Rows) -> bool:
@@ -112,9 +114,20 @@ def _one_peak_at_most(rows: Rows) -> bool:
     )
 
 
-def ages_of(dist: Any, data: Any) -> "Ages | None":
+#: A start of a range or a window that is this many times the ages' stretch
+#: before them adds two numbers of its size that cancel, and with them the
+#: digits of all others (#2515). And the least of ``b`` times that distance at
+#: which no digit of its chance is left
+_FAR_START, _NONE_LEFT = 1e6, 40.0
+
+
+def ages_of(dist: Any, data: Any, whole: bool = False) -> "Ages | None":
     """The log-likelihood of ``dist`` on truncated ``data``, or ``None`` where
-    the family is not one of these or the rows say nothing of ``b``."""
+    the family is not one of these or the rows say nothing of ``b``.
+
+    A start far before the ages is left out (``_FAR_START``), which changes
+    nothing from ``least_b`` on; with ``whole`` none is, as for a proof, which
+    is of every ``b`` and allows for the rounding."""
     name = type(dist).__name__
     if not is_own(dist) or name not in FAMILIES:
         return None
@@ -125,6 +138,18 @@ def ages_of(dist: Any, data: Any) -> "Ages | None":
     if not wide > 0:
         return None
     n, exact = scaled.n, scaled.exact
+    least_b = 0.0
+    if not whole:
+        starts = np.concatenate([scaled.start, scaled.tl])
+        gone = starts[np.isfinite(starts) & (starts < -_FAR_START)]
+        if len(gone):
+            least_b = _NONE_LEFT / float(np.min(-gone))
+            scaled = scaled._replace(
+                start=np.where(
+                    scaled.start < -_FAR_START, -np.inf, scaled.start
+                ),
+                tl=np.where(scaled.tl < -_FAR_START, -np.inf, scaled.tl),
+            )
     # (a log is right to a unit in its last digit, and the scaling to one more.
     # What the middle itself is rounded by moves all of them alike)
     far = (abs(middle) + 0.5 * wide) / wide if FAMILIES[name] else 0.0
@@ -163,6 +188,7 @@ def ages_of(dist: Any, data: Any) -> "Ages | None":
         FAMILIES[name],
         blur,
         _one_peak_at_most(rows),
+        least_b,
     )
 
 
@@ -482,6 +508,9 @@ def every_peak(
         for k in np.argsort(-np.where(top, value, -np.inf)):
             params = params_at(ages, float(b[k]), float(a[k]))
             if not top[k] or not np.all(np.isfinite(params)):
+                continue
+            if b[k] < ages.least_b:
+                # (a start that was left out would be seen there)
                 continue
             if not any(np.allclose(params, p, rtol=1e-5) for p, _ in out):
                 out.append((params, float(value[k])))

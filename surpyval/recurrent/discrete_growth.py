@@ -38,14 +38,15 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
 from autograd import grad, hessian, jacobian
+from autograd.tracer import isbox
 from scipy import optimize, stats
 from scipy.special import xlog1py, xlogy
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.serialisation import (
     ARRAY,
@@ -134,8 +135,15 @@ class _Data:
         return len(self.stage)
 
 
+def _np(value: Any) -> Any:
+    """The numpy to work ``value`` out in: autograd's where it traces it,
+    and numpy itself where not, which gives the same numbers with less ado
+    (a search asks for tens of thousands)."""
+    return anp if isbox(value) else np
+
+
 def _expit(u: Any) -> Any:
-    return 1.0 / (1.0 + anp.exp(-u))
+    return 1.0 / (1.0 + _np(u).exp(-u))
 
 
 def _logit(p: Any) -> Any:
@@ -146,14 +154,15 @@ def _binomial_nll(r: Any, successes: Any, failures: Any) -> Any:
     """Minus the binomial log-likelihood (no constant) of reliabilities
     ``r``; ``inf`` where a reliability with outcomes against it is 0 or
     1."""
-    inside = anp.all(r > 0) and anp.all(r < 1)
+    xp = _np(r)
+    inside = xp.all(r > 0) and xp.all(r < 1)
     if not inside:
-        ok_low = anp.all((r > 0) | (successes == 0))
-        ok_high = anp.all((r < 1) | (failures == 0))
+        ok_low = xp.all((r > 0) | (successes == 0))
+        ok_high = xp.all((r < 1) | (failures == 0))
         if not (ok_low and ok_high):
-            return anp.inf
-        r = anp.clip(r, 1e-300, 1 - 1e-16)
-    return -anp.sum(successes * anp.log(r) + failures * anp.log1p(-r))
+            return np.inf
+        r = xp.clip(r, 1e-300, 1 - 1e-16)
+    return -xp.sum(successes * xp.log(r) + failures * xp.log1p(-r))
 
 
 _STAGE_COLUMNS = ("stage", "trials", "failures", "reliability")
@@ -998,6 +1007,7 @@ class _GompertzCurve:
         self.first = float(self.stage.min())
         self.lifted = isinstance(model._fitter, ModifiedGompertzGrowth_)
         self.at_fit = self.best = model.log_likelihood
+        self._last: tuple | None = None
         a, b, c = (float(p) for p in model.params[:3])
         floor = float(model.params[3]) if self.lifted else 0.0
         self.box = [(0.0, 1.0 if self.lifted else 0.0), (0.0, 1.0)]
@@ -1118,7 +1128,14 @@ class _GompertzCurve:
         return floor + span * up, slopes
 
     def ll(self, q: np.ndarray) -> tuple[float, np.ndarray]:
-        """The log-likelihood at ``q`` and its gradient."""
+        """The log-likelihood at ``q`` and its gradient; the last ones are
+        kept, as a search asks for each at the same place."""
+        last = self._last
+        if last is None or not np.array_equal(last[0], q):
+            last = self._last = (np.array(q), self._ll(q))
+        return last[1]
+
+    def _ll(self, q: np.ndarray) -> tuple[float, np.ndarray]:
         r, slopes = self.curve(q, self.stage)
         up, d_up = self._log(r, self.succ)
         down, d_down = self._log(1 - r, self.fail)
@@ -2067,7 +2084,7 @@ class LloydLipow_(_GrowthFitter):
     def _to_params(self, u: Any, data: _Data) -> Any:
         r_inf = _expit(u[0])
         s1 = float(data.stage.min())
-        return anp.array([r_inf, r_inf * s1 * _expit(u[1])])
+        return _np(u).array([r_inf, r_inf * s1 * _expit(u[1])])
 
     def _starts(self, data: _Data) -> list[np.ndarray]:
         out = []
@@ -2099,7 +2116,7 @@ class LloydLipow_(_GrowthFitter):
         return super()._refit(data, method, u0)
 
     def _pin(self, v: Any, r: float, s: Any, data: _Data) -> Any:
-        return anp.array([r + v[0] / s, v[0]])
+        return _np(v).array([r + v[0] / s, v[0]])
 
     def _unpin(self, params: Any, s: Any, data: _Data) -> Any:
         return np.array([params[1]])
@@ -2141,7 +2158,7 @@ class GompertzGrowth_(_GrowthFitter):
         return float(params[0])
 
     def _to_params(self, u: Any, data: _Data) -> Any:
-        return anp.array([_expit(u[0]), _expit(u[1]), _expit(u[2])])
+        return _np(u).array([_expit(u[0]), _expit(u[1]), _expit(u[2])])
 
     def _starts(self, data: _Data) -> list[np.ndarray]:
         out = []
@@ -2166,7 +2183,7 @@ class GompertzGrowth_(_GrowthFitter):
         a = r / b ** (c**s)
         if not 0 < a <= 1:
             return None
-        return anp.array([a, b, c])
+        return _np(v).array([a, b, c])
 
     def _unpin(self, params: Any, s: Any, data: _Data) -> Any:
         return _logit(np.asarray(params[1:], dtype=float))
@@ -2221,7 +2238,7 @@ class ModifiedGompertzGrowth_(_GrowthFitter):
 
     def _to_params(self, u: Any, data: _Data) -> Any:
         d = _expit(u[3])
-        return anp.array(
+        return _np(u).array(
             [(1 - d) * _expit(u[0]), _expit(u[1]), _expit(u[2]), d]
         )
 
@@ -2256,11 +2273,11 @@ class ModifiedGompertzGrowth_(_GrowthFitter):
         return _logit(_inside(np.array([a / (1 - d), b, c, d])))
 
     def _pin(self, v: Any, r: float, s: Any, data: _Data) -> Any:
-        a, b, c = anp.exp(v[0]), _expit(v[1]), _expit(v[2])
+        a, b, c = _np(v).exp(v[0]), _expit(v[1]), _expit(v[2])
         d = r - a * b ** (c**s)
         if not (0 <= d < 1 and a + d <= 1):
             return None
-        return anp.array([a, b, c, d])
+        return _np(v).array([a, b, c, d])
 
     def _unpin(self, params: Any, s: Any, data: _Data) -> Any:
         p = np.asarray(params, dtype=float)
@@ -2327,7 +2344,7 @@ class CrowAMSAADiscrete_(_GrowthFitter):
         # 0 ** beta is 0, but its derivative in beta would be 0 * log 0.
         positive = start > 0
         safe = np.where(positive, start, 1.0)
-        before = anp.where(positive, safe**beta, 0.0)
+        before = _np(beta).where(positive, safe**beta, 0.0)
         return 1 - lam * ((start + n) ** beta - before) / n
 
     def _stage_reliability(self, params: Any, data: _Data) -> Any:
@@ -2364,9 +2381,10 @@ class CrowAMSAADiscrete_(_GrowthFitter):
         (Any success makes a chance of 1 impossible, and such a ``lambda``
         infinitely unlikely.)"""
         if not np.any(data.succ == 0):
-            return anp.exp(u)
-        return anp.array(
-            [anp.exp(anp.minimum(u[0], self._edge(u[1], data))), anp.exp(u[1])]
+            return _np(u).exp(u)
+        xp = _np(u)
+        return xp.array(
+            [xp.exp(xp.minimum(u[0], self._edge(u[1], data))), xp.exp(u[1])]
         )
 
     def _edge(self, log_beta: Any, data: _Data) -> Any:
@@ -2375,14 +2393,15 @@ class CrowAMSAADiscrete_(_GrowthFitter):
         all_failed = data.succ == 0
         ends = self._ends(data)[all_failed]
         n = data.trials[all_failed]
-        rise = 1.0 - self._config([1.0, anp.exp(log_beta)], ends - n, n)
-        return -anp.log(anp.max(rise))
+        xp = _np(log_beta)
+        rise = 1.0 - self._config([1.0, xp.exp(log_beta)], ends - n, n)
+        return -xp.log(xp.max(rise))
 
     def _nll_params(self, params: Any, data: _Data) -> Any:
         r = self._stage_reliability(params, data)
-        if anp.any(r < -1e-12):
+        if _np(r).any(r < -1e-12):
             # (a chance of failure above 1: not a model)
-            return anp.inf
+            return np.inf
         return _binomial_nll(r, data.succ, data.failures)
 
     def _fit_mle(
@@ -2521,7 +2540,7 @@ class CrowAMSAADiscrete_(_GrowthFitter):
         return float(self._ends(data)[-1]), n
 
     def _pin(self, v: Any, r: float, s: Any, data: _Data) -> Any:
-        beta = anp.exp(v[0])
+        beta = _np(v).exp(v[0])
         if isinstance(s, tuple):
             start, n = s
         else:
@@ -2530,7 +2549,7 @@ class CrowAMSAADiscrete_(_GrowthFitter):
             start = float(self._ends(data)[idx] - n)
         before = start**beta if start > 0 else 0.0
         lam = (1 - r) * n / ((start + n) ** beta - before)
-        return anp.array([lam, beta])
+        return _np(v).array([lam, beta])
 
     def _unpin(self, params: Any, s: Any, data: _Data) -> Any:
         return np.array([np.log(params[1])])

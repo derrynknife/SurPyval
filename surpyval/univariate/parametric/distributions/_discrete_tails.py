@@ -5,9 +5,9 @@ accurate log tails."""
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.utils.autograd_gamma_compat import log_gamma_ratio
 from surpyval.utils.saddle_point import log_poisson_mass
 

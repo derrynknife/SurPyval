@@ -15,10 +15,10 @@ from collections.abc import Callable, Sequence
 from numbers import Number
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 from autograd.tracer import getval
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     STOPPED_SHORT,
@@ -54,7 +54,7 @@ from ._other_peaks import keep_peaks, warn_of_a_near_one
 from ._solve import refuse_a_search, solved_fit, tell_besides
 from ._start_stop import joined_rows
 from ._weighted import searched_neg_ll
-from .fitters import bounds_convert
+from .fitters import bounds_convert, direct_uniform
 from .fitters._truncated_maximum import far_out, likelihood_at
 from .fitters.closed_form import (
     at_an_end_results,
@@ -1166,7 +1166,7 @@ turnbull_estimator, hr, solve
         if surv_data.weighted:
             from ._weighted import check_weighted_fit
 
-            check_weighted_fit(surv_data, how)
+            check_weighted_fit(surv_data, how, self.name != "Uniform")
         x, c, n, t = surv_data.x, surv_data.c, surv_data.n, surv_data.t
         joined = joined_rows(self, surv_data, offset) if how == "MLE" else None
         if joined is not None:
@@ -2641,6 +2641,10 @@ turnbull_estimator, hr, solve
                     # no likelihood: left to the search)
                     if np.isfinite(results["_neg_ll"]):
                         return results
+        if direct_uniform.is_solved(
+            self, surv_data, how, (offset, lfp, zi, fixed), hr
+        ):
+            return direct_uniform.results_for(self, surv_data)
         if offset or lfp or zi or fixed:
             return None
         end = self._mle_at_an_end(surv_data)

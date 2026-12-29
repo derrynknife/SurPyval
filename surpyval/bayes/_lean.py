@@ -35,13 +35,13 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd import grad, value_and_grad
 from autograd.extend import defvjp, primitive
 from autograd.tracer import getval
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.bayes._given_window import (
     is_huge,
     steep_windows,

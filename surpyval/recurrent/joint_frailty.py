@@ -46,7 +46,6 @@ import warnings
 from collections.abc import Iterator
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd import grad as _ag_grad
@@ -58,6 +57,7 @@ from scipy.optimize import minimize
 from scipy.special import roots_legendre
 from scipy.stats import chi2
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.recurrent.inference import (
     LikelihoodInferenceMixin,

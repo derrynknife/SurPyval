@@ -56,7 +56,6 @@ import warnings
 from collections.abc import Mapping
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd import grad
@@ -65,6 +64,7 @@ from autograd.extend import defvjp, primitive
 from autograd.tracer import getval
 from numpy.typing import ArrayLike
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval._likelihood_ratio.search import central_gradient
 from surpyval.forecasting import FIT_BY_DEFAULT
 from surpyval.recurrent._baseline_slopes import baseline_slopes

@@ -41,12 +41,12 @@ import warnings
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd import hessian as _ag_hessian
 from numpy.typing import ArrayLike
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.forecasting import FIT_BY_DEFAULT
 from surpyval.recurrent.inference import (
     LikelihoodInferenceMixin,

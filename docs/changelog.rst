@@ -283,7 +283,9 @@ v0.37 (unreleased)
   risks, for one) can move in later digits. The covariance of a Gumbel with counts of a
   million was 0.3% off and is right now. ``model.optimizer`` says ``"direct"``. On one
   computer a Weibull of 30 failures took 3 ms for 19, and a Gompertz of 60 units, half of
-  them entering late, 6 ms for 186 (#2407).
+  them entering late, 6 ms for 186 (#2407). The refits of their bootstrap bounds are solved
+  together: 600 of a Weibull's on 40 units, some still running, took 0.15 s for 21, and the
+  bounds agree to six digits (#2520).
 - **A fit to truncated data finds every peak of its likelihood and takes the highest**, for
   a Weibull, Gumbel, GumbelLEV, Gompertz, Normal or LogNormal, where it could stop on a
   lower one. The others are in ``model.other_peaks``, and the fit and the likelihood-ratio
@@ -464,15 +466,16 @@ v0.37 (unreleased)
   where a search ends at the best answer and cannot tell that it is. A ``Gompertz`` is
   solved for over every shape, whether its hazard rises, falls or is level; where its rate
   at the age 0 is out of the range of a number, as the ages lie far from 0 beside their
-  spread, the fit is that of the search and a warning says so. It mostly takes longer than a
-  search: 0.2 s for up to 50 different rows, 4 s for 2,000, and after about half a minute it
-  stops, says ``"not proven"`` and how much higher another answer could be, or that nothing
-  is shown. It is never worse than the search: where nothing is above the best law that the
-  family only comes near to, the fit is that of the search, with what it says and a sentence
-  of what is shown. Where only a search finds the answer the option is refused. Without it
-  no fit changes. ``model.maximum_check()`` uses the same method for these four where its
-  own proof does not end. It is explained in :doc:`/Parametric Estimation`, and proven in
-  :doc:`/proofs/solved_many_peaks` and :doc:`/proofs/solved_gompertz` (#2516, #2531).
+  spread, the fit is that of the search and a warning says so. The option mostly takes
+  longer than a search: 0.2 s for up to 50 different rows, 4 s for 2,000, and after about
+  half a minute it stops, says ``"not proven"`` and how much higher another answer could be,
+  or that nothing is shown. It is never worse than the search: where nothing is above the
+  best law that the family only comes near to, the fit is that of the search, with what it
+  says and a sentence of what is shown. Where only a search finds the answer the option is
+  refused. Without it no fit changes. ``model.maximum_check()`` uses the same method for
+  these four where its own proof does not end. It is explained in :doc:`/Parametric
+  Estimation`, and proven in :doc:`/proofs/solved_many_peaks` and
+  :doc:`/proofs/solved_gompertz` (#2516, #2531).
 - **solve=True for an ExpoWeibull and a GeneralizedGamma too**, on failures, units still
   running or found failed and intervals, with counts and without truncation. Of 60 samples
   of 60 units the option proves 46 fits to be the best, which the search leaves ``"not
@@ -486,6 +489,19 @@ v0.37 (unreleased)
   much higher another answer can be, or that nothing is shown. A small sample without a
   clear best answer can take as long. The proofs are in :doc:`/proofs/larger_families`
   (#2522).
+- **A Uniform takes censored rows.** ``fit`` works out the best ends for any mix of
+  failures, units still running or found failed, intervals and truncation, where it refused
+  censored rows. ``Uniform.fit([3, 5, 9, 12], c=[0, 0, 0, 1])`` has a = 3 and b = 15: three
+  quarters of the way from 3 to 15 is 12, and three of the four units failed before that.
+  There is no start and no search, and the answer is proven the best (``"verified"``, with
+  ``optimizer`` ``"direct"``), but for rare data that are all but level with a limit. 60
+  units take about 0.04 s and 20,000 different ages 2 to 3 s. With truncation there can be
+  several best places, and ``model.solution.optima`` lists those found. Data with no best
+  answer, or with many that are equally good, are refused, saying which. Such a fit has its
+  estimates alone: standard errors, bounds of every kind and ``bootstrap()`` are refused.
+  ``fit_best`` does not rank a ``Uniform`` on censored rows, and a mixture, a regression or
+  competing risks with one inside refuse them as before. The proof is in
+  :doc:`/proofs/uniform_any` (#2524).
 - **Likelihood-ratio bounds without a search.** For a ``Weibull``, ``Gumbel``,
   ``GumbelLEV``, ``Normal``, ``LogNormal``, ``Logistic`` and ``LogLogistic``, for their
   accelerated life regressions and for ``WeibullPH``, ``method="lr"`` on ``sf``, ``ff``,
@@ -493,15 +509,28 @@ v0.37 (unreleased)
   the bound to seven digits of its distance from the estimate. With 100,000 units one bound
   of a ``Weibull`` takes about 20 ms, where it took 0.9 to 2.6 s; ``sf`` at 50 times with 30
   units takes 5 ms, where it took 1.3 s. A few bounds change: some that were 0 or infinite
-  are finite, and some that stopped just short are not. Fits with truncation, a limited
-  share, zeros or a fixed parameter are searched as before. The proof is in
-  :doc:`/proofs/direct_lr_bounds` (#2456).
+  are finite, and some that stopped just short are not. Fits with truncation or a limited
+  share, and those without covariates that hold a parameter, are searched as before. The
+  proof is in :doc:`/proofs/direct_lr_bounds` (#2456).
 - **So are the likelihood-ratio bounds of** ``GumbelPH``, ``LogisticPO`` **and**
   ``PO(LogLogistic)``, on the survival function, ``ff``, ``Hf``, quantiles and every
   parameter. On one computer 21 such bounds on 40 rows with 2 covariates took 0.07 to 0.21 s
-  for 9 to 77 s, and were the same to 2.5e-9. Fits with a late entry or a window, with a
-  parameter held or limits on coefficients, and data of units that were each only looked at
-  once are searched for as before (#2521).
+  for 9 to 77 s, and were the same to 2.5e-9. Fits with a late entry or a window, with
+  limits on coefficients, and data of units that were each only looked at once are searched
+  for as before (#2521).
+- **And those of more regressions:** of the ones above with parameters held (``fixed=``), of
+  proportional hazards, accelerated failure time and accelerated life with an
+  ``Exponential``, of the first two with a ``Rayleigh``, and of ``Distributional`` with
+  covariates on the first parameter alone (``mu`` of a ``Normal``, ``alpha`` of a
+  ``Weibull``). In 169 random cases the bounds of a case took 0.02 s, where they took 3.8 s
+  (medians). Some coefficients whose bound was said to have no end, with covariates far from
+  0, now have it (#2521).
+- **And those of lives with zeros:** of a ``Weibull``, ``LogNormal`` and ``LogLogistic``
+  fitted with ``zi=True`` and of their zero-inflated regressions, on ``sf``, ``ff``, ``Hf``,
+  quantiles and every parameter. In a trial 360 bounds of 40 regressions took 27 s for
+  902 s, and were the same to 4e-9. Fits with a late entry or a window, with a parameter
+  held, with covariates on the spread, with a limited share or an offset besides, and with a
+  unit of which it is not known whether it failed at 0 are searched for as before (#2521).
 - **And some of those with an offset.** The likelihood-ratio bounds of a ``Weibull``, a
   ``LogNormal`` or a ``LogLogistic`` with an offset, on a parameter, ``sf``, ``ff``, ``Hf``
   or a quantile, are given without a search where they can be shown to be the bound: about a
@@ -522,13 +551,35 @@ v0.37 (unreleased)
   failure population, and for the ``Distributional``, ``MixtureCure``,
   ``PromotionTimeCure``, proportional hazards and accelerated failure time regressions, on
   failures and units still running (units found failed as well without covariates), and for
-  regressions with late entry. Bounds on intervals, right-truncated data and frailty models
-  take the time they took, as do samples of more than 10,000 units (#2521).
-- **Likelihood-ratio bounds of joint models and of repair processes take less time**, and no
-  bound changes. ``cb`` of a joint model looks 5 to 7 times less often at the function that
-  it bounds: one bound on a cumulative incidence takes 36 s where it took 86 s. Bounds on a
-  repair model's next failure take about half the time: 44 of them on 12 samples took 340 s
-  for 673 s (#2521).
+  regressions with late entry. With an offset or a limited share, bounds on units that
+  entered late take about two thirds of the time. Bounds on intervals, right-truncated data
+  and frailty models take the time they took, as do samples of more than 10,000 units
+  (#2521).
+- **Likelihood-ratio bounds of a GeneralizedF take less time.** For 30 units, 8 of them
+  still running, the 95% bound on ``sf`` at one time took 9.9 minutes and takes 7.4, and the
+  one on ``mu`` took 4.8 and takes 4.0, with the same ends (#2520).
+- **Likelihood-ratio bounds of additive hazards models take less time**, with an
+  Exponential, a Rayleigh, a Weibull or a Gompertz baseline: about a fifth of it over 336
+  bounds of random samples, with ends the same to a millionth of the interval's width
+  (#2521).
+- **Likelihood-ratio bounds of joint models take much less time.** They are found by
+  Newton's method: ``param_cb`` is about 10 to 15 times faster (35 s became 3.4 s on one
+  fit), ``cb`` and ``quantile_cb`` 2 to 3 times. Where the method cannot vouch for an end
+  (some small samples, high levels, and fits by the Laplace approximation) the search of
+  before is used. With a fading exposure (``weight=``) every likelihood is faster too, and a
+  bound that took 450 to 670 s takes 8 to 26 s. Two kinds of end that were wrong are right:
+  the upper bound on a fading exposure's effect could come out infinite, and the lower bound
+  on a correlation could stop short of -1 where the data leave it open (#2525).
+- **Likelihood-ratio bounds on a repair model's next failure take about half the time**, and
+  no bound changes: 44 of them on 12 samples took 340 s for 673 s (#2521).
+- **Likelihood-ratio bounds of a copula fitted with its margins take less time**
+  (``how="MLE"``), about a fifth of it where units entered late: the bound on the dependence
+  took 7.0 s for 8.9 s, the median of 20 fits, with the same ends (#2521).
+- **Likelihood-ratio bounds of a CompetingRisksFrailty whose groups all entered late**
+  (``entry_selects="groups"``) take about two thirds of the time with Exponential and
+  Weibull baselines, with the same ends: 168 of them on 12 fits took 730 s and take 470 s.
+  An infinite end that the likelihood is shown to have there no longer comes with a warning
+  (#2521).
 - **CoxFrailty is faster, with the same answers to the last bit:** beside 0.36, on 40 and
   200 lives, a likelihood-ratio bound takes 0.4 to 0.9 of the time and a bootstrap bound
   0.6 to 1.3; a fit takes 0.6 to 1.0 on 200 to 1,000 lives, but can take up to four times as
@@ -537,6 +588,10 @@ v0.37 (unreleased)
   going forward (``occupancy``, ``transition_probabilities``, ``length_of_stay`` and their
   credible intervals): the equations of its draws are solved together. The numbers do not
   change, but for rounding (#2520).
+- **Bayesian fits of** ``ParametricPanelMultiState`` **and of its regression take less
+  time** on that clock, on small panels a third to two thirds of what they took: the
+  likelihoods of the posterior's draws are found together. With some hundreds of units there
+  is no gain. The numbers do not change, but for rounding (#2520).
 - **Likelihood-ratio bounds of panel models with constant intensities**
   (``PanelMultiState``, ``PanelMultiStateRegression``) are 1.2 to 1.4 times faster on small
   data, and two to three times with some thousand visits. The bounds do not change, but for
@@ -544,6 +599,9 @@ v0.37 (unreleased)
 - **The bounds of competing risks with causes on counts** (a ``Geometric``, a ``Poisson``)
   and the fit of ``pooled_rate(method="MLE")`` are several times faster where they were
   slowest. The numbers are the same to about ten digits (#2520).
+- **Likelihood-ratio bounds of the discrete growth models are faster:** those of a
+  ``ModifiedGompertzGrowth`` take about 0.7 of the time, with the same answers to the last
+  bit (#2520).
 - **The likelihood-ratio bounds of** ``induced_cb`` **reach their ends, in about half the
   time.** Where the readings were few or their noise small, some stopped just short (by up
   to 0.0001 on the normal scale, with no warning), and a few were ``nan`` or far off, with a
@@ -607,6 +665,15 @@ v0.37 (unreleased)
 - **Installing SurPyval installs** ``surpyval`` **alone.** The wheel also put the folders
   ``docs``, ``research``, ``scripts`` and ``stubs`` of the source repository into
   site-packages, where ``import scripts`` or ``import docs`` found them (#2527).
+- **A very late end of a range or a window, given for no limit, no longer costs a good fit
+  its label and bounds.** With ``xr`` or ``tr`` at 1e13 or later on data without failures at
+  known ages, such as units looked at once, a ``Weibull``, ``LogNormal``, ``LogLogistic`` or
+  ``Gamma`` could be called ``"no finite maximum"``, with ``nan`` for its Wald bounds. The
+  estimates were right. Ages as far apart as 2 and 5 were taken for the same age, but for
+  rounding. How much rounding can be is judged by the ages themselves now, and not by the
+  width of a range. A ``Normal``, ``Logistic``, ``Gumbel`` or ``GumbelLEV`` on ranges that
+  end at 1e18 gave where its search started, and warned ``MLE Failed``: it is fitted
+  (#2515).
 - A likelihood-ratio bound on an incidence of ``DiscreteTimeCompetingRisks`` could lie just
   above the largest value that any coefficients give, where the search had said that it did
   not converge (0.14814822 for a chance that is at most 4/27 = 0.14814815, at 99.9% with 11
@@ -624,6 +691,8 @@ v0.37 (unreleased)
   at that group's covariates; a warning and the printout name the coefficient. All others
   are the numbers they were. The same holds for a robust one, also where a group lies in
   one cluster only and there are more clusters than parameters (#2500).
+- ``standard_errors()`` **no longer gives** ``nan`` **without a word** where the fit is not
+  at a maximum: it warns, as ``covariance()`` does.
 - **A parametric model's mean now reflects its current parameters.** Calling
   ``mean()`` used to repeat the first answer after a change to ``params`` (including
   an edit in place), the offset ``gamma``, ``lfp_p`` or ``f0`` (#2404).
@@ -656,7 +725,10 @@ v0.37 (unreleased)
   -62 is right, and its estimates could be off. With ``how="IFM"``, the default, this could
   happen without a warning. The chance of such a pair is now worked out in logs. **Fit
   again** if your pairs entered late or were seen in narrow windows. The fault is in every
-  release from 0.21 on (#2408).
+  release from 0.21 on (#2408). It is in logs too for a pair that entered so late that a
+  float cannot hold its margin's chance: with margins given that far from the data, the
+  bounds on a ``StudentT``'s ``rho`` could be 0.41 and 0.74 where the data leave it next to
+  0. Such a fit, and its bounds, take longer than they did.
 - **Two clocks and service ageing: units found failed that entered late.** The two-clock
   fits (``WeibullEquivalence`` and the others) and the service-ageing fits
   (``WeibullServiceAgeing`` and the others) read a unit found failed (``c=-1``) that had
@@ -1152,10 +1224,13 @@ v0.37 (unreleased)
   no failures, take that resample at its limit, a survival of 1, and no longer a little
   short of it by an amount that depended on the processor.
 - **Rows that say nothing about the life stay in the data and no longer move these
-  answers.** Such a row is a unit still running at age 0, or a range as wide as the window
-  it was seen through. The default ``Turnbull`` curve fell with units still running before
-  the first failure: with 30 of them at age 0 beside ``x=[3, 5, 8, 9]``, ``c=[0, 0, 0, 1]``,
-  survival at 8 was 0.260, and is 0.338 as without them. ``aic_c()`` and ``bic()`` counted
+  answers.** Such a row is a unit still running at age 0, a range as wide as the window it
+  was seen through, or, in a ``Turnbull`` curve, a unit found failed after the last age at
+  which the others can have failed. The default ``Turnbull`` curve fell with units still
+  running before the first failure: with 30 of them at age 0 beside ``x=[3, 5, 8, 9]``,
+  ``c=[0, 0, 0, 1]``, survival at 8 was 0.260, and is 0.338 as without them; with
+  ``x=[[10, 11], [11, 11]]``, ``c=[2, -1]``, survival past 11 was 0.223, and is 0.368, as
+  without the second unit. ``aic_c()`` and ``bic()`` counted
   such a range as a failure. The ranked plotting positions counted such units:
   ``how="MPP"``, ``heuristic="Blom"`` on ``x=[3, 5, 8, 9, 14]`` gave a Weibull shape of
   1.539 with 30 units still running at 0, and gives 1.831 as without them. Where units are
@@ -1229,6 +1304,17 @@ v0.37 (unreleased)
   draws there are 0, infinity or all the same, and ``qf`` is 0 with a ``LogNormal`` or
   ``Gamma`` baseline far on the lower side. Center the covariates (``center=True``) to stay
   clear of this.
+- **Likelihood-ratio bounds of a proportional odds model with covariates far from 0.** A
+  bound could depend on where the zero of a covariate is, as ``exp(beta'Z)`` can be too
+  large or too small for a float on the way: for eight lives with a covariate near 30 the
+  upper bound of the coefficient was 43.1, and infinite once 60 was taken from the
+  covariate. It is 43.1 for both (#2532).
+- **Standard errors and Wald bounds of such a model** could be too narrow, without a
+  warning. A covariate near 30 puts the baseline's scale as far off as 1e90, where the
+  second slopes of the likelihood lost their digits. For two samples of 12 lives with a
+  ``WeibullPO`` the standard error of the coefficient was 8.15 for 9.58, and 1.47 for 2.26.
+  A few such fits were called ``"no finite maximum"``, with a warning, and are at a peak
+  (#2539).
 - ``ParametricCompetingRisksRegression`` with left-censored or interval rows no longer stops
   with "Singular matrix" on some processors where a covariate makes no difference (#2475).
 - ``Turnbull`` says in more cases that its curve is not the only best one: ``npmle`` is
@@ -1237,12 +1323,6 @@ v0.37 (unreleased)
   units failed between 2 and 4, of those running at 1, and four failed by 1, of those that
   failed by 3, any share of failures by 1 is as likely. ``model.maximum_check()`` says
   whether another curve is as likely as the best one found, where that is known.
-- A regression without a finite maximum names, in its warning, only the parameters that have
-  to run off for the likelihood to reach its limit. It could name a coefficient whose value
-  makes no difference there, and which one it named could depend on the processor.
-- Bootstrap bounds on the survival of a degradation model, at a stress where a resample had
-  no failures, take that resample at its limit, a survival of 1, and no longer a little
-  short of it by an amount that depended on the processor.
 - The bounds of an ``IntervalCoxPH`` fitted to few failures (``cb``, by the bootstrap)
   raised ``IndexError: index 0 is out of bounds`` where a resample had no failure in it.
   Such a resample's hazard is now 0 throughout.
@@ -1251,11 +1331,29 @@ v0.37 (unreleased)
   could end with an offset thousands of times the range of the ages below them, without a
   word. The estimates are unchanged; they mean nothing in such a fit, and the warning says
   what to do instead.
+- ``mean_cb`` of a ``PromotionTimeCure`` regression is infinite by every method, as ``mean``
+  is. Where the fitted share that never fails was too small to show, it gave finite bounds.
+  The likelihood-ratio interval of a parameter of such a fit, where the share runs off to 0
+  as the fit warns, could end too early; it ends where the likelihood says (#2526).
 - The likelihood-ratio bounds of a ``PromotionTime`` model, and of a ``PromotionTimeCure``
   regression, on data with late entry could be given as infinite, or 0 for a shape, where
   they are finite. With a Weibull, Gamma or (in the regression) Exponential F0 they now end
   where the likelihood does; this needs mpmath (``pip install surpyval[precision]``). With
   the other F0s a bound can still be given as open, with a warning.
+- **Likelihood-ratio bounds of the package's distributions no longer depend on the unit of time (#2535).**
+  Touched are samples whose ages are all below 1, and of those the distributions on the whole
+  line (``Normal``, ``Logistic``, ``Gumbel``, ``GumbelLEV``), those whose ends are fitted
+  (``Beta4``) and any with an offset: ``quantile_cb``, ``mean_cb``, ``mrl_cb``, ``rmst_cb``,
+  ``param_cb`` and ``cb`` with ``method="lr"``. On ages of about 0.001 and smaller they could
+  be too narrow, by a lot for a ``Beta4`` or an offset: on 32 ages in a unit of 1e-6 an 80%
+  bound on a ``Beta4``'s median was 5.280 to 5.591, and is 5.105 to 5.864 as in other units. A
+  bound on ``mu`` could come out infinite, with a warning. Bounds on a density or a hazard are
+  touched for every distribution; that of a ``Rayleigh`` could be too narrow. **Do not rely on
+  those of 0.36** on ages that small: ``model.rescale_time(1e-6)`` gives the model in the
+  larger unit, whose bounds are right there too. Where any age is 1 or more nothing changes.
+  Regressions on the whole line (``NormalAFT``, ``LogisticAFT``, ``LogisticPO``), and a
+  distribution of your own, still have the fault: give their ages in a unit that makes them
+  larger than 1.
 - A likelihood-ratio bound of a truncated fit with three or more free parameters, or of a
   ``PromotionTime`` model, could be given as having no end (0 or infinity) where the
   profile crosses the limit further out. It is now found.
