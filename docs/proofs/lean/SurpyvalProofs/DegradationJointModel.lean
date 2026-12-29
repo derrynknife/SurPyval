@@ -154,12 +154,15 @@ noncomputable def jointLikelihood {I : Type*} [Fintype I] (w : JointWay)
     (d : I → JointItem ι κ μ ρ Λ ζ ο) (p : JointParameters ι κ μ ρ Λ ζ ο) : ℝ≥0∞ :=
   ∏ i, jointSeen w p (d i) / jointChance w p (d i)
 
-/-- An item's record makes sense: ages at least 0, a failure above 0, an interval that is one. -/
+/-- A life that makes sense: ages at least 0, a failure above 0, an interval that is one. -/
+def LifeSound {ο : Type*} : JointLife ο → Prop
+  | .failed t _ => 0 < t
+  | .between l u _ => 0 ≤ l ∧ l < u
+  | .running s => 0 ≤ s
+
+/-- An item's record makes sense. -/
 structure JointItem.Sound (i : JointItem ι κ μ ρ Λ ζ ο) : Prop where
-  life : match i.life with
-    | .failed t _ => 0 < t
-    | .between l u _ => 0 ≤ l ∧ l < u
-    | .running s => 0 ≤ s
+  life : LifeSound i.life
   entry : 0 ≤ i.entry
   untl : ∀ r, i.untl = some r → 0 ≤ r
 
