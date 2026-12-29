@@ -1,9 +1,10 @@
 import SurpyvalProofs.GeneralProverTwo
+import SurpyvalProofs.GeneralProverRows
 
 /-!
 # Where the ranges of the slopes have two ends the formula is smooth
 
-Lemma 5 (a) of `docs/proofs/general_prover.rst`: `smooth_there`. The parts of a formula are taken one by one (`GeneralProverTame.lean`, `GeneralProverTwo.lean`); here two ways to one part are put together (`fine₂_both`).
+Lemma 5 (a) of `docs/proofs/general_prover.rst`: `smooth_there`. The parts of a formula are taken one by one (`GeneralProverTame.lean`, `GeneralProverTwo.lean`, `GeneralProverRows.lean`); here two ways to one part are put together (`fine₂_both`).
 -/
 
 open Set Filter Topology
@@ -74,6 +75,7 @@ theorem smooth_there (h : Works X True turn f V D H) (one : ∀ x ∈ X, ∀ y �
   | mul V' D' H' hf hg hV zf zg hD jD hH i1 i2 => exact tame_mul hf hg one i1 i2 zf zg hD jD hH hE (.mul V' D' H' hf hg hV zf zg hD jD hH)
   | through φ P P₂ V' D' H' hf hφ hV hD hH i1 => exact tame_through hf one i1 hφ (fun i _ => hD i) (fun i _ j _ => hH i j) hE
   | two ψ P Q A B C V' D' H' hf hg hψ hV hD hH i1 i2 => exact tame_two hf hg one i1 i2 hψ hD hH hE
+  | rows z V D H R V' D' H' hz hR lR hV hD hH i1 => exact tame_rows hz one i1 hR lR hD hH hE
   | @both f V U D E H K hf hg D' H' hD hH two i1 i2 =>
     obtain ⟨t1, t2⟩ := two trivial
     -- the slopes are one and the same, so both ranges hold them

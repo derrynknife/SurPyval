@@ -1,4 +1,4 @@
-import SurpyvalProofs.GeneralProverSpans
+import SurpyvalProofs.GeneralProverShares
 
 /-!
 # What the code works out over a box
@@ -75,6 +75,10 @@ def Two2Span (P Q A B C : Span) (hf hg dfi dfj dgi dgj q : Option Span) : Prop :
   (ends q).lo ≤ (p * h + a * (s * t)) + ((p' * k + c * (s' * t')) + (b * (s * t') + b * (t * s'))) ∧
     plus (plus (p * h) (a * (s * t))) (plus (plus (p' * k) (c * (s' * t'))) (plus (b * (s * t')) (b * (t * s')))) ≤ (ends q).hi
 
+/-- The second derivative of the log of a sum of exponentials: the mean of the rows' and the covariance of their slopes, worked out about two numbers. With an end that is infinite in one of the rows' it has one itself. -/
+def BendSpan {m : ℕ} (R : Fin m → Span) (h di dj : Fin m → Option Span) (q : Option Span) : Prop := (Ends q → ∀ r, Ends (h r)) ∧ ∃ k l : ℝ, ∀ p b s t : Fin m → ℝ, (∀ r, (R r).has (p r)) → (∀ r, 0 ≤ p r) → ∑ r, p r = 1 → (∀ r, (ends (h r)).has (b r)) → (∀ r, (ends (di r)).has (s r)) → (∀ r, (ends (dj r)).has (t r)) →
+  (ends q).has ((∑ r, p r * b r + ∑ r, p r * ((s r - k) * (t r - l)) - (∑ r, p r * (s r - k)) * ∑ r, p r * (t r - l) : ℝ) : EReal)
+
 /-- **The rules of the code** over the box `X`. With `strict` an overlap has two ends only where both of its ranges do (`both`); without it nothing is asked there, and Theorem 1 and Lemma 5 (b) hold all the same. `turn` is for the turned parameters, see `Known`. -/
 inductive Works (X : Set (ι → ℝ)) (strict turn : Prop) : ((ι → ℝ) → EReal) → Span → (ι → Option Span) → (ι → ι → Option Span) → Prop
   /-- a parameter: its slope is 1 in itself, and none in the others. Or, where the code works in `u` with the parameters `c + S u`, a number and a sum of products of `u` with the row `s` of `S`, its slopes -/
@@ -99,6 +103,10 @@ inductive Works (X : Set (ι → ℝ)) (strict turn : Prop) : ((ι → ℝ) → 
       (hD : ∀ i, TwoOf P Q (D i) (E i) (D' i))
       (hH : ∀ i j, (H' i j = none ↔ H i j = none ∧ K i j = none ∧ (D i = none ∨ D j = none) ∧ (E i = none ∨ E j = none) ∧ (D i = none ∨ E j = none) ∧ (D j = none ∨ E i = none)) ∧ Two2Span P Q A B C (H i j) (K i j) (D i) (D j) (E i) (E j) (H' i j) ∧ Alive (H' i j)) :
       Works X strict turn (fun x => ψ (f x) (g x)) V' D' H'
+  /-- the log of a sum of exponentials of rows, `R` the ranges of their shares -/
+  | rows {m : ℕ} (z : Fin m → (ι → ℝ) → EReal) (V : Fin m → Span) (D : Fin m → ι → Option Span) (H : Fin m → ι → ι → Option Span) (R : Fin m → Span) (V' : Span) (D' : ι → Option Span) (H' : ι → ι → Option Span) (hz : ∀ r, Works X strict turn (z r) (V r) (D r) (H r))
+      (hR : SharesIn V R) (lR : ∀ r, ∃ p, (R r).has p ∧ p ≠ 0) (hV : ∀ a : Fin m → EReal, (∀ r, (V r).has (a r)) → V'.has (lseX a)) (hD : ∀ i, (D' i = none ↔ ∀ r, D r i = none) ∧ MeanSpan R (fun r => ends (D r i)) (ends (D' i)) ∧ Alive (D' i))
+      (hH : ∀ i j, (H' i j = none ↔ (∀ r, H r i j = none) ∧ ((∀ r, D r i = none) ∨ ∀ r, D r j = none)) ∧ BendSpan R (fun r => H r i j) (fun r => D r i) (fun r => D r j) (H' i j) ∧ Alive (H' i j)) : Works X strict turn (fun x => lseX fun r => z r x) V' D' H'
   /-- two ways to one range: the overlap -/
   | both {f V U D E H K} (hf : Works X strict turn f V D H) (hg : Works X strict turn f U E K) (D' : ι → Option Span) (H' : ι → ι → Option Span) (hD : ∀ i, Overlap (D i) (E i) (D' i)) (hH : ∀ i j, Overlap (H i j) (K i j) (H' i j))
       (two : strict → (∀ i, Ends (D' i) → Ends (D i) ∧ Ends (E i)) ∧ ∀ i j, Ends (H' i j) → Ends (H i j) ∧ Ends (K i j)) :
@@ -128,6 +136,7 @@ theorem ranges_hold_value (h : Works X strict turn f V D H) : ∀ x ∈ X, V.has
   | mul V' D' H' hf hg hV zf zg hD jD hH i1 i2 => exact fun x hx => hV _ _ (i1 x hx) (i2 x hx)
   | through φ P P₂ V' D' H' hf hφ hV hD hH i1 => exact fun x hx => hV _ (i1 x hx)
   | two ψ P Q A B C V' D' H' hf hg hψ hV hD hH i1 i2 => exact fun x hx => hV _ _ (i1 x hx) (i2 x hx)
+  | rows z V D H R V' D' H' hz hR lR hV hD hH i1 => exact fun x hx => hV _ fun r => i1 r x hx
   | both hf hg D' H' hD hH two i1 i2 => exact fun x hx => ⟨max_le (i1 x hx).1 (i2 x hx).1, le_min (i1 x hx).2 (i2 x hx).2⟩
 
 omit [DecidableEq ι] in
@@ -140,6 +149,7 @@ lemma works_alive (h : Works X strict turn f V D H) : ∀ i, Alive (D i) := by
   | mul V' D' H' hf hg hV zf zg hD jD hH i1 i2 => exact fun i => (hD i).2.2
   | through φ P P₂ V' D' H' hf hφ hV hD hH i1 => exact fun i => (hD i).2.2
   | two ψ P Q A B C V' D' H' hf hg hψ hV hD hH i1 i2 => exact fun i => (hD i).2.2
+  | rows z V D H R V' D' H' hz hR lR hV hD hH i1 => exact fun i => (hD i).2.2
   | both hf hg D' H' hD hH two i1 i2 => exact fun i => (hD i).2.2
 
 lemma ends_some {o : Option Span} (h : Alive o) : ∃ a, (ends o).has a := by
@@ -216,6 +226,7 @@ theorem slopes_say (h : Works X strict turn f V D H) {x : ι → ℝ} {i : ι} {
     have mf := ranges_hold_value hf
     have mg := ranges_hold_value hg
     exact rises_trans (rises_known (φ := fun t => ψ t (g x)) hw (hψ.first _ (mg _ hx)) (works_alive hf i) i1 (mf _ hx) (mf _ hs) h1) (rises_known (φ := fun t => ψ (f (Function.update x i s)) t) hw (hψ.second _ (mf _ hs)) (works_alive hg i) i2 (mg _ hx) (mg _ hs) h2) h3.1 h3.2
+  | rows z V D H R V' D' H' hz hR lR hV hD hH i1 => exact rises_rows hw hR (fun r => ends_some (works_alive (hz r) i)) (fun r => ranges_hold_value (hz r) _ hx) (fun r => ranges_hold_value (hz r) _ hs) (hD i).2.1 i1
   | both hf hg D' H' hD hH two i1 i2 => rw [(hD i).2.1]; exact rises_both i1 i2
 
 /-- **Lemma 5 (b)**, upwards: where the lower end of the range of the slope in a parameter is at least `δ > 0`, and the value is above minus infinity, going up in this parameter alone adds at least `δ` times the way. -/
@@ -269,6 +280,7 @@ theorem Works.part {Y : Set (ι → ℝ)} (h : Works X strict turn f V D H) (hY 
   | mul V' D' H' hf hg hV zf zg hD jD hH i1 i2 => exact .mul V' D' H' i1 i2 hV zf zg hD jD hH
   | through φ P P₂ V' D' H' hf hφ hV hD hH i1 => exact .through φ P P₂ V' D' H' i1 hφ hV hD hH
   | two ψ P Q A B C V' D' H' hf hg hψ hV hD hH i1 i2 => exact .two ψ P Q A B C V' D' H' i1 i2 hψ hV hD hH
+  | rows z V D H R V' D' H' hz hR lR hV hD hH i1 => exact .rows z V D H R V' D' H' i1 hR lR hV hD hH
   | both hf hg D' H' hD hH two i1 i2 => exact .both i1 i2 D' H' hD hH two
 
 end Surpyval.GeneralProver

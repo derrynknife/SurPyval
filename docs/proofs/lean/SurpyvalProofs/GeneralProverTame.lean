@@ -84,6 +84,7 @@ theorem works_free (h : Works X strict turn f V D H) {i : ι} (hi : D i = none) 
   | mul V' D' H' hf hg hV zf zg hD jD hH i1 i2 => obtain ⟨a, b⟩ := (hD i).1.mp hi; simp only [i1 a, i2 b]
   | through φ P P₂ V' D' H' hf hφ hV hD hH i1 => simp only [i1 ((hD i).1.mp hi)]
   | two ψ P Q A B C V' D' H' hf hg hψ hV hD hH i1 i2 => obtain ⟨a, b⟩ := (hD i).1.mp hi; simp only [i1 a, i2 b]
+  | rows z V D H R V' D' H' hz hR lR hV hD hH i1 => simp only [fun r => i1 r ((hD i).1.mp hi r)]
   | both hf hg D' H' hD hH two i1 i2 => exact i1 ((hD i).1.mp hi).1
 
 /-- Nor on all of `W`, if it has a slope in none of them. -/
@@ -195,6 +196,9 @@ lemma none_bends (h : Works X strict turn f V D H) {i : ι} (hi : D i = none) (j
   | two ψ P Q A B C V' D' H' hf hg hψ hV hD hH i1 i2 =>
     obtain ⟨a, b⟩ := (hD i).1.mp hi
     exact ⟨(hH i j).1.mpr ⟨(i1 a).1, (i2 b).1, Or.inl a, Or.inl b, Or.inl a, Or.inr b⟩, (hH j i).1.mpr ⟨(i1 a).2, (i2 b).2, Or.inr a, Or.inr b, Or.inr b, Or.inl a⟩⟩
+  | rows z V D H R V' D' H' hz hR lR hV hD hH i1 =>
+    have a := (hD i).1.mp hi
+    exact ⟨(hH i j).1.mpr ⟨fun r => (i1 r (a r)).1, Or.inl a⟩, (hH j i).1.mpr ⟨fun r => (i1 r (a r)).2, Or.inr a⟩⟩
   | both hf hg D' H' hD hH two i1 i2 =>
     obtain ⟨a, b⟩ := (hD i).1.mp hi
     exact ⟨(hH i j).1.mpr ⟨(i1 a).1, (i2 b).1⟩, (hH j i).1.mpr ⟨(i1 a).2, (i2 b).2⟩⟩
@@ -208,6 +212,7 @@ lemma none_or_alive (h : Works X strict turn f V D H) (i j : ι) : Alive (H i j)
   | mul V' D' H' hf hg hV zf zg hD jD hH i1 i2 => exact (hH i j).2.2
   | through φ P P₂ V' D' H' hf hφ hV hD hH i1 => exact (hH i j).2.2
   | two ψ P Q A B C V' D' H' hf hg hψ hV hD hH i1 i2 => exact (hH i j).2.2
+  | rows z V D H R V' D' H' hz hR lR hV hD hH i1 => exact (hH i j).2.2
   | both hf hg D' H' hD hH two i1 i2 => exact (hH i j).2.2
 
 omit [Fintype ι] [DecidableEq ι] in
