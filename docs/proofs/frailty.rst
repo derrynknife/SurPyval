@@ -635,9 +635,9 @@ units alone whose rate is :math:`G_g`.
 *nothing. Otherwise the log-likelihood tends to* :math:`-\infty`.
 
 *(b) The ways that meet the conditions of (a) in the groups with a failure, those on*
-:math:`A'_g` *left out, and have* :math:`G_g \le 0` *in each group with neither a failure
-nor a late entry, are a closed convex cone given by linear equations and
-inequalities. Each is a sum, with weights above 0, of its rays: of the extreme rays of
+:math:`A'_g` *left out, and have* :math:`G_g = 0` *in each group with a failure and no
+late entry and* :math:`G_g \le 0` *in each with neither a failure nor a late entry, are a
+closed convex cone given by linear equations and inequalities. Each is a sum, with weights above 0, of its rays: of the extreme rays of
 its part across the lines that it holds, and of vectors of a basis of these lines and
 their negatives. And if the way meets the condition on* :math:`A'_g` *in the groups with a
 failure, so does each of these rays.*
