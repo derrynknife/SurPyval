@@ -24,7 +24,8 @@ window and is a limit of these:
 
 In a window without an end on the side where such a law has no end to its
 integral, the failures are all out there: a unit still running has a chance of
-1, and one that failed none.
+1, and one that failed none. (A level law has none on either side:
+:func:`_level_law`.)
 
 (A law that gathers the failures at ages of the data has a likelihood of 0
 where the failures at known ages differ.) A fit that is no more likely than
@@ -39,7 +40,7 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 from scipy.optimize import minimize, minimize_scalar
-from scipy.special import exp1
+from scipy.special import exp1, ndtri, xlog1py, xlogy
 
 from surpyval.utils.aliases import is_own
 from surpyval.utils.no_maximum import estimates_only_active
@@ -74,7 +75,8 @@ class Law(NamedTuple):
     (``"power"``, ``"cut"`` or ``"soft"``), the ``side`` its open end is on (1
     for a density that starts at ``at``, -1 for one that ends there), the
     ``power`` of the age that the density of the log age is proportional to,
-    and how ``steep`` a soft end is (``|p|``)."""
+    how ``steep`` a soft end is (``|p|``), and of a level law without an end
+    the share of the failures that is ``later`` than the data."""
 
     log_likelihood: float
     kind: str
@@ -82,6 +84,7 @@ class Law(NamedTuple):
     at: float = 0.0
     power: float = 0.0
     steep: float = 0.0
+    later: float = 0.5
 
     def above(self, value: float) -> bool:
         """Whether a log-likelihood of ``value`` is above the law's by more
@@ -96,6 +99,7 @@ class Law(NamedTuple):
             rate = "failures equally likely at every log age"
         if self.kind == "power":
             where = "before" if self.side > 0 else "after"
+            where = "before and after" if level else where
             return (
                 f"{rate} inside the windows, with the other failures {where} "
                 "every age in the data"
@@ -292,8 +296,36 @@ def _cut_law(rows: Rows, wide: float) -> Law:
 
 def _power_law(rows: Rows, wide: float) -> Law:
     """The best power without a cut that falls, or is level."""
-    value, power = _best(lambda m: _of_power(rows, m, -np.inf), _powers(wide))
-    return Law(value, "power", 1, 0.0, power)
+    level, later = _level_law(rows)
+    value, power = _best(
+        lambda m: _of_power(rows, m, -np.inf) if m else level, _powers(wide)
+    )
+    return Law(value, "power", 1, 0.0, power, later=later)
+
+
+def _level_law(rows: Rows) -> tuple[float, float]:
+    """The log-likelihood of failures equally likely at every log age, and the
+    share of them that is later than every age in the data.
+
+    The integral of such a law has no end on either side, and members near it
+    have nearly all of their failures before the data or after it, in any
+    shares: a LogNormal with a spread ``s`` that grows and a place ``z s``. A
+    unit without a window tells on which side it is, with one share for all
+    of them, so the best is the share of those still running. (A unit whose
+    window has no end on one side has a chance of 1 there, whatever that
+    share is.)"""
+    unseen = np.isneginf(rows.tl) & np.isposinf(rows.tr)
+    value = _of_power(rows.where(~unseen), 0.0, -np.inf)
+    late = unseen & np.isposinf(rows.end) & np.isfinite(rows.start)
+    early = unseen & np.isneginf(rows.start) & np.isfinite(rows.end)
+    if np.any(unseen & ~late & ~early):
+        return -np.inf, 0.5
+    after, before = float(rows.n[late].sum()), float(rows.n[early].sum())
+    if not after + before > 0:
+        return value, 0.5
+    share = after / (after + before)
+    value += float(xlogy(after, share) + xlog1py(before, -share))
+    return value, share
 
 
 def _soft_law(rows: Rows, wide: float) -> Law | None:
@@ -362,6 +394,7 @@ def best_law(dist: Any, data: Any) -> Law | None:
                     side=side,
                     at=side * law.at,
                     power=side * law.power,
+                    later=law.later if side > 0 else 1.0 - law.later,
                 )
             )
     return max(found, default=None)
@@ -380,8 +413,13 @@ def _on_the_way(law: Law, wide: float) -> list[npt.NDArray]:
     slope = max(abs(law.power), 1e-11 / wide)
     for far in (1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11):
         if law.kind == "power":
-            # A LogNormal far to the side: a slope of (mu - v) / sigma^2
             spread = far * wide
+            if not law.power:
+                # (to a double's last digits where all of them are on one side)
+                share = min(max(law.later, 1e-15), 1.0 - 1e-15)
+                out.append([float(ndtri(share)) * spread, spread, 0.0])
+                continue
+            # A LogNormal far to the side: a slope of (mu - v) / sigma^2
             out.append([-law.side * slope * spread**2, spread, 0.0])
         elif law.kind == "cut":
             Q = -law.side * far

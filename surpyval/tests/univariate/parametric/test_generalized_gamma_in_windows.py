@@ -67,6 +67,18 @@ SAMPLES = {
     "some without an end": dict(
         x=X, c=C, tl=2.0, tr=[30, 30, np.inf, 30, np.inf, 30, 30, np.inf]
     ),
+    "running without a window": dict(
+        x=[*X, 10, 12],
+        c=[*C, 1, 1],
+        tl=[2.0] * 8 + [0] * 2,
+        tr=[30.0] * 8 + [np.inf] * 2,
+    ),
+    "both kinds without a window": dict(
+        x=[*X, 10, 12, 9, 14],
+        c=[*C, 1, -1, 1, 1],
+        tl=[2.0] * 8 + [0] * 4,
+        tr=[30.0] * 8 + [np.inf] * 4,
+    ),
     "each its own": dict(
         x=X, c=C, tl=[1, 2, 3, 4, 5, 6, 1, 2], tr=[25, 26, 27, 28] * 2
     ),
@@ -115,6 +127,15 @@ def test_each_law_is_worth_what_its_integrals_say(sample, make, side):
         )
 
     value = 0.0
+    if law.kind == "power" and law.power == 0:
+        # (of the units without a window, how many are on each side)
+        unseen = np.isinf(rows.tl) & np.isinf(rows.tr)
+        late = int(rows.n[unseen & np.isinf(rows.end)].sum())
+        early = int(rows.n[unseen].sum()) - late
+        if late and early:
+            value += late * np.log(late / (late + early))
+            value += early * np.log(early / (late + early))
+        rows = rows.where(~unseen)
     for k in range(len(rows.n)):
         # (all the mass is out where neither the window nor the law ends)
         up = f(200.0) > 0 and f(200.0) >= f(150.0) and np.isinf(rows.tr[k])
@@ -146,6 +167,7 @@ def test_members_come_as_near_to_each_law_as_any(sample, make, side):
         side=side,
         at=side * law.at,
         power=side * law.power,
+        later=law.later if side > 0 else 1 - law.later,
     )
     beside = W.member_beside(surv.GeneralizedGamma, data, law)
     value = W._value(surv.GeneralizedGamma, data, beside)
@@ -310,3 +332,25 @@ def test_the_unit_of_the_ages_does_not_choose_the_answer(unit):
         NoFiniteMaximumError, match=r"\*\*1\.22 from x = (2\.8|0\.0028)"
     ):
         surv.GeneralizedGamma.fit(x * unit, c)
+
+
+def test_units_without_a_window_share_one_chance():
+    # Each found failed had a chance of 1, as if all of the failures were
+    # early, and each still running too, as if they were late: the law came out
+    # at -101.866, and the best fit, -115.765, as a local maximum below it
+    r = np.random.default_rng([156, 0])
+    for units in (10, 40):
+        seen = np.exp(r.normal(2, 0.45, 200))
+        seen = np.round(seen[(seen > 3) & (seen < 20)][:40], 2)
+        life = np.round(np.exp(r.normal(2, 0.45, units)), 2)
+        at = np.round(np.exp(r.normal(2, 0.3, units)), 2)
+    c = np.r_[np.zeros(40), np.where(life > at, 1, -1)].astype(int)
+    tl = np.r_[np.full(40, 3.0), np.zeros(40)]
+    tr = np.r_[np.full(40, 20.0), np.full(40, np.inf)]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = surv.GeneralizedGamma.fit(np.r_[seen, at], c, tl=tl, tr=tr)
+    assert -model.neg_ll() == pytest.approx(-115.765, abs=1e-3)
+    assert model.maximum == "not proven"
+    law = W.best_law(surv.GeneralizedGamma, model.surv_data)
+    assert law.log_likelihood < -model.neg_ll()
