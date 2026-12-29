@@ -22,6 +22,11 @@ The numbers are the same to the last bit, which is what limits it:
   Any other draw is asked by itself.
 - to powers that numpy takes alike (:func:`_same_power`). So a fit whose shape
   is held at 2 has its draws asked one by one.
+
+At thousands of times a draw's arithmetic outweighs its call, and a row for
+every pair is the slower way: there each draw has its own call too
+(``_FEWEST``). A Royston-Parmar baseline is no law of :data:`LAWS`, and the
+frailty and spline fits have loops of their own; both are as they were.
 """
 
 from __future__ import annotations
@@ -54,6 +59,8 @@ LAWS = frozenset(
 )
 #: Draws times times in one call.
 _AT_ONCE = 100_000
+#: Fewer draws than this in a block are not worth it.
+_FEWEST = 25
 #: A number in here, or one over it, is of an ordinary size.
 _LARGE = 1e30
 
@@ -71,9 +78,9 @@ def _ordinary(values: npt.NDArray, positive: bool) -> npt.NDArray:
 
 def _same_power(values: npt.NDArray) -> npt.NDArray:
     """Which draws (the rows) have no exponent among their ``values``, or one
-    below them, that numpy has a way of its own for when it is one number: a
-    square, a root or a reciprocal, whose last digit can be another than that
-    of the power taken row by row."""
+    below them, that numpy has a way of its own for when it is one number (an
+    array of one number too): a square, a root or a reciprocal, whose last
+    digit can be another than that of the power taken row by row."""
     own = np.isin(values, (0.5, 2.0)) | np.isin(values - 1.0, (-1.0, 0.5, 2.0))
     return ~own.any(axis=1)
 
@@ -139,16 +146,24 @@ def _by_rows(fitter: Any) -> str | None:
 
 def _ours(fitter: Any) -> bool:
     """Whether the fitter's law is one of :data:`LAWS`, or units of one that
-    may never fail or fail at 0, with nothing of the user's set on it."""
+    may never fail or fail at 0, with nothing of the user's set on either:
+    no method in place of the class's, and the law's functions the law's."""
     dist = fitter.dist
     law = getattr(dist, "latency", dist)
     if name_of_ours(law) not in LAWS or not type(dist).__module__.startswith(
         "surpyval."
     ):
         return False
-    return not any(
-        callable(v) for own in (dist, law) for v in vars(own).values()
-    )
+    if any(callable(v) for own in (dist, law) for v in vars(own).values()):
+        return False
+    for name, v in vars(fitter).items():
+        if callable(v) and hasattr(type(fitter), name):
+            return False
+        # (``Hf_dist`` is the law's ``Hf``)
+        if name.endswith("_dist") and callable(v):
+            if v != getattr(dist, name.removesuffix("_dist"), None):
+                return False
+    return True
 
 
 class _Rows:
@@ -177,7 +192,7 @@ class _Rows:
                 np.array([np.ravel(v[i]) for v in each], dtype=float)
                 for i in range(len(each[0]))
             ]
-            single = [np.ndim(v) == 0 for v in each[0]]
+            single = [np.size(v) == 1 for v in each[0]]
             self.good = np.ones(len(draws), dtype=bool)
         for i, (low, _) in enumerate(fitter.dist.bounds):
             self.good &= _ordinary(self.at[i], low is not None)
@@ -229,7 +244,7 @@ def values(
         return np.stack([alone(d) for d in draws])
     first = alone(draws[0])
     n = first.size
-    if first.ndim != 1 or n == 0:
+    if first.ndim != 1 or n == 0 or n * _FEWEST > _AT_ONCE:
         return np.stack([first, *(alone(d) for d in draws[1:])])
     out = np.empty((len(draws), n))
     out[0] = first

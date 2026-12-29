@@ -255,6 +255,7 @@ def test_the_blocks_do_not_show(monkeypatch, at_once):
     x, Z = np.linspace(0.0, 30.0, 100), np.array([0.7])
     want = _one_by_one(sp.WeibullPH, "df", x, Z, draws)
     monkeypatch.setattr(_draws_together, "_AT_ONCE", at_once)
+    monkeypatch.setattr(_draws_together, "_FEWEST", 0)
     got = _draws_together.values(sp.WeibullPH, "df", x, Z, draws)
     np.testing.assert_array_equal(got, want)
 
@@ -268,6 +269,42 @@ class _Mine(type(sp.Weibull)):  # type: ignore[misc]
 
 class _MyPH(type(sp.WeibullPH)):  # type: ignore[misc]
     """A regression of the user's own."""
+
+
+def _with_its_own(name):
+    """A PH whose function ``name`` the user has written for one draw."""
+    fitter = sp.PH(sp.Weibull)
+
+    def mine(x, alpha, beta):
+        return (np.asarray(x) / np.ravel(alpha)[0]) ** np.ravel(beta)[0]
+
+    setattr(fitter, name, mine)
+    return fitter
+
+
+def test_a_function_set_on_the_fitter_keeps_one_draw_a_call():
+    fitter = sp.PH(sp.Weibull)
+    fitter.sf = lambda x, Z, alpha, *_: np.exp(-np.asarray(x) / float(alpha))
+    draws, x = _weibull_draws(30), np.array([1.0, 2.0, 3.0])
+    got = _draws_together.values(fitter, "sf", x, np.ones((1, 1)), draws)
+    np.testing.assert_array_equal(got, np.exp(-x / draws[:, [0]]))
+
+
+@pytest.mark.parametrize("times, calls", [(4000, 5), (4001, 100)])
+def test_many_times_keep_one_draw_a_call(times, calls, monkeypatch):
+    draws, Z = _weibull_draws(100), np.ones((1, 1))
+    x = np.linspace(0.0, 30.0, times)
+    want = _one_by_one(sp.WeibullPH, "sf", x, Z, draws)
+    asked, own = [], type(sp.WeibullPH).sf
+
+    def counting(self, x, *rest):
+        asked.append(np.size(x))
+        return own(self, x, *rest)
+
+    monkeypatch.setattr(type(sp.WeibullPH), "sf", counting)
+    got = _draws_together.values(sp.WeibullPH, "sf", x, Z, draws)
+    assert len(asked) == calls
+    np.testing.assert_array_equal(got, want)
 
 
 OTHERS = [
@@ -290,22 +327,23 @@ OTHERS = [
             lambda Z, *params: (1 + Z @ np.array(params)) ** 2,
             *_phi_of(sp.WeibullPH)[1:],
         ),
+        lambda: _with_its_own("Hf_dist"),
         *(lambda name=name: sp.PH(getattr(sp, name)) for name in OTHERS),
     ],
-    ids=["a law", "a regression", "a multiplier", *OTHERS],
+    ids=["a law", "a regression", "a multiplier", "a hazard", *OTHERS],
 )
 def test_what_is_not_shown_keeps_one_draw_a_call(make, monkeypatch):
     fitter = make()
     k = len(fitter.dist.bounds)
     draws = np.full((6, k + 1), 0.7) + 0.01 * np.arange(6)[:, None]
     x, Z = np.array([1.0, 2.0, 3.0]), np.ones((1, 1))
-    asked, own = [], fitter.sf
+    asked, own = [], type(fitter).sf
 
-    def counting(x, *rest):
+    def counting(self, x, *rest):
         asked.append(np.size(x))
-        return own(x, *rest)
+        return own(self, x, *rest)
 
-    monkeypatch.setattr(fitter, "sf", counting, raising=False)
+    monkeypatch.setattr(type(fitter), "sf", counting)
     got = _draws_together.values(fitter, "sf", x, Z, draws)
     assert asked == [3] * 6
     np.testing.assert_array_equal(got, _one_by_one(fitter, "sf", x, Z, draws))
@@ -406,6 +444,22 @@ def test_a_shape_that_is_held_in_the_fit(beta, calls, monkeypatch):
     got = _answers(model, at, rows)
     monkeypatch.setattr(_draws_together, "LAWS", frozenset())
     _assert_same_answers(got, _answers(model, at, rows))
+
+
+@pytest.mark.parametrize("beta", [0.5, 1.5, 1.7, 2.0, 3.0])
+def test_a_shape_that_is_held_at_one_row_of_covariates(beta, monkeypatch):
+    # (whose parameters are arrays of one number)
+    rng = np.random.default_rng(13)
+    Z = rng.normal(size=(30, 1))
+    x = 10 * rng.weibull(2.0, 30) * np.exp(0.3 * Z[:, 0])
+    model = sp.Distributional(sp.Weibull).fit_bayes(
+        x, Z, fixed={"beta": beta}, covariates={"alpha": [0]}
+    )
+    at = np.linspace(0.1, 30.0, 200)
+    got = [model._per_draw(name)(at, Z[:1]) for name in FUNCTIONS]
+    monkeypatch.setattr(_draws_together, "LAWS", frozenset())
+    want = [model._per_draw(name)(at, Z[:1]) for name in FUNCTIONS]
+    np.testing.assert_array_equal(got, want)
 
 
 def test_the_range_together_is_within_every_laws_own():
