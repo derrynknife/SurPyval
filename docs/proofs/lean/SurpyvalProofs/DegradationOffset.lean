@@ -107,7 +107,7 @@ variable {x y : ι → ℝ}
 
 omit [Fintype ι] in
 lemma exp_differ {c : ℝ} (hc : c ≠ 0) (h : ∃ i j, x i ≠ x j) : ∃ i j, exp (c * x i) ≠ exp (c * x j) :=
-  h.imp fun i h => h.imp fun j h => fun h' => h (mul_left_cancel₀ hc (exp_injective h'))
+  h.imp fun _ h => h.imp fun _ h => fun h' => h (mul_left_cancel₀ hc (exp_injective h'))
 
 lemma atLast_differ (h : ∃ i j, x i ≠ x j) : ∃ i j, atLast x i ≠ atLast x j := by
   classical
