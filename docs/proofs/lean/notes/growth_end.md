@@ -34,7 +34,7 @@ failed, which it refuses for themselves. On 3000 random triangles the log-likeli
 
 The ceilings beyond the covered shapes were those of `Closeness.beyond` and `before` to 2e-15 on 2800 random samples, and those of steep curves those of `steep_steps` to 1e-15 on 1500, with no curve above any of them.
 
-**Not theorems.** Rounding, and that the covers end.
+**Not theorems.** Rounding, and that the covers end. That on a triangle the code takes each term of the two slopes of Theorem 19 at the least or the greatest of the `m_i`, or of the `μ_i` and `w`: each term goes one way in each of them.
 
 **Found wrong on the page.** No statement. The page does not state what the least-squares refusals rest on, nor the ceilings beyond the covered shapes: they are in docstrings of `_no_best_fit.py`, `_shape_cover.py` and `_inflection_cover.py`.
 
