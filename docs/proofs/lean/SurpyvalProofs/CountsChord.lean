@@ -39,10 +39,9 @@ theorem below_chord_convex (h : IsMaxOver L P x₀ x₁) (hc : ∀ s, BestSomewh
   have b := mul_le_mul_of_nonneg_left (h.above _ m1 s) h0
   nlinarith
 
-/-- **Theorem 15** of counts.rst, the chord. If the second derivative of `L` in `x` is at least `-K` for every `s` that is best somewhere in the range, the highest `L` over `s` is at most the chord between its values at the ends, and `K w² λ (1 - λ) / 2`. -/
-theorem below_chord (h : IsMaxOver L P x₀ x₁) {L₁ L₂ : ℝ → S → ℝ} (hd : ∀ s, BestSomewhere L P x₀ x₁ s → ∀ x ∈ Icc x₀ x₁, HasDerivWithinAt (fun x => L x s) (L₁ x s) (Icc x₀ x₁) x ∧ HasDerivWithinAt (fun x => L₁ x s) (L₂ x s) (Icc x₀ x₁) x ∧ -K ≤ L₂ x s)
-    {l : ℝ} (h0 : 0 ≤ l) (h1 : l ≤ 1) (h01 : x₀ ≤ x₁) : P (x₀ + l * (x₁ - x₀)) ≤ (1 - l) * P x₀ + l * P x₁ + 1 / 2 * K * (x₁ - x₀) ^ 2 * (l * (1 - l)) := by
-  refine below_chord_convex h (fun s hs => ?_) h0 h1 h01
+/-- With a second derivative of at least `-K`, `L + K x² / 2` is convex. -/
+lemma convex_of_bend {L₁ L₂ : ℝ → S → ℝ} (hd : ∀ s, BestSomewhere L P x₀ x₁ s → ∀ x ∈ Icc x₀ x₁, HasDerivWithinAt (fun x => L x s) (L₁ x s) (Icc x₀ x₁) x ∧ HasDerivWithinAt (fun x => L₁ x s) (L₂ x s) (Icc x₀ x₁) x ∧ -K ≤ L₂ x s) (s : S)
+    (hs : BestSomewhere L P x₀ x₁ s) : ConvexOn ℝ (Icc x₀ x₁) fun x => L x s + K / 2 * x ^ 2 := by
   have o : interior (Icc x₀ x₁) = Ioo x₀ x₁ := interior_Icc
   refine convexOn_of_hasDerivWithinAt2_nonneg (f' := fun x => L₁ x s + K * x) (f'' := fun x => L₂ x s + K) (convex_Icc _ _) (fun x hx => ?_) (fun x hx => ?_) (fun x hx => ?_) fun x hx => ?_
   · exact ((hd s hs x hx).1.continuousWithinAt).add (by fun_prop : Continuous fun x : ℝ => K / 2 * x ^ 2).continuousWithinAt
@@ -52,6 +51,11 @@ theorem below_chord (h : IsMaxOver L P x₀ x₁) {L₁ L₂ : ℝ → S → ℝ
   · have hx' := interior_subset hx
     exact ((hd s hs x hx').2.1.mono interior_subset).add (((hasDerivAt_id x).const_mul K).congr_deriv (mul_one K)).hasDerivWithinAt
   · linarith [(hd s hs x (interior_subset hx)).2.2]
+
+/-- **Theorem 15** of counts.rst, the chord. If the second derivative of `L` in `x` is at least `-K` for every `s` that is best somewhere in the range, the highest `L` over `s` is at most the chord between its values at the ends, and `K w² λ (1 - λ) / 2`. -/
+theorem below_chord (h : IsMaxOver L P x₀ x₁) {L₁ L₂ : ℝ → S → ℝ} (hd : ∀ s, BestSomewhere L P x₀ x₁ s → ∀ x ∈ Icc x₀ x₁, HasDerivWithinAt (fun x => L x s) (L₁ x s) (Icc x₀ x₁) x ∧ HasDerivWithinAt (fun x => L₁ x s) (L₂ x s) (Icc x₀ x₁) x ∧ -K ≤ L₂ x s)
+    {l : ℝ} (h0 : 0 ≤ l) (h1 : l ≤ 1) (h01 : x₀ ≤ x₁) : P (x₀ + l * (x₁ - x₀)) ≤ (1 - l) * P x₀ + l * P x₁ + 1 / 2 * K * (x₁ - x₀) ^ 2 * (l * (1 - l)) :=
+  below_chord_convex h (convex_of_bend hd) h0 h1 h01
 
 /-- The highest point of the parabola: with `c = K w²`. -/
 lemma parabola (A B : ℝ) {c l : ℝ} (hc : 0 ≤ c) (h0 : 0 ≤ l) (h1 : l ≤ 1) :
@@ -77,21 +81,26 @@ lemma parabola (A B : ℝ) {c l : ℝ} (hc : 0 ≤ c) (h0 : 0 ≤ l) (h1 : l ≤
 /-- The page's ceiling over a range. -/
 noncomputable def ceiling (K x₀ x₁ A B : ℝ) : ℝ := if 1 / 2 * (K * (x₁ - x₀) ^ 2) ≤ |B - A| then max A B else 1 / 2 * (A + B) + |B - A| ^ 2 / (2 * (K * (x₁ - x₀) ^ 2)) + 1 / 8 * (K * (x₁ - x₀) ^ 2)
 
-/-- **Theorem 15** of counts.rst, the ceiling. Over the range the highest `L` is at most the higher of its two ends if they differ by `K w² / 2` or more, and else at most `(P(x₀) + P(x₁)) / 2 + d² / (2 K w²) + K w² / 8`. -/
-theorem chord_ceiling (hK : 0 ≤ K) (h : IsMaxOver L P x₀ x₁) {L₁ L₂ : ℝ → S → ℝ} (hd : ∀ s, BestSomewhere L P x₀ x₁ s → ∀ x ∈ Icc x₀ x₁, HasDerivWithinAt (fun x => L x s) (L₁ x s) (Icc x₀ x₁) x ∧ HasDerivWithinAt (fun x => L₁ x s) (L₂ x s) (Icc x₀ x₁) x ∧ -K ≤ L₂ x s)
+/-- The ceiling, for functions that bend down no more than `K x² / 2` does. -/
+theorem chord_ceiling_convex (hK : 0 ≤ K) (h : IsMaxOver L P x₀ x₁) (hc : ∀ s, BestSomewhere L P x₀ x₁ s → ConvexOn ℝ (Icc x₀ x₁) fun x => L x s + K / 2 * x ^ 2)
     {x : ℝ} (hx : x ∈ Icc x₀ x₁) : P x ≤ ceiling K x₀ x₁ (P x₀) (P x₁) := by
   have h01 := hx.1.trans hx.2
   rcases h01.eq_or_lt with e | hlt
   · have : x = x₀ := le_antisymm (e ▸ hx.2) hx.1
     subst this; subst e; simp [ceiling]
   have w : 0 < x₁ - x₀ := sub_pos.2 hlt
-  have key := below_chord h hd (l := (x - x₀) / (x₁ - x₀)) (div_nonneg (sub_nonneg.2 hx.1) w.le) (by rw [div_le_one w]; linarith [hx.2]) h01
+  have key := below_chord_convex h hc (l := (x - x₀) / (x₁ - x₀)) (div_nonneg (sub_nonneg.2 hx.1) w.le) (by rw [div_le_one w]; linarith [hx.2]) h01
   rw [div_mul_cancel₀ _ w.ne', add_sub_cancel, mul_assoc (1 / 2) K] at key
   obtain ⟨a, b⟩ := parabola (P x₀) (P x₁) (c := K * (x₁ - x₀) ^ 2) (l := (x - x₀) / (x₁ - x₀)) (by positivity) (div_nonneg (sub_nonneg.2 hx.1) w.le) (by rw [div_le_one w]; linarith [hx.2])
   unfold ceiling
   split_ifs with hs
   · exact key.trans (a hs)
   · exact key.trans (b (not_le.1 hs))
+
+/-- **Theorem 15** of counts.rst, the ceiling. Over the range the highest `L` is at most the higher of its two ends if they differ by `K w² / 2` or more, and else at most `(P(x₀) + P(x₁)) / 2 + d² / (2 K w²) + K w² / 8`. -/
+theorem chord_ceiling (hK : 0 ≤ K) (h : IsMaxOver L P x₀ x₁) {L₁ L₂ : ℝ → S → ℝ} (hd : ∀ s, BestSomewhere L P x₀ x₁ s → ∀ x ∈ Icc x₀ x₁, HasDerivWithinAt (fun x => L x s) (L₁ x s) (Icc x₀ x₁) x ∧ HasDerivWithinAt (fun x => L₁ x s) (L₂ x s) (Icc x₀ x₁) x ∧ -K ≤ L₂ x s)
+    {x : ℝ} (hx : x ∈ Icc x₀ x₁) : P x ≤ ceiling K x₀ x₁ (P x₀) (P x₁) :=
+  chord_ceiling_convex hK h (convex_of_bend hd) hx
 
 /-- **Lemma 4** of counts.rst. Where `f` is concave on `J`, with the slope `g` at `s₀` and one of the other sign, or 0, at `s₁`, `f` is nowhere above `f s₀ + |g| |s₁ - s₀|`. -/
 theorem best_from_above {f : ℝ → ℝ} {J : Set ℝ} (hf : ConcaveOn ℝ J f) {s₀ s₁ g g₁ : ℝ} (h0 : s₀ ∈ J) (h1 : s₁ ∈ J) (d0 : HasDerivAt f g s₀) (d1 : HasDerivAt f g₁ s₁) (hs : g * g₁ ≤ 0) {s : ℝ} (hsJ : s ∈ J) :
