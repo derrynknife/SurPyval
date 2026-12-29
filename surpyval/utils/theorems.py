@@ -253,8 +253,8 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         ),
         "Theorem 3": (
             _in_lean(
-                "ceiling MassesOnSets.log_ceiling gain_le_of_points exists_gain_ge "
-                "best_iff_gain"
+                "ceiling MassesOnSets.log_ceiling gain_le_of_points "
+                "exists_gain_ge best_iff_gain"
             ),
         ),
         "Theorem 4": (_in_lean("em_never_falls em_rate em_rate_equal"),),
@@ -499,7 +499,8 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         ),
         "Theorem 2": (
             _in_lean(
-                "late_look_start late_look_late gompertz_look OneLook.look OneLook.look'",
+                "late_look_start late_look_late gompertz_look "
+                "OneLook.look OneLook.look'",
                 but="that with units watched from the start it is at most "
                 "0.24 q of b",
             ),
