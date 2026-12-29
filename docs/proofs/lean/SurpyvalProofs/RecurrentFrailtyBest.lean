@@ -4,7 +4,7 @@ import SurpyvalProofs.FrailtyEnd
 /-!
 # Recurrent events with a frailty: when there is a best answer
 
-Lemma 5 and Theorems 2 and 14 of `recurrent_frailty.rst`: for the gamma and the log-normal frailty, for
+Lemma 5 and Theorems 2, 14 and 19 of `recurrent_frailty.rst`: for the gamma and the log-normal frailty, for
 the shared model and for the one with types of event.
 -/
 
@@ -21,10 +21,15 @@ variable {E ι γ F : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [FiniteD
 
 /-! ## Lemma 5 -/
 
+/-- The event `f` is before the end of a window of its cluster where the intensity is the same function:
+its own window, or another one with the same covariates. -/
+def Before (d : Watch E ι γ F) (f : F) : Prop := ∃ i, d.group i = d.group (d.at f) ∧
+  d.level i = d.level (d.at f) ∧ d.slope i = d.slope (d.at f) ∧ d.v f < d.hi i
+
 /-- Every slope that an event has is 0 for all parameters (a constant rate), or some event with it is
-before the end of its window. -/
+before the end of such a window. -/
 def Early (d : Watch E ι γ F) : Prop := ∀ f, d.slope (d.at f) = 0 ∨
-  ∃ f', d.slope (d.at f') = d.slope (d.at f) ∧ d.v f' < d.hi (d.at f')
+  ∃ f', d.slope (d.at f') = d.slope (d.at f) ∧ Before d f'
 
 /-- A short stretch of a window on which the intensity is not below `exp k`. -/
 lemma area_of_stretch {φ : E} (hφ : φ ∈ d.range) {i : ι} {q η k : ℝ} (hη : 0 < η)
@@ -85,26 +90,27 @@ lemma term_le (f : F) : ∃ C, 0 ≤ C ∧ ∀ φ ∈ d.range,
   linarith
 
 /-- The term of an event before the end of its window falls with its slope. -/
-lemma term_early {f : F} (hf : d.v f < d.hi (d.at f)) : ∃ C e, 0 ≤ C ∧ 0 < e ∧ ∀ φ ∈ d.range,
+lemma term_early {f : F} (hf : Before d f) : ∃ C e, 0 ≤ C ∧ 0 < e ∧ ∀ φ ∈ d.range,
     0 ≤ d.slope (d.at f) φ → d.lin φ (d.at f) (d.v f) - log (d.area φ (d.group (d.at f))) ≤
       C - e * d.slope (d.at f) φ := by
-  set e := (d.hi (d.at f) - d.v f) / 2 with he
+  obtain ⟨i, hg, hlev, hslo, hv⟩ := hf
+  obtain ⟨p, hp, hs⟩ := stretch_part d i
+  set e := (d.hi i - d.v f) / 2 with he
   have he0 : 0 < e := by rw [he]; linarith
-  refine ⟨|log e|, e, abs_nonneg _, he0, fun φ hφ hb => ?_⟩
-  have h1 := area_of_stretch d hφ (i := d.at f) (q := d.v f + e) (η := e)
-    (k := d.lin φ (d.at f) (d.v f) + e * d.slope (d.at f) φ) he0
-    (fun v hv => by
-      have h2 : d.v f < v := by linarith [hv.1]
-      have h3 : v ≤ d.hi (d.at f) := by have := hv.2; rw [he] at this; linarith
-      obtain ⟨-, h4⟩ := d.inside f
-      rcases h : d.lo (d.at f) with _ | p
-      · rw [stretch_none d h]; exact h3
-      · rw [stretch_some d h]; exact ⟨(h4 p h).trans h2, h3⟩)
+  set η := min e (d.hi i - p) with hη
+  have hη0 : 0 < η := lt_min he0 (by linarith)
+  refine ⟨|log η|, e, abs_nonneg _, he0, fun φ hφ hb => ?_⟩
+  have h1 := area_of_stretch d hφ (i := i) (q := d.hi i - η) (η := η)
+    (k := d.lin φ (d.at f) (d.v f) + e * d.slope (d.at f) φ) hη0
+    (fun v hv => hs ⟨by have := hv.1; have := min_le_right e (d.hi i - p); linarith, by have := hv.2; linarith⟩)
     fun v hv => by
-      rw [lin_move d φ (d.at f) v (d.v f)]
-      have h2 : e ≤ v - d.v f := by linarith [hv.1]
+      have h0 : d.lin φ i v = d.lin φ (d.at f) v := by unfold Watch.lin; rw [hlev, hslo]
+      rw [h0, lin_move d φ (d.at f) v (d.v f)]
+      have h2 : e ≤ v - d.v f := by
+        have := hv.1; have := min_le_left e (d.hi i - p); linarith
       nlinarith
-  linarith [neg_abs_le (log e)]
+  rw [hg] at h1
+  linarith [neg_abs_le (log η)]
 
 lemma log_line {N e B : ℝ} (hN : 0 < N) (he : 0 < e) (hB : 0 ≤ B) :
     N * log (1 + B) - e * B ≤ e + N * |log (N / e)| := by
@@ -127,10 +133,10 @@ theorem recurrent_rates_bounded (he : Early d) :
   rcases isEmpty_or_nonempty F with hF | hF
   · exact ⟨0, le_rfl, fun φ _ => by simp⟩
   choose C hC hCh using term_le d
-  have h2 : ∀ f, ∃ D e, 0 ≤ D ∧ 0 < e ∧ (d.v f < d.hi (d.at f) → ∀ φ ∈ d.range,
+  have h2 : ∀ f, ∃ D e, 0 ≤ D ∧ 0 < e ∧ (Before d f → ∀ φ ∈ d.range,
       0 ≤ d.slope (d.at f) φ → d.lin φ (d.at f) (d.v f) - log (d.area φ (d.group (d.at f))) ≤
         D - e * d.slope (d.at f) φ) := fun f => by
-    by_cases hf : d.v f < d.hi (d.at f)
+    by_cases hf : Before d f
     · obtain ⟨D, e, a, b, c⟩ := term_early d hf; exact ⟨D, e, a, b, fun _ => c⟩
     · exact ⟨0, 1, le_rfl, one_pos, fun h => absurd h hf⟩
   choose D e hD he0 hDh using h2
@@ -270,6 +276,8 @@ variable {κ : Type*} [Fintype κ] {power : Prop} {z : ι → κ → ℝ} {lo : 
   {h₂ : ∀ i, ∀ p, lo i = some p → p < hi i}
   {h₃ : ∀ f, v f ≤ hi («at» f) ∧ ∀ p, lo («at» f) = some p → p < v f}
 
+lemma before_own {f : F} (h : d.v f < d.hi (d.at f)) : Before d f := ⟨d.at f, rfl, rfl, rfl, h⟩
+
 lemma shared_range : (shared power z lo hi group «at» v h₁ h₂ h₃).range.Nonempty :=
   ⟨(0, 1, 0), fun i _ => by simp [shared]⟩
 
@@ -284,7 +292,23 @@ theorem recurrent_shared_best (hn : ∀ x, ¬ (shared power z lo hi group «at»
   have : Nonempty F := ⟨f⟩
   have a : Fresh (shared power z lo hi group «at» v h₁ h₂ h₃) := fun i hi' => by
     obtain ⟨i', h⟩ := hf hi'; exact ⟨i', h, rfl⟩
-  have b : Early (shared power z lo hi group «at» v h₁ h₂ h₃) := fun _ => Or.inr ⟨f, rfl, hf'⟩
+  have b : Early (shared power z lo hi group «at» v h₁ h₂ h₃) := fun _ => Or.inr ⟨f, rfl, before_own _ hf'⟩
+  exact ⟨gamma_best _ hn a b shared_range, lognormal_best _ hn a b shared_range⟩
+
+/-- **Theorem 19** of recurrent_frailty.rst (enough, gamma and log-normal). Let the covariates be the same
+all through a cluster, let there be no direction, let some event be before the last `v` that was watched in
+its cluster, and for a power law let something be watched from age 0. Then there is a best answer. -/
+theorem recurrent_cluster_best (hz : ∀ i i', group i = group i' → z i = z i')
+    (hn : ∀ x, ¬ (shared power z lo hi group «at» v h₁ h₂ h₃).Direction x)
+    (he : ∃ f i, group i = group («at» f) ∧ v f < hi i) (hf : power → ∃ i, lo i = none) :
+    (∃ φ θ, Best (shared power z lo hi group «at» v h₁ h₂ h₃) gammaLaw φ θ) ∧
+      ∃ φ θ, Best (shared power z lo hi group «at» v h₁ h₂ h₃) lognormalLaw φ θ := by
+  obtain ⟨f, i, hg, hf'⟩ := he
+  have : Nonempty F := ⟨f⟩
+  have a : Fresh (shared power z lo hi group «at» v h₁ h₂ h₃) := fun i hi' => by
+    obtain ⟨i', h⟩ := hf hi'; exact ⟨i', h, rfl⟩
+  have b : Early (shared power z lo hi group «at» v h₁ h₂ h₃) := fun _ => Or.inr ⟨f, rfl, i, hg, by
+    simp only [shared]; rw [hz _ _ hg], rfl, hf'⟩
   exact ⟨gamma_best _ hn a b shared_range, lognormal_best _ hn a b shared_range⟩
 
 end shared
@@ -316,7 +340,7 @@ theorem recurrent_causes_best [Nonempty F]
     by_cases h : base («at» f).2 = .rate
     · left; simp [causes, h]
     · obtain ⟨f', h1, h2⟩ := he _ h
-      exact Or.inr ⟨f', slopes _ _ h1, h2⟩
+      exact Or.inr ⟨f', slopes _ _ h1, before_own _ h2⟩
   have c : (causes base z lo hi group «at» v h₁ h₂ h₃).range.Nonempty :=
     ⟨fun _ => 1, fun q hq => by
       have h : base q.2 = .power := hq
@@ -329,4 +353,5 @@ end Surpyval.RecurrentFrailtyBest
 
 #print axioms Surpyval.RecurrentFrailtyBest.recurrent_rates_bounded
 #print axioms Surpyval.RecurrentFrailtyBest.recurrent_shared_best
+#print axioms Surpyval.RecurrentFrailtyBest.recurrent_cluster_best
 #print axioms Surpyval.RecurrentFrailtyBest.recurrent_causes_best
