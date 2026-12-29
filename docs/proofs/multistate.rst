@@ -252,7 +252,8 @@ allowed ends in a final state.
 **Theorem 5.** *Let the rates be the same for every unit at every time. There is a best
 answer if and only if, for every state that a unit was seen to leave, some unit was seen to
 stay in it from one visit to the next or left it at a known time after a visit. A rate whose
-move was never seen is 0 in it.*
+move was never seen is 0 in it; but if no gap starts in a state, the rates out of it enter no
+chance: any values of them are as good, and they are 0 in some best answers, not in all.*
 
 *Proof.* A gap between visits that starts in a final state has the chance 1. One that starts
 in the state :math:`r` has a chance that depends only on the rates out of :math:`r`, and is
