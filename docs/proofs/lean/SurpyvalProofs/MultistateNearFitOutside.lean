@@ -91,11 +91,12 @@ theorem outside_concave (D : Setting E K m) (hD : D.Legal) (x : RatioRange K m) 
 
 /-- **After Theorem 22 and Theorem 23** of multistate.rst: outside of the box the log-likelihood is below the fit's. The ranges `x` cover all ratios of the slopes, from 0 to infinity. The
 box is where no wall `w h` is above 0 (the `2 d` conditions `± u_i ≤ R`). Over each range either `U`, with multipliers for the ends of the range, is below the fit's log-likelihood
-wherever the slopes are above 0; or for each wall it is with one more multiplier for the half space beyond the wall. -/
+wherever the slopes are above 0; or for each wall it is with one more multiplier for the half space beyond the wall,
+or nothing of the range is beyond that wall. -/
 theorem outside_below (D : Setting E K m) (hD : D.Legal) {ι H : Type*} {x : ι → RatioRange K m} (hx : ∀ i, (x i).Ok D) (hcover : D.Slopes ⊆ ⋃ i, (x i).In D)
     {w : H → E →ᵃ[ℝ] ℝ} {θ₀ : E}
     (hbound : ∀ i, (∃ ν ν', Multipliers (x i) ν ν' 0 ∧ ∀ θ ∈ D.Slopes, (x i).U D θ + (x i).more D ν ν' 0 0 θ < D.ell θ₀) ∨
-      ∀ h, ∃ ν ν' μ, Multipliers (x i) ν ν' μ ∧ ∀ θ ∈ D.Slopes, (x i).U D θ + (x i).more D ν ν' μ (w h) θ < D.ell θ₀) :
+      ∀ h, (∀ θ ∈ (x i).In D, w h θ ≤ 0) ∨ ∃ ν ν' μ, Multipliers (x i) ν ν' μ ∧ ∀ θ ∈ D.Slopes, (x i).U D θ + (x i).more D ν ν' μ (w h) θ < D.ell θ₀) :
     ∀ θ ∈ D.Slopes, θ ∉ {θ | ∀ h, w h θ ≤ 0} → D.ell θ < D.ell θ₀ := by
   intro θ hθ hout
   obtain ⟨h, hh⟩ : ∃ h, 0 < w h θ := by simpa using hout
@@ -116,7 +117,8 @@ theorem outside_below (D : Setting E K m) (hD : D.Legal) {ι H : Type*} {x : ι 
       exact mul_nonneg (hm.high k j) (sub_nonneg.mpr ((div_le_iff₀ hk).mp (EReal.coe_le_coe_iff.mp g1)))
   rcases hbound i with ⟨ν, ν', hm, hlt⟩ | hw
   · linarith [hlt θ hθ, key (f := 0) hm (by simp)]
-  · obtain ⟨ν, ν', μ, hm, hlt⟩ := hw h
+  · rcases hw h with hno | ⟨ν, ν', μ, hm, hlt⟩
+    · exact absurd hh (not_lt.mpr (hno θ hi))
     linarith [hlt θ hθ, key hm hh.le]
 
 /-- **What is proven of a fit**, from the ranges and the walls: the box `{θ | ∀ h, w h θ ≤ 0}` is closed and bounded, with every slope above 0, and the fit is in it. With the bounds of
@@ -125,7 +127,7 @@ theorem fit_verified [TopologicalSpace E] (D : Setting E K m) (hD : D.Legal) (ha
     {x : ι → RatioRange K m} (hx : ∀ i, (x i).Ok D) (hcover : D.Slopes ⊆ ⋃ i, (x i).In D) {w : H → E →ᵃ[ℝ] ℝ} (hQ : {θ | ∀ h, w h θ ≤ 0} ⊆ D.Slopes)
     (hK : IsCompact {θ | ∀ h, w h θ ≤ 0}) {θ₀ : E} (h₀ : ∀ h, w h θ₀ ≤ 0)
     (hbound : ∀ i, (∃ ν ν', Multipliers (x i) ν ν' 0 ∧ ∀ θ ∈ D.Slopes, (x i).U D θ + (x i).more D ν ν' 0 0 θ < D.ell θ₀) ∨
-      ∀ h, ∃ ν ν' μ, Multipliers (x i) ν ν' μ ∧ ∀ θ ∈ D.Slopes, (x i).U D θ + (x i).more D ν ν' μ (w h) θ < D.ell θ₀)
+      ∀ h, (∀ θ ∈ (x i).In D, w h θ ≤ 0) ∨ ∃ ν ν' μ, Multipliers (x i) ν ν' μ ∧ ∀ θ ∈ D.Slopes, (x i).U D θ + (x i).more D ν ν' μ (w h) θ < D.ell θ₀)
     {δ : ℝ} (hin : ∀ θ, (∀ h, w h θ ≤ 0) → D.ell θ ≤ D.ell θ₀ + δ) :
     (∃ θ, (∀ h, w h θ ≤ 0) ∧ Highest D.ell D.Slopes θ) ∧ ∀ θ ∈ D.Slopes, D.ell θ ≤ D.ell θ₀ + δ :=
   near_fit_verified D hD ha hb hQ hK h₀ (outside_below D hD hx hcover hbound) hin
