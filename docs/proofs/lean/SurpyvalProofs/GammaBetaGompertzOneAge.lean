@@ -198,6 +198,16 @@ lemma later {f g F G ρ : ℝ → ℝ} (ho : IsOpen s) {t : ℝ} (ht : t ∈ s) 
     have := split f i; have := split g i₁
     linarith
 
+/-- If a function without jumps is below any number outside some closed and bounded set, it has a highest value. -/
+lemma top_of_ways {α : Type*} [TopologicalSpace α] {f : α → ℝ} {U : Set α} (c : ContinuousOn f U) {z : α} (hz : z ∈ U) (ways : ∀ c : ℝ, ∃ K ⊆ U, IsCompact K ∧ ∀ v ∈ U, v ∉ K → f v < c) : ∃ v ∈ U, ∀ w ∈ U, f w ≤ f v := by
+  obtain ⟨K, hK, cK, low⟩ := ways (f z)
+  have m : z ∈ K := by by_contra hn; exact absurd (low z hz hn) (lt_irrefl _)
+  obtain ⟨v, hv, top⟩ := cK.exists_isMaxOn ⟨z, m⟩ (c.mono hK)
+  refine ⟨v, hK hv, fun w hw => ?_⟩
+  by_cases hm : w ∈ K
+  · exact top hm
+  · exact (low w hw hm).le.trans (top m)
+
 end Surpyval.GammaBetaGompertzOneAge
 
 #print axioms Surpyval.GammaBetaGompertzOneAge.none_explained
