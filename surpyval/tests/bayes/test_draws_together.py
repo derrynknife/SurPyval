@@ -290,6 +290,17 @@ def test_a_function_set_on_the_fitter_keeps_one_draw_a_call():
     np.testing.assert_array_equal(got, np.exp(-x / draws[:, [0]]))
 
 
+def test_a_function_set_on_the_law_keeps_one_draw_a_call():
+    law = type(sp.Weibull)("Weibull")
+    assert _draws_together._ours(sp.PH(law))
+    law.Hf = lambda x, alpha, beta: np.asarray(x) / float(alpha)
+    draws, x = _weibull_draws(30), np.array([1.0, 2.0, 3.0])
+    draws[:, 2] = 0.0
+    fitter = sp.PH(law)
+    got = _draws_together.values(fitter, "Hf", x, np.ones((1, 1)), draws)
+    np.testing.assert_array_equal(got, x / draws[:, [0]])
+
+
 @pytest.mark.parametrize("times, calls", [(4000, 5), (4001, 100)])
 def test_many_times_keep_one_draw_a_call(times, calls, monkeypatch):
     draws, Z = _weibull_draws(100), np.ones((1, 1))

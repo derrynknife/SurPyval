@@ -59,7 +59,11 @@ LAWS = frozenset(
 )
 #: Draws times times in one call.
 _AT_ONCE = 100_000
-#: Fewer draws than this in a block are not worth it.
+#: The fewest draws in a block that are worth one call: at more than 4,000
+#: times (``_AT_ONCE / _FEWEST``) each draw has its own. Measured with 1,024
+#: draws of a WeibullPH, one call a draw beside blocks: 93 and 43 ms at 1,000
+#: times, 137 and 116 at 3,000, 169 and 170 at 4,000, and at 20,000, where the
+#: blocks were kept, 699 and 1,120.
 _FEWEST = 25
 #: A number in here, or one over it, is of an ordinary size.
 _LARGE = 1e30
@@ -144,26 +148,33 @@ def _by_rows(fitter: Any) -> str | None:
     return None
 
 
+def _as_written(thing: Any) -> bool:
+    """Whether no function of its class has another set in its place on the
+    law or the fitter ``thing`` itself, which could be written for one
+    draw."""
+    kind = type(thing)
+    return not any(
+        callable(v) and hasattr(kind, k) for k, v in vars(thing).items()
+    )
+
+
 def _ours(fitter: Any) -> bool:
     """Whether the fitter's law is one of :data:`LAWS`, or units of one that
-    may never fail or fail at 0, with nothing of the user's set on either:
-    no method in place of the class's, and the law's functions the law's."""
+    may never fail or fail at 0, with nothing of the user's set on either."""
     dist = fitter.dist
     law = getattr(dist, "latency", dist)
     if name_of_ours(law) not in LAWS or not type(dist).__module__.startswith(
         "surpyval."
     ):
         return False
-    if any(callable(v) for own in (dist, law) for v in vars(own).values()):
+    if not all(_as_written(thing) for thing in (dist, law, fitter)):
         return False
-    for name, v in vars(fitter).items():
-        if callable(v) and hasattr(type(fitter), name):
-            return False
-        # (``Hf_dist`` is the law's ``Hf``)
-        if name.endswith("_dist") and callable(v):
-            if v != getattr(dist, name.removesuffix("_dist"), None):
-                return False
-    return True
+    # (a fitter's ``Hf_dist`` is the law's ``Hf``)
+    return all(
+        v == getattr(dist, name.removesuffix("_dist"), None)
+        for name, v in vars(fitter).items()
+        if name.endswith("_dist") and callable(v)
+    )
 
 
 class _Rows:
