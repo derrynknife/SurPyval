@@ -170,6 +170,9 @@ def _best_rate(rows: CutRows, cut: float) -> tuple[float, float, float] | None:
     if len(n):
         # (each bounded row's term is between 0 and 1)
         high = float(np.log((failures + np.sum(n)) / total))
+        if not np.isfinite(slope(high)):
+            # (a row of a weight next to the largest double)
+            return None
         low = high - 1.0
         while not slope(low) > 0:
             low -= 2.0
