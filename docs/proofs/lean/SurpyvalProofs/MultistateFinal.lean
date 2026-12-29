@@ -375,7 +375,7 @@ lemma state_causes {may : S → S → Prop} {g : ρ → Gap S} (hg : ∀ i, (g i
       split_ifs
       · exact le_rfl
       · unfold widen; split_ifs; exacts [le_rfl, hr c]
-  · have h1 := MultistateCauses.causes_best_iff (row := row) (fun i => (hf i).1) hD
+  · have h1 := MultistateCauses.causes_constant_best_iff (row := row) (fun i => (hf i).1) hD
     have h2 : (∃ h, MultistateCauses.IsBest row h) ↔ ∃ h : {b // SeenMove g a b} → ℝ, (∀ k, 0 < h k) ∧
         ∀ h' : {b // SeenMove g a b} → ℝ, (∀ k, 0 < h' k) → ofState g n a (widen h') ≤ ofState g n a (widen h) :=
       exists_congr fun h => and_congr_right fun hh => forall₂_congr fun h' hh' => by rw [hlik h hh, hlik h' hh', exp_le_exp]

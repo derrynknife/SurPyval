@@ -382,7 +382,7 @@ lemma logLik_at [Nonempty ι] {row : ρ → CauseRow ι} (hr : ∀ i, (row i).Le
 
 /-- **Theorem 1** of multistate.rst, when there is a best answer: every cause has a unit known to have left by it. There are best
 hazards exactly if some unit is known to have stayed for some time, `∑ n T > 0`. -/
-theorem causes_best_iff [Nonempty ι] {row : ρ → CauseRow ι} (hr : ∀ i, (row i).Legal)
+theorem causes_constant_best_iff [Nonempty ι] {row : ρ → CauseRow ι} (hr : ∀ i, (row i).Legal)
     (hD : ∀ k, ∃ i, (row i).cause = some k) :
     (∃ hazard, IsBest row hazard) ↔ 0 < ∑ i, (row i).n * (row i).T := by
   have hw := leftWeight_pos hr hD
@@ -454,7 +454,7 @@ theorem causes_one_zero_slope [Nonempty ι] {row : ρ → CauseRow ι} (hr : ∀
     (hD : ∀ k, ∃ i, (row i).cause = some k) (hS : 0 < ∑ i, (row i).n * (row i).T) :
     ∃ best, IsBest row best ∧ HasFDerivAt (logLik row) (0 : (ι → ℝ) →L[ℝ] ℝ) best ∧
       ∀ hazard, (∀ k, 0 < hazard k) → HasFDerivAt (logLik row) (0 : (ι → ℝ) →L[ℝ] ℝ) hazard → hazard = best := by
-  obtain ⟨best, hb⟩ := (causes_best_iff hr hD).mpr hS
+  obtain ⟨best, hb⟩ := (causes_constant_best_iff hr hD).mpr hS
   have hsome : ∃ i, (row i).known ≠ .still := by
     obtain ⟨i, hi⟩ := hD (Classical.arbitrary ι)
     exact ⟨i, fun h => by simp [CauseRow.cause, h] at hi⟩
@@ -573,6 +573,6 @@ theorem causes_ceiling [Nonempty ι] {row : ρ → CauseRow ι} (hr : ∀ i, (ro
 
 end Surpyval.MultistateCauses
 
-#print axioms Surpyval.MultistateCauses.causes_best_iff
+#print axioms Surpyval.MultistateCauses.causes_constant_best_iff
 #print axioms Surpyval.MultistateCauses.causes_one_zero_slope
 #print axioms Surpyval.MultistateCauses.causes_ceiling
