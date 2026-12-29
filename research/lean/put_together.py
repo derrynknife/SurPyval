@@ -107,8 +107,9 @@ def page_of(note):
     """The page of a note, ``<page>.md`` or ``<page>_<part>.md``."""
     if note.stem == "first_page":
         return HERE.parents[1] / "Proofs That a Fit Has a Solution.rst"
-    for name in (note.stem, note.stem.rsplit("_", 1)[0]):
-        page = HERE.parent / f"{name}.rst"
+    words = note.stem.split("_")
+    for many in range(len(words), 0, -1):
+        page = HERE.parent / f"{'_'.join(words[:many])}.rst"
         if page.exists():
             return page
     return None
