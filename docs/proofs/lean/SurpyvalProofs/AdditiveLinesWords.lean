@@ -3,7 +3,7 @@ import SurpyvalProofs.AdditiveLinesBest
 /-!
 # Additive hazards with an Exponential or a Rayleigh baseline: when there is a best answer, in words
 
-Theorems A5 and A13 of `docs/proofs/additive_distributional.rst`, both from Theorem A12 (`line_best_iff`) with nothing held.
+Theorems A5 and A13 of `docs/proofs/additive_distributional.rst`, both from Theorem A12 (`additive_line_best_iff`) with nothing held.
 -/
 
 open Real Set Filter Topology Matrix
@@ -22,7 +22,7 @@ lemma isBest_iff (L : Line) (v : Par p) : IsBest L D v ↔ IsLineBest L D 0 ⊤ 
 /-- With nothing held: a best answer exactly if there is no free rise. -/
 lemma best_iff (L : Line) (hD : ∀ i, (D i).Legal) : (∃ v, IsBest L D v) ↔ ¬ ∃ d, IsFreeRise L D ⊤ d := by
   simp only [isBest_iff]
-  exact line_best_iff L hD ⟨(1, 0), by simp, finite_somewhere L hD⟩
+  exact additive_line_best_iff L hD ⟨(1, 0), by simp, finite_somewhere L hD⟩
 
 /-- The row's unit was seen alive for a time. -/
 def EveryRow.Watched (r : EveryRow p) : Prop := r.e < r.a
@@ -60,7 +60,7 @@ lemma exp_allows {r : EveryRow p} (h : r.Legal) (d : Par p) : r.Allows .exponent
 /-- **Theorem A13 (a)** of additive_distributional.rst, exactly when. With an Exponential there is no best answer exactly if some change of `λ` and the
 coefficients, `λ` not down, leaves the hazard of every unit that was seen alive for a time, takes from no other, and adds to one that was found failed at its
 first look. -/
-theorem exponential_none_iff (hD : ∀ i, (D i).Legal) : (¬ ∃ v, IsBest .exponential D v) ↔
+theorem additive_exponential_none_iff (hD : ∀ i, (D i).Legal) : (¬ ∃ v, IsBest .exponential D v) ↔
     ∃ d : Par p, 0 ≤ d.1 ∧ (∀ i, EveryRow.Watched (D i) → d.1 + d.2 ⬝ᵥ (D i).z = 0) ∧ (∀ i, 0 ≤ d.1 + d.2 ⬝ᵥ (D i).z) ∧
       ∃ i, (∃ b, (D i).known = .foundBy b) ∧ ¬ EveryRow.Watched (D i) ∧ 0 < d.1 + d.2 ⬝ᵥ (D i).z := by
   rw [best_iff _ hD, not_not]
@@ -108,9 +108,9 @@ theorem exponential_none_iff (hD : ∀ i, (D i).Legal) : (¬ ∃ v, IsBest .expo
       linarith
 
 /-- **Theorem A13 (a)** of additive_distributional.rst, enough. With an Exponential there is a best answer if every unit found failed was seen alive for a time. -/
-theorem exponential_best_if_watched (hD : ∀ i, (D i).Legal) (h : ∀ i, EveryRow.HasTerm (D i) → EveryRow.Watched (D i)) : ∃ v, IsBest .exponential D v := by
+theorem additive_exponential_best_if_watched (hD : ∀ i, (D i).Legal) (h : ∀ i, EveryRow.HasTerm (D i) → EveryRow.Watched (D i)) : ∃ v, IsBest .exponential D v := by
   by_contra hno
-  obtain ⟨d, -, -, -, i, ⟨b, hb⟩, hi, -⟩ := (exponential_none_iff hD).1 hno
+  obtain ⟨d, -, -, -, i, ⟨b, hb⟩, hi, -⟩ := (additive_exponential_none_iff hD).1 hno
   exact hi (h i (Or.inr (by rw [hb]; simp)))
 
 omit [Fintype ι] in
@@ -129,7 +129,7 @@ lemma ray_rise {d : Par p} (hd : IsFreeRise .rayleigh D ⊤ d) {i : ι} (hi : Ev
 
 /-- **Theorem A13 (b)** of additive_distributional.rst. With a Rayleigh there is a best answer if every row with a term was seen alive for a time, and either one of
 those units came late, or no coefficients take from each of them its age `a`. -/
-theorem rayleigh_best_if (hD : ∀ i, (D i).Legal) (h : ∀ i, EveryRow.HasTerm (D i) → EveryRow.Watched (D i))
+theorem additive_rayleigh_best_if (hD : ∀ i, (D i).Legal) (h : ∀ i, EveryRow.HasTerm (D i) → EveryRow.Watched (D i))
     (h' : (∃ i, EveryRow.HasTerm (D i) ∧ 0 < (D i).e) ∨ ¬ ∃ β : Fin p → ℝ, ∀ i, EveryRow.HasTerm (D i) → β ⬝ᵥ (D i).z = -(D i).a) :
     ∃ v, IsBest .rayleigh D v := by
   rw [best_iff _ hD]
@@ -194,12 +194,12 @@ lemma FromStart.watched (h : FromStart D) (i : ι) : EveryRow.Watched (D i) := b
 
 /-- **Theorem A5** of additive_distributional.rst, the Exponential. On failures and units still running, watched from the start, there always is a best answer with
 `λ ≥ 0`. (That every peak is one is `line_top_is_best`.) -/
-theorem exponential_best_exists (hD : ∀ i, (D i).Legal) (h : FromStart D) : ∃ v, IsBest .exponential D v :=
-  exponential_best_if_watched hD fun i _ => h.watched i
+theorem additive_exponential_best_exists (hD : ∀ i, (D i).Legal) (h : FromStart D) : ∃ v, IsBest .exponential D v :=
+  additive_exponential_best_if_watched hD fun i _ => h.watched i
 
 /-- **Theorem A5** of additive_distributional.rst, the Rayleigh. On the same data, with a failure, there is a best answer with `λ ≥ 0` exactly if no coefficients take
 from every unit its age. -/
-theorem rayleigh_best_iff (hD : ∀ i, (D i).Legal) (h : FromStart D) (hf : ∃ i, (D i).known = .failed) :
+theorem additive_rayleigh_best_iff (hD : ∀ i, (D i).Legal) (h : FromStart D) (hf : ∃ i, (D i).known = .failed) :
     (∃ v, IsBest .rayleigh D v) ↔ ¬ ∃ β : Fin p → ℝ, ∀ i, β ⬝ᵥ (D i).z = -(D i).a := by
   constructor
   · rw [best_iff _ hD]
@@ -220,13 +220,13 @@ theorem rayleigh_best_iff (hD : ∀ i, (D i).Legal) (h : FromStart D) (hf : ∃ 
       simp only [hazAt_apply, Line.g, hβ]
       linarith [(h j).2.1]
   · intro hno
-    exact rayleigh_best_if hD (fun i _ => h.watched i) (Or.inr fun ⟨β, hβ⟩ => hno ⟨β, fun i => hβ i (Or.inl (h.watched i))⟩)
+    exact additive_rayleigh_best_if hD (fun i _ => h.watched i) (Or.inr fun ⟨β, hβ⟩ => hno ⟨β, fun i => hβ i (Or.inl (h.watched i))⟩)
 
 end Surpyval.AdditiveLinesWords
 
-#print axioms Surpyval.AdditiveLinesWords.exponential_none_iff
-#print axioms Surpyval.AdditiveLinesWords.exponential_best_if_watched
-#print axioms Surpyval.AdditiveLinesWords.rayleigh_best_if
+#print axioms Surpyval.AdditiveLinesWords.additive_exponential_none_iff
+#print axioms Surpyval.AdditiveLinesWords.additive_exponential_best_if_watched
+#print axioms Surpyval.AdditiveLinesWords.additive_rayleigh_best_if
 #print axioms Surpyval.AdditiveLinesWords.line_best_is_member
-#print axioms Surpyval.AdditiveLinesWords.exponential_best_exists
-#print axioms Surpyval.AdditiveLinesWords.rayleigh_best_iff
+#print axioms Surpyval.AdditiveLinesWords.additive_exponential_best_exists
+#print axioms Surpyval.AdditiveLinesWords.additive_rayleigh_best_iff
