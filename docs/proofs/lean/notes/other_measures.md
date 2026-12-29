@@ -1,0 +1,39 @@
+# other_measures.rst in Lean: spacings and least squares
+
+The note covers Theorems 6 to 9, 16 to 18, 25 and 26 and Lemma C. The plots (Theorems 1, 2, 27, 28 and 30) are in `Plotting`, `PlotPivot` and `ThreeAges`.
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Theorem 6 | The log of the product of spacings is the log-likelihood of the made-up rows. | exact failures at one age or more with any ties, units found failed and still running, any law | `spacings_are_rows` | `OtherMeasuresSpacings` | |
+| Theorem 7 (1) | With failures at two ages there is exactly one best answer. | the same, for the seven families | `spacings_two_ages` | `OtherMeasuresSpacings` | |
+| Theorem 7 (2) | With two or more failures at one age, there is exactly one if something was seen beside it, and none otherwise. | the same | `spacings_one_age` | `OtherMeasuresSpacings` | |
+| Theorem 7 (3) | With one failure, there is exactly one if something was seen beside it and `ū > v̄`, and none otherwise, but for a whole line of them where every unit is at its age. | the same | `spacings_one_failure`, `spacings_one_failure_line` | `OtherMeasuresSpacings` | |
+| Theorem 8 | The Exponential and the Rayleigh have exactly one best rate if and only if some unit failed and some lasted past an age above 0. | any rows without windows | `rate_one_best_iff`; for spacings `spacings_rate` | `OtherMeasuresRate` | see below |
+| Theorem 9 | The best Uniform reaches `r / (N - 1)` beyond the first and the last age. | `N` failures alone, at two ages or more | `uniform_spacings_best`; the cases of one age `uniform_spacings_none`, `uniform_spacings_line` | `OtherMeasuresUniform` | |
+| Theorem 25 | In a window without an end there is exactly one best rate; in one with an end, if the mean of the middles of the made-up rows is below the middle of the window, and none otherwise. | failures inside the window, units found failed and still running in it | `spacings_window_open`, `spacings_window_shut`; for any rows `window_best_iff` | `OtherMeasuresWindowRows`, `OtherMeasuresWindow` | |
+| Lemma C | There is a best least-squares answer if and only if some member is no worse than every flat law and every step. | points at different ages, with any weights | `squares_best_iff` | `OtherMeasuresSquares` | |
+| Theorem 16 | The four cases of the plotted chances, and the distances of the ages that settle the last for five families. | the same, for the seven families | `seven_all_same`, `seven_first_above`, `seven_last_only`, `seven_after_zeros`, `gumbel_lev_after_zeros`, `logistics_after_zeros`, `normals_after_zeros`; its last sentence `first_age_above` | `OtherMeasuresSquaresFamilies` | |
+| Theorem 17 | The same four cases for the Gamma. | ages above 0 | `gamma_all_same`, `gamma_first_above`, `gamma_last_only`, `gamma_after_zeros` | `OtherMeasuresSquaresGamma`, `OtherMeasuresGammaLaw` | |
+| Theorem 26 | For the Exponential and the Rayleigh there is a best answer if and only if some chance at an age above 0 is above 0. | ages of 0 or more, one of them above 0 | `exponential_squares_best_iff`, `rayleigh_squares_best_iff` | `OtherMeasuresSquaresRate` | see below |
+| Theorem 18 (1) | The sum of squares is no less than with the nearest chance that each age can have. | any rectangle, also one without end | `squares_over_ranges`, `squares_over_places` | `OtherMeasuresSquaresCeiling` | |
+| Theorem 18 (2) | On a rectangle the sum of squares is above a parabola with the page's `H`. | the seven families, and one number for the Exponential and the Rayleigh | `squares_above_parabola` | `OtherMeasuresSquaresCeiling` | |
+| Theorem 18 (3) | If `H` is positive definite, it is at least `S(c) - ∇S H⁻¹ ∇S / 2`. | the same | `squares_in_valley`, `squares_in_valley_one` | `OtherMeasuresSquaresCeiling` | |
+| After Theorem 18 | What the code has for a small rectangle; the highest values 0.61, 0.17 and 0.60 of `3 \|φ φ'\| + \|φ''\|`, and its bound for a range; the corner that is covered by `(m, b)`. | the laws of the seven families | `squares_over_small`; `change_normal`, `change_logistic`, `change_smallest`, `change_largest`, `change_over_range`; `corner` | `OtherMeasuresSquaresCeiling`, `OtherMeasuresSquaresNumbers` | that a run of the code covers the plane, and the rounding |
+
+**Found on the page.** Nothing false that a fit can meet. Three places to put right:
+
+- *Theorem 26* needs a plotted age above 0. With every age at 0 the sum of squares is the same for all members, so all are best, though no chance at an age above 0 is above 0 (`all_at_zero`). The package refuses ages of 0.
+- *Theorem 8*, in the same way: if every row is a unit still running at age 0, all rates are as good as each other. Said as "exactly one best answer", as here, it is true of all rows.
+- *After Theorem 18* the page has the numbers 0.61, 0.17 and 0.60 from a computation, "not enclosed". They are now proven.
+
+**Proofs that are not the page's.**
+- Theorems 16 and 17 are proven once, for any set of members of which five things are known (`Spans`): that it has every step and every flat law for a limit, that it leaves the flat laws with chances that turn up with the age, and that it has no other limits. The seven families (`members_span`) and the Gammas (`gammas_span`) are such.
+- For the Gamma the law gathers about its shape by the size of its variance (`near_shape`), and not by the slope of `ψ`.
+- In Theorem 18 (2) each row is held above its own parabola, and the rows are summed.
+
+**Tried against the package**, on random samples:
+- the measure of Theorem 6 beside `neg_mean_D` of nine families, 300 samples: the same to 3e-16 of its size;
+- the rules of Theorem 7 beside `spacings_proof.best_exists`, 1598 samples and families: the same answer in all;
+- the rule of Theorem 25 beside the sign of the slope of `neg_mean_D` at a rate next to 0, 784 windows: the same in all;
+- the sum of squares beside `mse_fun`, and the rules of Theorems 16, 17 and 26 beside `squares_proof.best_exists`, 600 samples of ten families: the same sum to 2e-15, and the same answer in all;
+- the slopes and `H` of Theorem 18, with the `D` and `Q` of the code, beside `_Plane.squares` and `_Plane.bends`: the same to 3e-16.
