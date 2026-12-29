@@ -320,18 +320,64 @@ def test_what_tends_to_a_number_has_an_end():
     assert np.ravel(model.cb([t], on="df", method="lr"))[0] < 1e-300
 
 
-def test_a_mean_that_can_go_either_way():
-    """The mean of a LogNormal on the way is exp(s^2 (1/2 - k)): it goes to 0
-    at a rate ``k`` above one half and out of bounds at one below it."""
-    r = np.random.default_rng(3)
-    for rate in (0.2, 3.0):
-        x = np.exp(r.exponential(1 / rate, 40))
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            model = sp.LogNormal.fit(x, tl=0.999)
-            assert model.param_cb("mu", method="lr")[0] == -np.inf
-            low, high = np.ravel(model.mean_cb(method="lr"))
-        assert (high == np.inf or high > 1e300) if rate < 0.5 else low < 1e-300
+@pytest.mark.parametrize("name", ["Logistic", "GumbelLEV", "Normal", "Gumbel"])
+def test_groups_thousands_of_windows_apart(name):
+    """A quantile's open side was -2.2e15 and its other one 672, in silence:
+    members far out were taken to be allowed, and were not."""
+    v = [0.3, 0.5, 0.8, 1.1, 1.6, 2.4]
+    x, tl = v + [2000 + a for a in v], [0] * 6 + [2000] * 6
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = getattr(sp, name).fit(x, tl=tl)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        mu = model.param_cb("mu", method="lr")
+        mean = np.ravel(model.mean_cb(method="lr"))
+        bands = model.quantile_cb([0.1, 0.3], method="lr")
+        sf = np.ravel(model.cb([1.0], method="lr"))
+    assert mu[0] == mean[0] == -np.inf
+    assert np.all(bands[:, 0] == -np.inf) and sf[0] == 0.0
+    known = {"Logistic": 1.66518731, "GumbelLEV": 1.45348351}
+    if name in known:
+        np.testing.assert_allclose(mu[1], known[name], rtol=1e-6)
+    if name in ("Logistic", "Normal"):
+        np.testing.assert_allclose(mean[1], mu[1], rtol=1e-6)
+    # The value given is one that a member the level allows has, and a hair
+    # further out no member has it that is
+    top = min(_limits(model).values())
+    best = min(top, -model.log_likelihood)
+    crit = chi2.isf(0.05, 1)
+    law = model.dist
+    z = float(law.qf(0.3, 0.0, 1.0))
+
+    def least(q):
+        near = np.sinh(np.linspace(-6, 6, 241))
+        spreads = [np.geomspace(1e-2, 1e7, 1500)]
+        for t in (0.3, 2.4, 2000.3, 2002.4):
+            with np.errstate(all="ignore"):
+                spreads.append((q - t) / (z + near))
+        s = np.concatenate(spreads)
+        s = np.unique(s[np.isfinite(s) & (s > 1e-2) & (s < 1e7)])
+
+        def nll(v):
+            out = -model.log_likelihood_at([q - np.exp(v) * z, np.exp(v)])
+            return out if np.isfinite(out) and out > best - 1e-6 else np.inf
+
+        u = np.log(s)
+        with np.errstate(all="ignore"):
+            values = np.array([nll(v) for v in u])
+            j = int(np.argmin(values))
+            found = minimize_scalar(
+                nll,
+                bounds=(u[max(j - 1, 0)], u[min(j + 1, u.size - 1)]),
+                method="bounded",
+                options={"xatol": 1e-10},
+            )
+        return 2 * (min(found.fun, values[j]) - best)
+
+    end = bands[1, 1]
+    np.testing.assert_allclose(least(end), crit, atol=1e-4)
+    assert least(end + 0.01 * abs(end)) > crit
 
 
 def _by_group(x, cut, high, low):

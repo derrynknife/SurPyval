@@ -52,9 +52,7 @@ from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._lr_split_start import SplitStartSearch
 from ._lr_tails import (
-    _ways_out,
     allows_a_law,
-    open_ends,
     region_of,
     tail_limit_nlls,
     tail_start,
@@ -897,7 +895,13 @@ class ParametricSearches(EstimateAtOneHalf):
     def _lr_param_side(self, idx: int, crit: float, direction: Any) -> float:
         """The engine's. The side of an end of the support that is still
         below ``crit`` at its ridge (``_lr_ridges``) goes on to the extreme
-        observation, and is that."""
+        observation, and is that. Where the level allows an exponential law
+        that the family tends to, the side is asked of the region's own lines
+        first (``_lr_tail_side``), and the engine's walk not made unless a
+        search wants its points (``_lr_find_region``)."""
+        value = self._lr_tail_side(idx, crit, direction)
+        if value is not None:
+            return value
         value = super()._lr_param_side(idx, crit, direction)
         if self._lr_level_to_the_edge(idx, crit, direction):
             key = self._lr_key(idx, crit, direction)
@@ -919,32 +923,92 @@ class ParametricSearches(EstimateAtOneHalf):
             value = np.inf if direction > 0 else -np.inf
         return value
 
+    def _lr_tail_side(
+        self, idx: int, crit: float, direction: Any
+    ) -> float | None:
+        """A side of a parameter's interval where the level allows an
+        exponential law that the family tends to: its first crossing
+        (``_tail_region``), or, where it runs to such a law and there is none
+        on the way, the edge. ``None`` where the engine is to be asked."""
+        region = region_of(self) if crit > 0 else None
+        if region is None or not allows_a_law(self, crit):
+            return None
+        key = self._lr_key(idx, crit, direction)
+        cache = self.__dict__.setdefault("_lr_sides", {})
+        if key in cache:
+            return cache[key]
+        if self._lr_reference_deviance() > crit:
+            # (the fit itself is outside: the engine says so)
+            return None
+        end = self._lr_measured(region, idx, crit, direction)
+        way = float(np.sign(direction))
+        if end is None and self._lr_limit_inside(
+            idx, crit, way, self._lr_reference_nll()
+        ):
+            end = float(self._lr_coords()[0][idx].edge(way))
+        if end is None:
+            return None
+        cache[key] = end
+        # (nothing is left for the engine's own check to look at: a hair past
+        # the crossing the deviance is above the level)
+        self.__dict__.setdefault("_lr_param_checked", {})[key] = None
+        self.__dict__.setdefault("_lr_not_walked", {})[key] = (idx, direction)
+        return end
+
+    def _lr_measured(
+        self, region: Any, idx: int, crit: float, direction: Any
+    ) -> float | None:
+        """The crossing of a side by the region's lines, as the parameter."""
+        way = float(np.sign(direction))
+        turned = region.inverse and idx == 1
+        at = region.crossing(idx, crit, -way if turned else way)
+        return None if at is None else float(region.theta(at, at)[idx])
+
+    def _lr_find_region(self, free: list[int], crit: float) -> Any:
+        """The engine's, after the walks it takes its starts from, on the
+        sides that were found without one."""
+        waiting = self.__dict__.get("_lr_not_walked", {})
+        cache = self.__dict__.get("_lr_sides", {})
+        for key, (idx, direction) in list(waiting.items()):
+            if key != self._lr_key(idx, crit, direction):
+                continue
+            del waiting[key]
+            end = cache.pop(key)
+            with ignoring_warnings():
+                super()._lr_param_side(idx, crit, direction)
+            self._lr_settled(key)
+            cache[key] = end
+        return super()._lr_find_region(free, crit)
+
     def _lr_not_left_open(
         self, idx: int, crit: float, direction: Any, value: float
     ) -> float:
-        """``value``, or the crossing that the region measured has
+        """``value``, or the crossing that the region's own lines have
         (``_tail_region``): of a side that the engine left open, or gave as
         the edge of the parameter's space though it runs to no law that the
-        level allows; and, where the level allows an exponential law that the
-        family tends to, of any side that does not run to it."""
+        level allows."""
         key = self._lr_key(idx, crit, direction)
-        way = float(np.sign(direction))
-        left = key in self.__dict__.get("_lr_open", {})
+        coord = self._lr_coords()[0][idx]
         # (0 is an edge for a scale or a shape, and an ordinary location)
-        of_a_scale = self._lr_coords()[0][idx].kind != "identity"
-        left |= not np.isfinite(value) or (value == 0 and of_a_scale)
+        at_edge = not np.isfinite(value) or (
+            value == 0 and coord.kind != "identity"
+        )
         region = region_of(self) if crit > 0 else None
-        if region is None or self._lr_limit_inside(
-            idx, crit, way, self._lr_reference_nll()
+        if region is None or not (
+            at_edge or key in self.__dict__.get("_lr_open", {})
         ):
             return value
-        if not (left or allows_a_law(self, crit)):
+        end = self._lr_measured(region, idx, crit, direction)
+        if end is None:
             return value
-        turned = region.inverse and idx == 1
-        at = region.crossing(idx, crit, -way if turned else way)
-        if at is None:
-            return value
-        end = float(region.theta(at, at)[idx])
+        self._lr_settled(key)
+        self.__dict__["_lr_sides"][key] = end
+        self.__dict__.setdefault("_lr_param_checked", {})[key] = None
+        return end
+
+    def _lr_settled(self, key: tuple) -> None:
+        """Forget what the walk had to say of a side that is known without
+        it."""
         for kept in (
             "_lr_open",
             "_lr_rejected",
@@ -954,11 +1018,6 @@ class ParametricSearches(EstimateAtOneHalf):
             "_lr_unresolved",
         ):
             self.__dict__.get(kept, {}).pop(key, None)
-        self.__dict__["_lr_sides"][key] = end
-        # (checked there, a hair to each side; the engine's own check goes
-        # further out by the searches that lose their digits)
-        self.__dict__.setdefault("_lr_param_checked", {})[key] = None
-        return end
 
     def _lr_level_to_the_edge(
         self, idx: int, crit: float, direction: Any
@@ -1479,13 +1538,7 @@ class ParametricSearches(EstimateAtOneHalf):
         **options: Any,
     ) -> tuple[float, float]:
         """``EstimateAtOneHalf._cb_lr_psi_bounds``, taken out to the family's
-        limits (``_lr_out_to_the_limits``); or, where the level allows an
-        exponential law that the family tends to, by the region measured
-        (``_lr_of_a_tail``)."""
-        ways = _ways_out(self, crit) if crit > 0 else []
-        if ways:
-            wanted = want_lower, want_upper
-            return self._lr_of_a_tail(psi_of, crit, wanted, ends, ways)
+        limits (``_lr_out_to_the_limits``)."""
         found = super()._cb_lr_psi_bounds(
             psi_of,
             free,
@@ -1498,45 +1551,141 @@ class ParametricSearches(EstimateAtOneHalf):
         )
         return self._lr_out_to_the_limits(psi_of, crit, ends, found)
 
-    def _lr_of_a_tail(
+    def _lr_lines(self, crit: float) -> tuple[Any, tuple[bool, bool]] | None:
+        """Where the level allows an exponential law that the family tends to:
+        what finds the ends of a quantile and of the survival along their
+        lines (``_tail_region``), and whether the location, and with it every
+        one of them, has no end below, and above (the corollary to Theorem 1
+        of ``docs/proofs/truncated.rst``)."""
+        if not crit > 0 or region_of(self) is None:
+            return None
+        if not allows_a_law(self, crit):
+            return None
+        best = self._lr_reference_nll()
+        low, high = (
+            self._lr_limit_inside(0, crit, d, best)
+            and self._lr_param_side(0, crit, d)
+            == self._lr_coords()[0][0].edge(d)
+            for d in (-1.0, 1.0)
+        )
+        return region_of(self), (low, high)
+
+    def _lr_by_lines(
         self,
-        psi_of: Callable[[npt.NDArray], float],
-        crit: float,
-        wanted: tuple[bool, bool],
-        ends: tuple[float, float],
-        ways: list,
-    ) -> tuple[float, float]:
-        """The bounds of a function over a region that has no end on the way to
-        an exponential law (``_lr_tails``): a side that runs off with it has
-        none (``open_ends``), and the other is its extreme over the region
-        measured (``_tail_region``)."""
-        region = region_of(self)
-        assert region is not None
-        out = [np.nan, np.nan]
-        sides = [
-            [self._lr_param_side(i, crit, d) for d in (-1.0, 1.0)]
-            for i in (0, 1)
+        ends: list[list[float | None]],
+        bound: str,
+        ask: Callable[[list[int], list], npt.NDArray],
+        unsettled: list[tuple[int, float]] | None,
+    ) -> npt.NDArray:
+        """The bounds ``ends`` (a lower and an upper one of each), those that
+        are ``None`` as the shared search ``ask`` gives them, with its
+        warnings."""
+        sides = {"two-sided": (0, 1), "lower": (0,)}.get(bound, (1,))
+        out = np.array(
+            [[np.nan if e[k] is None else e[k] for k in sides] for e in ends],
+            dtype=float,
+        )
+        left = [
+            i for i, e in enumerate(ends) if any(e[k] is None for k in sides)
         ]
-        if region.inverse:
-            with np.errstate(divide="ignore"):
-                place = np.log(sides[0])
-                spread = -np.log(sides[1][::-1])
-        else:
-            with np.errstate(divide="ignore"):
-                place, spread = np.array(sides[0]), np.log(sides[1])
-        box = (tuple(map(float, place)), tuple(map(float, spread)))
-        opened = open_ends(self, psi_of, crit, ends)
-        for k, side in enumerate((-1.0, 1.0)):
-            if not wanted[k]:
+        if left:
+            unsure: list[tuple[int, float]] = []
+            found = np.reshape(ask(left, unsure), (len(left), len(sides)))
+            for row, i in enumerate(left):
+                for column, k in enumerate(sides):
+                    if ends[i][k] is None:
+                        out[i, column] = found[row, column]
+                        side = -1.0 if k == 0 else 1.0
+                        if unsettled is not None and (row, side) in unsure:
+                            unsettled.append((i, side))
+        return out if bound == "two-sided" else out[:, 0]
+
+    def _cb_lr_at(
+        self,
+        t: Any,
+        on: str,
+        crit: float,
+        bound: str,
+        unsettled: list[tuple[int, float]] | None = None,
+    ) -> Any:
+        """The engine's; but where the region has no end, as the level allows
+        a law that the family runs off to, the survival (and what is made of
+        it) by its own lines (``_lr_lines``)."""
+        survival = on in ("sf", "R", "ff", "F", "Hf")
+        lines = self._lr_lines(crit) if survival else None
+        if lines is None:
+            return super()._cb_lr_at(t, on, crit, bound, unsettled)
+        region, (low, high) = lines
+        times = np.atleast_1d(np.asarray(t, dtype=float)).ravel()
+        name = {"R": "sf", "F": "ff"}.get(on, on)
+        ends: list[list[float | None]] = []
+        for time in times:
+            with np.errstate(all="ignore"):
+                y = float(np.log(time)) if region.log else float(time)
+            if not np.isfinite(y):
+                ends.append([None, None])
                 continue
-            found = side * np.inf
-            if not opened[k]:
-                top = region.extreme(psi_of, crit, side, box, ways)
-                found = np.nan if top is None else top
-                if not ends[0] < found < ends[1]:
-                    found = found if np.isnan(found) else side * np.inf
-            out[k] = found
-        return out[0], out[1]
+            # (the survival rises with the location)
+            pair = [
+                (
+                    region.function(self.dist, name, way * np.inf)
+                    if opened
+                    else region.share_end(y, crit, way)
+                )
+                for way, opened in ((1.0, low), (-1.0, high))
+            ]
+            for k, opened in enumerate((low, high)):
+                if not opened and pair[k] is not None:
+                    pair[k] = region.function(self.dist, name, pair[k])
+            ends.append(pair if name == "sf" else pair[::-1])
+        ask = super()._cb_lr_at
+        return self._lr_by_lines(
+            ends,
+            bound,
+            lambda left, unsure: ask(times[left], on, crit, bound, unsure),
+            unsettled,
+        )
+
+    def _summary_cb_lr_at(
+        self,
+        fns: list,
+        crit: float,
+        bound: str,
+        what: str,
+        scale: tuple | None = None,
+        unsettled: list[tuple[int, float]] | None = None,
+    ) -> npt.NDArray:
+        """The engine's; but quantiles, and the mean of a law on the whole
+        line (which is one of its quantiles), as in ``_cb_lr_at``."""
+        lines = self._lr_lines(crit) if what in ("qf", "mean") else None
+        if lines is None or (what == "mean" and lines[0].log):
+            return super()._summary_cb_lr_at(
+                fns, crit, bound, what, scale, unsettled
+            )
+        region, opened = lines
+        ends: list[list[float | None]] = []
+        for f in fns:
+            with np.errstate(all="ignore"):
+                z = float(f(region.theta(0.0, 0.0)))
+                z = float(np.log(z)) if region.log else z
+            pair: list[float | None] = [None, None]
+            for k, way in enumerate((-1.0, 1.0)):
+                end = way * np.inf if opened[k] else None
+                if end is None and np.isfinite(z):
+                    end = region.time_end(z, crit, way)
+                if end is not None and region.log:
+                    end = float(np.exp(end))
+                pair[k] = end
+            ends.append(pair)
+        ask = super()._summary_cb_lr_at
+        return self._lr_by_lines(
+            ends,
+            bound,
+            lambda left, unsure: ask(
+                [fns[i] for i in left], crit, bound, what, scale, unsure
+            ),
+            unsettled,
+        )
 
     def __getattr__(self, name: str) -> Any:
         # The model's fit and the helpers the searches read
